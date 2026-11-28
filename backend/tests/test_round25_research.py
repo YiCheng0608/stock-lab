@@ -643,8 +643,8 @@ def judged(stage, t):
     [
         (2.0, "前瞻觀察"),
         (2.5, "前瞻觀察"),
-        (3.399, "前瞻觀察"),  # round 23's threshold is not this round's
-        (3.402, "前瞻觀察"),
+        (3.403, "前瞻觀察"),  # round 24's threshold is not this round's
+        (3.406, "前瞻觀察"),
         (3.407, "通過"),
         (4.0, "通過"),
     ],
