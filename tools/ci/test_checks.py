@@ -1090,9 +1090,10 @@ class BackendTime(unittest.TestCase):
     and pip, so a hung pytest stops at its step and the Summary step still runs.
 
     By 2026-11-14 the whole suite took 803 to about 1220 seconds on one runner, and PR #741's
-    run 43638579583 passed the 20 minutes (#746). It now runs as two shards side by side
-    (suite_split.py BACKEND_SHARDS), each about half the test time (1364 and 1395 seconds in
-    run 43641113253): the 20 minutes stay, with each shard expected at no more than 0.6 of
+    run 43638579583 passed the 20 minutes (#746). Split in two shards, the rest one reached
+    the 20 minutes in run 46267382819 (#1165); it now runs as four side by side
+    (suite_split.py BACKEND_SHARDS), estimated at 316 to 561 seconds a shard over seven runs
+    of 2026-11-29: the 20 minutes stay, with each shard expected at no more than 0.6 of
     them (12 minutes) on the slowest runner seen.
     """
 
