@@ -72,7 +72,7 @@ def markers(path, alembic, fallback):
 
 
 def test_current_head_and_fallback_count_in_memory():
-    assert len(readiness.REVISIONS) == 46
+    assert len(readiness.REVISIONS) == 49
     assert readiness.REVISIONS[-1] == "0047_foreign_holdings"
     with sqlite3.connect(":memory:") as connection:
         connection.execute("CREATE TABLE alembic_version (version_num TEXT)")
@@ -158,9 +158,9 @@ def test_operations_doc_names_the_code_head():
     ]
 
 
-def test_head_0047_is_ready_but_a_0043_database_is_not(ready_db):
+def test_head_0047_is_ready_but_a_0046_database_is_not(ready_db):
     assert readiness.REVISIONS[-2:] == (
-        "0043_sbl_day_trade",
+        "0046_report_filings",
         "0047_foreign_holdings",
     )
     markers(ready_db, [readiness.REVISIONS[-1]], None)

@@ -46,6 +46,9 @@ CHILDREN = [
     "quarterly_statements",
     "securities_lending_daily",
     "day_trade_daily",
+    "trading_attentions",
+    "trading_disposals",
+    "financial_report_filings",
     "foreign_holdings_daily",
 ]
 HEAD = REVISIONS[-1]
@@ -287,9 +290,13 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "quarterly_statements",
                     "securities_lending_daily",
                     "day_trade_daily",
+                    "financial_report_filings",
                     "foreign_holdings_daily",
                 }:
                     values.update(raw_payload_id=11)
+                if table.name in {"trading_attentions", "trading_disposals"}:
+                    # instrument_id may be NULL; a row of the instrument moves with it.
+                    values.update(instrument_id=7, raw_payload_id=11)
                 if table.name == "tracking_plans":
                     values.update(signal_id=11)
                 c.execute(table.insert().values(**values))

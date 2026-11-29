@@ -61,6 +61,9 @@ _CHILDREN = {
     "quarterly_statements",
     "securities_lending_daily",
     "day_trade_daily",
+    "trading_attentions",
+    "trading_disposals",
+    "financial_report_filings",
     "foreign_holdings_daily",
 }
 _TOKEN = re.compile(
