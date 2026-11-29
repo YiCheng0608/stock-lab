@@ -935,14 +935,15 @@ def backfill(
                         except Exception as exc:  # the source's, never a crash
                             failures_in_a_row[host] += 1
                             raise OfficialDataError(f"request failed: {exc}") from exc
-                        failures_in_a_row[host] = 0
                         counts["retries"] += retries
                         if answer.status == 404 and feed.yearly:
                             # The MOPS ajax endpoint is not a file that comes
-                            # later: a 404 means it moved.
+                            # later: a 404 means it moved, a failed request.
+                            failures_in_a_row[host] += 1
                             raise OfficialDataError(
                                 f"official endpoint answered 404: {url}"
                             )
+                        failures_in_a_row[host] = 0
                         if answer.status == 404:
                             counts["not_published"] += 1
                             run.status = "not_published"

@@ -682,6 +682,22 @@ def test_failed_requests_in_a_row_stop_the_run(factory):
     )
 
 
+def test_t56sb21_404s_in_a_row_stop_the_run(factory):
+    result = run(
+        factory,
+        Fetcher({}),
+        date(2010, 1, 1),
+        date(2016, 12, 1),
+        feeds=["t56sb21"],
+        markets=["sii"],
+    )
+    assert result["requests"] == ib.ABORT_AFTER_FAILURES
+    assert result["feeds"]["t56sb21"]["failed"] == ib.ABORT_AFTER_FAILURES
+    assert result["aborted"].startswith(
+        "5 failed requests in a row to mopsov.twse.com.tw"
+    )
+
+
 def test_requests_to_a_host_keep_the_interval_and_wait_out_the_quiet_hours(factory):
     clock = {"t": 0.0}
     moments = iter(
