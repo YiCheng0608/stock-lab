@@ -939,6 +939,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0046_report_filings', CURRENT_TIMESTAMP)"
         )
     )
+    # 0047 only adds foreign_holdings_daily (#1121), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0047_foreign_holdings', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
