@@ -55,6 +55,7 @@ REVISIONS = (
     # come after 0053.
     "0043_sbl_day_trade",
     "0044_trading_notices",
+    "0045_market_bar_trade_count",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
