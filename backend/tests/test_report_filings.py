@@ -935,8 +935,8 @@ def test_the_migration_body_goes_down_and_up_and_matches_the_fallback(
     tmp_path, monkeypatch
 ):
     """PR #1104 review 2: 0001 builds every model table, so a new database never
-    runs 0046's create_table; going down to 0040 and up again does.  The table it
-    makes is the one the fallback (create_all) makes."""
+    runs 0046's create_table; going down to the previous revision and up again
+    does.  The table it makes is the one the fallback (create_all) makes."""
 
     pytest.importorskip("alembic")
     from alembic import command

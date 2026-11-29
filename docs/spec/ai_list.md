@@ -1,0 +1,142 @@
+<!-- owns: ai_list_v1、AI 名單的輸入價位事實、AI 名單的核對、AI 名單紀錄表、ai_list_score_v1 -->
+# AI 名單 ai_list_v1
+
+AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單（最多 10 檔、排名次），每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。名單與價位是 **AI 推論，未經驗證**，不是下單指示；價位由 AI 給、程式核對。本規格寫產出與存檔（[#1145](https://github.com/YiCheng0608/stock-lab/issues/1145)）與[對答案](#對答案)（[#1147](https://github.com/YiCheng0608/stock-lab/issues/1147)）；頁面、Telegram 與盤中通知是母單 [#1144](https://github.com/YiCheng0608/stock-lab/issues/1144) 的後續任務。依據：[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142) 的評估（[1/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235660250) 名單怎麼產生、[2/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235671507) 價位與核對、[3/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235688997) 存法、[4/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235713717) 架構），#1 決定 [7235996430](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235996430)（全部選建議的 A）。
+
+程式：job `backend/worker/ai_list.py`、輸入 `backend/worker/ai_list_input.py`、呼叫與核對 `backend/worker/ai_list_reading.py`、提示詞 `backend/worker/prompts/ai_list_v1.md`；排程與日誌見 [SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve)，看門狗見 [WATCHDOG](../ops/WATCHDOG.md)。和 [早盤 AI 判讀 premarket_v1](premarket_ai.md) 並存：兩者 08:21 同時起跑、各自的呼叫、鎖、上限與表，`premarket_v1` 照跑、照存、照對答案。
+
+## 輸入
+
+- **快照**：與 `premarket_v1` 同一份（`premarket_input.build`，[輸入快照](premarket_ai.md#輸入快照)）：截止 D 08:15 的隔夜新聞與截止前的 AI 判讀、美股四檔、台指期一般時段與夜盤、加權指數，以及候選池每檔的進池來源、價量、籌碼、產業題材與個股新聞；背景規則名單（名單日的今日名單）上的股票另附規則價位 `strategy_levels`。只從候選池挑（#1 [7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)：不從池外補股）。
+- **上一份 AI 名單**：不給（2/4 Q2-1 A）：每天獨立判讀。
+- **價位事實** `level_facts`（`ai_list_facts_v1`，每檔一份，`level_facts_version` 記在快照最上層）：只用名單日 T 以前的日 K，D 當天的資料都不用。
+
+| 欄位 | 算法 |
+| --- | --- |
+| `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
+| `ma5`、`ma10`、`ma20`、`ma60` | 收盤的簡單平均，兩位小數 |
+| `high_20`、`low_20`、`high_60`、`low_60` | `{price, date}`：窗口內最高價（沒有時用收盤）、最低價，同值取最近的一根 |
+| `atr14` | 14 根真實波幅 max(H−L, \|H−前收\|, \|L−前收\|) 的簡單平均，三位小數 |
+| `volume_node_60` | `{low, high, share, window}`：60 根的最低到最高切 20 格，每根的量放在 (H+L+C)/3 那一格，取量最多的那格 |
+| `limit_up`、`limit_down` | `app.strategies.levels.price_limits`：T 收盤 ±10%，依 D 的升降單位取整；ETF 是 null |
+| `tick` | T 收盤在 D 的升降單位表上的單位（`levels._ladder`，2027-07-05 起上市換表） |
+| `corporate_action_in_window`、`corporate_action_on_session` | 窗口內有公司行動；T 之後到 D 有公司行動（D 的漲跌停會和這裡不同） |
+
+根數不夠的欄位是 null；T 沒有日線的股票是 `{"status": "missing"}`，不能挑。
+
+## 輸出
+
+提示詞 `ai_list_v1`，schema `ai_list_reading.OUTPUT_SCHEMA`（以 `--json-schema` 傳給 CLI，程式再驗一次）：
+
+- `market`：`stance`（`bullish`／`bearish`／`neutral`）、`confidence`（`high`／`medium`／`low`）、`method.basis`（1～5 個，依重要性排、不重複：`us`、`tx_night`、`tx_day`、`news`、`taiex`）、`reasons`（2～4 條）。
+- `sectors`：同 `premarket_v1`。
+- `picks`：最多 10 檔，每檔：
+  - `symbol`、`rank`（1 起連號，1 是 AI 最看好的）；
+  - `method`：`setup`（`breakout` 突破、`pullback_support` 回檔到支撐、`oversold_rebound` 跌深反彈、`theme_momentum` 題材發酵、`news_catalyst` 消息催化、`chip_accumulation` 籌碼集中）、`basis`（1～3 個，陣列順序就是主次：`news`、`chips`、`technical`、`sector`、`market`）、`confidence`；
+  - `reasons`：1～3 條 `{text, refs}`（條數由 schema 擋），「根據……，推論……」，價位寫成名詞（進場區、停損、目標）；
+  - `levels`：`entry`（`type`：`breakout` 站上 `low` 才算、`high` 是不追價上限；`pullback` 回到 `low`～`high` 之間才算；`low`、`high`、`condition`）、`stop`、`target_1`、`target_2`（可為 null），每個價位是 `{price, refs, atr_multiple}`；`exit_conditions` 0～2 條；`valid_sessions` 1～5 個交易日。
+- `empty_reason`：空名單時必填，否則 null。大盤偏空可以空名單（1/4 Q1-4 A），提示詞寫「偏空且信心不是 low 時傾向空名單」，程式不強制。
+- `data_gaps`：`{text, refs}`。
+
+提示詞的 SHA-256 釘在 `ai_list_reading.PROMPTS`、schema 的釘在測試：改了任一個要換版本。
+
+## 核對
+
+依序；第一個不過的是 `reason`。
+
+| 層 | 檢查 | 不過時 |
+| --- | --- | --- |
+| 整份 | schema：結構、代碼表外的值、`basis` 重複、`valid_sessions` 超出 1～5、理由條數（每檔 1～3、大盤 2～4）、超過 10 檔（`schema`；超過上限由 schema 擋、重試 1 次，決定 [7237841394](https://github.com/YiCheng0608/stock-lab/issues/1145#issuecomment-7237841394)） | 重試 1 次，仍不過 `rejected` |
+| 整份 | 代號不在候選池（`not_in_pool`）、重複（`duplicate_pick`）、`rank` 不是 1～n 連號（`rank_not_contiguous`）、空名單沒寫原因（`empty_without_reason`） | `rejected`，不重試 |
+| 整份 | `news:<id>` 不在輸入（`unknown_news_ref`）、下單指示用語（`directive_words`，同 [premarket_v1](premarket_ai.md#核對)；查所有理由、進場條件、出場條件、資料缺口與 `empty_reason`） | `rejected`，不重試 |
+| 單檔 | 見下面「每檔的價位」 | 單檔不過，整份照 `done` |
+| 只記錄 | 理由、進場條件與出場條件裡不是該檔任何輸入數字或價位的價位寫法（`price_mentions`，同 `worker.price_mentions`）、超過 120 字的理由數（`long_reasons`）、輸入沒有的族群 id（`unknown_group_ids`） | 記在 `checks_json`，不判不過 |
+
+呼叫層的失敗（逾時、回應不是 CLI 的 JSON、CLI 錯誤）重試 1 次；`rate_limited`、`not_logged_in`、`cli_not_started` 不重試，記 `failed`；剩下不到 300 秒不再呼叫（`no_time`）；提示詞與版本的雜湊不符就不呼叫（`prompt_hash_mismatch`）。
+
+### 每檔的價位
+
+先取整，再做其他檢查（2/4 Q2-3 A）：依 D 的升降單位，進場區下緣、目標一、目標二往下取，停損、進場區上緣往上取（`levels.tick_floor`／`tick_ceil`），有變動的記在 `rounded`。
+
+| 檢查 | 代碼 |
+| --- | --- |
+| 有 `level_facts` | `no_level_facts` |
+| `refs[0]` 是 `stock:<本檔代號>:<欄位>`，欄位是 `price` 的 `open`／`high`／`low`／`close` 或 `level_facts` 的 `close`、`ma5`、`ma10`、`ma20`、`ma60`、`high_20`、`low_20`、`high_60`、`low_60`、`volume_node_60.low`、`volume_node_60.high`、`limit_up`、`limit_down`，而且有值 | `ref_not_price_field` |
+| `atr_multiple` 是 0、±0.5、±1、±1.5、±2、±3 之一 | `atr_multiple_not_allowed` |
+| 倍數不是 0 時有 `atr14` | `no_atr` |
+| AI 給的價位和「基準＋倍數×`atr14`」相差不超過 max(2 個 tick, 0.5%)（tick 取基準算出的價位那一級） | `ref_mismatch` |
+| 取整後的每個價位在 D 的漲跌停之內（ETF 不判） | `outside_limits` |
+| 取整後 停損＜進場下緣≤進場上緣＜目標一＜目標二 | `order` |
+| RR ≥ 1.0（2/4 Q2-4 A） | `risk_reward_below_min` |
+
+- **RR**：(目標一 − 參考進場) ÷ (參考進場 − 停損)，用取整後的價位；參考進場在突破是進場下緣、拉回是進場區中點（同規則價位的 `risk_reward_basis`）。程式算，四捨五入到兩位小數，存的和判「≥ 1.0」用的是同一個兩位小數（0.995 存 1.0、算過；PR #1151 review 必修 2）；參考進場不高於停損時是 null。
+- **單檔不過**（2/4 Q2-5 A）：名次、判讀方式、理由照留，`display_levels_json` 是 null（不顯示價位、不進盤中通知、不能加入追蹤，由後續任務照此讀）。
+
+## 紀錄
+
+只新增，不改、不刪。表與 `premarket_ai_*` 分開（3/4 Q3-1 A：`premarket_score_v1` 對 `premarket_ai_readings` 所有 `done` 的列算分）。
+
+- **`ai_list_readings`**：每次執行一列，欄位同 `premarket_ai_readings`（`session_date`、`list_date`、`role`（`champion`）、`sequence`、`trigger`、`prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`、`llm_model`、`pool_phase`、`cutoff_at`、`input_hash`、`input_json`、`status`、`reason`、`error`、`output_json`、`checks_json`、`attempts`、`attempts_json`、`duration_ms`、`usage_json`、`ingestion_run_id`、`started_at`、`finished_at`），另加 `market_method_json`（`done` 時大盤的 `basis`，依序）。`checks_json.picks` 是每檔的價位核對，`picks_passed` 是全過的檔數。
+- **`ai_list_picks`**：`done` 的每檔一列：`reading_id`、`rank`、`instrument_id`、`symbol`、`pool_item_id`、`pool_sources_json`、`on_rule_list`（背景規則名單有沒有它）、`setup`、`basis_json`（依序）、`basis_primary`、`confidence`、`levels_json`（AI 原樣）、`levels_check_json`（逐項的基準、預期值、容許值、取整與不過的項目）、`display_levels_json`（全過才有：取整後的進場區、停損、目標、RR、`valid_sessions`、`valid_until`）、`risk_reward`、`valid_sessions`、`valid_until`（D 算第 1 個交易日，依存的交易日曆往後數，沒標休市的平日算交易日）、`exit_conditions_json`、`reasons_json`、`rule_levels_json`（輸入裡該檔的規則價位，沒有是 null）。
+- **重跑**：同一天已有 `done` 就不呼叫，記 `skipped reason=already_done`；`failed`／`rejected` 之後再跑才另加下一個 `sequence`。呼叫期間不寫 DB：每次呼叫的提示與回應先寫 raw 檔，呼叫結束、再查一次維護模式後，才在同一個交易裡寫 `ingestion_runs`（`run_type=ai_list`）、`raw_payloads`（`source=ai_list`）、判讀與每檔列。
+- **模型與提示版本**：每次呼叫記 `prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`（`sonnet`）與 CLI 回報的 `llm_model`。
+
+## 對答案
+
+口徑 `ai_list_score_v1`：#1142 [3/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235688997)（Q3-2～Q3-4 都選 A，#1 決定 [7235996430](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235996430)）與 #1147 決定 [7238340331](https://github.com/YiCheng0608/stock-lab/issues/1147#issuecomment-7238340331)，在看任何結果之前寫死；之後要改就是新的 `score_version`，舊列不動。常數在 `app.ai_list_score.RULES`，它與本節全文由 `test_ai_list_score` 的快照釘住。計算是 daily 的步驟 `ai_list_score`（排在 `premarket_score` 之後，`backend/worker/ai_list_score.py`，[SCHEDULING](../ops/SCHEDULING.md#日誌與-run-記錄)）與 `worker.cli ai-list-score`；純計算在 `backend/app/ai_list_score.py`。報酬、母體、大盤判對與交易日都呼叫 [premarket_score_v1](premarket_ai.md#對答案) 的同一組函式，不另寫、也不改它。AI 名單不能回測（模型已知道過去的走勢），只能從上線那天起逐日記錄、用之後才發生的走勢對答案。
+
+- **對哪些判讀**：每個交易日 D、每個 `prompt_version`＋`role` 的 `done` 判讀（`ai_list_readings`）各算一套；`failed`／`rejected` 不算分，月報列天數。
+- **交易日與休市**：同 `premarket_score_v1`：D 是第 1 個交易日，T+N 是 D 起第 N 個台股交易日；名單日之後第一個有日 K 的日子不是 D 時，確認休市才記 `no_data`（`no_session`），否則等日 K 補上。
+- **報酬**：買進價加 5 bps、賣出價減 5 bps，再扣 30 bps 來回成本；價格用 `pipeline._tracking_inputs` 的除權息因子換回名單日 T 的基準。
+- **除權息**：AI 價位與規則價位都是 T 的基準，`ai_levels`、`rule_levels`、`open_hold` 與今日不適用都在 T 的基準上判；T 之後到 D 有公司行動的檔（輸入 `level_facts.corporate_action_on_session`）照常算、不另排除，旗標記在每檔的 `outcome_json.corporate_action_on_session`，月報列筆數。
+
+### 大盤
+
+`scope=market`、`subject=market`，`horizon` 是 `d0`、`t5`：照 `premarket_score_v1` 的大盤（D 開盤起的加權指數漲跌，±0.5%／±1.5% 是平盤），另記 `basis`（`market_method_json`，依序）與 `basis_primary`（第一個）。
+
+### 每檔
+
+`scope=stock`、`subject` 是代號、`pick_id` 是 `ai_list_picks.id`，`horizon` 是 `t5`、`t20`。每檔記名次、`setup`、`basis`、`basis_primary`、`confidence`、`on_rule_list`、`levels_passed`（`display_levels_json` 有值）與 `corporate_action_on_session`，以及：
+
+| 結果 | 誰有 | 口徑 |
+| --- | --- | --- |
+| `open_hold` | 名單每檔（含價位核對不過的） | D 開盤買、T+N 收盤賣，同 `premarket_score_v1`（`missing_bar`、`suspended_in_window`、`no_price` 不算報酬）；`excess` 是報酬減同一份判讀同一 horizon 的母體平均 |
+| `ai_levels` | 價位核對過的每檔 | `tracking_v2`（`track_path`＋`settle`）：名單日是 level date，D 是第 1 根，最多 20 根（Q3-3 A：`valid_sessions` 只用在顯示）。突破用 `entry.low` 當突破價，拉回用 `entry.low`～`entry.high`，停損 `stop`、目標 `target_1`（取整後的 `display_levels_json`）。記有沒有成交、成交日、`first_trigger`（`target_1_hit`／`invalidated`／都沒有）與報酬；不能成交照 `tracking_v2` 的原因碼。核對不過的是 null，`ai_levels_reason=levels_check_failed` |
+| `rule_levels` | 規則價位有進場區的檔（`rule_levels_json` 照 `premarket_score_v1` 的 `has_levels`） | 同上，換成規則價位（`entry_zone`、`invalid_price`、`target_1`）。沒有的是 null，`rule_levels_reason=no_rule_levels`，不進「AI 價位對規則價位」（Q3-2 A） |
+| `open_check` | 價位核對過的每檔 | 今日不適用：D 的官方日 K 原始開盤價依序和「價位 × 因子」（T 的基準換到 D 的原始基準，和 `tracking_v2` 同方向）比：≤ 停損（`open_at_or_below_stop`）、≥ 目標一（`open_at_or_above_target`）、突破型 > 進場上緣（`gap_above_entry_high`），任一成立是 `applicable=false`（全部列在 `conditions`，`reason` 是第一個）；拉回型開在進場區之上不算。`open` 記換回 T 基準的開盤價。D 沒有日 K、停牌或沒有因子記 `no_data`（`no_open`），`applicable` 是 null。唯一的算法是 `app.ai_list_score.open_check`，頁面當晚的標記（#1148）也呼叫它；不讀 `ai_list_open_checks` |
+
+- 今日不適用的檔 `ai_levels` 照算（`tracking_v2` 本來就會記 `gap_*`），月報另列一組。
+
+### 整體
+
+`scope=overall`、`subject=overall`，`horizon` 是 `t5`、`t20`。每組列筆數、可比數、平均、中位數與不能比的原因碼，`tracking_v2` 的組另列成交數。
+
+- **母體**：同 `premarket_score_v1`（D 有日 K、沒停牌的 `stock`／`ipo` 的 `open_hold` 等權平均）。
+- **規則名單**（基準）：名單日的今日名單（輸入記的 `pool.today_list_run_id` 那份 `daily_candidates`）全部的 `open_hold`，與用輸入裡該檔 `strategy_levels` 的 `tracking_v2`；沒有名單記 `no_list`，不算 0。
+- **AI 名單 `open_hold` 對母體的超額**＝AI 名單的平均－母體平均。
+- **AI 價位對規則價位**＝同一批 AI 名單股票裡 `ai_levels` 與 `rule_levels` 都可比的檔，`ai_levels` 平均－`rule_levels` 平均；記配對檔數。
+- **AI 選股對規則選股**＝AI 名單的 `open_hold` 平均－規則名單的 `open_hold` 平均。
+- 任一邊沒有可比的就記 `null`（`empty_side`）。
+- `counts`：每檔數、價位核對不過、今日不適用、沒有規則價位、名單日到 D 有公司行動。
+- `outcome_json` 另記 `reading_id`、`pool_phase` 與 `end_date`（這個 horizon 的最後一個交易日）。
+
+### 寫入與重跑
+
+同 `premarket_score_v1`：一個 horizon 的最後一個交易日已有日 K 才寫，之後的日子都不讀；同一個 `reading_id`＋`scope`＋`subject`＋`horizon`＋`score_version` 已有就跳過（`ai_list_scores` 的 unique），日 K 事後更正不重算；市場已到 T+N 卻少了那根記 `missing_bar` 照寫。
+
+### 月報
+
+`worker.cli ai-list-score-report --month YYYY-MM` 產 markdown（讀 DB、不寫）；每月檢討（`tools/research/monthly_review.py`，[evidence 每月檢討](evidence.md#每月檢討)）把它併成一段。每個 `prompt_version`＋`role` 一節：
+
+- **歸月**：判讀天數照 `session_date`；對答案的結果歸到**結果出來的月份**，也就是那個 horizon 的最後一個交易日（每檔 `open_hold.exit_date`、大盤 `close_date`、整體 `end_date`；確認休市沒有這個日期的列用 `session_date`），同[早盤 AI 判錯清單](premarket_ai.md#判錯清單與改版提案)。T+20 約在判讀日一個月後才出來，照判讀日歸月的話，月初跑時上個月大多還沒到期；照結果月歸，每筆剛好在一個月出現一次。累積只算月底以前已到期的結果。
+- 判讀天數（`done`／`failed`／`rejected`，累積與當月）。累積與當月各一份：整體的四個比較（T+5、T+20 的每日值平均）、T+20 已對答案的每檔裡價位核對不過、今日不適用、沒有規則價位與有公司行動的筆數，以及下面的分組。
+- **依判讀方式分組**：每檔依 `setup`、`basis_primary`、`basis` 含某個代碼（可重複計）、`confidence`、`setup`×`confidence`，以及狀態分組：`levels_check_failed`（價位核對不過）、`no_open`（核對過但 D 沒有可用的開盤價，今日檢查做不了）、`not_applicable`（今日不適用）、`applicable`，依序取第一個符合的。每組列筆數；`ai_levels`（看 T+20）的有價位數、成交數與成交率、可比數、勝率（可比裡報酬 > 0 的比例）、平均與中位數報酬、`first_trigger` 分布；`open_hold` T+5、T+20 對母體超額的平均；不能比的原因碼筆數。
+- **大盤**：依 `basis_primary` 分組，列 `d0`、`t5` 的判對率。
+- **樣本不足**（Q3-4 A，`MIN_GROUP_COMPARABLE = 20`）：`ai_levels` 可比數 < 20 的組標「樣本不足」，只列筆數（筆數、有價位數、成交數、可比數、不能比的原因碼），不列成交率、勝率、平均、中位數與 `first_trigger` 分布；`open_hold` 超額的可比數 < 20 也不列平均；大盤一組已對答案的天數 < 20 不列判對率。
+- 規則名單是對答案的基準：只記錄，不提案。AI 名單的判錯清單與改版提案另開單（3/4 每月檢討第 4 點），本節不做。
+
+## 限制
+
+- 價位事實換到 T 的基準；T 之後到 D 有除權息時，D 的漲跌停與價位基準不同，只標 `corporate_action_on_session`，核對照 T 的漲跌停。
+- 重放過去的日子（`--date`）時，今日名單、自選、H2 與台指期日盤讀的是現在存的值，同 [premarket_v1 的限制](premarket_ai.md#限制)。
+- 開盤後檢查的存檔與通知（`ai_list_open_checks`、#1148）不在本規格；對答案的今日不適用見[對答案](#對答案)。
