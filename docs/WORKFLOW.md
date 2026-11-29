@@ -211,7 +211,9 @@ codebase-memory 只有一份索引：master 管理 checkout 的 project（名稱
 | 檔案在，`freshness` 卻是 `missing` | 過期（`missing`） |
 | 引擎有收這個檔（在 `File` 清單裡），檔案 mtime 晚於 `indexed_at` | 過期（`mtime`）；不晚於就通過 |
 | 引擎沒收這個檔，但有收同副檔名（沒副檔名就比檔名，如 `Dockerfile`）的其他檔 | 過期（`not_tracked`：新檔沒進索引） |
-| 引擎沒收這個檔，也沒收任何同類型的檔（例如 `.txt`） | 不列入（`unsupported`） |
+| 引擎沒收這個檔，也沒收任何同類型的檔（例如 `.mako`） | 不列入（`unsupported`） |
 | 回答沒有 `indexed_at` 或解析不出時間、`File` 清單是空的或列數對不上、少回某個路徑 | 失敗 |
+
+引擎依檔名收 `backend/requirements.txt`，所以 `.txt` 算「有收的類型」，其他 `.txt` 一改就會判 `not_tracked`。引擎不解析的 `.txt` 列進 `.cbmignore`，判 `excluded`（PR #1150 合併後 `close_task.sh` 擋在 `backend/validation-requirements.lock.txt`）。新增 `.txt` 時同一個 PR 補進 `.cbmignore`。
 
 `freshness` 的 `metadata_changed` 不當判定依據：2026-11-14 實測引擎 0.10.8（Windows）對剛建好、沒改過的檔也回 `metadata_changed`（[#704 提問](https://github.com/YiCheng0608/stock-lab/issues/704#issuecomment-6874992164)）；同版引擎在只有 mtime 變、或只改了它不收的檔時，重建不更新 `indexed_at` 與它記錄的 mtime（[#704 回報](https://github.com/YiCheng0608/stock-lab/issues/704#issuecomment-6875050095)），所以才有強制重建。引擎修好、`metadata_changed` 只在檔案真的變了時才回之後，可以改回直接看 `freshness`。
