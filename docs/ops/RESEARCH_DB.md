@@ -223,6 +223,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 | 上櫃舊版 `0.00` 價格的修正（#819） | 兩步：SQL 刪除＋`no-trade-days --start 2007-04-23 --end 2011-11-11`，命令全文見下節[上櫃舊版 0.00 價格的修正](#上櫃舊版-000-價格的修正819) | 只跑一次，跑完後才跑 `indicators --rebuild` |
 | 股價淨值比與發行股數（#1075） | `valuation backfill --start 2004-02-11 --end <日線截止日> --fallback-raw-dir /prod/raw`，另以 `-v stock-lab_stock-data:/prod:ro` 唯讀掛正式 volume | 見下節[股價淨值比與發行股數](#股價淨值比與發行股數1075)：一個程序跑完，已成功的日子不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 等待；要先跑 `init-db` 到程式 head（缺 `foreign_holdings_daily` 時連這四個 feed 都拒絕）。#1121 起不加 `--feed` 是六個 feed，會多送 `tpex-foreign` 的請求；只補這四個時加 `--feed twse-pb --feed twse-shares --feed tpex-pb --feed tpex-shares` |
 | 外資持股（#1121） | `valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-foreign --feed tpex-foreign` | 見下節[外資持股](#外資持股1121)：上市 0 個請求（讀 `twse-shares` 已存的 raw，要先有那個 feed），上櫃每個交易日 1 個；`init-db` 到程式 head |
+| 內部人持股、設質與轉讓申報（#1133） | `insider backfill --start 2002-01 --end <最新一期的月>` | 見下節[內部人持股、設質與轉讓申報](#內部人持股設質與轉讓申報1133)：三個 feed 一個程序，已成功的月不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 與偶數整點前後 10 分鐘等待；要先跑 `init-db` 到 0048 |
 
 回補日線或除權息之後，對研究 DB 跑 `indicators --rebuild`（研究工具自己算報酬，不讀指標；要用 API 或回測時才需要）。
 
@@ -701,6 +702,44 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 - **當沖的修正**：官方在 T、T+1、T+2 日更新當沖量值，T+2 才定版；回補抓到的是定版值，比 T 日晚上真的看得到的值多了兩天的修正（量測見 #1089 的 AC-4）。
 - **稀疏**：2014-01-06～2016 上半年的當沖標的只有試辦的上市 150 檔、上櫃 50 檔；2008～2013 年有借券賣出的檔數很少。
 - **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start 2005-07-01 --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30）。`--coverage-only` 每次讀 `--coverage-years` 個日曆年（預設 5，`COVERAGE_YEARS`；0 一次讀完）：從 2005 年起一次讀完，在 `--memory 3g` 下載入 250 秒後被 OOM 殺掉（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7251740306)）。每段往前多讀到段內每檔股票的前 260 根日線（`COVERAGE_LOOKBACK_BARS`，最長的窗 `high_gap_240` 要 239 根），只數段內的日子，所以計數和一次讀完相同；`load_panel(…, end)` 讀到 `end` 為止，除權息也只到 `end`，價格是 `end` 當天的還原基準，只在同段內比的特徵不受影響。`coverage.json` 的 `segments` 記每段的範圍與 `read_from`。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
+## 內部人持股、設質與轉讓申報（#1133）
+
+研究 DB 的董事、監察人、經理人與持股 10% 以上大股東每月的持股（`insider_holdings_monthly`）、設質（`insider_pledges_monthly`），以及逐筆的轉讓事前申報（`insider_transfer_declarations`），讓「內部人賣股」「董監持股設質比率高」這類假設登記得了。端點、欄位、授權與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)，做法見 [#1129 決定](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233121423)。正式 DB 只有 0048 建的空表，不寫入。**姓名只存研究 DB**：不進 Git、不上畫面、不寫進 Issue、PR 與 `pr-assets`，舉例寫代號與身分。
+
+**三個 feed**（[`worker.insider_backfill`](../../backend/worker/insider_backfill.py)，`--feed`、`--market` 可只跑其中幾個）：
+
+| feed | 來源 | 寫入 | `source` | 起點 | 請求 |
+| --- | --- | --- | --- | --- | --- |
+| `irb110` | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB110_<MM>.HTM` | `insider_holdings_monthly` | `siis_irb110` | 2003-08 | 每市場每月 1 個 |
+| `irb130` | 同上，`IRB130` | `insider_pledges_monthly` | `siis_irb130` | 2003-08 | 每市場每月 1 個 |
+| `t56sb21` | `POST https://mopsov.twse.com.tw/mops/web/ajax_t56sb21`，整年一次（`smonth=01&emonth=12`） | `insider_transfer_declarations` | `mops_t56sb21` | 2002 | 每市場每年 1 個 |
+
+- **manifest**：每個 feed、市場與月（年）一列 `ingestion_runs`（`run_type=insider_backfill_period`、`request_key=insider_backfill:<feed>:<sii|otc>:<YYYY-MM|YYYY>`、`metadata_json` 記 raw id、`asked_on` 與計數），一個單位一個 commit。月報 `success` 的月重跑不再請求（`done_before`）。轉讓申報的年要在該年結束後問過一次才算完成：還沒結束的年重跑會再問，整年的列換成新的回應（以 raw＋列序為鍵，舊列刪掉）。`failed` 的單位重跑會再問；月報的 404 記 `not_published`（還沒產生的月，例如次月 18 日前的上個月），不算失敗、下次再問；`t56sb21` 是查詢端點，404 代表端點變了，記失敗；早於起點的月份不請求，也計 `not_published`。`--reapply` 完全不送請求：有已存 raw 的單位改讀 raw 重寫，沒有差異時 `changed 0`。
+- **raw**：回應原文的位元組以 base64 存進 raw JSON（`content_base64`，另記 method、form、狀態碼），月報存在 `raw/siis/`、轉讓申報 `raw/mops/`。`siis` 檔看 BOM：`FF FE`／`FE FF` 是 UTF-16（2013-07 上櫃兩份），其餘以 cp950 讀（Big5，名稱欄有少數罕用字讀成 U+FFFD，計入 `names_replaced`；代號與數字不受影響）。
+- **整份失敗、不猜**：表頭 `[IRB110]`／`[IRB130]` 不是請求的報表、「資料年月」不是請求的月份、沒有「資料日期」、欄名不是已知的版面、某列格數不對或沒有代號、代號重複、某個數字格讀不懂、表是空的，都整份記失敗，那份不寫任何列；回應照樣存 raw。轉讓申報的列數不等於表尾「總計：N筆」、申報日不在請求的年、身分／姓名／轉讓方式空白、期間或「是否申報持股未完成轉讓」讀不懂，也整份失敗。回「無持股轉讓之情形」寫 0 列（`no_transfer`）。回 MOPS 的封鎖頁（「查詢過於頻繁」等 `BLOCK_MARKERS`）就停下 `t56sb21`，輸出的 `blocked` 記原因。
+- **值**：回應裡的 0 照存 0，空白存 NULL。轉讓申報 2002-08～2003-04 的佔位 0 存 NULL，判準見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)（計入 `placeholder_rows`）。預定轉讓方式可多種並列（`一般交易 盤後定價交易`），方式與股數照原文存 `method_raw`、`method_shares_raw`。
+- **身分**：月報的身分就是欄（董監合計、經理人、大股東）。轉讓申報存原文 `role_raw`，另拆 `insider_type`（`director`、`supervisor`、`manager`、`major_holder`、`specific_person`，子公司的前面加 `subsidiary_`）、`relation`（`self`、`spouse`、`minor_child`、`nominee`＝利用他人名義持有者；法人董監代表人是 `representative`、`representative_spouse`、`representative_minor_child`、`representative_nominee`）與 `via_trustee`（身分含「及由受託人持有者」是 1）；對不上這個樣式的留 NULL、不猜。變更申報（`change_note` 有「本單為變更…之申報」）是另一列，原來那列照留。
+- **代號對照**：月報代號對研究 DB 該月有日線的 `stock`／`ipo` 標的，先找報表所在市場的交易所（`sii`→TWSE、`otc`→TPEx），沒有再找另一個（轉板當月列在新市場的報表，舊市場的標的當月有日線；計入 `cross_market`）；轉讓申報以申報日所在的月對。都沒有的代號只計 `unmatched`（`metadata_json.unmatched_codes`），不建標的。同一家當月已由另一市場的報表寫入時，計 `duplicate`、不覆蓋。研究 DB 上市日線從 2004-02-11、上櫃從 2007-04-23 起，所以更早的月報與轉讓申報全部是 `unmatched`。
+- **請求規則**：同一 host 間隔至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，程序等到時段過了再接著送；連線錯誤、429、5xx 隔 5、10、20 秒重試（計 `retries`），其他狀態碼記失敗；同一 host 連續 5 個請求失敗就停（`aborted`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
+
+**跑法**：
+
+```bash
+# IMG＝含 #1133 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不夠就停在請求之前、在 #1133 提問，不刪任何資料（#1129 決定第 7 項）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
+# 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗的單位
+```
+
+**已知限制**：
+
+- **下市或轉板當月沒有月報列**：月報在次月 18～30 日產生，那時已不在該市場的名單（#1129 抽樣的 7 檔都是這種）。
+- **月報只有董監合計**：沒有逐人，也分不出配偶與法人代表人；董監持股不含法人代表人的分戶集保股數與保留運用決定權信託股數。持股增減只有董監，經理人與大股東只有持有。
+- **設質只有月資料**：逐筆公告 `STAMAK03` 是倖存者名單，不用；設質比 5 日內的公告晚約 3～7 週可得。
+- **可得時點**：月報只用 `data_as_of < T` 的月份，轉讓申報只用 `filed_date < T` 的列（兩者都沒有時刻）。轉讓申報是「可轉讓的股數」，實際有沒有轉讓要看事後申報，這裡沒有。
+- **2003-05 以前的轉讓申報股數**：佔位 0 存 NULL（見上）。
 
 ## 注意股票與處置股票（#1090）
 

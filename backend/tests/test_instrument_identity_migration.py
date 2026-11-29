@@ -50,6 +50,9 @@ CHILDREN = [
     "trading_disposals",
     "financial_report_filings",
     "foreign_holdings_daily",
+    "insider_holdings_monthly",
+    "insider_pledges_monthly",
+    "insider_transfer_declarations",
 ]
 HEAD = REVISIONS[-1]
 DDL = """CREATE TABLE instruments (
@@ -292,6 +295,9 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "day_trade_daily",
                     "financial_report_filings",
                     "foreign_holdings_daily",
+                    "insider_holdings_monthly",
+                    "insider_pledges_monthly",
+                    "insider_transfer_declarations",
                 }:
                     values.update(raw_payload_id=11)
                 if table.name in {"trading_attentions", "trading_disposals"}:
