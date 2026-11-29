@@ -1,7 +1,7 @@
 """Add the official trade count to market_bars.
 
 Revision ID: 0045_market_bar_trade_count
-Revises: 0043_sbl_day_trade
+Revises: 0044_trading_notices
 
 Issue #1094: ``market_bars.trade_count`` is the exchange's 成交筆數 of the
 same quote-table row as the bar (TWSE ``MI_INDEX`` / OpenAPI
@@ -20,7 +20,7 @@ from alembic import op
 from sqlalchemy import Column, Integer, inspect
 
 revision = "0045_market_bar_trade_count"
-down_revision = "0043_sbl_day_trade"
+down_revision = "0044_trading_notices"
 branch_labels = None
 depends_on = None
 
