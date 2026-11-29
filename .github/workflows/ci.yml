@@ -93,10 +93,11 @@ jobs:
         run: python3 -B tools/ci/checks.py pr --base "$(git rev-parse "refs/remotes/origin/$BASE_REF")"
 
   # The whole backend/tests directory on every core with pytest-xdist (#442), after a week
-  # beside the serial job with the same results (#379), in two shards side by side (#746):
-  # ops, the tests of the tools/ops shell scripts, and rest, every other file
-  # (tools/ci/suite_split.py BACKEND_SHARDS). A failing, erroring or hung pytest fails its
-  # shard, and required with it; fail-fast is off so the other shard still reports.
+  # beside the serial job with the same results (#379), in four shards side by side (#746,
+  # #1165): ops and monitor, the tests of the tools/ops scripts, research, the research and
+  # strategy-list tests, and rest, every other file (tools/ci/suite_split.py BACKEND_SHARDS
+  # and SHARD_FILES). A failing, erroring or hung pytest fails its shard, and required with
+  # it; fail-fast is off so the other shards still report.
   backend:
     name: backend (${{ matrix.shard }})
     needs: changes
@@ -105,15 +106,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ops, rest]
+        shard: [ops, monitor, research, rest]
     env:
       SHARD: ${{ matrix.shard }}
     # The whole suite on one runner took 462 seconds at the median in #379's week and 803 to
     # about 1220 by 2026-11-14 (run 43641113253 and Issue #746), one PR (run 43638579583)
-    # past this step's 20 minutes. Split, each shard holds about half (1364 and 1395 seconds
-    # of test time in run 43641113253, 4 workers): about 7 minutes on that runner, 10 on one
-    # 1.5 times slower, at most 0.6 of the 20 minutes; a hang still leaves the Summary step
-    # time to run;
+    # past this step's 20 minutes. Split in two, the rest shard reached 1142 seconds (run
+    # 46263970232) and then the 20 minutes (run 46267382819, #1165). In four, a shard's test
+    # time in seven runs of 2026-11-29 was 1104 to 2085 seconds on 4 workers, an estimated
+    # 316 to 561 seconds of step (a quarter of it, 40 more to collect), the most on a runner
+    # 1.6 times slower than the fastest: under 0.6 of the 20 minutes (720 seconds); a hang
+    # still leaves the Summary step time to run;
     # 10 more for the checkout (5 minutes at its slowest, CheckoutTime), setup and pip
     # (tools/ci/test_checks.py BackendTime).
     timeout-minutes: 30
@@ -256,7 +259,7 @@ jobs:
   # must hold, every app and worker module importing (a dependency missing from the image
   # fails here), one screenshot of a local page with tools/ops/screenshot.cjs (its memory peak
   # from the container's cgroup) and the tests that depend on the image's environment (#378).
-  # The backend job runs the whole of backend/tests on the runner, in two shards; this job
+  # The backend job runs the whole of backend/tests on the runner, in shards; this job
   # runs only what tools/ci/docker_suite.json lists, and the suite job fails CI if any test of
   # the suite ran in neither. The tests read git history (KNOWN_FAILURES dates), so the checkout's .git is
   # mounted read-only; the image has none.
@@ -339,7 +342,9 @@ jobs:
   # Every test of backend/tests ran in a backend shard or in the docker job, or is listed in
   # tools/ci/docker_suite.json as skipped everywhere (#378). Collecting proves nothing here, as
   # the backend shards together collect the whole suite: the check is on what passed, and that
-  # no test is in both shards (#746). Not run when a job failed (required is red then anyway).
+  # no test is in two shards (#746), with one report for each shard and the shards' file lists
+  # checked against the checkout (#1165). Not run when a job failed (required is red then
+  # anyway).
   suite:
     name: suite
     needs: [changes, backend, docker]
@@ -363,6 +368,8 @@ jobs:
         run: |
           python3 -B tools/ci/suite_split.py verify \
             --backend "$RUNNER_TEMP/suite/backend-ops.json" \
+            --backend "$RUNNER_TEMP/suite/backend-monitor.json" \
+            --backend "$RUNNER_TEMP/suite/backend-research.json" \
             --backend "$RUNNER_TEMP/suite/backend-rest.json" \
             --docker "$RUNNER_TEMP/suite/docker.json" \
             --image "$RUNNER_TEMP/suite/image-collect.json" | tee -a "$GITHUB_STEP_SUMMARY"
