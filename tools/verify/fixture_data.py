@@ -2709,6 +2709,7 @@ OMITTED_TABLES: dict[str, str] = {
         "五頁 API 不讀"
     ),
     "foreign_holdings_daily": "同 valuation_daily（#1121 外資持股）",
+    "index_constituents_daily": "同 valuation_daily（#1134 富櫃50 成分股）",
     "shares_outstanding_daily": "同 valuation_daily",
     "theme_cluster_members": "同 theme_cluster_runs",
     "theme_cluster_runs": (

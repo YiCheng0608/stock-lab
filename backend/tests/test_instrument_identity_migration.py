@@ -53,6 +53,7 @@ CHILDREN = [
     "insider_holdings_monthly",
     "insider_pledges_monthly",
     "insider_transfer_declarations",
+    "index_constituents_daily",
 ]
 HEAD = REVISIONS[-1]
 DDL = """CREATE TABLE instruments (
@@ -300,7 +301,11 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "insider_transfer_declarations",
                 }:
                     values.update(raw_payload_id=11)
-                if table.name in {"trading_attentions", "trading_disposals"}:
+                if table.name in {
+                    "trading_attentions",
+                    "trading_disposals",
+                    "index_constituents_daily",
+                }:
                     # instrument_id may be NULL; a row of the instrument moves with it.
                     values.update(instrument_id=7, raw_payload_id=11)
                 if table.name == "tracking_plans":

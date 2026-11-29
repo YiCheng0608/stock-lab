@@ -59,6 +59,7 @@ REVISIONS = (
     "0046_report_filings",
     "0047_foreign_holdings",
     "0048_insider_filings",
+    "0049_index_constituents",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
