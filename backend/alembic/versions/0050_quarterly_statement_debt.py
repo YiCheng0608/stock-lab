@@ -1,7 +1,7 @@
 """Add current investments, interest-bearing debt and net income to quarterly_statements.
 
 Revision ID: 0050_quarterly_statement_debt
-Revises: 0042_quarterly_statements
+Revises: 0043_sbl_day_trade
 
 Issue #1140: seventeen more items of the MOPS quarterly XBRL archive
 (``source=mops_tifrs_zip``, #1135 7234320089): seven current investment lines (IFRS
@@ -20,7 +20,7 @@ from alembic import op
 from sqlalchemy import Column, Float, inspect
 
 revision = "0050_quarterly_statement_debt"
-down_revision = "0042_quarterly_statements"
+down_revision = "0043_sbl_day_trade"
 branch_labels = None
 depends_on = None
 
