@@ -1,7 +1,7 @@
 """Add the official daily index constituent table.
 
 Revision ID: 0049_index_constituents
-Revises: 0043_sbl_day_trade
+Revises: 0048_insider_filings
 
 ``index_constituents_daily`` keeps one code of an index's official constituent
 list of one session: TPEx ``indexInfo/r50`` (富櫃50, ``TPEX50``; Issue #1134).
@@ -28,7 +28,7 @@ from sqlalchemy import (
 )
 
 revision = "0049_index_constituents"
-down_revision = "0043_sbl_day_trade"
+down_revision = "0048_insider_filings"
 branch_labels = None
 depends_on = None
 
