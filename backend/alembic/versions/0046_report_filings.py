@@ -1,7 +1,7 @@
 """Add the quarterly report filing table.
 
 Revision ID: 0046_report_filings
-Revises: 0043_sbl_day_trade
+Revises: 0045_market_bar_trade_count
 
 ``financial_report_filings`` keeps one row per file of a company's quarterly
 report on the TWSE e-book page ``t57sb01`` (電子資料查詢作業): the report kind,
@@ -28,7 +28,7 @@ from sqlalchemy import (
 )
 
 revision = "0046_report_filings"
-down_revision = "0043_sbl_day_trade"
+down_revision = "0045_market_bar_trade_count"
 branch_labels = None
 depends_on = None
 
