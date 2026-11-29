@@ -495,6 +495,79 @@ class SharesOutstandingDaily(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class SecuritiesLendingDaily(Base):
+    """One security's 借券賣出 of one session (Issue #1089).
+
+    TWSE ``TWT93U`` and TPEx ``margin/sbl`` (信用額度總量管制餘額表), in shares.  A
+    code the table does not list has no row (no data, never 0); a blank or ``-``
+    cell is NULL.  Only the research database is written
+    (``worker.sbl_daytrade_backfill``); the production one has the empty table.
+    """
+
+    __tablename__ = "securities_lending_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "trading_date",
+            "source",
+            name="uq_securities_lending_daily",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    # 當日賣出 (TWSE before 2012-03-19: 賣出, the same column).
+    sbl_sell_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 當日還券; NULL in the TWSE layout before 2012-03-19 (only 庫存異動 there).
+    sbl_return_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 當日餘額 (今日餘額); TWSE changed its formula on 2012-03-19, the balances
+    # before and after do not join.
+    sbl_balance_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 備註 as published (X, Z, ! ...), stripped; NULL when blank.
+    note: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    # The capture time of the raw payload the row came from.
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class DayTradeDaily(Base):
+    """One security's 當日沖銷交易 of one session (Issue #1089).
+
+    TWSE ``TWTB4U`` and TPEx ``intraday/stat`` (當日沖銷交易標的及成交量值): shares
+    and values (元).  Only that day's day-trade securities are listed; any other
+    code has no row (no data, never 0).  The exchanges revise a day until T+2; a
+    backfill reads the final values.  Only the research database is written.
+    """
+
+    __tablename__ = "day_trade_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id", "trading_date", "source", name="uq_day_trade_daily"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    day_trade_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    day_trade_buy_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    day_trade_sell_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 暫停現股賣出後現款買進當沖註記 as published, stripped; NULL when blank and in
+    # the TPEx layout of 2014 (no such column).
+    sell_first_suspended: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class IndexConstituentChange(Base):
     """One addition, deletion or reserve of 臺灣50 or 臺灣中型100 (Issue #1149).
 
@@ -2029,6 +2102,154 @@ class PremarketAiScore(Base):
     )
     stock_id: Mapped[int | None] = mapped_column(
         ForeignKey("premarket_ai_stocks.id"), nullable=True
+    )
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    role: Mapped[str] = mapped_column(String(20))
+    scope: Mapped[str] = mapped_column(String(20))
+    subject: Mapped[str] = mapped_column(String(40))
+    horizon: Mapped[str] = mapped_column(String(20))
+    score_version: Mapped[str] = mapped_column(String(40))
+    outcome_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    computed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AiListReading(Base):
+    """One run of the AI list of a trading day (Issue #1145, docs/spec/ai_list.md).
+
+    ``worker.ai_list`` writes a row once its calls are over, with the whole input
+    sent to the model, the output and the checks; a row is never changed or
+    deleted.  ``sequence`` counts the runs of one ``session_date``,
+    ``prompt_version`` and ``role``: a run after a ``done`` one is skipped, a run
+    after a ``failed`` or ``rejected`` one adds the next sequence.  Its own table,
+    not ``premarket_ai_readings``: ``premarket_score_v1`` scores every done row
+    there (#1142 3/4 Q3-1).
+    """
+
+    __tablename__ = "ai_list_readings"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_date",
+            "prompt_version",
+            "role",
+            "sequence",
+            name="uq_ai_list_reading_run",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    list_date: Mapped[date] = mapped_column(Date)
+    role: Mapped[str] = mapped_column(String(20))
+    sequence: Mapped[int] = mapped_column(Integer)
+    trigger: Mapped[str] = mapped_column(String(20))
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    prompt_sha256: Mapped[str] = mapped_column(String(64))
+    schema_sha256: Mapped[str] = mapped_column(String(64))
+    model_alias: Mapped[str] = mapped_column(String(40))
+    # The model the CLI reported (``modelUsage``); null when no call answered.
+    llm_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # morning / evening / interim, as premarket_ai_readings.
+    pool_phase: Mapped[str] = mapped_column(String(20))
+    # UTC-naive: D 08:15 Taipei.
+    cutoff_at: Mapped[datetime] = mapped_column(DateTime)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    input_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # done | failed | rejected
+    status: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    output_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # The market's method.basis in order (null without an answer).
+    market_method_json: Mapped[list[Any] | None] = mapped_column(JSON, nullable=True)
+    checks_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    attempts: Mapped[int] = mapped_column(Integer)
+    attempts_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    usage_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    ingestion_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ingestion_runs.id"), nullable=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AiListPick(Base):
+    """One pick of a ``done`` AI list reading (Issue #1145).
+
+    The AI's rank, method, reasons and levels as answered, the program's check
+    of the levels (rounding to the tick, the limits, the order, the reward to
+    risk), and the levels shown only when every check passed.  Written with its
+    reading, never changed.
+    """
+
+    __tablename__ = "ai_list_picks"
+    __table_args__ = (
+        UniqueConstraint("reading_id", "rank", name="uq_ai_list_pick_rank"),
+        UniqueConstraint("reading_id", "instrument_id", name="uq_ai_list_pick_stock"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reading_id: Mapped[int] = mapped_column(
+        ForeignKey("ai_list_readings.id"), index=True
+    )
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    prompt_version: Mapped[str] = mapped_column(String(40))
+    role: Mapped[str] = mapped_column(String(20))
+    rank: Mapped[int] = mapped_column(Integer)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    symbol: Mapped[str] = mapped_column(String(30))
+    # candidate_pool_items.id when the pool was candidate_pool_v1.
+    pool_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pool_sources_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # On the background rule list (the today list of the list date).
+    on_rule_list: Mapped[bool] = mapped_column(Boolean)
+    setup: Mapped[str] = mapped_column(String(40))
+    basis_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    basis_primary: Mapped[str] = mapped_column(String(20))
+    confidence: Mapped[str] = mapped_column(String(20))
+    levels_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    levels_check_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # The rounded levels when every level check passed, else null.
+    display_levels_json: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON, nullable=True
+    )
+    risk_reward: Mapped[float | None] = mapped_column(Float, nullable=True)
+    valid_sessions: Mapped[int] = mapped_column(Integer)
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    exit_conditions_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    reasons_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # The stock's rule levels of the list date as the input had them (null off the
+    # rule list or without levels).
+    rule_levels_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
+class AiListScore(Base):
+    """One scored outcome of an AI list reading (Issue #1147, ``ai_list_score_v1``).
+
+    ``scope`` is ``market``, ``stock`` or ``overall``; ``subject`` is
+    ``market``, ``overall`` or the pick's symbol (``pick_id`` set).  Append
+    only, as ``premarket_ai_scores``: a new ``score_version`` adds rows.
+    """
+
+    __tablename__ = "ai_list_scores"
+    __table_args__ = (
+        UniqueConstraint(
+            "reading_id",
+            "scope",
+            "subject",
+            "horizon",
+            "score_version",
+            name="uq_ai_list_score",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reading_id: Mapped[int] = mapped_column(
+        ForeignKey("ai_list_readings.id"), index=True
+    )
+    pick_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_picks.id"), nullable=True
     )
     session_date: Mapped[date] = mapped_column(Date, index=True)
     prompt_version: Mapped[str] = mapped_column(String(40))

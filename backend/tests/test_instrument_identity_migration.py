@@ -44,6 +44,8 @@ CHILDREN = [
     "valuation_daily",
     "shares_outstanding_daily",
     "quarterly_statements",
+    "securities_lending_daily",
+    "day_trade_daily",
     "index_constituent_changes",
 ]
 HEAD = REVISIONS[-1]
@@ -283,6 +285,8 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "valuation_daily",
                     "shares_outstanding_daily",
                     "quarterly_statements",
+                    "securities_lending_daily",
+                    "day_trade_daily",
                     "index_constituent_changes",
                 }:
                     values.update(raw_payload_id=11)
