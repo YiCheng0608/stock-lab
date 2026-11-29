@@ -1,7 +1,7 @@
 """Add the official attention notice and disposal tables.
 
 Revision ID: 0044_trading_notices
-Revises: 0040_premarket_ai
+Revises: 0043_sbl_day_trade
 
 ``trading_attentions`` keeps each 公布注意有價證券 notice of TWSE
 ``announcement/notice`` and TPEx ``bulletin/attention``; ``trading_disposals`` each
@@ -33,7 +33,7 @@ from sqlalchemy import (
 )
 
 revision = "0044_trading_notices"
-down_revision = "0040_premarket_ai"
+down_revision = "0043_sbl_day_trade"
 branch_labels = None
 depends_on = None
 

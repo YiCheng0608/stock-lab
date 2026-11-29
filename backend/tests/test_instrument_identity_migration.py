@@ -41,6 +41,11 @@ CHILDREN = [
     "mainstream_items",
     "strategy_list_items",
     "theme_cluster_members",
+    "valuation_daily",
+    "shares_outstanding_daily",
+    "quarterly_statements",
+    "securities_lending_daily",
+    "day_trade_daily",
     "trading_attentions",
     "trading_disposals",
 ]
@@ -274,7 +279,16 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     values.update(run_id=11)
                 if table.name == "theme_cluster_members":
                     values.update(theme_cluster_run_id=11)
-                if table.name in {"no_trade_days", "monthly_revenues", "trading_halts"}:
+                if table.name in {
+                    "no_trade_days",
+                    "monthly_revenues",
+                    "trading_halts",
+                    "valuation_daily",
+                    "shares_outstanding_daily",
+                    "quarterly_statements",
+                    "securities_lending_daily",
+                    "day_trade_daily",
+                }:
                     values.update(raw_payload_id=11)
                 if table.name in {"trading_attentions", "trading_disposals"}:
                     # instrument_id may be NULL; a row of the instrument moves with it.

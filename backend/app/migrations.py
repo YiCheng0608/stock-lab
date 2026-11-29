@@ -873,6 +873,46 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0040_premarket_ai', CURRENT_TIMESTAMP)"
         )
     )
+    # 0041 only adds valuation_daily / shares_outstanding_daily (#1075), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0041_valuation_shares', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0042 only adds quarterly_statements (#1083), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0042_quarterly_statements', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0051 only adds ai_list_readings / ai_list_picks (#1145), made by create_all
+    # with their indexes (0043 to 0050 are the research database's queued ones).
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0051_ai_list', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0053 only adds ai_list_scores (#1147), made by create_all with its indexes
+    # (0052 is #1149's).
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0053_ai_list_scores', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0043 only adds securities_lending_daily / day_trade_daily (#1089), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0043_sbl_day_trade', CURRENT_TIMESTAMP)"
+        )
+    )
     # 0044 only adds trading_attentions / trading_disposals (#1090), made by
     # create_all with their indexes; only the research database writes them.
     connection.execute(
