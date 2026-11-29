@@ -712,6 +712,10 @@ OFFICIAL_HOST_MIN_INTERVAL_SECONDS = {
     # The TWSE e-book page t57sb01 (Issue #1100): 3.5 to 5 seconds got rate-limited
     # (#1096); only worker.report_filings asks it.
     "doc.twse.com.tw": 6.0,
+    # Taiwan Index Plus technical notices (Issue #1149): no published limit; the
+    # retries inside fetch_json keep the 3.5 seconds too.
+    "taiwanindex.com.tw": 3.5,
+    "backend.taiwanindex.com.tw": 3.5,
 }
 _host_last_request: dict[str, float] = {}
 # A floor over every official host for this process, set by the backfill

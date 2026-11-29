@@ -77,7 +77,7 @@ from .insider_backfill import run_insider_backfill
 from .quarterly_statements import run_check_fetch, run_statements_apply
 from .sbl_daytrade_backfill import FEEDS as SBL_DAYTRADE_FEEDS
 from .sbl_daytrade_backfill import run_sbl_daytrade_backfill
-from .valuation_backfill import FEEDS as VALUATION_FEEDS
+from .valuation_backfill import FEED_CHOICES as VALUATION_FEEDS
 from .valuation_backfill import run_valuation_backfill
 from .trading_notices import FEEDS as TRADING_NOTICE_FEEDS
 from .trading_notices import run_trading_notices_backfill
@@ -752,7 +752,7 @@ def main() -> None:
     )
     valuation_parser = subparsers.add_parser(
         "valuation",
-        help="研究 DB 的股價淨值比、發行股數、外資持股與富櫃50 成分股（#1075、#1121、#1134）：TWSE BWIBBU_d／MI_QFIIS、TPEx peQryDate／insti/qfii／indexInfo/r50、已存的上櫃行情表",
+        help="研究 DB 的股價淨值比、發行股數、外資持股、富櫃50 成分股與臺灣50／中型100 成分股調整（#1075、#1121、#1134、#1149）：TWSE BWIBBU_d／MI_QFIIS、TPEx peQryDate／insti/qfii／indexInfo/r50、已存的上櫃行情表、TIP 技術通知",
     )
     valuation_subparsers = valuation_parser.add_subparsers(
         dest="valuation_command", required=True
@@ -767,7 +767,7 @@ def main() -> None:
         "--feed",
         action="append",
         choices=sorted(VALUATION_FEEDS),
-        help="只跑這個 feed（可重複）；預設七個都跑（twse-foreign 讀 twse-shares 存的 raw，不送請求）",
+        help="只跑這個 feed（可重複）；預設七個逐交易日的 feed 都跑（twse-foreign 讀 twse-shares 存的 raw，不送請求），tip-notices（TIP 技術通知）只在指名時跑",
     )
     valuation_backfill_parser.add_argument(
         "--reapply",
