@@ -218,9 +218,13 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 | 季度資產負債表、現金流量表 | 先 `fundamentals statements-check-fetch --start 2013Q1 --end <季> --dir /xbrl`（每季一頁 `t163sb05`，09:00～20:30），再 `fundamentals statements-apply --start 2013Q1 --end <季> --dir /xbrl`（整包目錄同上一列） | 寫 `quarterly_statements`（[欄位與規則](../DATA_SOURCES.md#整包的資產負債表與現金流量表)，#1083）。每季先和 `t163sb04`、`t163sb05` 核對，不同就停；重跑 `changed 0`。和上一列一樣，每一批建了新的下市標的之後再跑一次。**短期投資、有息負債與淨利的 17 欄**（0050，#1140；[欄名](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：DB 升到 0050 後，已寫的列這 17 欄是 NULL，用同一個命令重讀 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 補上（0 個請求，#1135 估約 62～72 分鐘，照上面以 `docker run -d` 跑）。每一列都會是 `updated`（`data_json.elements` 多了新欄，`collected_at` 也更新），原 15 欄的值不變：跑前先把 15 欄匯出、跑後逐列比對。讀這張表 `data_json` 或 `collected_at` 的研究輪（第二十三輪 AF2 讀 `data_json`）有驗證段還沒跑時先不重讀 |
 | 減資停止買賣 | `trading-halts --start 2011-01-01 --end 2024-09-30` | 起日夾到各來源的起始日（TWSE 2011、TPEx 2013），輸出 `not_published_before`。恢復日在 2015-04-16 以前的 89 列 TWSE 資料，最後交易日要用已存的日線推（[DATA_SOURCES](../DATA_SOURCES.md#減資停止買賣)，#776）：日線還沒補到的月份會拒絕（`no bar before the resumption`），所以要等那段日線補完再跑：批 4 後跑一次（2012-05～2015-04，含批 3 的 2015 年），批 5 後再跑一次（2011-01～2012-04）。推不出的列記在 `conflicts`（不是 `rejected`），每列記 warning `TWSE trading halts rejected: …`，run 是 `partial`。批 4 之後應看到 TWSE `inferred_from_bars` 65、`updated` 3（2408、2438、3536：日期不變，只有 `details_json` 多了晚列的 `same_resumption_rows`，2408 的 `last_trade_date_basis` 改成 `inferred_from_bars`）、`conflicts` 22（恢復日 2011-01～2012-01，`no bar before the resumption`）、`rejected` 0、`removed` 0，其他列 `unchanged`（2026-11-16 在批 4 後的副本實測，PR #789）。批 5 之後，那 22 列由 `conflicts` 轉成寫入 |
 | 休市表 | `trading-calendar --year 2021 --year 2022` | 2020 年以前沒有內容 |
+| 注意股票與處置股票 | `trading-notices backfill` | 見下面的[注意股票與處置股票](#注意股票與處置股票1090) |
 | 週末交易日（#790） | 三步，照順序跑：<br>1. `python -B tools/research/history_backfill.py --from 2004-02-11 --to 2018-12-31 --weekend-sessions`（用 `history_backfill.py` 的那行 `docker run -d`，不是 `worker.cli`）<br>2. 含週末交易日的每個月，各跑一次 `index-bars backfill --from-month <月> --to-month <月>`<br>3. `indicators --rebuild` | 補月份模式沒送的星期六、星期日（`OFFICIAL_WEEKEND_SESSIONS`，[DATA_SOURCES](../DATA_SOURCES.md#交易日的判定與週末交易日)）。<br>**為什麼要另跑**：已完成的月份，request key 是 success，不會再送；所以每個週末交易日各跑一個單日 backfill。progress 檔記 `weekend` 行，和 `month` 行分開，暫停與最後的整庫檢查和月份模式相同。<br>**第 2 步**：單日 backfill 從 `MI_INDEX` 寫 TAIEX 收盤；重跑 `index-bars` 後，那天的 `no_close_row` 會變成 `upgraded`。`index-bars` 不讀已存 raw，每月重發 4 個請求。<br>**請求數**：單日 backfill 每天約 11 個：上市 6（含 3 個名冊 OpenAPI）、上櫃 4、MOPS 1，是 2026-11-16 在副本上補 2012-12-22 的實測數；2012-05 以前沒有 T86，2009 年以前多 1 個 `MI_5MINS_HIST`。`index-bars` 每月 4 個。總數約為「天數 × 11 ＋ 月數 × 4」，清單的 23 天分在 22 個月，約 253 ＋ 88 ＝ 341 個請求。<br>**耗時**：副本上每天約 3.5 分鐘（這次為了不和批 5 疊加，請求間隔拉到 30 秒；照預設 3 秒會更短），加上最後一次整庫檢查約 14 分鐘（13.5 GB 的副本） |
 | 上櫃舊版 `0.00` 價格的修正（#819） | 兩步：SQL 刪除＋`no-trade-days --start 2007-04-23 --end 2011-11-11`，命令全文見下節[上櫃舊版 0.00 價格的修正](#上櫃舊版-000-價格的修正819) | 只跑一次，跑完後才跑 `indicators --rebuild` |
-| 股價淨值比與發行股數（#1075） | `valuation backfill --start 2004-02-11 --end <日線截止日> --fallback-raw-dir /prod/raw`，另以 `-v stock-lab_stock-data:/prod:ro` 唯讀掛正式 volume | 見下節[股價淨值比與發行股數](#股價淨值比與發行股數1075)：四個 feed 一個程序，已成功的日子不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 等待；要先跑 `init-db` 到 0041 |
+| 股價淨值比與發行股數（#1075） | `valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-pb --feed twse-shares --feed tpex-pb --feed tpex-shares --fallback-raw-dir /prod/raw`，另以 `-v stock-lab_stock-data:/prod:ro` 唯讀掛正式 volume | 見下節[股價淨值比與發行股數](#股價淨值比與發行股數1075)：一個程序跑完，已成功的日子不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 等待；要先跑 `init-db` 到 0041（只檢查所選 feed 的表，#1134）。四個 `--feed` 要寫明：不加 `--feed` 是七個 feed，會多送 `tpex-foreign` 與 `tpex50-daily` 的請求，DB 也要到 0049 |
+| 外資持股（#1121） | `valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-foreign --feed tpex-foreign` | 見下節[外資持股](#外資持股1121)：上市 0 個請求（讀 `twse-shares` 已存的 raw，要先有那個 feed），上櫃每個交易日 1 個；`init-db` 到程式 head |
+| 內部人持股、設質與轉讓申報（#1133） | `insider backfill --start 2002-01 --end <最新一期的月>` | 見下節[內部人持股、設質與轉讓申報](#內部人持股設質與轉讓申報1133)：三個 feed 一個程序，已成功的月不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 與偶數整點前後 10 分鐘等待；要先跑 `init-db` 到 0048 |
+| 富櫃50 每日成分股（#1134） | `valuation backfill --start 2010-04-30 --end <日線截止日> --feed tpex50-daily` | 見[富櫃50 每日成分股](#富櫃50-每日成分股1134)：每個上櫃交易日 1 個請求，其餘規則同 #1075 那一列；要先跑 `init-db` 到 0049。只檢查所選 feed 的表，研究 DB 還沒到 0049 時 #1075、#1121 那兩列照跑 |
 
 回補日線或除權息之後，對研究 DB 跑 `indicators --rebuild`（研究工具自己算報酬，不讀指標；要用 API 或回測時才需要）。
 
@@ -411,6 +415,26 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 
 正式 DB 沒有這種殘留：比對 `instruments` 與 `data_quality` 最新狀態，0 列不一致（[#838 AC-2](https://github.com/YiCheng0608/stock-lab/issues/838#issuecomment-6935482280)）。每日 collect 每天都會改回類型；正式 DB 也沒有回補到會把下市公司改回 `active` 的日子。
 
+### 官方成交筆數的重讀（#1094）
+
+`market_bars.trade_count`（[官方成交筆數](../DATA_SOURCES.md#官方成交筆數)）在研究 DB 由 `worker.cli trade-count reread` 從已存的 raw 補，0 個請求（[#1094](https://github.com/YiCheng0608/stock-lab/issues/1094)）。
+
+- **對象**：`source` 是 `twse`、`tpex`、`trade_count` 是 NULL 的日線。指數、期貨、美股日線不動。
+- **找 raw**：讀日線自己的 `raw_payload_id`，不用 `raw_payloads.data_as_of` 對日期（`STOCK_DAY_ALL` 的 `data_as_of` 是請求日，見 DATA_SOURCES 同一節）。讀法和 `instruments repair` 讀已存 raw 相同：核對 SHA-256 與回報日期，再用 collect 的 parser 解析。只在那份表同一列（交易所、代號、交易日相同）的成交股數等於日線的 `volume` 時寫入。
+- **研究 volume 沒有的檔**：[種子列](#建研究-db)與 2024-09-30 以後的列，檔案只在正式 volume。`--fallback-raw-dir /prod/raw`（正式 volume 唯讀掛到 `/prod`）時，這些檔照 `tools/audit/raw_files.py --fallback-raw-dir` 的對法去 `/prod/raw` 讀：Windows 舊路徑與 `/data/raw/…` 都對到同一個相對路徑。
+- **寫法**：一個自然月一個 transaction，只補 NULL；中斷後重跑就是續跑，第二次 `written` 是 0。`--from`、`--to`（`YYYY-MM-DD`）不給時是 `twse`、`tpex` 日線的最早到最新一天。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
+- **前提**：研究 DB 先以含 0045 的 image 跑 `init-db`（加一欄、不重寫表）。開跑前看 `docker ps`，沒有其他寫研究 DB 的容器。
+
+```bash
+# 換值：IMG＝含 #1094 的 backend image
+MSYS_NO_PATHCONV=1 docker run -d --name research-trade-count --network none \
+  -v stock-lab-research:/data -v stock-lab_stock-data:/prod:ro -e STOCK_DATA_DIR=/data "$IMG" \
+  sh -c 'python -B -m worker.cli trade-count reread --fallback-raw-dir /prod/raw > /data/logs/trade-count.json 2> /data/logs/trade-count.err'
+```
+
+輸出一個 JSON：`written`（寫入的根數）、`by_year`（年 × 來源的寫入根數）、`not_written`（沒寫的原因與根數：`raw_file_missing`、`raw_sha256_mismatch`、`raw_rejected`、`no_row_in_raw`、`blank_in_raw`、`volume_mismatch` 等）與前 20 筆 `samples`、`captures_read`（從研究 volume、從 `/prod` 讀的 raw 份數）、`seconds`。有任何一根沒寫就是 `partial`（exit 2），`failed` 是 exit 1。進度每個月一行 JSON 寫在 stderr（`month`、`written`、累計的 `not_written`、`seconds`），例如 `tail -n 3 /data/logs/trade-count.err`。
+
 ### 研究工具的分段
 
 研究工具預設的分段是探索段 2024-09-30～2025-12-31、驗證段 2026-01-01 起（`evidence_lib.SEGMENTS`）。要在研究 DB 上用回補的範圍，兩段都要以 `--segment` 給（`<exploration|validation>:<第一天>:[最後一天]`，探索段要在驗證段開始前結束）：
@@ -563,7 +587,7 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
 
 研究 DB 每天的股價淨值比、本益比、殖利率（`valuation_daily`）與發行股數（`shares_outstanding_daily`），價值與規模兩類特徵的資料；市值由研究工具以當天收盤 × 發行股數算，不另存。端點、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#股價淨值比與發行股數)，來源歸類見 [#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)。正式 DB 只有 0041 建的空表，不寫入。
 
-**四個 feed**（[`worker.valuation_backfill`](../../backend/worker/valuation_backfill.py)，`--feed` 可只跑其中幾個）：
+**四個 feed**（[`worker.valuation_backfill`](../../backend/worker/valuation_backfill.py)，`--feed` 可只跑其中幾個；#1121 起同一個命令另有外資持股的兩個 feed，見[外資持股](#外資持股1121)，#1134 再加第七個 `tpex50-daily`，見[富櫃50 每日成分股](#富櫃50-每日成分股1134)，不加 `--feed` 是七個都跑）：
 
 | feed | 來源 | 寫入 | `source` | 第一天 | 請求 |
 | --- | --- | --- | --- | --- | --- |
@@ -585,7 +609,7 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
 # IMG＝含 #1075 的 backend image；R 同「跑一批」
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 在 0033 時約 97 分鐘
 docker run -d --name research-valuation "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
-  sh -c 'python -B -m worker.cli valuation backfill --start 2004-02-11 --end 2026-11-13 --fallback-raw-dir /prod/raw > /data/logs/valuation.json 2> /data/logs/valuation.err; echo $? > /data/logs/valuation.exit'
+  sh -c 'python -B -m worker.cli valuation backfill --start 2004-02-11 --end 2026-11-13 --feed twse-pb --feed twse-shares --feed tpex-pb --feed tpex-shares --fallback-raw-dir /prod/raw > /data/logs/valuation.json 2> /data/logs/valuation.err; echo $? > /data/logs/valuation.exit'
 # 有失敗日時：先 --reapply（0 個請求）讀已存的 raw，再不加 --reapply 跑一次，只重問其餘失敗日
 ```
 
@@ -679,6 +703,155 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 - **當沖的修正**：官方在 T、T+1、T+2 日更新當沖量值，T+2 才定版；回補抓到的是定版值，比 T 日晚上真的看得到的值多了兩天的修正（量測見 #1089 的 AC-4）。
 - **稀疏**：2014-01-06～2016 上半年的當沖標的只有試辦的上市 150 檔、上櫃 50 檔；2008～2013 年有借券賣出的檔數很少。
 - **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start 2005-07-01 --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30）。`--coverage-only` 每次讀 `--coverage-years` 個日曆年（預設 5，`COVERAGE_YEARS`；0 一次讀完）：從 2005 年起一次讀完，在 `--memory 3g` 下載入 250 秒後被 OOM 殺掉（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7251740306)）。每段往前多讀到段內每檔股票的前 260 根日線（`COVERAGE_LOOKBACK_BARS`，最長的窗 `high_gap_240` 要 239 根），只數段內的日子，所以計數和一次讀完相同；`load_panel(…, end)` 讀到 `end` 為止，除權息也只到 `end`，價格是 `end` 當天的還原基準，只在同段內比的特徵不受影響。`coverage.json` 的 `segments` 記每段的範圍與 `read_from`。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
+## 內部人持股、設質與轉讓申報（#1133）
+
+研究 DB 的董事、監察人、經理人與持股 10% 以上大股東每月的持股（`insider_holdings_monthly`）、設質（`insider_pledges_monthly`），以及逐筆的轉讓事前申報（`insider_transfer_declarations`），讓「內部人賣股」「董監持股設質比率高」這類假設登記得了。端點、欄位、授權與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)，做法見 [#1129 決定](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233121423)。正式 DB 只有 0048 建的空表，不寫入。**姓名只存研究 DB**：不進 Git、不上畫面、不寫進 Issue、PR 與 `pr-assets`，舉例寫代號與身分。
+
+**三個 feed**（[`worker.insider_backfill`](../../backend/worker/insider_backfill.py)，`--feed`、`--market` 可只跑其中幾個）：
+
+| feed | 來源 | 寫入 | `source` | 起點 | 請求 |
+| --- | --- | --- | --- | --- | --- |
+| `irb110` | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB110_<MM>.HTM` | `insider_holdings_monthly` | `siis_irb110` | 2003-08 | 每市場每月 1 個 |
+| `irb130` | 同上，`IRB130` | `insider_pledges_monthly` | `siis_irb130` | 2003-08 | 每市場每月 1 個 |
+| `t56sb21` | `POST https://mopsov.twse.com.tw/mops/web/ajax_t56sb21`，整年一次（`smonth=01&emonth=12`） | `insider_transfer_declarations` | `mops_t56sb21` | 2002 | 每市場每年 1 個 |
+
+- **manifest**：每個 feed、市場與月（年）一列 `ingestion_runs`（`run_type=insider_backfill_period`、`request_key=insider_backfill:<feed>:<sii|otc>:<YYYY-MM|YYYY>`、`metadata_json` 記 raw id、`asked_on` 與計數），一個單位一個 commit。月報 `success` 的月重跑不再請求（`done_before`）。轉讓申報的年要在該年結束後問過一次才算完成：還沒結束的年重跑會再問，整年的列換成新的回應（以 raw＋列序為鍵，舊列刪掉）。`failed` 的單位重跑會再問；月報的 404 記 `not_published`（還沒產生的月，例如次月 18 日前的上個月），不算失敗、下次再問；`t56sb21` 是查詢端點，404 代表端點變了，記失敗；早於起點的月份不請求，也計 `not_published`。`--reapply` 完全不送請求：有已存 raw 的單位改讀 raw 重寫，沒有差異時 `changed 0`。
+- **raw**：回應原文的位元組以 base64 存進 raw JSON（`content_base64`，另記 method、form、狀態碼），月報存在 `raw/siis/`、轉讓申報 `raw/mops/`。`siis` 檔看 BOM：`FF FE`／`FE FF` 是 UTF-16（2013-07 上櫃兩份），其餘以 cp950 讀（Big5，名稱欄有少數罕用字讀成 U+FFFD，計入 `names_replaced`；代號與數字不受影響）。
+- **整份失敗、不猜**：表頭 `[IRB110]`／`[IRB130]` 不是請求的報表、「資料年月」不是請求的月份、沒有「資料日期」、欄名不是已知的版面、某列格數不對或沒有代號、代號重複、某個數字格讀不懂、表是空的，都整份記失敗，那份不寫任何列；回應照樣存 raw。轉讓申報的列數不等於表尾「總計：N筆」、申報日不在請求的年、身分／姓名／轉讓方式空白、期間或「是否申報持股未完成轉讓」讀不懂，也整份失敗。回「無持股轉讓之情形」寫 0 列（`no_transfer`）。回 MOPS 的封鎖頁（「查詢過於頻繁」等 `BLOCK_MARKERS`）就停下 `t56sb21`，輸出的 `blocked` 記原因。
+- **值**：回應裡的 0 照存 0，空白存 NULL。轉讓申報 2002-08～2003-04 的佔位 0 存 NULL，判準見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)（計入 `placeholder_rows`）。預定轉讓方式可多種並列（`一般交易 盤後定價交易`），方式與股數照原文存 `method_raw`、`method_shares_raw`。
+- **身分**：月報的身分就是欄（董監合計、經理人、大股東）。轉讓申報存原文 `role_raw`，另拆 `insider_type`（`director`、`supervisor`、`manager`、`major_holder`、`specific_person`，子公司的前面加 `subsidiary_`）、`relation`（`self`、`spouse`、`minor_child`、`nominee`＝利用他人名義持有者；法人董監代表人是 `representative`、`representative_spouse`、`representative_minor_child`、`representative_nominee`）與 `via_trustee`（身分含「及由受託人持有者」是 1）；對不上這個樣式的留 NULL、不猜。變更申報（`change_note` 有「本單為變更…之申報」）是另一列，原來那列照留。
+- **代號對照**：月報代號對研究 DB 該月有日線的 `stock`／`ipo` 標的，先找報表所在市場的交易所（`sii`→TWSE、`otc`→TPEx），沒有再找另一個（轉板當月列在新市場的報表，舊市場的標的當月有日線；計入 `cross_market`）；轉讓申報以申報日所在的月對。都沒有的代號只計 `unmatched`（`metadata_json.unmatched_codes`），不建標的。同一家當月已由另一市場的報表寫入時，計 `duplicate`、不覆蓋。研究 DB 上市日線從 2004-02-11、上櫃從 2007-04-23 起，所以更早的月報與轉讓申報全部是 `unmatched`。
+- **請求規則**：同一 host 間隔至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，程序等到時段過了再接著送；連線錯誤、429、5xx 隔 5、10、20 秒重試（計 `retries`），其他狀態碼記失敗；同一 host 連續 5 個請求失敗就停（`aborted`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
+
+**跑法**：
+
+```bash
+# IMG＝含 #1133 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不夠就停在請求之前、在 #1133 提問，不刪任何資料（#1129 決定第 7 項）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
+# 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗的單位
+```
+
+**已知限制**：
+
+- **下市或轉板當月沒有月報列**：月報在次月 18～30 日產生，那時已不在該市場的名單（#1129 抽樣的 7 檔都是這種）。
+- **月報只有董監合計**：沒有逐人，也分不出配偶與法人代表人；董監持股不含法人代表人的分戶集保股數與保留運用決定權信託股數。持股增減只有董監，經理人與大股東只有持有。
+- **設質只有月資料**：逐筆公告 `STAMAK03` 是倖存者名單，不用；設質比 5 日內的公告晚約 3～7 週可得。
+- **可得時點**：月報只用 `data_as_of < T` 的月份，轉讓申報只用 `filed_date < T` 的列（兩者都沒有時刻）。轉讓申報是「可轉讓的股數」，實際有沒有轉讓要看事後申報，這裡沒有。
+- **2003-05 以前的轉讓申報股數**：佔位 0 存 NULL（見上）。
+
+## 注意股票與處置股票（#1090）
+
+上市櫃每一則注意股票公告與每一段處置期間，含之後下市、轉板的公司，寫進 `trading_attentions` 與 `trading_disposals`。來源、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#注意股票與處置股票)。正式 DB 只有空表，daily 不收（#1086 [決定 7208544050](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050) D2）。
+
+**跑法**：照[跑一批](#跑一批)的 `docker run -d … "${R[@]}" "$IMG" sh -c 'python -B -m worker.cli trading-notices backfill > /data/logs/trading-notices.json 2>&1'`。不給月份時，從各 feed 最早可得的月份補到最新的完整月份（台北）：上市注意與處置 2001-01、上櫃注意 2002-02、上櫃處置 2003-09 起。之後再跑同一行，只補新的完整月份。
+
+- **請求**：每個 feed 每月 1 個，全歷史約 1,200 個。同一個 host 間隔 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，程式自己等。上市兩個 feed 和其他上市回補用同一個 host，不同時跑。
+- **接續**：每個 feed 每月一列 `ingestion_runs`（`run_type=trading_notices_month`，request key `trading_notices_backfill:<feed>:<YYYY-MM>`）。已成功的月份不再請求，失敗的下次重問；`--max-requests N` 送 N 個請求後停，下次接著跑。`--reapply` 時已成功的月份不請求，改讀已存的 raw 重寫，沒有差異時 `changed` 是 0；還沒成功的月份照樣請求。月份參數不合理時（起月晚於迄月、迄月不是完整月份、未知的 feed）拒絕，不送請求，exit 2。
+- **只在研究 DB**：沒有 `research-db.json` 時拒絕（exit 2）。起跑時持有維護模式。
+- **處置跨月**：處置的查詢篩的是期間重疊，所以每月的查詢一律查到下個月月底，每列只由公布日所在月份的那個請求寫入。月底公布、下個月生效的處置也查得到，跨月重複的列只寫一次。以「交易所＋代號＋公布日＋處置起日」為鍵。
+- **哪些列**：回應的每一列都存，權證、ETF 也存。研究 DB 有同交易所、同代號的普通股、`ipo` 或 ETF 標的時填 `instrument_id`，沒有就留 NULL、`symbol` 照存（D3）。代號重用的公司（[日線排除清單](#研究工具的日線排除清單)）照現有標的寫入，研究工具照排除清單處理。
+- **空日**：上櫃沒有公告的日子會印一列佔位列（「本日無公布注意交易資訊」「本日無處置資料」）。這一列不寫進表，只把日期記在那個月 manifest 的 `metadata_json.empty_days`。同一天另有資料列時（上櫃注意 2004-06-07 就是），那天不算已核實沒有，改記在 `placeholder_with_rows`，資料列照寫。上市沒有佔位列，沒有列就是沒有。
+- **讀不到就留空**：
+  - 上市的「累計」隨查詢期間變，不存，`cumulative_count` 一律 NULL。上櫃的照存。
+  - 款次只讀括號裡的「第X款」；上櫃 2008 年以前的注意沒有款次，留 NULL。
+  - 撮合間隔與預收只從處置內容讀。預收認「收取全部」「收取…價金／款券」「收足…款券」（如上櫃 2008 年「應先收足款券始得辦理買賣」）與「預收」；「收足融資自備款或融券保證金」是信用交易的保證金，不算。上市 2013 年以前的處置內容空白，三欄都是 NULL。「收足五成款券」這類處置措施照原文存在 `measure`，不拿來推預收。處置內容寫了兩種間隔時，間隔留 NULL。
+  - 認不得的版面、讀不懂的格子、回應的查詢期間不對、注意列或上櫃處置佔位列的日期在查詢期間外，那個月整月失敗，不寫任何列。處置資料列的公布日在查詢期間外不算錯（期間重疊查得到上個月公布的），只計入 `other_month`、留給它的月份寫。
+- **限制**：處置迄日是交易所最後的版本，可能是公布後才調整的（「開休市日變動則調整處置迄日」）。
+
+## 季報的實際上傳時間（#1100）
+
+`financial_report_filings` 是 TWSE 電子書 `t57sb01` 每個季報檔的上傳時間（來源、限流與口徑見 [DATA_SOURCES](../DATA_SOURCES.md#季報的實際上傳時間)），實作在 [`worker/report_filings.py`](../../backend/worker/report_filings.py)。分四步，只有第 3 步寫 DB：
+
+1. **`filings plan --dir /out`**：從研究 DB 列出 2013 年起有季報（`fundamental_snapshots`）的「代號 × 年」，寫 `targets.json`。只讀 DB；同一代號在兩個交易所（轉板）只算一個請求。
+2. **`filings fetch --dir /out [--max-requests N]`**：照 `targets.json` 一個請求抓一頁，不碰 DB、不需要 `research-db.json`，可以和其他任務的研究 DB 寫入並行。
+   - 頁存在 `raw/<代號>/<民國年>.json`（請求的 form、狀態碼、抓取時間與回應原始位元組的 base64），`manifest.json` 記每頁的 sha256，`requests.jsonl` 記每個請求。已存、sha256 相符、而且照現在的判定仍算是頁的，不重抓，重跑就是續跑。舊判定存下、現在判成失敗的頁（例如被截斷的），`write` 當成還沒抓（`not_fetched`）；下次 `fetch` 先把舊檔移到 `failed/<代號>/<民國年>.<時間>.stale.json`，再重問。
+   - 請求之間至少 6 秒；台北 20:30～23:30、08:00～09:00、偶數整點前 10 分到後 10 分不發，遇到就等到時段結束（程序不退出）。
+   - 「查詢過量」、HTTP 403／429、其他非 200、空回應、不是公司表也不是「查無所需資料」的頁（例如金控的子公司選單）、表後面沒有 `</table>`（回應被截斷）、沒有回應，都是失敗，不存成頁；本文留在 `failed/<代號>/`。連續 3 次失敗就停（`failed`、exit 1），`stopped` 寫最後一個成功的頁；不自己加長間隔續跑，先回報。沒抓完是 `partial`、exit 3。
+   - 目錄放主機的 `stock-lab-data/evidence/1100/`（bind mount 到 `/out`），結案後還在。
+3. **`filings write --dir /out [--dry-run] [--accept-names FILE]`**：只在研究 DB 跑（沒有 `research-db.json` 就 `refused`、exit 2，`--dry-run` 也查），持有維護模式，不發請求。照當下研究 DB 重算目標，讀已存的頁寫入，一筆 `run_type=financial_report_filings_backfill` 的 run；重跑冪等（`unchanged`），更(補)正欄變了的列 `updated`。輸出的 `lists`：
+   - `not_fetched`（還沒抓的，前 50 個）、`no_data`（查無所需資料）、`page_failed`（讀不懂的頁，整頁不寫）。
+   - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`；檔案放 `stock-lab-data/evidence/1100/`。
+   - `old_layout`：只剩舊種類報表的季，不寫。
+   - `unassigned`：轉板代號同一年有兩個標的、這一季兩個都有或都沒有季報時，不猜歸屬，不寫。歸屬看該代號全部的標的；名稱對不上的那個標的的季不寫，也不會轉給另一個標的。
+   - **舊列不會自己刪**：`write` 只新增或更新。歸屬規則或研究 DB 的季報改了之後重跑，原本寫在另一個標的下的列會留著。這時先刪同一代號、同一年在 `financial_report_filings` 裡不該屬於該標的的列（`DELETE … WHERE instrument_id = ? AND period_end BETWEEN ? AND ?`，刪前把列數貼到 Issue），再跑 `write`；`raw_payloads` 不動。
+4. **`filings coverage`**：依年份 × 標的狀態列有季報的家數與季數、有實際申報日（`report_filings.filing_date`）的家數與季數、覆蓋率與沒查到的標的 id。只讀。
+
+```bash
+# 換值：IMG＝含 #1100 的 backend image；O＝主機上的 evidence/1100 目錄
+docker run --rm -v stock-lab-research:/data -e STOCK_DATA_DIR=/data -v "$O:/out" "$IMG" \
+  python -B -m worker.cli filings plan --dir /out
+docker run -d --name t1100-fetch -v "$O:/out" "$IMG" \
+  sh -c 'python -B -m worker.cli filings fetch --dir /out > /out/fetch.json 2> /out/fetch.err'
+docker run -d --name t1100-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/data -v "$O:/out:ro" "$IMG" \
+  sh -c 'python -B -m worker.cli filings write --dir /out --accept-names /out/accept-names.json > /data/logs/filings-write.json 2>&1'
+```
+
+- `plan` 只讀 DB，但研究 volume 不掛唯讀：其他任務在寫時 SQLite 要用 `-shm`，唯讀掛載會讀不到。
+- **耗時**：約 26,386 個請求，每個 6 秒是 44 小時；一天扣掉不發的時段（約 7.5 小時）約 16.5 小時可發，約 3 天。`write` 不發請求。
+- **記憶體**：`fetch` 只放一頁在記憶體；`write` 逐頁讀、每 200 個目標 commit 一次，不吃記憶體。
+
+## 外資持股（#1121）
+
+研究 DB 每天的外資持股（`foreign_holdings_daily`）：發行股數（這張表的分母）、外資持有股數、持股比率、尚可投資股數、法令投資上限、陸資上限、上市的異動原因與最近申報日期、上櫃的備註。端點、欄位、兩版與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#外資持股)，做法見 [#1117 決定](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230109916)。正式 DB 只有 0047 建的空表，不寫入。
+
+**兩個 feed**（同一個 `valuation backfill`，[`worker.valuation_backfill`](../../backend/worker/valuation_backfill.py)；交易日、標的、逐日 manifest、`--reapply`、整天失敗、請求規則與維護模式都照[上一節](#股價淨值比與發行股數1075)）：
+
+| feed | 來源 | `source` | 第一天 | 請求 |
+| --- | --- | --- | --- | --- |
+| `twse-foreign` | `twse-shares` 已存的 `MI_QFIIS` raw：當天 `valuation_backfill:twse-shares:<日>` manifest 的 `raw_payload_id`，列也指向同一份 raw | `twse_mi_qfiis` | 2004-02-11 | 0 |
+| `tpex-foreign` | TPEx `POST www/zh-tw/insti/qfii` | `tpex_insti_qfii` | 2007-05-10（之前回空表；上櫃日線 2007-04-23～05-09 的 12 天計 `not_published`） | 每個交易日 1 個 |
+
+- **`twse-foreign` 跟著 `twse-shares`**：同一個程序裡每個交易日先跑 `twse-shares` 再跑它（`--feed` 的順序不影響）。`twse-shares` 那天還沒有 raw 時計 `not_answered`、不寫 manifest，下次再讀；`twse-shares` 存的回應讀不懂時，這天也記失敗。
+- **整天失敗**：上市只認「外資」「外資及陸資」兩版；上櫃只認一種欄名，另比回應的 `date` 與表內民國日期，`totalCount` 要有、要等於列數，空表也失敗。股數不是整數、比率讀不成數字（上櫃要帶 `%`）、申報日期不是民國日期、異動原因去掉 HTML 後不是數字代碼，都整天失敗。
+- **值的寫法**：持有 0 股、尚可投資 0 股、比率 `0%` 都存 0，不當缺值；發行股數 0 或空白、空白的比率與備註存 NULL。異動原因拿掉 MOPS 連結的 HTML 標籤（只刪標籤、不補空白：`<a…>2</a>3` 是 `23`、`<a…>2</a> 4` 是 `2 4`，和官方沒有連結時的寫法 `45` 一致），連續空白併成一個，空白存 NULL；最近申報日期民國轉西元，數字 `0` 存 NULL。上市 2004-02-11～07-23 的上限 `0.00` 存 NULL（[#1117 決定](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230109916)第 4 點；那段的異動原因 `1` 照存）；之後的 `0.00` 照存。上市舊版沒有陸資上限、上櫃沒有陸資上限與異動原因、上市沒有備註，都是 NULL。
+
+**跑法**（`IMG`、`R` 同上一節；上市 0 個請求，上櫃 4,796 個，估約 5 小時加台北 21:15～23:30 的等待）：
+
+```bash
+df -h /    # 至少 5 GiB 可用才跑（#1117 決定第 5 點）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-foreign --feed tpex-foreign > /data/logs/foreign.json 2> /data/logs/foreign.err; echo $? > /data/logs/foreign.exit'
+```
+
+兩個 feed 不同 host，一個程序依日期交錯；上市那邊不送請求，每天只讀一份 raw。
+
+**已知限制**（細節見 [DATA_SOURCES](../DATA_SOURCES.md#外資持股)）：
+
+- **上市 2004-02-11～07-23 沒有上限**：要用上限或尚可投資比率的研究從 2004-07-26 起。
+- **上櫃 2007-05-10 起**：之前的上櫃日線沒有外資持股。
+- **兩市口徑不同**：上市持有股數含集中市場以外的異動，上櫃是「市場買賣之持有股數」；兩個 `source` 分開用，不混。
+- **分母只給這張表**：`shares_issued` 不取代 `shares_outstanding_daily`；上櫃的 A 和 `dailyQuotes` 的發行股數有 2～5% 的檔不同。
+- **可得時點**：上市公布時刻未公開；上櫃 18:00 與 22:00 更新。研究工具只在 T 晚上 22:00 以後（或 T+1 開盤前）用 T 那一列、T+1 執行。
+- **`--end` 不要是當天**：T 日 18:00～21:15 請求 T 日，`tpex-foreign` 會拿到 18:00 版並記 `success`，之後不再問。
+
+## 富櫃50 每日成分股（#1134）
+
+研究 DB 每個上櫃交易日的富櫃50 完整成分股名單（`index_constituents_daily`，`index_code=TPEX50`），給「成分股納入、剔除前後」這類假設在上櫃這一側登記。端點、欄位與授權見 [DATA_SOURCES](../DATA_SOURCES.md#富櫃50-成分股)，來源歸類見 #1 [決定 7233265682](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7233265682)，回補做法見 [#1130 決定 7233275054](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233275054)。正式 DB 只有 0049 建的空表，不寫入。
+
+**feed `tpex50-daily`**（同一個 [`valuation backfill`](#股價淨值比與發行股數1075) 命令，`--feed tpex50-daily`）：`POST https://www.tpex.org.tw/www/zh-tw/indexInfo/r50`，form `type=cnst&date=YYYY/MM/DD&response=json`，每個交易日 1 個請求，`source=tpex_indexinfo_r50`。交易日、逐日 manifest、`--reapply`、請求間隔、21:15～23:30 等待、`research-db.json` 與維護模式都和 [#1075 那一節](#股價淨值比與發行股數1075)的四個 feed 一樣。
+
+- **第一天 2010-04-30**：頁面「本資訊自民國99年4月30日起開始提供」，2010-04-29 回 `stat ok`、`totalCount 0`、空表；早於這天的上櫃交易日不請求（`not_published`）。
+- **一列一個代號**：表是 4 組（`序號`、`股票代號名稱`）並排，一格是 `代號&nbsp;名稱`（`1565&nbsp;精華`），拆成 `symbol` 與 `name_in_source`（名稱原文，含 `-KY`）；最後一列不足 4 組時以 `""` 補齊。官方表上的每個代號都寫；研究 DB 當天沒有這個代號的上櫃日線時 `instrument_id` 留 NULL、計入 `unmatched`，不建標的（代號對照同 #1075 那一節）。
+- **整天失敗、不寫**：`totalCount` 和實際讀到的格數不符、空表、回應的 `date` 或表內民國日期不是請求日、欄名不是上面的 8 欄、`序號` 不是 1～n、讀不懂的格（不是 `代號&nbsp;名稱`、代號重複）。**檔數不是 50 照寫**：輸出的 `not_50` 與 `not_50_days`（日期與檔數）逐日列出，否則量不到真的缺檔。
+- **納入與剔除不另存**：研究工具用相鄰兩個交易日的名單相減，**以 `symbol` 比，不用 `instrument_id`**：成分股停牌那天研究 DB 沒有它的日線，`instrument_id` 是 NULL。
+
+**跑法**（`IMG`、`R` 同 #1075 那一節；開跑前 `df -h /` 至少 5 GiB 可用，研究 volume 沒有別的寫入者）：
+
+```bash
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 先升到 0049；沒升時 tpex50-daily 拒跑（index_constituents_daily is missing）
+docker run -d --name research-1134-tpex50 "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli valuation backfill --feed tpex50-daily --start 2010-04-30 --end <日線截止日> > /data/logs/tpex50.json 2> /data/logs/tpex50.err; echo $? > /data/logs/tpex50.exit'
+```
+
+**已知限制**：
+
+- **沒有公告日與異動原因**：櫃買中心沒有公告定審結果（新聞稿 0 則），最早的官方證據是生效那天的名單。研究上只能用 T 以前（含 T）的名單、T+1 執行，**不能研究公告後、生效前那段**；登記假設時寫明。
+- **2009-01～2010-04-29 拿不到**：指數基期 2008-12-31，端點從 2010-04-30 才有名單。
+- **名單是當天的**：含之後下市、轉板的公司；OpenAPI `tpex50_constituents` 只有當天、沒有歷史，不用。
 
 ## 研究工具的耗時與記憶體
 

@@ -2621,6 +2621,7 @@ INTENTIONALLY_EMPTY: dict[str, dict[str, str]] = {
     "ingestion_runs": {"error": "沒有失敗的執行；休市日的 skipped 不寫 error"},
     "market_bars": {
         "volume_raw_payload_id": "指數列不附量值月報 raw（#552）",
+        "trade_count": "頁面不讀官方成交筆數（#1094，個股頁不顯示）",
     },
     "news_items": {
         "event_at": "媒體新聞用發布時間、官方公告用事件日，沒有事件時刻",
@@ -2670,6 +2671,10 @@ OMITTED_TABLES: dict[str, str] = {
         "官方公告直接寫成 news_items（source_kind=official_disclosure）；"
         "有 events 時，GET 發現投影指紋不符就改寫 news_items（#476）"
     ),
+    "financial_report_filings": (
+        "季報上傳時間（#1100）只寫研究 DB，正式 DB 是空表；五頁的 API 不讀，"
+        "由後端 test_report_filings 驗"
+    ),
     "group_daily_score_archive": "只在 hot_group 版本升級時封存舊分數；假資料只有現行版本",
     "margin_lists": (
         "融資標的清單只給 analyze 判定融資條件是否適用（#392）；API 不讀，"
@@ -2689,6 +2694,11 @@ OMITTED_TABLES: dict[str, str] = {
     "signal_evaluations": "較早的訊號只當追蹤計畫的來源；系統訊號追蹤不在五頁顯示",
     "signal_settlements": "同 signal_evaluations",
     "technical_features": "舊版特徵表；K 線與指標讀 technical_indicators",
+    "insider_holdings_monthly": "同 valuation_daily（#1133 內部人持股月報）",
+    "insider_pledges_monthly": "同 valuation_daily（#1133 內部人設質月報）",
+    "insider_transfer_declarations": (
+        "同 valuation_daily（#1133 內部人轉讓事前申報；姓名只存研究 DB）"
+    ),
     "futures_night_bars": (
         "台指期夜盤（#1040）只給早盤判讀讀；五頁的 API 不讀，"
         "由後端 test_futures_night 驗"
@@ -2698,16 +2708,22 @@ OMITTED_TABLES: dict[str, str] = {
         "季度資產負債表與現金流量表（#1083）：正式 DB 只建空表、只有研究 DB 寫入，"
         "五頁 API 不讀"
     ),
+    "foreign_holdings_daily": "同 valuation_daily（#1121 外資持股）",
+    "index_constituents_daily": "同 valuation_daily（#1134 富櫃50 成分股）",
     "shares_outstanding_daily": "同 valuation_daily",
     "theme_cluster_members": "同 theme_cluster_runs",
     "theme_cluster_runs": (
         "量價共振分群（#1018）只給候選題材的提案；五頁的 API 不讀，"
         "由後端 test_theme_discovery 驗"
     ),
+    "trading_attentions": (
+        "注意股票與處置股票（#1090）：正式 DB 只建空表、只有研究 DB 寫入，五頁 API 不讀"
+    ),
     "trading_calendar_days": (
         "休市表只給 analyze 推算規則最早執行日；API 不讀，"
         "假資料的訊號直接寫好 earliest_execution_date"
     ),
+    "trading_disposals": "同 trading_attentions",
     "trading_halts": (
         "減資停止買賣區間（#582）；假資料的標的每個交易日都有行情，沒有停止買賣。"
         "個股頁頁首的停止買賣 badge 與原因句由後端 test_trading_halts 與前端測試驗"

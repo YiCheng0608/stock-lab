@@ -61,6 +61,14 @@ _CHILDREN = {
     "quarterly_statements",
     "securities_lending_daily",
     "day_trade_daily",
+    "trading_attentions",
+    "trading_disposals",
+    "financial_report_filings",
+    "foreign_holdings_daily",
+    "insider_holdings_monthly",
+    "insider_pledges_monthly",
+    "insider_transfer_declarations",
+    "index_constituents_daily",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"
