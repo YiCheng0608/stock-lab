@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timezone
 
 from . import job as scheduled_job, notify as daily_notify, serve as scheduler
 from . import intraday as intraday_alerts, preopen as preopen_check
+from . import ai_list as ai_list_job
 from . import premarket_ai as premarket_job
 
 # Before app.config is imported: it reads STOCK_DATA_DIR and creates that
@@ -61,6 +62,8 @@ from .pipeline import analyze, backtest, collect, evaluate, run_daily
 from .plan_tracking import run_plan_tracking
 from .premarket_score import run_premarket_score
 from . import premarket_score_report
+from .ai_list_score import run_ai_list_score
+from . import ai_list_score_report
 from .quarterly_fundamentals import DEFAULT_QUARTERS as FUNDAMENTAL_DEFAULT_QUARTERS
 from .quarterly_fundamentals import (
     run_foreign_deadline_recompute,
@@ -72,6 +75,8 @@ from .insider_backfill import FEEDS as INSIDER_FEEDS
 from .insider_backfill import MARKETS as INSIDER_MARKETS
 from .insider_backfill import run_insider_backfill
 from .quarterly_statements import run_check_fetch, run_statements_apply
+from .sbl_daytrade_backfill import FEEDS as SBL_DAYTRADE_FEEDS
+from .sbl_daytrade_backfill import run_sbl_daytrade_backfill
 from .valuation_backfill import FEEDS as VALUATION_FEEDS
 from .valuation_backfill import run_valuation_backfill
 from .schedule_runs import (
@@ -180,6 +185,8 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
         return "revenue backfill"
     if args.command == "valuation" and args.valuation_command == "backfill":
         return "valuation backfill"
+    if args.command == "sbl-daytrade" and args.sbl_daytrade_command == "backfill":
+        return "sbl-daytrade backfill"
     if args.command == "insider" and args.insider_command == "backfill":
         return "insider backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
@@ -297,6 +304,11 @@ def main() -> None:
         help="早盤 AI 判讀（#1041）：截止 08:15 的輸入快照、claude -p（sonnet）、核對，存進 premarket_ai_readings",
     )
     premarket_job.add_arguments(premarket_parser)
+    ai_list_parser = subparsers.add_parser(
+        "ai-list",
+        help="AI 名單（#1145）：截止 08:15 的輸入快照加價位事實、claude -p（sonnet）從候選池挑名單、核對價位，存進 ai_list_readings／ai_list_picks",
+    )
+    ai_list_job.add_arguments(ai_list_parser)
     intraday_parser = subparsers.add_parser(
         "intraday",
         help="盤中即時通知（#801）：今日名單與我的追蹤觸及規則價位時傳 Telegram（富果行情）；--dry-run 不送、--send 送出",
@@ -404,6 +416,26 @@ def main() -> None:
     )
     report_parser.add_argument("--month", required=True, help="YYYY-MM")
     report_parser.add_argument("--out", help="寫到這個檔；未指定印到 stdout")
+    ai_score_parser = subparsers.add_parser(
+        "ai-list-score",
+        help="AI 名單對答案 ai_list_score_v1（#1147，daily 的 ai_list_score 步驟）：到 --date 為止已到期、還沒寫的 horizon 寫進 ai_list_scores；同日重跑不重複寫",
+    )
+    ai_score_parser.add_argument(
+        "--date",
+        dest="run_date",
+        help="YYYY-MM-DD 目標交易日（不讀之後的日 K）；未指定使用 DB 最新日線日",
+    )
+    ai_score_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只算、印出各列的 outcome，不寫 DB",
+    )
+    ai_report_parser = subparsers.add_parser(
+        "ai-list-score-report",
+        help="AI 名單對答案的月報（#1147）：依判讀方式分組，累積到該月底與當月，markdown，不寫 DB",
+    )
+    ai_report_parser.add_argument("--month", required=True, help="YYYY-MM")
+    ai_report_parser.add_argument("--out", help="寫到這個檔；未指定印到 stdout")
     levels_parser = subparsers.add_parser(
         "strategy-levels",
         help="計算訊號的條件價位 STRATEGY_LEVELS_VERSION（daily 的 strategy_levels 步驟；同日重跑冪等）",
@@ -731,6 +763,32 @@ def main() -> None:
         "--fallback-raw-dir",
         help="raw 檔不在本 volume 時，到這個目錄找同一個相對路徑（正式 volume 的 raw，唯讀掛載）",
     )
+    sbl_daytrade_parser = subparsers.add_parser(
+        "sbl-daytrade",
+        help="研究 DB 的借券賣出與當沖（#1089）：TWSE TWT93U／TWTB4U、TPEx margin/sbl／intraday/stat",
+    )
+    sbl_daytrade_subparsers = sbl_daytrade_parser.add_subparsers(
+        dest="sbl_daytrade_command", required=True
+    )
+    sbl_daytrade_backfill_parser = sbl_daytrade_subparsers.add_parser(
+        "backfill",
+        help="逐交易日回補（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待；已成功的日子不再請求，重跑冪等）；只在研究 DB 跑",
+    )
+    sbl_daytrade_backfill_parser.add_argument(
+        "--start", required=True, help="YYYY-MM-DD"
+    )
+    sbl_daytrade_backfill_parser.add_argument("--end", required=True, help="YYYY-MM-DD")
+    sbl_daytrade_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=sorted(SBL_DAYTRADE_FEEDS),
+        help="只跑這個 feed（可重複）；預設四個都跑",
+    )
+    sbl_daytrade_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="已成功的日子不請求，改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
     insider_parser = subparsers.add_parser(
         "insider",
         help="研究 DB 的內部人持股、設質月報與轉讓事前申報（#1133）：siis IRB110／IRB130、MOPS t56sb21",
@@ -1025,11 +1083,24 @@ def main() -> None:
         if not args.out:
             print(text)
         return
+    if args.command == "ai-list-score-report":
+        problem = ai_list_score_report.month_problem(args.month)
+        if problem:
+            parser.error(problem)
+        text = ai_list_score_report.run(args.month, args.out)
+        if not args.out:
+            print(text)
+        return
     if args.command == "premarket-ai":
         problem = premarket_job.argument_problem(args)
         if problem:
             parser.error(problem)
         sys.exit(premarket_job.run(args))
+    if args.command == "ai-list":
+        problem = ai_list_job.argument_problem(args)
+        if problem:
+            parser.error(problem)
+        sys.exit(ai_list_job.run(args))
     if args.command == "intraday":
         problem = intraday_alerts.argument_problem(args)
         if problem:
@@ -1099,8 +1170,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     """Why a research-database-only command may not run here; None otherwise.
 
     ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
-    commands of #782, ``valuation backfill`` (#1075) and ``insider backfill``
-    (#1133).
+    commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
+    (#1089) and ``insider backfill`` (#1133).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1110,7 +1181,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         return xbrl_research_refusal(DB_PATH)
     if args.command == "revenue" and args.revenue_command in RESEARCH_REVENUE_COMMANDS:
         return monthly_revenue_refusal(DB_PATH)
-    if args.command in {"valuation", "insider"}:
+    if args.command in {"valuation", "sbl-daytrade", "insider"}:
         return xbrl_research_refusal(DB_PATH)
     return None
 
@@ -1136,6 +1207,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("fundamentals", "fundamentals_command"),
         ("revenue", "revenue_command"),
         ("valuation", "valuation_command"),
+        ("sbl-daytrade", "sbl_daytrade_command"),
         ("insider", "insider_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
@@ -1208,6 +1280,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_plan_tracking(parse_date(args.run_date))
     elif args.command == "premarket-score":
         result = run_premarket_score(parse_date(args.run_date), dry_run=args.dry_run)
+    elif args.command == "ai-list-score":
+        result = run_ai_list_score(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "strategy-levels":
         result = run_strategy_levels(parse_date(args.run_date))
     elif args.command == "action-tiers":
@@ -1340,6 +1414,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             reapply=args.reapply,
             fallback_raw_dir=args.fallback_raw_dir,
         )
+    elif args.command == "sbl-daytrade" and args.sbl_daytrade_command == "backfill":
+        result = run_sbl_daytrade_backfill(
+            args.start, args.end, feeds=args.feed, reapply=args.reapply
+        )
     elif args.command == "insider" and args.insider_command == "backfill":
         result = run_insider_backfill(
             args.start,
@@ -1453,6 +1531,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "candidates",
         "track-plans",
         "premarket-score",
+        "ai-list-score",
         "market-summary",
         "strategy-levels",
         "trading-calendar",
@@ -1480,7 +1559,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         raise SystemExit(2)
     if (
         args.command
-        in {"fundamentals", "revenue", "index-bars", "valuation", "insider"}
+        in {
+            "fundamentals",
+            "revenue",
+            "index-bars",
+            "valuation",
+            "sbl-daytrade",
+            "insider",
+        }
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)

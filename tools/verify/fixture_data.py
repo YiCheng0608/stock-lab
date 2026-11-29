@@ -2647,6 +2647,15 @@ OMITTED_TABLES: dict[str, str] = {
         "沒有預算列時首頁與行動頁即時計算 action tier（#476），結果相同；"
         "預算與即時一致由後端測試驗"
     ),
+    "ai_list_picks": "同 ai_list_readings",
+    "ai_list_readings": (
+        "AI 名單（#1145）只產出與存檔，五頁還不讀它（顯示是 #1144 的 T2）；"
+        "由後端 test_ai_list 驗"
+    ),
+    "ai_list_scores": (
+        "AI 名單對答案（#1147）只給月報（worker.cli ai-list-score-report），"
+        "五頁不讀；由後端 test_ai_list_score 驗"
+    ),
     "alembic_version": "migration 自己寫入 head 版本，假資料不寫",
     "candidate_pool_items": "同 candidate_pool_runs",
     "candidate_pool_runs": (
@@ -2654,6 +2663,9 @@ OMITTED_TABLES: dict[str, str] = {
         "由後端 test_candidate_pool 驗"
     ),
     "corporate_actions": "沒有除權息或分割；個股頁不需還原價格",
+    "day_trade_daily": (
+        "借券賣出與當沖（#1089）：正式 DB 只建空表、只有研究 DB 寫入，五頁 API 不讀"
+    ),
     "events": (
         "官方公告直接寫成 news_items（source_kind=official_disclosure）；"
         "有 events 時，GET 發現投影指紋不符就改寫 news_items（#476）"
@@ -2673,6 +2685,7 @@ OMITTED_TABLES: dict[str, str] = {
     ),
     "schedule_runs": "排程紀錄只給看門狗與系統頁",
     "schedule_run_steps": "同 schedule_runs",
+    "securities_lending_daily": "同 day_trade_daily",
     "signal_evaluations": "較早的訊號只當追蹤計畫的來源；系統訊號追蹤不在五頁顯示",
     "signal_settlements": "同 signal_evaluations",
     "technical_features": "舊版特徵表；K 線與指標讀 technical_indicators",
