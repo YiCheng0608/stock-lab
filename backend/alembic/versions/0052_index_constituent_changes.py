@@ -1,7 +1,7 @@
 """Add the index constituent change table.
 
 Revision ID: 0052_index_constituent_changes
-Revises: 0043_sbl_day_trade
+Revises: 0050_quarterly_statement_debt
 
 ``index_constituent_changes`` keeps one addition, deletion or reserve of 臺灣50
 (``TW50``) or 臺灣中型100 (``TWMC100``) as one Taiwan Index Plus technical notice
@@ -31,7 +31,7 @@ from sqlalchemy import (
 )
 
 revision = "0052_index_constituent_changes"
-down_revision = "0043_sbl_day_trade"
+down_revision = "0050_quarterly_statement_debt"
 branch_labels = None
 depends_on = None
 

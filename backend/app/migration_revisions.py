@@ -54,6 +54,13 @@ REVISIONS = (
     # 0043 to 0050 are the research database's queued migrations (#1145); they
     # come after 0053.
     "0043_sbl_day_trade",
+    "0044_trading_notices",
+    "0045_market_bar_trade_count",
+    "0046_report_filings",
+    "0047_foreign_holdings",
+    "0048_insider_filings",
+    "0049_index_constituents",
+    "0050_quarterly_statement_debt",
     # 0052 (#1149) comes last, after the research database's queued ones.
     "0052_index_constituent_changes",
 )
