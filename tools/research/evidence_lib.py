@@ -146,25 +146,31 @@ def connect_read_only(db: Path) -> sqlite3.Connection:
     return research_report().connect_read_only(db)
 
 
-def load_panel(db: Path, start: date, raw_dir: Path) -> Panel:
-    """Every stock／ipo bar from ``start`` on, adjusted, with chips and revenues."""
+def load_panel(db: Path, start: date, raw_dir: Path, end: date | None = None) -> Panel:
+    """Every stock／ipo bar from ``start`` on (to ``end``), adjusted, with chips
+    and revenues.
+
+    With ``end`` nothing after it is read: bars, sessions, the index, the
+    actions (so prices are on ``end``'s basis, not the latest), chips, lending,
+    revenues and quarters.  ``end=None`` reads to the last row, as before.
+    """
 
     report = research_report()
     con = connect_read_only(db)
     try:
-        instruments, listed = report.benchmark_universe(con, start)
-        sessions = report.market_sessions(con, start)
-        index_close = report.index_closes(con, start)
-        factor_of = report.load_actions(db, instruments, start, raw_dir)
+        instruments, listed = report.benchmark_universe(con, start, end)
+        sessions = report.market_sessions(con, start, end)
+        index_close = report.index_closes(con, start, end)
+        factor_of = report.load_actions(db, instruments, start, raw_dir, end)
         session_index = {day: index for index, day in enumerate(sessions)}
         series = {
             instrument_id: _series(instrument_id, instrument, factor_of, session_index)
             for instrument_id, instrument in instruments.items()
         }
-        _load_chips(con, series, start)
-        _load_lending_day_trade(con, series, start)
-        _load_revenues(con, series)
-        _load_quarters(con, series)
+        _load_chips(con, series, start, end)
+        _load_lending_day_trade(con, series, start, end)
+        _load_revenues(con, series, end)
+        _load_quarters(con, series, end)
         symbols = {
             row[0]: (row[1], row[2], row[3])
             for row in con.execute("select id, exchange, symbol, name from instruments")

@@ -678,7 +678,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 - **上櫃當沖 2014 年**是 5 欄版面，`sell_first_suspended` 是 NULL。
 - **當沖的修正**：官方在 T、T+1、T+2 日更新當沖量值，T+2 才定版；回補抓到的是定版值，比 T 日晚上真的看得到的值多了兩天的修正（量測見 #1089 的 AC-4）。
 - **稀疏**：2014-01-06～2016 上半年的當沖標的只有試辦的上市 150 檔、上櫃 50 檔；2008～2013 年有借券賣出的檔數很少。
-- **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start 2005-07-01 --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30；從 2005 年起 `load_panel` 一次讀進全部日線，記憶體見[研究工具的耗時與記憶體](#研究工具的耗時與記憶體)）。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
+- **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start 2005-07-01 --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30）。`--coverage-only` 每次讀 `--coverage-years` 個日曆年（預設 5，`COVERAGE_YEARS`；0 一次讀完）：從 2005 年起一次讀完，在 `--memory 3g` 下載入 250 秒後被 OOM 殺掉（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7251740306)）。每段往前多讀到段內每檔股票的前 260 根日線（`COVERAGE_LOOKBACK_BARS`，最長的窗 `high_gap_240` 要 239 根），只數段內的日子，所以計數和一次讀完相同；`load_panel(…, end)` 讀到 `end` 為止，除權息也只到 `end`，價格是 `end` 當天的還原基準，只在同段內比的特徵不受影響。`coverage.json` 的 `segments` 記每段的範圍與 `read_from`。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
 
 ## 研究工具的耗時與記憶體
 
