@@ -43,6 +43,9 @@ CHILDREN = [
     "theme_cluster_members",
     "valuation_daily",
     "shares_outstanding_daily",
+    "quarterly_statements",
+    "securities_lending_daily",
+    "day_trade_daily",
     "foreign_holdings_daily",
 ]
 HEAD = REVISIONS[-1]
@@ -281,6 +284,9 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "trading_halts",
                     "valuation_daily",
                     "shares_outstanding_daily",
+                    "quarterly_statements",
+                    "securities_lending_daily",
+                    "day_trade_daily",
                     "foreign_holdings_daily",
                 }:
                     values.update(raw_payload_id=11)

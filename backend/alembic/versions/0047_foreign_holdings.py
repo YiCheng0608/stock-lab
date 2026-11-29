@@ -1,7 +1,7 @@
 """Add the official daily foreign holding table.
 
-Revision ID: 0042_foreign_holdings
-Revises: 0041_valuation_shares
+Revision ID: 0047_foreign_holdings
+Revises: 0043_sbl_day_trade
 
 ``foreign_holdings_daily`` keeps one security's foreign holding of one session:
 shares issued, shares held, % held, available shares, the legal limits, the TWSE
@@ -29,8 +29,8 @@ from sqlalchemy import (
     inspect,
 )
 
-revision = "0042_foreign_holdings"
-down_revision = "0041_valuation_shares"
+revision = "0047_foreign_holdings"
+down_revision = "0043_sbl_day_trade"
 branch_labels = None
 depends_on = None
 

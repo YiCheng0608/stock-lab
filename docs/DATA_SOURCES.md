@@ -1,4 +1,4 @@
-<!-- owns: 來源選用原則、資料庫政策、官方來源、各來源最早可得、整包的資產負債表與現金流量表、標的狀態同步、官方來源限制、新聞來源清單、盤中報價來源、法人口徑、籌碼來源欄位、融資標的清單、成交金額可得狀態、成交量整數規則、官方成交筆數、TAIEX 交易日基準、回補目標與確定休市日、大盤概況欄位、大盤概況 API 契約、指數日 K、台指期、美股指數、美股指數 API 契約、交易日曆、TPEx 停復牌規則、減資停止買賣、公司行動欄位、股價淨值比與發行股數、外資持股、借券賣出與當沖、季報的實際上傳時間、注意股票與處置股票、FinMind 補缺口規則 -->
+<!-- owns: 來源選用原則、資料庫政策、官方來源、各來源最早可得、整包的資產負債表與現金流量表、標的狀態同步、官方來源限制、新聞來源清單、盤中報價來源、法人口徑、籌碼來源欄位、融資標的清單、成交金額可得狀態、成交量整數規則、官方成交筆數、TAIEX 交易日基準、回補目標與確定休市日、大盤概況欄位、大盤概況 API 契約、指數日 K、台指期、美股指數、美股指數 API 契約、交易日曆、TPEx 停復牌規則、減資停止買賣、公司行動欄位、股價淨值比與發行股數、外資持股、借券賣出與當沖、季報的實際上傳時間、注意股票與處置股票、內部人持股設質與轉讓申報、富櫃50 成分股、FinMind 補缺口規則 -->
 # 資料來源與限制
 
 本文記錄資料來源、保存規則與已知限制；能力狀態以 [CAPABILITIES](CAPABILITIES.md) 為準。
@@ -42,7 +42,7 @@
 | 月營收（下市公司，只在研究 DB） | MOPS 單一公司月營收 `ajax_t05st10_ifrs`（`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st10_ifrs`，表單 `co_id`、民國 `year`、兩位數 `month`、`TYPEK=all`，UTF-8 HTML） | 手動的 `revenue company-classify`／`revenue company-backfill`，每家每月 1 個請求，寫入 `monthly_revenues`（`source=mops_t05st10`）；轉板公司另由 `revenue transfers` 從同一家公司的另一個標的複製（`source=mops_t21sc03_transfer`，0 個請求）。 | 只有仍公開發行的公司查得到；可得日同 `t21sc03`。規則見[下市與轉板公司的月營收](#下市與轉板公司的月營收)。 |
 | 公司基本資料（候選題材的證據） | MOPS 公司基本資料 `ajax_t05st03`（`GET https://mopsov.twse.com.tw/mops/web/ajax_t05st03?...&TYPEK=all&co_id=<代號>`，HTML） | daily 的 theme_discovery 步驟（[#1018](https://github.com/YiCheng0608/stock-lab/issues/1018)）每晚只抓要送 AI 的群的成員（最多 3 群、每群最多 20 檔），一次一頁、間隔 3 秒，取「主要經營業務」那一格給 AI 摘錄，並以 `check_member` 核對摘錄（[候選題材](INDUSTRY_CLASSIFICATION.md#73-候選題材)）。 | 頁面不另存 raw，也不寫成資料表；只在那次 `claude -p` 的 prompt raw 裡留每檔前 600 字。抓到的是當下的頁面，不是分群那天的版本。 |
 
-**選定、還沒有 collector 呼叫的端點**：股價淨值比與發行股數只回補進[研究 DB](ops/RESEARCH_DB.md)，正式 DB 先不收（[#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)）。上市淨值比 `BWIBBU_d`、上市發行股數 `MI_QFIIS`、上櫃淨值比 `peQryDate` 三個網站端點，上櫃發行股數讀已存的 `dailyQuotes`。它們算現有官方來源（TWSE、TPEx）的新端點，不算新來源；欄位、可得時點與限制見[股價淨值比與發行股數](#股價淨值比與發行股數)。外資持股也只回補進研究 DB、正式 DB 先不收（[#1117 決定](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230109916)）：上市重讀已存的 `MI_QFIIS` raw，上櫃 `insti/qfii` 一個網站端點，算現有官方來源（TPEx）的新端點；見[外資持股](#外資持股)。借券賣出與當沖也一樣只回補進研究 DB、正式 DB 先不收（[#1085 決定](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208519530)）：上市 `TWT93U`、`TWTB4U`，上櫃 `margin/sbl`、`intraday/stat` 四個網站端點，同樣算現有官方來源的新端點（[#1 7208515806](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7208515806)）；見[借券賣出與當沖](#借券賣出與當沖)。季報的實際上傳時間（TWSE 電子書 `doc.twse.com.tw` 的 `t57sb01`）也只回補進研究 DB、正式 DB 先不收，算現有官方來源的新端點（[#1096 決定](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212859011)）；見[季報的實際上傳時間](#季報的實際上傳時間)。注意股票與處置股票同樣只回補進研究 DB、正式 DB 先不收（[#1086 決定](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050)）：上市 `announcement/notice`、`announcement/punish`，上櫃 `bulletin/attention`、`bulletin/disposal` 四個網站端點，也算現有官方來源的新端點（#1 [7208540612](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7208540612)），見[注意股票與處置股票](#注意股票與處置股票)。
+**選定、還沒有 collector 呼叫的端點**：股價淨值比與發行股數只回補進[研究 DB](ops/RESEARCH_DB.md)，正式 DB 先不收（[#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)）。上市淨值比 `BWIBBU_d`、上市發行股數 `MI_QFIIS`、上櫃淨值比 `peQryDate` 三個網站端點，上櫃發行股數讀已存的 `dailyQuotes`。它們算現有官方來源（TWSE、TPEx）的新端點，不算新來源；欄位、可得時點與限制見[股價淨值比與發行股數](#股價淨值比與發行股數)。外資持股也只回補進研究 DB、正式 DB 先不收（[#1117 決定](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230109916)）：上市重讀已存的 `MI_QFIIS` raw，上櫃 `insti/qfii` 一個網站端點，算現有官方來源（TPEx）的新端點；見[外資持股](#外資持股)。借券賣出與當沖也一樣只回補進研究 DB、正式 DB 先不收（[#1085 決定](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208519530)）：上市 `TWT93U`、`TWTB4U`，上櫃 `margin/sbl`、`intraday/stat` 四個網站端點，同樣算現有官方來源的新端點（[#1 7208515806](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7208515806)）；見[借券賣出與當沖](#借券賣出與當沖)。季報的實際上傳時間（TWSE 電子書 `doc.twse.com.tw` 的 `t57sb01`）也只回補進研究 DB、正式 DB 先不收，算現有官方來源的新端點（[#1096 決定](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212859011)）；見[季報的實際上傳時間](#季報的實際上傳時間)。注意股票與處置股票同樣只回補進研究 DB、正式 DB 先不收（[#1086 決定](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050)）：上市 `announcement/notice`、`announcement/punish`，上櫃 `bulletin/attention`、`bulletin/disposal` 四個網站端點，也算現有官方來源的新端點（#1 [7208540612](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7208540612)），見[注意股票與處置股票](#注意股票與處置股票)。富櫃50 的每日成分股也只回補進研究 DB、正式 DB 先不收（[#1130 決定](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233275054)）：TPEx `indexInfo/r50` 一個網站端點，算現有官方來源（TPEx）的新端點（#1 [7233265682](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7233265682)），見[富櫃50 成分股](#富櫃50-成分股)。
 
 每筆 raw 保存 endpoint、SHA-256、擷取時間與 data-as-of；正規化資料可回指 raw payload。raw 檔（`raw/<來源>/<擷取日>/<SHA-256>.json` 與旁邊的 `.meta.json`）先寫同目錄的暫存檔、`fsync` 後換名再同步目錄，DB 才記它的路徑；目標已存在但大小或 SHA-256 不符（例如斷電留下的 0 bytes 檔）時，下一次寫同一個路徑會以同 SHA-256 的內容重寫，內容的 SHA-256 與檔名不同就不寫、拋錯。目錄是擷取日，所以隔天重抓（例如回補 `--force`）會寫進當天的目錄；同一個 run 已有同 endpoint、同 SHA-256 的 `raw_payloads` 列時沿用那一列，它引用的檔不存在、0 bytes 或 SHA-256 不符就以這次的內容寫回原路徑（含 `.meta.json`），DB 不改，寫回失敗則 run 失敗（[#772](https://github.com/YiCheng0608/stock-lab/issues/772) 決定 [6893166947](https://github.com/YiCheng0608/stock-lab/issues/772#issuecomment-6893166947)）。列出 DB 引用、但不存在、0 bytes 或 SHA-256 不符的 raw 檔，用 [`tools/audit/raw_files.py`](../tools/audit/raw_files.py)（[讀 raw 的工具](ops/LOCAL.md#讀-raw-的工具)）。重抓時日線與籌碼列指向哪一次 capture、哪些值會改，見 [重跑與回補的冪等](ops/SCHEDULING.md#重跑與回補)。News／Event 有官方事件投影、來源連結、raw 稽核與時間欄位，但欄位存在不代表每筆來源時間可信，詳見 [NEWS_SPEC](NEWS_SPEC.md)。`ChipSnapshot` 雖定義當沖與借券欄位（`day_trade_ratio`、`borrowed_sell`），現有寫入路徑從沒接來源，正式 DB 與研究 DB 都是 0 列非空；研究 DB 的回補改寫進另外兩張表，這兩欄先不動（[借券賣出與當沖](#借券賣出與當沖)）；融券餘額 2026-11 起收集（[籌碼來源](#籌碼來源)，[#662](https://github.com/YiCheng0608/stock-lab/issues/662)）。券商分點列後版，collector 不接入。
 
@@ -95,7 +95,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 各來源最早可得
 
-2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
+2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
 
 | 資料 | 端點 | 最早可得 | 更早時的回應 | 回補路徑怎麼處理更早的日子 |
 | --- | --- | --- | --- | --- |
@@ -134,6 +134,10 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 上市處置股票 | `announcement/punish` | 2001-01-02（公布日） | `stat OK`、0 列（查 1999～2000） | 同上 |
 | 上櫃注意股票 | `bulletin/attention` | 2002-02-01 | `stat ok`、0 列（查 2000-01～2002-01） | 回補單還沒做；從 2002-02 起 |
 | 上櫃處置股票 | `bulletin/disposal` | 2003-09-01（「本日無處置資料」佔位列的起點；第一則處置 2003-09-04 公布） | `stat ok`、0 列、沒有佔位列（查 1999-01～2003-08） | 回補單還沒做；從 2003-09 起 |
+| 內部人持股與增減（月） | `siis` 靜態月報 `IRB110` | 2003-08（資料年月 9208；上市、上櫃都是） | HTTP 404（上市 2003-07、2003-01、2002-06、2001-01，上櫃 2003-07） | 回補單還沒做；從 2003-08 起每市場每月 1 個請求，404 記 `not_published`（[內部人持股、設質與轉讓申報](#內部人持股設質與轉讓申報)） |
+| 內部人設質（月） | `siis` 靜態月報 `IRB130` | 2003-08 | HTTP 404（上市 2003-07） | 同上 |
+| 內部人轉讓事前申報 | MOPS `ajax_t56sb21` | 2002-08-01（上市、上櫃都是）；股數欄 2003-05 起才有值 | 「無持股轉讓之情形」（查 2001 全年） | 回補單還沒做；每市場每年 1 個請求。2002-08～2003-04 的佔位 0 存 NULL |
+| 富櫃50 每日成分股 | `indexInfo/r50`（`type=cnst`） | 2010-04-30（頁面：「本資訊自民國99年4月30日起開始提供」） | `stat ok`、`totalCount 0` 的空表（2010-04-29） | 回補單還沒做；早於這天不請求。指數基期 2008-12-31，2009-01～2010-04-29 的名單拿不到（[富櫃50 成分股](#富櫃50-成分股)） |
 
 ## 新聞來源
 
@@ -754,7 +758,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 整包的資產負債表與現金流量表
 
-`t163sb04` 只有綜合損益表。上一節的季度 XBRL 整包同時收了資產負債表、現金流量表與損益表。[#1078](https://github.com/YiCheng0608/stock-lab/issues/1078) 評估後選定下列科目，**只回補進研究 DB**（正式 DB 先不收，[決定 7207067861](https://github.com/YiCheng0608/stock-lab/issues/1078#issuecomment-7207067861)）；表的欄位與寫入規則由回補單實作時補在這裡。以下是 2026-11-27 讀研究 raw 已存的 47 包（2013Q1～2024Q3）實測的結果（[回報 7207007046](https://github.com/YiCheng0608/stock-lab/issues/1078#issuecomment-7207007046)）。
+`t163sb04` 只有綜合損益表。上一節的季度 XBRL 整包同時收了資產負債表、現金流量表與損益表。[#1078](https://github.com/YiCheng0608/stock-lab/issues/1078) 評估後選定下列科目，**只回補進研究 DB**（正式 DB 先不收，[決定 7207067861](https://github.com/YiCheng0608/stock-lab/issues/1078#issuecomment-7207067861)）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)）。以下是 2026-11-27 讀研究 raw 已存的 47 包（2013Q1～2024Q3）實測的結果（[回報 7207007046](https://github.com/YiCheng0608/stock-lab/issues/1078#issuecomment-7207007046)）。
 
 - **element**：比對 local name，`ifrs:`、`ifrs-full:`、`tifrs-*:` 前綴都認得。2018Q1 起換成 `ifrs-full` taxonomy，有四科改名（股本合計、資本支出、毛利、營業利益）。成員 2018Q4 以前是 `.xml`，2019Q1 起是 inline XBRL `.html`（2019Q2 有 2 份仍是 `.xml`）。2018 年的 `.xml` 和 2019 年起的 `.html` 用同一組名稱，inline 的讀法（`format`、`scale`、`sign`、`xsi:nil`）同 EPS。XBRL 的數字單位是元（`decimals=-3`），`t163sb04`、`t163sb05` 是千元。
 
@@ -798,7 +802,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 每包所有成員的 zip 時間戳都是同一天，而且都在最近一兩年（2014Q2 包是 2025-05-10，2024Q2 包是 2026-10-13）。所以整包是定期重建的，收的是重建當時那份季報的現行版本，同一份季報更正過就是更正後的值。實例裡沒有修正旗標或申報日，哪幾家更正過看不出來。
   - 之後幾期的重編不會寫回這一季：2014Q2 包和 2015Q2 包裡 2014-06-30 的比較欄比，總資產 208／1,972 家、權益 213、營業現金流 358、EPS 383 家不同（2015 年追溯適用新版 IFRS、股票股利追溯調整 EPS 等），2014Q2 包裡是 2014Q2 那份報告的數字。
 - **可得日與偷看未來**：
-  - 三張表是同一份季報一起申報，可得日用 EPS 那一套，各格式的法定申報期限，遇休市順延。
+  - 三張表是同一份季報一起申報，可得日用 EPS 那一套，各格式的法定申報期限，遇休市順延；外國發行人 2021 年起的 Q2 是 8/31（[季度財報回補](#季度財報回補)「外國發行人」）。
   - 每季讀自己那一包，讀不到後幾期的重編；單季現金流量相減的兩季在本季期限前都已申報。
   - 剩下的偷看是同一份季報的更正，更正後的值會在原期限就被看到。這和 `t163sb04` 的限制相同（[季度財報回補](#季度財報回補)「首見出表日」），比例從整包量不出來。
 - **涵蓋**：
@@ -808,6 +812,77 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **解析耗時與記憶體**（研究 raw 唯讀、單一 python 程序、只取上列科目）：47 季依序共 2,950 秒，最大 RSS 113 MB。
   - 2013～2018 每季 15～35 秒。
   - 2019 年起每季解壓後 1.0～1.5 GB，每季 75～140 秒（例如 2024Q2 2,613 個成員，137 秒）。
+- **短期投資、有息負債與淨利**（[#1135](https://github.com/YiCheng0608/stock-lab/issues/1135)）：同一份整包、同一份成員再加選的科目，**只回補進研究 DB**（[決定 7234355063](https://github.com/YiCheng0608/stock-lab/issues/1135#issuecomment-7234355063)）；表的欄位與寫入規則等寫入單實作時再寫。以下是 2026-11-28 讀研究 volume 已存整包的實測（2014Q2、2019Q2、2024Q2 算涵蓋，2013Q2、2017Q4、2018Q2 另看名稱；[回報 7234320089](https://github.com/YiCheng0608/stock-lab/issues/1135#issuecomment-7234320089)）。
+
+  | 科目 | context | 2013Q1～2017Q4 | 2018Q1 起 | 不適用的格式 |
+  | --- | --- | --- | --- | --- |
+  | 透過損益按公允價值衡量之金融資產－流動 | 季底 instant | `CurrentFinancialAssetsAtFairvalueThroughProfitOrLoss`（一般業，`value` 的 v 小寫）；`CurrentFinancialAssetsAtFairValueThroughProfitOrLoss`（證券） | `CurrentFinancialAssetsAtFairValueThroughProfitOrLoss` | 銀行、金控、保險 |
+  | 透過其他綜合損益按公允價值衡量之金融資產－流動 | 季底 instant | （約 25 家申報，幾乎都是 0） | `CurrentFinancialAssetsAtFairValueThroughOtherComprehensiveIncome` | 銀行、金控、保險 |
+  | 按攤銷後成本衡量之金融資產－流動 | 季底 instant | （約 20 家申報，幾乎都是 0） | `CurrentFinancialAssetsAtAmortisedCost` | 銀行、金控、保險 |
+  | 備供出售金融資產－流動（IAS 39） | 季底 instant | `CurrentAvailableForSaleFinancialAssets`；證券 `AvailableForSaleCurrentFinancialAssets` | 2018 年仍有約 570 家申報（證券是 `CurrentFinancialAssetsAvailableforsale`），值都是 0；2019 起沒有 | 銀行、金控、保險 |
+  | 持有至到期日金融資產－流動（IAS 39） | 季底 instant | `CurrentHeldToMaturityFinancialAssets`；證券 `HeldToMaturityCurrentFinancialAssets` | 2018Q2 非 0 的 1 家；2019 起沒有 | 銀行、金控、保險 |
+  | 無活絡市場之債務工具投資－流動（IAS 39） | 季底 instant | `CurrentBondInvestmentWithoutActiveMarket` | 2018Q2 非 0 的 4 家；2019 起沒有 | 銀行、金控、保險 |
+  | 以成本衡量之金融資產－流動（IAS 39） | 季底 instant | `CurrentFinancialAssetsAtCost` | 2018Q2 非 0 的 2 家；2019 起沒有 | 銀行、金控、保險 |
+  | 其他金融資產－流動（參考） | 季底 instant | `OtherCurrentFinancialAssets` | 同左 | 銀行、金控、保險 |
+  | 短期借款 | 季底 instant | `ShorttermBorrowings` | 同左 | 銀行、金控、保險 |
+  | 應付短期票券 | 季底 instant | `ShorttermNotesAndBillsPayable`；證券 `CommercialPaperPayable` | `CurrentCommercialPapersIssuedAndCurrentPortionOfNoncurrentCommercialPapersIssued` | 銀行、金控、保險 |
+  | 一年或一營業週期內到期長期負債 | 季底 instant | `LongtermLiabilitiesCurrentPortion` | 同左 | 銀行、金控、保險 |
+  | 應付公司債（非流動） | 季底 instant | `BondsPayable`；證券 `BondsPayableIncludingOverseasBonds` | `NoncurrentPortionOfNoncurrentBondsIssued` | 銀行、金控、保險 |
+  | 長期借款（非流動） | 季底 instant | `LongtermBorrowings` | 同左 | 銀行、金控、保險 |
+  | 租賃負債－流動 | 季底 instant | `CurrentLeaseObligationsPayable`（融資租賃） | 2018：`CurrentFinanceLeaseLiabilities`；2019 起：`CurrentLeaseLiabilities` | 銀行、金控、保險 |
+  | 租賃負債－非流動 | 季底 instant | `NoncurrentLeaseObligationsPayable`（融資租賃） | 2018：`FinanceLeaseLiabilities`；2019 起：`NoncurrentFinanceLeaseLiabilities`（一般業）、`NonCurrentLeaseLiabilities`（證券） | 銀行、金控、保險 |
+  | 本期淨利（合併，含非控制權益） | 1/1～季底 YTD | `ProfitLoss` | 同左 | — |
+  | 歸屬母公司業主淨利 | 1/1～季底 YTD | `ProfitLossAttributableToOwnersOfParent`；個體報表（`ir`、`er`）沒有這科，取 `ProfitLoss` | 同左 | — |
+
+  - **包含關係**：
+    - 持有供交易、指定為 FVTPL 等是 FVTPL 的明細；銀行借款等是借款的明細。這些明細不另取。
+    - 帶連字號的同名科目（例如 `ShorttermNotesAndBillsPayable-ShorttermNotesAndBillsPayable`、`BondsPayable-BondsPayable`）也是明細，有它的公司都另有基礎科目。
+    - 流動的公司債（`BondsPayableCurrentPortion`、2018 起 `CurrentBondsIssuedAndCurrentPortionOfNoncurrentBondsIssued`）與流動的長期借款（`LongtermBorrowingsCurrentPortion`、`CurrentPortionOfLongtermBorrowings`）都在「一年內到期長期負債」裡。3 季裡子項有、它沒有的公司是 0 家，所以「應付公司債」「長期借款」兩科只有非流動部分。
+  - **同一份成員兩個名稱**：上表各科，6 季裡同一家兩個名稱同時有值的只有租賃負債。
+    - 2019Q2 有 89 家、2024Q2 有 6 家，同時申報 2018 年的舊名（值是 0）和 2019 年的新名（實數），所以要先取新名。
+    - 2019Q2 的 3202 新舊名都是非 0（流動 21,086 對 14,417 千元），是兩行不同的租賃負債，只取新名會低估。這是 3 季裡唯一一家。
+  - **口徑的限制**：
+    - **一年內到期長期負債**：一般業格式裡它是「其他流動負債」（`OtherCurrentLiabilities`）的子項。個別公司財報頁上常常沒有獨立一行，例如 1301 的 2024Q2 是 21,754,072 千元，併在「其他流動負債」37,347,181 千元裡。
+      - 有長期借款或公司債、卻沒有這一項、其他流動負債也沒拆明細的公司：2014Q2 190 家、2019Q2 175 家、2024Q2 59 家（整包全部公司，不含銀行、金控、保險）。
+      - 這些公司分不出是「沒有一年內到期」還是「沒拆出來」。照存 NULL，不從其他流動負債推算，因此有息負債可能低估。
+    - **IFRS 9（2018）**：三個月以上的定期存款，2013～2017 多半列在「其他金融資產－流動」，2018 起多半列在「按攤銷後成本衡量」。
+      - 2017Q4 與 2018Q2 都有的 2,267 家一般業與證券，短期投資 7 科合計占總資產的中位數從 0.11% 變成 0.49%。加上其他金融資產是 1.54% 變成 1.87%。
+      - 其他金融資產也含受限制存款等不是投資的項目。研究用不用它，在登記假設時寫死。
+    - **IFRS 16（2019）**：2018 年以前只有融資租賃（2014Q2 流動非 0 的 42／1,487 家），2019 起營業租賃也列租賃負債（2019Q2 約 88% 的公司有）。租賃要不要算進有息負債，每個假設登記時寫死。
+    - **證券業**：證券業的 FVTPL－流動是營業證券（自營、承銷），不是閒置資金。
+    - **銀行、金控、保險**：資產負債表不分流動，只有不分流動的金融資產、`LeaseLiabilities`、金控的 `CommercialPapersIssuedNet`、`BondsPayable`、`OtherBorrowings`。主要負債是存款與保險負債，上表短期投資與負債各科都不取。
+  - **缺值**：3 季讀不了的成員 0 份。
+    - 缺的幾乎都是成員全文裡沒有那個 element，也就是公司沒有這一行。名稱有出現但本季沒有值的 2 家，都只在前期比較數的 context。
+    - 申報 0 的另外算，不是缺：2024Q2 active 的短期借款有 146 家、公司債 121 家。
+    - 缺值比例：
+      - 2024Q2 active（不含銀行、金控、保險，1,932 家）：短期借款 22.2%、應付短期票券 78.5%、一年內到期 35.8%、公司債 80.4%、長期借款 34.9%、租賃負債 6.9%、FVTPL 43.0%、攤銷後成本 39.5%、FVOCI 85.9%。
+      - 下市股比例相近，例如 2014Q2 下市 132 家的短期借款缺 18.2%。
+      - 淨利兩科 3 季全部分組 0 缺。
+  - **口徑核對**：
+    - **淨利對研究 DB 的 `t163sb04`**：本期淨利 5,230 家、歸屬母公司 4,733 家，0 異。`t163sb04` 母公司欄是 `--` 的都是個體報表，取 `ProfitLoss` 和頁面的本期淨利相同。
+    - **合併報表的母公司＋非控制權益**：除了 11 家以外都等於本期淨利。那 11 家另有「共同控制下前手權益」（`ProfitLossAttributableToFormerOwnerOfBusinessCombinationUnderCommonControl`），加上它就相等。
+    - **內部檢查**（不含銀行、金控、保險）：3 季裡借款、票券、一年內到期、公司債、長期借款、租賃加總超過負債總額的 0 家；短期投資各科加總超過流動資產的 0 家。
+    - **個別公司財報頁**：`POST https://mopsov.twse.com.tw/mops/web/ajax_t164sb03`，form 是 `encodeURIComponent=1&step=1&firstin=1&off=1&queryName=co_id&inpuType=co_id&TYPEK=all&isnew=false&co_id=<代號>&year=<民國年>&season=<01～04>`，urlencoded，multipart 會空回應。單位千元。
+      - 1301 的 103／108／113 年第 2 季，頁上有的行全部相同。
+      - 下市股沒有這一頁：2499 回「該公開發行公司不繼續公開發行」。
+      - 短期投資與負債沒有彙總頁，所以下市股只能用內部檢查。
+  - **可得日**：和上面的科目同一份季報，可得日同 EPS 的法定期限。
+  - **解析耗時**：同時讀上表與原 15 科，2024Q2 是 111～134 秒，只讀原 15 科是 107～110 秒，記憶體 98 MB。
+- **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
+  - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
+  - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
+  - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
+  - **缺值**：沒申報的科目與格式本來就沒有的科目都存 NULL，不補零；後者列在 `not_applicable`（上表最後一欄，依產業碼：銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd`）。附註 taxonomy（命名空間或 inline 前綴含 `notes`）的 fact 不取。每個 element 只讀它那一欄用的 context（資產負債表是季底時點、其餘是 YTD）。另一種 context 的 fact 不解析：2013Q1 有 117 家把現金政策的附註文字標成 YTD 的 `CashAndCashEquivalents`。成員裡沒有季底 context（非曆年制）的公司不寫。金融業在資料層不排除。
+  - **寫給誰**（`stock`／`ipo` 標的）：
+    - 同季有 `t163sb04` 列（`target_rule=t163sb04_eps`）或 daily 的 OpenAPI 快照列 `mops_fundamental`（`snapshot_eps`；2026Q2 起研究 DB 的 active 是這種列，`fundamentals backfill` 不會把它換成 `t163sb04`）的標的，整包 EPS 要和它相同；不同的不寫，計 `eps_different`，代號被新公司重用時舊公司的數字不會寫到新公司上。表的值仍然只取自整包（[#1083 決定](https://github.com/YiCheng0608/stock-lab/issues/1083#issuecomment-7207679098)）。
+    - 沒有上述列的 `delisted`、`transferred` 標的（含轉板前的舊標的），照 `xbrl-apply` 的窗口：季底起 670 天內有日線（`target_rule=bar_window`）。
+    - 其他不寫：沒有上述列的 active（例如存託憑證、研究 DB 副本之後才申報的公司），計 `no_identity_row`；研究 DB 沒有的興櫃、公開發行公司計 `not_in_db`。
+  - **寫入前的核對**：每季兩項，任一項有一家不同、一家都沒比到，或比不到的（沒有成員、讀不了、沒有 EPS）超過核對家數的 1%，那一季就不寫，命令停下（`failed`）。容差 1 千元。整包 EPS 和下面那些列不同的（`eps_different`）超過核對家數的 1% 也停：代號重用一季只有零星幾家，多了表示來源出錯。
+    - 損益表：上一點那些列，整包 EPS 相同的公司。`t163sb04` 列核對 `gross_profit_ytd`、`operating_income_ytd` 對 `data_json` 的「營業毛利（毛損）淨額」「營業利益（損失）」；快照列沒有毛利，只核對營業利益對「營業利益」，格式沒有營業利益的（銀行、金控）不比。那欄空白、`--` 或沒有這欄的不比；有值而整包沒有算不同。計數依來源分開記在 `income_by_source`。
+    - 資產負債表：該季一個市場的 `t163sb05`（上市、上櫃逐季輪流：`(年×4＋季)` 為偶數是上市），頁上每家的 `total_assets`、`equity_total` 對「資產總額／總計／合計」「權益總額／總計／合計」。
+  - **命令**（[CLI](ops/CLI.md#現有-worker-cli)）：
+    - `fundamentals statements-check-fetch --start --end --dir` 把每季那一頁存到 `<dir>/t163sb05/<季>-<市場>.html`，`<dir>/t163sb05/manifest.json` 記 form、sha256、家數與抓取時間；不碰 DB。請求規則同 `xbrl-fetch`：一季 1 個請求、間隔 ≥ 5 秒、台北 20:30～23:30 與 08:00～09:00 不發、已有而且 sha256 相符的不重抓、連續 3 季失敗就停。不重試：非 200、連線錯誤、版面認不得、封鎖頁、市場或季別不對都算該季失敗，不存檔；輸出的 `requests` 就是送出的 HTTP 請求數。
+    - `fundamentals statements-apply --start --end --dir [--dry-run] [--exclude-file]` 讀 `xbrl-fetch` 的整包目錄與上面的頁，`run_type=quarterly_statements_backfill`，一季一個 commit，`coverage_manifest` 每季記核對計數、各組（`active`／`delisted`／`transferred`）的列數、各 `target_rule` 的列數與各欄缺值數（分母不含 `not_applicable`）。只在研究 DB 跑，持有維護模式（`--dry-run` 除外）；重跑 `changed 0`。成員的讀法與防護同上一節。
 
 ### 月營收
 
@@ -974,6 +1049,65 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 處置內容寫「開休市日變動則調整處置迄日」：歷史查詢看到的是最後的版本，迄日事後調整過時，和公布當天的迄日可能不同。
   - 舊版面的內文較少：上櫃注意 2008 年的內文沒有款次；上市處置 2008 年的處置內容空白，只有處置措施，讀不到撮合間隔；上櫃處置 2008 年的處置措施欄空白。
   - 融資融券名單的註記替代不了處置：2020 年普通股處置期間有 `O` 的，上市只有 74／187 則、上櫃 83／338 則，`O` 的股日有 97% 不在處置期間。重大訊息 `events` 只有公司自己發的回應，2020 年只涵蓋 22% 的注意股日，標題沒有款次，也沒有處置期間。
+
+### 內部人持股、設質與轉讓申報
+
+研究 DB 沒有董事、監察人、經理人與持股 10% 以上大股東的持股、設質與轉讓申報，「內部人賣股」「董監持股設質比率高」這類假設登記不了（[策略證據](spec/evidence.md)第九輪起的「研究 DB 沒有的」）。[#1129](https://github.com/YiCheng0608/stock-lab/issues/1129) 評估後選定下列三個端點，**只回補進研究 DB**，寫進三張表：`insider_holdings_monthly`（IRB110）、`insider_pledges_monthly`（IRB130）、`insider_transfer_declarations`（`t56sb21`）。正式 DB 先不收，migration 兩邊同一份 schema、正式 DB 只建空表（[#1129 決定](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233121423)）。三個端點算現有官方來源（TWSE 經營的公開資訊觀測站）的新端點，不算新來源（[#1 決定 7233116987](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7233116987)）。回補由另一張任務單做，跑法與覆蓋寫在 [RESEARCH_DB](ops/RESEARCH_DB.md)。最早可得見[各來源最早可得](#各來源最早可得)。
+
+| 資料 | 端點 | 一次涵蓋 | 欄位 |
+| --- | --- | --- | --- |
+| 持股與增減（月） | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB110_<MM>.HTM`（「董事、監察人、經理人及百分之十以上大股東股權異動彙總表」；民國年不補零，例 `97IRB110_07.HTM`） | 一個市場、一個月的全部公司 | 公司名稱（代號接截斷的全名，例 `1101臺灣水泥股份有限`）、實際發行股票總額；董監本月增加股數、減少股數、實際持有股數、佔股份總額 %；經理人實際持有股數；百分之十以上大股東實際持有股數。單位：股 |
+| 設質（月） | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB130_<MM>.HTM`（「…質權設定彙總表」） | 同上 | 董監實際持有股數、本月設定股數、解除股數、累計設定股數、佔持股比例 %；經理人實際持有、大股東實際持有、經理人及大股東已設定股數、佔持股比例 %。單位：股 |
+| 轉讓事前申報（逐筆） | `POST https://mopsov.twse.com.tw/mops/web/ajax_t56sb21`，form `step=1&TYPEK=<sii\|otc>&year=<民國年>&smonth=MM&emonth=MM&sstep=1&firstin=true`（「內部人持股轉讓事前申報彙總表—持股轉讓日報表」`t56sb21_q3`；表單頁的 `ajax_t56sb21_q3` 只是轉送這組 form） | 一個市場、同一年內的月份區間；整年一次也回得完（2003 上市 1,985 筆、2.4 MB），表尾有「總計：N筆」 | 異動情形、申報日期、公司代號、名稱、申報人身分（原文，例「法人董事代表人配偶」「董事本人 及由受託人持有者」）、姓名、預定轉讓方式（可多種並列，股數欄以空白分開）、每日盤中最大得轉讓股數、受讓人、目前持有／預定轉讓／預定轉讓後股數（各分自有與保留運用決定權信託）、有效轉讓期間、是否申報持股未完成轉讓。單位：股 |
+
+- **`siis` 是新 host**：MOPS 查詢頁 `POST https://mopsov.twse.com.tw/mops/web/ajax_IRB110`（`ajax_IRB130` 同）只回一段 `window.open`，轉到上表的靜態檔；內容就是 MOPS 同一份報表。回補直接請求靜態檔。MOPS 查詢頁對 `year=97` 這種兩位數年回「參數不可空白」，靜態檔沒有這個問題。
+- **編碼**：靜態檔多數是 Big5（`charset=x-x-big5`），**2013-07 上櫃兩份是 UTF-16LE 帶 BOM**（meta 仍寫 big5），要看 BOM 判斷；Big5 檔的名稱欄有少數罕用字解不出來，代號不受影響。`ajax_t56sb21` 回 UTF-8。
+- **用途**：
+  - 月報一份一張表，每列一份 raw，記 `source`（`siis_irb110`、`siis_irb130`）、資料年月與 `data_as_of`（表頭「資料日期」，民國轉西元）。兩份報表同月的公司集合相同，董監持有股數在兩張表各存一次（抽樣都相同）。0 是回應裡的 0，照存；空白存 NULL。
+  - 月報只有「董監合計、經理人、大股東」三組，身分就是欄，沒有逐人、也分不出配偶與法人代表人。轉讓申報是逐人的：身分原文照存，另拆內部人類別、關係（本人、配偶、未成年子女、法人代表人、利用他人名義）與「及由受託人持有者」三欄，拆不出來的留 NULL、不猜；不建「內部人」實體表（只有姓名，同名與法人改名分不清）。**姓名只存研究 DB**，不進 Git、不上畫面、不寫進 Issue、PR 與 `pr-assets`；要舉例時寫代號與身分。
+  - 代號兩市一起對（轉板當月的公司列在新市場）；研究 DB 當月（或申報日）沒有日線的代號只計 `unmatched`。轉讓申報沒有天然主鍵，以「raw＋列序」為鍵，重抓同一年整年替換；變更申報（異動情形「本單為變更 107/06/28之申報」）是另一列，舊列還在。
+- **下市股覆蓋**：兩種都依當時的名單產生，不是倖存者名單。
+  - 月報每份印「資料日期」，是當時產生的日子，舊檔仍印當年的日期，不是今天重產。2008-07、2013-07、2018-07 對照研究 DB 當月有日線的普通股，上市 710／812／918 檔、上櫃 541／642／759 檔，沒有列的只有 0／1／1 與 4／1／0 檔，**全部是當月下市或轉板**（月報在次月 20 日前後產生，那時已不在該市場的名單）；之後下市的上市 68／64／47 檔、上櫃 73／65／52 檔幾乎都有列。上市 TDR 不在表裡（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)）。
+  - 轉讓申報：抽樣月的申報公司都有之後下市的（2008-07 上市 82 家裡 10 家、2018 上市全年 282 家裡 19 家），轉板公司列在申報當時的市場。事件表沒有「應該有列」的母體，只能看下市股有沒有出現，不能算缺漏比例。
+- **可得時點**：
+  - 月報：[證券交易法第 25 條](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0400001)第 2 項，內部人每月 5 日前向公司申報上月的持股變動，公司每月 15 日前彙總申報。表頭「資料日期」是產生日，2026-11-28 實測 15 份都在次月 18～30 日（例 9707 是 97/08/21、11510 是 115/11/19）。**訊號日 T 只用 `data_as_of < T` 的月份**（資料日期沒有時刻）。產生日之後才補申報或更正的不在檔裡。設質的申報也在同條第 4 項（質權設定後 5 日內），但逐筆公告不用（見下），所以設質和持股一樣只有月資料、照月報的規則。
+  - 轉讓申報：同法[第 22-2 條](https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0400001)第 1 項第 2 款，一般交易在申報日起 3 日後才能在市場轉讓；實測一般交易的有效轉讓期間從申報日＋3 天開始，贈與、信託從申報當天開始。網站只有申報日、沒有時刻，**訊號日 T 只用 `filed_date < T` 的列**。
+  - 研究工具在 T 開盤前決定、T 執行；登記假設時寫明上面兩條。
+- **授權與限流**：免費、不用帳戶；歷史只在 MOPS 網站與 `siis` 靜態檔，條款照[官方來源共同限制](#官方來源共同限制)的 TWSE 使用條款，和已在用的 MOPS `t21sc03`、`t163sb04`、`ajax_t05st10_ifrs` 同一類：只在研究 DB 回補時、以有上限的批次請求，同 host 間隔 3.5 秒；限流未公開，收到「查詢過於頻繁」一類訊息就停。同一批內容的**最新一期**登錄在 data.gov.tw：[22811](https://data.gov.tw/dataset/22811)／[22812](https://data.gov.tw/dataset/22812) 上市／上櫃董監事持股餘額明細、[43532](https://data.gov.tw/dataset/43532)／[43533](https://data.gov.tw/dataset/43533) 董監質權設定占實際持有股數彙總表、[22813](https://data.gov.tw/dataset/22813)／[22814](https://data.gov.tw/dataset/22814) 每日內部人持股轉讓事前申報表-持股轉讓日報表（金管會證期局，政府資料開放授權條款第1版、免費；22813 的下載網址是 `https://mopsfin.twse.com.tw/opendata/t187ap12_L.csv`，對應 OpenAPI `t187ap12_L`／`mopsfin_t187ap12_O`，都沒有日期參數）。2026-11-28 以 data.gov.tw 的 `POST https://data.gov.tw/api/front/dataset/list` 全文搜尋與 `https://data.gov.tw/api/v2/rest/dataset/22813` 查。
+- **全歷史的量**：月報 2003-08～2026-10 是 279 個月 × 2 市場 × 2 份＝1,116 個請求、約 70 分鐘，raw 約 335 MB；轉讓申報每市場每年 1 個，2002～2026 共 50 個，raw 約 65 MB。研究 DB 約增加 150～200 MB。之後每月 6 個請求。開跑前 `df -h /` 至少 5 GiB 可用，不到就停在請求之前。
+- **為什麼正式 DB 先不收**：沒有產品需求，只為研究登記假設。要進規則時再開正式 DB 的任務，那時可改讀 OpenAPI 的當日檔。
+- **不用的端點**：
+  - 逐筆設質解質公告 `GET https://siis.twse.com.tw/server-java/STAMAK03?colorchg=1&step=1&order=1&TYPEK=<sii|otc>&year=<民國年>&smonth=MM&emonth=MM&`（MOPS「內部人設質解質彙總公告」`STAMAK03_q1`，要帶 `step=0`）：**倖存者名單**。7 份回應（2008 上市整年 300 家、三個抽樣月兩市）的公司全部是現存的，之後下市的 0 家；同期 IRB130 的 2008-07 上市就有 7 家之後下市的公司董監當月有設定或解除（例 2315、3009、2888），在 `STAMAK03` 2008 整年都查不到。
+  - 逐人的事後申報 `ajax_query6_1`（與只有董監的 `ajax_stapap1`、`ajax_stapap1_all`）：一家公司、一個月一個請求，全歷史約 45 萬個請求（3.5 秒間隔約 18 天）；不繼續公開發行的下市公司回「該 2475 公開發行公司不繼續公開發行！」，查不到（同[月營收](#下市與轉板公司的月營收)的單一公司查詢）。
+  - `IRB180`（董監設質比率分級名單）、`IRB140`／`IRB150`／`IRB190`／`IRB200`（轉讓、取得、設質、解質達 100 萬股以上）：由 IRB110／130 算得出來，或是它們的子集。`t56sb12_q1`～`q7` 是單日的轉讓日報表，和 `t56sb21` 同一天的列相同（2008-07-15 上市 4 筆）。
+- **限制**：
+  - **下市或轉板當月沒有月報列**；轉板公司那個月列在新市場。
+  - 月報標「不含金控子公司」；董監持股不含法人代表人的分戶集保股數，「實際持有股數」都不含保留運用決定權信託股數（表尾註）。
+  - 月報只有董監的本月增減；經理人與大股東只有持有股數，增減要前後月相減。
+  - **轉讓申報 2002-08～2003-04 的股數是佔位的 0**（2002 年全部、2003 年 1～3 月全部、4 月 122／125 筆），2003-05 起正常。判準寫死：申報日早於 2003-05-01、而且該列所有股數欄都是 0 的列，股數存 NULL。研究 DB 日線從 2004-02 起，研究工具實際用不到這段。
+  - 轉讓申報的「預定轉讓總股數」是有效期間內**可**轉讓的股數，不是實際轉讓；實際轉讓要看事後申報（不收），月報只有董監合計的增減。刪除的申報看不出來。
+  - 設質只有月資料，比逐筆公告晚約 3～7 週可得。
+
+### 富櫃50 成分股
+
+研究 DB 沒有指數成分股的歷史，「成分股納入、剔除前後」這類假設登記不了（[策略證據](spec/evidence.md)第十八輪起的「研究 DB 沒有的」）。[#1130](https://github.com/YiCheng0608/stock-lab/issues/1130) 評估後選定富櫃50 的每日成分股，**只回補進研究 DB**，寫進 `index_constituents_daily`；正式 DB 先不收（[#1130 決定](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233275054)）。端點算現有官方來源（TPEx）的新端點，不算新來源（#1 [7233265682](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7233265682)）。回補由另一張任務單做，跑法與覆蓋寫在 [RESEARCH_DB](ops/RESEARCH_DB.md)。最早可得見[各來源最早可得](#各來源最早可得)。
+
+| 資料 | 端點 | 一次涵蓋 | 欄位 |
+| --- | --- | --- | --- |
+| 富櫃50 每日成分股 | `POST https://www.tpex.org.tw/www/zh-tw/indexInfo/r50`，form `type=cnst&date=YYYY/MM/DD&response=json`（頁面「富櫃50指數成分股資訊」`zh-tw/indices/stock-index/thematic/IX0060/consti.html`） | 一天的完整名單（不是異動） | 回應 `date`（`20130628`）、`tables[0].date`（民國 `102/06/28`）、`totalCount`；`data` 每列 8 欄 `序號`／`股票代號名稱` 交錯，一格是 `代號&nbsp;名稱`（`1565&nbsp;精華`），4 組一列、13 列 |
+
+- **用途**：每天每檔一列，存代號、名稱原文、`source`（`tpex_indexinfo_r50`）與資料日期；研究 DB 當天沒有這個代號時只計 `unmatched`，不建標的。納入與剔除由研究工具用相鄰兩個交易日的名單相減，不另存。2021-04-16 → 04-19 相減得納入 3078、3691、6244、6411，刪除 3131、4167、6643、8044，和當時報導的生效日與檔數一致。
+- **整天失敗的條件**：`totalCount` 和實際列數不符、空表（最早可得以後）、`date` 與表內民國日期不符、讀不懂的格。檔數不是 50 照寫，回補時逐日列出，不當失敗。
+- **下市股覆蓋**：名單照當天產生。2010-04-30、2013-06-28、2018-06-29 的 50 檔在研究 DB 都有標的、當天都有上櫃日線，含現在下市的 4／8／3 檔、轉板的 2／2／3 檔（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)）。
+- **可得時點**：櫃買中心沒有公布調整公告（新聞稿 2017-10-31 起以「富櫃50」「成分股」搜尋，沒有定審結果），最早的官方證據是生效那天的名單。研究工具只用 T 以前（含 T）的名單、T+1 執行，**不能研究公告後、生效前那段**；登記假設時要寫明。
+- **授權與限流**：網站端點，條款照[官方來源共同限制](#官方來源共同限制)的 TPEx 第五條，和 `insti/qfii`、`peQryDate` 同一類；data.gov.tw 沒有查。頁面寫「凡使用前揭指數者，應經本中心書面同意」，指的是以指數發行商品的授權，不是讀名單。只在研究 DB 回補時、以有上限的批次請求，同 host 間隔 3.5 秒；限流未公開，2026-11-28 的 8 個請求每個 0.08～0.49 秒。
+- **全歷史的量**：研究 DB 2010-04-30 起有上櫃日線的交易日 4,055 天（日線到 2026-11-13），一天 1 個請求，約 4 小時（加上台北 21:15～23:30 的等待）；每天約 1.4 KB，raw 約 6 MB；約 20 萬列。開跑前 `df -h /` 至少 5 GiB 可用，不到就停在請求之前。
+- **為什麼正式 DB 先不收**：沒有產品需求，只為研究登記假設。migration 兩邊同一份 schema，正式 DB 只建空表；要進規則時再開正式 DB 的任務，那時可改讀 OpenAPI `tpex50_constituents`。
+- **限制**：
+  - 沒有公告日、沒有異動原因（定期審核或臨時剔除分不出來）。
+  - 指數基期 2008-12-31，2009-01～2010-04-29 的名單拿不到。
+  - OpenAPI `tpex50_constituents` 只有當天（2026-11-28 回 50 列，`Date` `1151127`），沒有歷史。
+  - 臺灣50、臺灣中型100：官方免費來源沒有歷史完整名單（TWSE OpenAPI 只有指數值 `TAI50I`，臺灣指數公司的指數頁也沒有名單）；FTSE Russell 與 MSCI 的成分股檔受使用條款限制或要付費，不用。
 
 ## FinMind 補缺口規則
 
