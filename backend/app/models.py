@@ -142,6 +142,10 @@ class MarketBar(Base):
     contract_month: Mapped[str | None] = mapped_column(String(10), nullable=True)
     open_interest: Mapped[int | None] = mapped_column(Integer, nullable=True)
     settlement_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The exchange's official trade count (成交筆數) of the same quote-table row
+    # as the bar (Issue #1094), so it shares the bar's provenance.  Null when
+    # the row had none and on index, futures and US index bars.
+    trade_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class FuturesNightBar(Base):
@@ -429,6 +433,107 @@ class TradingHalt(Base):
     details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
+class TradingAttention(Base):
+    """One official 公布注意有價證券 notice of one security and day (Issue #1090).
+
+    TWSE ``announcement/notice`` and TPEx ``bulletin/attention``, every row the
+    exchange printed, warrants and ETFs too: ``instrument_id`` is NULL when the
+    code is no stock, ``ipo`` or ETF of the database, ``symbol`` is kept.  The
+    notice is published after the close of ``attention_date``.  Only the research
+    database is written (``worker.trading_notices``); the production one has the
+    empty table.
+    """
+
+    __tablename__ = "trading_attentions"
+    __table_args__ = (
+        UniqueConstraint(
+            "exchange",
+            "symbol",
+            "attention_date",
+            "source",
+            name="uq_trading_attentions",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    exchange: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(30))
+    # The name the answer prints: the name of the time, not today's.
+    security_name: Mapped[str] = mapped_column(String(120))
+    attention_date: Mapped[date] = mapped_column(Date, index=True)
+    # 款次 as "1,9" (第一款, 第九款), ascending; NULL when the text names none
+    # (TPEx before 2009 prints the criteria in words only).
+    clauses: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # 注意交易資訊 without the HTML.
+    detail: Mapped[str] = mapped_column(Text)
+    close_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pe_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TPEx 累計 only; the TWSE one counts within the query period and is not kept.
+    cumulative_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    # The capture time of the raw payload the row came from.
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TradingDisposal(Base):
+    """One official 處置 period of one security (Issue #1090).
+
+    TWSE ``announcement/punish`` and TPEx ``bulletin/disposal``, every row as
+    ``TradingAttention``.  The period starts after ``announced_date`` (the next
+    session as a rule); ``end_date`` is the last version the exchange shows, which
+    may have been moved after the announcement.  ``match_interval_minutes`` and
+    ``prepayment`` are read from ``detail`` (處置內容) only and are NULL when it does
+    not say (TWSE before 2014 prints no 處置內容).  Only the research database
+    is written.
+    """
+
+    __tablename__ = "trading_disposals"
+    __table_args__ = (
+        UniqueConstraint(
+            "exchange",
+            "symbol",
+            "announced_date",
+            "start_date",
+            "source",
+            name="uq_trading_disposals",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    exchange: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(30))
+    security_name: Mapped[str] = mapped_column(String(120))
+    announced_date: Mapped[date] = mapped_column(Date, index=True)
+    start_date: Mapped[date] = mapped_column(Date, index=True)
+    end_date: Mapped[date] = mapped_column(Date)
+    # 處置措施 as printed (第一次處置, 再次處置, 收足五成款券, ...).
+    measure: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # TWSE 處置條件 / TPEx 處置原因.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    match_interval_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    prepayment: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # 處置內容 without the HTML; NULL when blank.
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # TPEx 累計 only, as TradingAttention.
+    cumulative_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ValuationDaily(Base):
     """One security's official P/B, P/E and yield of one session (Issue #1075).
 
@@ -560,6 +665,56 @@ class DayTradeDaily(Base):
     # 暫停現股賣出後現款買進當沖註記 as published, stripped; NULL when blank and in
     # the TPEx layout of 2014 (no such column).
     sell_first_suspended: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ForeignHoldingsDaily(Base):
+    """One security's official foreign holding of one session (Issue #1121).
+
+    TWSE ``MI_QFIIS`` (外資及陸資投資持股統計, read from the raw ``twse-shares``
+    stored) and TPEx ``insti/qfii`` (僑外資及陸資持股比例排行表), in shares and %.
+    ``shares_issued`` is the table's own denominator, never the one of
+    ``shares_outstanding_daily``.  0 shares held is 0; a value the source leaves
+    blank (or the TWSE limit of 2004-02-11..07-23, 0.00 on every row) is NULL.
+    Only the research database is written; the production one has the empty table.
+    """
+
+    __tablename__ = "foreign_holdings_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "trading_date",
+            "source",
+            name="uq_foreign_holdings_daily",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    # 發行股數 of the table; 0 or blank is NULL.
+    shares_issued: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 全體外資（及陸資）持有股數.
+    foreign_shares_held: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 持股比率 in % (54.47 is 54.47%), cut to 2 decimals by the source.
+    foreign_held_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 尚可投資股數.
+    foreign_available_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 法令投資上限比率 (%).
+    foreign_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TWSE 陸資法令投資上限比率 (%), from 2009-05-04; NULL before and on TPEx.
+    mainland_limit_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TWSE 與前日異動原因 without its HTML (``2``, ``2 4``); blank is NULL.
+    change_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # TWSE 最近一次上市公司申報外資持股異動日期; ``0`` is NULL.
+    last_filing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # TPEx 備註 (已達上限, 禁止投資); blank is NULL.
+    note: Mapped[str | None] = mapped_column(String(40), nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     data_as_of: Mapped[date] = mapped_column(Date)
     raw_payload_id: Mapped[int] = mapped_column(
@@ -1155,6 +1310,47 @@ class QuarterlyStatement(Base):
     data_as_of: Mapped[date] = mapped_column(Date)
     collected_at: Mapped[datetime] = mapped_column(DateTime)
     data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class FinancialReportFiling(Base):
+    """One file of a quarterly report on the TWSE e-book page (Issue #1100).
+
+    ``t57sb01`` lists every file a company uploaded for a year's quarters: the
+    consolidated, individual and English versions and re-uploads after a
+    correction, one row each.  ``uploaded_at`` is the page's 上傳日期 in Taipei
+    time.  ``worker.report_filings.filing_date`` is the rule for the quarter's
+    actual filing day.  Only the research database is written
+    (``worker.report_filings``); the production one has the empty table.
+    """
+
+    __tablename__ = "financial_report_filings"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id", "file_name", name="uq_financial_report_filings"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    period_end: Mapped[date] = mapped_column(Date, index=True)
+    # Q1..Q4, as fundamental_snapshots.
+    fiscal_period: Mapped[str] = mapped_column(String(30))
+    # 資料細節說明 as printed: IFRSs合併財報, IFRSs個體財報, IFRSs英文版-合併財報, ...
+    report_kind: Mapped[str] = mapped_column(String(120))
+    # 上傳日期, Taipei, naive.
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime)
+    file_name: Mapped[str] = mapped_column(String(120))
+    file_size: Mapped[int] = mapped_column(Integer)
+    # 財務報告更(補)正: 「無」, or the 詳細資料 link (t56sb31_q1) of the company's
+    # latest correction; the page shows no earlier one.
+    correction: Mapped[str] = mapped_column(String(500))
+    source: Mapped[str] = mapped_column(String(40))
+    # The Taipei day the page was fetched: the correction cell is as of then.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class MonthlyRevenue(Base):

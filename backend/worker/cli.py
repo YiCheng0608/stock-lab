@@ -79,6 +79,10 @@ from .sbl_daytrade_backfill import FEEDS as SBL_DAYTRADE_FEEDS
 from .sbl_daytrade_backfill import run_sbl_daytrade_backfill
 from .valuation_backfill import FEEDS as VALUATION_FEEDS
 from .valuation_backfill import run_valuation_backfill
+from .trading_notices import FEEDS as TRADING_NOTICE_FEEDS
+from .trading_notices import run_trading_notices_backfill
+from .trade_count_reread import run_trade_count_reread
+from . import report_filings
 from .schedule_runs import (
     LOCK_SKIP_REASON,
     PREFLIGHT_SKIP_REASONS,
@@ -181,12 +185,23 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
         and args.apply
     ):
         return "fundamentals foreign-deadlines --apply"
+    if (
+        args.command == "filings"
+        and args.filings_command == "write"
+        and not args.dry_run
+    ):
+        return "filings write"
     if args.command == "revenue" and args.revenue_command == "backfill":
         return "revenue backfill"
     if args.command == "valuation" and args.valuation_command == "backfill":
         return "valuation backfill"
     if args.command == "sbl-daytrade" and args.sbl_daytrade_command == "backfill":
         return "sbl-daytrade backfill"
+    if args.command == "trading-notices" and args.trading_notices_command == "backfill":
+        return "trading-notices backfill"
+    if args.command == "trade-count" and args.trade_count_command == "reread":
+        # Writes the research DB (#1094); refused elsewhere before the hold.
+        return "trade-count reread"
     if args.command == "insider" and args.insider_command == "backfill":
         return "insider backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
@@ -737,7 +752,7 @@ def main() -> None:
     )
     valuation_parser = subparsers.add_parser(
         "valuation",
-        help="研究 DB 的股價淨值比與發行股數（#1075）：TWSE BWIBBU_d／MI_QFIIS、TPEx peQryDate、已存的上櫃行情表",
+        help="研究 DB 的股價淨值比、發行股數與外資持股（#1075、#1121）：TWSE BWIBBU_d／MI_QFIIS、TPEx peQryDate／insti/qfii、已存的上櫃行情表",
     )
     valuation_subparsers = valuation_parser.add_subparsers(
         dest="valuation_command", required=True
@@ -752,7 +767,7 @@ def main() -> None:
         "--feed",
         action="append",
         choices=sorted(VALUATION_FEEDS),
-        help="只跑這個 feed（可重複）；預設四個都跑",
+        help="只跑這個 feed（可重複）；預設六個都跑（twse-foreign 讀 twse-shares 存的 raw，不送請求）",
     )
     valuation_backfill_parser.add_argument(
         "--reapply",
@@ -788,6 +803,80 @@ def main() -> None:
         "--reapply",
         action="store_true",
         help="已成功的日子不請求，改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    notices_parser = subparsers.add_parser(
+        "trading-notices",
+        help="研究 DB 的注意股票與處置股票（#1090）：TWSE announcement/notice、punish，TPEx bulletin/attention、disposal",
+    )
+    notices_subparsers = notices_parser.add_subparsers(
+        dest="trading_notices_command", required=True
+    )
+    notices_backfill_parser = notices_subparsers.add_parser(
+        "backfill",
+        help="逐月回補（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待；已成功的月份不再請求，重跑冪等）；只在研究 DB 跑",
+    )
+    notices_backfill_parser.add_argument(
+        "--start-month", help="YYYY-MM；預設各 feed 的最早可得月份"
+    )
+    notices_backfill_parser.add_argument(
+        "--end-month", help="YYYY-MM；預設最新的完整月份（台北），不能更晚"
+    )
+    notices_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=sorted(TRADING_NOTICE_FEEDS),
+        help="只跑這個 feed（可重複）；預設四個都跑",
+    )
+    notices_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次照已完成的月份接續）",
+    )
+    notices_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="已成功的月份不請求，改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    filings_parser = subparsers.add_parser(
+        "filings",
+        help="研究 DB：季報的實際上傳時間（TWSE 電子書 t57sb01，#1100）",
+    )
+    filings_subparsers = filings_parser.add_subparsers(
+        dest="filings_command", required=True
+    )
+    filings_plan_parser = filings_subparsers.add_parser(
+        "plan",
+        help="從研究 DB 列出 2013 年起有季報的代號 × 年，寫進目錄的 targets.json（只讀 DB）",
+    )
+    filings_fetch_parser = filings_subparsers.add_parser(
+        "fetch",
+        help="照 targets.json 抓 t57sb01（間隔 6 秒、避開時段、連續 3 次失敗就停；不碰 DB；已存的不重抓）",
+    )
+    filings_fetch_parser.add_argument(
+        "--max-requests", type=int, help="這次最多發幾個請求，之後重跑續抓"
+    )
+    filings_write_parser = filings_subparsers.add_parser(
+        "write",
+        help="把目錄裡已存的頁寫進 financial_report_filings（研究 DB、維護模式；不發請求；重跑冪等）",
+    )
+    filings_write_parser.add_argument(
+        "--dry-run", action="store_true", help="不寫入，只印計數與清單"
+    )
+    filings_write_parser.add_argument(
+        "--accept-names",
+        help="JSON 陣列：人工核過的名稱不符（symbol、page_name、db_name、reason）",
+    )
+    for filings_dir_parser in (
+        filings_plan_parser,
+        filings_fetch_parser,
+        filings_write_parser,
+    ):
+        filings_dir_parser.add_argument(
+            "--dir", required=True, help="targets.json、manifest.json 與 raw/ 的目錄"
+        )
+    filings_subparsers.add_parser(
+        "coverage",
+        help="依年份 × 標的狀態列有季報的季與有實際申報日的季（只讀 DB）",
     )
     insider_parser = subparsers.add_parser(
         "insider",
@@ -864,6 +953,28 @@ def main() -> None:
         company_parser.add_argument(
             "--max-requests", type=int, help="這次最多發幾個請求（已存的回應不算）"
         )
+    trade_count_parser = subparsers.add_parser(
+        "trade-count",
+        help="研究 DB：日線的官方成交筆數（#1094）",
+    )
+    trade_count_subparsers = trade_count_parser.add_subparsers(
+        dest="trade_count_command", required=True
+    )
+    trade_count_reread_parser = trade_count_subparsers.add_parser(
+        "reread",
+        help="研究 DB：上市、上櫃日線的 trade_count 從日線自己的 raw 重讀，只補 NULL，"
+        "一個月一個 transaction（0 個請求，#1094）",
+    )
+    trade_count_reread_parser.add_argument(
+        "--from", dest="start_date", help="YYYY-MM-DD；預設是最早的日線"
+    )
+    trade_count_reread_parser.add_argument(
+        "--to", dest="end_date", help="YYYY-MM-DD；預設是最新的日線"
+    )
+    trade_count_reread_parser.add_argument(
+        "--fallback-raw-dir",
+        help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
+    )
     index_bars_parser = subparsers.add_parser(
         "index-bars",
         help="加權、櫃買指數的日 K（#552）與指數、台指期、美股的歷史回補（#563）",
@@ -1171,7 +1282,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
 
     ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
-    (#1089) and ``insider backfill`` (#1133).
+    (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
+    (#1094) and ``insider backfill`` (#1133).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1179,9 +1291,18 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "statements-apply",
     }:
         return xbrl_research_refusal(DB_PATH)
+    if args.command == "filings" and args.filings_command != "fetch":
+        # plan and coverage only read, but only the research DB has the history.
+        return xbrl_research_refusal(DB_PATH)
     if args.command == "revenue" and args.revenue_command in RESEARCH_REVENUE_COMMANDS:
         return monthly_revenue_refusal(DB_PATH)
-    if args.command in {"valuation", "sbl-daytrade", "insider"}:
+    if args.command in {
+        "valuation",
+        "sbl-daytrade",
+        "trading-notices",
+        "trade-count",
+        "insider",
+    }:
         return xbrl_research_refusal(DB_PATH)
     return None
 
@@ -1208,6 +1329,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("revenue", "revenue_command"),
         ("valuation", "valuation_command"),
         ("sbl-daytrade", "sbl_daytrade_command"),
+        ("trading-notices", "trading_notices_command"),
         ("insider", "insider_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
@@ -1418,6 +1540,26 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_sbl_daytrade_backfill(
             args.start, args.end, feeds=args.feed, reapply=args.reapply
         )
+    elif (
+        args.command == "trading-notices" and args.trading_notices_command == "backfill"
+    ):
+        result = run_trading_notices_backfill(
+            args.start_month,
+            args.end_month,
+            feeds=args.feed,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+        )
+    elif args.command == "filings" and args.filings_command == "plan":
+        result = report_filings.run_plan(args.dir)
+    elif args.command == "filings" and args.filings_command == "fetch":
+        result = report_filings.run_fetch(args.dir, args.max_requests)
+    elif args.command == "filings" and args.filings_command == "write":
+        result = report_filings.run_write(
+            args.dir, dry_run=args.dry_run, accept_names=args.accept_names
+        )
+    elif args.command == "filings" and args.filings_command == "coverage":
+        result = report_filings.run_coverage()
     elif args.command == "insider" and args.insider_command == "backfill":
         result = run_insider_backfill(
             args.start,
@@ -1434,6 +1576,13 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_revenue_company_classify(args.plan, args.max_requests, DB_PATH)
     elif args.command == "revenue" and args.revenue_command == "company-backfill":
         result = run_revenue_company_backfill(args.plan, args.max_requests, DB_PATH)
+    elif args.command == "trade-count" and args.trade_count_command == "reread":
+        result = run_trade_count_reread(
+            args.start_date,
+            args.end_date,
+            fallback_raw_dir=args.fallback_raw_dir,
+            db_path=DB_PATH,
+        )
     elif args.command == "index-bars" and args.index_bars_command == "backfill":
         result = run_index_bar_backfill(
             args.from_month, args.to_month, force=args.force
@@ -1555,7 +1704,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         sys.exit(US_COLLECT_EXIT_CODES.get(str(result.get("status")), 1))
     if args.command == "index-bars" and args.index_bars_command == "futures-night":
         sys.exit(FUTURES_NIGHT_EXIT_CODES.get(str(result.get("status")), 1))
-    if args.command == "revenue" and result.get("status") == "refused":
+    if (
+        args.command in {"revenue", "trading-notices"}
+        and result.get("status") == "refused"
+    ):
         raise SystemExit(2)
     if (
         args.command
@@ -1565,11 +1717,17 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             "index-bars",
             "valuation",
             "sbl-daytrade",
+            "trading-notices",
             "insider",
         }
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)
+    if args.command == "trade-count" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "filings" and result.get("status") != "success":
+        # 2 is "refused" (not the research DB); 3 a fetch to run again.
+        raise SystemExit(3 if result.get("status") == "partial" else 1)
     if args.command == "chips" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") == "partial" else 1)
     if (

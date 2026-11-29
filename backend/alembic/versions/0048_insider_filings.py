@@ -1,7 +1,7 @@
 """Add the insider holdings, pledges and transfer declaration tables.
 
 Revision ID: 0048_insider_filings
-Revises: 0043_sbl_day_trade
+Revises: 0047_foreign_holdings
 
 ``insider_holdings_monthly`` keeps one company's insider holdings of one month
 from siis ``IRB110``, ``insider_pledges_monthly`` its insider pledges from siis
@@ -30,7 +30,7 @@ from sqlalchemy import (
 )
 
 revision = "0048_insider_filings"
-down_revision = "0043_sbl_day_trade"
+down_revision = "0047_foreign_holdings"
 branch_labels = None
 depends_on = None
 
