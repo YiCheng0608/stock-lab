@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .candidate_view import _levels
 from .domain import PLAN_OPEN_STATUSES, PLAN_TRACKING_VERSION
-from .models import Instrument, TrackingPlan, TrackingPlanSession
+from .models import AiListPick, AiListReading, Instrument, TrackingPlan, TrackingPlanSession
 from .tracking import (
     EXECUTION_SLIPPAGE_BPS,
     ROUND_TRIP_TRANSACTION_COST_BPS,
@@ -34,6 +34,24 @@ def _day(value: Any) -> str | None:
     return value.isoformat() if value else None
 
 
+def _ai_list(db: Session, plan: TrackingPlan) -> dict[str, Any] | None:
+    """An ``ai_list`` plan's pick (#1148): its list's session and list dates, and
+    the mark of its levels."""
+
+    if plan.ai_list_pick_id is None:
+        return None
+    pick = db.get(AiListPick, plan.ai_list_pick_id)
+    reading = db.get(AiListReading, pick.reading_id) if pick else None
+    return {
+        "pick_id": plan.ai_list_pick_id,
+        "rank": pick.rank if pick else None,
+        "session_date": _day(reading.session_date) if reading else None,
+        "list_date": _day(reading.list_date) if reading else None,
+        "valid_until": _day(pick.valid_until) if pick else None,
+        "mark": "AI 推論，未經驗證",
+    }
+
+
 def plan_dict(db: Session, plan: TrackingPlan) -> dict[str, Any]:
     instrument = db.get(Instrument, plan.instrument_id)
     return {
@@ -47,6 +65,8 @@ def plan_dict(db: Session, plan: TrackingPlan) -> dict[str, Any]:
         "source_kind": plan.source_kind,
         "signal_id": plan.signal_id,
         "daily_candidate_id": plan.daily_candidate_id,
+        "ai_list_pick_id": plan.ai_list_pick_id,
+        "ai_list": _ai_list(db, plan),
         "strategy": plan.strategy,
         "versions": {
             "strategy_version_id": plan.strategy_version_id,
