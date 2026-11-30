@@ -33,7 +33,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from .clock import utcnow
-from .models import AiListPick, AiListReading, Instrument
+from .models import AiListPick, AiListReading, CorporateAction, Instrument
 from .premarket_ai import (
     CONFIDENCE_TEXT,
     DIRECTION_TEXT,
@@ -272,6 +272,42 @@ def level_refs(check: dict[str, Any], facts: dict[str, Any]) -> list[str]:
 
 def expired_text(sessions: int, until: date) -> str:
     return f"價位已過有效期（{sessions} 個交易日，至 {short_day(until)}）"
+
+
+def corporate_action_after(
+    db: Session, instrument_id: int, after: date, through: date
+) -> bool:
+    """Whether a stored corporate action of the stock is dated after AFTER and on
+    or before THROUGH: the list date's levels are then on another basis.
+
+    Only what is stored: a day's ex-rights rows are written by that day's daily
+    (``TWT48U_ALL``'s future rows are not), so on the morning of an ex-rights
+    day its own action is not here yet (docs/spec/ai_list.md 限制).
+    """
+
+    return (
+        db.scalar(
+            select(CorporateAction.id)
+            .where(
+                CorporateAction.instrument_id == instrument_id,
+                CorporateAction.action_date > after,
+                CorporateAction.action_date <= through,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def shown_reading(db: Session, day: date) -> AiListReading | None:
+    """The done reading the page shows for DAY: the day's own, else the latest
+    done one before it (as ``view`` with ``session_date=DAY``)."""
+
+    version = _champion_version()
+    reading = day_reading(db, day, version)
+    if reading is not None and reading.status == DONE:
+        return reading
+    return done_before(db, day, version)
 
 
 def corporate_action_text(list_date: date) -> str:
