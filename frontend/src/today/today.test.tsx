@@ -267,6 +267,16 @@ check(/<details class="ai-list-block ai-list-market"[^>]*><summary>大盤 /.test
 check(/\.ai-list-level\s*\{[^}]*white-space:\s*nowrap/.test(aiCss) && /\.ai-list-price\s*\{[^}]*font-family:\s*var\(--font-mono\)[^}]*tabular-nums/.test(aiCss), 'AI 名單: a price is mono, tabular and stays with its label')
 check(/\.ai-list-expired, \.ai-list-corporate\s*\{\s*color:\s*var\(--color-warning\)/.test(aiCss), 'AI 名單: the expired and corporate-action lines use the warning token')
 // A list of another day (AC-1), and the list before a failed day (AC-2, 1/4 Q1-5 A).
+// 加入追蹤 and 今日不適用 (Issue 1148): a button on each pick with levels, 「已在追蹤」 once tracked, none without levels;
+// the evening's check on the official bar marks a pick 今日不適用 in the warning colour.
+check(count(ai, '>加入追蹤</button>') === 2 && !text(failedPick).includes('加入追蹤'), `AI 名單 (Issue 1148): 加入追蹤 on the two picks with levels only, got ${count(ai, '>加入追蹤</button>')}`)
+const trackedAi = render('AiListView tracked', () => <AiListView data={aiListDone({ picks: [aiPick(1, { open_plan_id: 7 })] })} />)
+check(trackedAi.includes('href="/watch#plan-7"') && text(trackedAi).includes('已在追蹤') && !trackedAi.includes('>加入追蹤</button>'), `AI 名單 (Issue 1148): a tracked pick links 已在追蹤 to its plan, got ${slice(trackedAi, 'plan-add', '</div>')}`)
+const notApplicable = render('AiListView not applicable', () => <AiListView data={aiListDone({ picks: [aiPick(1, { open_check: { check_date: '2026-11-27', status: 'checked', applicable: false, reason: 'gap_above_entry_high', conditions: ['gap_above_entry_high'], source: 'twse_mi_index', text: '今日不適用（開盤高於不追價上限）' } }), aiPick(2, { open_check: { check_date: '2026-11-27', status: 'checked', applicable: true, reason: null, conditions: [], source: 'twse_mi_index', text: null } })] })} />)
+check(notApplicable.includes('<p class="ai-list-not-applicable" data-open-check="not_applicable">今日不適用（開盤高於不追價上限）</p>') && count(notApplicable, 'ai-list-not-applicable') === 1, `AI 名單 (Issue 1148): 今日不適用 on the pick the check found so, got ${text(notApplicable)}`)
+check(/\.ai-list-not-applicable\s*\{[^}]*color:\s*var\(--color-warning\)/.test(aiCss), 'AI 名單 (Issue 1148): 今日不適用 uses the warning token')
+const expiredTrack = render('AiListView expired track', () => <AiListView data={aiListDone({ picks: [aiPick(1, { levels: null, expired: true, expired_text: '價位已過有效期（3 個交易日，至 12/02）' })] })} />)
+check(!expiredTrack.includes('加入追蹤'), 'AI 名單 (Issue 1148): no 加入追蹤 past the validity')
 const stale = render('AiListView stale', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-28' })} />)
 check(stale.includes('badge-warning') && text(slice(stale, 'ai-list-stale', '</span>')).includes('11/27 的名單'), `AI 名單 (AC-1): a warning badge 「11/27 的名單」 on a list of another day, got ${stale.slice(0, 400)}`)
 const fallback = render('AiListView failed day', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-30', failure: { session_date: '2026-11-30', status: 'failed', reason: 'timeout', reason_text: '呼叫逾時', text: '今天的 AI 名單沒有產出：呼叫逾時' } })} />)

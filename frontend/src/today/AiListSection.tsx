@@ -6,11 +6,12 @@ import { Link } from 'react-router-dom'
 import { getAiList } from '../api'
 import { chartToggleLabel, nextChartRank } from '../candidates/candidates'
 import { Badge, cx } from '../components/ui'
+import { AddPlanButton } from '../tracking/TrackingViews'
 import type { AiListPick, AiListReason, AiListResponse } from '../types'
 import {
   AI_LIST_ENTRY_CONDITION, AI_LIST_ERROR, AI_LIST_EXIT, AI_LIST_GAPS, AI_LIST_INPUT_GAPS, AI_LIST_LEVEL_REFS, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MORE,
   AI_LIST_MISSING, AI_LIST_TITLE, aiLevelParts, aiListHead, aiListMarket, aiListMeta, aiListStaleBadge, aiNoLevelsText, aiPickName, aiPickPath,
-  aiReasonRefs,
+  aiCanTrack, aiNotApplicableText, aiReasonRefs,
 } from './aiList'
 import './aiList.css'
 
@@ -79,8 +80,11 @@ function PickRow({ pick, selected, onSelect, chart }: { pick: AiListPick; select
         <span className="ai-list-method">{pick.method_text}</span>
       </p>
       <Levels pick={pick} />
+      {aiNotApplicableText(pick) && <p className="ai-list-not-applicable" data-open-check="not_applicable">{aiNotApplicableText(pick)}</p>}
       {pick.corporate_action_text && <p className="ai-list-corporate">{pick.corporate_action_text}</p>}
       <Reasons reasons={pick.reasons} />
+      {/* 加入追蹤 (Issue 1148): only a pick whose levels passed and are still valid; the plan keeps them (UI_COPY_SPEC §12). */}
+      {aiCanTrack(pick) && <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />}
       {/* The conditions and the levels' basis folded (PR #1153 review 3: two picks on the first screen at 1280×800). */}
       {((pick.levels && pick.entry_condition) || pick.exit_conditions.length > 0 || pick.level_refs.length > 0) && (
         <details className="ai-list-more">

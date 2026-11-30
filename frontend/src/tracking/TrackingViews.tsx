@@ -5,7 +5,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { UnlessPageDate } from '../components/pageDate'
 import { Badge, Button, Card, DataTable, DateBadge, EmptyState, Skeleton, type Column } from '../components/ui'
 import { candidateStrategyLabel, exchangeLabel, formatDate, formatEntryZone, formatPrice, formatRiskReward } from '../candidates/candidates'
-import type { AddPlanResponse, StrategyDecision, TrackingPlan, TrackingPlanDetail, TrackingPlanSession, TrackingPlansResponse } from '../types'
+import type { AddPlanPayload, AddPlanResponse, StrategyDecision, TrackingPlan, TrackingPlanDetail, TrackingPlanSession, TrackingPlansResponse } from '../types'
 import {
   ADD_LABEL,
   CONFLICT_TEXT,
@@ -26,8 +26,10 @@ import {
   planLink,
   planProgressLine,
   planResultLine,
+  planAiMarkText,
   planSourceText,
   planStatus,
+  planStrategyText,
   sessionStatusLabel,
   sessionTriggers,
 } from './tracking'
@@ -39,7 +41,7 @@ import {
 export type TrackingClient = {
   plans: (params: { status: 'open' | 'closed'; page: number; page_size: number }) => Promise<TrackingPlansResponse>
   plan: (planId: number) => Promise<TrackingPlanDetail>
-  add: (payload: { signal_id: number; daily_candidate_id?: number }) => Promise<AddPlanResponse>
+  add: (payload: AddPlanPayload) => Promise<AddPlanResponse>
   cancel: (planId: number) => Promise<{ plan: TrackingPlan }>
 }
 
@@ -48,14 +50,15 @@ const TrackingClientContext = createContext<TrackingClient>({ plans: missingClie
 export const TrackingClientProvider = TrackingClientContext.Provider
 
 // Every view that shows whether a signal is tracked, refreshed after a plan is added or cancelled.
-const TRACKED_QUERIES = [['tracking-plans'], ['tracking-plan'], ['candidates'], ['stock']] as const
+const TRACKED_QUERIES = [['tracking-plans'], ['tracking-plan'], ['candidates'], ['stock'], ['ai-list']] as const
 
 function useRefreshTracked() {
   const client = useQueryClient()
   return () => Promise.all(TRACKED_QUERIES.map((queryKey) => client.invalidateQueries({ queryKey: [...queryKey] })))
 }
 
-export function AddPlanButton({ signalId, candidateId, openPlanId }: { signalId: number; candidateId?: number; openPlanId?: number | null }) {
+// A rule signal (signalId, its candidate) or an AI list pick (pickId, Issue 1148): the same button and 「已在追蹤」 link.
+export function AddPlanButton({ signalId, candidateId, pickId, openPlanId }: { signalId?: number; candidateId?: number; pickId?: number; openPlanId?: number | null }) {
   const client = useContext(TrackingClientContext)
   const refresh = useRefreshTracked()
   const [busy, setBusy] = useState(false)
@@ -69,7 +72,10 @@ export function AddPlanButton({ signalId, candidateId, openPlanId }: { signalId:
     setBusy(true)
     setError('')
     try {
-      const result = await client.add({ signal_id: signalId, ...(candidateId != null ? { daily_candidate_id: candidateId } : {}) })
+      const payload: AddPlanPayload = pickId != null
+        ? { ai_list_pick_id: pickId }
+        : { signal_id: signalId as number, ...(candidateId != null ? { daily_candidate_id: candidateId } : {}) }
+      const result = await client.add(payload)
       setAdded(result.plan.id)
       await refresh()
     } catch (failure) {
@@ -190,7 +196,7 @@ export function PlanCard({ plan }: { plan: TrackingPlan }) {
       id={planAnchor(plan.id)}
       className="plan-card"
       data-plan-status={plan.status}
-      eyebrow={`${exchangeLabel(plan.instrument.exchange)} · ${candidateStrategyLabel(plan.strategy)}`}
+      eyebrow={`${exchangeLabel(plan.instrument.exchange)} · ${planStrategyText(plan, candidateStrategyLabel)}`}
       title={<Link className="symbol-link" to={'/stocks/' + encodeURIComponent(plan.instrument.exchange) + '/' + encodeURIComponent(plan.instrument.symbol)}><strong>{plan.instrument.symbol}</strong> {plan.instrument.name}</Link>}
       aside={<div className="plan-badges"><Badge tone={status.tone} className="badge-compact">{status.label}</Badge><DateBadge date={formatDate(plan.last_session_date ?? plan.plan_date)} /></div>}
     >
@@ -202,6 +208,7 @@ export function PlanCard({ plan }: { plan: TrackingPlan }) {
         <div className="plan-wide-only"><dt>RR</dt><dd><RiskReward plan={plan} /></dd></div>
       </dl>
       <div className="plan-lines">
+        {plan.ai_list && <div className="small-note plan-ai-mark">{planAiMarkText(plan)}</div>}
         <div className="small-note plan-wide-only">{planDateLine(plan)}</div>
         <div className="small-note">{planProgressLine(plan)}</div>
         <div className="small-note plan-wide-only">{planExecutionLine(plan)}</div>

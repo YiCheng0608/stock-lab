@@ -57,7 +57,24 @@ export function sessionTriggers(session: Pick<TrackingPlanSession, 'entry_trigge
 }
 
 export function planSourceLabel(kind: string): string {
-  return kind === 'candidate' ? '今日候選' : kind === 'stock' ? '個股研究條件' : '來源待核實'
+  return kind === 'candidate' ? '今日候選' : kind === 'stock' ? '個股研究條件' : kind === 'ai_list' ? 'AI 名單' : '來源待核實'
+}
+
+// 「AI 名單 11/30」: a plan from the AI list (Issue 1148) names the list by its day.
+function aiListName(plan: Pick<TrackingPlan, 'ai_list'>): string {
+  const day = formatDate(plan.ai_list?.session_date)
+  return day ? `AI 名單 ${day.slice(5)}` : 'AI 名單'
+}
+
+// The card's eyebrow after the market: the rule strategy, or the AI list of the plan.
+export function planStrategyText(plan: Pick<TrackingPlan, 'source_kind' | 'strategy' | 'ai_list'>, ruleLabel: (strategy: string) => string): string {
+  return plan.source_kind === 'ai_list' ? aiListName(plan) : ruleLabel(plan.strategy)
+}
+
+// 「價位是 AI 推論，未經驗證（名單日 11/27 收盤基準）」 on an AI list plan's card.
+export function planAiMarkText(plan: Pick<TrackingPlan, 'ai_list'>): string {
+  const listDay = formatDate(plan.ai_list?.list_date)
+  return `價位是 AI 推論，未經驗證${listDay ? `（名單日 ${listDay.slice(5)} 收盤基準）` : ''}`
 }
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -110,8 +127,8 @@ export function planResultLine(plan: TrackingPlan): string | null {
 }
 
 // The plan's source only; the strategy, formula, score and tracking versions stay in the API (Issue 732, 3-7).
-export function planSourceText(plan: Pick<TrackingPlan, 'source_kind'>): string {
-  return `來源 ${planSourceLabel(plan.source_kind)}`
+export function planSourceText(plan: Pick<TrackingPlan, 'source_kind' | 'ai_list'>): string {
+  return `來源 ${plan.source_kind === 'ai_list' ? aiListName(plan) : planSourceLabel(plan.source_kind)}`
 }
 
 export function planAnchor(planId: number): string {
@@ -130,6 +147,11 @@ const ADD_ERRORS: Record<string, string> = {
   candidate_signal_mismatch: '候選與研究條件不一致，請重新整理頁面',
   candidate_not_found: '找不到這筆候選，請重新整理頁面',
   signal_not_found: '找不到這個研究條件，請重新整理頁面',
+  // From the AI list (Issue 1148 Q4 A).
+  levels_not_checked: '這檔的價位未通過核對，無法建立追蹤計畫',
+  list_expired: '這檔的價位已過有效期，無法建立追蹤計畫',
+  corporate_action_since_list: '名單日後有除權息，價位基準已不同，無法建立追蹤計畫',
+  pick_not_found: '找不到這檔名單，請重新整理頁面',
 }
 
 const CANCEL_ERRORS: Record<string, string> = {

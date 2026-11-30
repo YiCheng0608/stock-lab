@@ -25,6 +25,9 @@
 .ai-list-no-levels { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
 .ai-list-expired, .ai-list-corporate { color: var(--color-warning); }
 .ai-list-corporate { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+/* 今日不適用 (Issue 1148): a warning line under the levels, as the expired and ex-dividend ones. */
+.ai-list-not-applicable { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-warning); font-weight: 600; }
+.ai-list-row .plan-add { margin-top: var(--space-2); }
 .ai-list-reasons { display: grid; gap: var(--space-1); margin: var(--space-1) 0 0; padding-left: var(--space-4); font-size: var(--text-md); }
 .ai-list-reason > span { overflow-wrap: anywhere; }
 .ai-list-refs { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); font-size: var(--text-sm); }

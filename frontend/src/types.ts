@@ -740,9 +740,12 @@ export type PlanStatus = 'pending' | 'triggered' | 'target_hit' | 'invalidated' 
 export type TrackingPlan = {
   id: number
   instrument: { id: number; exchange: string; symbol: string; name: string }
-  source_kind: 'candidate' | 'stock' | string
-  signal_id: number
+  source_kind: 'candidate' | 'stock' | 'ai_list' | string
+  // null for a plan from the AI list (Issue 1148), which has ai_list instead.
+  signal_id: number | null
   daily_candidate_id: number | null
+  ai_list_pick_id?: number | null
+  ai_list?: { pick_id: number; rank: number | null; session_date: string | null; list_date: string | null; valid_until: string | null; mark: string } | null
   strategy: string
   versions: { strategy_version_id: number | null; formula_version: string | null; score_version: string | null; tracking_version: string }
   plan_date: string
@@ -800,6 +803,8 @@ export type TrackingPlanSession = {
 export type TrackingPlanDetail = { plan: TrackingPlan; sessions: TrackingPlanSession[]; meta: TrackingMeta }
 
 export type AddPlanResponse = { created: boolean; plan: TrackingPlan; meta: TrackingMeta }
+// POST /tracking: a rule signal (and its candidate), or an AI list pick (Issue 1148).
+export type AddPlanPayload = { signal_id: number; daily_candidate_id?: number } | { ai_list_pick_id: number }
 
 /** Local stored inputs for portfolio inspection, not a certified full Bar. */
 export type ProjectedPortfolioBar = {
@@ -1903,7 +1908,19 @@ export type AiListLevels = {
   valid_sessions: number
   valid_until: string | null
 }
+// The evening's 今日不適用 check of a pick (Issue 1148; the official bar, ai_list_open_checks); null before it runs.
+export type AiListOpenCheck = {
+  check_date: string
+  status: 'checked' | 'no_data' | string
+  applicable: boolean | null
+  reason: string | null
+  conditions: string[]
+  source: string | null
+  // 「今日不適用（開盤在停損以下）」 when not applicable, else null.
+  text: string | null
+}
 export type AiListPick = {
+  pick_id: number
   rank: number
   symbol: string
   exchange: string | null
@@ -1932,6 +1949,9 @@ export type AiListPick = {
   exit_conditions: AiListReason[]
   reasons: AiListReason[]
   level_refs: string[]
+  open_check: AiListOpenCheck | null
+  // The pick's plan that is not cancelled (Issue 1148), or null.
+  open_plan_id: number | null
 }
 export type AiListFailure = { session_date: string; status: string; reason: string | null; reason_text: string; text: string }
 export type AiListResponse = {
