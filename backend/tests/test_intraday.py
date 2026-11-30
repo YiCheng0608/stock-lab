@@ -1947,6 +1947,23 @@ def test_the_open_check_has_the_three_rules_of_the_page(kind, opened, reason):
     assert intraday.open_check(watched, _custom(opened, opened, open_=opened)) == reason
 
 
+def test_an_entered_pick_is_not_open_checked():
+    """A triggered plan from the shown pick (one track, entered) is judged by its levels:
+    an open under the stop is 觸及 AI 停損, not 今日不適用 (PR 1170 review 建議 1)."""
+
+    listed = _ai_track()
+    assert intraday.needs_open_check(listed, intraday.State())
+    assert not intraday.needs_open_check(listed, intraday.State(checked=True))
+    merged = _ai_track(sources=(intraday.LIST, intraday.TRACKING))
+    merged = dataclasses.replace(merged, entered=True)
+    assert not intraday.needs_open_check(merged, intraday.State(entered=True))
+    plan_only = _ai_track(sources=(intraday.TRACKING,))
+    assert not intraday.needs_open_check(plan_only, intraday.State())
+    quote = _custom(95.0, 94.0, open_=95.0)
+    events, _ = intraday.judge(merged, intraday.State(entered=True), quote)
+    assert events == [intraday.STOP]
+
+
 def test_a_trial_quote_or_one_without_an_open_is_not_checked():
     watched = _ai_track()
     assert intraday.open_check(watched, _custom(120, 120, trial=True)) is None

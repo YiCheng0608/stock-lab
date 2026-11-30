@@ -13,7 +13,8 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from test_plan_tracking import (
     BUY,
@@ -34,7 +35,7 @@ from test_plan_tracking import (
     stock,
 )
 
-from app import ai_list
+from app import ai_list, tracking_plans
 from app.api import get_db, router
 from app.domain import PLAN_TRACKING_VERSION
 from app.models import AiListPick, AiListReading, CorporateAction, TrackingPlan
@@ -180,6 +181,50 @@ def test_adding_the_same_pick_again_returns_its_open_plan(db):
     db.commit()
     assert created_other and other.id != plan.id
     assert ai_list.open_plans_of(db, [pick.id]) == {pick.id: other.id}
+
+
+def test_the_db_allows_one_open_plan_per_pick(db):
+    """``uq_tracking_plan_open_ai_pick``: a second open plan of one pick is refused by
+    the DB itself; a cancelled one does not count (PR 1170 review 建議 6)."""
+
+    instrument = stock(db)
+    pick = ai_pick(db, instrument)
+    plan, _ = create_plan_from_pick(db, pick.id, now=CREATED)
+    db.commit()
+    copy = {
+        column.key: getattr(plan, column.key)
+        for column in TrackingPlan.__table__.columns
+        if column.key != "id"
+    }
+    db.add(TrackingPlan(**copy))
+    with pytest.raises(IntegrityError):
+        db.flush()
+    db.rollback()
+    db.add(TrackingPlan(**{**copy, "status": "cancelled", "cancelled_at": CREATED}))
+    db.flush()
+    db.commit()
+
+
+def test_a_concurrent_add_returns_the_plan_that_won(db, monkeypatch):
+    """The IntegrityError branch: another request stored the pick's plan between the
+    check and the insert; the stored plan is returned, not created again."""
+
+    instrument = stock(db)
+    pick = ai_pick(db, instrument)
+    winner, _ = create_plan_from_pick(db, pick.id, now=CREATED)
+    db.commit()
+    real = tracking_plans.open_plan_for_pick
+    calls = []
+
+    def first_misses(session, pick_id):
+        calls.append(pick_id)
+        return None if len(calls) == 1 else real(session, pick_id)
+
+    monkeypatch.setattr(tracking_plans, "open_plan_for_pick", first_misses)
+    plan, created = create_plan_from_pick(db, pick.id, now=CREATED)
+    assert (plan.id, created, len(calls)) == (winner.id, False, 2)
+    db.commit()
+    assert db.scalar(select(func.count(TrackingPlan.id))) == 1
 
 
 def test_after_the_session_bar_the_plan_starts_the_next_session(db):

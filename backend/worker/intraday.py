@@ -461,6 +461,15 @@ def judge(track: Track, state: State, quote: fugle.Quote) -> tuple[list[str], St
     return events, after
 
 
+def needs_open_check(track: Track, state: State) -> bool:
+    """A listed AI pick not yet checked today and not entered: a plan from it that is
+    already ``triggered`` (merged into one track) is told its stop, not 今日不適用."""
+
+    return (
+        track.ai and LIST in track.sources and not state.checked and not state.entered
+    )
+
+
 def open_check(track: Track, quote: fugle.Quote) -> str | None:
     """The reason a listed AI pick is not applicable today by Fugle's open (#1142 2/4
     Q2-7 A), or None: applicable, or no open yet (a trial quote or no trade). The rules
@@ -1422,7 +1431,7 @@ class Run:
         self, watched: Track, states: dict[str, State], quote, polled: datetime
     ) -> None:
         state = states[watched.key]
-        if watched.ai and LIST in watched.sources and not state.checked:
+        if needs_open_check(watched, state):
             if not state.done and not quote.is_trial and _price(quote.open):
                 state.checked = True
                 reason = open_check(watched, quote)

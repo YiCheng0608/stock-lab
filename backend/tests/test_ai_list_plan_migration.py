@@ -235,6 +235,10 @@ def test_the_upgrade_keeps_every_plan_row_and_lets_a_plan_have_no_signal(tmp_pat
             assert version == [(REVISION,)]
     finally:
         engine.dispose()
+    # The API's startup check passes on the rebuilt table (PR 1170 review 建議 4).
+    from app.database_readiness import check_database_readiness
+
+    check_database_readiness(tmp_path / "m.db")
 
 
 def test_one_open_plan_per_signal_still_holds_after_the_rebuild(tmp_path):
