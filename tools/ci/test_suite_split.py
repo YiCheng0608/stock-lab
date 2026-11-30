@@ -59,7 +59,7 @@ class Verify(unittest.TestCase):
 
     @staticmethod
     def shards(backend: dict, *firsts: set[str]) -> list[dict]:
-        """The backend report cut in two: each first shard takes the given ids, the last the
+        """The backend report cut in shards: each first shard takes the given ids, the last the
         rest (an id in two shards when the sets overlap)."""
         taken = set().union(*firsts)
         rest = set(backend["collected"]) - taken
@@ -67,78 +67,144 @@ class Verify(unittest.TestCase):
             run({t: backend["outcomes"][t] for t in ids}) for ids in (*firsts, rest)
         ]
 
-    def test_two_shards_that_together_run_the_suite_have_no_problem(self):
+    def four(self):
+        """A healthy four-shard split (#1165), the shards in BACKEND_SHARDS' order: ops ONE,
+        monitor PARAM_X, research nothing but ENV skipped, rest the others."""
         backend, docker, image = reports()
-        shards = self.shards(backend, {ONE, PARAM_X})
-        self.assertEqual(problems(MANIFEST, shards, docker, image), [])
+        return self.shards(backend, {ONE}, {PARAM_X}, {ENV}), docker, image
+
+    def test_shards_that_together_run_the_suite_have_no_problem(self):
+        backend, docker, image = reports()
+        for firsts in (({ONE, PARAM_X},), ({ONE}, {PARAM_X}, {ENV})):
+            with self.subTest(shards=len(firsts) + 1):
+                shards = self.shards(backend, *firsts)
+                self.assertEqual(problems(MANIFEST, shards, docker, image), [])
+        shards, docker, image = self.four()
         summary = suite_split.summary(MANIFEST, shards, docker, image)
-        self.assertIn("backend shard 1: collected 2, ran 2", summary)
-        self.assertIn("backend shard 2: collected 3, ran 1", summary)
+        self.assertIn("backend shard 1: collected 1, ran 1", summary)
+        self.assertIn("backend shard 3: collected 1, ran 0", summary)
+        self.assertIn("backend shard 4: collected 2, ran 1", summary)
         self.assertIn("backend job: collected 5, ran 3", summary)
 
-    def test_a_test_in_both_shards_fails(self):
-        """#746: the shards split the suite; a test in both runs twice."""
-        backend, docker, image = reports()
-        ops, rest = self.shards(backend, {ONE, PARAM_X})
-        rest["collected"] = sorted({*rest["collected"], PARAM_X})
-        rest["outcomes"][PARAM_X] = PASSED
-        errors = problems(MANIFEST, [ops, rest], docker, image)
-        self.assertEqual(
-            errors, ["tests collected by more than one backend shard:", f"  {PARAM_X}"]
-        )
+    def test_a_test_in_two_shards_fails(self):
+        """#746, #1165: the shards split the suite; a test in two runs twice, whichever two of
+        the four they are (not only the first and the last)."""
+        for first, second in ((0, 3), (1, 2), (0, 1)):
+            with self.subTest(shards=(first, second)):
+                shards, docker, image = self.four()
+                test = shards[first]["collected"][0]
+                shards[second]["collected"] = sorted(
+                    {*shards[second]["collected"], test}
+                )
+                shards[second]["outcomes"][test] = shards[first]["outcomes"][test]
+                errors = problems(MANIFEST, shards, docker, image)
+                self.assertEqual(
+                    errors,
+                    ["tests collected by more than one backend shard:", f"  {test}"],
+                )
 
-    def test_a_test_in_neither_shard_fails(self):
-        """#746: a file both shards leave out (the rest shard ignoring a file that is not in
-        the ops shard) is a test the image collected and no backend shard did."""
-        backend, docker, image = reports()
-        ops, rest = self.shards(backend, {ONE, PARAM_X})
-        rest["collected"].remove(PARAM_Y)
-        del rest["outcomes"][PARAM_Y]
-        errors = problems(MANIFEST, [ops, rest], docker, image)
+    def test_a_test_in_no_shard_fails(self):
+        """#746, #1165: a file every shard leaves out (the rest shard ignoring a file of no
+        list) is a test the image collected and no backend shard did; so is a shard whose
+        report is not given."""
+        shards, docker, image = self.four()
+        shards[3]["collected"].remove(PARAM_Y)
+        del shards[3]["outcomes"][PARAM_Y]
+        errors = problems(MANIFEST, shards, docker, image)
         self.assertEqual(
             errors[:2],
             ["backend collected fewer tests than the image:", f"  {PARAM_Y}"],
         )
+        shards, docker, image = self.four()
+        errors = problems(MANIFEST, [shards[0], *shards[2:]], docker, image)
+        self.assertEqual(
+            errors[:2],
+            ["backend collected fewer tests than the image:", f"  {PARAM_X}"],
+        )
 
-    def test_a_failure_in_one_shard_fails_whatever_the_other(self):
-        backend, docker, image = reports()
-        ops, rest = self.shards(backend, {ONE, PARAM_X})
-        ops["outcomes"][ONE] = FAILED
-        errors = problems(MANIFEST, [ops, rest], docker, image)
+    def test_a_failure_in_one_shard_fails_whatever_the_others(self):
+        shards, docker, image = self.four()
+        shards[0]["outcomes"][ONE] = FAILED
+        errors = problems(MANIFEST, shards, docker, image)
         self.assertEqual(errors[:2], ["backend tests that failed:", f"  {ONE}"])
-        merged, _ = suite_split.merge_backend([ops, run({ONE: PASSED})])
+        merged, _ = suite_split.merge_backend([shards[0], run({ONE: PASSED})])
         self.assertEqual(merged["outcomes"][ONE], FAILED)
+
+    def write_reports(self, tmp: str, skip: str | None = None) -> list[str]:
+        """The four shards' reports, the docker and image reports and the manifest in tmp;
+        the verify arguments, without the report of the shard `skip`."""
+        shards, docker, image = self.four()
+        files = {
+            "manifest.json": MANIFEST,
+            **{
+                f"backend-{name}.json": report
+                for name, report in zip(suite_split.BACKEND_SHARDS, shards, strict=True)
+            },
+            "docker.json": docker,
+            "image.json": image,
+        }
+        for name, data in files.items():
+            Path(tmp, name).write_text(json.dumps(data), encoding="utf-8")
+        argv = ["verify", "--manifest", str(Path(tmp, "manifest.json"))]
+        for name in suite_split.BACKEND_SHARDS:
+            if name != skip:
+                argv += ["--backend", str(Path(tmp, f"backend-{name}.json"))]
+        return argv + [
+            "--docker", str(Path(tmp, "docker.json")),
+            "--image", str(Path(tmp, "image.json")),
+        ]  # fmt: skip
+
+    @staticmethod
+    def verify(argv: list[str]) -> tuple[int, list[str], list[str]]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = suite_split.main(argv)
+        return code, out.getvalue().splitlines(), err.getvalue().splitlines()
 
     def test_verify_names_each_shard_by_its_report(self):
         """The Summary says which shard is which: backend-<shard>.json gives <shard>."""
-        backend, docker, image = reports()
-        ops, rest = self.shards(backend, {ONE, PARAM_X})
         with tempfile.TemporaryDirectory() as tmp:
-            files = {
-                "manifest.json": MANIFEST,
-                "backend-ops.json": ops,
-                "backend-rest.json": rest,
-                "docker.json": docker,
-                "image.json": image,
-            }
-            for name, data in files.items():
-                Path(tmp, name).write_text(json.dumps(data), encoding="utf-8")
-            out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                code = suite_split.main(
-                    [
-                        "verify",
-                        "--manifest", str(Path(tmp, "manifest.json")),
-                        "--backend", str(Path(tmp, "backend-ops.json")),
-                        "--backend", str(Path(tmp, "backend-rest.json")),
-                        "--docker", str(Path(tmp, "docker.json")),
-                        "--image", str(Path(tmp, "image.json")),
-                    ]
+            code, lines, errors = self.verify(self.write_reports(tmp))
+        self.assertEqual((code, errors), (0, []))
+        self.assertIn("backend shard ops: collected 1, ran 1", lines)
+        self.assertIn("backend shard monitor: collected 1, ran 1", lines)
+        self.assertIn("backend shard research: collected 1, ran 0", lines)
+        self.assertIn("backend shard rest: collected 2, ran 1", lines)
+
+    def test_verify_fails_without_the_report_of_a_shard(self):
+        """#1165: each of BACKEND_SHARDS has its report. A report not passed is named as such,
+        and one whose file is missing is named, not a traceback."""
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _, errors = self.verify(self.write_reports(tmp, skip="research"))
+            self.assertEqual(code, 1)
+            self.assertIn("no report of backend shard research", errors)
+            argv = self.write_reports(tmp)
+            Path(tmp, "backend-monitor.json").unlink()
+            code, _, errors = self.verify(argv)
+        self.assertEqual(code, 1)
+        self.assertIn(
+            f"backend shard monitor: report {Path(tmp, 'backend-monitor.json')} does not exist",
+            errors,
+        )
+
+    def test_verify_fails_on_a_report_of_no_shard_or_twice(self):
+        """The reports of four shards against the two shards before #1165 (the old list):
+        monitor and research are no shard of it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = self.write_reports(tmp)
+            with unittest.mock.patch.object(
+                suite_split, "BACKEND_SHARDS", ("ops", "rest")
+            ):
+                self.assertEqual(
+                    suite_split.report_problems(["ops", "monitor", "research", "rest"],
+                                                ["o", "m", "r", "s"])[:1],
+                    ["m: not the report of a backend shard (one of ops, rest)"],
                 )  # fmt: skip
-        self.assertEqual(code, 0)
-        lines = out.getvalue().splitlines()
-        self.assertIn("backend shard ops: collected 2, ran 2", lines)
-        self.assertIn("backend shard rest: collected 3, ran 1", lines)
+            code, _, errors = self.verify(
+                argv + ["--backend", str(Path(tmp, "backend-ops.json"))]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("backend shard ops: given twice", errors)
 
     def test_no_backend_report_fails(self):
         _, docker, image = reports()
@@ -382,30 +448,76 @@ def shard_files(shard: str, files: list[str]) -> set[str]:
 
 
 class Shards(unittest.TestCase):
-    """The two backend shards (#746): the list is in suite_split.py only."""
+    """The backend shards (#746, #1165): the lists are in suite_split.py only."""
 
-    def test_every_file_of_the_ops_shard_exists(self):
-        """A renamed test file left in the list would select nothing (and ignore nothing)."""
-        self.assertTrue(suite_split.OPS_SHARD)
-        self.assertEqual(len(set(suite_split.OPS_SHARD)), len(suite_split.OPS_SHARD))
-        for path in suite_split.OPS_SHARD:
-            with self.subTest(path):
-                self.assertRegex(path, r"^tests/test_[^/]+\.py$")
-                self.assertTrue((suite_split.BACKEND / path).is_file(), path)
-
-    def test_every_test_file_is_in_exactly_one_shard(self):
-        files = sorted(
+    @staticmethod
+    def files() -> list[str]:
+        return sorted(
             p.relative_to(suite_split.BACKEND).as_posix()
             for p in (suite_split.BACKEND / "tests").rglob("test_*.py")
         )
+
+    def test_the_lists_in_the_repository_split_the_suite(self):
+        self.assertEqual(suite_split.shard_problems(), [])
+        self.assertEqual(suite_split.BACKEND_SHARDS[-1], suite_split.REST_SHARD)
+        self.assertEqual(
+            set(suite_split.SHARD_FILES),
+            set(suite_split.BACKEND_SHARDS) - {suite_split.REST_SHARD},
+        )
+
+    def test_a_listed_file_that_does_not_exist_fails(self):
+        """A renamed test file left in a list would select nothing (and ignore nothing): the
+        old name in the research list is caught, as is a file in two lists."""
+        lists = copy.deepcopy(suite_split.SHARD_FILES)
+        lists["research"] = (*lists["research"], "tests/test_renamed_research.py")
+        self.assertEqual(
+            suite_split.shard_problems(files=lists),
+            ["shard research: tests/test_renamed_research.py does not exist"],
+        )
+        lists = copy.deepcopy(suite_split.SHARD_FILES)
+        lists["monitor"] = (*lists["monitor"], lists["ops"][0])
+        self.assertEqual(
+            suite_split.shard_problems(files=lists),
+            [f"{lists['ops'][0]}: listed in shard ops and shard monitor"],
+        )
+        lists["monitor"] = ("backend/tests/test_watchdog.py",)
+        self.assertIn(
+            "shard monitor: backend/tests/test_watchdog.py is not a tests/test_*.py file",
+            suite_split.shard_problems(files=lists),
+        )
+
+    def test_a_shard_without_its_list_fails(self):
+        """A shard added to BACKEND_SHARDS with no list, or a list of no shard: the two-shard
+        BACKEND_SHARDS before #1165 against the lists now."""
+        errors = suite_split.shard_problems(shards=("ops", "rest"))
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith("SHARD_FILES lists"), errors)
+        lists = {k: v for k, v in suite_split.SHARD_FILES.items() if k != "monitor"}
+        self.assertTrue(suite_split.shard_problems(files=lists))
+        self.assertTrue(
+            suite_split.shard_problems(shards=("ops", "monitor", "research"))
+        )
+        lists = {**suite_split.SHARD_FILES, "research": ()}
+        self.assertIn(
+            "shard research: an empty list", suite_split.shard_problems(files=lists)
+        )
+
+    def test_every_test_file_is_in_exactly_one_shard(self):
+        files = self.files()
         self.assertTrue(files)
         picked = {s: shard_files(s, files) for s in suite_split.BACKEND_SHARDS}
-        self.assertEqual(picked["ops"], set(suite_split.OPS_SHARD))
+        for shard, listed in suite_split.SHARD_FILES.items():
+            self.assertEqual(picked[shard], set(listed), shard)
         for f in files:
             with self.subTest(f):
                 self.assertEqual(
                     len([s for s in suite_split.BACKEND_SHARDS if f in picked[s]]), 1
                 )
+        # A new test file lands in rest without being listed.
+        self.assertIn(
+            "tests/test_new.py",
+            shard_files(suite_split.REST_SHARD, [*files, "tests/test_new.py"]),
+        )
 
     def test_shard_prints_the_arguments_one_a_line(self):
         for shard in suite_split.BACKEND_SHARDS:
@@ -420,14 +532,14 @@ class Shards(unittest.TestCase):
         with self.assertRaises(ValueError):
             suite_split.shard_args("all")
 
-    def test_the_workflow_runs_each_shard_and_verifies_both(self):
+    def test_the_workflow_runs_each_shard_and_verifies_them_all(self):
         import yaml
 
         workflow_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         jobs = yaml.load(workflow_text, Loader=yaml.BaseLoader)["jobs"]
         strategy = jobs["backend"]["strategy"]
         self.assertEqual(strategy["matrix"]["shard"], list(suite_split.BACKEND_SHARDS))
-        # A red shard must not cancel the other: both report what they ran.
+        # A red shard must not cancel the others: each reports what it ran.
         self.assertEqual(strategy["fail-fast"], "false")
         self.assertEqual(jobs["backend"]["env"]["SHARD"], "${{ matrix.shard }}")
         (pytest,) = [
