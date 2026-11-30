@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import io
 import json
 import re
@@ -30,7 +31,10 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base, enable_sqlite_foreign_keys
 from app.domain import CANDIDATE_SCORE_READ_VERSIONS
 from app.models import (
+    AiListPick,
+    AiListReading,
     CandidateRun,
+    CorporateAction,
     DailyCandidate,
     Instrument,
     RawPayload,
@@ -39,6 +43,7 @@ from app.models import (
     TradingCalendarDay,
 )
 from worker import fugle, intraday, job
+from worker.ai_list_reading import PROMPT_VERSION
 
 ON_LINUX = sys.platform.startswith("linux")
 linux_only = pytest.mark.skipif(not ON_LINUX, reason="fcntl lock: Linux only (#333)")
@@ -547,8 +552,124 @@ def _utc(day: date, hour: int, minute: int) -> datetime:
     return moment.astimezone(timezone.utc).replace(tzinfo=None)
 
 
-def _listed(db, symbols=tuple(DAY["levels"]), execution=MONDAY):
-    """The today list of Friday 11/13: one candidate per symbol in rank order."""
+def _display(levels: dict, valid_until: date) -> dict:
+    """The fixture's levels as an AI pick's checked levels; a breakout's no-chase
+    price 1% over its entry (over the 09:01 opens, so all four are applicable but
+    8099, which opens above target one)."""
+
+    breakout = levels["entry_type"] == "breakout"
+    low = levels["breakout_price"] if breakout else levels["pullback_low"]
+    high = round(low * 1.01, 2) if breakout else levels["pullback_high"]
+    return {
+        "entry": {"type": levels["entry_type"], "low": low, "high": high},
+        "stop": levels["invalid_price"],
+        "target_1": levels["target_1"],
+        "target_2": levels["target_2"],
+        "risk_reward": 1.5,
+        "valid_sessions": 3,
+        "valid_until": valid_until.isoformat(),
+    }
+
+
+def _instrument(db, symbol: str, name: str) -> Instrument:
+    row = db.query(Instrument).filter_by(symbol=symbol).one_or_none()
+    if row is None:
+        row = Instrument(
+            exchange="TPEx" if symbol != "2618" else "TWSE",
+            symbol=symbol,
+            name=name,
+            status="active",
+        )
+        db.add(row)
+        db.flush()
+    return row
+
+
+def _listed(
+    db,
+    symbols=tuple(DAY["levels"]),
+    execution=MONDAY,
+    *,
+    status="done",
+    list_date=FRIDAY,
+    valid_until=None,
+    displays=None,
+):
+    """The AI list of EXECUTION (its list date Friday 11/13): one pick per symbol in
+    rank order with the fixture's levels (#1148: the today list intraday watches)."""
+
+    at = _utc(execution, 8, 22)
+    reading = AiListReading(
+        session_date=execution,
+        list_date=list_date,
+        role="champion",
+        sequence=1 + db.query(AiListReading).filter_by(session_date=execution).count(),
+        trigger="scheduler",
+        prompt_version=PROMPT_VERSION,
+        prompt_sha256="0" * 64,
+        schema_sha256="0" * 64,
+        model_alias="sonnet",
+        llm_model="claude-sonnet-5-5",
+        pool_phase="morning",
+        cutoff_at=at,
+        input_hash="0" * 64,
+        input_json={"candidates": []},
+        status=status,
+        output_json={} if status == "done" else None,
+        checks_json={},
+        attempts=1,
+        attempts_json=[],
+        duration_ms=1000,
+        usage_json={},
+        started_at=at,
+        finished_at=at,
+    )
+    db.add(reading)
+    db.flush()
+    picks = {}
+    if status != "done":
+        db.commit()
+        return picks
+    until = valid_until or execution + timedelta(days=2)
+    for rank, symbol in enumerate(symbols, start=1):
+        levels = DAY["levels"][symbol]
+        stock = _instrument(db, symbol, levels["name"])
+        shown = (displays or {}).get(symbol, _display(levels, until))
+        pick = AiListPick(
+            reading_id=reading.id,
+            session_date=execution,
+            prompt_version=PROMPT_VERSION,
+            role="champion",
+            rank=rank,
+            instrument_id=stock.id,
+            symbol=symbol,
+            pool_sources_json=[],
+            on_rule_list=False,
+            setup="breakout"
+            if levels["entry_type"] == "breakout"
+            else "pullback_support",
+            basis_json=["technical"],
+            basis_primary="technical",
+            confidence="medium",
+            levels_json={},
+            levels_check_json={},
+            display_levels_json=shown,
+            risk_reward=1.5 if shown else None,
+            valid_sessions=3,
+            valid_until=until,
+            exit_conditions_json=[],
+            reasons_json=[],
+            rule_levels_json=None,
+        )
+        db.add(pick)
+        db.flush()
+        picks[symbol] = pick
+    db.commit()
+    return picks
+
+
+def _rule_listed(db, symbols=tuple(DAY["levels"]), execution=MONDAY):
+    """The background rule list of Friday 11/13 (#1148: no longer watched)."""
 
     run = CandidateRun(
         trading_date=FRIDAY,
@@ -560,14 +681,7 @@ def _listed(db, symbols=tuple(DAY["levels"]), execution=MONDAY):
     signals = {}
     for rank, symbol in enumerate(symbols, start=1):
         levels = DAY["levels"][symbol]
-        instrument = Instrument(
-            exchange="TPEx" if symbol != "2618" else "TWSE",
-            symbol=symbol,
-            name=levels["name"],
-            status="active",
-        )
-        db.add(instrument)
-        db.flush()
+        instrument = _instrument(db, symbol, levels["name"])
         signal = Signal(
             signal_key=f"analysis-{symbol}-2026-11-13",
             signal_date=FRIDAY,
@@ -603,28 +717,46 @@ def _listed(db, symbols=tuple(DAY["levels"]), execution=MONDAY):
     return signals
 
 
-def _plan(db, signal, *, status="pending", created=None, cancelled=None, **levels):
-    values = {
-        "entry_type": signal.entry_type,
-        "breakout_price": signal.breakout_price,
-        "pullback_low": signal.pullback_low,
-        "pullback_high": signal.pullback_high,
-        "invalid_price": signal.invalid_price,
-        "target_1": signal.target_1,
-        "target_2": signal.target_2,
-        **levels,
-    }
+def _plan(db, source, *, status="pending", created=None, cancelled=None, **levels):
+    """A plan of a rule SOURCE signal, or (an AiListPick) of an AI list pick."""
+
+    if isinstance(source, AiListPick):
+        values = dict(intraday.pick_levels(source.display_levels_json)._asdict())
+        extra = {
+            "signal_id": None,
+            "ai_list_pick_id": source.id,
+            "source_kind": "ai_list",
+            "strategy": "ai_list_v1",
+            "plan_date": FRIDAY,
+            "earliest_execution_date": source.session_date,
+        }
+        instrument_id = source.instrument_id
+    else:
+        values = {
+            "entry_type": source.entry_type,
+            "breakout_price": source.breakout_price,
+            "pullback_low": source.pullback_low,
+            "pullback_high": source.pullback_high,
+            "invalid_price": source.invalid_price,
+            "target_1": source.target_1,
+            "target_2": source.target_2,
+        }
+        extra = {
+            "signal_id": source.id,
+            "source_kind": "candidate",
+            "strategy": "breakout_v3",
+            "plan_date": source.signal_date,
+            "earliest_execution_date": source.earliest_execution_date,
+        }
+        instrument_id = source.instrument_id
+    values.update(levels)
     plan = TrackingPlan(
-        instrument_id=signal.instrument_id,
-        signal_id=signal.id,
-        source_kind="candidate",
-        strategy="breakout_v3",
+        instrument_id=instrument_id,
         tracking_version="plan_tracking_v2",
-        plan_date=signal.signal_date,
-        earliest_execution_date=signal.earliest_execution_date,
         status=status,
         created_at=created or _utc(FRIDAY, 22, 0),
         cancelled_at=cancelled,
+        **extra,
         **values,
     )
     db.add(plan)
@@ -652,11 +784,11 @@ def _other_signal(db, symbol, name, day=date(2026, 11, 3)):
 NINE = datetime(2026, 11, 16, 9, 0, tzinfo=TAIPEI)
 
 
-def test_the_today_list_in_rank_order_with_the_signals_own_levels(db):
+def test_the_today_list_is_the_ai_list_in_rank_order_with_its_levels(db):
     _listed(db)
     tracks = intraday.read_tracks(db, MONDAY, NINE)
     assert [t.symbol for t in tracks] == ["2618", "3374", "8099", "3162"]
-    assert all(t.sources == (intraday.LIST,) for t in tracks)
+    assert all(t.sources == (intraday.LIST,) and t.ai for t in tracks)
     pullback = tracks[3]
     assert (pullback.zone_low, pullback.zone_high, pullback.invalid) == (
         72.89,
@@ -668,20 +800,74 @@ def test_the_today_list_in_rank_order_with_the_signals_own_levels(db):
         50.05,
         52.06,
     )
+    assert tracks[0].no_chase == 48.23 and pullback.no_chase is None
+    assert not any(t.corporate for t in tracks)
 
 
-def test_only_the_signals_executable_today_are_the_today_list(db):
+def test_the_background_rule_list_is_not_watched(db):
+    """#1142 3/4 Q3-6 A: the rule list's levels send nothing; only the AI list's."""
+
+    _rule_listed(db)
+    assert intraday.read_tracks(db, MONDAY, NINE) == []
+    _listed(db, symbols=("2618",))
+    assert [t.key[:5] for t in intraday.read_tracks(db, MONDAY, NINE)] == ["pick:"]
+
+
+def test_a_list_of_a_later_day_is_not_watched(db):
     _listed(db, execution=date(2026, 11, 17))
     assert intraday.read_tracks(db, MONDAY, NINE) == []
 
 
+def test_picks_failing_their_check_or_past_their_validity_are_not_watched(db):
+    """AC-2: a pick whose levels failed the check, or past ``valid_until``, sends nothing."""
+
+    _listed(db, displays={"3374": None}, valid_until=MONDAY)
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [t.symbol for t in tracks] == ["2618", "8099", "3162"]
+    assert intraday.read_tracks(db, date(2026, 11, 17), NINE) == []
+
+
+def test_a_failed_day_watches_the_list_the_page_shows(db):
+    """Today failed: the page shows Friday's list, valid through Monday, and so does this."""
+
+    _listed(db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=MONDAY)
+    _listed(db, status="failed")
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [t.symbol for t in tracks] == ["2618", "3374", "8099", "3162"]
+
+
+def test_a_corporate_action_since_the_list_date_is_not_watched(db):
+    """#1148 Q2 A: an action stored after the list date (and up to today) puts the
+    levels on another basis: the track is marked and only told once."""
+
+    _listed(db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=MONDAY)
+    stock = db.query(Instrument).filter_by(symbol="3162").one()
+    db.add(
+        CorporateAction(
+            instrument_id=stock.id,
+            action_date=FRIDAY,
+            action_type="dividend",
+            details_json={},
+            source="fixture",
+        )
+    )
+    db.commit()
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [(t.symbol, t.corporate) for t in tracks] == [
+        ("2618", False),
+        ("3374", False),
+        ("8099", False),
+        ("3162", True),
+    ]
+
+
 def test_a_listed_stock_also_tracked_is_one_track_with_both_sources(db):
-    signals = _listed(db)
-    _plan(db, signals["2618"])
+    picks = _listed(db)
+    _plan(db, picks["2618"])
     tracks = intraday.read_tracks(db, MONDAY, NINE)
     assert [t.symbol for t in tracks] == ["2618", "3374", "8099", "3162"]
     assert tracks[0].sources == (intraday.LIST, intraday.TRACKING)
-    assert tracks[0].key == f"signal:{signals['2618'].id}"
+    assert tracks[0].key == f"pick:{picks['2618'].id}"
 
 
 def test_the_open_plans_after_the_list_by_creation(db):
@@ -699,6 +885,31 @@ def test_the_open_plans_after_the_list_by_creation(db):
         ("1101", f"plan:{triggered.id}", True),
     ]
     assert tracks[1].sources == (intraday.TRACKING,)
+    # A rule signal's plan keeps the rule templates.
+    assert not tracks[1].ai
+
+
+def test_an_ai_list_plan_is_watched_with_the_ai_wording_and_its_basis(db):
+    """A plan from the AI list (no signal) is a track marked AI; a corporate action
+    after its plan date leaves it unwatched (#1148 Q2 A)."""
+
+    picks = _listed(db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=FRIDAY)
+    plan = _plan(db, picks["2618"])
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [(t.key, t.sources, t.ai, t.corporate) for t in tracks] == [
+        (f"plan:{plan.id}", (intraday.TRACKING,), True, False)
+    ]
+    db.add(
+        CorporateAction(
+            instrument_id=picks["2618"].instrument_id,
+            action_date=MONDAY,
+            action_type="dividend",
+            details_json={},
+            source="fixture",
+        )
+    )
+    db.commit()
+    assert [t.corporate for t in intraday.read_tracks(db, MONDAY, NINE)] == [True]
 
 
 def test_closed_cancelled_and_intraday_plans_are_left_out(db):
@@ -860,14 +1071,15 @@ def test_a_trading_day_polls_every_minute_from_0900_to_1330_and_ends(env):
     events = [(r["symbol"], r["event"]) for r in _jsonl(env)]
     assert events == [
         ("2618", "entry"),
-        ("8099", "gap_above_target"),
+        ("8099", "not_applicable"),
         ("3162", "entry"),
         ("3374", "stop_before_entry"),
         ("3162", "stop"),
     ]
     assert all(r["status"] == "sent" for r in _jsonl(env))
     assert len(result.sent) == 5
-    assert "--- event key=" in log and "event=gap_above_target status=sent" in log
+    assert "--- event key=" in log and "event=not_applicable status=sent" in log
+    assert "--- open_check key=" in log and "reason=open_at_or_above_target" in log
     # The key and the token never reach the record.
     for text in (
         log,
@@ -906,8 +1118,8 @@ def test_a_run_killed_midway_goes_on_without_resending(env):
     )
     again = _run(env, start="10:30:00")
     assert len(again.sent) == 2
-    assert again.sent[0].startswith("3374 精材 跌破停損 480.18")
-    assert again.sent[1].startswith("3162 精確 觸及停損 70.86")
+    assert again.sent[0].startswith("3374 精材 跌破 AI 停損 480.18")
+    assert again.sent[1].startswith("3162 精確 觸及 AI 停損 70.86")
     assert len(_jsonl(env)) == 5
     # The cut jsonl had no levels line: the tracks still watched are logged.
     assert "--- levels_restored restored=0 missing=" in _log(env)
@@ -982,7 +1194,7 @@ def test_without_the_last_rounds_levels_the_first_round_takes_the_open(env):
     )
     again = _run(env, start="13:28:10", fetch=_pullback_after_its_high)
     assert [text.split("（")[0] for text in again.sent] == [
-        "3162 精確 觸及目標一 81.37"
+        "3162 精確 觸及 AI 目標一 81.37"
     ]
     assert f"--- levels_restored restored=0 missing={events[0]['key']}" in _log(env)
 
@@ -1003,7 +1215,7 @@ def test_a_plan_whose_levels_changed_takes_the_open_after_a_restart(env):
     env.db.commit()
     again = _run(env, start="13:28:10", fetch=_pullback_after_its_high)
     assert [text.split("（")[0] for text in again.sent] == [
-        "3162 精確 觸及目標一 81.00"
+        "3162 精確 觸及 AI 目標一 81.00"
     ]
     assert f"--- levels_restored restored=0 missing=plan:{plan.id}" in _log(env)
 
@@ -1244,7 +1456,8 @@ def test_over_fifty_stocks_keep_the_first_fifty_and_tell_once(env):
     base = DAY["levels"]["2618"]
     DAY["levels"].update({s: dict(base, name=f"名{s}") for s in symbols})
     try:
-        _listed(env.db, symbols=symbols)
+        # 55 plans of rule signals (the AI list has at most 10 picks).
+        signals = _rule_listed(env.db, symbols=symbols)
 
         def make(clock):
             def fetch(symbol):
@@ -1255,10 +1468,9 @@ def test_over_fifty_stocks_keep_the_first_fifty_and_tell_once(env):
 
             return fetch
 
-        # read_tracks keeps the page's 20: more stocks come from the plans.
-        assert len(intraday.read_tracks(env.db, MONDAY, NINE)) == 20
-        for signal in env.db.query(Signal).all()[20:]:
-            _plan(env.db, signal)
+        assert intraday.read_tracks(env.db, MONDAY, NINE) == []
+        for symbol in symbols:
+            _plan(env.db, signals[symbol])
         result = _run(env, start="13:29:00", fetch=make)
         again = _run(env, start="13:29:30", fetch=make)
     finally:
@@ -1295,17 +1507,19 @@ def test_a_dry_run_sends_nothing_and_writes_no_file(env, monkeypatch):
 
 # --- #833: the terminal and the log show none of Fugle's values -----------------------
 
-# The Telegram texts of the fixture's day as the run before #833 sent them (AC-3): the
-# masking is of what is shown, never of what is sent.
-SENT_BEFORE_833 = [
-    "2618 長榮航 觸及規則進場價 47.75（09:01 前後；09:00:30 成交 47.80）\n來源：今日名單",
-    "8099 大世科 觸及規則進場價 182.00，但開盤 200.00 已在目標一 198.63 以上，"
-    "依規則不算進場，今天這檔不再通知（09:01 前後；09:00:30 成交 200.00）\n"
-    "漲停鎖住（委買 200.00，委賣取不到）\n來源：今日名單",
-    "3162 精確 觸及規則進場區 72.89～76.94（09:01 前後；09:00:30 成交 74.10）\n來源：今日名單",
-    "3374 精材 跌破停損 480.18，進場條件不再成立（10:03 前後；10:02:55 成交 467.50）\n"
-    "跌停鎖住（委買取不到，委賣 467.50）\n來源：今日名單",
-    "3162 精確 觸及停損 70.86（10:03 前後；10:02:54 成交 67.60）\n來源：今日名單",
+# The Telegram texts of the fixture's day (#833 AC-3: the masking is of what is shown,
+# never of what is sent), on the AI list's levels since #1148: 8099 opens over target
+# one, 今日不適用 (its reason only, no value of Fugle).
+SENT = [
+    "2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；09:00:30 成交 47.80）"
+    "\n來源：今日名單",
+    "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
+    "3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；09:00:30 成交 74.10）"
+    "\n來源：今日名單",
+    "3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
+    "10:02:55 成交 467.50）\n跌停鎖住（委買取不到，委賣 467.50）\n來源：今日名單",
+    "3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；10:02:54 成交 67.60）"
+    "\n來源：今日名單",
 ]
 
 
@@ -1377,24 +1591,31 @@ def test_a_dry_run_shows_no_quote_of_fugle(env):
         if line.startswith("--- message ")
     ]
     assert [m["text"] for m in messages] == [
-        "2618 長榮航 觸及規則進場價 47.75（09:01 前後；<時間> 成交 <價>）\n來源：今日名單",
-        "8099 大世科 觸及規則進場價 182.00，但開盤 <價> 已在目標一 198.63 以上，"
-        "依規則不算進場，今天這檔不再通知（09:01 前後；<時間> 成交 <價>）\n"
-        "漲停鎖住（委買 <價>，委賣取不到）\n來源：今日名單",
-        "3162 精確 觸及規則進場區 72.89～76.94（09:01 前後；<時間> 成交 <價>）\n來源：今日名單",
-        "3374 精材 跌破停損 480.18，進場條件不再成立（10:03 前後；<時間> 成交 <價>）\n"
-        "跌停鎖住（委買取不到，委賣 <價>）\n來源：今日名單",
-        "3162 精確 觸及停損 70.86（10:03 前後；<時間> 成交 <價>）\n來源：今日名單",
+        "2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
+        "\n來源：今日名單",
+        "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
+        "3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
+        "\n來源：今日名單",
+        "3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
+        "<時間> 成交 <價>）\n跌停鎖住（委買取不到，委賣 <價>）\n來源：今日名單",
+        "3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；<時間> 成交 <價>）"
+        "\n來源：今日名單",
     ]
     # Where a Fugle value goes, a placeholder is, whatever the value (_shown_values
-    # leaves out a quote equal to a rule level and a trade at a whole minute).
+    # leaves out a quote equal to a rule level and a trade at a whole minute); the open
+    # check's notice has none to place.
     for message in messages:
         text = message["text"]
-        assert re.search(r"（[0-9]{2}:[0-9]{2} 前後；<時間> 成交 <價>）", text), text
+        if text.startswith("開盤後檢查："):
+            assert not re.search(r"[0-9]+\.[0-9]", text), text
+            continue
+        assert re.search(
+            r"（AI 推論，未經驗證；[0-9]{2}:[0-9]{2} 前後；<時間> 成交 <價>）", text
+        ), text
         assert not re.search(r"(?:開盤|委買|委賣|成交) (?!<價>)[0-9]", text), text
     assert sum(line.startswith("--- poll at=") for line in lines) == 70
     assert sum(line.startswith("--- event key=") for line in lines) == 5
-    assert "--- target key=signal:" in dry.out and "stop=46.31" in dry.out
+    assert "--- target key=pick:" in dry.out and "stop=46.31" in dry.out
 
 
 @linux_only
@@ -1424,8 +1645,8 @@ def test_the_telegram_texts_are_as_before_and_the_jsonl_keeps_them(env):
 
     _listed(env.db)
     result = _run(env)
-    assert result.sent == SENT_BEFORE_833
-    assert [r["text"] for r in _jsonl(env)] == SENT_BEFORE_833
+    assert result.sent == SENT
+    assert [r["text"] for r in _jsonl(env)] == SENT
     levels = [r[intraday.LEVELS] for r in _lines(env) if intraday.LEVELS in r]
     assert levels and all(
         isinstance(values["high"], float) for line in levels for values in line.values()
@@ -1445,7 +1666,7 @@ def test_a_raw_file_has_the_values_and_the_terminal_does_not(env, tmp_path):
     assert not env.logs.exists()
     records = [json.loads(line) for line in raw.read_text("utf-8").splitlines()]
     texts = [r["text"] for r in records if intraday.LEVELS not in r]
-    assert texts == SENT_BEFORE_833
+    assert texts == SENT
     assert all(r["status"] == "dry_run" for r in records if "text" in r)
     # 70 rounds, of which 09:00 is a trial (nothing judged): 69 levels lines.
     assert sum(intraday.LEVELS in r for r in records) == 69
@@ -1648,12 +1869,12 @@ def test_a_plan_with_other_levels_than_its_signal_is_a_track_of_its_own(db):
     """The plan keeps its own copy (#801 scope 3): the signal rewritten after the plan was
     made gives two tracks of the stock, each with its own levels and source."""
 
-    signals = _listed(db)
-    plan = _plan(db, signals["2618"], invalid_price=46.0, target_1=51.0)
+    picks = _listed(db)
+    plan = _plan(db, picks["2618"], invalid_price=46.0, target_1=51.0)
     tracks = intraday.read_tracks(db, MONDAY, NINE)
     mine = [t for t in tracks if t.symbol == "2618"]
     assert [(t.key, t.sources, t.invalid, t.target_1) for t in mine] == [
-        (f"signal:{signals['2618'].id}", (intraday.LIST,), 46.31, 50.05),
+        (f"pick:{picks['2618'].id}", (intraday.LIST,), 46.31, 50.05),
         (f"plan:{plan.id}", (intraday.TRACKING,), 46.0, 51.0),
     ]
     assert intraday.symbols_of(tracks) == ["2618", "3374", "8099", "3162"]
@@ -1677,3 +1898,139 @@ def test_the_read_only_session_reads_and_refuses_to_write(tmp_path, monkeypatch)
         assert session.execute(text("SELECT x FROM t")).scalar() == 7
         with pytest.raises(OperationalError, match="readonly"):
             session.execute(text("INSERT INTO t VALUES (8)"))
+
+
+# --- #1148: the AI list's levels, the open check and the corporate actions ------------
+
+
+def _ai_track(kind="breakout", *, no_chase=102.0, sources=(intraday.LIST,), **levels):
+    values = {**BREAKOUT, **levels}
+    if kind == "pullback":
+        values.update(
+            entry_type="pullback", breakout_price=None, pullback_low=100.0,
+            pullback_high=102.0,
+        )
+    return intraday.track(
+        "pick:1",
+        "9999",
+        "測試",
+        sources,
+        SimpleNamespace(**values),
+        ai=True,
+        no_chase=no_chase,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "opened", "reason"),
+    [
+        ("breakout", 101.0, None),
+        ("breakout", 102.0, None),
+        # Over the no-chase price, at or under the stop, at or over target one.
+        ("breakout", 102.5, "gap_above_entry_high"),
+        ("breakout", 95.0, "open_at_or_below_stop"),
+        ("breakout", 110.0, "open_at_or_above_target"),
+        # A pullback opening over its zone may come back to it: applicable.
+        ("pullback", 105.0, None),
+        ("pullback", 94.0, "open_at_or_below_stop"),
+        ("pullback", 111.0, "open_at_or_above_target"),
+    ],
+)
+def test_the_open_check_has_the_three_rules_of_the_page(kind, opened, reason):
+    """AC-1/AC-2: the rules are app.ai_list_score.open_check's, on Fugle's open."""
+
+    watched = _ai_track(kind)
+    assert intraday.open_check(watched, _custom(opened, opened, open_=opened)) == reason
+
+
+def test_a_trial_quote_or_one_without_an_open_is_not_checked():
+    watched = _ai_track()
+    assert intraday.open_check(watched, _custom(120, 120, trial=True)) is None
+    no_open = dataclasses.replace(_custom(101, 101), open=None)
+    assert intraday.open_check(watched, no_open) is None
+
+
+def test_the_ai_messages_say_ai_and_inference_and_give_no_order():
+    """AC-2: 「AI 進場區…（AI 推論，未經驗證）」; a rule signal's plan as before."""
+
+    quote = _custom(101, 100, open_=100.5)
+    polled = datetime(2026, 11, 16, 2, 0, tzinfo=timezone.utc)
+    pullback = intraday.message(_ai_track("pullback"), intraday.ENTRY, quote, polled)
+    assert pullback.startswith("9999 測試 觸及 AI 進場區 100.00～102.00（AI 推論，未經驗證；")
+    breakout = intraday.message(_ai_track(), intraday.ENTRY, quote, polled)
+    assert breakout.startswith("9999 測試 觸及 AI 進場價 100.00（AI 推論，未經驗證；")
+    for event in (
+        intraday.STOP,
+        intraday.TARGET_1,
+        intraday.TARGET_2,
+        intraday.STOP_BEFORE_ENTRY,
+        intraday.GAP_ABOVE_TARGET,
+        intraday.GAP_BELOW_INVALID,
+        intraday.STOP_AND_TARGET,
+        intraday.ENTRY_AND_STOP,
+    ):
+        text = intraday.message(_ai_track(), event, quote, polled)
+        assert "AI 推論，未經驗證" in text and " AI " in text, event
+        assert not any(word in text for word in ORDER_WORDS), event
+    rule = intraday.message(_watched(), intraday.ENTRY, quote, polled)
+    assert rule.startswith("9999 測試 觸及規則進場價 100.00（")
+    for event, reason in (
+        (intraday.NOT_APPLICABLE, "gap_above_entry_high"),
+        (intraday.CORPORATE_ACTION, None),
+    ):
+        text = intraday.pick_notice(_ai_track(), event, reason)
+        assert text.startswith("開盤後檢查：9999 測試 ")
+        assert not any(word in text for word in ORDER_WORDS)
+    assert intraday.pick_notice(
+        _ai_track(), intraday.NOT_APPLICABLE, "gap_above_entry_high"
+    ) == ("開盤後檢查：9999 測試 今日不適用（開盤高於不追價上限）（AI 推論，未經驗證）")
+
+
+def test_the_open_check_reasons_are_the_pages():
+    from app import ai_list
+
+    assert intraday.OPEN_CHECK_WHY == ai_list.OPEN_CHECK_TEXT
+
+
+@linux_only
+def test_a_pick_not_applicable_today_is_told_once_and_nothing_more(env):
+    """8099 opens 200 over its target one 198.63: one notice and no event after it,
+    also after a restart (AC-2)."""
+
+    _listed(env.db, symbols=("8099",))
+    first = _run(env)
+    assert first.sent == [
+        "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）"
+    ]
+    assert [r["event"] for r in _jsonl(env)] == [intraday.NOT_APPLICABLE]
+    again = _run(env, start="11:00:10")
+    assert again.sent == []
+
+
+@linux_only
+def test_a_corporate_action_since_the_list_date_is_told_once_and_not_watched(env):
+    """#1148 Q2 A: 3162 has a stored action after the list date: one notice at the
+    start, it is never asked of Fugle, the others go on as before."""
+
+    _listed(env.db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=MONDAY)
+    stock = env.db.query(Instrument).filter_by(symbol="3162").one()
+    env.db.add(
+        CorporateAction(
+            instrument_id=stock.id,
+            action_date=FRIDAY,
+            action_type="dividend",
+            details_json={},
+            source="fixture",
+        )
+    )
+    env.db.commit()
+    result = _run(env)
+    assert result.sent[0] == (
+        "開盤後檢查：3162 精確 名單日後有除權息，價位基準不同，今天不通知"
+    )
+    assert not any(text.startswith("3162") for text in result.sent)
+    log = _log(env)
+    assert "reason=corporate_action" in log
+    assert "--- poll at=09:00:00 symbols=3 " in log
+    again = _run(env, start="11:00:10")
+    assert not any("3162" in text for text in again.sent)

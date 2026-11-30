@@ -322,5 +322,22 @@ def test_the_fixture_dry_run_is_refused_and_passes_masked(env, tmp_path):  # noq
         if line.startswith("--- message ")
     ]
     assert len(texts) == 5
-    for level in ("47.75", "480.18", "182.00", "198.63", "72.89～76.94", "70.86"):
+    for level in ("47.75", "480.18", "72.89～76.94", "70.86"):
         assert any(level in text for text in texts), level
+    # 8099 opens over target one: 今日不適用, its reason and no value (#1148).
+    assert "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）" in texts
+
+
+def test_the_open_check_notices_carry_no_value_of_fugle():
+    """#1148 AC-2: the 09:00 notices name the stock and the reason only."""
+
+    track = _track("8099")
+    for event, reason in (
+        (intraday.NOT_APPLICABLE, "open_at_or_above_target"),
+        (intraday.NOT_APPLICABLE, "open_at_or_below_stop"),
+        (intraday.NOT_APPLICABLE, "gap_above_entry_high"),
+        (intraday.CORPORATE_ACTION, None),
+    ):
+        text = intraday.pick_notice(track, event, reason)
+        assert quote_guard.hits(text) == [], text
+        assert quote_guard.mask(text) == text
