@@ -1912,13 +1912,15 @@ class CandidateLlmNote(Base):
 
 
 class TrackingPlan(Base):
-    """A user's tracking plan copied from one conditional signal (docs/spec/tracking.md 使用者追蹤計畫).
+    """A user's tracking plan copied from one conditional signal, or from one
+    AI list pick's checked levels (docs/spec/tracking.md 使用者追蹤計畫).
 
     Strategy, version and levels are a snapshot taken at creation, so a later
     rewrite of the signal never changes the plan.  ``worker.plan_tracking``
     updates the simulated fill and outcome every daily run; nothing here is a
-    real trade or a portfolio position.  At most one plan per signal is not
-    cancelled at a time.
+    real trade or a portfolio position.  At most one plan per signal, and one
+    per AI list pick (``source_kind=ai_list``, ``signal_id`` null; 0054,
+    #1148), is not cancelled at a time.
     """
 
     __tablename__ = "tracking_plans"
@@ -1929,11 +1931,19 @@ class TrackingPlan(Base):
             unique=True,
             sqlite_where=text("cancelled_at IS NULL"),
         ),
+        Index(
+            "uq_tracking_plan_open_ai_pick",
+            "ai_list_pick_id",
+            unique=True,
+            sqlite_where=text("cancelled_at IS NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
-    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"), index=True)
+    signal_id: Mapped[int | None] = mapped_column(
+        ForeignKey("signals.id"), index=True, nullable=True
+    )
     daily_candidate_id: Mapped[int | None] = mapped_column(
         ForeignKey("daily_candidates.id"), nullable=True
     )
@@ -1971,6 +1981,11 @@ class TrackingPlan(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # 0054 (#1148): the AI list pick an ``ai_list`` plan copies; null otherwise.
+    # Last, where the migration's rebuild adds it.
+    ai_list_pick_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_picks.id"), index=True, nullable=True
+    )
 
 
 class TrackingPlanSession(Base):
@@ -2681,3 +2696,39 @@ class AiListScore(Base):
     score_version: Mapped[str] = mapped_column(String(40))
     outcome_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     computed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class AiListOpenCheck(Base):
+    """The evening's 今日不適用 check of one AI list pick on one session (#1148).
+
+    ``worker.ai_list_open_check`` (the daily step ``ai_list_open_check``) judges
+    the picks of the list the page shows that day by the day's official bar,
+    with ``app.ai_list_score.open_check`` (the one the scoring calls).  Append
+    only: a stored check is never rewritten (docs/spec/ai_list.md 開盤後檢查).
+    """
+
+    __tablename__ = "ai_list_open_checks"
+    __table_args__ = (
+        UniqueConstraint(
+            "pick_id", "check_date", "check_version", name="uq_ai_list_open_check"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    reading_id: Mapped[int] = mapped_column(
+        ForeignKey("ai_list_readings.id"), index=True
+    )
+    pick_id: Mapped[int] = mapped_column(ForeignKey("ai_list_picks.id"))
+    check_date: Mapped[date] = mapped_column(Date, index=True)
+    list_date: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(String(20))
+    check_version: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20))
+    applicable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    conditions_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # The official open on the list date's basis (``open_check``'s ``open``).
+    open: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bar_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    corporate_action: Mapped[bool] = mapped_column(Boolean, default=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

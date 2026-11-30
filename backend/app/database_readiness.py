@@ -35,6 +35,14 @@ _OPEN_PLAN_SIGNAL_DDL = re.compile(
     r'(?:cancelled_at|"cancelled_at")\s+IS\s+NULL\s*',
     re.IGNORECASE,
 )
+# 0054: at most one plan per AI list pick that is not cancelled (#1148).
+_OPEN_PLAN_AI_PICK_DDL = re.compile(
+    r'\s*CREATE\s+UNIQUE\s+INDEX\s+(?:uq_tracking_plan_open_ai_pick|"uq_tracking_plan_open_ai_pick")'
+    r'\s+ON\s+(?:tracking_plans|"tracking_plans")\s*'
+    r'\(\s*(?:ai_list_pick_id|"ai_list_pick_id")\s*\)\s+WHERE\s+'
+    r'(?:cancelled_at|"cancelled_at")\s+IS\s+NULL\s*',
+    re.IGNORECASE,
+)
 # The partial unique indexes that count as the model's unique identity, by
 # (table, index, key) and the entire stored DDL each must match.
 _KNOWN_PARTIAL_UNIQUE = {
@@ -48,6 +56,11 @@ _KNOWN_PARTIAL_UNIQUE = {
         "uq_tracking_plan_open_signal",
         ("signal_id",),
     ): _OPEN_PLAN_SIGNAL_DDL,
+    (
+        "tracking_plans",
+        "uq_tracking_plan_open_ai_pick",
+        ("ai_list_pick_id",),
+    ): _OPEN_PLAN_AI_PICK_DDL,
 }
 
 

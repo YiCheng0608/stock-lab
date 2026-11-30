@@ -61,8 +61,10 @@ REVISIONS = (
     "0048_insider_filings",
     "0049_index_constituents",
     "0050_quarterly_statement_debt",
-    # 0052 (#1149) comes last, after the research database's queued ones.
+    # 0052 (#1149) comes after the research database's queued ones.
     "0052_index_constituent_changes",
+    # 0054 (#1148): AI list plans and open checks, after the head of the day.
+    "0054_ai_list_plans",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
