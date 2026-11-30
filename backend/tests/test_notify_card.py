@@ -8,6 +8,7 @@ scripts, Linux: the process group is killed) and, where the image's Chromium is 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import time
 import zlib
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -276,6 +278,175 @@ def test_the_cards_height_follows_its_blocks():
     assert p.card_height(behind) == p.card_height(done) + 4 * p.US_NOTE_H
 
 
+# --- pages (#1178) ---------------------------------------------------------------------
+
+
+LONG_REASON = (
+    "根據收盤創 20 日新高且成交量放大到五日均量的兩倍，外資連三日買超，推論突破格局成形，"
+    "留意前高壓力與量能是否延續"
+)
+# Every pick at its tallest: a corporate-action note and a reason of two lines.
+FULL = [
+    _pick(
+        n,
+        f"{2000 + n}",
+        f"長名{n}",
+        corporate_action_on_session=True,
+        reasons=[{"text": LONG_REASON, "refs": []}],
+    )
+    for n in range(1, 11)
+]
+LONG_SECTORS = [
+    {"name": name, "direction_text": "正負互見，留意權值股與外資期貨部位"}
+    for name in ("半導體業", "電腦及週邊設備業", "光電業", "電子零組件業", "其他電子業")
+]
+
+
+def _page_text(html: str) -> str:
+    """The page's text (its body: not the styles)."""
+
+    return "".join(Page(html[html.index("<body>") :]).text)
+
+
+def _classed(html: str, name: str) -> list[str]:
+    """The texts of the page's ``div.<name>`` (one line each), unescaped."""
+
+    pattern = rf'<div class="{name}(?: [^"]*)?">(.*?)</div>'
+    return [unescape(text) for text in re.findall(pattern, html)]
+
+
+def _paged(case: str):
+    view = {
+        "empty": _view([]),
+        "failed": _view(status="missing", failure=FAILURE),
+        "one": _view(FULL[:1]),
+        "five": _view(FULL[:5]),
+        "ten": _view(FULL),
+        "sectors": _view(FULL, session="2026-09-04", failure=FAILURE),
+    }[case]
+    if case == "empty":
+        view["empty_text"] = "今天 AI 沒有列股票：候選池沒有符合條件的股票"
+    if case == "sectors":
+        view["sectors"] = LONG_SECTORS
+    return _card(view, CARD_US)
+
+
+@pytest.mark.parametrize(
+    "case, count",
+    [
+        ("empty", 1),
+        ("failed", 1),
+        ("one", 1),
+        ("five", 2),
+        ("ten", 3),
+        ("sectors", 3),
+    ],
+)
+def test_the_card_is_paged_to_a_phone_screen_without_splitting_a_pick(case, count):
+    """AC-1 (#1178): the page count, each page at most PAGE_HEIGHT, no pick split, the
+    picks from page 2, a short head on each later page; the pages together have the
+    text's picks, levels and US lines, item for item."""
+
+    card = _paged(case)
+    pages = notify_card.pages(card)
+    assert len(pages) == count
+    assert all(page.height <= notify_card.PAGE_HEIGHT for page in pages)
+    texts = [_page_text(page.html) for page in pages]
+    if count == 1:
+        assert pages[0].html == notify_card.card_html(card)
+        assert pages[0].height == notify_card.card_height(card)
+        assert "第 1／" not in texts[0]
+    else:
+        # The overview: the head, the model line, 大盤, 族群, the rule list, the US.
+        overview = texts[0]
+        assert f"第 1／{count} 頁" in overview
+        for word in (card.ai.meta, "大盤", *card.ai.sector_items, card.rule_line):
+            assert word in overview
+        assert "隔夜美股" in overview
+        assert not any(pick.head in overview for pick in card.ai.picks)
+        day = notify.day_label(card.ai.session_date)
+        for number, page_text in enumerate(texts[1:], start=2):
+            assert page_text.startswith(
+                f"AI 名單 {day}{notify.AI_LIST_MARK}第 {number}／{count} 頁"
+            )
+    # Each pick whole on one page (its head, both levels lines, its note and its
+    # reason together), in rank order.
+    order = []
+    for pick in card.ai.picks:
+        holders = [n for n, page_text in enumerate(texts) if pick.head in page_text]
+        assert len(holders) == 1, pick.head
+        whole = notify_card._pick_html(pick)
+        assert whole in pages[holders[0]].html
+        assert len(pick.level_lines) == 2 and pick.note and pick.reason
+        assert "｜".join(pick.level_lines) == pick.levels
+        order.append(holders[0])
+    assert order == sorted(order)
+    # The levels lines of the pages, in order, are the text's levels.
+    levels = [line for page in pages for line in _classed(page.html, "levels")]
+    assert levels == [line for pick in card.ai.picks for line in pick.level_lines]
+    # The pages together and the text: the same picks, levels and US lines.
+    text = notify.text(card)
+    heads = [
+        head
+        for page in pages
+        for head in re.findall(r'<span class="name line">(.*?)</span>', page.html)
+    ]
+    assert heads == [pick.head for pick in card.ai.picks]
+    for pick in card.ai.picks:
+        assert f"<b>{pick.head}</b>｜{pick.method}" in text
+        assert f"{notify.INDENT}{pick.levels}{pick.note}" in text
+        assert f"{notify.INDENT}{pick.reason}" in text
+    lines = text.splitlines()
+    rows = [row for page in pages for row in Page(page.html).rows]
+    assert len(rows) == len(card.us.rows) == 4
+    for row, cells in zip(card.us.rows, rows, strict=True):
+        if row.close is None:  # 「無資料（抓取失敗）」
+            assert cells == [row.label, row.note]
+            assert f"{row.label}{notify.INDENT}{row.note}" in lines
+            continue
+        label, close, change, *_note = cells
+        line = f"{notify.esc(label)}{notify.INDENT}{close}{notify.INDENT}{change}"
+        mark = notify.US_MARKS.get(row.tone or "")
+        assert (f"{mark} {line}" if mark else line) in lines
+    if card.ai.failure:
+        assert card.ai.failure in texts[0] and card.ai.failure in text
+
+
+def test_an_overview_too_tall_for_one_page_goes_on_to_the_next():
+    """#1178: a block of the overview that does not fit moves to the next page whole,
+    with the short head; the picks still start on a page of their own."""
+
+    many = [_us("SPX", 7561.67 + n, 0.004, f"2026-09-0{1 + n % 3}") for n in range(14)]
+    card = _card(_view(FULL), many)
+    assert notify_card.us_height(card) > (
+        notify_card.PAGE_HEIGHT
+        - 2 * notify_card.PAD
+        - notify_card.head_height(card)
+        - notify_card.ai_top_height(card)
+        - notify_card.RULE_H
+    )
+    pages = notify_card.pages(card)
+    texts = [_page_text(page.html) for page in pages]
+    assert len(pages) == 4
+    assert all(page.height <= notify_card.PAGE_HEIGHT for page in pages)
+    assert "隔夜美股" not in texts[0] and card.rule_line in texts[0]
+    assert "第 2／4 頁" in texts[1] and "隔夜美股" in texts[1]
+    assert not any(pick.head in texts[1] for pick in card.ai.picks)
+    # Same rows, same order (the text's lines).
+    assert len(Page(pages[1].html).rows) == 14
+
+
+def test_a_block_taller_than_a_page_is_no_drawing(tmp_path, monkeypatch):
+    """#1178: Telegram would shrink it, so the text goes (``too_tall``), and no browser
+    runs."""
+
+    many = [_us("SPX", 7561.67 + n, 0.004, f"2026-09-0{1 + n % 3}") for n in range(30)]
+    card = _card(_view(FULL), many)
+    assert max(page.height for page in notify_card.pages(card)) > 1080
+    drawn = notify_card.render(card, browser=_fake_browser(tmp_path, "exit 9"))
+    assert drawn.pages == () and drawn.reason == "too_tall"
+
+
 # --- drawing ---------------------------------------------------------------------------
 
 
@@ -302,7 +473,7 @@ def _fake_browser(tmp_path, script: str) -> str:
 def test_no_browser_is_a_reason(monkeypatch):
     monkeypatch.setenv(notify_card.BROWSER_ENV, "/nonexistent/chromium")
     drawn = notify_card.render(_card())
-    assert drawn.png is None and drawn.reason == "no_browser"
+    assert drawn.pages == () and drawn.reason == "no_browser"
 
 
 def test_a_temp_dir_that_cannot_be_made_is_a_reason_not_an_exception(
@@ -315,7 +486,7 @@ def test_a_temp_dir_that_cannot_be_made_is_a_reason_not_an_exception(
 
     monkeypatch.setattr(tempfile, "mkdtemp", refused)
     drawn = notify_card.render(_card(), browser=_fake_browser(tmp_path, "exit 0"))
-    assert drawn.png is None and drawn.reason == "error:OSError"
+    assert drawn.pages == () and drawn.reason == "error:OSError"
 
 
 def test_the_browser_gets_no_token_or_credential(tmp_path):
@@ -356,7 +527,7 @@ def test_a_browser_that_fails_is_a_reason_and_leaves_nothing(
     tmp_path, private_temp, script, reason
 ):
     drawn = notify_card.render(_card(), browser=_fake_browser(tmp_path, script))
-    assert drawn.png is None and drawn.reason == reason
+    assert drawn.pages == () and drawn.reason == reason
     assert os.listdir(private_temp) == []
 
 
@@ -367,7 +538,7 @@ def test_a_browser_past_the_time_limit_is_killed_with_its_children(
     pid_file = tmp_path / "child.pid"
     browser = _fake_browser(tmp_path, f"sleep 60 & echo $! > {pid_file}; wait")
     drawn = notify_card.render(_card(), browser=browser, timeout=1.0)
-    assert drawn.png is None and drawn.reason == "timeout"
+    assert drawn.pages == () and drawn.reason == "timeout"
     assert drawn.seconds < 10
     child = int(pid_file.read_text())
     # The child of the group is gone too (killed, then reaped by its parent's death or
@@ -408,8 +579,8 @@ def test_the_browser_gets_the_page_the_size_and_a_profile_in_the_temp_dir(
     )
     seen.mkdir()
     drawn = notify_card.render(_card(), browser=_fake_browser(tmp_path, script))
-    assert drawn.reason is None and drawn.png == png
-    assert (drawn.width, drawn.height) == (8, 8)
+    assert drawn.reason is None and [page.png for page in drawn.pages] == [png]
+    assert (drawn.pages[0].width, drawn.pages[0].height) == (8, 8)
     args = (seen / "args").read_text()
     assert (
         f"--window-size={notify_card.WIDTH},{notify_card.card_height(_card())}" in args
@@ -420,6 +591,43 @@ def test_the_browser_gets_the_page_the_size_and_a_profile_in_the_temp_dir(
     assert (seen / "card.html").read_text(encoding="utf-8") == notify_card.card_html(
         _card()
     )
+    assert os.listdir(private_temp) == []
+
+
+@linux_only
+def test_each_page_is_drawn_by_its_own_browser_run(tmp_path, private_temp):
+    """#1178: one browser run a page, in order, each with its page's height and file;
+    a page that fails fails the drawing, and nothing is left."""
+
+    seen = tmp_path / "seen"
+    seen.mkdir()
+    png = notify_card.PNG_SIGNATURE + b"\x00\x00\x00\rIHDR" + (8).to_bytes(4, "big") * 2
+    (tmp_path / "tiny.png").write_bytes(png)
+    script = (
+        f'echo "$@" >> {seen}/calls\n'
+        'for a; do case "$a" in\n'
+        f'  --screenshot=*) cp {tmp_path}/tiny.png "${{a#--screenshot=}}";;\n'
+        "esac; done"
+    )
+    card = _card(_view(FULL), CARD_US)
+    pages = notify_card.pages(card)
+    drawn = notify_card.render(card, browser=_fake_browser(tmp_path, script))
+    assert drawn.reason is None and len(drawn.pages) == len(pages) == 3
+    calls = (seen / "calls").read_text().splitlines()
+    assert len(calls) == 3
+    for number, (call, page) in enumerate(zip(calls, pages, strict=True), start=1):
+        assert f"--window-size={notify_card.WIDTH},{page.height}" in call
+        assert f"/card-{number}.png" in call and call.endswith(f"/card-{number}.html")
+    assert os.listdir(private_temp) == []
+    # The second page fails: no drawing at all.
+    failing = (
+        'case "$*" in *card-2.html*) exit 4;; esac\n'
+        'for a; do case "$a" in\n'
+        f'  --screenshot=*) cp {tmp_path}/tiny.png "${{a#--screenshot=}}";;\n'
+        "esac; done"
+    )
+    drawn = notify_card.render(card, browser=_fake_browser(tmp_path, failing))
+    assert drawn.pages == () and drawn.reason == "exit_4"
     assert os.listdir(private_temp) == []
 
 
@@ -482,37 +690,52 @@ RUNNER_RENDER_TIMEOUT_SECONDS = 120.0
 @pytest.mark.skipif(
     BROWSER is None, reason="no Chromium (the image has it: docker job)"
 )
-@pytest.mark.parametrize("case", ["two", "ten", "failed", "missing"])
+@pytest.mark.parametrize("case", ["two", "ten", "full", "failed", "missing"])
 def test_the_images_chromium_draws_the_card(private_temp, monkeypatch, case):
-    """AC-2 (#754): the real drawing, in the backend image. The window is drawn EXTRA px
-    taller than card_height: below card_height there is only the page's background, and
-    the last section's bottom edge sits PAD above it (the heights are neither short nor
-    long, review 6888784128 建議 4)."""
+    """AC-2 (#754), AC-3 (#1178): the real drawing, in the backend image, of each page.
+    Each window is drawn EXTRA px taller than its page's height: below that height there
+    is only the page's background, and the last block's bottom edge sits PAD above it
+    (the heights are neither short nor long, review 6888784128 建議 4). Without EXTRA a
+    page is at most 1080x2160 px."""
 
     view = {
         "two": _view(
             [_pick(1, corporate_action_on_session=True), _pick(2, "9999", "範例", None)]
         ),
         "ten": _view(TEN),
+        "full": _view(FULL, session="2026-09-04", failure=FAILURE),
         "failed": _view([_pick(1)], session="2026-09-04", failure=FAILURE),
         "missing": _view(status="missing", failure=FAILURE),
     }[case]
     card = _card(view, CARD_US)
-    height = notify_card.card_height(card)
+    laid_out = notify_card.pages(card)
+    assert len(laid_out) == {"two": 1, "ten": 3, "full": 3}.get(case, 1)
     extra = 40
-    monkeypatch.setattr(notify_card, "card_height", lambda _card: height + extra)
+    limit = notify_card.PAGE_HEIGHT
+    monkeypatch.setattr(notify_card, "PAGE_HEIGHT", limit + extra)
+    monkeypatch.setattr(
+        notify_card,
+        "pages",
+        lambda _card: tuple(
+            notify_card.CardPage(page.html, page.height + extra) for page in laid_out
+        ),
+    )
     drawn = notify_card.render(card, timeout=RUNNER_RENDER_TIMEOUT_SECONDS)
     assert drawn.reason is None, drawn.reason
+    assert len(drawn.pages) == len(laid_out)
     scale = notify_card.SCALE
-    assert (drawn.width, drawn.height) == (
-        notify_card.WIDTH * scale,
-        (height + extra) * scale,
-    )
-    _width, channels, rows = _pixels(drawn.png)
-    assert all(_blank(row, channels) for row in rows[height * scale :])
-    edge = (height - notify_card.PAD) * scale
-    assert not all(_blank(row, channels) for row in rows[edge - 4 : edge])
-    assert all(_blank(row, channels) for row in rows[edge + 2 : height * scale])
+    for page, png in zip(laid_out, drawn.pages, strict=True):
+        height = page.height
+        assert height * scale <= limit * scale == 2160
+        assert (png.width, png.height) == (
+            notify_card.WIDTH * scale,
+            (height + extra) * scale,
+        )
+        _width, channels, rows = _pixels(png.png)
+        assert all(_blank(row, channels) for row in rows[height * scale :])
+        edge = (height - notify_card.PAD) * scale
+        assert not all(_blank(row, channels) for row in rows[edge - 4 : edge])
+        assert all(_blank(row, channels) for row in rows[edge + 2 : height * scale])
     assert os.listdir(private_temp) == []
 
 
@@ -560,7 +783,26 @@ def test_the_images_chromium_cuts_no_levels_or_sector_line(private_temp):
         )
     ]
     card = _card(view, CARD_US)
-    html = notify_card.card_html(card)
+    # And the pages of ten such picks (#1178): the short heads too.
+    ten = dict(
+        view,
+        picks=[{**view["picks"][n % 2], "rank": n + 1} for n in range(10)],
+        session_date="2026-09-04",
+        failure=FAILURE,
+    )
+    paged = notify_card.pages(_card(ten, CARD_US))
+    assert len(paged) == 3
+    whole = notify_card.CardPage(
+        notify_card.card_html(card), notify_card.card_height(card)
+    )
+    for page in (whole, *paged):
+        dom = _overflow_dom(page.html, page.height)
+        assert 'data-overflow="0"' in dom, dom[:500]
+
+
+def _overflow_dom(html: str, height: int) -> str:
+    """The page drawn without its policy and with OVERFLOW_SCRIPT, as the browser's DOM."""
+
     html = html.replace(
         f'<meta http-equiv="Content-Security-Policy" content="{notify_card.CSP}">', ""
     ).replace("</body>", OVERFLOW_SCRIPT + "</body>")
@@ -569,13 +811,11 @@ def test_the_images_chromium_cuts_no_levels_or_sector_line(private_temp):
         (work / "card.html").write_text(html, encoding="utf-8")
         command = [
             arg
-            for arg in notify_card.browser_command(
-                BROWSER, work, notify_card.card_height(card)
-            )
+            for arg in notify_card.browser_command(BROWSER, work, height)
             if not arg.startswith("--screenshot")
         ]
         command.insert(-1, "--dump-dom")
-        dom = subprocess.run(
+        return subprocess.run(
             command,
             capture_output=True,
             text=True,
@@ -585,4 +825,3 @@ def test_the_images_chromium_cuts_no_levels_or_sector_line(private_temp):
         ).stdout
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    assert 'data-overflow="0"' in dom, dom[:500]

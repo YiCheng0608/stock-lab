@@ -312,6 +312,8 @@ INCOMPLETE = {"ok": True}
 
 
 FAKE_PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes(range(256)) * 4
+# Pages of an album (#1178), each its own bytes.
+PAGE_PNGS = [FAKE_PNG + bytes([number]) * 8 for number in range(1, 5)]
 # Telegram's answer to a photo: the sizes it keeps (#754).
 PHOTO_SIZES = [
     {"file_id": "a", "width": 90, "height": 196},
@@ -340,9 +342,16 @@ def _form(content_type: str, body: bytes) -> dict:
     return form
 
 
+# Telegram's answer to an album's photo (#1178): each page kept whole.
+PAGE_SIZES = [
+    {"file_id": "a", "width": 147, "height": 320},
+    {"file_id": "b", "width": 1080, "height": 1924},
+]
+
+
 class Telegram:
-    """The stand-in Bot API: answers each sendMessage or sendPhoto with the next scripted
-    reply."""
+    """The stand-in Bot API: answers each sendMessage, sendPhoto or sendMediaGroup with
+    the next scripted reply."""
 
     def __init__(self, replies):
         self.replies = list(replies)
@@ -353,13 +362,15 @@ class Telegram:
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 kind = self.headers["Content-Type"]
-                photo = self.path.endswith("/sendPhoto")
+                method = self.path.rsplit("/", 1)[-1]
+                photo = method == "sendPhoto"
+                form = method in ("sendPhoto", "sendMediaGroup")
                 owner.requests.append(
                     {
                         "path": self.path,
-                        "method": self.path.rsplit("/", 1)[-1],
+                        "method": method,
                         "content_type": kind,
-                        "body": _form(kind, body) if photo else json.loads(body),
+                        "body": _form(kind, body) if form else json.loads(body),
                     }
                 )
                 code, payload = owner.replies.pop(0) if owner.replies else (200, None)
@@ -367,6 +378,13 @@ class Telegram:
                     result = {"message_id": len(owner.requests)}
                     if photo:
                         result["photo"] = PHOTO_SIZES
+                    if method == "sendMediaGroup":
+                        media = json.loads(owner.requests[-1]["body"]["media"])
+                        first = 100 * len(owner.requests)
+                        result = [
+                            {"message_id": first + number + 1, "photo": PAGE_SIZES}
+                            for number in range(len(media))
+                        ]
                     payload = {"ok": True, "result": result}
                 data = json.dumps(payload).encode("utf-8")
                 # INCOMPLETE: the connection ends before the body (IncompleteRead).
@@ -411,7 +429,8 @@ def run_env(tmp_path, monkeypatch, db):
     # The card is drawn by a stand-in (the real drawing: test_notify_card.py); RENDERS
     # holds what it was given, DRAWN what it returns.
     renders = []
-    drawn = {"value": notify_card.Rendered(FAKE_PNG, None, 0.1, 1080, 2356)}
+    page = notify_card.Rendered(FAKE_PNG, None, 0.1, 1080, 2356)
+    drawn = {"value": notify_card.Drawing((page,), None, 0.1)}
 
     def render(card):
         renders.append(card)
@@ -430,7 +449,19 @@ def run_env(tmp_path, monkeypatch, db):
     _ai_reading(db)
 
     def fail_render(reason):
-        drawn["value"] = notify_card.Rendered(None, reason, 30.0)
+        drawn["value"] = notify_card.Drawing((), reason, 30.0)
+
+    def pages(count):
+        """COUNT pages drawn (#1178): PAGE_PNGS[k] for page k + 1."""
+
+        drawn["value"] = notify_card.Drawing(
+            tuple(
+                notify_card.Rendered(png, None, 0.5, 1080, 1924)
+                for png in PAGE_PNGS[:count]
+            ),
+            None,
+            1.6,
+        )
 
     yield argparse.Namespace(
         data=data,
@@ -438,6 +469,7 @@ def run_env(tmp_path, monkeypatch, db):
         telegram=telegram,
         renders=renders,
         fail_render=fail_render,
+        pages=pages,
     )
     for server in servers:
         server.close()
@@ -608,6 +640,192 @@ def test_a_photo_failing_twice_sends_the_text(run_env):
         "--- result status=sent mode=text reason=photo_failed:http_502,http_502"
         " attempts=1 message_id=3"
     ) in _log(run_env)
+
+
+# --- the album (#1178) ------------------------------------------------------------------
+
+
+@linux_only
+@pytest.mark.parametrize("count", [2, 3])
+def test_pages_go_as_one_album_with_the_caption_on_the_first(run_env, count):
+    """AC-2 (#1178): two pages or more are one sendMediaGroup, multipart, COUNT photos
+    each its own part, the caption and its parse mode on the first only."""
+
+    server = run_env.telegram()
+    run_env.pages(count)
+    assert _send(run_env) == 0
+    assert _methods(server) == ["sendMediaGroup"]
+    request = server.requests[0]
+    assert request["path"] == f"/bot{TOKEN}/sendMediaGroup"
+    assert request["content_type"].startswith("multipart/form-data; boundary=")
+    form = request["body"]
+    media = json.loads(form.pop("media"))
+    assert form.pop("chat_id") == CHAT
+    assert media == [
+        {
+            "type": "photo",
+            "media": "attach://page1",
+            "caption": CAPTION,
+            "parse_mode": "HTML",
+        },
+        *(
+            {"type": "photo", "media": f"attach://page{number}"}
+            for number in range(2, count + 1)
+        ),
+    ]
+    # The photos, in order, and nothing else.
+    assert form == {
+        f"page{number}": (f"card-{number}.png", "image/png", PAGE_PNGS[number - 1])
+        for number in range(1, count + 1)
+    }
+    log = _log(run_env)
+    ids = ",".join(str(101 + number) for number in range(count))
+    sizes = ",".join(["1080x1924"] * count)
+    assert (
+        f"--- result status=sent mode=album pages={count} attempts=1"
+        f" message_id={ids} photos={sizes}\n"
+    ) in log
+    assert f"--- card pages={count} seconds=1.6" in log
+    assert f"--- card page={count}/{count} width=1080 height=1924 bytes=" in log
+    # A run after it (the catch-up, a second trigger): already sent.
+    assert _send(run_env) == 0
+    assert len(server.requests) == 1
+    assert "--- result status=skipped reason=already_sent" in _log(run_env)
+    assert notify.day_done(run_env.logs, MONDAY)
+    assert _log(run_env).count("end exit=0") == 2
+
+
+def test_a_logged_album_is_sent_for_the_day(tmp_path):
+    """AC-2 (#1178): serve's catch-up and already_sent read mode=album as sent."""
+
+    notify.log_path(tmp_path, MONDAY).write_text(
+        "===== start\n--- result status=sent mode=album pages=3 attempts=1"
+        " message_id=11,12,13 photos=1080x1068,1080x1924,1080x1348\n"
+        "===== end exit=0 seconds=4\n",
+        encoding="utf-8",
+    )
+    assert notify.day_results(tmp_path, MONDAY) == ["sent"]
+    assert notify.day_done(tmp_path, MONDAY)
+
+
+@linux_only
+def test_one_page_goes_as_a_photo(run_env):
+    """AC-2 (#1178): one page is sendPhoto as before."""
+
+    server = run_env.telegram()
+    run_env.pages(1)
+    assert _send(run_env) == 0
+    assert _methods(server) == ["sendPhoto"]
+    assert server.requests[0]["body"]["photo"] == (
+        "card.png",
+        "image/png",
+        FAKE_PNG + b"\x01" * 8,
+    )
+    assert "--- result status=sent mode=photo attempts=1" in _log(run_env)
+
+
+@linux_only
+def test_an_album_failing_with_a_5xx_is_tried_once_more(run_env):
+    """AC-2 (#1178): the photo's rule, a 5xx retried once."""
+
+    server = run_env.telegram((502, {"ok": False, "description": "Bad Gateway"}))
+    run_env.pages(3)
+    assert _send(run_env) == 0
+    assert _methods(server) == ["sendMediaGroup", "sendMediaGroup"]
+    assert "--- result status=sent mode=album pages=3 attempts=2" in _log(run_env)
+
+
+@linux_only
+def test_an_album_refused_with_a_4xx_sends_the_text_at_once(run_env):
+    """AC-2 (#1178): no retry; the text goes, the reason album_failed."""
+
+    server = run_env.telegram(
+        (400, {"ok": False, "description": "Bad Request: wrong file identifier"})
+    )
+    run_env.pages(3)
+    assert _send(run_env) == 0
+    assert _methods(server) == ["sendMediaGroup", "sendMessage"]
+    assert server.requests[1]["body"]["text"].startswith(TITLE + "\n")
+    log = _log(run_env)
+    assert (
+        "--- result status=sent mode=text reason=album_failed:http_400"
+        " attempts=1 message_id=2"
+    ) in log
+    assert "--- album failed http_400 Bad Request: wrong file identifier" in log
+
+
+@linux_only
+def test_an_album_failing_twice_and_the_text_too_is_failed(run_env, capsys):
+    """AC-2 (#1178): the token is in no log or output on the album's path either."""
+
+    echo = (500, {"ok": False, "description": f"bad bot{TOKEN}"})
+    server = run_env.telegram(echo, echo, echo, echo)
+    run_env.pages(2)
+    assert _send(run_env) == 1
+    assert _methods(server) == [
+        "sendMediaGroup",
+        "sendMediaGroup",
+        "sendMessage",
+        "sendMessage",
+    ]
+    log = _log(run_env)
+    out = capsys.readouterr()
+    assert "photo=album_failed:http_500,http_500" in log
+    assert "--- album failed http_500 bad bot<token> | http_500 bad bot<token>" in log
+    for text in (log, out.out, out.err):
+        assert TOKEN not in text
+        assert TOKEN.split(":")[1] not in text
+    assert not notify.day_done(run_env.logs, MONDAY)
+
+
+def test_the_albums_upload_time_grows_with_its_photos_within_serves_limit():
+    """#1178: the worst run (TIME_LIMIT_MINUTES' sum) stays inside 5 minutes."""
+
+    assert notify.album_timeout(1) == notify.PHOTO_TIMEOUT_SECONDS
+    assert notify.album_timeout(3) == notify.PHOTO_TIMEOUT_SECONDS + 10
+    assert (
+        notify.album_timeout(notify_card.MAX_PAGES) == notify.ALBUM_TIMEOUT_MAX_SECONDS
+    )
+    pause = notify.RETRY_AFTER_MAX_SECONDS
+    worst = (
+        notify_card.RENDER_TIMEOUT_SECONDS
+        + 2 * notify.ALBUM_TIMEOUT_MAX_SECONDS
+        + pause
+        + 2 * notify.TIMEOUT_SECONDS
+        + pause
+    )
+    assert worst == 280 and worst < notify.TIME_LIMIT_MINUTES * 60
+
+
+def test_image_out_names_each_page(tmp_path):
+    """#1178: one page to the path; more beside it, or card-1.png… in a directory."""
+
+    target = tmp_path / "card.png"
+    assert notify.image_paths(target, 1) == [target]
+    assert notify.image_paths(target, 2) == [
+        tmp_path / "card-1.png",
+        tmp_path / "card-2.png",
+    ]
+    assert notify.image_paths(tmp_path, 1) == [tmp_path / "card-1.png"]
+
+
+def test_the_dry_run_writes_each_page_with_image_out(run_env, tmp_path, capsys):
+    run_env.telegram()
+    run_env.pages(3)
+    out_dir = tmp_path / "pages"
+    out_dir.mkdir()
+    argv = ("--dry-run", "--date", MONDAY.isoformat(), "--image-out", str(out_dir))
+    assert notify.run(_args(*argv)) == 0
+    lines = capsys.readouterr().out.splitlines()
+    for number in range(1, 4):
+        path = out_dir / f"card-{number}.png"
+        assert path.read_bytes() == PAGE_PNGS[number - 1]
+        assert lines[number] == (
+            f"image={path} page={number}/3 width=1080 height=1924"
+            f" bytes={len(PAGE_PNGS[number - 1])}"
+        )
+    assert lines[4] == "images=3 seconds=1.6"
+    assert lines[5].startswith("caption=") and lines[6] == TITLE
 
 
 @linux_only
