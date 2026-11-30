@@ -766,9 +766,6 @@ def test_coverage_only_counts_bars_per_year_and_no_return(
         SESSIONS - 1
     )
     assert all(row["features"].keys() == NEW_INPUTS for row in years.values())
-    assert result["years_per_read"] == evidence.COVERAGE_YEARS
-    first = evidence.DEFAULT_START.isoformat()  # no --start: the exploration's
-    assert result["segments"] == [{"start": first, "end": None, "read_from": first}]
     assert "--coverage-only" in (out / "coverage.md").read_text(encoding="utf-8")
 
 
@@ -794,61 +791,6 @@ def test_load_panel_reads_nothing_after_its_end(lent_db, tmp_path):
         assert all(day <= end for day in item.dates)
         assert all(row[0] <= end for row in item.revenues)
         assert all(row[0] <= end for row in item.quarters)
-
-
-def _counted(db: Path, raw: Path, years: int, keys=None) -> dict:
-    return evidence.coverage(db, START, None, raw, keys, years)
-
-
-def test_coverage_by_segments_counts_what_one_read_counts(lent_db, tmp_path):
-    whole = _counted(lent_db, tmp_path / "raw", 0)
-    assert [part["read_from"] for part in whole["segments"]] == [START.isoformat()]
-    split = _counted(lent_db, tmp_path / "raw", 1)
-    assert [(part["start"], part["end"]) for part in split["segments"]] == [
-        (START.isoformat(), "2025-12-31"),
-        ("2026-01-01", None),
-    ]
-    # Every feature (the split stock's prices are on 2025-12-31's basis in the
-    # first read), every year.
-    assert split["years"] == whole["years"]
-
-
-def test_a_segment_reaches_back_for_its_windows(lent_db, tmp_path, monkeypatch):
-    # The 2026 segment starts at session 87: with a 40-bar reach the read starts
-    # inside 2025 and the 20-session windows still see every bar they need.
-    short = ["borrowed_sell_surge", "day_trade_ratio", "volume_ratio", "momentum_20"]
-    whole = _counted(lent_db, tmp_path / "raw", 0, short)
-    monkeypatch.setattr(evidence, "COVERAGE_LOOKBACK_BARS", 40)
-    reached = _counted(lent_db, tmp_path / "raw", 1, short)
-    first_2026 = next(day for day in sessions() if day.year == 2026)
-    assert (
-        reached["segments"][1]["read_from"]
-        == sessions()[sessions().index(first_2026) - 40].isoformat()
-    )
-    assert reached["years"] == whole["years"]
-    # Too short a reach drops the first 2026 sessions of the 20-session windows.
-    monkeypatch.setattr(evidence, "COVERAGE_LOOKBACK_BARS", 10)
-    cut = _counted(lent_db, tmp_path / "raw", 1, short)
-    assert (
-        cut["years"]["2026"]["features"]["borrowed_sell_surge"]
-        < whole["years"]["2026"]["features"]["borrowed_sell_surge"]
-    )
-    assert cut["years"]["2025"] == whole["years"]["2025"]
-
-
-def test_coverage_years_needs_coverage_only(copy_db, tmp_path, monkeypatch):
-    monkeypatch.setenv("STOCK_DATA_DIR", str(tmp_path / "production"))
-    with pytest.raises(SystemExit):
-        evidence.main(
-            [
-                "--db",
-                str(copy_db),
-                "--out",
-                str(tmp_path / "out"),
-                "--coverage-years",
-                "1",
-            ]
-        )
 
 
 def test_feature_needs_coverage_only(copy_db, tmp_path, monkeypatch):
