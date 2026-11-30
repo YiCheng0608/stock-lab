@@ -110,9 +110,9 @@ def test_every_datetime_column_default_calls_utcnow_at_write_time() -> None:
     # mainstream_runs.computed_at since #768; h2_runs.computed_at since #881, strategy_list_runs.computed_at since #1014;
     # theme_heat_runs.computed_at since #1017;
     # theme_cluster_runs.computed_at since #1018; futures_night_bars.collected_at since #1040;
-    # candidate_pool_runs.computed_at since #1020) and
+    # candidate_pool_runs.computed_at since #1020; ai_list_open_checks.computed_at since #1148) and
     # the onupdate of ingestion_runs.updated_at and events.updated_at (#476).
-    assert len(seen) == 38
+    assert len(seen) == 39
 
 
 def _clock_modules(tree: ast.AST) -> set[str]:

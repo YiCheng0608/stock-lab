@@ -54,6 +54,9 @@ PICK_INDEX = "ix_tracking_plans_ai_list_pick_id"
 # readiness check compares a foreign key by its columns and table.
 PICK_FK = "fk_tracking_plans_ai_list_pick_id"
 CHECKS = "ai_list_open_checks"
+# Keep the foreign keys as written without reflecting their tables: an old database
+# may lack one (strategy_versions in test_news_json_defaults' 0004-era fixtures).
+KEEP_FKS = {"resolve_fks": False}
 CHECK_INDEXES = ("reading_id", "check_date")
 
 
@@ -84,7 +87,9 @@ def _upgrade_plans(bind) -> None:
         return
     if OPEN_SIGNAL in _indexes(bind):
         op.drop_index(OPEN_SIGNAL, table_name=PLANS)
-    with op.batch_alter_table(PLANS, recreate="always") as batch:
+    with op.batch_alter_table(
+        PLANS, recreate="always", reflect_kwargs=KEEP_FKS
+    ) as batch:
         batch.alter_column("signal_id", existing_type=Integer(), nullable=True)
         if "ai_list_pick_id" not in columns:
             batch.add_column(Column("ai_list_pick_id", Integer, nullable=True))
@@ -151,7 +156,9 @@ def downgrade() -> None:
     for name in (OPEN_PICK, PICK_INDEX, OPEN_SIGNAL):
         if name in indexes:
             op.drop_index(name, table_name=PLANS)
-    with op.batch_alter_table(PLANS, recreate="always") as batch:
+    with op.batch_alter_table(
+        PLANS, recreate="always", reflect_kwargs=KEEP_FKS
+    ) as batch:
         batch.alter_column("signal_id", existing_type=Integer(), nullable=False)
         if "ai_list_pick_id" in _columns(bind):
             batch.drop_column("ai_list_pick_id")
