@@ -136,6 +136,112 @@ def test_clause_interval_and_prepayment_unread_are_null():
     )
 
 
+# TPEx 2009-2012 (#1090 7267439076): 「預先收足…價金」, stored False before #1167.
+@pytest.mark.parametrize(
+    "detail",
+    [
+        # 5204 2009-07-23
+        "證券經紀商接受客戶委託透過本中心等價成交系統買賣櫃檯買賣管理股票時，"
+        "應預先收足買進之價金或賣出之證券，並採每45分鐘撮合1次之分盤交易方式",
+        # 1107 2010-03-10
+        "買賣櫃檯買賣管理股票時，應預先收足買進之價金或賣出之證券，"
+        "並採每45分鐘撮合1次之分盤交易方式。",
+        # 8941 2012-04-11
+        "一、自101年04月12日起5 個營業日改以人工管制之撮合終端機執行撮合作業"
+        "(約每5分鐘撮合一次)。\n二、依本中心業務規則第12條及12條之1規定："
+        "證券經紀商接受客戶委託透過本中心等價成交系統買賣該有價證券時，"
+        "應預先收足買進之價金或賣出之證券。但證券商違約專戶委託賣出有價證券時，不在此限。",
+    ],
+    ids=["5204-2009-07-23", "1107-2010-03-10", "8941-2012-04-11"],
+)
+def test_prepayment_collect_price_in_advance(detail):
+    assert tn.prepayment_of(detail) is True
+
+
+# TPEx notices lifting the old measures only (#1090 7267439076): what holds afterwards
+# is not said, so prepayment and interval stay NULL.
+@pytest.mark.parametrize(
+    "detail",
+    [
+        # 6114 2005-03-09
+        "自94年3月10日起取消各證券商受託投資人買賣翔昇股票應收取全部之買進價金"
+        "或賣出證券或融資自備款或融券保證金之處置措施。",
+        # 4609 2011-04-29
+        "自100年5月3日起取消各證券商受託投資人委託買賣時，應收取全部買進價金"
+        "或賣出證券並暫停融資融券信用交易之處置措施。",
+        # 6107 2012-09-03
+        "(一)各券商自101年9月4日起取消受託投資人每日委託買賣該有價證券時，"
+        "應向該投資人收取全部之買進價金或賣出證券。\n"
+        "(二)取消對該有價證券以人工管制之撮合終端機執行撮合作業(約每四十五鐘撮合一次)。",
+        # 6107 2013-04-02 (interval 45 before #1167)
+        "(一)取消各證券商於受託時向投資人收取全部之買進價金或賣出證券。\n"
+        "(二)取消對該有價證券以人工管制之撮合終端機執行撮合作業(約每四十五分鐘撮合一次)。",
+        # 3234 2015-08-18 (interval 5 before #1167)
+        "原訂104年8月7日至104年8月20日之處置措施，自104年8月19日起取消各證券商"
+        "於受託時向投資人收取買進價金或賣出證券；取消對該有價證券以人工管制之"
+        "撮合終端機執行撮合作業(約每五分鐘撮合一次)。",
+    ],
+    ids=[
+        "6114-2005-03-09",
+        "4609-2011-04-29",
+        "6107-2012-09-03",
+        "6107-2013-04-02",
+        "3234-2015-08-18",
+    ],
+)
+def test_lifting_only_leaves_prepayment_and_interval_null(detail):
+    assert tn.prepayment_of(detail) is None
+    assert tn.interval_of(detail) is None
+
+
+def test_lifting_and_imposing_anew_is_read():
+    # 8068 2012-05-03: the old measure lifted, 變更交易 imposed.
+    assert tn.prepayment_of(
+        "一、自101年5月4日起取消原對全達公司股票之處置措施。\n"
+        "二、另依本中心業務規則第12條規定，改列為變更交易之股票。各證券商自101年5月4日起，"
+        "對於投資人每日委託買賣該有價證券時，應於受託時向該投資人收取全部之買進價金或賣出證券。"
+    )
+    # 4907 2013-04-02: lifted and imposed again, at another interval.
+    detail = (
+        "(一)取消各證券商於受託時向投資人收取全部之買進價金或賣出證券及對該有價證券"
+        "以人工管制之撮合終端機執行撮合作業(約每六十分鐘撮合一次)。\n"
+        "(二)依本中心業務規則第12條規定，各證券商對於投資人每日委託買賣該有價證券時，"
+        "應於受託時向該投資人收取全部之買進價金或賣出證券，並採分盤方式交易(約每三十分鐘撮合一次)。"
+    )
+    assert tn.prepayment_of(detail) is True
+    # A lifting notice that names no prepayment and no interval is no lifting-only one.
+    assert (
+        tn.prepayment_of(
+            "公告自94年1月28日起取消對證券商受託或自行買賣翔昇股票下列二項處置措施"
+        )
+        is False
+    )
+
+
+def test_lifting_and_imposing_in_one_sentence_counts_as_lifting():
+    # Not in the stored data (#1172 review): with no 。, ； or line break between them,
+    # the new measure is taken as part of the lifting sentence.
+    detail = (
+        "(一)取消各證券商於受託時向投資人收取全部之買進價金或賣出證券，"
+        "(二)各證券商應於受託時向該投資人收取全部之買進價金或賣出證券，"
+        "並採分盤方式交易(約每三十分鐘撮合一次)"
+    )
+    assert tn.prepayment_of(detail) is None
+    assert tn.interval_of(detail) is None
+
+
+def test_twse_boilerplate_cancel_is_no_lifting():
+    # TWSE 9103 2011-03-01, the boilerplate in the sentence naming the interval.
+    detail = (
+        "２處置期間：自民國一百年三月二日起至一百年三月十五日﹝十個營業日，"
+        "另該有價證券如遭取消或採行變更交易方法【含分盤集合競價】時，"
+        "則依本作業要點辦理﹞，約每二十分鐘撮合一次，"
+        "應就其當日已委託之買賣，向該投資人收取全部之買進價金或賣出證券。"
+    )
+    assert tn.prepayment_of(detail) is True
+    assert tn.interval_of(detail) == 20
+
+
 # --- parsers ------------------------------------------------------------------------
 
 

@@ -157,8 +157,16 @@ _CLAUSE_GROUP = re.compile(r"[﹝(（〔\[]([^﹝﹞()（）〔〕\[\]]*款)[﹞
 _CLAUSE = re.compile(r"第([0-9０-９〇零一二兩三四五六七八九十百廿]+)款")
 _INTERVAL = re.compile(r"每\s*([0-9０-９〇零一二兩三四五六七八九十百廿]+)\s*分鐘")
 # 預收: the brokers collect the price or the securities in advance; 「應先收足款券」 too
-# (TPEx 2008), never 「應收足融資自備款或融券保證金」 (the margin deposit).
-_PREPAYMENT = re.compile(r"收取全部|收取.{0,12}(?:價金|款券)|收足.{0,4}款券|預收")
+# (TPEx 2008) and 「應預先收足買進之價金或賣出之證券」 (TPEx 2009-2012), never
+# 「應收足融資自備款或融券保證金」 (the margin deposit).
+_PREPAYMENT = re.compile(
+    r"收取全部|收取.{0,12}(?:價金|款券)|收足.{0,4}(?:款券|價金)|預收"
+)
+# The sentences of a 處置內容: TPEx numbers them 「一、」「(一)」 on their own lines.
+_SENTENCE = re.compile(r"[。；;\n]")
+# A sentence lifting a measure: 「取消各證券商…收取全部…」.  TWSE's boilerplate
+# 「如遭取消或採行變更交易方法」 is no lifting.
+_LIFTED = re.compile(r"(?<!如遭)取消")
 _TAG = re.compile(r"<[^>]*>")
 _BREAK = re.compile(r"<br\s*/?>", re.I)
 # TPEx disposal names carry their link: 「金麗科(../../mainboard/...html?code=3228)」.
@@ -412,10 +420,35 @@ def clauses_of(detail: str) -> str | None:
     return ",".join(str(n) for n in sorted(numbers)) or None
 
 
-def interval_of(detail: str | None) -> int | None:
-    """The 約每 N 分鐘撮合一次 of the text; None when it names none or several."""
+def lifts_only(detail: str) -> bool:
+    """True when some sentence names a prepayment or an interval and all such lift it.
 
-    if not detail:
+    Such a notice (TPEx 6107 2013-04-02: 「取消各證券商於受託時向投資人收取全部…」
+    「取消…撮合作業(約每四十五分鐘撮合一次)」) imposes nothing new: what holds
+    afterwards is not said, so both stay unread.  A notice lifting the old measure and
+    imposing a new one in another sentence (8068 2012-05-03) is read as usual.  A text
+    naming neither is no lifting-only one (False).  Sentences end at 。, ；, ; and line
+    breaks only: lifting and imposing in one sentence counts as lifting.  Only
+    「如遭取消」 is told apart from a lifting; 「如經取消」「若遭取消」 or 「取消信用交易」
+    in a new measure would count as one.
+    """
+
+    named = [
+        sentence
+        for sentence in _SENTENCE.split(detail)
+        if _PREPAYMENT.search(sentence) or _INTERVAL.search(sentence)
+    ]
+    return bool(named) and all(_LIFTED.search(sentence) for sentence in named)
+
+
+def interval_of(detail: str | None) -> int | None:
+    """The 約每 N 分鐘撮合一次 of the text.
+
+    None when it names none or several, or when it only lifts the old ones
+    (``lifts_only``).
+    """
+
+    if not detail or lifts_only(detail):
         return None
     values = {numeral(value) for value in _INTERVAL.findall(detail)}
     values.discard(None)
@@ -423,7 +456,7 @@ def interval_of(detail: str | None) -> int | None:
 
 
 def prepayment_of(detail: str | None) -> bool | None:
-    if not detail:
+    if not detail or lifts_only(detail):
         return None
     return bool(_PREPAYMENT.search(detail))
 
