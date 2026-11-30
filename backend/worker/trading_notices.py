@@ -421,12 +421,16 @@ def clauses_of(detail: str) -> str | None:
 
 
 def lifts_only(detail: str) -> bool:
-    """True when every sentence naming a prepayment or an interval lifts it.
+    """True when some sentence names a prepayment or an interval and all such lift it.
 
     Such a notice (TPEx 6107 2013-04-02: 「取消各證券商於受託時向投資人收取全部…」
     「取消…撮合作業(約每四十五分鐘撮合一次)」) imposes nothing new: what holds
     afterwards is not said, so both stay unread.  A notice lifting the old measure and
-    imposing a new one (8068 2012-05-03) is read as usual.
+    imposing a new one in another sentence (8068 2012-05-03) is read as usual.  A text
+    naming neither is no lifting-only one (False).  Sentences end at 。, ；, ; and line
+    breaks only: lifting and imposing in one sentence counts as lifting.  Only
+    「如遭取消」 is told apart from a lifting; 「如經取消」「若遭取消」 or 「取消信用交易」
+    in a new measure would count as one.
     """
 
     named = [
@@ -438,7 +442,11 @@ def lifts_only(detail: str) -> bool:
 
 
 def interval_of(detail: str | None) -> int | None:
-    """The 約每 N 分鐘撮合一次 of the text; None when it names none or several."""
+    """The 約每 N 分鐘撮合一次 of the text.
+
+    None when it names none or several, or when it only lifts the old ones
+    (``lifts_only``).
+    """
 
     if not detail or lifts_only(detail):
         return None

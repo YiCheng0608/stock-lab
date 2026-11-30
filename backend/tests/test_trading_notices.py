@@ -218,6 +218,18 @@ def test_lifting_and_imposing_anew_is_read():
     )
 
 
+def test_lifting_and_imposing_in_one_sentence_counts_as_lifting():
+    # Not in the stored data (#1172 review): with no 。, ； or line break between them,
+    # the new measure is taken as part of the lifting sentence.
+    detail = (
+        "(一)取消各證券商於受託時向投資人收取全部之買進價金或賣出證券，"
+        "(二)各證券商應於受託時向該投資人收取全部之買進價金或賣出證券，"
+        "並採分盤方式交易(約每三十分鐘撮合一次)"
+    )
+    assert tn.prepayment_of(detail) is None
+    assert tn.interval_of(detail) is None
+
+
 def test_twse_boilerplate_cancel_is_no_lifting():
     # TWSE 9103 2011-03-01, the boilerplate in the sentence naming the interval.
     detail = (
