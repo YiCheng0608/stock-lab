@@ -794,9 +794,12 @@ docker run -d --name t1100-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/
   sh -c 'python -B -m worker.cli filings write --dir /out --accept-names /out/accept-names.json > /data/logs/filings-write.json 2>&1'
 ```
 
-- `plan` 只讀 DB，但研究 volume 不掛唯讀：其他任務在寫時 SQLite 要用 `-shm`，唯讀掛載會讀不到。
-- **耗時**：約 26,386 個請求，每個 6 秒是 44 小時；一天扣掉不發的時段（約 7.5 小時）約 16.5 小時可發，約 3 天。`write` 不發請求。
-- **記憶體**：`fetch` 只放一頁在記憶體；`write` 逐頁讀、每 200 個目標 commit 一次，不吃記憶體。
+- `plan`、`coverage` 只讀 DB，但研究 volume 不掛唯讀：沒有其他容器開著 DB 時沒有 `-shm`，唯讀掛載開不了（`unable to open database file`，2026-11-30 實測）。`write --dry-run` 也一樣；那次另有容器開著研究 DB，唯讀掛載才跑得動。
+- **耗時**（2026-11-27～11-30 實測，[#1100 回報](https://github.com/YiCheng0608/stock-lab/issues/1100#issuecomment-7271418471)）：
+  - `fetch`：26,386 個目標加重問 57 個，共 26,443 個請求，間隔中位數 6.0 秒。11-27 18:10 起跑，11-30 12:18 跑完，跨 66 小時；扣掉不發的時段實際發送 44 小時。失敗只有零星的 HTTP 502 與沒有回應（57 個，沒有連續 3 次），第一次結果是 `partial`，再跑一次 `fetch` 只重問這些頁，6 分鐘補齊。
+  - `write`：0 個請求，26,406 個目標、151,111 列 38 分鐘；`--dry-run` 不寫，1 分 46 秒。
+  - `coverage` 11 秒。
+- **記憶體**：`fetch` 只放一頁在記憶體；`write` 逐頁讀、每 200 個目標 commit 一次，實測峰值 150 MiB（`docker stats` 每 20 秒取樣）。
 
 ## 外資持股（#1121）
 
