@@ -112,3 +112,13 @@ export function aiReasonRefs(reason: AiListReason): { news: { id: number; label:
   }
   return { news, others }
 }
+
+// 「今日不適用（開盤在停損以下）」 after the evening's check on the official bar (Issue 1148), else null.
+export function aiNotApplicableText(pick: AiListPick): string | null {
+  return pick.levels && pick.open_check?.applicable === false ? pick.open_check.text : null
+}
+
+// 加入追蹤 is offered for the levels shown: checked and not past their validity (Issue 1148; the API refuses the rest).
+export function aiCanTrack(pick: AiListPick): boolean {
+  return !!pick.levels && typeof pick.pick_id === 'number'
+}

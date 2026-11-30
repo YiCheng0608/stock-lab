@@ -100,6 +100,7 @@ DAILY_STEPS = (
     "candidate_pool",
     "premarket_score",
     "ai_list_score",
+    "ai_list_open_check",
 )
 # Steps after collect and the earlier steps each needs to have succeeded.
 STEP_REQUIRES = {
@@ -120,6 +121,7 @@ STEP_REQUIRES = {
     "candidate_pool": (),
     "premarket_score": (),
     "ai_list_score": (),
+    "ai_list_open_check": (),
     "period_backfill": (),
 }
 # Steps whose failure is kept on the step row only: the run stays success, so
@@ -139,6 +141,8 @@ STEP_REQUIRES = {
 # The pre-market AI scores (#1043): nothing in the run reads them; the next
 # daily writes every horizon still due, and worker.cli premarket-score does too.
 # The AI list scores (#1147): the same, with worker.cli ai-list-score.
+# The AI list open checks (#1148): the page's 今日不適用 marks, which nothing
+# in the run reads; worker.cli ai-list-open-check --date writes a missing day.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -147,6 +151,7 @@ NON_BLOCKING_STEPS = frozenset(
         "candidate_pool",
         "premarket_score",
         "ai_list_score",
+        "ai_list_open_check",
         "strategy_levels",
         "action_tiers",
         "mainstream",
@@ -203,6 +208,8 @@ PREMARKET_SCORE_MODULE = "worker.premarket_score"
 PREMARKET_SCORE_FUNCTION = "run_premarket_score"
 AI_LIST_SCORE_MODULE = "worker.ai_list_score"
 AI_LIST_SCORE_FUNCTION = "run_ai_list_score"
+AI_LIST_OPEN_CHECK_MODULE = "worker.ai_list_open_check"
+AI_LIST_OPEN_CHECK_FUNCTION = "run_ai_list_open_check"
 THEME_HEAT_MODULE = "worker.theme_heat"
 THEME_HEAT_FUNCTION = "run_theme_heat"
 X4_LIST_MODULE = "worker.x4_list"
@@ -338,6 +345,11 @@ def _premarket_score_step(target: date) -> dict[str, Any]:
 def _ai_list_score_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(AI_LIST_SCORE_MODULE)
     return getattr(module, AI_LIST_SCORE_FUNCTION)(target)
+
+
+def _ai_list_open_check_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(AI_LIST_OPEN_CHECK_MODULE)
+    return getattr(module, AI_LIST_OPEN_CHECK_FUNCTION)(target)
 
 
 def _theme_heat_step(target: date) -> dict[str, Any]:
@@ -950,6 +962,8 @@ def run_daily_job(
         ("premarket_score", 18, lambda: _premarket_score_step(target)),
         # The AI list scores (#1147): after premarket_score, on the day's bars alone.
         ("ai_list_score", 19, lambda: _ai_list_score_step(target)),
+        # The AI list open checks (#1148): on the day's bars alone.
+        ("ai_list_open_check", 20, lambda: _ai_list_open_check_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

@@ -367,6 +367,74 @@ def test_a_corporate_action_after_the_list_date_keeps_the_levels_with_a_note(db)
     )
 
 
+def test_a_corporate_action_stored_after_the_session_is_flagged_too(db):
+    """#1148 Q3 A: D+1 on, an action stored since the list date (which the input
+    of the morning could not know) gets the same warning; none before it."""
+
+    from app.models import CorporateAction
+
+    _reading(db)
+    stock = _instrument(db, "1477", "聚陽")
+    db.add(
+        CorporateAction(
+            instrument_id=stock.id,
+            action_date=TUESDAY,
+            action_type="dividend",
+            details_json={},
+            source="fixture",
+        )
+    )
+    db.commit()
+    assert ai_list.view(db, today=MONDAY)["picks"][0]["corporate_action_text"] is None
+    first = ai_list.view(db, today=TUESDAY)["picks"][0]
+    assert first["corporate_action_on_session"] is True
+    assert first["corporate_action_text"].startswith("名單日後有除權息")
+    # An action on the list date itself is in the levels' basis already.
+    assert not ai_list.corporate_action_after(db, stock.id, TUESDAY, TUESDAY)
+
+
+def test_the_evening_check_marks_a_pick_not_applicable_today_only(db):
+    """#1148: the page reads today's ai_list_open_checks row of each pick."""
+
+    from app.models import AiListOpenCheck
+
+    reading = _reading(db)
+    first, second, third = ai_list.view(db, today=MONDAY)["picks"]
+    assert first["open_check"] is None and first["pick_id"] is not None
+    for pick, applicable, reason in (
+        (first, False, "gap_above_entry_high"),
+        (second, True, None),
+    ):
+        db.add(
+            AiListOpenCheck(
+                reading_id=reading.id,
+                pick_id=pick["pick_id"],
+                check_date=MONDAY,
+                list_date=FRIDAY,
+                symbol=pick["symbol"],
+                check_version="ai_list_open_check_v1",
+                status="checked",
+                applicable=applicable,
+                reason=reason,
+                conditions_json=[reason] if reason else [],
+                open=None,
+                bar_source="twse_mi_index",
+                corporate_action=False,
+            )
+        )
+    db.commit()
+    first, second, third = ai_list.view(db, today=MONDAY)["picks"]
+    assert first["open_check"]["text"] == "今日不適用（開盤高於不追價上限）"
+    assert first["open_check"]["source"] == "twse_mi_index"
+    assert second["open_check"]["applicable"] is True
+    assert second["open_check"]["text"] is None
+    assert third["open_check"] is None  # levels failed: nothing to check
+    # Another day's check is not today's.
+    assert ai_list.view(db, today=TUESDAY)["picks"][0]["open_check"] is None
+    for text in ai_list.OPEN_CHECK_TEXT.values():
+        assert not directive_words([text])
+
+
 @pytest.mark.parametrize(
     ("status", "reason", "text"),
     [

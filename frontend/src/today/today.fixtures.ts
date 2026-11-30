@@ -68,7 +68,7 @@ export const riskActions = (): ActionSummary[] => [
 const aiReason = (text: string, refs: AiListResponse['picks'][number]['reasons'][number]['refs'] = []) => ({ text, refs })
 export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiListPick {
   return {
-    rank, symbol: '1477', exchange: 'TWSE', name: '聚陽', instrument_type: 'stock', on_rule_list: true,
+    pick_id: 100 + rank, rank, symbol: '1477', exchange: 'TWSE', name: '聚陽', instrument_type: 'stock', on_rule_list: true,
     setup: 'breakout', setup_text: '突破', basis: ['technical', 'chips'], basis_text: '技術面＞籌碼', confidence: 'medium', confidence_text: '把握中',
     method_text: '突破 · 技術面＞籌碼 · 把握中', levels_status: 'pass',
     levels: { entry: { type: 'breakout', low: 233, high: 236.5 }, stop: 226, target_1: 243.5, target_2: 254.5, risk_reward: 1.5, valid_sessions: 3, valid_until: '2026-12-02' },
@@ -77,6 +77,7 @@ export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiLis
     exit_conditions: [aiReason('若外資與投信轉為連續賣超')],
     reasons: [aiReason('根據收盤 233 創 20 日與 60 日新高、量比 1.39，推論突破格局成形', [{ ref: 'news:501', kind: 'news', news_id: 501, label: '聚陽接單暢旺' }, { ref: 'stock:1477:chips', kind: 'stock', label: '1477 籌碼' }])],
     level_refs: ['進場下緣 233.00＝20 日高點（11/26）'],
+    open_check: null, open_plan_id: null,
     ...overrides,
   }
 }

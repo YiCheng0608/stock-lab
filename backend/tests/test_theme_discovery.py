@@ -692,11 +692,12 @@ def test_the_daily_runs_the_step_without_changing_the_run(make, monkeypatch):
     assert result["status"] == "success"
     # The real step is not one of the recorded fakes; it runs between the
     # notes and the candidate pool (#1020); the AI scores are last (#1043, #1147).
-    assert steps.calls[-4:] == [
+    assert steps.calls[-5:] == [
         "candidate_notes",
         "candidate_pool",
         "premarket_score",
         "ai_list_score",
+        "ai_list_open_check",
     ]
     rows, by_run = runs(make)
     step = by_run[rows[0].id]["theme_discovery"]
