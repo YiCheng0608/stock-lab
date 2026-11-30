@@ -33,7 +33,14 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from .clock import utcnow
-from .models import AiListPick, AiListReading, CorporateAction, Instrument
+from .models import (
+    AiListOpenCheck,
+    AiListPick,
+    AiListReading,
+    CorporateAction,
+    Instrument,
+    TrackingPlan,
+)
 from .premarket_ai import (
     CONFIDENCE_TEXT,
     DIRECTION_TEXT,
@@ -274,6 +281,22 @@ def expired_text(sessions: int, until: date) -> str:
     return f"價位已過有效期（{sessions} 個交易日，至 {short_day(until)}）"
 
 
+# 今日不適用 (#1148; the reasons of app.ai_list_score.open_check): the page's
+# mark after the evening's check and the 09:00 Telegram (worker.intraday).
+NOT_APPLICABLE_TEXT = "今日不適用"
+OPEN_CHECK_TEXT = {
+    "open_at_or_below_stop": "開盤在停損以下",
+    "open_at_or_above_target": "開盤在目標一以上",
+    "gap_above_entry_high": "開盤高於不追價上限",
+}
+
+
+def not_applicable_text(reason: str | None) -> str:
+    """「今日不適用（開盤在停損以下）」."""
+
+    return f"{NOT_APPLICABLE_TEXT}（{OPEN_CHECK_TEXT.get(reason or '', OTHER_REASON)}）"
+
+
 def corporate_action_after(
     db: Session, instrument_id: int, after: date, through: date
 ) -> bool:
@@ -299,6 +322,22 @@ def corporate_action_after(
     )
 
 
+def open_plans_of(db: Session, pick_ids: list[int]) -> dict[int, int]:
+    """Each pick's plan that is not cancelled (``uq_tracking_plan_open_ai_pick``)."""
+
+    if not pick_ids:
+        return {}
+    return {
+        pick_id: plan_id
+        for plan_id, pick_id in db.execute(
+            select(TrackingPlan.id, TrackingPlan.ai_list_pick_id).where(
+                TrackingPlan.ai_list_pick_id.in_(pick_ids),
+                TrackingPlan.cancelled_at.is_(None),
+            )
+        )
+    }
+
+
 def shown_reading(db: Session, day: date) -> AiListReading | None:
     """The done reading the page shows for DAY: the day's own, else the latest
     done one before it (as ``view`` with ``session_date=DAY``)."""
@@ -317,23 +356,45 @@ def corporate_action_text(list_date: date) -> str:
     )
 
 
+def _open_check(row: AiListOpenCheck | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "check_date": row.check_date.isoformat(),
+        "status": row.status,
+        "applicable": row.applicable,
+        "reason": row.reason,
+        "conditions": list(row.conditions_json or []),
+        "source": row.bar_source,
+        "text": not_applicable_text(row.reason) if row.applicable is False else None,
+    }
+
+
 def _pick(
+    db: Session,
     pick: AiListPick,
     instrument: Instrument | None,
     payload: dict[str, Any],
     news: dict[int, dict[str, Any]],
     list_date: date,
     today: date,
+    checks: dict[int, AiListOpenCheck],
+    plans: dict[int, int],
 ) -> dict[str, Any]:
     item = _input_item(payload, pick.symbol)
     facts = item.get("level_facts") or {}
     display = pick.display_levels_json
     until = pick.valid_until
     expired = until is not None and until < today
-    corporate = bool(facts.get("corporate_action_on_session"))
+    # The input's flag (list date to the session) or an action stored since
+    # the list date, up to today (D+1 on: the input could not know it; #1148).
+    corporate = bool(facts.get("corporate_action_on_session")) or (
+        corporate_action_after(db, pick.instrument_id, list_date, today)
+    )
     levels_status = "pass" if display else "fail"
     entry = (pick.levels_json or {}).get("entry") or {}
     return {
+        "pick_id": pick.id,
         "rank": pick.rank,
         "symbol": pick.symbol,
         "exchange": instrument.exchange if instrument else item.get("exchange"),
@@ -372,6 +433,9 @@ def _pick(
         "level_refs": level_refs(pick.levels_check_json or {}, facts)
         if display and not expired
         else [],
+        # Today's 今日不適用 check (the evening's official bar; null before it).
+        "open_check": _open_check(checks.get(pick.id)) if display else None,
+        "open_plan_id": plans.get(pick.id),
     }
 
 
@@ -444,6 +508,19 @@ def view(
             )
         )
     }
+    ids = [pick.id for pick in picks]
+    checks = {
+        row.pick_id: row
+        for row in db.scalars(
+            select(AiListOpenCheck)
+            .where(
+                AiListOpenCheck.pick_id.in_(ids),
+                AiListOpenCheck.check_date == today,
+            )
+            .order_by(AiListOpenCheck.id)
+        )
+    }
+    plans = open_plans_of(db, ids)
     basis = list(
         reading.market_method_json or market.get("method", {}).get("basis") or []
     )
@@ -488,12 +565,15 @@ def view(
         ],
         "picks": [
             _pick(
+                db,
                 pick,
                 instruments.get(pick.instrument_id),
                 payload,
                 news,
                 reading.list_date,
                 today,
+                checks,
+                plans,
             )
             for pick in picks
         ],
