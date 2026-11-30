@@ -1420,9 +1420,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     elif args.command == "ai-list-score":
         result = run_ai_list_score(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "ai-list-open-check":
-        result = run_ai_list_open_check(
-            parse_date(args.run_date), dry_run=args.dry_run
-        )
+        result = run_ai_list_open_check(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "strategy-levels":
         result = run_strategy_levels(parse_date(args.run_date))
     elif args.command == "action-tiers":

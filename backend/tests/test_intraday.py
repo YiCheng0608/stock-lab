@@ -893,7 +893,9 @@ def test_an_ai_list_plan_is_watched_with_the_ai_wording_and_its_basis(db):
     """A plan from the AI list (no signal) is a track marked AI; a corporate action
     after its plan date leaves it unwatched (#1148 Q2 A)."""
 
-    picks = _listed(db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=FRIDAY)
+    picks = _listed(
+        db, execution=FRIDAY, list_date=date(2026, 11, 12), valid_until=FRIDAY
+    )
     plan = _plan(db, picks["2618"])
     tracks = intraday.read_tracks(db, MONDAY, NINE)
     assert [(t.key, t.sources, t.ai, t.corporate) for t in tracks] == [
@@ -1907,7 +1909,9 @@ def _ai_track(kind="breakout", *, no_chase=102.0, sources=(intraday.LIST,), **le
     values = {**BREAKOUT, **levels}
     if kind == "pullback":
         values.update(
-            entry_type="pullback", breakout_price=None, pullback_low=100.0,
+            entry_type="pullback",
+            breakout_price=None,
+            pullback_low=100.0,
             pullback_high=102.0,
         )
     return intraday.track(
@@ -1956,7 +1960,9 @@ def test_the_ai_messages_say_ai_and_inference_and_give_no_order():
     quote = _custom(101, 100, open_=100.5)
     polled = datetime(2026, 11, 16, 2, 0, tzinfo=timezone.utc)
     pullback = intraday.message(_ai_track("pullback"), intraday.ENTRY, quote, polled)
-    assert pullback.startswith("9999 測試 觸及 AI 進場區 100.00～102.00（AI 推論，未經驗證；")
+    assert pullback.startswith(
+        "9999 測試 觸及 AI 進場區 100.00～102.00（AI 推論，未經驗證；"
+    )
     breakout = intraday.message(_ai_track(), intraday.ENTRY, quote, polled)
     assert breakout.startswith("9999 測試 觸及 AI 進場價 100.00（AI 推論，未經驗證；")
     for event in (

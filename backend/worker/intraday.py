@@ -188,8 +188,12 @@ TEMPLATES = {
         "今天這檔不再通知（{when}）"
     ),
     # An AI pick's or ai_list plan's levels (#1148; AC-2): 「AI 推論，未經驗證」.
-    AI + ENTRY + ":breakout": "{head} 觸及 AI 進場價 {entry}（AI 推論，未經驗證；{when}）",
-    AI + ENTRY + ":pullback": "{head} 觸及 AI 進場區 {entry}（AI 推論，未經驗證；{when}）",
+    AI
+    + ENTRY
+    + ":breakout": "{head} 觸及 AI 進場價 {entry}（AI 推論，未經驗證；{when}）",
+    AI
+    + ENTRY
+    + ":pullback": "{head} 觸及 AI 進場區 {entry}（AI 推論，未經驗證；{when}）",
     AI + STOP: "{head} 觸及 AI 停損 {stop}（AI 推論，未經驗證；{when}）",
     AI + TARGET_1: "{head} 觸及 AI 目標一 {target_1}（AI 推論，未經驗證；{when}）",
     AI + TARGET_2: "{head} 觸及 AI 目標二 {target_2}（AI 推論，未經驗證；{when}）",
@@ -214,9 +218,7 @@ TEMPLATES = {
     ),
     # The open check (#1142 4/4 第 23 列): the reason only, never Fugle's open.
     NOT_APPLICABLE: "開盤後檢查：{head} 今日不適用（{why}）（AI 推論，未經驗證）",
-    CORPORATE_ACTION: (
-        "開盤後檢查：{head} 名單日後有除權息，價位基準不同，今天不通知"
-    ),
+    CORPORATE_ACTION: ("開盤後檢查：{head} 名單日後有除權息，價位基準不同，今天不通知"),
     "when": "{minute} 前後；{trade}",
     "trade": "{time} 成交 {price}",
     "no_trade": "成交價取不到",
@@ -1247,7 +1249,10 @@ class Run:
                 f"--- skipped key={item.key} symbol={item.symbol} reason=corporate_action"
             )
             self.deliver(
-                item.key, item.symbol, CORPORATE_ACTION, pick_notice(item, CORPORATE_ACTION)
+                item.key,
+                item.symbol,
+                CORPORATE_ACTION,
+                pick_notice(item, CORPORATE_ACTION),
             )
         tracks = [item for item in tracks if not item.corporate]
         if not tracks:

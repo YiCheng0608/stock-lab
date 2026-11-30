@@ -38,7 +38,7 @@
 
 ## 使用者追蹤計畫
 
-現行 `plan_tracking_v2`（規則 `tracking_v2`；`plan_tracking_v1` 的計畫照 `tracking_v1` 更新，見[口徑版本](#口徑版本)）：使用者把一筆成立的研究條件存成計畫，系統每日以日線規則模擬成交與出場。計畫不是實際成交，也不寫入或讀取持倉（`portfolio_positions`）；不統計勝率或達標率。
+現行 `plan_tracking_v2`（規則 `tracking_v2`；`plan_tracking_v1` 的計畫照 `tracking_v1` 更新，見[口徑版本](#口徑版本)）：使用者把一筆成立的研究條件，或 AI 名單一檔核對過的價位（[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)、[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)，`source_kind=ai_list`），存成計畫，系統每日以日線規則模擬成交與出場。計畫不是實際成交，也不寫入或讀取持倉（`portfolio_positions`）；不統計勝率或達標率。
 
 **建立**（`app.tracking_plans.create_plan`）：來源是今日候選（`source_kind=candidate`，另記 `daily_candidate_id` 與 `score_version`）或個股頁研究條件（`stock`）的訊號，須同時符合：
 
@@ -46,7 +46,9 @@
 2. 訊號日等於該股 `market_bars` 的最新日，否則 `stale_signal`：追蹤從訊號日的下一個交易日起算，用較早的訊號建計畫等於回看已知的走勢。某日 collect 已寫入日線、analyze 還沒寫入該日訊號時（同一次 daily 的兩步之間，或 analyze 失敗待重跑；例如 18:30 collect 成功、21:30 重跑 analyze 之前），該股只有前一日的訊號，一律 `stale_signal`；analyze 成功後才能以新一日的訊號建立。休市日最新日線與最新訊號同一天，可以建立。
 3. 指定候選時，候選列的 `signal_id` 必須是這筆訊號（`candidate_signal_mismatch`）。
 
-同一訊號同時最多一個未取消的計畫（部分唯一索引 `uq_tracking_plan_open_signal`），重複加入回傳原計畫；取消後可再建一個新計畫。建立時快照策略名稱、`strategy_version_id`、`formula_version`、`score_version`、`tracking_version`、計畫資料日（`plan_date`＝訊號日）、最早執行日與全部價位，之後訊號被 analyze 改寫也不影響計畫。
+同一訊號同時最多一個未取消的計畫（部分唯一索引 `uq_tracking_plan_open_signal`），重複加入回傳原計畫；取消後可再建一個新計畫。
+
+**從 AI 名單建立**（`app.tracking_plans.create_plan_from_pick`，0054）：來源是 `ai_list_picks` 的一檔（`ai_list_pick_id`，沒有訊號，`signal_id` 是 null），計畫存它核對過的價位（`display_levels_json`，名單日 T 的基準）：突破的 `breakout_price` 是進場區下緣（不追價上限不進模擬），拉回的回踩區是進場區，`reference_entry` 是突破價或進場區中點；`strategy` 是型態、`formula_version` 是提示版本。計畫資料日是建立時該股最新日 K 的日期（T 或之後），最早執行日是它的下一個交易日（存的日曆沒標休市的平日），從那根起照下面的每日更新模擬，不回看已知的走勢。拒絕：價位核對不過 `levels_not_checked`（422）、最早執行日已過 `valid_until` 的 `list_expired`（409）、T 之後到計畫資料日已入庫的公司行動 `corporate_action_since_list`（409，價位基準已不同）、找不到 `pick_not_found`（404）。同一檔名單（`ai_list_pick_id`）同時最多一個未取消的計畫（`uq_tracking_plan_open_ai_pick`）。建立時快照策略名稱、`strategy_version_id`、`formula_version`、`score_version`、`tracking_version`、計畫資料日（`plan_date`＝訊號日）、最早執行日與全部價位，之後訊號被 analyze 改寫也不影響計畫。
 
 **每日更新**（daily 的 `plan_tracking` 步驟，`worker.plan_tracking`）：每個未結束的計畫從 `plan_date` 起以[Tracking 口徑](#tracking-與-technical-backtest-口徑)重算。視窗與訊號追蹤相同，是該股在 `plan_date` 之後的前 20 根日線（`window_sessions`），不是全市場的前 20 個交易日；該股缺日線時視窗往後延。最多等到全市場在 `plan_date` 之後的第 40 個交易日（`MARKET_SESSION_LIMIT`）：到那時該股仍不足 20 根日線就結束為 `incomparable`。重算讀的日線截止於 min(目標日, 全市場第 40 個交易日)，所以同一份資料不論哪天執行、漏跑幾天，結果都相同。每根日線寫一列 `tracking_plan_sessions`（狀態、觸發、原始與還原 OHLC、是否停牌、模擬成交價、來源）。
 
@@ -75,7 +77,7 @@
 | route | 說明 |
 | --- | --- |
 | `GET /tracking?status=open\|closed\|all&page&page_size` | 計畫清單（預設 `all`，`page_size` 1～100、預設 50）：進行中在前（依 `plan_date` 新到舊），已結束與已取消的依 `outcome_date`、否則 `last_session_date`、否則 `plan_date` 新到舊；同日依 `id` 新到舊。每筆含標的、來源、版本、價位（與候選相同的 `levels` 形狀，含 RR）、狀態、`open`、模擬成交與結果、`data_quality`、`created_at`（UTC，帶時區）；`summary` 為進行中與已結束的筆數，`meta` 為 `tracking_version`、視窗、滑價與成本假設、`simulated: true` |
-| `POST /tracking` body `{signal_id, daily_candidate_id?}` | 建立，回 `{created, plan}`；同一訊號已有未取消的計畫時回原計畫與 `created: false`。拒絕時 `detail` 為規則碼：404 `signal_not_found`／`candidate_not_found`，422 `signal_not_conditional`／`invalid_levels`／`candidate_signal_mismatch`，409 `stale_signal` |
+| `POST /tracking` body `{signal_id, daily_candidate_id?}` 或 `{ai_list_pick_id}`（兩者擇一，否則 422） | 建立，回 `{created, plan}`；同一訊號（AI 名單是同一檔）已有未取消的計畫時回原計畫與 `created: false`。拒絕時 `detail` 為規則碼：404 `signal_not_found`／`candidate_not_found`／`pick_not_found`，422 `signal_not_conditional`／`invalid_levels`／`candidate_signal_mismatch`／`levels_not_checked`，409 `stale_signal`／`list_expired`／`corporate_action_since_list`。每筆計畫另帶 `ai_list_pick_id` 與 `ai_list`（AI 名單的計畫才有：`pick_id`、`rank`、名單的 `session_date`、`list_date`、`valid_until`、`mark`） |
 | `GET /tracking/plans/{plan_id}` | 單一計畫與逐日 `sessions`（日期、第幾日、狀態、原始與還原 OHLC、觸發、停牌、可比較、模擬成交價、來源）；404 `plan_not_found` |
 | `POST /tracking/plans/{plan_id}/cancel` | 取消（冪等），回 `{plan}`；404 `plan_not_found`、409 `plan_already_closed`。409 `plan_changed`：條件寫入連續失敗、依重讀的狀態重判（每個進行中狀態最多一次）後仍沒寫進去，例如這次取消期間 daily 又改了計畫兩次，或舊資料留下 `cancelled_at` 有值、狀態卻仍是 `pending`／`triggered` 的列；計畫不改，重新整理後再取消 |
 

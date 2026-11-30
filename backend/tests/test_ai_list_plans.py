@@ -254,9 +254,7 @@ def test_an_ai_list_plan_is_simulated_by_plan_tracking_v2(db):
     assert plan.execution_date == days[0]
     assert plan.execution_price == pytest.approx(100.0 * BUY)
     assert plan.outcome_price == pytest.approx(103.2 * SELL)
-    assert plan.result_return == pytest.approx(
-        103.2 * SELL / (100.0 * BUY) - 1 - COST
-    )
+    assert plan.result_return == pytest.approx(103.2 * SELL / (100.0 * BUY) - 1 - COST)
     assert [row.session_no for row in session_rows(db, plan)] == [1, 2, 3]
 
 

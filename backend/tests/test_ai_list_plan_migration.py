@@ -111,7 +111,9 @@ def _old_plans(engine) -> None:
         fks = connection.exec_driver_sql(
             'PRAGMA foreign_key_list("tracking_plans")'
         ).all()
-        assert len(fks) == 4  # instruments, signals, daily_candidates, strategy_versions
+        assert (
+            len(fks) == 4
+        )  # instruments, signals, daily_candidates, strategy_versions
 
 
 def _seed(engine) -> None:

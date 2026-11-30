@@ -16,21 +16,31 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
-from test_ai_list_score import (  # noqa: F401 - fixtures
-    D,
-    SESSIONS,
-    db,
-    display,
-    engine,
-    reading,
-    world,
-)
+import test_ai_list_score as score_fixtures
+from test_ai_list_score import D, SESSIONS, display, reading
 from test_premarket_score import L, bar, cli_main, dividend, instrument, path
 
 from app import ai_list_score as score
 from app.models import AiListOpenCheck, MarketBar
 from worker import ai_list_open_check as check
 from worker import pipeline, schedule_runs
+
+
+@pytest.fixture
+def engine():
+    yield from score_fixtures.engine.__wrapped__()
+
+
+@pytest.fixture
+def db(engine):
+    yield from score_fixtures.db.__wrapped__(engine)
+
+
+@pytest.fixture
+def world(db):
+    """test_ai_list_score's stocks: the picks A B C E F and R."""
+
+    return score_fixtures.world.__wrapped__(db)
 
 
 def stored(db, day=None):

@@ -15,9 +15,11 @@ none is ever changed.  ``view`` is the one reading of the list both the page
 A pick whose levels failed a check has no levels (``display_levels_json`` is null):
 its rank, method and reasons stay, and its levels read 「價位未通過核對，未顯示」
 (2/4 Q2-5 A).  A pick past ``valid_until`` reads 「價位已過有效期」 and has no
-levels shown either.  A pick with a corporate action between the list date and the
-session (``level_facts.corporate_action_on_session``) keeps its levels, with a note
-that they are on the list date's basis.
+levels shown either.  A pick with a corporate action after the list date
+(``level_facts.corporate_action_on_session``, or one stored since, up to today: #1148)
+keeps its levels, with a note that they are on the list date's basis.  Each pick also
+has today's 今日不適用 check (``ai_list_open_checks``, the evening's official bar;
+#1148) and its open tracking plan.
 
 The words below are the one wording of the page and the message
 (docs/UI_COPY_SPEC.md §10 AI 名單).  Only the champion of the current prompt

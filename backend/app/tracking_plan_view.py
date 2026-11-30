@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from .candidate_view import _levels
 from .domain import PLAN_OPEN_STATUSES, PLAN_TRACKING_VERSION
-from .models import AiListPick, AiListReading, Instrument, TrackingPlan, TrackingPlanSession
+from .models import (
+    AiListPick,
+    AiListReading,
+    Instrument,
+    TrackingPlan,
+    TrackingPlanSession,
+)
 from .tracking import (
     EXECUTION_SLIPPAGE_BPS,
     ROUND_TRIP_TRANSACTION_COST_BPS,

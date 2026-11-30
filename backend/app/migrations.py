@@ -207,7 +207,9 @@ def _rebuild_tracking_plans_if_needed(connection) -> None:
     prefix = "CREATE TABLE tracking_plans ("
     if not ddl.startswith(prefix):
         raise RuntimeError("cannot rebuild tracking_plans: unexpected model DDL")
-    connection.exec_driver_sql(f'CREATE TABLE "{_PLANS_SCRATCH}" (' + ddl[len(prefix) :])
+    connection.exec_driver_sql(
+        f'CREATE TABLE "{_PLANS_SCRATCH}" (' + ddl[len(prefix) :]
+    )
     names = [row[1] for row in info if row[1] in model.columns]
     columns = ", ".join(f'"{name}"' for name in names)
     connection.exec_driver_sql(

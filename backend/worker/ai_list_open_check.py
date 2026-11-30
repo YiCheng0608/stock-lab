@@ -42,9 +42,7 @@ from worker.ai_list_score import _d_open
 CHECK_VERSION = "ai_list_open_check_v1"
 
 
-def due_picks(
-    db, day: date
-) -> tuple[AiListReading | None, list[AiListPick]]:
+def due_picks(db, day: date) -> tuple[AiListReading | None, list[AiListPick]]:
     """The list the page shows on DAY and its picks that are checked on DAY:
     levels passed, ``valid_until`` not before DAY, from a session not after DAY."""
 
