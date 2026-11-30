@@ -1030,6 +1030,58 @@
       "tool_commit": "de787bf8defedb11b46e9c20ee9954386f88f1b7",
       "definitions_sha256": "c678bfcb6acb7f1b72470ffeea3f14afe9b254359db508357346180d0fdfdb47",
       "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AF1",
+      "tool": "round23_research",
+      "round": 23,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-11-28T18:35:54+00:00",
+      "report_sha256": "3a455107b60ec6364b197f0a3614817804dcd4d5dfc7094416b42624fad12e24",
+      "tool_commit": "1b440a3ed5e96bc0dfaba9b60221bc85d2aec6a8",
+      "definitions_sha256": "0aa26f8290aded954b67122053228285d0b8cb9ea5ebb321211d44caadf835c2",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AF2",
+      "tool": "round23_research",
+      "round": 23,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-11-28T18:35:54+00:00",
+      "report_sha256": "3a455107b60ec6364b197f0a3614817804dcd4d5dfc7094416b42624fad12e24",
+      "tool_commit": "1b440a3ed5e96bc0dfaba9b60221bc85d2aec6a8",
+      "definitions_sha256": "0aa26f8290aded954b67122053228285d0b8cb9ea5ebb321211d44caadf835c2",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AG2",
+      "tool": "round24_research",
+      "round": 24,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-11-29T07:05:22+00:00",
+      "report_sha256": "260265f5ca57cede18be962ba5f866cd37bbadd4ecc433ddd5e864fa031d8ab6",
+      "tool_commit": "2afdca02e080a07d978f239483a1927af1aeba64",
+      "definitions_sha256": "c14a6fdbbde1674ec23b7ad7a0a3a0066bbd30a1405225f927d6d94887f04b64",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AH1",
+      "tool": "round25_research",
+      "round": 25,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-11-29T12:20:34+00:00",
+      "report_sha256": "b90f3ddaffafc3b812d2e2d3e900f924e5e5f93a9cbd7b57230827dad756a2b7",
+      "tool_commit": "866fb994cbd91aeb8125502404d809f7663ad343",
+      "definitions_sha256": "c3ce6509ee7f35c3173a8b112373b13697a2cea5ddac893bcab2a2d9d58c8f6b",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }

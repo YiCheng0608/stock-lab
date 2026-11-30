@@ -1,8 +1,8 @@
 """Split the backend suite between CI's backend and docker jobs, and check nothing is lost (#378).
 
-The backend job runs the whole of backend/tests on the runner, as two shards side by side
-(BACKEND_SHARDS, #746) whose reports together must collect the whole suite with no test in
-both. The docker job runs, inside the backend image, only what docker_suite.json lists: tests
+The backend job runs the whole of backend/tests on the runner, as shards side by side
+(BACKEND_SHARDS, #746, #1165) whose reports together must collect the whole suite with no
+test in two. The docker job runs, inside the backend image, only what docker_suite.json lists: tests
 whose subject is the execution environment the image provides. Collecting is no proof of
 coverage (the backend shards collect everything, so a union of collected ids is always the
 whole suite); what counts is that every test of the whole suite *ran* (passed) in at least one
@@ -35,31 +35,141 @@ MANIFEST = Path(__file__).with_name("docker_suite.json")
 
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 
-# The backend job is a matrix of two shards side by side (#746): the whole suite on one runner
-# took 13 to 20 minutes against its 20-minute step limit. "ops" runs the tests of the
-# tools/ops shell scripts, which start a Python fake for every orca, gh or docker call (about
-# half of the suite's time in run 43641113253); "rest" runs every other file, so a new test
-# file lands there without being listed. The suite job checks that the two reports together
-# collect the whole suite and that no test is in both.
-BACKEND_SHARDS = ("ops", "rest")
-OPS_SHARD = (
-    "tests/test_coordinator_scripts.py",
-    "tests/test_event_monitor.py",
-    "tests/test_master_index.py",
-    "tests/test_memory_check.py",
-    "tests/test_take_over.py",
-    "tests/test_wake_listener.py",
-    "tests/test_watchdog.py",
-)
+# The backend job is a matrix of shards side by side (#746, #1165). The whole suite on one
+# runner took 13 to 20 minutes against its 20-minute step limit (#746), and split in two the
+# rest shard alone took 1208 seconds in run 46267382819 (#1165). Each listed shard runs the
+# files of its list (SHARD_FILES): "ops" and "monitor" the tests of the tools/ops scripts,
+# which start a Python fake for every orca, gh or docker call, "research" the research and
+# strategy-list tests. REST_SHARD runs every other file, so a new test file lands there
+# without being listed. The suite job checks that the reports together collect the whole
+# suite, that no test is in two shards, and the lists themselves (shard_problems).
+BACKEND_SHARDS = ("ops", "monitor", "research", "rest")
+REST_SHARD = "rest"
+SHARD_FILES: dict[str, tuple[str, ...]] = {
+    "ops": (
+        "tests/test_coordinator_scripts.py",
+        "tests/test_deploy.py",
+        "tests/test_master_index.py",
+        "tests/test_memory_check.py",
+        "tests/test_wake_listener.py",
+    ),
+    "monitor": (
+        "tests/test_event_monitor.py",
+        "tests/test_take_over.py",
+        "tests/test_verify_tools.py",
+        "tests/test_watchdog.py",
+    ),
+    "research": (
+        "tests/test_action_tier_store.py",
+        "tests/test_action_tiers.py",
+        "tests/test_ai_list.py",
+        "tests/test_backtest_research.py",
+        "tests/test_backtest_runs.py",
+        "tests/test_backtest_signals_hidden.py",
+        "tests/test_candidate_notes.py",
+        "tests/test_candidate_pool.py",
+        "tests/test_candidates.py",
+        "tests/test_evaluate_batches.py",
+        "tests/test_evaluate_incremental.py",
+        "tests/test_evidence_tools.py",
+        "tests/test_exit_research.py",
+        "tests/test_explore_research.py",
+        "tests/test_forward_watch.py",
+        "tests/test_forward_watch_a1.py",
+        "tests/test_forward_watch_f2.py",
+        "tests/test_h2_list.py",
+        "tests/test_mainstream.py",
+        "tests/test_mainstream_research.py",
+        "tests/test_monthly_review.py",
+        "tests/test_news_research_tools.py",
+        "tests/test_portfolio_research.py",
+        "tests/test_premarket_ai.py",
+        "tests/test_premarket_ai_view.py",
+        "tests/test_regime_report.py",
+        "tests/test_research_bar_exclusions.py",
+        "tests/test_research_definitions.py",
+        "tests/test_research_load_identical.py",
+        "tests/test_research_report.py",
+        "tests/test_round10_research.py",
+        "tests/test_round11_research.py",
+        "tests/test_round12_research.py",
+        "tests/test_round13_research.py",
+        "tests/test_round14_research.py",
+        "tests/test_round15_research.py",
+        "tests/test_round16_research.py",
+        "tests/test_round17_research.py",
+        "tests/test_round18_research.py",
+        "tests/test_round19_research.py",
+        "tests/test_round20_research.py",
+        "tests/test_round21_research.py",
+        "tests/test_round22_research.py",
+        "tests/test_round23_research.py",
+        "tests/test_round24_research.py",
+        "tests/test_round25_research.py",
+        "tests/test_round4_research.py",
+        "tests/test_round5_research.py",
+        "tests/test_round6_research.py",
+        "tests/test_round7_research.py",
+        "tests/test_round8_research.py",
+        "tests/test_round9_research.py",
+        "tests/test_strategy_ablation.py",
+        "tests/test_strategy_board.py",
+        "tests/test_strategy_formula_migration.py",
+        "tests/test_strategy_index_conditions.py",
+        "tests/test_strategy_levels.py",
+        "tests/test_strategy_lists.py",
+        "tests/test_strategy_regime.py",
+        "tests/test_strategy_registry.py",
+        "tests/test_trade_research.py",
+        "tests/test_x4_list.py",
+    ),
+}
 
 
 def shard_args(shard: str) -> list[str]:
     """The pytest arguments, relative to backend/, of one backend shard."""
-    if shard == "ops":
-        return list(OPS_SHARD)
-    if shard == "rest":
-        return [f"--ignore={path}" for path in OPS_SHARD] + ["tests"]
+    if shard in SHARD_FILES:
+        return list(SHARD_FILES[shard])
+    if shard == REST_SHARD:
+        listed = [path for files in SHARD_FILES.values() for path in files]
+        return [f"--ignore={path}" for path in listed] + ["tests"]
     raise ValueError(f"unknown backend shard {shard!r}; one of {BACKEND_SHARDS}")
+
+
+def shard_problems(
+    shards: tuple[str, ...] = BACKEND_SHARDS,
+    files: dict[str, tuple[str, ...]] | None = None,
+    backend: Path = BACKEND,
+) -> list[str]:
+    """Why the lists do not split backend/tests into BACKEND_SHARDS; empty when they do.
+
+    A listed file that does not exist (renamed, deleted) selects nothing and ignores nothing:
+    pytest would stop the listed shard with "file not found" and the rest shard would still
+    run the renamed file, so the check names it here first."""
+    files = SHARD_FILES if files is None else files
+    errors: list[str] = []
+    if len(set(shards)) != len(shards) or REST_SHARD not in shards:
+        errors.append(
+            f"BACKEND_SHARDS {shards} must name each shard once, {REST_SHARD!r} too"
+        )
+    if set(files) != set(shards) - {REST_SHARD}:
+        errors.append(
+            f"SHARD_FILES lists {sorted(files)}; BACKEND_SHARDS without {REST_SHARD!r} "
+            f"is {sorted(set(shards) - {REST_SHARD})}"
+        )
+    seen: dict[str, str] = {}
+    for shard, paths in files.items():
+        if not paths:
+            errors.append(f"shard {shard}: an empty list")
+        for path in paths:
+            if path in seen:
+                errors.append(f"{path}: listed in shard {seen[path]} and shard {shard}")
+            seen[path] = shard
+            if not path.startswith("tests/test_") or not path.endswith(".py"):
+                errors.append(f"shard {shard}: {path} is not a tests/test_*.py file")
+            elif not (backend / path).is_file():
+                errors.append(f"shard {shard}: {path} does not exist")
+    return errors
 
 
 # ---- the pytest plugin ---------------------------------------------------------------------
@@ -354,6 +464,32 @@ def _read(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
+def report_problems(names: list[str], paths: list[str]) -> list[str]:
+    """One report, backend-<shard>.json, of each of BACKEND_SHARDS: a shard whose report is
+    missing (its job uploaded nothing, or the verify step does not pass it) ran nothing the
+    check would see."""
+    errors = [
+        f"no report of backend shard {shard}"
+        for shard in BACKEND_SHARDS
+        if shard not in names
+    ]
+    errors += [
+        f"{path}: not the report of a backend shard (one of {', '.join(BACKEND_SHARDS)})"
+        for name, path in zip(names, paths, strict=True)
+        if name not in BACKEND_SHARDS
+    ]
+    errors += [
+        f"backend shard {name}: given twice"
+        for name in sorted({n for n in names if names.count(n) > 1})
+    ]
+    errors += [
+        f"backend shard {name}: report {path} does not exist"
+        for name, path in zip(names, paths, strict=True)
+        if not Path(path).is_file()
+    ]
+    return errors
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     common = argparse.ArgumentParser(add_help=False)
@@ -391,18 +527,21 @@ def main(argv: list[str] | None = None) -> int:
         for entry in manifest["docker"]:
             print(options.prefix + entry["select"])
         return 0
-    backend, docker, image = (
-        [_read(path) for path in options.backend],
-        _read(options.docker),
-        _read(options.image),
-    )
-    errors = problems(manifest, backend, docker, image)
+    names = [Path(path).stem.removeprefix("backend-") for path in options.backend]
+    # The lists and the report names first: without a shard's report there is nothing to read.
+    errors = shard_problems() + report_problems(names, options.backend)
+    if not errors:
+        backend, docker, image = (
+            [_read(path) for path in options.backend],
+            _read(options.docker),
+            _read(options.image),
+        )
+        errors = problems(manifest, backend, docker, image)
     if errors:
         for line in errors:
             print(line, file=sys.stderr)
         print(f"suite split: {len(errors)} problem line(s)", file=sys.stderr)
         return 1
-    names = [Path(path).stem.removeprefix("backend-") for path in options.backend]
     for line in summary(manifest, backend, docker, image, names):
         print(line)
     print("suite split: every test of the suite ran in at least one job")

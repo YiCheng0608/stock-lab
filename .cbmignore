@@ -7,3 +7,8 @@ backend/.deps/
 backend/.pytest_cache/
 **/__pycache__/
 .pytest_cache/
+
+# Text files the engine does not parse (#1150 close_task): it takes backend/requirements.txt
+# by name, so any other .txt counted as an unindexed file of a recorded type.
+backend/validation-requirements.lock.txt
+backend/tests/fixtures/**/*.txt

@@ -36,6 +36,8 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "is_suspended": "BOOLEAN NOT NULL DEFAULT 0",
         "turnover_status": "VARCHAR(20) NOT NULL DEFAULT 'unknown'",
         "turnover_reason": "VARCHAR(40)",
+        # 0045: the official trade count (Issue #1094).
+        "trade_count": "INTEGER",
     },
     "chip_snapshots": {
         "raw_payload_id": "INTEGER REFERENCES raw_payloads(id)",
@@ -56,6 +58,26 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
     },
     "strategy_versions": {
         "canonical_config_snapshot": "JSON NOT NULL DEFAULT '{}'",
+    },
+    "quarterly_statements": {
+        # 0050: current investments, interest-bearing debt and net income (#1140).
+        "st_inv_fvtpl": "FLOAT",
+        "st_inv_fvoci": "FLOAT",
+        "st_inv_amortised": "FLOAT",
+        "st_inv_afs": "FLOAT",
+        "st_inv_htm": "FLOAT",
+        "st_inv_no_active_market": "FLOAT",
+        "st_inv_at_cost": "FLOAT",
+        "other_current_financial_assets": "FLOAT",
+        "short_term_borrowings": "FLOAT",
+        "short_term_bills_payable": "FLOAT",
+        "long_term_current_portion": "FLOAT",
+        "bonds_payable_noncurrent": "FLOAT",
+        "long_term_borrowings": "FLOAT",
+        "lease_liabilities_current": "FLOAT",
+        "lease_liabilities_noncurrent": "FLOAT",
+        "net_income_ytd": "FLOAT",
+        "net_income_parent_ytd": "FLOAT",
     },
     "signals": {
         "earliest_execution_date": "DATE",
@@ -903,6 +925,79 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0053_ai_list_scores', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0043 only adds securities_lending_daily / day_trade_daily (#1089), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0043_sbl_day_trade', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0044 only adds trading_attentions / trading_disposals (#1090), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0044_trading_notices', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0045 only adds market_bars.trade_count (#1094), added above with the
+    # other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0045_market_bar_trade_count', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0046 only adds financial_report_filings (#1100), made by create_all with
+    # its indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0046_report_filings', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0047 only adds foreign_holdings_daily (#1121), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0047_foreign_holdings', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0048 only adds insider_holdings_monthly / insider_pledges_monthly /
+    # insider_transfer_declarations (#1133), made by create_all with their
+    # indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0048_insider_filings', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0049 only adds index_constituents_daily (#1134), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0049_index_constituents', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0050 only adds seventeen quarterly_statements columns (#1140), added above
+    # with the other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0050_quarterly_statement_debt', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0052 only adds index_constituent_changes (#1149), made by create_all with
+    # its indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0052_index_constituent_changes', CURRENT_TIMESTAMP)"
         )
     )
 
