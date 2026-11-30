@@ -1,0 +1,667 @@
+{
+  "status": "done",
+  "title": "AI 名單",
+  "mark": "AI 推論，未經驗證",
+  "today": "2026-11-30",
+  "session_date": "2026-11-30",
+  "list_date": "2026-11-27",
+  "is_today": true,
+  "prompt_version": "ai_list_v1",
+  "llm_model": "claude-sonnet-5-5",
+  "model_alias": "sonnet",
+  "pool_phase": "morning",
+  "cutoff_at": "2026-11-30T00:15:00+00:00",
+  "finished_at": "2026-11-30T00:21:47.788315+00:00",
+  "failure": null,
+  "missing_text": null,
+  "market": {
+    "stance": "neutral",
+    "stance_text": "中性",
+    "confidence": "medium",
+    "confidence_text": "把握中",
+    "basis": [
+      "us",
+      "tx_night",
+      "news",
+      "taiex"
+    ],
+    "basis_text": "美股＞台指期夜盤＞隔夜消息＞加權指數",
+    "reasons": [
+      {
+        "text": "根據美股27日四大指數齊揚、費半大漲4.69%，推論開盤有科技股偏多的外溢支撐。",
+        "refs": [
+          {
+            "ref": "us:SOX",
+            "kind": "us",
+            "label": "美股 費半"
+          },
+          {
+            "ref": "us:IXIC",
+            "kind": "us",
+            "label": "美股 NASDAQ"
+          },
+          {
+            "ref": "us:SPX",
+            "kind": "us",
+            "label": "美股 S&P 500"
+          }
+        ]
+      },
+      {
+        "text": "根據台指期夜盤收39,153點、較結算價跌197點，推論開盤追價力道可能不如美股強，多空仍在拉鋸。",
+        "refs": [
+          {
+            "ref": "tx:night",
+            "kind": "tx",
+            "label": "台指期夜盤"
+          }
+        ]
+      },
+      {
+        "text": "根據外資現貨連10日賣超、期貨淨空單增加，且加權成交量縮至約6,660億元，推論資金面仍偏保守，年線附近壓力待確認。",
+        "refs": [
+          {
+            "ref": "news:39586",
+            "kind": "news",
+            "news_id": 39586,
+            "label": "外資籌碼轉向 緊盯五大變數"
+          },
+          {
+            "ref": "news:39598",
+            "kind": "news",
+            "news_id": 39598,
+            "label": "玉山投信稱，觀望氣氛濃厚，台股短線有壓，待AI重整進攻節奏"
+          },
+          {
+            "ref": "taiex",
+            "kind": "taiex",
+            "label": "加權指數"
+          }
+        ]
+      },
+      {
+        "text": "根據法人預期選後不確定性消除與12月作帳行情，推論短線有偏多想像，但仍屬震盪格局。",
+        "refs": [
+          {
+            "ref": "news:39583",
+            "kind": "news",
+            "news_id": 39583,
+            "label": "不確定性降溫 大盤長多格局不變"
+          },
+          {
+            "ref": "news:39535",
+            "kind": "news",
+            "news_id": 39535,
+            "label": "選後台股》法人：年底作帳行情 上漲機率較高"
+          }
+        ]
+      }
+    ]
+  },
+  "sectors": [
+    {
+      "group_id": "theme-ai-server",
+      "name": "AI 伺服器",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據輝達GTC DC登場、貨櫃式AI運算系統傳聞與費半大漲，推論AI伺服器鏈有題材關注。",
+          "refs": [
+            {
+              "ref": "news:39604",
+              "kind": "news",
+              "news_id": 39604,
+              "label": "GTC DC來了！輝達壓軸盛會定錨AI市況 傳推貨櫃式運算系統 鴻海進補"
+            },
+            {
+              "ref": "us:SOX",
+              "kind": "us",
+              "label": "美股 費半"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-leo-satellite",
+      "name": "低軌衛星",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據SpaceX百萬衛星計畫獲FCC有條件核准，推論台系低軌衛星供應鏈受題材關注。",
+          "refs": [
+            {
+              "ref": "news:39482",
+              "kind": "news",
+              "news_id": 39482,
+              "label": "SpaceX百萬衛星計畫獲准點火 台系網通廠啟碁、友訊、耀登全面受惠"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-heavy-electrical",
+      "name": "重電",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據東元證實攜鴻海打入AI資料中心貨櫃供應鏈，推論重電題材有消息面支撐。",
+          "refs": [
+            {
+              "ref": "news:39595",
+              "kind": "news",
+              "news_id": 39595,
+              "label": "輝達GTC今登場！AI資料中心裝進貨櫃　東元證實攜鴻海打入供應鏈、聯手搶大單"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-pcb",
+      "name": "PCB",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "根據欣興營收連七個月創高，但AI資本支出下修雜音仍在，推論PCB題材多空交雜。",
+          "refs": [
+            {
+              "ref": "news:39593",
+              "kind": "news",
+              "news_id": 39593,
+              "label": "AI助攻 欣興、臻鼎權證讚"
+            },
+            {
+              "ref": "news:39587",
+              "kind": "news",
+              "news_id": 39587,
+              "label": "AI雜音未散 逢低布局保留資金彈性"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "picks": [
+    {
+      "rank": 1,
+      "symbol": "1477",
+      "exchange": "TWSE",
+      "name": "聚陽",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "breakout",
+      "setup_text": "突破",
+      "basis": [
+        "technical",
+        "chips"
+      ],
+      "basis_text": "技術面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "突破 · 技術面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "breakout",
+          "low": 235.0,
+          "high": 239.0
+        },
+        "stop": 227.5,
+        "target_1": 244.5,
+        "target_2": 252.0,
+        "risk_reward": 1.27,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-02"
+      },
+      "levels_text": null,
+      "risk_reward": 1.27,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-02",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若價格站上前日收盤且量能放大，觀察突破是否站穩；超過進場區上緣不追價。",
+      "exit_conditions": [
+        {
+          "text": "若外資轉為連續賣超，需重新評估。",
+          "refs": [
+            {
+              "ref": "stock:1477:chips",
+              "kind": "stock",
+              "label": "1477 籌碼"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據收盤創20日與60日新高、站上各均線且量比1.63，推論突破後動能延續，但需量能配合。",
+          "refs": [
+            {
+              "ref": "stock:1477:close",
+              "kind": "stock",
+              "label": "1477"
+            },
+            {
+              "ref": "stock:1477:high_20",
+              "kind": "stock",
+              "label": "1477"
+            },
+            {
+              "ref": "stock:1477:volume_ratio_20d",
+              "kind": "stock",
+              "label": "1477"
+            }
+          ]
+        },
+        {
+          "text": "根據外資5日買超2,877張、融資減少，推論籌碼偏穩。",
+          "refs": [
+            {
+              "ref": "stock:1477:foreign_net_lots_5d",
+              "kind": "stock",
+              "label": "1477"
+            },
+            {
+              "ref": "stock:1477:margin_change_5d",
+              "kind": "stock",
+              "label": "1477"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 235.00＝名單日收盤",
+        "進場上緣 239.00＝名單日收盤 ＋0.5 倍 ATR",
+        "停損 227.50＝5 日均線",
+        "目標一 244.50＝20 日高點（11/27） ＋1 倍 ATR",
+        "目標二 252.00＝20 日高點（11/27） ＋2 倍 ATR"
+      ]
+    },
+    {
+      "rank": 2,
+      "symbol": "2412",
+      "exchange": "TWSE",
+      "name": "中華電",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "chip_accumulation",
+      "setup_text": "籌碼集中",
+      "basis": [
+        "chips",
+        "technical"
+      ],
+      "basis_text": "籌碼＞技術面",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "籌碼集中 · 籌碼＞技術面 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 164.5,
+          "high": 168.0
+        },
+        "stop": 160.5,
+        "target_1": 175.5,
+        "target_2": 180.5,
+        "risk_reward": 1.61,
+        "valid_sessions": 4,
+        "valid_until": "2026-12-03"
+      },
+      "levels_text": null,
+      "risk_reward": 1.61,
+      "valid_sessions": 4,
+      "valid_until": "2026-12-03",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若價格回到10日均線附近並守住，觀察量縮止穩。",
+      "exit_conditions": [
+        {
+          "text": "若投信轉為連續賣超，籌碼支撐轉弱。",
+          "refs": [
+            {
+              "ref": "stock:2412:trust_net_lots_5d",
+              "kind": "stock",
+              "label": "2412"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據投信5日買超83,169張、股價離240日高點僅約3%，推論內資作帳買盤支撐，但外資賣超需留意。",
+          "refs": [
+            {
+              "ref": "stock:2412:trust_net_lots_5d",
+              "kind": "stock",
+              "label": "2412"
+            },
+            {
+              "ref": "stock:2412:high_240_gap",
+              "kind": "stock",
+              "label": "2412"
+            },
+            {
+              "ref": "stock:2412:foreign_net_lots_5d",
+              "kind": "stock",
+              "label": "2412"
+            }
+          ]
+        },
+        {
+          "text": "根據法人點名投信年底作帳布局中華電，推論防禦型標的在震盪盤受青睞。",
+          "refs": [
+            {
+              "ref": "news:39385",
+              "kind": "news",
+              "news_id": 39385,
+              "label": "投信4日買超945億元！台積電、聯電等16檔績優股出列 年底作帳兩大布局策略曝光"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 164.50＝10 日均線",
+        "進場上緣 168.00＝名單日收盤 ＋0.5 倍 ATR",
+        "停損 160.50＝20 日均線 −0.5 倍 ATR",
+        "目標一 175.50＝20 日高點（11/19） ＋1 倍 ATR",
+        "目標二 180.50＝20 日高點（11/19） ＋2 倍 ATR"
+      ]
+    },
+    {
+      "rank": 3,
+      "symbol": "3293",
+      "exchange": "TPEx",
+      "name": "鈊象",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "pullback_support",
+      "setup_text": "回檔到支撐",
+      "basis": [
+        "technical"
+      ],
+      "basis_text": "技術面",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "回檔到支撐 · 技術面 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 759.0,
+          "high": 790.0
+        },
+        "stop": 733.0,
+        "target_1": 833.0,
+        "target_2": 848.0,
+        "risk_reward": 1.41,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-02"
+      },
+      "levels_text": null,
+      "risk_reward": 1.41,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-02",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若價格回測20日線一帶並出現止穩，觀察是否守住進場區。",
+      "exit_conditions": [
+        {
+          "text": "若收盤跌破60日線，支撐判讀失效。",
+          "refs": [
+            {
+              "ref": "stock:3293:ma60",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據收盤貼近20日線774.55且高於60日線，推論均線聚攏處可能提供支撐。",
+          "refs": [
+            {
+              "ref": "stock:3293:ma20",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:ma60",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:close",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        },
+        {
+          "text": "根據法人5日小幅買超、融資減少，推論籌碼尚稱穩定。",
+          "refs": [
+            {
+              "ref": "stock:3293:foreign_net_lots_5d",
+              "kind": "stock",
+              "label": "3293"
+            },
+            {
+              "ref": "stock:3293:margin_change_5d",
+              "kind": "stock",
+              "label": "3293"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 759.00＝20 日均線 −0.5 倍 ATR",
+        "進場上緣 790.00＝20 日均線 ＋0.5 倍 ATR",
+        "停損 733.00＝60 日均線 −1 倍 ATR",
+        "目標一 833.00＝60 日高點（10/02） ＋0.5 倍 ATR",
+        "目標二 848.00＝60 日高點（10/02） ＋1 倍 ATR"
+      ]
+    },
+    {
+      "rank": 4,
+      "symbol": "2385",
+      "exchange": "TWSE",
+      "name": "群光",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "theme_momentum",
+      "setup_text": "題材發酵",
+      "basis": [
+        "news",
+        "technical"
+      ],
+      "basis_text": "消息＞技術面",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "題材發酵 · 消息＞技術面 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "breakout",
+          "low": 101.0,
+          "high": 103.5
+        },
+        "stop": 97.0,
+        "target_1": 108.5,
+        "target_2": null,
+        "risk_reward": 1.88,
+        "valid_sessions": 2,
+        "valid_until": "2026-12-01"
+      },
+      "levels_text": null,
+      "risk_reward": 1.88,
+      "valid_sessions": 2,
+      "valid_until": "2026-12-01",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若價格站上前日漲停收盤價且不爆量長黑，觀察；超過上緣不追價。",
+      "exit_conditions": [
+        {
+          "text": "若題材新聞轉弱或量縮收黑，需重新評估。",
+          "refs": [
+            {
+              "ref": "news:39394",
+              "kind": "news",
+              "news_id": 39394,
+              "label": "《俠盜獵車手6》夯爆 PS5概念股狂飆"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據漲停創20日新高、量比2.19，並有PS5概念股消息，推論題材動能強，但隔日追價風險高。",
+          "refs": [
+            {
+              "ref": "stock:2385:close",
+              "kind": "stock",
+              "label": "2385"
+            },
+            {
+              "ref": "stock:2385:volume_ratio_20d",
+              "kind": "stock",
+              "label": "2385"
+            },
+            {
+              "ref": "news:39394",
+              "kind": "news",
+              "news_id": 39394,
+              "label": "《俠盜獵車手6》夯爆 PS5概念股狂飆"
+            }
+          ]
+        },
+        {
+          "text": "根據投信5日買超3,741張，推論有內資承接。",
+          "refs": [
+            {
+              "ref": "stock:2385:trust_net_lots_5d",
+              "kind": "stock",
+              "label": "2385"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 101.00＝名單日收盤",
+        "進場上緣 103.50＝名單日收盤 ＋0.5 倍 ATR",
+        "停損 97.00＝名單日收盤 −1 倍 ATR",
+        "目標一 108.50＝60 日量密集區下緣 ＋1 倍 ATR"
+      ]
+    },
+    {
+      "rank": 5,
+      "symbol": "2504",
+      "exchange": "TWSE",
+      "name": "國產",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "breakout",
+      "setup_text": "突破",
+      "basis": [
+        "chips",
+        "technical"
+      ],
+      "basis_text": "籌碼＞技術面",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "突破 · 籌碼＞技術面 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "breakout",
+          "low": 32.65,
+          "high": 33.1
+        },
+        "stop": 31.75,
+        "target_1": 34.6,
+        "target_2": 35.05,
+        "risk_reward": 2.17,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-02"
+      },
+      "levels_text": null,
+      "risk_reward": 2.17,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-02",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若價格站上前日收盤並續創高，觀察量能；超過上緣不追價。",
+      "exit_conditions": [
+        {
+          "text": "若外資轉為連續賣超，需重新評估。",
+          "refs": [
+            {
+              "ref": "stock:2504:chips",
+              "kind": "stock",
+              "label": "2504 籌碼"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據收盤創20日新高、外資5日買超4,004張，推論短線有突破跡象，但距60日高點仍有空間。",
+          "refs": [
+            {
+              "ref": "stock:2504:high_20",
+              "kind": "stock",
+              "label": "2504"
+            },
+            {
+              "ref": "stock:2504:foreign_net_lots_5d",
+              "kind": "stock",
+              "label": "2504"
+            }
+          ]
+        },
+        {
+          "text": "根據融資5日減少432張，推論籌碼趨於沉澱。",
+          "refs": [
+            {
+              "ref": "stock:2504:margin_change_5d",
+              "kind": "stock",
+              "label": "2504"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 32.65＝名單日收盤",
+        "進場上緣 33.10＝名單日收盤 ＋0.5 倍 ATR",
+        "停損 31.75＝名單日收盤 −1 倍 ATR",
+        "目標一 34.60＝60 日高點（10/27） −0.5 倍 ATR",
+        "目標二 35.05＝60 日高點（10/27）"
+      ]
+    }
+  ],
+  "empty_reason": null,
+  "empty_text": null,
+  "data_gaps": [
+    "台指期日盤資料為11/26，標示stale，日盤參考價值有限，主要依夜盤判讀。",
+    "有2則隔夜新聞在截止時間前尚未完成AI判讀，對消息面判讀影響有限。"
+  ],
+  "input_gaps": [
+    "隔夜新聞 2 則截止前尚未判讀"
+  ]
+}

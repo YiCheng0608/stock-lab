@@ -1,0 +1,59 @@
+{
+  "market_latest_trading_date": "2026-11-27",
+  "group_scores_latest_trading_date": "2026-11-27",
+  "candidate_run_latest_trading_date": "2026-11-27",
+  "candidate_count_latest": 4,
+  "news_items": 39719,
+  "news_latest_published_at": "2026-11-30 03:51:59.000000",
+  "news_llm_done": 24923,
+  "tracking_plans_open": 0,
+  "tracking_plans_closed": 1,
+  "portfolio_positions": 0,
+  "alembic_version": "0052_index_constituent_changes",
+  "market_summary_latest": {
+    "TPEx": {
+      "trading_date": "2026-11-27",
+      "index_close": 285.77,
+      "index_change": -4.07,
+      "index_change_pct": -0.014042,
+      "change_pct_method": "derived",
+      "turnover": 121783000000,
+      "turnover_scope": "tpex_stocks",
+      "advancers": 262,
+      "decliners": 524,
+      "unchanged": 76,
+      "limit_up": 15,
+      "limit_down": 4,
+      "unmatched": 37,
+      "not_comparable": null,
+      "breadth_scope": "tpex_stocks",
+      "source": "tpex_mainborad_highlight",
+      "raw_payload_id": 14072
+    },
+    "TWSE": {
+      "trading_date": "2026-11-27",
+      "index_close": 39308.08,
+      "index_change": 156.27,
+      "index_change_pct": 0.004,
+      "change_pct_method": "official",
+      "turnover": 694660790531,
+      "turnover_scope": "twse_all_securities",
+      "advancers": 438,
+      "decliners": 551,
+      "unchanged": 97,
+      "limit_up": 20,
+      "limit_down": 5,
+      "unmatched": 1,
+      "not_comparable": 1,
+      "breadth_scope": "twse_stocks",
+      "source": "twse_mi_index",
+      "raw_payload_id": 14055
+    }
+  },
+  "instrument": {
+    "exchange": "TWSE",
+    "symbol": "2727",
+    "latest_trading_date": "2026-11-27",
+    "source": "twse"
+  }
+}

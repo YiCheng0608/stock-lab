@@ -1,0 +1,1210 @@
+{
+  "items": [
+    {
+      "theme_id": "theme-cybersecurity",
+      "display_name": "資安",
+      "description": "資訊安全服務、資安產品與資安系統整合的廠商。",
+      "board": "theme",
+      "rank": 1,
+      "score": 83.48,
+      "quality": "complete",
+      "components": {
+        "relative_return": 1.0,
+        "breadth": 0.5666666666666667,
+        "volume_strength": 1.0,
+        "institutional_flow": 0.8181818181818182,
+        "catalyst": 0.7045454545454546
+      },
+      "relative_returns": {
+        "1d": 0.0154924787735455,
+        "5d": -0.07600855258298207,
+        "20d": 0.30339536192387045
+      },
+      "eligible_members": 3,
+      "member_count": 3,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "8099",
+        "7765",
+        "6690"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2203",
+          "exchange": "TPEx",
+          "symbol": "8099"
+        },
+        {
+          "instrument_id": "973",
+          "exchange": "TWSE",
+          "symbol": "7765"
+        },
+        {
+          "instrument_id": "2052",
+          "exchange": "TPEx",
+          "symbol": "6690"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-pcb",
+      "display_name": "PCB",
+      "description": "硬板、軟板與多層印刷電路板的製造商。",
+      "board": "theme",
+      "rank": 2,
+      "score": 78.18,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9545454545454546,
+        "breadth": 0.7000000000000001,
+        "volume_strength": 0.8181818181818182,
+        "institutional_flow": 0.45454545454545453,
+        "catalyst": 0.8181818181818182
+      },
+      "relative_returns": {
+        "1d": -0.010516551436704324,
+        "5d": 0.10535087378162689,
+        "20d": -0.02789901471600988
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3044",
+        "6269",
+        "2313",
+        "2368"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "547",
+          "exchange": "TWSE",
+          "symbol": "3044"
+        },
+        {
+          "instrument_id": "821",
+          "exchange": "TWSE",
+          "symbol": "6269"
+        },
+        {
+          "instrument_id": "271",
+          "exchange": "TWSE",
+          "symbol": "2313"
+        },
+        {
+          "instrument_id": "307",
+          "exchange": "TWSE",
+          "symbol": "2368"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-leo-satellite",
+      "display_name": "低軌衛星",
+      "description": "低軌衛星本體與酬載元件、衛星用印刷電路板、射頻模組，以及地面站與用戶終端設備等通訊供應鏈。",
+      "board": "theme",
+      "rank": 3,
+      "score": 74.16,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.7727272727272727,
+        "breadth": 0.7571428571428571,
+        "volume_strength": 0.9545454545454546,
+        "institutional_flow": 0.5909090909090909,
+        "catalyst": 0.5
+      },
+      "relative_returns": {
+        "1d": 0.025856260936517335,
+        "5d": 0.0029458635024624613,
+        "20d": -0.032836431939547404
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3491",
+        "6285",
+        "6271",
+        "2313"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1565",
+          "exchange": "TPEx",
+          "symbol": "3491"
+        },
+        {
+          "instrument_id": "829",
+          "exchange": "TWSE",
+          "symbol": "6285"
+        },
+        {
+          "instrument_id": "822",
+          "exchange": "TWSE",
+          "symbol": "6271"
+        },
+        {
+          "instrument_id": "271",
+          "exchange": "TWSE",
+          "symbol": "2313"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-electric-vehicle",
+      "display_name": "電動車",
+      "description": "電動車動力系統、減速齒輪、高壓線束、車載充電與充電樁等零組件，以及電動車銷售相關業者。",
+      "board": "theme",
+      "rank": 4,
+      "score": 70.42,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9090909090909091,
+        "breadth": 0.4714285714285714,
+        "volume_strength": 0.5454545454545454,
+        "institutional_flow": 0.9090909090909091,
+        "catalyst": 0.5
+      },
+      "relative_returns": {
+        "1d": -0.008769533572352741,
+        "5d": 0.040830797308251156,
+        "20d": -0.004724875670194417
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3665",
+        "2207",
+        "2231",
+        "2308"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "632",
+          "exchange": "TWSE",
+          "symbol": "3665"
+        },
+        {
+          "instrument_id": "248",
+          "exchange": "TWSE",
+          "symbol": "2207"
+        },
+        {
+          "instrument_id": "253",
+          "exchange": "TWSE",
+          "symbol": "2231"
+        },
+        {
+          "instrument_id": "269",
+          "exchange": "TWSE",
+          "symbol": "2308"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-heavy-electrical",
+      "display_name": "重電",
+      "description": "生產電力變壓器、氣體絕緣開關（GIS）與配電設備，受惠電網強化與資料中心用電需求的重電廠。",
+      "board": "theme",
+      "rank": 5,
+      "score": 64.23,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8636363636363636,
+        "breadth": 0.5599999999999999,
+        "volume_strength": 0.22727272727272727,
+        "institutional_flow": 1.0,
+        "catalyst": 0.1590909090909091
+      },
+      "relative_returns": {
+        "1d": -6.699283218956076e-05,
+        "5d": 0.027857369857030134,
+        "20d": -0.010506341796949138
+      },
+      "eligible_members": 5,
+      "member_count": 5,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "1513",
+        "1519",
+        "1503",
+        "1504"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "106",
+          "exchange": "TWSE",
+          "symbol": "1513"
+        },
+        {
+          "instrument_id": "111",
+          "exchange": "TWSE",
+          "symbol": "1519"
+        },
+        {
+          "instrument_id": "102",
+          "exchange": "TWSE",
+          "symbol": "1503"
+        },
+        {
+          "instrument_id": "103",
+          "exchange": "TWSE",
+          "symbol": "1504"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-ai-server",
+      "display_name": "AI 伺服器",
+      "description": "設計、組裝與出貨 AI 伺服器、GPU 機櫃與資料中心伺服器系統的代工廠與品牌廠。",
+      "board": "theme",
+      "rank": 6,
+      "score": 58.98,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8181818181818182,
+        "breadth": 0.55,
+        "volume_strength": 0.5909090909090909,
+        "institutional_flow": 0.0,
+        "catalyst": 0.7727272727272727
+      },
+      "relative_returns": {
+        "1d": -0.0019510730167363877,
+        "5d": 0.015226936926504564,
+        "20d": -0.026910990341108
+      },
+      "eligible_members": 8,
+      "member_count": 8,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "6669",
+        "2317",
+        "3231",
+        "2357"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "881",
+          "exchange": "TWSE",
+          "symbol": "6669"
+        },
+        {
+          "instrument_id": "274",
+          "exchange": "TWSE",
+          "symbol": "2317"
+        },
+        {
+          "instrument_id": "578",
+          "exchange": "TWSE",
+          "symbol": "3231"
+        },
+        {
+          "instrument_id": "299",
+          "exchange": "TWSE",
+          "symbol": "2357"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-financial-holding",
+      "display_name": "金控",
+      "description": "旗下整合銀行、壽險、產險、證券與投信等子公司的金融控股公司。",
+      "board": "theme",
+      "rank": 7,
+      "score": 58.14,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.6818181818181818,
+        "breadth": 0.31666666666666665,
+        "volume_strength": 0.8636363636363636,
+        "institutional_flow": 0.22727272727272727,
+        "catalyst": 1.0
+      },
+      "relative_returns": {
+        "1d": -0.009802715533416717,
+        "5d": -0.0761650788411138,
+        "20d": -0.001096485054343066
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "2891",
+        "2882",
+        "2885",
+        "2881"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "492",
+          "exchange": "TWSE",
+          "symbol": "2891"
+        },
+        {
+          "instrument_id": "484",
+          "exchange": "TWSE",
+          "symbol": "2882"
+        },
+        {
+          "instrument_id": "487",
+          "exchange": "TWSE",
+          "symbol": "2885"
+        },
+        {
+          "instrument_id": "483",
+          "exchange": "TWSE",
+          "symbol": "2881"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-memory",
+      "display_name": "記憶體",
+      "description": "DRAM、NOR／NAND Flash 記憶體晶片製造商，以及快閃記憶體控制晶片、記憶體模組與儲存品牌廠。",
+      "board": "theme",
+      "rank": 8,
+      "score": 54.66,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5909090909090909,
+        "breadth": 0.35000000000000003,
+        "volume_strength": 0.6363636363636364,
+        "institutional_flow": 0.7727272727272727,
+        "catalyst": 0.4090909090909091
+      },
+      "relative_returns": {
+        "1d": -0.000531102192296203,
+        "5d": 0.057952400385094714,
+        "20d": -0.12556764498920736
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "4967",
+        "8299",
+        "3260",
+        "2337"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "727",
+          "exchange": "TWSE",
+          "symbol": "4967"
+        },
+        {
+          "instrument_id": "2225",
+          "exchange": "TPEx",
+          "symbol": "8299"
+        },
+        {
+          "instrument_id": "1511",
+          "exchange": "TPEx",
+          "symbol": "3260"
+        },
+        {
+          "instrument_id": "284",
+          "exchange": "TWSE",
+          "symbol": "2337"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-defense-drone",
+      "display_name": "軍工／無人機",
+      "description": "軍用航空、船艦、無人載具與航空零組件的廠商。",
+      "board": "theme",
+      "rank": 9,
+      "score": 49.27,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.7272727272727273,
+        "breadth": 0.48,
+        "volume_strength": 0.6818181818181818,
+        "institutional_flow": 0.09090909090909091,
+        "catalyst": 0.022727272727272728
+      },
+      "relative_returns": {
+        "1d": 0.006428686788961091,
+        "5d": -0.025564989785031234,
+        "20d": -0.008400863249438095
+      },
+      "eligible_members": 5,
+      "member_count": 5,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "2645",
+        "2208",
+        "4572",
+        "2634"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "451",
+          "exchange": "TWSE",
+          "symbol": "2645"
+        },
+        {
+          "instrument_id": "249",
+          "exchange": "TWSE",
+          "symbol": "2208"
+        },
+        {
+          "instrument_id": "687",
+          "exchange": "TWSE",
+          "symbol": "4572"
+        },
+        {
+          "instrument_id": "447",
+          "exchange": "TWSE",
+          "symbol": "2634"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-thermal",
+      "display_name": "散熱",
+      "description": "供應 AI 伺服器與資料中心用水冷板、液冷系統、均熱片、風扇與熱交換器等散熱元件與模組的廠商。",
+      "board": "theme",
+      "rank": 10,
+      "score": 44.89,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.45454545454545453,
+        "breadth": 0.25,
+        "volume_strength": 0.36363636363636365,
+        "institutional_flow": 0.7272727272727273,
+        "catalyst": 0.6363636363636364
+      },
+      "relative_returns": {
+        "1d": -0.010011516346259353,
+        "5d": 0.01696645768335553,
+        "20d": -0.11532236312846901
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3017",
+        "2421",
+        "3653",
+        "6230"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "522",
+          "exchange": "TWSE",
+          "symbol": "3017"
+        },
+        {
+          "instrument_id": "342",
+          "exchange": "TWSE",
+          "symbol": "2421"
+        },
+        {
+          "instrument_id": "630",
+          "exchange": "TWSE",
+          "symbol": "3653"
+        },
+        {
+          "instrument_id": "816",
+          "exchange": "TWSE",
+          "symbol": "6230"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-robot",
+      "display_name": "機器人",
+      "description": "機器人整機、視覺與運動控制、驅動與氣動等自動化關鍵零組件的廠商。",
+      "board": "theme",
+      "rank": 11,
+      "score": 43.75,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.6363636363636364,
+        "breadth": 0.25,
+        "volume_strength": 0.045454545454545456,
+        "institutional_flow": 0.9545454545454546,
+        "catalyst": 0.022727272727272728
+      },
+      "relative_returns": {
+        "1d": -0.015373972529513169,
+        "5d": -0.0009933876131996144,
+        "20d": -0.07934235311296045
+      },
+      "eligible_members": 4,
+      "member_count": 4,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "1590",
+        "4576",
+        "8374",
+        "2359"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "139",
+          "exchange": "TWSE",
+          "symbol": "1590"
+        },
+        {
+          "instrument_id": "688",
+          "exchange": "TWSE",
+          "symbol": "4576"
+        },
+        {
+          "instrument_id": "1022",
+          "exchange": "TWSE",
+          "symbol": "8374"
+        },
+        {
+          "instrument_id": "300",
+          "exchange": "TWSE",
+          "symbol": "2359"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-leadframe",
+      "display_name": "導線架",
+      "description": "半導體封裝用導線架的製造商。",
+      "board": "theme",
+      "rank": 12,
+      "score": 42.58,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.18181818181818182,
+        "breadth": 0.26666666666666666,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.8636363636363636,
+        "catalyst": 0.9090909090909091
+      },
+      "relative_returns": {
+        "1d": -0.016196313599970907,
+        "5d": 0.0258396857585285,
+        "20d": -0.17349042897487923
+      },
+      "eligible_members": 3,
+      "member_count": 3,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "5285",
+        "2486",
+        "2351"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "747",
+          "exchange": "TWSE",
+          "symbol": "5285"
+        },
+        {
+          "instrument_id": "391",
+          "exchange": "TWSE",
+          "symbol": "2486"
+        },
+        {
+          "instrument_id": "293",
+          "exchange": "TWSE",
+          "symbol": "2351"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-cowos",
+      "display_name": "CoWoS 先進封裝",
+      "description": "以 CoWoS 為核心的 2.5D／3D 先進封裝，含晶圓代工與封測產能，以及濕製程、點膠、挑揀與黏晶等設備和測試供應鏈。",
+      "board": "theme",
+      "rank": 13,
+      "score": 41.46,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.4090909090909091,
+        "breadth": 0.3857142857142857,
+        "volume_strength": 0.4090909090909091,
+        "institutional_flow": 0.18181818181818182,
+        "catalyst": 0.8636363636363636
+      },
+      "relative_returns": {
+        "1d": -0.017040298021118633,
+        "5d": 0.03543600455631173,
+        "20d": -0.12507687855741426
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "2330",
+        "3131",
+        "3711",
+        "2449"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "281",
+          "exchange": "TWSE",
+          "symbol": "2330"
+        },
+        {
+          "instrument_id": "1479",
+          "exchange": "TPEx",
+          "symbol": "3131"
+        },
+        {
+          "instrument_id": "645",
+          "exchange": "TWSE",
+          "symbol": "3711"
+        },
+        {
+          "instrument_id": "362",
+          "exchange": "TWSE",
+          "symbol": "2449"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-abf-substrate",
+      "display_name": "ABF 載板",
+      "description": "生產 ABF（FC-BGA）等高階 IC 載板，供 CPU、GPU 與 AI 加速晶片封裝使用的載板廠。",
+      "board": "theme",
+      "rank": 14,
+      "score": 35.98,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.045454545454545456,
+        "breadth": 0.3666666666666667,
+        "volume_strength": 0.9090909090909091,
+        "institutional_flow": 0.13636363636363635,
+        "catalyst": 0.9545454545454546
+      },
+      "relative_returns": {
+        "1d": -0.01190197236810068,
+        "5d": 0.06242734575912112,
+        "20d": -0.2631308032200934
+      },
+      "eligible_members": 3,
+      "member_count": 3,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3037",
+        "8046",
+        "3189"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "541",
+          "exchange": "TWSE",
+          "symbol": "3037"
+        },
+        {
+          "instrument_id": "997",
+          "exchange": "TWSE",
+          "symbol": "8046"
+        },
+        {
+          "instrument_id": "575",
+          "exchange": "TWSE",
+          "symbol": "3189"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-power-bbu",
+      "display_name": "電源／BBU",
+      "description": "電源供應器、不斷電系統（UPS）與電池模組（含伺服器備援電池 BBU）的廠商。",
+      "board": "theme",
+      "rank": 15,
+      "score": 35.05,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5454545454545454,
+        "breadth": 0.22000000000000003,
+        "volume_strength": 0.09090909090909091,
+        "institutional_flow": 0.5,
+        "catalyst": 0.1590909090909091
+      },
+      "relative_returns": {
+        "1d": -0.013714357342733385,
+        "5d": 0.023557239623330384,
+        "20d": -0.10317307805592583
+      },
+      "eligible_members": 5,
+      "member_count": 5,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "6409",
+        "2308",
+        "6121",
+        "6282"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "831",
+          "exchange": "TWSE",
+          "symbol": "6409"
+        },
+        {
+          "instrument_id": "269",
+          "exchange": "TWSE",
+          "symbol": "2308"
+        },
+        {
+          "instrument_id": "1882",
+          "exchange": "TPEx",
+          "symbol": "6121"
+        },
+        {
+          "instrument_id": "827",
+          "exchange": "TWSE",
+          "symbol": "6282"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-copper-foil",
+      "display_name": "銅箔／銅箔基板",
+      "description": "銅箔、銅箔基板（CCL）與上游電子級玻璃纖維布的製造商。",
+      "board": "theme",
+      "rank": 16,
+      "score": 35.0,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.36363636363636365,
+        "breadth": 0.19999999999999998,
+        "volume_strength": 0.7727272727272727,
+        "institutional_flow": 0.045454545454545456,
+        "catalyst": 0.5
+      },
+      "relative_returns": {
+        "1d": -0.04167346701125309,
+        "5d": 0.0376135582215447,
+        "20d": -0.11907762347376168
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "1802",
+        "5475",
+        "1815",
+        "2383"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "191",
+          "exchange": "TWSE",
+          "symbol": "1802"
+        },
+        {
+          "instrument_id": "1831",
+          "exchange": "TPEx",
+          "symbol": "5475"
+        },
+        {
+          "instrument_id": "1419",
+          "exchange": "TPEx",
+          "symbol": "1815"
+        },
+        {
+          "instrument_id": "318",
+          "exchange": "TWSE",
+          "symbol": "2383"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-biotech-pharma",
+      "display_name": "生技製藥",
+      "description": "新藥研發、學名藥與特色藥製造，以及藥品與生物藥委託開發製造（CDMO）業者。",
+      "board": "theme",
+      "rank": 17,
+      "score": 32.27,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5,
+        "breadth": 0.19999999999999998,
+        "volume_strength": 0.18181818181818182,
+        "institutional_flow": 0.4090909090909091,
+        "catalyst": 0.09090909090909091
+      },
+      "relative_returns": {
+        "1d": -0.014387254663668173,
+        "5d": -0.06994975346994509,
+        "20d": -0.060227263119766894
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "6446",
+        "6589",
+        "4743",
+        "4162"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "841",
+          "exchange": "TWSE",
+          "symbol": "6446"
+        },
+        {
+          "instrument_id": "866",
+          "exchange": "TWSE",
+          "symbol": "6589"
+        },
+        {
+          "instrument_id": "1724",
+          "exchange": "TPEx",
+          "symbol": "4743"
+        },
+        {
+          "instrument_id": "1653",
+          "exchange": "TPEx",
+          "symbol": "4162"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-osat",
+      "display_name": "封測",
+      "description": "積體電路封裝、凸塊與晶圓／成品測試的專業封測廠。",
+      "board": "theme",
+      "rank": 18,
+      "score": 31.8,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.2727272727272727,
+        "breadth": 0.29,
+        "volume_strength": 0.2727272727272727,
+        "institutional_flow": 0.5454545454545454,
+        "catalyst": 0.2727272727272727
+      },
+      "relative_returns": {
+        "1d": -0.023896055212706525,
+        "5d": 0.025233736010600683,
+        "20d": -0.12627112566921173
+      },
+      "eligible_members": 10,
+      "member_count": 10,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "2441",
+        "8131",
+        "6239",
+        "2369"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "359",
+          "exchange": "TWSE",
+          "symbol": "2441"
+        },
+        {
+          "instrument_id": "1008",
+          "exchange": "TWSE",
+          "symbol": "8131"
+        },
+        {
+          "instrument_id": "818",
+          "exchange": "TWSE",
+          "symbol": "6239"
+        },
+        {
+          "instrument_id": "308",
+          "exchange": "TWSE",
+          "symbol": "2369"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-passive",
+      "display_name": "被動元件",
+      "description": "電容、電阻、電感與電路保護元件等被動元件的製造商。",
+      "board": "theme",
+      "rank": 19,
+      "score": 30.93,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.09090909090909091,
+        "breadth": 0.2916666666666667,
+        "volume_strength": 0.45454545454545453,
+        "institutional_flow": 0.6818181818181818,
+        "catalyst": 0.3409090909090909
+      },
+      "relative_returns": {
+        "1d": -0.01731025008334164,
+        "5d": 0.02853635081474254,
+        "20d": -0.21619834687101172
+      },
+      "eligible_members": 12,
+      "member_count": 12,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3357",
+        "2478",
+        "6284",
+        "2375"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1539",
+          "exchange": "TPEx",
+          "symbol": "3357"
+        },
+        {
+          "instrument_id": "384",
+          "exchange": "TWSE",
+          "symbol": "2478"
+        },
+        {
+          "instrument_id": "1965",
+          "exchange": "TPEx",
+          "symbol": "6284"
+        },
+        {
+          "instrument_id": "312",
+          "exchange": "TWSE",
+          "symbol": "2375"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-semiconductor-equipment",
+      "display_name": "半導體設備",
+      "description": "供應晶圓廠與封測廠製程設備、設備次系統，以及無塵室與廠務工程的廠商。",
+      "board": "theme",
+      "rank": 20,
+      "score": 28.52,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.3181818181818182,
+        "breadth": 0.25,
+        "volume_strength": 0.3181818181818182,
+        "institutional_flow": 0.2727272727272727,
+        "catalyst": 0.22727272727272727
+      },
+      "relative_returns": {
+        "1d": -0.018440516653043165,
+        "5d": 0.023471402330666052,
+        "20d": -0.124593975761683
+      },
+      "eligible_members": 8,
+      "member_count": 8,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3413",
+        "2404",
+        "5536",
+        "3131"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "593",
+          "exchange": "TWSE",
+          "symbol": "3413"
+        },
+        {
+          "instrument_id": "330",
+          "exchange": "TWSE",
+          "symbol": "2404"
+        },
+        {
+          "instrument_id": "1850",
+          "exchange": "TPEx",
+          "symbol": "5536"
+        },
+        {
+          "instrument_id": "1479",
+          "exchange": "TPEx",
+          "symbol": "3131"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-silicon-photonics",
+      "display_name": "矽光子／光通訊",
+      "description": "資料中心與電信用光通訊元件，涵蓋雷射與磊晶片、光收發模組、光纖連接與被動元件，以及矽光子／CPO 供應鏈。",
+      "board": "theme",
+      "rank": 21,
+      "score": 28.24,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.0,
+        "breadth": 0.075,
+        "volume_strength": 0.7272727272727273,
+        "institutional_flow": 0.6363636363636364,
+        "catalyst": 0.5909090909090909
+      },
+      "relative_returns": {
+        "1d": -0.051726642060436534,
+        "5d": -0.0656128837537139,
+        "20d": -0.21539226900382852
+      },
+      "eligible_members": 8,
+      "member_count": 8,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "6442",
+        "4977",
+        "3163",
+        "3450"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "839",
+          "exchange": "TWSE",
+          "symbol": "6442"
+        },
+        {
+          "instrument_id": "730",
+          "exchange": "TWSE",
+          "symbol": "4977"
+        },
+        {
+          "instrument_id": "1485",
+          "exchange": "TPEx",
+          "symbol": "3163"
+        },
+        {
+          "instrument_id": "600",
+          "exchange": "TWSE",
+          "symbol": "3450"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-silicon-wafer",
+      "display_name": "矽晶圓",
+      "description": "半導體與太陽能矽晶棒、矽晶圓的製造商。",
+      "board": "theme",
+      "rank": 22,
+      "score": 22.27,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.13636363636363635,
+        "breadth": 0.19999999999999998,
+        "volume_strength": 0.0,
+        "institutional_flow": 0.36363636363636365,
+        "catalyst": 0.7045454545454546
+      },
+      "relative_returns": {
+        "1d": -0.016755021064553177,
+        "5d": 0.024241612626818936,
+        "20d": -0.20191831153541606
+      },
+      "eligible_members": 3,
+      "member_count": 3,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "5483",
+        "6488",
+        "3532"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1834",
+          "exchange": "TPEx",
+          "symbol": "5483"
+        },
+        {
+          "instrument_id": "1988",
+          "exchange": "TPEx",
+          "symbol": "6488"
+        },
+        {
+          "instrument_id": "609",
+          "exchange": "TWSE",
+          "symbol": "3532"
+        }
+      ]
+    },
+    {
+      "theme_id": "theme-asic-ip",
+      "display_name": "ASIC／矽智財",
+      "description": "特殊應用積體電路（ASIC）設計服務與矽智財（IP）授權的廠商。",
+      "board": "theme",
+      "rank": 23,
+      "score": 21.52,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.22727272727272727,
+        "breadth": 0.13333333333333333,
+        "volume_strength": 0.13636363636363635,
+        "institutional_flow": 0.3181818181818182,
+        "catalyst": 0.3409090909090909
+      },
+      "relative_returns": {
+        "1d": -0.04950734377361832,
+        "5d": -0.06053871938332591,
+        "20d": -0.08502252833754709
+      },
+      "eligible_members": 6,
+      "member_count": 6,
+      "trading_date": "2026-11-27",
+      "candidate_symbols": [
+        "3661",
+        "3035",
+        "3529",
+        "6643"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "631",
+          "exchange": "TWSE",
+          "symbol": "3661"
+        },
+        {
+          "instrument_id": "539",
+          "exchange": "TWSE",
+          "symbol": "3035"
+        },
+        {
+          "instrument_id": "1579",
+          "exchange": "TPEx",
+          "symbol": "3529"
+        },
+        {
+          "instrument_id": "2040",
+          "exchange": "TPEx",
+          "symbol": "6643"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "board": "theme",
+    "requested_date": null,
+    "trading_date": "2026-11-27",
+    "data_as_of": "2026-11-27",
+    "limit": 100,
+    "total": 23,
+    "sort": "rank asc",
+    "empty_reason": null,
+    "empty_message": null
+  }
+}

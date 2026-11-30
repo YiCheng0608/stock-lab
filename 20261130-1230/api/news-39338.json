@@ -1,0 +1,261 @@
+{
+  "id": "39338",
+  "canonical_key": "news:yahoo_tw:4ab2e78725ace6b306baea2bd2fbe966b8e95cd7132fe65200f03740616d95b7",
+  "dedupe_cluster_id": "news-title:4debc93c3ee219eb759818bfd3c350fd",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.news.yahoo.com/%E5%BF%AB%E8%A8%8A-%E7%BE%8E%E8%82%A1%E7%A7%91%E6%8A%80%E6%9D%BF%E5%A1%8A%E5%9B%9E%E8%A1%80-%E8%B2%BB%E5%8D%8A-%E9%82%A3%E6%8C%87%E9%BD%8A%E5%8D%87200%E9%BB%9E-%E5%8F%B0%E7%A9%8D%E9%9B%BBadr%E6%BC%B22-144300617.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "快訊／美股科技板塊回血！費半、那指齊升200點　台積電ADR漲2.8%",
+  "summary": "美股感恩節休市後焦點不斷，美國10月貿易逆差擴大至1495億美元。政策方面，聯邦傳播委員會授權SpaceX發射百萬顆衛星建置太空資料中心。同時，SpaceX宣布向特定美國兒童捐贈約184億美元股份。盤",
+  "description": "美股感恩節休市後焦點不斷，美國10月貿易逆差擴大至1495億美元。政策方面，聯邦傳播委員會授權SpaceX發射百萬顆衛星建置太空資料中心。同時，SpaceX宣布向特定美國兒童捐贈約184億美元股份。盤",
+  "summary_preview": "美股感恩節休市後焦點不斷，美國10月貿易逆差擴大至1495億美元。政策方面，聯邦傳播委員會授權SpaceX發射百萬顆衛星建置太空資料中心。同時，SpaceX宣布向特定美國兒童捐贈約184億美元股份。盤",
+  "language": "zh-Hant",
+  "published_at": "2026-11-27T14:43:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-11-27T14:43:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-11-27T14:43:00+00:00",
+        "utc": "2026-11-27T14:43:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-11-27T16:00:14.986463+00:00",
+        "utc": "2026-11-27T16:00:14.986463+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-11-30T05:22:54.848684+00:00",
+    "legacy": {
+      "published_at": "2026-11-27T14:43:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-11-27T14:43:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-11-27T16:00:14.986463+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-11-30T05:22:54.848684+00:00",
+  "collected_at": "2026-11-27T16:00:14.986463+00:00",
+  "symbols": [
+    "TWSE:2330"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2330",
+      "name": "台積電"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "f0970f383d4e3f997f22a33cd590ff1268cd86321a2c2f850a6b49d8d42a98d3",
+  "detail_url": "/news/39338",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "美股科技板塊回升，費半、那指各升200點，台積電ADR漲2.8%；美國10月貿易逆差擴大至1495億美元。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2330",
+        "name": "台積電",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題指台積電ADR漲2.8%",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "positive",
+    "impact_scope": "market",
+    "impact_rationale": "費半與台積電ADR上漲。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-5",
+    "prompt_version": "news_v4",
+    "input_hash": "0afc8585fc988160190fd1db009ffe7436ced84ffb962134eb14f5cfcca759f0",
+    "generated_at": "2026-11-27T16:00:56.377106+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 14108,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-11-27T16:00:14.986463"
+  }
+}

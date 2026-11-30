@@ -1,0 +1,211 @@
+ Image task-1098-verify-backend:latest Building 
+ Image task-1098-verify-web:latest Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.32kB done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 ...
+
+#3 [web internal] load build definition from Dockerfile
+#3 transferring dockerfile: 2.74kB 0.0s done
+#3 DONE 1.5s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 4.75kB done
+#2 DONE 3.9s
+
+#4 [web internal] load metadata for docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+#4 ...
+
+#5 [web internal] load metadata for docker.io/nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+#5 DONE 4.5s
+
+#6 [api internal] load metadata for docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#6 ...
+
+#4 [api internal] load metadata for docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+#4 DONE 4.9s
+
+#6 [api internal] load metadata for docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#6 DONE 3.0s
+
+#7 [web internal] load .dockerignore
+#7 transferring context: 415B 0.0s done
+#7 DONE 1.4s
+
+#8 [api internal] load .dockerignore
+#8 ...
+
+#9 [web internal] load build context
+#9 DONE 0.0s
+
+#10 [web web 1/3] FROM docker.io/nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+#10 resolve docker.io/nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+#10 ...
+
+#8 [api internal] load .dockerignore
+#8 transferring context: 533B done
+#8 DONE 4.2s
+
+#11 [web deps 1/5] FROM docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+#11 resolve docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+#11 ...
+
+#12 [api internal] load build context
+#12 DONE 0.0s
+
+#13 [api stage-1  1/13] FROM docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#13 resolve docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#13 ...
+
+#10 [web web 1/3] FROM docker.io/nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+#10 resolve docker.io/nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 4.8s done
+#10 DONE 5.1s
+
+#9 [web internal] load build context
+#9 transferring context: 1.60MB 0.2s done
+#9 ...
+
+#11 [api deps 1/5] FROM docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
+#11 resolve docker.io/library/node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da 5.8s done
+#11 DONE 6.2s
+
+#13 [api stage-1  1/13] FROM docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#13 ...
+
+#9 [web internal] load build context
+#9 DONE 1.5s
+
+#13 [api stage-1  1/13] FROM docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#13 ...
+
+#14 [web dev 1/1] COPY --chown=node:node . .
+#14 CACHED
+
+#15 [web build 1/1] RUN VITE_API_BASE="/api" pnpm run build
+#15 CACHED
+
+#16 [web web 2/3] COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+#16 CACHED
+
+#17 [web deps 2/5] RUN npm install --global --no-fund --no-audit "pnpm@10.18.3"     && npm cache clean --force     && mkdir -p /app/frontend     && chown node:node /app/frontend
+#17 CACHED
+
+#18 [web deps 3/5] WORKDIR /app/frontend
+#18 CACHED
+
+#19 [web deps 4/5] COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+#19 CACHED
+
+#20 [web deps 5/5] RUN pnpm install --frozen-lockfile
+#20 CACHED
+
+#21 [web web 3/3] COPY --from=build /app/frontend/dist /usr/share/nginx/html
+#21 CACHED
+
+#13 [api stage-1  1/13] FROM docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
+#13 resolve docker.io/library/python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e 3.1s done
+#13 DONE 3.8s
+
+#22 [web] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:f3cd85e2976c3172a3e5a3a3ba6dc6428709f84f8b813ae6dd28d9d458b7bd6d 0.1s done
+#22 exporting config sha256:9a1c6d99c37b3af0e2d1255d5caca1eb590172b81dbcfc233a429d5663dec6fa 0.0s done
+#22 exporting attestation manifest sha256:6139b116215c882fa820ad1eff496715f68d3ba1fab3e9ef62308687afcec9c0
+#22 exporting attestation manifest sha256:6139b116215c882fa820ad1eff496715f68d3ba1fab3e9ef62308687afcec9c0 1.4s done
+#22 exporting manifest list sha256:4dd374c56223137e3ed83202e1d6825ad0245292f27c6b1b8e0baf9af9da66f9
+#22 exporting manifest list sha256:4dd374c56223137e3ed83202e1d6825ad0245292f27c6b1b8e0baf9af9da66f9 0.2s done
+#22 naming to docker.io/library/task-1098-verify-web:latest
+#22 ...
+
+#12 [api internal] load build context
+#12 transferring context: 23.43MB 0.7s done
+#12 DONE 1.7s
+
+#23 [api stage-1 11/13] WORKDIR /app
+#23 CACHED
+
+#24 [api stage-1  7/13] COPY backend/requirements.txt backend/validation-requirements.lock.txt /tmp/requirements/
+#24 CACHED
+
+#25 [api stage-1  9/13] RUN pip install --no-cache-dir ruff==0.14.14 PyYAML==6.0.3
+#25 CACHED
+
+#26 [api stage-1 10/13] RUN useradd --create-home --uid "1000" --shell /bin/bash app     && printf '{"hasCompletedOnboarding": true}\n' > /home/app/.claude.json     && chown app:app /home/app/.claude.json     && mkdir -p /data /app     && chown app:app /data /app     && git config --system --add safe.directory '*'
+#26 CACHED
+
+#27 [api stage-1  3/13] COPY --from=node /usr/local/bin/node /usr/local/bin/node
+#27 CACHED
+
+#28 [api stage-1 11/13] WORKDIR /app
+#28 CACHED
+
+#29 [api stage-1  8/13] RUN pip install --no-cache-dir -r /tmp/requirements/requirements.txt         -c /tmp/requirements/validation-requirements.lock.txt     && rm -rf /tmp/requirements
+#29 CACHED
+
+#30 [api stage-1  5/13] RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx     && npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@2.1.312"     && npm cache clean --force
+#30 CACHED
+
+#31 [api stage-1  6/13] RUN arch="$(dpkg --print-architecture)"     && curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/gh.tar.gz         "https://github.com/cli/cli/releases/download/v2.102.0/gh_2.102.0_linux_${arch}.tar.gz"     && tar -xzf /tmp/gh.tar.gz -C /tmp     && mv "/tmp/gh_2.102.0_linux_${arch}/bin/gh" /usr/local/bin/gh     && rm -rf /tmp/gh.tar.gz "/tmp/gh_2.102.0_linux_${arch}"
+#31 CACHED
+
+#32 [api stage-1  2/13] RUN apt-get update     && apt-get install -y --no-install-recommends         ca-certificates curl git tzdata tini chromium fonts-noto-cjk     && rm -rf /var/lib/apt/lists/*
+#32 CACHED
+
+#33 [api stage-1  4/13] COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+#33 CACHED
+
+#22 [web] exporting to image
+#22 naming to docker.io/library/task-1098-verify-web:latest 0.0s done
+#22 unpacking to docker.io/library/task-1098-verify-web:latest 0.1s done
+#22 DONE 2.0s
+
+#34 [api stage-1 12/13] COPY --chown=app:app . /app
+#34 ...
+
+#35 [web] resolving provenance for metadata file
+#35 DONE 0.1s
+
+#34 [api stage-1 12/13] COPY --chown=app:app . /app
+#34 DONE 7.1s
+
+#36 [api stage-1 13/13] RUN chmod 0755 /app/backend/docker/entrypoint.sh
+#36 DONE 5.4s
+
+#37 [api] exporting to image
+#37 exporting layers
+#37 exporting layers 4.5s done
+#37 exporting manifest sha256:d0df269734e302d9752bb96e3c91ac855a719fbeaecdf31c072500a61b1fe3d7
+#37 exporting manifest sha256:d0df269734e302d9752bb96e3c91ac855a719fbeaecdf31c072500a61b1fe3d7 1.2s done
+#37 exporting config sha256:8fdb7cbc3958795fc3a8f2c12256c0cfae8b873a4025d1647da8855eee75741e
+#37 exporting config sha256:8fdb7cbc3958795fc3a8f2c12256c0cfae8b873a4025d1647da8855eee75741e 0.1s done
+#37 exporting attestation manifest sha256:005ca8bed2df482aae4bd80b5fadd25d74e996c2ea9ae09581894cb7bb088089
+#37 exporting attestation manifest sha256:005ca8bed2df482aae4bd80b5fadd25d74e996c2ea9ae09581894cb7bb088089 0.1s done
+#37 exporting manifest list sha256:54f9026b32dcad36c37335fcd1c63c95d1a1881372c71737ac5b5a7e7a53afab 0.0s done
+#37 naming to docker.io/library/task-1098-verify-backend:latest
+#37 naming to docker.io/library/task-1098-verify-backend:latest 0.0s done
+#37 unpacking to docker.io/library/task-1098-verify-backend:latest
+#37 unpacking to docker.io/library/task-1098-verify-backend:latest 2.8s done
+#37 DONE 9.1s
+
+#38 [api] resolving provenance for metadata file
+#38 DONE 1.0s
+ Image task-1098-verify-backend:latest Built 
+ Image task-1098-verify-web:latest Built 
+ Network task-1098-verify_default Creating 
+ Network task-1098-verify_default Creating 
+ Network task-1098-verify_default Created 
+ Network task-1098-verify_default Created 
+ Container task-1098-verify-api-1 Creating 
+ Container task-1098-verify-web-1 Creating 
+ Container task-1098-verify-api-1 Created 
+ Container task-1098-verify-web-1 Created 
+ Container task-1098-verify-api-1 Starting 
+ Container task-1098-verify-web-1 Starting 
+ Container task-1098-verify-web-1 Started 
+ Container task-1098-verify-api-1 Started 
+ Container task-1098-verify-web-1 Waiting 
+ Container task-1098-verify-api-1 Waiting 
+ Container task-1098-verify-web-1 Healthy 
+ Container task-1098-verify-api-1 Healthy 

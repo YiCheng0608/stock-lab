@@ -1,0 +1,268 @@
+{
+  "id": "39336",
+  "canonical_key": "news:yahoo_tw:68427dbd74ff8f0b4d6e699546659d7b1425663d661580eb043af92f992d1394",
+  "dedupe_cluster_id": "news-title:db38902e9c6e8de9031513d03d4b89fc",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.stock.yahoo.com/news/%E5%B7%9D%E6%99%AE%E6%95%91%E5%9B%9E%E9%BB%83%E4%BB%81%E5%8B%B3%E5%BE%8C%E6%94%B9%E7%9B%AF%E5%8F%B0%E7%A9%8D%E9%9B%BB-%E7%99%BD%E5%AE%AE%E8%AD%89%E5%AF%A6%E4%B8%8B%E5%91%A8%E8%A6%AA%E8%B5%B4%E4%BA%9E%E5%88%A9%E6%A1%91%E9%82%A3%E5%B7%9E-%E5%87%BA%E5%B8%AD%E6%93%B4%E5%BB%BA%E5%8B%95%E5%9C%9F%E5%85%B8%E7%A6%AE-150000970.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "川普救回黃仁勳後改盯台積電！ 白宮證實下周親赴亞利桑那州　出席擴建動土典禮",
+  "summary": "[FTNN新聞網]記者蕭廷芬／綜合報導美國總統川普繼出手促成輝達（NVIDIA）執行長黃仁勳回歸後，再度將焦點轉向半導體產業。《華盛頓郵報》今（27）日晚間報導...",
+  "description": "[FTNN新聞網]記者蕭廷芬／綜合報導美國總統川普繼出手促成輝達（NVIDIA）執行長黃仁勳回歸後，再度將焦點轉向半導體產業。《華盛頓郵報》今（27）日晚間報導...",
+  "summary_preview": "[FTNN新聞網]記者蕭廷芬／綜合報導美國總統川普繼出手促成輝達（NVIDIA）執行長黃仁勳回歸後，再度將焦點轉向半導體產業。《華盛頓郵報》今（27）日晚間報導...",
+  "language": "zh-Hant",
+  "published_at": "2026-11-27T15:00:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-11-27T15:00:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-11-27T15:00:00+00:00",
+        "utc": "2026-11-27T15:00:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-11-27T16:00:14.986463+00:00",
+        "utc": "2026-11-27T16:00:14.986463+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-11-30T05:22:54.656620+00:00",
+    "legacy": {
+      "published_at": "2026-11-27T15:00:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-11-27T15:00:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-11-27T16:00:14.986463+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-11-30T05:22:54.656620+00:00",
+  "collected_at": "2026-11-27T16:00:14.986463+00:00",
+  "symbols": [
+    "TWSE:2330"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2330",
+      "name": "台積電"
+    }
+  ],
+  "themes": [
+    {
+      "theme_id": "official-industry-1858340d045a575f",
+      "display_name": "半導體"
+    }
+  ],
+  "theme_ids": [
+    "official-industry-1858340d045a575f"
+  ],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "d8e6dbb20279cd2467c7f7f50e53ccb5ddfc680872f62abf20df5028bdf9104b",
+  "detail_url": "/news/39336",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "白宮證實川普下周親赴亞利桑那州，出席台積電擴建動土典禮；川普先前促成黃仁勳回歸輝達。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2330",
+        "name": "台積電",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題指川普將出席台積電亞利桑那州擴建動土典禮",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "positive",
+    "impact_scope": "instrument",
+    "impact_rationale": "美國總統出席台積電擴建動土，屬擴廠進展。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-5",
+    "prompt_version": "news_v4",
+    "input_hash": "85bff7fe92b8bee2d07bba9faad315ff735d37c7d094d1b9f8b260204051658a",
+    "generated_at": "2026-11-27T16:00:56.377106+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 14108,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-11-27T16:00:14.986463"
+  }
+}

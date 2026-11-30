@@ -1,0 +1,114 @@
+{
+  "rule": "candidates.json 依名次前 3 檔",
+  "trading_date": "2026-11-27",
+  "items": [
+    {
+      "rank": 1,
+      "instrument": {
+        "id": 101,
+        "exchange": "TWSE",
+        "symbol": "1477",
+        "name": "聚陽",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 235.0,
+        "entry_zone": {
+          "low": 235.0,
+          "high": 235.0
+        },
+        "invalid_price": 227.82,
+        "target_1": 246.49,
+        "target_2": 256.54,
+        "risk_reward": 1.6003,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-11-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "突破 20 日高點且量比 1.6，外資與投信 5 日淨買超、三大法人 20 日淨買超；籌碼 97、族群 94 分居高，紡織纖維產業熱度第 3。",
+        "levels": "規則的進場區為單一價 235.0，條件失效的停損 227.82，第一目標 246.49、第二目標 256.54；第一目標 RR 約 1.6。",
+        "risks": "近 3 日無關聯新聞，新聞情緒僅 46 分；技術分項 75 分相對較低。分數只用於排序，不代表勝率。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-11-27T13:47:00.925810+00:00",
+        "input_hash": "b9e7b93fc030d275fafb3433de766e0ec45985956ee77c33b98446a04705faa0"
+      }
+    },
+    {
+      "rank": 2,
+      "instrument": {
+        "id": 319,
+        "exchange": "TWSE",
+        "symbol": "2385",
+        "name": "群光",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 101.0,
+        "entry_zone": {
+          "low": 101.0,
+          "high": 101.0
+        },
+        "invalid_price": 97.11,
+        "target_1": 107.22,
+        "target_2": 112.66,
+        "risk_reward": 1.599,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-11-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "突破 20 日高點、量比 2.2，三大法人 5 日淨買超；籌碼 96、新聞情緒 94 分偏高，另有 1 則偏多新聞（推論）。",
+        "levels": "規則的進場區為單一價 101.0，條件失效的停損 97.11，第一目標 107.22、第二目標 112.66；第一目標 RR 約 1.6。",
+        "risks": "電子零組件產業熱度第 27（共 34），族群分項僅 21 分；新聞情緒來自 AI 方向判讀，屬推論，且只有 1 則新聞。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-11-27T13:47:00.925810+00:00",
+        "input_hash": "44089919f29d1dbfc86ed96cd5d95079a7167d563c1a5915802467efd336be73"
+      }
+    },
+    {
+      "rank": 3,
+      "instrument": {
+        "id": 1523,
+        "exchange": "TPEx",
+        "symbol": "3293",
+        "name": "鈊象",
+        "instrument_type": "stock"
+      },
+      "strategy": "pullback_v4",
+      "levels": {
+        "entry_type": "pullback",
+        "entry": 774.55,
+        "entry_zone": {
+          "low": 761.26,
+          "high": 787.84
+        },
+        "invalid_price": 754.43,
+        "target_1": 823.51,
+        "target_2": 860.71,
+        "risk_reward": 2.4334,
+        "risk_reward_basis": "entry_zone_midpoint",
+        "earliest_execution_date": "2026-11-30"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "回測 20 日均線、距均線 0.8%，外資與投信 5 日淨買超、三大法人 20 日淨買超；籌碼 83、族群 79 分，文化創意產業熱度第 8。",
+        "levels": "規則的進場區 761.26～787.84，條件失效的停損 754.43，位於進場區下緣之下；第一目標 823.51、第二目標 860.71，第一目標 RR 約 2.43。",
+        "risks": "技術分項僅 50 分，回測時量比 0.9；近 3 日無關聯新聞，新聞情緒 46 分。分數不代表勝率。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-11-27T13:47:00.925810+00:00",
+        "input_hash": "90f61a3c3762856f1211379e0f0fe3496271bf2a8d9aab867ed13354dea16c6a"
+      }
+    }
+  ]
+}

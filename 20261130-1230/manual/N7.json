@@ -1,0 +1,219 @@
+{
+  "rule": "/news?category=domestic&limit=100（依 next_cursor 往後最多 5 頁）中台北發布日 = D（2026-11-27）且有 AI 判讀的前 5 則，API 順序",
+  "items": [
+    {
+      "id": "39350",
+      "title": "美股早盤走高　那指漲逾1.5%",
+      "source": {
+        "name": "中央社",
+        "url": "https://www.cna.com.tw/news/afe/202611270287.aspx",
+        "url_kind": "item"
+      },
+      "published_at": "2026-11-27T15:19:21+00:00",
+      "summary": "（中央社紐約27日綜合外電報導）美股3大指數今天早盤走高，晶片股及其他科技類股歷經一週震盪後紛紛走揚。",
+      "description": "（中央社紐約27日綜合外電報導）美股3大指數今天早盤走高，晶片股及其他科技類股歷經一週震盪後紛紛走揚。",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "美股3大指數27日早盤走高，晶片股及其他科技類股歷經一週震盪後走揚。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "theme",
+        "impact_rationale": "美國晶片與科技股走揚，對台股科技題材情緒偏正面。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "news_v4",
+        "input_hash": "84af71a66495ad0a69c90e8859790d8c38cb64383d7f92cad9fc150e661051cb",
+        "generated_at": "2026-11-27T18:00:38.254421+00:00"
+      }
+    },
+    {
+      "id": "39336",
+      "title": "川普救回黃仁勳後改盯台積電！ 白宮證實下周親赴亞利桑那州　出席擴建動土典禮",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E5%B7%9D%E6%99%AE%E6%95%91%E5%9B%9E%E9%BB%83%E4%BB%81%E5%8B%B3%E5%BE%8C%E6%94%B9%E7%9B%AF%E5%8F%B0%E7%A9%8D%E9%9B%BB-%E7%99%BD%E5%AE%AE%E8%AD%89%E5%AF%A6%E4%B8%8B%E5%91%A8%E8%A6%AA%E8%B5%B4%E4%BA%9E%E5%88%A9%E6%A1%91%E9%82%A3%E5%B7%9E-%E5%87%BA%E5%B8%AD%E6%93%B4%E5%BB%BA%E5%8B%95%E5%9C%9F%E5%85%B8%E7%A6%AE-150000970.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-11-27T15:00:00+00:00",
+      "summary": "[FTNN新聞網]記者蕭廷芬／綜合報導美國總統川普繼出手促成輝達（NVIDIA）執行長黃仁勳回歸後，再度將焦點轉向半導體產業。《華盛頓郵報》今（27）日晚間報導...",
+      "description": "[FTNN新聞網]記者蕭廷芬／綜合報導美國總統川普繼出手促成輝達（NVIDIA）執行長黃仁勳回歸後，再度將焦點轉向半導體產業。《華盛頓郵報》今（27）日晚間報導...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-1858340d045a575f",
+          "display_name": "半導體"
+        }
+      ],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "白宮證實川普下周親赴亞利桑那州，出席台積電擴建動土典禮；川普先前促成黃仁勳回歸輝達。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題指川普將出席台積電亞利桑那州擴建動土典禮",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "instrument",
+        "impact_rationale": "美國總統出席台積電擴建動土，屬擴廠進展。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "news_v4",
+        "input_hash": "85bff7fe92b8bee2d07bba9faad315ff735d37c7d094d1b9f8b260204051658a",
+        "generated_at": "2026-11-27T16:00:56.377106+00:00"
+      }
+    },
+    {
+      "id": "39337",
+      "title": "觀望氣氛濃厚下台股短線有壓 法人：待AI重整進攻節奏",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E8%A7%80%E6%9C%9B%E6%B0%A3%E6%B0%9B%E6%BF%83%E5%8E%9A%E4%B8%8B%E5%8F%B0%E8%82%A1%E7%9F%AD%E7%B7%9A%E6%9C%89%E5%A3%93-%E6%B3%95%E4%BA%BA-%E5%BE%85ai%E9%87%8D%E6%95%B4%E9%80%B2%E6%94%BB%E7%AF%80%E5%A5%8F-144403357.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-11-27T14:44:03+00:00",
+      "summary": "台股觀望氣氛濃厚，27日加權指數收在39,308.08 點，上漲156.27 點，成交金額則萎縮至6,660.69億元。其中，外資11月連續10個交易日賣超共逾5,000億元，統計今年以來至27日賣超",
+      "description": "台股觀望氣氛濃厚，27日加權指數收在39,308.08 點，上漲156.27 點，成交金額則萎縮至6,660.69億元。其中，外資11月連續10個交易日賣超共逾5,000億元，統計今年以來至27日賣超",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "台股27日加權指數收39,308.08點，上漲156.27點，成交金額6,660.69億元；外資11月連續10個交易日賣超逾5,000億元。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "mixed",
+        "impact_scope": "market",
+        "impact_rationale": "指數上漲但量縮、外資大幅賣超。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "news_v4",
+        "input_hash": "49f81ac097b5bc946fc4759f83fc745b319fc9a4b1e0412de91eca6f6e8bcaf1",
+        "generated_at": "2026-11-27T16:00:56.377106+00:00"
+      }
+    },
+    {
+      "id": "39338",
+      "title": "快訊／美股科技板塊回血！費半、那指齊升200點　台積電ADR漲2.8%",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E5%BF%AB%E8%A8%8A-%E7%BE%8E%E8%82%A1%E7%A7%91%E6%8A%80%E6%9D%BF%E5%A1%8A%E5%9B%9E%E8%A1%80-%E8%B2%BB%E5%8D%8A-%E9%82%A3%E6%8C%87%E9%BD%8A%E5%8D%87200%E9%BB%9E-%E5%8F%B0%E7%A9%8D%E9%9B%BBadr%E6%BC%B22-144300617.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-11-27T14:43:00+00:00",
+      "summary": "美股感恩節休市後焦點不斷，美國10月貿易逆差擴大至1495億美元。政策方面，聯邦傳播委員會授權SpaceX發射百萬顆衛星建置太空資料中心。同時，SpaceX宣布向特定美國兒童捐贈約184億美元股份。盤",
+      "description": "美股感恩節休市後焦點不斷，美國10月貿易逆差擴大至1495億美元。政策方面，聯邦傳播委員會授權SpaceX發射百萬顆衛星建置太空資料中心。同時，SpaceX宣布向特定美國兒童捐贈約184億美元股份。盤",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "美股科技板塊回升，費半、那指各升200點，台積電ADR漲2.8%；美國10月貿易逆差擴大至1495億美元。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題指台積電ADR漲2.8%",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "market",
+        "impact_rationale": "費半與台積電ADR上漲。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "news_v4",
+        "input_hash": "0afc8585fc988160190fd1db009ffe7436ced84ffb962134eb14f5cfcca759f0",
+        "generated_at": "2026-11-27T16:00:56.377106+00:00"
+      }
+    },
+    {
+      "id": "39339",
+      "title": "美股開盤／4大指數齊揚！SanDisk飆逾6%、台積電ADR漲近3%　輝達卻翻黑了",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E7%BE%8E%E8%82%A1%E9%96%8B%E7%9B%A4-4%E5%A4%A7%E6%8C%87%E6%95%B8%E9%BD%8A%E6%8F%9A-sandisk%E9%A3%86%E9%80%BE6-%E5%8F%B0%E7%A9%8D%E9%9B%BBadr%E6%BC%B2%E8%BF%913-%E8%BC%9D%E9%81%94%E5%8D%BB%E7%BF%BB%E9%BB%91%E4%BA%86-143800560.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-11-27T14:38:00+00:00",
+      "summary": "[FTNN新聞網]記者蕭廷芬／綜合報導美股結束感恩節休市，今（27）日迎來「黑色星期五」半日交易，四大指數早盤全面走揚。截至美東時間上午9時31分左右，道瓊工...",
+      "description": "[FTNN新聞網]記者蕭廷芬／綜合報導美股結束感恩節休市，今（27）日迎來「黑色星期五」半日交易，四大指數早盤全面走揚。截至美東時間上午9時31分左右，道瓊工...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "美股黑色星期五半日交易四大指數早盤走揚，SanDisk飆逾6%、台積電ADR漲近3%，輝達翻黑。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題指台積電ADR漲近3%",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "market",
+        "impact_rationale": "四大指數齊揚、台積電ADR上漲。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "news_v4",
+        "input_hash": "bcc67e3fec5a8806f650b0a7b4b08a21ff0b5f43581fe5b43cd7a31e54f3b84c",
+        "generated_at": "2026-11-27T16:00:56.377106+00:00"
+      }
+    }
+  ]
+}
