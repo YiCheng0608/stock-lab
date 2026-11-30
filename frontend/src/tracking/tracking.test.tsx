@@ -15,7 +15,7 @@ import {
   planDateLine,
   planResultLine,
 } from './tracking'
-import { ambiguous, cancelled, conflict, detailResponse, expired, invalidated, listResponse, notEntered, plan, suspendedClose, targetHit, triggered } from './tracking.fixtures'
+import { aiListPlan, ambiguous, cancelled, conflict, detailResponse, expired, invalidated, listResponse, notEntered, plan, suspendedClose, targetHit, triggered } from './tracking.fixtures'
 import { PageDateContext } from '../components/pageDate'
 import { removedCopyIn } from '../removedCopy.fixtures'
 import { AddPlanButton, PlanCard, PlanHistory, StockPlanPanel, TrackingSection } from './TrackingViews'
@@ -95,6 +95,10 @@ check(!hit.includes('取消追蹤'), 'an ended plan cannot be cancelled')
 // Issue 732 (3-7, N-3): the details name the source only; the strategy, formula, score and tracking versions left.
 check(hit.includes('<summary>來源與逐日明細</summary><p class="small-note">來源 個股研究條件</p>') && !removedCopyIn(hit).length, `the source only in the details: ${removedCopyIn(hit).join('、')}`)
 check(pending.includes('<p class="small-note">來源 今日候選</p>') && !pending.includes('candidate_score_v1') && !pending.includes('策略版本'), 'candidate plans name the source, no versions')
+// Issue 1148: a plan from the AI list names its list and marks its levels as inference.
+const aiPlan = render(<PlanCard plan={aiListPlan()} />)
+check(aiPlan.includes('上市 · AI 名單 11/27') && aiPlan.includes('價位是 AI 推論，未經驗證（名單日 11/26 收盤基準）') && aiPlan.includes('<p class="small-note">來源 AI 名單 11/27</p>'), `AI list plan: eyebrow, mark and source, got ${aiPlan.slice(0, 600)}`)
+check(!pending.includes('AI 推論'), 'a rule plan has no AI mark')
 const corrected = render(<PlanCard plan={conflict()} />)
 check(corrected.includes(CONFLICT_TEXT) && corrected.includes('>已觸發</span>'), 'transition conflict keeps the stored status and adds the note')
 check(!render(<PlanCard plan={cancelled()} />).includes('取消追蹤'), 'a cancelled plan has no cancel button')
@@ -185,4 +189,5 @@ check(render(<StockPlanPanel strategies={[strategy('observation', 2)]} />).inclu
 const apiError = (code: string) => Object.assign(new Error(`API 409: {"detail":"${code}"}`), { status: 409, code })
 check(addPlanErrorText(apiError('stale_signal')) === '這個研究條件的資料日已過，請用最新資料日的條件建立', 'stale signal copy')
 check(addPlanErrorText(apiError('signal_not_conditional')).includes('目前不成立') && addPlanErrorText(new Error('network')) === '加入失敗，請稍後再試', 'other refusals')
+check(addPlanErrorText(apiError('levels_not_checked')) === '這檔的價位未通過核對，無法建立追蹤計畫' && addPlanErrorText(apiError('list_expired')) === '這檔的價位已過有效期，無法建立追蹤計畫' && addPlanErrorText(apiError('corporate_action_since_list')) === '名單日後有除權息，價位基準已不同，無法建立追蹤計畫', 'AI list refusals (Issue 1148)')
 check(cancelPlanErrorText(apiError('plan_already_closed')) === '計畫已結束，無法取消' && cancelPlanErrorText(null) === '取消失敗，請稍後再試', 'cancel refusals')

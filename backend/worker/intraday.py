@@ -3,21 +3,34 @@
 Each trading day serve starts ``intraday --send --trigger scheduler`` at 08:59 Taipei. It
 reads its stocks once, then from 09:00 to 13:30 asks Fugle for each stock's intraday quote
 once a minute (``worker.fugle``) and sends a Telegram message to the user's own chat
-(``worker.notify.send``) when a stock touches a rule level of the page. It ends after the
+(``worker.notify.send``) when a stock touches a level of the page. It ends after the
 13:30 round, by 13:31.
 
-- **Stocks** (read once, read-only, at the start): the today list, the candidates of the
-  run the today page shows (``app.candidate_runs.read_run`` of the session before today,
-  at most the page's 20, in rank order) whose signal's ``earliest_execution_date`` is
-  today; and my tracking's open plans (``pending``, ``triggered``, not cancelled) created
-  before 09:00. A plan of a listed signal with the very same levels is one track, both
-  sources on its messages; with other levels (the signal rewritten after the plan was made)
-  each is a track of its own. At most ``fugle.MAX_SYMBOLS`` stocks a minute: the list by
-  rank first, then the plans by creation; the others are logged and told once a day.
-- **Levels**: the signal's own (``signals``), as the page shows them
-  (``app.candidate_view._levels``): a breakout's ``breakout_price``, a pullback's
-  ``pullback_low``～``pullback_high``, ``invalid_price``, ``target_1``, ``target_2``; a
-  plan's own copy of them. Not ``strategy_levels`` (the T+1 thresholds of a new signal).
+- **Stocks** (read once, read-only, at the start): the today list, which is the AI list
+  the page shows (``app.ai_list.shown_reading``: today's done list, else the latest done
+  one before it; #1142 3/4 Q3-6 A, #1148), its picks in rank order whose levels passed
+  the checks and are valid today (``valid_until``); and my tracking's open plans
+  (``pending``, ``triggered``, not cancelled) created before 09:00. The background rule
+  list is not watched. A plan of a listed pick (``ai_list_pick_id``) with the very same
+  levels is one track, both sources on its messages; with other levels each is a track of
+  its own. At most ``fugle.MAX_SYMBOLS`` stocks a minute: the list by rank first, then
+  the plans by creation; the others are logged and told once a day.
+- **Levels**: an AI pick's checked levels (``display_levels_json``: a breakout's
+  ``entry.low``, its no-chase ``entry.high``, a pullback's ``entry.low``～``entry.high``,
+  ``stop``, ``target_1``, ``target_2``), its messages marked 「AI 推論，未經驗證」; a plan's
+  own copy (an ``ai_list`` plan's messages marked the same). Not ``strategy_levels``.
+- **Corporate actions** (#1148 Q2 A): the levels are on the list date's basis (a plan's,
+  ``plan_date``), Fugle's prices on today's. An AI pick or ``ai_list`` plan with a stored
+  corporate action after that date and on or before today is not watched: one message
+  says so (``corporate_action``). A day's own action is stored by that evening's daily,
+  so it is not known on the morning of the day (docs/spec/ai_list.md 限制). The rule
+  signals' plans are watched as before.
+- **The open check** (今日不適用, #1142 2/4 Q2-7 A): a listed pick's first quote with an
+  open (not a trial) is checked with ``app.ai_list_score.open_check`` on Fugle's open: at
+  or below the stop, at or above target one, or (a breakout) above the no-chase price, it
+  is not applicable today: one message (``not_applicable``, the reason only, no value of
+  Fugle) and nothing more that day. Nothing is written to the database; the page's mark is
+  the evening's ``ai_list_open_check`` on the official bar.
 - **Rules** (``judge``, a pure function): see its docstring. Each event of a track is sent
   once a day.
 - **Record**: the day's log ``<logs>/intraday-YYYYMMDD.log`` (``===== start``, the stocks,
@@ -117,6 +130,10 @@ GAP_ABOVE_TARGET = "gap_above_target"
 GAP_BELOW_INVALID = "gap_below_invalid"
 STOP_AND_TARGET = "stop_and_target_1"
 ENTRY_AND_STOP = "entry_and_stop"
+# An AI pick's open check (#1148): not applicable today; and a pick or plan on another
+# price basis than today's (a corporate action since its date), not watched.
+NOT_APPLICABLE = "not_applicable"
+CORPORATE_ACTION = "corporate_action"
 # Events after which the track is not judged again that day.
 FINAL = {
     STOP,
@@ -126,6 +143,17 @@ FINAL = {
     GAP_BELOW_INVALID,
     STOP_AND_TARGET,
     ENTRY_AND_STOP,
+    NOT_APPLICABLE,
+    CORPORATE_ACTION,
+}
+# An AI track's templates are TEMPLATES[AI + event] (「AI 推論，未經驗證」).
+AI = "ai:"
+AI_MARK = "AI 推論，未經驗證"
+# app.ai_list.OPEN_CHECK_TEXT, here as intraday imports no app module at the top.
+OPEN_CHECK_WHY = {
+    "open_at_or_below_stop": "開盤在停損以下",
+    "open_at_or_above_target": "開盤在目標一以上",
+    "gap_above_entry_high": "開盤高於不追價上限",
 }
 # The run's own notices (key OPS in the jsonl), each once a day.
 OPS = "ops"
@@ -159,6 +187,38 @@ TEMPLATES = {
         "{head} 同一分鐘內觸及規則進場{entry_word} {entry} 與停損 {stop}，先後不明，"
         "今天這檔不再通知（{when}）"
     ),
+    # An AI pick's or ai_list plan's levels (#1148; AC-2): 「AI 推論，未經驗證」.
+    AI
+    + ENTRY
+    + ":breakout": "{head} 觸及 AI 進場價 {entry}（AI 推論，未經驗證；{when}）",
+    AI
+    + ENTRY
+    + ":pullback": "{head} 觸及 AI 進場區 {entry}（AI 推論，未經驗證；{when}）",
+    AI + STOP: "{head} 觸及 AI 停損 {stop}（AI 推論，未經驗證；{when}）",
+    AI + TARGET_1: "{head} 觸及 AI 目標一 {target_1}（AI 推論，未經驗證；{when}）",
+    AI + TARGET_2: "{head} 觸及 AI 目標二 {target_2}（AI 推論，未經驗證；{when}）",
+    AI + STOP_BEFORE_ENTRY: (
+        "{head} 跌破 AI 停損 {stop}，進場條件不再成立（AI 推論，未經驗證；{when}）"
+    ),
+    AI + GAP_ABOVE_TARGET: (
+        "{head} 觸及 AI 進場{entry_word} {entry}，但開盤 {open} 已在 AI 目標一 {target_1} 以上，"
+        "不算進場，今天這檔不再通知（AI 推論，未經驗證；{when}）"
+    ),
+    AI + GAP_BELOW_INVALID: (
+        "{head} 觸及 AI 進場{entry_word} {entry}，但開盤 {open} 已在 AI 停損 {stop} 以下，"
+        "不算進場，今天這檔不再通知（AI 推論，未經驗證；{when}）"
+    ),
+    AI + STOP_AND_TARGET: (
+        "{head} 同一分鐘內觸及 AI 停損 {stop} 與 AI 目標一 {target_1}，先後不明"
+        "（AI 推論，未經驗證；{when}）"
+    ),
+    AI + ENTRY_AND_STOP: (
+        "{head} 同一分鐘內觸及 AI 進場{entry_word} {entry} 與 AI 停損 {stop}，先後不明，"
+        "今天這檔不再通知（AI 推論，未經驗證；{when}）"
+    ),
+    # The open check (#1142 4/4 第 23 列): the reason only, never Fugle's open.
+    NOT_APPLICABLE: "開盤後檢查：{head} 今日不適用（{why}）（AI 推論，未經驗證）",
+    CORPORATE_ACTION: ("開盤後檢查：{head} 名單日後有除權息，價位基準不同，今天不通知"),
     "when": "{minute} 前後；{trade}",
     "trade": "{time} 成交 {price}",
     "no_trade": "成交價取不到",
@@ -208,6 +268,12 @@ class Track:
     target_2: float | None
     # A triggered plan has entered already: its stop and target count from the start.
     entered: bool = False
+    # An AI pick's or ai_list plan's levels (#1148): the AI templates; a listed pick's
+    # breakout keeps its no-chase price for the open check.
+    ai: bool = False
+    no_chase: float | None = None
+    # A corporate action since the levels' date: not watched today.
+    corporate: bool = False
 
     @property
     def head(self) -> str:
@@ -224,6 +290,7 @@ class State:
     high: float | None = None
     low: float | None = None
     last: float | None = None  # the last round's trade price
+    checked: bool = False  # a listed AI pick's open check is made
 
 
 def _price(value: float | None) -> bool:
@@ -238,6 +305,9 @@ def track(
     levels: Any,
     *,
     entered: bool = False,
+    ai: bool = False,
+    no_chase: float | None = None,
+    corporate: bool = False,
 ) -> Track | None:
     """A track of LEVELS (a ``signals`` or ``tracking_plans`` row: entry_type,
     breakout_price, pullback_low, pullback_high, invalid_price, target_1, target_2), or
@@ -279,6 +349,9 @@ def track(
         target_1=target,
         target_2=target_2 if _price(target_2) else None,
         entered=entered,
+        ai=ai,
+        no_chase=no_chase if kind == "breakout" and _price(no_chase) else None,
+        corporate=corporate,
     )
 
 
@@ -388,6 +461,39 @@ def judge(track: Track, state: State, quote: fugle.Quote) -> tuple[list[str], St
     return events, after
 
 
+def needs_open_check(track: Track, state: State) -> bool:
+    """A listed AI pick not yet checked today and not entered: a plan from it that is
+    already ``triggered`` (merged into one track) is told its stop, not 今日不適用."""
+
+    return (
+        track.ai and LIST in track.sources and not state.checked and not state.entered
+    )
+
+
+def open_check(track: Track, quote: fugle.Quote) -> str | None:
+    """The reason a listed AI pick is not applicable today by Fugle's open (#1142 2/4
+    Q2-7 A), or None: applicable, or no open yet (a trial quote or no trade). The rules
+    are ``app.ai_list_score.open_check``'s (the one the page's evening mark calls), on
+    the open as it is: a pick with a corporate action since its list date is not
+    watched, and the day's own action is not known before its evening."""
+
+    if quote.is_trial or not _price(quote.open):
+        return None
+    from app.ai_list_score import open_check as check
+
+    low = track.breakout if track.entry_type == "breakout" else track.zone_low
+    high = track.no_chase if track.entry_type == "breakout" else track.zone_high
+    levels = {
+        "entry": {"type": track.entry_type, "low": low, "high": high or low},
+        "stop": track.invalid,
+        "target_1": track.target_1,
+    }
+    if track.entry_type == "breakout" and track.no_chase is None:
+        # No no-chase price kept: only the stop and target one rules.
+        levels["entry"]["high"] = float("inf")
+    return check(levels, quote.open)["reason"]
+
+
 class Saved(NamedTuple):
     """A track's last round recorded in the day's jsonl (``day_levels``, #808 AC-3): its
     high, low and last trade, and the levels it was judged by (``rule_levels``)."""
@@ -481,7 +587,10 @@ def message(
     the ask) as MASKED_TIME and MASKED_PRICE, as the terminal and the log show it
     (#833); the rule levels and the minute polled are ours and stay."""
 
-    template = TEMPLATES[f"{ENTRY}:{track.entry_type}" if event == ENTRY else event]
+    key = f"{ENTRY}:{track.entry_type}" if event == ENTRY else event
+    if track.ai and AI + key in TEMPLATES:
+        key = AI + key
+    template = TEMPLATES[key]
     line = template.format(
         head=notify.esc(track.head),
         entry=_entry(track),
@@ -491,6 +600,7 @@ def message(
         target_2=_fmt(track.target_2),
         open=_quoted(quote.open, masked),
         when=_when(polled, quote, masked),
+        why="",
     )
     lines = [line]
     if quote.locked_up or quote.locked_down:
@@ -506,6 +616,15 @@ def message(
         )
     lines.append(TEMPLATES["sources"].format(sources="、".join(track.sources)))
     return "\n".join(lines)
+
+
+def pick_notice(track: Track, event: str, reason: str | None = None) -> str:
+    """The open check's message of TRACK (``not_applicable`` with its reason, or
+    ``corporate_action``): our levels' words only, no value of Fugle."""
+
+    return TEMPLATES[event].format(
+        head=notify.esc(track.head), why=OPEN_CHECK_WHY.get(reason or "", "其他原因")
+    )
 
 
 def notice(kind: str, polled: datetime, **fields: Any) -> str:
@@ -532,17 +651,49 @@ def _levels(row: Any) -> tuple:
     return tuple(getattr(row, name, None) for name in LEVEL_FIELDS)
 
 
+class _Levels(NamedTuple):
+    """An AI pick's checked levels in the fields ``track`` reads."""
+
+    entry_type: str | None
+    breakout_price: float | None
+    pullback_low: float | None
+    pullback_high: float | None
+    invalid_price: float | None
+    target_1: float | None
+    target_2: float | None
+
+
+def pick_levels(display: Any) -> _Levels | None:
+    """The levels of an AI pick's ``display_levels_json`` (None when it has none)."""
+
+    if not isinstance(display, dict) or not isinstance(display.get("entry"), dict):
+        return None
+    entry = display["entry"]
+    kind = entry.get("type")
+    breakout = kind == "breakout"
+    return _Levels(
+        kind,
+        entry.get("low") if breakout else None,
+        None if breakout else entry.get("low"),
+        None if breakout else entry.get("high"),
+        display.get("stop"),
+        display.get("target_1"),
+        display.get("target_2"),
+    )
+
+
 def read_tracks(db, today: date, before: datetime) -> list[Track]:
-    """The day's tracks in priority order: the today list by rank, then the open plans
-    created before BEFORE (aware) by creation. A plan of a listed signal with the same
-    levels joins that signal's track; with other levels it is a track of its own."""
+    """The day's tracks in priority order: the AI list by rank, then the open plans
+    created before BEFORE (aware) by creation. A plan of a listed pick with the same
+    levels joins that pick's track; with other levels it is a track of its own. A track
+    with ``corporate`` set is not watched (its notice only)."""
 
     from sqlalchemy import select
 
-    from app.candidate_runs import read_run
-    from app.candidate_view import MAX_LIMIT
+    from app.ai_list import corporate_action_after, shown_reading
+    from app.ai_list_score import levels_passed
     from app.domain import PLAN_OPEN_STATUSES
-    from app.models import DailyCandidate, Instrument, Signal, TrackingPlan
+    from app.models import AiListPick, Instrument, TrackingPlan
 
     names: dict[int, tuple[str, str]] = {}
 
@@ -562,45 +713,54 @@ def read_tracks(db, today: date, before: datetime) -> list[Track]:
         )
         .order_by(TrackingPlan.created_at, TrackingPlan.id)
     ).all()
-    # A plan joins its listed signal's track only with the very same levels: a plan keeps
-    # its own copy (#801 scope 3), and a signal rewritten after the plan was made has
-    # other levels, so then each is a track of its own (#802 review 6910820856 item 2).
-    plan_signals = {plan.signal_id: plan for plan in plans}
+    # A plan joins its listed pick's track only with the very same levels: a plan keeps
+    # its own copy (#801 scope 3).
+    plan_picks = {
+        plan.ai_list_pick_id: plan for plan in plans if plan.ai_list_pick_id is not None
+    }
     tracks: list[Track] = []
     listed: set[int] = set()
-    run = read_run(db, notify.previous_session(db, today))
-    if run is not None:
-        rows = db.execute(
-            select(DailyCandidate, Signal)
-            .join(Signal, Signal.id == DailyCandidate.signal_id)
-            .where(DailyCandidate.candidate_run_id == run.id)
-            .order_by(DailyCandidate.rank)
-            .limit(MAX_LIMIT)
+    reading = shown_reading(db, today)
+    if reading is not None and reading.session_date <= today:
+        picks = db.scalars(
+            select(AiListPick)
+            .where(AiListPick.reading_id == reading.id)
+            .order_by(AiListPick.rank)
         ).all()
-        for candidate, signal in rows:
-            if signal.earliest_execution_date != today:
+        for pick in picks:
+            display = pick.display_levels_json
+            if not levels_passed(display):
                 continue
-            symbol, name = instrument(candidate.instrument_id)
-            plan = plan_signals.get(signal.id)
-            same = plan is not None and _levels(plan) == _levels(signal)
+            if pick.valid_until is not None and pick.valid_until < today:
+                continue
+            levels = pick_levels(display)
+            symbol, name = instrument(pick.instrument_id)
+            plan = plan_picks.get(pick.id)
+            same = plan is not None and _levels(plan) == tuple(levels)
             made = track(
-                f"signal:{signal.id}",
+                f"pick:{pick.id}",
                 symbol,
                 name,
                 (LIST, TRACKING) if same else (LIST,),
-                signal,
+                levels,
                 entered=same and plan.status == "triggered",
+                ai=True,
+                no_chase=display["entry"].get("high"),
+                corporate=corporate_action_after(
+                    db, pick.instrument_id, reading.list_date, today
+                ),
             )
             if same:
-                listed.add(signal.id)
+                listed.add(pick.id)
             if made is not None:
                 tracks.append(made)
     for plan in plans:
-        if plan.signal_id in listed:
+        if plan.ai_list_pick_id is not None and plan.ai_list_pick_id in listed:
             continue
         if plan.earliest_execution_date and plan.earliest_execution_date > today:
             continue
         symbol, name = instrument(plan.instrument_id)
+        ai = plan.source_kind == "ai_list"
         made = track(
             f"plan:{plan.id}",
             symbol,
@@ -608,6 +768,10 @@ def read_tracks(db, today: date, before: datetime) -> list[Track]:
             (TRACKING,),
             plan,
             entered=plan.status == "triggered",
+            ai=ai,
+            # Only an ai_list plan's basis is checked; a rule signal's plan as before.
+            corporate=ai
+            and corporate_action_after(db, plan.instrument_id, plan.plan_date, today),
         )
         if made is not None:
             tracks.append(made)
@@ -1080,6 +1244,7 @@ class Run:
                 f" sources={'+'.join(item.sources)} type={item.entry_type}"
                 f" entry={_entry(item)} stop={item.invalid} target_1={item.target_1}"
                 f" target_2={item.target_2} entered={'yes' if item.entered else 'no'}"
+                + (f" ai=yes no_chase={item.no_chase}" if item.ai else "")
             )
         if not tracks:
             return 0, f"status={SKIPPED} reason=no_targets"
@@ -1087,6 +1252,20 @@ class Run:
         if not self.args.dry_run:
             records = _records(self.events)
             self.sent, saved = _sent_of(records), _levels_of(records)
+        # A corporate action since the levels' date (#1148 Q2 A): one notice, not watched.
+        for item in [item for item in tracks if item.corporate]:
+            self.log(
+                f"--- skipped key={item.key} symbol={item.symbol} reason=corporate_action"
+            )
+            self.deliver(
+                item.key,
+                item.symbol,
+                CORPORATE_ACTION,
+                pick_notice(item, CORPORATE_ACTION),
+            )
+        tracks = [item for item in tracks if not item.corporate]
+        if not tracks:
+            return 0, f"status={SKIPPED} reason=no_targets"
         states = {
             item.key: resumed(item, self.sent.get(item.key, []), saved.get(item.key))
             for item in tracks
@@ -1251,7 +1430,26 @@ class Run:
     def _judge(
         self, watched: Track, states: dict[str, State], quote, polled: datetime
     ) -> None:
-        events, states[watched.key] = judge(watched, states[watched.key], quote)
+        state = states[watched.key]
+        if needs_open_check(watched, state):
+            if not state.done and not quote.is_trial and _price(quote.open):
+                state.checked = True
+                reason = open_check(watched, quote)
+                if reason is not None:
+                    # 今日不適用: one message with the reason, nothing more today.
+                    state.done = True
+                    self.log(
+                        f"--- open_check key={watched.key} symbol={watched.symbol}"
+                        f" applicable=no reason={reason}"
+                    )
+                    self.deliver(
+                        watched.key,
+                        watched.symbol,
+                        NOT_APPLICABLE,
+                        pick_notice(watched, NOT_APPLICABLE, reason),
+                    )
+                    return
+        events, states[watched.key] = judge(watched, state, quote)
         for event in events:
             self.deliver(
                 watched.key,

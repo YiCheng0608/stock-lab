@@ -117,3 +117,12 @@ export function detailResponse(): TrackingPlanDetail {
     meta: meta(),
   }
 }
+
+// A plan from the AI list (Issue 1148): no signal, its pick and list dates; the levels on the list date's basis.
+export const aiListPlan = (overrides: Partial<TrackingPlan> = {}) => plan({
+  id: 21, source_kind: 'ai_list', signal_id: null, daily_candidate_id: null, ai_list_pick_id: 101, strategy: 'breakout',
+  versions: { strategy_version_id: null, formula_version: 'ai_list_v1', score_version: null, tracking_version: 'plan_tracking_v2' },
+  ai_list: { pick_id: 101, rank: 1, session_date: '2026-11-27', list_date: '2026-11-26', valid_until: '2026-12-02', mark: 'AI 推論，未經驗證' },
+  plan_date: '2026-11-26',
+  ...overrides,
+})

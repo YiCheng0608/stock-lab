@@ -167,7 +167,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 盤中報價
 
-這一節記盤中即時通知用的報價來源。通知是今日名單與我的追蹤的股票觸及規則價位時傳 Telegram。查證與實測在 2026-11-15～16 做（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)）。使用者 2026-11-16 選富果行情 API 的免費方案（[#1 6909629060](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6909629060)、[#756 決定 6909643332](https://github.com/YiCheng0608/stock-lab/issues/756#issuecomment-6909643332)）。實作是 [#801](https://github.com/YiCheng0608/stock-lab/issues/801)：scheduler 的 `intraday` 工作（[`backend/worker/intraday.py`](../backend/worker/intraday.py)、adapter [`backend/worker/fugle.py`](../backend/worker/fugle.py)，排程與規則見 [SCHEDULING](ops/SCHEDULING.md#scheduler-容器的排程serve) 的 intraday 一節）；只有它讀盤中報價，collector 與 daily 都不讀，也不寫 DB。
+這一節記盤中即時通知用的報價來源。通知是今日名單與我的追蹤的股票觸及頁面上的價位（AI 名單是 AI 價位、我的追蹤是計畫保存的價位，[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）時傳 Telegram。查證與實測在 2026-11-15～16 做（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)）。使用者 2026-11-16 選富果行情 API 的免費方案（[#1 6909629060](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6909629060)、[#756 決定 6909643332](https://github.com/YiCheng0608/stock-lab/issues/756#issuecomment-6909643332)）。實作是 [#801](https://github.com/YiCheng0608/stock-lab/issues/801)：scheduler 的 `intraday` 工作（[`backend/worker/intraday.py`](../backend/worker/intraday.py)、adapter [`backend/worker/fugle.py`](../backend/worker/fugle.py)，排程與規則見 [SCHEDULING](ops/SCHEDULING.md#scheduler-容器的排程serve) 的 intraday 一節）；只有它讀盤中報價，collector 與 daily 都不讀，也不寫 DB。
 
 ### 採用：富果行情 API 基本用戶
 
@@ -182,7 +182,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
   - 要遵守[臺灣證券交易所交易資訊使用管理辦法](https://www.twse.com.tw/downloads/zh/products/regulation_use.pdf)，不得轉接、出售或轉讓交易資訊，也不得傳送給第三人。
   - 該辦法第三條第六款：「市場交易時間中所傳送之交易資訊為即時資訊，較即時資訊延遲二十分鐘以上之交易資訊為延遲資訊」。
   - 第二十七條：「資訊用戶不得將本公司交易資訊出租、出售或轉讓他人，或以任何方式再轉接他處」。
-  - 所以通知只傳給使用者本人，只寫規則價位與觸及時的成交價與時間，不轉傳、不公開。
+  - 所以通知只傳給使用者本人，只寫頁面上的價位（AI 名單是 AI 價位、我的追蹤是計畫保存的價位）與觸及時的成交價與時間，不轉傳、不公開。09:00 開盤後檢查的訊息只寫代號、名稱與原因，不寫富果的開盤價；判斷用的開盤價不寫進 DB（頁面的「今日不適用」用當晚的官方日 K，[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）。
 - **讀的欄位**：
   - `highPrice`／`lowPrice`：開盤以來的最高最低，用來判斷觸及。
   - `lastTrade.price`／`lastTrade.time`：訊息附的成交價與時間。
