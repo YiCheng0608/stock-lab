@@ -4236,7 +4236,7 @@ AI_BLOCK = (
     "1 9100 示範一 突破 · 技術面＞消息 · 把握中\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
     "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同\n"
-    "根據收盤創新高，推論突破\n"
+    "根據收盤創新高，推論突破\n加入追蹤\n"
     "2 9204 示範生技 題材發酵 · 族群 · 把握低\n價位未通過核對，未顯示\n根據族群轉強，推論題材發酵\n"
     "規則名單（背景計算，對答案用的基準） 2 檔\n"
 )
@@ -4256,7 +4256,10 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
     run = _t30_run(tmp_path)
     result = page_checks.t30(run)
     assert "`AI 推論，未經驗證` 1 行" in result and "badge `10/16 的名單`" in result
-    assert "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔）" in result
+    assert (
+        "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔；`加入追蹤` 1、`已在追蹤` 0）"
+        in result
+    )
     # T8 still counts one badge per candidate note: the block's is T30's.
     assert "`AI 推論` 2 行" in page_checks.t8(run)
     # The list's rank rows are not counted again (T7).
@@ -4292,6 +4295,13 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
                 "價位未通過核對，未顯示\n", "價位未通過核對，未顯示\n進場 站上 50.00\n"
             ),
             "9204 示範生技 沒有通過核對或已過期卻有價位",
+        ),
+        (AI_BLOCK.replace("加入追蹤\n", "", 1), "9100 示範一 的追蹤按鈕是 []"),
+        (
+            AI_BLOCK.replace(
+                "價位未通過核對，未顯示\n", "價位未通過核對，未顯示\n加入追蹤\n"
+            ),
+            "9204 示範生技 沒有價位卻有",
         ),
         (
             AI_BLOCK.replace(
