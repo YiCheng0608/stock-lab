@@ -425,6 +425,11 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 - **寫法**：一個自然月一個 transaction，只補 NULL；中斷後重跑就是續跑，第二次 `written` 是 0。`--from`、`--to`（`YYYY-MM-DD`）不給時是 `twse`、`tpex` 日線的最早到最新一天。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 - **前提**：研究 DB 先以含 0045 的 image 跑 `init-db`（加一欄、不重寫表）。開跑前看 `docker ps`，沒有其他寫研究 DB 的容器。
+- **實測**（2026-11-30，`v1.2.84`，研究 DB 22.9 GB、在 `0052`，[#1094 回報](https://github.com/YiCheng0608/stock-lab/issues/1094)）：
+  - 2004-02-11～2026-11-13 共 274 個月，`success`，`written` 8,650,341（上市 5,160,976、上櫃 3,489,365，每年根數等於 [#1093 的覆蓋表](https://github.com/YiCheng0608/stock-lab/issues/1093#issuecomment-7210725240)），`not_written` 是空的。
+  - raw 從研究 volume 讀 9,382 份、從 `/prod/raw` 讀 1,028 份（2024-09-30 起的 514 天 × 2 市場）。
+  - **耗時** 2,341 秒（約 39 分鐘）。開頭約 94 秒沒有進度行，之後 2004 年每月約 1.5 秒，2013 年起每月 10～18 秒。
+  - **記憶體**：`docker stats` 看到的用量最多約 114 MiB。cgroup 的 `memory.peak` 是 1 GiB，等於 `--memory 1g` 的上限，但這個數含讀 DB 的檔案快取；容器沒有被 OOM 殺掉。這次用 `--memory 1g --memory-swap 1g --oom-score-adj 1000` 跑。
 
 ```bash
 # 換值：IMG＝含 #1094 的 backend image
