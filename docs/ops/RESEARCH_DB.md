@@ -425,6 +425,11 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 - **寫法**：一個自然月一個 transaction，只補 NULL；中斷後重跑就是續跑，第二次 `written` 是 0。`--from`、`--to`（`YYYY-MM-DD`）不給時是 `twse`、`tpex` 日線的最早到最新一天。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 - **前提**：研究 DB 先以含 0045 的 image 跑 `init-db`（加一欄、不重寫表）。開跑前看 `docker ps`，沒有其他寫研究 DB 的容器。
+- **實測**（2026-11-30，`v1.2.84`，研究 DB 22.9 GB、在 `0052`，[#1094 回報](https://github.com/YiCheng0608/stock-lab/issues/1094)）：
+  - 2004-02-11～2026-11-13 共 274 個月，`success`，`written` 8,650,341（上市 5,160,976、上櫃 3,489,365，每年根數等於 [#1093 的覆蓋表](https://github.com/YiCheng0608/stock-lab/issues/1093#issuecomment-7210725240)），`not_written` 是空的。
+  - raw 從研究 volume 讀 9,382 份、從 `/prod/raw` 讀 1,028 份（2024-09-30 起的 514 天 × 2 市場）。
+  - **耗時** 2,341 秒（約 39 分鐘）。開頭約 94 秒沒有進度行，之後 2004 年每月約 1.5 秒，2013 年起每月 10～18 秒。
+  - **記憶體**：`docker stats` 看到的用量最多約 114 MiB。cgroup 的 `memory.peak` 是 1 GiB，等於 `--memory 1g` 的上限，但這個數含讀 DB 的檔案快取；容器沒有被 OOM 殺掉。這次用 `--memory 1g --memory-swap 1g --oom-score-adj 1000` 跑。
 
 ```bash
 # 換值：IMG＝含 #1094 的 backend image
@@ -702,7 +707,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 - **上櫃當沖 2014 年**是 5 欄版面，`sell_first_suspended` 是 NULL。
 - **當沖的修正**：官方在 T、T+1、T+2 日更新當沖量值，T+2 才定版；回補抓到的是定版值，比 T 日晚上真的看得到的值多了兩天的修正（量測見 #1089 的 AC-4）。
 - **稀疏**：2014-01-06～2016 上半年的當沖標的只有試辦的上市 150 檔、上櫃 50 檔；2008～2013 年有借券賣出的檔數很少。
-- **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start 2005-07-01 --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30）。`--coverage-only` 每次讀 `--coverage-years` 個日曆年（預設 5，`COVERAGE_YEARS`；0 一次讀完）：從 2005 年起一次讀完，在 `--memory 3g` 下載入 250 秒後被 OOM 殺掉（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7251740306)）。每段往前多讀到段內每檔股票的前 260 根日線（`COVERAGE_LOOKBACK_BARS`，最長的窗 `high_gap_240` 要 239 根），只數段內的日子，所以計數和一次讀完相同；`load_panel(…, end)` 讀到 `end` 為止，除權息也只到 `end`，價格是 `end` 當天的還原基準，只在同段內比的特徵不受影響。`coverage.json` 的 `segments` 記每段的範圍與 `read_from`。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
+- **研究工具**：`feature_evidence` 第 3 版起，`borrowed_sell_surge` 讀 `sbl_sell_shares`，`day_trade_ratio` 是 `day_trade_shares` ÷ 同日日線成交股數（`evidence_lib.LENDING_DAY_TRADE_FIELDS`，只有 `load_panel` 讀）；每年有值的列數用 `feature_evidence.py --coverage-only --start <窗首> --end <窗尾> --feature borrowed_sell_surge --feature day_trade_ratio` 量，不算報酬（不加 `--start` 起日是探索段的第一天 2024-09-30）。`--coverage-only` 一次讀完 `--start`～`--end`：從 2005 年起一次讀完，在 `--memory 3g` 下載入 250 秒後被 OOM 殺掉（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7251740306)）。長區間照[決定 7253523140](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7253523140)的窗分次跑，每窗約 3 年，往前多讀約兩個月（`--start` 是前一年的 11-01），每窗只取完整落在窗內的年。窗首前停牌超過兩個月的股票，窗內前幾天的 `borrowed_sell_surge` 可能比一次讀完少幾列。`load_panel(…, end)` 讀到 `end` 為止，除權息也只到 `end`，價格是 `end` 當天的還原基準，只在同窗內比的特徵不受影響。2026-11-30 在研究 DB 上分 7 窗跑兩個特徵，合計 9 分 20 秒，每窗峰值 RSS 0.47～0.92 GB（[#1089 回報](https://github.com/YiCheng0608/stock-lab/issues/1089#issuecomment-7270585552)）。`chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 兩欄仍是空值、不動。
 ## 內部人持股、設質與轉讓申報（#1133）
 
 研究 DB 的董事、監察人、經理人與持股 10% 以上大股東每月的持股（`insider_holdings_monthly`）、設質（`insider_pledges_monthly`），以及逐筆的轉讓事前申報（`insider_transfer_declarations`），讓「內部人賣股」「董監持股設質比率高」這類假設登記得了。端點、欄位、授權與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)，做法見 [#1129 決定](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233121423)。正式 DB 只有 0048 建的空表，不寫入。**姓名只存研究 DB**：不進 Git、不上畫面、不寫進 Issue、PR 與 `pr-assets`，舉例寫代號與身分。
@@ -757,7 +762,7 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 - **讀不到就留空**：
   - 上市的「累計」隨查詢期間變，不存，`cumulative_count` 一律 NULL。上櫃的照存。
   - 款次只讀括號裡的「第X款」；上櫃 2008 年以前的注意沒有款次，留 NULL。
-  - 撮合間隔與預收只從處置內容讀。預收認「收取全部」「收取…價金／款券」「收足…款券」（如上櫃 2008 年「應先收足款券始得辦理買賣」）與「預收」；「收足融資自備款或融券保證金」是信用交易的保證金，不算。上市 2013 年以前的處置內容空白，三欄都是 NULL。「收足五成款券」這類處置措施照原文存在 `measure`，不拿來推預收。處置內容寫了兩種間隔時，間隔留 NULL。
+  - 撮合間隔與預收只從處置內容讀。預收認「收取全部」「收取…價金／款券」「收足…款券／價金」（如上櫃 2008 年「應先收足款券始得辦理買賣」、2009～2012 年「應預先收足買進之價金或賣出之證券」）與「預收」；「收足融資自備款或融券保證金」是信用交易的保證金，不算。上市 2013 年以前的處置內容空白，三欄都是 NULL。「收足五成款券」這類處置措施照原文存在 `measure`，不拿來推預收。處置內容寫了兩種間隔時，間隔留 NULL。寫到預收或撮合間隔的句子（以「。」「；」與換行切句）都是「取消」時（只取消原本處置的上櫃公告），兩欄都留 NULL；取消句之外另有新處置句時，預收照新處置句讀，撮合間隔照上一句的規則（取消句與新處置句寫了不同間隔就留 NULL）。取消與新處置寫在同一句時，整句算取消、兩欄都留 NULL。上市的「如遭取消或採行變更交易方法」不算取消；其他取消說法（「如經取消」「若遭取消」、新處置句裡的「取消信用交易」）沒有涵蓋，會被當成取消（[#1167](https://github.com/YiCheng0608/stock-lab/issues/1167)）。
   - 認不得的版面、讀不懂的格子、回應的查詢期間不對、注意列或上櫃處置佔位列的日期在查詢期間外，那個月整月失敗，不寫任何列。處置資料列的公布日在查詢期間外不算錯（期間重疊查得到上個月公布的），只計入 `other_month`、留給它的月份寫。
 - **限制**：處置迄日是交易所最後的版本，可能是公布後才調整的（「開休市日變動則調整處置迄日」）。
 

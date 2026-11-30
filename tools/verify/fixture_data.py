@@ -2908,7 +2908,11 @@ INTENTIONALLY_EMPTY: dict[str, dict[str, str]] = {
         "execution_price": "同 execution_date",
     },
     "tracking_plans": {
-        "incomparable_reason": "結束的計畫都可比較；「無法比較」的文案由到期與已取消的計畫驗"
+        "incomparable_reason": "結束的計畫都可比較；「無法比較」的文案由到期與已取消的計畫驗",
+        "ai_list_pick_id": (
+            "假資料的計畫都從規則訊號建立；從 AI 名單加入的計畫（#1148）的卡片由前端"
+            " tracking.test、建立與模擬由後端 test_ai_list_plans 驗"
+        ),
     },
 }
 
@@ -2920,6 +2924,11 @@ OMITTED_TABLES: dict[str, str] = {
     "ai_list_scores": (
         "AI 名單對答案（#1147）只給月報（worker.cli ai-list-score-report），"
         "五頁不讀；由後端 test_ai_list_score 驗"
+    ),
+    "ai_list_open_checks": (
+        "開盤後檢查（#1148）頁面只讀今天（CI 的實際日期）的那列，假資料的日期固定，"
+        "寫了也不會顯示；「今日不適用」的文案由前端 today.test、判斷由後端"
+        " test_ai_list_open_check 驗"
     ),
     "alembic_version": "migration 自己寫入 head 版本，假資料不寫",
     "candidate_pool_items": "同 candidate_pool_runs",

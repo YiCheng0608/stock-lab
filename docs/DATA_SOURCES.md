@@ -167,7 +167,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 盤中報價
 
-這一節記盤中即時通知用的報價來源。通知是今日名單與我的追蹤的股票觸及規則價位時傳 Telegram。查證與實測在 2026-11-15～16 做（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)）。使用者 2026-11-16 選富果行情 API 的免費方案（[#1 6909629060](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6909629060)、[#756 決定 6909643332](https://github.com/YiCheng0608/stock-lab/issues/756#issuecomment-6909643332)）。實作是 [#801](https://github.com/YiCheng0608/stock-lab/issues/801)：scheduler 的 `intraday` 工作（[`backend/worker/intraday.py`](../backend/worker/intraday.py)、adapter [`backend/worker/fugle.py`](../backend/worker/fugle.py)，排程與規則見 [SCHEDULING](ops/SCHEDULING.md#scheduler-容器的排程serve) 的 intraday 一節）；只有它讀盤中報價，collector 與 daily 都不讀，也不寫 DB。
+這一節記盤中即時通知用的報價來源。通知是今日名單與我的追蹤的股票觸及頁面上的價位（AI 名單是 AI 價位、我的追蹤是計畫保存的價位，[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）時傳 Telegram。查證與實測在 2026-11-15～16 做（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)）。使用者 2026-11-16 選富果行情 API 的免費方案（[#1 6909629060](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6909629060)、[#756 決定 6909643332](https://github.com/YiCheng0608/stock-lab/issues/756#issuecomment-6909643332)）。實作是 [#801](https://github.com/YiCheng0608/stock-lab/issues/801)：scheduler 的 `intraday` 工作（[`backend/worker/intraday.py`](../backend/worker/intraday.py)、adapter [`backend/worker/fugle.py`](../backend/worker/fugle.py)，排程與規則見 [SCHEDULING](ops/SCHEDULING.md#scheduler-容器的排程serve) 的 intraday 一節）；只有它讀盤中報價，collector 與 daily 都不讀，也不寫 DB。
 
 ### 採用：富果行情 API 基本用戶
 
@@ -182,7 +182,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
   - 要遵守[臺灣證券交易所交易資訊使用管理辦法](https://www.twse.com.tw/downloads/zh/products/regulation_use.pdf)，不得轉接、出售或轉讓交易資訊，也不得傳送給第三人。
   - 該辦法第三條第六款：「市場交易時間中所傳送之交易資訊為即時資訊，較即時資訊延遲二十分鐘以上之交易資訊為延遲資訊」。
   - 第二十七條：「資訊用戶不得將本公司交易資訊出租、出售或轉讓他人，或以任何方式再轉接他處」。
-  - 所以通知只傳給使用者本人，只寫規則價位與觸及時的成交價與時間，不轉傳、不公開。
+  - 所以通知只傳給使用者本人，只寫頁面上的價位（AI 名單是 AI 價位、我的追蹤是計畫保存的價位）與觸及時的成交價與時間，不轉傳、不公開。09:00 開盤後檢查的訊息只寫代號、名稱與原因，不寫富果的開盤價；判斷用的開盤價不寫進 DB（頁面的「今日不適用」用當晚的官方日 K，[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）。
 - **讀的欄位**：
   - `highPrice`／`lowPrice`：開盤以來的最高最低，用來判斷觸及。
   - `lastTrade.price`／`lastTrade.time`：訊息附的成交價與時間。
@@ -352,7 +352,7 @@ UI 空白與合法零的顯示規則見 [UI 文案規格](UI_COPY_SPEC.md)。
 | 上櫃當日 OpenAPI `tpex_mainboard_daily_close_quotes` | — | `TransactionNumber` | 整數、無逗號 | `0` |
 
 - **讀法**：依欄名讀，不靠位置。上市 2004～2026 的抽樣日欄位都相同；上櫃 2020 年前後在「最後買價」「最後賣價」後面多了最後買量、賣量兩欄，`成交筆數` 的位置沒變。空白、`--`、非整數存 NULL，不補零（[`_trade_count_from_row`](../backend/worker/sources.py)：完整的非負整數，可有開頭 `+` 與正確的千分逗號；和[成交量](#日行情成交量整數規則)不同，`12.0` 也是 NULL）。指數、期貨、美股日線不寫。collect 讀哪一份表（當日 OpenAPI 或網站表），就讀那份表同一列的這一欄。抽樣的每一列，成交股數是 0 時筆數也是 0（反之亦然），筆數不大於股數。
-- **覆蓋**：研究 DB 上市 2004-02-11～2026-11-13 的 5,602 天、上櫃 2007-04-23 起的 4,808 天，每一根日線指向的 raw 都讀得出這一欄（含之後下市的股票）；2024-09-30 以後的 514 天，raw 在正式 volume（[#1093 回報](https://github.com/YiCheng0608/stock-lab/issues/1093#issuecomment-7210725240)）。上市 `STOCK_DAY_ALL` 與同一資料日的 `MI_INDEX` 逐檔相同，只差沒有成交的列（`""` 與 `0`）；上櫃 OpenAPI 與 `dailyQuotes` 還沒逐檔比。
+- **覆蓋**：研究 DB 上市 2004-02-11～2026-11-13 的 5,602 天、上櫃 2007-04-23 起的 4,808 天，每一根日線指向的 raw 都讀得出這一欄（含之後下市的股票）；2024-09-30 以後的 514 天，raw 在正式 volume（[#1093 回報](https://github.com/YiCheng0608/stock-lab/issues/1093#issuecomment-7210725240)）。2026-11-30 的 `trade-count reread` 補完這些日線：上市、上櫃的 `trade_count` 都沒有 NULL，筆數最小是 1，沒有大於成交股數的；研究 DB 沒有成交股數是 0 的上市櫃日線，所以 `0` 沒有出現。抽 2007-04-23、2014-06-03、2025-06-02 三天和 raw 逐列核對，0 差異（[#1094](https://github.com/YiCheng0608/stock-lab/issues/1094)）。上市 `STOCK_DAY_ALL` 與同一資料日的 `MI_INDEX` 逐檔相同，只差沒有成交的列（`""` 與 `0`）。上櫃 OpenAPI 與 `dailyQuotes` 比的是 2026-11-26：13,832 列逐列相同（[#1094 回報](https://github.com/YiCheng0608/stock-lab/issues/1094#issuecomment-7212393304)）。
 - **口徑**：上市表附註「本統計資訊含一般、零股、盤後定價、鉅額交易，不含拍賣、標購」，筆數和成交股數一樣含這些交易。上櫃的表沒有這句附註，但有沒有一般交易（收盤 `---`）而筆數大於 0 的列，所以也含零股等非一般交易。日線 parser 不收沒有收盤價的列，這種列的筆數不進 `market_bars`。
 - **限制**：
   - **2020-10-26 起有盤中零股**：零股成交大多變成盤中的小筆數，「平均每筆張數」在這天前後的口徑不同、不能直接比。不拆零股（要另抓零股端點）；用到這欄的假設登記時，自己寫明 2020-10-26 前後怎麼處理。
@@ -1091,10 +1091,9 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 撮合間隔讀不到的：有內文的處置裡，上櫃 50 列、上市 8 列。
     - 內文寫到撮合的有上櫃 28 列、上市 4 列，多半同時寫了兩種間隔（例如 5 分鐘與 20 分鐘），照規則留空。
     - 其餘（上櫃 22 列、上市 4 列）的內文沒有寫分盤撮合。
-  - **預收有 24 列讀錯**（上櫃，parser 由 [#1167](https://github.com/YiCheng0608/stock-lab/issues/1167) 修，[#1090 提問](https://github.com/YiCheng0608/stock-lab/issues/1090#issuecomment-7267439076)）：
-    - 19 列寫「應預先收足買進之價金或賣出之證券」（2009～2012），存成 False。
-    - 5 列是只取消原本處置的公告，存成 True，其中 2 列還存了撮合間隔。
-    - 修好之前，用預收的研究要先排除這 24 列。
+  - **預收讀錯的 24 列，parser 已修正**（上櫃，[#1167](https://github.com/YiCheng0608/stock-lab/issues/1167)，[#1090 提問](https://github.com/YiCheng0608/stock-lab/issues/1090#issuecomment-7267439076)）；研究 DB 待 `--reapply` 重讀，重讀前用預收的研究仍要先排除這 24 列：
+    - 19 列寫「應預先收足買進之價金或賣出之證券」（2009～2012），舊 parser 存成 False，現在讀成 True。
+    - 5 列是只取消原本處置的公告，舊 parser 存成 True（其中 2 列還存了撮合間隔），現在預收與撮合間隔都留 NULL：取消之後適用什麼，內文沒寫。取消舊的、同時改列新處置的公告（例如 8068 2012-05-03），預收照新處置讀；撮合間隔在取消句與新處置句都寫了時是兩個值，照規則留 NULL（例如 4907／5301 2013-04-02 的 60 與 30 分鐘）。
   - 融資融券名單的註記替代不了處置：2020 年普通股處置期間有 `O` 的，上市只有 74／187 則、上櫃 83／338 則，`O` 的股日有 97% 不在處置期間。重大訊息 `events` 只有公司自己發的回應，2020 年只涵蓋 22% 的注意股日，標題沒有款次，也沒有處置期間。
 
 ### 內部人持股、設質與轉讓申報

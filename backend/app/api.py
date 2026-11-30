@@ -154,7 +154,13 @@ from .tracking_plan_view import (
     plan_summary,
     tracking_meta,
 )
-from .tracking_plans import PlanRequestError, cancel_plan, create_plan, open_plan_ids
+from .tracking_plans import (
+    PlanRequestError,
+    cancel_plan,
+    create_plan,
+    create_plan_from_pick,
+    open_plan_ids,
+)
 
 
 router = APIRouter(prefix=API_PREFIX)
@@ -3835,8 +3841,20 @@ def _tracking_rows(db: Session, signal_key: str | None = None) -> list[dict[str,
 
 
 class PlanInput(BaseModel):
-    signal_id: StrictInt
+    """A rule signal (``signal_id``, optionally its candidate) or an AI list pick
+    (``ai_list_pick_id``, #1148): exactly one of the two."""
+
+    signal_id: StrictInt | None = None
     daily_candidate_id: StrictInt | None = None
+    ai_list_pick_id: StrictInt | None = None
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "PlanInput":
+        if (self.signal_id is None) == (self.ai_list_pick_id is None):
+            raise ValueError("give signal_id or ai_list_pick_id, not both")
+        if self.ai_list_pick_id is not None and self.daily_candidate_id is not None:
+            raise ValueError("daily_candidate_id goes with signal_id only")
+        return self
 
 
 def _plan_error(error: PlanRequestError) -> HTTPException:
@@ -3874,11 +3892,17 @@ def tracking(
 def add_tracking_plan(
     plan_input: PlanInput, db: Session = Depends(get_db)
 ) -> dict[str, Any]:
-    """Track a conditional signal of the stock's latest data date (idempotent)."""
+    """Track a conditional signal of the stock's latest data date, or an AI list
+    pick's checked levels (idempotent)."""
     try:
-        plan, created = create_plan(
-            db, plan_input.signal_id, daily_candidate_id=plan_input.daily_candidate_id
-        )
+        if plan_input.ai_list_pick_id is not None:
+            plan, created = create_plan_from_pick(db, plan_input.ai_list_pick_id)
+        else:
+            plan, created = create_plan(
+                db,
+                plan_input.signal_id,
+                daily_candidate_id=plan_input.daily_candidate_id,
+            )
     except PlanRequestError as error:
         db.rollback()
         raise _plan_error(error) from error

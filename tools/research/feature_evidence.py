@@ -815,132 +815,37 @@ def markdown(result: dict[str, Any], command: str) -> str:
     return "\n".join(lines)
 
 
-# --coverage-only reads the panel this many calendar years at a time (#1089: one
-# read from 2005 needs more than 3 GB); 0 reads it once.
-COVERAGE_YEARS = 5
-# Bars a segment's read reaches back per instrument before the segment's first
-# day: high_gap_240 (the longest window) needs 239; 20 spare for the bars
-# ``bar_exclusions.json`` keeps out of the panel.
-COVERAGE_LOOKBACK_BARS = 260
-
-
-def _coverage_segments(
-    db: Path, start: date, end: date | None, years: int
-) -> list[tuple[date, date | None, date]]:
-    """(first day, last day or None for the end, read from) of each read.
-
-    A segment's read starts at the earliest of the ``COVERAGE_LOOKBACK_BARS``-th
-    last bars before its first day of the instruments with a bar in it (or at
-    the instrument's first bar from ``start``), so every feature of every
-    counted day sees the bars a single read from ``start`` gives it.
-    """
-
-    if years <= 0:
-        return [(start, end, start)]
-    types = lib.research_report().BENCHMARK_TYPES
-    marks = ",".join("?" * len(types))
-    con = lib.connect_read_only(db)
-    try:
-        last = date.fromisoformat(
-            con.execute(
-                "select max(mb.trading_date) from market_bars mb "
-                "join instruments i on i.id = mb.instrument_id "
-                f"where i.instrument_type in ({marks})",
-                types,
-            ).fetchone()[0]
-        )
-        if end is not None:
-            last = min(last, end)
-        out = []
-        for year in range(start.year, last.year + 1, years):
-            first = max(start, date(year, 1, 1))
-            until = min(last, date(year + years - 1, 12, 31))
-            if first > until:
-                continue
-            read_from = first
-            if first > start:
-                inside = {
-                    row[0]
-                    for row in con.execute(
-                        "select distinct mb.instrument_id from market_bars mb "
-                        "join instruments i on i.id = mb.instrument_id "
-                        f"where i.instrument_type in ({marks}) "
-                        "and mb.trading_date between ? and ?",
-                        (*types, first.isoformat(), until.isoformat()),
-                    )
-                }
-                recent: dict[int, list[str]] = {}
-                for instrument_id, day in con.execute(
-                    "select mb.instrument_id, mb.trading_date from market_bars mb "
-                    "join instruments i on i.id = mb.instrument_id "
-                    f"where i.instrument_type in ({marks}) "
-                    "and mb.trading_date >= ? and mb.trading_date < ? "
-                    "order by mb.instrument_id, mb.trading_date",
-                    (*types, start.isoformat(), first.isoformat()),
-                ):
-                    if instrument_id not in inside:
-                        continue
-                    kept = recent.setdefault(instrument_id, [])
-                    kept.append(day)
-                    if len(kept) > COVERAGE_LOOKBACK_BARS:
-                        del kept[0]
-                if recent:
-                    read_from = min(
-                        read_from,
-                        min(date.fromisoformat(k[0]) for k in recent.values()),
-                    )
-            out.append(
-                (first, until if until < last or end is not None else None, read_from)
-            )
-        return out
-    finally:
-        con.close()
-
-
 def coverage(
     db: Path,
     start: date,
     end: date | None,
     raw_dir: Path,
     keys: list[str] | None = None,
-    years: int = COVERAGE_YEARS,
 ) -> dict[str, Any]:
     """Per year, the panel's bars and how many have each feature; no return read.
 
     For a backfill's acceptance (#1089): every bar of every stock／ipo of the
     panel from ``start`` on, not the liquid universe, and no forward return.
-    The panel is read ``years`` calendar years at a time (``_coverage_segments``);
-    the counts are those of one read from ``start``.
+    The panel is read only to ``end``: a long range is run in windows of a few
+    years, each from about two months before its first counted year (#1089).
     """
 
     chosen = [feature for feature in FEATURES if keys is None or feature[0] in keys]
+    panel = lib.load_panel(db, start, raw_dir, end)
     bars: Counter[int] = Counter()
     present: dict[str, Counter[int]] = {feature[0]: Counter() for feature in chosen}
-    segments = _coverage_segments(db, start, end, years)
-    for first, until, read_from in segments:
-        panel = lib.load_panel(db, read_from, raw_dir, until)
-        for item in panel.series.values():
-            for at, day in enumerate(item.dates):
-                if day < first or (until is not None and day > until):
-                    continue
-                bars[day.year] += 1
-                for name, *_rest, function in chosen:
-                    if function(item, at) is not None:
-                        present[name][day.year] += 1
-        del panel
+    for item in panel.series.values():
+        for at, day in enumerate(item.dates):
+            if day < start or (end is not None and day > end):
+                continue
+            bars[day.year] += 1
+            for name, *_rest, function in chosen:
+                if function(item, at) is not None:
+                    present[name][day.year] += 1
     return {
         "version": VERSION,
         "start": start.isoformat(),
         "end": end.isoformat() if end else None,
-        "years_per_read": years,
-        "segments": [
-            {
-                "start": first.isoformat(),
-                "end": until.isoformat() if until else None,
-                "read_from": read_from.isoformat(),
-            }
-            for first, until, read_from in segments
-        ],
         "years": {
             str(year): {
                 "bars": bars[year],
@@ -958,11 +863,6 @@ def coverage_markdown(result: dict[str, Any], command: str) -> str:
         "",
         f"- 命令：`{command}`",
         "- 每年 panel 的日線列數（stock／ipo，含下市），與各特徵有值的列數；不算報酬。",
-        "- 分段讀："
-        + "、".join(
-            f"{part['start']}～{part['end'] or '最後'}（從 {part['read_from']} 讀）"
-            for part in result.get("segments", [])
-        ),
         "",
         "| 年 | 日線 | " + " | ".join(f"`{name}`" for name in names) + " |",
         "| --- | --- | " + " | ".join("---" for _ in names) + " |",
@@ -998,12 +898,6 @@ def _parser() -> argparse.ArgumentParser:
         choices=[feature[0] for feature in FEATURES],
         help="--coverage-only 只量這個特徵（可重複）；預設全部",
     )
-    parser.add_argument(
-        "--coverage-years",
-        type=int,
-        default=None,
-        help=f"--coverage-only 每次讀幾個日曆年（預設 {COVERAGE_YEARS}；0 一次讀完）",
-    )
     return parser
 
 
@@ -1026,10 +920,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     command = "python tools/research/feature_evidence.py " + " ".join(argv)
     if args.coverage_only:
-        years = COVERAGE_YEARS if args.coverage_years is None else args.coverage_years
-        counted = coverage(
-            db, args.start, args.end, out / RAW_DIR_NAME, args.feature, years
-        )
+        counted = coverage(db, args.start, args.end, out / RAW_DIR_NAME, args.feature)
         counted["command"] = command
         (out / "coverage.json").write_text(
             json.dumps(counted, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1041,8 +932,6 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.feature:
         parser.error("--feature only goes with --coverage-only")
-    if args.coverage_years is not None:
-        parser.error("--coverage-years only goes with --coverage-only")
     result = build(
         db,
         args.start,

@@ -62,6 +62,7 @@ from .pipeline import analyze, backtest, collect, evaluate, run_daily
 from .plan_tracking import run_plan_tracking
 from .premarket_score import run_premarket_score
 from . import premarket_score_report
+from .ai_list_open_check import run_ai_list_open_check
 from .ai_list_score import run_ai_list_score
 from . import ai_list_score_report
 from .quarterly_fundamentals import DEFAULT_QUARTERS as FUNDAMENTAL_DEFAULT_QUARTERS
@@ -444,6 +445,20 @@ def main() -> None:
         "--dry-run",
         action="store_true",
         help="只算、印出各列的 outcome，不寫 DB",
+    )
+    open_check_parser = subparsers.add_parser(
+        "ai-list-open-check",
+        help="AI 名單開盤後檢查（#1148，daily 的 ai_list_open_check 步驟）：用 --date 那天的官方日 K 判頁面那份名單的「今日不適用」，寫進 ai_list_open_checks；已存的不重寫",
+    )
+    open_check_parser.add_argument(
+        "--date",
+        dest="run_date",
+        help="YYYY-MM-DD 檢查的交易日；未指定使用 DB 最新日線日",
+    )
+    open_check_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只算、印出各檔的結果，不寫 DB",
     )
     ai_report_parser = subparsers.add_parser(
         "ai-list-score-report",
@@ -1404,6 +1419,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_premarket_score(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "ai-list-score":
         result = run_ai_list_score(parse_date(args.run_date), dry_run=args.dry_run)
+    elif args.command == "ai-list-open-check":
+        result = run_ai_list_open_check(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "strategy-levels":
         result = run_strategy_levels(parse_date(args.run_date))
     elif args.command == "action-tiers":

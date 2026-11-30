@@ -51,6 +51,10 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "margin_data_as_of": "DATETIME",
         "margin_collected_at": "DATETIME",
     },
+    "tracking_plans": {
+        # 0054: the AI list pick an ai_list plan copies (Issue #1148).
+        "ai_list_pick_id": "INTEGER REFERENCES ai_list_picks(id)",
+    },
     "group_daily_scores": {
         "relative_return_1d": "FLOAT",
         "relative_return_5d": "FLOAT",
@@ -167,6 +171,57 @@ def _rebuild_instruments_if_needed(connection) -> None:
 
 def _rebuild_signal_settlements_if_needed(connection) -> None:
     rebuild_settlement_identity(connection)
+
+
+_PLANS_SCRATCH = "tracking_plans__ai_list_rebuild"
+
+
+def _rebuild_tracking_plans_if_needed(connection) -> None:
+    """0054 (#1148) without Alembic: ``tracking_plans.signal_id`` nullable.
+
+    SQLite drops NOT NULL only by rebuilding the table: the model's definition
+    is made under a scratch name, every row is copied unchanged (the columns
+    both have; ``ai_list_pick_id`` was added above, so the copy keeps it), the
+    old table is dropped and the scratch one renamed, then the model's indexes
+    (with ``uq_tracking_plan_open_signal``'s ``WHERE``) are made again.  The
+    caller runs it with foreign keys off, as the other rebuilds here.
+    """
+
+    from sqlalchemy.schema import CreateTable
+
+    from .db import Base
+
+    if connection.dialect.name != "sqlite":
+        return
+    if not inspect(connection).has_table("tracking_plans"):
+        return
+    info = connection.exec_driver_sql('PRAGMA table_info("tracking_plans")').all()
+    signal = next((row for row in info if row[1] == "signal_id"), None)
+    model = Base.metadata.tables["tracking_plans"]
+    if signal is None or not signal[3]:
+        # Rebuilt already (or made by create_all): only a missing index is made.
+        for index in model.indexes:
+            index.create(connection, checkfirst=True)
+        return
+    ddl = str(CreateTable(model).compile(dialect=connection.dialect)).strip()
+    prefix = "CREATE TABLE tracking_plans ("
+    if not ddl.startswith(prefix):
+        raise RuntimeError("cannot rebuild tracking_plans: unexpected model DDL")
+    connection.exec_driver_sql(
+        f'CREATE TABLE "{_PLANS_SCRATCH}" (' + ddl[len(prefix) :]
+    )
+    names = [row[1] for row in info if row[1] in model.columns]
+    columns = ", ".join(f'"{name}"' for name in names)
+    connection.exec_driver_sql(
+        f'INSERT INTO "{_PLANS_SCRATCH}" ({columns}) '
+        f'SELECT {columns} FROM "tracking_plans"'
+    )
+    connection.exec_driver_sql('DROP TABLE "tracking_plans"')
+    connection.exec_driver_sql(
+        f'ALTER TABLE "{_PLANS_SCRATCH}" RENAME TO "tracking_plans"'
+    )
+    for index in model.indexes:
+        index.create(connection)
 
 
 STRATEGY_FORMULA_REVISION = "0009_strategy_formula_version"
@@ -503,6 +558,7 @@ def _fallback_upgrade_on_connection(connection) -> None:
     _rebuild_instruments_if_needed(connection)
     _ensure_request_key_index(connection)
     _rebuild_signal_settlements_if_needed(connection)
+    _rebuild_tracking_plans_if_needed(connection)
     ensure_portfolio_share_integer(connection)
     ensure_strategy_formula_version(connection)
     if inspect(connection).has_table("news_items"):
@@ -998,6 +1054,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0052_index_constituent_changes', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0054 makes tracking_plans.signal_id nullable and adds ai_list_pick_id
+    # (rebuilt above), and adds ai_list_open_checks, made by create_all (#1148).
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0054_ai_list_plans', CURRENT_TIMESTAMP)"
         )
     )
 

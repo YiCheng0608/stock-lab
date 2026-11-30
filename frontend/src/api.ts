@@ -37,6 +37,7 @@ import type {
   Signal,
   StrategyRow,
   SignalTrackingResponse,
+  AddPlanPayload,
   AddPlanResponse,
   TrackingPlanDetail,
   TrackingPlansResponse,
@@ -157,7 +158,7 @@ export const getEvents = (params: PageParams & { event_type?: string; exchange?:
 export const getTrackingPlans = (params: { status?: 'open' | 'closed' | 'all'; page?: number; page_size?: number } = {}) =>
   get<TrackingPlansResponse>(`/tracking${queryString(params)}`)
 export const getTrackingPlan = (planId: number) => get<TrackingPlanDetail>(`/tracking/plans/${planId}`)
-export const addTrackingPlan = (payload: { signal_id: number; daily_candidate_id?: number }) =>
+export const addTrackingPlan = (payload: AddPlanPayload) =>
   post<AddPlanResponse>('/tracking', payload)
 export const cancelTrackingPlan = (planId: number) =>
   post<{ plan: AddPlanResponse['plan'] }>(`/tracking/plans/${planId}/cancel`, {})

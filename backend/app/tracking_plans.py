@@ -5,6 +5,11 @@ only be made from the latest data date of its stock: a signal of an earlier
 date would start tracking on sessions that are already known.  The daily
 ``plan_tracking`` step (worker.plan_tracking) updates the plan afterwards.
 
+A plan can also copy one AI list pick's checked levels (``create_plan_from_pick``,
+``source_kind=ai_list``, no signal; #1148, #1142 3/4 Q3-7 A): its plan date is the
+stock's latest stored bar, so the tracking starts at the next session and never
+looks back at known sessions.
+
 These functions flush but never commit; the caller owns the transaction.
 The API and the daily step write a plan from different connections, so each
 write is conditional on the status it was decided from (``claim_plan``): a
@@ -13,7 +18,7 @@ change committed in between is never overwritten.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -25,7 +30,15 @@ from .domain import (
     PLAN_TRACKING_VERSION,
     validate_signal_levels,
 )
-from .models import DailyCandidate, MarketBar, Signal, StrategyVersion, TrackingPlan
+from .models import (
+    AiListPick,
+    AiListReading,
+    DailyCandidate,
+    MarketBar,
+    Signal,
+    StrategyVersion,
+    TrackingPlan,
+)
 from .tracking import TRACKING_WINDOW_SESSIONS
 
 
@@ -182,6 +195,121 @@ def create_plan(
         # Another request created the signal's plan first.
         nested.rollback()
         existing = open_plan_for_signal(db, signal.id)
+        if existing is None:
+            raise
+        return existing, False
+    return plan, True
+
+
+AI_LIST_SOURCE = "ai_list"
+
+
+def open_plan_for_pick(db: Session, pick_id: int) -> TrackingPlan | None:
+    """The AI list pick's plan that is not cancelled (``uq_tracking_plan_open_ai_pick``)."""
+
+    return db.scalar(
+        select(TrackingPlan).where(
+            TrackingPlan.ai_list_pick_id == pick_id,
+            TrackingPlan.cancelled_at.is_(None),
+        )
+    )
+
+
+def _next_trading_day(db: Session, day: date) -> date:
+    """The first day after DAY the stored calendar does not mark closed, as
+    ``worker.ai_list_reading.valid_until`` counts the pick's sessions."""
+
+    from worker.notify import is_trading_day
+
+    cursor = day + timedelta(days=1)
+    while not is_trading_day(db, cursor):
+        cursor += timedelta(days=1)
+    return cursor
+
+
+def create_plan_from_pick(
+    db: Session, pick_id: int, *, now: datetime | None = None
+) -> tuple[TrackingPlan, bool]:
+    """Return ``(plan, created)`` of an AI list pick; an open plan of it is reused.
+
+    The plan copies the pick's checked levels (``display_levels_json``, on the
+    list date's basis).  Its plan date is the stock's latest stored bar (the list
+    date or later) and the tracking starts at the next trading day.  Refuses
+    (PlanRequestError) a missing pick (``pick_not_found``), levels that did not
+    pass the checks (``levels_not_checked``), a pick whose last valid day is
+    before that next trading day (``list_expired``), and a stored corporate action
+    after the list date up to the plan date (``corporate_action_since_list``: the
+    levels are on another basis than the plan date's).
+    """
+
+    from .ai_list import corporate_action_after
+    from .ai_list_score import levels_passed
+
+    pick = db.get(AiListPick, pick_id)
+    if pick is None:
+        raise PlanRequestError("pick_not_found", 404)
+    existing = open_plan_for_pick(db, pick.id)
+    if existing is not None:
+        return existing, False
+    display = pick.display_levels_json
+    if not levels_passed(display):
+        raise PlanRequestError("levels_not_checked", 422)
+    reading = db.get(AiListReading, pick.reading_id)
+    latest_bar_date = db.scalar(
+        select(func.max(MarketBar.trading_date)).where(
+            MarketBar.instrument_id == pick.instrument_id
+        )
+    )
+    plan_date = max(latest_bar_date or reading.list_date, reading.list_date)
+    earliest = _next_trading_day(db, plan_date)
+    if pick.valid_until is not None and earliest > pick.valid_until:
+        raise PlanRequestError("list_expired", 409)
+    if corporate_action_after(db, pick.instrument_id, reading.list_date, plan_date):
+        raise PlanRequestError("corporate_action_since_list", 409)
+    entry = display["entry"]
+    breakout = entry["type"] == "breakout"
+    low, high = float(entry["low"]), float(entry["high"])
+    created_at = now or utcnow()
+    plan = TrackingPlan(
+        instrument_id=pick.instrument_id,
+        signal_id=None,
+        ai_list_pick_id=pick.id,
+        daily_candidate_id=None,
+        source_kind=AI_LIST_SOURCE,
+        strategy=pick.setup,
+        strategy_version_id=None,
+        formula_version=pick.prompt_version,
+        score_version=None,
+        tracking_version=PLAN_TRACKING_VERSION,
+        plan_date=plan_date,
+        earliest_execution_date=earliest,
+        entry_type=entry["type"],
+        # The RR's entry, as the AI list's: a breakout's lower bound, a pullback's midpoint.
+        reference_entry=low if breakout else round((low + high) / 2, 4),
+        pullback_low=None if breakout else low,
+        pullback_high=None if breakout else high,
+        breakout_price=low if breakout else None,
+        invalid_price=float(display["stop"]),
+        target_1=float(display["target_1"]),
+        target_2=float(display["target_2"])
+        if display.get("target_2") is not None
+        else None,
+        window_sessions=TRACKING_WINDOW_SESSIONS,
+        status="pending",
+        status_reason="awaiting_entry",
+        sessions_observed=0,
+        data_quality="complete",
+        created_at=created_at,
+        updated_at=created_at,
+    )
+    nested = db.begin_nested()
+    db.add(plan)
+    try:
+        nested.commit()
+    except IntegrityError:
+        # Another request created the pick's plan first.
+        nested.rollback()
+        existing = open_plan_for_pick(db, pick.id)
         if existing is None:
             raise
         return existing, False

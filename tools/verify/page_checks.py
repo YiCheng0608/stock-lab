@@ -1454,13 +1454,20 @@ def t12(run: Run) -> str:
 ADD_PLAN, TRACKED_PLAN = "加入追蹤", "已在追蹤"  # frontend/src/tracking/tracking.ts
 
 
-# One button or link per card, counted on the same cards as T7 (#253).
+# One button or link per card, counted on the same cards as T7 (#253). The AI list's own buttons
+# (#1148) are T30's: the lines from its title to the rule list's summary are not counted.
 @check("today", "T13", after=("T7",))
 def t13(run: Run) -> str:
     text, payload = run.text(TODAY), candidates(run)
     items = payload.get("items") or []
-    add = text.count(lambda line: line == ADD_PLAN)
-    tracked = text.count(lambda line: line == TRACKED_PLAN)
+    start, end = ai_list_section(text)
+    outside = [
+        line
+        for n, line in enumerate(text.lines)
+        if not (start >= 0 and start <= n < (end if end > start else len(text.lines)))
+    ]
+    add = sum(1 for line in outside if line == ADD_PLAN)
+    tracked = sum(1 for line in outside if line == TRACKED_PLAN)
     if payload.get("status") == "not_computed" or not items:
         expect(
             add + tracked == 0,
@@ -2977,15 +2984,32 @@ def t30(run: Run) -> str:
             and pick["corporate_action_text"] not in block
         ):
             problems.append(f"{name} 缺除權息警示 `{pick['corporate_action_text']}`")
+        # #1148: 今日不適用 after the evening's check, and one 加入追蹤／已在追蹤 per pick with levels.
+        check_text = (pick.get("open_check") or {}).get("text")
+        if pick.get("levels") and check_text and check_text not in block:
+            problems.append(f"{name} 缺 `{check_text}`")
+        buttons = [line for line in block if line in (ADD_PLAN, TRACKED_PLAN)]
+        if pick.get("levels"):
+            want_button = TRACKED_PLAN if pick.get("open_plan_id") else ADD_PLAN
+            if buttons != [want_button]:
+                problems.append(
+                    f"{name} 的追蹤按鈕是 {buttons}，預期 [`{want_button}`]"
+                )
+        elif buttons:
+            problems.append(f"{name} 沒有價位卻有 {buttons}")
     order = [n for n in at if n >= 0]
     expect(order == sorted(order), f"名次順序 {heads} 與 API 不同")
     expect(not problems, "；".join(problems))
     shown = sum(1 for pick in picks if pick.get("levels"))
     corporate = sum(1 for pick in picks if pick.get("corporate_action_text"))
+    tracked = sum(
+        1 for pick in picks if pick.get("levels") and pick.get("open_plan_id")
+    )
     return (
         f"`{head}`、`{AI_LIST_MARK}` 1 行{f'、badge `{badge}`' if badge else ''}"
         f"{'、失敗句' if failure else ''}；{len(picks)} 檔依名次（{shown} 檔有價位、"
-        f"{len(picks) - shown} 檔寫原因；除權息警示 {corporate} 檔）"
+        f"{len(picks) - shown} 檔寫原因；除權息警示 {corporate} 檔；"
+        f"`{ADD_PLAN}` {shown - tracked}、`{TRACKED_PLAN}` {tracked}）"
     )
 
 
