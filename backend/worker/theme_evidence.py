@@ -44,6 +44,7 @@ from app.theme_table import (
     split_instrument,
 )
 
+from .sources import official_tls_verify
 from .themes import THEME_MEMBER_TYPES
 
 USER_AGENT = "taiwan-stock-research/0.1"
@@ -149,6 +150,7 @@ class PageStore:
             headers={"User-Agent": USER_AGENT},
             timeout=FETCH_TIMEOUT_SECONDS,
             follow_redirects=True,
+            verify=official_tls_verify(url),
         )
         try:
             response = client.get(url)

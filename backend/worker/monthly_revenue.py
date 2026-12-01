@@ -55,8 +55,10 @@ from worker.sources import (
     capture_payload,
     month_end,
     monthly_revenue_warning,
+    official_tls_verify,
     parse_number,
     parse_roc_date,
+    transport_failure_detail,
 )
 
 PAGE_URL = (
@@ -696,7 +698,12 @@ def fetch_page(
         _throttle_official_host(url)
         try:
             if attempt_seconds is None:
-                response = httpx.get(url, timeout=timeout_seconds, headers=headers)
+                response = httpx.get(
+                    url,
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
+                )
             else:
                 response = bounded_http.request(
                     "GET",
@@ -710,6 +717,7 @@ def fetch_page(
             if attempt + 1 >= attempts:
                 raise OfficialDataError(
                     f"official endpoint transport retry exhausted: {url}"
+                    f" ({transport_failure_detail(exc)})"
                 ) from exc
             bounded_http.retry_wait(
                 url, RETRY_DELAYS_SECONDS[attempt], deadline, exc, time.sleep

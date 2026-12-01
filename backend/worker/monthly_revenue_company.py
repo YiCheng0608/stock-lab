@@ -62,6 +62,7 @@ from worker.sources import (
     _throttle_official_host,
     capture_payload,
     month_end,
+    official_tls_verify,
     parse_number,
     raw_file_state,
 )
@@ -619,6 +620,7 @@ def fetch_company_page(form: dict[str, str], *, timeout_seconds: float = 60.0) -
             data=form,
             timeout=timeout_seconds,
             headers={"User-Agent": "taiwan-stock-research/0.1"},
+            verify=official_tls_verify(ENDPOINT),
         )
     except httpx.TransportError as exc:
         raise OfficialDataError(f"official endpoint failed: {exc}") from exc

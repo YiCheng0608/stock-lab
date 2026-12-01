@@ -90,6 +90,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
   - 上櫃外資持股 `insti/qfii`（[#1117](https://github.com/YiCheng0608/stock-lab/issues/1117)）登錄在 data.gov.tw：[20214 上櫃僑外資及陸資持股比例排行表](https://data.gov.tw/dataset/20214)（`A45020000D-000370`，政府資料開放授權條款第1版、免費、每日更新；下載網址是舊版 CSV `web/stock/3insti/qfii/qfii_result.php?l=zh-tw&o=data`，`resourceRequestParameters` 空白），OpenAPI 對應 `tpex_3insti_qfii`（沒有日期參數）。2026-11-28 以 `https://data.gov.tw/api/v2/rest/dataset/20214` 查。這個舊版 CSV 加 `d=107/07/02` 回得出 2018-07-02 的全表（和 JSON 同日同列數，1 個請求），是下一點的例外；回補仍用 JSON 端點（有日期可核對），不換端點。
   - 限制：OpenAPI 與 data.gov.tw 的下載都只有最新一天、不能指定日期。所以漏日補抓、回補與除權息回補，沒有開放授權的替代來源。
   - 決定（[#555](https://github.com/YiCheng0608/stock-lab/issues/555#issuecomment-6720477492)，2026-11-08）：當天的日行情、法人、融資改抓 OpenAPI，collector 的切換另開任務，切換前 daily 仍讀網站端點；catchup、`backfill`、`corporate-actions sync` 照舊走網站端點，只在漏日或手動回補時發出。
+- MOPS 舊站 `mopsov.twse.com.tw` 有部分伺服器只接受 RSA 金鑰交換，Python 預設的 TLS 設定在握手時就被拒（2026-11-30 起）。所以程式連這個 host 時，在預設 cipher 之外加上 `AES256-GCM-SHA384`、`AES128-GCM-SHA256`，最低 TLS 1.2，憑證與主機名稱照常驗證（`sources.RSA_KEY_EXCHANGE_HOSTS`，[#1188](https://github.com/YiCheng0608/stock-lab/issues/1188)）。
 - 各端點的數字 rate limit、精確發布時間、逐筆首次可得時間、修訂／撤回紀錄與停用通知都未公開；一次 HTTP 200、今日的 payload 形狀或名稱含「history」都不能證明歷史可重建。
 - TWSE 的 [A05 付費商品](https://eshop.twse.com.tw/zh/product/detail/cfec9a1470e448ec91bfde006db361e8) 不是本專案資料來源。
 

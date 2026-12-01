@@ -51,7 +51,9 @@ from worker.sources import (
     OfficialDataError,
     _throttle_official_host,
     capture_payload,
+    official_tls_verify,
     parse_number,
+    transport_failure_detail,
 )
 
 ENDPOINT = "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04"
@@ -431,7 +433,11 @@ def fetch_html(
         try:
             if attempt_seconds is None:
                 response = httpx.post(
-                    url, data=form, timeout=timeout_seconds, headers=headers
+                    url,
+                    data=form,
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
                 )
             else:
                 response = bounded_http.request(
@@ -447,6 +453,7 @@ def fetch_html(
             if attempt + 1 >= retry_limit:
                 raise OfficialDataError(
                     f"official endpoint transport retry exhausted: {url}"
+                    f" ({transport_failure_detail(exc)})"
                 ) from exc
             bounded_http.retry_wait(
                 url, min(2.0, 0.25 * (2**attempt)), deadline, exc, time.sleep

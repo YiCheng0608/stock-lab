@@ -514,7 +514,11 @@ def post_once(url: str, form: dict[str, str]) -> str:
     sources._throttle_official_host(url)
     try:
         response = httpx.post(
-            url, data=form, timeout=60.0, headers={"User-Agent": qx.USER_AGENT}
+            url,
+            data=form,
+            timeout=60.0,
+            headers={"User-Agent": qx.USER_AGENT},
+            verify=sources.official_tls_verify(url),
         )
     except httpx.HTTPError as exc:
         raise OfficialDataError(f"{url}: {exc!r}") from exc
