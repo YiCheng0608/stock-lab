@@ -791,7 +791,7 @@ _LOOKS_LIKE_ROW = re.compile(r"^臺灣(?:50|中型100)")
 _TABLE_END = ("註", "附註", "*")
 _CHANGE_WORD = re.compile(r"納入|加入|刪除|剔除|遞補")
 # A sentence of a 臺灣50 or 中型100 row that is not a change must say what it is.
-_KEPT = re.compile(r"維持|股數|流通量|權重|如上|同上|不變")
+_KEPT = re.compile(r"維持|股數|流通量|權重|不變")
 _MERGER = re.compile(r"合併|消滅|存續")
 _CODED = re.compile(
     rf"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)\(股票代號:?(?P<code>{_CODE})\)"

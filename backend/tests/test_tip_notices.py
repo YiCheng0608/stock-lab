@@ -909,6 +909,31 @@ def test_a_pdf_row_of_an_unknown_index_is_a_row_of_its_own():
     assert entries(parsed, "TWMC100", "delete") == [("2222", "乙公司", None)]
 
 
+def test_same_as_above_is_no_proof_that_nothing_changed():
+    # Review 7320660412: 「同上」 after a row with an addition is the same addition.
+    text = """技術通知
+臺灣指數系列成分股變動-丙公司納入
+99年 6 月 10 日
+公布以下有關臺灣指數系列成分股之變動：
+指數
+變動
+生效日
+臺灣資訊科技指數
+丙公司（股票代號：3333）將納入指數成分股，公眾流通量係數為75%。
+99年6月15日
+臺灣50指數
+丙公司（股票代號：3333）同上。
+99年6月15日
+"""
+    with pytest.raises(tn.NoticeError, match="unreadable sentence"):
+        tn.parse_notice(text, "ad_hoc", date(2010, 6, 10))
+    for kept in ("如上", "詳細內容如上"):
+        with pytest.raises(tn.NoticeError, match="unreadable sentence"):
+            tn.parse_notice(text.replace("同上", kept), "ad_hoc", date(2010, 6, 10))
+    kept = text.replace("同上", "仍維持為指數成分股，詳細內容同上")
+    assert tn.parse_notice(kept, "ad_hoc", date(2010, 6, 10)).sections == {}
+
+
 MERGER_NOTICE = """技術通知
 臺灣指數系列成分股變動-甲公司合併乙公司
 2025年7月9日
