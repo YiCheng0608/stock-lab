@@ -202,8 +202,9 @@ _PREFIX_BEFORE_COMPOUND = re.compile(rf"{_ORDER_PREFIXES}\s*$")
 # 下單／掛單 is an order unless it describes someone else's orders (#1182):
 # a customer, a company or a flow right before it (輝達下單, 客戶下單, 追加下單,
 # 委賣掛單), or a description right after it (下單節奏, 下單量, 下單給台積電).
-# An order prefix right before it wins (建議下單, 開盤掛單); anything else
-# stays an order, since a missed order is worse than a false alarm.
+# An order prefix right before it, or right before those subjects, wins
+# (建議下單, 開盤掛單, 今日可追加下單); anything else stays an order, since a
+# missed order is worse than a false alarm.
 _ORDER_NOUNS = re.compile(r"下單|掛單")
 _ORDER_SUBJECT_BEFORE = re.compile(
     r"(?:客戶|客戶端|買方|賣方|業者|大廠|[商廠]|散戶|法人|外資|投信|自營商|主力"
@@ -264,6 +265,15 @@ def _order_prefix_before(before: str) -> bool:
     return True
 
 
+def _without_subjects(before: str) -> str:
+    """BEFORE without the subjects and flows at its end: an order prefix before
+    them is still an order (今日可追加下單, 建議散戶下單; #1183 review 7297802270)."""
+
+    while match := _ORDER_SUBJECT_BEFORE.search(before):
+        before = before[: match.start()]
+    return before
+
+
 def directive_words(texts: Sequence[str]) -> list[str]:
     """The order wordings in TEXTS, each with a little context."""
 
@@ -271,9 +281,9 @@ def directive_words(texts: Sequence[str]) -> list[str]:
     for text in texts:
         for match in _ORDER_NOUNS.finditer(text):
             before = text[: match.start()]
-            if not _order_prefix_before(before) and (
-                _ORDER_SUBJECT_BEFORE.search(before)
-                or _ORDER_DESCRIPTION_AFTER.match(text[match.end() :])
+            bare = _without_subjects(before)
+            if not _order_prefix_before(bare) and (
+                bare != before or _ORDER_DESCRIPTION_AFTER.match(text[match.end() :])
             ):
                 continue
             found.append(text[max(0, match.start() - 6) : match.end() + 6])

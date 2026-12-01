@@ -1036,6 +1036,7 @@ def test_order_wordings_are_found(text):
         "根據蘋果下單給台積電的新聞，推論先進製程滿載。",
         "根據盤後委賣掛單偏多，推論賣壓仍在。",
         "根據掛單量集中在漲停價，推論追價意願強。",
+        "根據客戶可能追加下單，推論下季出貨成長。",
     ],
 )
 def test_someone_elses_orders_are_not_orders(text):
@@ -1054,6 +1055,13 @@ def test_someone_elses_orders_are_not_orders(text):
         "推論今日下單量放大即可。",
         "推論下單。",
         "推論搶先下單。",
+        # An order prefix before a subject or a flow (#1183 review 7297802270).
+        "推論今日可追加下單。",
+        "推論建議散戶下單。",
+        "推論建議暫停下單。",
+        "推論可分批追加下單。",
+        "推論今天可大舉下單。",
+        "推論建議客戶下單。",
     ],
 )
 def test_orders_to_the_reader_are_found(text):
