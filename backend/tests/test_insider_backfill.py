@@ -12,6 +12,17 @@ files and every person's name are fakes, and the links of the t56sb21 cells
 - ``t56sb21_sii_92``: 2003, ten rows of 01, 04 and 05: the placeholder zeros of
   01..04 and a real April row (2451, 80,000).
 - ``t56sb21_otc_90``: 2001, 無持股轉讓之情形.
+
+The ``t56sb21`` ones are whole years (#1133 asked a year at once); the tests
+cut them to a month's answer (``month_of``), as a unit is asked since #1176.
+
+The four layouts of #1176 (#1133 report 7273538199), OTC answers of the research
+volume's raw (captured 2026-11-30), cut to three rows with fake names:
+
+- ``irb110_otc_9801_cut_cell``: A, 4107's cut name ends in ``?/TD>``.
+- ``irb110_otc_9811_word``: B, Word's layout (its ``<head>`` cut short).
+- ``irb110_otc_10010_refs``: C, every Chinese character a character reference.
+- ``irb110_otc_10609_quoted``: D, ``<table border="" align="center">``, ``<tbody>``.
 """
 
 from __future__ import annotations
@@ -52,6 +63,10 @@ IRB110_OTC_UTF16 = load("irb110_otc_10207.htm")
 T56_2018 = load("t56sb21_sii_107.htm")
 T56_2003 = load("t56sb21_sii_92.htm")
 T56_2001 = load("t56sb21_otc_90.htm")
+CUT_CELL = load("irb110_otc_9801_cut_cell.htm")
+WORD = load("irb110_otc_9811_word.htm")
+REFS = load("irb110_otc_10010_refs.htm")
+QUOTED = load("irb110_otc_10609_quoted.htm")
 JULY_2008 = date(2008, 7, 1)
 JULY_2013 = date(2013, 7, 1)
 # 2026-11-06 12:20 Taipei: outside the quiet hours and the even-hour margins.
@@ -144,11 +159,152 @@ def test_unknown_columns_fail_the_file():
         ib.parse_irb("irb110", text.encode("cp950"), JULY_2008)
 
 
+# --- the four broken layouts (#1176) ---------------------------------------------------
+
+JAN_2009, NOV_2009, OCT_2011, SEP_2017 = (
+    date(2009, 1, 1),
+    date(2009, 11, 1),
+    date(2011, 10, 1),
+    date(2017, 9, 1),
+)
+
+
+def test_a_cut_name_ending_in_question_mark_slash_td_is_its_cell_end():
+    parsed = ib.parse_irb("irb110", CUT_CELL, JAN_2009)
+    assert list(parsed["rows"]) == ["1107", "4107", "9962"]
+    assert parsed["repaired_rows"] == 1
+    assert parsed["rows"]["4107"] == {
+        "shares_issued": 75_997_025,
+        "director_increase": 0,
+        "director_decrease": 0,
+        "director_held": 13_329_484,
+        "director_held_pct": 17.53,
+        "manager_held": 231_576,
+        "major_holder_held": 0,
+    }
+    # The other rows read as they would without it.
+    plain = CUT_CELL.replace(
+        "乙川(丙?/TD>".encode("cp950"), "乙川(丙</TD>".encode("cp950")
+    )
+    unrepaired = ib.parse_irb("irb110", plain, JAN_2009)
+    assert unrepaired["repaired_rows"] == 0
+    assert unrepaired["rows"] == parsed["rows"]
+
+
+def test_question_mark_slash_td_outside_a_cell_is_left_alone():
+    # After a cell's end, or after a tag within the cell: not A, not rewritten.
+    for table in (
+        "<TR><TD>1107</TD>?/TD></TR>",
+        "<TR><TD>4107<BR>x?/TD><TD>1</TD></TR>",
+        "<PRE>?/TD></PRE>",
+    ):
+        assert ib._repair_cut_cell_ends(table) == (table, 0)
+    # So a cut name with a tag in its cell still fails the file.
+    tagged = CUT_CELL.replace(b"4107", b"4107<BR>", 1)
+    with pytest.raises(ib.LayoutError, match="a row of 7 cells"):
+        ib.parse_irb("irb110", tagged, JAN_2009)
+
+
+def test_word_layout_reads_with_its_spans_gone():
+    assert b"MsoNormalTable" in WORD and b"<span" in WORD
+    parsed = ib.parse_irb("irb110", WORD, NOV_2009)
+    assert parsed["data_as_of"] == date(2009, 12, 18)
+    assert list(parsed["rows"]) == ["1107", "1333", "9962"]
+    assert parsed["rows"]["1333"] == {
+        "shares_issued": 102_525_625,
+        "director_increase": 0,
+        "director_decrease": 0,
+        "director_held": 36_821_551,
+        "director_held_pct": 35.91,
+        "manager_held": 0,
+        "major_holder_held": 27_060_869,
+    }
+
+
+def test_character_references_read_as_their_characters():
+    assert "資".encode("cp950") not in REFS and b"&#36039;" in REFS
+    parsed = ib.parse_irb("irb110", REFS, OCT_2011)
+    assert parsed["data_as_of"] == date(2011, 11, 17)
+    assert list(parsed["rows"]) == ["1107", "1333", "9962"]
+    assert parsed["rows"]["9962"]["director_increase"] == 13_000
+    assert parsed["rows"]["9962"]["director_held_pct"] == 19.20
+
+
+def test_quoted_table_attributes_and_tbody_read():
+    assert b'<table border="" align="center">' in QUOTED and b"<tbody>" in QUOTED
+    parsed = ib.parse_irb("irb110", QUOTED, SEP_2017)
+    assert parsed["data_as_of"] == date(2017, 10, 18)
+    assert list(parsed["rows"]) == ["1258", "1259", "9962"]
+    assert parsed["rows"]["1259"]["manager_held"] == 81_030
+
+
+@pytest.mark.parametrize(
+    ("content", "month", "header", "other"),
+    [
+        (WORD, NOV_2009, "減 少 股 數", "其 他 股 數"),
+        (REFS, OCT_2011, "&#28187; &#23569;", "&#20854; &#20182;"),
+        (QUOTED, SEP_2017, "減  少  股  數", "其  他  股  數"),
+    ],
+    ids=["word", "refs", "quoted"],
+)
+def test_the_new_layouts_still_fail_on_unknown_columns_or_cells(
+    content, month, header, other
+):
+    encoded = header.encode("cp950")
+    assert encoded in content
+    with pytest.raises(ib.LayoutError, match="unknown columns"):
+        ib.parse_irb("irb110", content.replace(encoded, other.encode("cp950")), month)
+    # A row losing a cell fails the file too.
+    one_less = re.sub(
+        rb"(<tr\b[^>]*>\s*<td\b[^>]*>(?:(?!</tr>).)*?9962.*?</td>)\s*<td\b.*?</td>",
+        rb"\1",
+        content,
+        count=1,
+        flags=re.S | re.I,
+    )
+    assert one_less != content
+    with pytest.raises(ib.LayoutError, match="a row of 7 cells"):
+        ib.parse_irb("irb110", one_less, month)
+    with pytest.raises(ib.LayoutError, match="is not"):
+        ib.parse_irb("irb110", content, date(2008, 1, 1))
+
+
+def test_a_table_of_another_style_is_still_not_the_data_table():
+    other = QUOTED.replace(b'<table border="" align="center">', b'<table border="1">')
+    with pytest.raises(ib.LayoutError, match="0 data tables"):
+        ib.parse_irb("irb110", other, SEP_2017)
+
+
+# --- t56sb21 ---------------------------------------------------------------------------
+
+_T56_ROW = re.compile(rb"<tr class='(?:odd|even)'>.*?</tr>\s*", re.S)
+_T56_CELL = re.compile(rb"<td\b[^>]*>(.*?)</td>", re.S)
+
+
+def month_of(answer: bytes, month: date) -> bytes:
+    """A whole year's answer cut to the rows filed in ``month``: a month's answer."""
+
+    roc = f"{month.year - 1911}/{month.month:02d}/".encode()
+    kept = 0
+
+    def keep(match: re.Match[bytes]) -> bytes:
+        nonlocal kept
+        if roc not in _T56_CELL.findall(match.group(0))[1]:
+            return b""
+        kept += 1
+        return match.group(0)
+
+    cut = _T56_ROW.sub(keep, answer)
+    return re.sub("總計：\\d+筆".encode(), f"總計：{kept}筆".encode(), cut)
+
+
+OCT_2018, JUNE_2018 = date(2018, 10, 1), date(2018, 6, 1)
+
+
 def test_t56sb21_reads_methods_side_by_side_and_change_rows():
-    parsed = ib.parse_t56sb21(T56_2018, 2018)
-    rows = parsed["rows"]
-    assert [row["row_no"] for row in rows] == [1, 2, 3, 4, 5]
-    both = rows[4]
+    rows = ib.parse_t56sb21(month_of(T56_2018, JUNE_2018), JUNE_2018)["rows"]
+    assert [row["row_no"] for row in rows] == [1]
+    both = rows[0]
     assert both["code"] == "6452"
     assert both["method_raw"] == "一般交易 盤後定價交易"
     assert both["method_shares_raw"] == "200,000 2,000,000"
@@ -157,6 +313,8 @@ def test_t56sb21_reads_methods_side_by_side_and_change_rows():
     assert both["period_start"] == date(2018, 6, 18)
     assert both["period_end"] == date(2018, 7, 17)
     assert both["unfinished_declared"] == 1
+    rows = ib.parse_t56sb21(month_of(T56_2018, OCT_2018), OCT_2018)["rows"]
+    assert [row["row_no"] for row in rows] == [1, 2, 3, 4]
     changed, change = rows[2], rows[3]
     assert changed["change_note"] == "已於107/10/30 申報變更"
     assert change["change_note"] == "本單為變更 107/10/26之申報"
@@ -169,20 +327,37 @@ def test_t56sb21_reads_methods_side_by_side_and_change_rows():
     assert trust["unfinished_declared"] is None and trust["change_note"] is None
 
 
-def test_t56sb21_rows_other_than_the_total_fail_the_year():
-    broken = T56_2018.replace("總計：5筆".encode(), "總計：6筆".encode())
-    with pytest.raises(ib.LayoutError, match="總計 6 筆 but 5 rows"):
-        ib.parse_t56sb21(broken, 2018)
+def test_t56sb21_rows_other_than_the_total_fail_the_month():
+    month = month_of(T56_2018, OCT_2018)
+    broken = month.replace("總計：4筆".encode(), "總計：5筆".encode())
+    with pytest.raises(ib.LayoutError, match="總計 5 筆 but 4 rows"):
+        ib.parse_t56sb21(broken, OCT_2018)
 
 
-def test_t56sb21_a_row_of_another_year_fails():
-    with pytest.raises(ib.LayoutError, match="is not in 2019"):
-        ib.parse_t56sb21(T56_2018, 2019)
+def test_t56sb21_half_an_answer_fails_the_month():
+    # #1133 report 7273538199 F: the table begun, no 總計 at its end.
+    month = month_of(T56_2018, OCT_2018)
+    half = month[: month.index("<tr class='odd'>".encode(), 2 * len(month) // 5)]
+    assert "總計".encode() not in half and b"<td" in half
+    with pytest.raises(ib.LayoutError, match="no 總計"):
+        ib.parse_t56sb21(half, OCT_2018)
+
+
+def test_t56sb21_a_row_of_another_month_fails():
+    with pytest.raises(ib.LayoutError, match="is not in 2018-10"):
+        ib.parse_t56sb21(T56_2018, OCT_2018)
+    with pytest.raises(ib.LayoutError, match="is not in 2018-11"):
+        ib.parse_t56sb21(month_of(T56_2018, OCT_2018), date(2018, 11, 1))
 
 
 def test_t56sb21_placeholder_zeros_before_2003_05_are_null():
-    parsed = ib.parse_t56sb21(T56_2003, 2003)
-    by_day = {(row["code"], row["filed_date"]): row for row in parsed["rows"]}
+    parsed = {
+        m: ib.parse_t56sb21(month_of(T56_2003, date(2003, m, 1)), date(2003, m, 1))
+        for m in (1, 4, 5)
+    }
+    rows = [row for answer in parsed.values() for row in answer["rows"]]
+    assert len(rows) == 10
+    by_day = {(row["code"], row["filed_date"]): row for row in rows}
     zero = by_day[("1314", date(2003, 1, 9))]
     assert zero["method_shares_raw"] is None
     assert all(zero[name] is None for name in ib.SHARE_FIELDS)
@@ -191,17 +366,18 @@ def test_t56sb21_placeholder_zeros_before_2003_05_are_null():
     assert april["held_trust"] == 0
     may = by_day[("1101", date(2003, 5, 6))]
     assert may["method_shares_raw"] == "500,000" and may["held_trust"] == 0
-    assert parsed["placeholder_rows"] == sum(
+    placeholders = sum(answer["placeholder_rows"] for answer in parsed.values())
+    assert placeholders == sum(
         row["filed_date"] < ib.PLACEHOLDER_BEFORE and row["held_own"] is None
-        for row in parsed["rows"]
+        for row in rows
     )
     # 1101 (01, 04), 1108, 1216, 1314, 2462; 1711's 贈與 of 04-29 has real counts.
-    assert parsed["placeholder_rows"] == 6
+    assert placeholders == 6 and parsed[5]["placeholder_rows"] == 0
     assert by_day[("1711", date(2003, 4, 29))]["held_own"] == 239_470
 
 
-def test_t56sb21_a_year_without_transfers_is_no_rows():
-    assert ib.parse_t56sb21(T56_2001, 2001) == {
+def test_t56sb21_a_month_without_transfers_is_no_rows():
+    assert ib.parse_t56sb21(T56_2001, date(2001, 3, 1)) == {
         "rows": [],
         "no_transfer": True,
         "placeholder_rows": 0,
@@ -211,7 +387,7 @@ def test_t56sb21_a_year_without_transfers_is_no_rows():
 def test_t56sb21_the_block_page_stops():
     page = "<html><body>查詢過於頻繁，請稍後再試</body></html>".encode()
     with pytest.raises(ib.Blocked):
-        ib.parse_t56sb21(page, 2018)
+        ib.parse_t56sb21(page, OCT_2018)
 
 
 @pytest.mark.parametrize(
@@ -299,7 +475,8 @@ class Fetcher:
 
     def __call__(self, method, url, form, *, sleep):
         self.calls.append((method, url, form))
-        key = (url, (form or {}).get("TYPEK"), (form or {}).get("year"))
+        form = form or {}
+        key = (url, form.get("TYPEK"), form.get("year"), form.get("smonth"))
         answer = self.answers.get(key, self.answers.get(url))
         if isinstance(answer, Exception):
             raise answer
@@ -466,66 +643,151 @@ def test_the_report_board_wins_when_both_have_bars(factory):
         assert db.scalar(select(InsiderHoldingsMonthly.instrument_id)) == listed_id
 
 
-def test_transfer_declarations_replace_the_year_asked_again(factory, monkeypatch):
+def t56_key(market: str, month: date) -> tuple:
+    return (ib.T56SB21_ENDPOINT, market, str(month.year - 1911), f"{month.month:02d}")
+
+
+def backfill_at(factory, fetch, start, end, moment, **kwargs):
+    with factory() as db:
+        return ib.backfill(
+            db,
+            start,
+            end,
+            fetch=fetch,
+            now=lambda: moment,
+            sleep=lambda _s: None,
+            monotonic=lambda: 1.0,
+            **kwargs,
+        )
+
+
+def test_transfer_declarations_are_one_unit_a_month(factory):
     with factory() as db:
         for code in ("1101", "4414", "6452"):
             add_instrument(db, "TWSE", code, [date(2018, 6, 1), date(2018, 10, 1)])
         db.commit()
-    key = (ib.T56SB21_ENDPOINT, "sii", "107")
-    fetch = Fetcher({key: T56_2018})
-    year = date(2018, 1, 1)
-    asked_in_2018 = datetime(2018, 11, 6, 4, 20)
+    fetch = Fetcher(
+        {
+            t56_key("sii", JUNE_2018): month_of(T56_2018, JUNE_2018),
+            t56_key("sii", OCT_2018): month_of(T56_2018, OCT_2018),
+            ib.T56SB21_ENDPOINT: T56_2001,  # the other months: no transfers
+        }
+    )
+    result = run(
+        factory,
+        fetch,
+        date(2018, 1, 1),
+        date(2018, 12, 1),
+        feeds=["t56sb21"],
+        markets=["sii"],
+    )
+    counts = result["feeds"]["t56sb21"]
+    assert result["requests"] == 12 and counts["success"] == 12
+    assert [(form["smonth"], form["emonth"]) for _m, _u, form in fetch.calls] == [
+        (f"{m:02d}", f"{m:02d}") for m in range(1, 13)
+    ]
+    assert (counts["written"], counts["no_transfer"]) == (5, 10)
     with factory() as db:
-        result = ib.backfill(
-            db,
-            year,
-            year,
-            feeds=["t56sb21"],
-            markets=["sii"],
-            fetch=fetch,
-            now=lambda: asked_in_2018,
-            sleep=lambda _s: None,
-            monotonic=lambda: 1.0,
-        )
-    assert result["feeds"]["t56sb21"]["written"] == 5
+        keys = db.scalars(
+            select(IngestionRun.request_key).order_by(IngestionRun.request_key)
+        ).all()
+        assert keys == [
+            f"insider_backfill:t56sb21:sii:2018-{m:02d}" for m in range(1, 13)
+        ]
+        june = db.scalars(
+            select(InsiderTransferDeclaration).where(
+                InsiderTransferDeclaration.filed_date < OCT_2018
+            )
+        ).all()
+        assert [(r.row_no, r.data_as_of) for r in june] == [(1, date(2018, 6, 15))]
+
+
+def test_transfer_declarations_replace_the_month_asked_again(factory):
+    with factory() as db:
+        for code in ("1101", "4414"):
+            add_instrument(db, "TWSE", code, [date(2018, 10, 1)])
+        db.commit()
+    key = t56_key("sii", OCT_2018)
+    fetch = Fetcher({key: month_of(T56_2018, OCT_2018)})
+    # 2018-10-31 12:20 Taipei: the month not over yet.
+    in_october = datetime(2018, 10, 31, 4, 20)
+    result = backfill_at(
+        factory,
+        fetch,
+        OCT_2018,
+        OCT_2018,
+        in_october,
+        feeds=["t56sb21"],
+        markets=["sii"],
+    )
+    assert result["feeds"]["t56sb21"]["written"] == 4
     with factory() as db:
         rows = db.scalars(
             select(InsiderTransferDeclaration).order_by(
                 InsiderTransferDeclaration.row_no
             )
         ).all()
-        assert [r.row_no for r in rows] == [1, 2, 3, 4, 5]
+        assert [r.row_no for r in rows] == [1, 2, 3, 4]
         assert all(r.data_as_of == r.filed_date for r in rows)
         assert {r.source for r in rows} == {"mops_t56sb21"}
         first_raw = rows[0].raw_payload_id
-    # The year was asked before it ended: asked again, the rows replaced.
-    shorter = T56_2018.replace("總計：5筆".encode(), "總計：4筆".encode())
+    # Asked before the month ended: asked again, the rows replaced.
+    shorter = month_of(T56_2018, OCT_2018).replace(
+        "總計：4筆".encode(), "總計：3筆".encode()
+    )
     shorter = re.sub(
-        rb"<tr class='(?:odd|even)'>(?:(?!</tr>).)*6452(?:(?!</tr>).)*</tr>",
+        rb"<tr class='(?:odd|even)'>(?:(?!</tr>).)*107/10/30&nbsp;(?:(?!</tr>).)*</tr>",
         b"",
         shorter,
         flags=re.S,
     )
     fetch.answers[key] = shorter
-    result = run(factory, fetch, year, year, feeds=["t56sb21"], markets=["sii"])
+    november = datetime(2018, 11, 1, 4, 20)
+    result = backfill_at(
+        factory, fetch, OCT_2018, OCT_2018, november, feeds=["t56sb21"], markets=["sii"]
+    )
     counts = result["feeds"]["t56sb21"]
     assert result["requests"] == 1
-    assert (counts["inserted"], counts["removed"]) == (4, 5)
+    assert (counts["inserted"], counts["removed"]) == (3, 4)
     with factory() as db:
         rows = db.scalars(select(InsiderTransferDeclaration)).all()
-        assert len(rows) == 4 and first_raw not in {r.raw_payload_id for r in rows}
-    # Asked after the year ended: done.
-    again = run(factory, fetch, year, year, feeds=["t56sb21"], markets=["sii"])
-    assert again["requests"] == 0
+        assert len(rows) == 3 and first_raw not in {r.raw_payload_id for r in rows}
+    # Asked after the month ended: done.
+    again = run(factory, fetch, OCT_2018, OCT_2018, feeds=["t56sb21"], markets=["sii"])
+    assert again["requests"] == 0 and again["feeds"]["t56sb21"]["done_before"] == 1
 
 
-def test_a_year_without_transfers_is_a_success_with_no_rows(factory):
-    year = date(2001, 1, 1)
-    result = run(factory, Fetcher({}), year, year, feeds=["t56sb21"])
+def test_half_an_answer_fails_the_month_and_writes_nothing(factory):
+    with factory() as db:
+        for code in ("1101", "4414"):
+            add_instrument(db, "TWSE", code, [date(2018, 10, 1)])
+        db.commit()
+    month = month_of(T56_2018, OCT_2018)
+    half = month[: month.index("<tr class='odd'>".encode(), 2 * len(month) // 5)]
+    fetch = Fetcher({t56_key("sii", OCT_2018): half})
+    result = run(factory, fetch, OCT_2018, OCT_2018, feeds=["t56sb21"], markets=["sii"])
+    counts = result["feeds"]["t56sb21"]
+    assert (counts["failed"], counts["written"]) == (1, 0)
+    assert "no 總計" in counts["failed_units"][0]["error"]
+    assert counts["failed_units"][0]["period"] == "2018-10"
+    with factory() as db:
+        assert db.scalars(select(InsiderTransferDeclaration)).all() == []
+        run_row = db.scalar(select(IngestionRun))
+        assert run_row.status == "failed"
+        assert run_row.metadata_json["raw_payload_id"] is not None
+    # A failed month is asked again.
+    fetch.answers[t56_key("sii", OCT_2018)] = month
+    again = run(factory, fetch, OCT_2018, OCT_2018, feeds=["t56sb21"], markets=["sii"])
+    assert again["requests"] == 1 and again["feeds"]["t56sb21"]["written"] == 4
+
+
+def test_a_month_without_transfers_is_a_success_with_no_rows(factory):
+    month = date(2001, 12, 1)
+    result = run(factory, Fetcher({}), month, month, feeds=["t56sb21"])
     assert result["requests"] == 0  # before 2002
-    year = date(2002, 1, 1)
+    month = date(2002, 1, 1)
     fetch = Fetcher({ib.T56SB21_ENDPOINT: T56_2001})
-    result = run(factory, fetch, year, year, feeds=["t56sb21"], markets=["otc"])
+    result = run(factory, fetch, month, month, feeds=["t56sb21"], markets=["otc"])
     counts = result["feeds"]["t56sb21"]
     assert (counts["success"], counts["no_transfer"], counts["written"]) == (1, 1, 0)
 
@@ -569,48 +831,38 @@ def test_a_t56sb21_404_is_a_failure_not_unpublished(factory):
     assert result["status"] == "partial"
 
 
-def test_t56sb21_reapply_reads_the_stored_year_and_asks_nothing(factory):
+def test_t56sb21_reapply_reads_the_stored_month_and_asks_nothing(factory):
     with factory() as db:
-        for code in ("1101", "4414", "6452"):
-            add_instrument(db, "TWSE", code, [date(2018, 6, 1), date(2018, 10, 1)])
+        add_instrument(db, "TWSE", "6452", [date(2018, 6, 1)])
         db.commit()
-    year = date(2018, 1, 1)
     first = run(
         factory,
-        Fetcher({ib.T56SB21_ENDPOINT: T56_2018}),
-        year,
-        year,
+        Fetcher({ib.T56SB21_ENDPOINT: month_of(T56_2018, JUNE_2018)}),
+        JUNE_2018,
+        JUNE_2018,
         feeds=["t56sb21"],
         markets=["sii"],
     )
-    assert first["feeds"]["t56sb21"]["written"] == 5
+    assert first["feeds"]["t56sb21"]["written"] == 1
     with factory() as db:
-        row = db.scalar(
-            select(InsiderTransferDeclaration).where(
-                InsiderTransferDeclaration.row_no == 5
-            )
-        )
+        row = db.scalar(select(InsiderTransferDeclaration))
         row.method_shares_raw = "edited"
         db.commit()
     again = run(
         factory,
         Fetcher({ib.T56SB21_ENDPOINT: AssertionError("asked")}),
-        year,
-        year,
+        JUNE_2018,
+        JUNE_2018,
         feeds=["t56sb21"],
         markets=["sii"],
         reapply=True,
     )
     counts = again["feeds"]["t56sb21"]
     assert again["requests"] == 0 and counts["reapplied"] == 1
-    assert (counts["updated"], counts["unchanged"], counts["inserted"]) == (1, 4, 0)
+    assert (counts["updated"], counts["unchanged"], counts["inserted"]) == (1, 0, 0)
     with factory() as db:
         assert (
-            db.scalar(
-                select(InsiderTransferDeclaration.method_shares_raw).where(
-                    InsiderTransferDeclaration.row_no == 5
-                )
-            )
+            db.scalar(select(InsiderTransferDeclaration.method_shares_raw))
             == "200,000 2,000,000"
         )
 
@@ -672,7 +924,7 @@ def test_failed_requests_in_a_row_stop_the_run(factory):
         {
             ib.request_of("irb110", m, d)[1]: OSError("down")
             for m in ("sii", "otc")
-            for d in ib.periods(ib.FEEDS["irb110"], date(2010, 1, 1), date(2010, 12, 1))
+            for d in ib.periods(date(2010, 1, 1), date(2010, 12, 1))
         }
     )
     result = run(factory, fetch, date(2010, 1, 1), date(2010, 12, 1), feeds=["irb110"])
@@ -733,15 +985,15 @@ def test_the_tables_must_exist(tmp_path):
     engine.dispose()
 
 
-def test_the_post_form_asks_the_whole_year():
-    method, endpoint, form = ib.request_of("t56sb21", "otc", date(2008, 1, 1))
+def test_the_post_form_asks_one_month():
+    method, endpoint, form = ib.request_of("t56sb21", "otc", date(2008, 3, 1))
     assert (method, endpoint) == ("POST", ib.T56SB21_ENDPOINT)
     assert form == {
         "step": "1",
         "TYPEK": "otc",
         "year": "97",
-        "smonth": "01",
-        "emonth": "12",
+        "smonth": "03",
+        "emonth": "03",
         "sstep": "1",
         "firstin": "true",
     }

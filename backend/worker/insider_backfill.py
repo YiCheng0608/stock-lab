@@ -8,16 +8,20 @@ Three feeds, one ``insider backfill`` command (#1129 decision 7233121423):
 - ``irb130``: the same for ``IRB130`` (質權設定彙總表), into
   ``insider_pledges_monthly``.
 - ``t56sb21``: MOPS ``ajax_t56sb21`` (內部人持股轉讓事前申報彙總表), one POST a
-  market and whole year from 2002, into ``insider_transfer_declarations``.
+  market and month from 2002-01 (``smonth=emonth=MM``; a whole year at once
+  answered 資料筆數過多, half a table or nothing for the listed board's big
+  years, #1133 decision 7273498590), into ``insider_transfer_declarations``.
 
-A module of its own, not ``worker.valuation_backfill``: these are monthly and
-yearly HTML answers, not daily JSON (decision 7233473609).  What it shares is
-imported from there: the quiet hours, the request interval and ``read_raw``.
+A module of its own, not ``worker.valuation_backfill``: these are monthly HTML
+answers, not daily JSON (decision 7233473609).  What it shares is imported from
+there: the quiet hours, the request interval and ``read_raw``.
 
-Each feed, market and period is one ``ingestion_runs`` row (``RUN_TYPE``, request
-key ``insider_backfill:<feed>:<market>:<YYYY-MM|YYYY>``): the manifest.  A month
-already ``success`` is not asked again; a year is not asked again once it was
-asked after it ended (the year still running is asked again, its rows replaced).
+Each feed, market and month is one ``ingestion_runs`` row (``RUN_TYPE``, request
+key ``insider_backfill:<feed>:<market>:<YYYY-MM>``): the manifest.  A report
+month already ``success`` is not asked again; a ``t56sb21`` month is not asked
+again once it was asked after it ended (the month still running is asked again,
+its rows replaced).  The yearly ``t56sb21`` units of #1133 (key ``…:<YYYY>``)
+are left as they were; a month asked now replaces their rows of that month.
 A siis 404 is ``not_published`` (a month not made yet), never a failure, and is
 asked again on the next run; a ``t56sb21`` 404 fails (the endpoint moved).  ``reapply`` sends no request: it rereads the stored raw of
 every unit that has one and rewrites the rows (``changed 0`` when nothing
@@ -25,8 +29,8 @@ differs).  One commit a unit, so a stopped run resumes.
 
 Nothing is guessed: a siis file whose header 資料年月 is not the month asked, whose
 columns are not the known ones or with a number that does not read, and a
-``t56sb21`` answer whose rows are not its 總計 N 筆, fail the whole unit; nothing of
-it is written.  An answer of MOPS's block page (查詢過於頻繁, ``BLOCK_MARKERS``)
+``t56sb21`` answer whose rows are not its 總計 N 筆 (or without it: half an
+answer), fail the whole unit; nothing of it is written.  An answer of MOPS's block page (查詢過於頻繁, ``BLOCK_MARKERS``)
 stops the feed.  A 0 of the answer is 0, a blank is NULL; the share counts of a
 ``t56sb21`` row filed before ``PLACEHOLDER_BEFORE`` whose share cells are all 0
 or blank are NULL (decision 7235256756).
@@ -90,7 +94,7 @@ T56SB21_ENDPOINT = "https://mopsov.twse.com.tw/mops/web/ajax_t56sb21"
 # docs/DATA_SOURCES.md 各來源最早可得 (#1129): IRB110/IRB130 from 資料年月 9208 (a
 # 404 before), t56sb21 rows from 2002-08-01 (2001 answers 無持股轉讓之情形).
 IRB_FIRST_MONTH = date(2003, 8, 1)
-T56SB21_FIRST_YEAR = 2002
+T56SB21_FIRST_MONTH = date(2002, 1, 1)
 # Decision 7235256756 (#1133): before this, a row whose share cells are all 0
 # or blank is the site's placeholder; its share counts are kept NULL.
 PLACEHOLDER_BEFORE = date(2003, 5, 1)
@@ -118,7 +122,7 @@ class Blocked(OfficialDataError):
 @dataclass(frozen=True)
 class Feed:
     name: str
-    yearly: bool
+    declarations: bool  # t56sb21: rows of filings, not a monthly report
     table: type
     source: str  # the rows' source
     raw_source: str  # raw_payloads.source and the raw directory
@@ -146,7 +150,7 @@ class Answer:
 def request_of(
     feed: str, market: str, period: date
 ) -> tuple[str, str, dict[str, str] | None]:
-    """(method, url, form) of a unit; ``period`` is the month's or year's first day."""
+    """(method, url, form) of a unit; ``period`` is the month's first day."""
 
     roc = period.year - 1911
     if feed == "t56sb21":
@@ -154,8 +158,8 @@ def request_of(
             "step": "1",
             "TYPEK": market,
             "year": str(roc),
-            "smonth": "01",
-            "emonth": "12",
+            "smonth": f"{period.month:02d}",
+            "emonth": f"{period.month:02d}",
             "sstep": "1",
             "firstin": "true",
         }
@@ -369,31 +373,95 @@ def _header_text(cells: list[str]) -> str:
     return "|".join(_SPACE.sub("", cell_text(c)) for c in cells)
 
 
+# Four ways the official files break the layout above (#1133 report 7273538199,
+# #1176).  Each is put right before the same checks of report, 資料年月, header
+# and cells; a file still off fails whole.
+#
+# A: a name cut to its cell's width ends in half a Big5 character, which the
+#    file writes as "?" over the "<" of its "</TD>": "4107邦特(原?/TD>".  Within a
+#    cell, and only there (nothing but text since its "<TD>"), "?/TD>" is read
+#    as "</TD>"; the rows so put right are counted (``repaired_rows``).
+# B: Word's layout: ``<table class=MsoNormalTable border=1 cellpadding=0
+#    style=…>`` and inline ``<span …>`` splitting 資 料 年 月; the spans go.
+# C: the header written as character references (&#36039; for 資): report,
+#    資料年月 and 資料日期 are looked for in the unescaped text.
+# D: the table's attributes quoted (``<table border="" align="center">``)
+#    with a ``<tbody>``.
+_SPAN = re.compile(r"</?span\b[^>]*>", re.I)
+_TABLE = re.compile(r"<table\b([^>]*)>(.*?)</table>", re.S | re.I)
+_ATTRIBUTE = re.compile(
+    r"""([a-z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""", re.I
+)
+_CUT_CELL_END = re.compile(r"(<td\b[^>]*>[^<]*)\?/td>", re.I)
+_ROW = re.compile(r"<tr\b.*?</tr>", re.S | re.I)
+
+
+def _attributes(opening: str) -> dict[str, str]:
+    """A tag's attributes, names and values lowercased, quotes dropped."""
+
+    return {
+        match.group(1).lower(): "".join(v or "" for v in match.group(2, 3, 4)).lower()
+        for match in _ATTRIBUTE.finditer(opening)
+    }
+
+
+def _data_table(attributes: dict[str, str]) -> bool:
+    """The report's table: ``<table border align=center>`` (quoted or not), or
+    Word's bordered one (B); not the notes' ``border=0`` one."""
+
+    if attributes == {"border": "", "align": "center"}:
+        return True
+    word = {k: v for k, v in attributes.items() if k != "style"}
+    return word == {"class": "msonormaltable", "border": "1", "cellpadding": "0"}
+
+
+def _repair_cut_cell_ends(table: str) -> tuple[str, int]:
+    """``table`` with A's "?/TD>" read as "</TD>"; the rows put right."""
+
+    repaired = 0
+
+    def row(match: re.Match[str]) -> str:
+        nonlocal repaired
+        fixed, count = _CUT_CELL_END.subn(r"\1</td>", match.group(0))
+        repaired += bool(count)
+        return fixed
+
+    return _ROW.sub(row, table), repaired
+
+
 def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
-    """{encoding, data_as_of, rows: {code: values}, names_replaced} of a siis file."""
+    """{encoding, data_as_of, rows: {code: values}, names_replaced, repaired_rows}
+    of a siis file."""
 
     text, encoding = decode_siis(content)
     text = re.sub(r"<script\b.*?</script>", "", text, flags=re.S | re.I)
-    report = _REPORT.search(text)
+    # Word's layout (B) splits the header's words with inline spans.
+    text = _SPAN.sub("", text)
+    # Some files write the header as character references (C).
+    head = html_lib.unescape(text)
+    report = _REPORT.search(head)
     if not report or report.group(1).lower() != feed:
         raise LayoutError(f"not an {feed.upper()} file")
-    ym = _YM.search(text)
+    ym = _YM.search(head)
     if not ym:
         raise LayoutError("no 資料年月")
     roc_ym = ym.group(1)
     reported = (int(roc_ym[:-2]) + 1911, int(roc_ym[-2:]))
     if reported != (month.year, month.month):
         raise LayoutError(f"資料年月 {roc_ym} is not {month:%Y-%m}")
-    day = _DATA_DAY.search(text)
+    day = _DATA_DAY.search(head)
     if not day:
         raise LayoutError("no 資料日期")
     data_as_of = roc_day(day.group(1))
-    tables = re.findall(
-        r"<table\s+border\s+align=center\s*>(.*?)</table>", text, re.S | re.I
-    )
+    tables = [
+        body
+        for opening, body in _TABLE.findall(text)
+        if _data_table(_attributes(opening))
+    ]
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
-    rows = _rows_of(tables[0], "td")
+    table, repaired = _repair_cut_cell_ends(tables[0])
+    rows = _rows_of(table, "td")
     columns = IRB_COLUMNS[feed]
     if (
         len(rows) < 2
@@ -425,6 +493,7 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
         "data_as_of": data_as_of,
         "rows": parsed,
         "names_replaced": replaced,
+        "repaired_rows": repaired,
     }
 
 
@@ -498,8 +567,11 @@ def _blocked(text: str) -> bool:
     return any(marker.upper() in upper for marker in BLOCK_MARKERS)
 
 
-def parse_t56sb21(content: bytes, year: int) -> dict[str, Any]:
-    """{rows: [values with code], no_transfer, placeholder_rows} of a year's answer."""
+def parse_t56sb21(content: bytes, month: date) -> dict[str, Any]:
+    """{rows: [values with code], no_transfer, placeholder_rows} of a month's answer.
+
+    An answer cut short (its table without the 總計 line) fails.
+    """
 
     try:
         text = content.decode("utf-8")
@@ -526,8 +598,8 @@ def parse_t56sb21(content: bytes, year: int) -> dict[str, Any]:
             raise LayoutError(f"a row of {len(cells)} cells")
         t = [cell_text(c) for c in cells]
         filed = roc_day(t[1])
-        if filed.year != year:
-            raise LayoutError(f"filed {filed} is not in {year}")
+        if filed.replace(day=1) != month:
+            raise LayoutError(f"filed {filed} is not in {month:%Y-%m}")
         code = t[2]
         if not re.fullmatch(r"\d{4,6}", code):
             raise LayoutError(f"unreadable code {code!r}")
@@ -624,7 +696,7 @@ def match_code(
 def _unit_run(
     db: Session, feed: str, market: str, period: date, *, create: bool
 ) -> IngestionRun | None:
-    label = str(period.year) if FEEDS[feed].yearly else f"{period:%Y-%m}"
+    label = f"{period:%Y-%m}"
     key = REQUEST_KEY.format(feed=feed, market=market, period=label)
     run = db.scalar(select(IngestionRun).where(IngestionRun.request_key == key))
     if run is None and create:
@@ -721,17 +793,21 @@ def write_monthly(
         "encoding": parsed["encoding"],
         "data_as_of": parsed["data_as_of"].isoformat(),
         "names_replaced": parsed["names_replaced"],
+        "repaired_rows": parsed["repaired_rows"],
     }
 
 
-def write_yearly(
+def write_declarations(
     db: Session,
     feed: Feed,
     market: str,
-    year: date,
+    month: date,
     parsed: dict[str, Any],
     raw: RawPayload,
 ) -> dict[str, Any]:
+    """The month's rows of the market become the answer's (the rows of an
+    earlier answer, a #1133 year's too, are replaced)."""
+
     model = feed.table
     existing = {
         (row.raw_payload_id, row.row_no): row
@@ -739,22 +815,19 @@ def write_yearly(
             select(model).where(
                 model.source == feed.source,
                 model.market == market,
-                model.filed_date >= year,
-                model.filed_date <= date(year.year, 12, 31),
+                model.filed_date >= month,
+                model.filed_date <= month_end(month),
             )
         )
     }
-    months: dict[date, dict[tuple[str, str], int]] = {}
+    barred = barred_in_month(db, month)
     wanted: dict[tuple[int, int], dict[str, Any]] = {}
     unmatched: Counter[str] = Counter()
     cross = 0
     for values in parsed["rows"]:
         values = dict(values)
         code = values.pop("code")
-        month = values["filed_date"].replace(day=1)
-        if month not in months:
-            months[month] = barred_in_month(db, month)
-        instrument_id, crossed = match_code(months[month], market, code)
+        instrument_id, crossed = match_code(barred, market, code)
         if instrument_id is None:
             unmatched[code] += 1
             continue
@@ -784,9 +857,7 @@ def write_yearly(
 # --- the run --------------------------------------------------------------------
 
 
-def periods(feed: Feed, start: date, end: date) -> list[date]:
-    if feed.yearly:
-        return [date(year, 1, 1) for year in range(start.year, end.year + 1)]
+def periods(start: date, end: date) -> list[date]:
     result, month = [], start.replace(day=1)
     while month <= end:
         result.append(month)
@@ -795,8 +866,8 @@ def periods(feed: Feed, start: date, end: date) -> list[date]:
 
 
 def published(feed: Feed, period: date) -> bool:
-    if feed.yearly:
-        return period.year >= T56SB21_FIRST_YEAR
+    if feed.declarations:
+        return period >= T56SB21_FIRST_MONTH
     return period >= IRB_FIRST_MONTH
 
 
@@ -806,14 +877,15 @@ def _taipei_day(moment: datetime) -> date:
 
 
 def _done(feed: Feed, run: IngestionRun, period: date) -> bool:
-    """A success not to ask again: a month, or a year asked after it ended."""
+    """A success not to ask again: a report's month, or a month of filings
+    asked after it ended."""
 
     if run.status != "success":
         return False
-    if not feed.yearly:
+    if not feed.declarations:
         return True
     asked = (run.metadata_json or {}).get("asked_on")
-    return bool(asked) and date.fromisoformat(asked).year > period.year
+    return bool(asked) and date.fromisoformat(asked) > month_end(period)
 
 
 def _empty_counts() -> dict[str, Any]:
@@ -838,6 +910,7 @@ def _empty_counts() -> dict[str, Any]:
         "cross_market": 0,
         "duplicate": 0,
         "placeholder_rows": 0,
+        "repaired_rows": 0,
         "no_transfer": 0,
         "blocked": None,
     }
@@ -902,7 +975,7 @@ def backfill(
     for name in names:
         feed = FEEDS[name]
         counts = result[name]
-        for period in periods(feed, start, end):
+        for period in periods(start, end):
             for market in boards:
                 if aborted or counts["blocked"]:
                     break
@@ -936,7 +1009,7 @@ def backfill(
                             failures_in_a_row[host] += 1
                             raise OfficialDataError(f"request failed: {exc}") from exc
                         counts["retries"] += retries
-                        if answer.status == 404 and feed.yearly:
+                        if answer.status == 404 and feed.declarations:
                             # The MOPS ajax endpoint is not a file that comes
                             # later: a 404 means it moved, a failed request.
                             failures_in_a_row[host] += 1
@@ -974,9 +1047,11 @@ def backfill(
                             )
                         asked_on = (run.metadata_json or {}).get("asked_on")
                         content = answer_bytes(read_raw(raw))
-                    if feed.yearly:
-                        parsed = parse_t56sb21(content, period.year)
-                        written = write_yearly(db, feed, market, period, parsed, raw)
+                    if feed.declarations:
+                        parsed = parse_t56sb21(content, period)
+                        written = write_declarations(
+                            db, feed, market, period, parsed, raw
+                        )
                     else:
                         parsed = parse_irb(name, content, period)
                         written = write_monthly(db, feed, market, period, parsed, raw)
@@ -1032,6 +1107,7 @@ def backfill(
                     "cross_market",
                     "duplicate",
                     "placeholder_rows",
+                    "repaired_rows",
                 ):
                     counts[key] += written.get(key, 0)
                 counts["no_transfer"] += int(written.get("no_transfer", False))
