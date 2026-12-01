@@ -7,7 +7,7 @@
 | 主題 | 文件 |
 | --- | --- |
 | 產品方向與版本範圍 | [開發路線](docs/ROADMAP.md)、[目前產品能力](docs/CAPABILITIES.md)、[產品規格](docs/PRODUCT_SPEC.md) |
-| 更新紀錄 | [每週更新紀錄](CHANGELOG.md) |
+| 更新紀錄 | [依版本的更新紀錄](CHANGELOG.md) |
 | 前端設計 | [設計規範](docs/DESIGN_SYSTEM.md)、[文案、單位與詞彙](docs/UI_COPY_SPEC.md) |
 | 資料與來源 | [資料來源](docs/DATA_SOURCES.md)、[產業分類](docs/INDUSTRY_CLASSIFICATION.md)、[新聞](docs/NEWS_SPEC.md) |
 | 策略與指標 | [v1 公式與口徑](docs/spec/README.md)（[breakout／pullback](docs/spec/breakout_pullback.md)、[hot_group](docs/spec/hot_group.md)、[candidate_score](docs/spec/candidate_score.md)、[strategy_levels](docs/spec/strategy_levels.md)、[技術指標](docs/spec/indicators.md)、[tracking](docs/spec/tracking.md)） |
