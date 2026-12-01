@@ -18,6 +18,7 @@ from worker import monthly_revenue_company as mrc
 from worker import quarterly_fundamentals as qf
 from worker import quarterly_statements as qs
 from worker import quarterly_xbrl as qx
+from worker import theme_discovery, theme_evidence
 
 MOPSOV = "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04"
 MOPSOV_PAGE = "https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_115_10_0.html"
@@ -61,6 +62,8 @@ def test_the_mopsov_context_adds_the_two_rsa_ciphers_and_still_verifies():
     assert context.verify_mode == ssl.CERT_REQUIRED
     assert context.check_hostname is True
     assert context.minimum_version == ssl.TLSVersion.TLSv1_2
+    # A later cipher-string change must not lower the security level.
+    assert context.security_level == ssl.create_default_context().security_level
     # Built once and reused.
     assert sources.official_tls_verify(MOPSOV_PAGE) is context
 
@@ -133,6 +136,33 @@ def test_the_modules_that_ask_mopsov_directly_send_the_context(monkeypatch, tmp_
     assert qx.download(MOPSOV_PAGE, tmp_path / "x.part", 1000) == 404
     assert len(seen) == 7
     assert all(kwargs["verify"] is context for kwargs in seen)
+
+
+def test_theme_page_store_sends_the_mopsov_context_only_to_mopsov(monkeypatch):
+    # daily's theme_discovery and `themes verify` read ajax_t05st03 through it.
+    seen: list[dict] = []
+
+    class Client:
+        def __init__(self, *_args, **kwargs):
+            seen.append(kwargs)
+
+        def get(self, url):
+            return httpx.Response(
+                200,
+                text="<html>x</html>",
+                headers={"content-type": "text/html"},
+                request=httpx.Request("GET", url),
+            )
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(theme_evidence.httpx, "Client", Client)
+    store = theme_evidence.PageStore(delay=0)
+    store.text(theme_discovery.mops_profile_url("2330"))
+    store.text("https://www.cna.com.tw/news/x.aspx")
+    assert seen[0]["verify"] is sources.official_tls_verify(MOPSOV)
+    assert seen[1]["verify"] is True
 
 
 @pytest.mark.parametrize("method", ["GET", "POST"])

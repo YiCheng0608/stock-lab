@@ -752,7 +752,7 @@ def _throttle_official_host(url: str) -> None:
 
 # Hosts with servers that accept only RSA key exchange (Issue #1188): since
 # 2026-11-30 some of mopsov's servers end the handshake of Python's default
-# context (ECDHE ciphers only) with handshake_failure; curl negotiated
+# context (no RSA key-exchange cipher) with handshake_failure; curl negotiated
 # TLSv1.2 / AES256-GCM-SHA384.  Add mops.twse.com.tw here if it does the same.
 RSA_KEY_EXCHANGE_HOSTS = frozenset({"mopsov.twse.com.tw"})
 RSA_KEY_EXCHANGE_CIPHERS = ("AES256-GCM-SHA384", "AES128-GCM-SHA256")
