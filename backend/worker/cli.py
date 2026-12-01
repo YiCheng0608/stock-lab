@@ -902,14 +902,10 @@ def main() -> None:
     )
     insider_backfill_parser = insider_subparsers.add_parser(
         "backfill",
-        help="月報逐市場逐月、轉讓申報逐市場逐年回補（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待；已成功的不再請求，重跑冪等）；只在研究 DB 跑",
+        help="月報與轉讓申報都逐市場逐月回補（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待；已成功的不再請求，重跑冪等）；只在研究 DB 跑",
     )
-    insider_backfill_parser.add_argument(
-        "--start", required=True, help="YYYY-MM（t56sb21 取其年份）"
-    )
-    insider_backfill_parser.add_argument(
-        "--end", required=True, help="YYYY-MM（t56sb21 取其年份）"
-    )
+    insider_backfill_parser.add_argument("--start", required=True, help="YYYY-MM")
+    insider_backfill_parser.add_argument("--end", required=True, help="YYYY-MM")
     insider_backfill_parser.add_argument(
         "--feed",
         action="append",
