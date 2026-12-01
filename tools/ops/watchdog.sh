@@ -618,7 +618,7 @@ if compgen -G "$logs/premarket-ai-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
       status=failed* | status=rejected*)
         # A manual run that was done later the same day ends it.
         if ! grep -qE '^--- result status=done( |$)' "$premarket_log"; then
-          anomaly premarket_ai_failed "早盤 AI 判讀：今天（$taipei_iso）的判讀沒有完成（\`${premarket_last:0:300}\`），08:45 的通知只送規則名單；\`rate_limited\`／\`not_logged_in\` 是訂閱額度或登入，\`rejected\` 是 AI 回應沒過核對；請查 \`logs/premarket-ai-$taipei_date.log\` 與 \`premarket_ai_readings\` 當天的列。"
+          anomaly premarket_ai_failed "早盤 AI 判讀：今天（$taipei_iso）的判讀沒有完成（\`${premarket_last:0:300}\`），早盤判讀只存檔、不送（#1146），08:45 的 AI 名單不受影響；\`rate_limited\`／\`not_logged_in\` 是訂閱額度或登入，\`rejected\` 是 AI 回應沒過核對；請查 \`logs/premarket-ai-$taipei_date.log\` 與 \`premarket_ai_readings\` 當天的列。"
         fi
         ;;
       "")

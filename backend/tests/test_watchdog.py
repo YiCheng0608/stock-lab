@@ -2947,7 +2947,7 @@ def test_a_failed_or_rejected_premarket_reading_is_reported_once_a_day(wd, outco
     result = wd.run("--dry-run", now=MORNING)
     assert "anomaly_planned key=premarket_ai_failed " in result.stdout
     assert outcome.split(" session_date")[0] in result.stdout
-    assert "08:45 的通知只送規則名單" in result.stdout
+    assert "早盤判讀只存檔、不送（#1146），08:45 的 AI 名單不受影響" in result.stdout
     wd.run(now=MORNING)
     wd.run(now=MORNING + 30 * 60)
     assert wd.text("gh_bodies.txt").count("早盤 AI 判讀：今天") == 1

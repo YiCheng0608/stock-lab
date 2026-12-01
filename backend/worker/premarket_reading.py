@@ -199,7 +199,22 @@ _DIRECTIVE = re.compile(rf"{_ORDER_PREFIXES}\s*(?:{_ORDER_VERBS})")
 # An order prefix right before a compound word: 建議優先買進 is still an order
 # (#1051 review 7195500836, 1).
 _PREFIX_BEFORE_COMPOUND = re.compile(rf"{_ORDER_PREFIXES}\s*$")
-_ALWAYS = re.compile(r"下單|掛單")
+# 下單／掛單 is an order unless it describes someone else's orders (#1182):
+# a customer, a company or a flow right before it (輝達下單, 客戶下單, 追加下單,
+# 委賣掛單), or a description right after it (下單節奏, 下單量, 下單給台積電).
+# An order prefix right before it wins (建議下單, 開盤掛單); anything else
+# stays an order, since a missed order is worse than a false alarm.
+_ORDER_NOUNS = re.compile(r"下單|掛單")
+_ORDER_SUBJECT_BEFORE = re.compile(
+    r"(?:客戶|客戶端|買方|賣方|業者|大廠|[商廠]|散戶|法人|外資|投信|自營商|主力"
+    r"|輝達|蘋果|超微|英特爾|高通|博通|微軟|谷歌|亞馬遜|特斯拉|三星|台積電|鴻海"
+    r"|[A-Za-z]"
+    r"|追加|擴大|加大|增加|提高|減少|降低|縮減|調整|放緩|恢復|暫停|取消|延後|提前"
+    r"|持續|陸續|大舉|委買|委賣)\s*$"
+)
+_ORDER_DESCRIPTION_AFTER = re.compile(
+    r"^\s*(?:節奏|量|給|予|動能|力道|意願|需求|狀況|情況|規模|金額|時程|能見度|簿)"
+)
 # Not an order: a rating quote (a broker's 買進 rating) ...
 _RATING_BEFORE = re.compile(
     r"(?:評等|評級|初評|首評|調升|調降|升至|降至|重申|給予|券商|投顧|分析師|目標價|報告)"
@@ -238,12 +253,29 @@ COMPOUND_PREFIXES = frozenset(
 )
 
 
+def _order_prefix_before(before: str) -> bool:
+    """Whether BEFORE ends with an order prefix that is not a compound's tail."""
+
+    before = before.rstrip()
+    if not _PREFIX_BEFORE_COMPOUND.search(before):
+        return False
+    if before[-2:] in COMPOUND_PREFIXES:
+        return bool(_PREFIX_BEFORE_COMPOUND.search(before[:-2]))
+    return True
+
+
 def directive_words(texts: Sequence[str]) -> list[str]:
     """The order wordings in TEXTS, each with a little context."""
 
     found: list[str] = []
     for text in texts:
-        for match in _ALWAYS.finditer(text):
+        for match in _ORDER_NOUNS.finditer(text):
+            before = text[: match.start()]
+            if not _order_prefix_before(before) and (
+                _ORDER_SUBJECT_BEFORE.search(before)
+                or _ORDER_DESCRIPTION_AFTER.match(text[match.end() :])
+            ):
+                continue
             found.append(text[max(0, match.start() - 6) : match.end() + 6])
         for match in _DIRECTIVE.finditer(text):
             before = text[max(0, match.start() - RATING_LOOKBEHIND) : match.start()]
