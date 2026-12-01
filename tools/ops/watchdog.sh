@@ -608,7 +608,7 @@ if compgen -G "$logs/premarket-ai-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
   && [ $((10#$taipei_hm)) -ge "$PREMARKET_AI_AFTER_HM" ]; then
   premarket_rerun="\`docker compose -p <P> exec scheduler python -m worker.cli premarket-ai --trigger manual\`"
   if [ ! -f "$premarket_log" ]; then
-    anomaly premarket_ai_missing "早盤 AI 判讀：今天（$taipei_iso）沒有 08:21 早盤 AI 判讀的日誌（\`logs/premarket-ai-$taipei_date.log\` 不存在），scheduler 可能沒在跑，08:45 的通知不會有 AI 段；確認 scheduler 後要補可用 $premarket_rerun（開盤後補跑的判讀只供紀錄）。"
+    anomaly premarket_ai_missing "早盤 AI 判讀：今天（$taipei_iso）沒有 08:21 早盤 AI 判讀的日誌（\`logs/premarket-ai-$taipei_date.log\` 不存在），scheduler 可能沒在跑，早盤判讀只存檔、不送（#1146）；確認 scheduler 後要補可用 $premarket_rerun（開盤後補跑的判讀只供紀錄）。"
   elif unfinished_run "$premarket_log"; then
     anomaly premarket_ai_missing "早盤 AI 判讀：今天（$taipei_iso）的判讀開始了但沒有跑完（\`logs/premarket-ai-$taipei_date.log\` 有 start 沒有對應的 end 列），可能卡住或被 serve 的保險時間結束；查 \`docker logs\` 的 \`serve killed job=premarket-ai\` 與該日誌。"
   else
@@ -625,7 +625,7 @@ if compgen -G "$logs/premarket-ai-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
         premarket_late="$(sed -nE 's/^--- result status=skipped reason=too_late at=([0-9:]+).*/\1/p' \
           "$premarket_log" | tail -n 1)"
         if [ -n "$premarket_late" ]; then
-          anomaly premarket_ai_missed "早盤 AI 判讀：今天（$taipei_iso）08:21～08:45 scheduler 沒有跑到（\`too_late at=$premarket_late\`：排程到 $premarket_late 才跑，主機可能睡眠或 scheduler 停過），08:45 的通知沒有 AI 段，錯過不補；請查主機與 \`docker logs\` 的 scheduler 是否在 08:21 前後運作。"
+          anomaly premarket_ai_missed "早盤 AI 判讀：今天（$taipei_iso）08:21～08:45 scheduler 沒有跑到（\`too_late at=$premarket_late\`：排程到 $premarket_late 才跑，主機可能睡眠或 scheduler 停過），早盤判讀只存檔、不送（#1146），錯過不補；請查主機與 \`docker logs\` 的 scheduler 是否在 08:21 前後運作。"
         fi
         ;;
     esac
