@@ -797,6 +797,32 @@ def test_an_ad_hoc_table_of_share_counts_only_has_no_rows():
         ("99年6月15日\n臺灣中型", "99年6月16日\n臺灣中型", "take effect on"),
         ("被收購，FTSE", "被收購，自99年6月16日起生效，FTSE", "in the text but"),
         ("臺灣資訊科技指數\n甲公司將自指數成分股中刪除。\n99年6月15日\n", "", None),
+        # #1177 review 7319900485: a row of the two indexes is never dropped nor
+        # read as another's.
+        (
+            "生效日\n臺灣50指數",
+            "生效日\n臺灣指數系列\n臺灣50指數",
+            "a table without rows",
+        ),
+        ("臺灣50指數\n乙公司", "臺灣50指數及臺灣中型100指數\n乙公司", "table row name"),
+        # Not a row's name: the table ends, and its change is outside a row.
+        ("臺灣中型100指數\n甲公司", "臺灣中型100指數(註)\n甲公司", "outside its table"),
+        # A date that does not read: the next row's name is not its sentence.
+        ("99年6月15日\n臺灣中型", "99年6月15日起\n臺灣中型", "no date before"),
+        ("甲公司（股票代號：1111）將自", "99年甲公司（股票代號：1111）將自", "name"),
+        # A change outside the rows of the two indexes.
+        ("註：甲公司之最後", "註：臺灣50指數另將刪除丁公司。甲公司之最後", "outside"),
+        ("甲公司被收購，FTSE", "甲公司被收購並自臺灣50指數刪除，FTSE", "outside"),
+        ("甲公司將自指數成分股中刪除。\n99", "臺灣50指數另刪除丁公司。\n99", "outside"),
+        # A sentence of the two indexes' rows that is neither a change nor kept.
+        (
+            "仍維持指數\n成分股，總發行股數增為1,000股，\n公眾流通量係數維持不變為49%",
+            "將自指數成分股移除",
+            "unreadable sentence",
+        ),
+        ("公眾流通量係數為75%", "公眾流通量係數為7.5.%", "unreadable free float"),
+        ("將被納入指數成分股", "仍將納入指數成分股", "unreadable change"),
+        ("公眾流通量係數為75%", "並將刪除丁公司", "unreadable change"),
     ],
 )
 def test_an_ad_hoc_table_fails_on_a_sentence_it_does_not_know(old, new, error):
@@ -855,7 +881,9 @@ def test_an_ad_hoc_pdf_table_reads_rows_over_lines():
             "without a code",
         ),
         # A row of 臺灣50 or 中型100 whose date does not read.
-        ((400, "2018年4月18日"), (400, "2018年4月18、19日"), "without a date"),
+        ((400, "2018年4月18日"), (400, "2018年4月18、19日"), "has no date"),
+        # The index broken over two lines (review 7319900485).
+        ((72, "臺灣中型100指數"), (72, "臺灣中型100"), "unreadable table row"),
     ],
 )
 def test_an_ad_hoc_pdf_table_fails_on_what_it_does_not_know(old, new, error):
@@ -863,6 +891,52 @@ def test_an_ad_hoc_pdf_table_fails_on_what_it_does_not_know(old, new, error):
     assert rows != PDF_TABLE_ROWS
     with pytest.raises(tn.NoticeError, match=error):
         tn.parse_notice(tn.file_text(make_pdf(rows))[1], "ad_hoc", date(2018, 4, 13))
+
+
+def test_a_pdf_row_of_an_unknown_index_is_a_row_of_its_own():
+    # 就業99 is no index read here; its date does not read: still not 中型100's.
+    rows = PDF_TABLE_ROWS[:-1] + [
+        [
+            (72, "臺灣就業99指數"),
+            (150, "丁公司(股票代號：4444)將自指數成分股中刪除。"),
+            (400, "2018年4月18、19日"),
+        ],
+        PDF_TABLE_ROWS[-1],
+    ]
+    parsed = tn.parse_notice(
+        tn.file_text(make_pdf(rows))[1], "ad_hoc", date(2018, 4, 13)
+    )
+    assert entries(parsed, "TWMC100", "delete") == [("2222", "乙公司", None)]
+
+
+MERGER_NOTICE = """技術通知
+臺灣指數系列成分股變動-甲公司合併乙公司
+2025年7月9日
+甲公司合併乙公司，公布以下有關臺灣指數系列之受影響指數及生效日期：
+指數 生效日
+臺灣50指數 2025年7月14日
+臺灣中型100指數 2025年7月14日
+"""
+
+
+def test_a_merger_of_the_two_indexes_without_a_change_read_fails():
+    # 1085, 1113: no 變動 column, the companies only named; no row would be
+    # written for what may be a deletion.
+    with pytest.raises(tn.NoticeError, match="merger"):
+        tn.parse_notice(MERGER_NOTICE, "ad_hoc", date(2025, 7, 9))
+    other = MERGER_NOTICE.replace("臺灣50指數", "臺灣發達指數").replace(
+        "臺灣中型100指數", "臺灣高股息指數"
+    )
+    assert tn.parse_notice(other, "ad_hoc", date(2025, 7, 9)).sections == {}
+
+
+def test_tw50_written_in_latin_letters_counts_as_the_index():
+    # 90: 「…將被納入TW50指數中」 in prose: left for manual reading.
+    text = SHARES_NOTICE.replace(
+        "甲公司發行股數", "丙公司將被納入TW50指數中，甲公司發行股數"
+    )
+    with pytest.raises(tn.NoticeError, match="not in a known layout"):
+        tn.parse_notice(text, "ad_hoc", date(2019, 3, 4))
 
 
 # --- titles and the list ---------------------------------------------------------------------
@@ -1040,6 +1114,29 @@ def test_a_damaged_docx_fails_instead_of_crashing():
         tn.file_text(out.getvalue())
     with pytest.raises(tn.NoticeError, match="unreadable word/document.xml"):
         tn.file_text(make_docx("<w:p>"))
+
+
+def test_a_docx_is_read_up_to_its_cap_whatever_the_zip_says(monkeypatch):
+    data = make_docx(docx_paragraphs("甲" * 400))
+    monkeypatch.setattr(tn, "MAX_DOCX_XML", 300)
+    with pytest.raises(tn.NoticeError, match="over 300 bytes"):
+        tn.file_text(data)
+
+
+def test_a_docx_not_in_utf8_fails_before_its_doctype_is_looked_for():
+    # A DOCTYPE in UTF-16 is not seen as bytes: the file is refused first.
+    xml = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE d [<!ENTITY a "x">]><d>&a;</d>'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("word/document.xml", xml.encode("utf-16"))
+    with pytest.raises(tn.NoticeError, match="not UTF-8"):
+        tn.file_text(out.getvalue())
+
+
+def test_a_deeply_nested_docx_does_not_crash():
+    depth = 5000
+    body = "<w:p>" + "<w:r>" * depth + "<w:t>深</w:t>" + "</w:r>" * depth + "</w:p>"
+    assert tn.file_text(make_docx(body))[1] == "深"
 
 
 # --- the run -------------------------------------------------------------------------------------

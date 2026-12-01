@@ -34,12 +34,15 @@ takes effect ``將自…起生效`` without ``亦即``.
 An ad hoc notice with a 指數, 變動, 生效日 table is read by its rows: each sentence of
 a 臺灣50 or 中型100 row with 納入, 加入, 刪除, 剔除 or 遞補 must be
 ``<name>(股票代號<code>)`` (or a name the table writes with a code elsewhere) and an
-addition or a deletion; the others (share counts, free float, 仍維持) are no row;
-the row's date is the effective date.  An ad hoc notice without a table is written
-when it has the review's sections (no count check when it defers, ``延期``: those
-rows have no effective date); one that names neither index is a success without
-rows (share counts, free float, other indexes); one that names an index next to
-an addition or deletion in any other layout fails, for manual reading.
+addition or a deletion; the others must say they keep the company (仍維持, share
+counts, free float) and are no row; the row's date is the effective date.  A
+change of the two indexes outside their rows, a row that is not read as theirs or
+a merger of them read as no change fails it.  An ad hoc notice without a table is
+written when it has the review's sections (no count check when it defers,
+``延期``: those rows have no effective date); one that names neither index is a
+success without rows (share counts, free float, other indexes), unless a merger;
+one that names an index next to an addition or deletion in any other layout
+fails, for manual reading.
 
 ``announced_date`` is the first date of the text and ``site_file_date`` the list's;
 a research tool uses a notice from the session after the later of the two
@@ -388,10 +391,17 @@ _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_DOCX_XML = 8 * 1024 * 1024
 
 
-def _paragraph(element: Any, out: list[str]) -> None:
-    for child in element:
+def _paragraph(paragraph: Any) -> str:
+    """A paragraph's text: its runs, tabs and breaks; a paragraph inside it (a text
+    box) is a line of its own, not read here.  A loop, not recursion: a deep file
+    never crashes."""
+
+    out: list[str] = []
+    stack = list(reversed(list(paragraph)))
+    while stack:
+        child = stack.pop()
         if child.tag == _W + "p":
-            continue  # a paragraph inside (a text box) is a line of its own
+            continue
         if child.tag == _W + "t":
             out.append(child.text or "")
         elif child.tag == _W + "tab":
@@ -399,7 +409,8 @@ def _paragraph(element: Any, out: list[str]) -> None:
         elif child.tag in (_W + "br", _W + "cr"):
             out.append("\n")
         else:
-            _paragraph(child, out)
+            stack.extend(reversed(list(child)))
+    return "".join(out)
 
 
 def docx_text(data: bytes) -> str:
@@ -412,29 +423,28 @@ def docx_text(data: bytes) -> str:
 
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            info = archive.getinfo("word/document.xml")
-            if info.file_size > MAX_DOCX_XML:
-                raise NoticeError(f"word/document.xml of {info.file_size} bytes")
-            xml = archive.read(info)
-    except NoticeError:
-        raise
+            with archive.open("word/document.xml") as member:
+                # Read up to the cap: the size the zip declares may be false.
+                xml = member.read(MAX_DOCX_XML + 1)
     except KeyError as exc:
         raise NoticeError("a zip file without word/document.xml") from exc
     except Exception as exc:  # a damaged file of the source, never a crash
         raise NoticeError(f"unreadable .docx: {exc}") from exc
+    if len(xml) > MAX_DOCX_XML:
+        raise NoticeError(f"word/document.xml over {MAX_DOCX_XML} bytes")
+    try:
+        xml.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        # Word writes UTF-8; a DOCTYPE in another encoding would not be seen.
+        raise NoticeError("word/document.xml is not UTF-8") from exc
     if b"<!DOCTYPE" in xml.upper():
-        # A .docx has no DTD; entities are never expanded.
+        # A .docx has no DTD: no entity of the file is ever expanded.
         raise NoticeError("word/document.xml has a DOCTYPE")
     try:
         root = ElementTree.fromstring(xml)
     except ElementTree.ParseError as exc:
         raise NoticeError(f"unreadable word/document.xml: {exc}") from exc
-    lines = []
-    for paragraph in root.iter(_W + "p"):
-        out: list[str] = []
-        _paragraph(paragraph, out)
-        lines.append("".join(out))
-    return "\n".join(lines)
+    return "\n".join(_paragraph(p) for p in root.iter(_W + "p"))
 
 
 def file_text(data: bytes) -> tuple[str, str]:
@@ -513,7 +523,7 @@ _RANK = re.compile(
 _BARE_CODE = re.compile(rf"^{_CODE}$")
 _BARE_FREE_FLOAT = re.compile(r"^公眾流通量(?:係數)?\s*為\s*[\d.]+\s*%$")
 _BARE_NAME = re.compile(r"^[^\d\s%：:，,。]{1,20}$")
-_MENTIONS_INDEX = re.compile(r"臺灣50|中型100")
+_MENTIONS_INDEX = re.compile(r"臺灣50|中型100|TW50")
 _MEMBERSHIP = re.compile(r"納入|刪除|剔除|遞補")
 _NONE = "無"
 
@@ -766,36 +776,60 @@ _WRITTEN_DATE = r"(?:\d{4}|\d{2,3})年\d{1,2}月\d{1,2}日"
 # A .doc: 指數, 變動 and 生效日 each a line, then each row's index, change lines
 # and date (``105年4月21日``, a weekday after it or not).
 _CELL_DATE = re.compile(rf"^({_WRITTEN_DATE})(?:\([^)]*\))?$")
+# A row's index: ``臺灣…指數`` with no verb, code or punctuation in it (not
+# ``臺灣大哥大將納入指數…``, a sentence).
+_ROW_NAME = r"臺灣(?:(?!納入|加入|刪除|剔除|遞補|將|自|股票)[^。,，()])*?指數"
+_ROW_START = re.compile(rf"^{_ROW_NAME}")
 # A PDF: one header line, each row's index, change and date on its first line,
 # the change going on in the lines after it.
 _LINE_ROW = re.compile(
-    rf"^(?P<name>臺灣[^。,，]*?指數)(?P<text>.*?)(?P<date>{_WRITTEN_DATE})$"
+    rf"^(?P<name>{_ROW_NAME})(?P<text>.*?)(?P<date>{_WRITTEN_DATE})$"
 )
+# A line that starts like one of the two indexes but is not their row (an index
+# name broken over two lines, ``臺灣中型100指數(註)``).
+_LOOKS_LIKE_ROW = re.compile(r"^臺灣(?:50|中型100)")
 _TABLE_END = ("註", "附註", "*")
 _CHANGE_WORD = re.compile(r"納入|加入|刪除|剔除|遞補")
+# A sentence of a 臺灣50 or 中型100 row that is not a change must say what it is.
+_KEPT = re.compile(r"維持|股數|流通量|權重|如上|同上|不變")
+_MERGER = re.compile(r"合併|消滅|存續")
 _CODED = re.compile(
     rf"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)\(股票代號:?(?P<code>{_CODE})\)"
     r"(?P<rest>.*)$"
 )
 _ADDED = re.compile(
-    r"^(?:仍?將)?被?(?:納入|加入)(?:為|作為)?(?:指數)?(?:成[分份]股)?中?(?:,.*)?$"
+    r"^將?被?(?:納入|加入)(?:為|作為)?(?:指數)?(?:成[分份]股)?中?(?P<after>,.*)?$"
 )
 _DELETED = re.compile(r"^將?被?自(?:指數)?(?:成[分份]股)?中?(?:刪除|剔除)$")
 # A name the table writes with its code in another sentence (240).
 _UNCODED = re.compile(
-    r"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)(?P<rest>(?:仍?將)?被?(?:自|納入|加入).*)$"
+    r"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)(?P<rest>將?被?(?:自|納入|加入).*)$"
 )
-_OTHER_INDEXES = tuple(
-    name for name in SECTION_NAMES if name.endswith("指數") and name not in INDEXES
-)
+_NOT_A_NAME = re.compile(r"\d|指數|年|月|日")
+# A .doc line ending in 指數 that is a sentence, not a row's index.
+_NOT_A_ROW = re.compile(r"[(),，。:]|維持|將|納入|加入|刪除|剔除|成[分份]股")
 
 
-def _table(lines: list[str]) -> list[tuple[str, str, str]] | None:
-    """(index, change, written date) of the rows of an ad hoc notice's 指數, 變動,
-    生效日 table; None without one.
+def _row_name(flat: str) -> str:
+    """A .doc row's index: ``臺灣證券交易所臺灣50指數`` (173) is 臺灣50指數, 台 is 臺 (170)."""
 
-    A PDF row of another index whose date does not read (1280) is kept with no
-    date; one of 臺灣50 or 中型100 fails the notice.
+    return re.sub(r"^臺灣證券交易所", "", flat.replace("台灣", "臺灣"))
+
+
+@dataclass(frozen=True)
+class Table:
+    # (index, change, written date) a row; the date "" when it does not read.
+    rows: list[tuple[str, str, str]]
+    # The text before the table and after it.
+    outside: str
+
+
+def _table(lines: list[str]) -> Table | None:
+    """The rows of an ad hoc notice's 指數, 變動, 生效日 table; None without one.
+
+    A row's date that does not read is kept as ""; a line that looks like a row of
+    臺灣50 or 中型100 but is not one, a table without rows and a .doc row name
+    where a date is due fail the notice.
     """
 
     flats = [f for f in (re.sub(r"\s+", "", line) for line in lines) if f]
@@ -810,56 +844,83 @@ def _table(lines: list[str]) -> list[tuple[str, str, str]] | None:
     if cells is None:
         return None
     rows: list[list[str]] = []
-    for flat in flats[start:]:
+    end = len(flats)
+    for at in range(start, len(flats)):
+        flat = flats[at]
         if flat.startswith(_TABLE_END):
+            end = at
             break
+        looks_like_a_name = (
+            flat.endswith("指數") and len(flat) <= 20 and not _NOT_A_ROW.search(flat)
+        )
         if cells:
             if rows and not rows[-1][2]:
                 written = _CELL_DATE.fullmatch(flat)
                 if written:
                     rows[-1][2] = written.group(1)
+                elif looks_like_a_name:
+                    raise NoticeError(
+                        f"the table row of {rows[-1][0]} has no date before {flat!r}"
+                    )
                 else:
                     rows[-1][1] += flat
                 continue
-            if not flat.endswith("指數") or len(flat) > 20:
+            if not looks_like_a_name:
+                end = at
                 break  # the lines after the table
-            rows.append([flat, "", ""])
+            rows.append([_row_name(flat), "", ""])
             continue
         row = _LINE_ROW.fullmatch(flat)
-        other = next((n for n in _OTHER_INDEXES if flat.startswith(n)), None)
+        start_of_row = _ROW_START.match(flat)
         if row:
             rows.append([row.group("name"), row.group("text"), row.group("date")])
-        elif other:
-            rows.append([other, flat[len(other) :], ""])
-        elif any(flat.startswith(name) for name in INDEXES):
-            raise NoticeError(f"a table row without a date: {flat!r}")
+        elif start_of_row:
+            name = start_of_row.group(0)
+            rows.append([name, flat[len(name) :], ""])
+        elif _LOOKS_LIKE_ROW.match(flat):
+            raise NoticeError(f"an unreadable table row: {flat!r}")
         elif rows:
             rows[-1][1] += flat
         else:
             raise NoticeError(f"a table line before any row: {flat!r}")
-    if cells and rows and not rows[-1][2]:
+    if not rows:
+        raise NoticeError("a table without rows")
+    if cells and not rows[-1][2]:
         raise NoticeError(f"the table row of {rows[-1][0]} has no date")
-    return [(name, change, written) for name, change, written in rows]
+    for name, _change, _written in rows:
+        if name not in INDEXES and _MENTIONS_INDEX.search(name):
+            raise NoticeError(f"an unreadable table row name {name!r}")
+    # The title, up to the first date, is not read: it names the change of the
+    # table (162).
+    title = next((k + 1 for k, f in enumerate(flats) if _DATE.search(f)), 0)
+    header = start - 3 if cells else start - 1
+    outside = "".join(flats[min(title, header) : header] + flats[end:])
+    return Table([(n, c, w) for n, c, w in rows], outside)
 
 
 def _sentences(change: str) -> list[str]:
-    return [s for s in change.split("。") if _CHANGE_WORD.search(s)]
+    return [s for s in change.split("。") if s]
 
 
 def _changes(
     change: str, codes: dict[str, set[str]]
 ) -> tuple[list[Entry], list[Entry]]:
-    """(additions, deletions) of a table cell, a sentence each.
+    """(additions, deletions) of a 臺灣50 or 中型100 row, a sentence each.
 
-    A sentence without 納入, 加入, 刪除, 剔除 or 遞補 (share counts, free floats, 仍維持)
-    is no row.  One with a word is ``<name>(股票代號<code>)`` followed by an addition
-    or a deletion, or a name the table writes with one code elsewhere (``codes``);
-    any other fails the notice, for manual reading.
+    A sentence with 納入, 加入, 刪除, 剔除 or 遞補 is ``<name>(股票代號<code>)``
+    followed by an addition or a deletion, or a name the table writes with one code
+    elsewhere (``codes``).  Any other sentence must say it keeps the company
+    (``_KEPT``: 仍維持, share counts, free floats).  Else the notice fails, for
+    manual reading.
     """
 
     adds: list[Entry] = []
     deletes: list[Entry] = []
     for sentence in _sentences(change):
+        if not _CHANGE_WORD.search(sentence):
+            if not _KEPT.search(sentence):
+                raise NoticeError(f"an unreadable sentence {sentence!r}")
+            continue
         coded = _CODED.fullmatch(sentence)
         if coded:
             name, symbol, rest = coded.group("name", "code", "rest")
@@ -873,40 +934,60 @@ def _changes(
             assert named is not None
             name, rest = named.group("name", "rest")
             (symbol,) = known
+        if _NOT_A_NAME.search(name):
+            raise NoticeError(f"unreadable name {name!r}")
         if _DELETED.fullmatch(rest):
             deletes.append(Entry(symbol, name, None))
             continue
-        if not _ADDED.fullmatch(rest):
+        added = _ADDED.fullmatch(rest)
+        if not added or _CHANGE_WORD.search(added.group("after") or ""):
             raise NoticeError(f"unreadable change {sentence!r}")
         ratios = _FREE_FLOAT.findall(sentence)
         if len(ratios) > 1 or ("流通" in sentence and not ratios):
             raise NoticeError(f"unreadable free float in {sentence!r}")
-        ratio = float(ratios[0]) if ratios else None
+        try:
+            ratio = float(ratios[0]) if ratios else None
+        except ValueError as exc:
+            raise NoticeError(f"unreadable free float in {sentence!r}") from exc
         if ratio is not None and not 0 < ratio <= 100:
             raise NoticeError(f"free float {ratio} in {sentence!r}")
         adds.append(Entry(symbol, name, ratio))
     return adds, deletes
 
 
+def _no_change_elsewhere(text: str) -> None:
+    """Fail on a sentence naming 臺灣50 or 中型100 next to a change outside their
+    rows (before or after the table, another index's row)."""
+
+    for sentence in _sentences(text):
+        if _MENTIONS_INDEX.search(sentence) and _CHANGE_WORD.search(sentence):
+            raise NoticeError(
+                "an index change outside its table row: left for manual reading"
+            )
+
+
 def _table_notice(
-    rows: list[tuple[str, str, str]],
+    table: Table,
+    flat: str,
     announced: date,
     effective: date | None,
     deferred: bool,
 ) -> ParsedNotice:
     """The notice of an ad hoc table: no rows when no change of the two indexes."""
 
+    _no_change_elsewhere(table.outside)
     codes: dict[str, set[str]] = {}
-    for _name, change, _written in rows:
+    for _name, change, _written in table.rows:
         for sentence in _sentences(change):
             coded = _CODED.fullmatch(sentence)
             if coded:
                 codes.setdefault(coded.group("name"), set()).add(coded.group("code"))
     found: dict[str, dict[str, list[Entry]]] = {}
     written_dates = set()
-    for name, change, written in rows:
+    for name, change, written in table.rows:
         code = INDEXES.get(name)
         if code is None:
+            _no_change_elsewhere(change)
             continue
         if not written:
             raise NoticeError(f"the table row of {name} has no date")
@@ -917,6 +998,7 @@ def _table_notice(
         parts["delete"] += deletes
         written_dates.add(written)
     if not any(parts["add"] or parts["delete"] for parts in found.values()):
+        _no_merger(flat)
         return ParsedNotice(announced, effective, {}, deferred)
     for code, parts in found.items():
         for action in ("add", "delete"):
@@ -938,6 +1020,14 @@ def _table_notice(
     return ParsedNotice(announced, None if deferred else in_table, found, deferred)
 
 
+def _no_merger(flat: str) -> None:
+    """An ad hoc notice of no row that is a merger naming 臺灣50 or 中型100 fails:
+    the company merged away may leave the index (1085, 1113)."""
+
+    if _MENTIONS_INDEX.search(flat) and _MERGER.search(flat):
+        raise NoticeError("a merger without a change read: left for manual reading")
+
+
 def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
     lines = _normalize(text)
     flat = re.sub(r"\s+", "", "\n".join(lines))
@@ -954,7 +1044,7 @@ def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
     if kind == "ad_hoc":
         table = _table(lines)
         if table is not None:
-            return _table_notice(table, announced, effective, deferred)
+            return _table_notice(table, flat, announced, effective, deferred)
     # 2003-2004: 臺灣50 only, its parts without a heading.
     default = (
         "TW50"
@@ -985,6 +1075,7 @@ def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
             raise NoticeError(
                 "an index change not in a known layout: left for manual reading"
             )
+        _no_merger(flat)
         return ParsedNotice(announced, effective, {}, deferred)
     sections: dict[str, dict[str, list[Entry]]] = {}
     for code, parts in found.items():
