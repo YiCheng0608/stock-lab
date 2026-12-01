@@ -1,17 +1,21 @@
-"""臺灣50 and 中型100 changes from TIP technical notices (Issue #1149).
+"""臺灣50 and 中型100 changes from TIP technical notices (Issues #1149, #1177).
 
-TIP's files are not in the repository (#1 decision 7235997024): every ``.doc``, PDF
-and list page here is built by the test from short text written for it, laid out as
-the notices are (#1149 decision 7236130467).  ``make_doc`` writes a minimal OLE
-compound file with a Word 97 FIB, a compressed and a Unicode piece; ``make_pdf`` a
-PDF with a Type0 font, Identity-H and a ``ToUnicode`` CMap, cells placed in columns.
-Both go through the real ``olefile`` and ``pypdf``.
+TIP's files are not in the repository (#1 decision 7235997024): every ``.doc``,
+``.docx``, PDF and list page here is built by the test from short text written for
+it, laid out as the notices are (#1149 decision 7236130467).  ``make_doc`` writes a
+minimal OLE compound file with a Word 97 FIB, a compressed and a Unicode piece;
+``make_pdf`` a PDF with a Type0 font, Identity-H and a ``ToUnicode`` CMap, cells
+placed in columns; ``make_docx`` a zip with ``word/document.xml``.  They go through
+the real ``olefile``, ``pypdf`` and ``zipfile``.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
+import io
 import struct
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
@@ -196,6 +200,37 @@ def make_pdf(rows: list[list[tuple[float, str]]]) -> bytes:
         xref,
     )
     return bytes(out)
+
+
+W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+
+
+def make_docx(body: str) -> bytes:
+    """A ``.docx``: ``body`` is the XML inside ``<w:body>``."""
+
+    document = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        f'<w:document xmlns:w="{W_NS}"><w:body>{body}</w:body></w:document>'
+    )
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", document)
+    return out.getvalue()
+
+
+def docx_paragraphs(text: str) -> str:
+    """A ``<w:p>`` a line, its text in two runs."""
+
+    out = []
+    for line in text.split("\n"):
+        half = len(line) // 2
+        runs = "".join(
+            f'<w:r><w:t xml:space="preserve">{html.escape(part)}</w:t></w:r>'
+            for part in (line[:half], line[half:])
+        )
+        out.append(f"<w:p>{runs}</w:p>")
+    return "".join(out)
 
 
 def make_list(rows: list[tuple[str, str, str, str | None]]) -> bytes:
@@ -464,6 +499,372 @@ def test_a_letter_after_the_code_belongs_to_the_name_when_letters_follow():
     assert entries(parsed, "TW50", "reserve")[0][:2] == ("2881A", "甲金特")
 
 
+# --- layouts of #1177 ----------------------------------------------------------------------
+
+# 2003-2004: 臺灣50 only, its parts without a heading, the 排名 field, the reasons
+# of a part, the sentence before the reserve list, then the free float changes.
+OLD_TW50_REVIEW = """2003.01.09 臺灣50指數成分股審核
+臺灣50指數成分股審核
+92年 1 月 9 日
+臺灣50指數委員會公布下列有關臺灣50指數成分股季度審核後之變動。變動將自92年1月17日（星期五）交易結束後生效（亦即自92年1月20日（星期一）起生效）。
+
+成分股納入
+1111甲運，排名34，公眾流通量係數為30﹪
+
+成分股刪除
+2222乙電，排名135-136間（流動性檢驗不符），公眾流通量係數為75﹪
+納入及刪除理由：依91年12月31日資料，甲運排名上升因而納入。
+
+臺灣證券交易所臺灣50指數成分股候補名單：
+
+若有指數成分股在下次季度審核前之期間被刪除，將以下列候補名單遞補，候補名單自即日起生效。
+
+3333丙泥，公眾流通量係數為50﹪
+4444丁塑，公眾流通量係數為100﹪
+
+公眾流通量係數變動：
+5555戊鋼，公眾流通量係數由50﹪調升為75﹪。
+"""
+
+# 2005-2007: the first paragraph names only the whole series; a section of one
+# line that nothing changed.
+SERIES_REVIEW = """臺灣指數系列成分股審核
+94年01月13日
+臺灣指數系列（以下簡稱「臺灣指數系列」）諮詢委員會公布下列有關臺灣指數系列季度審核後之變動。變動將自94年1月21日（星期五）交易結束後生效（亦即自94年1月24日（星期一）起生效）。
+
+一、 臺灣50指數
+（一） 成分股納入：
+　　　1111甲運，排名38，公眾流通量係數為75%
+（二） 成分股刪除：
+　　　2222乙電，排名59，公眾流通量係數為40%
+二、 臺灣中型100指數
+（一） 成分股納入：
+　　　2222乙電，排名59，公眾流通量係數為40%
+（二） 成分股刪除：
+　　　1111甲運，排名38，公眾流通量係數為75%
+臺灣資訊科技指數：指數成分股並無變動。
+"""
+
+
+def test_an_old_tw50_review_reads_its_parts_without_a_heading():
+    parsed = tn.parse_notice(OLD_TW50_REVIEW, "periodic", date(2003, 1, 9))
+    assert (parsed.announced, parsed.effective) == (date(2003, 1, 9), date(2003, 1, 20))
+    assert set(parsed.sections) == {"TW50"}
+    assert entries(parsed, "TW50", "add") == [("1111", "甲運", 30.0)]
+    assert entries(parsed, "TW50", "delete") == [("2222", "乙電", 75.0)]
+    assert entries(parsed, "TW50", "reserve") == [
+        ("3333", "丙泥", 50.0),
+        ("4444", "丁塑", 100.0),
+    ]
+    none = OLD_TW50_REVIEW.replace(
+        "1111甲運，排名34，公眾流通量係數為30﹪", "無。"
+    ).replace("2222乙電，排名135-136間（流動性檢驗不符），公眾流通量係數為75﹪", "無。")
+    parsed = tn.parse_notice(none, "periodic", date(2003, 1, 9))
+    assert entries(parsed, "TW50", "add") == [] == entries(parsed, "TW50", "delete")
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        # 中型100 named: not the old layout, its parts are under no heading.
+        (
+            "臺灣50指數成分股候補名單：",
+            "臺灣中型100指數成分股候補名單：",
+            "no section of",
+        ),
+        # A rank written another way is never left in the name.
+        ("排名34", "排名第34名", "unreadable line"),
+        # Any other line of a part still fails.
+        ("納入及刪除理由：", "理由：", "unreadable line"),
+    ],
+)
+def test_an_old_tw50_review_fails_on_what_it_does_not_know(old, new, error):
+    text = OLD_TW50_REVIEW.replace(old, new)
+    assert text != OLD_TW50_REVIEW
+    with pytest.raises(tn.NoticeError, match=error):
+        tn.parse_notice(text, "periodic", date(2003, 1, 9))
+
+
+def test_a_part_naming_the_other_index_fails():
+    text = ROC_REVIEW.replace("成分股候補名單：", "臺灣中型100指數成分股候補名單：", 1)
+    with pytest.raises(tn.NoticeError, match="候補名單 under TW50"):
+        tn.parse_notice(text, "periodic", date(2008, 7, 10))
+
+
+def test_a_review_of_the_whole_series_needs_both_sections():
+    parsed = tn.parse_notice(SERIES_REVIEW, "periodic", date(2005, 1, 13))
+    assert parsed.effective == date(2005, 1, 24)
+    assert entries(parsed, "TW50", "add") == [("1111", "甲運", 75.0)]
+    assert entries(parsed, "TWMC100", "delete") == [("1111", "甲運", 75.0)]
+    text = SERIES_REVIEW.replace("二、 臺灣中型100指數", "二、 臺灣其他指數")
+    with pytest.raises(tn.NoticeError, match=r"no section of \['TWMC100'\]"):
+        tn.parse_notice(text, "periodic", date(2005, 1, 13))
+
+
+def test_a_section_of_one_line_has_no_addition_and_no_deletion():
+    text = SERIES_REVIEW.replace(
+        "一、 臺灣50指數\n（一） 成分股納入：\n　　　1111甲運，排名38，公眾流通量係數為75%\n"
+        "（二） 成分股刪除：\n　　　2222乙電，排名59，公眾流通量係數為40%\n",
+        "臺灣50指數：指數成分股並無變動。\n",
+    )
+    parsed = tn.parse_notice(text, "periodic", date(2005, 1, 13))
+    assert entries(parsed, "TW50", "add") == [] == entries(parsed, "TW50", "delete")
+    after = text.replace(
+        "指數成分股並無變動。\n", "指數成分股並無變動。\n1234甲運\n", 1
+    )
+    with pytest.raises(tn.NoticeError, match="a line before any part"):
+        tn.parse_notice(after, "periodic", date(2005, 1, 13))
+
+
+def test_a_list_of_names_and_codes_in_a_part_is_left_for_manual_reading():
+    # 80: the reserve list written again as 名稱（代號）、… inside the deletions.
+    text = ROC_REVIEW.replace(
+        "        3019 己光\n", "        3019 己光\n甲泥（1101）、乙運（2603）\n"
+    )
+    with pytest.raises(tn.NoticeError, match="unreadable line"):
+        tn.parse_notice(text, "periodic", date(2008, 7, 10))
+
+
+def test_a_review_that_takes_effect_without_yiji():
+    text = WESTERN_REVIEW.replace(
+        "將自2018年6月15日（星期五）交易結束後生效（亦即自2018年6月18日（星期一）起生效）",
+        "將自2018年6月18日（星期一）起生效。候補名單自6月4日起生效",
+    )
+    assert text != WESTERN_REVIEW
+    assert tn.parse_notice(text, "periodic", date(2018, 6, 1)).effective == date(
+        2018, 6, 18
+    )
+    # Only the reserve list's date: still no effective date.
+    only = WESTERN_REVIEW.replace(
+        "相關變動將自2018年6月15日（星期五）交易結束後生效（亦即自2018年6月18日（星期一）起生效）",
+        "候補名單自2018年6月4日起生效",
+    )
+    with pytest.raises(tn.NoticeError, match="without an effective date"):
+        tn.parse_notice(only, "periodic", date(2018, 6, 1))
+
+
+# A PDF whose reserve list has a page number in it and whose tables are split in
+# columns: names, then codes, then free floats, each on a line of its own.
+PDF_COLUMN_ROWS = [
+    [(72, "技術通知")],
+    [(72, "2017年3月3日")],
+    [(72, "公布臺灣50指數、臺灣中型100指數審核結果，亦即自2017年3月20日起生效。")],
+    [(72, "臺灣50指數")],
+    [(80, "成分股納入：")],
+    [(80, "無")],
+    [(80, "成分股刪除：")],
+    [(80, "無")],
+    [(80, "成分股候補名單：")],
+    [(80, "甲鐵")],
+    [(80, "1111")],
+    [(80, "公眾流通量為37%")],
+    [(300, "1")],
+    [(80, "乙豐")],
+    [(80, "2222")],
+    [(80, "公眾流通量為47%")],
+    [(72, "臺灣中型100指數")],
+    [(80, "成分股納入：")],
+    [(80, "丙科")],
+    [(80, "丁成")],
+    [(80, "3333")],
+    [(80, "4444")],
+    [(80, "公眾流通量為6%")],
+    [(80, "公眾流通量為77%")],
+    [(80, "成分股刪除：")],
+    [(80, "戊銀")],
+    [(80, "5555")],
+    [(80, "己華")],
+    [(80, "6666")],
+]
+
+
+def test_a_pdf_with_a_page_number_and_columns_of_names_codes_and_floats():
+    fmt, text = tn.file_text(make_pdf(PDF_COLUMN_ROWS))
+    assert fmt == "pdf"
+    parsed = tn.parse_notice(text, "periodic", date(2017, 3, 3))
+    assert entries(parsed, "TW50", "reserve") == [
+        ("1111", "甲鐵", 37.0),
+        ("2222", "乙豐", 47.0),
+    ]
+    assert entries(parsed, "TWMC100", "add") == [
+        ("3333", "丙科", 6.0),
+        ("4444", "丁成", 77.0),
+    ]
+    assert entries(parsed, "TWMC100", "delete") == [
+        ("5555", "戊銀", None),
+        ("6666", "己華", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    "drop",
+    [
+        [(80, "6666")],  # two names, one code
+        [(80, "公眾流通量為77%")],  # two codes, one free float
+        [(300, "1")],  # a page number that is not the next page's
+    ],
+)
+def test_columns_that_do_not_line_up_fail(drop):
+    rows = [row for row in PDF_COLUMN_ROWS if row != drop]
+    if drop == [(300, "1")]:
+        rows.insert(rows.index([(80, "乙豐")]), [(300, "2")])
+    with pytest.raises(tn.NoticeError, match="unreadable line"):
+        tn.parse_notice(tn.file_text(make_pdf(rows))[1], "periodic", date(2017, 3, 3))
+
+
+# An ad hoc notice of a .doc: 指數, 變動, 生效日 each a line, a row a line each for its
+# index, its sentences and its date.
+TABLE_NOTICE = """技術通知
+臺灣指數系列成分股變動-甲公司被收購
+99年 6 月 10 日
+茲因甲公司被收購，FTSE和臺灣證券交易所公布以下有關臺灣指數系列成分股之變動：
+指數
+變動
+生效日
+臺灣50指數
+乙公司（股票代號：2222）仍維持指數
+成分股，總發行股數增為1,000股，
+公眾流通量係數維持不變為49%。
+99年6月15日
+臺灣中型100指數
+甲公司（股票代號：1111）將自指數成分股中刪除。
+丙公司（股票代號：3333）將被納入指數成分股，總發行股數為2,000股，公眾流通量係數為75%。
+99年6月15日
+臺灣資訊科技指數
+甲公司將自指數成分股中刪除。
+99年6月15日
+註：甲公司之最後交易日期為99年6月14日。
+"""
+
+
+def test_an_ad_hoc_table_reads_the_sentences_of_its_rows():
+    parsed = tn.parse_notice(TABLE_NOTICE, "ad_hoc", date(2010, 6, 10))
+    assert parsed.effective == date(2010, 6, 15) and not parsed.deferred
+    assert entries(parsed, "TWMC100", "add") == [("3333", "丙公司", 75.0)]
+    assert entries(parsed, "TWMC100", "delete") == [("1111", "甲公司", None)]
+    # 仍維持: no row.
+    assert entries(parsed, "TW50", "add") == [] == entries(parsed, "TW50", "delete")
+
+
+def test_an_ad_hoc_table_of_share_counts_only_has_no_rows():
+    # The same index in two rows, a company each (169).
+    text = """技術通知
+臺灣指數系列成分股股數變動
+94年6月16日
+因成分股甲公司和乙公司完成現金增資，FTSE和臺灣證券交易所公布以下變動：
+指數
+變動
+生效日
+臺灣中型100指數
+甲公司（股票代號1111）仍維持為指數成分股，總發行股數增加為2,000股。
+94年6月24日
+臺灣中型100指數
+乙公司（股票代號2222）仍維持為指數成分股，公眾流通量係數調高為75﹪。
+94年6月24日
+"""
+    parsed = tn.parse_notice(text, "ad_hoc", date(2005, 6, 16))
+    assert parsed.sections == {}
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        # A name with no code anywhere in the table.
+        ("甲公司（股票代號：1111）將自", "丁公司將自", "without a code"),
+        (
+            "甲公司（股票代號：1111）將自指數成分股中刪除",
+            "甲公司（股票代號：1111）刪除該指數成分股",
+            "unreadable change",
+        ),
+        (
+            "丙公司（股票代號：3333）將被納入",
+            "丙公司（股票代號：3333）研議納入",
+            "unreadable change",
+        ),
+        # A deletion without its addition (541): the count check stays.
+        (
+            "丙公司（股票代號：3333）將被納入指數成分股",
+            "丙公司（股票代號：3333）仍維持指數成分股",
+            "0 additions but 1",
+        ),
+        (
+            "臺灣中型100指數\n甲公司",
+            "臺灣中型100指數\n甲公司（股票代號：1111）將自指數成分股中刪除。\n甲公司",
+            "a code twice",
+        ),
+        ("公眾流通量係數為75%", "公眾流通量七成", "unreadable free float"),
+        ("99年6月15日\n註", "99年6月16日\n註", None),
+        ("99年6月15日\n臺灣中型", "99年6月16日\n臺灣中型", "take effect on"),
+        ("被收購，FTSE", "被收購，自99年6月16日起生效，FTSE", "in the text but"),
+        ("臺灣資訊科技指數\n甲公司將自指數成分股中刪除。\n99年6月15日\n", "", None),
+    ],
+)
+def test_an_ad_hoc_table_fails_on_a_sentence_it_does_not_know(old, new, error):
+    text = TABLE_NOTICE.replace(old, new)
+    assert text != TABLE_NOTICE
+    if error is None:
+        # Another index's date is not checked; the table may end at its last row.
+        tn.parse_notice(text, "ad_hoc", date(2010, 6, 10))
+        return
+    with pytest.raises(tn.NoticeError, match=error):
+        tn.parse_notice(text, "ad_hoc", date(2010, 6, 10))
+
+
+# An ad hoc notice of a PDF: one header line, each row's index, first line and date
+# on a line, the sentences going on below; a name written with its code in
+# another row (240); another index's row whose date does not read (1280).
+PDF_TABLE_ROWS = [
+    [(72, "技術通知")],
+    [(72, "2018年4月13日")],
+    [(72, "公布以下有關臺灣指數系列受影響指數及生效日期：")],
+    [(80, "指數"), (250, "變動"), (400, "生效日")],
+    [(72, "臺灣50指數"), (150, "甲公司(股票代"), (400, "2018年4月18日")],
+    [(150, "號：1111)將自指數成分股中刪除。")],
+    [(150, "乙公司(股票代號：2222)將納入")],
+    [(150, "指數成分股，公眾流通量係數為92.33%。")],
+    [
+        (72, "臺灣中型100指數"),
+        (150, "乙公司將自指數成分股中刪除。"),
+        (400, "2018年4月18日"),
+    ],
+    [(150, "丙公司(股票代號：3333)將納入指數成分股，")],
+    [(150, "公眾流通量係數為78%。")],
+    [(72, "臺灣高股息指數"), (150, "甲公司權重調整"), (400, "2018年4月18、19日")],
+    [(72, "附註：甲公司最後交易日為2018年4月17日。")],
+]
+
+
+def test_an_ad_hoc_pdf_table_reads_rows_over_lines():
+    parsed = tn.parse_notice(
+        tn.file_text(make_pdf(PDF_TABLE_ROWS))[1], "ad_hoc", date(2018, 4, 13)
+    )
+    assert parsed.effective == date(2018, 4, 18)
+    assert entries(parsed, "TW50", "add") == [("2222", "乙公司", 92.33)]
+    assert entries(parsed, "TW50", "delete") == [("1111", "甲公司", None)]
+    assert entries(parsed, "TWMC100", "add") == [("3333", "丙公司", 78.0)]
+    assert entries(parsed, "TWMC100", "delete") == [("2222", "乙公司", None)]
+
+
+@pytest.mark.parametrize(
+    "old, new, error",
+    [
+        # A name the table writes without any code (1173).
+        (
+            (150, "乙公司將自指數成分股中刪除。"),
+            (150, "丁公司刪除該指數成分股。"),
+            "without a code",
+        ),
+        # A row of 臺灣50 or 中型100 whose date does not read.
+        ((400, "2018年4月18日"), (400, "2018年4月18、19日"), "without a date"),
+    ],
+)
+def test_an_ad_hoc_pdf_table_fails_on_what_it_does_not_know(old, new, error):
+    rows = [[new if cell == old else cell for cell in row] for row in PDF_TABLE_ROWS]
+    assert rows != PDF_TABLE_ROWS
+    with pytest.raises(tn.NoticeError, match=error):
+        tn.parse_notice(tn.file_text(make_pdf(rows))[1], "ad_hoc", date(2018, 4, 13))
+
+
 # --- titles and the list ---------------------------------------------------------------------
 
 
@@ -568,7 +969,7 @@ def test_damaged_files_fail_instead_of_crashing():
         tn.file_text(tn.OLE_MAGIC + b"\0" * 100)
     with pytest.raises(tn.NoticeError, match="unreadable PDF"):
         tn.file_text(b"%PDF-1.4\n garbage")
-    with pytest.raises(tn.NoticeError, match="not a .doc or PDF"):
+    with pytest.raises(tn.NoticeError, match="not a .doc, .docx or PDF"):
         tn.file_text(b"<!doctype html>")
 
 
@@ -597,6 +998,48 @@ def test_a_pdf_keeps_the_columns_of_a_line_in_layout_mode():
     assert entries(parsed, "TW50", "add") == [("2492", "壬科", 100.0)]
     assert entries(parsed, "TWMC100", "add") == [("2324", "癸電", 93.23)]
     assert entries(parsed, "TWMC100", "delete") == [("2492", "壬科", None)]
+
+
+def test_a_docx_reads_a_line_a_paragraph():
+    fmt, text = tn.file_text(make_docx(docx_paragraphs(ROC_REVIEW)))
+    assert fmt == "docx"
+    parsed = tn.parse_notice(text, "periodic", date(2008, 7, 10))
+    assert parsed.effective == date(2008, 7, 21)
+    assert entries(parsed, "TW50", "reserve")[0] == ("1101", "甲泥", 75.0)
+    assert entries(parsed, "TWMC100", "add")[1] == ("9940", "丁屋", 50.0)
+
+
+def test_a_docx_table_cell_is_a_line_and_a_text_box_is_read_once():
+    body = (
+        "<w:p><w:r><w:t>甲</w:t><w:tab/><w:t>乙</w:t><w:br/><w:t>丙</w:t></w:r></w:p>"
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>臺灣50指數</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>丁</w:t></w:r></w:p>"
+        "<w:p><w:r><w:t>戊</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+        "<w:p><w:r><w:t>己</w:t><w:pict><w:txbxContent><w:p><w:r><w:t>框</w:t>"
+        "</w:r></w:p></w:txbxContent></w:pict></w:r>"
+        "<w:r><w:delText>刪</w:delText><w:instrText>HYPERLINK</w:instrText></w:r></w:p>"
+    )
+    assert tn.file_text(make_docx(body))[1] == "甲\t乙\n丙\n臺灣50指數\n丁\n戊\n己\n框"
+
+
+def test_a_damaged_docx_fails_instead_of_crashing():
+    with pytest.raises(tn.NoticeError, match="unreadable .docx"):
+        tn.file_text(tn.ZIP_MAGIC + b"\0" * 100)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("xl/workbook.xml", "<x/>")
+    with pytest.raises(tn.NoticeError, match="without word/document.xml"):
+        tn.file_text(out.getvalue())
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            '<!DOCTYPE d [<!ENTITY a "aaaa">]><w:document xmlns:w="x">&a;</w:document>',
+        )
+    with pytest.raises(tn.NoticeError, match="DOCTYPE"):
+        tn.file_text(out.getvalue())
+    with pytest.raises(tn.NoticeError, match="unreadable word/document.xml"):
+        tn.file_text(make_docx("<w:p>"))
 
 
 # --- the run -------------------------------------------------------------------------------------
@@ -847,7 +1290,7 @@ def test_a_200_answer_that_is_not_a_file_is_not_stored_and_asked_again(factory):
     site = Site({tn.FILE_URL.format(id=247): page})
     counts = run(factory, site)["feeds"]["tip-notices"]
     failed = {f["id"]: f["error"] for f in counts["failed_notices"]}
-    assert "not a .doc or PDF" in failed["247"]
+    assert "not a .doc, .docx or PDF" in failed["247"]
     with factory() as db:
         notice_run = db.scalar(
             select(IngestionRun).where(
@@ -858,6 +1301,25 @@ def test_a_200_answer_that_is_not_a_file_is_not_stored_and_asked_again(factory):
     again = Site()
     run(factory, again)
     assert again.calls == [tn.FILE_URL.format(id=247)]
+
+
+def test_a_docx_answer_is_stored_and_read(factory):
+    review = ROC_REVIEW.replace("97 年 7月 10 日", "2018年6月1日").replace(
+        "亦即自97年7月21日", "亦即自2018年6月18日"
+    )
+    site = Site({tn.FILE_URL.format(id=247): make_docx(docx_paragraphs(review))})
+    counts = run(factory, site)["feeds"]["tip-notices"]
+    assert counts["formats"] == {"doc": 2, "docx": 1}
+    assert "247" not in {f["id"] for f in counts["failed_notices"]}
+    with factory() as db:
+        rows = db.scalars(
+            select(IndexConstituentChange).where(
+                IndexConstituentChange.source_doc_id == "247"
+            )
+        ).all()
+        assert len(rows) == 6
+        raw = db.get(RawPayload, rows[0].raw_payload_id)
+        assert tn.unwrap_body(vb.read_raw(raw)) == site.files[raw.endpoint]
 
 
 def test_a_failed_request_is_asked_again_and_five_in_a_row_stop_the_run(factory):

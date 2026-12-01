@@ -4,8 +4,8 @@ The ``tip-notices`` feed of ``valuation backfill`` (#1130 decision 7233275054, #
 decision 7235997024): Taiwan Index Plus (臺灣指數公司, TIP) technical notices
 (技術通知), the only free official record of the two indexes' changes; no whole
 constituent list is published.  A module of its own: the feed reads a yearly HTML
-list and then one Word ``.doc`` or PDF per notice, not one JSON table a session.
-It keeps ``worker.valuation_backfill``'s manifest, pacing and quiet hours.
+list and then one Word ``.doc``, ``.docx`` or PDF per notice, not one JSON table a
+session.  It keeps ``worker.valuation_backfill``'s manifest, pacing and quiet hours.
 
 1. The Chinese list of each year from ``FIRST_YEAR`` (``LIST_URL``), one request a
    year: the desktop table's 檔案日期, 檔案名稱, 檔案類別 and link.  A year whose list
@@ -13,21 +13,33 @@ It keeps ``worker.valuation_backfill``'s manifest, pacing and quiet hours.
 2. The notices are picked by title (``notice_kind``), not by category: two periodic
    reviews (2017-12-02, 2018-03-02) are filed as 其他.
 3. Each picked notice's ``/tw`` file (``FILE_URL``), one request: the text of a
-   Word 97 ``.doc`` (``olefile``, the piece table read here) or of a PDF (``pypdf``,
+   Word 97 ``.doc`` (``olefile``, the piece table read here), of a ``.docx``
+   (``zipfile``, ``word/document.xml``) or of a PDF (``pypdf``,
    ``extraction_mode="layout"``), then ``parse_notice``.  Only the 臺灣50 and
    臺灣中型100 sections are written; the other indexes and the free float changes
    of a notice are not.
 
 A notice is written whole or not at all: a periodic review must have a section for
-each of the two indexes its first paragraph names, each with its additions and
-deletions (``無`` is none) and as many additions as deletions; a line of a section
-that does not read, a code twice, a date that does not read or an announcement date
-more than ``MAX_SITE_DAYS`` from the site's date fails it, and it is left for manual
-reading.  An ad hoc notice is written when it has the same sections (no count check
-when it defers, ``延期``: those rows have no effective date); one that names neither
-index is a success without rows (share counts, free float, other indexes); one that
-names an index next to an addition or deletion in any other layout fails, for
-manual reading.
+each of the two indexes its first paragraph names (both when it names only the
+whole 臺灣指數系列, 2005-2007), each with its additions and deletions (``無`` is
+none) and as many additions as deletions; a line of a section that does not read,
+a code twice, a date that does not read or an announcement date more than
+``MAX_SITE_DAYS`` from the site's date fails it, and it is left for manual
+reading.  The layouts read besides (#1177): 2003-2004 臺灣50 parts without a
+heading, the 排名 field, the reasons of a part and the sentence before a reserve
+list; a section of one line (``…指數：指數成分股並無變動。``); PDF page numbers and a
+PDF table split in columns (names, then codes, then free floats); a review that
+takes effect ``將自…起生效`` without ``亦即``.
+
+An ad hoc notice with a 指數, 變動, 生效日 table is read by its rows: each sentence of
+a 臺灣50 or 中型100 row with 納入, 加入, 刪除, 剔除 or 遞補 must be
+``<name>(股票代號<code>)`` (or a name the table writes with a code elsewhere) and an
+addition or a deletion; the others (share counts, free float, 仍維持) are no row;
+the row's date is the effective date.  An ad hoc notice without a table is written
+when it has the review's sections (no count check when it defers, ``延期``: those
+rows have no effective date); one that names neither index is a success without
+rows (share counts, free float, other indexes); one that names an index next to
+an addition or deletion in any other layout fails, for manual reading.
 
 ``announced_date`` is the first date of the text and ``site_file_date`` the list's;
 a research tool uses a notice from the session after the later of the two
@@ -40,8 +52,8 @@ Manifest: one ``ingestion_runs`` row a list year and a notice
 (``valuation_backfill:tip-notices:list:<year>``, ``…:tip-notices:<id>``).  A notice
 already ``success`` is not asked again; one whose file came but did not read is
 read again from its raw without a request, as ``reapply`` does for all of them
-(no request at all); an answer that is not a ``.doc`` or PDF (an error page) is
-not stored and is asked again.  The raw of each answer is a JSON wrapper of its bytes
+(no request at all); an answer that is not a ``.doc``, ``.docx`` or PDF (an error page)
+is not stored and is asked again.  The raw of each answer is a JSON wrapper of its bytes
 (``wrap_body``), as raw files are JSON or zip.  Requests: at least
 ``REQUEST_INTERVAL_SECONDS`` apart on a host, none between ``QUIET_START`` and
 ``QUIET_END`` Taipei nor within ``EVEN_HOUR_MARGIN`` of an even hour (news), and
@@ -123,6 +135,8 @@ SECTION_NAMES = frozenset(
         "臺灣發達指數",
         "臺灣高股息指數",
         "公眾流通量調整",
+        # 2003-2004 (#1177): the free float changes after the 臺灣50 parts.
+        "公眾流通量係數變動",
     }
 )
 ACTIONS = ("add", "delete", "reserve")
@@ -368,14 +382,71 @@ def pdf_text(data: bytes) -> str:
         raise NoticeError(f"unreadable PDF: {exc}") from exc
 
 
+ZIP_MAGIC = b"PK\x03\x04"
+_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# The largest word/document.xml read: a notice's is tens of KB.
+MAX_DOCX_XML = 8 * 1024 * 1024
+
+
+def _paragraph(element: Any, out: list[str]) -> None:
+    for child in element:
+        if child.tag == _W + "p":
+            continue  # a paragraph inside (a text box) is a line of its own
+        if child.tag == _W + "t":
+            out.append(child.text or "")
+        elif child.tag == _W + "tab":
+            out.append("\t")
+        elif child.tag in (_W + "br", _W + "cr"):
+            out.append("\n")
+        else:
+            _paragraph(child, out)
+
+
+def docx_text(data: bytes) -> str:
+    """The text of a Word ``.docx`` (216, 218, #1177): a line a paragraph, a table
+    cell's paragraphs a line each as in a ``.doc``; ``zipfile`` and ElementTree only.
+    """
+
+    import zipfile
+    from xml.etree import ElementTree
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            info = archive.getinfo("word/document.xml")
+            if info.file_size > MAX_DOCX_XML:
+                raise NoticeError(f"word/document.xml of {info.file_size} bytes")
+            xml = archive.read(info)
+    except NoticeError:
+        raise
+    except KeyError as exc:
+        raise NoticeError("a zip file without word/document.xml") from exc
+    except Exception as exc:  # a damaged file of the source, never a crash
+        raise NoticeError(f"unreadable .docx: {exc}") from exc
+    if b"<!DOCTYPE" in xml.upper():
+        # A .docx has no DTD; entities are never expanded.
+        raise NoticeError("word/document.xml has a DOCTYPE")
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError as exc:
+        raise NoticeError(f"unreadable word/document.xml: {exc}") from exc
+    lines = []
+    for paragraph in root.iter(_W + "p"):
+        out: list[str] = []
+        _paragraph(paragraph, out)
+        lines.append("".join(out))
+    return "\n".join(lines)
+
+
 def file_text(data: bytes) -> tuple[str, str]:
-    """(format, text) of a notice file: ``doc`` or ``pdf``."""
+    """(format, text) of a notice file: ``doc``, ``docx`` or ``pdf``."""
 
     if data.startswith(OLE_MAGIC):
         return "doc", doc_text(data)
     if data.startswith(b"%PDF"):
         return "pdf", pdf_text(data)
-    raise NoticeError(f"not a .doc or PDF file: {data[:8]!r}")
+    if data.startswith(ZIP_MAGIC):
+        return "docx", docx_text(data)
+    raise NoticeError(f"not a .doc, .docx or PDF file: {data[:8]!r}")
 
 
 # --- the notice -------------------------------------------------------------------
@@ -404,6 +475,10 @@ _EFFECTIVE = re.compile(
 _AD_HOC_EFFECTIVE = re.compile(
     r"自((?:(?:\d{4}|\d{2,3})年)?\d{1,2}月\d{1,2}日)(?:[（(][^）)]*[）)])?起生效"
 )
+# A review without 亦即 (215, #1177): the change itself takes effect on the day.
+_REVIEW_EFFECTIVE = re.compile(
+    r"變動將自((?:(?:\d{4}|\d{2,3})年)?\d{1,2}月\d{1,2}日)(?:[（(][^）)]*[）)])?起生效"
+)
 _PART_DATE = re.compile(r"(?:(\d{4}|\d{2,3})年)?(\d{1,2})月(\d{1,2})日")
 _NUMBERING = re.compile(
     r"^(?:[一二三四五六七八九十]+[、.．]|[（(][一二三四五六七八九十\d]+[）)]|\d+[.、．])"
@@ -411,14 +486,33 @@ _NUMBERING = re.compile(
 # Only these number a section; ``(一)`` and ``1.`` number lines inside one.
 _SECTION_NUMBER = re.compile(r"^[一二三四五六七八九十]+[、.．]")
 _PART = re.compile(
-    r"^(?:成[分份]股)?(納入|刪除|剔除|候補名單|候補)(?:成[分份]股)?[：:]?"
+    r"^(?:臺灣證券交易所)?(臺灣50指數|臺灣中型100指數)?"
+    r"(?:成[分份]股)?(納入|刪除|剔除|候補名單|候補)(?:成[分份]股)?[：:]?"
 )
+# Lines of a section that are not entries (2003-2007, #1177): the reasons of a
+# part and the sentence before a reserve list.
+_REASON = re.compile(r"^(?:納入及刪除|納入|刪除)理由[：:]")
+_RESERVE_NOTE = re.compile(r"^若有指數成分股.*候補名單.*生效[。.]?$")
+# A section written on one line (149): ``臺灣資訊科技指數：指數成分股並無變動。``.
+_UNCHANGED = re.compile(r"^(.+?)[：:](?:指數)?成[分份]股並無變動[。.]?$")
+# A PDF page number (226, 230, 265, 303): a line of the page's number only.
+_PAGE_NUMBER = re.compile(r"^\d{1,3}$")
 _FREE_FLOAT = re.compile(r"公眾流通量(?:係數)?\s*為\s*([\d.]+)\s*%")
 # A letter after the digits is the code's only when no letter follows it
 # (``3673TPK-KY`` is 3673 and TPK-KY).
 _CODE = r"\d{4,6}(?:[A-Z](?![A-Za-z]))?"
 _CODE_FIRST = re.compile(rf"^({_CODE})\s*(\D.*?)$")
 _NAME_FIRST = re.compile(rf"^(.*?\D)\s*({_CODE})$")
+# 2003-2007 (#1177): the rank before the free float (``，排名34，``, once
+# ``，排名135-136間(…)，``), a field of its own; not kept.
+_RANK = re.compile(
+    r"[，,]\s*排名\s*\d+(?:\s*-\s*\d+間)?(?:\s*\([^)]*\))?\s*(?=[，,]|$)"
+)
+# A PDF table split in columns (219, 222): a run of names, as many codes, then
+# as many free floats or none, each on a line of its own.
+_BARE_CODE = re.compile(rf"^{_CODE}$")
+_BARE_FREE_FLOAT = re.compile(r"^公眾流通量(?:係數)?\s*為\s*[\d.]+\s*%$")
+_BARE_NAME = re.compile(r"^[^\d\s%：:，,。]{1,20}$")
 _MENTIONS_INDEX = re.compile(r"臺灣50|中型100")
 _MEMBERSHIP = re.compile(r"納入|刪除|剔除|遞補")
 _NONE = "無"
@@ -444,13 +538,19 @@ def _make_date(year: int, month: int, day: int) -> date:
 
 def _effective(flat: str, announced: date, kind: str) -> date | None:
     match = _EFFECTIVE.search(flat)
-    if match is None and kind == "ad_hoc":
-        match = _AD_HOC_EFFECTIVE.search(flat)
+    if match is None:
+        match = (_AD_HOC_EFFECTIVE if kind == "ad_hoc" else _REVIEW_EFFECTIVE).search(
+            flat
+        )
     if match is None:
         return None
-    part = _PART_DATE.fullmatch(match.group(1))
+    return _effective_date(match.group(1), announced)
+
+
+def _effective_date(written: str, announced: date) -> date:
+    part = _PART_DATE.fullmatch(written)
     if part is None:
-        raise NoticeError(f"unreadable effective date {match.group(1)!r}")
+        raise NoticeError(f"unreadable effective date {written!r}")
     month, day = int(part.group(2)), int(part.group(3))
     if part.group(1):
         year = _year(part.group(1))
@@ -484,6 +584,7 @@ def _heading(line: str) -> str | None:
 
 
 def _entry(line: str) -> Entry:
+    line = _RANK.sub("，", line)
     ratio = None
     ratios = _FREE_FLOAT.findall(line)
     if len(ratios) > 1:
@@ -510,13 +611,52 @@ def _entry(line: str) -> Entry:
             raise NoticeError(f"unreadable line {line.strip()!r}")
         name, symbol = match.group(1), match.group(2)
     name = name.strip()
-    if not name or re.search(rf"(?<!\d){_CODE}(?!\d)", name):
+    if not name or "排名" in name or re.search(rf"(?<!\d){_CODE}(?!\d)", name):
         raise NoticeError(f"unreadable line {line.strip()!r}")
     return Entry(symbol, name, ratio)
 
 
-def _sections(lines: list[str]) -> tuple[int, dict[str, dict[str, list[Entry] | None]]]:
-    """(index of the first heading, {index code: {action: entries, None if absent}})."""
+def _columns(lines: list[str]) -> list[Entry]:
+    """The entries of a PDF table split in columns (219, 222, #1177).
+
+    Each run of name lines is followed by as many code lines and then as many free
+    float lines or none, in the same order; any other run fails the notice.
+    """
+
+    kinds = []
+    for line in lines:
+        if _BARE_CODE.fullmatch(line):
+            kinds.append("code")
+        elif _BARE_FREE_FLOAT.fullmatch(line):
+            kinds.append("float")
+        else:
+            kinds.append("name")
+    out: list[Entry] = []
+    at = 0
+    while at < len(lines):
+        runs = []
+        for kind in ("name", "code", "float"):
+            end = at
+            while end < len(kinds) and kinds[end] == kind:
+                end += 1
+            runs.append(lines[at:end])
+            at = end
+        names, codes, ratios = runs
+        if not names or len(codes) != len(names) or len(ratios) not in (0, len(names)):
+            raise NoticeError(f"unreadable line {(names or codes or ratios)[0]!r}")
+        for k, name in enumerate(names):
+            ratio = f"，{ratios[k]}" if ratios else ""
+            out.append(_entry(f"{codes[k]} {name}{ratio}"))
+    return out
+
+
+def _sections(
+    lines: list[str], default: str | None = None
+) -> tuple[int, dict[str, dict[str, list[Entry] | None]]]:
+    """(index of the first heading, {index code: {action: entries, None if absent}}).
+
+    ``default`` is the index of parts before any heading (2003-2004, #1177).
+    """
 
     first = len(lines)
     found: dict[str, dict[str, list[Entry] | None]] = {}
@@ -525,28 +665,64 @@ def _sections(lines: list[str]) -> tuple[int, dict[str, dict[str, list[Entry] | 
     # (index, action) written as 無.
     none: set[tuple[str, str]] = set()
     code = ""
+    page = 0
+    headed = False
+    # Lines of a table split in columns, read when the part ends.
+    columns: list[str] = []
+
+    def close_columns() -> None:
+        if columns:
+            assert current is not None and action is not None
+            target = current[action]
+            assert target is not None
+            target.extend(_columns(columns))
+            columns.clear()
+
     for at, line in enumerate(lines):
         if not line.strip():
             continue
+        bare = re.sub(r"\s+", "", line)
+        if _PAGE_NUMBER.fullmatch(bare) and int(bare) == page + 1:
+            page += 1
+            continue
+        unchanged = _UNCHANGED.fullmatch(_NUMBERING.sub("", bare))
         heading = _heading(line)
+        if heading is None and unchanged and unchanged.group(1) in SECTION_NAMES:
+            heading = unchanged.group(1)
         if heading is not None:
+            close_columns()
             first = min(first, at)
+            headed = True
             action = None
             if heading in INDEXES:
                 code = INDEXES[heading]
                 if code in found:
                     raise NoticeError(f"{heading} appears twice")
                 current = found[code] = dict.fromkeys(ACTIONS)
+                if unchanged:
+                    # No addition and no deletion; a line after it fails.
+                    current["add"], current["delete"] = [], []
+                    none.update({(code, "add"), (code, "delete")})
             else:
                 current = None
             continue
-        if current is None:
-            continue
-        flat = _NUMBERING.sub("", re.sub(r"\s+", "", line))
+        flat = _NUMBERING.sub("", bare)
         part = _PART.match(flat)
+        if current is None:
+            if not (part and default and not headed):
+                continue
+            code = default
+            current = found[code] = dict.fromkeys(ACTIONS)
+            first = min(first, at)
+            headed = True
+        if _REASON.match(flat) or _RESERVE_NOTE.fullmatch(flat):
+            continue
         content = line
         if part:
-            word = part.group(1)
+            close_columns()
+            named, word = part.group(1), part.group(2)
+            if named and INDEXES[named] != code:
+                raise NoticeError(f"{named} {word} under {code}")
             action = {"納入": "add", "刪除": "delete", "剔除": "delete"}.get(
                 word, "reserve"
             )
@@ -565,13 +741,201 @@ def _sections(lines: list[str]) -> tuple[int, dict[str, dict[str, list[Entry] | 
         assert entries is not None
         if (code, action) in none:
             raise NoticeError(f"{code} {action}: a line after {_NONE}")
-        if content.strip() == _NONE:
-            if entries:
+        written = content.strip()
+        if written.rstrip("。.") == _NONE:
+            if entries or columns:
                 raise NoticeError(f"{code} {action}: {_NONE} after entries")
             none.add((code, action))
             continue
+        if (
+            _BARE_NAME.fullmatch(written)
+            or _BARE_CODE.fullmatch(written)
+            or _BARE_FREE_FLOAT.fullmatch(written)
+        ):
+            columns.append(written)
+            continue
+        close_columns()
         entries.append(_entry(content))
+    close_columns()
     return first, found
+
+
+# --- the table of an ad hoc notice (#1177) ------------------------------------------
+
+_WRITTEN_DATE = r"(?:\d{4}|\d{2,3})年\d{1,2}月\d{1,2}日"
+# A .doc: 指數, 變動 and 生效日 each a line, then each row's index, change lines
+# and date (``105年4月21日``, a weekday after it or not).
+_CELL_DATE = re.compile(rf"^({_WRITTEN_DATE})(?:\([^)]*\))?$")
+# A PDF: one header line, each row's index, change and date on its first line,
+# the change going on in the lines after it.
+_LINE_ROW = re.compile(
+    rf"^(?P<name>臺灣[^。,，]*?指數)(?P<text>.*?)(?P<date>{_WRITTEN_DATE})$"
+)
+_TABLE_END = ("註", "附註", "*")
+_CHANGE_WORD = re.compile(r"納入|加入|刪除|剔除|遞補")
+_CODED = re.compile(
+    rf"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)\(股票代號:?(?P<code>{_CODE})\)"
+    r"(?P<rest>.*)$"
+)
+_ADDED = re.compile(
+    r"^(?:仍?將)?被?(?:納入|加入)(?:為|作為)?(?:指數)?(?:成[分份]股)?中?(?:,.*)?$"
+)
+_DELETED = re.compile(r"^將?被?自(?:指數)?(?:成[分份]股)?中?(?:刪除|剔除)$")
+# A name the table writes with its code in another sentence (240).
+_UNCODED = re.compile(
+    r"^(?:現有)?(?:成[分份]股)?(?P<name>[^()]+?)(?P<rest>(?:仍?將)?被?(?:自|納入|加入).*)$"
+)
+_OTHER_INDEXES = tuple(
+    name for name in SECTION_NAMES if name.endswith("指數") and name not in INDEXES
+)
+
+
+def _table(lines: list[str]) -> list[tuple[str, str, str]] | None:
+    """(index, change, written date) of the rows of an ad hoc notice's 指數, 變動,
+    生效日 table; None without one.
+
+    A PDF row of another index whose date does not read (1280) is kept with no
+    date; one of 臺灣50 or 中型100 fails the notice.
+    """
+
+    flats = [f for f in (re.sub(r"\s+", "", line) for line in lines) if f]
+    cells = None
+    for at, flat in enumerate(flats):
+        if flat == "指數變動生效日":
+            cells, start = False, at + 1
+            break
+        if flats[at : at + 3] == ["指數", "變動", "生效日"]:
+            cells, start = True, at + 3
+            break
+    if cells is None:
+        return None
+    rows: list[list[str]] = []
+    for flat in flats[start:]:
+        if flat.startswith(_TABLE_END):
+            break
+        if cells:
+            if rows and not rows[-1][2]:
+                written = _CELL_DATE.fullmatch(flat)
+                if written:
+                    rows[-1][2] = written.group(1)
+                else:
+                    rows[-1][1] += flat
+                continue
+            if not flat.endswith("指數") or len(flat) > 20:
+                break  # the lines after the table
+            rows.append([flat, "", ""])
+            continue
+        row = _LINE_ROW.fullmatch(flat)
+        other = next((n for n in _OTHER_INDEXES if flat.startswith(n)), None)
+        if row:
+            rows.append([row.group("name"), row.group("text"), row.group("date")])
+        elif other:
+            rows.append([other, flat[len(other) :], ""])
+        elif any(flat.startswith(name) for name in INDEXES):
+            raise NoticeError(f"a table row without a date: {flat!r}")
+        elif rows:
+            rows[-1][1] += flat
+        else:
+            raise NoticeError(f"a table line before any row: {flat!r}")
+    if cells and rows and not rows[-1][2]:
+        raise NoticeError(f"the table row of {rows[-1][0]} has no date")
+    return [(name, change, written) for name, change, written in rows]
+
+
+def _sentences(change: str) -> list[str]:
+    return [s for s in change.split("。") if _CHANGE_WORD.search(s)]
+
+
+def _changes(
+    change: str, codes: dict[str, set[str]]
+) -> tuple[list[Entry], list[Entry]]:
+    """(additions, deletions) of a table cell, a sentence each.
+
+    A sentence without 納入, 加入, 刪除, 剔除 or 遞補 (share counts, free floats, 仍維持)
+    is no row.  One with a word is ``<name>(股票代號<code>)`` followed by an addition
+    or a deletion, or a name the table writes with one code elsewhere (``codes``);
+    any other fails the notice, for manual reading.
+    """
+
+    adds: list[Entry] = []
+    deletes: list[Entry] = []
+    for sentence in _sentences(change):
+        coded = _CODED.fullmatch(sentence)
+        if coded:
+            name, symbol, rest = coded.group("name", "code", "rest")
+        else:
+            named = _UNCODED.fullmatch(sentence)
+            known = codes.get(named.group("name"), set()) if named else set()
+            if len(known) != 1:
+                raise NoticeError(
+                    f"a change without a code: left for manual reading: {sentence!r}"
+                )
+            assert named is not None
+            name, rest = named.group("name", "rest")
+            (symbol,) = known
+        if _DELETED.fullmatch(rest):
+            deletes.append(Entry(symbol, name, None))
+            continue
+        if not _ADDED.fullmatch(rest):
+            raise NoticeError(f"unreadable change {sentence!r}")
+        ratios = _FREE_FLOAT.findall(sentence)
+        if len(ratios) > 1 or ("流通" in sentence and not ratios):
+            raise NoticeError(f"unreadable free float in {sentence!r}")
+        ratio = float(ratios[0]) if ratios else None
+        if ratio is not None and not 0 < ratio <= 100:
+            raise NoticeError(f"free float {ratio} in {sentence!r}")
+        adds.append(Entry(symbol, name, ratio))
+    return adds, deletes
+
+
+def _table_notice(
+    rows: list[tuple[str, str, str]],
+    announced: date,
+    effective: date | None,
+    deferred: bool,
+) -> ParsedNotice:
+    """The notice of an ad hoc table: no rows when no change of the two indexes."""
+
+    codes: dict[str, set[str]] = {}
+    for _name, change, _written in rows:
+        for sentence in _sentences(change):
+            coded = _CODED.fullmatch(sentence)
+            if coded:
+                codes.setdefault(coded.group("name"), set()).add(coded.group("code"))
+    found: dict[str, dict[str, list[Entry]]] = {}
+    written_dates = set()
+    for name, change, written in rows:
+        code = INDEXES.get(name)
+        if code is None:
+            continue
+        if not written:
+            raise NoticeError(f"the table row of {name} has no date")
+        # An index in two rows (169): one row a company.
+        parts = found.setdefault(code, {"add": [], "delete": [], "reserve": []})
+        adds, deletes = _changes(change, codes)
+        parts["add"] += adds
+        parts["delete"] += deletes
+        written_dates.add(written)
+    if not any(parts["add"] or parts["delete"] for parts in found.values()):
+        return ParsedNotice(announced, effective, {}, deferred)
+    for code, parts in found.items():
+        for action in ("add", "delete"):
+            symbols = [e.symbol for e in parts[action]]
+            if len(symbols) != len(set(symbols)):
+                raise NoticeError(f"a code twice in {code} {action}")
+        adds, deletes = parts["add"], parts["delete"]
+        if not deferred and len(adds) != len(deletes):
+            raise NoticeError(
+                f"{code}: {len(adds)} additions but {len(deletes)} deletions"
+            )
+    if len(written_dates) > 1:
+        raise NoticeError(f"the indexes take effect on {sorted(written_dates)}")
+    in_table = _effective_date(written_dates.pop(), announced)
+    if effective is not None and effective != in_table:
+        raise NoticeError(
+            f"effective {effective} in the text but {in_table} in the table"
+        )
+    return ParsedNotice(announced, None if deferred else in_table, found, deferred)
 
 
 def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
@@ -586,9 +950,19 @@ def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
     if abs((site_date - announced).days) > MAX_SITE_DAYS:
         raise NoticeError(f"announced {announced} but listed {site_date}")
     effective = _effective(flat, announced, kind)
-    first, found = _sections(lines)
-    intro = re.sub(r"\s+", "", "\n".join(lines[:first]))
     deferred = "延期" in flat
+    if kind == "ad_hoc":
+        table = _table(lines)
+        if table is not None:
+            return _table_notice(table, announced, effective, deferred)
+    # 2003-2004: 臺灣50 only, its parts without a heading.
+    default = (
+        "TW50"
+        if kind == "periodic" and "臺灣50指數" in flat and "中型100" not in flat
+        else None
+    )
+    first, found = _sections(lines, default)
+    intro = re.sub(r"\s+", "", "\n".join(lines[:first]))
     for code, parts in found.items():
         for name, entries in parts.items():
             symbols = [e.symbol for e in entries or []]
@@ -598,6 +972,9 @@ def parse_notice(text: str, kind: str, site_date: date) -> ParsedNotice:
         if effective is None:
             raise NoticeError("a review without an effective date")
         expected = {code for heading, code in INDEXES.items() if heading in intro}
+        if not expected and "臺灣指數系列" in intro:
+            # 2005-2007: the review of the whole series, each index a section.
+            expected = set(INDEXES.values())
         if not expected:
             raise NoticeError("the review names neither 臺灣50 nor 中型100")
         missing = sorted(expected - set(found))
@@ -1041,11 +1418,11 @@ def backfill(
                 counts["requested"] += 1
                 url = FILE_URL.format(id=notice.doc_id)
                 body = request(url)
-                if not body.startswith((OLE_MAGIC, b"%PDF")):
+                if not body.startswith((OLE_MAGIC, b"%PDF", ZIP_MAGIC)):
                     # An error page with a 200: not stored, asked again next run.
                     failures_in_a_row[urlsplit(url).hostname or ""] += 1
                     raise NoticeError(
-                        f"the answer is not a .doc or PDF file: {body[:8]!r}"
+                        f"the answer is not a .doc, .docx or PDF file: {body[:8]!r}"
                     )
                 captured = sources.capture_payload(
                     RAW_SOURCE, url, wrap_body(url, body), notice.site_date.isoformat()
