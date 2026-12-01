@@ -199,14 +199,21 @@ def fetch_official(
                     data=form,
                     timeout=timeout_seconds,
                     headers={"User-Agent": USER_AGENT},
+                    verify=sources.official_tls_verify(url),
                 )
             else:
                 response = httpx.get(
-                    url, timeout=timeout_seconds, headers={"User-Agent": USER_AGENT}
+                    url,
+                    timeout=timeout_seconds,
+                    headers={"User-Agent": USER_AGENT},
+                    verify=sources.official_tls_verify(url),
                 )
         except httpx.TransportError as exc:
             if attempt >= len(RETRY_DELAYS_SECONDS):
-                raise OfficialDataError(f"transport retry exhausted: {url}") from exc
+                raise OfficialDataError(
+                    f"transport retry exhausted: {url}"
+                    f" ({sources.transport_failure_detail(exc)})"
+                ) from exc
         else:
             if response.status_code in (200, 404):
                 return Answer(response.status_code, response.content), retries

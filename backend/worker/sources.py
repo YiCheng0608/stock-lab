@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import ssl
 import sys
 import tempfile
 import time
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 from urllib.parse import urlencode, urlsplit
 
+import certifi
 import httpx
 
 from app.clock import utcnow
@@ -748,6 +750,50 @@ def _throttle_official_host(url: str) -> None:
     _host_last_request[host] = time.monotonic()
 
 
+# Hosts with servers that accept only RSA key exchange (Issue #1188): since
+# 2026-11-30 some of mopsov's servers end the handshake of Python's default
+# context (ECDHE ciphers only) with handshake_failure; curl negotiated
+# TLSv1.2 / AES256-GCM-SHA384.  Add mops.twse.com.tw here if it does the same.
+RSA_KEY_EXCHANGE_HOSTS = frozenset({"mopsov.twse.com.tw"})
+RSA_KEY_EXCHANGE_CIPHERS = ("AES256-GCM-SHA384", "AES128-GCM-SHA256")
+TRANSPORT_DETAIL_MAX_CHARS = 200
+
+
+def _rsa_key_exchange_context() -> ssl.SSLContext:
+    """The default context (certificate and host name verified, the CA bundle
+    httpx uses) plus the two RSA key-exchange ciphers; TLS 1.2 at least."""
+
+    context = ssl.create_default_context(cafile=certifi.where())
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    # get_ciphers lists the TLS 1.3 suites too; set_ciphers covers TLS 1.2 only.
+    defaults = [
+        cipher["name"]
+        for cipher in context.get_ciphers()
+        if cipher["protocol"] != "TLSv1.3"
+    ]
+    context.set_ciphers(":".join([*defaults, *RSA_KEY_EXCHANGE_CIPHERS]))
+    return context
+
+
+_RSA_KEY_EXCHANGE_CONTEXT = _rsa_key_exchange_context()
+
+
+def official_tls_verify(url: str) -> ssl.SSLContext | bool:
+    """httpx's ``verify=`` for URL: the RSA key-exchange context for the hosts
+    in ``RSA_KEY_EXCHANGE_HOSTS``, else httpx's default (True)."""
+
+    if (urlsplit(url).hostname or "") in RSA_KEY_EXCHANGE_HOSTS:
+        return _RSA_KEY_EXCHANGE_CONTEXT
+    return True
+
+
+def transport_failure_detail(exc: BaseException) -> str:
+    """``<type>: <reason>`` of a transport error, for the retry-exhausted message."""
+
+    reason = " ".join(str(exc).split()) or repr(exc)
+    return f"{type(exc).__name__}: {reason}"[:TRANSPORT_DETAIL_MAX_CHARS]
+
+
 def fetch_json(
     url: str,
     *,
@@ -772,18 +818,32 @@ def fetch_json(
         try:
             if method.upper() == "POST" and json_body is not None:
                 response = httpx.post(
-                    url, json=json_body, timeout=timeout_seconds, headers=headers
+                    url,
+                    json=json_body,
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
                 )
             elif method.upper() == "POST":
                 response = httpx.post(
-                    url, data=data, timeout=timeout_seconds, headers=headers
+                    url,
+                    data=data,
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
                 )
             else:
-                response = httpx.get(url, timeout=timeout_seconds, headers=headers)
+                response = httpx.get(
+                    url,
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
+                )
         except httpx.TransportError as exc:
             if attempt + 1 >= retry_limit:
                 raise OfficialDataError(
                     f"official endpoint transport retry exhausted: {url}"
+                    f" ({transport_failure_detail(exc)})"
                 ) from exc
             time.sleep(min(2.0, 0.25 * (2**attempt)))
             continue
@@ -805,7 +865,11 @@ def fetch_json(
             # report even when the first edge response was a body-bearing 307.
             # The page itself is not ingested as market data.
             try:
-                with httpx.Client(timeout=timeout_seconds, headers=headers) as client:
+                with httpx.Client(
+                    timeout=timeout_seconds,
+                    headers=headers,
+                    verify=official_tls_verify(url),
+                ) as client:
                     client.get(TWSE_MI_INDEX_PAGE)
                     primed_response = client.get(url)
                 if primed_response.status_code != 307 or primed_response.headers.get(

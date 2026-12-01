@@ -545,7 +545,11 @@ def download(
     sources._throttle_official_host(url)
     started = clock()
     with httpx.stream(
-        "GET", url, headers={"User-Agent": USER_AGENT}, timeout=300
+        "GET",
+        url,
+        headers={"User-Agent": USER_AGENT},
+        timeout=300,
+        verify=sources.official_tls_verify(url),
     ) as response:
         if response.status_code != 200:
             return response.status_code

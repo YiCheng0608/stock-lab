@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 import httpx
 
-from worker.sources import OfficialDataError
+from worker.sources import OfficialDataError, official_tls_verify
 
 # How long an abandoned attempt may take to close.  The shut-down socket ends
 # its read at once; this only bounds the wait.  attempt_limit keeps it inside
@@ -130,7 +130,10 @@ def request(
     def attempt() -> None:
         try:
             with (
-                httpx.Client(timeout=httpx.Timeout(limit_seconds)) as client,
+                httpx.Client(
+                    timeout=httpx.Timeout(limit_seconds),
+                    verify=official_tls_verify(url),
+                ) as client,
                 (
                     client.stream(
                         method,
