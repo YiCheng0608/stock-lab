@@ -435,11 +435,11 @@ daily 的 evaluate 步驟（`pipeline.evaluate`）照 [Tracking 口徑](../spec/
     - 今天是週末或行事曆標 `closed` 時記 `skipped reason=non_trading_day`；行事曆缺年份或 unknown 時照週間日送。
     - `TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID` 有一個是空的記 `not_configured`，exit 0，不算失敗。
     - chat id 不是正整數（群組、頻道）記 `failed reason=chat_not_private`、不送。
-    - 送出用 Bot API `sendPhoto`（每次逾時 30 秒）、退回時 `sendMessage`（每次逾時 20 秒），兩者各最多兩次，重試規則相同。
+    - 送出用 Bot API：兩頁以上 `sendMediaGroup`（每次逾時照 `album_timeout`：30 秒，第 2 張起每張加 5 秒，上限 45 秒），一頁 `sendPhoto`（每次逾時 30 秒）；退回時 `sendMessage`（每次逾時 20 秒）。圖與文字各最多兩次，重試規則相同。
       - **重試**：網路錯誤（連不上、連線中斷、`IncompleteRead`）、逾時與 5xx 等 30 秒重試；429 照回應的 `retry_after` 等，超過 60 秒就不等、直接記失敗。
       - **不重試**：其他 4xx（400／401／403 等：token 或 chat id 錯了，再送也一樣；400 `can't parse entities` 是 Telegram 解析不了 HTML，記 `parse_error`），以及 200 但回應不是 ok 的。
-      - **可能重複送**：逾時或連線在送出之後才中斷時，Telegram 可能已經收下，重試會讓使用者收到兩則。照片與文字版各自如此，而照片重試後仍判失敗就改送文字版，所以最壞是 2 張圖加 2 則文字。照片回 200 但內容不是 ok 時不重試、直接改送文字版，最多 1 張圖加 1 則文字。統籌的取捨是重複比漏送好，所以仍重試。
-    - 送出記 `sent mode=photo attempts=<次數> message_id=<id> photo=<寬>x<高>`（Telegram 保留的最大尺寸），退回文字版送出記 `sent mode=text reason=<render_failed:<原因>|photo_failed:<每次的原因>> …`。兩種都失敗才記 `failed reason=<文字版每次的原因，逗號分隔，例如 http_500,network:TimeoutError> attempts=<次數> photo=<圖的原因> detail=…`，exit 1。
+      - **可能重複送**：逾時或連線在送出之後才中斷時，Telegram 可能已經收下，重試會讓使用者收到兩則。相簿或照片與文字版各自如此，而相簿或照片重試後仍判失敗就改送文字版，所以最壞是 2 個相簿（或 2 張圖）加 2 則文字。相簿或照片回 200 但內容不是 ok 時不重試、直接改送文字版，最多 1 個相簿（或 1 張圖）加 1 則文字。統籌的取捨是重複比漏送好，所以仍重試。
+    - 相簿送出記 `sent mode=album pages=<n> attempts=<次數> message_id=<id>,… photos=<寬>x<高>,…`（每張照片 Telegram 保留的最大尺寸），一頁送出記 `sent mode=photo attempts=<次數> message_id=<id> photo=<寬>x<高>`，退回文字版送出記 `sent mode=text reason=<render_failed:<原因>|album_failed:<每次的原因>|photo_failed:<每次的原因>> …`。兩種都失敗才記 `failed reason=<文字版每次的原因，逗號分隔，例如 http_500,network:TimeoutError> attempts=<次數> photo=<圖的原因> detail=…`，exit 1。
 
   - **日誌與不重送**：每次在 `logs/notify-YYYYMMDD.log`（目標台北日）追加 `===== <時間> start job=notify …`、文字版全文（`--- message` 到 `--- message end`）、圖片說明（`--- caption`）與圖的尺寸（一頁是 `--- card width=… height=…`；多頁是 `--- card pages=<n>` 加每頁一行 `--- card page=<k>/<n> width=… height=…`）、`--- result status=<sent|not_configured|failed|skipped> …`（送出的是 `mode=album pages=<n>`、`mode=photo` 或 `mode=text`） 與 `===== <時間> end exit=<碼> seconds=<秒>`。拿到鎖後先讀當天日誌，已有 `status=sent`（不論哪一種 mode）就記 `skipped reason=already_sent`，所以重啟 scheduler 或手動再跑都不會重送；拿不到鎖記 `skipped reason=already_running`。token 在寫出前遮成 `<token>`，不出現在日誌、錯誤與輸出。保留 90 天。不加新表。
   - **鎖與其他工作**：`notify.lock` 與 daily／news／us／preopen 的鎖分開，08:45 也不和它們的時間重疊（`test_worker_serve.py` 檢查），互不卡住。只讀 DB、最多送 4 個請求（相簿或照片兩次、文字兩次），再每頁起一次 Chromium 畫圖（一頁約 0.5～0.8 秒，10 檔 3 頁在 scheduler image 約 2.4 秒）。#754 在 scheduler 的 image 量到的整個 notify 峰值約 312 MiB（只畫圖約 247 MiB），scheduler 上限 2g，08:45 又不和 daily 重疊，所以不檢查記憶體與 git，維護模式中照送。最壞耗時（畫圖所有頁合計逾時 30 秒、相簿兩次各最多 45 秒（30 秒加第 2 張起每張 5 秒，上限 45）、文字兩次各 20 秒、兩次 429 各等 60 秒）約 280 秒，在 5 分鐘上限內（`notify.py` 的 `TIME_LIMIT_MINUTES` 註解）。

@@ -436,6 +436,25 @@ def test_an_overview_too_tall_for_one_page_goes_on_to_the_next():
     assert len(Page(pages[1].html).rows) == 14
 
 
+def test_a_page_filled_to_its_last_px_is_one_page(monkeypatch):
+    """#1178: a card exactly PAGE_HEIGHT tall is one page; one px more is paged."""
+
+    card = _card(_view(FULL), CARD_US)
+    whole = notify_card.card_height(card)
+    # The default layout: its second page holds six picks.
+    second = notify_card.pages(card)[1].height
+    monkeypatch.setattr(notify_card, "PAGE_HEIGHT", whole)
+    assert len(notify_card.pages(card)) == 1
+    monkeypatch.setattr(notify_card, "PAGE_HEIGHT", whole - 1)
+    assert len(notify_card.pages(card)) > 1
+    # A pick page filled to its last px keeps the pick; one px less moves it on.
+    monkeypatch.setattr(notify_card, "PAGE_HEIGHT", second)
+    picks = [page.html.count('class="pick"') for page in notify_card.pages(card)]
+    monkeypatch.setattr(notify_card, "PAGE_HEIGHT", second - 1)
+    fewer = [page.html.count('class="pick"') for page in notify_card.pages(card)]
+    assert picks[1] == 6 and fewer[1] == 5
+
+
 def test_a_block_taller_than_a_page_is_no_drawing(tmp_path, monkeypatch):
     """#1178: Telegram would shrink it, so the text goes (``too_tall``), and no browser
     runs."""
@@ -631,6 +650,30 @@ def test_each_page_is_drawn_by_its_own_browser_run(tmp_path, private_temp):
     assert os.listdir(private_temp) == []
 
 
+@linux_only
+def test_all_the_pages_share_the_drawings_time(tmp_path, private_temp):
+    """#1178: RENDER_TIMEOUT_SECONDS is for all the pages together (the worst run's
+    sum in notify.TIME_LIMIT_MINUTES): three pages of 0.6 s each within 1 s is a
+    timeout, well before 1.8 s, and nothing is left."""
+
+    png = notify_card.PNG_SIGNATURE + b"\x00\x00\x00\rIHDR" + (8).to_bytes(4, "big") * 2
+    (tmp_path / "tiny.png").write_bytes(png)
+    script = (
+        "sleep 0.6\n"
+        'for a; do case "$a" in\n'
+        f'  --screenshot=*) cp {tmp_path}/tiny.png "${{a#--screenshot=}}";;\n'
+        "esac; done"
+    )
+    card = _card(_view(FULL), CARD_US)
+    assert len(notify_card.pages(card)) == 3
+    drawn = notify_card.render(
+        card, browser=_fake_browser(tmp_path, script), timeout=1.0
+    )
+    assert drawn.pages == () and drawn.reason == "timeout"
+    assert drawn.seconds < 1.8
+    assert os.listdir(private_temp) == []
+
+
 def _pixels(png: bytes) -> tuple[int, int, list[bytes]]:
     """(width, channels, rows of pixel bytes) of an 8-bit RGB or RGBA PNG."""
 
@@ -748,7 +791,7 @@ WIDE = {
 }
 OVERFLOW_SCRIPT = (
     "<script>document.body.setAttribute('data-overflow', String("
-    "Array.from(document.querySelectorAll('div, span, h1, h2'))"
+    "Array.from(document.querySelectorAll('header, div, span, h1, h2'))"
     ".filter((e) => e.scrollWidth > e.clientWidth + 1).length));</script>"
 )
 
