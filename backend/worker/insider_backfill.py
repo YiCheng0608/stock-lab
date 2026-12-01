@@ -378,9 +378,11 @@ def _header_text(cells: list[str]) -> str:
 # and cells; a file still off fails whole.
 #
 # A: a name cut to its cell's width ends in half a Big5 character, which the
-#    file writes as "?" over the "<" of its "</TD>": "4107邦特(原?/TD>".  Within a
-#    cell, and only there (nothing but text since its "<TD>"), "?/TD>" is read
-#    as "</TD>"; the rows so put right are counted (``repaired_rows``).
+#    file writes as "?" over the "<" of its "</TD>": "4107邦特(原?/TD>".  In a
+#    row's first cell (the name's), and only there (nothing but text since its
+#    "<TD>"), "?/TD>" is read as "</TD>"; the rows so put right are counted
+#    (``repaired_rows``).  One in a number's cell is not a cut name: left as it
+#    is, its row has a cell too few and the file fails.
 # B: Word's layout: ``<table class=MsoNormalTable border=1 cellpadding=0
 #    style=…>`` and inline ``<span …>`` splitting 資 料 年 月; the spans go.
 # C: the header written as character references (&#36039; for 資): report,
@@ -388,12 +390,12 @@ def _header_text(cells: list[str]) -> str:
 # D: the table's attributes quoted (``<table border="" align="center">``)
 #    with a ``<tbody>``.
 _SPAN = re.compile(r"</?span\b[^>]*>", re.I)
-_TABLE = re.compile(r"<table\b([^>]*)>(.*?)</table>", re.S | re.I)
+_TABLE_OPENING = re.compile(r"<table\b([^>]*)>", re.I)
+_TABLE_END = re.compile(r"</table>", re.I)
 _ATTRIBUTE = re.compile(
     r"""([a-z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""", re.I
 )
-_CUT_CELL_END = re.compile(r"(<td\b[^>]*>[^<]*)\?/td>", re.I)
-_ROW = re.compile(r"<tr\b.*?</tr>", re.S | re.I)
+_CUT_NAME_END = re.compile(r"(<tr\b[^>]*>\s*<td\b[^>]*>[^<]*)\?/td>", re.I)
 
 
 def _attributes(opening: str) -> dict[str, str]:
@@ -415,18 +417,24 @@ def _data_table(attributes: dict[str, str]) -> bool:
     return word == {"class": "msonormaltable", "border": "1", "cellpadding": "0"}
 
 
-def _repair_cut_cell_ends(table: str) -> tuple[str, int]:
-    """``table`` with A's "?/TD>" read as "</TD>"; the rows put right."""
+def _data_tables(text: str) -> list[str]:
+    """The bodies of the data tables: from each opening ``_data_table`` takes
+    to the next ``</table>`` (one inside another table is found too)."""
 
-    repaired = 0
+    tables = []
+    for opening in _TABLE_OPENING.finditer(text):
+        if not _data_table(_attributes(opening.group(1))):
+            continue
+        end = _TABLE_END.search(text, opening.end())
+        tables.append(text[opening.end() : end.start() if end else len(text)])
+    return tables
 
-    def row(match: re.Match[str]) -> str:
-        nonlocal repaired
-        fixed, count = _CUT_CELL_END.subn(r"\1</td>", match.group(0))
-        repaired += bool(count)
-        return fixed
 
-    return _ROW.sub(row, table), repaired
+def _repair_cut_names(table: str) -> tuple[str, int]:
+    """``table`` with A's "?/TD>" of a row's first cell read as "</TD>"; the
+    rows put right."""
+
+    return _CUT_NAME_END.subn(r"\1</td>", table)
 
 
 def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
@@ -453,14 +461,10 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
     if not day:
         raise LayoutError("no 資料日期")
     data_as_of = roc_day(day.group(1))
-    tables = [
-        body
-        for opening, body in _TABLE.findall(text)
-        if _data_table(_attributes(opening))
-    ]
+    tables = _data_tables(text)
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
-    table, repaired = _repair_cut_cell_ends(tables[0])
+    table, repaired = _repair_cut_names(tables[0])
     rows = _rows_of(table, "td")
     columns = IRB_COLUMNS[feed]
     if (

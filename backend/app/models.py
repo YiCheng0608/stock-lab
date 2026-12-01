@@ -819,8 +819,9 @@ class InsiderTransferDeclaration(Base):
 
     MOPS ``t56sb21`` (內部人持股轉讓事前申報彙總表), one row of the answer each:
     no natural key (one person may file several methods a day), so the key is
-    the raw and the row's place in it; a year asked again replaces the year.  A
-    change (``change_note``) is a row of its own, the first one stays.
+    the raw and the row's place in it; a month asked again replaces the month
+    (Issue #1176: one request a market and month).  A change (``change_note``)
+    is a row of its own, the first one stays.
     ``role_raw`` is the 申報人身分 as written; ``insider_type``, ``relation``
     and ``via_trustee`` split it, NULL when it does not split.  The share counts
     of a row filed before 2003-05-01 whose share cells are all 0 or blank (the

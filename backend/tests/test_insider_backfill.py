@@ -191,14 +191,20 @@ def test_a_cut_name_ending_in_question_mark_slash_td_is_its_cell_end():
     assert unrepaired["rows"] == parsed["rows"]
 
 
-def test_question_mark_slash_td_outside_a_cell_is_left_alone():
-    # After a cell's end, or after a tag within the cell: not A, not rewritten.
+def test_question_mark_slash_td_outside_a_name_cell_is_left_alone():
+    # After a cell's end, after a tag within the cell, in a later cell or
+    # outside a row: not A, not rewritten.
     for table in (
         "<TR><TD>1107</TD>?/TD></TR>",
         "<TR><TD>4107<BR>x?/TD><TD>1</TD></TR>",
+        "<TR><TD>1107</TD><TD>231,576?/TD></TR>",
         "<PRE>?/TD></PRE>",
     ):
-        assert ib._repair_cut_cell_ends(table) == (table, 0)
+        assert ib._repair_cut_names(table) == (table, 0)
+    assert ib._repair_cut_names("<TR><TD>4107ab?/TD><TD>1</TD></TR>") == (
+        "<TR><TD>4107ab</td><TD>1</TD></TR>",
+        1,
+    )
     # So a cut name with a tag in its cell still fails the file.
     tagged = CUT_CELL.replace(b"4107", b"4107<BR>", 1)
     with pytest.raises(ib.LayoutError, match="a row of 7 cells"):
@@ -267,6 +273,30 @@ def test_the_new_layouts_still_fail_on_unknown_columns_or_cells(
         ib.parse_irb("irb110", one_less, month)
     with pytest.raises(ib.LayoutError, match="is not"):
         ib.parse_irb("irb110", content, date(2008, 1, 1))
+
+
+def test_question_mark_slash_td_in_a_number_cell_fails_the_file():
+    # Only a cut name is A; a number's cell so broken is not guessed at.
+    broken = CUT_CELL.replace(b"231,576</TD>", b"231,576?/TD>", 1)
+    assert broken != CUT_CELL
+    with pytest.raises(ib.LayoutError, match="a row of 7 cells"):
+        ib.parse_irb("irb110", broken, JAN_2009)
+    both = CUT_CELL.replace(b"1,833,428</TD>", b"1,833,428?/TD>", 1)
+    assert both != CUT_CELL
+    with pytest.raises(ib.LayoutError, match="a row of 7 cells"):
+        ib.parse_irb("irb110", both, JAN_2009)
+
+
+def test_a_data_table_inside_another_table_is_found():
+    text = CUT_CELL.decode("cp950")
+    nested = text.replace(
+        "<TABLE BORDER align=center>",
+        "<table width=100%><tr><td><TABLE BORDER align=center>",
+        1,
+    ).replace("</TABLE>", "</TABLE></td></tr></table>", 1)
+    assert nested != text
+    parsed = ib.parse_irb("irb110", nested.encode("cp950"), JAN_2009)
+    assert list(parsed["rows"]) == ["1107", "4107", "9962"]
 
 
 def test_a_table_of_another_style_is_still_not_the_data_table():
@@ -779,6 +809,118 @@ def test_half_an_answer_fails_the_month_and_writes_nothing(factory):
     fetch.answers[t56_key("sii", OCT_2018)] = month
     again = run(factory, fetch, OCT_2018, OCT_2018, feeds=["t56sb21"], markets=["sii"])
     assert again["requests"] == 1 and again["feeds"]["t56sb21"]["written"] == 4
+
+
+def test_repaired_rows_go_to_the_manifest(factory):
+    with factory() as db:
+        add_instrument(db, "TPEx", "4107", [date(2009, 1, 5)])
+        db.commit()
+    fetch = Fetcher({url("irb110", "otc", JAN_2009): CUT_CELL})
+    result = run(factory, fetch, JAN_2009, JAN_2009, feeds=["irb110"], markets=["otc"])
+    counts = result["feeds"]["irb110"]
+    assert (counts["success"], counts["written"], counts["repaired_rows"]) == (1, 1, 1)
+    with factory() as db:
+        run_row = db.scalar(select(IngestionRun))
+        assert run_row.metadata_json["repaired_rows"] == 1
+
+
+def add_year_unit(db, year_answer_rows, market="sii"):
+    """A #1133 year unit of 2018 and its rows, as that run left them."""
+
+    run = ib.IngestionRun(
+        run_type=ib.RUN_TYPE,
+        source="t56sb21",
+        run_date=date(2018, 1, 1),
+        status="success",
+        request_key=f"insider_backfill:t56sb21:{market}:2018",
+        data_as_of="2018",
+        metadata_json={"market": market, "asked_on": "2019-01-05"},
+    )
+    db.add(run)
+    db.flush()
+    raw = ib.RawPayload(
+        ingestion_run_id=run.id,
+        source="mops",
+        endpoint=ib.T56SB21_ENDPOINT,
+        collected_at=datetime(2019, 1, 5),
+    )
+    db.add(raw)
+    db.flush()
+    run.metadata_json = {**run.metadata_json, "raw_payload_id": raw.id}
+    symbols = {i.symbol: i.id for i in db.scalars(select(Instrument)).all()}
+    for row_no, values in enumerate(year_answer_rows, start=1):
+        values = dict(values, row_no=row_no)
+        code = values.pop("code")
+        db.add(
+            InsiderTransferDeclaration(
+                **values,
+                instrument_id=symbols[code],
+                market=market,
+                source="mops_t56sb21",
+                data_as_of=values["filed_date"],
+                raw_payload_id=raw.id,
+                collected_at=raw.collected_at,
+            )
+        )
+    db.commit()
+    return raw.id
+
+
+def test_a_month_replaces_only_its_rows_of_a_1133_year_unit(factory):
+    with factory() as db:
+        for code in ("1101", "4414", "6452"):
+            add_instrument(db, "TWSE", code, [date(2018, 6, 1), date(2018, 10, 1)])
+        db.commit()
+        year_rows = [
+            *ib.parse_t56sb21(month_of(T56_2018, JUNE_2018), JUNE_2018)["rows"],
+            *ib.parse_t56sb21(month_of(T56_2018, OCT_2018), OCT_2018)["rows"],
+        ]
+        year_raw = add_year_unit(db, year_rows)
+        assert len(db.scalars(select(InsiderTransferDeclaration)).all()) == 5
+    shorter = re.sub(
+        rb"<tr class='(?:odd|even)'>(?:(?!</tr>).)*107/10/30&nbsp;(?:(?!</tr>).)*</tr>",
+        b"",
+        month_of(T56_2018, OCT_2018).replace(
+            "總計：4筆".encode(), "總計：3筆".encode()
+        ),
+        flags=re.S,
+    )
+    fetch = Fetcher({t56_key("sii", OCT_2018): shorter})
+    result = run(factory, fetch, OCT_2018, OCT_2018, feeds=["t56sb21"], markets=["sii"])
+    counts = result["feeds"]["t56sb21"]
+    assert result["requests"] == 1
+    assert (counts["inserted"], counts["removed"]) == (3, 4)
+    with factory() as db:
+        rows = db.scalars(select(InsiderTransferDeclaration)).all()
+        june = [r for r in rows if r.filed_date < OCT_2018]
+        october = [r for r in rows if r.filed_date >= OCT_2018]
+        assert [(r.raw_payload_id, r.filed_date) for r in june] == [
+            (year_raw, date(2018, 6, 15))
+        ]
+        assert len(october) == 3 and year_raw not in {r.raw_payload_id for r in october}
+        year_unit = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key == "insider_backfill:t56sb21:sii:2018"
+            )
+        )
+        assert year_unit.status == "success"
+        assert year_unit.metadata_json["raw_payload_id"] == year_raw
+    # --reapply reads month units only: June has none, so nothing is asked or
+    # changed, and the year unit is not read.
+    reapplied = run(
+        factory,
+        Fetcher({ib.T56SB21_ENDPOINT: AssertionError("asked")}),
+        JUNE_2018,
+        OCT_2018,
+        feeds=["t56sb21"],
+        markets=["sii"],
+        reapply=True,
+    )
+    counts = reapplied["feeds"]["t56sb21"]
+    assert reapplied["requests"] == 0 and reapplied["changed"] == 0
+    assert (counts["not_answered"], counts["reapplied"]) == (4, 1)
+    with factory() as db:
+        assert len(db.scalars(select(InsiderTransferDeclaration)).all()) == 4
 
 
 def test_a_month_without_transfers_is_a_success_with_no_rows(factory):
