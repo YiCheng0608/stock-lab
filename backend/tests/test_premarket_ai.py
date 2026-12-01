@@ -1024,6 +1024,69 @@ def test_order_wordings_are_found(text):
     assert premarket_reading.directive_words([text])
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The 2026-12-01 08:21 reading's quote (#1182).
+        "根據管制傳出輝達下單節奏可能調整，推論 AI 供應鏈短線承壓。",
+        "根據客戶下單轉趨積極，推論營收動能延續。",
+        "根據美系大廠追加下單，推論下季出貨成長。",
+        "根據下單節奏放緩的報導，推論拉貨保守。",
+        "根據本季下單量回升，推論庫存去化結束。",
+        "根據蘋果下單給台積電的新聞，推論先進製程滿載。",
+        "根據盤後委賣掛單偏多，推論賣壓仍在。",
+        "根據掛單量集中在漲停價，推論追價意願強。",
+        "根據客戶追加下單，推論下季出貨成長。",
+        # A whole English name is a subject (#1183 review 7298292731, 2).
+        "根據 NVIDIA 擴大下單，推論 AI 伺服器需求延續。",
+        "根據 CSP 下單增加，推論資料中心投資擴張。",
+    ],
+)
+def test_someone_elses_orders_are_not_orders(text):
+    assert premarket_reading.directive_words([text]) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "推論建議下單。",
+        "推論今天可下單。",
+        "推論開盤掛單。",
+        "推論建議優先下單。",
+        "推論逢低下單買進。",
+        # A prefix wins over a description after it; nothing to tell stays an order.
+        "推論今日下單量放大即可。",
+        "推論下單。",
+        "推論搶先下單。",
+        # An order prefix before a subject or a flow (#1183 review 7297802270).
+        "推論今日可追加下單。",
+        "推論建議散戶下單。",
+        "推論建議暫停下單。",
+        "推論可分批追加下單。",
+        "推論今天可大舉下單。",
+        "推論建議客戶下單。",
+        # A flow without a subject is the reader's (#1183 review 7298292731, 1).
+        "跌破 MA20 時取消掛單。",
+        "推論跌破 80 元暫停下單。",
+        "推論站穩月線後追加下單。",
+        "開盤跳空 3% 以上取消掛單。",
+        "推論可依量能調整下單。",
+        "推論務必提前掛單。",
+        "根據客戶可能追加下單，推論備貨偏多。",
+        # Following a subject is the reader's own order.
+        "推論跟著外資下單。",
+        "推論可跟隨主力下單。",
+        # A channel or an order type is no subject (#1183 review 7298292731, 2).
+        "推論可透過券商下單。",
+        "推論以 ROD 掛單 85 元。",
+        "推論以 IOC 下單。",
+        "推論可透過 APP 下單。",
+    ],
+)
+def test_orders_to_the_reader_are_found(text):
+    assert premarket_reading.directive_words([text])
+
+
 # --- AC-3: append only, reruns and the shadow -----------------------------------------
 
 
