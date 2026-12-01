@@ -15,7 +15,9 @@ decision 7118246729, 5).
   7187528140), the schema, each input stock exactly once and no other, every
   ``news:<id>`` in the input, and no order wording (``directive_words``:
   rating quotes and nouns such as 進場區 are not orders, #1002 AC-2 2/2
-  observation 2).  A failed check is ``rejected``.  Kept in ``checks_json``
+  observation 2; 下單／掛單 with a listed subject before it or a description
+  after it, and no order prefix, is someone else's order, #1182: a subject
+  not in the list, or a flow without a subject, stays an order).  A failed check is ``rejected``.  Kept in ``checks_json``
   without a rejection: a price in the reasons of a stock without usable rule
   levels (``prices_without_levels``, 3a, #1058; the view hides those texts).
 - **Retries**: a timeout, an answer that is not the CLI's JSON, a CLI error
@@ -199,7 +201,32 @@ _DIRECTIVE = re.compile(rf"{_ORDER_PREFIXES}\s*(?:{_ORDER_VERBS})")
 # An order prefix right before a compound word: 建議優先買進 is still an order
 # (#1051 review 7195500836, 1).
 _PREFIX_BEFORE_COMPOUND = re.compile(rf"{_ORDER_PREFIXES}\s*$")
-_ALWAYS = re.compile(r"下單|掛單")
+# 下單／掛單 is an order unless it describes someone else's orders (#1182):
+# a subject (a customer, a company, investors, an English name) right before
+# it, maybe with flows in between (輝達下單, 客戶追加下單, 委賣掛單, NVIDIA 擴大下單),
+# or a description right after it (下單節奏, 下單量, 下單給台積電).  An order
+# prefix before it, or before those subjects and flows, wins (建議下單,
+# 今日可追加下單, 建議散戶下單), and so does 跟著／跟隨 before a subject; a flow
+# without a subject is the reader's (取消掛單, 客戶可能追加下單); anything else
+# stays an order, since a missed order is worse than a false alarm.
+_ORDER_NOUNS = re.compile(r"下單|掛單")
+ORDER_LOOKBEHIND = 30
+_ORDER_SUBJECT_BEFORE = re.compile(
+    r"(?:客戶|客戶端|買方|賣方|業者|大廠|(?<!券)[商廠]|散戶|法人|外資|投信|主力"
+    r"|輝達|蘋果|超微|英特爾|高通|博通|微軟|谷歌|亞馬遜|特斯拉|三星|台積電|鴻海"
+    r"|委買|委賣"
+    # A whole English name, not an order type or a channel (以 ROD 掛單, APP 下單).
+    r"|(?<![A-Za-z])(?!(?:ROD|IOC|FOK|APP)\s*$)[A-Za-z]{2,})\s*$",
+    re.IGNORECASE,
+)
+_ORDER_FLOW_BEFORE = re.compile(
+    r"(?:追加|擴大|加大|增加|提高|減少|降低|縮減|調整|放緩|恢復|暫停|取消|延後|提前"
+    r"|持續|陸續|大舉)\s*$"
+)
+_ORDER_FOLLOW_BEFORE = re.compile(r"(?:跟著|跟進|跟隨)\s*$")
+_ORDER_DESCRIPTION_AFTER = re.compile(
+    r"^\s*(?:節奏|量|給|予|動能|力道|意願|需求|狀況|情況|規模|金額|時程|能見度|簿)"
+)
 # Not an order: a rating quote (a broker's 買進 rating) ...
 _RATING_BEFORE = re.compile(
     r"(?:評等|評級|初評|首評|調升|調降|升至|降至|重申|給予|券商|投顧|分析師|目標價|報告)"
@@ -238,12 +265,52 @@ COMPOUND_PREFIXES = frozenset(
 )
 
 
+def _order_prefix_before(before: str) -> bool:
+    """Whether BEFORE ends with an order prefix that is not a compound's tail."""
+
+    before = before.rstrip()
+    if not _PREFIX_BEFORE_COMPOUND.search(before):
+        return False
+    if before[-2:] in COMPOUND_PREFIXES:
+        return bool(_PREFIX_BEFORE_COMPOUND.search(before[:-2]))
+    return True
+
+
+def _strip_end(before: str, *patterns: re.Pattern[str]) -> str:
+    """BEFORE without the PATTERNS words at its end, as many as there are."""
+
+    stripped = True
+    while stripped:
+        stripped = False
+        for pattern in patterns:
+            if match := pattern.search(before):
+                before, stripped = before[: match.start()], True
+    return before
+
+
+def _someone_elses_order(text: str, start: int, end: int) -> bool:
+    """Whether 下單／掛單 at TEXT[START:END] is someone else's order (#1182)."""
+
+    before = text[max(0, start - ORDER_LOOKBEHIND) : start]
+    bare = _strip_end(before, _ORDER_SUBJECT_BEFORE, _ORDER_FLOW_BEFORE)
+    if _order_prefix_before(bare) or _ORDER_FOLLOW_BEFORE.search(bare):
+        return False
+    without_flows = _strip_end(before, _ORDER_FLOW_BEFORE)
+    if _ORDER_SUBJECT_BEFORE.search(without_flows):
+        return True
+    if without_flows != before:
+        return False
+    return bool(_ORDER_DESCRIPTION_AFTER.match(text[end:]))
+
+
 def directive_words(texts: Sequence[str]) -> list[str]:
     """The order wordings in TEXTS, each with a little context."""
 
     found: list[str] = []
     for text in texts:
-        for match in _ALWAYS.finditer(text):
+        for match in _ORDER_NOUNS.finditer(text):
+            if _someone_elses_order(text, match.start(), match.end()):
+                continue
             found.append(text[max(0, match.start() - 6) : match.end() + 6])
         for match in _DIRECTIVE.finditer(text):
             before = text[max(0, match.start() - RATING_LOOKBEHIND) : match.start()]
