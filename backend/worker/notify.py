@@ -1,8 +1,10 @@
 """The daily Telegram message: ``python -m worker.cli notify`` (#728).
 
 Each trading day at 08:45 Taipei, serve runs ``notify --send``. It sends one message to the
-user's own chat: a picture card (#754, the user's choice) with the Bot API ``sendPhoto``,
-and the text card of #742 with ``sendMessage`` when the picture cannot be drawn or sent.
+user's own chat: a picture card (#754, the user's choice) in pages of a phone screen's
+shape, as one album with the Bot API ``sendMediaGroup`` (#1178, #1 decision 7285234794;
+one page alone with ``sendPhoto``), and the text card of #742 with ``sendMessage`` when the
+pictures cannot be drawn or sent.
 Both come from one read of the database (``read`` gives a ``Content``), so the picture and
 the text have the same picks, levels and US lines, word for word:
 
@@ -29,11 +31,14 @@ the text have the same picks, levels and US lines, word for word:
   page's line (``overnight_us``, #681), each up, down or flat in the Taiwan colours, with
   its freshness (美股休市, 非最新, 美股尚未更新), the close date and the source's name.
 
-The picture (``worker.notify_card``): an HTML page in the dark terminal layout of
-docs/DESIGN_SYSTEM.md, the AI list as one section with the 「AI 推論」 badge and the US
-block (red up, green down), drawn to a PNG by the image's Chromium in a temporary
-directory that is removed afterwards, killed past its time limit. Its caption is one line,
-「AI 名單 11/27（五）・3 檔・AI 推論，未經驗證」.
+The picture (``worker.notify_card``): HTML pages in the dark terminal layout of
+docs/DESIGN_SYSTEM.md, the AI list with the 「AI 推論」 badge and the US block (red up,
+green down), each page at most 1080x2160 px (Telegram keeps it whole): the whole card on
+one page when it fits, else the overview first and the picks from page 2, each later page
+with the list's date, the mark and 「第 k／n 頁」. They are drawn to PNGs by the image's
+Chromium in a temporary directory that is removed afterwards, killed past their time
+limit. The caption is one line, 「AI 名單 11/27（五）・3 檔・AI 推論，未經驗證」, on the
+first photo only.
 
 The text: ``parse_mode=HTML`` for the bold title and pick names, the US indexes 🔴 up, 🟢
 down or ⚪ flat. The 4096 characters are counted with the tags; past them the picks'
@@ -51,21 +56,26 @@ and every line is masked first.
 
 The record is the day's log ``<logs>/notify-YYYYMMDD.log`` (the target day; no table): a
 ``===== start`` line, the text, the caption and the picture's size, one ``--- result
-status=…`` line and a ``===== end exit=N`` line. The result is ``sent mode=photo`` (with
-Telegram's largest kept size, ``photo=<w>x<h>``), ``sent mode=text reason=<why>`` (the
-picture's ``render_failed:<reason>``, or ``photo_failed:<each attempt's reason>`` for a
-sendPhoto refused with a 4xx or failing after its retry), ``not_configured``, ``failed``
-(the text failed too: its reasons, then ``photo=<why>``) or ``skipped`` with a reason. A
-run that finds ``status=sent`` of either mode in the day's log skips (``already_sent``), so
+status=…`` line and a ``===== end exit=N`` line. The result is ``sent mode=album
+pages=<n>`` (with Telegram's largest kept size of each photo, ``photos=<w>x<h>,…``),
+``sent mode=photo`` for one page (``photo=<w>x<h>``), ``sent mode=text reason=<why>`` (the
+picture's ``render_failed:<reason>``, or ``album_failed:``/``photo_failed:<each attempt's
+reason>`` for a send refused with a 4xx or failing after its retry), ``not_configured``,
+``failed`` (the text failed too: its reasons, then ``photo=<why>``) or ``skipped`` with a
+reason. A run that finds ``status=sent`` of any mode in the day's log skips
+(``already_sent``), so
 a restarted scheduler never sends twice; the lock ``<data>/locks/notify.lock`` keeps two
 runs apart and is no other job's. A scheduled run (``--trigger scheduler``) sends only
 between 08:45 and 13:30 Taipei and records ``skipped reason=too_late`` otherwise, whatever
 APScheduler does with a missed trigger. A network failure, a timeout, a 5xx or a 429 is
-tried once more (``_post``), for the photo and the text alike; another 4xx is not (a 400
+tried once more (``_post``), for the album, the photo and the text alike; another 4xx is
+not (a 400
 ``can't parse entities`` is ``parse_error``). A failure is ``failed`` with exit 1, which the
 watchdog reports (``notify_failed``; ``notify_missing`` when the day has no end line;
 ``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints the
-caption and the text and sends nothing; ``--image-out <path>`` draws the picture there too.
+caption and the text and sends nothing; ``--image-out <path>`` draws the pictures there too
+(one page to the path; more as ``<stem>-1.png``… beside it, or ``card-1.png``… in a
+directory), with each page's size.
 
 Not through ``worker.job`` (#728 decision 6881879639): the run only reads the database and
 sends one message, so it needs neither the memory threshold nor the git check, and it runs
@@ -107,13 +117,19 @@ CATCH_UP_END = (13, 30)
 TIMEOUT_SECONDS = 20.0
 # The PNG is a few hundred KB (#754 AC-1): more room for the upload.
 PHOTO_TIMEOUT_SECONDS = 30.0
+# An album (#1178): ALBUM_PAGE_SECONDS more a photo after the first, at most
+# ALBUM_TIMEOUT_MAX_SECONDS (10 picks are 3 pages, a page of the 11/30 card about 200 KB).
+ALBUM_PAGE_SECONDS = 5.0
+ALBUM_TIMEOUT_MAX_SECONDS = 45.0
 RETRY_DELAY_SECONDS = 30.0
 ATTEMPTS = 2
 # A 429 asking to wait longer is not waited for (the run records failed).
 RETRY_AFTER_MAX_SECONDS = 60.0
-# serve's backstop adds its own 5 minutes. The worst run (#754): drawing 30 s
-# (RENDER_TIMEOUT_SECONDS), two photo attempts of 30 s with a pause of up to 60 s (a 429's
-# retry_after), then two text attempts of 20 s with the same pause: 250 s, inside 5 minutes.
+# serve's backstop adds its own 5 minutes. The worst run (#754, #1178): drawing every page
+# within 30 s (RENDER_TIMEOUT_SECONDS, all pages together), two album attempts of at most
+# 45 s (ALBUM_TIMEOUT_MAX_SECONDS) with a pause of up to 60 s (a 429's retry_after), then
+# two text attempts of 20 s with the same pause: 30 + 45 + 60 + 45 + 20 + 60 + 20 = 280 s,
+# inside 5 minutes (one page: 30 s photo attempts instead, 250 s).
 TIME_LIMIT_MINUTES = 5.0
 # Telegram's limit for one message's text.
 MAX_CHARS = 4096
@@ -802,6 +818,45 @@ def _attempt_photo(
     return _post(token, "sendPhoto", body, kind, PHOTO_TIMEOUT_SECONDS)
 
 
+def album_timeout(count: int) -> float:
+    """The upload's time for an album of COUNT photos (#1178): see TIME_LIMIT_MINUTES."""
+
+    return min(
+        PHOTO_TIMEOUT_SECONDS + ALBUM_PAGE_SECONDS * max(count - 1, 0),
+        ALBUM_TIMEOUT_MAX_SECONDS,
+    )
+
+
+def album_media(count: int, caption_text: str) -> str:
+    """sendMediaGroup's ``media`` (#1178): a JSON array of COUNT photos, each the part
+    ``attach://page<k>``; the caption and its parse mode on the first only (Telegram
+    shows the first's as the album's)."""
+
+    media: list[dict[str, Any]] = []
+    for number in range(1, count + 1):
+        item: dict[str, Any] = {"type": "photo", "media": f"attach://page{number}"}
+        if number == 1:
+            item.update(caption=caption_text, parse_mode=PARSE_MODE)
+        media.append(item)
+    return json.dumps(media, ensure_ascii=False)
+
+
+def _attempt_album(
+    token: str, chat_id: int, photos: list[bytes], caption_text: str
+) -> tuple[bool, str, float | None]:
+    """One sendMediaGroup (``_post``): the PNGs as ``page1``… with the caption on the
+    first."""
+
+    body, kind = multipart(
+        {"chat_id": str(chat_id), "media": album_media(len(photos), caption_text)},
+        {
+            f"page{number}": (f"card-{number}.png", "image/png", photo)
+            for number, photo in enumerate(photos, start=1)
+        },
+    )
+    return _post(token, "sendMediaGroup", body, kind, album_timeout(len(photos)))
+
+
 def _photo_size(result: dict[str, Any]) -> str:
     """「1280x2370」: the largest size Telegram keeps of a sent photo (#754)."""
 
@@ -824,7 +879,8 @@ def _post(
     token: str, method: str, data: bytes, kind: str, timeout: float
 ) -> tuple[bool, str, float | None]:
     """One Bot API request: (ok, message id or reason, seconds before a retry or None).
-    A sent photo's id is followed by ``photo=<width>x<height>``, the largest size kept.
+    A sent photo's id is followed by ``photo=<width>x<height>``, the largest size kept; an
+    album's ids (``11,12,13``) by ``photos=<w>x<h>,…``, each photo's.
 
     Retried (#728 review 6882303076): a connection or read failure, a timeout, a 5xx, and
     a 429 within RETRY_AFTER_MAX_SECONDS of its ``retry_after``. A timeout or a cut
@@ -879,6 +935,14 @@ def _post(
         description = body.get("description") if isinstance(body, dict) else None
         return False, f"not_ok {description or ''}".strip(), None
     result = body.get("result") or {}
+    if isinstance(result, list):
+        # sendMediaGroup (#1178): one message a photo; each one's largest kept size.
+        messages = [item for item in result if isinstance(item, dict)]
+        ids = ",".join(str(item.get("message_id", "")) for item in messages)
+        sizes = [_photo_size(item) or "unknown" for item in messages]
+        if not any(size != "unknown" for size in sizes):
+            return True, ids, None
+        return True, f"{ids} photos={','.join(sizes)}", None
     if not isinstance(result, dict):
         return True, "", None
     detail = str(result.get("message_id", ""))
@@ -910,6 +974,22 @@ def send_photo(
 
     return _retried(
         lambda: _attempt_photo(token, chat_id, photo, caption_text), token, sleep
+    )
+
+
+def send_album(
+    token: str,
+    chat_id: int,
+    photos: list[bytes],
+    caption_text: str,
+    *,
+    sleep: Callable[[float], None] | None = None,
+) -> dict[str, Any]:
+    """Send the PNGs as one album with the caption on the first (#1178); retried as
+    ``send`` is."""
+
+    return _retried(
+        lambda: _attempt_album(token, chat_id, photos, caption_text), token, sleep
     )
 
 
@@ -958,7 +1038,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--log-dir", help="日誌目錄；預設 <資料目錄>/logs")
     parser.add_argument(
         "--image-out",
-        help="只配 --dry-run：把圖片卡片畫成 PNG 寫到這個路徑（不送）",
+        help=(
+            "只配 --dry-run：把圖片卡片畫成 PNG（不送）；一頁寫到這個路徑，多頁寫成"
+            "旁邊的 <檔名>-1.png…，給目錄時寫成目錄裡的 card-1.png…"
+        ),
     )
 
 
@@ -1012,9 +1095,9 @@ def _codes(outcome: dict[str, Any]) -> str:
 
 
 def draw(card: Content) -> tuple[Any | None, str | None]:
-    """The card drawn (``notify_card.Rendered`` with its PNG) and None, or None and the
-    reason. Never raises (#754 review 6888784128): an import or any other error here is
-    ``error:<type>``, and the text goes instead."""
+    """The card drawn (``notify_card.Drawing`` with a PNG for each page) and None, or None
+    and the reason. Never raises (#754 review 6888784128): an import or any other error
+    here is ``error:<type>``, and the text goes instead."""
 
     try:
         from .notify_card import render
@@ -1022,9 +1105,24 @@ def draw(card: Content) -> tuple[Any | None, str | None]:
         drawn = render(card)
     except Exception as exc:
         return None, f"error:{type(exc).__name__}"
-    if drawn.png is None:
-        return None, drawn.reason
+    if drawn.reason is not None or not drawn.pages:
+        return None, drawn.reason or "empty_png"
     return drawn, None
+
+
+def image_paths(target: Path, count: int) -> list[Path]:
+    """Where ``--image-out`` writes COUNT pages: a directory gets ``card-1.png``…; a file
+    path gets the one page, or ``<stem>-1<suffix>``… beside it."""
+
+    if target.is_dir():
+        return [target / f"card-{number}.png" for number in range(1, count + 1)]
+    if count == 1:
+        return [target]
+    suffix = target.suffix or ".png"
+    return [
+        target.with_name(f"{target.stem}-{number}{suffix}")
+        for number in range(1, count + 1)
+    ]
 
 
 def dry_run(args: argparse.Namespace, out=None) -> int:
@@ -1046,13 +1144,20 @@ def dry_run(args: argparse.Namespace, out=None) -> int:
             print(f"image=failed reason={why}", file=out)
             code = 1
         else:
-            target = Path(args.image_out)
-            target.write_bytes(drawn.png)
-            print(
-                f"image={target} width={drawn.width} height={drawn.height}"
-                f" bytes={len(drawn.png)} seconds={drawn.seconds}",
-                file=out,
-            )
+            count = len(drawn.pages)
+            paths = image_paths(Path(args.image_out), count)
+            for number, (page, path) in enumerate(zip(drawn.pages, paths), start=1):
+                path.write_bytes(page.png)
+                print(
+                    f"image={path}"
+                    + (f" page={number}/{count}" if count > 1 else "")
+                    + f" width={page.width} height={page.height}"
+                    f" bytes={len(page.png)}"
+                    + (f" seconds={page.seconds}" if count == 1 else ""),
+                    file=out,
+                )
+            if count > 1:
+                print(f"images={count} seconds={drawn.seconds}", file=out)
     print(f"caption={caption(card)}", file=out)
     print(text(card), file=out, flush=True)
     return code
@@ -1142,12 +1247,13 @@ class _Run:
         drawn, why = draw(card)
         if drawn is None:
             fallback = f"render_failed:{why}"
-        else:
+        elif len(drawn.pages) == 1:
+            page = drawn.pages[0]
             self.log(
-                f"--- card width={drawn.width} height={drawn.height}"
-                f" bytes={len(drawn.png)} seconds={drawn.seconds}"
+                f"--- card width={page.width} height={page.height}"
+                f" bytes={len(page.png)} seconds={drawn.seconds}"
             )
-            photo = send_photo(self.token, chat_id, drawn.png, line)
+            photo = send_photo(self.token, chat_id, page.png, line)
             if photo["status"] == SENT:
                 return 0, (
                     f"status={SENT} mode=photo attempts={photo['attempts']}"
@@ -1155,6 +1261,25 @@ class _Run:
                 )
             fallback = f"photo_failed:{_codes(photo)}"
             self.log(f"--- photo failed {' | '.join(photo['reasons'])}")
+        else:
+            # Pages (#1178): one album, the caption on the first photo.
+            count = len(drawn.pages)
+            self.log(f"--- card pages={count} seconds={drawn.seconds}")
+            for number, page in enumerate(drawn.pages, start=1):
+                self.log(
+                    f"--- card page={number}/{count} width={page.width}"
+                    f" height={page.height} bytes={len(page.png)}"
+                )
+            album = send_album(
+                self.token, chat_id, [page.png for page in drawn.pages], line
+            )
+            if album["status"] == SENT:
+                return 0, (
+                    f"status={SENT} mode=album pages={count}"
+                    f" attempts={album['attempts']} message_id={album['message_id']}"
+                )
+            fallback = f"album_failed:{_codes(album)}"
+            self.log(f"--- album failed {' | '.join(album['reasons'])}")
         outcome = send(self.token, chat_id, body)
         if outcome["status"] == SENT:
             return 0, (

@@ -117,7 +117,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
 | `open_check` | 有價位時今天（`today`）的[開盤後檢查](#開盤後檢查)那一列：`check_date`、`status`、`applicable`、`reason`、`conditions`、`source`（日 K 的來源）與 `text`（不適用時「今日不適用（開盤在停損以下）」，原因對照 `app.ai_list.OPEN_CHECK_TEXT`）；當天還沒判是 null |
 
-- **Telegram**：第一行「📋 AI 名單 {YYYY/MM/DD}（{星期}）開盤前 · AI 推論，未經驗證」，沿用上一份時前面多一行「今天的 AI 名單沒有產出（{原因}）；以下是 {MM/DD} 的名單」。一份都沒有時只有那一行（或「尚無 AI 名單」），讀名單時出錯寫「AI 名單無法讀取」、日誌記 `--- ai_list unreadable error=<例外型別>`，美股照送。notify 不等名單、不拿名單的鎖。
+- **Telegram**：第一行「📋 AI 名單 {YYYY/MM/DD}（{星期}）開盤前 · AI 推論，未經驗證」，沿用上一份時前面多一行「今天的 AI 名單沒有產出（{原因}）；以下是 {MM/DD} 的名單」。一份都沒有時只有那一行（或「尚無 AI 名單」），讀名單時出錯寫「AI 名單無法讀取」、日誌記 `--- ai_list unreadable error=<例外型別>`，美股照送。圖片卡片放不下一頁時分頁、以相簿送出，第 2 頁起每頁都有名單日期、「AI 推論，未經驗證」與「第 k／n 頁」（#1178）。notify 不等名單、不拿名單的鎖。
 - **K 線卡**：今日名單頁選中有價位的檔時畫 AI 價位線（標「AI」）；個股頁照舊畫規則價位線。
 - **verify**：today T30（[features/today.md](../../.claude/skills/verify-stock-lab/features/today.md)）。
 
