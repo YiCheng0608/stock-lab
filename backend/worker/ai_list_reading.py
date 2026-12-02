@@ -81,6 +81,9 @@ CHAMPION = "champion"
 MODEL = "sonnet"
 MAX_ATTEMPTS = 2
 RETRY_REASONS = frozenset({"timeout", "invalid_json", "cli_error", "schema"})
+# Check reasons retried once with the same prompt and input; separate from
+# RETRY_REASONS, which also decides which call errors are retried (#1195).
+CHECK_RETRY_REASONS = frozenset({"schema", "unknown_news_ref"})
 RUN_TYPE = "ai_list"
 RAW_SOURCE = "ai_list"
 RAW_ENDPOINT = f"claude -p --model {MODEL}"
@@ -797,7 +800,7 @@ def read(
         outcome.status = _status_of(checked.reason)
         outcome.reason = checked.reason
         outcome.error = checked.detail[:500]
-        if checked.reason not in RETRY_REASONS:
+        if checked.reason not in CHECK_RETRY_REASONS:
             break
     outcome.finished_at = utcnow()
     return outcome

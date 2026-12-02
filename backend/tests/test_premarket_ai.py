@@ -821,7 +821,6 @@ def _bad_schema(payload):
         (_drop_first, "coverage", '"missing": ["2330"]'),
         (_extra, "coverage", '"extra": ["9999"]'),
         (_duplicate, "coverage", '"duplicate": ["2330"]'),
-        (_unknown_news, "unknown_news_ref", "news:999999"),
         (_order_words, "directive_words", "可進場"),
         (_additions, "additions_present", "additions"),
         (_reprice_off_list, "reprice_without_levels", "1101"),
@@ -909,7 +908,7 @@ def test_a_malformed_news_ref_is_rejected(db, world, ref):
         output["candidates"][0]["reasons"][0]["refs"] = [ref]
         return envelope(output)
 
-    _shot, outcome = read(db, FakeCli(reply))
+    _shot, outcome = read(db, FakeCli(reply, reply))
     assert (outcome.status, outcome.reason) == ("rejected", "unknown_news_ref")
     assert ref in outcome.error
 
@@ -980,6 +979,90 @@ def test_no_retry_starts_without_the_time_for_it(db, world):
     _shot, outcome = read(db, cli, deadline=600.0, clock=clock)
     assert (outcome.status, outcome.reason) == ("failed", "timeout")
     assert outcome.checks["retry_skipped"] == "no_time" and len(cli.prompts) == 1
+
+
+# --- #1195: an unknown news:<id> is retried once ------------------------------------
+
+
+def test_an_unknown_news_ref_is_retried_once_and_a_good_second_answer_is_done(
+    db, world
+):
+    cli = FakeCli(_unknown_news, valid)
+    shot, outcome = read(db, cli)
+    assert outcome.status == "done" and outcome.reason is None
+    assert len(cli.prompts) == 2 and cli.prompts[0] == cli.prompts[1]
+    assert [attempt["reason"] for attempt in outcome.attempts] == [
+        "unknown_news_ref",
+        None,
+    ]
+    reading = premarket_reading.store(
+        db, shot, outcome, trigger="scheduler", ingestion_run_id=None
+    )
+    db.commit()
+    assert reading.status == "done" and reading.attempts == 2
+    assert len(reading.attempts_json) == 2
+    assert reading.attempts_json[0]["reason"] == "unknown_news_ref"
+    assert reading.usage_json["output_tokens"] == 100
+    assert reading.duration_ms == sum(
+        attempt["duration_ms"] for attempt in reading.attempts_json
+    )
+
+
+def test_two_unknown_news_refs_are_rejected_with_the_second_reason(db, world):
+    def other_unknown(payload):
+        output = answer(payload)
+        output["candidates"][0]["reasons"][0]["refs"] = ["news:888888"]
+        return envelope(output)
+
+    cli = FakeCli(_unknown_news, other_unknown, valid)
+    shot, outcome = read(db, cli)
+    assert (outcome.status, outcome.reason) == ("rejected", "unknown_news_ref")
+    assert "news:888888" in outcome.error and len(cli.prompts) == 2
+    reading = premarket_reading.store(
+        db, shot, outcome, trigger="scheduler", ingestion_run_id=None
+    )
+    db.commit()
+    assert reading.status == "rejected" and reading.attempts == 2
+    assert [attempt["reason"] for attempt in reading.attempts_json] == [
+        "unknown_news_ref",
+        "unknown_news_ref",
+    ]
+
+
+def test_an_unknown_news_ref_is_not_retried_without_the_time_for_it(db, world):
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    def slow_unknown(payload):
+        now[0] += 400.0
+        return _unknown_news(payload)
+
+    cli = FakeCli(slow_unknown, valid)
+    _shot, outcome = read(db, cli, deadline=600.0, clock=clock)
+    assert (outcome.status, outcome.reason) == ("rejected", "unknown_news_ref")
+    assert outcome.checks["retry_skipped"] == "no_time"
+    assert len(cli.prompts) == 1 and len(outcome.attempts) == 1
+
+
+def test_directive_words_are_still_called_once(db, world):
+    cli = FakeCli(_order_words, valid)
+    _shot, outcome = read(db, cli)
+    assert (outcome.status, outcome.reason) == ("rejected", "directive_words")
+    assert len(cli.prompts) == 1 and len(outcome.attempts) == 1
+
+
+def test_only_schema_and_unknown_news_ref_are_retried_after_a_check():
+    # The call errors retried stay as they were (RETRY_REASONS is also read on
+    # the exception path).
+    assert premarket_reading.CHECK_RETRY_REASONS == {"schema", "unknown_news_ref"}
+    assert premarket_reading.RETRY_REASONS == {
+        "timeout",
+        "invalid_json",
+        "cli_error",
+        "schema",
+    }
 
 
 @pytest.mark.parametrize(

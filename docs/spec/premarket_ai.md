@@ -61,7 +61,7 @@ JSON schema 釘在 `premarket_reading.OUTPUT_SCHEMA`（雜湊 `SCHEMA_SHA256`）
 | `schema` | 不符 schema：缺欄、多欄、型別或列舉值不對、`reprice` 的 `reprice_rule` 不是物件或其他動作的不是 `null` | 重試 1 次 |
 | `coverage` | 少了輸入的股票、多了輸入以外的股票或同一檔出現兩次（`missing`／`extra`／`duplicate`） | 不重試 |
 | `reprice_without_levels` | 沒有可用規則價位的股票判 `reprice`：沒有 `strategy_levels`，或今日名單裡 `strategy_levels.status=no_levels` 的 | 不重試 |
-| `unknown_news_ref` | 引用的 `news:<id>` 不在輸入裡，或 `news` 開頭的引用格式不是 `news:<數字>`（例如 `news: 123`、`news:1,2`） | 不重試 |
+| `unknown_news_ref` | 引用的 `news:<id>` 不在輸入裡，或 `news` 開頭的引用格式不是 `news:<數字>`（例如 `news: 123`、`news:1,2`） | 重試 1 次：同一份提示與輸入；第 2 次仍不過記 `rejected`，`reason` 是第 2 次的，兩次都記在 `attempts_json`；剩下的時間不夠就不重試，同下面「呼叫失敗」（[#1195](https://github.com/YiCheng0608/stock-lab/issues/1195)） |
 | `directive_words` | 理由或資料缺口有下單指示：「買進／買入／賣出／進場／出場」前面緊接「建議、可、宜、應、請、今日、明日、立即、逢低、開盤、分批、考慮、不宜、暫不……」（`_ORDER_PREFIXES`）；「下單」「掛單」前面緊接這些前綴時也算（「建議下單」「開盤掛單」「建議優先下單」），沒有前綴時除非是下面列的別人的下單，一律算 | 不重試 |
 
 - **不算指令**（#1002 AC-2 2/2 觀察 2）：引述評等（動詞前 8 個字內有「評等、初評、調升、調降、券商、投顧、分析師、目標價……」，或後面接「評等」），以及名詞用法（後面接「區、價、點」，例如「進場區」）。法人「賣出」「連三日買進」這類事實沒有指令前綴，也不算；單字前綴其實是複合詞的尾字時也不算（`COMPOUND_PREFIXES`：率先、首先、搶先、優先、事先、預先、原先、特別、分別、反應、回應、因應、供應……，例如「外資率先買進」「市場反應賣出壓力」）；但複合詞前面又接著指令前綴時照算（「建議優先買進」「應優先賣出」「可以率先買進」）。「今日」「明日」前綴照算：08:21 的「今日」指還沒開盤的那一盤。
