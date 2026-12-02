@@ -1,0 +1,799 @@
+{
+  "format": 1,
+  "version": 3,
+  "design": "1062",
+  "month": "2026-11",
+  "cutoff": "2026-11-30",
+  "month_complete": true,
+  "copy": {
+    "latest": "2026-12-01",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-02T02:18:29.329610+00:00"
+  },
+  "previous": null,
+  "command": "python tools/research/monthly_review.py --db /db/stock.db --month 2026-11 --out /out/run-20261202 --min-free-gb 0",
+  "tool_commit": "74573f1ab8e808048c8a4889113e6a9cc0479c08",
+  "steps": {
+    "H1": {
+      "tool": "portfolio_research",
+      "command": "python tools/research/portfolio_research.py --db /db/stock.db --hypothesis H1 --window forward --out /out/run-20261202/H1 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 11.4,
+      "status": "ok"
+    },
+    "X4": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch X4 --out /out/run-20261202/X4 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 29.6,
+      "status": "ok"
+    },
+    "H2": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch H2 --out /out/run-20261202/H2 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 17.4,
+      "status": "ok"
+    },
+    "H2-product": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch H2-product --out /out/run-20261202/H2-product --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 18.6,
+      "status": "ok"
+    },
+    "F2": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch F2 --out /out/run-20261202/F2 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 20.5,
+      "status": "ok"
+    },
+    "P2": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch P2 --out /out/run-20261202/P2 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 18.7,
+      "status": "ok"
+    },
+    "A1": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch A1 --out /out/run-20261202/A1 --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 18.9,
+      "status": "ok"
+    },
+    "X4-product": {
+      "tool": "forward_watch",
+      "command": "python tools/research/forward_watch.py --db /db/stock.db --watch X4-product --out /out/run-20261202/X4-product --cutoff 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 17.1,
+      "status": "ok"
+    },
+    "candidate_scorecard": {
+      "tool": "candidate_scorecard",
+      "command": "python tools/research/candidate_scorecard.py --db /db/stock.db --out /out/run-20261202/candidate_scorecard --end 2026-11-30",
+      "returncode": 0,
+      "elapsed_seconds": 3.7,
+      "status": "ok"
+    },
+    "feature_evidence": {
+      "tool": "feature_evidence",
+      "command": "python tools/research/feature_evidence.py --db /db/stock.db --out /out/run-20261202/feature_evidence --end 2026-11-30",
+      "returncode": 0,
+      "elapsed_seconds": 85.7,
+      "status": "ok"
+    },
+    "candidate_pool_score": {
+      "tool": "candidate_pool_score",
+      "command": "python tools/research/candidate_pool_score.py --db /db/stock.db --out /out/run-20261202/candidate_pool_score --end 2026-11-30 --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 1.9,
+      "status": "ok"
+    },
+    "premarket_errors": {
+      "tool": "premarket_errors",
+      "command": "python tools/research/premarket_errors.py --db /db/stock.db --month 2026-11 --out /out/run-20261202/premarket_errors --min-free-gb 0",
+      "returncode": 0,
+      "elapsed_seconds": 1.8,
+      "status": "ok"
+    },
+    "premarket_score_report": {
+      "tool": null,
+      "command": "premarket_score_report.render(2026-11)",
+      "status": "ok",
+      "elapsed_seconds": 1.1
+    },
+    "ai_list_score_report": {
+      "tool": null,
+      "command": "ai_list_score_report.render(2026-11)",
+      "status": "ok",
+      "elapsed_seconds": 0.0
+    }
+  },
+  "failed": [],
+  "forward": {
+    "H1": {
+      "code": "H1",
+      "kind": "H1 前瞻",
+      "note": "只當紀錄，不改 H1 成立與否（H1 成立以歷史樣本外的判定為準）",
+      "verdict": "樣本不足",
+      "days": 10,
+      "min_days": 250,
+      "excess": {
+        "taiex": {
+          "days": 10,
+          "mean": 0.001994542737999305,
+          "annual": 0.5026247699758248,
+          "t": 0.18552098133888628
+        },
+        "population": {
+          "days": 10,
+          "mean": 0.001696642362299028,
+          "annual": 0.42755387529935507,
+          "t": 1.5148973881969368
+        }
+      }
+    },
+    "X4": {
+      "code": "X4",
+      "kind": "前瞻觀察",
+      "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+      "verdict": "樣本不足",
+      "days": 6,
+      "min_days": 60,
+      "first_signal": "2026-11-20",
+      "signal_days": 6,
+      "next_deadline": null,
+      "excess": {
+        "taiex": {
+          "days": 6,
+          "mean": -0.022062743814298773,
+          "annual": -5.559811441203291,
+          "t": -1.2214757277610782
+        },
+        "population": {
+          "days": 6,
+          "mean": 0.00012785982616373795,
+          "annual": 0.032220676193261966,
+          "t": 0.9727607570056911
+        }
+      }
+    },
+    "H2": {
+      "code": "H2",
+      "kind": "通過驗證",
+      "note": "通過驗證、待使用者決定進不進產品的策略：只當紀錄，不判下架；判到「輸給基準」時由統籌在 #1 的進產品提案補一則（是事實，不是下架提案），其餘判定只記錄",
+      "verdict": "樣本不足",
+      "days": 6,
+      "min_days": 60,
+      "first_signal": "2026-11-20",
+      "signal_days": 6,
+      "next_deadline": null,
+      "excess": {
+        "taiex": {
+          "days": 6,
+          "mean": -0.022887008118560037,
+          "annual": -5.76752604587713,
+          "t": -1.2484680690567143
+        },
+        "population": {
+          "days": 6,
+          "mean": -0.0006964044780975268,
+          "annual": -0.17549392848057677,
+          "t": -1.3944242680452144
+        }
+      }
+    },
+    "H2-product": {
+      "code": "H2",
+      "kind": "已進產品",
+      "note": "已進產品的策略：滿 60 日起每月判一次，判到「輸給基準」由統籌在 #1 提案下架；其餘判定只列出",
+      "verdict": "樣本不足",
+      "days": 5,
+      "min_days": 60,
+      "first_signal": "2026-11-23",
+      "signal_days": 5,
+      "next_deadline": null,
+      "excess": {
+        "taiex": {
+          "days": 5,
+          "mean": -0.023215712985856164,
+          "annual": -5.850359672435753,
+          "t": -1.0255865907028603
+        },
+        "population": {
+          "days": 5,
+          "mean": -0.00037649157556489675,
+          "annual": -0.09487587704235398,
+          "t": -1.0348681985160166
+        }
+      }
+    },
+    "F2": {
+      "code": "F2",
+      "kind": "前瞻觀察",
+      "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+      "verdict": "樣本不足",
+      "days": 5,
+      "min_days": 60,
+      "first_signal": null,
+      "signal_days": 5,
+      "next_deadline": null,
+      "excess": {
+        "taiex": {
+          "days": 5,
+          "mean": -0.023403482620055406,
+          "annual": -5.897677620253963,
+          "t": -1.0252391435453774
+        },
+        "population": {
+          "days": 5,
+          "mean": -0.0005642612097641386,
+          "annual": -0.14219382486056292,
+          "t": -0.7582944256567553
+        }
+      }
+    },
+    "P2": {
+      "code": "P2",
+      "kind": "前瞻觀察",
+      "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+      "verdict": "樣本不足",
+      "days": 0,
+      "min_days": 60,
+      "first_signal": null,
+      "signal_days": 0,
+      "next_deadline": "2027-03-31",
+      "excess": {
+        "taiex": {
+          "days": 0,
+          "mean": null,
+          "annual": null,
+          "t": null
+        },
+        "population": {
+          "days": 0,
+          "mean": null,
+          "annual": null,
+          "t": null
+        }
+      }
+    },
+    "A1": {
+      "code": "A1",
+      "kind": "前瞻觀察",
+      "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+      "verdict": "樣本不足",
+      "days": 0,
+      "min_days": 60,
+      "first_signal": null,
+      "signal_days": 0,
+      "next_deadline": "2027-03-31",
+      "excess": {
+        "taiex": {
+          "days": 0,
+          "mean": null,
+          "annual": null,
+          "t": null
+        },
+        "population": {
+          "days": 0,
+          "mean": null,
+          "annual": null,
+          "t": null
+        }
+      }
+    },
+    "X4-product": {
+      "code": "X4",
+      "kind": "已進產品",
+      "note": "已進產品的策略：滿 60 日起每月判一次，判到「輸給基準」由統籌在 #1 提案下架；其餘判定只列出",
+      "verdict": "樣本不足",
+      "days": 4,
+      "min_days": 60,
+      "first_signal": "2026-11-24",
+      "signal_days": 4,
+      "next_deadline": null,
+      "excess": {
+        "taiex": {
+          "days": 4,
+          "mean": -0.005910577024972136,
+          "annual": -1.4894654102929783,
+          "t": -0.3021640079737394
+        },
+        "population": {
+          "days": 4,
+          "mean": 0.00014827208576401185,
+          "annual": 0.03736456561253099,
+          "t": 1.334240173657632
+        }
+      }
+    }
+  },
+  "scorecard": {
+    "range": [
+      "2026-10-19",
+      "2026-11-30"
+    ],
+    "candidates": 340,
+    "last_session": "2026-12-01",
+    "horizons": {
+      "5": {
+        "candidates": 340,
+        "comparable": 325,
+        "pending": 14,
+        "days": 23,
+        "mean": 0.021377555608786288,
+        "t": 1.1207317265206647,
+        "verdict": "樣本不足"
+      },
+      "20": {
+        "candidates": 340,
+        "comparable": 196,
+        "pending": 140,
+        "days": 10,
+        "mean": 0.09325489236907362,
+        "t": null,
+        "verdict": "樣本不足"
+      }
+    }
+  },
+  "features": {
+    "version": 3,
+    "range": [
+      "2024-09-30",
+      "2026-11-30"
+    ],
+    "verdicts": {
+      "features": {
+        "momentum_20": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "momentum_60": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "momentum_120": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "high_gap_60": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "high_gap_240": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "volume_ratio": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "institutional_flow_5": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "institutional_flow_20": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "foreign_flow_5": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "trust_flow_5": {
+          "5": "weak",
+          "20": "not_selected"
+        },
+        "trust_buy_days_5": {
+          "5": "evidence",
+          "20": "not_selected"
+        },
+        "margin_change_5": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "short_change_5": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "borrowed_sell_surge": {
+          "5": "cannot_tell",
+          "20": "cannot_tell"
+        },
+        "day_trade_ratio": {
+          "5": "cannot_tell",
+          "20": "cannot_tell"
+        },
+        "revenue_yoy": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "revenue_yoy_change": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "revenue_high_12": {
+          "5": "weak",
+          "20": "not_selected"
+        },
+        "eps_yield": {
+          "5": "evidence",
+          "20": "not_selected"
+        },
+        "eps_growth_yield": {
+          "5": "not_selected",
+          "20": "not_selected"
+        }
+      },
+      "conditions": {
+        "breakout_price": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "breakout_volume": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "breakout_rule": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "pullback_setup": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "institutional_ok": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "margin_ok": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "breakout_confirmed": {
+          "5": "not_selected",
+          "20": "not_selected"
+        },
+        "pullback_confirmed": {
+          "5": "not_selected",
+          "20": "not_selected"
+        }
+      }
+    }
+  },
+  "pool": {
+    "version": 1,
+    "range": [
+      "2026-11-27",
+      "2026-11-30"
+    ],
+    "pool_days": 2,
+    "comparisons": 54,
+    "min_days": 60,
+    "ai_check": {
+      "5": {
+        "compared": 0,
+        "differ": []
+      },
+      "20": {
+        "compared": 0,
+        "differ": []
+      }
+    },
+    "sources": {
+      "watchlist": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "holding": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "rule_signal": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "hot_theme": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "h2": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "x4": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "cluster": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "news": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "mops_event": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "revenue": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "chips": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "volume": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "near_high_240": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "limit": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "gap": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      },
+      "morning_news": {
+        "5": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        },
+        "20": {
+          "days": 0,
+          "mean": null,
+          "t": null,
+          "verdict": "樣本不足",
+          "liquid_mean": null
+        }
+      }
+    }
+  },
+  "errors": {
+    "version": 1,
+    "prompt_version": "premarket_v1",
+    "days": {
+      "done": 1,
+      "failed": 0,
+      "rejected": 0
+    },
+    "found": {
+      "errors": 1,
+      "controls": 0,
+      "by_category": {
+        "market": 1,
+        "defer": 0,
+        "levels_stop": 0,
+        "no_levels_keep": 0
+      },
+      "incomparable": 0,
+      "pending": 50,
+      "later_month": 0
+    },
+    "cases": 1,
+    "proposal_gate": {
+      "status": "insufficient_sample",
+      "text": "樣本不足，不提案",
+      "why": "大盤 d0 已對答案 1 天（至少 15），判錯 1 筆（至少 10）",
+      "market_d0_days": 1,
+      "errors": 1,
+      "min_market_days": 15,
+      "min_errors": 10
+    }
+  },
+  "feature_comparison": "沒有上個月可比（沒有 --previous），不列",
+  "feature_changes": [],
+  "lists": {
+    "worse": [
+      {
+        "kind": "note",
+        "name": "feature_evidence",
+        "text": "特徵與條件降級：沒有上個月可比（沒有 --previous），不列",
+        "action": "—"
+      }
+    ],
+    "better": [
+      {
+        "kind": "note",
+        "name": "feature_evidence",
+        "text": "特徵升級：沒有上個月可比（沒有 --previous），不列",
+        "action": "—"
+      }
+    ]
+  },
+  "elapsed_seconds": 246.57359074510168,
+  "peak_memory_gb": 0.6383514404296875
+}

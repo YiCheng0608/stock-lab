@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "hypothesis": "H1",
+  "design": "691",
+  "label": "H1：全部可交易母體，投信近 5 日買超天數大者先、同分月營收創 12 個月新高先（#689 `trust_rev`-(b)），前 5 名、持有 20 天，只對母體判定",
+  "parameters": {
+    "ranking": "trust_rev",
+    "universe": "all",
+    "keys": [
+      "trust_buy_days_5",
+      "revenue_high_12"
+    ],
+    "top": 5,
+    "hold": 20,
+    "since": "2026-11-14",
+    "min_days": 250,
+    "historical_until": "2024-09-27"
+  },
+  "command": "python tools/research/portfolio_research.py --db /db/stock.db --hypothesis H1 --window forward --out /out/run-20261202/H1 --cutoff 2026-11-30 --min-free-gb 0",
+  "copy": {
+    "latest": "2026-12-01",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-02T02:18:29.329610+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "window": "forward",
+  "start": "2026-11-14",
+  "cutoff": "2026-11-30",
+  "first_session": "2026-11-17",
+  "last_session": "2026-11-30",
+  "signal_days": 10,
+  "days": 10,
+  "min_days": 250,
+  "judged_days": 10,
+  "verdict": "樣本不足",
+  "comparisons": 1,
+  "pool_counts": {
+    "days": 10,
+    "members": 5823,
+    "missing_trust_buy_days_5": 0,
+    "missing_revenue_high_12": 20,
+    "missing_eps_yield": 30,
+    "primary_at_most": 231
+  },
+  "curves": {
+    "judged": {
+      "top5": {
+        "days": 10,
+        "total": 0.031046256040804243,
+        "annual": 1.160774117096083,
+        "volatility": 0.25323991643091903,
+        "max_drawdown": -0.024520060767047824,
+        "invested": 0.2639031654268085,
+        "turnover": 12.129231965187296
+      },
+      "population": {
+        "days": 10,
+        "total": 0.014063746370846841,
+        "annual": 0.4218195005256655,
+        "volatility": 0.214377148083171,
+        "max_drawdown": -0.024066922805406676,
+        "invested": 0.25887770272651833,
+        "turnover": 12.172538209022036
+      },
+      "taiex": {
+        "days": 10,
+        "total": 0.0019363997341135253,
+        "annual": 0.049957921588182685,
+        "volatility": 0.7477366006303541,
+        "max_drawdown": -0.12199756920551807,
+        "invested": 1.0,
+        "turnover": 0.0
+      }
+    },
+    "extension": {
+      "top5": {
+        "days": 0
+      },
+      "population": {
+        "days": 0
+      },
+      "taiex": {
+        "days": 0
+      }
+    },
+    "all": {
+      "top5": {
+        "days": 10,
+        "total": 0.031046256040804243,
+        "annual": 1.160774117096083,
+        "volatility": 0.25323991643091903,
+        "max_drawdown": -0.024520060767047824,
+        "invested": 0.2639031654268085,
+        "turnover": 12.129231965187296
+      },
+      "population": {
+        "days": 10,
+        "total": 0.014063746370846841,
+        "annual": 0.4218195005256655,
+        "volatility": 0.214377148083171,
+        "max_drawdown": -0.024066922805406676,
+        "invested": 0.25887770272651833,
+        "turnover": 12.172538209022036
+      },
+      "taiex": {
+        "days": 10,
+        "total": 0.0019363997341135253,
+        "annual": 0.049957921588182685,
+        "volatility": 0.7477366006303541,
+        "max_drawdown": -0.12199756920551807,
+        "invested": 1.0,
+        "turnover": 0.0
+      }
+    }
+  },
+  "excess": {
+    "judged": {
+      "population": {
+        "days": 10,
+        "mean": 0.001696642362299028,
+        "annual": 0.42755387529935507,
+        "t": 1.5148973881969368
+      },
+      "taiex": {
+        "days": 10,
+        "mean": 0.001994542737999305,
+        "annual": 0.5026247699758248,
+        "t": 0.18552098133888628
+      }
+    },
+    "extension": {
+      "population": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "taiex": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      }
+    },
+    "all": {
+      "population": {
+        "days": 10,
+        "mean": 0.001696642362299028,
+        "annual": 0.42755387529935507,
+        "t": 1.5148973881969368
+      },
+      "taiex": {
+        "days": 10,
+        "mean": 0.001994542737999305,
+        "annual": 0.5026247699758248,
+        "t": 0.18552098133888628
+      }
+    }
+  },
+  "counts": {
+    "top5": {
+      "bought": 48,
+      "limit_up": 2,
+      "unsold": 48
+    },
+    "population": {
+      "bought": 5577,
+      "limit_up": 245,
+      "not_tradable": 1,
+      "unsold": 5577
+    }
+  },
+  "elapsed_seconds": 10.901812692987733,
+  "peak_memory_gb": 0.14674758911132812
+}

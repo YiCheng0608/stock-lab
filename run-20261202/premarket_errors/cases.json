@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "design": "1069",
+  "month": "2026-11",
+  "prompt_version": "premarket_v1",
+  "shadow_prompt_version": null,
+  "score_version": "premarket_score_v1",
+  "synthetic": false,
+  "days": {
+    "done": 1,
+    "failed": 0,
+    "rejected": 0
+  },
+  "other_versions": [],
+  "found": {
+    "errors": 1,
+    "controls": 0,
+    "by_category": {
+      "market": 1,
+      "defer": 0,
+      "levels_stop": 0,
+      "no_levels_keep": 0
+    },
+    "incomparable": 0,
+    "pending": 50,
+    "later_month": 0
+  },
+  "month_stats": {
+    "market_d0_days": 1,
+    "market_d0_hit_rate": 0.0,
+    "open_hold_t5_by_effective_action": {}
+  },
+  "proposal_gate": {
+    "status": "insufficient_sample",
+    "text": "樣本不足，不提案",
+    "why": "大盤 d0 已對答案 1 天（至少 15），判錯 1 筆（至少 10）",
+    "market_d0_days": 1,
+    "errors": 1,
+    "min_market_days": 15,
+    "min_errors": 10
+  },
+  "sessions": {
+    "2026-11-30": {
+      "reading_id": 1,
+      "list_date": "2026-11-27",
+      "pool_phase": "morning",
+      "llm_model": "claude-sonnet-5-5",
+      "market_input": {
+        "session_date": "2026-11-30",
+        "list_date": "2026-11-27",
+        "taiex": {
+          "date": "2026-11-27",
+          "close": 39308.08,
+          "change_pct": 0.004,
+          "freshness": "latest",
+          "source": "twse_index_ohlcv",
+          "collected_at": "2026-11-27 21:32"
+        },
+        "us_indices": {
+          "expected_date": "2026-11-27",
+          "SPX": {
+            "close": 7297.49,
+            "change_pct": 0.016,
+            "freshness": "latest",
+            "source": "finmind_us_index",
+            "collected_at": "2026-11-28 07:30",
+            "trading_date": "2026-11-27"
+          },
+          "IXIC": {
+            "close": 24129.5,
+            "change_pct": 0.0231,
+            "freshness": "latest",
+            "source": "finmind_us_index",
+            "collected_at": "2026-11-28 07:30",
+            "trading_date": "2026-11-27"
+          },
+          "DJI": {
+            "close": 50774.94,
+            "change_pct": 0.0118,
+            "freshness": "latest",
+            "source": "finmind_us_index",
+            "collected_at": "2026-11-28 07:30",
+            "trading_date": "2026-11-27"
+          },
+          "SOX": {
+            "close": 9186.71,
+            "change_pct": 0.0469,
+            "freshness": "latest",
+            "source": "finmind_us_index",
+            "collected_at": "2026-11-28 07:30",
+            "trading_date": "2026-11-27"
+          }
+        },
+        "tx_futures": {
+          "day": {
+            "date": "2026-11-26",
+            "close": 39455.0,
+            "change_pct": 0.0366,
+            "freshness": "stale",
+            "source": "taifex_daily_futures",
+            "collected_at": "2026-11-27 21:32",
+            "open": 38990.0,
+            "high": 39688.0,
+            "low": 38473.0,
+            "contract_month": "202612",
+            "settlement_price": 39492.0
+          },
+          "night": {
+            "date": "2026-11-30",
+            "session": "15:00-05:00",
+            "contract_month": "202612",
+            "open": 39350.0,
+            "high": 39444.0,
+            "low": 38465.0,
+            "close": 39153.0,
+            "change_vs_settlement": -197.0,
+            "change_pct": -0.005,
+            "volume": 45928,
+            "source": "taifex_futdatadown",
+            "collected_at": "2026-11-30 08:15"
+          }
+        },
+        "overnight_news_stats": {
+          "total": 464,
+          "ai_done": 462,
+          "ai_scope_theme": 98,
+          "ai_direction_positive": 188,
+          "ai_scope_market": 224,
+          "ai_direction_mixed": 86,
+          "not_judged_by_cutoff": 2,
+          "ai_scope_instrument": 140,
+          "ai_direction_unknown": 147,
+          "ai_direction_negative": 41
+        },
+        "cited_market_news": [
+          {
+            "id": 39597,
+            "time": "2026-11-30 07:12",
+            "source": "Yahoo奇摩股市",
+            "title": "美股上週五反彈，有利週一台股表現",
+            "ai_summary": "美股上週五四大指數上揚，費城半導體指數上漲4.69%、Nasdaq指數上漲2.31%，台積電ADR漲3.21%。",
+            "ai_direction": "positive",
+            "ai_scope": "market"
+          },
+          {
+            "id": 39598,
+            "time": "2026-11-30 07:10",
+            "source": "Yahoo奇摩股市",
+            "title": "玉山投信稱，觀望氣氛濃厚，台股短線有壓，待AI重整進攻節奏",
+            "ai_summary": "玉山投信稱台股觀望氣氛濃厚；27日加權指數收39,308.08點，上漲156.27點，成交金額萎縮至新台幣6,660.69億元。",
+            "ai_direction": "mixed",
+            "ai_scope": "market"
+          },
+          {
+            "id": 39575,
+            "time": "2026-11-30 04:10",
+            "source": "Yahoo奇摩股市",
+            "title": "選後台股 估迎短多行情",
+            "ai_summary": "九合一選舉落幕，投顧業者指台股選後將回歸基本面與國際股市連動，39600點年線為重要支撐。",
+            "ai_direction": "positive",
+            "ai_scope": "market"
+          },
+          {
+            "id": 39587,
+            "time": "2026-11-30 03:00",
+            "source": "工商時報",
+            "title": "AI雜音未散 逢低布局保留資金彈性",
+            "ai_summary": "11月AI產業雜音增多，民主黨議員對資料中心建設釋出鷹派看法；SemiAnalysis下調2028年CSP業者晶片資本支出28％。",
+            "ai_direction": "negative",
+            "ai_scope": "theme"
+          },
+          {
+            "id": 39586,
+            "time": "2026-11-30 03:00",
+            "source": "工商時報",
+            "title": "外資籌碼轉向 緊盯五大變數",
+            "ai_summary": "外資現貨連10個交易日賣超，27日賣超296億元，連10日累計賣超5,004億元；台指期未平倉淨空單增1,228口至107,503口。",
+            "ai_direction": "negative",
+            "ai_scope": "market"
+          },
+          {
+            "id": 39581,
+            "time": "2026-11-30 03:00",
+            "source": "工商時報",
+            "title": "台股反攻號角響起？法人點六大利多 12月拚44,525點",
+            "ai_summary": "美股27日四大指數齊揚，費半單日大漲4.69％；法人預估台股30日有望收復年線，12月富邦投顧點六大利多、挑戰44,525點。",
+            "ai_direction": "positive",
+            "ai_scope": "market"
+          },
+          {
+            "id": 39539,
+            "time": "2026-11-29 14:22",
+            "source": "Yahoo奇摩股市",
+            "title": "選完變盤了？台積電ADR明明大漲、台指期意外收黑「CoWoS、ABF載板能補漲？」法人揭開盤藏2大恐怖未爆彈",
+            "ai_summary": "九合一大選落幕，六都藍綠三比三；台股休市期間美股四大指數全面收紅、費城半導體指數強彈逾4％，但台指期夜盤收黑。",
+            "ai_direction": "mixed",
+            "ai_scope": "market"
+          }
+        ]
+      },
+      "market_output": {
+        "stance": "neutral",
+        "confidence": "low",
+        "reasons": [
+          {
+            "text": "根據美股27日四大指數齊揚、費半大漲4.69%、台積電ADR漲3.21%，推論開盤有偏多支撐。",
+            "refs": [
+              "us:SOX",
+              "us:IXIC",
+              "news:39597"
+            ]
+          },
+          {
+            "text": "但台指期夜盤收39,153點，較結算價跌197點，與美股方向相反，推論開盤情緒分歧，傾向中性。",
+            "refs": [
+              "tx:night",
+              "news:39539"
+            ]
+          },
+          {
+            "text": "外資現貨連10日賣超、期貨淨空單增加，且AI資本支出放緩疑慮未散；選後作帳與年線收復預期則偏多，多空互見。",
+            "refs": [
+              "news:39586",
+              "news:39587",
+              "news:39581"
+            ]
+          },
+          {
+            "text": "加權27日收39,308點、量縮至6,660億元，法人看39,600點年線為關鍵，推論上方仍有反壓。",
+            "refs": [
+              "taiex",
+              "news:39598",
+              "news:39575"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "2026-11-30:market:market",
+      "kind": "error",
+      "category": "market",
+      "session_date": "2026-11-30",
+      "list_date": "2026-11-27",
+      "result_date": "2026-11-30",
+      "reading_id": 1,
+      "symbol": null,
+      "key": 0.03046005,
+      "outcome": {
+        "stance": "neutral",
+        "confidence": "low",
+        "return": 0.03046005,
+        "realized": "up",
+        "band": 0.005,
+        "hit": false
+      },
+      "reasons": [
+        {
+          "text": "根據美股27日四大指數齊揚、費半大漲4.69%、台積電ADR漲3.21%，推論開盤有偏多支撐。",
+          "refs": [
+            "us:SOX",
+            "us:IXIC",
+            "news:39597"
+          ]
+        },
+        {
+          "text": "但台指期夜盤收39,153點，較結算價跌197點，與美股方向相反，推論開盤情緒分歧，傾向中性。",
+          "refs": [
+            "tx:night",
+            "news:39539"
+          ]
+        },
+        {
+          "text": "外資現貨連10日賣超、期貨淨空單增加，且AI資本支出放緩疑慮未散；選後作帳與年線收復預期則偏多，多空互見。",
+          "refs": [
+            "news:39586",
+            "news:39587",
+            "news:39581"
+          ]
+        },
+        {
+          "text": "加權27日收39,308點、量縮至6,660億元，法人看39,600點年線為關鍵，推論上方仍有反壓。",
+          "refs": [
+            "taiex",
+            "news:39598",
+            "news:39575"
+          ]
+        }
+      ]
+    }
+  ],
+  "refs": [
+    {
+      "ref": "news",
+      "reasons": 4,
+      "judged": 4,
+      "right_rate": 0.0
+    },
+    {
+      "ref": "taiex",
+      "reasons": 1,
+      "judged": 1,
+      "right_rate": 0.0
+    },
+    {
+      "ref": "tx:night",
+      "reasons": 1,
+      "judged": 1,
+      "right_rate": 0.0
+    },
+    {
+      "ref": "us:IXIC",
+      "reasons": 1,
+      "judged": 1,
+      "right_rate": 0.0
+    },
+    {
+      "ref": "us:SOX",
+      "reasons": 1,
+      "judged": 1,
+      "right_rate": 0.0
+    }
+  ],
+  "command": "python tools/research/premarket_errors.py --db /db/stock.db --month 2026-11 --out /out/run-20261202/premarket_errors --min-free-gb 0"
+}

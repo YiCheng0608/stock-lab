@@ -1,0 +1,1 @@
+{"out": "/out/run-20261202/candidate_scorecard", "candidates": 340}

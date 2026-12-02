@@ -1,0 +1,1 @@
+{"out": "/out/run-20261202/F2", "watch": "F2", "days": 5, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 19.7}

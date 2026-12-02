@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "H2",
+  "kind": "通過驗證",
+  "note": "通過驗證、待使用者決定進不進產品的策略：只當紀錄，不判下架；判到「輸給基準」時由統籌在 #1 的進產品提案補一則（是事實，不是下架提案），其餘判定只記錄",
+  "entry": {
+    "kind": "通過驗證",
+    "source": "explore_research",
+    "source_version": 2,
+    "code": "X2",
+    "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+    "since": "2026-11-20",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043710015"
+  },
+  "definition": {
+    "direction": "持有較久、低換手",
+    "label": "`high_gap_240`（收盤 ÷ 240 日最高價 − 1）大者先",
+    "rule": "daily",
+    "subset": null,
+    "filters": [],
+    "keys": [
+      "high_gap_240"
+    ],
+    "top": 20,
+    "hold": 60,
+    "start": [
+      "session",
+      "2007-04-23",
+      240
+    ]
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch H2 --out /out/run-20261202/H2 --cutoff 2026-11-30 --min-free-gb 0",
+  "tool_commit": "74573f1ab8e808048c8a4889113e6a9cc0479c08",
+  "copy": {
+    "latest": "2026-12-01",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-02T02:18:29.329610+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-11-20",
+  "cutoff": "2026-11-30",
+  "first_signal": "2026-11-20",
+  "first_session": "2026-11-23",
+  "last_session": "2026-11-30",
+  "signal_days": 6,
+  "days": 6,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 6,
+      "mean": -0.022887008118560037,
+      "annual": -5.76752604587713,
+      "t": -1.2484680690567143
+    },
+    "population": {
+      "days": 6,
+      "mean": -0.0006964044780975268,
+      "annual": -0.17549392848057677,
+      "t": -1.3944242680452144
+    }
+  },
+  "absolute": {
+    "days": 6,
+    "mean": 0.00021719349283910727
+  },
+  "curves": {
+    "taiex": {
+      "days": 6,
+      "total": 0.14115447132360104,
+      "annual": 255.13346418189974,
+      "volatility": 0.7248390059140002,
+      "max_drawdown": -0.04802610016611686,
+      "invested": 1.0,
+      "turnover": 0.0
+    },
+    "H2": {
+      "days": 6,
+      "total": 0.0013007474500237315,
+      "annual": 0.05611374532521474,
+      "volatility": 0.017735619221600912,
+      "max_drawdown": -0.0013671617965088645,
+      "invested": 0.05830081754714558,
+      "turnover": 4.201031639426588
+    },
+    "population": {
+      "days": 6,
+      "total": 0.005482460301454495,
+      "annual": 0.25813998190600973,
+      "volatility": 0.03422468641579965,
+      "max_drawdown": -0.0021346763395501123,
+      "invested": 0.05449007524018883,
+      "turnover": 3.903869912450336
+    }
+  },
+  "win": {
+    "bought": 120,
+    "won": 76,
+    "rate": 0.6333333333333333,
+    "unsold": 120
+  },
+  "counts": {
+    "H2": {
+      "bought": 120,
+      "unsold": 120
+    },
+    "population": {
+      "bought": 3262,
+      "limit_up": 244,
+      "not_tradable": 1,
+      "unsold": 3262
+    }
+  },
+  "coverage": {
+    "2026": {
+      "days": 6,
+      "members": 3507,
+      "missing": {
+        "high_gap_240": 19
+      }
+    }
+  },
+  "elapsed_seconds": 16.604536127997562,
+  "peak_memory_gb": 0.3099250793457031
+}

@@ -1,0 +1,1 @@
+{"out": "/out/run-20261202/candidate_pool_score", "pool_days": 2, "elapsed_seconds": 1.4}

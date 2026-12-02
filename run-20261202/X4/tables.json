@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "X4",
+  "kind": "前瞻觀察",
+  "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+  "entry": {
+    "kind": "前瞻觀察",
+    "source": "explore_research",
+    "source_version": 2,
+    "code": "X4",
+    "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+    "since": "2026-11-20",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7033243199"
+  },
+  "definition": {
+    "direction": "籌碼＋基本面",
+    "label": "只取 `revenue_yoy` > 0 且 `eps_growth_yield` > 0，依最新一季 EPS × 4 ÷ T 日未還原收盤大者先",
+    "rule": "daily",
+    "subset": null,
+    "filters": [
+      [
+        "revenue_yoy",
+        ">",
+        0.0
+      ],
+      [
+        "eps_growth_yield",
+        ">",
+        0.0
+      ]
+    ],
+    "keys": [
+      "eps_yield_raw"
+    ],
+    "top": 20,
+    "hold": 60,
+    "start": [
+      "date",
+      "2014-08-14"
+    ]
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch X4 --out /out/run-20261202/X4 --cutoff 2026-11-30 --min-free-gb 0",
+  "tool_commit": "74573f1ab8e808048c8a4889113e6a9cc0479c08",
+  "copy": {
+    "latest": "2026-12-01",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-02T02:18:29.329610+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-11-20",
+  "cutoff": "2026-11-30",
+  "first_signal": "2026-11-20",
+  "first_session": "2026-11-23",
+  "last_session": "2026-11-30",
+  "signal_days": 6,
+  "days": 6,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 6,
+      "mean": -0.022062743814298773,
+      "annual": -5.559811441203291,
+      "t": -1.2214757277610782
+    },
+    "population": {
+      "days": 6,
+      "mean": 0.00012785982616373795,
+      "annual": 0.032220676193261966,
+      "t": 0.9727607570056911
+    }
+  },
+  "absolute": {
+    "days": 6,
+    "mean": 0.001041457797100372
+  },
+  "curves": {
+    "taiex": {
+      "days": 6,
+      "total": 0.14115447132360104,
+      "annual": 255.13346418189974,
+      "volatility": 0.7248390059140002,
+      "max_drawdown": -0.04802610016611686,
+      "invested": 1.0,
+      "turnover": 0.0
+    },
+    "X4": {
+      "days": 6,
+      "total": 0.006253691973914233,
+      "annual": 0.29931498246829946,
+      "volatility": 0.03374455508621456,
+      "max_drawdown": -0.0021525021755562923,
+      "invested": 0.0551239164759641,
+      "turnover": 3.914111653191989
+    },
+    "population": {
+      "days": 6,
+      "total": 0.005482460301454495,
+      "annual": 0.25813998190600973,
+      "volatility": 0.03422468641579965,
+      "max_drawdown": -0.0021346763395501123,
+      "invested": 0.05449007524018883,
+      "turnover": 3.903869912450336
+    }
+  },
+  "win": {
+    "bought": 112,
+    "won": 90,
+    "rate": 0.8035714285714286,
+    "unsold": 112
+  },
+  "counts": {
+    "X4": {
+      "bought": 112,
+      "limit_up": 8,
+      "unsold": 112
+    },
+    "population": {
+      "bought": 3262,
+      "limit_up": 244,
+      "not_tradable": 1,
+      "unsold": 3262
+    }
+  },
+  "coverage": {
+    "2026": {
+      "days": 6,
+      "members": 3507,
+      "missing": {
+        "revenue_yoy": 24,
+        "eps_growth_yield": 24,
+        "eps_yield_raw": 18
+      }
+    }
+  },
+  "elapsed_seconds": 28.888974708039314,
+  "peak_memory_gb": 0.30731964111328125
+}
