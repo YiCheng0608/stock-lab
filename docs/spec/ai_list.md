@@ -48,11 +48,12 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | --- | --- | --- |
 | 整份 | schema：結構、代碼表外的值、`basis` 重複、`valid_sessions` 超出 1～5、理由條數（每檔 1～3、大盤 2～4）、超過 10 檔（`schema`；超過上限由 schema 擋、重試 1 次，決定 [7237841394](https://github.com/YiCheng0608/stock-lab/issues/1145#issuecomment-7237841394)） | 重試 1 次，仍不過 `rejected` |
 | 整份 | 代號不在候選池（`not_in_pool`）、重複（`duplicate_pick`）、`rank` 不是 1～n 連號（`rank_not_contiguous`）、空名單沒寫原因（`empty_without_reason`） | `rejected`，不重試 |
-| 整份 | `news:<id>` 不在輸入（`unknown_news_ref`）、下單指示用語（`directive_words`，同 [premarket_v1](premarket_ai.md#核對)；查所有理由、進場條件、出場條件、資料缺口與 `empty_reason`） | `rejected`，不重試 |
+| 整份 | `news:<id>` 不在輸入（`unknown_news_ref`） | 重試 1 次（同一份提示與輸入；剩下不到 300 秒不重試），仍不過 `rejected`（[#1195](https://github.com/YiCheng0608/stock-lab/issues/1195)） |
+| 整份 | 下單指示用語（`directive_words`，同 [premarket_v1](premarket_ai.md#核對)；查所有理由、進場條件、出場條件、資料缺口與 `empty_reason`） | `rejected`，不重試 |
 | 單檔 | 見下面「每檔的價位」 | 單檔不過，整份照 `done` |
 | 只記錄 | 理由、進場條件與出場條件裡不是該檔任何輸入數字或價位的價位寫法（`price_mentions`，同 `worker.price_mentions`）、超過 120 字的理由數（`long_reasons`）、輸入沒有的族群 id（`unknown_group_ids`） | 記在 `checks_json`，不判不過 |
 
-呼叫層的失敗（逾時、回應不是 CLI 的 JSON、CLI 錯誤）重試 1 次；`rate_limited`、`not_logged_in`、`cli_not_started` 不重試，記 `failed`；剩下不到 300 秒不再呼叫（`no_time`）；提示詞與版本的雜湊不符就不呼叫（`prompt_hash_mismatch`）。
+呼叫層的失敗（逾時、回應不是 CLI 的 JSON、CLI 錯誤）重試 1 次；`rate_limited`、`not_logged_in`、`cli_not_started` 不重試，記 `failed`；剩下不到 300 秒不再呼叫（第一次就不夠記 `no_time`，重試不夠記 `checks_json.retry_skipped=no_time`，保留第一次的結果）；提示詞與版本的雜湊不符就不呼叫（`prompt_hash_mismatch`）。
 
 ### 每檔的價位
 

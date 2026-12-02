@@ -474,14 +474,84 @@ def test_an_empty_list_with_its_reason_is_done(db, world):
     assert outcome.status == "done" and outcome.checks["picks"] == {}
 
 
-def test_an_unknown_news_ref_is_rejected(db, world):
+def _unknown_news(ref="news:999999"):
     def build(payload):
         out = answer(payload)
-        out["picks"][0]["reasons"][0]["refs"].append("news:999999")
+        out["picks"][0]["reasons"][0]["refs"].append(ref)
         return out
 
-    _shot, outcome = read(db, FakeCli(replying(build)))
+    return replying(build)
+
+
+def test_an_unknown_news_ref_is_retried_once_and_a_good_second_answer_is_done(
+    db, world
+):
+    # #1195: 2026-12-02 08:21 cited news:40831 for news:40931.
+    cli = FakeCli(_unknown_news(), ok)
+    shot, outcome = read(db, cli)
+    assert outcome.status == "done" and outcome.reason is None
+    assert len(cli.prompts) == 2 and cli.prompts[0] == cli.prompts[1]
+    assert [attempt["reason"] for attempt in outcome.attempts] == [
+        "unknown_news_ref",
+        None,
+    ]
+    reading = ai_list_reading.store(
+        db, shot, outcome, trigger="scheduler", ingestion_run_id=None
+    )
+    db.commit()
+    assert reading.status == "done" and reading.attempts == 2
+    assert len(reading.attempts_json) == 2
+    assert reading.attempts_json[0]["reason"] == "unknown_news_ref"
+    assert reading.usage_json["output_tokens"] == 100
+    assert reading.duration_ms == sum(
+        attempt["duration_ms"] for attempt in reading.attempts_json
+    )
+
+
+def test_two_unknown_news_refs_are_rejected_with_the_second_reason(db, world):
+    cli = FakeCli(_unknown_news(), _unknown_news("news:888888"), ok)
+    shot, outcome = read(db, cli)
     assert (outcome.status, outcome.reason) == ("rejected", "unknown_news_ref")
+    assert "news:888888" in outcome.error and len(cli.prompts) == 2
+    reading = ai_list_reading.store(
+        db, shot, outcome, trigger="scheduler", ingestion_run_id=None
+    )
+    db.commit()
+    assert reading.status == "rejected" and reading.attempts == 2
+    assert [attempt["reason"] for attempt in reading.attempts_json] == [
+        "unknown_news_ref",
+        "unknown_news_ref",
+    ]
+
+
+def test_an_unknown_news_ref_is_not_retried_without_the_time_for_it(db, world):
+    now = [0.0]
+    first = _unknown_news()
+
+    def clock():
+        return now[0]
+
+    def slow_unknown(payload):
+        now[0] += 400.0
+        return first(payload)
+
+    cli = FakeCli(slow_unknown, ok)
+    _shot, outcome = read(db, cli, deadline=600.0, clock=clock)
+    assert (outcome.status, outcome.reason) == ("rejected", "unknown_news_ref")
+    assert outcome.checks["retry_skipped"] == "no_time"
+    assert len(cli.prompts) == 1 and len(outcome.attempts) == 1
+
+
+def test_only_schema_and_unknown_news_ref_are_retried_after_a_check():
+    # The call errors retried stay as they were (RETRY_REASONS is also read on
+    # the exception path).
+    assert ai_list_reading.CHECK_RETRY_REASONS == {"schema", "unknown_news_ref"}
+    assert ai_list_reading.RETRY_REASONS == {
+        "timeout",
+        "invalid_json",
+        "cli_error",
+        "schema",
+    }
 
 
 @pytest.mark.parametrize(
@@ -503,8 +573,10 @@ def test_order_wording_anywhere_is_rejected(db, world, where):
             out["empty_reason"] = "今天不要買進。"
         return out
 
-    _shot, outcome = read(db, FakeCli(replying(build)))
+    cli = FakeCli(replying(build), ok)
+    _shot, outcome = read(db, cli)
     assert (outcome.status, outcome.reason) == ("rejected", "directive_words")
+    assert len(cli.prompts) == 1 and len(outcome.attempts) == 1
 
 
 def _code(payload, path, value):
