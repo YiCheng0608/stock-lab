@@ -12,7 +12,11 @@ value is missing or the condition is false, so a script can test the exit code.
   stages              the send receipt's prompt stages, space separated
   repo-id KEY         id of the orca repo whose remote canonicalKey is KEY
   terminals PATH      "handle agent lastOutputAt" per terminal of the worktree at PATH
-  worktrees PREFIX    "path<TAB>branch<TAB>id" per orca worktree on branch refs/heads/PREFIX*
+  worktrees PREFIX [ISSUE]
+                      "path<TAB>branch<TAB>folder<TAB>id" per orca worktree on branch
+                      refs/heads/PREFIX*, and with ISSUE also per one whose folder (the
+                      path's last part) is task-ISSUE-* (dispatch.sh's name, #1219: the
+                      worktree may be on another branch); branch "-" when detached
   ci-state SHA        CI state of the target branch: "<state of SHA> <state of the newest run>"
   commit-ci SHA       state of SHA's latest CI run: the highest databaseId, since runs
                       created together (a cancelled duplicate) list in any order (#314)
@@ -1242,10 +1246,18 @@ def main(argv: list[str]) -> int:
         return 0
     if command == "worktrees":
         prefix = "refs/heads/" + args[0]
+        folder_prefix = f"task-{args[1]}-" if len(args) > 1 else None
         for w in get(doc, "result.worktrees") or []:
-            if (w.get("branch") or "").startswith(prefix):
-                branch = w["branch"][len("refs/heads/") :]
-                print(f"{w['path']}\t{branch}\t{w.get('id', '')}")
+            ref = w.get("branch") or ""
+            folder = str(w.get("path") or "").replace("\\", "/").rstrip("/")
+            folder = folder.rsplit("/", 1)[-1]
+            if ref.startswith(prefix) or (
+                folder_prefix and folder.startswith(folder_prefix)
+            ):
+                branch = (
+                    ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ""
+                )
+                print(f"{w['path']}\t{branch or '-'}\t{folder}\t{w.get('id', '')}")
         return 0
     if command == "ci-state":
         runs = [r for r in doc if isinstance(r, dict)] if isinstance(doc, list) else []
