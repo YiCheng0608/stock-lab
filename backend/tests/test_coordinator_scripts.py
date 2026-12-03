@@ -283,9 +283,11 @@ case "$1" in
       fi
     fi ;;
   # merge-base --is-ancestor A B: exit code from <fake>/git_ancestor_exit_<A> when the test
-  # wrote one (A a sha), else from <fake>/git_ancestor_exit (default 0).
+  # wrote one (A a sha, or a branch: refs/heads/ dropped, / as _), else from
+  # <fake>/git_ancestor_exit (default 0).
   merge-base)
-    [ -f "$d/git_ancestor_exit_$3" ] && exit "$(cat "$d/git_ancestor_exit_$3")"
+    a="${3#refs/heads/}"; a="${a//\//_}"
+    [ -f "$d/git_ancestor_exit_$a" ] && exit "$(cat "$d/git_ancestor_exit_$a")"
     exit "$(cat "$d/git_ancestor_exit" 2>/dev/null || echo 0)" ;;
   rev-list)
     case " $* " in
@@ -1441,6 +1443,141 @@ def test_close_task_needs_slug_when_the_issue_has_two_worktrees(close: Harness) 
     assert _json_line(result)["board"] == "skipped"
     assert not close.wt.exists() and second.is_dir()
     assert not [c for c in close.calls("gh") if "updateProjectV2" in c]
+
+
+# --- #1219: the worktree dispatch.sh named, whatever branch it is on --------------------
+
+
+def _wt_on(h: Harness, branch: str | None, *, extra_path: Path | None = None) -> None:
+    """The orca listing with the task's worktree (task-282-dryrun) on BRANCH (None:
+    detached); with EXTRA_PATH, that worktree stays on task/282-dryrun and EXTRA_PATH is
+    a second task-282-* worktree on BRANCH."""
+    listing = json.loads((h.fake / "orca_worktree_list.json").read_text("utf-8"))
+    rows = listing["result"]["worktrees"]
+    row = rows[0]
+    if extra_path is not None:
+        extra_path.mkdir(parents=True)
+        row = {
+            "path": extra_path.as_posix(),
+            "id": f"{REPO_ID}::{extra_path.as_posix()}",
+        }
+        rows.append(row)
+    row.pop("branch", None)
+    if branch is not None:
+        row["branch"] = f"refs/heads/{branch}"
+    h.answer("orca_worktree_list", listing)
+
+
+def test_close_task_takes_the_dispatch_worktree_on_another_branch(
+    close: Harness,
+) -> None:
+    """AC-1 (#1219): the worktree task-282-dryrun was switched to docs/282-y for a second
+    PR; it is still the task's, so it goes with its terminals and docs/282-y."""
+    _wt_on(close, "docs/282-y")
+    close.write("branches.txt", "master\ntask/282-dryrun\ndocs/282-y\n")
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _json_line(result)
+    assert line["worktree"] == close.wt.as_posix()
+    assert line["branch"] == "task/282-dryrun" and line["board"] == "完成"
+    orca = close.calls("orca")
+    assert [c.split()[3] for c in orca if c.startswith("terminal close")] == [
+        "term_agent",
+        "term_shell",
+    ]
+    assert any(c.startswith("worktree rm") for c in orca)
+    assert not close.wt.exists()
+    assert "task/282-dryrun" not in close.branches()
+    assert "docs/282-y" not in close.branches()
+    steps = line["steps"]
+    assert "branch_deleted" in steps and "worktree_branch_deleted:docs/282-y" in steps
+    assert "merge-base --is-ancestor refs/heads/docs/282-y origin/master" in (
+        _git_subcommands(close)
+    )
+
+
+@pytest.mark.parametrize("state", ["branch-unmerged", "detached-unmerged"])
+def test_close_task_deletes_nothing_when_the_worktrees_other_head_is_not_merged(
+    close: Harness, state: str
+) -> None:
+    """AC-1 (#1219): the dispatch worktree on another branch (or detached) whose HEAD is
+    not in origin/master: refused, nothing deleted."""
+    if state == "branch-unmerged":
+        _wt_on(close, "docs/282-y")
+        close.write("git_ancestor_exit_docs_282-y", "1")
+    else:
+        _wt_on(close, None)
+        close.write("worktree_head.txt", "d" * 40 + "\n")
+        close.write("git_ancestor_exit_" + "d" * 40, "1")
+    close.write("branches.txt", "master\ntask/282-dryrun\ndocs/282-y\n")
+    result = close.close_task(close.extra)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "未刪除任何東西" in result.stderr and "origin/master" in result.stderr
+    _assert_nothing_deleted(close)
+    assert "docs/282-y" in close.branches()
+
+
+@pytest.mark.parametrize(
+    "slug, branch",
+    [
+        ("dryrun", "docs/282-y"),
+        ("dryrun", None),
+        (None, "docs/282-y"),
+    ],
+    ids=["slug-other-branch", "slug-detached", "no-slug-two-worktrees"],
+)
+def test_close_task_refuses_a_task_worktree_it_did_not_choose(
+    close: Harness, slug: str | None, branch: str | None
+) -> None:
+    """AC-1 (#1219): a task-282-* worktree that is not the one to delete would stay with
+    its terminals while the board says 完成: refused, nothing deleted, no board."""
+    other = close.root / "wt" / "task-282-x"
+    _wt_on(close, branch, extra_path=other)
+    args = ["282", "--extra-dir", close.extra.as_posix()]
+    if slug:
+        args += ["--slug", slug]
+    result = close.run("close_task.sh", *args)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "未刪除任何東西" in result.stderr
+    assert other.as_posix() in result.stderr
+    if slug:
+        assert "沒有被選為要刪的" in result.stderr
+        assert ("docs/282-y" if branch else "detached") in result.stderr
+    else:
+        assert "--slug" in result.stderr
+    _assert_nothing_deleted(close)
+    assert other.is_dir() and _json_line(result)["board"] == ""
+
+
+def test_close_task_deletes_the_issues_other_merged_task_branches(
+    close: Harness,
+) -> None:
+    """AC-1 (#1219, decision 7380941588): after task/282-dryrun's PR, task/282-a (merged,
+    no worktree) goes; task/282-b (not in origin/master) and task/282-w (a worktree has
+    it) stay, listed with the reason; the close is not stopped."""
+    close.write(
+        "branches.txt",
+        "master\ntask/282-dryrun\ntask/282-a\ntask/282-b\ntask/282-w\n",
+    )
+    close.write("git_ancestor_exit_task_282-b", "1")
+    trees = (close.fake / "git_worktrees.txt").read_text("utf-8")
+    close.write(
+        "git_worktrees.txt",
+        trees + f"worktree {(close.root / 'elsewhere').as_posix()}\nHEAD {SHA}\n"
+        "branch refs/heads/task/282-w\n\n",
+    )
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _json_line(result)
+    assert line["board"] == "完成"
+    assert close.branches() == ["master", "task/282-b", "task/282-w"]
+    steps = line["steps"]
+    assert "other_branch_deleted:task/282-a" in steps
+    assert "other_branch_kept:task/282-b:不在 origin/master" in steps
+    assert "other_branch_kept:task/282-w:worktree 在用" in steps
+    assert steps.index("branch_deleted") < steps.index(
+        "other_branch_deleted:task/282-a"
+    )
 
 
 @pytest.mark.parametrize(
