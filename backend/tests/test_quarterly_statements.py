@@ -1720,6 +1720,119 @@ def test_the_net_income_is_checked_against_t163sb04(
         assert written(db) == {}
 
 
+# A consolidated report that tagged its parent's share as the former owner's under
+# common control (the shape of 3531's 2014Q3, #1140 7370861043): no parent line in
+# the archive, -- on the page's parent column, the number in its former owner column.
+FORMER_OWNER = (
+    ("ifrs:ProfitLoss", "Y", "29330000"),
+    (
+        "tifrs-bsci-ci:ProfitLossAttributableToFormerOwnerOfBusinessCombinationUnderCommonControl",
+        "Y",
+        "29368000",
+    ),
+)
+FORMER_OWNER_PAGE = {
+    "本期淨利（淨損）": "29,330",
+    "淨利（淨損）歸屬於母公司業主": "--",
+    "淨利（淨損）歸屬於共同控制下前手權益": "29,368",
+}
+
+
+@pytest.mark.parametrize(
+    "kind, facts, columns, outcome",
+    [
+        ("cr", FORMER_OWNER, FORMER_OWNER_PAGE, "listed"),
+        # The other name of the page's columns.
+        (
+            "cr",
+            FORMER_OWNER,
+            {
+                "本期淨利（淨損）": "29,330",
+                "淨利（損）歸屬於母公司業主": "--",
+                "淨利（損）歸屬於共同控制下前手權益": "29,368",
+            },
+            "listed",
+        ),
+        # No number in the former owner's column: a consolidated -- is a difference.
+        (
+            "cr",
+            FORMER_OWNER,
+            FORMER_OWNER_PAGE | {"淨利（淨損）歸屬於共同控制下前手權益": "--"},
+            "different",
+        ),
+        # The archive has the parent line: the page's -- is a difference.
+        (
+            "cr",
+            FORMER_OWNER
+            + (("ifrs:ProfitLossAttributableToOwnersOfParent", "Y", "29368000"),),
+            FORMER_OWNER_PAGE,
+            "different",
+        ),
+        # The page prints a parent number the archive lacks: a difference.
+        (
+            "cr",
+            FORMER_OWNER,
+            FORMER_OWNER_PAGE | {"淨利（淨損）歸屬於母公司業主": "29,368"},
+            "different",
+        ),
+        # An individual report: its parent is ProfitLoss, the -- is not compared,
+        # nothing listed.
+        ("ir", FORMER_OWNER, FORMER_OWNER_PAGE, "same"),
+    ],
+    ids=[
+        "all three hold",
+        "the other column names",
+        "no former owner number",
+        "the archive has the parent line",
+        "the page has a parent number",
+        "an individual report",
+    ],
+)
+def test_a_parent_tagged_as_the_former_owner_is_listed_not_compared(
+    factory, tmp_path, kind, facts, columns, outcome
+):
+    with factory() as db:
+        item = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, item, 0.48, columns=columns)
+        db.commit()
+    store(
+        tmp_path,
+        Q,
+        archive(dict([company("2330", eps="0.48", kind=kind, extra=facts)])),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    result = apply(factory, tmp_path)
+    quarter = result["quarters"]["2014Q2"]
+    if outcome == "different":
+        assert result["status"] == "failed"
+        assert quarter["income_different"] == 1
+        assert quarter["examples"] == [
+            ["mops_t163sb04", "2330", ["net_income_parent_ytd"]]
+        ]
+        assert quarter["income_parent_former_owner"] == 0
+        with factory() as db:
+            assert written(db) == {}
+        return
+    assert result["status"] == "success", result
+    assert quarter["income_same"] == 1 and quarter["income_different"] == 0
+    with factory() as db:
+        row = written(db)[("TWSE", "2330")]
+        assert row.net_income_ytd == 29330.0
+    if outcome == "same":
+        assert quarter["income_parent_former_owner"] == 0
+        assert quarter["parent_former_owner_rows"] == []
+        assert row.net_income_parent_ytd == 29330.0
+        return
+    assert quarter["income_parent_former_owner"] == 1
+    assert result["totals"]["income_parent_former_owner"] == 1
+    assert quarter["parent_former_owner_rows"] == [
+        ["mops_t163sb04", "2330", "29,330", "--", "29,368"]
+    ]
+    # NULL, never the former owner's number; the group counts it missing.
+    assert row.net_income_parent_ytd is None
+    assert quarter["groups"]["active"]["missing"]["net_income_parent_ytd"] == 1
+
+
 def test_the_new_lines_are_written_and_a_rerun_keeps_them(factory, tmp_path):
     with factory() as db:
         survivor = add_instrument(db, "2330", status="active")
