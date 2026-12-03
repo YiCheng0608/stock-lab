@@ -1061,8 +1061,95 @@ def test_the_theme_cap_still_holds_with_the_reserve_and_on_the_way_back():
     assert _reasons(ordered) == {5: THEME_CAP, 7: THEME_CAP}
 
 
+# The tier-4 floor (decision 7385913344): cap 8, 2 kept for tier 5, 2 of the
+# 6 shared slots kept for tier 4, so tier 3 may use 4.
+
+
+def _floor_entries(tier4, tier5):
+    """Tier 3: 1..6; tier 4: ``tier4`` ids from 11; tier 5: ``tier5`` from 21."""
+
+    return [
+        *(_entry(k, ["hot_theme"], order=10 + k) for k in range(1, 7)),
+        *(_entry(11 + k, ["h2"], order=1 + k) for k in range(tier4)),
+        *(_entry(21 + k, ["news"], move=0.3 - 0.1 * k) for k in range(tier5)),
+    ]
+
+
+def _floor(entries, theme_cap=4, **extra):
+    return select_entries(
+        entries, cap=8, theme_cap=theme_cap, reserve=2, tier4_reserve=2, **extra
+    )
+
+
+def test_tier_four_keeps_its_floor_when_tier_three_is_over():
+    # Tier 3 takes 1-4 (5, 6 wait); tier 4 takes 11, 12 (13 waits); tier 5
+    # 21, 22; 23 is past the cap.  Without the floor 5 and 6 took 11, 12's.
+    stats = {}
+    ordered = _floor(_floor_entries(3, 3), stats=stats)
+    assert [e for e, _r in _picked(ordered)] == [1, 2, 3, 4, 11, 12, 21, 22]
+    assert _reasons(ordered) == {5: CAP, 6: CAP, 13: CAP, 23: CAP}
+    assert stats == {
+        "slots": 2,
+        "tier_3_4_limit": 6,
+        "tier4_slots": 2,
+        "tier_3_limit": 4,
+        "tier4_returned": 0,
+        "returned": 0,
+    }
+    no_floor = select_entries(_floor_entries(3, 3), cap=8, theme_cap=4, reserve=2)
+    assert [e for e, _r in _picked(no_floor)] == [1, 2, 3, 4, 5, 6, 21, 22]
+
+
+def test_a_floor_tier_four_leaves_goes_back_to_tier_three_in_order():
+    # One tier-4 stock: 11 takes one floor slot, the other goes to 5 (the
+    # first tier 3 held); 6 waits.  Ranks follow the order.
+    stats = {}
+    ordered = _floor(_floor_entries(1, 3), stats=stats)
+    assert _picked(ordered) == [
+        (1, 1),
+        (2, 2),
+        (3, 3),
+        (4, 4),
+        (5, 5),
+        (11, 6),
+        (21, 7),
+        (22, 8),
+    ]
+    assert _reasons(ordered) == {6: CAP, 23: CAP}
+    assert stats["tier4_returned"] == 1
+    # Tier 5 short as well: its slot goes to 6, the next one held.
+    ordered = _floor(_floor_entries(1, 1))
+    assert [e for e, _r in _picked(ordered)] == [1, 2, 3, 4, 5, 6, 11, 21]
+
+
+def test_the_floor_reads_the_theme_cap():
+    # Theme cap 1: tier 4's 11 is in theme t, which tier 3's 1 filled: it is
+    # theme_cap, and its floor slots go back to tier 3 (5, 6).
+    entries = _floor_entries(1, 2)
+    entries[0] = _entry(1, ["hot_theme"], themes=["t"], order=11)
+    entries[6] = _entry(11, ["h2"], themes=["t"], order=1)
+    ordered = _floor(entries, theme_cap=1)
+    assert [e for e, _r in _picked(ordered)] == [1, 2, 3, 4, 5, 6, 21, 22]
+    assert _reasons(ordered) == {11: THEME_CAP}
+
+
+def test_the_floor_does_not_push_out_tiers_one_and_two():
+    entries = [
+        *(_entry(k, ["watchlist"]) for k in (1, 2, 3)),
+        _entry(4, ["rule_signal"], order=1),
+        _entry(5, ["hot_theme"], order=10),
+        _entry(6, ["h2"], order=1),
+        _entry(7, ["news"], move=0.5),
+    ]
+    ordered = select_entries(entries, cap=4, theme_cap=4, reserve=2, tier4_reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3), (4, 4)]
+    assert _reasons(ordered) == {5: CAP, 6: CAP, 7: CAP}
+
+
 def test_the_evening_reads_the_reserve_and_records_it(factory):
-    config = PoolConfig(**{**CONFIG.__dict__, "evening_cap": 8, "market_reserve": 4})
+    config = PoolConfig(
+        **{**CONFIG.__dict__, "evening_cap": 8, "market_reserve": 4, "tier4_reserve": 0}
+    )
     with factory() as db:
         build(db)
         run, _ = compute_evening(db, T, config)
@@ -1080,9 +1167,32 @@ def test_the_evening_reads_the_reserve_and_records_it(factory):
     assert run.summary_json["reserve"] == {
         "slots": 4,
         "tier_3_4_limit": 1,
+        "tier4_slots": 0,
+        "tier_3_limit": 1,
+        "tier4_returned": 0,
         "returned": 0,
     }
     assert run.config_json["market_reserve"] == 4
+
+
+def test_the_evening_keeps_the_tier_four_floor(factory):
+    # Cap 8, 4 kept, floor 1: tiers 3-4 share 8 − 4 − 3 = 1, kept for X1 (H2);
+    # A1 (tier 3) waits and stays cap.
+    config = PoolConfig(**{**CONFIG.__dict__, "evening_cap": 8, "market_reserve": 4})
+    config = PoolConfig(**{**config.__dict__, "tier4_reserve": 1})
+    with factory() as db:
+        build(db)
+        run, _ = compute_evening(db, T, config)
+        items = _items(db)
+    assert items["X1"].selected and (
+        items["A1"].selected,
+        items["A1"].reject_reason,
+    ) == (
+        False,
+        CAP,
+    )
+    assert run.summary_json["tiers"] == {"1": 2, "2": 1, "4": 1, "5": 4}
+    assert run.config_json["tier4_reserve"] == 1
 
 
 def test_the_morning_keeps_no_reserve(factory):
@@ -1249,11 +1359,12 @@ def test_the_v2_defaults_and_version():
     assert config.as_json()["tiers"]["theme_rising"] == 3
     assert (
         config.market_reserve,
+        config.tier4_reserve,
         config.theme_rising_sessions,
         config.theme_rising_min_gain,
         config.theme_rising_top,
         config.theme_rising_members,
-    ) == (12, 5, 5, 12, 3)
+    ) == (12, 6, 5, 5, 12, 3)
 
 
 def test_a_stored_v1_run_is_read_and_not_recomputed(factory):
@@ -1298,6 +1409,14 @@ def test_a_stored_v1_run_is_read_and_not_recomputed(factory):
         }
     body = TestClient(app).get("/api/candidate-pool").json()
     assert body["meta"]["version"] == "candidate_pool_v1"
+    # The worker reports the stored run's own version.
+    from worker.candidate_pool import run_candidate_pool
+
+    result = run_candidate_pool(T)
+    assert (result["reason"], result["version"]) == (
+        "already_stored",
+        "candidate_pool_v1",
+    )
     assert body["meta"]["phases"]["evening"]["run_id"] == old.id
 
 

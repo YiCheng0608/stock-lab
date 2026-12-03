@@ -19,7 +19,7 @@ the cutoff, D 08:15 Taipei (``cutoff``):
   session TAIFEX files under D (#1040), which closed at 05:00 and is read when
   collected by the time the snapshot is made (the 08:15 ``night`` job writes
   it a few seconds after the cutoff).
-- **Candidates**: the pool (``select_pool``: candidate_pool_v1's evening and
+- **Candidates**: the pool (``select_pool``: the candidate pool's evening and
   morning rounds, the evening alone, or the stand-in pool when the list date has
   no evening round), each stock with its pool sources, the
   list date's prices and volume, five days of institutional and margin
@@ -42,7 +42,7 @@ from typing import Any, Iterable
 from sqlalchemy import desc, literal_column, or_, select
 from sqlalchemy.orm import Session
 
-from app.candidate_pool import CANDIDATE_POOL_VERSION, stored_run
+from app.candidate_pool import stored_run
 from app.candidate_pool import EVENING as POOL_EVENING
 from app.candidate_pool import MORNING as POOL_MORNING
 from app.candidate_runs import read_run
@@ -318,7 +318,7 @@ def interim_pool(
     stock_news: dict[int, list[_News]],
 ) -> list[PoolStock]:
     """The stand-in pool (``pool_phase=interim``): the list date has no
-    candidate_pool_v1 evening round.
+    candidate pool evening round.
 
     In this order, each stock with all its sources: the today list, the list
     date's rule signals (conditional or active), its H2 list, the watchlist,
@@ -389,7 +389,8 @@ def interim_pool(
 
 
 def _pool_run(db: Session, list_date: date, phase: str, assembled_at: datetime):
-    """The list date's candidate_pool_v1 run of PHASE, when computed by ASSEMBLED_AT."""
+    """The list date's candidate pool run of PHASE (the newest version the day
+    has, ``stored_run``), when computed by ASSEMBLED_AT."""
 
     run = stored_run(db, list_date, phase)
     if run is None or run.computed_at is None or run.computed_at > assembled_at:
@@ -438,7 +439,7 @@ def select_pool(
     """(pool_phase, stocks, pool summary) for the input (#1041 decisions 7188153160,
     7192367021).
 
-    candidate_pool_v1 of the list date: its evening and morning rounds
+    The candidate pool of the list date: its evening and morning rounds
     (``morning``) when the morning round is written by the time the snapshot is
     made, else the evening round alone (``evening``; 08:20's preopen may still
     be waiting for the news run). Without an evening round (before #1020 was
@@ -457,7 +458,8 @@ def select_pool(
     morning = _pool_run(db, list_date, POOL_MORNING, assembled_at)
     runs = [evening] + ([morning] if morning is not None else [])
     summary = {
-        "version": CANDIDATE_POOL_VERSION,
+        # The run's own version: a day stored as v1 stays v1 (#1222).
+        "version": evening.version,
         "evening_run_id": evening.id,
         "morning_run_id": morning.id if morning is not None else None,
         "cap": sum(run.cap for run in runs),

@@ -3,7 +3,7 @@
 
 候選池：每個交易日 T 從多個來源取聯集，列出「今天值得 AI 看的」股票，每檔標出為什麼進池（`source`），交給早盤 AI 判讀（[#1041](https://github.com/YiCheng0608/stock-lab/issues/1041)）讀。候選池**不是買賣訊號**，也不是「規則選出可以買的」：今日名單（AI 名單，[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)，[ai_list_v1](ai_list.md)）只從候選池挑；背景的規則名單不讀它。依據是 [#1003 AC-3](https://github.com/YiCheng0608/stock-lab/issues/1003#issuecomment-7108004301) 第 2～4 節與 #1 的決定（[7114503228](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7114503228) Q3：晚上 40、早上最多補 10、同一題材最多 4；[7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)：AI 不從池外補股）。程式在 `backend/app/candidate_pool.py`，門檻是 `PoolConfig`，每個 run 存進 `config_json`；三個上限是設定值，改預設值要在 #1020 或後續單留 `決定：`。
 
-**版本**：現行是 `candidate_pool_v2`（[#1222](https://github.com/YiCheng0608/stock-lab/issues/1222)，依據 #1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 3 點）。它和 `candidate_pool_v1`（#1020）只差兩處：晚上那輪保留名額給層級 5（[層級與上限](#層級與上限)），以及多一個來源 `theme_rising`（[來源](#來源)）。早上那輪的規則兩版相同。v1 存下的日子不改、不重算：每天只有它寫下時的那一版，讀取（API、早盤 AI 判讀、對答案）取當天有的最新版本（`CANDIDATE_POOL_VERSIONS`，v2 先於 v1）。晚上那輪已是 v1 的那天，早上那輪也以 v1 寫（跟著它讀的晚上那輪）。
+**版本**：現行是 `candidate_pool_v2`（[#1222](https://github.com/YiCheng0608/stock-lab/issues/1222)，依據 #1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 3 點）。它和 `candidate_pool_v1`（#1020）只差兩處：晚上那輪保留名額給層級 5、並給層級 4 保底（[層級與上限](#層級與上限)），以及多一個來源 `theme_rising`（[來源](#來源)）。早上那輪的規則兩版相同。v1 存下的日子不改、不重算：每天只有它寫下時的那一版，讀取（API、早盤 AI 判讀、對答案）取當天有的最新版本（`CANDIDATE_POOL_VERSIONS`，v2 先於 v1）。晚上那輪已是 v1 的那天，早上那輪也以 v1 寫（跟著它讀的晚上那輪）。
 
 ## 兩輪
 
@@ -49,7 +49,11 @@
 - 一檔的層級是它各來源層級的最小值（表格「層級」欄，#1003 AC-3 第 3 節）。
 - **順序**：層級小的先；同層級時來源多的先；層級 2～4 再比層級內自己的次序（今日名單、H2、X4 的名次，熱門題材與題材熱度上升的題材名次與龍頭先）；再比 5 日報酬的絕對值大的先；最後依 instrument id。層級 5 的各來源沒有共同的次序，不比次序，來源數同時直接比 5 日報酬的絕對值（#1003 AC-3 第 3 節）；早上那輪只有 `morning_news` 一個來源，以新聞則數多的先當次序（見下）。
 - **取捨**：依順序走，已選滿上限的之後每檔記 `reject_reason=cap`；還沒滿、但它所屬的某個題材（題材表 active 題材、T 有效的 `member`）已有同題材上限（4）檔入選的，記 `theme_cap`，層級 1、2（自選、持股、今日名單）不受這條限制但照樣算進題材的檔數；其餘入選。上限不分層級：層級 1、2 超過 40 檔時，40 名以後也是 `cap`。
-- **市場訊號保留名額**（v2 起，晚上那輪；`market_reserve`，預設 12）：40 個名額裡保留 12 個給層級 5。層級 1、2 照舊先選、不受影響；層級 3、4 最多用到「40 − 12 − 層級 1、2 已入選的檔數」（不到 0 算 0），之後的層級 3、4 先擋下（題材已滿的照舊記 `theme_cap`）。層級 5 照順序選到上限；用不完的名額依原順序讓給先擋下的層級 3、4，讓回時同題材上限照樣再看一次（題材已滿的記 `theme_cap`）。最後沒讓回的記 `cap`。保留的是層級 5 至少可用的名額，層級 3、4 用不滿時層級 5 可以用更多。早上那輪不保留。
+- **保留名額**（v2 起，只在晚上那輪；早上那輪不保留）：
+  - **市場訊號**（`market_reserve`，預設 12）：40 個名額裡保留 12 個給層級 5。層級 1、2 照舊先選、不受影響；層級 3、4 共用「40 − 12 − 層級 1、2 已入選的檔數」（不到 0 算 0）。
+  - **層級 4 保底**（`tier4_reserve`，預設 6，[決定 7385913344](https://github.com/YiCheng0608/stock-lab/issues/1222#issuecomment-7385913344)）：共用的名額裡先留 6 個給層級 4（H2、X4，依它們的名次），層級 3 最多用其餘的。層級 4 用不完保底的名額時，依原順序讓給先擋下的層級 3。
+  - 超出各自可用名額的層級 3、4 先擋下（題材已滿的照舊記 `theme_cap`）。層級 5 照順序選到上限；用不完的名額依原順序讓給還擋著的層級 3、4。
+  - 讓回時同題材上限照樣再看一次（題材已滿的記 `theme_cap`），保底也受同題材上限限制；最後沒讓回的記 `cap`。保留與保底都是至少可用的名額，別的層級用不滿時可以用更多；兩者都不擠掉層級 1、2。
 - **名次**：入選的依上面的順序編 `rank`，從 1 起（讓回的層級 3、4 排在層級 5 之前）。
 - 沒選入的也存（`selected=false`、`rank` null），之後可以量「被上限擋掉的股票隔天表現」。
 
@@ -64,7 +68,7 @@
 
 ## 存放與讀取
 
-- **`candidate_pool_runs`**：`trading_date`、`version`、`phase`、`status`（`computed`／`zero`）、`cap`、`union_count`、`selected_count`、`source_counts_json`（聯集中每個來源的檔數）、`summary_json`（入選的來源組成 `selected_sources`、被 ≥ 2 個來源點到的檔數 `multi_source`、`by_source_count`、`rejected`、入選的層級分布 `tiers`、`inputs`、晚上的 `liquid_universe` 與保留名額 `reserve`（v2 起：`slots` 保留數、`tier_3_4_limit` 層級 3、4 可用的上限、`returned` 讓回的檔數）、早上的 `window_start`／`checked_at`／`news_items`／`themes`）、`config_json`、`base_run_id`（早上那輪指向晚上那輪）、`computed_at`。
+- **`candidate_pool_runs`**：`trading_date`、`version`、`phase`、`status`（`computed`／`zero`）、`cap`、`union_count`、`selected_count`、`source_counts_json`（聯集中每個來源的檔數）、`summary_json`（入選的來源組成 `selected_sources`、被 ≥ 2 個來源點到的檔數 `multi_source`、`by_source_count`、`rejected`、入選的層級分布 `tiers`、`inputs`、晚上的 `liquid_universe` 與保留名額 `reserve`（v2 起：`slots` 市場訊號保留數、`tier_3_4_limit` 層級 3、4 共用的名額、`tier4_slots` 層級 4 保底、`tier_3_limit` 層級 3 可用的名額、`tier4_returned` 層級 4 讓回層級 3 的檔數、`returned` 層級 5 讓回的檔數）、早上的 `window_start`／`checked_at`／`news_items`／`themes`）、`config_json`、`base_run_id`（早上那輪指向晚上那輪）、`computed_at`。
 - **`candidate_pool_items`**：`run_id`、`trading_date`、`version`、`phase`、`instrument_id`、`rank`、`tier`、`selected`、`reject_reason`、`source_count`、`sources_json`（上表每個來源一列：`source`、`value`、`data_date`、`source_ids`）、`themes_json`（`theme_id`、`name`）、`features_json`（收盤、1／5／20 日報酬、5／20 日超額、20 日均量張數、量比、法人 5 日比率、`high_gap_240`、跳空）。#1041 的判讀用 `candidate_pool_items.id` 對回來。
 - **API**：`GET /api/candidate-pool?date=YYYY-MM-DD[&include_rejected=true]`（沒有 `date` 時取最新一個有晚上那輪的日子，不分版本；`meta.version` 是那天晚上那輪的版本）。`meta.phases.evening`／`meta.phases.morning` 是各輪的 run（沒有時 null）：**早上那輪還沒寫時 `morning` 是 null，不拿晚上那輪頂替**；寫了但沒有補股時是 `status=zero`。`items` 是入選的股票，晚上在前、早上在後，各依 `rank`；`include_rejected=true` 連沒選入的一起回。每檔有 `id`、`phase`、`instrument`（id、exchange、symbol、名稱、官方產業）、`rank`、`tier`、`selected`、`reject_reason`、`source_count`、`sources`、`themes`、`features`。`meta.not_a_signal` 是「不是買賣訊號」。價量籌碼的細節、規則價位與新聞內文由 #1041 組輸入時自己讀（#1020 [決定 7188059266](https://github.com/YiCheng0608/stock-lab/issues/1020#issuecomment-7188059266)）。
 

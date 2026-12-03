@@ -9,8 +9,9 @@ trigger value, data date and source ids), ranked by tier and capped.
 - **Evening** (the daily's ``candidate_pool`` step, after ``theme_discovery``):
   every source on trading date T; at most ``PoolConfig.evening_cap`` (40)
   selected, at most ``theme_cap`` (4) per theme except tiers 1 and 2, and
-  ``market_reserve`` (12) of the 40 kept for tier 5 (v2, #1222: tiers 3 and
-  4 get them back when tier 5 leaves them).  The stocks left out are stored
+  ``market_reserve`` (12) of the 40 kept for tier 5 and ``tier4_reserve``
+  (6) of the tier 3-4 slots for tier 4 (v2, #1222; what a tier leaves goes
+  back in order).  The stocks left out are stored
   too, ``reject_reason`` ``cap`` or ``theme_cap``.
 - **Morning** (the 08:20 ``preopen`` job): only the stocks named by news
   collected after the evening run's ``computed_at`` (the #755 window), not
@@ -109,8 +110,6 @@ ORDERLESS_TIER = 5
 ORDERED_TIER_5 = frozenset({"morning_news"})
 # Tiers the theme cap does not limit (they still count toward it).
 THEME_CAP_EXEMPT_TIERS = frozenset({1, 2})
-# Tiers the evening's market reserve holds back (#1222).
-RESERVE_HELD_TIERS = frozenset({3, 4})
 
 
 @dataclass(frozen=True)
@@ -120,6 +119,9 @@ class PoolConfig:
     theme_cap: int = 4
     # Evening slots kept for tier 5 (#1222); the morning keeps none.
     market_reserve: int = 12
+    # Of the slots tiers 3 and 4 share, kept for tier 4 (H2, X4; #1222
+    # decision 7385913344); evening only.
+    tier4_reserve: int = 6
     # The liquidity floor of the market-wide sources (candidate_score_v6's).
     liquidity_days: int = 20
     min_average_lots: float = 1000.0
@@ -251,6 +253,7 @@ def select_entries(
     theme_counts: Counter | None = None,
     reserve: int = 0,
     stats: dict[str, int] | None = None,
+    tier4_reserve: int = 0,
 ) -> list[Entry]:
     """Rank and cap ``entries`` in place; every entry ordered, selected first.
 
@@ -261,57 +264,86 @@ def select_entries(
     ``theme_cap`` unless its tier is 1 or 2; otherwise it is selected and
     counts toward each of its themes.
 
-    ``reserve`` (#1222) keeps that many slots for tier 5: tiers 3 and 4 may
-    use at most ``cap − reserve − (tiers 1 and 2 selected)``; the ones that
-    limit holds wait, and the slots tier 5 leaves go back to them in the
-    order above, the theme cap read again.  One held and never let back is
-    ``cap``.  Ranks follow the order.  ``stats`` gets the reserve's
-    ``slots``, ``tier_3_4_limit`` and ``returned``.
+    The reserves (#1222; both 0 gives v1's walk):
+
+    - ``reserve`` keeps that many slots for tier 5: tiers 3 and 4 share at
+      most ``cap − reserve − (tiers 1 and 2 selected)``.
+    - ``tier4_reserve`` keeps that many of the shared slots for tier 4:
+      tier 3 uses at most the rest.  The shared slots tier 4 leaves go back
+      to the tier-3 entries held, in order.
+    - The slots tier 5 leaves go back to every tier-3 and tier-4 entry still
+      held, in order.
+
+    A slot that goes back reads the theme cap again; an entry held and never
+    let back is ``cap``.  Ranks follow the order.  ``stats`` gets
+    ``slots`` (reserve), ``tier_3_4_limit``, ``tier4_slots``,
+    ``tier_3_limit``, ``tier4_returned`` and ``returned`` (from tier 5).
     """
 
     counts = Counter() if theme_counts is None else Counter(theme_counts)
     ordered = sorted(entries, key=Entry.sort_key)
-    selected = first_tiers = middle_tiers = 0
-    held: list[Entry] = []
+    by_tier: dict[int, list[Entry]] = {}
+    for entry in ordered:
+        entry.rank = None
+        by_tier.setdefault(min(entry.tier, ORDERLESS_TIER), []).append(entry)
+    selected = 0
 
     def theme_full(entry: Entry) -> bool:
         return entry.tier not in THEME_CAP_EXEMPT_TIERS and any(
             counts[theme["theme_id"]] >= theme_cap for theme in entry.themes
         )
 
-    def take(entry: Entry) -> None:
-        entry.selected, entry.reject_reason = True, None
-        counts.update(theme["theme_id"] for theme in entry.themes)
+    def walk(group: list[Entry], room: int, held: list[Entry]) -> int:
+        """Select from ``group`` up to ``room`` more (and the cap); the rest
+        with room in their theme are held.  Returns how many were taken."""
 
-    for entry in ordered:
-        entry.rank = None
-        if selected >= cap:
-            entry.selected, entry.reject_reason = False, CAP
-            continue
-        if theme_full(entry):
-            entry.selected, entry.reject_reason = False, THEME_CAP
-            continue
-        tier = entry.tier
-        if tier in RESERVE_HELD_TIERS and middle_tiers >= cap - reserve - first_tiers:
-            entry.selected, entry.reject_reason = False, CAP
-            held.append(entry)
-            continue
-        take(entry)
-        selected += 1
-        if tier in THEME_CAP_EXEMPT_TIERS:
-            first_tiers += 1
-        elif tier in RESERVE_HELD_TIERS:
-            middle_tiers += 1
-    returned = 0
-    for entry in held:
-        if selected >= cap:
-            break
-        if theme_full(entry):
-            entry.reject_reason = THEME_CAP
-            continue
-        take(entry)
-        selected += 1
-        returned += 1
+        nonlocal selected
+        taken = 0
+        for entry in group:
+            if selected >= cap:
+                entry.selected, entry.reject_reason = False, CAP
+                continue
+            if theme_full(entry):
+                entry.selected, entry.reject_reason = False, THEME_CAP
+                continue
+            if taken >= room:
+                entry.selected, entry.reject_reason = False, CAP
+                held.append(entry)
+                continue
+            entry.selected, entry.reject_reason = True, None
+            counts.update(theme["theme_id"] for theme in entry.themes)
+            selected += 1
+            taken += 1
+        return taken
+
+    def give_back(held: list[Entry], room: int) -> int:
+        nonlocal selected
+        taken = 0
+        for entry in list(held):
+            if taken >= room or selected >= cap:
+                break
+            held.remove(entry)
+            if theme_full(entry):
+                entry.reject_reason = THEME_CAP
+                continue
+            entry.selected, entry.reject_reason = True, None
+            counts.update(theme["theme_id"] for theme in entry.themes)
+            selected += 1
+            taken += 1
+        return taken
+
+    unlimited = len(ordered) + cap
+    first = walk(by_tier.get(1, []) + by_tier.get(2, []), unlimited, [])
+    shared = max(0, cap - reserve - first)
+    tier_3_limit = max(0, shared - tier4_reserve)
+    held3: list[Entry] = []
+    held4: list[Entry] = []
+    middle = walk(by_tier.get(3, []), tier_3_limit, held3)
+    middle += walk(by_tier.get(4, []), shared - middle, held4)
+    tier4_returned = give_back(held3, shared - middle)
+    walk(by_tier.get(ORDERLESS_TIER, []), unlimited, [])
+    held = sorted(held3 + held4, key=ordered.index)
+    returned = give_back(held, unlimited)
     rank = 0
     for entry in ordered:
         if entry.selected:
@@ -320,7 +352,10 @@ def select_entries(
     if stats is not None:
         stats.update(
             slots=reserve,
-            tier_3_4_limit=max(0, cap - reserve - first_tiers),
+            tier_3_4_limit=shared,
+            tier4_slots=tier4_reserve,
+            tier_3_limit=tier_3_limit,
+            tier4_returned=tier4_returned,
             returned=returned,
         )
     return sorted(ordered, key=lambda entry: (not entry.selected, entry.rank or 0))
@@ -1630,6 +1665,7 @@ def compute_evening(
         config.theme_cap,
         reserve=config.market_reserve,
         stats=reserve,
+        tier4_reserve=config.tier4_reserve,
     )
     summary = {
         "inputs": dict(sorted(ctx.status.items())),
