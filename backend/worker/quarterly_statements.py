@@ -274,6 +274,16 @@ INCOME_CHECKS: dict[str, dict[str, tuple[str, ...]]] = {
 # individual one's is ``--`` (its parent's is ProfitLoss, FALLBACKS; #1135
 # 7234320089), so a consolidated report's ``--`` there is a difference.
 CONSOLIDATED_PAGE_LINES = frozenset({"net_income_parent_ytd"})
+# A consolidated report that tagged its parent's share as the former owner's under
+# common control (3531's 2014Q3: ProfitLossAttributableToFormerOwnerOf...) has no
+# parent line in the archive and ``--`` on the page with the number in the former
+# owner's column: the parent line is not compared, it stays NULL (never the former
+# owner's, a real other share for others; #1140 7370861043) and the row is listed.
+FORMER_OWNER_COLUMNS = (
+    "淨利（淨損）歸屬於共同控制下前手權益",
+    "淨利（損）歸屬於共同控制下前手權益",
+)
+FORMER_OWNER_LISTED = 200
 # t163sb05 columns (each format names them differently) the quarter-end must equal.
 BALANCE_CHECKS: dict[str, tuple[str, ...]] = {
     "total_assets": ("資產總額", "資產總計", "資產合計"),
@@ -634,6 +644,10 @@ class QuarterCounts:
     income_same: int = 0
     income_different: int = 0
     income_missing: int = 0
+    # The parent line not compared (FORMER_OWNER_COLUMNS) and its rows: [source,
+    # symbol, page net income, page parent, page former owner].
+    income_parent_former_owner: int = 0
+    parent_former_owner_rows: list[list[Any]] = field(default_factory=list)
     balance_same: int = 0
     balance_different: int = 0
     balance_missing: int = 0
@@ -710,6 +724,31 @@ def _income_differs(
     ):
         return True
     return _differs(stored, statement.thousands(name))
+
+
+def _parent_as_former_owner(
+    statement: Statement, kind: str, details: dict[str, Any] | None
+) -> list[Any] | None:
+    """The page's net income, parent and former owner cells when all three hold: a
+    consolidated report, no parent line in the archive, ``--`` (or blank) on the
+    page's parent column and a number in its former owner column; else None."""
+
+    columns = INCOME_CHECKS[qx.T163SB04_SOURCE]["net_income_parent_ytd"]
+    page = details or {}
+    if kind != "cr" or statement.values.get("net_income_parent_ytd") is not None:
+        return None
+    if not any(column in page for column in columns):
+        return None
+    if _page_number(page, columns) is not None:
+        return None
+    if _page_number(page, FORMER_OWNER_COLUMNS) is None:
+        return None
+    net_columns = INCOME_CHECKS[qx.T163SB04_SOURCE]["net_income_ytd"]
+    return [
+        next((page[c] for c in net_columns if c in page), None),
+        next((page[c] for c in columns if c in page), None),
+        next((page[c] for c in FORMER_OWNER_COLUMNS if c in page), None),
+    ]
 
 
 def _group(instrument: Instrument) -> str:
@@ -806,11 +845,23 @@ def apply_statement_quarter(
                 same_eps[instrument_id] = False
                 continue
             same_eps[instrument_id] = True
+            former_owner = (
+                _parent_as_former_owner(statement, kind, details)
+                if source == qx.T163SB04_SOURCE
+                else None
+            )
+            if former_owner is not None:
+                counts.income_parent_former_owner += 1
+                if len(counts.parent_former_owner_rows) < FORMER_OWNER_LISTED:
+                    counts.parent_former_owner_rows.append(
+                        [source, symbol, *former_owner]
+                    )
             different = [
                 name
                 for name, columns in INCOME_CHECKS[source].items()
                 # The snapshot prints a 營業利益 for formats without the line.
                 if not (source == SNAPSHOT_SOURCE and name in statement.not_applicable)
+                and not (former_owner is not None and name == "net_income_parent_ytd")
                 and _income_differs(statement, kind, name, details, columns)
             ]
             tally = counts.income_by_source.setdefault(
