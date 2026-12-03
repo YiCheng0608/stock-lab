@@ -100,7 +100,8 @@ HIGH = r5.HIGH
 # 共同 排序與同分、選股與調倉
 ORDER = (
     "by the feature, high first (round5_research.order_key), only the values "
-    "> BUY_MIN listed, ties by sha256(<T>:<instrument_id>)"
+    "> BUY_MIN listed, ties by sha256(<T>:<instrument_id>); both markets "
+    "ranked together, financials not left out"
 )
 SHORT_RULE = "cash, not filled"
 SALE = (
@@ -373,7 +374,10 @@ def load_holdings(
 
 def load_files(db: Path, end: date) -> dict[tuple[str, date], MonthFile]:
     """AL2 第 2 點: each market and month ≤ ``end`` with a row, its
-    ``data_as_of`` range and its rows (dates and counts only)."""
+    ``data_as_of`` range and its rows (dates and counts only).  A file made
+    after ``end`` is read too, only to tell its month has no event day in
+    the segment (``no_session``); with ``data_as_of <= end`` it would read as
+    no file (``no_file``) and as a success run without a row."""
 
     if not has_table(db, HOLDINGS_TABLE):
         return {}
@@ -535,7 +539,9 @@ class Context:
 
 def load(db: Path, start: date, end: date, raw_dir: Path) -> Context:
     """The panel, AL2's rows and files, the runs, the stock dividends, A1's
-    statements and the statuses to ``end``; nothing after ``end`` is read."""
+    statements and the statuses to ``end``; nothing after ``end`` is read but
+    the ``data_as_of`` and counts of a month ≤ ``end`` whose file was made
+    after ``end`` (``load_files``: only that month has no event day)."""
 
     started = time.monotonic()
     base = ex.load_context(db, start, end, raw_dir)

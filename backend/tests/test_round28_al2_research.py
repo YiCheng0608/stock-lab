@@ -80,9 +80,9 @@ def test_the_hypothesis_is_the_registration():
     tr = sys.modules.get("trade_research") or _tool("trade_research")
     for other in (ex, tr):
         assert not set(h) & set(other.HYPOTHESES)
-    al1 = ROOT / "tools" / "research" / "round28_al1_research.py"
-    if al1.exists():  # AL1's own entry (#1193), not this one
-        assert "AL2" not in (sys.modules.get(al1.stem) or _tool(al1.stem)).HYPOTHESES
+    # AL1's own entry (#1193, PR #1201), not this one
+    al1 = sys.modules.get("round28_al1_research") or _tool("round28_al1_research")
+    assert list(al1.HYPOTHESES) == ["AL1"]
     al2 = h["AL2"]
     assert al2["engine"] == "events"
     assert al2["keys"] == (("dir_net_buy", "high"),)
@@ -182,6 +182,9 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (tool, "HYPOTHESES", _swap("top", 19)),
         (tool, "HYPOTHESES", _swap("hold", 60)),
         (tool, "ORDER", "low first"),
+        # both markets together, financials not left out (only in ORDER)
+        (tool, "ORDER", tool.ORDER.replace("both markets ranked together", "each market alone")),
+        (tool, "ORDER", tool.ORDER.replace("financials not left out", "financials left out")),
         (tool, "SHORT_RULE", "filled by the hash"),
         (tool, "SALE", "at T'+1's open"),
         (ex, "VERSION", 3),  # simulate_events' tool
@@ -197,6 +200,8 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (r10, "VERSION", 2),
         (tool, "RUN_TYPE", "insider_backfill"),
         (tool, "RUN_FEED", "irb130"),
+        (tool, "RUN_KEY", "insider_backfill:{feed}:{period}:{market}"),
+        (tool, "MONTH_KINDS", {**tool.MONTH_KINDS, "not_later": "調倉"}),
         (tool, "DELISTED_STATUSES", ("delisted",)),
         # common
         (tool, "MIN_LOTS", 500),
@@ -231,8 +236,9 @@ def test_the_command_has_no_parameter_flags():
 
 
 # AC-1: the values #1126 AC-1 listed (test_round26_research.FROZEN, master
-# 866fb994 when PR #1159 was merged) and round26_research's when PR #1198 was
-# merged into master (dd9a12cc).  forward_watch's F2 row reads
+# 866fb994 when PR #1159 was merged), round26_research's when PR #1198 was
+# merged into master (dd9a12cc) and round28_al1_research's when PR #1201 was
+# (156976e7).  forward_watch's F2 row reads
 # round10_research's hash, its P2 row round15_research's and its A1 row
 # round17_research's; AL2 reads explore_research (simulate_events), round17
 # (A1, the stock dividends), round18 (A1's ranking), round14 (A1's event
@@ -264,6 +270,7 @@ FROZEN = {
     "round24_research": (1, "c14a6fdbbde1674ec23b7ad7a0a3a0066bbd30a1405225f927d6d94887f04b64"),
     "round25_research": (1, "c3ce6509ee7f35c3173a8b112373b13697a2cea5ddac893bcab2a2d9d58c8f6b"),
     "round26_research": (1, "8501bf1b8127c7ab6eaf8fecb977f62fd2ca069ffbd59dd2ac2f47b2c11d3319"),
+    "round28_al1_research": (1, "a34ed3093b2572b2923531d92c27eb743a1a20ed855517b4ab4232828fa3190c"),
 }  # fmt: skip
 
 
@@ -589,8 +596,13 @@ def test_the_months_without_an_event_day_are_listed_with_the_runs(monkeypatch):
             ("sii", aug): "success"}  # fmt: skip
     ctx = planning_ctx(sessions, files, runs=runs)
     first = sessions.index(date(2016, 6, 21)) + 1
-    planned = tool.plan_events(ctx, "AL2", first, len(sessions) - 1, keep_rows=False)
+    last = len(sessions) - 1
+    planned = tool.plan_events(ctx, "AL2", first, last)
     assert planned.event_days == 2  # May, July
+    # 實作釋義「AL2 的事件日」: May's list is held across June (no file) and
+    # August (not later) to July's event day, July's to the segment's end
+    t_may, t_jul = (sessions.index(d) for d in (date(2016, 6, 21), date(2016, 9, 21)))
+    assert planned.dues == {t_may + 1: t_jul, t_jul + 1: last + 1}
     assert planned.months == [
         {"month": "2016-06", "kind": "no_file", "rows_sii": 7, "as_of_sii": "2016-07-20",
          "run_sii": "success", "rows_otc": 0, "as_of_otc": None, "run_otc": "not_published"},
@@ -1331,6 +1343,16 @@ def test_coverage_only_computes_no_return(copied, tmp_path):
     assert row["june"]["june"]["events"] == 2  # 2016-06, 2017-06
     # sii 2018-01 (a success run, no row) is after the exploration's end here
     assert row["success_without_rows"] == []
+    # a month ≤ the end whose files were made after it (2017-10's on 11/20 and
+    # 11/22, the end 2017-11-03): only its data_as_of and counts are read, it
+    # has no event day in the segment, and it is not a missing file
+    end = trading_days()[479]
+    late = next(r for r in row["months"] if r["month"] == "2017-10")
+    assert (late["kind"], late["as_of_sii"], late["as_of_otc"]) == (
+        "no_session", "2017-11-20", "2017-11-22",
+    )  # fmt: skip
+    assert end == date(2017, 11, 3) and late["rows_sii"] == 13
+    assert all(e["signal_date"] <= end.isoformat() for e in events)
     assert row["null_ratio_rows"] == {"2016": 1}
     assert set(row["delisted"]) == {"2016", "2017"}
     assert set(row["seconds"]) == {"plan", "dir_net_buy", "a1_list", "a1_members",
