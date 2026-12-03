@@ -49,7 +49,7 @@ h2_list 步驟呼叫 `worker.h2_list.run_h2_list(目標日)`（[#881](https://gi
 
 theme_discovery 步驟呼叫 `worker.theme_discovery.run_theme_discovery(目標日)`（[#1018](https://github.com/YiCheng0608/stock-lab/issues/1018)），排在最後、candidate_notes 之後（它的 `claude -p` 不拖到候選說明）：算當天的[量價共振分群](#新題材發現)並存檔，再把符合條件的群交 `claude -p` 命名、提成員與證據，證據過核對才寫成待核實的候選題材。只讀日線，所以只要 collect 成功就跑。步驟列的 `records` 是當天的群數；AI 那一步失敗（CLI 不在、未登入、逾時）時步驟是 `partial`，分群照樣存。它不阻擋 daily，任何狀態都只記在該步驟列與 `summary_json.steps`，例外時 stderr 寫一行 `warning: theme_discovery <日期> failed: <原因>`，**不改變 run 狀態與 exit code**，今日名單不受影響。
 
-candidate_pool 步驟呼叫 `worker.candidate_pool.run_candidate_pool(目標日)`（[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)），排在 theme_discovery 之後、最後一步：寫當天[候選池](#候選池)的晚上那輪。只要 collect 成功就跑；`records` 是入選檔數。不阻擋 daily：失敗時 stderr 一行 `warning: candidate_pool_v1 evening <日期> failed: <原因>`、step 列記 `failed`，**不改變 run 狀態與 exit code**。
+candidate_pool 步驟呼叫 `worker.candidate_pool.run_candidate_pool(目標日)`（[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)），排在 theme_discovery 之後、最後一步：寫當天[候選池](#候選池)的晚上那輪。只要 collect 成功就跑；`records` 是入選檔數。不阻擋 daily：失敗時 stderr 一行 `warning: candidate_pool_v2 evening <日期> failed: <原因>`、step 列記 `failed`，**不改變 run 狀態與 exit code**。
 
 premarket_score 步驟呼叫 `worker.premarket_score.run_premarket_score(目標日)`（[#1043](https://github.com/YiCheng0608/stock-lab/issues/1043)），排在 candidate_pool 之後（其後只有 ai_list_score）：對早盤 AI 判讀的 `done` 紀錄，把到目標日為止已到期、還沒寫的 horizon 寫進 `premarket_ai_scores`（口徑 `premarket_score_v1`，[對答案](../spec/premarket_ai.md#對答案)）；錯過的日子由之後任一天的 daily 補上，同日重跑不重複寫。只讀日線、除權息與判讀紀錄；`records` 是寫入的列數，`duration_ms` 是耗時。只要 collect 成功就跑；不阻擋 daily：失敗時 step 列記 `failed`，**不改變 run 狀態與 exit code**。手動補算或試算：`python -m worker.cli premarket-score --date YYYY-MM-DD [--dry-run]`。
 
@@ -213,9 +213,9 @@ daily 在 H2 名單之後、X4 名單之前算當天的題材熱度（`theme_hea
 
 ## 候選池
 
-daily 最後一步寫當天候選池的晚上那輪，08:20 的 preopen 再補早上那輪（`candidate_pool_v1`，[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)）。來源、層級、上限與欄位見[規格](../spec/candidate_pool.md)；候選池是早盤 AI 判讀（#1041）的輸入，今日名單（AI 名單，#1142）只從它挑；不是買賣訊號，背景的規則名單不讀它。
+daily 最後一步寫當天候選池的晚上那輪，08:20 的 preopen 再補早上那輪（`candidate_pool_v2`，[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)、[#1222](https://github.com/YiCheng0608/stock-lab/issues/1222)）。來源、層級、上限與欄位見[規格](../spec/candidate_pool.md)；候選池是早盤 AI 判讀（#1041）的輸入，今日名單（AI 名單，#1142）只從它挑；不是買賣訊號，背景的規則名單不讀它。
 
-- **晚上那輪**：daily 的 candidate_pool 步驟（見上），只讀已存的日線、籌碼、新聞、事件、月營收、題材熱度、分群、H2／X4 與規則名單（#1142 起在背景）。上限 40、同一題材 4（自選、持股、規則名單不受題材上限），沒選入的也存，記 `cap`／`theme_cap`。
+- **晚上那輪**：daily 的 candidate_pool 步驟（見上），只讀已存的日線、籌碼、新聞、事件、月營收、題材熱度、分群、H2／X4 與規則名單（#1142 起在背景）。上限 40（其中 12 個保留給層級 5 的市場訊號、層級 4 保底 6 個，用不完的依序讓回）、同一題材 4（自選、持股、規則名單不受題材上限），沒選入的也存，記 `cap`／`theme_cap`。
 - **早上那輪**：[preopen](#scheduler-容器的排程serve) 寫完開盤前檢查後，用同一個檢查時點補晚上 `computed_at` 之後收進來的新聞點到的股票，最多 10 檔。preopen 日誌多一行 `--- candidate_pool phase=morning status=<success|skipped|failed> …`（`run_id`、`added`＝入選檔數、`union`、`reason`、`error`，以及 `finished_at`＝完成時間、`seconds`＝耗時；preopen 等 news 鎖時可能過了 08:21 才寫好，看這兩欄）。它的結果不改 preopen 的 `--- result` 與結束碼；preopen 跳過（沒有名單、已檢查、維護模式等）時不跑。
 - **寫了不改**：每個交易日、每輪一份。daily `--force` 重跑或 preopen 手動 `--force` 都不改已存的那輪（步驟結果的 `reason` 是 `already_stored`）。
 - **存放與讀取**：`candidate_pool_runs`／`candidate_pool_items`（[欄位](../spec/candidate_pool.md#存放與讀取)）；`GET /api/candidate-pool?date=`，早上那輪還沒寫時 `meta.phases.morning` 是 null。

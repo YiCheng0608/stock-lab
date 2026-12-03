@@ -411,7 +411,8 @@ def feature_facts(out: Path, status: dict[str, dict]) -> dict[str, Any] | None:
 
 
 def pool_facts(out: Path, status: dict[str, dict]) -> dict[str, Any] | None:
-    """The pool's 16 sources: each horizon's days, excess, t and verdict."""
+    """The pool's sources (candidate_pool_score's ``sources``): each horizon's
+    days, excess, t and verdict."""
 
     if status[POOL_SCORE]["status"] != OK:
         return None
@@ -978,7 +979,7 @@ def markdown(review: dict[str, Any], out: Path) -> str:
         lines += _failed_lines(status[POOL_SCORE])
     elif not pool["range"]:
         lines += [
-            "- 副本沒有 candidate_pool_v1 的池",
+            "- 副本沒有候選池的 run（`candidate_pool_v1`／`v2`）",
             "",
             f"- 原始輸出：`{POOL_SCORE}/`",
             "",

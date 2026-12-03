@@ -1,7 +1,8 @@
 """How did the candidate pool's stocks do afterwards, source by source (#1069)?
 
-docs/spec/candidate_pool.md 對答案: every stock ``candidate_pool_v1`` selected
-on a day T (the evening run and the morning one) is held from the open of D,
+docs/spec/candidate_pool.md 對答案: every stock the pool selected on a day T
+(``candidate_pool_v1`` and ``candidate_pool_v2``, the version each day was
+written in) (the evening run and the morning one) is held from the open of D,
 the first Taiwan session after T (the pre-market AI reading's day), to the
 close of T+N (``app.premarket_score.open_hold``: +5 bps in, −5 bps out, 30 bps
 off, the prices put back on T's basis), and compared with the same
@@ -9,7 +10,8 @@ population the AI's scores use (``worker.premarket_score.population``: every
 stock／ipo with a D bar not suspended, equal weight, no liquidity floor).  The
 pool and the AI are scored on one yardstick, not recomputed in a second way.
 
-The groups are the pool's sixteen sources, a stock counted once in each of
+The groups are the pool's sources (seventeen since v2's ``theme_rising``,
+#1222), a stock counted once in each of
 its sources, and beside them the whole pool, each tier, the number of
 sources, the stocks the caps turned away (``selected=false``) and the pool
 stocks the champion AI reading kept or re-priced.  A group's day is the mean
@@ -41,7 +43,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_lib as lib  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-VERSION = 1
+VERSION = 2
+# What each VERSION changed: 2 (#1222) reads candidate_pool_v2 beside v1 and
+# adds its theme_rising source as a group.
 DESIGN = "1069"
 HORIZONS = {"5": 5, "20": 20}
 MIN_DAYS = 60  # monthly_review.SCORECARD_MIN_DAYS
@@ -123,11 +127,12 @@ def _session(db: Path):
 
 
 def read_items(session, end: date | None) -> list[dict[str, Any]]:
-    """Every ``candidate_pool_v1`` row through ``end``, only the columns used."""
+    """Every pool row through ``end``, only the columns used: of each day and
+    phase the newest version stored (``app.candidate_pool.stored_run``'s)."""
 
     from sqlalchemy import select
 
-    from app.candidate_pool import CANDIDATE_POOL_VERSION
+    from app.candidate_pool import CANDIDATE_POOL_VERSIONS
     from app.models import CandidatePoolItem as Item
 
     query = select(
@@ -140,16 +145,29 @@ def read_items(session, end: date | None) -> list[dict[str, Any]]:
         Item.reject_reason,
         Item.source_count,
         Item.sources_json,
-    ).where(Item.version == CANDIDATE_POOL_VERSION)
+        Item.version,
+    ).where(Item.version.in_(CANDIDATE_POOL_VERSIONS))
     if end is not None:
         query = query.where(Item.trading_date <= end)
+    fetched = session.execute(query.order_by(Item.trading_date, Item.id)).all()
+    newest: dict[tuple[date, str], str] = {}
+    for row in fetched:
+        key = (row.trading_date, row.phase)
+        kept = newest.get(key)
+        if kept is None or CANDIDATE_POOL_VERSIONS.index(
+            row.version
+        ) < CANDIDATE_POOL_VERSIONS.index(kept):
+            newest[key] = row.version
     rows = []
-    for row in session.execute(query.order_by(Item.trading_date, Item.id)):
+    for row in fetched:
+        if newest[(row.trading_date, row.phase)] != row.version:
+            continue
         rows.append(
             {
                 "id": row.id,
                 "trading_date": row.trading_date,
                 "phase": row.phase,
+                "version": row.version,
                 "instrument_id": row.instrument_id,
                 "tier": row.tier,
                 "selected": bool(row.selected),
@@ -228,20 +246,13 @@ def ai_overall(session) -> dict[tuple[date, str], float | None]:
 
 
 def liquid_config(session, day: date) -> dict[str, Any] | None:
-    """The evening run's ``config_json`` of ``day`` (None: no evening run)."""
+    """The evening run's ``config_json`` of ``day`` (None: no evening run),
+    the version ``stored_run`` reads."""
 
-    from sqlalchemy import select
+    from app.candidate_pool import EVENING, stored_run
 
-    from app.candidate_pool import CANDIDATE_POOL_VERSION, EVENING
-    from app.models import CandidatePoolRun as Run
-
-    return session.scalar(
-        select(Run.config_json).where(
-            Run.trading_date == day,
-            Run.version == CANDIDATE_POOL_VERSION,
-            Run.phase == EVENING,
-        )
-    )
+    run = stored_run(session, day, EVENING)
+    return None if run is None else run.config_json
 
 
 def liquid_members(session, day: date) -> set[int] | None:
@@ -471,6 +482,15 @@ def only_source(items: list[dict[str, Any]]) -> dict[str, int]:
     return dict(out)
 
 
+def version_days(items: list[dict[str, Any]]) -> dict[str, int]:
+    """Pool version → the days T of it (listed, the groups pool them)."""
+
+    days: dict[str, set[date]] = defaultdict(set)
+    for item in items:
+        days[item["version"]].add(item["trading_date"])
+    return {version: len(days[version]) for version in sorted(days)}
+
+
 def build(db: Path, end: date | None) -> dict[str, Any]:
     from app.candidate_pool import SOURCES
 
@@ -499,6 +519,7 @@ def build(db: Path, end: date | None) -> dict[str, Any]:
         "range": [days[0].isoformat(), days[-1].isoformat()] if days else None,
         "end": end.isoformat() if end else None,
         "pool_days": len(days),
+        "version_days": version_days(items),
         "rows": len(items),
         "selected": sum(1 for item in items if item["selected"]),
         "rejected": dict(sorted(rejected.items())),
@@ -530,19 +551,26 @@ def markdown(result: dict[str, Any], command: str) -> str:
         "",
     ]
     if not result["range"]:
-        return "\n".join(lines + ["- 副本沒有 candidate_pool_v1 的池", ""]) + "\n"
+        return (
+            "\n".join(
+                lines + ["- 副本沒有候選池的 run（`candidate_pool_v1`／`v2`）", ""]
+            )
+            + "\n"
+        )
     rejected = "、".join(f"`{k}` {v}" for k, v in result["rejected"].items()) or "0"
     lines += [
         f"- 池的交易日 T：{result['range'][0]}～{result['range'][1]}，"
         f"{result['pool_days']} 天；入選 {result['selected']} 檔次，被上限擋掉 "
         f"{rejected}",
+        "- 池的版本（每天一個版本，各組合併計算）："
+        + "、".join(f"`{v}` {n} 天" for v, n in result["version_days"].items()),
         "- 判定：每日超額（組內可比股票的 open_hold 平均 − 同日母體平均，母體同 "
         f"`premarket_score_v1`），`forward_judge`，滿 {result['min_days']} 日才判；比較 "
         f"{result['comparisons']} 組（{len(result['sources'])} 個來源與另列的 "
         f"{result['comparisons'] // len(HORIZONS) - len(result['sources'])} 組 × "
         f"{len(HORIZONS)} 個期間）",
         "- " + CHANCE_NOTE.format(n=result["comparisons"]),
-        "- 進清單的只有 16 個來源；另列的組只放在本表",
+        f"- 進清單的只有 {len(result['sources'])} 個來源；另列的組只放在本表",
         "- " + LIQUID_NOTE,
         f"- 重現：`{command}`",
         "",

@@ -30,7 +30,7 @@
 
 | `pool_phase` | 什麼時候 | 內容 |
 | --- | --- | --- |
-| `morning` | 名單日的 [candidate_pool_v1](candidate_pool.md) 有晚上那輪，而且組輸入時早上那輪（08:20 preopen 寫）已寫好 | 晚上那輪入選的股票（依 `rank`），再接早上那輪入選的；`pool_sources` 是 `candidate_pool_items.sources_json` 每列的 `source`、`value`、`data_date`；`pool_item_id` 對回 `candidate_pool_items.id`；`pool` 另記 `version`、`evening_run_id`、`morning_run_id`、`cap`（兩輪合計） |
+| `morning` | 名單日的[候選池](candidate_pool.md)（當天有的最新版本，v1 或 v2）有晚上那輪，而且組輸入時早上那輪（08:20 preopen 寫）已寫好 | 晚上那輪入選的股票（依 `rank`），再接早上那輪入選的；`pool_sources` 是 `candidate_pool_items.sources_json` 每列的 `source`、`value`、`data_date`；`pool_item_id` 對回 `candidate_pool_items.id`；`pool` 另記 `version`、`evening_run_id`、`morning_run_id`、`cap`（兩輪合計） |
 | `evening` | 有晚上那輪，但組輸入時還沒有早上那輪（preopen 等 news 鎖時 08:21 可能還沒寫） | 只有晚上那輪入選的股票；`morning_run_id` 是 null。不等早上那輪、不延後 08:21（#1041 決定 [7188153160](https://github.com/YiCheng0608/stock-lab/issues/1041#issuecomment-7188153160)） |
 | `interim` | 名單日沒有晚上那輪（例如 #1020 部署前、daily 失敗），**退回**暫代池（決定 [7192367021](https://github.com/YiCheng0608/stock-lab/issues/1041#issuecomment-7192367021)） | `pool.fallback=no_candidate_pool_evening`；暫代池：依序收今日名單（`today_list#<名次>`）、名單日的規則訊號（`signals` 的 analysis 列，`conditional`／`active`，`rule_signal:<進場型態>:<狀態>`）、名單日的 H2 名單（`h2#<名次>`）、自選（`watchlist`）、隔夜新聞至少 2 則且最多的 12 檔（`overnight_news:<則數>`）；同一檔在多個來源時全部列在 `pool_sources`，取前 60 檔 |
 
@@ -85,7 +85,7 @@ JSON schema 釘在 `premarket_reading.OUTPUT_SCHEMA`（雜湊 `SCHEMA_SHA256`）
 三張表都只新增，不更新、不刪除；判讀只在當天早上有效，事後不能重做（模型已知道之後的走勢）。
 
 - **`premarket_ai_readings`**（判讀紀錄）：每次 run 一列，`session_date`＋`prompt_version`＋`role`＋`sequence` 唯一。欄位：`list_date`、`role`（`champion`／`shadow`）、`sequence`、`trigger`、`prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`（`sonnet`）、`llm_model`（CLI 回報的實際模型，例如 `claude-sonnet-5-5`）、`pool_phase`、`cutoff_at`（UTC）、`input_hash`、`input_json`、`status`（`done`／`failed`／`rejected`）、`reason`、`error`、`output_json`（模型的結構化輸出）、`checks_json`、`attempts`、`attempts_json`（每次呼叫的耗時、token、原因、raw 的 `raw_payload_id`）、`duration_ms`（各次呼叫合計）、`usage_json`（token 合計）、`ingestion_run_id`（`run_type=premarket_ai`）、`started_at`、`finished_at`。每次呼叫的提示與回應另存 raw（`source=premarket_ai`）。
-- **`premarket_ai_stocks`**（每檔判讀）：`done` 的判讀每檔一列：`reading_id`、`instrument_id`、`symbol`、`position`、`on_today_list`、`daily_candidate_id`、`pool_item_id`（讀 candidate_pool_v1 時對回 `candidate_pool_items.id`）、`pool_sources_json`、`levels_json`（今日名單的規則價位，其他是 null）、`action`、`reprice_rule_json`、`reasons_json`。
+- **`premarket_ai_stocks`**（每檔判讀）：`done` 的判讀每檔一列：`reading_id`、`instrument_id`、`symbol`、`position`、`on_today_list`、`daily_candidate_id`、`pool_item_id`（讀候選池時對回 `candidate_pool_items.id`）、`pool_sources_json`、`levels_json`（今日名單的規則價位，其他是 null）、`action`、`reprice_rule_json`、`reasons_json`。
 - **`premarket_ai_scores`**（對答案）：`reading_id`、`stock_id`、`scope`（`market`／`stock`／`overall`）、`subject`、`horizon`、`score_version`、`outcome_json`、`computed_at`；口徑與寫法見[對答案](#對答案)。
 - **重跑**：當天同一版本、同一角色已有 `done` 的列就不再呼叫（`skipped reason=already_done`），已存的列不變；只有 `failed`／`rejected` 時再判一次，另加下一個 `sequence`，前面的列不變。當天的判讀是 `done` 那列，沒有時是最新的一列（`app.premarket_ai.day_reading`）。
 - **shadow**（#1002 AC-3 D）：`premarket_reading.SHADOW_PROMPT_VERSION` 設了新版本時，同一次 run 在 champion 之後用**同一份輸入**再呼叫一次，另存 `role=shadow` 的列（同一個 `input_hash`）；champion 當天稍早已經 `done` 時，shadow 讀 champion 存下的那份輸入，不重組。shadow 只記錄，不送 Telegram。同時最多一個 shadow。
