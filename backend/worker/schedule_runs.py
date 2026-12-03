@@ -5,7 +5,8 @@ Every ``worker.cli daily`` invocation writes one ``schedule_runs`` row and one
 analyze -> evaluate -> candidates -> indicators -> mainstream -> h2_list ->
 theme_heat -> period_backfill -> x4_list -> plan_tracking -> strategy_levels ->
 action_tiers -> candidate_notes -> theme_discovery -> candidate_pool ->
-short_pool -> premarket_score).  catchup first collects recent official sessions that
+short_pool -> premarket_score -> ai_list_score -> ai_list_open_check ->
+ai_short_score).  catchup first collects recent official sessions that
 have no successful collect yet (the machine was off, or every
 trigger of that day failed); its outcome never blocks the target date.
 analyze, evaluate and candidates run only after a
@@ -102,6 +103,7 @@ DAILY_STEPS = (
     "premarket_score",
     "ai_list_score",
     "ai_list_open_check",
+    "ai_short_score",
 )
 # Steps after collect and the earlier steps each needs to have succeeded.
 STEP_REQUIRES = {
@@ -124,6 +126,7 @@ STEP_REQUIRES = {
     "premarket_score": (),
     "ai_list_score": (),
     "ai_list_open_check": (),
+    "ai_short_score": (),
     "period_backfill": (),
 }
 # Steps whose failure is kept on the step row only: the run stays success, so
@@ -147,6 +150,8 @@ STEP_REQUIRES = {
 # The AI list scores (#1147): the same, with worker.cli ai-list-score.
 # The AI list open checks (#1148): the page's 今日不適用 marks, which nothing
 # in the run reads; worker.cli ai-list-open-check --date writes a missing day.
+# The AI short list scores (#1233): as the AI list scores, with
+# worker.cli ai-short-score.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -157,6 +162,7 @@ NON_BLOCKING_STEPS = frozenset(
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
+        "ai_short_score",
         "strategy_levels",
         "action_tiers",
         "mainstream",
@@ -216,6 +222,8 @@ AI_LIST_SCORE_MODULE = "worker.ai_list_score"
 AI_LIST_SCORE_FUNCTION = "run_ai_list_score"
 AI_LIST_OPEN_CHECK_MODULE = "worker.ai_list_open_check"
 AI_LIST_OPEN_CHECK_FUNCTION = "run_ai_list_open_check"
+AI_SHORT_SCORE_MODULE = "worker.ai_short_score"
+AI_SHORT_SCORE_FUNCTION = "run_ai_short_score"
 THEME_HEAT_MODULE = "worker.theme_heat"
 THEME_HEAT_FUNCTION = "run_theme_heat"
 X4_LIST_MODULE = "worker.x4_list"
@@ -361,6 +369,11 @@ def _ai_list_score_step(target: date) -> dict[str, Any]:
 def _ai_list_open_check_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(AI_LIST_OPEN_CHECK_MODULE)
     return getattr(module, AI_LIST_OPEN_CHECK_FUNCTION)(target)
+
+
+def _ai_short_score_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(AI_SHORT_SCORE_MODULE)
+    return getattr(module, AI_SHORT_SCORE_FUNCTION)(target)
 
 
 def _theme_heat_step(target: date) -> dict[str, Any]:
@@ -978,6 +991,8 @@ def run_daily_job(
         ("ai_list_score", 20, lambda: _ai_list_score_step(target)),
         # The AI list open checks (#1148): on the day's bars alone.
         ("ai_list_open_check", 21, lambda: _ai_list_open_check_step(target)),
+        # The AI short list scores (#1233): on the day's bars alone, last.
+        ("ai_short_score", 22, lambda: _ai_short_score_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):
