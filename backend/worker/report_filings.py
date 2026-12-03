@@ -36,6 +36,8 @@ What is written (#1100 decision 7214693152):
   English versions) are counted and not written; a quarter left with no Chinese
   IFRSs row by that is ``old_layout`` and writes nothing.  A 資料細節說明 of no known
   kind fails the whole page.
+- A quarter both instruments of a transferred code have goes to both, the same
+  rows under each (#1175 decision 7362964141); one neither has is not guessed.
 - ``filing_date`` is the rule for a quarter's actual filing time.
 """
 
@@ -127,11 +129,27 @@ IFRS_KIND = re.compile(
     r"IFRSs(?P<english>英文版-)?(?P<statement>合併|個別|個體)財報"
     r"(?P<restated>\((?:第.次)?重編\))?"
 )
-# Written, never a filing date (decision 7214693152 point 3).
-SUPPLEMENTARY_KINDS = frozenset({"關係企業合併報表", "外國企業實際營運地之個體財報"})
-# Pre-IFRS: counted, never written.
+# Written, never a filing date (decision 7214693152 point 3).  The last three
+# follow a quarter's IFRSs statements: a translation, a re-upload in the IFRSs
+# years and an offshore banking unit's report (#1175 decision 7362964586).
+SUPPLEMENTARY_KINDS = frozenset(
+    {
+        "關係企業合併報表",
+        "外國企業實際營運地之個體財報",
+        "英文版-關係企業合併報表",
+        "母子公司合併報表重編",
+        "國際金融業務分行財報",
+    }
+)
+# Pre-IFRS: counted, never written (舊會計年制: #1175 decision 7362964586).
 OLD_KINDS = frozenset(
-    {"母公司財報", "母子公司合併報表", "英文版-母公司財報", "英文版-母子公司合併報表"}
+    {
+        "母公司財報",
+        "母子公司合併報表",
+        "英文版-母公司財報",
+        "英文版-母子公司合併報表",
+        "舊會計年制--母公司財報",
+    }
 )
 # The kinds of a quarter's actual filing date: the Chinese statements themselves,
 # no English version, no restatement, no supplementary report (decision
@@ -561,6 +579,10 @@ def _row(target: Target, cells: list[str]) -> FilingRow:
         correction = html.unescape(link.group(1))
     elif texts[10] == "無":
         correction = "無"
+    elif texts[10] == "" and kind in SUPPLEMENTARY_KINDS:
+        # 5876 上海商銀's 國際金融業務分行財報 rows (113Q4, 114Q4) leave the cell
+        # blank, the only blank ones of #1100's pages: kept blank (#1175).
+        correction = ""
     else:
         raise LayoutError(f"{label}: 財務報告更(補)正 {texts[10]!r}")
     return FilingRow(
@@ -924,15 +946,20 @@ def _taipei_day(moment: datetime) -> date:
 
 def _assign(
     quarter: int, instruments: list[TargetInstrument]
-) -> TargetInstrument | None:
-    """The instrument a quarter's rows belong to: the one with that quarter, else the only one."""
+) -> list[TargetInstrument]:
+    """The instruments a quarter's rows belong to; empty when it cannot tell.
+
+    Every instrument with that quarter, else the only one.  The two instruments
+    of a transfer that both have the quarter both get it: the same company and
+    the same upload (#1175 decision 7362964141).
+    """
 
     having = [item for item in instruments if quarter in item.quarters]
-    if len(having) == 1:
-        return having[0]
-    if not having and len(instruments) == 1:
-        return instruments[0]
-    return None
+    if having:
+        return having
+    if len(instruments) == 1:
+        return list(instruments)
+    return []
 
 
 def write_target(
@@ -988,20 +1015,21 @@ def write_target(
         # Every instrument of the code decides whose quarter it is; one whose name
         # does not match is listed in name_mismatch and gets nothing, and its
         # quarters never move to the other instrument (PR #1104 review 1).
-        owner = _assign(quarter, instruments)
-        if owner is None:
+        owners = _assign(quarter, instruments)
+        if not owners:
             counts.unassigned_rows += len(kept)
             counts.lists["unassigned"].append(f"{target.key}Q{quarter}")
             continue
-        if owner not in matched:
-            continue
-        for row in kept:
-            counts.rows += 1
-            if run is None:
+        for owner in owners:
+            if owner not in matched:
                 continue
-            if raw is None:
-                raw = _raw_row(db, run, target, data, fetched_at)
-            _upsert(db, owner.id, row, raw, fetched_at, counts)
+            for row in kept:
+                counts.rows += 1
+                if run is None:
+                    continue
+                if raw is None:
+                    raw = _raw_row(db, run, target, data, fetched_at)
+                _upsert(db, owner.id, row, raw, fetched_at, counts)
 
 
 def _upsert(

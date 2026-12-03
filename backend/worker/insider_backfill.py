@@ -40,6 +40,18 @@ report, or of the filing), the report's board first and the other one next (a
 company that moved board that month is listed in the new one's report); a code
 without one is counted (``unmatched``), never created.
 
+A name starting with digits runs into its code in a report's first cell
+("6741" then "91…" reads ``674191``, #1191).  A 6-digit code is read as its first
+4 digits only when all of these hold (``split_code``), and the row is counted
+(``code_split_rows``); otherwise it stays ``unmatched``, nothing guessed:
+
+- the 6 digits are no instrument of the research DB;
+- the first 4 are an instrument with a bar in the month that no other row of the
+  same report has;
+- the last 2 digits and the name begin as that instrument's name does
+  (``same_name_start``: NFKC, no whitespace, upper case, the first
+  ``NAME_PREFIX`` characters, at least 2).
+
 Requests: at least ``REQUEST_INTERVAL_SECONDS`` apart on a host; none between
 ``QUIET_START`` and ``QUIET_END`` Taipei nor within ``EVEN_HOUR_MARGIN`` of an
 even hour (the run waits); ``ABORT_AFTER_FAILURES`` failed requests in a row to
@@ -53,6 +65,7 @@ import base64
 import html as html_lib
 import re
 import time
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -445,8 +458,8 @@ def _repair_cut_names(table: str) -> tuple[str, int]:
 
 
 def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
-    """{encoding, data_as_of, rows: {code: values}, names_replaced, repaired_rows}
-    of a siis file."""
+    """{encoding, data_as_of, rows: {code: values}, six_digit_rests: {code: the
+    cell after it}, names_replaced, repaired_rows} of a siis file."""
 
     text, encoding = decode_siis(content)
     text = re.sub(r"<script\b.*?</script>", "", text, flags=re.S | re.I)
@@ -480,6 +493,7 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
     ):
         raise LayoutError("unknown columns")
     parsed: dict[str, dict[str, Any]] = {}
+    rests: dict[str, str] = {}
     replaced = 0
     for cells in rows[2:]:
         if len(cells) != len(columns) + 1:
@@ -493,6 +507,9 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
             raise LayoutError(f"code {code} is listed twice")
         if "\ufffd" in first:
             replaced += 1
+        if len(code) == 6:
+            # The rest of the cell, for a name that starts with digits (#1191).
+            rests[code] = match.group(2) or ""
         parsed[code] = {
             name: read(cell_text(cell))
             for (name, read), cell in zip(columns, cells[1:])
@@ -503,6 +520,7 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
         "encoding": encoding,
         "data_as_of": data_as_of,
         "rows": parsed,
+        "six_digit_rests": rests,
         "names_replaced": replaced,
         "repaired_rows": repaired,
     }
@@ -704,6 +722,50 @@ def match_code(
     return other, other is not None
 
 
+NAME_PREFIX = 4
+
+
+def _name_start(text: str) -> str:
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text or "")).upper()
+
+
+def same_name_start(cell_rest: str, name: str) -> bool:
+    """The report's name (the cell after the code) begins as the instrument's:
+    the first ``NAME_PREFIX`` characters (fewer when a name is shorter, never
+    fewer than 2) after ``_name_start``."""
+
+    left, right = _name_start(cell_rest), _name_start(name)
+    length = min(len(left), len(right), NAME_PREFIX)
+    return length >= 2 and left[:length] == right[:length]
+
+
+def split_code(
+    db: Session,
+    barred: dict[tuple[str, str], int],
+    market: str,
+    code: str,
+    rest: str,
+    listed: dict[str, Any],
+) -> str | None:
+    """The 4-digit code of a 6-digit one whose name starts with digits (#1191),
+    or None (the row stays ``unmatched``).  ``listed``: the report's codes."""
+
+    if len(code) != 6:
+        return None
+    if db.scalar(select(Instrument.id).where(Instrument.symbol == code).limit(1)):
+        return None
+    short = code[:4]
+    if short in listed:
+        return None
+    instrument_id, _ = match_code(barred, market, short)
+    if instrument_id is None:
+        return None
+    instrument = db.get(Instrument, instrument_id)
+    if instrument is None or not same_name_start(code[4:] + rest, instrument.name):
+        return None
+    return short
+
+
 def _unit_run(
     db: Session, feed: str, market: str, period: date, *, create: bool
 ) -> IngestionRun | None:
@@ -770,9 +832,16 @@ def write_monthly(
     wanted: dict[int, dict[str, Any]] = {}
     unmatched: list[str] = []
     duplicate: list[str] = []
+    split: list[str] = []
     cross = 0
+    rests = parsed.get("six_digit_rests", {})
     for code, values in parsed["rows"].items():
         instrument_id, crossed = match_code(barred, market, code)
+        short = None
+        if instrument_id is None and code in rests:
+            short = split_code(db, barred, market, code, rests[code], parsed["rows"])
+            if short is not None:
+                instrument_id, crossed = match_code(barred, market, short)
         if instrument_id is None:
             unmatched.append(code)
             continue
@@ -780,6 +849,8 @@ def write_monthly(
             # The other board's report already has this company this month.
             duplicate.append(code)
             continue
+        if short is not None:
+            split.append(short)
         cross += crossed
         wanted[instrument_id] = {
             **values,
@@ -801,6 +872,8 @@ def write_monthly(
         "cross_market": cross,
         "duplicate": len(duplicate),
         "duplicate_codes": sorted(duplicate)[:MAX_LISTED],
+        "code_split_rows": len(split),
+        "code_split_codes": sorted(split)[:MAX_LISTED],
         "encoding": parsed["encoding"],
         "data_as_of": parsed["data_as_of"].isoformat(),
         "names_replaced": parsed["names_replaced"],
@@ -920,6 +993,7 @@ def _empty_counts() -> dict[str, Any]:
         "unmatched": 0,
         "cross_market": 0,
         "duplicate": 0,
+        "code_split_rows": 0,
         "placeholder_rows": 0,
         "repaired_rows": 0,
         "no_transfer": 0,
@@ -1117,6 +1191,7 @@ def backfill(
                     "unmatched",
                     "cross_market",
                     "duplicate",
+                    "code_split_rows",
                     "placeholder_rows",
                     "repaired_rows",
                 ):
