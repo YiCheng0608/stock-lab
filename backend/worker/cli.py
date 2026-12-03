@@ -538,7 +538,7 @@ def main() -> None:
         ),
         (
             "short-pool",
-            "短線池 short_pool_v1（docs/spec/short_pool.md；daily 的 short_pool 步驟與 preopen 的早上那輪；寫了不改，#1229）",
+            "短線池（版本見 docs/spec/short_pool.md；daily 的 short_pool 步驟與 preopen 的早上那輪；寫了不改，#1229）",
         ),
     ):
         pool_parser = subparsers.add_parser(pool_command, help=pool_help)

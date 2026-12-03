@@ -9,7 +9,7 @@
 
 | 輪 | `phase` | 誰跑、何時 | 內容 |
 | --- | --- | --- | --- |
-| 晚上 | `evening` | daily 最後一步 `candidate_pool`（在 theme_discovery 之後，讀當天的分群、熱度、名單與今日名單） | 全部來源的聯集，上限 40（`evening_cap`） |
+| 晚上 | `evening` | daily 的 `candidate_pool` 步驟（在 theme_discovery 之後、short_pool 之前，讀當天的分群、熱度、名單與今日名單） | 全部來源的聯集，上限 40（`evening_cap`） |
 | 早上 | `morning` | 08:20 的 `preopen` job，寫完開盤前檢查之後 | 只補晚上 `computed_at` 之後收進來的新聞點到、晚上沒選入的股票，上限 10（`morning_cap`） |
 
 - `trading_date` 兩輪都是晚上那輪的資料日 T（早上那輪是 T 的下一個交易日 08:20 跑的，但存在 T 底下）。

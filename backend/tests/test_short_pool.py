@@ -384,6 +384,23 @@ def test_the_morning_adds_the_universes_stocks_named_after_the_evening(short):
     assert run.config_json["version"] == SHORT_POOL_VERSION
 
 
+def test_the_morning_counts_the_evening_toward_the_theme_cap(short):
+    """Theme A has 2 selected in the short evening (A1, A2; theme cap 2): A3,
+    in the universe and left out in the evening, is named by the morning's
+    news and held by the theme cap (decision 7388548195 point 1)."""
+
+    with short() as db:
+        w = build_short(db)
+        short_pool.compute_evening(db, T)
+        w.news(["A3"], collected=_utc(T, 22), title="七")
+        db.commit()
+        run, written = compute_short_morning(db, T, CHECKED)
+        items = _short_items(db, MORNING)
+    assert written and set(items) == {"A3"}
+    assert (items["A3"].selected, items["A3"].reject_reason) == (False, THEME_CAP)
+    assert run.selected_count == 0 and run.summary_json["rejected"] == {THEME_CAP: 1}
+
+
 # --- the daily step, preopen's runner and the CLI ----------------------------------
 
 

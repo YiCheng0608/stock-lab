@@ -966,8 +966,8 @@ def run_daily_job(
         # The clusters and theme candidates (#1018): on the bars alone; last,
         # so its LLM calls never delay the notes.
         ("theme_discovery", 16, lambda: _theme_discovery_step(target)),
-        # The candidate pool (#1020): last, as it reads the day's clusters,
-        # heat, lists and today list; the morning run is preopen's.
+        # The candidate pool (#1020): after theme_discovery, as it reads the
+        # day's clusters, heat, lists and today list; the morning run is preopen's.
         ("candidate_pool", 17, lambda: _candidate_pool_step(target)),
         # The short pool (#1229): after the candidate pool, on the day's heat,
         # bars and chips; the morning run is preopen's.

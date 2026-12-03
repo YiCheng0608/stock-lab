@@ -754,10 +754,28 @@ def test_a_failing_morning_pool_keeps_the_checks_result(run_env, monkeypatch):
 
 
 @linux_only
+def test_a_failing_short_morning_pool_keeps_the_checks_result(run_env, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("short crash")
+
+    monkeypatch.setattr("worker.candidate_pool.run_short_morning_pool", broken)
+    assert _check(run_env) == 0
+    log = _log(run_env)
+    assert (
+        "--- short_pool phase=morning status=failed error=RuntimeError:_short_crash"
+        in log
+    )
+    assert "--- candidate_pool phase=morning status=skipped" in log
+    assert "--- result status=checked list_date=2026-09-04" in log
+    assert len(_rows(run_env.db)) == 2
+
+
+@linux_only
 def test_a_skipped_check_runs_no_morning_pool(run_env):
     assert _check(run_env) == 0
     assert _check(run_env, at="09:00") == 0
     assert _log(run_env).count("--- candidate_pool") == 1
+    assert _log(run_env).count("--- short_pool") == 1
 
 
 def test_the_command_needs_a_real_date_and_time():

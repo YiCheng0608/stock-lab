@@ -1,6 +1,6 @@
 """Write the 候選池 of a day (Issue #1020): the evening and the morning run.
 
-- **Evening**: the daily's ``candidate_pool`` step (last, after
+- **Evening**: the daily's ``candidate_pool`` step (after
   ``theme_discovery``, whose clusters it reads) calls ``run_candidate_pool``.
   A failure is a warning: one ``warning:`` line on stderr and a ``failed``
   result the daily keeps on the step row only
