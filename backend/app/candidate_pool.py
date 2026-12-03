@@ -282,6 +282,7 @@ def select_entries(
 
     counts = Counter() if theme_counts is None else Counter(theme_counts)
     ordered = sorted(entries, key=Entry.sort_key)
+    position = {id(entry): k for k, entry in enumerate(ordered)}
     by_tier: dict[int, list[Entry]] = {}
     for entry in ordered:
         entry.rank = None
@@ -342,7 +343,7 @@ def select_entries(
     middle += walk(by_tier.get(4, []), shared - middle, held4)
     tier4_returned = give_back(held3, shared - middle)
     walk(by_tier.get(ORDERLESS_TIER, []), unlimited, [])
-    held = sorted(held3 + held4, key=ordered.index)
+    held = sorted(held3 + held4, key=lambda entry: position[id(entry)])
     returned = give_back(held, unlimited)
     rank = 0
     for entry in ordered:

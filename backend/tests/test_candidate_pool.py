@@ -1146,6 +1146,75 @@ def test_the_floor_does_not_push_out_tiers_one_and_two():
     assert _reasons(ordered) == {5: CAP, 6: CAP, 7: CAP}
 
 
+# Review 1226 必修 2: the edges, hand-counted.
+
+
+def test_tiers_one_and_two_between_cap_less_reserve_and_cap_leave_no_shared_slot():
+    # Cap 6, 3 kept: tiers 1-2 use 4 (more than 6 − 3, less than 6), so
+    # tiers 3-4 share max(0, 6 − 3 − 4) = 0 and are held; tier 5 gets the 2
+    # left (fewer than the 3 kept): 7, 8; 9 is past the cap.
+    entries = [
+        *(_entry(k, ["watchlist"]) for k in (1, 2, 3, 4)),
+        _entry(5, ["hot_theme"], order=10),
+        _entry(6, ["h2"], order=1),
+        *(_entry(7 + k, ["news"], move=0.3 - 0.1 * k) for k in range(3)),
+    ]
+    stats = {}
+    ordered = select_entries(
+        entries, cap=6, theme_cap=4, reserve=3, tier4_reserve=0, stats=stats
+    )
+    assert [e for e, _r in _picked(ordered)] == [1, 2, 3, 4, 7, 8]
+    assert _reasons(ordered) == {5: CAP, 6: CAP, 9: CAP}
+    assert (stats["tier_3_4_limit"], stats["returned"]) == (0, 0)
+
+
+def test_a_floor_larger_than_the_shared_slots_gives_tier_four_all_of_them():
+    # Cap 8, 2 kept: tiers 3-4 share 6; the floor 7 > 6 leaves tier 3
+    # max(0, 6 − 7) = 0.  Tier 4 takes all 6 (11-16), tier 5 21, 22; tier 3's
+    # 1-3 stay held.
+    entries = [
+        *(_entry(k, ["hot_theme"], order=10 + k) for k in (1, 2, 3)),
+        *(_entry(11 + k, ["x4"], order=1 + k) for k in range(6)),
+        *(_entry(21 + k, ["news"], move=0.3 - 0.1 * k) for k in range(2)),
+    ]
+    stats = {}
+    ordered = select_entries(
+        entries, cap=8, theme_cap=4, reserve=2, tier4_reserve=7, stats=stats
+    )
+    assert [e for e, _r in _picked(ordered)] == [11, 12, 13, 14, 15, 16, 21, 22]
+    assert _reasons(ordered) == {1: CAP, 2: CAP, 3: CAP}
+    assert (stats["tier_3_4_limit"], stats["tier_3_limit"]) == (6, 0)
+
+
+def test_a_floor_without_a_market_reserve():
+    # Cap 5, nothing kept for tier 5, floor 2: tiers 3-4 share 5, tier 3 may
+    # use 3 (1-3), tier 4 2 (11, 12); 4, 5, 13 and tier 5's 21 are cap.
+    entries = [
+        *(_entry(k, ["hot_theme"], order=10 + k) for k in range(1, 6)),
+        *(_entry(11 + k, ["h2"], order=1 + k) for k in range(3)),
+        _entry(21, ["news"], move=0.5),
+    ]
+    ordered = select_entries(entries, cap=5, theme_cap=4, reserve=0, tier4_reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3), (11, 4), (12, 5)]
+    assert _reasons(ordered) == {4: CAP, 5: CAP, 13: CAP, 21: CAP}
+
+
+def test_a_new_evening_run_and_its_items_are_v2(factory):
+    with factory() as db:
+        build(db)
+        run, written = compute_evening(db, T, CONFIG)
+        versions = set(
+            db.scalars(
+                select(CandidatePoolItem.version).where(
+                    CandidatePoolItem.run_id == run.id
+                )
+            )
+        )
+    assert written and run.version == "candidate_pool_v2"
+    assert run.config_json["version"] == "candidate_pool_v2"
+    assert versions == {"candidate_pool_v2"}
+
+
 def test_the_evening_reads_the_reserve_and_records_it(factory):
     config = PoolConfig(
         **{**CONFIG.__dict__, "evening_cap": 8, "market_reserve": 4, "tier4_reserve": 0}
