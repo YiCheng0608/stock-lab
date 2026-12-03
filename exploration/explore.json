@@ -1,0 +1,61 @@
+{
+  "tool": "round28_al1_research",
+  "version": 1,
+  "design": "1193",
+  "registration_commit": "2afdca02",
+  "segment": "exploration",
+  "round": 28,
+  "round_size": 2,
+  "cumulative": 79,
+  "validation_min_t": 3.417,
+  "definitions_sha256": "a34ed3093b2572b2923531d92c27eb743a1a20ed855517b4ab4232828fa3190c",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "45beeadd0d9e51bf30b6e3b23d4f9c5cb3a065cc",
+  "command": "python tools/research/round28_al1_research.py --db /research/stock.db --segment exploration --hypotheses AL1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-03T11:28:56.280462+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "AL1"
+  ],
+  "hypotheses": {
+    "AL1": {
+      "engine": "events",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 3581,
+      "taiex_excess": {
+        "days": 3581,
+        "mean": -0.0002777634361910257,
+        "annual": -0.06999638592013849,
+        "t": -1.3953340688601403
+      },
+      "excess": {
+        "days": 3581,
+        "mean": 8.175340021680967e-05,
+        "annual": 0.020601856854636037,
+        "t": 1.0665192894346096
+      },
+      "absolute_mean": -2.946814260088869e-05,
+      "prerequisites": {
+        "days": 3581,
+        "min_days": 500,
+        "delisted": 189,
+        "ok": true
+      },
+      "windows": 57,
+      "skipped": 0,
+      "names": 3.6315789473684212,
+      "invested": 0.08405473331471656,
+      "unsold_share": 0.0
+    }
+  },
+  "elapsed_seconds": 545.6243325329851,
+  "peak_memory_gb": 1.4093017578125
+}
