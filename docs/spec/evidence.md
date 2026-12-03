@@ -1562,6 +1562,13 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - `AJ1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每天的名單」（依年）、「和 X5 的重疊」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的依年表）、`tables.json`（另有每天的 `days`）、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `foreign_pct`）、`trades.csv`。
   - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1126](https://github.com/YiCheng0608/stock-lab/issues/1126) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- **`--coverage-only` 實測**（2026-12-03 台北 20:26～20:36，研究 DB 日線截止 2026-11-13、alembic `0054_ai_list_plans`，master `b535491a`；[#1126 AC-4 回報 7378604039](https://github.com/YiCheng0608/stock-lab/issues/1126#issuecomment-7378604039)）：
+  - 命令：上面的跑法（`--coverage-only --out /out/coverage`），容器 `research-1126-coverage`，exit 0。
+  - 耗時：工具計 564 秒（容器 568 秒）；載入 523 秒，其中 panel 489 秒、`foreign_holdings_daily` 33 秒。排序與覆蓋 41.7 秒（每個訊號日 14.1 毫秒），特徵是 `foreign_pct` 8.5 秒、`listed` 0.2 秒、`x5_order` 16.1 秒。峰值記憶體 1.44 GB，日線 4,989,543 根。
+  - 探索段估計：約 11～15 分鐘，峰值 2 GB 以下（同一份載入與排序，加 AJ1 與母體兩次 60 份子帳戶的模擬）。
+  - 覆蓋：訊號日 2007-12-28～2019-12-31，共 2,966 天。缺值 0：沒有列 0、NULL 0，下市、轉板股也是 0。每天的名單 20 檔、全部有值；單日最少有值檔數 288（2012）。2009-04-30／05-04 上市改版前後沒有斷點。
+  - 沒用到的列：另一個市場的 0；那天沒有日線的 75,835（其中 75,114 是日線排除清單不讀的上櫃 2007-05-10～11-30）；不在 panel 的 126,935（其中 124,922 是 ETF）。
+  - 名單：上櫃占名單 0.6%～16.6%。`91` 開頭只有 2010 年 10 檔次。**KY 占名單偏高**：2011 5.8%、2012 15.4%，2013～2019 是 30～40%（2016 最高 40.4%）。照登記段 AJ1 第 6 點不排除、只列出，探索段照登記跑、不改定義（[#1126 決定 7378668354](https://github.com/YiCheng0608/stock-lab/issues/1126#issuecomment-7378668354)）。可能的原因是 KY 是外國發行人，持股比率的口徑天生偏高（推測，未查證）。
 - 文件與程式用同一套說法：AJ1 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round26_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round26_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round26_research` 的版本**：`round26_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AJ1 的定義；表、`foreign_held_pct` 欄與 `trading_date`、兩個 `source`（`twse_mi_qfiis`、`tpex_insti_qfii`）、只讀 T 日和日線同市場的那一列、不往前沿用、缺值的兩種原因（沒有列、NULL）、持有 0 股照值排序；大者先、N 20、K 60、T+1 開盤買、`sha256("<T>:<instrument_id>")`、起日（上櫃 2007-12-03 起第 20 個交易日）；帳戶（`portfolio_research` 的版本，以及用同一個引擎的 X4 所在的 `explore_research` 的版本與雜湊；`portfolio_research` 沒有自己的定義雜湊）；另列用的 `delisted`／`transferred`、KY 與 `91` 開頭的判法、X5 的定義（`explore_research` 第 2 版的 `HYPOTHESES["X5"]`、版本與雜湊）、重疊的比例（`round10_research` 的版本與雜湊）；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
