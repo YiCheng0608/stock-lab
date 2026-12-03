@@ -600,6 +600,7 @@ def _listed(
 
     at = _utc(execution, 8, 22)
     reading = AiListReading(
+        list_kind="hold",
         session_date=execution,
         list_date=list_date,
         role="champion",
@@ -636,6 +637,7 @@ def _listed(
         stock = _instrument(db, symbol, levels["name"])
         shown = (displays or {}).get(symbol, _display(levels, until))
         pick = AiListPick(
+            list_kind="hold",
             reading_id=reading.id,
             session_date=execution,
             prompt_version=PROMPT_VERSION,

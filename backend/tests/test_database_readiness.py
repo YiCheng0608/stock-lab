@@ -72,8 +72,8 @@ def markers(path, alembic, fallback):
 
 
 def test_current_head_and_fallback_count_in_memory():
-    assert len(readiness.REVISIONS) == 54
-    assert readiness.REVISIONS[-1] == "0054_ai_list_plans"
+    assert len(readiness.REVISIONS) == 55
+    assert readiness.REVISIONS[-1] == "0055_ai_list_kind"
     with sqlite3.connect(":memory:") as connection:
         connection.execute("CREATE TABLE alembic_version (version_num TEXT)")
         connection.execute(
@@ -158,10 +158,10 @@ def test_operations_doc_names_the_code_head():
     ]
 
 
-def test_head_0054_is_ready_but_a_0052_database_is_not(ready_db):
+def test_head_0055_is_ready_but_a_0054_database_is_not(ready_db):
     assert readiness.REVISIONS[-2:] == (
-        "0052_index_constituent_changes",
         "0054_ai_list_plans",
+        "0055_ai_list_kind",
     )
     markers(ready_db, [readiness.REVISIONS[-1]], None)
     check_unchanged(ready_db)

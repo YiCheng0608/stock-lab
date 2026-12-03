@@ -1,21 +1,23 @@
-<!-- owns: ai_list_v1、AI 名單的輸入價位事實、AI 名單的核對、AI 名單紀錄表、AI 名單的顯示、AI 名單的開盤後檢查、ai_list_score_v1 -->
-# AI 名單 ai_list_v1
+<!-- owns: ai_hold_v1、ai_list_v1、list_kind、AI 名單的輸入價位事實、AI 名單的核對、AI 名單紀錄表、AI 名單的顯示、AI 名單的開盤後檢查、ai_list_score_v1 -->
+# AI 名單（持有版 ai_hold_v1）
 
-AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單（最多 10 檔、排名次），每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。名單與價位是 **AI 推論，未經驗證**，不是下單指示；價位由 AI 給、程式核對。本規格寫產出與存檔（[#1145](https://github.com/YiCheng0608/stock-lab/issues/1145)）、頁面與 Telegram 的[顯示](#顯示)（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）、[開盤後檢查](#開盤後檢查)與盤中通知、加入追蹤（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）與[對答案](#對答案)（[#1147](https://github.com/YiCheng0608/stock-lab/issues/1147)）；母單 [#1144](https://github.com/YiCheng0608/stock-lab/issues/1144)。依據：[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142) 的評估（[1/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235660250) 名單怎麼產生、[2/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235671507) 價位與核對、[3/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235688997) 存法、[4/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235713717) 架構），#1 決定 [7235996430](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235996430)（全部選建議的 A）。
+AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單（最多 10 檔、排名次），每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。
 
-程式：job `backend/worker/ai_list.py`、輸入 `backend/worker/ai_list_input.py`、呼叫與核對 `backend/worker/ai_list_reading.py`、提示詞 `backend/worker/prompts/ai_list_v1.md`；排程與日誌見 [SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve)，看門狗見 [WATCHDOG](../ops/WATCHDOG.md)。和 [早盤 AI 判讀 premarket_v1](premarket_ai.md) 並存：兩者 08:21 同時起跑、各自的呼叫、鎖、上限與表，`premarket_v1` 照跑、照存、照對答案。
+**版本**：現行是持有版 `ai_hold_v1`（[#1230](https://github.com/YiCheng0608/stock-lab/issues/1230)，母單 [#1223](https://github.com/YiCheng0608/stock-lab/issues/1223) 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q1、Q7、Q9 A；#1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 2 點）：看約 20 個交易日，綜合趨勢、營收與獲利、族群題材、名單名次與籌碼。部署那天的 08:21 起只跑 `ai_hold_v1`，`ai_list_v1`（[#1145](https://github.com/YiCheng0608/stock-lab/issues/1145)）同一天停止產出；已存的 `ai_list_v1` 列與對答案照留，兩版都是 `list_kind=hold`（[紀錄](#紀錄)）。下面寫 `ai_hold_v1`，`ai_list_v1` 不同的地方逐項標出。短線名單（`list_kind=short`）由 [#1231](https://github.com/YiCheng0608/stock-lab/issues/1231) 另做。名單與價位是 **AI 推論，未經驗證**，不是下單指示；價位由 AI 給、程式核對。本規格寫產出與存檔（[#1145](https://github.com/YiCheng0608/stock-lab/issues/1145)）、頁面與 Telegram 的[顯示](#顯示)（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）、[開盤後檢查](#開盤後檢查)與盤中通知、加入追蹤（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)）與[對答案](#對答案)（[#1147](https://github.com/YiCheng0608/stock-lab/issues/1147)）；母單 [#1144](https://github.com/YiCheng0608/stock-lab/issues/1144)。依據：[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142) 的評估（[1/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235660250) 名單怎麼產生、[2/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235671507) 價位與核對、[3/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235688997) 存法、[4/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235713717) 架構），#1 決定 [7235996430](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235996430)（全部選建議的 A）。
+
+程式：job `backend/worker/ai_list.py`、輸入 `backend/worker/ai_list_input.py`、呼叫與核對 `backend/worker/ai_list_reading.py`（各版本的代碼表、倍數與漲跌停規則在 `PROFILES`）、提示詞 `backend/worker/prompts/ai_hold_v1.md`（`ai_list_v1.md` 留著，對照舊列）；排程與日誌見 [SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve)，看門狗見 [WATCHDOG](../ops/WATCHDOG.md)。和 [早盤 AI 判讀 premarket_v1](premarket_ai.md) 並存：兩者 08:21 同時起跑、各自的呼叫、鎖、上限與表，`premarket_v1` 照跑、照存、照對答案。
 
 ## 輸入
 
 - **快照**：與 `premarket_v1` 同一份（`premarket_input.build`，[輸入快照](premarket_ai.md#輸入快照)）：截止 D 08:15 的隔夜新聞與截止前的 AI 判讀、美股四檔、台指期一般時段與夜盤、加權指數，以及候選池每檔的進池來源、價量、籌碼、產業題材與個股新聞；背景規則名單（名單日的今日名單）上的股票另附規則價位 `strategy_levels`。只從候選池挑（#1 [7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)：不從池外補股）。
 - **上一份 AI 名單**：不給（2/4 Q2-1 A）：每天獨立判讀。
-- **價位事實** `level_facts`（`ai_list_facts_v1`，每檔一份，`level_facts_version` 記在快照最上層）：只用名單日 T 以前的日 K，D 當天的資料都不用。
+- **價位事實** `level_facts`（`ai_list_facts_v2`，每檔一份，`level_facts_version` 記在快照最上層）：只用名單日 T 以前的日 K，D 當天的資料都不用。`ai_list_facts_v2` 是 `ai_list_facts_v1`（`ai_list_v1` 用的，不改）加上 240 日高低點，取 T 與之前 240 根。
 
 | 欄位 | 算法 |
 | --- | --- |
 | `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
 | `ma5`、`ma10`、`ma20`、`ma60` | 收盤的簡單平均，兩位小數 |
-| `high_20`、`low_20`、`high_60`、`low_60` | `{price, date}`：窗口內最高價（沒有時用收盤）、最低價，同值取最近的一根 |
+| `high_20`、`low_20`、`high_60`、`low_60`、`high_240`、`low_240` | `{price, date}`：窗口內最高價（沒有時用收盤）、最低價，同值取最近的一根；`high_240`、`low_240` 只有 v2 |
 | `atr14` | 14 根真實波幅 max(H−L, \|H−前收\|, \|L−前收\|) 的簡單平均，三位小數 |
 | `volume_node_60` | `{low, high, share, window}`：60 根的最低到最高切 20 格，每根的量放在 (H+L+C)/3 那一格，取量最多的那格 |
 | `limit_up`、`limit_down` | `app.strategies.levels.price_limits`：T 收盤 ±10%，依 D 的升降單位取整；ETF 是 null |
@@ -24,21 +26,38 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 根數不夠的欄位是 null；T 沒有日線的股票是 `{"status": "missing"}`，不能挑。
 
+### 持有判讀的輸入
+
+`ai_hold_v1` 才有（`ai_list_input.add_hold_inputs`，#1223 評估 [2/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386527777) 第 3 節）；都只用 T 以前已知的資料，缺的留空並標出，不補。
+
+| 欄位 | 內容 |
+| --- | --- |
+| `revenue` | `{months, source}`：`monthly_revenues` 公布日 ≤ T 的最近 3 個月，新的在前，每月 `{month, yoy_pct, announced}`（年增，單位 %，兩位小數）；沒有是 `{"status": "missing"}` |
+| `fundamental` | `fundamental_snapshots` 公布日 ≤ T 的最近一季：`period_end`、`fiscal_period`、`eps`、`roe`、`announced`、`source`；沒有是 `missing`。ROE 沒有值時是 null（2026-12-03 正式 DB 的 29,008 列都沒有 ROE） |
+| `ranks` | `{mainstream, h2, x4}`：T 的主流族群名單（`mainstream_items`，`mainstream_v1`）、H2、X4（`strategy_list_items`，同一天最新的 run）的名次；不在名單上或那份名單 T 沒有是 null |
+| `chips_20d` | 最近 20 個籌碼日的外資、投信、自營商淨買（張）與三者合計 `institutional_net_lots_20d`，`as_of`、`days`（不到 20 天時是實際天數）、`source`；沒有籌碼列是 `missing` |
+| `theme_heat` | 該檔所屬題材在 T 的 `theme_heat_scores`（`theme_heat_v1`）有名次的，每個 `{group_id, rank, heat}`，依名次排；沒有是空陣列 |
+
+快照最上層另加：
+
+- `hold_lists`：主流族群、H2、X4、題材熱度那份名單 T 有沒有（`status` 是 `available`，或 `no_list`／`no_heat_run`），有時記版本、日期與檔數。
+- `input_gaps`：輸入沒給的資料，每條 `{item, text}`：本益比淨值比殖利率與季報的資產負債現金流（正式 DB 無資料）、個股 ADR 與借券（未收集；#1223 Q5 A、Q6 A）一定有；候選池沒有一檔有 ROE 時加 `roe`；`hold_lists` 不是 `available` 的那份也加一條。
+
 ## 輸出
 
-提示詞 `ai_list_v1`，schema `ai_list_reading.OUTPUT_SCHEMA`（以 `--json-schema` 傳給 CLI，程式再驗一次）：
+提示詞 `ai_hold_v1`，schema `ai_list_reading.HOLD_OUTPUT_SCHEMA`（`ai_list_v1` 是 `OUTPUT_SCHEMA`；以 `--json-schema` 傳給 CLI，程式再驗一次）。兩版只差 `picks[].method` 的代碼表：
 
 - `market`：`stance`（`bullish`／`bearish`／`neutral`）、`confidence`（`high`／`medium`／`low`）、`method.basis`（1～5 個，依重要性排、不重複：`us`、`tx_night`、`tx_day`、`news`、`taiex`）、`reasons`（2～4 條）。
 - `sectors`：同 `premarket_v1`。
 - `picks`：最多 10 檔，每檔：
   - `symbol`、`rank`（1 起連號，1 是 AI 最看好的）；
-  - `method`：`setup`（`breakout` 突破、`pullback_support` 回檔到支撐、`oversold_rebound` 跌深反彈、`theme_momentum` 題材發酵、`news_catalyst` 消息催化、`chip_accumulation` 籌碼集中）、`basis`（1～3 個，陣列順序就是主次：`news`、`chips`、`technical`、`sector`、`market`）、`confidence`；
+  - `method`：`setup`（`breakout` 突破、`pullback_support` 回檔到支撐、`oversold_rebound` 跌深反彈、`theme_momentum` 題材發酵、`news_catalyst` 消息催化、`chip_accumulation` 籌碼集中、`trend_follow` 趨勢延續、`fundamental_growth` 營收獲利成長）、`basis`（1～3 個，陣列順序就是主次：`news`、`chips`、`technical`、`sector`、`market`、`fundamental` 基本面）、`confidence`；`trend_follow`、`fundamental_growth` 與 `fundamental` 是 `ai_hold_v1` 才有；
   - `reasons`：1～3 條 `{text, refs}`（條數由 schema 擋），「根據……，推論……」，價位寫成名詞（進場區、停損、目標）；
-  - `levels`：`entry`（`type`：`breakout` 站上 `low` 才算、`high` 是不追價上限；`pullback` 回到 `low`～`high` 之間才算；`low`、`high`、`condition`）、`stop`、`target_1`、`target_2`（可為 null），每個價位是 `{price, refs, atr_multiple}`；`exit_conditions` 0～2 條；`valid_sessions` 1～5 個交易日。
+  - `levels`：`entry`（`type`：`breakout` 站上 `low` 才算、`high` 是不追價上限；`pullback` 回到 `low`～`high` 之間才算；`low`、`high`、`condition`）、`stop`、`target_1`、`target_2`（可為 null），每個價位是 `{price, refs, atr_multiple}`；`exit_conditions` 0～2 條；`valid_sessions` 1～5 個交易日（進場區的有效期，持有版也一樣，不是持有天數）。
 - `empty_reason`：空名單時必填，否則 null。大盤偏空可以空名單（1/4 Q1-4 A），提示詞寫「偏空且信心不是 low 時傾向空名單」，程式不強制。
 - `data_gaps`：`{text, refs}`。
 
-提示詞的 SHA-256 釘在 `ai_list_reading.PROMPTS`、schema 的釘在測試：改了任一個要換版本。
+提示詞的 SHA-256 釘在 `ai_list_reading.PROMPTS`、兩版 schema 的釘在測試：改了任一個要換版本。每列記它那版的 `schema_sha256`。
 
 ## 核對
 
@@ -62,11 +81,11 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | 檢查 | 代碼 |
 | --- | --- |
 | 有 `level_facts` | `no_level_facts` |
-| `refs[0]` 是 `stock:<本檔代號>:<欄位>`，欄位是 `price` 的 `open`／`high`／`low`／`close` 或 `level_facts` 的 `close`、`ma5`、`ma10`、`ma20`、`ma60`、`high_20`、`low_20`、`high_60`、`low_60`、`volume_node_60.low`、`volume_node_60.high`、`limit_up`、`limit_down`，而且有值 | `ref_not_price_field` |
-| `atr_multiple` 是 0、±0.5、±1、±1.5、±2、±3 之一 | `atr_multiple_not_allowed` |
+| `refs[0]` 是 `stock:<本檔代號>:<欄位>`，欄位是 `price` 的 `open`／`high`／`low`／`close` 或 `level_facts` 的 `close`、`ma5`、`ma10`、`ma20`、`ma60`、`high_20`、`low_20`、`high_60`、`low_60`、`high_240`、`low_240`（後兩個 `ai_list_v1` 沒有）、`volume_node_60.low`、`volume_node_60.high`、`limit_up`、`limit_down`，而且有值 | `ref_not_price_field` |
+| `atr_multiple` 是 0、±0.5、±1、±1.5、±2、±3、±4、±5 之一（`ai_list_v1` 到 ±3；持有的目標看約 20 個交易日，#1223 Q7 A） | `atr_multiple_not_allowed` |
 | 倍數不是 0 時有 `atr14` | `no_atr` |
 | AI 給的價位和「基準＋倍數×`atr14`」相差不超過 max(2 個 tick, 0.5%)（tick 取基準算出的價位那一級） | `ref_mismatch` |
-| 取整後的每個價位在 D 的漲跌停之內（ETF 不判） | `outside_limits` |
+| 取整後的進場區與停損在 D 的漲跌停之內；目標一、目標二不判（約 20 個交易日的目標超過 D 的漲停是常態；`ai_list_v1` 每個價位都判）（ETF 不判） | `outside_limits` |
 | 取整後 停損＜進場下緣≤進場上緣＜目標一＜目標二 | `order` |
 | RR ≥ 1.0（2/4 Q2-4 A） | `risk_reward_below_min` |
 
@@ -77,6 +96,8 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 只新增，不改、不刪。表與 `premarket_ai_*` 分開（3/4 Q3-1 A：`premarket_score_v1` 對 `premarket_ai_readings` 所有 `done` 的列算分）。
 
+- **`list_kind`**（0055，[#1230](https://github.com/YiCheng0608/stock-lab/issues/1230)，#1223 Q9 A）：兩張表都有，`short` 或 `hold`、NOT NULL，寫入時由版本定（`ai_list_reading.PROFILES`：`ai_list_v1`、`ai_hold_v1` 都是 `hold`）；`ai_list_picks` 的和它所屬判讀那列相同。0055 之前存的列都是 `ai_list_v1`，升級時補 `hold`（欄位在 SQLite 留著 `DEFAULT 'hold'`，程式不靠它）。降級在有 `short` 的列時拒絕。
+
 - **`ai_list_readings`**：每次執行一列，欄位同 `premarket_ai_readings`（`session_date`、`list_date`、`role`（`champion`）、`sequence`、`trigger`、`prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`、`llm_model`、`pool_phase`、`cutoff_at`、`input_hash`、`input_json`、`status`、`reason`、`error`、`output_json`、`checks_json`、`attempts`、`attempts_json`、`duration_ms`、`usage_json`、`ingestion_run_id`、`started_at`、`finished_at`），另加 `market_method_json`（`done` 時大盤的 `basis`，依序）。`checks_json.picks` 是每檔的價位核對，`picks_passed` 是全過的檔數。
 - **`ai_list_picks`**：`done` 的每檔一列：`reading_id`、`rank`、`instrument_id`、`symbol`、`pool_item_id`、`pool_sources_json`、`on_rule_list`（背景規則名單有沒有它）、`setup`、`basis_json`（依序）、`basis_primary`、`confidence`、`levels_json`（AI 原樣）、`levels_check_json`（逐項的基準、預期值、容許值、取整與不過的項目）、`display_levels_json`（全過才有：取整後的進場區、停損、目標、RR、`valid_sessions`、`valid_until`）、`risk_reward`、`valid_sessions`、`valid_until`（D 算第 1 個交易日，依存的交易日曆往後數，沒標休市的平日算交易日）、`exit_conditions_json`、`reasons_json`、`rule_levels_json`（輸入裡該檔的規則價位，沒有是 null）。
 - **重跑**：同一天已有 `done` 就不呼叫，記 `skipped reason=already_done`；`failed`／`rejected` 之後再跑才另加下一個 `sequence`。呼叫期間不寫 DB：每次呼叫的提示與回應先寫 raw 檔，呼叫結束、再查一次維護模式後，才在同一個交易裡寫 `ingestion_runs`（`run_type=ai_list`）、`raw_payloads`（`source=ai_list`）、判讀與每檔列。
@@ -84,10 +105,11 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 ## 顯示
 
-今日名單頁（「今日名單」分頁的第一塊）、08:45 的 Telegram（`worker.notify`、`worker.notify_card`）與 `GET /api/ai-list` 讀同一個函式 `app.ai_list.view`（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）：只讀 champion（`role=champion`、目前的 `ai_list_reading.PROMPT_VERSION`）。頁面一直顯示最新一份、一定標名單日期（#1 [7235380964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235380964)）；文案在 [UI_COPY_SPEC §10 AI 名單](../UI_COPY_SPEC.md#10-每日候選)，Telegram 的格式在 [SETUP 每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)。
+今日名單頁（「今日名單」分頁的第一塊）、08:45 的 Telegram（`worker.notify`、`worker.notify_card`）與 `GET /api/ai-list` 讀同一個函式 `app.ai_list.view`（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）：只讀持有名單的 champion（`role=champion`、`list_kind=hold`），版本不限：`ai_list_v1` 與 `ai_hold_v1` 都算（#1230）。頁面一直顯示最新一份、一定標名單日期（#1 [7235380964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235380964)）；文案在 [UI_COPY_SPEC §10 AI 名單](../UI_COPY_SPEC.md#10-每日候選)，Telegram 的格式在 [SETUP 每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)。
 
 - **哪一天**：給 `date`（交易日 D；Telegram 給當天）就是那天，不給時是有紀錄的最新一天。那天有 `done` 就是它（[重跑](#紀錄)：同一天第一個 `done`）。
 - **沒有自己的名單**（那天 `failed`／`rejected`，或那天沒有任何列；1/4 Q1-5 A）：改顯示那天以前最新的 `done` 名單，`failure` 寫那天的狀態、原因與失敗句；一份 `done` 都沒有時 `status=missing`（仍帶 `failure`）。單檔的價位核對不過不走這裡（見下面每檔的 `levels`）。
+- **換版那天不空窗**（#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q1 A 的條件）：部署當天 `ai_hold_v1` 還沒有 `done` 時，照上一條沿用之前最新的 `done`，也就是 `ai_list_v1` 那份，並標它的名單日期。同一天兩版都有 `done` 時顯示現行版本（`PROMPT_VERSION`）的；之前最新的一份也是同一天先看現行版本。盤中通知與開盤後檢查讀的 `shown_reading` 照同一套規則。
 - **今天**：`today` 是台北的今天；`is_today` 是名單的 `session_date` 等於今天，不是時頁面加「{MM/DD} 的名單」badge。
 
 | 欄位 | 內容 |

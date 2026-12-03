@@ -65,6 +65,8 @@ REVISIONS = (
     "0052_index_constituent_changes",
     # 0054 (#1148): AI list plans and open checks, after the head of the day.
     "0054_ai_list_plans",
+    # 0055 (#1230): list_kind on the AI list tables.
+    "0055_ai_list_kind",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

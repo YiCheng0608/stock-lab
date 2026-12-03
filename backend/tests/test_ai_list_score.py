@@ -228,6 +228,7 @@ def reading(
             {"symbol": "R", "on_today_list": True, "strategy_levels": rule_levels["R"]}
         )
     row = AiListReading(
+        list_kind="hold",
         session_date=D,
         list_date=L,
         role=role,
@@ -267,6 +268,7 @@ def reading(
     ):
         db.add(
             AiListPick(
+                list_kind="hold",
                 reading_id=row.id,
                 session_date=D,
                 prompt_version=version,

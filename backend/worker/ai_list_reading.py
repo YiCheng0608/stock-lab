@@ -29,7 +29,15 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   are none of its numbers nor its rounded display prices (``price_mentions``),
   reasons over 120 characters, sector ids not in the input.
 - **Rows**: ``ai_list_readings`` gets one row per run; a done one also gets an
-  ``ai_list_picks`` row per pick.  Both only added (``store``).
+  ``ai_list_picks`` row per pick.  Both only added (``store``), with the
+  version's ``list_kind``.
+- **Versions** (``PROFILES``): ``ai_hold_v1`` (#1230, the hold list of about 20
+  sessions, the running PROMPT_VERSION) and ``ai_list_v1`` (#1145, stopped the day
+  ``ai_hold_v1`` went live; its rows and checks stay as they were).  Both are
+  ``list_kind=hold``.  The hold version adds the setups ``trend_follow`` and
+  ``fundamental_growth``, the basis ``fundamental``, the ATR multiples ±4 and ±5,
+  the price fields ``high_240``/``low_240`` (``ai_list_facts_v2``) and judges only
+  the entry and the stop against D's limits, not the targets (#1223 Q7 A).
 """
 
 from __future__ import annotations
@@ -38,7 +46,7 @@ import hashlib
 import json
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
@@ -51,7 +59,13 @@ from app.models import AiListPick, AiListReading
 from app.strategies import levels as lv
 
 from . import sources
-from .ai_list_input import FACT_PRICE_FIELDS, PRICE_FIELDS, facts_value
+from .ai_list_input import (
+    FACT_VERSION,
+    FACT_VERSION_V2,
+    FACTS,
+    PRICE_FIELDS,
+    facts_value,
+)
 from .news_llm import (
     CALL_TIMEOUT_SECONDS,
     FATAL_REASONS,
@@ -71,12 +85,18 @@ from .premarket_reading import (
 )
 from .price_mentions import price_mentions
 
-PROMPT_VERSION = "ai_list_v1"
+V1 = "ai_list_v1"
+HOLD_V1 = "ai_hold_v1"
+PROMPT_VERSION = HOLD_V1
 PROMPT_DIR = Path(__file__).with_name("prompts")
 # Pinned hashes of the prompt texts (LF line endings).
 PROMPTS = {
-    "ai_list_v1": "e95bb837aefcaa49be8980c99ccba98577f69e385b3939eec98ef8d99195e27a",
+    V1: "e95bb837aefcaa49be8980c99ccba98577f69e385b3939eec98ef8d99195e27a",
+    HOLD_V1: "56b7102b36b9b51b711881ac9b110046ad3689d276902d2ecc07667dc22e5c60",
 }
+HOLD = "hold"
+SHORT = "short"
+LIST_KINDS = (SHORT, HOLD)
 CHAMPION = "champion"
 MODEL = "sonnet"
 MAX_ATTEMPTS = 2
@@ -105,17 +125,23 @@ SETUPS = (
     "chip_accumulation",
 )
 BASIS = ("news", "chips", "technical", "sector", "market")
+# ai_hold_v1's (#1223 評估 2/3 第 3 節): trend and fundamentals.
+HOLD_SETUPS = (*SETUPS, "trend_follow", "fundamental_growth")
+HOLD_BASIS = (*BASIS, "fundamental")
 MARKET_BASIS = ("us", "tx_night", "tx_day", "news", "taiex")
 ENTRY_TYPES = ("breakout", "pullback")
 VALID_SESSIONS = (1, 5)
 # A level is its base plus one of these multiples of atr14 (#1142 2/4).
 ATR_MULTIPLES = (0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 3.0, -3.0)
+# ai_hold_v1's: ±4 and ±5 more, for a target about 20 sessions out (Q7 A).
+HOLD_ATR_MULTIPLES = (*ATR_MULTIPLES, 4.0, -4.0, 5.0, -5.0)
 TOL_TICKS = 2
 TOL_PCT = 0.005
 MIN_RISK_REWARD = 1.0
 # Each level, in the order of the price order check, and how it is rounded.
 LEVELS = ("stop", "entry.low", "entry.high", "target_1", "target_2")
 ROUND_DOWN = frozenset({"entry.low", "target_1", "target_2"})
+TARGETS = frozenset({"target_1", "target_2"})
 # The reasons a whole answer is rejected, in the order they are checked.
 LIST_REASONS = (
     "not_in_pool",
@@ -145,109 +171,166 @@ def _obj(properties: dict[str, Any]) -> dict[str, Any]:
 _REASON = _obj({"text": _S, "refs": _REFS})
 _REASONS = {"type": "array", "items": {"$ref": "#/$defs/reason"}}
 _PRICE = {"$ref": "#/$defs/price"}
-OUTPUT_SCHEMA: dict[str, Any] = {
-    **_obj(
-        {
-            "market": _obj(
-                {
-                    "stance": {"enum": list(STANCES)},
-                    "confidence": {"enum": list(CONFIDENCES)},
-                    "method": _obj(
-                        {
-                            "basis": {
-                                "type": "array",
-                                "items": {"enum": list(MARKET_BASIS)},
-                                "minItems": 1,
-                                "maxItems": len(MARKET_BASIS),
-                            }
-                        }
-                    ),
-                    "reasons": {**_REASONS, "minItems": 2, "maxItems": 4},
-                }
-            ),
-            "sectors": {
-                "type": "array",
-                "items": _obj(
+
+
+def output_schema(setups: tuple[str, ...], basis: tuple[str, ...]) -> dict[str, Any]:
+    """The output schema with the pick method's code tables SETUPS and BASIS."""
+
+    return {
+        **_obj(
+            {
+                "market": _obj(
                     {
-                        "group_id": _S,
-                        "name": _S,
-                        "direction": {"enum": list(DIRECTIONS)},
-                        "reasons": _REASONS,
-                    }
-                ),
-            },
-            "picks": {
-                "type": "array",
-                "maxItems": MAX_PICKS,
-                "items": _obj(
-                    {
-                        "symbol": _S,
-                        "rank": {"type": "integer"},
+                        "stance": {"enum": list(STANCES)},
+                        "confidence": {"enum": list(CONFIDENCES)},
                         "method": _obj(
                             {
-                                "setup": {"enum": list(SETUPS)},
                                 "basis": {
                                     "type": "array",
-                                    "items": {"enum": list(BASIS)},
+                                    "items": {"enum": list(MARKET_BASIS)},
                                     "minItems": 1,
-                                    "maxItems": 3,
-                                },
-                                "confidence": {"enum": list(CONFIDENCES)},
+                                    "maxItems": len(MARKET_BASIS),
+                                }
                             }
                         ),
-                        "reasons": {**_REASONS, "minItems": 1, "maxItems": 3},
-                        "levels": _obj(
-                            {
-                                "entry": _obj(
-                                    {
-                                        "type": {"enum": list(ENTRY_TYPES)},
-                                        "low": _PRICE,
-                                        "high": _PRICE,
-                                        "condition": _S,
-                                    }
-                                ),
-                                "stop": _PRICE,
-                                "target_1": _PRICE,
-                                "target_2": {"anyOf": [_PRICE, {"type": "null"}]},
-                                "exit_conditions": {
-                                    "type": "array",
-                                    "items": {"$ref": "#/$defs/reason"},
-                                    "maxItems": 2,
-                                },
-                                "valid_sessions": {
-                                    "type": "integer",
-                                    "minimum": VALID_SESSIONS[0],
-                                    "maximum": VALID_SESSIONS[1],
-                                },
-                            }
-                        ),
+                        "reasons": {**_REASONS, "minItems": 2, "maxItems": 4},
                     }
                 ),
-            },
-            "empty_reason": {"anyOf": [_S, {"type": "null"}]},
-            "data_gaps": _REASONS,
-        }
-    ),
-    "$defs": {
-        "reason": _REASON,
-        "price": _obj(
-            {
-                "price": {"type": "number"},
-                "refs": {"type": "array", "items": _S, "minItems": 1},
-                "atr_multiple": {"type": "number"},
+                "sectors": {
+                    "type": "array",
+                    "items": _obj(
+                        {
+                            "group_id": _S,
+                            "name": _S,
+                            "direction": {"enum": list(DIRECTIONS)},
+                            "reasons": _REASONS,
+                        }
+                    ),
+                },
+                "picks": {
+                    "type": "array",
+                    "maxItems": MAX_PICKS,
+                    "items": _obj(
+                        {
+                            "symbol": _S,
+                            "rank": {"type": "integer"},
+                            "method": _obj(
+                                {
+                                    "setup": {"enum": list(setups)},
+                                    "basis": {
+                                        "type": "array",
+                                        "items": {"enum": list(basis)},
+                                        "minItems": 1,
+                                        "maxItems": 3,
+                                    },
+                                    "confidence": {"enum": list(CONFIDENCES)},
+                                }
+                            ),
+                            "reasons": {**_REASONS, "minItems": 1, "maxItems": 3},
+                            "levels": _obj(
+                                {
+                                    "entry": _obj(
+                                        {
+                                            "type": {"enum": list(ENTRY_TYPES)},
+                                            "low": _PRICE,
+                                            "high": _PRICE,
+                                            "condition": _S,
+                                        }
+                                    ),
+                                    "stop": _PRICE,
+                                    "target_1": _PRICE,
+                                    "target_2": {"anyOf": [_PRICE, {"type": "null"}]},
+                                    "exit_conditions": {
+                                        "type": "array",
+                                        "items": {"$ref": "#/$defs/reason"},
+                                        "maxItems": 2,
+                                    },
+                                    "valid_sessions": {
+                                        "type": "integer",
+                                        "minimum": VALID_SESSIONS[0],
+                                        "maximum": VALID_SESSIONS[1],
+                                    },
+                                }
+                            ),
+                        }
+                    ),
+                },
+                "empty_reason": {"anyOf": [_S, {"type": "null"}]},
+                "data_gaps": _REASONS,
             }
         ),
-    },
-}
+        "$defs": {
+            "reason": _REASON,
+            "price": _obj(
+                {
+                    "price": {"type": "number"},
+                    "refs": {"type": "array", "items": _S, "minItems": 1},
+                    "atr_multiple": {"type": "number"},
+                }
+            ),
+        },
+    }
 
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-SCHEMA_SHA256 = _sha256(
-    json.dumps(OUTPUT_SCHEMA, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-)
+def schema_sha256(schema: dict[str, Any]) -> str:
+    return _sha256(
+        json.dumps(schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    )
+
+
+# ai_list_v1's schema, as it was pinned (#1145).
+OUTPUT_SCHEMA: dict[str, Any] = output_schema(SETUPS, BASIS)
+SCHEMA_SHA256 = schema_sha256(OUTPUT_SCHEMA)
+HOLD_OUTPUT_SCHEMA: dict[str, Any] = output_schema(HOLD_SETUPS, HOLD_BASIS)
+
+
+@dataclass(frozen=True)
+class Profile:
+    """What one prompt version asks and how its answer is checked."""
+
+    version: str
+    list_kind: str
+    fact_version: str
+    schema: dict[str, Any] = field(repr=False)
+    atr_multiples: tuple[float, ...]
+    # Whether target 1 and 2 must be inside D's limits (the entry and the stop
+    # always must).
+    targets_in_limits: bool
+    hold_inputs: bool
+
+    @property
+    def schema_sha256(self) -> str:
+        return schema_sha256(self.schema)
+
+    @property
+    def price_fields(self) -> tuple[str, ...]:
+        return FACTS[self.fact_version].price_fields
+
+
+PROFILES = {
+    V1: Profile(
+        V1,
+        HOLD,
+        FACT_VERSION,
+        OUTPUT_SCHEMA,
+        ATR_MULTIPLES,
+        targets_in_limits=True,
+        hold_inputs=False,
+    ),
+    HOLD_V1: Profile(
+        HOLD_V1,
+        HOLD,
+        FACT_VERSION_V2,
+        HOLD_OUTPUT_SCHEMA,
+        HOLD_ATR_MULTIPLES,
+        targets_in_limits=False,
+        hold_inputs=True,
+    ),
+}
 
 
 def prompt_text(version: str) -> str:
@@ -261,7 +344,8 @@ def _is_number(value: Any) -> bool:
 
 
 def _validate(value: Any, schema: dict[str, Any], where: str) -> None:
-    """The subset of JSON Schema OUTPUT_SCHEMA uses; raise LlmBatchError on a miss."""
+    """The subset of JSON Schema OUTPUT_SCHEMA uses; raise LlmBatchError on a miss.
+    (Both versions' schemas have the same ``$defs``.)"""
 
     if "$ref" in schema:
         schema = OUTPUT_SCHEMA["$defs"][schema["$ref"].rsplit("/", 1)[1]]
@@ -316,11 +400,11 @@ def _validate(value: Any, schema: dict[str, Any], where: str) -> None:
             _validate(value[key], sub, f"{where}.{key}")
 
 
-def validate_schema(output: Any) -> None:
-    """Raise LlmBatchError(schema_mismatch) unless OUTPUT matches OUTPUT_SCHEMA and
+def validate_schema(output: Any, schema: dict[str, Any] = OUTPUT_SCHEMA) -> None:
+    """Raise LlmBatchError(schema_mismatch) unless OUTPUT matches SCHEMA and
     no ``basis`` repeats a code (the order is the rank: a repeat has none)."""
 
-    _validate(output, OUTPUT_SCHEMA, "output")
+    _validate(output, schema, "output")
     basis = output["market"]["method"]["basis"]
     if len(set(basis)) != len(basis):
         raise LlmBatchError("schema_mismatch", "market.method.basis repeats a code")
@@ -377,10 +461,14 @@ _STOCK_REF = re.compile(r"^stock:([^:]+):(.+)$")
 
 
 def check_levels(
-    pick: dict[str, Any], item: dict[str, Any] | None, session_date: date
+    pick: dict[str, Any],
+    item: dict[str, Any] | None,
+    session_date: date,
+    profile: Profile = PROFILES[V1],
 ) -> dict[str, Any]:
     """The check of one pick's levels: ``{"status": "pass"|"fail", "problems",
-    "prices", "rounded", "risk_reward", "display"}`` (display only on a pass)."""
+    "prices", "rounded", "risk_reward", "display"}`` (display only on a pass),
+    under PROFILE's price fields, ATR multiples and limits."""
 
     out: dict[str, Any] = {
         "status": "fail",
@@ -415,16 +503,19 @@ def check_levels(
         out["prices"][name] = record
         match = _STOCK_REF.match(level["refs"][0])
         field = match.group(2) if match and match.group(1) == symbol else None
+        fields = profile.price_fields
         base = (
-            facts_value(item, field)
-            if field in PRICE_FIELDS or field in FACT_PRICE_FIELDS
+            facts_value(item, field, fields)
+            if field in PRICE_FIELDS or field in fields
             else None
         )
         if base is None:
             problems.append(
                 {"check": "ref_not_price_field", "where": name, "ref": record["ref"]}
             )
-        elif not any(abs(multiple - allowed) < 1e-9 for allowed in ATR_MULTIPLES):
+        elif not any(
+            abs(multiple - allowed) < 1e-9 for allowed in profile.atr_multiples
+        ):
             problems.append(
                 {"check": "atr_multiple_not_allowed", "where": name, "value": multiple}
             )
@@ -462,7 +553,12 @@ def check_levels(
         values[name] = on_tick
     low, high = facts.get("limit_down"), facts.get("limit_up")
     if low is not None and high is not None:
-        outside = [name for name, value in values.items() if not low <= value <= high]
+        outside = [
+            name
+            for name, value in values.items()
+            if not low <= value <= high
+            and (profile.targets_in_limits or name not in TARGETS)
+        ]
         if outside:
             problems.append(
                 {"check": "outside_limits", "where": outside, "limits": [low, high]}
@@ -618,13 +714,15 @@ class Checked:
     checks: dict[str, Any]
 
 
-def check(output: Any, payload: dict[str, Any]) -> Checked:
-    """The checks of one answer, in order; the first failure is the reason.  A
-    passed answer has each pick's level check in ``checks["picks"]``."""
+def check(
+    output: Any, payload: dict[str, Any], profile: Profile = PROFILES[V1]
+) -> Checked:
+    """The checks of one answer under PROFILE, in order; the first failure is the
+    reason.  A passed answer has each pick's level check in ``checks["picks"]``."""
 
     checks: dict[str, Any] = {}
     try:
-        validate_schema(output)
+        validate_schema(output, profile.schema)
     except LlmBatchError as exc:
         checks["schema"] = exc.detail
         return Checked("schema", exc.detail, checks)
@@ -684,7 +782,9 @@ def check(output: Any, payload: dict[str, Any]) -> Checked:
         return Checked("directive_words", " | ".join(words)[:300], checks)
     session_date = date.fromisoformat(payload["session_date"])
     checks["picks"] = {
-        pick["symbol"]: check_levels(pick, items.get(pick["symbol"]), session_date)
+        pick["symbol"]: check_levels(
+            pick, items.get(pick["symbol"]), session_date, profile
+        )
         for pick in picks
     }
     checks["picks_passed"] = sum(
@@ -740,9 +840,10 @@ def read(
     ``premarket_reading.read``: no call starts with fewer than CALL_TIMEOUT_SECONDS
     left before ``deadline``)."""
 
+    profile = PROFILES[version]
     template = prompt_text(version)
     prompt = build_prompt(template, snapshot.payload)
-    argv = [*command, *cli_arguments(MODEL, OUTPUT_SCHEMA)]
+    argv = [*command, *cli_arguments(MODEL, profile.schema)]
     outcome = Outcome(
         role=role,
         prompt_version=version,
@@ -805,7 +906,7 @@ def read(
         attempt["model"], attempt["usage"] = model, usage
         outcome.llm_model = model or outcome.llm_model
         output = envelope.get("structured_output")
-        checked = check(output, snapshot.payload)
+        checked = check(output, snapshot.payload, profile)
         outcome.checks = checked.checks
         outcome.output = output if isinstance(output, dict) else None
         if checked.reason is None:
@@ -882,17 +983,19 @@ def store(
     """Add the run's row (and a done one's pick rows); nothing stored is changed."""
 
     output = outcome.output
+    profile = PROFILES[outcome.prompt_version]
     reading = AiListReading(
         session_date=snapshot.session_date,
         list_date=snapshot.list_date,
         role=outcome.role,
+        list_kind=profile.list_kind,
         sequence=next_sequence(
             db, snapshot.session_date, outcome.prompt_version, outcome.role
         ),
         trigger=trigger,
         prompt_version=outcome.prompt_version,
         prompt_sha256=outcome.prompt_sha256,
-        schema_sha256=SCHEMA_SHA256,
+        schema_sha256=profile.schema_sha256,
         model_alias=MODEL,
         llm_model=outcome.llm_model,
         pool_phase=snapshot.pool_phase,
@@ -935,6 +1038,7 @@ def store(
                     session_date=reading.session_date,
                     prompt_version=reading.prompt_version,
                     role=reading.role,
+                    list_kind=reading.list_kind,
                     rank=pick["rank"],
                     instrument_id=meta.instrument_id,
                     symbol=meta.symbol,

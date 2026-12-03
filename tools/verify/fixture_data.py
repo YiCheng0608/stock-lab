@@ -2677,6 +2677,7 @@ def _ai_list_reading_rows() -> list[dict[str, Any]]:
     payload = _ai_list_input()
     base = {
         "role": "champion",
+        "list_kind": "hold",
         "sequence": 1,
         "trigger": "scheduler",
         "prompt_version": AI_LIST_PROMPT_VERSION,
@@ -2786,6 +2787,7 @@ def _ai_list_pick_rows() -> list[dict[str, Any]]:
                 "session_date": AI_LIST_SESSION,
                 "prompt_version": AI_LIST_PROMPT_VERSION,
                 "role": "champion",
+                "list_kind": "hold",
                 "rank": rank,
                 "instrument_id": INSTRUMENT_IDS[symbol],
                 "symbol": symbol,

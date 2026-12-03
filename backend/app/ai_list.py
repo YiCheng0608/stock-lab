@@ -22,8 +22,12 @@ has today's 今日不適用 check (``ai_list_open_checks``, the evening's offici
 #1148) and its open tracking plan.
 
 The words below are the one wording of the page and the message
-(docs/UI_COPY_SPEC.md §10 AI 名單).  Only the champion of the current prompt
-version is shown.
+(docs/UI_COPY_SPEC.md §10 AI 名單).  Only the champion of the hold list
+(``list_kind=hold``, #1230) is shown, of any prompt version: ``ai_list_v1``
+before the day ``ai_hold_v1`` went live and ``ai_hold_v1`` since.  The day
+the version changes has no gap: until the new version's row is done, the
+latest done ``ai_list_v1`` one is shown with its date (#1223 決定 7386772231
+Q1 A).  A day with done rows of both versions shows the running version's.
 """
 
 from __future__ import annotations
@@ -31,7 +35,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import case, desc, func, select
 from sqlalchemy.orm import Session
 
 from .clock import utcnow
@@ -54,6 +58,7 @@ from .premarket_ai import (
 from .premarket_ai import REASON_TEXT as PREMARKET_REASON_TEXT
 
 CHAMPION = "champion"
+HOLD = "hold"
 DONE = "done"
 MISSING = "missing"
 TAIPEI = timezone(timedelta(hours=8))
@@ -71,6 +76,9 @@ SETUP_TEXT = {
     "theme_momentum": "題材發酵",
     "news_catalyst": "消息催化",
     "chip_accumulation": "籌碼集中",
+    # ai_hold_v1 (#1230).
+    "trend_follow": "趨勢延續",
+    "fundamental_growth": "營收獲利成長",
 }
 BASIS_TEXT = {
     "news": "消息",
@@ -78,6 +86,7 @@ BASIS_TEXT = {
     "technical": "技術面",
     "sector": "族群",
     "market": "大盤",
+    "fundamental": "基本面",
 }
 MARKET_BASIS_TEXT = {
     "us": "美股",
@@ -123,6 +132,8 @@ FIELD_TEXT = {
     "low_20": "20 日低點",
     "high_60": "60 日高點",
     "low_60": "60 日低點",
+    "high_240": "240 日高點",
+    "low_240": "240 日低點",
     "volume_node_60.low": "60 日量密集區下緣",
     "volume_node_60.high": "60 日量密集區上緣",
     "limit_up": "漲停",
@@ -168,51 +179,63 @@ def _utc(value: datetime | None) -> str | None:
     return value.replace(tzinfo=timezone.utc).isoformat() if value else None
 
 
-def _rows(db: Session, version: str):
+def _rows(db: Session, kind: str):
     return select(AiListReading).where(
-        AiListReading.prompt_version == version, AiListReading.role == CHAMPION
+        AiListReading.list_kind == kind, AiListReading.role == CHAMPION
     )
 
 
-def latest_session(db: Session, version: str | None = None) -> date | None:
-    version = version or _champion_version()
+def _running_first():
+    """The running prompt version's rows before an older version's of a day."""
+
+    return case((AiListReading.prompt_version == _champion_version(), 0), else_=1)
+
+
+def latest_session(db: Session, kind: str = HOLD) -> date | None:
     return db.scalar(
         select(func.max(AiListReading.session_date)).where(
-            AiListReading.prompt_version == version, AiListReading.role == CHAMPION
+            AiListReading.list_kind == kind, AiListReading.role == CHAMPION
         )
     )
 
 
 def day_reading(
-    db: Session, session_date: date, version: str | None = None
+    db: Session, session_date: date, kind: str = HOLD
 ) -> AiListReading | None:
-    """The day's reading: its done row, else its latest row, else None."""
+    """The day's reading: its done row (the running version's first), else its
+    latest row, else None."""
 
-    version = version or _champion_version()
-    rows = _rows(db, version).where(AiListReading.session_date == session_date)
+    rows = _rows(db, kind).where(AiListReading.session_date == session_date)
     done = db.scalar(
         rows.where(AiListReading.status == DONE)
-        .order_by(AiListReading.sequence)
+        .order_by(_running_first(), AiListReading.sequence, AiListReading.id)
         .limit(1)
     )
     if done is not None:
         return done
-    return db.scalar(rows.order_by(desc(AiListReading.sequence)).limit(1))
+    return db.scalar(
+        rows.order_by(desc(AiListReading.started_at), desc(AiListReading.id)).limit(1)
+    )
 
 
 def done_before(
-    db: Session, session_date: date, version: str | None = None
+    db: Session, session_date: date, kind: str = HOLD
 ) -> AiListReading | None:
-    """The latest done reading of a session before SESSION_DATE."""
+    """The latest done reading of a session before SESSION_DATE, of any version
+    (the running version's first on a day with both)."""
 
-    version = version or _champion_version()
     return db.scalar(
-        _rows(db, version)
+        _rows(db, kind)
         .where(
             AiListReading.session_date < session_date,
             AiListReading.status == DONE,
         )
-        .order_by(desc(AiListReading.session_date), AiListReading.sequence)
+        .order_by(
+            desc(AiListReading.session_date),
+            _running_first(),
+            AiListReading.sequence,
+            AiListReading.id,
+        )
         .limit(1)
     )
 
@@ -344,11 +367,10 @@ def shown_reading(db: Session, day: date) -> AiListReading | None:
     """The done reading the page shows for DAY: the day's own, else the latest
     done one before it (as ``view`` with ``session_date=DAY``)."""
 
-    version = _champion_version()
-    reading = day_reading(db, day, version)
+    reading = day_reading(db, day)
     if reading is not None and reading.status == DONE:
         return reading
-    return done_before(db, day, version)
+    return done_before(db, day)
 
 
 def corporate_action_text(list_date: date) -> str:
@@ -474,10 +496,10 @@ def view(
 
     version = _champion_version()
     today = today or taipei_today()
-    day = session_date or latest_session(db, version)
+    day = session_date or latest_session(db)
     if day is None:
         return _empty(version, today, None)
-    reading = day_reading(db, day, version)
+    reading = day_reading(db, day)
     failure = None
     if reading is None or reading.status != DONE:
         reason = reading.reason if reading is not None else MISSING
@@ -488,7 +510,7 @@ def view(
             "reason_text": reason_text(reason),
             "text": failure_text(day, today, reason),
         }
-        reading = done_before(db, day, version)
+        reading = done_before(db, day)
         if reading is None:
             return _empty(version, today, failure)
     payload = reading.input_json or {}
