@@ -206,6 +206,8 @@ class Entry:
     selected: bool = False
     reject_reason: str | None = None
     rank: int | None = None
+    # The tier of each source (``SOURCE_TIERS``; the short pool has its own).
+    tiers: Mapping[str, int] = field(default_factory=lambda: SOURCE_TIERS, repr=False)
 
     def add(self, hit: Hit) -> None:
         kept = self.hits.get(hit.source)
@@ -221,7 +223,7 @@ class Entry:
 
     @property
     def tier(self) -> int:
-        return min(SOURCE_TIERS[source] for source in self.hits)
+        return min(self.tiers[source] for source in self.hits)
 
     @property
     def source_count(self) -> int:
@@ -236,7 +238,7 @@ class Entry:
             (
                 hit.order
                 for hit in self.hits.values()
-                if SOURCE_TIERS[hit.source] == tier
+                if self.tiers[hit.source] == tier
                 and (tier < ORDERLESS_TIER or hit.source in ORDERED_TIER_5)
             ),
             default=0.0,
@@ -772,6 +774,8 @@ class Context:
     config: PoolConfig
     ratios: dict[int, tuple[float, int | None]] = field(default_factory=dict)
     status: dict[str, str] = field(default_factory=dict)
+    # The bars the features came from (the short pool's breakout reads them).
+    bars: dict[int, Bars] = field(default_factory=dict)
 
 
 def _bar_hit(ctx: Context, source: str, instrument_id: int, value: dict) -> Hit:
@@ -1341,6 +1345,7 @@ def build_context(
         bar_ids={key: item.last_bar_id for key, item in bars.items()},
         themes=theme_memberships(db, day),
         config=config,
+        bars=bars,
     )
     ctx.ratios = institutional_ratios(db, ids, sessions, bars, config)
     for instrument_id, (ratio, _chip) in ctx.ratios.items():
@@ -1394,12 +1399,17 @@ def evening_entries(
     return ctx, _merge(db, ctx, pairs)
 
 
-def _merge(db: Session, ctx: Context, pairs: Sequence[tuple[int, Hit]]) -> list[Entry]:
+def _merge(
+    db: Session,
+    ctx: Context,
+    pairs: Sequence[tuple[int, Hit]],
+    tiers: Mapping[str, int] = SOURCE_TIERS,
+) -> list[Entry]:
     entries: dict[int, Entry] = {}
     for instrument_id, hit in pairs:
         entry = entries.get(instrument_id)
         if entry is None:
-            entry = entries[instrument_id] = Entry(instrument_id)
+            entry = entries[instrument_id] = Entry(instrument_id, tiers=tiers)
         entry.add(hit)
     names = _theme_names(db, {g for ids in ctx.themes.values() for g in ids})
     for entry in entries.values():
@@ -1540,27 +1550,35 @@ def morning_entries(
 # --- writing and reading ----------------------------------------------------
 
 
-def stored_run(db: Session, day: date, phase: str) -> CandidatePoolRun | None:
-    """``day``'s run of ``phase`` in the newest version it has (a day written
-    before v2 keeps its v1 run, which is read, never recomputed)."""
+def stored_run(
+    db: Session,
+    day: date,
+    phase: str,
+    versions: Sequence[str] = CANDIDATE_POOL_VERSIONS,
+) -> CandidatePoolRun | None:
+    """``day``'s run of ``phase`` in the newest of ``versions`` it has (a day
+    written before v2 keeps its v1 run, which is read, never recomputed).
+
+    Only ``versions`` are read: the short pool (``short_pool_v1``, #1229)
+    shares the tables and is never the candidate pool's run."""
 
     runs = {
         run.version: run
         for run in db.scalars(
             select(CandidatePoolRun).where(
                 CandidatePoolRun.trading_date == day,
-                CandidatePoolRun.version.in_(CANDIDATE_POOL_VERSIONS),
+                CandidatePoolRun.version.in_(versions),
                 CandidatePoolRun.phase == phase,
             )
         )
     }
     return next(
-        (runs[version] for version in CANDIDATE_POOL_VERSIONS if version in runs),
+        (runs[version] for version in versions if version in runs),
         None,
     )
 
 
-def _counts(entries: Sequence[Entry]) -> dict[str, Any]:
+def _counts(entries: Sequence[Entry], order: Sequence[str] = SOURCES) -> dict[str, Any]:
     sources = Counter(source for entry in entries for source in entry.hits)
     selected = Counter(
         source for entry in entries if entry.selected for source in entry.hits
@@ -1568,10 +1586,10 @@ def _counts(entries: Sequence[Entry]) -> dict[str, Any]:
     by_count = Counter(entry.source_count for entry in entries)
     return {
         "sources": {
-            source: sources.get(source, 0) for source in SOURCES if source in sources
+            source: sources.get(source, 0) for source in order if source in sources
         },
         "selected_sources": {
-            source: selected.get(source, 0) for source in SOURCES if source in selected
+            source: selected.get(source, 0) for source in order if source in selected
         },
         "multi_source": sum(n for k, n in by_count.items() if k >= 2),
         "by_source_count": {str(k): by_count[k] for k in sorted(by_count)},
@@ -1597,9 +1615,10 @@ def _write(
     summary: dict[str, Any],
     base_run_id: int | None = None,
     version: str = CANDIDATE_POOL_VERSION,
+    sources: Sequence[str] = SOURCES,
 ) -> CandidatePoolRun:
     selected = sum(1 for entry in entries if entry.selected)
-    counts = _counts(entries)
+    counts = _counts(entries, sources)
     run = CandidatePoolRun(
         trading_date=day,
         version=version,
@@ -1630,7 +1649,7 @@ def _write(
             source_count=entry.source_count,
             sources_json=[
                 entry.hits[source].as_json()
-                for source in SOURCES
+                for source in sources
                 if source in entry.hits
             ],
             themes_json=entry.themes,
@@ -1699,15 +1718,20 @@ def compute_morning(
     config: PoolConfig | None = None,
     *,
     write: bool = True,
+    versions: Sequence[str] = CANDIDATE_POOL_VERSIONS,
+    sources: Sequence[str] = SOURCES,
 ) -> tuple[CandidatePoolRun | None, bool]:
     """The morning run of trading date ``day`` (the evening's date) at
-    ``checked_at`` (UTC-naive); None without an evening run (nothing written)."""
+    ``checked_at`` (UTC-naive); None without an evening run (nothing written).
+
+    ``versions`` are the pool's (the short pool passes its own, #1229): the
+    evening is the newest of them, and the morning is written in its version."""
 
     config = config or DEFAULT_CONFIG
-    stored = stored_run(db, day, MORNING)
+    stored = stored_run(db, day, MORNING, versions)
     if stored is not None:
         return stored, False
-    evening = stored_run(db, day, EVENING)
+    evening = stored_run(db, day, EVENING, versions)
     if evening is None:
         return None, False
     if checked_at <= evening.computed_at:
@@ -1740,6 +1764,7 @@ def compute_morning(
             summary,
             evening.id,
             evening.version,
+            sources,
         ), False
     return (
         _write(
@@ -1753,6 +1778,7 @@ def compute_morning(
             summary=summary,
             base_run_id=evening.id,
             version=evening.version,
+            sources=sources,
         ),
         True,
     )
@@ -1768,8 +1794,9 @@ def _unsaved(
     summary: dict[str, Any],
     base_run_id: int | None = None,
     version: str = CANDIDATE_POOL_VERSION,
+    sources: Sequence[str] = SOURCES,
 ) -> CandidatePoolRun:
-    counts = _counts(entries)
+    counts = _counts(entries, sources)
     run = CandidatePoolRun(
         trading_date=day,
         version=version,

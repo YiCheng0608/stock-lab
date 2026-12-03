@@ -29,6 +29,9 @@ candidate, the news its daily had not seen, with the AI direction of each as sto
   pool (``worker.candidate_pool.run_morning_pool``, written once). One
   ``--- candidate_pool phase=morning status=…`` line with its finish time and seconds;
   its outcome never changes the result line or the exit code.
+- **The short pool's morning run** (#1229): right after it, the same ``checked_at``
+  adds the universe's stocks named by those news (``run_short_morning_pool``,
+  written once); one ``--- short_pool phase=morning status=…`` line, the same way.
 
 The record is the day's log ``<logs>/preopen-YYYYMMDD.log`` (the Taipei day of the
 run): ``===== start``, a line per candidate with news, one ``--- result status=…`` line
@@ -361,6 +364,7 @@ class _Run:
                 replace_check(db, run, rows)
                 db.commit()
         self.log(self._candidate_pool(list_date, checked_at))
+        self.log(self._candidate_pool(list_date, checked_at, short=True))
         result = (
             f"status={CHECKED} list_date={list_date.isoformat()} run_id={run_id}"
             f" window_start={_taipei(window_start)} checked_at={_taipei(checked_at)}"
@@ -370,18 +374,22 @@ class _Run:
             result += " news_running=yes"
         return 0, result
 
-    def _candidate_pool(self, list_date: date, checked_at: datetime) -> str:
-        """The candidate pool's morning run (#1020) as one log line.
+    def _candidate_pool(
+        self, list_date: date, checked_at: datetime, *, short: bool = False
+    ) -> str:
+        """The candidate pool's morning run (#1020), or the short pool's
+        (``short``, #1229), as one log line.
 
         After the check, so it reads the same news; its outcome never changes
-        the check's result or exit code (``run_morning_pool`` never raises).
+        the check's result or exit code (the runners never raise).
         """
 
-        from worker.candidate_pool import run_morning_pool
+        from worker.candidate_pool import run_morning_pool, run_short_morning_pool
 
+        runner = run_short_morning_pool if short else run_morning_pool
         started = datetime.now(job.TAIPEI)
         try:
-            outcome = run_morning_pool(
+            outcome = runner(
                 list_date, checked_at, dry_run=self.args.dry_run, session=_session
             )
         except Exception as exc:  # noqa: BLE001 - one log line, the check stands
@@ -395,7 +403,8 @@ class _Run:
             fields.append(f"error={str(outcome['error']).replace(' ', '_')[:200]}")
         fields.append(f"finished_at={finished.isoformat()}")
         fields.append(f"seconds={round((finished - started).total_seconds(), 1)}")
-        return "--- candidate_pool phase=morning " + " ".join(fields)
+        name = "short_pool" if short else "candidate_pool"
+        return f"--- {name} phase=morning " + " ".join(fields)
 
     def _remove_old_logs(self) -> None:
         cutoff = time.time() - LOG_RETENTION_DAYS * 86400

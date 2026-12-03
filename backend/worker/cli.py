@@ -91,7 +91,12 @@ from .schedule_runs import (
     record_preflight_skip,
 )
 from .strategy_levels import run_strategy_levels
-from .candidate_pool import run_candidate_pool, run_morning_pool
+from .candidate_pool import (
+    run_candidate_pool,
+    run_morning_pool,
+    run_short_morning_pool,
+    run_short_pool,
+)
 from .theme_discovery import run_theme_discovery
 from .theme_evidence import verify_themes
 from .themes import sync_themes
@@ -526,33 +531,40 @@ def main() -> None:
         action="store_true",
         help="只重算並存分群，不呼叫 claude -p、不寫候選題材（重放用）",
     )
-    pool_parser = subparsers.add_parser(
-        "candidate-pool",
-        help="候選池（版本見 docs/spec/candidate_pool.md；daily 的 candidate_pool 步驟與 preopen 的早上那輪；寫了不改，#1020、#1222）",
-    )
-    pool_parser.add_argument(
-        "--date",
-        dest="run_date",
-        required=True,
-        help="YYYY-MM-DD 交易日（晚上那輪的資料日）",
-    )
-    pool_parser.add_argument(
-        "--phase",
-        choices=("evening", "morning"),
-        default="evening",
-        help="evening（預設）或 morning（只補晚上之後收進來的新聞點到的股票）",
-    )
-    pool_parser.add_argument(
-        "--now",
-        help=(
-            "morning 的檢查時刻：ISO 8601，沒有時區時為台北時間；預設現在。"
-            "窗口收到這個時刻為止的新聞，晚於下一個交易日開盤就含開盤後的新聞，"
-            "寫了不改：不要拿它補過去的日期"
+    for pool_command, pool_help in (
+        (
+            "candidate-pool",
+            "候選池（版本見 docs/spec/candidate_pool.md；daily 的 candidate_pool 步驟與 preopen 的早上那輪；寫了不改，#1020、#1222）",
         ),
-    )
-    pool_parser.add_argument(
-        "--dry-run", action="store_true", help="只計算並印出結果，不寫 DB"
-    )
+        (
+            "short-pool",
+            "短線池 short_pool_v1（docs/spec/short_pool.md；daily 的 short_pool 步驟與 preopen 的早上那輪；寫了不改，#1229）",
+        ),
+    ):
+        pool_parser = subparsers.add_parser(pool_command, help=pool_help)
+        pool_parser.add_argument(
+            "--date",
+            dest="run_date",
+            required=True,
+            help="YYYY-MM-DD 交易日（晚上那輪的資料日）",
+        )
+        pool_parser.add_argument(
+            "--phase",
+            choices=("evening", "morning"),
+            default="evening",
+            help="evening（預設）或 morning（只補晚上之後收進來的新聞點到的股票）",
+        )
+        pool_parser.add_argument(
+            "--now",
+            help=(
+                "morning 的檢查時刻：ISO 8601，沒有時區時為台北時間；預設現在。"
+                "窗口收到這個時刻為止的新聞，晚於下一個交易日開盤就含開盤後的新聞，"
+                "寫了不改：不要拿它補過去的日期"
+            ),
+        )
+        pool_parser.add_argument(
+            "--dry-run", action="store_true", help="只計算並印出結果，不寫 DB"
+        )
     tiers_parser = subparsers.add_parser(
         "action-tiers",
         help="預算首頁與行動頁的 action tier 日資料（daily 的 action_tiers 步驟；同日重跑改寫，#476）",
@@ -1448,20 +1460,23 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_theme_discovery(
             date.fromisoformat(args.run_date), ai=not args.no_ai
         )
-    elif args.command == "candidate-pool":
+    elif args.command in {"candidate-pool", "short-pool"}:
         pool_date = date.fromisoformat(args.run_date)
+        short = args.command == "short-pool"
         if args.phase == "evening":
             if args.now:
-                parser.error("candidate-pool 的 --now 只給 --phase morning")
-            result = run_candidate_pool(pool_date, dry_run=args.dry_run)
+                parser.error(f"{args.command} 的 --now 只給 --phase morning")
+            evening_runner = run_short_pool if short else run_candidate_pool
+            result = evening_runner(pool_date, dry_run=args.dry_run)
         else:
             try:
                 moment = _utc_naive_moment(args.now)
             except ValueError:
                 parser.error(
-                    f"candidate-pool 的 --now 要是 ISO 8601，收到 {args.now!r}"
+                    f"{args.command} 的 --now 要是 ISO 8601，收到 {args.now!r}"
                 )
-            result = run_morning_pool(pool_date, moment, dry_run=args.dry_run)
+            morning_runner = run_short_morning_pool if short else run_morning_pool
+            result = morning_runner(pool_date, moment, dry_run=args.dry_run)
     elif args.command == "news-project":
         result = run_news_project()
     elif args.command == "trading-calendar":
@@ -1703,6 +1718,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "theme-discovery",
         "strategy-lists",
         "candidate-pool",
+        "short-pool",
     } and result.get("status") not in {
         "success",
         "no_data",
