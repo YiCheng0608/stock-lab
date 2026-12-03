@@ -28,6 +28,7 @@ from app.candidate_view import candidate_list
 from app.db import Base, enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import (
+    CandidatePoolRun,
     CandidateRun,
     DailyCandidate,
     Instrument,
@@ -707,6 +708,36 @@ def test_the_check_runs_the_candidate_pools_morning_and_logs_it(run_env):
 
 
 @linux_only
+def test_a_short_pool_evening_is_not_the_candidate_pools(run_env):
+    """#1229 AC-2: a short_pool_v1 evening of the list date leaves the candidate
+    pool's morning line as it is; the short pool's morning logs its own line."""
+
+    db = run_env.db
+    db.add(
+        CandidatePoolRun(
+            trading_date=T,
+            version="short_pool_v1",
+            phase="evening",
+            status="zero",
+            cap=60,
+            union_count=0,
+            selected_count=0,
+            computed_at=COMPUTED,
+        )
+    )
+    db.commit()
+    assert _check(run_env) == 0
+    log = _log(run_env)
+    lines = [x for x in log.splitlines() if " phase=morning " in x]
+    assert lines[0].startswith(
+        "--- candidate_pool phase=morning status=skipped reason=no_evening_run"
+    )
+    assert lines[1].startswith("--- short_pool phase=morning status=")
+    assert " finished_at=2" in lines[1] and " seconds=" in lines[1]
+    assert log.index("--- short_pool") < log.index("--- result status=checked")
+
+
+@linux_only
 def test_a_failing_morning_pool_keeps_the_checks_result(run_env, monkeypatch):
     def broken(*_args, **_kwargs):
         raise RuntimeError("pool crash")
@@ -723,10 +754,28 @@ def test_a_failing_morning_pool_keeps_the_checks_result(run_env, monkeypatch):
 
 
 @linux_only
+def test_a_failing_short_morning_pool_keeps_the_checks_result(run_env, monkeypatch):
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("short crash")
+
+    monkeypatch.setattr("worker.candidate_pool.run_short_morning_pool", broken)
+    assert _check(run_env) == 0
+    log = _log(run_env)
+    assert (
+        "--- short_pool phase=morning status=failed error=RuntimeError:_short_crash"
+        in log
+    )
+    assert "--- candidate_pool phase=morning status=skipped" in log
+    assert "--- result status=checked list_date=2026-09-04" in log
+    assert len(_rows(run_env.db)) == 2
+
+
+@linux_only
 def test_a_skipped_check_runs_no_morning_pool(run_env):
     assert _check(run_env) == 0
     assert _check(run_env, at="09:00") == 0
     assert _log(run_env).count("--- candidate_pool") == 1
+    assert _log(run_env).count("--- short_pool") == 1
 
 
 def test_the_command_needs_a_real_date_and_time():

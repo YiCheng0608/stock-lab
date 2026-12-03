@@ -55,6 +55,13 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         # 0054: the AI list pick an ai_list plan copies (Issue #1148).
         "ai_list_pick_id": "INTEGER REFERENCES ai_list_picks(id)",
     },
+    # 0055: which AI list a row is; the stored ai_list_v1 rows are hold (#1230).
+    "ai_list_readings": {
+        "list_kind": "VARCHAR(10) NOT NULL DEFAULT 'hold'",
+    },
+    "ai_list_picks": {
+        "list_kind": "VARCHAR(10) NOT NULL DEFAULT 'hold'",
+    },
     "group_daily_scores": {
         "relative_return_1d": "FLOAT",
         "relative_return_5d": "FLOAT",
@@ -1062,6 +1069,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0054_ai_list_plans', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0055 only adds ai_list_readings.list_kind / ai_list_picks.list_kind
+    # (#1230), added above with the other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0055_ai_list_kind', CURRENT_TIMESTAMP)"
         )
     )
 

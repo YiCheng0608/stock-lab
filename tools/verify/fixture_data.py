@@ -2677,6 +2677,7 @@ def _ai_list_reading_rows() -> list[dict[str, Any]]:
     payload = _ai_list_input()
     base = {
         "role": "champion",
+        "list_kind": "hold",
         "sequence": 1,
         "trigger": "scheduler",
         "prompt_version": AI_LIST_PROMPT_VERSION,
@@ -2786,6 +2787,7 @@ def _ai_list_pick_rows() -> list[dict[str, Any]]:
                 "session_date": AI_LIST_SESSION,
                 "prompt_version": AI_LIST_PROMPT_VERSION,
                 "role": "champion",
+                "list_kind": "hold",
                 "rank": rank,
                 "instrument_id": INSTRUMENT_IDS[symbol],
                 "symbol": symbol,
@@ -2933,8 +2935,8 @@ OMITTED_TABLES: dict[str, str] = {
     "alembic_version": "migration 自己寫入 head 版本，假資料不寫",
     "candidate_pool_items": "同 candidate_pool_runs",
     "candidate_pool_runs": (
-        "候選池（#1020）只給早盤 AI 判讀的輸入；五頁的 API 不讀，"
-        "由後端 test_candidate_pool 驗"
+        "候選池（#1020）只給早盤 AI 判讀的輸入，短線池（short_pool_v1，#1229）"
+        "只給短線名單；五頁的 API 不讀，由後端 test_candidate_pool、test_short_pool 驗"
     ),
     "corporate_actions": "沒有除權息或分割；個股頁不需還原價格",
     "day_trade_daily": (

@@ -2578,6 +2578,9 @@ class AiListReading(Base):
     session_date: Mapped[date] = mapped_column(Date, index=True)
     list_date: Mapped[date] = mapped_column(Date)
     role: Mapped[str] = mapped_column(String(20))
+    # short | hold (0055, #1230): which of the day's two AI lists.  ai_list_v1
+    # and ai_hold_v1 are hold.  The writer sets it; the model has no default.
+    list_kind: Mapped[str] = mapped_column(String(10))
     sequence: Mapped[int] = mapped_column(Integer)
     trigger: Mapped[str] = mapped_column(String(20))
     prompt_version: Mapped[str] = mapped_column(String(40))
@@ -2633,6 +2636,8 @@ class AiListPick(Base):
     session_date: Mapped[date] = mapped_column(Date, index=True)
     prompt_version: Mapped[str] = mapped_column(String(40))
     role: Mapped[str] = mapped_column(String(20))
+    # Its reading's list_kind (0055, #1230).
+    list_kind: Mapped[str] = mapped_column(String(10))
     rank: Mapped[int] = mapped_column(Integer)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     symbol: Mapped[str] = mapped_column(String(30))

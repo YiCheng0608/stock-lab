@@ -391,6 +391,65 @@ def test_a_day_with_two_versions_reads_the_newest(copy):
     assert result["rows"] == 1 and result["version_days"] == {"candidate_pool_v2": 1}
 
 
+def add_short_pool(path, ids) -> None:
+    """A short_pool_v1 evening and morning (#1229) on T and an evening the day
+    after, naming every stock: newer than the candidate pool's run, other
+    sources, another liquid floor."""
+
+    engine = create_engine(f"sqlite:///{path}")
+    with Session(engine) as db:
+        for day, phase in ((T, "evening"), (T, "morning"), (SESSIONS[0], "evening")):
+            run = CandidatePoolRun(
+                trading_date=day,
+                version="short_pool_v1",
+                phase=phase,
+                status="computed",
+                cap=60,
+                config_json={"liquidity_days": 20, "min_average_lots": 1.0},
+                computed_at=datetime(2026, 12, 1, 14, 0),
+            )
+            db.add(run)
+            db.flush()
+            for rank, instrument_id in enumerate(sorted(ids.values()), start=1):
+                db.add(
+                    CandidatePoolItem(
+                        run_id=run.id,
+                        trading_date=day,
+                        version="short_pool_v1",
+                        phase=phase,
+                        instrument_id=instrument_id,
+                        rank=rank,
+                        tier=5,
+                        selected=True,
+                        source_count=1,
+                        sources_json=[source("volume_up")],
+                    )
+                )
+        db.commit()
+    engine.dispose()
+
+
+def test_a_short_pool_run_leaves_the_scores_unchanged(copy):
+    """#1229 AC-2: short_pool_v1 shares the tables; read_items, the liquid floor
+    and so the tables (and monthly_review, which reads them) see none of it."""
+
+    before = built(copy)
+    engine = create_engine(f"sqlite:///{copy['path']}")
+    with Session(engine) as db:
+        items_before = cps.read_items(db, None)
+        floor_before = cps.liquid_config(db, T)
+    engine.dispose()
+    add_short_pool(copy["path"], copy["ids"])
+    engine = create_engine(f"sqlite:///{copy['path']}")
+    with Session(engine) as db:
+        assert cps.read_items(db, None) == items_before
+        assert cps.liquid_config(db, T) == floor_before
+        assert cps.liquid_config(db, SESSIONS[0]) is None
+    engine.dispose()
+    assert built(copy) == before
+    assert before["version_days"] == {"candidate_pool_v1": 1}
+
+
 def test_the_verdict_waits_for_sixty_days():
     short = {"days": 59, "mean": -0.01, "t": -5.0}
     assert cps.verdict(short) == "樣本不足"

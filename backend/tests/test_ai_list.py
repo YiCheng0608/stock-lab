@@ -35,6 +35,7 @@ from test_premarket_ai import (
     linux_only,
     tpe,
     valid,
+    weekdays,
 )
 
 # test_premarket_ai's fixtures, imported under other names and given back their own
@@ -47,14 +48,25 @@ from app.db import enable_sqlite_foreign_keys
 from app.models import (
     AiListPick,
     AiListReading,
+    ChipSnapshot,
     CorporateAction,
+    FundamentalSnapshot,
+    GroupMembership,
     IngestionRun,
     Instrument,
+    MainstreamItem,
+    MainstreamRun,
     MarketBar,
+    MonthlyRevenue,
     PremarketAiReading,
     PremarketAiScore,
     PremarketAiStock,
     RawPayload,
+    StrategyListItem,
+    StrategyListRun,
+    ThemeGroup,
+    ThemeHeatRun,
+    ThemeHeatScore,
 )
 from worker import ai_list, ai_list_input, ai_list_reading, premarket_ai
 from worker.news_llm import LlmBatchError
@@ -164,6 +176,9 @@ def ok(payload):
 
 
 def read(db, cli, **kwargs):
+    """ai_list_v1 unless VERSION is given: its checks stay as they were (#1230)."""
+
+    kwargs.setdefault("version", "ai_list_v1")
     shot = snapshot(db)
     return shot, ai_list_reading.read(shot, ["claude"], cli, **kwargs)
 
@@ -821,7 +836,7 @@ def test_the_scheduled_run_stores_the_reading_and_its_picks(run_env):
     assert "start job=ai-list trigger=scheduler" in log
     assert "--- input session_date=2026-11-24 list_date=2026-11-23" in log
     assert "--- result status=done session_date=2026-11-24" in log
-    assert "prompt_version=ai_list_v1 model=claude-sonnet-5-5 attempts=1" in log
+    assert "prompt_version=ai_hold_v1 model=claude-sonnet-5-5 attempts=1" in log
     assert "picks=2 levels_passed=1" in log
     assert "--- pick rank=2 symbol=2412 setup=breakout" in log
     assert "levels=fail risk_reward=0.3 problems=risk_reward_below_min" in log
@@ -829,8 +844,8 @@ def test_the_scheduled_run_stores_the_reading_and_its_picks(run_env):
     assert (reading.status, reading.sequence, reading.role) == ("done", 1, "champion")
     assert reading.market_method_json == ["us", "news"]
     assert reading.model_alias == "sonnet" and reading.llm_model == MODEL
-    assert reading.schema_sha256 == ai_list_reading.SCHEMA_SHA256
-    assert reading.input_json["level_facts_version"] == "ai_list_facts_v1"
+    assert reading.schema_sha256 == ai_list_reading.PROFILES["ai_hold_v1"].schema_sha256
+    assert reading.input_json["level_facts_version"] == "ai_list_facts_v2"
     run = run_env.db.get(IngestionRun, reading.ingestion_run_id)
     assert run.run_type == "ai_list" and run.status == "success"
     raw_id = reading.attempts_json[0]["raw_payload_id"]
@@ -1079,7 +1094,7 @@ def test_a_dry_run_calls_once_and_writes_nothing(run_env, tmp_path):
     assert not run_env.logs.exists()
     assert _rows(run_env.db) == []
     assert run_env.db.scalar(select(func.count(IngestionRun.id))) == 0
-    stored = json.loads((dump / "champion-ai_list_v1.json").read_text(encoding="utf-8"))
+    stored = json.loads((dump / "champion-ai_hold_v1.json").read_text(encoding="utf-8"))
     assert stored["status"] == "done" and stored["checks"]["picks_passed"] == 1
 
 
@@ -1140,6 +1155,7 @@ def test_the_migration_adds_only_the_two_tables_and_goes_down_and_up(tmp_path):
             session.add(row)
             session.flush()
             reading = AiListReading(
+                list_kind="hold",
                 session_date=D,
                 list_date=L,
                 role="champion",
@@ -1166,6 +1182,7 @@ def test_the_migration_adds_only_the_two_tables_and_goes_down_and_up(tmp_path):
             session.flush()
             session.add(
                 AiListPick(
+                    list_kind="hold",
                     reading_id=reading.id,
                     session_date=D,
                     prompt_version="ai_list_v1",
@@ -1206,3 +1223,611 @@ def test_the_migration_adds_only_the_two_tables_and_goes_down_and_up(tmp_path):
         assert down <= names and version == [(revision,)] and fk == []
     finally:
         engine.dispose()
+
+
+# --- the hold list ai_hold_v1 (#1230) -----------------------------------------------------
+
+HOLD = "ai_hold_v1"
+HOLD_PROFILE = ai_list_reading.PROFILES[HOLD]
+V1_PROFILE = ai_list_reading.PROFILES["ai_list_v1"]
+
+
+def hold_snapshot(db):
+    return ai_list_input.build(
+        db,
+        D,
+        L,
+        tpe(D, 8, 21),
+        fact_version="ai_list_facts_v2",
+        hold_inputs=True,
+    )
+
+
+def _hold_item(shot, symbol="2330"):
+    return next(item for item in shot.payload["candidates"] if item["symbol"] == symbol)
+
+
+def test_the_running_version_is_the_hold_list():
+    assert ai_list_reading.PROMPT_VERSION == HOLD
+    assert HOLD_PROFILE.list_kind == V1_PROFILE.list_kind == "hold"
+    assert HOLD_PROFILE.fact_version == "ai_list_facts_v2"
+    assert V1_PROFILE.fact_version == "ai_list_facts_v1"
+
+
+def test_the_hold_prompt_and_schema_are_pinned():
+    text = ai_list_reading.prompt_text(HOLD)
+    assert ai_list_reading._sha256(text) == ai_list_reading.PROMPTS[HOLD]
+    assert ai_list_reading.PROMPTS[HOLD] == (
+        "56b7102b36b9b51b711881ac9b110046ad3689d276902d2ecc07667dc22e5c60"
+    )
+    assert HOLD_PROFILE.schema_sha256 == (
+        "121e466176ea1c8831fca48c4a148a34efa0ebec587d894b827b9cfbe24c832c"
+    )
+    # v1's stays as it was pinned.
+    assert V1_PROFILE.schema_sha256 == ai_list_reading.SCHEMA_SHA256
+    assert "約 20 個交易日" in text and "high_240" in text and "−5" in text
+
+
+def _row_with_bars(db, symbol, count):
+    row = instrument(db, symbol)
+    days = weekdays(L, count)
+    # Closes 100, 101, ...: the 240-bar high is the last high (close + 1), the
+    # low the first low of the window (close − 1).
+    bars(db, row, [100.0 + index for index in range(count)], days=days)
+    db.flush()
+    return row
+
+
+def test_facts_v2_add_the_240_bar_extremes(db):
+    row = _row_with_bars(db, "9990", 241)
+    facts = ai_list_input.level_facts(db, row, L, D, "ai_list_facts_v2")
+    assert facts["version"] == "ai_list_facts_v2"
+    # 241 bars, closes 100..340: the window is the last 240 (101..340).
+    assert facts["high_240"] == {"price": 341.0, "date": L.isoformat()}
+    assert facts["low_240"]["price"] == 100.0
+    # The rest is v1's.
+    v1 = ai_list_input.level_facts(db, row, L, D)
+    assert "high_240" not in v1 and v1["version"] == "ai_list_facts_v1"
+    assert {key: facts[key] for key in v1 if key != "version"} == {
+        key: value for key, value in v1.items() if key != "version"
+    }
+
+
+def test_facts_v2_without_240_bars_have_no_240_bar_extremes(db):
+    row = _row_with_bars(db, "9991", 239)
+    facts = ai_list_input.level_facts(db, row, L, D, "ai_list_facts_v2")
+    assert facts["high_240"] is None and facts["low_240"] is None
+    assert facts["high_60"] is not None
+
+
+@pytest.fixture
+def hold_item(item):
+    """test's 2330 with a 240-bar high 140 and low 90 (facts v2)."""
+
+    item["level_facts"].update(
+        version="ai_list_facts_v2",
+        high_240={"price": 140.0, "date": DAYS[0].isoformat()},
+        low_240={"price": 90.0, "date": DAYS[0].isoformat()},
+    )
+    return item
+
+
+def test_a_target_on_the_240_bar_high_passes_only_on_the_hold_list(hold_item):
+    pick = good_pick(target_1=_price(140, "high_240"))
+    hold = ai_list_reading.check_levels(pick, hold_item, D, HOLD_PROFILE)
+    assert hold["status"] == "pass", hold["problems"]
+    assert hold["prices"]["target_1"]["base"] == 140.0
+    v1 = ai_list_reading.check_levels(pick, hold_item, D, V1_PROFILE)
+    assert "ref_not_price_field" in problems(v1)
+
+
+def test_a_stop_on_the_240_bar_low_checks_its_base(hold_item):
+    """low_240 90 is a base; a price off it by more than the tolerance fails."""
+
+    pick = good_pick(stop=_price(120, "low_240", 5))
+    pick["levels"]["stop"]["price"] = 100.0  # 90 + 5 × 2
+    assert (
+        ai_list_reading.check_levels(pick, hold_item, D, HOLD_PROFILE)["status"]
+        == "fail"
+    )  # 100 is below D's limit down 112
+    pick["levels"]["stop"]["price"] = 105.0
+    assert "ref_mismatch" in problems(
+        ai_list_reading.check_levels(pick, hold_item, D, HOLD_PROFILE)
+    )
+
+
+@pytest.mark.parametrize("multiple", [4, 5])
+def test_four_and_five_atr_pass_only_on_the_hold_list(item, multiple):
+    """Target high_20 125 + N × ATR 2 (133 or 135, inside the limit up 136)."""
+
+    pick = good_pick(target_1=_price(125 + 2 * multiple, "high_20", multiple))
+    assert ai_list_reading.check_levels(pick, item, D, HOLD_PROFILE)["status"] == (
+        "pass"
+    )
+    assert "atr_multiple_not_allowed" in problems(
+        ai_list_reading.check_levels(pick, item, D, V1_PROFILE)
+    )
+
+
+@pytest.mark.parametrize("multiple", [-4, -5])
+def test_minus_four_and_five_atr_pass_only_on_the_hold_list(item, multiple):
+    """Stop high_20 125 − N × ATR 2 (117 or 115), target high_20 + 5 ATR 135: RR
+    (135 − 125) ÷ (125 − 117) = 1.25, ÷ (125 − 115) = 1.0."""
+
+    pick = good_pick(
+        stop=_price(125 + 2 * multiple, "high_20", multiple),
+        target_1=_price(135, "high_20", 5),
+    )
+    assert ai_list_reading.check_levels(pick, item, D, HOLD_PROFILE)["status"] == (
+        "pass"
+    )
+    assert "atr_multiple_not_allowed" in problems(
+        ai_list_reading.check_levels(pick, item, D, V1_PROFILE)
+    )
+
+
+def test_six_atr_is_not_allowed_on_the_hold_list_either(item):
+    pick = good_pick(target_1=_price(137, "high_20", 6))
+    assert "atr_multiple_not_allowed" in problems(
+        ai_list_reading.check_levels(pick, item, D, HOLD_PROFILE)
+    )
+
+
+def test_targets_above_the_limit_up_pass_only_on_the_hold_list(hold_item):
+    """Target 1 140 and target 2 145 (high_240 + 2.5 ATR is no multiple: + 2 ATR
+    144 instead) are above D's limit up 136."""
+
+    pick = good_pick(
+        target_1=_price(140, "high_240"),
+        target_2=_price(144, "high_240", 2),
+    )
+    hold = ai_list_reading.check_levels(pick, hold_item, D, HOLD_PROFILE)
+    assert hold["status"] == "pass", hold["problems"]
+    assert hold["display"]["target_2"] == 144.0
+    v1 = ai_list_reading.check_levels(pick, hold_item, D, V1_PROFILE)
+    outside = next(p for p in v1["problems"] if p["check"] == "outside_limits")
+    assert outside["where"] == ["target_1", "target_2"]
+
+
+def test_the_entry_and_the_stop_are_still_inside_the_limits_on_the_hold_list(item):
+    """A stop at ma5 − 5 ATR is 112 (the limit down): in; low_20 104 is out."""
+
+    pick = good_pick(stop=_price(104, "low_20"))
+    result = ai_list_reading.check_levels(pick, item, D, HOLD_PROFILE)
+    outside = next(p for p in result["problems"] if p["check"] == "outside_limits")
+    assert outside["where"] == ["stop"]
+    pick = good_pick()
+    pick["levels"]["entry"]["low"] = _price(136.5, "high_20", 5.5)
+    assert "outside_limits" in problems(
+        ai_list_reading.check_levels(pick, item, D, HOLD_PROFILE)
+    )
+
+
+@pytest.mark.parametrize(
+    "path, value",
+    [
+        (("picks", 0, "method", "setup"), "trend_follow"),
+        (("picks", 0, "method", "setup"), "fundamental_growth"),
+        (("picks", 0, "method", "basis"), ["fundamental", "technical"]),
+    ],
+)
+def test_the_hold_codes_pass_the_hold_schema_only(db, world, path, value):
+    output = _code(_payload(db), path, value)
+    ai_list_reading.validate_schema(output, HOLD_PROFILE.schema)
+    with pytest.raises(LlmBatchError):
+        ai_list_reading.validate_schema(output, V1_PROFILE.schema)
+
+
+@pytest.mark.parametrize(
+    "path, value",
+    [
+        (("picks", 0, "method", "setup"), "gap_follow"),
+        (("picks", 0, "method", "basis"), ["valuation"]),
+        (("picks", 0, "method", "basis"), ["fundamental", "fundamental"]),
+    ],
+)
+def test_codes_off_the_hold_table_fail_its_schema(db, world, path, value):
+    with pytest.raises(LlmBatchError):
+        ai_list_reading.validate_schema(
+            _code(_payload(db), path, value), HOLD_PROFILE.schema
+        )
+
+
+def test_the_hold_schema_still_has_ten_picks_at_most(db, world):
+    payload = _payload(db)
+    picks = [good_pick(rank=rank) for rank in range(1, 12)]
+    with pytest.raises(LlmBatchError):
+        ai_list_reading.validate_schema(answer(payload, picks), HOLD_PROFILE.schema)
+    assert HOLD_PROFILE.schema["properties"]["picks"]["maxItems"] == 10
+
+
+# --- the hold inputs -----------------------------------------------------------------------
+
+
+def _raw(db):
+    raw = RawPayload(source="test", endpoint="fixture")
+    db.add(raw)
+    db.flush()
+    return raw
+
+
+def _id(db, symbol):
+    return db.scalar(select(Instrument.id).where(Instrument.symbol == symbol))
+
+
+def test_revenue_is_the_last_three_months_announced_by_the_list_date(db, world):
+    raw = _raw(db)
+    stock = _id(db, "2330")
+    for month, yoy, announced in (
+        (date(2026, 7, 1), 10.0, date(2026, 8, 10)),
+        (date(2026, 8, 1), 20.0, date(2026, 9, 10)),
+        (date(2026, 9, 1), 30.123, date(2026, 10, 9)),
+        (date(2026, 10, 1), 40.0, date(2026, 11, 10)),
+        # Announced after T: not known on the list date.
+        (date(2026, 11, 1), 99.0, D),
+    ):
+        db.add(
+            MonthlyRevenue(
+                instrument_id=stock,
+                revenue_month=month,
+                yoy=yoy,
+                announcement_date=announced,
+                source="finmind_revenue" if month.month == 9 else "mops_t187ap05",
+                raw_payload_id=raw.id,
+                data_as_of="fixture",
+            )
+        )
+    db.flush()
+    shot = hold_snapshot(db)
+    revenue = _hold_item(shot)["revenue"]
+    assert [month["month"] for month in revenue["months"]] == [
+        "2026-10",
+        "2026-09",
+        "2026-08",
+    ]
+    assert [month["yoy_pct"] for month in revenue["months"]] == [40.0, 30.12, 20.0]
+    # Each month keeps its own source.
+    assert [month["source"] for month in revenue["months"]] == [
+        "mops_t187ap05",
+        "finmind_revenue",
+        "mops_t187ap05",
+    ]
+    # A stock without any: missing, nothing filled in.
+    assert _hold_item(shot, "2412")["revenue"] == {"status": "missing"}
+
+
+def test_the_fundamental_is_the_latest_quarter_announced_by_the_list_date(db, world):
+    stock = _id(db, "2330")
+    for period, eps, roe, announced in (
+        (date(2026, 6, 30), 49.33, 7.1, date(2026, 8, 14)),
+        (date(2026, 9, 30), 78.75, None, date(2026, 11, 13)),
+        # Q4 not announced by T.
+        (date(2026, 12, 31), 99.0, 9.9, D),
+    ):
+        db.add(
+            FundamentalSnapshot(
+                instrument_id=stock,
+                period_end=period,
+                fiscal_period=f"Q{period.month // 3}",
+                eps=eps,
+                roe=roe,
+                announcement_date=announced,
+                source="mops_fundamental",
+            )
+        )
+    db.flush()
+    shot = hold_snapshot(db)
+    # The stored EPS is the year's cumulative: Q3's own is 78.75 - 49.33.
+    assert _hold_item(shot)["fundamental"] == {
+        "period_end": "2026-09-30",
+        "fiscal_period": "Q3",
+        "eps": 29.42,
+        "eps_prior_year": None,
+        "eps_ytd": 78.75,
+        "roe": None,
+        "announced": "2026-11-13",
+        "source": "mops_fundamental",
+    }
+    assert _hold_item(shot, "2412")["fundamental"] == {"status": "missing"}
+    # No candidate has an ROE: said once in input_gaps.
+    assert {"item": "roe", "text": "季度 ROE：候選池各檔都無資料"} in (
+        shot.payload["input_gaps"]
+    )
+
+
+def _quarter_row(db, stock, period, eps, announced, fiscal_period=None):
+    db.add(
+        FundamentalSnapshot(
+            instrument_id=stock,
+            period_end=period,
+            fiscal_period=fiscal_period or f"Q{period.month // 3}",
+            eps=eps,
+            announcement_date=announced,
+            source="mops_fundamental",
+        )
+    )
+
+
+def test_a_q1_eps_is_its_own_and_the_year_before_is_the_same_quarters(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2025, 3, 31), 8.5, date(2025, 5, 14))
+    _quarter_row(db, stock, date(2026, 3, 31), 13.94, date(2026, 5, 14))
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, date(2026, 6, 1))
+    assert (found["fiscal_period"], found["eps"], found["eps_prior_year"]) == (
+        "Q1",
+        13.94,
+        8.5,
+    )
+    assert found["eps_ytd"] == 13.94
+
+
+def test_a_quarter_without_the_one_before_has_no_own_eps(db, world):
+    stock = _id(db, "2330")
+    # Q3 without Q2: its own EPS is not known; the cumulative and period are.
+    _quarter_row(db, stock, date(2026, 9, 30), 78.75, date(2026, 11, 13))
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, L)
+    assert found["eps"] is None and found["eps_prior_year"] is None
+    assert (found["eps_ytd"], found["fiscal_period"], found["period_end"]) == (
+        78.75,
+        "Q3",
+        "2026-09-30",
+    )
+
+
+def test_month_rows_are_not_a_quarter(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2026, 6, 30), 49.33, date(2026, 8, 14))
+    _quarter_row(db, stock, date(2026, 9, 30), 78.75, date(2026, 11, 13))
+    # A later month row (sources._mops_period_end): not the latest quarter.
+    _quarter_row(db, stock, date(2026, 10, 31), 88.0, date(2026, 11, 20), "M10")
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, L)
+    assert (found["fiscal_period"], found["eps"], found["eps_ytd"]) == (
+        "Q3",
+        29.42,
+        78.75,
+    )
+
+
+def test_a_stale_quarter_has_no_own_eps(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2026, 3, 31), 5.0, date(2026, 5, 14))
+    _quarter_row(db, stock, date(2026, 6, 30), 11.0, date(2026, 8, 14))
+    db.flush()
+    # 2026-06-30 is more than 200 days before 2027-01-20.
+    found = ai_list_input.fundamental_object(db, stock, date(2027, 1, 20))
+    assert found["eps"] is None and found["eps_prior_year"] is None
+    assert (found["fiscal_period"], found["eps_ytd"]) == ("Q2", 11.0)
+    # 200 days or fewer: 11.0 - 5.0.
+    assert ai_list_input.fundamental_object(db, stock, date(2027, 1, 16))["eps"] == 6.0
+
+
+def test_an_roe_of_one_candidate_is_no_gap(db, world):
+    db.add(
+        FundamentalSnapshot(
+            instrument_id=_id(db, "2330"),
+            period_end=date(2026, 9, 30),
+            fiscal_period="Q3",
+            eps=1.0,
+            roe=7.5,
+            announcement_date=date(2026, 11, 13),
+            source="test",
+        )
+    )
+    db.flush()
+    shot = hold_snapshot(db)
+    assert _hold_item(shot)["fundamental"]["roe"] == 7.5
+    assert "roe" not in {gap["item"] for gap in shot.payload["input_gaps"]}
+
+
+def test_the_ranks_are_the_list_dates_mainstream_h2_and_x4(db, world):
+    stock = _id(db, "2330")
+    run = MainstreamRun(
+        trading_date=L,
+        version="mainstream_v1",
+        status="computed",
+        window=20,
+        group_count=1,
+        index_return=0.01,
+    )
+    db.add(run)
+    db.flush()
+    db.add(
+        MainstreamItem(
+            mainstream_run_id=run.id,
+            trading_date=L,
+            instrument_id=stock,
+            version="mainstream_v1",
+            rank=3,
+            return_w=0.1,
+            excess_w=0.09,
+        )
+    )
+    h2 = StrategyListRun(
+        trading_date=L,
+        strategy="h2",
+        version="explore_research_v2_X2",
+        definitions_sha256="0" * 64,
+        status="computed",
+    )
+    db.add(h2)
+    db.flush()
+    db.add(
+        StrategyListItem(
+            run_id=h2.id,
+            trading_date=L,
+            instrument_id=stock,
+            strategy="h2",
+            version=h2.version,
+            rank=7,
+            close=124.0,
+        )
+    )
+    db.flush()
+    shot = hold_snapshot(db)
+    assert _hold_item(shot)["ranks"] == {"mainstream": 3, "h2": 7, "x4": None}
+    # Not on a list that exists: null; the list without a run: no_list and a gap.
+    assert _hold_item(shot, "2412")["ranks"] == {
+        "mainstream": None,
+        "h2": None,
+        "x4": None,
+    }
+    lists = shot.payload["hold_lists"]
+    assert lists["mainstream"]["status"] == lists["h2"]["status"] == "available"
+    assert lists["x4"] == {"status": "no_list", "version": "explore_research_v2_X4"}
+    gaps = {gap["item"]: gap["text"] for gap in shot.payload["input_gaps"]}
+    assert gaps["x4"] == f"X4 名次：名單日 {L.isoformat()} 無資料"
+    assert "mainstream" not in gaps and "h2" not in gaps
+
+
+def test_a_list_run_of_another_version_is_not_read(db, world):
+    stock = _id(db, "2330")
+    # A later run of the day under another version (a research backfill).
+    other = StrategyListRun(
+        trading_date=L,
+        strategy="x4",
+        version="explore_research_v9_X4",
+        definitions_sha256="0" * 64,
+        status="computed",
+    )
+    db.add(other)
+    db.flush()
+    db.add(
+        StrategyListItem(
+            run_id=other.id,
+            trading_date=L,
+            instrument_id=stock,
+            strategy="x4",
+            version=other.version,
+            rank=1,
+            close=124.0,
+        )
+    )
+    db.flush()
+    shot = hold_snapshot(db)
+    assert _hold_item(shot)["ranks"]["x4"] is None
+    assert shot.payload["hold_lists"]["x4"]["status"] == "no_list"
+
+
+def test_chips_20d_sum_the_last_twenty_chip_days(db, world):
+    """2330 has 5 chip days of foreign 10,000 and trust 2,000 shares (world)."""
+
+    shot = hold_snapshot(db)
+    chips = _hold_item(shot)["chips_20d"]
+    assert chips["days"] == 5 and chips["as_of"] == L.isoformat()
+    assert (chips["foreign_net_lots_20d"], chips["trust_net_lots_20d"]) == (50, 10)
+    assert chips["dealer_net_lots_20d"] == 0
+    assert chips["institutional_net_lots_20d"] == 60
+    # 21 more days before: only 20 are summed.
+    stock = _id(db, "2330")
+    for day in weekdays(DAYS[-6], 21):
+        db.add(
+            ChipSnapshot(
+                instrument_id=stock,
+                trading_date=day,
+                foreign_buy=1_000,
+                trust_buy=0,
+                dealer_buy=0,
+                source="fixture-chips",
+            )
+        )
+    db.flush()
+    chips = _hold_item(hold_snapshot(db))["chips_20d"]
+    assert chips["days"] == 20 and chips["foreign_net_lots_20d"] == 50 + 15
+
+
+def test_chips_20d_without_chip_rows_are_missing(db, world):
+    row = instrument(db, "9992")
+    db.flush()
+    assert ai_list_input.chips_20d_object(db, row.id, L) == {"status": "missing"}
+
+
+def test_theme_heat_is_each_ranked_group_of_the_stock(db, world):
+    db.add(ThemeGroup(id="theme:cool", name="冷題材", group_type="theme", active=True))
+    db.flush()
+    db.add(
+        GroupMembership(
+            group_id="theme:cool",
+            instrument_id=_id(db, "2330"),
+            role="member",
+            valid_from=DAYS[0],
+        )
+    )
+    run = ThemeHeatRun(
+        trading_date=L,
+        version="theme_heat_v1",
+        status="computed",
+        news_status="available",
+    )
+    db.add(run)
+    db.flush()
+    for group_id, rank, heat in (
+        ("theme:cowos", 2, 0.81234),
+        ("theme:cool", None, None),
+    ):
+        db.add(
+            ThemeHeatScore(
+                run_id=run.id,
+                trading_date=L,
+                group_id=group_id,
+                version="theme_heat_v1",
+                rank=rank,
+                heat=heat,
+                quality="ok",
+            )
+        )
+    db.flush()
+    shot = hold_snapshot(db)
+    # The unranked group is left out.
+    assert _hold_item(shot)["theme_heat"] == [
+        {"group_id": "theme:cowos", "rank": 2, "heat": 0.8123}
+    ]
+    assert _hold_item(shot, "2412")["theme_heat"] == []
+    assert shot.payload["hold_lists"]["theme_heat"]["status"] == "available"
+
+
+def test_the_hold_input_names_what_it_does_not_give(db, world):
+    shot = hold_snapshot(db)
+    gaps = {gap["item"] for gap in shot.payload["input_gaps"]}
+    assert {"valuation", "quarterly_statements", "adr", "securities_lending"} <= gaps
+    # No list of T in the world: each one is a gap.
+    assert {"mainstream", "h2", "x4", "theme_heat"} <= gaps
+    assert shot.payload["level_facts_version"] == "ai_list_facts_v2"
+    # The v1 input has none of it.
+    v1 = snapshot(db).payload
+    assert "input_gaps" not in v1 and "hold_lists" not in v1
+    assert "revenue" not in v1["candidates"][0]
+
+
+# --- the hold list's run and rows ---------------------------------------------------------
+
+
+def test_a_hold_reading_is_sent_with_its_schema_and_stored_as_hold(db, world):
+    cli = FakeCli(ok)
+    shot = hold_snapshot(db)
+    outcome = ai_list_reading.read(shot, ["claude"], cli, version=HOLD)
+    assert outcome.status == "done", outcome.error
+    argv = cli.argv[0]
+    schema = json.loads(argv[argv.index("--json-schema") + 1])
+    assert "trend_follow" in json.dumps(schema)
+    assert outcome.prompt_sha256 == ai_list_reading.PROMPTS[HOLD]
+    reading = ai_list_reading.store(
+        db, shot, outcome, trigger="manual", ingestion_run_id=None
+    )
+    assert reading.list_kind == "hold" and reading.prompt_version == HOLD
+    assert reading.schema_sha256 == HOLD_PROFILE.schema_sha256
+    picks = db.scalars(select(AiListPick).where(AiListPick.reading_id == reading.id))
+    assert {pick.list_kind for pick in picks} == {"hold"}
+
+
+def test_the_job_reads_with_the_hold_version(run_env):
+    cli = FakeCli(ok)
+    code, _out = job(run_env, cli)
+    assert code == 0
+    row = run_env.db.scalar(select(AiListReading))
+    assert (row.prompt_version, row.list_kind) == (HOLD, "hold")
+    assert row.input_json["level_facts_version"] == "ai_list_facts_v2"
+    assert "input_gaps" in row.input_json
+    assert "prompt_version=ai_hold_v1" in _log(run_env)

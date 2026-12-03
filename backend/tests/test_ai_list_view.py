@@ -171,9 +171,12 @@ def _reading(
     corporate=False,
     empty_reason=None,
     version=PROMPT_VERSION,
+    kind="hold",
+    minute=22,
 ):
-    at = datetime(day.year, day.month, day.day, 0, 22)
+    at = datetime(day.year, day.month, day.day, 0, minute)
     reading = AiListReading(
+        list_kind=kind,
         session_date=day,
         list_date=list_date,
         role="champion",
@@ -242,6 +245,7 @@ def _pick_row(
     instrument = _instrument(db, symbol, name)
     until = date.fromisoformat(display["valid_until"]) if display else date(2026, 9, 9)
     return AiListPick(
+        list_kind=reading.list_kind,
         reading_id=reading.id,
         session_date=reading.session_date,
         prompt_version=reading.prompt_version,
@@ -491,9 +495,67 @@ def test_an_empty_list_has_its_reason(db):
     assert view["empty_text"] == "今天 AI 沒有列股票：大盤偏空、信心不低"
 
 
-def test_only_the_current_version_is_shown(db):
-    _reading(db, version="ai_list_v0")
+def test_only_the_hold_list_is_shown(db):
+    """A short list (#1231) is another list: the hold view does not read it."""
+
+    _reading(db, version="ai_short_v1", kind="short")
     assert ai_list.view(db, today=MONDAY)["status"] == "missing"
+    assert ai_list.shown_reading(db, MONDAY) is None
+
+
+# --- the day ai_hold_v1 goes live: no gap (#1230 AC-2, #1223 決定 7386772231 Q1 A) ------
+
+
+def test_before_the_first_hold_list_the_last_v1_list_is_shown_with_its_date(db):
+    """Deploy day Monday: only ai_hold_v1 runs from 08:21; until its row is done,
+    the page and the message show Friday's ai_list_v1 list, marked with its date."""
+
+    assert PROMPT_VERSION == "ai_hold_v1"
+    _reading(db, day=FRIDAY, list_date=THURSDAY, version="ai_list_v1")
+    # The page before 08:21: the latest list, not today's.
+    view = ai_list.view(db, today=MONDAY)
+    assert view["status"] == "done" and view["prompt_version"] == "ai_list_v1"
+    assert view["session_date"] == "2026-09-04" and view["is_today"] is False
+    assert [p["rank"] for p in view["picks"]] == [1, 2, 3]
+    # The 08:45 message asks for today: the list before, with why today has none.
+    view = ai_list.view(db, session_date=MONDAY, today=MONDAY)
+    assert view["status"] == "done" and view["prompt_version"] == "ai_list_v1"
+    assert view["session_date"] == "2026-09-04"
+    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：沒有產出紀錄"
+    # Intraday and the evening check follow the page.
+    assert ai_list.shown_reading(db, MONDAY).prompt_version == "ai_list_v1"
+
+
+def test_a_failed_first_hold_list_keeps_the_last_v1_list_up(db):
+    _reading(db, day=FRIDAY, list_date=THURSDAY, version="ai_list_v1")
+    _reading(db, status="failed", reason="timeout")
+    view = ai_list.view(db, today=MONDAY)
+    assert (
+        view["prompt_version"] == "ai_list_v1" and view["session_date"] == "2026-09-04"
+    )
+    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：呼叫逾時"
+
+
+def test_the_first_done_hold_list_replaces_the_v1_list(db):
+    _reading(db, day=FRIDAY, list_date=THURSDAY, version="ai_list_v1")
+    _reading(db)
+    view = ai_list.view(db, today=MONDAY)
+    assert view["prompt_version"] == "ai_hold_v1" and view["is_today"] is True
+    assert view["failure"] is None
+    assert ai_list.shown_reading(db, MONDAY).prompt_version == "ai_hold_v1"
+
+
+def test_a_day_with_both_versions_done_shows_the_hold_list(db):
+    """v1 ran at 08:21 before a deploy later that morning, then a manual hold run."""
+
+    _reading(db, version="ai_list_v1", minute=21)
+    _reading(db, minute=40)
+    view = ai_list.view(db, today=MONDAY)
+    assert view["prompt_version"] == "ai_hold_v1"
+    # Either way round in the table.
+    _reading(db, day=TUESDAY, list_date=MONDAY, minute=21)
+    _reading(db, day=TUESDAY, list_date=MONDAY, version="ai_list_v1", minute=40)
+    assert ai_list.view(db, today=TUESDAY)["prompt_version"] == "ai_hold_v1"
 
 
 def test_the_texts_have_no_order_wording():

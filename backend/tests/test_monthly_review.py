@@ -269,6 +269,80 @@ def test_the_pool_entry_has_the_fixture_pool(review_run):
     assert f"第 {mr.VERSION} 版改了什麼：{mr.VERSION_NOTES[mr.VERSION]}" in summary
 
 
+def add_short_pool(path: Path) -> None:
+    """A short_pool_v1 evening on the pool day (#1229): newer than the
+    candidate pool's run, naming other stocks with other sources."""
+
+    from datetime import datetime
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models import CandidatePoolItem, CandidatePoolRun
+
+    engine = create_engine(f"sqlite:///{path}")
+    with Session(engine) as db:
+        run = CandidatePoolRun(
+            trading_date=POOL_DAY,
+            version="short_pool_v1",
+            phase="evening",
+            status="computed",
+            cap=60,
+            config_json={"liquidity_days": 20, "min_average_lots": 5000.0},
+            computed_at=datetime(2026, 12, 1, 14, 0),
+        )
+        db.add(run)
+        db.flush()
+        for rank, instrument_id in enumerate((1, 2, 3, 4, 5), start=1):
+            db.add(
+                CandidatePoolItem(
+                    run_id=run.id,
+                    trading_date=POOL_DAY,
+                    version="short_pool_v1",
+                    phase="evening",
+                    instrument_id=instrument_id,
+                    rank=rank,
+                    tier=5,
+                    selected=True,
+                    source_count=1,
+                    sources_json=[
+                        {"source": "breakout20", "value": {}, "data_date": "2026-12-01"}
+                    ],
+                )
+            )
+        db.commit()
+    engine.dispose()
+
+
+def test_a_short_pool_run_leaves_the_pool_entry_unchanged(
+    review_run, copy_db, tmp_path, monkeypatch
+):
+    """#1229 AC-2: the review's pool entry is candidate_pool_score's tables,
+    which read the candidate pool only."""
+
+    import shutil
+
+    _code, out = review_run
+    copied = tmp_path / "stock.db"
+    shutil.copyfile(copy_db, copied)
+    add_short_pool(copied)
+    work = tmp_path / "work"
+    step = next(
+        s for s in mr.steps(copied, work, CUTOFF, 0) if s["name"] == mr.POOL_SCORE
+    )
+    fwt.no_window(monkeypatch)
+    code, _stdout, stderr = in_process(step["tool"], step["argv"])
+    assert code == 0, stderr
+    ok = {mr.POOL_SCORE: {"status": mr.OK}}
+    assert mr.pool_facts(work, ok) == mr.pool_facts(out, ok)
+    tables = "tables.json"
+    without = normalized(out / mr.POOL_SCORE / tables)
+    with_short = normalized(work / mr.POOL_SCORE / tables)
+    without.pop("copy", None)
+    with_short.pop("copy", None)
+    assert with_short == without
+
+
 def test_a_previous_of_the_first_version_is_read(
     review_run, copy_db, tmp_path, monkeypatch
 ):

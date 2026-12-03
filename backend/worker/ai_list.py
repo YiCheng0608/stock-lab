@@ -3,9 +3,11 @@
 Each trading day at 08:21 Taipei, serve runs ``ai-list --trigger scheduler`` at the
 same time as ``premarket-ai`` (neither waits for the other): it makes the input
 of the day with nothing after 08:15 (``worker.ai_list_input``), calls ``claude
--p`` once with ``ai_list_v1`` (sonnet), checks the answer and adds the day's rows
-(``worker.ai_list_reading``).  Only made and stored here; the page and the
-message read it from #1144's T2 on.
+-p`` once with ``ai_list_reading.PROMPT_VERSION`` (sonnet), checks the answer and
+adds the day's rows (``worker.ai_list_reading``).  The version is the hold list
+``ai_hold_v1`` (#1230) since the day it was deployed; ``ai_list_v1`` (#1145) ran
+before.  Only made and stored here; ``app.ai_list.view`` reads it for the page
+and the message.
 
 - **When**: 08:21 to 08:45 for a scheduled run (``in_run_window``);
   outside it ``skipped reason=too_late``.  Serve catches a missed start up inside
@@ -280,8 +282,14 @@ class _Run:
                     f"status={SKIPPED} reason=already_done"
                     f" session_date={self.today.isoformat()} reading_id={stored.id}"
                 )
+            profile = ai_list_reading.PROFILES[ai_list_reading.PROMPT_VERSION]
             snapshot = ai_list_input.build(
-                db, self.today, list_date, _utc_naive(self.moment)
+                db,
+                self.today,
+                list_date,
+                _utc_naive(self.moment),
+                fact_version=profile.fact_version,
+                hold_inputs=profile.hold_inputs,
             )
             self._log_input(snapshot)
             command, problem = preflight()
@@ -290,7 +298,7 @@ class _Run:
             # rows with the reading.
             capture = None if self.args.dry_run else ai_list_reading.AiListCapture()
             db.rollback()
-            version = ai_list_reading.PROMPT_VERSION
+            version = profile.version
             if problem:
                 outcome = Outcome(
                     role=ai_list_reading.CHAMPION,
