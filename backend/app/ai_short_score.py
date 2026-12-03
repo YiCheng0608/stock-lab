@@ -79,7 +79,7 @@ RULES: dict[str, Any] = {
     "universe": "short_pool_v1 universe on the list date: active stock/ipo, a volume on each of the last 20 TAIEX sessions to T, mean >= 5000 lots (candidate_pool.liquid_ids); members with a D bar not suspended, equal-weight open_hold",
     "universe_min_average_lots": UNIVERSE_MIN_AVERAGE_LOTS,
     "universe_sessions": UNIVERSE_SESSIONS,
-    "short_pool": "every stock of the reading's input candidates (the short pool it read); members with a D bar not suspended, equal-weight open_hold; none -> no_pool",
+    "short_pool": "every stock of the reading's input candidates (the short pool it read), matched by (exchange, symbol); members with a D bar not suspended, equal-weight open_hold; none -> no_pool",
     "excess": "ai list open_hold mean - each baseline mean (population, universe, short_pool)",
     "empty": "no comparable on a side -> null, empty_side",
     "write": "a horizon is written once its session exists, never rewritten",
@@ -98,7 +98,7 @@ RULES: dict[str, Any] = {
     "group_insufficient": "counts only: no fill rate, win rate, mean, median, trigger counts or time_exit share",
     "group_open_hold_min": "open_hold excess shown only with MIN_GROUP_COMPARABLE comparable holds",
     "overlap": "a short pick and a hold pick of the same session_date, role and symbol; open_hold t5 and each list's ai_levels mean; under MIN_GROUP_COMPARABLE counts only",
-    "theme_days": "after 20 done champion short reading days: days with checks_json.theme_over_limit non-empty",
+    "theme_days": "once 20 done champion short reading days are cumulated: days with checks_json.theme_over_limit non-empty, cumulative and the month",
     "theme_days_min": MIN_GROUP_COMPARABLE,
     "report_month": "a result counts in the month its horizon ends (stock open_hold.exit_date, overall end_date); cumulative = ended by the month's last day; reading days by session_date",
 }
@@ -287,14 +287,17 @@ def overlap(
     }
 
 
-def theme_days(checks: dict[Any, Sequence[dict[str, Any]]]) -> dict[str, Any]:
+def theme_days(
+    checks: dict[Any, Sequence[dict[str, Any]]], *, gated: bool = True
+) -> dict[str, Any]:
     """Days with a theme over 2 picks; ``checks`` maps each done short reading
-    day to its ``checks_json.theme_over_limit``.  Under
+    day to its ``checks_json.theme_over_limit``.  ``gated``: under
     ``MIN_GROUP_COMPARABLE`` days, ``status`` is insufficient and only the
-    day count is kept."""
+    day count is kept.  The report gates the cumulative days and, once they
+    pass, lists the month ungated."""
 
     days = len(checks)
-    if days < MIN_GROUP_COMPARABLE:
+    if gated and days < MIN_GROUP_COMPARABLE:
         return {
             "days": days,
             "status": INSUFFICIENT_SAMPLE,

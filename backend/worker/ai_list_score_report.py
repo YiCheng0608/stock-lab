@@ -448,18 +448,13 @@ def theme_lines(checks: dict[date, list[dict[str, Any]]], start: date) -> list[s
             "",
         ]
     month = short.theme_days(
-        {day: items for day, items in checks.items() if day >= start}
+        {day: items for day, items in checks.items() if day >= start}, gated=False
     )
     themes = "、".join(f"{name} {days}" for name, days in found["themes"].items())
     lines += [
         f"- 累積：短線 `done` 判讀日 {found['days']} 天，同一題材超過 2 檔的 {found['over']} 天"
         + (f"（題材：{themes}）" if themes else ""),
-        f"- 當月：判讀日 {month['days']} 天"
-        + (
-            f"，超過的 {month['over']} 天"
-            if month["over"] is not None
-            else f"（當月未滿 {short.MIN_GROUP_COMPARABLE} 天，只列天數）"
-        ),
+        f"- 當月：判讀日 {month['days']} 天，超過的 {month['over']} 天",
         "- 只記錄，要不要擋另議。",
         "",
     ]
@@ -497,7 +492,8 @@ def overlap_lines(
         "",
         "同一天、同一角色、同一檔在兩份名單上。open_hold T+5 是同一筆買賣，兩份相同；"
         f"AI 價位各照自己的口徑（短線 T+5、持有 T+20）。可比 < {short.MIN_GROUP_COMPARABLE} "
-        "只列筆數。",
+        "只列筆數。每列依結果出來的月份歸屬：持有的 T+20 比短線的 T+5 晚約三週，"
+        "當月那列的持有 AI 價位多半還沒有。",
         "",
         "| 期間 | 重疊 | 短線每檔 | 持有每檔 | 重疊 open_hold T+5（可比） "
         "| 只在短線 open_hold T+5（可比） | 只在持有 open_hold T+5（可比） "

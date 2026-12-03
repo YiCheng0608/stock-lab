@@ -160,17 +160,29 @@ def universe_ids(db: Session, list_date: date) -> list[int] | None:
     return sorted(liquid_ids(db, [day for day, _close in rows], UNIVERSE_CONFIG))
 
 
-def pool_ids(db: Session, candidates: Iterable[str]) -> list[int]:
-    symbols = sorted({symbol for symbol in candidates if symbol})
-    if not symbols:
+def pool_ids(db: Session, candidates: Iterable[dict[str, Any]]) -> list[int]:
+    """The instruments of the input's candidates, by ``(exchange, symbol)``:
+    the same code on another exchange (two markets, a listing that moved) is
+    another instrument and not in the pool.  A candidate without an exchange
+    is not matched."""
+
+    wanted = {
+        (item.get("exchange"), item.get("symbol"))
+        for item in candidates
+        if item.get("exchange") and item.get("symbol")
+    }
+    if not wanted:
         return []
-    return sorted(
-        db.scalars(
-            select(Instrument.id).where(
-                Instrument.symbol.in_(symbols),
-                Instrument.instrument_type.in_(v1.POPULATION_TYPES),
-            )
+    rows = db.execute(
+        select(Instrument.id, Instrument.exchange, Instrument.symbol).where(
+            Instrument.symbol.in_(sorted({symbol for _exchange, symbol in wanted})),
+            Instrument.instrument_type.in_(v1.POPULATION_TYPES),
         )
+    )
+    return sorted(
+        instrument_id
+        for instrument_id, exchange, symbol in rows
+        if (exchange, symbol) in wanted
     )
 
 
@@ -279,7 +291,7 @@ def score_reading(
                 if ids is None
                 else members_population(db, reading.list_date, sessions, length, ids)
             )
-        members = pool_ids(db, candidates)
+        members = pool_ids(db, (reading.input_json or {}).get("candidates") or [])
         baselines = {
             "population": cache[("population", day, length)],
             "universe": cache[("universe", day, length)],

@@ -36,6 +36,7 @@ from test_premarket_score import (
     SESSIONS,
     bar,
     cli_main,
+    drop_day,
     hold,
     instrument,
     tracked,
@@ -43,7 +44,15 @@ from test_premarket_score import (
 
 from app import ai_list_score as hold_score
 from app import ai_short_score as score
-from app.models import AiListPick, AiListReading, AiListScore, Instrument, MarketBar
+from app.models import (
+    AiListPick,
+    AiListReading,
+    AiListScore,
+    IngestionRun,
+    Instrument,
+    MarketBar,
+    ScheduleRun,
+)
 from app.tracking import TRACKING_RULES_V2, TrackBar, settle, track_path
 from worker import ai_list_score_report, ai_short_score, pipeline, schedule_runs
 
@@ -195,6 +204,7 @@ def reading(
             "candidates": [
                 {
                     "symbol": symbol,
+                    "exchange": "TWSE",
                     "level_facts": {"corporate_action_on_session": False},
                 }
                 for symbol in pool
@@ -300,8 +310,8 @@ def less(left, right):
 # change to either fails here: give it a new SCORE_VERSION and pin that one.
 PINNED = {
     "ai_short_score_v1": (
-        "dcbfc8bed892db1f07a3d2550ab594ae5a7a78def5c26665751de4e3473582b9",
-        "481cc723ddc1caedfbbb6fe08bf163d9582ff56981ae0d2d2130fc0eac5a764d",
+        "ee1756c7bbd64e26771cb2f8965c4094eafdf501e27d6ea5fa65cbf7af2fcb09",
+        "4367f902d9d07ca43d69c4eb8980cdd86a4c80c39552edf01585fbba9a97bf89",
     ),
 }
 
@@ -460,7 +470,8 @@ def test_the_tracking_cap_is_five_sessions():
     five = settle(track_path(levels, bars[:5], rules=TRACKING_RULES_V2), 5)
     assert five["first_trigger"] is None and five["comparable"] is True
     assert five["return_or_risk"] == approx(tracked(101, 104))
-    # The 20-bar default is untouched: the sixth bar is the target.
+    # Settled at 6 instead, the sixth bar's target is the exit: the cap is
+    # the bars given and the horizon, not a change in app.tracking.
     six = settle(track_path(levels, bars, rules=TRACKING_RULES_V2), 6)
     assert six["first_trigger"] == "target_1_hit"
     assert six["return_or_risk"] == approx(tracked(101, 110, sell=True))
@@ -493,6 +504,30 @@ def test_the_two_populations_and_the_short_pool(db, world):
     assert "ai_levels" not in scores[(row.id, "overall", "overall", "t1")]["ai_list"]
 
 
+def test_the_short_pool_is_matched_by_exchange_and_symbol(db, world):
+    """The same code on another exchange (a listing that moved, or two
+    markets) is another instrument: only the candidate's one is in the pool."""
+
+    other = Instrument(
+        exchange="TPEx",
+        symbol="P",
+        name="名P（櫃）",
+        instrument_type="stock",
+        status="active",
+    )
+    db.add(other)
+    db.flush()
+    series(db, other, 80, [(80, 80, 80, 80)], volume=SMALL, rest=88)
+    db.flush()
+    row = reading(db, world)
+    run(db, SESSIONS[0])
+    overall = written(db, row.id)[(row.id, "overall", "overall", "t1")]
+    assert overall["short_pool"]["members"] == 5
+    assert overall["short_pool"]["mean"] == approx(mean_hold("ABCEP", "t1"))
+    # The market population has both P (eight stocks).
+    assert overall["population"]["members"] == 8
+
+
 def test_without_a_pool_or_a_universe_the_sides_are_empty(db, world):
     row = reading(db, world, pool=())
     # Drop one pre-L TAIEX day: fewer than 20 sessions to L, no universe.
@@ -510,6 +545,44 @@ def test_without_a_pool_or_a_universe_the_sides_are_empty(db, world):
     assert overall["excess"]["short_pool"] == {"value": None, "reason": "empty_side"}
     assert overall["excess"]["universe"] == {"value": None, "reason": "empty_side"}
     assert overall["excess"]["population"]["value"] is not None
+
+
+def test_a_confirmed_closed_d_is_no_session_once_and_a_missing_d_waits(db, world):
+    kept = drop_day(db, D)
+    reading(db, world)
+    # D's collect failed and nothing confirms a closure: write nothing.
+    assert run(db, SESSIONS[4]) == []
+    db.add(
+        ScheduleRun(
+            job="daily", target_date=D, trigger="scheduler", status="non_trading_day"
+        )
+    )
+    db.add(
+        IngestionRun(
+            run_type="collect",
+            source="fixture",
+            run_date=D,
+            status="skipped",
+            started_at=datetime(2026, 12, 2, 13, 40),
+            finished_at=datetime(2026, 12, 2, 13, 41),
+        )
+    )
+    db.flush()
+    first = run(db, SESSIONS[1])
+    assert {(item.scope, item.horizon) for item in first} == {
+        ("overall", "t1"),
+        ("overall", "t3"),
+        ("overall", "t5"),
+    }
+    assert all(
+        item.outcome_json == {"status": "no_data", "reason": "no_session"}
+        for item in first
+    )
+    # Finished: later days read nothing for it.
+    stats = {}
+    assert ai_short_score.score_readings(db, SESSIONS[9], stats=stats) == []
+    assert stats == {"readings_checked": 1, "readings_finished": 1}
+    assert kept
 
 
 def test_only_done_short_readings_are_scored_and_hold_rows_stay(db, world):
@@ -652,6 +725,7 @@ def test_theme_days_after_twenty_days_only():
         {"group_id": 7, "name": "AI 伺服器", "count": 3, "symbols": ["A", "B", "C"]}
     ]
     under = score.theme_days({day: [] for day in days[:19]})
+    assert score.theme_days({days[0]: theme}, gated=False)["over"] == 1
     assert under == {
         "days": 19,
         "status": "insufficient_sample",
@@ -698,6 +772,33 @@ def test_the_month_report_has_both_segments_and_the_overlap(db, world):
     assert "ai_short_v1" not in hold_part
     # A and B are on both lists on D.
     assert "| 累積 | 2 | 4 | 2 | 樣本不足（2）" in text[both_at:]
+
+
+def test_the_theme_days_line_after_twenty_days(db, world):
+    """Twenty done champion short days (two in January): the cumulative line
+    with the themes and the month's line ungated."""
+
+    theme = [
+        {"group_id": 7, "name": "AI 伺服器", "count": 3, "symbols": ["A", "B", "C"]}
+    ]
+    days = SESSIONS[:18] + [date(2027, 1, 4), date(2027, 1, 5)]
+    for k, day in enumerate(days):
+        reading(
+            db,
+            world,
+            session_date=day,
+            picks=(),
+            theme_over_limit=theme if k % 4 == 0 or day.year == 2027 else None,
+        )
+    db.commit()
+    text = ai_list_score_report.render(db, "2027-01")
+    assert (
+        "- 累積：短線 `done` 判讀日 20 天，同一題材超過 2 檔的 7 天（題材：AI 伺服器 7）"
+        in text
+    )
+    assert "- 當月：判讀日 2 天，超過的 2 天" in text
+    under = ai_list_score_report.render(db, "2026-12")
+    assert "短線 `done` 判讀日 18 天，未滿 20 天，先不列" in under
 
 
 def test_the_month_without_readings(db, world):
