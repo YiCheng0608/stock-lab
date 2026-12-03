@@ -1002,10 +1002,7 @@ def _reserve_entries(market):
         _entry(4, ["theme_rising"], order=60),
         _entry(5, ["h2"], order=1),
         _entry(6, ["x4"], order=2),
-        *(
-            _entry(7 + k, ["news"], move=0.3 - 0.1 * k)
-            for k in range(market)
-        ),
+        *(_entry(7 + k, ["news"], move=0.3 - 0.1 * k) for k in range(market)),
     ]
 
 
@@ -1080,7 +1077,11 @@ def test_the_evening_reads_the_reserve_and_records_it(factory):
     ]
     assert (items["X1"].selected, items["X1"].reject_reason) == (False, CAP)
     assert run.summary_json["tiers"] == {"1": 2, "2": 1, "3": 1, "5": 4}
-    assert run.summary_json["reserve"] == {"slots": 4, "tier_3_4_limit": 1, "returned": 0}
+    assert run.summary_json["reserve"] == {
+        "slots": 4,
+        "tier_3_4_limit": 1,
+        "returned": 0,
+    }
     assert run.config_json["market_reserve"] == 4
 
 

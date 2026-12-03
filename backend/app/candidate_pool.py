@@ -292,10 +292,7 @@ def select_entries(
             entry.selected, entry.reject_reason = False, THEME_CAP
             continue
         tier = entry.tier
-        if (
-            tier in RESERVE_HELD_TIERS
-            and middle_tiers >= cap - reserve - first_tiers
-        ):
+        if tier in RESERVE_HELD_TIERS and middle_tiers >= cap - reserve - first_tiers:
             entry.selected, entry.reject_reason = False, CAP
             held.append(entry)
             continue
