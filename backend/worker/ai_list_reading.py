@@ -43,6 +43,9 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   ``fundamental_growth``, the basis ``fundamental``, the ATR multiples ±4 and ±5,
   the price fields ``high_240``/``low_240`` (``ai_list_facts_v2``) and judges only
   the entry and the stop against D's limits, not the targets (#1223 Q7 A).
+  ``ai_short_v1`` (#1231) is the short list (``list_kind=short``, from the
+  short pool, run by ``worker.ai_short``): ``ai_list_v1``'s codes, facts and
+  level checks, at most SHORT_MAX_PICKS picks.
 """
 
 from __future__ import annotations
@@ -92,12 +95,15 @@ from .price_mentions import price_mentions
 
 V1 = "ai_list_v1"
 HOLD_V1 = "ai_hold_v1"
+# The short list's version (#1231); its job is worker.ai_short, not this one's.
+SHORT_V1 = "ai_short_v1"
 PROMPT_VERSION = HOLD_V1
 PROMPT_DIR = Path(__file__).with_name("prompts")
 # Pinned hashes of the prompt texts (LF line endings).
 PROMPTS = {
     V1: "e95bb837aefcaa49be8980c99ccba98577f69e385b3939eec98ef8d99195e27a",
     HOLD_V1: "56b7102b36b9b51b711881ac9b110046ad3689d276902d2ecc07667dc22e5c60",
+    SHORT_V1: "5b0799f633c64213eef565be068533099f4e74e86f45a62b4c5fe3b0b50ed672",
 }
 HOLD = "hold"
 SHORT = "short"
@@ -117,6 +123,8 @@ FAILED = "failed"
 REJECTED = "rejected"
 REASON_MAX_CHARS = 120
 MAX_PICKS = 10
+# The short list's (#1223 Q3 A).
+SHORT_MAX_PICKS = 5
 STANCES = ("bullish", "bearish", "neutral")
 CONFIDENCES = ("high", "medium", "low")
 DIRECTIONS = ("positive", "negative", "mixed")
@@ -178,8 +186,11 @@ _REASONS = {"type": "array", "items": {"$ref": "#/$defs/reason"}}
 _PRICE = {"$ref": "#/$defs/price"}
 
 
-def output_schema(setups: tuple[str, ...], basis: tuple[str, ...]) -> dict[str, Any]:
-    """The output schema with the pick method's code tables SETUPS and BASIS."""
+def output_schema(
+    setups: tuple[str, ...], basis: tuple[str, ...], max_picks: int = MAX_PICKS
+) -> dict[str, Any]:
+    """The output schema with the pick method's code tables SETUPS and BASIS and
+    at most MAX_PICKS picks."""
 
     return {
         **_obj(
@@ -214,7 +225,7 @@ def output_schema(setups: tuple[str, ...], basis: tuple[str, ...]) -> dict[str, 
                 },
                 "picks": {
                     "type": "array",
-                    "maxItems": MAX_PICKS,
+                    "maxItems": max_picks,
                     "items": _obj(
                         {
                             "symbol": _S,
@@ -291,6 +302,8 @@ def schema_sha256(schema: dict[str, Any]) -> str:
 OUTPUT_SCHEMA: dict[str, Any] = output_schema(SETUPS, BASIS)
 SCHEMA_SHA256 = schema_sha256(OUTPUT_SCHEMA)
 HOLD_OUTPUT_SCHEMA: dict[str, Any] = output_schema(HOLD_SETUPS, HOLD_BASIS)
+# ai_short_v1's (#1231): ai_list_v1's code tables, at most SHORT_MAX_PICKS.
+SHORT_OUTPUT_SCHEMA: dict[str, Any] = output_schema(SETUPS, BASIS, SHORT_MAX_PICKS)
 
 
 @dataclass(frozen=True)
@@ -334,6 +347,16 @@ PROFILES = {
         HOLD_ATR_MULTIPLES,
         targets_in_limits=False,
         hold_inputs=True,
+    ),
+    # The short list (#1231, #1223 Q7 A): ai_list_v1's level checks unchanged.
+    SHORT_V1: Profile(
+        SHORT_V1,
+        SHORT,
+        FACT_VERSION,
+        SHORT_OUTPUT_SCHEMA,
+        ATR_MULTIPLES,
+        targets_in_limits=True,
+        hold_inputs=False,
     ),
 }
 

@@ -672,9 +672,13 @@ def test_a_short_reading_is_not_scored_and_the_hold_rows_stay_the_same(db, world
 
     def keyed(rows):
         return sorted(
-            (row.reading_id, row.scope, row.subject, row.horizon, json.dumps(
-                row.outcome_json, sort_keys=True, default=str
-            ))
+            (
+                row.reading_id,
+                row.scope,
+                row.subject,
+                row.horizon,
+                json.dumps(row.outcome_json, sort_keys=True, default=str),
+            )
             for row in rows
         )
 

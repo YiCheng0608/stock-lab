@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timezone
 from . import job as scheduled_job, notify as daily_notify, serve as scheduler
 from . import intraday as intraday_alerts, preopen as preopen_check
 from . import ai_list as ai_list_job
+from . import ai_short as ai_short_job
 from . import premarket_ai as premarket_job
 
 # Before app.config is imported: it reads STOCK_DATA_DIR and creates that
@@ -330,6 +331,11 @@ def main() -> None:
         help="AI 名單（#1145）：截止 08:15 的輸入快照加價位事實、claude -p（sonnet）從候選池挑名單、核對價位，存進 ai_list_readings／ai_list_picks",
     )
     ai_list_job.add_arguments(ai_list_parser)
+    ai_short_parser = subparsers.add_parser(
+        "ai-short",
+        help="AI 短線名單（#1231）：截止 08:15 的快照、短線池每檔的價量籌碼與價位事實、claude -p（sonnet）挑最多 5 檔、核對價位，存進 ai_list_readings／ai_list_picks（list_kind=short）",
+    )
+    ai_short_job.add_arguments(ai_short_parser)
     intraday_parser = subparsers.add_parser(
         "intraday",
         help="盤中即時通知（#801）：今日名單與我的追蹤觸及規則價位時傳 Telegram（富果行情）；--dry-run 不送、--send 送出",
@@ -1235,6 +1241,11 @@ def main() -> None:
         if problem:
             parser.error(problem)
         sys.exit(ai_list_job.run(args))
+    if args.command == "ai-short":
+        problem = ai_short_job.argument_problem(args)
+        if problem:
+            parser.error(problem)
+        sys.exit(ai_short_job.run(args))
     if args.command == "intraday":
         problem = intraday_alerts.argument_problem(args)
         if problem:

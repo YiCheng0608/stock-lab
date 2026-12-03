@@ -60,6 +60,10 @@
   - `ai_list_missed`：當天的結果只有 skipped，其中有 `skipped reason=too_late`。
   - 不算異常的 skipped、每台北日各最多一則、沒有任何 `ai-list-*.log` 時不判定：同 `premarket_ai`。不送 Telegram（名單還不顯示）。
   - 處置：查該日誌與當天的 `ai_list_readings`（`status`、`reason`、`error`、`checks_json`）；要補可用 `docker compose -p <P> exec scheduler python -m worker.cli ai-list --trigger manual`（不受時段限制，開盤後補的名單只供紀錄）。
+- `ai_short`（AI 短線名單，[#1231](https://github.com/YiCheng0608/stock-lab/issues/1231)；週一至週五 08:21 與 premarket-ai、ai-list 同時起跑，同樣的時段與上限，見 [scheduler 容器的排程（serve）](SCHEDULING.md#scheduler-容器的排程serve) 的 ai-short 一節）：
+  - `ai_short_missing`、`ai_short_failed`、`ai_short_missed`：規則同 `ai_list` 的三條，讀當天的 `logs/ai-short-YYYYMMDD.log`；持有版（ai-list）的結果不算。名單日沒有短線池晚上那輪是 `failed reason=no_short_pool`，也算 `ai_short_failed`。
+  - 不算異常的 skipped、每台北日各最多一則、沒有任何 `ai-short-*.log` 時不判定：同 `ai_list`。不送 Telegram（短線名單還不顯示，#1232）。
+  - 處置：查該日誌與當天 `ai_list_readings` 裡 `list_kind=short` 的列；`no_short_pool` 先查當晚 daily 的 `short_pool` 步驟（[短線池](../spec/short_pool.md)）；要補可用 `docker compose -p <P> exec scheduler python -m worker.cli ai-short --trigger manual`（不受時段限制，開盤後補的名單只供紀錄）。
 - `intraday_result_<日期>`（盤中即時通知，[#801](https://github.com/YiCheng0608/stock-lab/issues/801)；週一至週五 08:59～13:31，見 [scheduler 容器的排程](SCHEDULING.md#scheduler-容器的排程serve) 的 intraday 一節）：
   - 週一至週五台北 13:45 以後（13:45 那一輪起），當天的 `logs/intraday-YYYYMMDD.log` 不存在（08:59 的 intraday 沒有跑，留言寫 scheduler 可能沒在跑），或當天成功的輪詢（`--- poll` 列 `ok` 大於 0）少於整天 271 輪（09:00～13:30 每分鐘一輪）的 80%：216 輪以下留言，留言附最後一個 `--- result` 列。少於 80% 的例子：富果連續失敗、改成每 5 分鐘一輪；401／403／429 當天停止讀取（`status=stopped`）；scheduler 中途停過、補跑晚了。
   - 不判定：行事曆（`trading_calendar_days`，以 `watchdog_helper.py closed-day` 唯讀查）標 `closed` 的日子；日誌的結果有 `non_trading_day`、`not_configured`（還沒放 `FUGLE_API_KEY` 或 Telegram 的設定）或 `no_targets`（當天沒有對象）。還沒有任何 `intraday-*.log` 時也不判定（#801 部署前的日子）。
