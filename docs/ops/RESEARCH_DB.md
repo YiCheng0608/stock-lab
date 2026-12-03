@@ -733,6 +733,11 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 - **值**：回應裡的 0 照存 0，空白存 NULL。轉讓申報 2002-08～2003-04 的佔位 0 存 NULL，判準見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)（計入 `placeholder_rows`）。預定轉讓方式可多種並列（`一般交易 盤後定價交易`），方式與股數照原文存 `method_raw`、`method_shares_raw`。
 - **身分**：月報的身分就是欄（董監合計、經理人、大股東）。轉讓申報存原文 `role_raw`，另拆 `insider_type`（`director`、`supervisor`、`manager`、`major_holder`、`specific_person`，子公司的前面加 `subsidiary_`）、`relation`（`self`、`spouse`、`minor_child`、`nominee`＝利用他人名義持有者；法人董監代表人是 `representative`、`representative_spouse`、`representative_minor_child`、`representative_nominee`）與 `via_trustee`（身分含「及由受託人持有者」是 1）；對不上這個樣式的留 NULL、不猜。變更申報（`change_note` 有「本單為變更…之申報」）是另一列，原來那列照留。
 - **代號對照**：月報代號對研究 DB 該月有日線的 `stock`／`ipo` 標的，先找報表所在市場的交易所（`sii`→TWSE、`otc`→TPEx），沒有再找另一個（轉板當月列在新市場的報表，舊市場的標的當月有日線；計入 `cross_market`）；轉讓申報以申報日所在的月對。都沒有的代號只計 `unmatched`（`metadata_json.unmatched_codes`），不建標的。同一家當月已由另一市場的報表寫入時，計 `duplicate`、不覆蓋。研究 DB 上市日線從 2004-02-11、上櫃從 2007-04-23 起，所以更早的月報與轉讓申報全部是 `unmatched`。
+- **名稱以數字開頭的代號**（[#1191](https://github.com/YiCheng0608/stock-lab/issues/1191)）：月報第一格是代號緊接名稱，名稱以數字開頭時讀成 6 位數（6741 接「91…」讀成 `674191`）。6 位數代號同時符合下列四點才改用前 4 位，計入 `code_split_rows`（`metadata_json.code_split_codes` 列 4 位代號）；少一點就照上一點記 `unmatched`，不猜。TDR 有 6 位代號（910322），所以不能一律截 4 位。
+  - 那個 6 位數在研究 DB 不是標的（任何交易所都沒有）。
+  - 前 4 位照上一點對得到該月有日線的標的。
+  - 同一份月報沒有別的列已是這個 4 位代號。
+  - 後 2 位數接上名稱，開頭和那個標的在研究 DB 的名稱一致：兩邊 NFKC、去空白、轉大寫後比前 4 個字（較短的名稱比到它的長度，至少 2 個字）。
 - **請求規則**：同一 host 間隔至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，程序等到時段過了再接著送；連線錯誤、429、5xx 隔 5、10、20 秒重試（計 `retries`），其他狀態碼記失敗；同一 host 連續 5 個請求失敗就停（`aborted`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
 
 **跑法**：
@@ -778,7 +783,7 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 **已知限制**：
 
 - **TDR 不在月報裡**：研究 DB 把上市 TDR 記成 `stock`（9103、9105、910322 等），月報沒有它們的列；用月報當母體時排除 TDR。
-- **代號 6741 讀成 `674191`**：名稱以數字開頭，代號格的數字連在一起，讀成 6 位數、記成 `unmatched`；2021-05～2026-10 兩份月報都沒有它的列。1,116 份月報裡只有這一檔（#1133 [提問 7329704747](https://github.com/YiCheng0608/stock-lab/issues/1133#issuecomment-7329704747)）；修正由 [#1191](https://github.com/YiCheng0608/stock-lab/issues/1191) 做，修好後 `--reapply` 補回。
+- **代號 6741 讀成 `674191`**：名稱以數字開頭，代號格的數字連在一起，讀成 6 位數、記成 `unmatched`；2021-05～2026-10 兩份月報都沒有它的列。1,116 份月報裡只有這一檔（#1133 [提問 7329704747](https://github.com/YiCheng0608/stock-lab/issues/1133#issuecomment-7329704747)）。[#1191](https://github.com/YiCheng0608/stock-lab/issues/1191) 已改讀法（上面「名稱以數字開頭的代號」），研究 DB 的 `--reapply` 重讀與實測記在 #1191。
 - **下市或轉板當月沒有月報列**：月報在次月 18～30 日產生，那時已不在該市場的名單（#1129 抽樣的 7 檔都是這種）。下月初下市的也沒有列（1462、2391、5204）。
 - **月報只有董監合計**：沒有逐人，也分不出配偶與法人代表人；董監持股不含法人代表人的分戶集保股數與保留運用決定權信託股數。持股增減只有董監，經理人與大股東只有持有。
 - **設質只有月資料**：逐筆公告 `STAMAK03` 是倖存者名單，不用；設質比 5 日內的公告晚約 3～7 週可得。
