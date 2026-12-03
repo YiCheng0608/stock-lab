@@ -12,10 +12,12 @@ First the parts that are no price are taken out, then what is left is searched:
   one-decimal number right after one of PRICE_WORDS (#1202: 「漲停收146.5」
   「前收226.5」「60日高819」「收在 1,050」; both numbers of 「支撐 85～88」).
   Between the word and the number only spaces and at most one of _LINKS
-  (在／於／至／到／為／約／近／回到／落在／鎖於); 收 after 營／吸／接… is no
-  price word, and a bare 開／高／低 is none (「公開55GB」「風險比低於1.2」).  A
-  number followed by a count or a length (_COUNTS: 日／天／根／連／線／MA／
-  冒號…) is none: 「收 3 根紅 K」「站上 5 日線」「收集於 08:15」.
+  (在／於／至／到／為／約／近／回到／落在／鎖於); 收／收盤／收在 after
+  營／吸／接… is no price word, and a bare 開／高／低 is none (「公開55GB」
+  「風險比低於1.2」).  A number followed by a count or a length (_COUNTS:
+  日／天／根／連／線／MA／冒號…) is none: 「收 3 根紅 K」「站上 5 日線」
+  「收集於 08:15」; the number is a whole one (「收盤 1,050 週線」 is none, not
+  「1」) and a range counts whole or not at all (「站上 5～10 日線」 is none).
 - **no price**: a quoted news title (the whole text, or the inside of 「」『』“”
   with a character that is no digit is part of one of TITLES), a stock's
   「<代號> <名稱>」 of NAMES (「8069 元太」), a date (2026-11-26, 2026/11/26,
@@ -25,8 +27,8 @@ First the parts that are no price are taken out, then what is left is searched:
   of them 價 or a punctuation mark: 「EPS 3.25 元」「除息 2.5 元」), a percent
   (3.25%, 3.25 ％, 0.50 個百分點, 2.35 百分點), a ratio (1.85 倍, 量比 1.85;
   1 or 2 characters between, none of them 價, a digit or a punctuation mark:
-  「量比僅0.38」「量比只有 0.48」, #1202), an
-  amount or a count (12.34 億, 12.34 百萬元, 3.5 萬張, 1,234 張, 1,000 股; a
+  「量比僅0.38」「量比只有 0.48」, #1202; a number before 元 stays a price:
+  「量比放大85.30元」), an amount or a count (12.34 億, 12.34 百萬元, 3.5 萬張, 1,234 張, 1,000 股; a
   unit that starts another word is none: 「85.30 萬一」「85.30 股價」) and index
   points (23,456.78 點).  A bare 「11.26」 cannot be told from a price and counts
   as one.
@@ -69,7 +71,10 @@ _PER_SHARE = re.compile(
 )
 # 量比 as the input's volume_ratio_20d, written without 倍; at most 2 characters
 # between, none of them 價, a digit or a punctuation mark: 「量比僅0.38」 (#1202).
-_RATIO_WORD = re.compile(rf"量比(?:\s*[^0-9價\s，、；。,;:：]{{1,2}})?\s*{_RANGE}")
+# A number before 元 stays a price: 「量比放大85.30元」.
+_RATIO_WORD = re.compile(
+    rf"量比(?:\s*[^0-9價\s，、；。,;:：]{{1,2}})?\s*{_RANGE}(?![0-9]|[.,][0-9]|\s*元)"
+)
 # A unit is no unit when it starts another word: 「85.30 萬一跌破」「85.30 股價」
 # (#1060 review suggestion 2).
 _UNITS = r"兆|億|百萬|千萬(?=\s*(?:元|張|股))|萬(?!一)|千(?!萬)|仟"
@@ -115,14 +120,18 @@ _LINKS = r"(?:在|於|至|到|為|約|近|回到|落在|鎖於)"
 _COUNTS = (
     r"日|天|週|周|月|年|季|根|檔|次|成|家|名|個|條|筆|連|線|分|秒|[Kk]|MA|ma|GB|[:：]"
 )
-_WORD_NUM = r"[0-9][0-9,]*(?:\.[0-9])?"
-_WORD_END = rf"(?![0-9]|\.[0-9]|\s*(?:{_COUNTS}))"
+# Whole numbers only (#1203 review 1): 「1,050 週線」 is no 「1」, 「818,」 is 「818」.
+_WORD_NUM = r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9])?"
+_WORD_END = rf"(?![0-9]|[.,][0-9]|\s*(?:{_COUNTS}))"
+# 收盤／收在 take 收's exclusions too (#1203 review 2): 「營收在 50」.
 _WORDS = "|".join(
-    f"(?<![{_NOT_CLOSE}])收" if word == "收" else word for word in PRICE_WORDS
+    [rf"(?<![{_NOT_CLOSE}])收(?:盤|在)?"]
+    + [word for word in PRICE_WORDS if not word.startswith("收")]
 )
+# A range counts whole or not at all: 「站上 5～10 日線」 is none.
 _WORD_PRICE = re.compile(
     rf"(?:{_WORDS})\s*(?:{_LINKS}\s*)?(?<![0-9.,])({_WORD_NUM}){_WORD_END}"
-    rf"(?:\s*[～~]\s*({_WORD_NUM}){_WORD_END})?"
+    rf"(?:\s*[～~]\s*({_WORD_NUM}){_WORD_END})?(?!\s*[～~]\s*[0-9])"
 )
 _PRICE = re.compile(
     r"(?<![0-9.,])(?:[0-9][0-9,]*\.[0-9]{2}(?![0-9])(?:\s*元)?"

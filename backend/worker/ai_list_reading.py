@@ -26,8 +26,8 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   target 1 < target 2, and the reward to risk the program computes at least
   MIN_RISK_REWARD (Q2-4 A).
 - **Kept without a rejection** in ``checks_json``: prices in a pick's texts that
-  are none of its numbers nor its rounded display prices (``price_mentions``), reasons over 120 characters,
-  sector ids not in the input.
+  are none of its numbers nor its rounded display prices (``price_mentions``),
+  reasons over 120 characters, sector ids not in the input.
 - **Rows**: ``ai_list_readings`` gets one row per run; a done one also gets an
   ``ai_list_picks`` row per pick.  Both only added (``store``).
 """
