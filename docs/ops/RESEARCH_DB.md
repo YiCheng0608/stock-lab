@@ -818,7 +818,7 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
    - `not_fetched`（還沒抓的，前 50 個）、`no_data`（查無所需資料）、`page_failed`（讀不懂的頁，整頁不寫）。
    - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`；檔案放 `stock-lab-data/evidence/1100/`。
    - `old_layout`：只剩舊種類報表的季，不寫。
-   - `unassigned`：轉板代號同一年有兩個標的、這一季兩個都有或都沒有季報時，不猜歸屬，不寫。歸屬看該代號全部的標的；名稱對不上的那個標的的季不寫，也不會轉給另一個標的。
+   - `unassigned`：轉板代號同一年有兩個標的、這一季兩個都沒有季報時，不猜歸屬，不寫。兩個都有時兩個都寫，同一批列在兩個 `instrument_id` 下各一份（[#1175 決定](https://github.com/YiCheng0608/stock-lab/issues/1175#issuecomment-7362964141)，口徑見 [DATA_SOURCES](../DATA_SOURCES.md#季報的實際上傳時間)）。歸屬看該代號全部的標的；名稱對不上的那個標的的季不寫，也不會轉給另一個標的。
    - **舊列不會自己刪**：`write` 只新增或更新。歸屬規則或研究 DB 的季報改了之後重跑，原本寫在另一個標的下的列會留著。這時先刪同一代號、同一年在 `financial_report_filings` 裡不該屬於該標的的列（`DELETE … WHERE instrument_id = ? AND period_end BETWEEN ? AND ?`，刪前把列數貼到 Issue），再跑 `write`；`raw_payloads` 不動。
 4. **`filings coverage`**：依年份 × 標的狀態列有季報的家數與季數、有實際申報日（`report_filings.filing_date`）的家數與季數、覆蓋率與沒查到的標的 id。只讀。
 

@@ -2,7 +2,9 @@
 
 The fixtures in ``fixtures/t57sb01`` are pages the #1096 evaluation stored on
 2026-11-27 (``stock-lab-data/evidence/1096/raw``) and the 「查無所需資料」 probe of
-#1100 (6669 / 102, 17:23 Taipei), saved as UTF-8 with LF and no trailing blanks;
+#1100 (6669 / 102, 17:23 Taipei), and four pages the #1100 fetch stored on
+2026-11-27 to 11-29 (``stock-lab-data/evidence/1100/raw``: 1314/112, 1472/111,
+5876/114, 6441/102, the kinds #1175 reads), saved as UTF-8 with LF and no trailing blanks;
 the tests encode them back to Big5 as the server sends them.  The sha256 of each
 source file is in the PR description.
 """
@@ -152,6 +154,12 @@ def test_no_data_is_an_answered_empty_year():
         ),
         ("102/08/13 14:10:26", "102/02/30 14:10:26", "上傳日期"),
         (">201302_8067_AI1.pdf<", ">201303_8067_AI1.pdf<", "file name"),
+        # A blank 更(補)正 is read only on a supplementary row (#1175).
+        (
+            "<td align='center'>無</td>",
+            "<td align='center'>&nbsp;</td>",
+            "財務報告更",
+        ),
     ],
 )
 def test_a_row_that_does_not_read_fails_the_page(old, new, message):
@@ -847,6 +855,174 @@ def test_an_old_kind_row_beside_ifrs_rows_is_dropped_alone(factory, tmp_path):
     assert (item.id, "201302_8067_AI1.pdf") in rows
     assert (item.id, "201302_8067_AE2.pdf") not in rows
     assert len(rows) == 5
+
+
+def test_a_quarter_both_instruments_of_a_transfer_have_goes_to_both(factory, tmp_path):
+    # #1175 decision: the research DB's new instrument carries the quarters before
+    # the transfer too.  The same company and the same upload: both instruments
+    # get the rows, so both have the same filing date.
+    with factory() as db:
+        old = add(
+            db, "8067", "志旭", 2013, [1, 2, 3], exchange="TPEx", status="transferred"
+        )
+        new = add(db, "8067", "志旭", 2013, [1, 2, 3, 4])
+        db.commit()
+    directory = fetch_one(factory, tmp_path, "8067", page("general_8067_102.html"))
+    with factory() as db:
+        out = rf.write_filings(db, directory)
+        rows = written(db)
+        dates = rf.filing_dates(db)
+    assert out["lists"]["unassigned"] == []
+    assert out["counts"]["unassigned_rows"] == 0
+    # Q1-Q3 on both, Q4 (only the new one has it) on the new one alone.
+    assert sorted(name for iid, name in rows if iid == old.id) == [
+        "201301_8067_AI1.pdf",
+        "201302_8067_AI1.pdf",
+        "201303_8067_AI1.pdf",
+    ]
+    assert len([name for iid, name in rows if iid == new.id]) == 5
+    assert out["counts"]["rows"] == out["counts"]["inserted"] == 8
+    for quarter_end in (date(2013, 3, 31), date(2013, 6, 30), date(2013, 9, 30)):
+        assert dates[(old.id, quarter_end)] == dates[(new.id, quarter_end)]
+    # A rerun changes nothing.
+    with factory() as db:
+        again = rf.write_filings(db, directory)
+    assert again["counts"]["inserted"] == 0 and again["counts"]["unchanged"] == 8
+
+
+def test_a_transfer_back_to_tpex_writes_both_the_same_way(factory, tmp_path):
+    # 6423 億而得: TWSE 創新板 (transferred) then TPEx (active), the other way round.
+    with factory() as db:
+        old = add(db, "8067", "志旭-創", 2013, [3, 4], status="transferred")
+        new = add(db, "8067", "志旭", 2013, [1, 2, 3, 4], exchange="TPEx")
+        db.commit()
+    directory = fetch_one(factory, tmp_path, "8067", page("general_8067_102.html"))
+    with factory() as db:
+        out = rf.write_filings(db, directory)
+        rows = written(db)
+    assert out["lists"]["unassigned"] == []
+    assert sorted(name for iid, name in rows if iid == old.id) == [
+        "201303_8067_AI1.pdf",
+        "201304_8067_AI1.pdf",
+        "201304_8067_AI3.pdf",
+    ]
+    assert len([name for iid, name in rows if iid == new.id]) == 5
+
+
+def test_a_mismatched_twin_gets_nothing_of_a_quarter_both_have(factory, tmp_path):
+    # PR #1104 review 1 still holds when both instruments have the quarter: the
+    # one whose name does not match is listed and gets nothing.
+    with factory() as db:
+        old = add(
+            db,
+            "4712",
+            "南璋",
+            2013,
+            [1, 2, 3, 4],
+            exchange="TPEx",
+            status="transferred",
+        )
+        new = add(db, "4712", "福格創新", 2013, [1, 2, 3, 4])
+        db.commit()
+    directory = fetch_one(factory, tmp_path, "4712", page("renamed_4712_102.html"))
+    with factory() as db:
+        out = rf.write_filings(db, directory)
+        rows = written(db)
+    assert [item["instrument_id"] for item in out["lists"]["name_mismatch"]] == [old.id]
+    assert out["lists"]["unassigned"] == []
+    assert not any(iid == old.id for iid, _ in rows)
+    assert {iid for iid, _ in rows} == {new.id}
+
+
+# The four 資料細節說明 #1100 failed whole pages on (#1175), each on its own page:
+# (fixture, code, year, the kind, written, the Chinese statements of the page).
+NEW_KINDS = [
+    (
+        "english_supplementary_1314_112.html",
+        "1314",
+        2023,
+        "英文版-關係企業合併報表",
+        True,
+        {(4, datetime(2024, 3, 15, 15, 1, 18))},
+    ),
+    (
+        "old_name_restated_1472_111.html",
+        "1472",
+        2022,
+        "母子公司合併報表重編",
+        True,
+        {(1, datetime(2023, 2, 15, 17, 33, 0))},
+    ),
+    (
+        "obu_branch_5876_114.html",
+        "5876",
+        2025,
+        "國際金融業務分行財報",
+        True,
+        {(4, datetime(2026, 2, 26, 19, 10, 6))},
+    ),
+    (
+        "old_fiscal_year_6441_102.html",
+        "6441",
+        2013,
+        "舊會計年制--母公司財報",
+        False,
+        {(4, datetime(2014, 4, 30, 10, 18, 6))},
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "symbol", "year", "kind", "kept", "dates"), NEW_KINDS)
+def test_a_new_kind_no_longer_fails_the_page(
+    factory, tmp_path, name, symbol, year, kind, kept, dates
+):
+    body = page(name)
+    parsed = rf.parse_page(body, rf.Target(symbol, year))
+    kinds = {row.report_kind for row in parsed.rows}
+    assert kind in kinds
+    company = parsed.company
+    with factory() as db:
+        item = add(db, symbol, company, year, [1, 2, 3, 4])
+        db.commit()
+    directory = fetch_one(factory, tmp_path, symbol, body)
+    with factory() as db:
+        out = rf.write_filings(db, directory)
+        rows = written(db)
+        filing = rf.filing_dates(db)
+    assert out["counts"]["page_failed"] == 0
+    assert out["counts"]["pages"] == 1
+    stored = {row.report_kind for row in rows.values()}
+    assert (kind in stored) is kept
+    # The Chinese statements are written as before; the new kind is never the
+    # filing date.
+    assert {
+        "IFRSs合併財報",
+        "IFRSs個別財報",
+        "IFRSs個體財報",
+    } & stored
+    for quarter, moment in dates:
+        end = rf.FilingRow(symbol, year, quarter, "", "", 0, moment, "").period_end
+        assert filing[(item.id, end)] == moment
+    assert all(iid == item.id for iid, _ in rows)
+    if symbol == "5876":
+        # Its 更(補)正 cell is blank on the page: kept blank, not 「無」.
+        assert rows[(item.id, "202504_5876_A18.pdf")].correction == ""
+
+
+def test_an_old_fiscal_year_only_quarter_is_old_layout(factory, tmp_path):
+    # 6441 廣錠 102Q2 has only the 舊會計年制--母公司財報 row; Q4 its IFRSs one.
+    with factory() as db:
+        add(db, "6441", "廣錠", 2013, [2, 4])
+        db.commit()
+    directory = fetch_one(
+        factory, tmp_path, "6441", page("old_fiscal_year_6441_102.html")
+    )
+    with factory() as db:
+        out = rf.write_filings(db, directory)
+        rows = written(db)
+    assert out["lists"]["old_layout"] == ["6441/102Q2"]
+    assert out["counts"]["old_kind_rows"] == 1
+    assert [name for _, name in rows] == ["201304_6441_AI2.pdf"]
 
 
 def test_a_page_cut_short_is_a_failure():
