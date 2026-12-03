@@ -461,7 +461,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 
 - 每個假設只登記**一組**參數（一個母體、一個排序或條件、一個 N、一個 K、一個基準；有點位的假設是一組大盤濾網、選股、進場、停損、目標與持有上限），沒有參數格。#689 的問題是 108 組裡事後挑出 2 組，不是門檻太低。
 - 一輪最多 8 個假設，門檻維持兩段 t ≥ 2。沒有真實效果時，單一假設兩段 t 都 ≥ 2 的機率約 0.023 × 0.023 ≈ 0.05%；一輪 8 個視為獨立，至少一個碰巧通過約 0.4%。
-- 報告寫明「本輪 m 個、累計 M 個」；H1 與 #619～#689 的比較次數另列。累計超過 20 個之後，驗證段的門檻改用 Bonferroni：t ≥ 單尾 0.025 ÷ 累計數對應的常態分位數（例如 20 個約 3.0）。第五輪起累計 22 個，第一次套用，驗證段門檻 t ≥ 3.052（[第五輪：V1～V3](#第五輪v1v3)）。第六輪起累計 26 個，驗證段門檻 t ≥ 3.102（[第六輪：W1～W4](#第六輪w1w4)）。第七輪起累計 30 個，驗證段門檻 t ≥ 3.144（[第七輪：Y1～Y4](#第七輪y1y4)）。第八輪起累計 34 個，驗證段門檻 t ≥ 3.180（[第八輪：Z1～Z4](#第八輪z1z4)）。第九輪起累計 37 個，驗證段門檻 t ≥ 3.205（[第九輪：B1～B3](#第九輪b1b3)）。第十輪起累計 41 個，驗證段門檻 t ≥ 3.234（[第十輪：F1～F4](#第十輪f1f4)）。第十一輪起累計 45 個，驗證段門檻 t ≥ 3.261（[第十一輪：L1～L4](#第十一輪l1l4)）。第十二輪起累計 49 個，驗證段門檻 t ≥ 3.285（[第十二輪：J1～J4](#第十二輪j1j4)）。第十三輪起累計 52 個，驗證段門檻 t ≥ 3.302（[第十三輪：U1～U3](#第十三輪u1u3)）。第十四輪起累計 55 個，驗證段門檻 t ≥ 3.317（[第十四輪：K1～K3](#第十四輪k1k3)）。第十五輪起累計 58 個，驗證段門檻 t ≥ 3.332（[第十五輪：P1～P3](#第十五輪p1p3)）。第十六輪起累計 61 個，驗證段門檻 t ≥ 3.346（[第十六輪：N1～N3](#第十六輪n1n3)）。第十七輪起累計 64 個，驗證段門檻 t ≥ 3.359（[第十七輪：A1～A3](#第十七輪a1a3)）。第十八輪起累計 66 個，驗證段門檻 t ≥ 3.368（[第十八輪：G1、G2](#第十八輪g1g2)）。第十九輪起累計 68 個，驗證段門檻 t ≥ 3.376（[第十九輪：D1、D2](#第十九輪d1d2)）。第二十輪起累計 70 個，驗證段門檻 t ≥ 3.384（[第二十輪：AB1、AB2](#第二十輪ab1ab2)）。第二十一輪起累計 71 個，驗證段門檻 t ≥ 3.388（[第二十一輪：AD1](#第二十一輪ad1)）。第二十二輪起累計 72 個，驗證段門檻 t ≥ 3.392（[第二十二輪：AE1](#第二十二輪ae1)）。第二十三輪起累計 74 個，驗證段門檻 t ≥ 3.399（[第二十三輪：AF1、AF2](#第二十三輪af1af2)）。第二十四輪起累計 75 個，驗證段門檻 t ≥ 3.403（[第二十四輪：AG2](#第二十四輪ag2)）。第二十五輪起累計 76 個，驗證段門檻 t ≥ 3.407（[第二十五輪：AH1](#第二十五輪ah1)）。第二十六輪起累計 77 個，驗證段門檻 t ≥ 3.410（[第二十六輪：AJ1](#第二十六輪aj1)）。第二十八輪起累計 79 個，驗證段門檻 t ≥ 3.417（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）。各輪的門檻照登記時的累計數算，之後的輪次不改前面的門檻。
+- 報告寫明「本輪 m 個、累計 M 個」；H1 與 #619～#689 的比較次數另列。累計超過 20 個之後，驗證段的門檻改用 Bonferroni：t ≥ 單尾 0.025 ÷ 累計數對應的常態分位數（例如 20 個約 3.0）。第五輪起累計 22 個，第一次套用，驗證段門檻 t ≥ 3.052（[第五輪：V1～V3](#第五輪v1v3)）。第六輪起累計 26 個，驗證段門檻 t ≥ 3.102（[第六輪：W1～W4](#第六輪w1w4)）。第七輪起累計 30 個，驗證段門檻 t ≥ 3.144（[第七輪：Y1～Y4](#第七輪y1y4)）。第八輪起累計 34 個，驗證段門檻 t ≥ 3.180（[第八輪：Z1～Z4](#第八輪z1z4)）。第九輪起累計 37 個，驗證段門檻 t ≥ 3.205（[第九輪：B1～B3](#第九輪b1b3)）。第十輪起累計 41 個，驗證段門檻 t ≥ 3.234（[第十輪：F1～F4](#第十輪f1f4)）。第十一輪起累計 45 個，驗證段門檻 t ≥ 3.261（[第十一輪：L1～L4](#第十一輪l1l4)）。第十二輪起累計 49 個，驗證段門檻 t ≥ 3.285（[第十二輪：J1～J4](#第十二輪j1j4)）。第十三輪起累計 52 個，驗證段門檻 t ≥ 3.302（[第十三輪：U1～U3](#第十三輪u1u3)）。第十四輪起累計 55 個，驗證段門檻 t ≥ 3.317（[第十四輪：K1～K3](#第十四輪k1k3)）。第十五輪起累計 58 個，驗證段門檻 t ≥ 3.332（[第十五輪：P1～P3](#第十五輪p1p3)）。第十六輪起累計 61 個，驗證段門檻 t ≥ 3.346（[第十六輪：N1～N3](#第十六輪n1n3)）。第十七輪起累計 64 個，驗證段門檻 t ≥ 3.359（[第十七輪：A1～A3](#第十七輪a1a3)）。第十八輪起累計 66 個，驗證段門檻 t ≥ 3.368（[第十八輪：G1、G2](#第十八輪g1g2)）。第十九輪起累計 68 個，驗證段門檻 t ≥ 3.376（[第十九輪：D1、D2](#第十九輪d1d2)）。第二十輪起累計 70 個，驗證段門檻 t ≥ 3.384（[第二十輪：AB1、AB2](#第二十輪ab1ab2)）。第二十一輪起累計 71 個，驗證段門檻 t ≥ 3.388（[第二十一輪：AD1](#第二十一輪ad1)）。第二十二輪起累計 72 個，驗證段門檻 t ≥ 3.392（[第二十二輪：AE1](#第二十二輪ae1)）。第二十三輪起累計 74 個，驗證段門檻 t ≥ 3.399（[第二十三輪：AF1、AF2](#第二十三輪af1af2)）。第二十四輪起累計 75 個，驗證段門檻 t ≥ 3.403（[第二十四輪：AG2](#第二十四輪ag2)）。第二十五輪起累計 76 個，驗證段門檻 t ≥ 3.407（[第二十五輪：AH1](#第二十五輪ah1)）。第二十六輪起累計 77 個，驗證段門檻 t ≥ 3.410（[第二十六輪：AJ1](#第二十六輪aj1)）。第二十八輪起累計 79 個，驗證段門檻 t ≥ 3.417（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）。第二十九輪起累計 80 個，驗證段門檻 t ≥ 3.421（[第二十九輪：AM1](#第二十九輪am1)）。各輪的門檻照登記時的累計數算，之後的輪次不改前面的門檻。
 - 沒有通過的假設的變形（換 N、K、門檻或母體）是新代號，在下一輪登記、計入累計。
 - **代號的寫法**（第二十輪起，[#1053 決定 7196822123](https://github.com/YiCheng0608/stock-lab/issues/1053#issuecomment-7196822123) 第 1 點）：第一～十九輪用一個字母，單一字母只剩 E、O、T、Q、I，都會和別的研究代號混，第二十輪起改用**兩個大寫字母＋數字**。
   - 第一個字母固定 `A`，第二個字母每輪往後一個：第二十輪 `AB`、第二十一輪 `AD`（跳過 `AC`）、第二十二輪 `AE`…。跳過 `I`、`O`（和 `1`、`0`、`l` 難分）、`AC`（和驗收條件的 `AC-1` 難分，[#1065 決定 7201658574](https://github.com/YiCheng0608/stock-lab/issues/1065#issuecomment-7201658574) 第 1 點）與核對沒過的組合；`AZ` 用完換第一個字母（`BA`…）。不用字母當縮寫（避免和 MA、ATR 這類指標撞名）。
@@ -1524,6 +1524,200 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
 | 1 | #1123 | 第一版；沒有人用它對回補資料跑過 |
+
+**第二十六輪的假設**（[第二十六輪：AJ1](#第二十六輪aj1)）：`tools/research/round26_research.py`（[#1126](https://github.com/YiCheng0608/stock-lab/issues/1126)）。AJ1 寫在 `round26_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round25_research` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（不讀成員表，沒有 `--members`）。AJ1 走每日 K 份子帳戶的組合引擎（`portfolio_research.simulate`，K＝60，同 X4、U1、B1）；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、標的狀態（`round15_research.load_statuses`）、依年的下市、轉板股（`round23_research.delisted_by_year`；母體裡的下市、轉板股檔次用本模組的 `DELISTED_STATUSES` 數，寫法同 `round23_research._gone`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具；和 X5 的重疊，名單用 `explore_research._rank` 照 `explore_research` 第 2 版的 `HYPOTHESES["X5"]`（母體中 60 日平均成交金額前 50 名）在同一個 T 算，比例與摘要用 `round10_research`（`overlap_share`、`overlap_summary`）。新寫的只有 `foreign_pct`、第 3 點的缺值原因（沒有列、NULL）與第 8 點另列的檔數。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round25_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `foreign_holdings_daily` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫沒有（特徵全部缺值）：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round26_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round26_research.load` 用 `explore_research.load_context` 讀一份 panel（X5 的名單用它的成交金額），另讀：
+  - AJ1：`foreign_holdings_daily` 中 `trading_date` 在副本起點到該段最後一天的列（`foreign_held_pct`、`source`），只留標的自己交易所的來源（上市 `twse_mi_qfiis`、上櫃 `tpex_insti_qfii`，`FOREIGN_SOURCES`），而且那天標的有日線；依日線的位置存成陣列（值、狀態：沒有列／NULL／有值），不存另一個市場的列。`coverage.md` 另列沒用到的列數（另一個市場的、那天沒有日線的、不在 panel 的標的）；
+  - 標的狀態讀 `instruments.status`；名單的上市、上櫃、KY 與 `91` 開頭用 panel 的 `instruments`（交易所、代號、名稱）。
+
+  三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的任何列。
+- **算法**：照[第二十六輪：AJ1](#第二十六輪aj1)與[第二十六輪實作釋義](#第二十六輪實作釋義)。每個交易日 T 收盤後，母體中 `foreign_pct` 大者先（`round5_research.order_key`，同分以 `sha256("<T>:<instrument_id>")`）取前 20 名；帳戶是每日 60 份子帳戶（`portfolio_research.simulate`：T+1 開盤買，每檔是子帳戶現金的 1／20，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，第 60 個交易日收盤賣，順延同「判定」），母體同一個帳戶規則。沒有對照基準（登記段不另列）。
+  - AJ1：`round26_research.foreign_pct`：T 日那一根日線的位置上，標的自己市場的 `foreign_held_pct`。一檔的市場是它的標的所屬交易所（`instruments.exchange`）：轉板在研究 DB 是兩個標的（上櫃的 `transferred`、上市的另一個），各有自己的日線，T 日日線屬於哪一個標的，就讀那個交易所的來源。退化的判準：T 日沒有和 T 日日線同一個市場（標的的交易所：上市 `twse_mi_qfiis`、上櫃 `tpex_insti_qfii`）的 `foreign_holdings_daily` 列，或那一列的 `foreign_held_pct` 是 NULL 時缺值、排最後，原因分兩種記（沒有列、NULL）；不往前沿用前一天的列；另一個市場的列不讀（轉板前後是兩個標的，各讀各自市場的列）；`foreign_held_pct` 是 0（持有 0 股）時照值排序，不是缺值；同值照 `sha256("<T>:<instrument_id>")` 排；有值的不足 20 檔時以缺值的依雜湊補，母體不足 20 檔時餘額留現金。
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AJ1）：上市 `MI_QFIIS`、上櫃 `insti/qfii` 都依當天的掛牌名單產生，含之後下市的公司；#1117 的三個抽樣日有日線的普通股 0 檔沒有列。不另列對照基準；依年的下市、轉板股缺值檔次在 `AJ1/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：每天的檔數與平均投入比例：名單檔數是取前 20 名之後，投入比例是買進那天（T+1）收盤時部位占淨值的比例（60 份子帳戶合計）；名單裡上市、上櫃的檔數，KY（`instruments.name` 以 `KY` 結尾）與 `91` 開頭（TDR）的檔次。只列出、不判定；AJ1 與 X5（`explore_research` 第 2 版的 `HYPOTHESES["X5"]`，同一個 T 算）每天名單的重疊比例：|AJ1 的名單 ∩ X5 的前 50 名| ÷ AJ1 當天的名單檔數；AJ1 或 X5 當天沒有名單的日子不計。外資偏好大型、流動的股票，名單可能偏大型股。只列出、不判定；依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個訊號日數一次）與其中 `foreign_pct` 缺值的檔次，另列其他檔次（現存股）的缺值比例對照。只列出、不判定。`explore.json` 的 AJ1 列有 `overlap_x5`、`names`、`invested`、`unsold_share`；每天的值在 `AJ1/tables.json` 的 `days`。KY 以現在的名稱判（`instruments.name`），名稱改過的公司以現在的為準。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AJ1：定義照摘要與索引頁，未讀全文；文獻用的是 QFII 制度時期的資料（台灣 2003 年取消 QFII 制度、放寬外資限額），樣本期沒核對，放寬後效果可能變小；兩市口徑不同：上市的持有股數含集中市場以外的異動（異動原因 `2`～`5`：股本變動、存託憑證、海外有價證券轉換等），上櫃是「市場買賣之持有股數」，看名單裡上市、上櫃的檔數；上市公布時刻未公開，本假設假設 T+1 開盤前已公布；上櫃回補抓的是 22:00 定版；名單偏大型股：和 X5（成交金額前 50 名，狀態已知）的關係看重疊比例，Huang & Shiu 說控制規模後仍在；和法人流量的關係：X3、X6、L2 用 `institutional_flow_20`（三大法人 20 日淨買超 ÷ 均量），K3 用外資＋投信連續 5 個 60 根區塊的淨賣超，都是買賣的流量；AJ1 是累積多年持有的存量水準，不是近期買賣，不是它們的變形；KY 與 TDR 不排除、只列出。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.41（登記的 3.410；t < 3.41 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 1 個、累計 77 個。
+- **探索**：`python tools/research/round26_research.py --db /research/stock.db --segment exploration --hypotheses AJ1 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是上櫃 2007-12-03 起第 20 個交易日。
+- **驗證**：`python tools/research/round26_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1126`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一筆在 2020-01-02 開盤買。判「通過」的另跑已用段，寫在 `AJ1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、排出每天的名單，X5 的名單會讀 T 與 T 以前的資料，只計時、不算重疊）。缺值比例的分母是母體檔次；每個訊號日都數。
+  - AJ1：依年一列：訊號日、母體檔次、有 `foreign_pct` 的檔次、沒有列、NULL、缺值比例、單日最少有值檔數、名單檔次與其中有值的、名單裡上市、上櫃、KY、`91` 開頭的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次；另有每個訊號日一列（母體檔次、有值、沒有列、NULL、缺值比例、名單檔數與其中有值的），2009-04-30／05-04 上市改版前後的斷點看這張表。
+  - 另依年列：訊號日、母體檔次、缺值的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次、下市與轉板股的缺值比例、其他檔次的缺值比例。
+  - 耗時：總耗時、載入耗時（另列 panel、`foreign_holdings_daily`、標的狀態）、峰值記憶體、讀到的日線根數，以及排序與覆蓋耗時和特徵的計算時間（`foreign_pct`、`listed`（名單的市場、KY、`91` 開頭）、`x5_order`（同一個 T 算 X5 的名單））。
+  - 有明顯斷點或缺值比例異常的年份或日子（含 2009-04-30／05-04 上市改版前後）、某天能進名單的檔數（有值的檔數）不到 20、下市、轉板股的缺值比例明顯高於現存股，或 KY、`91` 開頭的檔次占名單的比例明顯偏高時，先在工具單提問、不跑探索段。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round26_research"`、`"round": 26`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AJ1 的存活者偏差、本輪 1 個、累計 77 個、探索段與驗證段的門檻、引擎、AJ1 的限制；驗證段另寫前瞻觀察的條件（t < 3.41（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t（第一個列）、對母體的超額與 t、絕對報酬與判定；總表下另列每天的名單檔數、和 X5 的重疊、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1126`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AJ1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每天的名單」（依年）、「和 X5 的重疊」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的依年表）、`tables.json`（另有每天的 `days`）、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `foreign_pct`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1126](https://github.com/YiCheng0608/stock-lab/issues/1126) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AJ1 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round26_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round26_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round26_research` 的版本**：`round26_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AJ1 的定義；表、`foreign_held_pct` 欄與 `trading_date`、兩個 `source`（`twse_mi_qfiis`、`tpex_insti_qfii`）、只讀 T 日和日線同市場的那一列、不往前沿用、缺值的兩種原因（沒有列、NULL）、持有 0 股照值排序；大者先、N 20、K 60、T+1 開盤買、`sha256("<T>:<instrument_id>")`、起日（上櫃 2007-12-03 起第 20 個交易日）；帳戶（`portfolio_research` 的版本，以及用同一個引擎的 X4 所在的 `explore_research` 的版本與雜湊；`portfolio_research` 沒有自己的定義雜湊）；另列用的 `delisted`／`transferred`、KY 與 `91` 開頭的判法、X5 的定義（`explore_research` 第 2 版的 `HYPOTHESES["X5"]`、版本與雜湊）、重疊的比例（`round10_research` 的版本與雜湊）；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1126 | 第一版；沒有人用它對回補資料跑過 |
+
+**第二十八輪的假設（AL1）**（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）：`tools/research/round28_al1_research.py`（[#1193](https://github.com/YiCheng0608/stock-lab/issues/1193)）。AL1 寫在 `round28_al1_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round26_research` 裡，也不和 AL2 同一個入口（AL2 另一張工具單 [#1194](https://github.com/YiCheng0608/stock-lab/issues/1194)，登記段「工具」：資料單驗收時點不同時可以拆開）；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（不讀成員表，沒有 `--members`）。AL1 是窗口內持有、窗口之間兩邊留現金：X7 的帳戶（`explore_research.simulate_events`），買進日與賣出日分開（同 P1 的 `round15_research.plan_p1`，`dues` 是每個買進日的賣出日），`top` 給 `None`，每檔是 T+1 開盤帳戶現金 ÷ 當次名單檔數 n；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、標的狀態（`round15_research.load_statuses`）、取前 20 的同分雜湊（`portfolio_research.tie_break`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具。新寫的只有每份定審公告的買進日、賣出日與納入股（第 3～5 點）與第 10 點的另列。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `index_constituent_changes` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫沒有（沒有窗口）：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round28_al1_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round28_al1_research.load` 用 `explore_research.load_context` 讀一份 panel，另讀 `index_constituent_changes` 中 `review_kind` 是 `periodic` 的列（`source_doc_id`、`index_code`、`symbol`、`instrument_id`、`action`、`review_kind`、`announced_date`、`site_file_date`、`effective_date`；`ad_hoc` 不讀；`reserve` 列只讓那份公告算進依年份數，窗口只用 `add`／`delete` 列），`announced_date` 到該段最後一天，與 `instruments.status`。三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的日線。
+- **算法**：照[第二十八輪：AL1、AL2](#第二十八輪al1al2)的 AL1 與[第二十八輪實作釋義](#第二十八輪實作釋義)。一個 `source_doc_id` 一個窗口：
+  - 買進日 T：`round28_al1_research.buy_index`，同一份公告各列 `announced_date` 與 `site_file_date` 中較晚的一天之後第一個交易日；較晚的一天早於副本第一個交易日時沒有 T（2004-02-11 以前的公告）。
+  - 納入股：`members_of`，臺灣50 的 `add`，加上中型100 的 `add` 裡代號沒有出現在同一份公告臺灣50 `delete` 的（向下納入另計）；同一代號只算一次。
+  - 賣出日：`sale_index`，同一份公告全部 `add` 列（`effective_of`：兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列）唯一的 `effective_date` 起第一個交易日的前一個交易日（生效日遇休市取之後第一個交易日），在那天收盤賣；生效日的第一個交易日在副本最後一天之後時沒有賣出日，部位以段末收盤計（期末未賣）。
+  - 調倉：T 日母體（`evidence_lib.universe(panel, T, 1000)`）裡的納入股，超過 20 檔以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；T+1 開盤每檔是帳戶現金 ÷ n，買不到的略過、那一份留現金、不遞補，賣出日收盤全部賣掉（跌停、停牌順延同「X7 的金額與順延」），留現金到下一個窗口的 T+1；母體在同一個 T+1 開盤等權買全部母體、同一個賣出日收盤賣。
+  - 段：段內第一個窗口的 T 之後才有淨值；T 是段前最後一個交易日到段末前一個交易日的窗口才買（T+1 在段內，同 P1），探索段的第一個窗口是 T 在 2005-03-01（含）以後的第一個。沒有買的窗口從段的名目起點（探索段是 2005-03-01）算起列出。
+  - 判定的超額與 t：全段每日組合報酬 − 每日母體報酬（窗口之間的現金日兩邊都是 0），只用這一種，不另算窗口內的超額。
+  - 退化的判準：只讀 `review_kind` 是 `periodic` 的列，窗口只看 `action` 是 `add`／`delete` 的列，一個 `source_doc_id` 一個窗口；`site_file_date` 是 NULL 的公告沒有 T、不買、記一筆（不以 `announced_date` 代替）；沒有 `add` 列的公告（例如只有 `reserve` 列）不買、記一筆；同一份公告的全部納入列（`add` 列，兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算）`effective_date` 有 NULL 或不只一個值的公告沒有賣出日、不買、記一筆；T+1 已是或晚於賣出日的窗口不買、記一筆；和前面一個買的窗口 T 同一天的窗口不買、記一筆；納入股是同一代號只算一次，向下納入以代號比對同一份公告的臺灣50 刪除；`instrument_id` 是 NULL 或 T 日不在母體的納入股不買、另計，不遞補；超過 20 檔時以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；母體中沒有納入股的窗口，帳戶留現金，母體照樣在 T+1 開盤買、賣出日收盤賣；賣出日在副本最後一個交易日之後（生效日還沒到）的窗口照買，以段末收盤計（期末未賣）。
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AL1）：每一份公告依當時寫，之後下市的公司也在；研究 DB 沒有那個代號的列（`instrument_id` 是 NULL）不買，計數另列；名單裡之後下市的檔數在 `AL1/summary.md` 的「每個窗口」
+
+    另列（只列出、不判定）：每個窗口的買進日（T+1）、賣出日、窗口長度（T+1 到賣出日的交易日數，兩端都算）、納入檔數（臺灣50、中型100 分開，另列排除的向下納入）、`instrument_id` 是 NULL 與不在母體的檔數、名單檔數、買不到的檔數（漲停鎖死、停牌或沒有日線）、名單裡之後下市（`status` 是 `delisted`）的檔數，與投入比例（T+1 收盤時部位占淨值的比例）；沒有買的窗口另寫原因。只列出、不判定。`explore.json` 的 AL1 列有 `windows`（買的窗口數）、`skipped`（沒有買的窗口數）、`names`、`invested`、`unsold_share`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AL1：定義照摘要與索引頁，未讀全文；台股的兩篇是碩士論文，樣本期沒核對；成大另一篇（2010～2023 年）的摘要說只有做多臺灣50 剔除股有獲利，樣本和驗證段重疊，不當依據，只列出（同 AF5 的理由）；只有上市：富櫃50（#1134）沒有公告日，做不出「公告後、生效前」，上櫃這一側不加；母體在 2007-12-03 前後不同：上櫃日線研究工具 2007-12-03 起才讀，2005-03～2007-11 的母體只有上市股，2007-12-03 起才加上櫃；後續研究說美股的納入效果近年變小；事件稀疏：每次約 4～10 檔、窗口約 5～10 個交易日，帳戶在窗口外全是現金，檢定力低；和 B2（停止融券前的強制回補）同屬「規則造成、和公司消息無關的需求」，事件與資料都不同，B2 的狀態已知，不是 B2 的變形；研究 DB 的缺口：整份讀不到的定審公告（#1177 的 171、80）在表裡沒有列，依年份數見 `--coverage-only`；補人工判讀或當限制由統籌在 `--coverage-only` 之後決定，當限制時那兩個窗口兩邊都是現金。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.417（t < 3.417 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 2 個、累計 79 個（AL2 在另一個入口）。
+- **探索**：`python tools/research/round28_al1_research.py --db /research/stock.db --segment exploration --hypotheses AL1 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是 2005-03-01 以後第一次定審的 T。
+- **驗證**：`python tools/research/round28_al1_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1193`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一個訊號日是 2019-12-31（含）以後第一次定審的 T。判「通過」的另跑已用段，寫在 `AL1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以。日線只讀到探索段末；`index_constituent_changes` 讀到已用段末（2026-11-13），只讀日期與筆數，供依年份數與 `effective_date`、`site_file_date` 的檢查。
+  - 每份定審公告一列（讀到表的最後一份，只讀日期與筆數）；T、買進日、賣出日、窗口長度與在不在母體只算 T 在探索段末以前的（panel 只讀到探索段末），之後的寫「—」；「T 早於起日」是 T 早於 2005-03-01、不買的公告；不跑模擬、不算報酬。
+  - 「不在母體」是 `instrument_id` 有值、T 日不在母體（`evidence_lib.universe`）的納入股；納入檔數是同一代號只算一次之後的，向下納入另列、不算在中型100 納入裡。
+  - 依年的份數數的是 `review_kind` 是 `periodic` 的全部 `source_doc_id`（只有 `reserve` 列的也算，備註寫「沒有 `add` 列」）；整份讀不到、表裡沒有任何列的定審不在裡面。
+  - 「納入列的 `effective_date` 不一致或是 NULL」看同一份公告的全部 `add` 列（兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算），逐列列出；和前面一個買的窗口 T 同一天的窗口，在「每份定審公告」的備註與「沒有買的窗口」寫出。
+  - 每份定審公告一列：`source_doc_id`、`announced_date`、`site_file_date`、T、買進日、`effective_date`、賣出日、窗口長度、納入檔數（臺灣50、中型100、排除的向下納入分開）、在母體與不在母體的檔數、`instrument_id` 是 NULL 的檔數，與備註（T 早於起日、沒有買的原因）。
+  - 同一份公告的納入列 `effective_date` 不一致或是 NULL 的，逐列列出；`site_file_date` 是 NULL 的公告，寫件數並逐份列出；依年列定審公告的份數（不是 4 份的標出）與每份的 `source_doc_id`、`announced_date`、`site_file_date`。
+  - 探索段的窗口另列一次（同 `summary.md` 的「每個窗口」，沒有投入比例與買不到的檔數）與沒有買的窗口。
+  - 耗時：總耗時、載入耗時（另列 panel、`index_constituent_changes`、標的狀態）、峰值記憶體、讀到的日線根數，以及買進日（`buy_day`）、賣出日（`sale_day`）、納入股（`members`）與 T 日母體（`population`）的計算時間。
+  - 同一份公告的納入列（全部 `add` 列）`effective_date` 不一致或是 NULL、`site_file_date` 是 NULL 的公告、沒有 `add` 列的定審、T 同一天的兩個窗口、2005～2025 有一年的定審不是 4 份，或有明顯斷點、`instrument_id` 是 NULL 或不在母體的比例異常的年份或窗口時，先在工具單提問、不跑探索段（實作釋義「AL1 的窗口」：不以 `announced_date` 代替）。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round28_al1_research"`、`"round": 28`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AL1 的存活者偏差、本輪 2 個、累計 79 個、探索段與驗證段的門檻、引擎、AL1 的限制；驗證段另寫前瞻觀察的條件（t < 3.417（沒有 t 下限））；總表列方向、日數（有淨值的交易日，含窗口之間的現金日）、對加權指數的超額與 t、對母體的超額與 t、絕對報酬與判定；總表下另列買的與沒有買的窗口數、平均名單檔數、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1193`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AL1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列判定的算法、退化的判準與限制；另有「每個窗口」與沒有買的窗口）、`tables.json`（`windows`、`skipped` 逐筆）、`equity.csv`、`picks.csv`（每個窗口的名單，有 `source_doc_id`、`index_code`、`sale_date`、`delisted`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1193](https://github.com/YiCheng0608/stock-lab/issues/1193) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AL1 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round28_al1_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round28_al1_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round28_al1_research` 的版本**：`round28_al1_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL1 的定義；表與欄、`TW50`／`TWMC100`、`add`／`delete`、`periodic`；買進日、納入股（含向下納入的排除與 `instrument_id` 是 NULL、不在母體的不買）、賣出日（含休市與同一份公告全部 `add` 列的 `effective_date` 要唯一）、窗口（沒有 `add` 列的不買、T+1 已是或晚於賣出日不買、和前面買的窗口 T 同一天的不買、跨段只買 T+1 在段內的、段末未賣以收盤計）與窗口長度的取法；上限 20 與 `sha256("<T>:<instrument_id>")`、每檔現金 ÷ n、不遞補、判定只用全段每日差、起日 2005-03-01；帳戶（`explore_research` 的版本與雜湊）、標的狀態（`round15_research` 的版本與雜湊）、`delisted`；漲跌幅表、分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1193 | 第一版；沒有人用它對回補資料跑過 |
+
+**第二十八輪 AL2 的假設**（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）：`tools/research/round28_al2_research.py`（[#1194](https://github.com/YiCheng0608/stock-lab/issues/1194)）。AL2 寫在 `round28_al2_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round26_research` 裡，也不和 AL1 寫在同一個入口（兩個的資料單驗收時點不同，照 #1157 統籌承諾 [7244910270](https://github.com/YiCheng0608/stock-lab/issues/1157#issuecomment-7244910270) 拆成兩張工具單，各自的定義雜湊）；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（不讀成員表，沒有 `--members`）。AL2 走 X7 的事件日帳戶（`explore_research.simulate_events`），事件日是本工具的每月事件日（`round28_al2_research.month_events`）；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、配股的除權交易日（`round17_research.load_stock_dividends` 讀的 `corporate_actions`）、標的狀態（`round15_research.load_statuses`）、依年的下市、轉板股（`round23_research.delisted_by_year`；母體裡的下市、轉板股檔次用本模組的 `DELISTED_STATUSES` 數，寫法同 `round23_research._gone`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具；和 A1 的重疊，名單用 `round18_research.a1_names`（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`：`net_issue` 小者先取前 20 名，排法同 `round17_research.plan_a1`），在 A1 的事件日（`round14_research.quarter_events`，A1 的起日起）算，季報與配股用同一份 panel 上的 `round17_research.Context`（`round17_research.load_share_statements`、`load_stock_dividends`），比例與摘要用 `round10_research`（`overlap_share`、`overlap_summary`）。新寫的只有事件日、`dir_net_buy`、第 4 點的缺值原因與第 9 點另列的檔數。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `insider_holdings_monthly` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫沒有（沒有事件日）：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round28_al2_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round28_al2_research.load` 用 `explore_research.load_context` 讀一份 panel，另讀：
+  - AL2：`insider_holdings_monthly` 中 `source`＝`siis_irb110`、`period_month` 在 2007-12 到該段最後一天、`data_as_of` ≤ 該段最後一天的列（`director_increase`、`director_decrease`、`shares_issued`、`market`、`data_as_of`），依標的與月份存，只留 panel 裡的標的；另讀每個市場、每個月份（`period_month` ≤ 該段最後一天）的列數與 `data_as_of` 的範圍（只有日期與筆數），算事件日；段末之後才產生的月報（例如探索段 2019-12 的月報在 2020-01 下旬產生），也只讀這兩項，只用來判定那個月沒有事件日（`months` 記成「`data_as_of` 之後沒有交易日」，照寫它的 `data_as_of`），不讀它的列；
+  - `ingestion_runs` 裡 IRB110 回補（`run_type`＝`insider_backfill_period`、`source`＝`irb110`，`worker.insider_backfill` 一個市場、月份一列）每個市場、月份的狀態，只列出；
+  - 配股：`round17_research.load_stock_dividends`（`corporate_actions` 中 `action_date` 到該段最後一天的 `action_date`、`stock_dividend_ratio`）；
+  - A1 的名單：`round17_research.load_share_statements`（`fundamental_snapshots`，`announcement_date` 到該段最後一天）；
+  - 標的狀態讀 `instruments.status`；名單的上市、上櫃用 panel 的 `instruments.exchange`。
+
+  三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），除了上面段末之後才產生的月報的列數與 `data_as_of`，不讀段末以後的任何列。
+- **算法**：照[第二十八輪：AL1、AL2](#第二十八輪al1al2)與[第二十八輪實作釋義](#第二十八輪實作釋義)。每個事件日 T 收盤後，母體中 `dir_net_buy` > 0 的股票大者先（`round5_research.order_key`，同分以 `sha256("<T>:<instrument_id>")`）取前 20 名，兩市一起排序、金融業不排除（`ORDER`，算進 `definitions_sha256`）；帳戶是 X7 的（`explore_research.simulate_events`：T+1 開盤買，每檔是帳戶現金的 1／20，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，那一份留現金，下一個事件日收盤賣，順延同「判定」），母體同一個帳戶規則、同一組事件日。沒有對照基準（登記段不另列）。
+  - AL2：`round28_al2_research.month_events`（事件日）、`dir_net_buy`（特徵）。退化的判準：事件日：月份 m 的事件日 T 是上市（`sii`）、上櫃（`otc`）兩市 m 月 `insider_holdings_monthly`（`source` 是 `siis_irb110`）列的 `data_as_of` 最晚的一天之後第一個交易日；任一市場的 m 月在表裡沒有列時那個月沒有事件日（`ingestion_runs` 的狀態只列出），部位持有到下一個有事件日的月份；事件日照月份順序，T 不晚於前一個事件日時那個月不調倉，兩種都記一筆；讀 m 月那一列（代號對到的那一檔，不分市場），只讀 `data_as_of` < T 的列，不往前沿用上個月；m 月沒有列、`director_increase` 或 `director_decrease` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0、m 月的日曆月內有配股的除權交易日（`corporate_actions` 的 `action_date` 在 m 月、`stock_dividend_ratio` 不是 NULL 且 > 0；`stock_dividend_ratio` 是 NULL 的列不算配股，只除息的不算）時缺值；缺值的原因依序判：沒有列、NULL 或發行總額 ≤ 0、m 月除權，每檔只算第一個；`dir_net_buy` 是 0 或負數時不進名單，不是缺值；缺值的不進名單；`dir_net_buy` > 0 的不足 20 檔時餘額留現金，不以缺值或 ≤ 0 的補
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AL2）：月報依當時名單產生；2008-07、2013-07、2018-07 對照研究 DB 當月有日線的普通股，沒有列的上市 0／1／1、上櫃 4／1／0 檔，全部是當月下市或轉板，之後下市的幾乎都有列；上市 TDR 不在表裡，照第 4 點缺值。不另列對照基準；依年的下市、轉板股缺值檔次在 `AL2/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：每次調倉的檔數與平均投入比例：`dir_net_buy` > 0 的檔數是取前 20 名之前，名單檔數是取前 20 名之後，投入比例是買進那天（T+1）收盤時部位占淨值的比例；名單裡上市、上櫃的檔數以標的所屬交易所（`instruments.exchange`）數；AL2 與 A1（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`）每個事件日名單的重疊比例：A1 取 T（含）以前最近一次 A1 事件日（`round14_research.quarter_events`，A1 的起日 2014-05-15 起）的前 20 名（`round18_research.a1_names`，排法同 `round17_research.plan_a1`）；|AL2 的名單 ∩ A1 的名單| ÷ AL2 當天的名單檔數；AL2 或 A1 沒有名單的事件日不計入平均。現增認購會記成增加股數，和 A1（淨增發）有關。只列出、不判定；6 月與其他月：m 是 6 月的事件日與其他事件日，各自 `dir_net_buy` > 0 的檔數合計與每個事件日的平均（只看檔數，看董監改選的影響）。只列出、不判定；沒有事件日與不調倉的月份：任一市場的 m 月在表裡沒有列（附兩市在 `ingestion_runs` 的狀態）、兩市都有列但 `data_as_of` 之後沒有交易日（副本或段的最後一天以後），或 T 不晚於前一個事件日（不調倉）。只列出、不判定；依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個事件日數一次）與其中 `dir_net_buy` 缺值的檔次，另列其他檔次（現存股）的缺值比例對照。只列出、不判定。`explore.json` 的 AL2 列有 `overlap_a1`、`names`、`invested`、`unsold_share`；每次調倉的值在 `AL2/tables.json` 的 `rebalances`，6 月與其他月在 `june`，沒有事件日與不調倉的月份在 `months`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AL2：定義照摘要與索引頁，未讀全文；反面證據：Chiang, Hwang & Wu (2004) 用台股資料，內部人交易沒有異常報酬；Lakonishok & Lee 說效果集中在小公司，母體要 20 日均量 ≥ 1,000 張；增加股數不只是買進：還含現金增資認購、受贈、信託返還、可轉債轉換，配股以第 4 點排除；現增認購和 A1（淨增發，前瞻觀察）有關，看和 A1 的重疊；董監改選：新任董監的持股怎麼記在增減欄，月報沒寫，研究 DB 也沒有改選日期，改選月份的大幅變動可能不是交易，看 6 月與其他月 `dir_net_buy` > 0 的檔數；月報不含金控子公司、不含法人代表人的分戶集保股數與保留運用決定權信託股數（表尾註）；產生日之後才補申報或更正的不在檔裡；和法人流量、外資存量的關係：X3、X6、L2、K3、N3 是法人的買賣流量，AJ1 是外資的持股存量；AL2 是公司內部人自己的持股增減，不同的投資人、不同的資料，不是它們的變形。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.417（t < 3.417 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 2 個、累計 79 個。
+- **探索**：`python tools/research/round28_al2_research.py --db /research/stock.db --segment exploration --hypotheses AL2 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個事件日是月份 2007-12 的事件日（約 2008-01 下旬），之前的月份算事件日、不買。
+- **驗證**：`python tools/research/round28_al2_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1194`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一筆在 2019-12-31（含）以後第一個事件日的下一個交易日開盤買。判「通過」的另跑已用段，寫在 `AL2/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、排出每個事件日的名單，A1 的名單會讀 T 與 T 以前的資料，只計時、不算重疊）。缺值比例的分母是母體檔次；每個事件日都數。
+  - AL2：每個事件日一列：m、兩市的 `data_as_of`、母體檔次、有 `dir_net_buy` 的檔數、> 0、＝ 0、< 0 的檔數、沒有列、NULL 或發行總額 ≤ 0（另分增加 NULL、減少 NULL、發行總額 NULL、發行總額 ≤ 0，一檔可以同時算進幾欄）、m 月除權、缺值比例、名單檔數與其中上市、上櫃的檔數、母體裡的下市、轉板股檔次與其中缺值的檔次。
+  - 另列：6 月與其他月 `dir_net_buy` > 0 的檔數；沒有事件日與不調倉的月份（兩市的列數與 `ingestion_runs` 狀態）；`ingestion_runs` 是 `success` 但表裡那個市場、那個月沒有任何列的市場與月份（月份 2007-12 起）；`corporate_actions` 中 `stock_dividend_ratio` 是 NULL 的列數（依 `action_date` 的年）。
+  - 另依年列：事件日、母體檔次、缺值的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次、下市與轉板股的缺值比例、其他檔次的缺值比例。
+  - 耗時：總耗時、載入耗時（另列 panel、`insider_holdings_monthly` 與 `ingestion_runs`、`corporate_actions` 與標的狀態、A1 的季報）、峰值記憶體、讀到的日線根數，以及排序與覆蓋耗時和特徵的計算時間（`dir_net_buy`、`a1_list`（取 A1 最近一次名單，含那天的母體 `a1_members` 與排序 `a1_order`））。
+  - 有明顯斷點或缺值比例異常的年份或事件日（含增加、減少股數或發行總額是 NULL 的比例）、某個事件日母體裡 `dir_net_buy` > 0 的檔數不到 20，或下市、轉板股的缺值比例明顯高於現存股時，先在工具單提問、不跑探索段。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round28_al2_research"`、`"round": 28`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AL2 的存活者偏差、本輪 2 個、累計 79 個、探索段與驗證段的門檻、引擎、AL2 的限制；驗證段另寫前瞻觀察的條件（t < 3.417（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t（第一個列）、對母體的超額與 t、絕對報酬與判定；總表下另列每次調倉的名單檔數、和 A1 的重疊、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1194`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AL2/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每次調倉」、「和 A1 的重疊」、「6 月與其他月」、「沒有事件日與不調倉的月份」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的每個事件日表）、`tables.json`、`equity.csv`、`picks.csv`（每個事件日的名單，有 `month`、`dir_net_buy`、`director_increase`、`director_decrease`、`shares_issued`、`market`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1194](https://github.com/YiCheng0608/stock-lab/issues/1194) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AL2 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round28_al2_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round28_al2_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round28_al2_research` 的版本**：`round28_al2_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL2 的定義；表與 `source`（`siis_irb110`）、`director_increase`、`director_decrease`、`shares_issued`、`period_month`、`data_as_of`、`market` 欄、讀 m 月那一列（不分市場、只讀 `data_as_of` < T、不往前沿用）、`dir_net_buy` 的公式；事件日（兩市、`data_as_of` 最晚的一天之後第一個交易日、任一市場沒有列時沒有事件日、不晚於前一個事件日時不調倉、起月 2007-12）；缺值的三種原因與順序、發行總額 ≤ 0、配股的判準（`stock_dividend_ratio` 不是 NULL 且 > 0，`round17_research` 的版本與雜湊）；只取 > 0、大者先、兩市一起排序、金融業不排除、N 20、T+1 開盤買、持有到下一個事件日、`sha256("<T>:<instrument_id>")`；帳戶（`explore_research.simulate_events` 所在的 `explore_research` 的版本與雜湊）；另列用的 `delisted`／`transferred`、`ingestion_runs` 的 `run_type`／`source`／`request_key`、A1 的定義（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`、版本與雜湊）、A1 的排法（`round18_research` 的版本與雜湊）、A1 的事件日（`round14_research` 的版本與雜湊）、重疊的比例（`round10_research` 的版本與雜湊）、月份的說法；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1194 | 第一版；沒有人用它對回補資料跑過 |
+
+**第二十九輪 AM1 的假設**（[第二十九輪：AM1](#第二十九輪am1)）：`tools/research/round29_research.py`（[#1207](https://github.com/YiCheng0608/stock-lab/issues/1207)）。AM1 寫在 `round29_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round28_*` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（不讀成員表，沒有 `--members`）。AM1 走 X7 的事件日帳戶（`explore_research.simulate_events`），事件日照 AL2：`round28_al2_research` 的 `load_files`、`load_runs`、`month_events` 直接 import，不另寫一份（[第二十九輪實作釋義](#第二十九輪實作釋義)「AM1 的事件日」）；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、60 日平均成交金額（`explore_research.turnover_60`）、標的狀態（`round15_research.load_statuses`）、依年的下市、轉板股（`round23_research.delisted_by_year`；母體裡的下市、轉板股檔次用本模組的 `DELISTED_STATUSES` 數，寫法同 `round23_research._gone`）、重疊的比例與摘要（`round10_research` 的 `overlap_share`、`overlap_summary`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具。新寫的只有 `mgr_own`、第 5 點的缺值原因、AM2 的排序（只列出）與第 11 點另列的檔數。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research`、`round28_al2_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `insider_holdings_monthly` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫沒有（沒有事件日）：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round29_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round29_research.load` 用 `explore_research.load_context` 讀一份 panel（含 `market_bars.turnover`），另讀：
+  - AM1：`insider_holdings_monthly` 中 `source`＝`siis_irb110`、`period_month` 在 2007-12 到該段最後一天、`data_as_of` ≤ 該段最後一天的列（`manager_held`、`shares_issued`、`director_held_pct`、`market`、`data_as_of`），依標的與月份存，只留 panel 裡的標的；
+  - 事件日：`round28_al2_research.load_files` 讀每個市場、每個月份（`period_month` ≤ 該段最後一天）的列數與 `data_as_of` 的範圍（只有日期與筆數）；段末之後才產生的月報（例如探索段 2019-12 的月報在 2020-01 下旬產生）也只讀這兩項，只用來判定那個月沒有事件日（`months` 記成「`data_as_of` 之後沒有交易日」，照寫它的 `data_as_of` 與列數），不讀它的列（`manager_held`、`shares_issued`、`director_held_pct` 都不讀）；
+  - `ingestion_runs` 裡 IRB110 回補（`round28_al2_research.load_runs`：`run_type`＝`insider_backfill_period`、`source`＝`irb110`，`worker.insider_backfill` 一個市場、月份一列）每個市場、月份的狀態，只列出；
+  - 標的狀態讀 `instruments.status`；名單的上市、上櫃用 panel 的 `instruments.exchange`。不讀 `corporate_actions`（第 5 點：配股不缺值）、`insider_transfer_declarations` 與季報。
+
+  三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），除了上面段末之後才產生的月報的列數與 `data_as_of`，不讀段末以後的任何列。
+- **算法**：照[第二十九輪：AM1](#第二十九輪am1)與[第二十九輪實作釋義](#第二十九輪實作釋義)。每個事件日 T 收盤後，母體中 `mgr_own` > 0 的股票大者先（`round5_research.order_key`，同分以 `sha256("<T>:<instrument_id>")`）取前 20 名，兩市一起排序、金融業不排除（`ORDER`，算進 `definitions_sha256`）；帳戶是 X7 的（`explore_research.simulate_events`：T+1 開盤買，每檔是帳戶現金的 1／20，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，那一份留現金，下一個事件日收盤賣，順延同「判定」），母體同一個帳戶規則、同一組事件日。沒有對照基準（登記段不另列）。
+  - AM1：`round28_al2_research.month_events`（事件日）、`round29_research.mgr_own`（特徵）。退化的判準：事件日：照 AL2（`round28_al2_research.month_events`）：月份 m 的事件日 T 是上市（`sii`）、上櫃（`otc`）兩市 m 月 `insider_holdings_monthly`（`source` 是 `siis_irb110`）列的 `data_as_of` 最晚的一天之後第一個交易日；任一市場的 m 月在表裡沒有列時那個月沒有事件日（`ingestion_runs` 的狀態只列出），部位持有到下一個有事件日的月份；事件日照月份順序，T 不晚於前一個事件日時那個月不調倉，兩種都記一筆；讀 m 月那一列（代號對到的那一檔，不分市場），只讀 `data_as_of` < T 的列，不往前沿用上個月；m 月沒有列、`manager_held` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0 時缺值；缺值的原因依序判：沒有列、`manager_held` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0，每檔只算第一個；m 月有配股的除權交易日照樣有值（不用 AL2 的 m 月除權就缺值）；`mgr_own` 是 0 時不進名單，不是缺值；缺值的不進名單；`mgr_own` > 0 的不足 20 檔時餘額留現金，不以缺值或 0 補；名單裡買不到的那一份留現金，不遞補
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AM1）：月報依當時名單產生；每年 7 月當月有日線的普通股，上市 98.7～99.7% 有列（缺的全部是 TDR）、上櫃 2007～2020 是 100%、2021 起每年缺 6741 一檔（#1191 重讀）；之後下市的公司，缺的都是當月或下月初下市；上市 TDR 不在表裡，照第 5 點缺值。不另列對照基準；依年的下市、轉板股缺值檔次在 `AM1/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：每次調倉的檔數與平均投入比例：`mgr_own` > 0 的檔數是取前 20 名之前，名單檔數是取前 20 名之後，投入比例是買進那天（T+1）收盤時部位占淨值的比例；名單裡上市、上櫃的檔數以標的所屬交易所（`instruments.exchange`）數；依年（T 的年）列母體檔次（每個事件日數一次）裡 `manager_held` 是 0（`mgr_own` ＝ 0）的檔次與比例，以及缺值的檔次與比例（原因分開）；比例的分母是母體檔次。只列出、不判定；名單在母體「60 日平均成交金額」（`explore_research.turnover_60`，T 日（含）以前 60 根）的名次分位：每檔是（母體中 `turnover_60` 有值、比它小的檔數 + 1）÷ 母體中 `turnover_60` 有值的檔數（最小的是 1／n、最大的是 1），名單裡 `turnover_60` 缺值的不算；每個事件日取名單的中位數，全段與依年取所有名單檔次的中位數，另數名次分位 ≤ 0.2（最小的五分之一）的檔次。只列出、不判定；AM1 與 AM2 排序每個事件日名單的重疊比例：AM2 的排序是同一天母體中 m 月那一列（讀法同 AM1）的 `director_held_pct` 大者先、缺值排最後、同分以 `sha256("<T>:<instrument_id>")`，取前 20 名；|AM1 的名單 ∩ AM2 的名單| ÷ AM1 當天的名單檔數；AM1 沒有名單的事件日不計入平均。AM2 的排序只在本工具算，不登記、不判定。只列出、不判定；沒有事件日與不調倉的月份：任一市場的 m 月在表裡沒有列（附兩市在 `ingestion_runs` 的狀態）、兩市都有列但 `data_as_of` 之後沒有交易日（副本或段的最後一天以後），或 T 不晚於前一個事件日（不調倉）。只列出、不判定；依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個事件日數一次）與其中 `mgr_own` 缺值的檔次，另列其他檔次（現存股）的缺值比例對照。只列出、不判定。`explore.json` 的 AM1 列有 `overlap_am2`、`turnover_median`、`names`、`invested`、`unsold_share`；每次調倉的值在 `AM1/tables.json` 的 `rebalances`，依年的 `manager_held` 是 0 與缺值在 `zero`，名次分位在 `turnover`，沒有事件日與不調倉的月份在 `months`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AM1：定義照摘要與索引頁，未讀全文；台股沒有直接證據：文獻是美股的 CEO 持股，台股找到的是董監持股（AM2 不登記的理由），經理人持股對之後報酬的研究沒找到；方向照 von Lilienfeld-Toal & Ruenzi (2014) 定，不比較另一邊；經理人兼任董監時記在哪一欄，月報沒寫，看 `manager_held` 是 0 的比例與和 AM2 排序的重疊；小型股傾斜：持股比率高的多是小公司，和 X5 的反面有關，母體 20 日均量 ≥ 1,000 張擋掉最小的，看名單的成交金額名次分位；和 AL2 的關係：AL2 是董監當月增減（流量），AM1 是經理人的持股水準（存量），不同的身分、不同的欄、不同的機制，AL2 還沒跑，AM1 不用它的任何結果；和 AJ1 的關係：都是持股存量，投資人不同（外資對公司內部人），AJ1 還沒跑；月報不含金控子公司；產生日之後才補申報或更正的不在檔裡。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.421（t < 3.421 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 1 個、累計 80 個。
+- **探索**：`python tools/research/round29_research.py --db /research/stock.db --segment exploration --hypotheses AM1 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）；例外只有段末之後才產生的月報的列數與 `data_as_of`（只用來判那個月沒有事件日，見上面「一份 panel」），不讀它的列。第一個事件日是月份 2007-12 的事件日（約 2008-01 下旬），之前的月份算事件日、不買。
+- **驗證**：`python tools/research/round29_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1207`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27（例外同探索段：段末之後才產生的月報只讀列數與 `data_as_of`）；第一筆在 2019-12-31（含）以後第一個事件日的下一個交易日開盤買。判「通過」的另跑已用段，寫在 `AM1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、排出每個事件日的名單與 AM2 的排序，只計時、不算重疊比例）。缺值比例的分母是母體檔次；每個事件日都數。
+  - AM1：每個事件日一列：m、兩市的 `data_as_of`、母體檔次、有 `mgr_own` 的檔數、> 0、＝ 0、< 0 的檔數（< 0 是資料健全檢查，應是 0）、沒有列、`manager_held` NULL、`shares_issued` NULL 或 ≤ 0（另分發行總額 NULL、≤ 0）、缺值比例、名單檔數與其中上市、上櫃的檔數、名單的成交金額名次分位中位數與 ≤ 0.2 的檔數、和 AM2 排序共同的檔數（只看檔數）、母體裡的下市、轉板股檔次與其中缺值的檔次。
+  - 另列：依年的 `manager_held` 是 0 與缺值的檔次與比例（缺值原因分開）；名單的成交金額名次分位（全段與依年的中位數、≤ 0.2 的檔次）；沒有事件日與不調倉的月份（兩市的列數與 `ingestion_runs` 狀態）；`ingestion_runs` 是 `success` 但表裡那個市場、那個月沒有任何列的市場與月份（月份 2007-12 起）。
+  - 另依年列：事件日、母體檔次、缺值的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次、下市與轉板股的缺值比例、其他檔次的缺值比例。
+  - 耗時：總耗時、載入耗時（另列 panel、`insider_holdings_monthly` 與 `ingestion_runs`、標的狀態）、峰值記憶體、讀到的日線根數，以及排序與覆蓋耗時和特徵的計算時間（`mgr_own`、`turnover_60`（名次分位）、`am2_order`（AM2 的排序））。
+  - 依年 `manager_held` 是 0 或缺值的比例有明顯斷點、某個事件日母體裡 `mgr_own` > 0 的檔數不到 20，或名單在成交金額名次分位明顯集中在最小的一段時，先在工具單提問、不跑探索段（#1205 決定 [7366177608](https://github.com/YiCheng0608/stock-lab/issues/1205#issuecomment-7366177608) 第 5 點）。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round29_research"`、`"round": 29`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AM1 的存活者偏差、本輪 1 個、累計 80 個、探索段與驗證段的門檻、引擎、AM1 的限制；驗證段另寫前瞻觀察的條件（t < 3.421（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t、對母體的超額與 t、絕對報酬與判定；總表下另列每次調倉的名單檔數、和 AM2 排序的重疊、名單的成交金額名次分位中位數、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1207`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AM1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每次調倉」、「和 AM2 排序的重疊」、「依年的 `manager_held` 是 0 與缺值」、「成交金額名次分位」、「沒有事件日與不調倉的月份」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的每個事件日表）、`tables.json`、`equity.csv`、`picks.csv`（每個事件日的名單，有 `month`、`mgr_own`、`manager_held`、`shares_issued`、`market`、`turnover_share`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1207](https://github.com/YiCheng0608/stock-lab/issues/1207) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AM1 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round29_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round29_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round29_research` 的版本**：`round29_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AM1 的定義；表與 `source`（`siis_irb110`）、`manager_held`、`shares_issued`、`period_month`、`data_as_of`、`market` 欄、讀 m 月那一列（不分市場、只讀 `data_as_of` < T、不往前沿用）、`mgr_own` 的公式；事件日（`round28_al2_research` 的版本與雜湊，和它的事件日規則字串、兩市、起月 2007-12）；缺值的三種原因與順序、發行總額 ≤ 0、配股不缺值的規則；只取 > 0、大者先、兩市一起排序、金融業不排除、N 20、T+1 開盤買、持有到下一個事件日、`sha256("<T>:<instrument_id>")`；帳戶與 `turnover_60`（`explore_research` 的版本與雜湊、60 根與 `available`）；另列用的名次分位規則與 0.2、AM2 的排序（`director_held_pct`、前 20 名、大者先、缺值排最後）、重疊的比例（`round10_research` 的版本與雜湊）、`delisted`／`transferred`、`ingestion_runs` 的 `run_type`／`source`／`request_key`、月份的說法；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1207 | 第一版；沒有人用它對回補資料跑過 |
 
 #### 實作釋義
 
@@ -6013,6 +6207,149 @@ AL1 是窗口內持有、窗口之間兩邊留現金（X7 的帳戶，買進日�
 - **AL2 的除權**：「m 月內有除權交易日」＝那一檔在 m 月的日曆月內有配股（股票股利）的除權交易日；只除息（現金股利）不算。
 - **退化情況寫實際的判準**（同第八～二十七輪實作釋義）：AL1 納入股不在母體、買不到時那一份留現金，不遞補；AL2 缺值的原因分三種記（沒有列、NULL 或發行總額 ≤ 0、m 月除權）；`dir_net_buy` 是 0 時不進名單（第 5 點只取 > 0），不是缺值。
 - **重疊比例只列出**：AL2 和 A1 的重疊，分母是 AL2 當天的名單檔數；AL2 或 A1 沒有名單的事件日不計入平均，同第十三～二十六輪。A1 的名單用 `round17_research` 第 1 版的定義，取 T（含）以前最近一次 A1 事件日的名單，不另寫一份。
+
+### 第二十九輪：AM1
+
+**登記**
+- 登記日是加入本段的 PR（[#1205](https://github.com/YiCheng0608/stock-lab/issues/1205)）合併進 master 那天。登記 commit 就是那個 PR 的 merge commit，要在任何人對回補資料跑 AM1 之前合併。
+- 本輪 1 個、累計 80 個（第一～二十七輪同[第二十八輪](#第二十八輪al1al2)那一段的 77 個，加第二十八輪 AL1、AL2 為 2 個，再加本輪 AM1 為 1 個；另有前瞻 H1）。H2 就是第一輪的 X2，不另計。
+- 狀態是「登記」。
+- 代號：AM1（經理人持股比率高者先），用[多重比較](#多重比較)的兩個字母寫法，本輪是 `AM`（[第二十八輪](#第二十八輪al1al2)那一段寫明下一輪備用是 `AM`）。提問列了 AM1～AM4，只登記 AM1。
+  - 提問時在 `21885e01`、登記 PR 的 base `156976e7` 各跑一次兩個核對：`git grep -n -w -E 'AM[1-8]' -- . | wc -l` 都是 0 筆；`git grep -n -w -E 'AM'` 都是 1 筆，在本檔第二十八輪登記段記的備用代號與核對結果，不是假設代號、不是程式字串。
+  - 下一輪備用是 `AN`：同一組核對 `AN[1-8]` 是 0 筆，`AN` 不帶數字的也是 0 筆（兩個 commit 都是）。
+  - `-w` 讓 AM1 和第三輪的 M1、第十七輪的 A1 不互相命中。
+- **定義照摘要與索引頁，未讀全文**：下面引用的文獻，期刊、卷期與頁碼以網路搜尋核對過索引頁，內容只讀摘要、索引頁與後續文獻的轉述。台股沒有經理人持股對之後報酬的直接證據。
+
+**依據**
+- #1 決定 [7072448243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7072448243)：各輪照前例接著開；[7107251741](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107251741)：研究輪照常；[7232699620](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7232699620)：開輪條件，以「同機制的還沒跑」不登記的，回應後可以重提。#1 決定 [7365910325](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7365910325)：AG2、AH1 的探索報告公開後、AJ1、AL1、AL2 的結果出來前開第二十九輪（`AM`）。
+- 候選清單：#1205 AC-1 提問 [7366052811](https://github.com/YiCheng0608/stock-lab/issues/1205#issuecomment-7366052811)。
+  - 4 個候選（AM1～AM4），只依公開研究、交易規則和 repo 的文件。
+  - 沒有讀研究 DB（沒有掛研究 volume），也沒有跑研究工具。涵蓋只引用：
+    - [RESEARCH_DB](../ops/RESEARCH_DB.md) 的「借券賣出與當沖（#1089）」「內部人持股、設質與轉讓申報（#1133）」「富櫃50 每日成分股（#1134）」「臺灣50、中型100 成分股調整（#1149）」「季報的實際上傳時間（#1100）」「外資持股（#1121）」；[DATA_SOURCES](../DATA_SOURCES.md) 的來源列；`backend/app/models.py` 的 `insider_holdings_monthly` 欄名；
+    - #1140、#1191、#1134、#1089 本文的範圍與 AC，資料單 #1089、#1133、#1149、#1176、#1177、#1134、#1140、#1175、#1191 最後幾則留言的第一行與 Issue 狀態；
+    - 本檔（新策略探索的流程、多重比較、登記表、狀態紀錄；第二十七、二十八輪全段；第八～二十六輪「用過的結構」與各輪的不登記理由）。
+    - 查不到的留給工具單的 `--coverage-only`。
+  - **AJ1、AL1、AL2 的時點**：候選在 AJ1、AL1、AL2 結果公開前選定。提問 2026-12-03 台北約 11:00 發出；發出前（10:56）看過 [#1126](https://github.com/YiCheng0608/stock-lab/issues/1126)、[#1193](https://github.com/YiCheng0608/stock-lab/issues/1193)、[#1194](https://github.com/YiCheng0608/stock-lab/issues/1194) 的留言第一行：只有開工、派工、等外部與 PR 合併的回報，`--coverage-only` 與探索段都還沒跑，issue 清單裡也沒有三個的探索段任務單。
+  - **AF1、AF2、AG2、AH1**：狀態紀錄寫的是四個都「沒有通過（探索段）」；#1139、#1160、#1162 的報告內文沒有讀，數字不當任何候選或不登記的理由。前二十八輪的報告都沒開，狀態紀錄照任務檔讀過，只拿來確認哪些結構用過、哪些狀態已知。
+- 選定與細節：#1205 統籌決定 [7366177608](https://github.com/YiCheng0608/stock-lab/issues/1205#issuecomment-7366177608)。提問裡的 AM1 照原代號、照提問的表與「建議」登記，定了這幾處：
+  - 門檻：本輪 1 個、累計 80 個，驗證段門檻 t ≥ 3.421（決定第 7 點）。
+  - 事件日照 AL2，連同 #1194 接受的判法（[決定 7366127313](https://github.com/YiCheng0608/stock-lab/issues/1194#issuecomment-7366127313)；本決定第 2 點）。
+  - 限制照提問 AM1 的「注意」①～⑤（決定第 3 點）；另列照「另列（建議）」，另加依年的 `manager_held` 是 0 的檔數與比例（決定第 4 點）；探索段前先提問的情況（決定第 5 點）。
+- **AM2 不登記**（董監持股比率高者先，Claessens, Djankov, Fan & Lang 2002, "Disentangling the Incentive and Entrenchment Effects of Large Shareholdings", *Journal of Finance* 57(6), 2741–2771，[IDEAS](https://ideas.repec.org/a/bla/jfinan/v57y2002i6p2741-2771.html)）：和 AM1 同一份月報、同一張表，一輪一個（同 #1053 決定、AL4 的前例）；台股的董監多是法人董事，持股高也可能是控制股東的掏空風險，方向事先定不乾淨，唯一找到的台股報酬證據是反面的碩士論文（樣本和驗證段重疊，不當依據）；董監持股有依資本額分級的法定成數，小公司的比率機械上較高，排序很大一部分量到的是資本額。
+- **AM3 不登記**（低淨營運資產，Hirshleifer, Hou, Teoh & Zhang 2004, "Do Investors Overvalue Firms with Bloated Balance Sheets?", *Journal of Accounting and Economics* 38(1), 297–331，[EconPapers](https://econpapers.repec.org/RePEc:eee:jaecon:v:38:y:2004:i::p:297-331)）：文獻自己說淨營運資產是累積的應計，和 AF2 同一機制，AF2 的狀態已知（同 AG1、AH2，#1157 決定第 6 點）；分子拆開是現金＋短期投資與有息負債，和 AG2、AH1 同一張表的兩個水準，兩個的狀態都已知；租賃與 2018 年短期投資口徑的跳動也要另外寫死。
+- **AM4 不登記**（高淨現金，（現金＋短期投資 − 有息負債）÷ 總資產）：是 AG2（加短期投資）與 AH1（換成有息負債）的合成，屬已登記假設的變形，兩個的狀態都已知，分不出是不是受它們的影響（AG4、AK1 的前例）；沒有單獨的文獻。
+- AM2～AM4 的理由都是結構或文獻，不看 AF2、AG2、AH1 的結果（決定第 6 點）。
+- 前幾輪列過、沒排的（照提問，不重提）：
+  - **以「同機制的還沒跑」不登記、同機制的報告現在已公開的**：AK2（低困境機率）、AK4（高流動比率）。AG2、AH1 公開後，「還沒跑」變成「和狀態已知的同類」（AK2 另有 V1、L3、X5、動能類狀態已知，AB3 的理由；淨利仍等 #1140 AC-2；AK4 也仍沒有單獨的文獻）。結論不看 AG2、AH1 的結果。
+  - **同機制的還沒跑（AJ1、AL1、AL2）**：AL3（和 AL1 同一個機制，指數基金調整造成的價格壓力，AL1 還沒跑；反轉方向的文獻爭議沒變）、AL4（方向定不出來、小者先退化，和 AL2 同一份月報）；內部人的其他流量（經理人、大股東持有股數的月變化，董監設質的增減）和 AL2 同一機制，本輪不列。
+  - AK1、AG1、AH2（和 AF1、AF2 同族，#1157 決定第 6 點）、AK3、AJ2～AJ4、AH3、AH4、AG3、AG4、AF3～AF5、AD2～AD4、AE2～AE5、AB3／AB4、D3／D4、G3／G4、A4 與更早各輪列過的：理由都是結構或文獻，沒變。
+  - F-score（#1140 補淨利）：「研究 DB 沒有淨利」在 #1140 AC-2 之後就不在了；另一個理由（9 個訊號裡 A1、P2、AF2、AH4、AK4 的同類狀態已知或沒登記，同 AB3）沒變，加上 AF2、AG2、AH1 現在也已知。
+- 提問時另外考慮過、沒列的：
+  - 大股東（持股 10% 以上）持股比率（IRB110 `major_holder_held`）：和 AM1、AM2 同一張表；文獻講的是治理與公司價值，沒有找到以持股水準預測之後報酬、方向可以事先定的。
+  - 借券賣出（#1089）：做多的那一邊仍是「放空少的」，和 B1 同一族（AF4 的理由）。當沖比（#1089）：理由同第二十七輪那一段。
+  - 富櫃50（#1134）：只能做生效後，和 AL3 同一機制，AL1 還沒跑。
+  - 季報上傳時間（#1175）：提早申報同 AD2、用實際上傳日的漂移是 AE1 換公告日。
+  - 淨利版的應計、ROE、盈餘意外（#1140）：分別是 AF2、AB1、X4 的變形（SUE 不列的理由同 #972）。
+  - 注意股與處置、平均每筆成交股數、殖利率、本益比、規模、週轉率、外資持股的短期變化、董監持股低於法定成數、內部人轉讓事前申報：理由同第二十七、二十八輪那一段，沒變。
+
+**前二十八輪沒用到的資料或結構**（提問 7366052811，接著[第二十八輪](#第二十八輪al1al2)那一段寫，只看文件裡的筆數與日期範圍，不看報酬）
+- **前二十八輪用過的結構**：第二十八輪那一段列的，加上 AL1（外部機構公告決定的窗口與名單）、AL2（內部人自己的持股增減當排序）。
+- **這幾天補進或正在補的資料**（「可用」是哪一張的哪條 AC 驗收之後；狀態是 2026-12-03 10:56）：
+
+  | 資料單 | 資料 | 涵蓋 | 存活者偏差 | 可用 | 本輪 |
+  | --- | --- | --- | --- | --- | --- |
+  | #1075、#1083、#1090、#1094、#1100、#1101、#1121 | 同第二十八輪那一段 | 同左 | 同左 | 已可用（都已結案） | 不用 |
+  | [#1089](https://github.com/YiCheng0608/stock-lab/issues/1089) | `securities_lending_daily`、`day_trade_daily` | 上市借券 2005-07-01 起（2012-03-16 以前舊版面）、上櫃借券 2012-10-02 起、兩市當沖 2014-01-06 起（2016 上半年以前只有試辦標的）；`feature_evidence` 第 3 版的兩個特徵 | **無**：依當天名單，含之後下市的；沒有列是無資料、不是 0 | AC-2、AC-3 已驗收；AC-4（當沖修正實測，12/04 讀回）、AC-5（文件）還沒 | 沒列 |
+  | [#1133](https://github.com/YiCheng0608/stock-lab/issues/1133)（含 [#1176](https://github.com/YiCheng0608/stock-lab/issues/1176)） | `insider_holdings_monthly`（IRB110）、`insider_pledges_monthly`（IRB130）、`insider_transfer_declarations`（`t56sb21`） | 月報有日線的 2004-02 起寫入，兩個 feed 各 397,945 列；轉讓申報 2004-02-02～2026-11-30，60,483 列 | **小**：月報上市 98.7～99.7% 有列（缺的是 TDR）、上櫃 2007～2020 100%；之後下市的只缺當月或下月初下市的；轉讓申報有之後下市公司的列 | 已可用（#1133、#1176 已結案）；6741 的 132 列等 #1191 AC-2 | AM1（`manager_held`）；AM2（`director_held_pct`）沒登記 |
+  | [#1149](https://github.com/YiCheng0608/stock-lab/issues/1149)（含 [#1177](https://github.com/YiCheng0608/stock-lab/issues/1177)） | `index_constituent_changes` | 公告 264 份（`success` 222、`failed` 42 留人工判讀），2,404 列；2003～2026 每年都有事件，納入、刪除各 537 筆 | **無**：每份公告依當時寫 | 已可用（#1149、#1177 已結案） | 不用（AL1 已登記；AL3 不重提） |
+  | [#1134](https://github.com/YiCheng0608/stock-lab/issues/1134) | `index_constituents_daily`（富櫃50 每日名單） | 2010-04-30 起；沒有公告日、沒有異動原因 | **無**：名單照當天 | #1134 AC-2～AC-4（回補中） | 沒列（只能做生效後） |
+  | [#1140](https://github.com/YiCheng0608/stock-lab/issues/1140) | `quarterly_statements` 加短期投資 7 欄、其他金融資產 1 欄、有息負債 5 欄、租賃 2 欄、淨利 2 欄 | 2013Q1～2026Q3；IAS 39 四欄 2019 起 NULL；銀行、金控、保險的投資與借款欄 `not_applicable` | 同 #1083（XBRL 整包含下市、轉板） | #1140 AC-2（研究 DB 實跑）、AC-3（各新欄缺值比例） | AM3、AM4 沒登記；F-score 不重提 |
+  | [#1175](https://github.com/YiCheng0608/stock-lab/issues/1175) | `financial_report_filings` 補寫（轉板公司的歸屬、四種資料細節、計畫後新增的 20 個代號 × 年） | 同 #1100（2013 年起） | **小** | AC-1 已合併（PR #1197）；#1175 AC-2、AC-3 等研究 volume | 沒列 |
+  | [#1191](https://github.com/YiCheng0608/stock-lab/issues/1191) | `insider_holdings_monthly`、`insider_pledges_monthly` 的 6741（讀成 `674191`）重讀 | 2021-05～2026-10，兩個 feed 各 66 個月、共 132 列 | 修一檔上櫃的缺列 | AC-1 已合併（PR #1200）；#1191 AC-2（研究 DB 重讀）等研究 volume | AM1 的探索段等它（同 AL2） |
+
+- 月營收、EPS 的舊彙總頁沒有下市公司，這點不變；AM1 不用營收、EPS 與季報。
+- **仍沒用的**：同第二十八輪那一段，另加董監持股水準（AM2 沒登記）、淨營運資產（AM3 沒登記）、淨現金（AM4 沒登記）、大股東持股水準、#1140 的租賃與其他金融資產欄。
+- **研究 DB 沒有的**：同第二十八輪那一段，拿掉內部人持股申報（#1133 已寫）與臺灣50、中型100 的異動（#1149 已寫）；短期投資、有息負債與淨利（#1140）、富櫃50 名單（#1134）仍在回補，研究 DB 還沒寫。另加經理人兼任董監時記在哪一欄（月報沒寫）、董監法定成數的分級表。
+- **本輪新用的結構**：
+  - **公司內部人的持股水準**當排序（AM1）：前二十八輪的持股存量只有外資（AJ1），內部人只有董監的月增減（AL2）。
+
+**門檻**（[多重比較](#多重比較) 的 Bonferroni 門檻）
+- 累計 M＝80 個，只算登記過的假設，不含 H1 與 #619～#689 的比較次數，同前二十八輪。第五輪 V1～V3 到第二十八輪 AL1、AL2 的驗證段門檻（3.052～3.417）照[第二十八輪](#第二十八輪al1al2)那一段與各輪登記時的累計數，不因本輪改變；第二十八輪 AL1、AL2 仍是 3.417，第二十七輪沒有登記。
+- **探索段**：仍是 t ≥ 2，[判定](#判定)的探索列不變。
+- **驗證段**：「通過」的 t ≥ 2 換成 **t ≥ 3.421**；「前瞻觀察」的 t < 2 換成 **t < 3.421**。「超額日均 > 0」「絕對報酬日均 > 0」與「驗證段反轉」「沒有通過（驗證段）」的條件都不變。工具用同一個值 3.421，不在執行時重算。
+- **算法**：門檻 z 是 1 − Φ(z)＝0.025 ÷ M 的解，Φ 是標準常態分布函數。0.025 ÷ 80＝3.1250×10⁻⁴，z＝3.4205，取小數第 3 位得 3.421。z 以 Python `math.erfc`（1 − Φ(z)＝0.5·erfc(z ÷ √2)）在 [0, 12] 二分 200 次求得；同一算法 M＝79 得 3.417104，和第二十八輪的 3.417 相同；M＝79～83 得 3.417104、3.420527、3.423904、3.427237、3.430527。
+
+  | 累計 M | 0.025 ÷ M | z |
+  | --- | --- | --- |
+  | 79 | 3.1646×10⁻⁴ | 3.417 |
+  | **80（本輪）** | **3.1250×10⁻⁴** | **3.421** |
+  | 81 | 3.0864×10⁻⁴ | 3.424 |
+
+AM1 是每月事件日調倉（X7 的帳戶，持有到下一個事件日，同 X7、P2、A1、AL2）。名單不附點位。
+
+| 代號 | 方向 | 定義 | N／持有 | 需要的資料 | 起日 |
+| --- | --- | --- | --- | --- | --- |
+| AM1 | 籌碼：內部人（不在原本的四個方向裡） | 每月事件日 T，`mgr_own`（最新一個月的經理人實際持有股數，除以實際發行股票總額）> 0 的股票**大者先**取 20 檔（見下） | 20／到下一個事件日 | 日線、內部人持股月報 | 月份 2007-12 的事件日（約 2008-01 下旬） |
+
+**AM1 經理人持股比率高（每月事件日調倉）**
+1. **母體、成本與基準**：訊號日 T 的[共同口徑](#共同口徑)母體（`evidence_lib.universe(panel, T, 1000)`：`stock`／`ipo`、T 日有非停牌日線、20 日均量 ≥ 1,000 張）。X7 的帳戶規則（[實作釋義](#實作釋義)「X7 的金額與順延」），T 日收盤後選、T+1 開盤買；買不到的檔（停牌、沒有日線、漲停鎖死）略過，不遞補，那一份留現金。成本、漲跌停（依交易日，2015-05-29 以前 ±7%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)）、停牌順延同[判定](#判定)。基準＝母體（判定），母體用同一個帳戶規則、同一組事件日；加權指數只列出。
+2. **欄位**：`insider_holdings_monthly`（[#1133](https://github.com/YiCheng0608/stock-lab/issues/1133)，IRB110，`source` 是 `siis_irb110`）的 `manager_held`（經理人本月實際持有股數）、`shares_issued`（實際發行股票總額）、`period_month`、`data_as_of`；日線。
+3. **事件日**：同 AL2 第 2 點：月份 m 的事件日 T＝上市、上櫃兩份 m 月 IRB110 的 `data_as_of` 都 < T 的第一個交易日（資料日期沒有時刻）。T 收盤後選、T+1 開盤買，持有到月份 m+1 的事件日。事件日的例外照下面的[實作釋義](#第二十九輪實作釋義)。
+4. **`mgr_own`**＝m 月 `manager_held` ÷ m 月 `shares_issued`。讀 m 月那一列（代號對到的那一檔，不分市場；轉板當月列在新市場）。
+5. **缺值**：m 月沒有列、`manager_held` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0，就缺值；不往前沿用上個月。`manager_held` 是 0 是有值，不是缺值，不進名單（第 6 點只取 > 0）。比率是水準，配股讓分子分母同比例變，不用 AL2 的「m 月內有除權交易日就缺值」。
+6. **選股與調倉**：母體中 `mgr_own` **> 0** 的股票，大者先取前 20 名，每檔是 T+1 開盤時帳戶現金的 1／20；不足 20 檔的部分留現金。兩市一起排序；金融業不排除（持股不是會計科目）。同分以 `sha256("<T>:<instrument_id>")`。方向照 von Lilienfeld-Toal & Ruenzi (2014) 事先定為買經理人持股比率高的，不比較另一邊。
+7. **參數**：只用經理人（董監、大股東不用）、只看最新 1 個月的水準、分母用表上的實際發行股票總額、只取 > 0、N＝20、持有到下一個事件日，都是事先定的，沒有比較別的值。
+8. **起日**：第一個事件日是**月份 2007-12** 的事件日（約 2008-01 下旬）：上櫃日線研究工具從 2007-12-03 起讀（[日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單)），IRB110 兩市 2003-08 起，不決定起日。探索段約 144 次調倉、約 2,950 個交易日，≥ 500；驗證段約 1,150 個交易日，≥ 250。
+9. **段落**：照[分段](#分段)。探索段是起日～2019-12-31，驗證段 2020-01-02～2024-09-27，已用段 2024-09-30～2026-11-13 只列出、不判定（只有驗證段判「通過」的才跑）。兩段各自獨立模擬，同[實作釋義](#實作釋義)；各段期末還沒賣的部位以最後收盤計（期末未賣）。先決條件（已下市公司）同[實作釋義](#實作釋義)。只用 T（含）以前的日線與 `data_as_of < T` 的月報；月營收、EPS、季報、重大訊息與 `valuation_daily` 都不用。
+10. **存活者偏差**：月報依當時名單產生；每年 7 月當月有日線的普通股，上市 98.7～99.7% 有列（缺的全部是 TDR）、上櫃 2007～2020 是 100%、2021 起每年缺 6741 一檔（[#1191](https://github.com/YiCheng0608/stock-lab/issues/1191) 重讀）；之後下市的公司，缺的都是當月或下月初下市（[RESEARCH_DB](../ops/RESEARCH_DB.md#內部人持股設質與轉讓申報1133)）。上市 TDR 不在表裡，照第 5 點缺值。
+11. **另列**（只列出、不判定；統籌決定 7366177608 第 4 點）：
+    - 每個事件日 `mgr_own` > 0、= 0、缺值的檔數（缺值原因分開：沒有列、`manager_held` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0）與平均投入比例。
+    - 依年的 `manager_held` 是 0 的檔數與比例。
+    - 名單裡上市、上櫃的檔數。
+    - 名單在母體「60 日平均成交金額」的名次分位中位數（看小型股傾斜）。
+    - 每個事件日名單和同一天母體中 `director_held_pct` 前 20 名（AM2 的排序，大者先、缺值排最後、同分照雜湊）的重疊比例。
+    - 依年列母體裡的下市、轉板股檔次，其中缺值的檔次。
+12. **限制**（報告照寫；統籌決定 7366177608 第 3 點）：
+    - 定義照摘要與索引頁，未讀全文。**台股沒有直接證據**：文獻是美股的 CEO 持股；台股找到的是董監持股（AM2 不登記的理由），經理人持股對之後報酬的研究沒找到。方向照 von Lilienfeld-Toal & Ruenzi 定，不比較另一邊。
+    - **經理人兼任董監時記在哪一欄**，月報沒寫；`--coverage-only` 先列 `manager_held` 是 0 的比例與和 AM2 排序的重疊（只看檔數）。
+    - **小型股傾斜**：持股比率高的多是小公司，和 X5 的反面有關（規模不列的理由）；母體 20 日均量 ≥ 1,000 張擋掉最小的，另列名次分位。
+    - **和 AL2 的關係**：AL2 是董監**當月增減**（流量，資訊在交易裡），AM1 是經理人的**持股水準**（存量，誘因一致），不同的身分、不同的欄、不同的機制，同 AJ1（外資存量）和 X3、X6（法人流量）的前例；AL2 還沒跑，AM1 不用它的任何結果。
+    - **和 AJ1 的關係**：都是持股存量，投資人不同（外資對公司內部人）；AJ1 還沒跑。
+    - 月報不含金控子公司；產生日之後才補申報或更正的不在檔裡（同 AL2）。
+
+**理由**
+- AM1：經理人自己持股多，努力與決策的誘因和股東一致；市場沒有把這種誘因完全反映在價格上（文獻的解釋）。台股的經理人持股每月公開在 IRB110，但多數投資人看的是董監持股與設質，經理人那一欄注意得少。來源：von Lilienfeld-Toal & Ruenzi (2014), "CEO Ownership, Stock Market Performance, and Managerial Discretion", *Journal of Finance* 69(3), 1013–1050（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v69y2014i3p1013-1050.html)；用公開的經理人持股資料做的策略，年化異常報酬約 4%～10%，集中在外部治理弱、經理人裁量大的公司）；背景：Jensen & Meckling (1976) 的代理成本。
+
+**和前 79 個假設的關係**（提問 7366052811、決定 7366177608）
+- AM1：沒有已登記的同類；和 AL2（董監流量）、AJ1（外資存量）的關係見 AM1 第 12 點。新的是公司內部人的持股水準。
+
+**需要的資料**
+
+| 資料 | 用到的假設 | 狀態 |
+| --- | --- | --- |
+| 日線（還原的開盤、收盤、成交量、停牌根；含已下市公司） | AM1 | 研究 DB 已回補（上市 2004-02-11、上櫃 2007-04-23 起，上櫃 2007-04-23～2007-11-30 不讀） |
+| 內部人持股月報（`insider_holdings_monthly`，IRB110） | AM1 | [#1133](https://github.com/YiCheng0608/stock-lab/issues/1133) 的 AC-2、AC-3 已驗收（已結案）；6741 的 132 列**等 [#1191](https://github.com/YiCheng0608/stock-lab/issues/1191) 的 AC-2（研究 DB 重讀）** |
+
+**工具**（另開單，由統籌開；登記 PR 合併後就可以開工，`insider_holdings_monthly` 的 model 已合併；探索段等 #1191 的 AC-2 驗收、研究 DB 讀回後才開，同 AL2）
+- 另寫入口（例如 `tools/research/round29_research.py`），不把 AM1 加進 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round28_*`。理由同[第三輪](#第三輪m1m2)的「工具」：定義雜湊涵蓋整份假設表，加進去會讓已跑的探索報告被驗證段拒絕。
+- 引擎、母體、載入（`explore_research.load_context`）、`explore_judge`、X7 的帳戶（`explore_research.simulate_events`）、AL2 的事件日、公開檢查與紀錄檔從現有工具 import。新增的只有 `mgr_own`、第 5 點的缺值原因，與第 11 點的另列。
+- `explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round28_*` 與 `portfolio_research.ranking_key` 不改。
+- 驗證段的判定用上面「門檻」的 3.421，寫死在新入口並算進 `definitions_sha256`；探索段 t ≥ 2。
+- 分段、段長、公開檢查、紀錄檔與「同一假設只跑一次」照[第 2 步的工具](#第-2-步的工具)。報告寫「本輪 1 個、累計 80 個」與驗證段門檻。
+- `--coverage-only`：每個事件日的 m、兩市的 `data_as_of`、`mgr_own` > 0、= 0 與缺值的檔數（缺值原因分開）；依年的 `manager_held` 是 0 或缺值的檔數與比例；依年列母體裡的下市、轉板股檔次與其中缺值的檔次；名單的成交金額名次分位與和 AM2 排序的重疊（只看檔數）。
+- **探索段前先提問**（統籌決定 7366177608 第 5 點）：`--coverage-only` 的依年 `manager_held` 是 0 或缺值的比例有明顯斷點、某個事件日 `mgr_own` > 0 的檔數不到 20、或名單在成交金額名次分位明顯集中在最小的一段時，先在工具單提問，不跑探索段。
+
+#### 第二十九輪實作釋義
+
+上面的規則沒寫、由 #1205 統籌決定 [7366177608](https://github.com/YiCheng0608/stock-lab/issues/1205#issuecomment-7366177608) 補上，或登記時寫明理由的釋義，在任何人對回補資料跑 AM1 之前決定。上面的規則原文不動。
+
+- **漲跌幅依日期**：AM1 的探索段在 2015-05-29 以前的部分（2008-01～2015-05），照 [#922](https://github.com/YiCheng0608/stock-lab/issues/922) 合併後的工具用 ±7% 判漲跌停。升降單位在 2005-02-28 以前照新表取整的限制（[狀態紀錄](#狀態紀錄)上方）不影響本輪：AM1 從 2008 年起算。
+- **AM1 的事件日**（照 AL2，連同 #1194 [決定 7366127313](https://github.com/YiCheng0608/stock-lab/issues/1194#issuecomment-7366127313) 接受的判法；統籌決定 7366177608 第 2 點）：
+  - T 是兩市 m 月的 `data_as_of` 都 < T 的第一個交易日。
+  - 任一市場的 m 月在表裡沒有列時，那個月沒有事件日，部位持有到下一個有事件日的月份。這一條涵蓋官方沒有產生月報（`not_published`）的月；`ingestion_runs` 的狀態只列出，不拿來判。
+  - 事件日照月份順序，T 不晚於前一個事件日時，那個月不調倉（記一筆）。
+- **退化情況寫實際的判準**（同第八～二十八輪實作釋義）：缺值的原因分三種記（沒有列、`manager_held` 是 NULL、`shares_issued` 是 NULL 或 ≤ 0）；`mgr_own` 是 0 時不進名單（第 6 點只取 > 0），不是缺值；名單裡買不到的那一份留現金，不遞補。
+- **重疊比例只列出**：AM1 和 AM2 排序的重疊，分母是 AM1 當天的名單檔數；AM1 沒有名單的事件日不計入平均，同第十三～二十八輪。AM2 的排序只在 AM1 的工具裡算，不登記、不判定。
 
 ## 隔夜美股條件研究
 

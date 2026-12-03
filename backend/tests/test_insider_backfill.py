@@ -467,12 +467,12 @@ def factory(tmp_path, monkeypatch):
     engine.dispose()
 
 
-def add_instrument(db, exchange, symbol, days):
+def add_instrument(db, exchange, symbol, days, name=None):
     item = Instrument(
         market="TW",
         exchange=exchange,
         symbol=symbol,
-        name=symbol,
+        name=name or symbol,
         instrument_type="stock",
         status="active",
     )
@@ -822,6 +822,140 @@ def test_repaired_rows_go_to_the_manifest(factory):
     with factory() as db:
         run_row = db.scalar(select(IngestionRun))
         assert run_row.metadata_json["repaired_rows"] == 1
+
+
+# #1191: 2475's fake name made to start with digits, "91丙公司", so its cell
+# reads "247591丙公司" (as the OTC 6741's did from 2021-05).
+DIGIT_NAME = IRB110_SII.replace(b"<TD>2475", b"<TD>247591")
+
+
+def test_a_name_starting_with_digits_keeps_its_six_digit_rest():
+    parsed = ib.parse_irb("irb110", DIGIT_NAME, JULY_2008)
+    assert set(parsed["rows"]) == {"1101", "2384", "247591"}
+    assert parsed["six_digit_rests"] == {"247591": "丙公司"}
+
+
+def split_run(factory, answer=DIGIT_NAME, feeds=("irb110",)):
+    fetch = Fetcher({url(feed, "sii", JULY_2008): answer for feed in feeds})
+    return run(factory, fetch, JULY_2008, JULY_2008, feeds=list(feeds), markets=["sii"])
+
+
+def holdings_codes(factory):
+    with factory() as db:
+        return set(
+            db.scalars(
+                select(Instrument.symbol).join(
+                    InsiderHoldingsMonthly,
+                    InsiderHoldingsMonthly.instrument_id == Instrument.id,
+                )
+            )
+        )
+
+
+def test_a_six_digit_code_of_a_digit_name_is_read_as_its_first_four(factory):
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 7, 1)], name="91丙公司")
+        db.commit()
+    result = split_run(factory)
+    counts = result["feeds"]["irb110"]
+    assert (counts["written"], counts["code_split_rows"]) == (1, 1)
+    assert counts["unmatched"] == 2
+    assert holdings_codes(factory) == {"2475"}
+    with factory() as db:
+        meta = db.scalar(select(IngestionRun)).metadata_json
+        assert (meta["code_split_rows"], meta["code_split_codes"]) == (1, ["2475"])
+        assert "247591" not in meta["unmatched_codes"]
+    reapplied = run(
+        factory,
+        Fetcher({}),
+        JULY_2008,
+        JULY_2008,
+        feeds=["irb110"],
+        markets=["sii"],
+        reapply=True,
+    )
+    assert reapplied["changed"] == 0
+    assert reapplied["feeds"]["irb110"]["code_split_rows"] == 1
+
+
+def test_a_full_width_name_start_and_the_other_board_still_split(factory):
+    # The report on TWSE, the 4-digit company's bars on TPEx that month.
+    answer = IRB110_SII.replace(
+        b"<TD>2475", b"<TD>247591".replace(b"91", "９１".encode("big5"))
+    )
+    with factory() as db:
+        add_instrument(db, "TPEx", "2475", [date(2008, 7, 1)], name="91 丙公司")
+        db.commit()
+    counts = split_run(factory, answer)["feeds"]["irb110"]
+    assert (counts["code_split_rows"], counts["cross_market"]) == (1, 1)
+
+
+@pytest.mark.parametrize("barred", [True, False])
+def test_a_six_digit_code_that_is_an_instrument_is_not_split(factory, barred):
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 7, 1)], name="91丙公司")
+        add_instrument(
+            db,
+            "TWSE",
+            "247591",
+            [date(2008, 7, 1)] if barred else [date(2008, 6, 30)],
+            name="91丙公司",
+        )
+        db.commit()
+    counts = split_run(factory)["feeds"]["irb110"]
+    assert counts["code_split_rows"] == 0
+    assert holdings_codes(factory) == ({"247591"} if barred else set())
+
+
+def test_no_split_without_a_bar_of_the_four_digit_code_that_month(factory):
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 8, 1)], name="91丙公司")
+        db.commit()
+    counts = split_run(factory)["feeds"]["irb110"]
+    assert (counts["code_split_rows"], counts["written"]) == (0, 0)
+    assert counts["unmatched"] == 3
+
+
+def test_no_split_when_the_report_already_has_the_four_digit_code(factory):
+    # 2384's cell made "247591乙公司": the report still has its 2475 row.
+    answer = IRB110_SII.replace(b"<TD>2384", b"<TD>247591")
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 7, 1)], name="91乙公司")
+        db.commit()
+    counts = split_run(factory, answer)["feeds"]["irb110"]
+    assert (counts["code_split_rows"], counts["written"]) == (0, 1)
+    with factory() as db:
+        meta = db.scalar(select(IngestionRun)).metadata_json
+        assert "247591" in meta["unmatched_codes"]
+
+
+@pytest.mark.parametrize("name", ["丙公司", "92丙公司", "9", "91乙公司"])
+def test_no_split_when_the_names_do_not_begin_alike(factory, name):
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 7, 1)], name=name)
+        db.commit()
+    counts = split_run(factory)["feeds"]["irb110"]
+    assert (counts["code_split_rows"], counts["written"]) == (0, 0)
+    with factory() as db:
+        meta = db.scalar(select(IngestionRun)).metadata_json
+        assert "247591" in meta["unmatched_codes"]
+
+
+def test_irb130_splits_the_same_way(factory):
+    with factory() as db:
+        add_instrument(db, "TWSE", "2475", [date(2008, 7, 1)], name="91丙公司")
+        db.commit()
+    answers = {
+        "irb110": DIGIT_NAME,
+        "irb130": IRB130_SII.replace(b"<TD>2475", b"<TD>247591"),
+    }
+    fetch = Fetcher(
+        {url(feed, "sii", JULY_2008): body for feed, body in answers.items()}
+    )
+    result = run(
+        factory, fetch, JULY_2008, JULY_2008, feeds=list(answers), markets=["sii"]
+    )
+    assert [result["feeds"][f]["code_split_rows"] for f in answers] == [1, 1]
 
 
 def add_year_unit(db, year_answer_rows, market="sii"):
