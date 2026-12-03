@@ -20,11 +20,27 @@ levels must cite, all on the list date T and before, nothing of D.
   ladder, with ``instrument_type`` (the ladder's kind).  A fact without enough bars is null; a stock without T's bar is
   ``{"status": "missing"}`` and cannot be picked.
 
+``ai_list_facts_v2`` (the hold list ``ai_hold_v1``, #1230) is v1 with 240 bars
+more: ``high_240`` and ``low_240`` too, and they are price fields a level may
+stand on.  v1 is kept as it was for the stored ``ai_list_v1`` rows.
+
+The hold list also gets ``hold_inputs`` (#1223 評估 2/3 第 3 節), all known on T:
+each candidate's ``revenue`` (the last REVENUE_MONTHS months announced by T, with
+their year-over-year change in percent), ``fundamental`` (the latest quarter
+announced by T: EPS and ROE), ``ranks`` (its rank on T's 主流族群 list and on the
+H2 and X4 lists, null when not on one), ``chips_20d`` (the institutions' net lots
+over the last CHIP_DAYS_HOLD chip days) and ``theme_heat`` (its groups' heat and
+rank on T).  ``hold_lists`` says whether each list of T exists, and
+``input_gaps`` names what the input does not give: no data for it in the
+production database (valuation, quarterly statements) or not collected (ADR,
+securities lending; #1223 Q5 A, Q6 A).  Nothing is filled in for a missing value.
+
 The previous AI list is not given (#1142 2/4 Q2-1 A): each day is read on its own.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -32,14 +48,30 @@ from typing import Any
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from app.models import CorporateAction, Instrument, MarketBar
+from app.models import (
+    ChipSnapshot,
+    CorporateAction,
+    FundamentalSnapshot,
+    Instrument,
+    MainstreamItem,
+    MainstreamRun,
+    MarketBar,
+    MonthlyRevenue,
+    StrategyListItem,
+    StrategyListRun,
+    ThemeHeatRun,
+    ThemeHeatScore,
+)
+from app.h2_list import H2_VERSION
 from app.strategies import levels as lv
+from app.x4_list import X4_VERSION, latest_quarter
 
 from . import premarket_input
 from .pipeline import _corporate_action_factor
-from .premarket_input import Snapshot
+from .premarket_input import SHARES_PER_LOT, Snapshot
 
 FACT_VERSION = "ai_list_facts_v1"
+FACT_VERSION_V2 = "ai_list_facts_v2"
 BARS = 61  # T and the 60 sessions before it (ATR needs one before its 14)
 VOLUME_BINS = 20
 MA_WINDOWS = (5, 10, 20, 60)
@@ -64,6 +96,54 @@ FACT_PRICE_FIELDS = (
     "limit_up",
     "limit_down",
 )
+FACT_PRICE_FIELDS_V2 = (
+    *FACT_PRICE_FIELDS[: FACT_PRICE_FIELDS.index("low_60") + 1],
+    "high_240",
+    "low_240",
+    *FACT_PRICE_FIELDS[FACT_PRICE_FIELDS.index("low_60") + 1 :],
+)
+
+
+@dataclass(frozen=True)
+class FactSpec:
+    """What one ``level_facts_version`` computes."""
+
+    bars: int
+    extremes: tuple[int, ...]
+    price_fields: tuple[str, ...]
+
+
+FACTS = {
+    FACT_VERSION: FactSpec(BARS, EXTREME_WINDOWS, FACT_PRICE_FIELDS),
+    # T and the 240 sessions before it: the 240-bar extremes need 240.
+    FACT_VERSION_V2: FactSpec(241, (20, 60, 240), FACT_PRICE_FIELDS_V2),
+}
+
+# --- the hold list's inputs (#1230) ---------------------------------------------
+REVENUE_MONTHS = 3
+CHIP_DAYS_HOLD = 20
+LIST_STRATEGIES = ("h2", "x4")
+# Each list's current version: a run of another version on the day is not read.
+LIST_VERSIONS = {"h2": H2_VERSION, "x4": X4_VERSION}
+# fundamental_snapshots also has month rows (M01～M12, sources._mops_period_end).
+QUARTER_PERIODS = ("Q1", "Q2", "Q3", "Q4")
+# What the hold input does not give, as facts (#1223 評估 2/3 第 3 節, Q5 A, Q6 A).
+NOT_GIVEN = (
+    {"item": "valuation", "text": "本益比、淨值比、殖利率：正式資料庫無資料，未提供"},
+    {
+        "item": "quarterly_statements",
+        "text": "季報的資產負債與現金流：正式資料庫無資料，未提供",
+    },
+    {"item": "adr", "text": "個股 ADR：未收集，未提供"},
+    {"item": "securities_lending", "text": "借券：未收集，未提供"},
+)
+# A list of T the hold input reads, in an input gap when T has none.
+HOLD_LIST_TEXT = {
+    "mainstream": "主流族群名次",
+    "h2": "H2 名次",
+    "x4": "X4 名次",
+    "theme_heat": "題材熱度",
+}
 
 
 def _r(value: float | None, digits: int = 2) -> float | None:
@@ -175,10 +255,16 @@ def volume_node(bars: list[_Bar], window: int = NODE_WINDOW) -> dict[str, Any] |
 
 
 def level_facts(
-    db: Session, instrument: Instrument, list_date: date, session_date: date
+    db: Session,
+    instrument: Instrument,
+    list_date: date,
+    session_date: date,
+    version: str = FACT_VERSION,
 ) -> dict[str, Any]:
-    """The price facts of INSTRUMENT on LIST_DATE for the session SESSION_DATE."""
+    """The price facts of INSTRUMENT on LIST_DATE for the session SESSION_DATE,
+    as the ``level_facts_version`` VERSION computes them."""
 
+    spec = FACTS[version]
     raw = list(
         db.scalars(
             select(MarketBar)
@@ -187,7 +273,7 @@ def level_facts(
                 MarketBar.trading_date <= list_date,
             )
             .order_by(desc(MarketBar.trading_date))
-            .limit(BARS)
+            .limit(spec.bars)
         )
     )
     if not raw or raw[0].trading_date != list_date or not raw[0].close:
@@ -216,7 +302,7 @@ def level_facts(
         lv._price(close), lv._ladder(kind, instrument.exchange, session_date)
     )
     facts: dict[str, Any] = {
-        "version": FACT_VERSION,
+        "version": version,
         "basis": "list_date_raw",
         "as_of": list_date.isoformat(),
         "instrument_type": kind,
@@ -224,7 +310,7 @@ def level_facts(
     }
     for window in MA_WINDOWS:
         facts[f"ma{window}"] = moving_average(bars, window)
-    for window in EXTREME_WINDOWS:
+    for window in spec.extremes:
         facts[f"high_{window}"] = extreme(bars, window, "high")
         facts[f"low_{window}"] = extreme(bars, window, "low")
     facts["atr14"] = atr(bars)
@@ -237,28 +323,297 @@ def level_facts(
     return facts
 
 
+# --- the hold list's inputs (#1230) ---------------------------------------------
+
+
+def revenue_object(db: Session, instrument_id: int, list_date: date) -> dict[str, Any]:
+    """The last REVENUE_MONTHS months announced by LIST_DATE, newest first."""
+
+    rows = db.scalars(
+        select(MonthlyRevenue)
+        .where(
+            MonthlyRevenue.instrument_id == instrument_id,
+            MonthlyRevenue.announcement_date <= list_date,
+        )
+        .order_by(desc(MonthlyRevenue.revenue_month))
+        .limit(REVENUE_MONTHS)
+    ).all()
+    if not rows:
+        return {"status": "missing"}
+    return {
+        "months": [
+            {
+                "month": row.revenue_month.isoformat()[:7],
+                "yoy_pct": None if row.yoy is None else round(row.yoy, 2),
+                "announced": row.announcement_date.isoformat(),
+                "source": row.source,
+            }
+            for row in rows
+        ]
+    }
+
+
+def fundamental_object(
+    db: Session, instrument_id: int, list_date: date
+) -> dict[str, Any]:
+    """The latest quarter announced by LIST_DATE (quarter rows only, Q1～Q4).
+
+    ``fundamental_snapshots.eps`` is the year's cumulative EPS; ``eps`` is the
+    quarter's own and ``eps_prior_year`` the same quarter's own a year earlier,
+    both from ``app.x4_list.latest_quarter`` (null when the quarter before is
+    not known or the quarter is stale); ``eps_ytd`` is the stored cumulative.
+    """
+
+    rows = db.scalars(
+        select(FundamentalSnapshot)
+        .where(
+            FundamentalSnapshot.instrument_id == instrument_id,
+            FundamentalSnapshot.fiscal_period.in_(QUARTER_PERIODS),
+            FundamentalSnapshot.announcement_date.is_not(None),
+            FundamentalSnapshot.announcement_date <= list_date,
+        )
+        .order_by(FundamentalSnapshot.announcement_date, FundamentalSnapshot.period_end)
+    ).all()
+    if not rows:
+        return {"status": "missing"}
+    # A later row of a period end replaces it, as in latest_quarter.
+    latest = max(rows, key=lambda row: (row.period_end, row.announcement_date))
+    quarter = latest_quarter(
+        [
+            (row.announcement_date, row.period_end, row.eps)
+            for row in rows
+            if row.eps is not None
+        ],
+        list_date,
+    )
+    if quarter is not None and quarter.period_end != latest.period_end:
+        quarter = None
+
+    def two(value: float | None) -> float | None:
+        return None if value is None else round(value, 2)
+
+    return {
+        "period_end": latest.period_end.isoformat(),
+        "fiscal_period": latest.fiscal_period,
+        "eps": two(quarter.eps) if quarter else None,
+        "eps_prior_year": two(quarter.year_before) if quarter else None,
+        "eps_ytd": two(latest.eps),
+        "roe": latest.roe,
+        "announced": latest.announcement_date.isoformat(),
+        "source": latest.source,
+    }
+
+
+def chips_20d_object(
+    db: Session, instrument_id: int, list_date: date
+) -> dict[str, Any]:
+    """The institutions' net lots summed over the last CHIP_DAYS_HOLD chip days."""
+
+    rows = db.scalars(
+        select(ChipSnapshot)
+        .where(
+            ChipSnapshot.instrument_id == instrument_id,
+            ChipSnapshot.trading_date <= list_date,
+        )
+        .order_by(desc(ChipSnapshot.trading_date))
+        .limit(CHIP_DAYS_HOLD)
+    ).all()
+    if not rows:
+        return {"status": "missing"}
+
+    def lots(name: str) -> int | None:
+        values = [getattr(row, name) for row in rows if getattr(row, name) is not None]
+        return round(sum(values) / SHARES_PER_LOT) if values else None
+
+    parts = {
+        "foreign_net_lots_20d": lots("foreign_buy"),
+        "trust_net_lots_20d": lots("trust_buy"),
+        "dealer_net_lots_20d": lots("dealer_buy"),
+    }
+    known = [value for value in parts.values() if value is not None]
+    return {
+        "as_of": rows[0].trading_date.isoformat(),
+        "days": len(rows),
+        **parts,
+        "institutional_net_lots_20d": sum(known) if known else None,
+        "source": rows[0].source,
+    }
+
+
+def _mainstream(db: Session, list_date: date) -> tuple[dict[str, Any], dict[int, int]]:
+    from app.mainstream import MAINSTREAM_VERSION
+
+    run = db.scalar(
+        select(MainstreamRun)
+        .where(
+            MainstreamRun.trading_date == list_date,
+            MainstreamRun.version == MAINSTREAM_VERSION,
+        )
+        .order_by(desc(MainstreamRun.id))
+        .limit(1)
+    )
+    if run is None:
+        return {"status": "no_list", "version": MAINSTREAM_VERSION}, {}
+    ranks = {
+        row.instrument_id: row.rank
+        for row in db.scalars(
+            select(MainstreamItem).where(MainstreamItem.mainstream_run_id == run.id)
+        )
+    }
+    return {
+        "status": "available",
+        "version": MAINSTREAM_VERSION,
+        "date": run.trading_date.isoformat(),
+        "count": len(ranks),
+    }, ranks
+
+
+def _strategy_list(
+    db: Session, list_date: date, strategy: str
+) -> tuple[dict[str, Any], dict[int, int]]:
+    run = db.scalar(
+        select(StrategyListRun)
+        .where(
+            StrategyListRun.strategy == strategy,
+            StrategyListRun.version == LIST_VERSIONS[strategy],
+            StrategyListRun.trading_date == list_date,
+        )
+        .order_by(desc(StrategyListRun.id))
+        .limit(1)
+    )
+    if run is None:
+        return {"status": "no_list", "version": LIST_VERSIONS[strategy]}, {}
+    ranks = {
+        row.instrument_id: row.rank
+        for row in db.scalars(
+            select(StrategyListItem).where(StrategyListItem.run_id == run.id)
+        )
+    }
+    return {
+        "status": "available",
+        "version": run.version,
+        "date": run.trading_date.isoformat(),
+        "count": len(ranks),
+    }, ranks
+
+
+def _theme_heat(
+    db: Session, list_date: date
+) -> tuple[dict[str, Any], dict[str, ThemeHeatScore]]:
+    from app.theme_heat import THEME_HEAT_VERSION
+
+    run = db.scalar(
+        select(ThemeHeatRun).where(
+            ThemeHeatRun.trading_date == list_date,
+            ThemeHeatRun.version == THEME_HEAT_VERSION,
+        )
+    )
+    if run is None:
+        return {"status": "no_heat_run", "version": THEME_HEAT_VERSION}, {}
+    scores = {
+        row.group_id: row
+        for row in db.scalars(
+            select(ThemeHeatScore).where(
+                ThemeHeatScore.run_id == run.id, ThemeHeatScore.rank.is_not(None)
+            )
+        )
+    }
+    return {
+        "status": "available",
+        "version": THEME_HEAT_VERSION,
+        "date": run.trading_date.isoformat(),
+        "ranked": len(scores),
+    }, scores
+
+
+def add_hold_inputs(db: Session, snapshot: Snapshot, list_date: date) -> None:
+    """Each candidate's hold inputs, ``hold_lists`` and ``input_gaps`` (#1230)."""
+
+    payload = snapshot.payload
+    by_symbol = {meta.symbol: meta.instrument_id for meta in snapshot.stocks}
+    mainstream, mainstream_ranks = _mainstream(db, list_date)
+    lists: dict[str, dict[str, Any]] = {"mainstream": mainstream}
+    list_ranks = {"mainstream": mainstream_ranks}
+    for strategy in LIST_STRATEGIES:
+        lists[strategy], list_ranks[strategy] = _strategy_list(db, list_date, strategy)
+    lists["theme_heat"], heat = _theme_heat(db, list_date)
+    for item in payload["candidates"]:
+        instrument_id = by_symbol[item["symbol"]]
+        item["revenue"] = revenue_object(db, instrument_id, list_date)
+        item["fundamental"] = fundamental_object(db, instrument_id, list_date)
+        item["ranks"] = {
+            key: list_ranks[key].get(instrument_id)
+            if lists[key]["status"] == "available"
+            else None
+            for key in ("mainstream", *LIST_STRATEGIES)
+        }
+        item["chips_20d"] = chips_20d_object(db, instrument_id, list_date)
+        themes = [
+            {
+                "group_id": group["group_id"],
+                "rank": heat[group["group_id"]].rank,
+                "heat": None
+                if heat[group["group_id"]].heat is None
+                else round(heat[group["group_id"]].heat, 4),
+            }
+            for group in item.get("groups") or []
+            if group["group_id"] in heat
+        ]
+        item["theme_heat"] = sorted(themes, key=lambda theme: theme["rank"])
+    payload["hold_lists"] = lists
+    gaps = [dict(gap) for gap in NOT_GIVEN]
+    if not any(
+        (item["fundamental"].get("roe") is not None) for item in payload["candidates"]
+    ):
+        # The production rows have no ROE at all (2026-12-03: 29,008 rows, 0 with
+        # one): said once, not per stock.
+        gaps.append({"item": "roe", "text": "季度 ROE：候選池各檔都無資料"})
+    for key, value in lists.items():
+        if value["status"] != "available":
+            gaps.append(
+                {
+                    "item": key,
+                    "text": f"{HOLD_LIST_TEXT[key]}：名單日 {list_date.isoformat()} 無資料",
+                }
+            )
+    payload["input_gaps"] = gaps
+
+
 def build(
-    db: Session, session_date: date, list_date: date, assembled_at: datetime
+    db: Session,
+    session_date: date,
+    list_date: date,
+    assembled_at: datetime,
+    fact_version: str = FACT_VERSION,
+    hold_inputs: bool = False,
 ) -> Snapshot:
-    """``premarket_input.build`` with each candidate's ``level_facts``."""
+    """``premarket_input.build`` with each candidate's ``level_facts`` of
+    FACT_VERSION, and the hold list's inputs when HOLD_INPUTS."""
 
     snapshot = premarket_input.build(db, session_date, list_date, assembled_at)
     by_symbol = {meta.symbol: meta.instrument_id for meta in snapshot.stocks}
     for item in snapshot.payload["candidates"]:
         instrument = db.get(Instrument, by_symbol[item["symbol"]])
-        item["level_facts"] = level_facts(db, instrument, list_date, session_date)
-    snapshot.payload["level_facts_version"] = FACT_VERSION
+        item["level_facts"] = level_facts(
+            db, instrument, list_date, session_date, fact_version
+        )
+    snapshot.payload["level_facts_version"] = fact_version
+    if hold_inputs:
+        add_hold_inputs(db, snapshot, list_date)
     return snapshot
 
 
-def facts_value(item: dict[str, Any], field: str) -> float | None:
+def facts_value(
+    item: dict[str, Any], field: str, fields: tuple[str, ...] = FACT_PRICE_FIELDS
+) -> float | None:
     """The number of a price field FIELD of a candidate ITEM, or None.
 
-    FIELD is one of PRICE_FIELDS (the list date's bar) or FACT_PRICE_FIELDS; a fact
-    that is ``{"price", "date"}`` gives its price.  ``close`` is the same in both.
+    FIELD is one of PRICE_FIELDS (the list date's bar) or FIELDS (the facts'
+    price fields of the version); a fact that is ``{"price", "date"}`` gives its
+    price.  ``close`` is the same in both.
     """
 
-    if field in FACT_PRICE_FIELDS:
+    if field in fields:
         value: Any = item.get("level_facts") or {}
         for key in field.split("."):
             value = value.get(key) if isinstance(value, dict) else None

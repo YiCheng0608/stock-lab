@@ -180,7 +180,7 @@ def test_the_upgrade_keeps_every_plan_row_and_lets_a_plan_have_no_signal(tmp_pat
     from alembic import command
 
     assert REVISIONS[REVISIONS.index(REVISION) - 1] == PREVIOUS
-    assert REVISIONS[-1] == REVISION
+    assert REVISION in REVISIONS
     engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
     enable_sqlite_foreign_keys(engine)
     config = _config(engine)
@@ -233,6 +233,8 @@ def test_the_upgrade_keeps_every_plan_row_and_lets_a_plan_have_no_signal(tmp_pat
                 "SELECT version_num FROM alembic_version"
             ).all()
             assert version == [(REVISION,)]
+        # The startup check reads the head (0055 on, #1230): up to it first.
+        command.upgrade(config, "head")
     finally:
         engine.dispose()
     # The API's startup check passes on the rebuilt table (PR 1170 review 建議 4).

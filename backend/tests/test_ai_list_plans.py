@@ -72,6 +72,7 @@ def ai_pick(db, instrument, shown=None, *, until=None, session=D, list_date=PLAN
 
     at = datetime(session.year, session.month, session.day, 0, 22)
     reading = AiListReading(
+        list_kind="hold",
         session_date=session,
         list_date=list_date,
         role="champion",
@@ -101,6 +102,7 @@ def ai_pick(db, instrument, shown=None, *, until=None, session=D, list_date=PLAN
     until = until or sessions_after(PLAN_DAY, 3)[-1]
     shown = display(until=until) if shown is None else shown
     pick = AiListPick(
+        list_kind="hold",
         reading_id=reading.id,
         session_date=session,
         prompt_version=PROMPT_VERSION,
