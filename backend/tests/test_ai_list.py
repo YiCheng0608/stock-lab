@@ -702,6 +702,25 @@ def test_a_price_of_the_input_is_no_unknown_price(db, world):
     assert outcome.checks["price_mentions"] == []
 
 
+def test_a_price_rounded_to_the_tick_is_no_unknown_price(db, world):
+    """#1202 (2603 on 12/03): the answer's 120.2 and 130.9 are shown as 120.5 and
+    130.5 (tick 0.5); a text that writes the shown prices records none."""
+
+    def build(payload):
+        pick = good_pick(
+            stop=_price(120.2, "ma5", -1),
+            target_1=_price(130.9, "high_20", 3),
+        )
+        pick["levels"]["entry"]["condition"] = "若股價站上 125 元，停損 120.5 元。"
+        pick["levels"]["exit_conditions"][0]["text"] = "到目標 130.5 元附近觀察。"
+        return answer(payload, [pick])
+
+    _shot, outcome = read(db, FakeCli(replying(build)))
+    display = outcome.checks["picks"]["2330"]["display"]
+    assert (display["stop"], display["target_1"]) == (120.5, 130.5)
+    assert outcome.checks["price_mentions"] == []
+
+
 def test_the_prompt_and_schema_are_pinned():
     text = ai_list_reading.prompt_text("ai_list_v1")
     assert ai_list_reading._sha256(text) == ai_list_reading.PROMPTS["ai_list_v1"]
