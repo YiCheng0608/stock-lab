@@ -1254,7 +1254,9 @@ def main(argv: list[str]) -> int:
             if ref.startswith(prefix) or (
                 folder_prefix and folder.startswith(folder_prefix)
             ):
-                branch = ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ""
+                branch = (
+                    ref[len("refs/heads/") :] if ref.startswith("refs/heads/") else ""
+                )
                 print(f"{w['path']}\t{branch or '-'}\t{folder}\t{w.get('id', '')}")
         return 0
     if command == "ci-state":

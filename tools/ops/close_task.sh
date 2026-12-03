@@ -4,8 +4,11 @@
 #   - the task's PR is merged and CI on its target branch (the PR's baseRefName: master,
 #     or one of integration_branches below, #332; any other target is refused) is green
 #     for its merge commit (and the newest run on that branch is not red);
-#   - the worktree on task/<issue>-* has no uncommitted changes and its branch is in
-#     origin/<target branch>; this shell does not run inside it;
+#   - the task's worktree (on task/<issue>-*, or named task-<issue>-* by dispatch.sh
+#     whatever branch it is on now, #1219) has no uncommitted changes and its branch (or
+#     detached HEAD) is in origin/<target branch>; this shell does not run inside it; no
+#     other task-<issue>-* worktree is left unchosen (one on its own task/<issue>-* branch
+#     that --slug did not pick excepted);
 #   - every terminal of the worktree is idle (agents: tui-idle; shells: no output for
 #     --idle-seconds), and none is the caller's own;
 #   - no --extra-dir is protected (guard_dir in coordinator_lib.sh): the repo root and
@@ -22,7 +25,10 @@
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
 # nothing deleted.
 # Then: close the terminals, `orca worktree rm --force`, `git worktree prune`, delete the
-# local branch (one orca already deleted counts: step branch_already_gone, #290), delete
+# local branch (one orca already deleted counts: step branch_already_gone, #290) and the
+# worktree's other branch (worktree_branch_deleted:<name>), then the Issue's other local
+# task/<issue>-* branches no worktree has and origin/<target> holds (other_branch_deleted;
+# the rest are listed as other_branch_kept:<name>:<reason>, never failing the close), delete
 # each --extra-dir (junctions and symlinks unlinked first, never followed), delete the
 # Claude Code scratchpads of the task's sessions (scratchpad_cleanup below, #472): the
 # session ids come from the Issue's 回報：開工 comments by the owner, members and
@@ -53,7 +59,8 @@
 # named in "error"; the coordinator fixes the memory, then reruns.
 #
 # Usage: close_task.sh <issue> [--extra-dir <path>]... [options]
-#   --slug S          the task is task/<issue>-S (needed when an issue has several)
+#   --slug S          the task is task/<issue>-S or worktree task-<issue>-S (needed when
+#                     an issue has several)
 #   --pr N            the task's PR; default: the merged PR whose head is the branch
 #   --allow-pr-head-mismatch  accept a --pr whose head is another branch (a dry run)
 #   --no-board        leave the board and the Issue alone (a dry run on a throwaway branch)

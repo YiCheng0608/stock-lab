@@ -1457,7 +1457,10 @@ def _wt_on(h: Harness, branch: str | None, *, extra_path: Path | None = None) ->
     row = rows[0]
     if extra_path is not None:
         extra_path.mkdir(parents=True)
-        row = {"path": extra_path.as_posix(), "id": f"{REPO_ID}::{extra_path.as_posix()}"}
+        row = {
+            "path": extra_path.as_posix(),
+            "id": f"{REPO_ID}::{extra_path.as_posix()}",
+        }
         rows.append(row)
     row.pop("branch", None)
     if branch is not None:
@@ -1572,7 +1575,9 @@ def test_close_task_deletes_the_issues_other_merged_task_branches(
     assert "other_branch_deleted:task/282-a" in steps
     assert "other_branch_kept:task/282-b:不在 origin/master" in steps
     assert "other_branch_kept:task/282-w:worktree 在用" in steps
-    assert steps.index("branch_deleted") < steps.index("other_branch_deleted:task/282-a")
+    assert steps.index("branch_deleted") < steps.index(
+        "other_branch_deleted:task/282-a"
+    )
 
 
 @pytest.mark.parametrize(
