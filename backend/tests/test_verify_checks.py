@@ -611,6 +611,8 @@ def test_today_shots_include_the_market_page():
     # The shared chart of another row is selected through ?index= (Issue 564), at 1280 only.
     assert [(shot.name, shot.path, shot.widths) for shot in shots] == [
         ("today", "/", (1280, 390)),
+        # The AI list's hold tab (#1232); the page opens on the short tab.
+        ("today-ai-hold", "/?list=hold", (1280, 390)),
         # The page's second list (Issue 769), selected through ?list=.
         ("today-mainstream", "/?list=mainstream", (1280, 390)),
         # And its third (Issue 882).
@@ -4177,7 +4179,7 @@ def test_t29_without_a_list_in_the_window(tmp_path):
     assert "沒有近 60 日的名單" in page_checks.t29(run)
 
 
-# ---- T30: AI 名單 (#1146) ----
+# ---- T30: AI 名單 (#1146; two lists, #1232) ----
 
 AI_LEVELS = {
     "entry": {"type": "breakout", "low": 21.1, "high": 21.3},
@@ -4191,8 +4193,12 @@ AI_LEVELS = {
 
 
 def _ai_list(**change):
+    """The hold list (/ai-list?kind=hold): 9100 is the short list's #1 too."""
+
     data = {
         "status": "done",
+        "kind": "hold",
+        "horizon_text": None,
         "session_date": "2026-10-16",
         "is_today": False,
         "finished_at": "2026-10-16T00:22:00+00:00",
@@ -4200,7 +4206,7 @@ def _ai_list(**change):
         "prompt_version": "ai_list_v1",
         "failure": {
             "session_date": "2026-10-19",
-            "text": "10/19 的 AI 名單沒有產出：呼叫逾時",
+            "text": "10/19 的 AI 持有名單沒有產出：呼叫逾時",
         },
         "picks": [
             {
@@ -4212,6 +4218,7 @@ def _ai_list(**change):
                 "levels_text": None,
                 "expired_text": None,
                 "corporate_action_text": "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同",
+                "also_in": {"kind": "short", "rank": 1, "text": "也在短線 #1"},
             },
             {
                 "rank": 2,
@@ -4222,18 +4229,59 @@ def _ai_list(**change):
                 "levels_text": "價位未通過核對，未顯示",
                 "expired_text": None,
                 "corporate_action_text": None,
+                "also_in": None,
             },
         ],
     }
     return {**data, **change}
 
 
+def _ai_short(**change):
+    """The short list (/ai-list?kind=short): its own list of T, no failure."""
+
+    data = {
+        "status": "done",
+        "kind": "short",
+        "horizon_text": "短線到期 10/22",
+        "session_date": "2026-10-16",
+        "is_today": False,
+        "finished_at": "2026-10-16T00:23:00+00:00",
+        "llm_model": "claude-sonnet-5-5",
+        "prompt_version": "ai_short_v1",
+        "failure": None,
+        "picks": [
+            {
+                "rank": 1,
+                "symbol": "9100",
+                "name": "示範一",
+                "method_text": "題材發酵 · 族群 · 把握中",
+                "levels": AI_LEVELS,
+                "levels_text": None,
+                "expired_text": None,
+                "corporate_action_text": None,
+                "also_in": {"kind": "hold", "rank": 1, "text": "也在持有 #1"},
+            },
+        ],
+    }
+    return {**data, **change}
+
+
+SHORT_NOTE = "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
+SHORT_BLOCK = (
+    "AI 短線名單\n2026/10/16 開盤前產出（08:23）\n10/16 的名單\nAI 推論，未經驗證\n短線\n持有\n"
+    f"{SHORT_NOTE}\n"
+    "模型 claude-sonnet-5-5 · 提示 ai_short_v1 · AI 推論，未經驗證\n"
+    "1 9100 示範一 題材發酵 · 族群 · 把握中 也在持有 #1 短線到期 10/22\n"
+    "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
+    "根據題材升溫，推論短線發酵\n加入追蹤\n"
+    "規則名單（背景計算，對答案用的基準） 2 檔\n"
+)
 AI_BLOCK = (
-    "AI 名單\n2026/10/16 開盤前產出（08:22）\n10/16 的名單\nAI 推論，未經驗證\n"
-    "10/19 的 AI 名單沒有產出：呼叫逾時\n"
+    "AI 持有名單\n2026/10/16 開盤前產出（08:22）\n10/16 的名單\nAI 推論，未經驗證\n短線\n持有\n"
+    "10/19 的 AI 持有名單沒有產出：呼叫逾時\n"
     "模型 claude-sonnet-5-5 · 提示 ai_list_v1 · AI 推論，未經驗證\n"
     "大盤 偏多（把握中） · 依據：美股\n根據美股，推論偏多\n"
-    "1 9100 示範一 突破 · 技術面＞消息 · 把握中\n"
+    "1 9100 示範一 突破 · 技術面＞消息 · 把握中 也在短線 #1\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
     "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同\n"
     "根據收盤創新高，推論突破\n加入追蹤\n"
@@ -4242,12 +4290,22 @@ AI_BLOCK = (
 )
 
 
-def _t30_run(tmp_path, block=AI_BLOCK, data=None):
-    page = TODAY_CANDIDATES.replace("規則名單\n資料", block + "規則名單\n資料", 1)
+def _t30_run(tmp_path, block=AI_BLOCK, data=None, short_block=SHORT_BLOCK, short=None):
+    """The short tab is the page (`today`), the hold tab `today-ai-hold` (#1232)."""
+
+    def page(ai_block):
+        return TODAY_CANDIDATES.replace(
+            "規則名單\n資料", ai_block + "規則名單\n資料", 1
+        )
+
     return FakeRun(
         tmp_path,
-        {"candidates": _candidates(), "ai-list": data or _ai_list()},
-        {"today-1280": page},
+        {
+            "candidates": _candidates(),
+            "ai-list?kind=hold": data or _ai_list(),
+            "ai-list?kind=short": short or _ai_short(),
+        },
+        {"today-1280": page(short_block), "today-ai-hold-1280": page(block)},
         {"candidate_run_latest_trading_date": "2026-10-16"},
     )
 
@@ -4255,7 +4313,10 @@ def _t30_run(tmp_path, block=AI_BLOCK, data=None):
 def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
     run = _t30_run(tmp_path)
     result = page_checks.t30(run)
-    assert "`AI 推論，未經驗證` 1 行" in result and "badge `10/16 的名單`" in result
+    short, hold = result.split("；hold：")
+    assert short.startswith("short：`2026/10/16 開盤前產出（08:23）`")
+    assert "1 檔依名次（1 檔有價位" in short and "失敗句" not in short
+    assert "`AI 推論，未經驗證` 1 行" in hold and "badge `10/16 的名單`" in hold
     assert (
         "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔；`加入追蹤` 1、`已在追蹤` 0）"
         in result
@@ -4270,16 +4331,16 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
     ("block", "message"),
     [
         (
-            AI_BLOCK.replace("AI 推論，未經驗證\n10/19", "10/19", 1),
+            AI_BLOCK.replace("AI 推論，未經驗證\n短線", "短線", 1),
             "`AI 推論，未經驗證` 0 行",
         ),
         (AI_BLOCK.replace("10/16 的名單\n", "", 1), "缺 badge `10/16 的名單`"),
-        (AI_BLOCK.replace("10/19 的 AI 名單沒有產出：呼叫逾時\n", ""), "缺失敗句"),
+        (AI_BLOCK.replace("10/19 的 AI 持有名單沒有產出：呼叫逾時\n", ""), "缺失敗句"),
         (
             AI_BLOCK.replace(" · 提示 ai_list_v1", ""),
             "段內缺 `模型 claude-sonnet-5-5 · 提示",
         ),
-        (AI_BLOCK.replace("（08:22）", ""), "標題 `AI 名單` 的下一行是"),
+        (AI_BLOCK.replace("（08:22）", ""), "標題 `AI 持有名單` 的下一行是"),
         (
             AI_BLOCK.replace("停損 20.05", "停損 20.00"),
             "9100 示範一 缺 `進場 站上 21.10",
@@ -4310,12 +4371,49 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
             ),
             "缺除權息警示",
         ),
-        (AI_BLOCK.replace(" 突破 · 技術面＞消息 · 把握中", " 突破"), "判讀方式不是"),
+        (
+            AI_BLOCK.replace(" 突破 · 技術面＞消息 · 把握中", " 突破"),
+            "判讀方式那一行不是",
+        ),
+        (
+            AI_BLOCK.replace(" 也在短線 #1", ""),
+            "以 `突破 · 技術面＞消息 · 把握中 也在短線 #1` 結尾",
+        ),
+        (
+            AI_BLOCK.replace("短線\n持有\n", f"短線\n持有\n{SHORT_NOTE}\n"),
+            "持有分頁不該有短線標示",
+        ),
     ],
 )
 def test_t30_fails(tmp_path, block, message):
-    with pytest.raises(page_checks.Fail, match=re.escape(message)):
+    with pytest.raises(page_checks.Fail, match=re.escape(message)) as raised:
         page_checks.t30(_t30_run(tmp_path, block))
+    assert str(raised.value).startswith("today-ai-hold（hold）：")
+
+
+@pytest.mark.parametrize(
+    ("block", "message"),
+    [
+        (SHORT_BLOCK.replace(f"{SHORT_NOTE}\n", ""), "段內缺整行短線標示"),
+        (SHORT_BLOCK.replace(" 短線到期 10/22", ""), "短線到期 10/22` 結尾"),
+        (SHORT_BLOCK.replace(" 也在持有 #1", ""), "也在持有 #1 短線到期 10/22` 結尾"),
+        (
+            SHORT_BLOCK.replace("AI 短線名單\n", "AI 持有名單\n", 1),
+            "標題是 `AI 持有名單`，預期 `AI 短線名單`",
+        ),
+    ],
+)
+def test_t30_fails_on_the_short_tab(tmp_path, block, message):
+    """#1232: the short tab's line under its title, its horizon, its 「也在…」 badge."""
+
+    with pytest.raises(page_checks.Fail, match=re.escape(message)) as raised:
+        page_checks.t30(_t30_run(tmp_path, short_block=block))
+    assert str(raised.value).startswith("today（short）：")
+
+
+def test_t30_reads_each_kind(tmp_path):
+    with pytest.raises(page_checks.Fail, match="kind 是 'hold'"):
+        page_checks.t30(_t30_run(tmp_path, short=_ai_short(kind="hold")))
 
 
 def test_t30_fails_without_its_end_or_its_title(tmp_path):
@@ -4326,12 +4424,12 @@ def test_t30_fails_without_its_end_or_its_title(tmp_path):
                 AI_BLOCK.replace("規則名單（背景計算，對答案用的基準） 2 檔\n", ""),
             )
         )
-    with pytest.raises(page_checks.Fail, match="缺整行 `AI 名單`"):
+    with pytest.raises(page_checks.Fail, match="缺整行 `AI 持有名單`"):
         page_checks.t30(_t30_run(tmp_path, ""))
 
 
 def test_t30_checks_the_order_of_the_picks(tmp_path):
-    first = "1 9100 示範一 突破 · 技術面＞消息 · 把握中\n"
+    first = "1 9100 示範一 突破 · 技術面＞消息 · 把握中 也在短線 #1\n"
     lines = AI_BLOCK.split(first)
     second_start = lines[1].index("2 9204")
     swapped = lines[0] + lines[1][second_start:].replace(
@@ -4343,13 +4441,13 @@ def test_t30_checks_the_order_of_the_picks(tmp_path):
 
 def test_t30_without_any_list_is_one_line(tmp_path):
     data = _ai_list(status="missing", failure=None, picks=[], session_date=None)
-    block = "AI 名單\nAI 推論，未經驗證\n尚無 AI 名單（每個交易日 08:21 開盤前產出）\n規則名單（背景計算，對答案用的基準） 2 檔\n"
+    block = "AI 持有名單\nAI 推論，未經驗證\n短線\n持有\n尚無 AI 持有名單（每個交易日 08:21 開盤前產出）\n規則名單（背景計算，對答案用的基準） 2 檔\n"
     assert "status=missing" in page_checks.t30(_t30_run(tmp_path, block, data))
-    with pytest.raises(page_checks.Fail, match="尚無 AI 名單"):
+    with pytest.raises(page_checks.Fail, match="尚無 AI 持有名單"):
         page_checks.t30(
             _t30_run(
                 tmp_path,
-                block.replace("尚無 AI 名單（每個交易日 08:21 開盤前產出）\n", ""),
+                block.replace("尚無 AI 持有名單（每個交易日 08:21 開盤前產出）\n", ""),
                 data,
             )
         )

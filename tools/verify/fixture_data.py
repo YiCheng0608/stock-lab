@@ -2857,7 +2857,10 @@ AI_SHORT_PICKS = (
 
 def _ai_short_reading_rows() -> list[dict[str, Any]]:
     done = _ai_list_reading_rows()[0]
-    payload = {**done["input_json"], "horizon": {"sessions": 5, "end": AI_SHORT_HORIZON_END.isoformat()}}
+    payload = {
+        **done["input_json"],
+        "horizon": {"sessions": 5, "end": AI_SHORT_HORIZON_END.isoformat()},
+    }
     output = {
         **done["output_json"],
         "picks": [{"symbol": symbol} for symbol, *_ in AI_SHORT_PICKS],
@@ -3127,7 +3130,11 @@ EXPECTED: dict[str, list[tuple[str, str, Any]]] = {
         # The short list (#1232): T's done list, its own (no failure); 9101 is on the
         # hold list too (rank 1), 9102 failed its level check.
         ("ai-list?kind=hold", "kind", "hold"),
-        ("ai-list?kind=hold", "picks[].also_in.text", ["也在短線 #1", None, None, None]),
+        (
+            "ai-list?kind=hold",
+            "picks[].also_in.text",
+            ["也在短線 #1", None, None, None],
+        ),
         ("ai-list?kind=short", "kind", "short"),
         ("ai-list?kind=short", "status", "done"),
         ("ai-list?kind=short", "session_date", AI_LIST_SESSION.isoformat()),

@@ -790,9 +790,11 @@ def today_shots(run: Run) -> list[Shot]:
     # The market page (/market, Issue 549) was split off the today page and is checked with it (features/today.md);
     # the page's second list, 主流族群前 20, is its own shot (?list=mainstream, Issue 769), and so is its
     # third, 接近年高前 20 (?list=h2, Issue 882), and its fourth, 盈餘殖利率前 20 (?list=x4, #1019).
-    # 近 60 日入選過 of the third and fourth (?view=recent, #1021) are two more.
+    # 近 60 日入選過 of the third and fourth (?view=recent, #1021) are two more. The AI list's hold tab
+    # (?list=hold, #1232) is one more; the page opens on the short tab.
     return [
         TODAY,
+        TODAY_AI_HOLD,
         TODAY_MAINSTREAM,
         TODAY_H2,
         TODAY_X4,
@@ -2833,9 +2835,24 @@ def t29(run: Run) -> str:
 # Mirrors frontend/src/today/aiList.ts (AI_LIST_*, aiListHead, aiListMeta, aiListStaleBadge,
 # aiLevelsText, aiNoLevelsText) and AiListSection.tsx: the block opens the 今日名單 tab and
 # ends at the folded rule list's summary (RULE_LIST_FOLD).
-AI_LIST_TITLE = "AI 名單"
+# Two lists (#1232): the short tab (the page's default, `/`) and the hold tab (`/?list=hold`), each read
+# from /ai-list?kind=.
+AI_LIST_TITLES = {"short": "AI 短線名單", "hold": "AI 持有名單"}
 AI_LIST_MARK = "AI 推論，未經驗證"
-AI_LIST_MISSING = "尚無 AI 名單（每個交易日 08:21 開盤前產出）"
+AI_SHORT_NOTE = "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
+TODAY_AI_HOLD = Shot("today-ai-hold", "/?list=hold")
+AI_LIST_SHOTS = (
+    ("short", TODAY, "ai-list?kind=short", "ai-list.json"),
+    ("hold", TODAY_AI_HOLD, "ai-list?kind=hold", "ai-list-hold.json"),
+)
+
+
+def ai_list_missing(kind: str) -> str:
+    """aiListMissing: 「尚無 AI 短線名單（每個交易日 08:21 開盤前產出）」."""
+
+    return f"尚無 {AI_LIST_TITLES[kind]}（每個交易日 08:21 開盤前產出）"
+
+
 RULE_LIST_FOLD = "規則名單（背景計算，對答案用的基準）"
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
@@ -2845,7 +2862,7 @@ def ai_list_section(text: Text) -> tuple[int, int]:
     end -1 when no rule-list summary follows (T30 fails then)."""
 
     start = next(
-        (n for n, line in enumerate(text.lines) if line == AI_LIST_TITLE),
+        (n for n, line in enumerate(text.lines) if line in AI_LIST_TITLES.values()),
         -1,
     )
     if start < 0:
@@ -2866,7 +2883,7 @@ def _mmdd(iso: str | None) -> str | None:
 
 
 def ai_list_head(data: dict) -> str | None:
-    """aiListHead: the line after the title 「AI 名單」, 「2026/10/16 開盤前產出（08:22）」."""
+    """aiListHead: the line after the title 「AI 短線名單」, 「2026/10/16 開盤前產出（08:22）」."""
 
     day = data.get("session_date")
     if not day:
@@ -2909,34 +2926,59 @@ def t30(run: Run) -> str:
     list: its date and 「AI 推論，未經驗證」 (AC-1), the 「MM/DD 的名單」 badge on a list of another day,
     the failure line of a day without its own list (AC-2), each pick's rank, name and method in API
     order, its levels or the sentence in their place (no price on a pick that failed its check), and
-    the corporate-action warning."""
+    the corporate-action warning. #1232: both lists, the short tab (`/`, the default) and the hold
+    tab (`/?list=hold`), each with its title; the short list's line under its title and 「短線到期
+    MM/DD」 on each pick; 「也在持有 #n」／「也在短線 #n」 on a pick in both lists."""
 
-    data = run.get("ai-list", "ai-list.json")
-    text = run.text(TODAY)
+    results = []
+    for kind, shot, path, name in AI_LIST_SHOTS:
+        try:
+            results.append(f"{kind}：{t30_list(run, kind, shot, path, name)}")
+        except CheckError as error:
+            raise type(error)(f"{shot.name}（{kind}）：{error}") from error
+    return "；".join(results)
+
+
+def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
+    """T30 on one list's tab."""
+
+    title = AI_LIST_TITLES[kind]
+    data = run.get(path, file)
+    expect(data.get("kind") == kind, f"/api/{path} 的 kind 是 {data.get('kind')!r}")
+    text = run.text(shot)
     start, end = ai_list_section(text)
-    expect(start >= 0, f"缺整行 `{AI_LIST_TITLE}`")
+    expect(start >= 0, f"缺整行 `{title}`")
+    expect(
+        text.lines[start] == title,
+        f"標題是 `{text.lines[start]}`，預期 `{title}`",
+    )
     expect(
         end > start,
-        f"`{AI_LIST_TITLE}` 之後缺 `{RULE_LIST_FOLD}` 開頭的行（段落沒有終點）",
+        f"`{title}` 之後缺 `{RULE_LIST_FOLD}` 開頭的行（段落沒有終點）",
     )
     lines = text.lines[start:end]
     marks = sum(1 for line in lines if line == AI_LIST_MARK)
     expect(marks == 1, f"段內整行 `{AI_LIST_MARK}` {marks} 行，預期 1（§7 每區塊一個）")
+    if kind == "short":
+        expect(AI_SHORT_NOTE in lines, f"段內缺整行短線標示 `{AI_SHORT_NOTE}`")
+    else:
+        expect(AI_SHORT_NOTE not in lines, "持有分頁不該有短線標示")
     failure = data.get("failure")
     if failure:
         expect(failure["text"] in lines, f"缺失敗句 `{failure['text']}`")
+    missing = ai_list_missing(kind)
     if data.get("status") != "done":
         if not failure:
             expect(
-                AI_LIST_MISSING in lines,
-                f"status={data.get('status')}，段內缺 `{AI_LIST_MISSING}`",
+                missing in lines,
+                f"status={data.get('status')}，段內缺 `{missing}`",
             )
-        return f"status={data.get('status')}：`{failure['text'] if failure else AI_LIST_MISSING}`"
+        return (
+            f"status={data.get('status')}：`{failure['text'] if failure else missing}`"
+        )
     head = ai_list_head(data)
     second = lines[1] if len(lines) > 1 else None
-    expect(
-        second == head, f"標題 `{AI_LIST_TITLE}` 的下一行是 {second!r}，預期 `{head}`"
-    )
+    expect(second == head, f"標題 `{title}` 的下一行是 {second!r}，預期 `{head}`")
     meta = f"模型 {data.get('llm_model') or '未記錄'} · 提示 {data.get('prompt_version')} · {AI_LIST_MARK}"
     expect(meta in lines, f"段內缺 `{meta}`")
     badge = (
@@ -2962,9 +3004,19 @@ def t30(run: Run) -> str:
         if n < 0:
             problems.append(f"缺以 `{name} ` 開頭的列")
             continue
-        if not lines[n].endswith(pick.get("method_text") or ""):
+        # #1232: the 「也在…」 badge and the short list's 「短線到期 MM/DD」 after the method.
+        tail = " ".join(
+            part
+            for part in (
+                pick.get("method_text") or "",
+                (pick.get("also_in") or {}).get("text"),
+                data.get("horizon_text") if kind == "short" else None,
+            )
+            if part
+        )
+        if not lines[n].endswith(tail):
             problems.append(
-                f"{name} 的判讀方式不是 `{pick.get('method_text')}`：{lines[n]!r}"
+                f"{name} 的判讀方式那一行不是以 `{tail}` 結尾：{lines[n]!r}"
             )
         following = [m for m in at if m > n]
         block = lines[n : min(following) if following else len(lines)]
