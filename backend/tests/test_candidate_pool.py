@@ -1,4 +1,4 @@
-"""候選池 candidate_pool_v1 (Issue #1020): sources, caps, written once, the
+"""候選池 candidate_pool_v1/v2 (Issues #1020, #1222): sources, caps, written once, the
 morning run, the daily step, the CLI, the API and migration 0039.
 
 The fixture is 30 calendar days standing in for sessions (TAIEX has a bar on
@@ -676,7 +676,6 @@ def test_a_small_cap_selects_the_first_tiers(factory):
 def test_the_three_caps_are_settings_with_the_agreed_defaults():
     config = PoolConfig()
     assert (config.evening_cap, config.morning_cap, config.theme_cap) == (40, 10, 4)
-    assert config.as_json()["version"] == "candidate_pool_v1"
 
 
 # --- AC-3: one run per day and phase, written once ----------------------------
@@ -713,7 +712,7 @@ def test_the_table_refuses_a_second_run_of_a_day_and_phase(factory):
         db.add(
             CandidatePoolRun(
                 trading_date=T,
-                version="candidate_pool_v1",
+                version="candidate_pool_v2",
                 phase=EVENING,
                 status="computed",
                 cap=40,
@@ -869,7 +868,7 @@ def test_a_failure_is_a_warning_and_keeps_the_run(factory, monkeypatch, capsys):
     result = pipeline.run_daily(T)
     assert result["status"] == "success"
     assert DAILY_EXIT_CODES[result["status"]] == 0
-    assert "warning: candidate_pool_v1 evening" in capsys.readouterr().err
+    assert "warning: candidate_pool_v2 evening" in capsys.readouterr().err
     rows, by_run = runs(factory)
     assert rows[0].status == "success" and rows[0].error is None
     assert by_run[rows[0].id]["candidate_pool"].status == "failed"
@@ -977,6 +976,328 @@ def test_the_api_tells_a_missing_morning_from_an_empty_one(factory):
     none = client.get(f"/api/candidate-pool?date={DAYS[3].isoformat()}").json()
     assert (none["items"], none["meta"]["empty_reason"]) == ([], "not_computed")
     assert none["meta"]["phases"] == {"evening": None, "morning": None}
+
+
+# --- candidate_pool_v2 (#1222): the market reserve ----------------------------
+#
+# Hand-counted: a cap of 6 with 2 slots kept for tier 5 leaves tiers 3 and 4
+# "6 − 2 − (tiers 1 and 2 used)" slots.
+
+
+def _picked(ordered):
+    return [(e.instrument_id, e.rank) for e in ordered if e.selected]
+
+
+def _reasons(ordered):
+    return {e.instrument_id: e.reject_reason for e in ordered if not e.selected}
+
+
+def _reserve_entries(market):
+    """Tier 1: 1; tier 3: 2, 3, 4; tier 4: 5, 6; tier 5: ``market`` (ids 7..)."""
+
+    return [
+        _entry(1, ["watchlist"]),
+        _entry(2, ["hot_theme"], order=10),
+        _entry(3, ["hot_theme"], order=11),
+        _entry(4, ["theme_rising"], order=60),
+        _entry(5, ["h2"], order=1),
+        _entry(6, ["x4"], order=2),
+        *(
+            _entry(7 + k, ["news"], move=0.3 - 0.1 * k)
+            for k in range(market)
+        ),
+    ]
+
+
+def test_the_reserve_holds_tiers_three_and_four_and_lets_tier_five_in():
+    # Tiers 3-4 may use 6 − 2 − 1 = 3: 2, 3, 4; 5 and 6 wait.  Tier 5 takes
+    # the 2 kept slots (7, 8); 9 is past the cap.  v1 took 5 and 6 instead.
+    ordered = select_entries(_reserve_entries(3), cap=6, theme_cap=4, reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3), (4, 4), (7, 5), (8, 6)]
+    assert _reasons(ordered) == {5: CAP, 6: CAP, 9: CAP}
+
+
+def test_slots_tier_five_leaves_go_back_to_tiers_three_and_four_in_order():
+    # One tier-5 stock: 7 takes one kept slot, the other goes back to the
+    # first one held, 5 (H2 rank 1); 6 stays cap.  Ranks follow the order.
+    ordered = select_entries(_reserve_entries(1), cap=6, theme_cap=4, reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (7, 6)]
+    assert _reasons(ordered) == {6: CAP}
+    # No tier 5 at all: tiers 3 and 4 get every slot, as in v1.
+    ordered = select_entries(_reserve_entries(0), cap=6, theme_cap=4, reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5), (6, 6)]
+
+
+def test_tiers_one_and_two_past_the_cap_are_unchanged_by_the_reserve():
+    entries = [
+        *(_entry(k, ["watchlist"]) for k in (1, 2)),
+        *(_entry(k, ["rule_signal"], order=k) for k in (3, 4)),
+        _entry(5, ["hot_theme"], order=10),
+        _entry(6, ["news"], move=0.5),
+    ]
+    ordered = select_entries(entries, cap=3, theme_cap=4, reserve=2)
+    assert _picked(ordered) == [(1, 1), (2, 2), (3, 3)]
+    assert _reasons(ordered) == {4: CAP, 5: CAP, 6: CAP}
+
+
+def test_the_theme_cap_still_holds_with_the_reserve_and_on_the_way_back():
+    # Cap 6, 3 kept, theme cap 1.  Tier 3 may use 3: 2 (t), 3 (u), 4 (v);
+    # 5 (t) is theme_cap.  Tier 4's 8 (w) waits.  Tier 5: 7 (w) and 9 are in.
+    # One slot is left, but theme w is full now: 8 is theme_cap on the way
+    # back and the slot stays empty.
+    entries = [
+        _entry(2, ["hot_theme"], themes=["t"], order=10),
+        _entry(3, ["hot_theme"], themes=["u"], order=11),
+        _entry(4, ["hot_theme"], themes=["v"], order=12),
+        _entry(5, ["hot_theme"], themes=["t"], order=13),
+        _entry(8, ["h2"], themes=["w"], order=1),
+        _entry(7, ["news"], themes=["w"], move=0.4),
+        _entry(9, ["news"], move=0.1),
+    ]
+    ordered = select_entries(entries, cap=6, theme_cap=1, reserve=3)
+    assert _picked(ordered) == [(2, 1), (3, 2), (4, 3), (7, 4), (9, 5)]
+    assert _reasons(ordered) == {5: THEME_CAP, 8: THEME_CAP}
+    # 7 in theme v instead (full, theme_cap): 8 gets a slot back.
+    entries[5] = _entry(7, ["news"], themes=["v"], move=0.4)
+    ordered = select_entries(entries, cap=6, theme_cap=1, reserve=3)
+    assert _picked(ordered) == [(2, 1), (3, 2), (4, 3), (8, 4), (9, 5)]
+    assert _reasons(ordered) == {5: THEME_CAP, 7: THEME_CAP}
+
+
+def test_the_evening_reads_the_reserve_and_records_it(factory):
+    config = PoolConfig(**{**CONFIG.__dict__, "evening_cap": 8, "market_reserve": 4})
+    with factory() as db:
+        build(db)
+        run, _ = compute_evening(db, T, config)
+        items = _items(db)
+    # Tiers 1-2 use 3 (WAT, HOLD, RULE); tiers 3-4 may use 8 − 4 − 3 = 1: A1.
+    # X1 (H2) waits; tier 5 fills the other 4.
+    assert [n for n in ("WAT", "HOLD", "RULE", "A1") if items[n].selected] == [
+        "WAT",
+        "HOLD",
+        "RULE",
+        "A1",
+    ]
+    assert (items["X1"].selected, items["X1"].reject_reason) == (False, CAP)
+    assert run.summary_json["tiers"] == {"1": 2, "2": 1, "3": 1, "5": 4}
+    assert run.summary_json["reserve"] == {"slots": 4, "tier_3_4_limit": 1, "returned": 0}
+    assert run.config_json["market_reserve"] == 4
+
+
+def test_the_morning_keeps_no_reserve(factory):
+    config = PoolConfig(**{**CONFIG.__dict__, "morning_cap": 1})
+    with factory() as db:
+        w = build(db)
+        compute_evening(db, T, config)
+        w.news(["Z1"], collected=_utc(T, 22))
+        db.commit()
+        run, _ = compute_morning(db, T, CHECKED, config)
+    assert run.selected_count == 1 and "reserve" not in run.summary_json
+
+
+# --- candidate_pool_v2 (#1222): theme_rising ----------------------------------
+
+
+def _heat(db, day, scores):
+    """A theme_heat_v1 run of ``day`` with (group, rank, heat) scores."""
+
+    run = db.scalar(
+        select(ThemeHeatRun).where(
+            ThemeHeatRun.trading_date == day, ThemeHeatRun.version == "theme_heat_v1"
+        )
+    )
+    if run is None:
+        run = ThemeHeatRun(
+            trading_date=day,
+            version="theme_heat_v1",
+            status="computed",
+            news_status="available",
+        )
+        db.add(run)
+        db.flush()
+    for group_id, rank, heat in scores:
+        db.add(
+            ThemeHeatScore(
+                run_id=run.id,
+                trading_date=day,
+                group_id=group_id,
+                version="theme_heat_v1",
+                rank=rank,
+                heat=heat,
+                quality="complete" if rank else "insufficient_data",
+                components_json={"news": {"raw": 1.0, "percentile": 0.5}},
+            )
+        )
+
+
+PRIOR = DAYS[-6]  # 5 sessions before T
+
+
+def build_rising(db) -> World:
+    """build() plus themes whose rank moved between PRIOR and T:
+
+    - r1: 17 → 12, up exactly 5 and just inside the top 12: in;
+    - r2: 15 → 11, up 4: out;
+    - s: 30 → 13, outside the top 12: out;
+    - a: 20 → 1, in hot_theme's top 5: out (no second copy);
+    - b: no heat on PRIOR (rank null): out; n: no row on PRIOR: out.
+    """
+
+    w = build(db)
+    w.stock("P1", lots=60.0)
+    w.stock("P2", last=(100.0, 104.0, 99.5, 104.0))
+    w.stock("P3", last=(100.0, 102.0, 99.5, 102.0))
+    w.stock("P4", last=(100.0, 101.0, 99.5, 100.5))
+    for name in ("Q1", "S1", "N9"):
+        w.stock(name)
+    w.theme("theme-r", ["P1", "P2", "P3", "P4"])
+    w.theme("theme-q", ["Q1"])
+    w.theme("theme-s", ["S1"])
+    w.theme("theme-n", ["N9"])
+    _heat(
+        db,
+        T,
+        [
+            ("theme-r", 12, 0.5),
+            ("theme-q", 11, 0.55),
+            ("theme-s", 13, 0.45),
+            ("theme-n", 10, 0.6),
+        ],
+    )
+    _heat(
+        db,
+        PRIOR,
+        [
+            ("theme-a", 20, 0.1),
+            ("theme-r", 17, 0.2),
+            ("theme-q", 15, 0.3),
+            ("theme-s", 30, 0.05),
+            ("theme-b", None, None),
+        ],
+    )
+    db.commit()
+    return w
+
+
+def test_theme_rising_takes_a_theme_up_enough_and_not_one_short(factory):
+    config = PoolConfig(**{**CONFIG.__dict__, "theme_cap": 4})
+    with factory() as db:
+        w = build_rising(db)
+        run, _ = compute_evening(db, T, config)
+        items = _items(db)
+    rising = {
+        name: _sources(item)["theme_rising"]
+        for name, item in items.items()
+        if "theme_rising" in _sources(item)
+    }
+    # theme r's leader (largest amount) and the 2 strongest others.
+    assert set(rising) == {"P1", "P2", "P3"}
+    assert "P4" not in items and "Q1" not in items and "S1" not in items
+    assert "N9" not in items
+    p1 = rising["P1"]
+    assert p1["value"] == {
+        "theme_id": "theme-r",
+        "theme_rank": 12,
+        "heat": 0.5,
+        "prior_rank": 17,
+        "prior_heat": 0.2,
+        "prior_date": PRIOR.isoformat(),
+        "rank_gain": 5,
+        "role": "leader",
+    }
+    assert rising["P2"]["value"]["role"] == "second"
+    assert p1["data_date"] == T.isoformat()
+    assert [i.split(":")[0] for i in p1["source_ids"]] == ["theme_heat_score"] * 2
+    # Tier 3, after hot_theme's top theme (order by the theme's rank).
+    assert items["P1"].tier == 3 and items["P1"].selected
+    assert items["A1"].rank < items["P1"].rank
+    # Theme a (top 5) stays hot_theme only; theme b had no heat 5 sessions ago.
+    assert set(_sources(items["A1"])) == {"hot_theme"}
+    assert run.source_counts_json["theme_rising"] == 3
+    assert run.summary_json["inputs"]["theme_rising"] == "available"
+    assert w.ids["P1"] == items["P1"].instrument_id
+
+
+def test_theme_rising_thresholds_are_settings(factory):
+    # A gain of 4 is enough at theme_rising_min_gain 4: theme q joins.
+    config = PoolConfig(
+        **{**CONFIG.__dict__, "theme_cap": 4, "theme_rising_min_gain": 4}
+    )
+    with factory() as db:
+        build_rising(db)
+        compute_evening(db, T, config)
+        items = _items(db)
+    assert "theme_rising" in _sources(items["Q1"])
+    assert _sources(items["Q1"])["theme_rising"]["value"]["rank_gain"] == 4
+
+
+def test_theme_rising_without_a_heat_run_five_sessions_back_is_recorded(factory):
+    with factory() as db:
+        build(db)
+        run, _ = compute_evening(db, T, CONFIG)
+    assert run.summary_json["inputs"]["theme_rising"] == "no_prior_heat_run"
+    assert "theme_rising" not in run.source_counts_json
+
+
+# --- candidate_pool_v2 (#1222): the version -----------------------------------
+
+
+def test_the_v2_defaults_and_version():
+    config = PoolConfig()
+    assert config.as_json()["version"] == "candidate_pool_v2"
+    assert config.as_json()["tiers"]["theme_rising"] == 3
+    assert (
+        config.market_reserve,
+        config.theme_rising_sessions,
+        config.theme_rising_min_gain,
+        config.theme_rising_top,
+        config.theme_rising_members,
+    ) == (12, 5, 5, 12, 3)
+
+
+def test_a_stored_v1_run_is_read_and_not_recomputed(factory):
+    with factory() as db:
+        w = build(db)
+        old = CandidatePoolRun(
+            trading_date=T,
+            version="candidate_pool_v1",
+            phase=EVENING,
+            status="computed",
+            cap=40,
+            union_count=1,
+            selected_count=1,
+            computed_at=EVENING_AT - timedelta(hours=1),
+        )
+        db.add(old)
+        db.flush()
+        db.add(
+            CandidatePoolItem(
+                run_id=old.id,
+                trading_date=T,
+                version=old.version,
+                phase=EVENING,
+                instrument_id=w.ids["WAT"],
+                rank=1,
+                tier=1,
+                selected=True,
+                source_count=1,
+                sources_json=[{"source": "watchlist"}],
+            )
+        )
+        db.commit()
+        run, written = compute_evening(db, T, CONFIG)
+        assert not written and run.id == old.id
+        # The morning goes with the evening it reads.
+        w.news(["Z1"], collected=_utc(T, 22))
+        db.commit()
+        morning, written = compute_morning(db, T, CHECKED, CONFIG)
+        assert written and morning.version == "candidate_pool_v1"
+        assert {i.version for i in _items(db, MORNING).values()} == {
+            "candidate_pool_v1"
+        }
+    body = TestClient(app).get("/api/candidate-pool").json()
+    assert body["meta"]["version"] == "candidate_pool_v1"
+    assert body["meta"]["phases"]["evening"]["run_id"] == old.id
 
 
 # --- migration 0039 -----------------------------------------------------------

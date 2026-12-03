@@ -1,4 +1,4 @@
-"""候選池 ``candidate_pool_v1`` (Issue #1020): compute, store and read.
+"""候選池 ``candidate_pool_v2`` (Issues #1020, #1222): compute, store and read.
 
 The spec is ``docs/spec/candidate_pool.md``; the rules are written there once
 and only summarised here.  The pool is "what the pre-open AI looks at today"
@@ -8,13 +8,17 @@ trigger value, data date and source ids), ranked by tier and capped.
 
 - **Evening** (the daily's ``candidate_pool`` step, after ``theme_discovery``):
   every source on trading date T; at most ``PoolConfig.evening_cap`` (40)
-  selected, at most ``theme_cap`` (4) per theme except tiers 1 and 2.  The
-  stocks left out are stored too, ``reject_reason`` ``cap`` or ``theme_cap``.
+  selected, at most ``theme_cap`` (4) per theme except tiers 1 and 2, and
+  ``market_reserve`` (12) of the 40 kept for tier 5 (v2, #1222: tiers 3 and
+  4 get them back when tier 5 leaves them).  The stocks left out are stored
+  too, ``reject_reason`` ``cap`` or ``theme_cap``.
 - **Morning** (the 08:20 ``preopen`` job): only the stocks named by news
   collected after the evening run's ``computed_at`` (the #755 window), not
   already selected in the evening, at most ``morning_cap`` (10).
 - **Written once**: one run per trading date, version and phase; a rerun
-  returns the stored run and writes nothing (``candidate_runs``' rule).
+  returns the stored run and writes nothing (``candidate_runs``' rule).  A
+  day stored as ``candidate_pool_v1`` keeps it: it is read, not recomputed,
+  and its morning run is written in the evening's version.
 
 Nothing here is a buy or sell signal, and the today list does not read it.
 """
@@ -55,7 +59,11 @@ from .models import (
 )
 from .theme_table import THEME_GROUP_TYPE
 
-CANDIDATE_POOL_VERSION = "candidate_pool_v1"
+CANDIDATE_POOL_VERSION = "candidate_pool_v2"
+# Every version a stored run may carry, newest first: a day keeps the run of
+# the version it was written in (v1's are neither changed nor recomputed), and
+# the readers take the newest one a day has.
+CANDIDATE_POOL_VERSIONS = (CANDIDATE_POOL_VERSION, "candidate_pool_v1")
 EVENING = "evening"
 MORNING = "morning"
 PHASES = (EVENING, MORNING)
@@ -79,6 +87,7 @@ SOURCE_TIERS: dict[str, int] = {
     "holding": 1,
     "rule_signal": 2,
     "hot_theme": 3,
+    "theme_rising": 3,
     "h2": 4,
     "x4": 4,
     "cluster": 5,
@@ -100,6 +109,8 @@ ORDERLESS_TIER = 5
 ORDERED_TIER_5 = frozenset({"morning_news"})
 # Tiers the theme cap does not limit (they still count toward it).
 THEME_CAP_EXEMPT_TIERS = frozenset({1, 2})
+# Tiers the evening's market reserve holds back (#1222).
+RESERVE_HELD_TIERS = frozenset({3, 4})
 
 
 @dataclass(frozen=True)
@@ -107,12 +118,20 @@ class PoolConfig:
     evening_cap: int = 40
     morning_cap: int = 10
     theme_cap: int = 4
+    # Evening slots kept for tier 5 (#1222); the morning keeps none.
+    market_reserve: int = 12
     # The liquidity floor of the market-wide sources (candidate_score_v6's).
     liquidity_days: int = 20
     min_average_lots: float = 1000.0
     hot_theme_top: int = 5
     hot_theme_news_ratio: float = 3.0
     hot_theme_members: int = 4
+    # theme_rising (#1222): up ≥ min_gain ranks over the last ``sessions``
+    # sessions, in the top ``top``, not in hot_theme's top.
+    theme_rising_sessions: int = 5
+    theme_rising_min_gain: int = 5
+    theme_rising_top: int = 12
+    theme_rising_members: int = 3
     cluster_count: int = 2
     cluster_members: int = 3
     cluster_max_known_share: float = 0.5
@@ -230,6 +249,8 @@ def select_entries(
     cap: int,
     theme_cap: int,
     theme_counts: Counter | None = None,
+    reserve: int = 0,
+    stats: dict[str, int] | None = None,
 ) -> list[Entry]:
     """Rank and cap ``entries`` in place; every entry ordered, selected first.
 
@@ -239,24 +260,72 @@ def select_entries(
     already has ``theme_cap`` selected (``theme_counts`` starts the count) is
     ``theme_cap`` unless its tier is 1 or 2; otherwise it is selected and
     counts toward each of its themes.
+
+    ``reserve`` (#1222) keeps that many slots for tier 5: tiers 3 and 4 may
+    use at most ``cap − reserve − (tiers 1 and 2 selected)``; the ones that
+    limit holds wait, and the slots tier 5 leaves go back to them in the
+    order above, the theme cap read again.  One held and never let back is
+    ``cap``.  Ranks follow the order.  ``stats`` gets the reserve's
+    ``slots``, ``tier_3_4_limit`` and ``returned``.
     """
 
     counts = Counter() if theme_counts is None else Counter(theme_counts)
     ordered = sorted(entries, key=Entry.sort_key)
-    rank = 0
+    selected = first_tiers = middle_tiers = 0
+    held: list[Entry] = []
+
+    def theme_full(entry: Entry) -> bool:
+        return entry.tier not in THEME_CAP_EXEMPT_TIERS and any(
+            counts[theme["theme_id"]] >= theme_cap for theme in entry.themes
+        )
+
+    def take(entry: Entry) -> None:
+        entry.selected, entry.reject_reason = True, None
+        counts.update(theme["theme_id"] for theme in entry.themes)
+
     for entry in ordered:
-        themes = [theme["theme_id"] for theme in entry.themes]
-        if rank >= cap:
+        entry.rank = None
+        if selected >= cap:
             entry.selected, entry.reject_reason = False, CAP
             continue
-        if entry.tier not in THEME_CAP_EXEMPT_TIERS and any(
-            counts[theme] >= theme_cap for theme in themes
-        ):
+        if theme_full(entry):
             entry.selected, entry.reject_reason = False, THEME_CAP
             continue
-        rank += 1
-        entry.selected, entry.reject_reason, entry.rank = True, None, rank
-        counts.update(themes)
+        tier = entry.tier
+        if (
+            tier in RESERVE_HELD_TIERS
+            and middle_tiers >= cap - reserve - first_tiers
+        ):
+            entry.selected, entry.reject_reason = False, CAP
+            held.append(entry)
+            continue
+        take(entry)
+        selected += 1
+        if tier in THEME_CAP_EXEMPT_TIERS:
+            first_tiers += 1
+        elif tier in RESERVE_HELD_TIERS:
+            middle_tiers += 1
+    returned = 0
+    for entry in held:
+        if selected >= cap:
+            break
+        if theme_full(entry):
+            entry.reject_reason = THEME_CAP
+            continue
+        take(entry)
+        selected += 1
+        returned += 1
+    rank = 0
+    for entry in ordered:
+        if entry.selected:
+            rank += 1
+            entry.rank = rank
+    if stats is not None:
+        stats.update(
+            slots=reserve,
+            tier_3_4_limit=max(0, cap - reserve - first_tiers),
+            returned=returned,
+        )
     return sorted(ordered, key=lambda entry: (not entry.selected, entry.rank or 0))
 
 
@@ -772,25 +841,45 @@ def strategy_list_hits(
     ]
 
 
-def hot_theme_hits(db: Session, ctx: Context) -> list[tuple[int, Hit]]:
+def _heat_scores(db: Session, day: date) -> list[ThemeHeatScore] | None:
+    """The ranked themes of ``day``'s theme_heat_v1 run; None without a run."""
+
     from .theme_heat import THEME_HEAT_VERSION
 
-    config = ctx.config
     run = db.scalar(
         select(ThemeHeatRun).where(
-            ThemeHeatRun.trading_date == ctx.day,
+            ThemeHeatRun.trading_date == day,
             ThemeHeatRun.version == THEME_HEAT_VERSION,
         )
     )
     if run is None:
+        return None
+    return list(
+        db.scalars(
+            select(ThemeHeatScore)
+            .where(ThemeHeatScore.run_id == run.id, ThemeHeatScore.rank.is_not(None))
+            .order_by(ThemeHeatScore.rank)
+        )
+    )
+
+
+def _liquid_members(ctx: Context) -> dict[str, list[int]]:
+    by_theme: dict[str, list[int]] = {}
+    for instrument_id, groups in ctx.themes.items():
+        if instrument_id not in ctx.liquid:
+            continue
+        for group_id in groups:
+            by_theme.setdefault(group_id, []).append(instrument_id)
+    return by_theme
+
+
+def hot_theme_hits(db: Session, ctx: Context) -> list[tuple[int, Hit]]:
+    config = ctx.config
+    scores = _heat_scores(db, ctx.day)
+    if scores is None:
         ctx.status["hot_theme"] = "no_heat_run"
         return []
     ctx.status["hot_theme"] = "available"
-    scores = db.scalars(
-        select(ThemeHeatScore)
-        .where(ThemeHeatScore.run_id == run.id, ThemeHeatScore.rank.is_not(None))
-        .order_by(ThemeHeatScore.rank)
-    ).all()
     chosen: list[tuple[ThemeHeatScore, str]] = []
     for score in scores:
         news = (score.components_json or {}).get("news") or {}
@@ -799,12 +888,7 @@ def hot_theme_hits(db: Session, ctx: Context) -> list[tuple[int, Hit]]:
             chosen.append((score, "top"))
         elif ratio is not None and ratio >= config.hot_theme_news_ratio:
             chosen.append((score, "news_surge"))
-    by_theme: dict[str, list[int]] = {}
-    for instrument_id, groups in ctx.themes.items():
-        if instrument_id not in ctx.liquid:
-            continue
-        for group_id in groups:
-            by_theme.setdefault(group_id, []).append(instrument_id)
+    by_theme = _liquid_members(ctx)
     hits: list[tuple[int, Hit]] = []
     for score, reason in chosen:
         picks = theme_picks(
@@ -828,6 +912,69 @@ def hot_theme_hits(db: Session, ctx: Context) -> list[tuple[int, Hit]]:
                         },
                         score.trading_date,
                         [f"theme_heat_score:{score.id}"],
+                        order=score.rank * 10 + position,
+                    ),
+                )
+            )
+    return hits
+
+
+def theme_rising_hits(db: Session, ctx: Context) -> list[tuple[int, Hit]]:
+    """Themes up at least ``theme_rising_min_gain`` ranks since the session
+    ``theme_rising_sessions`` back, now in the top ``theme_rising_top`` but not
+    in hot_theme's top ``hot_theme_top`` (#1222).  A theme without a rank on
+    that session is not taken; members picked as hot_theme picks them."""
+
+    config = ctx.config
+    scores = _heat_scores(db, ctx.day)
+    if scores is None:
+        ctx.status["theme_rising"] = "no_heat_run"
+        return []
+    if len(ctx.sessions) <= config.theme_rising_sessions:
+        ctx.status["theme_rising"] = "history_short"
+        return []
+    prior_day = ctx.sessions[-1 - config.theme_rising_sessions]
+    prior_scores = _heat_scores(db, prior_day)
+    if prior_scores is None:
+        ctx.status["theme_rising"] = "no_prior_heat_run"
+        return []
+    ctx.status["theme_rising"] = "available"
+    prior = {score.group_id: score for score in prior_scores}
+    by_theme = _liquid_members(ctx)
+    hits: list[tuple[int, Hit]] = []
+    for score in scores:
+        before = prior.get(score.group_id)
+        if (
+            score.rank <= config.hot_theme_top
+            or score.rank > config.theme_rising_top
+            or before is None
+            or before.rank - score.rank < config.theme_rising_min_gain
+        ):
+            continue
+        picks = theme_picks(
+            by_theme.get(score.group_id, []), ctx.features, config.theme_rising_members
+        )
+        for position, (instrument_id, role) in enumerate(picks):
+            hits.append(
+                (
+                    instrument_id,
+                    Hit(
+                        "theme_rising",
+                        {
+                            "theme_id": score.group_id,
+                            "theme_rank": score.rank,
+                            "heat": score.heat,
+                            "prior_rank": before.rank,
+                            "prior_heat": before.heat,
+                            "prior_date": prior_day,
+                            "rank_gain": before.rank - score.rank,
+                            "role": role,
+                        },
+                        score.trading_date,
+                        [
+                            f"theme_heat_score:{score.id}",
+                            f"theme_heat_score:{before.id}",
+                        ],
                         order=score.rank * 10 + position,
                     ),
                 )
@@ -1201,6 +1348,7 @@ def evening_entries(
     pairs += personal_hits(db, ctx)
     pairs += rule_signal_hits(db, ctx)
     pairs += hot_theme_hits(db, ctx)
+    pairs += theme_rising_hits(db, ctx)
     pairs += strategy_list_hits(db, ctx, "h2", config.h2_top)
     pairs += strategy_list_hits(db, ctx, "x4", config.x4_top)
     pairs += cluster_hits(db, ctx)
@@ -1360,12 +1508,22 @@ def morning_entries(
 
 
 def stored_run(db: Session, day: date, phase: str) -> CandidatePoolRun | None:
-    return db.scalar(
-        select(CandidatePoolRun).where(
-            CandidatePoolRun.trading_date == day,
-            CandidatePoolRun.version == CANDIDATE_POOL_VERSION,
-            CandidatePoolRun.phase == phase,
+    """``day``'s run of ``phase`` in the newest version it has (a day written
+    before v2 keeps its v1 run, which is read, never recomputed)."""
+
+    runs = {
+        run.version: run
+        for run in db.scalars(
+            select(CandidatePoolRun).where(
+                CandidatePoolRun.trading_date == day,
+                CandidatePoolRun.version.in_(CANDIDATE_POOL_VERSIONS),
+                CandidatePoolRun.phase == phase,
+            )
         )
+    }
+    return next(
+        (runs[version] for version in CANDIDATE_POOL_VERSIONS if version in runs),
+        None,
     )
 
 
@@ -1405,12 +1563,13 @@ def _write(
     computed_at: datetime,
     summary: dict[str, Any],
     base_run_id: int | None = None,
+    version: str = CANDIDATE_POOL_VERSION,
 ) -> CandidatePoolRun:
     selected = sum(1 for entry in entries if entry.selected)
     counts = _counts(entries)
     run = CandidatePoolRun(
         trading_date=day,
-        version=CANDIDATE_POOL_VERSION,
+        version=version,
         phase=phase,
         status="computed" if entries else "zero",
         cap=cap,
@@ -1418,7 +1577,7 @@ def _write(
         selected_count=selected,
         source_counts_json=counts["sources"],
         summary_json=_clean({**counts, **summary}),
-        config_json=config.as_json(),
+        config_json={**config.as_json(), "version": version},
         base_run_id=base_run_id,
         computed_at=computed_at,
     )
@@ -1428,7 +1587,7 @@ def _write(
         CandidatePoolItem(
             run_id=run.id,
             trading_date=day,
-            version=CANDIDATE_POOL_VERSION,
+            version=version,
             phase=phase,
             instrument_id=entry.instrument_id,
             rank=entry.rank,
@@ -1467,10 +1626,18 @@ def compute_evening(
     # this runs is still counted in the morning.
     computed_at = utcnow()
     ctx, entries = evening_entries(db, day, config)
-    entries = select_entries(entries, config.evening_cap, config.theme_cap)
+    reserve: dict[str, int] = {}
+    entries = select_entries(
+        entries,
+        config.evening_cap,
+        config.theme_cap,
+        reserve=config.market_reserve,
+        stats=reserve,
+    )
     summary = {
         "inputs": dict(sorted(ctx.status.items())),
         "liquid_universe": len(ctx.liquid),
+        "reserve": reserve,
     }
     if not write:
         return _unsaved(
@@ -1538,6 +1705,7 @@ def compute_morning(
             computed_at,
             summary,
             evening.id,
+            evening.version,
         ), False
     return (
         _write(
@@ -1550,6 +1718,7 @@ def compute_morning(
             computed_at=computed_at,
             summary=summary,
             base_run_id=evening.id,
+            version=evening.version,
         ),
         True,
     )
@@ -1564,11 +1733,12 @@ def _unsaved(
     computed_at: datetime,
     summary: dict[str, Any],
     base_run_id: int | None = None,
+    version: str = CANDIDATE_POOL_VERSION,
 ) -> CandidatePoolRun:
     counts = _counts(entries)
     run = CandidatePoolRun(
         trading_date=day,
-        version=CANDIDATE_POOL_VERSION,
+        version=version,
         phase=phase,
         status="computed" if entries else "zero",
         cap=cap,
@@ -1576,7 +1746,7 @@ def _unsaved(
         selected_count=sum(1 for e in entries if e.selected),
         source_counts_json=counts["sources"],
         summary_json=_clean({**counts, **summary}),
-        config_json=config.as_json(),
+        config_json={**config.as_json(), "version": version},
         base_run_id=base_run_id,
         computed_at=computed_at,
     )
@@ -1622,13 +1792,13 @@ def candidate_pool(
     if day is None:
         day = db.scalar(
             select(func.max(CandidatePoolRun.trading_date)).where(
-                CandidatePoolRun.version == CANDIDATE_POOL_VERSION,
+                CandidatePoolRun.version.in_(CANDIDATE_POOL_VERSIONS),
                 CandidatePoolRun.phase == EVENING,
             )
         )
     runs = {phase: stored_run(db, day, phase) if day else None for phase in PHASES}
     meta = {
-        "version": CANDIDATE_POOL_VERSION,
+        "version": runs[EVENING].version if runs[EVENING] else CANDIDATE_POOL_VERSION,
         "requested_date": requested.isoformat() if requested else None,
         "trading_date": day.isoformat() if day and runs[EVENING] else None,
         "not_a_signal": NOT_A_SIGNAL,
