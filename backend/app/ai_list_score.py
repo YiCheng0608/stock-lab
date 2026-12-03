@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import statistics
 from collections import Counter
-from typing import Any, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 from . import premarket_score as v1
 from .tracking import (
@@ -319,17 +319,25 @@ def _median(values: list[float]) -> float | None:
     return _round(statistics.median(values)) if values else None
 
 
-def group_stats(picks: Sequence[dict[str, dict[str, Any] | None]]) -> dict[str, Any]:
+def group_stats(
+    picks: Sequence[dict[str, dict[str, Any] | None]],
+    *,
+    levels_horizon: str = LEVELS_HORIZON,
+    horizons: dict[str, int] = STOCK_HORIZONS,
+    triggers: Sequence[str | None] = TRIGGERS,
+    min_comparable: int = MIN_GROUP_COMPARABLE,
+) -> dict[str, Any]:
     """One method group: ``picks`` are ``{horizon: stock outcome}`` per pick.
 
     ``ai_levels`` is read at ``LEVELS_HORIZON``.  Fewer than
     ``MIN_GROUP_COMPARABLE`` comparable ai_levels results is
     ``insufficient_sample``: the counts stay, the win rate, mean, median and
     trigger shares are None.  The open_hold excess of a horizon needs as many
-    comparable holds, else None.
+    comparable holds, else None.  The keywords are the short list's
+    (``app.ai_short_score``); the defaults are ``ai_list_score_v1``'s.
     """
 
-    levels_rows = [item.get(LEVELS_HORIZON) for item in picks]
+    levels_rows = [item.get(levels_horizon) for item in picks]
     with_levels = [
         row["ai_levels"]
         for row in levels_rows
@@ -349,8 +357,8 @@ def group_stats(picks: Sequence[dict[str, dict[str, Any] | None]]) -> dict[str, 
             reasons[row.get("ai_levels_reason") or LEVELS_CHECK_FAILED] += 1
         elif not _comparable(result):
             reasons[result.get("reason") or "unknown"] += 1
-    enough = len(comparable) >= MIN_GROUP_COMPARABLE
-    triggers = Counter(result.get("first_trigger") for result in comparable)
+    enough = len(comparable) >= min_comparable
+    counted = Counter(result.get("first_trigger") for result in comparable)
     out: dict[str, Any] = {
         "n": len(picks),
         "status": "sufficient" if enough else INSUFFICIENT_SAMPLE,
@@ -364,12 +372,12 @@ def group_stats(picks: Sequence[dict[str, dict[str, Any] | None]]) -> dict[str, 
         "mean": _mean(returns) if enough else None,
         "median": _median(returns) if enough else None,
         "first_trigger": {
-            str(trigger): (triggers.get(trigger, 0) if enough else None)
-            for trigger in TRIGGERS
+            str(trigger): (counted.get(trigger, 0) if enough else None)
+            for trigger in triggers
         },
         "incomparable": dict(sorted(reasons.items())),
     }
-    for horizon in STOCK_HORIZONS:
+    for horizon in horizons:
         excess = [
             row["open_hold"]["excess"]
             for row in (item.get(horizon) for item in picks)
@@ -377,7 +385,7 @@ def group_stats(picks: Sequence[dict[str, dict[str, Any] | None]]) -> dict[str, 
         ]
         out[f"open_hold_{horizon}_n"] = len(excess)
         out[f"open_hold_{horizon}_excess"] = (
-            _mean(excess) if len(excess) >= MIN_GROUP_COMPARABLE else None
+            _mean(excess) if len(excess) >= min_comparable else None
         )
     return out
 
@@ -410,8 +418,10 @@ def group_keys(outcome: dict[str, Any]) -> dict[str, list[str]]:
 
 def grouped(
     picks: Sequence[dict[str, dict[str, Any] | None]],
+    *,
+    stats: Callable[..., dict[str, Any]] = group_stats,
 ) -> dict[str, dict[str, dict[str, Any]]]:
-    """``{group: {key: group_stats}}`` over ``picks`` (``{horizon: outcome}`` each).
+    """``{group: {key: stats}}`` over ``picks`` (``{horizon: outcome}`` each).
 
     A pick's group keys come from any horizon's row (they are the same).
     """
@@ -423,7 +433,7 @@ def grouped(
             for key in keys:
                 members[name].setdefault(key, []).append(item)
     return {
-        name: {key: group_stats(rows) for key, rows in sorted(found.items())}
+        name: {key: stats(rows) for key, rows in sorted(found.items())}
         for name, found in members.items()
     }
 

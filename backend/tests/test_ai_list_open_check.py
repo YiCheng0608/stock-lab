@@ -242,7 +242,7 @@ def daily_db(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("broken", [False, True])
-def test_the_real_daily_step_runs_last_and_never_fails_the_run(
+def test_the_real_daily_step_runs_after_the_scores_and_never_fails_the_run(
     daily_db, monkeypatch, capsys, broken
 ):
     from test_daily_schedule import DAY, Steps, runs
@@ -250,7 +250,8 @@ def test_the_real_daily_step_runs_last_and_never_fails_the_run(
     Steps(monkeypatch)
     monkeypatch.setattr(schedule_runs, "_ai_list_open_check_step", REAL_STEP)
     assert "ai_list_open_check" in schedule_runs.NON_BLOCKING_STEPS
-    assert schedule_runs.DAILY_STEPS[-1] == "ai_list_open_check"
+    # The short list's scores (#1233) come after it, last.
+    assert schedule_runs.DAILY_STEPS[-2:] == ("ai_list_open_check", "ai_short_score")
     if broken:
 
         def crash(*_args, **_kwargs):

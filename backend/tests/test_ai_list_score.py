@@ -866,7 +866,8 @@ def test_the_month_report_has_the_sections_and_marks_a_short_sample(db, world):
     assert "**型態 `setup`**" in text and "樣本不足" in text
     assert "規則名單是對答案的基準：只記錄，不提案" in text
     assert "價位核對不過 1、今日不適用 2、沒有規則價位 4" in text
-    assert ai_list_score_report.render(db, "2026-11").count("尚無判讀紀錄") == 1
+    # The short and the hold segments (#1233) each say so.
+    assert ai_list_score_report.render(db, "2026-11").count("尚無判讀紀錄") == 2
 
 
 def test_results_count_in_the_month_their_horizon_ends(db, world):
@@ -944,7 +945,11 @@ def test_the_real_daily_step_runs_after_premarket_score_and_never_fails_the_run(
         monkeypatch.setattr(ai_list_score, "score_readings", crash)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-2:] == ["premarket_score", "ai_list_open_check"]
+    assert steps.calls[-3:] == [
+        "premarket_score",
+        "ai_list_open_check",
+        "ai_short_score",
+    ]
     rows, by_run = runs(daily_db)
     step = by_run[rows[0].id]["ai_list_score"]
     assert by_run[rows[0].id]["premarket_score"].sequence < step.sequence
