@@ -821,20 +821,20 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
    - 目錄放主機的 `stock-lab-data/evidence/1100/`（bind mount 到 `/out`），結案後還在。
 3. **`filings write --dir /out [--dry-run] [--accept-names FILE]`**：只在研究 DB 跑（沒有 `research-db.json` 就 `refused`、exit 2，`--dry-run` 也查），持有維護模式，不發請求。照當下研究 DB 重算目標，讀已存的頁寫入，一筆 `run_type=financial_report_filings_backfill` 的 run；重跑冪等（`unchanged`），更(補)正欄變了的列 `updated`。輸出的 `lists`：
    - `not_fetched`（還沒抓的，前 50 個）、`no_data`（查無所需資料）、`page_failed`（讀不懂的頁，整頁不寫）。
-   - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`；檔案放 `stock-lab-data/evidence/1100/`。
+   - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`。最新一份是 `stock-lab-data/evidence/1175/accept-names.json`（#1100 的 10 筆加 #1175 的 2867），重跑用最新那份；之後再加的放各自任務的 evidence 目錄，並把這裡改指過去。
    - `old_layout`：只剩舊種類報表的季，不寫。
    - `unassigned`：轉板代號同一年有兩個標的、這一季兩個都沒有季報時，不猜歸屬，不寫。兩個都有時兩個都寫，同一批列在兩個 `instrument_id` 下各一份（[#1175 決定](https://github.com/YiCheng0608/stock-lab/issues/1175#issuecomment-7362964141)，口徑見 [DATA_SOURCES](../DATA_SOURCES.md#季報的實際上傳時間)）。歸屬看該代號全部的標的；名稱對不上的那個標的的季不寫，也不會轉給另一個標的。
    - **舊列不會自己刪**：`write` 只新增或更新。歸屬規則或研究 DB 的季報改了之後重跑，原本寫在另一個標的下的列會留著。這時先刪同一代號、同一年在 `financial_report_filings` 裡不該屬於該標的的列（`DELETE … WHERE instrument_id = ? AND period_end BETWEEN ? AND ?`，刪前把列數貼到 Issue），再跑 `write`；`raw_payloads` 不動。
 4. **`filings coverage`**：依年份 × 標的狀態列有季報的家數與季數、有實際申報日（`report_filings.filing_date`）的家數與季數、覆蓋率與沒查到的標的 id。只讀。
 
 ```bash
-# 換值：IMG＝含 #1100 的 backend image；O＝主機上的 evidence/1100 目錄
+# 換值：IMG＝含 #1175 的 backend image；O＝主機上的 evidence/1100 目錄（存頁的目錄）；A＝最新的 accept-names.json 所在目錄（現在是 evidence/1175）
 docker run --rm -v stock-lab-research:/data -e STOCK_DATA_DIR=/data -v "$O:/out" "$IMG" \
   python -B -m worker.cli filings plan --dir /out
 docker run -d --name t1100-fetch -v "$O:/out" "$IMG" \
   sh -c 'python -B -m worker.cli filings fetch --dir /out > /out/fetch.json 2> /out/fetch.err'
-docker run -d --name t1100-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/data -v "$O:/out:ro" "$IMG" \
-  sh -c 'python -B -m worker.cli filings write --dir /out --accept-names /out/accept-names.json > /data/logs/filings-write.json 2>&1'
+docker run -d --name research-<issue>-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/data -v "$O:/out:ro" -v "$A:/acc:ro" "$IMG" \
+  sh -c 'python -B -m worker.cli filings write --dir /out --accept-names /acc/accept-names.json > /data/logs/filings-write.json 2>&1'
 ```
 
 - `plan`、`coverage` 只讀 DB，但研究 volume 不掛唯讀：沒有其他容器開著 DB 時沒有 `-shm`，唯讀掛載開不了（`unable to open database file`，2026-11-30 實測）。`write --dry-run` 也一樣；那次另有容器開著研究 DB，唯讀掛載才跑得動。
@@ -842,6 +842,12 @@ docker run -d --name t1100-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/
   - `fetch`：26,386 個目標加重問 57 個，共 26,443 個請求，間隔中位數 6.0 秒。11-27 18:10 起跑，11-30 12:18 跑完，跨 66 小時；扣掉不發的時段實際發送 44 小時。失敗只有零星的 HTTP 502 與沒有回應（57 個，沒有連續 3 次），第一次結果是 `partial`，再跑一次 `fetch` 只重問這些頁，6 分鐘補齊。
   - `write`：0 個請求，26,406 個目標、151,111 列 38 分鐘；`--dry-run` 不寫，1 分 46 秒。
   - `coverage` 11 秒。
+- **補寫的實測**（[#1175](https://github.com/YiCheng0608/stock-lab/issues/1175)，2026-12-03，image `v1.2.93`，[AC-2 回報](https://github.com/YiCheng0608/stock-lab/issues/1175#issuecomment-7373488791)）：
+  - 先把 `targets.json` 備份到 `evidence/1175/`，重跑 `plan`；沒存頁的正好是上次 `write` 的 20 個 `not_fetched`。
+  - `fetch` 送出 21 個請求、2 分 15 秒：1 個 HTTP 502，再跑一次只重問那頁。已存的 26,386 頁照 sha256 與現行判定沿用，不重抓。
+  - 順序：`--dry-run` 用 #1100 的 `accept-names.json`（10 筆），列出 2867/114、115 的 `name_mismatch` 2 筆 → 人工核過，加進 `evidence/1175/accept-names.json`（11 筆）→ `write` 用它，11 分鐘：`inserted` 2,246、`unchanged` 151,111、`name_mismatch` 0。
+  - `rows` 是「標的 × 列」的寫入次數，實際寫入時等於 `inserted`＋`updated`＋`unchanged`（`--dry-run` 的 `rows` 照算，其餘三項都是 0）；轉板前的季兩邊都寫，這些列算兩次。`unassigned_rows`、`old_kind_rows` 仍按頁上的列各算一次。
+  - 讀回（唯讀；計數、轉板列、1472、`PRAGMA integrity_check`、`foreign_key_check`）16:25～17:17，約 52 分鐘，幾乎都花在 `integrity_check`。
 - **記憶體**：`fetch` 只放一頁在記憶體；`write` 逐頁讀、每 200 個目標 commit 一次，實測峰值 150 MiB（`docker stats` 每 20 秒取樣）。
 
 ## 外資持股（#1121）

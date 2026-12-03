@@ -32,10 +32,10 @@ What is written (#1100 decision 7214693152):
 - The page's 公司名稱 must match the instrument's name (``names_match``) or be in
   the accepted list; a code reused by a later company answers the company of
   today.  A target whose name does not match writes nothing and is listed.
-- Rows of the pre-IFRS kinds (``OLD_KINDS``: 母公司財報, 母子公司合併報表 and their
-  English versions) are counted and not written; a quarter left with no Chinese
-  IFRSs row by that is ``old_layout`` and writes nothing.  A 資料細節說明 of no known
-  kind fails the whole page.
+- Rows of the pre-IFRS kinds (``OLD_KINDS``: 母公司財報, 母子公司合併報表, their
+  English versions and 舊會計年制--母公司財報) are counted and not written; a
+  quarter left with no Chinese IFRSs row by that is ``old_layout`` and writes
+  nothing.  A 資料細節說明 of no known kind fails the whole page.
 - A quarter both instruments of a transferred code have goes to both, the same
   rows under each (#1175 decision 7362964141); one neither has is not guessed.
 - ``filing_date`` is the rule for a quarter's actual filing time.
@@ -608,10 +608,12 @@ def filing_date(filings: Iterable[Any]) -> datetime | None:
     FILINGS are one company's rows of one quarter (``FinancialReportFiling`` or
     ``FilingRow``).  Only ``FILING_DATE_KINDS`` count: the Chinese 合併, 個別 and 個體
     statements.  English versions, restatements (``(重編)``) and supplementary
-    reports (關係企業合併報表, 外國企業實際營運地之個體財報) never do, even when
-    uploaded earlier: the filing date stands for the quarter's own figures first
-    made public (decision 7214693152 point 3).  None when there is none: no
-    deadline or other source fills it.  The upload is usable after that day ends.
+    reports (``SUPPLEMENTARY_KINDS``: 關係企業合併報表 and its English version,
+    外國企業實際營運地之個體財報, 母子公司合併報表重編, 國際金融業務分行財報)
+    never do, even when uploaded earlier: the filing date stands for the
+    quarter's own figures first made public (decision 7214693152 point 3).  None
+    when there is none: no deadline or other source fills it.  The upload is
+    usable after that day ends.
     """
 
     times = [row.uploaded_at for row in filings if row.report_kind in FILING_DATE_KINDS]

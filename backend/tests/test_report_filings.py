@@ -212,6 +212,23 @@ def test_a_supplementary_report_uploaded_first_is_no_filing_date():
     assert rf.filing_date(rows) == datetime(2014, 3, 31, 14, 17)
 
 
+def test_a_new_supplementary_kind_uploaded_first_is_no_filing_date():
+    # #1175: the three kinds read since then are supplementary too; on the pages
+    # they came after the statements, so this one puts each of them first.
+    for kind in (
+        "英文版-關係企業合併報表",
+        "母子公司合併報表重編",
+        "國際金融業務分行財報",
+    ):
+        assert kind in rf.SUPPLEMENTARY_KINDS
+        rows = [
+            row(kind, datetime(2014, 3, 20, 9, 0)),
+            row("IFRSs合併財報", datetime(2014, 3, 31, 14, 17)),
+        ]
+        assert rf.filing_date(rows) == datetime(2014, 3, 31, 14, 17)
+        assert rf.filing_date(rows[:1]) is None
+
+
 def test_an_individual_report_counts_and_a_restatement_only_quarter_is_empty():
     assert rf.filing_date([row("IFRSs個別財報", datetime(2013, 5, 13, 11, 7))]) == (
         datetime(2013, 5, 13, 11, 7)
