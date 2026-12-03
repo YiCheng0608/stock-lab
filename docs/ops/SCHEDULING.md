@@ -213,9 +213,9 @@ daily 在 H2 名單之後、X4 名單之前算當天的題材熱度（`theme_hea
 
 ## 候選池
 
-daily 最後一步寫當天候選池的晚上那輪，08:20 的 preopen 再補早上那輪（`candidate_pool_v1`，[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)）。來源、層級、上限與欄位見[規格](../spec/candidate_pool.md)；候選池是早盤 AI 判讀（#1041）的輸入，不是買賣訊號，今日名單照常產出、不讀它。
+daily 最後一步寫當天候選池的晚上那輪，08:20 的 preopen 再補早上那輪（`candidate_pool_v1`，[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)）。來源、層級、上限與欄位見[規格](../spec/candidate_pool.md)；候選池是早盤 AI 判讀（#1041）的輸入，今日名單（AI 名單，#1142）只從它挑；不是買賣訊號，背景的規則名單不讀它。
 
-- **晚上那輪**：daily 的 candidate_pool 步驟（見上），只讀已存的日線、籌碼、新聞、事件、月營收、題材熱度、分群、H2／X4 與今日名單。上限 40、同一題材 4（自選、持股、今日名單不受題材上限），沒選入的也存，記 `cap`／`theme_cap`。
+- **晚上那輪**：daily 的 candidate_pool 步驟（見上），只讀已存的日線、籌碼、新聞、事件、月營收、題材熱度、分群、H2／X4 與規則名單（#1142 起在背景）。上限 40、同一題材 4（自選、持股、規則名單不受題材上限），沒選入的也存，記 `cap`／`theme_cap`。
 - **早上那輪**：[preopen](#scheduler-容器的排程serve) 寫完開盤前檢查後，用同一個檢查時點補晚上 `computed_at` 之後收進來的新聞點到的股票，最多 10 檔。preopen 日誌多一行 `--- candidate_pool phase=morning status=<success|skipped|failed> …`（`run_id`、`added`＝入選檔數、`union`、`reason`、`error`，以及 `finished_at`＝完成時間、`seconds`＝耗時；preopen 等 news 鎖時可能過了 08:21 才寫好，看這兩欄）。它的結果不改 preopen 的 `--- result` 與結束碼；preopen 跳過（沒有名單、已檢查、維護模式等）時不跑。
 - **寫了不改**：每個交易日、每輪一份。daily `--force` 重跑或 preopen 手動 `--force` 都不改已存的那輪（步驟結果的 `reason` 是 `already_stored`）。
 - **存放與讀取**：`candidate_pool_runs`／`candidate_pool_items`（[欄位](../spec/candidate_pool.md#存放與讀取)）；`GET /api/candidate-pool?date=`，早上那輪還沒寫時 `meta.phases.morning` 是 null。
