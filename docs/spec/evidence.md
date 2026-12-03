@@ -1753,6 +1753,51 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1207 | 第一版；沒有人用它對回補資料跑過 |
 
+**第三十輪 AN1 的假設**（[第三十輪：AN1](#第三十輪an1)）：`tools/research/round30_research.py`（[#1240](https://github.com/YiCheng0608/stock-lab/issues/1240)）。AN1 寫在 `round30_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round29_research` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（不讀成員表，沒有 `--members`）。AN1 走每日 K 份子帳戶的組合引擎（`portfolio_research.simulate`，K＝60，同 V1、Y2、AJ1）；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、60 日平均成交金額（`explore_research.turnover_60`）與名次分位（`round29_research.turnover_shares`）、V1、Y2、Z2 的排序（`round5_research.rank`、`round7_research.rank`、`round8_research.rank`，照各自的 `HYPOTHESES["V1"]`、`HYPOTHESES["Y2"]`、`HYPOTHESES["Z2"]`）、標的狀態（`round15_research.load_statuses`）、依年的下市、轉板股（`round23_research.delisted_by_year`；母體裡的下市、轉板股檔次用本模組的 `DELISTED_STATUSES` 數，寫法同 `round23_research._gone`）、重疊的比例與摘要（`round10_research` 的 `overlap_share`、`overlap_summary`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具。新寫的只有 `dt_ratio_60`、第 5 點的四種缺值原因與第 11 點另列的檔數。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research`、`round28_al2_research`、`round29_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `day_trade_daily` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫沒有（特徵全部缺值）：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round30_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round30_research.load` 用 `explore_research.load_context` 讀一份 panel（含 `market_bars.turnover`；V1、Y2、Z2 的排序用同一份），另讀：
+  - AN1：`day_trade_daily` 中 `data_as_of` 在副本起點到該段最後一天的列（`day_trade_shares`、`source`、`data_as_of`），只留標的自己交易所的來源（上市 `twse_twtb4u`、上櫃 `tpex_intraday_stat`，`DT_SOURCES`），而且 `data_as_of` 那天標的有日線；依日線的位置存成陣列（股數、狀態：沒有列／NULL／有值），不存另一個市場的列；同一根日線有兩列以上時那一根當作沒有列（`DUPLICATE_RULE`）。分母是日線的成交股數（`evidence_lib.Series.volume`，`feature_evidence` 第 3 版 `day_trade_ratio` 用的同一個）。`coverage.md` 另列沒用到的列數（另一個市場的、那天沒有日線的、不在 panel 的標的、同一根日線第二列以後的），以及 `trading_date` 和 `data_as_of` 不同的列數、同一檔同一天（`trading_date`）兩個 `source` 都有列的列數；
+  - 標的狀態讀 `instruments.status`；名單的上市、上櫃用 panel 的 `instruments.exchange`。不讀 `securities_lending_daily`、月營收、EPS、季報、重大訊息與 `valuation_daily`。
+
+  三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的任何列。
+- **算法**：照[第三十輪：AN1](#第三十輪an1)與[第三十輪實作釋義](#第三十輪實作釋義)。每個交易日 T 收盤後，母體中 `dt_ratio_60` 有值的股票小者先（`round5_research.order_key`，同分以 `sha256("<T>:<instrument_id>")`）取前 20 名，兩市一起排序、金融業不排除（`ORDER`，算進 `definitions_sha256`）；帳戶是每日 60 份子帳戶（`portfolio_research.simulate`：T+1 開盤買，每檔是子帳戶現金的 1／20，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，第 60 個交易日收盤賣，順延同「判定」），母體同一個帳戶規則。沒有對照基準（登記段不另列）。
+  - AN1：`round30_research.dt_ratio_60`：每檔先把自己的非停牌日線依序做累計和（成交股數、當沖股數、沒有列與 NULL 的根數），窗口的合計是兩個累計值相減。缺值的原因同一檔符合兩種以上時只記第一個，順序寫死在 `MISSING_ORDER`（算進 `definitions_sha256`）：不足 60 根先判（窗口湊不滿就沒有其他可判），再判沒有列、NULL（逐根的資料問題，照登記段第 5 點的順序），最後才是成交股數合計 ≤ 0（前三種是資料缺；這一種是窗口湊滿、資料都在，但分母不能用）。退化的判準：窗口數的是這一檔自己的非停牌日線（不數全市場交易日）：T−2 是 T 往前第 2 根非停牌日線，窗口是 T−2（含）往前 60 根非停牌日線，停牌的根不算、往前補；當沖表的列以 `data_as_of` 對到同一天的日線，只讀標的自己市場的來源（上市 `twse_twtb4u`、上櫃 `tpex_intraday_stat`），另一個市場的列不讀，同一根日線有兩列以上時那一根當作沒有列；轉板在研究 DB 是兩個標的，各讀各自市場的列、各數各自的日線，轉板後的標的從轉板日起前 61 個 T（約 3 個月）記不足 60 根；缺值的原因分四種，依序判、每檔只算第一個：不足 60 根（T−2（含）往前的非停牌日線不到 60 根）、60 根中任一根沒有列、任一根 `day_trade_shares` 是 NULL、60 根的成交股數合計 ≤ 0；缺值的不進名單；`dt_ratio_60` 是 0 是有值、排最前；同值照 `sha256("<T>:<instrument_id>")` 排；有值的不足 20 檔時餘額留現金，不以缺值補；名單裡買不到的那一份留現金，不遞補
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AN1）：當沖表依當天的當沖標的名單產生，含之後下市的公司；但之後下市的上櫃股有列的比例較低（2016～2023 年 7 月 50%～65%，現存 73%～79%，RESEARCH_DB「借券賣出與當沖（#1089）」），照第 5 點缺值、不進名單。不另列對照基準；依年的下市、轉板股缺值檔次在 `AN1/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：每天的檔數與平均投入比例：有值的檔數是取前 20 名之前，名單檔數是取前 20 名之後，投入比例是買進那天（T+1）收盤時部位占淨值的比例（60 份子帳戶合計）；缺值的檔數分四種原因；名單裡上市、上櫃的檔數以標的所屬交易所（`instruments.exchange`）數。只列出、不判定；名單在母體「60 日平均成交金額」（`explore_research.turnover_60`，T 日（含）以前 60 根）的名次分位：每檔是（母體中 `turnover_60` 有值、比它小的檔數 + 1）÷ 母體中 `turnover_60` 有值的檔數（最小的是 1／n、最大的是 1），名單裡 `turnover_60` 缺值的不算；每天取名單的中位數，全段與依年取所有名單檔次的中位數，另數名次分位 ≤ 0.2（最小的五分之一）與 > 0.8（最大的五分之一）的檔次。只列出、不判定；AN1 與 V1（`round5_research` 第 1 版的 `HYPOTHESES["V1"]`：`vol_60` 小者先，同一個 T 算）每天名單的重疊比例：|AN1 的名單 ∩ V1 的前 20 名| ÷ AN1 當天的名單檔數；AN1 或 V1 當天沒有名單的日子不計入平均。只列出、不判定；AN1 與 Y2（`round7_research` 第 1 版的 `HYPOTHESES["Y2"]`：`turnover_cv_240` 小者先，同一個 T 算）每天名單的重疊比例：|AN1 的名單 ∩ Y2 的前 20 名| ÷ AN1 當天的名單檔數；AN1 或 Y2 當天沒有名單的日子不計入平均。只列出、不判定；AN1 與 Z2（`round8_research` 第 1 版的 `HYPOTHESES["Z2"]`：`skew_240` 小者先，同一個 T 算）每天名單的重疊比例：|AN1 的名單 ∩ Z2 的前 20 名| ÷ AN1 當天的名單檔數；AN1 或 Z2 當天沒有名單的日子不計入平均。只列出、不判定；2017-04-28 當沖降稅前後的 `dt_ratio_60` 母體中位數：每個訊號日取母體中 `dt_ratio_60` 有值的中位數，T 在 2017-04-28 之前與之後（含）各取那些日子的中位數的中位數。窗口停在 T−2、往前 60 根，降稅後約 60 個交易日內的 T，窗口還含降稅前的日子。只列出、不判定；依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個訊號日數一次）與其中 `dt_ratio_60` 缺值的檔次，另列其他檔次（現存股）的缺值比例對照。只列出、不判定。`explore.json` 的 AN1 列有 `overlap_v1`、`overlap_y2`、`overlap_z2`、`turnover_median`、`names`、`invested`、`unsold_share`；每天的值在 `AN1/tables.json` 的 `days`，名次分位在 `turnover`，降稅前後的中位數在 `tax`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AN1：定義照摘要與索引頁，未讀全文；台股沒有直接證據：Han & Kumar 用的是美股的散戶（小額成交）占比，不是當沖，台股沒有找到以當沖比預測之後報酬的研究，以當沖比代理散戶投機是推論；只做多那一邊較弱：文獻的報酬差多半來自高占比那一端跑輸，只做多的低占比這一端是不是贏母體，文獻沒有分開的證據；小型股、低交易量與大型權值股的傾斜：當沖比低的可能是沒人關注、交易冷清的股票（和 Y2、U1、W1 有關），也可能是大型權值股（和 X5 有關）；母體 20 日均量 ≥ 1,000 張擋掉最冷的，看名單的成交金額名次分位；制度變化：2017-04-28 起當沖證交稅減半、之後延長，當沖比整體水準會跳，排序是同一天的橫斷面，看降稅前後的中位數；探索段約 3 年多，比前幾輪短；之後下市的上櫃股有列的比例較低（2016～2023 年 7 月 50%～65%，現存 73%～79%），照第 5 點缺值、不進名單；和 Z2 的關係：Han & Kumar 的解釋（散戶偏好彩券型股票）和 Z2 相近，統籌決定不算同一機制，看重疊比例。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`；AN1 全部在 2015-06-01 以後，都是 ±10%。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.424（t < 3.424 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 1 個、累計 81 個。
+- **探索**：`python tools/research/round30_research.py --db /research/stock.db --segment exploration --hypotheses AN1 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是 2016-07-01 起第 62 個交易日（以 panel 的交易日數，2016-07-01 算第 1 個），之前的 T 不買。
+- **驗證**：`python tools/research/round30_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1240`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一筆在 2020-01-02 開盤買。判「通過」的另跑已用段，寫在 `AN1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、排出每天的名單與 V1、Y2、Z2 的排序，只列共同的檔數、不算重疊比例）。缺值比例的分母是母體檔次；每個訊號日都數。
+  - AN1：依年一列：訊號日、母體檔次、有 `dt_ratio_60` 的檔次、四種缺值原因（不足 60 根、沒有列、`day_trade_shares` NULL、成交股數合計 ≤ 0）的檔次、缺值比例、單日最少有值檔數、是 0 的檔次、名單檔次與其中上市、上櫃的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次；另有每個訊號日一列（母體檔次、有值、四種缺值原因、缺值比例、母體的 `dt_ratio_60` 中位數、名單檔數與其中上市、上櫃、名單的成交金額名次分位中位數與 ≤ 0.2、> 0.8 的檔數、和 V1、Y2、Z2 共同的檔數與它們的名單檔數）。
+  - 另列：名單的成交金額名次分位（全段與依年的中位數、≤ 0.2 與 > 0.8 的檔次）；降稅前後的母體中位數；依年的訊號日、母體檔次、缺值的檔次、母體裡的下市、轉板股檔次與其中缺值的檔次、下市與轉板股的缺值比例、其他檔次的缺值比例；`day_trade_daily` 的列數、`trading_date` 和 `data_as_of` 不同的列數、同一檔同一天兩個 `source` 都有列的列數。
+  - 耗時：總耗時、載入耗時（另列 panel、`day_trade_daily`（含上面兩個列數的查詢）、標的狀態）、峰值記憶體、讀到的日線根數，以及排序與覆蓋耗時和特徵的計算時間（`dt_ratio_60`、`turnover_60`（名次分位）、`v1_order`、`y2_order`、`z2_order`（同一個 T 算 V1、Y2、Z2 的名單））。
+  - `trading_date` 和 `data_as_of` 不同的列數、同一檔同一天兩個 `source` 都有列的列數任一個不是 0，依年缺值比例有明顯斷點、某天 `dt_ratio_60` 有值的檔數不到 20，或名單在成交金額名次分位明顯集中在最小或最大的一段時，先在工具單提問、不跑探索段（#1235 決定 [7388834718](https://github.com/YiCheng0608/stock-lab/issues/1235#issuecomment-7388834718)；「任一個不是 0」是 #1240 決定 [7390980550](https://github.com/YiCheng0608/stock-lab/issues/1240#issuecomment-7390980550)）。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round30_research"`、`"round": 30`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AN1 的存活者偏差、本輪 1 個、累計 81 個、探索段與驗證段的門檻、引擎、AN1 的限制；驗證段另寫前瞻觀察的條件（t < 3.424（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t、對母體的超額與 t、絕對報酬與判定；總表下另列每天的名單檔數、和 V1、Y2、Z2 的重疊、名單的成交金額名次分位中位數、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1240`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AN1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每天的名單」（依年）、「和 V1 的重疊」「和 Y2 的重疊」「和 Z2 的重疊」、「成交金額名次分位」、「降稅前後的母體中位數」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的依年表）、`tables.json`（另有每天的 `days`）、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `dt_ratio_60`、窗口的 `day_trade_shares` 與 `volume` 合計、`turnover_share`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1240](https://github.com/YiCheng0608/stock-lab/issues/1240) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。每檔另存非停牌日線的累計和（每根約 32 位元組）與 Z2 的報酬陣列，比 AJ1 多一些記憶體。
+- 文件與程式用同一套說法：AN1 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round30_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round30_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round30_research` 的版本**：`round30_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AN1 的定義；表、`day_trade_shares`、`data_as_of`、`trading_date` 欄、兩個 `source`（`twse_twtb4u`、`tpex_intraday_stat`）、只讀標的自己市場的列、以 `data_as_of` 對日線、同一根兩列以上當作沒有列、分母是日線的成交股數；窗口（60 根、停在 T−2、這一檔自己的非停牌日線、停牌的根往前補）、合計對合計、缺值的四種原因與順序、成交股數合計 ≤ 0、0 是有值；小者先、兩市一起排序、金融業不排除、N 20、K 60、T+1 開盤買、`sha256("<T>:<instrument_id>")`、起日（2016-07-01 起第 62 個交易日）；帳戶與 `turnover_60`（`portfolio_research` 的版本，`explore_research` 的版本與雜湊、60 根與 `available`）；另列用的名次分位規則與 0.2、0.8（`round29_research` 的版本與雜湊）、降稅日 2017-04-28 與中位數的取法、V1、Y2、Z2 的定義（`round5_research`、`round7_research`、`round8_research` 的 `HYPOTHESES` 那一列、版本與雜湊）、重疊的比例（`round10_research` 的版本與雜湊）、`delisted`／`transferred`、缺值原因與名單的說法；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1240 | 第一版；沒有人用它對回補資料跑過 |
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
@@ -1904,6 +1949,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | AG2 | 24 | 沒有通過（探索段） | 2026-11-29 | −0.64 | [#1160 7252270830](https://github.com/YiCheng0608/stock-lab/issues/1160#issuecomment-7252270830) |
 | AH1 | 25 | 沒有通過（探索段） | 2026-11-29 | −2.11 | [#1162 7255765901](https://github.com/YiCheng0608/stock-lab/issues/1162#issuecomment-7255765901) |
 | AJ1 | 26 | 沒有通過（探索段） | 2026-12-04 | 0.98 | [#1216 7389655021](https://github.com/YiCheng0608/stock-lab/issues/1216#issuecomment-7389655021) |
+| AL1 | 28 | 沒有通過（探索段） | 2026-12-04 | 1.07 | [#1225 7391178790](https://github.com/YiCheng0608/stock-lab/issues/1225#issuecomment-7391178790) |
 | AL2 | 28 | 沒有通過（探索段） | 2026-12-04 | 1.38 | [#1218 7391560526](https://github.com/YiCheng0608/stock-lab/issues/1218#issuecomment-7391560526) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
