@@ -2882,14 +2882,16 @@ def premarket_ai(
 @router.get("/ai-list")
 def ai_list(
     date_: date | None = Query(default=None, alias="date"),
+    kind: Literal["short", "hold"] = "hold",
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """The AI list (#1146, inference, not verified): the champion of the current
-    prompt version of session ``date``, or the latest session; a day without a
-    done list shows the latest done one before it, with ``failure`` saying why
-    (#1142 1/4 Q1-5 A); ``status=missing`` without any.  Not an order
+    """The AI list (#1146, inference, not verified) of ``kind``: the short list
+    (``ai_short_v1``) or the hold list (default; #1232): the champion of session
+    ``date``, or the latest session of that list; a day without a done list
+    shows the latest done one before it, with ``failure`` saying why (#1142 1/4
+    Q1-5 A); ``status=missing`` without any.  Not an order
     (docs/spec/ai_list.md#顯示)."""
-    return ai_list_view(db, date_)
+    return ai_list_view(db, date_, kind=kind)
 
 
 def _news_symbol_filter(instrument: Instrument):

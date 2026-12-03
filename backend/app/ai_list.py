@@ -22,12 +22,17 @@ has today's 今日不適用 check (``ai_list_open_checks``, the evening's offici
 #1148) and its open tracking plan.
 
 The words below are the one wording of the page and the message
-(docs/UI_COPY_SPEC.md §10 AI 名單).  Only the champion of the hold list
-(``list_kind=hold``, #1230) is shown, of any prompt version: ``ai_list_v1``
-before the day ``ai_hold_v1`` went live and ``ai_hold_v1`` since.  The day
-the version changes has no gap: until the new version's row is done, the
-latest done ``ai_list_v1`` one is shown with its date (#1223 決定 7386772231
-Q1 A).  A day with done rows of both versions shows the running version's.
+(docs/UI_COPY_SPEC.md §10 AI 名單).  There are two lists (#1232, #1223 決定
+7386772231 Q11, Q12): ``kind=short`` (``ai_short_v1``, #1231) and
+``kind=hold``; each is read, and falls back to its own list before, on its
+own.  Only the champion is shown, of any prompt version of its kind: for the
+hold list ``ai_list_v1`` before the day ``ai_hold_v1`` went live and
+``ai_hold_v1`` since.  The day the version changes has no gap: until the new
+version's row is done, the latest done ``ai_list_v1`` one is shown with its
+date (#1223 決定 7386772231 Q1 A).  A day with done rows of both versions shows
+the running version's.  A pick that is in the other list as that list is shown
+too has ``also_in`` (「也在持有 #2」); a short list has its horizon
+(``checks_json.horizon_end``, 「短線到期 12/10」).
 """
 
 from __future__ import annotations
@@ -59,16 +64,21 @@ from .premarket_ai import REASON_TEXT as PREMARKET_REASON_TEXT
 
 CHAMPION = "champion"
 HOLD = "hold"
+SHORT = "short"
+KINDS = (SHORT, HOLD)
 DONE = "done"
 MISSING = "missing"
 TAIPEI = timezone(timedelta(hours=8))
 WEEKDAYS = "一二三四五六日"
 
-TITLE = "AI 名單"
+# Each list's title and its short name (#1223 Q11 A).
+TITLES = {SHORT: "AI 短線名單", HOLD: "AI 持有名單"}
+KIND_TEXT = {SHORT: "短線", HOLD: "持有"}
 MARK = "AI 推論，未經驗證"
+# The short list's line under its title (#1223 Q13 A).
+SHORT_NOTE = "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
 LEVELS_FAILED_TEXT = "價位未通過核對，未顯示"
 EMPTY_TEXT = "今天 AI 沒有列股票："
-MISSING_TEXT = "尚無 AI 名單（每個交易日 08:21 開盤前產出）"
 SETUP_TEXT = {
     "breakout": "突破",
     "pullback_support": "回檔到支撐",
@@ -109,6 +119,8 @@ REASON_TEXT = {
     },
     "schema": "名單格式不符",
     "not_in_pool": "名單含候選池以外的股票",
+    # ai_short_v1 (#1231): the day has no short pool, nothing was called.
+    "no_short_pool": "當天沒有短線池",
     "duplicate_pick": "名單有重複的股票",
     "rank_not_contiguous": "名次不連號",
     "empty_without_reason": "空名單沒有寫原因",
@@ -117,6 +129,8 @@ REASON_TEXT = {
     MISSING: "沒有產出紀錄",
 }
 OTHER_REASON = "其他原因"
+# A short list's pool is the short pool (docs/spec/ai_short.md 輸出與核對).
+SHORT_REASON_TEXT = {"not_in_pool": "名單含短線池以外的股票"}
 # The level fields a price may stand on (ai_list_reading.PRICE_FIELDS and
 # FACT_PRICE_FIELDS), as the page names them.
 FIELD_TEXT = {
@@ -155,8 +169,28 @@ def taipei_today(now: datetime | None = None) -> date:
     return moment.astimezone(TAIPEI).date()
 
 
-def reason_text(reason: str | None) -> str:
+def reason_text(reason: str | None, kind: str = HOLD) -> str:
+    if kind == SHORT and reason in SHORT_REASON_TEXT:
+        return SHORT_REASON_TEXT[reason]
     return REASON_TEXT.get(reason or "", OTHER_REASON)
+
+
+def missing_text(kind: str = HOLD) -> str:
+    """「尚無 AI 短線名單（每個交易日 08:21 開盤前產出）」."""
+
+    return f"尚無 {TITLES[kind]}（每個交易日 08:21 開盤前產出）"
+
+
+def also_text(kind: str, rank: int) -> str:
+    """「也在持有 #2」: the pick is rank RANK of the KIND list too."""
+
+    return f"也在{KIND_TEXT[kind]} #{rank}"
+
+
+def horizon_text(end: date) -> str:
+    """「短線到期 12/10」: the short list's 5th session (docs/spec/ai_short.md)."""
+
+    return f"短線到期 {short_day(end)}"
 
 
 def short_day(day: date) -> str:
@@ -169,7 +203,13 @@ def day_text(day: date) -> str:
     return f"{day:%Y/%m/%d}（{WEEKDAYS[day.weekday()]}）"
 
 
-def _champion_version() -> str:
+def _champion_version(kind: str = HOLD) -> str:
+    """The running prompt version of KIND's list."""
+
+    if kind == SHORT:
+        from worker.ai_short_reading import PROMPT_VERSION as SHORT_VERSION
+
+        return SHORT_VERSION
     from worker.ai_list_reading import PROMPT_VERSION
 
     return PROMPT_VERSION
@@ -185,10 +225,12 @@ def _rows(db: Session, kind: str):
     )
 
 
-def _running_first():
+def _running_first(kind: str = HOLD):
     """The running prompt version's rows before an older version's of a day."""
 
-    return case((AiListReading.prompt_version == _champion_version(), 0), else_=1)
+    return case(
+        (AiListReading.prompt_version == _champion_version(kind), 0), else_=1
+    )
 
 
 def latest_session(db: Session, kind: str = HOLD) -> date | None:
@@ -208,7 +250,7 @@ def day_reading(
     rows = _rows(db, kind).where(AiListReading.session_date == session_date)
     done = db.scalar(
         rows.where(AiListReading.status == DONE)
-        .order_by(_running_first(), AiListReading.sequence, AiListReading.id)
+        .order_by(_running_first(kind), AiListReading.sequence, AiListReading.id)
         .limit(1)
     )
     if done is not None:
@@ -232,7 +274,7 @@ def done_before(
         )
         .order_by(
             desc(AiListReading.session_date),
-            _running_first(),
+            _running_first(kind),
             AiListReading.sequence,
             AiListReading.id,
         )
@@ -240,11 +282,13 @@ def done_before(
     )
 
 
-def failure_text(failed_day: date, today: date, reason: str | None) -> str:
-    """「今天的 AI 名單沒有產出：呼叫逾時」 (another day: 「11/27 的 AI 名單…」)."""
+def failure_text(
+    failed_day: date, today: date, reason: str | None, kind: str = HOLD
+) -> str:
+    """「今天的 AI 持有名單沒有產出：呼叫逾時」 (another day: 「11/27 的 AI 持有名單…」)."""
 
     who = "今天" if failed_day == today else f"{short_day(failed_day)} "
-    return f"{who}的 AI 名單沒有產出：{reason_text(reason)}"
+    return f"{who}的 {TITLES[kind]}沒有產出：{reason_text(reason, kind)}"
 
 
 def method_text(setup: str, basis: list[str], confidence: str) -> str:
@@ -363,14 +407,66 @@ def open_plans_of(db: Session, pick_ids: list[int]) -> dict[int, int]:
     }
 
 
-def shown_reading(db: Session, day: date) -> AiListReading | None:
+def shown_reading(db: Session, day: date, kind: str = HOLD) -> AiListReading | None:
     """The done reading the page shows for DAY: the day's own, else the latest
     done one before it (as ``view`` with ``session_date=DAY``)."""
 
-    reading = day_reading(db, day)
+    reading = day_reading(db, day, kind)
     if reading is not None and reading.status == DONE:
         return reading
-    return done_before(db, day)
+    return done_before(db, day, kind)
+
+
+def _shown(
+    db: Session, kind: str, session_date: date | None, today: date
+) -> tuple[AiListReading | None, dict[str, Any] | None]:
+    """The done reading ``view`` shows for KIND (None without one) and the
+    failure of the day asked for (None when it has its own list)."""
+
+    day = session_date or latest_session(db, kind)
+    if day is None:
+        return None, None
+    reading = day_reading(db, day, kind)
+    if reading is not None and reading.status == DONE:
+        return reading, None
+    reason = reading.reason if reading is not None else MISSING
+    failure = {
+        "session_date": day.isoformat(),
+        "status": reading.status if reading is not None else MISSING,
+        "reason": reason,
+        "reason_text": reason_text(reason, kind),
+        "text": failure_text(day, today, reason, kind),
+    }
+    return done_before(db, day, kind), failure
+
+
+def _horizon_end(reading: AiListReading) -> date | None:
+    """A short list's last session (``checks_json.horizon_end``); None else."""
+
+    value = (reading.checks_json or {}).get("horizon_end")
+    try:
+        return date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def _other_ranks(
+    db: Session, kind: str, session_date: date | None, today: date
+) -> tuple[str, dict[str, int]]:
+    """The other list's kind and each symbol's rank in it, as its view shows it."""
+
+    other = HOLD if kind == SHORT else SHORT
+    reading, _failure = _shown(db, other, session_date, today)
+    if reading is None:
+        return other, {}
+    return other, {
+        symbol: rank
+        for symbol, rank in db.execute(
+            select(AiListPick.symbol, AiListPick.rank).where(
+                AiListPick.reading_id == reading.id
+            )
+        )
+    }
 
 
 def corporate_action_text(list_date: date) -> str:
@@ -404,8 +500,11 @@ def _pick(
     today: date,
     checks: dict[int, AiListOpenCheck],
     plans: dict[int, int],
+    other: tuple[str, dict[str, int]],
 ) -> dict[str, Any]:
     item = _input_item(payload, pick.symbol)
+    other_kind, other_ranks = other
+    other_rank = other_ranks.get(pick.symbol)
     facts = item.get("level_facts") or {}
     display = pick.display_levels_json
     until = pick.valid_until
@@ -460,14 +559,32 @@ def _pick(
         # Today's 今日不適用 check (the evening's official bar; null before it).
         "open_check": _open_check(checks.get(pick.id)) if display else None,
         "open_plan_id": plans.get(pick.id),
+        # In the other list as it is shown too (#1223 Q11 A): 「也在持有 #2」.
+        "also_in": {
+            "kind": other_kind,
+            "rank": other_rank,
+            "text": also_text(other_kind, other_rank),
+        }
+        if other_rank is not None
+        else None,
     }
 
 
-def _empty(version: str, today: date, failure: dict[str, Any] | None) -> dict[str, Any]:
+def _head(kind: str) -> dict[str, Any]:
+    return {
+        "kind": kind,
+        "title": TITLES[kind],
+        "mark": MARK,
+        "note": SHORT_NOTE if kind == SHORT else None,
+    }
+
+
+def _empty(
+    kind: str, version: str, today: date, failure: dict[str, Any] | None
+) -> dict[str, Any]:
     return {
         "status": MISSING,
-        "title": TITLE,
-        "mark": MARK,
+        **_head(kind),
         "today": today.isoformat(),
         "session_date": None,
         "list_date": None,
@@ -476,7 +593,9 @@ def _empty(version: str, today: date, failure: dict[str, Any] | None) -> dict[st
         "llm_model": None,
         "finished_at": None,
         "failure": failure,
-        "missing_text": MISSING_TEXT,
+        "missing_text": missing_text(kind),
+        "horizon_end": None,
+        "horizon_text": None,
         "market": None,
         "sectors": [],
         "picks": [],
@@ -488,31 +607,22 @@ def _empty(version: str, today: date, failure: dict[str, Any] | None) -> dict[st
 
 
 def view(
-    db: Session, session_date: date | None = None, today: date | None = None
+    db: Session,
+    session_date: date | None = None,
+    today: date | None = None,
+    kind: str = HOLD,
 ) -> dict[str, Any]:
-    """The AI list of SESSION_DATE (default the latest session with a row), or the
-    latest done one before it with ``failure`` (Q1-5 A); ``status=missing`` without
-    any done list."""
+    """KIND's AI list (``short`` or ``hold``) of SESSION_DATE (default the latest
+    session with a row of KIND), or the latest done one of KIND before it with
+    ``failure`` (Q1-5 A); ``status=missing`` without any done list of KIND."""
 
-    version = _champion_version()
+    if kind not in KINDS:
+        raise ValueError(f"unknown list kind: {kind}")
+    version = _champion_version(kind)
     today = today or taipei_today()
-    day = session_date or latest_session(db)
-    if day is None:
-        return _empty(version, today, None)
-    reading = day_reading(db, day)
-    failure = None
-    if reading is None or reading.status != DONE:
-        reason = reading.reason if reading is not None else MISSING
-        failure = {
-            "session_date": day.isoformat(),
-            "status": reading.status if reading is not None else MISSING,
-            "reason": reason,
-            "reason_text": reason_text(reason),
-            "text": failure_text(day, today, reason),
-        }
-        reading = done_before(db, day)
-        if reading is None:
-            return _empty(version, today, failure)
+    reading, failure = _shown(db, kind, session_date, today)
+    if reading is None:
+        return _empty(kind, version, today, failure)
     payload = reading.input_json or {}
     output = reading.output_json or {}
     news = _news_index(payload)
@@ -545,13 +655,14 @@ def view(
         )
     }
     plans = open_plans_of(db, ids)
+    other = _other_ranks(db, kind, session_date, today)
+    horizon = _horizon_end(reading) if kind == SHORT else None
     basis = list(
         reading.market_method_json or market.get("method", {}).get("basis") or []
     )
     return {
         "status": DONE,
-        "title": TITLE,
-        "mark": MARK,
+        **_head(kind),
         "today": today.isoformat(),
         "session_date": reading.session_date.isoformat(),
         "list_date": reading.list_date.isoformat(),
@@ -564,6 +675,8 @@ def view(
         "finished_at": _utc(reading.finished_at),
         "failure": failure,
         "missing_text": None,
+        "horizon_end": horizon.isoformat() if horizon else None,
+        "horizon_text": horizon_text(horizon) if horizon else None,
         "market": {
             "stance": market.get("stance"),
             "stance_text": STANCE_TEXT.get(market.get("stance"), ""),
@@ -598,6 +711,7 @@ def view(
                 today,
                 checks,
                 plans,
+                other,
             )
             for pick in picks
         ],

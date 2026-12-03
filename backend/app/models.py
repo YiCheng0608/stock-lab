@@ -2589,7 +2589,9 @@ class AiListReading(Base):
     model_alias: Mapped[str] = mapped_column(String(40))
     # The model the CLI reported (``modelUsage``); null when no call answered.
     llm_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    # morning / evening / interim, as premarket_ai_readings.
+    # morning / evening / interim, as premarket_ai_readings; none for a short
+    # list (ai_short_v1, #1231) of a day without a short pool (failed
+    # no_short_pool, never done).
     pool_phase: Mapped[str] = mapped_column(String(20))
     # UTC-naive: D 08:15 Taipei.
     cutoff_at: Mapped[datetime] = mapped_column(DateTime)

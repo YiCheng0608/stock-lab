@@ -173,6 +173,7 @@ def _reading(
     version=PROMPT_VERSION,
     kind="hold",
     minute=22,
+    checks=None,
 ):
     at = datetime(day.year, day.month, day.day, 0, minute)
     reading = AiListReading(
@@ -197,7 +198,7 @@ def _reading(
         market_method_json=["tx_night", "taiex", "news", "us"]
         if status == "done"
         else None,
-        checks_json={},
+        checks_json=checks or {},
         attempts=1,
         attempts_json=[],
         duration_ms=40000,
@@ -503,6 +504,169 @@ def test_only_the_hold_list_is_shown(db):
     assert ai_list.shown_reading(db, MONDAY) is None
 
 
+# --- two lists: short and hold (#1232, #1223 決定 7386772231 Q11) -----------------
+
+SHORT_V1 = "ai_short_v1"
+HORIZON = {"horizon_end": "2026-09-11", "theme_over_limit": []}
+
+
+def _short(db, day=MONDAY, status="done", **kwargs):
+    return _reading(
+        db, day=day, status=status, version=SHORT_V1, kind="short", **kwargs
+    )
+
+
+def test_each_list_has_its_own_title_version_and_short_marks(db):
+    """AC-1: kind=short and kind=hold read their own rows; the short list has its
+    line under the title and its horizon (checks_json.horizon_end)."""
+
+    _short(db, checks=HORIZON)
+    _reading(db)
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert short["status"] == hold["status"] == "done"
+    assert (short["kind"], short["title"], short["prompt_version"]) == (
+        "short",
+        "AI 短線名單",
+        SHORT_V1,
+    )
+    assert short["note"] == (
+        "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
+    )
+    assert short["mark"] == hold["mark"] == "AI 推論，未經驗證"
+    assert short["horizon_end"] == "2026-09-11"
+    assert short["horizon_text"] == "短線到期 09/11"
+    assert (hold["kind"], hold["title"], hold["prompt_version"]) == (
+        "hold",
+        "AI 持有名單",
+        PROMPT_VERSION,
+    )
+    assert hold["note"] is None and hold["horizon_text"] is None
+    # The default is the hold list (the API's callers before #1232).
+    assert ai_list.view(db, today=MONDAY)["kind"] == "hold"
+
+
+def test_each_list_falls_back_to_its_own_list_before(db):
+    """AC-1: the short list failed today (no short pool, pool_phase none) and shows
+    Friday's short list with why; the hold list has its own and no failure."""
+
+    _short(db, day=FRIDAY, list_date=THURSDAY, checks={"horizon_end": "2026-09-10"})
+    row = _short(db, status="failed", reason="no_short_pool")
+    row.pool_phase = "none"
+    db.commit()
+    _reading(db)
+    short = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="short")
+    assert short["status"] == "done" and short["session_date"] == "2026-09-04"
+    assert short["is_today"] is False and short["pool_phase"] == "morning"
+    assert short["horizon_text"] == "短線到期 09/10"
+    assert short["failure"] == {
+        "session_date": "2026-09-07",
+        "status": "failed",
+        "reason": "no_short_pool",
+        "reason_text": "當天沒有短線池",
+        "text": "今天的 AI 短線名單沒有產出：當天沒有短線池",
+    }
+    hold = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07" and hold["failure"] is None
+    # And the other way round: the hold list failed, the short list is today's.
+    _reading(db, day=TUESDAY, list_date=MONDAY, status="rejected", reason="schema")
+    _short(db, day=TUESDAY, list_date=MONDAY, checks=HORIZON)
+    hold = ai_list.view(db, today=TUESDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07"
+    assert hold["failure"]["text"] == "今天的 AI 持有名單沒有產出：名單格式不符"
+    short = ai_list.view(db, today=TUESDAY, kind="short")
+    assert short["session_date"] == "2026-09-08" and short["failure"] is None
+
+
+def test_each_list_is_missing_on_its_own(db):
+    """AC-1: no short row at all is missing with its own sentence; the hold list
+    is shown."""
+
+    _reading(db)
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert short["status"] == "missing" and short["kind"] == "short"
+    assert short["title"] == "AI 短線名單" and short["failure"] is None
+    assert short["missing_text"] == "尚無 AI 短線名單（每個交易日 08:21 開盤前產出）"
+    assert short["picks"] == [] and short["horizon_text"] is None
+    assert ai_list.view(db, today=MONDAY, kind="hold")["status"] == "done"
+    # A failed short row only: missing with its failure; not_in_pool is the short pool.
+    _short(db, status="rejected", reason="not_in_pool")
+    short = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="short")
+    assert short["status"] == "missing"
+    assert short["failure"]["text"] == (
+        "今天的 AI 短線名單沒有產出：名單含短線池以外的股票"
+    )
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["missing_text"] is None
+    # A hold list without any row is missing as well.
+    db.query(AiListPick).delete()
+    db.query(AiListReading).filter_by(list_kind="hold").delete()
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["status"] == "missing"
+    assert hold["missing_text"] == "尚無 AI 持有名單（每個交易日 08:21 開盤前產出）"
+
+
+def test_a_pick_in_both_lists_is_marked_with_its_rank_in_the_other(db):
+    """AC-1 (#1223 Q11 A): 「也在持有 #n」 and 「也在短線 #n」, against the other list
+    as its view shows it (here the hold list falls back to Friday's)."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[
+            {"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY},
+            {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK},
+        ],
+    )
+    _reading(
+        db,
+        day=FRIDAY,
+        list_date=THURSDAY,
+        picks=[
+            {"rank": 1, "symbol": "9999", "name": "範例", "display": None},
+            {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK},
+        ],
+    )
+    _reading(db, status="failed", reason="timeout")
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert [p["also_in"] for p in short["picks"]] == [
+        None,
+        {"kind": "hold", "rank": 2, "text": "也在持有 #2"},
+    ]
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-04"
+    assert [p["also_in"] for p in hold["picks"]] == [
+        None,
+        {"kind": "short", "rank": 2, "text": "也在短線 #2"},
+    ]
+    # Without the other list there is no mark.
+    db.query(AiListPick).filter_by(list_kind="short").delete()
+    db.query(AiListReading).filter_by(list_kind="short").delete()
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert all(p["also_in"] is None for p in hold["picks"])
+
+
+def test_the_short_and_hold_words_have_no_order_wording():
+    texts = [
+        ai_list.SHORT_NOTE,
+        *ai_list.TITLES.values(),
+        *ai_list.SHORT_REASON_TEXT.values(),
+        ai_list.missing_text("short"),
+        ai_list.missing_text("hold"),
+        ai_list.also_text("hold", 2),
+        ai_list.horizon_text(MONDAY),
+        ai_list.failure_text(MONDAY, MONDAY, "no_short_pool", "short"),
+    ]
+    assert directive_words(texts) == []
+
+
+def test_an_unknown_kind_is_refused(db):
+    with pytest.raises(ValueError):
+        ai_list.view(db, today=MONDAY, kind="swing")
+
+
 # --- the day ai_hold_v1 goes live: no gap (#1230 AC-2, #1223 決定 7386772231 Q1 A) ------
 
 
@@ -599,6 +763,20 @@ def test_the_api_gives_the_latest_or_a_dates_list(client, db):
     friday = client.get("/api/ai-list", params={"date": "2026-09-04"}).json()
     assert friday["session_date"] == "2026-09-04" and friday["failure"] is None
     assert friday["picks"][2]["levels_text"] == "價位未通過核對，未顯示"
+
+
+def test_the_api_gives_each_kind(client, db):
+    """AC-1 (#1232): ``kind=short|hold``; the default is hold; another is 422."""
+
+    _short(db, checks=HORIZON)
+    _reading(db, day=FRIDAY, list_date=THURSDAY)
+    short = client.get("/api/ai-list", params={"kind": "short"}).json()
+    assert short["kind"] == "short" and short["session_date"] == "2026-09-07"
+    assert short["horizon_text"] == "短線到期 09/11"
+    hold = client.get("/api/ai-list", params={"kind": "hold"}).json()
+    assert hold["kind"] == "hold" and hold["session_date"] == "2026-09-04"
+    assert client.get("/api/ai-list").json()["kind"] == "hold"
+    assert client.get("/api/ai-list", params={"kind": "swing"}).status_code == 422
 
 
 # --- the Telegram text and card --------------------------------------------------------
