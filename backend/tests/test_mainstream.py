@@ -483,11 +483,12 @@ def test_a_failed_list_leaves_the_today_list_the_run_and_the_exit_code(
     assert result["status"] == "success"
     assert DAILY_EXIT_CODES[result["status"]] == 0
     assert result["candidates"] == steps.results["candidates"]
-    assert steps.calls[-7:] == [
+    assert steps.calls[-8:] == [
         "action_tiers",
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",

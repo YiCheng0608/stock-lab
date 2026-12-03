@@ -677,6 +677,58 @@ def test_the_pool_summary_carries_the_runs_own_version(db, world, version):
     assert shot.payload["pool"]["version"] == version
 
 
+def test_a_short_pool_run_of_the_day_leaves_the_input_unchanged(db, world, evening):
+    """#1229 AC-2: short_pool_v1 shares the pool tables; the input (and the AI
+    list's, which is built by premarket_input) reads the candidate pool only."""
+
+    pool_run(
+        db,
+        "morning",
+        [(world.busy, True, ["morning_news"])],
+        computed=tpe(D, 8, 20, 30),
+        base=evening,
+    )
+    before = snapshot(db)
+    # Computed after the candidate pool's runs, naming other stocks.
+    short = pool_run(
+        db,
+        "evening",
+        [(world.watched, True, ["volume_up"]), (world.listed[0], True, ["breakout20"])],
+        computed=tpe(L, 21, 55),
+        version="short_pool_v1",
+    )
+    pool_run(
+        db,
+        "morning",
+        [(world.watched, True, ["morning_news"])],
+        computed=tpe(D, 8, 20, 40),
+        base=short,
+        version="short_pool_v1",
+    )
+    after = snapshot(db)
+    assert after.pool_phase == before.pool_phase == "morning"
+    assert after.payload == before.payload
+    assert [s.pool_item_id for s in after.stocks] == [
+        s.pool_item_id for s in before.stocks
+    ]
+
+
+def test_a_day_with_only_a_short_pool_run_reads_the_stand_in_pool(db, world):
+    """#1229 AC-2: a short_pool_v1 evening is not the candidate pool's evening."""
+
+    before = snapshot(db)
+    pool_run(
+        db,
+        "evening",
+        [(world.watched, True, ["volume_up"])],
+        computed=tpe(L, 21, 55),
+        version="short_pool_v1",
+    )
+    after = snapshot(db)
+    assert after.pool_phase == before.pool_phase == "interim"
+    assert after.payload == before.payload
+
+
 @pytest.mark.parametrize("morning_at", [None, tpe(D, 8, 22)])
 def test_without_the_morning_round_by_then_the_pool_is_the_evening_round(
     db, world, evening, morning_at

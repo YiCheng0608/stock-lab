@@ -268,7 +268,7 @@ def test_the_real_daily_step_runs_last_and_never_fails_the_run(
         assert step.status == "failed" and "fixture check crash" in step.error
         assert "warning: ai_list_open_check_v1 2026-09-04 failed: RuntimeError" in err
     else:
-        assert (step.status, step.records, step.sequence) == ("success", 0, 20)
+        assert (step.status, step.records, step.sequence) == ("success", 0, 21)
 
 
 def test_the_cli_checks_a_day_and_a_dry_run_writes_nothing(

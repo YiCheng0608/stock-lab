@@ -754,7 +754,7 @@ def test_the_real_daily_step_never_fails_the_run(daily_db, monkeypatch, capsys, 
         assert step.status == "failed" and "fixture score crash" in step.error
         assert "warning: premarket_score_v1 2026-09-04 failed: RuntimeError" in err
     else:
-        assert (step.status, step.records, step.sequence) == ("success", 0, 18)
+        assert (step.status, step.records, step.sequence) == ("success", 0, 19)
         assert "premarket_score_v1" not in err
 
 
