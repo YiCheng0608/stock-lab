@@ -1742,6 +1742,24 @@ FORMER_OWNER_PAGE = {
     "kind, facts, columns, outcome",
     [
         ("cr", FORMER_OWNER, FORMER_OWNER_PAGE, "listed"),
+        # With non-controlling interests (the shape of 9925's 2017Q1).
+        (
+            "cr",
+            (
+                ("ifrs:ProfitLoss", "Y", "29330000"),
+                (
+                    "ifrs:ProfitLossAttributableToNoncontrollingInterests",
+                    "Y",
+                    "4902000",
+                ),
+            ),
+            FORMER_OWNER_PAGE
+            | {
+                "淨利（淨損）歸屬於共同控制下前手權益": "24,428",
+                "淨利（淨損）歸屬於非控制權益": "4,902",
+            },
+            "listed",
+        ),
         # The other name of the page's columns.
         (
             "cr",
@@ -1781,6 +1799,7 @@ FORMER_OWNER_PAGE = {
     ],
     ids=[
         "all three hold",
+        "with non-controlling interests",
         "the other column names",
         "no former owner number",
         "the archive has the parent line",
@@ -1825,8 +1844,9 @@ def test_a_parent_tagged_as_the_former_owner_is_listed_not_compared(
         return
     assert quarter["income_parent_former_owner"] == 1
     assert result["totals"]["income_parent_former_owner"] == 1
+    former = next(value for key, value in columns.items() if "前手權益" in key)
     assert quarter["parent_former_owner_rows"] == [
-        ["mops_t163sb04", "2330", "29,330", "--", "29,368"]
+        ["mops_t163sb04", "2330", "29,330", "--", former]
     ]
     # NULL, never the former owner's number; the group counts it missing.
     assert row.net_income_parent_ytd is None
