@@ -519,10 +519,10 @@ def test_am1_ranks_only_the_positive_high_first_with_the_listed_counts(monkeypat
         "2016-07-21", "2016-06", "2016-07-20",
     )  # fmt: skip
     counts = {k: event[k] for k in ("members", "valued", "positive", "zero",
-                                    "rows", "manager", "issued", "issued_null",
+                                    "negative", "rows", "manager", "issued", "issued_null",
                                     "issued_low")}  # fmt: skip
     assert counts == {"members": 12, "valued": 6, "positive": 5, "zero": 1,
-                      "rows": 3, "manager": 1, "issued": 2, "issued_null": 1,
+                      "negative": 0, "rows": 3, "manager": 1, "issued": 2, "issued_null": 1,
                       "issued_low": 1}  # fmt: skip
     assert (event["names"], event["twse"], event["tpex"]) == (5, 3, 2)
     assert (event["delisted"], event["delisted_missing"]) == (2, 2)
@@ -764,6 +764,7 @@ DIVIDEND = 9  # a stock dividend on 2016-07-15: still valued (unlike AL2)
 NULL_PCT = 11  # director_held_pct NULL
 ZERO_MANAGER = 13  # manager_held 0
 NULL_ISSUED = 15  # shares_issued NULL
+FINANCIAL = 23  # a financial company (instruments.industry): not left out
 NO_OTC = date(2017, 3, 1)  # otc's file not made (not_published)
 EMPTY_RUN = date(2018, 1, 1)  # sii's run success, no row
 LATE = date(2017, 8, 1)  # sii's file made 2017-10-25: 2017-09 is not later
@@ -851,7 +852,8 @@ def build(path_: Path) -> Path:
             insert(Instrument),
             [
                 {"id": i, "exchange": exchange_of(i), "symbol": f"S{i}", "name": f"N{i}",
-                 "instrument_type": "stock", "status": status.get(i, "active")}
+                 "instrument_type": "stock", "status": status.get(i, "active"),
+                 "industry": "金融保險業" if i == FINANCIAL else None}
                 for i in ids
             ]
             + [{"id": INDEX_ID, "exchange": "TWSE", "symbol": "TAIEX", "name": "加權指數",
@@ -1131,6 +1133,14 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     # high first; the missing (3, 5, 7, 15) and 0 (13) never listed
     assert on[:3] == ["S27", "S26", "S25"]
     assert len(on) == 20
+    # 第 6 點: financials not left out (23 is 金融保險業)
+    con = sqlite3.connect(db)
+    industry = con.execute(
+        "select industry from instruments where id = ?", (FINANCIAL,)
+    )
+    assert industry.fetchone() == ("金融保險業",)
+    con.close()
+    assert f"S{FINANCIAL}" in on
     assert not {f"S{i}" for i in (NO_ROW, NULL_MANAGER, ZERO_ISSUED, NULL_ISSUED,
                                   ZERO_MANAGER)} & set(on)  # fmt: skip
     # July: 9 has a stock dividend that month and is still listed (第 5 點)
@@ -1306,11 +1316,11 @@ def test_coverage_only_computes_no_return(copied, tmp_path):
     assert (jun["members"], jun["valued"]) == (27, 23)
     assert (jun["rows"], jun["manager"], jun["issued"]) == (1, 1, 2)
     assert (jun["issued_null"], jun["issued_low"]) == (1, 1)
-    assert (jun["positive"], jun["zero"]) == (22, 1)
+    assert (jun["positive"], jun["zero"], jun["negative"]) == (22, 1, 0)
     assert jun["names"] == 20 and jun["twse"] + jun["tpex"] == 20
     assert jun["turnover_valued"] == 20 and 0 < jun["turnover_median"] <= 1
-    # AM2 (40 − i, 11 NULL last): 1..22 less 11 → 1, 2, 4..10, 12..22 with 3,
-    # 5, 7 by their pct too; AM1 is 27..8 less 13, 15 and those missing
+    # AM2 (40 − i, 11 NULL last, 3 no row): {1, 2, 4..10, 12..22}; AM1:
+    # {27..16, 14, 12, 11, 10, 9, 8, 6, 4}; 14 in both
     assert (jun["am2_names"], jun["am2_common"]) == (20, 14)
     jul = next(e for e in events if e["month"] == "2016-07")
     assert jul["positive"] == 22  # the stock dividend in July: still valued

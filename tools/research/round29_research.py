@@ -635,6 +635,9 @@ def plan_events(ctx: Context, name: str, first: int, last: int, keep_rows=True) 
             "valued": reasons[None],
             "positive": len(listed),
             "zero": sum(1 for _i, got, _t in rows if got.value == 0),
+            "negative": sum(
+                1 for _i, got, _t in rows if got.value is not None and got.value < 0
+            ),
             **{key: reasons[key] for key in COVERAGE_KEYS[name]},
             "issued_null": nulls["issued_null"],
             "issued_low": nulls["issued_low"],
@@ -907,7 +910,7 @@ def coverage_lines(name: str, coverage: dict[str, Any]) -> list[str]:
     """Each event day, its counts, the list's turnover rank and AM2."""
 
     head = ["事件日", "m", "上市 `data_as_of`", "上櫃 `data_as_of`", "母體檔次",
-            "有 `mgr_own`", "> 0", "＝ 0", "沒有列", "`manager_held` NULL",
+            "有 `mgr_own`", "> 0", "＝ 0", "< 0", "沒有列", "`manager_held` NULL",
             "`shares_issued` NULL 或 ≤ 0", "（發行總額 NULL）", "（發行總額 ≤ 0）",
             "缺值比例", "名單檔數", "上市", "上櫃", "成交金額名次分位中位數",
             "（名次分位 ≤ 0.2）", "和 AM2 共同的檔數", "母體裡的下市、轉板股",
@@ -921,7 +924,7 @@ def coverage_lines(name: str, coverage: dict[str, Any]) -> list[str]:
             missing = e["members"] - e["valued"]
             cells = [e["signal_date"], e["month"], e["as_of_sii"], e["as_of_otc"],
                      *(f"{e[k]:,}" for k in ("members", "valued", "positive", "zero",
-                                             "rows", "manager", "issued",
+                                             "negative", "rows", "manager", "issued",
                                              "issued_null", "issued_low")),
                      _share(missing, e["members"]),
                      *(f"{e[k]:,}" for k in ("names", "twse", "tpex")),
@@ -1274,7 +1277,8 @@ def overview_markdown(report: dict[str, Any], sha256: str) -> str:
         "日數是有淨值的交易日",
         *(f"- {name} 的限制：{text}" for name, text in LIMITS.items()),
         f"- 副本：最新交易日 {report['copy']['latest']}，alembic `{report['copy']['alembic']}`",
-        f"- 讀取的資料到 {report['read_until']}（之後的列不讀）",
+        f"- 讀取的資料到 {report['read_until']}（之後的列不讀；段末之後才產生的月報只讀列數與 "
+        "`data_as_of`，只用來判那個月沒有事件日）",
         f"- 耗時 {report.get('elapsed_seconds', 0):.0f} 秒，峰值記憶體 "
         f"{lib.num(report.get('peak_memory_gb'), 2)} GB",
         f"- 重現：`{report['command']}`",
@@ -1520,7 +1524,9 @@ def run_exploration(
     command: str = "",
     progress: Callable[[str], None] = lambda text: None,
 ) -> dict[str, Any]:
-    """``names`` on the exploration segment; nothing after its end read."""
+    """``names`` on the exploration segment; nothing after its end read but
+    the ``data_as_of`` and counts of a month whose file was made after it
+    (``load``: only that month has no event day)."""
 
     started = time.monotonic()
     out.mkdir(parents=True, exist_ok=True)
