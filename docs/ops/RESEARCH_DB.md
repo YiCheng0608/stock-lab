@@ -842,6 +842,12 @@ docker run -d --name t1100-write -v stock-lab-research:/data -e STOCK_DATA_DIR=/
   - `fetch`：26,386 個目標加重問 57 個，共 26,443 個請求，間隔中位數 6.0 秒。11-27 18:10 起跑，11-30 12:18 跑完，跨 66 小時；扣掉不發的時段實際發送 44 小時。失敗只有零星的 HTTP 502 與沒有回應（57 個，沒有連續 3 次），第一次結果是 `partial`，再跑一次 `fetch` 只重問這些頁，6 分鐘補齊。
   - `write`：0 個請求，26,406 個目標、151,111 列 38 分鐘；`--dry-run` 不寫，1 分 46 秒。
   - `coverage` 11 秒。
+- **補寫的實測**（[#1175](https://github.com/YiCheng0608/stock-lab/issues/1175)，2026-12-03，image `v1.2.93`，[AC-2 回報](https://github.com/YiCheng0608/stock-lab/issues/1175#issuecomment-7373488791)）：
+  - 先把 `targets.json` 備份到 `evidence/1175/`，重跑 `plan`；沒存頁的正好是上次 `write` 的 20 個 `not_fetched`。
+  - `fetch` 送出 21 個請求、2 分 15 秒：1 個 HTTP 502，再跑一次只重問那頁。已存的 26,386 頁照 sha256 與現行判定沿用，不重抓。
+  - `write` 11 分鐘：`inserted` 2,246、`unchanged` 151,111。`--dry-run` 和 `write` 都用 `evidence/1175/accept-names.json`（#1100 的 10 筆加 2867）。
+  - `rows` 是「標的 × 列」的寫入次數，等於 `inserted`＋`updated`＋`unchanged`；轉板前的季兩邊都寫，這些列算兩次。`unassigned_rows`、`old_kind_rows` 仍按頁上的列各算一次。
+  - 對研究 DB 唯讀跑 `PRAGMA integrity_check` 約 50 分鐘。
 - **記憶體**：`fetch` 只放一頁在記憶體；`write` 逐頁讀、每 200 個目標 commit 一次，實測峰值 150 MiB（`docker stats` 每 20 秒取樣）。
 
 ## 外資持股（#1121）
