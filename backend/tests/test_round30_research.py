@@ -487,6 +487,40 @@ def test_each_missing_reason(volumes, states, k, reason):
     assert (got.value, got.reason) == (None, reason)
 
 
+def test_two_rows_on_one_bar_and_a_row_without_a_bar(tmp_path):
+    """DUPLICATE_RULE: two rows of the item's source on one bar (their
+    data_as_of the same day) make that bar have no row; a row whose
+    data_as_of has no bar of the item is not read (``no_bar``)."""
+
+    days = weekdays(date(2017, 1, 2), 64)
+    own = [day for at, day in enumerate(days) if at != 40]  # no bar on day 40
+    item = series_of([100.0] * 63, dates=own)
+    item.position = {day: k for k, day in enumerate(own)}
+    db = tmp_path / "dt.db"
+    con = sqlite3.connect(db)
+    con.execute(
+        "create table day_trade_daily (instrument_id integer, trading_date text, "
+        "day_trade_shares integer, source text, data_as_of text)"
+    )
+    rows = [(1, day.isoformat(), 10, "twse_twtb4u", day.isoformat()) for day in days]
+    # a second row on own[10]'s bar: a trading_date no other row has (the
+    # table's unique key), the same data_as_of
+    rows.append((1, (days[-1] + timedelta(days=30)).isoformat(), 10,
+                 "twse_twtb4u", own[10].isoformat()))  # fmt: skip
+    con.executemany("insert into day_trade_daily values (?, ?, ?, ?, ?)", rows)
+    con.commit()
+    con.close()
+    panel = lib.Panel(own, {1: item}, {}, {}, {1: ("TWSE", "1101", "N1")})
+    trades, skipped = tool.load_day_trades(db, panel, days[-1])
+    assert dict(skipped) == {"no_bar": 1, "duplicate": 1}
+    found = trades[1]
+    assert found.state[10] == tool.NO_ROW and found.shares[10] == 0.0
+    assert found.state[9] == found.state[11] == tool.VALUED
+    assert sum(1 for state in found.state if state == tool.VALUED) == 62
+    # the bar of the two rows is in T's window (bar 62, T−2 bar 60, back to 1)
+    assert on(item, found, 62).reason == "no_row"
+
+
 def test_no_row_at_all_is_missing():
     assert on(series_of([100.0] * 62), None, 61).reason == "no_row"
 
