@@ -617,7 +617,8 @@ def test_each_list_is_missing_on_its_own(db):
 
 def test_a_pick_in_both_lists_is_marked_with_its_rank_in_the_other(db):
     """AC-1 (#1223 Q11 A): 「也在持有 #n」 and 「也在短線 #n」, against the other list
-    as its view shows it (here the hold list falls back to Friday's)."""
+    as its view shows it (here the hold list falls back to Friday's), with that list's
+    date when it is not this one's (review 7395347741 3: as 今日名單 #n)."""
 
     _short(
         db,
@@ -640,20 +641,108 @@ def test_a_pick_in_both_lists_is_marked_with_its_rank_in_the_other(db):
     short = ai_list.view(db, today=MONDAY, kind="short")
     assert [p["also_in"] for p in short["picks"]] == [
         None,
-        {"kind": "hold", "rank": 2, "text": "也在持有 #2"},
+        {
+            "kind": "hold",
+            "rank": 2,
+            "session_date": "2026-09-04",
+            "text": "也在持有 #2（09/04）",
+        },
     ]
     hold = ai_list.view(db, today=MONDAY, kind="hold")
     assert hold["session_date"] == "2026-09-04"
     assert [p["also_in"] for p in hold["picks"]] == [
         None,
-        {"kind": "short", "rank": 2, "text": "也在短線 #2"},
+        {
+            "kind": "short",
+            "rank": 2,
+            "session_date": "2026-09-07",
+            "text": "也在短線 #2（09/07）",
+        },
     ]
+    # Both of the same day: no date.
+    _reading(
+        db,
+        sequence=2,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert [p["also_in"] for p in short["picks"]] == [
+        {"kind": "hold", "rank": 1, "session_date": None, "text": "也在持有 #1"},
+        None,
+    ]
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07"
+    assert [p["also_in"]["text"] for p in hold["picks"]] == ["也在短線 #1"]
+    db.query(AiListPick).filter_by(session_date=MONDAY, list_kind="hold").delete()
+    db.query(AiListReading).filter_by(
+        session_date=MONDAY, list_kind="hold", status="done"
+    ).delete()
+    db.commit()
     # Without the other list there is no mark.
     db.query(AiListPick).filter_by(list_kind="short").delete()
     db.query(AiListReading).filter_by(list_kind="short").delete()
     db.commit()
     hold = ai_list.view(db, today=MONDAY, kind="hold")
     assert all(p["also_in"] is None for p in hold["picks"])
+
+
+def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch, caplog):
+    """Review 7395347741 1-2: the short list raising on its read does not make the hold
+    list (the page's tab, the second message) unreadable: it is done without badges,
+    and the failure is logged."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    _reading(
+        db,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    shown = ai_list._shown
+
+    def broken(db, kind, session_date, today):
+        if kind == "short":
+            raise RuntimeError("bad row")
+        return shown(db, kind, session_date, today)
+
+    monkeypatch.setattr(ai_list, "_shown", broken)
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["status"] == "done"
+    assert [p["symbol"] for p in hold["picks"]] == ["1477"]
+    assert hold["picks"][0]["also_in"] is None
+    assert "other list unreadable kind=short error=RuntimeError" in caplog.text
+
+
+def test_a_code_on_the_other_exchange_is_not_marked(db):
+    """Review 7395347741 suggestion 1: the lists are matched by instrument, so the same
+    code of another exchange (a stock that moved board) is not 「也在…」."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    _reading(
+        db,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    other = Instrument(
+        exchange="TPEx",
+        symbol="1477",
+        name="聚陽",
+        instrument_type="stock",
+        status="delisted",
+    )
+    db.add(other)
+    db.flush()
+    db.query(AiListPick).filter_by(list_kind="short").update(
+        {"instrument_id": other.id}
+    )
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["picks"][0]["also_in"] is None
 
 
 def test_the_short_and_hold_words_have_no_order_wording():

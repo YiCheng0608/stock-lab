@@ -82,10 +82,12 @@ tried once more (``_post``), for the album, the photo and the text alike; anothe
 not (a 400
 ``can't parse entities`` is ``parse_error``). A failure is ``failed`` with exit 1, which the
 watchdog reports (``notify_failed``; ``notify_missing`` when the day has no end line;
-``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints the
-caption and the text and sends nothing; ``--image-out <path>`` draws the pictures there too
-(one page to the path; more as ``<stem>-1.png``… beside it, or ``card-1.png``… in a
-directory), with each page's size.
+``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints each
+message's caption and text (after a ``message kind=<kind>`` line when there are two) and
+sends nothing; ``--image-out <path>`` draws the pictures there too, each message's apart
+(#1232): ``<stem>-short.png`` and ``<stem>-hold.png`` beside the path for one page each,
+``<stem>-short-1.png``… for more, or ``card-short-1.png``… and ``card-hold-1.png``… in a
+directory; with each page's size.
 
 The time (``TIME_LIMIT_MINUTES``): the run's budget is shared by the messages in order,
 each with a deadline that leaves the messages after it ``MESSAGE_RESERVE_SECONDS`` (one
@@ -94,7 +96,7 @@ past the message's deadline is not started (``no_time``: no picture, or the atte
 reason).
 
 Not through ``worker.job`` (#728 decision 6881879639): the run only reads the database and
-sends one message, so it needs neither the memory threshold nor the git check, and it runs
+sends its messages, so it needs neither the memory threshold nor the git check, and it runs
 in maintenance mode too.
 
 Only the standard library at the top: serve imports the log reading here
@@ -1194,8 +1196,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--image-out",
         help=(
-            "只配 --dry-run：把圖片卡片畫成 PNG（不送）；一頁寫到這個路徑，多頁寫成"
-            "旁邊的 <檔名>-1.png…，給目錄時寫成目錄裡的 card-1.png…"
+            "只配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；一頁寫成這個路徑旁邊的"
+            " <檔名>-short.png、<檔名>-hold.png，多頁寫成 <檔名>-short-1.png…；"
+            "給目錄時寫成目錄裡的 card-short-1.png…、card-hold-1.png…"
         ),
     )
 

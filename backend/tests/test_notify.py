@@ -1406,6 +1406,73 @@ def test_a_run_with_one_list_unreadable_sends_both(two_lists, monkeypatch):
     assert "--- result status=sent kinds=short,hold" in log
 
 
+def test_a_run_with_the_short_list_raising_inside_the_hold_view_sends_the_hold_list(
+    two_lists, monkeypatch
+):
+    """Review 7395347741 1-2: the hold list's view reads the short list for its badges;
+    the short list raising there leaves the hold message whole (no badge), not
+    「AI 持有名單無法讀取」."""
+
+    import app.ai_list
+
+    shown = app.ai_list._shown
+
+    def short_broken(db, kind, session_date, today):
+        if kind == "short":
+            raise KeyError("output_json of another shape")
+        return shown(db, kind, session_date, today)
+
+    monkeypatch.setattr(app.ai_list, "_shown", short_broken)
+    two_lists.telegram()
+    assert _send(two_lists) == 0
+    log = _log(two_lists)
+    assert "--- ai_list unreadable kind=short error=KeyError" in log
+    assert "--- ai_list unreadable kind=hold" not in log
+    assert "AI 持有名單無法讀取" not in log
+    assert TITLE in log
+    assert "--- result status=sent kinds=short,hold" in log
+
+
+def test_image_out_names_each_lists_pages(tmp_path):
+    """Review 7395347741 1-1: with two messages each list's pages are apart."""
+
+    target = tmp_path / "card.png"
+    assert notify.image_paths(target, 1, "short") == [tmp_path / "card-short.png"]
+    assert notify.image_paths(target, 2, "hold") == [
+        tmp_path / "card-hold-1.png",
+        tmp_path / "card-hold-2.png",
+    ]
+    assert notify.image_paths(tmp_path, 2, "short") == [
+        tmp_path / "card-short-1.png",
+        tmp_path / "card-short-2.png",
+    ]
+
+
+@pytest.mark.parametrize("pages", [1, 2])
+def test_the_dry_run_of_two_lists_writes_each_lists_pages(
+    two_lists, tmp_path, capsys, pages
+):
+    """The documented call (SETUP step 6): `--image-out /tmp/card.png` with both lists."""
+
+    two_lists.telegram()
+    two_lists.pages(pages)
+    target = tmp_path / "card.png"
+    argv = ("--dry-run", "--date", MONDAY.isoformat(), "--image-out", str(target))
+    assert notify.run(_args(*argv)) == 0
+    out = capsys.readouterr().out
+    assert out.index("message kind=short") < out.index("message kind=hold")
+    for kind in ("short", "hold"):
+        names = (
+            [f"card-{kind}.png"]
+            if pages == 1
+            else [f"card-{kind}-{n}.png" for n in range(1, pages + 1)]
+        )
+        for number, name in enumerate(names):
+            assert (tmp_path / name).read_bytes() == PAGE_PNGS[number]
+            assert f"image={tmp_path / name}" in out
+    assert not target.exists()
+
+
 def test_the_two_messages_share_the_five_minutes():
     """AC-3: each message's deadline leaves the later ones a drawing and a text
     attempt; the run's budget is inside serve's limit."""

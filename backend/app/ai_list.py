@@ -31,12 +31,15 @@ hold list ``ai_list_v1`` before the day ``ai_hold_v1`` went live and
 version's row is done, the latest done ``ai_list_v1`` one is shown with its
 date (#1223 決定 7386772231 Q1 A).  A day with done rows of both versions shows
 the running version's.  A pick that is in the other list as that list is shown
-too has ``also_in`` (「也在持有 #2」); a short list has its horizon
+too has ``also_in`` (「也在持有 #2」, with the other list's date when it is not this
+list's: 「也在持有 #2（11/26）」); the other list that cannot be read only leaves the
+badges out (logged), this list is shown all the same. A short list has its horizon
 (``checks_json.horizon_end``, 「短線到期 12/10」).
 """
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -61,6 +64,8 @@ from .premarket_ai import (
     input_gaps,
 )
 from .premarket_ai import REASON_TEXT as PREMARKET_REASON_TEXT
+
+LOGGER = logging.getLogger(__name__)
 
 CHAMPION = "champion"
 HOLD = "hold"
@@ -181,10 +186,12 @@ def missing_text(kind: str = HOLD) -> str:
     return f"尚無 {TITLES[kind]}（每個交易日 08:21 開盤前產出）"
 
 
-def also_text(kind: str, rank: int) -> str:
-    """「也在持有 #2」: the pick is rank RANK of the KIND list too."""
+def also_text(kind: str, rank: int, day: date | None = None) -> str:
+    """「也在持有 #2」: the pick is rank RANK of the KIND list too; 「也在持有 #2（11/26）」
+    when that list is of another day DAY than this one (as 今日名單 #n, UI_COPY_SPEC §10)."""
 
-    return f"也在{KIND_TEXT[kind]} #{rank}"
+    text = f"也在{KIND_TEXT[kind]} #{rank}"
+    return f"{text}（{short_day(day)}）" if day else text
 
 
 def horizon_text(end: date) -> str:
@@ -449,22 +456,35 @@ def _horizon_end(reading: AiListReading) -> date | None:
 
 
 def _other_ranks(
-    db: Session, kind: str, session_date: date | None, today: date
-) -> tuple[str, dict[str, int]]:
-    """The other list's kind and each symbol's rank in it, as its view shows it."""
+    db: Session, kind: str, session_date: date | None, today: date, shown: date
+) -> tuple[str, date | None, dict[int, int]]:
+    """The other list's kind, its date when it is not SHOWN (this list's session date),
+    and each instrument's rank in it, as its view shows it (by instrument: a code can be
+    on both exchanges).  The other list that cannot be read is no badge, not this list
+    failing too (#1232 review 7395347741): logged, and empty."""
 
     other = HOLD if kind == SHORT else SHORT
-    reading, _failure = _shown(db, other, session_date, today)
-    if reading is None:
-        return other, {}
-    return other, {
-        symbol: rank
-        for symbol, rank in db.execute(
-            select(AiListPick.symbol, AiListPick.rank).where(
-                AiListPick.reading_id == reading.id
+    try:
+        reading, _failure = _shown(db, other, session_date, today)
+        if reading is None:
+            return other, None, {}
+        ranks = {
+            instrument_id: rank
+            for instrument_id, rank in db.execute(
+                select(AiListPick.instrument_id, AiListPick.rank).where(
+                    AiListPick.reading_id == reading.id
+                )
             )
+        }
+    except Exception as error:  # noqa: BLE001 - any failure of the other list
+        LOGGER.warning(
+            "ai_list other list unreadable kind=%s error=%s",
+            other,
+            type(error).__name__,
         )
-    }
+        return other, None, {}
+    day = reading.session_date if reading.session_date != shown else None
+    return other, day, ranks
 
 
 def corporate_action_text(list_date: date) -> str:
@@ -498,11 +518,11 @@ def _pick(
     today: date,
     checks: dict[int, AiListOpenCheck],
     plans: dict[int, int],
-    other: tuple[str, dict[str, int]],
+    other: tuple[str, date | None, dict[int, int]],
 ) -> dict[str, Any]:
     item = _input_item(payload, pick.symbol)
-    other_kind, other_ranks = other
-    other_rank = other_ranks.get(pick.symbol)
+    other_kind, other_day, other_ranks = other
+    other_rank = other_ranks.get(pick.instrument_id)
     facts = item.get("level_facts") or {}
     display = pick.display_levels_json
     until = pick.valid_until
@@ -561,7 +581,8 @@ def _pick(
         "also_in": {
             "kind": other_kind,
             "rank": other_rank,
-            "text": also_text(other_kind, other_rank),
+            "session_date": other_day.isoformat() if other_day else None,
+            "text": also_text(other_kind, other_rank, other_day),
         }
         if other_rank is not None
         else None,
@@ -653,7 +674,7 @@ def view(
         )
     }
     plans = open_plans_of(db, ids)
-    other = _other_ranks(db, kind, session_date, today)
+    other = _other_ranks(db, kind, session_date, today, reading.session_date)
     horizon = _horizon_end(reading) if kind == SHORT else None
     basis = list(
         reading.market_method_json or market.get("method", {}).get("basis") or []

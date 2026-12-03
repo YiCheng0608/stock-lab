@@ -110,8 +110,9 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **哪一天**：給 `date`（交易日 D；Telegram 給當天）就是那天，不給時是有紀錄的最新一天。那天有 `done` 就是它（[重跑](#紀錄)：同一天第一個 `done`）。
 - **沒有自己的名單**（那天 `failed`／`rejected`，或那天沒有任何列；1/4 Q1-5 A）：改顯示那天以前最新的 `done` 名單，`failure` 寫那天的狀態、原因與失敗句；一份 `done` 都沒有時 `status=missing`（仍帶 `failure`）。單檔的價位核對不過不走這裡（見下面每檔的 `levels`）。
 - **換版那天不空窗**（#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q1 A 的條件）：部署當天 `ai_hold_v1` 還沒有 `done` 時，照上一條沿用之前最新的 `done`，也就是 `ai_list_v1` 那份，並標它的名單日期。同一天兩版都有 `done` 時顯示現行版本（`PROMPT_VERSION`）的；之前最新的一份也是同一天先看現行版本。盤中通知與開盤後檢查讀的 `shown_reading` 照同一套規則。
-- **兩份互標**：一檔也在另一份（照另一份用同一個 `date` 會顯示的那份，含沿用上一份）時，`also_in` 是 `{kind, rank, text}`，`text` 是「也在持有 #n」或「也在短線 #n」；不在是 null。
+- **兩份互標**：一檔（同一個 `instrument_id`，不只比代號）也在另一份（照另一份用同一個 `date` 會顯示的那份，含沿用上一份）時，`also_in` 是 `{kind, rank, session_date, text}`，`text` 是「也在持有 #n」或「也在短線 #n」；另一份的名單日和這份不同時 `session_date` 是那一天、`text` 接「（MM/DD）」（同主流名單的「今日名單 #n」），相同時 `session_date` 是 null；不在是 null。讀另一份出錯時這份照常顯示、不標 badge，記一行 log（`ai_list other list unreadable kind=… error=…`）。
 - **短線的到期**：短線那份的 `horizon_end` 讀判讀列的 `checks_json.horizon_end`（[ai_short 紀錄](ai_short.md#紀錄)，不另算），`horizon_text` 是「短線到期 {MM/DD}」；持有兩者都是 null。
+- **短線還沒有的**：今日不適用（`ai_list_open_check`）、盤中通知（`intraday`）與開盤前檢查讀的 `shown_reading` 預設持有，所以短線那份的 `open_check` 是 null、沒有盤中通知；頁面在短線分頁不放「加入追蹤」。三項由 [#1234](https://github.com/YiCheng0608/stock-lab/issues/1234) 補上。
 - **`pool_phase`**：照那一列的值；短線那天沒有短線池時存 `none`，但那種列一定是 `failed`（`no_short_pool`），不會被顯示，`failure.reason_text` 是「當天沒有短線池」。
 - **今天**：`today` 是台北的今天；`is_today` 是名單的 `session_date` 等於今天，不是時頁面加「{MM/DD} 的名單」badge。
 
@@ -142,7 +143,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `entry_condition`、`exit_conditions`、`reasons` | AI 的進場條件（有價位才有）、出場條件與理由（`{text, refs}`，`refs` 的寫法同 premarket_v1） |
 | `level_refs` | 有價位時每個價位的基準：「進場下緣 233.00＝20 日高點（11/26） ＋0.5 倍 ATR」 |
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
-| `also_in` | 也在另一份時 `{kind, rank, text}`（「也在持有 #2」），見上 |
+| `also_in` | 也在另一份時 `{kind, rank, session_date, text}`（「也在持有 #2」、別天的「也在持有 #2（11/26）」），見上 |
 | `open_check` | 有價位時今天（`today`）的[開盤後檢查](#開盤後檢查)那一列：`check_date`、`status`、`applicable`、`reason`、`conditions`、`source`（日 K 的來源）與 `text`（不適用時「今日不適用（開盤在停損以下）」，原因對照 `app.ai_list.OPEN_CHECK_TEXT`）；當天還沒判是 null |
 
 - **頁面**：AI 名單卡的標題列右側是「短線／持有」分頁籤（熱門族群卡的同一個 `Tabs`），網址 `?list=hold` 是持有、其他（含 `?list=short`）是短線，預設短線。`?list=` 也是頁面的名單分頁（`mainstream`／`h2`／`x4`），`short`／`hold` 不是其中之一，所以頁面停在「今日名單」分頁、由 AI 名單卡讀它；切到別的名單分頁再切回來是預設的短線。文案見 UI_COPY_SPEC §10。

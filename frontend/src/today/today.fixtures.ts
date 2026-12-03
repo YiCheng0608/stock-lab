@@ -108,7 +108,7 @@ export function aiShortDone(overrides: Partial<AiListResponse> = {}): AiListResp
     kind: 'short', title: 'AI 短線名單', note: '短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示', prompt_version: 'ai_short_v1',
     horizon_end: '2026-12-03', horizon_text: '短線到期 12/03',
     picks: [
-      aiPick(1, { also_in: { kind: 'hold', rank: 1, text: '也在持有 #1' } }),
+      aiPick(1, { also_in: { kind: 'hold', rank: 1, session_date: null, text: '也在持有 #1' } }),
       aiPick(2, { symbol: '3017', name: '奇鋐', levels_status: 'fail', levels: null, levels_text: '價位未通過核對，未顯示', risk_reward: null, entry_condition: null, level_refs: [] }),
     ],
     ...overrides,

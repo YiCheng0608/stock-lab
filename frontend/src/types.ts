@@ -1956,8 +1956,9 @@ export type AiListPick = {
 }
 // The two AI lists (#1232): short (ai_short_v1) and hold.
 export type AiListKind = 'short' | 'hold'
-// The pick is in the other list too, as that list is shown: 「也在持有 #2」 (#1223 Q11 A).
-export type AiListAlsoIn = { kind: AiListKind; rank: number; text: string }
+// The pick is in the other list too, as that list is shown: 「也在持有 #2」 (#1223 Q11 A);
+// session_date is that list's day when it is not this one's, 「也在持有 #2（11/26）」.
+export type AiListAlsoIn = { kind: AiListKind; rank: number; session_date: string | null; text: string }
 export type AiListFailure = { session_date: string; status: string; reason: string | null; reason_text: string; text: string }
 export type AiListResponse = {
   status: 'done' | 'missing' | string

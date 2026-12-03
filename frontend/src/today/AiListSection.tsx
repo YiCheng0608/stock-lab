@@ -70,7 +70,7 @@ function Levels({ pick }: { pick: AiListPick }) {
 
 type RowChart = { open: boolean; onToggle: () => void; content: ReactNode }
 
-function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPick; selected: boolean; onSelect?: () => void; chart?: RowChart; horizon?: string | null }) {
+function PickRow({ pick, selected, onSelect, chart, horizon, track = true }: { pick: AiListPick; selected: boolean; onSelect?: () => void; chart?: RowChart; horizon?: string | null; track?: boolean }) {
   const chartId = `ai-list-chart-${pick.rank}`
   return (
     <li className={cx('ai-list-row', selected && 'ai-list-row-selected')} data-ai-rank={pick.rank} data-levels={pick.levels ? 'shown' : 'hidden'}>
@@ -92,7 +92,8 @@ function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPic
       {pick.corporate_action_text && <p className="ai-list-corporate">{pick.corporate_action_text}</p>}
       <Reasons reasons={pick.reasons} />
       {/* 加入追蹤 (Issue 1148): only a pick whose levels passed and are still valid; the plan keeps them (UI_COPY_SPEC §12). */}
-      {aiCanTrack(pick) && <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />}
+      {/* The short list has no 加入追蹤 until #1234 (review 7395347741 建議 3). */}
+      {track && aiCanTrack(pick) && <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />}
       {/* The conditions and the levels' basis folded (PR #1153 review 3: two picks on the first screen at 1280×800). */}
       {((pick.levels && pick.entry_condition) || pick.exit_conditions.length > 0 || pick.level_refs.length > 0) && (
         <details className="ai-list-more">
@@ -118,7 +119,7 @@ function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPic
 
 // wide: from 1280px the picked stock's K-line card is beside the list (the first until another rank is pressed);
 // below that a rank opens the card under its row, none at first (no chart mounts, no /bars is fetched).
-export function AiPickList({ picks, renderChart, wide = false, initialChartRank = null, horizon = null }: { picks: AiListPick[]; renderChart?: (pick: AiListPick) => ReactNode; wide?: boolean; initialChartRank?: number | null; horizon?: string | null }) {
+export function AiPickList({ picks, renderChart, wide = false, initialChartRank = null, horizon = null, track = true }: { picks: AiListPick[]; renderChart?: (pick: AiListPick) => ReactNode; wide?: boolean; initialChartRank?: number | null; horizon?: string | null; track?: boolean }) {
   const [picked, setPicked] = useState<number | null>(null)
   const [chartRank, setChartRank] = useState<number | null>(initialChartRank)
   const lastWide = useRef(wide)
@@ -133,7 +134,7 @@ export function AiPickList({ picks, renderChart, wide = false, initialChartRank 
   const list = (
     <ol className="ai-list-picks">
       {picks.map((pick) => (
-        <PickRow key={pick.symbol} pick={pick} horizon={horizon} selected={terminal && pick === selected} onSelect={terminal ? () => setPicked(pick.rank) : undefined}
+        <PickRow key={pick.symbol} pick={pick} horizon={horizon} track={track} selected={terminal && pick === selected} onSelect={terminal ? () => setPicked(pick.rank) : undefined}
           chart={renderChart && !wide ? { open: chartRank === pick.rank, onToggle: () => setChartRank((current) => nextChartRank(current, pick.rank)), content: chartRank === pick.rank ? renderChart(pick) : null } : undefined} />
       ))}
     </ol>
@@ -185,7 +186,7 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
               )}
               {data.picks.length === 0
                 ? <p className="ai-list-empty">{data.empty_text}</p>
-                : <AiPickList picks={data.picks} renderChart={renderChart} wide={wide} initialChartRank={initialChartRank} horizon={kind === 'short' ? data.horizon_text : null} />}
+                : <AiPickList picks={data.picks} renderChart={renderChart} wide={wide} initialChartRank={initialChartRank} horizon={kind === 'short' ? data.horizon_text : null} track={kind !== 'short'} />}
               {data.data_gaps.length > 0 && <p className="small-note ai-list-gaps">{AI_LIST_GAPS}：{data.data_gaps.join('；')}</p>}
               {data.input_gaps.length > 0 && <p className="small-note ai-list-gaps">{AI_LIST_INPUT_GAPS}：{data.input_gaps.join('；')}</p>}
             </>
