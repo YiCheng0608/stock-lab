@@ -26,7 +26,7 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   target 1 < target 2, and the reward to risk the program computes at least
   MIN_RISK_REWARD (Q2-4 A).
 - **Kept without a rejection** in ``checks_json``: prices in a pick's texts that
-  are none of its numbers (``price_mentions``), reasons over 120 characters,
+  are none of its numbers nor its rounded display prices (``price_mentions``), reasons over 120 characters,
   sector ids not in the input.
 - **Rows**: ``ai_list_readings`` gets one row per run; a done one also gets an
   ``ai_list_picks`` row per pick.  Both only added (``store``).
@@ -554,10 +554,15 @@ def _numbers(value: Any) -> set[float]:
 
 
 def unknown_prices(
-    pick: dict[str, Any], item: dict[str, Any] | None, payload: dict[str, Any]
+    pick: dict[str, Any],
+    item: dict[str, Any] | None,
+    payload: dict[str, Any],
+    display: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """The price wordings of a pick's texts that are none of its input or level
-    numbers (recorded only, #1142 2/4: e.g. 「折台股約2300元」)."""
+    numbers (recorded only, #1142 2/4: e.g. 「折台股約2300元」).  DISPLAY is the
+    level check's ``display``: the prices rounded to the tick are known too
+    (#1202: answer 250.75, shown and written as 250.5)."""
 
     if item is None:
         return []
@@ -567,6 +572,12 @@ def unknown_prices(
         | _numbers(item.get("strategy_levels"))
         | _numbers(pick["levels"])
     )
+    if display:
+        entry = display.get("entry") or {}
+        known |= _numbers(
+            [entry.get("low"), entry.get("high")]
+            + [display.get(key) for key in ("stop", "target_1", "target_2")]
+        )
     titles = {
         news["id"]: news.get("title") or ""
         for news in list(payload.get("market_news", [])) + list(item.get("news", []))
@@ -682,7 +693,12 @@ def check(output: Any, payload: dict[str, Any]) -> Checked:
     checks["price_mentions"] = [
         mention
         for pick in picks
-        for mention in unknown_prices(pick, items.get(pick["symbol"]), payload)
+        for mention in unknown_prices(
+            pick,
+            items.get(pick["symbol"]),
+            payload,
+            checks["picks"][pick["symbol"]].get("display"),
+        )
     ]
     return Checked(None, "", checks)
 
