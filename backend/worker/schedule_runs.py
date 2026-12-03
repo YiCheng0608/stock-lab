@@ -5,7 +5,7 @@ Every ``worker.cli daily`` invocation writes one ``schedule_runs`` row and one
 analyze -> evaluate -> candidates -> indicators -> mainstream -> h2_list ->
 theme_heat -> period_backfill -> x4_list -> plan_tracking -> strategy_levels ->
 action_tiers -> candidate_notes -> theme_discovery -> candidate_pool ->
-premarket_score).  catchup first collects recent official sessions that
+short_pool -> premarket_score).  catchup first collects recent official sessions that
 have no successful collect yet (the machine was off, or every
 trigger of that day failed); its outcome never blocks the target date.
 analyze, evaluate and candidates run only after a
@@ -98,6 +98,7 @@ DAILY_STEPS = (
     "candidate_notes",
     "theme_discovery",
     "candidate_pool",
+    "short_pool",
     "premarket_score",
     "ai_list_score",
     "ai_list_open_check",
@@ -119,6 +120,7 @@ STEP_REQUIRES = {
     "candidate_notes": ("candidates",),
     "theme_discovery": (),
     "candidate_pool": (),
+    "short_pool": (),
     "premarket_score": (),
     "ai_list_score": (),
     "ai_list_open_check": (),
@@ -138,6 +140,8 @@ STEP_REQUIRES = {
 # nothing else in the run reads; worker.cli theme-discovery --date redoes them.
 # The candidate pool (#1020): the pre-open AI's input, which nothing in the run
 # reads; worker.cli candidate-pool --date writes a missing evening.
+# The short pool (#1229): the short list's input, the same; worker.cli
+# short-pool --date writes a missing evening.
 # The pre-market AI scores (#1043): nothing in the run reads them; the next
 # daily writes every horizon still due, and worker.cli premarket-score does too.
 # The AI list scores (#1147): the same, with worker.cli ai-list-score.
@@ -149,6 +153,7 @@ NON_BLOCKING_STEPS = frozenset(
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -204,6 +209,7 @@ H2_LIST_MODULE = "worker.h2_list"
 H2_LIST_FUNCTION = "run_h2_list"
 CANDIDATE_POOL_MODULE = "worker.candidate_pool"
 CANDIDATE_POOL_FUNCTION = "run_candidate_pool"
+SHORT_POOL_FUNCTION = "run_short_pool"
 PREMARKET_SCORE_MODULE = "worker.premarket_score"
 PREMARKET_SCORE_FUNCTION = "run_premarket_score"
 AI_LIST_SCORE_MODULE = "worker.ai_list_score"
@@ -335,6 +341,11 @@ def _theme_discovery_step(target: date) -> dict[str, Any]:
 def _candidate_pool_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(CANDIDATE_POOL_MODULE)
     return getattr(module, CANDIDATE_POOL_FUNCTION)(target)
+
+
+def _short_pool_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(CANDIDATE_POOL_MODULE)
+    return getattr(module, SHORT_POOL_FUNCTION)(target)
 
 
 def _premarket_score_step(target: date) -> dict[str, Any]:
@@ -955,15 +966,18 @@ def run_daily_job(
         # The clusters and theme candidates (#1018): on the bars alone; last,
         # so its LLM calls never delay the notes.
         ("theme_discovery", 16, lambda: _theme_discovery_step(target)),
-        # The candidate pool (#1020): last, as it reads the day's clusters,
-        # heat, lists and today list; the morning run is preopen's.
+        # The candidate pool (#1020): after theme_discovery, as it reads the
+        # day's clusters, heat, lists and today list; the morning run is preopen's.
         ("candidate_pool", 17, lambda: _candidate_pool_step(target)),
+        # The short pool (#1229): after the candidate pool, on the day's heat,
+        # bars and chips; the morning run is preopen's.
+        ("short_pool", 18, lambda: _short_pool_step(target)),
         # The pre-market AI scores (#1043): after the pool, on the day's bars alone.
-        ("premarket_score", 18, lambda: _premarket_score_step(target)),
+        ("premarket_score", 19, lambda: _premarket_score_step(target)),
         # The AI list scores (#1147): after premarket_score, on the day's bars alone.
-        ("ai_list_score", 19, lambda: _ai_list_score_step(target)),
+        ("ai_list_score", 20, lambda: _ai_list_score_step(target)),
         # The AI list open checks (#1148): on the day's bars alone.
-        ("ai_list_open_check", 20, lambda: _ai_list_open_check_step(target)),
+        ("ai_list_open_check", 21, lambda: _ai_list_open_check_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

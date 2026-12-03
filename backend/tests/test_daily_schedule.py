@@ -91,6 +91,8 @@ class Steps:
             "theme_discovery": {"status": "success", "records": 2},
             # Issue #1020; the real step has its own tests (test_candidate_pool).
             "candidate_pool": {"status": "success", "records": 40},
+            # Issue #1229; the real step has its own tests (test_short_pool).
+            "short_pool": {"status": "success", "records": 60},
             # Issue #1043; the real step has its own tests (test_premarket_score).
             "premarket_score": {"status": "success", "records": 7},
             # Issue #1147; the real step has its own tests (test_ai_list_score).
@@ -150,6 +152,7 @@ class Steps:
         monkeypatch.setattr(
             schedule_runs, "_candidate_pool_step", make("candidate_pool")
         )
+        monkeypatch.setattr(schedule_runs, "_short_pool_step", make("short_pool"))
         monkeypatch.setattr(
             schedule_runs, "_premarket_score_step", make("premarket_score")
         )
@@ -214,6 +217,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -241,6 +245,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "candidate_notes": ("success", 3),
         "theme_discovery": ("success", 2),
         "candidate_pool": ("success", 40),
+        "short_pool": ("success", 60),
         "premarket_score": ("success", 7),
         "ai_list_score": ("success", 4),
         "ai_list_open_check": ("success", 3),
@@ -271,6 +276,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -320,6 +326,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "candidate_notes": "skipped",
         "theme_discovery": "skipped",
         "candidate_pool": "skipped",
+        "short_pool": "skipped",
         "premarket_score": "skipped",
         "ai_list_score": "skipped",
         "ai_list_open_check": "skipped",
@@ -347,6 +354,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -388,6 +396,7 @@ def test_step_exception_is_recorded_and_dependent_steps_are_skipped(
         "plan_tracking",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -443,6 +452,7 @@ def test_failed_evaluate_still_runs_candidates_and_indicators(database, monkeypa
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -475,6 +485,7 @@ def test_failed_candidates_fail_the_run_without_blocking_indicators(
         "action_tiers",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -521,10 +532,11 @@ def test_candidate_note_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, candidate_notes=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-6:] == [
+    assert steps.calls[-7:] == [
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -673,13 +685,14 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
     steps = Steps(monkeypatch, plan_tracking=RuntimeError("fixture plan crash"))
     result = pipeline.run_daily(DAY)
     assert result["status"] == "failed"
-    assert steps.calls[-9:] == [
+    assert steps.calls[-10:] == [
         "plan_tracking",
         "strategy_levels",
         "action_tiers",
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -699,12 +712,13 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
             "candidate_notes",
             "theme_discovery",
             "candidate_pool",
+            "short_pool",
             "premarket_score",
             "ai_list_score",
             "ai_list_open_check",
             "period_backfill",
         )
-    ] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 10]
+    ] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 10]
 
 
 @pytest.mark.parametrize(
@@ -722,12 +736,13 @@ def test_strategy_level_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, strategy_levels=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-8:] == [
+    assert steps.calls[-9:] == [
         "strategy_levels",
         "action_tiers",
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -756,11 +771,12 @@ def test_action_tier_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, action_tiers=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-7:] == [
+    assert steps.calls[-8:] == [
         "action_tiers",
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -985,6 +1001,7 @@ def test_list_schedule_runs_reports_steps(database, monkeypatch):
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -1493,6 +1510,7 @@ def test_running_row_whose_process_is_gone_is_abandoned_at_once(database, monkey
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -1895,6 +1913,7 @@ def test_daily_collects_missed_sessions_oldest_first_then_the_target(
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
@@ -2358,7 +2377,7 @@ def test_a_daily_run_and_its_steps_are_stamped_with_the_clock(
     rows, by_run = runs(database)
     assert (rows[0].started_at, rows[0].finished_at) == (first, first)
     logged = by_run[rows[0].id]
-    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 21
+    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 22
     assert {(step.started_at, step.finished_at) for step in logged.values()} == {
         (first, first)
     }

@@ -842,8 +842,9 @@ def test_the_daily_writes_the_evening_last(factory, monkeypatch):
     assert result["candidate_pool"]["status"] == "success"
     # The real step is not a recorded fake: it runs between theme_discovery and
     # premarket_score (#1043), ai_list_score (#1147) and ai_list_open_check (#1148).
-    assert steps.calls[-4:] == [
+    assert steps.calls[-5:] == [
         "theme_discovery",
+        "short_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
