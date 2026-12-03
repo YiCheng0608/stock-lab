@@ -686,7 +686,7 @@ def test_a_pick_in_both_lists_is_marked_with_its_rank_in_the_other(db):
     assert all(p["also_in"] is None for p in hold["picks"])
 
 
-def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch, caplog):
+def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch):
     """Review 7395347741 1-2: the short list raising on its read does not make the hold
     list (the page's tab, the second message) unreadable: it is done without badges,
     and the failure is logged."""
@@ -708,11 +708,16 @@ def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch, c
         return shown(db, kind, session_date, today)
 
     monkeypatch.setattr(ai_list, "_shown", broken)
+    # The logger itself, not caplog: other tests of the suite reconfigure logging.
+    logged = []
+    monkeypatch.setattr(
+        ai_list.LOGGER, "warning", lambda message, *args: logged.append(message % args)
+    )
     hold = ai_list.view(db, today=MONDAY, kind="hold")
     assert hold["status"] == "done"
     assert [p["symbol"] for p in hold["picks"]] == ["1477"]
     assert hold["picks"][0]["also_in"] is None
-    assert "other list unreadable kind=short error=RuntimeError" in caplog.text
+    assert logged == ["ai_list other list unreadable kind=short error=RuntimeError"]
 
 
 def test_a_code_on_the_other_exchange_is_not_marked(db):
