@@ -1618,7 +1618,7 @@ def test_the_migration_goes_down_and_up_again(tmp_path):
 
 # --- #1058: no price in the reasons of a stock without rule levels (3a) ------------------
 
-# (text, the price wordings) — the same examples T30 runs (test_verify_checks, AC-4).
+# (text, the price wordings); #1202's price words and 量比 are in test_price_mentions.
 PRICE_EXAMPLES = [
     ("根據籌碼，推論收盤 85.30 附近有撐。", ["85.30"]),
     ("推論 85 元附近有賣壓。", ["85 元"]),
@@ -1714,7 +1714,7 @@ def test_a_quoted_title_counts_only_when_a_reason_cites_that_news(db, world):
     output["market"]["reasons"][0]["refs"] = ["tx:night"]
     found = premarket_reading.check(output, payload).checks["prices_without_levels"]
     assert len(found) == 3
-    # Cited by any reason (the market's here): the same set as T30's cited titles.
+    # Cited by any reason (the market's here).
     output["market"]["reasons"][0]["refs"] = [f"news:{item['id']}"]
     found = premarket_reading.check(output, payload).checks["prices_without_levels"]
     assert found == []
