@@ -556,12 +556,12 @@ def test_the_interim_pool_is_capped_and_named(db, world, monkeypatch):
     assert shot.payload["pool"]["today_list_count"] == 2
 
 
-def pool_run(db, phase, items, *, computed, base=None):
-    """A candidate_pool_v1 run of L: ITEMS are (instrument, selected, sources)."""
+def pool_run(db, phase, items, *, computed, base=None, version="candidate_pool_v1"):
+    """A candidate pool run of L: ITEMS are (instrument, selected, sources)."""
 
     run = CandidatePoolRun(
         trading_date=L,
-        version="candidate_pool_v1",
+        version=version,
         phase=phase,
         status="computed",
         cap=40 if phase == "evening" else 10,
@@ -659,6 +659,22 @@ def test_the_pool_is_evening_and_morning_once_the_morning_round_is_written(
     stored = {row.symbol: row for row in db.scalars(select(PremarketAiStock))}
     assert stored["3711"].pool_item_id == item_ids[world.busy.id]
     assert stored["3711"].pool_sources_json[0]["source"] == "morning_news"
+
+
+@pytest.mark.parametrize("version", ["candidate_pool_v1", "candidate_pool_v2"])
+def test_the_pool_summary_carries_the_runs_own_version(db, world, version):
+    """#1222: a day stored as v1 is read as v1, not as the running version."""
+
+    pool_run(
+        db,
+        "evening",
+        [(world.listed[1], True, ["rule_signal"])],
+        computed=tpe(L, 21, 50),
+        version=version,
+    )
+    shot = snapshot(db)
+    assert shot.pool_phase == "evening"
+    assert shot.payload["pool"]["version"] == version
 
 
 @pytest.mark.parametrize("morning_at", [None, tpe(D, 8, 22)])

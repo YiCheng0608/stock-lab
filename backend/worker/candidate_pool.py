@@ -46,7 +46,8 @@ def _result(run: Any, written: bool, day: date, phase: str) -> dict[str, Any]:
         "status": "success",
         "date": day.isoformat(),
         "phase": phase,
-        "version": CANDIDATE_POOL_VERSION,
+        # The run's own: a stored v1 day reports v1 (#1222).
+        "version": run.version,
         "written": written,
         "reason": None if written or run.id is None else "already_stored",
         "run_id": run.id,
