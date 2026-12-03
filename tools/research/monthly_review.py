@@ -13,7 +13,8 @@ coordinator runs this on a copy and gets, for the month before,
   (``worker.premarket_score_report.render``, the code of ``worker.cli
   premarket-score-report``, on the copy) and the AI list scores' monthly
   report by method (``worker.ai_list_score_report.render``, the code of
-  ``worker.cli ai-list-score-report``, on the copy; #1147);
+  ``worker.cli ai-list-score-report``, on the copy; #1147), its short and hold
+  segments and their overlap (#1233) included as they are;
 - two lists, 變差 and 變強, by the rules frozen here (``worse``, ``better``)
   before the first real run.  The lists only list: a product or delisting
   decision is the user's, a 變強 feature only a candidate for a next round.

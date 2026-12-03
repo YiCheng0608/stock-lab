@@ -310,7 +310,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
   - `candidate_pool_score/`：`candidate_pool_score.py --end <cutoff>`（[候選池的對答案](candidate_pool.md#對答案)，#1069）。
   - `premarket_errors/cases.json`、`cases.md`：`premarket_errors.py --month <月份>`（[判錯清單與改版提案](premarket_ai.md#判錯清單與改版提案)，#1069；成功的判準是寫出 `cases.json`）。提案命令 `prompt_proposal.py` 不是子入口：它要 CLI 登入、每次的結果不同，由統籌在[每月流程](#前瞻驗證-h1)第 4 步另跑。
   - `premarket_score_report/report.md`：`worker.premarket_score_report.render`，也就是 `worker.cli premarket-score-report --month` 的同一段程式，在副本上以 `mode=ro`＋`query_only` 的 Session 跑，不讀正式 DB（[早盤 AI 月報](premarket_ai.md#月報與去留)）。
-  - `ai_list_score_report/report.md`：`worker.ai_list_score_report.render`，也就是 `worker.cli ai-list-score-report --month` 的同一段程式，在副本上照上一項的方式跑（[AI 名單對答案的月報](ai_list.md#月報)，#1147）。
+  - `ai_list_score_report/report.md`：`worker.ai_list_score_report.render`，也就是 `worker.cli ai-list-score-report --month` 的同一段程式，在副本上照上一項的方式跑（[AI 名單對答案的月報](ai_list.md#月報)，#1147；#1233 起分短線、持有兩段與兩份重疊，[短線的月報](ai_short.md#月報)，照原樣併入）。
 - 一個子入口失敗（拒絕、例外）時其他照跑；`summary.md` 那一段寫失敗原因（子入口的 `refused` 或最後一行錯誤），清單裡寫「`<名稱>` 失敗，未判」，命令 exit 1。每個子入口的 stdout／stderr 在 `logs/`。
 - 輸出：`summary.md`（開頭是變差、變強兩張清單，接著 H1、每個 `WATCHES` 的鍵、成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單、早盤 AI 月報、AI 名單對答案月報各一段；開頭一行寫 `monthly_review.VERSION` 這一版改了什麼（`VERSION_NOTES`）；H1 與前瞻對象那段是[每月流程](#前瞻驗證-h1)第 6 步要貼的欄位）、`review.json`（機器可讀，下個月的 `--previous` 讀它），以及上面各子入口的目錄。
 
@@ -333,7 +333,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 | 變差、變強：候選池的來源（第 2 版，[#1069 決定 7203530697](https://github.com/YiCheng0608/stock-lab/issues/1069#issuecomment-7203530697)） | `candidate_pool_score` 的每個來源（`candidate_pool_v2` 起 17 個），T+5、T+20 各判（`forward_judge`，M＝60，從池的第一天起累積）：判「輸給基準」進變差、「通過」進變強（只當紀錄），動作「候選池只決定 AI 看哪些股票：統籌在 #1 提案調整來源或上限；改 `PoolConfig` 預設值要留 `決定：`」。另列的組（全池、層級、來源數、被上限擋掉、AI 判 keep／reprice）與對流動母體的參考值不進清單。子入口失敗時兩張清單都寫「`candidate_pool_score` 失敗，未判」 | `pool_items`、`POOL_NOTE`、`pool_facts` |
 | 早盤 AI 判錯清單 | 不進清單，只放一段（判錯筆數與提案步驟的原因）；提案與換版照 [premarket_ai](premarket_ai.md#判錯清單與改版提案) 自己的規則 | `error_facts` |
 | 早盤 AI 月報 | 不進清單，只放一段；換版照 [premarket_ai](premarket_ai.md#月報與去留) 自己的兩個條件 | — |
-| AI 名單對答案月報（第 3 版） | 不進清單，只放一段（依判讀方式分組，[ai_list](ai_list.md#月報)）；判錯清單與改版提案另開單 | — |
+| AI 名單對答案月報（第 3 版） | 不進清單，只放一段（依判讀方式分組，[ai_list](ai_list.md#月報)；#1233 起分短線、持有兩段，[ai_short](ai_short.md#月報)）；判錯清單與改版提案另開單 | — |
 
 ## 新策略探索
 

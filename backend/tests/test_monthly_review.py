@@ -400,6 +400,10 @@ def test_the_ai_list_report_is_the_clis_on_the_copy(review_run, copy_db, monkeyp
     ) == alone + "\n"
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "- 原始輸出：`ai_list_score_report/report.md`" in summary
+    # #1233: both list kinds and their overlap, one heading level down.
+    section = summary[summary.index("## AI 名單對答案月報\n") :]
+    for heading in ("### 短線", "### 持有", "### 兩份重疊"):
+        assert f"\n{heading}\n" in section
 
 
 def test_the_rule_list_is_the_baseline_only():
