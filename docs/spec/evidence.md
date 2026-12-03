@@ -1578,21 +1578,21 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   python -B tools/research/round28_al1_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
 ```
 
-- **一份 panel**：`round28_al1_research.load` 用 `explore_research.load_context` 讀一份 panel，另讀 `index_constituent_changes` 中 `review_kind` 是 `periodic`、`action` 是 `add`／`delete` 的列（`source_doc_id`、`index_code`、`symbol`、`instrument_id`、`action`、`review_kind`、`announced_date`、`site_file_date`、`effective_date`；`reserve` 與 `ad_hoc` 不讀），`announced_date` 到該段最後一天，與 `instruments.status`。三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的日線。
+- **一份 panel**：`round28_al1_research.load` 用 `explore_research.load_context` 讀一份 panel，另讀 `index_constituent_changes` 中 `review_kind` 是 `periodic` 的列（`source_doc_id`、`index_code`、`symbol`、`instrument_id`、`action`、`review_kind`、`announced_date`、`site_file_date`、`effective_date`；`ad_hoc` 不讀；`reserve` 列只讓那份公告算進依年份數，窗口只用 `add`／`delete` 列），`announced_date` 到該段最後一天，與 `instruments.status`。三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的日線。
 - **算法**：照[第二十八輪：AL1、AL2](#第二十八輪al1al2)的 AL1 與[第二十八輪實作釋義](#第二十八輪實作釋義)。一個 `source_doc_id` 一個窗口：
   - 買進日 T：`round28_al1_research.buy_index`，同一份公告各列 `announced_date` 與 `site_file_date` 中較晚的一天之後第一個交易日；較晚的一天早於副本第一個交易日時沒有 T（2004-02-11 以前的公告）。
   - 納入股：`members_of`，臺灣50 的 `add`，加上中型100 的 `add` 裡代號沒有出現在同一份公告臺灣50 `delete` 的（向下納入另計）；同一代號只算一次。
-  - 賣出日：`sale_index`，納入股各列唯一的 `effective_date` 起第一個交易日的前一個交易日（生效日遇休市取之後第一個交易日），在那天收盤賣；生效日的第一個交易日在副本最後一天之後時沒有賣出日，部位以段末收盤計（期末未賣）。
+  - 賣出日：`sale_index`，同一份公告全部 `add` 列（`effective_of`：兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列）唯一的 `effective_date` 起第一個交易日的前一個交易日（生效日遇休市取之後第一個交易日），在那天收盤賣；生效日的第一個交易日在副本最後一天之後時沒有賣出日，部位以段末收盤計（期末未賣）。
   - 調倉：T 日母體（`evidence_lib.universe(panel, T, 1000)`）裡的納入股，超過 20 檔以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；T+1 開盤每檔是帳戶現金 ÷ n，買不到的略過、那一份留現金、不遞補，賣出日收盤全部賣掉（跌停、停牌順延同「X7 的金額與順延」），留現金到下一個窗口的 T+1；母體在同一個 T+1 開盤等權買全部母體、同一個賣出日收盤賣。
-  - 段：段內第一個窗口的 T 之後才有淨值；T 是段前最後一個交易日到段末前一個交易日的窗口才買（T+1 在段內，同 P1），探索段的第一個窗口是 T 在 2005-03-01（含）以後的第一個。
+  - 段：段內第一個窗口的 T 之後才有淨值；T 是段前最後一個交易日到段末前一個交易日的窗口才買（T+1 在段內，同 P1），探索段的第一個窗口是 T 在 2005-03-01（含）以後的第一個。沒有買的窗口從段的名目起點（探索段是 2005-03-01）算起列出。
   - 判定的超額與 t：全段每日組合報酬 − 每日母體報酬（窗口之間的現金日兩邊都是 0），只用這一種，不另算窗口內的超額。
-  - 退化的判準：只讀 `review_kind` 是 `periodic`、`action` 是 `add`／`delete` 的列，一個 `source_doc_id` 一個窗口；`site_file_date` 是 NULL 的公告沒有 T、不買、記一筆（不以 `announced_date` 代替）；納入股的列（含 `instrument_id` 是 NULL 的）`effective_date` 有 NULL 或不只一個值的公告沒有賣出日、不買、記一筆；T+1 已是或晚於賣出日的窗口不買、記一筆；納入股是同一代號只算一次，向下納入以代號比對同一份公告的臺灣50 刪除；`instrument_id` 是 NULL 或 T 日不在母體的納入股不買、另計，不遞補；超過 20 檔時以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；母體中沒有納入股的窗口，帳戶留現金，母體照樣在 T+1 開盤買、賣出日收盤賣；賣出日在副本最後一個交易日之後（生效日還沒到）的窗口照買，以段末收盤計（期末未賣）。
+  - 退化的判準：只讀 `review_kind` 是 `periodic` 的列，窗口只看 `action` 是 `add`／`delete` 的列，一個 `source_doc_id` 一個窗口；`site_file_date` 是 NULL 的公告沒有 T、不買、記一筆（不以 `announced_date` 代替）；沒有 `add` 列的公告（例如只有 `reserve` 列）不買、記一筆；同一份公告的全部納入列（`add` 列，兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算）`effective_date` 有 NULL 或不只一個值的公告沒有賣出日、不買、記一筆；T+1 已是或晚於賣出日的窗口不買、記一筆；和前面一個買的窗口 T 同一天的窗口不買、記一筆；納入股是同一代號只算一次，向下納入以代號比對同一份公告的臺灣50 刪除；`instrument_id` 是 NULL 或 T 日不在母體的納入股不買、另計，不遞補；超過 20 檔時以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；母體中沒有納入股的窗口，帳戶留現金，母體照樣在 T+1 開盤買、賣出日收盤賣；賣出日在副本最後一個交易日之後（生效日還沒到）的窗口照買，以段末收盤計（期末未賣）。
   - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
     - 存活者偏差（AL1）：每一份公告依當時寫，之後下市的公司也在；研究 DB 沒有那個代號的列（`instrument_id` 是 NULL）不買，計數另列；名單裡之後下市的檔數在 `AL1/summary.md` 的「每個窗口」
 
     另列（只列出、不判定）：每個窗口的買進日（T+1）、賣出日、窗口長度（T+1 到賣出日的交易日數，兩端都算）、納入檔數（臺灣50、中型100 分開，另列排除的向下納入）、`instrument_id` 是 NULL 與不在母體的檔數、名單檔數、買不到的檔數（漲停鎖死、停牌或沒有日線）、名單裡之後下市（`status` 是 `delisted`）的檔數，與投入比例（T+1 收盤時部位占淨值的比例）；沒有買的窗口另寫原因。只列出、不判定。`explore.json` 的 AL1 列有 `windows`（買的窗口數）、`skipped`（沒有買的窗口數）、`names`、`invested`、`unsold_share`。
   - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
-    - AL1：定義照摘要與索引頁，未讀全文；台股的兩篇是碩士論文，樣本期沒核對；成大另一篇（2010～2023 年）的摘要說只有做多臺灣50 剔除股有獲利，樣本和驗證段重疊，不當依據，只列出（同 AF5 的理由）；只有上市：富櫃50（#1134）沒有公告日，做不出「公告後、生效前」，上櫃這一側不加；母體在 2007-12-03 前後不同：上櫃日線研究工具 2007-12-03 起才讀，2005-03～2007-11 的母體只有上市股，2007-12-03 起才加上櫃；後續研究說美股的納入效果近年變小；事件稀疏：每次約 4～10 檔、窗口約 5～10 個交易日，帳戶在窗口外全是現金，檢定力低；和 B2（停止融券前的強制回補）同屬「規則造成、和公司消息無關的需求」，事件與資料都不同，B2 的狀態已知，不是 B2 的變形；研究 DB 的缺口：整份讀不到的定審公告（#1177 的 171、80）在表裡沒有列，那兩個窗口兩邊都是現金，見 `--coverage-only` 的依年份數。
+    - AL1：定義照摘要與索引頁，未讀全文；台股的兩篇是碩士論文，樣本期沒核對；成大另一篇（2010～2023 年）的摘要說只有做多臺灣50 剔除股有獲利，樣本和驗證段重疊，不當依據，只列出（同 AF5 的理由）；只有上市：富櫃50（#1134）沒有公告日，做不出「公告後、生效前」，上櫃這一側不加；母體在 2007-12-03 前後不同：上櫃日線研究工具 2007-12-03 起才讀，2005-03～2007-11 的母體只有上市股，2007-12-03 起才加上櫃；後續研究說美股的納入效果近年變小；事件稀疏：每次約 4～10 檔、窗口約 5～10 個交易日，帳戶在窗口外全是現金，檢定力低；和 B2（停止融券前的強制回補）同屬「規則造成、和公司消息無關的需求」，事件與資料都不同，B2 的狀態已知，不是 B2 的變形；研究 DB 的缺口：整份讀不到的定審公告（#1177 的 171、80）在表裡沒有列，依年份數見 `--coverage-only`；補人工判讀或當限制由統籌在 `--coverage-only` 之後決定，當限制時那兩個窗口兩邊都是現金。
   - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
   - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.417（t < 3.417 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 2 個、累計 79 個（AL2 在另一個入口）。
 - **探索**：`python tools/research/round28_al1_research.py --db /research/stock.db --segment exploration --hypotheses AL1 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是 2005-03-01 以後第一次定審的 T。
@@ -1600,11 +1600,13 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 - **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以。日線只讀到探索段末；`index_constituent_changes` 讀到已用段末（2026-11-13），只讀日期與筆數，供依年份數與 `effective_date`、`site_file_date` 的檢查。
   - 每份定審公告一列（讀到表的最後一份，只讀日期與筆數）；T、買進日、賣出日、窗口長度與在不在母體只算 T 在探索段末以前的（panel 只讀到探索段末），之後的寫「—」；「T 早於起日」是 T 早於 2005-03-01、不買的公告；不跑模擬、不算報酬。
   - 「不在母體」是 `instrument_id` 有值、T 日不在母體（`evidence_lib.universe`）的納入股；納入檔數是同一代號只算一次之後的，向下納入另列、不算在中型100 納入裡。
+  - 依年的份數數的是 `review_kind` 是 `periodic` 的全部 `source_doc_id`（只有 `reserve` 列的也算，備註寫「沒有 `add` 列」）；整份讀不到、表裡沒有任何列的定審不在裡面。
+  - 「納入列的 `effective_date` 不一致或是 NULL」看同一份公告的全部 `add` 列（兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算），逐列列出；和前面一個買的窗口 T 同一天的窗口，在「每份定審公告」的備註與「沒有買的窗口」寫出。
   - 每份定審公告一列：`source_doc_id`、`announced_date`、`site_file_date`、T、買進日、`effective_date`、賣出日、窗口長度、納入檔數（臺灣50、中型100、排除的向下納入分開）、在母體與不在母體的檔數、`instrument_id` 是 NULL 的檔數，與備註（T 早於起日、沒有買的原因）。
   - 同一份公告的納入列 `effective_date` 不一致或是 NULL 的，逐列列出；`site_file_date` 是 NULL 的公告，寫件數並逐份列出；依年列定審公告的份數（不是 4 份的標出）與每份的 `source_doc_id`、`announced_date`、`site_file_date`。
   - 探索段的窗口另列一次（同 `summary.md` 的「每個窗口」，沒有投入比例與買不到的檔數）與沒有買的窗口。
   - 耗時：總耗時、載入耗時（另列 panel、`index_constituent_changes`、標的狀態）、峰值記憶體、讀到的日線根數，以及買進日（`buy_day`）、賣出日（`sale_day`）、納入股（`members`）與 T 日母體（`population`）的計算時間。
-  - 同一份公告的納入列 `effective_date` 不一致或是 NULL、`site_file_date` 是 NULL 的公告、2005～2025 有一年的定審不是 4 份，或有明顯斷點、`instrument_id` 是 NULL 或不在母體的比例異常的年份或窗口時，先在工具單提問、不跑探索段（實作釋義「AL1 的窗口」：不以 `announced_date` 代替）。
+  - 同一份公告的納入列（全部 `add` 列）`effective_date` 不一致或是 NULL、`site_file_date` 是 NULL 的公告、沒有 `add` 列的定審、T 同一天的兩個窗口、2005～2025 有一年的定審不是 4 份，或有明顯斷點、`instrument_id` 是 NULL 或不在母體的比例異常的年份或窗口時，先在工具單提問、不跑探索段（實作釋義「AL1 的窗口」：不以 `announced_date` 代替）。
 - **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round28_al1_research"`、`"round": 28`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
 - **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
   - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AL1 的存活者偏差、本輪 2 個、累計 79 個、探索段與驗證段的門檻、引擎、AL1 的限制；驗證段另寫前瞻觀察的條件（t < 3.417（沒有 t 下限））；總表列方向、日數（有淨值的交易日，含窗口之間的現金日）、對加權指數的超額與 t、對母體的超額與 t、絕對報酬與判定；總表下另列買的與沒有買的窗口數、平均名單檔數、平均投入比例與期末未賣的比例。
@@ -1614,7 +1616,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1193](https://github.com/YiCheng0608/stock-lab/issues/1193) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
 - 文件與程式用同一套說法：AL1 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round28_al1_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round28_al1_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
-**`round28_al1_research` 的版本**：`round28_al1_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL1 的定義；表與欄、`TW50`／`TWMC100`、`add`／`delete`、`periodic`；買進日、納入股（含向下納入的排除與 `instrument_id` 是 NULL、不在母體的不買）、賣出日（含休市與 `effective_date` 要唯一）、窗口（T+1 已是或晚於賣出日不買、跨段只買 T+1 在段內的、段末未賣以收盤計）與窗口長度的取法；上限 20 與 `sha256("<T>:<instrument_id>")`、每檔現金 ÷ n、不遞補、判定只用全段每日差、起日 2005-03-01；帳戶（`explore_research` 的版本與雜湊）、標的狀態（`round15_research` 的版本與雜湊）、`delisted`；漲跌幅表、分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+**`round28_al1_research` 的版本**：`round28_al1_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL1 的定義；表與欄、`TW50`／`TWMC100`、`add`／`delete`、`periodic`；買進日、納入股（含向下納入的排除與 `instrument_id` 是 NULL、不在母體的不買）、賣出日（含休市與同一份公告全部 `add` 列的 `effective_date` 要唯一）、窗口（沒有 `add` 列的不買、T+1 已是或晚於賣出日不買、和前面買的窗口 T 同一天的不買、跨段只買 T+1 在段內的、段末未賣以收盤計）與窗口長度的取法；上限 20 與 `sha256("<T>:<instrument_id>")`、每檔現金 ÷ n、不遞補、判定只用全段每日差、起日 2005-03-01；帳戶（`explore_research` 的版本與雜湊）、標的狀態（`round15_research` 的版本與雜湊）、`delisted`；漲跌幅表、分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |

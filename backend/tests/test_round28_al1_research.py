@@ -210,8 +210,8 @@ def test_the_command_has_no_parameter_flags():
 
 
 # AC-1: #1123 AC-1's values (round25_research's test, measured on master
-# c4437d55, 6fc1bb19 and fd56a674) and round25_research's when PR #1124 was
-# merged, measured on this task's start, master 68b2015b; round26_research's
+# c4437d55, 6fc1bb19 and fd56a674) and round25_research's when PR #1159 was
+# merged (866fb994, unchanged to this task's start, master 68b2015b); round26_research's
 # when PR #1198 was merged into master (dd9a12cc).  forward_watch's
 # F2 row reads round10_research's hash, its P2 row round15_research's and its
 # A1 row round17_research's; AL1 reads explore_research (simulate_events) and
@@ -412,6 +412,65 @@ def test_the_effective_date_must_be_one_value():
     assert tool.effective_of([]) == (None, [])
 
 
+def window_ctx(sessions, notices):
+    return SimpleNamespace(
+        panel=SimpleNamespace(sessions=sessions), notices=notices, seconds=Counter()
+    )
+
+
+def test_every_add_row_of_the_review_must_share_the_effective_date():
+    """實作釋義「AL1 的窗口」: the review's 納入列 are all its add rows, the
+    moved-down, NULL instrument_id and repeated-symbol ones too (PR #1201
+    review 7365390145 必修 2); reserve is not one."""
+
+    sessions = weekdays(date(2005, 2, 1), 120)
+    later = date(2005, 3, 25)
+    cases = {
+        # 5 moved down from TW50: not a member, its add row still counts
+        "down": [change("TW50", "1"), change("TWMC100", "5", effective=later),
+                 change("TW50", "5", "delete")],
+        "null": [change("TW50", "1"), change("TW50", "9999", effective=None)],
+        # the same symbol twice: the second row is not a member, still counts
+        "twice": [change("TW50", "2"), change("TWMC100", "2", effective=later)],
+        # a delete's own date does not count
+        "delete": [change("TW50", "1"), change("TW50", "6", "delete", effective=later)],
+    }  # fmt: skip
+    notices = [notice(doc, rows=rows) for doc, rows in cases.items()]
+    found = {w.notice.doc_id: w for w in tool.windows(window_ctx(sessions, notices))}
+    down = found["down"]
+    assert [r.symbol for r in down.members.rows] == ["1"] and down.members.downward == 1
+    assert down.reason == "effective_unclear" and down.effective is None
+    assert [r.symbol for r in down.unclear] == ["1", "5"]  # every add row listed
+    assert found["null"].reason == "effective_unclear"
+    assert found["twice"].reason == "effective_unclear"
+    assert [r.index_code for r in found["twice"].unclear] == ["TW50", "TWMC100"]
+    assert found["delete"].reason is None and found["delete"].unclear == []
+
+
+def test_a_review_without_adds_and_a_second_window_on_the_same_t():
+    """PR #1201 review 7365390145 建議 1、4: a review with no add row and a
+    second window on an earlier bought window's T are not bought, counted."""
+
+    sessions = weekdays(date(2005, 2, 1), 120)
+    notices = [
+        notice("a", rows=[change("TW50", "1")]),
+        notice("b", rows=[change("TW50", "2")]),  # the same T (03-04)
+        notice("c", announced=date(2005, 6, 2), site=date(2005, 6, 2), rows=[]),
+        notice(
+            "d",
+            announced=date(2005, 6, 2),
+            site=date(2005, 6, 2),
+            rows=[change("TW50", "3", effective=date(2005, 6, 17))],
+        ),  # fmt: skip
+    ]
+    found = {w.notice.doc_id: w for w in tool.windows(window_ctx(sessions, notices))}
+    assert found["a"].reason is None and found["b"].reason == "same_buy_day"
+    assert found["a"].at == found["b"].at
+    assert found["c"].reason == "no_adds"
+    # an unbought window on that T does not block the next one
+    assert found["d"].reason is None and found["d"].at == found["c"].at
+
+
 def hand_ctx(sessions, notices, population, statuses=None):
     """A context whose population on each T is ``population[T]`` (ids)."""
 
@@ -533,6 +592,21 @@ def test_a_window_is_in_the_segment_by_its_buy_day(fake_universe):
         assert sessions[first] == date(2005, 6, 6)
         validated = tool.plan_al1(ctx, first, last)
         assert [e["source_doc_id"] for e in validated.windows] == ["2"]
+    # a review without site_file_date between the segment's nominal start and
+    # the first window's T is listed with ``since`` (建議 3)
+    ctx.notices.append(notice("s", date(2005, 3, 2), None, [change("TW50", "1")]))
+    ctx.notices.sort(key=lambda n: (n.announced, n.doc_id))
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(
+            tool, "SEGMENTS", {**tool.SEGMENTS, "exploration": (None, date(2005, 6, 3))}
+        )
+        first, last = tool.segment_window(ctx, "exploration", spec)
+    assert sessions[first - 1] == date(2005, 3, 7)
+    assert tool.plan_al1(ctx, first, last).skipped == []
+    since = tool.plan_al1(ctx, first, last, since=date(2005, 3, 1)).skipped
+    assert [(e["source_doc_id"], e["reason"]) for e in since] == [
+        ("s", "site_file_null")
+    ]
 
 
 def quote_of(prices: dict[tuple[int, int], tuple[float, float]], locked=()):
@@ -746,6 +820,9 @@ def notice_rows() -> list[dict]:
          [("TW50", "S14", 14, "add", at(510)), ("TWMC100", "S15", 15, "add", at(510))]),
         ("109", "periodic", at(560), at(560), [("TW50", "S16", 16, "add", at(570))]),
         ("110", "periodic", at(600), at(600), [("TW50", "S17", 17, "add", at(610))]),
+        # only a reserve row: counted by year, not bought (no add row)
+        ("111", "periodic", date(2006, 9, 1), date(2006, 9, 1),
+         [("TW50", "S18", 18, "reserve", None)]),
     ]  # fmt: skip
     out = []
     for doc, kind, announced, site, rows in docs:
@@ -868,9 +945,11 @@ def test_the_reviews_read_are_the_periodic_adds_and_deletes(loaded):
         "104",
         "105",
         "106",
+        "111",
         "107",
     ]
     assert all(n.announced <= days[479] for n in loaded.notices)
+    assert loaded.notices[7].rows == []  # 111: the reserve row is not kept
     d101 = loaded.notices[1]
     assert d101.site_file == date(2005, 3, 4) and d101.later == date(2005, 3, 4)
     assert {r.action for r in d101.rows} == {"add", "delete"}  # reserve not read
@@ -1015,7 +1094,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert (report["min_t"], report["validation_min_t"]) == (2.0, 3.417)
     assert report["read_until"] == days[479].isoformat()
     row = report["hypotheses"]["AL1"]
-    assert row["engine"] == "events" and row["windows"] == 4 and row["skipped"] == 3
+    assert row["engine"] == "events" and row["windows"] == 4 and row["skipped"] == 4
     text_ = (out / "explore.md").read_text(encoding="utf-8")
     assert "本輪 2 個、累計 79 個" in text_ and "驗證段 t ≥ 3.417" in text_
     for key in ("summary_only", "AL1_survivor"):
@@ -1223,7 +1302,11 @@ def test_coverage_only_computes_no_return(copied, tmp_path):
     notices = {r["source_doc_id"]: r for r in body["notices"]["notices"]}
     # every periodic review of the table (the dates and counts after the
     # exploration's end too), the ad_hoc one not
-    assert sorted(notices) == [str(n) for n in range(100, 111)]
+    assert sorted(notices) == [str(n) for n in range(100, 112)]
+    assert notices["111"]["reason"] == "no_adds" and notices["111"]["tw50"] == 0
+    assert [r["source_doc_id"] for r in body["notices"]["years"]["2006"]] == [
+        "105", "106", "111", "107", "108",
+    ]  # fmt: skip
     d101 = notices["101"]
     assert (d101["signal_date"], d101["buy_date"], d101["sale_date"], d101["days"]) == (
         "2005-03-07", "2005-03-08", "2005-03-17", 8,
@@ -1257,7 +1340,9 @@ def test_coverage_only_computes_no_return(copied, tmp_path):
     assert set(body["seconds"]) >= {"buy_day", "sale_day", "members", "population"}
     row = body["hypotheses"]["AL1"]
     assert [w["source_doc_id"] for w in row["windows"]] == ["101", "102", "106", "107"]
-    assert {e["source_doc_id"] for e in row["skipped"]} == {"103", "104", "105"}
+    assert {e["source_doc_id"]: e["reason"] for e in row["skipped"]} == {
+        "103": "late", "104": "site_file_null", "105": "effective_unclear", "111": "no_adds",
+    }  # fmt: skip
     assert body["elapsed_seconds"] >= body["load_seconds"] > 0
     assert set(body["load_seconds_parts"]) == {"panel", "notices", "statuses"}
     md = (out / "coverage.md").read_text(encoding="utf-8")

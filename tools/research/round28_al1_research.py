@@ -118,10 +118,12 @@ MEMBER_RULE = (
 # 第 5 點, 實作釋義「AL1 的生效日」: the sale day
 SALE_DAY_RULE = (
     "the session before the first session on or after effective_date (a "
-    "holiday: the first session after it), sold at its close; the members' "
-    "rows (第 4 點, NULL instrument_id too) must have one non-NULL "
-    "effective_date, else the window is not bought (counted); an "
-    "effective_date after the copy's last session: held to the segment's end"
+    "holiday: the first session after it), sold at its close; every add row "
+    "of the source_doc_id (both indexes, the moved-down, NULL instrument_id "
+    "and repeated symbols too; reserve not) must have one non-NULL "
+    "effective_date, else the window is not bought (counted); a review with "
+    "no add row is not bought (counted); an effective_date after the copy's "
+    "last session: held to the segment's end"
 )
 # 實作釋義「AL1 的窗口」
 WINDOW_RULE = (
@@ -129,7 +131,8 @@ WINDOW_RULE = (
     "bought, counted, cash; a window is in the segment when T+1 is (T from "
     "the session before the segment's first, as P1); a sale day after the "
     "segment: valued at the segment's last close (unsold); the first window "
-    "is the first with T on or after AL1_START"
+    "is the first with T on or after AL1_START; a second window with the "
+    "same T as an earlier bought one: not bought, counted"
 )
 WINDOW_DAYS = "the sessions from T+1 to the sale day, both included"
 # 第 6 點: the account
@@ -175,16 +178,19 @@ LIMITS = {
     "後續研究說美股的納入效果近年變小；"
     "事件稀疏：每次約 4～10 檔、窗口約 5～10 個交易日，帳戶在窗口外全是現金，檢定力低；"
     "和 B2（停止融券前的強制回補）同屬「規則造成、和公司消息無關的需求」，事件與資料都不同，B2 的狀態已知，不是 B2 的變形；"
-    "研究 DB 的缺口：整份讀不到的定審公告（#1177 的 171、80）在表裡沒有列，那兩個窗口兩邊都是現金，見 `--coverage-only` 的依年份數",
+    "研究 DB 的缺口：整份讀不到的定審公告（#1177 的 171、80）在表裡沒有列，依年份數見 `--coverage-only`；"
+    "補人工判讀或當限制由統籌在 `--coverage-only` 之後決定，當限制時那兩個窗口兩邊都是現金",
 }
 # The degenerate cases as the code judges them (第二十八輪實作釋義; PR #913
 # review: the docs, coverage.md and summary.md say the same words, a test
 # reads the docs' tool section for them).
 DEGENERATE = {
-    "AL1": "只讀 `review_kind` 是 `periodic`、`action` 是 `add`／`delete` 的列，一個 `source_doc_id` 一個窗口；"
+    "AL1": "只讀 `review_kind` 是 `periodic` 的列，窗口只看 `action` 是 `add`／`delete` 的列，一個 `source_doc_id` 一個窗口；"
     "`site_file_date` 是 NULL 的公告沒有 T、不買、記一筆（不以 `announced_date` 代替）；"
-    "納入股的列（含 `instrument_id` 是 NULL 的）`effective_date` 有 NULL 或不只一個值的公告沒有賣出日、不買、記一筆；"
-    "T+1 已是或晚於賣出日的窗口不買、記一筆；納入股是同一代號只算一次，向下納入以代號比對同一份公告的臺灣50 刪除；"
+    "沒有 `add` 列的公告（例如只有 `reserve` 列）不買、記一筆；"
+    "同一份公告的全部納入列（`add` 列，兩個指數都算，含向下納入、`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算）"
+    "`effective_date` 有 NULL 或不只一個值的公告沒有賣出日、不買、記一筆；"
+    "T+1 已是或晚於賣出日的窗口不買、記一筆；和前面一個買的窗口 T 同一天的窗口不買、記一筆；納入股是同一代號只算一次，向下納入以代號比對同一份公告的臺灣50 刪除；"
     "`instrument_id` 是 NULL 或 T 日不在母體的納入股不買、另計，不遞補；"
     '超過 20 檔時以 `sha256("<T>:<instrument_id>")` 小者先取 20 檔；'
     "母體中沒有納入股的窗口，帳戶留現金，母體照樣在 T+1 開盤買、賣出日收盤賣；"
@@ -300,8 +306,9 @@ def _day(text: str | None) -> date | None:
 
 
 def load_notices(db: Path, end: date) -> list[Notice]:
-    """The periodic reviews announced on or before ``end`` (``add``／``delete``
-    rows only), by date; no table, none."""
+    """The periodic reviews announced on or before ``end`` (every
+    ``source_doc_id``, its ``add``／``delete`` rows only), by date; no table,
+    none."""
 
     if not has_table(db, CHANGES_TABLE):
         return []
@@ -310,9 +317,9 @@ def load_notices(db: Path, end: date) -> list[Notice]:
     try:
         rows = con.execute(
             f"select {', '.join(CHANGE_COLUMNS)} from {CHANGES_TABLE} "
-            f"where review_kind = ? and action in ({','.join('?' * len(ACTIONS))}) "
-            "and announced_date <= ? order by announced_date, source_doc_id, id",
-            (REVIEW_KIND, *ACTIONS, end.isoformat()),
+            "where review_kind = ? and announced_date <= ? "
+            "order by announced_date, source_doc_id, id",
+            (REVIEW_KIND, end.isoformat()),
         )
         for (doc, code, symbol, instrument_id, action, _kind, announced, site_file,
              effective) in rows:  # fmt: skip
@@ -325,6 +332,8 @@ def load_notices(db: Path, end: date) -> list[Notice]:
                 notice.site_file_null = True
             elif notice.site_file is None or site_day > notice.site_file:
                 notice.site_file = site_day
+            if action not in ACTIONS:  # reserve: the review counts, the row not
+                continue
             notice.rows.append(
                 Change(code, str(symbol), instrument_id, action, _day(effective))
             )
@@ -464,7 +473,8 @@ class Window:
     sale: int | None  # the sale day's index (None: after the copy)
     effective: date | None
     unclear: list[Change]
-    reason: str | None  # "site_file_null", "effective_unclear", "late" or None
+    # "site_file_null", "no_adds", "effective_unclear", "late", "same_buy_day"
+    reason: str | None
 
 
 def windows(ctx: Context) -> list[Window]:
@@ -472,6 +482,7 @@ def windows(ctx: Context) -> list[Window]:
 
     sessions = ctx.panel.sessions
     out = []
+    bought: set[int] = set()
     for notice in ctx.notices:
         t0 = time.perf_counter()
         members = members_of(notice)
@@ -480,17 +491,24 @@ def windows(ctx: Context) -> list[Window]:
         at = buy_index(sessions, notice)
         ctx.seconds["buy_day"] += time.perf_counter() - t0
         t0 = time.perf_counter()
-        effective, unclear = effective_of(members.rows)
+        adds = [row for row in notice.rows if row.action == ADD]
+        effective, unclear = effective_of(adds)
         sale = None if effective is None else sale_index(sessions, effective)
         ctx.seconds["sale_day"] += time.perf_counter() - t0
         if notice.later is None:
             reason = "site_file_null"
+        elif not adds:
+            reason = "no_adds"
         elif effective is None:
             reason = "effective_unclear"
         elif at is not None and sale is not None and at + 1 >= sale:
             reason = "late"
+        elif at is not None and at in bought:
+            reason = "same_buy_day"
         else:
             reason = None
+            if at is not None:
+                bought.add(at)
         out.append(Window(notice, members, at, sale, effective, unclear, reason))
     return out
 
@@ -561,17 +579,20 @@ def _base_row(sessions: list[date], w: Window) -> dict[str, Any]:
     }
 
 
-def plan_al1(ctx: Context, first: int, last: int, keep_rows=True) -> Plan:
+def plan_al1(
+    ctx: Context, first: int, last: int, keep_rows=True, since: date | None = None
+) -> Plan:
     """AL1 第 3～6、10 點: each window whose T+1 is in the segment; T's
     population's members, at most 20 by the hash, held to the sale day; the
-    windows not bought are counted."""
+    windows not bought are counted (one without T from ``since``, the
+    segment's nominal start, else the first window's T)."""
 
     spec = HYPOTHESES["AL1"]
     panel = ctx.panel
     sessions = panel.sessions
     out = Plan()
     top = spec["top"]
-    low, high = sessions[first - 1], sessions[last]
+    low, high = since or sessions[first - 1], sessions[last]
     for w in windows(ctx):
         if w.at is None:
             if w.reason == "site_file_null" and low <= w.notice.announced <= high:
@@ -723,7 +744,8 @@ def run_portfolio(
             return result
     ctx.seconds.clear()
     started = time.monotonic()
-    planned = plan_al1(ctx, first, last, keep_rows=not coverage_only)
+    since = SEGMENTS[segment][0] or spec["start"][1]
+    planned = plan_al1(ctx, first, last, keep_rows=not coverage_only, since=since)
     result["window"]["signal_days"] = planned.signal_days
     result["window"]["event_days"] = planned.event_days
     result["seconds"] = {"plan": time.monotonic() - started, **ctx.seconds}
@@ -867,8 +889,10 @@ def _skip_word(reason: str) -> str:
 
     return {
         "site_file_null": "`site_file_date` 是 NULL",
+        "no_adds": "沒有 `add` 列",
         "effective_unclear": "納入列的 `effective_date` 不一致或是 NULL",
         "late": "T+1 已是或晚於賣出日",
+        "same_buy_day": "和前面一個買的窗口 T 同一天",
     }[reason]
 
 
@@ -1206,6 +1230,11 @@ COVERAGE_NOTES = (
     "（panel 只讀到探索段末），之後的寫「—」；「T 早於起日」是 T 早於 2005-03-01、不買的公告；不跑模擬、不算報酬",
     "- 「不在母體」是 `instrument_id` 有值、T 日不在母體（`evidence_lib.universe`）的納入股；"
     "納入檔數是同一代號只算一次之後的，向下納入另列、不算在中型100 納入裡",
+    "- 依年的份數數的是 `review_kind` 是 `periodic` 的全部 `source_doc_id`（只有 `reserve` 列的也算，備註寫「沒有 `add` 列」）；"
+    "整份讀不到、表裡沒有任何列的定審不在裡面",
+    "- 「納入列的 `effective_date` 不一致或是 NULL」看同一份公告的全部 `add` 列（兩個指數都算，含向下納入、"
+    "`instrument_id` 是 NULL 與同代號重複的列，`reserve` 不算），逐列列出；"
+    "和前面一個買的窗口 T 同一天的窗口，在「每份定審公告」的備註與「沒有買的窗口」寫出",
 )
 
 
@@ -1281,7 +1310,7 @@ def coverage_markdown(body: dict[str, Any]) -> str:
         "",
         *notice_lines(cov["notices"]),
         "",
-        "## 納入列的 `effective_date` 不一致或是 NULL（逐列）",
+        "## 納入列（同一份公告的全部 `add` 列）的 `effective_date` 不一致或是 NULL（逐列）",
         "",
     ]
     if cov["unclear_rows"]:
@@ -1325,7 +1354,8 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             "",
         ]
     lines += [
-        "同一份公告的納入列 `effective_date` 不一致或是 NULL、`site_file_date` 是 NULL 的公告、2005～2025 有一年的定審不是 4 份，"
+        "同一份公告的納入列（全部 `add` 列）`effective_date` 不一致或是 NULL、`site_file_date` 是 NULL 的公告、"
+        "沒有 `add` 列的定審、T 同一天的兩個窗口、2005～2025 有一年的定審不是 4 份，"
         "或有明顯斷點、`instrument_id` 是 NULL 或不在母體的比例異常的年份或窗口時，先在工具單提問、不跑探索段。",
         "",
     ]
