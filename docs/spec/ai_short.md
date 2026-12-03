@@ -3,7 +3,7 @@
 
 AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_pool.md)挑最多 5 檔、排名次，每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。看 1～5 個交易日（D 是第 1 天），第 5 個交易日收盤到期。名單與價位是 **AI 推論，未經驗證**，不是下單指示；「到期」是對答案的時間出場，不是出場指示。
 
-依據：#1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 2 點（短線看題材熱度上升、美股與隔夜新聞、技術面轉強、籌碼）；母單 [#1223](https://github.com/YiCheng0608/stock-lab/issues/1223) [決定 7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) 的 Q2、Q3、Q4 附帶的「同題材只記錄」、Q5、Q6、Q7、Q8 A，評估 [1/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386524606)、[2/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386527777)；產出與存檔是 [#1231](https://github.com/YiCheng0608/stock-lab/issues/1231)。頁面與 Telegram 的顯示是 [#1232](https://github.com/YiCheng0608/stock-lab/issues/1232)，對答案 `ai_short_score_v1` 是 [#1233](https://github.com/YiCheng0608/stock-lab/issues/1233)；在那之前只產出與存檔，頁面不讀，持有版的對答案 `ai_list_score_v1` 也不對它打分（只讀 `list_kind=hold`）。
+依據：#1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 2 點（短線看題材熱度上升、美股與隔夜新聞、技術面轉強、籌碼）；母單 [#1223](https://github.com/YiCheng0608/stock-lab/issues/1223) [決定 7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) 的 Q2、Q3、Q4 附帶的「同題材只記錄」、Q5、Q6、Q7、Q8 A，評估 [1/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386524606)、[2/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386527777)；產出與存檔是 [#1231](https://github.com/YiCheng0608/stock-lab/issues/1231)。頁面與 Telegram 的顯示是 [#1232](https://github.com/YiCheng0608/stock-lab/issues/1232)，在那之前只產出與存檔、頁面不讀。對答案是自己的口徑 `ai_short_score_v1`（[#1233](https://github.com/YiCheng0608/stock-lab/issues/1233)，見[對答案](#對答案)）；持有版的 `ai_list_score_v1` 不對它打分（只讀 `list_kind=hold`）。
 
 本文只寫和[持有版 AI 名單](ai_list.md)不同的地方；呼叫層、重試、整份與每檔的核對、紀錄表、重跑與存法都照 ai_list.md。
 
@@ -38,7 +38,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 
 - **整份**：同 [ai_list 的核對](ai_list.md#核對)。超過 5 檔由 schema 擋（重試 1 次）；不在短線池的代號（候選池有、短線池沒有，或短線池沒選入的）是 `not_in_pool`；空名單要有 `empty_reason`。
 - **每檔的價位**：照 `ai_list_v1` 的核對，全部不改（#1223 Q7 A）：引用的價格欄位是 `ai_list_facts_v1` 的（沒有 240 日高低點），ATR 倍數到 ±3，進場、停損與目標都要在 D 的漲跌停之內，順序、RR ≥ 1.0。
-- **同題材只記錄**（#1223 決定 7386772231 Q4 附帶 A）：`done` 的名單裡，同一個題材（`groups` 的 `type=theme`，產業不算）超過 2 檔時，記在 `checks_json.theme_over_limit`：每個題材一筆 `{group_id, name, count, symbols}`，檔數多的在前；沒有是空陣列。不判不過，照樣 `done`。短線上線滿 20 個交易日後由月報（#1233）列出超過的天數，再決定要不要擋。
+- **同題材只記錄**（#1223 決定 7386772231 Q4 附帶 A）：`done` 的名單裡，同一個題材（`groups` 的 `type=theme`，產業不算）超過 2 檔時，記在 `checks_json.theme_over_limit`：每個題材一筆 `{group_id, name, count, symbols}`，檔數多的在前；沒有是空陣列。不判不過，照樣 `done`。短線上線滿 20 個交易日後由月報列出超過的天數（[對答案的月報](#月報)），再決定要不要擋。
 
 ## 紀錄
 
@@ -49,6 +49,45 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 - **ingestion run 與 raw**：`ingestion_runs.run_type=ai_short`（`metadata_json.reading` 另記 `list_kind`），每次呼叫的提示與回應存 raw `source=ai_short`。
 - **重跑**：同一天 `ai_short_v1` 已有 `done` 就不呼叫（`already_done`）；持有版的 `done` 不算。
 - `pool_item_id` 指向短線池的 `candidate_pool_items` 列；`rule_levels_json` 是 null。
+
+## 對答案
+
+口徑 `ai_short_score_v1`：#1223 [決定 7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) 的 Q10 A（評估 [3/3](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386528715) 第 6 節），在看任何結果之前寫死；之後要改就是新的 `score_version`，舊列不動。常數在 `app.ai_short_score.RULES`，它與本節全文由 `test_ai_short_score` 的快照釘住。計算是 daily 的步驟 `ai_short_score`（排在 `ai_list_open_check` 之後，`backend/worker/ai_short_score.py`，[SCHEDULING](../ops/SCHEDULING.md#日誌與-run-記錄)）與 `worker.cli ai-short-score`；純計算在 `backend/app/ai_short_score.py`。交易日與休市、報酬（含滑價與成本）、除權息基準、全市場母體、今日不適用與每檔記的欄位，都照持有版的 [`ai_list_score_v1`](ai_list.md#對答案)，呼叫同一組函式、不改它；持有版仍只對 `list_kind=hold` 打分。不能回測，只從上線那天起逐日對答案。
+
+- **對哪些判讀**：每個交易日 D、每個 `prompt_version`＋`role` 的 `done` 短線判讀（`list_kind=short`）各算一套；`failed`／`rejected` 不算分，月報列天數。
+- **寫在哪**：和持有版同一張 `ai_list_scores`，`score_version=ai_short_score_v1`；寫入與重跑同[持有版](ai_list.md#寫入與重跑)。D 確認休市時只寫整體的 `no_data`（`no_session`）。
+- **大盤**：不另對答案（短線判讀的大盤看法由持有版的大盤列對答案）。
+
+### 每檔
+
+`scope=stock`、`subject` 是代號、`pick_id` 是 `ai_list_picks.id`，`horizon` 是 `t1`、`t3`、`t5`。每檔記的欄位同持有版（沒有 `rule_levels`：短線的 `rule_levels_json` 是 null），以及：
+
+| 結果 | 誰有 | 口徑 |
+| --- | --- | --- |
+| `open_hold` | 名單每檔、每個 horizon | D 開盤買、T+N 收盤賣，同 `premarket_score_v1`；`excess` 是報酬減全市場母體平均，`excess_universe` 是減 5,000 張母體平均（同一份判讀同一 horizon） |
+| `ai_levels` | 價位核對過的每檔，只在 `t5` | `tracking_v2`（`track_path`＋`settle`），最多 5 根：只給 D 起 5 個交易日的日 K，在第 5 根結算。進場、停損與目標同持有版。第 5 根收盤前沒碰目標一也沒碰停損、可比的，`first_trigger=time_exit`（以第 5 根收盤價賣出，不加滑價）。核對不過的是 null，`ai_levels_reason=levels_check_failed` |
+| `open_check` | 價位核對過的每檔 | 同持有版的今日不適用 |
+
+### 整體
+
+`scope=overall`、`subject=overall`，`horizon` 是 `t1`、`t3`、`t5`。三個基準都是 D 有日 K、沒停牌的成員 `open_hold` 等權平均，各記成員數、可比數與平均：
+
+- **全市場母體**（`population`）：同 `premarket_score_v1`。
+- **5,000 張母體**（`universe`）：短線池的母體，名單日 T 的 active `stock`／`ipo`，T 往前 20 個加權指數交易日每天都有成交量、平均 ≥ 5,000 張（`candidate_pool.liquid_ids`，缺一天不算）。T 往前不到 20 個交易日記 `no_data`（`no_universe`）。
+- **短線池**（`short_pool`，規則基準）：判讀輸入的全部候選股（它讀到的短線池），以候選的交易所＋代號對到 instrument（同代號在另一個交易所的不算）。沒有候選記 `no_data`（`no_pool`）。
+- `excess`：AI 名單 `open_hold` 平均減各基準平均；任一邊沒有可比的記 `null`（`empty_side`）。
+- `t5` 另記 `ai_levels` 的筆數、可比數、成交數、平均、中位數與 `first_trigger` 分布（`target_1_hit`、`invalidated`、`time_exit`）。
+- `counts`：每檔數、價位核對不過、今日不適用、名單日到 D 有公司行動；另記 `reading_id`、`pool_phase` 與 `end_date`。
+
+### 月報
+
+`worker.cli ai-list-score-report` 依份別分兩段：短線在前、持有在後，每段每個 `prompt_version`＋`role` 一節，最後列兩份重疊；持有段照[持有版的月報](ai_list.md#月報)。歸月、累積與當月同持有版。短線段：
+
+- 判讀天數；整體 T+1、T+3、T+5 的 AI 名單平均與對三個基準的超額（每日值平均，附天數）；T+5 的每檔裡價位核對不過、今日不適用與有公司行動的筆數。
+- **AI 價位**（T+5，最多 5 根）全部一列，與持有版同樣的**依判讀方式分組**：有價位數、成交數與成交率、可比數、勝率、平均、中位數、`first_trigger` 分布與 `time_exit` 比例；`open_hold` T+1、T+3、T+5 對全市場與 5,000 張母體的超額。
+- **樣本不足**：門檻同持有版 `MIN_GROUP_COMPARABLE = 20`，遮蔽的欄位同持有版，另加 `time_exit` 比例與 5,000 張母體的超額。
+- **同題材超過 2 檔的天數**（#1223 Q4 附帶）：短線 `done` 判讀日（champion）累積滿 20 天後，累積與當月都列 `checks_json.theme_over_limit` 不是空的天數（累積另列各題材的天數）；未滿 20 天只列天數。只記錄，要不要擋另議。
+- **兩份重疊**（#1223 Q2 A）：同一天、同一角色、同一檔在兩份名單上的筆數，與兩邊的每檔數；重疊的 `open_hold` T+5 平均（同一筆買賣，兩份相同）、只在短線與只在持有的 `open_hold` T+5 平均、重疊的短線 `ai_levels`（T+5）與持有 `ai_levels`（T+20）平均。可比 < 20 只列筆數。每列依結果月歸屬，持有的 T+20 比短線的 T+5 晚出來，當月那列的持有 `ai_levels` 多半還沒有。
 
 ## 限制
 

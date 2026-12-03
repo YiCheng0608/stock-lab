@@ -65,6 +65,7 @@ from .premarket_score import run_premarket_score
 from . import premarket_score_report
 from .ai_list_open_check import run_ai_list_open_check
 from .ai_list_score import run_ai_list_score
+from .ai_short_score import run_ai_short_score
 from . import ai_list_score_report
 from .quarterly_fundamentals import DEFAULT_QUARTERS as FUNDAMENTAL_DEFAULT_QUARTERS
 from .quarterly_fundamentals import (
@@ -453,6 +454,20 @@ def main() -> None:
         help="YYYY-MM-DD 目標交易日（不讀之後的日 K）；未指定使用 DB 最新日線日",
     )
     ai_score_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只算、印出各列的 outcome，不寫 DB",
+    )
+    short_score_parser = subparsers.add_parser(
+        "ai-short-score",
+        help="AI 短線名單對答案 ai_short_score_v1（#1233，daily 的 ai_short_score 步驟）：到 --date 為止已到期、還沒寫的 horizon 寫進 ai_list_scores；同日重跑不重複寫",
+    )
+    short_score_parser.add_argument(
+        "--date",
+        dest="run_date",
+        help="YYYY-MM-DD 目標交易日（不讀之後的日 K）；未指定使用 DB 最新日線日",
+    )
+    short_score_parser.add_argument(
         "--dry-run",
         action="store_true",
         help="只算、印出各列的 outcome，不寫 DB",
@@ -1438,6 +1453,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_premarket_score(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "ai-list-score":
         result = run_ai_list_score(parse_date(args.run_date), dry_run=args.dry_run)
+    elif args.command == "ai-short-score":
+        result = run_ai_short_score(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "ai-list-open-check":
         result = run_ai_list_open_check(parse_date(args.run_date), dry_run=args.dry_run)
     elif args.command == "strategy-levels":
@@ -1720,6 +1737,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "track-plans",
         "premarket-score",
         "ai-list-score",
+        "ai-short-score",
         "market-summary",
         "strategy-levels",
         "trading-calendar",
