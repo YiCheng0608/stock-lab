@@ -1621,6 +1621,14 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - `AL1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列判定的算法、退化的判準與限制；另有「每個窗口」與沒有買的窗口）、`tables.json`（`windows`、`skipped` 逐筆）、`equity.csv`、`picks.csv`（每個窗口的名單，有 `source_doc_id`、`index_code`、`sale_date`、`delisted`）、`trades.csv`。
   - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1193](https://github.com/YiCheng0608/stock-lab/issues/1193) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- **`--coverage-only` 的結果**（2026-12-03，master `b535491a`、定義雜湊 `a34ed309…190c`，研究 DB 副本最新交易日 2026-11-13；[#1193 回報 7378936594](https://github.com/YiCheng0608/stock-lab/issues/1193#issuecomment-7378936594)）：
+  - 探索段 57 個窗口（`source_doc_id` 166～340，第一個 T 是 2005-07-08），每個都買（「沒有買的窗口」是沒有）：`effective_date` 不一致或 NULL、`site_file_date` 是 NULL、T 同一天、沒有 `add` 列的都是 0 份（沒有 `add` 列的 185、178 是 2004 年，T 早於起日）。
+  - 納入股 251 檔次（臺灣50 43、中型100 208，另排除向下納入 41）；`instrument_id` 是 NULL 0 檔次，T 日不在母體 44 檔次（17.5%），名單 207 檔次；2011-12-09（62）與 2015-03-06（21）兩個窗口的納入股全不在母體，名單 0 檔、整個窗口留現金。
+  - 依年的定審份數：2005～2025 只有 2005、2010 是 3 份，其他年 4 份。
+- **`--coverage-only` 之後的決定**（[#1193 決定 7379015233](https://github.com/YiCheng0608/stock-lab/issues/1193#issuecomment-7379015233)）：
+  - 171（2005-04）與 80（2010-10）兩份讀不到的定審當限制，不補人工判讀：那兩個窗口兩邊都是現金，探索段的窗口 59 → 57；探索報告的限制寫出這兩份的公告月份與 59 → 57（`LIMITS` 的條件句是「當限制」這一支）。
+  - 不在母體的照規則不遞補、程式不改；原因在探索段的單開之前另行唯讀分類（只讀日期與量），結果貼 #1193、寫進探索報告的限制，判定不因它改。
+  - 窗口長度不算斷點：2013 年以前多是 4～5 個交易日，2014-03（31）起 8～10 個交易日（生效日改在公告後約兩週），在登記的「約 5～10 個交易日」內；探索報告依年列出窗口長度。
 - 文件與程式用同一套說法：AL1 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round28_al1_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round28_al1_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round28_al1_research` 的版本**：`round28_al1_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL1 的定義；表與欄、`TW50`／`TWMC100`、`add`／`delete`、`periodic`；買進日、納入股（含向下納入的排除與 `instrument_id` 是 NULL、不在母體的不買）、賣出日（含休市與同一份公告全部 `add` 列的 `effective_date` 要唯一）、窗口（沒有 `add` 列的不買、T+1 已是或晚於賣出日不買、和前面買的窗口 T 同一天的不買、跨段只買 T+1 在段內的、段末未賣以收盤計）與窗口長度的取法；上限 20 與 `sha256("<T>:<instrument_id>")`、每檔現金 ÷ n、不遞補、判定只用全段每日差、起日 2005-03-01；帳戶（`explore_research` 的版本與雜湊）、標的狀態（`round15_research` 的版本與雜湊）、`delisted`；漲跌幅表、分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
