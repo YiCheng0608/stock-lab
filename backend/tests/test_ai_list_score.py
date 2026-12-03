@@ -209,6 +209,7 @@ def reading(
     with_rule_list=True,
     status="done",
     facts=None,
+    list_kind="hold",
 ):
     now = datetime(2026, 12, 2, 0, 25)
     run, rule_levels = rule_list(db, stocks) if with_rule_list else (None, {})
@@ -228,7 +229,7 @@ def reading(
             {"symbol": "R", "on_today_list": True, "strategy_levels": rule_levels["R"]}
         )
     row = AiListReading(
-        list_kind="hold",
+        list_kind=list_kind,
         session_date=D,
         list_date=L,
         role=role,
@@ -268,7 +269,7 @@ def reading(
     ):
         db.add(
             AiListPick(
-                list_kind="hold",
+                list_kind=list_kind,
                 reading_id=row.id,
                 session_date=D,
                 prompt_version=version,
@@ -663,6 +664,31 @@ def test_failed_readings_and_premarket_rows_are_not_touched(db, world):
 
     run(db, SESSIONS[4])
     assert db.scalar(select(func.count(PremarketAiScore.id))) == 0
+
+
+def test_a_short_reading_is_not_scored_and_the_hold_rows_stay_the_same(db, world):
+    """ai_list_score_v1 scores the hold list only (#1231 decision 7389687954): a
+    done short reading of the same day gets no row, the hold reading's are the same."""
+
+    def keyed(rows):
+        return sorted(
+            (row.reading_id, row.scope, row.subject, row.horizon, json.dumps(
+                row.outcome_json, sort_keys=True, default=str
+            ))
+            for row in rows
+        )
+
+    hold = reading(db, world)
+    alone = keyed(ai_list_score.score_readings(db, SESSIONS[4]))
+    short = reading(
+        db, world, version="ai_short_v1", list_kind="short", with_rule_list=False
+    )
+    stats: dict[str, int] = {}
+    both = ai_list_score.score_readings(db, SESSIONS[4], stats=stats)
+    assert {row.reading_id for row in both} == {hold.id}
+    assert short.id not in {row.reading_id for row in both}
+    assert keyed(both) == alone
+    assert stats["readings_checked"] == 1
 
 
 def test_premarket_score_v1_is_unchanged():
