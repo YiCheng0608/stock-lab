@@ -1,0 +1,72 @@
+{
+  "tool": "round30_research",
+  "version": 1,
+  "design": "1240",
+  "registration_commit": "6e28608b",
+  "segment": "exploration",
+  "round": 30,
+  "round_size": 1,
+  "cumulative": 81,
+  "validation_min_t": 3.424,
+  "definitions_sha256": "fd3833bfcd1104e2dda9c60197c78b510b0ac3eff7e671a6b3875df20b664140",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "a2bc3b77aa7912f2307a9c1ebf9a52b9ee53a79b",
+  "command": "python tools/research/round30_research.py --db /research/stock.db --segment exploration --hypotheses AN1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-03T11:28:56.280462+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "AN1"
+  ],
+  "hypotheses": {
+    "AN1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 799,
+      "taiex_excess": {
+        "days": 799,
+        "mean": 0.00011623811045663977,
+        "annual": 0.029292003835073223,
+        "t": 0.6593745255142782
+      },
+      "excess": {
+        "days": 799,
+        "mean": 6.891289144459478e-05,
+        "annual": 0.017366048644037884,
+        "t": 0.27985672211994994
+      },
+      "absolute_mean": 0.0004816864820388295,
+      "prerequisites": {
+        "days": 799,
+        "min_days": 500,
+        "delisted": 48,
+        "ok": true
+      },
+      "overlap_v1": {
+        "days": 799,
+        "mean": 0.554881101376721
+      },
+      "overlap_y2": {
+        "days": 799,
+        "mean": 0.09530663329161453
+      },
+      "overlap_z2": {
+        "days": 799,
+        "mean": 0.16595744680851063
+      },
+      "names": 20.0,
+      "turnover_median": 0.2804713804713804,
+      "invested": 0.9479499450078613,
+      "unsold_share": 0.08202880400751408
+    }
+  },
+  "elapsed_seconds": 837.3803761058953,
+  "peak_memory_gb": 1.6800041198730469
+}

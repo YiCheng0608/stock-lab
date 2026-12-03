@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "hypothesis": "AN1",
+      "tool": "round30_research",
+      "round": 30,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-03T23:36:08+00:00",
+      "report_sha256": "053bc2183fbd1547ff6f71d2a81dbcb63c030920d4b34b3bea6ee8fecda31490",
+      "tool_commit": "a2bc3b77aa7912f2307a9c1ebf9a52b9ee53a79b",
+      "definitions_sha256": "fd3833bfcd1104e2dda9c60197c78b510b0ac3eff7e671a6b3875df20b664140",
+      "verdict": "沒有通過（探索段）"
+    }
+  ]
+}
