@@ -125,10 +125,38 @@ refuse() { report 1 "$1（未刪除任何東西）"; }
 
 # branch_gone: show-ref answers 1 for a missing ref; any other failure (128: git could
 # not read the repo) is not proof that the branch is gone (#290).
-branch_gone() {
+branch_gone() { # branch_gone [NAME], default $branch
   local rc=0
-  git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" || rc=$?
+  git -C "$repo_root" show-ref --verify --quiet "refs/heads/${1:-$branch}" || rc=$?
   [ "$rc" = 1 ]
+}
+
+# other_task_branches: the Issue's other local task/<issue>-* branches, once the
+# worktree and the chosen branch are gone (#1219, decision 7380941588: an Issue with two
+# PRs left the first one's branch). One no worktree has checked out and whose HEAD is in
+# origin/<target> is deleted (other_branch_deleted:<name>); any other is kept and listed
+# (other_branch_kept:<name>:<reason>). Never fails the close.
+other_task_branches() {
+  local names trees name
+  names="$(git -C "$repo_root" for-each-ref --format='%(refname:short)' "refs/heads/$prefix*")" \
+    || { steps+=("other_branches_skipped:branches_unreadable"); return 0; }
+  names="$(printf '%s\n' "$names" | tr -d '\r' | grep -vxF -- "${branch:-$prefix}" || true)"
+  [ -n "$names" ] || return 0
+  trees="$(git -C "$repo_root" worktree list --porcelain)" \
+    || { steps+=("other_branches_skipped:worktrees_unreadable"); return 0; }
+  trees="$(printf '%s\n' "$trees" | tr -d '\r')"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if printf '%s\n' "$trees" | grep -qxF "branch refs/heads/$name"; then
+      steps+=("other_branch_kept:$name:worktree 在用")
+    elif ! git -C "$repo_root" merge-base --is-ancestor "refs/heads/$name" "origin/$base_branch"; then
+      steps+=("other_branch_kept:$name:不在 origin/$base_branch")
+    elif git -C "$repo_root" branch -D "$name" >/dev/null || branch_gone "$name"; then
+      steps+=("other_branch_deleted:$name")
+    else
+      steps+=("other_branch_kept:$name:刪除失敗")
+    fi
+  done <<<"$names"
 }
 
 # unlink_one, remove_tree, uuid_re, claude_tmp_root and scratch_remove are in
@@ -250,12 +278,37 @@ orca_repo_id
 # A failed listing is not an empty one (#283 review M3).
 listing="$(orca worktree list --repo "id:$repo_id" --json)"
 printf '%s' "$listing" | cj ok || refuse "orca worktree list 失敗"
-mapfile -t found < <(printf '%s' "$listing" | cj worktrees "$prefix$slug" \
-  | awk -F '\t' -v want="$prefix$slug" -v exact="${slug:+1}" '!exact || $2 == want')
-[ ${#found[@]} -le 1 ] || refuse "有多個 $prefix* worktree（用 --slug 指定）：${found[*]}"
+# The task's worktree is the one on branch task/<issue>-*, or the one dispatch.sh named
+# task-<issue>-* whatever branch it is on now (#1219: an engineer switched it to docs/… for
+# a second PR). With --slug, the one on task/<issue>-<slug> or named task-<issue>-<slug>.
+mapfile -t listed < <(printf '%s' "$listing" | cj worktrees "$prefix" "$issue")
+found=() skipped=()
+for row in "${listed[@]+"${listed[@]}"}"; do
+  IFS=$'\t' read -r row_path row_branch row_folder _ <<<"$row"
+  if [ -z "$slug" ] || [ "$row_branch" = "$prefix$slug" ] || [ "$row_folder" = "task-$issue-$slug" ]; then
+    found+=("$row")
+  # Another task of the same Issue, on its own task/<issue>-* branch: --slug chose this
+  # one, so that one stays. Any other task-<issue>-* worktree not chosen is refused below.
+  elif [ "$row_branch" = "${row_branch#"$prefix"}" ]; then
+    skipped+=("$row_path（branch ${row_branch/#-/detached}）")
+  fi
+done
+[ ${#found[@]} -le 1 ] || refuse "有多個 $prefix* 或 task-$issue-* worktree（用 --slug 指定）：${found[*]}"
+# A task-<issue>-* worktree that is not the one chosen would be left behind with its
+# terminals while the board says 完成 (#1219).
+[ ${#skipped[@]} -eq 0 ] || refuse "worktree 沒有被選為要刪的：${skipped[*]}"
+wt_branch="" wt_detached=0
 if [ ${#found[@]} -eq 1 ]; then
-  IFS=$'\t' read -r wt_path branch wt_id <<<"${found[0]}"
-else
+  IFS=$'\t' read -r wt_path branch _ wt_id <<<"${found[0]}"
+fi
+# A worktree on a branch that is not task/<issue>-* (or detached): that branch is
+# wt_branch, deleted too once it is in origin/<target>; the task branch is looked for as
+# when there is no worktree (#1219).
+if [ -n "$wt_path" ] && [ "$branch" = "${branch#"$prefix"}" ]; then
+  if [ "$branch" = - ]; then wt_detached=1; else wt_branch="$branch"; fi
+  branch=""
+fi
+if [ -z "$branch" ]; then
   if [ -n "$slug" ]; then
     git -C "$repo_root" show-ref --verify --quiet "refs/heads/$prefix$slug" && branch="$prefix$slug"
   else
@@ -310,9 +363,21 @@ fi
 [ "$newest" != failure ] || refuse "$base_branch 最新一次 CI 是 failure，先修 $base_branch"
 
 git -C "$repo_root" fetch --quiet origin "$base_branch" || refuse "git fetch origin $base_branch 失敗"
-if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
+if [ -n "$branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
   git -C "$repo_root" merge-base --is-ancestor "refs/heads/$branch" "origin/$base_branch" \
     || refuse "本地 branch $branch 有不在 origin/$base_branch 的 commit"
+fi
+# The worktree's other branch (#1219): its HEAD must be in origin/<target> too; a detached
+# worktree's HEAD the same way.
+if [ -n "$wt_branch" ]; then
+  git -C "$repo_root" merge-base --is-ancestor "refs/heads/$wt_branch" "origin/$base_branch" \
+    || refuse "worktree $wt_path 上的 branch $wt_branch 有不在 origin/$base_branch 的 commit"
+elif [ "$wt_detached" = 1 ]; then
+  if [ -d "$wt_path" ]; then
+    wt_head="$(git -C "$wt_path" rev-parse HEAD | tr -d '\r')" || refuse "讀不到 worktree 的 HEAD：$wt_path"
+    git -C "$repo_root" merge-base --is-ancestor "$wt_head" "origin/$base_branch" \
+      || refuse "worktree $wt_path 的 HEAD ${wt_head:0:9} 不在 origin/$base_branch"
+  fi
 fi
 
 terminals=()
@@ -391,7 +456,7 @@ if [ -n "$wt_path" ]; then
     steps+=("worktree_dir_removed")
   fi
 fi
-if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
+if [ -n "$branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
   if git -C "$repo_root" branch -D "$branch" >/dev/null; then
     steps+=("branch_deleted")
   elif branch_gone; then
@@ -401,6 +466,17 @@ if git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch"; then
     report 3 "刪本地 branch 失敗：$branch"
   fi
 fi
+# The worktree's other branch (#1219), checked above to be in origin/<target>.
+if [ -n "$wt_branch" ] && git -C "$repo_root" show-ref --verify --quiet "refs/heads/$wt_branch"; then
+  if git -C "$repo_root" branch -D "$wt_branch" >/dev/null; then
+    steps+=("worktree_branch_deleted:$wt_branch")
+  elif branch_gone "$wt_branch"; then
+    steps+=("worktree_branch_already_gone:$wt_branch")
+  else
+    report 3 "刪本地 branch 失敗：$wt_branch"
+  fi
+fi
+other_task_branches
 for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
   remove_tree "$dir" || report 3 "刪不掉 --extra-dir $dir"
   steps+=("extra_removed:$dir")
@@ -417,7 +493,8 @@ host_sweep
 
 # --- read back ---------------------------------------------------------------------
 [ -z "$wt_path" ] || [ ! -e "$wt_path" ] || report 3 "讀回：worktree 目錄仍在 $wt_path"
-branch_gone || report 3 "讀回：branch $branch 仍在或讀不到"
+[ -z "$branch" ] || branch_gone || report 3 "讀回：branch $branch 仍在或讀不到"
+[ -z "$wt_branch" ] || branch_gone "$wt_branch" || report 3 "讀回：branch $wt_branch 仍在或讀不到"
 for dir in "${extra_live[@]+"${extra_live[@]}"}"; do
   [ ! -e "$dir" ] && [ ! -L "$dir" ] || report 3 "讀回：$dir 仍在"
 done
