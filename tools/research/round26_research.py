@@ -172,7 +172,7 @@ OVERLAP_NOTE = {
     "外資偏好大型、流動的股票，名單可能偏大型股。只列出、不判定",
     "delisted": "依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個訊號日數一次）與其中 "
     "`foreign_pct` 缺值的檔次，另列其他檔次（現存股）的缺值比例對照。只列出、不判定",
-    "listed": "每天的檔數與平均投入比例：名單檔數是取前 20 名之後，投入比例是那天收盤時部位占淨值的比例（60 份子帳戶合計）；"
+    "listed": "每天的檔數與平均投入比例：名單檔數是取前 20 名之後，投入比例是買進那天（T+1）收盤時部位占淨值的比例（60 份子帳戶合計）；"
     "名單裡上市、上櫃的檔數，KY（`instruments.name` 以 `KY` 結尾）與 `91` 開頭（TDR）的檔次。只列出、不判定",
     "AJ1_survivor": "- 存活者偏差（AJ1）：上市 `MI_QFIIS`、上櫃 `insti/qfii` 都依當天的掛牌名單產生，含之後下市的公司；"
     "#1117 的三個抽樣日有日線的普通股 0 檔沒有列。不另列對照基準；依年的下市、轉板股缺值檔次在 "
@@ -421,7 +421,21 @@ _year = r15._year
 _add = r15._add
 _pick_row = r15._pick_row
 _timed = r23._timed
-_gone = r23._gone
+
+
+def _gone(ctx: Context, members, missing: set[int]) -> tuple[int, int]:
+    """(the members whose status is in this module's DELISTED_STATUSES, those
+    with ``foreign_pct`` missing): ``round23_research._gone`` on the constant
+    hashed here."""
+
+    gone = gone_missing = 0
+    for item, _k in members:
+        if ctx.statuses.get(item.instrument_id) in DELISTED_STATUSES:
+            gone += 1
+            gone_missing += item.instrument_id in missing
+    return gone, gone_missing
+
+
 delisted_by_year = r23.delisted_by_year
 
 

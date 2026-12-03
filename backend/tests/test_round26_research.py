@@ -105,7 +105,6 @@ def test_the_round_and_the_thresholds():
     assert tool.overlap_share is r10.overlap_share
     assert tool.overlap_summary is r10.overlap_summary
     assert tool.delisted_by_year is r23.delisted_by_year
-    assert tool._gone is r23._gone
     assert "load_context" in tool.load.__code__.co_names
     assert "load_statuses" in tool.load.__code__.co_names
     assert tool.engines.__code__.co_names.count("simulate") >= 1
@@ -442,6 +441,16 @@ def test_aj1_ranks_high_first_missing_last_with_the_listed_counts(monkeypatch):
     assert by_year["delisted_share"] == pytest.approx(2 / 4)
     assert by_year["others_share"] == pytest.approx(4 / 14)
     assert set(ctx.seconds) == {"foreign_pct", "listed"}
+
+
+def test_the_delisted_count_reads_this_tools_statuses(monkeypatch):
+    """Review 7363811680 建議 1: the count reads the hashed DELISTED_STATUSES."""
+
+    ctx = SimpleNamespace(statuses={1: "delisted", 2: "transferred", 3: "active"})
+    members = [(item_of(i), 0) for i in (1, 2, 3)]
+    assert tool._gone(ctx, members, {2, 3}) == (2, 1)
+    monkeypatch.setattr(tool, "DELISTED_STATUSES", ("delisted",))
+    assert tool._gone(ctx, members, {2, 3}) == (1, 0)
 
 
 def test_coverage_only_plans_no_picks(monkeypatch):
