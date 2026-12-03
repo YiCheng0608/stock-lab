@@ -125,7 +125,9 @@ DEFAULT_SHORT_CONFIG = ShortPoolConfig()
 
 
 def _renamed(pairs: Sequence[tuple[int, Hit]], source: str) -> list[tuple[int, Hit]]:
-    return [(instrument_id, replace(hit, source=source)) for instrument_id, hit in pairs]
+    return [
+        (instrument_id, replace(hit, source=source)) for instrument_id, hit in pairs
+    ]
 
 
 def volume_up_hits(ctx: Context) -> list[tuple[int, Hit]]:
@@ -136,8 +138,10 @@ def volume_up_hits(ctx: Context) -> list[tuple[int, Hit]]:
     for instrument_id in sorted(ctx.liquid):
         features = ctx.features.get(instrument_id) or {}
         ratio = features.get("volume_ratio")
-        if ratio is not None and ratio >= ctx.config.volume_ratio and features.get(
-            "is_red"
+        if (
+            ratio is not None
+            and ratio >= ctx.config.volume_ratio
+            and features.get("is_red")
         ):
             hits.append(
                 (

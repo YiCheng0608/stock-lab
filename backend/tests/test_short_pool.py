@@ -278,10 +278,16 @@ def test_the_tiers_order_and_the_theme_cap(short):
         build_short(db)
         run, _ = short_pool.compute_evening(db, T)
         items = _short_items(db)
-    ranked = sorted(
-        (item.rank, name) for name, item in items.items() if item.selected
-    )
-    assert [name for _rank, name in ranked] == ["A1", "A2", "R1", "R2", "BO", "K1", "K2"]
+    ranked = sorted((item.rank, name) for name, item in items.items() if item.selected)
+    assert [name for _rank, name in ranked] == [
+        "A1",
+        "A2",
+        "R1",
+        "R2",
+        "BO",
+        "K1",
+        "K2",
+    ]
     assert {name: items[name].tier for name in ("A1", "R2", "BO")} == {
         "A1": 3,
         "R2": 3,
@@ -674,4 +680,3 @@ def test_compute_at_is_before_reading(short, monkeypatch):
         build_short(db)
         run, _ = short_pool.compute_evening(db, T)
     assert stamps == ["now", "read"] and run.computed_at == EVENING_AT
-
