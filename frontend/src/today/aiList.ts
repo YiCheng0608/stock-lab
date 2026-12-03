@@ -1,15 +1,39 @@
 import { formatPrice } from '../candidates/candidates'
 import { formatDay, formatTaipeiMinute } from '../dates'
 import type { ChartLevels } from '../stock/stockBars'
-import type { AiListLevels, AiListPick, AiListReason, AiListResponse } from '../types'
+import { LIST_PARAM } from '../candidates/mainstream'
+import type { AiListKind, AiListLevels, AiListPick, AiListReason, AiListResponse } from '../types'
 
 // The today page's AI list (#1146, UI_COPY_SPEC §10 AI 名單): its words and how a pick's levels read. The backend
 // (app.ai_list) gives the sentences that say why a pick has no levels; the page writes them as they are.
-export const AI_LIST_TITLE = 'AI 名單'
+// Two lists (Issue 1232, Issue 1223 Q11 A): 短線 and 持有, tabs in the card's head like the hot-groups card's, the address
+// ?list=short|hold (the short list by default). ?list= is the page's tab too (mainstream.ts todayListKind): short and
+// hold are no list of the page's, so the page stays on 今日名單 and this card reads them.
+export const AI_LIST_KINDS: ReadonlyArray<{ id: AiListKind; label: string }> = [
+  { id: 'short', label: '短線' },
+  { id: 'hold', label: '持有' },
+]
+export const AI_LIST_TITLES: Record<AiListKind, string> = { short: 'AI 短線名單', hold: 'AI 持有名單' }
+// The short list's line under its title (app.ai_list.SHORT_NOTE, Issue 1223 Q13 A).
+export const AI_SHORT_NOTE = '短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示'
 export const AI_LIST_MARK = 'AI 推論，未經驗證'
 export const AI_LIST_LOADING = 'AI 名單載入中…'
 export const AI_LIST_ERROR = 'AI 名單暫時無法載入'
-export const AI_LIST_MISSING = '尚無 AI 名單（每個交易日 08:21 開盤前產出）'
+// 「尚無 AI 短線名單（每個交易日 08:21 開盤前產出）」 (app.ai_list.missing_text).
+export const aiListMissing = (kind: AiListKind): string => `尚無 ${AI_LIST_TITLES[kind]}（每個交易日 08:21 開盤前產出）`
+
+// The list the card shows: ?list=hold is the hold list, anything else the short list.
+export function aiListKind(search: URLSearchParams): AiListKind {
+  return search.get(LIST_PARAM) === 'hold' ? 'hold' : 'short'
+}
+
+// The address of a list: ?list=hold, or no list for the short list (the default); the rest stays.
+export function aiListSearch(search: URLSearchParams, kind: AiListKind): URLSearchParams {
+  const next = new URLSearchParams(search)
+  if (kind === 'hold') next.set(LIST_PARAM, 'hold')
+  else next.delete(LIST_PARAM)
+  return next
+}
 export const AI_LIST_GAPS = '資料缺口'
 export const AI_LIST_INPUT_GAPS = '名單輸入的資料缺口'
 export const AI_LIST_LEVEL_REFS = '價位依據'
@@ -26,7 +50,7 @@ const mmdd = (iso: string | null | undefined): string | null => {
   return day ? day.slice(5) : null
 }
 
-// The line beside the title 「AI 名單」: 「2026/11/27 開盤前產出（08:22）」; null without a list.
+// The line beside the title 「AI 短線名單」: 「2026/11/27 開盤前產出（08:22）」; null without a list.
 export function aiListHead(data: AiListResponse): string | null {
   const day = formatDay(data.session_date)
   const at = formatTaipeiMinute(data.finished_at)?.slice(11)

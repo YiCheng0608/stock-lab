@@ -228,9 +228,7 @@ def _rows(db: Session, kind: str):
 def _running_first(kind: str = HOLD):
     """The running prompt version's rows before an older version's of a day."""
 
-    return case(
-        (AiListReading.prompt_version == _champion_version(kind), 0), else_=1
-    )
+    return case((AiListReading.prompt_version == _champion_version(kind), 0), else_=1)
 
 
 def latest_session(db: Session, kind: str = HOLD) -> date | None:

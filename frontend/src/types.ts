@@ -1952,12 +1952,20 @@ export type AiListPick = {
   open_check: AiListOpenCheck | null
   // The pick's plan that is not cancelled (Issue 1148), or null.
   open_plan_id: number | null
+  also_in: AiListAlsoIn | null
 }
+// The two AI lists (#1232): short (ai_short_v1) and hold.
+export type AiListKind = 'short' | 'hold'
+// The pick is in the other list too, as that list is shown: 「也在持有 #2」 (#1223 Q11 A).
+export type AiListAlsoIn = { kind: AiListKind; rank: number; text: string }
 export type AiListFailure = { session_date: string; status: string; reason: string | null; reason_text: string; text: string }
 export type AiListResponse = {
   status: 'done' | 'missing' | string
+  kind: AiListKind
   title: string
   mark: string
+  // The short list's line under its title (#1223 Q13 A); null for the hold list.
+  note: string | null
   today: string
   session_date: string | null
   list_date: string | null
@@ -1968,6 +1976,9 @@ export type AiListResponse = {
   // The latest day had no list of its own: the list shown is the one before it.
   failure: AiListFailure | null
   missing_text: string | null
+  // The short list's last session (checks_json.horizon_end) and 「短線到期 MM/DD」; null for the hold list.
+  horizon_end: string | null
+  horizon_text: string | null
   market: { stance: string; stance_text: string; confidence: string; confidence_text: string; basis: string[]; basis_text: string; reasons: AiListReason[] } | null
   sectors: { group_id: string; name: string; direction: string; direction_text: string; reasons: AiListReason[] }[]
   picks: AiListPick[]

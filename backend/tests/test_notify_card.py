@@ -156,7 +156,7 @@ def test_the_card_shows_the_texts_picks_in_its_words():
     page = Page(html)
     page_text = "".join(page.text)
     for word in (
-        "AI 名單",
+        "AI 持有名單",
         "AI 推論，未經驗證",
         "（規則名單 3 檔見今日名單頁）",
         "來源 FinMind",
@@ -218,18 +218,18 @@ def test_the_data_texts_are_escaped_on_the_card():
 
 def test_the_caption_says_the_date_count_and_mark():
     assert notify.caption(_card()) == (
-        "<b>AI 名單 09/07（一）</b>・2 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/07（一）</b>・2 檔・AI 推論，未經驗證"
     )
     before = _card(_view(session="2026-09-04", failure=FAILURE))
     assert notify.caption(before) == (
-        "<b>AI 名單 09/04（五）</b>・09/04 的名單・2 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/04（五）</b>・09/04 的名單・2 檔・AI 推論，未經驗證"
     )
     none = _card(_view(status="missing", failure=FAILURE))
     assert notify.caption(none) == (
-        "<b>AI 名單 09/07（一）</b>・今天的 AI 名單沒有產出（呼叫逾時）"
+        "<b>AI 持有名單 09/07（一）</b>・今天的 AI 持有名單沒有產出（呼叫逾時）"
     )
     assert notify.caption(_card(_view(status="missing"))) == (
-        f"<b>AI 名單 09/07（一）</b>・{notify.AI_LIST_MISSING}"
+        f"<b>AI 持有名單 09/07（一）</b>・{notify.AI_LIST_MISSING['hold']}"
     )
     # No count on a list that is not there (not 「0 檔」).
     assert 'class="count"' not in notify_card.card_html(none)
@@ -242,7 +242,7 @@ def test_the_cards_height_follows_its_blocks():
         2 * p.PAD
         + p.HEAD_TITLE_H
         + p.HEAD_LINE_H
-        + p.HEAD_LINE_H  # 尚無 AI 名單
+        + p.HEAD_LINE_H  # 尚無 AI 持有名單
         + p.GAP
         + p.MORE_H  # the rule list's line
         + p.GAP
@@ -367,7 +367,7 @@ def test_the_card_is_paged_to_a_phone_screen_without_splitting_a_pick(case, coun
         day = notify.day_label(card.ai.session_date)
         for number, page_text in enumerate(texts[1:], start=2):
             assert page_text.startswith(
-                f"AI 名單 {day}{notify.AI_LIST_MARK}第 {number}／{count} 頁"
+                f"AI 持有名單 {day}{notify.AI_LIST_MARK}第 {number}／{count} 頁"
             )
     # Each pick whole on one page (its head, both levels lines, its note and its
     # reason together), in rank order.

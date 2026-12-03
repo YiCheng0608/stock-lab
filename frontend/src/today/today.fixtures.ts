@@ -77,14 +77,14 @@ export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiLis
     exit_conditions: [aiReason('若外資與投信轉為連續賣超')],
     reasons: [aiReason('根據收盤 233 創 20 日與 60 日新高、量比 1.39，推論突破格局成形', [{ ref: 'news:501', kind: 'news', news_id: 501, label: '聚陽接單暢旺' }, { ref: 'stock:1477:chips', kind: 'stock', label: '1477 籌碼' }])],
     level_refs: ['進場下緣 233.00＝20 日高點（11/26）'],
-    open_check: null, open_plan_id: null,
+    open_check: null, open_plan_id: null, also_in: null,
     ...overrides,
   }
 }
 export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListResponse {
   return {
-    status: 'done', title: 'AI 名單', mark: 'AI 推論，未經驗證', today: '2026-11-27', session_date: '2026-11-27', list_date: '2026-11-26', is_today: true,
-    prompt_version: 'ai_list_v1', llm_model: 'claude-sonnet-5-5', finished_at: '2026-11-27T00:22:00+00:00', failure: null, missing_text: null,
+    status: 'done', kind: 'hold', title: 'AI 持有名單', note: null, mark: 'AI 推論，未經驗證', today: '2026-11-27', session_date: '2026-11-27', list_date: '2026-11-26', is_today: true,
+    prompt_version: 'ai_list_v1', llm_model: 'claude-sonnet-5-5', finished_at: '2026-11-27T00:22:00+00:00', failure: null, missing_text: null, horizon_end: null, horizon_text: null,
     market: { stance: 'neutral', stance_text: '中性', confidence: 'low', confidence_text: '把握低', basis: ['tx_night', 'taiex', 'news', 'us'], basis_text: '台指期夜盤＞加權指數＞隔夜消息＞美股', reasons: [aiReason('根據台指期夜盤收 39492、與結算價持平，推論開盤缺乏方向訊號', [{ ref: 'tx:night', kind: 'tx', label: '台指期夜盤' }])] },
     sectors: [{ group_id: 'industry:28', name: 'PCB', direction: 'positive', direction_text: '可能正向', reasons: [] }],
     picks: [
@@ -99,4 +99,18 @@ export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListRespo
     empty_reason: null, empty_text: null, data_gaps: ['台指期日盤沒有資料'], input_gaps: ['美股 費半 非最新'],
     ...overrides,
   }
+}
+
+// GET /api/ai-list?kind=short (Issue 1232): the short list (ai_short_v1) of the same day, its line under the title and its
+// horizon; 1477 is the hold list's #1 too.
+export function aiShortDone(overrides: Partial<AiListResponse> = {}): AiListResponse {
+  return aiListDone({
+    kind: 'short', title: 'AI 短線名單', note: '短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示', prompt_version: 'ai_short_v1',
+    horizon_end: '2026-12-03', horizon_text: '短線到期 12/03',
+    picks: [
+      aiPick(1, { also_in: { kind: 'hold', rank: 1, text: '也在持有 #1' } }),
+      aiPick(2, { symbol: '3017', name: '奇鋐', levels_status: 'fail', levels: null, levels_text: '價位未通過核對，未顯示', risk_reward: null, entry_condition: null, level_refs: [] }),
+    ],
+    ...overrides,
+  })
 }

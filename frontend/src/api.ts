@@ -2,6 +2,7 @@ import type {
   BacktestSummary,
   BackfillRun,
   CandidatesResponse,
+  AiListKind,
   AiListResponse,
   CoverageReport,
   Dashboard,
@@ -114,7 +115,8 @@ export const getDataDate = () => get<DataDate>('/data-date')
 // Without a date the API returns the latest candidate run; limit is 1–20 (default 20).
 export const getCandidates = (date?: string, limit?: number) => get<CandidatesResponse>(candidatesPath(date, limit))
 // The AI list (#1146): the latest session's, or the one before it with the reason the latest has none; status=missing without any.
-export const getAiList = (date?: string) => get<AiListResponse>(`/ai-list${queryString({ date })}`)
+// kind: the short or the hold list (#1232); the API's default is hold.
+export const getAiList = (kind?: AiListKind, date?: string) => get<AiListResponse>(`/ai-list${queryString({ kind, date })}`)
 // 主流族群前 20 (#768): the latest stored list without a date.
 export const getMainstream = (date?: string) => get<MainstreamResponse>(`/mainstream${queryString({ date })}`)
 // 接近年高前 20 (#881/#882): the latest stored H2 list without a date; /api/strategy-lists/h2 is /api/h2 with the

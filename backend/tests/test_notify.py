@@ -48,8 +48,8 @@ MONDAY = date(2026, 9, 7)
 # --- the message, from the API's shapes ------------------------------------------------
 
 
-TITLE = "📋 <b>AI 名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證"
-CAPTION = "<b>AI 名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+TITLE = "📋 <b>AI 持有名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證"
+CAPTION = "<b>AI 持有名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
 
 
 def _us(symbol, close, pct, day="2026-09-04", freshness="latest", series=None):
@@ -115,7 +115,7 @@ def test_without_an_ai_list_the_text_has_one_line_the_rule_count_and_the_us_bloc
     text = _text(CARD_US)
     assert text == "\n".join(
         [
-            notify.AI_LIST_MISSING,
+            notify.AI_LIST_MISSING["hold"],
             "（規則名單 23 檔見今日名單頁）",
             "",
             "🌎 <b>隔夜美股</b>（09/04 收盤）",
@@ -273,23 +273,26 @@ def _list_of_t(db):
 def test_the_message_reads_the_ai_list_the_rule_count_of_the_session_before_and_us(db):
     _list_of_t(db)
     _ai_reading(db)
-    lines = notify.message(db, MONDAY).splitlines()
-    assert lines[0] == TITLE
-    assert "<b>1. 1477 聚陽</b>｜突破｜把握中" in lines
-    assert "（規則名單 1 檔見今日名單頁）" in lines
+    short, hold = (text.splitlines() for text in notify.messages(db, MONDAY))
+    assert hold[0] == TITLE
+    assert "<b>1. 1477 聚陽</b>｜突破｜把握中" in hold
+    assert "（規則名單 1 檔見今日名單頁）" in hold
+    # The US block is in the first message, the short list's (none yet).
+    assert short[0] == "今天的 AI 短線名單沒有產出（沒有產出紀錄）"
+    assert "🌎 <b>隔夜美股</b>" not in "\n".join(hold)
     # Only SOX is stored: the others say so; SOX is Friday's, the night before Monday.
-    assert "🔴 費半　103.00　+3.00%" in lines
-    assert "S&amp;P 500　無資料（未取得）" in lines
-    assert lines[-1] == "來源 FinMind"
+    assert "🔴 費半　103.00　+3.00%" in short
+    assert "S&amp;P 500　無資料（未取得）" in short
+    assert short[-1] == "來源 FinMind"
 
 
 def test_a_day_without_its_ai_list_sends_the_one_before_with_the_reason(db):
     _list_of_t(db)
     _ai_reading(db)
     # Tuesday has no row: Monday's list, with the reason.
-    lines = notify.message(db, date(2026, 9, 8)).splitlines()
+    lines = notify.messages(db, date(2026, 9, 8))[1].splitlines()
     assert lines[:2] == [
-        "今天的 AI 名單沒有產出（沒有產出紀錄）；以下是 09/07 的名單",
+        "今天的 AI 持有名單沒有產出（沒有產出紀錄）；以下是 09/07 的名單",
         TITLE,
     ]
     # Tuesday wants Monday's rule list: Friday's is not counted instead.
@@ -302,7 +305,7 @@ def test_the_session_before_skips_the_closed_days(db):
     assert notify.is_trading_day(db, date(2026, 9, 7)) is False
     assert notify.is_trading_day(db, date(2026, 9, 5)) is False  # Saturday
     assert notify.previous_session(db, date(2026, 9, 8)) == T
-    assert "（規則名單 1 檔見今日名單頁）" in notify.message(db, date(2026, 9, 8))
+    assert "（規則名單 1 檔見今日名單頁）" in notify.messages(db, date(2026, 9, 8))[1]
 
 
 # --- the runs --------------------------------------------------------------------------
@@ -420,6 +423,9 @@ def run_env(tmp_path, monkeypatch, db):
     monkeypatch.setenv(notify.TOKEN_ENV, TOKEN)
     monkeypatch.setenv(notify.CHAT_ENV, CHAT)
     monkeypatch.setattr(notify, "RETRY_DELAY_SECONDS", 0.0)
+    # One message, the hold list's (its US block and rule line too): the tests of the
+    # sending. The two lists' messages: test_notify_two_lists below.
+    monkeypatch.setattr(notify, "KINDS", ("hold",))
 
     @contextlib.contextmanager
     def session():
@@ -520,13 +526,15 @@ def test_a_trading_day_sends_once_and_a_restart_does_not_send_again(run_env, cap
     assert [card.ai.picks[0].name for card in run_env.renders] == ["1477 聚陽"]
     log = _log(run_env)
     assert (
-        "--- result status=sent mode=photo attempts=1 message_id=1 photo=1080x2356"
-        in log
+        "--- sent kind=hold mode=photo attempts=1 message_id=1 photo=1080x2356" in log
     )
     # The text is logged as before, with the caption and the card's size.
     assert f"\n{TITLE}\n" in log
     assert f"--- caption {CAPTION}" in log
-    assert f"--- card width=1080 height=2356 bytes={len(FAKE_PNG)} seconds=0.1" in log
+    assert (
+        f"--- card kind=hold width=1080 height=2356 bytes={len(FAKE_PNG)} seconds=0.1"
+        in log
+    )
     # Again the same day (a restarted scheduler's catch-up, a second trigger): no send.
     assert _send(run_env) == 0
     assert len(server.requests) == 1
@@ -566,7 +574,7 @@ def test_a_card_that_cannot_be_drawn_sends_the_text(run_env, reason):
     assert server.requests[0]["body"]["text"].startswith(TITLE + "\n")
     assert server.requests[0]["body"]["parse_mode"] == "HTML"
     assert (
-        f"--- result status=sent mode=text reason=render_failed:{reason}"
+        f"--- sent kind=hold mode=text reason=render_failed:{reason}"
         " attempts=1 message_id=1"
     ) in _log(run_env)
     # One message a day, whichever it was.
@@ -596,7 +604,7 @@ def test_an_error_while_drawing_sends_the_text(run_env, monkeypatch, broken):
     assert _send(run_env) == 0
     assert _methods(server) == ["sendMessage"]
     assert (
-        f"--- result status=sent mode=text reason=render_failed:{reason}"
+        f"--- sent kind=hold mode=text reason=render_failed:{reason}"
         " attempts=1 message_id=1"
     ) in _log(run_env)
 
@@ -611,7 +619,7 @@ def test_a_sent_photo_with_an_odd_answer_is_still_sent(run_env):
     assert _send(run_env) == 0
     assert _methods(server) == ["sendPhoto"]
     log = _log(run_env)
-    assert "--- result status=sent mode=photo attempts=1 message_id=7\n" in log
+    assert "--- sent kind=hold mode=photo attempts=1 message_id=7\n" in log
 
 
 @linux_only
@@ -623,10 +631,13 @@ def test_a_photo_refused_with_a_400_sends_the_text_at_once(run_env):
     assert _methods(server) == ["sendPhoto", "sendMessage"]
     log = _log(run_env)
     assert (
-        "--- result status=sent mode=text reason=photo_failed:http_400"
+        "--- sent kind=hold mode=text reason=photo_failed:http_400"
         " attempts=1 message_id=2"
     ) in log
-    assert "--- photo failed http_400 Bad Request: PHOTO_INVALID_DIMENSIONS" in log
+    assert (
+        "--- photo failed kind=hold http_400 Bad Request: PHOTO_INVALID_DIMENSIONS"
+        in log
+    )
 
 
 @linux_only
@@ -637,7 +648,7 @@ def test_a_photo_failing_twice_sends_the_text(run_env):
     assert _send(run_env) == 0
     assert _methods(server) == ["sendPhoto", "sendPhoto", "sendMessage"]
     assert (
-        "--- result status=sent mode=text reason=photo_failed:http_502,http_502"
+        "--- sent kind=hold mode=text reason=photo_failed:http_502,http_502"
         " attempts=1 message_id=3"
     ) in _log(run_env)
 
@@ -682,11 +693,13 @@ def test_pages_go_as_one_album_with_the_caption_on_the_first(run_env, count):
     ids = ",".join(str(101 + number) for number in range(count))
     sizes = ",".join(["1080x1924"] * count)
     assert (
-        f"--- result status=sent mode=album pages={count} attempts=1"
+        f"--- sent kind=hold mode=album pages={count} attempts=1"
         f" message_id={ids} photos={sizes}\n"
     ) in log
-    assert f"--- card pages={count} seconds=1.6" in log
-    assert f"--- card page={count}/{count} width=1080 height=1924 bytes=" in log
+    assert f"--- card kind=hold pages={count} seconds=1.6" in log
+    assert (
+        f"--- card kind=hold page={count}/{count} width=1080 height=1924 bytes=" in log
+    )
     # A run after it (the catch-up, a second trigger): already sent.
     assert _send(run_env) == 0
     assert len(server.requests) == 1
@@ -721,7 +734,7 @@ def test_one_page_goes_as_a_photo(run_env):
         "image/png",
         FAKE_PNG + b"\x01" * 8,
     )
-    assert "--- result status=sent mode=photo attempts=1" in _log(run_env)
+    assert "--- sent kind=hold mode=photo attempts=1" in _log(run_env)
 
 
 @linux_only
@@ -732,7 +745,7 @@ def test_an_album_failing_with_a_5xx_is_tried_once_more(run_env):
     run_env.pages(3)
     assert _send(run_env) == 0
     assert _methods(server) == ["sendMediaGroup", "sendMediaGroup"]
-    assert "--- result status=sent mode=album pages=3 attempts=2" in _log(run_env)
+    assert "--- sent kind=hold mode=album pages=3 attempts=2" in _log(run_env)
 
 
 @linux_only
@@ -748,10 +761,12 @@ def test_an_album_refused_with_a_4xx_sends_the_text_at_once(run_env):
     assert server.requests[1]["body"]["text"].startswith(TITLE + "\n")
     log = _log(run_env)
     assert (
-        "--- result status=sent mode=text reason=album_failed:http_400"
+        "--- sent kind=hold mode=text reason=album_failed:http_400"
         " attempts=1 message_id=2"
     ) in log
-    assert "--- album failed http_400 Bad Request: wrong file identifier" in log
+    assert (
+        "--- album failed kind=hold http_400 Bad Request: wrong file identifier" in log
+    )
 
 
 @linux_only
@@ -771,7 +786,10 @@ def test_an_album_failing_twice_and_the_text_too_is_failed(run_env, capsys):
     log = _log(run_env)
     out = capsys.readouterr()
     assert "photo=album_failed:http_500,http_500" in log
-    assert "--- album failed http_500 bad bot<token> | http_500 bad bot<token>" in log
+    assert (
+        "--- album failed kind=hold http_500 bad bot<token> | http_500 bad bot<token>"
+        in log
+    )
     for text in (log, out.out, out.err):
         assert TOKEN not in text
         assert TOKEN.split(":")[1] not in text
@@ -840,7 +858,7 @@ def test_a_failed_send_is_tried_once_more_then_recorded_as_failed(run_env, capsy
     log = _log(run_env)
     # Both attempts' reasons, in order (review 6882303076 item 4), then the photo's.
     assert (
-        "--- result status=failed reason=http_502,http_502 attempts=2"
+        "--- failed kind=hold reason=http_502,http_502 attempts=2"
         " photo=photo_failed:http_400 detail="
     ) in log
     assert "end exit=1" in log
@@ -855,7 +873,7 @@ def test_a_first_failure_then_success_is_sent(run_env):
     server = run_env.telegram((500, {"ok": False, "description": "Internal"}))
     assert _send(run_env) == 0
     assert len(server.requests) == 2
-    assert "--- result status=sent mode=photo attempts=2" in _log(run_env)
+    assert "--- sent kind=hold mode=photo attempts=2" in _log(run_env)
 
 
 @linux_only
@@ -869,7 +887,7 @@ def test_a_permanent_error_is_not_retried(run_env, code):
     # Once as a photo, once as the text (#754).
     assert _methods(server) == ["sendPhoto", "sendMessage"]
     assert (
-        f"--- result status=failed reason=http_{code} attempts=1"
+        f"--- failed kind=hold reason=http_{code} attempts=1"
         f" photo=photo_failed:http_{code}"
     ) in _log(run_env)
 
@@ -894,7 +912,7 @@ def test_a_text_telegram_cannot_parse_is_a_parse_error_sent_once(run_env):
     assert server.requests[1]["body"]["parse_mode"] == "HTML"
     log = _log(run_env)
     assert (
-        "--- result status=failed reason=parse_error attempts=1"
+        "--- failed kind=hold reason=parse_error attempts=1"
         " photo=photo_failed:parse_error"
     ) in log
     assert "detail=parse_error http_400 Bad Request: can't parse entities" in log
@@ -940,7 +958,7 @@ def test_a_cut_answer_is_retried(run_env):
     server = run_env.telegram((200, INCOMPLETE))
     assert _send(run_env) == 0
     assert len(server.requests) == 2
-    assert "--- result status=sent mode=photo attempts=2" in _log(run_env)
+    assert "--- sent kind=hold mode=photo attempts=2" in _log(run_env)
 
 
 @linux_only
@@ -1002,7 +1020,10 @@ def test_the_token_is_in_no_log_output_or_error(run_env, monkeypatch, capsys):
     assert _methods(server) == ["sendPhoto", "sendPhoto", "sendMessage"]
     assert "reason=http_500,network:" in log and "http_500 bad bot<token>" in log
     assert "photo=photo_failed:http_500,http_500" in log
-    assert "--- photo failed http_500 bad bot<token> | http_500 bad bot<token>" in log
+    assert (
+        "--- photo failed kind=hold http_500 bad bot<token> | http_500 bad bot<token>"
+        in log
+    )
     for text in (log, out.out, out.err):
         assert TOKEN not in text
         assert TOKEN.split(":")[1] not in text
@@ -1154,13 +1175,17 @@ def test_an_ai_list_that_cannot_be_read_still_sends_the_rest(db, monkeypatch, wh
     else:
         monkeypatch.setattr(notify, "_ai_list", _broken)
     _list_of_t(db)
-    card = notify.read(db, MONDAY)
-    message = notify.text(card)
-    assert card.ai.status == notify.AI_ERROR and card.ai.error == "KeyError"
-    assert notify.AI_UNREADABLE in message.splitlines()
-    assert "（規則名單 1 檔見今日名單頁）" in message and "隔夜美股" in message
-    html = notify_card.card_html(card)
-    assert notify.AI_UNREADABLE in html and notify_card.card_height(card) > 0
+    short, hold = notify.read(db, MONDAY)
+    for card, kind in ((short, "short"), (hold, "hold")):
+        message = notify.text(card)
+        assert card.ai.status == notify.AI_ERROR and card.ai.error == "KeyError"
+        assert card.ai.kind == kind
+        assert notify.AI_UNREADABLE[kind] in message.splitlines()
+        html = notify_card.card_html(card)
+        assert notify.AI_UNREADABLE[kind] in html and notify_card.card_height(card) > 0
+    assert notify.AI_UNREADABLE["short"] == "AI 短線名單無法讀取"
+    assert "隔夜美股" in notify.text(short)
+    assert "（規則名單 1 檔見今日名單頁）" in notify.text(hold)
 
 
 @linux_only
@@ -1172,6 +1197,272 @@ def test_a_run_with_an_unreadable_ai_list_is_sent(run_env, monkeypatch):
     assert _send(run_env) == 0
     assert len(server.requests) == 1
     log = _log(run_env)
-    assert "--- result status=sent mode=photo" in log
-    assert "--- ai_list unreadable error=KeyError" in log
-    assert notify.AI_UNREADABLE in log
+    assert "--- sent kind=hold mode=photo" in log
+    assert "--- ai_list unreadable kind=hold error=KeyError" in log
+    assert notify.AI_UNREADABLE["hold"] in log
+
+
+# --- two lists, two messages (#1232, #1223 決定 7386772231 Q12 A) ----------------------
+
+SHORT_TITLE = "📋 <b>AI 短線名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證"
+SHORT_CAPTION = "<b>AI 短線名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+
+
+def _short_reading(db, **kwargs):
+    return _ai_reading(
+        db,
+        version="ai_short_v1",
+        kind="short",
+        checks={"horizon_end": "2026-09-11"},
+        **kwargs,
+    )
+
+
+@pytest.fixture
+def two_lists(run_env, monkeypatch, db):
+    """run_env with both lists' messages: Monday's short and hold lists."""
+
+    monkeypatch.setattr(notify, "KINDS", ("short", "hold"))
+    _short_reading(db)
+    return run_env
+
+
+def test_the_words_are_the_pages():
+    from app import ai_list
+
+    assert notify.SHORT_NOTE == ai_list.SHORT_NOTE
+    assert notify.AI_LIST_TITLES == ai_list.TITLES
+    assert notify.KINDS == ("short", "hold")
+
+
+def test_each_message_has_its_own_first_line_and_the_us_block_is_in_the_first(db):
+    """AC-3: short first, then hold; the short list's second line is its note; the
+    US block in the first only, the rule line in the hold list's only."""
+
+    _list_of_t(db)
+    _ai_reading(db)
+    _short_reading(db)
+    short, hold = (text.splitlines() for text in notify.messages(db, MONDAY))
+    assert short[:3] == [
+        SHORT_TITLE,
+        "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示",
+        "模型 claude-sonnet-5-5・提示 ai_short_v1・短線到期 09/11",
+    ]
+    assert hold[:2] == [TITLE, "模型 claude-sonnet-5-5・提示 ai_hold_v1"]
+    assert "🌎 <b>隔夜美股</b>（09/04 收盤）" in short
+    assert not any("隔夜美股" in line for line in hold)
+    assert "（規則名單 1 檔見今日名單頁）" in hold
+    assert not any("規則名單" in line for line in short)
+    for text in (short, hold):
+        _well_formed("\n".join(text))
+    cards = notify.read(db, MONDAY)
+    assert [notify.caption(card) for card in cards] == [SHORT_CAPTION, CAPTION]
+    # The cards: the short list's line in its head, the US block in the first.
+    first, second = (notify_card.card_html(card) for card in cards)
+    assert '<div class="shortnote">短線：預期 1～5 個交易日' in first
+    assert "隔夜美股" in first and "隔夜美股" not in second
+    assert "（規則名單 1 檔見今日名單頁）" in second and "規則名單" not in first
+    assert "<h1>AI 短線名單</h1>" in first and "<h1>AI 持有名單</h1>" in second
+    assert notify_card.us_height(cards[1]) == 0
+    assert notify_card.rule_height(cards[0]) == 0
+
+
+def test_each_message_is_cut_to_its_own_4096(db):
+    """AC-3: each text has its own budget and cut: the long hold list is cut, the
+    short list beside it is whole."""
+
+    from test_ai_list_view import DISPLAY, _pick_row
+
+    _list_of_t(db)
+    long = "根據" + "長" * 600 + "，推論可能續強"
+    reading = _ai_reading(db, picks=[])
+    for n in range(1, 11):
+        db.add(
+            _pick_row(
+                db,
+                reading,
+                rank=n,
+                symbol=f"{1000 + n}",
+                name=f"名{n}",
+                display=DISPLAY,
+                reason=long,
+            )
+        )
+    db.commit()
+    _short_reading(db)
+    short, hold = notify.messages(db, MONDAY)
+    assert notify.length(hold) <= notify.MAX_CHARS
+    assert 0 < hold.count(long) < 10
+    assert all(f"<b>{n}. {1000 + n} 名{n}</b>" in hold for n in range(1, 11))
+    # The short message is not cut for the hold list's length.
+    cards = notify.read(db, MONDAY)
+    full = "\n".join(
+        [
+            *notify.ai_list_lines(cards[0].ai, 3, 3),
+            "",
+            *notify.us_lines(cards[0].us),
+        ]
+    )
+    assert short == full and notify.length(short) < notify.MAX_CHARS
+    assert notify.length(short) + notify.length(hold) > notify.MAX_CHARS
+
+
+def test_one_list_missing_or_unreadable_the_other_still_goes(db, monkeypatch):
+    """AC-3: no short list at all is its one line; a hold list that cannot be read
+    is its one line; the other message is the list."""
+
+    _list_of_t(db)
+    _ai_reading(db)
+    short, hold = notify.read(db, MONDAY)
+    assert short.ai.status == "missing" and hold.ai.done
+    assert notify.text(short).splitlines()[0] == (
+        "今天的 AI 短線名單沒有產出（沒有產出紀錄）"
+    )
+    assert notify.caption(short) == (
+        "<b>AI 短線名單 09/07（一）</b>・今天的 AI 短線名單沒有產出（沒有產出紀錄）"
+    )
+    import app.ai_list
+
+    view = app.ai_list.view
+
+    def hold_broken(db, *args, kind="hold", **kwargs):
+        if kind == "hold":
+            raise KeyError("output_json of another shape")
+        return view(db, *args, kind=kind, **kwargs)
+
+    _short_reading(db)
+    monkeypatch.setattr(app.ai_list, "view", hold_broken)
+    short, hold = notify.read(db, MONDAY)
+    assert short.ai.done and len(short.ai.picks) == 3
+    assert hold.ai.status == notify.AI_ERROR
+    assert notify.text(hold).splitlines()[0] == "AI 持有名單無法讀取"
+
+
+@linux_only
+def test_a_run_sends_the_short_list_then_the_hold_list(two_lists):
+    """AC-3: two messages in one run, short first; each logged; one result."""
+
+    server = two_lists.telegram()
+    assert _send(two_lists) == 0
+    assert _methods(server) == ["sendPhoto", "sendPhoto"]
+    assert [r["body"]["caption"] for r in server.requests] == [SHORT_CAPTION, CAPTION]
+    assert [card.ai.kind for card in two_lists.renders] == ["short", "hold"]
+    log = _log(two_lists)
+    assert "--- message kind=short chars=" in log
+    assert log.index("--- sent kind=short mode=photo") < log.index(
+        "--- sent kind=hold mode=photo"
+    )
+    assert "--- result status=sent kinds=short,hold\n" in log
+    assert notify.day_done(two_lists.logs, MONDAY)
+    assert _send(two_lists) == 0
+    assert len(server.requests) == 2
+    assert "--- result status=skipped reason=already_sent" in _log(two_lists)
+
+
+@linux_only
+def test_a_failed_message_does_not_stop_the_other_and_is_sent_alone_later(two_lists):
+    """AC-3: the short message is refused (photo and text), the hold one still goes;
+    the run is failed; the next run sends the short one only."""
+
+    refused = (400, {"ok": False, "description": "Bad Request: chat not found"})
+    server = two_lists.telegram(refused, refused)
+    assert _send(two_lists) == 1
+    assert _methods(server) == ["sendPhoto", "sendMessage", "sendPhoto"]
+    assert server.requests[2]["body"]["caption"] == CAPTION
+    log = _log(two_lists)
+    assert "--- failed kind=short reason=http_400 attempts=1" in log
+    assert "--- sent kind=hold mode=photo attempts=1 message_id=3" in log
+    assert "--- result status=failed reason=short:http_400 sent=hold\n" in log
+    assert not notify.day_done(two_lists.logs, MONDAY)
+    assert notify.day_sent_kinds(two_lists.logs, MONDAY) == {"hold"}
+    # The catch-up: only the short list's message goes.
+    assert _send(two_lists, trigger="manual") == 0
+    assert _methods(server)[3:] == ["sendPhoto"]
+    assert server.requests[3]["body"]["caption"] == SHORT_CAPTION
+    log = _log(two_lists)
+    assert "--- skipped kind=hold reason=already_sent" in log
+    assert "--- result status=sent kinds=short already=hold\n" in log
+    assert notify.day_done(two_lists.logs, MONDAY)
+
+
+@linux_only
+def test_a_run_with_one_list_unreadable_sends_both(two_lists, monkeypatch):
+    import app.ai_list
+
+    view = app.ai_list.view
+
+    def short_broken(db, *args, kind="hold", **kwargs):
+        if kind == "short":
+            raise KeyError("output_json of another shape")
+        return view(db, *args, kind=kind, **kwargs)
+
+    monkeypatch.setattr(app.ai_list, "view", short_broken)
+    server = two_lists.telegram()
+    assert _send(two_lists) == 0
+    assert len(server.requests) == 2
+    log = _log(two_lists)
+    assert "--- ai_list unreadable kind=short error=KeyError" in log
+    assert "AI 短線名單無法讀取" in log
+    assert "--- result status=sent kinds=short,hold" in log
+
+
+def test_the_two_messages_share_the_five_minutes():
+    """AC-3: each message's deadline leaves the later ones a drawing and a text
+    attempt; the run's budget is inside serve's limit."""
+
+    budget = notify.TIME_LIMIT_MINUTES * 60 - notify.TIME_MARGIN_SECONDS
+    assert budget == 280
+    assert notify.CARD_SECONDS == notify_card.RENDER_TIMEOUT_SECONDS
+    assert (
+        notify.MESSAGE_RESERVE_SECONDS == notify.CARD_SECONDS + notify.TIMEOUT_SECONDS
+    )
+
+
+def test_an_attempt_past_the_deadline_is_not_started(monkeypatch):
+    clock = {"now": 90.0}
+    monkeypatch.setattr(notify, "seconds", lambda: clock["now"])
+    calls = []
+
+    def call():
+        calls.append(clock["now"])
+        clock["now"] += 5
+        return False, "http_502 Bad Gateway", 30.0
+
+    # 90 + 20 > 100: nothing is sent.
+    outcome = notify._retried(call, TOKEN, None, timeout=20.0, deadline=100.0)
+    assert outcome == {"status": "failed", "attempts": 0, "reasons": ["no_time"]}
+    assert calls == []
+    # The first attempt fits, its retry's pause and attempt do not.
+    clock["now"] = 0.0
+    waits = []
+    outcome = notify._retried(call, TOKEN, waits.append, timeout=20.0, deadline=40.0)
+    assert outcome["attempts"] == 1 and outcome["reasons"][-1] == "no_time"
+    assert waits == [] and len(calls) == 1
+    # Without a deadline, as before.
+    outcome = notify._retried(call, TOKEN, waits.append, timeout=20.0)
+    assert outcome["attempts"] == 2 and waits == [30.0]
+
+
+@linux_only
+def test_a_later_message_without_the_time_for_its_card_goes_as_text(
+    two_lists, monkeypatch
+):
+    """The first message took the time: the second has no card (no_time) and goes
+    as text."""
+
+    clock = {"now": 0.0}
+    monkeypatch.setattr(notify, "seconds", lambda: clock["now"])
+    real = notify._attempt_photo
+
+    def slow_photo(*args):
+        # The first photo took 235 of the 280 s: 235 + 50 > 280 for the second card.
+        clock["now"] += 235.0
+        return real(*args)
+
+    monkeypatch.setattr(notify, "_attempt_photo", slow_photo)
+    server = two_lists.telegram()
+    assert _send(two_lists) == 0
+    assert _methods(server) == ["sendPhoto", "sendMessage"]
+    log = _log(two_lists)
+    assert "--- sent kind=hold mode=text reason=render_failed:no_time" in log
+    assert len(two_lists.renders) == 1

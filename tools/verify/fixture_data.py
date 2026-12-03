@@ -2729,11 +2729,18 @@ def _ai_list_reading_rows() -> list[dict[str, Any]]:
     return [done, failed]
 
 
-def _ai_list_pick_rows() -> list[dict[str, Any]]:
+def _ai_list_pick_rows(
+    picks: tuple = AI_LIST_PICKS,
+    *,
+    reading_id: int = 1,
+    first_id: int = 1,
+    version: str = AI_LIST_PROMPT_VERSION,
+    kind: str = "hold",
+) -> list[dict[str, Any]]:
     levels = _premarket_levels()
     rows = []
     for rank, (symbol, setup, entry_type, shown, until, reason) in enumerate(
-        AI_LIST_PICKS, start=1
+        picks, start=1
     ):
         display = _ai_display(symbol, entry_type, until)
         answer = {
@@ -2782,12 +2789,12 @@ def _ai_list_pick_rows() -> list[dict[str, Any]]:
         }
         rows.append(
             {
-                "id": rank,
-                "reading_id": 1,
+                "id": first_id + rank - 1,
+                "reading_id": reading_id,
                 "session_date": AI_LIST_SESSION,
-                "prompt_version": AI_LIST_PROMPT_VERSION,
+                "prompt_version": version,
                 "role": "champion",
-                "list_kind": "hold",
+                "list_kind": kind,
                 "rank": rank,
                 "instrument_id": INSTRUMENT_IDS[symbol],
                 "symbol": symbol,
@@ -2812,10 +2819,78 @@ def _ai_list_pick_rows() -> list[dict[str, Any]]:
                         else [],
                     }
                 ],
-                "rule_levels_json": levels.get(symbol),
+                "rule_levels_json": levels.get(symbol) if kind == "hold" else None,
             }
         )
     return rows
+
+
+# ---- the AI short list (#1232; ai_short_v1, #1231) ----
+#
+# Session T's done short list, no failure after it: the page's default tab (短線) shows
+# it with its line under the title and 「短線到期 10/22」 on each pick (checks_json
+# horizon_end: T's 5th session). 9101 is on both lists (「也在持有 #1」 here, 「也在短線
+# #1」 on the hold tab); 9102 is on the short list only, with levels that failed the
+# check.
+AI_SHORT_PROMPT_VERSION = "ai_short_v1"  # worker.ai_short_reading.PROMPT_VERSION
+AI_SHORT_HORIZON_END = date(2026, 10, 22)
+AI_SHORT_READING_ID = 3
+AI_SHORT_PICKS = (
+    (
+        "9101",
+        "theme_momentum",
+        "breakout",
+        True,
+        AI_LIST_FAR,
+        "根據封測題材熱度上升與收盤創 20 日新高，推論短線題材發酵",
+    ),
+    (
+        "9102",
+        "news_catalyst",
+        "breakout",
+        False,
+        AI_LIST_FAR,
+        "根據隔夜美股費半收高，推論封測股開盤有消息催化",
+    ),
+)
+
+
+def _ai_short_reading_rows() -> list[dict[str, Any]]:
+    done = _ai_list_reading_rows()[0]
+    payload = {**done["input_json"], "horizon": {"sessions": 5, "end": AI_SHORT_HORIZON_END.isoformat()}}
+    output = {
+        **done["output_json"],
+        "picks": [{"symbol": symbol} for symbol, *_ in AI_SHORT_PICKS],
+    }
+    return [
+        {
+            **done,
+            "id": AI_SHORT_READING_ID,
+            "list_kind": "short",
+            "prompt_version": AI_SHORT_PROMPT_VERSION,
+            "prompt_sha256": _sha("ai_short_v1 prompt"),
+            "schema_sha256": _sha("ai_short_v1 schema"),
+            "input_hash": _sha(json.dumps(payload, sort_keys=True)),
+            "input_json": payload,
+            "output_json": output,
+            "checks_json": {
+                "horizon_end": AI_SHORT_HORIZON_END.isoformat(),
+                "theme_over_limit": [],
+            },
+            "started_at": _at(AI_LIST_SESSION, 0, 21),
+            "finished_at": _at(AI_LIST_SESSION, 0, 23),
+        }
+    ]
+
+
+def _ai_short_pick_rows() -> list[dict[str, Any]]:
+    return _ai_list_pick_rows(
+        AI_SHORT_PICKS,
+        reading_id=AI_SHORT_READING_ID,
+        first_id=len(AI_LIST_PICKS) + 1,
+        version=AI_SHORT_PROMPT_VERSION,
+        kind="short",
+    )
 
 
 TABLES: dict[str, list[dict[str, Any]]] = {
@@ -2854,8 +2929,8 @@ TABLES: dict[str, list[dict[str, Any]]] = {
     "portfolio_positions": _portfolio_rows(),
     "premarket_ai_readings": _premarket_reading_rows(),
     "premarket_ai_stocks": _premarket_stock_rows(),
-    "ai_list_readings": _ai_list_reading_rows(),
-    "ai_list_picks": _ai_list_pick_rows(),
+    "ai_list_readings": _ai_list_reading_rows() + _ai_short_reading_rows(),
+    "ai_list_picks": _ai_list_pick_rows() + _ai_short_pick_rows(),
 }
 
 INTENTIONALLY_EMPTY: dict[str, dict[str, str]] = {
@@ -3049,6 +3124,19 @@ EXPECTED: dict[str, list[tuple[str, str, Any]]] = {
             [False, True, False, False],
         ),
         ("ai-list", "picks.2.levels", None),
+        # The short list (#1232): T's done list, its own (no failure); 9101 is on the
+        # hold list too (rank 1), 9102 failed its level check.
+        ("ai-list?kind=hold", "kind", "hold"),
+        ("ai-list?kind=hold", "picks[].also_in.text", ["也在短線 #1", None, None, None]),
+        ("ai-list?kind=short", "kind", "short"),
+        ("ai-list?kind=short", "status", "done"),
+        ("ai-list?kind=short", "session_date", AI_LIST_SESSION.isoformat()),
+        ("ai-list?kind=short", "failure", None),
+        ("ai-list?kind=short", "prompt_version", AI_SHORT_PROMPT_VERSION),
+        ("ai-list?kind=short", "horizon_text", "短線到期 10/22"),
+        ("ai-list?kind=short", "picks[].symbol", ["9101", "9102"]),
+        ("ai-list?kind=short", "picks[].levels_status", ["pass", "fail"]),
+        ("ai-list?kind=short", "picks[].also_in.text", ["也在持有 #1", None]),
         # The navbar date (#601) is the dashboard as_of; groups ship on include only.
         ("data-date", "as_of", D),
         ("dashboard?include=groups", "groups", len(GROUPS)),

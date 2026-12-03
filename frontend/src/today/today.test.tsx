@@ -10,9 +10,9 @@ import { NOTE_DISCLAIMER, NOTE_MISSING_TEXT, NOTE_PENDING_TEXT, NOT_COMPUTED_TEX
 import { completeItem, listResponse, longList, notComputedResponse, partialItem, zeroResponse } from '../candidates/candidates.fixtures'
 import type { ActionSummary, AiListPick } from '../types'
 import * as TodayModule from './TodayViews'
-import { aiListDone, aiPick, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
+import { aiListDone, aiPick, aiShortDone, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
 import * as AiListModule from './AiListSection'
-import { AI_LIST_ERROR, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MISSING, AI_LIST_TITLE, aiChartLevels } from './aiList'
+import { AI_LIST_ERROR, AI_LIST_LOADING, AI_LIST_MARK, AI_SHORT_NOTE, aiChartLevels, aiListKind, aiListMissing, aiListSearch } from './aiList'
 import { levelsNote } from '../stock/stockBars'
 import { StrategyBoardPanel } from '../stock/StrategyBoardPanel'
 import { board, conditionalBreakout, observationPullback } from '../stock/strategyBoard.fixtures'
@@ -247,7 +247,7 @@ const AiListView = component(AiListModule as Record<string, unknown>, 'AiListVie
 const ai = render('AiListView done', () => <AiListView data={aiListDone()} />)
 const aiText = text(ai)
 check(ai.startsWith('<section class="ai-inference ai-list"') && count(ai, AI_LIST_MARK) === 2 && count(ai, 'badge-accent') === 1, `AI 名單: one §7 block, one badge 「AI 推論，未經驗證」 and the meta line, got ${ai.slice(0, 300)}`)
-check(ai.includes('<h2 id="ai-list-title">AI 名單</h2><span class="ai-list-date">2026/11/27 開盤前產出（08:22）</span>') && aiText.includes('模型 claude-sonnet-5-5 · 提示 ai_list_v1 · AI 推論，未經驗證'), `AI 名單 (AC-1): the list's date, the model and the prompt version, got ${aiText}`)
+check(ai.includes('<h2 id="ai-list-title">AI 持有名單</h2><span class="ai-list-date">2026/11/27 開盤前產出（08:22）</span>') && aiText.includes('模型 claude-sonnet-5-5 · 提示 ai_list_v1 · AI 推論，未經驗證'), `AI 名單 (AC-1): the list's date, the model and the prompt version, got ${aiText}`)
 check(!ai.includes('ai-list-stale') && !ai.includes('ai-list-failure'), 'AI 名單: today\'s list has no date badge and no failure line')
 check(aiText.includes('大盤 中性（把握低） · 依據：台指期夜盤＞加權指數＞隔夜消息＞美股') && aiText.includes('族群：PCB 可能正向'), `AI 名單: market with its basis, the sectors, got ${aiText}`)
 const firstPick = slice(ai, 'data-ai-rank="1"', '</li><li')
@@ -279,14 +279,14 @@ const expiredTrack = render('AiListView expired track', () => <AiListView data={
 check(!expiredTrack.includes('加入追蹤'), 'AI 名單 (Issue 1148): no 加入追蹤 past the validity')
 const stale = render('AiListView stale', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-28' })} />)
 check(stale.includes('badge-warning') && text(slice(stale, 'ai-list-stale', '</span>')).includes('11/27 的名單'), `AI 名單 (AC-1): a warning badge 「11/27 的名單」 on a list of another day, got ${stale.slice(0, 400)}`)
-const fallback = render('AiListView failed day', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-30', failure: { session_date: '2026-11-30', status: 'failed', reason: 'timeout', reason_text: '呼叫逾時', text: '今天的 AI 名單沒有產出：呼叫逾時' } })} />)
-check(text(fallback).includes('今天的 AI 名單沒有產出：呼叫逾時') && text(fallback).includes('11/27 的名單') && text(fallback).includes('1477 聚陽'), `AI 名單 (AC-2): the failure line over the list before, with its date badge, got ${text(fallback).slice(0, 300)}`)
+const fallback = render('AiListView failed day', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-30', failure: { session_date: '2026-11-30', status: 'failed', reason: 'timeout', reason_text: '呼叫逾時', text: '今天的 AI 持有名單沒有產出：呼叫逾時' } })} />)
+check(text(fallback).includes('今天的 AI 持有名單沒有產出：呼叫逾時') && text(fallback).includes('11/27 的名單') && text(fallback).includes('1477 聚陽'), `AI 名單 (AC-2): the failure line over the list before, with its date badge, got ${text(fallback).slice(0, 300)}`)
 const expired = render('AiListView expired', () => <AiListView data={aiListDone({ picks: [aiPick(1, { levels: null, expired: true, expired_text: '價位已過有效期（3 個交易日，至 12/02）' })] })} />)
 check(expired.includes('<p class="ai-list-no-levels ai-list-expired">價位已過有效期（3 個交易日，至 12/02）</p>') && !/站上 \d/.test(text(expired)), 'AI 名單: a pick past its validity says so without levels')
 const empty = text(render('AiListView empty', () => <AiListView data={aiListDone({ picks: [], empty_reason: '大盤偏空', empty_text: '今天 AI 沒有列股票：大盤偏空' })} />))
 check(empty.includes('今天 AI 沒有列股票：大盤偏空'), `AI 名單: an empty list says why, got ${empty}`)
-const none = text(render('AiListView none', () => <AiListView data={{ ...aiListDone(), status: 'missing', session_date: null, picks: [], market: null, sectors: [], missing_text: AI_LIST_MISSING }} />))
-check(none === `${AI_LIST_TITLE}${AI_LIST_MARK}${AI_LIST_MISSING}`, `AI 名單: no list at all is one line, got ${none}`)
+const none = text(render('AiListView none', () => <AiListView data={{ ...aiListDone(), status: 'missing', session_date: null, picks: [], market: null, sectors: [], missing_text: aiListMissing('hold') }} />))
+check(none === `AI 持有名單${AI_LIST_MARK}短線持有${aiListMissing('hold')}`, `AI 名單: no list at all is one line, got ${none}`)
 check(text(render('AiListView loading', () => <AiListView data={undefined} loading />)).includes(AI_LIST_LOADING), 'AI 名單: loading')
 check(text(render('AiListView error', () => <AiListView data={undefined} error={new Error('x')} />)).includes(AI_LIST_ERROR), 'AI 名單: a failed load')
 // The chart (#1142 4/4 row 26): beside the list from 1280px with the AI lines; none for a pick without levels.
@@ -302,6 +302,29 @@ check(levelsNote({ entry: 101, stop: 98, target: 103.2 }).startsWith('規則價�
 // AC-3 (#1042): no order wording in the block (the job's check, backend premarket_reading.directive_words, in short).
 const ORDER = /下單|掛單|(?:建議|可以|宜|應該|應|請|今日|今天|明日|明天|立即|馬上|逢低|逢高|開盤|分批|考慮|不宜|暫不)\s*(?:買進|買入|賣出|進場|出場)/
 check(!ORDER.test(aiText) && !ORDER.test(text(fallback)), `AI 名單: no order wording, got ${aiText}`)
+// ---- Two lists (Issue 1232, Issue 1223 Q11/Q13 A): the tabs 短線／持有 (the hot-groups card's Tabs) in the head, ?list=short|hold with
+// the short list by default, the short list's line under its title, 「短線到期 MM/DD」 on each row, the 「也在…」 badge ----
+check(aiListKind(new URLSearchParams('')) === 'short' && aiListKind(new URLSearchParams('list=hold')) === 'hold' && aiListKind(new URLSearchParams('list=short')) === 'short' && aiListKind(new URLSearchParams('list=x4')) === 'short', 'AI 名單 (Issue 1232): ?list=hold is the hold list, anything else the short list')
+check(aiListSearch(new URLSearchParams('pick=2330'), 'hold').toString() === 'pick=2330&list=hold' && aiListSearch(new URLSearchParams('list=hold&pick=2330'), 'short').toString() === 'pick=2330', 'AI 名單 (Issue 1232): a tab sets ?list=hold or drops it for the short list, the rest stays')
+const aiShort = render('AiListView short', () => <AiListView kind="short" data={aiShortDone()} />)
+const shortText = text(aiShort)
+check(aiShort.includes('<h2 id="ai-list-title">AI 短線名單</h2>') && aiShort.includes('role="tablist" aria-label="AI 名單份別"') && /id="ai-list-tab-short"[^>]*aria-selected="true"/.test(aiShort) && /id="ai-list-tab-hold"[^>]*aria-selected="false"/.test(aiShort) && aiShort.includes('class="tabs tabs-compact ai-list-tabs"'), `AI 名單 (Issue 1232): the title and the tabs 短線／持有 with 短線 selected, got ${aiShort.slice(0, 900)}`)
+check(aiShort.includes(`<p class="ai-list-note">${AI_SHORT_NOTE}</p>`) && slice(aiShort, 'ai-list-head', 'ai-list-note').length > 0 && aiShort.indexOf('ai-list-note') < aiShort.indexOf('ai-list-meta'), `AI 名單 (Issue 1232): the short list's line under its title, got ${shortText.slice(0, 300)}`)
+check(count(aiShort, '<span class="ai-list-horizon">短線到期 12/03</span>') === 2, `AI 名單 (Issue 1232): 短線到期 on each short pick, got ${count(aiShort, 'ai-list-horizon')}`)
+const shortFirst = slice(aiShort, 'data-ai-rank="1"', '</li><li')
+check(/<span class="badge badge-compact ai-list-also">也在持有 #1<\/span>/.test(shortFirst) && count(aiShort, 'ai-list-also') === 1, `AI 名單 (Issue 1232): a neutral badge 「也在持有 #1」 on the pick in both lists, got ${text(shortFirst)}`)
+check(!aiShort.includes('badge-warning ai-list-also') && !aiShort.includes('badge-accent ai-list-also'), 'AI 名單 (Issue 1232): the 也在 badge is neutral')
+check(!ai.includes('ai-list-note') && !ai.includes('ai-list-horizon') && /id="ai-list-tab-hold"[^>]*aria-selected="true"/.test(ai), 'AI 名單 (Issue 1232): the hold list has neither the short line nor the horizon, its tab selected')
+check(!ORDER.test(shortText.replace(AI_SHORT_NOTE, '')) && AI_SHORT_NOTE.endsWith('不是下單指示'), `AI 名單 (Issue 1232): no order wording beside the disclaimer, got ${shortText}`)
+const shortMissing = text(render('AiListView short missing', () => <AiListView kind="short" data={{ ...aiShortDone(), status: 'missing', session_date: null, picks: [], market: null, sectors: [], missing_text: aiListMissing('short') }} />))
+check(shortMissing.includes('尚無 AI 短線名單（每個交易日 08:21 開盤前產出）') && shortMissing.startsWith('AI 短線名單'), `AI 名單 (Issue 1232): no short list is its own line, got ${shortMissing}`)
+check(text(render('AiListView short loading', () => <AiListView kind="short" data={undefined} loading />)).startsWith('AI 短線名單'), 'AI 名單 (Issue 1232): the short list is the default tab while loading')
+const aiSection = render('AiListSection default', () => { const Section = component(AiListModule as Record<string, unknown>, 'AiListSection'); return <Section /> })
+check(aiSection.includes('<h2 id="ai-list-title">AI 短線名單</h2>'), `AI 名單 (Issue 1232): the page opens on the short list, got ${aiSection.slice(0, 300)}`)
+const Section = component(AiListModule as Record<string, unknown>, 'AiListSection')
+const holdSection = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StaticRouter location="/?list=hold"><Section /></StaticRouter></QueryClientProvider>)
+check(holdSection.includes('<h2 id="ai-list-title">AI 持有名單</h2>') && /id="ai-list-tab-hold"[^>]*aria-selected="true"/.test(holdSection), `AI 名單 (Issue 1232): ?list=hold opens the hold list, got ${holdSection.slice(0, 300)}`)
+check(/\.ai-list-note\s*\{[^}]*color:\s*var\(--color-text-muted\)/.test(aiCss), 'AI 名單 (Issue 1232): the new lines use tokens, no colour code')
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
 
 if (failures.length) throw new Error(`${failures.length} of ${checks} today checks failed:\n- ${failures.join('\n- ')}`)
