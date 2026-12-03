@@ -2843,8 +2843,9 @@ def candidate_pool(
     include_rejected: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Stored candidate pool (candidate_pool_v1, #1020) of ``date`` (the latest
-    evening when absent): the pre-open AI's input (#1041).
+    """Stored candidate pool (#1020, #1222; the version a day was written in,
+    ``meta.version``) of ``date`` (the latest evening when absent): the
+    pre-open AI's input (#1041).
 
     ``meta.phases.morning`` is null until the morning run is stored; the
     evening never stands in for it.  Not a buy or sell signal

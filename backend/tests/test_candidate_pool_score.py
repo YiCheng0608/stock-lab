@@ -325,7 +325,8 @@ def test_the_liquid_population_is_a_reference_on_the_evening_floor(copy):
     group = result["horizons"]["5"]["groups"][cps.source_key("rule_signal")]
     expected = group["daily"][0]["mean"] - day["liquid"]["mean"]
     assert group["liquid_reference"] == {"days": 1, "mean": pytest.approx(expected)}
-    assert result["comparisons"] == 54
+    # 17 sources (theme_rising since v2) and 11 more groups, 2 horizons.
+    assert result["comparisons"] == 56
 
 
 def test_a_day_without_the_evening_floor_has_no_liquid_value(copy):
@@ -338,6 +339,56 @@ def test_a_day_without_the_evening_floor_has_no_liquid_value(copy):
     group = result["horizons"]["5"]["groups"][cps.source_key("rule_signal")]
     assert group["liquid_reference"] == {"days": 0, "mean": None}
     assert "| 無資料 |" in cps.markdown(result, "cmd")
+
+
+def test_a_v2_day_is_read_and_theme_rising_is_a_group_of_its_own(copy):
+    """#1222: candidate_pool_v2 runs are read beside v1; theme_rising is one
+    more source group and goes into the sources monthly_review lists."""
+
+    con = sqlite3.connect(copy["path"])
+    con.execute("update candidate_pool_runs set version = 'candidate_pool_v2'")
+    con.execute("update candidate_pool_items set version = 'candidate_pool_v2'")
+    con.execute(
+        "update candidate_pool_items set tier = 3, sources_json = ? where id = ?",
+        (json.dumps([source("theme_rising")]), copy["items"]["B"]),
+    )
+    con.commit()
+    con.close()
+    result = built(copy)
+    assert "theme_rising" in result["sources"]
+    assert result["version_days"] == {"candidate_pool_v2": 1}
+    group = result["horizons"]["5"]["groups"][cps.source_key("theme_rising")]
+    assert group["days"] == 1 and group["stocks"] == 1
+    # B moved from volume to theme_rising: volume keeps E, not comparable.
+    assert result["horizons"]["5"]["groups"][cps.source_key("volume")]["days"] == 0
+    # The liquid floor is read from the v2 evening run.
+    assert result["horizons"]["5"]["population"][0]["liquid"]["members"] == 4
+    assert "`candidate_pool_v2` 1 天" in cps.markdown(result, "cmd")
+
+
+def test_a_day_with_two_versions_reads_the_newest(copy):
+    con = sqlite3.connect(copy["path"])
+    con.execute(
+        "insert into candidate_pool_runs (trading_date, version, phase, status, cap,"
+        " union_count, selected_count, source_counts_json, summary_json, config_json,"
+        " computed_at) select trading_date, 'candidate_pool_v2', phase, status, cap,"
+        " union_count, selected_count, source_counts_json, summary_json, config_json,"
+        " computed_at from candidate_pool_runs"
+    )
+    run_id = con.execute(
+        "select id from candidate_pool_runs where version = 'candidate_pool_v2'"
+    ).fetchone()[0]
+    con.execute(
+        "insert into candidate_pool_items (run_id, trading_date, version, phase,"
+        " instrument_id, rank, tier, selected, source_count, sources_json,"
+        " themes_json, features_json) values (?, ?, 'candidate_pool_v2', 'evening',"
+        " ?, 1, 3, 1, 1, ?, '[]', '{}')",
+        (run_id, T.isoformat(), copy["ids"]["A"], json.dumps([source("theme_rising")])),
+    )
+    con.commit()
+    con.close()
+    result = built(copy)
+    assert result["rows"] == 1 and result["version_days"] == {"candidate_pool_v2": 1}
 
 
 def test_the_verdict_waits_for_sixty_days():

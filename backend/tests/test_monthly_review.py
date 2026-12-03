@@ -80,7 +80,8 @@ POOL_DAY = date(2026, 12, 1)
 
 def add_pool(path: Path) -> None:
     """One evening pool on 2026-12-01 (four stocks, one left out by the cap), so
-    the pool entry has numbers to compare alone and under the review."""
+    the pool entry has numbers to compare alone and under the review; a
+    candidate_pool_v2 run with its theme_rising source (#1222)."""
 
     from datetime import datetime
 
@@ -93,7 +94,7 @@ def add_pool(path: Path) -> None:
     with Session(engine) as db:
         run = CandidatePoolRun(
             trading_date=POOL_DAY,
-            version="candidate_pool_v1",
+            version="candidate_pool_v2",
             phase="evening",
             status="computed",
             cap=40,
@@ -106,7 +107,7 @@ def add_pool(path: Path) -> None:
             [
                 (1, ["rule_signal", "news"], True),
                 (2, ["volume"], True),
-                (3, ["chips", "volume"], True),
+                (3, ["theme_rising", "volume"], True),
                 (4, ["chips"], False),
             ],
             start=1,
@@ -115,11 +116,15 @@ def add_pool(path: Path) -> None:
                 CandidatePoolItem(
                     run_id=run.id,
                     trading_date=POOL_DAY,
-                    version="candidate_pool_v1",
+                    version="candidate_pool_v2",
                     phase="evening",
                     instrument_id=instrument_id,
                     rank=rank if selected else None,
-                    tier=2 if "rule_signal" in sources else 5,
+                    tier=2
+                    if "rule_signal" in sources
+                    else 3
+                    if "theme_rising" in sources
+                    else 5,
                     selected=selected,
                     reject_reason=None if selected else "cap",
                     source_count=len(sources),
@@ -250,8 +255,9 @@ def test_the_pool_entry_has_the_fixture_pool(review_run):
     review = read_json(out / "review.json")
     pool = review["pool"]
     assert pool["range"] == [POOL_DAY.isoformat(), POOL_DAY.isoformat()]
-    assert pool["comparisons"] == 54
+    assert pool["comparisons"] == 56
     assert pool["sources"]["volume"]["5"]["days"] == 1
+    assert pool["sources"]["theme_rising"]["5"]["days"] == 1
     assert pool["sources"]["volume"]["5"]["verdict"] == "樣本不足"
     assert review["errors"]["proposal_gate"]["status"] == "insufficient_sample"
     summary = (out / "summary.md").read_text(encoding="utf-8")
@@ -259,6 +265,7 @@ def test_the_pool_entry_has_the_fixture_pool(review_run):
     assert summary.index("## 早盤 AI 判錯清單") < summary.index("## 早盤 AI 判讀月報")
     assert summary.index("## 早盤 AI 判讀月報") < summary.index("## AI 名單對答案月報")
     assert "樣本不足，不提案" in summary
+    assert "| `theme_rising` | 1 |" in summary
     assert f"第 {mr.VERSION} 版改了什麼：{mr.VERSION_NOTES[mr.VERSION]}" in summary
 
 

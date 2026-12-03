@@ -528,7 +528,7 @@ def main() -> None:
     )
     pool_parser = subparsers.add_parser(
         "candidate-pool",
-        help="候選池 candidate_pool_v1（daily 的 candidate_pool 步驟與 preopen 的早上那輪；寫了不改，#1020）",
+        help="候選池（版本見 docs/spec/candidate_pool.md；daily 的 candidate_pool 步驟與 preopen 的早上那輪；寫了不改，#1020、#1222）",
     )
     pool_parser.add_argument(
         "--date",
