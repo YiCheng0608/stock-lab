@@ -211,7 +211,8 @@ def test_the_command_has_no_parameter_flags():
 
 # AC-1: #1123 AC-1's values (round25_research's test, measured on master
 # c4437d55, 6fc1bb19 and fd56a674) and round25_research's when PR #1124 was
-# merged, measured on this task's start, master 68b2015b.  forward_watch's
+# merged, measured on this task's start, master 68b2015b; round26_research's
+# when PR #1198 was merged into master (dd9a12cc).  forward_watch's
 # F2 row reads round10_research's hash, its P2 row round15_research's and its
 # A1 row round17_research's; AL1 reads explore_research (simulate_events) and
 # round15 (load_statuses).
@@ -241,6 +242,7 @@ FROZEN = {
     "round23_research": (1, "0aa26f8290aded954b67122053228285d0b8cb9ea5ebb321211d44caadf835c2"),
     "round24_research": (1, "c14a6fdbbde1674ec23b7ad7a0a3a0066bbd30a1405225f927d6d94887f04b64"),
     "round25_research": (1, "c3ce6509ee7f35c3173a8b112373b13697a2cea5ddac893bcab2a2d9d58c8f6b"),
+    "round26_research": (1, "8501bf1b8127c7ab6eaf8fecb977f62fd2ca069ffbd59dd2ac2f47b2c11d3319"),
 }  # fmt: skip
 
 
