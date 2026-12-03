@@ -1957,6 +1957,8 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | AH1 | 25 | 沒有通過（探索段） | 2026-11-29 | −2.11 | [#1162 7255765901](https://github.com/YiCheng0608/stock-lab/issues/1162#issuecomment-7255765901) |
 | AJ1 | 26 | 沒有通過（探索段） | 2026-12-04 | 0.98 | [#1216 7389655021](https://github.com/YiCheng0608/stock-lab/issues/1216#issuecomment-7389655021) |
 | AL1 | 28 | 沒有通過（探索段） | 2026-12-04 | 1.07 | [#1225 7391178790](https://github.com/YiCheng0608/stock-lab/issues/1225#issuecomment-7391178790) |
+| AL2 | 28 | 沒有通過（探索段） | 2026-12-04 | 1.38 | [#1218 7391560526](https://github.com/YiCheng0608/stock-lab/issues/1218#issuecomment-7391560526) |
+| AM1 | 29 | 沒有通過（探索段） | 2026-12-04 | −1.45 | [#1227 7392915524](https://github.com/YiCheng0608/stock-lab/issues/1227#issuecomment-7392915524) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
 - S1～S3、X3、X4、X7、H1 用到月營收或 EPS。研究 DB 多數下市公司沒有月營收，偏差有利於假設，處理照 [#867 決定 7032683717](https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7032683717)。

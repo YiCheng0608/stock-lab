@@ -1,8 +1,9 @@
 """Scoring the stored AI list readings after the close (Issue #1147).
 
 The ``ai_list_score`` step of ``worker.cli daily`` (after ``premarket_score``,
-non-blocking) and ``worker.cli ai-list-score``.  Every ``done`` reading of
-``ai_list_readings`` (each trading day, prompt version and role) gets, under
+non-blocking) and ``worker.cli ai-list-score``.  Every ``done`` hold reading
+(``list_kind=hold``; the short list's are #1233's) of ``ai_list_readings``
+(each trading day, prompt version and role) gets, under
 ``app.ai_list_score.SCORE_VERSION`` (docs/spec/ai_list.md 對答案):
 
 * ``market``: its stance against TAIEX from D's open, ``d0`` and ``t5``;
@@ -29,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, defer
 
 from app import ai_list_score as score
+from app.ai_list import HOLD
 from app import premarket_score as v1
 from app.clock import utcnow
 from app.models import (
@@ -296,7 +298,7 @@ def score_readings(
     now: datetime | None = None,
     stats: dict[str, int] | None = None,
 ) -> list[AiListScore]:
-    """Every due, unwritten row of the done readings through ``target`` (not added)."""
+    """Every due, unwritten row of the done hold readings through ``target`` (not added)."""
 
     stamp = now or utcnow()
     readings = db.scalars(
@@ -307,7 +309,13 @@ def score_readings(
             defer(AiListReading.attempts_json),
             defer(AiListReading.error),
         )
-        .where(AiListReading.status == DONE, AiListReading.session_date <= target)
+        .where(
+            AiListReading.status == DONE,
+            AiListReading.session_date <= target,
+            # ai_list_score_v1 is the hold list's (#1231 decision 7389687954): the
+            # short list is scored by its own version (#1233).
+            AiListReading.list_kind == HOLD,
+        )
         .order_by(
             AiListReading.session_date,
             AiListReading.role,

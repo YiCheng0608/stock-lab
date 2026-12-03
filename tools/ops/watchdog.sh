@@ -78,6 +78,9 @@ PREMARKET_AI_AFTER_HM=915
 # ai-list (#1145): Monday to Friday 08:21 beside premarket-ai, the same limits and
 # window; judged from 09:15 (the 09:15 run).
 AI_LIST_AFTER_HM=915
+# ai-short (#1231): Monday to Friday 08:21 beside premarket-ai and ai-list, the same
+# limits and window; judged from 09:15 (the 09:15 run).
+AI_SHORT_AFTER_HM=915
 # intraday (#801): Monday to Friday 08:59 to 13:31, a round a minute from 09:00 to 13:30;
 # judged from 13:45 (the 13:45 run), after its last round.
 INTRADAY_AFTER_HM=1345
@@ -660,6 +663,39 @@ if compgen -G "$logs/ai-list-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
           "$ai_list_log" | tail -n 1)"
         if [ -n "$ai_list_late" ]; then
           anomaly ai_list_missed "AI 名單：今天（$taipei_iso）08:21～08:45 scheduler 沒有跑到（\`too_late at=$ai_list_late\`：排程到 $ai_list_late 才跑，主機可能睡眠或 scheduler 停過），今天沒有 AI 名單，錯過不補；請查主機與 \`docker logs\` 的 scheduler 是否在 08:21 前後運作。"
+        fi
+        ;;
+    esac
+  fi
+fi
+
+# ai-short (#1231): as ai-list, on the day's ai-short log: ai_short_missing,
+# ai_short_failed (a day without a short pool is failed reason=no_short_pool too) and
+# ai_short_missed. One #1 comment a Taipei day each; no Telegram (the short list is
+# not shown yet). Only once ai-short logs exist.
+ai_short_log="$logs/ai-short-$taipei_date.log"
+if compgen -G "$logs/ai-short-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
+  && [ $((10#$taipei_hm)) -ge "$AI_SHORT_AFTER_HM" ]; then
+  ai_short_rerun="\`docker compose -p <P> exec scheduler python -m worker.cli ai-short --trigger manual\`"
+  if [ ! -f "$ai_short_log" ]; then
+    anomaly ai_short_missing "AI 短線名單：今天（$taipei_iso）沒有 08:21 AI 短線名單的日誌（\`logs/ai-short-$taipei_date.log\` 不存在），scheduler 可能沒在跑，今天沒有 AI 短線名單；確認 scheduler 後要補可用 $ai_short_rerun（開盤後補的名單只供紀錄）。"
+  elif unfinished_run "$ai_short_log"; then
+    anomaly ai_short_missing "AI 短線名單：今天（$taipei_iso）的 AI 短線名單開始了但沒有跑完（\`logs/ai-short-$taipei_date.log\` 有 start 沒有對應的 end 列），可能卡住或被 serve 的保險時間結束；查 \`docker logs\` 的 \`serve killed job=ai-short\` 與該日誌。"
+  else
+    ai_short_last="$(sed -nE 's/^--- result (status=[a-z_]+.*)$/\1/p' "$ai_short_log" \
+      | grep -v '^status=skipped' | tail -n 1)"
+    case "$ai_short_last" in
+      status=failed* | status=rejected*)
+        # A manual run that was done later the same day ends it.
+        if ! grep -qE '^--- result status=done( |$)' "$ai_short_log"; then
+          anomaly ai_short_failed "AI 短線名單：今天（$taipei_iso）的 AI 短線名單沒有完成（\`${ai_short_last:0:300}\`）；\`no_short_pool\` 是名單日沒有短線池晚上那輪（查 daily 的 \`short_pool\` 步驟），\`rate_limited\`／\`not_logged_in\` 是訂閱額度或登入，\`rejected\` 是 AI 回應沒過核對；請查 \`logs/ai-short-$taipei_date.log\` 與 \`ai_list_readings\` 當天 \`list_kind=short\` 的列。"
+        fi
+        ;;
+      "")
+        ai_short_late="$(sed -nE 's/^--- result status=skipped reason=too_late at=([0-9:]+).*/\1/p' \
+          "$ai_short_log" | tail -n 1)"
+        if [ -n "$ai_short_late" ]; then
+          anomaly ai_short_missed "AI 短線名單：今天（$taipei_iso）08:21～08:45 scheduler 沒有跑到（\`too_late at=$ai_short_late\`：排程到 $ai_short_late 才跑，主機可能睡眠或 scheduler 停過），今天沒有 AI 短線名單，錯過不補；請查主機與 \`docker logs\` 的 scheduler 是否在 08:21 前後運作。"
         fi
         ;;
     esac

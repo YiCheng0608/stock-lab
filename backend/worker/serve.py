@@ -52,6 +52,11 @@ commands those tasks ran.
   thread pool runs both). Caught up as premarket-ai: between 08:21 and 08:45 when
   the day's ``logs/ai-list-YYYYMMDD.log`` has no result that ends it; not in
   maintenance mode (it writes the database).
+- ai-short: Monday to Friday 08:21 (#1231), ``worker.cli ai-short --trigger
+  scheduler``: the AI short list (worker.ai_short), its own ``claude -p`` call on
+  the short pool's input. Started at the same minute as premarket-ai and ai-list,
+  each its own lock, log and limit (12 minutes), none waits for another. Caught
+  up as ai-list, on the day's ``logs/ai-short-YYYYMMDD.log``.
 - notify: Monday to Friday 08:45 (#728), ``worker.cli notify --send --trigger
   scheduler``: the Telegram message of the day's list and the overnight US indexes
   (worker.notify). Not a worker.job job: it takes its own lock and log, skips a day
@@ -141,7 +146,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import ai_list, intraday, job, notify, preopen, premarket_ai
+from . import ai_list, ai_short, intraday, job, notify, preopen, premarket_ai
 
 ROOT = job.ROOT
 TAIPEI = job.TAIPEI
@@ -153,6 +158,7 @@ JOBS = (
     "preopen",
     "premarket-ai",
     "ai-list",
+    "ai-short",
     "notify",
     "intraday",
     "watchdog",
@@ -182,6 +188,8 @@ PREOPEN_DAYS = "mon-fri"
 PREMARKET_AI_DAYS = "mon-fri"
 # ai-list (#1145): Monday to Friday 08:21 with premarket-ai, each its own job.
 AI_LIST_DAYS = "mon-fri"
+# ai-short (#1231): Monday to Friday 08:21 with premarket-ai and ai-list.
+AI_SHORT_DAYS = "mon-fri"
 DAILY_TIMES = "21:30,23:00"
 # us (#568 decision 6729065016, #681 decision 6869771833): Taipei Tuesday to
 # Saturday, after the US close (04:00 Taipei in US summer time, 05:00 in winter).
@@ -470,6 +478,12 @@ def triggers(args: argparse.Namespace) -> dict[str, object]:
             minute=ai_list.RUN_TIME[1],
             timezone=TAIPEI,
         ),
+        "ai-short": CronTrigger(
+            day_of_week=AI_SHORT_DAYS,
+            hour=ai_short.RUN_TIME[0],
+            minute=ai_short.RUN_TIME[1],
+            timezone=TAIPEI,
+        ),
         "notify": CronTrigger(
             day_of_week=NOTIFY_DAYS,
             hour=notify.SEND_TIME[0],
@@ -593,7 +607,7 @@ class Serve:
                 # The injected time, not only its day: the job checks 08:20 to 13:30.
                 argv += ["--now", at.isoformat()]
             return argv, environment
-        if name in ("premarket-ai", "ai-list"):
+        if name in ("premarket-ai", "ai-list", "ai-short"):
             argv = [
                 *job.worker_command([name]),
                 "--trigger",
@@ -819,6 +833,21 @@ class Serve:
             return None
         return "not_done"
 
+    def missed_ai_short(self) -> str | None:
+        """Why serve runs the day's AI short list as it starts, or None (#1231): as
+        ``missed_ai_list``, on the day's ai-short log."""
+
+        now = self.now()
+        if now.weekday() >= 5:
+            return None
+        if not ai_short.in_run_window(now):
+            return None
+        if not Path(job.data_environment(self.data_dir)["STOCK_DB_PATH"]).is_file():
+            return None
+        if ai_short.day_done(self.log_dir, now.date()):
+            return None
+        return "not_done"
+
     def missed_daily(self) -> str | None:
         """Why serve runs the day's daily as it starts, or None (see the module docstring)."""
 
@@ -878,7 +907,7 @@ class Serve:
 
     def catch_up_missed(self, scheduler) -> None:
         """At start and at the end of maintenance: the day's missing daily, us, night,
-        preopen, premarket-ai, ai-list, notify and intraday."""
+        preopen, premarket-ai, ai-list, ai-short, notify and intraday."""
 
         for name, missed in (
             ("daily", self.missed_daily()),
@@ -887,6 +916,7 @@ class Serve:
             ("preopen", self.missed_preopen()),
             ("premarket-ai", self.missed_premarket_ai()),
             ("ai-list", self.missed_ai_list()),
+            ("ai-short", self.missed_ai_short()),
             ("notify", self.missed_notify()),
             ("intraday", self.missed_intraday()),
         ):
@@ -941,6 +971,8 @@ class Serve:
             return (premarket_ai.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
         if name == "ai-list":
             return (ai_list.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
+        if name == "ai-short":
+            return (ai_short.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
         if name == "intraday":
             return (intraday.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
         limit = getattr(self.args, f"{name}_time_limit_minutes")
