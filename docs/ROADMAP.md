@@ -86,7 +86,7 @@
   - **不附點位**：只有名單、盈餘殖利率、營收年增、EPS 與收盤，不附進場區、停損與目標。頁面只放「前瞻觀察（未通過驗證）」標籤，不放研究數字與 t。
   - **前瞻**：原本的前瞻觀察列照常；上線日起另加 `X4-product`（已進產品），滿 60 日起照下架條件判。
 - **候選池與熱門題材**（評估在 [#1003](https://github.com/YiCheng0608/stock-lab/issues/1003)）：使用者要候選池從「規則選出可以買的」改成「今天值得 AI 看的」，交給早盤 AI 判讀（[#1002](https://github.com/YiCheng0608/stock-lab/issues/1002)），怎麼挑交給統籌（[#1 7107251741](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107251741)、更正 [7107407625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107407625)）。統籌 2026-11-24 照評估的建議決定（[#1 7114503228](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7114503228)、[#1003 7114639094](https://github.com/YiCheng0608/stock-lab/issues/1003#issuecomment-7114639094)）。
-  - **用途**：題材熱度與候選池只決定 AI 要看哪些題材與股票，不是買賣訊號。AI 名單只從候選池挑（#1142）。
+  - **用途**：題材熱度與候選池只決定 AI 要看哪些題材與股票，不是買賣訊號。AI 名單只從池裡挑：持有版從候選池（#1142），短線版從[短線池](spec/short_pool.md)（#1229、#1231）。
   - **題材表**：AI 每週提出新題材與成員，附公司官方資料的證據；程式核對證據，統籌 review 後收。新題材從加入當天起生效，不回溯。
   - **上限**：晚上 40 檔，早上最多補 10 檔，同一題材最多 4 檔；三個數都是設定值，#1002 估完 AI 成本後再調。晚上的 40 檔裡保留 12 檔給量增、籌碼、新聞這類市場訊號（層級 5），題材與策略名單共用的名額裡再給 H2、X4 保底 6 檔，用不完的依序讓回；另加「題材熱度上升」來源，熱度名次 5 個交易日內前進至少 5 名、進前 12 名但還不在前 5 名的題材也收成員（`candidate_pool_v2`，[#1222](https://github.com/YiCheng0608/stock-lab/issues/1222)，#1 [決定 7384729572](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7384729572) 第 3 點）。早盤 AI 只判池內的股票，不從池外補股（[#1 7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)，更正 #1003 的 Q4）。
   - **討論來源**（論壇、節目）：不加新聞以外的討論來源（使用者 2026-11-24 定案，[#1 7117291647](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7117291647)）；之後要加由使用者另提。
