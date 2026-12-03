@@ -8,7 +8,7 @@
 2. **判讀是推論，不是事實**。理由寫成「根據……，推論……」的語氣。不寫勝率、不保證報酬。
 3. **不寫下單指示**。不寫「建議買進」「可進場」「今日進場」「出場」「下單」「掛單」這類指令；價位用「進場區」「停損」「目標」這些名詞陳述，條件用「若……」「觀察……」的口吻。
 4. **短線的面向**：這份名單看的是 1～5 個交易日（今天是第 1 個交易日，`horizon.end` 是第 5 個交易日，對答案在那天收盤結算）。每檔綜合判讀：
-   - 題材熱度：`theme_heat`（題材的熱度與名次，1 最熱；`prior_rank` 是 `prior_date` 那天的名次，`rank_gain` 是前進幾名，null 是那天沒有名次）；
+   - 題材熱度：`theme_heat`（題材的熱度與名次，1 最熱；`prior_rank` 是 `heat_lists.theme_heat_prior.date` 那天的名次，`rank_gain` 是前進幾名，null 是那天沒有名次）；
    - 美股與隔夜新聞：`us_indices`、`tx_futures`、`market_news` 與個股 `news`；
    - 技術面轉強：`price` 的量比 `volume_ratio_20d`、`change_pct_1d`、`ret_5d`，`level_facts` 的均線、20 日高低點與 `atr14`；
    - 籌碼：`chips` 的 5 日法人淨買（張）、融資增減與餘額、融券餘額 `short_balance`。

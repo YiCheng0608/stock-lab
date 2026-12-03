@@ -218,9 +218,10 @@ def lock_held(path: Path) -> bool:
     and record ``already_running``.  Callers:
 
     - the maintenance checks: serve's lock, and the job locks (``running_jobs``, with
-      preopen's, #755, premarket_ai's, #1041, and ai_list's, #1145); daily, news and us
-      skip for maintenance before they look at their lock (``_Job._skip_reason``),
-      preopen, premarket-ai and ai-list only after they took their own;
+      preopen's, #755, premarket_ai's, #1041, ai_list's, #1145, and ai_short's, #1231);
+      daily, news and us skip for maintenance before they look at their lock
+      (``_Job._skip_reason``), preopen, premarket-ai, ai-list and ai-short only after
+      they took their own;
     - ``worker.premarket_ai`` (#1041): ``news.lock`` once, only to log whether a news
       run was going at 08:21;
     - ``worker.preopen.wait_for_news`` (#755): ``news.lock`` every 10 seconds while a

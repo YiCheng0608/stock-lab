@@ -103,7 +103,7 @@ PROMPT_DIR = Path(__file__).with_name("prompts")
 PROMPTS = {
     V1: "e95bb837aefcaa49be8980c99ccba98577f69e385b3939eec98ef8d99195e27a",
     HOLD_V1: "56b7102b36b9b51b711881ac9b110046ad3689d276902d2ecc07667dc22e5c60",
-    SHORT_V1: "5b0799f633c64213eef565be068533099f4e74e86f45a62b4c5fe3b0b50ed672",
+    SHORT_V1: "9fccd758e5388a5c82c0f619bfaa030c3e9cadb9e05af6f0af6e72d957048dc7",
 }
 HOLD = "hold"
 SHORT = "short"

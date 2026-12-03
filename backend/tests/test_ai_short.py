@@ -330,7 +330,7 @@ def test_the_short_prompt_and_schema_are_pinned():
     text = ai_list_reading.prompt_text(SHORT)
     assert ai_list_reading._sha256(text) == ai_list_reading.PROMPTS[SHORT]
     assert ai_list_reading.PROMPTS[SHORT] == (
-        "5b0799f633c64213eef565be068533099f4e74e86f45a62b4c5fe3b0b50ed672"
+        "9fccd758e5388a5c82c0f619bfaa030c3e9cadb9e05af6f0af6e72d957048dc7"
     )
     # Changing the schema needs a new version too.
     assert PROFILE.schema_sha256 == (
@@ -842,3 +842,63 @@ def test_day_done_reads_the_ai_short_log(tmp_path):
 
 def test_the_lock_is_a_writer_lock():
     assert ai_short.LOCK == "ai_short" and "ai_short" in worker_job.WRITER_LOCKS
+
+
+def _free(monkeypatch, *values):
+    """worker.job.free_memory_mb gives VALUES in turn (the last one after)."""
+
+    left = list(values)
+    monkeypatch.setattr(
+        worker_job, "free_memory_mb", lambda: left.pop(0) if len(left) > 1 else left[0]
+    )
+
+
+def _line(log, prefix):
+    return next(line for line in log.splitlines() if line.startswith(prefix))
+
+
+@linux_only
+def test_the_log_has_the_free_memory_before_and_after_the_call(run_env, monkeypatch):
+    """AC-4 (#1223 Q8): the container's MemAvailable around the 08:21 call."""
+
+    _free(monkeypatch, 5000, 4200)
+    code, _ = job(run_env, FakeCli(ok))
+    assert code == 0
+    log = _log(run_env)
+    assert " free_mb=5000 " in _line(log, "--- input ")
+    assert _line(log, "--- champion ").endswith(" free_mb=4200")
+
+
+@linux_only
+def test_a_failed_call_and_an_unknown_memory_are_logged_too(run_env, monkeypatch):
+    _free(monkeypatch, None)
+    code, _ = job(run_env, FakeCli(RATE_LIMITED))
+    assert code == 1
+    log = _log(run_env)
+    assert " free_mb=unknown " in _line(log, "--- input ")
+    champion = _line(log, "--- champion ")
+    assert "status=failed reason=rate_limited" in champion
+    assert champion.endswith(" free_mb=unknown")
+
+
+@linux_only
+def test_a_day_without_a_short_pool_logs_the_free_memory(run_env, monkeypatch):
+    run_env.world.short_run.computed_at = tpe(D, 9, 0)
+    run_env.db.commit()
+    _free(monkeypatch, 3000, 2900)
+    job(run_env, FakeCli(ok))
+    log = _log(run_env)
+    assert " free_mb=3000 " in _line(log, "--- input ")
+    assert _line(log, "--- champion ").endswith(" free_mb=2900")
+
+
+def test_the_prompt_names_where_the_prior_heat_date_is(db, short_world):
+    """PR #1244 review, 2: the prompt cites only fields the input has."""
+
+    text = ai_list_reading.prompt_text(SHORT)
+    assert "prior_date" not in text
+    assert "`heat_lists.theme_heat_prior.date`" in text
+    payload = snapshot(db).payload
+    assert payload["heat_lists"]["theme_heat_prior"]["date"] == DAYS[-6].isoformat()
+    heat = payload["candidates"][0]["theme_heat"][0]
+    assert set(heat) == {"group_id", "rank", "heat", "prior_rank", "rank_gain"}

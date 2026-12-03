@@ -19,7 +19,10 @@ no call.
 
 The record is the day's log ``<logs>/ai-short-YYYYMMDD.log`` (the lines of
 ``ai-list``'s, kept 90 days); exit 0 for done and skipped, 1 for failed and
-rejected.  The lock ``<data>/locks/ai_short.lock`` is no other job's.
+rejected.  The ``--- input`` line and the ``--- champion`` and ``--- result``
+lines carry ``free_mb=``, the container's available memory before and after
+the call (``unknown`` when it cannot be read; #1223 Q8).  The lock
+``<data>/locks/ai_short.lock`` is no other job's.
 
 Only the standard library at the top: serve imports the log reading here.
 """
@@ -132,6 +135,9 @@ class _Run(ai_list._Run):
         if not self.args.dry_run and job.maintenance_state(self.data_dir):
             return 0, f"status={SKIPPED} reason=maintenance"
         free_mb = job.free_memory_mb()
+        # The container's MemAvailable before the call (#1223 Q8, AC-4): the
+        # three 08:21 jobs run in the same container.
+        self.free_before = free_mb
         if free_mb is not None and free_mb < self.args.min_free_memory_gb * 1024:
             return 0, f"status={SKIPPED} reason=low_memory free_mb={free_mb}"
         skip, list_date = self._skip()
@@ -179,6 +185,8 @@ class _Run(ai_list._Run):
             if outcome.status == DONE:
                 over = outcome.checks.get("theme_over_limit") or []
                 line += f" theme_over_limit={len(over)}"
+            # And after it, whatever its outcome (AC-4).
+            line += f" free_mb={_free_text(job.free_memory_mb())}"
             self.log(f"--- {outcome.role} {line}")
             if self.args.dry_run:
                 self._log_picks(outcome)
@@ -247,6 +255,7 @@ class _Run(ai_list._Run):
             f" level_facts_missing={missing}"
             f" heat={payload['heat_lists']['theme_heat']['status']}"
             f" horizon_end={payload['horizon']['end']}"
+            f" free_mb={_free_text(self.free_before)}"
             f" input_chars={len(json.dumps(payload, ensure_ascii=False))}"
             f" input_hash={snapshot.hash}"
         )
@@ -259,6 +268,10 @@ class _Run(ai_list._Run):
                     path.unlink()
             except OSError:
                 pass
+
+
+def _free_text(free_mb: int | None) -> str:
+    return "unknown" if free_mb is None else str(free_mb)
 
 
 def run(args: argparse.Namespace) -> int:

@@ -30,6 +30,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, defer
 
 from app import ai_list_score as score
+from app.ai_list import HOLD
 from app import premarket_score as v1
 from app.clock import utcnow
 from app.models import (
@@ -313,7 +314,7 @@ def score_readings(
             AiListReading.session_date <= target,
             # ai_list_score_v1 is the hold list's (#1231 decision 7389687954): the
             # short list is scored by its own version (#1233).
-            AiListReading.list_kind == "hold",
+            AiListReading.list_kind == HOLD,
         )
         .order_by(
             AiListReading.session_date,

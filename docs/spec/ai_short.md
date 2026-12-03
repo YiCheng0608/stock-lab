@@ -45,6 +45,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 和持有版同一組表：`ai_list_readings`、`ai_list_picks`，`list_kind=short`（版本 `ai_short_v1` 定，[紀錄](ai_list.md#紀錄)）。不同的地方：
 
 - **到期** `horizon_end`：存在判讀那列的 `checks_json.horizon_end`（`YYYY-MM-DD`，和輸入的 `horizon.end` 相同），`failed`／`rejected` 的列也有；不加欄位、不用 migration。每檔的 `valid_sessions`／`valid_until` 照舊是進場區的有效期。
+- **日誌的記憶體**：呼叫前與呼叫後各記一次容器的可用記憶體 `free_mb`（[SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve) 的 ai-short 一節），給上線後的實測（#1223 Q8）。
 - **ingestion run 與 raw**：`ingestion_runs.run_type=ai_short`（`metadata_json.reading` 另記 `list_kind`），每次呼叫的提示與回應存 raw `source=ai_short`。
 - **重跑**：同一天 `ai_short_v1` 已有 `done` 就不呼叫（`already_done`）；持有版的 `done` 不算。
 - `pool_item_id` 指向短線池的 `candidate_pool_items` 列；`rule_levels_json` 是 null。
