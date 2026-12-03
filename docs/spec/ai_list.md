@@ -32,9 +32,9 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 | 欄位 | 內容 |
 | --- | --- |
-| `revenue` | `{months, source}`：`monthly_revenues` 公布日 ≤ T 的最近 3 個月，新的在前，每月 `{month, yoy_pct, announced}`（年增，單位 %，兩位小數）；沒有是 `{"status": "missing"}` |
-| `fundamental` | `fundamental_snapshots` 公布日 ≤ T 的最近一季：`period_end`、`fiscal_period`、`eps`、`roe`、`announced`、`source`；沒有是 `missing`。ROE 沒有值時是 null（2026-12-03 正式 DB 的 29,008 列都沒有 ROE） |
-| `ranks` | `{mainstream, h2, x4}`：T 的主流族群名單（`mainstream_items`，`mainstream_v1`）、H2、X4（`strategy_list_items`，同一天最新的 run）的名次；不在名單上或那份名單 T 沒有是 null |
+| `revenue` | `{months}`：`monthly_revenues` 公布日 ≤ T 的最近 3 個月，新的在前，每月 `{month, yoy_pct, announced, source}`（年增，單位 %，兩位小數；來源每月各自標）；沒有是 `{"status": "missing"}` |
+| `fundamental` | `fundamental_snapshots` 公布日 ≤ T、`fiscal_period` 是 `Q1`～`Q4` 的最近一季（`M01`～`M12` 的月份列不算）：`period_end`、`fiscal_period`、`eps`、`eps_prior_year`、`eps_ytd`、`roe`、`announced`、`source`；沒有季別的列是 `missing`。表裡的 EPS 是年初至季底的累計，原值給 `eps_ytd`；`eps` 是該季單季（本季累計減前一季，Q1 用自己的值）、`eps_prior_year` 是去年同季的單季，都照 `app.x4_list.latest_quarter` 算、四捨五入到兩位；前一季沒有、或最近一季離 T 超過 200 天時是 null。ROE 沒有值時是 null（2026-12-03 正式 DB 的 29,008 列都沒有 ROE） |
+| `ranks` | `{mainstream, h2, x4}`：T 的主流族群名單（`mainstream_items`，`mainstream_v1`）、H2、X4（`strategy_list_items`，同一天現行版本 `explore_research_v2_X2`／`explore_research_v2_X4` 最新的 run，別版的 run 不讀）的名次；不在名單上或那份名單 T 沒有是 null |
 | `chips_20d` | 最近 20 個籌碼日的外資、投信、自營商淨買（張）與三者合計 `institutional_net_lots_20d`，`as_of`、`days`（不到 20 天時是實際天數）、`source`；沒有籌碼列是 `missing` |
 | `theme_heat` | 該檔所屬題材在 T 的 `theme_heat_scores`（`theme_heat_v1`）有名次的，每個 `{group_id, rank, heat}`，依名次排；沒有是空陣列 |
 

@@ -7,8 +7,11 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
 
 - **Prompt**: ``prompts/<version>.md`` with the input (``ai_list_input.build``)
   after it in an ``<input>`` block.  The text is pinned by its SHA-256
-  (``PROMPTS``) and so is the output schema (``SCHEMA_SHA256``): changing either
-  needs a new version.
+  (``PROMPTS``) and so is each version's output schema (``SCHEMA_SHA256`` for
+  ``ai_list_v1``, ``PROFILES[...].schema_sha256`` for ``ai_hold_v1``): changing
+  either needs a new version.  ``PROFILES`` holds what differs per version
+  (#1230): the schema's codes, the ATR multiples, the level facts version and
+  whether targets are checked against D's limits.
 - **Checks of the whole answer** (``check``, #1142 2/4): the schema (the CLI's
   ``--json-schema`` and ``validate_schema`` here: at most MAX_PICKS, the code
   table, no repeated ``basis``); then the list: only pool stocks, each once, ranks 1..n, an empty
@@ -20,9 +23,11 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   levels (#1142 2/4 Q2-5 A).  The levels are rounded to D's tick first
   (entry low and targets down, stop and entry high up; Q2-3 A), then checked:
   ``level_facts`` present, each price's ``refs[0]`` a price field of the stock,
-  its ``atr_multiple`` one of ATR_MULTIPLES and the AI's price within
+  its ``atr_multiple`` one of the profile's (ATR_MULTIPLES for v1,
+  HOLD_ATR_MULTIPLES adding ±4 and ±5 for the hold list) and the AI's price within
   max(TOL_TICKS ticks, TOL_PCT) of the base plus the multiple of ``atr14``; the
-  rounded prices inside D's limits, in order stop < entry low <= entry high <
+  rounded prices inside D's limits (the hold list: entry and stop only, its
+  targets may be beyond them), in order stop < entry low <= entry high <
   target 1 < target 2, and the reward to risk the program computes at least
   MIN_RISK_REWARD (Q2-4 A).
 - **Kept without a rejection** in ``checks_json``: prices in a pick's texts that

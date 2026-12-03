@@ -1472,7 +1472,7 @@ def test_revenue_is_the_last_three_months_announced_by_the_list_date(db, world):
                 revenue_month=month,
                 yoy=yoy,
                 announcement_date=announced,
-                source="mops_t187ap05",
+                source="finmind_revenue" if month.month == 9 else "mops_t187ap05",
                 raw_payload_id=raw.id,
                 data_as_of="fixture",
             )
@@ -1486,7 +1486,12 @@ def test_revenue_is_the_last_three_months_announced_by_the_list_date(db, world):
         "2026-08",
     ]
     assert [month["yoy_pct"] for month in revenue["months"]] == [40.0, 30.12, 20.0]
-    assert revenue["source"] == "mops_t187ap05"
+    # Each month keeps its own source.
+    assert [month["source"] for month in revenue["months"]] == [
+        "mops_t187ap05",
+        "finmind_revenue",
+        "mops_t187ap05",
+    ]
     # A stock without any: missing, nothing filled in.
     assert _hold_item(shot, "2412")["revenue"] == {"status": "missing"}
 
@@ -1512,10 +1517,13 @@ def test_the_fundamental_is_the_latest_quarter_announced_by_the_list_date(db, wo
         )
     db.flush()
     shot = hold_snapshot(db)
+    # The stored EPS is the year's cumulative: Q3's own is 78.75 - 49.33.
     assert _hold_item(shot)["fundamental"] == {
         "period_end": "2026-09-30",
         "fiscal_period": "Q3",
-        "eps": 78.75,
+        "eps": 29.42,
+        "eps_prior_year": None,
+        "eps_ytd": 78.75,
         "roe": None,
         "announced": "2026-11-13",
         "source": "mops_fundamental",
@@ -1525,6 +1533,75 @@ def test_the_fundamental_is_the_latest_quarter_announced_by_the_list_date(db, wo
     assert {"item": "roe", "text": "季度 ROE：候選池各檔都無資料"} in (
         shot.payload["input_gaps"]
     )
+
+
+def _quarter_row(db, stock, period, eps, announced, fiscal_period=None):
+    db.add(
+        FundamentalSnapshot(
+            instrument_id=stock,
+            period_end=period,
+            fiscal_period=fiscal_period or f"Q{period.month // 3}",
+            eps=eps,
+            announcement_date=announced,
+            source="mops_fundamental",
+        )
+    )
+
+
+def test_a_q1_eps_is_its_own_and_the_year_before_is_the_same_quarters(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2025, 3, 31), 8.5, date(2025, 5, 14))
+    _quarter_row(db, stock, date(2026, 3, 31), 13.94, date(2026, 5, 14))
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, date(2026, 6, 1))
+    assert (found["fiscal_period"], found["eps"], found["eps_prior_year"]) == (
+        "Q1",
+        13.94,
+        8.5,
+    )
+    assert found["eps_ytd"] == 13.94
+
+
+def test_a_quarter_without_the_one_before_has_no_own_eps(db, world):
+    stock = _id(db, "2330")
+    # Q3 without Q2: its own EPS is not known; the cumulative and period are.
+    _quarter_row(db, stock, date(2026, 9, 30), 78.75, date(2026, 11, 13))
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, L)
+    assert found["eps"] is None and found["eps_prior_year"] is None
+    assert (found["eps_ytd"], found["fiscal_period"], found["period_end"]) == (
+        78.75,
+        "Q3",
+        "2026-09-30",
+    )
+
+
+def test_month_rows_are_not_a_quarter(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2026, 6, 30), 49.33, date(2026, 8, 14))
+    _quarter_row(db, stock, date(2026, 9, 30), 78.75, date(2026, 11, 13))
+    # A later month row (sources._mops_period_end): not the latest quarter.
+    _quarter_row(db, stock, date(2026, 10, 31), 88.0, date(2026, 11, 20), "M10")
+    db.flush()
+    found = ai_list_input.fundamental_object(db, stock, L)
+    assert (found["fiscal_period"], found["eps"], found["eps_ytd"]) == (
+        "Q3",
+        29.42,
+        78.75,
+    )
+
+
+def test_a_stale_quarter_has_no_own_eps(db, world):
+    stock = _id(db, "2330")
+    _quarter_row(db, stock, date(2026, 3, 31), 5.0, date(2026, 5, 14))
+    _quarter_row(db, stock, date(2026, 6, 30), 11.0, date(2026, 8, 14))
+    db.flush()
+    # 2026-06-30 is more than 200 days before 2027-01-20.
+    found = ai_list_input.fundamental_object(db, stock, date(2027, 1, 20))
+    assert found["eps"] is None and found["eps_prior_year"] is None
+    assert (found["fiscal_period"], found["eps_ytd"]) == ("Q2", 11.0)
+    # 200 days or fewer: 11.0 - 5.0.
+    assert ai_list_input.fundamental_object(db, stock, date(2027, 1, 16))["eps"] == 6.0
 
 
 def test_an_roe_of_one_candidate_is_no_gap(db, world):
@@ -1599,10 +1676,39 @@ def test_the_ranks_are_the_list_dates_mainstream_h2_and_x4(db, world):
     }
     lists = shot.payload["hold_lists"]
     assert lists["mainstream"]["status"] == lists["h2"]["status"] == "available"
-    assert lists["x4"] == {"status": "no_list"}
+    assert lists["x4"] == {"status": "no_list", "version": "explore_research_v2_X4"}
     gaps = {gap["item"]: gap["text"] for gap in shot.payload["input_gaps"]}
     assert gaps["x4"] == f"X4 名次：名單日 {L.isoformat()} 無資料"
     assert "mainstream" not in gaps and "h2" not in gaps
+
+
+def test_a_list_run_of_another_version_is_not_read(db, world):
+    stock = _id(db, "2330")
+    # A later run of the day under another version (a research backfill).
+    other = StrategyListRun(
+        trading_date=L,
+        strategy="x4",
+        version="explore_research_v9_X4",
+        definitions_sha256="0" * 64,
+        status="computed",
+    )
+    db.add(other)
+    db.flush()
+    db.add(
+        StrategyListItem(
+            run_id=other.id,
+            trading_date=L,
+            instrument_id=stock,
+            strategy="x4",
+            version=other.version,
+            rank=1,
+            close=124.0,
+        )
+    )
+    db.flush()
+    shot = hold_snapshot(db)
+    assert _hold_item(shot)["ranks"]["x4"] is None
+    assert shot.payload["hold_lists"]["x4"]["status"] == "no_list"
 
 
 def test_chips_20d_sum_the_last_twenty_chip_days(db, world):

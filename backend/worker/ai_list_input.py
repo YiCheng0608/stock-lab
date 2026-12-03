@@ -62,7 +62,9 @@ from app.models import (
     ThemeHeatRun,
     ThemeHeatScore,
 )
+from app.h2_list import H2_VERSION
 from app.strategies import levels as lv
+from app.x4_list import X4_VERSION, latest_quarter
 
 from . import premarket_input
 from .pipeline import _corporate_action_factor
@@ -121,6 +123,10 @@ FACTS = {
 REVENUE_MONTHS = 3
 CHIP_DAYS_HOLD = 20
 LIST_STRATEGIES = ("h2", "x4")
+# Each list's current version: a run of another version on the day is not read.
+LIST_VERSIONS = {"h2": H2_VERSION, "x4": X4_VERSION}
+# fundamental_snapshots also has month rows (M01～M12, sources._mops_period_end).
+QUARTER_PERIODS = ("Q1", "Q2", "Q3", "Q4")
 # What the hold input does not give, as facts (#1223 評估 2/3 第 3 節, Q5 A, Q6 A).
 NOT_GIVEN = (
     {"item": "valuation", "text": "本益比、淨值比、殖利率：正式資料庫無資料，未提供"},
@@ -340,40 +346,61 @@ def revenue_object(db: Session, instrument_id: int, list_date: date) -> dict[str
                 "month": row.revenue_month.isoformat()[:7],
                 "yoy_pct": None if row.yoy is None else round(row.yoy, 2),
                 "announced": row.announcement_date.isoformat(),
+                "source": row.source,
             }
             for row in rows
-        ],
-        "source": rows[0].source,
+        ]
     }
 
 
 def fundamental_object(
     db: Session, instrument_id: int, list_date: date
 ) -> dict[str, Any]:
-    """The latest quarter announced by LIST_DATE: EPS and ROE (null when not given)."""
+    """The latest quarter announced by LIST_DATE (quarter rows only, Q1～Q4).
 
-    row = db.scalar(
+    ``fundamental_snapshots.eps`` is the year's cumulative EPS; ``eps`` is the
+    quarter's own and ``eps_prior_year`` the same quarter's own a year earlier,
+    both from ``app.x4_list.latest_quarter`` (null when the quarter before is
+    not known or the quarter is stale); ``eps_ytd`` is the stored cumulative.
+    """
+
+    rows = db.scalars(
         select(FundamentalSnapshot)
         .where(
             FundamentalSnapshot.instrument_id == instrument_id,
+            FundamentalSnapshot.fiscal_period.in_(QUARTER_PERIODS),
             FundamentalSnapshot.announcement_date.is_not(None),
             FundamentalSnapshot.announcement_date <= list_date,
         )
-        .order_by(
-            desc(FundamentalSnapshot.period_end),
-            desc(FundamentalSnapshot.announcement_date),
-        )
-        .limit(1)
-    )
-    if row is None:
+        .order_by(FundamentalSnapshot.announcement_date, FundamentalSnapshot.period_end)
+    ).all()
+    if not rows:
         return {"status": "missing"}
+    # A later row of a period end replaces it, as in latest_quarter.
+    latest = max(rows, key=lambda row: (row.period_end, row.announcement_date))
+    quarter = latest_quarter(
+        [
+            (row.announcement_date, row.period_end, row.eps)
+            for row in rows
+            if row.eps is not None
+        ],
+        list_date,
+    )
+    if quarter is not None and quarter.period_end != latest.period_end:
+        quarter = None
+
+    def two(value: float | None) -> float | None:
+        return None if value is None else round(value, 2)
+
     return {
-        "period_end": row.period_end.isoformat(),
-        "fiscal_period": row.fiscal_period,
-        "eps": row.eps,
-        "roe": row.roe,
-        "announced": row.announcement_date.isoformat(),
-        "source": row.source,
+        "period_end": latest.period_end.isoformat(),
+        "fiscal_period": latest.fiscal_period,
+        "eps": two(quarter.eps) if quarter else None,
+        "eps_prior_year": two(quarter.year_before) if quarter else None,
+        "eps_ytd": two(latest.eps),
+        "roe": latest.roe,
+        "announced": latest.announcement_date.isoformat(),
+        "source": latest.source,
     }
 
 
@@ -448,13 +475,14 @@ def _strategy_list(
         select(StrategyListRun)
         .where(
             StrategyListRun.strategy == strategy,
+            StrategyListRun.version == LIST_VERSIONS[strategy],
             StrategyListRun.trading_date == list_date,
         )
         .order_by(desc(StrategyListRun.id))
         .limit(1)
     )
     if run is None:
-        return {"status": "no_list"}, {}
+        return {"status": "no_list", "version": LIST_VERSIONS[strategy]}, {}
     ranks = {
         row.instrument_id: row.rank
         for row in db.scalars(
