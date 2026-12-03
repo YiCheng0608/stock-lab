@@ -1678,6 +1678,15 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - `AL2/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列退化的判準與限制；另有「每次調倉」、「和 A1 的重疊」、「6 月與其他月」、「沒有事件日與不調倉的月份」、「依年的下市、轉板股」與資料覆蓋同 `--coverage-only` 的每個事件日表）、`tables.json`、`equity.csv`、`picks.csv`（每個事件日的名單，有 `month`、`dir_net_buy`、`director_increase`、`director_decrease`、`shares_issued`、`market`）、`trades.csv`。
   - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1194](https://github.com/YiCheng0608/stock-lab/issues/1194) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- **`--coverage-only` 的結果**（2026-12-03，master `b535491a`、定義雜湊 `70bad863…9e80`，研究 DB 副本最新交易日 2026-11-13，#1191 重讀之後；[#1194 回報 7379653312](https://github.com/YiCheng0608/stock-lab/issues/1194#issuecomment-7379653312)）：
+  - 探索段 144 個事件日（m＝2007-12～2019-11，第一個 T 是 2008-01-29），名單都是 20 檔；`dir_net_buy` > 0 的檔數最少 20（2010-06-22、2019-06-21）。
+  - 沒有事件日與不調倉的月份只有 2019-12（兩市的月報在段末之後產生，`data_as_of` 之後沒有交易日）；沒有任一市場沒有列（沒有檔）的月份，也沒有不調倉的月份；`ingestion_runs` 是 `success` 但沒有列的 0 筆。
+  - 缺值：NULL 或發行總額 ≤ 0 每個事件日都是 0，沒有列 0～6 檔；m 是 7～9 月以外的事件日缺值比例 ≤ 3.1%（最高是 m＝2008-10）。m 是 7～9 月時「m 月除權」偏高，依年遞減（m＝8 月：2008 年 30.9%（123 檔），2019 年 6.8%（28 檔））。
+  - 下市、轉板股的缺值比例每年 1.2%～4.6%，和其他檔次的 1.0%～5.0% 相當，沒有明顯偏高。
+  - 6 月與其他月 `dir_net_buy` > 0 的檔數：每個事件日平均 42.3（12 個）與 45.9（132 個）。
+- **`--coverage-only` 之後的決定**（[#1194 決定 7379704034](https://github.com/YiCheng0608/stock-lab/issues/1194#issuecomment-7379704034)）：
+  - 7～9 月「m 月除權」缺值偏高不算「缺值比例異常」：登記段 AL2 第 4 點就讓 m 月有配股除權的缺值（配股會記成增加股數，和買進分不開），7～9 月是配股除權季；比例逐年遞減、沒有單一事件日的跳點，其他兩種缺值原因沒有升高，名單都滿 20 檔，看不出資料斷點。
+  - 規則與程式不改：用除權前的股數換算會改到登記的定義（要升 `VERSION`、重新登記），換算後的分母也不一致。除權季把配股股排除在名單外是照登記跑出的結果，偏向哪一邊事先定不出來，只列出、不判定；探索報告的限制另寫這段季節性，附依年 m＝7、8、9 月的「m 月除權」缺值比例與檔數。
 - 文件與程式用同一套說法：AL2 的退化判準、重疊比例、另列的檔數、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round28_al2_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round28_al2_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round28_al2_research` 的版本**：`round28_al2_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AL2 的定義；表與 `source`（`siis_irb110`）、`director_increase`、`director_decrease`、`shares_issued`、`period_month`、`data_as_of`、`market` 欄、讀 m 月那一列（不分市場、只讀 `data_as_of` < T、不往前沿用）、`dir_net_buy` 的公式；事件日（兩市、`data_as_of` 最晚的一天之後第一個交易日、任一市場沒有列時沒有事件日、不晚於前一個事件日時不調倉、起月 2007-12）；缺值的三種原因與順序、發行總額 ≤ 0、配股的判準（`stock_dividend_ratio` 不是 NULL 且 > 0，`round17_research` 的版本與雜湊）；只取 > 0、大者先、兩市一起排序、金融業不排除、N 20、T+1 開盤買、持有到下一個事件日、`sha256("<T>:<instrument_id>")`；帳戶（`explore_research.simulate_events` 所在的 `explore_research` 的版本與雜湊）；另列用的 `delisted`／`transferred`、`ingestion_runs` 的 `run_type`／`source`／`request_key`、A1 的定義（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`、版本與雜湊）、A1 的排法（`round18_research` 的版本與雜湊）、A1 的事件日（`round14_research` 的版本與雜湊）、重疊的比例（`round10_research` 的版本與雜湊）、月份的說法；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
