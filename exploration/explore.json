@@ -1,0 +1,63 @@
+{
+  "tool": "round26_research",
+  "version": 1,
+  "design": "1126",
+  "registration_commit": "999b2d92",
+  "segment": "exploration",
+  "round": 26,
+  "round_size": 1,
+  "cumulative": 77,
+  "validation_min_t": 3.41,
+  "definitions_sha256": "8501bf1b8127c7ab6eaf8fecb977f62fd2ca069ffbd59dd2ac2f47b2c11d3319",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "4628499420f6c289020ccbdf45441c38213d590c",
+  "command": "python tools/research/round26_research.py --db /research/stock.db --segment exploration --hypotheses AJ1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0054_ai_list_plans",
+    "mtime": "2026-12-03T11:28:56.280462+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "AJ1"
+  ],
+  "hypotheses": {
+    "AJ1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 2966,
+      "taiex_excess": {
+        "days": 2966,
+        "mean": 9.21344719519161e-05,
+        "annual": 0.02321788693188286,
+        "t": 0.8777630004436668
+      },
+      "excess": {
+        "days": 2966,
+        "mean": 0.00011659432361416407,
+        "annual": 0.029381769550769345,
+        "t": 0.9812844604834626
+      },
+      "absolute_mean": 0.0002765944449935607,
+      "prerequisites": {
+        "days": 2966,
+        "min_days": 500,
+        "delisted": 152,
+        "ok": true
+      },
+      "overlap_x5": {
+        "days": 2966,
+        "mean": 0.45281523937963586
+      },
+      "names": 20.0,
+      "invested": 0.9708177434632626,
+      "unsold_share": 0.02205832714507527
+    }
+  },
+  "elapsed_seconds": 663.9517095109913,
+  "peak_memory_gb": 1.8659591674804688
+}
