@@ -2129,6 +2129,33 @@ def test_a_company_filing_only_the_total_has_no_split():
     assert statement.values["admin_expense_ytd"] is None
 
 
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_a_2018_income_statement_depreciation_line_is_not_read(inline):
+    """From 2018 a securities firm's or bank's income statement lists its expenses by
+    nature with ``ifrs-full:DepreciationExpense``: not the cash flow statement's line
+    (TAXONOMIES wants tifrs-scf), so the adjustment is read (review of PR #1258)."""
+
+    facts = [
+        ("ifrs-full:Assets", "I", "10000"),
+        ("ifrs-full:DepreciationExpense", "Y", "7000"),
+        ("ifrs-full:AdjustmentsForDepreciationExpense", "Y", "3000"),
+    ]
+    if inline:
+        data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+    else:
+        data = statement_xml(facts)
+    statement = qs.parse_statement(data, Q, industry="bd", kind="cr")
+    assert statement.thousands("depreciation_ytd") == 3.0
+    assert statement.elements["depreciation_ytd"][0] == (
+        "AdjustmentsForDepreciationExpense"
+    )
+    # Only the income statement's line: no depreciation read.
+    only = statement_xml([("ifrs-full:DepreciationExpense", "Y", "7000")])
+    statement = qs.parse_statement(only, Q, industry="bd", kind="cr")
+    assert statement.values["depreciation_ytd"] is None
+    assert "depreciation_ytd" not in statement.elements
+
+
 OPEX = (("tifrs-bsci-ci:OperatingExpenses", "Y", "300000"),)
 
 
