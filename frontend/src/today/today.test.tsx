@@ -313,8 +313,10 @@ check(aiShort.includes(`<p class="ai-list-note">${AI_SHORT_NOTE}</p>`) && slice(
 check(count(aiShort, '<span class="ai-list-horizon">短線到期 12/03</span>') === 2, `AI 名單 (Issue 1232): 短線到期 on each short pick, got ${count(aiShort, 'ai-list-horizon')}`)
 const shortFirst = slice(aiShort, 'data-ai-rank="1"', '</li><li')
 check(/<span class="badge badge-compact ai-list-also">也在持有 #1<\/span>/.test(shortFirst) && count(aiShort, 'ai-list-also') === 1, `AI 名單 (Issue 1232): a neutral badge 「也在持有 #1」 on the pick in both lists, got ${text(shortFirst)}`)
-const shortAsHold = text(render('AiListView short picks on the hold tab', () => <AiListView kind="hold" data={{ ...aiShortDone(), kind: 'hold' }} />))
-check(!shortText.includes('加入追蹤') && !shortText.includes('已在追蹤') && shortAsHold.includes('加入追蹤'), `AI 名單 (Issue 1232): no 加入追蹤 on the short tab until Issue 1234, got ${shortText.slice(0, 400)}`)
+// Issue 1234: both lists have 加入追蹤, on the picks with levels only, and 「已在追蹤」 once tracked.
+check(count(aiShort, '>加入追蹤</button>') === 1 && !text(slice(aiShort, 'data-ai-rank="2"', '</li>')).includes('加入追蹤'), `AI 名單 (Issue 1234): 加入追蹤 on the short pick with levels only, got ${count(aiShort, '>加入追蹤</button>')}`)
+const shortTracked = render('AiListView short tracked', () => <AiListView kind="short" data={aiShortDone({ picks: [aiPick(1, { open_plan_id: 9 })] })} />)
+check(shortTracked.includes('href="/watch#plan-9"') && text(shortTracked).includes('已在追蹤') && !shortTracked.includes('>加入追蹤</button>'), `AI 名單 (Issue 1234): a tracked short pick links 已在追蹤 to its plan, got ${text(shortTracked).slice(0, 400)}`)
 check(!aiShort.includes('badge-warning ai-list-also') && !aiShort.includes('badge-accent ai-list-also'), 'AI 名單 (Issue 1232): the 也在 badge is neutral')
 check(!ai.includes('ai-list-note') && !ai.includes('ai-list-horizon') && /id="ai-list-tab-hold"[^>]*aria-selected="true"/.test(ai), 'AI 名單 (Issue 1232): the hold list has neither the short line nor the horizon, its tab selected')
 check(!ORDER.test(shortText.replace(AI_SHORT_NOTE, '')) && AI_SHORT_NOTE.endsWith('不是下單指示'), `AI 名單 (Issue 1232): no order wording beside the disclaimer, got ${shortText}`)

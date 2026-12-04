@@ -2,9 +2,10 @@
 
 The ``ai_list_open_check`` step of ``worker.cli daily`` (after
 ``ai_list_score``, non-blocking) and ``worker.cli ai-list-open-check``.  For a
-session X it takes the list the page shows that day (``app.ai_list.shown_reading``:
-X's own done list, else the latest done one before it) and judges each pick
-whose levels passed and are still valid on X by X's official bar, with
+session X it takes each of the two lists the page shows that day, short and hold
+(#1234; ``app.ai_list.shown_reading``: X's own done list of the kind, else the
+latest done one before it; a short list not after its ``horizon_end``) and judges
+each pick whose levels passed and are still valid on X by X's official bar, with
 ``app.ai_list_score.open_check``, the one function the scoring calls
 (#1147 決定 7238340331 第 2 點):
 
@@ -42,13 +43,24 @@ from worker.ai_list_score import _d_open
 CHECK_VERSION = "ai_list_open_check_v1"
 
 
-def due_picks(db, day: date) -> tuple[AiListReading | None, list[AiListPick]]:
-    """The list the page shows on DAY and its picks that are checked on DAY:
-    levels passed, ``valid_until`` not before DAY, from a session not after DAY."""
+# Why a list is not checked on a day (``counts["skipped"]``): a short list after its
+# horizon_end (as worker.intraday), or one that could not be read.
+PAST_HORIZON = "past_horizon"
 
-    reading = view.shown_reading(db, day)
+
+def due_picks(
+    db, day: date, kind: str = view.HOLD
+) -> tuple[AiListReading | None, list[AiListPick]]:
+    """KIND's list the page shows on DAY and its picks that are checked on DAY:
+    levels passed, ``valid_until`` not before DAY, from a session not after DAY. A
+    short list past its ``horizon_end`` is not checked: (None, []), and
+    ``past_horizon`` tells it."""
+
+    reading = view.shown_reading(db, day, kind)
     if reading is None or reading.session_date > day:
         return reading, []
+    if past_horizon(reading, kind, day):
+        return None, []
     picks = db.scalars(
         select(AiListPick)
         .where(AiListPick.reading_id == reading.id)
@@ -60,6 +72,13 @@ def due_picks(db, day: date) -> tuple[AiListReading | None, list[AiListPick]]:
         if score.levels_passed(pick.display_levels_json)
         and (pick.valid_until is None or pick.valid_until >= day)
     ]
+
+
+def past_horizon(reading: AiListReading, kind: str, day: date) -> bool:
+    """A short list after its last session (``horizon_end``; checked on that day)."""
+
+    end = view._horizon_end(reading) if kind == view.SHORT else None
+    return end is not None and end < day
 
 
 def check_pick(
@@ -86,10 +105,65 @@ def check_pick(
 
 def check_day(
     db, day: date, *, now: datetime | None = None
-) -> tuple[list[AiListOpenCheck], dict[str, int]]:
-    """The rows DAY still needs (not yet stored) and the counts of the run."""
+) -> tuple[list[AiListOpenCheck], dict[str, Any]]:
+    """The rows DAY still needs (not yet stored) of both lists and the counts of the
+    run: summed; ``readings``, each list's reading checked by kind (None when none
+    is); ``skipped``, a list not checked and why (``past_horizon``, or
+    ``unreadable:<error type>``).
 
-    reading, picks = due_picks(db, day)
+    Each list on its own (#1234 review 7397880695 必修 1): a list that cannot be read
+    (any exception) is skipped with a ``warning:`` line on stderr, and the other's
+    rows are still returned."""
+
+    stamp = now or utcnow()
+    rows: list[AiListOpenCheck] = []
+    counts: dict[str, Any] = {
+        "picks": 0,
+        "stored": 0,
+        "waiting": 0,
+        "not_applicable": 0,
+    }
+    readings: dict[str, int | None] = {}
+    skipped: dict[str, str] = {}
+    for kind in view.KINDS:
+        readings[kind] = None
+        part = dict.fromkeys(("picks", "stored", "waiting", "not_applicable"), 0)
+        try:
+            shown = view.shown_reading(db, day, kind)
+            if shown is not None and past_horizon(shown, kind, day):
+                skipped[kind] = PAST_HORIZON
+                continue
+            reading, picks = due_picks(db, day, kind)
+            found = _check_list(db, day, reading, picks, part, stamp)
+        except Exception as error:  # noqa: BLE001 - one list, not the other
+            db.rollback()
+            skipped[kind] = f"unreadable:{type(error).__name__}"
+            print(
+                f"warning: {CHECK_VERSION} {day.isoformat()} list={kind} skipped:"
+                f" {type(error).__name__}: {error}",
+                file=sys.stderr,
+                flush=True,
+            )
+            continue
+        readings[kind] = reading.id if reading is not None else None
+        rows.extend(found)
+        for name, value in part.items():
+            counts[name] += value
+    counts["readings"] = readings
+    counts["skipped"] = skipped
+    return rows, counts
+
+
+def _check_list(
+    db,
+    day: date,
+    reading: AiListReading | None,
+    picks: list[AiListPick],
+    counts: dict[str, Any],
+    stamp: datetime,
+) -> list[AiListOpenCheck]:
+    """The rows of READING's PICKS DAY still needs; COUNTS is added to."""
+
     stored = (
         set(
             db.scalars(
@@ -102,9 +176,8 @@ def check_day(
         if picks
         else set()
     )
-    stamp = now or utcnow()
     rows: list[AiListOpenCheck] = []
-    counts = {"picks": len(picks), "stored": 0, "waiting": 0, "not_applicable": 0}
+    counts["picks"] += len(picks)
     for pick in picks:
         if pick.id in stored:
             counts["stored"] += 1
@@ -133,8 +206,7 @@ def check_day(
                 computed_at=stamp,
             )
         )
-    counts["reading_id"] = reading.id if reading is not None else None
-    return rows, counts
+    return rows
 
 
 def _failed(day: date | None, exc: Exception) -> dict[str, Any]:

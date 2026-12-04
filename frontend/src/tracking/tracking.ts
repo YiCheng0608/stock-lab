@@ -60,10 +60,14 @@ export function planSourceLabel(kind: string): string {
   return kind === 'candidate' ? '今日候選' : kind === 'stock' ? '個股研究條件' : kind === 'ai_list' ? 'AI 名單' : '來源待核實'
 }
 
-// 「AI 名單 11/30」: a plan from the AI list (Issue 1148) names the list by its day.
+// The list of an AI plan's pick (Issue 1234): 「AI 短線名單」 or 「AI 持有名單」; 「AI 名單」 when unknown.
+const AI_LIST_NAMES: Record<string, string> = { short: 'AI 短線名單', hold: 'AI 持有名單' }
+
+// 「AI 短線名單 11/30」: a plan from the AI list (Issue 1148) names its list (Issue 1234) and the list's day.
 function aiListName(plan: Pick<TrackingPlan, 'ai_list'>): string {
+  const name = AI_LIST_NAMES[plan.ai_list?.kind ?? ''] ?? 'AI 名單'
   const day = formatDate(plan.ai_list?.session_date)
-  return day ? `AI 名單 ${day.slice(5)}` : 'AI 名單'
+  return day ? `${name} ${day.slice(5)}` : name
 }
 
 // The card's eyebrow after the market: the rule strategy, or the AI list of the plan.

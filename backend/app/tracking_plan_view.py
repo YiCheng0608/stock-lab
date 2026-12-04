@@ -41,8 +41,8 @@ def _day(value: Any) -> str | None:
 
 
 def _ai_list(db: Session, plan: TrackingPlan) -> dict[str, Any] | None:
-    """An ``ai_list`` plan's pick (#1148): its list's session and list dates, and
-    the mark of its levels."""
+    """An ``ai_list`` plan's pick (#1148): its list (``kind``, #1234), the list's
+    session and list dates, and the mark of its levels."""
 
     if plan.ai_list_pick_id is None:
         return None
@@ -50,6 +50,8 @@ def _ai_list(db: Session, plan: TrackingPlan) -> dict[str, Any] | None:
     reading = db.get(AiListReading, pick.reading_id) if pick else None
     return {
         "pick_id": plan.ai_list_pick_id,
+        # The list of the pick (``short``, ``hold``; #1234): the card names it.
+        "kind": reading.list_kind if reading else None,
         "rank": pick.rank if pick else None,
         "session_date": _day(reading.session_date) if reading else None,
         "list_date": _day(reading.list_date) if reading else None,

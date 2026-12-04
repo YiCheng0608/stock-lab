@@ -2710,7 +2710,8 @@ class AiListOpenCheck(Base):
     """The evening's 今日不適用 check of one AI list pick on one session (#1148).
 
     ``worker.ai_list_open_check`` (the daily step ``ai_list_open_check``) judges
-    the picks of the list the page shows that day by the day's official bar,
+    the picks of both lists the page shows that day, short and hold (#1234), by
+    the day's official bar,
     with ``app.ai_list_score.open_check`` (the one the scoring calls).  Append
     only: a stored check is never rewritten (docs/spec/ai_list.md 開盤後檢查).
     """

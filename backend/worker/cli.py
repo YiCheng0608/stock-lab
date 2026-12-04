@@ -474,7 +474,7 @@ def main() -> None:
     )
     open_check_parser = subparsers.add_parser(
         "ai-list-open-check",
-        help="AI 名單開盤後檢查（#1148，daily 的 ai_list_open_check 步驟）：用 --date 那天的官方日 K 判頁面那份名單的「今日不適用」，寫進 ai_list_open_checks；已存的不重寫",
+        help="AI 名單開盤後檢查（#1148，daily 的 ai_list_open_check 步驟）：用 --date 那天的官方日 K 判頁面顯示的短線、持有兩份名單的「今日不適用」（#1234），寫進 ai_list_open_checks；已存的不重寫",
     )
     open_check_parser.add_argument(
         "--date",
