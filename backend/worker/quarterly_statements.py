@@ -329,7 +329,8 @@ INCOME_CHECKS: dict[str, dict[str, tuple[str, ...]]] = {
             "淨利（淨損）歸屬於母公司業主",
             "淨利（損）歸屬於母公司業主",
         ),
-        # Every format with the line; a securities firm's and 其他's page lacks it.
+        # Every format with the line; the page of a securities firm, of 其他 and of an
+        # insurer's IFRS 17 format (2026 on) lacks it.
         "operating_expense_ytd": ("營業費用",),
     },
     SNAPSHOT_SOURCE: {"operating_income_ytd": ("營業利益",)},
