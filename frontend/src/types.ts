@@ -745,7 +745,8 @@ export type TrackingPlan = {
   signal_id: number | null
   daily_candidate_id: number | null
   ai_list_pick_id?: number | null
-  ai_list?: { pick_id: number; rank: number | null; session_date: string | null; list_date: string | null; valid_until: string | null; mark: string } | null
+  // kind: the list of the pick (Issue 1234).
+  ai_list?: { pick_id: number; kind?: 'short' | 'hold' | null; rank: number | null; session_date: string | null; list_date: string | null; valid_until: string | null; mark: string } | null
   strategy: string
   versions: { strategy_version_id: number | null; formula_version: string | null; score_version: string | null; tracking_version: string }
   plan_date: string

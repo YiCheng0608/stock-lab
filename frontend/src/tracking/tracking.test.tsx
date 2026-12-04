@@ -97,7 +97,12 @@ check(hit.includes('<summary>來源與逐日明細</summary><p class="small-note
 check(pending.includes('<p class="small-note">來源 今日候選</p>') && !pending.includes('candidate_score_v1') && !pending.includes('策略版本'), 'candidate plans name the source, no versions')
 // Issue 1148: a plan from the AI list names its list and marks its levels as inference.
 const aiPlan = render(<PlanCard plan={aiListPlan()} />)
-check(aiPlan.includes('上市 · AI 名單 11/27') && aiPlan.includes('價位是 AI 推論，未經驗證（名單日 11/26 收盤基準）') && aiPlan.includes('<p class="small-note">來源 AI 名單 11/27</p>'), `AI list plan: eyebrow, mark and source, got ${aiPlan.slice(0, 600)}`)
+check(aiPlan.includes('上市 · AI 持有名單 11/27') && aiPlan.includes('價位是 AI 推論，未經驗證（名單日 11/26 收盤基準）') && aiPlan.includes('<p class="small-note">來源 AI 持有名單 11/27</p>'), `AI list plan: eyebrow, mark and source, got ${aiPlan.slice(0, 600)}`)
+// Issue 1234: a plan from the short list names it; a pick of an unknown list is 「AI 名單」.
+const shortPlan = render(<PlanCard plan={aiListPlan({ ai_list: { ...aiListPlan().ai_list!, kind: 'short' } })} />)
+check(shortPlan.includes('上市 · AI 短線名單 11/27') && shortPlan.includes('<p class="small-note">來源 AI 短線名單 11/27</p>') && shortPlan.includes('價位是 AI 推論，未經驗證'), `AI short list plan: eyebrow and source, got ${shortPlan.slice(0, 600)}`)
+const unknownPlan = render(<PlanCard plan={aiListPlan({ ai_list: { ...aiListPlan().ai_list!, kind: null } })} />)
+check(unknownPlan.includes('上市 · AI 名單 11/27'), 'an AI plan of an unknown list is 「AI 名單」')
 check(!pending.includes('AI 推論'), 'a rule plan has no AI mark')
 const corrected = render(<PlanCard plan={conflict()} />)
 check(corrected.includes(CONFLICT_TEXT) && corrected.includes('>已觸發</span>'), 'transition conflict keeps the stored status and adds the note')

@@ -3040,12 +3040,9 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
         check_text = (pick.get("open_check") or {}).get("text")
         if pick.get("levels") and check_text and check_text not in block:
             problems.append(f"{name} 缺 `{check_text}`")
+        # Both tabs (#1234): one button per pick with levels, none without.
         buttons = [line for line in block if line in (ADD_PLAN, TRACKED_PLAN)]
-        if kind == "short":
-            # No 加入追蹤 on the short tab until #1234 (#1232 review 7395347741).
-            if buttons:
-                problems.append(f"{name} 在短線分頁卻有 {buttons}")
-        elif pick.get("levels"):
+        if pick.get("levels"):
             want_button = TRACKED_PLAN if pick.get("open_plan_id") else ADD_PLAN
             if buttons != [want_button]:
                 problems.append(
@@ -3061,11 +3058,7 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
     tracked = sum(
         1 for pick in picks if pick.get("levels") and pick.get("open_plan_id")
     )
-    buttons = (
-        "沒有追蹤按鈕"
-        if kind == "short"
-        else f"`{ADD_PLAN}` {shown - tracked}、`{TRACKED_PLAN}` {tracked}"
-    )
+    buttons = f"`{ADD_PLAN}` {shown - tracked}、`{TRACKED_PLAN}` {tracked}"
     return (
         f"`{head}`、`{AI_LIST_MARK}` 1 行{f'、badge `{badge}`' if badge else ''}"
         f"{'、失敗句' if failure else ''}；{len(picks)} 檔依名次（{shown} 檔有價位、"

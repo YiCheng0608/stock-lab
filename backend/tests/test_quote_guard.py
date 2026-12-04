@@ -326,7 +326,7 @@ def test_the_fixture_dry_run_is_refused_and_passes_masked(env, tmp_path):  # noq
         assert any(level in text for text in texts), level
     # 8099 opens over target one: 今日不適用, its reason and no value (#1148).
     assert (
-        "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）"
+        "【持有】開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）"
         in texts
     )
 

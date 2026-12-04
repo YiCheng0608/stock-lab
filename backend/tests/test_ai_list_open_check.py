@@ -68,7 +68,7 @@ def test_the_three_rules_on_d_are_stored_once_by_symbol(db, world):
         "stored": 0,
         "waiting": 0,
         "not_applicable": 2,
-        "reading_id": row.id,
+        "readings": {"short": None, "hold": row.id},
     }
     a, b, c, f = (checks[symbol] for symbol in "ABCF")
     # A: open 101 inside 100-102.
@@ -200,7 +200,7 @@ def test_a_later_session_without_its_own_list_checks_the_shown_one(db, world):
     row = reading(db, world)
     rows, counts = run(db, SESSIONS[1])
     checks = stored(db, SESSIONS[1])
-    assert counts["reading_id"] == row.id
+    assert counts["readings"]["hold"] == row.id
     # SESSIONS[1] opens flat: A 102 (not over 102), F 9.5 (at the stop).
     assert checks["A"].applicable is True
     assert (checks["F"].applicable, checks["F"].reason) == (
@@ -214,7 +214,59 @@ def test_a_later_session_without_its_own_list_checks_the_shown_one(db, world):
 
 def test_a_day_without_any_list_writes_nothing(db, world):
     rows, counts = run(db, D)
-    assert rows == [] and counts["reading_id"] is None
+    assert rows == [] and counts["readings"] == {"short": None, "hold": None}
+
+
+# --- #1234: the short list too ---------------------------------------------------------
+
+
+def test_both_lists_are_checked_each_pick_once(db, world):
+    """#1234 AC-4: the short and hold lists the page shows are both judged; a stock on
+    both is a row of each pick, and the short page reads its own row (not null)."""
+
+    from app import ai_list
+
+    hold = reading(db, world)
+    short = reading(
+        db, world, list_kind="short", version="ai_short_v1", with_rule_list=False
+    )
+    short.checks_json = {"horizon_end": SESSIONS[4].isoformat()}
+    db.commit()
+    rows, counts = run(db, D)
+    assert counts["readings"] == {"short": short.id, "hold": hold.id}
+    assert (counts["picks"], counts["not_applicable"]) == (8, 4)
+    by_reading = {}
+    for row in rows:
+        by_reading.setdefault(row.reading_id, {})[row.symbol] = row.reason
+    expected = {
+        "A": None,
+        "B": "gap_above_entry_high",
+        "C": None,
+        "F": "open_at_or_below_stop",
+    }
+    assert by_reading == {short.id: expected, hold.id: expected}
+    for kind in ai_list.KINDS:
+        page = ai_list.view(db, D, today=D, kind=kind)
+        checks = {pick["symbol"]: pick["open_check"] for pick in page["picks"]}
+        assert checks["B"]["text"] == "今日不適用（開盤高於不追價上限）", kind
+        assert checks["A"]["applicable"] is True and checks["E"] is None, kind
+    again, counts = run(db, D)
+    assert again == [] and counts["stored"] == 8
+
+
+def test_a_short_list_past_its_horizon_is_not_checked(db, world):
+    """#1234: a short list after its last session (horizon_end) is not judged, as
+    worker.intraday does not watch it; the hold list goes on."""
+
+    hold = reading(db, world)
+    short = reading(
+        db, world, list_kind="short", version="ai_short_v1", with_rule_list=False
+    )
+    short.checks_json = {"horizon_end": D.isoformat()}
+    db.commit()
+    rows, counts = run(db, SESSIONS[1])
+    assert {row.reading_id for row in rows} == {hold.id}
+    assert counts["readings"] == {"short": short.id, "hold": hold.id}
 
 
 # --- the daily step and the CLI -------------------------------------------------------

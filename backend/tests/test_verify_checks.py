@@ -4260,6 +4260,8 @@ def _ai_short(**change):
                 "expired_text": None,
                 "corporate_action_text": None,
                 "also_in": {"kind": "hold", "rank": 1, "text": "也在持有 #1"},
+                # #1234: the short list's picks can be tracked too.
+                "open_plan_id": 7,
             },
         ],
     }
@@ -4273,7 +4275,7 @@ SHORT_BLOCK = (
     "模型 claude-sonnet-5-5 · 提示 ai_short_v1 · AI 推論，未經驗證\n"
     "1 9100 示範一 題材發酵 · 族群 · 把握中 也在持有 #1 短線到期 10/22\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
-    "根據題材升溫，推論短線發酵\n"
+    "根據題材升溫，推論短線發酵\n已在追蹤\n"
     "規則名單（背景計算，對答案用的基準） 2 檔\n"
 )
 AI_BLOCK = (
@@ -4316,7 +4318,9 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
     short, hold = result.split("；hold：")
     assert short.startswith("short：`2026/10/16 開盤前產出（08:23）`")
     assert "1 檔依名次（1 檔有價位" in short and "失敗句" not in short
-    assert "沒有追蹤按鈕" in short and "沒有追蹤按鈕" not in hold
+    # #1234: both tabs have the tracking buttons.
+    assert "`加入追蹤` 0、`已在追蹤` 1" in short
+    assert "`加入追蹤` 1、`已在追蹤` 0" in hold
     assert "`AI 推論，未經驗證` 1 行" in hold and "badge `10/16 的名單`" in hold
     assert (
         "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔；`加入追蹤` 1、`已在追蹤` 0）"
@@ -4403,13 +4407,18 @@ def test_t30_fails(tmp_path, block, message):
             "標題是 `AI 持有名單`，預期 `AI 短線名單`",
         ),
         (
-            SHORT_BLOCK.replace("推論短線發酵\n", "推論短線發酵\n加入追蹤\n"),
-            "9100 示範一 在短線分頁卻有 ['加入追蹤']",
+            SHORT_BLOCK.replace("推論短線發酵\n已在追蹤\n", "推論短線發酵\n"),
+            "9100 示範一 的追蹤按鈕是 []，預期 [`已在追蹤`]",
+        ),
+        (
+            SHORT_BLOCK.replace("已在追蹤\n", "加入追蹤\n"),
+            "9100 示範一 的追蹤按鈕是 ['加入追蹤']，預期 [`已在追蹤`]",
         ),
     ],
 )
 def test_t30_fails_on_the_short_tab(tmp_path, block, message):
-    """#1232: the short tab's line under its title, its horizon, its 「也在…」 badge."""
+    """#1232: the short tab's line under its title, its horizon, its 「也在…」 badge;
+    #1234: its tracking button."""
 
     with pytest.raises(page_checks.Fail, match=re.escape(message)) as raised:
         page_checks.t30(_t30_run(tmp_path, short_block=block))

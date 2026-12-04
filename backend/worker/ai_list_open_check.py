@@ -2,9 +2,10 @@
 
 The ``ai_list_open_check`` step of ``worker.cli daily`` (after
 ``ai_list_score``, non-blocking) and ``worker.cli ai-list-open-check``.  For a
-session X it takes the list the page shows that day (``app.ai_list.shown_reading``:
-X's own done list, else the latest done one before it) and judges each pick
-whose levels passed and are still valid on X by X's official bar, with
+session X it takes each of the two lists the page shows that day, short and hold
+(#1234; ``app.ai_list.shown_reading``: X's own done list of the kind, else the
+latest done one before it; a short list not after its ``horizon_end``) and judges
+each pick whose levels passed and are still valid on X by X's official bar, with
 ``app.ai_list_score.open_check``, the one function the scoring calls
 (#1147 決定 7238340331 第 2 點):
 
@@ -42,12 +43,18 @@ from worker.ai_list_score import _d_open
 CHECK_VERSION = "ai_list_open_check_v1"
 
 
-def due_picks(db, day: date) -> tuple[AiListReading | None, list[AiListPick]]:
-    """The list the page shows on DAY and its picks that are checked on DAY:
-    levels passed, ``valid_until`` not before DAY, from a session not after DAY."""
+def due_picks(
+    db, day: date, kind: str = view.HOLD
+) -> tuple[AiListReading | None, list[AiListPick]]:
+    """KIND's list the page shows on DAY and its picks that are checked on DAY:
+    levels passed, ``valid_until`` not before DAY, from a session not after DAY; a
+    short list past its ``horizon_end`` has none (as ``worker.intraday``)."""
 
-    reading = view.shown_reading(db, day)
+    reading = view.shown_reading(db, day, kind)
     if reading is None or reading.session_date > day:
+        return reading, []
+    end = view._horizon_end(reading) if kind == view.SHORT else None
+    if end is not None and end < day:
         return reading, []
     picks = db.scalars(
         select(AiListPick)
@@ -86,10 +93,37 @@ def check_pick(
 
 def check_day(
     db, day: date, *, now: datetime | None = None
-) -> tuple[list[AiListOpenCheck], dict[str, int]]:
-    """The rows DAY still needs (not yet stored) and the counts of the run."""
+) -> tuple[list[AiListOpenCheck], dict[str, Any]]:
+    """The rows DAY still needs (not yet stored) of both lists and the counts of the
+    run (summed; ``readings``: each list's reading checked, by kind)."""
 
-    reading, picks = due_picks(db, day)
+    stamp = now or utcnow()
+    rows: list[AiListOpenCheck] = []
+    counts: dict[str, Any] = {
+        "picks": 0,
+        "stored": 0,
+        "waiting": 0,
+        "not_applicable": 0,
+    }
+    readings: dict[str, int | None] = {}
+    for kind in view.KINDS:
+        reading, picks = due_picks(db, day, kind)
+        readings[kind] = reading.id if reading is not None else None
+        rows.extend(_check_list(db, day, reading, picks, counts, stamp))
+    counts["readings"] = readings
+    return rows, counts
+
+
+def _check_list(
+    db,
+    day: date,
+    reading: AiListReading | None,
+    picks: list[AiListPick],
+    counts: dict[str, Any],
+    stamp: datetime,
+) -> list[AiListOpenCheck]:
+    """The rows of READING's PICKS DAY still needs; COUNTS is added to."""
+
     stored = (
         set(
             db.scalars(
@@ -102,9 +136,8 @@ def check_day(
         if picks
         else set()
     )
-    stamp = now or utcnow()
     rows: list[AiListOpenCheck] = []
-    counts = {"picks": len(picks), "stored": 0, "waiting": 0, "not_applicable": 0}
+    counts["picks"] += len(picks)
     for pick in picks:
         if pick.id in stored:
             counts["stored"] += 1
@@ -133,8 +166,7 @@ def check_day(
                 computed_at=stamp,
             )
         )
-    counts["reading_id"] = reading.id if reading is not None else None
-    return rows, counts
+    return rows
 
 
 def _failed(day: date | None, exc: Exception) -> dict[str, Any]:

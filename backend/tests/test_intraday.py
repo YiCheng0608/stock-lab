@@ -594,13 +594,16 @@ def _listed(
     list_date=FRIDAY,
     valid_until=None,
     displays=None,
+    kind="hold",
+    horizon_end=None,
 ):
-    """The AI list of EXECUTION (its list date Friday 11/13): one pick per symbol in
-    rank order with the fixture's levels (#1148: the today list intraday watches)."""
+    """The AI list (KIND, #1234) of EXECUTION (its list date Friday 11/13): one pick per
+    symbol in rank order with the fixture's levels (#1148: the today list intraday
+    watches); a short list's last session HORIZON_END (``checks_json``)."""
 
     at = _utc(execution, 8, 22)
     reading = AiListReading(
-        list_kind="hold",
+        list_kind=kind,
         session_date=execution,
         list_date=list_date,
         role="champion",
@@ -617,7 +620,7 @@ def _listed(
         input_json={"candidates": []},
         status=status,
         output_json={} if status == "done" else None,
-        checks_json={},
+        checks_json={"horizon_end": horizon_end.isoformat()} if horizon_end else {},
         attempts=1,
         attempts_json=[],
         duration_ms=1000,
@@ -637,7 +640,7 @@ def _listed(
         stock = _instrument(db, symbol, levels["name"])
         shown = (displays or {}).get(symbol, _display(levels, until))
         pick = AiListPick(
-            list_kind="hold",
+            list_kind=kind,
             reading_id=reading.id,
             session_date=execution,
             prompt_version=PROMPT_VERSION,
@@ -927,6 +930,169 @@ def test_closed_cancelled_and_intraday_plans_are_left_out(db):
     assert intraday.read_tracks(db, MONDAY, NINE) == []
 
 
+# --- #1234: the short and hold lists ---------------------------------------------------
+
+
+def test_both_lists_are_watched_short_first_each_marked(db):
+    """#1234 AC-1: the short list by rank, then the hold list by rank; each track knows
+    its list, and a stock on both is a track of each (one quote asked for it)."""
+
+    hold = _listed(db, symbols=("2618", "3162"))
+    short = _listed(
+        db, symbols=("3374", "2618"), kind="short", horizon_end=date(2026, 11, 20)
+    )
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [(t.key, t.list_kind) for t in tracks] == [
+        (f"pick:{short['3374'].id}", "short"),
+        (f"pick:{short['2618'].id}", "short"),
+        (f"pick:{hold['2618'].id}", "hold"),
+        (f"pick:{hold['3162'].id}", "hold"),
+    ]
+    assert intraday.symbols_of(tracks) == ["3374", "2618", "3162"]
+
+
+def test_a_short_list_past_its_horizon_is_not_watched(db):
+    """#1234 AC-1: a short list is not watched after its last session (horizon_end),
+    even when the page still shows it; its last session is."""
+
+    _listed(
+        db,
+        symbols=("2618",),
+        kind="short",
+        execution=FRIDAY,
+        valid_until=date(2026, 11, 20),
+        horizon_end=FRIDAY,
+    )
+    _listed(db, symbols=("3162",))
+    assert [t.symbol for t in intraday.read_tracks(db, MONDAY, NINE)] == ["3162"]
+    assert [t.symbol for t in intraday.read_tracks(db, FRIDAY, NINE)] == ["2618"]
+
+
+def test_a_plan_from_either_list_is_marked_with_its_list(db):
+    """#1234: a plan from a short pick no longer listed today keeps 【短線】; a plan of a
+    listed pick with the same levels joins that list's track."""
+
+    short = _listed(
+        db,
+        symbols=("2618",),
+        kind="short",
+        execution=FRIDAY,
+        list_date=date(2026, 11, 12),
+        valid_until=FRIDAY,
+    )
+    hold = _listed(db, symbols=("3162",))
+    plan = _plan(db, short["2618"])
+    _plan(db, hold["3162"])
+    tracks = intraday.read_tracks(db, MONDAY, NINE)
+    assert [(t.key, t.sources, t.list_kind) for t in tracks] == [
+        (
+            f"pick:{hold['3162'].id}",
+            (intraday.LIST, intraday.TRACKING),
+            "hold",
+        ),
+        (f"plan:{plan.id}", (intraday.TRACKING,), "short"),
+    ]
+
+
+@pytest.mark.parametrize(("plans", "asked"), [(0, 15), (35, 50), (60, 50)])
+def test_short_5_hold_10_and_my_plans_stay_in_fugles_minute_limit(plans, asked):
+    """#1234 AC-2: one request a stock a minute (docs/DATA_SOURCES.md 盤中報價: the free
+    plan's 60 a minute). The worst case has no stock on two lists: short 5 + hold 10 +
+    the plans' stocks, capped at fugle.MAX_SYMBOLS = 60 - 10; the lists are never the
+    ones left out. A stock on both lists or also tracked is asked once."""
+
+    from worker.ai_list_reading import MAX_PICKS, SHORT_MAX_PICKS
+
+    assert (SHORT_MAX_PICKS, MAX_PICKS, fugle.MAX_SYMBOLS) == (5, 10, 50)
+
+    def make(key, symbol, kind=None):
+        return dataclasses.replace(_ai_track(), key=key, symbol=symbol, list_kind=kind)
+
+    short = [make(f"pick:{n}", f"S{n}", "short") for n in range(SHORT_MAX_PICKS)]
+    hold = [make(f"pick:{10 + n}", f"H{n}", "hold") for n in range(MAX_PICKS)]
+    # Each plan's own stock, and one plan more of a listed stock (no request more).
+    tracked = [make(f"plan:{n}", f"P{n}") for n in range(plans)]
+    tracked.append(make("plan:999", "S0"))
+    kept, skipped = fugle.cap(intraday.symbols_of(short + hold + tracked))
+    assert len(kept) == asked <= fugle.MAX_SYMBOLS < 60
+    assert kept[:15] == [t.symbol for t in short + hold]
+    assert len(skipped) == max(0, 15 + plans - fugle.MAX_SYMBOLS)
+
+
+def test_the_list_names_are_the_pages():
+    from app import ai_list
+
+    assert intraday.LIST_KIND_TEXT == ai_list.KIND_TEXT
+
+
+@pytest.mark.parametrize(
+    ("kind", "label"), [("short", "【短線】"), ("hold", "【持有】")]
+)
+def test_each_lists_messages_begin_with_its_name_and_give_no_order(kind, label):
+    """#1234 AC-1: entry, stop and targets of either list: the first line begins with the
+    list's name and says 「AI 推論，未經驗證」; no order words."""
+
+    quote = _custom(101, 100, open_=100.5)
+    polled = datetime(2026, 11, 16, 2, 0, tzinfo=timezone.utc)
+    watched = dataclasses.replace(_ai_track(), list_kind=kind)
+    for event in (
+        intraday.ENTRY,
+        intraday.STOP,
+        intraday.TARGET_1,
+        intraday.TARGET_2,
+        intraday.STOP_BEFORE_ENTRY,
+        intraday.GAP_ABOVE_TARGET,
+        intraday.GAP_BELOW_INVALID,
+        intraday.STOP_AND_TARGET,
+        intraday.ENTRY_AND_STOP,
+    ):
+        first = intraday.message(watched, event, quote, polled).split("\n")[0]
+        assert first.startswith(f"{label}9999 測試 "), event
+        assert "AI 推論，未經驗證" in first, event
+        assert not any(word in first for word in ORDER_WORDS), event
+    for event, reason in (
+        (intraday.NOT_APPLICABLE, "gap_above_entry_high"),
+        (intraday.CORPORATE_ACTION, None),
+    ):
+        text = intraday.pick_notice(watched, event, reason)
+        assert text.startswith(f"{label}開盤後檢查：9999 測試 "), event
+        assert "AI 推論，未經驗證" in text, event
+        assert not any(word in text for word in ORDER_WORDS), event
+
+
+@linux_only
+def test_a_stock_on_both_lists_is_told_by_each(env):
+    """#1234 AC-1: 3162 on both lists with other levels: each list's entry and stop are
+    sent on its own, marked with its list; 2618 on the short list only."""
+
+    zone = DAY["levels"]["3162"]
+    lower = {
+        **_display(zone, MONDAY + timedelta(days=2)),
+        "entry": {"type": "pullback", "low": 72.0, "high": 74.0},
+        "stop": 70.0,
+    }
+    _listed(env.db, symbols=("3162",))
+    _listed(
+        env.db,
+        symbols=("2618", "3162"),
+        kind="short",
+        horizon_end=date(2026, 11, 20),
+        displays={"3162": lower},
+    )
+    result = _run(env)
+    heads = [text.split("（")[0] for text in result.sent]
+    assert heads == [
+        "【短線】2618 長榮航 觸及 AI 進場價 47.75",
+        # The hold zone is met at 09:01, the short one's lower zone later.
+        "【持有】3162 精確 觸及 AI 進場區 72.89～76.94",
+        "【短線】3162 精確 觸及 AI 進場區 72.00～74.00",
+        "【短線】3162 精確 觸及 AI 停損 70.00",
+        "【持有】3162 精確 觸及 AI 停損 70.86",
+    ]
+    # One quote a minute of 3162 for both its tracks.
+    assert "--- poll at=09:00:00 symbols=2 " in _log(env)
+
+
 # --- AC-4: the run --------------------------------------------------------------------
 
 
@@ -1122,8 +1288,8 @@ def test_a_run_killed_midway_goes_on_without_resending(env):
     )
     again = _run(env, start="10:30:00")
     assert len(again.sent) == 2
-    assert again.sent[0].startswith("3374 精材 跌破 AI 停損 480.18")
-    assert again.sent[1].startswith("3162 精確 觸及 AI 停損 70.86")
+    assert again.sent[0].startswith("【持有】3374 精材 跌破 AI 停損 480.18")
+    assert again.sent[1].startswith("【持有】3162 精確 觸及 AI 停損 70.86")
     assert len(_jsonl(env)) == 5
     # The cut jsonl had no levels line: the tracks still watched are logged.
     assert "--- levels_restored restored=0 missing=" in _log(env)
@@ -1198,7 +1364,7 @@ def test_without_the_last_rounds_levels_the_first_round_takes_the_open(env):
     )
     again = _run(env, start="13:28:10", fetch=_pullback_after_its_high)
     assert [text.split("（")[0] for text in again.sent] == [
-        "3162 精確 觸及 AI 目標一 81.37"
+        "【持有】3162 精確 觸及 AI 目標一 81.37"
     ]
     assert f"--- levels_restored restored=0 missing={events[0]['key']}" in _log(env)
 
@@ -1219,7 +1385,7 @@ def test_a_plan_whose_levels_changed_takes_the_open_after_a_restart(env):
     env.db.commit()
     again = _run(env, start="13:28:10", fetch=_pullback_after_its_high)
     assert [text.split("（")[0] for text in again.sent] == [
-        "3162 精確 觸及 AI 目標一 81.00"
+        "【持有】3162 精確 觸及 AI 目標一 81.00"
     ]
     assert f"--- levels_restored restored=0 missing=plan:{plan.id}" in _log(env)
 
@@ -1451,7 +1617,11 @@ def test_a_404_or_a_malformed_quote_drops_only_that_stock(env):
     polls = [line for line in log.splitlines() if line.startswith("--- poll ")]
     assert polls[0].split()[3:5] == ["symbols=4", "ok=2"]
     assert polls[1].split()[3:5] == ["symbols=2", "ok=2"]
-    assert [text.split()[0] for text in result.sent] == ["2618", "3162", "3162"]
+    assert [text.split()[0] for text in result.sent] == [
+        "【持有】2618",
+        "【持有】3162",
+        "【持有】3162",
+    ]
 
 
 @linux_only
@@ -1515,14 +1685,14 @@ def test_a_dry_run_sends_nothing_and_writes_no_file(env, monkeypatch):
 # never of what is sent), on the AI list's levels since #1148: 8099 opens over target
 # one, 今日不適用 (its reason only, no value of Fugle).
 SENT = [
-    "2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；09:00:30 成交 47.80）"
+    "【持有】2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；09:00:30 成交 47.80）"
     "\n來源：今日名單",
-    "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
-    "3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；09:00:30 成交 74.10）"
+    "【持有】開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
+    "【持有】3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；09:00:30 成交 74.10）"
     "\n來源：今日名單",
-    "3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
+    "【持有】3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
     "10:02:55 成交 467.50）\n跌停鎖住（委買取不到，委賣 467.50）\n來源：今日名單",
-    "3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；10:02:54 成交 67.60）"
+    "【持有】3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；10:02:54 成交 67.60）"
     "\n來源：今日名單",
 ]
 
@@ -1595,14 +1765,14 @@ def test_a_dry_run_shows_no_quote_of_fugle(env):
         if line.startswith("--- message ")
     ]
     assert [m["text"] for m in messages] == [
-        "2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
+        "【持有】2618 長榮航 觸及 AI 進場價 47.75（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
         "\n來源：今日名單",
-        "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
-        "3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
+        "【持有】開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）",
+        "【持有】3162 精確 觸及 AI 進場區 72.89～76.94（AI 推論，未經驗證；09:01 前後；<時間> 成交 <價>）"
         "\n來源：今日名單",
-        "3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
+        "【持有】3374 精材 跌破 AI 停損 480.18，進場條件不再成立（AI 推論，未經驗證；10:03 前後；"
         "<時間> 成交 <價>）\n跌停鎖住（委買取不到，委賣 <價>）\n來源：今日名單",
-        "3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；<時間> 成交 <價>）"
+        "【持有】3162 精確 觸及 AI 停損 70.86（AI 推論，未經驗證；10:03 前後；<時間> 成交 <價>）"
         "\n來源：今日名單",
     ]
     # Where a Fugle value goes, a placeholder is, whatever the value (_shown_values
@@ -1610,7 +1780,7 @@ def test_a_dry_run_shows_no_quote_of_fugle(env):
     # check's notice has none to place.
     for message in messages:
         text = message["text"]
-        if text.startswith("開盤後檢查："):
+        if text.startswith("【持有】開盤後檢查："):
             assert not re.search(r"[0-9]+\.[0-9]", text), text
             continue
         assert re.search(
@@ -2025,7 +2195,7 @@ def test_a_pick_not_applicable_today_is_told_once_and_nothing_more(env):
     _listed(env.db, symbols=("8099",))
     first = _run(env)
     assert first.sent == [
-        "開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）"
+        "【持有】開盤後檢查：8099 大世科 今日不適用（開盤在目標一以上）（AI 推論，未經驗證）"
     ]
     assert [r["event"] for r in _jsonl(env)] == [intraday.NOT_APPLICABLE]
     again = _run(env, start="11:00:10")
@@ -2051,9 +2221,10 @@ def test_a_corporate_action_since_the_list_date_is_told_once_and_not_watched(env
     env.db.commit()
     result = _run(env)
     assert result.sent[0] == (
-        "開盤後檢查：3162 精確 名單日後有除權息，價位基準不同，今天不通知"
+        "【持有】開盤後檢查：3162 精確 名單日後有除權息，價位基準不同，今天不通知"
+        "（AI 推論，未經驗證）"
     )
-    assert not any(text.startswith("3162") for text in result.sent)
+    assert not any(text.startswith("【持有】3162") for text in result.sent)
     log = _log(env)
     assert "reason=corporate_action" in log
     assert "--- poll at=09:00:00 symbols=3 " in log

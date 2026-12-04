@@ -67,12 +67,22 @@ def display(kind="breakout", low=100.0, high=101.0, stop=98.0, target=103.2, **e
     }
 
 
-def ai_pick(db, instrument, shown=None, *, until=None, session=D, list_date=PLAN_DAY):
-    """One done AI list of SESSION (list date LIST_DATE) with INSTRUMENT ranked 1."""
+def ai_pick(
+    db,
+    instrument,
+    shown=None,
+    *,
+    until=None,
+    session=D,
+    list_date=PLAN_DAY,
+    kind="hold",
+):
+    """One done AI list (KIND, #1234) of SESSION (list date LIST_DATE) with INSTRUMENT
+    ranked 1."""
 
     at = datetime(session.year, session.month, session.day, 0, 22)
     reading = AiListReading(
-        list_kind="hold",
+        list_kind=kind,
         session_date=session,
         list_date=list_date,
         role="champion",
@@ -102,7 +112,7 @@ def ai_pick(db, instrument, shown=None, *, until=None, session=D, list_date=PLAN
     until = until or sessions_after(PLAN_DAY, 3)[-1]
     shown = display(until=until) if shown is None else shown
     pick = AiListPick(
-        list_kind="hold",
+        list_kind=kind,
         reading_id=reading.id,
         session_date=session,
         prompt_version=PROMPT_VERSION,
@@ -366,9 +376,12 @@ def client(db):
         yield test_client
 
 
-def test_the_api_adds_an_ai_list_pick_and_lists_it_with_its_source(client, db):
+@pytest.mark.parametrize("kind", ["short", "hold"])
+def test_the_api_adds_an_ai_list_pick_and_lists_it_with_its_source(client, db, kind):
+    """Either list's pick (#1234 AC-3): the plan names its list (``kind``)."""
+
     instrument = stock(db)
-    pick = ai_pick(db, instrument)
+    pick = ai_pick(db, instrument, kind=kind)
     response = client.post("/api/tracking", json={"ai_list_pick_id": pick.id})
     assert response.status_code == 200
     body = response.json()
@@ -381,6 +394,7 @@ def test_the_api_adds_an_ai_list_pick_and_lists_it_with_its_source(client, db):
     )
     assert plan["ai_list"] == {
         "pick_id": pick.id,
+        "kind": kind,
         "rank": 1,
         "session_date": D.isoformat(),
         "list_date": PLAN_DAY.isoformat(),
