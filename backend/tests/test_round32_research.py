@@ -564,12 +564,24 @@ def test_rd_at_is_missing_in_the_registered_order():
     # mismatch: not_applicable without a financial code, or the other way
     assert rd_of(three(q=statement(Q1_16, rd=None, na=NA))).reason == "mismatch"
     assert rd_of(three(q=statement(Q1_16, industry="fh"))).reason == "mismatch"
-    late = three(back=statement(Q1_15, industry="basi", assets=1200.0))
-    assert rd_of(late).reason == "mismatch"  # any R&D row
+    # q's row only (實作釋義): q-4 coded basi without not_applicable is a
+    # value, TTM = 30 + 100 − 30 = 100 over (1,000 + 1,200) / 2 = 1,100
+    late = rd_of(three(back=statement(Q1_15, industry="basi", assets=1200.0)))
+    assert (late.value, late.reason, late.rd, late.assets) == (
+        pytest.approx(100 / 1100), None, 100.0, 1100.0,
+    )  # fmt: skip
     # financial: not_applicable names rd and the code is financial
     for code in ("basi", "fh", "ins", "bd"):
         rows = three(q=statement(Q1_16, industry=code, rd=None, na=NA))
         assert rd_of(rows).reason == "financial", code
+    # q a general one, q-4 (or the Q4) a consistent financial format: read
+    # from not_applicable, even with rd valued there, not total_only
+    for back in (statement(Q1_15, industry="fh", rd=None, na=NA, assets=1200.0),
+                 statement(Q1_15, industry="fh", rd=20.0, na=NA, assets=1200.0)):  # fmt: skip
+        assert rd_of(three(back=back)).reason == "financial"
+    q4 = statement(Q4_15, industry="ins", rd=None, opex=500.0, selling=None,
+                   admin=None, na=NA)  # fmt: skip
+    assert rd_of(three(q4=q4)).reason == "financial"
     # only the total filed / no R&D line
     total = three(q=statement(Q1_16, rd=None, selling=None, admin=None, opex=500.0))
     assert rd_of(total).reason == "total_only"
@@ -595,6 +607,17 @@ def test_rd_at_is_missing_in_the_registered_order():
     assert rd_of(both).reason == "financial"  # not assets_null
     both = three(q=statement(Q1_16, rd=None, na=NA))[1:]
     assert rd_of(both).reason == "rows"  # not mismatch
+
+
+def test_the_gone_count_reads_this_modules_statuses(monkeypatch):
+    """第 9 點 ⑤ counts by this module's DELISTED_STATUSES (the hashed one):
+    members 1 delisted (missing), 2 transferred, 3 listed."""
+
+    ctx = ctx_of(statuses={1: "delisted", 2: "transferred", 3: "listed"})
+    members = [(item_of(i), None) for i in (1, 2, 3)]
+    assert tool._gone(ctx, members, {1, 3}) == (2, 1)
+    monkeypatch.setattr(tool, "DELISTED_STATUSES", ("transferred",))
+    assert tool._gone(ctx, members, {1, 3}) == (1, 0)
 
 
 def test_the_operating_income_and_the_financial_names():

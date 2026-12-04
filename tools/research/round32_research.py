@@ -159,7 +159,7 @@ ASSETS_MIN = 0.0  # the mean total assets ≤ 0: missing
 MISSING_ORDER = (
     "stale",  # the latest quarter is not the deadline's
     "rows",  # q-4 (or, q not a Q4, the year before's Q4) has no row known on T
-    "mismatch",  # an R&D row: not_applicable and the industry code disagree
+    "mismatch",  # q's row: not_applicable and the industry code disagree
     "financial",  # an R&D row's not_applicable names rd_expense_ytd
     "total_only",  # the first R&D row with rd NULL files only the total
     "no_rd_line",  # the first R&D row with rd NULL: any other NULL
@@ -168,11 +168,11 @@ MISSING_ORDER = (
 )
 MISSING_RULES = (
     "stale: LATEST_RULE fails (no row known on T too); rows: q-4, or q not a "
-    "Q4 the year before's Q4, has no row known on T; mismatch: an R&D row "
-    "whose data_json.not_applicable names rd_expense_ytd while its industry "
-    "code is not in FINANCIAL_CODES, or the other way round; financial: an "
-    "R&D row whose not_applicable names rd_expense_ytd (its code financial "
-    "too); total_only: the first R&D row (q, the year before's Q4, q-4) "
+    "Q4 the year before's Q4, has no row known on T; mismatch: q's row only "
+    "(實作釋義), its data_json.not_applicable names rd_expense_ytd while its "
+    "industry code is not in FINANCIAL_CODES, or the other way round; "
+    "financial: any R&D row whose not_applicable names rd_expense_ytd (read "
+    "from not_applicable, not from the NULL); total_only: the first R&D row (q, the year before's Q4, q-4) "
     "whose rd_expense_ytd is NULL has operating_expense_ytd valued and "
     "selling_expense_ytd and admin_expense_ytd NULL; no_rd_line: that row "
     "otherwise; assets_null: total_assets(q) or total_assets(q-4) NULL; "
@@ -250,13 +250,13 @@ DEGENERATE = {
     "AQ2": "缺值的原因依序判、每檔只算第一個（「研發列」是 TTM 研發要讀的列：q 是 Q4 時只有 q，"
     "其他季是 q、前一年 Q4、q−4）：最新一季（`announcement_date` ≤ T 的 `quarterly_statements` 列中期末最晚的一季）"
     "不是事件日對應的那一季（沒有任何列也算）、要用的季沒有列（q−4，或 q 不是 Q4 時的前一年 Q4，"
-    "沒有 `announcement_date` ≤ T 的列）、`not_applicable` 和產業碼不一致（任一研發列的 `data_json.not_applicable` "
+    "沒有 `announcement_date` ≤ T 的列）、`not_applicable` 和產業碼不一致（只比 q 那一列：q 那一列的 `data_json.not_applicable` "
     "含 `rd_expense_ytd` 而產業碼不是 `basi`／`fh`／`ins`／`bd`，或反過來）、金融格式（任一研發列的 "
-    "`not_applicable` 含 `rd_expense_ytd`，產業碼也是金融業）、只報合計（依 q、前一年 Q4、q−4 的順序第一個 "
+    "`not_applicable` 含 `rd_expense_ytd`，直接看 `not_applicable`）、只報合計（依 q、前一年 Q4、q−4 的順序第一個 "
     "`rd_expense_ytd` 是 NULL 的研發列，`operating_expense_ytd` 有值、`selling_expense_ytd` 與 "
     "`admin_expense_ytd` 都是 NULL）、沒有研發一行（那一列的其他情況）、`total_assets` 是 NULL（q 或 q−4）、"
     "平均總資產 ≤ 0；先判最新一季與要用的季，是因為沒有列就沒有格式可判；不一致排在金融格式前，"
-    "是因為金融格式要兩者一致；`total_assets` 排在研發後面，照登記段第 8 點的順序；"
+    "是因為 q 那一列兩者一致才判得出它的格式；`total_assets` 排在研發後面，照登記段第 8 點的順序；"
     "不讀 `fundamental_snapshots`；`rd_at` 是 0（申報 0）是有值、排在正值之後；TTM 研發是負數照算、照值排；"
     "缺值的不進名單；有值的不足 20 檔時餘額留現金，不以缺值補；名單裡買不到的那一份留現金，不遞補",
 }
@@ -596,7 +596,7 @@ def rd_at(ctx: Context, item: lib.Series, day: date, quarter: date) -> RdAt:
     if back is None or (not annual and q4 is None):
         return RdAt(None, "rows")
     rd_rows = _rd_rows(quarter, now, q4, back)
-    if any(_says_not_applicable(row) != _financial_code(row) for row in rd_rows):
+    if _says_not_applicable(now) != _financial_code(now):  # q's row only
         return RdAt(None, "mismatch")
     if any(_says_not_applicable(row) for row in rd_rows):
         return RdAt(None, "financial")
@@ -685,10 +685,22 @@ _year = r15._year
 _add = r15._add
 _pick_row = r15._pick_row
 _timed = r23._timed
-_gone = r23._gone
 delisted_by_year = r23.delisted_by_year
 turnover_shares = r29.turnover_shares
 turnover_summary = r29.turnover_summary
+
+
+def _gone(ctx: Context, members, missing: set[int]) -> tuple[int, int]:
+    """第 9 點 ⑤ (as ``round23_research._gone``, on this module's
+    ``DELISTED_STATUSES``): (the delisted or transferred members, those with
+    ``rd_at`` missing)."""
+
+    gone = gone_missing = 0
+    for item, _k in members:
+        if ctx.statuses.get(item.instrument_id) in DELISTED_STATUSES:
+            gone += 1
+            gone_missing += item.instrument_id in missing
+    return gone, gone_missing
 
 
 def _exchange(ctx: Context, instrument_id: int) -> str:
