@@ -257,7 +257,7 @@ DEGENERATE = {
     "`admin_expense_ytd` 都是 NULL）、沒有研發一行（那一列的其他情況）、`total_assets` 是 NULL（q 或 q−4）、"
     "平均總資產 ≤ 0；先判最新一季與要用的季，是因為沒有列就沒有格式可判；不一致排在金融格式前，"
     "是因為金融格式要兩者一致；`total_assets` 排在研發後面，照登記段第 8 點的順序；"
-    "不讀 `fundamental_snapshots`；`rd_at` 是 0（申報 0）是有值、排在有值的最後面；TTM 研發是負數照算、照值排；"
+    "不讀 `fundamental_snapshots`；`rd_at` 是 0（申報 0）是有值、排在正值之後；TTM 研發是負數照算、照值排；"
     "缺值的不進名單；有值的不足 20 檔時餘額留現金，不以缺值補；名單裡買不到的那一份留現金，不遞補",
 }
 OVERLAP_NOTE = {

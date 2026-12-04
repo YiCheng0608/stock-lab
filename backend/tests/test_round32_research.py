@@ -15,6 +15,7 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -328,15 +329,66 @@ def test_the_other_tools_are_unchanged(name):
     assert (module.VERSION, module.definitions_sha256()) == FROZEN[name]
 
 
+def unfrozen(folder: Path, frozen, own: str, own_round: int) -> list[str]:
+    """The research entries in ``folder`` (a top-level ``definitions_sha256``)
+    that break FROZEN: a frozen one gone, or one not frozen whose ``ROUND``
+    is not above ``own_round`` (no ``ROUND`` line too).  An entry newer than
+    this round does not count (#1264 決定 7412127167)."""
+
+    entries = {
+        path.stem: path.read_text(encoding="utf-8")
+        for path in folder.glob("*_research.py")
+        if "def definitions_sha256" in path.read_text(encoding="utf-8")
+    }
+    found = set(entries) - {own}
+    problems = [f"{name} is gone" for name in sorted(set(frozen) - found)]
+    for name in sorted(found - set(frozen)):
+        match = re.search(r"^ROUND = (\d+)", entries[name], re.MULTILINE)
+        if match is None or int(match.group(1)) <= own_round:
+            problems.append(f"{name} is not frozen")
+    return problems
+
+
 def test_every_other_research_tool_is_frozen():
     """AC-1: every research entry on master but this one is in FROZEN."""
 
-    found = {
-        path.stem
-        for path in (ROOT / "tools" / "research").glob("*_research.py")
-        if "def definitions_sha256" in path.read_text(encoding="utf-8")
-    }
-    assert found - {"round32_research"} == set(FROZEN)
+    folder = ROOT / "tools" / "research"
+    assert unfrozen(folder, FROZEN, "round32_research", tool.ROUND) == []
+
+
+def _entry(folder: Path, name: str, round_line: str | None) -> None:
+    head = "" if round_line is None else round_line + "\n"
+    (folder / f"{name}.py").write_text(
+        head + "def definitions_sha256():\n    return ''\n", encoding="utf-8"
+    )
+
+
+def test_the_frozen_check_fails_on_a_gone_or_an_older_entry(tmp_path):
+    """The check's counter-examples: a frozen entry missing; an entry not
+    frozen whose ROUND is not above this one's (or has none)."""
+
+    frozen = {"round30_research": None, "round25_research": None}
+    for name, line in (("round30_research", "ROUND = 30"),
+                       ("round25_research", "ROUND = 25"),
+                       ("round32_research", "ROUND = 32")):  # fmt: skip
+        _entry(tmp_path, name, line)
+    (tmp_path / "evidence_lib.py").write_text("X = 1\n", encoding="utf-8")
+    assert unfrozen(tmp_path, frozen, "round32_research", 32) == []
+    _entry(tmp_path, "round33_research", "ROUND = 33")  # newer: not counted
+    assert unfrozen(tmp_path, frozen, "round32_research", 32) == []
+    (tmp_path / "round25_research.py").unlink()  # a frozen one gone
+    assert unfrozen(tmp_path, frozen, "round32_research", 32) == [
+        "round25_research is gone"
+    ]
+    _entry(tmp_path, "round25_research", "ROUND = 25")
+    for name, line in (("round31_research", "ROUND = 31"),
+                       ("round32_x_research", "ROUND = 32"),
+                       ("round_other_research", None)):  # fmt: skip
+        _entry(tmp_path, name, line)
+        assert unfrozen(tmp_path, frozen, "round32_research", 32) == [
+            f"{name} is not frozen"
+        ], name
+        (tmp_path / f"{name}.py").unlink()
 
 
 @pytest.mark.parametrize(

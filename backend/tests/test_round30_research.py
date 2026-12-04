@@ -15,6 +15,7 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -276,14 +277,20 @@ def test_the_other_tools_are_unchanged(name):
 
 
 def test_every_other_research_tool_is_frozen():
-    """AC-1: every research entry on master but this one is in FROZEN."""
+    """AC-1: every research entry on master but this one is in FROZEN; an
+    entry newer than this round (its ``ROUND`` above 30) does not count
+    (#1264 決定 7412127167)."""
 
-    found = {
-        path.stem
+    entries = {
+        path.stem: path.read_text(encoding="utf-8")
         for path in (ROOT / "tools" / "research").glob("*_research.py")
         if "def definitions_sha256" in path.read_text(encoding="utf-8")
     }
-    assert found - {"round30_research"} == set(FROZEN)
+    found = set(entries) - {"round30_research"}
+    assert set(FROZEN) <= found  # none of the frozen ones is gone
+    for name in sorted(found - set(FROZEN)):
+        match = re.search(r"^ROUND = (\d+)", entries[name], re.MULTILINE)
+        assert match is not None and int(match.group(1)) > 30, name
 
 
 @pytest.mark.parametrize(
