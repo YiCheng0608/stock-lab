@@ -927,6 +927,11 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd` 的研發、推銷、管理、預期信用減損存 NULL、列在 `not_applicable`；營業費用合計只有證券列在 `not_applicable`；折舊、攤銷全部格式都取。
     - 只報營業費用合計的公司，分項照存 NULL，不從合計推算；預期信用減損 2013～2017 是 NULL（IAS 39 沒有這一行）；折舊照申報值，2019 起含使用權資產，不拆。分項加總不等於合計不擋寫入。
     - 0056 之前寫入的列，這 7 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。
+    - **研究 DB 實測**（run 61962，2026-12-04，2013Q1～2026Q3 共 55 季的整包，image `v1.2.99`；[AC-2、AC-3 讀回 7410205766](https://github.com/YiCheng0608/stock-lab/issues/1257#issuecomment-7410205766)）：
+      - 99,325 列全部 `updated`，原 32 欄、`announcement_date` 與 `data_json` 其他鍵逐列 0 異；`not_applicable` 多出新欄名的 2,356 列。`unreadable` 3 份，和 run 61961 同 3 季。
+      - 營業費用合計對 `t163sb04`「營業費用」：寫入時 55 季 `income_different` 都是 0；從 DB 讀回再比，同 90,341、不同 0、DB 是 NULL 的 0（頁面空白 746 列不比）。
+      - 缺值：2014Q2、2019Q2、2024Q2 三季 active、下市、轉板各組 7 欄的缺值家數與分母，和上面 #1253 的實測逐格相同；折舊 active 缺 0、0、1 家，營業費用合計 55 季都 0 缺。
+      - 分項加總對合計（一般業，整包全部公司）：相等／只報合計／不等 2014Q2 1,743／71／0、2019Q2 2,120／60／7、2024Q2 2,364／41／7，和 #1253 相同。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
   - **缺值**：沒申報的科目與格式本來就沒有的科目都存 NULL，不補零；後者列在 `not_applicable`（上表最後一欄，依產業碼：銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd`）。附註 taxonomy（命名空間或 inline 前綴含 `notes`）的 fact 不取。每個 element 只讀它那一欄用的 context（資產負債表是季底時點、其餘是 YTD）。另一種 context 的 fact 不解析：2013Q1 有 117 家把現金政策的附註文字標成 YTD 的 `CashAndCashEquivalents`。成員裡沒有季底 context（非曆年制）的公司不寫。金融業在資料層不排除。
