@@ -156,13 +156,13 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 今日不適用（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)，#1142 [2/4](https://github.com/YiCheng0608/stock-lab/issues/1142#issuecomment-7235671507) Q2-7 A）：程式判，不用 AI。規則是 `app.ai_list_score.open_check`（[對答案](#對答案)的 `open_check` 同一個函式）：開盤 ≤ 停損、≥ 目標一，或突破型 > 進場區上緣（不追價上限），任一成立是今日不適用；拉回型開在進場區之上不算（有效期內仍可能回來）。判兩次，各有用途：
 
 - **09:00 Telegram**（`worker.intraday`）：盤中用富果的開盤價判，只送 Telegram 給使用者本人，不寫 DB；訊息只寫代號、名稱與原因，不寫富果的開盤價（[SCHEDULING intraday](../ops/SCHEDULING.md#scheduler-容器的排程serve)）。不適用的那檔當天不再發價位通知。
-- **當晚存檔**（daily 的 `ai_list_open_check` 步驟，`backend/worker/ai_list_open_check.py`，`worker.cli ai-list-open-check`）：用當天（X）證交所／櫃買的官方日 K 開盤價判頁面那天顯示的兩份名單（短線與持有各自的 `app.ai_list.shown_reading`：X 自己的 `done` 名單，沒有就用之前最新的一份；短線過了 `horizon_end` 不判，#1234），每檔價位核對過、`valid_until` 不早於 X 的各判一次（同一檔在兩份裡是兩檔，各判一次）；開盤價與「價位 × 因子」比（名單日的基準換到 X 的原始基準，同對答案），所以 T 到 X 之間的除權息已換算，另記 `corporate_action`。頁面讀當天那列標「今日不適用」。
+- **當晚存檔**（daily 的 `ai_list_open_check` 步驟，`backend/worker/ai_list_open_check.py`，`worker.cli ai-list-open-check`）：用當天（X）證交所／櫃買的官方日 K 開盤價判頁面那天顯示的兩份名單（短線與持有各自的 `app.ai_list.shown_reading`：X 自己的 `done` 名單，沒有就用之前最新的一份；短線過了 `horizon_end` 不判，#1234），每檔價位核對過、`valid_until` 不早於 X 的各判一次（同一檔在兩份裡是兩檔，各判一次；一份讀不到時那份記在 `skipped`、stderr 一行 `warning:`，另一份照寫）；開盤價與「價位 × 因子」比（名單日的基準換到 X 的原始基準，同對答案），所以 T 到 X 之間的除權息已換算，另記 `corporate_action`。頁面讀當天那列標「今日不適用」。
 
 **`ai_list_open_checks`**（0054，只新增、不改不刪）：每檔每天一列（`pick_id`＋`check_date`＋`check_version` 唯一，版本 `ai_list_open_check_v1`）：`reading_id`、`pick_id`、`check_date`、`list_date`、`symbol`、`status`（`checked`／`no_data`）、`applicable`、`reason`（第一個成立的條件）、`conditions_json`（全部成立的條件）、`open`（換回名單日基準的開盤價）、`bar_source`（日 K 的 `source`）、`corporate_action`、`computed_at`。X 的日 K 還沒進 DB 的檔不寫（記 `waiting`，下一次再寫）；有日 K 但停牌或沒有因子記 `no_data`（`no_open`）。日 K 事後更正不重寫。
 
 ## 盤中通知與加入追蹤
 
-- **盤中通知**（`worker.intraday`，#1142 3/4 Q3-6 A；兩份，[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)，#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q14 A）：今日名單是頁面顯示的兩份 AI 名單（短線、持有各自的 `shown_reading`），價位核對過、沒有今日不適用、還在有效期內的檔觸及 AI 進場、停損或目標價時通知，寫「AI 推論，未經驗證」；背景的規則名單不通知。訊息第一行以份別開頭（「【短線】」或「【持有】」；從 AI 名單加入的計畫標那一檔的份別）。短線過了 `horizon_end`（第 5 個交易日）就不再通知。同一檔在兩份裡時兩份各自通知（各自的價位、各自一次），富果每分鐘只問一次。名單日之後到今天已入庫的公司行動，那檔當天不通知、只發一則說明（#1148 Q2 A）。
+- **盤中通知**（`worker.intraday`，#1142 3/4 Q3-6 A；兩份，[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)，#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q14 A）：今日名單是頁面顯示的兩份 AI 名單（短線、持有各自的 `shown_reading`），價位核對過、沒有今日不適用、還在有效期內的檔觸及 AI 進場、停損或目標價時通知，寫「AI 推論，未經驗證」；背景的規則名單不通知。訊息第一行以份別開頭（「【短線】」或「【持有】」；從 AI 名單加入的計畫標那一檔的份別）。短線過了 `horizon_end`（第 5 個交易日）就不再通知。同一檔在兩份裡時兩份各自通知（各自的價位、各自一次），富果每分鐘只問一次。一份讀不到（任何錯誤）時跳過那一份、日誌記 `--- list kind=… unreadable error=…`，另一份與我的追蹤照常（PR #1252 review）。名單日之後到今天已入庫的公司行動，那檔當天不通知、只發一則說明（#1148 Q2 A）。
 - **加入追蹤**（#1142 3/4 Q3-7 A；兩份，#1234）：兩份核對過、還在有效期內的檔都可以加入；計畫存 AI 價位（`source_kind=ai_list`、`ai_list_pick_id`，份別由那一檔看出），照 `plan_tracking_v2` 模擬（短線的計畫不另設到期），見 [tracking 使用者追蹤計畫](tracking.md#使用者追蹤計畫)；追蹤頁的計畫卡標份別（[UI_COPY_SPEC §12](../UI_COPY_SPEC.md#12-追蹤計畫)）。
 
 ## 對答案

@@ -16,7 +16,9 @@ once a minute (``worker.fugle``) and sends a Telegram message to the user's own 
   Fugle is asked once a minute for it. A plan of a listed pick (``ai_list_pick_id``) with
   the very same levels is one track, both sources on its messages; with other levels
   each is a track of its own. An AI track's messages begin with its list, 「【短線】」 or
-  「【持有】」 (a plan's, its pick's list). At most ``fugle.MAX_SYMBOLS`` stocks a minute:
+  「【持有】」 (a plan's, its pick's list). A list that cannot be read (any error) is
+  logged ``--- list kind=<kind> unreadable error=<type>`` and left out; the other list
+  and the plans are watched as before. At most ``fugle.MAX_SYMBOLS`` stocks a minute:
   the lists by rank first, then the plans by creation; the others are logged and told
   once a day.
 - **Levels**: an AI pick's checked levels (``display_levels_json``: a breakout's
@@ -704,24 +706,84 @@ def pick_levels(display: Any) -> _Levels | None:
     )
 
 
-def read_tracks(db, today: date, before: datetime) -> list[Track]:
+def _list_tracks(
+    db, today: date, kind: str, plan_picks: dict, instrument
+) -> tuple[list[Track], set[int]]:
+    """KIND's tracks (the list the page shows today, by rank) and the ids of its picks a
+    plan with the same levels joins; none for a short list past its ``horizon_end``."""
+
+    from sqlalchemy import select
+
+    from app.ai_list import SHORT, _horizon_end, corporate_action_after, shown_reading
+    from app.ai_list_score import levels_passed
+    from app.models import AiListPick
+
+    tracks: list[Track] = []
+    listed: set[int] = set()
+    reading = shown_reading(db, today, kind)
+    if reading is None or reading.session_date > today:
+        return tracks, listed
+    if kind == SHORT:
+        # A short list's last session (the 5th; #1223 Q14 A): not watched after it.
+        end = _horizon_end(reading)
+        if end is not None and end < today:
+            return tracks, listed
+    picks = db.scalars(
+        select(AiListPick)
+        .where(AiListPick.reading_id == reading.id)
+        .order_by(AiListPick.rank)
+    ).all()
+    for pick in picks:
+        display = pick.display_levels_json
+        if not levels_passed(display):
+            continue
+        if pick.valid_until is not None and pick.valid_until < today:
+            continue
+        levels = pick_levels(display)
+        symbol, name = instrument(pick.instrument_id)
+        plan = plan_picks.get(pick.id)
+        same = plan is not None and _levels(plan) == tuple(levels)
+        made = track(
+            f"pick:{pick.id}",
+            symbol,
+            name,
+            (LIST, TRACKING) if same else (LIST,),
+            levels,
+            entered=same and plan.status == "triggered",
+            ai=True,
+            no_chase=display["entry"].get("high"),
+            corporate=corporate_action_after(
+                db, pick.instrument_id, reading.list_date, today
+            ),
+            list_kind=kind,
+        )
+        if same:
+            listed.add(pick.id)
+        if made is not None:
+            tracks.append(made)
+    return tracks, listed
+
+
+def read_tracks(
+    db,
+    today: date,
+    before: datetime,
+    unreadable: list[tuple[str, str]] | None = None,
+) -> list[Track]:
     """The day's tracks in priority order: the short list by rank, the hold list by
     rank (#1234), then the open plans created before BEFORE (aware) by creation. A
     short list past its ``horizon_end`` is not watched. A stock on both lists is a track
     of each (its own levels, its own messages). A plan of a listed pick with the same
     levels joins that pick's track; with other levels it is a track of its own. A track
-    with ``corporate`` set is not watched (its notice only)."""
+    with ``corporate`` set is not watched (its notice only).
+
+    A list that cannot be read (any exception) is left out and added to UNREADABLE as
+    ``(kind, error type)``: the other list and the plans are watched as before (#1234
+    review 7397880695 必修 1, as the page and the 08:45 message do since #1232)."""
 
     from sqlalchemy import select
 
-    from app.ai_list import (
-        KINDS,
-        SHORT,
-        _horizon_end,
-        corporate_action_after,
-        shown_reading,
-    )
-    from app.ai_list_score import levels_passed
+    from app.ai_list import KINDS, corporate_action_after
     from app.domain import PLAN_OPEN_STATUSES
     from app.models import AiListPick, Instrument, TrackingPlan
 
@@ -751,47 +813,15 @@ def read_tracks(db, today: date, before: datetime) -> list[Track]:
     tracks: list[Track] = []
     listed: set[int] = set()
     for kind in KINDS:
-        reading = shown_reading(db, today, kind)
-        if reading is None or reading.session_date > today:
+        try:
+            made, joined = _list_tracks(db, today, kind, plan_picks, instrument)
+        except Exception as error:  # noqa: BLE001 - one list, not the day
+            db.rollback()
+            if unreadable is not None:
+                unreadable.append((kind, type(error).__name__))
             continue
-        if kind == SHORT:
-            # A short list's last session (the 5th; #1223 Q14 A): not watched after it.
-            end = _horizon_end(reading)
-            if end is not None and end < today:
-                continue
-        picks = db.scalars(
-            select(AiListPick)
-            .where(AiListPick.reading_id == reading.id)
-            .order_by(AiListPick.rank)
-        ).all()
-        for pick in picks:
-            display = pick.display_levels_json
-            if not levels_passed(display):
-                continue
-            if pick.valid_until is not None and pick.valid_until < today:
-                continue
-            levels = pick_levels(display)
-            symbol, name = instrument(pick.instrument_id)
-            plan = plan_picks.get(pick.id)
-            same = plan is not None and _levels(plan) == tuple(levels)
-            made = track(
-                f"pick:{pick.id}",
-                symbol,
-                name,
-                (LIST, TRACKING) if same else (LIST,),
-                levels,
-                entered=same and plan.status == "triggered",
-                ai=True,
-                no_chase=display["entry"].get("high"),
-                corporate=corporate_action_after(
-                    db, pick.instrument_id, reading.list_date, today
-                ),
-                list_kind=kind,
-            )
-            if same:
-                listed.add(pick.id)
-            if made is not None:
-                tracks.append(made)
+        tracks.extend(made)
+        listed |= joined
     # The list of each AI plan's pick (``ai_list_picks.list_kind``): its messages' mark.
     pick_ids = [
         plan.ai_list_pick_id
@@ -1283,7 +1313,11 @@ class Run:
                 if self.send_text is None:
                     token = self.telegram_token
                     self.send_text = lambda text: notify.send(token, chat_id, text)
-            tracks = read_tracks(db, self.today, _minute(now, FIRST_POLL))
+            unreadable: list[tuple[str, str]] = []
+            tracks = read_tracks(db, self.today, _minute(now, FIRST_POLL), unreadable)
+        for kind, error in unreadable:
+            # The other list and my tracking go on (#1234 review 7397880695 必修 1).
+            self.log(f"--- list kind={kind} unreadable error={error}")
         return self._watch(tracks)
 
     def _watch(self, tracks: list[Track]) -> tuple[int, str]:

@@ -1,8 +1,9 @@
-"""The evening's 今日不適用 check of the AI list (Issue #1148 AC-1).
+"""The evening's 今日不適用 check of the AI lists (Issue #1148 AC-1; both, #1234).
 
-``worker.ai_list_open_check`` judges the picks of the list the page shows on a
-session by that session's official bar with ``app.ai_list_score.open_check``
-(the scoring's one function, #1147 決定 7238340331 第 2 點) and stores each
+``worker.ai_list_open_check`` judges the picks of the two lists the page shows on
+a session (short and hold) by that session's official bar with
+``app.ai_list_score.open_check`` (the scoring's one function, #1147 決定
+7238340331 第 2 點) and stores each
 check once in ``ai_list_open_checks``.  The fixtures are test_ai_list_score's:
 picks A (breakout, applicable), B (breakout opening over its no-chase price),
 C (pullback), E (levels failed) and F (breakout opening under its stop).
@@ -69,6 +70,7 @@ def test_the_three_rules_on_d_are_stored_once_by_symbol(db, world):
         "waiting": 0,
         "not_applicable": 2,
         "readings": {"short": None, "hold": row.id},
+        "skipped": {},
     }
     a, b, c, f = (checks[symbol] for symbol in "ABCF")
     # A: open 101 inside 100-102.
@@ -266,7 +268,51 @@ def test_a_short_list_past_its_horizon_is_not_checked(db, world):
     db.commit()
     rows, counts = run(db, SESSIONS[1])
     assert {row.reading_id for row in rows} == {hold.id}
-    assert counts["readings"] == {"short": short.id, "hold": hold.id}
+    # Not checked, so no reading of it: the reason instead (review 7397880695 建議 2).
+    assert counts["readings"] == {"short": None, "hold": hold.id}
+    assert counts["skipped"] == {"short": "past_horizon"}
+
+
+def test_a_short_list_is_checked_on_its_last_session(db, world):
+    """horizon_end is the short list's 5th session: that day is still checked."""
+
+    short = reading(
+        db, world, list_kind="short", version="ai_short_v1", with_rule_list=False
+    )
+    short.checks_json = {"horizon_end": SESSIONS[1].isoformat()}
+    db.commit()
+    rows, counts = run(db, SESSIONS[1])
+    assert {row.reading_id for row in rows} == {short.id}
+    assert counts["skipped"] == {}
+
+
+def test_a_list_that_cannot_be_read_leaves_the_other_checked(
+    db, world, monkeypatch, capsys
+):
+    """#1234 review 7397880695 必修 1: the short list raising does not cost the hold
+    list its rows; the short one is skipped with a warning."""
+
+    from app import ai_list
+
+    hold = reading(db, world)
+    reading(db, world, list_kind="short", version="ai_short_v1", with_rule_list=False)
+    db.commit()
+    shown = ai_list.shown_reading
+
+    def broken(session, day, kind=ai_list.HOLD):
+        if kind == ai_list.SHORT:
+            raise RuntimeError("fixture short list")
+        return shown(session, day, kind)
+
+    monkeypatch.setattr(ai_list, "shown_reading", broken)
+    rows, counts = run(db, D)
+    assert {row.reading_id for row in rows} == {hold.id}
+    assert len(stored(db, D)) == 4
+    assert counts["readings"] == {"short": None, "hold": hold.id}
+    assert counts["skipped"] == {"short": "unreadable:RuntimeError"}
+    assert counts["picks"] == 4
+    err = capsys.readouterr().err
+    assert "warning: ai_list_open_check_v1 2026-12-02 list=short skipped:" in err
 
 
 # --- the daily step and the CLI -------------------------------------------------------

@@ -92,7 +92,6 @@ function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPic
       {pick.corporate_action_text && <p className="ai-list-corporate">{pick.corporate_action_text}</p>}
       <Reasons reasons={pick.reasons} />
       {/* 加入追蹤 (Issue 1148): only a pick whose levels passed and are still valid; the plan keeps them (UI_COPY_SPEC §12). */}
-      {/* The short list has no 加入追蹤 until #1234 (review 7395347741 建議 3). */}
       {aiCanTrack(pick) && <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />}
       {/* The conditions and the levels' basis folded (PR #1153 review 3: two picks on the first screen at 1280×800). */}
       {((pick.levels && pick.entry_condition) || pick.exit_conditions.length > 0 || pick.level_refs.length > 0) && (

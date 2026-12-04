@@ -1019,6 +1019,50 @@ def test_short_5_hold_10_and_my_plans_stay_in_fugles_minute_limit(plans, asked):
     assert len(skipped) == max(0, 15 + plans - fugle.MAX_SYMBOLS)
 
 
+def _short_list_breaks(monkeypatch):
+    """The short list raises when read; the hold list as before."""
+
+    from app import ai_list
+
+    shown = ai_list.shown_reading
+
+    def broken(session, day, kind=ai_list.HOLD):
+        if kind == ai_list.SHORT:
+            raise RuntimeError("fixture short list")
+        return shown(session, day, kind)
+
+    monkeypatch.setattr(ai_list, "shown_reading", broken)
+
+
+def test_a_list_that_cannot_be_read_leaves_the_other_and_the_plans(db, monkeypatch):
+    """#1234 review 7397880695 必修 1: the short list raising is left out and told;
+    the hold list and my tracking are read as before."""
+
+    hold = _listed(db, symbols=("3162",))
+    _listed(db, symbols=("2618",), kind="short", horizon_end=date(2026, 11, 20))
+    signal = _other_signal(db, "2330", "台積電")
+    plan = _plan(db, signal, created=_utc(date(2026, 11, 4), 20, 0))
+    _short_list_breaks(monkeypatch)
+    unreadable = []
+    tracks = intraday.read_tracks(db, MONDAY, NINE, unreadable)
+    assert [t.key for t in tracks] == [f"pick:{hold['3162'].id}", f"plan:{plan.id}"]
+    assert unreadable == [("short", "RuntimeError")]
+
+
+@linux_only
+def test_a_run_goes_on_without_a_list_that_cannot_be_read(env, monkeypatch):
+    """The run logs the list it could not read and sends the other's messages."""
+
+    _listed(env.db)
+    _listed(env.db, symbols=("2618",), kind="short", horizon_end=date(2026, 11, 20))
+    _short_list_breaks(monkeypatch)
+    result = _run(env)
+    assert result.sent == SENT
+    log = _log(env)
+    assert "--- list kind=short unreadable error=RuntimeError" in log
+    assert "--- result status=finished" in log
+
+
 def test_the_list_names_are_the_pages():
     from app import ai_list
 
