@@ -3,9 +3,11 @@
 ``t163sb04`` has the income statement only.  The quarterly archive that
 ``worker.quarterly_xbrl`` reads for EPS also holds every company's balance sheet and
 cash flow statement; #1078 chose fifteen items (``FIELDS``) and checked them against
-the summary pages (#1078 7207007046), and #1135 seventeen more: the current
+the summary pages (#1078 7207007046), #1135 seventeen more: the current
 investments, the interest-bearing debt and the net income (#1135 7234320089, decision
-7234355063; Issue #1140).  ``quarterly_statements`` keeps them, research database
+7234355063; Issue #1140), and #1253 seven: research and development, selling,
+administrative, the IFRS 9 impairment in operating expenses, the operating expenses,
+depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #1257).  ``quarterly_statements`` keeps them, research database
 only (#1078 decision 7207067861).
 
 Two commands:
@@ -18,9 +20,9 @@ Two commands:
 - ``apply_statements`` writes the quarters of the archive directory (the one
   ``fundamentals xbrl-fetch`` fills) into ``quarterly_statements``: one
   ``quarterly_statements_backfill`` run, one commit per quarter.  Before a quarter is
-  written it is checked twice: the gross profit, operating income, net income and
-  the parent's net income of every company ``t163sb04`` has against that row's
-  ``data_json`` (``INCOME_CHECKS``), and the total assets and
+  written it is checked twice: the gross profit, operating income, net income, the
+  parent's net income and the operating expenses of every company ``t163sb04`` has
+  against that row's ``data_json`` (``INCOME_CHECKS``), and the total assets and
   total equity against the quarter's ``t163sb05`` page.  One different company (or
   too many that cannot be compared) stops the command before that quarter.  Who gets
   a row: an instrument with a ``t163sb04`` row of the quarter whose archive EPS is
@@ -194,6 +196,56 @@ FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
         YEAR_TO_DATE,
         ("ProfitLossAttributableToOwnersOfParent",),
     ),
+    # --- operating expenses, depreciation and amortisation (#1257) ---
+    # Names as #1253 7403938852, 2013–2017's first (no member of its six quarters files
+    # two names of one field); the 其他 format's last.  A company filing only the total has no split: NULL, never worked out.
+    "rd_expense_ytd": (
+        YEAR_TO_DATE,
+        (
+            "ResearchAndDevelopmentExpenses",
+            "ResearchAndDevelopmentExpense",
+            "ResearchDevelopmentExpense",
+        ),
+    ),
+    "selling_expense_ytd": (YEAR_TO_DATE, ("SellingExpenses", "SellingExpense")),
+    "admin_expense_ytd": (
+        YEAR_TO_DATE,
+        (
+            "AdministrativeExpense",
+            "GeneralAndAdministrativeExpenses",
+            "GeneralAndAdministrativeExpense",
+        ),
+    ),
+    # IFRS 9's line in operating expenses, 2018 on (IAS 39's bad debts sit inside
+    # selling or administrative expenses): ``ifrs-full`` only (TAXONOMIES).
+    "ecl_operating_ytd": (
+        YEAR_TO_DATE,
+        (
+            "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9",
+        ),
+    ),
+    "operating_expense_ytd": (YEAR_TO_DATE, ("OperatingExpenses", "OperatingExpense")),
+    # The cash flow statement's adjustments, every format; 2019 on with IFRS 16's
+    # right-of-use depreciation, as filed.  2013–2017's names ``tifrs-scf`` only.
+    "depreciation_ytd": (
+        YEAR_TO_DATE,
+        ("DepreciationExpense", "AdjustmentsForDepreciationExpense"),
+    ),
+    "amortisation_ytd": (
+        YEAR_TO_DATE,
+        ("AmortizationExpense", "AdjustmentsForAmortisationExpense"),
+    ),
+}
+# Element names read from one taxonomy only; their facts of any other are not read.
+# The same local name is another line there (#1253 7403938852): a general company's
+# ``tifrs-bsci-ci`` IFRS 9 impairment is outside operating expenses, a 2013–2017 bank's
+# income statement has its own DepreciationExpense.
+IFRS_FULL = "ifrs-full"
+TIFRS_SCF = "tifrs-scf"
+TAXONOMIES: dict[str, str] = {
+    "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9": IFRS_FULL,
+    "DepreciationExpense": TIFRS_SCF,
+    "AmortizationExpense": TIFRS_SCF,
 }
 # Lines a report format does not have (industry codes as quarterly_xbrl.INDUSTRY_FORMATS):
 # banks, holdings and insurers do not split current items; no cost of sales.
@@ -218,6 +270,15 @@ _DEBT_AND_INVESTMENTS = (
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
 )
+# Their operating expenses are split by nature (employee benefits, depreciation, other),
+# not by function; a securities firm has no total line (#1253 decision 7403987858).
+_FINANCIAL = _UNCLASSIFIED | {"bd"}
+_BY_FUNCTION = (
+    "rd_expense_ytd",
+    "selling_expense_ytd",
+    "admin_expense_ytd",
+    "ecl_operating_ytd",
+)
 NOT_APPLICABLE: dict[str, frozenset[str]] = {
     "current_assets": _UNCLASSIFIED,
     "current_liabilities": _UNCLASSIFIED,
@@ -226,6 +287,8 @@ NOT_APPLICABLE: dict[str, frozenset[str]] = {
     "gross_profit_ytd": _UNCLASSIFIED | {"bd"},
     "operating_income_ytd": frozenset({"basi", "fh"}),
     **{name: _UNCLASSIFIED for name in _DEBT_AND_INVESTMENTS},
+    **{name: _FINANCIAL for name in _BY_FUNCTION},
+    "operating_expense_ytd": frozenset({"bd"}),
 }
 # Facts of a note taxonomy (a holding's OrdinaryShare is in ``tifrs-notes``) are not read.
 NOTES_MARK = "notes"
@@ -266,6 +329,8 @@ INCOME_CHECKS: dict[str, dict[str, tuple[str, ...]]] = {
             "淨利（淨損）歸屬於母公司業主",
             "淨利（損）歸屬於母公司業主",
         ),
+        # Every format with the line; a securities firm's and 其他's page lacks it.
+        "operating_expense_ytd": ("營業費用",),
     },
     SNAPSHOT_SOURCE: {"operating_income_ytd": ("營業利益",)},
 }
@@ -334,6 +399,29 @@ def _namespace(tag: str) -> str:
     return tag[1:].split("}", 1)[0] if tag.startswith("{") else ""
 
 
+def taxonomy_of(where: str) -> str | None:
+    """``ifrs-full``, ``tifrs-scf`` or None for an inline name's prefix or an ``.xml``
+    namespace.
+
+    The IASB's is ``ifrs-full:``／``ifrs:`` inline and ``http://xbrl.ifrs.org/…`` or
+    ``http://xbrl.iasb.org/…/ifrs`` in an ``.xml``; the cash flow statement's is
+    ``tifrs-SCF:``（``tifrs-SCF-ci:``）and ``http://www.xbrl.org/tifrs/scf/…``.
+    """
+
+    text = where.lower()
+    if "/" in text:  # a namespace
+        if "xbrl.ifrs.org" in text or "xbrl.iasb.org" in text:
+            return IFRS_FULL
+        if "/tifrs/scf/" in text:
+            return TIFRS_SCF
+        return None
+    if text == "ifrs" or text.startswith("ifrs-"):
+        return IFRS_FULL
+    if text == TIFRS_SCF or text.startswith(TIFRS_SCF + "-"):
+        return TIFRS_SCF
+    return None
+
+
 @dataclass(frozen=True)
 class Statement:
     """One member's items in NTD, the element and context each came from, and its EPS."""
@@ -358,8 +446,9 @@ def parse_statement(
     """The ``FIELDS`` of one instance (``.xml`` or inline ``.html``).
 
     Only contexts without dimensions: the quarter-end instant and the year to date,
-    and of each element only the one its field reads.  Facts of one element and
-    context must agree, else MemberError.  An item the
+    and of each element only the one its field reads (of a ``TAXONOMIES`` name, only
+    its taxonomy's facts).  Facts of one element and context must agree, else
+    MemberError.  An item the
     INDUSTRY's format has no line for is None and listed in ``not_applicable``.
     """
 
@@ -377,12 +466,16 @@ def parse_statement(
             prefix, _, local = name.rpartition(":")
             if local not in _WANTED or NOTES_MARK in prefix:
                 continue
+            where = prefix
             reader = qx._inline_value
         elif local in _WANTED and element.get("contextRef") is not None:
-            if NOTES_MARK in _namespace(element.tag):
+            where = _namespace(element.tag)
+            if NOTES_MARK in where:
                 continue
             reader = qx._plain_value
         else:
+            continue
+        if local in TAXONOMIES and taxonomy_of(where) != TAXONOMIES[local]:
             continue
         context = element.get("contextRef") or ""
         slot = contexts.get(context)

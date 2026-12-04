@@ -1426,6 +1426,15 @@ class QuarterlyStatement(Base):
     # With non-controlling interests; the parent's is an individual report's ProfitLoss.
     net_income_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
     net_income_parent_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 0056 (#1257): operating expenses by function (2018 on with IFRS 9's impairment),
+    # their total, and the cash flow statement's depreciation and amortisation.
+    rd_expense_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    selling_expense_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    admin_expense_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ecl_operating_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    operating_expense_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    depreciation_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    amortisation_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True
