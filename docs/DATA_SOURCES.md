@@ -871,6 +871,39 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 短期投資與負債沒有彙總頁，所以下市股只能用內部檢查。
   - **可得日**：和上面的科目同一份季報，可得日同 EPS 的法定期限。
   - **解析耗時**：同時讀上表與原 15 科，2024Q2 是 111～134 秒，只讀原 15 科是 107～110 秒，記憶體 98 MB。
+- **研發、營業費用分項、折舊與攤銷**（[#1253](https://github.com/YiCheng0608/stock-lab/issues/1253)）：同一份整包、同一份成員再加選的科目，**只回補進研究 DB**（[決定 7403987858](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403987858)）；欄名與寫入規則留給寫入單。以下是 2026-12-04 讀研究 volume 已存整包的實測（2014Q2、2019Q2、2024Q2 算涵蓋，2013Q2、2017Q4、2018Q2 另看名稱；[回報 7403938852](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403938852)）。
+
+  | 科目 | context | 2013Q1～2017Q4 | 2018Q1 起 | 不適用的格式 |
+  | --- | --- | --- | --- | --- |
+  | 研究發展費用 | 1/1～季底 YTD | `ResearchAndDevelopmentExpenses`（一般業）；「其他」格式 `ResearchDevelopmentExpense` | `ResearchAndDevelopmentExpense` | 銀行、金控、保險、證券 |
+  | 推銷費用 | 1/1～季底 YTD | `SellingExpenses` | `SellingExpense` | 銀行、金控、保險、證券 |
+  | 管理費用 | 1/1～季底 YTD | `AdministrativeExpense`；「其他」格式 `GeneralAndAdministrativeExpenses` | `AdministrativeExpense`；「其他」格式 `GeneralAndAdministrativeExpense` | 銀行、金控、保險、證券 |
+  | 預期信用減損損失（利益），營業費用內 | 1/1～季底 YTD | 沒有這一行（IAS 39 的呆帳費用含在推銷或管理費用裡） | `ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9`，**只取 `ifrs-full` 前綴** | 銀行、金控、保險、證券 |
+  | 營業費用合計 | 1/1～季底 YTD | `OperatingExpenses`；銀行 `OperatingExpense` | `OperatingExpense`；「其他」格式 `OperatingExpenses`（`tifrs-bsci-mim`） | 證券（沒有這一行） |
+  | 折舊費用（現金流量表調整項） | 1/1～季底 YTD | `DepreciationExpense`，**只取 `tifrs-scf`** | `AdjustmentsForDepreciationExpense` | — |
+  | 攤銷費用（現金流量表調整項） | 1/1～季底 YTD | `AmortizationExpense`，**只取 `tifrs-scf`** | `AdjustmentsForAmortisationExpense` | — |
+
+  - **同一個 local name、不同的行**：只比 local name 不夠，要看前綴（`.xml` 比 namespace，inline 比 `name` 的前綴）。照只比 local name 的讀法，同一 context 兩個不同值會讓整份成員讀不到，6 季 1～46 家。
+    - 預期信用減損：2018Q2 21 家、2019Q2 38 家、2024Q2 46 家一般業另有 `tifrs-bsci-ci` 的同名科目，值不同。用 `ifrs-full` 那一行時，推銷＋管理＋研發＋預期信用減損等於營業費用合計，所以 `tifrs-bsci-ci` 那一行不在營業費用裡。
+    - 折舊：2013～2017 銀行格式（例如 5833、5862）損益表也有 `DepreciationExpense`（`tifrs-bsci-basi`），值和現金流量表的不同。
+    - 2013～2017 少數公司（30～50 家）另有帶連字號的費用明細（例如 `WagesAndSalaries-AdministrativeExpenses`），不取。
+  - **金融業**：銀行、金控、保險、證券的營業費用依性質分（員工福利、折舊及攤銷、其他業務及管理費用），不是依功能分，所以研發、推銷、管理、預期信用減損都不取。零星申報（銀行的研發每季 2～5 家、保險的管理費用約 20 家）也不取。折舊、攤銷全部格式都有。
+  - **只報合計的公司**：一般業每季 41～95 家只申報營業費用合計，沒有推銷、管理、研發分項（例如 1102、1419、2009）。它們的研發缺值分不出是「沒有研發」還是「沒拆」；分項照存 NULL，不從合計推算。
+  - **口徑的斷點**：
+    - **IFRS 9（2018）**：預期信用減損 2018 起才單獨一行，2013～2017 含在推銷或管理費用裡。這一行占營業費用（絕對值）的中位數 2019Q2 0.6%、2024Q2 0.4%，超過 5% 的公司約 10～13%。
+    - **IFRS 16（2019）**：使用權資產的折舊含在折舊費用裡，整包沒有另列（無維度的 fact 裡沒有），分不出來。2018Q2 與 2019Q2 都有的一般業，2019 上半年折舊對 2018 上半年的倍數，依使用權資產對 2018 上半年折舊的比分組：0 的 149 家中位數 0.99；小於 1 的 600 家 1.05；1～3 的 574 家 1.23；3～10 的 473 家 1.61；10 以上的 318 家 3.17。所以 EBITDA、折舊比營收這類口徑在 2019 跳一次，和上面租賃負債是同一個斷點。
+  - **缺值**：3 季讀不了的成員 0 份；申報 0 的另外算，不是缺。
+    - 一般業（含「其他」格式）active：研發缺 20.1～22.5%（其中只報合計的 1.6～4.1 個百分點，其餘是損益表沒有研發一行）、推銷缺 4.7～6.0%、管理缺 2.1～4.8%。
+    - 預期信用減損 2019Q2 缺 39.0%、2024Q2 缺 28.1%（公司沒有這一行；另有 14、7 家只有 `tifrs-bsci-ci` 的同名行，算缺）；2014Q2 全缺。
+    - 折舊 3 季 active 只缺 1 家（2024Q2 的 7777），攤銷缺 7.8～9.2%（沒有無形資產的公司沒有這一行）。營業費用合計 0 缺。
+    - 下市、轉板的比例和 active 相近，例如 2014Q2 下市 130 家的研發缺 16.9%。
+  - **口徑核對**：
+    - **營業費用合計對研究 DB 的 `t163sb04`「營業費用」**：2014Q2 1,454 家、2019Q2 1,695 家、2024Q2 1,918 家，0 異。
+    - **分項加總對合計**（一般業、整包全部公司，含下市）：推銷＋管理＋研發＋預期信用減損等於營業費用合計的，6 季每季 1,670～2,364 家；不等的每季 0～8 家，是另有沒有功能別標籤的費用，例如租賃業（5871、9941）只標預期信用減損，其餘費用沒有分項。
+    - **個別公司財報頁**：綜合損益表 `ajax_t164sb04`、現金流量表 `ajax_t164sb05`，form 同上面的 `ajax_t164sb03`。1301 的 103／108／113 年第 2 季，推銷、管理、研發、預期信用減損、營業費用合計（累計欄）與折舊、攤銷全部相同。下市股沒有這一頁，只能用分項加總的內部檢查。
+    - **負值**：研發、推銷、管理每季 0～3 家是負數（迴轉或重分類，例如 2024Q2 的 2460 研發），照申報值。折舊、攤銷 0 家負數。
+  - **可得日**：和上面的科目同一份季報，可得日同 EPS 的法定期限。
+  - **解析耗時**：同時讀上表與原 32 欄，2024Q2 是 84 秒，和只讀原 32 欄相同，記憶體 102 MB。
 - **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
   - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
   - **短期投資、有息負債與淨利的 17 欄**（0050，[#1140](https://github.com/YiCheng0608/stock-lab/issues/1140)；科目、名稱與限制見上面「短期投資、有息負債與淨利」那一點）：
