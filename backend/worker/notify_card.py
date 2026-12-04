@@ -13,15 +13,18 @@ The page:
 - links nothing (``Content-Security-Policy: default-src 'none'``): the styles are in the
   file and the fonts are the image's own, named in ``font-family``.
 - ``html.escape``s every text from the data (names, reasons, labels, sources).
-- the AI list as the text has it (#1146): the head with the list's date, a warning
-  「MM/DD 的名單」 when it is not today's, its count and 「AI 推論，未經驗證」, the
+- one card for each message (#1232): the list's name 「AI 短線名單」 or 「AI 持有名單」.
+- the AI list as the text has it (#1146): the head with the list's name and date, a
+  warning 「MM/DD 的名單」 when it is not today's, its count and 「AI 推論，未經驗證」, the
+  short list's line 「短線：預期 1～5 個交易日…」 (#1223 Q13 A, two lines at most), the
   failure line when today has no list of its own; then one section with the accent bar
   and the badge of DESIGN_SYSTEM §7: the model and the prompt version, 大盤 and its first
   reason, 族群 one a line, and each pick's head (rank, code, name, 判讀方式 and 把握), its
   levels on two lines (the entry, then the stop, targets and RR; PR #1153 review 1) or the
   sentence in their place, its corporate-action note in ``--color-warning`` and
   its first reason (at most two lines, ``AI_REASON_H``; longer ones end with an ellipsis,
-  the page has them whole). Then the rule list's count line and the US block.
+  the page has them whole). Then the rule list's count line (the hold list's card) and
+  the US block (the first message's card).
 
 The pages (#1178, #1 decision 7285234794): Telegram keeps a photo at 2560 px on its longest
 side, so the one long card of 10 picks (1080x5720 on 2026-11-30) was cut down to 483 px
@@ -102,7 +105,7 @@ BROWSER_ENV_KEEP = (
 PAD = 24
 HEAD_TITLE_H = 40
 HEAD_LINE_H = 24
-HEAD_NOTE_H = 44  # a line of up to two lines (the failure line)
+HEAD_NOTE_H = 44  # a line of up to two lines (the failure line, the short list's line)
 GAP = 16
 US_TITLE_H = 36
 US_ROW_H = 36
@@ -141,15 +144,16 @@ body {{ font-family: var(--font-body); color: var(--color-text); padding: {PAD}p
 .muted {{ color: var(--color-text-muted); }}
 .line {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 header .title {{ height: {HEAD_TITLE_H}px; display: flex; align-items: baseline; gap: 12px; }}
-header h1 {{ font-size: 26px; font-weight: 700; }}
+header h1 {{ font-size: 23px; font-weight: 700; }}
 header .date {{ font-size: 20px; font-weight: 600; }}
 header .count {{ margin-left: auto; font-size: 20px; font-weight: 700; }}
 header .sub {{ height: {HEAD_LINE_H}px; line-height: {HEAD_LINE_H}px; font-size: 15px; }}
 header .stale {{ font-size: 15px; font-weight: 600; color: var(--color-warning);
   border: 1px solid var(--color-warning); border-radius: 50px; padding: 0 8px; }}
-header .note {{ height: {HEAD_NOTE_H}px; line-height: 22px; font-size: 15px;
-  color: var(--color-warning); overflow: hidden; display: -webkit-box;
+header .note, header .shortnote {{ height: {HEAD_NOTE_H}px; line-height: 22px;
+  font-size: 15px; color: var(--color-warning); overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical; }}
+header .shortnote {{ color: var(--color-text-muted); }}
 section {{ margin-top: {GAP}px; background: var(--color-bg-card);
   border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }}
 section h2 {{ height: {US_TITLE_H}px; line-height: {US_TITLE_H}px; padding: 0 14px;
@@ -232,6 +236,8 @@ def head_height(content: Content) -> int:
 
     ai = content.ai
     height = HEAD_TITLE_H + HEAD_LINE_H
+    if ai.note:
+        height += HEAD_NOTE_H
     if ai.failure:
         height += HEAD_NOTE_H
     if ai.line:
@@ -242,8 +248,18 @@ def head_height(content: Content) -> int:
 RULE_H = GAP + MORE_H  # the rule list's line
 
 
+def rule_height(content: Content) -> int:
+    """The rule list's line: the hold list's card only (#1232)."""
+
+    return RULE_H if content.show_rule else 0
+
+
 def us_height(content: Content) -> int:
+    """The US block: the first message's card only (#1232)."""
+
     us = content.us
+    if us is None:
+        return 0
     height = GAP + 2 + US_TITLE_H
     if us.rows:
         height += len(us.rows) * US_ROW_H
@@ -261,7 +277,7 @@ def card_height(content: Content) -> int:
         2 * PAD
         + head_height(content)
         + ai_height(content)
-        + RULE_H
+        + rule_height(content)
         + us_height(content)
     )
 
@@ -306,6 +322,8 @@ def ai_height(content: Content) -> int:
 
 def _us_html(content: Content) -> str:
     us = content.us
+    if us is None:
+        return ""
     title = "<h2>隔夜美股"
     if us.missing:
         title += f'<span class="status">{esc(us.missing)}</span>'
@@ -360,12 +378,12 @@ def _more_html(more: int) -> str:
 def _ai_top_html(content: Content) -> str:
     """The AI section's opening and the blocks above its picks (no closing tag)."""
 
-    from .notify import AI_LIST_MARK, AI_LIST_TITLE
+    from .notify import AI_LIST_MARK
 
     ai = content.ai
     market = f'<div class="head line">大盤<span class="v">{esc(ai.market)}</span></div>'
     parts = [
-        f'<section class="ai"><h2>{esc(AI_LIST_TITLE)}'
+        f'<section class="ai"><h2>{esc(ai.name)}'
         f'<span class="badge">{esc(AI_LIST_MARK)}</span></h2>',
         f'<div class="meta muted line">{esc(ai.meta)}</div>',
         market,
@@ -402,12 +420,12 @@ def _head_html(content: Content, page: str = "") -> str:
     """The head: the list's date, its 「MM/DD 的名單」 mark when it is not today's, its
     count, the sub line (with 「第 1／n 頁」 as PAGE), the failure line, the one line."""
 
-    from .notify import AI_LIST_MARK, AI_LIST_TITLE, day_label
+    from .notify import AI_LIST_MARK, day_label
 
     ai = content.ai
     day = ai.session_date or content.today
     head = [
-        f'<header><div class="title"><h1>{esc(AI_LIST_TITLE)}</h1>',
+        f'<header><div class="title"><h1>{esc(ai.name)}</h1>',
         f'<span class="date">{esc(day_label(day))}</span>',
     ]
     if ai.done and ai.session_date != content.today:
@@ -418,6 +436,8 @@ def _head_html(content: Content, page: str = "") -> str:
     if page:
         sub += f" · {page}"
     head.append(f'</div><div class="sub muted line">{esc(sub)}</div>')
+    if ai.note:
+        head.append(f'<div class="shortnote">{esc(ai.note)}</div>')
     if ai.failure:
         head.append(f'<div class="note">{esc(ai.failure)}</div>')
     if ai.line:
@@ -427,18 +447,20 @@ def _head_html(content: Content, page: str = "") -> str:
 
 
 def _rule_html(content: Content) -> str:
+    if not content.show_rule:
+        return ""
     return f'<div class="more muted">{esc(content.rule_line)}</div>'
 
 
 def _page_head_html(content: Content, number: int, total: int) -> str:
     """A later page's short head (#1178): the list's date, the mark, 「第 k／n 頁」."""
 
-    from .notify import AI_LIST_MARK, AI_LIST_TITLE, day_label
+    from .notify import AI_LIST_MARK, day_label
 
     day = content.ai.session_date or content.today
     return (
         f'<header class="pagehead"><span class="date">'
-        f"{esc(f'{AI_LIST_TITLE} {day_label(day)}')}</span>"
+        f"{esc(f'{content.ai.name} {day_label(day)}')}</span>"
         f'<span class="muted">{esc(AI_LIST_MARK)}</span>'
         f'<span class="no">{esc(page_label(number, total))}</span></header>'
     )
@@ -516,7 +538,7 @@ def pages(content: Content) -> tuple[CardPage, ...]:
                 lambda n, total: _head_html(content, page_label(n, total)),
             ),
             (ai_top_height(content), lambda _n, _t: _ai_html(content, picks=False)),
-            (RULE_H, lambda _n, _t: _rule_html(content)),
+            (rule_height(content), lambda _n, _t: _rule_html(content)),
             (us_height(content), lambda _n, _t: _us_html(content)),
         ],
         later_room,

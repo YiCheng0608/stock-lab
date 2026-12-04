@@ -105,20 +105,25 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 ## 顯示
 
-今日名單頁（「今日名單」分頁的第一塊）、08:45 的 Telegram（`worker.notify`、`worker.notify_card`）與 `GET /api/ai-list` 讀同一個函式 `app.ai_list.view`（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）：只讀持有名單的 champion（`role=champion`、`list_kind=hold`），版本不限：`ai_list_v1` 與 `ai_hold_v1` 都算（#1230）。頁面一直顯示最新一份、一定標名單日期（#1 [7235380964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235380964)）；文案在 [UI_COPY_SPEC §10 AI 名單](../UI_COPY_SPEC.md#10-每日候選)，Telegram 的格式在 [SETUP 每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)。
+今日名單頁（「今日名單」分頁的第一塊）、08:45 的 Telegram（`worker.notify`、`worker.notify_card`）與 `GET /api/ai-list` 讀同一個函式 `app.ai_list.view`（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)）。[#1232](https://github.com/YiCheng0608/stock-lab/issues/1232) 起有兩份（#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q11、Q12、Q13 A）：`view(kind=)`／`GET /api/ai-list?kind=short|hold`（不給是 `hold`），短線讀 `list_kind=short`（[ai_short_v1](ai_short.md)），持有讀 `list_kind=hold`，版本不限：`ai_list_v1` 與 `ai_hold_v1` 都算（#1230）；都只讀 champion（`role=champion`）。下面的規則兩份各自算，一份沒有不影響另一份。頁面一直顯示最新一份、一定標名單日期（#1 [7235380964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235380964)）；文案在 [UI_COPY_SPEC §10 AI 名單](../UI_COPY_SPEC.md#10-每日候選)，Telegram 的格式在 [SETUP 每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)。
 
 - **哪一天**：給 `date`（交易日 D；Telegram 給當天）就是那天，不給時是有紀錄的最新一天。那天有 `done` 就是它（[重跑](#紀錄)：同一天第一個 `done`）。
 - **沒有自己的名單**（那天 `failed`／`rejected`，或那天沒有任何列；1/4 Q1-5 A）：改顯示那天以前最新的 `done` 名單，`failure` 寫那天的狀態、原因與失敗句；一份 `done` 都沒有時 `status=missing`（仍帶 `failure`）。單檔的價位核對不過不走這裡（見下面每檔的 `levels`）。
 - **換版那天不空窗**（#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q1 A 的條件）：部署當天 `ai_hold_v1` 還沒有 `done` 時，照上一條沿用之前最新的 `done`，也就是 `ai_list_v1` 那份，並標它的名單日期。同一天兩版都有 `done` 時顯示現行版本（`PROMPT_VERSION`）的；之前最新的一份也是同一天先看現行版本。盤中通知與開盤後檢查讀的 `shown_reading` 照同一套規則。
+- **兩份互標**：一檔（同一個 `instrument_id`，不只比代號）也在另一份（照另一份用同一個 `date` 會顯示的那份，含沿用上一份）時，`also_in` 是 `{kind, rank, session_date, text}`，`text` 是「也在持有 #n」或「也在短線 #n」；另一份的名單日和這份不同時 `session_date` 是那一天、`text` 接「（MM/DD）」（同主流名單的「今日名單 #n」），相同時 `session_date` 是 null；不在是 null。讀另一份出錯時這份照常顯示、不標 badge，記一行 log（`ai_list other list unreadable kind=… error=…`）。
+- **短線的到期**：短線那份的 `horizon_end` 讀判讀列的 `checks_json.horizon_end`（[ai_short 紀錄](ai_short.md#紀錄)，不另算），`horizon_text` 是「短線到期 {MM/DD}」；持有兩者都是 null。
+- **短線還沒有的**：今日不適用（`ai_list_open_check`）、盤中通知（`intraday`）與開盤前檢查讀的 `shown_reading` 預設持有，所以短線那份的 `open_check` 是 null、沒有盤中通知；頁面在短線分頁不放「加入追蹤」。三項由 [#1234](https://github.com/YiCheng0608/stock-lab/issues/1234) 補上。
+- **`pool_phase`**：照那一列的值；短線那天沒有短線池時存 `none`，但那種列一定是 `failed`（`no_short_pool`），不會被顯示，`failure.reason_text` 是「當天沒有短線池」。
 - **今天**：`today` 是台北的今天；`is_today` 是名單的 `session_date` 等於今天，不是時頁面加「{MM/DD} 的名單」badge。
 
 | 欄位 | 內容 |
 | --- | --- |
 | `status` | `done`（有名單可顯示，可能是上一份）或 `missing` |
-| `title`、`mark` | 「AI 名單」、「AI 推論，未經驗證」 |
+| `kind`、`title`、`note`、`mark` | `short`／`hold`；「AI 短線名單」／「AI 持有名單」；短線的標示句「短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示」（持有是 null）；「AI 推論，未經驗證」 |
+| `horizon_end`、`horizon_text` | 短線的到期日與「短線到期 {MM/DD}」，見上 |
 | `today`、`session_date`、`list_date`、`is_today` | 台北的今天、顯示那份名單的 D 與 T、是否今天的 |
 | `prompt_version`、`llm_model`、`model_alias`、`pool_phase`、`cutoff_at`、`finished_at` | 那一列的值（時間是 UTC、帶時區） |
-| `failure` | null，或 `{session_date, status, reason, reason_text, text}`：沒有自己名單的那天、它的 `status`（沒有列是 `missing`）、`reason`、給人看的原因（`app.ai_list.REASON_TEXT`，對照在 UI_COPY_SPEC §10）與失敗句「今天的 AI 名單沒有產出：{原因}」（那天不是今天時「{MM/DD} 的…」） |
+| `failure` | null，或 `{session_date, status, reason, reason_text, text}`：沒有自己名單的那天、它的 `status`（沒有列是 `missing`）、`reason`、給人看的原因（`app.ai_list.REASON_TEXT`，對照在 UI_COPY_SPEC §10）與失敗句「今天的 AI 短線名單沒有產出：{原因}」（持有是「AI 持有名單」；那天不是今天時「{MM/DD} 的…」）；短線的 `not_in_pool` 寫「名單含短線池以外的股票」，`no_short_pool` 寫「當天沒有短線池」 |
 | `market` | `stance`、`stance_text`、`confidence`、`confidence_text`、`basis`（依序）、`basis_text`（「台指期夜盤＞加權指數＞…」）、`reasons` |
 | `sectors` | 同 [premarket_v1](premarket_ai.md#顯示)：`group_id`、`name`、`direction`、`direction_text`、`reasons` |
 | `picks` | 每檔依 `rank`，見下表 |
@@ -138,9 +143,11 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `entry_condition`、`exit_conditions`、`reasons` | AI 的進場條件（有價位才有）、出場條件與理由（`{text, refs}`，`refs` 的寫法同 premarket_v1） |
 | `level_refs` | 有價位時每個價位的基準：「進場下緣 233.00＝20 日高點（11/26） ＋0.5 倍 ATR」 |
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
+| `also_in` | 也在另一份時 `{kind, rank, session_date, text}`（「也在持有 #2」、別天的「也在持有 #2（11/26）」），見上 |
 | `open_check` | 有價位時今天（`today`）的[開盤後檢查](#開盤後檢查)那一列：`check_date`、`status`、`applicable`、`reason`、`conditions`、`source`（日 K 的來源）與 `text`（不適用時「今日不適用（開盤在停損以下）」，原因對照 `app.ai_list.OPEN_CHECK_TEXT`）；當天還沒判是 null |
 
-- **Telegram**：第一行「📋 AI 名單 {YYYY/MM/DD}（{星期}）開盤前 · AI 推論，未經驗證」，沿用上一份時前面多一行「今天的 AI 名單沒有產出（{原因}）；以下是 {MM/DD} 的名單」。一份都沒有時只有那一行（或「尚無 AI 名單」），讀名單時出錯寫「AI 名單無法讀取」、日誌記 `--- ai_list unreadable error=<例外型別>`，美股照送。圖片卡片放不下一頁時分頁、以相簿送出，第 2 頁起每頁都有名單日期、「AI 推論，未經驗證」與「第 k／n 頁」（#1178）。notify 不等名單、不拿名單的鎖。
+- **頁面**：AI 名單卡的標題列右側是「短線／持有」分頁籤（熱門族群卡的同一個 `Tabs`），網址 `?list=hold` 是持有、其他（含 `?list=short`）是短線，預設短線。`?list=` 也是頁面的名單分頁（`mainstream`／`h2`／`x4`），`short`／`hold` 不是其中之一，所以頁面停在「今日名單」分頁、由 AI 名單卡讀它；切到別的名單分頁再切回來是預設的短線。文案見 UI_COPY_SPEC §10。
+- **Telegram**：同一次 notify 送兩則，短線先、持有後（#1223 Q12 A），各自有第一行、4096 字元預算、刪減順序與退路。第一行「📋 AI 短線名單 {YYYY/MM/DD}（{星期}）開盤前 · AI 推論，未經驗證」（持有是「AI 持有名單」），短線那則第二行是上面的標示句、模型那行接「・短線到期 {MM/DD}」；沿用上一份時前面多一行「今天的 AI 短線名單沒有產出（{原因}）；以下是 {MM/DD} 的名單」。一份都沒有時只有那一行（或「尚無 AI 短線名單」），讀名單時出錯寫「AI 短線名單無法讀取」、日誌記 `--- ai_list unreadable kind=<份別> error=<例外型別>`，那一則與另一則照送。美股四檔只在第一則，規則名單那一行在持有那則。圖片卡片放不下一頁時分頁、以相簿送出，第 2 頁起每頁都有名單日期、「AI 推論，未經驗證」與「第 k／n 頁」（#1178）。notify 不等名單、不拿名單的鎖。
 - **K 線卡**：今日名單頁選中有價位的檔時畫 AI 價位線（標「AI」）；個股頁照舊畫規則價位線。
 - **verify**：today T30（[features/today.md](../../.claude/skills/verify-stock-lab/features/today.md)）。
 

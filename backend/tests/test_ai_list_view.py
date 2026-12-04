@@ -173,6 +173,7 @@ def _reading(
     version=PROMPT_VERSION,
     kind="hold",
     minute=22,
+    checks=None,
 ):
     at = datetime(day.year, day.month, day.day, 0, minute)
     reading = AiListReading(
@@ -197,7 +198,7 @@ def _reading(
         market_method_json=["tx_night", "taiex", "news", "us"]
         if status == "done"
         else None,
-        checks_json={},
+        checks_json=checks or {},
         attempts=1,
         attempts_json=[],
         duration_ms=40000,
@@ -442,9 +443,17 @@ def test_the_evening_check_marks_a_pick_not_applicable_today_only(db):
 @pytest.mark.parametrize(
     ("status", "reason", "text"),
     [
-        ("failed", "timeout", "今天的 AI 名單沒有產出：呼叫逾時"),
-        ("rejected", "not_in_pool", "今天的 AI 名單沒有產出：名單含候選池以外的股票"),
-        ("rejected", "directive_words", "今天的 AI 名單沒有產出：名單含交易指示用語"),
+        ("failed", "timeout", "今天的 AI 持有名單沒有產出：呼叫逾時"),
+        (
+            "rejected",
+            "not_in_pool",
+            "今天的 AI 持有名單沒有產出：名單含候選池以外的股票",
+        ),
+        (
+            "rejected",
+            "directive_words",
+            "今天的 AI 持有名單沒有產出：名單含交易指示用語",
+        ),
     ],
 )
 def test_a_failed_day_shows_the_list_before_with_its_reason(db, status, reason, text):
@@ -477,7 +486,7 @@ def test_a_day_without_any_row_asked_for_shows_the_list_before(db):
     _reading(db)
     view = ai_list.view(db, session_date=TUESDAY, today=TUESDAY)
     assert view["session_date"] == "2026-09-07"
-    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：沒有產出紀錄"
+    assert view["failure"]["text"] == "今天的 AI 持有名單沒有產出：沒有產出紀錄"
 
 
 def test_no_done_list_at_all_is_missing(db):
@@ -485,7 +494,7 @@ def test_no_done_list_at_all_is_missing(db):
     _reading(db, status="failed", reason="rate_limited")
     view = ai_list.view(db, today=MONDAY)
     assert view["status"] == "missing" and view["picks"] == []
-    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：訂閱用量已達上限"
+    assert view["failure"]["text"] == "今天的 AI 持有名單沒有產出：訂閱用量已達上限"
 
 
 def test_an_empty_list_has_its_reason(db):
@@ -501,6 +510,267 @@ def test_only_the_hold_list_is_shown(db):
     _reading(db, version="ai_short_v1", kind="short")
     assert ai_list.view(db, today=MONDAY)["status"] == "missing"
     assert ai_list.shown_reading(db, MONDAY) is None
+
+
+# --- two lists: short and hold (#1232, #1223 決定 7386772231 Q11) -----------------
+
+SHORT_V1 = "ai_short_v1"
+HORIZON = {"horizon_end": "2026-09-11", "theme_over_limit": []}
+
+
+def _short(db, day=MONDAY, status="done", **kwargs):
+    return _reading(
+        db, day=day, status=status, version=SHORT_V1, kind="short", **kwargs
+    )
+
+
+def test_each_list_has_its_own_title_version_and_short_marks(db):
+    """AC-1: kind=short and kind=hold read their own rows; the short list has its
+    line under the title and its horizon (checks_json.horizon_end)."""
+
+    _short(db, checks=HORIZON)
+    _reading(db)
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert short["status"] == hold["status"] == "done"
+    assert (short["kind"], short["title"], short["prompt_version"]) == (
+        "short",
+        "AI 短線名單",
+        SHORT_V1,
+    )
+    assert short["note"] == (
+        "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
+    )
+    assert short["mark"] == hold["mark"] == "AI 推論，未經驗證"
+    assert short["horizon_end"] == "2026-09-11"
+    assert short["horizon_text"] == "短線到期 09/11"
+    assert (hold["kind"], hold["title"], hold["prompt_version"]) == (
+        "hold",
+        "AI 持有名單",
+        PROMPT_VERSION,
+    )
+    assert hold["note"] is None and hold["horizon_text"] is None
+    # The default is the hold list (the API's callers before #1232).
+    assert ai_list.view(db, today=MONDAY)["kind"] == "hold"
+
+
+def test_each_list_falls_back_to_its_own_list_before(db):
+    """AC-1: the short list failed today (no short pool, pool_phase none) and shows
+    Friday's short list with why; the hold list has its own and no failure."""
+
+    _short(db, day=FRIDAY, list_date=THURSDAY, checks={"horizon_end": "2026-09-10"})
+    row = _short(db, status="failed", reason="no_short_pool")
+    row.pool_phase = "none"
+    db.commit()
+    _reading(db)
+    short = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="short")
+    assert short["status"] == "done" and short["session_date"] == "2026-09-04"
+    assert short["is_today"] is False and short["pool_phase"] == "morning"
+    assert short["horizon_text"] == "短線到期 09/10"
+    assert short["failure"] == {
+        "session_date": "2026-09-07",
+        "status": "failed",
+        "reason": "no_short_pool",
+        "reason_text": "當天沒有短線池",
+        "text": "今天的 AI 短線名單沒有產出：當天沒有短線池",
+    }
+    hold = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07" and hold["failure"] is None
+    # And the other way round: the hold list failed, the short list is today's.
+    _reading(db, day=TUESDAY, list_date=MONDAY, status="rejected", reason="schema")
+    _short(db, day=TUESDAY, list_date=MONDAY, checks=HORIZON)
+    hold = ai_list.view(db, today=TUESDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07"
+    assert hold["failure"]["text"] == "今天的 AI 持有名單沒有產出：名單格式不符"
+    short = ai_list.view(db, today=TUESDAY, kind="short")
+    assert short["session_date"] == "2026-09-08" and short["failure"] is None
+
+
+def test_each_list_is_missing_on_its_own(db):
+    """AC-1: no short row at all is missing with its own sentence; the hold list
+    is shown."""
+
+    _reading(db)
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert short["status"] == "missing" and short["kind"] == "short"
+    assert short["title"] == "AI 短線名單" and short["failure"] is None
+    assert short["missing_text"] == "尚無 AI 短線名單（每個交易日 08:21 開盤前產出）"
+    assert short["picks"] == [] and short["horizon_text"] is None
+    assert ai_list.view(db, today=MONDAY, kind="hold")["status"] == "done"
+    # A failed short row only: missing with its failure; not_in_pool is the short pool.
+    _short(db, status="rejected", reason="not_in_pool")
+    short = ai_list.view(db, session_date=MONDAY, today=MONDAY, kind="short")
+    assert short["status"] == "missing"
+    assert short["failure"]["text"] == (
+        "今天的 AI 短線名單沒有產出：名單含短線池以外的股票"
+    )
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["missing_text"] is None
+    # A hold list without any row is missing as well.
+    db.query(AiListPick).delete()
+    db.query(AiListReading).filter_by(list_kind="hold").delete()
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["status"] == "missing"
+    assert hold["missing_text"] == "尚無 AI 持有名單（每個交易日 08:21 開盤前產出）"
+
+
+def test_a_pick_in_both_lists_is_marked_with_its_rank_in_the_other(db):
+    """AC-1 (#1223 Q11 A): 「也在持有 #n」 and 「也在短線 #n」, against the other list
+    as its view shows it (here the hold list falls back to Friday's), with that list's
+    date when it is not this one's (review 7395347741 3: as 今日名單 #n)."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[
+            {"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY},
+            {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK},
+        ],
+    )
+    _reading(
+        db,
+        day=FRIDAY,
+        list_date=THURSDAY,
+        picks=[
+            {"rank": 1, "symbol": "9999", "name": "範例", "display": None},
+            {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK},
+        ],
+    )
+    _reading(db, status="failed", reason="timeout")
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert [p["also_in"] for p in short["picks"]] == [
+        None,
+        {
+            "kind": "hold",
+            "rank": 2,
+            "session_date": "2026-09-04",
+            "text": "也在持有 #2（09/04）",
+        },
+    ]
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-04"
+    assert [p["also_in"] for p in hold["picks"]] == [
+        None,
+        {
+            "kind": "short",
+            "rank": 2,
+            "session_date": "2026-09-07",
+            "text": "也在短線 #2（09/07）",
+        },
+    ]
+    # Both of the same day: no date.
+    _reading(
+        db,
+        sequence=2,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    short = ai_list.view(db, today=MONDAY, kind="short")
+    assert [p["also_in"] for p in short["picks"]] == [
+        {"kind": "hold", "rank": 1, "session_date": None, "text": "也在持有 #1"},
+        None,
+    ]
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["session_date"] == "2026-09-07"
+    assert [p["also_in"]["text"] for p in hold["picks"]] == ["也在短線 #1"]
+    db.query(AiListPick).filter_by(session_date=MONDAY, list_kind="hold").delete()
+    db.query(AiListReading).filter_by(
+        session_date=MONDAY, list_kind="hold", status="done"
+    ).delete()
+    db.commit()
+    # Without the other list there is no mark.
+    db.query(AiListPick).filter_by(list_kind="short").delete()
+    db.query(AiListReading).filter_by(list_kind="short").delete()
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert all(p["also_in"] is None for p in hold["picks"])
+
+
+def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch):
+    """Review 7395347741 1-2: the short list raising on its read does not make the hold
+    list (the page's tab, the second message) unreadable: it is done without badges,
+    and the failure is logged."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    _reading(
+        db,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    shown = ai_list._shown
+
+    def broken(db, kind, session_date, today):
+        if kind == "short":
+            raise RuntimeError("bad row")
+        return shown(db, kind, session_date, today)
+
+    monkeypatch.setattr(ai_list, "_shown", broken)
+    # The logger itself, not caplog: other tests of the suite reconfigure logging.
+    logged = []
+    monkeypatch.setattr(
+        ai_list.LOGGER, "warning", lambda message, *args: logged.append(message % args)
+    )
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["status"] == "done"
+    assert [p["symbol"] for p in hold["picks"]] == ["1477"]
+    assert hold["picks"][0]["also_in"] is None
+    assert logged == ["ai_list other list unreadable kind=short error=RuntimeError"]
+
+
+def test_a_code_on_the_other_exchange_is_not_marked(db):
+    """Review 7395347741 suggestion 1: the lists are matched by instrument, so the same
+    code of another exchange (a stock that moved board) is not 「也在…」."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    _reading(
+        db,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+    )
+    other = Instrument(
+        exchange="TPEx",
+        symbol="1477",
+        name="聚陽",
+        instrument_type="stock",
+        status="delisted",
+    )
+    db.add(other)
+    db.flush()
+    db.query(AiListPick).filter_by(list_kind="short").update(
+        {"instrument_id": other.id}
+    )
+    db.commit()
+    hold = ai_list.view(db, today=MONDAY, kind="hold")
+    assert hold["picks"][0]["also_in"] is None
+
+
+def test_the_short_and_hold_words_have_no_order_wording():
+    """The short list's line is the decided disclaimer (#1223 Q13 A): its 「不是下單
+    指示」 says the list is no order; the other words have no order wording."""
+
+    assert ai_list.SHORT_NOTE.endswith("不是下單指示")
+    assert directive_words([ai_list.SHORT_NOTE.removesuffix("不是下單指示")]) == []
+    texts = [
+        *ai_list.TITLES.values(),
+        *ai_list.SHORT_REASON_TEXT.values(),
+        ai_list.missing_text("short"),
+        ai_list.missing_text("hold"),
+        ai_list.also_text("hold", 2),
+        ai_list.horizon_text(MONDAY),
+        ai_list.failure_text(MONDAY, MONDAY, "no_short_pool", "short"),
+    ]
+    assert directive_words(texts) == []
+
+
+def test_an_unknown_kind_is_refused(db):
+    with pytest.raises(ValueError):
+        ai_list.view(db, today=MONDAY, kind="swing")
 
 
 # --- the day ai_hold_v1 goes live: no gap (#1230 AC-2, #1223 決定 7386772231 Q1 A) ------
@@ -521,7 +791,7 @@ def test_before_the_first_hold_list_the_last_v1_list_is_shown_with_its_date(db):
     view = ai_list.view(db, session_date=MONDAY, today=MONDAY)
     assert view["status"] == "done" and view["prompt_version"] == "ai_list_v1"
     assert view["session_date"] == "2026-09-04"
-    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：沒有產出紀錄"
+    assert view["failure"]["text"] == "今天的 AI 持有名單沒有產出：沒有產出紀錄"
     # Intraday and the evening check follow the page.
     assert ai_list.shown_reading(db, MONDAY).prompt_version == "ai_list_v1"
 
@@ -533,7 +803,7 @@ def test_a_failed_first_hold_list_keeps_the_last_v1_list_up(db):
     assert (
         view["prompt_version"] == "ai_list_v1" and view["session_date"] == "2026-09-04"
     )
-    assert view["failure"]["text"] == "今天的 AI 名單沒有產出：呼叫逾時"
+    assert view["failure"]["text"] == "今天的 AI 持有名單沒有產出：呼叫逾時"
 
 
 def test_the_first_done_hold_list_replaces_the_v1_list(db):
@@ -564,7 +834,7 @@ def test_the_texts_have_no_order_wording():
         *ai_list.SETUP_TEXT.values(),
         ai_list.LEVELS_FAILED_TEXT,
         ai_list.EMPTY_TEXT,
-        ai_list.MISSING_TEXT,
+        ai_list.missing_text("hold"),
         ai_list.MARK,
         ai_list.expired_text(3, MONDAY),
         ai_list.corporate_action_text(FRIDAY),
@@ -601,6 +871,20 @@ def test_the_api_gives_the_latest_or_a_dates_list(client, db):
     assert friday["picks"][2]["levels_text"] == "價位未通過核對，未顯示"
 
 
+def test_the_api_gives_each_kind(client, db):
+    """AC-1 (#1232): ``kind=short|hold``; the default is hold; another is 422."""
+
+    _short(db, checks=HORIZON)
+    _reading(db, day=FRIDAY, list_date=THURSDAY)
+    short = client.get("/api/ai-list", params={"kind": "short"}).json()
+    assert short["kind"] == "short" and short["session_date"] == "2026-09-07"
+    assert short["horizon_text"] == "短線到期 09/11"
+    hold = client.get("/api/ai-list", params={"kind": "hold"}).json()
+    assert hold["kind"] == "hold" and hold["session_date"] == "2026-09-04"
+    assert client.get("/api/ai-list").json()["kind"] == "hold"
+    assert client.get("/api/ai-list", params={"kind": "swing"}).status_code == 422
+
+
 # --- the Telegram text and card --------------------------------------------------------
 
 
@@ -618,7 +902,7 @@ def test_the_text_is_the_ai_list_with_its_date_and_mark(db):
     _well_formed(message)
     lines = message.splitlines()
     assert lines[:10] == [
-        "📋 <b>AI 名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證",
+        "📋 <b>AI 持有名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證",
         f"模型 {MODEL}・提示 {PROMPT_VERSION}",
         f"<b>大盤</b> 中性（把握低）：{MARKET_REASON}",
         "<b>族群</b>：PCB 可能正向",
@@ -650,22 +934,22 @@ def test_a_failed_day_sends_the_list_before_with_its_first_line(db):
     card = _card(db)
     lines = notify.text(card).splitlines()
     assert lines[:2] == [
-        "今天的 AI 名單沒有產出（呼叫逾時）；以下是 09/04 的名單",
-        "📋 <b>AI 名單 2026/09/04（五）開盤前</b> · AI 推論，未經驗證",
+        "今天的 AI 持有名單沒有產出（呼叫逾時）；以下是 09/04 的名單",
+        "📋 <b>AI 持有名單 2026/09/04（五）開盤前</b> · AI 推論，未經驗證",
     ]
     assert notify.caption(card) == (
-        "<b>AI 名單 09/04（五）</b>・09/04 的名單・3 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/04（五）</b>・09/04 的名單・3 檔・AI 推論，未經驗證"
     )
     html = notify_card.card_html(card)
     assert '<span class="stale">09/04 的名單</span>' in html
-    assert "今天的 AI 名單沒有產出（呼叫逾時）；以下是 09/04 的名單" in html
+    assert "今天的 AI 持有名單沒有產出（呼叫逾時）；以下是 09/04 的名單" in html
 
 
 def test_no_list_at_all_sends_one_line_and_the_us_block(db):
     _reading(db, status="failed", reason="timeout")
     card = _card(db, rules={"status": "not_computed"})
     lines = notify.text(card).splitlines()
-    assert lines[0] == "今天的 AI 名單沒有產出（呼叫逾時）"
+    assert lines[0] == "今天的 AI 持有名單沒有產出（呼叫逾時）"
     assert (
         "（規則名單：無資料）" in lines and "🌎 <b>隔夜美股</b>（09/04 收盤）" in lines
     )
@@ -679,11 +963,12 @@ def test_a_reading_that_cannot_be_read_still_sends_the_us_block(db, monkeypatch)
         raise KeyError("output_json of another shape")
 
     monkeypatch.setattr(ai_list, "view", broken)
-    card = notify.read(db, MONDAY)
+    card, _hold = notify.read(db, MONDAY)
     assert card.ai.status == notify.AI_ERROR and card.ai.error == "KeyError"
     message = notify.text(card)
-    assert notify.AI_UNREADABLE in message.splitlines() and "隔夜美股" in message
-    assert notify.AI_UNREADABLE in notify_card.card_html(card)
+    assert notify.AI_UNREADABLE["short"] in message.splitlines()
+    assert "隔夜美股" in message
+    assert notify.AI_UNREADABLE["short"] in notify_card.card_html(card)
 
 
 def test_a_long_text_cuts_the_reasons_from_the_last_pick_then_the_picks(db):
@@ -751,7 +1036,7 @@ def test_the_card_has_the_picks_levels_and_the_rule_line(db):
     assert "（規則名單 3 檔見今日名單頁）" in html
     assert 'class="stale"' not in html  # today's list
     assert notify.caption(card) == (
-        "<b>AI 名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
     )
     # Three picks, one with the note: the height adds each fixed part.
     base = notify_card.card_height(
@@ -768,7 +1053,10 @@ def test_an_empty_list_sends_its_reason(db):
     assert "今天 AI 沒有列股票：大盤偏空、信心不低" in notify.text(card).splitlines()
     html = notify_card.card_html(card)
     assert '<div class="reason">今天 AI 沒有列股票：大盤偏空、信心不低</div>' in html
-    assert notify.caption(card) == "<b>AI 名單 09/07（一）</b>・0 檔・AI 推論，未經驗證"
+    assert (
+        notify.caption(card)
+        == "<b>AI 持有名單 09/07（一）</b>・0 檔・AI 推論，未經驗證"
+    )
     p = notify_card
     without = notify.Content(
         MONDAY, dataclasses.replace(card.ai, empty=None), card.us, 3
@@ -786,7 +1074,7 @@ def test_a_rule_list_that_cannot_be_read_is_no_data(db, monkeypatch):
 
     monkeypatch.setattr(app.candidate_view, "candidate_list", broken)
     _reading(db)
-    card = notify.read(db, MONDAY)
+    _short, card = notify.read(db, MONDAY)
     assert card.rule_count is None
     assert notify.RULE_LIST_MISSING in notify.text(card).splitlines()
     assert card.ai.done and len(card.ai.picks) == 3

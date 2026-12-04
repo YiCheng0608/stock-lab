@@ -1,33 +1,40 @@
 """The daily Telegram message: ``python -m worker.cli notify`` (#728).
 
-Each trading day at 08:45 Taipei, serve runs ``notify --send``. It sends one message to the
-user's own chat: a picture card (#754, the user's choice) in pages of a phone screen's
-shape, as one album with the Bot API ``sendMediaGroup`` (#1178, #1 decision 7285234794;
-one page alone with ``sendPhoto``), and the text card of #742 with ``sendMessage`` when the
-pictures cannot be drawn or sent.
-Both come from one read of the database (``read`` gives a ``Content``), so the picture and
-the text have the same picks, levels and US lines, word for word:
+Each trading day at 08:45 Taipei, serve runs ``notify --send``. It sends two messages to
+the user's own chat, one for each AI list (#1232, #1223 決定 7386772231 Q12 A), in the
+order of ``KINDS``: the short list first, then the hold list. Each is a picture card (#754,
+the user's choice) in pages of a phone screen's shape, as one album with the Bot API
+``sendMediaGroup`` (#1178, #1 decision 7285234794; one page alone with ``sendPhoto``), and
+the text card of #742 with ``sendMessage`` when the pictures cannot be drawn or sent.
+Each message has its own first line, its own 4096 characters, its own cut and its own
+fallback; a list that cannot be read does not keep the other from going. The overnight
+US block is in the first message only, the rule list's line in the hold list's.
+All come from one read of the database (``read`` gives a ``Content`` for each message), so
+the picture and the text have the same picks, levels and US lines, word for word:
 
-- AI 名單 (#1146): ``app.ai_list.view`` for today, the champion of the current prompt
-  version (``GET /api/ai-list?date=D``): the title 「AI 名單 2026/11/27（五）開盤前 · AI
-  推論，未經驗證」, the model and the prompt version, 大盤 (stance, confidence, its first
-  reason), 族群 (the first five with their direction), then each pick in rank order: its
+- AI 名單 (#1146): ``app.ai_list.view(kind=)`` for today, the champion of the list
+  (``GET /api/ai-list?date=D&kind=short|hold``): the title 「AI 短線名單 2026/11/27（五）
+  開盤前 · AI 推論，未經驗證」 (「AI 持有名單 …」), the short list's line 「短線：預期 1～5
+  個交易日，波動大。AI 推論，未經驗證，不是下單指示」 under it (#1223 Q13 A), the model and
+  the prompt version (the short list with 「短線到期 MM/DD」), 大盤 (stance, confidence, its
+  first reason), 族群 (the first five with their direction), then each pick in rank order: its
   code and name with 判讀方式 and 把握, its levels (「進場 站上 233.00（不追 236.50）｜停損
   226.00｜目標 243.50／254.50｜RR 1.50」, a pullback's 「進場區 X～Y」) and its first reason.
   A pick whose levels failed a check reads 「價位未通過核對，未顯示」, one past its validity
   「價位已過有效期（…）」; one with a corporate action after the list date keeps its levels
   with 「（除權息，價位以 MM/DD 為基準）」. Today without a list of its own (failed,
-  rejected, no row): the line 「今天的 AI 名單沒有產出（<reason>）；以下是 MM/DD 的名單」
-  before the latest list before it (#1142 1/4 Q1-5 A). An empty list reads 「今天 AI 沒有列
-  股票：<reason>」. A reading that cannot be read or shaped (an exception in ``view`` or
-  ``ai_list``) is the line 「AI 名單無法讀取」 and a ``--- ai_list unreadable
-  error=<type>`` log line; the US block still goes. notify neither waits for the list nor
-  takes its lock. The pre-market reading ``premarket_v1`` is recorded only, not sent
+  rejected, no row): the line 「今天的 AI 短線名單沒有產出（<reason>）；以下是 MM/DD 的名單」
+  before the latest list of that kind before it (#1142 1/4 Q1-5 A); none at all is 「尚無
+  AI 短線名單」. An empty list reads 「今天 AI 沒有列股票：<reason>」. A reading that cannot
+  be read or shaped (an exception in ``view`` or ``ai_list``) is the line 「AI 短線名單無法
+  讀取」 and a ``--- ai_list unreadable kind=<kind> error=<type>`` log line; its message
+  (and the US block) still goes. notify neither waits for the lists nor takes their locks. The pre-market reading ``premarket_v1`` is recorded only, not sent
   (#1142 1/4 Q1-6 A).
-- 規則名單 (#1142 3/4 Q3-5 A): one line with the count of the background rule list of
-  D - 1 (``app.candidate_view.candidate_list``), 「（規則名單 N 檔見今日名單頁）」, or
+- 規則名單 (#1142 3/4 Q3-5 A), in the hold list's message: one line with the count of the
+  background rule list of D - 1 (``app.candidate_view.candidate_list``), 「（規則名單 N 檔見今日名單頁）」, or
   「（規則名單：無資料）」.
-- 隔夜美股: ``app.market_overview.foreign_indices`` for today, the four indexes of the today
+- 隔夜美股, in the first message: ``app.market_overview.foreign_indices`` for today, the
+  four indexes of the today
   page's line (``overnight_us``, #681), each up, down or flat in the Taiwan colours, with
   its freshness (美股休市, 非最新, 美股尚未更新), the close date and the source's name.
 
@@ -37,8 +44,8 @@ green down), each page at most 1080x2160 px (Telegram keeps it whole): the whole
 one page when it fits, else the overview first and the picks from page 2, each later page
 with the list's date, the mark and 「第 k／n 頁」. They are drawn to PNGs by the image's
 Chromium in a temporary directory that is removed afterwards, killed past their time
-limit. The caption is one line, 「AI 名單 11/27（五）・3 檔・AI 推論，未經驗證」, on the
-first photo only.
+limit. The caption is one line, 「AI 短線名單 11/27（五）・3 檔・AI 推論，未經驗證」, on
+the first photo only.
 
 The text: ``parse_mode=HTML`` for the bold title and pick names, the US indexes 🔴 up, 🟢
 down or ⚪ flat. The 4096 characters are counted with the tags; past them the picks'
@@ -55,16 +62,19 @@ a log line, an error or the output: the URL that holds it is built here and neve
 and every line is masked first.
 
 The record is the day's log ``<logs>/notify-YYYYMMDD.log`` (the target day; no table): a
-``===== start`` line, the text, the caption and the picture's size, one ``--- result
-status=…`` line and a ``===== end exit=N`` line. The result is ``sent mode=album
+``===== start`` line; for each message its text, caption and picture's size and one
+``--- sent kind=<kind> …`` or ``--- failed kind=<kind> …`` line; then one ``--- result
+status=…`` line and a ``===== end exit=N`` line. A message is ``sent mode=album
 pages=<n>`` (with Telegram's largest kept size of each photo, ``photos=<w>x<h>,…``),
 ``sent mode=photo`` for one page (``photo=<w>x<h>``), ``sent mode=text reason=<why>`` (the
 picture's ``render_failed:<reason>``, or ``album_failed:``/``photo_failed:<each attempt's
-reason>`` for a send refused with a 4xx or failing after its retry), ``not_configured``,
-``failed`` (the text failed too: its reasons, then ``photo=<why>``) or ``skipped`` with a
-reason. A run that finds ``status=sent`` of any mode in the day's log skips
-(``already_sent``), so
-a restarted scheduler never sends twice; the lock ``<data>/locks/notify.lock`` keeps two
+reason>`` for a send refused with a 4xx or failing after its retry), or ``failed`` (the
+text failed too: its reasons, then ``photo=<why>``). The result is ``sent
+kinds=<kind>,…`` when every message went, ``failed reason=<kind>:<reasons>,… sent=<kinds>``
+when one did not (exit 1), ``not_configured``, or ``skipped`` with a reason. A run that
+finds ``status=sent`` in the day's log skips (``already_sent``), and a run after a failed
+one sends only the messages without a ``--- sent kind=`` line of the day, so a restarted
+scheduler never sends a message twice; the lock ``<data>/locks/notify.lock`` keeps two
 runs apart and is no other job's. A scheduled run (``--trigger scheduler``) sends only
 between 08:45 and 13:30 Taipei and records ``skipped reason=too_late`` otherwise, whatever
 APScheduler does with a missed trigger. A network failure, a timeout, a 5xx or a 429 is
@@ -72,13 +82,21 @@ tried once more (``_post``), for the album, the photo and the text alike; anothe
 not (a 400
 ``can't parse entities`` is ``parse_error``). A failure is ``failed`` with exit 1, which the
 watchdog reports (``notify_failed``; ``notify_missing`` when the day has no end line;
-``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints the
-caption and the text and sends nothing; ``--image-out <path>`` draws the pictures there too
-(one page to the path; more as ``<stem>-1.png``… beside it, or ``card-1.png``… in a
-directory), with each page's size.
+``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints each
+message's caption and text (after a ``message kind=<kind>`` line when there are two) and
+sends nothing; ``--image-out <path>`` draws the pictures there too, each message's apart
+(#1232): ``<stem>-short.png`` and ``<stem>-hold.png`` beside the path for one page each,
+``<stem>-short-1.png``… for more, or ``card-short-1.png``… and ``card-hold-1.png``… in a
+directory; with each page's size.
+
+The time (``TIME_LIMIT_MINUTES``): the run's budget is shared by the messages in order,
+each with a deadline that leaves the messages after it ``MESSAGE_RESERVE_SECONDS`` (one
+drawing and one text attempt); an attempt, a retry's pause or a drawing that would end
+past the message's deadline is not started (``no_time``: no picture, or the attempt's
+reason).
 
 Not through ``worker.job`` (#728 decision 6881879639): the run only reads the database and
-sends one message, so it needs neither the memory threshold nor the git check, and it runs
+sends its messages, so it needs neither the memory threshold nor the git check, and it runs
 in maintenance mode too.
 
 Only the standard library at the top: serve imports the log reading here
@@ -131,6 +149,13 @@ RETRY_AFTER_MAX_SECONDS = 60.0
 # two text attempts of 20 s with the same pause: 30 + 45 + 60 + 45 + 20 + 60 + 20 = 280 s,
 # inside 5 minutes (one page: 30 s photo attempts instead, 250 s).
 TIME_LIMIT_MINUTES = 5.0
+# The two messages share those minutes (#1232): the run's budget leaves serve some
+# seconds, and each message's deadline leaves each later one a drawing
+# (CARD_SECONDS, notify_card.RENDER_TIMEOUT_SECONDS) and one text attempt.
+TIME_MARGIN_SECONDS = 20.0
+CARD_SECONDS = 30.0
+MESSAGE_RESERVE_SECONDS = CARD_SECONDS + TIMEOUT_SECONDS
+NO_TIME = "no_time"
 # Telegram's limit for one message's text.
 MAX_CHARS = 4096
 LOG_RETENTION_DAYS = 90
@@ -143,6 +168,7 @@ SKIPPED = "skipped"
 # the same day.
 DONE_RESULTS = (SENT, "skipped reason=non_trading_day")
 RESULT_LINE = re.compile(r"^--- result status=(\S+)(?: reason=(\S+))?")
+SENT_LINE = re.compile(r"^--- sent kind=(\S+)")
 TOKEN_SHAPE = re.compile(r"\d{3,}:[A-Za-z0-9_-]{20,}")
 WEEKDAYS = "一二三四五六日"
 # The today page's short names (frontend candidates.ts OVERNIGHT_US_LABELS).
@@ -155,14 +181,20 @@ INDENT = "　"
 MINUS = "−"
 US_MARKS = {"up": "🔴", "down": "🟢", "flat": "⚪"}
 PARSE_MODE = "HTML"
-# The AI list's words (#1146; app.ai_list, UI_COPY_SPEC §10 AI 名單).
-AI_LIST_TITLE = "AI 名單"
+# The two lists (#1232, #1223 Q12 A), in the order their messages go: the short list
+# first. The words (#1146; app.ai_list, UI_COPY_SPEC §10 AI 名單).
+SHORT = "short"
+HOLD = "hold"
+KINDS = (SHORT, HOLD)
+AI_LIST_TITLES = {SHORT: "AI 短線名單", HOLD: "AI 持有名單"}
 AI_LIST_MARK = "AI 推論，未經驗證"
-AI_LIST_MISSING = "尚無 AI 名單"
+# The short list's line under its title (app.ai_list.SHORT_NOTE, #1223 Q13 A).
+SHORT_NOTE = "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示"
+AI_LIST_MISSING = {kind: f"尚無 {title}" for kind, title in AI_LIST_TITLES.items()}
 LEVELS_FAILED = "價位未通過核對，未顯示"
-# The list could not be read or shaped (as #1042 review 7198038610, 1): the US block
-# still goes.
-AI_UNREADABLE = "AI 名單無法讀取"
+# The list could not be read or shaped (as #1042 review 7198038610, 1): its message (and
+# the US block) still goes.
+AI_UNREADABLE = {kind: f"{title}無法讀取" for kind, title in AI_LIST_TITLES.items()}
 AI_ERROR = "error"
 RULE_LIST_MISSING = "（規則名單：無資料）"
 AI_MAX_SECTORS = 5
@@ -191,6 +223,18 @@ def day_results(log_dir: Path, day: date) -> list[str]:
             status, reason = match.groups()
             results.append(f"{status} reason={reason}" if status == SKIPPED else status)
     return results
+
+
+def day_sent_kinds(log_dir: Path, day: date) -> set[str]:
+    """The lists whose message the day's log has as sent (``--- sent kind=``)."""
+
+    try:
+        text = log_path(log_dir, day).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return set()
+    return {
+        match.group(1) for line in text.splitlines() if (match := SENT_LINE.match(line))
+    }
 
 
 def day_done(log_dir: Path, day: date) -> bool:
@@ -318,12 +362,13 @@ class AiList:
 
     status: str  # done, missing, error
     session_date: date | None = None
+    kind: str = HOLD  # short, hold (#1232)
     # The day had no list of its own (failed, rejected, no row): the line before the
     # title, 「今天的 AI 名單沒有產出（呼叫逾時）；以下是 11/27 的名單」.
     failure: str | None = None
     line: str | None = None  # missing, error: the one line instead of the list
     error: str | None = None  # error: the exception's type, for the log
-    meta: str = ""  # 「模型 claude-sonnet-5-5・提示 ai_list_v1」
+    meta: str = ""  # 「模型 claude-sonnet-5-5・提示 ai_short_v1・短線到期 09/11」
     market: str | None = None  # 「中性（把握低）」
     market_reason: str | None = None
     sectors: str | None = None  # 「PCB 可能正向、金融 可能負向」
@@ -336,13 +381,25 @@ class AiList:
         return self.status == "done"
 
     @property
+    def name(self) -> str:
+        """「AI 短線名單」, 「AI 持有名單」."""
+
+        return AI_LIST_TITLES.get(self.kind, AI_LIST_TITLES[HOLD])
+
+    @property
+    def note(self) -> str | None:
+        """The short list's line under its title (#1223 Q13 A); None for the hold list."""
+
+        return SHORT_NOTE if self.kind == SHORT and self.done else None
+
+    @property
     def title(self) -> str:
-        """「AI 名單 2026/11/27（五）開盤前」 (raw)."""
+        """「AI 短線名單 2026/11/27（五）開盤前」 (raw)."""
 
         if self.session_date is None:
-            return AI_LIST_TITLE
+            return self.name
         day = self.session_date
-        return f"{AI_LIST_TITLE} {day:%Y/%m/%d}（{WEEKDAYS[day.weekday()]}）開盤前"
+        return f"{self.name} {day:%Y/%m/%d}（{WEEKDAYS[day.weekday()]}）開盤前"
 
 
 def _first(reasons: Any) -> str | None:
@@ -404,44 +461,55 @@ def _pick(pick: dict[str, Any], list_date: date) -> Pick:
     )
 
 
-def ai_list(reading: dict[str, Any] | None) -> AiList:
-    """The message's AI list from ``app.ai_list.view``. Never raises: a reading of
-    another shape is the one line 「AI 名單無法讀取」, and the US indexes still go
+def ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
+    """The message's KIND list from ``app.ai_list.view``. Never raises: a reading of
+    another shape is the one line 「AI 短線名單無法讀取」, and the message still goes
     (as #1042 review 7198038610, 1)."""
 
+    if kind not in AI_LIST_TITLES:
+        kind = HOLD
     try:
-        return _ai_list(reading)
+        return _ai_list(reading, kind)
     except Exception as exc:
-        return AiList(AI_ERROR, line=AI_UNREADABLE, error=type(exc).__name__)
+        return AiList(
+            AI_ERROR, kind=kind, line=AI_UNREADABLE[kind], error=type(exc).__name__
+        )
 
 
 def _failure(
-    failure: dict[str, Any] | None, shown: date | None, today: date
+    failure: dict[str, Any] | None, shown: date | None, today: date, kind: str = HOLD
 ) -> str | None:
     if not failure:
         return None
     day = date.fromisoformat(failure["session_date"])
     who = "今天" if day == today else f"{day:%m/%d} "
     why = failure.get("reason_text") or "其他原因"
-    head = f"{who}的 AI 名單沒有產出（{why}）"
+    head = f"{who}的 {AI_LIST_TITLES[kind]}沒有產出（{why}）"
     return f"{head}；以下是 {shown:%m/%d} 的名單" if shown else head
 
 
-def _ai_list(reading: dict[str, Any] | None) -> AiList:
+def _ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
     if reading is None:
-        return AiList("missing", line=AI_LIST_MISSING)
+        return AiList("missing", kind=kind, line=AI_LIST_MISSING[kind])
     status = reading.get("status")
     if status == AI_ERROR:
-        return AiList(AI_ERROR, line=AI_UNREADABLE, error=reading.get("error"))
+        return AiList(
+            AI_ERROR, kind=kind, line=AI_UNREADABLE[kind], error=reading.get("error")
+        )
     today = date.fromisoformat(reading["today"])
     if status != "done":
-        failure = _failure(reading.get("failure"), None, today)
+        failure = _failure(reading.get("failure"), None, today, kind)
         return AiList(
-            "missing", failure=failure, line=None if failure else AI_LIST_MISSING
+            "missing",
+            kind=kind,
+            failure=failure,
+            line=None if failure else AI_LIST_MISSING[kind],
         )
     session = date.fromisoformat(reading["session_date"])
     list_date = date.fromisoformat(reading["list_date"])
     meta = f"模型 {reading.get('llm_model') or '未記錄'}・提示 {reading.get('prompt_version')}"
+    if kind == SHORT and reading.get("horizon_text"):
+        meta += f"・{reading['horizon_text']}"
     market = reading.get("market") or {}
     stance = market.get("stance_text") or "—"
     confidence = market.get("confidence_text")
@@ -453,7 +521,8 @@ def _ai_list(reading: dict[str, Any] | None) -> AiList:
     return AiList(
         "done",
         session_date=session,
-        failure=_failure(reading.get("failure"), session, today),
+        kind=kind,
+        failure=_failure(reading.get("failure"), session, today, kind),
         meta=meta,
         market=f"{stance}（{confidence}）" if confidence else stance,
         market_reason=_first(market.get("reasons")),
@@ -486,7 +555,11 @@ def ai_list_lines(ai: AiList, shown: int, reasons: int) -> list[str]:
         if ai.line:
             lines.append(esc(ai.line))
         return lines
-    lines += [f"📋 {bold(esc(ai.title))} · {AI_LIST_MARK}", esc(ai.meta)]
+    lines.append(f"📋 {bold(esc(ai.title))} · {AI_LIST_MARK}")
+    if ai.note:
+        # The short list's second line (#1223 Q13 A).
+        lines.append(esc(ai.note))
+    lines.append(esc(ai.meta))
     market = f"{bold('大盤')} {esc(ai.market)}"
     if ai.market_reason:
         market += f"：{esc(ai.market_reason)}"
@@ -504,14 +577,17 @@ def ai_list_lines(ai: AiList, shown: int, reasons: int) -> list[str]:
 
 @dataclass(frozen=True)
 class Content:
-    """The day's message, read once (#754): the text and the card are drawn from it."""
+    """One of the day's messages, read once (#754): the text and the card are drawn
+    from it. US is the overnight block of the first message (None in the others);
+    SHOW_RULE puts the rule list's line in (the hold list's message, #1232)."""
 
     today: date
     ai: AiList
-    us: UsView
+    us: UsView | None
     # The background rule list of D - 1 (#1142 3/4 Q3-5 A): one line of its count;
     # None when it was not computed.
     rule_count: int | None = None
+    show_rule: bool = True
 
     @property
     def rule_line(self) -> str:
@@ -619,23 +695,58 @@ def length(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
-def content(
-    today: date,
-    reading: dict[str, Any] | None,
-    indexes: list[dict[str, Any]],
-    rule_listing: dict[str, Any] | None = None,
-) -> Content:
-    """The day's message from the API's shapes (``app.ai_list.view``,
-    ``foreign_indices``, ``candidate_list`` for the rule list's count)."""
-
+def _rule_count(rule_listing: dict[str, Any] | None) -> int | None:
     rule_count = None
     if rule_listing is not None and rule_listing.get("status") != "not_computed":
         count = rule_listing.get("candidate_count")
         rule_count = (
             count if isinstance(count, int) and not isinstance(count, bool) else 0
         )
+    return rule_count
+
+
+def content(
+    today: date,
+    reading: dict[str, Any] | None,
+    indexes: list[dict[str, Any]],
+    rule_listing: dict[str, Any] | None = None,
+    *,
+    kind: str = HOLD,
+    us: bool = True,
+    show_rule: bool = True,
+) -> Content:
+    """One message from the API's shapes (``app.ai_list.view`` of KIND,
+    ``foreign_indices`` when US, ``candidate_list`` for the rule list's count)."""
+
     return Content(
-        today=today, ai=ai_list(reading), us=us_view(indexes), rule_count=rule_count
+        today=today,
+        ai=ai_list(reading, kind),
+        us=us_view(indexes) if us else None,
+        rule_count=_rule_count(rule_listing),
+        show_rule=show_rule,
+    )
+
+
+def contents(
+    today: date,
+    readings: dict[str, dict[str, Any] | None],
+    indexes: list[dict[str, Any]],
+    rule_listing: dict[str, Any] | None = None,
+) -> tuple[Content, ...]:
+    """The day's messages in the order of KINDS (#1232): the US block in the first,
+    the rule list's line in the hold list's."""
+
+    return tuple(
+        content(
+            today,
+            readings.get(kind),
+            indexes,
+            rule_listing,
+            kind=kind,
+            us=index == 0,
+            show_rule=kind == HOLD,
+        )
+        for index, kind in enumerate(KINDS)
     )
 
 
@@ -645,7 +756,9 @@ def text(card: Content) -> str:
     with 「另 N 檔見今日名單頁」."""
 
     shown = reasons = len(card.ai.picks)
-    bottom = [card.rule_line, "", *us_lines(card.us)]
+    bottom = [card.rule_line] if card.show_rule else []
+    if card.us is not None:
+        bottom += ["", *us_lines(card.us)]
     while True:
         lines = ai_list_lines(card.ai, shown, reasons)
         message_text = "\n".join([*lines, *bottom])
@@ -658,13 +771,13 @@ def text(card: Content) -> str:
 
 
 def caption(card: Content) -> str:
-    """The photo's one line (Telegram HTML): 「AI 名單 11/27（五）・3 檔・AI 推論，未經驗證」."""
+    """The photo's one line (Telegram HTML): 「AI 短線名單 11/27（五）・3 檔・AI 推論，未經驗證」."""
 
     ai = card.ai
     day = ai.session_date or card.today
-    title = bold(f"{AI_LIST_TITLE} {day_label(day)}")
+    title = bold(f"{ai.name} {day_label(day)}")
     if not ai.done:
-        return f"{title}・{esc(ai.failure or ai.line or AI_LIST_MISSING)}"
+        return f"{title}・{esc(ai.failure or ai.line or AI_LIST_MISSING[ai.kind])}"
     parts = [title]
     if ai.session_date != card.today:
         parts.append(f"{ai.session_date:%m/%d} 的名單")
@@ -678,7 +791,8 @@ def compose(
     indexes: list[dict[str, Any]],
     rule_listing: dict[str, Any] | None = None,
 ) -> str:
-    """The text message of the API's shapes (``content`` then ``text``)."""
+    """The text message of the API's shapes (``content`` then ``text``): the hold
+    list's, with the US block."""
 
     return text(content(today, reading, indexes, rule_listing))
 
@@ -718,10 +832,11 @@ def previous_session(db, day: date) -> date:
     return cursor
 
 
-def read(db, today: date) -> Content:
-    """Today's message from the database (the AI list of today, or the list before it
-    with the reason today has none, the overnight US indexes and the count of the
-    rule list of D - 1), read once for the card and the text."""
+def read(db, today: date) -> tuple[Content, ...]:
+    """Today's messages from the database (each AI list of today, or the list of
+    that kind before it with the reason today has none, the overnight US indexes and
+    the count of the rule list of D - 1), read once for the cards and the texts. A
+    list that cannot be read is its message's one line; the others are read."""
 
     from app.ai_list import view as ai_list_view
     from app.candidate_view import candidate_list
@@ -734,19 +849,24 @@ def read(db, today: date) -> Content:
         db.rollback()
         listing = None
     indexes = foreign_indices(db, today.isoformat())
-    try:
-        reading = ai_list_view(db, session_date=today, today=today)
-    except Exception as exc:
-        # The US indexes go without it (as #1042 review 7198038610, 1).
-        db.rollback()
-        reading = {"status": AI_ERROR, "error": type(exc).__name__}
-    return content(today, reading, indexes, listing)
+    readings: dict[str, dict[str, Any] | None] = {}
+    for kind in KINDS:
+        try:
+            readings[kind] = ai_list_view(
+                db, session_date=today, today=today, kind=kind
+            )
+        except Exception as exc:
+            # The other list and the US indexes go without it (as #1042 review
+            # 7198038610, 1).
+            db.rollback()
+            readings[kind] = {"status": AI_ERROR, "error": type(exc).__name__}
+    return contents(today, readings, indexes, listing)
 
 
-def message(db, today: date) -> str:
-    """Today's text message from the database."""
+def messages(db, today: date) -> list[str]:
+    """Today's text messages from the database, in the order they go."""
 
-    return text(read(db, today))
+    return [text(card) for card in read(db, today)]
 
 
 # --- sending -------------------------------------------------------------------------
@@ -956,10 +1076,17 @@ def send(
     text: str,
     *,
     sleep: Callable[[float], None] | None = None,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """Send TEXT; a retryable failure (``_attempt``) is tried once more."""
 
-    return _retried(lambda: _attempt(token, chat_id, text), token, sleep)
+    return _retried(
+        lambda: _attempt(token, chat_id, text),
+        token,
+        sleep,
+        timeout=TIMEOUT_SECONDS,
+        deadline=deadline,
+    )
 
 
 def send_photo(
@@ -969,11 +1096,16 @@ def send_photo(
     caption_text: str,
     *,
     sleep: Callable[[float], None] | None = None,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """Send the PNG with its caption; retried as ``send`` is."""
 
     return _retried(
-        lambda: _attempt_photo(token, chat_id, photo, caption_text), token, sleep
+        lambda: _attempt_photo(token, chat_id, photo, caption_text),
+        token,
+        sleep,
+        timeout=PHOTO_TIMEOUT_SECONDS,
+        deadline=deadline,
     )
 
 
@@ -984,30 +1116,55 @@ def send_album(
     caption_text: str,
     *,
     sleep: Callable[[float], None] | None = None,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """Send the PNGs as one album with the caption on the first (#1178); retried as
     ``send`` is."""
 
     return _retried(
-        lambda: _attempt_album(token, chat_id, photos, caption_text), token, sleep
+        lambda: _attempt_album(token, chat_id, photos, caption_text),
+        token,
+        sleep,
+        timeout=album_timeout(len(photos)),
+        deadline=deadline,
     )
+
+
+def seconds() -> float:
+    """The run's clock for the deadlines (monotonic)."""
+
+    return time.monotonic()
 
 
 def _retried(
     call: Callable[[], tuple[bool, str, float | None]],
     token: str,
     sleep: Callable[[float], None] | None,
+    *,
+    timeout: float = 0.0,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
+    """CALL, once more after a retryable failure. With DEADLINE (``seconds``), an
+    attempt that could end past it (TIMEOUT) is not started, nor a retry's pause:
+    ``no_time`` is the reason then."""
+
     reasons = []
+    attempts = 0
+    wait: float | None = 0.0
     for attempt in range(1, ATTEMPTS + 1):
+        if deadline is not None and seconds() + (wait or 0.0) + timeout > deadline:
+            reasons.append(NO_TIME)
+            break
+        if wait:
+            (sleep or time.sleep)(wait)
+        attempts = attempt
         ok, detail, wait = call()
         if ok:
             return {"status": SENT, "attempts": attempt, "message_id": detail}
         reasons.append(mask(detail, token))
         if wait is None or attempt == ATTEMPTS:
             break
-        (sleep or time.sleep)(wait)
-    return {"status": FAILED, "attempts": len(reasons), "reasons": reasons}
+    return {"status": FAILED, "attempts": attempts, "reasons": reasons}
 
 
 # --- the command ---------------------------------------------------------------------
@@ -1039,8 +1196,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--image-out",
         help=(
-            "只配 --dry-run：把圖片卡片畫成 PNG（不送）；一頁寫到這個路徑，多頁寫成"
-            "旁邊的 <檔名>-1.png…，給目錄時寫成目錄裡的 card-1.png…"
+            "只配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；一頁寫成這個路徑旁邊的"
+            " <檔名>-short.png、<檔名>-hold.png，多頁寫成 <檔名>-short-1.png…；"
+            "給目錄時寫成目錄裡的 card-short-1.png…、card-hold-1.png…"
         ),
     )
 
@@ -1110,12 +1268,17 @@ def draw(card: Content) -> tuple[Any | None, str | None]:
     return drawn, None
 
 
-def image_paths(target: Path, count: int) -> list[Path]:
+def image_paths(target: Path, count: int, kind: str | None = None) -> list[Path]:
     """Where ``--image-out`` writes COUNT pages: a directory gets ``card-1.png``…; a file
-    path gets the one page, or ``<stem>-1<suffix>``… beside it."""
+    path gets the one page, or ``<stem>-1<suffix>``… beside it. KIND's pages
+    (#1232) are ``card-<kind>-1.png``… in a directory, ``<stem>-<kind><suffix>``
+    (and ``-1``…) beside a file path."""
 
     if target.is_dir():
-        return [target / f"card-{number}.png" for number in range(1, count + 1)]
+        stem = f"card-{kind}" if kind else "card"
+        return [target / f"{stem}-{number}.png" for number in range(1, count + 1)]
+    if kind:
+        target = target.with_name(f"{target.stem}-{kind}{target.suffix or '.png'}")
     if count == 1:
         return [target]
     suffix = target.suffix or ".png"
@@ -1133,11 +1296,24 @@ def dry_run(args: argparse.Namespace, out=None) -> int:
     today = _today(args)
     with _session() as db:
         trading = is_trading_day(db, today)
-        card = read(db, today)
+        cards = read(db, today)
     print(f"configured={'yes' if configured() else 'no'}", file=out)
     if not trading:
         print(f"non_trading_day={today.isoformat()}（排程這天不送）", file=out)
     code = 0
+    for card in cards:
+        code = max(code, _dry_card(args, card, len(cards) > 1, out))
+    return code
+
+
+def _dry_card(args: argparse.Namespace, card: Content, named: bool, out) -> int:
+    """One message of the dry run: ``message kind=<kind>`` when there are more (NAMED),
+    the pages with --image-out, the caption and the text."""
+
+    code = 0
+    kind = card.ai.kind if named else None
+    if kind:
+        print(f"message kind={kind}", file=out)
     if getattr(args, "image_out", None):
         drawn, why = draw(card)
         if drawn is None:
@@ -1145,7 +1321,7 @@ def dry_run(args: argparse.Namespace, out=None) -> int:
             code = 1
         else:
             count = len(drawn.pages)
-            paths = image_paths(Path(args.image_out), count)
+            paths = image_paths(Path(args.image_out), count, kind)
             for number, (page, path) in enumerate(zip(drawn.pages, paths), start=1):
                 path.write_bytes(page.png)
                 print(
@@ -1235,62 +1411,114 @@ class _Run:
             chat_id = private_chat_id(os.environ[CHAT_ENV])
             if chat_id is None:
                 return 1, f"status={FAILED} reason=chat_not_private"
-            card = read(db, self.today)
+            cards = read(db, self.today)
+        already_kinds = day_sent_kinds(self.log_dir, self.today)
+        start = seconds()
+        budget = TIME_LIMIT_MINUTES * 60 - TIME_MARGIN_SECONDS
+        sent: list[str] = []
+        failed: list[str] = []
+        for index, card in enumerate(cards):
+            kind = card.ai.kind
+            if kind in already_kinds:
+                # Sent by an earlier run of the day that failed on another message.
+                self.log(f"--- skipped kind={kind} reason=already_sent")
+                continue
+            later = len(cards) - index - 1
+            deadline = start + budget - later * MESSAGE_RESERVE_SECONDS
+            ok, summary, codes = self._send_card(card, chat_id, deadline)
+            self.log(f"--- {SENT if ok else FAILED} kind={kind} {summary}")
+            (sent if ok else failed).append(kind if ok else f"{kind}:{codes}")
+        if failed:
+            return 1, (
+                f"status={FAILED} reason={','.join(failed)}"
+                f" sent={','.join(sent) or 'none'}"
+            )
+        result = f"status={SENT} kinds={','.join(sent) or 'none'}"
+        skipped = [card.ai.kind for card in cards if card.ai.kind in already_kinds]
+        if skipped:
+            result += f" already={','.join(skipped)}"
+        return 0, result
+
+    def _send_card(
+        self, card: Content, chat_id: int, deadline: float
+    ) -> tuple[bool, str, str]:
+        """One message (the card, else the text) by DEADLINE: whether it went, the
+        summary for its log line and, when it did not, its reasons' codes."""
+
+        kind = card.ai.kind
         body, line = text(card), caption(card)
         if card.ai.status == AI_ERROR:
-            self.log(f"--- ai_list unreadable error={card.ai.error}")
+            self.log(f"--- ai_list unreadable kind={kind} error={card.ai.error}")
         self.log(
-            f"--- message chars={len(body)}\n{body}\n--- message end\n"
+            f"--- message kind={kind} chars={len(body)}\n{body}\n--- message end\n"
             f"--- caption {line}"
         )
-        # The card first (#754); the text when it cannot be drawn or sent.
-        drawn, why = draw(card)
+        # The card first (#754); the text when it cannot be drawn or sent. No card
+        # when its drawing and the text could not both end by the deadline.
+        if seconds() + MESSAGE_RESERVE_SECONDS > deadline:
+            drawn, why = None, NO_TIME
+        else:
+            drawn, why = draw(card)
         if drawn is None:
             fallback = f"render_failed:{why}"
         elif len(drawn.pages) == 1:
             page = drawn.pages[0]
             self.log(
-                f"--- card width={page.width} height={page.height}"
+                f"--- card kind={kind} width={page.width} height={page.height}"
                 f" bytes={len(page.png)} seconds={drawn.seconds}"
             )
-            photo = send_photo(self.token, chat_id, page.png, line)
+            photo = send_photo(
+                self.token, chat_id, page.png, line, deadline=deadline - TIMEOUT_SECONDS
+            )
             if photo["status"] == SENT:
-                return 0, (
-                    f"status={SENT} mode=photo attempts={photo['attempts']}"
-                    f" message_id={photo['message_id']}"
+                return (
+                    True,
+                    f"mode=photo attempts={photo['attempts']}"
+                    f" message_id={photo['message_id']}",
+                    "",
                 )
             fallback = f"photo_failed:{_codes(photo)}"
-            self.log(f"--- photo failed {' | '.join(photo['reasons'])}")
+            self.log(f"--- photo failed kind={kind} {' | '.join(photo['reasons'])}")
         else:
             # Pages (#1178): one album, the caption on the first photo.
             count = len(drawn.pages)
-            self.log(f"--- card pages={count} seconds={drawn.seconds}")
+            self.log(f"--- card kind={kind} pages={count} seconds={drawn.seconds}")
             for number, page in enumerate(drawn.pages, start=1):
                 self.log(
-                    f"--- card page={number}/{count} width={page.width}"
+                    f"--- card kind={kind} page={number}/{count} width={page.width}"
                     f" height={page.height} bytes={len(page.png)}"
                 )
             album = send_album(
-                self.token, chat_id, [page.png for page in drawn.pages], line
+                self.token,
+                chat_id,
+                [page.png for page in drawn.pages],
+                line,
+                deadline=deadline - TIMEOUT_SECONDS,
             )
             if album["status"] == SENT:
-                return 0, (
-                    f"status={SENT} mode=album pages={count}"
-                    f" attempts={album['attempts']} message_id={album['message_id']}"
+                return (
+                    True,
+                    f"mode=album pages={count} attempts={album['attempts']}"
+                    f" message_id={album['message_id']}",
+                    "",
                 )
             fallback = f"album_failed:{_codes(album)}"
-            self.log(f"--- album failed {' | '.join(album['reasons'])}")
-        outcome = send(self.token, chat_id, body)
+            self.log(f"--- album failed kind={kind} {' | '.join(album['reasons'])}")
+        outcome = send(self.token, chat_id, body, deadline=deadline)
         if outcome["status"] == SENT:
-            return 0, (
-                f"status={SENT} mode=text reason={fallback}"
-                f" attempts={outcome['attempts']} message_id={outcome['message_id']}"
+            return (
+                True,
+                f"mode=text reason={fallback} attempts={outcome['attempts']}"
+                f" message_id={outcome['message_id']}",
+                "",
             )
         detail = " | ".join(outcome["reasons"])
+        codes = _codes(outcome)
         return (
-            1,
-            f"status={FAILED} reason={_codes(outcome)}"
-            f" attempts={outcome['attempts']} photo={fallback} detail={detail}",
+            False,
+            f"reason={codes} attempts={outcome['attempts']} photo={fallback}"
+            f" detail={detail}",
+            codes,
         )
 
     def _remove_old_logs(self) -> None:

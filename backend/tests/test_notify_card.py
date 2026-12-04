@@ -127,6 +127,17 @@ def _view(picks=None, session="2026-09-07", failure=None, status="done"):
     }
 
 
+def _short_view():
+    """A short list (#1232): 5 picks, its horizon."""
+
+    return {
+        **_view(TEN[:5]),
+        "prompt_version": "ai_short_v1",
+        "horizon_end": "2026-09-11",
+        "horizon_text": "短線到期 09/11",
+    }
+
+
 def _card(view=None, indexes=US, rules=RULES):
     return notify.content(MONDAY, _view() if view is None else view, indexes, rules)
 
@@ -156,7 +167,7 @@ def test_the_card_shows_the_texts_picks_in_its_words():
     page = Page(html)
     page_text = "".join(page.text)
     for word in (
-        "AI 名單",
+        "AI 持有名單",
         "AI 推論，未經驗證",
         "（規則名單 3 檔見今日名單頁）",
         "來源 FinMind",
@@ -218,18 +229,18 @@ def test_the_data_texts_are_escaped_on_the_card():
 
 def test_the_caption_says_the_date_count_and_mark():
     assert notify.caption(_card()) == (
-        "<b>AI 名單 09/07（一）</b>・2 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/07（一）</b>・2 檔・AI 推論，未經驗證"
     )
     before = _card(_view(session="2026-09-04", failure=FAILURE))
     assert notify.caption(before) == (
-        "<b>AI 名單 09/04（五）</b>・09/04 的名單・2 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/04（五）</b>・09/04 的名單・2 檔・AI 推論，未經驗證"
     )
     none = _card(_view(status="missing", failure=FAILURE))
     assert notify.caption(none) == (
-        "<b>AI 名單 09/07（一）</b>・今天的 AI 名單沒有產出（呼叫逾時）"
+        "<b>AI 持有名單 09/07（一）</b>・今天的 AI 持有名單沒有產出（呼叫逾時）"
     )
     assert notify.caption(_card(_view(status="missing"))) == (
-        f"<b>AI 名單 09/07（一）</b>・{notify.AI_LIST_MISSING}"
+        f"<b>AI 持有名單 09/07（一）</b>・{notify.AI_LIST_MISSING['hold']}"
     )
     # No count on a list that is not there (not 「0 檔」).
     assert 'class="count"' not in notify_card.card_html(none)
@@ -242,7 +253,7 @@ def test_the_cards_height_follows_its_blocks():
         2 * p.PAD
         + p.HEAD_TITLE_H
         + p.HEAD_LINE_H
-        + p.HEAD_LINE_H  # 尚無 AI 名單
+        + p.HEAD_LINE_H  # 尚無 AI 持有名單
         + p.GAP
         + p.MORE_H  # the rule list's line
         + p.GAP
@@ -367,7 +378,7 @@ def test_the_card_is_paged_to_a_phone_screen_without_splitting_a_pick(case, coun
         day = notify.day_label(card.ai.session_date)
         for number, page_text in enumerate(texts[1:], start=2):
             assert page_text.startswith(
-                f"AI 名單 {day}{notify.AI_LIST_MARK}第 {number}／{count} 頁"
+                f"AI 持有名單 {day}{notify.AI_LIST_MARK}第 {number}／{count} 頁"
             )
     # Each pick whole on one page (its head, both levels lines, its note and its
     # reason together), in rank order.
@@ -733,7 +744,9 @@ RUNNER_RENDER_TIMEOUT_SECONDS = 120.0
 @pytest.mark.skipif(
     BROWSER is None, reason="no Chromium (the image has it: docker job)"
 )
-@pytest.mark.parametrize("case", ["two", "ten", "full", "failed", "missing"])
+@pytest.mark.parametrize(
+    "case", ["two", "ten", "full", "failed", "missing", "short", "hold-second"]
+)
 def test_the_images_chromium_draws_the_card(private_temp, monkeypatch, case):
     """AC-2 (#754), AC-3 (#1178): the real drawing, in the backend image, of each page.
     Each window is drawn EXTRA px taller than its page's height: below that height there
@@ -749,10 +762,23 @@ def test_the_images_chromium_draws_the_card(private_temp, monkeypatch, case):
         "full": _view(FULL, session="2026-09-04", failure=FAILURE),
         "failed": _view([_pick(1)], session="2026-09-04", failure=FAILURE),
         "missing": _view(status="missing", failure=FAILURE),
+        "short": _short_view(),
+        "hold-second": _view(TEN[:5]),
     }[case]
-    card = _card(view, CARD_US)
+    # #1232 (review 7395347741 建議 2): the short list's card, the first message, has
+    # its line under the title and no rule line; the hold list's, the second, no US.
+    card = {
+        "short": lambda: notify.content(
+            MONDAY, view, CARD_US, RULES, kind="short", show_rule=False
+        ),
+        "hold-second": lambda: notify.content(MONDAY, view, CARD_US, RULES, us=False),
+    }.get(case, lambda: _card(view, CARD_US))()
     laid_out = notify_card.pages(card)
-    assert len(laid_out) == {"two": 1, "ten": 3, "full": 3}.get(case, 1)
+    assert len(laid_out) == {"two": 1, "ten": 3, "full": 3, "short": 2}.get(case, 1)
+    html = laid_out[0].html
+    assert ('class="shortnote"' in html) == (case == "short")
+    assert ('<section class="us">' in html) == (case != "hold-second")
+    assert ("規則名單" in _page_text(html)) == (case != "short")
     extra = 40
     limit = notify_card.PAGE_HEIGHT
     monkeypatch.setattr(notify_card, "PAGE_HEIGHT", limit + extra)
@@ -777,7 +803,10 @@ def test_the_images_chromium_draws_the_card(private_temp, monkeypatch, case):
         _width, channels, rows = _pixels(png.png)
         assert all(_blank(row, channels) for row in rows[height * scale :])
         edge = (height - notify_card.PAD) * scale
-        assert not all(_blank(row, channels) for row in rows[edge - 4 : edge])
+        # The last block's bottom: a section's border, or the rule line's text (no
+        # border: the second message ends with it, #1232) within its own height.
+        band = notify_card.MORE_H * scale if case == "hold-second" else 4
+        assert not all(_blank(row, channels) for row in rows[edge - band : edge])
         assert all(_blank(row, channels) for row in rows[edge + 2 : height * scale])
     assert os.listdir(private_temp) == []
 
