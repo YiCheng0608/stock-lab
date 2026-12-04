@@ -89,6 +89,14 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "lease_liabilities_noncurrent": "FLOAT",
         "net_income_ytd": "FLOAT",
         "net_income_parent_ytd": "FLOAT",
+        # 0056: operating expense lines, depreciation and amortisation (#1257).
+        "rd_expense_ytd": "FLOAT",
+        "selling_expense_ytd": "FLOAT",
+        "admin_expense_ytd": "FLOAT",
+        "ecl_operating_ytd": "FLOAT",
+        "operating_expense_ytd": "FLOAT",
+        "depreciation_ytd": "FLOAT",
+        "amortisation_ytd": "FLOAT",
     },
     "signals": {
         "earliest_execution_date": "DATE",
@@ -1077,6 +1085,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0055_ai_list_kind', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0056 only adds seven quarterly_statements columns (#1257), added above with
+    # the other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0056_quarterly_statement_expenses', CURRENT_TIMESTAMP)"
         )
     )
 

@@ -871,7 +871,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 短期投資與負債沒有彙總頁，所以下市股只能用內部檢查。
   - **可得日**：和上面的科目同一份季報，可得日同 EPS 的法定期限。
   - **解析耗時**：同時讀上表與原 15 科，2024Q2 是 111～134 秒，只讀原 15 科是 107～110 秒，記憶體 98 MB。
-- **研發、營業費用分項、折舊與攤銷**（[#1253](https://github.com/YiCheng0608/stock-lab/issues/1253)）：同一份整包、同一份成員再加選的科目，**只回補進研究 DB**（[決定 7403987858](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403987858)）；欄名與寫入規則留給寫入單。以下是 2026-12-04 讀研究 volume 已存整包的實測（2014Q2、2019Q2、2024Q2 算涵蓋，2013Q2、2017Q4、2018Q2 另看名稱；[回報 7403938852](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403938852)）。
+- **研發、營業費用分項、折舊與攤銷**（[#1253](https://github.com/YiCheng0608/stock-lab/issues/1253)）：同一份整包、同一份成員再加選的科目，**只回補進研究 DB**（[決定 7403987858](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403987858)）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」（[#1257](https://github.com/YiCheng0608/stock-lab/issues/1257)）。以下是 2026-12-04 讀研究 volume 已存整包的實測（2014Q2、2019Q2、2024Q2 算涵蓋，2013Q2、2017Q4、2018Q2 另看名稱；[回報 7403938852](https://github.com/YiCheng0608/stock-lab/issues/1253#issuecomment-7403938852)）。
 
   | 科目 | context | 2013Q1～2017Q4 | 2018Q1 起 | 不適用的格式 |
   | --- | --- | --- | --- | --- |
@@ -920,6 +920,13 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 淨利對 `t163sb04`：有數字的 91,094 列，同 91,087、不同 0、比不到 7（其中 3 列是讀不了的成員）、母公司淨利標成前手權益而不比 3（見下面「寫入前的核對」）。
       - 缺值：2014Q2、2019Q2、2024Q2 三季各組的缺值家數與分母，和上面 #1135 的實測逐格相同。`net_income_ytd` 0 缺；`net_income_parent_ytd` 只缺那 3 列（2014Q3 的 3531、2016Q4 的 3530、2017Q1 的 9925）。
       - 內部檢查（不含銀行、金控、保險，NULL 當 0）：每季借款、票券、一年內到期、公司債、長期借款、租賃加總超過負債總額的 0 家，短期投資 7 欄加總超過流動資產的 0 家（各 97,561 列）。
+  - **研發、營業費用分項、折舊與攤銷的 7 欄**（0056，[#1257](https://github.com/YiCheng0608/stock-lab/issues/1257)；科目、名稱、口徑的斷點與實測見上面「研發、營業費用分項、折舊與攤銷」那一點）：
+    - 1/1 起累計：`rd_expense_ytd`（研究發展費用）、`selling_expense_ytd`（推銷費用）、`admin_expense_ytd`（管理費用）、`ecl_operating_ytd`（營業費用內的預期信用減損損失（利益））、`operating_expense_ytd`（營業費用合計）、`depreciation_ytd`、`amortisation_ytd`（現金流量表的折舊、攤銷調整項）。
+    - 每欄取候選名稱裡第一個有值的（0 也算有值），2013～2017 名稱在前、2018 起名稱其次、「其他」格式的別名最後；#1253 抽的 6 季沒有一份成員同一欄兩個名稱都有。
+    - **前綴條件**（程式的 `TAXONOMIES`）：預期信用減損的 element 只收 `ifrs-full` 的 fact，2013～2017 的 `DepreciationExpense`、`AmortizationExpense` 只收 `tifrs-scf` 的；其他 taxonomy 的同名 fact 不讀，也就不會和它衝突、讓整份成員讀不到。`.xml` 看 namespace（`xbrl.ifrs.org`、`xbrl.iasb.org` 是 `ifrs-full`，路徑含 `/tifrs/scf/` 是 `tifrs-scf`），inline 看 `name` 的前綴（`ifrs-full`、`ifrs`；`tifrs-SCF`、`tifrs-SCF-*`，不分大小寫）。其他欄不設條件。
+    - 銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd` 的研發、推銷、管理、預期信用減損存 NULL、列在 `not_applicable`；營業費用合計只有證券列在 `not_applicable`；折舊、攤銷全部格式都取。
+    - 只報營業費用合計的公司，分項照存 NULL，不從合計推算；預期信用減損 2013～2017 是 NULL（IAS 39 沒有這一行）；折舊照申報值，2019 起含使用權資產，不拆。分項加總不等於合計不擋寫入。
+    - 0056 之前寫入的列，這 7 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
   - **缺值**：沒申報的科目與格式本來就沒有的科目都存 NULL，不補零；後者列在 `not_applicable`（上表最後一欄，依產業碼：銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd`）。附註 taxonomy（命名空間或 inline 前綴含 `notes`）的 fact 不取。每個 element 只讀它那一欄用的 context（資產負債表是季底時點、其餘是 YTD）。另一種 context 的 fact 不解析：2013Q1 有 117 家把現金政策的附註文字標成 YTD 的 `CashAndCashEquivalents`。成員裡沒有季底 context（非曆年制）的公司不寫。金融業在資料層不排除。
@@ -928,7 +935,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 沒有上述列的 `delisted`、`transferred` 標的（含轉板前的舊標的），照 `xbrl-apply` 的窗口：季底起 670 天內有日線（`target_rule=bar_window`）。
     - 其他不寫：沒有上述列的 active（例如存託憑證、研究 DB 副本之後才申報的公司），計 `no_identity_row`；研究 DB 沒有的興櫃、公開發行公司計 `not_in_db`。
   - **寫入前的核對**：每季兩項，任一項有一家不同、一家都沒比到，或比不到的（沒有成員、讀不了、沒有 EPS）超過核對家數的 1%，那一季就不寫，命令停下（`failed`）。容差 1 千元。整包 EPS 和下面那些列不同的（`eps_different`）超過核對家數的 1% 也停：代號重用一季只有零星幾家，多了表示來源出錯。
-    - 損益表：上一點那些列，整包 EPS 相同的公司。`t163sb04` 列核對 `gross_profit_ytd`、`operating_income_ytd` 對 `data_json` 的「營業毛利（毛損）淨額」「營業利益（損失）」，`net_income_ytd` 對「本期淨利（淨損）」（沒有數字時依序取「本期稅後淨利（淨損）」「繼續營業單位本期純益（純損）」），`net_income_parent_ytd` 對「淨利（淨損）歸屬於母公司業主」或「淨利（損）歸屬於母公司業主」（#1140）；快照列沒有毛利與淨利，只核對營業利益對「營業利益」，格式沒有營業利益的（銀行、金控）不比。那欄空白、`--` 或沒有這欄的不比；有值而整包沒有算不同。例外是母公司淨利：`t163sb04` 只有個體報表那一欄是 `--`，所以合併報表（`cr`）的成員遇到那欄空白或 `--` 算不同（沒有這欄的頁面仍然不比）。計數依來源分開記在 `income_by_source`。
+    - 損益表：上一點那些列，整包 EPS 相同的公司。`t163sb04` 列核對 `gross_profit_ytd`、`operating_income_ytd` 對 `data_json` 的「營業毛利（毛損）淨額」「營業利益（損失）」，`net_income_ytd` 對「本期淨利（淨損）」（沒有數字時依序取「本期稅後淨利（淨損）」「繼續營業單位本期純益（純損）」），`net_income_parent_ytd` 對「淨利（淨損）歸屬於母公司業主」或「淨利（損）歸屬於母公司業主」（#1140），`operating_expense_ytd` 對「營業費用」（#1257；證券、「其他」格式的頁面沒有這欄，不比）；快照列沒有毛利與淨利，只核對營業利益對「營業利益」，格式沒有營業利益的（銀行、金控）不比。那欄空白、`--` 或沒有這欄的不比；有值而整包沒有算不同。例外是母公司淨利：`t163sb04` 只有個體報表那一欄是 `--`，所以合併報表（`cr`）的成員遇到那欄空白或 `--` 算不同（沒有這欄的頁面仍然不比）。計數依來源分開記在 `income_by_source`。
       - **母公司淨利標成前手權益**（[決定 7370861043](https://github.com/YiCheng0608/stock-lab/issues/1140#issuecomment-7370861043)）：合併報表的成員沒有 `ProfitLossAttributableToOwnersOfParent`、頁面母公司欄是空白或 `--`、頁面「淨利（淨損）歸屬於共同控制下前手權益」（或「淨利（損）…」）有數字，三個都成立時，母公司淨利不比，計 `income_parent_former_owner`，`parent_former_owner_rows` 逐列記代號與頁面的本期淨利、母公司、前手權益三格（每季最多 200 列）。`net_income_parent_ytd` 存 NULL，不拿前手權益頂替：別家的前手權益是真的另一份（上面「合併報表的母公司＋非控制權益」那 11 家）。例子是 3531 的 2014Q3：整包把母公司那一份 29,368 千元標成 `ProfitLossAttributableToFormerOwnerOfBusinessCombinationUnderCommonControl`，頁面跟著放在前手權益那欄；2013Q1～2026Q3 只有這家與 2016Q4 的 3530、2017Q1 的 9925 三列。任一條件不成立照上一點比。
     - 資產負債表：該季一個市場的 `t163sb05`（上市、上櫃逐季輪流：`(年×4＋季)` 為偶數是上市），頁上每家的 `total_assets`、`equity_total` 對「資產總額／總計／合計」「權益總額／總計／合計」。
   - **命令**（[CLI](ops/CLI.md#現有-worker-cli)）：

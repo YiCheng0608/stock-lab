@@ -66,12 +66,28 @@ DEBT_FIELDS = [
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
 ]
+# #1257's lines: by function (none for a bank, holding, insurer or securities firm),
+# the total (none for a securities firm), depreciation and amortisation (every format).
+BY_FUNCTION = [
+    "rd_expense_ytd",
+    "selling_expense_ytd",
+    "admin_expense_ytd",
+    "ecl_operating_ytd",
+]
+EXPENSE_FIELDS = [
+    *BY_FUNCTION,
+    "operating_expense_ytd",
+    "depreciation_ytd",
+    "amortisation_ytd",
+]
+ECL = "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9"
 
 NS = {
     "ifrs": "http://xbrl.iasb.org/taxonomy/2010-04-30/ifrs",
     "ifrs-full": "http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-full",
     "tifrs-bsci-ci": "http://www.xbrl.org/tifrs/bsci/ci/2014-03-31",
     "tifrs-SCF": "http://www.xbrl.org/tifrs/scf/2014-03-31",
+    "tifrs-bsci-basi": "http://www.xbrl.org/tifrs/bsci/basi/2014-03-31",
     "tifrs-notes": "http://www.xbrl.org/tifrs/notes/2014-03-31",
 }
 
@@ -291,6 +307,15 @@ def test_the_xml_fixture_reads_the_2013_names_in_thousands():
         **{name: None for name in DEBT_FIELDS},
         "net_income_ytd": -8572.0,
         "net_income_parent_ytd": -8572.0,
+        # #1257: 2013–2017's names (tifrs-bsci-ci, ifrs, tifrs-SCF); 3671 has no
+        # selling line, and IAS 39 no impairment line.  668 + 2,403 = 3,071.
+        "rd_expense_ytd": 668.0,
+        "selling_expense_ytd": None,
+        "admin_expense_ytd": 2403.0,
+        "ecl_operating_ytd": None,
+        "operating_expense_ytd": 3071.0,
+        "depreciation_ytd": 83.0,
+        "amortisation_ytd": 1341.0,
     }
     assert statement.elements["equity_parent"] == [
         "EquityAttributableToOwnersOfParent",
@@ -304,6 +329,12 @@ def test_the_xml_fixture_reads_the_2013_names_in_thousands():
         "ProfitLossAttributableToOwnersOfParent",
         "From20140101To20140630",
     ]
+    assert statement.elements["rd_expense_ytd"] == [
+        "ResearchAndDevelopmentExpenses",
+        "From20140101To20140630",
+    ]
+    assert statement.elements["depreciation_ytd"][0] == "DepreciationExpense"
+    assert statement.elements["amortisation_ytd"][0] == "AmortizationExpense"
     assert statement.not_applicable == []
     assert statement.eps == qx.parse_eps(data, Q)[0]
 
@@ -347,6 +378,21 @@ def test_the_inline_fixture_reads_the_2018_names_and_an_individual_equity():
         "From20240101To20240930",
     ]
     assert statement.values["short_term_borrowings"] is None
+    # #1257: the 2018 names (ifrs-full), the year to date; an impairment filed as 0
+    # is 0, not missing.  182,928 + 52,491 + 2,032 + 0 = 237,451.
+    assert {name: statement.thousands(name) for name in EXPENSE_FIELDS} == {
+        "rd_expense_ytd": 2032.0,
+        "selling_expense_ytd": 182928.0,
+        "admin_expense_ytd": 52491.0,
+        "ecl_operating_ytd": 0.0,
+        "operating_expense_ytd": 237451.0,
+        "depreciation_ytd": 20085.0,
+        "amortisation_ytd": 1042.0,
+    }
+    assert statement.elements["ecl_operating_ytd"] == [ECL, "From20240101To20240930"]
+    assert statement.elements["depreciation_ytd"][0] == (
+        "AdjustmentsForDepreciationExpense"
+    )
 
 
 def test_a_consolidated_report_without_the_parent_line_stays_empty():
@@ -522,6 +568,7 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "operating_income_ytd",
                         "receivables",
                         *DEBT_FIELDS,
+                        *BY_FUNCTION,
                     ]
                 )
             ],
@@ -538,6 +585,7 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "operating_income_ytd",
                         "receivables",
                         *DEBT_FIELDS,
+                        *BY_FUNCTION,
                     ]
                 )
             ],
@@ -553,11 +601,22 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "inventories",
                         "receivables",
                         *DEBT_FIELDS,
+                        *BY_FUNCTION,
                     ]
                 )
             ],
         ),
-        ("bd", ["gross_profit_ytd", "inventories"]),
+        (
+            "bd",
+            sorted(
+                [
+                    "gross_profit_ytd",
+                    "inventories",
+                    "operating_expense_ytd",
+                    *BY_FUNCTION,
+                ]
+            ),
+        ),
     ],
 )
 def test_a_financial_format_marks_its_missing_lines_not_applicable(
@@ -862,6 +921,7 @@ def test_active_delisted_and_transferred_instruments_get_the_quarter(factory, tm
         **{name: 2 for name in DEBT_FIELDS},
         "net_income_ytd": 2,
         "net_income_parent_ytd": 2,
+        **{name: 2 for name in EXPENSE_FIELDS},
     }
     assert quarter["groups"]["active"]["applicable"]["inventories"] == 2
     assert quarter["groups"]["active"]["rules"] == {"t163sb04_eps": 2}
@@ -1185,7 +1245,14 @@ def test_a_financial_company_s_not_applicable_lines_are_null(factory, tmp_path):
     assert "current_assets" not in delisted["applicable"]
     assert "short_term_borrowings" not in delisted["applicable"]
     # The member files no net income (every format has the line: missing).
-    assert delisted["missing"] == {"net_income_ytd": 1, "net_income_parent_ytd": 1}
+    assert delisted["missing"] == {
+        "net_income_ytd": 1,
+        "net_income_parent_ytd": 1,
+        "operating_expense_ytd": 1,
+        "depreciation_ytd": 1,
+        "amortisation_ytd": 1,
+    }
+    assert "rd_expense_ytd" not in delisted["applicable"]
     with factory() as db:
         bank = written(db)[("TWSE", "2837")]
         assert bank.current_assets is None and bank.gross_profit_ytd is None
@@ -1333,6 +1400,11 @@ def test_the_fixtures_apply_end_to_end(factory, tmp_path):
         assert new.equity_parent == 1977633.0 and new.capex_ytd == -72968.0
         assert new.data_json["elements"]["equity_parent"] == ["Equity", "AsOf20240930"]
         assert new.data_json["report_kind"] == "ir"
+        # #1257's columns from either format.
+        assert old.rd_expense_ytd == 668.0 and old.depreciation_ytd == 83.0
+        assert old.ecl_operating_ytd is None
+        assert new.operating_expense_ytd == 237451.0 and new.ecl_operating_ytd == 0.0
+        assert new.amortisation_ytd == 1042.0
 
 
 def test_insurers_use_the_ifrs17_format_from_2026():
@@ -1907,6 +1979,195 @@ def test_the_new_lines_are_written_and_a_rerun_keeps_them(factory, tmp_path):
         assert bank.net_income_parent_ytd == 7000.0
     again = apply(factory, tmp_path)
     assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 2
+
+
+# --- #1257: operating expenses, depreciation and amortisation --------------------------------
+
+
+@pytest.mark.parametrize(
+    "where, taxonomy",
+    [
+        ("ifrs-full", qs.IFRS_FULL),
+        ("ifrs", qs.IFRS_FULL),
+        ("http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-full", qs.IFRS_FULL),
+        ("http://xbrl.iasb.org/taxonomy/2010-04-30/ifrs", qs.IFRS_FULL),
+        ("tifrs-SCF", qs.TIFRS_SCF),
+        ("tifrs-SCF-ci", qs.TIFRS_SCF),
+        ("http://www.xbrl.org/tifrs/scf/2014-03-31", qs.TIFRS_SCF),
+        ("http://www.xbrl.org/tifrs/scf/ci/2014-03-31", qs.TIFRS_SCF),
+        ("tifrs-bsci-ci", None),
+        ("tifrs-bsci-basi", None),
+        ("http://www.xbrl.org/tifrs/bsci/ci/2014-03-31", None),
+        ("http://www.xbrl.org/tifrs/bsci/basi/2014-03-31", None),
+        ("tifrs-notes", None),
+        ("", None),
+    ],
+)
+def test_the_taxonomy_of_a_prefix_or_namespace(where, taxonomy):
+    assert qs.taxonomy_of(where) == taxonomy
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        (
+            ("tifrs-bsci-ci:ResearchAndDevelopmentExpenses", "Y", "1000"),
+            ("tifrs-bsci-ci:SellingExpenses", "Y", "2000"),
+            ("ifrs:AdministrativeExpense", "Y", "3000"),
+            ("tifrs-bsci-ci:OperatingExpenses", "Y", "6000"),
+            ("tifrs-SCF:DepreciationExpense", "Y", "7000"),
+            ("tifrs-SCF:AmortizationExpense", "Y", "8000"),
+        ),
+        (
+            ("ifrs-full:ResearchAndDevelopmentExpense", "Y", "1000"),
+            ("ifrs-full:SellingExpense", "Y", "2000"),
+            ("ifrs-full:AdministrativeExpense", "Y", "3000"),
+            ("ifrs-full:OperatingExpense", "Y", "6000"),
+            ("ifrs-full:AdjustmentsForDepreciationExpense", "Y", "7000"),
+            ("ifrs-full:AdjustmentsForAmortisationExpense", "Y", "8000"),
+        ),
+        # The 其他 format's names (tifrs-bsci-mim, written here with ci's namespace).
+        (
+            ("tifrs-bsci-ci:ResearchDevelopmentExpense", "Y", "1000"),
+            ("tifrs-bsci-ci:SellingExpenses", "Y", "2000"),
+            ("tifrs-bsci-ci:GeneralAndAdministrativeExpenses", "Y", "3000"),
+            ("tifrs-bsci-ci:OperatingExpenses", "Y", "6000"),
+            ("tifrs-SCF:DepreciationExpense", "Y", "7000"),
+            ("tifrs-SCF:AmortizationExpense", "Y", "8000"),
+        ),
+    ],
+    ids=["2013-2017", "2018", "other-format"],
+)
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_both_sets_of_expense_names_are_read(facts, inline):
+    if inline:
+        data = statement_inline(
+            [(name, context, f'scale="0"|{text}') for name, context, text in facts]
+        )
+    else:
+        data = statement_xml(list(facts))
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert {name: statement.thousands(name) for name in EXPENSE_FIELDS} == {
+        "rd_expense_ytd": 1.0,
+        "selling_expense_ytd": 2.0,
+        "admin_expense_ytd": 3.0,
+        "ecl_operating_ytd": None,
+        "operating_expense_ytd": 6.0,
+        "depreciation_ytd": 7.0,
+        "amortisation_ytd": 8.0,
+    }
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_the_impairment_is_the_ifrs_full_line_not_tifrs_s_same_name(inline):
+    """tifrs-bsci-ci has a line of the same local name outside operating expenses
+    (#1253: 2024Q2 46 companies); before #1257 the two made the member unreadable."""
+
+    facts = [
+        ("ifrs-full:Assets", "I", "10000"),
+        (f"ifrs-full:{ECL}", "Y", "5000"),
+        (f"tifrs-bsci-ci:{ECL}", "Y", "9000"),
+        ("ifrs-full:OperatingExpense", "Y", "60000"),
+    ]
+    if inline:
+        data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+    else:
+        data = statement_xml(facts)
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.thousands("ecl_operating_ytd") == 5.0
+    assert statement.elements["ecl_operating_ytd"][0] == ECL
+    # The rest of the member is read.
+    assert statement.thousands("total_assets") == 10.0
+    assert statement.thousands("operating_expense_ytd") == 60.0
+    # Only tifrs's line: none in operating expenses (2024Q2: 7 companies).
+    only_tifrs = statement_xml([(f"tifrs-bsci-ci:{ECL}", "Y", "9000")])
+    statement = qs.parse_statement(only_tifrs, Q, industry="ci", kind="cr")
+    assert statement.values["ecl_operating_ytd"] is None
+    assert "ecl_operating_ytd" not in statement.elements
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_a_bank_s_depreciation_is_the_cash_flow_statement_s(inline):
+    """A 2013–2017 bank's income statement has its own DepreciationExpense (5833's
+    2014Q2, #1253): the cash flow statement's (tifrs-SCF) is read."""
+
+    facts = [
+        ("ifrs:Assets", "I", "10000"),
+        ("tifrs-bsci-basi:DepreciationExpense", "Y", "7000"),
+        ("tifrs-SCF:DepreciationExpense", "Y", "3000"),
+        ("tifrs-bsci-basi:AmortizationExpense", "Y", "6000"),
+        ("tifrs-SCF:AmortizationExpense", "Y", "2000"),
+    ]
+    if inline:
+        data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+    else:
+        data = statement_xml(facts)
+    statement = qs.parse_statement(data, Q, industry="basi", kind="cr")
+    assert statement.thousands("depreciation_ytd") == 3.0
+    assert statement.thousands("amortisation_ytd") == 2.0
+    assert statement.thousands("total_assets") == 10.0
+    for name in BY_FUNCTION:
+        assert name in statement.not_applicable and statement.values[name] is None
+    # Only the income statement's: no cash flow line read.
+    income_only = statement_xml([("tifrs-bsci-basi:DepreciationExpense", "Y", "7000")])
+    statement = qs.parse_statement(income_only, Q, industry="basi", kind="cr")
+    assert statement.values["depreciation_ytd"] is None
+
+
+def test_a_company_filing_only_the_total_has_no_split():
+    data = statement_xml(
+        [
+            ("tifrs-bsci-ci:OperatingExpenses", "Y", "6000"),
+            ("tifrs-bsci-ci:ResearchAndDevelopmentExpenses", "Y", "0"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.thousands("operating_expense_ytd") == 6.0
+    # Filed as 0 is 0; never filed is NULL, never worked out from the total.
+    assert statement.values["rd_expense_ytd"] == 0
+    assert statement.values["selling_expense_ytd"] is None
+    assert statement.values["admin_expense_ytd"] is None
+
+
+OPEX = (("tifrs-bsci-ci:OperatingExpenses", "Y", "300000"),)
+
+
+@pytest.mark.parametrize(
+    "archive_extra, page, ok",
+    [
+        (OPEX, "301", True),  # one thousand of rounding
+        (OPEX, "--", True),  # a blank is not compared
+        (OPEX, None, True),  # a page without the column (securities, 其他)
+        (OPEX, "302", False),
+        ((), "300", False),  # the archive lacks a line the page has
+    ],
+)
+def test_the_operating_expenses_are_checked_against_t163sb04(
+    factory, tmp_path, archive_extra, page, ok
+):
+    with factory() as db:
+        item = add_instrument(db, "2330", status="active")
+        add_t163sb04(
+            db, item, 4.0, columns=None if page is None else {"營業費用": page}
+        )
+        db.commit()
+    store(
+        tmp_path,
+        Q,
+        archive(dict([company("2330", eps="4.00", extra=archive_extra)])),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    result = apply(factory, tmp_path)
+    assert (result["status"] == "success") is ok, result
+    with factory() as db:
+        rows = written(db)
+        if ok:
+            assert rows[("TWSE", "2330")].operating_expense_ytd == 300.0
+        else:
+            assert rows == {}
+            assert result["quarters"]["2014Q2"]["examples"] == [
+                [qx.T163SB04_SOURCE, "2330", ["operating_expense_ytd"]]
+            ]
 
 
 # --- #1140: the migration --------------------------------------------------------------------

@@ -88,7 +88,7 @@ def test_the_upgrade_makes_every_stored_row_hold(tmp_path):
     from alembic import command
 
     assert REVISIONS[REVISIONS.index(REVISION) - 1] == PREVIOUS
-    assert REVISIONS[-1] == REVISION
+    assert REVISION in REVISIONS
     engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
     enable_sqlite_foreign_keys(engine)
     config = _config(engine)
@@ -124,6 +124,8 @@ def test_the_upgrade_makes_every_stored_row_hold(tmp_path):
             assert connection.exec_driver_sql(
                 "SELECT version_num FROM alembic_version"
             ).all() == [(REVISION,)]
+        # The startup check reads the head (0056 on, #1257): up to it first.
+        command.upgrade(config, "head")
     finally:
         engine.dispose()
     from app.database_readiness import check_database_readiness
