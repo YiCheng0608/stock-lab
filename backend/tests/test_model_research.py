@@ -267,6 +267,10 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (ex, "VERSION", 3),
         (ex, "HYPOTHESES", {**ex.HYPOTHESES, "X2": {**ex.HYPOTHESES["X2"], "top": 19}}),
         (ms, "MEMBERS_SHA256", "0" * 64),
+        # ind_mom_120 reads the member rules through ms.group_members
+        (ms, "RETROACTIVE", "keep"),
+        (ms, "REMAP_2023", {}),
+        (ms, "SOURCE_EXCHANGES", ("TWSE",)),
         (mf, "IMPORTED", mf.IMPORTED[:-1]),
         (mf, "_source_sha256", lambda function: "0" * 64),
         # the listed parts and the coverage's questions
@@ -461,8 +465,8 @@ def test_the_docs_tool_section_says_what_the_code_judges():
         assert note in section, name
     for label in tool.QUESTION_LABELS.values():
         assert label in section, label
-    assert f"`VALIDATION_MIN_T`＝{tool.threshold(tool.VALIDATION_MIN_T)}" in section
-    assert "t < 3.44 判「前瞻觀察」，沒有 t 下限" in section
+    assert f"`VALIDATION_MIN_T`＝{tool.VALIDATION_MIN_T:.3f}" in section
+    assert "t < 3.440 判「前瞻觀察」，沒有 t 下限" in section
     assert "tools/research/model_research.py" in section
     assert "本輪 2 個、累計 86 個" in section
 

@@ -25,7 +25,7 @@ ledgers and their write check (#899), H2's and X4's lists for the overlaps
 is pure Python (sums of XᵀX and Xᵀy, a 19 × 19 linear system), no
 third-party package.  ``--coverage-only`` writes the panel's coverage and the
 time of each part, no return: AV2's refits are timed on a stand-in target
-(the hash's rank, no price).
+(the hash's rank, no return).
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ DEGENERATE_FIT = (
     "no β (AV2 holds cash that year): no sample, n <= p, a zero pivot of XᵀX or "
     "of XᵀX + αI, or β̂ᵀβ̂ = 0"
 )
-# the stand-in target of --coverage-only (no price read): the hash's rank
+# the stand-in target of --coverage-only (no return computed): the hash's rank
 STAND_IN = "sha256(<T′>:<instrument_id>) as an integer, ranked like the target"
 
 # 另列 (listed only)
@@ -317,7 +317,7 @@ def definitions() -> dict[str, Any]:
         "min_lots": MIN_LOTS,
         "load_from": LOAD_FROM,
         "load": LOAD_RULE,
-        "members": ms.MEMBERS_SHA256,
+        "members": ms.definitions()["members"],  # as round7_research
         "engine": ex.VERSION,  # load_context, explore_judge, the gate
     }
 
@@ -422,7 +422,7 @@ def target_returns(ctx: mf.Context, at: int, ids) -> list[float | None]:
 
 def _stand_in_returns(ctx: mf.Context, at: int, ids) -> list[float | None]:
     """``--coverage-only``: the samples' count (T′+1 buyable) with the hash
-    for a target, no price compared (STAND_IN)."""
+    for a target, no return computed (STAND_IN)."""
 
     panel = ctx.panel
     day = panel.sessions[at]
@@ -1399,7 +1399,7 @@ COVERAGE_NOTES = (
     "- 有值比例的分母是母體檔次（每個交易日的母體加總），從 AV2 訓練期的第一天（2014-12-26）到探索段最後一個訊號日；"
     "不跑模擬、不算報酬",
     f"- AV1：{DEGENERATE['AV1']}",
-    f"- AV2：{DEGENERATE['AV2']}。`--coverage-only` 的重訓不讀價格：T′+1 買得到（有日線、沒停牌、開盤 > 0）的檔才算樣本，"
+    f"- AV2：{DEGENERATE['AV2']}。`--coverage-only` 的重訓不算報酬：T′+1 買得到（有日線、沒停牌、開盤 > 0）的檔才算樣本，"
     '標的以 `sha256("<T′>:<instrument_id>")` 的名次代替，只量耗時與樣本數，α、β 沒有意義、不列',
     "- 耗時分開列：載入（panel、借券、股數、外資持股、季報與配股、成員表與標的狀態）、建面板（各特徵的計算時間）、"
     "AV1 與 AV2 的排序（含同一個 T 算 H2、X4 名單的時間 `x2_order`、`x4_order`）、AV2 每次重訓；"

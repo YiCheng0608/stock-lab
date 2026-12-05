@@ -230,7 +230,9 @@ def definitions() -> dict[str, Any]:
         "flow": [FLOW_WINDOW, FLOW_SCALE, FLOW_FIELDS],
         "sbl": [SBL_WINDOW, SBL_FIELD, SBL_RULE],
         "short": [SHORT_FIELD, LOTS],
-        "industry": [IND_WINDOW, IND_RULE, ms.MEMBERS_SHA256],
+        # ms.group_members reads the member rules (SOURCE_EXCHANGES, RETROACTIVE,
+        # REMAP_2023) and the table: as round7_research
+        "industry": [IND_WINDOW, IND_RULE, ms.definitions()["members"]],
         "shares": [SHARES_TABLE, SHARES_SOURCES, SHARES_RULE, MARKET_VALUE],
         "statements": [
             QUARTER_RULE,
@@ -519,7 +521,9 @@ log_issues_36 = _issues(ISSUES_LONG)
 log_issues_12 = _issues(ISSUES_SHORT)
 
 
-def _quarter(ctx: Context, item: lib.Series, at: int) -> date | None:
+def _quarter(
+    ctx: Context, item: lib.Series, at: int
+) -> tuple[date | None, dict]:
     """The latest quarter known on T (實作釋義): the same for 5, 6, 7, 12."""
 
     key = ("quarter", item.instrument_id, at)
