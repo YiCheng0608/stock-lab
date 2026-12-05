@@ -1414,7 +1414,11 @@ def test_closed_step_reports_ac_lines_left_without_a_commitment(
     assert _report(result) == [
         "關閉單核對（2026-10-23T12:00:00Z 之後關閉的 Issue 1 張、PR 1 個）："
         f"異常或未查完 {1 if left else 0} 張",
-        *([f"  #{number} Issue：{names} 未勾，也沒有提到它們的未兌現承諾"] if left else []),
+        *(
+            [f"  #{number} Issue：{names} 未勾，也沒有提到它們的未兌現承諾"]
+            if left
+            else []
+        ),
         f"  其餘正常：Issue {0 if left else 1} 張（連同它們的 PR）、沒有連到 Issue 的 PR 0 個",
     ]
     assert " body " in _cj().CLOSED_QUERY
