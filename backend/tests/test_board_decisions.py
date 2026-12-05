@@ -65,6 +65,15 @@ TITLES = [
         ("公告本公司董事會決議撤銷減資彌補虧損案", "amendment"),
         ("公告本公司董事會決議取消現金減資案", "amendment"),
         ("更正公告-本公司董事會決議辦理減資彌補虧損，誤植為現金減資", "amendment"),
+        # Adjusting the capital structure is the purpose, not an amendment.
+        (
+            "公告本公司董事會決議通過資本結構調整案，擬辦理現金減資退還股東股款",
+            "capital_reduction_cash",
+        ),
+        (
+            "公告本公司董事會決議為調整股本結構，彌補虧損及提升每股淨值，擬辦理減資案",
+            "capital_reduction_loss",
+        ),
         # Another matter, not kept.
         ("公告本公司董事會決議除息基準日", None),
         ("公告本公司董事會決議員工酬勞及董監酬勞", None),
@@ -685,6 +694,29 @@ def test_a_capture_that_fails_writes_nothing_of_its_date(factory, raw_root):
     with factory() as db:
         failed = db.scalar(select(IngestionRun).where(IngestionRun.status == "failed"))
         assert failed.data_as_of == "2018-03-16" and "SHA-256" in failed.error
+
+
+def test_a_capture_in_no_volume_is_left_out_when_another_of_the_date_reads(
+    factory, raw_root
+):
+    # 2023-11-22 of the research DB: three captures, the first one's file is in
+    # neither volume, the other two are the same list.
+    listed = answer(item(MAR_15, "18:00:00", "1101", "董事會決議股利分派"))
+    with factory() as db:
+        gone, file = store(db, raw_root, listed, MAR_15)
+        kept, _ = store(db, raw_root, listed, MAR_15, collected=datetime(2026, 11, 16))
+        db.commit()
+    file.unlink()
+    result = run(factory, MAR_15, MAR_15)
+    assert result["status"] == "success", result
+    assert result["missing_captures"] == 1
+    assert result["missing_capture_days"] == [
+        {"query_date": "2018-03-15", "raw_payload_ids": [gone.id]}
+    ]
+    with factory() as db:
+        assert db.scalar(select(CorporateDecision.raw_payload_id)) == kept.id
+        manifest = db.scalar(select(IngestionRun))
+        assert manifest.metadata_json["missing_raw_payload_ids"] == [gone.id]
 
 
 def test_a_file_missing_here_is_read_from_the_fallback_raw_dir(

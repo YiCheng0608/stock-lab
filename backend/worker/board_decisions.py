@@ -33,8 +33,10 @@ volume's ``raw`` mounted read-only), as ``trade-count reread`` reads it.
 - **Nothing guessed**: a capture not ``code`` 200 (other than 406
   查無相符資料, an empty list), without the known columns, with a row not
   dated the query date or the day before, without ``marketKind`` or an integer
-  ``serialNumber``, or whose file is missing or not its SHA-256 fails its
-  whole query date: nothing of the date is written.
+  ``serialNumber``, or whose file is not its SHA-256 fails its
+  whole query date: nothing of the date is written.  A capture whose file is in
+  neither volume is left out when another capture of the date reads
+  (``missing_captures``); none readable fails the date.
 
 Only on the research database (``quarterly_xbrl.research_refusal``), holding
 maintenance mode (``worker.cli``).
@@ -49,7 +51,7 @@ import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
 from sqlalchemy import func, inspect, select
@@ -63,7 +65,7 @@ from app.models import (
     MarketBar,
     RawPayload,
 )
-from app.raw_paths import payload_file
+from app.raw_paths import legacy_relative, payload_file, raw_dir
 from worker.mops_events import MOPS_EVENT_LIST_ENDPOINT, RAW_SOURCE
 from worker.quarterly_xbrl import research_refusal
 from worker.sources import OfficialDataError, parse_roc_date
@@ -131,6 +133,10 @@ AMENDMENT_WORDS = (
     "延後",
     "暫停",
 )
+# "Adjusting the capital structure" is the purpose of a reduction, not a change
+# to a decision (1524 2020-03-17, 8033 2020-05-12, #1280 review): taken out
+# before the amendment words are looked for.
+NOT_AMENDMENT = ("調整股本結構", "調整資本結構", "資本結構調整", "股本結構調整")
 # Subjects that are not the board's decision on the company's own dividend.
 DIVIDEND_OTHER_TOPICS = (
     "基準日",
@@ -183,6 +189,12 @@ def _has(text: str, words: Iterable[str]) -> bool:
     return any(word in text for word in words)
 
 
+def _amends(text: str) -> bool:
+    for phrase in NOT_AMENDMENT:
+        text = text.replace(phrase, "")
+    return _has(text, AMENDMENT_WORDS)
+
+
 def _reduction_kind(text: str) -> str:
     if "限制員工" in text or "員工權利" in text:
         return "rsa_cancel"
@@ -213,14 +225,14 @@ def classify(title: str | None) -> str | None:
     if REDUCTION in text:
         if _has(text, REDUCTION_OTHER_TOPICS):
             return None
-        if _has(text, AMENDMENT_WORDS):
+        if _amends(text):
             return "amendment"
         return _reduction_kind(text)
     if not _has(text, DIVIDEND_WORDS):
         return None
     if _has(text, DIVIDEND_OTHER_TOPICS):
         return None
-    if _has(text, AMENDMENT_WORDS):
+    if _amends(text):
         return "amendment"
     return "no_dividend" if _has(text, NO_DIVIDEND) else "dividend"
 
@@ -460,20 +472,58 @@ def _unit_run(db: Session, day: date) -> IngestionRun:
     return run
 
 
+def _file_present(raw: RawPayload, fallback: Path | None) -> bool:
+    """A file for the capture here or under FALLBACK (the paths ``read_raw`` tries)."""
+
+    if not raw.payload_path:
+        return False
+    primary = payload_file(raw.payload_path)
+    if primary.is_file():
+        return True
+    if fallback is None:
+        return False
+    relative: PurePosixPath | None = legacy_relative(raw.payload_path)
+    if relative is None:
+        try:
+            relative = PurePosixPath(primary.relative_to(raw_dir()).as_posix())
+        except ValueError:
+            return False
+    return fallback.joinpath(*relative.parts).is_file()
+
+
 def _read(
-    captures: list[RawPayload], day: date, fallback: Path | None, read: Counter[str]
+    captures: list[RawPayload],
+    day: date,
+    fallback: Path | None,
+    read: Counter[str],
+    missing: list[int],
 ) -> dict[tuple[str, date, str, int], tuple[ListRow, int]]:
-    """The date's rows, each with the first capture holding it."""
+    """The date's rows, each with the first capture holding it.
+
+    A capture whose file is in neither volume is left out (its id goes to
+    ``missing``) when another capture of the date reads: the lists of a date are
+    asked again later and hold what an earlier one did (2023-11-22: the two
+    readable of three are the same 173 rows, #1280).  None readable fails the date;
+    a file that is there but not its SHA-256, or a list that cannot be trusted,
+    fails it too.
+    """
 
     rows: dict[tuple[str, date, str, int], tuple[ListRow, int]] = {}
+    absent = []
     for raw in captures:
-        from_volume = (
-            bool(raw.payload_path) and payload_file(raw.payload_path).is_file()
-        )
+        if not _file_present(raw, fallback):
+            absent.append(raw.id)
+            continue
+        from_volume = payload_file(raw.payload_path).is_file()
         payload = read_raw(raw, fallback)
         read["volume" if from_volume else "fallback"] += 1
         for row in parse_list(payload, day):
             rows.setdefault(row.key, (row, raw.id))
+    if absent and len(absent) == len(captures):
+        raise OfficialDataError(
+            f"t05st02 {day.isoformat()}: no file of raw payloads {absent}"
+        )
+    missing.extend(absent)
     return rows
 
 
@@ -615,6 +665,7 @@ def backfill(
     by_year: dict[str, Counter[str]] = defaultdict(Counter)
     read: Counter[str] = Counter()
     failed: list[dict[str, str]] = []
+    missing_listed: list[dict[str, Any]] = []
     month = None
     for day in sorted(by_day):
         if month is not None and day.strftime("%Y-%m") != month:
@@ -627,8 +678,9 @@ def backfill(
             db.commit()
             continue
         captures = by_day[day]
+        absent: list[int] = []
         try:
-            rows = _read(captures, day, fallback, read)
+            rows = _read(captures, day, fallback, read, absent)
         except OfficialDataError as exc:
             db.rollback()
             run = _unit_run(db, day)
@@ -649,8 +701,15 @@ def backfill(
         run.error = None
         run.records = written["kept"]
         run.finished_at = utcnow()
+        if absent:
+            totals["missing_captures"] += len(absent)
+            if len(missing_listed) < MAX_LISTED:
+                missing_listed.append(
+                    {"query_date": day.isoformat(), "raw_payload_ids": absent}
+                )
         run.metadata_json = {
             "raw_payload_ids": [raw.id for raw in captures],
+            "missing_raw_payload_ids": absent,
             "source": SOURCE,
             "rule_version": RULE_VERSION,
             **written,
@@ -713,6 +772,8 @@ def backfill(
         "ambiguous": totals["ambiguous"],
         "code_reuse": totals["code_reuse"],
         "captures_read": {"volume": read["volume"], "fallback": read["fallback"]},
+        "missing_captures": totals["missing_captures"],
+        "missing_capture_days": missing_listed,
         "fallback_raw_dir": None if fallback is None else str(fallback),
         "duration_seconds": round(time.monotonic() - started, 1),
     }
