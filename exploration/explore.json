@@ -1,0 +1,219 @@
+{
+  "tool": "round34_research",
+  "version": 1,
+  "design": "1294",
+  "registration_commit": "c1a01a98",
+  "segment": "exploration",
+  "round": 34,
+  "round_size": 1,
+  "cumulative": 84,
+  "validation_min_t": 3.434,
+  "definitions_sha256": "737845ea9d23531bc11c7e72caf45e717fb8a766c4d37af2c637522764cab90c",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "ce23892753141a4e402321b580d43c725f3fcc38",
+  "command": "python tools/research/round34_research.py --db /research/stock.db --segment exploration --hypotheses AU1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0057_corporate_decisions",
+    "mtime": "2026-12-05T09:38:33.923271+00:00"
+  },
+  "read_until": "2019-12-31",
+  "members_sha256": "2a7e0bf4b36425896ba77cd253b936a430669d1e5754e71f50a72661ae651827",
+  "min_t": 2.0,
+  "selected": [
+    "AU1"
+  ],
+  "hypotheses": {
+    "AU1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 2965,
+      "taiex_excess": {
+        "days": 2965,
+        "mean": -0.00043311175002774176,
+        "annual": -0.10914416100699093,
+        "t": -2.7535244036106046
+      },
+      "excess": {
+        "days": 2965,
+        "mean": -0.00011001183217451117,
+        "annual": -0.027722981707976817,
+        "t": -1.2584121053291488
+      },
+      "absolute_mean": -0.0002529808642681951,
+      "prerequisites": {
+        "days": 2965,
+        "min_days": 500,
+        "delisted": 152,
+        "ok": true
+      },
+      "overlap_v2": {
+        "days": 2889,
+        "mean": 0.13265318307851798
+      },
+      "overlap_y4": {
+        "days": 2889,
+        "mean": 0.08405731579226752
+      },
+      "delisted": {
+        "names": 55877,
+        "delisted": 4492,
+        "share": 0.08039085849276088
+      },
+      "hits_share": 0.1828343780454917,
+      "code_reuse": 0,
+      "invested": 0.8955215596232547,
+      "unsold_share": 0.007113165627463628,
+      "coverage": {
+        "2007": {
+          "days": 1,
+          "members": 426,
+          "hits": 76,
+          "hits_delisted": 6,
+          "momentum_missing": 0,
+          "names": 20,
+          "short_days": 0,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2008": {
+          "days": 249,
+          "members": 109905,
+          "hits": 15878,
+          "hits_delisted": 1317,
+          "momentum_missing": 1,
+          "names": 4795,
+          "short_days": 27,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2009": {
+          "days": 251,
+          "members": 146889,
+          "hits": 28843,
+          "hits_delisted": 2350,
+          "momentum_missing": 1,
+          "names": 4519,
+          "short_days": 30,
+          "empty_days": 18,
+          "code_reuse": 0
+        },
+        "2010": {
+          "days": 251,
+          "members": 157930,
+          "hits": 26401,
+          "hits_delisted": 2426,
+          "momentum_missing": 0,
+          "names": 4152,
+          "short_days": 51,
+          "empty_days": 36,
+          "code_reuse": 0
+        },
+        "2011": {
+          "days": 247,
+          "members": 117840,
+          "hits": 18610,
+          "hits_delisted": 1618,
+          "momentum_missing": 0,
+          "names": 4429,
+          "short_days": 30,
+          "empty_days": 19,
+          "code_reuse": 0
+        },
+        "2012": {
+          "days": 250,
+          "members": 99281,
+          "hits": 18687,
+          "hits_delisted": 1883,
+          "momentum_missing": 0,
+          "names": 4722,
+          "short_days": 24,
+          "empty_days": 3,
+          "code_reuse": 0
+        },
+        "2013": {
+          "days": 246,
+          "members": 114078,
+          "hits": 22877,
+          "hits_delisted": 1995,
+          "momentum_missing": 1,
+          "names": 4650,
+          "short_days": 27,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2014": {
+          "days": 248,
+          "members": 130171,
+          "hits": 27021,
+          "hits_delisted": 2185,
+          "momentum_missing": 1,
+          "names": 4840,
+          "short_days": 13,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2015": {
+          "days": 244,
+          "members": 104887,
+          "hits": 18871,
+          "hits_delisted": 1144,
+          "momentum_missing": 0,
+          "names": 4715,
+          "short_days": 17,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2016": {
+          "days": 244,
+          "members": 94193,
+          "hits": 17496,
+          "hits_delisted": 976,
+          "momentum_missing": 0,
+          "names": 4739,
+          "short_days": 19,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2017": {
+          "days": 246,
+          "members": 116000,
+          "hits": 23664,
+          "hits_delisted": 1090,
+          "momentum_missing": 0,
+          "names": 4785,
+          "short_days": 14,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2018": {
+          "days": 247,
+          "members": 109430,
+          "hits": 20263,
+          "hits_delisted": 903,
+          "momentum_missing": 0,
+          "names": 4876,
+          "short_days": 12,
+          "empty_days": 0,
+          "code_reuse": 0
+        },
+        "2019": {
+          "days": 241,
+          "members": 100632,
+          "hits": 17585,
+          "hits_delisted": 563,
+          "momentum_missing": 0,
+          "names": 4635,
+          "short_days": 19,
+          "empty_days": 0,
+          "code_reuse": 0
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 707.7989018519875,
+  "peak_memory_gb": 1.934417724609375
+}

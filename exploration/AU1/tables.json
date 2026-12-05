@@ -1,0 +1,460 @@
+{
+  "tool": "round34_research",
+  "version": 1,
+  "design": "1294",
+  "definitions_sha256": "737845ea9d23531bc11c7e72caf45e717fb8a766c4d37af2c637522764cab90c",
+  "label": "`no_news_20`（近 20 個交易日的日曆區間內沒有任何一則重大訊息）成立，依 `momentum_20`（20 日報酬）小者先",
+  "direction": "短期反轉：無消息（AB2 的新代號，定義照 AB2、只換輸入）",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "condition": "no_news_20",
+    "keys": [
+      [
+        "momentum_20",
+        "low"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": 20,
+    "start": [
+      "session",
+      "2007-12-03",
+      21
+    ]
+  },
+  "hypothesis": "AU1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2007-12-31",
+    "first_session": "2008-01-02",
+    "last_session": "2019-12-31",
+    "days": 2965,
+    "signal_days": 2965
+  },
+  "prerequisites": {
+    "days": 2965,
+    "min_days": 500,
+    "delisted": 152,
+    "ok": true
+  },
+  "coverage": {
+    "2007": {
+      "days": 1,
+      "members": 426,
+      "hits": 76,
+      "hits_delisted": 6,
+      "momentum_missing": 0,
+      "names": 20,
+      "short_days": 0,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2008": {
+      "days": 249,
+      "members": 109905,
+      "hits": 15878,
+      "hits_delisted": 1317,
+      "momentum_missing": 1,
+      "names": 4795,
+      "short_days": 27,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2009": {
+      "days": 251,
+      "members": 146889,
+      "hits": 28843,
+      "hits_delisted": 2350,
+      "momentum_missing": 1,
+      "names": 4519,
+      "short_days": 30,
+      "empty_days": 18,
+      "code_reuse": 0
+    },
+    "2010": {
+      "days": 251,
+      "members": 157930,
+      "hits": 26401,
+      "hits_delisted": 2426,
+      "momentum_missing": 0,
+      "names": 4152,
+      "short_days": 51,
+      "empty_days": 36,
+      "code_reuse": 0
+    },
+    "2011": {
+      "days": 247,
+      "members": 117840,
+      "hits": 18610,
+      "hits_delisted": 1618,
+      "momentum_missing": 0,
+      "names": 4429,
+      "short_days": 30,
+      "empty_days": 19,
+      "code_reuse": 0
+    },
+    "2012": {
+      "days": 250,
+      "members": 99281,
+      "hits": 18687,
+      "hits_delisted": 1883,
+      "momentum_missing": 0,
+      "names": 4722,
+      "short_days": 24,
+      "empty_days": 3,
+      "code_reuse": 0
+    },
+    "2013": {
+      "days": 246,
+      "members": 114078,
+      "hits": 22877,
+      "hits_delisted": 1995,
+      "momentum_missing": 1,
+      "names": 4650,
+      "short_days": 27,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2014": {
+      "days": 248,
+      "members": 130171,
+      "hits": 27021,
+      "hits_delisted": 2185,
+      "momentum_missing": 1,
+      "names": 4840,
+      "short_days": 13,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2015": {
+      "days": 244,
+      "members": 104887,
+      "hits": 18871,
+      "hits_delisted": 1144,
+      "momentum_missing": 0,
+      "names": 4715,
+      "short_days": 17,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2016": {
+      "days": 244,
+      "members": 94193,
+      "hits": 17496,
+      "hits_delisted": 976,
+      "momentum_missing": 0,
+      "names": 4739,
+      "short_days": 19,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2017": {
+      "days": 246,
+      "members": 116000,
+      "hits": 23664,
+      "hits_delisted": 1090,
+      "momentum_missing": 0,
+      "names": 4785,
+      "short_days": 14,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2018": {
+      "days": 247,
+      "members": 109430,
+      "hits": 20263,
+      "hits_delisted": 903,
+      "momentum_missing": 0,
+      "names": 4876,
+      "short_days": 12,
+      "empty_days": 0,
+      "code_reuse": 0
+    },
+    "2019": {
+      "days": 241,
+      "members": 100632,
+      "hits": 17585,
+      "hits_delisted": 563,
+      "momentum_missing": 0,
+      "names": 4635,
+      "short_days": 19,
+      "empty_days": 0,
+      "code_reuse": 0
+    }
+  },
+  "seconds": {
+    "plan": 80.6523628870491,
+    "no_news_20": 4.110814593732357,
+    "momentum_20": 1.1152990402188152,
+    "v2_order": 20.585840296931565,
+    "y4_order": 37.996466919081286
+  },
+  "overlap": {
+    "AU1_V2": {
+      "days": 2889,
+      "mean": 0.13265318307851798,
+      "years": {
+        "2007": {
+          "days": 1,
+          "mean": 0.25
+        },
+        "2008": {
+          "days": 249,
+          "mean": 0.0989228845205383
+        },
+        "2009": {
+          "days": 233,
+          "mean": 0.11148068669527898
+        },
+        "2010": {
+          "days": 215,
+          "mean": 0.11046511627906977
+        },
+        "2011": {
+          "days": 228,
+          "mean": 0.13262061403508774
+        },
+        "2012": {
+          "days": 247,
+          "mean": 0.11305741042583148
+        },
+        "2013": {
+          "days": 246,
+          "mean": 0.13371725383920507
+        },
+        "2014": {
+          "days": 248,
+          "mean": 0.14059139784946237
+        },
+        "2015": {
+          "days": 244,
+          "mean": 0.13855696120579641
+        },
+        "2016": {
+          "days": 244,
+          "mean": 0.15021274263077541
+        },
+        "2017": {
+          "days": 246,
+          "mean": 0.14045445859470249
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.17151081491635634
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.14659618401316435
+        }
+      }
+    },
+    "AU1_Y4": {
+      "days": 2889,
+      "mean": 0.08405731579226752,
+      "years": {
+        "2007": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2008": {
+          "days": 249,
+          "mean": 0.029686409898279045
+        },
+        "2009": {
+          "days": 233,
+          "mean": 0.025627997980308004
+        },
+        "2010": {
+          "days": 215,
+          "mean": 0.018268053855569157
+        },
+        "2011": {
+          "days": 228,
+          "mean": 0.03070175438596491
+        },
+        "2012": {
+          "days": 247,
+          "mean": 0.041041998936735775
+        },
+        "2013": {
+          "days": 246,
+          "mean": 0.08642728093947606
+        },
+        "2014": {
+          "days": 248,
+          "mean": 0.12385752688172044
+        },
+        "2015": {
+          "days": 244,
+          "mean": 0.11702867122219504
+        },
+        "2016": {
+          "days": 244,
+          "mean": 0.14729484995878436
+        },
+        "2017": {
+          "days": 246,
+          "mean": 0.0975174667247838
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.1468810329336332
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.1310029523594006
+        }
+      }
+    }
+  },
+  "delisted": {
+    "names": 55877,
+    "delisted": 4492,
+    "share": 0.08039085849276088,
+    "years": {
+      "2007": {
+        "names": 20,
+        "delisted": 3,
+        "share": 0.15
+      },
+      "2008": {
+        "names": 4795,
+        "delisted": 544,
+        "share": 0.11345151199165798
+      },
+      "2009": {
+        "names": 4519,
+        "delisted": 370,
+        "share": 0.08187652135428192
+      },
+      "2010": {
+        "names": 4152,
+        "delisted": 416,
+        "share": 0.1001926782273603
+      },
+      "2011": {
+        "names": 4429,
+        "delisted": 498,
+        "share": 0.11244073154210883
+      },
+      "2012": {
+        "names": 4722,
+        "delisted": 512,
+        "share": 0.1084286319356205
+      },
+      "2013": {
+        "names": 4650,
+        "delisted": 436,
+        "share": 0.09376344086021506
+      },
+      "2014": {
+        "names": 4840,
+        "delisted": 405,
+        "share": 0.08367768595041322
+      },
+      "2015": {
+        "names": 4715,
+        "delisted": 339,
+        "share": 0.071898197242842
+      },
+      "2016": {
+        "names": 4739,
+        "delisted": 334,
+        "share": 0.07047900400928465
+      },
+      "2017": {
+        "names": 4785,
+        "delisted": 225,
+        "share": 0.047021943573667714
+      },
+      "2018": {
+        "names": 4876,
+        "delisted": 247,
+        "share": 0.05065627563576702
+      },
+      "2019": {
+        "names": 4635,
+        "delisted": 163,
+        "share": 0.03516720604099245
+      }
+    }
+  },
+  "excess": {
+    "population": {
+      "days": 2965,
+      "mean": -0.00011001183217451117,
+      "annual": -0.027722981707976817,
+      "t": -1.2584121053291488
+    },
+    "taiex": {
+      "days": 2965,
+      "mean": -0.00043311175002774176,
+      "annual": -0.10914416100699093,
+      "t": -2.7535244036106046
+    }
+  },
+  "absolute": {
+    "days": 2965,
+    "mean": -0.0002529808642681951
+  },
+  "curves": {
+    "AU1": {
+      "days": 2965,
+      "total": -0.6518687827320765,
+      "annual": -0.0857772670053939,
+      "volatility": 0.22691317384650855,
+      "max_drawdown": -0.7822007979856309,
+      "invested": 0.8955215596232547,
+      "turnover": 11.290111712626013
+    },
+    "population": {
+      "days": 2965,
+      "total": -0.47900176384278836,
+      "annual": -0.05390778458952261,
+      "volatility": 0.19626237956710466,
+      "max_drawdown": -0.6328038769083637,
+      "invested": 0.9490216364611183,
+      "turnover": 11.366009538009768
+    },
+    "taiex": {
+      "days": 2965,
+      "total": 0.4103862087775123,
+      "annual": 0.02965676044645793,
+      "volatility": 0.1795998279478326,
+      "max_drawdown": -0.559995481538859,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 55812,
+    "won": 25473,
+    "rate": 0.45640722425284885,
+    "unsold": 397
+  },
+  "counts": {
+    "AU1": {
+      "bought": 55812,
+      "sale_held": 27,
+      "limit_up": 57,
+      "limit_down": 45,
+      "not_tradable": 8,
+      "unsold": 397
+    },
+    "population": {
+      "bought": 1398850,
+      "limit_up": 2443,
+      "not_tradable": 369,
+      "sale_held": 3190,
+      "limit_down": 1921,
+      "unsold": 9490
+    }
+  },
+  "unsold_share": 0.007113165627463628,
+  "min_t": 2.0
+}
