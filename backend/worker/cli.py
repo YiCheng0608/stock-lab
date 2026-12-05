@@ -75,6 +75,7 @@ from .quarterly_fundamentals import (
 from .quarterly_xbrl import research_refusal as xbrl_research_refusal
 from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
+from .events_reread import run_events_reread
 from .insider_backfill import FEEDS as INSIDER_FEEDS
 from .insider_backfill import MARKETS as INSIDER_MARKETS
 from .insider_backfill import run_insider_backfill
@@ -173,6 +174,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
         return args.command
     if args.command == "events" and args.events_command == "backfill":
         return "events backfill"
+    if args.command == "events" and args.events_command == "reread":
+        # Writes the research DB (#1277); refused elsewhere before the hold.
+        return "events reread"
     if args.command == "fundamentals" and args.fundamentals_command == "backfill":
         return "fundamentals backfill"
     if (
@@ -744,6 +748,26 @@ def main() -> None:
     )
     events_backfill_parser.add_argument("--start-date", required=True)
     events_backfill_parser.add_argument("--end-date", required=True)
+    events_reread_parser = events_subparsers.add_parser(
+        "reread",
+        help="研究 DB：逐查詢日重讀已存的 t05st02 raw，把下市股（pub）、轉板股舊段與 collect "
+        "沒寫的重大訊息依代號＋日線範圍寫進 events（0 個請求；已有的不動，重跑列數不變，#1277）",
+    )
+    events_reread_parser.add_argument(
+        "--start-date", required=True, help="查詢日 YYYY-MM-DD"
+    )
+    events_reread_parser.add_argument(
+        "--end-date", required=True, help="查詢日 YYYY-MM-DD"
+    )
+    events_reread_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="已成功的查詢日也重讀（標的或日線變動後；已有的列不動）",
+    )
+    events_reread_parser.add_argument(
+        "--fallback-raw-dir",
+        help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
+    )
     fundamentals_parser = subparsers.add_parser(
         "fundamentals", help="季度 EPS 與營收：MOPS t163sb04 彙總報表（#529）"
     )
@@ -1363,7 +1387,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
-    (#1094), ``insider backfill`` (#1133) and ``decisions backfill`` (#1273).
+    (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273) and
+    ``events reread`` (#1277).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1376,6 +1401,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         return xbrl_research_refusal(DB_PATH)
     if args.command == "revenue" and args.revenue_command in RESEARCH_REVENUE_COMMANDS:
         return monthly_revenue_refusal(DB_PATH)
+    if args.command == "events" and args.events_command == "reread":
+        return xbrl_research_refusal(DB_PATH)
     if args.command in {
         "valuation",
         "sbl-daytrade",
@@ -1582,6 +1609,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     elif args.command == "events" and args.events_command == "backfill":
         result = run_event_backfill(
             date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
+        )
+    elif args.command == "events" and args.events_command == "reread":
+        result = run_events_reread(
+            args.start_date,
+            args.end_date,
+            reapply=args.reapply,
+            fallback_raw_dir=args.fallback_raw_dir,
+            db_path=DB_PATH,
         )
     elif args.command == "fundamentals" and args.fundamentals_command == "backfill":
         result = run_fundamental_backfill(args.quarters, args.end_quarter)
@@ -1821,6 +1856,12 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)
+    if (
+        args.command == "events"
+        and args.events_command == "reread"
+        and result.get("status") != "success"
+    ):
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "trade-count" and result.get("status") != "success":

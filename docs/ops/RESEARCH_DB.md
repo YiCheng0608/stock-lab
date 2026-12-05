@@ -198,6 +198,32 @@
 
 **#1277 完成前，不登記讀 `events` 的新假設。**
 
+### 下市與轉板股的重大訊息重讀（#1277）
+
+上面三類漏掉的列，由 `worker.cli events reread` 從已存的 `t05st02` raw 寫進 `events`，**0 個請求**（[#1277](https://github.com/YiCheng0608/stock-lab/issues/1277)）。
+
+**命令**：[`worker.events_reread`](../../backend/worker/events_reread.py)，`events reread --start-date <查詢日> --end-date <查詢日> [--reapply] [--fallback-raw-dir /prod/raw]`。
+
+- **讀 raw、manifest、整天失敗**：和[股利與減資的董事會決議](#股利與減資的董事會決議1273)用同一套（[`worker.t05st02_raw`](../../backend/worker/t05st02_raw.py)）：同一個查詢日的每一份 raw 合成一份清單，本 volume 沒有的檔從 `--fallback-raw-dir` 讀；每個查詢日一列 `ingestion_runs`（`run_type=events_reread_day`、`request_key=events_reread:<YYYY-MM-DD>`），一天一個 commit，中斷後重跑就是續跑；raw 不可信的那天記 `failed`、不寫，整體 `partial`、exit 2。
+- **對標的**：代號相同、`stock`／`ipo`、發言日期落在標的第一根到最後一根日線之間，不分交易所；**不放寬天數**（董事會決議放寬 7 天，這裡不放寬，和 #1274 的量測相同）。`rotc`、對不到（`unmatched`）、兩個標的都在範圍內（`ambiguous`）、落在[日線排除清單](#研究工具的日線排除清單) `code_reuse` 範圍的列只計數、不寫。
+- **寫入**：照 collect 的 `pipeline._write_event`（同一則公告以發言時間＋主旨認），同一天同主旨的多則照 collect 的規則加「（發言時間 …）」。標的已經有同一則公告（同日、同發言時間、同主旨）的列**不動**（`present`），所以重跑不寫任何列。轉板股寫在新交易所標的上的列保留，另寫一份到舊交易所的標的（[決定 7431656546](https://github.com/YiCheng0608/stock-lab/issues/1274#issuecomment-7431656546) 第 2 點）。寫入的列 `details_json.reread` 是 `events_reread_v1`，`raw_payload_id` 是那天第一份有它的 raw。不寫 `news_items`、不改日期的覆蓋紀錄（`event_coverage_states` 只看 `sii`／`otc`）。
+- **原因**（`by_reason`）：`pub`（`marketKind` 是 `pub`）、`other_board`（標 `sii`／`otc`，對到另一個交易所的標的：轉板股的舊段）、`same_board`（標 `sii`／`otc`、同交易所，collect 沒寫的）。`by_reason_status` 再依標的的 `status` 分（例如 `pub/delisted`、`pub/transferred`）。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json` 就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。正式 DB 的 daily、`events backfill` 與 `worker.mops_events` 不變，`pub` 列照舊不收。
+
+**輸出**：一個 JSON。`requests`（永遠 0）、`days`／`success`／`failed`／`done_before`／`empty_days`、`days_without_capture` 與 `longest_gaps`、`list_rows`、`inserted`（新寫的列）、`present`（標的已有的列；晚上的公告在兩天的清單各算一次）、`refreshed`（同主旨但舊列沒有發言時間，由 `_write_event` 更新的列）、`rotc`／`other_market`／`unmatched`／`ambiguous`／`code_reuse`、`duplicate_rows`（同一天清單裡完全相同的公告）、`by_reason`／`instruments_by_reason`／`by_reason_status`、`by_year`（發言日期的年 × 原因的列數與檔數）、`inserted_with_twin`（新寫的列裡，同代號另一個標的也有同一則公告的筆數）、`captures_read`、`missing_captures`、`duration_seconds`。這些只算這一次跑到的查詢日；進度每月一行 JSON 寫在 stderr。
+
+**重複計到的工具**：同一則公告在新、舊交易所標的各一列時，`explore_research.load_context` 讀進 `ctx.announcements` 的是兩列。新交易所標的那一列的日期早於它的日線，不在那天的母體裡，所以訊號、名單、AD1 的去年同季 `ann_date` 都不受影響；只有覆蓋統計會算兩次：X8 的 `coverage.announcements`（依年的符合主旨則數）、AB2 `--coverage-only` 的 `news_by_year` 列數、AD1 依季的財報公告則數，以及 AD1／AE1 報告的「重大訊息 N 則」。
+
+**跑法**（等 #1273 的研究 DB 實跑結束、由統籌通知起跑）：
+
+```bash
+# IMG＝含 #1277 的 backend image；研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑。不改 schema，不必先跑 init-db
+docker run -d --name research-1277-events --network none \
+  -v stock-lab-research:/data -v stock-lab_stock-data:/prod:ro -e STOCK_DATA_DIR=/data "$IMG" \
+  sh -c 'python -B -m worker.cli events reread --start-date 2004-02-01 --end-date 2026-11-13 --fallback-raw-dir /prod/raw > /data/logs/events-reread.json 2> /data/logs/events-reread.err; echo $? > /data/logs/events-reread.exit'
+```
+
 ## 回補怎麼跑
 
 長工作一律用 `docker run -d` 的獨立容器跑，日誌寫在研究 volume 的 `/data/logs/`，不靠 session 的背景 shell：統籌或工程師換手、背景 shell 被收掉，都不會中斷它。每一段都可以中斷後重跑：`backfill` 從各段的 manifest 接續，已完成的日期不再請求；其他命令重跑冪等。

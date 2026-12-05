@@ -699,6 +699,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **覆蓋判定**：回應成功且可讀時，有 D 日的 `sii`／`otc` 列就是已核實（`verified_dates`），沒有就是已核實空日（`empty_dates`）。傳輸失敗、`code` 不是 200、沒有表格、欄名改變、列的發言日期不是 D 或 D−1、缺代號或主旨時，D 日記 `partial`，不推定為空，也不寫該次的事件；warning 以 `MOPS event list unavailable` 開頭，是非核心。
 - **與快照同一則**：同一標的、同日、同型別，發言時間相同、主旨相同（不計 #204 的「（發言時間 HH:MM:SS）」後綴）就是同一則。快照寫的列有說明全文時，日期清單不覆寫它；標題相同但發言時間不同時另存一列，標題加發言時間。
 - **寫入時機**：daily 與 catchup 的 collect、回補（`OfficialMarketDataAdapter`）都查目標日；另可用 `events backfill` 只回補事件（[CLI](ops/CLI.md#現有-worker-cli)）。`mops_events` 資料品質列在已核實時為 `complete`，之後的失敗不把它降回 `partial`；跨 run 讀覆蓋時，同一日以較強的證據為準（已核實／空日 > partial > 快照的 unsupported，同級取較新的 run）。
+- **研究 DB 的對標的**（`events reread`，[#1277](https://github.com/YiCheng0608/stock-lab/issues/1277)，跑法見 [RESEARCH_DB](ops/RESEARCH_DB.md#下市與轉板股的重大訊息重讀1277)）：正式 DB 照上面只收 `sii`／`otc`、以「今天的市場別＋代號」找標的。研究 DB 另外重讀已存的清單，**不看 `marketKind`**，以「代號＋發言日期落在標的第一根到最後一根日線之間、不分交易所」對標的：下市股的 `pub` 列對到下市標的，轉板公司轉板前的列對到舊交易所的標的（新交易所標的上已有的那一列保留，同一則公告兩個標的各一列），collect 沒寫的 `sii`／`otc` 列補上。不放寬天數；日線範圍外、`rotc`（研究 DB 沒有興櫃標的）、兩個標的都在範圍內，以及[日線排除清單](ops/RESEARCH_DB.md#研究工具的日線排除清單)的 `code_reuse` 範圍都不寫，只計數。
 
 ### 季度財報回補
 
