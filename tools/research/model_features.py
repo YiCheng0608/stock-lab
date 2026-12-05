@@ -521,9 +521,7 @@ log_issues_36 = _issues(ISSUES_LONG)
 log_issues_12 = _issues(ISSUES_SHORT)
 
 
-def _quarter(
-    ctx: Context, item: lib.Series, at: int
-) -> tuple[date | None, dict]:
+def _quarter(ctx: Context, item: lib.Series, at: int) -> tuple[date | None, dict]:
     """The latest quarter known on T (實作釋義): the same for 5, 6, 7, 12."""
 
     key = ("quarter", item.instrument_id, at)
