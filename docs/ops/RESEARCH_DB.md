@@ -896,13 +896,13 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 - **對標的**：代號相同、`stock`／`ipo`、發言日期落在標的第一根到最後一根日線之間，不分交易所，所以轉板前的公告對到舊交易所的標的。都不在範圍內時，取前後 7 天內最近的一個（`SLACK_DAYS`，例如上市前幾天的決議）。結果有下列幾種，前三種的列照存、`instrument_id` 留空：
   - `unmatched`：沒有標的，例如興櫃、公開發行，或研究 DB 沒有日線的年份（上櫃 2007-04-23 以前）；
   - `ambiguous`：兩個標的都在範圍內；
-  - `code_reuse`：落在[日線排除清單](#研究工具的日線排除清單)的 `code_reuse` 範圍，而且 DB 有舊公司（同研究工具的判斷）；
+  - `code_reuse`：落在[日線排除清單](#研究工具的日線排除清單)的 `code_reuse` 範圍，而且 DB 有舊公司（同研究工具的判斷：`first` 是 `null` 時從最早算起，第一根日線前放寬的那幾天也算在內）；
   - `matched`：對到。
-- **manifest**：每個查詢日一列 `ingestion_runs`（`run_type=board_decisions_day`、`request_key=board_decisions:<YYYY-MM-DD>`，`metadata_json` 記 raw id、`rule_version` 與計數），一天一個 commit，中斷後重跑就是續跑。已 `success` 的查詢日不再讀；`--reapply` 全部重讀重寫，用在分類規則改版或標的變動之後，沒有差異時 `changed 0`。
+- **manifest**：每個查詢日一列 `ingestion_runs`（`run_type=board_decisions_day`、`request_key=board_decisions:<YYYY-MM-DD>`，`metadata_json` 記 raw id、`rule_version` 與計數），一天一個 commit，中斷後重跑就是續跑。已 `success` 的查詢日不再讀，之後那天才多了一份 raw 也一樣，要加 `--reapply` 才會讀到；`--reapply` 全部重讀重寫，用在分類規則改版、標的變動或補了已成功日子的 raw 之後，沒有差異時 `changed 0`。
 - **整天失敗、不猜**：某天任一份 raw 的檔不見或 SHA-256 不符、`code` 不是 200 或 406、欄名不是 `發言日期`～`主旨`、某列沒有 `marketKind`、序號不是整數、發言日期不是查詢日或前一天、發言時間讀不懂，那天記 `failed`、不寫任何列；整體是 `partial`、exit 2，`failed_days` 列前 20 天與原因。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 
-**輸出**：一個 JSON。`requests`（永遠 0）、`days`／`success`／`failed`／`done_before`／`empty_days`、`days_without_capture` 與 `longest_gaps`（沒有 raw 的連續日，最長 5 段）、`list_rows`（清單列數）、`kept`（分類後保留的列）、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`earlier_query`（已歸較早查詢日的列）、`kinds` 與 `kinds_by_query_year`、`matched`／`unmatched`／`ambiguous`／`code_reuse`、`captures_read`（從研究 volume、從 `/prod` 讀的份數）、`duration_seconds`。進度每月一行 JSON 寫在 stderr。
+**輸出**：一個 JSON。`requests`（永遠 0）、`days`／`success`／`failed`／`done_before`／`empty_days`、`days_without_capture` 與 `longest_gaps`（沒有 raw 的連續日，最長 5 段）、`list_rows`（清單列數）、`classified`（清單裡屬於某一類的列，含已歸較早查詢日的）、`kept`（這次跑的查詢日實際持有的列；`kinds`、`matched` 等計數都只算這些，同一則公告不算兩次）、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`earlier_query`（已歸較早查詢日的列）、`kinds` 與 `kinds_by_query_year`、`matched`／`unmatched`／`ambiguous`／`code_reuse`、`captures_read`（從研究 volume、從 `/prod` 讀的份數）、`duration_seconds`。進度每月一行 JSON 寫在 stderr。輸出是這一次跑到的查詢日的數字，沒跑的日子（`done_before`）不算在內；回報各年、各 `kind` 的列數與對不到標的的列數以表的 SQL 為準（例如 `select strftime('%Y', announced_date), kind, count(*) from corporate_decisions group by 1, 2`），命令輸出只當進度。
 
 **跑法**：
 

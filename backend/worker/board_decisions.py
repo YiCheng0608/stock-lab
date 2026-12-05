@@ -385,7 +385,7 @@ class Matcher:
                     item.old_company_last
                 ):
                     self.reuse[span.instrument_id].append(
-                        (item.first or span.first, item.last)
+                        (item.first or date.min, item.last)
                     )
 
     def match(self, symbol: str, day: date) -> tuple[int | None, str]:
@@ -484,18 +484,12 @@ def _write_day(
     matcher: Matcher,
 ) -> dict[str, Any]:
     wanted: dict[tuple[str, date, str, int], dict[str, Any]] = {}
-    kinds: Counter[str] = Counter()
-    how: Counter[str] = Counter()
-    unmatched: Counter[str] = Counter()
+    matched_how: dict[tuple[str, date, str, int], str] = {}
     for key, (row, raw_id) in rows.items():
         kind = classify(row.title)
         if kind is None:
             continue
-        instrument_id, matched = matcher.match(row.symbol, row.announced_date)
-        how[matched] += 1
-        if matched != "matched":
-            unmatched[row.symbol] += 1
-        kinds[kind] += 1
+        instrument_id, matched_how[key] = matcher.match(row.symbol, row.announced_date)
         wanted[key] = {
             "instrument_id": instrument_id,
             "symbol": row.symbol,
@@ -530,6 +524,11 @@ def _write_day(
                 (row.symbol, row.announced_date, row.announced_time, row.serial_number)
             ] = row
     counts: Counter[str] = Counter()
+    # What this date holds after the write: a row an earlier list keeps is
+    # counted there, never twice (#1280 review).
+    kinds: Counter[str] = Counter()
+    how: Counter[str] = Counter()
+    unmatched: Counter[str] = Counter()
     for key, fields in wanted.items():
         row = held.get(key)
         if row is None and key in others:
@@ -538,6 +537,10 @@ def _write_day(
                 counts["earlier_query"] += 1
                 continue
             row = others[key]
+        kinds[fields["kind"]] += 1
+        how[matched_how[key]] += 1
+        if matched_how[key] != "matched":
+            unmatched[fields["symbol"]] += 1
         if row is None:
             db.add(CorporateDecision(**fields))
             counts["inserted"] += 1
@@ -553,7 +556,10 @@ def _write_day(
             counts["removed"] += 1
     return {
         "list_rows": len(rows),
-        "kept": len(wanted),
+        # The list's rows of a kind; ``kept`` those this date holds (without
+        # ``earlier_query``).
+        "classified": len(wanted),
+        "kept": sum(kinds.values()),
         **{k: counts[k] for k in ("inserted", "updated", "removed", "unchanged")},
         "earlier_query": counts["earlier_query"],
         "kinds": dict(sorted(kinds.items())),
@@ -655,6 +661,7 @@ def backfill(
             totals["empty_days"] += 1
         for key in (
             "list_rows",
+            "classified",
             "kept",
             "inserted",
             "updated",
@@ -688,6 +695,7 @@ def backfill(
         "days_without_capture": (end - start).days + 1 - len(by_day),
         "longest_gaps": _gaps(sorted(by_day), start, end),
         "list_rows": totals["list_rows"],
+        "classified": totals["classified"],
         "kept": totals["kept"],
         "inserted": totals["inserted"],
         "updated": totals["updated"],

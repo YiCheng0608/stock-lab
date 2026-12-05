@@ -366,6 +366,84 @@ def test_the_reuse_ranges_are_read_from_the_exclusion_list():
     }
 
 
+def match_on(factory, spans, day):
+    """(instrument index, how) of code 1234 on DAY, given (exchange, first, last)."""
+
+    with factory() as db:
+        ids = [
+            add_instrument(db, exchange, "1234", [first, last])
+            for exchange, first, last in spans
+        ]
+        db.commit()
+        instrument_id, how = bd.Matcher(db, ()).match("1234", day)
+    return (None if instrument_id is None else ids.index(instrument_id)), how
+
+
+@pytest.mark.parametrize(
+    "spans, day, expected",
+    [
+        # Two instruments both hold the date: none chosen.
+        (
+            [("TWSE", date(2018, 1, 2), date(2018, 12, 28))]
+            + [("TPEx", date(2018, 1, 2), date(2018, 12, 28))],
+            date(2018, 3, 15),
+            (None, "ambiguous"),
+        ),
+        # Outside both, as far from each: none chosen.
+        (
+            [("TPEx", date(2018, 1, 2), date(2018, 3, 12))]
+            + [("TWSE", date(2018, 3, 18), date(2018, 12, 28))],
+            date(2018, 3, 15),
+            (None, "ambiguous"),
+        ),
+        # Outside both: the nearer one.
+        (
+            [("TPEx", date(2018, 1, 2), date(2018, 3, 13))]
+            + [("TWSE", date(2018, 3, 18), date(2018, 12, 28))],
+            date(2018, 3, 15),
+            (0, "matched"),
+        ),
+        # SLACK_DAYS (7) before the first bar holds, 8 does not.
+        (
+            [("TWSE", date(2018, 3, 22), date(2018, 12, 28))],
+            date(2018, 3, 15),
+            (0, "matched"),
+        ),
+        (
+            [("TWSE", date(2018, 3, 23), date(2018, 12, 28))],
+            date(2018, 3, 15),
+            (None, "unmatched"),
+        ),
+        # And after the last bar.
+        (
+            [("TWSE", date(2018, 1, 2), date(2018, 3, 8))],
+            date(2018, 3, 15),
+            (0, "matched"),
+        ),
+        (
+            [("TWSE", date(2018, 1, 2), date(2018, 3, 7))],
+            date(2018, 3, 15),
+            (None, "unmatched"),
+        ),
+    ],
+)
+def test_the_instrument_bounds(factory, spans, day, expected):
+    assert match_on(factory, spans, day) == expected
+
+
+def test_a_code_reuse_range_without_a_first_starts_before_the_first_bar(factory):
+    # first null is "from the start" as in research_report.excluded_ranges: a
+    # date within the slack before the first bar is no match either.
+    with factory() as db:
+        add_instrument(db, "TPEx", "6130", [date(2007, 4, 23), date(2008, 11, 28)])
+        db.commit()
+        reuse = (bd.Reuse("TPEx", "6130", None, date(2013, 2, 26), date(2008, 11, 28)),)
+        assert bd.Matcher(db, reuse).match("6130", date(2007, 4, 18)) == (
+            None,
+            "code_reuse",
+        )
+
+
 def test_the_new_company_alone_is_not_a_code_reuse(factory, raw_root):
     day = date(2024, 3, 14)
     with factory() as db:
@@ -474,6 +552,31 @@ def test_an_evening_row_in_two_lists_is_one_row_of_the_earlier_date(factory, raw
         assert db.scalar(select(CorporateDecision.raw_payload_id)) == first.id
     again = run(factory, friday, saturday, reapply=True)
     assert again["earlier_query"] == 1 and again["changed"] == 0
+    # One row in the table, counted once: the later list's copy is not a kind,
+    # a match or a row of its year again (#1280 review).
+    assert again["classified"] == 2
+    assert again["kept"] == 1
+    assert again["kinds"] == {"dividend": 1}
+    assert again["matched"] + again["unmatched"] == 1
+    with factory() as db:
+        saturday_run = db.scalar(
+            select(IngestionRun).where(IngestionRun.data_as_of == "2018-03-17")
+        )
+        assert saturday_run.metadata_json["kinds"] == {}
+        assert saturday_run.metadata_json["kept"] == 0
+        assert saturday_run.metadata_json["unmatched_codes"] == []
+
+
+def test_a_new_years_eve_row_is_counted_in_one_year(factory, raw_root):
+    eve, new_year = date(2018, 12, 31), date(2019, 1, 1)
+    evening = item(eve, "19:00:00", "1101", "董事會決議股利分派")
+    with factory() as db:
+        store(db, raw_root, answer(evening), eve)
+        store(db, raw_root, answer(evening), new_year)
+        db.commit()
+    result = run(factory, eve, new_year)
+    assert result["kinds_by_query_year"] == {"2018": {"dividend": 1}, "2019": {}}
+    assert result["kept"] == 1
 
 
 def test_several_captures_of_a_date_are_one_list(factory, raw_root):
