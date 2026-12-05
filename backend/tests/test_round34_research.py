@@ -245,7 +245,8 @@ def test_the_command_has_no_parameter_flags():
 
 
 # AC-1: the values on master 660d6589 (#1294's start), test_round32_research's
-# FROZEN with round32_research's own (PR #1265).  forward_watch's F2 row reads
+# FROZEN with round32_research's own (PR #1265), and round33_research's as
+# merged after #1294's start (PR #1291, master dc7fe6e3).  forward_watch's F2 row reads
 # round10_research's hash, its P2 row round15_research's and its A1 row
 # round17_research's; AU1 reads round5 (momentum_20, V2), round7 (Y4),
 # round10, round15 (load_statuses) and round20 (AB2's plan).
@@ -281,6 +282,7 @@ FROZEN = {
     "round29_research": (1, "20c7b0062e703caf16de672fc8a294419e5164e0ac263defcca54d0c8a2ccb75"),
     "round30_research": (1, "fd3833bfcd1104e2dda9c60197c78b510b0ac3eff7e671a6b3875df20b664140"),
     "round32_research": (1, "cf612911b4ffde1fbe3d93473af640989cf946a4007ed479a0a1a20f98c37eef"),
+    "round33_research": (1, "465a197ea5921642d667c9040f4bf3f38ae06fb2a6ab94ca44839859db9bd644"),
 }  # fmt: skip
 
 
@@ -294,9 +296,7 @@ def unfrozen(folder: Path, frozen, own: str, own_round: int) -> list[str]:
     """The research entries in ``folder`` (a top-level ``definitions_sha256``)
     that break FROZEN: a frozen one gone, or one not frozen whose ``ROUND``
     is not above ``own_round`` (no ``ROUND`` line too).  An entry newer than
-    this round does not count (#1264 決定 7412127167); an entry merged after
-    #1294's start that is older (round33_research, PR #1291) is added to
-    FROZEN when it merges."""
+    this round does not count (#1264 決定 7412127167)."""
 
     entries = {
         path.stem: path.read_text(encoding="utf-8")

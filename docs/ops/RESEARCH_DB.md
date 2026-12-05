@@ -257,6 +257,89 @@ docker run -d --name research-1277-events-2 --network none \
 - **同一則公告在兩個標的各一列**：11,768 筆，全是轉板股舊段。會重複計到它們的工具見上面「重複計到的工具」。
 - **已登記假設的輸入**：X8、AB2、AD1、AE1 用 #1274 的量法重量（只量輸入），各項和 #1274 的推估相同（[狀態紀錄](../spec/evidence.md#狀態紀錄)的限制段不改）。
 
+### 公開收購的主旨（#1295）
+
+「公開收購的目標公司」（第三十四輪提問時的 AU2，併購套利）重提前的準備。[#1295](https://github.com/YiCheng0608/stock-lab/issues/1295) 在 2026-12-06 讀研究 DB，唯讀，只讀主旨、日期、標的狀態與筆數，**沒有讀或算任何報酬、價格或價差**。結論是**不重提**（[決定 7443810166](https://github.com/YiCheng0608/stock-lab/issues/1295#issuecomment-7443810166)）。
+
+**主旨規則（v3，定稿）**：
+- 讀法同[第三十四輪 AU1](../spec/evidence.md#第三十四輪au1) 第 1 點：
+  - `source='mops_material_information'`、`event_type='material_information'`、`instrument_id` 非 NULL；
+  - 含 #1277 的列；
+  - 轉板股的雙列不去重。
+- 主旨先去掉所有空白（含換行），再套下面五條：
+  1. 含「公開收購」；
+  2. 含「收購本公司」「對本公司」「收購本行」「對本行」「接獲」其中之一（目標公司自己的公告）；
+  3. 不以「代」開頭、不含「本公司代」（代子公司公告）；
+  4. 不含「買回」「庫藏」（公司以公開收購買回自己的股份）；
+  5. 不含「更正」「補充」「取消」「撤銷」「終止」「停止」「失敗」「未成就」「不成就」。
+- 同一檔在 [d − 365 日曆日, d) 內有別的符合列就不算第一次。延長、條件成就、審議結果這類後續公告，靠這條去掉。
+
+**抽樣**（照 [X8 主旨抽樣](../spec/evidence.md#第一輪x1x8)的前例）：
+- 抽法：依 `sha256("<發言日期>:<instrument_id>:<主旨原文>")` 排序，取前 50 則，逐則判是不是「目標公司自己發的、關於別人公開收購本公司股份的公告」。
+
+| 版 | 和前一版的差別 | 符合則數 | 前 50 則的準確度 |
+| --- | --- | ---: | --- |
+| v1（提問的初版） | 第 2 條只有「收購本公司」「對本公司」，第 3 條只有「不以代開頭」 | 643 | 50／50 |
+| v2 | 第 2 條加「收購本行」「對本行」「接獲」 | 733 | 50／50 |
+| v3 | 第 3 條加「不含『本公司代』」 | 730 | 50／50 |
+
+- **v1 → v2**：2019-11 起，目標公司的第一則公告多半是標準格式「本公司接獲X申報及公告之公開收購申報書、公開收購說明書及相關書件等有關收購通知之訊息說明」，v1 收不到。
+  - v2 讓 21 件收購的事件日提早 4～14 天，都在 2020 年以後；另多出 3 件。
+  - 多收的 90 則逐則看過，除了下一點的 3 則都是目標公司的公告。
+- **v2 → v3**：瑞傳（6105）的「本公司代重要子公司瑞祺電通股份有限公司公告：…」是母公司代發的，目標是瑞祺電通。
+- **第 3～5 條排掉的**：v3 排掉 69 則，幾乎都是更正、補充與代子公司公告。
+  - 同一檔 [d − 365, d] 內沒有符合列的只有 1 則：永崴投控（3712）2026-08-26 代子公司森崴能源公告。目標是子公司，排掉是對的。
+  - 所以排除詞沒有排掉任何目標公司的第一則公告。
+- 抽到的主旨原文與逐則判定在 [AC-2 回報 7443754548](https://github.com/YiCheng0608/stock-lab/issues/1295#issuecomment-7443754548)。
+
+**依年則數**（v3；含「公開收購」的 1,605 則都對到標的；`events` 到 2026-11-13）：
+
+| 年 | 含「公開收購」 | 符合主旨 | 被 365 日規則去掉 | 留下 |
+| --- | ---: | ---: | ---: | ---: |
+| 2004 | 1 | 0 | 0 | 0 |
+| 2005 | 7 | 3 | 1 | 2 |
+| 2006 | 22 | 8 | 2 | 6 |
+| 2007 | 64 | 31 | 20 | 11 |
+| 2008 | 21 | 18 | 16 | 2 |
+| 2009 | 53 | 12 | 7 | 5 |
+| 2010 | 55 | 20 | 15 | 5 |
+| 2011 | 20 | 11 | 8 | 3 |
+| 2012 | 70 | 32 | 24 | 8 |
+| 2013 | 92 | 63 | 47 | 16 |
+| 2014 | 61 | 39 | 31 | 8 |
+| 2015 | 91 | 35 | 23 | 12 |
+| 2016 | 64 | 29 | 24 | 5 |
+| 2017 | 103 | 45 | 29 | 16 |
+| 2018 | 113 | 62 | 44 | 18 |
+| 2019 | 81 | 48 | 38 | 10 |
+| 2020 | 118 | 58 | 41 | 17 |
+| 2021 | 106 | 47 | 36 | 11 |
+| 2022 | 78 | 30 | 22 | 8 |
+| 2023 | 40 | 16 | 12 | 4 |
+| 2024 | 77 | 34 | 22 | 12 |
+| 2025 | 156 | 50 | 37 | 13 |
+| 2026（到 11-13） | 112 | 39 | 30 | 9 |
+| 合計 | 1,605 | 730 | 529 | 201 |
+
+**樣本，所以不重提**：
+- **探索段**（訊號日 2007-12-28～2019-12-30）：
+  - 事件（同一檔同一個 T）88 件，T 在共同口徑母體（`evidence_lib.universe(panel, T, 1000)`）內的 27 件。
+  - 有成交的事件日 17 天（T+1 有日線、可交易、不是漲停鎖死，照 `round33_research` 的判法）。
+- **驗證段**：不讀日線，只讀 `events`。過了 365 日規則的列，不同的發言日期是 46 天，這是有成交事件日的上限。
+- 兩段都不到 60，照 K1、AR2 的規則一定記「無法判定」。
+- 能讓樣本變多的改法都是看樣本調參數，不做：放寬母體、拉長 365 日規則、改用 T 日。
+- 之後要重提，先回應樣本數。
+- 探索段買得到的 17 檔，持有 60 個交易日內下市或轉板的是 0 檔：之後下市的 9 檔，最後一根日線都在 T+60 之後。
+
+**和已登記假設的關係**（只依定義；v3 符合的 730 則）：
+
+| 假設 | 同一則也符合對方的主旨規則 | 是不是同一機制 |
+| --- | ---: | --- |
+| AD1、AE1（`round21_research.announced` 的財報主旨） | 0 | 不是：它們是財報公告的時點與之後的漂移，這裡是第三方以固定的收購價收購 |
+| X8（`explore_research.is_buyback`） | 0 | 不是：X8 是公司自己以市價買回，這裡的買方是別人、價格是事先公告的收購價（#1288 決定 7437008633 第 2 點） |
+| AR2（`corporate_decisions` 的 `capital_reduction_cash`） | 0（同一檔、同一天、同主旨） | 不是：減資按面額退還 |
+| AU1（`no_news_20`，不分主旨） | 不適用 | 不是：這裡的事件股在 T 有消息，依定義不在 AU1 那幾天的名單 |
+
 ## 回補怎麼跑
 
 長工作一律用 `docker run -d` 的獨立容器跑，日誌寫在研究 volume 的 `/data/logs/`，不靠 session 的背景 shell：統籌或工程師換手、背景 shell 被收掉，都不會中斷它。每一段都可以中斷後重跑：`backfill` 從各段的 manifest 接續，已完成的日期不再請求；其他命令重跑冪等。
@@ -551,7 +634,7 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
 
 **誰讀這份清單**：`research_report.benchmark_universe` 與 `benchmark_bars` 是 `stock`／`ipo` 日線的同一個查詢，兩個都跳過清單裡的列。用到它們的工具都不會讀到這些列：
 - `evidence_lib.load_panel`：`feature_evidence`、`candidate_scorecard`。
-- `portfolio_research.load_market`：`explore_research`、`mainstream_research`、`trade_research`、`portfolio_research`、經 `trade_research.load` 讀的 `round4_research`，以及經 `explore_research.load_context` 讀的 `round5_research`、`round6_research`、`round7_research`、`round8_research`、`round9_research`（#926；B2 的下市、轉板股最後一根日線同 `trade_research.load`，也用 `last_kept_bars` 扣掉清單）、`round10_research`（#936；F1、F4 經 `round9_research.trade_context`，同 B2）、`round11_research`（#953；L1 經 `round9_research.trade_context`，同 B2）、`round12_research`（#962；J3 經 `round9_research.trade_context`，同 B2）、`round13_research`（#968）、`round14_research`（#978）、`round15_research`（#984；P2 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`）、`round16_research`（#994；N2 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`，N3 另讀整份副本的交易日曆，只有日期）、`round17_research`（#1008；A1 另讀 `fundamental_snapshots.data_json` 與 `corporate_actions.stock_dividend_ratio`，A1、A2 的對照基準另讀 `instruments.status`）、`round18_research`（#1029；G1 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`，和 P2、N2、A1 的重疊另照各自工具讀 `fundamental_snapshots.data_json` 與 `corporate_actions.stock_dividend_ratio`）、`round19_research`（#1047；D2 的 EPS 是 panel 的季報 EPS，D2 的下市、轉板股檔次另讀 `instruments.status`，和 P2 的重疊另照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`）、`round20_research`（#1057；AB2 的重大訊息是 panel 的清單，AB1 與 P2 共用 `round15_research.load_statements` 讀的 `fundamental_snapshots.data_json`，G1 的重疊另照 `round18_research.load_nonop_statements` 讀，對照基準與之後下市的比例另讀 `instruments.status`，產業數與 Y4 的重疊另讀成員表）、`round21_research`（#1067；AD1 的公告日是 panel 的重大訊息清單，P1 的重疊用 panel 的季報 EPS，對照基準另讀 `instruments.status`）、`round22_research`（#1080；AE1 的公告日是 panel 的重大訊息清單（`round21_research.announced`），逐筆的下市、轉板股最後一根日線同 `trade_research.load`（`round9_research.trade_context`，用 `last_kept_bars` 扣掉清單），對照基準另讀 `instruments.status`，和 AD1 的重疊用 panel 的季報 EPS（AD1 名單裡 P1 的那一份））、`round23_research`（#1107；AF1 另讀 `valuation_daily` 在事件日的列，AF2 另讀 `quarterly_statements`，AF1 的金融業檔數另讀 `fundamental_snapshots` 的 `mops_t163sb04` 列的 `report_format`，和 AB1 的重疊照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`，和 X4 的重疊用 panel 的季報 EPS，下市、轉板股的檔次另讀 `instruments.status`）、`round24_research`（#1116；AG2 另讀 `quarterly_statements`（含 `cash`），和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，和 AF2 的重疊用同一份 `quarterly_statements`，下市、轉板股的檔次另讀 `instruments.status`）、`round25_research`（#1123；AH1 另讀 `quarterly_statements`（含 `total_liabilities`），和 AG2 的重疊用同一份 `quarterly_statements`（含 `cash`），和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，下市、轉板股的檔次另讀 `instruments.status`）、`round26_research`（#1126；AJ1 另讀 `foreign_holdings_daily`（`foreign_held_pct`，只讀標的自己交易所的 `source`），和 X5 的重疊用 panel 的成交金額，下市、轉板股的檔次另讀 `instruments.status`）、`round28_al1_research`（#1193；AL1 另讀 `index_constituent_changes` 的定審列（`add`／`delete`），名單裡之後下市的檔數另讀 `instruments.status`）、`round28_al2_research`（#1194；AL2 另讀 `insider_holdings_monthly`（`source`＝`siis_irb110` 的 `director_increase`、`director_decrease`、`shares_issued`、`data_as_of`）與 IRB110 回補在 `ingestion_runs` 的狀態，配股與 A1 的名單照 `round17_research` 讀（`load_stock_dividends` 的 `corporate_actions`、`load_share_statements` 的 `fundamental_snapshots`），下市、轉板股的檔次另讀 `instruments.status`）、`round29_research`（#1207；AM1 另讀 `insider_holdings_monthly`（`source`＝`siis_irb110` 的 `manager_held`、`shares_issued`、`director_held_pct`、`data_as_of`），事件日與 IRB110 回補在 `ingestion_runs` 的狀態照 `round28_al2_research` 讀（`load_files`、`load_runs`），名單的成交金額名次分位用 panel 的成交金額，下市、轉板股的檔次另讀 `instruments.status`）、`round30_research`（#1240；AN1 另讀 `day_trade_daily`（`day_trade_shares`、`data_as_of`、`source`，只用標的自己交易所的 `source`：`twse_twtb4u`、`tpex_intraday_stat`；`--coverage-only` 另讀 `trading_date` 數和 `data_as_of` 不同的列與兩個 `source` 都有列的列），分母是日線的成交股數，名單的成交金額名次分位與 V1、Y2、Z2 的排序用同一份 panel，下市、轉板股的檔次另讀 `instruments.status`）、`round32_research`（#1264；AQ2 另讀 `quarterly_statements`（`rd_expense_ytd`、`operating_expense_ytd`、`selling_expense_ytd`、`admin_expense_ytd`、`operating_income_ytd`、`total_assets` 與 `data_json` 的 `not_applicable`、產業碼），金融格式以 `not_applicable` 判、不讀 `fundamental_snapshots`，和 AH1、AG2 的重疊用同一份 `quarterly_statements`（含 `total_liabilities`、`cash`），和 AB1 的重疊照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`，和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，名單的成交金額名次分位用同一份 panel，下市、轉板股的檔次另讀 `instruments.status`）、`round34_research`（#1294；AU1 的重大訊息是 panel 的清單（`events`，含 #1277 補的 `details_json.reread` 列，不看該欄、轉板股的雙列照 `instrument_id` 各算各的），名單就是 `round20_research.plan_ab2` 的 AB2 名單，之後下市的比例另讀 `instruments.status`，Y4 的重疊另讀成員表）。
+- `portfolio_research.load_market`：`explore_research`、`mainstream_research`、`trade_research`、`portfolio_research`、經 `trade_research.load` 讀的 `round4_research`，以及經 `explore_research.load_context` 讀的 `round5_research`、`round6_research`、`round7_research`、`round8_research`、`round9_research`（#926；B2 的下市、轉板股最後一根日線同 `trade_research.load`，也用 `last_kept_bars` 扣掉清單）、`round10_research`（#936；F1、F4 經 `round9_research.trade_context`，同 B2）、`round11_research`（#953；L1 經 `round9_research.trade_context`，同 B2）、`round12_research`（#962；J3 經 `round9_research.trade_context`，同 B2）、`round13_research`（#968）、`round14_research`（#978）、`round15_research`（#984；P2 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`）、`round16_research`（#994；N2 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`，N3 另讀整份副本的交易日曆，只有日期）、`round17_research`（#1008；A1 另讀 `fundamental_snapshots.data_json` 與 `corporate_actions.stock_dividend_ratio`，A1、A2 的對照基準另讀 `instruments.status`）、`round18_research`（#1029；G1 另讀 `fundamental_snapshots.data_json` 與 `instruments.status`，和 P2、N2、A1 的重疊另照各自工具讀 `fundamental_snapshots.data_json` 與 `corporate_actions.stock_dividend_ratio`）、`round19_research`（#1047；D2 的 EPS 是 panel 的季報 EPS，D2 的下市、轉板股檔次另讀 `instruments.status`，和 P2 的重疊另照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`）、`round20_research`（#1057；AB2 的重大訊息是 panel 的清單，AB1 與 P2 共用 `round15_research.load_statements` 讀的 `fundamental_snapshots.data_json`，G1 的重疊另照 `round18_research.load_nonop_statements` 讀，對照基準與之後下市的比例另讀 `instruments.status`，產業數與 Y4 的重疊另讀成員表）、`round21_research`（#1067；AD1 的公告日是 panel 的重大訊息清單，P1 的重疊用 panel 的季報 EPS，對照基準另讀 `instruments.status`）、`round22_research`（#1080；AE1 的公告日是 panel 的重大訊息清單（`round21_research.announced`），逐筆的下市、轉板股最後一根日線同 `trade_research.load`（`round9_research.trade_context`，用 `last_kept_bars` 扣掉清單），對照基準另讀 `instruments.status`，和 AD1 的重疊用 panel 的季報 EPS（AD1 名單裡 P1 的那一份））、`round23_research`（#1107；AF1 另讀 `valuation_daily` 在事件日的列，AF2 另讀 `quarterly_statements`，AF1 的金融業檔數另讀 `fundamental_snapshots` 的 `mops_t163sb04` 列的 `report_format`，和 AB1 的重疊照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`，和 X4 的重疊用 panel 的季報 EPS，下市、轉板股的檔次另讀 `instruments.status`）、`round24_research`（#1116；AG2 另讀 `quarterly_statements`（含 `cash`），和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，和 AF2 的重疊用同一份 `quarterly_statements`，下市、轉板股的檔次另讀 `instruments.status`）、`round25_research`（#1123；AH1 另讀 `quarterly_statements`（含 `total_liabilities`），和 AG2 的重疊用同一份 `quarterly_statements`（含 `cash`），和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，下市、轉板股的檔次另讀 `instruments.status`）、`round26_research`（#1126；AJ1 另讀 `foreign_holdings_daily`（`foreign_held_pct`，只讀標的自己交易所的 `source`），和 X5 的重疊用 panel 的成交金額，下市、轉板股的檔次另讀 `instruments.status`）、`round28_al1_research`（#1193；AL1 另讀 `index_constituent_changes` 的定審列（`add`／`delete`），名單裡之後下市的檔數另讀 `instruments.status`）、`round28_al2_research`（#1194；AL2 另讀 `insider_holdings_monthly`（`source`＝`siis_irb110` 的 `director_increase`、`director_decrease`、`shares_issued`、`data_as_of`）與 IRB110 回補在 `ingestion_runs` 的狀態，配股與 A1 的名單照 `round17_research` 讀（`load_stock_dividends` 的 `corporate_actions`、`load_share_statements` 的 `fundamental_snapshots`），下市、轉板股的檔次另讀 `instruments.status`）、`round29_research`（#1207；AM1 另讀 `insider_holdings_monthly`（`source`＝`siis_irb110` 的 `manager_held`、`shares_issued`、`director_held_pct`、`data_as_of`），事件日與 IRB110 回補在 `ingestion_runs` 的狀態照 `round28_al2_research` 讀（`load_files`、`load_runs`），名單的成交金額名次分位用 panel 的成交金額，下市、轉板股的檔次另讀 `instruments.status`）、`round30_research`（#1240；AN1 另讀 `day_trade_daily`（`day_trade_shares`、`data_as_of`、`source`，只用標的自己交易所的 `source`：`twse_twtb4u`、`tpex_intraday_stat`；`--coverage-only` 另讀 `trading_date` 數和 `data_as_of` 不同的列與兩個 `source` 都有列的列），分母是日線的成交股數，名單的成交金額名次分位與 V1、Y2、Z2 的排序用同一份 panel，下市、轉板股的檔次另讀 `instruments.status`）、`round32_research`（#1264；AQ2 另讀 `quarterly_statements`（`rd_expense_ytd`、`operating_expense_ytd`、`selling_expense_ytd`、`admin_expense_ytd`、`operating_income_ytd`、`total_assets` 與 `data_json` 的 `not_applicable`、產業碼），金融格式以 `not_applicable` 判、不讀 `fundamental_snapshots`，和 AH1、AG2 的重疊用同一份 `quarterly_statements`（含 `total_liabilities`、`cash`），和 AB1 的重疊照 `round15_research.load_statements` 讀 `fundamental_snapshots.data_json`，和 AF1 的重疊照 `round23_research.load_valuations` 讀 `valuation_daily` 在事件日的列，名單的成交金額名次分位用同一份 panel，下市、轉板股的檔次另讀 `instruments.status`）、`round33_research`（#1287；AR2 另讀 `corporate_decisions`（`source`＝`mops_t05st02`、`rule_version`＝`board_decision_v1` 的 `kind`、`announced_date`、`announced_time`、`instrument_id`）與 `trading_halts`（`halt_start`、`resume_date`），和 A1 的重疊照 `round17_research` 讀（`load_share_statements` 的 `fundamental_snapshots`、`load_stock_dividends` 的 `corporate_actions`），下市、轉板股的檔次另讀 `instruments.status`）、`round34_research`（#1294；AU1 的重大訊息是 panel 的清單（`events`，含 #1277 補的 `details_json.reread` 列，不看該欄、轉板股的雙列照 `instrument_id` 各算各的），名單就是 `round20_research.plan_ab2` 的 AB2 名單，之後下市的比例另讀 `instruments.status`，Y4 的重疊另讀成員表）。
 - `research_report` 的基準一。
 - 另外直接數 `market_bars` 的三處，也用 `research_report.excluded_bar_counts`／`last_kept_bars` 扣掉清單裡的列：`trade_research` 的 `bar_count`（起日前的日線數）與下市、轉板股的最後一根日線，以及 `explore_research.delisted_count`。研究 DB 上有 13 檔上櫃股的日線全在 2007-04-23～11-30，工具讀不到它們。
 
