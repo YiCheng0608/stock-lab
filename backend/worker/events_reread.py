@@ -24,7 +24,13 @@ whose file is not in this volume (2026-08-03 onwards) is read from
   exchange, no slack (``SLACK_DAYS``): a date outside every instrument's bars
   is ``unmatched``.  The ``code_reuse`` ranges of
   ``tools/research/bar_exclusions.json`` are not written.  ``rotc`` (emerging,
-  no instrument in the research DB) and unmatched rows are only counted.
+  no instrument in the research DB; ``rotc_matched`` counts those whose code
+  and date do give one) and unmatched rows are only counted.
+- **Counts**: one an announcement (list key: code, 發言日期, 發言時間,
+  serialNumber).  An evening announcement is in its day's list and the next
+  day's; when the day before was read in the same execution, the next day's
+  copy is only ``repeated``.  A resumed run counts the first day's evening
+  rows again (the day before was ``done_before``).
 - **Writes**: ``pipeline._write_event``, as the collect writes the dated list
   (one announcement is its 發言時間 and 主旨).  A row whose announcement the
   instrument already holds is left as it is (``present``), so a rerun writes
@@ -45,7 +51,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -85,6 +91,7 @@ OUTCOMES = (
     "refreshed",
     "present",
     "rotc",
+    "rotc_matched",
     "other_market",
     "unmatched",
     "ambiguous",
@@ -170,14 +177,27 @@ def _write_day(
     day: date,
     rows: dict[ListKey, tuple[ListRow, int]],
     universe: Universe,
+    counted: set[ListKey] | frozenset[ListKey] = frozenset(),
 ) -> dict[str, Any]:
+    """Write the date's rows; COUNTED holds the keys the day before's list had
+    (an evening announcement is in both lists): those are only ``repeated``."""
+
     outcomes: Counter[str] = Counter()
     # (exchange, symbol, date, 發言時間, base 主旨) -> (instrument id, reason, raw id)
     wanted: list[EventRecord] = []
     about: dict[tuple[str, str, date, str, str], tuple[int, str, int]] = {}
-    for row, raw_id in rows.values():
+    for key, (row, raw_id) in rows.items():
+        if key in counted:
+            outcomes["repeated"] += 1
+            continue
         if row.market_kind not in MARKETS:
-            outcomes["rotc" if row.market_kind == "rotc" else "other_market"] += 1
+            if row.market_kind == "rotc":
+                outcomes["rotc"] += 1
+                # Listed once, emerging today: not written (#1277 review).
+                if universe.matcher.match(row.symbol, row.announced_date)[0]:
+                    outcomes["rotc_matched"] += 1
+            else:
+                outcomes["other_market"] += 1
             continue
         instrument_id, how = universe.matcher.match(row.symbol, row.announced_date)
         if instrument_id is None:
@@ -264,6 +284,7 @@ def _write_day(
     return {
         "list_rows": len(rows),
         **{name: outcomes[name] for name in OUTCOMES},
+        "repeated": outcomes["repeated"],
         "duplicate_rows": outcomes["duplicate_rows"],
         "by_reason": {name: by_reason[name] for name in REASONS},
         "by_reason_status": dict(sorted(by_reason_status.items())),
@@ -302,6 +323,9 @@ def reread(
     failed: list[dict[str, str]] = []
     missing_listed: list[dict[str, Any]] = []
     month = None
+    # The list keys of the day before, when that day was read in this execution
+    # (an evening announcement is in its day's list and the next day's).
+    previous: tuple[date, frozenset[ListKey]] | None = None
     for day in sorted(by_day):
         if month is not None and day.strftime("%Y-%m") != month:
             progress(month, _brief(totals), started)
@@ -310,6 +334,7 @@ def reread(
         run = unit_run(db, day, RUN_TYPE, REQUEST_KEY)
         if run.status == "success" and not reapply:
             totals["done_before"] += 1
+            previous = None
             db.commit()
             continue
         captures = by_day[day]
@@ -328,10 +353,17 @@ def reread(
             }
             db.commit()
             totals["failed"] += 1
+            previous = None
             if len(failed) < MAX_LISTED:
                 failed.append({"query_date": day.isoformat(), "error": str(exc)})
             continue
-        result = _write_day(db, day, rows, universe)
+        counted = (
+            previous[1]
+            if previous is not None and previous[0] == day - timedelta(days=1)
+            else frozenset()
+        )
+        result = _write_day(db, day, rows, universe, counted)
+        previous = (day, frozenset(rows))
         written = result.pop("_written")
         run.status = "success"
         run.error = None
@@ -353,7 +385,13 @@ def reread(
         totals["success"] += 1
         if not rows:
             totals["empty_days"] += 1
-        for name in ("list_rows", *OUTCOMES, "duplicate_rows", "inserted_with_twin"):
+        for name in (
+            "list_rows",
+            *OUTCOMES,
+            "repeated",
+            "duplicate_rows",
+            "inserted_with_twin",
+        ):
             totals[name] += result[name]
         by_reason.update(result["by_reason"])
         by_reason_status.update(result["by_reason_status"])
@@ -381,6 +419,7 @@ def reread(
         "longest_gaps": gaps(sorted(by_day), start, end),
         "list_rows": totals["list_rows"],
         **{name: totals[name] for name in OUTCOMES},
+        "repeated": totals["repeated"],
         "duplicate_rows": totals["duplicate_rows"],
         "inserted_with_twin": totals["inserted_with_twin"],
         "by_reason": {name: by_reason[name] for name in REASONS},

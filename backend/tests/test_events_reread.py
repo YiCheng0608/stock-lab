@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import create_engine, func, select
@@ -258,7 +258,7 @@ def test_an_evening_row_in_two_lists_is_one_event(factory, raw_root):
         store(db, raw_root, answer(row), next_day)
         db.commit()
     result = run(factory, evening, next_day)
-    assert (result["inserted"], result["present"]) == (1, 1)
+    assert (result["inserted"], result["present"], result["repeated"]) == (1, 0, 1)
     assert len(events(factory)) == 1
 
 
@@ -449,3 +449,63 @@ def test_raw_payload_rows_are_not_added(factory, raw_root):
     run(factory, MAR_15, MAR_15)
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(RawPayload)) == 1
+
+
+# --- review 7435203138 -----------------------------------------------------------------
+
+
+def test_an_evening_row_left_out_is_counted_once(factory, raw_root):
+    """An evening announcement is in its day's list and the next day's: a row
+    not written counts once, as a written one does."""
+
+    evening, next_day = date(2018, 3, 14), MAR_15
+    rows = (
+        item(evening, "19:00:00", "6999", "興櫃公司公告", "rotc"),
+        item(evening, "19:01:00", "7777", "公開發行公司公告", "pub", 2),
+    )
+    with factory() as db:
+        store(db, raw_root, answer(*rows), evening)
+        store(db, raw_root, answer(*rows), next_day)
+        db.commit()
+    result = run(factory, evening, next_day)
+    assert (result["rotc"], result["unmatched"]) == (1, 1)
+    assert result["repeated"] == 2
+    assert result["list_rows"] == 4
+
+
+def test_a_date_days_before_the_first_bar_is_not_matched(factory, raw_root):
+    """No slack: three days before the first bar is outside the bars."""
+
+    with factory() as db:
+        add_instrument(
+            db, "TPEx", "6123", [MAR_15 + timedelta(days=3), date(2024, 1, 2)]
+        )
+        store(
+            db,
+            raw_root,
+            answer(item(MAR_15, "12:00:00", "6123", "上櫃前的公告", "pub")),
+            MAR_15,
+        )
+        db.commit()
+    result = run(factory, MAR_15, MAR_15)
+    assert (result["unmatched"], result["inserted"]) == (1, 0)
+
+
+def test_a_rotc_row_with_an_instrument_is_counted_apart(factory, raw_root):
+    """A company that went from listed to emerging: its listed years' rows are
+    ``rotc`` today; not written, counted as ``rotc_matched``."""
+
+    with factory() as db:
+        add_instrument(
+            db, "TPEx", "5555", [date(2010, 1, 4), date(2020, 12, 23)], "delisted"
+        )
+        store(
+            db,
+            raw_root,
+            answer(item(MAR_15, "12:00:00", "5555", "公告本公司重大訊息", "rotc")),
+            MAR_15,
+        )
+        db.commit()
+    result = run(factory, MAR_15, MAR_15)
+    assert (result["rotc"], result["rotc_matched"], result["inserted"]) == (1, 1, 0)
+    assert events(factory) == {}
