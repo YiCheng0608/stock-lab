@@ -49,43 +49,45 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass
-from datetime import date, timedelta
-from pathlib import Path, PurePosixPath
+from datetime import date
+from pathlib import Path
 from typing import Any, Iterable
 
-from sqlalchemy import func, inspect, select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
-from app.models import (
-    CorporateDecision,
-    IngestionRun,
-    Instrument,
-    MarketBar,
-    RawPayload,
-)
-from app.raw_paths import legacy_relative, payload_file, raw_dir
-from worker.mops_events import MOPS_EVENT_LIST_ENDPOINT, RAW_SOURCE
+from app.models import CorporateDecision
 from worker.quarterly_xbrl import research_refusal
-from worker.sources import OfficialDataError, parse_roc_date
-from worker.valuation_backfill import read_raw
+from worker.sources import OfficialDataError
 
-SOURCE = "mops_t05st02"
+# The raw walk and the instrument matching are shared with ``events reread``
+# (#1277); the names stay importable from here.
+from worker.t05st02_raw import (  # noqa: F401
+    EMPTY_CODE,
+    EMPTY_MESSAGE,
+    EXCLUSIONS_PATH,
+    EXPECTED_TITLES,
+    INSTRUMENT_TYPES,
+    MAX_LISTED,
+    SLACK_DAYS,
+    SOURCE,
+    ListKey,
+    ListRow,
+    Matcher,
+    Reuse,
+    Span,
+    gaps,
+    load_reuse,
+    parse_list,
+    read_day,
+    stored_captures,
+    unit_run,
+)
+
 RUN_TYPE = "board_decisions_day"
 REQUEST_KEY = "board_decisions:{day}"
-EXPECTED_TITLES = ("發言日期", "發言時間", "公司代號", "公司名稱", "主旨")
-EMPTY_CODE = 406
-EMPTY_MESSAGE = "查無相符資料"
-INSTRUMENT_TYPES = ("stock", "ipo")
-# An announcement up to this many days outside an instrument's bars still goes
-# to it when no instrument's bars hold its date (a decision a few days before
-# the first bar or after the last).
-SLACK_DAYS = 7
-MAX_LISTED = 20
-EXCLUSIONS_PATH = (
-    Path(__file__).resolve().parents[2] / "tools" / "research" / "bar_exclusions.json"
-)
+
 
 # --- the subject rules (#1270 classify.py; docs/DATA_SOURCES.md) ----------------
 
@@ -237,300 +239,10 @@ def classify(title: str | None) -> str | None:
     return "no_dividend" if _has(text, NO_DIVIDEND) else "dividend"
 
 
-# --- the stored list ----------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class ListRow:
-    symbol: str
-    announced_date: date
-    announced_time: str
-    serial_number: int
-    title: str
-    market_kind: str
-
-    @property
-    def key(self) -> tuple[str, date, str, int]:
-        return (
-            self.symbol,
-            self.announced_date,
-            self.announced_time,
-            self.serial_number,
-        )
-
-
-def _clock(value: Any) -> str | None:
-    digits = "".join(ch for ch in str(value or "") if ch.isdigit())
-    if len(digits) not in {5, 6}:
-        return None
-    digits = digits.zfill(6)
-    return f"{digits[:2]}:{digits[2:4]}:{digits[4:]}"
-
-
-def parse_list(payload: Any, query_date: date) -> list[ListRow]:
-    """Every row of one stored ``t05st02`` answer, all markets; raise when it
-    cannot be trusted.  406 查無相符資料 is an empty list."""
-
-    day = query_date.isoformat()
-    if not isinstance(payload, dict):
-        raise OfficialDataError(f"t05st02 {day}: the capture is not an object")
-    if payload.get("code") == EMPTY_CODE and payload.get("message") == EMPTY_MESSAGE:
-        return []
-    if payload.get("code") != 200:
-        raise OfficialDataError(
-            f"t05st02 {day}: code={payload.get('code')!r} "
-            f"message={payload.get('message')!r}"
-        )
-    result = payload.get("result")
-    rows = result.get("data") if isinstance(result, dict) else None
-    titles = result.get("titles") if isinstance(result, dict) else None
-    if not isinstance(rows, list) or not isinstance(titles, list):
-        raise OfficialDataError(f"t05st02 {day}: no result table")
-    names = tuple(
-        str(item.get("main")) if isinstance(item, dict) else "" for item in titles
-    )
-    if names[: len(EXPECTED_TITLES)] != EXPECTED_TITLES:
-        raise OfficialDataError(f"t05st02 {day}: columns changed: {names!r}")
-    allowed = {query_date, query_date - timedelta(days=1)}
-    parsed = []
-    for row in rows:
-        if not isinstance(row, list) or len(row) < 6 or not isinstance(row[5], dict):
-            raise OfficialDataError(f"t05st02 {day}: a malformed row")
-        parameters = row[5].get("parameters")
-        if not isinstance(parameters, dict):
-            raise OfficialDataError(f"t05st02 {day}: a row without parameters")
-        market = parameters.get("marketKind")
-        serial = parameters.get("serialNumber")
-        if not market:
-            raise OfficialDataError(f"t05st02 {day}: a row without marketKind")
-        if isinstance(serial, bool) or not isinstance(serial, int):
-            raise OfficialDataError(
-                f"t05st02 {day}: serialNumber {serial!r} is not an integer"
-            )
-        try:
-            announced = parse_roc_date(row[0])
-        except (OfficialDataError, ValueError, TypeError) as exc:
-            raise OfficialDataError(f"t05st02 {day}: 發言日期 {row[0]!r}") from exc
-        if announced not in allowed:
-            raise OfficialDataError(f"t05st02 {day}: 發言日期 {row[0]!r}")
-        clock = _clock(row[1])
-        symbol = str(row[2] or "").strip()
-        title = str(row[4] or "")
-        if clock is None:
-            raise OfficialDataError(f"t05st02 {day}: 發言時間 {row[1]!r}")
-        if not symbol or not title.strip():
-            raise OfficialDataError(f"t05st02 {day}: a row without code or subject")
-        parsed.append(ListRow(symbol, announced, clock, serial, title, str(market)))
-    return parsed
-
-
-# --- instruments ----------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Reuse:
-    """A ``code_reuse`` range of ``bar_exclusions.json``: no instrument there."""
-
-    exchange: str
-    symbol: str
-    first: date | None
-    last: date
-    old_company_last: date
-
-
-def load_reuse(path: Path = EXCLUSIONS_PATH) -> tuple[Reuse, ...]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("version") != 1:
-        raise ValueError(f"{path}: version {data.get('version')!r}, expected 1")
-    out = []
-    for entry in data["entries"]:
-        if entry.get("reason") != "code_reuse":
-            continue
-        first = entry.get("first")
-        out.append(
-            Reuse(
-                entry["exchange"],
-                entry["symbol"],
-                date.fromisoformat(first) if first else None,
-                date.fromisoformat(entry["last"]),
-                date.fromisoformat(entry["old_company_last"]),
-            )
-        )
-    return tuple(out)
-
-
-@dataclass(frozen=True)
-class Span:
-    instrument_id: int
-    exchange: str
-    first: date
-    last: date
-
-
-class Matcher:
-    """Code and date to an instrument (``match``)."""
-
-    def __init__(self, db: Session, reuse: Iterable[Reuse]) -> None:
-        self.spans: dict[str, list[Span]] = defaultdict(list)
-        for instrument_id, exchange, symbol, first, last in db.execute(
-            select(
-                Instrument.id,
-                Instrument.exchange,
-                Instrument.symbol,
-                func.min(MarketBar.trading_date),
-                func.max(MarketBar.trading_date),
-            )
-            .join(MarketBar, MarketBar.instrument_id == Instrument.id)
-            .where(Instrument.instrument_type.in_(INSTRUMENT_TYPES))
-            .group_by(Instrument.id)
-        ):
-            self.spans[symbol].append(
-                Span(instrument_id, exchange, _day(first), _day(last))
-            )
-        # A code_reuse range applies when the database holds the old company:
-        # a bar of the instrument on or before old_company_last (as
-        # tools/research/research_report.excluded_ranges).
-        self.reuse: dict[int, list[tuple[date, date]]] = defaultdict(list)
-        for item in reuse:
-            for span in self.spans.get(item.symbol, []):
-                if span.exchange == item.exchange and span.first <= (
-                    item.old_company_last
-                ):
-                    self.reuse[span.instrument_id].append(
-                        (item.first or date.min, item.last)
-                    )
-
-    def match(self, symbol: str, day: date) -> tuple[int | None, str]:
-        """(instrument id, how): ``matched``, ``code_reuse``, ``ambiguous`` or
-        ``unmatched``."""
-
-        spans = self.spans.get(symbol, [])
-        inside = [span for span in spans if span.first <= day <= span.last]
-        if not inside:
-            distance = {
-                span: (span.first - day).days
-                if day < span.first
-                else ((day - span.last).days)
-                for span in spans
-            }
-            near = [span for span in spans if distance[span] <= SLACK_DAYS]
-            if near:
-                closest = min(distance[span] for span in near)
-                inside = [span for span in near if distance[span] == closest]
-        if not inside:
-            return None, "unmatched"
-        if len(inside) > 1:
-            return None, "ambiguous"
-        span = inside[0]
-        if any(
-            first <= day <= last
-            for first, last in self.reuse.get(span.instrument_id, [])
-        ):
-            return None, "code_reuse"
-        return span.instrument_id, "matched"
-
-
-def _day(value: Any) -> date:
-    return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
-
-
-# --- the run --------------------------------------------------------------------
-
-
-def _captures(db: Session, start: date, end: date) -> dict[date, list[RawPayload]]:
-    rows = db.scalars(
-        select(RawPayload)
-        .where(
-            RawPayload.source == RAW_SOURCE,
-            RawPayload.endpoint == MOPS_EVENT_LIST_ENDPOINT,
-            RawPayload.data_as_of >= start.isoformat(),
-            RawPayload.data_as_of <= end.isoformat(),
-        )
-        .order_by(RawPayload.data_as_of, RawPayload.collected_at, RawPayload.id)
-    ).all()
-    out: dict[date, list[RawPayload]] = defaultdict(list)
-    for raw in rows:
-        out[date.fromisoformat(str(raw.data_as_of)[:10])].append(raw)
-    return out
-
-
-def _unit_run(db: Session, day: date) -> IngestionRun:
-    key = REQUEST_KEY.format(day=day.isoformat())
-    run = db.scalar(select(IngestionRun).where(IngestionRun.request_key == key))
-    if run is None:
-        run = IngestionRun(
-            run_type=RUN_TYPE,
-            source=SOURCE,
-            run_date=day,
-            status="running",
-            request_key=key,
-            data_as_of=day.isoformat(),
-            metadata_json={},
-        )
-        db.add(run)
-        db.flush()
-    return run
-
-
-def _file_present(raw: RawPayload, fallback: Path | None) -> bool:
-    """A file for the capture here or under FALLBACK (the paths ``read_raw`` tries)."""
-
-    if not raw.payload_path:
-        return False
-    primary = payload_file(raw.payload_path)
-    if primary.is_file():
-        return True
-    if fallback is None:
-        return False
-    relative: PurePosixPath | None = legacy_relative(raw.payload_path)
-    if relative is None:
-        try:
-            relative = PurePosixPath(primary.relative_to(raw_dir()).as_posix())
-        except ValueError:
-            return False
-    return fallback.joinpath(*relative.parts).is_file()
-
-
-def _read(
-    captures: list[RawPayload],
-    day: date,
-    fallback: Path | None,
-    read: Counter[str],
-    missing: list[int],
-) -> dict[tuple[str, date, str, int], tuple[ListRow, int]]:
-    """The date's rows, each with the first capture holding it.
-
-    A capture whose file is in neither volume is left out (its id goes to
-    ``missing``) when another capture of the date reads: the lists of a date are
-    asked again later and hold what an earlier one did (2023-11-22: the two
-    readable of three are the same 173 rows, #1280).  None readable fails the date;
-    a file that is there but not its SHA-256, or a list that cannot be trusted,
-    fails it too.
-    """
-
-    rows: dict[tuple[str, date, str, int], tuple[ListRow, int]] = {}
-    absent = []
-    for raw in captures:
-        if not _file_present(raw, fallback):
-            absent.append(raw.id)
-            continue
-        from_volume = payload_file(raw.payload_path).is_file()
-        payload = read_raw(raw, fallback)
-        read["volume" if from_volume else "fallback"] += 1
-        for row in parse_list(payload, day):
-            rows.setdefault(row.key, (row, raw.id))
-    if absent and len(absent) == len(captures):
-        raise OfficialDataError(
-            f"t05st02 {day.isoformat()}: no file of raw payloads {absent}"
-        )
-    missing.extend(absent)
-    return rows
-
-
 def _write_day(
     db: Session,
     day: date,
-    rows: dict[tuple[str, date, str, int], tuple[ListRow, int]],
+    rows: dict[ListKey, tuple[ListRow, int]],
     matcher: Matcher,
 ) -> dict[str, Any]:
     wanted: dict[tuple[str, date, str, int], dict[str, Any]] = {}
@@ -621,26 +333,6 @@ def _write_day(
     }
 
 
-def _gaps(days: list[date], start: date, end: date) -> list[dict[str, Any]]:
-    """The longest runs of calendar days without a capture, longest first."""
-
-    runs = []
-    previous = start - timedelta(days=1)
-    for day in [*days, end + timedelta(days=1)]:
-        if (day - previous).days > 1:
-            first = previous + timedelta(days=1)
-            last = day - timedelta(days=1)
-            runs.append(
-                {
-                    "first": first.isoformat(),
-                    "last": last.isoformat(),
-                    "days": (last - first).days + 1,
-                }
-            )
-        previous = day
-    return sorted(runs, key=lambda item: (-item["days"], item["first"]))[:5]
-
-
 def backfill(
     db: Session,
     start: date,
@@ -659,7 +351,7 @@ def backfill(
         raise ValueError(f"{CorporateDecision.__tablename__} is missing: run init-db")
     started = time.monotonic()
     matcher = Matcher(db, load_reuse() if reuse is None else reuse)
-    by_day = _captures(db, start, end)
+    by_day = stored_captures(db, start, end)
     totals: Counter[str] = Counter()
     kinds: Counter[str] = Counter()
     by_year: dict[str, Counter[str]] = defaultdict(Counter)
@@ -672,7 +364,7 @@ def backfill(
             _progress(month, totals, started)
         month = day.strftime("%Y-%m")
         totals["days"] += 1
-        run = _unit_run(db, day)
+        run = unit_run(db, day, RUN_TYPE, REQUEST_KEY)
         if run.status == "success" and not reapply:
             totals["done_before"] += 1
             db.commit()
@@ -680,10 +372,10 @@ def backfill(
         captures = by_day[day]
         absent: list[int] = []
         try:
-            rows = _read(captures, day, fallback, read, absent)
+            rows = read_day(captures, day, fallback, read, absent)
         except OfficialDataError as exc:
             db.rollback()
-            run = _unit_run(db, day)
+            run = unit_run(db, day, RUN_TYPE, REQUEST_KEY)
             run.status = "failed"
             run.error = str(exc)
             run.finished_at = utcnow()
@@ -752,7 +444,7 @@ def backfill(
         "failed_days": failed,
         "empty_days": totals["empty_days"],
         "days_without_capture": (end - start).days + 1 - len(by_day),
-        "longest_gaps": _gaps(sorted(by_day), start, end),
+        "longest_gaps": gaps(sorted(by_day), start, end),
         "list_rows": totals["list_rows"],
         "classified": totals["classified"],
         "kept": totals["kept"],
