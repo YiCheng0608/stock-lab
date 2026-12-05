@@ -972,6 +972,55 @@ class IndexConstituentChange(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class CorporateDecision(Base):
+    """One board decision on a dividend or a capital reduction (Issue #1273).
+
+    One announcement of the stored MOPS ``t05st02`` lists a row
+    (``source=mops_t05st02``): 發言日期, 發言時間, 序號 and 主旨 as listed, and
+    the ``kind`` the subject rules of ``rule_version`` give (dividend,
+    no_dividend, capital_reduction_cash, capital_reduction_loss,
+    capital_reduction_other, treasury_cancel, rsa_cancel, amendment; a
+    correction is a row of its own, the row it amends stays).
+    ``market_kind_at_query`` is the market the list gave on the day of the query
+    (a delisted company's old row says ``pub``), never the market of the
+    announcement.  ``instrument_id`` is NULL when no instrument's bars hold the
+    date (or the date is in a code_reuse range).  Only the research database is
+    written (``worker.board_decisions``); the production one has the empty table.
+    A signal day T uses only announcements made before T's close at the earliest
+    (``announced_date`` < T).
+    """
+
+    __tablename__ = "corporate_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "symbol",
+            "announced_date",
+            "announced_time",
+            "serial_number",
+            name="uq_corporate_decisions",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(30))
+    announced_date: Mapped[date] = mapped_column(Date, index=True)
+    # HH:MM:SS, Taipei.
+    announced_time: Mapped[str] = mapped_column(String(8))
+    serial_number: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    market_kind_at_query: Mapped[str] = mapped_column(String(10))
+    query_date: Mapped[date] = mapped_column(Date, index=True)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(40))
+    rule_version: Mapped[str] = mapped_column(String(40))
+
+
 class TechnicalFeature(Base):
     __tablename__ = "technical_features"
     __table_args__ = (
