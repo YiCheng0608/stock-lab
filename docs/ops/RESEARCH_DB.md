@@ -885,7 +885,7 @@ docker run -d --name research-1273-decisions --network none \
 
 **已知缺口**：
 
-- **2024-09-28～2026-08-02 沒有 raw**：研究 volume 沒有這段的 `t05st02`，這段是 0 列。本單不補、不跑 `events backfill`（會同時改 `events`，[#1270 決定](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430745258)第 2 點）。[#1274](https://github.com/YiCheng0608/stock-lab/issues/1274) 的後續單補好 raw 後，以同一個命令補跑那段（`--start 2024-09-28 --end 2026-08-02`；新抓的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告會由較早的查詢日接手，不會重複。
+- **2024-09-28～2026-08-02 沒有 raw**：研究 volume 沒有這段的 `t05st02`，這段是 0 列。本單不補、不跑 `events backfill`（會同時改 `events`，[#1270 決定](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430745258)第 2 點）。[#1276](https://github.com/YiCheng0608/stock-lab/issues/1276)（[#1274](https://github.com/YiCheng0608/stock-lab/issues/1274) 的後續單，見[重大訊息的已知缺口](#重大訊息events的已知缺口1274)）補好 raw 後，以同一個命令補跑那段（`--start 2024-09-28 --end 2026-08-02`；新抓的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告會由較早的查詢日接手，不會重複。
 - **2026-11-14 以後沒有 `raw_payloads` 列**：研究 DB 的 raw 索引只到 2026-11-13，正式 volume 之後的檔讀不到（`--fallback-raw-dir` 只補「有列、缺檔」）。研究 DB 有了那段的列之後，同樣以這個命令補跑（[#1273 決定](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7431132150)）。
 - **週末的公告**：2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 raw 裡（2013 年以後每年約 1～16 則）；週日 17:30 以後的在週一的清單。
 - **一年多次配息的配對**：表只有公告，沒有股利所屬期間與每股金額。季配息的決議和除權息列要一對一配對時，「上一次除權息之後最近一次決議」會錯開一期，見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議) 的限制。
