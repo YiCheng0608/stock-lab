@@ -1,0 +1,115 @@
+{
+  "tool": "model_research",
+  "version": 1,
+  "design": "1297",
+  "registration_commit": "9bf99a4e",
+  "segment": "exploration",
+  "round": 35,
+  "round_size": 2,
+  "cumulative": 86,
+  "validation_min_t": 3.44,
+  "definitions_sha256": "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "60a2dd36a2e450e635edb32f046acc110e96eed9",
+  "command": "python tools/research/model_research.py --db /research/stock.db --segment exploration --hypotheses AV1,AV2 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0057_corporate_decisions",
+    "mtime": "2026-12-05T09:38:33.923271+00:00"
+  },
+  "read_until": "2019-12-31",
+  "members_sha256": "2a7e0bf4b36425896ba77cd253b936a430669d1e5754e71f50a72661ae651827",
+  "min_t": 2.0,
+  "selected": [
+    "AV1",
+    "AV2"
+  ],
+  "hypotheses": {
+    "AV1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 734,
+      "taiex_excess": {
+        "days": 734,
+        "mean": -0.0002658294998186939,
+        "annual": -0.06698903395431086,
+        "t": -1.1825312577106675
+      },
+      "excess": {
+        "days": 734,
+        "mean": 5.2267744505070854e-05,
+        "annual": 0.013171471615277855,
+        "t": 0.27747169080548073
+      },
+      "absolute_mean": 0.0001136906820476632,
+      "prerequisites": {
+        "days": 734,
+        "min_days": 500,
+        "delisted": 44,
+        "ok": true
+      },
+      "overlap_h2": {
+        "days": 734,
+        "mean": 0.06927792915531335
+      },
+      "overlap_x4": {
+        "days": 734,
+        "mean": 0.1444141689373297
+      },
+      "delisted": {
+        "names": 14680,
+        "delisted": 602,
+        "share": 0.04100817438692098
+      },
+      "cash_days": 0,
+      "invested": 0.9373590739423243,
+      "unsold_share": 0.026726665303061295
+    },
+    "AV2": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 734,
+      "taiex_excess": {
+        "days": 734,
+        "mean": -0.0003433627436098126,
+        "annual": -0.08652741138967278,
+        "t": -2.4587937770350985
+      },
+      "excess": {
+        "days": 734,
+        "mean": -2.5265499286047886e-05,
+        "annual": -0.0063669058200840675,
+        "t": -0.11144117644298068
+      },
+      "absolute_mean": 3.6157438256544465e-05,
+      "prerequisites": {
+        "days": 734,
+        "min_days": 500,
+        "delisted": 44,
+        "ok": true
+      },
+      "overlap_h2": {
+        "days": 734,
+        "mean": 0.08487738419618529
+      },
+      "overlap_x4": {
+        "days": 734,
+        "mean": 0.09727520435967303
+      },
+      "delisted": {
+        "names": 14680,
+        "delisted": 940,
+        "share": 0.06403269754768393
+      },
+      "cash_days": 0,
+      "invested": 0.9387233232097405,
+      "unsold_share": 0.027880027266530334
+    }
+  },
+  "elapsed_seconds": 1300.2739888189826,
+  "peak_memory_gb": 1.7599754333496094
+}

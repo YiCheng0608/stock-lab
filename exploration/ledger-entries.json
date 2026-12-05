@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "hypothesis": "AV1",
+      "tool": "model_research",
+      "round": 35,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-05T23:07:52+00:00",
+      "report_sha256": "08a6b18229174510fecb2468919e7e40dc945403c862595cdde3bdf83f61e337",
+      "tool_commit": "60a2dd36a2e450e635edb32f046acc110e96eed9",
+      "definitions_sha256": "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AV2",
+      "tool": "model_research",
+      "round": 35,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-05T23:07:52+00:00",
+      "report_sha256": "08a6b18229174510fecb2468919e7e40dc945403c862595cdde3bdf83f61e337",
+      "tool_commit": "60a2dd36a2e450e635edb32f046acc110e96eed9",
+      "definitions_sha256": "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2",
+      "verdict": "沒有通過（探索段）"
+    }
+  ]
+}
