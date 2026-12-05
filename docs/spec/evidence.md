@@ -1857,6 +1857,54 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1264 | 第一版；沒有人用它對回補資料跑過 |
 
+**第三十三輪 AR2 的假設**（[第三十三輪：AR2](#第三十三輪ar2)）：`tools/research/round33_research.py`（[#1287](https://github.com/YiCheng0608/stock-lab/issues/1287)）。AR2 寫在 `round33_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round32_research` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（持有 60 日、365 日、每天最多 20 檔、起日都寫死）。AR2 是事件名單＋K 份子帳戶，帳戶同 K1（`portfolio_research.simulate`，K＝60；`round14_research.segment_window`、`fill_days`）；母體（`evidence_lib.universe`）、載入（`explore_research.load_context`）、`explore_judge`、標的狀態（`round15_research.load_statuses`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具；另列 ⑤ 的 A1 名單用 `round18_research.a1_names`（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`，A1 自己的季報與配股：`round17_research.load_share_statements`、`load_stock_dividends`），取 T（含）以前最近一次 A1 事件日的名單（`round28_al2_research.a1_days`、`a1_list`），比例與摘要用 `round10_research`（`overlap_share`、`overlap_summary`）。新寫的只有 `corporate_decisions` 的讀取、第 3～5 點的事件（`cash_events`）與第 9 點的另列。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research`、`round28_al2_research`、`round29_research`、`round30_research`、`round32_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進）、分段、段長與先決條件都和上面的 `explore_research` 相同；探索段與驗證段另在 DB 沒有 `corporate_decisions` 或 `trading_halts` 表時拒絕（exit 2，讀資料前，`table_problems`），`--coverage-only` 不拒絕、在 `coverage.md` 的「表」寫哪一張沒有：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round33_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round33_research.load` 用 `explore_research.load_context` 讀一份 panel，另讀：
+  - `corporate_decisions`（`source`＝`mops_t05st02`、`rule_version`＝`board_decision_v1`）`announced_date` 到該段最後一天的每一列的 `kind`、`announced_date`、`announced_time`、`instrument_id`，讀一次（事件用 `capital_reduction_cash`，另列 ② 用 `dividend`／`no_dividend`，另列 ③ 用 `amendment`）；
+  - `trading_halts`（另列 ④）`halt_start` 到該段最後一天的 `instrument_id`、`halt_start`、`resume_date`；
+  - 標的狀態讀 `instruments.status`（另列 ⑥）；A1 的名單照 `round17_research` 讀 `fundamental_snapshots` 與 `corporate_actions.stock_dividend_ratio`。
+
+  三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的任何列。
+- **算法**：照[第三十三輪：AR2](#第三十三輪ar2)與[第三十三輪實作釋義](#第三十三輪實作釋義)。
+  - AR2：`round33_research.cash_events`：每一列 d 是交易日時 T＝d，不是交易日時 T 是 d 之後第一個交易日（`event_index`）；`instrument_id` 是 NULL 的列不用；同一檔在 [d − 365, d) 內有別的 `capital_reduction_cash` 列就不算；同一檔同一個 T 只算一次。T 日母體內的事件超過 20 檔時以 `sha256("<T>:<instrument_id>")` 取前 20 名，兩市一起（`ORDER`，算進 `definitions_sha256`）；T 日的名單放在 T+1 那一份子帳戶，n 檔各 1／n；母體只在有名單的 T 放進同一份子帳戶，各 1／（母體檔數）；持有 60 日。「有成交的事件日」是 `round14_research.fill_days`：組合那一邊至少買到 1 檔的 T，探索段、驗證段各自數，少於 60（`MIN_FILL_DAYS`）記「無法判定」（「有成交的事件日不足 60 日」）。退化的判準：`corporate_decisions` 只讀 `source`＝`mops_t05st02`、`rule_version`＝`board_decision_v1`、`announced_date` 到該段最後一天的列；`instrument_id` 是 NULL 的列不用（`unmatched`、`ambiguous`、`code_reuse`），`amendment` 與別的 `kind` 不當事件；d 是交易日時 T＝d，不是交易日時 T 是 d 之後第一個交易日，發言時間不論盤前、盤中、盤後都在 T+1 開盤買；同一檔在 [d − 365, d) 內有別的 `capital_reduction_cash` 列時不算（不含 d 當天；被這條去掉的列照樣擋之後的列）；同一檔同一個 T 有幾則都只算一次；T 日不在母體內的不進名單；被 365 日規則、`instrument_id` NULL、不在母體去掉的分開記；事件超過 20 檔時以雜湊取前 20 名，沒有事件的日子那份子帳戶留現金；名單裡買不到的那一份留現金，不遞補
+  - 報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+    - 存活者偏差（AR2）：小。`corporate_decisions` 含下市股的 `pub` 列（對到 `delisted` 2,378 列、`transferred` 452 列），轉板前的公告對到舊交易所的標的；減資停止買賣對到決議的覆蓋 2011～2024 年現存 550／591、下市 40／42（#1273 AC-3，該項另含彌補虧損與其他兩類）。剩下的缺口：週末白天的公告不在 raw（2013 年起每年約 1～16 則），與對不到標的的列，後者本來就不在母體。依年的檔次見 `AR2/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：依年列 `capital_reduction_cash` 列數（依發言日期 d 的年，只數 T 落在該段訊號日的列）、`instrument_id` 是 NULL、對到標的、被 365 日規則去掉、併進同一檔同一個 T 的列；事件（同一檔同一個 T）依 T 的年列 T 在母體內與不在母體、超過 20 檔沒取到、進名單、有成交（T+1 開盤買到）的檔次。只列出、不判定；母體內的事件依 T 的月份的分布，以及同一檔在事件的發言日期 d 也有 `dividend`／`no_dividend` 決議的檔次（和年度財報同一次董事會）。只列出、不判定；買到的部位中，持有期間（買進那天到賣出那天，期末未賣的到段末，兩端都算）同一檔有 `amendment` 列的檔次。只列出、不判定；買到的部位中，持有期間（買進那天到賣出那天，期末未賣的到段末）碰到同一檔 `trading_halts` 的 [`halt_start`, `resume_date`) 的檔次，與其中賣出被順延的筆數（順延賣出，或到期日在段內而期末未賣）。只列出、不判定；AR2 與 A1（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`）每個事件日名單的重疊比例：A1 取 T（含）以前最近一次 A1 事件日（`round14_research.quarter_events`，A1 的起日 2014-05-15 起）的前 20 名（`round18_research.a1_names`），|AR2 的名單 ∩ A1 的名單| ÷ AR2 當天的名單檔數；2014-05-15 以前沒有 A1 名單，這段的事件日不計入比例、名單檔數另列；A1 名單是空的事件日也不計入。X8 讀 `events`，#1277 完成前不算和 X8 的重疊。只列出、不判定；依年（T 的年）列母體內的事件裡 `instruments.status` 是 `delisted`／`transferred` 的檔次。只列出、不判定；平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數），同 K1 第 8 點。只列出、不判定。`explore.json` 的 AR2 列有 `fill_days`、`overlap_a1`、`held`、`invested`、`unsold_share`；依年的檔次在 `AR2/tables.json` 的 `coverage`，月份在 `months`，A1 的共同檔次與 2014-05-15 以前的檔數在 `a1`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AR2：定義照摘要與索引頁，未讀全文；台股的期刊文獻只有 Chang & Lu 一篇（樣本到 2010），另一篇國內期刊論文（Chang & Wang 2019，只讀到搜尋結果的摘要）說顯著的正異常報酬只在宣告當天到第 1 天，T+1 開盤之後有沒有漂移，文獻沒有直接證據，方向依反應不足的理由事先定為買進；公告當晚到 T+1 開盤的反應買不到；很多現金減資和年度財報、股利決議在同一次董事會，量到的可能混了盈餘消息，看第 9 點 ②；董事會決議之後還要股東會通過，可能被取消或修改；`amendment` 不知道更正哪一類，持有照常，看第 9 點 ③；研究 DB 沒有減資比例與每股退還金額，大小不分；事件稀疏、集中在上半年，n 常常很小；和 X8、A1 的關係：X8 統籌決定不算同一機制，#1277 完成前不算重疊；和 A1 的重疊看第 9 點 ⑤，只列出、不判定。
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`；AR2 的探索段含 2008～2015-05-29，那段用 ±7%。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.431（t < 3.431 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`；之後再套有成交的事件日下限 60。本輪 1 個、累計 83 個。
+- **探索**：`python tools/research/round33_research.py --db /research/stock.db --segment exploration --hypotheses AR2 --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是上櫃 2007-12-03 起第 20 個交易日（`("session", 2007-12-03, 20)`），之前的事件不買。
+- **驗證**：`python tools/research/round33_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1287`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；驗證段的報告列有成交的事件日的實數，判定照第 6 點。判「通過」的另跑已用段，寫在 `AR2/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、算出每個 T 的名單與 A1 的名單，只列共同的檔數、不算重疊比例）。
+  - 依年（第 9 點 ①⑥）：列數、`instrument_id` 是 NULL、對到標的、被 365 日規則去掉、併進同一個 T、事件、T 不在母體、T 在母體內、超過 20 檔沒取到、進名單、有成交的檔次、有名單的事件日、有成交的事件日、母體內的下市、轉板股；另列事件的月份與同一天也有股利決議的檔次、和 A1 共同的檔次。
+  - 「有成交」是 T+1 那根日線買得到（有日線、沒停牌、開盤與收盤有值、不是漲停鎖死），和 `portfolio_research.simulate` 同一個判法，不讀報酬；測試鎖住和探索段模擬的有成交的事件日相同。
+  - **驗證段是估計與上限，不讀驗證段的日線**（#1287 統籌決定 [7436868885](https://github.com/YiCheng0608/stock-lab/issues/1287#issuecomment-7436868885)）：上限只讀 `corporate_decisions`（`validation_bound`，2019-01-02 起的列，365 日規則要讀前一年）：驗證段的列數、`instrument_id` 是 NULL、被 365 日規則去掉、留下的列與不同的發言日期天數（上限、未扣週末併到同一個 T）；估計是 `round14_research.k1_estimate` 的算法（探索段完整年平均每年有成交的事件日 × 驗證段的年數）。驗證段 < 60 不在提問條件內，照實列出；驗證段跑的時候由驗證段的報告列實數。
+  - 名單裡 `instrument_id` 是 NULL 的列（照事件規則不會有）與代號重用的列（名單的代號在 [日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單) 的 `code_reuse` 範圍內），應為 0。
+  - 耗時：總耗時、載入耗時（另列 panel、`corporate_decisions`／`trading_halts`／標的狀態、A1 的季報與配股，與驗證段的上限）、峰值記憶體、讀到的日線根數，以及事件與名單（`events`）和另列 ⑤ 的 A1 名單（`a1_list`，含 `a1_members`、`a1_order`）的計算時間。
+  - `coverage.md` 另列探索段前先提問的三種情況的數字：探索段有成交的事件日 < 60、某一年 `capital_reduction_cash` 對到母體的檔次是 0，或名單裡有 `instrument_id` 是 NULL 或代號重用的列時，先在工具單提問、不跑探索段（#1281 決定 [7435976239](https://github.com/YiCheng0608/stock-lab/issues/1281#issuecomment-7435976239)）。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round33_research"`、`"round": 33`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AR2 的存活者偏差、本輪 1 個、累計 83 個、探索段與驗證段的門檻（另有有成交的事件日下限）、引擎、AR2 的限制；驗證段另寫前瞻觀察的條件（t < 3.431（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t（第一個列）、對母體的超額與 t、絕對報酬與判定；總表下另列有成交的事件日、和 A1 的重疊、持有期間的 `amendment` 與 `trading_halts`、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1287`）、`validation_min_t`、`engines`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `AR2/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列判定、有成交的事件日、退化的判準與限制；另有「平均投入比例與期末未賣」、「持有期間的更正與停止買賣」、「和 A1 的重疊」、「事件的月份」與「依年的檔次」）、`tables.json`、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `announced`、`times`、`rows`、`events`）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1287](https://github.com/YiCheng0608/stock-lab/issues/1287) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AR2 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round33_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round33_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round33_research` 的版本**：`round33_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AR2 的定義；表、來源、`rule_version` 與 `kind`（`corporate_decisions`、`mops_t05st02`、`board_decision_v1`、`capital_reduction_cash`）與四個欄；事件日與可交易的第一天、只讀 `announced_date` ≤ T、NULL 與 `amendment` 不用；365 日的窗口（不含 d）、同一檔同一個 T 只算一次、T 日在母體內才進名單；K 60、每天最多 20 檔、`sha256("<T>:<instrument_id>")`、兩市一起、每檔 1／n、沒有事件的日子留現金、基準、有成交的事件日下限 60 與它的定義（K1 的帳戶：`round14_research` 的版本與雜湊）；起日（上櫃 2007-12-03 起第 20 個交易日）與日線排除清單（`bar_exclusions.json` 的 sha256）；另列的規則字串、`dividend`／`no_dividend`、`trading_halts`、`delisted`／`transferred`、代號重用的判法與驗證段上限的規則；A1 的名單（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`、版本與雜湊，`round18_research`、`round28_al2_research` 的版本與雜湊）與比例（`round10_research` 的版本與雜湊）；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1287 | 第一版；沒有人用它對回補資料跑過 |
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
