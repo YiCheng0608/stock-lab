@@ -15,7 +15,7 @@
 | 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本的預設：`$STOCK_DATA_DIR/logs`，再來是 `$HOME/stock-lab-data/logs`） |
 | 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡） |
 | 發佈 checkout 的 venv | `~/stock-lab-release/.venv`（Windows 套件在 `.venv/Lib/site-packages`，macOS 在 `.venv/lib/python3.12/site-packages`）；正式排程不用它 |
-| 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
+| 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份與它只留最新一份的規則見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
 
 ## 取正式 DB 的唯讀副本
 
