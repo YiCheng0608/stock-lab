@@ -70,6 +70,7 @@ _CHILDREN = {
     "insider_transfer_declarations",
     "index_constituents_daily",
     "index_constituent_changes",
+    "corporate_decisions",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"

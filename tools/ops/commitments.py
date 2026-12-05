@@ -30,6 +30,13 @@ Exit 2 for add and done when the lock stays held past 5 seconds (nothing written
   list LOGS NOW
       "未兌現的承諾：N 則（已到期 M 則）", then one line per commitment not kept, the
       ones due first, by due time; those without a time last.
+  ac LOGS ISSUE
+      The AC rule of a closed Issue (#1275; uncovered_ac below), stdin the Issue as
+      `gh issue view --json body` prints it: nothing and exit 0 when every AC line is
+      ticked or has a commitment not kept yet that names it; else exit 5 and the AC not
+      covered on one line ("AC-1、AC-3"). Exit 2 when the commitments file cannot be read
+      (the reason on stderr; read only when an AC line is not ticked), 1 when stdin has no
+      body. Nothing is written.
 """
 
 from __future__ import annotations
@@ -353,8 +360,96 @@ def done(logs: str, now: int, session: str, args: list[str]) -> int:
     return 0
 
 
+# --- AC lines of a closed Issue (#1275) ----------------------------------------------
+# Twice an Issue was closed by its PR with AC lines not ticked, only one of them held for
+# later by a commitment (#1043 c53, #1147 c128): found days later, by hand. The rule, used
+# by close_task.sh (before it deletes anything) and take_over.sh's closed step
+# (coordinator_json.closed_check): every `- [ ] AC-<n>` line of the body (spaces before
+# it allowed) needs a commitment not kept yet of that Issue (its issue field or its link)
+# whose text names AC-<n> (no digit after it: AC-1 is not AC-10). A ticked line
+# (`- [x]`, `- [X]`) and a struck one (`- [ ] ~~AC-3：…~~`, moved or dropped by a 決定：)
+# are not open.
+AC_OPEN = re.compile(r"^[ \t]*- \[ \] AC-(\d+)(?!\d)", re.M)
+
+
+class Unreadable(Exception):
+    """The commitments file cannot be read; the message says why."""
+
+
+def open_ac(body: str) -> list[int]:
+    """The AC numbers of the body's lines not ticked, in order, each once."""
+    return list(dict.fromkeys(int(n) for n in AC_OPEN.findall(body)))
+
+
+def open_adds(logs: str) -> list[dict]:
+    """The commitments not kept yet. Read as sweep.sh reads them: logs/ without the file
+    is none; no logs/, a file that cannot be read, or a line that cannot be read (it may
+    be the one that names the AC) raises Unreadable."""
+    path = os.path.join(logs, FILE)
+    if not os.path.isdir(logs):
+        raise Unreadable(f"沒有 logs/ 目錄：{logs}")
+    try:
+        records, bad = read(logs)
+    except OSError as error:
+        raise Unreadable(f"讀不到 {path}：{error}") from None
+    if bad:
+        lines = "、".join(str(n) for n in bad)
+        raise Unreadable(f"{path} 第 {lines} 列讀不懂")
+    added, kept = state(records)
+    return [c for cid, cs in added.items() if cid not in kept for c in cs]
+
+
+def _of_issue(commitment: dict, issue: int) -> bool:
+    if type(commitment.get("issue")) is int and commitment["issue"] == issue:
+        return True
+    m = URL_RE.match(commitment.get("url") or "")
+    return bool(m) and int(m.group(1)) == issue
+
+
+def uncovered_ac(body: str, issue: int, adds) -> list[int]:
+    """The AC lines of BODY not ticked that no commitment in ADDS (not kept yet) of ISSUE
+    names. ADDS is a list, or a callable returning one (open_adds of the logs), called
+    only when a line is not ticked: an Issue with every AC ticked never needs the file."""
+    numbers = open_ac(body)
+    if not numbers:
+        return []
+    if callable(adds):
+        adds = adds()
+    texts = [c.get("text") or "" for c in adds if _of_issue(c, issue)]
+    return [
+        n
+        for n in numbers
+        if not any(re.search(rf"AC-{n}(?!\d)", text) for text in texts)
+    ]
+
+
+def ac_names(numbers: list[int]) -> str:
+    return "、".join(f"AC-{n}" for n in numbers)
+
+
+def _ac_command(logs: str, issue: str) -> int:
+    try:
+        body = json.loads(sys.stdin.read())["body"]
+    except (ValueError, KeyError, TypeError):
+        body = None
+    if not isinstance(body, str) or not issue.isdigit():
+        print("stdin 要是 gh issue view --json body 的回答", file=sys.stderr)
+        return 1
+    try:
+        left = uncovered_ac(body, int(issue), lambda: open_adds(logs))
+    except Unreadable as error:
+        print(error, file=sys.stderr)
+        return 2
+    if left:
+        print(ac_names(left))
+        return 5
+    return 0
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(newline="\n")
+    if len(argv) == 3 and argv[0] == "ac":
+        return _ac_command(argv[1], argv[2])
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 64

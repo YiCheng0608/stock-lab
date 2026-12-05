@@ -195,6 +195,13 @@ if [ "$1" = api ] && [[ "${2:-}" =~ ^repos/[^/]+/[^/]+/issues/([0-9]+)$ ]]; then
   [ -f "$f" ] && { cat "$f"; exit 0; }
   echo "HTTP 404: Not Found" >&2; exit 1
 fi
+# close_task.sh's AC check (#1275): issue view --json body answers <fake>/gh_issue_body.json,
+# an empty body without one; <fake>/gh_issue_body_fails makes it exit 1.
+if [ "$1 $2" = "issue view" ] && [[ " $* " == *" --json body "* ]]; then
+  [ -f "$d/gh_issue_body_fails" ] && exit 1
+  if [ -f "$d/gh_issue_body.json" ]; then cat "$d/gh_issue_body.json"; else echo '{"body": ""}'; fi
+  exit 0
+fi
 case "$1 $2" in "api repos/"*) k=gh_comments ;; *) k="gh_$1_$2" ;; esac
 [ -f "$d/$k.hook" ] && bash "$d/$k.hook"
 [ -f "$d/$k.sleep" ] && sleep "$(cat "$d/$k.sleep")"
@@ -1628,6 +1635,245 @@ def test_close_task_deletes_nothing_when_master_ci_is_not_green(
     result = close.close_task(close.extra)
     assert result.returncode == 1, result.stdout + result.stderr
     _assert_nothing_deleted(close)
+
+
+# --- #1275: the Issue's AC lines before anything is deleted ---------------------------
+# #1043 and #1147 were closed by their PRs with AC lines not ticked; one AC of each was
+# held for later by a commitment (c53, c128), the others were forgotten. Their AC lines
+# as they read (shortened), not ticked as the PRs left them on 11/26 and 11/28; ticked
+# by hand on 12/05 (#1043 7431075249, #1147 7431066178).
+BODY_1043 = (
+    "## 驗收條件\n\n"
+    "- [ ] AC-1：口徑在上線前寫進規格，由快照測試釘住。\n"
+    "- [ ] AC-2：`defer` 照原價位算假設結果、`reprice` 同時記重算與原價位的結果。\n"
+    "- [ ] AC-3：champion 與 shadow 分版本統計，重跑同一天不重複寫，有測試。\n"
+    "- [ ] AC-4：正式 DB 唯讀副本上對已存的判讀日算一次並貼結果。\n"
+)
+BODY_1147 = (
+    "## 驗收條件\n\n"
+    "- [ ] AC-1：口徑照 3/4 寫死、在看任何結果前合併；口徑與雜湊有快照測試。\n"
+    "- [ ] AC-2：`ai_levels`、`rule_levels`、`open_hold` 各有手算的 fixture 測試。\n"
+    "- [ ] AC-3：依判讀方式分組的欄位與「樣本不足」門檻照 3/4，門檻是常數、有測試。\n"
+    "- [ ] AC-4：正式 DB 唯讀副本上以 T1 寫入的資料跑一次 `ai-list-score` 與 `monthly_review`。\n"
+    "- [ ] AC-5：文件同 PR 更新；改動相關的測試檔、`ruff check` 通過。\n"
+)
+
+
+def _tick(body: str, *numbers: int) -> str:
+    for n in numbers:
+        body = body.replace(f"- [ ] AC-{n}：", f"- [x] AC-{n}：")
+    return body
+
+
+BODY_1043_TICKED = _tick(BODY_1043, 1, 2, 3)
+
+
+def _add(cid: str, issue: int, comment: int, due: str, text: str) -> dict:
+    return {
+        "type": "add",
+        "id": cid,
+        "issue": issue,
+        "due": due,
+        "text": text,
+        "url": f"https://github.com/YiCheng0608/stock-lab/issues/{issue}#issuecomment-{comment}",
+        "at": "2026-11-26T00:00:00Z",
+        "session_id": None,
+    }
+
+
+# The two commitments as they were added (text shortened).
+C53 = _add(
+    "c53",
+    1043,
+    7199421749,
+    "2026-12-07T02:00:00Z",
+    "#1043 AC-4：讀回 11/30～12/04 daily 的 premarket_score 步驟列，貼 #1043",
+)
+C128 = _add(
+    "c128",
+    1147,
+    7239549519,
+    "2026-12-05T02:00:00Z",
+    "#1147 AC-4：T4 合併部署後，正式 DB 唯讀讀回 ai_list_score 步驟列，貼 #1147",
+)
+C128_DONE = {"type": "done", "id": "c128", "at": "2026-12-05T02:30:21Z", "url": None}
+# case: (Issue, body, commitments file lines, the AC the rule must name).
+PRECEDENTS = {
+    "1043-as-closed": (1043, BODY_1043, [C53], [1, 2, 3]),
+    "1147-as-closed": (1147, BODY_1147, [C128], [1, 2, 3, 5]),
+    "1043-ticked": (1043, BODY_1043_TICKED, [C53], []),
+    "1147-ticked": (1147, _tick(BODY_1147, 1, 2, 3, 4, 5), [C128, C128_DONE], []),
+}
+
+
+@pytest.mark.parametrize("case", list(PRECEDENTS))
+def test_close_task_on_the_precedents(close: Harness, case: str) -> None:
+    """AC-1, AC-3 (#1275): #1043 and #1147 as their PRs closed them (here as #282, the
+    commitments moved with it) are refused with the AC no commitment names; ticked by
+    hand they close."""
+    number, body, records, left = PRECEDENTS[case]
+    _ac_body(close, body)
+    with (close.data / "logs" / "commitments.jsonl").open("a", encoding="utf-8") as out:
+        for record in records:
+            if record["type"] == "add":
+                record = {
+                    **record,
+                    "issue": 282,
+                    "text": record["text"].replace(f"#{number}", "#282"),
+                    "url": record["url"].replace(f"/issues/{number}#", "/issues/282#"),
+                }
+            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+    result = close.close_task(close.extra)
+    if left:
+        error = _ac_refused(close, result)
+        names = "、".join(f"AC-{n}" for n in left)
+        assert f"#282 的 {names} 沒勾" in error
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not close.wt.exists()
+
+
+AC_BODY = (
+    "## 驗收條件\n\n"
+    "- [x] AC-1：做完的。\n"
+    "- [ ] AC-2：留到合併後的。\n"
+    "  - [ ] AC-3：縮排的也算。\n"
+    "- [X] AC-4：大寫 X 也是勾了。\n"
+    "- [ ] ~~AC-5：照決定移走的。~~\n"
+)
+
+
+def _ac_body(h: Harness, body: str) -> None:
+    h.answer("gh_issue_body", {"body": body})
+
+
+def _ac_refused(h: Harness, result: subprocess.CompletedProcess, rc: int = 5) -> str:
+    assert result.returncode == rc, result.stdout + result.stderr
+    error = _json_line(result)["error"]
+    assert "未刪除任何東西" in error
+    _assert_nothing_deleted(h)
+    assert not [c for c in h.calls("gh") if c.startswith("run list")]
+    return error
+
+
+def test_close_task_refuses_an_ac_not_ticked_without_a_commitment(
+    close: Harness,
+) -> None:
+    """AC-1 (#1275): AC-2 and AC-3 are not ticked and nothing promises them: exit 5, the
+    two named with both ways out, and nothing deleted, the board untouched."""
+    _ac_body(close, AC_BODY)
+    _promise(close, "c1", 282, "#282 AC-1：已勾的那條也有承諾，不影響")
+    error = _ac_refused(close, close.close_task(close.extra))
+    assert "#282 的 AC-2、AC-3 沒勾" in error
+    # PR #1279 review 2: where the commitment goes and how it names each AC.
+    assert "照 PR #290 的證據在 #282 本文勾掉" in error
+    assert "在 #282（不是 PR 頁）留統籌承諾" in error
+    assert "（寫「AC-1～3」只算 AC-1）" in error and "commit.sh add" in error
+    assert "AC-5" not in error and "AC-4" not in error
+    # The body was read once, the commitments file not written.
+    assert [c for c in close.calls("gh") if c.startswith("issue view")] == [
+        "issue view 282 --repo YiCheng0608/stock-lab --json body"
+    ]
+
+
+def test_close_task_goes_on_when_each_ac_left_has_a_commitment(close: Harness) -> None:
+    """AC-1: a commitment not kept yet naming each AC not ticked (one of them through its
+    link only) lets the close go on; one without a time counts as well."""
+    _ac_body(close, AC_BODY)
+    _promise(close, "c1", 282, "#282 AC-2：12/07 讀回")
+    with (close.data / "logs" / "commitments.jsonl").open("a", encoding="utf-8") as out:
+        record = {
+            "type": "add",
+            "id": "c2",
+            "due": "2026-12-07T01:00:00Z",
+            "text": "AC-3 部署後讀回",
+            "url": "https://github.com/YiCheng0608/stock-lab/issues/282#issuecomment-9",
+            "at": "2026-11-20T00:00:00Z",
+        }
+        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+    before = (close.data / "logs" / "commitments.jsonl").read_bytes()
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _json_line(result)["board"] == "完成"
+    assert not close.wt.exists()
+    assert (close.data / "logs" / "commitments.jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize("how", ["kept", "ac-10-only-ac-1", "other-issue", "other-ac"])
+def test_close_task_refuses_a_commitment_that_does_not_cover_the_ac(
+    close: Harness, how: str
+) -> None:
+    """AC-1: a commitment already kept, one naming AC-1 when AC-10 is open, one of another
+    Issue (its text naming this one's AC), and one naming another AC do not count."""
+    if how == "ac-10-only-ac-1":
+        _ac_body(close, "- [x] AC-1：做完。\n- [ ] AC-10：留著。\n")
+        _promise(close, "c1", 282, "#282 AC-1：讀回")
+        want = "AC-10"
+    else:
+        _ac_body(close, "- [ ] AC-2：留著。\n")
+        want = "AC-2"
+        if how == "kept":
+            _promise(close, "c1", 282, "#282 AC-2：讀回")
+            _promise_kept(close, "c1")
+        elif how == "other-issue":
+            _promise(close, "c1", 283, "#282 AC-2：寫錯 Issue 的承諾")
+        else:
+            _promise(close, "c1", 282, "#282 AC-20：別條")
+    error = _ac_refused(close, close.close_task(close.extra))
+    assert f"#282 的 {want} 沒勾" in error
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "- [x] AC-1：做完。\n- [X] AC-2：做完。\n- [ ] ~~AC-3：照決定取消。~~\n",
+        "沒有 AC 行的 Issue（研究單）。\n- [ ] 一般待辦\n",
+    ],
+    ids=["ticked-and-struck", "no-ac-lines"],
+)
+def test_close_task_takes_ticked_struck_and_no_ac_lines(
+    close: Harness, body: str
+) -> None:
+    """AC-1: `- [X]`, a struck AC and an Issue with no AC line pass, without the
+    commitments file (it is not there)."""
+    _ac_body(close, body)
+    assert not (close.data / "logs" / "commitments.jsonl").exists()
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "how", ["no-file", "no-logs", "bad-line", "no-body", "no-script"]
+)
+def test_close_task_refuses_when_the_ac_check_cannot_be_read(
+    close: Harness, how: str
+) -> None:
+    """AC-1: an AC not ticked with no commitments file, no logs/ directory or a line of it
+    that cannot be read, or a body gh cannot read: no pass, nothing deleted."""
+    _ac_body(close, AC_BODY)
+    env = {}
+    if how == "no-file":
+        want = "AC-2、AC-3 沒勾"
+    elif how == "no-logs":
+        env["STOCK_DATA_DIR"] = (close.root / "no-such-data").as_posix()
+        want = "承諾檔讀不到，AC 沒有核對：沒有 logs/ 目錄"
+    elif how == "bad-line":
+        _promise(close, "c1", 282, "#282 AC-2、AC-3：讀回")
+        with (close.data / "logs" / "commitments.jsonl").open("a") as out:
+            out.write("{not json\n")
+        want = "承諾檔讀不到，AC 沒有核對："
+    elif how == "no-body":
+        close.write("gh_issue_body_fails", "")
+        want = "讀不到 #282 的本文（AC 沒有核對）"
+    else:
+        # Review suggestion 2: Python's own exit 2 is not taken for the file's.
+        (close.ops / "commitments.py").unlink()
+        want = f"找不到 {close.ops.as_posix()}/commitments.py，AC 沒有核對"
+    rc = 5 if how == "no-file" else 1
+    error = _ac_refused(close, close.close_task(close.extra, **env), rc)
+    assert want in error
+    if how == "bad-line":
+        assert "第 2 列讀不懂" in error
 
 
 # The branch's 20 newest runs, all green and none of them the merge commit's (#542).
