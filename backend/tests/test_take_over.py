@@ -16,7 +16,16 @@ import subprocess
 
 import pytest
 
-from test_coordinator_scripts import NO_LISTENER_PORT, OPS, Harness, _ok
+from test_coordinator_scripts import (
+    BODY_1043,
+    BODY_1043_TICKED,
+    C53,
+    NO_LISTENER_PORT,
+    OPS,
+    PRECEDENTS,
+    Harness,
+    _ok,
+)
 
 COMMENT_URL = "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-900"
 OLD_ROW = (
@@ -970,12 +979,15 @@ def _pr(
     }
 
 
-def _issue(number: int, *prs: dict, reason: str = "COMPLETED") -> dict:
+def _issue(
+    number: int, *prs: dict, reason: str = "COMPLETED", body: str | None = ""
+) -> dict:
     links = [{k: v for k, v in p.items() if k != "__typename"} for p in prs]
     return {
         "__typename": "Issue",
         "number": number,
         "stateReason": reason,
+        "body": body,
         "closedByPullRequestsReferences": {"totalCount": len(links), "nodes": links},
     }
 
@@ -1372,6 +1384,121 @@ def test_closed_step_a_page_it_cannot_read_leaves_all_unread(
     assert _report(result) == [want]
     assert len(_graphql_calls(to)) == 2
     assert list(to.temp.iterdir()) == []
+
+
+# --- #1275: the AC lines of an Issue closed as completed ------------------------------
+AC_LINE_1043 = "  #1043 Issue：AC-1、AC-2、AC-3 未勾，也沒有提到它們的未兌現承諾"
+
+
+def _commitment(h: Harness, record: dict) -> None:
+    with (h.data / "logs" / "commitments.jsonl").open("a", encoding="utf-8") as out:
+        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+@pytest.mark.parametrize("case", list(PRECEDENTS))
+def test_closed_step_reports_ac_lines_left_without_a_commitment(
+    to: Harness, case: str
+) -> None:
+    """AC-2, AC-3 (#1275): #1043 and #1147 as their PRs closed them are reported with
+    the AC no commitment names (c53 and c128 name AC-4 only); ticked by hand on 12/05
+    they are fine. The query reads the body, and the run writes nothing."""
+    number, body, records, left = PRECEDENTS[case]
+    for record in records:
+        _commitment(to, record)
+    head = f"task/{number}-a"
+    _closed(to, _pr(9000, head), _issue(number, _pr(9000, head), body=body))
+    before = (to.data / "logs" / "commitments.jsonl").read_bytes()
+    result = _closed_only(to)
+    assert result.returncode == 0, result.stdout + result.stderr
+    names = "、".join(f"AC-{n}" for n in left)
+    assert _report(result) == [
+        "關閉單核對（2026-10-23T12:00:00Z 之後關閉的 Issue 1 張、PR 1 個）："
+        f"異常或未查完 {1 if left else 0} 張",
+        *([f"  #{number} Issue：{names} 未勾，也沒有提到它們的未兌現承諾"] if left else []),
+        f"  其餘正常：Issue {0 if left else 1} 張（連同它們的 PR）、沒有連到 Issue 的 PR 0 個",
+    ]
+    assert " body " in _cj().CLOSED_QUERY
+    assert (to.data / "logs" / "commitments.jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("body", "extra", "reason"),
+    [
+        (BODY_1043_TICKED, [], "COMPLETED"),
+        # Each AC left has its own commitment, one of them without a time.
+        (
+            BODY_1043,
+            [
+                {**C53, "id": "c60", "text": "#1043 AC-1、AC-2：讀回"},
+                {**C53, "id": "c61", "due": None, "text": "AC-3 部署後"},
+            ],
+            "COMPLETED",
+        ),
+        (BODY_1043, [], "NOT_PLANNED"),
+        (BODY_1043, [], "DUPLICATE"),
+    ],
+    ids=["all-ticked", "each-promised", "not-planned", "duplicate"],
+)
+def test_closed_step_takes_ac_lines_ticked_promised_or_dropped(
+    to: Harness, body: str, extra: list, reason: str
+) -> None:
+    """AC-2: every AC ticked, or each one left named by a commitment not kept yet, is
+    fine; an Issue not planned or a duplicate is not checked."""
+    for record in [C53, *extra]:
+        _commitment(to, record)
+    _closed(to, _issue(1043, _pr(1055, "task/1043-a"), body=body, reason=reason))
+    result = _closed_only(to)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = _report(result)
+    assert lines[0].endswith("：異常或未查完 0 張"), lines
+    assert len(lines) == 2
+
+
+def test_closed_step_says_when_the_ac_lines_were_not_read(to: Harness) -> None:
+    """AC-2: a body not in the answer, or a commitments file that cannot be read while an
+    AC is not ticked, is 未查完, never fine and never a false problem."""
+    _closed(
+        to,
+        _issue(1043, body=BODY_1043),
+        _issue(1050, body=None),
+        _issue(1051, body=BODY_1043_TICKED.replace("- [ ] AC-4", "- [x] AC-4")),
+    )
+    result = to.run(
+        "take_over.sh",
+        "--closed-only",
+        TMPDIR=to.temp.as_posix(),
+        STOCK_DATA_DIR=(to.root / "no-such-data").as_posix(),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = _report(result)
+    assert "  未查完：讀不到 #1050 的本文，AC 沒有核對" in lines
+    no_logs = (to.root / "no-such-data" / "logs").as_posix()
+    assert (
+        f"  未查完：讀不到承諾檔（沒有 logs/ 目錄：{no_logs}），#1043 有未勾的 AC，沒有核對"
+        in lines
+    )
+    assert not [ln for ln in lines if "未勾，也沒有" in ln]
+    # A line of the file that cannot be read: the same, with the line named.
+    (to.data / "logs" / "commitments.jsonl").write_text("{not json\n", encoding="utf-8")
+    lines = _report(_closed_only(to))
+    assert any("第 1 列讀不懂），#1043 有未勾的 AC" in ln for ln in lines), lines
+
+
+def test_closed_check_ac_rule_in_process() -> None:
+    """AC-2: closed_check with the commitments as a list, the reason they were not read,
+    and none given (the callers of before #1275)."""
+    doc = {
+        "data": {"search": {"issueCount": 1, "nodes": [_issue(1043, body=BODY_1043)]}}
+    }
+    assert AC_LINE_1043 in _cj().closed_check(doc, "", "", "T", [C53])
+    assert "  #1043 Issue：AC-1、AC-2、AC-3、AC-4 未勾，也沒有提到它們的未兌現承諾" in (
+        _cj().closed_check(doc, "", "", "T", [{**C53, "issue": 1044, "url": None}])
+    )
+    lines = _cj().closed_check(doc, "", "", "T")
+    assert (
+        lines[-1]
+        == "  未查完：讀不到承諾檔（沒有給承諾檔），#1043 有未勾的 AC，沒有核對"
+    )
 
 
 def test_closed_check_without_git_listings_says_so() -> None:

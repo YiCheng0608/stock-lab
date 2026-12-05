@@ -40,14 +40,16 @@ value is missing or the condition is false, so a script can test the exit code.
                       answer on stdin with; nothing when there is no next page or PAGE
                       is the last one read (CLOSED_PAGES, #787); exit 3 when the answer
                       has no data.search, 4 when it has a next page but no cursor
-  closed-check SINCE WORKTREES BRANCHES
+  closed-check SINCE WORKTREES BRANCHES [LOGS]
                       the take_over.sh report on the Issues and PRs closed since SINCE
                       (closed_check, #713); stdin is the closed-query answers of the
                       pages read, one JSON document after another (#787); WORKTREES is
                       a file with `git worktree list --porcelain`, BRANCHES one with
                       the local branch names, "" for either when git could not list
-                      it; exit 3 when an answer has no data.search (a GraphQL error),
-                      so a Python error (exit 1) is told apart
+                      it; LOGS the data directory's logs/ whose commitments file the
+                      AC lines are checked against (#1275; "" or none: not read); exit 3
+                      when an answer has no data.search (a GraphQL error), so a Python
+                      error (exit 1) is told apart
   utf8 FILE           exit 0 when FILE is non-empty valid UTF-8 (no stdin)
   comment-body FILE   {"body": FILE's text with COORDINATOR_MARK as its last line}, the
                       request comment.sh posts (#440; no stdin); exit 1 when the text is
@@ -89,12 +91,27 @@ protected directory (#283 review B1, B2).
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
+
+
+def _sibling(name: str):
+    """NAME.py beside this file, loaded by path: the tests load this file by path too, and
+    sys.path is left as it is."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.py")
+    spec = importlib.util.spec_from_file_location(f"_stock_lab_{name}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# The AC rule of a closed Issue and the commitments file (#1275).
+commitments = _sibling("commitments")
 
 
 def _load():
@@ -669,7 +686,7 @@ CLOSED_QUERY = (
     "query ClosedRecently($q:String!,$after:String){"
     f"search(query:$q,type:ISSUE,first:{CLOSED_PAGE},after:$after){{issueCount "
     "pageInfo{hasNextPage endCursor} nodes{__typename "
-    "... on Issue{number stateReason "
+    "... on Issue{number stateReason body "
     f"closedByPullRequestsReferences(first:{_CLOSED_LINKS},includeClosedPrs:true)"
     f"{{totalCount nodes{{{_PR_FIELDS}}}}}}}"
     f"... on PullRequest{{{_PR_FIELDS}}}"
@@ -750,7 +767,11 @@ def _worktrees(text: str) -> list[tuple[str, str | None, str]]:
 
 
 def closed_check(
-    doc, worktrees: str | None, branches: str | None, since: str
+    doc,
+    worktrees: str | None,
+    branches: str | None,
+    since: str,
+    adds: list[dict] | str | None = None,
 ) -> list[str]:
     """The take_over.sh report: one line per Issue or PR closed since SINCE with something
     wrong or not read (an Issue's PR not merged or still open, CI on the merge commit not
@@ -766,6 +787,12 @@ def closed_check(
     left; the summary names them. A PR no closed Issue links is checked on its own;
     closed without merging is reported. worktrees and branches are None when git could
     not list them: nothing is said about them then but that they were not read.
+
+    An Issue not dropped (not planned, duplicate) is checked by its AC lines too (#1275,
+    commitments.uncovered_ac): ADDS is the commitments not kept yet (open_adds), or why
+    they could not be read (None: not given). An AC line not ticked that none of them
+    names is a problem; an Issue whose body was not read, or one with an AC line not
+    ticked while ADDS was not read, is said to be not read.
     """
     search = get(doc, "data.search") or {}
     nodes = [n for n in search.get("nodes") or [] if isinstance(n, dict)]
@@ -802,6 +829,26 @@ def closed_check(
                 )
         found += [f"branch {name} 還在" for name in sorted(names & (local or set()))]
         return found
+
+    ac_unread: list[int] = []
+
+    def ac_problem(issue: dict) -> list[str]:
+        number = issue.get("number")
+        if issue.get("stateReason") in _DROPPED:
+            return []
+        body = issue.get("body")
+        if not isinstance(body, str):
+            notes.append(f"未查完：讀不到 #{number} 的本文，AC 沒有核對")
+            return []
+        if not isinstance(adds, list):
+            if commitments.open_ac(body):
+                ac_unread.append(number)
+            return []
+        left = commitments.uncovered_ac(body, number, adds)
+        if not left:
+            return []
+        them = "它們" if len(left) > 1 else "它"
+        return [f"{commitments.ac_names(left)} 未勾，也沒有提到{them}的未兌現承諾"]
 
     def ci_problem(pr: dict) -> list[str]:
         state = merge_ci(pr)
@@ -850,6 +897,7 @@ def closed_check(
             problems += ci_problem(p)
         heads = {p.get("headRefName") for p in linked if p.get("headRefName")}
         problems += leftovers(heads, number)
+        problems += ac_problem(issue)
         if problems:
             bad.append((number, "Issue", problems))
             continue
@@ -883,6 +931,10 @@ def closed_check(
     if dropped:
         rest += "；不做（PR 都沒合併）的 Issue：" + "、".join(f"#{n}" for n in dropped)
     lines.append(rest)
+    if ac_unread:
+        why = adds if isinstance(adds, str) else "沒有給承諾檔"
+        numbers = "、".join(f"#{n}" for n in ac_unread)
+        notes.append(f"未查完：讀不到承諾檔（{why}），{numbers} 有未勾的 AC，沒有核對")
     return lines + [f"  {n}" for n in notes]
 
 
@@ -1195,7 +1247,13 @@ def main(argv: list[str]) -> int:
                 continue
             with open(path, encoding="utf-8") as handle:
                 local.append(handle.read())
-        for line in closed_check(closed_pages(docs), *local, args[0]):
+        adds = None
+        if len(args) > 3:
+            try:
+                adds = commitments.open_adds(args[3]) if args[3] else "沒有資料目錄"
+            except commitments.Unreadable as error:
+                adds = str(error)
+        for line in closed_check(closed_pages(docs), *local, args[0], adds):
             print(line)
         return 0
     doc = _load()

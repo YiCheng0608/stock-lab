@@ -4,6 +4,9 @@
 #   - the task's PR is merged and CI on its target branch (the PR's baseRefName: master,
 #     or one of integration_branches below, #332; any other target is refused) is green
 #     for its merge commit (and the newest run on that branch is not red);
+#   - every AC line of the Issue's body not ticked (`- [ ] AC-<n>`) is named by a
+#     commitment not kept yet of the Issue in <data>/logs/commitments.jsonl (#1275;
+#     commitments.py ac): exit 5 otherwise, and 1 when the body or that file cannot be read;
 #   - the task's worktree (on task/<issue>-*, or named task-<issue>-* by dispatch.sh
 #     whatever branch it is on now, #1219) has no uncommitted changes and its branch (or
 #     detached HEAD) is in origin/<target branch>; this shell does not run inside it; no
@@ -69,7 +72,8 @@
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 # Prints one JSON line. Exit 0 done; 1 a check failed (nothing deleted); 3 a step failed
 # after deleting started (the JSON says which steps ran); 4 only the board update
-# failed; 2/64 bad setup or arguments.
+# failed; 5 an AC line of the Issue is not ticked and no commitment not kept yet names
+# it (#1275; nothing deleted, the AC named in "error"); 2/64 bad setup or arguments.
 {
 # The whole script is one brace group: bash reads all of it before running any, so a
 # fast-forward of this checkout that rewrites this file mid-run (#704 review) cannot
@@ -354,6 +358,25 @@ fi
 [ -n "$branch" ] || [ "$ours" = 0 ] || branch="$head_ref"
 [ "$head_ref" = "$branch" ] || [ "$allow_head_mismatch" = 1 ] \
   || refuse "PR #$pr 的 head 是 $head_ref，不是 ${branch:-$prefix$slug*}（確定要借用這個 PR 才加 --allow-pr-head-mismatch）"
+
+# The Issue's AC lines (#1275; the rule is commitments.py's uncovered_ac): each one not
+# ticked needs a commitment not kept yet of this Issue that names AC-<n>. Exit 5 names the
+# ones that have none; a body or commitments file that cannot be read is no pass.
+body="$(gh issue view "$issue" --repo "$GH_REPO" --json body)" || refuse "讀不到 #$issue 的本文（AC 沒有核對）"
+logs_native="$(native "$data_dir/logs")" || refuse "資料目錄路徑轉不過來：$data_dir/logs"
+rc=0
+open_ac="$(printf '%s' "$body" | "$python" -X utf8 "$script_dir/commitments.py" ac "$logs_native" "$issue" 2>&1)" || rc=$?
+open_ac="$(printf "%s" "$open_ac" | tr -d "\r" | tr "\n" " ")"
+open_ac="${open_ac%" "}"
+case "$rc" in
+  0) ;;
+  5)
+    case "$open_ac" in *、*) them=它們 ;; *) them=它 ;; esac
+    report 5 "#$issue 的 $open_ac 沒勾，也沒有提到${them}的未兌現承諾（未刪除任何東西）。照 PR #$pr 的證據勾掉，或留統籌承諾後以 bash tools/ops/commit.sh add 寫一則文字含該 AC-<n> 的承諾，再重跑"
+    ;;
+  2) refuse "承諾檔讀不到，AC 沒有核對：$open_ac" ;;
+  *) refuse "AC 核對失敗（commitments.py ac exit $rc）：$open_ac" ;;
+esac
 
 out="$(gh run list --repo "$GH_REPO" --branch "$base_branch" --event push --workflow CI --limit 20 \
   --json headSha,status,conclusion)" || refuse "gh run list 失敗"
