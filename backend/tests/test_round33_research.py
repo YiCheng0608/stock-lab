@@ -552,6 +552,50 @@ def run_with_fills(monkeypatch, fills: int, segment: str):
     return tool.run_portfolio(ctx, Path("unused"), "AR2", segment)
 
 
+def test_the_invested_share_and_the_unsold_share_by_hand(monkeypatch):
+    """第 9 點 ⑦ (同 K1 第 8 點): at a flat 10, two names bought on session 1
+    (half the account each) and sold at their 60th session's close, one
+    bought on session 150 (due 209) still held at the segment's end (199):
+    unsold 1 of 3 bought (2 event days with a fill); the invested share is
+    the mean of the 199 closes' position ÷ equity of AR2's account, not the
+    population's (name 3 has no bar on session 1, so the population holds
+    less)."""
+
+    sessions = weekdays(date(2016, 1, 4), 200)
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(0, 200)}
+    del prices[(3, 1)]
+    planned = tool.Plan(
+        picks={1: [1, 2], 150: [1]}, population={1: [1, 2, 3], 150: [1, 2, 3]}
+    )
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 199))
+    monkeypatch.setattr(tool, "_prerequisites", lambda *a: True)
+    monkeypatch.setattr(tool, "plan_ar2", lambda *a, **k: planned)
+    ctx = SimpleNamespace(
+        panel=SimpleNamespace(sessions=sessions, index_close={}, symbols={}),
+        seconds=Counter(), quote=quote_of(prices), decisions=[], halts={},
+    )  # fmt: skip
+    result = tool.run_portfolio(ctx, Path("unused"), "AR2", "exploration")
+    assert result["fill_days"]["days"] == 2
+    assert result["unsold_share"] == pytest.approx(1 / 3)  # ÷ 3 bought, not ÷ 2 days
+    share = 1 / 60  # each day's names share all of its account's cash
+    value = 2 * pr.buy_units(share / 2, 10.0) * 10.0  # == one name of 1/60
+    first = value / (1 - share + value)  # sessions 1..59
+    proceeds = 2 * pr.sale_proceeds(pr.buy_units(share / 2, 10.0), 10.0)
+    after = 1 - share + proceeds  # sold at session 60's close: 0 held to 149
+    second = value / (after - share + value)  # sessions 150..199
+    invested = (59 * first + 50 * second) / 199
+    assert result["curves"]["AR2"]["invested"] == pytest.approx(invested)
+    row = tool._row(result)
+    assert row["invested"] == pytest.approx(invested)
+    assert row["unsold_share"] == pytest.approx(1 / 3)
+    assert result["curves"]["population"]["invested"] != pytest.approx(invested)
+    summary = tool.portfolio_markdown(
+        result, {"definitions_sha256": "0" * 64, "command": "x",
+                 "copy": {"latest": "x", "alembic": "x"}},
+    )  # fmt: skip
+    assert f"期末未賣的比例 {tool._pct(1 / 3, 1)}" in summary
+
+
 @pytest.mark.parametrize("segment", ["exploration", "validation"])
 def test_fewer_than_60_event_days_with_a_fill_is_undecided(monkeypatch, segment):
     result = run_with_fills(monkeypatch, 59, segment)

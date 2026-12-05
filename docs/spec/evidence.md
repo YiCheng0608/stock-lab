@@ -1887,6 +1887,11 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 依年（第 9 點 ①⑥）：列數、`instrument_id` 是 NULL、對到標的、被 365 日規則去掉、併進同一個 T、事件、T 不在母體、T 在母體內、超過 20 檔沒取到、進名單、有成交的檔次、有名單的事件日、有成交的事件日、母體內的下市、轉板股；另列事件的月份與同一天也有股利決議的檔次、和 A1 共同的檔次。
   - 「有成交」是 T+1 那根日線買得到（有日線、沒停牌、開盤與收盤有值、不是漲停鎖死），和 `portfolio_research.simulate` 同一個判法，不讀報酬；測試鎖住和探索段模擬的有成交的事件日相同。
   - **驗證段是估計與上限，不讀驗證段的日線**（#1287 統籌決定 [7436868885](https://github.com/YiCheng0608/stock-lab/issues/1287#issuecomment-7436868885)）：上限只讀 `corporate_decisions`（`validation_bound`，2019-01-02 起的列，365 日規則要讀前一年）：驗證段的列數、`instrument_id` 是 NULL、被 365 日規則去掉、留下的列與不同的發言日期天數（上限、未扣週末併到同一個 T）；估計是 `round14_research.k1_estimate` 的算法（探索段完整年平均每年有成交的事件日 × 驗證段的年數）。驗證段 < 60 不在提問條件內，照實列出；驗證段跑的時候由驗證段的報告列實數。
+  - 判準的邊角（PR #1291 review [7437281571](https://github.com/YiCheng0608/stock-lab/pull/1291#issuecomment-7437281571)）：
+    - 驗證段的上限以發言日期 d 落在 2020-01-02～2024-09-27 數，不換成 T：d＝2019-12-31、2020-01-01 而 T 是驗證段第一個訊號日的列不算，d＝2024-09-27 而 T 不在段內的列照算，最多差 1～2 天，只列出用。
+    - 「某一年對到母體的檔次是 0」只看 `coverage.md` 依年表裡有列的年（探索段裡有 `capital_reduction_cash` 列、T 落在訊號日的年）；一整年沒有任何列的年不會列出。
+    - 週六、週日各一則落在同一個 T 時，週日那則的 [d − 365, d) 含週六那則，記成「被 365 日規則去掉」，不是「併進同一個 T」；事件只算一次。另列 ② 的同一天股利決議只看留下來那則（週六）的 d。
+    - 另列 ⑤ 遇到 A1 名單是空的事件日也不計入比例（`round10_research.overlap_share` 回 None），天數另列。
   - 名單裡 `instrument_id` 是 NULL 的列（照事件規則不會有）與代號重用的列（名單的代號在 [日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單) 的 `code_reuse` 範圍內），應為 0。
   - 耗時：總耗時、載入耗時（另列 panel、`corporate_decisions`／`trading_halts`／標的狀態、A1 的季報與配股，與驗證段的上限）、峰值記憶體、讀到的日線根數，以及事件與名單（`events`）和另列 ⑤ 的 A1 名單（`a1_list`，含 `a1_members`、`a1_order`）的計算時間。
   - `coverage.md` 另列探索段前先提問的三種情況的數字：探索段有成交的事件日 < 60、某一年 `capital_reduction_cash` 對到母體的檔次是 0，或名單裡有 `instrument_id` 是 NULL 或代號重用的列時，先在工具單提問、不跑探索段（#1281 決定 [7435976239](https://github.com/YiCheng0608/stock-lab/issues/1281#issuecomment-7435976239)）。
