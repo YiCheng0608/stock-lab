@@ -1967,6 +1967,60 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1294 | 第一版；沒有人用它對回補資料跑過 |
 
+**第三十五輪 AV1、AV2 的假設**（[第三十五輪：AV1、AV2](#第三十五輪av1av2)）：`tools/research/model_research.py`，特徵面板在 `tools/research/model_features.py`（[#1297](https://github.com/YiCheng0608/stock-lab/issues/1297)）。AV1、AV2 寫在 `model_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round34_research` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（19 個特徵、方向、N、K、訓練起日、訊號起日、重訓日、purge、embargo、α 的公式都寫死；特徵 19 要成員表，有 `--members`，同 `mainstream_research`）。載入（`explore_research.load_context`）、母體（`evidence_lib.universe`）、名次（`evidence_lib.average_ranks`）、組合引擎（`portfolio_research.simulate`，K＝20）、同分（`portfolio_research.ranking_key`、`tie_break`）、`explore_judge`、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具；特徵能 import 的都 import：動能（`round10_research.mom_240_20`）、長期反轉（`round6_research.reversal_720_240`）、淨值比（`round23_research.load_valuations`、`pb`）、應計（`round23_research.accruals_4q`，最新一季的讀法 `round15_research._known`、`_quarter_back`，近 4 季 `round23_research._ttm`、`_year_before_q4`）、外資持股比率（`round26_research.load_foreign`、`foreign_pct`）、配股（`round17_research.load_stock_dividends`、`dividend_factor`）、月營收（`feature_evidence.revenue_yoy`、`_latest_revenue`）、外資 20 日淨買超（`feature_evidence._flow`）、產業的成員（`mainstream_research.build_context`、`group_members`）、借券（`evidence_lib._load_lending_day_trade`）、標的狀態（`round15_research.load_statuses`）；和 H2、X4 的重疊，名單用 `round10_research.x2_names`、`round14_research.x4_names`（`explore_research` 第 2 版的 `HYPOTHESES["X2"]`、`HYPOTHESES["X4"]`），比例與摘要用 `round10_research`（`overlap_share`、`overlap_summary`）。新寫的只有特徵 1、4、6、7、9～13、16、17、19 的算式、每日的名次轉換、AV2 的標的與 ridge（純 Python，不用第三方套件）、另列與 `--coverage-only` 的有值比例。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research`、`round28_al2_research`、`round29_research`、`round30_research`、`round32_research`～`round34_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進、成員表不是 #779 的）、分段、段長與先決條件都和上面的 `explore_research` 相同：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）。成員表預設讀 DB 旁的
+# research/industry_members/industry_members_v1.json（同 mainstream_research）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/model_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`model_features.load` 用 `explore_research.load_context` 讀一份 panel（不讀重大訊息清單，讀到的清空），另讀借券（`sbl_sell_shares`）、股數（`shares_outstanding_daily`，每個交易所只讀自己的來源：上市 `twse_mi_qfiis`，上櫃 `tpex_daily_quotes`，沒有時 `tpex_daily_close_quotes`）、外資持股比率、季報（AF1、AF2 的讀法另加總資產、稅後淨利與有息負債的欄位）、配股、標的狀態與成員表，計時分開列。三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`；特徵要 720 根日線），不讀段末以後的任何列。面板從 AV2 訓練期的第一天（2014-12-26）建到段內最後一個訊號日，每天每檔 19 個值以 float32 存；建好之後放掉只有特徵讀的表（股數、淨值比、季報、配股、外資持股比率、借券、前綴和），日線留著（K＝20 的模擬、AV2 的標的與 H2、X4 的名單都要讀）。
+- **特徵**：19 個特徵的表、算式、窗口與方向照[第三十五輪：AV1、AV2](#第三十五輪av1av2)的表與[第三十五輪實作釋義](#第三十五輪實作釋義)，寫在 `model_features.FEATURES` 與各規則字串（`BAR_RULE`、`VOL_RULE`、`TURNOVER_RULE`、`SBL_RULE`、`IND_RULE`、`SHARES_RULE`、`QUARTER_RULE`、`DEBT_RULE`、`ROA_RULE`、`AG_RULE`、`REVENUE_RULE`），全部算進 `definitions_sha256`；import 的函式沒有自己的版本時，原始碼的雜湊算進去（`model_features.IMPORTED`）。窗口內有停牌的根時 `vol_240`、`turnover_240` 缺值（同 V1 的 `vol_60`）。
+- **每日的名次**：每個交易日 T，母體內每個特徵在有值的檔之間取平均名次 r（同值取平均），x＝2(r − 1)/(n − 1) − 1，乘上登記的方向；缺值是 0；當天有值的檔 < 2 時那個特徵整天是 0。只用 T 當天的橫斷面，不讀別的日子。
+- **AV1**：分數＝19 個名次值的 `math.fsum` ÷ 19，大者先取前 20 名，同分以 `sha256("<T>:<instrument_id>")`，上市、上櫃一起排序（`ORDER`）。
+- **AV2**：每年第一個交易日 R 重訓，用 2014-12-26 起、T′ ≤ R 往前第 41 個全市場交易日的樣本（purge、embargo 各 K＝20）；標的是 T′+1 開盤到 T′+20 收盤的還原報酬減 T′ 母體內有報酬的檔的平均，再照上面的名次轉成 [−1, 1]（`TARGET_RULE`）；β＝(XᵀX + αI)⁻¹Xᵀy、不加截距，XᵀX 與 Xᵀy 當天以 `math.fsum` 加總、再依日期以 `math.fsum` 加總，19 × 19 的方程以部分選主元的高斯消去法解（`ESTIMATE_RULE`）；α＝p·s² ÷ β̂ᵀβ̂（Hoerl, Kennard & Baldwin 1975，β̂ 是 OLS、s²＝Σ(y − Xβ̂)² ÷ (n − p)、p＝19，`ALPHA_RULE`）。分數＝名次值 × β 的 `math.fsum`，大者先取前 20 名，同分同 AV1。訊號日 T 用 T 那一年的 R 的 β。
+- **帳戶**：每日 20 份子帳戶（`portfolio_research.simulate`：T+1 開盤買，每檔是子帳戶現金的 1／20，不足 20 檔留現金，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，第 20 個交易日收盤賣，順延同「判定」），母體同一個帳戶規則。訊號從 2017 年第一個交易日起，之前不買；上櫃 2007-04-23～2007-11-30 照日線排除清單不讀（`bar_exclusions.json` 的雜湊算進 `definitions_sha256`）。退化的判準：
+  - AV1：特徵缺值時名次值是 0（＝當日中位）；當天母體內有值的檔 < 2 時那個特徵整天是 0；分母固定 19；分數同分以 `sha256("<T>:<instrument_id>")`；母體不足 20 檔時餘額留現金，不遞補
+  - AV2：同 AV1 的名次值；訓練樣本 T′ 只收 T′ ≤ R 往前第 41 個全市場交易日的，T′+1 沒有日線、停牌或開盤 ≤ 0 的樣本不收，T′+K 沒有可用的日線（沒有日線、停牌、收盤缺值或 ≤ 0）時取 T′+1～T′+K 最後一根可用的收盤；當天有報酬的檔 < 2 時那天沒有樣本；沒有樣本、n ≤ 19、XᵀX 或 XᵀX＋αI 解的過程遇到 0 的主元、或 β̂ᵀβ̂＝0 時，那次重訓沒有 β，到下一個 R 之前 AV2 沒有名單、留現金
+
+  報告開頭寫「定義照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）」與存活者偏差：
+  - 存活者偏差（限制第 3 點）：之後下市或轉板的股票 2013～2019 年只有 12～29% 有月營收，缺值填 0（＝當日中位），特徵 13、14 對它們是中性值；`--coverage-only` 把之後下市、轉板的股票分開列
+
+  另列（只列出、不判定）：和 H2（`explore_research` 第 2 版的 `HYPOTHESES["X2"]`，同一個 T 算）每日名單的重疊比例：|名單 ∩ H2 的前 20 名| ÷ 名單當天的檔數；任一方當天沒有名單的日子不計。只列出、不判定；和 X4（`explore_research` 第 2 版的 `HYPOTHESES["X4"]`，同一個 T 算）每日名單的重疊比例：|名單 ∩ X4 的前 20 名| ÷ 名單當天的檔數；任一方當天沒有名單的日子不計。只列出、不判定；每天每個特徵在母體內有值的比例：有值的檔次 ÷ 母體檔次，依年加總；之後下市、轉板（`status` 是 `delisted`／`transferred`）的檔次另列。只列出、不判定；名單裡之後下市的檔次比例：每天名單裡標的 `status` 是 `delisted` 的檔次 ÷ 名單檔次，依年加總。只列出、不判定；AV2 每次重訓的 β（19 個）、α、s²、訓練樣本數與 T′ 的起訖。只列出、不判定。`explore.json` 的每一列有 `overlap_h2`、`overlap_x4`、`delisted`、`cash_days`、`invested`、`unsold_share`；AV2 另有 `betas.csv`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - AV1：驗證段已被用過：清單裡有 AF1、AF2、W2、AJ1、F2、A1、V1 等的同一個量，驗證段的結果有一部分是已知結果的重組，不能用排除特徵處理，已用段同理；清單的剩餘自由度（台股類別每類取哪一個量、窗口長短、哪篇算出處）；月營收的存活者偏差：之後下市或轉板的股票 2013～2019 年只有 12～29% 有月營收，缺值填 0（＝當日中位），特徵 13、14 對它們是中性值，分數偏向中間；文獻常用、研究 DB 沒有的量（分析師預估、集保股權分散、基金持股、選擇權隱含波動、日內資料、逐科的營運資金應計）；產業分類只到 2024-09，已用段用舊快照，上市股的產業是用現在（或下市前最後）的分類回填的；減資換發不調整股數，特徵 4、9 會把減資算成股數減少；金融業格式的特徵 12 是缺值；排除微型股、計成本後機器學習訊號的增益縮小（Avramov, Cheng & Metzker 2023），本母體有 1,000 張門檻、扣 58.5 bps；文獻照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）
+    - AV2：同 AV1；另外：標的轉名次是推論，不是文獻的做法；α 相對 XᵀX 很小，AV2 會接近 OLS（推論）；不加係數符號限制，方向的限制由 AV1 代表
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.44（t < 3.44 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 2 個、累計 86 個。
+- **探索**：`python tools/research/model_research.py --db /research/stock.db --segment exploration --hypotheses AV1,AV2 --out <目錄> [--members <成員表>] [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是 2017 年第一個交易日；AV2 的重訓日是 2017、2018、2019 年的第一個交易日。
+- **驗證**：`python tools/research/model_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--members <成員表>] [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1297`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一個有淨值的交易日是 2020-01-02。面板與 AV2 的訓練從 2014-12-26 起重建（同一套規則，不沿用探索段的檔）。判「通過」的另跑已用段，寫在 `<代號>/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣建整份面板、排出每天的 AV1、AV2 與 H2、X4 的名單，不算重疊比例與名單裡之後下市的比例）。開頭同 `summary.md`（「定義照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）」與存活者偏差），另寫本輪 2 個、累計 86 個與驗證段門檻（t < 3.44 判「前瞻觀察」，沒有 t 下限）。
+  - 每個特徵依年在母體內的有值比例（2014～2019），全部、之後下市或轉板的、其他的分開列。
+  - AV2 的重訓照樣跑（量時間與樣本數），不讀價格：標的以 `sha256("<T′>:<instrument_id>")` 的名次代替（`STAND_IN`），α、β 不列。
+  - 探索段前先提問的三種情況（`questions`，門檻 `VALUED_FLOOR`、`BREAK_SHARE` 與規則字串 `QUESTION_RULE` 算進 `definitions_sha256`），`coverage.md` 逐項寫出命中的年或「沒有」：
+    - 探索段某一年某個特徵在母體內的有值比例 < 50%（剛好 50% 不算）；
+    - 某個特徵某一年的有值比例比前後兩年都少一半以上（最前、最後一年只比旁邊那一年）；
+    - AV2 的某次重訓沒有 β。
+
+    任一種不是「沒有」時，先在工具單提問、不跑探索段。
+  - 耗時：總耗時、載入耗時（另列 panel、借券、股數、外資持股、季報與配股、成員表）、建面板的耗時與各特徵的計算時間、AV1 與 AV2 的排序耗時（另列同一個 T 算 H2、X4 名單的時間 `x2_order`、`x4_order`）、AV2 每次重訓的耗時，峰值記憶體在載入、建面板、AV1、AV2 之後各量一次。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "model_research"`、`"round": 35`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）」、存活者偏差、本輪 2 個、累計 86 個、探索段與驗證段的門檻、引擎、AV1 與 AV2 的限制；驗證段另寫前瞻觀察的條件（t < 3.44（沒有 t 下限））；總表同 `round34_research`；總表下另列和 H2、X4 的重疊、名單裡之後下市的比例、沒有名單的訊號日、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表，另有 `tool`、`design`（`1297`）、`validation_min_t`、`engines`、`definitions_sha256`、`members_sha256`、工具 commit、副本資訊與先決條件。
+  - `<代號>/summary.md`（開頭同上，再寫退化的判準與限制；另有「和 H2／X4 的重疊」、「名單裡之後下市的比例」、AV2 的重訓與特徵的有值比例）、`tables.json`、`equity.csv`、`picks.csv`（每個訊號日的名單與分數）、`trades.csv`；AV2 另有 `betas.csv`（每次重訓的樣本數、α、s² 與 19 個 β）。
+  - `ledger-entries.json`：本次寫進紀錄檔的那些筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1297](https://github.com/YiCheng0608/stock-lab/issues/1297) AC-1 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- 文件與程式用同一套說法：AV1、AV2 的退化判準、重疊比例、另列、存活者偏差、限制、提問的三種情況與「定義照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）」的說明是 `model_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`、`QUESTION_LABELS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_model_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`model_research` 與 `model_features` 的版本**：`model_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，`model_features.VERSION` 與它的 `definitions()` 一起算進 `model_research.definitions_sha256`（AV1、AV2 的定義；19 個特徵的表、算式、窗口與方向；名次轉換與缺值；兩種分數；AV2 的標的、purge、embargo、重訓日、α 的公式、退化的情況與 `--coverage-only` 的代替標的；同分、兩市一起排序、N 20、K 20、每檔 1／20、不足留現金；訓練與訊號的起日與日線排除清單的雜湊；import 的工具的版本與雜湊（`round6_research`、`round10_research`、`round14_research`、`round15_research`、`round17_research`、`round23_research`、`round26_research`）與沒有版本的函式的原始碼雜湊、成員表的雜湊、H2 與 X4 的定義；另列與提問的門檻與規則；`explore_research` 的版本；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1297 | 第一版；沒有人用它對回補資料跑過 |
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
