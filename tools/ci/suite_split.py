@@ -80,6 +80,7 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_h2_list.py",
         "tests/test_mainstream.py",
         "tests/test_mainstream_research.py",
+        "tests/test_model_research.py",
         "tests/test_monthly_review.py",
         "tests/test_news_research_tools.py",
         "tests/test_portfolio_research.py",
