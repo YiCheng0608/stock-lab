@@ -242,7 +242,8 @@ def _write_day(
             raise ValueError(f"{record.exchange} {record.symbol}: no instrument")
         held.add(identity)
         if row.id in held_ids:
-            # Same subject without a stored 發言時間: _write_event refreshed it.
+            # A stored row of the subject without a 發言時間: _write_event kept
+            # it (a snapshot row with its text) or refreshed it.
             outcomes["refreshed"] += 1
             continue
         held_ids.add(row.id)
