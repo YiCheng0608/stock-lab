@@ -33,7 +33,9 @@
 #   closed      the Issues and PRs closed in the last 48 hours (#713): every merged PR's
 #               merge commit has green CI (the CI workflow's push run) and no worktree or
 #               local branch is left (an Issue's task/<n>-* too, and a worktree directory
-#               task-<n>-*, detached or not); one line per Issue or PR with something
+#               task-<n>-*, detached or not); an Issue closed as completed has every
+#               AC line of its body ticked or named by a commitment not kept yet
+#               (#1275, commitments.py uncovered_ac); one line per Issue or PR with something
 #               wrong or not read, one for the rest (closed_check in
 #               coordinator_json.py). One gh call per page of 100, at most 3 (#787):
 #               one report for all; more than 300, a page that cannot be read, or
@@ -118,7 +120,7 @@ done
 # closed_check: the closed step's report (see the header). Prints; always returns 0.
 closed_check() {
   local hours="${TAKE_OVER_CLOSED_HOURS:-48}" since dir query wt="" br="" rc=0
-  local page=0 cursor="" where="" failed="" n search
+  local page=0 cursor="" where="" failed="" n search logs
   local -a after=()
   since="$(epoch_fmt "$((${PATROL_NOW:-$(date -u +%s)} - hours * 3600))")"
   dir="$(mktemp -d)" || { echo "關閉單核對：未查完（建不了暫存目錄）"; return 0; }
@@ -161,9 +163,12 @@ closed_check() {
     echo "關閉單核對：未查完（${failed}；gh 呼叫 $page 次）"
   else
     rc=0
+    # The commitments file the AC lines are checked against (#1275), read only; a path
+    # that cannot be spelt for Python is "", which closed-check says it did not read.
+    logs="$(native "$data_dir/logs")" || logs=""
     # Page by page in order, not by file name (page.10 sorts before page.2).
     for ((n = 1; n <= page; n++)); do cat "$dir/page.$n"; done \
-      | cj closed-check "$since" "$wt" "$br" || rc=$?
+      | cj closed-check "$since" "$wt" "$br" "$logs" || rc=$?
     case "$rc" in
       0) ;;
       3) echo "關閉單核對：未查完（GraphQL 的回答沒有 data.search；gh 呼叫 $page 次）" ;;
