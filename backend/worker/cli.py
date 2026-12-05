@@ -74,6 +74,7 @@ from .quarterly_fundamentals import (
 )
 from .quarterly_xbrl import research_refusal as xbrl_research_refusal
 from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
+from .board_decisions import run_decisions_backfill
 from .insider_backfill import FEEDS as INSIDER_FEEDS
 from .insider_backfill import MARKETS as INSIDER_MARKETS
 from .insider_backfill import run_insider_backfill
@@ -212,6 +213,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
         return "trade-count reread"
     if args.command == "insider" and args.insider_command == "backfill":
         return "insider backfill"
+    if args.command == "decisions" and args.decisions_command == "backfill":
+        # Writes the research DB (#1273); refused elsewhere before the hold.
+        return "decisions backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -956,6 +960,33 @@ def main() -> None:
         action="store_true",
         help="不送請求：有已存 raw 的單位改讀 raw 重寫（沒有差異時 changed 0）",
     )
+    decisions_parser = subparsers.add_parser(
+        "decisions",
+        help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
+    )
+    decisions_subparsers = decisions_parser.add_subparsers(
+        dest="decisions_command", required=True
+    )
+    decisions_backfill_parser = decisions_subparsers.add_parser(
+        "backfill",
+        help="逐查詢日重讀已存的 t05st02 raw，主旨分類後寫 corporate_decisions"
+        "（0 個請求；已成功的查詢日不再讀，重跑列數不變）；只在研究 DB 跑",
+    )
+    decisions_backfill_parser.add_argument(
+        "--start", required=True, help="查詢日 YYYY-MM-DD"
+    )
+    decisions_backfill_parser.add_argument(
+        "--end", required=True, help="查詢日 YYYY-MM-DD"
+    )
+    decisions_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="已成功的查詢日也重讀重寫（規則改版或標的變動後；沒有差異時 changed 0）",
+    )
+    decisions_backfill_parser.add_argument(
+        "--fallback-raw-dir",
+        help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
+    )
     revenue_parser = subparsers.add_parser(
         "revenue", help="月營收：MOPS t21sc03 營業收入統計表（#530）"
     )
@@ -1332,7 +1363,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
-    (#1094) and ``insider backfill`` (#1133).
+    (#1094), ``insider backfill`` (#1133) and ``decisions backfill`` (#1273).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1351,6 +1382,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "trading-notices",
         "trade-count",
         "insider",
+        "decisions",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1624,6 +1656,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             markets=args.market,
             reapply=args.reapply,
         )
+    elif args.command == "decisions" and args.decisions_command == "backfill":
+        result = run_decisions_backfill(
+            args.start,
+            args.end,
+            reapply=args.reapply,
+            fallback_raw_dir=args.fallback_raw_dir,
+            db_path=DB_PATH,
+        )
     elif args.command == "revenue" and args.revenue_command == "backfill":
         result = run_revenue_backfill(args.months, args.end_month)
     elif args.command == "revenue" and args.revenue_command == "transfers":
@@ -1781,6 +1821,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         and result.get("status") != "success"
     ):
         raise SystemExit(2 if result.get("status") == "partial" else 1)
+    if args.command == "decisions" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "trade-count" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "filings" and result.get("status") != "success":
