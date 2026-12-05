@@ -1,0 +1,245 @@
+{
+  "tool": "round33_research",
+  "version": 1,
+  "design": "1287",
+  "registration_commit": "3f420ebe",
+  "segment": "exploration",
+  "round": 33,
+  "round_size": 1,
+  "cumulative": 83,
+  "validation_min_t": 3.431,
+  "definitions_sha256": "465a197ea5921642d667c9040f4bf3f38ae06fb2a6ab94ca44839859db9bd644",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "7ed8754656f28a91f6f862d9ca5a316d4328d0ab",
+  "command": "python tools/research/round33_research.py --db /research/stock.db --segment exploration --hypotheses AR2 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0057_corporate_decisions",
+    "mtime": "2026-12-05T09:38:33.923271+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "AR2"
+  ],
+  "hypotheses": {
+    "AR2": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 2966,
+      "taiex_excess": {
+        "days": 2966,
+        "mean": -0.00020312883724394918,
+        "annual": -0.05118846698547519,
+        "t": -0.989229443072785
+      },
+      "excess": {
+        "days": 2966,
+        "mean": -1.0858406643503809e-05,
+        "annual": -0.00273631847416296,
+        "t": -1.5104956239698122
+      },
+      "absolute_mean": -1.8668864202304595e-05,
+      "prerequisites": {
+        "days": 2966,
+        "min_days": 500,
+        "delisted": 152,
+        "ok": true
+      },
+      "overlap_a1": {
+        "days": 46,
+        "mean": 0.09782608695652174
+      },
+      "fill_days": {
+        "days": 66,
+        "min_days": 60
+      },
+      "held": {
+        "amendment": 0,
+        "bought": 71
+      },
+      "invested": 0.02094926593883251,
+      "unsold_share": 0.0,
+      "coverage": {
+        "2008": {
+          "rows": 14,
+          "null": 2,
+          "matched": 12,
+          "window": 4,
+          "events": 8,
+          "outside": 4,
+          "members": 4,
+          "capped": 0,
+          "listed": 4,
+          "filled": 4,
+          "fill_days": 4,
+          "event_days": 4
+        },
+        "2009": {
+          "rows": 10,
+          "matched": 9,
+          "window": 3,
+          "null": 1,
+          "events": 6,
+          "outside": 5,
+          "members": 1,
+          "capped": 0,
+          "listed": 1,
+          "filled": 1,
+          "fill_days": 1,
+          "event_days": 1
+        },
+        "2010": {
+          "rows": 14,
+          "null": 5,
+          "matched": 9,
+          "window": 2,
+          "events": 7,
+          "outside": 4,
+          "members": 3,
+          "capped": 0,
+          "listed": 3,
+          "filled": 2,
+          "fill_days": 2,
+          "event_days": 3
+        },
+        "2011": {
+          "rows": 13,
+          "matched": 11,
+          "null": 2,
+          "window": 2,
+          "events": 9,
+          "outside": 7,
+          "members": 2,
+          "capped": 0,
+          "listed": 2,
+          "filled": 1,
+          "fill_days": 1,
+          "event_days": 2
+        },
+        "2012": {
+          "rows": 17,
+          "null": 4,
+          "matched": 13,
+          "window": 3,
+          "events": 10,
+          "outside": 8,
+          "members": 2,
+          "capped": 0,
+          "listed": 2,
+          "filled": 2,
+          "fill_days": 2,
+          "event_days": 2
+        },
+        "2013": {
+          "rows": 19,
+          "matched": 14,
+          "window": 1,
+          "null": 5,
+          "events": 13,
+          "outside": 7,
+          "members": 6,
+          "capped": 0,
+          "listed": 6,
+          "filled": 5,
+          "fill_days": 5,
+          "event_days": 6
+        },
+        "2014": {
+          "rows": 27,
+          "null": 9,
+          "matched": 18,
+          "window": 2,
+          "events": 16,
+          "outside": 6,
+          "members": 10,
+          "delisted": 3,
+          "capped": 0,
+          "listed": 10,
+          "filled": 9,
+          "fill_days": 8,
+          "event_days": 9
+        },
+        "2015": {
+          "rows": 32,
+          "null": 7,
+          "matched": 25,
+          "window": 1,
+          "events": 24,
+          "outside": 14,
+          "members": 10,
+          "capped": 0,
+          "listed": 10,
+          "filled": 10,
+          "fill_days": 10,
+          "event_days": 10
+        },
+        "2016": {
+          "rows": 35,
+          "matched": 32,
+          "null": 3,
+          "window": 3,
+          "same_t": 2,
+          "events": 27,
+          "outside": 17,
+          "members": 10,
+          "capped": 0,
+          "listed": 10,
+          "filled": 10,
+          "fill_days": 9,
+          "event_days": 9,
+          "delisted": 1
+        },
+        "2017": {
+          "rows": 41,
+          "matched": 38,
+          "window": 10,
+          "null": 3,
+          "events": 28,
+          "outside": 20,
+          "members": 8,
+          "capped": 0,
+          "listed": 8,
+          "filled": 7,
+          "fill_days": 7,
+          "event_days": 7
+        },
+        "2018": {
+          "rows": 41,
+          "matched": 37,
+          "null": 4,
+          "window": 2,
+          "same_t": 3,
+          "events": 32,
+          "outside": 17,
+          "members": 15,
+          "capped": 0,
+          "listed": 15,
+          "filled": 13,
+          "fill_days": 12,
+          "event_days": 13,
+          "delisted": 2
+        },
+        "2019": {
+          "rows": 29,
+          "matched": 25,
+          "window": 1,
+          "null": 4,
+          "events": 24,
+          "outside": 16,
+          "members": 8,
+          "capped": 0,
+          "listed": 8,
+          "filled": 7,
+          "fill_days": 5,
+          "event_days": 6
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 586.5863219860476,
+  "peak_memory_gb": 1.4475631713867188
+}

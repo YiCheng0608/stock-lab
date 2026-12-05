@@ -1,0 +1,413 @@
+{
+  "tool": "round33_research",
+  "version": 1,
+  "design": "1287",
+  "definitions_sha256": "465a197ea5921642d667c9040f4bf3f38ae06fb2a6ab94ca44839859db9bd644",
+  "label": "T 是一則 `capital_reduction_cash` 董事會決議的事件日，365 日內只算第一次，T 日那一份子帳戶等權買進當天的事件",
+  "direction": "事件：現金減資的決議",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "event_list",
+    "conditions": [
+      [
+        "cash_reduction",
+        "is",
+        true
+      ]
+    ],
+    "order": "the hash only",
+    "short": "cash, not filled",
+    "weight": "1/n",
+    "benchmark": "the population on the event days only",
+    "window_days": 365,
+    "top": 20,
+    "hold": 60,
+    "start": [
+      "session",
+      "2007-12-03",
+      20
+    ]
+  },
+  "hypothesis": "AR2",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2007-12-28",
+    "first_session": "2007-12-31",
+    "last_session": "2019-12-31",
+    "days": 2966,
+    "signal_days": 2966,
+    "event_days": 72
+  },
+  "prerequisites": {
+    "days": 2966,
+    "min_days": 500,
+    "delisted": 152,
+    "ok": true
+  },
+  "coverage": {
+    "2008": {
+      "rows": 14,
+      "null": 2,
+      "matched": 12,
+      "window": 4,
+      "events": 8,
+      "outside": 4,
+      "members": 4,
+      "capped": 0,
+      "listed": 4,
+      "filled": 4,
+      "fill_days": 4,
+      "event_days": 4
+    },
+    "2009": {
+      "rows": 10,
+      "matched": 9,
+      "window": 3,
+      "null": 1,
+      "events": 6,
+      "outside": 5,
+      "members": 1,
+      "capped": 0,
+      "listed": 1,
+      "filled": 1,
+      "fill_days": 1,
+      "event_days": 1
+    },
+    "2010": {
+      "rows": 14,
+      "null": 5,
+      "matched": 9,
+      "window": 2,
+      "events": 7,
+      "outside": 4,
+      "members": 3,
+      "capped": 0,
+      "listed": 3,
+      "filled": 2,
+      "fill_days": 2,
+      "event_days": 3
+    },
+    "2011": {
+      "rows": 13,
+      "matched": 11,
+      "null": 2,
+      "window": 2,
+      "events": 9,
+      "outside": 7,
+      "members": 2,
+      "capped": 0,
+      "listed": 2,
+      "filled": 1,
+      "fill_days": 1,
+      "event_days": 2
+    },
+    "2012": {
+      "rows": 17,
+      "null": 4,
+      "matched": 13,
+      "window": 3,
+      "events": 10,
+      "outside": 8,
+      "members": 2,
+      "capped": 0,
+      "listed": 2,
+      "filled": 2,
+      "fill_days": 2,
+      "event_days": 2
+    },
+    "2013": {
+      "rows": 19,
+      "matched": 14,
+      "window": 1,
+      "null": 5,
+      "events": 13,
+      "outside": 7,
+      "members": 6,
+      "capped": 0,
+      "listed": 6,
+      "filled": 5,
+      "fill_days": 5,
+      "event_days": 6
+    },
+    "2014": {
+      "rows": 27,
+      "null": 9,
+      "matched": 18,
+      "window": 2,
+      "events": 16,
+      "outside": 6,
+      "members": 10,
+      "delisted": 3,
+      "capped": 0,
+      "listed": 10,
+      "filled": 9,
+      "fill_days": 8,
+      "event_days": 9
+    },
+    "2015": {
+      "rows": 32,
+      "null": 7,
+      "matched": 25,
+      "window": 1,
+      "events": 24,
+      "outside": 14,
+      "members": 10,
+      "capped": 0,
+      "listed": 10,
+      "filled": 10,
+      "fill_days": 10,
+      "event_days": 10
+    },
+    "2016": {
+      "rows": 35,
+      "matched": 32,
+      "null": 3,
+      "window": 3,
+      "same_t": 2,
+      "events": 27,
+      "outside": 17,
+      "members": 10,
+      "capped": 0,
+      "listed": 10,
+      "filled": 10,
+      "fill_days": 9,
+      "event_days": 9,
+      "delisted": 1
+    },
+    "2017": {
+      "rows": 41,
+      "matched": 38,
+      "window": 10,
+      "null": 3,
+      "events": 28,
+      "outside": 20,
+      "members": 8,
+      "capped": 0,
+      "listed": 8,
+      "filled": 7,
+      "fill_days": 7,
+      "event_days": 7
+    },
+    "2018": {
+      "rows": 41,
+      "matched": 37,
+      "null": 4,
+      "window": 2,
+      "same_t": 3,
+      "events": 32,
+      "outside": 17,
+      "members": 15,
+      "capped": 0,
+      "listed": 15,
+      "filled": 13,
+      "fill_days": 12,
+      "event_days": 13,
+      "delisted": 2
+    },
+    "2019": {
+      "rows": 29,
+      "matched": 25,
+      "window": 1,
+      "null": 4,
+      "events": 24,
+      "outside": 16,
+      "members": 8,
+      "capped": 0,
+      "listed": 8,
+      "filled": 7,
+      "fill_days": 5,
+      "event_days": 6
+    }
+  },
+  "months": {
+    "01": {
+      "events": 1,
+      "dividend": 0
+    },
+    "02": {
+      "events": 3,
+      "dividend": 3
+    },
+    "03": {
+      "events": 32,
+      "dividend": 30
+    },
+    "04": {
+      "events": 26,
+      "dividend": 15
+    },
+    "05": {
+      "events": 11,
+      "dividend": 3
+    },
+    "06": {
+      "events": 1,
+      "dividend": 0
+    },
+    "07": {},
+    "08": {
+      "events": 2,
+      "dividend": 0
+    },
+    "10": {
+      "events": 3,
+      "dividend": 0
+    },
+    "11": {},
+    "12": {}
+  },
+  "flagged": {
+    "null": 0,
+    "code_reuse": 0
+  },
+  "a1": {
+    "common": {
+      "2014": {
+        "days": 1,
+        "common": 0
+      },
+      "2015": {
+        "days": 10,
+        "common": 1
+      },
+      "2016": {
+        "days": 9,
+        "common": 2
+      },
+      "2017": {
+        "days": 7,
+        "common": 0
+      },
+      "2018": {
+        "days": 13,
+        "common": 1
+      },
+      "2019": {
+        "days": 6,
+        "common": 1
+      }
+    },
+    "before": {
+      "days": 26,
+      "names": 27
+    },
+    "empty": 0
+  },
+  "seconds": {
+    "plan": 3.768052606843412,
+    "events": 3.4465296759735793,
+    "a1_list": 0.25571053475141525,
+    "a1_members": 0.08957769465632737,
+    "a1_order": 0.16183239896781743
+  },
+  "overlap": {
+    "days": 46,
+    "mean": 0.09782608695652174,
+    "years": {
+      "2014": {
+        "days": 1,
+        "mean": 0.0
+      },
+      "2015": {
+        "days": 10,
+        "mean": 0.1
+      },
+      "2016": {
+        "days": 9,
+        "mean": 0.2222222222222222
+      },
+      "2017": {
+        "days": 7,
+        "mean": 0.0
+      },
+      "2018": {
+        "days": 13,
+        "mean": 0.07692307692307693
+      },
+      "2019": {
+        "days": 6,
+        "mean": 0.08333333333333333
+      }
+    }
+  },
+  "excess": {
+    "population": {
+      "days": 2966,
+      "mean": -1.0858406643503809e-05,
+      "annual": -0.00273631847416296,
+      "t": -1.5104956239698122
+    },
+    "taiex": {
+      "days": 2966,
+      "mean": -0.00020312883724394918,
+      "annual": -0.05118846698547519,
+      "t": -0.989229443072785
+    }
+  },
+  "absolute": {
+    "days": 2966,
+    "mean": -1.8668864202304595e-05
+  },
+  "curves": {
+    "AR2": {
+      "days": 2966,
+      "total": -0.054380208216797454,
+      "annual": -0.004739409362492508,
+      "volatility": 0.009598512648393962,
+      "max_drawdown": -0.07690190688973675,
+      "invested": 0.02094926593883251,
+      "turnover": 0.09254682880046859
+    },
+    "population": {
+      "days": 2966,
+      "total": -0.023188764016166874,
+      "annual": -0.001991401932543657,
+      "volatility": 0.00709097980937389,
+      "max_drawdown": -0.045623511762405866,
+      "invested": 0.024343571691155898,
+      "turnover": 0.10157723685505773
+    },
+    "taiex": {
+      "days": 2966,
+      "total": 0.42874972460238747,
+      "annual": 0.03077891598871796,
+      "volatility": 0.17960853784180816,
+      "max_drawdown": -0.5599954815388595,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 71,
+    "won": 25,
+    "rate": 0.352112676056338,
+    "unsold": 0
+  },
+  "counts": {
+    "AR2": {
+      "bought": 71,
+      "limit_up": 8
+    },
+    "population": {
+      "bought": 35483,
+      "limit_up": 88,
+      "limit_down": 34,
+      "sale_held": 112,
+      "not_tradable": 5,
+      "unsold": 79
+    }
+  },
+  "unsold_share": 0.0,
+  "held": {
+    "amendment": 0,
+    "bought": 71
+  },
+  "fill_days": {
+    "days": 66,
+    "min_days": 60
+  },
+  "min_t": 2.0
+}
