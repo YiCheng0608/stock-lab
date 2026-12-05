@@ -1857,6 +1857,53 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1264 | 第一版；沒有人用它對回補資料跑過 |
 
+**第三十四輪 AU1 的假設**（[第三十四輪：AU1](#第三十四輪au1)）：`tools/research/round34_research.py`（[#1294](https://github.com/YiCheng0608/stock-lab/issues/1294)）。AU1 寫在 `round34_research.HYPOTHESES`，不在 `round20_research`、`explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round33_research` 裡；AB2 在紀錄檔裡的那一筆不動，AU1 照代號另記。命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（AU1 和 Y4 的重疊要成員表，有 `--members`，同 `round20_research`）。AU1 是 AB2 只換輸入，決定名單的部分全部 import、不另寫：載入（`explore_research.load_context`，含重大訊息清單）、母體（`evidence_lib.universe`）、AB2 的名單（`round20_research.plan_ab2`，含 `no_news_20`／`news_days`、`round5_research.momentum_20`、V2 與 Y4 的名單 `round20_research.v2_names`／`y4_names`，以及名單裡之後下市的檔次）、`round20_research` 的 `Context`、`delisted_summary`、`news_by_year`、標的狀態（`round15_research.load_statuses`）、組合引擎（`portfolio_research.simulate`，K＝20）、`explore_judge`、重疊的摘要（`round10_research.overlap_summary`）、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）。新寫的只有 `--coverage-only` 的週末則數、名單裡代號重用的列數與探索段前先提問的三種情況。`explore_research` 第 2 版、`trade_research` 第 1 版、`round4_research`～`round26_research`、`round28_al1_research`、`round28_al2_research`、`round29_research`、`round30_research`、`round32_research` 與 `portfolio_research.ranking_key` 不變。跑法、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進、成員表不是 #779 的）、分段、段長與先決條件都和上面的 `explore_research` 相同：
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）。成員表預設讀 DB 旁的
+# research/industry_members/industry_members_v1.json（同 mainstream_research）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round34_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round34_research.load` 用 `explore_research.load_context` 讀一份 panel（含成交金額與重大訊息清單），另讀標的狀態（`instruments.status`），成員表經 `mainstream_research.build_context` 建在同一個 market 上，放進 `round20_research.Context`（V2、Y4 的 `Context` 建在同一個 `explore_research.Context` 上），`round20_research.plan_ab2` 照讀 AB2 那樣讀它。AB1 的季報不讀。三段都從副本起點讀（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的任何列。
+- **重大訊息的讀法**（AU1 第 1 點與實作釋義，規則字串 `NEWS_READING`，算進 `definitions_sha256`）：`events` 中 `source`＝`mops_material_information`、`event_type`＝`material_information`、`instrument_id` 不是 NULL 的列，用 `event_date`，日期 ≤ T；`details_json.reread` 不看，#1277 補的列和其他列一起讀；轉板股在新、舊交易所標的各一列時照 `instrument_id` 各算各的，不去重；`instrument_id` 是 NULL 的列不讀。
+- **算法**：照[第三十四輪：AU1](#第三十四輪au1)與[第三十四輪實作釋義](#第三十四輪實作釋義)，就是 AB2 的算法。每個交易日 T 收盤後，母體中 `no_news_20` 成立的檔（窗口是 (第 T−20 個全市場交易日, T] 的每一個日曆天，含週末與休市日、含 T 當天任何時刻；同一檔同一天多則只算有），依 `momentum_20` 小者先（`round5_research.order_key`，缺值排最後、不剔除，同分以 `sha256("<T>:<instrument_id>")`）取前 20 名，上市、上櫃一起排序（`ORDER`，算進 `definitions_sha256`）；帳戶是每日 20 份子帳戶（`portfolio_research.simulate`：T+1 開盤買，每檔是子帳戶現金的 1／20，不足 20 檔留現金，買不到的（停牌、沒有日線、漲停鎖死）略過、不遞補，第 20 個交易日收盤賣，順延同「判定」），母體同一個帳戶規則。起日是上櫃 2007-12-03 起第 21 個交易日（2007-12-31），之前不買；上櫃 2007-04-23～2007-11-30 照日線排除清單不讀（`bar_exclusions.json` 的雜湊算進 `definitions_sha256`）。退化的判準：`no_news_20` 沒有缺值：窗口內沒有重大訊息的列就是無消息；`momentum_20` 缺值（不足 21 根、收盤缺值，照 V2 的 `round5_research.momentum_20`）時排在成立的檔的最後、不剔除；T 往前不足 20 個全市場交易日時，窗口取到 `Panel.sessions` 的第一天（起日以後不會發生）；成立的不足 20 檔時餘額留現金，不以不成立的檔補。報告開頭寫「定義照摘要與索引頁，未讀全文」與存活者偏差：
+  - 存活者偏差（第 6 點）：下市股的 `pub` 列、轉板股舊段、collect 沒寫的列都已由 #1277 補；剩下週末白天的公告不在 raw（研究 DB 的 `t05st02` 從 2012 年 4 月起只查週一到週五），這些公司在那幾天被當成無消息、可能進名單，對假設不利（推論）；規模看 `--coverage-only` 的週末則數
+
+  另列（只列出、不判定）：每天母體裡 `no_news_20` 成立的檔數與比例：成立的檔次 ÷ 母體檔次，依年加總。只列出、不判定；AU1 與 V2（`round5_research` 第 1 版的 `HYPOTHESES["V2"]`，同一個 T 算）每日名單的重疊比例：|AU1 的名單 ∩ V2 的前 20 名| ÷ AU1 當天的名單檔數；AU1 或 V2 當天沒有名單的日子不計。只列出、不判定；AU1 與 Y4（`round7_research` 第 1 版的 `HYPOTHESES["Y4"]`，同一個 T 算）每日名單的重疊比例：|AU1 的名單 ∩ Y4 的前 20 名| ÷ AU1 當天的名單檔數；AU1 或 Y4 當天沒有名單的日子不計。只列出、不判定；名單裡之後下市的檔次比例：每天名單裡標的 `status` 是 `delisted` 的檔次 ÷ 名單檔次，依年加總。只列出、不判定；名單裡代號重用的列：名單裡的檔的（交易所、代號）在日線排除清單有 `code_reuse` 區間且區間含 T 的列數，應為 0。`explore.json` 的 AU1 列有 `overlap_v2`、`overlap_y4`、`hits_share`、`delisted`、`code_reuse`、`invested`、`unsold_share`。
+  - 限制（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：定義照摘要與索引頁（[EconPapers](https://econpapers.repec.org/RePEc:eee:jfinec:v:70:y:2003:i:2:p:223-260)），未讀全文；消息的代理：文獻的消息是媒體標題，MOPS 重大訊息含很多例行公告（代子公司公告、股東會、取得資產），所以「無消息」比文獻嚴，大型股可能幾乎都有消息，看 `no_news_20` 成立的檔數與比例；文獻說效果集中在小型、流動性低的股票，母體的 20 日均量 ≥ 1,000 張會去掉一部分這類股票；存活者偏差：週末白天的公告不在 raw，這些公司在那幾天被當成無消息、可能進名單（對假設不利）；覆蓋統計（`--coverage-only` 的重大訊息依年則數）會把轉板股的 11,768 筆雙列算兩次，訊號與名單不受影響；和原 AB2 的關係：AU1 是 AB2 只換輸入的新代號，原 AB2 的結果照狀態紀錄的限制段保留、不重跑，AU1 是獨立的一次檢定；和 V2、Y4、X8 的關係同 AB2：V2、Y4 都是短期反轉，X8 用了同一張重大訊息表（只用庫藏股的主旨），AD1、AE1 也讀同一張表、只用一個主旨當事件，AU1 只用有無，看重疊比例
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`；AU1 的探索段含 2008-01～2015-05-29，那段用 ±7%。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.434（t < 3.434 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。本輪 1 個、累計 84 個。
+- **探索**：`python tools/research/round34_research.py --db /research/stock.db --segment exploration --hypotheses AU1 --out <目錄> [--members <成員表>] [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）。第一個訊號日是 2007-12-31。
+- **驗證**：`python tools/research/round34_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--members <成員表>] [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1294`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一個有淨值的交易日是 2020-01-02。判「通過」的另跑已用段，寫在 `AU1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（探索段，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以（照樣載入整份 panel、排出每天的名單與 V2、Y4 的名單，不算重疊比例與名單裡之後下市的比例）。缺值比例的分母是母體檔次；每個訊號日都數。開頭同 `summary.md`（「定義照摘要與索引頁，未讀全文」與存活者偏差），另寫本輪 1 個、累計 84 個與驗證段門檻（t < 3.434 判「前瞻觀察」，沒有 t 下限）。
+  - AU1 依年一列（照 AB2）：日數、母體檔次、`no_news_20` 成立的檔次與比例、其中之後下市（`status` 是 `delisted`）的檔次、成立的檔中 `momentum_20` 缺值的檔次、名單檔次、成立的不足 20 檔與沒有一檔成立的訊號日、名單裡代號重用的列。
+  - 重大訊息依清單日期（`event_date`）的年（照 AB2，`round20_research.news_by_year`）：則數、有公告的檔數、其中之後下市的檔數（讀到探索段最後一天）。則數會把轉板股的 11,768 筆雙列算兩次（[RESEARCH_DB](../ops/RESEARCH_DB.md#下市與轉板股的重大訊息重讀1277)「重複計到的工具」），`coverage.md` 照寫；訊號與名單不受影響。
+  - 週末的重大訊息（第 6 點的規模）：發言日期是週六、週日的則數，依年；2012 年 4 月起研究 DB 只查週一到週五，2012 年分 1～3 月與 4～12 月兩列（`WEEKEND_SPLIT`＝2012-04-01），另列 2012-04-01 以前與起的合計。估計（**推論**）：以 2012-04-01 以前每一則平日公告對應的週末則數，乘上 2012-04-01 起的平日則數，得應有的週末則數，減去實際收到的週末則數，就是估漏掉的則數；週末公告的比例在兩段之間不變是假設。
+  - 探索段前先提問的三種情況（`questions`，門檻 `SHARE_FLOOR`、`SHARE_CEILING`、`BREAK_SHARE` 與規則字串 `QUESTION_RULE` 算進 `definitions_sha256`），`coverage.md` 逐項寫出命中的年或「沒有」：
+    - 探索段某一年 `no_news_20` 成立的比例 < 1% 或 > 99%（比例是那一年成立的檔次 ÷ 母體檔次，剛好 1% 或 99% 不算）；
+    - 重大訊息依年的則數或有公告的檔數比前後兩年都少一半以上（只看探索段的年；最前、最後一年只比旁邊那一年；2012 年 4 月週末查詢方式的改變是已知的，不算）；
+    - 名單裡有代號重用的列（應為 0）。
+
+    任一種不是「沒有」時，先在工具單提問、不跑探索段（照第二十輪 AB2 的前例）。
+  - 耗時：總耗時、載入耗時（另列 panel（含重大訊息清單）、標的狀態、成員表）、峰值記憶體、讀到的日線根數，以及排序與覆蓋耗時和各部分的計算時間（`no_news_20`、`momentum_20`，以及另列的 `v2_order`、`y4_order`：同一個 T 算 V2、Y4 名單的時間）。
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round34_research"`、`"round": 34`。代號不重疊，各工具互不擋（AB2 那一筆不動）；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是「定義照摘要與索引頁，未讀全文」、AU1 的存活者偏差、本輪 1 個、累計 84 個、探索段與驗證段的門檻、引擎、AU1 的限制；驗證段另寫前瞻觀察的條件（t < 3.434（沒有 t 下限））；總表同 `round20_research`；總表下另列和 V2、Y4 的重疊、`no_news_20` 成立的比例、名單裡之後下市的比例、代號重用的列、平均投入比例與期末未賣的比例。
+  - `explore.json`：同上的總表（另有 `engine` 與上面列出的欄位），另有 `tool`、`design`（`1294`）、`validation_min_t`、`engines`、`definitions_sha256`、`members_sha256`、工具 commit、副本資訊與先決條件。
+  - `AU1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再寫本輪與累計的個數、驗證段門檻、退化的判準與限制；另有「和 V2／Y4 的重疊」、「名單裡之後下市的比例」與資料覆蓋同 `--coverage-only` 的依年表）、`tables.json`、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `no_news_20`、`momentum_20`，同 AB2）、`trades.csv`。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1294](https://github.com/YiCheng0608/stock-lab/issues/1294) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
+- **`--coverage-only` 的結果**：COVERAGE_RESULT
+- 文件與程式用同一套說法：AU1 的退化判準、重疊比例、另列、存活者偏差、限制、提問的三種情況與「定義照摘要與索引頁，未讀全文」的說明是 `round34_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`、`QUESTION_LABELS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round34_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round34_research` 的版本**：`round34_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AU1 的定義；`events` 的來源與讀法（`source`、`event_type`、`instrument_id` 不是 NULL、`event_date`、不看 `details_json.reread`、轉板股不去重、日期 ≤ T）；`no_news_20` 的 20 個交易日與日曆天窗口、含 T；`momentum_20` 小者先、缺值排最後不剔除、`sha256("<T>:<instrument_id>")`、兩市一起排序、N 20、K 20、每檔 1／20、不足留現金；起日（上櫃 2007-12-03 起第 21 個交易日）與日線排除清單的雜湊；AB2 的名單與它的工具（`round20_research` 第 1 版的 `HYPOTHESES["AB2"]`、版本與雜湊）、`momentum_20` 與 V2（`round5_research`）、Y4（`round7_research`）與成員表的雜湊、重疊的規則與摘要（`round10_research` 的版本）、標的狀態（`round15_research` 的版本）；另列與 `--coverage-only` 的週末、提問的門檻與規則；`explore_research` 的版本；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1294 | 第一版；沒有人用它對回補資料跑過 |
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
