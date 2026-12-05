@@ -1895,7 +1895,12 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - `AU1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再寫本輪與累計的個數、驗證段門檻、退化的判準與限制；另有「和 V2／Y4 的重疊」、「名單裡之後下市的比例」與資料覆蓋同 `--coverage-only` 的依年表）、`tables.json`、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `no_news_20`、`momentum_20`，同 AB2）、`trades.csv`。
   - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1294](https://github.com/YiCheng0608/stock-lab/issues/1294) AC-4 的回報。建議照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
-- **`--coverage-only` 的結果**：COVERAGE_RESULT
+- **`--coverage-only` 的結果**（2026-12-06，本 branch head `3a741388`、定義雜湊 `737845ea…b90c`，研究 DB 副本最新交易日 2026-11-13；容器內 MemAvailable 4,924,904 kB，未達 4g 的 4.8 GiB，照 #1287 [決定 7437039461](https://github.com/YiCheng0608/stock-lab/issues/1287#issuecomment-7437039461) 的算法改用 `--memory 3g --memory-swap 3g --oom-score-adj 1000`（門檻 3.8 GiB，第二十輪 `--coverage-only` 峰值 1.61 GB），[#1294](https://github.com/YiCheng0608/stock-lab/issues/1294) AC-4 回報）：
+  - 耗時 714 秒（載入 602 秒，其中 panel（含重大訊息清單）596 秒、標的狀態 1 秒、成員表 5 秒；排序與覆蓋 107 秒：`no_news_20` 5.8、`momentum_20` 1.6、另列的 `v2_order` 26.9、`y4_order` 49.2 秒），峰值記憶體 1.60 GB，日線 4,989,543 根。探索段估計約 14～17 分鐘（載入與排序同上，加 K＝20 模擬約 2,965 日）、峰值約 1.7～2 GB。
+  - 探索段 2,965 個訊號日（2007-12-31～2019-12-31）。`no_news_20` 成立的比例依年 14.4%～20.8%；成立的不足 20 檔的訊號日每年 12～51 天，沒有一檔成立的訊號日 2009～2012 共 76 天；`momentum_20` 缺值 4 檔次；名單裡代號重用的列 0。
+  - 重大訊息依年則數 2004～2019 是 34,467～56,952、有公告的檔數 1,235～1,868，沒有比前後兩年都少一半以上的年。
+  - 週末則數：2012-04-01 以前 352,095 則中 4,064 則（1.2%），之後 403,575 則中 1,388 則（0.3%）；推論漏掉約 3,308 則（以前一段的週末對平日比例 0.0117 估）。
+  - 探索段前先提問的三種情況都是「沒有」。
 - 文件與程式用同一套說法：AU1 的退化判準、重疊比例、另列、存活者偏差、限制、提問的三種情況與「定義照摘要與索引頁，未讀全文」的說明是 `round34_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`、`QUESTION_LABELS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round34_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round34_research` 的版本**：`round34_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AU1 的定義；`events` 的來源與讀法（`source`、`event_type`、`instrument_id` 不是 NULL、`event_date`、不看 `details_json.reread`、轉板股不去重、日期 ≤ T）；`no_news_20` 的 20 個交易日與日曆天窗口、含 T；`momentum_20` 小者先、缺值排最後不剔除、`sha256("<T>:<instrument_id>")`、兩市一起排序、N 20、K 20、每檔 1／20、不足留現金；起日（上櫃 2007-12-03 起第 21 個交易日）與日線排除清單的雜湊；AB2 的名單與它的工具（`round20_research` 第 1 版的 `HYPOTHESES["AB2"]`、版本與雜湊）、`momentum_20` 與 V2（`round5_research`）、Y4（`round7_research`）與成員表的雜湊、重疊的規則與摘要（`round10_research` 的版本）、標的狀態（`round15_research` 的版本）；另列與 `--coverage-only` 的週末、提問的門檻與規則；`explore_research` 的版本；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
