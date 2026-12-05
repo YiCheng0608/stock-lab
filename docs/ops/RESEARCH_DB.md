@@ -853,6 +853,44 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 - **可得時點**：月報只用 `data_as_of < T` 的月份，轉讓申報只用 `filed_date < T` 的列（兩者都沒有時刻）。轉讓申報是「可轉讓的股數」，實際有沒有轉讓要看事後申報，這裡沒有。
 - **2003-05 以前的轉讓申報股數**：佔位 0 存 NULL（見上）。
 
+## 股利與減資的董事會決議（#1273）
+
+研究 DB 的股利與減資董事會決議公告（`corporate_decisions`，一則公告一列），讓「股利宣告」這類假設登記得了。來源、分類規則（`rule_version`）、可得時點與覆蓋見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議)，做法見 [#1270 決定](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430745258)。正式 DB 只有 0057 建的空表，不寫入。`events`、`corporate_actions` 都不動。
+
+**命令**：[`worker.board_decisions`](../../backend/worker/board_decisions.py)，`decisions backfill --start <查詢日> --end <查詢日> [--reapply] [--fallback-raw-dir /prod/raw]`，**0 個請求**。
+
+- **讀哪些 raw**：`raw_payloads` 裡 `source=mops`、endpoint 是 `t05st02`、`data_as_of`（查詢日）在範圍內的每一份。同一個查詢日有幾份（daily 與回補各抓一次）就全部讀，合成一份清單。回 406「查無相符資料」是空清單，不算失敗。本 volume 沒有的檔（種子列，2026-08-03～11-13）從 `--fallback-raw-dir` 照同一個相對路徑讀，和[官方成交筆數的重讀](#官方成交筆數的重讀1094)相同。
+- **一則公告一列**：鍵是代號、發言日期、發言時間與序號（`serialNumber`）。晚上的公告同時在當天與隔天的清單裡，歸較早的查詢日（`query_date`，`raw_payload_id` 是那天第一份有它的 raw）。所有市場別都讀：`marketKind` 只存進 `market_kind_at_query`，下市股的 `pub` 列照收。主旨不屬於任何一類的不存。
+- **對標的**：代號相同、`stock`／`ipo`、發言日期落在標的第一根到最後一根日線之間，不分交易所，所以轉板前的公告對到舊交易所的標的。都不在範圍內時，取前後 7 天內最近的一個（`SLACK_DAYS`，例如上市前幾天的決議）。結果有下列幾種，前三種的列照存、`instrument_id` 留空：
+  - `unmatched`：沒有標的，例如興櫃、公開發行，或研究 DB 沒有日線的年份（上櫃 2007-04-23 以前）；
+  - `ambiguous`：兩個標的都在範圍內；
+  - `code_reuse`：落在[日線排除清單](#研究工具的日線排除清單)的 `code_reuse` 範圍，而且 DB 有舊公司（同研究工具的判斷）；
+  - `matched`：對到。
+- **manifest**：每個查詢日一列 `ingestion_runs`（`run_type=board_decisions_day`、`request_key=board_decisions:<YYYY-MM-DD>`，`metadata_json` 記 raw id、`rule_version` 與計數），一天一個 commit，中斷後重跑就是續跑。已 `success` 的查詢日不再讀；`--reapply` 全部重讀重寫，用在分類規則改版或標的變動之後，沒有差異時 `changed 0`。
+- **整天失敗、不猜**：某天任一份 raw 的檔不見或 SHA-256 不符、`code` 不是 200 或 406、欄名不是 `發言日期`～`主旨`、某列沒有 `marketKind`、序號不是整數、發言日期不是查詢日或前一天、發言時間讀不懂，那天記 `failed`、不寫任何列；整體是 `partial`、exit 2，`failed_days` 列前 20 天與原因。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
+
+**輸出**：一個 JSON。`requests`（永遠 0）、`days`／`success`／`failed`／`done_before`／`empty_days`、`days_without_capture` 與 `longest_gaps`（沒有 raw 的連續日，最長 5 段）、`list_rows`（清單列數）、`kept`（分類後保留的列）、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`earlier_query`（已歸較早查詢日的列）、`kinds` 與 `kinds_by_query_year`、`matched`／`unmatched`／`ambiguous`／`code_reuse`、`captures_read`（從研究 volume、從 `/prod` 讀的份數）、`duration_seconds`。進度每月一行 JSON 寫在 stderr。
+
+**跑法**：
+
+```bash
+# IMG＝含 #1273 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1273-decisions --network none \
+  "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
+  sh -c 'python -B -m worker.cli decisions backfill --start 2004-02-01 --end 2026-11-13 --fallback-raw-dir /prod/raw > /data/logs/decisions.json 2> /data/logs/decisions.err; echo $? > /data/logs/decisions.exit'
+```
+
+**已知缺口**：
+
+- **2024-09-28～2026-08-02 沒有 raw**：研究 volume 沒有這段的 `t05st02`，這段是 0 列。本單不補、不跑 `events backfill`（會同時改 `events`，[#1270 決定](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430745258)第 2 點）。[#1274](https://github.com/YiCheng0608/stock-lab/issues/1274) 的後續單補好 raw 後，以同一個命令補跑那段（`--start 2024-09-28 --end 2026-08-02`；新抓的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告會由較早的查詢日接手，不會重複。
+- **2026-11-14 以後沒有 `raw_payloads` 列**：研究 DB 的 raw 索引只到 2026-11-13，正式 volume 之後的檔讀不到（`--fallback-raw-dir` 只補「有列、缺檔」）。研究 DB 有了那段的列之後，同樣以這個命令補跑（[#1273 決定](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7431132150)）。
+- **週末的公告**：2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 raw 裡（2013 年以後每年約 1～16 則）；週日 17:30 以後的在週一的清單。
+- **一年多次配息的配對**：表只有公告，沒有股利所屬期間與每股金額。季配息的決議和除權息列要一對一配對時，「上一次除權息之後最近一次決議」會錯開一期，見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議) 的限制。
+- **公司名稱與市場別是查詢當下的**：表不存名稱；`market_kind_at_query` 不能當作公告當時的市場。
+
 ## 注意股票與處置股票（#1090）
 
 上市櫃每一則注意股票公告與每一段處置期間，含之後下市、轉板的公司，寫進 `trading_attentions` 與 `trading_disposals`。來源、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#注意股票與處置股票)。正式 DB 只有空表，daily 不收（#1086 [決定 7208544050](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050) D2）。
