@@ -193,7 +193,7 @@
 
 **處理**：
 
-1. [#1276](https://github.com/YiCheng0608/stock-lab/issues/1276)：用現有的 `events backfill` 補缺口的 raw 與事件，674 個請求，分 6 次（已完成，見上面「缺口」）。補完後對同一段補跑 #1273 的董事會決議回補。
+1. [#1276](https://github.com/YiCheng0608/stock-lab/issues/1276)：用現有的 `events backfill` 補缺口的 raw 與事件，674 個請求，分 6 次（已完成，見上面「缺口」）。#1273 的董事會決議回補已含這段（見[股利與減資的董事會決議](#股利與減資的董事會決議1273)）。
 2. [#1277](https://github.com/YiCheng0608/stock-lab/issues/1277)：用研究 DB 專用、0 個請求的重讀命令收上面三類列，重用 #1273 的 raw 走訪與對標的。轉板股已寫在新交易所標的上的列保留不動，另寫一份到舊交易所的標的。正式 DB 的 daily 與 `worker.mops_events` 的行為不改。
 
 **#1277 完成前，不登記讀 `events` 的新假設。**
@@ -956,10 +956,22 @@ docker run -d --name research-1273-decisions --network none \
   sh -c 'python -B -m worker.cli decisions backfill --start 2004-02-01 --end 2026-11-13 --fallback-raw-dir /prod/raw > /data/logs/decisions.json 2> /data/logs/decisions.err; echo $? > /data/logs/decisions.exit'
 ```
 
+**實跑**（2026-12-05，`v1.2.101`，[回報 7435638507](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7435638507)）：
+
+- **耗時**：`init-db` 0056→0057 花了 1 小時 45 分；回補 2004-02-01～2026-11-13 花了 122 秒。
+- **結果**：0 個請求；7,037 個查詢日都是 `success`，0 天失敗；共 46,806 列。
+  - 各類列數：`dividend` 32,552、`no_dividend` 8,154、`rsa_cancel` 1,736、`amendment` 1,693、`treasury_cancel` 1,003、`capital_reduction_loss` 704、`capital_reduction_other` 524、`capital_reduction_cash` 440。
+- **對標的**：
+  - 下市股 2,378 列，其中 2,300 列標 `pub`；轉板股 452 列。
+  - 對不到標的 8,708 列（含 `code_reuse` 26），分兩種：
+    - 4,383 列是研究 DB 沒有這個代號，例如興櫃、從未上市櫃。
+    - 4,325 列是有這個代號，但發言日期不在任何標的的日線範圍內，例如上市前在興櫃時的公告。
+- **讀檔**：研究 volume 9,095 份、正式 volume 104 份。2023-11-22 的 raw 14500 在兩個 volume 都沒有檔，略過。
+- **2024-09-28～2026-08-02**：用 [#1276](https://github.com/YiCheng0608/stock-lab/issues/1276) 補的 raw（run 61963～61968），674 個查詢日，5,433 列。
+
 **已知缺口**：
 
-- **2024-09-28～2026-08-02 沒有 raw**：研究 volume 沒有這段的 `t05st02`，這段是 0 列。本單不補、不跑 `events backfill`（會同時改 `events`，[#1270 決定](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430745258)第 2 點）。[#1276](https://github.com/YiCheng0608/stock-lab/issues/1276)（[#1274](https://github.com/YiCheng0608/stock-lab/issues/1274) 的後續單，見[重大訊息的已知缺口](#重大訊息events的已知缺口1274)）補好 raw 後，以同一個命令補跑那段（`--start 2024-09-28 --end 2026-08-02`；新抓的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告會由較早的查詢日接手，不會重複。
-- **2026-11-14 以後沒有 `raw_payloads` 列**：研究 DB 的 raw 索引只到 2026-11-13，正式 volume 之後的檔讀不到（`--fallback-raw-dir` 只補「有列、缺檔」）。研究 DB 有了那段的列之後，同樣以這個命令補跑（[#1273 決定](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7431132150)）。
+- **2026-11-14 以後沒有 `raw_payloads` 列**：研究 DB 的 raw 索引只到 2026-11-13，正式 volume 之後的檔讀不到（`--fallback-raw-dir` 只補「有列、缺檔」）。研究 DB 有了那段的列之後，以同一個命令補跑那段（`--start 2026-11-14 --end <最後一天>`；新的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告由較早的查詢日接手，不會重複（[#1273 決定](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7431132150)）。
 - **週末的公告**：2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 raw 裡（2013 年以後每年約 1～16 則）；週日 17:30 以後的在週一的清單。
 - **一年多次配息的配對**：表只有公告，沒有股利所屬期間與每股金額。季配息的決議和除權息列要一對一配對時，「上一次除權息之後最近一次決議」會錯開一期，見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議) 的限制。
 - **公司名稱與市場別是查詢當下的**：表不存名稱；`market_kind_at_query` 不能當作公告當時的市場。
