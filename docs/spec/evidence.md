@@ -461,7 +461,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 
 - 每個假設只登記**一組**參數（一個母體、一個排序或條件、一個 N、一個 K、一個基準；有點位的假設是一組大盤濾網、選股、進場、停損、目標與持有上限），沒有參數格。#689 的問題是 108 組裡事後挑出 2 組，不是門檻太低。
 - 一輪最多 8 個假設，門檻維持兩段 t ≥ 2。沒有真實效果時，單一假設兩段 t 都 ≥ 2 的機率約 0.023 × 0.023 ≈ 0.05%；一輪 8 個視為獨立，至少一個碰巧通過約 0.4%。
-- 報告寫明「本輪 m 個、累計 M 個」；H1 與 #619～#689 的比較次數另列。累計超過 20 個之後，驗證段的門檻改用 Bonferroni：t ≥ 單尾 0.025 ÷ 累計數對應的常態分位數（例如 20 個約 3.0）。第五輪起累計 22 個，第一次套用，驗證段門檻 t ≥ 3.052（[第五輪：V1～V3](#第五輪v1v3)）。第六輪起累計 26 個，驗證段門檻 t ≥ 3.102（[第六輪：W1～W4](#第六輪w1w4)）。第七輪起累計 30 個，驗證段門檻 t ≥ 3.144（[第七輪：Y1～Y4](#第七輪y1y4)）。第八輪起累計 34 個，驗證段門檻 t ≥ 3.180（[第八輪：Z1～Z4](#第八輪z1z4)）。第九輪起累計 37 個，驗證段門檻 t ≥ 3.205（[第九輪：B1～B3](#第九輪b1b3)）。第十輪起累計 41 個，驗證段門檻 t ≥ 3.234（[第十輪：F1～F4](#第十輪f1f4)）。第十一輪起累計 45 個，驗證段門檻 t ≥ 3.261（[第十一輪：L1～L4](#第十一輪l1l4)）。第十二輪起累計 49 個，驗證段門檻 t ≥ 3.285（[第十二輪：J1～J4](#第十二輪j1j4)）。第十三輪起累計 52 個，驗證段門檻 t ≥ 3.302（[第十三輪：U1～U3](#第十三輪u1u3)）。第十四輪起累計 55 個，驗證段門檻 t ≥ 3.317（[第十四輪：K1～K3](#第十四輪k1k3)）。第十五輪起累計 58 個，驗證段門檻 t ≥ 3.332（[第十五輪：P1～P3](#第十五輪p1p3)）。第十六輪起累計 61 個，驗證段門檻 t ≥ 3.346（[第十六輪：N1～N3](#第十六輪n1n3)）。第十七輪起累計 64 個，驗證段門檻 t ≥ 3.359（[第十七輪：A1～A3](#第十七輪a1a3)）。第十八輪起累計 66 個，驗證段門檻 t ≥ 3.368（[第十八輪：G1、G2](#第十八輪g1g2)）。第十九輪起累計 68 個，驗證段門檻 t ≥ 3.376（[第十九輪：D1、D2](#第十九輪d1d2)）。第二十輪起累計 70 個，驗證段門檻 t ≥ 3.384（[第二十輪：AB1、AB2](#第二十輪ab1ab2)）。第二十一輪起累計 71 個，驗證段門檻 t ≥ 3.388（[第二十一輪：AD1](#第二十一輪ad1)）。第二十二輪起累計 72 個，驗證段門檻 t ≥ 3.392（[第二十二輪：AE1](#第二十二輪ae1)）。第二十三輪起累計 74 個，驗證段門檻 t ≥ 3.399（[第二十三輪：AF1、AF2](#第二十三輪af1af2)）。第二十四輪起累計 75 個，驗證段門檻 t ≥ 3.403（[第二十四輪：AG2](#第二十四輪ag2)）。第二十五輪起累計 76 個，驗證段門檻 t ≥ 3.407（[第二十五輪：AH1](#第二十五輪ah1)）。第二十六輪起累計 77 個，驗證段門檻 t ≥ 3.410（[第二十六輪：AJ1](#第二十六輪aj1)）。第二十八輪起累計 79 個，驗證段門檻 t ≥ 3.417（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）。第二十九輪起累計 80 個，驗證段門檻 t ≥ 3.421（[第二十九輪：AM1](#第二十九輪am1)）。第三十輪起累計 81 個，驗證段門檻 t ≥ 3.424（[第三十輪：AN1](#第三十輪an1)）。第三十二輪起累計 82 個，驗證段門檻 t ≥ 3.427（[第三十二輪：AQ2](#第三十二輪aq2)）。第三十三輪起累計 83 個，驗證段門檻 t ≥ 3.431（[第三十三輪：AR2](#第三十三輪ar2)）。第三十四輪起累計 84 個，驗證段門檻 t ≥ 3.434（[第三十四輪：AU1](#第三十四輪au1)）。各輪的門檻照登記時的累計數算，之後的輪次不改前面的門檻。
+- 報告寫明「本輪 m 個、累計 M 個」；H1 與 #619～#689 的比較次數另列。累計超過 20 個之後，驗證段的門檻改用 Bonferroni：t ≥ 單尾 0.025 ÷ 累計數對應的常態分位數（例如 20 個約 3.0）。第五輪起累計 22 個，第一次套用，驗證段門檻 t ≥ 3.052（[第五輪：V1～V3](#第五輪v1v3)）。第六輪起累計 26 個，驗證段門檻 t ≥ 3.102（[第六輪：W1～W4](#第六輪w1w4)）。第七輪起累計 30 個，驗證段門檻 t ≥ 3.144（[第七輪：Y1～Y4](#第七輪y1y4)）。第八輪起累計 34 個，驗證段門檻 t ≥ 3.180（[第八輪：Z1～Z4](#第八輪z1z4)）。第九輪起累計 37 個，驗證段門檻 t ≥ 3.205（[第九輪：B1～B3](#第九輪b1b3)）。第十輪起累計 41 個，驗證段門檻 t ≥ 3.234（[第十輪：F1～F4](#第十輪f1f4)）。第十一輪起累計 45 個，驗證段門檻 t ≥ 3.261（[第十一輪：L1～L4](#第十一輪l1l4)）。第十二輪起累計 49 個，驗證段門檻 t ≥ 3.285（[第十二輪：J1～J4](#第十二輪j1j4)）。第十三輪起累計 52 個，驗證段門檻 t ≥ 3.302（[第十三輪：U1～U3](#第十三輪u1u3)）。第十四輪起累計 55 個，驗證段門檻 t ≥ 3.317（[第十四輪：K1～K3](#第十四輪k1k3)）。第十五輪起累計 58 個，驗證段門檻 t ≥ 3.332（[第十五輪：P1～P3](#第十五輪p1p3)）。第十六輪起累計 61 個，驗證段門檻 t ≥ 3.346（[第十六輪：N1～N3](#第十六輪n1n3)）。第十七輪起累計 64 個，驗證段門檻 t ≥ 3.359（[第十七輪：A1～A3](#第十七輪a1a3)）。第十八輪起累計 66 個，驗證段門檻 t ≥ 3.368（[第十八輪：G1、G2](#第十八輪g1g2)）。第十九輪起累計 68 個，驗證段門檻 t ≥ 3.376（[第十九輪：D1、D2](#第十九輪d1d2)）。第二十輪起累計 70 個，驗證段門檻 t ≥ 3.384（[第二十輪：AB1、AB2](#第二十輪ab1ab2)）。第二十一輪起累計 71 個，驗證段門檻 t ≥ 3.388（[第二十一輪：AD1](#第二十一輪ad1)）。第二十二輪起累計 72 個，驗證段門檻 t ≥ 3.392（[第二十二輪：AE1](#第二十二輪ae1)）。第二十三輪起累計 74 個，驗證段門檻 t ≥ 3.399（[第二十三輪：AF1、AF2](#第二十三輪af1af2)）。第二十四輪起累計 75 個，驗證段門檻 t ≥ 3.403（[第二十四輪：AG2](#第二十四輪ag2)）。第二十五輪起累計 76 個，驗證段門檻 t ≥ 3.407（[第二十五輪：AH1](#第二十五輪ah1)）。第二十六輪起累計 77 個，驗證段門檻 t ≥ 3.410（[第二十六輪：AJ1](#第二十六輪aj1)）。第二十八輪起累計 79 個，驗證段門檻 t ≥ 3.417（[第二十八輪：AL1、AL2](#第二十八輪al1al2)）。第二十九輪起累計 80 個，驗證段門檻 t ≥ 3.421（[第二十九輪：AM1](#第二十九輪am1)）。第三十輪起累計 81 個，驗證段門檻 t ≥ 3.424（[第三十輪：AN1](#第三十輪an1)）。第三十二輪起累計 82 個，驗證段門檻 t ≥ 3.427（[第三十二輪：AQ2](#第三十二輪aq2)）。第三十三輪起累計 83 個，驗證段門檻 t ≥ 3.431（[第三十三輪：AR2](#第三十三輪ar2)）。第三十四輪起累計 84 個，驗證段門檻 t ≥ 3.434（[第三十四輪：AU1](#第三十四輪au1)）。第三十五輪起累計 86 個，驗證段門檻 t ≥ 3.440（[第三十五輪：AV1、AV2](#第三十五輪av1av2)）。各輪的門檻照登記時的累計數算，之後的輪次不改前面的門檻。
 - 沒有通過的假設的變形（換 N、K、門檻或母體）是新代號，在下一輪登記、計入累計。
 - **代號的寫法**（第二十輪起，[#1053 決定 7196822123](https://github.com/YiCheng0608/stock-lab/issues/1053#issuecomment-7196822123) 第 1 點）：第一～十九輪用一個字母，單一字母只剩 E、O、T、Q、I，都會和別的研究代號混，第二十輪起改用**兩個大寫字母＋數字**。
   - 第一個字母固定 `A`，第二個字母每輪往後一個：第二十輪 `AB`、第二十一輪 `AD`（跳過 `AC`）、第二十二輪 `AE`…。跳過 `I`、`O`（和 `1`、`0`、`l` 難分）、`AC`（和驗收條件的 `AC-1` 難分，[#1065 決定 7201658574](https://github.com/YiCheng0608/stock-lab/issues/1065#issuecomment-7201658574) 第 1 點）與核對沒過的組合；`AZ` 用完換第一個字母（`BA`…）。不用字母當縮寫（避免和 MA、ATR 這類指標撞名）。
@@ -7276,6 +7276,235 @@ AU1 用[假設登記表](#假設登記表)（買前 N 名、持有 K 天）與[�
 - **AU1 的窗口與 T 當天**：窗口以日曆天計，週末、休市日的公告也算；T 當天任何時刻的公告都算進窗口（選股在 T 收盤後）。「第 T−20 個交易日」數全市場交易日（`Panel.sessions`），不數這一檔自己的日線，停牌不影響窗口長度。
 - **重疊比例只列出**：分母是 AU1 當天的名單檔數；AU1 或對照的假設當天沒有名單的日子不計入平均，同第十五～三十三輪。V2、Y4 的名單用 `round5_research`、`round7_research` 現行版本的定義在同一個 T 算，不另寫一份。
 - **輸入不分新舊列**：`details_json.reread` 只是寫入來源的標記，AU1 讀 `events` 時不看它；轉板股的雙列照第 1 點各算各的。提問與決定沒有這一句，登記時補上，統籌 review [7437260421](https://github.com/YiCheng0608/stock-lab/pull/1292#issuecomment-7437260421) 同意。
+
+### 第三十五輪：AV1、AV2
+
+**登記**
+- 登記日是加入本段的 PR（[#1296](https://github.com/YiCheng0608/stock-lab/issues/1296)）合併進 master 那天。登記 commit 就是那個 PR 的 merge commit，要在任何人對研究 DB 跑 AV1、AV2 之前合併；工具單 `model_research` 在登記 PR 合併後才開工（[#1290 決定 7443270077](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7443270077)）。
+- 本輪 2 個、累計 86 個（第一～三十四輪同[第三十四輪](#第三十四輪au1)那一段的 84 個，加本輪 AV1、AV2 為 2 個；另有前瞻 H1）。H2 就是第一輪的 X2，不另計。
+- 狀態都是「登記」。
+- 代號：**AV1**（名次等權的模型，rank-equal-weight model）、**AV2**（依名次的 ridge 模型，rank ridge model），用[多重比較](#多重比較)的兩個字母寫法，本輪是 `AV`（[第三十四輪](#第三十四輪au1)那一段寫明下一輪備用是 `AV`）。
+  - 提問時在 `dc7fe6e3`、登記時在 `7ed87546`（登記 PR 的 base，兩者只差 #1299 的 ROADMAP 與 #1300 的 RESEARCH_DB 兩個文件 PR）各跑一次兩個核對，結果相同：`git grep -n -w -E 'AV[1-8]' -- . | wc -l` 是 0 筆；`git grep -n -w -E 'AV'` 是 1 筆，在本檔第三十四輪登記段記的下一輪代號與核對結果，不是假設代號、不是程式字串。
+  - 下一輪備用是 `AW`：同一組核對 `AW[1-8]` 是 0 筆，`AW` 不帶數字的也是 0 筆。
+  - `-w` 讓 AV1、AV2 和第五輪的 V1、V2 不互相命中。
+- **文獻照摘要與索引頁，未讀全文**：期刊、卷期與頁碼以網路搜尋核對過索引頁（IDEAS、EconPapers）；方向只依摘要、索引頁與後續文獻的轉述。例外是 Lewellen (2015)：讀了公開 PDF 的變數定義表與附錄（Appendix）的文獻回顧，方向取自附錄引用的原始研究，他自己的迴歸結果沒有拿來定方向。
+
+**依據**
+- 使用者決定 #1 [7443605032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7443605032)：「以模型組合特徵」排入、做成下一輪研究，做 A（名次等權）與 B（依名次的 ridge），不做 C（樹模型）；兩個假設各計一次比較。統籌的報告 [#1 7443290911](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7443290911)。
+- 評估：[#1290](https://github.com/YiCheng0608/stock-lab/issues/1290)（PR #1293）。草案 [提問 7437815731](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7437815731)，統籌[決定 7443270077](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7443270077)（Q1～Q4 與「草案的更正」三點；和草案不同時以決定為準）；資料與可行性：AC-1 盤點 [7437012198](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7437012198)、AC-2 組合方式 [7436995758](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7436995758)、AC-3 可行性 [7437054003](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7437054003) 與面板實測 [7437813644](https://github.com/YiCheng0608/stock-lab/issues/1290#issuecomment-7437813644)。
+- 候選：#1296 AC-1 提問 [7443843686](https://github.com/YiCheng0608/stock-lab/issues/1296#issuecomment-7443843686)。
+  - 只依公開研究和 repo 的文件。沒有讀研究 DB（沒有掛研究 volume），也沒有跑研究工具。覆蓋與列數只引用 #1290 的 AC-1 盤點與面板實測（有值比例，不是報酬）。
+  - 讀過的：本檔（新策略探索的分段、判定、多重比較、流程、登記表；[狀態紀錄](#狀態紀錄)沒有讀整張表，只看到下面「揭露」那幾列；第三十四輪全段與實作釋義；AB3、AK2 不登記兩點；AJ1、AL2 的理由；各輪登記表的定義欄，只用來寫同機制對照）、[RESEARCH_DB](../ops/RESEARCH_DB.md)、[DATA_SOURCES](../DATA_SOURCES.md#整包的資產負債表與現金流量表) 的 `quarterly_statements` 欄位；程式只用索引查了要重用的函式名稱與所在檔案。
+  - **沒有引用任何結果段的數字**（對母體的 t 與超額、扣成本報酬、另列數字）。自查以 `grep` 掃提問全文，命中的只有門檻與算法、#1290 的覆蓋百分比、共同口徑的成本與「超額」的定義用字。
+  - **揭露**（決定 7443876107 第 6 點，[更正 7444252767](https://github.com/YiCheng0608/stock-lab/issues/1296#issuecomment-7444252767)）：提問前用 `grep` 找各輪登記表的定義列時，輸出夾帶了[狀態紀錄](#狀態紀錄) S1～C4 幾列的探索段數字；那幾列沒有用、沒有引用，各輪報告也沒有開。S、C、R 系列用過的 `revenue_yoy`、`institutional_flow_20`、強勢族群，和特徵 14、15、19 同類（「和前 84 個假設的關係」）；這三個是照下面「特徵清單的規則」（Lewellen 清單＋台股類別每類一個＋要有出處）收進來的，不是看了那幾列才收。
+- 選定與細節：#1296 統籌決定 [7443876107](https://github.com/YiCheng0608/stock-lab/issues/1296#issuecomment-7443876107)。照提問登記，只改一處：提問的特徵 19 `dir_net_buy`（董監淨增持）不收，清單是 19 個（理由見「沒收的類別」的內部人一列）；α 用 Hoerl, Kennard & Baldwin (1975) 的公式、不加係數符號限制；標的轉名次；產業動能收。
+
+**門檻**（[多重比較](#多重比較) 的 Bonferroni 門檻）
+- 累計 M＝86 個，只算登記過的假設，不含 H1 與 #619～#689 的比較次數，同前三十四輪。第五輪 V1～V3 到第三十四輪 AU1 的驗證段門檻（3.052～3.434）照[第三十四輪](#第三十四輪au1)那一段與各輪登記時的累計數，不因本輪改變；第二十七、三十一輪沒有登記。
+- **探索段**：仍是 t ≥ 2，[判定](#判定)的探索列不變。
+- **驗證段**：「通過」的 t ≥ 2 換成 **t ≥ 3.440**；「前瞻觀察」的 t < 2 換成 **t < 3.440**。「超額日均 > 0」「絕對報酬日均 > 0」與「驗證段反轉」「沒有通過（驗證段）」的條件都不變。工具用同一個值 3.440，不在執行時重算。
+- **算法**：門檻 z 是 1 − Φ(z)＝0.025 ÷ M 的解，Φ 是標準常態分布函數。0.025 ÷ 86＝2.9070×10⁻⁴，z＝3.4401，取小數第 3 位得 3.440。z 以 Python `math.erfc`（1 − Φ(z)＝0.5·erfc(z ÷ √2)）在 [0, 12] 二分 200 次求得；同一算法 M＝84 得 3.433775，和第三十四輪的 3.434 相同；M＝84～88 得 3.433775、3.436982、3.440148、3.443276、3.446365。
+
+  | 累計 M | 0.025 ÷ M | z |
+  | --- | --- | --- |
+  | 84 | 2.9762×10⁻⁴ | 3.434 |
+  | 85 | 2.9412×10⁻⁴ | 3.437 |
+  | **86（本輪）** | **2.9070×10⁻⁴** | **3.440** |
+
+AV1、AV2 用[假設登記表](#假設登記表)（買前 N 名、持有 K 天）與[判定](#判定)的組合引擎，是每日 K 份子帳戶（`portfolio_research.simulate`，同第一輪）。名單不附點位。兩個假設用同一份 19 個特徵、同一組 N、K、起日與訊號期間，只差組合方式；AV1 是 AV2 的對照。
+
+| 代號 | 方向 | 定義 | N／K | 需要的資料 | 起日 |
+| --- | --- | --- | --- | --- | --- |
+| AV1 | 以模型組合特徵：名次等權（不在原本的四個方向裡） | 19 個特徵各自在當日母體內轉名次、映到 [−1, 1]、依登記的方向調正負，等權平均成一個分數，**大者先**（見下） | 20／20 | 見「需要的資料」 | 2014-12-26（上櫃三大法人 2014-12-01 起第 20 個交易日）；訊號 2017-01-03 起 |
+| AV2 | 以模型組合特徵：依名次的 ridge（不在原本的四個方向裡） | 同 AV1 的 19 個名次值，以每年重訓的 ridge 迴歸（擴張視窗、purge＋embargo 各 20 日、α 照 Hoerl, Kennard & Baldwin 的公式）估權重，分數＝名次值 × 權重，**大者先**（見下） | 20／20 | 同 AV1 | 同 AV1；2014-12-26～2016-12-30 只當訓練期 |
+
+**共同**
+- **母體**：訊號日 T 的[共同口徑](#共同口徑)母體（`evidence_lib.universe(panel, T, 1000)`：`stock`／`ipo`、T 日有非停牌日線、20 日均量 ≥ 1,000 張）。基準＝母體（判定）；加權指數只列出。
+- **買賣**：T 日收盤後選、T+1 開盤買。買不到的檔（停牌、沒有日線、漲停鎖死）略過，不遞補。成本、漲跌停（依交易日，2015-05-29 以前 ±7%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)）、停牌順延同[判定](#判定)。
+- **N＝20、K＝20**：每日 20 份子帳戶（`simulate`），每檔是子帳戶現金的 1／20，不足 20 檔的部分留現金。母體也用 K＝20。引擎、成本、判定與前幾輪相同，只換排序鍵。
+- **特徵的截面處理**（每個 T 各自做，只用當日母體，不跨日、不跨段）：
+  1. 每個特徵在當日母體內、有值的檔之間排名次，同值取平均名次。
+  2. 名次 r（1～n，n 是有值的檔數）映到 x＝2(r−1)/(n−1) − 1，落在 [−1, 1]。
+  3. 乘上登記的方向：「大者先」×(+1)，「小者先」×(−1)。
+  4. 缺值填 0（＝當日中位）。當日有值的檔 < 2 時，那個特徵當天全部是 0。
+- **同分**：分數同分一律以 `sha256("<T>:<instrument_id>")`；上市、上櫃一起排，同前幾輪。
+- **只讀 T 日與以前的資料**：每個特徵的事件日與可用日見特徵表；盤後公布的資料在 T 收盤後已知，T+1 開盤成交。
+- **起日**：計法照[實作釋義](#實作釋義)，「某日起第 n 個交易日」以有個股日線的交易日計，那一天算第 1 個。
+  - 最晚的是上櫃三大法人（2014-12-01）：特徵 15 `foreign_flow_20` 要 20 根籌碼列，第 20 個交易日是 **2014-12-26**（2014 年 12 月沒有休市日）。
+  - 其他都更早：季報的年增（特徵 6、7 的去年同季）要 2014Q1，可用日 2014-05-15；月營收近 12 個月（特徵 13）要 2013-01～2013-12，可用日 2014-01-10；日線（上櫃 2007-12-03，研究工具依[日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單)不讀上櫃 2007-04-23～2007-11-30）、股數（上櫃 2007-04-23）、淨值比與外資持股（2007-12-03）、融資融券（2007-12-03）、借券（上櫃 2012-10-02）、產業快照（2013-01）。最長的暖機是特徵 4 的 720 根與特徵 8 的 721 根，從 2007-12-03 起約到 2010-12。
+  - 依據：#1290 AC-1 盤點的起日欄。不收當沖（起日會推到 2016-07，#1290 決定）。
+- **訊號期間**：AV1、AV2 都從 **2017-01-03**（2017 年第一個交易日；2017-01-02 是元旦補假，實際以 `Panel.sessions` 為準）起。2014-12-26～2016-12-30 只當 AV2 的訓練期，AV1 也不產生訊號，兩個假設的訊號期間相同。
+- **段落**：照[分段](#分段)。探索段是 2017-01-03～2019-12-31，驗證段 2020-01-02～2024-09-27，已用段 2024-09-30～2026-11-13 只列出、不判定（只有驗證段判「通過」的才跑）。兩段各自獨立模擬，同[實作釋義](#實作釋義)；各段期末還沒賣的部位以最後收盤計（期末未賣）。
+  - 段長以有淨值的交易日計：探索段約 735（#1290 面板實測的 2017～2019 交易日 246＋247＋242），≥ 500；驗證段約 1,150，≥ 250。
+  - 先決條件（已下市公司）同[實作釋義](#實作釋義)。
+
+**特徵清單的規則**（不看任何一輪的結果）
+1. **美股通用的特徵照 Lewellen (2015) 的 15 個**，研究 DB 做得出的全收：Lewellen (2015), "The Cross-section of Expected Stock Returns", *Critical Finance Review* 4(1), 1–44（[IDEAS](https://ideas.repec.org/a/now/jnlcfr/104.00000024.html)）。是 AB3 不登記時引用的同一篇，#1290 AC-2 也列為 B 的文獻。定義照他的變數表，月、年換成交易日與季，資料換成研究 DB 的表。**方向照他附錄引用的原始研究**；附錄說沒有預測力的不收：beta（1960 年以後、控制規模與 B/M 後沒有預測力；Frazzini & Pedersen 2014 的低 beta 是風險調整後的 alpha，不是原始報酬的方向）、股利殖利率（之後報酬的預測力很小）。
+2. **台股特有的資料類別**（#1290 盤點裡 Lewellen 沒有的）**每類一個代表特徵**，方向要有公開研究，台股的優先。找不到出處、或台股研究說沒有方向的類別不收（下面「沒收的類別」）。
+3. **不收當沖**（#1290 決定）。不用前 34 輪的結果、也不用「經濟意義」自訂方向。
+4. AV1、AV2 用**同一份**清單。
+
+**19 個特徵**（「覆蓋」引自 #1290 面板實測 7437813644 的依年覆蓋，2015～2019，a／b＝全部／之後下市或轉板的股票；表裡沒列的留給工具單的 `--coverage-only`）
+
+| # | 名稱 | 表與欄位 | 公式與窗口 | 事件日與可用 | 方向 | 出處（方向） | 覆蓋 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `log_size` | `shares_outstanding_daily.shares_issued`、T 日未還原收盤 | ln(T 日發行股數 × T 日未還原收盤) | T 日 | 小者先 | Banz (1981), "The relationship between return and market value of common stocks", *JFE* 9(1), 3–18（[EconPapers](https://econpapers.repec.org/RePEc:eee:jfinec:v:9:y:1981:i:1:p:3-18)）；Fama & French (1992), "The Cross-Section of Expected Stock Returns", *JF* 47(2), 427–465（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v47y1992i2p427-65.html)） | 工具單量（股數 2007 起兩市都有） |
+| 2 | `log_pb` | `valuation_daily.pb_ratio`（`round23_research.pb` 的讀法） | ln(T 日淨值比)；≤ 0 或缺是缺值 | T 日 | 小者先（＝B/M 大者先） | Fama & French (1992)；Lewellen 附錄另引 Stattman (1980)、Rosenberg et al. (1985) | 100／99～100 |
+| 3 | `mom_240_20` | 日線（還原） | `round10_research.mom_240_20`：第 T−240 根到第 T−20 根的報酬（＝Lewellen 的 Return 2-12） | T 日 | 大者先 | Jegadeesh & Titman (1993), "Returns to Buying Winners and Selling Losers: Implications for Stock Market Efficiency", *JF* 48(1), 65–91（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v48y1993i1p65-91.html)） | 工具單量（`momentum_120` 99～100／99～100） |
+| 4 | `log_issues_36` | `shares_issued`、`corporate_actions` 的配股率 | ln(股數_T ÷ (股數_{T−720 根} × g))；g＝窗口內除權交易日的 Π(1＋`stock_dividend_ratio`)，同 A1 `net_issue` 的 g；沒有配股時 g＝1 | T 日 | 小者先 | Daniel & Titman (2006), "Market Reactions to Tangible and Intangible Information", *JF* 61(4), 1605–1643（[EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:61:y:2006:i:4:p:1605-1643)）；Pontiff & Woodgate (2008), "Share Issuance and Cross-sectional Returns", *JF* 63(2), 921–945（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v63y2008i2p921-945.html)） | 工具單量 |
+| 5 | `accruals_4q` | `quarterly_statements` 的 `operating_income_ytd`、`cfo_ytd`、`total_assets` | `round23_research.accruals_4q`（AF2）原樣：近 4 季營業利益 − 近 4 季營業現金流，÷ 本季與去年同季總資產的平均；金融業格式照 AF2 的處理 | 季報的 `announcement_date`（法定申報期限，遇休市順延）；那一天收盤後已知 | 小者先 | Sloan (1996), "Do Stock Prices Fully Reflect Information in Accruals and Cash Flows About Future Earnings?", *The Accounting Review* 71(3), 289–315。Lewellen 用營運資金應計，研究 DB 沒有逐科的營運資金，改用現金流量法（推論：同一個概念的另一種量法） | `q_total_assets` 100／100 |
+| 6 | `roa_4q` | `net_income_ytd`、`total_assets` | 近 4 季淨利（TTM 算法同 AF2）÷ 本季與去年同季總資產的平均 | 同 5 | 大者先 | Lewellen 附錄：Fama & French (2006), "Profitability, investment and average returns", *JFE* 82(3), 491–518（[IDEAS](https://ideas.repec.org/a/eee/jfinec/v82y2006i3p491-518.html)）等，獲利與之後的報酬正相關 | 同 5（`net_income_ytd` 0 缺，[DATA_SOURCES](../DATA_SOURCES.md#整包的資產負債表與現金流量表)） |
+| 7 | `log_ag` | `total_assets` | ln(本季總資產 ÷ 去年同季總資產) | 同 5 | 小者先 | Cooper, Gulen & Schill (2008), "Asset Growth and the Cross-Section of Stock Returns", *JF* 63(4), 1609–1651（[EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:63:y:2008:i:4:p:1609-1651)） | 同 5 |
+| 8 | `reversal_720_240` | 日線（還原） | `round6_research.reversal_720_240`（W2）：第 T−720 根到第 T−240 根的報酬（＝Lewellen 的 Return 13-36） | T 日 | 小者先 | De Bondt & Thaler (1985), "Does the Stock Market Overreact?", *JF* 40(3), 793–805（[EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:40:y:1985:i:3:p:793-805)） | 工具單量 |
+| 9 | `log_issues_12` | 同 4 | 同 4，窗口 240 根 | T 日 | 小者先 | 同 4 | 工具單量 |
+| 10 | `vol_240` | 日線（還原） | 近 240 根日報酬的樣本標準差（V1 的 `vol_60` 只換窗口；Lewellen 是過去 12 個月的日報酬） | T 日 | 小者先 | Ang, Hodrick, Xing & Zhang (2006), "The Cross-Section of Volatility and Expected Returns", *JF* 61(1), 259–299（[EconPapers](https://econpapers.repec.org/RePEc:bla:jfinan:v:61:y:2006:i:1:p:259-299)） | 工具單量 |
+| 11 | `turnover_240` | 日線 `volume`、`shares_issued` | 近 240 根「當日成交股數 ÷ 當日發行股數」的平均（分母照 Lewellen 用流通在外股數） | T 日 | 小者先 | Lee & Swaminathan (2000), "Price Momentum and Trading Volume", *JF* 55(5), 2017–2069（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v55y2000i5p2017-2069.html)）；Datar, Naik & Radcliffe (1998), "Liquidity and stock returns: An alternative test", *JFM* 1(2), 203–219（[IDEAS](https://ideas.repec.org/a/eee/finmar/v1y1998i2p203-219.html)） | 工具單量 |
+| 12 | `debt_price` | `quarterly_statements` 的 `short_term_borrowings`、`short_term_bills_payable`、`long_term_current_portion`、`bonds_payable_noncurrent`、`long_term_borrowings`；市值同 1 | 有息負債 5 欄合計（千元 × 1,000）÷ T 日市值。那一季有列時 NULL 當 0；租賃負債 2 欄不算；銀行、金控、保險格式是缺值 | 同 5 | 大者先 | Bhandari (1988), "Debt/Equity Ratio and Expected Common Stock Returns: Empirical Evidence", *JF* 43(2), 507–528；Fama & French (1992) | 工具單量 |
+| 13 | `sales_price` | `monthly_revenues.revenue` | 已公告的最近 12 個月營收合計（12 個月都要有，否則缺值）÷ T 日市值 | 每月的 `announcement_date`（次月 10 日，遇休市順延）；那一天收盤後已知 | 大者先 | Barbee, Mukherji & Raines (1996), "Do Sales–Price and Debt–Equity Explain Stock Returns Better than Book–Market and Firm Size?", *FAJ* 52(2), 56–60（[IDEAS](https://ideas.repec.org/a/taf/ufajxx/v52y1996i2p56-60.html)） | `revenue_yoy` 90～96／13～29（存活者偏差，見限制） |
+| 14 | `revenue_yoy` | `monthly_revenues` | `feature_evidence.revenue_yoy`（最近一期已公告的月營收年增，80 日內） | 同 13 | 大者先 | 台股：Chen & Yu (2022), "The information value of interim accounting disclosures: evidence from mandatory monthly revenue reports", *Review of Quantitative Finance and Accounting* 58(1), 245–295（[IDEAS](https://ideas.repec.org/a/kap/rqfnac/v58y2022i1d10.1007_s11156-021-00994-1.html)；股價對月營收驚喜正向反應）。美股：Jegadeesh & Livnat (2006), "Revenue surprises and stock returns", *JAE* 41(1-2), 147–171（[IDEAS](https://ideas.repec.org/a/eee/jaecon/v41y2006i1-2p147-171.html)；營收驚喜之後的漂移） | 90～96／13～29 |
+| 15 | `foreign_flow_20` | `chip_snapshots.foreign_buy`、日線 `volume` | 外資近 20 根淨買超合計 ÷（前 20 根平均成交量 × 20）；和 `institutional_flow_20` 同一個分母，只取外資 | T 日（盤後公布，T 收盤後已知） | 大者先 | 台股：Lu, Fang & Nieh (2012), "The price impact of foreign institutional herding on large-size stocks in the Taiwan stock market", *RQFA* 39(2), 189–208（[IDEAS](https://ideas.repec.org/a/kap/rqfnac/v39y2012i2p189-208.html)；外資大量買進的股票之後異常報酬較高，大型股明顯）；Barber, Lee, Liu & Odean (2009), "Just How Much Do Individual Investors Lose by Trading?", *RFS* 22(2), 609–632（[IDEAS](https://ideas.repec.org/a/oup/rfinst/v22y2009i2p609-632.html)；台股散戶的交易損失是機構、外資的獲利，背景） | `institutional_flow_20` 89～97／86～95 |
+| 16 | `short_int` | `chip_snapshots.short_balance`、`shares_issued` | T 日融券餘額（張 × 1,000）÷ T 日發行股數；`short_balance` 是 NULL（不是融資融券標的）是缺值 | T 日 | 小者先 | 台股：Hu, Huang & Liao (2009), "Short sale and stock returns: Evidence from the Taiwan Stock Exchange", *Quarterly Review of Economics and Finance* 49(3), 1146–1158（[IDEAS](https://ideas.repec.org/a/eee/quaeco/v49y2009i3p1146-1158.html)；融券多的股票之後風險調整報酬顯著為負） | `short_change_5` 90～92／84～92 |
+| 17 | `sbl_sell_20` | `securities_lending_daily.sbl_sell_shares`、日線 `volume` | 近 20 根借券賣出股數合計 ÷ 同 20 根成交股數合計，只算有借券列的日子（沒列是無資料、不是 0）；20 根都沒列是缺值 | T 日 | 小者先 | 台股：Lin, Ho & Ko (2023), "Shorting flows and return predictability in Taiwan", *Pacific-Basin Finance Journal* 77（[IDEAS](https://ideas.repec.org/a/eee/pacfin/v77y2023ics0927538x22001111.html)；放空流量預測之後的報酬）；Boehmer, Jones & Zhang (2008), "Which Shorts Are Informed?", *JF* 63(2), 491–527（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v63y2008i2p491-527.html)） | `borrowed_sell_surge` 89～94／83～91 |
+| 18 | `foreign_pct` | `foreign_holdings_daily.foreign_held_pct` | `round26_research.foreign_pct`（AJ1）原樣 | T 日 | 大者先 | 台股：Huang & Shiu (2009), *Financial Management* 38(3), 567–602（[IDEAS](https://ideas.repec.org/a/bla/finmgt/v38y2009i3p567-602.html)，AJ1 已引用） | 100／100 |
+| 19 | `ind_mom_120` | `industry_members_v1.json`（研究 volume；`snapshot_date` ≤ T 的最新一份）、日線（還原） | 同產業在當日母體內的成員（含自己）120 日報酬的等權平均；沒有產業是缺值 | T 日 | 大者先 | Moskowitz & Grinblatt (1999), "Do Industries Explain Momentum?", *JF* 54(4), 1249–1290（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v54y1999i4p1249-1290.html)；6 個月的產業動能） | 100／100（快照只到 2024-09，見限制） |
+
+- 市值與 B/M 等用 T 日的值（Lewellen 用前一月底），每天都換；會計資料的可用日用法定期限，不用他「年度結束後 4 個月」的假設。
+- 提問的編號 19 是 `dir_net_buy`、20 是 `ind_mom_120`；決定不收 `dir_net_buy` 後，本表把 `ind_mom_120` 改編成 19。
+
+**沒收的類別**（#1290 盤點的 21 類；理由都是結構或文獻，不看結果）
+
+| #1290 類別 | 處理 | 理由 |
+| --- | --- | --- |
+| 1 價量、2 成交金額、9 估值與規模、11 季報 EPS、12 季報科目、16 除權息 | 收進 Lewellen 的 13 個（特徵 1～13） | 季報 EPS 的獲利由特徵 6 代表；除權息只當還原因子（股利殖利率不收，見規則第 1 點） |
+| 3 成交筆數 | 不收 | 沒有找到以筆數（或平均每筆股數）預測截面報酬的研究 |
+| 4 三大法人 | 收外資（特徵 15） | 出處都是外資的研究；投信、自營商與三大法人合計的 `institutional_flow_20` 不收 |
+| 5 融資融券 | 收融券（特徵 16），融資不收 | Chen, Li, Wang & Zhang (2024), "Leveraged trading and stock returns: Evidence from international stock markets", *Journal of Financial Markets* 69, 100907（[IDEAS](https://ideas.repec.org/a/eee/finmar/v69y2024ics1386418124000259.html)；中、日、台三市，放空預測之後的報酬，融資不預測），融資沒有方向 |
+| 6 借券賣出 | 收（特徵 17） | — |
+| 7 當沖 | 不收 | #1290 決定（起日會推到 2016-07，AV2 的探索段只剩約 500 日） |
+| 8 外資持股比率 | 收（特徵 18） | — |
+| 10 月營收 | 收（特徵 13、14） | 13 是 Lewellen 的 Sales/Price，營收只有月營收有下市股；14 是台股類別 |
+| 13 `t163sb04` 營收毛利 | 不收 | 沒有下市股；營收由月營收、獲利由 `quarterly_statements` 代表 |
+| 14 重大訊息 | 不收 | Chan (2003) 的方向是「有沒有消息」和過去報酬的交互作用，不是單一特徵的方向；線性的名次平均表達不了 |
+| 15 董事會決議 | 不收 | 一年一兩次的事件，大部分日子每檔都是 0；配息由股利殖利率代表而它不收 |
+| 17 注意與處置 | 不收 | 沒有找到台股注意、處置股之後截面報酬方向的期刊研究（只做了有限的搜尋） |
+| 18 內部人（持股、設質、轉讓） | 不收 | 規則第 2 點「台股的優先」：台股研究 Chiang, Hwang & Wu (2004), "Insider Trading Performance in the Taiwan Stock Market", *International Journal of Business and Economics* 3(3), 239–256（[IDEAS](https://ideas.repec.org/a/ijb/journl/v3y2004i3p239-256.html)，AL2 已引用）說內部人交易沒有異常報酬，沒有方向；照 beta、股利殖利率、融資的同一條規則不收（決定 7443876107 第 1 點，照文獻與規則一致性判，沒有讀 AL2 的結果）。設質找到的研究談崩跌風險與宣告反應，沒有截面報酬的方向 |
+| 19 指數成分 | 不收 | 納入是事件（公告到生效之間），不是每天的截面量 |
+| 20 產業 | 收產業動能（特徵 19） | — |
+| 21 大盤 | 不收 | 同一天所有個股同值，轉名次後沒有資訊 |
+
+**AV1 名次等權的模型（rank-equal-weight model）**
+
+1. **分數**：19 個特徵的方向調整後名次值的算術平均（缺值是 0，分母固定 19），`math.fsum` 相加。
+2. **排序**：分數**大者先**取前 20 名；同分照「共同」的雜湊。
+3. **不學權重**，沒有估計的參數；方向全部照特徵表。
+4. **訊號**：2017-01-03 起每個交易日。
+
+**AV2 依名次的 ridge 模型（rank ridge model）**
+
+1. **輸入 X**：同 AV1 的 19 個名次值（已乘方向）。係數的正負由訓練決定，方向只影響係數的符號，不影響排序。
+2. **標的 y**：每個訓練樣本 (T′, 檔) 的 K 日超額，轉成名次。
+   - 報酬＝第 T′+K 根（以全市場交易日 `Panel.sessions` 數，T′+1 算第 1 根）收盤 ÷ T′+1 開盤 − 1，用還原價，同 `simulate` 的買賣時點。
+   - 減掉同一個 T′ 母體（只算有報酬的檔）的等權平均。
+   - 在 T′ 的母體內排名次（同值取平均名次），照特徵的同一個公式映到 [−1, 1]。
+   - T′+1 不可成交（停牌、沒有日線）的樣本不收；T′+K 那一天沒有這一檔的日線（之前下市或停牌）時，取 T′+K（含）以前最後一根收盤。
+   - 轉名次是**推論**，不是文獻的做法：超額報酬有極端值（急漲、下市），名次讓極端值不主導；Gu, Kelly & Xiu (2020), "Empirical Asset Pricing via Machine Learning", *RFS* 33(5), 2223–2273 的特徵轉名次，標的照用報酬（#1290 AC-2）。
+3. **估計**：把訓練期所有 (T′, 檔) 疊在一起，β＝(XᵀX＋αI)⁻¹Xᵀy；不含截距（截距不影響同日排序）。累加 XᵀX、Xᵀy（`math.fsum` 或依固定順序的 float64 加總）後解 19×19 的線性方程，純 Python。
+4. **α**：每次重訓由訓練資料以 Hoerl, Kennard & Baldwin (1975) 的公式算出：先算 OLS 的 β̂＝(XᵀX)⁻¹Xᵀy 與殘差變異 s²＝Σ(y − Xβ̂)² ÷ (n − p)，再取 α＝p·s² ÷ (β̂ᵀβ̂)，p＝19、n 是訓練樣本數。沒有候選格、不在訓練期內挑，所以不計比較次數。
+   - 出處：Hoerl, Kennard & Baldwin (1975), "Ridge regression: some simulations", *Communications in Statistics* 4(2), 105–123（期刊、頁碼核對過後續文獻的引用；公式依後續文獻的轉述，未讀全文）；Hoerl & Kennard (1970), "Ridge Regression: Biased Estimation for Nonorthogonal Problems", *Technometrics* 12(1), 55–67。
+   - **推論**：訓練樣本約 20 萬列（第一次，2015～2016）到 100 萬列以上（2024），p＝19，這個 α 相對 XᵀX 很小，AV2 會接近 OLS；也就是「依名次的線性組合、權重由過去估」，和 Lewellen (2015) 用過去的 Fama-MacBeth 斜率組合特徵是同一類做法。
+5. **不加係數符號限制**：方向的限制由 AV1 代表；AV2 回答「讓資料決定權重（含正負）」多換到什麼。
+6. **重訓**：每年第一個交易日 R（2017-01-03，以及 2018～2024 各年的第一個交易日）重訓一次，R 當天（含）起的分數用新的 β，到下一個 R 的前一天。已用段（2024-09-30 起）與之後同樣在每年第一個交易日重訓（2025、2026 年的第一個交易日…），規則和前面相同；2024-09-30～2024-12-31 用 2024 年第一個交易日訓練的 β。
+   - **擴張視窗**：T′ 從起日 2014-12-26 起。
+   - **purge＋embargo 各 K＝20 日**（López de Prado 2018, *Advances in Financial Machine Learning* 第 7 章）：樣本 T′ 的標的用到第 T′+K 根，所以 T′+K ≤ R 的前一個交易日（purge）；再往前空 K 日（embargo），合起來只收 **T′ ≤ R 往前第 41 個全市場交易日**的樣本。
+   - 驗證段的重訓可以用探索段與驗證段裡、照上面規則已實現的樣本（「該段之前或該段內的過去」，#1290 AC-2）。探索段的重訓不讀 2019-12-31 以後的價格。
+7. **分數與排序**：T 日的名次值 × β，**大者先**取前 20 名；同分照「共同」的雜湊。
+8. **訊號**：2017-01-03 起每個交易日，同 AV1。
+
+**另列**（只列出、不判定）
+- 每天名單和 H2（`explore_research` 第 2 版的 `HYPOTHESES["X2"]`）、X4（同版的 `HYPOTHESES["X4"]`）同一個 T 的重疊比例，AV1、AV2 各列。
+- AV2 每次重訓的 β（19 個）、α、s²、訓練樣本數與 T′ 的起訖。
+- 每天每個特徵在母體內有值的比例；名單裡之後下市（`status = 'delisted'`）的檔次比例，依年。
+
+**限制**（報告照寫）
+1. **驗證段已被用過**：驗證段（2020～2024-09）前幾輪用過；清單裡有 AF1、AF2、W2、AJ1、F2、A1、V1 等的同一個量（「和前 84 個假設的關係」），驗證段的結果有一部分是已知結果的重組。只能照寫，不能用排除特徵處理（排除已知的也是依結果挑特徵，#1290 AC-2）。已用段同理。
+2. **清單的剩餘自由度**：台股類別每類取哪一個量、窗口長短（例如外資 20 日、產業 120 日）、哪篇算出處，是依文獻寫的，不是唯一的寫法。
+3. **月營收的存活者偏差**：之後下市或轉板的股票，2013～2019 年只有 12～29% 有月營收（同年全部股票 81～96%，#1290 面板實測）。缺值填 0（＝當日中位），特徵 13、14 對它們是中性值，分數偏向中間；推論：偏差方向比單一規則的「缺值＝不符」小，但不是零。工具單的 `--coverage-only` 把之後下市、轉板的股票分開列。
+4. **文獻常用、研究 DB 沒有的**：分析師預估（Livnat & Mendenhall 2006 說分析師版的盈餘驚喜比時間序列版強）、集保股權分散、基金持股、選擇權隱含波動、日內資料；營運資金逐科的應計（改用現金流量法）；產業分類 2024-10 以後（研究 DB 的快照只到 2024-09，已用段用的是舊快照；驗證段到 2024-09-27 不受影響）。另外上市股的產業分類是用現在（或下市前最後）的分類回填的，上櫃才是當時的分類（[RESEARCH_DB](../ops/RESEARCH_DB.md)、#1290 AC-1 盤點第 20 列），會影響特徵 19 的同業成員。
+5. **其他**：減資換發不調整股數，特徵 4、9 會把減資算成股數減少（推論：彌補虧損的減資會被當成買回）；金融業格式的特徵 12 是缺值；Avramov, Cheng & Metzker (2023), "Machine Learning vs. Economic Restrictions: Evidence from Stock Return Predictability", *Management Science* 69(5) 指出排除微型股、計成本後，機器學習訊號的增益縮小（#1290），本母體有 1,000 張門檻、扣 58.5 bps。
+6. 文獻照摘要與索引頁，未讀全文（Lewellen 讀了變數表與附錄）。
+
+**理由**
+- AV1：多個各自有文獻方向的弱訊號，等權平均後雜訊較低；單位權重在樣本外常不輸估出來的權重。來源：Dawes (1979), "The robust beauty of improper linear models in decision making", *American Psychologist* 34(7), 571–582；DeMiguel, Garlappi & Uppal (2009), "Optimal Versus Naive Diversification", *RFS* 22(5)（類比，是資產權重不是特徵權重）（#1290 AC-2）。
+- AV2：用過去的資料估各特徵的權重，ridge 讓權重往 0 收、避免學過頭；以過去的截面斜率組合多個特徵，能產生有樣本外預測力的預期報酬。來源：Lewellen (2015)；Hoerl & Kennard (1970)；Haugen & Baker (1996), "Commonality in the determinants of expected stock returns", *JFE* 41(3), 401–439（#1290 AC-2）。
+
+**和前 84 個假設的關係**（提問 7443843686、決定 7443876107；只依定義，不引用結果）
+
+| 特徵 | 同一個量或同機制的已登記假設 |
+| --- | --- |
+| 1 `log_size` | X5、X6（大型股，方向相反）；L3（股價水準）、AJ1 第 8 點相關 |
+| 2 `log_pb` | **AF1**（同一個量，小者先） |
+| 3 `mom_240_20` | **F2**（合成裡的同一個函式）；X1（120 日動能）、M1／M2（240 日報酬）、**X2／H2**（距 240 日高點）同屬動能 |
+| 4、9 `log_issues_*` | **A1**（淨增發，季報推算股數，同一個機制） |
+| 5 `accruals_4q` | **AF2**（同一個函式） |
+| 6 `roa_4q` | AB1（營業利益率）、P2（三率三升）、K2、D2（盈餘）同屬獲利；X4（盈餘殖利率）是價值與獲利的混合 |
+| 7 `log_ag` | 沒有同一個量；A1、AH1 相關 |
+| 8 `reversal_720_240` | **W2**（同一個函式） |
+| 10 `vol_240` | **V1**（`vol_60`，同一個量、不同窗口）；F2（`vol_720` 篩選）、J1、A3 相關 |
+| 11 `turnover_240` | Y2（成交金額變異）、Z1（異常量）、W1（Amihud）、AN1 相關；X5、X6 的 60 日成交金額 |
+| 12 `debt_price` | AH1（帳面槓桿、小者先），**方向和本特徵相反**：AH1 是負債 ÷ 總資產，這裡是有息負債 ÷ 市值，Bhandari 的方向是大者先 |
+| 13 `sales_price` | 沒有同一個量；AF1、X4 同屬價值 |
+| 14 `revenue_yoy` | **X3、X4、S1～S3、C1～C4**（條件 `revenue_yoy` > 0；C1～C4 沿用 S1 的選股）、X7（月營收事件）；A2（36 個月營收成長，小者先）時間尺度不同 |
+| 15 `foreign_flow_20` | X3、X6、L2（`institutional_flow_20`，含外資）；S1～S3、C1～C4（`institutional_flow_20` 是同分鍵）、C2（土洋同買）、R1／R2（法人淨買超條件）；K3、U1、U2 相關 |
+| 16 `short_int` | B1（券資比**大者先**，方向和本特徵相反）、B2 |
+| 17 `sbl_sell_20` | 沒有已登記的假設用借券表 |
+| 18 `foreign_pct` | **AJ1**（同一個函式） |
+| 19 `ind_mom_120` | M1／M2（族群強弱）、C1（強勢族群，引 Moskowitz & Grinblatt 1999）、U2（產業資金流）、Y4（產業內反轉）、L4 相關 |
+| 結構 | 名次平均：F2（3 個量的平均名次）、L2（2 個名次的平均）；AV1 是同一個結構、19 個量 |
+
+- **H2（X2）、X4 的量都不在清單裡**：距高點、盈餘殖利率不在 Lewellen 的 15 個，台股類別也不是它們；這是規則的結果，不是挑的。報告照「另列」列每日重疊比例。
+- **同機制不是不登記的理由**：本輪的結構是「多個訊號的組合」，#1 決定 7443605032 已排入；上表只是逐一寫出來。這是 #1157 決定 [7244276149](https://github.com/YiCheng0608/stock-lab/issues/1157#issuecomment-7244276149) 第 6 點（同機制、狀態已知的不登記）的例外，依據是使用者決定。
+- **回應 AB3、AK2 不登記的理由**（[第二十輪](#第二十輪ab1ab2)的 AB3、[第二十七輪](#第二十七輪沒有登記)的 AK2）：
+  1. 「特徵都是已知狀態的同類量」：**仍成立**，範圍更大：特徵 2（AF1）、3（F2、X2／H2）、4 與 9（A1）、5（AF2）、8（W2）、10（V1）、14（X3、X4、S1～S3、C1～C4）、18（AJ1）這 9 個和已登記假設是同一個量、同一個函式或同一個機制，其餘的同類關係見上表。照寫成限制第 1 點，不用排除特徵處理。
+  2. 「選哪幾個特徵分不出是不是受結果影響」：**大部分解決**。美股通用的 13 個是 Lewellen 的清單減掉附錄說沒有方向的 2 個，方向全部照附錄引用的原始研究；台股類別是「每類一個」＋「要有出處」。選 Lewellen 是因為 AB3 引用的就是它、#1290 AC-2 也列為 B 的文獻，不是比較過其他清單的結果才選。剩下的自由度照寫成限制第 2 點。AB3 另碰到 #950 決定的「不從 F2 的結果去挑動能類的變形」：動能類的特徵 3、8 是照 Lewellen 清單收的（Return 2-12、Return 13-36），不是 F2 的變形。
+  3. 「文獻的關鍵特徵（淨值比、規模）研究 DB 沒有」：**已不成立**，`valuation_daily.pb_ratio`、`shares_outstanding_daily.shares_issued` 由 #1075 補進（覆蓋 100%，#1290 面板實測）。Lewellen 剩下做不出原樣的有應計（改現金流量法）、beta 與股利殖利率（沒有方向，不收）。
+  4. AK2「淨利不在 `quarterly_statements`」：**已不成立**，`net_income_ytd` 由 #1140 補進。AK2 的「係數是美國資料估的」不適用：AV1 不用外部係數，AV2 的係數用台股訓練期估。
+  5. AB3「用資料估權重的合成，等研究 DB 有文獻那幾個特徵時再提，要另寫理由」：另寫的理由是使用者決定 7443605032 與 #1290 的評估，文獻特徵的條件見第 3 點。
+
+**需要的資料**
+
+| 資料 | 用到的特徵 | 狀態 |
+| --- | --- | --- |
+| 日線（還原的開盤、收盤、成交量、停牌根；T 日未還原收盤；含已下市公司）、`corporate_actions` 的配股率 | 3、4、8～11、15、17、19；1、12、13 的市值（T 日未還原收盤）；標的；4、9 的 g | 研究 DB 已回補（上市 2004-02-11、上櫃 2007-04-23 起，上櫃 2007-04-23～2007-11-30 不讀） |
+| `shares_outstanding_daily.shares_issued`、`valuation_daily.pb_ratio` | 1、2、4、9、11、12、13、16 | 研究 DB 已回補（#1075） |
+| `quarterly_statements`（`total_assets`、`operating_income_ytd`、`cfo_ytd`、`net_income_ytd`、有息負債 5 欄） | 5、6、7、12 | 研究 DB 已回補（2013Q1～，#1083、#1140） |
+| `monthly_revenues` | 13、14 | 研究 DB 已回補（2013-01～；下市股的存活者偏差見限制第 3 點） |
+| `chip_snapshots`（`foreign_buy`、`short_balance`） | 15、16 | 研究 DB 已回補（上櫃三大法人 2014-12-01 起） |
+| `securities_lending_daily.sbl_sell_shares` | 17 | 研究 DB 已回補（#1089；上櫃 2012-10-02 起） |
+| `foreign_holdings_daily.foreign_held_pct` | 18 | 研究 DB 已回補（#1121） |
+| `industry_members_v1.json`（研究 volume） | 19 | 2013-01～2024-09 的每月快照（#779） |
+
+**工具**（另開單 `model_research`，由統籌開；登記 PR 合併後才開工）
+- 新入口（例如 `tools/research/model_features.py`、`tools/research/model_research.py`），不把 AV1、AV2 加進 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES` 或 `round4_research`～`round34_research`。理由同[第三輪](#第三輪m1m2)的「工具」。
+- 引擎（`portfolio_research.simulate`）、母體（`evidence_lib.universe`）、載入（`explore_research.load_context`，借券另外載入）、`explore_judge` 與特徵表裡的現有函式從現有工具 import；舊工具與 `portfolio_research.ranking_key` 不改。
+- **純 Python、不加第三方套件、不改 Dockerfile**。
+- 研究 volume 的掛載與連線照[第 2 步的工具](#第-2-步的工具)現行的做法（`/research` 掛載、`mode=ro`＋`query_only`），不在工具裡另寫一種開法（#1290 決定「草案的更正」第 3 點）。
+- 參數（特徵清單、方向、窗口、α 的公式、視窗、重訓日、purge、embargo、N、K、起日）寫死在程式、命令列不給改，算進 `definitions_sha256`。驗證段門檻 3.440（上面「門檻」）寫死在新入口，並算進 `definitions_sha256`；探索段 t ≥ 2。金樣測試鎖住。
+- 分段、段長、公開檢查、紀錄檔與「同一假設只跑一次」照[第 2 步的工具](#第-2-步的工具)。報告寫「本輪 2 個、累計 86 個」與驗證段門檻。
+- `--coverage-only`：每個特徵依年在母體內的有值比例，之後下市、轉板的股票分開列（#1290 決定「草案的更正」第 2 點）；不算報酬。
+
+**產品面**：通過後預設照 H2、X4 只放名單、不附點位；產品面到時候由使用者決定（#1 決定 7443605032）。
+
+#### 第三十五輪實作釋義
+
+上面的規則沒寫、由 #1296 統籌決定 [7443876107](https://github.com/YiCheng0608/stock-lab/issues/1296#issuecomment-7443876107) 補上，或登記時寫明理由的釋義，在任何人對研究 DB 跑 AV1、AV2 之前決定。上面的規則原文不動。前三點（漲跌幅、第 T−n 根、季報與月營收的可用期）提問與決定沒有，登記時補上，統籌 review [7444256331](https://github.com/YiCheng0608/stock-lab/pull/1302#issuecomment-7444256331) 同意並要求寫死可用期。
+
+- **漲跌幅依日期**：AV1、AV2 的訊號從 2017-01-03 起，全部在 2015-06-01 之後，漲跌停都是 ±10%；AV2 標的的訓練樣本（2014-12-26 起）不判漲跌停（標的不經 `simulate`）。
+- **「第 T−n 根」數這一檔自己的日線**：特徵 3、4、8～11、17 的窗口照各現有函式，以這一檔自己的非停牌日線計；不足所需根數時缺值。特徵 19 的 120 日報酬照同一規則，成員缺值不計入平均。AV2 標的的 T′+K 數全市場交易日（`Panel.sessions`），同 `simulate`。
+- **季報與月營收的可用期**（每天都要算，登記合併就凍結，不留給工具單決定）：
+  - 季報（特徵 5、6、7、12 都適用）：照 AF2 `accruals_4q` 的讀法，用 `announcement_date` ≤ T 的列中期末最晚的一季（同一季取較晚公告的那一列），**不另設天數上限**；四個特徵用同一季。
+  - 月營收：特徵 13 `sales_price` 和 14 `revenue_yoy` 用同一個 **80 日上限**，判準照 `feature_evidence._latest_revenue`：取 `announcement_date` ≤ T 的最近一期月營收，T 減它的所屬月份 `revenue_month` 超過 80 個日曆日（`evidence_lib.REVENUE_STALE_DAYS`）就是缺值，80 日從所屬月份算、不從公告日算；特徵 13 的 12 個月從這一期往前數。
+- **重疊比例只列出**：分母是 AV1（或 AV2）當天的名單檔數；當天任一方沒有名單的日子不計入平均，同第十五～三十四輪。H2、X4 的名單用 `explore_research` 第 2 版的定義在同一個 T 算，不另寫一份。
+- **特徵編號**：提問的特徵 20 `ind_mom_120` 在本段改編成 19（決定不收提問的 19 `dir_net_buy`）；其他編號同提問。
 
 ## 隔夜美股條件研究
 
