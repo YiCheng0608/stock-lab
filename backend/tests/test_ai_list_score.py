@@ -870,6 +870,27 @@ def test_the_month_report_has_the_sections_and_marks_a_short_sample(db, world):
     assert ai_list_score_report.render(db, "2026-11").count("尚無判讀紀錄") == 2
 
 
+def test_without_pick_rows_the_month_report_still_has_the_market_table(db, world):
+    """#1269: a reading with no pick still has its market d0 and t5 rows; the
+    hold block lists them under **大盤** after saying it has no pick rows."""
+
+    reading(db, world, picks=())
+    run(db, SESSIONS[4])
+    text = ai_list_score_report.render(db, "2026-12")
+    # The hold segment demotes the section: ### version, #### 累積／當月.
+    hold = text[text.index("\n## 持有") :]
+    blocks = [
+        part
+        for part in re.split(r"\n#{2,4} ", hold)
+        if part.startswith(("累積", "當月"))
+    ]
+    assert len(blocks) == 2
+    for block in blocks:
+        assert "尚無已對答案的每檔列。" in block
+        market = block[block.index("**大盤**") :]
+        assert "| `tx_night` | 1 | 樣本不足 | 1 | 樣本不足 |" in market
+
+
 def test_results_count_in_the_month_their_horizon_ends(db, world):
     """A reading late in a month: its T+20 comes out the next month and is
     counted there, not in the reading's month (as the pre-market misses)."""
