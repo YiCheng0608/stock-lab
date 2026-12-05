@@ -272,14 +272,17 @@ def block(rows: list[AiListScore], title: str) -> list[str]:
     picks = pick_rows(rows)
     lines += ["#### 依判讀方式分組", ""]
     if not picks:
-        return lines + ["尚無已對答案的每檔列。", ""]
-    lines.append(
-        f"每檔 {len(picks)} 筆；`ai_levels` 看 T+20，可比 < {score.MIN_GROUP_COMPARABLE} 的組"
-        "標樣本不足，只列筆數；open_hold 超額的可比也要滿同一門檻才列。"
-    )
-    lines.append("")
-    for name, groups in score.grouped(picks).items():
-        lines += [f"**{GROUP_LABELS[name]}**", "", *group_table(groups), ""]
+        # The market rows do not need a pick (#1269): list them all the same.
+        lines += ["尚無已對答案的每檔列。", ""]
+    else:
+        lines.append(
+            f"每檔 {len(picks)} 筆；`ai_levels` 看 T+20，可比 < "
+            f"{score.MIN_GROUP_COMPARABLE} 的組"
+            "標樣本不足，只列筆數；open_hold 超額的可比也要滿同一門檻才列。"
+        )
+        lines.append("")
+        for name, groups in score.grouped(picks).items():
+            lines += [f"**{GROUP_LABELS[name]}**", "", *group_table(groups), ""]
     lines += ["**大盤**", "", *market_table(rows), ""]
     return lines
 
