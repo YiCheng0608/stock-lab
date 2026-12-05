@@ -163,6 +163,38 @@
 
 查詢腳本和輸出在 #786 的回報裡（[#781 AC-1](https://github.com/YiCheng0608/stock-lab/issues/781#issuecomment-6894356247) 的查詢加上 classify、transfers 的分類）。
 
+## 重大訊息（`events`）的已知缺口（#1274）
+
+研究 DB 的 `events`（`source=mops_material_information`，MOPS `t05st02` 的日期查詢）有三類漏掉的列和一段缺口。2026-12-05 重讀已存的 raw、唯讀量測，0 個請求（[#1274 回報 7431611315](https://github.com/YiCheng0608/stock-lab/issues/1274#issuecomment-7431611315)）；處理方式見[決定 7431656546](https://github.com/YiCheng0608/stock-lab/issues/1274#issuecomment-7431656546)。
+
+**漏掉的列**（2004-02-01～2024-09-27，依「代號＋發言日期落在標的的日線範圍、不分交易所」對到的標的計數；同期現有約 96.8 萬則）：
+
+| 類別 | 原因 | 則數 |
+| --- | --- | ---: |
+| 下市股的 `pub` 列 | `t05st02` 每列的 `marketKind` 是**查詢當天**的市場別，已下市公司的舊公告標 `pub`；`worker.mops_events.parse_event_list` 只收 `sii`／`otc` | 83,418（275 檔） |
+| collect 沒寫的 `sii`／`otc` 列 | 2012-05～2024-09-27 的事件由 #702 的 collect 寫，傳給 `pipeline._upsert_event` 的是當天名單上的標的；少數仍標 `sii` 的下市股（例如 3598、3682）這段沒寫。2004-02～2012-04 由 `events backfill` 寫，用 DB 全部標的，收得到 | 946 |
+| 轉板股的舊段 | 標的照「今天的市場別＋代號」找（`_write_event`），上櫃轉上市的公司上櫃那幾年的公告寫在上市標的（日期早於它的日線），上櫃標的那段沒有事件；另有標 `pub` 的 1,938 則 | 11,545 |
+
+- 所以研究 DB 裡有重大訊息的下市股，2004～2013 年每年只有 2～9 檔（16 檔列標 `sii`、由 `events backfill` 寫入的），2014 年起 0 檔。這是研究工具的存活者偏差，不是來源少了資料：raw 裡下市股的公告都在。
+- `rotc` 列（興櫃）研究 DB 沒有標的，不收；代號重用的舊段照[日線排除清單](#研究工具的日線排除清單)不收。
+
+**缺口**：
+
+- **`events` 的 2024-09-28～2026-08-02**：研究 volume 沒有這 674 個日曆日的 `t05st02` raw，`events` 這段沒有重大訊息（只有 08-03 清單帶進來的 2026-08-02 的 2 則）。估計應有上市、上櫃約 12～15 萬則。缺口裡有日線、之後下市的 22 檔，查詢時已標 `pub`，補 raw 之後還要靠上面第一類的修正才收得到。
+- **`market_summaries` 的 2024-09-28～2026-11-02** 沒有列。研究工具不讀這張表，不處理。
+
+**影響範圍**：讀 `events` 重大訊息的研究工具只有 `explore_research.load_context`（`ctx.announcements`），用到它的已登記假設是 X8、AB2（`round20_research`）、AD1（`round21_research.announced`）、AE1（`round22_research`，經 AD1 的 `announced`）；A1 的「和 X8 的重疊」、AE1 的「和 AD1 的重疊」只列出，跟著變。
+- 四個都是「沒有通過（探索段）」，限制與輸入的變化量寫在[策略證據的狀態紀錄](../spec/evidence.md#狀態紀錄)。
+- `events` 的缺口只落在已用段，這四個都沒有跑到。
+- `exit_research` 只讀 `event_type=suspension`，不受影響。
+
+**處理**：
+
+1. [#1276](https://github.com/YiCheng0608/stock-lab/issues/1276)：用現有的 `events backfill` 補缺口的 raw 與事件，674 個請求，分 6 次。補完後對同一段補跑 #1273 的董事會決議回補。
+2. [#1277](https://github.com/YiCheng0608/stock-lab/issues/1277)：用研究 DB 專用、0 個請求的重讀命令收上面三類列，重用 #1273 的 raw 走訪與對標的。轉板股已寫在新交易所標的上的列保留不動，另寫一份到舊交易所的標的。正式 DB 的 daily 與 `worker.mops_events` 的行為不改。
+
+**#1277 完成前，不登記讀 `events` 的新假設。**
+
 ## 回補怎麼跑
 
 長工作一律用 `docker run -d` 的獨立容器跑，日誌寫在研究 volume 的 `/data/logs/`，不靠 session 的背景 shell：統籌或工程師換手、背景 shell 被收掉，都不會中斷它。每一段都可以中斷後重跑：`backfill` 從各段的 manifest 接續，已完成的日期不再請求；其他命令重跑冪等。
