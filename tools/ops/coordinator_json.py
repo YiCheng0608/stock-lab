@@ -100,18 +100,24 @@ from datetime import datetime, timezone
 from pathlib import PurePosixPath
 
 
-def _sibling(name: str):
-    """NAME.py beside this file, loaded by path: the tests load this file by path too, and
-    sys.path is left as it is."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{name}.py")
-    spec = importlib.util.spec_from_file_location(f"_stock_lab_{name}", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+_COMMITMENTS = None
 
 
-# The AC rule of a closed Issue and the commitments file (#1275).
-commitments = _sibling("commitments")
+def _commitments():
+    """commitments.py beside this file (the AC rule of a closed Issue and the commitments
+    file, #1275), loaded by path when first needed: the tests load this file by path too,
+    sys.path is left as it is, and a sandbox that copies only this file (test_deploy.py,
+    test_worker_serve.py) never needs it."""
+    global _COMMITMENTS
+    if _COMMITMENTS is None:
+        path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "commitments.py"
+        )
+        spec = importlib.util.spec_from_file_location("_stock_lab_commitments", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _COMMITMENTS = module
+    return _COMMITMENTS
 
 
 def _load():
@@ -792,7 +798,7 @@ def closed_check(
     commitments.uncovered_ac): ADDS is the commitments not kept yet (open_adds), or why
     they could not be read (None: not given). An AC line not ticked that none of them
     names is a problem; an Issue whose body was not read, or one with an AC line not
-    ticked while ADDS was not read, is said to be not read.
+    ticked while ADDS was not read, is listed as "AC 未查完", never counted as fine.
     """
     search = get(doc, "data.search") or {}
     nodes = [n for n in search.get("nodes") or [] if isinstance(n, dict)]
@@ -830,25 +836,25 @@ def closed_check(
         found += [f"branch {name} 還在" for name in sorted(names & (local or set()))]
         return found
 
-    ac_unread: list[int] = []
-
     def ac_problem(issue: dict) -> list[str]:
         number = issue.get("number")
         if issue.get("stateReason") in _DROPPED:
             return []
         body = issue.get("body")
         if not isinstance(body, str):
-            notes.append(f"未查完：讀不到 #{number} 的本文，AC 沒有核對")
-            return []
+            return ["AC 未查完（讀不到本文）"]
         if not isinstance(adds, list):
-            if commitments.open_ac(body):
-                ac_unread.append(number)
-            return []
-        left = commitments.uncovered_ac(body, number, adds)
+            numbers = _commitments().open_ac(body)
+            if not numbers:
+                return []
+            why = adds if isinstance(adds, str) else "沒有給承諾檔"
+            names = _commitments().ac_names(numbers)
+            return [f"AC 未查完（{names} 未勾，讀不到承諾檔：{why}）"]
+        left = _commitments().uncovered_ac(body, number, adds)
         if not left:
             return []
         them = "它們" if len(left) > 1 else "它"
-        return [f"{commitments.ac_names(left)} 未勾，也沒有提到{them}的未兌現承諾"]
+        return [f"{_commitments().ac_names(left)} 未勾，也沒有提到{them}的未兌現承諾"]
 
     def ci_problem(pr: dict) -> list[str]:
         state = merge_ci(pr)
@@ -931,10 +937,6 @@ def closed_check(
     if dropped:
         rest += "；不做（PR 都沒合併）的 Issue：" + "、".join(f"#{n}" for n in dropped)
     lines.append(rest)
-    if ac_unread:
-        why = adds if isinstance(adds, str) else "沒有給承諾檔"
-        numbers = "、".join(f"#{n}" for n in ac_unread)
-        notes.append(f"未查完：讀不到承諾檔（{why}），{numbers} 有未勾的 AC，沒有核對")
     return lines + [f"  {n}" for n in notes]
 
 
@@ -1249,9 +1251,10 @@ def main(argv: list[str]) -> int:
                 local.append(handle.read())
         adds = None
         if len(args) > 3:
+            rule = _commitments()
             try:
-                adds = commitments.open_adds(args[3]) if args[3] else "沒有資料目錄"
-            except commitments.Unreadable as error:
+                adds = rule.open_adds(args[3]) if args[3] else "沒有資料目錄"
+            except rule.Unreadable as error:
                 adds = str(error)
         for line in closed_check(closed_pages(docs), *local, args[0], adds):
             print(line)

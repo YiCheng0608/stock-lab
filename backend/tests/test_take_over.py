@@ -1460,7 +1460,8 @@ def test_closed_step_takes_ac_lines_ticked_promised_or_dropped(
 
 def test_closed_step_says_when_the_ac_lines_were_not_read(to: Harness) -> None:
     """AC-2: a body not in the answer, or a commitments file that cannot be read while an
-    AC is not ticked, is 未查完, never fine and never a false problem."""
+    AC is not ticked, is listed as AC 未查完: never counted as fine, never a false
+    problem (review 7431989443 suggestion 1)."""
     _closed(
         to,
         _issue(1043, body=BODY_1043),
@@ -1475,17 +1476,23 @@ def test_closed_step_says_when_the_ac_lines_were_not_read(to: Harness) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     lines = _report(result)
-    assert "  未查完：讀不到 #1050 的本文，AC 沒有核對" in lines
     no_logs = (to.root / "no-such-data" / "logs").as_posix()
-    assert (
-        f"  未查完：讀不到承諾檔（沒有 logs/ 目錄：{no_logs}），#1043 有未勾的 AC，沒有核對"
-        in lines
-    )
+    assert lines[:3] == [
+        "關閉單核對（2026-10-23T12:00:00Z 之後關閉的 Issue 3 張、PR 0 個）："
+        "異常或未查完 2 張",
+        "  #1050 Issue：AC 未查完（讀不到本文）",
+        "  #1043 Issue：AC 未查完（AC-1、AC-2、AC-3、AC-4 未勾，"
+        f"讀不到承諾檔：沒有 logs/ 目錄：{no_logs}）",
+    ]
+    assert lines[3].startswith("  其餘正常：Issue 1 張")
     assert not [ln for ln in lines if "未勾，也沒有" in ln]
     # A line of the file that cannot be read: the same, with the line named.
     (to.data / "logs" / "commitments.jsonl").write_text("{not json\n", encoding="utf-8")
     lines = _report(_closed_only(to))
-    assert any("第 1 列讀不懂），#1043 有未勾的 AC" in ln for ln in lines), lines
+    assert any(
+        ln.startswith("  #1043 Issue：AC 未查完（") and "第 1 列讀不懂" in ln
+        for ln in lines
+    ), lines
 
 
 def test_closed_check_ac_rule_in_process() -> None:
@@ -1499,9 +1506,8 @@ def test_closed_check_ac_rule_in_process() -> None:
         _cj().closed_check(doc, "", "", "T", [{**C53, "issue": 1044, "url": None}])
     )
     lines = _cj().closed_check(doc, "", "", "T")
-    assert (
-        lines[-1]
-        == "  未查完：讀不到承諾檔（沒有給承諾檔），#1043 有未勾的 AC，沒有核對"
+    assert lines[1] == (
+        "  #1043 Issue：AC 未查完（AC-1、AC-2、AC-3、AC-4 未勾，讀不到承諾檔：沒有給承諾檔）"
     )
 
 

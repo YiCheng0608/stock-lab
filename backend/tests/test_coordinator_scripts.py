@@ -1765,7 +1765,10 @@ def test_close_task_refuses_an_ac_not_ticked_without_a_commitment(
     _promise(close, "c1", 282, "#282 AC-1：已勾的那條也有承諾，不影響")
     error = _ac_refused(close, close.close_task(close.extra))
     assert "#282 的 AC-2、AC-3 沒勾" in error
-    assert "照 PR #290 的證據勾掉" in error and "commit.sh add" in error
+    # PR #1279 review 2: where the commitment goes and how it names each AC.
+    assert "照 PR #290 的證據在 #282 本文勾掉" in error
+    assert "在 #282（不是 PR 頁）留統籌承諾" in error
+    assert "（寫「AC-1～3」只算 AC-1）" in error and "commit.sh add" in error
     assert "AC-5" not in error and "AC-4" not in error
     # The body was read once, the commitments file not written.
     assert [c for c in close.calls("gh") if c.startswith("issue view")] == [
@@ -1839,7 +1842,9 @@ def test_close_task_takes_ticked_struck_and_no_ac_lines(
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("how", ["no-file", "no-logs", "bad-line", "no-body"])
+@pytest.mark.parametrize(
+    "how", ["no-file", "no-logs", "bad-line", "no-body", "no-script"]
+)
 def test_close_task_refuses_when_the_ac_check_cannot_be_read(
     close: Harness, how: str
 ) -> None:
@@ -1857,9 +1862,13 @@ def test_close_task_refuses_when_the_ac_check_cannot_be_read(
         with (close.data / "logs" / "commitments.jsonl").open("a") as out:
             out.write("{not json\n")
         want = "承諾檔讀不到，AC 沒有核對："
-    else:
+    elif how == "no-body":
         close.write("gh_issue_body_fails", "")
         want = "讀不到 #282 的本文（AC 沒有核對）"
+    else:
+        # Review suggestion 2: Python's own exit 2 is not taken for the file's.
+        (close.ops / "commitments.py").unlink()
+        want = f"找不到 {close.ops.as_posix()}/commitments.py，AC 沒有核對"
     rc = 5 if how == "no-file" else 1
     error = _ac_refused(close, close.close_task(close.extra, **env), rc)
     assert want in error

@@ -372,9 +372,15 @@ case "$rc" in
   0) ;;
   5)
     case "$open_ac" in *、*) them=它們 ;; *) them=它 ;; esac
-    report 5 "#$issue 的 $open_ac 沒勾，也沒有提到${them}的未兌現承諾（未刪除任何東西）。照 PR #$pr 的證據勾掉，或留統籌承諾後以 bash tools/ops/commit.sh add 寫一則文字含該 AC-<n> 的承諾，再重跑"
+    # Where the commitment goes and how it names the AC (PR #1279 review 2): one left on
+    # the PR's page has the PR's number as its issue, and "AC-1～3" names AC-1 only.
+    report 5 "#$issue 的 $open_ac 沒勾，也沒有提到${them}的未兌現承諾（未刪除任何東西）。修法二選一：照 PR #$pr 的證據在 #$issue 本文勾掉；或在 #$issue（不是 PR 頁）留統籌承諾，文字逐條寫出 AC-<n>（寫「AC-1～3」只算 AC-1），再以 bash tools/ops/commit.sh add --url <那則留言> 寫進承諾檔。改好後重跑"
     ;;
-  2) refuse "承諾檔讀不到，AC 沒有核對：$open_ac" ;;
+  2)
+    # Python exits 2 too when it cannot open commitments.py itself (review suggestion 2).
+    [ -f "$script_dir/commitments.py" ] || refuse "找不到 $script_dir/commitments.py，AC 沒有核對"
+    refuse "承諾檔讀不到，AC 沒有核對：$open_ac"
+    ;;
   *) refuse "AC 核對失敗（commitments.py ac exit $rc）：$open_ac" ;;
 esac
 
