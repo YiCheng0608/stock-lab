@@ -717,6 +717,92 @@ class DayTradeDaily(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class SecuritiesLendingTrade(Base):
+    """One trade of the TWSE securities lending system (Issue #1328).
+
+    TWSE ``t13sa710`` (歷史借券成交明細, from 2004-11-22): 定價, 競價 and 議借
+    trades of listed and OTC securities; 券商 and 證金 lending are not in it.
+    ``instrument_id`` is NULL when no instrument matches the code on the trade
+    date; ``symbol`` and ``name`` are as published.  ``fee_rate`` is the rate
+    when the answer was captured: ``fee_changed`` (``**``) marks a 議借 rate
+    changed after the trade, whose earlier rates are in
+    ``securities_lending_fee_changes`` (from 2014-06-30).  A blank cell is NULL;
+    the 0 days of the first trades stay 0.  Rows have no natural key (two trades
+    can read the same): one row per row of the answer (``raw_payload_id``,
+    ``row_number``).  Only the research database is written
+    (``worker.securities_lending_trades``); the production one has the empty
+    table.  A day T knows the trades made before T.
+    """
+
+    __tablename__ = "securities_lending_trades"
+    __table_args__ = (
+        UniqueConstraint(
+            "raw_payload_id", "row_number", name="uq_securities_lending_trades"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # fixed (定價), auction (競價) or negotiated (議借).
+    trade_type: Mapped[str] = mapped_column(String(20))
+    # 成交數量 in trading units (交易單位), as published.
+    quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 成交費率, percent a year.
+    fee_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    close_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    return_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fee_changed: Mapped[bool] = mapped_column(Boolean)
+    # 1-based position in the raw answer.
+    row_number: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(40))
+    # The trade date.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    # Looked up through uq_securities_lending_trades (raw_payload_id first).
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class SecuritiesLendingFeeChange(Base):
+    """One declared change of a 議借 fee rate (Issue #1328).
+
+    TWSE ``TWTBCU`` (議借費率異動申報明細, from 2014-06-30), asked by trade
+    month: the trade date, the date the new rate applies from (``change_date``),
+    the security and the rates after and before, in percent.  A trade can change
+    many times, and two rows can read the same.  A day T knows the changes with
+    ``change_date`` before T.  Only the research database is written.
+    """
+
+    __tablename__ = "securities_lending_fee_changes"
+    __table_args__ = (
+        UniqueConstraint(
+            "raw_payload_id", "row_number", name="uq_securities_lending_fee_changes"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True)
+    change_date: Mapped[date] = mapped_column(Date, index=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    rate_after: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rate_before: Mapped[float | None] = mapped_column(Float, nullable=True)
+    row_number: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(40))
+    # The change date.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

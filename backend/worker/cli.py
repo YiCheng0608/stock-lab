@@ -77,6 +77,9 @@ from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
+from .securities_lending_trades import (
+    run_trades_backfill as run_lending_trades_backfill,
+)
 from .events_reread import run_events_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
@@ -234,6 +237,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1324); refused elsewhere before the hold.
         return "management-changes backfill"
+    if (
+        args.command == "securities-lending"
+        and args.securities_lending_command == "trades-backfill"
+    ):
+        # Writes the research DB (#1328); refused elsewhere before the hold.
+        return "securities-lending trades-backfill"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -1056,6 +1065,52 @@ def main() -> None:
         action="store_true",
         help="範圍內有別的 rule_version 的列時改寫成現行版本（沒有這個旗標就失敗、不寫）",
     )
+    lending_parser = subparsers.add_parser(
+        "securities-lending",
+        help="研究 DB 的借券成交明細與議借費率異動（#1328）：TWSE t13sa710、TWTBCU",
+    )
+    lending_subparsers = lending_parser.add_subparsers(
+        dest="securities_lending_command", required=True
+    )
+    lending_backfill_parser = lending_subparsers.add_parser(
+        "trades-backfill",
+        help="一個月一個請求：t13sa710 寫 securities_lending_trades、TWTBCU 寫 "
+        "securities_lending_fee_changes（每 host 間隔 3.5 秒、台北 21:15～23:30 與"
+        "偶數整點前後 10 分鐘等待；列數像被截斷時依交易方式分送）；"
+        "已存到月底的月份不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    lending_backfill_parser.add_argument(
+        "--from",
+        dest="first_month",
+        help="YYYY-MM；未指定為 2004-11（t13sa710 最早，TWTBCU 從 2014-06）",
+    )
+    lending_backfill_parser.add_argument(
+        "--to",
+        dest="last_month",
+        help="YYYY-MM；未指定為研究 DB 最後一根日 K 的月份",
+    )
+    lending_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=["trades", "fee-changes"],
+        help="只跑這個來源（可重複）；預設兩個都跑",
+    )
+    lending_backfill_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="已存到月底的月份也重抓（TWTBCU 之後會多出新的異動）",
+    )
+    lending_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已成功的月份改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    lending_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）；每個月開始前才檢查，"
+        "分送的月份最多多送 3 個",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1501,8 +1556,9 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
-    ``events reread`` (#1277), ``reduction-terms backfill`` (#1322) and
-    ``management-changes backfill`` (#1324).
+    ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
+    ``management-changes backfill`` (#1324) and ``securities-lending
+    trades-backfill`` (#1328).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1528,6 +1584,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "decisions",
         "reduction-terms",
         "management-changes",
+        "securities-lending",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1561,6 +1618,11 @@ def backfill_command(args: argparse.Namespace) -> str | None:
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
+    if (
+        args.command == "securities-lending"
+        and args.securities_lending_command == "trades-backfill"
+    ):
+        return "securities-lending trades-backfill"
     if args.command == "index-bars" and args.index_bars_command in {
         "backfill",
         "futures-history",
@@ -1829,6 +1891,19 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             db_path=DB_PATH,
         )
     elif (
+        args.command == "securities-lending"
+        and args.securities_lending_command == "trades-backfill"
+    ):
+        result = run_lending_trades_backfill(
+            args.first_month,
+            args.last_month,
+            feeds=args.feed,
+            force=args.force,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
+    elif (
         args.command == "management-changes"
         and args.management_changes_command == "backfill"
     ):
@@ -2010,6 +2085,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "reduction-terms" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "management-changes" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "securities-lending" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
