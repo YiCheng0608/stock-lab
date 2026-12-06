@@ -182,11 +182,50 @@ def _two_rows():
             "lacks",
         ),
         (twse_answer("1234", new="約 800 股"), "not a number"),
+        # #1322 review: an OK answer without its data key is another layout.
+        ({"stat": "OK", "fields": TWSE_LABELS}, "no data"),
+        (twse_answer("1234", **{"停止買賣日期：": "113/02/30"}), "not a date"),
+        (twse_answer("1234", **{"停止買賣日期：": ""}), "民國"),
     ],
 )
 def test_a_twse_answer_that_cannot_be_trusted_raises(answer, message):
     with pytest.raises(OfficialDataError, match=message):
         crt.parse_twse(answer, "1234")
+
+
+def test_a_json_null_field_is_null_not_a_failure():
+    # #1322 review: str(None) is "None", which is not a number.
+    listed, values, given = crt.parse_twse(
+        twse_answer("1234", **{"原股每股配發現金股利：": None}), "1234"
+    )
+    assert listed
+    assert values["cash_dividend_per_share"] is None
+    assert given["原股每股配發現金股利"] == ""
+
+
+@pytest.mark.parametrize(
+    "stated, ok",
+    [
+        ("113/05/04", True),  # halt_start
+        ("113/05/06", True),  # the Monday after a Saturday halt_start
+        ("113/04/20", True),  # STATED_START_SLACK_DAYS before it
+        ("113/04/19", False),
+        ("113/05/12", True),  # the last stopped day
+        ("113/05/13", False),  # the resumption
+        ("112/09/20", False),  # another reduction of the code
+    ],
+)
+def test_the_answer_must_be_of_the_stop(stated, ok):
+    halt = TradingHalt(halt_start=date(2024, 5, 4), resume_date=date(2024, 5, 13))
+    _, _, given = crt.parse_twse(
+        twse_answer("1234", **{"停止買賣日期：": stated}), "1234"
+    )
+    if ok:
+        crt.check_stated_stop(given, halt)
+    else:
+        with pytest.raises(OfficialDataError, match="stop of"):
+            crt.check_stated_stop(given, halt)
+    crt.check_stated_stop({}, halt)  # not listed: nothing to check
 
 
 def _tpex_halt(detail):
@@ -223,6 +262,11 @@ def test_a_tpex_detail_without_terms_is_not_listed():
     )
     assert not listed
     assert set(values.values()) == {None}
+
+
+def test_a_tpex_detail_without_any_field_raises():
+    with pytest.raises(OfficialDataError, match="no <th>/<td>"):
+        crt.parse_tpex(_tpex_halt("<p>查無資料</p>"))
 
 
 def test_the_twse_request_takes_the_stored_detail():
@@ -337,8 +381,12 @@ def seed(factory):
 
 ANSWERS = {
     ("1234", "20240501"): twse_answer("1234"),
+    # 停止買賣日期 is the stop's halt_start (resumption less 9 days).
     ("2222", "20160219"): twse_answer(
-        "2222", new="400.00000000 股", refund="0.000000 元/股"
+        "2222",
+        new="400.00000000 股",
+        refund="0.000000 元/股",
+        **{"停止買賣日期：": "105/02/21"},
     ),
 }
 
@@ -421,6 +469,57 @@ def test_every_stop_gets_one_row_and_a_rerun_changes_nothing(factory):
 
     assert reapplied["requests"] == 0 and reapplied["changed"] == 0
     assert reapplied["exchanges"]["TWSE"]["unchanged"] == 2
+
+
+def test_reapply_after_a_downgrade_rereads_the_kept_answers(factory):
+    # #1322 review: 0059's downgrade drops the table but not raw_payloads;
+    # --reapply after the upgrade finds each TWSE answer by its endpoint.
+    ids = seed(factory)
+    run(factory, Fetcher())
+    before = terms(factory)
+    engine = factory.kw["bind"]
+    CapitalReductionTerm.__table__.drop(engine)
+    CapitalReductionTerm.__table__.create(engine)
+    assert terms(factory) == {}
+    with factory() as db:
+        # A stop never answered is still asked.
+        never = add_halt(
+            db,
+            "TWSE",
+            "3333",
+            date(2024, 6, 10),
+            {"詳細資料": "3333  ,20240530"},
+        )
+        db.commit()
+    answers = {
+        ("3333", "20240530"): twse_answer("3333", **{"停止買賣日期：": "113/06/01"})
+    }
+    fetch = Fetcher(answers)
+
+    result = run(factory, fetch, reapply=True)
+
+    assert result["status"] == "success"
+    assert result["requests"] == 1 and all("STK_NO=3333" in c for c in fetch.calls)
+    assert result["exchanges"]["TWSE"]["inserted"] == 3
+    after = terms(factory)
+    assert set(after) == {*ids.values(), never}
+    for halt_id in ids.values():
+        for name in (*crt.VALUE_COLUMNS, "listed", "endpoint", "raw_payload_id"):
+            assert getattr(after[halt_id], name) == getattr(before[halt_id], name)
+
+
+def test_an_answer_of_another_stop_writes_nothing(factory):
+    ids = seed(factory)
+    answers = {
+        **ANSWERS,
+        ("2222", "20160219"): twse_answer("2222", **{"停止買賣日期：": "104/09/01"}),
+    }
+
+    result = run(factory, Fetcher(answers))
+
+    assert result["status"] == "partial"
+    assert "stop of 2015-09-01" in result["failed_halts"][0]["error"]
+    assert ids["2222"] not in terms(factory)
 
 
 def test_two_stops_naming_one_detail_share_one_request(factory):
@@ -631,6 +730,30 @@ def test_the_runner_refuses_too(tmp_path, monkeypatch):
     )
     result = crt.run_reduction_terms_backfill(db_path=tmp_path / "stock.db")
     assert result["status"] == "refused"
+
+
+def test_the_runner_holds_the_host_floor_and_restores_it(tmp_path, monkeypatch):
+    from worker import quarterly_xbrl
+
+    (tmp_path / "stock.db").write_bytes(b"")
+    (tmp_path / quarterly_xbrl.MARKER_NAME).write_text(
+        json.dumps({"purpose": quarterly_xbrl.MARKER_PURPOSE}), encoding="utf-8"
+    )
+    seen = []
+
+    def backfill(db, first, last, **kwargs):
+        seen.append(sources._minimum_host_interval)
+        return {"status": "success"}
+
+    monkeypatch.setattr(crt, "backfill", backfill)
+    previous = sources.set_minimum_host_interval(1.0)
+    try:
+        result = crt.run_reduction_terms_backfill(db_path=tmp_path / "stock.db")
+        assert result == {"status": "success"}
+        assert seen == [crt.REQUEST_INTERVAL_SECONDS] == [3.5]
+        assert sources._minimum_host_interval == 1.0
+    finally:
+        sources.set_minimum_host_interval(previous)
 
 
 def test_the_command_holds_maintenance_and_the_host_floor():

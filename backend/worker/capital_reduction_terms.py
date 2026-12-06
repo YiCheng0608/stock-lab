@@ -11,21 +11,25 @@ and cash capital increase done together with it.  #1319 chose the sources
   of the stop's stored 詳細資料 (``<code>  ,<YYYYMMDD>``).  A stop TWTAUU lists
   in several rows is one ``trading_halts`` row, so it is asked once; two rows
   naming one 詳細資料 share one request.  Each answer is kept as raw
-  (``source=twse``).  An answer without a row (``沒有符合條件``, or no data) is
-  a stop the source does not detail: written with ``listed`` False and every
-  value NULL.
+  (``source=twse``).  An answer without a row (``沒有符合條件``, or an empty
+  ``data``) is a stop the source does not detail: written with ``listed``
+  False and every value NULL.  The answer's 停止買賣日期 must fall in the stop
+  (``check_stated_stop``), so another reduction of the code is not taken.
 - **TPEx**: the 詳細資料 HTML ``revivt`` already gave (``trading_halts``'s
   ``details_json``): 每壹仟股換發新股票, 每股退還股款, 現金增資總股數,
   現金增資認購價.  0 requests; the row cites the stop's own capture.
 
 A value given as NA, ``-`` or blank, or a field the source does not have, is
 NULL, never 0 (TPEx has no cash dividend field).  A value that is not a number,
-an answer of another layout, another code or more than one row fails that stop:
-nothing of it is written, nothing guessed, and the next run asks again.
+an answer of another layout (no ``data`` key, TPEx HTML without fields),
+another code or stop, or more than one row fails that stop: nothing of it is
+written, nothing guessed, and the next run asks again.
 
 Idempotent: a TWSE stop whose stored row was asked with the same 詳細資料 is
 not asked again, a rerun writes nothing (all ``unchanged``) and sends no
-request.  ``reapply`` rereads the stored TWSE answers (0 requests).  A TPEx
+request.  ``reapply`` rereads the stored TWSE answers (0 requests), also for a
+stop without a row (as after 0059 was downgraded and upgraded again): the
+latest raw of its endpoint; only a stop never answered is asked.  A TPEx
 stop is reread from its ``details_json`` on every run (0 requests).  A stop
 whose 詳細資料 changed since (``trading-halts`` rewrote it) is asked again.
 
@@ -45,7 +49,7 @@ import re
 import sys
 import time
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode
@@ -84,7 +88,12 @@ TWSE_FIELDS = {
     "capital_increase_shares": "減資並(有償)現金增資",
     "subscription_price": "每股認購金額",
 }
-TWSE_REQUIRED = ("股票代號", "每壹仟股換發新股票", "每股退還股款")
+TWSE_REQUIRED = ("股票代號", "停止買賣日期", "每壹仟股換發新股票", "每股退還股款")
+# How long before the stored ``halt_start`` the answer's 停止買賣日期 may be:
+# ``trading-halts`` moves or infers halt_start from the bars (a stated date on
+# the weekend's Monday after a Saturday halt_start, #1322 review), and two
+# reductions of one company are months apart.
+STATED_START_SLACK_DAYS = 14
 TPEX_FIELDS = {
     "new_shares_per_thousand": "每壹仟股換發新股票",
     "refund_per_share": "每股退還股款",
@@ -96,6 +105,7 @@ _UNITS = re.compile(r"\s*(?:元/股|元|股|%)\s*$")
 _NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
 _TWSE_DETAIL = re.compile(r"\s*([0-9A-Z]+)\s*,\s*(\d{8})\s*")
 _TPEX_PAIR = re.compile(r"<th>(.*?)</th>\s*<td>(.*?)</td>", re.S)
+_ROC_DATE = re.compile(r"\s*(\d{2,3})/(\d{1,2})/(\d{1,2})\s*")
 _TAG = re.compile(r"<[^>]+>")
 
 
@@ -128,6 +138,19 @@ def number(text: Any) -> float | None:
     if not _NUMBER.fullmatch(value):
         raise OfficialDataError(f"value {text!r} is not a number")
     return float(value)
+
+
+def roc_date(text: Any) -> date:
+    """A 民國 date (``105/01/21``); raises when it is not one."""
+
+    match = _ROC_DATE.fullmatch(str(text or ""))
+    if not match:
+        raise OfficialDataError(f"date {text!r} is not a 民國 date")
+    year, month, day = (int(part) for part in match.groups())
+    try:
+        return date(year + 1911, month, day)
+    except ValueError as exc:
+        raise OfficialDataError(f"date {text!r} is not a date") from exc
 
 
 def _values(fields: dict[str, str], names: dict[str, str]) -> dict[str, Any]:
@@ -163,8 +186,10 @@ def parse_twse(payload: Any, code: str) -> tuple[bool, dict[str, Any], dict[str,
         if "沒有符合條件" in stat:
             return False, dict.fromkeys(VALUE_COLUMNS), {}
         raise OfficialDataError(f"TWTAVUDetail stat {stat!r}")
-    rows = payload.get("data")
-    if rows is None or rows == []:
+    if "data" not in payload:
+        raise OfficialDataError("TWTAVUDetail answer has no data")
+    rows = payload["data"]
+    if rows == []:
         return False, dict.fromkeys(VALUE_COLUMNS), {}
     fields = payload.get("fields")
     if not isinstance(fields, list) or not isinstance(rows, list):
@@ -178,12 +203,32 @@ def parse_twse(payload: Any, code: str) -> tuple[bool, dict[str, Any], dict[str,
     row = rows[0]
     if not isinstance(row, list) or len(row) != len(names):
         raise OfficialDataError(f"TWTAVUDetail row is malformed: {row!r}")
-    given = {name: str(value).strip() for name, value in zip(names, row)}
+    given = {
+        name: "" if value is None else str(value).strip()
+        for name, value in zip(names, row)
+    }
     if given["股票代號"] != code:
         raise OfficialDataError(
             f"TWTAVUDetail answered code {given['股票代號']!r} for {code}"
         )
+    roc_date(given["停止買賣日期"])
     return True, _values(given, TWSE_FIELDS), given
+
+
+def check_stated_stop(given: dict[str, str], halt: TradingHalt) -> None:
+    """Raise unless the answer's 停止買賣日期 falls in ``halt``: from
+    ``STATED_START_SLACK_DAYS`` before its ``halt_start`` to the day before its
+    resumption.  Another reduction of the same code fails the stop."""
+
+    if not given:  # not listed: no row, no date
+        return
+    stated = roc_date(given["停止買賣日期"])
+    earliest = halt.halt_start - timedelta(days=STATED_START_SLACK_DAYS)
+    if not earliest <= stated < halt.resume_date:
+        raise OfficialDataError(
+            f"TWTAVUDetail answered the stop of {stated} for the stop "
+            f"{halt.halt_start}..{halt.resume_date}"
+        )
 
 
 def fetch_official(endpoint: str) -> Any:
@@ -197,7 +242,8 @@ def parse_tpex(halt: TradingHalt) -> tuple[bool, dict[str, Any], dict[str, str]]
     """(listed, the column values, the fields) of the stored revivt 詳細資料.
 
     ``listed`` is False when the HTML has neither 每壹仟股換發新股票 nor
-    每股退還股款; a field it lacks is NULL.
+    每股退還股款; a field it lacks is NULL.  HTML without any ``<th>/<td>``
+    pair is another layout and fails the stop.
     """
 
     detail = str((halt.details_json or {}).get("詳細資料") or "")
@@ -205,6 +251,8 @@ def parse_tpex(halt: TradingHalt) -> tuple[bool, dict[str, Any], dict[str, str]]
         _label(_clean(name)): _clean(value)
         for name, value in _TPEX_PAIR.findall(detail)
     }
+    if not fields:
+        raise OfficialDataError("the revivt 詳細資料 has no <th>/<td> fields")
     listed = any(
         TPEX_FIELDS[column] in fields
         for column in ("new_shares_per_thousand", "refund_per_share")
@@ -256,6 +304,26 @@ def _row_fields(
         "raw_payload_id": raw.id,
         "details_json": given,
     }
+
+
+def _kept_answer(
+    db: Session, row: CapitalReductionTerm | None, endpoint: str
+) -> RawPayload | None:
+    """The stored TWTAVUDetail answer ``reapply`` rereads: the row's own, or
+    (no row, as after a downgrade dropped the table) the latest raw of the
+    endpoint; None sends the request."""
+
+    if row is not None:
+        raw = db.get(RawPayload, row.raw_payload_id)
+        if raw is None:
+            raise OfficialDataError("the stored row has no raw payload")
+        return raw
+    return db.scalar(
+        select(RawPayload)
+        .where(RawPayload.source == "twse", RawPayload.endpoint == endpoint)
+        .order_by(RawPayload.id.desc())
+        .limit(1)
+    )
 
 
 def _empty_counts() -> dict[str, Any]:
@@ -369,12 +437,13 @@ def backfill(
                     counts["unchanged"] += 1
                     _count_nulls(counts, row, not_listed, label)
                     continue
+                kept = None
+                if endpoint not in answers and reapply:
+                    kept = _kept_answer(db, row if asked_before else None, endpoint)
                 if endpoint in answers:
                     listed, values, given, raw = answers[endpoint]
-                elif asked_before:
-                    raw = db.get(RawPayload, row.raw_payload_id)
-                    if raw is None:
-                        raise OfficialDataError("the stored row has no raw payload")
+                elif kept is not None:
+                    raw = kept
                     listed, values, given = parse_twse(read_raw(raw), code)
                     answers[endpoint] = (listed, values, given, raw)
                 else:
@@ -400,6 +469,7 @@ def backfill(
                     db.commit()
                     listed, values, given = parse_twse(payload, code)
                     answers[endpoint] = (listed, values, given, raw)
+                check_stated_stop(given, halt)
                 fields = _row_fields(
                     SOURCES["TWSE"],
                     listed,

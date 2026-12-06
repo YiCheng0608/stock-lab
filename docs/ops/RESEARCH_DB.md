@@ -1086,11 +1086,11 @@ docker run -d --name research-1273-decisions --network none \
 
 **命令**：[`worker.capital_reduction_terms`](../../backend/worker/capital_reduction_terms.py)，`reduction-terms backfill [--start <恢復買賣日>] [--end <恢復買賣日>] [--reapply] [--max-requests N]`，範圍未指定就是 `trading_halts` 的全部列（TWSE 2011-01 起、TPEx 2013-01 起）。
 
-- **上市**：每列 1 個 `TWTAVUDetail` 請求，參數取該列 `details_json` 的「詳細資料」（`<代號>  ,<YYYYMMDD>`）。`TWTAUU` 把同一次停止買賣列成好幾列時，`trading_halts` 只有一列，所以只問一次；兩列指到同一個詳細資料時也只問一次。每個回應存 raw（`source=twse`），`data_as_of` 是詳細資料的日期。回應沒有列（`沒有符合條件`）的照樣寫一列，`listed=false`、值全留空。研究 DB 402 列、402 個不同的詳細資料（2026-12-06），約 402 個請求。
+- **上市**：每列 1 個 `TWTAVUDetail` 請求，參數取該列 `details_json` 的「詳細資料」（`<代號>  ,<YYYYMMDD>`）。`TWTAUU` 把同一次停止買賣列成好幾列時，`trading_halts` 只有一列，所以只問一次；兩列指到同一個詳細資料時也只問一次。每個回應存 raw（`source=twse`），`data_as_of` 是詳細資料的日期。回應沒有列（`沒有符合條件`，或 `data` 是空陣列）的照樣寫一列，`listed=false`、值全留空。回應的「停止買賣日期」要落在這一列的停止買賣裡（`halt_start` 前 14 天起、恢復買賣日前一天止；`trading-halts` 會依日 K 移動或推得 `halt_start`，例如 `halt_start` 是週六、官方寫下週一），所以同一檔另一次減資的條件不會寫進來。研究 DB 402 列、402 個不同的詳細資料（2026-12-06），約 402 個請求。
 - **上櫃**：讀該列已存的 `revivt`「詳細資料」HTML（每壹仟股換發新股票、每股退還股款、現金增資總股數、現金增資認購價），**0 個請求**；`raw_payload_id` 是該停止買賣自己的 raw。上櫃沒有現金股利欄，`cash_dividend_per_share` 一律留空；研究 DB 300 列的現金增資三欄都是 `NA`（2026-12-06）。
 - **缺值**：`NA`、`-`、`--`、空白或來源沒有的欄位留空，不補零；來源寫 `0` 的照存 0。
-- **冪等**：已用同一個詳細資料問過的上市列不再問；上櫃每次都重讀 `details_json`（0 個請求）。重跑寫入 0 列、全部 `unchanged`、0 個請求。`--reapply` 讓上市列改讀已存的回應重寫（0 個請求），用在解析改版之後。`trading-halts` 改寫了某列的詳細資料時，那一列下次會再問一次。
-- **失敗不猜**：請求失敗、回應不是這個版面（`stat` 不是 OK 也不是查無資料、缺必要欄、多於一列、代號不同）或值不是數字的列，不寫、計入 `failed`，下次跑再問；回應的 raw 照樣留著。連續 5 個請求失敗就停（`stopped`）。
+- **冪等**：已用同一個詳細資料問過的上市列不再問；上櫃每次都重讀 `details_json`（0 個請求）。重跑寫入 0 列、全部 `unchanged`、0 個請求。`--reapply` 讓上市列改讀已存的回應重寫（0 個請求），用在解析改版之後；沒有列的上市停止買賣（例如 0059 降級再升回、表被清空）改讀同一個 endpoint 最新一份已存的 raw（`source=twse`），找不到才送請求。`trading-halts` 改寫了某列的詳細資料時，那一列下次會再問一次。
+- **失敗不猜**：請求失敗、回應不是這個版面（`stat` 不是 OK 也不是查無資料、OK 卻沒有 `data` 鍵、缺必要欄、多於一列、代號不同、停止買賣日期不在這次停止買賣裡；上櫃詳細資料一組 `<th>`／`<td>` 都沒有）或值不是數字的列，不寫、計入 `failed`，下次跑再問；回應的 raw 照樣留著。連續 5 個請求失敗就停（`stopped`）。
 - **請求間隔**：同 host 至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，命令自己等。一列一個 commit，中斷後重跑就是續跑。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 

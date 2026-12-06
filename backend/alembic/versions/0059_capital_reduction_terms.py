@@ -11,8 +11,9 @@ cash capital increase done with it, from TWSE ``TWTAVUDetail``
 (``source=tpex_revivt``).  Only the research database is written
 (``worker.capital_reduction_terms``); the production database gets the empty
 table, so both keep one schema.  Additive: no existing row is read or changed.
-The downgrade drops the table and its rows; ``reduction-terms backfill``
-rebuilds them (TWSE from the stored answers with ``--reapply``).
+The downgrade drops the table and its rows; ``reduction-terms backfill --reapply``
+rebuilds them with no request: the downgrade keeps ``raw_payloads``, and a TWSE
+stop without a row rereads the latest stored answer of its endpoint.
 """
 
 from __future__ import annotations
