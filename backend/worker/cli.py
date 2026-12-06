@@ -1108,7 +1108,8 @@ def main() -> None:
     lending_backfill_parser.add_argument(
         "--max-requests",
         type=int,
-        help="送出這麼多個請求後停（下次跑接著做）",
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）；每個月開始前才檢查，"
+        "分送的月份最多多送 3 個",
     )
     decisions_parser = subparsers.add_parser(
         "decisions",

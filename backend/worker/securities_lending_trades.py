@@ -72,7 +72,7 @@ from app.models import (
     SecuritiesLendingTrade,
 )
 from worker import pipeline, sources, t05st02_raw
-from worker.fund_holdings import Matcher
+from worker.fund_holdings import SLACK_DAYS, Matcher
 from worker.quarterly_xbrl import research_refusal
 from worker.sbl_daytrade_backfill import _taipei, quiet_wait_seconds, read_raw
 from worker.sources import OfficialDataError
@@ -438,8 +438,15 @@ def write_month(
     end: date,
     parts: list[tuple[RawPayload, Answer]],
     matcher: Matcher,
+    last_bar: date | None,
 ) -> dict[str, Any]:
-    """Make the feed's rows of ``start``～``end`` the parsed ones; the counts."""
+    """Make the feed's rows of ``start``～``end`` the parsed ones; the counts.
+
+    A row traded after ``last_bar`` (the database's last bar) plus
+    ``SLACK_DAYS`` is not matched: no instrument has bars there yet, so it is
+    counted ``after_last_bar``, not ``unmatched``; ``--reapply`` matches it once
+    the bars reach it.
+    """
 
     model = feed.table
     kept = {
@@ -460,9 +467,16 @@ def write_month(
     written = set()
     for raw, answer in parts:
         for number_, values in enumerate(answer.rows, start=1):
-            instrument_id, how = matcher.match(values["symbol"], values["trade_date"])
+            if last_bar is None or values["trade_date"] > last_bar + timedelta(
+                days=SLACK_DAYS
+            ):
+                instrument_id, how = None, "after_last_bar"
+            else:
+                instrument_id, how = matcher.match(
+                    values["symbol"], values["trade_date"]
+                )
             match_counts[how] += 1
-            if instrument_id is None:
+            if how == "unmatched":
                 unmatched[values["symbol"]] += 1
             if "trade_type" in values:
                 types[values["trade_type"]] += 1
@@ -503,6 +517,7 @@ def write_month(
         "unmatched": match_counts["unmatched"],
         "ambiguous": match_counts["ambiguous"],
         "code_reuse": match_counts["code_reuse"],
+        "after_last_bar": match_counts["after_last_bar"],
         "unmatched_codes": dict(sorted(unmatched.items())[:MAX_LISTED]),
         "trade_types": dict(sorted(types.items())),
         "fee_changed": counts["fee_changed"],
@@ -535,6 +550,7 @@ def _empty_counts(feed: Feed) -> dict[str, Any]:
         "unmatched": 0,
         "ambiguous": 0,
         "code_reuse": 0,
+        "after_last_bar": 0,
         "trade_types": Counter(),
         "fee_changed": 0,
         "first_date": feed.first_date.isoformat(),
@@ -571,6 +587,8 @@ def backfill(
 ) -> dict[str, Any]:
     if force and reapply:
         raise Refused("--force asks again and --reapply never asks: pick one")
+    if max_requests is not None and max_requests < 1:
+        raise Refused("--max-requests must be 1 or more")
     names = list(dict.fromkeys(feeds or FEEDS))
     unknown = [name for name in names if name not in FEEDS]
     if unknown:
@@ -578,8 +596,8 @@ def backfill(
     for feed in FEEDS.values():
         if not inspect(db.get_bind()).has_table(feed.table.__tablename__):
             raise Refused(f"{feed.table.__tablename__} is missing: run init-db first")
+    last_bar = _last_bar(db)
     if last_month is None:
-        last_bar = _last_bar(db)
         if last_bar is None:
             raise Refused("the database has no bars: give --to")
         last_month = last_bar.replace(day=1)
@@ -693,6 +711,13 @@ def backfill(
                                 f"tradeType {code} gave {sorted(other)} rows"
                             )
                         parts.append(part)
+                    stated = whole_answer[1].stated
+                    got = sum(len(answer.rows) for _raw, answer in parts)
+                    if stated is not None and got != stated:
+                        raise LayoutError(
+                            f"the three trade types gave {got} rows, "
+                            f"成交總筆數 {stated}"
+                        )
             else:
                 whole_answer = ask()
                 answer = whole_answer[1]
@@ -701,7 +726,7 @@ def backfill(
                         f"total {answer.stated}, {len(answer.rows)} rows came"
                     )
                 parts.append(whole_answer)
-            written = write_month(db, feed, start, end, parts, matcher)
+            written = write_month(db, feed, start, end, parts, matcher, last_bar)
         except OfficialDataError as exc:
             run.status = "failed"
             run.error = str(exc)
@@ -757,6 +782,7 @@ def backfill(
             "unmatched",
             "ambiguous",
             "code_reuse",
+            "after_last_bar",
             "fee_changed",
         ):
             counts[key] += written[key]

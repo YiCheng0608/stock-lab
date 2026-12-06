@@ -452,9 +452,9 @@ def test_force_and_reapply_together_are_refused(factory):
 
 def test_a_capped_answer_is_asked_again_by_trade_type(factory):
     given = answers()
-    # 成交總筆數 says 9 but 5 rows came: the answer was cut.
+    # 成交總筆數 says 5 but 4 rows came: the answer was cut.
     given[slt.endpoint_of("trades", JAN, JAN_END)] = t13(
-        JAN, JAN_END, JAN_TRADES, stated=9
+        JAN, JAN_END, JAN_TRADES[:4], stated=5
     )
     for code, name in TYPE_NAMES.items():
         rows = [row for row in JAN_TRADES if row[2] == name]
@@ -469,7 +469,7 @@ def test_a_capped_answer_is_asked_again_by_trade_type(factory):
         slt.endpoint_of("trades", JAN, JAN_END, code) for code in "FCN"
     ]
     (split,) = result["feeds"]["trades"]["split_months"]
-    assert split == {"month": "2023-01", "signs": ["成交總筆數 9, 5 rows came"]}
+    assert split == {"month": "2023-01", "signs": ["成交總筆數 5, 4 rows came"]}
     rows = trades(factory)
     assert sorted(row.trade_type for row in rows) == [
         "auction",
@@ -536,6 +536,106 @@ def test_a_part_that_still_looks_capped_fails_the_month(factory):
         assert run_row.status == "failed"
         # The three answers that came (the month, F, C) are kept.
         assert len(run_row.metadata_json["failed_raw_payload_ids"]) == 3
+
+
+def test_parts_that_do_not_add_up_to_the_stated_count_fail_the_month(factory):
+    given = answers()
+    given[slt.endpoint_of("trades", JAN, JAN_END)] = t13(
+        JAN, JAN_END, JAN_TRADES, stated=6
+    )
+    # The three trade types give 5 rows: a sixth is of no type asked.
+    for code, name in TYPE_NAMES.items():
+        rows = [row for row in JAN_TRADES if row[2] == name]
+        given[slt.endpoint_of("trades", JAN, JAN_END, code)] = t13(
+            JAN, JAN_END, rows, trade_type=code
+        )
+    result = run(factory, Fetcher(given), last_month=JAN, feeds=["trades"])
+    assert result["status"] == "partial"
+    assert (
+        "the three trade types gave 5 rows, 成交總筆數 6"
+        in (result["feeds"]["trades"]["failed_months"][0]["error"])
+    )
+    assert trades(factory) == []
+
+
+def test_trades_after_the_last_bar_are_not_counted_unmatched(factory):
+    # The last bar is 2023-02-08; February is asked to the 9th, March to the
+    # end.  Trades past 2023-02-15 (last bar + 7 days) are after_last_bar.
+    march, march_end = date(2023, 3, 1), date(2023, 3, 31)
+    given = answers()
+    given[slt.endpoint_of("trades", FEB, date(2023, 2, 28))] = t13(
+        FEB,
+        date(2023, 2, 28),
+        [
+            trade(date(2023, 2, 15), "1101", "競價"),
+            trade(date(2023, 2, 16), "1101", "競價"),
+            trade(date(2023, 2, 16), "9999", "競價"),
+        ],
+    )
+    given[slt.endpoint_of("trades", march, march_end)] = t13(
+        march, march_end, [trade(date(2023, 3, 1), "1101", "議借")]
+    )
+    late = datetime(2023, 4, 10, 3, 0, tzinfo=timezone.utc)
+    result = run(
+        factory,
+        Fetcher(given),
+        first_month=FEB,
+        last_month=march,
+        feeds=["trades"],
+        now=lambda: late,
+    )
+    assert result["status"] == "success", result
+    feed = result["feeds"]["trades"]
+    assert feed["after_last_bar"] == 3
+    assert feed["unmatched"] == 0
+    rows = trades(factory)
+    assert [row.instrument_id is None for row in rows] == [False, True, True, True]
+    with factory() as db:
+        meta = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key == "securities_lending:trades:2023-02"
+            )
+        ).metadata_json
+        assert meta["unmatched_codes"] == {} and meta["after_last_bar"] == 2
+        # The bars reach March: --reapply matches the rows, no request.
+        instrument = db.scalar(select(Instrument).where(Instrument.symbol == "1101"))
+        db.add(
+            MarketBar(
+                instrument_id=instrument.id,
+                trading_date=date(2023, 3, 31),
+                open=10,
+                high=10,
+                low=10,
+                close=10,
+                adj_close=10,
+                volume=1,
+                source="twse",
+            )
+        )
+        db.commit()
+    again = run(
+        factory,
+        lambda _e: pytest.fail("sent a request"),
+        first_month=FEB,
+        last_month=march,
+        feeds=["trades"],
+        now=lambda: late,
+        reapply=True,
+    )
+    assert again["feeds"]["trades"]["after_last_bar"] == 0
+    assert again["feeds"]["trades"]["unmatched"] == 1
+    assert [row.instrument_id is None for row in trades(factory)] == [
+        False,
+        False,
+        True,
+        False,
+    ]
+
+
+@pytest.mark.parametrize("bad", [0, -1])
+def test_max_requests_below_one_is_refused(factory, bad):
+    with pytest.raises(slt.Refused, match="--max-requests"):
+        run(factory, Fetcher(), last_month=JAN, max_requests=bad)
 
 
 def test_a_part_with_another_trade_type_fails_the_month(factory):

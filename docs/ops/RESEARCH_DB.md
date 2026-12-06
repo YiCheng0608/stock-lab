@@ -1178,10 +1178,11 @@ docker run -d --name research-1324-management --network none "${R[@]}" "$IMG" \
 
 - **一個月一個請求**：`t13sa710` 問 `startDate`＝該月 1 日（2004-11 是 22 日）、`endDate`＝月底，`tradeType` 空白；`TWTBCU` 同樣的區間（2014-06 從 30 日起），一律帶 `paging=-1`（頁面在伺服器端分頁，不帶只回前 10 列，[#1328 回報](https://github.com/YiCheng0608/stock-lab/issues/1328#issuecomment-7461214948)）。月底還沒過的月份只問到台北的昨天。早於各來源起日的月份不請求（輸出的 `not_published`）。每個回應存 raw（`source=twse`，`data_as_of` 是問的 `endDate`）。全歷史約 265＋150 個請求。
 - **筆數上限的跡象就分送**（決定第 3 點）：`t13sa710` 的回應有下列任一種時，該月改依交易方式送 `F`、`C`、`N` 三個請求，存這三份、不存整月那份的列：`notes` 沒有「成交總筆數」或和列數不同、列數是 1,000 的倍數、列數 1,000 以上且和另一個已存的整月相同。分送的回應本身又有前兩種跡象，或混了別的交易方式，整月失敗。分送的月份列在輸出的 `split_months`（含跡象），請求數照實際計。`TWTBCU` 回應的 `total` 和列數不同就整月失敗。
-- **不合併、不猜**：兩筆完全相同的成交（或異動）各存一列。缺值留空、不補零；最早幾筆的還券日空白存 NULL、天數 0 存 0。代號對 `instruments` 用 [`fund_holdings.Matcher`](../../backend/worker/fund_holdings.py) 的規則：成交日（異動列也用成交日）落在該代號 stock／ipo／ETF 日線區間的標的（前後 7 天內也算），排除[日線排除清單](#研究工具的日線排除清單)的 `code_reuse` 區間；對不到、對到兩個以上或落在 `code_reuse` 的，`instrument_id` 留空、原代號與名稱照存（輸出的 `unmatched`、`ambiguous`、`code_reuse`），不建標的。
+- **不合併、不猜**：兩筆完全相同的成交（或異動）各存一列。缺值留空、不補零；最早幾筆的還券日空白存 NULL、天數 0 存 0。代號對 `instruments` 用 [`fund_holdings.Matcher`](../../backend/worker/fund_holdings.py) 的規則：成交日（異動列也用成交日）落在該代號 stock／ipo／ETF 日線區間的標的（前後 7 天內也算），排除[日線排除清單](#研究工具的日線排除清單)的 `code_reuse` 區間；對不到、對到兩個以上或落在 `code_reuse` 的，`instrument_id` 留空、原代號與名稱照存（輸出的 `unmatched`、`ambiguous`、`code_reuse`），不建標的。成交日晚於研究 DB 最後一根日 K 加 7 天的列不比對（那幾天任何標的都還沒有日 K），`instrument_id` 留空、另計 `after_last_bar`，不算進 `unmatched`；日 K 延長後用 `--reapply` 補對應（0 個請求）。
 - **接續與冪等**：每個來源與月份一筆 `run_type=securities_lending_month` 的 manifest（`request_key` `securities_lending:<feed>:<YYYY-MM>`，`metadata_json` 記問的起訖、`split`、`raw_payload_ids` 與各項計數），一個 commit，中斷後重跑就是續跑。已成功且問到月底的月份不再請求（`done_before`）；只問到月中的月份（跑的當月）下次再問。重跑寫入 0 列、0 個請求。
   - `--force`：範圍內的月份全部重問。`TWTBCU` 依成交日篩選，同一個成交月之後還會多出新的異動（例：2023-01-31 成交、2023-03-01 異動），更新近期月份時用 `--force --feed fee-changes --from <幾個月前>`；內容沒變的回應指向原本的 raw，`changed 0`。
   - `--reapply`：不送請求，已成功的月份改讀 manifest 記的 raw 重寫（解析或標的對應改了之後用；0061 降級再升回時表是空的，也用它重建），沒有差異時 `changed 0`。和 `--force` 不能同時用。
+  - `--max-requests N`（N ≥ 1）：每個月開始前檢查，到了就停（`aborted`）；分送的月份一次要 4 個請求，所以最多比 N 多 3 個。
 - **失敗不寫**：請求失敗、`stat` 不是 OK、欄名（依序）不同、標題的日期不是問的區間、列長不對、成交日不在問的區間、值讀不懂或是負數、交易方式不是定價／競價／議借、費率異動不是空白或 `**`，整月失敗、不寫任何列（已存的列不動），回應照樣存 raw（manifest 的 `failed_raw_payload_ids`），下次重跑再問。同一來源連續 5 個月讀不懂就停那個來源（`stopped`），連續 5 個請求失敗就停整個命令（`aborted`），`--max-requests` 到了也停（`aborted`），都是 `partial`、exit 2。
 - **請求間隔**：同 host 至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，命令自己等。和其他上市回補（`www.twse.com.tw`）不同時跑，開跑前看 `docker ps`。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
@@ -1192,15 +1193,17 @@ docker run -d --name research-1324-management --network none "${R[@]}" "$IMG" \
 - **費率**：`fee_rate` 是**抓取當下**的費率（`collected_at`），不是成交當時的。`fee_changed` 的列成交後改過費率，研究時 T 日看得到的費率要用 `securities_lending_fee_changes` 還原：只取 **`change_date < T`** 的異動，取其中最後一次的 `rate_after`；T 之前沒有異動時是第一次異動的 `rate_before`。異動列沒有對到哪一筆成交，只有成交日與代號，同一天同一檔有好幾筆議借時分不出是哪一筆。2014-06-30 以前標 `**` 的列沒有異動資料，成交當時的費率不可知。
 - **異動**：異動日當天申報、之後生效，用 `change_date < T`。
 
-**輸出**：一個 JSON。`from`、`to`、`requests`、`aborted`、`changed`、`duration_seconds`；`feeds` 下各來源的 `months`、`not_published`、`done_before`、`requested`、`reapplied`、`not_reapplied`（`--reapply` 時沒有成功過的月份）、`split_months`、`success`、`failed`、`failed_months`（各前 200 個：月份與訊息）、`stopped`、`not_asked_after_stop`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched`／`ambiguous`／`code_reuse`、`trade_types`（各交易方式的列數）、`fee_changed`。每個月的 `unmatched_codes`（代號與列數）、`nulls`（各欄留空的列數）記在 manifest 的 `metadata_json`。每 12 個月在 stderr 印一行進度。回報各年、各交易方式與對不到的代號以表的 SQL 為準，例如：
+**輸出**：一個 JSON。`from`、`to`、`requests`、`aborted`、`changed`、`duration_seconds`；`feeds` 下各來源的 `months`、`not_published`、`done_before`、`requested`、`reapplied`、`not_reapplied`（`--reapply` 時沒有成功過的月份）、`split_months`、`success`、`failed`、`failed_months`（各前 200 個：月份與訊息）、`stopped`、`not_asked_after_stop`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched`／`ambiguous`／`code_reuse`／`after_last_bar`、`trade_types`（各交易方式的列數）、`fee_changed`。每個月的 `unmatched_codes`（代號與列數）、`nulls`（各欄留空的列數）記在 manifest 的 `metadata_json`。每 12 個月在 stderr 印一行進度。回報各年、各交易方式與對不到的代號以表的 SQL 為準，例如：
 
 ```sql
 -- 各年、各交易方式的成交列數與標 ** 的列數
 select strftime('%Y', trade_date), trade_type, count(*), sum(fee_changed)
 from securities_lending_trades group by 1, 2;
--- 對不到 instruments 的代號
+-- 對不到 instruments 的代號（最後一根日 K 之後的成交不算）
 select symbol, name, count(*), min(trade_date), max(trade_date)
-from securities_lending_trades where instrument_id is null group by 1 order by 3 desc;
+from securities_lending_trades
+where instrument_id is null and trade_date <= (select max(trading_date) from market_bars)
+group by 1 order by 3 desc;
 -- 2014-06-30 起標 ** 的列，在 TWTBCU 找不到同成交日、同代號異動的
 select t.trade_date, t.symbol, count(*)
 from securities_lending_trades t
