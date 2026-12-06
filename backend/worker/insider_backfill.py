@@ -625,7 +625,7 @@ def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
         code = match.group(1)
         if code in parsed:
             raise LayoutError(f"code {code} is listed twice")
-        if "�" in first:
+        if "\ufffd" in first:
             replaced += 1
         if len(code) == 6:
             rests[code] = match.group(2) or ""
@@ -703,7 +703,7 @@ def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
             code = match.group(1)
             if code in parsed:
                 raise LayoutError(f"code {code} is listed twice")
-            replaced += "�" in entry
+            replaced += "\ufffd" in entry
             parsed[code] = {
                 "name": match.group(2).strip(),
                 "consecutive_months": months,
