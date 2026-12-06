@@ -1128,10 +1128,10 @@ docker run -d --name research-1322-terms "${R[@]}" "$IMG" \
 - **讀哪些列**：`events` 的 `source=mops_material_information`、`event_type=material_information`、發言日期（`event_date`）在範圍內的每一列，含 #1277 補的下市與轉板股。只讀 `id`、`instrument_id`、`event_date`、`title` 與 `details_json` 的發言時間。
 - **一則公告一個職稱一列**：鍵是 `(event_id, role)`。存 `instrument_id`（照 `events`）、`announced_date`（發言日期）、`announced_time`（發言時間 HH:MM:SS，`events` 沒有或讀不懂的留空）、`role`、`change_hint`、`amendment`、`title`（主旨，不含同日後綴）與 `rule_version`。每列以 `event_id` 追得回原本的 `events` 列；`events` 的列被刪時，它的列跟著刪（`ON DELETE CASCADE`）。
 - **冪等**：每次都重算範圍內的全部公告，和表裡的列比對：相同的不動（`unchanged`），不同的改寫（`updated`），規則不再給的刪掉（`removed`）。重跑寫入 0 列、全部 `unchanged`。一個日曆年一個 commit，中斷後重跑就補完。
-- **換規則版本**：表裡同時只有一個版本。範圍內有別的 `rule_version` 的列時，不加 `--reapply` 就失敗（`failed`、exit 1，不寫任何列）；加 `--reapply` 就照現行版本改寫，舊版的列不保留（舊規則在程式的 Git 歷史裡），輸出的 `replaced_rule_versions` 記被改寫的版本與列數。中途中斷時，還沒跑到的年份仍是舊版，以同一個 `--reapply` 命令再跑一次。
+- **換規則版本**：表裡同時只有一個版本。表裡任何地方有別的 `rule_version` 的列時，在寫入前檢查：範圍外有舊版的列就一律失敗（`failed`、exit 1，不寫任何列；加 `--reapply` 也一樣，改用涵蓋它們的範圍再跑，不加 `--start`／`--end` 就是整張表），所以只補最近幾天不會讓兩個版本並存；範圍內有舊版的列時，不加 `--reapply` 就失敗，加了就照現行版本改寫，舊版的列不保留（舊規則在程式的 Git 歷史裡），輸出的 `replaced_rule_versions` 記被改寫的版本與列數。中途中斷時，還沒跑到的年份仍是舊版，以同一個 `--reapply` 命令再跑一次。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 
-**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（2023 年不含代子公司的 1,898 則裡 1,873 則在 13:30 以後），當天的公告不算當天知道。
+**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（[#1319 試算](../DATA_SOURCES.md#經理人異動)的口徑，不是 `management_change_v1` 的數字：2023 年 1,898 則裡 1,873 則在 13:30 以後），當天的公告不算當天知道。
 
 **輸出**：一個 JSON。`requests`（永遠 0）、`rule_version`、`replaced_rule_versions`、`events_read`（範圍內讀到的重大訊息列數）、`announcements`（有職稱與異動字詞、主旨沒有「子公司」的公告）、`own_announcements`（其中不是補充／更正／簡歷的）、`amendments`、`subsidiary_not_written`（主旨有「子公司」，只計數）、`subsidiary_with_own`（其中主旨也有「本公司」的）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`roles`（各職稱的列數）、`change_hints_own`（不含補充更正的公告的 `change_hint` 分布，`none` 是留空）、`by_year`（各年的 `announcements`、`own_announcements`、`own_companies`（不同的 `instrument_id` 數）、`amendments`、`subsidiary`、`subsidiary_with_own`、`rows`）、`duration_seconds`。進度每年一行 JSON 寫在 stderr。回報各年的公告數、公司數與之後下市的公司數以表的 SQL 為準，例如：
 

@@ -24,8 +24,10 @@ Sends no request and does not change ``events``.
   has none).  A rerun writes nothing (``unchanged``); a row the rules no longer
   give is removed; an event removed takes its rows with it (``ON DELETE
   CASCADE``).
-- **Rule versions**: the table holds one version.  When rows of the range are of
-  another ``rule_version``, the run fails before writing unless ``reapply``,
+- **Rule versions**: the table holds one version.  When rows anywhere in the
+  table are of another ``rule_version``, the run fails before writing: rows
+  outside the range always (rerun over a range that holds them), rows in it
+  unless ``reapply``,
   which rewrites them as this version (the old version's rows are not kept;
   the old rules are in the history of this file).
 - **Commits**: one a calendar year, so a stopped run leaves whole years; a
@@ -51,6 +53,7 @@ from sqlalchemy import String, Text, func, inspect, literal, select, type_coerce
 from sqlalchemy.orm import Session
 
 from app.models import Event, ManagementChange
+from worker.pipeline import _base_event_title
 from worker.quarterly_xbrl import research_refusal
 
 SOURCE = "mops_material_information"
@@ -103,8 +106,6 @@ _NAMES = re.compile(
 )
 _CHANGE_AFTER = re.compile(rf".{{0,{WINDOW}}}?(?:{'|'.join(CHANGE_WORDS)})")
 _HINTS = re.compile("|".join(HINT_WORDS))
-# The same-day disambiguation suffixes ``pipeline._write_event`` adds (#204).
-_TITLE_SUFFIX = re.compile(r"（(發言時間 \d{2}:\d{2}:\d{2}|#\d+)）$")
 
 
 @dataclass(frozen=True)
@@ -122,12 +123,13 @@ def normalised(title: str | None) -> str:
 
 
 def base_title(title: str) -> str:
-    """The subject without the same-day disambiguation suffixes."""
+    """The subject without the same-day suffixes the collect adds (#204).
 
-    previous = None
-    while previous != title:
-        previous, title = title, _TITLE_SUFFIX.sub("", title)
-    return title
+    「（發言時間 HH:MM:SS）」 and 「（#N）」: the collect's own rule
+    (``pipeline._base_event_title``), so the two never drift apart.
+    """
+
+    return _base_event_title(title)
 
 
 def classify(title: str | None) -> Subject | None:
@@ -315,17 +317,24 @@ def backfill(
             raise ValueError(f"events has no {SOURCE} row")
     if end < start:
         raise ValueError("--end is before --start")
-    stale = dict(
-        db.execute(
-            select(ManagementChange.rule_version, func.count())
-            .where(
-                ManagementChange.announced_date >= start,
-                ManagementChange.announced_date <= end,
-                ManagementChange.rule_version != RULE_VERSION,
-            )
-            .group_by(ManagementChange.rule_version)
-        ).all()
-    )
+    # The whole table holds one version: rows of another one anywhere stop the
+    # run, so a short range cannot leave two versions side by side (#1325
+    # review 7457554660 1).
+    in_range = ManagementChange.announced_date.between(start, end)
+    stale: dict[str, int] = {}
+    stale_outside: dict[str, int] = {}
+    for version, inside, count in db.execute(
+        select(ManagementChange.rule_version, in_range, func.count())
+        .where(ManagementChange.rule_version != RULE_VERSION)
+        .group_by(ManagementChange.rule_version, in_range)
+    ):
+        (stale if inside else stale_outside)[version] = count
+    if stale_outside:
+        raise ValueError(
+            f"rows of another rule_version {stale_outside} outside "
+            f"{start.isoformat()}..{end.isoformat()}: rerun with --reapply over "
+            f"a range that holds them (no --start／--end is the whole table)"
+        )
     if stale and not reapply:
         raise ValueError(
             f"rows of another rule_version {stale}: rerun with --reapply "

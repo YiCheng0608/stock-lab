@@ -117,6 +117,20 @@ def test_amendments_and_subsidiaries_are_marked(title, amendment, subsidiary):
 
 
 @pytest.mark.parametrize(
+    "title, base",
+    [
+        ("公告本公司總經理異動", "公告本公司總經理異動"),
+        ("公告本公司總經理異動（發言時間 17:01:02）", "公告本公司總經理異動"),
+        ("公告本公司總經理異動（#2）", "公告本公司總經理異動"),
+    ],
+)
+def test_the_same_day_suffixes_are_the_collects(title, base):
+    from worker.pipeline import _base_event_title
+
+    assert mc.base_title(title) == base == _base_event_title(title)
+
+
+@pytest.mark.parametrize(
     "value, clock",
     [
         ("153655", "15:36:55"),
@@ -362,6 +376,27 @@ def test_another_rule_version_needs_reapply(factory, seeded, monkeypatch):
         assert mc.backfill(db)["changed"] == 0
     with factory() as db:
         assert mc.backfill(db, reapply=True)["changed"] == 0
+
+
+def test_another_rule_version_outside_the_range_stops_any_run(
+    factory, seeded, monkeypatch
+):
+    # A short range under a new version must not leave two versions in the
+    # table (#1325 review 7457554660 1).
+    with factory() as db:
+        mc.backfill(db)
+    kept = rows(factory)
+    monkeypatch.setattr(mc, "RULE_VERSION", "management_change_v2")
+    for reapply in (False, True):
+        with factory() as db:
+            with pytest.raises(ValueError, match="outside 2016-01-01..2016-12-31"):
+                mc.backfill(db, date(2016, 1, 1), date(2016, 12, 31), reapply=reapply)
+    assert rows(factory) == kept
+    # Over the whole table --reapply rewrites them all.
+    with factory() as db:
+        result = mc.backfill(db, reapply=True)
+    assert result["replaced_rule_versions"] == {"management_change_v1": 6}
+    assert {value[-1] for value in rows(factory).values()} == {"management_change_v2"}
 
 
 def test_reapply_removes_what_a_new_rule_no_longer_gives(factory, seeded, monkeypatch):
