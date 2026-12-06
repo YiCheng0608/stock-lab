@@ -72,7 +72,7 @@ from app.models import (
 )
 from app.raw_paths import payload_file
 from app.trading_calendar import CALENDAR_EXCHANGE
-from worker import pipeline, sources, t05st02_raw
+from worker import bounded_http, pipeline, sources, t05st02_raw
 from worker.sources import OfficialDataError
 from worker.tip_notices import seconds_to_window_end
 
@@ -85,6 +85,14 @@ UNIT_KEY = REQUEST_KEY + ":{fund_type}"
 FORM = "ctl00$ContentPlaceHolder1$"
 USER_AGENT = "taiwan-stock-research/0.1"
 TIMEOUT_SECONDS = 240.0
+# The daily step's limits (review of PR #1320).  httpx's timeout bounds each
+# read on its own, so a site that sends a little at a time keeps one request
+# going as long as it likes; the daily's requests are capped from connect to
+# the last byte (a 5.4 MB AA2 quarterly answer took 10~50 s, #1308), and the
+# step sends no request after STEP_SECONDS: what is left goes to the next
+# daily.  The CLI's commands keep TIMEOUT_SECONDS per read and no step limit.
+ATTEMPT_SECONDS = 150.0
+STEP_SECONDS = 15 * 60.0
 REQUEST_INTERVAL_SECONDS = 3.5
 ABORT_AFTER_FAILURES = 3
 MAX_LISTED = 20
@@ -772,9 +780,19 @@ Fetch = Callable[[str, str, dict[str, str] | None], tuple[int, str]]
 
 
 class Client:
-    """One cookie session to the site: ``(method, url, fields) -> (status, page)``."""
+    """One cookie session to the site: ``(method, url, fields) -> (status, page)``.
 
-    def __init__(self) -> None:
+    With ``attempt_seconds`` each request, connect to last byte, takes at most
+    that long and none goes past ``deadline`` (``time.monotonic``):
+    ``worker.bounded_http`` closes it and raises ``AttemptTimeout`` (a failed
+    request) or ``DeadlineReached``.
+    """
+
+    def __init__(
+        self, attempt_seconds: float | None = None, deadline: float | None = None
+    ) -> None:
+        self.attempt_seconds, self.deadline = attempt_seconds, deadline
+        self.cookies = httpx.Cookies()
         self.http = httpx.Client(
             headers={"User-Agent": USER_AGENT},
             timeout=TIMEOUT_SECONDS,
@@ -784,10 +802,30 @@ class Client:
     def __call__(
         self, method: str, url: str, fields: dict[str, str] | None = None
     ) -> tuple[int, str]:
+        if self.attempt_seconds is not None:
+            return self._bounded(method, url, fields)
         if method == "POST":
             response = self.http.post(url, data=fields)
         else:
             response = self.http.get(url)
+        return response.status_code, response.text
+
+    def _bounded(
+        self, method: str, url: str, fields: dict[str, str] | None
+    ) -> tuple[int, str]:
+        assert self.attempt_seconds is not None
+        limit = bounded_http.attempt_limit(url, self.attempt_seconds, self.deadline)
+        headers = {"User-Agent": USER_AGENT}
+        if self.cookies:
+            headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
+        response = bounded_http.request(
+            method,
+            url,
+            limit_seconds=limit,
+            headers=headers,
+            data=fields if method == "POST" else None,
+        )
+        self.cookies.extract_cookies(response)
         return response.status_code, response.text
 
     def close(self) -> None:
@@ -832,27 +870,53 @@ class Aborted(Exception):
     pass
 
 
+class OutOfTime(Aborted):
+    """The step's time is used up: no more requests; not a failed request."""
+
+    def __str__(self) -> str:
+        return f"{OUT_OF_TIME}: {super().__str__()}"
+
+
+OUT_OF_TIME = "out of time"
+
+
 @dataclass
 class Context:
     db: Session
     fetch: Fetch
     pacer: Pacer
     now: Callable[[], datetime]
-    matcher: Matcher
+    deadline: float | None = None  # pacer.monotonic(); no request after it
     counts: Counter[str] = field(default_factory=Counter)
     forms: dict[str, Form | None] = field(default_factory=dict)
     failures_in_a_row: int = 0
     failed: list[dict[str, str]] = field(default_factory=list)
     periods: list[dict[str, Any]] = field(default_factory=list)
     available: dict[str, date | None] = field(default_factory=dict)
+    _matcher: Matcher | None = None
+
+    @property
+    def matcher(self) -> Matcher:
+        # Built when a unit is written: a night with no new period skips it.
+        if self._matcher is None:
+            self._matcher = Matcher(self.db, t05st02_raw.load_reuse())
+        return self._matcher
+
+    def _check_time(self, url: str) -> None:
+        if self.deadline is not None and self.pacer.monotonic() >= self.deadline:
+            raise OutOfTime(f"the step's time is used up before {url}")
 
     def request(
         self, method: str, url: str, fields: dict[str, str] | None = None
     ) -> str:
+        self._check_time(url)
         self.pacer.before(url)
+        self._check_time(url)
         self.counts["requests"] += 1
         try:
             status, page = self.fetch(method, url, fields)
+        except bounded_http.DeadlineReached as exc:
+            raise OutOfTime(str(exc)) from exc
         except Exception as exc:  # the source's failure, never a crash
             self._failure()
             raise FundHoldingsError(f"{method} {url} failed: {exc}") from exc
@@ -1051,13 +1115,14 @@ def _context(
     sleep: Callable[[float], None],
     monotonic: Callable[[], float],
     quiet: bool,
+    deadline: float | None = None,
 ) -> Context:
     return Context(
         db=db,
         fetch=fetch,
         pacer=Pacer(now, sleep, monotonic, quiet=quiet),
         now=now,
-        matcher=Matcher(db, t05st02_raw.load_reuse()),
+        deadline=deadline,
     )
 
 
@@ -1066,6 +1131,7 @@ def _result(ctx: Context, started: float, aborted: str | None, **extra) -> dict:
     return {
         "status": "partial" if counts["failed"] or aborted else "success",
         **extra,
+        "records": counts["rows"],
         "requests": counts["requests"],
         "switches": counts["switches"],
         "aborted": aborted,
@@ -1091,6 +1157,16 @@ def _result(ctx: Context, started: float, aborted: str | None, **extra) -> dict:
     }
 
 
+def _check_range(*values: str | None) -> None:
+    """``YYYY-MM`` or a ``ValueError`` (the CLI's JSON ``failed``)."""
+
+    for value in values:
+        if value is None:
+            continue
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+            raise ValueError(f"{value!r} is not a YYYY-MM month")
+
+
 def backfill(
     db: Session,
     start: str,
@@ -1104,8 +1180,7 @@ def backfill(
 ) -> dict[str, Any]:
     """Ask the site for every period of [START, END] it lists, oldest first."""
 
-    for value in (start, end):
-        _period(form_value(value))
+    _check_range(start, end)
     if end < start:
         raise ValueError("--to is before --from")
     require_table(db)
@@ -1148,18 +1223,31 @@ def collect(
     monotonic: Callable[[], float] = time.monotonic,
     quiet: bool = True,
     disclosures: Iterable[str] | None = None,
+    attempt_seconds: float | None = None,
+    step_seconds: float | None = None,
 ) -> dict[str, Any]:
     """Ask the periods the site lists that this database has not done yet.
 
     Only from the earliest period this database knows of (the newest the site
     lists when it knows none): history comes by ``backfill`` or ``reread``, never
     by the daily.  A period first listed now gets ``first_seen_at`` now.
+
+    The daily passes ``attempt_seconds`` (each request's whole time) and
+    ``step_seconds`` (no request after it; the rest waits for the next run).
     """
 
     require_table(db)
     started = time.monotonic()
-    client = Client() if fetch is None else None
-    ctx = _context(db, fetch or client, now, sleep, monotonic, quiet=quiet)
+    client = None
+    if fetch is None:
+        client = Client(
+            attempt_seconds,
+            None if step_seconds is None else time.monotonic() + step_seconds,
+        )
+    deadline = None if step_seconds is None else monotonic() + step_seconds
+    ctx = _context(
+        db, fetch or client, now, sleep, monotonic, quiet=quiet, deadline=deadline
+    )
     aborted = None
     new: list[str] = []
     try:
@@ -1186,6 +1274,7 @@ def collect(
     db.commit()
     result = _result(ctx, started, aborted, command="collect", new_periods=new)
     result["available_filled"] = filled
+    result["out_of_time"] = aborted is not None and aborted.startswith(OUT_OF_TIME)
     if result["status"] == "success" and not ctx.periods:
         result["status"] = "no_data"
     return result
@@ -1249,6 +1338,7 @@ def reread(
     written); the types its dropdown does not offer are ``not_offered``.
     """
 
+    _check_range(start, end)
     require_table(db)
     fallback = Path(fallback_raw_dir) if fallback_raw_dir else None
     if fallback is not None and not fallback.is_dir():
@@ -1466,17 +1556,27 @@ def run_backfill(
     return _with_session(lambda db: backfill(db, start, end, disclosures=disclosures))
 
 
-def run_collect(*, quiet: bool = True) -> dict[str, Any]:
-    """``worker.cli fund-holdings collect``; the daily step passes ``quiet=False``."""
+def run_collect(*, quiet: bool = True, daily: bool = False) -> dict[str, Any]:
+    """``worker.cli fund-holdings collect``; the daily step passes ``daily=True``:
+    no quiet hours (it is the daily), ``ATTEMPT_SECONDS`` and ``STEP_SECONDS``."""
 
+    if daily:
+        return _with_session(
+            lambda db: collect(
+                db,
+                quiet=False,
+                attempt_seconds=ATTEMPT_SECONDS,
+                step_seconds=STEP_SECONDS,
+            )
+        )
     return _with_session(lambda db: collect(db, quiet=quiet))
 
 
 def run_fund_holdings_step(target: date) -> dict[str, Any]:
     """The daily's ``fund_holdings`` step: one look at the dropdowns, a new period
-    asked (it is the daily: no quiet hours)."""
+    asked, within the step's time."""
 
-    return run_collect(quiet=False)
+    return run_collect(daily=True)
 
 
 def run_reread(

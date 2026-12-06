@@ -61,7 +61,7 @@ ai_list_open_check 步驟呼叫 `worker.ai_list_open_check.run_ai_list_open_chec
 
 ai_short_score 步驟呼叫 `worker.ai_short_score.run_ai_short_score(目標日)`（[#1233](https://github.com/YiCheng0608/stock-lab/issues/1233)），排在 ai_list_open_check 之後（其後只有 fund_holdings）：對 AI 短線名單的 `done` 紀錄（`list_kind=short`），把到目標日為止已到期、還沒寫的 horizon（每檔與整體 `t1`／`t3`／`t5`）寫進同一張 `ai_list_scores`（口徑 `ai_short_score_v1`，[對答案](../spec/ai_short.md#對答案)）；補寫、重跑、讀的資料、`records`／`duration_ms` 與不阻擋 daily 都同 ai_list_score，失敗時 stderr 一行 `warning: ai_short_score_v1 <日期> failed: <原因>`。手動補算或試算：`python -m worker.cli ai-short-score --date YYYY-MM-DD [--dry-run]`。
 
-fund_holdings 步驟呼叫 `worker.fund_holdings.run_fund_holdings_step(目標日)`（[#1312](https://github.com/YiCheng0608/stock-lab/issues/1312)），排在最後一步，寫[投信基金持股](#投信基金持股)：每次看一次 SITCA 兩張表的年月下拉（2 個 GET），**有新期才抓**；沒有要抓的期時記 `no_data`。只要 collect 成功就跑；不阻擋 daily：失敗或部分失敗時 step 列記 `failed`／`partial`，**不改變 run 狀態與 exit code**，沒抓完的期下一次 daily 再抓（網站還列著就行）。手動補抓：`python -m worker.cli fund-holdings collect`（[CLI](CLI.md#現有-worker-cli)）。
+fund_holdings 步驟呼叫 `worker.fund_holdings.run_fund_holdings_step(目標日)`（[#1312](https://github.com/YiCheng0608/stock-lab/issues/1312)），排在最後一步，寫[投信基金持股](#投信基金持股)：每次看一次 SITCA 兩張表的年月下拉（2 個 GET），**有新期才抓**；沒有要抓的期時記 `no_data`；每次請求與整步各有時限（見該節「時限」），時間到了沒抓的留給下一次。只要 collect 成功就跑；不阻擋 daily：失敗或部分失敗時 step 列記 `failed`／`partial`，**不改變 run 狀態與 exit code**，沒抓完的期下一次 daily 再抓（網站還列著就行）。手動補抓：`python -m worker.cli fund-holdings collect`（[CLI](CLI.md#現有-worker-cli)）。
 
 x4_list 步驟呼叫 `worker.x4_list.run_x4_list(目標日)`（[#1016](https://github.com/YiCheng0608/stock-lab/issues/1016)），排在 h2_list 與 period_backfill 之後（period_backfill 在窗口內補寫的月營收、季報，法定期限前的可得日就是抓取當天，研究工具之後算同一天會讀到，所以 x4_list 要在它之後算），寫 [X4 名單](#x4-名單)。只讀日線、月營收與季報 EPS，所以只要 collect 成功就跑：analyze 或 candidates 失敗也照算，`today_list` 那天就全是 null。步驟列的 `records` 是寫入的檔數。它不阻擋 daily，任何狀態（`failed`、例外）都只記在該步驟列與 `summary_json.steps`，另在 stderr 寫一行 `warning: explore_research_v2_X4 <日期> failed: <原因>`（進 daily 日誌），**不改變 run 狀態與 exit code**，今日名單、主流族群前 20 與 H2 名單也不受影響。
 
@@ -253,7 +253,13 @@ daily 的 theme_discovery 步驟找題材表以外、正在一起動的一群股
 daily 的 fund_holdings 步驟把 SITCA「基金投資明細」的新一期寫進正式 DB 的 `fund_holdings`（[#1312](https://github.com/YiCheng0608/stock-lab/issues/1312)；來源、欄位、可得日與限制見 [DATA_SOURCES](../DATA_SOURCES.md#投信基金持股)，研究 DB 的回補見 [RESEARCH_DB](RESEARCH_DB.md#投信基金持股1312)）。畫面與 API 都不讀它。公會每加一期就刪最舊一期，排程不抓，那期就永遠拿不到。
 
 - **抓哪幾期**：下拉裡從本 DB 最早的期起、還沒抓完的期（九類都 `success` 或 `not_offered` 才算完）；本 DB 一期都沒有時只抓最新一期，歷史由 `fund-holdings reread` 從研究 volume 的 raw 寫入，不由 daily 回補。
-- **請求量**：沒有新期時 2 個 GET；新的一個月約 10 個 POST（換年月 1 個加九類），季末月另加季表約 10 個；同 host 間隔 3.5 秒。大的類型一個 POST 要 10～50 秒，新期那晚這一步約 2～10 分鐘。daily 本身就在台北 21:30 的時段，所以這一步不等那段時間。
+- **請求量**：沒有新期時 2 個 GET；新的一個月最多九類各 1 個 POST（最新期就是頁面預設的年月，不用先換年月；下拉沒有的類型不送），季末月另加季表最多 9 個；同 host 間隔 3.5 秒。大的類型一個 POST 要 10～50 秒，新期那晚這一步約 2～10 分鐘。daily 本身就在台北 21:30 的時段，所以這一步不等那段時間。
+- **時限**（PR #1320 review）：httpx 的 `timeout` 是每次讀取各自計時，網站一點一點吐資料時一個請求可以一直拖下去（同上面 period_backfill 步驟記的 `t21sc03` 實例）。所以 daily 的這一步：
+  - 每次請求從連線到讀完合計最多 150 秒（`ATTEMPT_SECONDS`，用 [`worker.bounded_http`](../../backend/worker/bounded_http.py)），超過就關掉連線、當成一次失敗的請求（計入連續 3 次就停）。最大的 AA2 季表約 5.4 MB，實測 10～50 秒。
+  - 步驟開始 15 分鐘（`STEP_SECONDS`）後不再送新的請求（同 host 間隔的等待也算在內），進行中的那次也不會拖過這個時間；沒抓的類型留給下一次 daily。結果是 `partial`，`out_of_time: true`、`aborted` 以 `out of time:` 開頭，不算失敗的請求，step 列 `partial`，不改變 run 狀態。
+  - 所以這一步最多約 15 分鐘加最後一個類型的寫入，排在最後；serve 給整個 daily 80 分鐘上限。
+  - 手動的 `fund-holdings collect` 與 `backfill` 不受這兩條限制（每次讀取 240 秒，沒有步驟期限）。
+- **一直核對不過的期**：HTTP 200 但核對不過不算失敗的請求，那一類每次 daily 都會重抓，沒有次數上限；每晚的量受上面的步驟期限限制。這種情況看門狗不會留言，要看 step 列的 `partial` 與輸出的 `failed_units`。
 - **`first_seen_at`**：新期第一次出現在下拉的那次 daily 記下時間（只往前、不往後），之後累積幾期再看公會實際在次月第幾個營業日上架。
 - **失敗**：回應核對不過（年月、單選、類型、表的列數與合計、AA1 檔數）的那一類記 `failed`、不寫任何列，raw 照存；連續 3 個請求失敗就停。下一次 daily 只重抓沒完成的類型。
 - **可得日補值**：每次跑完把 `available_date` 還是空的列補上（等 M+1 月的日線或休市表）。

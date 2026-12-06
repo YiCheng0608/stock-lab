@@ -12,7 +12,10 @@ page's is a change of 年月 and answers the default company by company
 from __future__ import annotations
 
 import json
+import threading
+import time
 from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -194,6 +197,8 @@ class FakeSite:
         return [call for call in self.calls if call[0] == "POST"]
 
 
+REAL_FUND_HOLDINGS_STEP = schedule_runs._fund_holdings_step
+
 # --- the database ----------------------------------------------------------------
 
 
@@ -279,7 +284,7 @@ def run_backfill(db, site, start, end, clock=None, **kwargs):
     )
 
 
-def run_collect(db, site, clock=None, quiet=True):
+def run_collect(db, site, clock=None, quiet=True, **kwargs):
     clock = clock or Clock()
     return fh.collect(
         db,
@@ -289,6 +294,7 @@ def run_collect(db, site, clock=None, quiet=True):
         monotonic=clock.monotonic,
         quiet=quiet,
         disclosures=["quarterly"],
+        **kwargs,
     )
 
 
@@ -642,6 +648,29 @@ def test_three_failed_requests_in_a_row_stop_the_run(factory):
         assert len(calls) == 1  # the page did not come: nothing else to ask
 
 
+def test_three_failed_posts_in_a_row_stop_the_run(factory):
+    site = two_periods()
+
+    def posts_fail(method, url, fields=None):
+        if method == "POST":
+            site.calls.append(
+                ("POST", None, None, fields["ctl00$ContentPlaceHolder1$ddlQ_Class"])
+            )
+            raise OSError("connection reset")
+        return site(method, url, fields)
+
+    with factory() as db:
+        result = run_backfill(
+            db, posts_fail, "2026-09", "2026-09", disclosures=["quarterly"]
+        )
+        assert result["status"] == "partial"
+        assert result["aborted"] == "3 failed requests in a row"
+        # The page, then three types: two recorded failed, the third stops it.
+        assert [c[3] for c in site.posts()] == ["AA1", "AH11", "AL11"]
+        assert [u["fund_type"] for u in result["failed_units"]] == ["AA1", "AH11"]
+        assert rows(db) == []
+
+
 def test_requests_are_paced_and_wait_out_the_quiet_hours(factory):
     site = two_periods()
     # 21:20 Taipei: the daily's hours until 23:30.
@@ -718,13 +747,160 @@ def test_the_daily_step_is_last_does_not_block_and_runs_the_collect(monkeypatch)
     assert schedule_runs.STEP_REQUIRES["fund_holdings"] == ()
     seen = {}
 
-    def collect(*, quiet):
-        seen["quiet"] = quiet
+    def collect(db, **kwargs):
+        seen.update(kwargs)
         return {"status": "no_data"}
 
-    monkeypatch.setattr(fh, "run_collect", collect)
+    monkeypatch.setattr(fh, "_with_session", lambda work: work(None))
+    monkeypatch.setattr(fh, "collect", collect)
     assert schedule_runs._fund_holdings_step(date(2026, 12, 7)) == {"status": "no_data"}
-    assert seen == {"quiet": False}
+    assert seen == {
+        "quiet": False,
+        "attempt_seconds": fh.ATTEMPT_SECONDS,
+        "step_seconds": fh.STEP_SECONDS,
+    }
+
+
+def test_the_step_sends_nothing_after_its_time_and_the_next_run_goes_on(factory):
+    site = two_periods()
+    with factory() as db:
+        # Requests 3.5 s apart: the page at 0 s, AA1 at 3.5 s; AH11 would be at 7 s.
+        result = run_collect(db, site, quiet=False, step_seconds=5.0)
+        assert result["status"] == "partial" and result["out_of_time"] is True
+        assert result["aborted"].startswith("out of time: ")
+        assert result["failed"] == 0  # not a failed request
+        assert [c[3] for c in site.posts()] == ["AA1"]
+        assert {r.fund_type for r in rows(db)} == {"AA1"}
+        site.calls.clear()
+        again = run_collect(db, site, Clock(datetime(2026, 12, 7, 4, 30)))
+        assert again["status"] == "success" and again["out_of_time"] is False
+        assert [c[3] for c in site.posts()] == ["AH11", "AL11"]
+        assert {r.first_seen_at for r in rows(db)} == {NOON}
+
+
+def test_the_real_step_out_of_time_leaves_the_daily_run_a_success(
+    tmp_path, monkeypatch
+):
+    from test_daily_schedule import DAY, Steps, runs
+
+    from app import db as app_db
+    from worker import pipeline
+
+    engine, factory = make_factory(tmp_path / "daily.db")
+    monkeypatch.setattr(pipeline, "SessionLocal", factory)
+    monkeypatch.setattr(app_db, "SessionLocal", factory)
+    monkeypatch.setattr(pipeline, "init_db", lambda: None)
+    monkeypatch.setattr(sources, "RAW_DIR", tmp_path / "raw")
+    Steps(monkeypatch)
+    monkeypatch.setattr(schedule_runs, "_fund_holdings_step", REAL_FUND_HOLDINGS_STEP)
+    site = two_periods()
+    site.close = lambda: None
+    made = []
+
+    def client(attempt_seconds, deadline):
+        made.append((attempt_seconds, deadline is not None))
+        return site
+
+    monkeypatch.setattr(fh, "Client", client)
+    monkeypatch.setattr(fh, "STEP_SECONDS", 0.0)
+    result = pipeline.run_daily(DAY)
+    assert result["status"] == "success"
+    assert made == [(fh.ATTEMPT_SECONDS, True)]
+    assert site.calls == []  # its time was up before the first request
+    rows_, by_run = runs(factory)
+    step = by_run[rows_[0].id]["fund_holdings"]
+    assert rows_[0].status == "success"
+    assert step.status == "partial" and step.sequence == 23
+    assert result["fund_holdings"]["out_of_time"] is True
+    engine.dispose()
+
+
+class Slow(BaseHTTPRequestHandler):
+    """One byte every 0.05 s, for 10 s; sets a cookie and records the ones sent."""
+
+    stop = threading.Event()
+    cookies: list[str | None] = []
+
+    def _answer(self, length: int) -> None:
+        body = int(self.headers.get("Content-Length") or 0)
+        if body:
+            self.rfile.read(body)
+        Slow.cookies.append(self.headers.get("Cookie"))
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(length))
+        self.send_header("Set-Cookie", "ASP.NET_SessionId=abc; path=/")
+        self.end_headers()
+        try:
+            for _ in range(length):
+                if self.stop.is_set():
+                    return
+                self.wfile.write(b"x")
+                self.wfile.flush()
+                if length > 1:
+                    time.sleep(0.05)
+        except OSError:  # the client gave up
+            return
+
+    def do_GET(self):
+        self._answer(1 if self.path == "/fast" else 200)
+
+    def do_POST(self):
+        self._answer(1 if self.path == "/fast" else 200)
+
+    def log_message(self, *_args) -> None:
+        pass
+
+
+@pytest.fixture
+def slow_site():
+    Slow.stop = threading.Event()
+    Slow.cookies = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        Slow.stop.set()
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_slow_answer_is_cut_at_the_attempt_limit_and_counts_as_failed(
+    factory, slow_site
+):
+    clock = Clock()
+    client = fh.Client(attempt_seconds=0.4)
+    with factory() as db:
+        ctx = fh._context(
+            db, client, clock.now, clock.sleep, clock.monotonic, quiet=False
+        )
+        started = time.monotonic()
+        for _ in range(2):
+            with pytest.raises(fh.FundHoldingsError, match="over 0.4 s"):
+                ctx.request("GET", f"{slow_site}/slow")
+        with pytest.raises(fh.Aborted, match="3 failed requests in a row"):
+            ctx.request("GET", f"{slow_site}/slow")
+        # Three attempts of 0.4 s, each closed at once (10 s without the limit).
+        assert time.monotonic() - started < 3 * (0.4 + 1.0)
+    client.close()
+
+
+def test_the_bounded_client_keeps_the_session_cookie(slow_site):
+    client = fh.Client(attempt_seconds=5.0)
+    assert client("GET", f"{slow_site}/fast") == (200, "x")
+    assert client("POST", f"{slow_site}/fast", {"a": "1"}) == (200, "x")
+    assert Slow.cookies == [None, "ASP.NET_SessionId=abc"]
+    client.close()
+
+
+def test_no_request_goes_past_the_clients_deadline(slow_site):
+    client = fh.Client(attempt_seconds=5.0, deadline=time.monotonic() + 0.5)
+    with pytest.raises(fh.bounded_http.DeadlineReached):
+        client("GET", f"{slow_site}/fast")
+    client.close()
 
 
 # --- the write rules ---------------------------------------------------------------
@@ -865,6 +1041,24 @@ def test_reread_writes_another_database_from_the_raw_without_a_request(
         assert collected["status"] == "no_data" and site.posts() == []
         assert db.scalar(select(func.count()).select_from(FundHolding)) == len(research)
     engine.dispose()
+
+
+def test_reread_counts_answers_that_do_not_check_and_keeps_to_its_months(factory):
+    site = two_periods()
+    site.echo_class = False
+    with factory() as db:
+        run_backfill(db, site, "2026-09", "2026-09", disclosures=["quarterly"])
+        result = fh.reread(db)
+        assert result["not_checked"] == 3 and result["units"] == 0
+        assert rows(db) == []
+        site.echo_class = True
+        run_backfill(db, site, "2021-12", "2026-09", disclosures=["quarterly"])
+        ranged = fh.reread(db, start="2026-09", end="2026-09")
+        assert ranged["units"] == 3 and ranged["out_of_range"] == 2
+        with pytest.raises(ValueError, match="not a YYYY-MM month"):
+            fh.reread(db, start="2021/10")
+        with pytest.raises(ValueError, match="not a YYYY-MM month"):
+            run_backfill(db, site, "202110", "2026-09")
 
 
 def test_reread_skips_a_damaged_file_and_an_answer_that_does_not_check(factory):

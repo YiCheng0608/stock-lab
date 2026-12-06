@@ -1362,7 +1362,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | `period` | 資料年月 `YYYY-MM`，是月底（季表是季末月底）的資料 |
 | `disclosure` | `top10_monthly`（IN2629）／`over1pct_quarterly`（IN2630） |
 | `fund_type` | 類型代號，例如 `AA1` |
-| `fund_name` | 照來源原字串（名稱後 `<br>` 接的配息說明照接，不加空白）；沒有基金代號，不做跨期接續 |
+| `fund_name` | 來源字串去掉所有空白（名稱後 `<br>` 接的配息說明照接），例如「凱基台灣TOP 50 ETF基金」存成「凱基台灣TOP50ETF基金」：名稱是唯一鍵的一部分，各期空白寫法不同的同一檔基金這樣才會一致；沒有基金代號，不做跨期接續 |
 | `line_no` | 該列在這檔基金底下的順序（1 起） |
 | `rank` | 月表的名次；季表留空 |
 | `asset_kind`、`security_code`、`security_name` | 照來源 |

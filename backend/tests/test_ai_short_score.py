@@ -818,7 +818,7 @@ def daily_db(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("broken", [False, True])
-def test_the_real_daily_step_runs_last_and_never_fails_the_run(
+def test_the_real_daily_step_runs_after_the_open_check_and_never_fails_the_run(
     daily_db, monkeypatch, capsys, broken
 ):
     from test_daily_schedule import DAY, Steps, runs
