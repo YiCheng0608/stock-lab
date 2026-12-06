@@ -572,8 +572,11 @@ IRB100_HEADER = f"公司名稱|已發行股份總額|{_HOLDER_HEADER}|{_HOLDER_H
 IRB210_COLUMNS = 12  # 連續持股不足之期間, 達 3..12 個月, 逾1年以上
 _TABLE_ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
 _ANY_CELL = re.compile(r"<(t[hd])\b[^>]*>(.*?)</\1>", re.S | re.I)
-_BR = re.compile(r"<br\b[^>]*>", re.I)
+# The companies of an IRB210 cell: one a line, ``<br>`` (or Word's paragraphs).
+_COMPANY_BREAK = re.compile(r"<br\b[^>]*>|</?p\b[^>]*>", re.I)
 _LISTED_COMPANY = re.compile(r"(\d{4,6})\s+(\S.*)")
+# Another "code name" inside a name: two companies with no break between.
+_ANOTHER_COMPANY = re.compile(r"\s\d{4,6}\s")
 NO_COMPANY = ("", "無")
 
 
@@ -584,15 +587,28 @@ def _bare(cell: str) -> str:
 def _tables_naming(text: str, words: str) -> list[str]:
     """The bodies of the tables (each opening to the next ``</table>``) whose
     text has ``words``: the shortfall reports' tables are found by their
-    header, as both Word's and the plain layout's attributes vary."""
+    header, as both Word's and the plain layout's attributes vary.  Such a
+    table without its ``</table>`` is an answer cut short: it fails (a cut
+    IRB100 would read as fewer companies, or none)."""
 
     tables = []
     for opening in _TABLE_OPENING.finditer(text):
         end = _TABLE_END.search(text, opening.end())
         body = text[opening.end() : end.start() if end else len(text)]
         if words in _SPACE.sub("", html_lib.unescape(_TAG.sub("", body))):
+            if end is None:
+                raise LayoutError("the data table has no </table> (cut short)")
             tables.append(body)
     return tables
+
+
+def _published_after(data_as_of: date, month: date) -> date:
+    """資料日期 of a shortfall report: after its month, or the file fails (a
+    day T uses ``data_as_of < T``; a date inside the month would look ahead)."""
+
+    if data_as_of <= month_end(month):
+        raise LayoutError(f"資料日期 {data_as_of} is not after {month:%Y-%m}")
+    return data_as_of
 
 
 def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
@@ -601,6 +617,7 @@ def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
     with no company rows is a month of none."""
 
     text, encoding, data_as_of = _siis_text("irb100", content, month)
+    _published_after(data_as_of, month)
     tables = _tables_naming(text, "應持有股數")
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
@@ -677,6 +694,7 @@ def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
     when none)."""
 
     text, encoding, data_as_of = _siis_text("irb210", content, month)
+    _published_after(data_as_of, month)
     tables = _tables_naming(text, "連續持股")
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
@@ -693,13 +711,15 @@ def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
     parsed: dict[str, dict[str, Any]] = {}
     replaced = 0
     for months, cell in zip([*range(3, 13), None], rows[1][1:]):
-        for line in _BR.split(cell):
+        for line in _COMPANY_BREAK.split(cell):
             entry = cell_text(line)
             if entry in NO_COMPANY:
                 continue
             match = _LISTED_COMPANY.fullmatch(entry)
             if not match:
                 raise LayoutError(f"unreadable company {entry[:16]!r}")
+            if _ANOTHER_COMPANY.search(f" {match.group(2)} "):
+                raise LayoutError(f"two companies on one line {entry[:24]!r}")
             code = match.group(1)
             if code in parsed:
                 raise LayoutError(f"code {code} is listed twice")

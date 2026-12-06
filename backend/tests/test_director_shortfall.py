@@ -66,6 +66,14 @@ def edited(content: bytes, old: str, new: str) -> bytes:
     return big5(text.replace(old, new, 1))
 
 
+def cut(content: bytes, before: str) -> bytes:
+    """The answer cut short just before the last ``before``."""
+
+    text = content.decode("cp950")
+    assert before in text
+    return big5(text[: text.rindex(before)])
+
+
 # --- parsers ----------------------------------------------------------------------
 
 
@@ -155,6 +163,13 @@ def test_irb210_reads_words_layout_with_none_in_the_empty_columns():
     }
 
 
+def test_irb210_companies_split_by_words_paragraphs_too():
+    split = edited(IRB210_WORD, "1111 測試甲<br>", "1111 測試甲</p><p class=MsoNormal>")
+    parsed = ib.parse_irb210(split, OCT_2008)
+    assert set(parsed["rows"]) == {"1111", "2222", "3333"}
+    assert parsed["rows"]["1111"]["name"] == "測試甲"
+
+
 def test_irb210_spans_cross_the_year():
     assert ib.irb210_period(JUNE_2016, 3) == "105/04-06"
     assert ib.irb210_period(JUNE_2016, 7) == "104/12-105/06"
@@ -233,6 +248,51 @@ def test_irb210_spans_cross_the_year():
             edited(IRB210_10506, "<TH NOWRAP>連續不足<br>逾1年以上<br></TH>", ""),
             JUNE_2016,
             "expected 2 x 12",
+        ),
+        # Two companies without the break between them (review of #1331).
+        (
+            "irb210",
+            edited(IRB210_10506, "2475 測試光電<br>", "2475 測試光電"),
+            JUNE_2016,
+            "two companies on one line",
+        ),
+        (
+            "irb210",
+            edited(IRB210_WORD, "1111 測試甲<br>", "1111 測試甲"),
+            OCT_2008,
+            "two companies on one line",
+        ),
+        # An answer cut short: no </table> after the data table.
+        (
+            "irb100",
+            cut(IRB100_9208, "<TD nowrap>2384"),
+            AUG_2003,
+            "cut short",
+        ),
+        (
+            "irb100",
+            cut(IRB100_NONE, "</TABLE>\n<TABLE BORDER=0>"),
+            OCT_2026,
+            "cut short",
+        ),
+        (
+            "irb210",
+            cut(IRB210_10506, "</TABLE>"),
+            JUNE_2016,
+            "cut short",
+        ),
+        # 資料日期 inside the month would look ahead.
+        (
+            "irb100",
+            edited(IRB100_9208, "資 料 日 期 :92/09/26", "資 料 日 期 :92/08/29"),
+            AUG_2003,
+            "is not after 2003-08",
+        ),
+        (
+            "irb210",
+            edited(IRB210_10506, "資料日期 :105/07/21", "資料日期 :105/06/30"),
+            JUNE_2016,
+            "is not after 2016-06",
         ),
     ],
 )
@@ -354,7 +414,9 @@ def test_both_reports_are_written_and_a_rerun_asks_and_writes_nothing(factory):
     fetch = Fetcher(
         {
             url("irb100", "sii", JUNE_2016): edited(
-                IRB100_9208, "資 料 年 月 : 9208", "資 料 年 月 : 10506"
+                edited(IRB100_9208, "資 料 年 月 : 9208", "資 料 年 月 : 10506"),
+                "資 料 日 期 :92/09/26",
+                "資 料 日 期 :105/07/21",
             ),
             url("irb210", "sii", JUNE_2016): IRB210_10506,
         }
@@ -376,7 +438,7 @@ def test_both_reports_are_written_and_a_rerun_asks_and_writes_nothing(factory):
         assert irb100["1101"].supervisor_shortfall is None
         assert irb100["1101"].consecutive_3m is None
         assert {r.period_month for r in irb100.values()} == {JUNE_2016}
-        assert {r.data_as_of for r in irb100.values()} == {date(2003, 9, 26)}
+        assert {r.data_as_of for r in irb100.values()} == {date(2016, 7, 21)}
         assert {r.market for r in irb100.values()} == {"sii"}
         assert all(r.raw_payload_id for r in irb100.values())
         irb210 = rows_of(db, "siis_irb210")
@@ -655,15 +717,44 @@ def test_the_migration_adds_the_empty_table_and_goes_down_again(tmp_path):
 def test_the_migration_and_the_model_have_one_schema(tmp_path):
     engine = create_engine(f"sqlite:///{(tmp_path / 'a.db').as_posix()}")
     upgrade_database(engine)
+    table = DirectorShortfallMonthly.__table__
     try:
+        inspector = inspect(engine)
         columns = {
             column["name"]: (str(column["type"]), column["nullable"])
-            for column in inspect(engine).get_columns("director_shortfall_monthly")
+            for column in inspector.get_columns(table.name)
         }
         model = {
-            column.name: (str(column.type), column.nullable)
-            for column in DirectorShortfallMonthly.__table__.columns
+            column.name: (str(column.type), column.nullable) for column in table.columns
         }
         assert columns == model
+        indexes = {
+            index["name"]: (tuple(index["column_names"]), bool(index["unique"]))
+            for index in inspector.get_indexes(table.name)
+        }
+        assert indexes == {
+            index.name: (tuple(c.name for c in index.columns), bool(index.unique))
+            for index in table.indexes
+        }
+        uniques = {
+            constraint["name"]: tuple(constraint["column_names"])
+            for constraint in inspector.get_unique_constraints(table.name)
+        }
+        assert uniques == {
+            "uq_director_shortfall_monthly": (
+                "period_month",
+                "source",
+                "market",
+                "symbol",
+            )
+        }
+        foreign = {
+            (tuple(key["constrained_columns"]), key["referred_table"])
+            for key in inspector.get_foreign_keys(table.name)
+        }
+        assert foreign == {
+            (("instrument_id",), "instruments"),
+            (("raw_payload_id",), "raw_payloads"),
+        }
     finally:
         engine.dispose()

@@ -989,7 +989,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 # 開跑前 df -h / 至少 5 GiB 可用；不夠就停在請求之前、在 #1133 提問，不刪任何資料（#1129 決定第 7 項）
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
 docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
-  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
+  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> --feed irb110 --feed irb130 --feed t56sb21 > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
 # 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗的單位
 ```
 
@@ -1056,12 +1056,12 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 
 - **值**：0 存 0，空白存 NULL（不足的那一方才有 `shortfall`，另一方空白）。應持有股數是月報依當期規則算好的，不自己套法定成數表。
 - **狀態分開記**：每個 feed、市場與月一列 `ingestion_runs`（`request_key=insider_backfill:<irb100|irb210>:<sii|otc>:<YYYY-MM>`）。有列是 `success`、`records`＝寫入列數；表頭在、沒有公司是 `success`、`records` 0、`metadata_json.empty` 為真（輸出的 `empty`）；404 是 `not_published`（`metadata_json.status_code` 404，下次再問）；讀不懂是 `failed`（`metadata_json.error`，回應照樣存 raw）。
-- **整份失敗、不猜**：表頭不是請求的報表（`[IRB100]`／`[IRB210]`）、資料年月不是請求的月份、沒有資料日期、欄名不是已知版面、格數不對、代號重複、數字讀不懂，都整份失敗、不寫任何列。
+- **整份失敗、不猜**：表頭不是請求的報表（`[IRB100]`／`[IRB210]`）、資料年月不是請求的月份、沒有資料日期或資料日期不晚於該月月底、欄名不是已知版面、格數不對、代號重複、數字讀不懂、資料表找不到結尾的 `</table>`（截斷的回應，否則會讀成較少家或 0 家），都整份失敗、不寫任何列。
   - `IRB100`：資料表以表頭「應持有股數」找，剛好一個；第一列表頭「全體監察」「全體監察人」「全體監察人(不包含獨立監察人)」三種寫法都認；每列 13 格（代號名稱、11 個股數、已通知）。上櫃有 Word 轉出的版面（`MsoNormalTable`、行內 `<span>`），和 IRB110 的 B 一樣先去掉 `<span>`；名稱截斷的 A 照 IRB110 修。
-  - `IRB210`：資料表以「連續持股」找，剛好 2 列、各 12 格：第一列是「連續不足達 3～12 個月」與「逾1年以上」，每欄的期間（`105/04-06`、`104/12-105/06`）要結束在請求的月份；第二列每格是 `<br>` 分開的「代號 名稱」，`無` 或空白是沒有公司。表下的註（例如某公司何時補足）不讀，留在 raw。
+  - `IRB210`：資料表以「連續持股」找，剛好 2 列、各 12 格：第一列是「連續不足達 3～12 個月」與「逾1年以上」，每欄的期間（`105/04-06`、`104/12-105/06`）要結束在請求的月份；第二列每格是 `<br>`（Word 版也可能是段落 `<p>`）分開的「代號 名稱」，`無` 或空白是沒有公司；名稱裡又出現一組「代號 名稱」（少了分隔，兩家黏成一行）就整份失敗。表下的註（例如某公司何時補足）不讀，留在 raw。
 - **代號對照**：同內部人持股（該月有日線的 `stock`／`ipo`，先報表的市場再另一個，計 `cross_market`；名稱以數字開頭的 6 位數照 #1191 的四點改用前 4 位，計 `code_split_rows`）。不同的是**對不到的代號照樣存一列**，`instrument_id` 留空、原代號與名稱照存（`metadata_json.unmatched_codes` 列前 200 個），不建標的；同一家同月出現在兩個市場的報表時兩列都留（`market` 不同）。研究 DB 上市日線從 2004-02-11、上櫃從 2007-04-23 起，所以更早的列 `instrument_id` 全部留空。
 
-**可得時點**：月份 m 的名單在表頭的**資料日期**（`data_as_of`，次月 19～31 日）才產生，訊號日 T 只用 `data_as_of < T` 的列。`IRB210` 的「連續 N 個月」是到月份 m 為止，同樣用 `data_as_of < T`。
+**可得時點**：月份 m 的名單在表頭的**資料日期**（`data_as_of`，次月 18～31 日；不晚於月份 m 月底的整份失敗）才產生，訊號日 T 只用 `data_as_of < T` 的列。`IRB210` 的「連續 N 個月」是到月份 m 為止，同樣用 `data_as_of < T`。
 
 **輸出**：同內部人持股（`feeds` 下各 feed 的計數），多一個 `empty`（0 家的月數）。回報各年列數與對不到的代號以表的 SQL 為準，例如：
 
