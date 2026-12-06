@@ -1315,6 +1315,60 @@ docker run -d --name research-1149-tip "${R[@]}" "$IMG" \
 - **臨時公告**：多數是「指數／變動／生效日」表格裡的散文句，照句型讀（#1177）；只寫名稱不寫代號（2024 年起的 PDF 多半如此）、句型不認得、異動寫在表格外、合併案讀不到異動、先公告刪除而替補另一則才公告（納入與刪除檔數不等）的，整份失敗、留給人工判讀，不從名稱猜代號。有「延期」的段落寫成沒有 `effective_date` 的列，等後續公告再寫一列。
 - **公告原檔不進 repo**：測試的 `.doc`、`.docx`、PDF 與清單頁由測試自己產生（[`test_tip_notices.py`](../../backend/tests/test_tip_notices.py)）；真檔只在研究 volume 的 raw 與 `evidence/1130/`。
 
+## 投信基金持股（#1312）
+
+投信基金的台股持股（`fund_holdings`，SITCA 基金投資明細的季占淨值 1% 以上與月前十大），讓「基金持股水準與變化」這類假設登記得了。來源、表的欄位、抓法、可得日與限制見 [DATA_SOURCES](../DATA_SOURCES.md#投信基金持股)。和其他研究表不同，**正式 DB 也寫**：daily 的 `fund_holdings` 步驟每天看一次網站下拉、有新期才抓（[SCHEDULING](SCHEDULING.md#投信基金持股)），因為公會每加一期就刪最舊一期。研究工具還沒讀這張表，登記用到它的假設時再定讀法；能用的研究段要從 2022 年起切。
+
+**命令**：[`worker.fund_holdings`](../../backend/worker/fund_holdings.py)（[CLI](CLI.md#現有-worker-cli)）。
+
+- `fund-holdings backfill --from YYYY-MM --to YYYY-MM [--disclosure quarterly|monthly]`：從網路抓範圍內網站下拉還有的期，季表先、舊的先；已完成（九類都 `success` 或 `not_offered`）的期不再抓，失敗的類型下一次重抓。只在研究 DB 跑（沒有 `research-db.json` 就 `refused`、exit 2），持有研究 volume 的維護模式。
+- `fund-holdings collect`：daily 步驟的同一個函式，手動補抓用（手動跑時不受 daily 的請求總時限與步驟期限限制，見 [SCHEDULING](SCHEDULING.md#投信基金持股)）。不持有維護模式：daily 或本節的研究 DB 回補還在跑時不要手動跑，否則同一個 DB 會有兩個寫入者。
+- `fund-holdings reread [--fallback-raw-dir DIR] [--from YYYY-MM] [--to YYYY-MM]`：**0 個請求**，讀本 volume 與 `DIR`（另一個 volume 的 `raw`，唯讀掛）的 `raw/sitca` 寫入。每個單位（揭露 × 期 × 類型）取核對得過的最新一份查詢回應寫入；那一份只在 `DIR` 時，先照同一個相對路徑複製進本 volume（連 `.meta.json`）並建 `raw_payloads` 列，其他檔（換年月的回應、較舊或核對不過的回應）不複製。下拉沒有的類型記 `not_offered`；`first_seen_at` 取 raw 記的與 DB 已有的較早者。兩份 DB 都能跑，持有該 volume 的維護模式。
+- **manifest**：每一期一列 `ingestion_runs`（`run_type=fund_holdings`、`request_key=fund_holdings:<disclosure>:<YYYY-MM>`，`metadata_json` 記 `first_seen_at` 與九類的狀態），每一期每一類一列（`…:<類型>`：`success`／`not_offered`／`failed`，記 raw id 與計數）。一類一個 commit，中斷後重跑就是續跑。
+- **輸出**：一個 JSON。`requests`、`switches`（換年月的 POST）、`periods`、`done_before`、`units_success`、`not_offered`、`failed` 與 `failed_units`（前 20 個與原因）、`funds`／`rows`／`taiwan_rows`／`matched`／`unmatched`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`by_period`（每期每類的基金數、列數、台股列數、對不到的列數與代號，`not_offered`、`failed` 照列）、`waited_seconds`、`duration_seconds`，`records` 是寫入的列數；`collect` 另有 `new_periods`、`available_filled` 與 `out_of_time`（daily 的步驟期限到了），沒有要抓的期時 `status` 是 `no_data`。有失敗的類型時是 `partial`、exit 2。回報各期、各類型的數字以表的 SQL 為準（下面），命令輸出只當進度。
+
+**研究 DB 的回補**（估計約 810 個請求、2.5 小時，raw 約 550 MB）：
+
+```bash
+# IMG＝含 #1312 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1312-funds "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli fund-holdings backfill --from 2021-10 --to 2026-12 > /data/logs/funds.json 2> /data/logs/funds.err; echo $? > /data/logs/funds.exit'
+```
+
+**正式 DB 寫入同樣的期**（部署後由統籌執行，0 個請求；研究 volume 唯讀掛）：
+
+- **先確認研究 DB 沒有 `failed` 的單位**（下面「各期列數」第三段 SQL 回 0 列）。有的話先在研究 DB 重跑同一段 `backfill`（只重抓沒完成的類型），核對一直不過的類型在本單回報，不帶進正式 DB。
+- **按年分段**：reread 把範圍內每個單位要寫的回應讀進記憶體，峰值約是範圍內 raw 的 3.65 倍（#1320 review 實測），全範圍約 2 GB；一年約 110 MB raw、峰值約 400 MB，所以一年一段、`--memory 1g`。某一年 exit 不是 0 就停下來看輸出，不往下跑。
+- 複製進正式 volume 的只有每個單位寫入的那一份回應，少於研究 volume 的 raw 總量（約 550 MB）；開跑前看正式 volume 的可用空間。
+
+```bash
+# IMG＝正式在跑的 image（docker inspect -f '{{.Config.Image}}' stock-lab-api-1）；不在台北 21:15～23:30 起跑
+# 每一段持有正式 volume 的維護模式，期間 daily／news 記 skipped
+for Y in 2021 2022 2023 2024 2025 2026; do
+  docker run --rm --network none --memory 1g \
+    -v stock-lab_stock-data:/data -v stock-lab-research:/research:ro "$IMG" \
+    python -B -m worker.cli fund-holdings reread --fallback-raw-dir /research/raw \
+    --from "${Y}-01" --to "${Y}-12" || break
+done
+```
+
+**各期列數**（AC-2 的回報與兩份 DB 的比對用；DB 以唯讀開）：
+
+```sql
+select period, disclosure, fund_type, count(distinct fund_name) funds, count(*) rows,
+       sum(asset_kind in ('國內上市','國內上櫃','國內興櫃')) taiwan_rows,
+       sum(asset_kind in ('國內上市','國內上櫃','國內興櫃') and instrument_id is null) unmatched
+from fund_holdings group by 1, 2, 3 order by 1, 2, 3;
+-- not_offered 的類型
+select request_key from ingestion_runs where run_type = 'fund_holdings' and status = 'not_offered';
+-- 沒完成的單位（正式 DB reread 前要是 0 列）
+select request_key, status, error from ingestion_runs
+where run_type = 'fund_holdings' and request_key like 'fund_holdings:%:%:%'
+  and status not in ('success', 'not_offered');
+```
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。

@@ -416,12 +416,13 @@ def test_the_daily_writes_the_short_pool_after_the_candidate_pool(short, monkeyp
     assert result["short_pool"]["records"] == 7
     # The real step is not a recorded fake: between candidate_pool and
     # premarket_score.
-    assert steps.calls[-5:] == [
+    assert steps.calls[-6:] == [
         "candidate_pool",
         "premarket_score",
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(short)
     step = by_run[rows[0].id]["short_pool"]

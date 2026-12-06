@@ -56,6 +56,7 @@ CHILDREN = [
     "index_constituents_daily",
     "index_constituent_changes",
     "corporate_decisions",
+    "fund_holdings",
 ]
 HEAD = REVISIONS[-1]
 DDL = """CREATE TABLE instruments (
@@ -309,6 +310,7 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "index_constituents_daily",
                     "index_constituent_changes",
                     "corporate_decisions",
+                    "fund_holdings",
                 }:
                     # instrument_id may be NULL; a row of the instrument moves with it.
                     values.update(instrument_id=7, raw_payload_id=11)
