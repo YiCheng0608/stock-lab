@@ -1065,6 +1065,43 @@ class CorporateDecision(Base):
     rule_version: Mapped[str] = mapped_column(String(40))
 
 
+class ManagementChange(Base):
+    """One officer of one material-information subject that names a change (Issue #1324).
+
+    The subject rules of ``rule_version`` (``worker.management_changes``) read
+    the 主旨 of an ``events`` row (``source=mops_material_information``) and
+    give one row an officer it names with a change word (總經理, 執行長, 財務主管,
+    會計主管, 財會主管, 發言人, 代理發言人, 稽核主管, 研發主管, 董事長).  ``title``
+    is the 主旨 as the event keeps it (without the same-day disambiguation
+    suffix); ``change_hint`` is the subject's own 辭任／辭職／請辭／解任／退休／新任
+    words, NULL when it has none; ``amendment`` marks a subject with 補充, 更正 or
+    簡歷.  ``announced_date`` is the event's 發言日期 and ``announced_time`` its
+    發言時間 (NULL when the event has none).  Only the research database is
+    written; the production one has the empty table.  A signal day T uses only
+    announcements made before T (``announced_date`` < T).
+    """
+
+    __tablename__ = "management_changes"
+    __table_args__ = (
+        UniqueConstraint("event_id", "role", name="uq_management_changes"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # Looked up through uq_management_changes (event_id first).
+    event_id: Mapped[int] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    announced_date: Mapped[date] = mapped_column(Date, index=True)
+    # HH:MM:SS, Taipei.
+    announced_time: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    role: Mapped[str] = mapped_column(String(20), index=True)
+    change_hint: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    amendment: Mapped[bool] = mapped_column(Boolean)
+    title: Mapped[str] = mapped_column(Text)
+    rule_version: Mapped[str] = mapped_column(String(40))
+
+
 class FundHolding(Base):
     """One holding of a domestic fund in SITCA's 基金投資明細 (Issue #1312).
 

@@ -719,10 +719,18 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 經理人異動
 
-研究 DB 沒有經理人的到任與離職（[策略證據](spec/evidence.md)第三十一輪的「研究 DB 沒有的」）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後決定**從研究 DB 已存的 `events` 主旨分類**，只寫研究 DB；0 個請求，不是新來源，也不是新端點（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。正式 DB 的 `events` 已經每天收主旨，不另抓。回補單由統籌排進 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314)，規則與跑法到時補在本節。
+研究 DB 沒有經理人的到任與離職（[策略證據](spec/evidence.md)第三十一輪的「研究 DB 沒有的」）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後決定**從研究 DB 已存的 `events` 主旨分類**，只寫研究 DB；0 個請求，不是新來源，也不是新端點（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。正式 DB 的 `events` 已經每天收主旨，不另抓。分類結果寫進研究 DB 的 `management_changes`（[#1324](https://github.com/YiCheng0608/stock-lab/issues/1324)，0060；正式 DB 只有空表），命令、覆蓋與輸出見 [RESEARCH_DB](ops/RESEARCH_DB.md#經理人異動1324)。
 
 - **來源**：[重大訊息日期查詢](#重大訊息日期查詢)的主旨與發言時間（`t05st02`）；#1277 之後研究 DB 的 `events` 含下市股。
 - **試算**（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，規則不是定稿）：主旨裡職稱（總經理、執行長、財務主管、會計主管、發言人、代理發言人、稽核主管、研發主管、董事長）之後出現異動字詞；「代子公司」不算，「補充、更正、簡歷」另計。本公司的公告 2010 年 1,452 則（705 家，其中之後下市 89 家）、2016 年 1,683 則（753 家，71 家）、2023 年 1,836 則（904 家，19 家）。
+- **規則 `management_change_v1`**（[#1324](https://github.com/YiCheng0608/stock-lab/issues/1324) 範圍第 1 點，寫死在 [`worker.management_changes`](../backend/worker/management_changes.py)；要改就換版本號，以 `--reapply` 重寫）：
+  - **範圍**：`events` 的 `source=mops_material_information`、`event_type=material_information`，發言日期 2004-02-01 起。主旨用 `events.title` 去掉 #204 的同日後綴（「（發言時間 HH:MM:SS）」）。
+  - **職稱**：總經理、執行長、財務主管、會計主管、財會主管、發言人、代理發言人、稽核主管、研發主管、董事長。長的先比：「代理發言人」不另算「發言人」，「副總經理」不算「總經理」，「副董事長」不算「董事長」（這三條是 #1319 試算之後加的）。
+  - **異動字詞**：主旨去掉空白後，職稱之後隔 0～12 字出現「異動、變動、變更、辭任、辭職、解任、新任、退休、請辭」之一才算（「新任總經理」這種字詞在職稱前的不算）。
+  - **一則多職稱**：一則公告一個職稱一列；同一職稱寫兩次只算一列。
+  - **子公司**：主旨有「子公司」的不寫入，只計數（`subsidiary`）。只排字面「代子公司」會把「代重要子公司…」「代本公司之子公司…」當成本公司（2010／2016／2023 年 69／198／195 則），#1319 試算也是以「子公司」排除（[#1324 決定](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7456701049)）。代價是「本公司及轉投資子公司…」這種本公司與子公司一起寫的主旨也排掉；被排除的主旨裡有「本公司」的另計（`subsidiary_with_own`）。
+  - **補充、更正、簡歷**：主旨有這三個詞之一的照寫，`amendment` 標 true。
+  - **`change_hint`**：主旨有「辭任、辭職、請辭、解任、退休、新任」的照主旨裡的順序記下（多個以「、」連接），沒有就留空，不猜。
 - **可得時點**：用發言日期＋發言時間。2023 年不含代子公司的 1,898 則中 1,873 則在 13:30 以後；照[股利與減資的董事會決議](#股利與減資的董事會決議)的規則，訊號日 T 只用發言日期 < T 的公告。
 - **限制**：
   - 主旨沒有新任與舊任者、異動原因、生效日；只有少數主旨寫「辭任」「退休」「新任」。

@@ -1118,6 +1118,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0059_capital_reduction_terms', CURRENT_TIMESTAMP)"
         )
     )
+    # 0060 only adds management_changes (#1324), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0060_management_changes', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
