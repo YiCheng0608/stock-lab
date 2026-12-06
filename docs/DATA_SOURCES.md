@@ -1,4 +1,4 @@
-<!-- owns: 來源選用原則、資料庫政策、官方來源、各來源最早可得、整包的資產負債表與現金流量表、標的狀態同步、官方來源限制、新聞來源清單、盤中報價來源、法人口徑、籌碼來源欄位、融資標的清單、成交金額可得狀態、成交量整數規則、官方成交筆數、TAIEX 交易日基準、回補目標與確定休市日、大盤概況欄位、大盤概況 API 契約、指數日 K、台指期、美股指數、美股指數 API 契約、交易日曆、TPEx 停復牌規則、減資停止買賣、公司行動欄位、股價淨值比與發行股數、外資持股、借券賣出與當沖、季報的實際上傳時間、注意股票與處置股票、內部人持股設質與轉讓申報、股利與減資的董事會決議、富櫃50 成分股、臺灣50與中型100 成分股調整、投信基金持股、FinMind 補缺口規則 -->
+<!-- owns: 來源選用原則、資料庫政策、官方來源、各來源最早可得、整包的資產負債表與現金流量表、標的狀態同步、官方來源限制、新聞來源清單、盤中報價來源、法人口徑、籌碼來源欄位、融資標的清單、成交金額可得狀態、成交量整數規則、官方成交筆數、TAIEX 交易日基準、回補目標與確定休市日、大盤概況欄位、大盤概況 API 契約、指數日 K、台指期、美股指數、美股指數 API 契約、交易日曆、TPEx 停復牌規則、減資停止買賣、公司行動欄位、股價淨值比與發行股數、外資持股、借券賣出與當沖、季報的實際上傳時間、注意股票與處置股票、內部人持股設質與轉讓申報、股利與減資的董事會決議、富櫃50 成分股、臺灣50與中型100 成分股調整、投信基金持股、減資條件、經理人異動、評估過暫不收的來源、評估過沒有免費來源的資料、FinMind 補缺口規則 -->
 # 資料來源與限制
 
 本文記錄資料來源、保存規則與已知限制；能力狀態以 [CAPABILITIES](CAPABILITIES.md) 為準。
@@ -96,7 +96,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 各來源最早可得
 
-2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
+2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。減資條件 1 列是 2026-12-06 的實測（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，`TWTAVUDetail` 11 個請求，同 host 間隔 3.6 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
 
 | 資料 | 端點 | 最早可得 | 更早時的回應 | 回補路徑怎麼處理更早的日子 |
 | --- | --- | --- | --- | --- |
@@ -111,6 +111,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 上櫃融資融券 | `margin/balance` | 不晚於 2007-01-02 | — | 照常請求 |
 | 上櫃除權息 | `exDailyQ` | 2007-12（2004-02～04、2006-04、2007-04、07、10、11 實測都是空表，#821） | 空表 | 照常逐月請求；空月份不寫。上櫃日線 2007-04-23～2007-11-30 因此沒有除權息事件（研究 DB 的限制） |
 | 上櫃減資停止買賣 | `revivt` | 2013 年 | 2012 年整年空表 | `trading-halts` 的起日夾到 2013-01-01 |
+| 上市減資條件（每仟股換發新股、每股退還） | `TWTAVUDetail`（參數取 `TWTAUU` 的「詳細資料」） | 同 `TWTAUU`：2011-01（抽 2011、2016、2023 年 10 列，含 4 檔下市股，都查得到） | — | 回補單還沒做（[減資條件](#減資條件)）；上櫃的換發股數與每股退還已在 `revivt` 的「詳細資料」裡，0 個請求 |
 | 櫃買指數日 K | `inx`＋`tradingIndex` | 不晚於 2007-01 | — | 同加權指數 |
 | TPEx 停復牌 | OpenAPI `tpex_spendi_history` | 只有今年（2026-11-14 查到 365 列，暫停日 1150109～1151113） | — | 不能回補 |
 | 休市表 | 網站 `holidaySchedule` | 2021 年 | `total 0`（2020） | 2020 年以前的申報期限只順延週末 |
@@ -630,6 +631,19 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
   - 跟[官方無成交日](#官方無成交日)一樣只用來說明原因：指標、策略、追蹤與「20／60 日基準還缺幾日」照舊只數 bar（[#582 決定](https://github.com/YiCheng0608/stock-lab/issues/582#issuecomment-6748789255)）。恢復日起照常交易，區間不向後延長，恢復後的缺日照舊判斷。
 - **限制**：只涵蓋減資；面額變更、合併、分割、終止上市等其他原因的停止買賣仍是「官方行情表未列此股」。TWSE 回應裡尚未算出參考價的列（例如 1808 潤隆的價格欄為 `-`）照樣寫區間。
 
+### 減資條件
+
+研究 DB 的 `trading_halts` 只有減資停止買賣的期間與原因，沒有減資比例與每股退還金額，減資的大小分不出來（[策略證據](spec/evidence.md)第三十三輪 AR2、第三十五輪 AV1 的限制）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後選定下面兩個來源，**只回補進研究 DB**；migration 兩邊同一份 schema，正式 DB 只建空表，正式 collect 先不抓明細（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。都是現有來源，不算新來源。回補單由統籌排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314)，跑法到時補在本節與 [RESEARCH_DB](ops/RESEARCH_DB.md)。
+
+- **上市**：`GET https://www.twse.com.tw/rwd/zh/reducation/TWTAVUDetail?STK_NO=<代號>&FILE_DATE=<YYYYMMDD>&response=json`，參數就是 `TWTAUU` 每列的「詳細資料」（`<代號>  ,<YYYYMMDD>`，已存在 `trading_halts.details_json`）。
+  - 欄位：股票代號、股票名稱、停止買賣日期、每壹仟股換發新股票、每股退還股款、原股每股配發現金股利、減資並（有償）現金增資股數、每股認購金額、公開承銷／員工認購／原股東認購股數、按股東持股比例每千股認購。
+  - 一次停止買賣 1 個請求（約 490 bytes）；全歷史約 400 個請求，同 host 間隔 3.5 秒約 25 分鐘。`TWTAUUDetail` 是 404。
+- **上櫃**：`revivt` 的「詳細資料」HTML 已有每壹仟股換發新股票、每股退還股款與現金增資欄，研究 DB 300 列都有值，0 個請求。
+- **核對**（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)）：參考價＝（停止買賣前收盤 − 息值 − 每股退還）× 1000 ÷ 換發股數（`TWTAUU` 的 `formula`），上市抽的 10 列、上櫃 300 列都和官方參考價相差在 0.01 以內。彌補虧損的減資每股退還是 0；上櫃現金減資 89 列中 87 列照面額退還（每股退還＝10 ×（1 − 換發股數／1000））。有除息併辦的列（例如 2016-10 的 2612），所以上市不從兩個價格反推比例，直接抓明細。
+- **可得時點**：`TWTAUU`／`revivt` 在停止買賣開始前就列出，比例在董事會決議時決定，但研究 DB 沒有決議全文。研究用保守的 `halt_start`（停止買賣第一天）起才知道比例。
+- **存法**（回補單照這個開）：新表，一個停止買賣一列，與 `trading_halts` 一對一；存換發股數、每股退還、現金股利與現增欄、`source`（`twse_twtavudetail`／`tpex_revivt`）、raw id。查不到或 NA 的留空。
+- **限制**：同[減資停止買賣](#減資停止買賣)：上市 2011 年、上櫃 2013 年以前沒有。
+
 ### 公司行動欄位
 
 TPEx：
@@ -702,6 +716,18 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **與快照同一則**：同一標的、同日、同型別，發言時間相同、主旨相同（不計 #204 的「（發言時間 HH:MM:SS）」後綴）就是同一則。快照寫的列有說明全文時，日期清單不覆寫它；標題相同但發言時間不同時另存一列，標題加發言時間。
 - **寫入時機**：daily 與 catchup 的 collect、回補（`OfficialMarketDataAdapter`）都查目標日；另可用 `events backfill` 只回補事件（[CLI](ops/CLI.md#現有-worker-cli)）。`mops_events` 資料品質列在已核實時為 `complete`，之後的失敗不把它降回 `partial`；跨 run 讀覆蓋時，同一日以較強的證據為準（已核實／空日 > partial > 快照的 unsupported，同級取較新的 run）。
 - **研究 DB 的對標的**（`events reread`，[#1277](https://github.com/YiCheng0608/stock-lab/issues/1277)，跑法見 [RESEARCH_DB](ops/RESEARCH_DB.md#下市與轉板股的重大訊息重讀1277)）：正式 DB 照上面只收 `sii`／`otc`、以「今天的市場別＋代號」找標的。研究 DB 另外重讀已存的清單，**不看 `marketKind`**，以「代號＋發言日期落在標的第一根到最後一根日線之間、不分交易所」對標的：下市股的 `pub` 列對到下市標的，轉板公司轉板前的列對到舊交易所的標的（新交易所標的上已有的那一列保留，同一則公告兩個標的各一列），collect 沒寫的 `sii`／`otc` 列補上。不放寬天數；日線範圍外、`rotc`（研究 DB 沒有興櫃標的）、兩個標的都在範圍內，以及[日線排除清單](ops/RESEARCH_DB.md#研究工具的日線排除清單)的 `code_reuse` 範圍都不寫，只計數。
+
+### 經理人異動
+
+研究 DB 沒有經理人的到任與離職（[策略證據](spec/evidence.md)第三十一輪的「研究 DB 沒有的」）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後決定**從研究 DB 已存的 `events` 主旨分類**，只寫研究 DB；0 個請求，不是新來源，也不是新端點（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。正式 DB 的 `events` 已經每天收主旨，不另抓。回補單由統籌排進 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314)，規則與跑法到時補在本節。
+
+- **來源**：[重大訊息日期查詢](#重大訊息日期查詢)的主旨與發言時間（`t05st02`）；#1277 之後研究 DB 的 `events` 含下市股。
+- **試算**（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，規則不是定稿）：主旨裡職稱（總經理、執行長、財務主管、會計主管、發言人、代理發言人、稽核主管、研發主管、董事長）之後出現異動字詞；「代子公司」不算，「補充、更正、簡歷」另計。本公司的公告 2010 年 1,452 則（705 家，其中之後下市 89 家）、2016 年 1,683 則（753 家，71 家）、2023 年 1,836 則（904 家，19 家）。
+- **可得時點**：用發言日期＋發言時間。2023 年不含代子公司的 1,898 則中 1,873 則在 13:30 以後；照[股利與減資的董事會決議](#股利與減資的董事會決議)的規則，訊號日 T 只用發言日期 < T 的公告。
+- **限制**：
+  - 主旨沒有新任與舊任者、異動原因、生效日；只有少數主旨寫「辭任」「退休」「新任」。
+  - 明細要逐則查 MOPS `t05st01`（2004～2026 年約 4 萬個請求），而且不繼續公開發行的公司查不到（[#1270 回報](https://github.com/YiCheng0608/stock-lab/issues/1270#issuecomment-7430706606)），不抓。
+  - 沒有找到 MOPS 的經理人異動彙總查詢；內部人月報（`siis IRB110`）只有經理人合計持股、沒有名單。
 
 ### 季度財報回補
 
@@ -1388,6 +1414,29 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 - `available_date`：M 月的資料以 M+1 月最後一個交易日收盤後為可得日（`next_month_last_session_v1`）。DB 有 M+1 月以後的日線時，取 M+1 月最後一根日線的日期；否則照官方休市表（[交易日曆](#交易日曆)）取 M+1 月最後一個不休市的週一到週五；兩者都判斷不了（該年休市表還沒公布、或有 `unknown` 列）時留空，之後的 `collect` 補上。研究工具用 `available_date` < T。
 - `first_seen_at`：每一期第一次在網站下拉看到的時間，記在該期的 manifest 與每一列，之後只會往前、不會往後。daily 每個交易日看一次下拉，所以正式 DB 的新期記到的是實際上架後的第一個交易日晚上（精度到交易日）；`backfill` 抓的歷史期記的是回補當天，只當證據，不是上架時間。累積幾期後再決定可得日能不能縮短（[#1308 決定](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7446142440)第 4 項）。
+
+### 評估過暫不收的來源
+
+[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 實測過、決定暫不收的來源（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)、[決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、3、4 項）。要用時另開單，不用重查來源。
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| ETF 規模與申贖（月） | SITCA「基金資料彙總表-明細（月）」`POST https://www.sitca.org.tw/ROC/Industry/IN2201.aspx?pid=IN2221_01`（`ddlQ_YM`＝`YYYYMM`、`rdo1`＝`rbType`、`ddlQ_CLASS`＝`0` 全部類型） | 下拉 2000-07 起；ETF 最早一筆 2003-07（0050）。含已清算的 ETF | 2003-06～最新約 563 個請求、約 1 小時；HTML 約 1 GB | 多半只能擇時（[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的指數條件結論是不做）；逐檔股票的需求要成分權重，沒有歷史。開單時再問使用者 SITCA 的同意是否擴及這份 |
+| ETF 已發行單位數與每日差異（日） | TWSE `GET https://mis.twse.com.tw/stock/data/all_etf.txt` | **只有當天**，沒有日期參數、沒有歷史；要有就得每天存 | 每天 1 個請求（上市櫃 372 檔，D 日 17:10 前更新完） | 要動正式 daily，現在也沒有用到它的假設；月資料（上一列）可回到 2003-07 |
+| 上市股的歷史產業分類 | TWSE 公告查詢 `GET https://www.twse.com.tw/rwd/zh/announcement/announcement?startDate=&endDate=&keyword=產業類別&response=json`、明細 `announcement_detail?id=`、附件 PDF（列原產業別） | 查詢下限 2016 年；年度調整公告 2017-05 起（約 97 家次） | 約 24 個請求 | 2016 年以前查無，家次少；上市股仍用[官方產業的逐月成員表](ops/RESEARCH_DB.md#官方產業的逐月成員表)的回溯分類 |
+| 2024-10 以後的產業分類 | 同[官方產業的逐月成員表](ops/RESEARCH_DB.md#官方產業的逐月成員表)（`MI_INDEX?type=`、TPEx 舊版分產業行情） | 現在（2026-11-27 的 `type=01` 仍有列） | 2024-10～2026-11 約 1,700 個請求、約 75 分鐘 | 等下一個要用產業分類的研究單一起做 |
+
+- SITCA 表單的坑同[投信基金持股](#投信基金持股)：換類型後第一個 POST 回全部類型，要再送一次。類型代號會變（2003 年是數字、2010～2016 年 `AH1`／`AH2`、之後 `AH11`～`AH26`、主動式 `AL*`），要用基金統編加名稱認 ETF；申購、買回是金額不是單位數。可得日照 #1308 的保守規則，M 月以 M+1 月最後一個交易日收盤後為準。
+- SITCA「基金淨值（日）」`IN2106` 只有淨值、沒有單位數，只能查近五年；TWSE ETF e添富的淨值與折溢價只給近 3 年、月規模只給 12 個月。
+
+### 評估過沒有免費來源的資料
+
+[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
+
+- **細產業（上中下游）**：TPEx「產業價值鏈資訊平台」是 TPEx 網站，條款第五條禁止非同意方式的自動下載（[官方來源共同限制](#官方來源共同限制)），沒有送請求、也沒查證有沒有歷史；data.gov.tw 搜「產業價值鏈」0 筆；TWSE、TPEx OpenAPI 沒有；FinMind `TaiwanStockInfo` 只有官方產業別的現行一份；Goodinfo 擋自動存取，CMoney 付費。
+- **費用分項（廣告費、資本化的開發支出）**：MOPS 季度 XBRL 整包（含下市股）掃元素名稱，2013Q4、2018Q4、2023Q4 的報表檔各 2,024／2,449／2,663 份，廣告費只有 43／41／23 份有標記，資本化的開發支出沒有專門元素（`IntangibleAssetsUnderDevelopment` 14／15／3 份）。附註全文只在財報 PDF，不是結構化資料。
+- **ETF 成分權重與申購買回清單（PCF）的歷史**：TWSE 文件說 PCF 在基金資訊觀測站與各發行投信網站；TWSE、TPEx、SITCA、data.gov.tw 都沒有歷史，基金資訊觀測站（`announce.fundclear.com.tw`）2026-12-06 DNS 查無主機，各發行投信（約 20 家，網站與條款各自不同）沒有實測。
+- **經理人異動的明細**（新舊任者、原因、生效日）：見[經理人異動](#經理人異動)。
 
 ## FinMind 補缺口規則
 

@@ -44,6 +44,18 @@ are listed, not judged.  The verdict is
 verdict.  What follows a verdict is the kind's (``KIND_NOTES``): only a
 strategy in the product is proposed for delisting on ``輸給基準``.
 
+The eighth object is a combination, C1 (#1316, 決定 7451814057): H2, X4, F2,
+P2 and A1 in equal weights, kind ``前瞻觀察（組合）``, from 2026-12-07.  Its
+row's source is this tool (``COMBOS``, its own ``definitions_sha256`` over
+the rule and the five components' frozen entries, read from ``WATCHES``);
+each component runs as its own row does (its engine, its own ``since``, the
+combination's cutoff) and the combination is ``combine``: each session from
+the start, the weighted mean of the components' daily returns, a component
+before its own first buy at 0 on both sides (cash), the benchmark the same
+mean of the components' population returns.  It is judged as the others,
+and lists the components' pairwise excess correlations, drawdowns and
+longest days under water.
+
 A next object registers its entry in ``WATCHES`` (its source tool, code,
 definition hash, since and kind), adds an engine to ``ENGINES`` if its tool's
 rule is not one of them, and gets a golden test; the command and the report
@@ -54,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import statistics
 import sys
@@ -83,6 +96,7 @@ WARMUP_CALENDAR_DAYS = er.WARMUP_CALENDAR_DAYS
 WATCH = "前瞻觀察"
 PRODUCT = "已進產品"
 PASSED = "通過驗證"  # #875 決定 7044311598: passed, the user not yet decided
+COMBO = "前瞻觀察（組合）"  # #1316 決定 7451814057
 KIND_NOTES = {
     WATCH: "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
     "不改成「通過」；放上頁面另由使用者決定",
@@ -90,6 +104,8 @@ KIND_NOTES = {
     "其餘判定只列出",
     PASSED: "通過驗證、待使用者決定進不進產品的策略：只當紀錄，不判下架；判到「輸給基準」時由統籌"
     "在 #1 的進產品提案補一則（是事實，不是下架提案），其餘判定只記錄",
+    COMBO: "組合的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
+    "要不要進產品由使用者決定，不在 #1 提案",
 }
 
 # The frozen entries (#868).  ``definitions_sha256`` is the source tool's at the
@@ -221,7 +237,52 @@ WATCHES: dict[str, dict[str, Any]] = {
             "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7114503228"
         ),
     },
+    # H2, X4, F2, P2 and A1 in equal weights (#1316, registered by 決定
+    # 7451814057 on 2026-12-06 before any of its numbers was run): from the
+    # first session after that day.  Its definition is ``COMBOS["C1"]`` with
+    # the five components' entries above, hashed by ``combo_sha256``.
+    "C1": {
+        "kind": COMBO,
+        "source": "forward_watch",
+        "source_version": 1,
+        "code": "C1",
+        "definitions_sha256": (
+            "e0597e28bf5566d571776e0b70c3a0ad67d3feadb5c25455532649ca4e118291"
+        ),
+        "since": date(2026, 12, 7),
+        "min_days": MIN_DAYS,
+        "registered": (
+            "https://github.com/YiCheng0608/stock-lab/issues/1316#issuecomment-7451814057"
+        ),
+    },
 }
+COMBO_SOURCE = "forward_watch"
+# The combinations' rules (#1316 決定 7451814057); a component's own
+# definition, hash, engine and start are its ``WATCHES`` row's
+COMBOS: dict[str, dict[str, Any]] = {
+    "C1": {
+        "label": "H2、X4、F2、P2、A1 等權（各 1/5）",
+        "components": ("H2", "X4", "F2", "P2", "A1"),
+        "weight": "equal: 1/5 each, back to equal weights every session, no cost",
+        "idle": (
+            "before its own first buy a component is cash: 0 on both sides "
+            "(the combination and its benchmark)"
+        ),
+        "returns": (
+            "each component's daily return of its own simulate equity, its own "
+            "row's costs, its own engine and since, the combination's cutoff"
+        ),
+        "benchmark": "the same weights and idle rule over the components' populations",
+        "judge": "forward_judge on the excess over the benchmark, min_days 60",
+        "listed": (
+            "taiex excess; pairwise correlations of the components' daily "
+            "excess on the sessions both hold; max drawdown and longest days "
+            "under water of the combination and each component"
+        ),
+    }
+}
+# A component's ``WATCHES`` fields in the combination's definition (its hash)
+COMPONENT_FIELDS = ("source", "source_version", "code", "definitions_sha256", "since")
 SOURCES = {
     "explore_research": er,
     "round10_research": r10,
@@ -244,13 +305,57 @@ def definition(name: str) -> dict[str, Any]:
     """The object's definition as its source tool holds it."""
 
     entry = WATCHES[name]
+    if entry["source"] == COMBO_SOURCE:
+        return combo_definition(entry["code"])
     return SOURCES[entry["source"]].HYPOTHESES[entry["code"]]
+
+
+def combo_definition(code: str) -> dict[str, Any]:
+    """The combination's rule with its components' frozen entries (read from
+    ``WATCHES``, not copied)."""
+
+    spec = COMBOS[code]
+    return {
+        **spec,
+        "components": [
+            {"key": key, **{field: WATCHES[key][field] for field in COMPONENT_FIELDS}}
+            for key in spec["components"]
+        ],
+    }
+
+
+def combo_sha256(code: str) -> str:
+    text = json.dumps(
+        combo_definition(code), ensure_ascii=False, sort_keys=True, default=str
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _combo_problems(name: str) -> list[str]:
+    """The combination's own hash and version, then each component's."""
+
+    entry = WATCHES[name]
+    problems = []
+    if VERSION != entry["source_version"]:
+        problems.append(
+            f"forward_watch is version {VERSION}, "
+            f"{name} was registered by version {entry['source_version']}"
+        )
+    if combo_sha256(entry["code"]) != entry["definitions_sha256"]:
+        problems.append(
+            f"{name}'s combination definitions_sha256 is not the one it was registered by"
+        )
+    for key in COMBOS[entry["code"]]["components"]:
+        problems += [f"{name}'s component {key}: {p}" for p in source_problems(key)]
+    return problems
 
 
 def source_problems(name: str) -> list[str]:
     """Refuse when the source tool is no longer the one that judged the object."""
 
     entry = WATCHES[name]
+    if entry["source"] == COMBO_SOURCE:
+        return _combo_problems(name)
     source = SOURCES[entry["source"]]
     problems = []
     if source.VERSION != entry["source_version"]:
@@ -531,6 +636,433 @@ COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
 REFERENCE = "reference"
 
 
+# --- the combinations (#1316) ------------------------------------------------------
+
+
+def component_series(run: dict[str, Any]) -> dict[str, Any]:
+    """What a combination reads of a component's run (its own row's engine):
+    by session, its daily returns, its population's, both invested shares
+    and turnovers, and the session of its first buy (None: none yet)."""
+
+    dates = run["dates"]
+    mine, population = run["returns"]
+    bought = [p.bought for p in run["positions"]]
+    sessions = run["panel"].sessions
+    return {
+        "dates": list(dates),
+        "returns": dict(zip(dates, mine)),
+        "population": dict(zip(dates, population)),
+        "invested": (
+            dict(zip(dates, run["invested"][0])),
+            dict(zip(dates, run["invested"][1])),
+        ),
+        "turnover": (
+            dict(zip(dates, run["turnover"][0])),
+            dict(zip(dates, run["turnover"][1])),
+        ),
+        "first_buy": sessions[min(bought)] if bought else None,
+    }
+
+
+def combine(
+    dates: list[date], components: dict[str, dict[str, Any]], weights: dict[str, float]
+) -> dict[str, Any]:
+    """The combination on ``dates`` (#1316 決定 7451814057 第 2、3 點): each
+    session the weighted sum of the components' daily returns, back to the
+    weights every session; a component before its own first buy (or without
+    a return that session) holds cash, 0 on both sides; the benchmark is the
+    same sum of the components' population returns."""
+
+    out: dict[str, Any] = {
+        "returns": [],
+        "benchmark": [],
+        "invested": ([], []),
+        "turnover": ([], []),
+        "held": {key: [] for key in components},
+        "parts": {key: ([], []) for key in components},
+    }
+    for day in dates:
+        mine = other = held_mine = held_other = turned_mine = turned_other = 0.0
+        for key, series in components.items():
+            first = series["first_buy"]
+            held = first is not None and day >= first and day in series["returns"]
+            weight = weights[key]
+            r = series["returns"][day] if held else 0.0
+            b = series["population"][day] if held else 0.0
+            out["held"][key].append(held)
+            out["parts"][key][0].append(r)
+            out["parts"][key][1].append(b)
+            mine += weight * r
+            other += weight * b
+            if held:
+                held_mine += weight * series["invested"][0][day]
+                held_other += weight * series["invested"][1][day]
+                turned_mine += weight * series["turnover"][0][day]
+                turned_other += weight * series["turnover"][1][day]
+        out["returns"].append(mine)
+        out["benchmark"].append(other)
+        out["invested"][0].append(held_mine)
+        out["invested"][1].append(held_other)
+        out["turnover"][0].append(turned_mine)
+        out["turnover"][1].append(turned_other)
+    return out
+
+
+def underwater_days(returns: list[float]) -> int | None:
+    """The longest run of sessions closing below the curve's previous peak."""
+
+    if not returns:
+        return None
+    level = peak = 1.0
+    longest = current = 0
+    for value in returns:
+        level *= 1.0 + value
+        if level < peak:
+            current += 1
+            longest = max(longest, current)
+        else:
+            peak, current = level, 0
+    return longest
+
+
+def correlation(xs: list[float], ys: list[float]) -> float | None:
+    if len(xs) < 2:
+        return None
+    try:
+        return statistics.correlation(xs, ys)
+    except statistics.StatisticsError:  # a constant series
+        return None
+
+
+def combo_listed(combined: dict[str, Any], keys: list[str]) -> dict[str, Any]:
+    """決定 第 6 點, listed only: each component on the sessions it holds
+    (its excess, drawdown, days under water) and every pair's correlation of
+    daily excess on the sessions both hold."""
+
+    excess = {}
+    parts = {}
+    for key in keys:
+        held = combined["held"][key]
+        mine, other = combined["parts"][key]
+        returns = [r for r, h in zip(mine, held) if h]
+        excess[key] = [r - b for r, b, h in zip(mine, other, held) if h]
+        parts[key] = {
+            "held_days": len(returns),
+            "excess": pr.excess_metrics(excess[key]),
+            "max_drawdown": pr.max_drawdown(returns),
+            "underwater_days": underwater_days(returns),
+        }
+    pairs = []
+    for at, a in enumerate(keys):
+        for b in keys[at + 1 :]:
+            both = [
+                (ra - pa, rb - pb)
+                for ra, pa, ha, rb, pb, hb in zip(
+                    *combined["parts"][a],
+                    combined["held"][a],
+                    *combined["parts"][b],
+                    combined["held"][b],
+                )
+                if ha and hb
+            ]
+            pairs.append(
+                {
+                    "a": a,
+                    "b": b,
+                    "days": len(both),
+                    "correlation": correlation(
+                        [x for x, _ in both], [y for _, y in both]
+                    ),
+                }
+            )
+    return {"parts": parts, "pairs": pairs}
+
+
+def run_combo(
+    db: Path,
+    name: str,
+    out: Path,
+    start: date,
+    cutoff: date | None,
+    command: str,
+    started: float,
+) -> dict[str, Any]:
+    """A combination forward: each component's own row run (its engine, its
+    ``since``, this cutoff), one after the other, kept only as
+    ``component_series``; then ``combine`` on the sessions from ``start``."""
+
+    entry = WATCHES[name]
+    spec = COMBOS[entry["code"]]
+    keys = list(spec["components"])
+    weights = {key: 1.0 / len(keys) for key in keys}
+    components: dict[str, dict[str, Any]] = {}
+    panel, last = None, None
+    for key in keys:
+        own = WATCHES[key]
+        run = ENGINES[own["source"]](db, own, own["since"], cutoff, out)
+        components[key] = component_series(run)
+        if panel is None:
+            panel, last = run["panel"], run["cutoff"]
+        del run
+    sessions = panel.sessions if panel is not None else []
+    end = date.fromisoformat(last) if last else None
+    dates = [day for day in sessions if end is not None and start <= day <= end]
+    combined = combine(dates, components, weights)
+    if dates:
+        position = {day: index for index, day in enumerate(sessions)}
+        taiex = er._taiex(panel, position[dates[0]], position[dates[-1]])
+    else:
+        taiex = []
+    mine, other = combined["returns"], combined["benchmark"]
+    excess = {
+        TAIEX: pr.excess_metrics([a - b for a, b in zip(mine, taiex) if b is not None]),
+        POPULATION: pr.excess_metrics([a - b for a, b in zip(mine, other)]),
+    }
+    code = display(name)
+    curves = {
+        TAIEX: pr.curve_metrics([v for v in taiex if v is not None], [1.0], [0.0]),
+        code: pr.curve_metrics(mine, combined["invested"][0], combined["turnover"][0]),
+        POPULATION: pr.curve_metrics(
+            other, combined["invested"][1], combined["turnover"][1]
+        ),
+    }
+    curves[code]["underwater_days"] = underwater_days(mine)
+    curves[POPULATION]["underwater_days"] = underwater_days(other)
+    listed = combo_listed(combined, keys)
+    result = {
+        "version": VERSION,
+        "design": DESIGN,
+        "watch": name,
+        "kind": entry["kind"],
+        "note": KIND_NOTES[entry["kind"]],
+        "entry": entry,
+        "definition": combo_definition(entry["code"]),
+        "command": command,
+        "tool_commit": er.tool_commit(),
+        "copy": pr.copy_facts(db),
+        "rule": {
+            "slippage_bps": pr.SLIPPAGE * 10_000,
+            "fee": pr.FEE,
+            "tax": pr.TAX,
+            "min_t": pr.MIN_T,
+        },
+        "since": start.isoformat(),
+        "cutoff": last,
+        "first_signal": None,  # no list of its own: its components' are theirs
+        "first_session": dates[0].isoformat() if dates else None,
+        "last_session": dates[-1].isoformat() if dates else None,
+        "signal_days": len(dates),
+        "days": len(dates),
+        "min_days": entry["min_days"],
+        "verdict": pr.forward_judge(excess[POPULATION], entry["min_days"]),
+        "excess": excess,
+        "absolute": {
+            "days": len(mine),
+            "mean": statistics.fmean(mine) if mine else None,
+        },
+        "curves": curves,
+        "weights": weights,
+        "components": {
+            key: {
+                **{field: WATCHES[key][field] for field in COMPONENT_FIELDS},
+                "kind": WATCHES[key]["kind"],
+                "weight": weights[key],
+                "first_buy": (
+                    components[key]["first_buy"].isoformat()
+                    if components[key]["first_buy"]
+                    else None
+                ),
+                **listed["parts"][key],
+            }
+            for key in keys
+        },
+        "pairs": listed["pairs"],
+    }
+    result["elapsed_seconds"] = time.monotonic() - started
+    result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
+    write_combo_outputs(out, result, dates, combined, panel)
+    return {
+        "out": str(out.resolve()),
+        "watch": name,
+        "days": result["days"],
+        "min_days": result["min_days"],
+        "verdict": result["verdict"],
+        "elapsed_seconds": round(result["elapsed_seconds"], 1),
+    }
+
+
+def combo_markdown(result: dict[str, Any]) -> str:
+    name, entry, spec = display(result["watch"]), result["entry"], result["definition"]
+    days, threshold = result["days"], result["min_days"]
+    e, a = result["excess"], result["absolute"]
+    if not days:
+        verdict = (
+            f"**樣本不足（起日後還沒有交易日）**：累積 0／{threshold} 日，"
+            f"數字不是判定，滿 {threshold} 日才判定"
+        )
+    elif result["verdict"] == "樣本不足":
+        verdict = (
+            f"**樣本不足（累積 {days}／{threshold} 日）**：數字不是判定，滿 {threshold} 日"
+            "才判定"
+        )
+    else:
+        verdict = f"**{result['verdict']}**（累積 {days} 日，`forward_judge`）"
+    parts = result["components"]
+    members = "、".join(
+        f"{key}（{c['source']} 第 {c['source_version']} 版的 {c['code']}，{c['kind']}，"
+        f"起日 {c['since']}）"
+        for key, c in parts.items()
+    )
+    share = lib.num(1.0 / len(parts), 2) if parts else "—"
+    lines = [
+        f"# {name} {entry['kind']}的前瞻紀錄（forward_watch 第 {result['version']} 版，"
+        f"#{result['design']}）",
+        "",
+        f"- 對加權指數超額（只列出）：日均 {_pct(e[TAIEX]['mean'], 3)}，t {_t(e[TAIEX]['t'])}，"
+        f"{e[TAIEX]['days']} 日",
+        f"- 對母體超額：日均 {_pct(e[POPULATION]['mean'], 3)}，t {_t(e[POPULATION]['t'])}，"
+        f"累積 {days} 日",
+        f"- 判定：{verdict}；{result['note']}",
+        f"- 定義：forward_watch 第 {entry['source_version']} 版的 {entry['code']}"
+        f"（{spec['label']}），定義雜湊 `{entry['definitions_sha256']}`；"
+        f"登記 {entry['registered']}",
+        f"- 成分：{members}；各自照自己那一列跑（定義、雜湊、引擎、成本與起日），cutoff 用組合的",
+        f"- 合成：每個交易日的組合報酬是各成分日報酬 × {share} 的和，每天回到等權，"
+        "成分之間的再平衡不計成本（假設）；成分在自己第一筆買進以前算沒有部位，"
+        "那一份在組合與基準兩邊都記 0（現金）；基準是各成分母體的日報酬照同樣的權重與規則合成",
+        f"- 窗口：前瞻起日 {result['since']}（之前的日子不算）；有報酬的交易日 "
+        f"{result['first_session'] or '—'}～{result['last_session'] or '—'}，"
+        f"cutoff {result['cutoff'] or '—'}",
+        f"- 副本：最新交易日 {result['copy']['latest']}，alembic `{result['copy']['alembic']}`，"
+        f"檔案時間 {result['copy']['mtime']}",
+        f"- 判定表（由上往下）：樣本不足（< {threshold} 日）→ 通過（超額日均 > 0 且 t ≥ 2）"
+        "→ 輸給基準（< 0 且 t ≤ −2）→ 方向一致但不顯著（> 0）→ 沒有優勢",
+        f"- 耗時 {result.get('elapsed_seconds', 0):.0f} 秒，峰值記憶體 "
+        f"{lib.num(result.get('peak_memory_gb'), 2)} GB",
+        f"- 重現：`{result['command']}`",
+        "",
+        "## 數字（至今）",
+        "",
+        "| 量 | 日數 | 日均 | 年化 | t |",
+        "| --- | ---: | ---: | ---: | ---: |",
+        f"| 超額（對加權指數，只列出） | {e[TAIEX]['days']} | {_pct(e[TAIEX]['mean'], 3)} "
+        f"| {_pct(e[TAIEX]['annual'])} | {_t(e[TAIEX]['t'])} |",
+        f"| 超額（對合成的母體） | {e[POPULATION]['days']} | {_pct(e[POPULATION]['mean'], 3)} "
+        f"| {_pct(e[POPULATION]['annual'])} | {_t(e[POPULATION]['t'])} |",
+        f"| 絕對報酬（扣成本，只列出） | {a['days']} | {_pct(a['mean'], 3)} "
+        f"| {_pct(None if a['mean'] is None else a['mean'] * pr.TRADING_DAYS)} | — |",
+        "",
+        "## 資金曲線（只列出）",
+        "",
+        "| 組合 | 日數 | 年化報酬 | 年化波動 | 最大回撤 | 最長水下日數 | 平均投入 | 年化換手 |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    labels = {
+        TAIEX: "加權指數（價格指數）",
+        name: name,
+        POPULATION: "母體（合成的基準）",
+    }
+    for key in (TAIEX, name, POPULATION):
+        c = result["curves"][key]
+        under = c.get("underwater_days")
+        held = (
+            "| — | — | — |"
+            if key == TAIEX
+            else f"| {'—' if under is None else under} | {_pct(c.get('invested'), 1)} "
+            f"| {lib.num(c.get('turnover'), 1)} |"
+        )
+        lines.append(
+            f"| {labels[key]} | {c['days']} | {_pct(c.get('annual'))} "
+            f"| {_pct(c.get('volatility'))} | {_pct(c.get('max_drawdown'))} " + held
+        )
+    lines += [
+        "",
+        "## 成分（只列出）",
+        "",
+        "窗口內、各成分有部位的交易日（第一筆買進起）。",
+        "",
+        "| 成分 | 權重 | 自己的起日 | 第一筆買進 | 有部位的日數 | 對母體超額日均 | t "
+        "| 最大回撤 | 最長水下日數 |",
+        "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for key, c in parts.items():
+        under = c["underwater_days"]
+        lines.append(
+            f"| {key} | {lib.num(c['weight'], 2)} | {c['since']} | {c['first_buy'] or '還沒有'} "
+            f"| {c['held_days']} | {_pct(c['excess']['mean'], 3)} | {_t(c['excess']['t'])} "
+            f"| {_pct(c['max_drawdown'])} | {'—' if under is None else under} |"
+        )
+    lines += [
+        "",
+        "## 成分兩兩的日超額相關（只列出）",
+        "",
+        "各成分的日超額（成分日報酬 − 它的母體日報酬），只用兩邊都有部位的交易日；"
+        "少於 2 日或一邊是常數寫「—」。",
+        "",
+        "| 成分 | 日數 | 相關係數 |",
+        "| --- | ---: | ---: |",
+    ]
+    for pair in result["pairs"]:
+        lines.append(
+            f"| {pair['a']}–{pair['b']} | {pair['days']} | {_t(pair['correlation'])} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def write_combo_outputs(
+    out: Path,
+    result: dict[str, Any],
+    dates: list[date],
+    combined: dict[str, Any],
+    panel: Any,
+) -> None:
+    """summary.md, tables.json and equity.csv (the combination, its benchmark,
+    TAIEX's close and each component's returns as combined, 0 when it holds
+    no position); no picks.csv or trades.csv: the lists are the components'."""
+
+    name = display(result["watch"])
+    (out / "tables.json").write_text(
+        json.dumps(result, ensure_ascii=False, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+    (out / "summary.md").write_text(combo_markdown(result), encoding="utf-8")
+    keys = list(result["components"])
+    with (out / "equity.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(
+            [
+                "date",
+                name,
+                POPULATION,
+                "taiex_close",
+                *(
+                    column
+                    for key in keys
+                    for column in (f"{key}_held", f"{key}_return", f"{key}_population")
+                ),
+            ]
+        )
+        level = benchmark = 1.0
+        for at, day in enumerate(dates):
+            level *= 1.0 + combined["returns"][at]
+            benchmark *= 1.0 + combined["benchmark"][at]
+            row = [
+                day.isoformat(),
+                f"{level:.8f}",
+                f"{benchmark:.8f}",
+                panel.index_close.get(day) if panel is not None else None,
+            ]
+            for key in keys:
+                mine, other = combined["parts"][key]
+                row += [
+                    int(combined["held"][key][at]),
+                    f"{mine[at]:.10f}",
+                    f"{other[at]:.10f}",
+                ]
+            writer.writerow(row)
+
+
 # --- the run ---------------------------------------------------------------------
 
 
@@ -584,6 +1116,8 @@ def run_watch(
     entry = WATCHES[name]
     start = since or entry["since"]
     out.mkdir(parents=True, exist_ok=True)
+    if entry["source"] == COMBO_SOURCE:
+        return run_combo(db, name, out, start, cutoff, command, started)
     run = ENGINES[entry["source"]](db, entry, start, cutoff, out)
     code = display(name)
     # the engine counts under the source's code (X2); the report under the
