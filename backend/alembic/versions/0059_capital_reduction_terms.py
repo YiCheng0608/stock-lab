@@ -31,7 +31,7 @@ from sqlalchemy import (
 )
 
 revision = "0059_capital_reduction_terms"
-down_revision = "0057_corporate_decisions"  # LOCAL: 0058_fund_holdings before the PR
+down_revision = "0058_fund_holdings"
 branch_labels = None
 depends_on = None
 

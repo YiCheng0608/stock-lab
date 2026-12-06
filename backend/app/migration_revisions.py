@@ -71,6 +71,8 @@ REVISIONS = (
     "0056_quarterly_statement_expenses",
     # 0057 (#1273): corporate_decisions.
     "0057_corporate_decisions",
+    # 0058 (#1312): fund_holdings.
+    "0058_fund_holdings",
     # 0059 (#1322): capital_reduction_terms.
     "0059_capital_reduction_terms",
 )

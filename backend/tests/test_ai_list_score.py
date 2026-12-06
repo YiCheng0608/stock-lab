@@ -966,10 +966,11 @@ def test_the_real_daily_step_runs_after_premarket_score_and_never_fails_the_run(
         monkeypatch.setattr(ai_list_score, "score_readings", crash)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-3:] == [
+    assert steps.calls[-4:] == [
         "premarket_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(daily_db)
     step = by_run[rows[0].id]["ai_list_score"]

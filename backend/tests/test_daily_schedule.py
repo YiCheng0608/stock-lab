@@ -101,6 +101,8 @@ class Steps:
             "ai_list_open_check": {"status": "success", "records": 3},
             # Issue #1233; the real step has its own tests (test_ai_short_score).
             "ai_short_score": {"status": "success", "records": 2},
+            # Issue #1312; the real step has its own tests (test_fund_holdings).
+            "fund_holdings": {"status": "no_data", "records": 0},
             # Issue #536; the real step has its own tests (test_period_backfill).
             "period_backfill": {
                 "status": "skipped",
@@ -165,6 +167,7 @@ class Steps:
         monkeypatch.setattr(
             schedule_runs, "_ai_short_score_step", make("ai_short_score")
         )
+        monkeypatch.setattr(schedule_runs, "_fund_holdings_step", make("fund_holdings"))
         monkeypatch.setattr(
             schedule_runs, "_period_backfill_step", make("period_backfill")
         )
@@ -227,6 +230,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     assert [
@@ -256,6 +260,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "ai_list_score": ("success", 4),
         "ai_list_open_check": ("success", 3),
         "ai_short_score": ("success", 2),
+        "fund_holdings": ("no_data", 0),
         "period_backfill": ("skipped", 0),
     }
     assert all(step.started_at and step.finished_at for step in logged.values())
@@ -288,6 +293,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
         "institutional_refetch",
     ]
     rows, by_run = runs(database)
@@ -339,6 +345,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "ai_list_score": "skipped",
         "ai_list_open_check": "skipped",
         "ai_short_score": "skipped",
+        "fund_holdings": "skipped",
         "period_backfill": "skipped",
     }
     # A partial day is retried by the next trigger instead of being reused.
@@ -368,6 +375,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
 
 
@@ -411,6 +419,7 @@ def test_step_exception_is_recorded_and_dependent_steps_are_skipped(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]
@@ -468,6 +477,7 @@ def test_failed_evaluate_still_runs_candidates_and_indicators(database, monkeypa
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     assert rows[0].error == "evaluate: fixture evaluate failure"
@@ -502,6 +512,7 @@ def test_failed_candidates_fail_the_run_without_blocking_indicators(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]
@@ -545,7 +556,7 @@ def test_candidate_note_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, candidate_notes=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-8:] == [
+    assert steps.calls[-9:] == [
         "candidate_notes",
         "theme_discovery",
         "candidate_pool",
@@ -554,6 +565,7 @@ def test_candidate_note_failures_stay_on_the_step_and_the_run_succeeds(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]["candidate_notes"]
@@ -699,7 +711,7 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
     steps = Steps(monkeypatch, plan_tracking=RuntimeError("fixture plan crash"))
     result = pipeline.run_daily(DAY)
     assert result["status"] == "failed"
-    assert steps.calls[-11:] == [
+    assert steps.calls[-12:] == [
         "plan_tracking",
         "strategy_levels",
         "action_tiers",
@@ -711,6 +723,7 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]
@@ -732,9 +745,10 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
             "ai_list_score",
             "ai_list_open_check",
             "ai_short_score",
+            "fund_holdings",
             "period_backfill",
         )
-    ] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 10]
+    ] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 10]
 
 
 @pytest.mark.parametrize(
@@ -752,7 +766,7 @@ def test_strategy_level_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, strategy_levels=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-10:] == [
+    assert steps.calls[-11:] == [
         "strategy_levels",
         "action_tiers",
         "candidate_notes",
@@ -763,6 +777,7 @@ def test_strategy_level_failures_stay_on_the_step_and_the_run_succeeds(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]
@@ -788,7 +803,7 @@ def test_action_tier_failures_stay_on_the_step_and_the_run_succeeds(
     steps = Steps(monkeypatch, action_tiers=outcome)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-9:] == [
+    assert steps.calls[-10:] == [
         "action_tiers",
         "candidate_notes",
         "theme_discovery",
@@ -798,6 +813,7 @@ def test_action_tier_failures_stay_on_the_step_and_the_run_succeeds(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, by_run = runs(database)
     logged = by_run[rows[0].id]
@@ -1024,6 +1040,7 @@ def test_list_schedule_runs_reports_steps(database, monkeypatch):
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
 
 
@@ -1534,6 +1551,7 @@ def test_running_row_whose_process_is_gone_is_abandoned_at_once(database, monkey
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     rows, _ = runs(database)
     assert rows[0].status == "failed" and f"process {dead.pid}" in rows[0].error
@@ -1938,6 +1956,7 @@ def test_daily_collects_missed_sessions_oldest_first_then_the_target(
         "ai_list_score",
         "ai_list_open_check",
         "ai_short_score",
+        "fund_holdings",
     ]
     caught = result["catchup"]
     # The holiday does not count toward the five sessions.
@@ -2398,7 +2417,7 @@ def test_a_daily_run_and_its_steps_are_stamped_with_the_clock(
     rows, by_run = runs(database)
     assert (rows[0].started_at, rows[0].finished_at) == (first, first)
     logged = by_run[rows[0].id]
-    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 23
+    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 24
     assert {(step.started_at, step.finished_at) for step in logged.values()} == {
         (first, first)
     }
