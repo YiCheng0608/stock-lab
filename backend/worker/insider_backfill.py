@@ -1,6 +1,7 @@
 """Insider holdings, pledges and transfer declarations of the research DB (Issue #1133).
 
-Three feeds, one ``insider backfill`` command (#1129 decision 7233121423):
+Five feeds, one ``insider backfill`` command (#1129 decision 7233121423; the
+last two #1330):
 
 - ``irb110``: siis ``IRB110`` (董事、監察人、經理人及百分之十以上大股東股權異動彙總表),
   ``GET https://siis.twse.com.tw/publish/<sii|otc>/<民國年>IRB110_<MM>.HTM``, one
@@ -11,6 +12,12 @@ Three feeds, one ``insider backfill`` command (#1129 decision 7233121423):
   market and month from 2002-01 (``smonth=emonth=MM``; a whole year at once
   answered 資料筆數過多, half a table or nothing for the listed board's big
   years, #1133 decision 7273498590), into ``insider_transfer_declarations``.
+- ``irb100``: siis ``IRB100`` (董事、監察人持股不足法定成數彙總表) and ``irb210``
+  (持股不足法定成數連續達 3 個月以上彙總表), the same GET as IRB110, into
+  ``director_shortfall_monthly``: one row a code of the report, kept with
+  ``instrument_id`` NULL when no instrument matches.  An IRB100 header without
+  company rows is a month of none (``empty``, a success of 0 rows); an IRB210
+  whose columns' spans (``105/04-06``) do not end in the month asked fails.
 
 A module of its own, not ``worker.valuation_backfill``: these are monthly HTML
 answers, not daily JSON (decision 7233473609).  What it shares is imported from
@@ -78,6 +85,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import utcnow
 from app.models import (
+    DirectorShortfallMonthly,
     IngestionRun,
     InsiderHoldingsMonthly,
     InsiderPledgesMonthly,
@@ -139,6 +147,7 @@ class Feed:
     table: type
     source: str  # the rows' source
     raw_source: str  # raw_payloads.source and the raw directory
+    shortfall: bool = False  # IRB100/IRB210: rows keyed by code, unmatched kept
 
 
 FEEDS: dict[str, Feed] = {
@@ -147,6 +156,8 @@ FEEDS: dict[str, Feed] = {
         Feed("irb110", False, InsiderHoldingsMonthly, "siis_irb110", "siis"),
         Feed("irb130", False, InsiderPledgesMonthly, "siis_irb130", "siis"),
         Feed("t56sb21", True, InsiderTransferDeclaration, "mops_t56sb21", "mops"),
+        Feed("irb100", False, DirectorShortfallMonthly, "siis_irb100", "siis", True),
+        Feed("irb210", False, DirectorShortfallMonthly, "siis_irb210", "siis", True),
     )
 }
 
@@ -457,9 +468,9 @@ def _repair_cut_names(table: str) -> tuple[str, int]:
     return _CUT_NAME_END.subn(r"\1</td>", table)
 
 
-def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
-    """{encoding, data_as_of, rows: {code: values}, six_digit_rests: {code: the
-    cell after it}, names_replaced, repaired_rows} of a siis file."""
+def _siis_text(feed: str, content: bytes, month: date) -> tuple[str, str, date]:
+    """(text, encoding, 資料日期) of a siis file whose report and 資料年月 are the
+    ones asked; its scripts and Word's spans (B) gone."""
 
     text, encoding = decode_siis(content)
     text = re.sub(r"<script\b.*?</script>", "", text, flags=re.S | re.I)
@@ -480,7 +491,14 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
     day = _DATA_DAY.search(head)
     if not day:
         raise LayoutError("no 資料日期")
-    data_as_of = roc_day(day.group(1))
+    return text, encoding, roc_day(day.group(1))
+
+
+def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
+    """{encoding, data_as_of, rows: {code: values}, six_digit_rests: {code: the
+    cell after it}, names_replaced, repaired_rows} of a siis file."""
+
+    text, encoding, data_as_of = _siis_text(feed, content, month)
     tables = _data_tables(text)
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
@@ -524,6 +542,207 @@ def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
         "names_replaced": replaced,
         "repaired_rows": repaired,
     }
+
+
+# --- siis IRB100 / IRB210 (#1330) ---------------------------------------------------
+
+SHORTFALL_FIELDS = (
+    "required",
+    "held",
+    "representative_custody",
+    "trust",
+    "shortfall",
+)
+IRB100_COLUMNS = (
+    "shares_issued",
+    *(f"director_{field}" for field in SHORTFALL_FIELDS),
+    *(f"supervisor_{field}" for field in SHORTFALL_FIELDS),
+)
+# The first header row, as the files of 9208..11510 have it (#1330: 92, 95, 99,
+# 105, 112, 115 of the listed board, 92, 99, 105 (Word's) and 115 of the OTC one):
+# 全體監察, 全體監察人 or 全體監察人 (不包含獨立監察人).
+IRB100_GROUPS = re.compile(
+    r"\|全體董事\(不包含獨立董事\)\|全體監察(?:\(不包含獨立監察人\)|人(?:\(不包含獨立監察人\))?)"
+    r"\|持股不足已通知其董監"
+)
+_HOLDER_HEADER = (
+    "應持有股數|本人實際持有股數|法人代表人分戶集保股數|保留運用決定權信託股數|不足股數"
+)
+IRB100_HEADER = f"公司名稱|已發行股份總額|{_HOLDER_HEADER}|{_HOLDER_HEADER}"
+IRB210_COLUMNS = 12  # 連續持股不足之期間, 達 3..12 個月, 逾1年以上
+_TABLE_ROW = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
+_ANY_CELL = re.compile(r"<(t[hd])\b[^>]*>(.*?)</\1>", re.S | re.I)
+# The companies of an IRB210 cell: one a line, ``<br>`` (or Word's paragraphs).
+_COMPANY_BREAK = re.compile(r"<br\b[^>]*>|</?p\b[^>]*>", re.I)
+_LISTED_COMPANY = re.compile(r"(\d{4,6})\s+(\S.*)")
+# Another "code name" inside a name: two companies with no break between.
+_ANOTHER_COMPANY = re.compile(r"\s\d{4,6}\s")
+NO_COMPANY = ("", "無")
+
+
+def _bare(cell: str) -> str:
+    return _SPACE.sub("", cell_text(cell))
+
+
+def _tables_naming(text: str, words: str) -> list[str]:
+    """The bodies of the tables (each opening to the next ``</table>``) whose
+    text has ``words``: the shortfall reports' tables are found by their
+    header, as both Word's and the plain layout's attributes vary.  Such a
+    table without its ``</table>`` is an answer cut short: it fails (a cut
+    IRB100 would read as fewer companies, or none)."""
+
+    tables = []
+    for opening in _TABLE_OPENING.finditer(text):
+        end = _TABLE_END.search(text, opening.end())
+        body = text[opening.end() : end.start() if end else len(text)]
+        if words in _SPACE.sub("", html_lib.unescape(_TAG.sub("", body))):
+            if end is None:
+                raise LayoutError("the data table has no </table> (cut short)")
+            tables.append(body)
+    return tables
+
+
+def _published_after(data_as_of: date, month: date) -> date:
+    """資料日期 of a shortfall report: after its month, or the file fails (a
+    day T uses ``data_as_of < T``; a date inside the month would look ahead)."""
+
+    if data_as_of <= month_end(month):
+        raise LayoutError(f"資料日期 {data_as_of} is not after {month:%Y-%m}")
+    return data_as_of
+
+
+def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
+    """{encoding, data_as_of, rows: {code: values with name and notified},
+    six_digit_rests, names_replaced, repaired_rows} of an IRB100 file; a header
+    with no company rows is a month of none."""
+
+    text, encoding, data_as_of = _siis_text("irb100", content, month)
+    _published_after(data_as_of, month)
+    tables = _tables_naming(text, "應持有股數")
+    if len(tables) != 1:
+        raise LayoutError(f"{len(tables)} data tables, expected 1")
+    table, repaired = _repair_cut_names(tables[0])
+    rows = _rows_of(table, "td")
+    if (
+        len(rows) < 2
+        or not IRB100_GROUPS.fullmatch(_header_text(rows[0]))
+        or _header_text(rows[1]) != IRB100_HEADER
+    ):
+        raise LayoutError("unknown columns")
+    parsed: dict[str, dict[str, Any]] = {}
+    rests: dict[str, str] = {}
+    replaced = 0
+    for cells in rows[2:]:
+        if len(cells) != len(IRB100_COLUMNS) + 2:
+            raise LayoutError(f"a row of {len(cells)} cells: {cells[:1]!r}")
+        first = cell_text(cells[0])
+        match = _CODE.fullmatch(first)
+        if not match:
+            raise LayoutError(f"a row without a code: {first[:12]!r}")
+        code = match.group(1)
+        if code in parsed:
+            raise LayoutError(f"code {code} is listed twice")
+        if "\ufffd" in first:
+            replaced += 1
+        if len(code) == 6:
+            rests[code] = match.group(2) or ""
+        parsed[code] = {
+            "name": (match.group(2) or "").strip() or None,
+            **{
+                name: shares(cell_text(cell))
+                for name, cell in zip(IRB100_COLUMNS, cells[1:-1])
+            },
+            "notified": cell_text(cells[-1]) or None,
+        }
+    return {
+        "encoding": encoding,
+        "data_as_of": data_as_of,
+        "rows": parsed,
+        "six_digit_rests": rests,
+        "names_replaced": replaced,
+        "repaired_rows": repaired,
+    }
+
+
+def _months_back(month: date, count: int) -> date:
+    index = month.year * 12 + month.month - 1 - count
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def irb210_period(month: date, months: int) -> str:
+    """The span a column of IRB210 prints: ``105/04-06``, ``104/12-105/06``."""
+
+    first = _months_back(month, months - 1)
+    start = f"{first.year - 1911}/{first.month:02d}"
+    if first.year == month.year:
+        return f"{start}-{month.month:02d}"
+    return f"{start}-{month.year - 1911}/{month.month:02d}"
+
+
+def irb210_header(month: date) -> list[str]:
+    return [
+        "連續持股不足之期間",
+        *(f"連續不足達{k}個月{irb210_period(month, k)}" for k in range(3, 13)),
+        "連續不足逾1年以上",
+    ]
+
+
+def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
+    """{encoding, data_as_of, rows: {code: name and months}, …} of an IRB210
+    file: one row of columns (3..12 months, each with its span ending in the
+    month, and 逾1年以上) and one of the companies under each (``無`` or blank
+    when none)."""
+
+    text, encoding, data_as_of = _siis_text("irb210", content, month)
+    _published_after(data_as_of, month)
+    tables = _tables_naming(text, "連續持股")
+    if len(tables) != 1:
+        raise LayoutError(f"{len(tables)} data tables, expected 1")
+    rows = [
+        [cell for _tag, cell in _ANY_CELL.findall(row)]
+        for row in _TABLE_ROW.findall(tables[0])
+    ]
+    if len(rows) != 2 or any(len(row) != IRB210_COLUMNS for row in rows):
+        raise LayoutError(f"{[len(row) for row in rows]} cells, expected 2 x 12")
+    if [_bare(cell) for cell in rows[0]] != irb210_header(month):
+        raise LayoutError("unknown columns (or spans not ending in the month)")
+    if _bare(rows[1][0]) != "公司名稱":
+        raise LayoutError("unknown columns")
+    parsed: dict[str, dict[str, Any]] = {}
+    replaced = 0
+    for months, cell in zip([*range(3, 13), None], rows[1][1:]):
+        for line in _COMPANY_BREAK.split(cell):
+            entry = cell_text(line)
+            if entry in NO_COMPANY:
+                continue
+            match = _LISTED_COMPANY.fullmatch(entry)
+            if not match:
+                raise LayoutError(f"unreadable company {entry[:16]!r}")
+            if _ANOTHER_COMPANY.search(f" {match.group(2)} "):
+                raise LayoutError(f"two companies on one line {entry[:24]!r}")
+            code = match.group(1)
+            if code in parsed:
+                raise LayoutError(f"code {code} is listed twice")
+            replaced += "\ufffd" in entry
+            parsed[code] = {
+                "name": match.group(2).strip(),
+                "consecutive_months": months,
+                "consecutive_over_year": months is None,
+            }
+    return {
+        "encoding": encoding,
+        "data_as_of": data_as_of,
+        "rows": parsed,
+        "six_digit_rests": {},
+        "names_replaced": replaced,
+        "repaired_rows": 0,
+    }
+
+
+def parse_shortfall(feed: str, content: bytes, month: date) -> dict[str, Any]:
+    if feed == "irb100":
+        return parse_irb100(content, month)
+    return parse_irb210(content, month)
 
 
 # --- MOPS t56sb21 ----------------------------------------------------------------
@@ -881,6 +1100,81 @@ def write_monthly(
     }
 
 
+def write_shortfall(
+    db: Session,
+    feed: Feed,
+    market: str,
+    month: date,
+    parsed: dict[str, Any],
+    raw: RawPayload,
+) -> dict[str, Any]:
+    """The report's rows of the market and month become the file's, one a code;
+    a code without an instrument is kept with ``instrument_id`` NULL."""
+
+    model = feed.table
+    existing = {
+        row.symbol: row
+        for row in db.scalars(
+            select(model).where(
+                model.period_month == month,
+                model.source == feed.source,
+                model.market == market,
+            )
+        )
+    }
+    barred = barred_in_month(db, month)
+    blank = dict.fromkeys(
+        (*IRB100_COLUMNS, "notified", "consecutive_months", "consecutive_over_year")
+    )
+    wanted: dict[str, dict[str, Any]] = {}
+    unmatched: list[str] = []
+    split: list[str] = []
+    cross = 0
+    rests = parsed.get("six_digit_rests", {})
+    for code, values in parsed["rows"].items():
+        symbol, name = code, values.get("name")
+        instrument_id, crossed = match_code(barred, market, code)
+        if instrument_id is None and code in rests:
+            short = split_code(db, barred, market, code, rests[code], parsed["rows"])
+            if short is not None:
+                instrument_id, crossed = match_code(barred, market, short)
+                symbol, name = short, (code[4:] + rests[code]).strip()
+                split.append(short)
+        if instrument_id is None:
+            unmatched.append(code)
+        cross += crossed
+        wanted[symbol] = {
+            **blank,
+            **values,
+            "name": name,
+            "consecutive_3m": True if feed.name == "irb210" else None,
+            "instrument_id": instrument_id,
+            "symbol": symbol,
+            "period_month": month,
+            "market": market,
+            "source": feed.source,
+            "data_as_of": parsed["data_as_of"],
+            "raw_payload_id": raw.id,
+            "collected_at": raw.collected_at,
+        }
+    counts = _sync(db, existing, wanted, lambda fields: model(**fields))
+    return {
+        "rows": len(parsed["rows"]),
+        "written": len(wanted),
+        "empty": not parsed["rows"],
+        **{k: counts[k] for k in ("inserted", "updated", "removed", "unchanged")},
+        "unmatched": len(unmatched),
+        "unmatched_codes": sorted(unmatched)[:MAX_LISTED],
+        "cross_market": cross,
+        "code_split_rows": len(split),
+        "code_split_codes": sorted(split)[:MAX_LISTED],
+        "encoding": parsed["encoding"],
+        "data_as_of": parsed["data_as_of"].isoformat(),
+        "names_replaced": parsed["names_replaced"],
+        "repaired_rows": parsed["repaired_rows"],
+    }
+
+
 def write_declarations(
     db: Session,
     feed: Feed,
@@ -997,6 +1291,7 @@ def _empty_counts() -> dict[str, Any]:
         "placeholder_rows": 0,
         "repaired_rows": 0,
         "no_transfer": 0,
+        "empty": 0,
         "blocked": None,
     }
 
@@ -1137,6 +1432,9 @@ def backfill(
                         written = write_declarations(
                             db, feed, market, period, parsed, raw
                         )
+                    elif feed.shortfall:
+                        parsed = parse_shortfall(name, content, period)
+                        written = write_shortfall(db, feed, market, period, parsed, raw)
                     else:
                         parsed = parse_irb(name, content, period)
                         written = write_monthly(db, feed, market, period, parsed, raw)
@@ -1197,6 +1495,7 @@ def backfill(
                 ):
                     counts[key] += written.get(key, 0)
                 counts["no_transfer"] += int(written.get("no_transfer", False))
+                counts["empty"] += int(written.get("empty", False))
     for counts in result.values():
         counts["changed"] = counts["inserted"] + counts["updated"] + counts["removed"]
     failed = sum(counts["failed"] for counts in result.values())

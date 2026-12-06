@@ -985,7 +985,7 @@ def main() -> None:
     )
     insider_parser = subparsers.add_parser(
         "insider",
-        help="研究 DB 的內部人持股、設質月報與轉讓事前申報（#1133）：siis IRB110／IRB130、MOPS t56sb21",
+        help="研究 DB 的內部人持股、設質月報與轉讓事前申報（#1133）、董監持股不足月報（#1330）：siis IRB110／IRB130／IRB100／IRB210、MOPS t56sb21",
     )
     insider_subparsers = insider_parser.add_subparsers(
         dest="insider_command", required=True
@@ -1000,7 +1000,7 @@ def main() -> None:
         "--feed",
         action="append",
         choices=sorted(INSIDER_FEEDS),
-        help="只跑這個 feed（可重複）；預設三個都跑",
+        help="只跑這個 feed（可重複）；預設五個都跑",
     )
     insider_backfill_parser.add_argument(
         "--market",

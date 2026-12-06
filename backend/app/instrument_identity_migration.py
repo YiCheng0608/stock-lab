@@ -75,6 +75,7 @@ _CHILDREN = {
     "management_changes",
     "securities_lending_trades",
     "securities_lending_fee_changes",
+    "director_shortfall_monthly",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"

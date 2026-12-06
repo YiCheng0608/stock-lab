@@ -944,6 +944,76 @@ class InsiderPledgesMonthly(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class DirectorShortfallMonthly(Base):
+    """One company of one siis shortfall report of one month (Issue #1330).
+
+    ``source`` ``siis_irb100`` (董事、監察人持股不足法定成數彙總表): shares issued;
+    for the directors (no independent ones) and the supervisors each, the
+    required shares (應持有, the report's, by the rules of its time), held by
+    themselves, 法人代表人分戶集保, 保留運用決定權信託 and the shortfall (不足);
+    ``notified`` as published (``O.K``/``未通知``).  ``siis_irb210``
+    (持股不足法定成數連續達 3 個月以上彙總表): only the company and its column,
+    ``consecutive_months`` 3..12 or ``consecutive_over_year`` (逾1年以上);
+    ``consecutive_3m`` is true on its rows and NULL on IRB100's.  A 0 of the
+    answer is 0, a blank is NULL.  ``instrument_id`` is NULL when no instrument
+    with a bar in the month matches; ``symbol`` and ``name`` are as published.
+    ``period_month`` is the first day of 資料年月; ``data_as_of`` its 資料日期
+    (the next month), so a day T uses only ``data_as_of < T``.  ``market`` is the
+    report's (``sii``/``otc``).  Only the research database is written; the
+    production one has the empty table.
+    """
+
+    __tablename__ = "director_shortfall_monthly"
+    __table_args__ = (
+        UniqueConstraint(
+            "period_month",
+            "source",
+            "market",
+            "symbol",
+            name="uq_director_shortfall_monthly",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    period_month: Mapped[date] = mapped_column(Date)
+    market: Mapped[str] = mapped_column(String(10))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # 已發行股份總額.
+    shares_issued: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 全體董事（不含獨立董事）: 應持有股數, 本人實際持有股數, 法人代表人分戶集保股數,
+    # 保留運用決定權信託股數, 不足股數.
+    director_required: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    director_held: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    director_representative_custody: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    director_trust: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    director_shortfall: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 全體監察人, the same five.
+    supervisor_required: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    supervisor_held: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    supervisor_representative_custody: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    supervisor_trust: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    supervisor_shortfall: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 持股不足已通知其董監, as published.
+    notified: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    consecutive_3m: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    consecutive_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    consecutive_over_year: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class InsiderTransferDeclaration(Base):
     """One insider's declaration before transferring shares (Issue #1133).
 

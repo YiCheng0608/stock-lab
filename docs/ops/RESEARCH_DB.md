@@ -400,7 +400,8 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 | 上櫃舊版 `0.00` 價格的修正（#819） | 兩步：SQL 刪除＋`no-trade-days --start 2007-04-23 --end 2011-11-11`，命令全文見下節[上櫃舊版 0.00 價格的修正](#上櫃舊版-000-價格的修正819) | 只跑一次，跑完後才跑 `indicators --rebuild` |
 | 股價淨值比與發行股數（#1075） | `valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-pb --feed twse-shares --feed tpex-pb --feed tpex-shares --fallback-raw-dir /prod/raw`，另以 `-v stock-lab_stock-data:/prod:ro` 唯讀掛正式 volume | 見下節[股價淨值比與發行股數](#股價淨值比與發行股數1075)：一個程序跑完，已成功的日子不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 等待；要先跑 `init-db` 到 0041（只檢查所選 feed 的表，#1134）。四個 `--feed` 要寫明：不加 `--feed` 是七個 feed，會多送 `tpex-foreign` 與 `tpex50-daily` 的請求，DB 也要到 0049 |
 | 外資持股（#1121） | `valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-foreign --feed tpex-foreign` | 見下節[外資持股](#外資持股1121)：上市 0 個請求（讀 `twse-shares` 已存的 raw，要先有那個 feed），上櫃每個交易日 1 個；`init-db` 到程式 head |
-| 內部人持股、設質與轉讓申報（#1133） | `insider backfill --start 2002-01 --end <最新一期的月>` | 見下節[內部人持股、設質與轉讓申報](#內部人持股設質與轉讓申報1133)：三個 feed 一個程序，已成功的月不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 與偶數整點前後 10 分鐘等待；要先跑 `init-db` 到 0048 |
+| 內部人持股、設質與轉讓申報（#1133） | `insider backfill --start 2002-01 --end <最新一期的月> --feed irb110 --feed irb130 --feed t56sb21` | 見下節[內部人持股、設質與轉讓申報](#內部人持股設質與轉讓申報1133)：三個 feed 一個程序，已成功的月不再請求；每個 host 間隔 3.5 秒，台北 21:15～23:30 與偶數整點前後 10 分鐘等待；要先跑 `init-db` 到 0048 |
+| 董監持股不足法定成數（#1330） | `insider backfill --start 2003-08 --end <最新一期的月> --feed irb100 --feed irb210` | 見[董監持股不足法定成數](#董監持股不足法定成數1330)：同上一列的命令與規則，寫 `director_shortfall_monthly`；要先跑 `init-db` 到 0062（不帶 `--feed` 時五個 feed 都跑，研究 DB 還沒到 0062 會拒絕） |
 | 富櫃50 每日成分股（#1134） | `valuation backfill --start 2010-04-30 --end <日線截止日> --feed tpex50-daily` | 見[富櫃50 每日成分股](#富櫃50-每日成分股1134)：每個上櫃交易日 1 個請求，其餘規則同 #1075 那一列；要先跑 `init-db` 到 0049。只檢查所選 feed 的表，研究 DB 還沒到 0049 時 #1075、#1121 那兩列照跑 |
 
 回補日線或除權息之後，對研究 DB 跑 `indicators --rebuild`（研究工具自己算報酬，不讀指標；要用 API 或回測時才需要）。
@@ -953,7 +954,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 
 研究 DB 的董事、監察人、經理人與持股 10% 以上大股東每月的持股（`insider_holdings_monthly`）、設質（`insider_pledges_monthly`），以及逐筆的轉讓事前申報（`insider_transfer_declarations`），讓「內部人賣股」「董監持股設質比率高」這類假設登記得了。端點、欄位、授權與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#內部人持股設質與轉讓申報)，做法見 [#1129 決定](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233121423)。正式 DB 只有 0048 建的空表，不寫入。**姓名只存研究 DB**：不進 Git、不上畫面、不寫進 Issue、PR 與 `pr-assets`，舉例寫代號與身分。
 
-**三個 feed**（[`worker.insider_backfill`](../../backend/worker/insider_backfill.py)，`--feed`、`--market` 可只跑其中幾個）：
+**三個 feed**（[`worker.insider_backfill`](../../backend/worker/insider_backfill.py)，`--feed`、`--market` 可只跑其中幾個；同一個命令另有董監持股不足的 `irb100`、`irb210`，見[下一節](#董監持股不足法定成數1330)）：
 
 | feed | 來源 | 寫入 | `source` | 起點 | 請求 |
 | --- | --- | --- | --- | --- | --- |
@@ -988,7 +989,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
 # 開跑前 df -h / 至少 5 GiB 可用；不夠就停在請求之前、在 #1133 提問，不刪任何資料（#1129 決定第 7 項）
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
 docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
-  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
+  sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> --feed irb110 --feed irb130 --feed t56sb21 > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
 # 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗的單位
 ```
 
@@ -1029,6 +1030,76 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 - **設質只有月資料**：逐筆公告 `STAMAK03` 是倖存者名單，不用；設質比 5 日內的公告晚約 3～7 週可得。
 - **可得時點**：月報只用 `data_as_of < T` 的月份，轉讓申報只用 `filed_date < T` 的列（兩者都沒有時刻）。轉讓申報是「可轉讓的股數」，實際有沒有轉讓要看事後申報，這裡沒有。
 - **2003-05 以前的轉讓申報股數**：佔位 0 存 NULL（見上）。
+
+## 董監持股不足法定成數（#1330）
+
+研究 DB 的 `director_shortfall_monthly`：每月董事、監察人持股不足法定成數的公司與不足股數（`siis` `IRB100`），以及連續 3 個月以上不足的名單（`IRB210`），含之後下市的公司，讓「持股不足、連續 3 個月不足的公司」這類假設登記得了。來源事實（端點、欄位、法定成數規則、抽樣、限制）在 [DATA_SOURCES「董監持股不足法定成數」](../DATA_SOURCES.md#董監持股不足法定成數)，做法見 [#1326 決定](https://github.com/YiCheng0608/stock-lab/issues/1326#issuecomment-7460105996)第 1、2、4 項。正式 DB 只有 0062 建的空表，不寫入、daily 不抓。月報只有公司，沒有個人姓名。
+
+**命令**：和[內部人持股](#內部人持股設質與轉讓申報1133)同一個 `insider backfill`，多兩個 feed（[`worker.insider_backfill`](../../backend/worker/insider_backfill.py)）；manifest、raw（`raw/siis/`）、BOM 判斷、請求規則、拒絕與維護模式、`--reapply` 都和那一節相同，`irb110`／`irb130` 的列與 `request_key` 不動。`--feed` 未指定時五個 feed 都跑。
+
+| feed | 來源 | `source` | 起點 | 請求 |
+| --- | --- | --- | --- | --- |
+| `irb100` | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB100_<MM>.HTM` | `siis_irb100` | 2003-08 | 每市場每月 1 個 |
+| `irb210` | 同上，`IRB210` | `siis_irb210` | 2003-08 起都問（2008-09 以前抽到的都是 404，見下） | 每市場每月 1 個 |
+
+**一列是**一個市場、一個月、一份報表裡的一家公司（唯一鍵 `period_month`、`source`、`market`、`symbol`）：
+
+| 欄位 | `irb100` | `irb210` |
+| --- | --- | --- |
+| `period_month`（資料年月的 1 日）、`market`（`sii`／`otc`，報表的市場）、`symbol`／`name`（原代號與名稱）、`instrument_id` | 有 | 有 |
+| `shares_issued`（已發行股份總額） | 有 | NULL |
+| `director_*`、`supervisor_*`：`required`（應持有）、`held`（本人實際持有）、`representative_custody`（法人代表人分戶集保）、`trust`（保留運用決定權信託）、`shortfall`（不足）；董事不含獨立董事 | 有 | NULL |
+| `notified`（持股不足已通知其董監，存原值 `O.K`／`未通知`） | 有 | NULL |
+| `consecutive_3m` | NULL | 真 |
+| `consecutive_months`（3～12，欄「連續不足達 N 個月」）、`consecutive_over_year`（欄「連續不足逾1年以上」） | NULL | 有 |
+| `source`、`data_as_of`（表頭資料日期）、`raw_payload_id`、`collected_at` | 有 | 有 |
+
+- **值**：0 存 0，空白存 NULL（不足的那一方才有 `shortfall`，另一方空白）。應持有股數是月報依當期規則算好的，不自己套法定成數表。
+- **狀態分開記**：每個 feed、市場與月一列 `ingestion_runs`（`request_key=insider_backfill:<irb100|irb210>:<sii|otc>:<YYYY-MM>`）。有列是 `success`、`records`＝寫入列數；表頭在、沒有公司是 `success`、`records` 0、`metadata_json.empty` 為真（輸出的 `empty`）；404 是 `not_published`（`metadata_json.status_code` 404，下次再問）；讀不懂是 `failed`（`metadata_json.error`，回應照樣存 raw）。
+- **整份失敗、不猜**：表頭不是請求的報表（`[IRB100]`／`[IRB210]`）、資料年月不是請求的月份、沒有資料日期或資料日期不晚於該月月底、欄名不是已知版面、格數不對、代號重複、數字讀不懂、資料表找不到結尾的 `</table>`（截斷的回應，否則會讀成較少家或 0 家），都整份失敗、不寫任何列。
+  - `IRB100`：資料表以表頭「應持有股數」找，剛好一個；第一列表頭「全體監察」「全體監察人」「全體監察人(不包含獨立監察人)」三種寫法都認；每列 13 格（代號名稱、11 個股數、已通知）。上櫃有 Word 轉出的版面（`MsoNormalTable`、行內 `<span>`），和 IRB110 的 B 一樣先去掉 `<span>`；名稱截斷的 A 照 IRB110 修。
+  - `IRB210`：資料表以「連續持股」找，剛好 2 列、各 12 格：第一列是「連續不足達 3～12 個月」與「逾1年以上」，每欄的期間（`105/04-06`、`104/12-105/06`）要結束在請求的月份；第二列每格是 `<br>`（Word 版也可能是段落 `<p>`）分開的「代號 名稱」，`無` 或空白是沒有公司；名稱裡又出現一組「代號 名稱」（少了分隔，兩家黏成一行）就整份失敗。表下的註（例如某公司何時補足）不讀，留在 raw。
+- **代號對照**：同內部人持股（該月有日線的 `stock`／`ipo`，先報表的市場再另一個，計 `cross_market`；名稱以數字開頭的 6 位數照 #1191 的四點改用前 4 位，計 `code_split_rows`）。不同的是**對不到的代號照樣存一列**，`instrument_id` 留空、原代號與名稱照存（`metadata_json.unmatched_codes` 列前 200 個），不建標的；同一家同月出現在兩個市場的報表時兩列都留（`market` 不同）。研究 DB 上市日線從 2004-02-11、上櫃從 2007-04-23 起，所以更早的列 `instrument_id` 全部留空。
+
+**可得時點**：月份 m 的名單在表頭的**資料日期**（`data_as_of`，次月 18～31 日；不晚於月份 m 月底的整份失敗）才產生，訊號日 T 只用 `data_as_of < T` 的列。`IRB210` 的「連續 N 個月」是到月份 m 為止，同樣用 `data_as_of < T`。
+
+**輸出**：同內部人持股（`feeds` 下各 feed 的計數），多一個 `empty`（0 家的月數）。回報各年列數與對不到的代號以表的 SQL 為準，例如：
+
+```sql
+-- 各年、各報表、各市場的列數與對不到 instruments 的列數
+select strftime('%Y', period_month), source, market, count(*), sum(instrument_id is null)
+from director_shortfall_monthly group by 1, 2, 3;
+-- 對不到 instruments 的代號
+select symbol, name, source, market, count(*), min(period_month), max(period_month)
+from director_shortfall_monthly where instrument_id is null group by 1, 3, 4 order by 1;
+-- 每個市場、月、報表的狀態（success 再分有列與 0 家）
+select source, json_extract(metadata_json, '$.market'), status,
+       sum(coalesce(json_extract(metadata_json, '$.empty'), 0)), count(*)
+from ingestion_runs where run_type = 'insider_backfill_period' and source in ('irb100', 'irb210')
+group by 1, 2, 3;
+```
+
+**跑法**：
+
+```bash
+# IMG＝含 #1330 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用（raw 約 35 MB、DB 不到 10 MB）；不在台北 21:15～23:30 起跑
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1330-shortfall "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli insider backfill --start 2003-08 --end <最新一期的月> --feed irb100 --feed irb210 > /data/logs/director-shortfall.json 2> /data/logs/director-shortfall.err; echo $? > /data/logs/director-shortfall.exit'
+# 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗與 404 的單位
+```
+
+全歷史約 2 × 2 × 280 ≈ 1,120 個請求，間隔 3.5 秒加上等待約 70～80 分鐘。
+
+**實跑**：PR 合併、部署之後由統籌通知起跑（[#1330](https://github.com/YiCheng0608/stock-lab/issues/1330)），結果補在這裡。
+
+**限制**：
+
+- **樣本小**：`IRB100` 每月每市場約 10～50 家。
+- **`IRB210` 的最早月份**：開發期間抽樣，上市 2008-10（2003-08、2003-10、2006-06、2008-06、2008-08、2008-09 都 404）、上櫃 2008-10（2008-09 404）；全歷史以實跑的 manifest 為準。2008-10 以前的連續不足要自己從 `IRB100` 逐月串，`IRB100` 本身也用紅字標連續 3 個月不足的公司（不讀，留在 raw）。
+- **只有不足的公司**：沒有列的月不代表那家持股足夠以外的事（例如當月下市、不在報表）。金控子公司不在報表裡（表頭「不含金控子公司」）。
+- **研究工具還沒讀這張表**，等登記用到它的假設時再定。
 
 ## 股利與減資的董事會決議（#1273）
 
