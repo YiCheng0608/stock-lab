@@ -75,6 +75,7 @@ from .quarterly_fundamentals import (
 from .quarterly_xbrl import research_refusal as xbrl_research_refusal
 from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
+from .capital_reduction_terms import run_reduction_terms_backfill
 from .events_reread import run_events_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
@@ -223,6 +224,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "decisions" and args.decisions_command == "backfill":
         # Writes the research DB (#1273); refused elsewhere before the hold.
         return "decisions backfill"
+    if args.command == "reduction-terms" and args.reduction_terms_command == "backfill":
+        # Writes the research DB (#1322); refused elsewhere before the hold.
+        return "reduction-terms backfill"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -993,6 +997,35 @@ def main() -> None:
         action="store_true",
         help="不送請求：有已存 raw 的單位改讀 raw 重寫（沒有差異時 changed 0）",
     )
+    terms_parser = subparsers.add_parser(
+        "reduction-terms",
+        help="研究 DB 的減資條件（#1322）：每仟股換發新股、每股退還、現金股利與現增欄",
+    )
+    terms_subparsers = terms_parser.add_subparsers(
+        dest="reduction_terms_command", required=True
+    )
+    terms_backfill_parser = terms_subparsers.add_parser(
+        "backfill",
+        help="trading_halts 每一列寫一列 capital_reduction_terms：上市逐列問 TWSE TWTAVUDetail"
+        "（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待），"
+        "上櫃讀已存的 revivt 詳細資料（0 個請求）；已存的明細不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    terms_backfill_parser.add_argument(
+        "--start", help="恢復買賣日 YYYY-MM-DD；未指定為最早一列"
+    )
+    terms_backfill_parser.add_argument(
+        "--end", help="恢復買賣日 YYYY-MM-DD；未指定為最後一列"
+    )
+    terms_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="已抓過的上市列也改讀已存的 raw 重寫（0 個請求；沒有差異時 changed 0）",
+    )
+    terms_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做）",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1437,8 +1470,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
-    (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273) and
-    ``events reread`` (#1277).
+    (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
+    ``events reread`` (#1277) and ``reduction-terms backfill`` (#1322).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1462,6 +1495,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "trade-count",
         "insider",
         "decisions",
+        "reduction-terms",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1491,6 +1525,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("sbl-daytrade", "sbl_daytrade_command"),
         ("trading-notices", "trading_notices_command"),
         ("insider", "insider_command"),
+        ("reduction-terms", "reduction_terms_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
@@ -1751,6 +1786,16 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             fallback_raw_dir=args.fallback_raw_dir,
             db_path=DB_PATH,
         )
+    elif (
+        args.command == "reduction-terms" and args.reduction_terms_command == "backfill"
+    ):
+        result = run_reduction_terms_backfill(
+            args.start,
+            args.end,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
         result = run_fund_holdings_backfill(args.start, args.end, args.disclosure)
     elif args.command == "fund-holdings" and args.fund_holdings_command == "collect":
@@ -1919,6 +1964,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         and args.events_command == "reread"
         and result.get("status") != "success"
     ):
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "reduction-terms" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

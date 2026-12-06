@@ -1110,6 +1110,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0058_fund_holdings', CURRENT_TIMESTAMP)"
         )
     )
+    # 0059 only adds capital_reduction_terms (#1322), made by create_all; only
+    # the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0059_capital_reduction_terms', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
