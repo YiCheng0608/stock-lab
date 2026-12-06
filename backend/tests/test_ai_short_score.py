@@ -826,7 +826,8 @@ def test_the_real_daily_step_runs_last_and_never_fails_the_run(
     steps = Steps(monkeypatch)
     monkeypatch.setattr(schedule_runs, "_ai_short_score_step", REAL_STEP)
     assert "ai_short_score" in schedule_runs.NON_BLOCKING_STEPS
-    assert schedule_runs.DAILY_STEPS[-1] == "ai_short_score"
+    # Only the fund holdings (#1312) come after it.
+    assert schedule_runs.DAILY_STEPS[-2:] == ("ai_short_score", "fund_holdings")
     if broken:
 
         def crash(*_args, **_kwargs):
@@ -835,7 +836,7 @@ def test_the_real_daily_step_runs_last_and_never_fails_the_run(
         monkeypatch.setattr(ai_short_score, "score_readings", crash)
     result = pipeline.run_daily(DAY)
     assert result["status"] == "success"
-    assert steps.calls[-2:] == ["ai_list_score", "ai_list_open_check"]
+    assert steps.calls[-3:] == ["ai_list_score", "ai_list_open_check", "fund_holdings"]
     rows, by_run = runs(daily_db)
     step = by_run[rows[0].id]["ai_short_score"]
     assert by_run[rows[0].id]["ai_list_open_check"].sequence < step.sequence
