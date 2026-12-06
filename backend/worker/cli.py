@@ -1786,7 +1786,9 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             fallback_raw_dir=args.fallback_raw_dir,
             db_path=DB_PATH,
         )
-    elif args.command == "reduction-terms" and args.reduction_terms_command == "backfill":
+    elif (
+        args.command == "reduction-terms" and args.reduction_terms_command == "backfill"
+    ):
         result = run_reduction_terms_backfill(
             args.start,
             args.end,

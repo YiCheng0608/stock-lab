@@ -452,9 +452,9 @@ def backfill(
     run.status = status
     run.records = written
     run.finished_at = utcnow()
-    run.error = "; ".join(f"{item['symbol']}: {item['error']}" for item in failed_halts)[
-        :2000
-    ] or (stopped or None)
+    run.error = "; ".join(
+        f"{item['symbol']}: {item['error']}" for item in failed_halts
+    )[:2000] or (stopped or None)
     run.metadata_json = {
         key: value
         for key, value in outcome.items()

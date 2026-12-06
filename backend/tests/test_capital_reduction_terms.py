@@ -174,7 +174,11 @@ def _two_rows():
         (twse_answer("9999"), "code"),
         (_two_rows(), "2 rows"),
         (
-            {"stat": "OK", "fields": ["股票代號：", "名稱："], "data": [["1234", "甲"]]},
+            {
+                "stat": "OK",
+                "fields": ["股票代號：", "名稱："],
+                "data": [["1234", "甲"]],
+            },
             "lacks",
         ),
         (twse_answer("1234", new="約 800 股"), "not a number"),
@@ -605,7 +609,8 @@ def test_the_command_refuses_a_database_without_the_research_marker(
     monkeypatch.setattr(cli, "DB_PATH", tmp_path / "stock.db")
     (tmp_path / "stock.db").write_bytes(b"")
     monkeypatch.setattr(
-        "sys.argv", ["worker.cli", "reduction-terms", "backfill", "--start", "2011-01-01"]
+        "sys.argv",
+        ["worker.cli", "reduction-terms", "backfill", "--start", "2011-01-01"],
     )
     monkeypatch.setattr(
         cli,
@@ -703,7 +708,9 @@ def test_the_migration_adds_an_empty_table_and_goes_down_again(tmp_path):
             )
             # Nothing else was written: trading_halts is unchanged (empty here).
             assert (
-                connection.exec_driver_sql("SELECT count(*) FROM trading_halts").scalar()
+                connection.exec_driver_sql(
+                    "SELECT count(*) FROM trading_halts"
+                ).scalar()
                 == 0
             )
         unique = inspect(engine).get_unique_constraints(table)
@@ -736,9 +743,12 @@ def test_the_fallback_upgrade_makes_the_same_table(tmp_path, monkeypatch):
         }
         assert set(crt.VALUE_COLUMNS) <= columns
         with engine.connect() as connection:
-            assert connection.exec_driver_sql(
-                "SELECT count(*) FROM schema_migrations "
-                "WHERE version='0059_capital_reduction_terms'"
-            ).scalar() == 1
+            assert (
+                connection.exec_driver_sql(
+                    "SELECT count(*) FROM schema_migrations "
+                    "WHERE version='0059_capital_reduction_terms'"
+                ).scalar()
+                == 1
+            )
     finally:
         engine.dispose()
