@@ -1319,7 +1319,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 投信基金持股
 
-研究 DB 只有三大法人每日買賣超（流量），沒有基金持股（存量）（[策略證據](spec/evidence.md)第十六輪起的「研究 DB 沒有的」）。[#1308](https://github.com/YiCheng0608/stock-lab/issues/1308) 評估後選定投信投顧公會（SITCA）網站的「基金投資明細」，**研究 DB 與正式 DB 都收**：研究 DB 回補網站上還有的期別；正式 DB 建表，排程每月抓新的一期，畫面不顯示（[#1308 決定](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7446142440)）。SITCA 不是 TWSE／TPEx，**算新來源**，使用者同意（#1 [決定 7451426614](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451426614)）。表、命令與跑法由回補單 [#1312](https://github.com/YiCheng0608/stock-lab/issues/1312) 補在本節，最早可得見[各來源最早可得](#各來源最早可得)。
+研究 DB 只有三大法人每日買賣超（流量），沒有基金持股（存量）（[策略證據](spec/evidence.md)第十六輪起的「研究 DB 沒有的」）。[#1308](https://github.com/YiCheng0608/stock-lab/issues/1308) 評估後選定投信投顧公會（SITCA）網站的「基金投資明細」，**研究 DB 與正式 DB 都收**：研究 DB 回補網站上還有的期別；正式 DB 建表，排程每月抓新的一期，畫面不顯示（[#1308 決定](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7446142440)）。SITCA 不是 TWSE／TPEx，**算新來源**，使用者同意（#1 [決定 7451426614](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451426614)）。表與抓法見下面的「表」與「怎麼抓」（[#1312](https://github.com/YiCheng0608/stock-lab/issues/1312)），命令見 [CLI](ops/CLI.md#現有-worker-cli)，研究 DB 的跑法與覆蓋見 [RESEARCH_DB](ops/RESEARCH_DB.md#投信基金持股1312)，正式 DB 的排程見 [SCHEDULING](ops/SCHEDULING.md#投信基金持股)，最早可得見[各來源最早可得](#各來源最早可得)。
 
 網站位置：統計資料 > 境內基金各項資料 > [明細資料](https://www.sitca.org.tw/ROC/Industry/IN2002.aspx?PGMID=IN0202) > 基金投資明細。
 
@@ -1328,7 +1328,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | 季占淨資產 1% 以上（主要） | `POST https://www.sitca.org.tw/ROC/Industry/IN2630.aspx?pid=IN22601_05`（ASP.NET 表單：`ddlQ_YM`＝`YYYYMM`（3、6、9、12 月）、`rdo1`＝`rbClass`、`ddlQ_Class`＝基金類型代號，例如 `AA1`） | 一季 × 一個基金類型的全部基金 | 基金名稱、標的種類（國內上市、國內上櫃、投信ETF、國外股票、各種債券等）、標的代號（台股是代號，國外是 Bloomberg 或 ISIN）、標的名稱、金額（元，市值）、擔保機構、次順位債券、受益權單位數、占基金淨資產價值之比例(%) |
 | 月前十大 | `POST https://www.sitca.org.tw/ROC/Industry/IN2629.aspx?pid=IN22601_04`（同樣的表單，`ddlQ_YM` 是每個月） | 一個月 × 一個基金類型的全部基金 | 同上，另有名次（1～10）；每檔基金另有一列「合計」（占淨值合計） |
 
-- **用途**：還原「某月底投信基金合計持有某檔股票多少」。持有台股的類型是 AA1（國內股票型）、AA2（跨國股票型）、AB1、AB2（國內、跨國平衡型）、AH11（國內 ETF 股票型）、AI1（國內指數型）、AJ1（國內多重資產型）、AL11（國內主動式 ETF 股票型，2025 年起）。2026-09 的 AE1、AF、AH15 沒有台股。
+- **用途**：還原「某月底投信基金合計持有某檔股票多少」。持有台股的類型是 AA1（國內股票型）、AA2（跨國股票型）、AB1、AB2（國內、跨國平衡型）、AH11（國內 ETF 股票型）、AH13（國內 ETF 槓桿型／反向型：2026-09 季表、2026-10 月表各 3 檔，1 檔持有國內上市 1 列，[#1312 提問](https://github.com/YiCheng0608/stock-lab/issues/1312#issuecomment-7451575092)）、AI1（國內指數型）、AJ1（國內多重資產型）、AL11（國內主動式 ETF 股票型，2025 年起）。2026-09 的 AE1、AF、AH15 沒有台股。
 - **代表性**（#1308 實測）：
   - 季表揭露的台股金額占公會「類型別」統計的類型規模：AA1 88.3%（2023-12）、91.5%（2026-09）；AH11 88.9%、85.7%；AL11 88.7%（2026-09）。
   - 漏掉的是各基金不到 1% 的部位，對小型股的影響最大。
@@ -1354,6 +1354,40 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **沒有股數**（只有市值），要股數得除以月底收盤價，是估計；**沒有基金代號**，只有基金名稱，改名後接不起來；**沒有公布日**（可得日規則見上）。
   - 特別股（例如 `2881B`）不在標的主檔，對不到。
   - 存量和投信買賣超（`chip_snapshots.trust_buy`）方向多半相同，但不能互相換算：#1308 抽 10 檔，2023-12～2026-09 的持股變化和淨買超同方向 8 檔，權值股的持股增量是淨買超的 2.6～3.7 倍。
+
+**表**：`fund_holdings`（0058，[`app.models.FundHolding`](../backend/app/models.py)），季表與月表同一張，一個持有標的一列，研究 DB 與正式 DB 都寫。
+
+| 欄位 | 說明 |
+| --- | --- |
+| `period` | 資料年月 `YYYY-MM`，是月底（季表是季末月底）的資料 |
+| `disclosure` | `top10_monthly`（IN2629）／`over1pct_quarterly`（IN2630） |
+| `fund_type` | 類型代號，例如 `AA1` |
+| `fund_name` | 照來源原字串（名稱後 `<br>` 接的配息說明照接，不加空白）；沒有基金代號，不做跨期接續 |
+| `line_no` | 該列在這檔基金底下的順序（1 起） |
+| `rank` | 月表的名次；季表留空 |
+| `asset_kind`、`security_code`、`security_name` | 照來源 |
+| `instrument_id` | `asset_kind` 是國內上市、國內上櫃、國內興櫃的代號，對到日線涵蓋該期月底的標的（`stock`、`ipo`、`etf`，不分交易所，所以轉板前對到舊交易所；都不涵蓋時取前後 7 天內最近的；落在[日線排除清單](ops/RESEARCH_DB.md#研究工具的日線排除清單) `code_reuse` 範圍的不對）。對不到（特別股、國外代號、DB 沒有的標的）留空並計數 |
+| `amount` | 元（市值），照來源 |
+| `nav_pct` | 占基金淨資產價值 %，照來源 |
+| `available_date`、`available_rule` | 可得日與規則版本 `next_month_last_session_v1`（下面） |
+| `first_seen_at` | 第一次在網站下拉看到這一期的時間（UTC，下面） |
+| `collected_at`、`raw_payload_id`、`source` | 抓到的時間、raw、`sitca_fund_holdings` |
+
+- **唯一鍵**：(`period`, `disclosure`, `fund_type`, `fund_name`, `line_no`)。#1308 的草案鍵是 (…, `fund_name`, `rank`, `security_code`, `asset_kind`)，改成 `line_no` 有兩個原因：季表的 `rank` 是 NULL，SQLite 的唯一鍵不擋 NULL；同一檔基金可以有兩列同代號、同種類（2026-09 AA2 季表有 3 處）。
+- 合計列、擔保機構、次順位債券與受益權單位數不存（raw 裡有）。股數不存：來源沒有，要股數由研究工具用收盤價自己算並寫明是估計。缺值留空，不補零；非台股的列照存。
+
+**怎麼抓**（[`worker.fund_holdings`](../backend/worker/fund_holdings.py)）：
+
+- **類型**：每期查 AA1、AA2、AB1、AB2、AH11、AH13、AI1、AJ1、AL11 九類。各期的類型下拉不同（2021-12 有 32 項、沒有 AL11；2026-09 有 42 項），送下拉沒有的值會回 404，所以只查該期下拉有的類型，沒有的記 `not_offered`、不送請求。
+- **換年月**：頁面的年月和要查的不同時，先送一個只換年月的 POST（`switch`，回應不寫入），再逐類查。
+- **回應核對（fail-closed）**：每個回應都核對頁面回顯的年月、單選（`rbClass`）與類型；換年月的錯誤回應回顯 `rbComid` 與預設類型 AA1，會被擋下（#1312 實測：送 2021-12＋AI1 的第一個 POST 回同一家公司的 16 檔）。表的核對：每檔基金的列數等於它的跨列數（`rowspan`）、每檔都有合計列、各列占比加總和合計差在每列 0.01 以內、同一個名稱不出現兩次、AA1 至少 100 檔（換年月的錯誤回應只有一家公司的十幾檔；AC-2 的 120 檔是對結果的檢查）。對不上的那一類記 `failed`、不寫任何列，raw 照存；下一次跑只重查失敗的類型。
+- **raw**：每個 POST 的回應（含 `switch`）以 JSON 包起來存（`raw_payloads.source=sitca`，`format=sitca_form_v1`：頁面原文 `html`，加上類型、年月、送出的欄位（不含 hidden）、抓取時間與該期的 `first_seen_at`）。公會會刪舊期，raw 是之後重建的唯一來源；`fund-holdings reread` 只讀 raw 寫入（0 個請求），也能把另一個 volume 的 raw 複製進來，所以兩份 DB 互為備份。只看下拉的 GET 不存。2026-12-06 實測月表 2026-09 一期 11 個請求、56 秒、raw 5.1 MB。
+- **請求**：同 host 間隔 3.5 秒；`backfill` 與手動的 `collect` 另避開台北 21:15～23:30 與偶數整點前後 10 分鐘（在這些時段就等），daily 的步驟不等（它就是 daily）。連續 3 個請求失敗就停。
+
+**可得日與第一次看到的時間**：
+
+- `available_date`：M 月的資料以 M+1 月最後一個交易日收盤後為可得日（`next_month_last_session_v1`）。DB 有 M+1 月以後的日線時，取 M+1 月最後一根日線的日期；否則照官方休市表（[交易日曆](#交易日曆)）取 M+1 月最後一個不休市的週一到週五；兩者都判斷不了（該年休市表還沒公布、或有 `unknown` 列）時留空，之後的 `collect` 補上。研究工具用 `available_date` < T。
+- `first_seen_at`：每一期第一次在網站下拉看到的時間，記在該期的 manifest 與每一列，之後只會往前、不會往後。daily 每個交易日看一次下拉，所以正式 DB 的新期記到的是實際上架後的第一個交易日晚上（精度到交易日）；`backfill` 抓的歷史期記的是回補當天，只當證據，不是上架時間。累積幾期後再決定可得日能不能縮短（[#1308 決定](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7446142440)第 4 項）。
 
 ## FinMind 補缺口規則
 

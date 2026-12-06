@@ -904,25 +904,47 @@ def test_the_table_and_the_head_revision():
     assert REVISIONS[-1] == "0058_fund_holdings"
 
 
-def test_the_migration_creates_the_table(tmp_path):
-    engine, _ = make_factory(tmp_path / "m.db")
-    columns = {c["name"] for c in inspect(engine).get_columns("fund_holdings")}
-    assert {
-        "period",
-        "disclosure",
-        "fund_type",
-        "fund_name",
-        "line_no",
-        "rank",
-        "security_code",
-        "instrument_id",
-        "amount",
-        "nav_pct",
-        "available_date",
-        "first_seen_at",
-        "raw_payload_id",
-    } <= columns
-    engine.dispose()
+def test_the_migration_adds_the_empty_table_and_its_downgrade_drops_it(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+
+    from app import migrations
+    from app.migration_revisions import REVISIONS
+
+    revision = "0058_fund_holdings"
+    previous = REVISIONS[REVISIONS.index(revision) - 1]
+    assert previous == "0057_corporate_decisions"
+    engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
+    enable_sqlite_foreign_keys(engine)
+    config = Config(str(migrations.ALEMBIC_CONFIG_PATH))
+    config.set_main_option(
+        "script_location", str(Path(migrations.ALEMBIC_CONFIG_PATH).parent / "alembic")
+    )
+    config.attributes["connection"] = engine
+    try:
+        command.upgrade(config, revision)
+        unique = inspect(engine).get_unique_constraints("fund_holdings")
+        assert [item["column_names"] for item in unique] == [
+            ["period", "disclosure", "fund_type", "fund_name", "line_no"]
+        ]
+        indexes = {
+            item["name"] for item in inspect(engine).get_indexes("fund_holdings")
+        }
+        assert indexes == {
+            "ix_fund_holdings_period",
+            "ix_fund_holdings_security_code",
+            "ix_fund_holdings_instrument_id",
+            "ix_fund_holdings_raw_payload_id",
+        }
+        with engine.connect() as connection:
+            count = connection.exec_driver_sql("SELECT count(*) FROM fund_holdings")
+            assert count.scalar() == 0
+        command.downgrade(config, previous)
+        assert "fund_holdings" not in inspect(engine).get_table_names()
+        command.upgrade(config, revision)
+        assert "fund_holdings" in inspect(engine).get_table_names()
+    finally:
+        engine.dispose()
 
 
 # --- the command ----------------------------------------------------------------------
