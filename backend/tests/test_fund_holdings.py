@@ -1095,7 +1095,8 @@ def test_the_table_and_the_head_revision():
     )
     from app.migration_revisions import REVISIONS
 
-    assert REVISIONS[-1] == "0058_fund_holdings"
+    # 0059 (#1322) comes after it.
+    assert "0058_fund_holdings" in REVISIONS
 
 
 def test_the_migration_adds_the_empty_table_and_its_downgrade_drops_it(tmp_path):
