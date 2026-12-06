@@ -1414,9 +1414,7 @@ def backfill(
                         )
                     elif feed.shortfall:
                         parsed = parse_shortfall(name, content, period)
-                        written = write_shortfall(
-                            db, feed, market, period, parsed, raw
-                        )
+                        written = write_shortfall(db, feed, market, period, parsed, raw)
                     else:
                         parsed = parse_irb(name, content, period)
                         written = write_monthly(db, feed, market, period, parsed, raw)

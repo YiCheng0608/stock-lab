@@ -359,9 +359,7 @@ def test_both_reports_are_written_and_a_rerun_asks_and_writes_nothing(factory):
             url("irb210", "sii", JUNE_2016): IRB210_10506,
         }
     )
-    result = run(
-        factory, fetch, JUNE_2016, JUNE_2016, feeds=FEEDS, markets=["sii"]
-    )
+    result = run(factory, fetch, JUNE_2016, JUNE_2016, feeds=FEEDS, markets=["sii"])
     assert result["status"] == "success" and result["requests"] == 2
     assert result["feeds"]["irb100"]["written"] == 3
     assert result["feeds"]["irb100"]["unmatched"] == 1
@@ -470,7 +468,11 @@ def test_a_file_off_the_layout_fails_and_writes_nothing(factory):
         add_instrument(db, "TWSE", "1101", [date(2016, 6, 1)])
         db.commit()
     fetch = Fetcher(
-        {url("irb210", "sii", JUNE_2016): edited(IRB210_10506, "105/04-06", "105/03-05")}
+        {
+            url("irb210", "sii", JUNE_2016): edited(
+                IRB210_10506, "105/04-06", "105/03-05"
+            )
+        }
     )
     result = run(
         factory, fetch, JUNE_2016, JUNE_2016, feeds=["irb210"], markets=["sii"]
@@ -492,7 +494,9 @@ def test_a_six_digit_code_of_a_digit_name_is_read_as_its_first_four(factory):
         add_instrument(db, "TWSE", "6741", [date(2010, 6, 1)], name="91測試科技")
         db.commit()
     fetch = Fetcher({url("irb100", "sii", JUNE_2010): IRB100_9906})
-    result = run(factory, fetch, JUNE_2010, JUNE_2010, feeds=["irb100"], markets=["sii"])
+    result = run(
+        factory, fetch, JUNE_2010, JUNE_2010, feeds=["irb100"], markets=["sii"]
+    )
     assert result["feeds"]["irb100"]["code_split_rows"] == 1
     with factory() as db:
         rows = rows_of(db, "siis_irb100")
@@ -599,7 +603,12 @@ def test_the_tables_must_exist(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'empty.db'}")
     with sessionmaker(bind=engine)() as db, pytest.raises(ValueError, match="init-db"):
         ib.backfill(
-            db, AUG_2003, AUG_2003, feeds=["irb100"], fetch=Fetcher({}), now=lambda: NOON
+            db,
+            AUG_2003,
+            AUG_2003,
+            feeds=["irb100"],
+            fetch=Fetcher({}),
+            now=lambda: NOON,
         )
     engine.dispose()
 
