@@ -71,6 +71,8 @@ REVISIONS = (
     "0056_quarterly_statement_expenses",
     # 0057 (#1273): corporate_decisions.
     "0057_corporate_decisions",
+    # 0058 (#1312): fund_holdings.
+    "0058_fund_holdings",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

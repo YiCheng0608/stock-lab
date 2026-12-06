@@ -6,7 +6,7 @@ analyze -> evaluate -> candidates -> indicators -> mainstream -> h2_list ->
 theme_heat -> period_backfill -> x4_list -> plan_tracking -> strategy_levels ->
 action_tiers -> candidate_notes -> theme_discovery -> candidate_pool ->
 short_pool -> premarket_score -> ai_list_score -> ai_list_open_check ->
-ai_short_score).  catchup first collects recent official sessions that
+ai_short_score -> fund_holdings).  catchup first collects recent official sessions that
 have no successful collect yet (the machine was off, or every
 trigger of that day failed); its outcome never blocks the target date.
 analyze, evaluate and candidates run only after a
@@ -104,6 +104,7 @@ DAILY_STEPS = (
     "ai_list_score",
     "ai_list_open_check",
     "ai_short_score",
+    "fund_holdings",
 )
 # Steps after collect and the earlier steps each needs to have succeeded.
 STEP_REQUIRES = {
@@ -128,6 +129,7 @@ STEP_REQUIRES = {
     "ai_list_open_check": (),
     "ai_short_score": (),
     "period_backfill": (),
+    "fund_holdings": (),
 }
 # Steps whose failure is kept on the step row only: the run stays success, so
 # the run's success definition does not depend on them.  The LLM notes
@@ -152,6 +154,9 @@ STEP_REQUIRES = {
 # in the run reads; worker.cli ai-list-open-check --date writes a missing day.
 # The AI short list scores (#1233): as the AI list scores, with
 # worker.cli ai-short-score.
+# The SITCA fund holdings (#1312): research input nothing in the run reads; a
+# period the step misses is asked again by the next daily (or worker.cli
+# fund-holdings collect) while the site lists it.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -170,6 +175,7 @@ NON_BLOCKING_STEPS = frozenset(
         "theme_heat",
         "x4_list",
         "period_backfill",
+        "fund_holdings",
     }
 )
 # A run still marked running after this long has lost its process (killed,
@@ -224,6 +230,8 @@ AI_LIST_OPEN_CHECK_MODULE = "worker.ai_list_open_check"
 AI_LIST_OPEN_CHECK_FUNCTION = "run_ai_list_open_check"
 AI_SHORT_SCORE_MODULE = "worker.ai_short_score"
 AI_SHORT_SCORE_FUNCTION = "run_ai_short_score"
+FUND_HOLDINGS_MODULE = "worker.fund_holdings"
+FUND_HOLDINGS_FUNCTION = "run_fund_holdings_step"
 THEME_HEAT_MODULE = "worker.theme_heat"
 THEME_HEAT_FUNCTION = "run_theme_heat"
 X4_LIST_MODULE = "worker.x4_list"
@@ -384,6 +392,11 @@ def _theme_heat_step(target: date) -> dict[str, Any]:
 def _x4_list_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(X4_LIST_MODULE)
     return getattr(module, X4_LIST_FUNCTION)(target)
+
+
+def _fund_holdings_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(FUND_HOLDINGS_MODULE)
+    return getattr(module, FUND_HOLDINGS_FUNCTION)(target)
 
 
 def _trading_calendar_step(target: date) -> dict[str, Any]:
@@ -993,6 +1006,9 @@ def run_daily_job(
         ("ai_list_open_check", 21, lambda: _ai_list_open_check_step(target)),
         # The AI short list scores (#1233): on the day's bars alone, last.
         ("ai_short_score", 22, lambda: _ai_short_score_step(target)),
+        # The SITCA fund holdings (#1312): one look at the site's dropdowns, the
+        # requests only when a new period is listed; last, as nothing reads it.
+        ("fund_holdings", 23, lambda: _fund_holdings_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

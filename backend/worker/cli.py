@@ -76,6 +76,9 @@ from .quarterly_xbrl import research_refusal as xbrl_research_refusal
 from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
 from .events_reread import run_events_reread
+from .fund_holdings import run_backfill as run_fund_holdings_backfill
+from .fund_holdings import run_collect as run_fund_holdings_collect
+from .fund_holdings import run_reread as run_fund_holdings_reread
 from .insider_backfill import FEEDS as INSIDER_FEEDS
 from .insider_backfill import MARKETS as INSIDER_MARKETS
 from .insider_backfill import run_insider_backfill
@@ -220,6 +223,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "decisions" and args.decisions_command == "backfill":
         # Writes the research DB (#1273); refused elsewhere before the hold.
         return "decisions backfill"
+    if args.command == "fund-holdings" and args.fund_holdings_command in {
+        "backfill",
+        "reread",
+    }:
+        # Long writes (#1312): backfill on the research DB, reread on either.
+        return f"fund-holdings {args.fund_holdings_command}"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1011,6 +1020,47 @@ def main() -> None:
         "--fallback-raw-dir",
         help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
     )
+    fund_holdings_parser = subparsers.add_parser(
+        "fund-holdings",
+        help="投信基金持股（#1312）：SITCA 基金投資明細的月前十大（IN2629）與季占淨值 1% 以上（IN2630）",
+    )
+    fund_holdings_subparsers = fund_holdings_parser.add_subparsers(
+        dest="fund_holdings_command", required=True
+    )
+    fund_holdings_backfill_parser = fund_holdings_subparsers.add_parser(
+        "backfill",
+        help="從網路抓 --from～--to 之間網站下拉有的期（舊的先抓；已完成的期不再抓）；只在研究 DB 跑",
+    )
+    fund_holdings_backfill_parser.add_argument(
+        "--from", dest="start", required=True, help="資料年月 YYYY-MM"
+    )
+    fund_holdings_backfill_parser.add_argument(
+        "--to", dest="end", required=True, help="資料年月 YYYY-MM"
+    )
+    fund_holdings_backfill_parser.add_argument(
+        "--disclosure",
+        choices=("quarterly", "monthly"),
+        action="append",
+        help="只抓季表或月表（可重複）；預設兩張都抓，季表先",
+    )
+    fund_holdings_subparsers.add_parser(
+        "collect",
+        help="看一次網站下拉，只抓本 DB 還沒抓完的期（從本 DB 最早的期起；空 DB 只抓最新一期），新期記 first_seen_at；daily 的 fund_holdings 步驟同一個函式",
+    )
+    fund_holdings_reread_parser = fund_holdings_subparsers.add_parser(
+        "reread",
+        help="0 個請求：重讀已存的 raw 寫入；--fallback-raw-dir 的 raw 先複製進本 volume",
+    )
+    fund_holdings_reread_parser.add_argument(
+        "--fallback-raw-dir",
+        help="另一個 volume 的 raw（唯讀掛，例如 /research/raw）：本 volume 沒有的檔複製進來再寫",
+    )
+    fund_holdings_reread_parser.add_argument(
+        "--from", dest="start", help="只重讀這期以後 YYYY-MM"
+    )
+    fund_holdings_reread_parser.add_argument(
+        "--to", dest="end", help="只重讀這期以前 YYYY-MM"
+    )
     revenue_parser = subparsers.add_parser(
         "revenue", help="月營收：MOPS t21sc03 營業收入統計表（#530）"
     )
@@ -1403,6 +1453,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         return monthly_revenue_refusal(DB_PATH)
     if args.command == "events" and args.events_command == "reread":
         return xbrl_research_refusal(DB_PATH)
+    if args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
+        return xbrl_research_refusal(DB_PATH)
     if args.command in {
         "valuation",
         "sbl-daytrade",
@@ -1699,6 +1751,12 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             fallback_raw_dir=args.fallback_raw_dir,
             db_path=DB_PATH,
         )
+    elif args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
+        result = run_fund_holdings_backfill(args.start, args.end, args.disclosure)
+    elif args.command == "fund-holdings" and args.fund_holdings_command == "collect":
+        result = run_fund_holdings_collect()
+    elif args.command == "fund-holdings" and args.fund_holdings_command == "reread":
+        result = run_fund_holdings_reread(args.fallback_raw_dir, args.start, args.end)
     elif args.command == "revenue" and args.revenue_command == "backfill":
         result = run_revenue_backfill(args.months, args.end_month)
     elif args.command == "revenue" and args.revenue_command == "transfers":
@@ -1863,6 +1921,11 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     ):
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "fund-holdings" and result.get("status") not in {
+        "success",
+        "no_data",
+    }:
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "trade-count" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

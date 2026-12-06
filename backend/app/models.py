@@ -1021,6 +1021,61 @@ class CorporateDecision(Base):
     rule_version: Mapped[str] = mapped_column(String(40))
 
 
+class FundHolding(Base):
+    """One holding of a domestic fund in SITCA's 基金投資明細 (Issue #1312).
+
+    ``disclosure`` is ``top10_monthly`` (IN2629, each fund's top ten; ``rank``) or
+    ``over1pct_quarterly`` (IN2630, each holding over 1% of the fund's net
+    assets; ``rank`` NULL).  ``period`` is the month-end the data is of
+    (``YYYY-MM``).  The source's strings are kept as written: the fund has no
+    code, so a renamed fund is not followed across periods; ``line_no`` is the
+    row's place under its fund.  ``amount`` is in NT$ (market value; no share
+    count is published) and ``nav_pct`` the % of the fund's net assets.
+    ``instrument_id`` is set for a Taiwan code whose instrument's bars hold the
+    period's last day, else NULL (preferred shares, foreign codes).  A signal day
+    T uses a period only when ``available_date`` < T (the close of M+1's last
+    session, ``available_rule``); ``first_seen_at`` is when a run first saw the
+    period on the site (UTC), the arrival for the daily's collect.  Written by
+    ``worker.fund_holdings`` in both databases; no page or API reads it.
+    """
+
+    __tablename__ = "fund_holdings"
+    __table_args__ = (
+        UniqueConstraint(
+            "period",
+            "disclosure",
+            "fund_type",
+            "fund_name",
+            "line_no",
+            name="uq_fund_holdings",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    disclosure: Mapped[str] = mapped_column(String(24))
+    fund_type: Mapped[str] = mapped_column(String(10))
+    fund_name: Mapped[str] = mapped_column(String(400))
+    line_no: Mapped[int] = mapped_column(Integer)
+    rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    asset_kind: Mapped[str] = mapped_column(String(60))
+    security_code: Mapped[str] = mapped_column(String(60), index=True)
+    security_name: Mapped[str] = mapped_column(String(200))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    nav_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    available_rule: Mapped[str] = mapped_column(String(40))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(40))
+
+
 class TechnicalFeature(Base):
     __tablename__ = "technical_features"
     __table_args__ = (
