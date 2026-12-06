@@ -632,6 +632,37 @@ def test_trades_after_the_last_bar_are_not_counted_unmatched(factory):
     ]
 
 
+def test_ambiguous_and_code_reuse_rows_are_listed_by_code(factory):
+    from worker import t05st02_raw
+
+    with factory() as db:
+        # 1101 on TPEx too: both have bars on 2023-01-03, so it is ambiguous.
+        add_instrument(db, "TPEx", "1101", [date(2023, 1, 3), date(2023, 2, 8)])
+        db.commit()
+    # 5555's code is reused in January: no instrument there.
+    reuse = (
+        t05st02_raw.Reuse(
+            exchange="TPEx",
+            symbol="5555",
+            first=date(2023, 1, 1),
+            last=date(2023, 1, 31),
+            old_company_last=date(2023, 1, 10),
+        ),
+    )
+    result = run(factory, Fetcher(), last_month=JAN, feeds=["trades"], reuse=reuse)
+    assert result["status"] == "success", result
+    feed = result["feeds"]["trades"]
+    assert feed["ambiguous"] == 3 and feed["code_reuse"] == 1
+    assert feed["unmatched"] == 1
+    with factory() as db:
+        meta = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key == "securities_lending:trades:2023-01"
+            )
+        ).metadata_json
+    assert meta["unmatched_codes"] == {"1101": 3, "5555": 1, "9999": 1}
+
+
 @pytest.mark.parametrize("bad", [0, -1])
 def test_max_requests_below_one_is_refused(factory, bad):
     with pytest.raises(slt.Refused, match="--max-requests"):

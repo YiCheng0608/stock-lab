@@ -476,7 +476,8 @@ def write_month(
                     values["symbol"], values["trade_date"]
                 )
             match_counts[how] += 1
-            if how == "unmatched":
+            # unmatched, ambiguous and code_reuse: listed by code.
+            if instrument_id is None and how != "after_last_bar":
                 unmatched[values["symbol"]] += 1
             if "trade_type" in values:
                 types[values["trade_type"]] += 1
