@@ -3059,6 +3059,7 @@ OMITTED_TABLES: dict[str, str] = {
     "index_constituent_changes": "同 valuation_daily（#1149 臺灣50、中型100 成分股調整）",
     "corporate_decisions": "同 valuation_daily（#1273 股利與減資的董事會決議）",
     "capital_reduction_terms": "同 valuation_daily（#1322 減資條件）",
+    "management_changes": "同 valuation_daily（#1324 經理人異動）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (

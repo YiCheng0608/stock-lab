@@ -75,6 +75,8 @@ REVISIONS = (
     "0058_fund_holdings",
     # 0059 (#1322): capital_reduction_terms.
     "0059_capital_reduction_terms",
+    # 0060 (#1324): management_changes.
+    "0060_management_changes",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

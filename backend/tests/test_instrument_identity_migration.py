@@ -57,6 +57,7 @@ CHILDREN = [
     "index_constituent_changes",
     "corporate_decisions",
     "fund_holdings",
+    "management_changes",
 ]
 HEAD = REVISIONS[-1]
 DDL = """CREATE TABLE instruments (
@@ -314,6 +315,9 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                 }:
                     # instrument_id may be NULL; a row of the instrument moves with it.
                     values.update(instrument_id=7, raw_payload_id=11)
+                if table.name == "management_changes":
+                    # instrument_id may be NULL; the event seeded above is id 11.
+                    values.update(instrument_id=7, event_id=11)
                 if table.name == "tracking_plans":
                     values.update(signal_id=11)
                 c.execute(table.insert().values(**values))

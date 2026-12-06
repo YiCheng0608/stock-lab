@@ -76,6 +76,7 @@ from .quarterly_xbrl import research_refusal as xbrl_research_refusal
 from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
+from .management_changes import run_management_changes_backfill
 from .events_reread import run_events_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
@@ -227,6 +228,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "reduction-terms" and args.reduction_terms_command == "backfill":
         # Writes the research DB (#1322); refused elsewhere before the hold.
         return "reduction-terms backfill"
+    if (
+        args.command == "management-changes"
+        and args.management_changes_command == "backfill"
+    ):
+        # Writes the research DB (#1324); refused elsewhere before the hold.
+        return "management-changes backfill"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -1026,6 +1033,29 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做）",
     )
+    management_parser = subparsers.add_parser(
+        "management-changes",
+        help="研究 DB 的經理人異動（#1324）：重大訊息主旨分類（management_change_v1）",
+    )
+    management_subparsers = management_parser.add_subparsers(
+        dest="management_changes_command", required=True
+    )
+    management_backfill_parser = management_subparsers.add_parser(
+        "backfill",
+        help="讀研究 DB events 的 MOPS 重大訊息主旨，一則公告一個職稱寫一列 "
+        "management_changes（0 個請求、events 不改；重跑冪等）；只在研究 DB 跑",
+    )
+    management_backfill_parser.add_argument(
+        "--start", help="發言日期 YYYY-MM-DD；未指定為 2004-02-01（不可更早）"
+    )
+    management_backfill_parser.add_argument(
+        "--end", help="發言日期 YYYY-MM-DD；未指定為 events 重大訊息的最後一天"
+    )
+    management_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="範圍內有別的 rule_version 的列時改寫成現行版本（沒有這個旗標就失敗、不寫）",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1471,7 +1501,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
-    ``events reread`` (#1277) and ``reduction-terms backfill`` (#1322).
+    ``events reread`` (#1277), ``reduction-terms backfill`` (#1322) and
+    ``management-changes backfill`` (#1324).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1496,6 +1527,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "insider",
         "decisions",
         "reduction-terms",
+        "management-changes",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1796,6 +1828,16 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif (
+        args.command == "management-changes"
+        and args.management_changes_command == "backfill"
+    ):
+        result = run_management_changes_backfill(
+            args.start,
+            args.end,
+            reapply=args.reapply,
+            db_path=DB_PATH,
+        )
     elif args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
         result = run_fund_holdings_backfill(args.start, args.end, args.disclosure)
     elif args.command == "fund-holdings" and args.fund_holdings_command == "collect":
@@ -1966,6 +2008,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     ):
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "reduction-terms" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "management-changes" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
