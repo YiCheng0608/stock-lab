@@ -2,7 +2,8 @@
 (#875), H2 in the product (key H2-product, kind 已進產品 from 2026-11-21,
 #902; ``H2_PRODUCT_DIGESTS``), round 15's P2 (#990, the event-day engine,
 its own synthetic copy at the end; ``P2_DIGESTS``) and X4 on the today page
-(key X4-product, kind 已進產品 from 2026-11-24, #1019; ``X4_PRODUCT_DIGESTS``).
+(key X4-product, kind 已進產品 from 2026-11-24, #1019; ``X4_PRODUCT_DIGESTS``)
+and the combination C1 of H2, X4, F2, P2 and A1 (#1316, ``C1_DIGESTS``).
 
 X4's and X2's definitions are explore_research's (#867 and #864 ran them,
 ``definitions_sha256`` 600dc942…ebec63); an entry adds only the start
@@ -72,6 +73,7 @@ def test_x4_is_the_frozen_entry():
         "P2",
         "A1",
         "X4-product",
+        "C1",  # #1316
     }
     entry = tool.WATCHES["X4"]
     assert entry == {
@@ -145,7 +147,12 @@ def test_h2_is_x2_frozen_as_passed():
         "已進產品",
         "通過驗證",
     )
-    assert set(tool.KIND_NOTES) == {"前瞻觀察", "已進產品", "通過驗證"}
+    assert set(tool.KIND_NOTES) == {
+        "前瞻觀察",
+        "已進產品",
+        "通過驗證",
+        "前瞻觀察（組合）",
+    }
     # 前瞻觀察 may still go on a page, by the user's decision (#1 7106346106, #1019)
     assert tool.KIND_NOTES["前瞻觀察"] == (
         "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
@@ -195,6 +202,7 @@ def test_h2_product_is_x2_frozen_in_the_product():
         "P2",
         "A1",
         "X4",
+        "C1",
     ]
     # 已進產品 on 輸給基準: the coordinator proposes delisting in #1
     note = tool.KIND_NOTES["已進產品"]
@@ -1465,3 +1473,298 @@ def test_p2_loads_as_round15s_load_and_runs_its_own_engine(p2_db, p2_run, tmp_pa
     assert [(r["signal_date"], r["symbol"]) for r in picks] == [
         (r["signal_date"], r["symbol"]) for r in plans[0].rows
     ]
+
+
+# --- the combination C1 (#1316) ---------------------------------------------------
+
+C1_SINCE = date(2026, 12, 7)
+C1_PARTS = ("H2", "X4", "F2", "P2", "A1")
+C1_SHA256 = "e0597e28bf5566d571776e0b70c3a0ad67d3feadb5c25455532649ca4e118291"
+
+
+def test_c1_is_the_frozen_combination():
+    """#1316 決定 7451814057: H2, X4, F2, P2 and A1 in equal weights, kind
+    前瞻觀察（組合）, from 2026-12-07; its definition holds the components'
+    entries as ``WATCHES`` has them (read, not copied) and its own hash."""
+
+    entry = tool.WATCHES["C1"]
+    assert entry == {
+        "kind": "前瞻觀察（組合）",
+        "source": "forward_watch",
+        "source_version": 1,
+        "code": "C1",
+        "definitions_sha256": C1_SHA256,
+        "since": C1_SINCE,
+        "min_days": 60,
+        "registered": (
+            "https://github.com/YiCheng0608/stock-lab/issues/1316#issuecomment-7451814057"
+        ),
+    }
+    assert tool.COMBOS["C1"]["components"] == C1_PARTS
+    spec = tool.definition("C1")
+    assert [part["key"] for part in spec["components"]] == list(C1_PARTS)
+    for part in spec["components"]:
+        own = tool.WATCHES[part["key"]]
+        assert {field: own[field] for field in tool.COMPONENT_FIELDS} == {
+            field: part[field] for field in tool.COMPONENT_FIELDS
+        }
+    assert tool.combo_sha256("C1") == C1_SHA256
+    assert tool.source_problems("C1") == []
+    assert tool.KIND_NOTES["前瞻觀察（組合）"] == (
+        "組合的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
+        "要不要進產品由使用者決定，不在 #1 提案"
+    )
+    # no -product row: the same definitions, not counted twice
+    assert not any("-" in key for key in C1_PARTS)
+
+
+D = [date(2026, 12, 7) + timedelta(days=i) for i in range(4)]
+
+
+def series(returns, population, first_buy, invested=0.5, turnover=0.25):
+    dates = D[len(D) - len(returns) :]
+    return {
+        "dates": dates,
+        "returns": dict(zip(dates, returns)),
+        "population": dict(zip(dates, population)),
+        "invested": (
+            {day: invested for day in dates},
+            {day: 1.0 for day in dates},
+        ),
+        "turnover": (
+            {day: turnover for day in dates},
+            {day: 0.5 for day in dates},
+        ),
+        "first_buy": first_buy,
+    }
+
+
+def test_combine_is_the_weighted_mean_and_idle_is_cash_on_both_sides():
+    """Hand-computed (決定 第 2、3 點), weights 1/4:
+    A holds from D0; B has equity from D0 but its first buy is D2 (F2 with no
+    list: its cash-against-population days are not combined); C has no
+    equity before D2 and buys then (P2 before its event day); E never buys."""
+
+    components = {
+        "A": series([0.04, -0.08, 0.02, 0.0], [0.02, -0.04, 0.0, 0.04], D[0]),
+        "B": series([0.0, 0.0, 0.08, 0.04], [0.04, 0.08, 0.04, -0.04], D[2]),
+        "C": series([0.12, -0.04], [0.04, 0.0], D[2]),
+        "E": series([0.0] * 4, [0.08] * 4, None),
+    }
+    weights = {key: 0.25 for key in components}
+    out = tool.combine(D, components, weights)
+    # D0: A only → 0.04/4; D1: A only → −0.08/4; D2: A, B, C; D3: A, B, C
+    assert out["returns"] == pytest.approx(
+        [0.01, -0.02, (0.02 + 0.08 + 0.12) / 4, (0.0 + 0.04 - 0.04) / 4]
+    )
+    assert out["benchmark"] == pytest.approx(
+        [0.005, -0.01, (0.0 + 0.04 + 0.04) / 4, (0.04 - 0.04 + 0.0) / 4]
+    )
+    assert out["held"] == {
+        "A": [True] * 4,
+        "B": [False, False, True, True],
+        "C": [False, False, True, True],
+        "E": [False] * 4,
+    }
+    assert out["parts"]["B"] == ([0.0, 0.0, 0.08, 0.04], [0.0, 0.0, 0.04, -0.04])
+    assert out["parts"]["E"] == ([0.0] * 4, [0.0] * 4)
+    assert out["invested"][0] == pytest.approx([0.125, 0.125, 0.375, 0.375])
+    assert out["invested"][1] == pytest.approx([0.25, 0.25, 0.75, 0.75])
+    assert out["turnover"][0] == pytest.approx([0.0625, 0.0625, 0.1875, 0.1875])
+    listed = tool.combo_listed(out, list(components))
+    assert listed["parts"]["A"]["held_days"] == 4
+    assert listed["parts"]["C"]["held_days"] == 2
+    assert listed["parts"]["E"]["held_days"] == 0
+    assert listed["parts"]["E"]["excess"]["mean"] is None
+    assert listed["parts"]["A"]["excess"]["mean"] == pytest.approx(
+        (0.02 - 0.04 + 0.02 - 0.04) / 4
+    )
+    assert listed["parts"]["A"]["max_drawdown"] == pytest.approx(-0.08)
+    pairs = {(p["a"], p["b"]): p for p in listed["pairs"]}
+    assert len(pairs) == 6
+    # A and B on D2, D3: A's excess (0.02, −0.04), B's (0.04, 0.08) → −1
+    assert pairs[("A", "B")]["days"] == 2
+    assert pairs[("A", "B")]["correlation"] == pytest.approx(-1.0)
+    assert pairs[("A", "E")] == {"a": "A", "b": "E", "days": 0, "correlation": None}
+
+
+def test_underwater_days_and_a_constant_correlation():
+    assert tool.underwater_days([]) is None
+    assert tool.underwater_days([0.1, -0.05, 0.01, 0.05, -0.01, 0.0]) == 2
+    assert tool.underwater_days([0.0, 0.0]) == 0
+    assert tool.correlation([0.1, 0.1], [0.2, 0.3]) is None
+    assert tool.correlation([0.1], [0.2]) is None
+
+
+def test_c1_refuses_a_changed_component_or_combination(
+    x4_db, tmp_path, monkeypatch, capsys
+):
+    no_window(monkeypatch)
+    monkeypatch.setitem(
+        tool.WATCHES, "F2", {**tool.WATCHES["F2"], "definitions_sha256": "0" * 64}
+    )
+    problems = tool.source_problems("C1")
+    assert any("component F2" in p for p in problems)
+    # the combination's hash covers the component's entry too
+    assert any("combination definitions_sha256" in p for p in problems)
+    out = tmp_path / "out"
+    assert watch(x4_db, out, name="C1") == 2
+    assert not out.exists()
+    capsys.readouterr()
+    monkeypatch.undo()
+    no_window(monkeypatch)
+    monkeypatch.setitem(tool.COMBOS, "C1", {**tool.COMBOS["C1"], "idle": "spread"})
+    assert tool.source_problems("C1") == [
+        "C1's combination definitions_sha256 is not the one it was registered by"
+    ]
+    monkeypatch.undo()
+    no_window(monkeypatch)
+    monkeypatch.setattr(er, "VERSION", 3)
+    assert any("component H2" in p for p in tool.source_problems("C1"))
+    assert watch(x4_db, out, name="C1") == 2
+    refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["refused"]
+    assert any("component X4" in p and "version 3" in p for p in refused)
+
+
+C1_FILES = ("summary.md", "tables.json", "equity.csv")
+
+
+def combo_digests(out: Path) -> dict[str, str]:
+    tables = read_json(out / "tables.json")
+    for key in tool.VOLATILE_KEYS:
+        tables.pop(key)
+    tables["copy"].pop("mtime")
+    summary = [
+        line
+        for line in (out / "summary.md").read_text(encoding="utf-8").splitlines()
+        if not line.startswith(VOLATILE_LINES)
+    ]
+    texts = {
+        "summary.md": "\n".join(summary),
+        "tables.json": json.dumps(tables, ensure_ascii=False, indent=2, default=str),
+        "equity.csv": (out / "equity.csv").read_text(encoding="utf-8"),
+    }
+    return {
+        name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+        for name, text in texts.items()
+    }
+
+
+# C1's forward outputs on ``x4_db`` (written by the commit that added it,
+# #1316): a change of the rule, a component's run or the report fails here.
+C1_DIGESTS = {
+    "summary.md": "84ebb46d49a8ba338683cd56b951ed03040463ef2c75bcf0ae536249d2dc91cf",
+    "tables.json": "9bb497d620687bc000db529cafdb291b17c767b47b0f4cef69020fa9abb8389b",
+    "equity.csv": "6bbf05be2b81a7aaa9f69180f54c30dfb59b3828284d91fcb716d334e6f92a2d",
+}
+
+
+@pytest.fixture(scope="module")
+def c1_run(x4_db, tmp_path_factory):
+    out = tmp_path_factory.mktemp("c1") / "out"
+    patch = pytest.MonkeyPatch()
+    no_window(patch)
+    try:
+        assert watch(x4_db, out, name="C1") == 0
+    finally:
+        patch.undo()
+    return out
+
+
+def test_c1_output_is_frozen(c1_run):
+    assert combo_digests(c1_run) == C1_DIGESTS
+    assert sorted(p.name for p in c1_run.iterdir() if p.is_file()) == sorted(C1_FILES)
+
+
+def test_c1_combines_its_components_own_runs(c1_run, h2_run, frozen_run):
+    """H2 and X4 hold from their own starts (2026-11-20), F2 has no list
+    (fewer than 721 bars), P2 and A1 no event day before the copy ends: the
+    combination is (H2 + X4) / 5, both returns from their own rows' equity."""
+
+    tables = read_json(c1_run / "tables.json")
+    days = [day for day in trading_days() if day >= C1_SINCE]
+    assert tables["days"] == len(days) >= 60
+    assert tables["first_session"] == days[0].isoformat()
+    assert tables["kind"] == "前瞻觀察（組合）"
+    assert tables["verdict"] in pr.FORWARD_VERDICTS and tables["verdict"] != "樣本不足"
+    assert tables["weights"] == {key: 0.2 for key in C1_PARTS}
+    parts = tables["components"]
+    assert parts["H2"]["held_days"] == parts["X4"]["held_days"] == len(days)
+    for key in ("F2", "P2", "A1"):
+        assert parts[key]["first_buy"] is None and parts[key]["held_days"] == 0
+    assert len(tables["pairs"]) == 10
+    equity = read_csv(c1_run / "equity.csv")
+    assert [row["date"] for row in equity] == [day.isoformat() for day in days]
+
+    def returns(out: Path, column: str) -> dict[str, float]:
+        rows = read_csv(out / "equity.csv")
+        values = [float(row[column]) for row in rows]
+        previous = [1.0] + values[:-1]
+        return {row["date"]: v / p - 1.0 for row, v, p in zip(rows, values, previous)}
+
+    own = {
+        "H2": (returns(h2_run, "H2"), returns(h2_run, "population")),
+        "X4": (returns(frozen_run, "X4"), returns(frozen_run, "population")),
+    }
+    level = benchmark = 1.0
+    for row in equity:
+        day = row["date"]
+        for key in ("H2", "X4"):
+            assert row[f"{key}_held"] == "1"
+            assert float(row[f"{key}_return"]) == pytest.approx(
+                own[key][0][day], abs=1e-7
+            )
+            assert float(row[f"{key}_population"]) == pytest.approx(
+                own[key][1][day], abs=1e-7
+            )
+        for key in ("F2", "P2", "A1"):
+            assert row[f"{key}_held"] == "0"
+            assert float(row[f"{key}_return"]) == float(row[f"{key}_population"]) == 0
+        level *= 1.0 + (own["H2"][0][day] + own["X4"][0][day]) / 5
+        benchmark *= 1.0 + (own["H2"][1][day] + own["X4"][1][day]) / 5
+        assert float(row["C1"]) == pytest.approx(level, abs=1e-6)
+        assert float(row["population"]) == pytest.approx(benchmark, abs=1e-6)
+    summary = (c1_run / "summary.md").read_text(encoding="utf-8").splitlines()
+    assert summary[0].startswith(
+        "# C1 前瞻觀察（組合）的前瞻紀錄（forward_watch 第 1 版"
+    )
+    first = [line for line in summary if line.startswith("- ")][:3]
+    assert first[0].startswith("- 對加權指數超額（只列出）")
+    assert first[1].startswith("- 對母體超額") and f"累積 {len(days)} 日" in first[1]
+    assert first[2].startswith("- 判定：") and "不在 #1 提案" in first[2]
+    text = "\n".join(summary)
+    assert C1_SHA256 in text and "再平衡不計成本（假設）" in text
+    assert "## 成分兩兩的日超額相關（只列出）" in text and "最長水下日數" in text
+
+
+def test_c1_before_its_start_is_short_of_days(x4_db, tmp_path, monkeypatch, capsys):
+    """決定 第 8 點: a cutoff before 2026-12-07 (the AC-3 run on 2026-12-06's
+    copy) is 樣本不足 with 0 days and exit 0, not an error."""
+
+    no_window(monkeypatch)
+    days = trading_days()
+    cut = days[days.index(C1_SINCE) - 1]
+    out = tmp_path / "out"
+    assert watch(x4_db, out, "--cutoff", cut.isoformat(), name="C1") == 0
+    line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert (line["verdict"], line["days"], line["watch"]) == ("樣本不足", 0, "C1")
+    tables = read_json(out / "tables.json")
+    assert tables["first_session"] is None and tables["cutoff"] == cut.isoformat()
+    # the components ran to the cutoff all the same
+    assert tables["components"]["H2"]["first_buy"] is not None
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "樣本不足（起日後還沒有交易日）" in summary and "累積 0／60 日" in summary
+    assert (out / "equity.csv").read_text(encoding="utf-8").splitlines()[1:] == []
+
+
+def test_c1_short_of_60_days(x4_db, tmp_path, monkeypatch):
+    no_window(monkeypatch)
+    days = trading_days()
+    cut = days[days.index(C1_SINCE) + 9]
+    out = tmp_path / "out"
+    assert watch(x4_db, out, "--cutoff", cut.isoformat(), name="C1") == 0
+    tables = read_json(out / "tables.json")
+    assert (tables["days"], tables["verdict"]) == (10, "樣本不足")
+    assert tables["excess"]["population"]["mean"] is not None
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "樣本不足（累積 10／60 日）" in summary
