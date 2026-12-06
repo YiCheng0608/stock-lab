@@ -1,0 +1,396 @@
+[
+  {
+    "segment": "探索段",
+    "window": [
+      "2014-08-15",
+      "2019-12-31"
+    ],
+    "days": 1321,
+    "sources": {
+      "H2": {
+        "pr_assets": "pr-assets/864/exploration/X2/equity.csv",
+        "range": [
+          "2008-04-11",
+          "2019-12-31"
+        ],
+        "first_buy": "2008-04-11"
+      },
+      "X4": {
+        "pr_assets": "pr-assets/867/explore-x/X4/equity.csv",
+        "range": [
+          "2014-08-15",
+          "2019-12-31"
+        ],
+        "first_buy": "2014-08-15"
+      },
+      "F2": {
+        "pr_assets": "pr-assets/944/exploration/F2/equity.csv",
+        "range": [
+          "2010-10-22",
+          "2019-12-31"
+        ],
+        "first_buy": "2010-10-22"
+      },
+      "P2": {
+        "pr_assets": "pr-assets/986/exploration/P2/equity.csv",
+        "range": [
+          "2014-05-16",
+          "2019-12-31"
+        ],
+        "first_buy": "2014-05-16"
+      },
+      "A1": {
+        "pr_assets": "pr-assets/1011/exploration/A1/equity.csv",
+        "range": [
+          "2014-05-16",
+          "2019-12-31"
+        ],
+        "first_buy": "2014-05-16"
+      }
+    },
+    "combo": {
+      "excess": {
+        "days": 1321,
+        "mean": 0.0003614686673130078,
+        "annual": 0.09109010416287797,
+        "t": 5.310351129149102
+      },
+      "curve": {
+        "days": 1321,
+        "total": 0.9118495802985089,
+        "annual": 0.13159598669707884,
+        "volatility": 0.15385112498449677,
+        "max_drawdown": -0.24110591076085686,
+        "invested": 0.0,
+        "turnover": 0.0
+      },
+      "underwater_days": 440,
+      "benchmark_curve": {
+        "days": 1321,
+        "total": 0.18310683961412977,
+        "annual": 0.03259587418937704,
+        "volatility": 0.15687389269863455,
+        "max_drawdown": -0.32517928796008877,
+        "invested": 0.0,
+        "turnover": 0.0
+      },
+      "benchmark_underwater_days": 583
+    },
+    "components": {
+      "H2": {
+        "held_days": 1321,
+        "excess": {
+          "days": 1321,
+          "mean": 0.00021864649728055549,
+          "annual": 0.055098917314699986,
+          "t": 1.9069722852719928
+        },
+        "max_drawdown": -0.19255592623647355,
+        "underwater_days": 327
+      },
+      "X4": {
+        "held_days": 1321,
+        "excess": {
+          "days": 1321,
+          "mean": 0.0003079646593807913,
+          "annual": 0.07760709416395942,
+          "t": 2.5152736104786864
+        },
+        "max_drawdown": -0.2776274618882174,
+        "underwater_days": 448
+      },
+      "F2": {
+        "held_days": 1321,
+        "excess": {
+          "days": 1321,
+          "mean": 0.00021668391462040978,
+          "annual": 0.054604346484343265,
+          "t": 1.9537388695514777
+        },
+        "max_drawdown": -0.245607621000698,
+        "underwater_days": 456
+      },
+      "P2": {
+        "held_days": 1321,
+        "excess": {
+          "days": 1321,
+          "mean": 0.0005892119229744034,
+          "annual": 0.14848140458954964,
+          "t": 3.2366820776076697
+        },
+        "max_drawdown": -0.37084303143588193,
+        "underwater_days": 389
+      },
+      "A1": {
+        "held_days": 1321,
+        "excess": {
+          "days": 1321,
+          "mean": 0.00047483634230887864,
+          "annual": 0.11965875826183742,
+          "t": 2.6370680089575225
+        },
+        "max_drawdown": -0.33203520049005586,
+        "underwater_days": 351
+      }
+    },
+    "pairs": [
+      {
+        "a": "H2",
+        "b": "X4",
+        "days": 1321,
+        "correlation": 0.0758751271223965
+      },
+      {
+        "a": "H2",
+        "b": "F2",
+        "days": 1321,
+        "correlation": 0.4803588246550871
+      },
+      {
+        "a": "H2",
+        "b": "P2",
+        "days": 1321,
+        "correlation": -0.14576061006263974
+      },
+      {
+        "a": "H2",
+        "b": "A1",
+        "days": 1321,
+        "correlation": -0.07795249381417725
+      },
+      {
+        "a": "X4",
+        "b": "F2",
+        "days": 1321,
+        "correlation": 0.08419671871127953
+      },
+      {
+        "a": "X4",
+        "b": "P2",
+        "days": 1321,
+        "correlation": -0.05102507299133933
+      },
+      {
+        "a": "X4",
+        "b": "A1",
+        "days": 1321,
+        "correlation": -0.033075952545668384
+      },
+      {
+        "a": "F2",
+        "b": "P2",
+        "days": 1321,
+        "correlation": -0.15322911470778544
+      },
+      {
+        "a": "F2",
+        "b": "A1",
+        "days": 1321,
+        "correlation": -0.03857621209524624
+      },
+      {
+        "a": "P2",
+        "b": "A1",
+        "days": 1321,
+        "correlation": 0.21302237316762399
+      }
+    ]
+  },
+  {
+    "segment": "驗證段",
+    "window": [
+      "2020-04-01",
+      "2024-09-27"
+    ],
+    "days": 1097,
+    "sources": {
+      "H2": {
+        "pr_assets": "pr-assets/864/validation/X2/equity.csv",
+        "range": [
+          "2020-01-02",
+          "2024-09-27"
+        ],
+        "first_buy": "2020-01-02"
+      },
+      "X4": {
+        "pr_assets": "pr-assets/867/validate-x4/X4/equity.csv",
+        "range": [
+          "2020-01-02",
+          "2024-09-27"
+        ],
+        "first_buy": "2020-01-02"
+      },
+      "F2": {
+        "pr_assets": "pr-assets/944/validation/F2/equity.csv",
+        "range": [
+          "2020-01-02",
+          "2024-09-27"
+        ],
+        "first_buy": "2020-01-02"
+      },
+      "P2": {
+        "pr_assets": "pr-assets/986/validation/P2/equity.csv",
+        "range": [
+          "2020-04-01",
+          "2024-09-27"
+        ],
+        "first_buy": "2020-04-01"
+      },
+      "A1": {
+        "pr_assets": "pr-assets/1011/validation/A1/equity.csv",
+        "range": [
+          "2020-04-01",
+          "2024-09-27"
+        ],
+        "first_buy": "2020-04-01"
+      }
+    },
+    "combo": {
+      "excess": {
+        "days": 1097,
+        "mean": 0.00028014509807185487,
+        "annual": 0.07059656471410743,
+        "t": 3.1011108620555037
+      },
+      "curve": {
+        "days": 1097,
+        "total": 2.5003140459282123,
+        "annual": 0.33349334885809157,
+        "volatility": 0.201220576311709,
+        "max_drawdown": -0.25899683457819656,
+        "invested": 0.0,
+        "turnover": 0.0
+      },
+      "underwater_days": 337,
+      "benchmark_curve": {
+        "days": 1097,
+        "total": 1.5644210159696557,
+        "annual": 0.2415149953798863,
+        "volatility": 0.20572242116788483,
+        "max_drawdown": -0.3017561843703628,
+        "invested": 0.0,
+        "turnover": 0.0
+      },
+      "benchmark_underwater_days": 464
+    },
+    "components": {
+      "H2": {
+        "held_days": 1097,
+        "excess": {
+          "days": 1097,
+          "mean": 0.00025841919980374676,
+          "annual": 0.06512163835054419,
+          "t": 1.7945346814564291
+        },
+        "max_drawdown": -0.21047659643595773,
+        "underwater_days": 223
+      },
+      "X4": {
+        "held_days": 1097,
+        "excess": {
+          "days": 1097,
+          "mean": 0.00014532308179841403,
+          "annual": 0.036621416613200335,
+          "t": 0.7302248491368704
+        },
+        "max_drawdown": -0.3339088811754344,
+        "underwater_days": 592
+      },
+      "F2": {
+        "held_days": 1097,
+        "excess": {
+          "days": 1097,
+          "mean": 0.00020489177086110473,
+          "annual": 0.05163272625699839,
+          "t": 1.226136140119948
+        },
+        "max_drawdown": -0.22499095931315682,
+        "underwater_days": 478
+      },
+      "P2": {
+        "held_days": 1097,
+        "excess": {
+          "days": 1097,
+          "mean": 0.000588167825216167,
+          "annual": 0.14821829195447409,
+          "t": 2.5882108645440094
+        },
+        "max_drawdown": -0.3288133647684026,
+        "underwater_days": 309
+      },
+      "A1": {
+        "held_days": 1097,
+        "excess": {
+          "days": 1097,
+          "mean": 0.0002039236126798421,
+          "annual": 0.051388750395320204,
+          "t": 1.119835782403887
+        },
+        "max_drawdown": -0.3192981203919344,
+        "underwater_days": 482
+      }
+    },
+    "pairs": [
+      {
+        "a": "H2",
+        "b": "X4",
+        "days": 1097,
+        "correlation": -0.006987907563690023
+      },
+      {
+        "a": "H2",
+        "b": "F2",
+        "days": 1097,
+        "correlation": 0.29271797526915927
+      },
+      {
+        "a": "H2",
+        "b": "P2",
+        "days": 1097,
+        "correlation": 0.01607056486898505
+      },
+      {
+        "a": "H2",
+        "b": "A1",
+        "days": 1097,
+        "correlation": 0.0870985045051793
+      },
+      {
+        "a": "X4",
+        "b": "F2",
+        "days": 1097,
+        "correlation": 0.252605580172267
+      },
+      {
+        "a": "X4",
+        "b": "P2",
+        "days": 1097,
+        "correlation": 0.12268529141940407
+      },
+      {
+        "a": "X4",
+        "b": "A1",
+        "days": 1097,
+        "correlation": -0.07979167096049754
+      },
+      {
+        "a": "F2",
+        "b": "P2",
+        "days": 1097,
+        "correlation": -0.125652295197273
+      },
+      {
+        "a": "F2",
+        "b": "A1",
+        "days": 1097,
+        "correlation": -0.0070464738225177815
+      },
+      {
+        "a": "P2",
+        "b": "A1",
+        "days": 1097,
+        "correlation": -0.006033024250996243
+      }
+    ]
+  }
+]

@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "C1",
+  "kind": "前瞻觀察（組合）",
+  "note": "組合的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；要不要進產品由使用者決定，不在 #1 提案",
+  "entry": {
+    "kind": "前瞻觀察（組合）",
+    "source": "forward_watch",
+    "source_version": 1,
+    "code": "C1",
+    "definitions_sha256": "e0597e28bf5566d571776e0b70c3a0ad67d3feadb5c25455532649ca4e118291",
+    "since": "2026-12-07",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1316#issuecomment-7451814057"
+  },
+  "definition": {
+    "label": "H2、X4、F2、P2、A1 等權（各 1/5）",
+    "components": [
+      {
+        "key": "H2",
+        "source": "explore_research",
+        "source_version": 2,
+        "code": "X2",
+        "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+        "since": "2026-11-20"
+      },
+      {
+        "key": "X4",
+        "source": "explore_research",
+        "source_version": 2,
+        "code": "X4",
+        "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+        "since": "2026-11-20"
+      },
+      {
+        "key": "F2",
+        "source": "round10_research",
+        "source_version": 1,
+        "code": "F2",
+        "definitions_sha256": "453f65124f86b5643ef1ce79dd079530a603e9434ed719a5f942090eeaf85dd9",
+        "since": "2026-11-22"
+      },
+      {
+        "key": "P2",
+        "source": "round15_research",
+        "source_version": 1,
+        "code": "P2",
+        "definitions_sha256": "dbbeb3e2626bbd4642c7b8732da3f376c9905e50575bee8f2dbed60273ea824e",
+        "since": "2026-11-23"
+      },
+      {
+        "key": "A1",
+        "source": "round17_research",
+        "source_version": 1,
+        "code": "A1",
+        "definitions_sha256": "505666ec2537fdb6b77086ce6b633bd6b58b4a61de8b7aa5f6213ef18d4c95df",
+        "since": "2026-11-24"
+      }
+    ],
+    "weight": "equal: 1/5 each, back to equal weights every session, no cost",
+    "idle": "before its own first buy a component is cash: 0 on both sides (the combination and its benchmark)",
+    "returns": "each component's daily return of its own simulate equity, its own row's costs, its own engine and since, the combination's cutoff",
+    "benchmark": "the same weights and idle rule over the components' populations",
+    "judge": "forward_judge on the excess over the benchmark, min_days 60",
+    "listed": "taiex excess; pairwise correlations of the components' daily excess on the sessions both hold; max drawdown and longest days under water of the combination and each component"
+  },
+  "command": "python tools/research/forward_watch.py --db /copy/stock.db --watch C1 --out /out/C1 --cutoff 2026-12-04",
+  "tool_commit": "24e57bc7c72beb11089e29a2b3b60b95fa422268",
+  "copy": {
+    "latest": "2026-12-04",
+    "alembic": "0057_corporate_decisions",
+    "mtime": "2026-12-06T05:08:37.582505+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-07",
+  "cutoff": "2026-12-04",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "C1": {
+      "days": 0,
+      "underwater_days": null
+    },
+    "population": {
+      "days": 0,
+      "underwater_days": null
+    }
+  },
+  "weights": {
+    "H2": 0.2,
+    "X4": 0.2,
+    "F2": 0.2,
+    "P2": 0.2,
+    "A1": 0.2
+  },
+  "components": {
+    "H2": {
+      "source": "explore_research",
+      "source_version": 2,
+      "code": "X2",
+      "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+      "since": "2026-11-20",
+      "kind": "通過驗證",
+      "weight": 0.2,
+      "first_buy": "2026-11-23",
+      "held_days": 0,
+      "excess": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "max_drawdown": null,
+      "underwater_days": null
+    },
+    "X4": {
+      "source": "explore_research",
+      "source_version": 2,
+      "code": "X4",
+      "definitions_sha256": "600dc942361847eb9591425b4eb97ce4178b477695ff34fc234e45a665ebec63",
+      "since": "2026-11-20",
+      "kind": "前瞻觀察",
+      "weight": 0.2,
+      "first_buy": "2026-11-23",
+      "held_days": 0,
+      "excess": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "max_drawdown": null,
+      "underwater_days": null
+    },
+    "F2": {
+      "source": "round10_research",
+      "source_version": 1,
+      "code": "F2",
+      "definitions_sha256": "453f65124f86b5643ef1ce79dd079530a603e9434ed719a5f942090eeaf85dd9",
+      "since": "2026-11-22",
+      "kind": "前瞻觀察",
+      "weight": 0.2,
+      "first_buy": null,
+      "held_days": 0,
+      "excess": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "max_drawdown": null,
+      "underwater_days": null
+    },
+    "P2": {
+      "source": "round15_research",
+      "source_version": 1,
+      "code": "P2",
+      "definitions_sha256": "dbbeb3e2626bbd4642c7b8732da3f376c9905e50575bee8f2dbed60273ea824e",
+      "since": "2026-11-23",
+      "kind": "前瞻觀察",
+      "weight": 0.2,
+      "first_buy": null,
+      "held_days": 0,
+      "excess": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "max_drawdown": null,
+      "underwater_days": null
+    },
+    "A1": {
+      "source": "round17_research",
+      "source_version": 1,
+      "code": "A1",
+      "definitions_sha256": "505666ec2537fdb6b77086ce6b633bd6b58b4a61de8b7aa5f6213ef18d4c95df",
+      "since": "2026-11-24",
+      "kind": "前瞻觀察",
+      "weight": 0.2,
+      "first_buy": null,
+      "held_days": 0,
+      "excess": {
+        "days": 0,
+        "mean": null,
+        "annual": null,
+        "t": null
+      },
+      "max_drawdown": null,
+      "underwater_days": null
+    }
+  },
+  "pairs": [
+    {
+      "a": "H2",
+      "b": "X4",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "H2",
+      "b": "F2",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "H2",
+      "b": "P2",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "H2",
+      "b": "A1",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "X4",
+      "b": "F2",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "X4",
+      "b": "P2",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "X4",
+      "b": "A1",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "F2",
+      "b": "P2",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "F2",
+      "b": "A1",
+      "days": 0,
+      "correlation": null
+    },
+    {
+      "a": "P2",
+      "b": "A1",
+      "days": 0,
+      "correlation": null
+    }
+  ],
+  "elapsed_seconds": 221.47500977106392,
+  "peak_memory_gb": 0.5258369445800781
+}
