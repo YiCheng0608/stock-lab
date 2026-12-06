@@ -364,6 +364,7 @@ def forward_facts(out: Path, status: dict[str, dict]) -> dict[str, dict]:
             "days": t["days"],
             "min_days": t["min_days"],
             "first_signal": t.get("first_signal"),
+            "first_session": t.get("first_session"),
             "signal_days": t.get("signal_days"),
             "next_deadline": t.get("next_deadline"),
             "excess": {
@@ -912,10 +913,16 @@ def markdown(review: dict[str, Any], out: Path) -> str:
         fact = review["forward"][key]
         summary = out / key / "summary.md"
         title = summary.read_text(encoding="utf-8").splitlines()[0].lstrip("# ")
+        # a combination (#1316) has no list of its own: its first session
+        first = (
+            f"- 組合的第一個交易日：{fact.get('first_session') or '起日後還沒有交易日'}"
+            if fact["kind"] == fw.COMBO
+            else f"- 第一個有名單的訊號日：{fact['first_signal'] or '沒有名單'}"
+        )
         lines += [
             f"- {title}",
             *_head(summary, 3),
-            f"- 第一個有名單的訊號日：{fact['first_signal'] or '沒有名單'}",
+            first,
             f"- 原始輸出：`{key}/`（`pr-assets/699` 的 `run-<YYYYMMDD>/{key}/`）",
             "",
         ]

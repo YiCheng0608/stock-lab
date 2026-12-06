@@ -991,3 +991,24 @@ def in_process_no_window(tool: str, argv: list[str]) -> tuple[int, str, str]:
     finally:
         patch.undo()
     return code, out, err
+
+
+def test_the_combination_runs_as_a_watches_key(review_run):
+    """#1316: C1 is a ``WATCHES`` key, so the review runs it; its section names
+    its first session instead of a list of its own."""
+
+    _code, out = review_run
+    review = read_json(out / "review.json")
+    fact = review["forward"]["C1"]
+    assert (fact["code"], fact["kind"], fact["verdict"]) == (
+        "C1",
+        "前瞻觀察（組合）",
+        "樣本不足",
+    )
+    assert fact["first_session"] == "2026-12-07"
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    section = summary[summary.index("\n## C1\n") :]
+    section = section[: section.index("\n## ", 1)]
+    assert "- C1 前瞻觀察（組合）的前瞻紀錄" in section
+    assert "- 組合的第一個交易日：2026-12-07" in section
+    assert "第一個有名單的訊號日" not in section
