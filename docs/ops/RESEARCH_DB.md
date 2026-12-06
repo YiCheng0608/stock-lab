@@ -1080,6 +1080,45 @@ docker run -d --name research-1273-decisions --network none \
 - **一年多次配息的配對**：表只有公告，沒有股利所屬期間與每股金額。季配息的決議和除權息列要一對一配對時，「上一次除權息之後最近一次決議」會錯開一期，見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議) 的限制。
 - **公司名稱與市場別是查詢當下的**：表不存名稱；`market_kind_at_query` 不能當作公告當時的市場。
 
+## 減資條件（#1322）
+
+研究 DB 每一次減資停止買賣（`trading_halts`）的每仟股換發新股數、每股退還現金、（上市）原股每股現金股利與現增欄，寫進 `capital_reduction_terms`（一個停止買賣一列，以 `trading_halt_id` 一對一），讓減資的大小分得出來、股數類特徵能調整減資。來源、欄位、核對與限制見 [DATA_SOURCES](../DATA_SOURCES.md#減資條件)，做法見 [#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)。正式 DB 只有 0059 建的空表，不寫入；`trading_halts` 本身不動（不加欄、不改既有列）。
+
+**命令**：[`worker.capital_reduction_terms`](../../backend/worker/capital_reduction_terms.py)，`reduction-terms backfill [--start <恢復買賣日>] [--end <恢復買賣日>] [--reapply] [--max-requests N]`，範圍未指定就是 `trading_halts` 的全部列（TWSE 2011-01 起、TPEx 2013-01 起）。
+
+- **上市**：每列 1 個 `TWTAVUDetail` 請求，參數取該列 `details_json` 的「詳細資料」（`<代號>  ,<YYYYMMDD>`）。`TWTAUU` 把同一次停止買賣列成好幾列時，`trading_halts` 只有一列，所以只問一次；兩列指到同一個詳細資料時也只問一次。每個回應存 raw（`source=twse`），`data_as_of` 是詳細資料的日期。回應沒有列（`沒有符合條件`）的照樣寫一列，`listed=false`、值全留空。研究 DB 402 列、402 個不同的詳細資料（2026-12-06），約 402 個請求。
+- **上櫃**：讀該列已存的 `revivt`「詳細資料」HTML（每壹仟股換發新股票、每股退還股款、現金增資總股數、現金增資認購價），**0 個請求**；`raw_payload_id` 是該停止買賣自己的 raw。上櫃沒有現金股利欄，`cash_dividend_per_share` 一律留空；研究 DB 300 列的現金增資三欄都是 `NA`（2026-12-06）。
+- **缺值**：`NA`、`-`、`--`、空白或來源沒有的欄位留空，不補零；來源寫 `0` 的照存 0。
+- **冪等**：已用同一個詳細資料問過的上市列不再問；上櫃每次都重讀 `details_json`（0 個請求）。重跑寫入 0 列、全部 `unchanged`、0 個請求。`--reapply` 讓上市列改讀已存的回應重寫（0 個請求），用在解析改版之後。`trading-halts` 改寫了某列的詳細資料時，那一列下次會再問一次。
+- **失敗不猜**：請求失敗、回應不是這個版面（`stat` 不是 OK 也不是查無資料、缺必要欄、多於一列、代號不同）或值不是數字的列，不寫、計入 `failed`，下次跑再問；回應的 raw 照樣留著。連續 5 個請求失敗就停（`stopped`）。
+- **請求間隔**：同 host 至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，命令自己等。一列一個 commit，中斷後重跑就是續跑。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
+
+**可得時點**：`TWTAUU`／`revivt` 在停止買賣開始前就列出，比例在董事會決議時就定了，但研究 DB 沒有決議全文。研究用保守的規則：**訊號日 T 只用 `halt_start` ≤ T 的減資條件**（停止買賣第一天起才算知道）。
+
+**輸出**：一個 JSON。`halts`（範圍內的停止買賣列數）、`requests`、`stopped`、`remaining`（這次沒寫成的列）、`changed`；`exchanges` 下各交易所的 `halts`／`inserted`／`updated`／`unchanged`／`failed`／`not_listed` 與 `nulls`（各欄留空的列數）；`failed_halts`、`not_listed` 逐列列出（各前 200 列：`trading_halt_id`、代號、恢復日）；`duration_seconds`。每送 25 個請求在 stderr 印一行進度。一次跑一筆 `ingestion_runs`（`run_type=capital_reduction_terms`，`metadata_json` 記上面的計數）。回報各年、各市場、各減資原因的列數以表的 SQL 為準，例如：
+
+```sql
+select strftime('%Y', h.resume_date), h.exchange, h.reason_detail, count(*), sum(i.status = 'delisted')
+from capital_reduction_terms t
+join trading_halts h on h.id = t.trading_halt_id
+join instruments i on i.id = h.instrument_id
+group by 1, 2, 3;
+```
+
+**跑法**：
+
+```bash
+# IMG＝含 #1322 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑（命令也會在那段與偶數整點前後等）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1322-terms "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli reduction-terms backfill > /data/logs/reduction-terms.json 2> /data/logs/reduction-terms.err; echo $? > /data/logs/reduction-terms.exit'
+# 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的上市列
+```
+
+**實跑**：PR 合併、部署之後由統籌通知起跑（[#1322](https://github.com/YiCheng0608/stock-lab/issues/1322)），結果補在這裡。
+
 ## 注意股票與處置股票（#1090）
 
 上市櫃每一則注意股票公告與每一段處置期間，含之後下市、轉板的公司，寫進 `trading_attentions` 與 `trading_disposals`。來源、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#注意股票與處置股票)。正式 DB 只有空表，daily 不收（#1086 [決定 7208544050](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050) D2）。

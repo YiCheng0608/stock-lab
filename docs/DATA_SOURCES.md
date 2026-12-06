@@ -111,7 +111,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 上櫃融資融券 | `margin/balance` | 不晚於 2007-01-02 | — | 照常請求 |
 | 上櫃除權息 | `exDailyQ` | 2007-12（2004-02～04、2006-04、2007-04、07、10、11 實測都是空表，#821） | 空表 | 照常逐月請求；空月份不寫。上櫃日線 2007-04-23～2007-11-30 因此沒有除權息事件（研究 DB 的限制） |
 | 上櫃減資停止買賣 | `revivt` | 2013 年 | 2012 年整年空表 | `trading-halts` 的起日夾到 2013-01-01 |
-| 上市減資條件（每仟股換發新股、每股退還） | `TWTAVUDetail`（參數取 `TWTAUU` 的「詳細資料」） | 同 `TWTAUU`：2011-01（抽 2011、2016、2023 年 10 列，含 4 檔下市股，都查得到） | — | 回補單還沒做（[減資條件](#減資條件)）；上櫃的換發股數與每股退還已在 `revivt` 的「詳細資料」裡，0 個請求 |
+| 上市減資條件（每仟股換發新股、每股退還） | `TWTAVUDetail`（參數取 `TWTAUU` 的「詳細資料」） | 同 `TWTAUU`：2011-01（抽 2011、2016、2023 年 10 列，含 4 檔下市股，都查得到） | — | 只回補研究 DB 的 `capital_reduction_terms`（`reduction-terms backfill`，[減資條件](#減資條件)）；上櫃的換發股數與每股退還已在 `revivt` 的「詳細資料」裡，0 個請求 |
 | 櫃買指數日 K | `inx`＋`tradingIndex` | 不晚於 2007-01 | — | 同加權指數 |
 | TPEx 停復牌 | OpenAPI `tpex_spendi_history` | 只有今年（2026-11-14 查到 365 列，暫停日 1150109～1151113） | — | 不能回補 |
 | 休市表 | 網站 `holidaySchedule` | 2021 年 | `total 0`（2020） | 2020 年以前的申報期限只順延週末 |
@@ -633,7 +633,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
 
 ### 減資條件
 
-研究 DB 的 `trading_halts` 只有減資停止買賣的期間與原因，沒有減資比例與每股退還金額，減資的大小分不出來（[策略證據](spec/evidence.md)第三十三輪 AR2、第三十五輪 AV1 的限制）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後選定下面兩個來源，**只回補進研究 DB**；migration 兩邊同一份 schema，正式 DB 只建空表，正式 collect 先不抓明細（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。都是現有來源，不算新來源。回補單由統籌排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314)，跑法到時補在本節與 [RESEARCH_DB](ops/RESEARCH_DB.md)。
+研究 DB 的 `trading_halts` 只有減資停止買賣的期間與原因，沒有減資比例與每股退還金額，減資的大小分不出來（[策略證據](spec/evidence.md)第三十三輪 AR2、第三十五輪 AV1 的限制）。[#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 評估後選定下面兩個來源，**只回補進研究 DB**；migration 兩邊同一份 schema，正式 DB 只建空表，正式 collect 先不抓明細（[#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項）。都是現有來源，不算新來源。回補寫進 `capital_reduction_terms`（0059），命令 `reduction-terms backfill`（[#1322](https://github.com/YiCheng0608/stock-lab/issues/1322)）的跑法、覆蓋與輸出見 [RESEARCH_DB](ops/RESEARCH_DB.md#減資條件1322)。
 
 - **上市**：`GET https://www.twse.com.tw/rwd/zh/reducation/TWTAVUDetail?STK_NO=<代號>&FILE_DATE=<YYYYMMDD>&response=json`，參數就是 `TWTAUU` 每列的「詳細資料」（`<代號>  ,<YYYYMMDD>`，已存在 `trading_halts.details_json`）。
   - 欄位：股票代號、股票名稱、停止買賣日期、每壹仟股換發新股票、每股退還股款、原股每股配發現金股利、減資並（有償）現金增資股數、每股認購金額、公開承銷／員工認購／原股東認購股數、按股東持股比例每千股認購。
@@ -641,7 +641,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
 - **上櫃**：`revivt` 的「詳細資料」HTML 已有每壹仟股換發新股票、每股退還股款與現金增資欄，研究 DB 300 列都有值，0 個請求。
 - **核對**（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)）：參考價＝（停止買賣前收盤 − 息值 − 每股退還）× 1000 ÷ 換發股數（`TWTAUU` 的 `formula`），上市抽的 10 列、上櫃 300 列都和官方參考價相差在 0.01 以內。彌補虧損的減資每股退還是 0；上櫃現金減資 89 列中 87 列照面額退還（每股退還＝10 ×（1 − 換發股數／1000））。有除息併辦的列（例如 2016-10 的 2612），所以上市不從兩個價格反推比例，直接抓明細。
 - **可得時點**：`TWTAUU`／`revivt` 在停止買賣開始前就列出，比例在董事會決議時決定，但研究 DB 沒有決議全文。研究用保守的 `halt_start`（停止買賣第一天）起才知道比例。
-- **存法**（回補單照這個開）：新表，一個停止買賣一列，與 `trading_halts` 一對一；存換發股數、每股退還、現金股利與現增欄、`source`（`twse_twtavudetail`／`tpex_revivt`）、raw id。查不到或 NA 的留空。
+- **存法**（#1322 實作）：`capital_reduction_terms`，一個停止買賣一列，以 `trading_halt_id` 與 `trading_halts` 一對一（停止買賣列被刪時一併刪）；欄位 `new_shares_per_thousand`、`refund_per_share`、`cash_dividend_per_share`（只有上市有）、`capital_increase_shares`、`subscription_price`、`listed`（回應沒有這次停止買賣的列時是 false）、`source`（`twse_twtavudetail`／`tpex_revivt`）、`raw_payload_id`（上市是明細回應，上櫃是該停止買賣自己的 `revivt` raw）、`data_as_of`（上市是詳細資料的日期）、`details_json`（來源欄位原文）。查不到、NA、`-` 或空白的留空，不補零。
 - **限制**：同[減資停止買賣](#減資停止買賣)：上市 2011 年、上櫃 2013 年以前沒有。
 
 ### 公司行動欄位

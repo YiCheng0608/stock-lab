@@ -433,6 +433,50 @@ class TradingHalt(Base):
     details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
+class CapitalReductionTerm(Base):
+    """The terms of the capital reduction behind one ``trading_halts`` row (Issue #1322).
+
+    One row a stop (``trading_halt_id``, one to one): new shares issued per
+    thousand old ones, cash refunded per old share, and (TWSE) the cash dividend
+    paid together with it and the cash capital increase done with it.  TWSE
+    rows come from one ``TWTAVUDetail`` answer each
+    (``source=twse_twtavudetail``, asked with the stop's 詳細資料); TPEx rows
+    from the 詳細資料 HTML ``revivt`` already gave (``source=tpex_revivt``, the
+    stop's own capture).  A value the source does not give, or gives as NA, is
+    NULL, never 0; ``listed`` is False when the answer has no row for the stop.
+    Only the research database is written (``worker.capital_reduction_terms``);
+    the production one has the empty table.  The terms are known from the
+    stop's ``halt_start`` at the latest.
+    """
+
+    __tablename__ = "capital_reduction_terms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trading_halt_id: Mapped[int] = mapped_column(
+        ForeignKey("trading_halts.id", ondelete="CASCADE"), unique=True
+    )
+    source: Mapped[str] = mapped_column(String(40))
+    listed: Mapped[bool] = mapped_column(Boolean)
+    # 每壹仟股換發新股票 (shares).
+    new_shares_per_thousand: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 每股退還股款 (TWD a share).
+    refund_per_share: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TWSE 原股每股配發現金股利 (TWD a share); TPEx gives none.
+    cash_dividend_per_share: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TWSE 減資並(有償)現金增資 / TPEx 現金增資總股數 (shares).
+    capital_increase_shares: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # TWSE 每股認購金額 / TPEx 現金增資認購價 (TWD a share).
+    subscription_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    endpoint: Mapped[str] = mapped_column(String(500))
+    data_as_of: Mapped[str] = mapped_column(String(40))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    # The source's fields as given (labels without the trailing colon).
+    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
 class TradingAttention(Base):
     """One official 公布注意有價證券 notice of one security and day (Issue #1090).
 
