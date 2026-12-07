@@ -563,6 +563,33 @@ def test_reapply_removes_what_a_new_rule_no_longer_gives(factory, seeded, monkey
     assert (ids["two"], "財務主管") in rows(factory)
 
 
+@pytest.mark.parametrize(
+    "title, capital",
+    [
+        ("本公司董事長決議變更註銷限制員工權利新股減資基準日", True),
+        ("公告本公司董事長依股東會授權變更每股配股(息)率", True),
+        ("公告本公司董事長決議變更現金股利發放日事宜", True),
+        ("公告本公司董事長異動", False),
+    ],
+)
+def test_share_and_capital_matters_are_marked(title, capital):
+    # #1355 question 7484313892.
+    assert mc.classify(title).capital_matter is capital
+
+
+def test_share_and_capital_matters_are_counted_and_not_written(factory):
+    with factory() as db:
+        a = add_instrument(db, "1101")
+        own = add_event(db, a, D3, "公告本公司董事長異動")
+        add_event(db, a, D3, "公告本公司董事長決議變更現金股利發放日事宜")
+        db.commit()
+    with factory() as db:
+        result = mc.backfill(db)
+    assert set(rows(factory)) == {(own, "董事長")}
+    assert result["capital_matter_not_written"] == 1
+    assert result["announcements"] == 1 and result["subsidiary_not_written"] == 0
+
+
 def test_acting_and_contract_work_are_not_announcements_for_another_company():
     # #1355 decision 7484002732: 代理總經理 is not the officer (decision
     # 7483458407), not a 代公告; 代工 keeps the other rules.

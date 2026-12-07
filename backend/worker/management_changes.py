@@ -24,6 +24,8 @@ Sends no request and does not change ``events``.
   written (#1324 decision 7456701049).  A subject with 補充, 更正 or 簡歷 is
   written with ``amendment``.  ``change_hint`` is the subject's own
   ``HINT_WORDS`` in the order written (joined with 、), NULL when it has none.
+  A subject about a share or capital matter (``_CAPITAL``: 董事長決議變更…
+  減資基準日) is counted (``capital_matter``), never written.
 - **Rows**: the key is ``(event_id, role)``; the instrument and 發言日期 are the
   event's, 發言時間 the event's ``details_json`` time as HH:MM:SS (NULL when it
   has none).  A rerun writes nothing (``unchanged``); a row the rules no longer
@@ -159,6 +161,13 @@ SUBSIDIARY = ("子公司", "孫公司", "子行", "母公司")
 PROXY = "代公告"
 _PROXY = re.compile("代(?!理|表|為|行|總|董|工)[^，。；：]{2,25}?(?:公告|申報)")
 PROXY_WITHIN = 20
+# A subject about a share or capital matter: the officer decides it (董事長決議
+# 變更…減資基準日, 董事長依股東會授權變更每股配股率), it is no change of
+# the officer (#1355 question 7484313892).  Counted, not written.
+_CAPITAL = re.compile(
+    "基準日|減資|增資|股利|除息|除權|配息|配股|轉換公司債|庫藏股|註銷|股票|發行"
+    "|資金貸與|背書|取得|處分|不動產|額度"
+)
 OWN = "本公司"
 AMENDMENT_WORDS = ("補充", "更正", "簡歷")
 HINT_WORDS = ("辭任", "辭職", "請辭", "解任", "退休", "新任", "離職", "卸任")
@@ -185,6 +194,7 @@ class Subject:
     change_hint: str | None
     amendment: bool
     subsidiary: bool
+    capital_matter: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,6 +330,7 @@ def classify(title: str | None) -> Subject | None:
         change_hint="、".join(hints) or None,
         amendment=any(word in text for word in AMENDMENT_WORDS),
         subsidiary=bool(other_companies(text)),
+        capital_matter=_CAPITAL.search(text) is not None,
     )
 
 
@@ -405,6 +416,9 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
                 by_word[word]["announcements"] += 1
                 by_word[word]["with_own"] += with_own
             continue
+        if subject.capital_matter:
+            counts["capital_matter"] += 1
+            continue
         counts["announcements"] += 1
         if subject.amendment:
             counts["amendments"] += 1
@@ -459,6 +473,7 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
         "subsidiary": counts["subsidiary"],
         "subsidiary_with_own": counts["subsidiary_with_own"],
         "subsidiary_by_word": by_word,
+        "capital_matter": counts["capital_matter"],
         "rows": len(wanted),
         **{k: counts[k] for k in ("inserted", "updated", "removed", "unchanged")},
         "roles": dict(roles),
@@ -531,6 +546,7 @@ def backfill(
             "amendments",
             "subsidiary",
             "subsidiary_with_own",
+            "capital_matter",
             "rows",
             "inserted",
             "updated",
@@ -569,6 +585,7 @@ def backfill(
         "amendments": totals["amendments"],
         "subsidiary_not_written": totals["subsidiary"],
         "subsidiary_with_own": totals["subsidiary_with_own"],
+        "capital_matter_not_written": totals["capital_matter"],
         "subsidiary_by_word": {
             word: {key: by_word[word][key] for key in ("announcements", "with_own")}
             for word in (*SUBSIDIARY, PROXY)
