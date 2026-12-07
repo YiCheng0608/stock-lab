@@ -95,6 +95,8 @@ def test_the_change_word_starts_within_twelve_characters_after_the_officer():
         ("公告本公司第七屆新任董事推選董事長", None),
         ("董事會決議委任謝志偉續任總經理", None),
         ("公告變更113/8/12授權董事長於美國購置不動產案", None),
+        ("本公司即日起辭任兆基屋管股份有限公司之董事長及法人董事", None),
+        ("變更公司發言人", ("發言人",)),
         # ...and not the change word right after another officer.
         ("董事長辭任總經理代理", ("董事長",)),
         ("公告本公司董事長辭任及新任總經理", ("董事長", "總經理")),

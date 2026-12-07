@@ -143,8 +143,9 @@ _LIST = re.compile("、|及|暨|與|和|/|／|兼|並|或|&|＆")
 _BREAKS = re.compile("[，,。；;：:()（）「」【】\\[\\]<>《》]|由")
 # Between a change word and the officer after it: another post's change
 # (新任董事推選董事長), staying on (委任某某續任總經理), or another matter
-# (變更…授權董事長購置不動產).
-_NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權")
+# (變更…授權董事長購置不動產), or another company's post (辭任某某股份有限公司
+# 之董事長).
+_NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權|股份|有限公司")
 # Any subject naming a subsidiary: a literal 代子公司 would keep 代重要子公司
 # and the like as the company's own (#1324 question 7456682758).  v2 adds
 # the other companies a subject names the same way: 代孫公司, 代日本子行,
