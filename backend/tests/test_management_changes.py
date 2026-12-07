@@ -138,6 +138,15 @@ def test_the_change_word_starts_within_twelve_characters_after_the_officer():
         # change word or a sentence break in it, is no list.
         ("總經理" + "甲" * 13 + "發言人異動", ("發言人",)),
         ("總經理及獨立董事出席法說會，發言人異動", ("發言人",)),
+        # ...a list right after an officer may hold other posts, each at most
+        # WINDOW characters.
+        (
+            "公告本公司代理發言人、公司治理主管、資訊安全專責主管異動",
+            ("代理發言人",),
+        ),
+        ("公告本公司發言人、" + "甲" * 12 + "、" + "乙" * 12 + "異動", ("發言人",)),
+        ("公告本公司發言人、" + "甲" * 13 + "異動", None),
+        ("公告本公司董事長訂定減資基準日(僅作為申請辦理減資變更登記之用)", None),
         # Near names: rooms, assistants, honorary and vice posts.
         ("公告本公司總經理室營運長職務異動", None),
         ("公告本公司董事長室副總經理退休", None),

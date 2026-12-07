@@ -214,6 +214,24 @@ def _listed(text: str, left: _Mention, right: _Mention) -> bool:
     )
 
 
+def _list_then_change(text: str, end: int) -> bool:
+    """Whether a list starts right after an officer and ends in a change word.
+
+    公告本公司代理發言人、公司治理主管、資訊安全專責主管異動: the items
+    may be posts outside ``ROLES``; each is at most ``WINDOW`` characters.
+    """
+
+    change = _CHANGES.search(text, end)
+    if change is None:
+        return False
+    gap = text[end : change.start()]
+    return (
+        _LIST.match(gap) is not None
+        and _BREAKS.search(gap) is None
+        and all(len(item) <= WINDOW for item in _LIST.split(gap))
+    )
+
+
 def classify(title: str | None) -> Subject | None:
     """The officers a 主旨 names with a change word, or None when it names none.
 
@@ -223,8 +241,9 @@ def classify(title: str | None) -> Subject | None:
     one officer's own (董事長辭任總經理…: 辭任 is the 董事長's).  Officers
     of one list share
     the change word: the one after the last (財務主管、會計主管及代理發言人異動)
-    and the one before the first (變更發言人及代理發言人).  ``roles`` are in
-    the order written, each once.  A 子公司 subject is returned with
+    and the one before the first (變更發言人及代理發言人); a list right after
+    an officer may also hold posts outside ``ROLES`` (``_list_then_change``).
+    ``roles`` are in the order written, each once.  A 子公司 subject is returned with
     ``subsidiary`` so it can be counted; it is not written.
     """
 
@@ -236,6 +255,7 @@ def classify(title: str | None) -> Subject | None:
     ends = {mention.end for mention in mentions}
     after = [
         any(mention.end <= start <= mention.end + WINDOW for start, _ in changes)
+        or _list_then_change(text, mention.end)
         for mention in mentions
     ]
     before = []
