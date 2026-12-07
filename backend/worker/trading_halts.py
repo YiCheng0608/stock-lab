@@ -499,8 +499,7 @@ def _apply_window(
         warnings.append(f"{head} rejected: {text}")
     for text in kept:
         warnings.append(
-            f"{head} kept the stored stop of {text}: "
-            "the answer's rows for it disagree"
+            f"{head} kept the stored stop of {text}: the answer's rows for it disagree"
         )
     for text in undated:
         warnings.append(f"{head} written {text}")

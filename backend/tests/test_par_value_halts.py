@@ -190,7 +190,9 @@ def test_the_official_answers_give_the_24_stops_of_1346():
 def test_a_range_without_a_stop_is_empty():
     # OK and no row before the first stop (#1346 AC-1).
     assert sources.parse_twse_par_value_payload(
-        official("twse_TWTB8U_2018.json"), start=date(2010, 1, 1), end=date(2018, 12, 31)
+        official("twse_TWTB8U_2018.json"),
+        start=date(2010, 1, 1),
+        end=date(2018, 12, 31),
     ) == ([], [], [])
     assert sources.parse_tpex_par_value_payload(
         official("tpex_pvChgRslt_pre2019.json"),
@@ -395,7 +397,10 @@ def test_each_table_rebuilds_only_its_own_rows(env):
     assert set(stored) == {("twse_twtauu", "3714"), ("twse_twtb8u", "2330")}
     tsmc = stored[("twse_twtb8u", "2330")]
     assert (tsmc.reason, tsmc.reason_detail) == ("par_value_change", "變更面額")
-    assert (tsmc.halt_start, tsmc.resume_date) == (date(2026, 11, 26), date(2026, 12, 7))
+    assert (tsmc.halt_start, tsmc.resume_date) == (
+        date(2026, 11, 26),
+        date(2026, 12, 7),
+    )
     # The last trading day from the bars: the collect day closed at 1,000.00.
     assert tsmc.last_trade_date == DAY
     assert tsmc.details_json["last_trade_date_basis"] == "last_bar_before_halt"
@@ -571,9 +576,7 @@ def test_the_stock_page_and_coverage_name_a_par_value_change(db):
     assert coverage["halted_dates_to_60"] == [day.isoformat() for day in stopped]
     # Not 「官方行情表未列此股」 any more.
     assert coverage["quote_not_listed_dates_to_60"] == []
-    label = (
-        "近 60 個交易日有 3 天變更面額換發新股停止買賣（2026/11/05 起，2026/11/16 恢復）"
-    )
+    label = "近 60 個交易日有 3 天變更面額換發新股停止買賣（2026/11/05 起，2026/11/16 恢復）"
     assert summary["gap_reasons"][0] == {
         "code": "capital_reduction_halt",
         "label": label,

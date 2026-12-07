@@ -2926,7 +2926,13 @@ def parse_tpex_reduction_payload(
 
 # The columns each table must have (#1346 AC-1); the others are kept as given.
 _PAR_VALUE_FIELDS = {
-    "TWSE": ("恢復買賣日期", "股票代號", "停止買賣前收盤價格", "恢復買賣參考價", "詳細資料"),
+    "TWSE": (
+        "恢復買賣日期",
+        "股票代號",
+        "停止買賣前收盤價格",
+        "恢復買賣參考價",
+        "詳細資料",
+    ),
     "TPEx": (
         "恢復買賣日期",
         "證券代號",
@@ -3078,8 +3084,11 @@ def parse_twse_par_value_payload(
             or stopped >= resume
         ):
             candidates.append(
-                (None, f"{symbol} resuming {resume}: 詳細資料 {text!r} names another "
-                "code, no stop or another resumption")
+                (
+                    None,
+                    f"{symbol} resuming {resume}: 詳細資料 {text!r} names another "
+                    "code, no stop or another resumption",
+                )
             )
             continue
         candidates.append(
