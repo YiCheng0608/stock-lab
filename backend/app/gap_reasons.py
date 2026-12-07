@@ -73,9 +73,11 @@ def _slash_date(value: Any) -> str:
 
 
 def halt_reason_label(days: Sequence[str], periods: Sequence[Mapping[str, Any]]) -> str:
-    """「近 60 個交易日有 N 天減資換發新股停止買賣（YYYY/MM/DD 起，YYYY/MM/DD 恢復）」.
+    """「近 60 個交易日有 N 天{原因}停止買賣（YYYY/MM/DD 起，YYYY/MM/DD 恢復）」.
 
-    One 起／恢復 pair per stop behind the days (UI_COPY_SPEC §6.1), oldest first.
+    {原因} is each stop's ``reason_label`` (減資換發新股, 變更面額換發新股,
+    #1349) joined by 「、」 in the order first seen.  One 起／恢復 pair per stop
+    behind the days (UI_COPY_SPEC §6.1), oldest first.
     """
 
     kinds = list(dict.fromkeys(str(item.get("reason_label") or "") for item in periods))

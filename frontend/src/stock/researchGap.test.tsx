@@ -41,8 +41,8 @@ check(stockCoverageReasonLabels.quote_not_listed === '官方行情表當日未�
 
 // Issue 582: a session an official stop of trading covers is still one of the 60 the strategy misses on the stock
 // page, so its label names the stop without 「不算缺資料」; the market coverage page says it is not missing data.
-check(stockCoverageReasonLabels.capital_reduction_halt === '減資換發新股停止買賣（依規則仍算缺一日）', 'stock coverage: a stopped session keeps counting')
-check(coverageReasonLabels.capital_reduction_halt === '減資換發新股停止買賣（不算缺資料）', 'market coverage: a stopped session is not a gap')
+check(stockCoverageReasonLabels.capital_reduction_halt === '減資或變更面額換發新股停止買賣（依規則仍算缺一日）', 'stock coverage: a stopped session keeps counting')
+check(coverageReasonLabels.capital_reduction_halt === '減資或變更面額換發新股停止買賣（不算缺資料）', 'market coverage: a stopped session is not a gap')
 const haltReason = [{ code: 'capital_reduction_halt', label: '近 60 個交易日有 3 天減資換發新股停止買賣（2026/11/05 起，2026/11/16 恢復）' }]
 const haltLine = renderToStaticMarkup(<ResearchGapLine reasons={haltReason} missingFields={['bars_60d']} />)
 check(haltLine.includes('目前不能判斷的原因：近 60 個交易日有 3 天減資換發新股停止買賣（2026/11/05 起，2026/11/16 恢復）。'), `the stop is the cause: ${haltLine}`)

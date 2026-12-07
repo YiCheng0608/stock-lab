@@ -27,6 +27,7 @@ from sqlalchemy import create_engine, insert, text
 from sqlalchemy.orm import Session
 
 from app.models import Base, IngestionRun, Instrument, MarketBar, RawPayload
+import worker.sources as sources
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -502,3 +503,76 @@ def test_the_par_value_reference_names_of_details_json():
     twse = json.dumps({"停止買賣前收盤價格": "190.00", "恢復買賣參考價": "19.00"})
     assert pr.reduction_prices(tpex) == (109.5, 27.38)
     assert pr.reduction_prices(twse) == (190.0, 19.0)
+
+
+# #1346 AC-2 (7477472555, 逐筆): the factor 參考價 ÷ 收盤 of the 24 stops,
+# by (exchange, code, 恢復日).
+FACTORS_1346 = {
+    ("TPEx", "6548", date(2019, 9, 9)): 0.100000,
+    ("TWSE", "8070", date(2020, 8, 17)): 0.100000,
+    ("TWSE", "6531", date(2021, 10, 18)): 0.500000,
+    ("TWSE", "6415", date(2022, 7, 13)): 0.250000,
+    ("TPEx", "6613", date(2022, 8, 29)): 0.500000,
+    ("TPEx", "6548", date(2022, 9, 5)): 0.400000,
+    ("TPEx", "5536", date(2022, 9, 19)): 0.500000,
+    ("TPEx", "3093", date(2022, 12, 12)): 0.250046,
+    ("TPEx", "6763", date(2024, 9, 9)): 0.100000,
+    ("TPEx", "8932", date(2024, 9, 9)): 0.500000,
+    ("TWSE", "8476", date(2024, 11, 11)): 0.500000,
+    ("TPEx", "5278", date(2024, 12, 9)): 0.100000,
+    ("TPEx", "5314", date(2025, 3, 31)): 0.050000,
+    ("TWSE", "4763", date(2025, 6, 30)): 0.100000,
+    ("TWSE", "6919", date(2025, 7, 21)): 0.100000,
+    ("TWSE", "2327", date(2025, 8, 25)): 0.250000,
+    ("TWSE", "8422", date(2025, 11, 17)): 0.100000,
+    ("TWSE", "7780", date(2026, 1, 19)): 0.100000,
+    ("TPEx", "8932", date(2026, 3, 9)): 0.500000,
+    ("TPEx", "8937", date(2026, 4, 13)): 0.250034,
+    ("TPEx", "3086", date(2026, 4, 20)): 0.100000,
+    ("TPEx", "5904", date(2026, 8, 10)): 0.100000,
+    ("TPEx", "4747", date(2026, 8, 31)): 0.500000,
+    ("TWSE", "6949", date(2026, 9, 7)): 0.050000,
+}
+
+
+def test_the_parsed_official_answers_give_the_24_factors_of_1346():
+    """The parsers' ``details`` as stored read back as #1346's factors: the
+    two official answers → ``details_json`` → ``load_reductions`` → the
+    official reference ÷ the close before the stop (#1349 AC-3)."""
+
+    fixtures = Path(__file__).resolve().parent / "fixtures" / "par_value_halts"
+
+    def official(name):
+        return json.loads((fixtures / name).read_text(encoding="utf-8"))
+
+    first, last = date(2019, 1, 1), date(2026, 12, 31)
+    twse, _, _ = sources.parse_twse_par_value_payload(
+        official("twse_TWTB8U_2019_2026.json"), start=first, end=last
+    )
+    tpex, _, _ = sources.parse_tpex_par_value_payload(
+        official("tpex_pvChgRslt_all.json"), start=first, end=last
+    )
+    records = twse + tpex
+    con = sqlite3.connect(":memory:")
+    con.execute(
+        "create table trading_halts (id integer primary key, instrument_id integer, "
+        "exchange text, halt_start text, resume_date text, reason text, "
+        "reason_detail text, details_json text)"
+    )
+    for n, record in enumerate(records, start=1):
+        con.execute(
+            "insert into trading_halts values (?, ?, ?, ?, ?, ?, ?, ?)",
+            (n, n, record.exchange, record.halt_start.isoformat(),
+             record.resume_date.isoformat(), record.reason, record.reason_detail,
+             json.dumps(record.details)),
+        )  # fmt: skip
+    symbols = {n: (r.exchange, r.symbol) for n, r in enumerate(records, start=1)}
+
+    found = {
+        (*symbols[row.halt_id], row.resume): round(row.factor, 6)
+        for row in pr.load_reductions(con)
+    }
+
+    assert found == FACTORS_1346
+    assert found[("TPEx", "3093", date(2022, 12, 12))] == 0.250046
+    assert found[("TPEx", "8937", date(2026, 4, 13))] == 0.250034

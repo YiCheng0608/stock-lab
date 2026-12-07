@@ -1039,7 +1039,7 @@ def main() -> None:
     )
     terms_backfill_parser = terms_subparsers.add_parser(
         "backfill",
-        help="trading_halts 每一列寫一列 capital_reduction_terms：上市逐列問 TWSE TWTAVUDetail"
+        help="trading_halts 每一列減資停止買賣（twse_twtauu、tpex_revivt；面額變更的列不讀，#1349）寫一列 capital_reduction_terms：上市逐列問 TWSE TWTAVUDetail"
         "（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待），"
         "上櫃讀已存的 revivt 詳細資料（0 個請求）；已存的明細不重抓，重跑冪等；只在研究 DB 跑",
     )

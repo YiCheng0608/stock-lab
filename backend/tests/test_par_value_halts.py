@@ -18,6 +18,7 @@ TWSE 2010..2018 and TPEx 2010-01-01..2019-09-08 (no row).
 from __future__ import annotations
 
 import json
+import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -26,6 +27,7 @@ from sqlalchemy import select
 
 import test_trading_halts as th
 import test_unmatched_backfill as harness
+import worker.cli as cli
 import worker.pipeline as pipeline
 import worker.sources as sources
 import worker.trading_halts as trading_halts
@@ -530,6 +532,124 @@ def test_the_cli_writes_both_tables_and_a_rerun_writes_nothing(env):
 # ---- AC-2: the stock page and coverage name the stop ----
 
 db = th.db
+
+
+def test_one_stock_resuming_the_same_day_in_both_tables_keeps_both_rows(env):
+    # uq_trading_halt holds the source: a capital reduction stop and a par
+    # value change stop of 3714 resuming 2026-11-16 are two rows, and each
+    # table's rebuild leaves the other's.
+    par_3714 = ["115/11/16", "3714", "富采", "100.00", "10.00", "11.00", "9.00"]
+    par_3714 += ["10.00", "3714,20261105,20261116"]
+
+    result = _collect([th.TWSE_3714], [par_3714])
+
+    with env() as db:
+        stored = _stored(db)
+    assert {key for key in stored if key[1] == "3714"} == {
+        ("twse_twtauu", "3714"),
+        ("twse_twtb8u", "3714"),
+    }
+    assert {stored[key].resume_date for key in stored if key[1] == "3714"} == {
+        date(2026, 11, 16)
+    }
+    assert stored[("twse_twtauu", "3714")].reason == "capital_reduction"
+    assert stored[("twse_twtb8u", "3714")].reason == PAR
+    # No bar of 3714: the par value change row is written without a last day.
+    assert result["noncore_warnings"] == [
+        "TWSE trading halts (par value change) written 3714 resuming 2026-11-16 "
+        "without a last trading day, no bar before 2026-11-05"
+    ]
+
+    # The capital reduction table lists another stop the next day: its row of
+    # 3714 goes, the par value change row stays.
+    _collect([th.TWSE_1808], [par_3714], day=date(2026, 11, 10))
+    with env() as db:
+        assert {key for key in _stored(db) if key[1] == "3714"} == {
+            ("twse_twtb8u", "3714")
+        }
+
+
+@pytest.mark.parametrize("reasons", [None, [PAR]])
+def test_the_cli_run_fails_only_when_every_table_asked_failed(env, reasons):
+    def fetcher(url, **_kwargs):
+        raise sources.OfficialDataError("fixture outage")
+
+    start, end = date(2026, 11, 1), date(2026, 11, 30)
+    result = trading_halts.run_trading_halts(
+        start, end, fetcher=fetcher, reasons=reasons
+    )
+
+    asked = (
+        {"TWSE", "TPEx", "twse_twtb8u", "tpex_pvchgrslt"}
+        if reasons is None
+        else {"twse_twtb8u", "tpex_pvchgrslt"}
+    )
+    assert result["status"] == "failed"
+    assert set(result["exchanges"]) == asked
+    assert all("failed" in outcome for outcome in result["exchanges"].values())
+    assert len(result["warnings"]) == len(asked)
+
+
+def test_the_cli_run_is_partial_when_one_table_answers(env):
+    start, end = date(2026, 11, 1), date(2026, 11, 30)
+
+    def fetcher(url, **_kwargs):
+        if url.startswith(sources.TWSE_PAR_VALUE_ENDPOINT):
+            return twse_answer(start, end)
+        raise sources.OfficialDataError("fixture outage")
+
+    result = trading_halts.run_trading_halts(start, end, fetcher=fetcher)
+
+    assert result["status"] == "partial"
+    assert "failed" not in result["exchanges"]["twse_twtb8u"]
+    assert len(result["warnings"]) == 3
+
+
+@pytest.mark.parametrize(
+    "argv, reasons",
+    [
+        ([], None),
+        (["--reason", "par_value_change"], [PAR]),
+        (
+            ["--reason", "capital_reduction", "--reason", "par_value_change"],
+            ["capital_reduction", PAR],
+        ),
+    ],
+)
+def test_the_reason_flag_reaches_the_run(monkeypatch, capsys, argv, reasons):
+    seen = {}
+
+    def fake(start, end, **kwargs):
+        seen.update(start=start, end=end, **kwargs)
+        return {"status": "success"}
+
+    monkeypatch.setattr(cli, "run_trading_halts", fake)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["worker.cli", "trading-halts", "--start", "2019-01-01", "--end",
+         "2026-12-07", *argv],
+    )  # fmt: skip
+    cli.main()
+
+    assert seen == {
+        "start": date(2019, 1, 1),
+        "end": date(2026, 12, 7),
+        "reasons": reasons,
+    }
+
+
+def test_an_unknown_reason_flag_is_refused(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "run_trading_halts", lambda *a, **k: pytest.fail("ran"))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["worker.cli", "trading-halts", "--start", "2019-01-01", "--reason", "merger"],
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 2
+    assert "invalid choice: 'merger'" in capsys.readouterr().err
 
 
 def _par_halt(db, instrument, start, resume):

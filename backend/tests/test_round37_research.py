@@ -710,6 +710,32 @@ def test_held_through_a_stop_ax1_and_the_population(monkeypatch):
     assert any("日均約多出" in line for line in lines)
 
 
+def test_a_par_value_change_held_through_is_its_own_reason():
+    """The reason column groups every par value change (#1349): TWSE's
+    「變更面額」 and TPEx's 「變更面額 10→2.5 元」 as 「變更面額」, not 「其他」."""
+
+    assert [tool.held_reason(d) for d in (CASH, TPEX_CASH, LOSS)] == [
+        CASH,
+        TPEX_CASH,
+        LOSS,
+    ]
+    assert tool.held_reason("變更面額") == "變更面額"
+    assert tool.held_reason("變更面額 10→2.5 元") == "變更面額"
+    assert tool.held_reason("合併") == "其他" and tool.held_reason(None) == "其他"
+    tally = tool.HeldTally()
+    day = date(2022, 12, 1)
+    for hid, detail in enumerate(("變更面額", "變更面額 10→2.5 元", LOSS, "合併")):
+        stop = tool.Halt(
+            hid, hid, day, day + timedelta(days=11), detail, None, 109.5, 27.38
+        )
+        tally.add(stop, 0.1, 0.0)
+    assert {key: cell["count"] for key, cell in tally.rows.items()} == {
+        ("2022", "變更面額"): 2,
+        ("2022", LOSS): 1,
+        ("2022", "其他"): 1,
+    }
+
+
 def test_halts_while_held_by_the_positions():
     sessions = weekdays(date(2018, 1, 1), 100)
     held = [pr.Position(0, 1, 1.0, 10, 29, 0.1, 10.0, 29, 1.0, "close"),

@@ -284,7 +284,7 @@ OVERLAP_NOTE = {
     "held": (
         "持有期間（T+1 開盤買進到賣出那天，含停牌與跌停的順延，期末未賣的到段末，照 `simulate` 的判法、不讀報酬）"
         "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內，第 3 版起含面額變更）的檔次，"
-        "依 `halt_start` 的年與原因（`reason_detail`，面額變更是「變更面額…」）列；"
+        "依 `halt_start` 的年與原因（`reason_detail` 的退還股款、現金減資、彌補虧損，面額變更的「變更面額…」歸「變更面額」，其他歸「其他」）列；"
         "AX1 是有成交的名單（每筆是那份子帳戶的 1／10），基準是母體（K＝20，每天買全部母體、每筆 1／n）。"
         "假報酬＝`details_json` 的恢復買賣參考價 ÷ 停止買賣前收盤 − 1（上市「恢復買賣參考價」「停止買賣前收盤價格」，"
         "上櫃「減資恢復買賣開始日參考價格」或面額變更的「恢復買賣開始參考價」、「最後交易日之收盤價格」），讀不到的只計數；"
@@ -728,6 +728,22 @@ def left_in_panel(panel: Any, row: Halt) -> tuple[float | None, str | None]:
     return left, (None if abs(left) <= LEFT_TOLERANCE else "no_factor")
 
 
+HELD_REASONS = ("退還股款", "現金減資", "彌補虧損")
+PAR_VALUE_GROUP = "變更面額"
+
+
+def held_reason(detail: str | None) -> str:
+    """The reason column of the stops held through: the capital reduction
+    reasons as stated, every par value change (「變更面額」 on TWSE, 「變更面額
+    X→Y 元」 on TPEx, #1349) as 「變更面額」, the rest 「其他」."""
+
+    if detail in HELD_REASONS:
+        return detail
+    if detail and detail.startswith(PAR_VALUE_GROUP):
+        return PAR_VALUE_GROUP
+    return "其他"
+
+
 @dataclass
 class HeldTally:
     """The positions held through a stop by halt_start's year and reason:
@@ -743,8 +759,7 @@ class HeldTally:
     positions: int = 0
 
     def add(self, row: Halt, weight: float, left: float | None = None) -> None:
-        known = ("退還股款", "現金減資", "彌補虧損")
-        reason = row.reason_detail if row.reason_detail in known else "其他"
+        reason = held_reason(row.reason_detail)
         cell = self.rows.setdefault(
             (str(row.halt_start.year), reason),
             {"count": 0, "fakes": [], "lefts": []},
@@ -1564,7 +1579,7 @@ COVERAGE_NOTES = (
     "- 每天合格的檔數（第 7 點、限制 ⑤）：" + OVERLAP_NOTE["counts"],
     "- 「有成交」是 T+1 那根日線買得到（有日線、沒停牌、開盤與收盤有值、不是漲停鎖死），和 "
     "`portfolio_research.simulate` 同一個判法，不讀報酬",
-    "- 持有中碰上減資停止買賣（限制 ③，#1339 決定 7472004318）："
+    "- 持有中碰上減資或面額變更停止買賣（限制 ③，#1339 決定 7472004318）："
     + OVERLAP_NOTE["held"],
     "- 重疊比例：" + OVERLAP_NOTE["AX1_A1"] + "；" + OVERLAP_NOTE["AX1_AR2"],
 )
@@ -1759,7 +1774,7 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             "",
             *year_lines(row["years"]),
             "",
-            "持有中碰上減資停止買賣（#1339 決定 7472004318，只列出、不判定、不進雜湊）："
+            "持有中碰上減資或面額變更停止買賣（#1339 決定 7472004318，只列出、不判定、不進雜湊）："
             + OVERLAP_NOTE["held"],
             "",
             *held_lines(halted),

@@ -131,7 +131,7 @@
 
 ### 6.1 資料不足的原因句
 
-`data_insufficient` 不只列缺項，還要說為什麼缺（[#511](https://github.com/YiCheng0608/stock-lab/issues/511)）。行動摘要的 `gap_reasons` 是 `{code, label}` 的清單，每個原因一句；`primary_reason` 取第一句（行動列表的說明欄與個股頁共用），個股頁「進出場」分頁的缺資料列寫「目前不能判斷的原因：{各句以「；」連接}。」，精確缺項（`blocking_reasons` 經欄位對照表）收在「查看缺少的欄位」。舊回應沒有 `gap_reasons` 時寫「研究資料不足：{缺項}」。原因只解釋，哪些標的是 `data_insufficient` 與策略規則都不變（60 日基準照舊只數有 bar 的交易日）。各原因的日期在個股 API `coverage` 的 `no_trade_dates_to_20`／`no_trade_dates_to_60`、`suspended_dates_to_60`、`quote_not_listed_dates_to_60`、`invalid_bar_dates_to_60`、`halted_dates_to_60`（停止買賣的區間在 `halt_periods_to_60`），個股頁「資料說明」的缺口明細照列；那裡的原因標籤用個股頁自己的寫法，官方無成交日寫「官方行情表列出但當日無成交（依規則仍算缺一日）」，減資停止買賣寫「減資換發新股停止買賣（依規則仍算缺一日）」，不沿用市場覆蓋頁的「不算缺資料」；這個標籤依代號 `capital_reduction_halt` 寫在前端，面額變更的停止買賣（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)）也是同一個標籤，原因句（下表）才分減資或面額變更。
+`data_insufficient` 不只列缺項，還要說為什麼缺（[#511](https://github.com/YiCheng0608/stock-lab/issues/511)）。行動摘要的 `gap_reasons` 是 `{code, label}` 的清單，每個原因一句；`primary_reason` 取第一句（行動列表的說明欄與個股頁共用），個股頁「進出場」分頁的缺資料列寫「目前不能判斷的原因：{各句以「；」連接}。」，精確缺項（`blocking_reasons` 經欄位對照表）收在「查看缺少的欄位」。舊回應沒有 `gap_reasons` 時寫「研究資料不足：{缺項}」。原因只解釋，哪些標的是 `data_insufficient` 與策略規則都不變（60 日基準照舊只數有 bar 的交易日）。各原因的日期在個股 API `coverage` 的 `no_trade_dates_to_20`／`no_trade_dates_to_60`、`suspended_dates_to_60`、`quote_not_listed_dates_to_60`、`invalid_bar_dates_to_60`、`halted_dates_to_60`（停止買賣的區間在 `halt_periods_to_60`），個股頁「資料說明」的缺口明細照列；那裡的原因標籤用個股頁自己的寫法，官方無成交日寫「官方行情表列出但當日無成交（依規則仍算缺一日）」，減資與面額變更的停止買賣寫「減資或變更面額換發新股停止買賣（依規則仍算缺一日）」，不沿用市場覆蓋頁的「減資或變更面額換發新股停止買賣（不算缺資料）」；這兩個標籤依代號 `capital_reduction_halt` 寫在前端，兩種停止買賣共用（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)），原因句（下表）才分減資或面額變更。
 
 | code | 句子（{} 為數字） | 依據 |
 | --- | --- | --- |
