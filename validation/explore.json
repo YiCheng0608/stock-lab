@@ -1,0 +1,75 @@
+{
+  "tool": "round37_research",
+  "version": 3,
+  "design": "1339",
+  "registration_commit": "ca57ab11",
+  "segment": "validation",
+  "round": 37,
+  "round_size": 1,
+  "cumulative": 87,
+  "validation_min_t": 3.443,
+  "definitions_sha256": "c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "aa68f2852a905a1dfb39edf345c2d219c66900a2",
+  "command": "python tools/research/round37_research.py --db /research/stock.db --segment validation --exploration-report /out/exploration/explore.json --exploration-sha256 d782a5fe5a55597ff36f4298aea213582f690b8145f48177ae23607e5b9f1dcc --exploration-url https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1348/exploration/explore.json --out /out/validation",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0064_large_trader_positions",
+    "mtime": "2026-12-07T19:41:40.541986+00:00"
+  },
+  "read_until": "2024-09-27",
+  "min_t": 3.443,
+  "exploration": {
+    "sha256": "d782a5fe5a55597ff36f4298aea213582f690b8145f48177ae23607e5b9f1dcc",
+    "url": "https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1348/exploration/explore.json"
+  },
+  "hypotheses": {
+    "AX1": {
+      "engine": "portfolio",
+      "verdict": "驗證段反轉",
+      "reason": null,
+      "days": 1153,
+      "taiex_excess": {
+        "days": 1153,
+        "mean": -0.00030335752497227776,
+        "annual": -0.076446096293014,
+        "t": -0.9427840285356198
+      },
+      "excess": {
+        "days": 1153,
+        "mean": -7.421014004065409e-06,
+        "annual": -0.001870095529024483,
+        "t": -0.03306105559085646
+      },
+      "absolute_mean": 0.00032483440778757565,
+      "prerequisites": {
+        "days": 1153,
+        "min_days": 250,
+        "delisted": 60,
+        "ok": true
+      },
+      "overlap": {
+        "A1": {
+          "days": 1153,
+          "mean": 0.36719771747959085
+        },
+        "AR2": {
+          "days": 666,
+          "mean": 0.03864459697793031
+        }
+      },
+      "held": {
+        "bought": 9135,
+        "halted": 88,
+        "delayed": 32
+      },
+      "at_most_n": 0.7120555073720729,
+      "invested": 0.7482278246822045,
+      "unsold_share": 0.011494252873563218
+    }
+  },
+  "elapsed_seconds": 881.9572730429936,
+  "peak_memory_gb": 2.1703758239746094
+}
