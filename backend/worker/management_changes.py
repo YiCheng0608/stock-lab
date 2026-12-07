@@ -62,23 +62,48 @@ FIRST_DAY = date(2004, 2, 1)
 MAX_LISTED = 20
 
 
-# --- the subject rules (#1324 scope 1; docs/DATA_SOURCES.md) ---------------------
+# --- the subject rules (#1355 scope 1; docs/DATA_SOURCES.md) ---------------------
 
-RULE_VERSION = "management_change_v1"
+RULE_VERSION = "management_change_v2"
 ROLES = (
     "總經理",
     "執行長",
     "財務主管",
     "會計主管",
-    "財會主管",
     "發言人",
     "代理發言人",
     "稽核主管",
     "研發主管",
     "董事長",
 )
-# Longer names that hold an officer's name but are another officer.
-NOT_ROLES = ("副總經理", "副董事長")
+# Names that hold an officer's name but are another post, or a room: never
+# an officer of ``ROLES`` (#1324 decision 7471088492 3).
+NOT_ROLES = (
+    "副總經理",
+    "副董事長",
+    "副執行長",
+    "榮譽董事長",
+    "名譽董事長",
+    "總經理室",
+    "董事長室",
+    "董事長特助",
+    "董事長特別助理",
+    "總經理特助",
+    "總經理特別助理",
+)
+# One name for two officers: 財務及會計主管, 會計暨財務主管, 財會主管...
+_JOINERS = ("", "及", "暨", "與", "和", "、", "/", "／", "兼", "兼任", "或", "&", "＆")
+JOINT_ROLES: dict[str, tuple[str, ...]] = {
+    "財會主管": ("財務主管", "會計主管"),
+    **{
+        f"{first}{joiner}{second}主管": (f"{first}主管", f"{second}主管")
+        for first, second in (("財務", "會計"), ("會計", "財務"))
+        for joiner in _JOINERS
+    },
+}
+# 代理總經理, 代理財務主管...: the acting officer is not the officer
+# (代理發言人 is its own officer).
+ACTING = "代理"
 CHANGE_WORDS = (
     "異動",
     "變動",
@@ -89,22 +114,50 @@ CHANGE_WORDS = (
     "新任",
     "退休",
     "請辭",
+    "離職",
+    "卸任",
+    "更換",
+    "任命",
+    "委任",
+    "聘任",
+    "接任",
+    "調任",
+    "改派",
 )
-# Characters between the officer and the change word, at most.
+# Characters between the officer and a change word after it, at most; also
+# between two officers of one list (whose change word comes after the last).
 WINDOW = 12
+# Characters between a change word and the officer after it (新任總經理,
+# 變更本公司發言人, 聘任某某先生為總經理), at most.
+WINDOW_BEFORE = 12
+# Between two officers of one list there is one of these, and none of
+# ``_BREAKS``.
+_LIST = re.compile("、|及|暨|與|和|/|／|兼|並|或|&|＆")
+# A sentence break, or 由 (財務主管辭任，由總經理代理; 辭任並由會計主管代理):
+# a change word does not reach an officer across them.
+_BREAKS = re.compile("[，,。；;：:()（）「」【】\\[\\]<>《》]|由")
+# Between a change word and the officer after it: another post's change
+# (新任董事推選董事長), staying on (委任某某續任總經理), or another matter
+# (變更…授權董事長購置不動產).
+_NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權")
 # Any subject naming a subsidiary: a literal 代子公司 would keep 代重要子公司
 # and the like as the company's own (#1324 question 7456682758).
 SUBSIDIARY = "子公司"
 OWN = "本公司"
 AMENDMENT_WORDS = ("補充", "更正", "簡歷")
-HINT_WORDS = ("辭任", "辭職", "請辭", "解任", "退休", "新任")
+HINT_WORDS = ("辭任", "辭職", "請辭", "解任", "退休", "新任", "離職", "卸任")
 
 _SPACE = re.compile(r"\s+")
+_ROLES_OF: dict[str, tuple[str, ...]] = {
+    **{name: (name,) for name in ROLES},
+    **{name: () for name in NOT_ROLES},
+    **JOINT_ROLES,
+}
 # Longest first: at one position the longer name wins.
 _NAMES = re.compile(
-    "|".join(sorted(ROLES + NOT_ROLES, key=lambda name: (-len(name), name)))
+    "|".join(re.escape(name) for name in sorted(_ROLES_OF, key=lambda n: (-len(n), n)))
 )
-_CHANGE_AFTER = re.compile(rf".{{0,{WINDOW}}}?(?:{'|'.join(CHANGE_WORDS)})")
+_CHANGES = re.compile("|".join(CHANGE_WORDS))
 _HINTS = re.compile("|".join(HINT_WORDS))
 
 
@@ -116,6 +169,13 @@ class Subject:
     change_hint: str | None
     amendment: bool
     subsidiary: bool
+
+
+@dataclass(frozen=True)
+class _Mention:
+    start: int
+    end: int
+    roles: tuple[str, ...]
 
 
 def normalised(title: str | None) -> str:
@@ -132,21 +192,77 @@ def base_title(title: str) -> str:
     return _base_event_title(title)
 
 
+def _mentions(text: str) -> list[_Mention]:
+    found = []
+    for match in _NAMES.finditer(text):
+        roles = _ROLES_OF[match.group()]
+        if text.endswith(ACTING, 0, match.start()):
+            roles = ()
+        found.append(_Mention(match.start(), match.end(), roles))
+    return found
+
+
+def _listed(text: str, left: _Mention, right: _Mention) -> bool:
+    """Whether two officers next to each other are one list (財務主管、會計主管)."""
+
+    gap = text[left.end : right.start]
+    return (
+        len(gap) <= WINDOW
+        and _LIST.search(gap) is not None
+        and _BREAKS.search(gap) is None
+        and _CHANGES.search(gap) is None
+    )
+
+
 def classify(title: str | None) -> Subject | None:
     """The officers a 主旨 names with a change word, or None when it names none.
 
-    ``roles`` are in the order written, each once.  A 子公司 subject is
-    returned with ``subsidiary`` so it can be counted; it is not written.
+    An officer counts when a change word starts within ``WINDOW`` characters
+    after it (v1), or ends within ``WINDOW_BEFORE`` before it with no
+    sentence break, 由, ``_NOT_BEFORE`` or other officer between, and is not
+    one officer's own (董事長辭任總經理…: 辭任 is the 董事長's).  Officers
+    of one list share
+    the change word: the one after the last (財務主管、會計主管及代理發言人異動)
+    and the one before the first (變更發言人及代理發言人).  ``roles`` are in
+    the order written, each once.  A 子公司 subject is returned with
+    ``subsidiary`` so it can be counted; it is not written.
     """
 
     text = normalised(title)
+    mentions = _mentions(text)
+    if not mentions:
+        return None
+    changes = [(m.start(), m.end()) for m in _CHANGES.finditer(text)]
+    ends = {mention.end for mention in mentions}
+    after = [
+        any(mention.end <= start <= mention.end + WINDOW for start, _ in changes)
+        for mention in mentions
+    ]
+    before = []
+    for index, mention in enumerate(mentions):
+        floor = mentions[index - 1].end if index else 0
+        before.append(
+            any(
+                floor <= end <= mention.start
+                and mention.start - end <= WINDOW_BEFORE
+                and start not in ends
+                and _BREAKS.search(text, end, mention.start) is None
+                and _NOT_BEFORE.search(text, end, mention.start) is None
+                for start, end in changes
+            )
+        )
+    listed = [
+        _listed(text, mentions[index], mentions[index + 1])
+        for index in range(len(mentions) - 1)
+    ]
+    for index in range(len(mentions) - 2, -1, -1):
+        after[index] = after[index] or (listed[index] and after[index + 1])
+    for index in range(1, len(mentions)):
+        before[index] = before[index] or (listed[index - 1] and before[index - 1])
     roles: list[str] = []
-    for found in _NAMES.finditer(text):
-        name = found.group()
-        if name in NOT_ROLES or name in roles:
-            continue
-        if _CHANGE_AFTER.match(text, found.end()):
-            roles.append(name)
+    for index, mention in enumerate(mentions):
+        if after[index] or before[index]:
+            roles.extend(role for role in mention.roles if role not in roles)
     if not roles:
         return None
     hints: list[str] = []
