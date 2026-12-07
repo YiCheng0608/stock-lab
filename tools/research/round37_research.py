@@ -843,9 +843,7 @@ def plan_ax1(
             lefts[row.halt_id] = left_in_panel(panel, row)
             left, why = lefts[row.halt_id]
             if why is not None:
-                exchange, symbol, _ = panel.symbols.get(
-                    row.instrument_id, ("", "", "")
-                )
+                exchange, symbol, _ = panel.symbols.get(row.instrument_id, ("", "", ""))
                 left_rows[row.halt_id] = {
                     "halt_id": row.halt_id,
                     "exchange": exchange,

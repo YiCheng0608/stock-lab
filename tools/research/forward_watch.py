@@ -671,7 +671,9 @@ def held_reductions(
     for p in positions:
         begin = sessions[p.bought]
         end = sessions[p.sold if p.sold is not None else last]
-        met = [s for s in stops.get(p.instrument_id, ()) if begin <= s.halt_start <= end]
+        met = [
+            s for s in stops.get(p.instrument_id, ()) if begin <= s.halt_start <= end
+        ]
         hit += bool(met)
         exchange, symbol, _ = panel.symbols.get(p.instrument_id, ("", "", ""))
         for stop in met:

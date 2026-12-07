@@ -450,7 +450,9 @@ def test_an_own_stop_does_not_lengthen_the_window(monkeypatch):
         item.instrument_id = iid
     rows = [halt(1, 1, T - 300), halt(2, 2, T - 240), halt(3, 3, T - 239),
             halt(4, 4, T - 239)]  # fmt: skip
-    monkeypatch.setattr(lib, "universe", lambda panel, day, lots: members_of([1, 2, 3, 4]))
+    monkeypatch.setattr(
+        lib, "universe", lambda panel, day, lots: members_of([1, 2, 3, 4])
+    )
     monkeypatch.setattr(tool, "a1_list", lambda ctx, at, days: (None, set()))
     monkeypatch.setattr(tool, "plan_ar2", lambda *a, **k: SimpleNamespace(picks={}))
     monkeypatch.setattr(tool, "code_reuse_ranges", lambda: {})
@@ -1309,7 +1311,11 @@ def test_the_panel_is_adjusted_for_the_stops(copied, tmp_path):
     con = sqlite3.connect(copied)
     con.execute(
         "update trading_halts set details_json = ? where id = 1",
-        (json.dumps({"停止買賣前收盤價格": f"{pre:.2f}", "恢復買賣參考價": f"{2 * pre:.2f}"}),),
+        (
+            json.dumps(
+                {"停止買賣前收盤價格": f"{pre:.2f}", "恢復買賣參考價": f"{2 * pre:.2f}"}
+            ),
+        ),
     )
     con.commit()
     con.close()

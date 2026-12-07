@@ -888,9 +888,7 @@ def load_market(
         reductions = None
         stops: dict[int, list[tuple[date, float]]] = {}
         if capital_reduction:
-            reductions = (
-                load_reductions(con, start, sessions[-1]) if sessions else []
-            )
+            reductions = load_reductions(con, start, sessions[-1]) if sessions else []
             for row in reductions:
                 if row.instrument_id is not None and row.factor is not None:
                     stops.setdefault(row.instrument_id, []).append(

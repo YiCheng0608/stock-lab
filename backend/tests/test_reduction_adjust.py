@@ -308,7 +308,9 @@ def test_the_volumes_and_the_raw_prices_stay_raw(market):
 
 
 def test_a_copy_without_trading_halts_reads_none(market, tmp_path):
-    loaded = market(build(tmp_path / "bare.db", with_halts=False), capital_reduction=True)
+    loaded = market(
+        build(tmp_path / "bare.db", with_halts=False), capital_reduction=True
+    )
     assert loaded.reductions == []
     assert set(scales(loaded.panel.series[1]).values()) == {1.0}
 
@@ -318,11 +320,15 @@ def test_the_prices_from_details_json():
     tpex = json.dumps({"最後交易日之收盤價格": "1,019.80", TPEX_FIELDS[1]: "27.72"})
     assert pr.reduction_prices(twse) == (3.4, 8.5)
     assert pr.reduction_prices(tpex) == (1019.8, 27.72)
-    assert pr.reduction_prices(json.dumps({TWSE_FIELDS[0]: "3.40", TWSE_FIELDS[1]: "-"})) == (
+    assert pr.reduction_prices(
+        json.dumps({TWSE_FIELDS[0]: "3.40", TWSE_FIELDS[1]: "-"})
+    ) == (
         3.4,
         None,
     )
-    assert pr.reduction_prices(json.dumps({TWSE_FIELDS[0]: "0", TWSE_FIELDS[1]: "1"})) == (
+    assert pr.reduction_prices(
+        json.dumps({TWSE_FIELDS[0]: "0", TWSE_FIELDS[1]: "1"})
+    ) == (
         None,
         1.0,
     )
