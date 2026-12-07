@@ -327,13 +327,14 @@ function pendingRequests(watch, now = Date.now()) {
 }
 
 async function captureWidth(cdp, options, width, watch) {
-  watch.consoleErrors.length = 0
-  watch.httpErrors.length = 0
   // Leave the previous width's page before resizing (Issue 1351): resized, the old page starts requests for its
   // new layout (a phone chart's bars, another font slice), the navigation then cancels them and the browser sends
   // no loadingFinished or loadingFailed, so they would stay in flight and the width would never become ready.
   await cdp.send('Page.navigate', { url: 'about:blank' })
   await sleep(POLL_MS)
+  // Cleared after the old page is gone: what its unload logs belongs to no width.
+  watch.consoleErrors.length = 0
+  watch.httpErrors.length = 0
   watch.inflight.clear()
   watch.pending = []
   await cdp.send('Emulation.setDeviceMetricsOverride', viewport(width))

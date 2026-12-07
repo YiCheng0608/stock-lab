@@ -1197,7 +1197,8 @@ def test_screenshot_lists_the_requests_a_width_waited_for(tmp_path: Path) -> Non
     assert line["ready"] is False
     [pending] = line["pendingRequests"]
     assert pending["url"].endswith("/hang") and pending["method"] == "POST"
-    assert 3 <= pending["seconds"] < 30
+    # Sent after the page loaded, so it can be younger than the 3 s wait; never older than the run.
+    assert 0 < pending["seconds"] < 30
 
 
 @needs_node

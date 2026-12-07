@@ -532,6 +532,25 @@ def test_the_news_sample_stops_at_the_page_cap_as_undetermined(tmp_path, monkeyp
     assert n7 == {"error": note, "items": []}
 
 
+@pytest.mark.parametrize("following", ["", "c0"])
+def test_the_news_sample_names_a_cursor_that_does_not_move(tmp_path, following):
+    # #1351 review: has_more with an empty or repeated cursor would refetch page 1
+    # until the cap; it is 無法判定 naming the cursor instead.
+    pages = _news_pages(0, [])
+    pages["news?category=domestic&limit=100"]["meta"]["next_cursor"] = following
+    if following:
+        pages["news?category=domestic&limit=100&cursor=c0"] = pages[
+            "news?category=domestic&limit=100"
+        ]
+    run = _run(tmp_path, {"dashboard": {**DASHBOARD, "as_of": DAY}, **pages})
+    with pytest.raises(page_checks.Undetermined) as error:
+        page_checks.news_sample(run)
+    message = str(error.value)
+    assert "next_cursor 卻是" in message and "翻不到 D（2026-10-22）" in message
+    assert ("第 1 頁" if not following else "第 2 頁") in message
+    assert ("空的" if not following else "與本頁相同的 c0") in message
+
+
 def _action_item(symbol, tier, rank=None):
     return {
         "instrument": {
