@@ -18,7 +18,10 @@ ledgers and the ledger's write check are imported.  A1's list (第 7 點) is
 ``round33_research.plan_ar2``, the shares ``round10_research.overlap_share``.
 New here are only the reading of ``trading_halts`` with
 ``capital_reduction_terms``, the eligibility and the order (第 3～5 點) and the
-listed parts (第 7 點).
+listed parts (第 7 點).  第 2 版 (#1343, before the exploration was run) reads
+the panel with ``portfolio_research.load_market(capital_reduction=True)``:
+the capital reduction stops adjusted by the official reference prices
+(``reduction_adjusted``).
 
 Each signal date T (after its close, only T's data and before):
 

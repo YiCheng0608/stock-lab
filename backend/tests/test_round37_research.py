@@ -826,7 +826,7 @@ def test_held_through_a_stop_lists_what_is_left(monkeypatch):
     (left,) = held["left"]
     assert (left["halt_id"], left["why"]) == (11, "no_factor")
     assert left["left"] == pytest.approx(0.5) and left["fake"] == pytest.approx(0.5)
-    assert {e["left"] for e in held["examples"]} == {pytest.approx(0.0), pytest.approx(0.5)}
+    assert sorted({round(e["left"], 9) for e in held["examples"]}) == [0.0, 0.5]
     lines = "\n".join(tool.held_lines(held))
     assert "還原後殘留" in lines and "不還原時" in lines
 
