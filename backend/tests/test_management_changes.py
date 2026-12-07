@@ -537,6 +537,36 @@ def test_reapply_removes_what_a_new_rule_no_longer_gives(factory, seeded, monkey
     assert (ids["two"], "財務主管") in rows(factory)
 
 
+def test_other_companies_are_counted_by_word_and_not_written(factory):
+    # #1355 decision 7483846628: 孫公司, 子行 and 母公司 as 子公司, each
+    # counted apart.
+    titles = [
+        "代孫公司新松營造公告董事長異動",
+        "代曾孫公司廈門吉致電子有限公司公告總經理異動",
+        "本公司代孫公司美國第一銀行公告總經理異動",
+        "代日本子行東京之星銀行公告財務主管異動",
+        "公告本公司之母公司李長榮化學工業股份有限公司發言人退休",
+        "代子公司公告總經理異動",
+        "代子公司及孫公司公告董事長異動",
+        "本公司黃總經理為專心開發本公司大陸地區轉投資業務擬請辭總經理職務",
+    ]
+    with factory() as db:
+        a = add_instrument(db, "1101")
+        ids = [add_event(db, a, D3, title) for title in titles]
+        db.commit()
+    with factory() as db:
+        result = mc.backfill(db)
+    assert set(rows(factory)) == {(ids[-1], "總經理")}
+    assert result["subsidiary_not_written"] == 7
+    assert result["subsidiary_with_own"] == 2
+    assert result["subsidiary_by_word"] == {
+        "子公司": {"announcements": 2, "with_own": 0},
+        "孫公司": {"announcements": 4, "with_own": 1},
+        "子行": {"announcements": 1, "with_own": 0},
+        "母公司": {"announcements": 1, "with_own": 1},
+    }
+
+
 def test_reapply_rewrites_the_v1_rows_as_v2(factory):
     # The research DB holds management_change_v1 rows (#1324): --reapply
     # rewrites them under the v2 rules (#1355 scope 4).

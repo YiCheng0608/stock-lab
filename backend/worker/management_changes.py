@@ -363,17 +363,26 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
     roles: Counter[str] = Counter()
     hints: Counter[str] = Counter()
     companies: set[int] = set()
+    by_word: dict[str, Counter[str]] = {word: Counter() for word in SUBSIDIARY}
     for event_id, instrument_id, event_date, title, clock in events:
         subject_title = base_title(title or "")
         subject = classify(subject_title)
         if subject is None:
             continue
         if subject.subsidiary:
+            text = normalised(subject_title)
+            with_own = OWN in text
             counts["subsidiary"] += 1
-            if OWN in normalised(subject_title):
+            if with_own:
                 # What the exclusion may cost: 本公司及轉投資子公司… (also counts
                 # 代本公司之子公司…; the samples tell them apart).
                 counts["subsidiary_with_own"] += 1
+            # Each word apart (#1355 decision 7483846628); a subject naming
+            # two counts under both.
+            for word in SUBSIDIARY:
+                if word in text:
+                    by_word[word]["announcements"] += 1
+                    by_word[word]["with_own"] += with_own
             continue
         counts["announcements"] += 1
         if subject.amendment:
@@ -428,6 +437,7 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
         "amendments": counts["amendments"],
         "subsidiary": counts["subsidiary"],
         "subsidiary_with_own": counts["subsidiary_with_own"],
+        "subsidiary_by_word": by_word,
         "rows": len(wanted),
         **{k: counts[k] for k in ("inserted", "updated", "removed", "unchanged")},
         "roles": dict(roles),
@@ -487,6 +497,7 @@ def backfill(
     roles: Counter[str] = Counter()
     hints: Counter[str] = Counter()
     by_year: dict[str, dict[str, Any]] = {}
+    by_word: dict[str, Counter[str]] = {word: Counter() for word in SUBSIDIARY}
     for first, last in _years(start, end):
         written = _write_year(db, first, last)
         db.commit()
@@ -506,6 +517,8 @@ def backfill(
             totals[key] += written[key]
         roles.update(written["roles"])
         hints.update(written["change_hints"])
+        for word, counted in written["subsidiary_by_word"].items():
+            by_word[word].update(counted)
         by_year[str(first.year)] = {
             key: written[key]
             for key in (
@@ -533,6 +546,10 @@ def backfill(
         "amendments": totals["amendments"],
         "subsidiary_not_written": totals["subsidiary"],
         "subsidiary_with_own": totals["subsidiary_with_own"],
+        "subsidiary_by_word": {
+            word: {key: by_word[word][key] for key in ("announcements", "with_own")}
+            for word in SUBSIDIARY
+        },
         "rows": totals["rows"],
         "inserted": totals["inserted"],
         "updated": totals["updated"],
