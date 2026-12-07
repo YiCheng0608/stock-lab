@@ -1222,7 +1222,7 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -c "import sqlite3; c 
 
 ## 經理人異動（#1324）
 
-研究 DB 的經理人異動：把已存的重大訊息主旨（`events`）依規則分類，一則公告一個職稱寫一列 `management_changes`，讓經理人到任、離職的事件研究登記得了。來源、規則 `management_change_v1` 與試算見 [DATA_SOURCES](../DATA_SOURCES.md#經理人異動)，做法見 [#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項。正式 DB 只有 0060 建的空表，不寫入；`events` 本身不動。
+研究 DB 的經理人異動：把已存的重大訊息主旨（`events`）依規則分類，一則公告一個職稱寫一列 `management_changes`，讓經理人到任、離職的事件研究登記得了。來源、現行規則 `management_change_v2`（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355)；v1 是 #1324）與試算見 [DATA_SOURCES](../DATA_SOURCES.md#經理人異動)，做法見 [#1319 決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、2 項。正式 DB 只有 0060 建的空表，不寫入；`events` 本身不動。
 
 **命令**：[`worker.management_changes`](../../backend/worker/management_changes.py)，`management-changes backfill [--start <發言日期>] [--end <發言日期>] [--reapply]`，**0 個請求**。`--start` 未指定是 2004-02-01（不可更早），`--end` 未指定是 `events` 重大訊息的最後一天。
 
@@ -1232,9 +1232,9 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -c "import sqlite3; c 
 - **換規則版本**：表裡同時只有一個版本。表裡任何地方有別的 `rule_version` 的列時，在寫入前檢查：範圍外有舊版的列就一律失敗（`failed`、exit 1，不寫任何列；加 `--reapply` 也一樣，改用涵蓋它們的範圍再跑，不加 `--start`／`--end` 就是整張表），所以只補最近幾天不會讓兩個版本並存；範圍內有舊版的列時，不加 `--reapply` 就失敗，加了就照現行版本改寫，舊版的列不保留（舊規則在程式的 Git 歷史裡），輸出的 `replaced_rule_versions` 記被改寫的版本與列數。中途中斷時，還沒跑到的年份仍是舊版，以同一個 `--reapply` 命令再跑一次。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 
-**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（[#1319 試算](../DATA_SOURCES.md#經理人異動)的口徑，不是 `management_change_v1` 的數字：2023 年 1,898 則裡 1,873 則在 13:30 以後），當天的公告不算當天知道。
+**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（`management_change_v2` 寫進表的公告，含補充更正：2023 年 2,069 則裡 2,041 則在 13:30 以後；#1355 以研究 DB `events` 唯讀匯出離線重算，資料到 2026-11-13，合併後 `--reapply` 寫的表應相同），當天的公告不算當天知道。
 
-**輸出**：一個 JSON。`requests`（永遠 0）、`rule_version`、`replaced_rule_versions`、`events_read`（範圍內讀到的重大訊息列數）、`announcements`（有職稱與異動字詞、主旨沒有「子公司」的公告）、`own_announcements`（其中不是補充／更正／簡歷的）、`amendments`、`subsidiary_not_written`（主旨有「子公司」，只計數）、`subsidiary_with_own`（其中主旨也有「本公司」的）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`roles`（各職稱的列數）、`change_hints_own`（不含補充更正的公告的 `change_hint` 分布，`none` 是留空）、`by_year`（各年的 `announcements`、`own_announcements`、`own_companies`（不同的 `instrument_id` 數）、`amendments`、`subsidiary`、`subsidiary_with_own`、`rows`）、`duration_seconds`。進度每年一行 JSON 寫在 stderr。回報各年的公告數、公司數與之後下市的公司數以表的 SQL 為準，例如：
+**輸出**：一個 JSON。`requests`（永遠 0）、`rule_version`、`replaced_rule_versions`、`events_read`（範圍內讀到的重大訊息列數）、`announcements`（寫進表的公告：有職稱與異動字詞，不是別家公司、不是股務資本事項）、`own_announcements`（其中不是補充／更正／簡歷的）、`amendments`、`subsidiary_not_written`（別家公司的經理人：主旨有子公司、孫公司、子行、母公司或是代公告，只計數）、`subsidiary_with_own`（其中主旨也有「本公司」的）、`subsidiary_by_word`（依字詞分開：`子公司`、`孫公司`、`子行`、`母公司`、`代公告` 各自的 `announcements` 與 `with_own`；一則有兩個字詞的兩邊都算，所以加總可能大於 `subsidiary_not_written`）、`capital_matter_not_written`（股務、資本事項，只計數）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`roles`（各職稱的列數）、`change_hints_own`（不含補充更正的公告的 `change_hint` 分布，`none` 是留空）、`by_year`（各年的 `announcements`、`own_announcements`、`own_companies`（不同的 `instrument_id` 數）、`amendments`、`subsidiary`、`subsidiary_with_own`、`rows`）、`duration_seconds`。進度每年一行 JSON 寫在 stderr。回報各年的公告數、公司數與之後下市的公司數以表的 SQL 為準，例如：
 
 ```sql
 select strftime('%Y', m.announced_date), count(distinct m.event_id), count(distinct i.symbol),
@@ -1254,14 +1254,46 @@ docker run -d --name research-1324-management --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli management-changes backfill > /data/logs/management-changes.json 2> /data/logs/management-changes.err; echo $? > /data/logs/management-changes.exit'
 ```
 
-**實跑**：PR 合併、部署之後由統籌通知起跑（[#1324](https://github.com/YiCheng0608/stock-lab/issues/1324)），結果補在這裡。
+**換成 v2（待部署）**：PR 合併、部署之後由統籌在研究 DB 跑（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355) 範圍第 4 點），表裡現有的是 v1 的列，所以要加 `--reapply`、不加 `--start`／`--end`：
+
+```bash
+# IMG＝含 #1355 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+docker run -d --name research-1355-management --network none "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli management-changes backfill --reapply > /data/logs/management-changes-v2.json 2> /data/logs/management-changes-v2.err; echo $? > /data/logs/management-changes-v2.exit'
+```
+
+預期（以 2026-11-13 為止的 `events` 唯讀匯出離線算的；之後 `events` 有新增時，新增那段另外多）：`status=success`、`requests` 0、`rule_version=management_change_v2`、`replaced_rule_versions` `{"management_change_v1": 43303}`、`announcements` 41,814、`amendments` 1,066、`rows` 51,710、`subsidiary_not_written` 8,989、`capital_matter_not_written` 19、`subsidiary_by_word` 子公司 8,471（有本公司 1,069）、孫公司 180（22）、代公告 318（24）、母公司 35（9）、子行 16（0）。v1 實跑約 74 秒。
+
+**實跑**：v1 在 2026-12-07 寫入 43,303 列（[#1324 回報](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7471082256)）；v2 的 `--reapply` 結果補在這裡。
+
+**v1 到 v2 的差異**（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355) AC-2，同一份 2004-02-01～2026-11-13 的唯讀匯出，v1、v2 的 `classify` 各算一次）：公告 36,270 → 41,814 則、列數 43,303 → 51,710 列。一列要兩條規則才變的兩邊各算：
+
+| 變更 | 新增列 | 減少列 | 新寫進表的公告 | 不再寫的公告 |
+| --- | --- | --- | --- | --- |
+| 異動字詞在職稱前 | 4,794 | 0 | 4,654 | 0 |
+| 清單外字詞（離職、卸任、更換、任命、委任、聘任、接任、調任、改派） | 3,434 | 0 | 3,161 | 0 |
+| 合稱記兩列（含 `財會主管`） | 1,742 | 379 | 161 | 0 |
+| 列舉不受 12 字截斷 | 1,349 | 0 | 484 | 0 |
+| 近似職稱不算主職稱（含代理、暫代、副執行長） | 0 | 65 | 0 | 57 |
+| 別家公司（孫公司、子行、母公司、代公告） | 0 | 333 | 0 | 322 |
+| 股務、資本事項 | 0 | 15 | 0 | 15 |
+
 
 **限制**：
 
 - **主旨沒有新任與舊任者、異動原因與生效日**：只知道「哪一天、哪家公司、哪個職稱有異動公告」。`change_hint` 只在主旨自己寫了辭任、退休、新任等詞時才有，多數公告留空；不能把留空當成「到任」或「離職」。明細（`t05st01`）不抓，見 [DATA_SOURCES](../DATA_SOURCES.md#經理人異動)。
 - **同一次異動可能有好幾則**：辭任與新任分兩天公告、補充或更正再發一則（`amendment`），都各自成列；事件研究要自己定合併的規則。
-- **子公司的主旨全部不收**：「本公司及轉投資子公司…」這種同時寫本公司的也排掉，量看 `subsidiary_with_own`（[#1324 決定](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7456701049)）。
-- **只認列出的職稱與字詞**：副總經理、公司治理主管、資訊安全長等不在清單的職稱不收；主旨只寫「人事異動」而沒寫職稱的不收。
+- **別家公司的主旨全部不收**：「本公司及轉投資子公司…」這種同時寫本公司的也排掉，量看 `subsidiary_with_own` 與 `subsidiary_by_word` 的 `with_own`（[#1324 決定](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7456701049)）。
+- **字面規則抓不到的代公告**：寫進表、主旨有「代」（不算代理、代表）的 39 則全部看過，8 則是替別家公司代發而規則沒抓到：公司名超過 25 字（「代轉投資公司嘉興淳敏電子有限公司及嘉興領鹿特種車輛有限公司公告董事長異動」）、動詞是「發布／發佈」（「國泰金控代陸家嘴國泰發布總經理異動事宜」），或寫成「代子司」「代子公告」。事件研究要排別家公司時再以主旨自己排（[決定 7484002732](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7484002732)）。
+- **股務、資本字詞的主旨全部不收**：19 則裡 18 則是董事長決議或受權辦股務；少掉的真異動最多 1 則，例如 216207「撤銷原7/8公告本公司董事會選任新任董事長及…辦理現金增資發行…」（撤銷一則含新任董事長的公告）（[決定 7484344774](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7484344774)）。
+- **選任、當選、推選不收**：主旨分不出連任和換人，集中在改選後的董事會（[決定 7483457745](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7483457745)）。加進來會多 7,015 則、7,089 列（提問時的 v2 草稿口徑：第一個 commit `17f88833` 之前的工作樹，還沒有榮譽／名譽董事長與 `_NOT_BEFORE`；`events` 到 2026-11-13）；以最終的 v2 規則算是 6,188 則、6,248 列，幾乎全是董事長。主旨寫了「新任」的（「推選新任董事長」）照「異動字詞在職稱前」收。
+- **事業部、事業群等的總經理、執行長記成公司職稱**：「公告本公司光電事業處總經理異動」「台新金控公告法人金融事業群執行長異動」都記成總經理、執行長，v1 起就是這個口徑。v2 的「字詞在職稱前」又多收了一批（「新任通路事業部總經理」）。主旨在職稱前緊接 `事業部|事業群|事業處|事業本部|事業單位|營運中心|分公司|區` 的，v2 寫進表 167 則，其中 v1 沒寫的 51 則（`events` 到 2026-11-13）。事件研究只要公司層級的經理人時要另外排。
+- **全量重算看到的殘留錯分**（[#1356 review](https://github.com/YiCheng0608/stock-lab/pull/1356#issuecomment-7485468347)，量小、不改規則）：
+  - 987895「本公司總經理任命股務室主任李勝仲先生兼任代理發言人一職」：記了總經理，漏了代理發言人（「任命」緊接在總經理後面，算總經理的）。
+  - 1012327「董事長辦公室副總經理辭任」記成董事長、579972「執行長辦公室總經理辭職」記成執行長與總經理（是執行長辦公室的總經理）：`董事長辦公室`、`執行長辦公室` 不在 `NOT_ROLES`（「董事長室」「總經理室」在）。
+  - 938873「發言人及代發言人變動」：「代發言人」被當成代理＋發言人（`ACTING`），沒有記代理發言人。
+- **職稱值**：v2 沒有 `財會主管`；v1 的 381 列重寫後各變成財務主管、會計主管兩列（[決定 7483459062](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7483459062)）。
+- **只認列出的職稱與字詞**：副總經理、副執行長、公司治理主管、資訊安全長、財務長等不在清單的職稱不收（財務長常兼財務主管，但主旨只寫財務長的不收）；代理、暫代某職稱不算該職稱；主旨只寫「人事異動」而沒寫職稱的不收。
 - **週末的公告**：和[股利與減資的董事會決議](#股利與減資的董事會決議1273)同一個缺口（2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 `events` 裡）。
 
 ## 借券成交明細與費率（#1328）

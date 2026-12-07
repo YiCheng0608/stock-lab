@@ -1071,7 +1071,7 @@ def main() -> None:
     )
     management_parser = subparsers.add_parser(
         "management-changes",
-        help="研究 DB 的經理人異動（#1324）：重大訊息主旨分類（management_change_v1）",
+        help="研究 DB 的經理人異動（#1324）：重大訊息主旨分類（management_change_v2，#1355）",
     )
     management_subparsers = management_parser.add_subparsers(
         dest="management_changes_command", required=True
