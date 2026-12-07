@@ -1110,6 +1110,127 @@ def test_screenshot_waits_for_data_and_reports_overflow(tmp_path: Path) -> None:
     ]
 
 
+# Issue 1351: pages for the ready wait. /resize asks for /hang when resized (the today list's phone layout fetched
+# bars and another font slice); /pending posts to /hang on load and has nothing else loading; /busy keeps an
+# aria-busy element and /skeleton a skeleton with no request in flight.
+HEAD = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'
+READY_PAGES = {
+    "/resize": HEAD
+    + "<p>page</p><script>addEventListener('resize', () => fetch('/hang?w=' + innerWidth))</script>",
+    "/pending": HEAD + "<p>page</p><script>fetch('/hang', { method: 'POST' })</script>",
+    "/busy": HEAD + '<div aria-busy="true">loading</div>',
+    "/skeleton": HEAD + '<div class="skeleton">loading</div>',
+}
+
+
+class _ReadyServer(ThreadingHTTPServer):
+    daemon_threads = True
+    block_on_close = False
+
+
+def _ready_handler(release: threading.Event) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self) -> None:
+            path = self.path.split("?")[0]
+            if path == "/hang":
+                release.wait(60)
+                body = b"late"
+            elif path == "/resize":
+                # The old page lives on until the next one answers: time for its resize request.
+                time.sleep(0.5)
+                body = READY_PAGES[path].encode()
+            else:
+                body = READY_PAGES.get(path, "missing").encode()
+            try:
+                self.send_response(
+                    200 if path == "/hang" or path in READY_PAGES else 404
+                )
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                pass  # the browser gave up on it
+
+        do_GET = do_POST = _answer  # noqa: N815
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    return Handler
+
+
+def _shoot(tmp_path: Path, path: str, widths: str) -> tuple[int, list[dict]]:
+    release = threading.Event()
+    server = _ReadyServer(("127.0.0.1", 0), _ready_handler(release))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}{path}"
+        result = _run(
+            [
+                NODE,
+                str(SCREENSHOT),
+                "--url",
+                url,
+                "--out",
+                str(tmp_path / "shots"),
+                "--widths",
+                widths,
+                "--timeout-ms",
+                "3000",
+            ]
+        )
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+    return result.returncode, [json.loads(line) for line in result.stdout.splitlines()]
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+def test_screenshot_lists_the_requests_a_width_waited_for(tmp_path: Path) -> None:
+    code, lines = _shoot(tmp_path, "/pending", "390")
+    assert code == 1
+    [line] = lines
+    assert line["ready"] is False
+    [pending] = line["pendingRequests"]
+    assert pending["url"].endswith("/hang") and pending["method"] == "POST"
+    # Sent after the page loaded, so it can be younger than the 3 s wait; never older than the run.
+    assert 0 < pending["seconds"] < 30
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+@pytest.mark.parametrize("path", ["/busy", "/skeleton"])
+def test_screenshot_still_waits_for_a_loading_marker(tmp_path: Path, path: str) -> None:
+    # Nothing in flight, but the page still shows it is loading: not ready.
+    code, lines = _shoot(tmp_path, path, "1280,390")
+    assert code == 1
+    assert [(line["ready"], line["pendingRequests"]) for line in lines] == [
+        (False, []),
+        (False, []),
+    ]
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+def test_screenshot_does_not_wait_for_the_previous_widths_requests(
+    tmp_path: Path,
+) -> None:
+    # #1261 T1: resized to the next width, the old page asked for /hang, the navigation cancelled it without a
+    # loadingFailed, and the next width waited for it until the timeout.
+    code, lines = _shoot(tmp_path, "/resize", "1280,390")
+    assert code == 0, lines
+    assert [
+        (line["width"], line["ready"], line["pendingRequests"]) for line in lines
+    ] == [
+        (1280, True, []),
+        (390, True, []),
+    ]
+
+
 # ---- push_pr_assets.sh ----
 
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash is required")
