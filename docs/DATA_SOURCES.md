@@ -79,7 +79,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 - [TWSE Swagger](https://openapi.twse.com.tw/v1/swagger.json)（`basePath=/v1`）與 [TPEx Swagger](https://www.tpex.org.tw/openapi/swagger.json)（server `https://www.tpex.org.tw/openapi/v1`）是 OpenAPI 端點與欄位的參考。
 - OpenAPI 資料集標示免費並採[政府資料開放授權條款第 1 版](https://data.gov.tw/license)；raw 保存與摘要須顯名、保留來源完整性與可追溯性。授權不等於 endpoint SLA。
-- 期交所[使用條款](https://www.taifex.com.tw/cht/edu/userTerms)：網站內容引用或轉載須事前書面同意，只有「已授權政府資料開放平臺提供」的資料除外。每日資料只用開放授權的 OpenAPI `DailyMarketReportFut`（使用者 2026-11-08 決定，[#552](https://github.com/YiCheng0608/stock-lab/issues/552#issuecomment-6715831640)）；OpenAPI 開始累積之前的歷史用網站下載 `futDataDown` 回補，使用者 2026-11-09 接受條款風險、限本機個人研究、不散布（[#1 6723720803](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6723720803)），日後要對外公開或分享，要先取得期交所書面同意；畫面依授權條款第三條顯名「資料來源：臺灣期貨交易所（政府資料開放平臺，政府資料開放授權條款第1版）」。
+- 期交所[使用條款](https://www.taifex.com.tw/cht/edu/userTerms)：網站內容引用或轉載須事前書面同意，只有「已授權政府資料開放平臺提供」的資料除外。每日資料只用開放授權的 OpenAPI `DailyMarketReportFut`（使用者 2026-11-08 決定，[#552](https://github.com/YiCheng0608/stock-lab/issues/552#issuecomment-6715831640)）；OpenAPI 開始累積之前的歷史用網站下載 `futDataDown` 回補，使用者 2026-11-09 接受條款風險、限本機個人研究、不散布（[#1 6723720803](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6723720803)），日後要對外公開或分享，要先取得期交所書面同意；畫面依授權條款第三條顯名「資料來源：臺灣期貨交易所（政府資料開放平臺，政府資料開放授權條款第1版）」。2026-12-07 使用者把網站下載的範圍擴到 `futDataDown`／`optDataDown` 全部商品的年度檔與 `dlLargeTraderFutDown`／`dlLargeTraderOptDown`，條件照舊：只寫本機研究 DB、不散布，原檔不進 repo，正式 DB 先不收（#1 [7467691826](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7467691826)，見[期交所期貨、選擇權每日行情與大額交易人](#期交所期貨選擇權每日行情與大額交易人)）。
 - [TWSE 使用條款](https://www.twse.com.tw/zh/terms/use.html)限制未經同意的自動下載，collector 只做有上限的批次請求。
 - [TPEx 網站使用條款](https://www.tpex.org.tw/zh-tw/gtsm_disclaimer.html?l=zh-tw)：
   - 第七條：引用要標示來源並維持完整性；已授權政府資料開放平臺提供的資料，不受重製等限制。
@@ -96,7 +96,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 各來源最早可得
 
-2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。減資條件 1 列是 2026-12-06 的實測（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，`TWTAVUDetail` 11 個請求，同 host 間隔 3.6 秒）。借券費率 2 列與董監持股不足 2 列是 2026-12-06 的實測（[#1326 回報](https://github.com/YiCheng0608/stock-lab/issues/1326#issuecomment-7460007447)，全部 88 個請求，其中 `t13sa710`／`TWTBCU` 11 個、`siis` 8 個，同 host 間隔 3.6 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
+2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。減資條件 1 列是 2026-12-06 的實測（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，`TWTAVUDetail` 11 個請求，同 host 間隔 3.6 秒）。借券費率 2 列與董監持股不足 2 列是 2026-12-06 的實測（[#1326 回報](https://github.com/YiCheng0608/stock-lab/issues/1326#issuecomment-7460007447)，全部 88 個請求，其中 `t13sa710`／`TWTBCU` 11 個、`siis` 8 個，同 host 間隔 3.6 秒）。期交所期貨、選擇權每日行情與大額交易人 5 列是 2026-12-06 的實測（[#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，`www.taifex.com.tw` 53 個請求，同 host 間隔 3.5 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
 
 | 資料 | 端點 | 最早可得 | 更早時的回應 | 回補路徑怎麼處理更早的日子 |
 | --- | --- | --- | --- | --- |
@@ -148,6 +148,11 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 投信基金持股（季，占淨資產 1% 以上） | SITCA `IN2630` | 2021-12（2026-12-06 下拉最舊的一季；只留約 5 年，每加一季就刪最舊一季，最舊的一期會往後移） | 下拉以外的期別回 404（伺服器錯誤導向） | 只回補下拉裡還有的期別；已刪的期別拿不到（[投信基金持股](#投信基金持股)） |
 | 投信基金持股（月，前十大） | SITCA `IN2629` | 2021-10（2026-12-06 下拉最舊的一個月；同上，滾動刪除） | 下拉以外的月份（試 2016-10）回 404 | 同上 |
 | 股利與減資的董事會決議公告（含下市股） | 已存的 MOPS `t05st02` raw | 研究 volume 已存 2004-02-01 起；主旨從 2013 年起統一成「董事會決議股利分派」，之前是自由格式 | — | 0 個請求，重讀已存的 raw；研究 DB 已回補到 2026-11-13（[股利與減資的董事會決議](#股利與減資的董事會決議)） |
+| 期貨每日行情（全部商品） | 期交所網站 `futDataDown` 年度檔（`down_type=2`） | 1998-07-21（年度下拉 1998～2025；1998 年只有 TX） | 下拉沒有更早的年度 | 回補單還沒做；只回補研究 DB（[期交所期貨、選擇權每日行情與大額交易人](#期交所期貨選擇權每日行情與大額交易人)） |
+| 股票期貨（逐檔） | 同上 | 2010-01-25（股票期貨上市日） | — | 同上；2010 年只有 39 檔股票 |
+| 臺指選擇權、P/C 比 | `optDataDown` 年度檔（P/C 比另有 `dlPcRatioDown`，一次一個月） | 2001-12-24（臺指選擇權上市日） | 年度下拉 2001～2025 | 同上；P/C 比從每日行情的 TXO 列自己加總，不另抓 `dlPcRatioDown` |
+| 個股選擇權 | `optDataDown` 年度檔 | 2003-01-20 | — | 同上；2003-01～2004-06 是舊代號（`AAO`…），要另找對照 |
+| 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | 回補單還沒做；只回補研究 DB |
 
 ## 新聞來源
 
@@ -515,6 +520,39 @@ UI 空白與合法零的顯示規則見 [UI 文案規格](UI_COPY_SPEC.md)。
   - 來源與 raw：`source=taifex_futdatadown`、`data_as_of` 是 `trading_date`，`raw_payload_id` 指向那次下載（raw `source=taifex_web`，endpoint 帶查詢區間，`data_as_of` 是區間最後一天）。拒收規則同上面的歷史（不是 cp950、HTML、表頭不是 19 欄、列太短、日期讀不出或不在區間、`契約` 不是 TX 時整份不寫，run `failed`、錯誤寫在 run 的 `error`，raw 照存；不是 cp950 時 raw 的 `csv` 是空的，連線失敗或非 200 沒有 raw）。
   - run：`run_type=futures_night_collect`、`source=official`，狀態 `success`（那一晚已存，或整月每一晚都可讀）、`already_complete`、`non_trading_day`、`skipped`（job 的 low_memory／git_busy／already_running）、`partial`（還沒列出或沒有可用的近月列，exit 2）、`failed`（exit 1）。metadata 記 `counts`、`nights`、`written_dates`、`unusable_dates`、`in_progress_dates`、`conflicts`、`warnings`。
   - 重讀：同一晚值相同不改（`unchanged`，冪等）；不同時保留已存的值並記 conflict，`--force` 才改寫。
+
+### 期交所期貨、選擇權每日行情與大額交易人
+
+[#1315](https://github.com/YiCheng0608/stock-lab/issues/1315) 評估後選定的兩類期交所網站下載，**只回補進研究 DB**，正式 DB 先不收（[#1315 決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)）。期交所是現有來源，網站與條款同[台指期](#台指期)；使用者同意把範圍擴到這兩類（#1 [7467691826](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7467691826)）。兩張回補單還沒做：先行情（含契約對標的的對照表），再大額交易人。實測見 [#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，最早可得見[各來源最早可得](#各來源最早可得)。
+
+| 資料 | 端點（都是 `POST https://www.taifex.com.tw/cht/3/…`，回 cp950 CSV） | 一次涵蓋 | 欄位 |
+| --- | --- | --- | --- |
+| 期貨每日行情 | `futDataDown`：年度檔 `down_type=2&his_year=YYYY`（zip）；當年 `down_type=1&commodity_id=all&queryStartDate=…&queryEndDate=…` | 年度檔一整年、全部商品（下拉 1998～2025）；當年一次最多約一個月 | 19 欄同[台指期](#台指期)的歷史（2016 年以前的年度檔 17 欄，沒有交易時段）；只有契約代號，沒有標的 |
+| 選擇權每日行情 | `optDataDown`：同上 | 年度檔一整年（下拉 2001～2025；2023 年分 12 個月檔）；當年同上 | 交易日期、契約、到期月份(週別)、履約價、買賣權、開高低收、成交量、結算價、未沖銷契約數、最後最佳買賣價、歷史最高最低價、是否因訊息面暫停交易；2010 年 16 欄、2016 年 17 欄、2023 年 21 欄（2022-03-04 起加漲跌價、漲跌%，之後加交易時段等） |
+| 大額交易人未沖銷部位 | `dlLargeTraderFutDown`、`dlLargeTraderOptDown`（`queryStartDate`、`queryEndDate`） | 最多 3 個月 | 日期、商品(契約)、商品名稱（已下市的標「-已下市」）、買賣權（選擇權）、到期月份（`999999` 全部月份合計、`666666` 週契約）、交易人類別（`0` 全部大額交易人、`1` 特定法人）、前五大與前十大交易人的買方、賣方部位、全市場未沖銷部位數 |
+
+- **用途**（只量了來源與覆蓋，沒有算報酬）：
+  - 選股：股票期貨逐檔的基差（期貨對現貨）與未沖銷增減；逐檔的前五／十大交易人多空集中度、特定法人淨部位。
+  - 擇時：臺指選擇權的 P/C 比與未沖銷、指數契約的大額交易人部位。[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 對指數條件的結論是不做，擇時類不優先。
+- **授權**：期交所[使用條款](https://www.taifex.com.tw/cht/edu/userTerms)第三條，引用或轉載網站內容要先取得期交所書面同意；條款沒有禁止自動化存取的字句，`robots.txt` 是 404，不用登入、沒有驗證碼。所以只在本機研究 DB 用、不散布；**原檔不進 repo**（fixture 用自編數值），Issue、PR 只寫代號、日期與計數；要對外公開或分享前先取得期交所書面同意（[官方來源共同限制](#官方來源共同限制)）。
+- **請求**：同 host 間隔 3.5 秒。年度檔約 1～16 MB（zip），解開後期貨 2023 年 36 MB、選擇權 2016 年 138 MB。
+- **全歷史的量**（回補前的估計，[#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481) AC-2）：
+  - 行情：期貨年度檔 28＋選擇權 25＋2026 年逐月約 22，合計約 75 個請求、約 10 分鐘，zip 約 350 MB。
+  - 大額交易人：每 3 個月 1 個，期貨、選擇權各約 90，合計約 180 個、約 15 分鐘，raw 約 450 MB。
+- **存法**（[#1315 決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)第 3、4 項）：
+  - 股票期貨存逐檔逐日（近月開高低收與結算價、全部月份合計成交量與未沖銷），不放 `market_bars`；TX 近月仍照[台指期](#台指期)。
+  - 選擇權**不存逐履約價**（每年 100～230 萬列），只存每標的（TXO 與個股）每日的買權、賣權成交量與未沖銷合計；逐履約價留在 raw，要自算波動率指數時再另開單重讀。
+  - P/C 比從 TXO 列自己加總：2010-01-04、05、28、29 四天，加總的買賣權成交量與未沖銷和 `dlPcRatioDown` 的四個數字逐日相同。
+  - 大額交易人只存 `999999` 與 `666666`，交易人類別 0、1 都存；逐月份的列留在 raw。
+- **契約對標的**：每日行情只有契約代號（例如 `CDF`）。現行對照用 OpenAPI `SSFLists`、`SSOLists`（股票期貨與選擇權共用前兩碼，例如 `CA`＝南亞）；已不在現行名單的舊代號，用同期大額交易人檔的商品名稱對研究 DB 的名稱。對不到的留空並列出，不猜（#1315 抽樣：2010 年 `DTF`、2016 年 5 個、2023 年 `SXF`，多半是沒有大額交易人的冷門契約）。
+- **可得日**：下載頁註記分兩階段揭示（13:45 收盤的商品未沖銷揭示後、16:15 收盤的商品揭示後），實際上架時間沒有公布、也沒有實測。D 日的資料以 **D+1 開盤起**可用。
+- **限制**：
+  - **母體小**：有股票期貨的股票只有約 230 檔（2016、2023 年約占研究 DB 上市櫃股票的 13～14%，多是權值與熱門股），**2010 年只有 39 檔**；選股假設的母體只能是這些標的。
+  - **個股選擇權太稀疏**：約 40 檔，2023 年一半的標的一年只有 1 天以下有成交，所以**只存摘要**，不建議做逐檔假設。
+  - 不是倖存者名單：年度檔與大額交易人檔都留著之後下市的標的（股票期貨 2010、2016、2023 年各有 4、16、2 檔之後下市，例如寶來證、矽品）。
+  - 大額交易人：2008-12-17 起最後結算日揭露的未沖銷不含當月到期商品；2022-11-09 起臺股期貨週契約的統計範圍改變。照來源存，不改值。
+  - 2003-01～2004-06 的個股選擇權是舊代號（`AAO`、`ABO`…），大額交易人檔 2004-07 才開始，這段的標的要另找對照。
+- 正式 DB 之後要收時，改走期交所 OpenAPI（`DailyMarketReportOpt`、`OpenInterestOfLargeTradersFutures`／`Options` 等，開放授權、只有最新一天），每天各 1 個請求，另開單。
 
 ### 美股指數
 
@@ -1490,6 +1528,13 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 - **法定成數表**記在[董監持股不足法定成數](#董監持股不足法定成數)（規則 pcode `G0400051`；補足期限沒有明文）。
 
+[#1315](https://github.com/YiCheng0608/stock-lab/issues/1315) 實測過、決定暫不收的（[回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)、[決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)第 1、6 項）。兩者都只能擇時（[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的指數條件結論是不做），等[期交所期貨、選擇權每日行情與大額交易人](#期交所期貨選擇權每日行情與大額交易人)有結果、或有寫死的擇時假設再開單：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 三大法人期貨、選擇權部位 | FinMind `TaiwanFuturesInstitutionalInvestors`（`data_id=TX` 等）、`TaiwanOptionInstitutionalInvestors`（`TXO` 等），匿名免費；期交所網站 `POST https://www.taifex.com.tw/cht/3/futContractsDateDown`、`callsAndPutsDateDown`（查詢頁 `futContractsDate`、`totalTableDate`） | FinMind 2018-06-05；期交所網站只給近 3 年（2026-12-06 查是 2023-12-06 起，更早回「無法查詢2023/12/06日以前資料」，要申購） | FinMind 每個 `data_id` 1 個請求就回全部（TX 6,213 列），指數類約 7 個；期交所窗口約 3 個；約 6 萬列 | 只能擇時：股票期貨只有「股票期貨」合計一列，沒有逐檔；2018-06 以前沒有免費來源。「一次拿某天的全部契約」與夜盤法人是 FinMind 付費功能 |
+| TWSE 每 5 秒委託成交統計、每 5 秒指數 | `GET https://www.twse.com.tw/rwd/zh/afterTrading/MI_5MINS?date=YYYYMMDD&response=json`、`rwd/zh/TAIEX/MI_5MINS_INDEX`（data.gov.tw [11671](https://data.gov.tw/dataset/11671) 與 OpenAPI 只有當天） | 2004-10-15（更早回「查詢日期小於93年10月15日」）；頻率 2004-10～2010 每 1 分鐘（271 列／日）、2011-07～2014-01 每 15 秒、2014 下半年每 10 秒、2015-01-05 起每 5 秒（3,241 列），切換日沒有逐日找 | 每交易日各 1 個，約 5,450 個、約 6 小時；委託成交 raw 約 1.2 GB，指數約 4 GB | 市場層級、只能擇時，請求多；收盤後才有整天的檔，盤中要用得接即時來源 |
+
 ### 評估過沒有免費來源的資料
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
@@ -1506,6 +1551,13 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **含下市股的股利決議當時每股金額與所屬期間**：MOPS `t05st09_2`／`t05st01` 是倖存者（見[股利與減資的董事會決議](#股利與減資的董事會決議)）；OpenAPI `t187ap45_L` 只有當年度（114～115 年）；TPEx `mopsfin_t187ap39_O` 是 110-08 的舊快照；FinMind `TaiwanStockDividend` 對下市的 2311 回 0 列，`AnnouncementDate` 也不是董事會日。除權息時的實際金額已在研究 DB，只是時點晚於決議。
 - **可轉債轉換價格的歷史**：MOPS `t98sb05`、`t47sb07` 與 TPEx `bond_ISSBD5_data` 都沒有轉換價格歷史（見[評估過暫不收的來源](#評估過暫不收的來源)）；FinMind `TaiwanStockConvertibleBondInfo` 要付費等級（免費帳號回 400「Your level is free」）。研究 DB 主旨有「轉換價格」4,190 則，數值要逐則查 `t05st01`。
 - **重大訊息說明內文的全量**：`t05st01` 一則一個請求，下市股查不到（倖存者）；研究 DB `events` 約 123 萬則，全量約 123 萬個請求、3.5 秒間隔約 50 天。要用時只抓特定類別主旨的明細，且只有現存股。
+
+[#1315](https://github.com/YiCheng0608/stock-lab/issues/1315) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)），之後不用重查：
+
+- **分析師預估（共識 EPS、目標價、評等）**：TWSE、TPEx OpenAPI 與 FinMind 都沒有；MOPS 只有公司自己的財務預測與法說會資料。鉅亨網「鉅亨速報 - Factset 最新調查」快訊的標題有共識 EPS 與目標價，但它是共識變動時才發的新聞，不是可逐日、逐檔查的表，最早看到 2023 年；數字是 FactSet 的授權內容，[鉅亨使用者條款](https://www.cnyes.com/cnyes_about/cnyes_sos05.html)第七條禁止未經書面授權重製。Goodinfo 擋自動存取（Cloudflare 與 JS 驗證頁），玩股網條款禁止重製、目標價是會員功能，CMoney、TEJ、FactSet 付費。
+- **個股分時與逐筆**：TWSE 的歷史逐筆是付費商品（A05，見[官方來源共同限制](#官方來源共同限制)）；FinMind `TaiwanStockKBar`（分 K）只限 sponsor、`TaiwanStockPriceTick`（逐筆）只限 backer、sponsor；盤中報價（[盤中報價](#盤中報價)、`mis.twse`）只有當下。
+- **TPEx 盤中統計**：OpenAPI 只有盤中排行（當下）與各指數收盤值；data.gov.tw 搜「每5秒」「委託成交統計」只有 TWSE 那份。TPEx 網站條款第五條禁止非同意方式自動下載（[官方來源共同限制](#官方來源共同限制)），沒有送請求找網站端點。
+- **期交所波動率指數（VIX）的歷史**：網站 `file/taifex/Dailydownload/vix/log2data/YYYYMMnew.txt` 只留近 3 個月，更早回 404；FinMind 的 VIX 要付費、而且只從 2026-03 起。要用時從選擇權逐履約價的 raw 自算（[期交所期貨、選擇權每日行情與大額交易人](#期交所期貨選擇權每日行情與大額交易人)），另開單。
 
 ## FinMind 補缺口規則
 
