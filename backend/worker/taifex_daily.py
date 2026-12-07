@@ -56,6 +56,7 @@ import re
 import sys
 import time
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -219,6 +220,11 @@ _MONTH = re.compile(r"\d{6}")
 _WEEK = re.compile(r"\d{6}W\d")
 _INTEGER = re.compile(r"\d+")
 _DECIMAL = re.compile(r"-?\d+(?:\.\d+)?")
+
+
+# What reading a CSV can raise: a cell not cp950, a broken quote, or a year
+# file's zip member broken in the middle (CRC, deflate stream, truncated).
+READ_ERRORS = (UnicodeDecodeError, csv.Error, zipfile.BadZipFile, zlib.error, EOFError)
 
 
 class LayoutError(OfficialDataError):
@@ -454,7 +460,7 @@ def _rows(
     reader = csv.reader(text)
     try:
         header = tuple(cell.strip() for cell in next(reader, []))
-    except (UnicodeDecodeError, csv.Error) as exc:
+    except READ_ERRORS as exc:
         raise LayoutError(f"the header does not read: {exc}") from exc
     if header and header[0].startswith("﻿"):
         header = (header[0][1:],) + header[1:]
@@ -479,7 +485,7 @@ def _rows(
             if notes:
                 raise LayoutError(f"a row after the notes: {row[:4]}")
             yield header, row
-    except (UnicodeDecodeError, csv.Error) as exc:
+    except READ_ERRORS as exc:
         raise LayoutError(f"a row does not read: {exc}") from exc
 
 
@@ -926,9 +932,12 @@ def _last_bar(db: Session) -> date | None:
 
 
 def normalized_name(name: str) -> str:
-    """A 大額交易人 product name as an instrument's: ``小型國巨期貨 -已下市`` -> ``國巨``."""
+    """A product or instrument name to compare: ``小型國巨期貨 -已下市`` -> ``國巨``.
 
-    text = re.sub(r"[\s　]+", "", name or "")
+    臺 is written 台 (the 2004 file's ``臺積電`` is the instrument ``台積電``).
+    """
+
+    text = re.sub(r"[\s　]+", "", name or "").replace("臺", "台")
     text = text.replace("-已下市", "")
     text = re.sub(r"期貨$", "", text)
     text = re.sub(r"^小型", "", text)

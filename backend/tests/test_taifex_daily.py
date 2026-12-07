@@ -570,6 +570,8 @@ def test_names_normalize_to_the_instrument_name():
     assert td.normalized_name("寶來證期貨                    -已下市") == "寶來證"
     assert td.normalized_name("小型國巨期貨") == "國巨"
     assert td.normalized_name("國巨*") == "國巨"
+    # The 2004 大額交易人 option file writes 臺積電; the instrument is 台積電.
+    assert td.normalized_name("臺積電") == td.normalized_name("台積電") == "台積電"
 
 
 def test_which_codes_are_stock_contracts():
@@ -734,6 +736,22 @@ def test_reapply_rereads_the_stored_raw_with_no_request(factory):
     assert result["feeds"]["futures"]["updated"] == 1
     assert futures_rows(factory)[(D0103, "DTF")].close == 40.0
     assert run(factory, Fetcher(), reapply=True)["changed"] == 0
+
+
+def test_a_zip_member_broken_midway_fails_its_unit_and_the_rest_run(factory):
+    given = answers()
+    whole = given[Y2023.endpoint]
+    # One digit of a data row changed in the stored (uncompressed) member: the
+    # zip opens, but reading the member ends in a CRC error.
+    at = whole.index(b"2023/01/03")
+    given[Y2023.endpoint] = whole[:at] + b"2024" + whole[at + 4 :]
+    with pytest.raises(td.LayoutError, match="does not read"):
+        td.parse_futures(given[Y2023.endpoint], Y2023)
+    result = run(factory, Fetcher(given))
+    assert result["status"] == "partial"
+    assert [u["unit"] for u in result["feeds"]["futures"]["failed_units"]] == ["2023"]
+    assert futures_rows(factory) == {}
+    assert result["feeds"]["options"]["success"] == 1 and option_rows(factory)
 
 
 def test_a_file_that_does_not_read_fails_its_unit_and_writes_nothing(factory):
