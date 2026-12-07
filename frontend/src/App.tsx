@@ -217,6 +217,8 @@ function sourceLabel(source: string | null | undefined | readonly string[]): str
     candidate_notes: 'Claude Code 候選說明（AI 推論）',
     technical_backtest: '技術回測（系統計算）',
     'derived:corporate_actions': '除權息調整（系統計算）',
+    // The capital reduction and par value change factors from trading_halts (#1347, #1357).
+    'derived:trading_halts': '減資與面額變更還原（系統計算）',
   }
   // News feeds: the run's source is the feed id, its raw payloads carry 「news_<feed id>」.
   const feed = NEWS_FEED_NAMES[normalized] ?? NEWS_FEED_NAMES[normalized.replace(/^news_/, '')]
@@ -783,7 +785,7 @@ export function IndicatorMetaRows({ bars }: { bars: StockBarsResponse | undefine
   const meta = bars.indicators
   return <>
     <div className="metric-row"><span>技術指標版本</span><b>{meta.formula_version}</b></div>
-    <div className="metric-row"><span>價格基準</span><b>{meta.price_basis === PRICE_BASIS ? '資料日原始價（前期依除權息與減資換算）' : '待核實'}</b></div>
+    <div className="metric-row"><span>價格基準</span><b>{meta.price_basis === PRICE_BASIS ? '資料日原始價（前期依除權息、減資與面額變更換算）' : '待核實'}</b></div>
     <div className="metric-row"><span>日線指標計算時間</span><b>{meta.computed_at ? formatTaiwanDateTime(meta.computed_at) : '尚未計算'}</b></div>
     <div className="metric-row"><span>K 線資料日期</span><b>{formatDay(bars.data_as_of) ?? '待核實'}</b></div>
   </>

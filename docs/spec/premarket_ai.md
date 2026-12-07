@@ -21,7 +21,7 @@
 | `candidates` | 候選池每檔：`symbol`、`exchange`、`name`、`pool_sources`、`on_today_list`、`price`、`chips`、`groups`、`news`；今日名單的股票另有 `strategy_levels` | 見下 |
 
 - **隔夜新聞**：發布時間（`display_time`）在名單日 13:30 之後、截止點（含）之前，`collected_at` 也在截止點之前；`status=active`、時間不衝突、只收有時間的（`time_precision=datetime`）；同一則（canonical key、dedupe cluster 或 content hash）只算一次。每則的 AI 判讀是 `news_v4`（與等價版本）在截止點前寫好的 `done` 結果；截止點之後才判的記 `ai: not_judged_by_cutoff`，不給方向。輸入自己讀這些新聞，不靠候選池的新聞來源（候選池晚上那輪之前收進來、當時還沒判讀的新聞兩輪都不收，#1048 review [7190403114](https://github.com/YiCheng0608/stock-lab/pull/1048#issuecomment-7190403114)）。
-- **每檔**：`price` 是名單日的日線與 1／5／20 日報酬、量（張）、對前 20 日均量的倍數、距 240 根最高價的距離。名單日的日 K 與量是原始值；報酬與 240 根高點用**名單日基準的還原價**（`basis=list_date_raw`，`premarket_input.PRICE_BASIS`）：較早的收盤與最高價乘上該根之後、名單日以前的公司行動因子（除權息與減資，`pipeline._corporate_action_factor`，同[價位事實](ai_list.md#輸入)），量不還原。[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347) 部署以前的輸入（`input_json` 裡 `price.basis` 是 `raw`）都用未調整的收盤，連除權息都沒還原；月報要分前後時以 `price.basis` 分，從部署後的第一個判讀日起是 `list_date_raw`。三份提示（`premarket_v1`、持有版、短線版）的輸入都跟著變，`input_hash` 跨過這一天不可比。名單日沒有日線時 `status=missing`；`chips` 是最近 5 個交易日的外資、投信、自營淨買（張）與融資增減，沒有就 `status=missing`；`groups` 是名單日有效的官方產業與題材成員；`news` 是規則關聯（`symbols_json`）點到它的隔夜新聞，最多 5 則。
+- **每檔**：`price` 是名單日的日線與 1／5／20 日報酬、量（張）、對前 20 日均量的倍數、距 240 根最高價的距離。名單日的日 K 與量是原始值；報酬與 240 根高點用**名單日基準的還原價**（`basis=list_date_raw`，`premarket_input.PRICE_BASIS`）：較早的收盤與最高價乘上該根之後、名單日以前的公司行動因子（除權息與減資，`pipeline._corporate_action_factor`，同[價位事實](ai_list.md#輸入)），量不還原。[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347) 部署以前的輸入（`input_json` 裡 `price.basis` 是 `raw`）都用未調整的收盤，連除權息都沒還原；月報要分前後時以 `price.basis` 分，從部署後的第一個判讀日起是 `list_date_raw`。三份提示（`premarket_v1`、持有版、短線版）的輸入都跟著變，`input_hash` 跨過這一天不可比。[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357) 部署後面額變更也一起還原，`basis` 仍是 `list_date_raw`；只有窗口內有面額變更的檔數字不同。名單日沒有日線時 `status=missing`；`chips` 是最近 5 個交易日的外資、投信、自營淨買（張）與融資增減，沒有就 `status=missing`；`groups` 是名單日有效的官方產業與題材成員；`news` 是規則關聯（`symbols_json`）點到它的隔夜新聞，最多 5 則。
 - **規則價位**（3a）：只有今日名單（`app.candidate_runs.read_run` 的名單日那份）的股票有 `strategy_levels`：名次、策略與今日名單頁顯示的價位（`candidate_view._levels`：`entry`、`entry_zone`、`invalid_price`、`target_1`、`target_2`、`risk_reward`、`earliest_execution_date`）。其他股票**沒有這個欄位**，也沒有任何價位欄。只適用於 `premarket_v1`；AI 名單的價位由 AI 給、程式核對，見 [ai_list_v1](ai_list.md)。
 - 不給 `extra_universe`、不給我的追蹤：AI 只判池內的股票。
 - 同一個代號在上市與上櫃各有一檔時，只收池內先出現的那檔（輸出以代號對回）。
@@ -217,7 +217,7 @@ JSON schema 釘在 `premarket_reading.OUTPUT_SCHEMA`（雜湊 `SCHEMA_SHA256`）
 
 ## 限制
 
-- 價量的還原只到 DB 收錄的公司行動：面額變更的官方來源已有、還沒接成因子（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349) 收進 `trading_halts`，之後另開小單；[面額變更停止買賣](../DATA_SOURCES.md#面額變更停止買賣)），名單日前 240 根內有面額變更時，5／20 日報酬與 240 日高點距離仍會受影響；量不還原。
+- 價量的還原只到 DB 收錄的公司行動：除權息、減資與面額變更（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357) 起，[面額變更停止買賣](../DATA_SOURCES.md#面額變更停止買賣)）都已接成因子；其他原因的停止買賣（合併、分割等）沒有因子，名單日前 240 根內有這種事件時，5／20 日報酬與 240 日高點距離仍會受影響；量不還原。
 - 只收有時間的新聞；只有日期的公告（`time_precision=date`）不在隔夜新聞裡。
 - 美股以截止點前抓到的為準：07:30 那次沒抓到 D 前一個美股交易日時，輸入是較舊的值並標 `stale`，不等 08:30。
 - **候選池早上那輪不受 08:15 截止**（#1041 決定 [7194510455](https://github.com/YiCheng0608/stock-lab/issues/1041#issuecomment-7194510455)）：`pool_phase=morning` 讀 08:20 preopen 算好的那一輪，它的成員與 `pool_sources` 的值（例如 `news_count`、`directions`）是到 preopen 檢查時點（08:2x）的資料，含 08:15 之後才收進、才判讀的新聞。不另外過濾也不重算：早上那輪一定在 08:15 之後才算好，嚴格照 08:15 切就永遠用不到它；差的只有幾分鐘，都在 09:00 開盤之前。輸入裡每檔自己的 `news` 與 `market_news` 仍照 08:15 截止。

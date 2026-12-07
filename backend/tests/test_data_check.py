@@ -419,9 +419,16 @@ def test_a_stored_event_the_official_tables_lack_is_found(database):
     assert kinds(check) == [("action_not_official", "2330", "action_type")]
 
 
-def reduction_row(database, exchange: str, symbol: str, day: date) -> None:
-    """A capital_reduction row as worker.reduction_factors writes one on the
-    resumption day (#1347); it comes from trading_halts, not the feeds."""
+def reduction_row(
+    database,
+    exchange: str,
+    symbol: str,
+    day: date,
+    action_type: str = "capital_reduction",
+) -> None:
+    """A capital_reduction (or par_value_change, #1357) row as
+    worker.reduction_factors writes one on the resumption day (#1347); it
+    comes from trading_halts, not the feeds."""
 
     with database.factory() as db:
         item = db.scalar(
@@ -433,7 +440,7 @@ def reduction_row(database, exchange: str, symbol: str, day: date) -> None:
             CorporateAction(
                 instrument_id=item.id,
                 action_date=day,
-                action_type="capital_reduction",
+                action_type=action_type,
                 reference_price=36.25,
                 details_json={"price_factor": 1.1693548387096775},
                 source="derived:trading_halts",
@@ -456,6 +463,24 @@ def test_a_reduction_row_does_not_hide_a_missing_dividend_of_the_day(database):
     # is no dividend, so the event is still missing.
     announced_2330(database)
     reduction_row(database, "TWSE", "2330", DAY_2330)
+    official = tables(DAY_2330, [TWT49U_2330])
+    check = database.check(DAY_2330, official=True, routes=official)
+    assert kinds(check) == [("action_missing", "2330", "action_date")]
+
+
+def test_a_par_value_factor_row_on_its_resumption_day_is_no_finding(database):
+    # #1357: 8070 resumes from a par value change on the day of 2330's
+    # dividend; the par_value_change row is no dividend either.
+    announced_2330(database, written=True)
+    reduction_row(database, "TWSE", "8070", DAY_2330, "par_value_change")
+    official = tables(DAY_2330, [TWT49U_2330])
+    check = database.check(DAY_2330, official=True, routes=official)
+    assert check.findings == []
+
+
+def test_a_par_value_row_does_not_hide_a_missing_dividend_of_the_day(database):
+    announced_2330(database)
+    reduction_row(database, "TWSE", "2330", DAY_2330, "par_value_change")
     official = tables(DAY_2330, [TWT49U_2330])
     check = database.check(DAY_2330, official=True, routes=official)
     assert kinds(check) == [("action_missing", "2330", "action_date")]

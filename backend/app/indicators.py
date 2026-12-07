@@ -26,7 +26,9 @@ INDICATOR_VERSION = "indicators/v1"
 # official reference price (現增、認股 included); see docs/spec/indicators.md.
 # v3 (#1347): the capital reduction stops too (``capital_reduction`` rows with
 # an explicit ``price_factor``, worker.reduction_factors).
-PRICE_BASIS = "as_of_date_raw_basis/v3"
+# v4 (#1357): the par value change stops too (``par_value_change`` rows, the
+# same step and explicit ``price_factor``).
+PRICE_BASIS = "as_of_date_raw_basis/v4"
 
 MA_WINDOWS = (5, 10, 20, 60, 120)
 MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9

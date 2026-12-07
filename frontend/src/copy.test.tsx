@@ -135,7 +135,7 @@ check(text(chart).includes('2026/10/22') && text(chart).includes('2026/10/16 18:
 const IndicatorMetaRows = component('IndicatorMetaRows')
 const meta = text(render('IndicatorMetaRows', () => <IndicatorMetaRows {...{ bars: barsResponse([tradedBar('2026-10-22', 21.15, 71)]) }} />))
 check(meta.includes('2026/10/16 18:00') && !/\d{4}-\d{2}-\d{2}|上午|下午/.test(meta), `資料說明: computed time and K 線資料日期 are 24-hour slashed dates, got ${meta}`)
-check(meta.includes('資料日原始價（前期依除權息與減資換算）'), `資料說明: the current price basis is explained, got ${meta}`)
+check(meta.includes('資料日原始價（前期依除權息、減資與面額變更換算）'), `資料說明: the current price basis is explained, got ${meta}`)
 const BackfillRunTable = component('BackfillRunTable')
 const backfill = text(render('BackfillRunTable', () => <BackfillRunTable {...{ runs: [{ id: 1, updated_at: '2026-10-22T10:00:00+00:00', metadata: {}, status: 'success', records: 9, error: null }] }} />))
 check(backfill.includes('2026/10/22 18:00') && !/上午|下午/.test(backfill), `回補紀錄: update time is 2026/10/22 18:00, got ${backfill}`)
@@ -194,7 +194,7 @@ check(atLimit === '9223372036854775807', '我的庫存: the limit itself is stil
 // ---- 資料品質頁擷取狀態: news feed and LLM run codes show their names, unknown codes stay 待核實 (UI_COPY_SPEC §2, #452) ----
 const IngestionRunTable = component('IngestionRunTable')
 const runRow = (id: number, source: string) => ({ id, run_type: 'news', updated_at: '2026-11-04T10:00:00+00:00', source, run_date: '2026-11-04', status: 'success', records: 3, data_as_of: '2026-11-04', error: null })
-const SOURCE_NAMES: Record<string, string> = { cna: '中央社', yahoo_tw: 'Yahoo奇摩股市', 'claude-cli': 'Claude Code（AI 推論）', some_new_feed: '來源待核實' }
+const SOURCE_NAMES: Record<string, string> = { cna: '中央社', yahoo_tw: 'Yahoo奇摩股市', 'claude-cli': 'Claude Code（AI 推論）', 'derived:corporate_actions': '除權息調整（系統計算）', 'derived:trading_halts': '減資與面額變更還原（系統計算）', some_new_feed: '來源待核實' }
 const runCells = (source: string) => {
   const markup = render(`IngestionRunTable ${source}`, () => <IngestionRunTable rows={[runRow(1, source)]} />)
   return (markup.match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? []).map(text)

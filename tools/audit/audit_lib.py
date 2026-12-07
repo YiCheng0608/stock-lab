@@ -30,7 +30,7 @@ INDICATOR_VERSION = "indicators/v1"
 # app.coverage.SESSION_BASIS_START: the first session of the stock history.
 # The TAIEX rows before it are index history (Issue #563), never a session.
 SESSION_BASIS_START = "2024-09-30"
-PRICE_BASIS = "as_of_date_raw_basis/v3"
+PRICE_BASIS = "as_of_date_raw_basis/v4"
 # The official reference prices are published in 0.01 units, cut (docs/spec/indicators.md 還原因子).
 REFERENCE_TOLERANCE = 0.02
 # Relative tolerance of a recomputed value (stored indicators are rounded to 6 places).
@@ -583,10 +583,10 @@ def employee_bonus_explained(action: Action) -> bool:
 def action_factor(
     action: Action, previous_close: float | None, basis: str = PRICE_BASIS
 ) -> float:
-    """One event's price factor under ``basis`` (v1: steps 1 and 3; v2, v3: 1, 2, 3).
+    """One event's price factor under ``basis`` (v1: steps 1 and 3; v2～v4: 1, 2, 3).
 
-    v3 (#1347) only adds rows: a capital reduction has an explicit
-    ``price_factor`` (step 1).
+    v3 (#1347) and v4 (#1357) only add rows: a capital reduction and a par
+    value change have an explicit ``price_factor`` (step 1).
 
     A row employee bonus shares explain (before 2009, #891) always takes the
     official ratio in step 2.

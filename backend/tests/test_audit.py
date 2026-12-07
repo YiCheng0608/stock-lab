@@ -2128,7 +2128,7 @@ def test_v3_takes_a_reduction_by_its_price_factor_and_a_dividend_by_step_2():
     """#1347: a capital_reduction row (1808, 31.00 → 36.25) is step 1; an
     ex-rights row with official prices (3691 2026-10-27) is still step 2."""
 
-    assert audit_lib.PRICE_BASIS == "as_of_date_raw_basis/v3"
+    assert audit_lib.PRICE_BASIS == "as_of_date_raw_basis/v4"
     reduction = audit_lib.Action(
         "2026-11-23",
         None,
@@ -2148,3 +2148,18 @@ def test_v3_takes_a_reduction_by_its_price_factor_and_a_dividend_by_step_2():
     assert audit_lib.action_factor(
         dividend, None, basis="as_of_date_raw_basis"
     ) == pytest.approx(audit_lib.field_factor(dividend, 109.0))
+
+
+def test_v4_takes_a_par_value_change_by_its_price_factor():
+    """#1357: a par_value_change row (8070, 190.00 → 19.00) is step 1 too."""
+
+    assert audit_lib.PRICE_BASIS == "as_of_date_raw_basis/v4"
+    par = audit_lib.Action(
+        "2020-08-17",
+        None,
+        None,
+        None,
+        19.0,
+        {"price_factor": 0.1, "close_before_halt": 190.0, "reference_price": 19.0},
+    )
+    assert audit_lib.action_factor(par, 190.0) == 0.1

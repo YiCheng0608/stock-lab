@@ -38,10 +38,11 @@ Checks of trading date ``day``:
   ``OFFICIAL_BUDGET_SECONDS``; past it the rest is
   ``action_official_unavailable`` and the local comparisons above still
   stand.  The captures go to a temporary directory that is removed afterwards.
-- The ``capital_reduction`` rows (#1347, ``worker.reduction_factors``) are no
-  dividend: they come from ``trading_halts``, not from these feeds, so no
-  action check reads them (no ``action_not_official`` on a resumption day, and
-  an official event of the same instrument and day is still missing).
+- The ``capital_reduction`` and ``par_value_change`` rows (#1347, #1357,
+  ``worker.reduction_factors``) are no dividend: they come from
+  ``trading_halts``, not from these feeds, so no action check reads them (no
+  ``action_not_official`` on a resumption day, and an official event of the
+  same instrument and day is still missing).
 - ``row_count``: a market's common-stock bars of the day are
   ``ROW_DROP_PERCENT`` percent or more below the median of its previous
   ``ROW_DROP_SESSIONS`` sessions.
@@ -650,7 +651,7 @@ class DayCheck:
         from sqlalchemy import select
 
         from app.models import CorporateAction, Instrument
-        from worker.reduction_factors import ACTION_TYPE as REDUCTION
+        from worker.reduction_factors import ACTION_TYPES
 
         stored: dict[tuple[str, str], list[Any]] = defaultdict(list)
         for action, instrument in self.db.execute(
@@ -658,7 +659,7 @@ class DayCheck:
             .join(Instrument, Instrument.id == CorporateAction.instrument_id)
             .where(
                 CorporateAction.action_date == self.day,
-                CorporateAction.action_type != REDUCTION,
+                CorporateAction.action_type.not_in(sorted(set(ACTION_TYPES.values()))),
                 Instrument.exchange.in_(EXCHANGES),
             )
             .order_by(CorporateAction.id)
