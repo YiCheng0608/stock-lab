@@ -892,6 +892,38 @@ def test_unknown_feeds_and_a_reversed_range_are_refused(factory):
         td.parse_month("2023-13")
 
 
+def test_an_adjusted_contract_takes_its_letters_underlying(factory):
+    # DM1 trades only weeks after the one day the 大額交易人 file names DM:
+    # the two letters are resolved over every DM contract's sessions.
+    given = answers()
+    adjusted = fut(date(2023, 3, 1), "DM1", "202303", close="15", vol="1", oi="1")
+    given[Y2023.endpoint] = zipped(
+        {"2023_fut.csv": csv_bytes(FUT_FIELDS, FUT_2023 + [adjusted])}
+    )
+    with factory() as db:
+        polaris = db.scalar(select(Instrument).where(Instrument.symbol == "2854"))
+        db.add(
+            MarketBar(
+                instrument_id=polaris.id,
+                trading_date=date(2023, 3, 1),
+                open=10,
+                high=10,
+                low=10,
+                close=10,
+                adj_close=10,
+                volume=1,
+                source="twse",
+            )
+        )
+        db.commit()
+    run(factory, Fetcher(given))
+    dm1 = contracts(factory)[("futures", "DM1")]
+    assert (dm1.symbol, dm1.basis) == ("2854", "large_trader_name")
+    assert futures_rows(factory)[(date(2023, 3, 1), "DM1")].instrument_id == (
+        instrument_id(factory, "2854")
+    )
+
+
 def test_an_ambiguous_name_is_not_guessed(factory):
     with factory() as db:
         # A second 寶來證 with bars in the same days.

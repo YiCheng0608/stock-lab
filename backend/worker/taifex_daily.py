@@ -1061,9 +1061,15 @@ def resolve(
         (row.kind, row.contract): row for row in db.scalars(select(TaifexContract))
     }
     seen = set()
+    spans: dict[str, list[tuple[str, date, date, int, str]]] = {}
+    # A stock underlying's two letters are resolved once, over the sessions of
+    # every futures and option code that starts with them (an adjusted
+    # contract like CD1 trades for weeks only; the names cover the code's span).
+    prefix_span: dict[str, tuple[date, date]] = {}
     for kind, model in TABLES.items():
         code_column = getattr(model, CODE_FIELD[kind])
-        spans = db.execute(
+        spans[kind] = []
+        for code, first, last, rows in db.execute(
             select(
                 code_column,
                 func.min(model.trade_date),
@@ -1073,12 +1079,22 @@ def resolve(
             .where(model.source == ROW_SOURCE)
             .group_by(code_column)
             .order_by(code_column)
-        ).all()
-        for code, first, last, rows in spans:
+        ):
             first, last = t05st02_raw.as_day(first), t05st02_raw.as_day(last)
             category = resolver.category(kind, code)
+            spans[kind].append((code, first, last, rows, category))
             if category == "stock":
-                found = resolver.underlying(code, first, last)
+                low, high = prefix_span.get(code[:2], (first, last))
+                prefix_span[code[:2]] = (min(low, first), max(high, last))
+    found_by_prefix = {
+        prefix: resolver.underlying(prefix, low, high)
+        for prefix, (low, high) in sorted(prefix_span.items())
+    }
+    for kind, model in TABLES.items():
+        code_column = getattr(model, CODE_FIELD[kind])
+        for code, first, last, rows, category in spans[kind]:
+            if category == "stock":
+                found = found_by_prefix[code[:2]]
             else:
                 found = Underlying(None, None, "index", None)
                 if kind == "futures":

@@ -1337,7 +1337,7 @@ docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
 - **契約對標的**（每次跑完都由已存的 raw 重建，0 個請求）：
   - 股票類的代號（期貨同上；選擇權是兩個字母加一個字母，不在 `NON_STOCK_OPTIONS`，例如 `TXO`、`TEO`）取前兩碼當標的代碼（期貨與選擇權共用，`CA`＝南亞）。大額交易人檔以整個代號列出的商品（`XIF`、`TXO`）與 `TX`、`TE`、`TF` 算指數類（`category=index`，`basis=index`）；股票期貨表裡的代號被認成指數類時列在輸出的 `index_in_stock_table`。
   - 前兩碼在最近一次成功的 `SSFLists`／`SSOLists`：用它的 `StockCode`（`basis=ssf_list`／`sso_list`；兩份前兩碼相同時以期貨的為準，#1315 核對過沒有矛盾）。
-  - 不在清單：取大額交易人檔裡同前兩碼、出現期間和這個契約的交易日重疊（前後 7 天內）的商品名稱，去掉空白、`-已下市`、結尾的「期貨」、開頭的「小型」與 `*` 之後，對研究 DB stock／ipo／ETF 的名稱；日線期間也和契約重疊的標的只有一個代號時採用（`large_trader_name`），兩個以上是 `ambiguous`，沒有是 `unmatched`，`symbol` 留空、`name` 留原名稱，不猜。
+  - 不在清單：取大額交易人檔裡同前兩碼、出現期間和同前兩碼的全部期貨與選擇權契約（含調整後的契約）的交易期間重疊（前後 7 天內）的商品名稱，去掉空白、`-已下市`、結尾的「期貨」、開頭的「小型」與 `*` 之後，對研究 DB stock／ipo／ETF 的名稱；日線期間也和契約重疊的標的只有一個代號時採用（`large_trader_name`），兩個以上是 `ambiguous`，沒有是 `unmatched`，`symbol` 留空、`name` 留原名稱，不猜。
   - 每一列日資料的 `instrument_id` 是該代號在那天的標的（[`fund_holdings.Matcher`](../../backend/worker/fund_holdings.py)：日線區間前後 7 天內、排除 `code_reuse` 區間）；晚於研究 DB 最後一根日 K 加 7 天的列不比對（`after_last_bar`），日 K 延長後下一次跑會補上。
   - 改名的公司（例如光磊→台亞、F-TPK→TPK-KY）用大額交易人檔的舊名稱對不到現在的名稱，現行清單有就以清單為準；2003-01～2004-06 的個股選擇權（`AAO`…）在大額交易人檔開始前，只有同前兩碼的名稱在 2004-07 之後還出現、而契約也交易到那時才對得到。
 - **接續與冪等**：每個來源與單位一筆 `run_type=taifex_daily_unit` 的 manifest（`request_key` `taifex_daily:<feed>:<2010|2026-03|2004Q3|lists>`，`metadata_json` 記問的起訖、`raw_payload_ids`、`members`、各項計數；大額交易人另記 `names`），一個 commit，中斷後重跑就是續跑。已成功且問到自然終點的單位不再請求（`done_before`），只問到昨天的單位（今年的當月、當季）下次再問。重跑寫入 0 列、0 個請求（契約對照也 `contracts_unchanged`）。

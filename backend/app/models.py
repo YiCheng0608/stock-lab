@@ -1111,8 +1111,9 @@ class TaifexContract(Base):
     underlying's ``underlying_code``, shared by futures and options) or
     ``index`` (any other product).  ``basis`` says how ``symbol`` was found:
     ``ssf_list``/``sso_list`` (the TAIFEX OpenAPI lists of today),
-    ``large_trader_name`` (the name of the same code in the 大額交易人 files of
-    the contract's sessions, matched to one instrument's name), ``index``, or
+    ``large_trader_name`` (the name of the same two letters in the 大額交易人
+    files over the sessions of every code with those letters, matched to one
+    instrument's name), ``index``, or
     ``unmatched``/``ambiguous`` (``symbol`` NULL; never guessed).
     ``instrument_id`` is ``symbol``'s instrument on ``last_date`` (the rows of
     the daily tables match theirs by date).  Rebuilt from the stored raw on
