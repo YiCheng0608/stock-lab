@@ -1409,14 +1409,14 @@ docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
 
 - **讀哪份 raw**：每一季讀 #1333 那一季成功的單位（manifest `request_key` `taifex_daily:large-trader-futures:<2004Q3>` 等）記的 raw，日期必須在它問的起訖內。某一季沒有成功的單位就列在 `missing`、不寫，也不自己送請求；輸出的 `hint` 提示先跑 `taifex-daily backfill --feed large-trader-…`。
 - **讀法**：cp950 CSV，表頭要和該來源的 10 欄（期貨）或 11 欄（選擇權）**完全相同**；最後三列註記接受（同 #1333）。列長不同、日期讀不懂或不在那一季、買賣權不是買權／賣權、交易人類別不是 0／1、到期月份不是 `999999`／`666666`／`YYYYMM`／`YYYYMMWn`／`-`、數字讀不懂、同一個鍵出現兩次，**整季失敗、不寫**，列在 `failed_units`；其他季照寫。
-- **哪些列**：只存 `999999` 與週契約列，交易人類別 0、1 都存；近月（`YYYYMM`）的列不存、計在 `near_month_rows`；沒有週契約的日子那一整列 `-`（到期月份、類別與五個數字都是 `-`）不存、計在 `no_weekly_rows`、日期與商品列在 `no_weekly_days`，`-` 列有數字就整季失敗。同一天同商品若有兩個週別列（兩個週契約同時在交易），兩列都存（鍵含 `expiry`），不合併、不挑一個；evidence 的 2016-06～08 檔每天最多一個週別。
+- **哪些列**：只存 `999999` 與週契約列，交易人類別 0、1 都存；近月（`YYYYMM`）的列不存、計在 `near_month_rows`；沒有週契約的日子那一整列 `-`（到期月份、類別與五個數字都是 `-`；選擇權的買賣權可以是買權、賣權或 `-`）不存、計在 `no_weekly_rows`、日期與商品列在 `no_weekly_days`，`-` 列有數字就整季失敗。同一天同商品若有兩個週別列（兩個週契約同時在交易），兩列都存（鍵含 `expiry`），不合併、不挑一個；evidence 的 2016-06～08 檔每天最多一個週別。
 - **對標的**：股票類商品（兩個字母，不是 `TX`、`TE`、`TF`）用 `taifex_contracts` 裡同前兩碼的股票類契約的 `symbol`，再以 [`fund_holdings.Matcher`](../../backend/worker/fund_holdings.py) 取那天的標的（日線區間前後 7 天內、排除 `code_reuse`）。前兩碼不在 `taifex_contracts`（`no_contract`）或那些契約沒有 `symbol`（`unmatched_contract`）時留空，逐代號列在 `unmatched_products`；晚於研究 DB 最後一根日 K 加 7 天的列不比對（`after_last_bar`，只計數），日 K 延長或 `taifex-daily backfill` 重建契約對照之後再跑一次就會補上。
 - **冪等**：每一季把該季、該來源的列改成讀到的列（新增、改值、刪掉原檔已沒有的），一季一個 commit。重跑寫入 0 列、全部 `unchanged`；#1333 重問當季之後，當季各列的 `raw_payload_id` 改成新的（`updated`）。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。缺表、未知的 `--feed`、`--to` 早於 `--from` 也是 `refused`。有 `missing` 或失敗的季是 `partial`、exit 2。
 
 **可得時點**：同 #1333，D 日的資料以 **D+1 開盤起**可用（訊號日 T 只用 `trade_date < T` 的列）。期交所實際上架時間沒有公布、也沒有實測（[DATA_SOURCES](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)）。
 
-**輸出**：一個 JSON。`from`、`to`、`requests`（一律 0）、`changed`、`duration_seconds`；`feeds` 下各來源的 `units`、`read`、`missing`（季）、`hint`、`failed`、`failed_units`（前 300 個：季與訊息）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`near_month_rows`、`no_weekly_rows`、`no_weekly_days`（前 300 個）；`instruments`（各 `kind:比對結果` 的列數）；`unmatched_products`（每個對不到的股票類代號：起訖、列數、各原因的列數、名稱）。每 10 季在 stderr 印一行進度。回報以表的 SQL 為準，例如：
+**輸出**：一個 JSON。`from`、`to`、`requests`（一律 0）、`changed`、`duration_seconds`；`feeds` 下各來源的 `units`、`read`、`missing`（季）、`hint`、`failed`、`failed_units`（前 300 個：季與訊息）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`near_month_rows`、`no_weekly_rows`、`no_weekly_days`（前 300 個「日期 商品［買賣權］」）、`no_weekly_day_count`（全部個數）與 `no_weekly_days_truncated`（超過 300 個時 `true`）；`instruments`（各 `kind:比對結果` 的列數）；`unmatched_products`（每個對不到的股票類代號：起訖、列數、各原因的列數、名稱）。每 10 季在 stderr 印一行進度。回報以表的 SQL 為準，例如：
 
 ```sql
 -- 各年的列數與商品數，all 與 week 分開（AC-2）
@@ -1449,7 +1449,7 @@ docker run -d --name research-1336-large-traders --network none "${R[@]}" "$IMG"
 
 - **2008-12-17 起，最後結算日揭露的未沖銷不含當月到期的商品**：結算日的 `999999` 少了當天到期的月份，前後兩天的部位不能直接相減。
 - **2022-11-09 起週契約的統計範圍改變**：之前的 `week` 列是**單一週別**（`YYYYMMWn`，沒有週契約的日子沒有列），之後的 `666666` 是**全部週契約合計**，兩段不能直接相比，要分段用；值照存、不改。
-- **母體小**：股票類商品同股票期貨（約 230 檔，2010-01 只有 34 檔）與個股選擇權（約 40 檔）；2004-07～2010-01 的股票類只有個股選擇權（[DATA_SOURCES](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)）。
+- **母體小**：股票類商品同股票期貨（約 230 檔，2010-01 只有 34 檔）與個股選擇權（約 40 檔）；2010-01-25（股票期貨上市）以前的股票類只有個股選擇權（[DATA_SOURCES](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)）。
 - 研究工具還沒讀這張表，等登記用到它的假設時再定。
 
 ## 注意股票與處置股票（#1090）

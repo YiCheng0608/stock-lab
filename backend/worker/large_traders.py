@@ -101,6 +101,7 @@ VALUES = (
     "raw_payload_id",
     "collected_at",
 )
+DELETE_BATCH = 10_000
 HINT = "run taifex-daily backfill --feed {feed} first (it asks TAIFEX; this does not)"
 
 # (trade_date, product, call_put, expiry, trader_type)
@@ -152,14 +153,16 @@ def parse(data: bytes, unit: Unit) -> Parsed:
             title = cells["商品名稱(契約名稱)"].strip()
             if not code or not title:
                 raise LayoutError(f"a row without its product: {row[:4]}")
-            side = ""
-            if options:
-                side = SIDES.get(cells["買賣權"].strip(), "")
-                if not side:
-                    raise LayoutError(f"unknown 買賣權 {cells['買賣權']!r}")
             expiry = cells["到期月份(週別)"].strip()
             trader = cells["交易人類別"].strip()
             numbers = [cells[cell].strip() for cell, _column in NUMBERS]
+            side = ""
+            if options:
+                published = cells["買賣權"].strip()
+                side = SIDES.get(published, "")
+                # A ``-`` row may have its 買賣權 ``-`` too (no side to name).
+                if not side and not (expiry == "-" and published == "-"):
+                    raise LayoutError(f"unknown 買賣權 {cells['買賣權']!r}")
             if expiry == "-":
                 # A day with no weekly contract: the whole row is ``-``.
                 if trader != "-" or any(value != "-" for value in numbers):
@@ -330,8 +333,10 @@ def write_unit(
     if updates:
         db.execute(update(model), updates)
     removed = [row_id for row_id, _values in kept.values()]
-    if removed:
-        db.execute(delete(model).where(model.id.in_(removed)))
+    # In batches: one IN list stays under SQLite's 32,766 parameters.
+    for at in range(0, len(removed), DELETE_BATCH):
+        batch = removed[at : at + DELETE_BATCH]
+        db.execute(delete(model).where(model.id.in_(batch)))
     return {
         "rows": len(parsed.rows),
         "inserted": len(inserts),
@@ -449,6 +454,10 @@ def backfill(
     failed = any(counts["failed"] for counts in result.values())
     for name, counts in result.items():
         counts["changed"] = counts["inserted"] + counts["updated"] + counts["removed"]
+        # Every ``-`` row's day and product is counted; the list keeps the first
+        # MAX_LISTED and says when it was cut.
+        counts["no_weekly_day_count"] = len(counts["no_weekly_days"])
+        counts["no_weekly_days_truncated"] = counts["no_weekly_day_count"] > MAX_LISTED
         counts["no_weekly_days"] = counts["no_weekly_days"][:MAX_LISTED]
         if counts["missing"]:
             counts["hint"] = HINT.format(feed=name)

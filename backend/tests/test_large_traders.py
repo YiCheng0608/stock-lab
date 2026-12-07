@@ -383,6 +383,28 @@ def test_a_quarter_that_does_not_read_fails_whole(header, rows, message):
         lt.parse(csv_bytes(header, rows), F_Q1)
 
 
+def test_an_options_dash_row_may_have_its_side_dash_or_named():
+    # No 2012-11～2022-11 option file was seen; both shapes are read the same.
+    day = date(2023, 1, 4)
+    dash = ["-"] * 5
+    data = csv_bytes(
+        LTO_FIELDS,
+        [
+            lto(day, "TXO", "臺指", "-", "-", "-", dash),
+            lto(day, "TXO", "臺指", "買權", "-", "-", dash),
+            lto(day, "TXO", "臺指", "賣權", "999999", "0"),
+        ],
+    )
+    parsed = lt.parse(data, O_Q1)
+    assert list(parsed.rows) == [(day, "TXO", "put", "999999", 0)]
+    assert parsed.counts["no_weekly_rows"] == 2
+    assert parsed.no_weekly == ["2023-01-04 TXO", "2023-01-04 TXO call"]
+    # Another side fails the quarter, on a ``-`` row too.
+    bad = lto(day, "TXO", "臺指", "期權", "-", "-", dash)
+    with pytest.raises(td.LayoutError, match="unknown 買賣權"):
+        lt.parse(csv_bytes(LTO_FIELDS, [bad]), O_Q1)
+
+
 def test_an_options_row_of_an_unknown_side_or_an_html_page_fails():
     bad = lto(D0103, "TXO", "臺指", "期權", "999999", "0")
     with pytest.raises(td.LayoutError, match="unknown 買賣權"):
@@ -472,6 +494,50 @@ def test_a_rerun_follows_a_changed_contract_map(factory):
     assert qq.instrument_id == instrument_id(factory, "9999")
 
 
+def test_two_weekly_rows_of_a_day_are_both_written(factory):
+    store(
+        factory,
+        F_Q1,
+        csv_bytes(
+            LTF_FIELDS,
+            [
+                ltf(D0103, "TX", TX, "202301W2", "0", ("1", "1", "1", "1", "1")),
+                ltf(D0103, "TX", TX, "202301W4", "0", ("2", "2", "2", "2", "2")),
+                ltf(D0103, "TX", TX, "999999", "0"),
+            ],
+        ),
+    )
+    result = run(factory, feeds=["large-trader-futures"])
+    assert result["feeds"]["large-trader-futures"]["inserted"] == 3
+    stored = rows(factory)
+    weeks = {key[4]: row for key, row in stored.items() if row.expiry_kind == "week"}
+    assert {name: row.top5_buy for name, row in weeks.items()} == {
+        "202301W2": 1,
+        "202301W4": 2,
+    }
+
+
+def test_the_no_weekly_day_list_says_when_it_is_cut(factory, monkeypatch):
+    monkeypatch.setattr(lt, "MAX_LISTED", 2)
+    dash = ["-"] * 5
+    days = [date(2023, 1, d) for d in (4, 5, 6)]
+    store(
+        factory,
+        F_Q1,
+        csv_bytes(
+            LTF_FIELDS,
+            [ltf(day, "TX", TX, "-", "-", dash) for day in days]
+            + [ltf(D0103, "TX", TX, "999999", "0")],
+        ),
+    )
+    counts = run(factory, feeds=["large-trader-futures"])["feeds"][
+        "large-trader-futures"
+    ]
+    assert counts["no_weekly_days"] == ["2023-01-04 TX", "2023-01-05 TX"]
+    assert counts["no_weekly_day_count"] == 3
+    assert counts["no_weekly_days_truncated"] is True
+
+
 def test_a_quarter_with_no_stored_raw_is_listed_and_not_written(factory):
     store_q1(factory)
     # Q2 of the futures failed in #1333 (an HTML page); Q2 of the options never ran.
@@ -508,7 +574,9 @@ def test_a_quarter_that_does_not_read_writes_nothing_of_it(factory):
     assert ("options", date(2023, 4, 3), "CD", "call", "999999", 0) in stored
 
 
-def test_a_reread_quarter_drops_rows_its_answer_no_longer_has(factory):
+def test_a_reread_quarter_drops_rows_its_answer_no_longer_has(factory, monkeypatch):
+    # Deleted in batches (a real quarter may drop more than SQLite's parameters).
+    monkeypatch.setattr(lt, "DELETE_BATCH", 3)
     store_q1(factory)
     run(factory)
     # #1333 asked the quarter again (it was the current one) and got fewer rows.
