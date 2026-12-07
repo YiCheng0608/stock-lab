@@ -82,6 +82,8 @@ from .securities_lending_trades import (
 )
 from .taifex_daily import FEEDS as TAIFEX_DAILY_FEEDS
 from .taifex_daily import run_backfill as run_taifex_daily_backfill
+from .large_traders import FEEDS as LARGE_TRADER_FEEDS
+from .large_traders import run_backfill as run_large_traders_backfill
 from .events_reread import run_events_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
@@ -245,9 +247,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1328); refused elsewhere before the hold.
         return "securities-lending trades-backfill"
-    if args.command == "taifex-daily" and args.taifex_daily_command == "backfill":
-        # Writes the research DB (#1333); refused elsewhere before the hold.
-        return "taifex-daily backfill"
+    if args.command == "taifex-daily" and args.taifex_daily_command in {
+        "backfill",
+        "large-traders",
+    }:
+        # Writes the research DB (#1333, #1336); refused elsewhere before the hold.
+        return f"taifex-daily {args.taifex_daily_command}"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -1157,6 +1162,29 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    taifex_large_parser = taifex_subparsers.add_parser(
+        "large-traders",
+        help="讀 taifex-daily backfill 已存的大額交易人 raw（0 個請求），寫 "
+        "large_trader_positions：只存 999999 與週契約列、交易人類別 0 與 1，股票類"
+        "商品以 taifex_contracts 對標的；沒有成功 raw 的季列出、不寫；重跑冪等；"
+        "只在研究 DB 跑",
+    )
+    taifex_large_parser.add_argument(
+        "--from",
+        dest="first_month",
+        help="YYYY-MM；未指定為 2004-07",
+    )
+    taifex_large_parser.add_argument(
+        "--to",
+        dest="last_month",
+        help="YYYY-MM；未指定為台北昨天的月份",
+    )
+    taifex_large_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=list(LARGE_TRADER_FEEDS),
+        help="只讀這個來源（可重複）；預設兩個都讀",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1604,7 +1632,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
     ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
     ``management-changes backfill`` (#1324), ``securities-lending
-    trades-backfill`` (#1328) and ``taifex-daily backfill`` (#1333).
+    trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333) and
+    ``taifex-daily large-traders`` (#1336).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1949,6 +1978,15 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             force=args.force,
             reapply=args.reapply,
             max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
+    elif (
+        args.command == "taifex-daily" and args.taifex_daily_command == "large-traders"
+    ):
+        result = run_large_traders_backfill(
+            args.first_month,
+            args.last_month,
+            feeds=args.feed,
             db_path=DB_PATH,
         )
     elif args.command == "taifex-daily" and args.taifex_daily_command == "backfill":

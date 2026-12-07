@@ -152,7 +152,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 股票期貨（逐檔） | 同上 | 2010-01-25（股票期貨上市日） | — | 同上；2010 年只有 39 檔股票 |
 | 臺指選擇權、P/C 比 | `optDataDown` 年度檔（P/C 比另有 `dlPcRatioDown`，一次一個月） | 2001-12-24（臺指選擇權上市日） | 年度下拉 2001～2025 | 同上；P/C 比從每日行情的 TXO 列自己加總，不另抓 `dlPcRatioDown` |
 | 個股選擇權 | `optDataDown` 年度檔 | 2003-01-20 | — | 同上；2003-01～2004-06 是舊代號（`AAO`…），只有同前兩碼的名稱在大額交易人檔（2004-07 起）出現、契約也交易到那時才對得到，其餘留空並列出 |
-| 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | #1333 先存 raw、只讀商品名稱（契約對標的）；部位的表與解析是下一張單，從已存的 raw 讀；只回補研究 DB |
+| 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | #1333 存 raw、讀商品名稱（契約對標的）；部位由 #1336 從已存的 raw 讀進研究 DB `large_trader_positions`（`taifex-daily large-traders`，0 個請求，[RESEARCH_DB](ops/RESEARCH_DB.md#期交所大額交易人未沖銷部位1336)），實跑待部署；正式 DB 不收 |
 
 ## 新聞來源
 
@@ -523,7 +523,7 @@ UI 空白與合法零的顯示規則見 [UI 文案規格](UI_COPY_SPEC.md)。
 
 ### 期交所期貨、選擇權每日行情與大額交易人
 
-[#1315](https://github.com/YiCheng0608/stock-lab/issues/1315) 評估後選定的兩類期交所網站下載，**只回補進研究 DB**，正式 DB 先不收（[#1315 決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)）。期交所是現有來源，網站與條款同[台指期](#台指期)；使用者同意把範圍擴到這兩類（#1 [7467691826](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7467691826)）。行情與契約對標的由 [#1333](https://github.com/YiCheng0608/stock-lab/issues/1333) 回補（表名、跑法與讀法見 [RESEARCH_DB](ops/RESEARCH_DB.md#期交所期貨選擇權每日行情1333)：`stock_futures_daily`、`option_daily_summary`、`taifex_contracts`，`taifex-daily backfill`），實跑待部署；大額交易人的 raw 也由它存（只讀商品名稱），部位是下一張單。實測見 [#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，最早可得見[各來源最早可得](#各來源最早可得)。
+[#1315](https://github.com/YiCheng0608/stock-lab/issues/1315) 評估後選定的兩類期交所網站下載，**只回補進研究 DB**，正式 DB 先不收（[#1315 決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)）。期交所是現有來源，網站與條款同[台指期](#台指期)；使用者同意把範圍擴到這兩類（#1 [7467691826](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7467691826)）。行情與契約對標的由 [#1333](https://github.com/YiCheng0608/stock-lab/issues/1333) 回補（表名、跑法與讀法見 [RESEARCH_DB](ops/RESEARCH_DB.md#期交所期貨選擇權每日行情1333)：`stock_futures_daily`、`option_daily_summary`、`taifex_contracts`，`taifex-daily backfill`），實跑待部署；大額交易人的 raw 也由它存（只讀商品名稱）；部位由 [#1336](https://github.com/YiCheng0608/stock-lab/issues/1336) 從已存的 raw 讀進 `large_trader_positions`（`taifex-daily large-traders`，0 個請求，[RESEARCH_DB](ops/RESEARCH_DB.md#期交所大額交易人未沖銷部位1336)），實跑待部署。實測見 [#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，最早可得見[各來源最早可得](#各來源最早可得)。
 
 | 資料 | 端點（都是 `POST https://www.taifex.com.tw/cht/3/…`，回 cp950 CSV） | 一次涵蓋 | 欄位 |
 | --- | --- | --- | --- |
@@ -544,7 +544,7 @@ UI 空白與合法零的顯示規則見 [UI 文案規格](UI_COPY_SPEC.md)。
   - 選擇權**不存逐履約價**（每年 100～230 萬列），只存每標的（TXO 與個股）每日的買權、賣權成交量與未沖銷合計；逐履約價留在 raw，要自算波動率指數時再另開單重讀。
   - P/C 比從 TXO 列自己加總：2010-01-04、05、28、29 四天，加總的買賣權成交量與未沖銷和 `dlPcRatioDown` 的四個數字逐日相同。
   - 和 `dlPcRatioDown` 不同的兩處（#1333 以 2010-01、2016-06、2023-06 三個月的年度檔與 P/C 表逐日比對，dev 請求 2 個）：P/C 表的**未沖銷在結算日不含當天到期的契約**（2010-01-20 月選、2016-06 與 2023-06 每個週三的週選或月選；扣掉那個到期月份或週別後相同）；**成交量含盤後時段**（2023-06 的 20 天只加一般時段時沒有一天相同，加上盤後後 16 天相同，其餘 4 天是結算日的未沖銷）。2010-01、2016-06 沒有盤後時段，只差結算日。
-  - 大額交易人只存 `999999` 與 `666666`，交易人類別 0、1 都存；逐月份的列留在 raw。
+  - 大額交易人只存 `999999` 與週契約列，交易人類別 0、1 都存；近月（`YYYYMM`）的列留在 raw。週契約列 2022-11-09 起是 `666666`（全部週契約合計）；之前是當時那一個週別（例如 `201606W2`），沒有週契約的日子是一整列 `-`（#1336 依 evidence 的 2016-06～08 檔實測：TX 64 個交易日裡 51 天有週別列、13 天是 `-`；2004～2010 的檔只有近月與 `999999`）。
 - **契約對標的**：每日行情只有契約代號（例如 `CDF`）。現行對照用 OpenAPI `SSFLists`、`SSOLists`（股票期貨與選擇權共用前兩碼，例如 `CA`＝南亞）；已不在現行名單的舊代號，用同期大額交易人檔的商品名稱對研究 DB 的名稱。對不到的留空並列出，不猜（#1315 抽樣：2010 年 `DTF`、2016 年 5 個、2023 年 `SXF`，多半是沒有大額交易人的冷門契約）。
 - **可得日**：下載頁註記分兩階段揭示（13:45 收盤的商品未沖銷揭示後、16:15 收盤的商品揭示後），實際上架時間沒有公布、也沒有實測。D 日的資料以 **D+1 開盤起**可用。
 - **限制**：

@@ -83,6 +83,8 @@ REVISIONS = (
     "0062_director_shortfall",
     # 0063 (#1333): stock_futures_daily, option_daily_summary, taifex_contracts.
     "0063_taifex_daily",
+    # 0064 (#1336): large_trader_positions.
+    "0064_large_trader_positions",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
