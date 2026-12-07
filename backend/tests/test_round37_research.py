@@ -83,10 +83,14 @@ def test_the_hypothesis_is_the_registration():
 
 def test_the_round_and_the_thresholds():
     assert (tool.VERSION, tool.ROUND, tool.ROUND_SIZE, tool.CUMULATIVE) == (
-        2,  # 第 2 版: the capital reduction stops adjusted (#1343)
+        3,  # 第 3 版: the par value change stops adjusted too (#1349)
         37,
         1,
         87,
+    )
+    # 第 2 版's hash (#1343, master 4f397fb9): 第 3 版 is another definition
+    assert tool.definitions_sha256() != (
+        "b7b1ca072081e28aaaba7bb5173c7247c252fd7887b5543f18124725d69a5b4b"
     )
     assert tool.MIN_T == 2.0
     assert tool.VALIDATION_MIN_T == 3.443
@@ -205,6 +209,9 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (tool, "ADJUST_RULE", "the reference ÷ the close before, on R"),
         (pr, "REDUCTION_FIELDS", (("停止買賣前收盤價格",), ("恢復買賣參考價",))),
         (pr, "REDUCTION_RULE", "the close before ÷ the reference"),
+        # #1349: the par value change stops by the same parameter
+        (pr, "REDUCTION_REASONS", ("capital_reduction",)),
+        (pr, "REDUCTION_FIELDS", (pr.REDUCTION_FIELDS[0], pr.REDUCTION_FIELDS[1][:2])),
     ):  # fmt: skip
         if name == "EXCLUSIONS_PATH":
             other_exclusions.write_bytes(research.EXCLUSIONS_PATH.read_bytes() + b"\n")
@@ -703,6 +710,32 @@ def test_held_through_a_stop_ax1_and_the_population(monkeypatch):
     assert any("日均約多出" in line for line in lines)
 
 
+def test_a_par_value_change_held_through_is_its_own_reason():
+    """The reason column groups every par value change (#1349): TWSE's
+    「變更面額」 and TPEx's 「變更面額 10→2.5 元」 as 「變更面額」, not 「其他」."""
+
+    assert [tool.held_reason(d) for d in (CASH, TPEX_CASH, LOSS)] == [
+        CASH,
+        TPEX_CASH,
+        LOSS,
+    ]
+    assert tool.held_reason("變更面額") == "變更面額"
+    assert tool.held_reason("變更面額 10→2.5 元") == "變更面額"
+    assert tool.held_reason("合併") == "其他" and tool.held_reason(None) == "其他"
+    tally = tool.HeldTally()
+    day = date(2022, 12, 1)
+    for hid, detail in enumerate(("變更面額", "變更面額 10→2.5 元", LOSS, "合併")):
+        stop = tool.Halt(
+            hid, hid, day, day + timedelta(days=11), detail, None, 109.5, 27.38
+        )
+        tally.add(stop, 0.1, 0.0)
+    assert {key: cell["count"] for key, cell in tally.rows.items()} == {
+        ("2022", "變更面額"): 2,
+        ("2022", LOSS): 1,
+        ("2022", "其他"): 1,
+    }
+
+
 def test_halts_while_held_by_the_positions():
     sessions = weekdays(date(2018, 1, 1), 100)
     held = [pr.Position(0, 1, 1.0, 10, 29, 0.1, 10.0, 29, 1.0, "close"),
@@ -1125,7 +1158,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert [
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
-    ] == [("AX1", "round37_research", 37, "exploration", 2)]
+    ] == [("AX1", "round37_research", 37, "exploration", 3)]
     for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
         assert (out / "AX1" / file).is_file(), file
     summary = (out / "AX1" / "summary.md").read_text(encoding="utf-8")

@@ -26,10 +26,19 @@ and left out otherwise (``_choose``, #774); a stop left out because its rows
 disagree keeps its stored row (review of PR #778).  A code without a stored
 instrument is counted, not written.
 
+Par value change stops (Issue #1349) come from TWSE 變更股票面額恢復買賣參考價格
+(``TWTB8U``) and TPEx 變更股票面額恢復買賣參考價 (``pvChgRslt``), with
+``reason='par_value_change'`` and their own ``source``: each answer rebuilds
+only its own table's rows, so the capital reduction and the par value change
+answers of one range never remove each other's.  Both state the first
+stopped day, so a bar inside the stop rejects the row; a TWSE row names no
+last trading day, which is the security's last stored bar before the stop
+when that bar closed at the row's 停止買賣前收盤價格 (``_last_trade_before``).
+
 collect asks for the resumptions from ten days before to sixty days after the
-collect day (one request per exchange, non-core: a failure is a warning and
-the collect stays ``success``); ``worker.cli trading-halts`` asks for any range
-(one request per exchange).
+collect day (one request per exchange and table, non-core: a failure is a
+warning and the collect stays ``success``); ``worker.cli trading-halts`` asks
+for any range (one request per exchange and table).
 """
 
 from __future__ import annotations
@@ -45,8 +54,12 @@ from app.clock import utcnow
 from app.models import IngestionRun, Instrument, MarketBar, RawPayload, TradingHalt
 from worker import pipeline
 from worker.sources import (
-    REDUCTION_FIRST_DATES,
+    HALT_FIRST_DATES,
+    HALT_REASONS,
+    HALT_SOURCES,
+    REDUCTION_REASON,
     TRADING_HALT_DAYS_AFTER,
+    TRADING_HALT_SOURCES,
     FetchedPayload,
     TradingHaltRecord,
     TradingHaltWindow,
@@ -55,6 +68,7 @@ from worker.sources import (
     fetch_json,
     fetch_reduction_window,
     parse_number,
+    trading_halt_label,
     trading_halt_warning,
 )
 
@@ -119,7 +133,9 @@ def _check_bars(
     bars is moved past the last of them when that bar's close is the row's
     停止買賣前收盤價格 (or the row has no price yet); the stated date stays in
     ``details``.  Any other bar inside a stop, and every one inside a TPEx stop
-    (TPEx states its 停止買賣日期), rejects the row: the bar is the evidence.
+    (TPEx states its 停止買賣日期) or inside a par value change stop (both
+    tables state the first stopped day, #1349), rejects the row: the bar is
+    the evidence.
     """
 
     inside = _bars_inside(db, instrument_id, record)
@@ -127,7 +143,10 @@ def _check_bars(
         return record, None
     last_day, last_close = inside[-1]
     stated = parse_number(record.details.get("停止買賣前收盤價格"))
-    if record.exchange == "TWSE" and (stated is None or _closes_at(last_close, stated)):
+    # Only TWTAUU names a last trading day; TWTB8U states its 停止買賣日 (#1349).
+    if record.source == TRADING_HALT_SOURCES["TWSE"] and (
+        stated is None or _closes_at(last_close, stated)
+    ):
         return (
             replace(
                 record,
@@ -227,6 +246,56 @@ def _infer_from_bars(
     )
 
 
+LAST_BAR_BEFORE_HALT = "last_bar_before_halt"
+
+
+def _last_trade_before(
+    db: Session, instrument_id: int, record: TradingHaltRecord
+) -> tuple[TradingHaltRecord, str | None]:
+    """A TWSE par value change stop with its last trading day (#1349).
+
+    ``TWTB8U`` states the first stopped day and no last trading day: it is
+    the security's last stored bar before ``halt_start`` when that bar is at
+    most ``INFER_MAX_DAYS`` before it and closed at the row's
+    停止買賣前收盤價格.  Otherwise the stop is written as stated, without a last
+    trading day, and the note says why.
+    """
+
+    last = db.execute(
+        select(MarketBar.trading_date, MarketBar.close)
+        .where(
+            MarketBar.instrument_id == instrument_id,
+            MarketBar.trading_date < record.halt_start,
+        )
+        .order_by(MarketBar.trading_date.desc())
+        .limit(1)
+    ).first()
+    head = f"{record.symbol} resuming {record.resume_date} without a last trading day"
+    if last is None:
+        return record, f"{head}, no bar before {record.halt_start}"
+    last_day, last_close = last
+    price = record.details.get("停止買賣前收盤價格")
+    stated = parse_number(price)
+    days = (record.halt_start - last_day).days
+    if days > INFER_MAX_DAYS:
+        return record, (
+            f"{head}, last bar {last_day} is {days} days before {record.halt_start}"
+        )
+    if stated is None or not _closes_at(last_close, stated):
+        return record, (
+            f"{head}, last bar {last_day} closes {last_close}, not "
+            f"停止買賣前收盤價格 {price}"
+        )
+    return (
+        replace(
+            record,
+            last_trade_date=last_day,
+            details={**record.details, "last_trade_date_basis": LAST_BAR_BEFORE_HALT},
+        ),
+        None,
+    )
+
+
 def _choose(
     db: Session, instrument_id: int, group: list[TradingHaltRecord]
 ) -> tuple[TradingHaltRecord | None, bool, str | None]:
@@ -295,9 +364,13 @@ def _apply_window(
     identifier = raw_id(window.payload_sha256)
     raw = db.get(RawPayload, identifier) if identifier is not None else None
     if raw is None:
-        raise ValueError(
-            f"no raw payload for the {window.exchange} capital reduction table"
+        table = (
+            "capital reduction"
+            if window.reason == REDUCTION_REASON
+            else "par value change"
         )
+        raise ValueError(f"no raw payload for the {window.exchange} {table} table")
+    head = trading_halt_label(window.exchange, window.reason)
     stored = {
         (row.instrument_id, row.resume_date): row
         for row in db.scalars(
@@ -321,7 +394,7 @@ def _apply_window(
         # count), so it does not remove rows: one wrong empty answer would
         # otherwise lose the range's stops for good.
         warnings.append(
-            f"{window.exchange} trading halts empty answer kept {len(stored)} "
+            f"{head} empty answer kept {len(stored)} "
             f"stored rows resuming {window.start}..{window.end}"
         )
         outcome["kept_on_empty"] = len(stored)
@@ -363,6 +436,8 @@ def _apply_window(
         if instrument is not None:
             held[(instrument.id, resume)] = symbol
     notes: list[str] = []
+    # TWSE par value change stops written without a last trading day (#1349).
+    undated: list[str] = []
     for key, group in groups.items():
         chosen, moved, message = _choose(db, key[0], group)
         if chosen is None:
@@ -372,6 +447,14 @@ def _apply_window(
             continue
         if message:
             notes.append(message)
+        if chosen.last_trade_from_bars:
+            chosen, missing = _last_trade_before(db, key[0], chosen)
+            if missing:
+                undated.append(missing)
+            else:
+                outcome["last_trade_from_bars"] = (
+                    outcome.get("last_trade_from_bars", 0) + 1
+                )
         if chosen.details.get("last_trade_date_basis") == INFERRED_BASIS:
             outcome["inferred_from_bars"] = outcome.get("inferred_from_bars", 0) + 1
         elif moved:
@@ -413,12 +496,13 @@ def _apply_window(
         row.details_json = dict(record.details)
     db.flush()
     for text in conflicts + notes:
-        warnings.append(f"{window.exchange} trading halts rejected: {text}")
+        warnings.append(f"{head} rejected: {text}")
     for text in kept:
         warnings.append(
-            f"{window.exchange} trading halts kept the stored stop of {text}: "
-            "the answer's rows for it disagree"
+            f"{head} kept the stored stop of {text}: the answer's rows for it disagree"
         )
+    for text in undated:
+        warnings.append(f"{head} written {text}")
     outcome["conflicts"] = len(conflicts)
     if kept:
         outcome["kept_on_conflict"] = len(kept)
@@ -434,32 +518,45 @@ def store_trading_halts(
     raw_id: Callable[[str | None], int | None],
     warnings: list[str],
 ) -> dict[str, Any]:
-    """Rebuild each answered range's rows; per exchange and range, by outcome.
+    """Rebuild each answered range's rows; per table and range, by outcome
+    (``outcome_key``).
 
     Each range is written in its own savepoint: a failure there becomes that
-    exchange's non-core warning and changes none of its rows.
+    table's non-core warning and changes none of its rows.
     """
 
     records = list(records)
     result: dict[str, Any] = {}
     for window in windows:
         for text in window.rejected:
-            warnings.append(f"{window.exchange} trading halts rejected: {text}")
+            warnings.append(
+                f"{trading_halt_label(window.exchange, window.reason)} rejected: {text}"
+            )
         mine = [
             record
             for record in records
-            if record.exchange == window.exchange
+            if record.source == window.source
             and window.start <= record.resume_date <= window.end
         ]
         try:
             with db.begin_nested():
                 outcome = _apply_window(db, window, mine, instruments, raw_id, warnings)
         except Exception as exc:
-            warnings.append(trading_halt_warning(window.exchange, exc))
+            warnings.append(trading_halt_warning(window.exchange, exc, window.reason))
             outcome = {"failed": len(mine), "error": f"{type(exc).__name__}: {exc}"}
         outcome["range"] = [window.start.isoformat(), window.end.isoformat()]
-        result[window.exchange] = outcome
+        result[outcome_key(window.exchange, window.reason)] = outcome
     return result
+
+
+def outcome_key(exchange: str, reason: str) -> str:
+    """The key of a table's outcome in the run metadata and the CLI output:
+    the exchange for the capital reduction tables (as before #1349), the
+    ``source`` (``twse_twtb8u``, ``tpex_pvchgrslt``) for the par value ones."""
+
+    if reason == REDUCTION_REASON:
+        return exchange
+    return HALT_SOURCES[reason][exchange]
 
 
 def run_trading_halts(
@@ -468,18 +565,27 @@ def run_trading_halts(
     *,
     fetcher: Callable[..., Any] = fetch_json,
     today: date | None = None,
+    reasons: Iterable[str] | None = None,
 ) -> dict[str, Any]:
-    """``worker.cli trading-halts``: one request per exchange for ``start``..``end``.
+    """``worker.cli trading-halts``: one request per exchange and table for
+    ``start``..``end``.
 
-    ``end`` defaults to sixty days after today, as collect asks.  The run is a
-    ``trading_halts`` ingestion run; every stored instrument (any status) can
-    take a row, so a past stop of a since-delisted security is kept too.
+    ``end`` defaults to sixty days after today, as collect asks.  ``reasons``
+    (default ``HALT_REASONS``, both tables) picks the tables asked; a table
+    not asked keeps its rows (#1349).  The run is a ``trading_halts``
+    ingestion run; every stored instrument (any status) can take a row, so a
+    past stop of a since-delisted security is kept too.
     """
 
     day = today or date.today()
     end = end or day + timedelta(days=TRADING_HALT_DAYS_AFTER)
     if end < start:
         raise ValueError(f"--end {end} is before --start {start}")
+    chosen = tuple(reasons or HALT_REASONS)
+    unknown = [reason for reason in chosen if reason not in HALT_REASONS]
+    if unknown:
+        raise ValueError(f"unknown trading halt reasons {unknown}")
+    asked = [reason for reason in HALT_REASONS if reason in chosen]
     with pipeline.SessionLocal() as db:
         run = IngestionRun(
             run_type=RUN_TYPE,
@@ -512,31 +618,35 @@ def run_trading_halts(
         windows: list[TradingHaltWindow] = []
         failed: dict[str, str] = {}
         # Each report starts later than a long history (Issue #692): TWTAUU
-        # refuses a start before 2011-01-01, revivt is empty before 2013.  The
+        # refuses a start before 2011-01-01, revivt is empty before 2013,
+        # TWTB8U before 2019 and pvChgRslt before 2019-09-09 (#1346).  The
         # range is cut to the first day; a range that ends before it is not
         # asked.  Either is recorded, not a warning.
         not_published: dict[str, str] = {}
-        for exchange in EXCHANGES:
-            first = REDUCTION_FIRST_DATES[exchange]
-            exchange_start = max(start, first)
-            if start < first:
-                not_published[exchange] = first.isoformat()
-            if exchange_start > end:
-                continue
-            try:
-                found, window, _captured = fetch_reduction_window(
-                    fetch(exchange),
-                    exchange,
-                    exchange_start,
-                    end,
-                    data_as_of=day.isoformat(),
-                )
-            except Exception as exc:
-                warnings.append(trading_halt_warning(exchange, exc))
-                failed[exchange] = f"{type(exc).__name__}: {exc}"
-                continue
-            records.extend(found)
-            windows.append(window)
+        for reason in asked:
+            for exchange in EXCHANGES:
+                key = outcome_key(exchange, reason)
+                first = HALT_FIRST_DATES[reason][exchange]
+                exchange_start = max(start, first)
+                if start < first:
+                    not_published[key] = first.isoformat()
+                if exchange_start > end:
+                    continue
+                try:
+                    found, window, _captured = fetch_reduction_window(
+                        fetch(exchange),
+                        exchange,
+                        exchange_start,
+                        end,
+                        data_as_of=day.isoformat(),
+                        reason=reason,
+                    )
+                except Exception as exc:
+                    warnings.append(trading_halt_warning(exchange, exc, reason))
+                    failed[key] = f"{type(exc).__name__}: {exc}"
+                    continue
+                records.extend(found)
+                windows.append(window)
         instruments = {
             (row.exchange, row.symbol): row
             for row in db.scalars(select(Instrument)).all()
@@ -544,14 +654,12 @@ def run_trading_halts(
         result = store_trading_halts(
             db, records, windows, instruments, raw_ids.get, warnings
         )
-        for exchange, error in failed.items():
-            result[exchange] = {"failed": 0, "error": error}
-        failures = [
-            exchange for exchange, outcome in result.items() if "failed" in outcome
-        ]
+        for key, error in failed.items():
+            result[key] = {"failed": 0, "error": error}
+        failures = [key for key, outcome in result.items() if "failed" in outcome]
         status = (
             "failed"
-            if len(failures) == len(EXCHANGES)
+            if result and len(failures) == len(result)
             else "partial"
             if warnings
             else "success"
@@ -567,6 +675,7 @@ def run_trading_halts(
         run.finished_at = utcnow()
         run.metadata_json = {
             "range": [start.isoformat(), end.isoformat()],
+            "reasons": asked,
             "exchanges": result,
             "warnings": warnings,
         }
@@ -577,6 +686,7 @@ def run_trading_halts(
             "status": status,
             "run_id": run.id,
             "range": [start.isoformat(), end.isoformat()],
+            "reasons": asked,
             "exchanges": result,
             "warnings": warnings,
             "records": written,

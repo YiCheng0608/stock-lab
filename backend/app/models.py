@@ -416,9 +416,12 @@ class TradingHalt(Base):
     exchange: Mapped[str] = mapped_column(String(20))
     halt_start: Mapped[date] = mapped_column(Date, index=True)
     resume_date: Mapped[date] = mapped_column(Date, index=True)
-    # The TWSE table's 最後交易日; TPEx states the first stopped day instead.
+    # TWSE TWTAUU's 最後交易日; TPEx states the first stopped day instead, and
+    # a TWSE par value change stop (TWTB8U) takes it from the last bar before
+    # the stop or leaves it empty (#1349).
     last_trade_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # ``capital_reduction`` (the only kind so far) and the source's 減資原因.
+    # ``capital_reduction`` or ``par_value_change`` (#1349) and the source's
+    # 減資原因 or 「變更面額…」.
     reason: Mapped[str] = mapped_column(String(40))
     reason_detail: Mapped[str | None] = mapped_column(String(100), nullable=True)
     source: Mapped[str] = mapped_column(String(40))

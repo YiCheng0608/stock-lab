@@ -866,7 +866,7 @@ export const stockCoverageReasonLabels: Record<string, string> = {
   ...coverageReasonLabels,
   official_no_trade: '官方行情表列出但當日無成交（依規則仍算缺一日）',
   bar_invalid: '已收到行情但數值不完整',
-  capital_reduction_halt: '減資換發新股停止買賣（依規則仍算缺一日）',
+  capital_reduction_halt: '減資或變更面額換發新股停止買賣（依規則仍算缺一日）',
 }
 
 function CoveragePanel({ coverage }: { coverage: InstrumentDetail['coverage'] }) {

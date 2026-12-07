@@ -1214,12 +1214,17 @@ def test_historical_adapter_skips_current_feeds_and_reuses_the_universe(
         sources.TPEX_MONTHLY_REVENUE_ENDPOINT,
     }
     assert not current_only.intersection(fetcher.calls)
-    # The capital reduction tables are asked by range, with a query (Issue #582).
+    # The stop tables are asked by range, with a query (Issue #582, #1349).
     assert not [
         url
         for url in fetcher.calls
         if url.startswith(
-            (sources.TWSE_REDUCTION_ENDPOINT, sources.TPEX_REDUCTION_ENDPOINT)
+            (
+                sources.TWSE_REDUCTION_ENDPOINT,
+                sources.TPEX_REDUCTION_ENDPOINT,
+                sources.TWSE_PAR_VALUE_ENDPOINT,
+                sources.TPEX_PAR_VALUE_ENDPOINT,
+            )
         )
     ]
     for endpoint in (sources.TWSE_LISTED_ENDPOINT, sources.TPEX_LISTED_ENDPOINT):
@@ -2142,15 +2147,18 @@ def test_noncore_source_warnings_keep_the_collect_successful(database):
         # The capital reduction stops of trading (Issue #582).
         sources.TWSE_REDUCTION_ENDPOINT,
         sources.TPEX_REDUCTION_ENDPOINT,
+        # The par value change stops of trading (Issue #1349).
+        sources.TWSE_PAR_VALUE_ENDPOINT,
+        sources.TPEX_PAR_VALUE_ENDPOINT,
     )
     result = pipeline.collect(DAY, adapter=combined(OutageFetcher(failing)))
     assert result["status"] == "success", result
-    assert result["core_warnings"] == [] and len(result["noncore_warnings"]) == 12
+    assert result["core_warnings"] == [] and len(result["noncore_warnings"]) == 14
     assert result["warnings"] == result["noncore_warnings"]
     with database() as db:
         run = db.get(IngestionRun, result["run_id"])
         assert (
-            run.status == "success" and len(run.metadata_json["noncore_warnings"]) == 12
+            run.status == "success" and len(run.metadata_json["noncore_warnings"]) == 14
         )
 
 

@@ -21,7 +21,9 @@ New here are only the reading of ``trading_halts`` with
 listed parts (第 7 點).  第 2 版 (#1343, before the exploration was run) reads
 the panel with ``portfolio_research.load_market(capital_reduction=True)``:
 the capital reduction stops adjusted by the official reference prices
-(``reduction_adjusted``).
+(``reduction_adjusted``).  第 3 版 (#1349, before the exploration was run)
+adds the par value change stops to the same adjustment: ``load_market`` reads
+the rows whose ``reason`` is in ``portfolio_research.REDUCTION_REASONS``.
 
 Each signal date T (after its close, only T's data and before):
 
@@ -71,8 +73,10 @@ import round28_al2_research as r28  # noqa: E402
 import round33_research as r33  # noqa: E402
 
 # 第 2 版 (#1343, #1340 決定 7472424423 第 2 點): the panel adjusted for the
-# capital reduction stops, before the exploration was run.
-VERSION = 2
+# capital reduction stops, before the exploration was run.  第 3 版 (#1349,
+# #1346 決定 7477646656): the par value change stops too, by the same
+# parameter, before the exploration was run.
+VERSION = 3
 DESIGN = "1339"
 TOOL = "round37_research"
 REGISTRATION_COMMIT = "ca57ab11"
@@ -101,7 +105,8 @@ POPULATION = pr.POPULATION
 TAIEX = pr.TAIEX
 PORTFOLIO = "portfolio"
 # #1343: portfolio_research.load_market(capital_reduction=True), the official
-# reference ÷ the close before on the bars before each stop (REDUCTION_RULE)
+# reference ÷ the close before on the bars before each stop (REDUCTION_RULE);
+# from 第 3 版 the par value change stops too (REDUCTION_REASONS, #1349)
 CAPITAL_REDUCTION = True
 ADJUST_RULE = (
     "the panel of explore_research.load_context through round33_research.load, "
@@ -235,7 +240,8 @@ LIMITS = {
     "② 有效事件少（2014～2019 年約 165 次現金減資恢復買賣，含 T 不在母體的），t 的檢定力低，"
     "長期異常報酬在修正事件之間的相關後多半不顯著（Mitchell & Stafford 2000）；"
     "③ 持有中又碰上減資停止買賣時，第 2 版起還原價以官方恢復買賣參考價還原（#1343，見工具段的確認）；"
-    "讀不到參考價的列不還原，那幾筆的報酬仍含恢復買賣參考價的跳動，面額變更的停止買賣也不還原（研究 DB 沒有官方換股比例），"
+    "第 3 版起面額變更的停止買賣也以官方恢復買賣參考價還原（#1349，同一個參數）；"
+    "讀不到參考價的列不還原，那幾筆的報酬仍含恢復買賣參考價的跳動，"
     "檔次與殘留看第 7 點「持有期間的停止買賣」；"
     "④ 比例和之後報酬的關係只有摘要層級的證據（Wei, Yu & Hou 2024），台股的碩士論文只讀到搜尋摘要，不當依據；"
     "⑤ 合格又在母體內的只有 10 檔以下時，排序不起作用，AX1 等於近一年完成現金減資的股票全買，"
@@ -272,18 +278,19 @@ OVERLAP_NOTE = {
     "每個事件日 T′ 的名單裡，持有期 T′+1～T′+60 含 T 的那些（照名單算，不看買不買得到），"
     "|AX1 的名單 ∩ AR2 持有中的名單| ÷ AX1 當天的名單檔數；AX1 當天沒有名單或 AR2 沒有持有中的名單的日子不計入比例，天數另列。"
     "只列出、不判定",
-    "halts": "買到的部位中，持有期間（買進那天到賣出那天，期末未賣的到段末）碰到同一檔 `trading_halts`（任何減資原因）的 "
+    "halts": "買到的部位中，持有期間（買進那天到賣出那天，期末未賣的到段末）碰到同一檔 `trading_halts`（任何原因，第 3 版起含面額變更）的 "
     "[`halt_start`, `resume_date`) 的檔次，與其中賣出被順延的筆數（順延賣出，或到期日在段內而期末未賣）。只列出、不判定",
     "invested": "平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數）。只列出、不判定",
     "held": (
         "持有期間（T+1 開盤買進到賣出那天，含停牌與跌停的順延，期末未賣的到段末，照 `simulate` 的判法、不讀報酬）"
-        "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內）的檔次，依 `halt_start` 的年與減資原因列；"
+        "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內，第 3 版起含面額變更）的檔次，"
+        "依 `halt_start` 的年與原因（`reason_detail` 的退還股款、現金減資、彌補虧損，面額變更的「變更面額…」歸「變更面額」，其他歸「其他」）列；"
         "AX1 是有成交的名單（每筆是那份子帳戶的 1／10），基準是母體（K＝20，每天買全部母體、每筆 1／n）。"
         "假報酬＝`details_json` 的恢復買賣參考價 ÷ 停止買賣前收盤 − 1（上市「恢復買賣參考價」「停止買賣前收盤價格」，"
-        "上櫃「減資恢復買賣開始日參考價格」「最後交易日之收盤價格」），讀不到的只計數；"
+        "上櫃「減資恢復買賣開始日參考價格」或面額變更的「恢復買賣開始參考價」、「最後交易日之收盤價格」），讀不到的只計數；"
         "對整體的影響＝Σ（每筆的權重 1／（K × N）或 1／（K × 母體檔數）× 假報酬）÷ 該段訊號日數，"
         "也就是假報酬讓日均報酬約多出多少（權重用起始淨值的比例，不隨淨值變動）。"
-        "第 2 版起 panel 已還原減資停止買賣（#1343），另算還原後殘留＝恢復買賣參考價 × 恢復買賣日以後第一根日線的還原比例 ÷"
+        "第 2 版起 panel 已還原減資停止買賣（#1343），第 3 版起含面額變更（#1349），另算還原後殘留＝恢復買賣參考價 × 恢復買賣日以後第一根日線的還原比例 ÷"
         "（停止買賣前收盤 × `halt_start` 以前最後一根日線的還原比例）− 1，有因子時是 0；"
         "對整體的影響以殘留算，照假報酬算的（不還原時，第 1 版的口徑）並列；殘留不是 0 或讀不到的列逐列列出原因"
     ),
@@ -362,6 +369,7 @@ def definitions() -> dict[str, Any]:
             "rule": ADJUST_RULE,
             "factor": pr.REDUCTION_RULE,
             "table": pr.REDUCTION_TABLE,
+            "reasons": list(pr.REDUCTION_REASONS),
             "fields": [list(names) for names in pr.REDUCTION_FIELDS],
         },
     }
@@ -720,6 +728,22 @@ def left_in_panel(panel: Any, row: Halt) -> tuple[float | None, str | None]:
     return left, (None if abs(left) <= LEFT_TOLERANCE else "no_factor")
 
 
+HELD_REASONS = ("退還股款", "現金減資", "彌補虧損")
+PAR_VALUE_GROUP = "變更面額"
+
+
+def held_reason(detail: str | None) -> str:
+    """The reason column of the stops held through: the capital reduction
+    reasons as stated, every par value change (「變更面額」 on TWSE, 「變更面額
+    X→Y 元」 on TPEx, #1349) as 「變更面額」, the rest 「其他」."""
+
+    if detail in HELD_REASONS:
+        return detail
+    if detail and detail.startswith(PAR_VALUE_GROUP):
+        return PAR_VALUE_GROUP
+    return "其他"
+
+
 @dataclass
 class HeldTally:
     """The positions held through a stop by halt_start's year and reason:
@@ -735,8 +759,7 @@ class HeldTally:
     positions: int = 0
 
     def add(self, row: Halt, weight: float, left: float | None = None) -> None:
-        known = ("退還股款", "現金減資", "彌補虧損")
-        reason = row.reason_detail if row.reason_detail in known else "其他"
+        reason = held_reason(row.reason_detail)
         cell = self.rows.setdefault(
             (str(row.halt_start.year), reason),
             {"count": 0, "fakes": [], "lefts": []},
@@ -1556,7 +1579,7 @@ COVERAGE_NOTES = (
     "- 每天合格的檔數（第 7 點、限制 ⑤）：" + OVERLAP_NOTE["counts"],
     "- 「有成交」是 T+1 那根日線買得到（有日線、沒停牌、開盤與收盤有值、不是漲停鎖死），和 "
     "`portfolio_research.simulate` 同一個判法，不讀報酬",
-    "- 持有中碰上減資停止買賣（限制 ③，#1339 決定 7472004318）："
+    "- 持有中碰上減資或面額變更停止買賣（限制 ③，#1339 決定 7472004318）："
     + OVERLAP_NOTE["held"],
     "- 重疊比例：" + OVERLAP_NOTE["AX1_A1"] + "；" + OVERLAP_NOTE["AX1_AR2"],
 )
@@ -1619,7 +1642,7 @@ def left_lines(halted: dict[str, Any]) -> list[str]:
     return [
         "殘留的列（AX1 或基準持有中碰上、還原後仍有跳動或讀不到的）：",
         "",
-        "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 減資原因 | 官方假跳動 | 殘留 | 原因 |",
+        "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 原因 | 官方假跳動 | 殘留 | 原因 |",
         "| ---: | --- | --- | --- | --- | ---: | ---: | --- |",
         *(
             f"| {r['halt_id']} | {r['exchange']} {r['symbol']} | {r['halt_start']} "
@@ -1665,7 +1688,7 @@ def reduction_lines(summary: dict[str, Any]) -> list[str]:
     if skipped:
         lines += [
             "",
-            "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 減資原因 | 原因 |",
+            "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 原因 | 原因 |",
             "| ---: | --- | --- | --- | --- | --- |",
             *(
                 f"| {r['halt_id']} | {r['exchange']} {r['symbol']} | {r['halt_start']} "
@@ -1701,10 +1724,11 @@ def coverage_markdown(body: dict[str, Any]) -> str:
         f"日線 {body.get('bars', 0):,} 根",
         *COVERAGE_NOTES,
         "",
-        "## 還原的減資停止買賣（#1343）",
+        "## 還原的減資停止買賣（#1343；第 3 版起含面額變更，#1349）",
         "",
         "panel 以 `portfolio_research.load_market(capital_reduction=True)` 讀："
-        "每列 `trading_halts` 的因子＝官方恢復買賣參考價 ÷ 停止買賣前收盤，乘在 `halt_start` 以前的日線上；"
+        "`reason` 是減資或面額變更（`REDUCTION_REASONS`）的每列 `trading_halts`，"
+        "因子＝官方恢復買賣參考價 ÷ 停止買賣前收盤，乘在 `halt_start` 以前的日線上；"
         "讀不到參考價的不給因子、列在下面（沒有給因子的列）。",
         "",
         *reduction_lines(body.get("reductions") or {}),
@@ -1750,7 +1774,7 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             "",
             *year_lines(row["years"]),
             "",
-            "持有中碰上減資停止買賣（#1339 決定 7472004318，只列出、不判定、不進雜湊）："
+            "持有中碰上減資或面額變更停止買賣（#1339 決定 7472004318，只列出、不判定、不進雜湊）："
             + OVERLAP_NOTE["held"],
             "",
             *held_lines(halted),
@@ -1762,7 +1786,7 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             lines += [
                 "AX1 的每一筆：",
                 "",
-                "| T | 代號 | `halt_start` | `resume_date` | 減資原因 | 官方假跳動 | 還原後殘留 |",
+                "| T | 代號 | `halt_start` | `resume_date` | 原因 | 官方假跳動 | 還原後殘留 |",
                 "| --- | --- | --- | --- | --- | ---: | ---: |",
                 *(
                     f"| {e['signal_date']} | {e['exchange']} {e['symbol']} | {e['halt_start']} "
