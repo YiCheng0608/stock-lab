@@ -2090,6 +2090,11 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 持有中碰上減資停止買賣：AX1 172 檔次（全是退還股款與現金減資、都有參考價），假報酬 p50 8.5%、最大 125.9%（2014 TWSE 2327）；基準 1,771 檔次，p50 21.9%、最大 899.1%（2014 彌補虧損）。換算成日均報酬：AX1 約多出 0.0114%、基準約多出 0.0057%，AX1 減基準 0.0057%。
   - 重疊（只列出）：A1 平均 36.1%（1,384 日）、AR2 平均 2.1%（732 日）。
   - 範圍第 5 項的情況只有限制 ③，照決定 7472004318 處理；探索段等量測單的結論。
+- **第 2 版的 `--coverage-only` 結果**（[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343) AC-4，2026-12-07 研究 DB，日線到 2026-11-13、alembic `0060_management_changes`；第 2 版、定義雜湊 `b7b1ca07…`；`--memory 3g`，起跑前容器內 MemAvailable 4,898,052 kB）：
+  - 耗時 809 秒（載入 769 秒，其中 panel 753 秒），峰值記憶體 1.44 GB。
+  - 還原的減資停止買賣：讀到 415 列（`resume_date` 在 2019-12-31 以前），415 列都給了因子，沒有讀不到參考價的列。
+  - 持有中碰上減資停止買賣：AX1 172 檔次、基準 1,771 檔次（同第 1 版），還原後殘留都讀得到，殘留不是 0 的 0 檔次（最大的絕對值 2.2 × 10⁻¹⁶，捨入）；換算成日均報酬 AX1、基準都是 0。不還原時（第 1 版的口徑）AX1 約多出 0.0114%、基準 0.0057%。
+  - 名單、合格檔數與重疊的摘要和第 1 版的回報相同：訊號日 1,474 日、每天都有名單與成交，合格檔數 p10／p50／p90 6／9／12，10 檔以下的天數 79.4%；A1 重疊平均 36.1%、AR2 2.1%。
 - 文件與程式用同一套說法：AX1 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round37_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round37_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round37_research` 的版本**：`round37_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AX1 的定義；表與欄（`trading_halts` 的 `reason_detail`、`halt_start`、`resume_date`、`instrument_id`，`capital_reduction_terms` 的 `trading_halt_id`、`new_shares_per_thousand`）、對上的方式與兩個 `reason_detail`；窗口 240 與「數全市場交易日、左開右閉」、同一檔用最近一次、留空不合格、只讀 `resume_date` ≤ T、T 日在母體內才合格；排序鍵 `1 − new_shares_per_thousand ÷ 1000` 大者先、同分 sha256、兩市一起、N 10、K 20、每檔 1／10、不足留現金、基準（`explore_research` 的版本與雜湊：窗口與起日的算法）；起日（上櫃 2013-01-04 起第 241 個交易日）與日線排除清單（`bar_exclusions.json` 的 sha256）；第 2 版起的還原（`CAPITAL_REDUCTION`、`ADJUST_RULE` 與 `portfolio_research` 的 `REDUCTION_RULE`、`REDUCTION_TABLE`、`REDUCTION_FIELDS`）；另列的規則字串、`delisted`、`trading_halts`、`corporate_decisions`、代號重用的判法與分位；A1 的名單（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`、版本與雜湊，`round18_research`、`round28_al2_research` 的版本與雜湊）、AR2 的名單（`round33_research` 的 `HYPOTHESES["AR2"]`、版本與雜湊）與比例（`round10_research` 的版本與雜湊）；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。

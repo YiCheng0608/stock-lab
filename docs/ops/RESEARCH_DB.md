@@ -1800,6 +1800,11 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 - **驗證段通過時接著跑已用段**（先放掉驗證段的資料）：載入約 960 秒、峰值約 2.55 GB；面板到 2026-11-12 約 2,950 個交易日，約 1,520 秒、約 0.26 GB；合計約 45 分鐘、峰值約 2.9 GB。驗證段＋已用段一次跑完約 85 分鐘。
 - 驗證段要用 4g 還是 3g，等探索段通過、核准驗證段的 `決定：` 再定（同一則決定第 3 點）；照上面的估計，3g 只剩約 0.1 GB 的餘裕（**推論**）。
 
+**`round37_research`（#1339、#1343，AX1）的 `--coverage-only` 實測**（研究 DB，日線到 2026-11-13，容器 `--memory 3g --memory-swap 3g --oom-score-adj 1000`，沒有和回補同時跑）：
+
+- 第 1 版（2026-12-07，[#1339 回報 7472359052](https://github.com/YiCheng0608/stock-lab/issues/1339#issuecomment-7472359052)）：698 秒（載入 662 秒，其中 panel 640 秒），峰值 1.44 GB，日線 4,989,543 根。
+- 第 2 版（2026-12-07，panel 以 `capital_reduction=True` 讀，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)）：809 秒（載入 769 秒，其中 panel 753 秒；AX1 覆蓋 40.1 秒），峰值 1.44 GB。還原多讀 `trading_halts` 415 列，峰值不變；panel 多出的約 110 秒和第 1 版同樣在單次量測的起伏內，沒有拆開量。
+
 **建議的跑法**：
 
 - **都可以和回補同時跑**：起跑前在容器裡看 `grep MemAvailable /proc/meminfo` ≥ 5 GiB（看實際用量，不用各容器上限加總；macOS 主機的門檻見 [macos.md「記憶體門檻看容器，不看主機」](platform/macos.md#主機需求)）。合成上界最大是 3.85 GB（`round6_research` 驗證段＋已用段），真實規模最大約 2.9 GB（`model_research` 驗證段＋已用段的估計，見上；其次是 `round6_research` 的約 2.5 GB）。
