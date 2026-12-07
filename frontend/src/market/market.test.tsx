@@ -73,7 +73,7 @@ function taiexBars(rows: StockBarRow[], extra: Partial<StockBarsResponse> = {}):
     count: rows.length,
     data_as_of: rows.length ? rows[rows.length - 1].date : null,
     sources: [...new Set(rows.map((row) => row.source ?? ''))].filter(Boolean),
-    indicators: { formula_version: 'indicators/v1', price_basis: 'as_of_date_raw_basis/v2', parameters: {}, required_bars: {}, fields: [], source: 'technical_indicators', computed_at: null },
+    indicators: { formula_version: 'indicators/v1', price_basis: 'as_of_date_raw_basis/v3', parameters: {}, required_bars: {}, fields: [], source: 'technical_indicators', computed_at: null },
     bars: rows,
     ...extra,
   }

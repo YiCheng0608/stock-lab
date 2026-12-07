@@ -19,7 +19,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 | --- | --- |
 | `pool_sources` | 進短線池的來源（`hot_theme`、`theme_rising`、`volume_up`、`breakout20`、`chips_top20`、`morning_news`）與值 |
 | `on_today_list` | T 的背景規則名單有沒有它；不給規則價位 |
-| `price` | 同 premarket_v1：T 的日 K、`change_pct_1d`、`ret_5d`、`ret_20d`、成交張數、量比 `volume_ratio_20d`、`high_240_gap` |
+| `price` | 同 premarket_v1：T 的日 K、`change_pct_1d`、`ret_5d`、`ret_20d`、成交張數、量比 `volume_ratio_20d`、`high_240_gap`；報酬與 240 根高點用 T 基準的還原價（`basis=list_date_raw`，除權息與減資，[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347) 起；之前是 `raw`，見 [premarket_v1 的每檔](premarket_ai.md#輸入快照)） |
 | `chips` | 同 premarket_v1 的 5 日法人淨買（張）與 `margin_change_5d`，另加 T 以前最新一列的 `margin_balance`、`short_balance`（融券餘額，#1223 Q6 A）與 `balance_as_of`；單位照 `chip_snapshots` 存的值。沒有籌碼列是 `missing` |
 | `groups`、`news` | 產業與題材、個股的隔夜新聞（最多 5 則），同 premarket_v1 |
 | `theme_heat` | 所屬題材在 T 的 `theme_heat_v1` 有名次的，每個 `{group_id, rank, heat, prior_rank, rank_gain}`：`prior_rank` 是 T 往前 5 個 TAIEX 交易日那天的名次（同短線池 `theme_rising` 的回看），`rank_gain` 是前進幾名，那天沒有名次時兩者都是 null；依名次排，沒有是空陣列 |

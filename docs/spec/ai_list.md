@@ -9,13 +9,13 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 ## 輸入
 
-- **快照**：與 `premarket_v1` 同一份（`premarket_input.build`，[輸入快照](premarket_ai.md#輸入快照)）：截止 D 08:15 的隔夜新聞與截止前的 AI 判讀、美股四檔、台指期一般時段與夜盤、加權指數，以及候選池每檔的進池來源、價量、籌碼、產業題材與個股新聞；背景規則名單（名單日的今日名單）上的股票另附規則價位 `strategy_levels`。只從候選池挑（#1 [7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)：不從池外補股）。
+- **快照**：與 `premarket_v1` 同一份（`premarket_input.build`，[輸入快照](premarket_ai.md#輸入快照)）：截止 D 08:15 的隔夜新聞與截止前的 AI 判讀、美股四檔、台指期一般時段與夜盤、加權指數，以及候選池每檔的進池來源、價量（報酬與 240 根高點是名單日基準的還原價，`price.basis=list_date_raw`，[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347) 起，見 [premarket_v1 的每檔](premarket_ai.md#輸入快照)）、籌碼、產業題材與個股新聞；背景規則名單（名單日的今日名單）上的股票另附規則價位 `strategy_levels`。只從候選池挑（#1 [7187528140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187528140)：不從池外補股）。
 - **上一份 AI 名單**：不給（2/4 Q2-1 A）：每天獨立判讀。
 - **價位事實** `level_facts`（`ai_list_facts_v2`，每檔一份，`level_facts_version` 記在快照最上層）：只用名單日 T 以前的日 K，D 當天的資料都不用。`ai_list_facts_v2` 是 `ai_list_facts_v1`（`ai_list_v1` 用的，不改）加上 240 日高低點，取 T 與之前 240 根。
 
 | 欄位 | 算法 |
 | --- | --- |
-| `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
+| `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息或減資（`capital_reduction`，[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
 | `ma5`、`ma10`、`ma20`、`ma60` | 收盤的簡單平均，兩位小數 |
 | `high_20`、`low_20`、`high_60`、`low_60`、`high_240`、`low_240` | `{price, date}`：窗口內最高價（沒有時用收盤）、最低價，同值取最近的一根；`high_240`、`low_240` 只有 v2 |
 | `atr14` | 14 根真實波幅 max(H−L, \|H−前收\|, \|L−前收\|) 的簡單平均，三位小數 |
@@ -223,4 +223,5 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 - 價位事實換到 T 的基準；T 之後有除權息時，當天的漲跌停與價位基準不同，只標 `corporate_action_on_session`，核對照 T 的漲跌停；頁面與 Telegram 價位照顯示並加警示（[顯示](#顯示)）。盤中通知遇到時那檔不通知，加入追蹤遇到時拒絕（#1148）。
 - 除權息的那筆要到除權息日當晚 daily 才入庫（`TWT48U_ALL` 的未來預告不寫入，[DATA_SOURCES 公司行動](../DATA_SOURCES.md)）：08:21 組輸入時 D 當天的除權息還不在 DB，`level_facts.corporate_action_on_session` 在正式排程下幾乎都是 false；除權息日當天早上的頁面、08:45 Telegram 與盤中通知也查不到它，當晚之後才標。
+- 減資停止買賣不一樣（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：官方恢復買賣參考價在恢復日前就公布，collect 讀到就寫一列 `capital_reduction`（日期是恢復日），所以恢復日早上的輸入、頁面、Telegram 與盤中通知都已經看得到：名單日之後碰上減資的 AI 名單與 AI 計畫不盯、加入追蹤拒絕，和除權息一樣。恢復日到了官方仍沒給參考價的（例如 2026-12-07 時的 6108、6141）沒有這一列，照樣盯，collect 記非核心 warning（[DATA_SOURCES 減資停止買賣](../DATA_SOURCES.md#減資停止買賣)）。
 - 重放過去的日子（`--date`）時，今日名單、自選、H2 與台指期日盤讀的是現在存的值，同 [premarket_v1 的限制](premarket_ai.md#限制)。

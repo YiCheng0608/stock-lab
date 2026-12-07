@@ -470,6 +470,87 @@ def test_the_news_sample_pages_back_to_the_data_date(tmp_path):
     assert [item["id"] for item in sample["items"]] == ["1"]
 
 
+def _news_pages(later_pages, on_d):
+    """later_pages pages of 100 news after D, then a page with on_d; cursors c1, c2, ..."""
+
+    ai = {"status": "done", "inference": True}
+    pages = [
+        [
+            {"id": f"{p}-{n}", "published_at": "2026-10-26T01:00:00+00:00", "ai": ai}
+            for n in range(100)
+        ]
+        for p in range(later_pages)
+    ] + [on_d]
+    payloads = {}
+    for index, rows in enumerate(pages):
+        path = "news?category=domestic&limit=100" + (
+            f"&cursor=c{index}" if index else ""
+        )
+        payloads[path] = {
+            "items": rows,
+            "meta": {"has_more": True, "next_cursor": f"c{index + 1}"},
+        }
+    return payloads
+
+
+def test_the_news_sample_pages_back_past_five_pages_to_the_data_date(tmp_path):
+    # #1351: a Monday run (12-07) met over 500 domestic news of 12-05..12-07 before
+    # Friday's; the old 5-page limit gave 0 samples.
+    ai = {"status": "done", "inference": True}
+    on_d = [
+        {"id": "1", "published_at": "2026-10-22T05:00:00+00:00", "ai": ai},
+        {"id": "2", "published_at": "2026-10-21T05:00:00+00:00", "ai": ai},
+    ]
+    payloads = {
+        "dashboard": {**DASHBOARD, "as_of": DAY},
+        **_news_pages(7, on_d),
+        "news/1": {"id": "1", "ai": ai},
+    }
+    run = _run(tmp_path, payloads)
+    rows = page_checks.write_samples(run, ["news"])
+    assert rows == [
+        ("news", "N7", "1 筆，`manual/N7.json`"),
+        ("news", "N8", "1 筆，`manual/N8.json`"),
+    ]
+    n7 = json.loads((tmp_path / "out" / "manual" / "N7.json").read_text("utf-8"))
+    assert [item["id"] for item in n7["items"]] == ["1"]
+    assert "最多 40 頁" in n7["rule"]
+
+
+def test_the_news_sample_stops_at_the_page_cap_as_undetermined(tmp_path, monkeypatch):
+    # #1351: the cap reached before D's news were passed is 無法判定 with the reason.
+    monkeypatch.setattr(page_checks, "NEWS_MAX_PAGES", 3)
+    payloads = {"dashboard": {**DASHBOARD, "as_of": DAY}, **_news_pages(5, [])}
+    run = _run(tmp_path, payloads)
+    rows = page_checks.write_samples(run, ["news"])
+    note = (
+        "無法判定：往後翻到上限 3 頁（每頁 100 則）仍沒翻過 D（2026-10-22）："
+        "第 3 頁最舊的台北發布日 2026-10-26，已取得 0 則（不足 5 則）；樣本不完整"
+    )
+    assert rows == [("news", "N7", note), ("news", "N8", note)]
+    n7 = json.loads((tmp_path / "out" / "manual" / "N7.json").read_text("utf-8"))
+    assert n7 == {"error": note, "items": []}
+
+
+@pytest.mark.parametrize("following", ["", "c0"])
+def test_the_news_sample_names_a_cursor_that_does_not_move(tmp_path, following):
+    # #1351 review: has_more with an empty or repeated cursor would refetch page 1
+    # until the cap; it is 無法判定 naming the cursor instead.
+    pages = _news_pages(0, [])
+    pages["news?category=domestic&limit=100"]["meta"]["next_cursor"] = following
+    if following:
+        pages["news?category=domestic&limit=100&cursor=c0"] = pages[
+            "news?category=domestic&limit=100"
+        ]
+    run = _run(tmp_path, {"dashboard": {**DASHBOARD, "as_of": DAY}, **pages})
+    with pytest.raises(page_checks.Undetermined) as error:
+        page_checks.news_sample(run)
+    message = str(error.value)
+    assert "next_cursor 卻是" in message and "翻不到 D（2026-10-22）" in message
+    assert ("第 1 頁" if not following else "第 2 頁") in message
+    assert ("空的" if not following else "與本頁相同的 c0") in message
+
+
 def _action_item(symbol, tier, rank=None):
     return {
         "instrument": {
@@ -644,6 +725,18 @@ def test_a_5xx_that_stays_5xx_alone_still_fails(tmp_path, monkeypatch):
     assert results["T1"].detail.startswith("today-1280 未 ready")
     assert (results["T2"].status, results["T2"].environment) == ("無法判定", False)
     assert run.environment(1, list(results.values()))["rechecked"] == {"dashboard": 500}
+
+
+def test_a_not_ready_shot_names_the_requests_it_waited_for(tmp_path, monkeypatch):
+    # #1351: screenshot.cjs lists what the wait gave up on; T1 shows it.
+    pending = [{"url": "http://web:8080/api/x", "method": "GET", "seconds": 61.2}]
+    shot = {"*": {"ready": False, "pendingRequests": pending}}
+    run = ShotRun(tmp_path, {"today": [shot]})
+    (t1,) = _today(run, monkeypatch, "T1").values()
+    assert t1.status == "失敗"
+    assert t1.detail.startswith(
+        "today-1280 未 ready，仍在等 1 個請求：GET http://web:8080/api/x（61.2 秒）"
+    )
 
 
 def test_a_busy_shot_with_a_console_error_still_fails(tmp_path, monkeypatch):

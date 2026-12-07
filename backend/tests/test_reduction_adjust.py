@@ -576,3 +576,35 @@ def test_the_parsed_official_answers_give_the_24_factors_of_1346():
     assert found == FACTORS_1346
     assert found[("TPEx", "3093", date(2022, 12, 12))] == 0.250046
     assert found[("TPEx", "8937", date(2026, 4, 13))] == 0.250034
+
+
+def test_the_product_reduction_rows_are_not_read(market, copy_db, tmp_path):
+    """#1347: a copy of the production DB also has the product's
+    ``capital_reduction`` rows (``worker.reduction_factors``).  The research
+    tools leave them out (``research_report.PRODUCT_REDUCTION_ACTION``): off
+    (the frozen tools and the forward checks) and on (round 37 on, which takes
+    the stops from trading_halts) give the panel without them, bit for bit."""
+
+    from worker.reduction_factors import sync_reduction_factors
+
+    product = build(tmp_path / "product.db")
+    engine = create_engine(f"sqlite:///{product}")
+    with Session(engine) as db:
+        result = sync_reduction_factors(db, as_of=DAYS[-1])
+        db.commit()
+        written = db.scalar(
+            text(
+                "select count(*) from corporate_actions "
+                "where action_type = 'capital_reduction'"
+            )
+        )
+    engine.dispose()
+    assert result["status"] == "success" and written == result["inserted"] > 0
+    for options in ({}, {"capital_reduction": True}):
+        plain, twin = market(**options), market(product, **options)
+        assert plain.panel.sessions == twin.panel.sessions
+        assert plain.raw == twin.raw
+        for iid, item in plain.panel.series.items():
+            other = twin.panel.series[iid]
+            for name in ("open", "high", "low", "close", "volume", "scale"):
+                assert getattr(item, name).tobytes() == getattr(other, name).tobytes()

@@ -5000,14 +5000,16 @@ def _json_safe(values: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # display-only monthly revenue snapshots (Issue #530), a skipped instrument
 # status sync (the watchdog reports it), a TPEx OpenAPI table that was not
 # used or lacks a 管理股票 (Issue #579: the website report was read instead,
-# or the source is kept and the gap is only reported), and the capital
-# reduction stops of trading (Issue #582: coverage reasons only).  Every other
+# or the source is kept and the gap is only reported), the capital
+# reduction stops of trading (Issue #582) and the factors written from them
+# (Issue #1347: a stop's prices may come later; until then no factor).  Every other
 # warning, including any not matched here, concerns OHLCV, the TAIEX baseline,
 # the holiday calendar or chips, and keeps the collect partial.
 NONCORE_WARNING_PATTERN = re.compile(
     r"^((TWSE|TPEx) (MOPS events|MOPS fundamentals|suspension feed|suspension history"
     r"|market summary|emerging issuers|monthly revenue) unavailable"
     r"|(TWSE|TPEx) trading halts "
+    r"|capital reduction factors "
     r"|MOPS event list unavailable"
     r"|index bars "
     r"|futures bars "
@@ -5016,6 +5018,37 @@ NONCORE_WARNING_PATTERN = re.compile(
     r"|newlisting membership not reopened"
     r"|TPEx OpenAPI )"
 )
+
+
+def store_reduction_factors(
+    db: Session, score_date: date, warnings: list[str]
+) -> dict[str, Any]:
+    """collect's capital reduction factor step (worker.reduction_factors, #1347).
+
+    Runs after ``trading_halts`` is stored, over every stop.  Non-core: a
+    failure rolls back only this step (warning ``capital reduction factors
+    unavailable``); a stop resumed in the collect window without both official
+    prices is a warning too.
+    """
+
+    # worker.reduction_factors imports worker modules that import this one.
+    from worker.reduction_factors import resumed_warnings, sync_reduction_factors
+
+    try:
+        with db.begin_nested():
+            result = sync_reduction_factors(db, as_of=score_date)
+    except Exception as exc:
+        warnings.append(
+            f"capital reduction factors unavailable: {type(exc).__name__}: {exc}"
+        )
+        return {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+    warnings.extend(resumed_warnings(result, score_date))
+    # The full lists stay in the step's own run; collect keeps the counts.
+    return {
+        key: value
+        for key, value in result.items()
+        if key not in ("without_reference", "affected")
+    }
 
 
 def store_collect_index_bars(
@@ -5551,6 +5584,7 @@ def collect(
                 lambda digest: _raw_id_for_digest(raw_ids, digest),
                 batch.warnings,
             )
+            reduction_factors = store_reduction_factors(db, score_date, batch.warnings)
             index_daily_bars = store_collect_index_bars(
                 db,
                 list(getattr(batch, "index_daily_bars", []) or []),
@@ -5890,6 +5924,7 @@ def collect(
                 "emerging_issuers": emerging_issuers,
                 "monthly_revenues": monthly_revenues,
                 "trading_halts": trading_halts,
+                "capital_reduction_factors": reduction_factors,
                 "index_daily_bars": index_daily_bars,
                 "futures_daily_bars": futures_daily_bars,
                 "raw_payloads": raw_payload_count,
@@ -6036,6 +6071,7 @@ def collect(
                 "emerging_issuers": emerging_issuers,
                 "monthly_revenues": monthly_revenues,
                 "trading_halts": trading_halts,
+                "capital_reduction_factors": reduction_factors,
                 "index_daily_bars": index_daily_bars,
                 "futures_daily_bars": futures_daily_bars,
                 "event_coverage": event_coverage,

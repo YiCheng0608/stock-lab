@@ -663,10 +663,13 @@ class Run:
         if not meta.get("ready"):
             reason = self.env_reason(meta)
             if reason:
-                raise Environment(f"{shot.name}-{width} 未 ready，{reason}")
+                raise Environment(
+                    f"{shot.name}-{width} 未 ready，{reason}" + pending_note(meta)
+                )
             raise Undetermined(
                 f"{shot.name}-{width} 未 ready"
                 + (f"（{meta['error']}）" if meta.get("error") else "")
+                + pending_note(meta)
                 + (
                     f"，missingClicks {meta['missingClicks']}"
                     if meta.get("missingClicks")
@@ -862,6 +865,16 @@ def actions_shots(run: Run) -> list[Shot]:
     return shots
 
 
+def pending_note(meta: dict) -> str:
+    """The requests a not-ready width still waited for (screenshot.cjs pendingRequests, #1351)."""
+
+    pending = meta.get("pendingRequests") or []
+    shown = "、".join(
+        f"{p.get('method')} {p.get('url')}（{p.get('seconds')} 秒）" for p in pending
+    )
+    return f"，仍在等 {len(pending)} 個請求：{shown}" if pending else ""
+
+
 def usable(run: Run, shots: list[Shot]) -> str:
     """T1/N1/G1/S1/A1: every width ready, no failed /api/, console error or overflow.
 
@@ -878,7 +891,10 @@ def usable(run: Run, shots: list[Shot]) -> str:
             where = f"{shot.name}-{width}"
             env = run.env_reason(meta) is not None
             if not meta.get("ready"):
-                problem = f"{where} 未 ready {meta.get('error', '')}".strip()
+                problem = (
+                    f"{where} 未 ready {meta.get('error', '')}".strip()
+                    + pending_note(meta)
+                )
                 problems.append((problem, env))
             if meta.get("missingClicks"):
                 problems.append((f"{where} missingClicks {meta['missingClicks']}", env))
@@ -1495,7 +1511,10 @@ def t13(run: Run) -> str:
 def t17(run: Run) -> str:
     meta = run.shoot(TODAY)[390]
     if not meta.get("ready"):
-        raise Undetermined(f"{TODAY.name}-390 未 ready {meta.get('error', '')}".strip())
+        raise Undetermined(
+            f"{TODAY.name}-390 未 ready {meta.get('error', '')}".strip()
+            + pending_note(meta)
+        )
     payload = candidates(run)
     items = (
         [] if payload.get("status") == "not_computed" else payload.get("items") or []
@@ -1646,7 +1665,9 @@ def is_transparent(color: str | None, opacity: float | None = 1.0) -> bool:
 
 def graphics_of(meta: dict, name: str) -> tuple[dict, list[dict], list[dict]]:
     if not meta.get("ready"):
-        raise Undetermined(f"{name} 未 ready {meta.get('error', '')}".strip())
+        raise Undetermined(
+            f"{name} 未 ready {meta.get('error', '')}".strip() + pending_note(meta)
+        )
     graphics = meta.get("graphics")
     expect(isinstance(graphics, dict), f"{name} 沒有 graphics 量測")
     items = graphics.get("items") or []
@@ -1864,7 +1885,9 @@ def t20(run: Run) -> str:
         f"{where} 找不到第 1 列的開圖按鈕 `{CHART_TOGGLE}`",
     )
     if not meta.get("ready"):
-        raise Undetermined(f"{where} 未 ready {meta.get('error', '')}".strip())
+        raise Undetermined(
+            f"{where} 未 ready {meta.get('error', '')}".strip() + pending_note(meta)
+        )
     expect(not meta.get("overflow"), f"{where} 橫向捲動")
     expect(
         not meta.get("consoleErrors"),
@@ -1920,7 +1943,9 @@ def t21(run: Run) -> str:
         meta = run.shoot(shot)[width]
         where = f"{shot.name}-{width}"
         if not meta.get("ready"):
-            raise Undetermined(f"{where} 未 ready {meta.get('error', '')}".strip())
+            raise Undetermined(
+                f"{where} 未 ready {meta.get('error', '')}".strip() + pending_note(meta)
+            )
         details = meta.get("candidateDetails")
         if details is None:
             raise Undetermined(f"{where} 沒有 candidateDetails 量測")
@@ -2496,6 +2521,7 @@ def screen_list(run: Run, spec: ScreenList) -> tuple[str, int, int] | str:
     if not meta.get("ready"):
         raise Undetermined(
             f"{spec.shot.name}-390 未 ready {meta.get('error', '')}".strip()
+            + pending_note(meta)
         )
     measured = meta.get("candidateRows")
     expect(measured is not None, f"{spec.shot.name}-390 沒有 candidateRows 量測")
@@ -5407,7 +5433,9 @@ def a18(run: Run) -> str:
 Sampler = Callable[[Run], dict]
 MANUAL: dict[str, dict[str, Sampler]] = {page: {} for page in PAGES}
 NEWS_SAMPLE = 5
-NEWS_PAGES = 5  # pages of 100 news searched for D
+# Safety cap on the pages of 100 news paged back to D (#1351): /news has no publish-date filter, and a Monday
+# run already passes 500 domestic news (12-05..12-07) before Friday's.
+NEWS_MAX_PAGES = 40
 CANDIDATE_SAMPLE = 3
 
 
@@ -5439,7 +5467,7 @@ def news_sample(run: Run) -> dict:
     d = run.D()
     picked, cursor = [], ""
     # Newest first: page back until D's news are passed (a run days after D starts later).
-    for page in range(1, NEWS_PAGES + 1):
+    for page in range(1, NEWS_MAX_PAGES + 1):
         path = "news?category=domestic&limit=100" + (
             f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""
         )
@@ -5454,7 +5482,22 @@ def news_sample(run: Run) -> dict:
         older = any((taipei_day(item.get("published_at")) or d) < d for item in rows)
         if len(picked) >= NEWS_SAMPLE or older or not meta.get("has_more"):
             break
-        cursor = meta.get("next_cursor") or ""
+        following = meta.get("next_cursor") or ""
+        if not following or following == cursor:
+            raise Undetermined(
+                f"第 {page} 頁 has_more 為 true，next_cursor 卻是"
+                f"{'空的' if not following else '與本頁相同的 ' + following}，翻不到 D（{d}）；"
+                f"已取得 {len(picked)} 則（不足 {NEWS_SAMPLE} 則）"
+            )
+        cursor = following
+    else:
+        newest = [taipei_day(item.get("published_at")) for item in rows]
+        reached = min((day for day in newest if day), default="無發布日")
+        raise Undetermined(
+            f"往後翻到上限 {NEWS_MAX_PAGES} 頁（每頁 100 則）仍沒翻過 D（{d}）："
+            f"第 {NEWS_MAX_PAGES} 頁最舊的台北發布日 {reached}，已取得 {len(picked)} 則"
+            f"（不足 {NEWS_SAMPLE} 則）；樣本不完整"
+        )
     picked = picked[:NEWS_SAMPLE]
     items = []
     for item in picked:
@@ -5476,7 +5519,7 @@ def news_sample(run: Run) -> dict:
             }
         )
     return {
-        "rule": f"/news?category=domestic&limit=100（依 next_cursor 往後最多 {NEWS_PAGES} 頁）中台北發布日 = D（{d}）且有 AI 判讀的前 {NEWS_SAMPLE} 則，API 順序",
+        "rule": f"/news?category=domestic&limit=100（依 next_cursor 往後翻到 D 之前為止，最多 {NEWS_MAX_PAGES} 頁）中台北發布日 = D（{d}）且有 AI 判讀的前 {NEWS_SAMPLE} 則，API 順序",
         "items": items,
     }
 
