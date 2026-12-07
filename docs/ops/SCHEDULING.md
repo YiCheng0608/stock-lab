@@ -154,6 +154,7 @@ daily 在主流族群前 20 之後，另算一份「H2 名單」（`explore_rese
 - **選法**：當天母體依 `high_gap_240`（還原收盤 ÷ 最近 240 根日線的還原最高價 − 1）大者先，取 20 檔。
   - 同分依 `sha256("<日期>:<instrument_id>")` 排。
   - 缺值（不到 240 根、窗口內有最高價缺值）排在有值的後面，但不剔除。有值的不到 20 檔時，缺值的會補進名單，`high_gap_240` 存 null。
+  - **減資前後和前瞻監測可能不同**（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：產品名單的還原價含減資因子（`corporate_actions` 的 `capital_reduction`），`forward_watch` 的 picks 照研究原口徑不含（[evidence.md 還原](../spec/evidence.md)）。窗口內有減資的股票，兩邊的 `high_gap_240` 不同，名單可能不一樣。X4 的 EPS 換算同理。
 - **母體和 `mainstream_v1` 不同**，兩者沒有共用函式：
   - 停牌：H2 照研究，`is_suspended` 為真**或**「零量且開高低收相同」都算，T 那根停牌就不在母體。mainstream 只看 `is_suspended`。
   - 均量：兩者都是最近 20 根日線（含 T）平均 ≥ 1,000 張。H2 不足 20 根就不在母體，不另要求 241 根。
@@ -193,12 +194,19 @@ daily 在 H2 名單之後，另算一份「X4 名單」（頁面分頁名「盈�
 - **輸入**：
   - `revenue_yoy`：`announcement_date` ≤ T 的月營收中最新的月份（營收有值的列），該月營收 ÷ 去年同月 − 1；最新月份距 T 超過 80 個日曆日、或去年同月是空值或 ≤ 0 時缺值。
   - 單季 EPS：`announcement_date` ≤ T、EPS 有值的季報；EPS 是年度累計，單季是和前一季相減（Q1 就是累計數），前一季不在時缺值。最新一季是期末最晚的一季，距 T 超過 200 天、或沒有單季值時沒有最新一季；去年同季是一年前同一季的單季值。
-  - **減資的 EPS 換算**（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：最新一季的期末之後、T 以前（含 T）有減資（`corporate_actions` 的 `capital_reduction`）時，`eps_yield_raw` 用的單季 EPS 乘那些事件的 `eps_factor`，換成新股本的每股值（`values_json.quarter_eps_factor`，沒有事件是 1）。
+  - **減資的 EPS 換算**（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：`eps_yield_raw` 用的單季 EPS 換成 T 的股本。T 以前（含 T）有減資（`corporate_actions` 的 `capital_reduction`）時，單季 EPS 相減的兩份財報各自判斷，還是舊股本的那份乘該事件的 `eps_factor`（Q1 只有本季一份）。兩份的因子記在 `values_json.quarter_eps_factor`、`quarter_before_eps_factor`，沒有事件是 1 與空值。
+    - **彌補虧損**（因子列的 `reason_detail`）：沒有資源流出，等同反向分割。IAS 33 第 64 段：股數在期末之後、財報核准發布之前變動時，財報要用新股數表達。所以**公布日早於停止買賣日（`halt_start`）的財報是舊股本**，之後公布的已是新股本、因子 1。
+      - 例：5355 佳總彌補虧損，停止買賣 2026-10-29。114Q3 財報原本列 EPS −0.36。115Q3 財報在那之後才公布，同一期的比較數已改列 −0.77（＝ −0.36 × 2.1429），本季 0.05、累計 −0.33 也都是新股數（MOPS `t164sb04` 5355 114Q3、115Q3）。
+      - 邊界用 `halt_start`：減資基準日在它之前，停止買賣起股數就是新的。
+    - **其他原因**（退還股款、現金減資）：有資源流出，IAS 33 第 29 段只從生效日起調整加權股數。所以**期末早於恢復買賣日的財報是舊股本**，期末在那之後的照公布的數字。
+      - 生效日所在那一季的加權股數新舊混合，這裡不拆，照公布的數字。
+    - 原因不是「彌補虧損」的寫法（含兩種原因並列）都照「其他原因」。
+    - 產品名單換算、`forward_watch` 的 picks 不換算，減資前後兩者可能不同（[H2 名單](#h2-名單)「選法」）。
     - `eps_factor`：官方詳細資料有換股比例（TPEx「每壹仟股換發新股票」）時用股數比 1000 ÷ 新股數；沒有（TWSE 的列、正式 DB 的 `capital_reduction_terms` 是空表）時用價格因子 f＝恢復買賣參考價 ÷ 停止買賣前收盤。
     - 彌補虧損沒有退還現金，f 就是股數比。退還股款與現金減資的 f 含退還的現金，比股數比小，誤差約是「每股退還金額 ÷ 停止買賣前收盤」（4207 2026-11-09：f＝19.74 ÷ 19.25＝1.0255，股數比 1000 ÷ 950＝1.0526，差 0.5 ÷ 19.25＝2.6%）。
     - 和研究定義（`explore_research.eps_yield_raw`）的差別只在這一季：研究不換算。去年同季與 `eps_growth_yield` 不換算，和研究相同。
   - `eps_growth_yield`：（最新一季單季 EPS − 去年同季）÷ T 的收盤，只用正負。研究工具除的是還原收盤；公司行動的因子都 > 0，所以正負和除以未還原收盤相同，產品用未還原收盤（金樣有一筆除息確認）。
-- **存放**：通用的策略名單表（`app.strategy_lists`，同 [H2 名單](#h2-名單)的「存放」），`strategy` 是 `x4`，`definitions_sha256` 是 `600dc942…ebec63`（和 H2 同一版研究定義）。`values_json` 是 `eps_yield_raw`、`revenue_yoy`、`revenue_month`（該月 1 日）、`quarter_end`（最新一季的期末）、`quarter_eps`、`quarter_eps_year_before`、`quarter_eps_factor`（減資的 EPS 換算，#1347）。`universe_count` 是母體檔數，`item_count` 是名單檔數；同一天重算時整份換掉，算失敗時不寫入，T 不是交易日時算失敗。
+- **存放**：通用的策略名單表（`app.strategy_lists`，同 [H2 名單](#h2-名單)的「存放」），`strategy` 是 `x4`，`definitions_sha256` 是 `600dc942…ebec63`（和 H2 同一版研究定義）。`values_json` 是 `eps_yield_raw`、`revenue_yoy`、`revenue_month`（該月 1 日）、`quarter_end`（最新一季的期末）、`quarter_eps`、`quarter_eps_year_before`、`quarter_eps_factor` 與 `quarter_before_eps_factor`（減資的 EPS 換算，#1347）。`universe_count` 是母體檔數，`item_count` 是名單檔數；同一天重算時整份換掉，算失敗時不寫入，T 不是交易日時算失敗。
 - **誰寫**：daily 的 x4_list 步驟（`worker.x4_list.run_x4_list`），只算 daily 的目標日；catchup 補抓的日子沒有 X4 名單，要補時照下面的「重算」逐日跑。
 - **讀取**：`GET /api/strategy-lists/x4?date=`，沒給日期時取最新一份。
   - 回傳 `status`、`zero_reason`、`trading_date`、`version`、`definitions_sha256`、`list_size`（20）、`computed_at`、`universe_count`、`item_count` 與 `items`。

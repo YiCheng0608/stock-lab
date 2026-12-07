@@ -437,6 +437,84 @@ def test_the_factor_is_the_research_tools_capital_reduction():
     assert reduction_factor("TPEx", TPEX_5355) == F_5355
 
 
+def test_collect_s_step_keeps_the_counts_and_warns(db, stops):
+    """pipeline.store_reduction_factors on the 6108 resumption: the counts
+    without the long lists, the missing prices as a non-core warning."""
+
+    warnings: list[str] = []
+    result = pipeline.store_reduction_factors(db, date(2026, 12, 18), warnings)
+    assert result["status"] == "success" and result["inserted"] == 3
+    assert "affected" not in result and "without_reference" not in result
+    assert [item["symbol"] for item in result["resumed_without_reference"]] == ["6108"]
+    assert len(warnings) == 1 and warnings[0].startswith(
+        "capital reduction factors missing: TWSE 6108"
+    )
+    assert all(pipeline.NONCORE_WARNING_PATTERN.match(item) for item in warnings)
+
+
+def test_collect_s_step_failing_rolls_back_only_itself(db, stops, monkeypatch):
+    stocks, _halts = stops
+    db.add(_instrument(db, "TWSE", "2330"))  # the collect's own write before it
+    real = rf.sync_reduction_factors
+
+    def broken(session, **kwargs):
+        real(session, **kwargs)  # writes, then fails
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(rf, "sync_reduction_factors", broken)
+    warnings: list[str] = []
+    result = pipeline.store_reduction_factors(db, date(2026, 12, 7), warnings)
+    assert result == {"status": "failed", "error": "RuntimeError: boom"}
+    assert warnings == ["capital reduction factors unavailable: RuntimeError: boom"]
+    assert pipeline.NONCORE_WARNING_PATTERN.match(warnings[0])
+    assert _rows(db) == {}
+    assert db.scalar(select(Instrument).where(Instrument.symbol == "2330"))
+
+
+def test_the_cli_plans_and_with_apply_writes(tmp_path, monkeypatch, capsys):
+    from sqlalchemy.orm import sessionmaker
+
+    import app.db
+    from worker import cli
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'stock.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        _halt(
+            session,
+            _instrument(session, "TWSE", "1808"),
+            TWSE_1808,
+            date(2026, 11, 12),
+            RESUME_1808,
+            _raw(session),
+        )
+        session.commit()
+    monkeypatch.setattr(app.db, "SessionLocal", sessionmaker(bind=engine))
+
+    def run(*extra: str) -> dict:
+        monkeypatch.setattr(
+            "sys.argv",
+            ["worker.cli", "corporate-actions", "reductions", "--as-of", "2026-12-07",
+             *extra],
+        )  # fmt: skip
+        try:
+            cli.main()
+        except SystemExit as stopped:
+            assert stopped.code in (None, 0)
+        return json.loads(capsys.readouterr().out)
+
+    def written() -> int:
+        with Session(engine) as session:
+            return session.query(CorporateAction).count()
+
+    planned = run()
+    assert (planned["status"], planned["inserted"], written()) == ("dry_run", 1, 0)
+    applied = run("--apply")
+    assert (applied["inserted"], written()) == (1, 1)
+    assert run("--apply")["unchanged"] == 1
+    engine.dispose()
+
+
 def test_corporate_actions_rebuild_takes_the_run(db, stops, monkeypatch):
     calls = {}
     monkeypatch.setattr(
@@ -563,6 +641,30 @@ def test_the_llm_prices_are_on_the_list_date_basis(db, stock_1808):
     assert later["ret_20d"] == round(36.00 / 36.25 - 1, 4)
 
 
+def test_the_llm_240_bar_high_before_a_reduction_is_on_the_new_basis(db):
+    """5355: a high of 7.50 before the stop is 7.50 × f = 16.07 on the new
+    basis, above every high since the resumption (14.60); before #1347 the
+    raw 7.50 was below them and the gap came out 0 (a fake 240-bar high)."""
+
+    stock = _instrument(db, "TPEx", "5355")
+    raw = _raw(db)
+    before = weekdays_between(date(2026, 9, 1), date(2026, 10, 28))
+    after = weekdays_between(RESUME_5355, date(2026, 11, 27))
+    for k, day in enumerate(before):
+        _bar(db, stock, day, 6.79, high=7.50 if k == 10 else 6.85)
+    for day in after:
+        _bar(db, stock, day, 14.55, high=14.60)
+    _halt(db, stock, TPEX_5355, HALT_5355, RESUME_5355, raw)
+    db.commit()
+    day = after[-1]
+    old = premarket_input.price_of(db, stock.id, day)
+    assert old["high_240_gap"] == round(14.55 / 14.60 - 1, 4)
+    _factor_on(db)
+    new = premarket_input.price_of(db, stock.id, day)
+    assert new["high_240_gap"] == round(14.55 / (7.50 * F_5355) - 1, 4)
+    assert new["high_240_gap"] < old["high_240_gap"]
+
+
 def test_the_llm_prices_restore_a_dividend_too(db):
     stock = _instrument(db, "TWSE", "2330")
     days = weekdays_between(date(2026, 10, 1), date(2026, 11, 30))
@@ -635,15 +737,73 @@ def test_x4_puts_the_quarter_before_the_reduction_on_the_new_shares(db, stock_18
         return {m.instrument_id: m for m in x4_list.universe(db, day)}[stock_1808.id]
 
     old = member()
-    assert old.eps_factor == 1.0
+    assert old.eps_factors == (1.0, None) and old.eps_on_shares is None
     assert old.eps_yield_raw == pytest.approx(2.0 * 4 / 36.10)
     _factor_on(db)
     new = member()
-    assert new.eps_factor == pytest.approx(F_1808)
+    # 退還股款: both reports end before the resumption, on the old shares.
+    assert new.eps_factors == pytest.approx((F_1808, F_1808))
     assert new.eps_yield_raw == pytest.approx(2.0 * F_1808 * 4 / 36.10)
-    assert x4_list.values_of(new)["quarter_eps_factor"] == pytest.approx(F_1808)
+    values = x4_list.values_of(new)
+    assert values["quarter_eps_factor"] == pytest.approx(F_1808)
+    assert values["quarter_before_eps_factor"] == pytest.approx(F_1808)
     # The EPS of the year before and the growth filter are the research's.
     assert new.eps_growth_yield == old.eps_growth_yield
-    # A quarter ending after the reduction is on the new shares already.
-    later = x4_list.Quarter(date(2026, 12, 31), 1.0, None)
-    assert x4_list.eps_factor([(RESUME_1808, F_1808)], later) == 1.0
+
+
+# 5355's timing (#1352 review 必修 3): stopped 10-29, resumed 11-09; Q2
+# (cumulative 1.00) announced 08-10, Q3 (cumulative 3.00) announced 11-13.
+HALT_5355, RESUME_5355 = date(2026, 10, 29), date(2026, 11, 9)
+ROWS_5355 = [
+    (date(2026, 8, 10), date(2026, 6, 30), 1.0),
+    (date(2026, 11, 13), date(2026, 9, 30), 3.0),
+]
+
+
+def _on_shares(reason_detail: str, rows=ROWS_5355, day=date(2026, 11, 30)):
+    quarter = x4_list.latest_quarter(rows, day)
+    action = x4_list.ShareAction(
+        RESUME_5355, HALT_5355, reason_detail == "彌補虧損", F_5355
+    )
+    return x4_list.quarter_on_shares(rows, day, quarter, [action])
+
+
+def test_x4_a_loss_reduction_before_the_report_is_in_its_eps_already():
+    """IAS 33 第 64 段: Q3, announced after the 彌補虧損, is on the new shares
+    (factor 1); Q2, announced before it, is put on them (× f)."""
+
+    eps, factors = _on_shares("彌補虧損")
+    assert factors == pytest.approx((1.0, F_5355))
+    assert eps == pytest.approx(3.0 - 1.0 * F_5355)
+
+
+def test_x4_a_cash_refund_of_the_same_timing_is_multiplied():
+    """IAS 33 第 29 段: 退還股款 changes the shares from its date; both
+    periods end before it, so both reports are × f."""
+
+    eps, factors = _on_shares("退還股款")
+    assert factors == pytest.approx((F_5355, F_5355))
+    assert eps == pytest.approx((3.0 - 1.0) * F_5355)
+
+
+def test_x4_a_loss_reduction_after_both_reports_is_multiplied():
+    # Both reports announced before the stop: both on the old shares.
+    rows = [(date(2026, 8, 10), date(2026, 6, 30), 1.0),
+            (date(2026, 10, 20), date(2026, 9, 30), 3.0)]  # fmt: skip
+    eps, factors = _on_shares("彌補虧損", rows)
+    assert factors == pytest.approx((F_5355, F_5355))
+    assert eps == pytest.approx(2.0 * F_5355)
+
+
+def test_x4_a_quarter_ending_after_the_reduction_is_on_the_new_shares():
+    rows = [*ROWS_5355,
+            (date(2027, 3, 20), date(2026, 12, 31), 4.0)]  # fmt: skip
+    for reason in ("彌補虧損", "退還股款"):
+        eps, factors = _on_shares(reason, rows, date(2027, 3, 31))
+        assert factors[0] == 1.0
+    # Q4 less Q3: Q3's report is the new shares' for 彌補虧損, the old for
+    # 退還股款.
+    assert _on_shares("彌補虧損", rows, date(2027, 3, 31))[0] == pytest.approx(1.0)
+    assert _on_shares("退還股款", rows, date(2027, 3, 31))[0] == pytest.approx(
+        4.0 - 3.0 * F_5355
+    )

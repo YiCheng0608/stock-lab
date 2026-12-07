@@ -217,7 +217,7 @@ JSON schema 釘在 `premarket_reading.OUTPUT_SCHEMA`（雜湊 `SCHEMA_SHA256`）
 
 ## 限制
 
-- 價量的還原只到 DB 收錄的公司行動：面額變更還沒有官方資料（[#1346](https://github.com/YiCheng0608/stock-lab/issues/1346)），名單日前 240 根內有面額變更時，5／20 日報酬與 240 日高點距離仍會受影響；量不還原。
+- 價量的還原只到 DB 收錄的公司行動：面額變更的官方來源已有、還沒接成因子（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349) 收進 `trading_halts`，之後另開小單；[面額變更停止買賣](../DATA_SOURCES.md#面額變更停止買賣)），名單日前 240 根內有面額變更時，5／20 日報酬與 240 日高點距離仍會受影響；量不還原。
 - 只收有時間的新聞；只有日期的公告（`time_precision=date`）不在隔夜新聞裡。
 - 美股以截止點前抓到的為準：07:30 那次沒抓到 D 前一個美股交易日時，輸入是較舊的值並標 `stale`，不等 08:30。
 - **候選池早上那輪不受 08:15 截止**（#1041 決定 [7194510455](https://github.com/YiCheng0608/stock-lab/issues/1041#issuecomment-7194510455)）：`pool_phase=morning` 讀 08:20 preopen 算好的那一輪，它的成員與 `pool_sources` 的值（例如 `news_count`、`directions`）是到 preopen 檢查時點（08:2x）的資料，含 08:15 之後才收進、才判讀的新聞。不另外過濾也不重算：早上那輪一定在 08:15 之後才算好，嚴格照 08:15 切就永遠用不到它；差的只有幾分鐘，都在 09:00 開盤之前。輸入裡每檔自己的 `news` 與 `market_news` 仍照 08:15 截止。

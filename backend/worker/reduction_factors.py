@@ -67,7 +67,10 @@ ACTION_TYPE = "capital_reduction"
 # table and TWSE's price names but is not this action (#1347 決定 7477657507).
 HALT_REASON = "capital_reduction"
 SOURCE = "derived:trading_halts"
-# The details a row is compared by (a change of any rewrites the row).
+# The details a row is compared by (a change of any rewrites the row).  A
+# change of another trading_halts field alone (``last_trade_date``, a later
+# capture of the same prices) leaves the row, and its ``raw_payload_id`` and
+# ``data_as_of`` stay those of the capture that last changed one of these.
 _COMPARED = (
     "price_factor",
     "eps_factor",
@@ -308,7 +311,8 @@ def resumed_warnings(result: dict[str, Any], as_of: date) -> list[str]:
 def run_reduction_factors(
     *, as_of: date | None = None, apply: bool = False
 ) -> dict[str, Any]:
-    """``worker.cli reduction-factors``: plan, and with ``apply`` write and commit."""
+    """``worker.cli corporate-actions reductions``: plan, and with ``apply`` write
+    and commit."""
 
     from app.db import SessionLocal
 
