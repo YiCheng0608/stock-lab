@@ -24,7 +24,9 @@ from typing import Any
 INDICATOR_VERSION = "indicators/v1"
 # v2 (#394): an ex-rights event with official prices is restored by its
 # official reference price (現增、認股 included); see docs/spec/indicators.md.
-PRICE_BASIS = "as_of_date_raw_basis/v2"
+# v3 (#1347): the capital reduction stops too (``capital_reduction`` rows with
+# an explicit ``price_factor``, worker.reduction_factors).
+PRICE_BASIS = "as_of_date_raw_basis/v3"
 
 MA_WINDOWS = (5, 10, 20, 60, 120)
 MACD_FAST, MACD_SLOW, MACD_SIGNAL = 12, 26, 9

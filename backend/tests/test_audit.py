@@ -2122,3 +2122,29 @@ def test_evidence_lookup_accepts_the_openapi_institutional_file(fx):
     assert audit_series.evidence_lookup(audit_lib.connect(fx.path)) == {
         ("TPEx", T.isoformat()): raw.id
     }
+
+
+def test_v3_takes_a_reduction_by_its_price_factor_and_a_dividend_by_step_2():
+    """#1347: a capital_reduction row (1808, 31.00 → 36.25) is step 1; an
+    ex-rights row with official prices (3691 2026-10-27) is still step 2."""
+
+    assert audit_lib.PRICE_BASIS == "as_of_date_raw_basis/v3"
+    reduction = audit_lib.Action(
+        "2026-11-23",
+        None,
+        None,
+        None,
+        36.25,
+        {"price_factor": 36.25 / 31.0, "close_before_halt": 31.0},
+    )
+    assert audit_lib.action_factor(reduction, 31.0) == 36.25 / 31.0
+    details = {
+        "ClosePriceBeforeExRightsDiviend": "109.00",
+        "ExRightsDiviendQuote": "106.15",
+    }
+    dividend = audit_lib.Action("2026-10-27", 0.5, 0.0, None, 109.0, details)
+    assert audit_lib.action_factor(dividend, None) == pytest.approx(106.15 / 109.0)
+    # v1 has no step 2: the fields alone.
+    assert audit_lib.action_factor(
+        dividend, None, basis="as_of_date_raw_basis"
+    ) == pytest.approx(audit_lib.field_factor(dividend, 109.0))

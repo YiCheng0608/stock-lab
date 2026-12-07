@@ -29,7 +29,13 @@ no price levels and changes nothing of the today list or the other lists.
   before is the same quarter's own EPS a year earlier, or missing.
 - **eps_yield_raw** (``explore_research.eps_yield_raw``): the quarter's own EPS
   × 4 over T's unadjusted close (``market_bars.close``); missing without a
-  quarter or a close > 0.
+  quarter or a close > 0.  One difference from the research (#1347): a
+  capital reduction dated after the quarter's period end and on or before T
+  (``corporate_actions`` ``capital_reduction``, ``worker.reduction_factors``)
+  puts that quarter's EPS on the new shares, × its ``eps_factor`` (1000 ÷ the
+  new shares a thousand old ones get when the official terms give it, else the
+  price factor; ``quarter_eps_factor`` in ``values_json``).  The EPS of the
+  year before and so ``eps_growth_yield`` stay the research's.
 - **eps_growth_yield** (``feature_evidence.eps_growth_yield``): the quarter's
   EPS less the year before's, over T's close; missing without either EPS.
   The research divides by the adjusted close; every corporate-action factor
@@ -79,6 +85,7 @@ from .h2_list import (
 from .mainstream import _today_list
 from .market_change import adjacent_change
 from .models import (
+    CorporateAction,
     FundamentalSnapshot,
     Instrument,
     MarketBar,
@@ -139,6 +146,9 @@ class Member:
     close: float
     revenue: Revenue | None
     quarter: Quarter | None
+    # The quarter's EPS on T's shares: the capital reductions after its
+    # period end (#1347); 1 without one.
+    eps_factor: float = 1.0
 
     @property
     def revenue_yoy(self) -> float | None:
@@ -148,7 +158,7 @@ class Member:
     def eps_yield_raw(self) -> float | None:
         if self.quarter is None or not self.close > 0:
             return None
-        return self.quarter.eps * 4.0 / self.close
+        return self.quarter.eps * self.eps_factor * 4.0 / self.close
 
     @property
     def eps_growth_yield(self) -> float | None:
@@ -301,6 +311,48 @@ def _quarters(db: Session, ids: list[int], day: date) -> dict[int, list]:
     return out
 
 
+# The corporate actions that change the number of shares (#1347).
+SHARE_ACTION_TYPES = ("capital_reduction",)
+
+
+def _share_actions(db: Session, ids: list[int], day: date) -> dict[int, list]:
+    """(action date, the EPS factor) of each stock's share actions up to ``day``."""
+
+    out: dict[int, list] = {instrument_id: [] for instrument_id in ids}
+    if not ids:
+        return out
+    rows = db.execute(
+        select(
+            CorporateAction.instrument_id,
+            CorporateAction.action_date,
+            CorporateAction.details_json,
+        )
+        .where(
+            CorporateAction.instrument_id.in_(ids),
+            CorporateAction.action_type.in_(SHARE_ACTION_TYPES),
+            CorporateAction.action_date <= day,
+        )
+        .order_by(CorporateAction.action_date, CorporateAction.id)
+    )
+    for instrument_id, action_date, details in rows:
+        details = details or {}
+        factor = details.get("eps_factor", details.get("price_factor"))
+        if isinstance(factor, int | float) and math.isfinite(factor) and factor > 0:
+            out[instrument_id].append((action_date, float(factor)))
+    return out
+
+
+def eps_factor(actions: list, quarter: Quarter | None) -> float:
+    """The product of the factors of ACTIONS dated after the quarter's end."""
+
+    factor = 1.0
+    if quarter is not None:
+        for action_date, own in actions:
+            if action_date > quarter.period_end:
+                factor *= own
+    return factor
+
+
 def universe(db: Session, day: date) -> list[Member]:
     """T's universe with each member's inputs (module docstring)."""
 
@@ -327,15 +379,20 @@ def universe(db: Session, day: date) -> list[Member]:
         closes[instrument_id] = bars[-1].close or 0.0
     ids = sorted(closes)
     revenues, quarters = _revenues(db, ids, day), _quarters(db, ids, day)
-    return [
-        Member(
-            instrument_id,
-            closes[instrument_id],
-            latest_revenue(revenues[instrument_id], day),
-            latest_quarter(quarters[instrument_id], day),
+    shares = _share_actions(db, ids, day)
+    members = []
+    for instrument_id in ids:
+        quarter = latest_quarter(quarters[instrument_id], day)
+        members.append(
+            Member(
+                instrument_id,
+                closes[instrument_id],
+                latest_revenue(revenues[instrument_id], day),
+                quarter,
+                eps_factor(shares[instrument_id], quarter),
+            )
         )
-        for instrument_id in ids
-    ]
+    return members
 
 
 # --- writing --------------------------------------------------------------
@@ -350,6 +407,7 @@ def values_of(member: Member) -> dict[str, Any]:
         "quarter_end": quarter.period_end.isoformat() if quarter else None,
         "quarter_eps": quarter.eps if quarter else None,
         "quarter_eps_year_before": quarter.year_before if quarter else None,
+        "quarter_eps_factor": member.eps_factor,
     }
 
 

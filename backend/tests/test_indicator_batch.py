@@ -651,7 +651,7 @@ def test_rows_of_an_older_price_basis_are_replaced_and_not_served(db, client):
     assert (
         body["indicators"]["price_basis"]
         == ind.PRICE_BASIS
-        == "as_of_date_raw_basis/v2"
+        == "as_of_date_raw_basis/v3"
     )
     assert all(
         item["reasons"] == {name: "not_computed" for name in ind.FIELDS}
