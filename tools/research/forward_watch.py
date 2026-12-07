@@ -636,6 +636,117 @@ COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
 REFERENCE = "reference"
 
 
+# --- #1343: held through a capital reduction stop (listed only) ---------------------
+# The frozen rows' panels are not adjusted for the capital reduction stops
+# (#1340 決定 7472424423): each position whose holding (the buy session to the
+# sale, the segment's cutoff when unsold) contains a ``trading_halts`` row's
+# halt_start is listed with the jump the stop puts in its prices.  Not in the
+# verdict, not in any hash, not in summary.md／tables.json (their golden
+# digests): ``listed/reductions.md``／``.json`` beside them.
+LISTED_DIR = "listed"
+REDUCTION_NOTE = (
+    "持有中碰上減資停止買賣（#1343，只列出、不進判定、不進雜湊）：持有期間（買進那天到賣出那天，期末未賣的到 cutoff）"
+    "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內）的筆數；"
+    "假報酬＝官方恢復買賣參考價 ÷ 停止買賣前收盤 − 1（`portfolio_research.reduction_prices`），"
+    "前瞻的價格沒有還原這段跳動，所以那一筆的報酬多了這麼多；讀不到參考價的只計數。只列名單的部位，不列母體"
+)
+
+
+def held_reductions(
+    db: Path, panel: Any, positions: list[pr.Position], last: int
+) -> dict[str, Any]:
+    """The positions held through a stop and the fake returns (``REDUCTION_NOTE``)."""
+
+    con = lib.connect_read_only(db)
+    try:
+        stops: dict[int, list[pr.Reduction]] = {}
+        for row in pr.load_reductions(con):
+            if row.instrument_id is not None:
+                stops.setdefault(row.instrument_id, []).append(row)
+    finally:
+        con.close()
+    sessions = panel.sessions
+    rows: list[dict[str, Any]] = []
+    hit = 0
+    for p in positions:
+        begin = sessions[p.bought]
+        end = sessions[p.sold if p.sold is not None else last]
+        met = [s for s in stops.get(p.instrument_id, ()) if begin <= s.halt_start <= end]
+        hit += bool(met)
+        exchange, symbol, _ = panel.symbols.get(p.instrument_id, ("", "", ""))
+        for stop in met:
+            rows.append(
+                {
+                    "account": p.account,
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "bought": begin.isoformat(),
+                    "sold": sessions[p.sold].isoformat() if p.sold is not None else "",
+                    "how": p.how,
+                    "halt_start": stop.halt_start.isoformat(),
+                    "resume_date": stop.resume.isoformat(),
+                    "reason_detail": stop.reason_detail,
+                    "fake": stop.fake,
+                }
+            )
+    fakes = [row["fake"] for row in rows if row["fake"] is not None]
+    return {
+        "positions": len(positions),
+        "held": hit,
+        "count": len(rows),
+        "priced": len(fakes),
+        "fake_sum": sum(fakes),
+        "rows": rows,
+    }
+
+
+def reduction_lines(name: str, listing: dict[str, Any]) -> list[str]:
+    lines = [
+        f"### {name}",
+        "",
+        f"買進 {listing['positions']:,} 筆，持有中碰上減資停止買賣 {listing['held']:,} 筆"
+        f"（{listing['count']:,} 次，讀得到參考價 {listing['priced']:,} 次，"
+        f"假報酬合計 {_pct(listing['fake_sum'], 1)}）。",
+    ]
+    if listing["rows"]:
+        lines += [
+            "",
+            "| 子帳戶 | 代號 | 買進 | 賣出 | `halt_start` | `resume_date` | 減資原因 | 假報酬 |",
+            "| ---: | --- | --- | --- | --- | --- | --- | ---: |",
+            *(
+                f"| {r['account']} | {r['exchange']} {r['symbol']} | {r['bought']} "
+                f"| {r['sold'] or '期末未賣'} | {r['halt_start']} | {r['resume_date']} "
+                f"| {r['reason_detail'] or '—'} | {_pct(r['fake'], 1)} |"
+                for r in listing["rows"]
+            ),
+        ]
+    return lines
+
+
+def write_reductions(out: Path, listings: dict[str, dict[str, Any]]) -> None:
+    """``listed/reductions.json``／``.md``: one listing per row (a
+    combination: one per component)."""
+
+    folder = out / LISTED_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "reductions.json").write_text(
+        json.dumps(listings, ensure_ascii=False, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+    lines = ["# 持有中碰上減資停止買賣", "", REDUCTION_NOTE, ""]
+    for name, listing in listings.items():
+        lines += [*reduction_lines(name, listing), ""]
+    (folder / "reductions.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def _last_index(run: dict[str, Any]) -> int:
+    sessions = run["panel"].sessions
+    cutoff = run.get("cutoff")
+    if cutoff is None:
+        return len(sessions) - 1
+    return sessions.index(date.fromisoformat(cutoff))
+
+
 # --- the combinations (#1316) ------------------------------------------------------
 
 
@@ -796,11 +907,15 @@ def run_combo(
     keys = list(spec["components"])
     weights = {key: 1.0 / len(keys) for key in keys}
     components: dict[str, dict[str, Any]] = {}
+    listings: dict[str, dict[str, Any]] = {}
     panel, last = None, None
     for key in keys:
         own = WATCHES[key]
         run = ENGINES[own["source"]](db, own, own["since"], cutoff, out)
         components[key] = component_series(run)
+        listings[key] = held_reductions(
+            db, run["panel"], run["positions"], _last_index(run)
+        )
         if panel is None:
             panel, last = run["panel"], run["cutoff"]
         del run
@@ -881,6 +996,7 @@ def run_combo(
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
     write_combo_outputs(out, result, dates, combined, panel)
+    write_reductions(out, listings)
     return {
         "out": str(out.resolve()),
         "watch": name,
@@ -1164,6 +1280,10 @@ def run_watch(
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
     write_outputs(out, result, run)
+    write_reductions(
+        out,
+        {code: held_reductions(db, run["panel"], run["positions"], _last_index(run))},
+    )
     return {
         "out": str(out.resolve()),
         "watch": name,

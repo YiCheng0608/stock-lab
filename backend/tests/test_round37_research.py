@@ -676,12 +676,16 @@ def test_held_through_a_stop_ax1_and_the_population(monkeypatch):
         "priced": 20,
         "p50": 1.0,
         "max": 1.0,
+        "left_priced": 0,  # no series in this panel: nothing read as left
+        "left_nonzero": 0,
     }
     assert ax1["years"]["2018"][CASH] == {
         "count": 19,
         "priced": 0,
         "p50": None,
         "max": None,
+        "left_priced": 0,
+        "left_nonzero": 0,
     }
     # no series in the panel: nothing read as left, the official jump beside
     assert ax1["daily_unadjusted"] == pytest.approx(20 * 1.0 / (20 * 10) / days)
@@ -785,7 +789,9 @@ def test_what_a_stop_leaves_in_the_panel():
 def test_held_through_a_stop_lists_what_is_left(monkeypatch):
     """#1343: AX1 held through an adjusted stop (+100% official, 0 left) and
     an unadjusted one (+50% left): the daily impact is the one left, the
-    unadjusted one beside it; the rows left are listed with their reason."""
+    unadjusted one beside it; the rows left are listed with their reason.
+    Signal dates T .. T+29; both stopped T+20 .. T+24, so each is held
+    through its stop when bought on T+1 .. T+19: 19 positions each."""
 
     first = halt(10, 1, T + 25, start=SESSIONS[T + 20], shares=500.0, detail=LOSS)
     second = halt(11, 2, T + 25, start=SESSIONS[T + 20], detail=CASH)
@@ -808,12 +814,15 @@ def test_held_through_a_stop_lists_what_is_left(monkeypatch):
     monkeypatch.setattr(tool, "code_reuse_ranges", lambda: {})
     ctx = ctx_of(rows, quote=quote)
     ctx.panel.series = series
-    planned = tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], T + 1, T + 1)
+    planned = tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], T + 1, T + 30)
     held = planned.planned_halts
     ax1 = held["AX1"]
-    assert ax1["count"] == 2 and ax1["left_priced"] == 2 and ax1["left_nonzero"] == 1
-    assert ax1["daily"] == pytest.approx(0.5 / (20 * 10))
-    assert ax1["daily_unadjusted"] == pytest.approx((1.0 + 0.5) / (20 * 10))
+    days = planned.signal_days
+    assert days == 30
+    assert (ax1["count"], ax1["left_priced"], ax1["left_nonzero"]) == (38, 38, 19)
+    assert ax1["daily"] == pytest.approx(19 * 0.5 / (20 * 10) / days)
+    assert ax1["daily_unadjusted"] == pytest.approx(19 * (1.0 + 0.5) / (20 * 10) / days)
+    assert ax1["left_max"] == pytest.approx(0.5)
     (left,) = held["left"]
     assert (left["halt_id"], left["why"]) == (11, "no_factor")
     assert left["left"] == pytest.approx(0.5) and left["fake"] == pytest.approx(0.5)
@@ -1114,7 +1123,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert [
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
-    ] == [("AX1", "round37_research", 37, "exploration", 1)]
+    ] == [("AX1", "round37_research", 37, "exploration", 2)]
     for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
         assert (out / "AX1" / file).is_file(), file
     summary = (out / "AX1" / "summary.md").read_text(encoding="utf-8")

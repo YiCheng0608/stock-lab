@@ -376,9 +376,10 @@ def test_forward_watch_lists_the_positions_held_through_a_stop(copy_db, tmp_path
     assert first["fake"] == pytest.approx(8.5 / 3.4 - 1)
     unsold = next(row for row in listing["rows"] if row["symbol"] == "6108")
     assert unsold["fake"] is None and unsold["sold"] == ""
-    fw.write_reductions(tmp_path, {"X4": listing})
-    assert sorted(p.name for p in tmp_path.iterdir()) == [fw.LISTED_DIR]
-    md = (tmp_path / fw.LISTED_DIR / "reductions.md").read_text(encoding="utf-8")
+    out = tmp_path / "out"
+    fw.write_reductions(out, {"X4": listing})
+    assert sorted(p.name for p in out.iterdir()) == [fw.LISTED_DIR]
+    md = (out / fw.LISTED_DIR / "reductions.md").read_text(encoding="utf-8")
     assert "持有中碰上減資停止買賣 3 筆" in md and "期末未賣" in md
-    saved = json.loads((tmp_path / fw.LISTED_DIR / "reductions.json").read_text("utf-8"))
+    saved = json.loads((out / fw.LISTED_DIR / "reductions.json").read_text("utf-8"))
     assert saved["X4"]["count"] == 4

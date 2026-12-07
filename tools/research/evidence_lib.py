@@ -181,13 +181,27 @@ def load_panel(db: Path, start: date, raw_dir: Path, end: date | None = None) ->
     return Panel(sessions, series, dict(listed), index_close, symbols)
 
 
-def _series(instrument_id: int, instrument, factor_of, session_index) -> Series:
+def _series(
+    instrument_id: int,
+    instrument,
+    factor_of,
+    session_index,
+    stops: list[tuple[date, float]] | None = None,
+) -> Series:
+    """The instrument's bars on its latest basis.  ``stops`` (#1343,
+    ``portfolio_research.load_market(capital_reduction=True)``) are more
+    (day, factor) actions, each on the bars before its day as a corporate
+    action's; on one day the corporate actions come first.  Without them the
+    walk is the one before #1343."""
+
     out = Series(instrument_id)
     actions = sorted(instrument.actions, key=lambda action: action.action_date)
     own = [
         (action.action_date, factor_of([action], None, instrument))
         for action in actions
     ]
+    if stops:
+        own = sorted([*own, *stops], key=lambda pair: pair[0])
     # Walk the bars from the last one back; ``factor`` is the product of the
     # factors of every action after the bar's day.
     factors = [1.0] * len(instrument.bars)
