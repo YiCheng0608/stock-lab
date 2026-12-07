@@ -1,0 +1,2 @@
+"width":1280,"ready":true
+"width":390,"ready":true

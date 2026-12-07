@@ -1,0 +1,114 @@
+{
+  "rule": "candidates.json 依名次前 3 檔",
+  "trading_date": "2026-12-04",
+  "items": [
+    {
+      "rank": 1,
+      "instrument": {
+        "id": 835,
+        "exchange": "TWSE",
+        "symbol": "6416",
+        "name": "瑞祺電通",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 134.0,
+        "entry_zone": {
+          "low": 134.0,
+          "high": 134.0
+        },
+        "invalid_price": 126.36,
+        "target_1": 146.22,
+        "target_2": 156.91,
+        "risk_reward": 1.5995,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-07"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "以突破 20 日高點（量比 3.8）為主，並有三大法人 5 日淨買超；族群 97、籌碼 91、新聞情緒 93 分數較高，通信網路產業熱度第 2。",
+        "levels": "規則的進場區為單一價 134.0，條件失效的停損 126.36，第一目標 146.22、第二目標 156.91；第一目標 RR 約 1.6。最早執行日為 2026-12-07。",
+        "risks": "技術分項僅 50 分；新聞情緒來自 AI 方向判讀，屬推論，且只有 1 則偏多新聞支撐。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-04T13:46:56.104148+00:00",
+        "input_hash": "b15f8c279d6434ef744b56cc6b80db9ad87c2c3ed70e9e616044daf4a6f800a6"
+      }
+    },
+    {
+      "rank": 2,
+      "instrument": {
+        "id": 191,
+        "exchange": "TWSE",
+        "symbol": "1802",
+        "name": "台玻",
+        "instrument_type": "stock"
+      },
+      "strategy": "pullback_v4",
+      "levels": {
+        "entry_type": "pullback",
+        "entry": 66.42,
+        "entry_zone": {
+          "low": 63.55,
+          "high": 69.3
+        },
+        "invalid_price": 60.45,
+        "target_1": 75.4,
+        "target_2": 83.45,
+        "risk_reward": 1.5042,
+        "risk_reward_basis": "entry_zone_midpoint",
+        "earliest_execution_date": "2026-12-07"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "回測 20 日均線（距均線 0.3%），且外資與投信 5 日淨買超；新聞情緒 97、族群 88 分數較高，玻璃陶瓷產業熱度第 5。",
+        "levels": "規則的進場區 63.55～69.3，條件失效的停損 60.45，與進場區下緣相距約 3.1；第一目標 75.4、第二目標 83.45，第一目標 RR 約 1.5。",
+        "risks": "技術分項僅 50 分，回測時量比 0.8；2 則偏多新聞為 AI 方向判讀，屬推論，且內容相近。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-04T13:46:56.104148+00:00",
+        "input_hash": "b78ccbbbd3a1bff6608b8285dc6367edfd4be2dfbe9755642882e7d802cfea2d"
+      }
+    },
+    {
+      "rank": 3,
+      "instrument": {
+        "id": 2150,
+        "exchange": "TPEx",
+        "symbol": "7767",
+        "name": "仁大資訊",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 74.8,
+        "entry_zone": {
+          "low": 74.8,
+          "high": 74.8
+        },
+        "invalid_price": 68.96,
+        "target_1": 84.14,
+        "target_2": 92.31,
+        "risk_reward": 1.5993,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-07"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "突破 20 日高點（量比 1.6），三大法人 5 日與 20 日皆淨買超；資訊服務產業熱度第 1，族群分項 100 分。",
+        "levels": "規則的進場區為單一價 74.8，條件失效的停損 68.96，第一目標 84.14、第二目標 92.31；第一目標 RR 約 1.6。最早執行日為 2026-12-07。",
+        "risks": "新聞情緒僅 46 分，唯一一則新聞是注意交易資訊公告，方向為 unknown；5 日買超僅約 20 日均量的 0.36 倍，技術分項 50 分。",
+        "model": "claude-sonnet-5-5",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-04T13:46:56.104148+00:00",
+        "input_hash": "cb0dcceea1a018470e379b97dd6b4a56abfc86067a9e1ff21cf377cb488323a8"
+      }
+    }
+  ]
+}

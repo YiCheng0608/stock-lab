@@ -1,0 +1,759 @@
+{
+  "status": "done",
+  "kind": "hold",
+  "title": "AI 持有名單",
+  "mark": "AI 推論，未經驗證",
+  "note": null,
+  "today": "2026-12-07",
+  "session_date": "2026-12-07",
+  "list_date": "2026-12-04",
+  "is_today": true,
+  "prompt_version": "ai_hold_v1",
+  "llm_model": "claude-sonnet-5-5",
+  "model_alias": "sonnet",
+  "pool_phase": "morning",
+  "cutoff_at": "2026-12-07T00:15:00+00:00",
+  "finished_at": "2026-12-07T00:22:05.022565+00:00",
+  "failure": null,
+  "missing_text": null,
+  "horizon_end": null,
+  "horizon_text": null,
+  "market": {
+    "stance": "bearish",
+    "stance_text": "偏空",
+    "confidence": "medium",
+    "confidence_text": "把握中",
+    "basis": [
+      "us",
+      "taiex",
+      "news",
+      "tx_night"
+    ],
+    "basis_text": "美股＞加權指數＞隔夜消息＞台指期夜盤",
+    "reasons": [
+      {
+        "text": "根據美股四大指數全數收黑，費半單日 -6.4%，推論台股電子權值開盤承壓。",
+        "refs": [
+          {
+            "ref": "us:SOX",
+            "kind": "us",
+            "label": "美股 費半"
+          },
+          {
+            "ref": "us:SPX",
+            "kind": "us",
+            "label": "美股 S&P 500"
+          },
+          {
+            "ref": "us:IXIC",
+            "kind": "us",
+            "label": "美股 NASDAQ"
+          }
+        ]
+      },
+      {
+        "text": "根據加權指數上週五重挫 2.57% 收 40963，且夜盤收 40698、低於加權收盤，推論開盤有回測 4 萬點的壓力。",
+        "refs": [
+          {
+            "ref": "taiex",
+            "kind": "taiex",
+            "label": "加權指數"
+          },
+          {
+            "ref": "tx:night",
+            "kind": "tx",
+            "label": "台指期夜盤"
+          },
+          {
+            "ref": "news:43325",
+            "kind": "news",
+            "news_id": 43325,
+            "label": "台指期回防40,000大關"
+          }
+        ]
+      },
+      {
+        "text": "根據消息，輝達延後申報季報、重查台灣出貨，加上聯準會 12/10 前後升息預期升溫，推論風險偏好偏弱；供應鏈否認暫停出貨，司法部長表態略緩和。",
+        "refs": [
+          {
+            "ref": "news:43329",
+            "kind": "news",
+            "news_id": 43329,
+            "label": "美國半導體利空不斷，台股考驗低檔支撐"
+          },
+          {
+            "ref": "news:43307",
+            "kind": "news",
+            "news_id": 43307,
+            "label": "空襲警報未解 台股恐回測4萬點"
+          },
+          {
+            "ref": "news:43308",
+            "kind": "news",
+            "news_id": 43308,
+            "label": "No evidence Huang, Nvidia committed a crime but investigation continues, Attorney General Todd Blanc"
+          }
+        ]
+      },
+      {
+        "text": "日盤期貨資料為 12/03 已過期，大盤判讀較偏重美股與夜盤，信心僅中等。",
+        "refs": [
+          {
+            "ref": "tx:day",
+            "kind": "tx",
+            "label": "台指期日盤"
+          }
+        ]
+      }
+    ]
+  },
+  "sectors": [
+    {
+      "group_id": "official-industry-1858340d045a575f",
+      "name": "半導體",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "根據費半重挫與輝達風波，推論短線承壓；但高盛仍看好台積電、世芯等，大摩指亞馬遜 ASIC 需求強，推論分化。",
+          "refs": [
+            {
+              "ref": "us:SOX",
+              "kind": "us",
+              "label": "美股 費半"
+            },
+            {
+              "ref": "news:43314",
+              "kind": "news",
+              "news_id": 43314,
+              "label": "台股40K保衛戰開打！輝達利空未散 高盛送暖喊買台積電、世芯等7大台廠"
+            },
+            {
+              "ref": "news:43319",
+              "kind": "news",
+              "news_id": 43319,
+              "label": "亞馬遜自研AI晶片需求強 除了台積電、世芯 日月光也在受惠名單上"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-asic-ip",
+      "name": "ASIC／矽智財",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據中央社，法人估輝達事件對伺服器組裝影響較直接、ASIC 供應鏈相對無礙，推論 ASIC 題材相對抗跌。",
+          "refs": [
+            {
+              "ref": "news:43254",
+              "kind": "news",
+              "news_id": 43254,
+              "label": "輝達重查出貨震動供應鏈　法人估影響伺服器組裝、ASIC無礙"
+            },
+            {
+              "ref": "news:43319",
+              "kind": "news",
+              "news_id": 43319,
+              "label": "亞馬遜自研AI晶片需求強 除了台積電、世芯 日月光也在受惠名單上"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-silicon-photonics",
+      "name": "矽光子／光通訊",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "根據蘋果招募矽光子人才及輝達 CPO 進展報導，推論光通訊題材有消息支撐。",
+          "refs": [
+            {
+              "ref": "news:43296",
+              "kind": "news",
+              "news_id": 43296,
+              "label": "蘋果攻光通訊有望帶動CPO快速崛起 鴻海將成大贏家"
+            },
+            {
+              "ref": "news:43219",
+              "kind": "news",
+              "news_id": 43219,
+              "label": "輝達GTC揭CPO實戰成果！萬顆GPU實測降溫15度　鴻海、波若威、日月光等4台廠分工曝光"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "picks": [
+    {
+      "pick_id": 24,
+      "rank": 1,
+      "symbol": "3661",
+      "exchange": "TWSE",
+      "name": "世芯-KY",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "fundamental_growth",
+      "setup_text": "營收獲利成長",
+      "basis": [
+        "fundamental",
+        "sector",
+        "news"
+      ],
+      "basis_text": "基本面＞族群＞消息",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "營收獲利成長 · 基本面＞族群＞消息 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 4105.0,
+          "high": 4220.0
+        },
+        "stop": 3800.0,
+        "target_1": 4570.0,
+        "target_2": 5305.0,
+        "risk_reward": 1.12,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-09"
+      },
+      "levels_text": null,
+      "risk_reward": 1.12,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-09",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若開盤隨大盤回檔、價格回到 5 日線至昨收之間且量縮止穩，再觀察。",
+      "exit_conditions": [
+        {
+          "text": "若法人 20 日累積轉為賣超，或月營收年增大幅下滑，重新評估。",
+          "refs": [
+            {
+              "ref": "stock:3661:chips_20d",
+              "kind": "stock",
+              "label": "3661"
+            },
+            {
+              "ref": "stock:3661:revenue",
+              "kind": "stock",
+              "label": "3661"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據月營收年增 515.81%、Q3 EPS 38.37 對去年同期 16.4，推論獲利動能強。",
+          "refs": [
+            {
+              "ref": "stock:3661:revenue",
+              "kind": "stock",
+              "label": "3661"
+            },
+            {
+              "ref": "stock:3661:fundamental",
+              "kind": "stock",
+              "label": "3661"
+            }
+          ]
+        },
+        {
+          "text": "根據 ASIC 題材熱度排名第 4，且高盛看好、法人認為 ASIC 供應鏈受輝達事件影響較小，推論題材相對有撐。",
+          "refs": [
+            {
+              "ref": "stock:3661:theme_heat",
+              "kind": "stock",
+              "label": "3661"
+            },
+            {
+              "ref": "news:43314",
+              "kind": "news",
+              "news_id": 43314,
+              "label": "台股40K保衛戰開打！輝達利空未散 高盛送暖喊買台積電、世芯等7大台廠"
+            },
+            {
+              "ref": "news:43254",
+              "kind": "news",
+              "news_id": 43254,
+              "label": "輝達重查出貨震動供應鏈　法人估影響伺服器組裝、ASIC無礙"
+            }
+          ]
+        },
+        {
+          "text": "20 日法人累積為買超，ret_20d 為 49%，推論短線已漲多，波動大，宜待回檔。",
+          "refs": [
+            {
+              "ref": "stock:3661:chips_20d",
+              "kind": "stock",
+              "label": "3661"
+            },
+            {
+              "ref": "stock:3661:ret_20d",
+              "kind": "stock",
+              "label": "3661"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 4,105.00＝5 日均線",
+        "進場上緣 4,220.00＝名單日收盤",
+        "停損 3,800.00＝跌停",
+        "目標一 4,570.00＝20 日高點（12/04）",
+        "目標二 5,305.00＝20 日高點（12/04） ＋2 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "also_in": null
+    },
+    {
+      "pick_id": 25,
+      "rank": 2,
+      "symbol": "2383",
+      "exchange": "TWSE",
+      "name": "台光電",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "fundamental_growth",
+      "setup_text": "營收獲利成長",
+      "basis": [
+        "fundamental",
+        "sector",
+        "chips"
+      ],
+      "basis_text": "基本面＞族群＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "營收獲利成長 · 基本面＞族群＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 4270.0,
+          "high": 4470.0
+        },
+        "stop": 4025.0,
+        "target_1": 4815.0,
+        "target_2": 5560.0,
+        "risk_reward": 1.29,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-09"
+      },
+      "levels_text": null,
+      "risk_reward": 1.29,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-09",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若回檔至 5 日線附近且跌幅收斂，觀察是否守住。",
+      "exit_conditions": [
+        {
+          "text": "若月營收年增明顯收斂，或外資賣壓擴大，重新評估。",
+          "refs": [
+            {
+              "ref": "stock:2383:revenue",
+              "kind": "stock",
+              "label": "2383"
+            },
+            {
+              "ref": "stock:2383:chips",
+              "kind": "stock",
+              "label": "2383 籌碼"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據 11 月營收年增 226.13%、Q3 EPS 40.46 對去年同期 11.2，推論基本面強勁。",
+          "refs": [
+            {
+              "ref": "stock:2383:revenue",
+              "kind": "stock",
+              "label": "2383"
+            },
+            {
+              "ref": "stock:2383:fundamental",
+              "kind": "stock",
+              "label": "2383"
+            }
+          ]
+        },
+        {
+          "text": "根據銅箔／基板題材排名第 5、主流族群名次 13，推論題材仍受關注。",
+          "refs": [
+            {
+              "ref": "stock:2383:theme_heat",
+              "kind": "stock",
+              "label": "2383"
+            },
+            {
+              "ref": "stock:2383:ranks.mainstream",
+              "kind": "stock",
+              "label": "2383"
+            }
+          ]
+        },
+        {
+          "text": "根據 5 日投信買超、外資賣超，20 日法人合計小幅賣超，推論籌碼分歧。",
+          "refs": [
+            {
+              "ref": "stock:2383:chips",
+              "kind": "stock",
+              "label": "2383 籌碼"
+            },
+            {
+              "ref": "stock:2383:chips_20d",
+              "kind": "stock",
+              "label": "2383"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 4,270.00＝5 日均線",
+        "進場上緣 4,470.00＝名單日收盤",
+        "停損 4,025.00＝跌停",
+        "目標一 4,815.00＝20 日高點（12/04）",
+        "目標二 5,560.00＝20 日高點（12/04） ＋2 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "also_in": null
+    },
+    {
+      "pick_id": 26,
+      "rank": 3,
+      "symbol": "2603",
+      "exchange": "TWSE",
+      "name": "長榮",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "trend_follow",
+      "setup_text": "趨勢延續",
+      "basis": [
+        "fundamental",
+        "technical",
+        "chips"
+      ],
+      "basis_text": "基本面＞技術面＞籌碼",
+      "confidence": "medium",
+      "confidence_text": "把握中",
+      "method_text": "趨勢延續 · 基本面＞技術面＞籌碼 · 把握中",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 260.0,
+          "high": 266.5
+        },
+        "stop": 249.5,
+        "target_1": 280.0,
+        "target_2": 297.0,
+        "risk_reward": 1.22,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-09"
+      },
+      "levels_text": null,
+      "risk_reward": 1.22,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-09",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若回到 5 日線至昨收之間，觀察量能與外資是否續買。",
+      "exit_conditions": [
+        {
+          "text": "若 20 日外資累積轉為賣超，或月營收年增大幅下滑，重新評估。",
+          "refs": [
+            {
+              "ref": "stock:2603:chips_20d",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:revenue",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據月營收年增 96.13%、Q3 EPS 21.53 對去年同期 10.04，推論獲利明顯成長。",
+          "refs": [
+            {
+              "ref": "stock:2603:revenue",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:fundamental",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        },
+        {
+          "text": "根據股價在各均線之上、距 240 日高點 2.9%，且 20 日外資買超，推論趨勢偏多；但投信賣超，籌碼分歧。",
+          "refs": [
+            {
+              "ref": "stock:2603:ma60",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:high_240_gap",
+              "kind": "stock",
+              "label": "2603"
+            },
+            {
+              "ref": "stock:2603:chips_20d",
+              "kind": "stock",
+              "label": "2603"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 260.00＝5 日均線",
+        "進場上緣 266.50＝名單日收盤",
+        "停損 249.50＝10 日均線 −0.5 倍 ATR",
+        "目標一 280.00＝60 日高點（11/02） ＋0.5 倍 ATR",
+        "目標二 297.00＝60 日高點（11/02） ＋2 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "also_in": null
+    },
+    {
+      "pick_id": 27,
+      "rank": 4,
+      "symbol": "1802",
+      "exchange": "TWSE",
+      "name": "台玻",
+      "instrument_type": "stock",
+      "on_rule_list": true,
+      "setup": "pullback_support",
+      "setup_text": "回檔到支撐",
+      "basis": [
+        "chips",
+        "fundamental",
+        "sector"
+      ],
+      "basis_text": "籌碼＞基本面＞族群",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "回檔到支撐 · 籌碼＞基本面＞族群 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 65.5,
+          "high": 67.5
+        },
+        "stop": 59.6,
+        "target_1": 79.5,
+        "target_2": 82.8,
+        "risk_reward": 1.88,
+        "valid_sessions": 3,
+        "valid_until": "2026-12-09"
+      },
+      "levels_text": null,
+      "risk_reward": 1.88,
+      "valid_sessions": 3,
+      "valid_until": "2026-12-09",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若回測成交密集區且不破下緣，觀察。",
+      "exit_conditions": [
+        {
+          "text": "若外資 20 日累積轉為賣超，重新評估。",
+          "refs": [
+            {
+              "ref": "stock:1802:chips_20d",
+              "kind": "stock",
+              "label": "1802"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據 20 日外資買超約 9 萬張、營收年增 56.49%、Q3 EPS 0.93 對 0.1，推論籌碼與基本面改善。",
+          "refs": [
+            {
+              "ref": "stock:1802:chips_20d",
+              "kind": "stock",
+              "label": "1802"
+            },
+            {
+              "ref": "stock:1802:revenue",
+              "kind": "stock",
+              "label": "1802"
+            },
+            {
+              "ref": "stock:1802:fundamental",
+              "kind": "stock",
+              "label": "1802"
+            }
+          ]
+        },
+        {
+          "text": "根據股價在成交密集區 65.5～67.5 附近、銅箔題材排名第 5，推論回檔有支撐；但近 20 日高點 89.5 後明顯回落，波動大。",
+          "refs": [
+            {
+              "ref": "stock:1802:volume_node_60.low",
+              "kind": "stock",
+              "label": "1802"
+            },
+            {
+              "ref": "stock:1802:theme_heat",
+              "kind": "stock",
+              "label": "1802"
+            },
+            {
+              "ref": "stock:1802:high_20",
+              "kind": "stock",
+              "label": "1802"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 65.50＝60 日量密集區下緣",
+        "進場上緣 67.50＝60 日量密集區上緣",
+        "停損 59.60＝跌停",
+        "目標一 79.50＝名單日收盤 ＋2 倍 ATR",
+        "目標二 82.80＝20 日高點（11/13） −1 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "also_in": null
+    },
+    {
+      "pick_id": 28,
+      "rank": 5,
+      "symbol": "3006",
+      "exchange": "TWSE",
+      "name": "晶豪科",
+      "instrument_type": "stock",
+      "on_rule_list": false,
+      "setup": "fundamental_growth",
+      "setup_text": "營收獲利成長",
+      "basis": [
+        "fundamental",
+        "chips"
+      ],
+      "basis_text": "基本面＞籌碼",
+      "confidence": "low",
+      "confidence_text": "把握低",
+      "method_text": "營收獲利成長 · 基本面＞籌碼 · 把握低",
+      "levels_status": "pass",
+      "levels": {
+        "entry": {
+          "type": "pullback",
+          "low": 210.0,
+          "high": 214.0
+        },
+        "stop": 193.0,
+        "target_1": 238.0,
+        "target_2": 265.5,
+        "risk_reward": 1.37,
+        "valid_sessions": 2,
+        "valid_until": "2026-12-08"
+      },
+      "levels_text": null,
+      "risk_reward": 1.37,
+      "valid_sessions": 2,
+      "valid_until": "2026-12-08",
+      "expired": false,
+      "expired_text": null,
+      "corporate_action_on_session": false,
+      "corporate_action_text": null,
+      "entry_condition": "若回到 5 日線附近且外資續買，觀察。",
+      "exit_conditions": [
+        {
+          "text": "若月營收年增大幅收斂，重新評估。",
+          "refs": [
+            {
+              "ref": "stock:3006:revenue",
+              "kind": "stock",
+              "label": "3006"
+            }
+          ]
+        }
+      ],
+      "reasons": [
+        {
+          "text": "根據月營收年增 411.84%、Q3 EPS 36.96 對去年同期 0.05，推論獲利大幅轉強；X4 名單第 1 名。",
+          "refs": [
+            {
+              "ref": "stock:3006:revenue",
+              "kind": "stock",
+              "label": "3006"
+            },
+            {
+              "ref": "stock:3006:fundamental",
+              "kind": "stock",
+              "label": "3006"
+            },
+            {
+              "ref": "stock:3006:ranks.x4",
+              "kind": "stock",
+              "label": "3006"
+            }
+          ]
+        },
+        {
+          "text": "根據 5 日外資買超 7894 張，但股價仍低於 60 日線，推論趨勢尚未翻多。",
+          "refs": [
+            {
+              "ref": "stock:3006:chips",
+              "kind": "stock",
+              "label": "3006 籌碼"
+            },
+            {
+              "ref": "stock:3006:ma60",
+              "kind": "stock",
+              "label": "3006"
+            }
+          ]
+        }
+      ],
+      "level_refs": [
+        "進場下緣 210.00＝5 日均線",
+        "進場上緣 214.00＝名單日收盤",
+        "停損 193.00＝跌停",
+        "目標一 238.00＝20 日高點（11/12） −0.5 倍 ATR",
+        "目標二 265.50＝20 日高點（11/12） ＋1 倍 ATR"
+      ],
+      "open_check": null,
+      "open_plan_id": null,
+      "also_in": null
+    }
+  ],
+  "empty_reason": null,
+  "empty_text": null,
+  "data_gaps": [
+    "台指期日盤資料為 12/03，已過期，無法反映上週五的走勢，大盤判讀較依賴夜盤與美股。",
+    "各檔季度 ROE 皆無資料，基本面只能依營收與 EPS 判斷。",
+    "本益比、季報資產負債與現金流、個股 ADR、借券未提供，無法評估估值與財務體質。",
+    "部分候選股的題材熱度為空，無法用題材名次輔助判讀。"
+  ],
+  "input_gaps": []
+}

@@ -1,0 +1,12 @@
+311a312,313
+>   const diag = await cdp.evaluate(`({rs: document.readyState, loading: Array.from(document.querySelectorAll(${JSON.stringify(LOADING_SELECTOR)})).map((e) => e.outerHTML.slice(0, 400)), waitFor: ${JSON.stringify(waitFor || null)}})`)
+>   console.error('DIAG not ready', JSON.stringify({ inflight: Array.from(watch.inflight).map((id) => watch.urls?.get(id) || id), diag }))
+415a418,425
+>         if (!watch.urls) watch.urls = new Map()
+>         watch.urls.set(params.requestId, params.request.url + ' [' + (params.type || '') + ' t=' + Date.now() + ']')
+>       }
+>       if (method === 'Network.responseReceived' && watch.urls?.has(params.requestId)) {
+>         watch.urls.set(params.requestId, watch.urls.get(params.requestId) + ' resp=' + params.response.status + (params.response.fromDiskCache ? ' disk' : '') + (params.response.fromServiceWorker ? ' sw' : ''))
+>       }
+>       if ((method === 'Network.requestServedFromCache' || method === 'Network.dataReceived') && watch.urls?.has(params.requestId) && !watch.urls.get(params.requestId).includes(method)) {
+>         watch.urls.set(params.requestId, watch.urls.get(params.requestId) + ' ' + method)

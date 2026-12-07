@@ -1,0 +1,3 @@
+DIAG not ready {"inflight":["http://web:8080/api/stocks/TWSE/3661/bars?interval=day&limit=250","http://web:8080/api/stocks/TWSE/6416/bars?interval=day&limit=250"],"diag":{"rs":"complete","loading":[],"waitFor":null}}
+"width":390,"ready":true
+"width":1280,"ready":false

@@ -1,0 +1,1817 @@
+{
+  "items": [
+    {
+      "theme_id": "official-industry-3dc064dd4f87e891",
+      "display_name": "資訊服務",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 1,
+      "score": 82.35,
+      "quality": "complete",
+      "components": {
+        "relative_return": 1.0,
+        "breadth": 0.7425531914893617,
+        "volume_strength": 1.0,
+        "institutional_flow": 0.9090909090909091,
+        "catalyst": 0.015151515151515152
+      },
+      "relative_returns": {
+        "1d": 0.0661653908243959,
+        "5d": 0.1243770562452549,
+        "20d": 0.10945415209804389
+      },
+      "eligible_members": 47,
+      "member_count": 47,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "2471",
+        "6140",
+        "7767",
+        "3029"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "379",
+          "exchange": "TWSE",
+          "symbol": "2471"
+        },
+        {
+          "instrument_id": "1893",
+          "exchange": "TPEx",
+          "symbol": "6140"
+        },
+        {
+          "instrument_id": "2150",
+          "exchange": "TPEx",
+          "symbol": "7767"
+        },
+        {
+          "instrument_id": "533",
+          "exchange": "TWSE",
+          "symbol": "3029"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-657bfca32dacb091",
+      "display_name": "通信網路",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 2,
+      "score": 74.52,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9393939393939394,
+        "breadth": 0.49,
+        "volume_strength": 0.9090909090909091,
+        "institutional_flow": 0.7272727272727273,
+        "catalyst": 0.48484848484848486
+      },
+      "relative_returns": {
+        "1d": 0.015593049350914089,
+        "5d": 0.03767584283363188,
+        "20d": -0.013856371358310445
+      },
+      "eligible_members": 90,
+      "member_count": 92,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "7717",
+        "3491",
+        "6190",
+        "6416"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2138",
+          "exchange": "TPEx",
+          "symbol": "7717"
+        },
+        {
+          "instrument_id": "1565",
+          "exchange": "TPEx",
+          "symbol": "3491"
+        },
+        {
+          "instrument_id": "1921",
+          "exchange": "TPEx",
+          "symbol": "6190"
+        },
+        {
+          "instrument_id": "835",
+          "exchange": "TWSE",
+          "symbol": "6416"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-1858340d045a575f",
+      "display_name": "半導體",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 3,
+      "score": 73.47,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9090909090909091,
+        "breadth": 0.47205882352941175,
+        "volume_strength": 0.7272727272727273,
+        "institutional_flow": 0.8787878787878788,
+        "catalyst": 0.5757575757575758
+      },
+      "relative_returns": {
+        "1d": 0.007973638122790182,
+        "5d": 0.04291807678550595,
+        "20d": -0.029548932233630844
+      },
+      "eligible_members": 204,
+      "member_count": 207,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "3661",
+        "3105",
+        "6223",
+        "3529"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "631",
+          "exchange": "TWSE",
+          "symbol": "3661"
+        },
+        {
+          "instrument_id": "1473",
+          "exchange": "TPEx",
+          "symbol": "3105"
+        },
+        {
+          "instrument_id": "1938",
+          "exchange": "TPEx",
+          "symbol": "6223"
+        },
+        {
+          "instrument_id": "1579",
+          "exchange": "TPEx",
+          "symbol": "3529"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-622a959665312ecd",
+      "display_name": "數位雲端",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 4,
+      "score": 73.28,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.9696969696969697,
+        "breadth": 0.5552631578947369,
+        "volume_strength": 0.9696969696969697,
+        "institutional_flow": 0.48484848484848486,
+        "catalyst": 0.36363636363636365
+      },
+      "relative_returns": {
+        "1d": 0.0457568120452984,
+        "5d": 0.08423877982317086,
+        "20d": 0.04153300701481495
+      },
+      "eligible_members": 38,
+      "member_count": 40,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6614",
+        "7765",
+        "6870",
+        "6690"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "872",
+          "exchange": "TWSE",
+          "symbol": "6614"
+        },
+        {
+          "instrument_id": "973",
+          "exchange": "TWSE",
+          "symbol": "7765"
+        },
+        {
+          "instrument_id": "2095",
+          "exchange": "TPEx",
+          "symbol": "6870"
+        },
+        {
+          "instrument_id": "2052",
+          "exchange": "TPEx",
+          "symbol": "6690"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-8e1a4638fc0921b6",
+      "display_name": "玻璃陶瓷",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 5,
+      "score": 70.15,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.696969696969697,
+        "breadth": 0.4,
+        "volume_strength": 0.7878787878787878,
+        "institutional_flow": 0.9696969696969697,
+        "catalyst": 0.9393939393939394
+      },
+      "relative_returns": {
+        "1d": 0.01067768361866459,
+        "5d": 0.020842814283984067,
+        "20d": -0.06385074294644363
+      },
+      "eligible_members": 5,
+      "member_count": 5,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1802",
+        "1817",
+        "1810",
+        "1809"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "191",
+          "exchange": "TWSE",
+          "symbol": "1802"
+        },
+        {
+          "instrument_id": "197",
+          "exchange": "TWSE",
+          "symbol": "1817"
+        },
+        {
+          "instrument_id": "196",
+          "exchange": "TWSE",
+          "symbol": "1810"
+        },
+        {
+          "instrument_id": "195",
+          "exchange": "TWSE",
+          "symbol": "1809"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-d60be8febbae1cd6",
+      "display_name": "電腦及週邊",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 6,
+      "score": 68.16,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.7575757575757576,
+        "breadth": 0.42342342342342343,
+        "volume_strength": 0.7575757575757576,
+        "institutional_flow": 0.8484848484848485,
+        "catalyst": 0.696969696969697
+      },
+      "relative_returns": {
+        "1d": 0.016154575584382654,
+        "5d": 0.0200232001195373,
+        "20d": -0.05912797118342601
+      },
+      "eligible_members": 111,
+      "member_count": 111,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6150",
+        "4916",
+        "3701",
+        "5490"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1899",
+          "exchange": "TPEx",
+          "symbol": "6150"
+        },
+        {
+          "instrument_id": "712",
+          "exchange": "TWSE",
+          "symbol": "4916"
+        },
+        {
+          "instrument_id": "638",
+          "exchange": "TWSE",
+          "symbol": "3701"
+        },
+        {
+          "instrument_id": "1838",
+          "exchange": "TPEx",
+          "symbol": "5490"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-619f4b496b333d8f",
+      "display_name": "電子零組件",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 7,
+      "score": 68.08,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8787878787878788,
+        "breadth": 0.4322115384615385,
+        "volume_strength": 0.8787878787878788,
+        "institutional_flow": 0.5454545454545454,
+        "catalyst": 0.5151515151515151
+      },
+      "relative_returns": {
+        "1d": 0.001680710389060618,
+        "5d": 0.049269114141788244,
+        "20d": -0.034371031181289154
+      },
+      "eligible_members": 208,
+      "member_count": 210,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "5355",
+        "3715",
+        "5457",
+        "2355"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1807",
+          "exchange": "TPEx",
+          "symbol": "5355"
+        },
+        {
+          "instrument_id": "648",
+          "exchange": "TWSE",
+          "symbol": "3715"
+        },
+        {
+          "instrument_id": "1825",
+          "exchange": "TPEx",
+          "symbol": "5457"
+        },
+        {
+          "instrument_id": "297",
+          "exchange": "TWSE",
+          "symbol": "2355"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-5cb7c92a21d967ab",
+      "display_name": "其他電子",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 8,
+      "score": 67.78,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8181818181818182,
+        "breadth": 0.44468085106382976,
+        "volume_strength": 0.696969696969697,
+        "institutional_flow": 0.6666666666666666,
+        "catalyst": 0.7575757575757576
+      },
+      "relative_returns": {
+        "1d": 0.011331391149175847,
+        "5d": 0.022703020244573775,
+        "20d": -0.037210043541260146
+      },
+      "eligible_members": 94,
+      "member_count": 95,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "3285",
+        "2464",
+        "3665",
+        "6725"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1518",
+          "exchange": "TPEx",
+          "symbol": "3285"
+        },
+        {
+          "instrument_id": "374",
+          "exchange": "TWSE",
+          "symbol": "2464"
+        },
+        {
+          "instrument_id": "632",
+          "exchange": "TWSE",
+          "symbol": "3665"
+        },
+        {
+          "instrument_id": "2062",
+          "exchange": "TPEx",
+          "symbol": "6725"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-b3e4fde64ad389a7",
+      "display_name": "電機機械",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 9,
+      "score": 65.61,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.8484848484848485,
+        "breadth": 0.4122448979591837,
+        "volume_strength": 0.8181818181818182,
+        "institutional_flow": 0.6060606060606061,
+        "catalyst": 0.42424242424242425
+      },
+      "relative_returns": {
+        "1d": 0.01783992879594916,
+        "5d": 0.03558892047932238,
+        "20d": -0.043201442635861544
+      },
+      "eligible_members": 98,
+      "member_count": 102,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "4576",
+        "4583",
+        "1519",
+        "6425"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "688",
+          "exchange": "TWSE",
+          "symbol": "4576"
+        },
+        {
+          "instrument_id": "691",
+          "exchange": "TWSE",
+          "symbol": "4583"
+        },
+        {
+          "instrument_id": "111",
+          "exchange": "TWSE",
+          "symbol": "1519"
+        },
+        {
+          "instrument_id": "1975",
+          "exchange": "TPEx",
+          "symbol": "6425"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-2e3a61ca7ba10648",
+      "display_name": "電子通路",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 10,
+      "score": 65.25,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.7878787878787878,
+        "breadth": 0.36756756756756753,
+        "volume_strength": 0.6363636363636364,
+        "institutional_flow": 0.8181818181818182,
+        "catalyst": 0.6666666666666666
+      },
+      "relative_returns": {
+        "1d": 0.017610042134953367,
+        "5d": -0.0001944809467793215,
+        "20d": -0.04581611215340588
+      },
+      "eligible_members": 37,
+      "member_count": 38,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6908",
+        "3209",
+        "3054",
+        "8112"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "931",
+          "exchange": "TWSE",
+          "symbol": "6908"
+        },
+        {
+          "instrument_id": "576",
+          "exchange": "TWSE",
+          "symbol": "3209"
+        },
+        {
+          "instrument_id": "556",
+          "exchange": "TWSE",
+          "symbol": "3054"
+        },
+        {
+          "instrument_id": "1006",
+          "exchange": "TWSE",
+          "symbol": "8112"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-35423f5368e5eefd",
+      "display_name": "文化創意",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 11,
+      "score": 58.83,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.6363636363636364,
+        "breadth": 0.3833333333333333,
+        "volume_strength": 0.9393939393939394,
+        "institutional_flow": 0.7575757575757576,
+        "catalyst": 0.15151515151515152
+      },
+      "relative_returns": {
+        "1d": 0.02988854423753999,
+        "5d": -0.027260785926243758,
+        "20d": -0.05312455006094877
+      },
+      "eligible_members": 24,
+      "member_count": 26,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "7584",
+        "6596",
+        "3293",
+        "9949"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2127",
+          "exchange": "TPEx",
+          "symbol": "7584"
+        },
+        {
+          "instrument_id": "2025",
+          "exchange": "TPEx",
+          "symbol": "6596"
+        },
+        {
+          "instrument_id": "1523",
+          "exchange": "TPEx",
+          "symbol": "3293"
+        },
+        {
+          "instrument_id": "2277",
+          "exchange": "TPEx",
+          "symbol": "9949"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-427c8d2e58996415",
+      "display_name": "光電",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 12,
+      "score": 55.56,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.6666666666666666,
+        "breadth": 0.3739130434782609,
+        "volume_strength": 0.6060606060606061,
+        "institutional_flow": 0.696969696969697,
+        "catalyst": 0.3333333333333333
+      },
+      "relative_returns": {
+        "1d": 0.0070165704378430315,
+        "5d": 0.02193110777679968,
+        "20d": -0.07081286637777413
+      },
+      "eligible_members": 115,
+      "member_count": 116,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "3714",
+        "6225",
+        "2466",
+        "5230"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "647",
+          "exchange": "TWSE",
+          "symbol": "3714"
+        },
+        {
+          "instrument_id": "814",
+          "exchange": "TWSE",
+          "symbol": "6225"
+        },
+        {
+          "instrument_id": "376",
+          "exchange": "TWSE",
+          "symbol": "2466"
+        },
+        {
+          "instrument_id": "1778",
+          "exchange": "TPEx",
+          "symbol": "5230"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-0435ae1f54a7615d",
+      "display_name": "航運",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 13,
+      "score": 54.47,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.7272727272727273,
+        "breadth": 0.3242424242424242,
+        "volume_strength": 0.45454545454545453,
+        "institutional_flow": 0.45454545454545453,
+        "catalyst": 0.7272727272727273
+      },
+      "relative_returns": {
+        "1d": 0.016878006949636457,
+        "5d": -0.026876584566001185,
+        "20d": -0.03550215704784707
+      },
+      "eligible_members": 33,
+      "member_count": 34,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "2645",
+        "2603",
+        "2636",
+        "5603"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "451",
+          "exchange": "TWSE",
+          "symbol": "2645"
+        },
+        {
+          "instrument_id": "430",
+          "exchange": "TWSE",
+          "symbol": "2603"
+        },
+        {
+          "instrument_id": "448",
+          "exchange": "TWSE",
+          "symbol": "2636"
+        },
+        {
+          "instrument_id": "1855",
+          "exchange": "TPEx",
+          "symbol": "5603"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-a2c05fab456a3948",
+      "display_name": "建材營造",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 14,
+      "score": 52.58,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.6060606060606061,
+        "breadth": 0.3333333333333333,
+        "volume_strength": 0.3333333333333333,
+        "institutional_flow": 0.6363636363636364,
+        "catalyst": 0.8484848484848485
+      },
+      "relative_returns": {
+        "1d": 0.02293522087826047,
+        "5d": -0.033455847095976876,
+        "20d": -0.051467062681483454
+      },
+      "eligible_members": 84,
+      "member_count": 88,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "2597",
+        "1808",
+        "5548",
+        "5522"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "428",
+          "exchange": "TWSE",
+          "symbol": "2597"
+        },
+        {
+          "instrument_id": "194",
+          "exchange": "TWSE",
+          "symbol": "1808"
+        },
+        {
+          "instrument_id": "1853",
+          "exchange": "TPEx",
+          "symbol": "5548"
+        },
+        {
+          "instrument_id": "759",
+          "exchange": "TWSE",
+          "symbol": "5522"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-b1831c6fca471e0d",
+      "display_name": "其他",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 15,
+      "score": 45.26,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5757575757575758,
+        "breadth": 0.31931818181818183,
+        "volume_strength": 0.5454545454545454,
+        "institutional_flow": 0.3939393939393939,
+        "catalyst": 0.30303030303030304
+      },
+      "relative_returns": {
+        "1d": 0.023707907312805452,
+        "5d": -0.011098660434232124,
+        "20d": -0.06544903406278836
+      },
+      "eligible_members": 88,
+      "member_count": 94,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "8466",
+        "9933",
+        "8426",
+        "5209"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1034",
+          "exchange": "TWSE",
+          "symbol": "8466"
+        },
+        {
+          "instrument_id": "1080",
+          "exchange": "TWSE",
+          "symbol": "9933"
+        },
+        {
+          "instrument_id": "2241",
+          "exchange": "TPEx",
+          "symbol": "8426"
+        },
+        {
+          "instrument_id": "1769",
+          "exchange": "TPEx",
+          "symbol": "5209"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-03e261edf65c1bbd",
+      "display_name": "電器電纜",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 16,
+      "score": 42.8,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.45454545454545453,
+        "breadth": 0.3058823529411765,
+        "volume_strength": 0.5757575757575758,
+        "institutional_flow": 0.12121212121212122,
+        "catalyst": 0.8787878787878788
+      },
+      "relative_returns": {
+        "1d": 0.01983252708704339,
+        "5d": -0.0034480065680141327,
+        "20d": -0.08128582158893814
+      },
+      "eligible_members": 17,
+      "member_count": 17,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1623",
+        "5283",
+        "1603",
+        "1614"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "154",
+          "exchange": "TWSE",
+          "symbol": "1623"
+        },
+        {
+          "instrument_id": "745",
+          "exchange": "TWSE",
+          "symbol": "5283"
+        },
+        {
+          "instrument_id": "142",
+          "exchange": "TWSE",
+          "symbol": "1603"
+        },
+        {
+          "instrument_id": "149",
+          "exchange": "TWSE",
+          "symbol": "1614"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-17a9540aad5c19fa",
+      "display_name": "塑膠",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 17,
+      "score": 42.39,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.30303030303030304,
+        "breadth": 0.26521739130434785,
+        "volume_strength": 0.24242424242424243,
+        "institutional_flow": 0.7878787878787878,
+        "catalyst": 0.9696969696969697
+      },
+      "relative_returns": {
+        "1d": 0.013729385794312233,
+        "5d": -0.027565357936260235,
+        "20d": -0.08890739666261839
+      },
+      "eligible_members": 23,
+      "member_count": 25,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1303",
+        "1341",
+        "1323",
+        "1326"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "29",
+          "exchange": "TWSE",
+          "symbol": "1303"
+        },
+        {
+          "instrument_id": "51",
+          "exchange": "TWSE",
+          "symbol": "1341"
+        },
+        {
+          "instrument_id": "43",
+          "exchange": "TWSE",
+          "symbol": "1323"
+        },
+        {
+          "instrument_id": "46",
+          "exchange": "TWSE",
+          "symbol": "1326"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-17661791d0d765c5",
+      "display_name": "生技醫療",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 18,
+      "score": 42.22,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5151515151515151,
+        "breadth": 0.34936708860759497,
+        "volume_strength": 0.48484848484848486,
+        "institutional_flow": 0.24242424242424243,
+        "catalyst": 0.45454545454545453
+      },
+      "relative_returns": {
+        "1d": 0.023487386603553557,
+        "5d": -0.011753182674749684,
+        "20d": -0.07014755799392355
+      },
+      "eligible_members": 158,
+      "member_count": 160,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "4174",
+        "4148",
+        "6955",
+        "6919"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1660",
+          "exchange": "TPEx",
+          "symbol": "4174"
+        },
+        {
+          "instrument_id": "658",
+          "exchange": "TWSE",
+          "symbol": "4148"
+        },
+        {
+          "instrument_id": "951",
+          "exchange": "TWSE",
+          "symbol": "6955"
+        },
+        {
+          "instrument_id": "936",
+          "exchange": "TWSE",
+          "symbol": "6919"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-5d53b598ae47c823",
+      "display_name": "油電燃氣",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 19,
+      "score": 41.29,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.3939393939393939,
+        "breadth": 0.2090909090909091,
+        "volume_strength": 0.0,
+        "institutional_flow": 0.9393939393939394,
+        "catalyst": 0.8181818181818182
+      },
+      "relative_returns": {
+        "1d": 0.02275082515426785,
+        "5d": -0.03498128790413193,
+        "20d": -0.06867032569052428
+      },
+      "eligible_members": 11,
+      "member_count": 12,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "9931",
+        "9918",
+        "6505",
+        "8908"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1079",
+          "exchange": "TWSE",
+          "symbol": "9931"
+        },
+        {
+          "instrument_id": "1069",
+          "exchange": "TWSE",
+          "symbol": "9918"
+        },
+        {
+          "instrument_id": "850",
+          "exchange": "TWSE",
+          "symbol": "6505"
+        },
+        {
+          "instrument_id": "2402",
+          "exchange": "TWSE",
+          "symbol": "8908"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-b597d5609a60578d",
+      "display_name": "鋼鐵",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 20,
+      "score": 39.27,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.5454545454545454,
+        "breadth": 0.3282608695652174,
+        "volume_strength": 0.36363636363636365,
+        "institutional_flow": 0.2727272727272727,
+        "catalyst": 0.24242424242424243
+      },
+      "relative_returns": {
+        "1d": 0.021947875225058578,
+        "5d": -0.017793979757499644,
+        "20d": -0.06210788850005744
+      },
+      "eligible_members": 46,
+      "member_count": 48,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "8415",
+        "3004",
+        "8930",
+        "5016"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2236",
+          "exchange": "TPEx",
+          "symbol": "8415"
+        },
+        {
+          "instrument_id": "512",
+          "exchange": "TWSE",
+          "symbol": "3004"
+        },
+        {
+          "instrument_id": "2267",
+          "exchange": "TPEx",
+          "symbol": "8930"
+        },
+        {
+          "instrument_id": "1764",
+          "exchange": "TPEx",
+          "symbol": "5016"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-d88d011b051a09df",
+      "display_name": "觀光餐旅",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 21,
+      "score": 36.08,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.36363636363636365,
+        "breadth": 0.2673469387755102,
+        "volume_strength": 0.42424242424242425,
+        "institutional_flow": 0.42424242424242425,
+        "catalyst": 0.3939393939393939
+      },
+      "relative_returns": {
+        "1d": 0.024730226858479667,
+        "5d": -0.03627706018688923,
+        "20d": -0.07324874898828436
+      },
+      "eligible_members": 49,
+      "member_count": 50,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "2756",
+        "2740",
+        "3522",
+        "4530"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1451",
+          "exchange": "TPEx",
+          "symbol": "2756"
+        },
+        {
+          "instrument_id": "1444",
+          "exchange": "TPEx",
+          "symbol": "2740"
+        },
+        {
+          "instrument_id": "1575",
+          "exchange": "TPEx",
+          "symbol": "3522"
+        },
+        {
+          "instrument_id": "1692",
+          "exchange": "TPEx",
+          "symbol": "4530"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-8cabceddc30db448",
+      "display_name": "居家生活",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 22,
+      "score": 35.56,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.42424242424242425,
+        "breadth": 0.28285714285714286,
+        "volume_strength": 0.030303030303030304,
+        "institutional_flow": 0.5151515151515151,
+        "catalyst": 0.5454545454545454
+      },
+      "relative_returns": {
+        "1d": 0.026199720379635735,
+        "5d": -0.03887337245554532,
+        "20d": -0.06770759684651916
+      },
+      "eligible_members": 35,
+      "member_count": 37,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "4702",
+        "9935",
+        "8482",
+        "8464"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1712",
+          "exchange": "TPEx",
+          "symbol": "4702"
+        },
+        {
+          "instrument_id": "1082",
+          "exchange": "TWSE",
+          "symbol": "9935"
+        },
+        {
+          "instrument_id": "1040",
+          "exchange": "TWSE",
+          "symbol": "8482"
+        },
+        {
+          "instrument_id": "1033",
+          "exchange": "TWSE",
+          "symbol": "8464"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-51ace185d35a03ab",
+      "display_name": "紡織纖維",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 23,
+      "score": 33.78,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.48484848484848486,
+        "breadth": 0.3450980392156863,
+        "volume_strength": 0.15151515151515152,
+        "institutional_flow": 0.21212121212121213,
+        "catalyst": 0.2727272727272727
+      },
+      "relative_returns": {
+        "1d": 0.02391164873891383,
+        "5d": -0.03398912169624693,
+        "20d": -0.05945469111349568
+      },
+      "eligible_members": 51,
+      "member_count": 52,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1477",
+        "4441",
+        "1476",
+        "1470"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "101",
+          "exchange": "TWSE",
+          "symbol": "1477"
+        },
+        {
+          "instrument_id": "671",
+          "exchange": "TWSE",
+          "symbol": "4441"
+        },
+        {
+          "instrument_id": "100",
+          "exchange": "TWSE",
+          "symbol": "1476"
+        },
+        {
+          "instrument_id": "94",
+          "exchange": "TWSE",
+          "symbol": "1470"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-94d658309b8d4f69",
+      "display_name": "金融",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 24,
+      "score": 32.77,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.09090909090909091,
+        "breadth": 0.22000000000000003,
+        "volume_strength": 0.8484848484848485,
+        "institutional_flow": 0.09090909090909091,
+        "catalyst": 1.0
+      },
+      "relative_returns": {
+        "1d": 0.013718799706646717,
+        "5d": -0.0401467652348957,
+        "20d": -0.10175777974305118
+      },
+      "eligible_members": 40,
+      "member_count": 40,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6023",
+        "2852",
+        "2855",
+        "5876"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1871",
+          "exchange": "TPEx",
+          "symbol": "6023"
+        },
+        {
+          "instrument_id": "480",
+          "exchange": "TWSE",
+          "symbol": "2852"
+        },
+        {
+          "instrument_id": "481",
+          "exchange": "TWSE",
+          "symbol": "2855"
+        },
+        {
+          "instrument_id": "770",
+          "exchange": "TWSE",
+          "symbol": "5876"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-075e3aa8d9c76d2c",
+      "display_name": "農業科技",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 25,
+      "score": 30.72,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.030303030303030304,
+        "breadth": 0.15000000000000002,
+        "volume_strength": 0.12121212121212122,
+        "institutional_flow": 1.0,
+        "catalyst": 0.9090909090909091
+      },
+      "relative_returns": {
+        "1d": 0.020371143641196188,
+        "5d": -0.041634872714764154,
+        "20d": -0.10897410681407405
+      },
+      "eligible_members": 4,
+      "member_count": 4,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6508",
+        "1240",
+        "6578",
+        "4171"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1995",
+          "exchange": "TPEx",
+          "symbol": "6508"
+        },
+        {
+          "instrument_id": "1392",
+          "exchange": "TPEx",
+          "symbol": "1240"
+        },
+        {
+          "instrument_id": "2020",
+          "exchange": "TPEx",
+          "symbol": "6578"
+        },
+        {
+          "instrument_id": "1658",
+          "exchange": "TPEx",
+          "symbol": "4171"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-ba2f18f84b855d0d",
+      "display_name": "汽車",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 26,
+      "score": 30.03,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.24242424242424243,
+        "breadth": 0.32857142857142857,
+        "volume_strength": 0.18181818181818182,
+        "institutional_flow": 0.30303030303030304,
+        "catalyst": 0.6060606060606061
+      },
+      "relative_returns": {
+        "1d": 0.018659973635657197,
+        "5d": -0.019156019009113325,
+        "20d": -0.09812187852148076
+      },
+      "eligible_members": 42,
+      "member_count": 44,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "4551",
+        "7736",
+        "1524",
+        "1338"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "677",
+          "exchange": "TWSE",
+          "symbol": "4551"
+        },
+        {
+          "instrument_id": "968",
+          "exchange": "TWSE",
+          "symbol": "7736"
+        },
+        {
+          "instrument_id": "114",
+          "exchange": "TWSE",
+          "symbol": "1524"
+        },
+        {
+          "instrument_id": "48",
+          "exchange": "TWSE",
+          "symbol": "1338"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-af92f66f5a35733b",
+      "display_name": "綠能環保",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 27,
+      "score": 28.48,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.12121212121212122,
+        "breadth": 0.23636363636363636,
+        "volume_strength": 0.5151515151515151,
+        "institutional_flow": 0.18181818181818182,
+        "catalyst": 0.7878787878787878
+      },
+      "relative_returns": {
+        "1d": 0.014831309178699471,
+        "5d": -0.0358683268373343,
+        "20d": -0.10353152190824923
+      },
+      "eligible_members": 44,
+      "member_count": 46,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "3551",
+        "6624",
+        "7820",
+        "8476"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1586",
+          "exchange": "TPEx",
+          "symbol": "3551"
+        },
+        {
+          "instrument_id": "2035",
+          "exchange": "TPEx",
+          "symbol": "6624"
+        },
+        {
+          "instrument_id": "2162",
+          "exchange": "TPEx",
+          "symbol": "7820"
+        },
+        {
+          "instrument_id": "1037",
+          "exchange": "TWSE",
+          "symbol": "8476"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-1d2be0bfb026148d",
+      "display_name": "運動休閒",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 28,
+      "score": 27.64,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.18181818181818182,
+        "breadth": 0.21481481481481482,
+        "volume_strength": 0.06060606060606061,
+        "institutional_flow": 0.5757575757575758,
+        "catalyst": 0.6363636363636364
+      },
+      "relative_returns": {
+        "1d": 0.013699107236209991,
+        "5d": -0.038194281416862506,
+        "20d": -0.0935368138703349
+      },
+      "eligible_members": 27,
+      "member_count": 27,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6670",
+        "8462",
+        "1593",
+        "6965"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "882",
+          "exchange": "TWSE",
+          "symbol": "6670"
+        },
+        {
+          "instrument_id": "1031",
+          "exchange": "TWSE",
+          "symbol": "8462"
+        },
+        {
+          "instrument_id": "1406",
+          "exchange": "TPEx",
+          "symbol": "1593"
+        },
+        {
+          "instrument_id": "955",
+          "exchange": "TWSE",
+          "symbol": "6965"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-206d1b19286222a7",
+      "display_name": "食品",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 29,
+      "score": 26.19,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.3333333333333333,
+        "breadth": 0.2235294117647059,
+        "volume_strength": 0.09090909090909091,
+        "institutional_flow": 0.36363636363636365,
+        "catalyst": 0.21212121212121213
+      },
+      "relative_returns": {
+        "1d": 0.021724495789611574,
+        "5d": -0.04371479514044336,
+        "20d": -0.08124686450347941
+      },
+      "eligible_members": 34,
+      "member_count": 35,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1229",
+        "1264",
+        "1232",
+        "1210"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "20",
+          "exchange": "TWSE",
+          "symbol": "1229"
+        },
+        {
+          "instrument_id": "1394",
+          "exchange": "TPEx",
+          "symbol": "1264"
+        },
+        {
+          "instrument_id": "22",
+          "exchange": "TWSE",
+          "symbol": "1232"
+        },
+        {
+          "instrument_id": "10",
+          "exchange": "TWSE",
+          "symbol": "1210"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-630bc61b2b964225",
+      "display_name": "化學",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 30,
+      "score": 25.32,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.21212121212121213,
+        "breadth": 0.23095238095238094,
+        "volume_strength": 0.3939393939393939,
+        "institutional_flow": 0.3333333333333333,
+        "catalyst": 0.12121212121212122
+      },
+      "relative_returns": {
+        "1d": 0.005716900587057448,
+        "5d": -0.007692791340623133,
+        "20d": -0.10605103111518652
+      },
+      "eligible_members": 42,
+      "member_count": 42,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1708",
+        "3430",
+        "4754",
+        "4739"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "158",
+          "exchange": "TWSE",
+          "symbol": "1708"
+        },
+        {
+          "instrument_id": "1550",
+          "exchange": "TPEx",
+          "symbol": "3430"
+        },
+        {
+          "instrument_id": "1729",
+          "exchange": "TPEx",
+          "symbol": "4754"
+        },
+        {
+          "instrument_id": "699",
+          "exchange": "TWSE",
+          "symbol": "4739"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-08bca509e5c168ba",
+      "display_name": "貿易百貨",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 31,
+      "score": 23.98,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.2727272727272727,
+        "breadth": 0.25,
+        "volume_strength": 0.2727272727272727,
+        "institutional_flow": 0.15151515151515152,
+        "catalyst": 0.18181818181818182
+      },
+      "relative_returns": {
+        "1d": 0.019307676265673188,
+        "5d": -0.04025967518151495,
+        "20d": -0.08399192661013559
+      },
+      "eligible_members": 18,
+      "member_count": 18,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "4807",
+        "2910",
+        "2906",
+        "2908"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "707",
+          "exchange": "TWSE",
+          "symbol": "4807"
+        },
+        {
+          "instrument_id": "501",
+          "exchange": "TWSE",
+          "symbol": "2910"
+        },
+        {
+          "instrument_id": "499",
+          "exchange": "TWSE",
+          "symbol": "2906"
+        },
+        {
+          "instrument_id": "500",
+          "exchange": "TWSE",
+          "symbol": "2908"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-4c9bd2fdec1b2e5f",
+      "display_name": "水泥",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 32,
+      "score": 17.73,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.06060606060606061,
+        "breadth": 0.2,
+        "volume_strength": 0.6666666666666666,
+        "institutional_flow": 0.030303030303030304,
+        "catalyst": 0.015151515151515152
+      },
+      "relative_returns": {
+        "1d": 0.022944291378901478,
+        "5d": -0.057182291518484245,
+        "20d": -0.09740346110206366
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "1110",
+        "1104",
+        "1109",
+        "1108"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "7",
+          "exchange": "TWSE",
+          "symbol": "1110"
+        },
+        {
+          "instrument_id": "4",
+          "exchange": "TWSE",
+          "symbol": "1104"
+        },
+        {
+          "instrument_id": "6",
+          "exchange": "TWSE",
+          "symbol": "1109"
+        },
+        {
+          "instrument_id": "5",
+          "exchange": "TWSE",
+          "symbol": "1108"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-cb36c72bfd3b425e",
+      "display_name": "橡膠",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 33,
+      "score": 16.67,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.15151515151515152,
+        "breadth": 0.2,
+        "volume_strength": 0.30303030303030304,
+        "institutional_flow": 0.06060606060606061,
+        "catalyst": 0.09090909090909091
+      },
+      "relative_returns": {
+        "1d": 0.019473320691769658,
+        "5d": -0.04316910199460933,
+        "20d": -0.09330501079412605
+      },
+      "eligible_members": 11,
+      "member_count": 11,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "2107",
+        "2109",
+        "2114",
+        "2101"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "240",
+          "exchange": "TWSE",
+          "symbol": "2107"
+        },
+        {
+          "instrument_id": "242",
+          "exchange": "TWSE",
+          "symbol": "2109"
+        },
+        {
+          "instrument_id": "243",
+          "exchange": "TWSE",
+          "symbol": "2114"
+        },
+        {
+          "instrument_id": "234",
+          "exchange": "TWSE",
+          "symbol": "2101"
+        }
+      ]
+    },
+    {
+      "theme_id": "official-industry-fcee90cdbb9794f7",
+      "display_name": "造紙",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "board": "industry",
+      "rank": 34,
+      "score": 8.79,
+      "quality": "complete",
+      "components": {
+        "relative_return": 0.0,
+        "breadth": 0.2,
+        "volume_strength": 0.21212121212121213,
+        "institutional_flow": 0.0,
+        "catalyst": 0.06060606060606061
+      },
+      "relative_returns": {
+        "1d": 0.018489136797060688,
+        "5d": -0.05838748823652177,
+        "20d": -0.13896493029692752
+      },
+      "eligible_members": 7,
+      "member_count": 7,
+      "trading_date": "2026-12-04",
+      "candidate_symbols": [
+        "6790",
+        "1906",
+        "1903",
+        "1909"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "907",
+          "exchange": "TWSE",
+          "symbol": "6790"
+        },
+        {
+          "instrument_id": "201",
+          "exchange": "TWSE",
+          "symbol": "1906"
+        },
+        {
+          "instrument_id": "198",
+          "exchange": "TWSE",
+          "symbol": "1903"
+        },
+        {
+          "instrument_id": "203",
+          "exchange": "TWSE",
+          "symbol": "1909"
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "board": "industry",
+    "requested_date": null,
+    "trading_date": "2026-12-04",
+    "data_as_of": "2026-12-04",
+    "limit": 100,
+    "total": 34,
+    "sort": "rank asc",
+    "empty_reason": null,
+    "empty_message": null
+  }
+}

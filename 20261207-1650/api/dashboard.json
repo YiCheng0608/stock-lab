@@ -1,0 +1,5605 @@
+{
+  "as_of": "2026-12-04",
+  "mode": "official",
+  "scan_scope": "official universe; only rows with complete source data are actionable",
+  "scan_scope_label": "官方標的範圍；只有資料完整的項目可進入行動摘要",
+  "market": {
+    "instruments": 2367,
+    "bars": 1179683,
+    "groups": 64,
+    "source": "TWSE/TPEx official feeds",
+    "source_label": "TWSE／TPEx 官方資料"
+  },
+  "data_quality": {
+    "latest_run": "success",
+    "latest_run_source": "official",
+    "latest_run_date": "2026-12-04",
+    "latest_run_records": 2320,
+    "data_as_of": "2026-12-04",
+    "error": null,
+    "updated_at": "2026-12-04T13:32:06.985340+00:00"
+  },
+  "market_overview": {
+    "trading_date": "2026-12-04",
+    "exchanges": [
+      {
+        "exchange": "TWSE",
+        "status": "available",
+        "index": {
+          "name": "加權指數",
+          "close": 40963.46,
+          "change": -1079.63,
+          "change_pct": -0.0257,
+          "change_pct_method": "official"
+        },
+        "turnover": {
+          "value": 883371748830,
+          "scope": "twse_all_securities",
+          "scope_label": "集中市場總計（含 ETF、權證等）"
+        },
+        "breadth": {
+          "advancers": 275,
+          "decliners": 715,
+          "unchanged": 86,
+          "limit_up": 17,
+          "limit_down": 0,
+          "unmatched": 7,
+          "not_comparable": 4,
+          "scope": "twse_stocks"
+        },
+        "source": {
+          "label": "臺灣證券交易所",
+          "collected_at": "2026-12-04T13:30:09.600777+00:00",
+          "data_as_of": "2026-12-04",
+          "raw_payload_id": 15260
+        }
+      },
+      {
+        "exchange": "TPEx",
+        "status": "available",
+        "index": {
+          "name": "櫃買指數",
+          "close": 317.9,
+          "change": -7.02,
+          "change_pct": -0.021605,
+          "change_pct_method": "derived"
+        },
+        "turnover": {
+          "value": 197348000000,
+          "scope": "tpex_stocks",
+          "scope_label": "上櫃股票"
+        },
+        "breadth": {
+          "advancers": 274,
+          "decliners": 527,
+          "unchanged": 64,
+          "limit_up": 24,
+          "limit_down": 3,
+          "unmatched": 35,
+          "not_comparable": null,
+          "scope": "tpex_stocks"
+        },
+        "source": {
+          "label": "證券櫃檯買賣中心",
+          "collected_at": "2026-12-04T13:30:57.974762+00:00",
+          "data_as_of": "2026-12-04",
+          "raw_payload_id": 15279
+        }
+      }
+    ],
+    "taiex_ma60": {
+      "trading_date": "2026-12-04",
+      "required_closes": 60,
+      "status": "available",
+      "close": 40963.46,
+      "ma60": 44724.019,
+      "above": false,
+      "position": "below",
+      "close_count": 791,
+      "segments": [
+        {
+          "start": "2026-10-28",
+          "end": "2026-10-28",
+          "sessions": 1,
+          "ongoing": false,
+          "starts_before_window": false
+        },
+        {
+          "start": "2026-08-25",
+          "end": "2026-10-21",
+          "sessions": 39,
+          "ongoing": false,
+          "starts_before_window": false
+        },
+        {
+          "start": "2026-08-20",
+          "end": "2026-08-21",
+          "sessions": 2,
+          "ongoing": false,
+          "starts_before_window": false
+        }
+      ],
+      "segment_window": {
+        "start": "2025-11-24",
+        "end": "2026-12-04",
+        "sessions": 250,
+        "max_segments": 3
+      },
+      "source": {
+        "label": "臺灣證券交易所",
+        "bar_source": "twse_index_ohlcv",
+        "formula_version": "indicators/v1",
+        "computed_at": "2026-12-04T13:44:43.073525+00:00",
+        "data_as_of": "2026-12-04"
+      }
+    },
+    "indexes": [
+      {
+        "key": "taiex",
+        "group": "tw",
+        "exchange": "TWSE",
+        "symbol": "TAIEX",
+        "name": "加權指數",
+        "instrument_type": "index",
+        "status": "available",
+        "trading_date": "2026-12-04",
+        "expected_date": "2026-12-04",
+        "freshness": "latest",
+        "close": 40963.46,
+        "change": -1079.63,
+        "change_pct": -0.0257,
+        "change_pct_method": "official",
+        "ma60": {
+          "trading_date": "2026-12-04",
+          "required_closes": 60,
+          "status": "available",
+          "close": 40963.46,
+          "ma60": 44724.019,
+          "above": false,
+          "position": "below",
+          "close_count": 791
+        },
+        "source": {
+          "label": "臺灣證券交易所",
+          "detail": "臺灣證券交易所"
+        }
+      },
+      {
+        "key": "tpex",
+        "group": "tw",
+        "exchange": "TPEx",
+        "symbol": "TPEX",
+        "name": "櫃買指數",
+        "instrument_type": "index",
+        "status": "available",
+        "trading_date": "2026-12-04",
+        "expected_date": "2026-12-04",
+        "freshness": "latest",
+        "close": 317.9,
+        "change": -7.02,
+        "change_pct": -0.021605,
+        "change_pct_method": "derived",
+        "ma60": {
+          "trading_date": "2026-12-04",
+          "required_closes": 60,
+          "status": "available",
+          "close": 317.9,
+          "ma60": 367.529,
+          "above": false,
+          "position": "below",
+          "close_count": 791
+        },
+        "source": {
+          "label": "證券櫃檯買賣中心",
+          "detail": "證券櫃檯買賣中心"
+        }
+      },
+      {
+        "key": "tx",
+        "group": "tw",
+        "exchange": "TAIFEX",
+        "symbol": "TX",
+        "name": "台指期近月",
+        "instrument_type": "futures",
+        "status": "available",
+        "trading_date": "2026-12-03",
+        "expected_date": "2026-12-04",
+        "freshness": "stale",
+        "close": 41999.0,
+        "change": 840.0,
+        "change_pct": 0.02040865910250492,
+        "change_pct_method": "derived",
+        "change_status": "known",
+        "contract_month": "202612",
+        "previous_contract_month": null,
+        "open_interest": 129699,
+        "ma60": {
+          "trading_date": "2026-12-03",
+          "required_closes": 60,
+          "status": "available",
+          "close": 41999.0,
+          "ma60": 44915.333333,
+          "above": false,
+          "position": "below",
+          "close_count": 790
+        },
+        "source": {
+          "label": "臺灣期貨交易所",
+          "detail": "taifex_daily_futures"
+        }
+      }
+    ]
+  },
+  "signal_status_counts": {
+    "active": 48,
+    "conditional": 33,
+    "data_incomplete": 28632,
+    "expired": 54325,
+    "incomparable": 18,
+    "invalid_levels": 491,
+    "invalidated": 758,
+    "observation": 78327,
+    "target_1_hit": 186
+  },
+  "themes": [
+    {
+      "theme_id": "theme-asic-ip",
+      "display_name": "ASIC／矽智財",
+      "description": "特殊應用積體電路（ASIC）設計服務與矽智財（IP）授權的廠商。",
+      "category": "題材",
+      "name_status": "verified",
+      "qualified": true,
+      "score": 90.0,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 6,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.06157012147926574,
+        "relative_return_5d": 0.19374642107480042,
+        "relative_return_20d": 0.20052225553620595,
+        "breadth": 1.0,
+        "volume_strength": 0.8636363636363636,
+        "institutional_flow": 1.0
+      },
+      "why_hot": [
+        "20 日相對 TAIEX 20.05%",
+        "成員上漲廣度 100%",
+        "成交量強度 86.36%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "3661",
+        "3529",
+        "6533",
+        "3035"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "631",
+          "exchange": "TWSE",
+          "symbol": "3661"
+        },
+        {
+          "instrument_id": "1579",
+          "exchange": "TPEx",
+          "symbol": "3529"
+        },
+        {
+          "instrument_id": "855",
+          "exchange": "TWSE",
+          "symbol": "6533"
+        },
+        {
+          "instrument_id": "539",
+          "exchange": "TWSE",
+          "symbol": "3035"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "equity"
+    },
+    {
+      "theme_id": "official-etf-ba844e5221d12407",
+      "display_name": "ETF 分類：broad_market",
+      "description": "依官方 ETF 分類獨立排行。",
+      "category": "ETF",
+      "name_status": "official",
+      "qualified": true,
+      "score": 42.3,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 162,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.008042016315726283,
+        "relative_return_5d": -0.015062717565593142,
+        "relative_return_20d": -0.029904545187707687,
+        "breadth": 0.39197530864197533,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX -2.99%",
+        "成員上漲廣度 39%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "00875",
+        "00894",
+        "00910",
+        "00947"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1246",
+          "exchange": "TWSE",
+          "symbol": "00875"
+        },
+        {
+          "instrument_id": "1255",
+          "exchange": "TWSE",
+          "symbol": "00894"
+        },
+        {
+          "instrument_id": "1271",
+          "exchange": "TWSE",
+          "symbol": "00910"
+        },
+        {
+          "instrument_id": "1302",
+          "exchange": "TWSE",
+          "symbol": "00947"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "etf:broad_market"
+    },
+    {
+      "theme_id": "official-etf-cb9bd1eeee03f3ab",
+      "display_name": "ETF 分類：dividend",
+      "description": "依官方 ETF 分類獨立排行。",
+      "category": "ETF",
+      "name_status": "official",
+      "qualified": true,
+      "score": 38.86,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 11,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.012168395573590356,
+        "relative_return_5d": -0.028515362590052638,
+        "relative_return_20d": -0.057208603096727324,
+        "breadth": 0.2545454545454545,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX -5.72%",
+        "成員上漲廣度 25%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "00956",
+        "00408A",
+        "00998A",
+        "00934"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1308",
+          "exchange": "TWSE",
+          "symbol": "00956"
+        },
+        {
+          "instrument_id": "1103",
+          "exchange": "TWSE",
+          "symbol": "00408A"
+        },
+        {
+          "instrument_id": "2400",
+          "exchange": "TPEx",
+          "symbol": "00998A"
+        },
+        {
+          "instrument_id": "1291",
+          "exchange": "TWSE",
+          "symbol": "00934"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "etf:dividend"
+    },
+    {
+      "theme_id": "official-etf-2c5556e2353e0f97",
+      "display_name": "ETF 分類：thematic",
+      "description": "依官方 ETF 分類獨立排行。",
+      "category": "ETF",
+      "name_status": "official",
+      "qualified": true,
+      "score": 49.26,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 34,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": -0.0018008101224345225,
+        "relative_return_5d": 0.031494168883881506,
+        "relative_return_20d": 0.01460880532291616,
+        "breadth": 0.6705882352941177,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX 1.46%",
+        "成員上漲廣度 67%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "00410A",
+        "00995A",
+        "00411A",
+        "00987A"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1105",
+          "exchange": "TWSE",
+          "symbol": "00410A"
+        },
+        {
+          "instrument_id": "1362",
+          "exchange": "TWSE",
+          "symbol": "00995A"
+        },
+        {
+          "instrument_id": "2282",
+          "exchange": "TPEx",
+          "symbol": "00411A"
+        },
+        {
+          "instrument_id": "1353",
+          "exchange": "TWSE",
+          "symbol": "00987A"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "etf:thematic"
+    },
+    {
+      "theme_id": "official-etf-df48d260e48dbc20",
+      "display_name": "債券型 ETF",
+      "description": "依官方 ETF 分類獨立排行。",
+      "category": "ETF",
+      "name_status": "official",
+      "qualified": true,
+      "score": 37.61,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 109,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.027597888463882156,
+        "relative_return_5d": -0.04762028043128388,
+        "relative_return_20d": -0.042923997005392144,
+        "breadth": 0.20458715596330276,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX -4.29%",
+        "成員上漲廣度 20%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "00986B",
+        "00865B",
+        "00859B",
+        "00864B"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2393",
+          "exchange": "TPEx",
+          "symbol": "00986B"
+        },
+        {
+          "instrument_id": "1244",
+          "exchange": "TWSE",
+          "symbol": "00865B"
+        },
+        {
+          "instrument_id": "2348",
+          "exchange": "TPEx",
+          "symbol": "00859B"
+        },
+        {
+          "instrument_id": "2352",
+          "exchange": "TPEx",
+          "symbol": "00864B"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "etf:bond"
+    },
+    {
+      "theme_id": "official-etf-8b17ba811dd3d9f0",
+      "display_name": "反向型 ETF",
+      "description": "依官方 ETF 分類獨立排行。",
+      "category": "ETF",
+      "name_status": "official",
+      "qualified": true,
+      "score": 40.38,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 40,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.020075822516099948,
+        "relative_return_5d": -0.04147676865552974,
+        "relative_return_20d": -0.04544188321223364,
+        "breadth": 0.315,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX -4.54%",
+        "成員上漲廣度 32%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "00640L",
+        "00666R",
+        "00674R",
+        "00653L"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "1135",
+          "exchange": "TWSE",
+          "symbol": "00640L"
+        },
+        {
+          "instrument_id": "1162",
+          "exchange": "TWSE",
+          "symbol": "00666R"
+        },
+        {
+          "instrument_id": "1171",
+          "exchange": "TWSE",
+          "symbol": "00674R"
+        },
+        {
+          "instrument_id": "1148",
+          "exchange": "TWSE",
+          "symbol": "00653L"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "etf:inverse"
+    },
+    {
+      "theme_id": "official-new-listings-dc1567ade14ff3b0",
+      "display_name": "新上市標的",
+      "description": "依上市日期建立的短期觀察族群。",
+      "category": "新上市",
+      "name_status": "official",
+      "qualified": true,
+      "score": 48.0,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 10,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.0523423181626414,
+        "relative_return_5d": 0.04320346547451316,
+        "relative_return_20d": -0.06374600488953885,
+        "breadth": 0.42000000000000004,
+        "volume_strength": 0.5,
+        "institutional_flow": 0.5
+      },
+      "why_hot": [
+        "20 日相對 TAIEX -6.37%",
+        "成員上漲廣度 42%",
+        "成交量強度 50.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "6938",
+        "6898",
+        "7867",
+        "8908"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "2430",
+          "exchange": "TPEx",
+          "symbol": "6938"
+        },
+        {
+          "instrument_id": "2428",
+          "exchange": "TPEx",
+          "symbol": "6898"
+        },
+        {
+          "instrument_id": "2434",
+          "exchange": "TWSE",
+          "symbol": "7867"
+        },
+        {
+          "instrument_id": "2402",
+          "exchange": "TWSE",
+          "symbol": "8908"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "equity"
+    },
+    {
+      "theme_id": "official-industry-3dc064dd4f87e891",
+      "display_name": "資訊服務",
+      "description": "依官方共同產業分類建立的市場族群。",
+      "category": "股票族群",
+      "name_status": "official",
+      "qualified": true,
+      "score": 82.35,
+      "rank": 1,
+      "trading_date": "2026-12-04",
+      "data_quality": "complete",
+      "eligible_members": 47,
+      "minimum_members": 3,
+      "metrics": {
+        "relative_return_1d": 0.0661653908243959,
+        "relative_return_5d": 0.1243770562452549,
+        "relative_return_20d": 0.10945415209804389,
+        "breadth": 0.7425531914893617,
+        "volume_strength": 1.0,
+        "institutional_flow": 0.9090909090909091
+      },
+      "why_hot": [
+        "20 日相對 TAIEX 10.95%",
+        "成員上漲廣度 74%",
+        "成交量強度 100.00%"
+      ],
+      "missing_reasons": [],
+      "candidate_symbols": [
+        "2471",
+        "6140",
+        "7767",
+        "3029"
+      ],
+      "public_candidate_identity_version": "instrument-id-string-v1",
+      "candidate_instruments": [
+        {
+          "instrument_id": "379",
+          "exchange": "TWSE",
+          "symbol": "2471"
+        },
+        {
+          "instrument_id": "1893",
+          "exchange": "TPEx",
+          "symbol": "6140"
+        },
+        {
+          "instrument_id": "2150",
+          "exchange": "TPEx",
+          "symbol": "7767"
+        },
+        {
+          "instrument_id": "533",
+          "exchange": "TWSE",
+          "symbol": "3029"
+        }
+      ],
+      "benchmark": "TAIEX",
+      "benchmark_returns": {
+        "1": -0.025679130625270385,
+        "5": 0.042112970157789364,
+        "20": 0.03178256616099495
+      },
+      "leaderboard": "equity"
+    }
+  ],
+  "candidates": [
+    {
+      "instrument": {
+        "id": 835,
+        "exchange": "TWSE",
+        "symbol": "6416",
+        "name": "瑞祺電通",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.077770+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.077770+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.077770+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.077770+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.077770+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 134.0,
+        "invalid": 126.36,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/6416",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 134.0,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 122.0,
+      "price_change": 12.0,
+      "price_change_pct": 0.09836065573770492,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 134.0,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 126.36,
+      "stop_price": 126.36,
+      "target_1": 146.22,
+      "target_2": 156.91,
+      "risk_reward": 1.5994764397905756,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-657bfca32dacb091; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-657bfca32dacb091"
+      ],
+      "event_ids": [
+        20555,
+        17844,
+        8157,
+        4826,
+        895
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 191,
+        "exchange": "TWSE",
+        "symbol": "1802",
+        "name": "台玻",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.079355+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.079355+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.079355+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.079355+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "pullback_v4",
+          "version": "4.0.0"
+        },
+        "formula": {
+          "version": "pullback-zone-midpoint/v1",
+          "source": "backend.app.strategies.base.risk_levels+zone_midpoint",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else close*0.02, close*0.01); invalid=max(0.01, close-risk); target_1=close+1.6*risk; target_2=close+3*risk; reference_entry=round((pullback_low+pullback_high)/2, 2)",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_calculation_reference",
+            "label_zh": "規則計算參考價",
+            "source_field": "reference_entry"
+          },
+          "entry_low": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區下緣",
+            "source_field": "pullback_low"
+          },
+          "entry_high": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區上緣",
+            "source_field": "pullback_high"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.079355+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：尚未成立；回踩研究條件：已成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：尚未成立；回踩研究條件：已成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "pullback"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 66.42,
+        "invalid": 60.45,
+        "semantics": {
+          "trigger": {
+            "role": "rule_calculation_reference",
+            "label_zh": "規則計算參考價",
+            "source_field": "reference_entry"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區下緣",
+            "source_field": "pullback_low"
+          },
+          "high": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區上緣",
+            "source_field": "pullback_high"
+          },
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/1802",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 66.2,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 68.7,
+      "price_change": -2.5,
+      "price_change_pct": -0.036390101892285295,
+      "price_change_status": "known",
+      "trigger_kind": "pullback",
+      "trigger_price": 66.42,
+      "entry_low": 63.55,
+      "entry_high": 69.3,
+      "invalid_price": 60.45,
+      "stop_price": 60.45,
+      "target_1": 75.4,
+      "target_2": 83.45,
+      "risk_reward": 1.5041876046901181,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "pullback_v4",
+      "alternative_strategies": [
+        "breakout_v3"
+      ],
+      "reasons": [
+        "breakout=rejected:close_not_above_prior_20_day_high,volume_ratio_below_1_20; pullback=passed:; group=official-industry-8e1a4638fc0921b6; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "theme-copper-foil",
+        "official-industry-8e1a4638fc0921b6"
+      ],
+      "event_ids": [
+        20523,
+        17681,
+        17679,
+        15008,
+        15007
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 595,
+        "exchange": "TWSE",
+        "symbol": "3419",
+        "name": "譁裕",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.082339+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.082339+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.082339+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.082339+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.082339+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 10.65,
+        "invalid": 10.1,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/3419",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 10.65,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 9.71,
+      "price_change": 0.9399999999999995,
+      "price_change_pct": 0.09680741503604526,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 10.65,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 10.1,
+      "stop_price": 10.1,
+      "target_1": 11.54,
+      "target_2": 12.31,
+      "risk_reward": 1.618181818181814,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-657bfca32dacb091; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-657bfca32dacb091"
+      ],
+      "event_ids": [
+        16482,
+        16473,
+        16442,
+        3551,
+        3550
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1749,
+        "exchange": "TPEx",
+        "symbol": "4951",
+        "name": "精拓科",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.083753+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.083753+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.083753+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.083753+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.083753+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 80.7,
+        "invalid": 77.71,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TPEx/4951",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 80.7,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 77.6,
+      "price_change": 3.1000000000000085,
+      "price_change_pct": 0.03994845360824754,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 80.7,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 77.71,
+      "stop_price": 77.71,
+      "target_1": 85.48,
+      "target_2": 89.66,
+      "risk_reward": 1.5986622073578551,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-1858340d045a575f; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-1858340d045a575f"
+      ],
+      "event_ids": [
+        19811,
+        4383,
+        4319
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 814,
+        "exchange": "TWSE",
+        "symbol": "6225",
+        "name": "天瀚",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.085355+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.085355+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.085355+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.085355+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.085355+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 107.0,
+        "invalid": 103.21,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/6225",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 107.0,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 98.6,
+      "price_change": 8.400000000000006,
+      "price_change_pct": 0.08519269776876275,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 107.0,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 103.21,
+      "stop_price": 103.21,
+      "target_1": 113.07,
+      "target_2": 118.38,
+      "risk_reward": 1.60158311345646,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-427c8d2e58996415; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-427c8d2e58996415"
+      ],
+      "event_ids": [
+        21509,
+        20761,
+        20749,
+        20299,
+        13228
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1034,
+        "exchange": "TWSE",
+        "symbol": "8466",
+        "name": "美吉吉-KY",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.086754+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.086754+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.086754+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.086754+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.086754+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 19.35,
+        "invalid": 18.94,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "已核實個股公告",
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/8466",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 19.35,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 17.6,
+      "price_change": 1.75,
+      "price_change_pct": 0.09943181818181818,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 19.35,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 18.94,
+      "stop_price": 18.94,
+      "target_1": 20.01,
+      "target_2": 20.58,
+      "risk_reward": 1.6097560975609755,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-b1831c6fca471e0d; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-b1831c6fca471e0d"
+      ],
+      "event_ids": [
+        22591,
+        22472,
+        22471,
+        22470,
+        22469
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1763,
+        "exchange": "TPEx",
+        "symbol": "5015",
+        "name": "華祺",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.088212+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.088212+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.088212+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.088212+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.088212+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 22.2,
+        "invalid": 21.71,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TPEx/5015",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 22.2,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 20.55,
+      "price_change": 1.6499999999999986,
+      "price_change_pct": 0.08029197080291964,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 22.2,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 21.71,
+      "stop_price": 21.71,
+      "target_1": 22.99,
+      "target_2": 23.68,
+      "risk_reward": 1.612244897959187,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-b597d5609a60578d; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-b597d5609a60578d"
+      ],
+      "event_ids": [
+        19722,
+        17394,
+        17389,
+        13384,
+        50
+      ],
+      "data_cutoff": "2026-12-04"
+    }
+  ],
+  "actions": [
+    {
+      "instrument": {
+        "id": 835,
+        "exchange": "TWSE",
+        "symbol": "6416",
+        "name": "瑞祺電通",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.077770+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.077770+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.077770+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.077770+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.077770+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 134.0,
+        "invalid": 126.36,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/6416",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 134.0,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 122.0,
+      "price_change": 12.0,
+      "price_change_pct": 0.09836065573770492,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 134.0,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 126.36,
+      "stop_price": 126.36,
+      "target_1": 146.22,
+      "target_2": 156.91,
+      "risk_reward": 1.5994764397905756,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-657bfca32dacb091; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-657bfca32dacb091"
+      ],
+      "event_ids": [
+        20555,
+        17844,
+        8157,
+        4826,
+        895
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 191,
+        "exchange": "TWSE",
+        "symbol": "1802",
+        "name": "台玻",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.079355+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.079355+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.079355+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.079355+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "pullback_v4",
+          "version": "4.0.0"
+        },
+        "formula": {
+          "version": "pullback-zone-midpoint/v1",
+          "source": "backend.app.strategies.base.risk_levels+zone_midpoint",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else close*0.02, close*0.01); invalid=max(0.01, close-risk); target_1=close+1.6*risk; target_2=close+3*risk; reference_entry=round((pullback_low+pullback_high)/2, 2)",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_calculation_reference",
+            "label_zh": "規則計算參考價",
+            "source_field": "reference_entry"
+          },
+          "entry_low": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區下緣",
+            "source_field": "pullback_low"
+          },
+          "entry_high": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區上緣",
+            "source_field": "pullback_high"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.079355+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：尚未成立；回踩研究條件：已成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：尚未成立；回踩研究條件：已成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "pullback"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 66.42,
+        "invalid": 60.45,
+        "semantics": {
+          "trigger": {
+            "role": "rule_calculation_reference",
+            "label_zh": "規則計算參考價",
+            "source_field": "reference_entry"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區下緣",
+            "source_field": "pullback_low"
+          },
+          "high": {
+            "role": "rule_observation_zone",
+            "label_zh": "規則回踩觀察區上緣",
+            "source_field": "pullback_high"
+          },
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/1802",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 66.2,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 68.7,
+      "price_change": -2.5,
+      "price_change_pct": -0.036390101892285295,
+      "price_change_status": "known",
+      "trigger_kind": "pullback",
+      "trigger_price": 66.42,
+      "entry_low": 63.55,
+      "entry_high": 69.3,
+      "invalid_price": 60.45,
+      "stop_price": 60.45,
+      "target_1": 75.4,
+      "target_2": 83.45,
+      "risk_reward": 1.5041876046901181,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "pullback_v4",
+      "alternative_strategies": [
+        "breakout_v3"
+      ],
+      "reasons": [
+        "breakout=rejected:close_not_above_prior_20_day_high,volume_ratio_below_1_20; pullback=passed:; group=official-industry-8e1a4638fc0921b6; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "theme-copper-foil",
+        "official-industry-8e1a4638fc0921b6"
+      ],
+      "event_ids": [
+        20523,
+        17681,
+        17679,
+        15008,
+        15007
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 595,
+        "exchange": "TWSE",
+        "symbol": "3419",
+        "name": "譁裕",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.082339+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.082339+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.082339+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.082339+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.082339+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 10.65,
+        "invalid": 10.1,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/3419",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 10.65,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 9.71,
+      "price_change": 0.9399999999999995,
+      "price_change_pct": 0.09680741503604526,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 10.65,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 10.1,
+      "stop_price": 10.1,
+      "target_1": 11.54,
+      "target_2": 12.31,
+      "risk_reward": 1.618181818181814,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-657bfca32dacb091; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-657bfca32dacb091"
+      ],
+      "event_ids": [
+        16482,
+        16473,
+        16442,
+        3551,
+        3550
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1749,
+        "exchange": "TPEx",
+        "symbol": "4951",
+        "name": "精拓科",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.083753+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.083753+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.083753+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.083753+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.083753+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 80.7,
+        "invalid": 77.71,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TPEx/4951",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 80.7,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 77.6,
+      "price_change": 3.1000000000000085,
+      "price_change_pct": 0.03994845360824754,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 80.7,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 77.71,
+      "stop_price": 77.71,
+      "target_1": 85.48,
+      "target_2": 89.66,
+      "risk_reward": 1.5986622073578551,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_below_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-1858340d045a575f; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-1858340d045a575f"
+      ],
+      "event_ids": [
+        19811,
+        4383,
+        4319
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 814,
+        "exchange": "TWSE",
+        "symbol": "6225",
+        "name": "天瀚",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.085355+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.085355+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.085355+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.085355+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.085355+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 107.0,
+        "invalid": 103.21,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/6225",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 107.0,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 98.6,
+      "price_change": 8.400000000000006,
+      "price_change_pct": 0.08519269776876275,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 107.0,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 103.21,
+      "stop_price": 103.21,
+      "target_1": 113.07,
+      "target_2": 118.38,
+      "risk_reward": 1.60158311345646,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-427c8d2e58996415; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-427c8d2e58996415"
+      ],
+      "event_ids": [
+        21509,
+        20761,
+        20749,
+        20299,
+        13228
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1034,
+        "exchange": "TWSE",
+        "symbol": "8466",
+        "name": "美吉吉-KY",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.086754+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.086754+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.086754+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.086754+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.086754+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 19.35,
+        "invalid": 18.94,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "已核實個股公告",
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TWSE/8466",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 19.35,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 17.6,
+      "price_change": 1.75,
+      "price_change_pct": 0.09943181818181818,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 19.35,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 18.94,
+      "stop_price": 18.94,
+      "target_1": 20.01,
+      "target_2": 20.58,
+      "risk_reward": 1.6097560975609755,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-b1831c6fca471e0d; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-b1831c6fca471e0d"
+      ],
+      "event_ids": [
+        22591,
+        22472,
+        22471,
+        22470,
+        22469
+      ],
+      "data_cutoff": "2026-12-04"
+    },
+    {
+      "instrument": {
+        "id": 1763,
+        "exchange": "TPEx",
+        "symbol": "5015",
+        "name": "華祺",
+        "instrument_type": "stock",
+        "etf_category": null
+      },
+      "as_of": "2026-12-04",
+      "generated_at": "2026-12-07T09:10:16.088212+00:00",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "action_summary",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-04",
+            "utc": null,
+            "date": "2026-12-04",
+            "source": "market_bar.trading_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision.events",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_date_not_unique",
+            "timezone_policy": "not_applicable"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_event_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_published_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_collected_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "action_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "decision",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_generated_at_not_persisted_with_timezone",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": "legacy_earliest_execution_date_is_date_only",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-07",
+            "utc": null,
+            "date": "2026-12-07",
+            "source": "signal.earliest_execution_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          }
+        },
+        "response_generated_at": "2026-12-07T09:10:16.088212+00:00",
+        "legacy": {
+          "as_of": "2026-12-04",
+          "data_cutoff": "2026-12-04",
+          "price_as_of": "2026-12-04",
+          "earliest_execution_date": "2026-12-07",
+          "generated_at": "2026-12-07T09:10:16.088212+00:00",
+          "generated_at_role": "legacy_response_assembly_time",
+          "run_finished_at": "2026-12-04T13:32:00.837192"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "Decision data_cutoff/as_of and earliest_execution_date are calendar dates; they do not establish an instant.",
+          "earliest_execution_at remains unknown until an actual timezone-aware execution instant is persisted.",
+          "A unique related event is required before an action can expose an event date; multiple events fail closed.",
+          "An ingestion run finished_at is retained as a legacy run timestamp and is not promoted to collected_at for an action.",
+          "Historical decision and generation times are not persisted by the legacy action projection.",
+          "The legacy generated_at field is retained as a response-assembly compatibility value; response_generated_at is not historical generated_at."
+        ]
+      },
+      "response_generated_at": "2026-12-07T09:10:16.088212+00:00",
+      "level_semantics": {
+        "version": "signal-level-semantics/v1",
+        "kind": "rule_reference",
+        "reason": "canonical_v1_allowlist",
+        "strategy": {
+          "name": "breakout_v3",
+          "version": "3.0.0"
+        },
+        "formula": {
+          "version": "legacy-risk-levels/v1",
+          "source": "backend.app.strategies.base.risk_levels",
+          "reason": null,
+          "expression": "risk=max(atr if truthy else entry*0.02, entry*0.01); invalid=max(0.01, entry-risk); target_1=entry+1.6*risk; target_2=entry+3*risk",
+          "rounding": "round each returned level to 2 decimal places"
+        },
+        "fields": {
+          "trigger_price": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid_price": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "target_1": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標一",
+            "source_field": "target_1"
+          },
+          "target_2": {
+            "role": "rule_reference_target",
+            "label_zh": "規則參考目標二",
+            "source_field": "target_2"
+          }
+        },
+        "price_basis": {
+          "value": null,
+          "reason": "legacy_price_basis_not_persisted"
+        },
+        "cost_included": {
+          "value": false,
+          "reason": "legacy_level_formula_excludes_costs"
+        },
+        "decision_at": {
+          "value": null,
+          "reason": "legacy_decision_at_not_persisted"
+        },
+        "generated_at": {
+          "value": null,
+          "reason": "legacy_generated_at_not_persisted_with_timezone"
+        },
+        "response_generated_at": "2026-12-07T09:10:16.088212+00:00"
+      },
+      "stop_price_semantics": {
+        "kind": "rule_reference",
+        "label": "規則失效參考價",
+        "origin": "signal.invalid_price",
+        "source_field": "invalid_price",
+        "is_rule_reference": true,
+        "reason": null
+      },
+      "action_state": "conditional_entry",
+      "action_label_zh": "條件進場",
+      "display_action": "符合條件後可研究進場",
+      "action_instruction": "現在：條件成立；僅在觸發價與風險條件同時符合時行動。",
+      "display_instruction": "僅在觸發價與資料條件同時成立時研究進場；最早下一個可判定交易日（T+1）再檢查。",
+      "display_reasons": [
+        "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "primary_reason": {
+        "label": "突破研究條件：已成立；回踩研究條件：尚未成立；族群條件已核對；必要研究資料已齊備",
+        "scope": "breakout"
+      },
+      "primary_levels": {
+        "kind": "trigger_invalid",
+        "trigger": 22.2,
+        "invalid": 21.71,
+        "semantics": {
+          "trigger": {
+            "role": "rule_trigger",
+            "label_zh": "規則觸發價",
+            "source_field": "breakout_price"
+          },
+          "invalid": {
+            "role": "rule_invalidation_reference",
+            "label_zh": "規則失效參考價",
+            "source_field": "invalid_price"
+          },
+          "low": null,
+          "high": null,
+          "stop": null
+        }
+      },
+      "data_status": {
+        "source": "official_snapshot",
+        "market": "complete",
+        "strategy": "complete"
+      },
+      "context_badges": [
+        "族群觀察"
+      ],
+      "detail_url": "/stocks/TPEx/5015",
+      "data_gap": null,
+      "gap_reasons": [],
+      "priority": 2,
+      "held": false,
+      "position_quantity_status": "absent",
+      "watchlisted": false,
+      "current_price": 22.2,
+      "market_read": {
+        "status": "known",
+        "invalid_fields": []
+      },
+      "price_as_of": "2026-12-04",
+      "previous_close": 20.55,
+      "price_change": 1.6499999999999986,
+      "price_change_pct": 0.08029197080291964,
+      "price_change_status": "known",
+      "trigger_kind": "breakout",
+      "trigger_price": 22.2,
+      "entry_low": null,
+      "entry_high": null,
+      "invalid_price": 21.71,
+      "stop_price": 21.71,
+      "target_1": 22.99,
+      "target_2": 23.68,
+      "risk_reward": 1.612244897959187,
+      "earliest_execution_date": "2026-12-07",
+      "primary_strategy": "breakout_v3",
+      "alternative_strategies": [
+        "pullback_v4"
+      ],
+      "reasons": [
+        "breakout=passed:; pullback=rejected:ma20_not_above_ma60,close_outside_ma20_support_zone,pullback_volume_ratio_outside_range; group=official-industry-b597d5609a60578d; required inputs complete",
+        "至少一個有效族群具備 TAIEX 相對強弱與成員門檻"
+      ],
+      "conflicts": [],
+      "data_quality": "complete",
+      "blocking_reasons": [],
+      "missing_data_priority": [],
+      "theme_ids": [
+        "official-industry-b597d5609a60578d"
+      ],
+      "event_ids": [
+        19722,
+        17394,
+        17389,
+        13384,
+        50
+      ],
+      "data_cutoff": "2026-12-04"
+    }
+  ],
+  "holding_actions": [],
+  "action_counts": {
+    "total": 2009,
+    "actionable": 7,
+    "data_insufficient": 1,
+    "held": 0,
+    "held_unknown": 0,
+    "scope": "compact_first_page"
+  },
+  "action_tier_source": {
+    "trading_date": "2026-12-04",
+    "source": "live",
+    "reason": "stale",
+    "computed_at": "2026-12-04T13:46:47.897103Z"
+  },
+  "empty_states": {
+    "themes": null,
+    "actions": null
+  }
+}

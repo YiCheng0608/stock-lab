@@ -1,0 +1,171 @@
+{
+  "status": "done",
+  "kind": "short",
+  "title": "AI 短線名單",
+  "mark": "AI 推論，未經驗證",
+  "note": "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示",
+  "today": "2026-12-07",
+  "session_date": "2026-12-07",
+  "list_date": "2026-12-04",
+  "is_today": true,
+  "prompt_version": "ai_short_v1",
+  "llm_model": "claude-sonnet-5-5",
+  "model_alias": "sonnet",
+  "pool_phase": "morning",
+  "cutoff_at": "2026-12-07T00:15:00+00:00",
+  "finished_at": "2026-12-07T00:21:28.420039+00:00",
+  "failure": null,
+  "missing_text": null,
+  "horizon_end": "2026-12-11",
+  "horizon_text": "短線到期 12/11",
+  "market": {
+    "stance": "bearish",
+    "stance_text": "偏空",
+    "confidence": "medium",
+    "confidence_text": "把握中",
+    "basis": [
+      "us",
+      "news",
+      "tx_night",
+      "taiex"
+    ],
+    "basis_text": "美股＞隔夜消息＞台指期夜盤＞加權指數",
+    "reasons": [
+      {
+        "text": "根據費半單日 -6.4%、那斯達克 -2.37%，推論美股科技股賣壓偏重，開盤台股電子權值恐承壓。",
+        "refs": [
+          {
+            "ref": "us:SOX",
+            "kind": "us",
+            "label": "美股 費半"
+          },
+          {
+            "ref": "us:IXIC",
+            "kind": "us",
+            "label": "美股 NASDAQ"
+          }
+        ]
+      },
+      {
+        "text": "根據輝達延後提交季報、傳重查台灣出貨（供應鏈否認）及聯準會升息預期，推論 AI 供應鏈短線不確定性高。",
+        "refs": [
+          {
+            "ref": "news:43329",
+            "kind": "news",
+            "news_id": 43329,
+            "label": "美國半導體利空不斷，台股考驗低檔支撐"
+          },
+          {
+            "ref": "news:43307",
+            "kind": "news",
+            "news_id": 43307,
+            "label": "空襲警報未解 台股恐回測4萬點"
+          },
+          {
+            "ref": "news:43312",
+            "kind": "news",
+            "news_id": 43312,
+            "label": "12／7盤前｜年底作帳行情起手式 股王信驊等3檔投信連8買 這家光通訊大廠買超最多張"
+          }
+        ]
+      },
+      {
+        "text": "根據台指期夜盤收 40698，低於加權收盤 40963.46，且加權上週五重挫 2.57%，推論開盤偏弱、40000 點附近有回測壓力。",
+        "refs": [
+          {
+            "ref": "tx:night",
+            "kind": "tx",
+            "label": "台指期夜盤"
+          },
+          {
+            "ref": "taiex",
+            "kind": "taiex",
+            "label": "加權指數"
+          }
+        ]
+      },
+      {
+        "text": "根據多篇報導，法人認為 40000 點有撐且國家隊護盤，推論下檔未必直線，但反彈量能不足。",
+        "refs": [
+          {
+            "ref": "news:43314",
+            "kind": "news",
+            "news_id": 43314,
+            "label": "台股40K保衛戰開打！輝達利空未散 高盛送暖喊買台積電、世芯等7大台廠"
+          },
+          {
+            "ref": "news:43232",
+            "kind": "news",
+            "news_id": 43232,
+            "label": "台股大跌1,079點仍逆勢買！國家隊出手砸302億護盤　13檔個股名單曝光"
+          }
+        ]
+      }
+    ]
+  },
+  "sectors": [
+    {
+      "group_id": "official-industry-1858340d045a575f",
+      "name": "半導體",
+      "direction": "negative",
+      "direction_text": "可能負向",
+      "reasons": [
+        {
+          "text": "根據費半重挫與輝達風波，推論半導體族群短線承壓；高盛與大摩看好台積電等僅為部分支撐。",
+          "refs": [
+            {
+              "ref": "us:SOX",
+              "kind": "us",
+              "label": "美股 費半"
+            },
+            {
+              "ref": "news:43329",
+              "kind": "news",
+              "news_id": 43329,
+              "label": "美國半導體利空不斷，台股考驗低檔支撐"
+            },
+            {
+              "ref": "news:43319",
+              "kind": "news",
+              "news_id": 43319,
+              "label": "亞馬遜自研AI晶片需求強 除了台積電、世芯 日月光也在受惠名單上"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-silicon-photonics",
+      "name": "矽光子／光通訊",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "根據蘋果招募光通訊人才與輝達 CPO 進展，推論題材有消息面支撐，但大盤偏空限制追價。",
+          "refs": [
+            {
+              "ref": "news:43296",
+              "kind": "news",
+              "news_id": 43296,
+              "label": "蘋果攻光通訊有望帶動CPO快速崛起 鴻海將成大贏家"
+            },
+            {
+              "ref": "news:43219",
+              "kind": "news",
+              "news_id": 43219,
+              "label": "輝達GTC揭CPO實戰成果！萬顆GPU實測降溫15度　鴻海、波若威、日月光等4台廠分工曝光"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "picks": [],
+  "empty_reason": "大盤判讀偏空且信心為中等：費半重挫、輝達季報延後與升息預期未解，夜盤低於現貨，開盤恐回測 40000 點。短線池個股多數隔日波動大、追價風險高，今日不列名單。",
+  "empty_text": "今天 AI 沒有列股票：大盤判讀偏空且信心為中等：費半重挫、輝達季報延後與升息預期未解，夜盤低於現貨，開盤恐回測 40000 點。短線池個股多數隔日波動大、追價風險高，今日不列名單。",
+  "data_gaps": [
+    "台指期日盤資料停在 2026-12-03，為過期資料，僅能以夜盤與加權指數判讀開盤方向。",
+    "輸入未提供個股 ADR、借券與當沖資料，無法用於判讀個股籌碼。"
+  ],
+  "input_gaps": []
+}

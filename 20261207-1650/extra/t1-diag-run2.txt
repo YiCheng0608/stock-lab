@@ -1,0 +1,3 @@
+DIAG not ready {"inflight":["https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2wohFbTp9iFOkMQAewlpbGXhhyYs0QF3kPVyLylzU95vTq1Ltj5xQez1g.107.woff2"],"diag":{"rs":"complete","loading":[],"waitFor":null}}
+"width":1280,"ready":true
+"width":390,"ready":false

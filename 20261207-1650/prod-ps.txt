@@ -1,0 +1,4 @@
+NAME                    IMAGE                        COMMAND                  SERVICE     CREATED       STATUS                 PORTS
+stock-lab-api-1         stock-lab-backend:v1.2.106   "/usr/bin/tini -- /a…"   api         2 hours ago   Up 2 hours (healthy)   127.0.0.1:8000->8000/tcp
+stock-lab-scheduler-1   stock-lab-backend:v1.2.106   "/usr/bin/tini -- /a…"   scheduler   2 hours ago   Up 2 hours             
+stock-lab-web-1         stock-lab-web:v1.2.106       "/docker-entrypoint.…"   web         2 hours ago   Up 2 hours (healthy)   127.0.0.1:8080->8080/tcp
