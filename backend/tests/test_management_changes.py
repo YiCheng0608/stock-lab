@@ -216,6 +216,17 @@ def test_the_change_hint_is_only_what_the_subject_says(title, hint):
         ("代重要子公司威友光電(蘇州)有限公司補公告總經理異動", False, True),
         ("代本公司之子公司旺洲建設有限公司公告董事長異動案", False, True),
         ("公告本公司及轉投資子公司-嘉興和新精沖科技有限公司研發主管異動", False, True),
+        # The other companies v2 adds (#1355 question 7483826018).
+        ("代孫公司新松營造公告董事長異動", False, True),
+        ("代曾孫公司廈門吉致電子有限公司公告總經理異動", False, True),
+        ("代日本子行東京之星銀行公告財務主管異動", False, True),
+        ("公告本公司之母公司李長榮化學工業股份有限公司發言人退休", False, True),
+        # 轉投資 alone is not another company's officer.
+        (
+            "本公司黃總經理為專心開發本公司大陸地區轉投資業務擬請辭總經理職務",
+            False,
+            False,
+        ),
     ],
 )
 def test_amendments_and_subsidiaries_are_marked(title, amendment, subsidiary):

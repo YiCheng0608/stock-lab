@@ -1,4 +1,4 @@
-"""Management changes of the research DB, from material-information subjects (Issue #1324).
+"""Management changes of the research DB, from material-information subjects (#1324, #1355).
 
 ``worker.cli management-changes backfill`` reads the 主旨 of the research DB's
 ``events`` rows of MOPS material information (``source`` ``SOURCE``,
@@ -10,15 +10,19 @@ request an announcement) are not fetched.
 
 Sends no request and does not change ``events``.
 
-- **Rules** (``classify``, ``RULE_VERSION``): whitespace is removed first.  An
-  officer of ``ROLES`` counts when one of ``CHANGE_WORDS`` starts within
-  ``WINDOW`` characters after it.  The longest name is taken first, so
-  代理發言人 is not also 發言人, and 副總經理／副董事長 (``NOT_ROLES``) are not
-  總經理／董事長.  A subject naming a 子公司 (代重要子公司, 代本公司之子公司,
-  公告子公司...) is counted (``subsidiary``; those that also say 本公司,
-  ``subsidiary_with_own``), never written (#1324 decision 7456701049).  A subject with 補充, 更正 or 簡歷 is written with ``amendment``.
-  ``change_hint`` is the subject's own ``HINT_WORDS`` in the order written
-  (joined with 、), NULL when it has none.
+- **Rules** (``classify``, ``RULE_VERSION`` ``management_change_v2``,
+  #1355; v1 is in the history of this file): whitespace is removed first.
+  An officer of ``ROLES`` counts when one of ``CHANGE_WORDS`` starts within
+  ``WINDOW`` characters after it, or ends within ``WINDOW_BEFORE`` before it
+  (新任總經理); officers of one list share it (財務主管、會計主管及代理發言人
+  異動).  The longest name is taken first, so 代理發言人 is not also 發言人;
+  ``NOT_ROLES`` (副總經理, 總經理室, 董事長特助...) and 代理＋an officer are
+  not the officer; ``JOINT_ROLES`` (財務及會計主管, 財會主管...) are two.  A
+  subject naming a 子公司, 孫公司, 子行 or 母公司 (``SUBSIDIARY``) is counted
+  (``subsidiary``; those that also say 本公司, ``subsidiary_with_own``), never
+  written (#1324 decision 7456701049).  A subject with 補充, 更正 or 簡歷 is
+  written with ``amendment``.  ``change_hint`` is the subject's own
+  ``HINT_WORDS`` in the order written (joined with 、), NULL when it has none.
 - **Rows**: the key is ``(event_id, role)``; the instrument and 發言日期 are the
   event's, 發言時間 the event's ``details_json`` time as HH:MM:SS (NULL when it
   has none).  A rerun writes nothing (``unchanged``); a row the rules no longer
@@ -62,7 +66,7 @@ FIRST_DAY = date(2004, 2, 1)
 MAX_LISTED = 20
 
 
-# --- the subject rules (#1355 scope 1; docs/DATA_SOURCES.md) ---------------------
+# --- the subject rules (#1355 scope 1; docs/DATA_SOURCES.md) ----------------------
 
 RULE_VERSION = "management_change_v2"
 ROLES = (
@@ -141,8 +145,10 @@ _BREAKS = re.compile("[，,。；;：:()（）「」【】\\[\\]<>《》]|由")
 # (變更…授權董事長購置不動產).
 _NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權")
 # Any subject naming a subsidiary: a literal 代子公司 would keep 代重要子公司
-# and the like as the company's own (#1324 question 7456682758).
-SUBSIDIARY = "子公司"
+# and the like as the company's own (#1324 question 7456682758).  v2 adds
+# the other companies a subject names the same way: 代孫公司, 代日本子行,
+# 本公司之母公司 (#1355 question 7483826018).
+SUBSIDIARY = ("子公司", "孫公司", "子行", "母公司")
 OWN = "本公司"
 AMENDMENT_WORDS = ("補充", "更正", "簡歷")
 HINT_WORDS = ("辭任", "辭職", "請辭", "解任", "退休", "新任", "離職", "卸任")
@@ -293,7 +299,7 @@ def classify(title: str | None) -> Subject | None:
         roles=tuple(roles),
         change_hint="、".join(hints) or None,
         amendment=any(word in text for word in AMENDMENT_WORDS),
-        subsidiary=SUBSIDIARY in text,
+        subsidiary=any(word in text for word in SUBSIDIARY),
     )
 
 
