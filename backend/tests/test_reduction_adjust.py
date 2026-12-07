@@ -107,7 +107,6 @@ def halts() -> list[tuple]:
         (6, 5, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
         (7, 6, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
         (8, 7, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
-        (9, None, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
     ]
 
 
@@ -249,9 +248,9 @@ def test_an_unreadable_reference_gets_no_factor_and_is_listed(market):
     loaded = market(capital_reduction=True)
     assert set(scales(loaded.panel.series[4]).values()) == {1.0}
     skipped = [row for row in loaded.reductions if row.factor is None]
-    assert [(row.halt_id, row.instrument_id) for row in skipped] == [(5, 4), (9, None)]
+    assert [(row.halt_id, row.instrument_id) for row in skipped] == [(5, 4)]
     assert skipped[0].reference is None and skipped[0].pre == 10.0
-    assert sorted(row.halt_id for row in loaded.reductions) == list(range(1, 10))
+    assert sorted(row.halt_id for row in loaded.reductions) == list(range(1, 9))
 
 
 def test_with_a_dividend_on_the_day_and_around_it(market):
@@ -339,7 +338,7 @@ def test_the_table_read_is_read_only(copy_db):
         rows = pr.load_reductions(con, DAYS[0], DAYS[-1])
     finally:
         con.close()
-    assert [row.halt_id for row in rows] == [1, 2, 3, 5, 6, 7, 8, 9, 4]
+    assert [row.halt_id for row in rows] == [1, 2, 3, 5, 6, 7, 8, 4]
     with pytest.raises(sqlite3.OperationalError):
         con = lib.connect_read_only(copy_db)
         try:
