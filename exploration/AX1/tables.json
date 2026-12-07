@@ -1,0 +1,389 @@
+{
+  "tool": "round37_research",
+  "version": 3,
+  "design": "1339",
+  "definitions_sha256": "c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2",
+  "label": "近 240 個交易日內恢復買賣的現金減資股票，依退還比例 `1 − new_shares_per_thousand／1000` 大者先",
+  "direction": "事件：現金減資完成後",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "conditions": [
+      [
+        "cash_refund_reduction",
+        "resumed_within",
+        240
+      ]
+    ],
+    "order": "ratio high first, then the hash",
+    "short": "cash, not filled",
+    "weight": "1/N",
+    "benchmark": "the population",
+    "window_sessions": 240,
+    "top": 10,
+    "hold": 20,
+    "start": [
+      "session",
+      "2013-01-04",
+      241
+    ]
+  },
+  "hypothesis": "AX1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "探索通過",
+  "reason": null,
+  "window": {
+    "first_signal": "2013-12-26",
+    "first_session": "2013-12-27",
+    "last_session": "2019-12-31",
+    "days": 1474,
+    "signal_days": 1474,
+    "list_days": 1474
+  },
+  "prerequisites": {
+    "days": 1474,
+    "min_days": 500,
+    "delisted": 81,
+    "ok": true
+  },
+  "years": {
+    "2013": {
+      "resumes": 2,
+      "missing": 0,
+      "delisted": 0,
+      "members": 2,
+      "members_delisted": 0
+    },
+    "2014": {
+      "resumes": 18,
+      "missing": 0,
+      "delisted": 3,
+      "members": 9,
+      "members_delisted": 3
+    },
+    "2015": {
+      "resumes": 21,
+      "missing": 0,
+      "delisted": 0,
+      "members": 11,
+      "members_delisted": 0
+    },
+    "2016": {
+      "resumes": 31,
+      "missing": 0,
+      "delisted": 2,
+      "members": 12,
+      "members_delisted": 1
+    },
+    "2017": {
+      "resumes": 37,
+      "missing": 0,
+      "delisted": 1,
+      "members": 15,
+      "members_delisted": 0
+    },
+    "2018": {
+      "resumes": 33,
+      "missing": 0,
+      "delisted": 1,
+      "members": 14,
+      "members_delisted": 1
+    },
+    "2019": {
+      "resumes": 25,
+      "missing": 0,
+      "delisted": 1,
+      "members": 11,
+      "members_delisted": 1
+    }
+  },
+  "days": {
+    "2013": {
+      "window": 65,
+      "missing": 0,
+      "outside": 35,
+      "eligible": 30,
+      "listed": 30,
+      "list_days": 4,
+      "filled": 29,
+      "fill_days": 4
+    },
+    "2014": {
+      "window": 4188,
+      "missing": 0,
+      "outside": 2443,
+      "eligible": 1745,
+      "listed": 1742,
+      "list_days": 248,
+      "filled": 1736,
+      "fill_days": 248
+    },
+    "2015": {
+      "window": 4510,
+      "missing": 0,
+      "outside": 2604,
+      "eligible": 1906,
+      "listed": 1885,
+      "list_days": 244,
+      "filled": 1883,
+      "fill_days": 244
+    },
+    "2016": {
+      "window": 6149,
+      "missing": 0,
+      "outside": 4092,
+      "eligible": 2057,
+      "listed": 2043,
+      "list_days": 244,
+      "filled": 2040,
+      "fill_days": 244
+    },
+    "2017": {
+      "window": 7403,
+      "missing": 0,
+      "outside": 4881,
+      "eligible": 2522,
+      "listed": 2260,
+      "list_days": 246,
+      "filled": 2257,
+      "fill_days": 246
+    },
+    "2018": {
+      "window": 8379,
+      "missing": 0,
+      "outside": 6369,
+      "eligible": 2010,
+      "listed": 1989,
+      "list_days": 247,
+      "filled": 1987,
+      "fill_days": 247
+    },
+    "2019": {
+      "window": 7711,
+      "missing": 0,
+      "outside": 4863,
+      "eligible": 2848,
+      "listed": 2327,
+      "list_days": 241,
+      "filled": 2325,
+      "fill_days": 241
+    }
+  },
+  "counts": {
+    "2013": {
+      "days": 4,
+      "p10": 6,
+      "p50": 7,
+      "p90": 9,
+      "at_most_n": 1.0
+    },
+    "2014": {
+      "days": 248,
+      "p10": 5,
+      "p50": 7,
+      "p90": 9,
+      "at_most_n": 0.9879032258064516
+    },
+    "2015": {
+      "days": 244,
+      "p10": 6,
+      "p50": 8,
+      "p90": 10,
+      "at_most_n": 0.9221311475409836
+    },
+    "2016": {
+      "days": 244,
+      "p10": 6,
+      "p50": 9,
+      "p90": 10,
+      "at_most_n": 0.9426229508196722
+    },
+    "2017": {
+      "days": 246,
+      "p10": 7,
+      "p50": 10,
+      "p90": 14,
+      "at_most_n": 0.6463414634146342
+    },
+    "2018": {
+      "days": 247,
+      "p10": 6,
+      "p50": 8,
+      "p90": 10,
+      "at_most_n": 0.9352226720647774
+    },
+    "2019": {
+      "days": 241,
+      "p10": 8,
+      "p50": 12,
+      "p90": 15,
+      "at_most_n": 0.31950207468879666
+    },
+    "all": {
+      "days": 1474,
+      "p10": 6,
+      "p50": 9,
+      "p90": 12,
+      "at_most_n": 0.7944369063772049
+    }
+  },
+  "flagged": {
+    "null": 0,
+    "code_reuse": 0
+  },
+  "overlap": {
+    "A1": {
+      "days": 1384,
+      "mean": 0.361212897972291,
+      "years": {
+        "2014": {
+          "days": 162,
+          "mean": 0.13448951597099745
+        },
+        "2015": {
+          "days": 244,
+          "mean": 0.2573054905022118
+        },
+        "2016": {
+          "days": 244,
+          "mean": 0.3308889539422326
+        },
+        "2017": {
+          "days": 246,
+          "mean": 0.4247999741902181
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.44936861384229804
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.4942616742409274
+        }
+      }
+    },
+    "AR2": {
+      "days": 732,
+      "mean": 0.021297922629889842,
+      "years": {
+        "2014": {
+          "days": 131,
+          "mean": 0.11900823942808676
+        },
+        "2015": {
+          "days": 159,
+          "mean": 0.0
+        },
+        "2016": {
+          "days": 150,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 101,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 99,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 92,
+          "mean": 0.0
+        }
+      }
+    },
+    "apart": {
+      "before_a1": 90,
+      "a1_empty": 0,
+      "ar2_empty": 742
+    }
+  },
+  "seconds": {
+    "plan": 12.529890499077737,
+    "reductions": 0.001033456064760685,
+    "events": 3.631027958355844,
+    "a1_list": 0.5216292019467801,
+    "a1_members": 0.17791020218282938,
+    "a1_order": 0.32794825336895883,
+    "ar2": 4.024747689953074,
+    "names": 7.5169548615813255
+  },
+  "excess": {
+    "population": {
+      "days": 1474,
+      "mean": 0.0005341635952760877,
+      "annual": 0.1346092260095741,
+      "t": 2.4988483579205645
+    },
+    "taiex": {
+      "days": 1474,
+      "mean": 6.488777494006912e-05,
+      "annual": 0.01635171928489742,
+      "t": 0.24400732665063016
+    }
+  },
+  "absolute": {
+    "days": 1474,
+    "mean": 0.00033210007957634404
+  },
+  "curves": {
+    "AX1": {
+      "days": 1474,
+      "total": 0.4571848986837159,
+      "annual": 0.06648565147361318,
+      "volatility": 0.19610505224173197,
+      "max_drawdown": -0.38879210506971706,
+      "invested": 0.7841367586458249,
+      "turnover": 10.419924954020152
+    },
+    "population": {
+      "days": 1474,
+      "total": -0.30909825910323696,
+      "annual": -0.06125839099904562,
+      "volatility": 0.1560760882936593,
+      "max_drawdown": -0.458961564928544,
+      "invested": 0.9441751661759706,
+      "turnover": 12.172705770456007
+    },
+    "taiex": {
+      "days": 1474,
+      "total": 0.4137751019633833,
+      "annual": 0.060985691626264105,
+      "volatility": 0.12731871874662348,
+      "max_drawdown": -0.2569687319514855,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 12257,
+    "won": 5878,
+    "rate": 0.47956269886595415,
+    "unsold": 150
+  },
+  "trade_counts": {
+    "AX1": {
+      "bought": 12257,
+      "limit_up": 7,
+      "sale_held": 100,
+      "not_tradable": 12,
+      "unsold": 150
+    },
+    "population": {
+      "bought": 656707,
+      "limit_up": 416,
+      "not_tradable": 206,
+      "limit_down": 466,
+      "sale_held": 1355,
+      "unsold": 8691
+    }
+  },
+  "unsold_share": 0.012237904870686139,
+  "held": {
+    "bought": 12257,
+    "halted": 172,
+    "delayed": 94
+  },
+  "min_t": 2.0
+}
