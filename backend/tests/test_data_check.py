@@ -419,6 +419,48 @@ def test_a_stored_event_the_official_tables_lack_is_found(database):
     assert kinds(check) == [("action_not_official", "2330", "action_type")]
 
 
+def reduction_row(database, exchange: str, symbol: str, day: date) -> None:
+    """A capital_reduction row as worker.reduction_factors writes one on the
+    resumption day (#1347); it comes from trading_halts, not the feeds."""
+
+    with database.factory() as db:
+        item = db.scalar(
+            select(Instrument).where(
+                Instrument.exchange == exchange, Instrument.symbol == symbol
+            )
+        ) or instrument(db, exchange, symbol)
+        db.add(
+            CorporateAction(
+                instrument_id=item.id,
+                action_date=day,
+                action_type="capital_reduction",
+                reference_price=36.25,
+                details_json={"price_factor": 1.1693548387096775},
+                source="derived:trading_halts",
+            )
+        )
+        db.commit()
+
+
+def test_a_reduction_factor_row_on_its_resumption_day_is_no_finding(database):
+    # 1808 resumes on the day of 2330's dividend: only 2330 is in the tables.
+    announced_2330(database, written=True)
+    reduction_row(database, "TWSE", "1808", DAY_2330)
+    official = tables(DAY_2330, [TWT49U_2330])
+    check = database.check(DAY_2330, official=True, routes=official)
+    assert check.findings == []
+
+
+def test_a_reduction_row_does_not_hide_a_missing_dividend_of_the_day(database):
+    # 2330's official event is not stored; its reduction row of the same day
+    # is no dividend, so the event is still missing.
+    announced_2330(database)
+    reduction_row(database, "TWSE", "2330", DAY_2330)
+    official = tables(DAY_2330, [TWT49U_2330])
+    check = database.check(DAY_2330, official=True, routes=official)
+    assert kinds(check) == [("action_missing", "2330", "action_date")]
+
+
 def test_an_official_table_that_cannot_be_read_is_a_finding(database):
     announced_2330(database, written=True)
     routes = [

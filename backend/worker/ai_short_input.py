@@ -188,7 +188,7 @@ def build(
             "name": instrument.name,
             "pool_sources": list(stock.sources),
             "on_today_list": row is not None,
-            "price": pi.price_object(pi._bars(db, instrument.id, list_date), list_date),
+            "price": pi.price_of(db, instrument.id, list_date),
             "chips": chips,
             "groups": own_groups,
             "theme_heat": sorted(themes, key=lambda theme: theme["rank"]),

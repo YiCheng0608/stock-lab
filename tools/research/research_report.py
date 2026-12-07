@@ -72,6 +72,12 @@ NOT_ACTIONABLE = ("observation", "data_incomplete", "invalid_levels")
 # research tool reads (``benchmark_universe``／``benchmark_bars``).
 EXCLUSIONS_PATH = ROOT / "tools" / "research" / "bar_exclusions.json"
 EXCLUSION_REASONS = ("code_reuse", "no_corporate_actions")
+# The production DB's capital-reduction factor rows (#1347, worker.reduction_factors)
+# are not read: the tools before round 37 and the frozen forward checks stay on
+# the basis without them, and round 37 on takes the stops from trading_halts
+# (#1343), so reading both would apply a reduction twice.  Only the production
+# DB has these rows; the research DB refuses them.
+PRODUCT_REDUCTION_ACTION = "capital_reduction"
 
 
 @dataclass(frozen=True)
@@ -623,6 +629,10 @@ def load_actions(
 ):
     """CorporateAction rows after ``start`` (to ``end``) and the product's factor function.
 
+    The production DB's ``capital_reduction`` rows (#1347) are left out
+    (``PRODUCT_REDUCTION_ACTION``), so a copy of the production DB gives the
+    same actions as before them.
+
     Importing ``app.config`` creates its data and raw directories: the data
     directory is the copy's (it exists), the raw one ``raw_dir`` in the
     output, so nothing new appears beside the copy.  No raw file is read.
@@ -643,7 +653,10 @@ def load_actions(
     )
     fallback: dict[tuple[int, date], float] = {}
     with Session(engine) as session:
-        query = select(CorporateAction).where(CorporateAction.action_date > start)
+        query = select(CorporateAction).where(
+            CorporateAction.action_date > start,
+            CorporateAction.action_type != PRODUCT_REDUCTION_ACTION,
+        )
         if end is not None:
             query = query.where(CorporateAction.action_date <= end)
         for action in session.scalars(query):

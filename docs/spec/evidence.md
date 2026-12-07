@@ -16,7 +16,7 @@
 
 - **報酬**：T 是資料日，T+1 開盤買進（含 5 bps 滑價），T+5 或 T+20 收盤計價，單純持有，不套用停損與目標。這量的是「選得好不好」，和「怎麼出場」分開；出場規則另以研究回測評估（[出場規則研究](#出場規則研究)）。
 - **可比較**：T 之後的 N 個交易日每天都有日線、沒有停牌才算；其餘不計，不補值。T+N 還沒到的記「未到期」。
-- **還原**：除權息與分割以產品自己的價格因子換算到同一基準。減資停止買賣與面額變更的跳動，第三十六輪以前的工具不還原、照原樣留在價格裡，規模見 [#1340](https://github.com/YiCheng0608/stock-lab/issues/1340)。第三十七輪起的工具以官方恢復買賣參考價還原減資停止買賣（`trading_halts`，`portfolio_research.load_market(capital_reduction=True)`，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)，做法見[第 2 步的工具](#第-2-步的工具)）；2011 年以前上市、2013 年以前上櫃沒有 `trading_halts`，不還原；面額變更研究 DB 沒有官方換股比例，也不還原，等資料單。
+- **還原**：除權息與分割以產品自己的價格因子換算到同一基準。減資停止買賣與面額變更的跳動，第三十六輪以前的工具不還原、照原樣留在價格裡，規模見 [#1340](https://github.com/YiCheng0608/stock-lab/issues/1340)。第三十七輪起的工具以官方恢復買賣參考價還原減資停止買賣（`trading_halts`，`portfolio_research.load_market(capital_reduction=True)`，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)，做法見[第 2 步的工具](#第-2-步的工具)）；2011 年以前上市、2013 年以前上櫃沒有 `trading_halts`，不還原；面額變更研究 DB 沒有官方換股比例，也不還原，等資料單。正式 DB 的 `capital_reduction` 因子列（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）研究工具不讀（`research_report.load_actions`），在正式 DB 副本上跑的前瞻照原口徑。
 - **母體**：當日有成交、沒有停牌、20 日均量達 1,000 張的股票與 IPO（與候選池的流動性門檻相同）。依 `instrument_type` 取，不看現在的 `status`，所以之後下市的股票在它有交易的日子仍在母體裡。
 - **超額報酬**：減去同日母體的等權平均。它不受成本假設影響。
 - **成本**：成績單另列扣成本的報酬，預設來回 58.5 bps（兩次手續費 0.1425% 加證交稅 0.3%，未折讓）。

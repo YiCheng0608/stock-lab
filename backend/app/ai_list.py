@@ -379,7 +379,10 @@ def corporate_action_after(
 
     Only what is stored: a day's ex-rights rows are written by that day's daily
     (``TWT48U_ALL``'s future rows are not), so on the morning of an ex-rights
-    day its own action is not here yet (docs/spec/ai_list.md 限制).
+    day its own action is not here yet (docs/spec/ai_list.md 限制).  A capital
+    reduction (``capital_reduction``, #1347) is dated its resumption and
+    written once the official reference price is published, which is before
+    the resumption, so its morning already has it.
     """
 
     return (

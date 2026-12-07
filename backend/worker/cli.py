@@ -766,9 +766,19 @@ def main() -> None:
     actions_reprice_parser.add_argument(
         "--apply", action="store_true", help="記錄 reprice run；不改 corporate_actions"
     )
+    actions_reductions_parser = actions_subparsers.add_parser(
+        "reductions",
+        help="把 trading_halts 的減資官方參考價寫成 capital_reduction 因子（#1347；collect 每天跑；預設 dry-run，研究 DB 拒絕，重跑冪等）",
+    )
+    actions_reductions_parser.add_argument(
+        "--as-of", help="YYYY-MM-DD，判斷「已恢復買賣仍無參考價」的日子；未指定為今天"
+    )
+    actions_reductions_parser.add_argument(
+        "--apply", action="store_true", help="寫入 DB；有變動時記一筆 run 給 rebuild 用"
+    )
     actions_rebuild_parser = actions_subparsers.add_parser(
         "rebuild",
-        help="依 sync／reprice run 改到的標的重算指標、特徵與最早改動日起的族群分數（不重算訊號；重跑冪等）",
+        help="依 sync／reprice／reductions run 改到的標的重算指標、特徵與最早改動日起的族群分數（不重算訊號；重跑冪等）",
     )
     actions_rebuild_parser.add_argument("--run-id", type=int, required=True)
     actions_rebuild_parser.add_argument(
@@ -2061,6 +2071,12 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             )
         elif args.actions_command == "reprice":
             result = run_corporate_action_reprice(apply=args.apply)
+        elif args.actions_command == "reductions":
+            from .reduction_factors import run_reduction_factors
+
+            result = run_reduction_factors(
+                as_of=parse_date(args.as_of), apply=args.apply
+            )
         elif args.actions_command == "rebuild":
             result = run_corporate_action_rebuild(
                 args.run_id, group_scores_from=parse_date(args.group_scores_from)
