@@ -1307,6 +1307,85 @@ docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
 - **費率有前視**：見上面「可得時點」；直接用 `fee_rate` 研究 `fee_changed` 的列會用到成交後才知道的費率。
 - **沒有彙總**：每日、每檔的量與量加權費率不存，研究工具要用時從逐筆彙總（決定第 3 點）；研究工具還沒讀這兩張表，等登記用到它的假設時再定。
 
+## 期交所期貨、選擇權每日行情（#1333）
+
+研究 DB 的三張表：股票期貨逐檔逐日（`stock_futures_daily`）、選擇權每個商品每日的買賣權摘要（`option_daily_summary`），以及契約代號對標的（`taifex_contracts`），讓「股票期貨的基差、未沖銷增減」「P/C 比、TXO 未沖銷」這類假設登記得了。來源事實（端點、欄位、條款、限制）在 [DATA_SOURCES「期交所期貨、選擇權每日行情與大額交易人」](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)，做法見 [#1315 決定](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452077903)第 1、3、5 項。正式 DB 只有 0063 建的空表，不寫入、daily 不抓；TX 近月仍在 `market_bars`（[台指期](../DATA_SOURCES.md#台指期)），不動。
+
+| 表 | 一列是 | 欄位 | 起日 |
+| --- | --- | --- | --- |
+| `stock_futures_daily` | 一個股票（或 ETF）期貨契約代號的一個交易日，只有一般交易時段 | `trade_date`、`contract`（期交所代號，例如 `CDF`；調整後的契約 `CD1` 自成一列）、`instrument_id`、`near_month`（`YYYYMM`）、近月的 `open`／`high`／`low`／`close`／`settlement_price`、全部月份合計的 `volume`／`open_interest`（口） | 2010-01-25 |
+| `option_daily_summary` | 一個選擇權商品的一個交易日，只有一般交易時段 | `trade_date`、`product`（`TXO`、個股選擇權 `CDO`、其他指數選擇權）、`instrument_id`（個股選擇權）、`call_volume`／`put_volume`、`call_open_interest`／`put_open_interest`（全部履約價與月份合計，口） | TXO 2001-12-24、個股 2003-01-20 |
+| `taifex_contracts` | 一個代號（`kind`＋`contract`） | `category`（`stock`／`index`）、`underlying_code`（前兩碼）、`symbol`、`name`、`instrument_id`、`basis`（對照依據）、`first_date`／`last_date`（表裡第一與最後一個交易日）、`raw_payload_id`（給出代號或名稱的 raw） | — |
+
+前兩張表每列有 `source=taifex_web`、`data_as_of`（交易日）、`raw_payload_id`、`collected_at`；缺值留空、不補零。
+
+**命令**：[`worker.taifex_daily`](../../backend/worker/taifex_daily.py)，`taifex-daily backfill [--from YYYY-MM] [--to YYYY-MM] [--feed lists|futures|options|large-trader-futures|large-trader-options] [--reapply] [--max-requests N]`。`--from` 未指定是各來源最早，`--to` 未指定是台北昨天的月份；`--feed` 可重複，未指定五個都跑。
+
+- **五個來源、一個程序**（同 host 間隔 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，命令自己等）：
+  - `lists`：OpenAPI `SSFLists`、`SSOLists`，2 個請求，成功過就不再問（raw `source=taifex`）。
+  - `futures`：`futDataDown`。今年以前每年一個年度檔（`down_type=2&his_year=YYYY`，1998～），今年逐月（`down_type=1&commodity_id=all`，問到台北的昨天）。曾經逐月存過的年份（今年過完之後的今年）不再問年度檔，續用逐月。
+  - `options`：`optDataDown`，同上（2001～）。
+  - `large-trader-futures`、`large-trader-options`：`dlLargeTraderFutDown`／`dlLargeTraderOptDown`，一季一個請求（2004-07-01 起）。**只讀商品名稱**（給契約對標的用），部位留給下一張單從已存的 raw 讀、0 個請求。
+  - 全歷史約 259 個請求：年度檔期貨 28＋選擇權 25、2026 年逐月 12＋12、大額交易人 90＋90、清單 2。
+- **raw**：每個回應照原樣存（raw `source=taifex_web`，endpoint 帶 form，`data_as_of` 是問的最後一天）。年度檔是 zip，存成 `<sha256>.zip`；CSV（逐月、大額交易人）與 HTML 錯誤頁存成 JSON（form 與 base64 的原始位元組），不是 cp950 也存得下。年度 zip 約 350 MB，大額交易人 CSV 約 450 MB（base64 後約 600 MB），合計約 1 GB；DB 約 0.2 GB（股票期貨約 90 萬列、選擇權約 30 萬列）。
+- **讀法**：cp950 CSV，**欄位依名稱讀**：表頭有不認得或重複的欄名、少了要用的欄、列長和表頭不同（2016 年度檔少一格的價差列除外，本來就不用）、日期讀不懂或不在問的區間、交易時段不是一般／盤後、買賣權不是買權／賣權、到期月份不是 `YYYYMM`／`YYYYMMWn`／價差，**整個單位失敗、不寫任何列**，回應照存（manifest 的 `failed_raw_payload_ids`）。實測過的版面：期貨 16 欄（1998、2010）、17 欄（2016）、19 欄（2023、逐月下載），選擇權 16 欄（2003、2010）、17 欄（2016）、20 欄（2023）；19、20 欄的資料列尾端多一格空白，2023 年度檔最後有一列 DOS 結尾字元，大額交易人檔最後有三列註記，都接受。各單位的欄數記在 manifest 的 `members`。
+- **股票期貨**：契約代號是兩個大寫字母加 `F` 或一個數字（調整後的契約），而且不在 `NON_STOCK_FUTURES`（指數、利率、債券、商品、匯率期貨，例如 `XIF`、`SXF`、`ZEF`）。TX、MTX 這類不是三碼的代號本來就不符。其餘代號不寫，逐代號計在 manifest 的 `other_codes`。
+  - **近月**：當天列出的單月契約（`YYYYMM`）裡到期月份最早的一個，價差與週契約不算。最後交易日當天到期的月份還在交易，那天它仍是近月，隔天才換下一個月（和 TX 在 `market_bars` 的換月規則不同：TX 在第三個週三起就算次月）。當天只有週契約時不寫，記在 `no_near_month`。
+  - **價格**：近月那一列的開高低收與結算價；`-` 或 0（舊檔無成交時寫 0）存 NULL。
+  - **量**：全部單月與週契約的成交量、未沖銷相加；價差列與盤後列不算；`-` 不加，全部是 `-` 時存 NULL。**舊年度檔（2015 以前）無成交的月份成交量寫 `-`，逐月下載寫 `0`**，所以同一天兩種來源一個是 NULL、一個是 0（2010-01 實測 165 列有 14 列如此，其餘相同）。
+- **選擇權**：每個商品（`契約`）每天一列，全部履約價與月份（含週選）的買權、賣權各自相加，盤後列不算；逐履約價不進 DB。
+- **契約對標的**（每次跑完都由已存的 raw 重建，0 個請求）：
+  - 股票類的代號（期貨同上；選擇權是兩個字母加一個字母，不在 `NON_STOCK_OPTIONS`，例如 `TXO`、`TEO`）取前兩碼當標的代碼（期貨與選擇權共用，`CA`＝南亞）。大額交易人檔以整個代號列出的商品（`XIF`、`TXO`）與 `TX`、`TE`、`TF` 算指數類（`category=index`，`basis=index`）；股票期貨表裡的代號被認成指數類時列在輸出的 `index_in_stock_table`。
+  - 前兩碼在最近一次成功的 `SSFLists`／`SSOLists`：用它的 `StockCode`（`basis=ssf_list`／`sso_list`；兩份前兩碼相同時以期貨的為準，#1315 核對過沒有矛盾）。
+  - 不在清單：取大額交易人檔裡同前兩碼、出現期間和同前兩碼的全部期貨與選擇權契約（含調整後的契約）的交易期間重疊（前後 7 天內）的商品名稱，去掉空白、`-已下市`、結尾的「期貨」、開頭的「小型」與 `*` 之後，對研究 DB stock／ipo／ETF 的名稱；日線期間也和契約重疊的標的只有一個代號時採用（`large_trader_name`），兩個以上是 `ambiguous`，沒有是 `unmatched`，`symbol` 留空、`name` 留原名稱，不猜。
+  - 每一列日資料的 `instrument_id` 是該代號在那天的標的（[`fund_holdings.Matcher`](../../backend/worker/fund_holdings.py)：日線區間前後 7 天內、排除 `code_reuse` 區間）；晚於研究 DB 最後一根日 K 加 7 天的列不比對（`after_last_bar`），日 K 延長後下一次跑會補上。
+  - 改名的公司（例如光磊→台亞、F-TPK→TPK-KY）用大額交易人檔的舊名稱對不到現在的名稱，現行清單有就以清單為準；2003-01～2004-06 的個股選擇權（`AAO`…）在大額交易人檔開始前，只有同前兩碼的名稱在 2004-07 之後還出現、而契約也交易到那時才對得到。
+- **接續與冪等**：每個來源與單位一筆 `run_type=taifex_daily_unit` 的 manifest（`request_key` `taifex_daily:<feed>:<2010|2026-03|2004Q3|lists>`，`metadata_json` 記問的起訖、`raw_payload_ids`、`members`、各項計數；大額交易人另記 `names`），一個 commit，中斷後重跑就是續跑。已成功且問到自然終點（月底、年底、季底）的單位不再請求（`done_before`）。只問到台北昨天的單位每次重跑都再問：預設範圍（`--to` 不給）下是期貨、選擇權的當月與兩個大額交易人的當季，共 4 個請求。同一天重跑這 4 個回應相同，寫入 0 列；隔天重跑問到的終點不同、存成新的 raw，當月各列的 `raw_payload_id` 改成新的、記成 `updated`（新的交易日則 `inserted`）。**驗冪等**：`--to` 給上一季以前的月份（全部單位都已到自然終點），重跑是 0 個請求、寫入 0 列、契約對照 `contracts_unchanged`；或同一天重跑，是 4 個請求、寫入 0 列。
+  - `--reapply`：不送請求，已成功的單位改讀 manifest 記的 raw 重寫（解析改了之後用；0063 降級再升回時表是空的，也用它重建），沒有差異時 `changed 0`。
+  - `--max-requests N`（N ≥ 1）：每個單位開始前檢查，到了就停（`aborted`）；`lists` 一次 2 個請求，所以最多比 N 多 1 個。
+- **停止**：同一來源連續 5 個單位讀不懂就停那個來源（`stopped`），連續 5 個請求失敗就停整個命令（`aborted`）；都是 `partial`、exit 2。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
+
+**可得時點**：D 日的行情以 **D+1 開盤起**可用（訊號日 T 只用 `trade_date < T` 的列）。期交所分兩階段揭示（13:45 收盤商品的未沖銷揭示後、16:15 收盤商品揭示後），實際上架時間沒有公布（[DATA_SOURCES](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)）。
+
+**輸出**：一個 JSON。`from`、`to`、`requests`、`aborted`、`changed`（各來源寫入的列加契約對照與 `instrument_id` 的變動）、`duration_seconds`；`feeds` 下各來源的 `units`、`done_before`、`requested`、`reapplied`、`not_reapplied`、`success`、`failed`、`failed_units`（各前 300 個：單位與訊息）、`stopped`、`not_asked_after_stop`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`after_hours_rows`、`spread_rows`、`no_near_month`、`columns`（各欄數的檔數）；`contracts` 下有 `contracts_inserted`／`updated`／`removed`／`unchanged`、各 `kind` 各 `basis` 的代號數、`rows`（各 `kind:比對結果` 的列數）、`unmatched_contracts`（前 300 個股票類對不到的代號：起訖、列數、名稱）、`index_in_stock_table`。每 10 個單位在 stderr 印一行進度。回報以表的 SQL 為準，例如：
+
+```sql
+-- 各年的列數與標的數（AC-2）
+select strftime('%Y', trade_date), count(*), count(distinct contract),
+       count(distinct instrument_id) from stock_futures_daily group by 1;
+-- 股票類對不到標的的代號（逐代號）
+select kind, contract, basis, name, first_date, last_date from taifex_contracts
+where category = 'stock' and symbol is null order by kind, first_date;
+-- TXO 某月逐日的買賣權成交量與未沖銷（和 dlPcRatioDown 比）
+select trade_date, call_volume, put_volume, call_open_interest, put_open_interest
+from option_daily_summary where product = 'TXO'
+  and trade_date between '2016-06-01' and '2016-06-30' order by 1;
+```
+
+**跑法**：
+
+```bash
+# IMG＝含 #1333 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用（raw 約 1 GB、DB 約 0.2 GB）；不在台北 21:15～23:30 起跑
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1333-taifex "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli taifex-daily backfill > /data/logs/taifex-daily.json 2> /data/logs/taifex-daily.err; echo $? > /data/logs/taifex-daily.exit'
+# 進度：每個來源與單位一筆 manifest
+docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
+  python -c "import sqlite3; c=sqlite3.connect('file:/data/stock.db?mode=ro', uri=True); print(c.execute(\"select source, status, count(*) from ingestion_runs where run_type='taifex_daily_unit' group by 1, 2\").fetchall())"
+# 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的單位
+```
+
+**實跑**：PR 合併、部署之後由統籌通知起跑（[#1333](https://github.com/YiCheng0608/stock-lab/issues/1333)），結果補在這裡。
+
+**限制**：
+
+- **母體小**：有股票期貨的只有約 230 檔，2010 年 39 檔；個股選擇權稀疏，只存摘要（[DATA_SOURCES](../DATA_SOURCES.md#期交所期貨選擇權每日行情與大額交易人)）。
+- **一個標的可以有好幾個代號**：標準、小型（`QE`＝小型國巨）與調整後的契約各自一列，研究時依 `instrument_id` 自己選。
+- **和 P/C 表不同的地方**：`option_daily_summary` 只有一般交易時段、未沖銷含當天到期的契約；期交所 `dlPcRatioDown` 的成交量含盤後、結算日的未沖銷不含當天到期的契約（見 DATA_SOURCES）。
+- 研究工具還沒讀這三張表，等登記用到它的假設時再定。
+
 ## 注意股票與處置股票（#1090）
 
 上市櫃每一則注意股票公告與每一段處置期間，含之後下市、轉板的公司，寫進 `trading_attentions` 與 `trading_disposals`。來源、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#注意股票與處置股票)。正式 DB 只有空表，daily 不收（#1086 [決定 7208544050](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208544050) D2）。

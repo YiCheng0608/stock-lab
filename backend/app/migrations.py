@@ -1143,6 +1143,15 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0062_director_shortfall', CURRENT_TIMESTAMP)"
         )
     )
+    # 0063 only adds stock_futures_daily, option_daily_summary and
+    # taifex_contracts (#1333), made by create_all with their indexes; only the
+    # research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0063_taifex_daily', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

@@ -1014,6 +1014,138 @@ class DirectorShortfallMonthly(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class StockFuturesDaily(Base):
+    """One stock (or ETF) futures contract of one session (Issue #1333).
+
+    TAIFEX ``futDataDown`` (期貨每日交易行情: a year file, or a month of the
+    current year), the regular session only (``交易時段=一般``; the after-hours
+    rows stay in the raw).  ``contract`` is the TAIFEX code as published
+    (``CDF``; an adjusted contract like ``CD1`` is a row of its own); the
+    underlying is ``taifex_contracts``' and ``instrument_id`` the instrument of
+    that code on ``trade_date`` (NULL when it does not match).  ``near_month``
+    is the earliest single-month contract listed that day (a spread or a weekly
+    contract never is; on its last trading day the expiring month still is) and
+    the prices are its row's; ``volume`` and ``open_interest`` add up the
+    single-month and weekly rows of every month (``-`` adds nothing; NULL when
+    no row has one).  A price ``-`` or 0 is NULL.  D's row may be used from D+1's
+    open.  Only the research database is written; the production one has the
+    empty table.
+    """
+
+    __tablename__ = "stock_futures_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "trade_date", "contract", "source", name="uq_stock_futures_daily"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    contract: Mapped[str] = mapped_column(String(10), index=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    # 到期月份 of the near-month row, YYYYMM.
+    near_month: Mapped[str] = mapped_column(String(10))
+    open: Mapped[float | None] = mapped_column(Float, nullable=True)
+    high: Mapped[float | None] = mapped_column(Float, nullable=True)
+    low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    close: Mapped[float | None] = mapped_column(Float, nullable=True)
+    settlement_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Contracts, all months together.
+    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    open_interest: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class OptionDailySummary(Base):
+    """One TAIFEX option product of one session, calls and puts summed (Issue #1333).
+
+    TAIFEX ``optDataDown`` (選擇權每日交易行情), the regular session only: the
+    volume and open interest of every strike and month (weekly ones too) of
+    ``product`` (``TXO``, a stock option code like ``CDO``, or another index
+    option), calls and puts apart.  ``-`` adds nothing; NULL when no row has one.
+    The strikes stay in the raw (#1315 decision 7452077903 point 3).
+    ``instrument_id`` is a stock or ETF option's underlying on ``trade_date``
+    (``taifex_contracts``), NULL otherwise.  D's row may be used from D+1's open.
+    Only the research database is written; the production one has the empty table.
+    """
+
+    __tablename__ = "option_daily_summary"
+    __table_args__ = (
+        UniqueConstraint(
+            "trade_date", "product", "source", name="uq_option_daily_summary"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    product: Mapped[str] = mapped_column(String(10), index=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    call_volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    put_volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    call_open_interest: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    put_open_interest: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class TaifexContract(Base):
+    """A TAIFEX futures or option code and its underlying (Issue #1333).
+
+    One row per ``kind`` (``futures``/``options``) and ``contract`` stored in
+    ``stock_futures_daily`` or ``option_daily_summary``; ``first_date`` and
+    ``last_date`` are the first and last session stored.  ``category`` is
+    ``stock`` (a stock or ETF contract: its first two letters are the
+    underlying's ``underlying_code``, shared by futures and options) or
+    ``index`` (any other product).  ``basis`` says how ``symbol`` was found:
+    ``ssf_list``/``sso_list`` (the TAIFEX OpenAPI lists of today),
+    ``large_trader_name`` (the name of the same two letters in the 大額交易人
+    files over the sessions of every code with those letters, matched to one
+    instrument's name), ``index``, or
+    ``unmatched``/``ambiguous`` (``symbol`` NULL; never guessed).
+    ``instrument_id`` is ``symbol``'s instrument on ``last_date`` (the rows of
+    the daily tables match theirs by date).  Rebuilt from the stored raw on
+    every ``taifex-daily backfill``.  Only the research database is written.
+    """
+
+    __tablename__ = "taifex_contracts"
+    __table_args__ = (UniqueConstraint("kind", "contract", name="uq_taifex_contracts"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    contract: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(10))
+    underlying_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    symbol: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The name the basis gave (the list's StockName or the 大額交易人 name).
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    basis: Mapped[str] = mapped_column(String(30))
+    first_date: Mapped[date] = mapped_column(Date)
+    last_date: Mapped[date] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    # The raw that gave ``symbol`` or ``name``; NULL for index/unmatched.
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payloads.id"), nullable=True, index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class InsiderTransferDeclaration(Base):
     """One insider's declaration before transferring shares (Issue #1133).
 
