@@ -142,7 +142,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 - 比對 API 字串與頁面文字前，兩邊都把空白正規化：換行（`\r`、`\n`）、全形空白（U+3000）、不換行空白（U+00A0）等 Unicode 空白與連續半形空白換成一個半形空白、去頭尾空白（瀏覽器的頁面文字會改寫空白）。tab 不動：表格列以 tab 分欄，檢查裡的 `\t` 就是 tab。
 - 「下一行」指下一個非空白行（頁面文字有很多空行）。
-- 截圖 JSON 的 `ready` 為 false、`missingClicks` 非空，或該頁依賴的 API 非 200 → 依賴它的檢查判「無法判定」（不是失敗），原因寫哪個 URL；API 5xx 是否算環境見[三態與上游](features/README.md#三態與上游)。`ready` 為 false 時，截圖 JSON 的 `pendingRequests` 列出第一次等到逾時時仍沒完成的請求（`url`、`method`、送出後的 `seconds`，最多 20 個；#1351），`page_checks.py` 每個「未 ready」訊息都把它接在後面（`仍在等 N 個請求：…`）。`pendingRequests` 空的時候：`missingClicks` 非空就是點擊的元素不在（沒有任何等待逾時）；否則是頁面還有 `.skeleton`／`[aria-busy="true"]`，或 `--wait-for` 的元素沒出現。
+- 截圖 JSON 的 `ready` 為 false、`missingClicks` 非空，或該頁依賴的 API 非 200 → 依賴它的檢查判「無法判定」（不是失敗），原因寫哪個 URL；API 5xx 是否算環境見[三態與上游](features/README.md#三態與上游)。`ready` 為 false 時，截圖 JSON 的 `pendingRequests` 列出最後一次等到逾時時仍沒完成的請求（`url`、`method`、送出後的 `seconds`，最多 20 個；#1351），`page_checks.py` 每個「未 ready」訊息都把它接在後面（`仍在等 N 個請求：…`）。`pendingRequests` 空的時候：`missingClicks` 非空就是點擊的元素不在（沒有任何等待逾時）；否則是頁面還有 `.skeleton`／`[aria-busy="true"]`，或 `--wait-for` 的元素沒出現。
 - 頁面文字與 API／DB 不一致 → 失敗，證據寫兩邊的值。
 - 無資料時檢查的是空狀態文案，不是無法判定。
 - 日期寫法：`D` 為 `YYYY-MM-DD`，`D/` 為同一天的 `YYYY/MM/DD`。
