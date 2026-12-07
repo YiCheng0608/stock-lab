@@ -260,6 +260,15 @@ OVERLAP_NOTE = {
     "halts": "買到的部位中，持有期間（買進那天到賣出那天，期末未賣的到段末）碰到同一檔 `trading_halts`（任何減資原因）的 "
     "[`halt_start`, `resume_date`) 的檔次，與其中賣出被順延的筆數（順延賣出，或到期日在段內而期末未賣）。只列出、不判定",
     "invested": "平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數）。只列出、不判定",
+    "held": (
+        "持有期間（T+1 開盤買進到賣出那天，含停牌與跌停的順延，期末未賣的到段末，照 `simulate` 的判法、不讀報酬）"
+        "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內）的檔次，依 `halt_start` 的年與減資原因列；"
+        "AX1 是有成交的名單（每筆是那份子帳戶的 1／10），基準是母體（K＝20，每天買全部母體、每筆 1／n）。"
+        "假報酬＝`details_json` 的恢復買賣參考價 ÷ 停止買賣前收盤 − 1（上市「恢復買賣參考價」「停止買賣前收盤價格」，"
+        "上櫃「減資恢復買賣開始日參考價格」「最後交易日之收盤價格」），讀不到的只計數；"
+        "對整體的影響＝Σ（每筆的權重 1／（K × N）或 1／（K × 母體檔數）× 假報酬）÷ 該段訊號日數，"
+        "也就是假報酬讓日均報酬約多出多少（權重用起始淨值的比例，不隨淨值變動）"
+    ),
 }
 PICK_FIELDS = (
     "signal_date", "rank", "exchange", "symbol", "resume_date", "halt_start",
@@ -357,6 +366,18 @@ class Halt:
     resume: date  # resume_date, R
     reason_detail: str | None
     new_shares: float | None  # capital_reduction_terms.new_shares_per_thousand
+    # details_json: the close before the stop and the official reference
+    # price on R (#1339 決定 7472004318; listed only, never a verdict)
+    pre: float | None = None
+    reference: float | None = None
+
+    @property
+    def fake(self) -> float | None:
+        """The reference ÷ the close before − 1: the jump left in the panel."""
+
+        if self.pre is None or self.reference is None or self.pre <= 0:
+            return None
+        return self.reference / self.pre - 1.0
 
     @property
     def cash(self) -> bool:
@@ -372,6 +393,37 @@ class Halt:
 has_table = r33.has_table
 
 
+def _price(details: dict[str, Any], names: tuple[str, str]) -> float | None:
+    for name in names:
+        value = details.get(name)
+        if value is None:
+            continue
+        try:
+            number = float(str(value).replace(",", "").strip())
+        except ValueError:
+            return None
+        return number if number > 0 else None
+    return None
+
+
+def stop_prices(text_: str | None) -> tuple[float | None, float | None]:
+    """(the close before the stop, the reference price on R) from
+    ``trading_halts.details_json``: TWSE 停止買賣前收盤價格／恢復買賣參考價,
+    TPEx 最後交易日之收盤價格／減資恢復買賣開始日參考價格 (as #1322 reads
+    them back); a value missing or not a positive number is None."""
+
+    try:
+        details = json.loads(text_ or "{}")
+    except ValueError:
+        return None, None
+    if not isinstance(details, dict):
+        return None, None
+    return (
+        _price(details, ("停止買賣前收盤價格", "最後交易日之收盤價格")),
+        _price(details, ("恢復買賣參考價", "減資恢復買賣開始日參考價格")),
+    )
+
+
 def load_reductions(db: Path, end: date) -> list[Halt]:
     """Every ``trading_halts`` row starting on or before ``end`` with its
     ``new_shares_per_thousand`` (NULL without the terms table), by
@@ -384,7 +436,7 @@ def load_reductions(db: Path, end: date) -> list[Halt]:
     try:
         query = (
             "select h.id, h.instrument_id, h.halt_start, h.resume_date, "
-            "h.reason_detail, "
+            "h.reason_detail, h.details_json, "
             + ("t.new_shares_per_thousand " if terms else "null ")
             + f"from {HALT_TABLE} h "
             + (
@@ -402,8 +454,9 @@ def load_reductions(db: Path, end: date) -> list[Halt]:
                 date.fromisoformat(resume),
                 detail,
                 None if shares is None else float(shares),
+                *stop_prices(details),
             )
-            for hid, iid, start, resume, detail, shares in con.execute(
+            for hid, iid, start, resume, detail, details, shares in con.execute(
                 query, (end.isoformat(),)
             )
         ]
@@ -565,14 +618,101 @@ def ar2_held(picks: dict[int, list[int]], at: int, hold: int) -> set[int]:
     return out
 
 
-def halts_between(
-    ctx: Context, instrument_id: int, begin: date, end: date
-) -> list[tuple[date, date]]:
-    return [
-        (start, resume)
-        for start, resume in ctx.halts.get(instrument_id, ())
-        if start <= end and resume > begin
-    ]
+# --- #1339 決定 7472004318: held through a reduction (listed, not hashed) -------
+
+
+def halts_by_instrument(reductions: list[Halt]) -> dict[int, list[Halt]]:
+    """Every ``trading_halts`` row (any reason) by instrument, by halt_start."""
+
+    out: dict[int, list[Halt]] = defaultdict(list)
+    for row in reductions:
+        if row.instrument_id is not None:
+            out[row.instrument_id].append(row)
+    for rows in out.values():
+        rows.sort(key=lambda row: (row.halt_start, row.halt_id))
+    return dict(out)
+
+
+def sale_session(ctx: Context, instrument_id: int, due: int, last: int) -> int:
+    """``simulate``'s sale: the due session, delayed to the first session
+    with a tradable bar not locked down; the segment's last when unsold."""
+
+    for s in range(due, last + 1):
+        q = ctx.quote(instrument_id, s)
+        if q is not None and q.tradable and not q.locked_down:
+            return s
+    return last
+
+
+def met_stops(
+    ctx: Context,
+    rows: list[Halt],
+    instrument_id: int,
+    bought: int,
+    hold: int,
+    last: int,
+) -> list[Halt]:
+    """The stops whose halt_start falls in the holding: the buy session to
+    the sale session (delays in, the segment's last when unsold)."""
+
+    sessions = ctx.panel.sessions
+    begin = sessions[bought]
+    # a stop has no bar: the sale is delayed past it, so look at the latest
+    # possible stop first and only then find the sale
+    near = [row for row in rows if row.halt_start >= begin]
+    if not near:
+        return []
+    due = bought + hold - 1
+    end = sessions[last if due > last else sale_session(ctx, instrument_id, due, last)]
+    return [row for row in near if row.halt_start <= end]
+
+
+@dataclass
+class HeldTally:
+    """The positions held through a stop by halt_start's year and reason:
+    the count, the fake returns (reference ÷ close before − 1) and the
+    weighted sum of them (each position's share of the starting equity)."""
+
+    rows: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+    weighted: float = 0.0
+    positions: int = 0
+
+    def add(self, row: Halt, weight: float) -> None:
+        known = ("退還股款", "現金減資", "彌補虧損")
+        reason = row.reason_detail if row.reason_detail in known else "其他"
+        cell = self.rows.setdefault(
+            (str(row.halt_start.year), reason), {"count": 0, "fakes": []}
+        )
+        cell["count"] += 1
+        fake = row.fake
+        if fake is not None:
+            cell["fakes"].append(fake)
+            self.weighted += weight * fake
+
+    def summary(self, days: int) -> dict[str, Any]:
+        table = {}
+        every: list[float] = []
+        count = 0
+        for (year, reason), cell in sorted(self.rows.items()):
+            fakes = cell["fakes"]
+            every += fakes
+            count += cell["count"]
+            table.setdefault(year, {})[reason] = {
+                "count": cell["count"],
+                "priced": len(fakes),
+                "p50": statistics.median(fakes) if fakes else None,
+                "max": max(fakes) if fakes else None,
+            }
+        return {
+            "years": table,
+            "count": count,
+            "priced": len(every),
+            "p50": statistics.median(every) if every else None,
+            "max": max(every) if every else None,
+            "positions": self.positions,
+            "days": days,
+            "daily": self.weighted / days if days else None,
+        }
 
 
 def plan_ax1(
@@ -595,10 +735,6 @@ def plan_ax1(
     rows.sort(key=lambda row: (row.resume, row.halt_id))
     resumes = [row.resume for row in rows]
     ranges = code_reuse_ranges()
-    details = {
-        (row.instrument_id, row.halt_start, row.resume): row.reason_detail
-        for row in ctx.reductions
-    }
     ctx.seconds["reductions"] += time.perf_counter() - t0
     # 第 7 點 by R's year: the rows resumed from the first signal date to the last
     lo_day, hi_day = sessions[first - 1], sessions[last - 1]
@@ -621,7 +757,8 @@ def plan_ax1(
     ctx.seconds["ar2"] += time.perf_counter() - t0
     days = a1_days(sessions)
     out.signal_days = last - first + 1
-    halted = Counter()
+    stops = halts_by_instrument(ctx.reductions)
+    held = {"AX1": HeldTally(), POPULATION: HeldTally()}
     nulls: set[int] = set()
     examples: list[dict[str, Any]] = []
     for at in range(first - 1, last):
@@ -654,6 +791,17 @@ def plan_ax1(
         year["listed"] += len(chosen)
         ctx.seconds["names"] += time.perf_counter() - t0
         out.population[at + 1] = members
+        if at + 1 <= last and members:
+            t0 = time.perf_counter()
+            weight = 1.0 / (hold * len(members))
+            for iid in members:
+                rows_ = stops.get(iid)
+                if not rows_ or not _fillable(ctx, [iid], at + 1, last):
+                    continue
+                for row in met_stops(ctx, rows_, iid, at + 1, hold, last):
+                    held[POPULATION].add(row, weight)
+                    held[POPULATION].positions += 1
+            ctx.seconds["held_population"] += time.perf_counter() - t0
         if not chosen:
             continue
         names = [row.instrument_id for row in chosen]
@@ -666,26 +814,23 @@ def plan_ax1(
         out.flagged["code_reuse"] += sum(
             _reused(ctx, ranges, iid, day) for iid in names
         )
-        # 第 7 點: the holding meeting a stop, by the plan (T+1 .. T+20)
-        if at + 1 <= last:
-            begin, end = sessions[at + 1], sessions[min(at + hold, last)]
-            for iid in filled:
-                met = halts_between(ctx, iid, begin, end)
-                if not met:
-                    continue
-                halted["names"] += 1
-                for start, resume in met:
-                    exchange, symbol, _ = panel.symbols.get(iid, ("", "", ""))
-                    examples.append(
-                        {
-                            "signal_date": day.isoformat(),
-                            "exchange": exchange,
-                            "symbol": symbol,
-                            "halt_start": start.isoformat(),
-                            "resume_date": resume.isoformat(),
-                            "reason_detail": details.get((iid, start, resume)),
-                        }
-                    )
+        # 決定 7472004318: AX1's filled names held through a stop
+        for iid in filled:
+            for row in met_stops(ctx, stops.get(iid, []), iid, at + 1, hold, last):
+                held["AX1"].add(row, 1.0 / (hold * top))
+                held["AX1"].positions += 1
+                exchange, symbol, _ = panel.symbols.get(iid, ("", "", ""))
+                examples.append(
+                    {
+                        "signal_date": day.isoformat(),
+                        "exchange": exchange,
+                        "symbol": symbol,
+                        "halt_start": row.halt_start.isoformat(),
+                        "resume_date": row.resume.isoformat(),
+                        "reason_detail": row.reason_detail,
+                        "fake": row.fake,
+                    }
+                )
         t0 = time.perf_counter()
         a1_day, a1 = a1_list(ctx, at, days)
         ctx.seconds["a1_list"] += time.perf_counter() - t0
@@ -724,7 +869,10 @@ def plan_ax1(
     if not keep_rows:
         out.population = {}
     out.flagged["null"] = len(nulls)
-    out.planned_halts = {**dict(halted), "examples": examples}
+    out.planned_halts = {
+        **{key: tally.summary(out.signal_days) for key, tally in held.items()},
+        "examples": examples,
+    }
     out.years = {year: dict(row) for year, row in sorted(out.years.items())}
     out.days = {year: dict(row) for year, row in sorted(out.days.items())}
     return out
@@ -1303,10 +1451,38 @@ COVERAGE_NOTES = (
     "- 每天合格的檔數（第 7 點、限制 ⑤）：" + OVERLAP_NOTE["counts"],
     "- 「有成交」是 T+1 那根日線買得到（有日線、沒停牌、開盤與收盤有值、不是漲停鎖死），和 "
     "`portfolio_research.simulate` 同一個判法，不讀報酬",
-    "- 持有期間又進入 `trading_halts`（照名單算，限制 ③）：有成交的名單檔次的 T+1～T+20（段末截斷）碰到同一檔 "
-    "`trading_halts`（任何減資原因）的 [`halt_start`, `resume_date`) 的檔次；模擬的實際持有期（含順延）由探索段的報告列",
+    "- 持有中碰上減資停止買賣（限制 ③，#1339 決定 7472004318）："
+    + OVERLAP_NOTE["held"],
     "- 重疊比例：" + OVERLAP_NOTE["AX1_A1"] + "；" + OVERLAP_NOTE["AX1_AR2"],
 )
+
+
+def held_lines(halted: dict[str, Any]) -> list[str]:
+    lines = [
+        "| 組合 | 年 | 原因 | 檔次 | 有參考價 | 假報酬 p50 | 最大 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    tail = []
+    for key, label in (("AX1", "AX1"), (POPULATION, "基準（母體）")):
+        part = halted.get(key) or {}
+        for year, reasons in (part.get("years") or {}).items():
+            for reason, cell in reasons.items():
+                lines.append(
+                    f"| {label} | {year} | {reason} | {cell['count']:,} | {cell['priced']:,} "
+                    f"| {_pct(cell['p50'], 1)} | {_pct(cell['max'], 1)} |"
+                )
+        lines.append(
+            f"| {label} | 全段 | — | {part.get('count', 0):,} | {part.get('priced', 0):,} "
+            f"| {_pct(part.get('p50'), 1)} | {_pct(part.get('max'), 1)} |"
+        )
+        tail.append(f"{label} 日均約多出 {_pct(part.get('daily'), 4)}")
+    daily = [(halted.get(k) or {}).get("daily") for k in ("AX1", POPULATION)]
+    diff = None if None in daily else daily[0] - daily[1]
+    return [
+        *lines,
+        "",
+        "對整體的影響：" + "、".join(tail) + f"；AX1 減基準 {_pct(diff, 4)}。",
+    ]
 
 
 def coverage_markdown(body: dict[str, Any]) -> str:
@@ -1374,16 +1550,21 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             "",
             *year_lines(row["years"]),
             "",
-            f"持有期間又進入 `trading_halts`（照名單算）：{halted.get('names', 0):,} 檔次。",
+            "持有中碰上減資停止買賣（#1339 決定 7472004318，只列出、不判定、不進雜湊）："
+            + OVERLAP_NOTE["held"],
+            "",
+            *held_lines(halted),
             "",
         ]
         if examples:
             lines += [
-                "| T | 代號 | `halt_start` | `resume_date` | 減資原因 |",
-                "| --- | --- | --- | --- | --- |",
+                "AX1 的每一筆：",
+                "",
+                "| T | 代號 | `halt_start` | `resume_date` | 減資原因 | 假報酬 |",
+                "| --- | --- | --- | --- | --- | ---: |",
                 *(
                     f"| {e['signal_date']} | {e['exchange']} {e['symbol']} | {e['halt_start']} "
-                    f"| {e['resume_date']} | {e['reason_detail'] or '—'} |"
+                    f"| {e['resume_date']} | {e['reason_detail'] or '—'} | {_pct(e['fake'], 1)} |"
                     for e in examples
                 ),
                 "",

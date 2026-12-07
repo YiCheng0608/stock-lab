@@ -575,23 +575,87 @@ def test_the_daily_counts_and_the_days_with_10_or_fewer():
     assert tool.count_summary({})["all"]["p50"] is None
 
 
-def test_halts_while_held_by_the_plan_and_by_the_positions(monkeypatch):
-    """第 7 點, 限制 ③: a filled name whose T+1 .. T+20 meets a stop."""
+def test_the_stop_prices_from_details_json():
+    """決定 7472004318: TWSE and TPEx field names, as #1322 reads them back."""
 
-    rows = [halt(1, 1, T - 5), halt(2, 2, T - 5)]
-    halts = {
-        1: [(SESSIONS[T + 10], SESSIONS[T + 15])],
-        2: [(SESSIONS[T + 21], SESSIONS[T + 25])],
-    }
-    planned = plan(monkeypatch, rows, members=[1, 2], last=T + 30, first=T + 1,
-                   halts=halts)  # fmt: skip
-    # each day's list holds 1 and 2; 1's stop met from T to T+15
-    assert planned.planned_halts["names"] > 0
-    first = planned.planned_halts["examples"][0]
-    assert (first["signal_date"], first["halt_start"]) == (
-        SESSIONS[T].isoformat(),
-        SESSIONS[T + 10].isoformat(),
+    twse = json.dumps({"停止買賣前收盤價格": "3.40", "恢復買賣參考價": "8.50"})
+    tpex = json.dumps(
+        {"最後交易日之收盤價格": "19.80", "減資恢復買賣開始日參考價格": "27.72"}
     )
+    assert tool.stop_prices(twse) == (3.4, 8.5)
+    assert tool.stop_prices(tpex) == (19.8, 27.72)
+    assert tool.stop_prices(
+        json.dumps({"停止買賣前收盤價格": "3.40", "恢復買賣參考價": "-"})
+    ) == (3.4, None)
+    assert tool.stop_prices(None) == (None, None)
+    row = tool.Halt(1, 1, date(2014, 1, 1), date(2014, 1, 13), LOSS, 400.0, 3.4, 8.5)
+    assert row.fake == pytest.approx(8.5 / 3.4 - 1)
+    assert (
+        tool.Halt(2, 1, date(2014, 1, 1), date(2014, 1, 13), LOSS, 400.0).fake is None
+    )
+
+
+def test_held_through_a_stop_ax1_and_the_population(monkeypatch):
+    """決定 7472004318 第 3 點: halt_start in the holding (T+1 .. the sale,
+    the delay in), by year and reason; the fake return and its daily
+    weight, AX1 1/(K × N), the population 1/(K × n)."""
+
+    stop = halt(10, 1, T + 25, start=SESSIONS[T + 20], shares=500.0, detail=LOSS)
+    stop = tool.Halt(
+        *[
+            getattr(stop, f)
+            for f in (
+                "halt_id",
+                "instrument_id",
+                "halt_start",
+                "resume",
+                "reason_detail",
+                "new_shares",
+            )
+        ],
+        4.0,
+        8.0,
+    )  # fake +100%
+    late = halt(11, 2, T + 40, start=SESSIONS[T + 22], detail=CASH)  # no price: counted
+    rows = [halt(1, 1, T - 5), halt(2, 2, T - 5), stop, late]
+    no_bar = {(2, T + 21), (2, T + 22)}  # 2 stopped from T+21
+
+    def quote(i, s):
+        return None if (i, s) in no_bar else pr.Quote(10.0, 10.0, True)
+
+    planned = plan(monkeypatch, rows, members=[1, 2, 3], quote=quote, last=T + 30)
+    held = planned.planned_halts
+    ax1, population = held["AX1"], held["population"]
+    days = planned.signal_days
+    assert days == 30  # T .. T+29, bought T+1 .. T+30, due 19 sessions later
+    # 1 (stop from T+20): bought s in T+1 .. T+20 (s ≤ T+20 ≤ s+19)
+    # 2 (stop from T+22): bought s in T+2 .. T+22 but not T+21, T+22 (no bar);
+    #   s = T+2 is due T+21 (no bar) and sold T+23: the delay is in the holding
+    assert ax1["years"]["2018"][LOSS] == {
+        "count": 20,
+        "priced": 20,
+        "p50": 1.0,
+        "max": 1.0,
+    }
+    assert ax1["years"]["2018"][CASH] == {
+        "count": 19,
+        "priced": 0,
+        "p50": None,
+        "max": None,
+    }
+    assert ax1["daily"] == pytest.approx(20 * 1.0 / (20 * 10) / days)
+    assert population["years"] == ax1["years"]  # the same two names, every day
+    assert population["daily"] == pytest.approx(20 * 1.0 / (20 * 3) / days)
+    first = held["examples"][0]
+    assert first["signal_date"] == SESSIONS[T].isoformat() and first["fake"] in (
+        None,
+        1.0,
+    )
+    lines = tool.held_lines(held)
+    assert any("日均約多出" in line for line in lines)
+
+
+def test_halts_while_held_by_the_positions():
     sessions = weekdays(date(2018, 1, 1), 100)
     held = [pr.Position(0, 1, 1.0, 10, 29, 0.1, 10.0, 29, 1.0, "close"),
             pr.Position(0, 2, 1.0, 10, 29, 0.1, 10.0, 35, 1.0, "delayed"),
