@@ -76,6 +76,9 @@ _CHILDREN = {
     "securities_lending_trades",
     "securities_lending_fee_changes",
     "director_shortfall_monthly",
+    "stock_futures_daily",
+    "option_daily_summary",
+    "taifex_contracts",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"

@@ -3063,6 +3063,9 @@ OMITTED_TABLES: dict[str, str] = {
     "securities_lending_trades": "同 valuation_daily（#1328 借券成交明細）",
     "securities_lending_fee_changes": "同 valuation_daily（#1328 議借費率異動）",
     "director_shortfall_monthly": "同 valuation_daily（#1330 董監持股不足法定成數月報）",
+    "stock_futures_daily": "同 valuation_daily（#1333 股票期貨每日行情）",
+    "option_daily_summary": "同 valuation_daily（#1333 選擇權每標的每日摘要）",
+    "taifex_contracts": "同 valuation_daily（#1333 期交所契約對標的）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (

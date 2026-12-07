@@ -80,6 +80,8 @@ from .management_changes import run_management_changes_backfill
 from .securities_lending_trades import (
     run_trades_backfill as run_lending_trades_backfill,
 )
+from .taifex_daily import FEEDS as TAIFEX_DAILY_FEEDS
+from .taifex_daily import run_backfill as run_taifex_daily_backfill
 from .events_reread import run_events_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
@@ -243,6 +245,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1328); refused elsewhere before the hold.
         return "securities-lending trades-backfill"
+    if args.command == "taifex-daily" and args.taifex_daily_command == "backfill":
+        # Writes the research DB (#1333); refused elsewhere before the hold.
+        return "taifex-daily backfill"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -1111,6 +1116,47 @@ def main() -> None:
         help="送出這麼多個請求後停（下次跑接著做；1 以上）；每個月開始前才檢查，"
         "分送的月份最多多送 3 個",
     )
+    taifex_parser = subparsers.add_parser(
+        "taifex-daily",
+        help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
+    )
+    taifex_subparsers = taifex_parser.add_subparsers(
+        dest="taifex_daily_command", required=True
+    )
+    taifex_backfill_parser = taifex_subparsers.add_parser(
+        "backfill",
+        help="futDataDown／optDataDown 年度檔（今年逐月）寫 stock_futures_daily、"
+        "option_daily_summary；大額交易人每季一個請求、只讀商品名稱；SSFLists／SSOLists "
+        "一次；最後由已存的 raw 重建 taifex_contracts 與 instrument_id（每 host 間隔 "
+        "3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待）；成功的單位不重抓，"
+        "重跑冪等；只在研究 DB 跑",
+    )
+    taifex_backfill_parser.add_argument(
+        "--from",
+        dest="first_month",
+        help="YYYY-MM；未指定為各來源最早（期貨 1998、選擇權 2001、大額交易人 2004-07）",
+    )
+    taifex_backfill_parser.add_argument(
+        "--to",
+        dest="last_month",
+        help="YYYY-MM；未指定為台北昨天的月份",
+    )
+    taifex_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=list(TAIFEX_DAILY_FEEDS),
+        help="只跑這個來源（可重複）；預設全部",
+    )
+    taifex_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已成功的單位改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    taifex_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1557,8 +1603,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
     ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
-    ``management-changes backfill`` (#1324) and ``securities-lending
-    trades-backfill`` (#1328).
+    ``management-changes backfill`` (#1324), ``securities-lending
+    trades-backfill`` (#1328) and ``taifex-daily backfill`` (#1333).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1585,6 +1631,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "reduction-terms",
         "management-changes",
         "securities-lending",
+        "taifex-daily",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1615,6 +1662,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("trading-notices", "trading_notices_command"),
         ("insider", "insider_command"),
         ("reduction-terms", "reduction_terms_command"),
+        ("taifex-daily", "taifex_daily_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
@@ -1903,6 +1951,15 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "taifex-daily" and args.taifex_daily_command == "backfill":
+        result = run_taifex_daily_backfill(
+            args.first_month,
+            args.last_month,
+            feeds=args.feed,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif (
         args.command == "management-changes"
         and args.management_changes_command == "backfill"
@@ -2087,6 +2144,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "management-changes" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "securities-lending" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
