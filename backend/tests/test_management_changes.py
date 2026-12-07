@@ -577,6 +577,45 @@ def test_share_and_capital_matters_are_marked(title, capital):
     assert mc.classify(title).capital_matter is capital
 
 
+def test_the_proxy_word_is_within_the_first_21_characters():
+    # 代 at index PROXY_WITHIN (the 21st character) counts; one further does not.
+    assert mc.PROXY_WITHIN == 20
+    assert mc.other_companies("甲" * 20 + "代某某公司公告總經理異動") == (mc.PROXY,)
+    assert mc.other_companies("甲" * 21 + "代某某公司公告總經理異動") == ()
+
+
+def test_the_counts_by_word_add_up_over_years(factory):
+    with factory() as db:
+        a = add_instrument(db, "1101")
+        add_event(db, a, D2, "代孫公司甲公司公告董事長異動")
+        add_event(db, a, D3, "代孫公司乙公司公告總經理異動")
+        add_event(db, a, D3, "本公司代富邦期貨公告總經理異動")
+        db.commit()
+    with factory() as db:
+        result = mc.backfill(db)
+    assert result["subsidiary_not_written"] == 3
+    assert result["subsidiary_by_word"]["孫公司"] == {"announcements": 2, "with_own": 0}
+    assert result["subsidiary_by_word"][mc.PROXY] == {"announcements": 1, "with_own": 1}
+    assert result["by_year"]["2016"]["subsidiary"] == 1
+    assert result["by_year"]["2023"]["subsidiary"] == 2
+
+
+def test_another_company_comes_before_a_capital_matter(factory):
+    # Both: counted as another company's, not as a capital matter.
+    title = "代子公司公告董事長決議變更現金股利發放日"
+    subject = mc.classify(title)
+    assert subject.subsidiary and subject.capital_matter
+    with factory() as db:
+        a = add_instrument(db, "1101")
+        add_event(db, a, D3, title)
+        db.commit()
+    with factory() as db:
+        result = mc.backfill(db)
+    assert rows(factory) == {}
+    assert result["subsidiary_not_written"] == 1
+    assert result["capital_matter_not_written"] == 0
+
+
 def test_share_and_capital_matters_are_counted_and_not_written(factory):
     with factory() as db:
         a = add_instrument(db, "1101")

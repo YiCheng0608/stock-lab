@@ -1418,16 +1418,17 @@ class CorporateDecision(Base):
 
 
 class ManagementChange(Base):
-    """One officer of one material-information subject that names a change (Issue #1324).
+    """One officer of one material-information subject that names a change (#1324, #1355).
 
-    The subject rules of ``rule_version`` (``worker.management_changes``) read
-    the 主旨 of an ``events`` row (``source=mops_material_information``) and
-    give one row an officer it names with a change word (總經理, 執行長, 財務主管,
-    會計主管, 財會主管, 發言人, 代理發言人, 稽核主管, 研發主管, 董事長).  ``title``
-    is the 主旨 as the event keeps it (without the same-day disambiguation
-    suffix); ``change_hint`` is the subject's own 辭任／辭職／請辭／解任／退休／新任
-    words, NULL when it has none; ``amendment`` marks a subject with 補充, 更正 or
-    簡歷.  ``announced_date`` is the event's 發言日期 and ``announced_time`` its
+    The subject rules of ``rule_version`` (``worker.management_changes``;
+    ``management_change_v2``, #1355) read the 主旨 of an ``events`` row
+    (``source=mops_material_information``) and give one row an officer it
+    names with a change word (總經理, 執行長, 財務主管, 會計主管, 發言人, 代理發言人,
+    稽核主管, 研發主管, 董事長; 財會主管 and 財務及會計主管 are two rows, 財務主管
+    and 會計主管).  ``title`` is the 主旨 as the event keeps it (without the
+    same-day disambiguation suffix); ``change_hint`` is the subject's own
+    辭任／辭職／請辭／解任／退休／新任／離職／卸任 words, NULL when it has none;
+    ``amendment`` marks a subject with 補充, 更正 or 簡歷.  ``announced_date`` is the event's 發言日期 and ``announced_time`` its
     發言時間 (NULL when the event has none).  Only the research database is
     written; the production one has the empty table.  A signal day T uses only
     announcements made before T (``announced_date`` < T).

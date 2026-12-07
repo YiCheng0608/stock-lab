@@ -154,9 +154,9 @@ _NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權|�
 # 本公司之母公司 (#1355 question 7483826018).
 SUBSIDIARY = ("子公司", "孫公司", "子行", "母公司")
 # A subject announcing for another company without saying how it is related
-# (富邦金控代越南富邦人壽…公告董事長異動, 代國泰期貨公告總經理異動), within
-# its first ``PROXY_WITHIN`` characters: counted as ``PROXY`` (#1355
-# question 7483965472).  Not 代理, 代表, 代為, 代行, 代總經理, 代董事長
+# (富邦金控代越南富邦人壽…公告董事長異動, 代國泰期貨公告總經理異動), its 代 at
+# index ``PROXY_WITHIN`` at most (the 1st to 21st character): counted as
+# ``PROXY`` (#1355 question 7483965472).  Not 代理, 代表, 代為, 代行, 代總經理, 代董事長
 # (acting) or 代工 (本公司代工產品事業群總經理).
 PROXY = "代公告"
 _PROXY = re.compile("代(?!理|表|為|行|總|董|工)[^，。；：]{2,25}?(?:公告|申報)")
