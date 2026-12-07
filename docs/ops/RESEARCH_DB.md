@@ -1803,7 +1803,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 **`round37_research`（#1339、#1343，AX1）的 `--coverage-only` 實測**（研究 DB，日線到 2026-11-13，容器 `--memory 3g --memory-swap 3g --oom-score-adj 1000`，沒有和回補同時跑）：
 
 - 第 1 版（2026-12-07，[#1339 回報 7472359052](https://github.com/YiCheng0608/stock-lab/issues/1339#issuecomment-7472359052)）：698 秒（載入 662 秒，其中 panel 640 秒），峰值 1.44 GB，日線 4,989,543 根。
-- 第 2 版（2026-12-07，panel 以 `capital_reduction=True` 讀，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)）：809 秒（載入 769 秒，其中 panel 753 秒；AX1 覆蓋 40.1 秒），峰值 1.44 GB。還原多讀 `trading_halts` 415 列，峰值不變；panel 多出的約 110 秒和第 1 版同樣在單次量測的起伏內，沒有拆開量。
+- 第 2 版（2026-12-07，panel 以 `capital_reduction=True` 讀，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)）：809 秒（載入 769 秒，其中 panel 753 秒；AX1 覆蓋 40.1 秒），峰值 1.44 GB。還原多讀 `trading_halts` 415 列，峰值不變。panel 從 640 秒變 753 秒（多 113 秒、18%）；是還原造成的還是單次量測的起伏，沒有拆開量。
 
 **建議的跑法**：
 

@@ -646,7 +646,7 @@ REFERENCE = "reference"
 LISTED_DIR = "listed"
 REDUCTION_NOTE = (
     "持有中碰上減資停止買賣（#1343，只列出、不進判定、不進雜湊）：持有期間（買進那天到賣出那天，期末未賣的到 cutoff）"
-    "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內）的筆數；"
+    "碰上同一檔 `trading_halts` 任何一列（`halt_start` 落在持有期間內、`resume_date` 不晚於 cutoff）的筆數；"
     "假報酬＝官方恢復買賣參考價 ÷ 停止買賣前收盤 − 1（`portfolio_research.reduction_prices`），"
     "前瞻的價格沒有還原這段跳動，所以那一筆的報酬多了這麼多；讀不到參考價的只計數。只列名單的部位，不列母體"
 )
@@ -655,17 +655,20 @@ REDUCTION_NOTE = (
 def held_reductions(
     db: Path, panel: Any, positions: list[pr.Position], last: int
 ) -> dict[str, Any]:
-    """The positions held through a stop and the fake returns (``REDUCTION_NOTE``)."""
+    """The positions held through a stop and the fake returns (``REDUCTION_NOTE``);
+    only the stops resumed on or before session ``last`` (the cutoff): a jump
+    after it is not in the prices read."""
 
+    sessions = panel.sessions
     con = lib.connect_read_only(db)
     try:
         stops: dict[int, list[pr.Reduction]] = {}
-        for row in pr.load_reductions(con):
+        until = sessions[last] if sessions else None
+        for row in pr.load_reductions(con, until=until):
             if row.instrument_id is not None:
                 stops.setdefault(row.instrument_id, []).append(row)
     finally:
         con.close()
-    sessions = panel.sessions
     rows: list[dict[str, Any]] = []
     hit = 0
     for p in positions:

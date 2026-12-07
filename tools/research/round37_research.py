@@ -800,7 +800,7 @@ def plan_ax1(
     eligible names of T's population, the first 10 by the ratio; the
     population every signal date; the listed parts.  The positions held
     through a stop (決定 7472004318) only with ``listed`` (``--coverage-only``
-    alone writes them, PR #1341 review 第 3 點)."""
+    alone writes them, #1343 範圍第 4 項第 2 點)."""
 
     panel = ctx.panel
     sessions = panel.sessions

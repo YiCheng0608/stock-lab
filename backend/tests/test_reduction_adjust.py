@@ -382,6 +382,10 @@ def test_forward_watch_lists_the_positions_held_through_a_stop(copy_db, tmp_path
     assert first["fake"] == pytest.approx(8.5 / 3.4 - 1)
     unsold = next(row for row in listing["rows"] if row["symbol"] == "6108")
     assert unsold["fake"] is None and unsold["sold"] == ""
+    # cut off on session 14, before every R (15 and 25): no stop has resumed,
+    # so none is listed though halt_start (10) is in the holdings
+    early = fw.held_reductions(copy_db, panel, positions, 14)
+    assert (early["held"], early["count"]) == (0, 0)
     out = tmp_path / "out"
     fw.write_reductions(out, {"X4": listing})
     assert sorted(p.name for p in out.iterdir()) == [fw.LISTED_DIR]

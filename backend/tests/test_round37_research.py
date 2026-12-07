@@ -438,7 +438,7 @@ def own_bars(skip: range) -> lib.Series:
 
 
 def test_an_own_stop_does_not_lengthen_the_window(monkeypatch):
-    """PR #1341 review 第 4 點: the 240 are market sessions, not the
+    """#1343 範圍第 4 項第 4 點 (PR #1341 review): the 240 are market sessions, not the
     instrument's own bars.  1, 2 and 3 have no bar for 100 sessions before T
     (240 own bars reach back to T − 340): R = T − 300 and T − 240 stay out,
     T − 239 in; a stop on the list's T+1 does not move the window either."""
@@ -715,7 +715,7 @@ def test_halts_while_held_by_the_positions():
 
 
 def test_the_listed_stops_are_planned_only_for_coverage_only(monkeypatch):
-    """PR #1341 review 第 3 點: the held-through-a-stop listing is only in
+    """#1343 範圍第 4 項第 2 點 (PR #1341 review): the held-through-a-stop listing is only in
     ``--coverage-only``; a run with returns never looks for the stops."""
 
     rows = [halt(1, 1, T - 5), halt(2, 1, T + 10, start=SESSIONS[T + 5])]
@@ -732,7 +732,7 @@ def test_the_listed_stops_are_planned_only_for_coverage_only(monkeypatch):
 
 
 def test_the_unsold_share_by_hand(monkeypatch):
-    """PR #1341 review 第 4 點: 期末未賣的比例 = the positions unsold at the
+    """#1343 範圍第 4 項第 3 點 (PR #1341 review): 期末未賣的比例 = the positions unsold at the
     segment's end ÷ the positions bought.  Sessions 0..39, the list bought
     on 1 (1 and 2) and 25 (3), held 20: 1 sold on 20; 2 has no bar from 18
     (its sale delayed past the end: unsold); 3 due on 44 (after the end:
@@ -1341,7 +1341,7 @@ def test_the_panel_is_adjusted_for_the_stops(copied, tmp_path):
 
 
 def test_a_run_with_returns_never_lists_the_stops(copied, tmp_path, monkeypatch):
-    """PR #1341 review 第 3 點, on the copy: the exploration runs without
+    """#1343 範圍第 4 項第 2 點 (PR #1341 review), on the copy: the exploration runs without
     ``met_stops``."""
 
     def never(*args, **kwargs):
