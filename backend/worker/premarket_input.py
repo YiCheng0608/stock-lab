@@ -22,7 +22,8 @@ the cutoff, D 08:15 Taipei (``cutoff``):
 - **Candidates**: the pool (``select_pool``: the candidate pool's evening and
   morning rounds, the evening alone, or the stand-in pool when the list date has
   no evening round), each stock with its pool sources, the
-  list date's prices and volume, five days of institutional and margin
+  list date's prices and volume (the moves on the list date's basis,
+  ``PRICE_BASIS``, #1347), five days of institutional and margin
   changes, its industries and themes and its overnight news.  Only a stock on
   the today list (``app.candidate_runs.read_run`` of the list date) carries
   ``strategy_levels``, the rule levels the today page shows (#1002 decision
@@ -34,6 +35,7 @@ Everything is stored (``premarket_ai_readings.input_json``) as it was sent.
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -58,6 +60,7 @@ from app.models import (
     CandidatePoolItem,
     CandidatePoolRun,
     ChipSnapshot,
+    CorporateAction,
     DailyCandidate,
     FuturesNightBar,
     GroupMembership,
@@ -73,6 +76,7 @@ from app.strategy_lists import strategy as list_strategy
 
 from .news_llm import PROMPT_VERSION as NEWS_PROMPT_VERSION
 from .news_llm import input_hash, read_versions
+from .pipeline import _corporate_action_factor
 
 TAIPEI_OFFSET = timedelta(hours=8)
 CUTOFF = (8, 15)
@@ -492,15 +496,92 @@ def _ratio(now: float | None, then: float | None) -> float | None:
     return round(now / then - 1, 4)
 
 
-def price_object(bars: list[MarketBar], list_date: date) -> dict[str, Any]:
-    """The list date's bar and moves on raw closes (``basis=raw``)."""
+# The moves are on the list date's price basis (#1347): the list date's raw
+# prices, the bars before it put on that basis by the corporate actions
+# between (ex-rights and capital reductions, ``_corporate_action_factor``),
+# as the level facts (``ai_list_input``) and the indicators.  Until #1347 they
+# were raw closes (``basis=raw``).
+PRICE_BASIS = "list_date_raw"
+
+
+def list_date_factors(
+    db: Session, instrument_id: int, bars: list[MarketBar]
+) -> list[float]:
+    """Each bar's factor to the list date's basis; BARS newest first, the list
+    date first (``ai_list_input.rebased``: the actions after the bar, up to the
+    list date; the close before an action without a reference price stands
+    for it)."""
+
+    if not bars:
+        return []
+    actions = list(
+        db.scalars(
+            select(CorporateAction)
+            .where(
+                CorporateAction.instrument_id == instrument_id,
+                CorporateAction.action_date > bars[-1].trading_date,
+                CorporateAction.action_date <= bars[0].trading_date,
+            )
+            .order_by(CorporateAction.action_date, CorporateAction.id)
+        )
+    )
+    if not actions:
+        return [1.0] * len(bars)
+    fallback: dict[date, float] = {}
+    for action in actions:
+        if action.reference_price is None:
+            before = next(
+                (
+                    bar
+                    for bar in bars
+                    if bar.trading_date < action.action_date
+                    and bar.close
+                    and bar.close > 0
+                ),
+                None,
+            )
+            if before is not None:
+                fallback[action.action_date] = before.close
+    factors = []
+    for bar in bars:
+        later = [action for action in actions if action.action_date > bar.trading_date]
+        factor = (
+            _corporate_action_factor(later, fallback_reference_prices=fallback)[0]
+            if later
+            else 1.0
+        )
+        factors.append(factor if math.isfinite(factor) and factor > 0 else 1.0)
+    return factors
+
+
+def price_of(db: Session, instrument_id: int, list_date: date) -> dict[str, Any]:
+    """``price_object`` of the stock's stored bars up to the list date."""
+
+    bars = _bars(db, instrument_id, list_date)
+    return price_object(bars, list_date, list_date_factors(db, instrument_id, bars))
+
+
+def price_object(
+    bars: list[MarketBar], list_date: date, factors: list[float] | None = None
+) -> dict[str, Any]:
+    """The list date's bar and moves on the list date's basis (``PRICE_BASIS``).
+
+    FACTORS (``list_date_factors``, one a bar) put each bar's close and high on
+    the list date's basis; without them the bars are taken as on it already.
+    The list date's own bar and the volumes are raw.
+    """
 
     if not bars or bars[0].trading_date != list_date:
         return {"status": "missing"}
+    if factors is None:
+        factors = [1.0] * len(bars)
     latest = bars[0]
-    closes = [bar.close for bar in bars]
+    closes = [bar.close * factor for bar, factor in zip(bars, factors)]
     volumes = [bar.volume for bar in bars[1:21] if bar.volume]
-    highs = [bar.high if bar.high is not None else bar.close for bar in bars]
+    highs = [
+        (bar.high if bar.high is not None else bar.close) * factor
+        for bar, factor in zip(bars, factors)
+    ]
     return {
         "date": latest.trading_date.isoformat(),
         "open": latest.open,
@@ -515,7 +596,7 @@ def price_object(bars: list[MarketBar], list_date: date) -> dict[str, Any]:
         if volumes and latest.volume
         else None,
         "high_240_gap": _ratio(closes[0], max(highs)),
-        "basis": "raw",
+        "basis": PRICE_BASIS,
         "source": latest.source,
     }
 
@@ -766,7 +847,7 @@ def build(
             "name": instrument.name,
             "pool_sources": list(stock.sources),
             "on_today_list": row is not None,
-            "price": price_object(_bars(db, instrument.id, list_date), list_date),
+            "price": price_of(db, instrument.id, list_date),
             "chips": chips_object(db, instrument.id, list_date),
             "groups": groups.get(instrument.id, []),
             "news": [news_object(entry) for entry in own_news],

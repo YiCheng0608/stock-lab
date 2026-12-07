@@ -9,7 +9,8 @@ applies) and reports what changed.  ``check`` compares every stored row with
 the official 減除股利參考價 / 除權息前收盤價 ratio, without writing.
 ``reprice`` lists the rows whose price factor the official 除權息參考價
 decides since #394 and, with ``apply``, records them as a run that
-``rebuild`` recomputes like a sync run.
+``rebuild`` recomputes like a sync run.  ``rebuild`` also takes a
+``worker.reduction_factors`` run (the capital reduction rows it changed, #1347).
 """
 
 from __future__ import annotations
@@ -45,7 +46,9 @@ SYNC_VERSION = "corporate_action_sync_v1"
 RUN_TYPE = "corporate_action_sync"
 # Rows unchanged, only their price factor rule (#394): rebuild like a sync run.
 REPRICE_RUN_TYPE = "corporate_action_reprice"
-REBUILD_RUN_TYPES = frozenset({RUN_TYPE, REPRICE_RUN_TYPE})
+# The capital reduction rows a worker.reduction_factors run changed (#1347).
+REDUCTION_RUN_TYPE = "capital_reduction_factors"
+REBUILD_RUN_TYPES = frozenset({RUN_TYPE, REPRICE_RUN_TYPE, REDUCTION_RUN_TYPE})
 FINISHED = frozenset({"success", "partial"})
 FIELDS = ("cash_dividend", "stock_dividend_ratio", "split_ratio", "reference_price")
 
@@ -373,7 +376,7 @@ def rebuild_after_sync(
     checkpoint: Callable[[str], None] | None = None,
     group_scores_from: date | None = None,
 ) -> dict[str, Any]:
-    """Recompute what a sync (or reprice) run's corrected rows feed, in the caller's session.
+    """Recompute what a sync, reprice or reduction-factor run's corrected rows feed, in the caller's session.
 
     For the instruments the run changed: every technical_indicators row (any
     status with bars, as the indicators batch covers them) and, for active
@@ -408,7 +411,9 @@ def rebuild_after_sync(
         or run.run_type not in REBUILD_RUN_TYPES
         or run.status not in FINISHED
     ):
-        raise RebuildError(f"no finished {RUN_TYPE} or {REPRICE_RUN_TYPE} run {run_id}")
+        raise RebuildError(
+            f"no finished {RUN_TYPE}, {REPRICE_RUN_TYPE} or {REDUCTION_RUN_TYPE} run {run_id}"
+        )
     affected = {
         int(key): date.fromisoformat(value)
         for key, value in (run.metadata_json or {}).get("affected", {}).items()

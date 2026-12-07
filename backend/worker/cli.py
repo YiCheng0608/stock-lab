@@ -658,12 +658,19 @@ def main() -> None:
     no_trade_parser.add_argument("--end", help="YYYY-MM-DD；未指定為最新的 raw")
     halts_parser = subparsers.add_parser(
         "trading-halts",
-        help="抓 TWSE TWTAUU、TPEx revivt 的減資停止買賣存入 trading_halts（collect 會抓當日前 10 天到後 60 天恢復的；每個交易所 1 個請求，內容沒變不改寫）",
+        help="抓 TWSE TWTAUU、TPEx revivt 的減資停止買賣與 TWSE TWTB8U、TPEx pvChgRslt 的面額變更停止買賣存入 trading_halts（collect 會抓當日前 10 天到後 60 天恢復的；每個交易所、每張表 1 個請求，內容沒變不改寫）",
     )
     halts_parser.add_argument(
         "--start", required=True, help="YYYY-MM-DD，恢復買賣日的起日"
     )
     halts_parser.add_argument("--end", help="YYYY-MM-DD；未指定為今天後 60 天")
+    halts_parser.add_argument(
+        "--reason",
+        dest="reasons",
+        action="append",
+        choices=["capital_reduction", "par_value_change"],
+        help="只抓這種停止買賣的表，可重複；未指定為兩種都抓（#1349）",
+    )
     calendar_parser = subparsers.add_parser(
         "trading-calendar",
         help="抓 TWSE 官方休市表存入 trading_calendar_days（daily 的 trading_calendar 步驟；預設今年與明年，內容沒變不改寫）",
@@ -766,9 +773,19 @@ def main() -> None:
     actions_reprice_parser.add_argument(
         "--apply", action="store_true", help="記錄 reprice run；不改 corporate_actions"
     )
+    actions_reductions_parser = actions_subparsers.add_parser(
+        "reductions",
+        help="把 trading_halts 的減資官方參考價寫成 capital_reduction 因子（#1347；collect 每天跑；預設 dry-run，研究 DB 拒絕，重跑冪等）",
+    )
+    actions_reductions_parser.add_argument(
+        "--as-of", help="YYYY-MM-DD，判斷「已恢復買賣仍無參考價」的日子；未指定為今天"
+    )
+    actions_reductions_parser.add_argument(
+        "--apply", action="store_true", help="寫入 DB；有變動時記一筆 run 給 rebuild 用"
+    )
     actions_rebuild_parser = actions_subparsers.add_parser(
         "rebuild",
-        help="依 sync／reprice run 改到的標的重算指標、特徵與最早改動日起的族群分數（不重算訊號；重跑冪等）",
+        help="依 sync／reprice／reductions run 改到的標的重算指標、特徵與最早改動日起的族群分數（不重算訊號；重跑冪等）",
     )
     actions_rebuild_parser.add_argument("--run-id", type=int, required=True)
     actions_rebuild_parser.add_argument(
@@ -1032,7 +1049,7 @@ def main() -> None:
     )
     terms_backfill_parser = terms_subparsers.add_parser(
         "backfill",
-        help="trading_halts 每一列寫一列 capital_reduction_terms：上市逐列問 TWSE TWTAVUDetail"
+        help="trading_halts 每一列減資停止買賣（twse_twtauu、tpex_revivt；面額變更的列不讀，#1349）寫一列 capital_reduction_terms：上市逐列問 TWSE TWTAVUDetail"
         "（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待），"
         "上櫃讀已存的 revivt 詳細資料（0 個請求）；已存的明細不重抓，重跑冪等；只在研究 DB 跑",
     )
@@ -1832,6 +1849,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_trading_halts(
             date.fromisoformat(args.start),
             date.fromisoformat(args.end) if args.end else None,
+            reasons=args.reasons,
         )
     elif args.command == "margin-lists":
         result = run_margin_lists(parse_date(args.start), parse_date(args.end))
@@ -2061,6 +2079,12 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             )
         elif args.actions_command == "reprice":
             result = run_corporate_action_reprice(apply=args.apply)
+        elif args.actions_command == "reductions":
+            from .reduction_factors import run_reduction_factors
+
+            result = run_reduction_factors(
+                as_of=parse_date(args.as_of), apply=args.apply
+            )
         elif args.actions_command == "rebuild":
             result = run_corporate_action_rebuild(
                 args.run_id, group_scores_from=parse_date(args.group_scores_from)

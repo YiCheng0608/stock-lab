@@ -9,6 +9,11 @@ The method is #1003 AC-2 §2 方法一 (comment 7107953147), the evaluation's
   the trading date.
 - **Universe**: ``stock``／``ipo`` instruments with a positive ``adj_close`` on
   every session of the window.
+- **Price basis** (#1347): the prices are put on the trading date's basis by
+  the corporate actions inside the window (``worker.pipeline._action_factor_by_bar``:
+  ex-rights and capital reductions, the basis the hot-group scores read);
+  ``adj_close`` is the raw close (the official adapters keep it raw).  The
+  volumes and trading values stay raw.
 - **Screen**: mean volume of the last 20 sessions ≥ 1,000 lots; the 20-session
   return minus TAIEX's ≥ 10%; the mean trading value (``turnover``, else close
   × volume) of the last 5 sessions over the mean of the 20 before them ≥ 1.3
@@ -33,12 +38,19 @@ from __future__ import annotations
 import math
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session
 
-from .models import Instrument, MarketBar, ThemeClusterMember, ThemeClusterRun
+from .models import (
+    CorporateAction,
+    Instrument,
+    MarketBar,
+    ThemeClusterMember,
+    ThemeClusterRun,
+)
 
 THEME_CLUSTER_VERSION = "theme_cluster_v1"
 INDEX_EXCHANGE = "TWSE"
@@ -299,6 +311,7 @@ def load_series(db: Session, sessions: list[date]) -> list[Series]:
             MarketBar.trading_date <= sessions[-1],
         )
     ).all()
+    closes: dict[int, list[float | None]] = {}
     for instrument_id, day, adj_close, volume, turnover, close in rows:
         k = position.get(day)
         if k is None:
@@ -308,10 +321,51 @@ def load_series(db: Session, sessions: list[date]) -> list[Series]:
             item = series[instrument_id] = Series(
                 instrument_id, [None] * count, [0.0] * count, [0.0] * count
             )
+            closes[instrument_id] = [None] * count
         item.prices[k] = adj_close
+        closes[instrument_id][k] = close
         item.volumes[k] = float(volume or 0)
         item.amounts[k] = float(turnover or (close or 0) * (volume or 0))
+    _to_last_basis(db, sessions, series, closes)
     return list(series.values())
+
+
+def _to_last_basis(
+    db: Session,
+    sessions: list[date],
+    series: dict[int, Series],
+    closes: dict[int, list[float | None]],
+) -> None:
+    """Put each stock's prices on its last bar's basis (module doc, #1347).
+
+    Only a stock with an action after the window's first session changes: an
+    earlier action is on every bar of the window alike.
+    """
+
+    # Imported here: worker.pipeline imports app modules at load time.
+    from worker.pipeline import _action_factor_by_bar
+
+    moved = db.scalars(
+        select(CorporateAction.instrument_id)
+        .where(
+            CorporateAction.action_date > sessions[0],
+            CorporateAction.action_date <= sessions[-1],
+        )
+        .distinct()
+    ).all()
+    for instrument_id in sorted(set(moved) & set(series)):
+        item = series[instrument_id]
+        held = [k for k, price in enumerate(item.prices) if price is not None]
+        if not held:
+            continue
+        bars = [
+            SimpleNamespace(trading_date=sessions[k], close=closes[instrument_id][k])
+            for k in held
+        ]
+        factors = _action_factor_by_bar(db, instrument_id, bars)
+        last = factors[-1]
+        for k, factor in zip(held, factors):
+            item.prices[k] = item.prices[k] * last / factor
 
 
 def compute_clusters(

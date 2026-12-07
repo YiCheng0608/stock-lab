@@ -12,8 +12,9 @@ import { formatTableVolume, isVerifiedShareSource } from '../units'
 export const STOCK_BARS_LIMIT = 250
 // The bars API's largest `limit` (backend app.stock_bars.MAX_LIMIT): 「全部」 asks for it when 250 bars do not reach back.
 export const STOCK_BARS_MAX_LIMIT = 1500
-// The bars API price basis this page explains (backend app.indicators.PRICE_BASIS; v2 since Issue 394).
-export const PRICE_BASIS = 'as_of_date_raw_basis/v2'
+// The bars API price basis this page explains (backend app.indicators.PRICE_BASIS; v2 since Issue 394,
+// v3 since Issue 1347: the capital reductions too).
+export const PRICE_BASIS = 'as_of_date_raw_basis/v3'
 
 export function stockBarsPath(exchange: string, symbol: string, interval: StockBarsInterval, limit = STOCK_BARS_LIMIT): string {
   const query = new URLSearchParams({ interval, limit: String(limit) })

@@ -725,22 +725,28 @@ def read_signals(path: Path) -> list[dict[str, Any]]:
 
 
 # --- the capital reduction stops (#1343) ------------------------------------------
-# ``load_market(capital_reduction=True)``: each ``trading_halts`` row (the
-# exchanges' capital reduction tables, #582) is an action on the adjusted
-# prices, as a ``corporate_actions`` row with official prices.  The rounds
-# from 37 on pass it and hash it; the tools before do not (#1340 決定
-# 7472424423, the frozen tools and their forward rows unchanged).
+# ``load_market(capital_reduction=True)``: each ``trading_halts`` row of a
+# capital reduction or a par value change (the exchanges' tables, #582 and
+# #1349) is an action on the adjusted prices, as a ``corporate_actions`` row
+# with official prices.  The rounds from 37 on pass it and hash it; the tools
+# before do not (#1340 決定 7472424423, the frozen tools and their forward rows
+# unchanged).
 REDUCTION_TABLE = "trading_halts"
+# The ``reason`` of the rows read; any other (none so far) is not (#1349).
+REDUCTION_REASONS = ("capital_reduction", "par_value_change")
 # (the close before the stop, the reference price on the resumption) in
-# ``details_json``: TWSE TWTAUU, TPEx revivt (#1322 回報 7470632525)
+# ``details_json``: TWSE TWTAUU and TWTB8U (the same names), TPEx revivt
+# (#1322 回報 7470632525) and pvChgRslt's 恢復買賣開始參考價 (#1346)
 REDUCTION_FIELDS = (
     ("停止買賣前收盤價格", "最後交易日之收盤價格"),
-    ("恢復買賣參考價", "減資恢復買賣開始日參考價格"),
+    ("恢復買賣參考價", "減資恢復買賣開始日參考價格", "恢復買賣開始參考價"),
 )
 REDUCTION_RULE = (
     "factor = the official reference price on resume_date ÷ the official close "
     "before the stop, on every bar before halt_start (the last bar before the stop "
-    "included), as a corporate action dated halt_start; only rows with resume_date "
+    "included), as a corporate action dated halt_start; only rows whose reason is "
+    "in REDUCTION_REASONS (capital reductions and par value changes, the official "
+    "reference price as published, not 1 ÷ the exchange ratio) with resume_date "
     "in (start, the last session read]; no factor when either price is missing or "
     "not positive (listed); capital_reduction_terms not used; volumes not divided"
 )
@@ -804,9 +810,9 @@ class Reduction:
 def load_reductions(
     con: Any, after: date | None = None, until: date | None = None
 ) -> list[Reduction]:
-    """The ``trading_halts`` rows with ``resume_date`` in (after, until]
-    (either bound left out when None), by resume_date; none without the
-    table."""
+    """The ``trading_halts`` rows whose ``reason`` is in ``REDUCTION_REASONS``
+    with ``resume_date`` in (after, until] (either bound left out when None),
+    by resume_date; none without the table."""
 
     found = con.execute(
         "select 1 from sqlite_master where type = 'table' and name = ?",
@@ -814,7 +820,8 @@ def load_reductions(
     ).fetchone()
     if not found:
         return []
-    where, params = [], []
+    where = [f"reason in ({','.join('?' * len(REDUCTION_REASONS))})"]
+    params: list[str] = list(REDUCTION_REASONS)
     if after is not None:
         where.append("resume_date > ?")
         params.append(after.isoformat())
@@ -823,9 +830,8 @@ def load_reductions(
         params.append(until.isoformat())
     rows = con.execute(
         "select id, instrument_id, exchange, halt_start, resume_date, reason_detail, "
-        f"details_json from {REDUCTION_TABLE}"
-        + (f" where {' and '.join(where)}" if where else "")
-        + " order by resume_date, id",
+        f"details_json from {REDUCTION_TABLE} where {' and '.join(where)}"
+        " order by resume_date, id",
         params,
     )
     return [

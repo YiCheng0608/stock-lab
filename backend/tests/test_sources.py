@@ -14,9 +14,47 @@ from app.indicators import is_synthetic_bar
 from worker.mops_events import MOPS_EVENT_LIST_ENDPOINT
 
 
-def empty_reduction_report(url):
-    """An empty answer of TWSE TWTAUU or TPEx revivt for the range in ``url`` (#582)."""
+# The stop tables collect asks by range (#582, #1349).
+HALT_ENDPOINTS = (
+    sources.TWSE_REDUCTION_ENDPOINT,
+    sources.TPEX_REDUCTION_ENDPOINT,
+    sources.TWSE_PAR_VALUE_ENDPOINT,
+    sources.TPEX_PAR_VALUE_ENDPOINT,
+)
 
+
+def empty_par_value_report(url):
+    """An empty answer of TWSE TWTB8U or TPEx pvChgRslt for the range in
+    ``url``, as the official tables answer a range without a stop (#1349)."""
+
+    query = parse_qs(urlsplit(url).query)
+    start, end = (query[key][0].replace("/", "") for key in ("startDate", "endDate"))
+    if url.startswith(sources.TWSE_PAR_VALUE_ENDPOINT):
+        return {
+            "stat": "OK",
+            "params": {"startDate": start, "endDate": end, "response": "json"},
+            "fields": list(sources._PAR_VALUE_FIELDS["TWSE"]),
+            "data": [],
+        }
+    return {
+        "date": f"{start}~{end}",
+        "tables": [
+            {
+                "totalCount": 0,
+                "fields": list(sources._PAR_VALUE_FIELDS["TPEx"]),
+                "data": [],
+            }
+        ],
+        "stat": "ok",
+    }
+
+
+def empty_reduction_report(url):
+    """An empty answer of TWSE TWTAUU or TPEx revivt for the range in ``url``
+    (#582), or of the par value change tables (#1349)."""
+
+    if url.startswith(HALT_ENDPOINTS[2:]):
+        return empty_par_value_report(url)
     query = parse_qs(urlsplit(url).query)
     if url.startswith(sources.TWSE_REDUCTION_ENDPOINT):
         return {"stat": "很抱歉，沒有符合條件的資料!"}
@@ -518,10 +556,9 @@ class FixtureFetcher:
                     "累計營業收入-當月累計營收": "8000",
                 }
             ]
-        if url.startswith(
-            (sources.TWSE_REDUCTION_ENDPOINT, sources.TPEX_REDUCTION_ENDPOINT)
-        ):
-            # The capital reduction tables (Issue #582): no stop in the range.
+        if url.startswith(HALT_ENDPOINTS):
+            # The capital reduction and par value change tables (Issue #582,
+            # #1349): no stop in the range.
             return empty_reduction_report(url)
         if index_bar_payloads.is_index_report(url):
             # The monthly index reports (Issue #552): no session yet, so the
