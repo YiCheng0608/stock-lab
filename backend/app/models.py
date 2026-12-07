@@ -1146,6 +1146,67 @@ class TaifexContract(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class LargeTraderPosition(Base):
+    """One 大額交易人 open-interest row of one session (Issue #1336).
+
+    TAIFEX ``dlLargeTraderFutDown``/``dlLargeTraderOptDown`` (期貨／選擇權大額
+    交易人未沖銷部位), read from the raw ``taifex-daily backfill`` stored (no
+    request).  ``kind`` is ``futures`` or ``options``; ``call_put`` is ``call`` or
+    ``put`` for an option and empty for a futures row.  ``product`` is the code as
+    published: a stock's two letters (``CD``, shared by its futures and options)
+    or an index product (``TX``, ``TXO``, ``XIF``); ``name`` is the published
+    name (``寶來證期貨 -已下市`` too).  Only the all-months row (``expiry``
+    ``999999``, ``expiry_kind`` ``all``) and the weekly row (``666666``, or one
+    week ``YYYYMMWn`` before 2022-11-09; ``expiry_kind`` ``week``) are kept; the
+    near-month rows stay in the raw (#1315 decision 7452077903 point 4).
+    ``trader_type`` 0 is every large trader, 1 the specific institutions among
+    them.  The five numbers are as published (``-`` is NULL); from 2008-12-17 a
+    final settlement day's leaves out the expiring month.  ``instrument_id`` is a
+    stock product's underlying on ``trade_date`` through ``taifex_contracts``
+    (NULL for an index product or when it does not match).  D's row may be used
+    from D+1's open.  Only the research database is written; the production one
+    has the empty table.
+    """
+
+    __tablename__ = "large_trader_positions"
+    __table_args__ = (
+        UniqueConstraint(
+            "trade_date",
+            "kind",
+            "product",
+            "call_put",
+            "expiry",
+            "trader_type",
+            "source",
+            name="uq_large_trader_positions",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(10))
+    product: Mapped[str] = mapped_column(String(10), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    call_put: Mapped[str] = mapped_column(String(4))
+    expiry: Mapped[str] = mapped_column(String(10))
+    expiry_kind: Mapped[str] = mapped_column(String(10))
+    trader_type: Mapped[int] = mapped_column(Integer)
+    top5_buy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    top5_sell: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    top10_buy: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    top10_sell: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    market_open_interest: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class InsiderTransferDeclaration(Base):
     """One insider's declaration before transferring shares (Issue #1133).
 
