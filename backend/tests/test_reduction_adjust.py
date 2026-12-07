@@ -1,0 +1,395 @@
+"""The capital reduction stops in the research tools' adjusted prices (#1343).
+
+``portfolio_research.load_market(capital_reduction=True)`` gives every
+``trading_halts`` row a factor, the official reference price on the
+resumption ÷ the close before the stop, on the bars before ``halt_start``
+(the last bar before the stop included), as a ``corporate_actions`` row with
+official prices; a row without a readable reference gets none and is listed.
+Off by default, and then the panel is the same, bit for bit.  Worked by hand
+on a small copy: 1456's 彌補虧損 (3.40 → 8.50), 2359's 退還股款 (17.35 →
+17.81), two reductions of one instrument, an unreadable reference, a
+dividend on the resumption day and around it.  ``forward_watch``'s listing of
+the positions held through a stop is checked on hand-made positions.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sqlite3
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, insert, text
+from sqlalchemy.orm import Session
+
+from app.models import Base, IngestionRun, Instrument, MarketBar, RawPayload
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _tool(name: str):
+    path = ROOT / "tools" / "research" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+lib = _tool("evidence_lib")
+pr = _tool("portfolio_research")
+
+APP_PATHS = ("STOCK_DB_PATH", "STOCK_DATA_DIR", "STOCK_RAW_DIR")
+LOSS, CASH, TPEX_CASH = "彌補虧損", "退還股款", "現金減資"
+
+
+def weekdays(first: date, count: int) -> list[date]:
+    out, day = [], first
+    while len(out) < count:
+        if day.weekday() < 5:
+            out.append(day)
+        day += timedelta(days=1)
+    return out
+
+
+DAYS = weekdays(date(2015, 1, 5), 30)
+FILLER, INDEX = 9, 90
+# instrument: (exchange, symbol, close before the stop's sessions, close after)
+LISTING = {
+    1: ("TWSE", "1456", 3.40, 8.50),  # 彌補虧損
+    2: ("TPEx", "2359", 17.35, 17.81),  # 退還股款 (TPEx names its fields apart)
+    3: ("TWSE", "3001", 5.00, 12.00),  # two reductions: 5 → 10, 8 → 12
+    4: ("TWSE", "6108", 10.00, 10.00),  # the reference unreadable ("-")
+    5: ("TWSE", "5005", 10.00, 18.00),  # a dividend on the resumption day
+    6: ("TWSE", "5006", 10.00, 18.00),  # a dividend the session after it
+    7: ("TWSE", "5007", 10.00, 18.00),  # a dividend on the last bar before it
+}
+STOP = (10, 15)  # halt_start and resume_date as session indexes (no bar between)
+TWSE_FIELDS = ("停止買賣前收盤價格", "恢復買賣參考價")
+TPEX_FIELDS = ("最後交易日之收盤價格", "減資恢復買賣開始日參考價格")
+
+
+def close_of(iid: int, t: int) -> float:
+    """1, 2, 4..7: the 'before' close to the stop, the 'after' close from
+    the resumption; 3: 5.00 to session 9, 8.00 from 15 to 19 (stopped again
+    20..24), 12.00 from 25."""
+
+    _exchange, _symbol, before, after = LISTING[iid]
+    if iid == 3:
+        return 5.0 if t < 10 else (8.0 if t < 20 else 12.0)
+    return before if t < STOP[0] else after
+
+
+def has_bar(iid: int, t: int) -> bool:
+    if iid == 3:
+        return not (10 <= t < 15 or 20 <= t < 25)
+    return not STOP[0] <= t < STOP[1]
+
+
+def halts() -> list[tuple]:
+    """(id, instrument, exchange, halt_start, resume, reason, details)."""
+
+    def details(exchange: str, pre: str, reference: str) -> str:
+        names = TWSE_FIELDS if exchange == "TWSE" else TPEX_FIELDS
+        return json.dumps(dict(zip(names, (pre, reference))), ensure_ascii=False)
+
+    start, resume = DAYS[STOP[0]], DAYS[STOP[1]]
+    return [
+        (1, 1, "TWSE", start, resume, LOSS, details("TWSE", "3.40", "8.50")),
+        (2, 2, "TPEx", start, resume, TPEX_CASH, details("TPEx", "17.35", "17.81")),
+        (3, 3, "TWSE", start, resume, CASH, details("TWSE", "5.00", "10.00")),
+        (4, 3, "TWSE", DAYS[20], DAYS[25], LOSS, details("TWSE", "8.00", "12.00")),
+        (5, 4, "TWSE", start, resume, LOSS, details("TWSE", "10.00", "-")),
+        (6, 5, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
+        (7, 6, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
+        (8, 7, "TWSE", start, resume, CASH, details("TWSE", "10.00", "20.00")),
+    ]
+
+
+# a corporate action with an explicit price factor 0.9: (instrument, session)
+DIVIDENDS = {5: STOP[1], 6: STOP[1] + 1, 7: STOP[0] - 1}
+
+
+def build(path: Path, with_halts: bool = True) -> Path:
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        run = IngestionRun(run_type="collect", source="test", run_date=DAYS[-1])
+        db.add(run)
+        db.flush()
+        db.add(RawPayload(ingestion_run_id=run.id, source="test", endpoint="test"))
+        db.flush()
+        rows = [
+            {"id": iid, "exchange": exchange, "symbol": symbol, "name": symbol,
+             "instrument_type": "stock", "status": "active"}
+            for iid, (exchange, symbol, _b, _a) in LISTING.items()
+        ] + [
+            {"id": FILLER, "exchange": "TWSE", "symbol": "9999", "name": "f",
+             "instrument_type": "stock", "status": "active"},
+            {"id": INDEX, "exchange": "TWSE", "symbol": "TAIEX", "name": "加權指數",
+             "instrument_type": "index", "status": "active"},
+        ]  # fmt: skip
+        db.execute(insert(Instrument), rows)
+        bars = []
+        for t, day in enumerate(DAYS):
+            for iid in (*LISTING, FILLER, INDEX):
+                if iid in LISTING and not has_bar(iid, t):
+                    continue
+                price = close_of(iid, t) if iid in LISTING else 100.0
+                bars.append(
+                    {"instrument_id": iid, "trading_date": day, "open": price,
+                     "high": price, "low": price, "close": price, "adj_close": price,
+                     "volume": 1_000_000 + iid, "source": "test", "is_suspended": False}
+                )  # fmt: skip
+        db.execute(insert(MarketBar), bars)
+        for iid, t in DIVIDENDS.items():
+            db.execute(
+                text(
+                    "insert into corporate_actions (instrument_id, action_date, "
+                    "action_type, details_json, source, collected_at) values "
+                    "(:iid, :day, 'dividend', :details, 'test', '2026-12-07 00:00:00')"
+                ),
+                {"iid": iid, "day": DAYS[t].isoformat(),
+                 "details": json.dumps({"price_factor": 0.9})},
+            )  # fmt: skip
+        if with_halts:
+            for hid, iid, exchange, start, resume, reason, details in halts():
+                db.execute(
+                    text(
+                        "insert into trading_halts (id, instrument_id, exchange, "
+                        "halt_start, resume_date, reason, reason_detail, source, "
+                        "endpoint, data_as_of, collected_at, raw_payload_id, "
+                        "details_json) values (:id, :iid, :exchange, :start, :resume, "
+                        "'capital_reduction', :reason, 'test', 'test', 'x', "
+                        "'2026-12-07 00:00:00', 1, :details)"
+                    ),
+                    {"id": hid, "iid": iid, "exchange": exchange,
+                     "start": start.isoformat(), "resume": resume.isoformat(),
+                     "reason": reason, "details": details},
+                )  # fmt: skip
+        db.commit()
+    engine.dispose()
+    return path
+
+
+@pytest.fixture(scope="module")
+def copy_db(tmp_path_factory) -> Path:
+    return build(tmp_path_factory.mktemp("reduction") / "stock.db")
+
+
+@pytest.fixture
+def market(copy_db, tmp_path, monkeypatch):
+    """``load_market`` from the first session; ``load_actions`` sets the app's
+    paths in the environment, put back after the test."""
+
+    for key in APP_PATHS:
+        monkeypatch.setenv(key, os.environ.get(key, ""))
+
+    def load(db: Path = copy_db, **options):
+        return pr.load_market(db, DAYS[0], tmp_path / "raw", **options)
+
+    return load
+
+
+def closes(item: lib.Series) -> list[float]:
+    return list(item.close)
+
+
+def scales(item: lib.Series) -> dict[date, float]:
+    return dict(zip(item.dates, item.scale))
+
+
+# --- AC-2: the factor by hand -------------------------------------------------------
+
+
+def test_1456_a_loss_reduction_is_put_on_the_reference(market):
+    """3.40 before the stop, 8.50 the reference: × 2.5 on the bars before
+    halt_start, the last bar before the stop included; none from R."""
+
+    item = market(capital_reduction=True).panel.series[1]
+    last = item.position[DAYS[STOP[0] - 1]]
+    assert item.close[last] == pytest.approx(8.50)
+    assert item.close[0] == pytest.approx(3.40 * 2.5)
+    assert item.scale[last] == pytest.approx(8.50 / 3.40)
+    first = item.position[DAYS[STOP[1]]]
+    assert (item.close[first], item.scale[first]) == (8.50, 1.0)
+    # the jump the panel saw is gone: 8.50 ÷ 8.50
+    assert item.open[first] / item.close[last] - 1.0 == pytest.approx(0.0, abs=1e-12)
+
+
+def test_2359_a_cash_refund_with_the_tpex_names(market):
+    item = market(capital_reduction=True).panel.series[2]
+    last = item.position[DAYS[STOP[0] - 1]]
+    assert item.scale[last] == pytest.approx(17.81 / 17.35)
+    assert item.close[last] == pytest.approx(17.81)
+    assert item.close[item.position[DAYS[STOP[1]]]] == 17.81
+
+
+def test_two_reductions_of_one_instrument_multiply(market):
+    """5 → 10 (× 2) resumed on session 15, 8 → 12 (× 1.5) on 25: × 3 before
+    the first, × 1.5 between, 1 after."""
+
+    item = market(capital_reduction=True).panel.series[3]
+    by_day = scales(item)
+    assert by_day[DAYS[0]] == pytest.approx(3.0)
+    assert by_day[DAYS[9]] == pytest.approx(3.0)
+    assert by_day[DAYS[15]] == pytest.approx(1.5)
+    assert by_day[DAYS[19]] == pytest.approx(1.5)
+    assert by_day[DAYS[25]] == 1.0
+    assert item.close[item.position[DAYS[9]]] == pytest.approx(15.0)
+    assert item.close[item.position[DAYS[19]]] == pytest.approx(12.0)
+
+
+def test_an_unreadable_reference_gets_no_factor_and_is_listed(market):
+    loaded = market(capital_reduction=True)
+    assert set(scales(loaded.panel.series[4]).values()) == {1.0}
+    skipped = [row for row in loaded.reductions if row.factor is None]
+    assert [(row.halt_id, row.instrument_id) for row in skipped] == [(5, 4)]
+    assert skipped[0].reference is None and skipped[0].pre == 10.0
+    assert sorted(row.halt_id for row in loaded.reductions) == list(range(1, 9))
+
+
+def test_with_a_dividend_on_the_day_and_around_it(market):
+    """The dividend (× 0.9) on its own bars (before its action date), the
+    reduction (× 2) on the bars before halt_start: on R both before R; the
+    session after R only the dividend on R's bar; on the last bar before the
+    stop the dividend only before it."""
+
+    series = market(capital_reduction=True).panel.series
+    same, after, before = (scales(series[i]) for i in (5, 6, 7))
+    last, r = DAYS[STOP[0] - 1], DAYS[STOP[1]]
+    assert same[DAYS[0]] == pytest.approx(1.8) and same[last] == pytest.approx(1.8)
+    assert same[r] == 1.0
+    assert after[last] == pytest.approx(1.8)
+    assert after[r] == pytest.approx(0.9) and after[DAYS[STOP[1] + 1]] == 1.0
+    assert before[DAYS[0]] == pytest.approx(1.8)
+    assert before[last] == pytest.approx(2.0) and before[r] == 1.0
+
+
+def test_only_a_resumption_on_or_before_the_end_counts(market):
+    """T sees the factor of a stop resumed on or before T only: read to the
+    session before R, the bars keep their prices."""
+
+    early = market(capital_reduction=True, end=DAYS[STOP[1] - 1]).panel.series[1]
+    assert set(early.scale) == {1.0} and early.close[-1] == 3.40
+    on = market(capital_reduction=True, end=DAYS[STOP[1]]).panel.series[1]
+    assert on.scale[0] == pytest.approx(2.5)
+
+
+def test_off_is_the_panel_of_today_bit_for_bit(market, copy_db, tmp_path):
+    """Off (the default) reads no trading_halts: the panel of a copy without
+    the table, every array the same, and no listing."""
+
+    plain = market()
+    off = market(capital_reduction=False)
+    bare = market(build(tmp_path / "bare.db", with_halts=False))
+    assert plain.reductions is None and off.reductions is None
+    for other in (off, bare):
+        assert plain.panel.sessions == other.panel.sessions
+        assert plain.raw == other.raw
+        for iid, item in plain.panel.series.items():
+            twin = other.panel.series[iid]
+            for name in ("open", "high", "low", "close", "volume", "scale"):
+                assert getattr(item, name).tobytes() == getattr(twin, name).tobytes()
+    # the dividends still apply when off
+    assert scales(plain.panel.series[5])[DAYS[0]] == pytest.approx(0.9)
+
+
+def test_the_volumes_and_the_raw_prices_stay_raw(market):
+    """As the corporate actions: the volume is not divided, raw stays raw."""
+
+    off, on = market(), market(capital_reduction=True)
+    assert on.panel.series[1].volume.tobytes() == off.panel.series[1].volume.tobytes()
+    assert on.raw == off.raw
+
+
+def test_a_copy_without_trading_halts_reads_none(market, tmp_path):
+    loaded = market(
+        build(tmp_path / "bare.db", with_halts=False), capital_reduction=True
+    )
+    assert loaded.reductions == []
+    assert set(scales(loaded.panel.series[1]).values()) == {1.0}
+
+
+def test_the_prices_from_details_json():
+    twse = json.dumps({"停止買賣前收盤價格": "3.40", "恢復買賣參考價": "8.50"})
+    tpex = json.dumps({"最後交易日之收盤價格": "1,019.80", TPEX_FIELDS[1]: "27.72"})
+    assert pr.reduction_prices(twse) == (3.4, 8.5)
+    assert pr.reduction_prices(tpex) == (1019.8, 27.72)
+    assert pr.reduction_prices(
+        json.dumps({TWSE_FIELDS[0]: "3.40", TWSE_FIELDS[1]: "-"})
+    ) == (
+        3.4,
+        None,
+    )
+    assert pr.reduction_prices(
+        json.dumps({TWSE_FIELDS[0]: "0", TWSE_FIELDS[1]: "1"})
+    ) == (
+        None,
+        1.0,
+    )
+    assert pr.reduction_prices(None) == (None, None)
+    assert pr.reduction_prices("[1]") == (None, None)
+
+
+def test_the_table_read_is_read_only(copy_db):
+    """The factor's rows are read on the read-only connection."""
+
+    con = lib.connect_read_only(copy_db)
+    try:
+        rows = pr.load_reductions(con, DAYS[0], DAYS[-1])
+    finally:
+        con.close()
+    assert [row.halt_id for row in rows] == [1, 2, 3, 5, 6, 7, 8, 4]
+    with pytest.raises(sqlite3.OperationalError):
+        con = lib.connect_read_only(copy_db)
+        try:
+            con.execute("delete from trading_halts")
+        finally:
+            con.close()
+
+
+# --- AC-3: forward_watch lists the positions held through a stop --------------------
+
+
+def test_forward_watch_lists_the_positions_held_through_a_stop(copy_db, tmp_path):
+    """1 held 5..24 meets halt 1 (+150%); 2 bought after halt_start meets
+    none; 4 unsold from 8 meets halt 5 (no reference: counted); 3 held 0..29
+    meets both of its stops (+100%, +50%).  Listed only, in ``listed/``."""
+
+    fw = _tool("forward_watch")
+    panel = lib.Panel(
+        DAYS, {}, {}, {}, {iid: (e, s, s) for iid, (e, s, _b, _a) in LISTING.items()}
+    )
+
+    def held(iid, bought, sold, how):
+        return pr.Position(0, iid, 1.0, bought, bought + 19, 1.0, 1.0, sold, None, how)
+
+    positions = [held(1, 5, 24, "close"), held(2, 16, 20, "close"),
+                 held(4, 8, None, "unsold"), held(3, 0, 29, "delayed")]  # fmt: skip
+    listing = fw.held_reductions(copy_db, panel, positions, len(DAYS) - 1)
+    assert (listing["positions"], listing["held"], listing["count"]) == (4, 3, 4)
+    assert listing["priced"] == 3
+    assert listing["fake_sum"] == pytest.approx(1.5 + 1.0 + 0.5)
+    first = listing["rows"][0]
+    assert (first["symbol"], first["halt_start"], first["resume_date"]) == (
+        "1456", DAYS[10].isoformat(), DAYS[15].isoformat(),
+    )  # fmt: skip
+    assert first["fake"] == pytest.approx(8.5 / 3.4 - 1)
+    unsold = next(row for row in listing["rows"] if row["symbol"] == "6108")
+    assert unsold["fake"] is None and unsold["sold"] == ""
+    # cut off on session 14, before every R (15 and 25): no stop has resumed,
+    # so none is listed though halt_start (10) is in the holdings
+    early = fw.held_reductions(copy_db, panel, positions, 14)
+    assert (early["held"], early["count"]) == (0, 0)
+    out = tmp_path / "out"
+    fw.write_reductions(out, {"X4": listing})
+    assert sorted(p.name for p in out.iterdir()) == [fw.LISTED_DIR]
+    md = (out / fw.LISTED_DIR / "reductions.md").read_text(encoding="utf-8")
+    assert "持有中碰上減資停止買賣 3 筆" in md and "期末未賣" in md
+    saved = json.loads((out / fw.LISTED_DIR / "reductions.json").read_text("utf-8"))
+    assert saved["X4"]["count"] == 4

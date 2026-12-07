@@ -594,6 +594,17 @@ def test_x4_output_is_frozen(frozen_run):
     assert digests(frozen_run) == X4_DIGESTS
 
 
+def test_the_reduction_listing_is_beside_the_frozen_outputs(frozen_run, c1_run):
+    """#1343: ``listed/reductions.json`` (positions held through a capital
+    reduction stop, listed only) outside the golden files; the copy has no
+    ``trading_halts`` row, so none."""
+
+    for out, keys in ((frozen_run, ["X4"]), (c1_run, list(C1_PARTS))):
+        listing = read_json(out / tool.LISTED_DIR / "reductions.json")
+        assert list(listing) == keys
+        assert all(part["count"] == 0 for part in listing.values())
+
+
 def test_the_frozen_run_reports_the_object_first_taiex_then_the_population(frozen_run):
     tables = read_json(frozen_run / "tables.json")
     days = trading_days()

@@ -415,6 +415,9 @@ class Market:
     levels: Any  # app.strategies.levels (tick_floor, tick_ceil)
     # symbol of every instrument, for the check of the signals' symbols
     listings: dict[int, str] = field(default_factory=dict)
+    # #1343: the trading_halts rows read with capital_reduction=True (those
+    # with a factor applied, those without listed); None when off
+    reductions: list[Reduction] | None = None
 
     def limits(self, instrument_id: int, at: int) -> tuple[float, float] | None:
         """(limit down, limit up) of bar ``at`` on its raw basis; None if unknown.
@@ -721,12 +724,131 @@ def read_signals(path: Path) -> list[dict[str, Any]]:
     return out
 
 
+# --- the capital reduction stops (#1343) ------------------------------------------
+# ``load_market(capital_reduction=True)``: each ``trading_halts`` row (the
+# exchanges' capital reduction tables, #582) is an action on the adjusted
+# prices, as a ``corporate_actions`` row with official prices.  The rounds
+# from 37 on pass it and hash it; the tools before do not (#1340 決定
+# 7472424423, the frozen tools and their forward rows unchanged).
+REDUCTION_TABLE = "trading_halts"
+# (the close before the stop, the reference price on the resumption) in
+# ``details_json``: TWSE TWTAUU, TPEx revivt (#1322 回報 7470632525)
+REDUCTION_FIELDS = (
+    ("停止買賣前收盤價格", "最後交易日之收盤價格"),
+    ("恢復買賣參考價", "減資恢復買賣開始日參考價格"),
+)
+REDUCTION_RULE = (
+    "factor = the official reference price on resume_date ÷ the official close "
+    "before the stop, on every bar before halt_start (the last bar before the stop "
+    "included), as a corporate action dated halt_start; only rows with resume_date "
+    "in (start, the last session read]; no factor when either price is missing or "
+    "not positive (listed); capital_reduction_terms not used; volumes not divided"
+)
+
+
+def reduction_prices(text_: str | None) -> tuple[float | None, float | None]:
+    """(the close before the stop, the reference) from ``details_json``; a
+    value missing, not a number or not positive is None."""
+
+    try:
+        details = json.loads(text_ or "{}")
+    except ValueError:
+        return None, None
+    if not isinstance(details, dict):
+        return None, None
+
+    def price(names: tuple[str, ...]) -> float | None:
+        for name in names:
+            value = details.get(name)
+            if value is None:
+                continue
+            try:
+                number = float(str(value).replace(",", "").strip())
+            except ValueError:
+                return None
+            return number if number > 0 else None
+        return None
+
+    return price(REDUCTION_FIELDS[0]), price(REDUCTION_FIELDS[1])
+
+
+@dataclass(frozen=True)
+class Reduction:
+    """One ``trading_halts`` row and its official prices."""
+
+    halt_id: int
+    instrument_id: int | None
+    exchange: str
+    halt_start: date
+    resume: date
+    reason_detail: str | None
+    pre: float | None
+    reference: float | None
+
+    @property
+    def factor(self) -> float | None:
+        """The reference ÷ the close before; None without both."""
+
+        if self.pre is None or self.reference is None:
+            return None
+        return self.reference / self.pre
+
+    @property
+    def fake(self) -> float | None:
+        """The jump the raw prices make over the stop: factor − 1."""
+
+        factor = self.factor
+        return None if factor is None else factor - 1.0
+
+
+def load_reductions(
+    con: Any, after: date | None = None, until: date | None = None
+) -> list[Reduction]:
+    """The ``trading_halts`` rows with ``resume_date`` in (after, until]
+    (either bound left out when None), by resume_date; none without the
+    table."""
+
+    found = con.execute(
+        "select 1 from sqlite_master where type = 'table' and name = ?",
+        (REDUCTION_TABLE,),
+    ).fetchone()
+    if not found:
+        return []
+    where, params = [], []
+    if after is not None:
+        where.append("resume_date > ?")
+        params.append(after.isoformat())
+    if until is not None:
+        where.append("resume_date <= ?")
+        params.append(until.isoformat())
+    rows = con.execute(
+        "select id, instrument_id, exchange, halt_start, resume_date, reason_detail, "
+        f"details_json from {REDUCTION_TABLE}"
+        + (f" where {' and '.join(where)}" if where else "")
+        + " order by resume_date, id",
+        params,
+    )
+    return [
+        Reduction(
+            hid,
+            iid,
+            exchange,
+            date.fromisoformat(start),
+            date.fromisoformat(resume),
+            detail,
+            *reduction_prices(details),
+        )
+        for hid, iid, exchange, start, resume, detail, details in rows
+    ]
+
+
 def load_market(
     db: Path,
     start: date,
     raw_dir: Path,
     fundamentals: bool = False,
     end: date | None = None,
+    capital_reduction: bool = False,
 ) -> Market:
     """The panel from ``start``; with ``end`` nothing after it is read (#703).
 
@@ -737,6 +859,13 @@ def load_market(
     ``raw`` is held in arrays (the suspension flags as 0／1).  The values,
     their order and the order of ``listed`` are those of reading the whole
     ``benchmark_universe`` first.
+
+    ``capital_reduction`` (#1343, off by default: then no ``trading_halts``
+    row is read and the panel is the same, bit for bit) adds the capital
+    reduction stops to the adjustment (``REDUCTION_RULE``) and lists every
+    row read in ``Market.reductions``.  As the corporate actions, it is the
+    prices looked back at from the last session read, not an input of a
+    signal on T: a stop resumed after the last session gives no factor.
     """
 
     report = lib.research_report()
@@ -756,6 +885,15 @@ def load_market(
             )
         }
         factor_of = report.load_actions(db, holders, start, raw_dir, end)
+        reductions = None
+        stops: dict[int, list[tuple[date, float]]] = {}
+        if capital_reduction:
+            reductions = load_reductions(con, start, sessions[-1]) if sessions else []
+            for row in reductions:
+                if row.instrument_id is not None and row.factor is not None:
+                    stops.setdefault(row.instrument_id, []).append(
+                        (row.halt_start, row.factor)
+                    )
         session_index = {day: index for index, day in enumerate(sessions)}
         days = {day.isoformat(): day for day in sessions}
         series: dict[int, lib.Series] = {}
@@ -766,9 +904,18 @@ def load_market(
             instrument = report.Instrument(
                 bars, [] if holder is None else holder.actions
             )
-            series[instrument_id] = lib._series(
-                instrument_id, instrument, factor_of, session_index
-            )
+            if instrument_id in stops:
+                series[instrument_id] = lib._series(
+                    instrument_id,
+                    instrument,
+                    factor_of,
+                    session_index,
+                    stops[instrument_id],
+                )
+            else:
+                series[instrument_id] = lib._series(
+                    instrument_id, instrument, factor_of, session_index
+                )
             kept = [bar for bar in bars if bar.trading_date in session_index]
             raw[instrument_id] = (
                 array("d", [bar.low or 0.0 for bar in kept]),
@@ -801,6 +948,7 @@ def load_market(
         kinds,
         levels,
         listings,
+        reductions,
     )
 
 

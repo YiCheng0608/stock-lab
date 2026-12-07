@@ -18,7 +18,10 @@ ledgers and the ledger's write check are imported.  A1's list (第 7 點) is
 ``round33_research.plan_ar2``, the shares ``round10_research.overlap_share``.
 New here are only the reading of ``trading_halts`` with
 ``capital_reduction_terms``, the eligibility and the order (第 3～5 點) and the
-listed parts (第 7 點).
+listed parts (第 7 點).  第 2 版 (#1343, before the exploration was run) reads
+the panel with ``portfolio_research.load_market(capital_reduction=True)``:
+the capital reduction stops adjusted by the official reference prices
+(``reduction_adjusted``).
 
 Each signal date T (after its close, only T's data and before):
 
@@ -48,10 +51,11 @@ import sys
 import time
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_lib as lib  # noqa: E402
@@ -66,7 +70,9 @@ import round18_research as r18  # noqa: E402
 import round28_al2_research as r28  # noqa: E402
 import round33_research as r33  # noqa: E402
 
-VERSION = 1
+# 第 2 版 (#1343, #1340 決定 7472424423 第 2 點): the panel adjusted for the
+# capital reduction stops, before the exploration was run.
+VERSION = 2
 DESIGN = "1339"
 TOOL = "round37_research"
 REGISTRATION_COMMIT = "ca57ab11"
@@ -94,6 +100,14 @@ RAW_DIR_NAME = ex.RAW_DIR_NAME
 POPULATION = pr.POPULATION
 TAIEX = pr.TAIEX
 PORTFOLIO = "portfolio"
+# #1343: portfolio_research.load_market(capital_reduction=True), the official
+# reference ÷ the close before on the bars before each stop (REDUCTION_RULE)
+CAPITAL_REDUCTION = True
+ADJUST_RULE = (
+    "the panel of explore_research.load_context through round33_research.load, "
+    "read by portfolio_research.load_market with capital_reduction=CAPITAL_REDUCTION; "
+    "nothing else of the loading changes"
+)
 
 # 第 2 點: the tables and their fields
 HALT_TABLE = "trading_halts"
@@ -220,8 +234,9 @@ LIMITS = {
     "AX1 量的是完成後的漂移，不是宣告反應；"
     "② 有效事件少（2014～2019 年約 165 次現金減資恢復買賣，含 T 不在母體的），t 的檢定力低，"
     "長期異常報酬在修正事件之間的相關後多半不顯著（Mitchell & Stafford 2000）；"
-    "③ 持有中又碰上減資停止買賣時，研究 DB 的還原價不含減資（見工具段的確認），"
-    "那幾筆的報酬含恢復買賣參考價的跳動，檔次看第 7 點「持有期間的停止買賣」；"
+    "③ 持有中又碰上減資停止買賣時，第 2 版起還原價以官方恢復買賣參考價還原（#1343，見工具段的確認）；"
+    "讀不到參考價的列不還原，那幾筆的報酬仍含恢復買賣參考價的跳動，面額變更的停止買賣也不還原（研究 DB 沒有官方換股比例），"
+    "檔次與殘留看第 7 點「持有期間的停止買賣」；"
     "④ 比例和之後報酬的關係只有摘要層級的證據（Wei, Yu & Hou 2024），台股的碩士論文只讀到搜尋摘要，不當依據；"
     "⑤ 合格又在母體內的只有 10 檔以下時，排序不起作用，AX1 等於近一年完成現金減資的股票全買，"
     "量到的是現金減資之後的漂移，不是比例的效果，天數比例看第 7 點；"
@@ -267,7 +282,10 @@ OVERLAP_NOTE = {
         "假報酬＝`details_json` 的恢復買賣參考價 ÷ 停止買賣前收盤 − 1（上市「恢復買賣參考價」「停止買賣前收盤價格」，"
         "上櫃「減資恢復買賣開始日參考價格」「最後交易日之收盤價格」），讀不到的只計數；"
         "對整體的影響＝Σ（每筆的權重 1／（K × N）或 1／（K × 母體檔數）× 假報酬）÷ 該段訊號日數，"
-        "也就是假報酬讓日均報酬約多出多少（權重用起始淨值的比例，不隨淨值變動）"
+        "也就是假報酬讓日均報酬約多出多少（權重用起始淨值的比例，不隨淨值變動）。"
+        "第 2 版起 panel 已還原減資停止買賣（#1343），另算還原後殘留＝恢復買賣參考價 × 恢復買賣日以後第一根日線的還原比例 ÷"
+        "（停止買賣前收盤 × `halt_start` 以前最後一根日線的還原比例）− 1，有因子時是 0；"
+        "對整體的影響以殘留算，照假報酬算的（不還原時，第 1 版的口徑）並列；殘留不是 0 或讀不到的列逐列列出原因"
     ),
 }
 PICK_FIELDS = (
@@ -338,6 +356,14 @@ def definitions() -> dict[str, Any]:
         "min_lots": MIN_LOTS,
         "load_from": LOAD_FROM,
         "load": LOAD_RULE,
+        # #1343: the capital reduction stops in the adjusted prices
+        "adjust": {
+            "capital_reduction": CAPITAL_REDUCTION,
+            "rule": ADJUST_RULE,
+            "factor": pr.REDUCTION_RULE,
+            "table": pr.REDUCTION_TABLE,
+            "fields": [list(names) for names in pr.REDUCTION_FIELDS],
+        },
     }
 
 
@@ -393,35 +419,10 @@ class Halt:
 has_table = r33.has_table
 
 
-def _price(details: dict[str, Any], names: tuple[str, str]) -> float | None:
-    for name in names:
-        value = details.get(name)
-        if value is None:
-            continue
-        try:
-            number = float(str(value).replace(",", "").strip())
-        except ValueError:
-            return None
-        return number if number > 0 else None
-    return None
-
-
-def stop_prices(text_: str | None) -> tuple[float | None, float | None]:
-    """(the close before the stop, the reference price on R) from
-    ``trading_halts.details_json``: TWSE 停止買賣前收盤價格／恢復買賣參考價,
-    TPEx 最後交易日之收盤價格／減資恢復買賣開始日參考價格 (as #1322 reads
-    them back); a value missing or not a positive number is None."""
-
-    try:
-        details = json.loads(text_ or "{}")
-    except ValueError:
-        return None, None
-    if not isinstance(details, dict):
-        return None, None
-    return (
-        _price(details, ("停止買賣前收盤價格", "最後交易日之收盤價格")),
-        _price(details, ("恢復買賣參考價", "減資恢復買賣開始日參考價格")),
-    )
+# (the close before the stop, the reference price on R) from details_json:
+# TWSE 停止買賣前收盤價格／恢復買賣參考價, TPEx 最後交易日之收盤價格／
+# 減資恢復買賣開始日參考價格 (as #1322 reads them back), the adjustment's own
+stop_prices = pr.reduction_prices
 
 
 def load_reductions(db: Path, end: date) -> list[Halt]:
@@ -473,13 +474,35 @@ class Context(r33.Context):
     reductions: list[Halt] = field(default_factory=list)
 
 
+@contextmanager
+def reduction_adjusted() -> Iterator[None]:
+    """#1343 (``ADJUST_RULE``): while ``round33_research.load`` runs,
+    ``explore_research.load_context``'s ``portfolio_research.load_market``
+    is called with ``capital_reduction=CAPITAL_REDUCTION``; put back after,
+    so the tools round 37 imports keep their own panel."""
+
+    market = ex.pr
+    original = market.load_market
+
+    def load_market(*args: Any, **kwargs: Any) -> pr.Market:
+        return original(*args, capital_reduction=CAPITAL_REDUCTION, **kwargs)
+
+    market.load_market = load_market
+    try:
+        yield
+    finally:
+        market.load_market = original
+
+
 def load(db: Path, start: date, end: date, raw_dir: Path) -> Context:
     """``round33_research.load`` (the panel, ``corporate_decisions``,
     ``trading_halts``, the statuses, A1's statements and stock dividends)
     and the reductions with their terms to ``end``; nothing after ``end`` is
-    read."""
+    read.  The panel is adjusted for the capital reduction stops
+    (``reduction_adjusted``, #1343)."""
 
-    base = r33.load(db, start, end, raw_dir)
+    with reduction_adjusted():
+        base = r33.load(db, start, end, raw_dir)
     t0 = time.monotonic()
     reductions = load_reductions(db, end)
     ctx = Context(
@@ -667,41 +690,83 @@ def met_stops(
     return [row for row in near if row.halt_start <= end]
 
 
+# |what is left| up to this is the factor's rounding, not a jump
+LEFT_TOLERANCE = 1e-9
+
+
+def left_in_panel(panel: Any, row: Halt) -> tuple[float | None, str | None]:
+    """#1343: the jump stop ``row`` leaves in the adjusted prices, the
+    reference × the scale of the first bar on or after R ÷ (the close before
+    × the scale of the last bar before halt_start) − 1: 0 (to
+    ``LEFT_TOLERANCE``) with the stop's factor, the official jump without
+    it.  The reason beside it: None when nothing is left, ``no_factor``
+    when something is (no factor, or another action between the two bars);
+    (None, ``no_reference``／``no_bar_before``／``no_bar_after``) when it
+    cannot be read (no official prices; no bar before the stop; R after the
+    last bar read, so no jump in the panel)."""
+
+    if row.fake is None:
+        return None, "no_reference"
+    item = getattr(panel, "series", {}).get(row.instrument_id)
+    if item is None:
+        return None, "no_bar_before"
+    before = bisect_left(item.dates, row.halt_start) - 1
+    if before < 0:
+        return None, "no_bar_before"
+    after = bisect_left(item.dates, row.resume)
+    if after >= len(item.dates):
+        return None, "no_bar_after"
+    left = row.reference * item.scale[after] / (row.pre * item.scale[before]) - 1.0
+    return left, (None if abs(left) <= LEFT_TOLERANCE else "no_factor")
+
+
 @dataclass
 class HeldTally:
     """The positions held through a stop by halt_start's year and reason:
-    the count, the fake returns (reference ÷ close before − 1) and the
-    weighted sum of them (each position's share of the starting equity)."""
+    the count, the official jumps (reference ÷ close before − 1), what is
+    left of them in the adjusted panel (``left_in_panel``, #1343) and the
+    weighted sums of both (each position's share of the starting equity):
+    ``daily`` from what is left, ``daily_unadjusted`` from the official
+    jumps (the panel before #1343)."""
 
     rows: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
     weighted: float = 0.0
+    weighted_fake: float = 0.0
     positions: int = 0
 
-    def add(self, row: Halt, weight: float) -> None:
+    def add(self, row: Halt, weight: float, left: float | None = None) -> None:
         known = ("退還股款", "現金減資", "彌補虧損")
         reason = row.reason_detail if row.reason_detail in known else "其他"
         cell = self.rows.setdefault(
-            (str(row.halt_start.year), reason), {"count": 0, "fakes": []}
+            (str(row.halt_start.year), reason),
+            {"count": 0, "fakes": [], "lefts": []},
         )
         cell["count"] += 1
         fake = row.fake
         if fake is not None:
             cell["fakes"].append(fake)
-            self.weighted += weight * fake
+            self.weighted_fake += weight * fake
+        if left is not None:
+            cell["lefts"].append(left)
+            self.weighted += weight * left
 
     def summary(self, days: int) -> dict[str, Any]:
         table = {}
         every: list[float] = []
+        lefts: list[float] = []
         count = 0
         for (year, reason), cell in sorted(self.rows.items()):
             fakes = cell["fakes"]
             every += fakes
+            lefts += cell["lefts"]
             count += cell["count"]
             table.setdefault(year, {})[reason] = {
                 "count": cell["count"],
                 "priced": len(fakes),
                 "p50": statistics.median(fakes) if fakes else None,
                 "max": max(fakes) if fakes else None,
+                "left_priced": len(cell["lefts"]),
+                "left_nonzero": _nonzero(cell["lefts"]),
             }
         return {
             "years": table,
@@ -709,10 +774,18 @@ class HeldTally:
             "priced": len(every),
             "p50": statistics.median(every) if every else None,
             "max": max(every) if every else None,
+            "left_priced": len(lefts),
+            "left_nonzero": _nonzero(lefts),
+            "left_max": max(lefts, key=abs) if lefts else None,
             "positions": self.positions,
             "days": days,
             "daily": self.weighted / days if days else None,
+            "daily_unadjusted": self.weighted_fake / days if days else None,
         }
+
+
+def _nonzero(values: list[float]) -> int:
+    return sum(abs(value) > LEFT_TOLERANCE for value in values)
 
 
 def plan_ax1(
@@ -721,10 +794,13 @@ def plan_ax1(
     first: int,
     last: int,
     keep_rows: bool = True,
+    listed: bool = True,
 ) -> Plan:
     """AX1 第 3～6 點 on the signal dates ``first − 1`` .. ``last − 1``: the
     eligible names of T's population, the first 10 by the ratio; the
-    population every signal date; the listed parts."""
+    population every signal date; the listed parts.  The positions held
+    through a stop (決定 7472004318) only with ``listed`` (``--coverage-only``
+    alone writes them, #1343 範圍第 4 項第 2 點)."""
 
     panel = ctx.panel
     sessions = panel.sessions
@@ -759,6 +835,28 @@ def plan_ax1(
     out.signal_days = last - first + 1
     stops = halts_by_instrument(ctx.reductions)
     held = {"AX1": HeldTally(), POPULATION: HeldTally()}
+    lefts: dict[int, tuple[float | None, str | None]] = {}
+    left_rows: dict[int, dict[str, Any]] = {}
+
+    def left_of(row: Halt) -> float | None:
+        if row.halt_id not in lefts:
+            lefts[row.halt_id] = left_in_panel(panel, row)
+            left, why = lefts[row.halt_id]
+            if why is not None:
+                exchange, symbol, _ = panel.symbols.get(row.instrument_id, ("", "", ""))
+                left_rows[row.halt_id] = {
+                    "halt_id": row.halt_id,
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "halt_start": row.halt_start.isoformat(),
+                    "resume_date": row.resume.isoformat(),
+                    "reason_detail": row.reason_detail,
+                    "fake": row.fake,
+                    "left": left,
+                    "why": why,
+                }
+        return lefts[row.halt_id][0]
+
     nulls: set[int] = set()
     examples: list[dict[str, Any]] = []
     for at in range(first - 1, last):
@@ -791,7 +889,7 @@ def plan_ax1(
         year["listed"] += len(chosen)
         ctx.seconds["names"] += time.perf_counter() - t0
         out.population[at + 1] = members
-        if at + 1 <= last and members:
+        if listed and at + 1 <= last and members:
             t0 = time.perf_counter()
             weight = 1.0 / (hold * len(members))
             for iid in members:
@@ -799,7 +897,7 @@ def plan_ax1(
                 if not rows_ or not _fillable(ctx, [iid], at + 1, last):
                     continue
                 for row in met_stops(ctx, rows_, iid, at + 1, hold, last):
-                    held[POPULATION].add(row, weight)
+                    held[POPULATION].add(row, weight, left_of(row))
                     held[POPULATION].positions += 1
             ctx.seconds["held_population"] += time.perf_counter() - t0
         if not chosen:
@@ -815,9 +913,10 @@ def plan_ax1(
             _reused(ctx, ranges, iid, day) for iid in names
         )
         # 決定 7472004318: AX1's filled names held through a stop
-        for iid in filled:
+        for iid in filled if listed else ():
             for row in met_stops(ctx, stops.get(iid, []), iid, at + 1, hold, last):
-                held["AX1"].add(row, 1.0 / (hold * top))
+                left = left_of(row)
+                held["AX1"].add(row, 1.0 / (hold * top), left)
                 held["AX1"].positions += 1
                 exchange, symbol, _ = panel.symbols.get(iid, ("", "", ""))
                 examples.append(
@@ -829,6 +928,8 @@ def plan_ax1(
                         "resume_date": row.resume.isoformat(),
                         "reason_detail": row.reason_detail,
                         "fake": row.fake,
+                        "left": left,
+                        "why": lefts[row.halt_id][1],
                     }
                 )
         t0 = time.perf_counter()
@@ -869,10 +970,12 @@ def plan_ax1(
     if not keep_rows:
         out.population = {}
     out.flagged["null"] = len(nulls)
-    out.planned_halts = {
-        **{key: tally.summary(out.signal_days) for key, tally in held.items()},
-        "examples": examples,
-    }
+    if listed:
+        out.planned_halts = {
+            **{key: tally.summary(out.signal_days) for key, tally in held.items()},
+            "examples": examples,
+            "left": [left_rows[key] for key in sorted(left_rows)],
+        }
     out.years = {year: dict(row) for year, row in sorted(out.years.items())}
     out.days = {year: dict(row) for year, row in sorted(out.days.items())}
     return out
@@ -958,7 +1061,9 @@ def run_portfolio(
             return result
     ctx.seconds.clear()
     started = time.monotonic()
-    planned = plan_ax1(ctx, spec, first, last, keep_rows=not coverage_only)
+    planned = plan_ax1(
+        ctx, spec, first, last, keep_rows=not coverage_only, listed=coverage_only
+    )
     result["window"]["signal_days"] = planned.signal_days
     result["window"]["list_days"] = planned.list_days
     result["years"] = planned.years
@@ -1457,32 +1562,119 @@ COVERAGE_NOTES = (
 )
 
 
+WHY = {
+    "no_factor": "還原後仍有跳動（沒有因子，或兩根日線之間另有除權息）",
+    "no_reference": "讀不到官方參考價或停止買賣前收盤",
+    "no_bar_before": "停止買賣前沒有日線",
+    "no_bar_after": "恢復買賣在讀到的最後一根日線之後（跳動不在 panel 裡）",
+}
+
+
 def held_lines(halted: dict[str, Any]) -> list[str]:
     lines = [
-        "| 組合 | 年 | 原因 | 檔次 | 有參考價 | 假報酬 p50 | 最大 |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+        "| 組合 | 年 | 原因 | 檔次 | 有參考價 | 官方假跳動 p50 | 最大 | 讀得到殘留 | 殘留 ≠ 0 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    tail = []
+    left, unadjusted = [], []
     for key, label in (("AX1", "AX1"), (POPULATION, "基準（母體）")):
         part = halted.get(key) or {}
         for year, reasons in (part.get("years") or {}).items():
             for reason, cell in reasons.items():
                 lines.append(
                     f"| {label} | {year} | {reason} | {cell['count']:,} | {cell['priced']:,} "
-                    f"| {_pct(cell['p50'], 1)} | {_pct(cell['max'], 1)} |"
+                    f"| {_pct(cell['p50'], 1)} | {_pct(cell['max'], 1)} "
+                    f"| {cell.get('left_priced', 0):,} | {cell.get('left_nonzero', 0):,} |"
                 )
         lines.append(
             f"| {label} | 全段 | — | {part.get('count', 0):,} | {part.get('priced', 0):,} "
-            f"| {_pct(part.get('p50'), 1)} | {_pct(part.get('max'), 1)} |"
+            f"| {_pct(part.get('p50'), 1)} | {_pct(part.get('max'), 1)} "
+            f"| {part.get('left_priced', 0):,} | {part.get('left_nonzero', 0):,} |"
         )
-        tail.append(f"{label} 日均約多出 {_pct(part.get('daily'), 4)}")
-    daily = [(halted.get(k) or {}).get("daily") for k in ("AX1", POPULATION)]
-    diff = None if None in daily else daily[0] - daily[1]
+        left.append(f"{label} 日均約多出 {_pct(part.get('daily'), 4)}")
+        unadjusted.append(f"{label} {_pct(part.get('daily_unadjusted'), 4)}")
+
+    def diff(key: str) -> float | None:
+        values = [(halted.get(k) or {}).get(key) for k in ("AX1", POPULATION)]
+        return None if None in values else values[0] - values[1]
+
     return [
         *lines,
         "",
-        "對整體的影響：" + "、".join(tail) + f"；AX1 減基準 {_pct(diff, 4)}。",
+        "對整體的影響（還原後殘留，#1343）："
+        + "、".join(left)
+        + f"；AX1 減基準 {_pct(diff('daily'), 4)}。",
+        "不還原時（第 1 版的口徑，官方假跳動）："
+        + "、".join(unadjusted)
+        + f"；AX1 減基準 {_pct(diff('daily_unadjusted'), 4)}。",
     ]
+
+
+def left_lines(halted: dict[str, Any]) -> list[str]:
+    """The stops held through (AX1 or the population) that leave a jump or
+    whose jump cannot be read, with the reason."""
+
+    rows = halted.get("left") or []
+    if not rows:
+        return ["殘留的列：沒有。"]
+    return [
+        "殘留的列（AX1 或基準持有中碰上、還原後仍有跳動或讀不到的）：",
+        "",
+        "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 減資原因 | 官方假跳動 | 殘留 | 原因 |",
+        "| ---: | --- | --- | --- | --- | ---: | ---: | --- |",
+        *(
+            f"| {r['halt_id']} | {r['exchange']} {r['symbol']} | {r['halt_start']} "
+            f"| {r['resume_date']} | {r['reason_detail'] or '—'} | {_pct(r['fake'], 1)} "
+            f"| {_pct(r['left'], 1)} | {WHY[r['why']]} |"
+            for r in rows
+        ),
+    ]
+
+
+def reduction_summary(market: pr.Market) -> dict[str, Any]:
+    """#1343: the stops read for the adjustment, those without a factor
+    listed (``Market.reductions``)."""
+
+    rows = market.reductions or []
+    skipped = []
+    for row in rows:
+        if row.factor is not None and row.instrument_id is not None:
+            continue
+        exchange, symbol, _ = market.panel.symbols.get(
+            row.instrument_id, (row.exchange, "", "")
+        )
+        skipped.append(
+            {
+                "halt_id": row.halt_id,
+                "exchange": exchange,
+                "symbol": symbol,
+                "halt_start": row.halt_start.isoformat(),
+                "resume_date": row.resume.isoformat(),
+                "reason_detail": row.reason_detail,
+                "why": "no_instrument" if row.instrument_id is None else "no_reference",
+            }
+        )
+    return {"read": len(rows), "applied": len(rows) - len(skipped), "skipped": skipped}
+
+
+def reduction_lines(summary: dict[str, Any]) -> list[str]:
+    skipped = summary.get("skipped") or []
+    lines = [
+        f"讀到 {summary.get('read', 0):,} 列（`resume_date` 在讀取範圍內），"
+        f"給因子 {summary.get('applied', 0):,} 列、沒有給因子的列 {len(skipped):,} 列。",
+    ]
+    if skipped:
+        lines += [
+            "",
+            "| `trading_halts.id` | 代號 | `halt_start` | `resume_date` | 減資原因 | 原因 |",
+            "| ---: | --- | --- | --- | --- | --- |",
+            *(
+                f"| {r['halt_id']} | {r['exchange']} {r['symbol']} | {r['halt_start']} "
+                f"| {r['resume_date']} | {r['reason_detail'] or '—'} "
+                f"| {'`instrument_id` 是 NULL' if r['why'] == 'no_instrument' else '讀不到官方參考價或停止買賣前收盤'} |"
+                for r in skipped
+            ),
+        ]
+    return lines
 
 
 def coverage_markdown(body: dict[str, Any]) -> str:
@@ -1508,6 +1700,14 @@ def coverage_markdown(body: dict[str, Any]) -> str:
         f"峰值記憶體 {lib.num(body.get('peak_memory_gb'), 2)} GB，"
         f"日線 {body.get('bars', 0):,} 根",
         *COVERAGE_NOTES,
+        "",
+        "## 還原的減資停止買賣（#1343）",
+        "",
+        "panel 以 `portfolio_research.load_market(capital_reduction=True)` 讀："
+        "每列 `trading_halts` 的因子＝官方恢復買賣參考價 ÷ 停止買賣前收盤，乘在 `halt_start` 以前的日線上；"
+        "讀不到參考價的不給因子、列在下面（沒有給因子的列）。",
+        "",
+        *reduction_lines(body.get("reductions") or {}),
         "",
         "## 耗時",
         "",
@@ -1555,16 +1755,19 @@ def coverage_markdown(body: dict[str, Any]) -> str:
             "",
             *held_lines(halted),
             "",
+            *left_lines(halted),
+            "",
         ]
         if examples:
             lines += [
                 "AX1 的每一筆：",
                 "",
-                "| T | 代號 | `halt_start` | `resume_date` | 減資原因 | 假報酬 |",
-                "| --- | --- | --- | --- | --- | ---: |",
+                "| T | 代號 | `halt_start` | `resume_date` | 減資原因 | 官方假跳動 | 還原後殘留 |",
+                "| --- | --- | --- | --- | --- | ---: | ---: |",
                 *(
                     f"| {e['signal_date']} | {e['exchange']} {e['symbol']} | {e['halt_start']} "
-                    f"| {e['resume_date']} | {e['reason_detail'] or '—'} | {_pct(e['fake'], 1)} |"
+                    f"| {e['resume_date']} | {e['reason_detail'] or '—'} | {_pct(e['fake'], 1)} "
+                    f"| {_pct(e.get('left'), 1)} |"
                     for e in examples
                 ),
                 "",
@@ -1668,6 +1871,7 @@ def run_coverage(
         "elapsed_seconds": time.monotonic() - started,
         "peak_memory_gb": _peak_memory_gb(),
         "bars": sum(len(item.dates) for item in ctx.panel.series.values()),
+        "reductions": reduction_summary(ctx.market),
     }
     (out / "coverage.json").write_text(
         json.dumps(body, ensure_ascii=False, indent=2, default=str) + "\n",

@@ -86,6 +86,10 @@ REPORT_ONLY = {
 # By qualified name: "<module>.<NAME>" -> why it cannot change a verdict, or
 # the question it is waiting on.
 EXEMPT = {
+    # round37_research 第 2 版 (#1343): what a stop leaves in the adjusted
+    # panel, listed in --coverage-only only (#1339 決定 7472004318)
+    "round37_research.LEFT_TOLERANCE": "listed only: when a stop's left jump counts as 0",
+    "round37_research.WHY": "listed only: the words for why a jump is left",
     # explore_research: shared by the rounds (read as ``ex.NAME``)
     "explore_research.PASSED": "a verdict's label, the result and not an input",
     "explore_research.UNDECIDED": "a verdict's label, the result and not an input",

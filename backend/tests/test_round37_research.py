@@ -83,7 +83,7 @@ def test_the_hypothesis_is_the_registration():
 
 def test_the_round_and_the_thresholds():
     assert (tool.VERSION, tool.ROUND, tool.ROUND_SIZE, tool.CUMULATIVE) == (
-        1,
+        2,  # 第 2 版: the capital reduction stops adjusted (#1343)
         37,
         1,
         87,
@@ -200,6 +200,11 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (pr, "SLIPPAGE", 0.001),
         (pr, "FEE", 0.001),
         (pr, "TAX", 0.0015),
+        # #1343: the adjusted prices with the capital reduction stops
+        (tool, "CAPITAL_REDUCTION", False),
+        (tool, "ADJUST_RULE", "the reference ÷ the close before, on R"),
+        (pr, "REDUCTION_FIELDS", (("停止買賣前收盤價格",), ("恢復買賣參考價",))),
+        (pr, "REDUCTION_RULE", "the close before ÷ the reference"),
     ):  # fmt: skip
         if name == "EXCLUSIONS_PATH":
             other_exclusions.write_bytes(research.EXCLUSIONS_PATH.read_bytes() + b"\n")
@@ -391,7 +396,7 @@ def members_of(ids):
 
 
 def plan(monkeypatch, reductions, members, first=T + 1, last=T + 1, a1=(None, set()),
-         ar2=None, **parts):  # fmt: skip
+         ar2=None, listed=True, **parts):  # fmt: skip
     """AX1 on the signal dates ``first − 1`` .. ``last − 1`` (T alone by default)."""
 
     monkeypatch.setattr(lib, "universe", lambda panel, day, lots: members_of(members))
@@ -401,16 +406,15 @@ def plan(monkeypatch, reductions, members, first=T + 1, last=T + 1, a1=(None, se
     )
     monkeypatch.setattr(tool, "code_reuse_ranges", lambda: {})
     ctx = ctx_of(reductions, **parts)
-    return tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], first, last)
+    return tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], first, last, listed=listed)
 
 
 def test_the_window_is_the_240_market_sessions_before_t(monkeypatch):
     """第 3 點, 實作釋義: R = the 240th session before T is out, the 239th in;
-    R = T in and bought at T+1; the instrument's own halts do not move it."""
+    R = T in and bought at T+1."""
 
     rows = [halt(1, 1, T - 240), halt(2, 2, T - 239), halt(3, 3, T), halt(4, 4, T + 1)]
-    halts = {2: [(SESSIONS[T - 100], SESSIONS[T - 50])]}  # a long stop of its own
-    planned = plan(monkeypatch, rows, members=[1, 2, 3, 4], halts=halts)
+    planned = plan(monkeypatch, rows, members=[1, 2, 3, 4])
     assert sorted(planned.picks[T + 1]) == [2, 3]
     assert set(planned.picks) == {T + 1}  # bought at T+1's open
     rows = tool.window_rows(rows, [r.resume for r in rows], SESSIONS, T)
@@ -419,6 +423,44 @@ def test_the_window_is_the_240_market_sessions_before_t(monkeypatch):
     early = [halt(5, 5, 5), halt(6, 6, 10)]
     found = tool.window_rows(early, [r.resume for r in early], SESSIONS, 20)
     assert [r.halt_id for r in found] == [5, 6]
+
+
+def own_bars(skip: range) -> lib.Series:
+    """A series on SESSIONS without the bars of ``skip`` (its own stop)."""
+
+    item = lib.Series(0)
+    for at, day in enumerate(SESSIONS):
+        if at not in skip:
+            item.position[day] = len(item.dates)
+            item.dates.append(day)
+            item.session.append(at)
+    return item
+
+
+def test_an_own_stop_does_not_lengthen_the_window(monkeypatch):
+    """#1343 範圍第 4 項第 4 點 (PR #1341 review): the 240 are market sessions, not the
+    instrument's own bars.  1, 2 and 3 have no bar for 100 sessions before T
+    (240 own bars reach back to T − 340): R = T − 300 and T − 240 stay out,
+    T − 239 in; a stop on the list's T+1 does not move the window either."""
+
+    stopped = range(T - 150, T - 50)
+    series = {i: own_bars(stopped) for i in (1, 2, 3)}
+    series[4] = own_bars(range(T - 5, T + 2))
+    for iid, item in series.items():
+        item.instrument_id = iid
+    rows = [halt(1, 1, T - 300), halt(2, 2, T - 240), halt(3, 3, T - 239),
+            halt(4, 4, T - 239)]  # fmt: skip
+    monkeypatch.setattr(
+        lib, "universe", lambda panel, day, lots: members_of([1, 2, 3, 4])
+    )
+    monkeypatch.setattr(tool, "a1_list", lambda ctx, at, days: (None, set()))
+    monkeypatch.setattr(tool, "plan_ar2", lambda *a, **k: SimpleNamespace(picks={}))
+    monkeypatch.setattr(tool, "code_reuse_ranges", lambda: {})
+    ctx = ctx_of(rows)
+    ctx.panel.series = series
+    planned = tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], T + 1, T + 1)
+    assert sorted(planned.picks[T + 1]) == [3, 4]
+    assert planned.days[str(SESSIONS[T].year)]["window"] == 2
 
 
 def test_who_is_eligible(monkeypatch):
@@ -636,16 +678,22 @@ def test_held_through_a_stop_ax1_and_the_population(monkeypatch):
         "priced": 20,
         "p50": 1.0,
         "max": 1.0,
+        "left_priced": 0,  # no series in this panel: nothing read as left
+        "left_nonzero": 0,
     }
     assert ax1["years"]["2018"][CASH] == {
         "count": 19,
         "priced": 0,
         "p50": None,
         "max": None,
+        "left_priced": 0,
+        "left_nonzero": 0,
     }
-    assert ax1["daily"] == pytest.approx(20 * 1.0 / (20 * 10) / days)
+    # no series in the panel: nothing read as left, the official jump beside
+    assert ax1["daily_unadjusted"] == pytest.approx(20 * 1.0 / (20 * 10) / days)
+    assert ax1["daily"] == 0.0 and ax1["left_priced"] == 0
     assert population["years"] == ax1["years"]  # the same two names, every day
-    assert population["daily"] == pytest.approx(20 * 1.0 / (20 * 3) / days)
+    assert population["daily_unadjusted"] == pytest.approx(20 * 1.0 / (20 * 3) / days)
     first = held["examples"][0]
     assert first["signal_date"] == SESSIONS[T].isoformat() and first["fake"] in (
         None,
@@ -664,6 +712,125 @@ def test_halts_while_held_by_the_positions():
                                       3: [(sessions[28], sessions[90])]})  # fmt: skip
     parts = tool.held_parts(ctx, held, 99)
     assert (parts["bought"], parts["halted"], parts["delayed"]) == (3, 2, 2)
+
+
+def test_the_listed_stops_are_planned_only_for_coverage_only(monkeypatch):
+    """#1343 範圍第 4 項第 2 點 (PR #1341 review): the held-through-a-stop listing is only in
+    ``--coverage-only``; a run with returns never looks for the stops."""
+
+    rows = [halt(1, 1, T - 5), halt(2, 1, T + 10, start=SESSIONS[T + 5])]
+
+    def never(*args, **kwargs):
+        raise AssertionError("met_stops on a run with returns")
+
+    monkeypatch.setattr(tool, "met_stops", never)
+    planned = plan(monkeypatch, rows, members=[1], last=T + 20, listed=False)
+    assert planned.planned_halts == {} and planned.picks
+    monkeypatch.undo()
+    listed = plan(monkeypatch, rows, members=[1], last=T + 20)
+    assert listed.planned_halts["AX1"]["count"] > 0
+
+
+def test_the_unsold_share_by_hand(monkeypatch):
+    """#1343 範圍第 4 項第 3 點 (PR #1341 review): 期末未賣的比例 = the positions unsold at the
+    segment's end ÷ the positions bought.  Sessions 0..39, the list bought
+    on 1 (1 and 2) and 25 (3), held 20: 1 sold on 20; 2 has no bar from 18
+    (its sale delayed past the end: unsold); 3 due on 44 (after the end:
+    unsold).  2 of 3."""
+
+    sessions = weekdays(date(2018, 1, 1), 40)
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(40)}
+    for s in range(18, 40):
+        del prices[(2, s)]
+    planned = tool.Plan(picks={1: [1, 2], 25: [3]}, population={1: [1, 2, 3]})
+    monkeypatch.setattr(tool, "plan_ax1", lambda *a, **k: planned)
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 39))
+    ctx = ctx_of([], sessions, quote=quote_of(prices))
+    result = tool.run_portfolio(ctx, Path("unused.db"), "AX1", tool.USED)
+    assert result["trade_counts"]["AX1"]["unsold"] == 2
+    assert result["held"]["bought"] == 3
+    assert result["unsold_share"] == pytest.approx(2 / 3)
+
+
+def series_of(iid: int, scale: dict[int, float], sessions=SESSIONS) -> lib.Series:
+    """A series with a bar on each session of ``scale`` (index: scale)."""
+
+    item = lib.Series(iid)
+    for at in sorted(scale):
+        item.position[sessions[at]] = len(item.dates)
+        item.dates.append(sessions[at])
+        item.session.append(at)
+        item.scale.append(scale[at])
+    return item
+
+
+def test_what_a_stop_leaves_in_the_panel():
+    """#1343: the jump a stop leaves in the adjusted prices, reference ×
+    scale after ÷ (close before × scale before) − 1; 0 with the factor, the
+    official jump without it; None with its reason when it cannot be read."""
+
+    before, after = range(0, 10), range(15, 30)
+    adjusted = series_of(1, {**{a: 2.0 for a in before}, **{a: 1.0 for a in after}})
+    plain = series_of(2, {a: 1.0 for a in (*before, *after)})
+    gone = series_of(3, {a: 1.0 for a in before})  # no bar from R
+    panel = SimpleNamespace(sessions=SESSIONS, series={1: adjusted, 2: plain, 3: gone})
+    start, resume = SESSIONS[10], SESSIONS[15]
+
+    def stop(iid, pre=4.0, reference=8.0):
+        return tool.Halt(iid, iid, start, resume, LOSS, 500.0, pre, reference)
+
+    assert tool.left_in_panel(panel, stop(1)) == (pytest.approx(0.0, abs=1e-12), None)
+    assert tool.left_in_panel(panel, stop(2)) == (pytest.approx(1.0), "no_factor")
+    assert tool.left_in_panel(panel, stop(2, reference=None)) == (None, "no_reference")
+    assert tool.left_in_panel(panel, stop(3)) == (None, "no_bar_after")
+    assert tool.left_in_panel(panel, stop(9)) == (None, "no_bar_before")
+    early = tool.Halt(1, 1, SESSIONS[0], SESSIONS[5], LOSS, 500.0, 4.0, 8.0)
+    assert tool.left_in_panel(panel, early) == (None, "no_bar_before")
+
+
+def test_held_through_a_stop_lists_what_is_left(monkeypatch):
+    """#1343: AX1 held through an adjusted stop (+100% official, 0 left) and
+    an unadjusted one (+50% left): the daily impact is the one left, the
+    unadjusted one beside it; the rows left are listed with their reason.
+    Signal dates T .. T+29; both stopped T+20 .. T+24, so each is held
+    through its stop when bought on T+1 .. T+19: 19 positions each."""
+
+    first = halt(10, 1, T + 25, start=SESSIONS[T + 20], shares=500.0, detail=LOSS)
+    second = halt(11, 2, T + 25, start=SESSIONS[T + 20], detail=CASH)
+    rows = [halt(1, 1, T - 5), halt(2, 2, T - 5),
+            tool.Halt(10, 1, first.halt_start, first.resume, LOSS, 500.0, 4.0, 8.0),
+            tool.Halt(11, 2, second.halt_start, second.resume, CASH, 800.0, 10.0, 15.0)]  # fmt: skip
+    bars = [*range(0, T + 20), *range(T + 25, 400)]
+    series = {
+        1: series_of(1, {a: (2.0 if a < T + 20 else 1.0) for a in bars}),
+        2: series_of(2, {a: 1.0 for a in bars}),
+    }
+    no_bar = {(i, s) for i in (1, 2) for s in range(T + 20, T + 25)}
+
+    def quote(i, s):
+        return None if (i, s) in no_bar else pr.Quote(10.0, 10.0, True)
+
+    monkeypatch.setattr(lib, "universe", lambda panel, day, lots: members_of([1, 2]))
+    monkeypatch.setattr(tool, "a1_list", lambda ctx, at, days: (None, set()))
+    monkeypatch.setattr(tool, "plan_ar2", lambda *a, **k: SimpleNamespace(picks={}))
+    monkeypatch.setattr(tool, "code_reuse_ranges", lambda: {})
+    ctx = ctx_of(rows, quote=quote)
+    ctx.panel.series = series
+    planned = tool.plan_ax1(ctx, tool.HYPOTHESES["AX1"], T + 1, T + 30)
+    held = planned.planned_halts
+    ax1 = held["AX1"]
+    days = planned.signal_days
+    assert days == 30
+    assert (ax1["count"], ax1["left_priced"], ax1["left_nonzero"]) == (38, 38, 19)
+    assert ax1["daily"] == pytest.approx(19 * 0.5 / (20 * 10) / days)
+    assert ax1["daily_unadjusted"] == pytest.approx(19 * (1.0 + 0.5) / (20 * 10) / days)
+    assert ax1["left_max"] == pytest.approx(0.5)
+    (left,) = held["left"]
+    assert (left["halt_id"], left["why"]) == (11, "no_factor")
+    assert left["left"] == pytest.approx(0.5) and left["fake"] == pytest.approx(0.5)
+    assert sorted({round(e["left"], 9) for e in held["examples"]}) == [0.0, 0.5]
+    lines = "\n".join(tool.held_lines(held))
+    assert "還原後殘留" in lines and "不還原時" in lines
 
 
 # --- the verdicts -----------------------------------------------------------------
@@ -958,7 +1125,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert [
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
-    ] == [("AX1", "round37_research", 37, "exploration", 1)]
+    ] == [("AX1", "round37_research", 37, "exploration", 2)]
     for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
         assert (out / "AX1" / file).is_file(), file
     summary = (out / "AX1" / "summary.md").read_text(encoding="utf-8")
@@ -1131,6 +1298,57 @@ def test_coverage_only_runs_without_the_terms_table(copied, tmp_path):
     assert "`capital_reduction_terms` 沒有" in (out / "coverage.md").read_text(
         encoding="utf-8"
     )
+
+
+def test_the_panel_is_adjusted_for_the_stops(copied, tmp_path):
+    """#1343: ``load`` reads the panel with ``capital_reduction=True`` (the
+    reference ÷ the close before, on the bars before halt_start) and puts
+    ``load_market`` back; ``--coverage-only`` lists the rows without a
+    factor (the fixture's details_json is empty but for row 1)."""
+
+    days = trading_days()
+    pre = path(1)[14][3]  # row 1: instrument 1, halt_start days[15], R days[20]
+    con = sqlite3.connect(copied)
+    con.execute(
+        "update trading_halts set details_json = ? where id = 1",
+        (
+            json.dumps(
+                {"停止買賣前收盤價格": f"{pre:.2f}", "恢復買賣參考價": f"{2 * pre:.2f}"}
+            ),
+        ),
+    )
+    con.commit()
+    con.close()
+    original = pr.load_market
+    ctx = one_process(
+        lambda: tool.load(copied, tool.LOAD_FROM, days[479], tmp_path / "raw")
+    )
+    assert ex.pr.load_market is original
+    item = ctx.panel.series[1]
+    assert item.scale[item.position[days[14]]] == pytest.approx(2.0)
+    assert item.scale[item.position[days[15]]] == 1.0
+    applied = [row for row in ctx.market.reductions if row.factor is not None]
+    assert [row.halt_id for row in applied] == [1]
+    out = tmp_path / "coverage"
+    assert explore(copied, out, "--coverage-only", hypotheses=None) == 0
+    body = read_json(out / "coverage.json")
+    resumed = [row for row in halt_rows(days) if row[3] <= days[479]]
+    assert body["reductions"]["applied"] == 1
+    assert len(body["reductions"]["skipped"]) == len(resumed) - 1
+    assert body["reductions"]["skipped"][0]["why"] == "no_reference"
+    md = (out / "coverage.md").read_text(encoding="utf-8")
+    assert "還原的減資停止買賣" in md and "沒有給因子的列" in md
+
+
+def test_a_run_with_returns_never_lists_the_stops(copied, tmp_path, monkeypatch):
+    """#1343 範圍第 4 項第 2 點 (PR #1341 review), on the copy: the exploration runs without
+    ``met_stops``."""
+
+    def never(*args, **kwargs):
+        raise AssertionError("met_stops on a run with returns")
+
+    monkeypatch.setattr(tool, "met_stops", never)
+    assert explore(copied, tmp_path / "exploration") == 0
 
 
 def test_coverage_only_takes_no_hypotheses(tmp_path):
