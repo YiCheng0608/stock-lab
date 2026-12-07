@@ -2071,7 +2071,13 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - `AX1/summary.md`（開頭先寫「定義照摘要與索引頁，未讀全文」與存活者偏差，再列判定、退化的判準與限制；另有「平均投入比例與期末未賣」、「持有期間的停止買賣」、「和 A1 的重疊」、「和 AR2 的重疊」、「每天合格的檔數」與「依年的現金減資恢復買賣」）、`tables.json`、`equity.csv`、`picks.csv`（每個訊號日的名單，有 `resume_date`、`halt_start`、`new_shares_per_thousand`、`ratio`、`eligible`）、`trades.csv`。
   - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
 - **耗時與記憶體**：`--coverage-only` 的實測與探索段的估計見 [#1339](https://github.com/YiCheng0608/stock-lab/issues/1339) AC-4 的回報。照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。
-- **`--coverage-only` 的結果**：研究 volume 空出後跑一次，結果補在這裡（#1339 AC-4）。
+- **`--coverage-only` 的結果**（#1339 AC-4，2026-12-07 研究 DB，日線到 2026-11-13、alembic `0060_management_changes`；第 1 版、定義雜湊 `6d0d0ee1…`；`--memory 3g`，起跑前容器內 MemAvailable 4,854,892 kB）：
+  - 耗時 698 秒（載入 662 秒，其中 panel 640 秒；AX1 覆蓋 35.3 秒、每個訊號日 23.9 毫秒），峰值記憶體 1.44 GB，日線 4,989,543 根。探索段要多跑 K＝20 的 AX1 與母體兩次 `simulate`，估計和 AR2 相近，約 12～15 分鐘。
+  - 訊號日 2013-12-26 起 1,474 日，每天都有名單、都有成交。合格且在母體內的檔數 p10／p50／p90：全段 6／9／12，各年 p50 7～12，沒有 p50 是 0 的年；10 檔以下（排序不起作用）的天數全段 79.4%（2019 年 32.0%，2013～2016 年 92% 以上）。
+  - 現金減資恢復買賣（依 R 的年）全段 167 次、R 日在母體內 74 次、之後下市 8 次；`instrument_id` 是 NULL、比例留空、代號重用都是 0。
+  - 持有中碰上減資停止買賣：AX1 172 檔次（全是退還股款與現金減資、都有參考價），假報酬 p50 8.5%、最大 125.9%（2014 TWSE 2327）；基準 1,771 檔次，p50 21.9%、最大 899.1%（2014 彌補虧損）。換算成日均報酬：AX1 約多出 0.0114%、基準約多出 0.0057%，AX1 減基準 0.0057%。
+  - 重疊（只列出）：A1 平均 36.1%（1,384 日）、AR2 平均 2.1%（732 日）。
+  - 範圍第 5 項的情況只有限制 ③，照決定 7472004318 處理；探索段等量測單的結論。
 - 文件與程式用同一套說法：AX1 的退化判準、另列、存活者偏差、限制與「定義照摘要與索引頁，未讀全文」的說明是 `round37_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE`），本段逐字照抄，`backend/tests/test_round37_research.py` 比對本段，改了一邊沒改另一邊就紅。
 
 **`round37_research` 的版本**：`round37_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（AX1 的定義；表與欄（`trading_halts` 的 `reason_detail`、`halt_start`、`resume_date`、`instrument_id`，`capital_reduction_terms` 的 `trading_halt_id`、`new_shares_per_thousand`）、對上的方式與兩個 `reason_detail`；窗口 240 與「數全市場交易日、左開右閉」、同一檔用最近一次、留空不合格、只讀 `resume_date` ≤ T、T 日在母體內才合格；排序鍵 `1 − new_shares_per_thousand ÷ 1000` 大者先、同分 sha256、兩市一起、N 10、K 20、每檔 1／10、不足留現金、基準（`explore_research` 的版本與雜湊：窗口與起日的算法）；起日（上櫃 2013-01-04 起第 241 個交易日）與日線排除清單（`bar_exclusions.json` 的 sha256）；另列的規則字串、`delisted`、`trading_halts`、`corporate_decisions`、代號重用的判法與分位；A1 的名單（`round17_research` 第 1 版的 `HYPOTHESES["A1"]`、版本與雜湊，`round18_research`、`round28_al2_research` 的版本與雜湊）、AR2 的名單（`round33_research` 的 `HYPOTHESES["AR2"]`、版本與雜湊）與比例（`round10_research` 的版本與雜湊）；分段、兩段的門檻、本輪與累計的個數、成本與讀取的起點）；規則一樣，判定或報告格式一改就加一。
