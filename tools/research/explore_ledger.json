@@ -1212,6 +1212,34 @@
       "tool_commit": "60a2dd36a2e450e635edb32f046acc110e96eed9",
       "definitions_sha256": "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2",
       "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "AX1",
+      "tool": "round37_research",
+      "round": 37,
+      "segment": "exploration",
+      "version": 3,
+      "status": "finished",
+      "finished_at": "2026-12-07T20:20:17+00:00",
+      "report_sha256": "d782a5fe5a55597ff36f4298aea213582f690b8145f48177ae23607e5b9f1dcc",
+      "tool_commit": "d14632f9516f6eeff8b324a010ff9a047f9429d7",
+      "definitions_sha256": "c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2",
+      "verdict": "探索通過"
+    },
+    {
+      "hypothesis": "AX1",
+      "tool": "round37_research",
+      "round": 37,
+      "segment": "validation",
+      "version": 3,
+      "status": "finished",
+      "started_at": "2026-12-07T20:27:31+00:00",
+      "report_sha256": "d782a5fe5a55597ff36f4298aea213582f690b8145f48177ae23607e5b9f1dcc",
+      "url": "https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1348/exploration/explore.json",
+      "tool_commit": "aa68f2852a905a1dfb39edf345c2d219c66900a2",
+      "definitions_sha256": "c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2",
+      "finished_at": "2026-12-07T20:42:13+00:00",
+      "verdict": "驗證段反轉"
     }
   ]
 }
