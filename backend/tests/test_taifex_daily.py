@@ -137,7 +137,9 @@ def zipped(members: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, data in members.items():
-            archive.writestr(name, data)
+            # A fixed time: the bytes (and the test ids made of them) are the
+            # same on every pytest-xdist worker.
+            archive.writestr(zipfile.ZipInfo(name, (2023, 1, 1, 0, 0, 0)), data)
     return buffer.getvalue()
 
 
@@ -531,6 +533,7 @@ def _futures_with(header=None, rows=None):
         (zipped({"readme.txt": b"x"}), "not CSV"),
         (zipped({"f.csv": "交易日期".encode("utf-8") + b"\xff\xfe"}), "does not read"),
     ],
+    ids=lambda value: value if isinstance(value, str) else "data",
 )
 def test_a_futures_file_that_does_not_read_raises(data, error):
     with pytest.raises(td.LayoutError, match=error):
