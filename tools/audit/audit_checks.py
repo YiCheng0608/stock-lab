@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 from audit_lib import (
     DIVIDEND_DEDUCTED_PRICES,
+    FACTOR_ACTION_TYPES,
     INDICATOR_VERSION,
     PRICE_BASIS,
     REFERENCE_TOLERANCE,
@@ -720,8 +721,14 @@ def actions_missing(ctx: Context) -> Check:
         issues="A2、#386",
         scope="TWT48U／TWT49U／tpex_exright_daily／exDailyQ 的事件，標的為 stock／ipo／etf、除權息日在該標的日線範圍內；只有 TWT48U 預告、而 TWT49U 結果表涵蓋該日卻沒有的事件記「預告未執行」，不算缺漏",
     )
+    # The factor rows from trading_halts (FACTOR_ACTION_TYPES) are no dividend:
+    # one on a resumption day must not hide a missing event of that day.
     stored = set(
-        ctx.con.execute("select instrument_id, action_date from corporate_actions")
+        ctx.con.execute(
+            "select instrument_id, action_date from corporate_actions"
+            f" where action_type not in ({', '.join('?' * len(FACTOR_ACTION_TYPES))})",
+            FACTOR_ACTION_TYPES,
+        )
     )
     spans = {
         iid: (a, b)

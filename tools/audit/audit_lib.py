@@ -31,6 +31,9 @@ INDICATOR_VERSION = "indicators/v1"
 # The TAIEX rows before it are index history (Issue #563), never a session.
 SESSION_BASIS_START = "2024-09-30"
 PRICE_BASIS = "as_of_date_raw_basis/v4"
+# worker.reduction_factors.ACTION_TYPES' values: the rows it writes from
+# trading_halts (#1347, #1357) are no dividend, so no dividend check counts them.
+FACTOR_ACTION_TYPES = ("capital_reduction", "par_value_change")
 # The official reference prices are published in 0.01 units, cut (docs/spec/indicators.md 還原因子).
 REFERENCE_TOLERANCE = 0.02
 # Relative tolerance of a recomputed value (stored indicators are rounded to 6 places).

@@ -27,6 +27,17 @@ ex-rights day:
 - ``reference_price`` the official reference, ``source``
   ``derived:trading_halts``, ``raw_payload_id``／``data_as_of`` the stop's.
 
+A stock with both a capital reduction stop and a par value change stop
+resuming on the same day is written once: both tables publish the same
+reference price, so each stop's factor is already the combined one, and two
+rows would apply it twice (×f²).  The capital reduction row is kept (the
+behaviour since #1347) and the par value change one is not written, whether
+or not the reduction's prices are readable yet; the pair is listed in
+``overlapping_stops`` with both factors and is a non-core warning
+(``resumed_warnings``, while the resumption is in the collect's window),
+which names a gap of more than ``OVERLAP_TOLERANCE``
+between the two factors.
+
 The price names depend on the table (``PRICE_FIELDS``): TPEx's par value
 table calls its reference 恢復買賣開始參考價, not revivt's
 減資恢復買賣開始日參考價格.  Every run recomputes every stop: a row whose
@@ -65,7 +76,7 @@ from app.models import (
     Instrument,
     TradingHalt,
 )
-from app.trading_halts import REDUCTION_PRICE_FIELDS, _official_price
+from app.trading_halts import REDUCTION_PRICE_FIELDS, official_price
 from worker.quarterly_xbrl import MARKER_NAME, MARKER_PURPOSE
 from worker.sources import TRADING_HALT_DAYS_BEFORE
 
@@ -84,6 +95,9 @@ ACTION_TYPES = {
     "par_value_change": PAR_VALUE_ACTION_TYPE,
 }
 VERSIONS = {ACTION_TYPE: VERSION, PAR_VALUE_ACTION_TYPE: PAR_VALUE_VERSION}
+# Two factors of one resumption further apart than this are named in the
+# overlap warning (the references are published in 0.01 units).
+OVERLAP_TOLERANCE = 0.001
 # (reason, exchange) -> (the close before the stop, the reference price on the
 # resumption) in ``details_json``: TWSE TWTAUU and TWTB8U share the names,
 # TPEx pvChgRslt names its reference 恢復買賣開始參考價 (#1349).
@@ -162,9 +176,7 @@ def official_prices(
     names = PRICE_FIELDS.get((reason, exchange))
     if names is None or not isinstance(details, dict):
         return None, None
-    return _official_price(details.get(names[0])), _official_price(
-        details.get(names[1])
-    )
+    return official_price(details.get(names[0])), official_price(details.get(names[1]))
 
 
 def _ratio_factor(halt: TradingHalt) -> float | None:
@@ -247,12 +259,38 @@ def sync_reduction_factors(
     }
     planned: dict[tuple[int, date, str], tuple[TradingHalt, dict[str, Any]]] = {}
     without: list[dict[str, Any]] = []
-    for halt in db.scalars(
+    halts = db.scalars(
         select(TradingHalt)
         .where(TradingHalt.reason.in_(sorted(ACTION_TYPES)))
         .order_by(TradingHalt.resume_date, TradingHalt.id)
-    ):
+    ).all()
+    # The (instrument, resumption) pairs with a capital reduction stop: a par
+    # value change stop of the same pair is not written (module docstring).
+    reductions: dict[tuple[int, date], TradingHalt] = {}
+    for halt in halts:
+        if ACTION_TYPES[halt.reason] == ACTION_TYPE:
+            reductions.setdefault((halt.instrument_id, halt.resume_date), halt)
+    overlapping: list[dict[str, Any]] = []
+    for halt in halts:
         details = planned_details(db, halt)
+        reduction = reductions.get((halt.instrument_id, halt.resume_date))
+        if ACTION_TYPES[halt.reason] == PAR_VALUE_ACTION_TYPE and reduction:
+            exchange, symbol = symbols.get(halt.instrument_id, (halt.exchange, None))
+            kept = planned_details(db, reduction)
+            overlapping.append(
+                {
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "resume_date": halt.resume_date.isoformat(),
+                    "capital_reduction_halt_id": reduction.id,
+                    "par_value_change_halt_id": halt.id,
+                    "capital_reduction_factor": kept["price_factor"] if kept else None,
+                    "par_value_change_factor": details["price_factor"]
+                    if details
+                    else None,
+                }
+            )
+            continue
         if details is None:
             exchange, symbol = symbols.get(halt.instrument_id, (halt.exchange, None))
             without.append(
@@ -323,7 +361,7 @@ def sync_reduction_factors(
         "status": "success" if apply else "dry_run",
         "version": VERSION,
         "as_of": day.isoformat(),
-        "stops": len(planned) + len(without),
+        "stops": len(planned) + len(without) + len(overlapping),
         "rows": len(planned),
         "rows_by_action_type": counts,
         "inserted": inserted,
@@ -332,6 +370,7 @@ def sync_reduction_factors(
         "removed": removed,
         "without_reference": without,
         "resumed_without_reference": resumed,
+        "overlapping_stops": overlapping,
         "affected": {
             str(key): value.isoformat() for key, value in sorted(affected.items())
         },
@@ -362,13 +401,33 @@ def sync_reduction_factors(
     return result
 
 
+def _overlap_warning(item: dict[str, Any]) -> str:
+    kept, left = item["capital_reduction_factor"], item["par_value_change_factor"]
+    text = (
+        f"capital reduction factors overlap: {item['exchange']} {item['symbol']} "
+        f"resumes {item['resume_date']} from a capital reduction and a par value "
+        f"change (trading_halts {item['capital_reduction_halt_id']}, "
+        f"{item['par_value_change_halt_id']}); only the capital reduction is written"
+    )
+    if kept is not None and left is not None and abs(kept - left) > OVERLAP_TOLERANCE:
+        text += f"; the factors differ: {kept:.6f} and {left:.6f}"
+    return text
+
+
 def resumed_warnings(result: dict[str, Any], as_of: date) -> list[str]:
-    """The collect's non-core warnings: stops resumed without a factor whose
-    resumption is still in the collect's window (``TRADING_HALT_DAYS_BEFORE``
-    days back), the ones a later collect can still fill in."""
+    """The collect's non-core warnings, for resumptions still in the collect's
+    window (``TRADING_HALT_DAYS_BEFORE`` days back): a par value change stop
+    left out for a capital reduction of the same resumption
+    (``overlapping_stops``), and a stop resumed without a factor (one a later
+    collect can still fill in)."""
 
     first = as_of - timedelta(days=TRADING_HALT_DAYS_BEFORE)
-    return [
+    overlaps = [
+        _overlap_warning(item)
+        for item in result.get("overlapping_stops", [])
+        if date.fromisoformat(item["resume_date"]) >= first
+    ]
+    return overlaps + [
         f"capital reduction factors missing: {item['exchange']} {item['symbol']} resumed "
         f"{item['resume_date']} without both official prices (trading_halts "
         f"{item['trading_halt_id']}"

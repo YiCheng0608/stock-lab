@@ -675,7 +675,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
   - 個股頁與行動摘要的原因句寫「近 60 個交易日有 N 天減資換發新股停止買賣（… 起，… 恢復）」，取代「官方行情表未列此股」（[UI_COPY_SPEC §6.1](UI_COPY_SPEC.md#61-資料不足的原因句)）；面額變更寫「變更面額換發新股」（`app.trading_halts.HALT_REASON_LABELS`，#1349）。coverage 的原因代號仍是 `capital_reduction_halt`，兩種都算。
   - 個股頁頁首在停止買賣中標「停止買賣中（減資換發新股，預計 YYYY/MM/DD 恢復）」，面額變更是「變更面額換發新股」（個股 API `trading_halt` 的 `reason_label`，[UI_COPY_SPEC §8.2](UI_COPY_SPEC.md#82-個股詳情的第一屏)）；頁面的日子該股有 bar 時不標（TWSE 起日早一個交易日、當天校正的 collect 又失敗時，那天其實有交易）。
   - 跟[官方無成交日](#官方無成交日)一樣，停止買賣的日子只用來說明原因：指標、策略、追蹤與「20／60 日基準還缺幾日」照舊只數 bar（[#582 決定](https://github.com/YiCheng0608/stock-lab/issues/582#issuecomment-6748789255)）。恢復日起照常交易，區間不向後延長，恢復後的缺日照舊判斷。
-  - **減資因子**（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：讀 `reason=capital_reduction` 的列；同一步也讀面額變更的列（`reason=par_value_change`，[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)，寫成自己的 `action_type=par_value_change`，見[面額變更停止買賣](#面額變更停止買賣)）。官方兩個價格（TWSE「停止買賣前收盤價格」「恢復買賣參考價」、TPEx「最後交易日之收盤價格」「減資恢復買賣開始日參考價格」）都讀得到的列，collect 在寫完 `trading_halts` 之後（同一個交易）由 `worker.reduction_factors` 寫一列 `corporate_actions`（`capital_reduction`、恢復日、`price_factor`＝參考價 ÷ 前收，`source=derived:trading_halts`，raw 指向那一列的 capture；[還原因子](spec/indicators.md)）。
+  - **減資因子**（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）：讀 `reason=capital_reduction` 的列。官方兩個價格（TWSE「停止買賣前收盤價格」「恢復買賣參考價」、TPEx「最後交易日之收盤價格」「減資恢復買賣開始日參考價格」）都讀得到的列，collect 在寫完 `trading_halts` 之後（同一個交易）由 `worker.reduction_factors` 寫一列 `corporate_actions`（`capital_reduction`、恢復日、`price_factor`＝參考價 ÷ 前收，`source=derived:trading_halts`，raw 指向那一列的 capture；[還原因子](spec/indicators.md)）。同一步也讀面額變更的列（`reason=par_value_change`，[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)），欄名與寫成的 `action_type=par_value_change` 見[面額變更停止買賣](#面額變更停止買賣)。
     - 每次 collect 對全部列重算：讀不到價格的不寫，之後讀到就補；停止買賣列刪除或價格改變時，因子列跟著刪或改；沒變的不寫，重跑寫入 0 列。手動入口是 [`corporate-actions reductions`](ops/CLI.md#現有-worker-cli)。
     - 恢復日到了仍讀不到價格的（collect 窗口內，恢復日在收集日前 10 天內）記非核心 warning `capital reduction factors missing: …`，collect metadata 的 `capital_reduction_factors.resumed_without_reference` 列出全部；寫入失敗記 `capital reduction factors unavailable: …`，collect 仍為 `success`。
     - 有變動時另寫一筆 `run_type=capital_reduction_factors` 的 run（減資與面額變更共用；`affected` 記標的與最早日期），`corporate-actions rebuild --run-id` 照它重算歷史的族群分數等。
@@ -727,6 +727,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
 - **限制**：
   - 含不含下市股無法驗證：24 次的標的到 2026-12-07 都沒有下市。兩張表依日期查、不是依現有清單。
   - 上市的換股率要用兩價相除或 `TWTB7UDetail`；預告表只回現在的，歷史的預告查不到。
+  - 同一檔同一恢復日同時有減資與面額變更的停止買賣時（2026-12-08 的正式 DB 沒有這種組合），因子步驟只寫減資那一列，面額變更的不寫：兩張表的參考價相同，各自的因子都已是合併的效果，寫兩列會讓恢復日以前的價格乘兩次。減資的參考價還沒公布時兩列都不寫。這種組合記在輸出的 `overlapping_stops`（代號、恢復日、兩列的因子），恢復日在 collect 窗口內時記非核心 warning `capital reduction factors overlap: …`，兩個因子差超過 0.001 時 warning 寫出兩個值（[#1358 review](https://github.com/YiCheng0608/stock-lab/pull/1358#issuecomment-7491126590)）。
   - 上市 2019 年、上櫃 2019-09-09 以前沒有；#1340 在研究 DB 反查 2019 年以前 0 次，不另找。
 
 ### 公司行動欄位

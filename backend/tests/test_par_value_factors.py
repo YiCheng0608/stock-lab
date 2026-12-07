@@ -528,3 +528,103 @@ def test_x4_a_report_announced_after_the_stop_is_on_the_new_shares_already(
         stock_8070.id
     ]
     assert action.retrospective and action.halt_start == HALT_8070
+
+
+# --- a capital reduction and a par value change of the same resumption ------
+
+
+def _same_day_reduction(db, stock, reference: str) -> TradingHalt:
+    """A TWTAUU row of 8070 resuming with its par value change (2020-08-17)."""
+
+    halt = _reduction_halt(db, stock, _raw(db))
+    halt.halt_start, halt.resume_date = HALT_8070, RESUME_8070
+    halt.reason_detail = "彌補虧損"
+    halt.details_json = {
+        "恢復買賣日期": "109/08/17",
+        "股票代號": "8070",
+        "停止買賣前收盤價格": "190.00",
+        "恢復買賣參考價": reference,
+        "減資原因": "彌補虧損",
+    }
+    db.commit()
+    return halt
+
+
+def test_a_reduction_and_a_par_value_change_of_one_resumption_are_one_row(
+    db, stock_8070
+):
+    """Both tables publish the same reference: each factor is the combined
+    one, so two rows would put the bars before the stop at × 0.1² (#1358
+    review 必修 1).  Only the capital reduction row is written."""
+
+    reduction = _same_day_reduction(db, stock_8070, "19.00")
+    result = rf.sync_reduction_factors(db, as_of=date(2020, 8, 20))
+    db.commit()
+    rows = db.scalars(
+        select(CorporateAction).where(CorporateAction.instrument_id == stock_8070.id)
+    ).all()
+    assert [row.action_type for row in rows] == ["capital_reduction"]
+    assert rows[0].details_json["trading_halt_id"] == reduction.id
+    assert result["rows_by_action_type"] == {
+        "capital_reduction": 1,
+        "par_value_change": 0,
+    }
+    assert result["stops"] == 2
+    (overlap,) = result["overlapping_stops"]
+    assert overlap["symbol"] == "8070" and overlap["resume_date"] == "2020-08-17"
+    assert overlap["capital_reduction_factor"] == pytest.approx(F_8070)
+    assert overlap["par_value_change_factor"] == pytest.approx(F_8070)
+    (warning,) = rf.resumed_warnings(result, date(2020, 8, 20))
+    assert warning.startswith("capital reduction factors overlap: TWSE 8070")
+    assert "differ" not in warning
+    # Out of the collect's window it is listed, not warned again.
+    assert rf.resumed_warnings(result, date(2026, 12, 8)) == []
+    # The price is put on the new basis once: MA20 on the resumption is 19.00.
+    bars = load_indicator_bars(db, stock_8070.id, RESUME_8070)
+    assert compute_indicators(bars)[-1].values["ma20"] == pytest.approx(19.0)
+    assert pipeline._corporate_action_factor(rows)[0] == pytest.approx(F_8070)
+    again = rf.sync_reduction_factors(db, as_of=date(2020, 8, 20))
+    assert (again["inserted"], again["updated"], again["removed"]) == (0, 0, 0)
+
+
+def test_an_overlap_with_other_factors_names_them(db, stock_8070):
+    _same_day_reduction(db, stock_8070, "20.00")
+    result = rf.sync_reduction_factors(db, as_of=date(2020, 8, 20))
+    (warning,) = rf.resumed_warnings(result, date(2020, 8, 20))
+    assert warning.endswith("the factors differ: 0.105263 and 0.100000")
+
+
+def test_an_overlap_keeps_the_reduction_before_its_prices_come(db, stock_8070):
+    """The reduction's reference not published yet (``-``): no row at all,
+    not the par value change one, until it is."""
+
+    _same_day_reduction(db, stock_8070, "-")
+    result = rf.sync_reduction_factors(db, as_of=date(2020, 8, 20))
+    assert result["rows"] == 0
+    (overlap,) = result["overlapping_stops"]
+    assert overlap["capital_reduction_factor"] is None
+    assert overlap["par_value_change_factor"] == pytest.approx(F_8070)
+    assert len(result["resumed_without_reference"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("ratio", "eps", "basis"),
+    [
+        (4.0, 0.25, "change_ratio"),
+        (0.5, 2.0, "change_ratio"),  # a reverse split: 2 old shares to 1
+        (None, F_3093, "price_factor"),
+        (0, F_3093, "price_factor"),
+        (-4.0, F_3093, "price_factor"),
+        (True, F_3093, "price_factor"),
+        (float("inf"), F_3093, "price_factor"),
+        (float("nan"), F_3093, "price_factor"),
+        ("4", F_3093, "price_factor"),
+    ],
+)
+def test_the_eps_factor_of_a_tpex_ratio(db, ratio, eps, basis):
+    raw = _raw(db)
+    halt = _par_halt(db, _instrument(db, "TPEx", "3093"), RECORDS["3093"], raw)
+    halt.details_json = {**RECORDS["3093"].details, "change_ratio": ratio}
+    details = rf.planned_details(db, halt)
+    assert details["eps_factor"] == pytest.approx(eps)
+    assert details["eps_factor_basis"] == basis

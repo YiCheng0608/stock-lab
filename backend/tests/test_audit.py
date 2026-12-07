@@ -2163,3 +2163,25 @@ def test_v4_takes_a_par_value_change_by_its_price_factor():
         {"price_factor": 0.1, "close_before_halt": 190.0, "reference_price": 19.0},
     )
     assert audit_lib.action_factor(par, 190.0) == 0.1
+
+
+@pytest.mark.parametrize("action_type", ["capital_reduction", "par_value_change"])
+def test_actions_missing_is_not_hidden_by_a_factor_row(fx, action_type):
+    """#1357: a factor row from trading_halts on the day of an announced
+    dividend is no dividend; the event is still not stored."""
+
+    from worker.reduction_factors import ACTION_TYPES
+
+    assert set(audit_lib.FACTOR_ACTION_TYPES) == set(ACTION_TYPES.values())
+    stock = fx.instrument("TWSE", "2330")
+    for day in (date(2026, 9, 15), date(2026, 9, 16)):
+        fx.bar(stock, day, 2385)
+    fx.raw(TWT48U, "2026-06-08", twt48u(("2330", "1150916", "7.000001")))
+    row = action(fx, stock, date(2026, 9, 16), details={"price_factor": 0.1})
+    row.action_type = action_type
+    fx.commit()
+    check = audit_checks.actions_missing(fx.context())
+    assert check.result == "fail"
+    assert check.examples["event_not_stored"] == [
+        ["TWSE", "2330", "2026-09-16", "stock", ["TWT48U_ALL"]]
+    ]
