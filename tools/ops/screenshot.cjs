@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Headless Edge (or Chrome) screenshots over the DevTools protocol (Issue #227).
-// For each width: load the page, wait until no skeleton / aria-busy element is left,
+// For each width: go to about:blank, resize, load the page, wait until no skeleton / aria-busy element and no
+// request is left,
 // open every <details>, then save <name>-<width>.png (full page) and <name>-<width>.txt
 // (document.body.innerText). Prints one JSON line per width with scrollWidth, clientWidth,
 // console errors and failed /api/ responses. Exit 1 when a width never became ready.
@@ -26,7 +27,9 @@ const USAGE = `usage: node tools/ops/screenshot.cjs --url <page> --out <dir> [op
 
 Writes <out>/<name>-<width>.png and <out>/<name>-<width>.txt and prints one JSON line per
 width: {"url","finalUrl","width","ready","png","txt","scrollWidth","clientWidth","overflow",
-"candidateRows","graphics","consoleErrors","httpErrors","httpErrorCount","missingClicks"} (candidateRows: per
+"candidateRows","graphics","consoleErrors","httpErrors","httpErrorCount","missingClicks","pendingRequests"}
+(pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
+{"url","method","seconds"} with seconds since it was sent, the first 20; [] when ready. candidateRows: per
 shown today-list row, its rank, the number block's scroll and client width, and the number cells the
 AI button covers or the row's edge cuts; null when that probe throws. httpErrors lists the first 50
 failed responses, httpErrorCount counts all of them; graphics: every score bar and strength block with its
@@ -45,6 +48,7 @@ const LOADING_SELECTOR = '.skeleton, [aria-busy="true"]'
 // The app ships no favicon; its 404 is not a page failure.
 const IGNORED_HTTP = /\/favicon\.ico(\?|$)/
 const HTTP_ERRORS_SHOWN = 50
+const PENDING_SHOWN = 20
 
 function parseArgs(argv) {
   const options = { widths: [1280, 390], timeoutMs: 60000, clicks: [] }
@@ -309,13 +313,29 @@ async function waitReady(cdp, watch, waitFor, timeoutMs) {
     if (stable >= STABLE_POLLS) return true
     await sleep(POLL_MS)
   }
+  watch.pending = pendingRequests(watch)
   return false
+}
+
+// What a wait that gave up was still waiting for (Issue 1351): url, method and seconds since sent.
+function pendingRequests(watch, now = Date.now()) {
+  return Array.from(watch.inflight.values()).slice(0, PENDING_SHOWN).map((request) => ({
+    url: request.url,
+    method: request.method,
+    seconds: Math.round((now - request.sentAt) / 100) / 10,
+  }))
 }
 
 async function captureWidth(cdp, options, width, watch) {
   watch.consoleErrors.length = 0
   watch.httpErrors.length = 0
+  // Leave the previous width's page before resizing (Issue 1351): resized, the old page starts requests for its
+  // new layout (a phone chart's bars, another font slice), the navigation then cancels them and the browser sends
+  // no loadingFinished or loadingFailed, so they would stay in flight and the width would never become ready.
+  await cdp.send('Page.navigate', { url: 'about:blank' })
+  await sleep(POLL_MS)
   watch.inflight.clear()
+  watch.pending = []
   await cdp.send('Emulation.setDeviceMetricsOverride', viewport(width))
   await cdp.send('Page.navigate', { url: options.url })
   await sleep(POLL_MS)
@@ -369,6 +389,7 @@ async function captureWidth(cdp, options, width, watch) {
     httpErrors: watch.httpErrors.slice(0, HTTP_ERRORS_SHOWN),
     httpErrorCount: watch.httpErrors.length,
     missingClicks,
+    pendingRequests: ready ? [] : watch.pending,
   }
 }
 
@@ -408,11 +429,13 @@ async function run(options) {
     if (!page) throw new Error('browser has no page target')
     cdp = new Cdp(page.webSocketDebuggerUrl)
     await cdp.opened
-    const watch = { consoleErrors: [], httpErrors: [], inflight: new Set() }
+    const watch = { consoleErrors: [], httpErrors: [], inflight: new Map(), pending: [] }
     cdp.listeners.push((message) => {
       const { method, params } = message
       if (method === 'Network.requestWillBeSent') {
-        watch.inflight.add(params.requestId)
+        // A redirect reuses the request id; keep the first send time, show the latest URL.
+        const sentAt = watch.inflight.get(params.requestId)?.sentAt ?? Date.now()
+        watch.inflight.set(params.requestId, { url: params.request.url, method: params.request.method, sentAt })
       } else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
         watch.inflight.delete(params.requestId)
       }
@@ -470,4 +493,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code })
 }
 
-module.exports = { parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, USAGE }
+module.exports = { pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, USAGE }
