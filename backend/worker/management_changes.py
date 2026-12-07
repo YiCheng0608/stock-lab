@@ -18,7 +18,8 @@ Sends no request and does not change ``events``.
   異動).  The longest name is taken first, so 代理發言人 is not also 發言人;
   ``NOT_ROLES`` (副總經理, 總經理室, 董事長特助...) and 代理＋an officer are
   not the officer; ``JOINT_ROLES`` (財務及會計主管, 財會主管...) are two.  A
-  subject naming a 子公司, 孫公司, 子行 or 母公司 (``SUBSIDIARY``) is counted
+  subject naming a 子公司, 孫公司, 子行 or 母公司 (``SUBSIDIARY``), or
+  announcing for another company (``PROXY``), is counted
   (``subsidiary``; those that also say 本公司, ``subsidiary_with_own``), never
   written (#1324 decision 7456701049).  A subject with 補充, 更正 or 簡歷 is
   written with ``amendment``.  ``change_hint`` is the subject's own
@@ -149,6 +150,14 @@ _NOT_BEFORE = re.compile("董事|監察人|續任|連任|續聘|留任|授權")
 # the other companies a subject names the same way: 代孫公司, 代日本子行,
 # 本公司之母公司 (#1355 question 7483826018).
 SUBSIDIARY = ("子公司", "孫公司", "子行", "母公司")
+# A subject announcing for another company without saying how it is related
+# (富邦金控代越南富邦人壽…公告董事長異動, 代國泰期貨公告總經理異動), within
+# its first ``PROXY_WITHIN`` characters: counted as ``PROXY`` (#1355
+# question 7483965472).  Not 代理, 代表, 代為, 代行, 代總經理, 代董事長
+# (acting) or 代工 (本公司代工產品事業群總經理).
+PROXY = "代公告"
+_PROXY = re.compile("代(?!理|表|為|行|總|董|工)[^，。；：]{2,25}?(?:公告|申報)")
+PROXY_WITHIN = 20
 OWN = "本公司"
 AMENDMENT_WORDS = ("補充", "更正", "簡歷")
 HINT_WORDS = ("辭任", "辭職", "請辭", "解任", "退休", "新任", "離職", "卸任")
@@ -238,6 +247,16 @@ def _list_then_change(text: str, end: int) -> bool:
     )
 
 
+def other_companies(text: str) -> tuple[str, ...]:
+    """The words of ``SUBSIDIARY`` a normalised 主旨 holds, else ``PROXY`` or none."""
+
+    words = tuple(word for word in SUBSIDIARY if word in text)
+    if words:
+        return words
+    found = _PROXY.search(text)
+    return (PROXY,) if found is not None and found.start() <= PROXY_WITHIN else ()
+
+
 def classify(title: str | None) -> Subject | None:
     """The officers a 主旨 names with a change word, or None when it names none.
 
@@ -299,7 +318,7 @@ def classify(title: str | None) -> Subject | None:
         roles=tuple(roles),
         change_hint="、".join(hints) or None,
         amendment=any(word in text for word in AMENDMENT_WORDS),
-        subsidiary=any(word in text for word in SUBSIDIARY),
+        subsidiary=bool(other_companies(text)),
     )
 
 
@@ -363,7 +382,9 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
     roles: Counter[str] = Counter()
     hints: Counter[str] = Counter()
     companies: set[int] = set()
-    by_word: dict[str, Counter[str]] = {word: Counter() for word in SUBSIDIARY}
+    by_word: dict[str, Counter[str]] = {
+        word: Counter() for word in (*SUBSIDIARY, PROXY)
+    }
     for event_id, instrument_id, event_date, title, clock in events:
         subject_title = base_title(title or "")
         subject = classify(subject_title)
@@ -379,10 +400,9 @@ def _write_year(db: Session, first: date, last: date) -> dict[str, Any]:
                 counts["subsidiary_with_own"] += 1
             # Each word apart (#1355 decision 7483846628); a subject naming
             # two counts under both.
-            for word in SUBSIDIARY:
-                if word in text:
-                    by_word[word]["announcements"] += 1
-                    by_word[word]["with_own"] += with_own
+            for word in other_companies(text):
+                by_word[word]["announcements"] += 1
+                by_word[word]["with_own"] += with_own
             continue
         counts["announcements"] += 1
         if subject.amendment:
@@ -497,7 +517,9 @@ def backfill(
     roles: Counter[str] = Counter()
     hints: Counter[str] = Counter()
     by_year: dict[str, dict[str, Any]] = {}
-    by_word: dict[str, Counter[str]] = {word: Counter() for word in SUBSIDIARY}
+    by_word: dict[str, Counter[str]] = {
+        word: Counter() for word in (*SUBSIDIARY, PROXY)
+    }
     for first, last in _years(start, end):
         written = _write_year(db, first, last)
         db.commit()
@@ -548,7 +570,7 @@ def backfill(
         "subsidiary_with_own": totals["subsidiary_with_own"],
         "subsidiary_by_word": {
             word: {key: by_word[word][key] for key in ("announcements", "with_own")}
-            for word in SUBSIDIARY
+            for word in (*SUBSIDIARY, PROXY)
         },
         "rows": totals["rows"],
         "inserted": totals["inserted"],

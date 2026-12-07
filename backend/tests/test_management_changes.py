@@ -221,6 +221,27 @@ def test_the_change_hint_is_only_what_the_subject_says(title, hint):
         ("代曾孫公司廈門吉致電子有限公司公告總經理異動", False, True),
         ("代日本子行東京之星銀行公告財務主管異動", False, True),
         ("公告本公司之母公司李長榮化學工業股份有限公司發言人退休", False, True),
+        # Announcing for another company without saying how it is related
+        # (#1355 question 7483965472)...
+        ("富邦金控代越南富邦人壽保險責任有限公司公告董事長異動", False, True),
+        ("代國泰期貨公告總經理異動", False, True),
+        ("本公司代太平洋崇光百貨股份有限公司公告內部稽核主管異動", False, True),
+        (
+            "中華開發金融控股股份有限公司代成熙一資產管理股份有限公司申報董事長變動事宜",
+            False,
+            True,
+        ),
+        # ...not 代工, 代理, 代行, nor a 代…公告 far into the subject.
+        ("本公司聘任代工產品事業群總經理公告", False, False),
+        ("公告本公司代理發言人異動", False, False),
+        ("公告本公司總經理異動並由副總經理代行職務暨公告", False, False),
+        ("公告本公司董事會通過總經理異動案及代子公司公告", False, True),
+        # 代 at character 23 of the subject: past PROXY_WITHIN.
+        (
+            "公告本公司第十屆第三次董事會通過總經理異動案及代某某有限公司公告",
+            False,
+            False,
+        ),
         # 轉投資 alone is not another company's officer.
         (
             "本公司黃總經理為專心開發本公司大陸地區轉投資業務擬請辭總經理職務",
@@ -537,6 +558,17 @@ def test_reapply_removes_what_a_new_rule_no_longer_gives(factory, seeded, monkey
     assert (ids["two"], "財務主管") in rows(factory)
 
 
+def test_acting_and_contract_work_are_not_announcements_for_another_company():
+    # #1355 decision 7484002732: 代理總經理 is not the officer (decision
+    # 7483458407), not a 代公告; 代工 keeps the other rules.
+    assert mc.other_companies("公告本公司代理總經理異動") == ()
+    assert mc.classify("公告本公司代理總經理異動") is None
+    subject = mc.classify("公告本公司代工產品事業群總經理異動")
+    assert subject.roles == ("總經理",) and subject.subsidiary is False
+    assert mc.other_companies("代國泰期貨公告總經理異動") == (mc.PROXY,)
+    assert mc.other_companies("代子公司及孫公司公告董事長異動") == ("子公司", "孫公司")
+
+
 def test_other_companies_are_counted_by_word_and_not_written(factory):
     # #1355 decision 7483846628: 孫公司, 子行 and 母公司 as 子公司, each
     # counted apart.
@@ -548,6 +580,7 @@ def test_other_companies_are_counted_by_word_and_not_written(factory):
         "公告本公司之母公司李長榮化學工業股份有限公司發言人退休",
         "代子公司公告總經理異動",
         "代子公司及孫公司公告董事長異動",
+        "富邦金控代富邦期貨公告總經理異動",
         "本公司黃總經理為專心開發本公司大陸地區轉投資業務擬請辭總經理職務",
     ]
     with factory() as db:
@@ -557,13 +590,14 @@ def test_other_companies_are_counted_by_word_and_not_written(factory):
     with factory() as db:
         result = mc.backfill(db)
     assert set(rows(factory)) == {(ids[-1], "總經理")}
-    assert result["subsidiary_not_written"] == 7
+    assert result["subsidiary_not_written"] == 8
     assert result["subsidiary_with_own"] == 2
     assert result["subsidiary_by_word"] == {
         "子公司": {"announcements": 2, "with_own": 0},
         "孫公司": {"announcements": 4, "with_own": 1},
         "子行": {"announcements": 1, "with_own": 0},
         "母公司": {"announcements": 1, "with_own": 1},
+        "代公告": {"announcements": 1, "with_own": 0},
     }
 
 
