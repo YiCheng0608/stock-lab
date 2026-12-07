@@ -106,9 +106,9 @@ JOINT_ROLES: dict[str, tuple[str, ...]] = {
         for joiner in _JOINERS
     },
 }
-# 代理總經理, 代理財務主管...: the acting officer is not the officer
-# (代理發言人 is its own officer).
-ACTING = "代理"
+# 代理總經理, 暫代財務主管, 代總經理...: the acting officer is not the
+# officer (代理發言人 is its own officer; #1355 decision 7483458407).
+ACTING = ("代理", "暫代", "代")
 CHANGE_WORDS = (
     "異動",
     "變動",
