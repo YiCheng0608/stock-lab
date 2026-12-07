@@ -131,13 +131,13 @@
 
 ### 6.1 資料不足的原因句
 
-`data_insufficient` 不只列缺項，還要說為什麼缺（[#511](https://github.com/YiCheng0608/stock-lab/issues/511)）。行動摘要的 `gap_reasons` 是 `{code, label}` 的清單，每個原因一句；`primary_reason` 取第一句（行動列表的說明欄與個股頁共用），個股頁「進出場」分頁的缺資料列寫「目前不能判斷的原因：{各句以「；」連接}。」，精確缺項（`blocking_reasons` 經欄位對照表）收在「查看缺少的欄位」。舊回應沒有 `gap_reasons` 時寫「研究資料不足：{缺項}」。原因只解釋，哪些標的是 `data_insufficient` 與策略規則都不變（60 日基準照舊只數有 bar 的交易日）。各原因的日期在個股 API `coverage` 的 `no_trade_dates_to_20`／`no_trade_dates_to_60`、`suspended_dates_to_60`、`quote_not_listed_dates_to_60`、`invalid_bar_dates_to_60`、`halted_dates_to_60`（停止買賣的區間在 `halt_periods_to_60`），個股頁「資料說明」的缺口明細照列；那裡的原因標籤用個股頁自己的寫法，官方無成交日寫「官方行情表列出但當日無成交（依規則仍算缺一日）」，減資停止買賣寫「減資換發新股停止買賣（依規則仍算缺一日）」，不沿用市場覆蓋頁的「不算缺資料」。
+`data_insufficient` 不只列缺項，還要說為什麼缺（[#511](https://github.com/YiCheng0608/stock-lab/issues/511)）。行動摘要的 `gap_reasons` 是 `{code, label}` 的清單，每個原因一句；`primary_reason` 取第一句（行動列表的說明欄與個股頁共用），個股頁「進出場」分頁的缺資料列寫「目前不能判斷的原因：{各句以「；」連接}。」，精確缺項（`blocking_reasons` 經欄位對照表）收在「查看缺少的欄位」。舊回應沒有 `gap_reasons` 時寫「研究資料不足：{缺項}」。原因只解釋，哪些標的是 `data_insufficient` 與策略規則都不變（60 日基準照舊只數有 bar 的交易日）。各原因的日期在個股 API `coverage` 的 `no_trade_dates_to_20`／`no_trade_dates_to_60`、`suspended_dates_to_60`、`quote_not_listed_dates_to_60`、`invalid_bar_dates_to_60`、`halted_dates_to_60`（停止買賣的區間在 `halt_periods_to_60`），個股頁「資料說明」的缺口明細照列；那裡的原因標籤用個股頁自己的寫法，官方無成交日寫「官方行情表列出但當日無成交（依規則仍算缺一日）」，減資停止買賣寫「減資換發新股停止買賣（依規則仍算缺一日）」，不沿用市場覆蓋頁的「不算缺資料」；這個標籤依代號 `capital_reduction_halt` 寫在前端，面額變更的停止買賣（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)）也是同一個標籤，原因句（下表）才分減資或面額變更。
 
 | code | 句子（{} 為數字） | 依據 |
 | --- | --- | --- |
 | `listed_under_threshold` | 上市（櫃）後只有 {N} 個交易日，未滿 60 個交易日 | 上市日在 60 個已核實交易日的窗口內，不分股票、ETF、新上市類型 |
 | `suspended_or_no_trade` | 近 60 個交易日有 {N} 天停牌 | 官方 `suspension` 事件到下一個 `resumption` 事件之間的交易日 |
-| `capital_reduction_halt` | 近 60 個交易日有 {N} 天減資換發新股停止買賣（YYYY/MM/DD 起，YYYY/MM/DD 恢復） | `trading_halts`（[DATA_SOURCES 減資停止買賣](DATA_SOURCES.md#減資停止買賣)，[#582](https://github.com/YiCheng0608/stock-lab/issues/582)）涵蓋、沒有 bar 的交易日；括號內每段停止買賣一組「{窗口內第一個停止買賣的交易日} 起，{恢復買賣日} 恢復」，多段以「；」連接。同一天先算停牌，再算這一條 |
+| `capital_reduction_halt` | 近 60 個交易日有 {N} 天{原因}停止買賣（YYYY/MM/DD 起，YYYY/MM/DD 恢復） | `trading_halts`（[DATA_SOURCES 減資停止買賣](DATA_SOURCES.md#減資停止買賣)，[#582](https://github.com/YiCheng0608/stock-lab/issues/582)；[面額變更停止買賣](DATA_SOURCES.md#面額變更停止買賣)，[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)）涵蓋、沒有 bar 的交易日；{原因} 是各段停止買賣的 `reason_label`：減資「減資換發新股」、面額變更「變更面額換發新股」，窗口內兩種都有時以「、」連接、照第一次出現的順序；括號內每段停止買賣一組「{窗口內第一個停止買賣的交易日} 起，{恢復買賣日} 恢復」，多段以「；」連接。同一天先算停牌，再算這一條 |
 | `official_no_trade` | 近 60 個交易日有 {N} 天官方行情無成交 | `no_trade_days`（[DATA_SOURCES 官方無成交日](DATA_SOURCES.md#官方無成交日)） |
 | `bar_invalid` | 近 60 個交易日有 {N} 天已收到行情但數值不完整（開高低收或來源無法使用） | 該日有存 bar，但收盤、來源等核心欄位無法使用（`core_valid` 為否）：官方表有列，是存下的值不能用 |
 | `quote_not_listed` | 近 60 個交易日有 {N} 天官方行情表未列此股（可能是停止買賣，官方未提供停牌資料） | 該日同交易所已有其他股票的 bar，但這檔沒有 bar、也沒有無成交列、也不在減資停止買賣區間內；不推定原因 |
@@ -192,7 +192,7 @@
 
 ### 8.2 個股詳情的第一屏
 
-第一屏是頁首與 K 線卡（#648 圖優先：頁首 → K 線卡 → 摘要卡 → 分頁籤，K 線卡在每個分頁都在，頁面上只畫一張；#656 起 K 線卡只有主圖與成交量，指標面板與圖表資料表在「走勢」分頁）。頁首依序為代號、名稱、市場（上市／上櫃）與類型、最近收盤（報價幣別元）、漲跌與漲跌幅（漲紅跌綠、正數帶 `+`）、資料日期 badge 與來源。頁面的日子（指定研究截止日期時是該日，否則是最新的加權指數交易日）在減資停止買賣區間內時（個股 API `trading_halt`，[#582](https://github.com/YiCheng0608/stock-lab/issues/582)），來源之後接 warning badge「停止買賣中（{原因}，預計 YYYY/MM/DD 恢復）」，原因目前只有「減資換發新股」；說明最近收盤為什麼停在最後交易日。恢復買賣日起不再顯示；該股在頁面的日子有日線時也不顯示（以 bar 為準）。#729 起個股頁不放免責附註（原句「此為研究工具與資料摘要，不構成投資建議、報酬保證或自動下單指令。」留在 #729）。
+第一屏是頁首與 K 線卡（#648 圖優先：頁首 → K 線卡 → 摘要卡 → 分頁籤，K 線卡在每個分頁都在，頁面上只畫一張；#656 起 K 線卡只有主圖與成交量，指標面板與圖表資料表在「走勢」分頁）。頁首依序為代號、名稱、市場（上市／上櫃）與類型、最近收盤（報價幣別元）、漲跌與漲跌幅（漲紅跌綠、正數帶 `+`）、資料日期 badge 與來源。頁面的日子（指定研究截止日期時是該日，否則是最新的加權指數交易日）在減資停止買賣區間內時（個股 API `trading_halt`，[#582](https://github.com/YiCheng0608/stock-lab/issues/582)），來源之後接 warning badge「停止買賣中（{原因}，預計 YYYY/MM/DD 恢復）」，原因是 `trading_halt.reason_label`：減資「減資換發新股」、面額變更「變更面額換發新股」（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)）；說明最近收盤為什麼停在最後交易日。恢復買賣日起不再顯示；該股在頁面的日子有日線時也不顯示（以 bar 為準）。#729 起個股頁不放免責附註（原句「此為研究工具與資料摘要，不構成投資建議、報酬保證或自動下單指令。」留在 #729）。
 
 **摘要卡**（#519，K 線卡下方、分頁籤上方，每個分頁都在；視覺見 [DESIGN_SYSTEM §5 個股摘要卡](DESIGN_SYSTEM.md#5-元件)）：回答「現在能不能買、差哪個條件、價位在哪」，只重排既有的判定與文字，不另算、不放 AI 內容。三欄的標籤依序為「目前判斷」「最接近成立」「規則價位」，第一欄標籤右側是資料日期 badge（`strategy_board.as_of`，沒有時用 `decision_summary.data_cutoff`）；卡的右下角「完整條件 →」切到「進出場」分頁。
 

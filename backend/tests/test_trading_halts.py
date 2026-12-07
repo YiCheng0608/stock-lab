@@ -581,7 +581,12 @@ class _HaltOutage:
 
     def __call__(self, url, **kwargs):
         if url.startswith(
-            (sources.TWSE_REDUCTION_ENDPOINT, sources.TPEX_REDUCTION_ENDPOINT)
+            (
+                sources.TWSE_REDUCTION_ENDPOINT,
+                sources.TPEX_REDUCTION_ENDPOINT,
+                sources.TWSE_PAR_VALUE_ENDPOINT,
+                sources.TPEX_PAR_VALUE_ENDPOINT,
+            )
         ):
             self.calls.append(url)
             raise sources.OfficialDataError(f"fixture outage {url}")
@@ -601,12 +606,22 @@ def test_the_adapters_ask_one_range_each_and_an_outage_is_noncore(
 
     batch = adapter.fetch(date(2026, 9, 4), date(2026, 9, 4))
 
+    window = (date(2026, 8, 25), date(2026, 11, 3))
+    # One request per exchange and table: the capital reduction one, then the
+    # par value change one (#1349); each failure is its own warning.
     assert fetcher.calls == [
-        sources.reduction_query("TWSE", date(2026, 8, 25), date(2026, 11, 3)),
-        sources.reduction_query("TPEx", date(2026, 8, 25), date(2026, 11, 3)),
+        sources.reduction_query("TWSE", *window),
+        sources.reduction_query("TWSE", *window, "par_value_change"),
+        sources.reduction_query("TPEx", *window),
+        sources.reduction_query("TPEx", *window, "par_value_change"),
     ]
     warnings = [item for item in batch.warnings if "trading halts" in item]
-    assert len(warnings) == 2
+    assert [item.split(":")[0] for item in warnings] == [
+        "TWSE trading halts unavailable",
+        "TWSE trading halts (par value change) unavailable",
+        "TPEx trading halts unavailable",
+        "TPEx trading halts (par value change) unavailable",
+    ]
     assert all(pipeline.NONCORE_WARNING_PATTERN.match(item) for item in warnings)
     assert batch.trading_halts == [] and batch.trading_halt_windows == []
 
@@ -874,7 +889,11 @@ def test_the_cli_backfills_a_range_with_one_request_per_exchange(env):
             )
         db.commit()
 
-    result = trading_halts.run_trading_halts(start, end, fetcher=fetcher)
+    # The capital reduction tables only (``--reason``, #1349).
+    reduction = ["capital_reduction"]
+    result = trading_halts.run_trading_halts(
+        start, end, fetcher=fetcher, reasons=reduction
+    )
 
     assert result["status"] == "success", result
     assert calls == [
@@ -892,7 +911,9 @@ def test_the_cli_backfills_a_range_with_one_request_per_exchange(env):
     assert {row.data_as_of for row in halts.values()} == {date.today().isoformat()}
     assert {raw.endpoint for raw in raws} == set(calls)
 
-    again = trading_halts.run_trading_halts(start, end, fetcher=fetcher)
+    again = trading_halts.run_trading_halts(
+        start, end, fetcher=fetcher, reasons=reduction
+    )
     assert again["records"] == 0
     assert again["exchanges"]["TWSE"]["unchanged"] == 1
 
@@ -977,7 +998,9 @@ def test_the_upgrade_adds_the_trading_halt_table(tmp_path, monkeypatch, entry):
 
 
 def test_the_cli_cuts_a_long_range_to_each_reports_first_day(env):
-    """TWTAUU refuses a start before 2011, revivt is empty before 2013 (#692)."""
+    """TWTAUU refuses a start before 2011, revivt is empty before 2013 (#692);
+    TWTB8U and pvChgRslt have nothing before 2019, 2019-09-09 (#1349): a range
+    ending before is not asked."""
 
     start, end = date(2004, 1, 1), date(2012, 12, 31)
     calls = []
@@ -995,6 +1018,8 @@ def test_the_cli_cuts_a_long_range_to_each_reports_first_day(env):
     assert result["not_published_before"] == {
         "TWSE": "2011-01-01",
         "TPEx": "2013-01-01",
+        "twse_twtb8u": "2019-01-01",
+        "tpex_pvchgrslt": "2019-09-09",
     }
     assert result["warnings"] == []
 

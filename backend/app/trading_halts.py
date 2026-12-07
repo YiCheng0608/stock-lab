@@ -1,4 +1,4 @@
-"""Official stops of trading, read side (Issue #582).
+"""Official stops of trading, read side (Issue #582; par value changes, #1349).
 
 ``trading_halts`` rows (written by ``worker.trading_halts``) name an interval
 from ``halt_start`` up to, not including, ``resume_date``.  A session in it
@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from .models import TradingHalt
 
-HALT_REASON_LABELS = {"capital_reduction": "減資換發新股"}
+# ``reason`` → the words coverage and the stock page use (UI_COPY_SPEC §6.1,
+# §8.2); par value change stops since #1349.
+HALT_REASON_LABELS = {
+    "capital_reduction": "減資換發新股",
+    "par_value_change": "變更面額換發新股",
+}
 
 
 def covers(row: TradingHalt, day: date) -> bool:

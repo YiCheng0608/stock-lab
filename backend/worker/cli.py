@@ -658,12 +658,19 @@ def main() -> None:
     no_trade_parser.add_argument("--end", help="YYYY-MM-DD；未指定為最新的 raw")
     halts_parser = subparsers.add_parser(
         "trading-halts",
-        help="抓 TWSE TWTAUU、TPEx revivt 的減資停止買賣存入 trading_halts（collect 會抓當日前 10 天到後 60 天恢復的；每個交易所 1 個請求，內容沒變不改寫）",
+        help="抓 TWSE TWTAUU、TPEx revivt 的減資停止買賣與 TWSE TWTB8U、TPEx pvChgRslt 的面額變更停止買賣存入 trading_halts（collect 會抓當日前 10 天到後 60 天恢復的；每個交易所、每張表 1 個請求，內容沒變不改寫）",
     )
     halts_parser.add_argument(
         "--start", required=True, help="YYYY-MM-DD，恢復買賣日的起日"
     )
     halts_parser.add_argument("--end", help="YYYY-MM-DD；未指定為今天後 60 天")
+    halts_parser.add_argument(
+        "--reason",
+        dest="reasons",
+        action="append",
+        choices=["capital_reduction", "par_value_change"],
+        help="只抓這種停止買賣的表，可重複；未指定為兩種都抓（#1349）",
+    )
     calendar_parser = subparsers.add_parser(
         "trading-calendar",
         help="抓 TWSE 官方休市表存入 trading_calendar_days（daily 的 trading_calendar 步驟；預設今年與明年，內容沒變不改寫）",
@@ -1832,6 +1839,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_trading_halts(
             date.fromisoformat(args.start),
             date.fromisoformat(args.end) if args.end else None,
+            reasons=args.reasons,
         )
     elif args.command == "margin-lists":
         result = run_margin_lists(parse_date(args.start), parse_date(args.end))

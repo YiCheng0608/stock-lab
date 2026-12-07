@@ -393,3 +393,112 @@ def test_forward_watch_lists_the_positions_held_through_a_stop(copy_db, tmp_path
     assert "持有中碰上減資停止買賣 3 筆" in md and "期末未賣" in md
     saved = json.loads((out / fw.LISTED_DIR / "reductions.json").read_text("utf-8"))
     assert saved["X4"]["count"] == 4
+
+
+# --- #1349: the par value change stops by the same parameter ------------------------
+
+# instrument: (exchange, symbol, close before, close after, reason, (pre, reference))
+PAR_LISTING = {
+    11: ("TPEx", "3093", 109.50, 27.40, "par_value_change", ("109.50", "27.38")),
+    12: ("TPEx", "8937", 145.50, 36.40, "par_value_change", ("145.50", "36.38")),
+    13: ("TWSE", "8070", 190.00, 19.00, "par_value_change", ("190.00", "19.00")),
+    # a reason the tools do not read (none is stored so far)
+    14: ("TWSE", "1301", 50.00, 25.00, "merger", ("50.00", "25.00")),
+}
+# The official names of the par value change tables (#1346 AC-1): TWTB8U
+# shares TWTAUU's, pvChgRslt names its reference apart.
+PAR_FIELDS = {
+    "TWSE": ("停止買賣前收盤價格", "恢復買賣參考價"),
+    "TPEx": ("最後交易日之收盤價格", "恢復買賣開始參考價"),
+}
+
+
+def build_par(path: Path) -> Path:
+    """The copy of ``build`` with the par value change stops (and a row of
+    another reason) of ``PAR_LISTING`` on sessions 10..14, resuming on 15."""
+
+    build(path)
+    engine = create_engine(f"sqlite:///{path}")
+    start, resume = DAYS[STOP[0]], DAYS[STOP[1]]
+    with Session(engine) as db:
+        db.execute(
+            insert(Instrument),
+            [
+                {"id": iid, "exchange": exchange, "symbol": symbol, "name": symbol,
+                 "instrument_type": "stock", "status": "active"}
+                for iid, (exchange, symbol, *_rest) in PAR_LISTING.items()
+            ],
+        )  # fmt: skip
+        bars = []
+        for t, day in enumerate(DAYS):
+            for iid, (_e, _s, before, after, _r, _p) in PAR_LISTING.items():
+                if STOP[0] <= t < STOP[1]:
+                    continue
+                price = before if t < STOP[0] else after
+                bars.append(
+                    {"instrument_id": iid, "trading_date": day, "open": price,
+                     "high": price, "low": price, "close": price, "adj_close": price,
+                     "volume": 1_000_000 + iid, "source": "test", "is_suspended": False}
+                )  # fmt: skip
+        db.execute(insert(MarketBar), bars)
+        for iid, (exchange, _s, _b, _a, reason, prices) in PAR_LISTING.items():
+            details = json.dumps(
+                dict(zip(PAR_FIELDS[exchange], prices)), ensure_ascii=False
+            )
+            db.execute(
+                text(
+                    "insert into trading_halts (id, instrument_id, exchange, "
+                    "halt_start, resume_date, reason, reason_detail, source, "
+                    "endpoint, data_as_of, collected_at, raw_payload_id, "
+                    "details_json) values (:id, :iid, :exchange, :start, :resume, "
+                    ":reason, '變更面額', 'test', 'test', 'x', "
+                    "'2026-12-07 00:00:00', 1, :details)"
+                ),
+                {"id": 100 + iid, "iid": iid, "exchange": exchange,
+                 "start": start.isoformat(), "resume": resume.isoformat(),
+                 "reason": reason, "details": details},
+            )  # fmt: skip
+        db.commit()
+    engine.dispose()
+    return path
+
+
+def test_a_par_value_change_is_put_on_the_official_reference(market, tmp_path):
+    """3093 and 8937: the factor is the official reference ÷ the close
+    before, rounded to 0.01 by the exchange (27.38 ÷ 109.50 = 0.250046,
+    36.38 ÷ 145.50 = 0.250034), not 1 ÷ the exchange ratio 4; 8070 is a
+    TWSE row with TWTAUU's names (19.00 ÷ 190.00)."""
+
+    loaded = market(build_par(tmp_path / "par.db"), capital_reduction=True)
+    series = loaded.panel.series
+    last = DAYS[STOP[0] - 1]
+    assert round(scales(series[11])[last], 6) == 0.250046
+    assert scales(series[11])[last] == pytest.approx(27.38 / 109.50, abs=1e-15)
+    assert round(scales(series[12])[last], 6) == 0.250034
+    assert scales(series[13])[last] == pytest.approx(0.1)
+    assert series[11].close[series[11].position[last]] == pytest.approx(27.38)
+    assert scales(series[11])[DAYS[STOP[1]]] == 1.0
+    by_id = {row.halt_id: row for row in loaded.reductions}
+    assert {111, 112, 113} <= set(by_id)
+    assert by_id[111].factor == pytest.approx(27.38 / 109.50)
+
+
+def test_a_reason_not_in_the_list_is_not_read(market, tmp_path):
+    path = build_par(tmp_path / "par.db")
+    loaded = market(path, capital_reduction=True)
+    assert pr.REDUCTION_REASONS == ("capital_reduction", "par_value_change")
+    assert 114 not in {row.halt_id for row in loaded.reductions}
+    assert set(scales(loaded.panel.series[14]).values()) == {1.0}
+    con = lib.connect_read_only(path)
+    try:
+        read = {row.halt_id for row in pr.load_reductions(con)}
+    finally:
+        con.close()
+    assert read == set(range(1, 9)) | {111, 112, 113}
+
+
+def test_the_par_value_reference_names_of_details_json():
+    tpex = json.dumps({"最後交易日之收盤價格": "109.50", "恢復買賣開始參考價": "27.38"})
+    twse = json.dumps({"停止買賣前收盤價格": "190.00", "恢復買賣參考價": "19.00"})
+    assert pr.reduction_prices(tpex) == (109.5, 27.38)
+    assert pr.reduction_prices(twse) == (190.0, 19.0)

@@ -265,6 +265,11 @@ class TradingHaltRecord:
     the resumption (2011～2015-04, #776): it names no last trading day, so
     ``halt_start`` is the resumption (an empty stop) and ``last_trade_date``
     None until ``trading_halts`` infers them from the stored bars.
+
+    ``reason`` ``par_value_change`` (Issue #1349) is a stop for a change of
+    the par value (TWSE ``TWTB8U``, TPEx ``pvChgRslt``): both state the first
+    stopped day.  ``last_trade_from_bars`` marks the TWSE ones, which name no
+    last trading day: ``trading_halts`` takes it from the stored bars.
     """
 
     symbol: str
@@ -279,15 +284,18 @@ class TradingHaltRecord:
     details: dict[str, Any] = field(default_factory=dict)
     payload_sha256: str | None = None
     infer_last_trade: bool = False
+    last_trade_from_bars: bool = False
 
 
 @dataclass(frozen=True)
 class TradingHaltWindow:
-    """A readable answer for one exchange's range of resumption days.
+    """A readable answer of one exchange's table for a range of resumption days.
 
     The answer is complete for the range: worker.trading_halts rebuilds that
-    exchange's stored rows whose resumption day falls in it.  ``rejected``
-    lists the rows left out because their own dates disagree.
+    table's stored rows (its ``source``) whose resumption day falls in it, so
+    a capital reduction answer never removes a par value change row nor the
+    other way round (#1349).  ``rejected`` lists the rows left out because
+    their own dates disagree.
     """
 
     exchange: str
@@ -300,6 +308,7 @@ class TradingHaltWindow:
     # (code, resumption) the answer lists with rows that disagree (#774): the
     # stored stop is kept, as the rows cannot say which one is right.
     clashing: tuple[tuple[str, date], ...] = ()
+    reason: str = "capital_reduction"
 
 
 @dataclass
@@ -520,6 +529,11 @@ TPEX_SUSPEND_HISTORY_ENDPOINT = f"{TPEX_API}/tpex_spendi_history"
 # stopped day (TPEx), published before the stop begins (worker.trading_halts).
 TWSE_REDUCTION_ENDPOINT = "https://www.twse.com.tw/rwd/zh/reducation/TWTAUU"
 TPEX_REDUCTION_ENDPOINT = "https://www.tpex.org.tw/www/zh-tw/bulletin/revivt"
+# Par value change stops of trading (Issue #1349, sources in #1346): 變更股票面額
+# 恢復買賣參考價格 and 變更股票面額恢復買賣參考價, queried the same way; each row
+# names the first stopped day, listed once the stop has begun.
+TWSE_PAR_VALUE_ENDPOINT = "https://www.twse.com.tw/rwd/zh/change/TWTB8U"
+TPEX_PAR_VALUE_ENDPOINT = "https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt"
 TPEX_EVENT_ENDPOINT = f"{TPEX_API}/mopsfin_t187ap04_O"
 TPEX_FUNDAMENTAL_ENDPOINT = f"{TPEX_API}/mopsfin_t187ap14_O"
 # 上櫃公司每月營業收入彙總表, same fields as t187ap05_L (Issue #530).
@@ -579,6 +593,10 @@ TWSE_REFERENCE_FACTOR_SOURCE = "twt49u_reference"
 # Capital reduction reports: TWTAUU 查詢開始日期小於100年1月1日; revivt answers an
 # empty table for 2012 and has rows from 2013.
 REDUCTION_FIRST_DATES = {"TWSE": date(2011, 1, 1), "TPEx": date(2013, 1, 1)}
+# Par value change reports (#1346 AC-1): TWTB8U's year menu starts at 2019 and
+# 2010～2018 answers no row; pvChgRslt's page starts at 2019-09-09 (6548's
+# resumption, its first row) and answers no row before.
+PAR_VALUE_FIRST_DATES = {"TWSE": date(2019, 1, 1), "TPEx": date(2019, 9, 9)}
 # Weekend sessions (補行交易日) the TWSE FMTQIK month tables list, 2004-02 to
 # 2018-12 (Issue #790; how the list is made is in docs/DATA_SOURCES.md 交易日).
 # A weekend is requested only when it is here; there was none from 2019 on, so
@@ -2566,6 +2584,31 @@ def parse_tpex_suspension_history_rows(
 # ---- capital reduction stops of trading (Issue #582) ----
 
 TRADING_HALT_SOURCES = {"TWSE": "twse_twtauu", "TPEx": "tpex_revivt"}
+# The par value change tables (Issue #1349), stored in the same table with
+# their own ``source`` and ``reason``.
+PAR_VALUE_SOURCES = {"TWSE": "twse_twtb8u", "TPEx": "tpex_pvchgrslt"}
+REDUCTION_REASON = "capital_reduction"
+PAR_VALUE_REASON = "par_value_change"
+# The stops each exchange lists, in the order collect asks for them.
+HALT_REASONS = (REDUCTION_REASON, PAR_VALUE_REASON)
+HALT_SOURCES = {
+    REDUCTION_REASON: TRADING_HALT_SOURCES,
+    PAR_VALUE_REASON: PAR_VALUE_SOURCES,
+}
+HALT_FIRST_DATES = {
+    REDUCTION_REASON: REDUCTION_FIRST_DATES,
+    PAR_VALUE_REASON: PAR_VALUE_FIRST_DATES,
+}
+_HALT_ENDPOINTS = {
+    REDUCTION_REASON: {
+        "TWSE": TWSE_REDUCTION_ENDPOINT,
+        "TPEx": TPEX_REDUCTION_ENDPOINT,
+    },
+    PAR_VALUE_REASON: {
+        "TWSE": TWSE_PAR_VALUE_ENDPOINT,
+        "TPEx": TPEX_PAR_VALUE_ENDPOINT,
+    },
+}
 # Days before and after the collect day whose resumptions the daily query
 # covers: a stop of a few sessions that began before the day, and one
 # published ahead of it.
@@ -2581,15 +2624,32 @@ _TPEX_DETAIL_DATE = r"\s*:?\s*(\d{2,3}/\d{1,2}/\d{1,2})"
 ReductionAnswer = tuple[list[TradingHaltRecord], list[str], list[tuple[str, date]]]
 
 
-def trading_halt_warning(exchange: str, exc: Exception) -> str:
+def trading_halt_label(exchange: str, reason: str = REDUCTION_REASON) -> str:
+    """The head of every trading halts warning of the table: ``TWSE trading
+    halts`` for the capital reduction table, ``TWSE trading halts (par value
+    change)`` for the par value one (the non-core pattern reads the head)."""
+
+    head = f"{exchange} trading halts"
+    return head if reason == REDUCTION_REASON else f"{head} (par value change)"
+
+
+def trading_halt_warning(
+    exchange: str, exc: Exception, reason: str = REDUCTION_REASON
+) -> str:
     """The non-core warning for a table that could not be fetched, read or stored."""
 
-    return f"{exchange} trading halts unavailable: {type(exc).__name__}: {exc}"
+    return (
+        f"{trading_halt_label(exchange, reason)} unavailable: "
+        f"{type(exc).__name__}: {exc}"
+    )
 
 
-def reduction_query(exchange: str, start: date, end: date) -> str:
-    """The endpoint with its range of resumption days."""
+def reduction_query(
+    exchange: str, start: date, end: date, reason: str = REDUCTION_REASON
+) -> str:
+    """The endpoint of the ``reason`` table with its range of resumption days."""
 
+    endpoint = _HALT_ENDPOINTS[reason][exchange]
     if exchange == "TWSE":
         query = urlencode(
             {
@@ -2598,7 +2658,7 @@ def reduction_query(exchange: str, start: date, end: date) -> str:
                 "response": "json",
             }
         )
-        return f"{TWSE_REDUCTION_ENDPOINT}?{query}"
+        return f"{endpoint}?{query}"
     query = urlencode(
         {
             "startDate": start.strftime("%Y/%m/%d"),
@@ -2606,7 +2666,7 @@ def reduction_query(exchange: str, start: date, end: date) -> str:
             "response": "json",
         }
     )
-    return f"{TPEX_REDUCTION_ENDPOINT}?{query}"
+    return f"{endpoint}?{query}"
 
 
 def _reduction_columns(fields: Any, exchange: str) -> dict[str, int]:
@@ -2862,6 +2922,286 @@ def parse_tpex_reduction_payload(
     return list(records.values()), rejected, list(clashing)
 
 
+# ---- par value change stops of trading (Issue #1349) ----
+
+# The columns each table must have (#1346 AC-1); the others are kept as given.
+_PAR_VALUE_FIELDS = {
+    "TWSE": ("恢復買賣日期", "股票代號", "停止買賣前收盤價格", "恢復買賣參考價", "詳細資料"),
+    "TPEx": (
+        "恢復買賣日期",
+        "證券代號",
+        "最後交易日之收盤價格",
+        "恢復買賣開始參考價",
+        "詳細資料",
+    ),
+}
+_PAR_VALUE_CODE = {"TWSE": "股票代號", "TPEx": "證券代號"}
+# TWTB8U's 詳細資料: ``<code>,<停止買賣日>,<恢復買賣日>``.
+_TWSE_PAR_VALUE_DETAIL = re.compile(r"\s*([0-9A-Z]+)\s*,\s*(\d{8})\s*,\s*(\d{8})\s*")
+_TPEX_DETAIL_NUMBER = r"\s*:?\s*([0-9][0-9,]*(?:\.[0-9]+)?)"
+# The values pvChgRslt's 詳細資料 HTML gives, as stored in ``details``.
+PAR_VALUE_DETAIL_KEYS = {
+    "change_ratio": "變更股票面額換股率",
+    "par_value_before": "變更前股票面額",
+    "par_value_after": "變更後股票面額",
+}
+
+
+def _par_value_table(
+    fields: Any, rows: Any, exchange: str
+) -> tuple[list[str], dict[str, int], list[Any]]:
+    if not isinstance(fields, list):
+        raise OfficialDataError(f"{exchange} par value change table has no fields")
+    names = [str(item).strip() for item in fields]
+    missing = [name for name in _PAR_VALUE_FIELDS[exchange] if name not in names]
+    if missing:
+        raise OfficialDataError(
+            f"{exchange} par value change table lacks {missing}: {names!r}"
+        )
+    if not isinstance(rows, list):
+        raise OfficialDataError(f"{exchange} par value change table has no data list")
+    columns = {name: names.index(name) for name in _PAR_VALUE_FIELDS[exchange]}
+    for row in rows:
+        if not isinstance(row, list) or len(row) <= max(columns.values()):
+            raise OfficialDataError(
+                f"{exchange} par value change row is malformed: {row!r}"
+            )
+    return names, columns, rows
+
+
+def _par_value_number(text: str | None) -> float | None:
+    value = parse_number(text) if text is not None else None
+    return value if value is not None and value > 0 else None
+
+
+def _par_value_text(value: float) -> str:
+    """10.0 → ``10``, 2.5 → ``2.5``: the face value as written in the reason."""
+
+    return format(Decimal(str(value)).normalize(), "f")
+
+
+def par_value_reason_detail(before: float | None, after: float | None) -> str:
+    """``變更面額 10→1 元``; ``變更面額`` when either face value is not given
+    (TWTB8U gives neither: they are in TWTB7UDetail, not collected)."""
+
+    if before is None or after is None:
+        return "變更面額"
+    return f"變更面額 {_par_value_text(before)}→{_par_value_text(after)} 元"
+
+
+def _par_value_rows(
+    candidates: list[tuple[TradingHaltRecord | None, str | None]],
+) -> ReductionAnswer:
+    """The records of the table's rows, a (code, resumption) listed twice with
+    other contents left out (named in the second and third lists)."""
+
+    records: dict[tuple[str, date], TradingHaltRecord] = {}
+    rejected: list[str] = []
+    clashing: dict[tuple[str, date], None] = {}
+    for record, problem in candidates:
+        if record is None:
+            rejected.append(str(problem))
+            continue
+        key = (record.symbol, record.resume_date)
+        previous = records.get(key)
+        if key in clashing or (
+            previous is not None and previous.details != record.details
+        ):
+            records.pop(key, None)
+            clashing[key] = None
+            continue
+        records[key] = record
+    for symbol, resume in clashing:
+        rejected.append(f"{symbol} resuming {resume}: listed twice with other rows")
+    return list(records.values()), rejected, list(clashing)
+
+
+def _par_value_resume(
+    row: list[Any], columns: dict[str, int], exchange: str, start: date, end: date
+) -> tuple[str, date]:
+    symbol = str(row[columns[_PAR_VALUE_CODE[exchange]]] or "").strip()
+    resume = parse_roc_date(row[columns["恢復買賣日期"]])
+    if resume is None or not start <= resume <= end:
+        raise OfficialDataError(
+            f"{exchange} par value change row {symbol} resumes "
+            f"{row[columns['恢復買賣日期']]!r}, outside {start}..{end}"
+        )
+    return symbol, resume
+
+
+def parse_twse_par_value_payload(
+    payload: Any,
+    *,
+    start: date,
+    end: date,
+    endpoint: str = TWSE_PAR_VALUE_ENDPOINT,
+    payload_sha256: str | None = None,
+) -> ReductionAnswer:
+    """Read TWSE ``TWTB8U`` (變更股票面額恢復買賣參考價格) for ``start``..``end``.
+
+    A range without a stop answers ``stat`` OK and no row (2010～2018, #1346);
+    any other ``stat``, another range in ``params``, missing columns, no data
+    list or a resumption outside the range rejects the table whole.  Each
+    row's 詳細資料 is ``<code>,<停止買賣日>,<恢復買賣日>``: the stop begins on
+    the stated day, which must be before the resumption, and the code and the
+    resumption must be the row's, or the row is left out and named.  The
+    table names no last trading day (``last_trade_from_bars``) nor the face
+    values, so ``reason_detail`` is ``變更面額``.
+    """
+
+    if not isinstance(payload, dict):
+        raise OfficialDataError("TWSE par value change answer is not an object")
+    stat = str(payload.get("stat") or "").strip()
+    if stat != "OK":
+        raise OfficialDataError(f"TWSE par value change stat {stat!r}")
+    params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+    reported = (str(params.get("startDate") or ""), str(params.get("endDate") or ""))
+    if reported != (start.strftime("%Y%m%d"), end.strftime("%Y%m%d")):
+        raise OfficialDataError(
+            f"TWSE par value change answered {reported} for {start}..{end}"
+        )
+    fields, columns, rows = _par_value_table(
+        payload.get("fields"), payload.get("data"), "TWSE"
+    )
+    candidates: list[tuple[TradingHaltRecord | None, str | None]] = []
+    for row in rows:
+        symbol, resume = _par_value_resume(row, columns, "TWSE", start, end)
+        text = str(row[columns["詳細資料"]] or "")
+        detail = _TWSE_PAR_VALUE_DETAIL.fullmatch(text)
+        stopped = parse_roc_date(detail.group(2)) if detail else None
+        stated_resume = parse_roc_date(detail.group(3)) if detail else None
+        if (
+            detail is None
+            or detail.group(1) != symbol
+            or stopped is None
+            or stated_resume != resume
+            or stopped >= resume
+        ):
+            candidates.append(
+                (None, f"{symbol} resuming {resume}: 詳細資料 {text!r} names another "
+                "code, no stop or another resumption")
+            )
+            continue
+        candidates.append(
+            (
+                TradingHaltRecord(
+                    symbol=symbol,
+                    exchange="TWSE",
+                    halt_start=stopped,
+                    resume_date=resume,
+                    last_trade_date=None,
+                    reason_detail=par_value_reason_detail(None, None),
+                    endpoint=endpoint,
+                    source=PAR_VALUE_SOURCES["TWSE"],
+                    reason=PAR_VALUE_REASON,
+                    details=dict(zip(fields, row)),
+                    payload_sha256=payload_sha256,
+                    last_trade_from_bars=True,
+                ),
+                None,
+            )
+        )
+    return _par_value_rows(candidates)
+
+
+def _tpex_detail_text(value: Any) -> str:
+    text = html.unescape(re.sub(r"<[^>]+>", " ", str(value or "")))
+    return text.replace("&nbsp", " ").replace("\xa0", " ")
+
+
+def parse_tpex_par_value_payload(
+    payload: Any,
+    *,
+    start: date,
+    end: date,
+    endpoint: str = TPEX_PAR_VALUE_ENDPOINT,
+    payload_sha256: str | None = None,
+) -> ReductionAnswer:
+    """Read TPEx ``pvChgRslt`` (變更股票面額恢復買賣參考價) for ``start``..``end``.
+
+    ``stat`` other than ok, another range in ``date``, not one table, missing
+    columns, no data list, ``totalCount`` other than the rows or a resumption
+    outside the range rejects the table whole.  The 詳細資料 HTML names the
+    code, 停止買賣日期, 恢復買賣日期, 變更股票面額換股率 and the face values
+    before and after: the code and the resumption must be the row's and the
+    stop must begin before it, or the row is left out and named.  The ratio
+    and the face values are kept in ``details`` (``PAR_VALUE_DETAIL_KEYS``,
+    None when not given) and name the change in ``reason_detail``.
+    """
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("tables"), list):
+        raise OfficialDataError("TPEx par value change answer has no tables")
+    stat = str(payload.get("stat") or "").strip()
+    if stat.lower() != "ok":
+        raise OfficialDataError(f"TPEx par value change stat {stat!r}")
+    reported = str(payload.get("date") or "")
+    if reported != f"{start:%Y%m%d}~{end:%Y%m%d}":
+        raise OfficialDataError(
+            f"TPEx par value change answered {reported!r} for {start}..{end}"
+        )
+    if len(payload["tables"]) != 1 or not isinstance(payload["tables"][0], dict):
+        raise OfficialDataError("TPEx par value change answer is not one table")
+    table = payload["tables"][0]
+    fields, columns, rows = _par_value_table(
+        table.get("fields"), table.get("data"), "TPEx"
+    )
+    total = table.get("totalCount")
+    if total is not None and int(total) != len(rows):
+        raise OfficialDataError(
+            f"TPEx par value change totalCount {total} but {len(rows)} rows"
+        )
+    candidates: list[tuple[TradingHaltRecord | None, str | None]] = []
+    for row in rows:
+        symbol, resume = _par_value_resume(row, columns, "TPEx", start, end)
+        text = _tpex_detail_text(row[columns["詳細資料"]])
+        code = re.search(r"證券代號/證券名稱\s*:?\s*([0-9A-Z]+)", text)
+        stopped = re.search("停止買賣日期" + _TPEX_DETAIL_DATE, text)
+        resumed = re.search("恢復買賣日期" + _TPEX_DETAIL_DATE, text)
+        halt_start = parse_roc_date(stopped.group(1)) if stopped else None
+        detail_resume = parse_roc_date(resumed.group(1)) if resumed else None
+        if (
+            code is None
+            or code.group(1) != symbol
+            or halt_start is None
+            or detail_resume != resume
+            or halt_start >= resume
+        ):
+            candidates.append(
+                (
+                    None,
+                    f"{symbol} resuming {resume}: 詳細資料 names "
+                    f"code {code.group(1) if code else None}, 停止買賣日期 "
+                    f"{halt_start}, 恢復買賣日期 {detail_resume}",
+                )
+            )
+            continue
+        values: dict[str, float | None] = {}
+        for key, label in PAR_VALUE_DETAIL_KEYS.items():
+            found = re.search(re.escape(label) + _TPEX_DETAIL_NUMBER, text)
+            values[key] = _par_value_number(found.group(1)) if found else None
+        candidates.append(
+            (
+                TradingHaltRecord(
+                    symbol=symbol,
+                    exchange="TPEx",
+                    halt_start=halt_start,
+                    resume_date=resume,
+                    last_trade_date=None,
+                    reason_detail=par_value_reason_detail(
+                        values["par_value_before"], values["par_value_after"]
+                    ),
+                    endpoint=endpoint,
+                    source=PAR_VALUE_SOURCES["TPEx"],
+                    reason=PAR_VALUE_REASON,
+                    details={**dict(zip(fields, row)), **values},
+                    payload_sha256=payload_sha256,
+                ),
+                None,
+            )
+        )
+    return _par_value_rows(candidates)
+
+
 def parse_reduction_payload(
     exchange: str,
     payload: Any,
@@ -2870,13 +3210,19 @@ def parse_reduction_payload(
     end: date,
     endpoint: str,
     payload_sha256: str | None = None,
+    reason: str = REDUCTION_REASON,
 ) -> ReductionAnswer:
-    parse = (
-        parse_twse_reduction_payload
-        if exchange == "TWSE"
-        else parse_tpex_reduction_payload
-    )
-    return parse(
+    parsers = {
+        REDUCTION_REASON: {
+            "TWSE": parse_twse_reduction_payload,
+            "TPEx": parse_tpex_reduction_payload,
+        },
+        PAR_VALUE_REASON: {
+            "TWSE": parse_twse_par_value_payload,
+            "TPEx": parse_tpex_par_value_payload,
+        },
+    }
+    return parsers[reason][exchange](
         payload, start=start, end=end, endpoint=endpoint, payload_sha256=payload_sha256
     )
 
@@ -2888,14 +3234,16 @@ def fetch_reduction_window(
     end: date,
     *,
     data_as_of: str,
+    reason: str = REDUCTION_REASON,
 ) -> tuple[list[TradingHaltRecord], TradingHaltWindow, FetchedPayload]:
-    """One request for the stops resuming ``start``..``end`` on ``exchange``.
+    """One request of the ``reason`` table for the stops resuming
+    ``start``..``end`` on ``exchange``.
 
     ``fetch(endpoint, data_as_of)`` captures the payload (an adapter's
     ``_fetch``); a failure to fetch or read it raises.
     """
 
-    endpoint = reduction_query(exchange, start, end)
+    endpoint = reduction_query(exchange, start, end, reason)
     captured = fetch(endpoint, data_as_of)
     records, rejected, clashing = parse_reduction_payload(
         exchange,
@@ -2904,16 +3252,18 @@ def fetch_reduction_window(
         end=end,
         endpoint=endpoint,
         payload_sha256=captured.sha256,
+        reason=reason,
     )
     window = TradingHaltWindow(
         exchange=exchange,
-        source=TRADING_HALT_SOURCES[exchange],
+        source=HALT_SOURCES[reason][exchange],
         endpoint=endpoint,
         start=start,
         end=end,
         payload_sha256=captured.sha256,
         rejected=tuple(rejected),
         clashing=tuple(clashing),
+        reason=reason,
     )
     return records, window, captured
 
@@ -2924,20 +3274,31 @@ def collect_reduction_window(
     day: date,
     warnings: list[str],
 ) -> tuple[list[TradingHaltRecord], list[TradingHaltWindow], list[FetchedPayload]]:
-    """collect's request around ``day``; a failure is a non-core warning."""
+    """collect's requests around ``day``, one per table (``HALT_REASONS``:
+    the capital reduction one, then the par value change one, #1349); a
+    failure of either is a non-core warning and leaves the other.  The par
+    value change table is not asked for a range ending before it starts
+    (``PAR_VALUE_FIRST_DATES``: a historical collect before 2019)."""
 
-    try:
-        records, window, captured = fetch_reduction_window(
-            fetch,
-            exchange,
-            day - timedelta(days=TRADING_HALT_DAYS_BEFORE),
-            day + timedelta(days=TRADING_HALT_DAYS_AFTER),
-            data_as_of=day.isoformat(),
-        )
-    except Exception as exc:
-        warnings.append(trading_halt_warning(exchange, exc))
-        return [], [], []
-    return records, [window], [captured]
+    records: list[TradingHaltRecord] = []
+    windows: list[TradingHaltWindow] = []
+    payloads: list[FetchedPayload] = []
+    start = day - timedelta(days=TRADING_HALT_DAYS_BEFORE)
+    end = day + timedelta(days=TRADING_HALT_DAYS_AFTER)
+    for reason in HALT_REASONS:
+        if reason == PAR_VALUE_REASON and end < PAR_VALUE_FIRST_DATES[exchange]:
+            continue
+        try:
+            found, window, captured = fetch_reduction_window(
+                fetch, exchange, start, end, data_as_of=day.isoformat(), reason=reason
+            )
+        except Exception as exc:
+            warnings.append(trading_halt_warning(exchange, exc, reason))
+            continue
+        records.extend(found)
+        windows.append(window)
+        payloads.append(captured)
+    return records, windows, payloads
 
 
 def parse_twse_historical_payload(

@@ -83,10 +83,14 @@ def test_the_hypothesis_is_the_registration():
 
 def test_the_round_and_the_thresholds():
     assert (tool.VERSION, tool.ROUND, tool.ROUND_SIZE, tool.CUMULATIVE) == (
-        2,  # 第 2 版: the capital reduction stops adjusted (#1343)
+        3,  # 第 3 版: the par value change stops adjusted too (#1349)
         37,
         1,
         87,
+    )
+    # 第 2 版's hash (#1343, master 4f397fb9): 第 3 版 is another definition
+    assert tool.definitions_sha256() != (
+        "b7b1ca072081e28aaaba7bb5173c7247c252fd7887b5543f18124725d69a5b4b"
     )
     assert tool.MIN_T == 2.0
     assert tool.VALIDATION_MIN_T == 3.443
@@ -205,6 +209,9 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (tool, "ADJUST_RULE", "the reference ÷ the close before, on R"),
         (pr, "REDUCTION_FIELDS", (("停止買賣前收盤價格",), ("恢復買賣參考價",))),
         (pr, "REDUCTION_RULE", "the close before ÷ the reference"),
+        # #1349: the par value change stops by the same parameter
+        (pr, "REDUCTION_REASONS", ("capital_reduction",)),
+        (pr, "REDUCTION_FIELDS", (pr.REDUCTION_FIELDS[0], pr.REDUCTION_FIELDS[1][:2])),
     ):  # fmt: skip
         if name == "EXCLUSIONS_PATH":
             other_exclusions.write_bytes(research.EXCLUSIONS_PATH.read_bytes() + b"\n")
@@ -1125,7 +1132,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert [
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
-    ] == [("AX1", "round37_research", 37, "exploration", 2)]
+    ] == [("AX1", "round37_research", 37, "exploration", 3)]
     for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
         assert (out / "AX1" / file).is_file(), file
     summary = (out / "AX1" / "summary.md").read_text(encoding="utf-8")
