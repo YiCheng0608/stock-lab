@@ -42,7 +42,7 @@
 | impact_direction unknown | 卡片「影響尚未判定」；`/news/:id` 來源事實欄「來源未標示影響」（[§4](#4-新聞卡文案與折疊)） |
 | official_disclosure／macro_official／media | 官方公告資料／官方機構／媒體報導 |
 | 未核實 Industry 名稱、代碼或 ID | 日常頁不顯示；系統頁寫「官方產業名稱待對照」 |
-| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「Claude Code 新聞判讀（AI 推論）」／「Claude Code 候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」；不在對照表的英數代碼寫「來源待核實」 |
+| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「Claude Code 新聞判讀（AI 推論）」／「Claude Code 候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」，`derived:trading_halts` 寫「減資與面額變更還原（系統計算）」（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）；不在對照表的英數代碼寫「來源待核實」 |
 
 ## 3. 三種資料完整度
 
