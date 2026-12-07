@@ -608,3 +608,41 @@ def test_the_product_reduction_rows_are_not_read(market, copy_db, tmp_path):
             other = twin.panel.series[iid]
             for name in ("open", "high", "low", "close", "volume", "scale"):
                 assert getattr(item, name).tobytes() == getattr(other, name).tobytes()
+
+
+def test_the_product_par_value_rows_are_not_read(market, tmp_path):
+    """#1357: the product now also writes ``par_value_change`` rows
+    (``worker.reduction_factors``).  The research tools leave them out too
+    (``research_report.PRODUCT_FACTOR_ACTIONS``): off and on, the panel of a
+    copy with them is the one without them, bit for bit (on, round 37 takes
+    the stops from trading_halts, so reading both would apply them twice)."""
+
+    from worker.reduction_factors import sync_reduction_factors
+
+    plain_db = build_par(tmp_path / "plain.db")
+    product = build_par(tmp_path / "product.db")
+    engine = create_engine(f"sqlite:///{product}")
+    with Session(engine) as db:
+        result = sync_reduction_factors(db, as_of=DAYS[-1])
+        db.commit()
+        written = dict(
+            db.execute(
+                text(
+                    "select action_type, count(*) from corporate_actions "
+                    "where source = 'derived:trading_halts' group by action_type"
+                )
+            ).all()
+        )
+    engine.dispose()
+    assert result["status"] == "success"
+    # 3093, 8937, 8070 (the merger row is not read) and build's reductions.
+    assert written["par_value_change"] == 3
+    assert written["capital_reduction"] > 0
+    for options in ({}, {"capital_reduction": True}):
+        plain, twin = market(plain_db, **options), market(product, **options)
+        assert plain.panel.sessions == twin.panel.sessions
+        assert plain.raw == twin.raw
+        for iid, item in plain.panel.series.items():
+            other = twin.panel.series[iid]
+            for name in ("open", "high", "low", "close", "volume", "scale"):
+                assert getattr(item, name).tobytes() == getattr(other, name).tobytes()

@@ -775,7 +775,7 @@ def main() -> None:
     )
     actions_reductions_parser = actions_subparsers.add_parser(
         "reductions",
-        help="把 trading_halts 的減資官方參考價寫成 capital_reduction 因子（#1347；collect 每天跑；預設 dry-run，研究 DB 拒絕，重跑冪等）",
+        help="把 trading_halts 的減資與面額變更官方參考價寫成 capital_reduction／par_value_change 因子（#1347、#1357；collect 每天跑；預設 dry-run，研究 DB 拒絕，重跑冪等）",
     )
     actions_reductions_parser.add_argument(
         "--as-of", help="YYYY-MM-DD，判斷「已恢復買賣仍無參考價」的日子；未指定為今天"

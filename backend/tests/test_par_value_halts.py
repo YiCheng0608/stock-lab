@@ -32,7 +32,13 @@ import worker.pipeline as pipeline
 import worker.sources as sources
 import worker.trading_halts as trading_halts
 from app.api import _stock_trading_halt
-from app.models import IngestionRun, Instrument, RawPayload, TradingHalt
+from app.models import (
+    CorporateAction,
+    IngestionRun,
+    Instrument,
+    RawPayload,
+    TradingHalt,
+)
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "par_value_halts"
 FIRST, LAST = date(2019, 1, 1), date(2026, 12, 31)
@@ -555,10 +561,22 @@ def test_one_stock_resuming_the_same_day_in_both_tables_keeps_both_rows(env):
     assert stored[("twse_twtauu", "3714")].reason == "capital_reduction"
     assert stored[("twse_twtb8u", "3714")].reason == PAR
     # No bar of 3714: the par value change row is written without a last day.
+    # The factor step writes the capital reduction only and warns (#1357).
     assert result["noncore_warnings"] == [
         "TWSE trading halts (par value change) written 3714 resuming 2026-11-16 "
-        "without a last trading day, no bar before 2026-11-05"
+        "without a last trading day, no bar before 2026-11-05",
+        "capital reduction factors overlap: TWSE 3714 resumes 2026-11-16 from a "
+        "capital reduction and a par value change (trading_halts 1, 2); only the "
+        "capital reduction is written; the factors differ: 1.695767 and 0.100000",
     ]
+    assert all(
+        pipeline.NONCORE_WARNING_PATTERN.match(item)
+        for item in result["noncore_warnings"]
+    )
+    with env() as db:
+        assert db.scalars(select(CorporateAction.action_type)).all() == [
+            "capital_reduction"
+        ]
 
     # The capital reduction table lists another stop the next day: its row of
     # 3714 goes, the par value change row stays.

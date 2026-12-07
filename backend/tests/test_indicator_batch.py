@@ -636,22 +636,26 @@ def test_the_index_rows_leave_kd_and_volume_averages_empty(db, client):
     assert body["bars"][-1]["ma5"] is not None
 
 
-def test_rows_of_an_older_price_basis_are_replaced_and_not_served(db, client):
-    # PRICE_BASIS was raised (#394): stored rows of the old basis are not the
-    # payload's basis, and the next batch replaces them in full.
+@pytest.mark.parametrize(
+    "old_basis", ["as_of_date_raw_basis", "as_of_date_raw_basis/v3"]
+)
+def test_rows_of_an_older_price_basis_are_replaced_and_not_served(
+    db, client, old_basis
+):
+    # PRICE_BASIS was raised (#394; v4 for the par value changes, #1357):
+    # stored rows of the old basis are not the payload's basis, and the next
+    # batch replaces them in full.
     instrument = _seed(db)
     compute_market_indicators(db, as_of=DAYS[-2])
     db.execute(
-        TechnicalIndicator.__table__.update().values(
-            price_basis="as_of_date_raw_basis", ma5=-1.0
-        )
+        TechnicalIndicator.__table__.update().values(price_basis=old_basis, ma5=-1.0)
     )
     db.commit()
     body = client.get(f"{_prefix()}/stocks/TWSE/2330/bars", params={"limit": 3}).json()
     assert (
         body["indicators"]["price_basis"]
         == ind.PRICE_BASIS
-        == "as_of_date_raw_basis/v3"
+        == "as_of_date_raw_basis/v4"
     )
     assert all(
         item["reasons"] == {name: "not_computed" for name in ind.FIELDS}

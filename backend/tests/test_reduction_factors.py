@@ -319,9 +319,11 @@ def test_a_stop_without_its_prices_is_not_written_until_they_come(db, stops):
     assert _rows(db)["6108"].details_json["price_factor"] == pytest.approx(40 / 37.5)
 
 
-def test_a_stop_of_another_reason_is_not_written(db, stops):
+def test_a_par_value_change_is_written_as_its_own_action_type(db, stops):
     """A par value change (#1349) uses TWTAUU's price names on TWSE but is no
-    capital reduction (決定 7477657507): not read, so not written."""
+    capital reduction (決定 7477657507): since #1357 it is written, as
+    ``par_value_change`` (test_par_value_factors); a stop of any other
+    reason is not read."""
 
     stocks, halts = stops
     par = _instrument(db, "TWSE", "5904")
@@ -336,9 +338,21 @@ def test_a_stop_of_another_reason_is_not_written(db, stops):
     halt.reason = "par_value_change"
     db.flush()
     result = rf.sync_reduction_factors(db, as_of=date(2026, 12, 7))
+    assert _rows(db)["5904"].action_type == "par_value_change"
+    assert result["stops"] == 5 and result["inserted"] == 4
+    assert result["rows_by_action_type"] == {
+        "capital_reduction": 3,
+        "par_value_change": 1,
+    }
+    assert {
+        row.action_type for symbol, row in _rows(db).items() if symbol != "5904"
+    } == {"capital_reduction"}
+    halt.reason = "merger"
+    db.flush()
+    again = rf.sync_reduction_factors(db, as_of=date(2026, 12, 7))
     assert "5904" not in _rows(db)
-    assert result["stops"] == 4 and result["inserted"] == 3
-    assert all(item["symbol"] != "5904" for item in result["without_reference"])
+    assert again["stops"] == 4 and again["removed"] == 1
+    assert all(item["symbol"] != "5904" for item in again["without_reference"])
 
 
 def test_a_rerun_writes_nothing(db, stops):

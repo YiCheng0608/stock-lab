@@ -72,12 +72,15 @@ NOT_ACTIONABLE = ("observation", "data_incomplete", "invalid_levels")
 # research tool reads (``benchmark_universe``／``benchmark_bars``).
 EXCLUSIONS_PATH = ROOT / "tools" / "research" / "bar_exclusions.json"
 EXCLUSION_REASONS = ("code_reuse", "no_corporate_actions")
-# The production DB's capital-reduction factor rows (#1347, worker.reduction_factors)
-# are not read: the tools before round 37 and the frozen forward checks stay on
-# the basis without them, and round 37 on takes the stops from trading_halts
-# (#1343), so reading both would apply a reduction twice.  Only the production
-# DB has these rows; the research DB refuses them.
+# The production DB's capital-reduction and par-value-change factor rows (#1347,
+# #1357, worker.reduction_factors) are not read: the tools before round 37 and
+# the frozen forward checks stay on the basis without them, and round 37 on
+# takes both kinds of stop from trading_halts (#1343, REDUCTION_REASONS), so
+# reading both would apply a stop twice.  Only the production DB has these
+# rows; the research DB refuses them.
 PRODUCT_REDUCTION_ACTION = "capital_reduction"
+PRODUCT_PAR_VALUE_ACTION = "par_value_change"
+PRODUCT_FACTOR_ACTIONS = (PRODUCT_REDUCTION_ACTION, PRODUCT_PAR_VALUE_ACTION)
 
 
 @dataclass(frozen=True)
@@ -629,9 +632,9 @@ def load_actions(
 ):
     """CorporateAction rows after ``start`` (to ``end``) and the product's factor function.
 
-    The production DB's ``capital_reduction`` rows (#1347) are left out
-    (``PRODUCT_REDUCTION_ACTION``), so a copy of the production DB gives the
-    same actions as before them.
+    The production DB's ``capital_reduction`` and ``par_value_change`` rows
+    (#1347, #1357) are left out (``PRODUCT_FACTOR_ACTIONS``), so a copy of the
+    production DB gives the same actions as before them.
 
     Importing ``app.config`` creates its data and raw directories: the data
     directory is the copy's (it exists), the raw one ``raw_dir`` in the
@@ -655,7 +658,7 @@ def load_actions(
     with Session(engine) as session:
         query = select(CorporateAction).where(
             CorporateAction.action_date > start,
-            CorporateAction.action_type != PRODUCT_REDUCTION_ACTION,
+            CorporateAction.action_type.not_in(PRODUCT_FACTOR_ACTIONS),
         )
         if end is not None:
             query = query.where(CorporateAction.action_date <= end)

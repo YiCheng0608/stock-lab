@@ -32,19 +32,21 @@ no price levels and changes nothing of the today list or the other lists.
   quarter or a close > 0.  One difference from the research (#1347): the
   quarter's own EPS is put on T's shares.  Each of the two cumulative figures
   it is the difference of (the quarter's report and the one before; Q1 has
-  only its own) is × the ``eps_factor`` of every capital reduction on or
-  before T (``corporate_actions`` ``capital_reduction``,
-  ``worker.reduction_factors``; 1000 ÷ the new shares a thousand old ones get
-  when the official terms give it, else the price factor) that the report is
-  still on the old shares of (``report_factor``, IAS 33):
+  only its own) is × the ``eps_factor`` of every capital reduction and par
+  value change on or before T (``corporate_actions`` ``capital_reduction``／
+  ``par_value_change``, ``worker.reduction_factors``; a reduction's is 1000 ÷
+  the new shares a thousand old ones get when the official terms give it, a
+  par value change's 1 ÷ the exchange ratio when its row gives it, else the
+  price factor) that the report is still on the old shares of
+  (``report_factor``, IAS 33):
   - 彌補虧損 (``reason_detail``; no resources flow out) is a reverse split,
-    put on every period presented, also when it happens after the period end
-    and before the report is issued (IAS 33 第 64 段): a report announced
-    before the stop (``halt_start``) is on the old shares, a later one on the
-    new.
-  - Any other reason (退還股款, 現金減資: resources flow out) changes the
-    shares from its date only (IAS 33 第 29 段): a report whose period ends
-    before the resumption is on the old shares.
+    and a par value change (#1357) a split or a reverse split: put on every
+    period presented, also when it happens after the period end and before
+    the report is issued (IAS 33 第 64 段): a report announced before the
+    stop (``halt_start``) is on the old shares, a later one on the new.
+  - Any other reduction reason (退還股款, 現金減資: resources flow out)
+    changes the shares from its date only (IAS 33 第 29 段): a report whose
+    period ends before the resumption is on the old shares.
   ``quarter_eps_factor`` and ``quarter_before_eps_factor`` in ``values_json``
   are the two reports' factors.  The EPS of the year before and so
   ``eps_growth_yield`` stay the research's.
@@ -325,8 +327,12 @@ def _quarters(db: Session, ids: list[int], day: date) -> dict[int, list]:
     return out
 
 
-# The corporate actions that change the number of shares (#1347).
-SHARE_ACTION_TYPES = ("capital_reduction",)
+# The corporate actions that change the number of shares (#1347; the par
+# value changes since #1357).
+SHARE_ACTION_TYPES = ("capital_reduction", "par_value_change")
+# A par value change is a share split (or consolidation) with no resources
+# flowing out: always IAS 33 第 64 段 (#1357).
+RETROSPECTIVE_ACTION_TYPES = ("par_value_change",)
 # The 減資原因 with no resources flowing out (IAS 33 第 64 段); any other is
 # taken as changing the shares from its date (第 29 段).
 RETROSPECTIVE_REASONS = ("彌補虧損",)
@@ -350,6 +356,7 @@ def _share_actions(db: Session, ids: list[int], day: date) -> dict[int, list]:
         select(
             CorporateAction.instrument_id,
             CorporateAction.action_date,
+            CorporateAction.action_type,
             CorporateAction.details_json,
         )
         .where(
@@ -359,7 +366,7 @@ def _share_actions(db: Session, ids: list[int], day: date) -> dict[int, list]:
         )
         .order_by(CorporateAction.action_date, CorporateAction.id)
     )
-    for instrument_id, action_date, details in rows:
+    for instrument_id, action_date, action_type, details in rows:
         details = details or {}
         factor = details.get("eps_factor", details.get("price_factor"))
         if isinstance(factor, int | float) and math.isfinite(factor) and factor > 0:
@@ -368,13 +375,14 @@ def _share_actions(db: Session, ids: list[int], day: date) -> dict[int, list]:
             except (KeyError, TypeError, ValueError):
                 halt_start = None
             reason = details.get("reason_detail")
+            retrospective = action_type in RETROSPECTIVE_ACTION_TYPES or (
+                isinstance(reason, str) and reason.strip() in RETROSPECTIVE_REASONS
+            )
             out[instrument_id].append(
                 ShareAction(
                     action_date,
                     halt_start,
-                    isinstance(reason, str)
-                    and reason.strip() in RETROSPECTIVE_REASONS
-                    and halt_start is not None,
+                    retrospective and halt_start is not None,
                     float(factor),
                 )
             )

@@ -35,7 +35,7 @@ REDUCTION_PRICE_FIELDS: dict[str, tuple[str, str]] = {
 }
 
 
-def _official_price(value: Any) -> float | None:
+def official_price(value: Any) -> float | None:
     """A published price as a number; ``-``, blank, not a number or not
     positive is None."""
 
@@ -57,9 +57,7 @@ def reduction_prices(
     names = REDUCTION_PRICE_FIELDS.get(exchange)
     if names is None or not isinstance(details, dict):
         return None, None
-    return _official_price(details.get(names[0])), _official_price(
-        details.get(names[1])
-    )
+    return official_price(details.get(names[0])), official_price(details.get(names[1]))
 
 
 def reduction_factor(exchange: str, details: dict[str, Any] | None) -> float | None:

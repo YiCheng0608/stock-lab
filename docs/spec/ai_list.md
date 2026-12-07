@@ -15,7 +15,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 | 欄位 | 算法 |
 | --- | --- |
-| `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息或減資（`capital_reduction`，[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)）時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
+| `basis`、`as_of`、`instrument_type`、`close` | `list_date_raw`：T 的未還原價；窗口內有除權息、減資或面額變更（`capital_reduction`、`par_value_change`，[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)、[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）時，較早的日 K 乘上 `pipeline._corporate_action_factor` 的因子換到 T 的基準（該根之後、T 以前的公司行動；沒有官方參考價時用除權息前一根的收盤，同追蹤的算法） |
 | `ma5`、`ma10`、`ma20`、`ma60` | 收盤的簡單平均，兩位小數 |
 | `high_20`、`low_20`、`high_60`、`low_60`、`high_240`、`low_240` | `{price, date}`：窗口內最高價（沒有時用收盤）、最低價，同值取最近的一根；`high_240`、`low_240` 只有 v2 |
 | `atr14` | 14 根真實波幅 max(H−L, \|H−前收\|, \|L−前收\|) 的簡單平均，三位小數 |
