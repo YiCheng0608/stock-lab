@@ -348,6 +348,8 @@ docker run -d --name research-1277-events-2 --network none \
 - **時段**：台北 21:15～23:30 不送請求（正式 daily 在跑）。日行情用 [`tools/research/history_backfill.py`](../../tools/research/history_backfill.py) 逐月跑：由新到舊，一個月一次 `backfill`（約 10 分鐘）；每個月開始前，台北時間落在 21:00～23:30 時，先等到 23:30。進度與每個月的結束碼記在 `/data/logs/history-backfill.jsonl`，重跑時跳過已完成的月份。其他命令都是幾分鐘到一小時，在 21:00 之前開始。
 - **耗時**：副本實測每個交易日約 15～26 秒（2026-11-14，3 秒間隔；上市 3 個、上櫃 3 個請求，加上每批 1 個 MOPS 清單，2008 年以前每月多 1 個 `MI_5MINS_HIST`）：2012-04-25～05-08 九個交易日 152 秒、2004-02-11～02-20 八個交易日 153 秒、2014-11-24～12-05 十個交易日 258 秒。這些是短副本上的數字。[#715](https://github.com/YiCheng0608/stock-lab/issues/715) 之前，每個 collect 收尾都把 DB 裡全部的 Event 重新投影成新聞（每筆約 0.23 ms），所以每天會再多一段隨回補長度變長的時間：批 1 從 2024-09 的每天約 28 秒長到 2023-12 的 47 秒。修正後 collect 只投影自己寫入的 Event，收尾約 1 秒，不再隨歷史變長（同一天的重放，Event 2.3 萬／8.7 萬／17.5 萬筆時：改前 6.5／17.2／34.8 秒，改後 0.7／0.4／0.9 秒）。所以每個交易日約等於 collect 本身的 16～18 秒，加上約 1 秒的簿記。批 3～5 約 3,900 個平日，估計約 20 小時的請求時間，再加上每晚 21:00～23:30 的暫停。回補容器要用含 #715 修正的 image 才會變快。
 - **每月的啟動段**：從程序開始到這個月的 backfill run 建立。[#722](https://github.com/YiCheng0608/stock-lab/issues/722) 之前，每個月的 `backfill` 都跑一次 `init_db`，即使 DB 已經在 head，也會對整個 DB 跑兩次 `PRAGMA integrity_check`。這段跟著 DB 大小變長：批 1 從 2024-09 的 80 秒長到 2023-07 的 147 秒；DB 到 4.8 GB 時，容器在 `--memory 3g` 下快取裝不下整個 DB，變成 360～470 秒。修正後，DB 已經在 head 就跳過 `init_db`（`app.db.ensure_schema`，daily 從 #150 起也是同一條規則），啟動段約 1～2 秒，不隨歷史變長。在 4.8 GB 的副本上重放同一天兩次：改前 320、398 秒，改後 1.3、1.5 秒。所以每個月只剩各交易日的時間。DB 落後 head 時，第一個月照舊跑完整的 migration 與整庫檢查。回補不再每月檢查整庫，改由 `history_backfill.py` 在每批結束時自動跑一次 `PRAGMA integrity_check` 與 `foreign_key_check`；最後一個月失敗了也照跑。結果寫成 `history-backfill.jsonl` 的一列 `integrity`（各自的結果與秒數），不是 `ok` 或有外鍵違反就以 exit 3 結束。4.8 GB 的 DB 在 `--memory 3g` 下約 6～7 分鐘。#702 的驗收表引用這一列。
+- **`init-db` 只在研究 DB 落後 head 時跑**：研究 DB 已在 head（`alembic_version` 等於程式的最後一個 revision）時不跑，各節跑法裡的 `init-db` 那一行跳過。`init_db` 不管有沒有待跑的 revision，都對整庫跑兩次 `PRAGMA integrity_check`（[`backend/app/db.py`](../../backend/app/db.py) `ensure_schema` 的 docstring），研究 DB 約 2 小時（主檔 26 GB，[#1330 回報](https://github.com/YiCheng0608/stock-lab/issues/1330#issuecomment-7493421005)）。
+- **讀回時有 `-wal` 就用 `mode=ro`**：回補容器結束後，研究 DB 旁可能留著沒有 checkpoint 的 `-wal`。這時以 `immutable=1` 開會讀錯（`database disk image is malformed`，或漏掉 WAL 裡的列），改用 `mode=ro`（#1330 讀回時留著 6 MB 的 `-wal`，同一則回報）。
 - **舊版面**：實測過的三段（2004-02、2007-04、2012-04～05、2014-11～12）找出三個舊版面，已處理（[各來源最早可得](../DATA_SOURCES.md#各來源最早可得)）：2009 年以前 `MI_INDEX` 沒有指數表、T86 較舊版面的外資欄（2012-05 實測，改版日未確認）、TPEx 法人 2014-12 起的 16 欄版面。版面在實測日之間的其他改版沒有逐一確認，例如 TPEx 法人改成 24 欄的那天：parser 認不得的版面，可能讓那天法人欄是空值而沒有 warning（T86），或記核心 warning 讓那天變 `partial`（TPEx），所以每一批讀回時都要查各欄非空的比例（回補執行單的驗收）。
   - `MI_INDEX` 價格指數表的加權指數列名，2019-04-29 是「加權股價指數」，已存 raw 的其他日子都是「發行量加權股價指數」。兩個名稱都接受，完全比對（`sources.TWSE_INDEX_NAMES`，[#764](https://github.com/YiCheng0608/stock-lab/issues/764)）。研究 volume 已存的 2019-04-01～2024-09-27 有價格指數表的 1,340 天裡，只有這一天是舊名稱。名稱不在清單裡時，那天會因為找不到 TAIEX 列而整天失敗，錯誤是 `did not contain one finite positive price-index TAIEX row`。這時要看 raw 的列名，再決定要不要加進清單。
 
@@ -787,11 +789,11 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
 - **請求規則**：同一 host 間隔至少 3.5 秒（`REQUEST_INTERVAL_SECONDS`）；台北 21:15～23:30 不送，程序等到 23:30 再接著送（研究 volume 自己的維護模式，正式 daily 不受影響）；同一 host 連續 5 個請求失敗就停（`aborted`，`partial`；另一個 host 照常回應也一樣）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
 - **種子列的 raw**：2024-09-30 以後的上櫃日線是正式 DB 帶來的種子列，引用的 raw 檔只在正式 volume（[建研究 DB](#建研究-db)）。`--fallback-raw-dir /prod/raw` 讓 `tpex-shares` 在本 volume 找不到完整的檔時，到那裡的同一相對路徑找，SHA-256 相符才用。種子列有兩種路徑：`/data/raw/…`，以及 Docker 切換前的舊 Windows 路徑（`C:\Users\YiCheng\stock-lab-data\raw\…`，照 `app.raw_paths.legacy_relative` 換成相對路徑），兩種都認。
 
-**跑法**（2026-11-27，研究 DB 日線截止 2026-11-13）：
+**跑法**（2026-11-27，研究 DB 日線截止 2026-11-13；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1075 的 backend image；R 同「跑一批」
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 在 0033 時約 97 分鐘
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 在 0033 時約 97 分鐘；研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-valuation "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
   sh -c 'python -B -m worker.cli valuation backfill --start 2004-02-11 --end 2026-11-13 --feed twse-pb --feed twse-shares --feed tpex-pb --feed tpex-shares --fallback-raw-dir /prod/raw > /data/logs/valuation.json 2> /data/logs/valuation.err; echo $? > /data/logs/valuation.exit'
 # 有失敗日時：先 --reapply（0 個請求）讀已存的 raw，再不加 --reapply 跑一次，只重問其餘失敗日
@@ -862,10 +864,10 @@ docker run -d --name research-valuation "${R[@]}" -v stock-lab_stock-data:/prod:
 
 每列有 `data_as_of`（交易日）、`raw_payload_id`、`collected_at`；一列一個來源，上市、上櫃不混。
 
-**跑法**：照[跑一批](#跑一批)的 `R` 與 `IMG`（含 #1089 的 image），先 `init-db` 升到含兩張表的 revision，再以 `docker run -d` 跑：
+**跑法**：照[跑一批](#跑一批)的 `R` 與 `IMG`（含 #1089 的 image），先 `init-db` 升到含兩張表的 revision，再以 `docker run -d` 跑（研究 DB 已在 head 時不跑 `init-db`，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
-MSYS_NO_PATHCONV=1 docker run --rm "${R[@]}" "$IMG" python -B -m worker.cli init-db
+MSYS_NO_PATHCONV=1 docker run --rm "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 MSYS_NO_PATHCONV=1 docker run -d --name research-sbl-daytrade "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli sbl-daytrade backfill --start 2005-07-01 --end <研究 DB 日線的終點> > /data/logs/sbl-daytrade.json 2> /data/logs/sbl-daytrade.err'
 # 進度：每個 feed 與交易日一筆 manifest
@@ -983,12 +985,12 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data:ro
   - 後 2 位數接上名稱，開頭和那個標的在研究 DB 的名稱一致：兩邊 NFKC、去空白、轉大寫後比前 4 個字（較短的名稱比到它的長度，至少 2 個字）。
 - **請求規則**：同一 host 間隔至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，程序等到時段過了再接著送；連線錯誤、429、5xx 隔 5、10、20 秒重試（計 `retries`），其他狀態碼記失敗；同一 host 連續 5 個請求失敗就停（`aborted`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1133 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用；不夠就停在請求之前、在 #1133 提問，不刪任何資料（#1129 決定第 7 項）
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli insider backfill --start 2002-01 --end <最新一期的月> --feed irb110 --feed irb130 --feed t56sb21 > /data/logs/insider.json 2> /data/logs/insider.err; echo $? > /data/logs/insider.exit'
 # 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗的單位
@@ -1041,7 +1043,7 @@ docker run -d --name research-1133-insider "${R[@]}" "$IMG" \
 | feed | 來源 | `source` | 起點 | 請求 |
 | --- | --- | --- | --- | --- |
 | `irb100` | `GET https://siis.twse.com.tw/publish/<sii\|otc>/<民國年>IRB100_<MM>.HTM` | `siis_irb100` | 2003-08 | 每市場每月 1 個 |
-| `irb210` | 同上，`IRB210` | `siis_irb210` | 2003-08 起都問（2008-09 以前抽到的都是 404，見下） | 每市場每月 1 個 |
+| `irb210` | 同上，`IRB210` | `siis_irb210` | 2003-08 起都問（實跑 2008-09 以前都是 404，見下） | 每市場每月 1 個 |
 
 **一列是**一個市場、一個月、一份報表裡的一家公司（唯一鍵 `period_month`、`source`、`market`、`symbol`）：
 
@@ -1080,12 +1082,12 @@ from ingestion_runs where run_type = 'insider_backfill_period' and source in ('i
 group by 1, 2, 3;
 ```
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1330 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用（raw 約 35 MB、DB 不到 10 MB）；不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1330-shortfall "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli insider backfill --start 2003-08 --end <最新一期的月> --feed irb100 --feed irb210 > /data/logs/director-shortfall.json 2> /data/logs/director-shortfall.err; echo $? > /data/logs/director-shortfall.exit'
 # 有失敗時：修好 parser 先 --reapply（0 個請求），再不加 --reapply 跑一次，只重問其餘失敗與 404 的單位
@@ -1093,12 +1095,36 @@ docker run -d --name research-1330-shortfall "${R[@]}" "$IMG" \
 
 全歷史約 2 × 2 × 280 ≈ 1,120 個請求，間隔 3.5 秒加上等待約 70～80 分鐘。
 
-**實跑**：PR 合併、部署之後由統籌通知起跑（[#1330](https://github.com/YiCheng0608/stock-lab/issues/1330)），結果補在這裡。
+**實跑**（2026-12-08，`v1.2.107`，[回報 7493421005](https://github.com/YiCheng0608/stock-lab/issues/1330#issuecomment-7493421005)）：
+
+- **耗時**：`insider backfill --start 2003-08 --end 2026-10 --feed irb100 --feed irb210`，01:40 起跑、03:05 結束，5,113.6 秒；1,116 個請求（558 × 2），`retries` 0。`status: partial`、exit 2，因為有 7 份讀不懂（見下）。
+- **結果**：`IRB100` 14,459 列（上市 5,937、上櫃 8,522），`IRB210` 10,136 列（上市 4,073、上櫃 6,063）。0 家的月 0 個。
+
+| feed | 市場 | 月份 | success | 404（`not_published`） | 讀不懂（`failed`） | 列數 | 對不到 `instruments` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `irb100` | 上市 `sii` | 279（2003-08～2026-10） | 276 | 0 | 3 | 5,937 | 185 |
+| `irb100` | 上櫃 `otc` | 279 | 276 | 0 | 3 | 8,522 | 765 |
+| `irb210` | 上市 | 279 | 217 | 62 | 0 | 4,073 | 39 |
+| `irb210` | 上櫃 | 279 | 216 | 62 | 1 | 6,063 | 147 |
+
+- **404**：只有 `IRB210` 的 2003-08～2008-09，兩個市場各 62 個月；2008-10 以後 0 個。
+- **對不到 `instruments`**：1,136 列（`IRB100` 950、`IRB210` 186），264 組代號 × 報表 × 市場。2003～2007 有 718 列，多半是研究 DB 還沒有日線的時候；2008 年以後 418 列、每年 1～64 列。`cross_market` 3 列（`IRB100`）。
+- **讀不懂的 7 份**（不補；回應都已存 raw，修好讀檔後 `--reapply` 是 0 個請求）：
+
+| feed | 市場 | 月份 | 錯誤 | 原因（看 raw） |
+| --- | --- | --- | --- | --- |
+| `irb100` | 上市 | 2007-04 | `a row of 26 cells: ['2314台揚科技']` | 原檔 2314 那一列少了 `</TR>`，下一列 `<tr>` 直接開始，兩家讀成一列 26 格（13 × 2） |
+| `irb100` | 上市 | 2008-04 | `a row of 26 cells: ['2820中華票券']` | 同上（推論：錯誤訊息相同，未逐份打開） |
+| `irb100` | 上市 | 2018-05 | `a row of 26 cells: ['2365昆盈企業']` | 同上（推論） |
+| `irb100` | 上櫃 | 2025-04 | `a row of 26 cells: ['3580友威科          ']` | 同上（推論） |
+| `irb100` | 上櫃 | 2007-06 | `a row of 0 cells: []` | 「saved from url」的 Word 版；表尾的註（`<TR><TH>註：…`）被讀成資料列（推論，未確認是哪一列） |
+| `irb100` | 上櫃 | 2013-06 | `no 資料日期` | Word 版，表頭寫成「資 料 日 期」（字間有空格），日期 `102/07/19` 在另一個儲存格 |
+| `irb210` | 上櫃 | 2013-06 | `no 資料日期` | Word 版，「資料日期」、`:`、`102/07/19` 分在不同的元素裡 |
 
 **限制**：
 
 - **樣本小**：`IRB100` 每月每市場約 10～50 家。
-- **`IRB210` 的最早月份**：開發期間抽樣，上市 2008-10（2003-08、2003-10、2006-06、2008-06、2008-08、2008-09 都 404）、上櫃 2008-10（2008-09 404）；全歷史以實跑的 manifest 為準。2008-10 以前的連續不足要自己從 `IRB100` 逐月串，`IRB100` 本身也用紅字標連續 3 個月不足的公司（不讀，留在 raw）。
+- **`IRB210` 的最早月份**：上市、上櫃都是 2008-10，實跑確認 2003-08～2008-09 兩市都 404（上面的實跑）。2008-10 以前的連續不足要自己從 `IRB100` 逐月串，`IRB100` 本身也用紅字標連續 3 個月不足的公司（不讀，留在 raw）。
 - **只有不足的公司**：沒有列的月不代表那家持股足夠以外的事（例如當月下市、不在報表）。金控子公司不在報表裡（表頭「不含金控子公司」）。
 - **研究工具還沒讀這張表**，等登記用到它的假設時再定。
 
@@ -1121,12 +1147,12 @@ docker run -d --name research-1330-shortfall "${R[@]}" "$IMG" \
 
 **輸出**：一個 JSON。`requests`（永遠 0）、`days`／`success`／`failed`／`done_before`／`empty_days`、`days_without_capture` 與 `longest_gaps`（沒有 raw 的連續日，最長 5 段）、`list_rows`（清單列數）、`classified`（清單裡屬於某一類的列，含已歸較早查詢日的）、`kept`（這次跑的查詢日實際持有的列；`kinds`、`matched` 等計數都只算這些，同一則公告不算兩次）、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`earlier_query`（已歸較早查詢日的列）、`kinds` 與 `kinds_by_query_year`、`matched`／`unmatched`／`ambiguous`／`code_reuse`、`captures_read`（從研究 volume、從 `/prod` 讀的份數）、`missing_captures`、`duration_seconds`。進度每月一行 JSON 寫在 stderr。輸出是這一次跑到的查詢日的數字，沒跑的日子（`done_before`）不算在內；回報各年、各 `kind` 的列數與對不到標的的列數以表的 SQL 為準（例如 `select strftime('%Y', announced_date), kind, count(*) from corporate_decisions group by 1, 2`），命令輸出只當進度。
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1273 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1273-decisions --network none \
   "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
   sh -c 'python -B -m worker.cli decisions backfill --start 2004-02-01 --end 2026-11-13 --fallback-raw-dir /prod/raw > /data/logs/decisions.json 2> /data/logs/decisions.err; echo $? > /data/logs/decisions.exit'
@@ -1178,18 +1204,30 @@ join instruments i on i.id = h.instrument_id
 group by 1, 2, 3;
 ```
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1322 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑（命令也會在那段與偶數整點前後等）
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1322-terms "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli reduction-terms backfill > /data/logs/reduction-terms.json 2> /data/logs/reduction-terms.err; echo $? > /data/logs/reduction-terms.exit'
 # 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的上市列
 ```
 
-**實跑**：PR 合併、部署之後由統籌通知起跑（[#1322](https://github.com/YiCheng0608/stock-lab/issues/1322)），結果補在這裡。
+**實跑**（2026-12-07，`v1.2.104`，[回報 7470632525](https://github.com/YiCheng0608/stock-lab/issues/1322#issuecomment-7470632525)）：
+
+- **耗時**：10:48:26 起跑、11:12:14 結束，1,424.2 秒，exit 0；402 個請求。
+- **結果**：`status=success`（run 76043），`halts` 702、`remaining` 0、`changed` 702。上市 402 列、上櫃 300 列都是 `inserted`，`failed` 0、`not_listed` 0；`trading_halts` 的 702 列在表裡都有一列。下市股 42 列。
+- **各原因**：上市彌補虧損 185、退還股款 217；上櫃彌補虧損 211、現金減資 89。
+- **留空的欄**：`new_shares_per_thousand`、`refund_per_share` 兩市場都沒有留空；上櫃 300 列的 `cash_dividend_per_share`、`capital_increase_shares`、`subscription_price` 全部留空。
+- **參考價核對**（公式見 [DATA_SOURCES](../DATA_SOURCES.md#減資條件)）：0.01 以內的是上市 399 列、上櫃 300 列全部；不能算 1 列（6108 競國，恢復日 2026-12-18，`TWTAUU` 的收盤與參考價還是 `-`）；超過 0.01 的 2 列見下面的限制。
+- **照面額退還**（每股退還＝10 ×（1 − 換發股數／1000），容差 0.0005 元）：上市退還股款 217 列中 216 列、上櫃現金減資 89 列中 87 列。不是的 3 列每股差不到 0.01 元（2419 仲琦、3141 晶宏、1584 精剛），原因沒有查證。
+
+**限制**：
+
+- **1513 中興電（恢復日 2014-12-10）的明細漏了息值**：看起來是除息併辦，`TWTAVUDetail` 的「原股每股配發現金股利」寫 0，`corporate_actions` 在 2014 年也沒有 1513 的除息列。照公式算出 20.9714，官方參考價 20.05，反推的息值約 0.80 元。用這一列算減資後價格時，要另外扣約 0.80 元的息。
+- **5906 台南-KY（恢復日 2016-07-14）差 0.0113**：官方值比照公式算出、捨去到分的 5.69 少 1 分，原因沒有查證。
 
 ## 面額變更停止買賣（#1349）
 
@@ -1204,12 +1242,12 @@ docker run -d --name research-1322-terms "${R[@]}" "$IMG" \
   - `round37_research` 第 3 版：panel 的還原、`--coverage-only` 的 `reductions` 與「持有中碰上 `trading_halts`」的另列。
   - `forward_watch` 的「前瞻另列」（`listed/reductions.md`）：持有中碰上面額變更的部位也列出，只列出、不進判定與金樣。
   - `round33_research`（AR2，`round37_research` 的 AR2 重疊也經它）讀全部 `trading_halts` 的 `halt_start`、`resume_date`：持有期間碰到停止買賣的另列（`held_parts` 的 `halted`、`delayed`，只列出、不進判定）會把面額變更也算進去。定義雜湊與判定不變，但回補之後在研究 DB 重跑的這一項另列可能和回補之前不同。
-- **跑法**：
+- **跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1349 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps，有 research-* 在跑時不起跑
 # 不在台北 21:30～23:30 與偶數整點前後 10 分鐘起跑；送證交所之前確認沒有 research-* 正在打 www.twse.com.tw
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run --rm --name research-1349-halts "${R[@]}" "$IMG" \
   python -B -m worker.cli trading-halts --start 2019-01-01 --end 2026-12-07 --reason par_value_change
 # 讀回：24 列，逐列對 #1346 AC-2 的表
@@ -1218,7 +1256,12 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -c "import sqlite3; c 
 
 回補之後跑一次 `round37_research` 第 3 版的 `--coverage-only`（[策略證據](../spec/evidence.md#第-2-步的工具) round37 段的跑法）。
 
-**實跑**：PR 合併後由統籌通知起跑，結果補在這裡。
+**實跑**（2026-12-08）：
+
+- **研究 DB 回補**（`v1.2.108`，[回報 7493696201](https://github.com/YiCheng0608/stock-lab/issues/1349#issuecomment-7493696201)）：03:19 跑完、exit 0，2 個請求。`twse_twtb8u` inserted 10（`last_trade_from_bars` 10）、`tpex_pvchgrslt` inserted 14，`warnings` 空，`not_published_before` 上櫃 2019-09-09。讀回 24 列和 #1346 AC-2 的表逐列相同。研究 DB 已在 head（`0064_large_trader_positions`），沒跑 `init-db`。
+- **round37 第 3 版 `--coverage-only`**（`v1.2.108`，[回報 7493829548](https://github.com/YiCheng0608/stock-lab/issues/1349#issuecomment-7493829548)）：03:21 起跑、03:30 結束，exit 0，578 秒（載入 556 秒），峰值 1.44 GB。`definitions_sha256` `c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2`。`reductions` read 416、applied 416、skipped 0（第 2 版是 415／415，多的 1 列是探索段唯一的面額變更 6548，恢復日 2019-09-09）。持有中碰上停止買賣的 AX1 172 檔次、基準 1,771 檔次，還原後殘留不是 0 的 0 列。
+- **減資與面額變更不重疊**（同一則回報）：同一檔、`[halt_start, resume_date]` 重疊的減資列與面額變更列 0 組，恢復日相同的 0 組，所以研究 DB 沒有同一次停止買賣被乘兩次因子的情況。
+- **正式 DB**（[回報 7490788497](https://github.com/YiCheng0608/stock-lab/issues/1349#issuecomment-7490788497)）：在 `stock-lab-scheduler-1` 跑 `trading-halts --start 2024-09-30 --end 2026-12-08 --reason par_value_change`，01:41:59～01:42:06，exit 0，2 個請求。run 5502 `success`、`records` 14：`twse_twtb8u` inserted 7（`last_trade_from_bars` 7）、`tpex_pvchgrslt` inserted 7，`rejected`、`conflicts`、`outside_universe` 都是 0。14 列和 #1346 AC-2 第 11～24 列逐列相同。
 
 ## 經理人異動（#1324）
 
@@ -1232,7 +1275,7 @@ docker run --rm --network none "${R[@]}" "$IMG" python -B -c "import sqlite3; c 
 - **換規則版本**：表裡同時只有一個版本。表裡任何地方有別的 `rule_version` 的列時，在寫入前檢查：範圍外有舊版的列就一律失敗（`failed`、exit 1，不寫任何列；加 `--reapply` 也一樣，改用涵蓋它們的範圍再跑，不加 `--start`／`--end` 就是整張表），所以只補最近幾天不會讓兩個版本並存；範圍內有舊版的列時，不加 `--reapply` 就失敗，加了就照現行版本改寫，舊版的列不保留（舊規則在程式的 Git 歷史裡），輸出的 `replaced_rule_versions` 記被改寫的版本與列數。中途中斷時，還沒跑到的年份仍是舊版，以同一個 `--reapply` 命令再跑一次。
 - **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
 
-**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（`management_change_v2` 寫進表的公告，含補充更正：2023 年 2,069 則裡 2,041 則在 13:30 以後；#1355 以研究 DB `events` 唯讀匯出離線重算，資料到 2026-11-13，合併後 `--reapply` 寫的表應相同），當天的公告不算當天知道。
+**可得時點**：照[股利與減資的董事會決議](#股利與減資的董事會決議1273)：**訊號日 T 只用發言日期 < T 的公告**（`announced_date < T`）。發言時間多半在收盤後（`management_change_v2` 寫進表的公告，含補充更正：2023 年 2,069 則裡 2,041 則在 13:30 以後；#1355 以研究 DB `events` 唯讀匯出離線重算，資料到 2026-11-13；研究 DB 的 `--reapply` 實跑寫的表各年公告數與它相同，見下面的實跑），當天的公告不算當天知道。
 
 **輸出**：一個 JSON。`requests`（永遠 0）、`rule_version`、`replaced_rule_versions`、`events_read`（範圍內讀到的重大訊息列數）、`announcements`（寫進表的公告：有職稱與異動字詞，不是別家公司、不是股務資本事項）、`own_announcements`（其中不是補充／更正／簡歷的）、`amendments`、`subsidiary_not_written`（別家公司的經理人：主旨有子公司、孫公司、子行、母公司或是代公告，只計數）、`subsidiary_with_own`（其中主旨也有「本公司」的）、`subsidiary_by_word`（依字詞分開：`子公司`、`孫公司`、`子行`、`母公司`、`代公告` 各自的 `announcements` 與 `with_own`；一則有兩個字詞的兩邊都算，所以加總可能大於 `subsidiary_not_written`）、`capital_matter_not_written`（股務、資本事項，只計數）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`roles`（各職稱的列數）、`change_hints_own`（不含補充更正的公告的 `change_hint` 分布，`none` 是留空）、`by_year`（各年的 `announcements`、`own_announcements`、`own_companies`（不同的 `instrument_id` 數）、`amendments`、`subsidiary`、`subsidiary_with_own`、`rows`）、`duration_seconds`。進度每年一行 JSON 寫在 stderr。回報各年的公告數、公司數與之後下市的公司數以表的 SQL 為準，例如：
 
@@ -1244,17 +1287,17 @@ where not m.amendment
 group by 1;
 ```
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1324 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1324-management --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli management-changes backfill > /data/logs/management-changes.json 2> /data/logs/management-changes.err; echo $? > /data/logs/management-changes.exit'
 ```
 
-**換成 v2（待部署）**：PR 合併、部署之後由統籌在研究 DB 跑（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355) 範圍第 4 點），表裡現有的是 v1 的列，所以要加 `--reapply`、不加 `--start`／`--end`：
+**換成 v2**：表裡原本是 v1 的列，所以加 `--reapply`、不加 `--start`／`--end`（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355) 範圍第 4 點）。2026-12-08 已在研究 DB 跑過，結果見下面的實跑：
 
 ```bash
 # IMG＝含 #1355 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
@@ -1262,9 +1305,10 @@ docker run -d --name research-1355-management --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli management-changes backfill --reapply > /data/logs/management-changes-v2.json 2> /data/logs/management-changes-v2.err; echo $? > /data/logs/management-changes-v2.exit'
 ```
 
-預期（以 2026-11-13 為止的 `events` 唯讀匯出離線算的；之後 `events` 有新增時，新增那段另外多）：`status=success`、`requests` 0、`rule_version=management_change_v2`、`replaced_rule_versions` `{"management_change_v1": 43303}`、`announcements` 41,814、`amendments` 1,066、`rows` 51,710、`subsidiary_not_written` 8,989、`capital_matter_not_written` 19、`subsidiary_by_word` 子公司 8,471（有本公司 1,069）、孫公司 180（22）、代公告 318（24）、母公司 35（9）、子行 16（0）。v1 實跑約 74 秒。
+**實跑**：
 
-**實跑**：v1 在 2026-12-07 寫入 43,303 列（[#1324 回報](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7471082256)）；v2 的 `--reapply` 結果補在這裡。
+- **v1**（2026-12-07，`v1.2.104`，[回報 7471082256](https://github.com/YiCheng0608/stock-lab/issues/1324#issuecomment-7471082256)）：11:16:08～11:17:27，73.6 秒，0 個請求，`status=success`。範圍 2004-02-01～2026-11-13，`events_read` 1,230,848；公告 36,270 則（其中補充更正 935）、43,303 列（全部 `inserted`），`subsidiary_not_written` 7,230。抽 50 則人工判讀，錯分 0 則。
+- **v2 的 `--reapply`**（2026-12-08，`v1.2.108`，[回報 7493969568](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7493969568)）：03:40 起跑，81.6 秒，exit 0，0 個請求。`replaced_rule_versions` `{"management_change_v1": 43303}`；公告 41,814 則（其中補充更正 1,066）、51,710 列（`inserted` 9,348、`updated` 42,362、`removed` 941、`unchanged` 0），`subsidiary_not_written` 8,989、`capital_matter_not_written` 19。輸出的各欄、`by_year` 各年與 `change_hint` 分布，都和 #1355 以 2026-11-13 為止的 `events` 唯讀匯出離線算的預期相同（`events` 到 2026-11-13，沒有之後的新增）。表裡只有 `management_change_v2` 一個版本。
 
 **v1 到 v2 的差異**（[#1355](https://github.com/YiCheng0608/stock-lab/issues/1355) AC-2，同一份 2004-02-01～2026-11-13 的唯讀匯出，v1、v2 的 `classify` 各算一次）：公告 36,270 → 41,814 則、列數 43,303 → 51,710 列。一列要兩條規則才變的兩邊各算：
 
@@ -1303,7 +1347,7 @@ docker run -d --name research-1355-management --network none "${R[@]}" "$IMG" \
 | 表 | 一列是 | 欄位 | 來源（`source`） | 起日 |
 | --- | --- | --- | --- | --- |
 | `securities_lending_trades` | 回應的一列（一筆成交） | `trade_date`、`instrument_id`、`symbol`／`name`（原代號與名稱）、`trade_type`（`fixed` 定價／`auction` 競價／`negotiated` 議借）、`quantity`（成交數量，交易單位，存原值）、`fee_rate`（%）、`close_price`、`return_date`、`days`、`fee_changed`（`**`） | `twse_t13sa710`（TWSE `t13sa710`） | 2004-11-22 |
-| `securities_lending_fee_changes` | 回應的一列（一次異動） | `trade_date`（成交日）、`change_date`（異動日）、`instrument_id`、`symbol`／`name`、`rate_after`、`rate_before`（%） | `twse_twtbcu`（TWSE `TWTBCU`） | 2014-06-30 |
+| `securities_lending_fee_changes` | 回應的一列（一次異動） | `trade_date`（成交日）、`change_date`（異動日）、`instrument_id`、`symbol`／`name`、`rate_after`、`rate_before`（%） | `twse_twtbcu`（TWSE `TWTBCU`） | 2014-06-30 起請求；實際從成交日 2016-09-30 起才有列 |
 
 每列有 `source`、`data_as_of`（成交列是成交日，異動列是異動日）、`raw_payload_id`、`row_number`（在那份回應裡的第幾列）與 `collected_at`。
 
@@ -1323,7 +1367,7 @@ docker run -d --name research-1355-management --network none "${R[@]}" "$IMG" \
 **可得時點**：
 
 - **成交**：頁面沒寫公布時間，研究用保守的 **D 日成交 D+1 起才知道**（訊號日 T 只用 `trade_date < T` 的成交）。
-- **費率**：`fee_rate` 是**抓取當下**的費率（`collected_at`），不是成交當時的。`fee_changed` 的列成交後改過費率，研究時 T 日看得到的費率要用 `securities_lending_fee_changes` 還原：只取 **`change_date < T`** 的異動，取其中最後一次的 `rate_after`；T 之前沒有異動時是第一次異動的 `rate_before`。異動列沒有對到哪一筆成交，只有成交日與代號，同一天同一檔有好幾筆議借時分不出是哪一筆。2014-06-30 以前標 `**` 的列沒有異動資料，成交當時的費率不可知。
+- **費率**：`fee_rate` 是**抓取當下**的費率（`collected_at`），不是成交當時的。`fee_changed` 的列成交後改過費率，研究時 T 日看得到的費率要用 `securities_lending_fee_changes` 還原：只取 **`change_date < T`** 的異動，取其中最後一次的 `rate_after`；T 之前沒有異動時是第一次異動的 `rate_before`。異動列沒有對到哪一筆成交，只有成交日與代號，同一天同一檔有好幾筆議借時分不出是哪一筆。`t13sa710` 的 `**` 與 `TWTBCU` 的異動都從成交日 2016-09-30 起才有，標 `**` 的成交列都找得到同成交日、同代號的異動（實跑找不到的 0 列）。
 - **異動**：異動日當天申報、之後生效，用 `change_date < T`。
 
 **輸出**：一個 JSON。`from`、`to`、`requests`、`aborted`、`changed`、`duration_seconds`；`feeds` 下各來源的 `months`、`not_published`、`done_before`、`requested`、`reapplied`、`not_reapplied`（`--reapply` 時沒有成功過的月份）、`split_months`、`success`、`failed`、`failed_months`（各前 200 個：月份與訊息）、`stopped`、`not_asked_after_stop`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched`／`ambiguous`／`code_reuse`／`after_last_bar`、`trade_types`（各交易方式的列數）、`fee_changed`。每個月的 `unmatched_codes`（代號與列數）、`nulls`（各欄留空的列數）記在 manifest 的 `metadata_json`。每 12 個月在 stderr 印一行進度。回報各年、各交易方式與對不到的代號以表的 SQL 為準，例如：
@@ -1346,12 +1390,12 @@ where t.fee_changed and t.trade_date >= '2014-06-30'
 group by 1, 2;
 ```
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1328 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
-# 開跑前 df -h / 至少 5 GiB 可用（raw 約 130 MB＋十幾 MB、DB 約 0.2 GB）；不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+# 開跑前 df -h / 至少 5 GiB 可用（實跑 raw 成交 149.8 MB＋異動 33.9 MB、DB 估約 0.2 GB）；不在台北 21:15～23:30 起跑
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1328-lending "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli securities-lending trades-backfill > /data/logs/securities-lending.json 2> /data/logs/securities-lending.err; echo $? > /data/logs/securities-lending.exit'
 # 進度：每個來源與月份一筆 manifest
@@ -1360,7 +1404,19 @@ docker run --rm --network none -v stock-lab-research:/data:ro "$IMG" \
 # 有失敗（exit 2）時：同一個命令再跑一次，只重問失敗與沒跑到的月份
 ```
 
-**實跑**：PR 合併、部署之後由統籌通知起跑（[#1328](https://github.com/YiCheng0608/stock-lab/issues/1328)），結果補在這裡。
+**實跑**（2026-12-07，`v1.2.106`，[回報 7479806457](https://github.com/YiCheng0608/stock-lab/issues/1328#issuecomment-7479806457)）：
+
+- **耗時**：全範圍、兩個來源，18:26 結束，exit 0，`status: success`；3,359 秒，其中約 1,250 秒是命令自己在 18:00 前後 10 分鐘停送。424 個請求。
+- **結果**：
+
+| 來源 | 月份 | 請求 | 成功 | 失敗 | 列數 | 分送的月份 | raw |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| `t13sa710` 成交 | 265（2004-11～2026-11） | 274 | 265 | 0 | 1,616,390 | 2015-09（6,000 列，1,000 的倍數）、2015-11（6,008，和另一月相同）、2021-12（6,595，同上） | 268 份、149.8 MB |
+| `TWTBCU` 異動 | 150（2014-06～2026-11） | 150 | 150 | 0 | 472,773 | — | 123 份、33.9 MB |
+
+- **`TWTBCU` 從成交日 2016-09-30 起才有列**：2014-06～2016-08 這 27 個月都回 `stat OK`、`total 0`（頁面寫「自 103 年 06 月 30 日起提供」），manifest 記 0 列。`t13sa710` 的 `**` 也從 2016-09-30 起，之前 0 列。標 `**` 的成交 80,008 列，以同成交日、同代號找 `TWTBCU` 異動，找不到的 0 列。
+- **成交的交易方式**：定價 8、競價 367,309、議借 1,249,073 列。每個月都有成交列（2004-11-22～2026-11-30，缺 0 個月）。
+- **對不到 `instruments`**：`unmatched` 332 列。研究 DB 最後一根日 K（2026-11-13）以前 17 個代號、325 列：上櫃股在研究 DB 有日線以前的成交（例如 5346 力晶 212 列，2005-01～2007-04）、4904 遠傳上市前的 2 列，以及特別股（2887I）與存託憑證（9188、912398、9151、9101、911609）。另有日 K 之後 7 天內 7 列（2887I 1、3714 6）。2026-11-14 以後的 13,161 列還沒有日 K，不算對不到，日 K 延長後用 `--reapply` 補對應。`ambiguous`、`code_reuse` 都是 0。
 
 **限制**：
 
@@ -1425,12 +1481,12 @@ from option_daily_summary where product = 'TXO'
   and trade_date between '2016-06-01' and '2016-06-30' order by 1;
 ```
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1333 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用（raw 約 1 GB、DB 約 0.2 GB）；不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1333-taifex "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli taifex-daily backfill > /data/logs/taifex-daily.json 2> /data/logs/taifex-daily.err; echo $? > /data/logs/taifex-daily.exit'
 # 進度：每個來源與單位一筆 manifest
@@ -1495,11 +1551,11 @@ where kind = 'futures' and length(product) = 2 and product not in ('TX', 'TE', '
   and trade_date between '2016-06-01' and '2016-08-31';
 ```
 
-**跑法**（在 #1333 的 `taifex-daily backfill` 跑完大額交易人兩個來源之後；研究 volume 同時只有一個寫入者）：
+**跑法**（在 #1333 的 `taifex-daily backfill` 跑完大額交易人兩個來源之後；研究 volume 同時只有一個寫入者；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1336 的 backend image；R 同「跑一批」。先 docker ps，不在台北 21:15～23:30 起跑
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1336-large-traders --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli taifex-daily large-traders > /data/logs/large-traders.json 2> /data/logs/large-traders.err; echo $? > /data/logs/large-traders.exit'
 # 驗冪等：同一行再跑一次，changed 0、全部 unchanged
@@ -1589,11 +1645,11 @@ docker run -d --name research-<issue>-write -v stock-lab-research:/data -e STOCK
 - **整天失敗**：上市只認「外資」「外資及陸資」兩版；上櫃只認一種欄名，另比回應的 `date` 與表內民國日期，`totalCount` 要有、要等於列數，空表也失敗。股數不是整數、比率讀不成數字（上櫃要帶 `%`）、申報日期不是民國日期、異動原因去掉 HTML 後不是數字代碼，都整天失敗。
 - **值的寫法**：持有 0 股、尚可投資 0 股、比率 `0%` 都存 0，不當缺值；發行股數 0 或空白、空白的比率與備註存 NULL。異動原因拿掉 MOPS 連結的 HTML 標籤（只刪標籤、不補空白：`<a…>2</a>3` 是 `23`、`<a…>2</a> 4` 是 `2 4`，和官方沒有連結時的寫法 `45` 一致），連續空白併成一個，空白存 NULL；最近申報日期民國轉西元，數字 `0` 存 NULL。上市 2004-02-11～07-23 的上限 `0.00` 存 NULL（[#1117 決定](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230109916)第 4 點；那段的異動原因 `1` 照存）；之後的 `0.00` 照存。上市舊版沒有陸資上限、上櫃沒有陸資上限與異動原因、上市沒有備註，都是 NULL。
 
-**跑法**（`IMG`、`R` 同上一節；上市 0 個請求，上櫃 4,796 個，估約 5 小時加台北 21:15～23:30 的等待）：
+**跑法**（`IMG`、`R` 同上一節；上市 0 個請求，上櫃 4,796 個，估約 5 小時加台北 21:15～23:30 的等待；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 df -h /    # 至少 5 GiB 可用才跑（#1117 決定第 5 點）
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli valuation backfill --start 2004-02-11 --end <日線截止日> --feed twse-foreign --feed tpex-foreign > /data/logs/foreign.json 2> /data/logs/foreign.err; echo $? > /data/logs/foreign.exit'
 ```
@@ -1663,10 +1719,10 @@ docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
 - **整天失敗、不寫**：`totalCount` 和實際讀到的格數不符、空表、回應的 `date` 或表內民國日期不是請求日、欄名不是上面的 8 欄、`序號` 不是 1～n、讀不懂的格（不是 `代號&nbsp;名稱`、代號重複）。**檔數不是 50 照寫**：輸出的 `not_50` 與 `not_50_days`（日期與檔數）逐日列出，否則量不到真的缺檔。
 - **納入與剔除不另存**：研究工具用相鄰兩個交易日的名單相減，**以 `symbol` 比，不用 `instrument_id`**：成分股停牌那天研究 DB 沒有它的日線，`instrument_id` 是 NULL。
 
-**跑法**（`IMG`、`R` 同 #1075 那一節；開跑前 `df -h /` 至少 5 GiB 可用，研究 volume 沒有別的寫入者）：
+**跑法**（`IMG`、`R` 同 #1075 那一節；開跑前 `df -h /` 至少 5 GiB 可用，研究 volume 沒有別的寫入者；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 先升到 0049；沒升時 tpex50-daily 拒跑（index_constituents_daily is missing）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 先升到 0049；沒升時 tpex50-daily 拒跑（index_constituents_daily is missing）；研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1134-tpex50 "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli valuation backfill --feed tpex50-daily --start 2010-04-30 --end <日線截止日> > /data/logs/tpex50.json 2> /data/logs/tpex50.err; echo $? > /data/logs/tpex50.exit'
 ```
@@ -1725,11 +1781,11 @@ docker run -d --name research-1134-tpex50 "${R[@]}" "$IMG" \
 - **請求規則**：同一 host 間隔至少 3.5 秒（`taiwanindex.com.tw` 與 `backend.taiwanindex.com.tw` 各算；兩者也在 `sources.OFFICIAL_HOST_MIN_INTERVAL_SECONDS`，`fetch_json` 對 429／5xx／傳輸錯誤的內部重試一樣隔 3.5 秒）；台北 21:15～23:30 與偶數整點前後 10 分鐘（news）不送，程序等到窗口結束再送；同一 host 連續 5 個請求失敗就停（`aborted`、`partial`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
 - **輸出**：`requests` 是送出請求的次數，`fetch_json` 內部的重試（每次最多再 2 次）另計、不在數字裡。`feeds.tip-notices` 記清單（`list_*`）、`listed`、`picked`（`periodic`、`ad_hoc`）、`requested`、`reapplied`、`success`、`without_rows`（臨時公告沒提到這兩個指數）、`failed` 與 `failed_notices`（id、網站日期、`kind`、原因）、列數與 `unmatched`、`formats`（`doc`／`docx`／`pdf` 份數）、`waited_seconds`。
 
-**跑法**：
+**跑法**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1149 的 backend image；R 同「跑一批」。開跑前 df -h / 至少 5 GiB，docker ps 沒有別的研究 volume 寫入者
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1149-tip "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli valuation backfill --feed tip-notices --start 2002-01-01 --end <今天> > /data/logs/tip.json 2> /data/logs/tip.err; echo $? > /data/logs/tip.exit'
 # 修好 parser 後（#1177）：先 --reapply（0 個請求）讀已存的 raw，再不加 --reapply 跑一次，只重問請求失敗與沒存 raw 的公告（#1149 時的 2 份 .docx）
@@ -1761,12 +1817,12 @@ docker run -d --name research-1149-tip "${R[@]}" "$IMG" \
 - **manifest**：每一期一列 `ingestion_runs`（`run_type=fund_holdings`、`request_key=fund_holdings:<disclosure>:<YYYY-MM>`，`metadata_json` 記 `first_seen_at` 與九類的狀態），每一期每一類一列（`…:<類型>`：`success`／`not_offered`／`failed`，記 raw id 與計數）。一類一個 commit，中斷後重跑就是續跑。
 - **輸出**：一個 JSON。`requests`、`switches`（換年月的 POST）、`periods`、`done_before`、`units_success`、`not_offered`、`failed` 與 `failed_units`（前 20 個與原因）、`funds`／`rows`／`taiwan_rows`／`matched`／`unmatched`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`by_period`（每期每類的基金數、列數、台股列數、對不到的列數與代號，`not_offered`、`failed` 照列）、`waited_seconds`、`duration_seconds`，`records` 是寫入的列數；`collect` 另有 `new_periods`、`available_filled` 與 `out_of_time`（daily 的步驟期限到了），沒有要抓的期時 `status` 是 `no_data`。有失敗的類型時是 `partial`、exit 2。回報各期、各類型的數字以表的 SQL 為準（下面），命令輸出只當進度。
 
-**研究 DB 的回補**（估計約 810 個請求、2.5 小時，raw 約 550 MB）：
+**研究 DB 的回補**（估計約 810 個請求、2.5 小時，raw 約 550 MB；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1312 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
 # 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
-docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run -d --name research-1312-funds "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli fund-holdings backfill --from 2021-10 --to 2026-12 > /data/logs/funds.json 2> /data/logs/funds.err; echo $? > /data/logs/funds.exit'
 ```
