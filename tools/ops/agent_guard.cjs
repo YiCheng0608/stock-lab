@@ -7,6 +7,8 @@
 //   --force-with-lease/+refspec, recursive rm of the data directory, docker compose down -v/--volumes
 //   of a project not named as a test project with -p; docker compose build/create/run/scale/up/watch
 //   of a project that is neither a test project nor production named outright (#976).
+// - Bash/Monitor: an unquoted heredoc (<<EOF) whose body has a backtick the shell would run
+//   (#1388; heredocBacktickDenial below).
 // - Every file tool, Bash/PowerShell/Monitor, Artifact uploads and codebase-memory: a .env file (`.env`, or `.env.*` not
 //   ending in `.example`, in any directory). See ENV RULES below for what each check covers.
 // Reads the hook JSON on stdin; exit 2 with the reason on stderr blocks the call, exit 0 allows
@@ -984,6 +986,56 @@ function stdinBody(segment, command, shell) {
   return segmentHeredoc(command, 0, segment);
 }
 
+// UNQUOTED HEREDOC WITH A BACKTICK (#1388). In a heredoc whose delimiter is not quoted
+// (<<EOF, <<-EOF) the shell runs each `...` of the body and puts its output there: a comment
+// written that way reaches GitHub with the code spans gone (#1355 7484002732, #1387
+// 7511405697). A body with a backtick the shell would run is blocked; $(...) and $VAR are
+// meant to expand and pass, and so does \` (a literal backtick). A delimiter with any quote or
+// backslash (<<'EOF', <<"EOF", <<\EOF, <<E'OF') expands nothing and passes, and so does a
+// here-string (<<<). Read line by line over the whole command, quotes and comments included, so
+// a heredoc inside $( ... ), sh -c '...' or several on one line count too; the bodies of quoted
+// heredocs are skipped, so text about <<EOF in them is not read as an operator. Blocking too
+// much costs less than letting one through: an operator inside a quoted string or a comment
+// (grep '<<EOF' f) is read as one too, and the lines after it as its body.
+const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\`])+)/g;
+const HEREDOC_BACKTICK_REASON =
+  '不加引號的 heredoc 本文裡有反引號，shell 會把 `…` 當命令執行、換成它的輸出，寫出去的字就少了（#1388）；' +
+  "改用 <<'EOF'，要的值先算好寫成字面，或之後用 sed 替換";
+
+// The first line of `body` with a backtick the shell runs (not \`), or null.
+function backtickLine(body) {
+  for (const line of body) {
+    for (let i = 0; i < line.length; i += 1) {
+      if (line[i] === '\\') i += 1;
+      else if (line[i] === '`') return line;
+    }
+  }
+  return null;
+}
+
+function heredocBacktickDenial(command) {
+  const lines = command.split('\n');
+  let i = 0;
+  while (i < lines.length) {
+    const ops = [...lines[i].replace(/\r$/, '').matchAll(HEREDOC_OPERATOR)];
+    i += 1;
+    for (const op of ops) {
+      const quoted = /['"\\]/.test(op[2]);
+      const word = op[2].replace(/\\(.)/g, '$1').replace(/['"]/g, '');
+      const body = [];
+      while (i < lines.length) {
+        const line = lines[i].replace(/\r$/, '');
+        i += 1;
+        if ((op[1] === '-' ? line.replace(/^\t+/, '') : line) === word) break;
+        body.push(line);
+      }
+      const hit = quoted ? null : backtickLine(body);
+      if (hit) return `擋下 <<${op[1]}${op[2]}（本文「${hit.trim()}」）：${HEREDOC_BACKTICK_REASON}`;
+    }
+  }
+  return null;
+}
+
 // The body a heredoc with a quoted delimiter writes to `file` in `command` (the same segment
 // redirects to the file and has the heredoc), or null.
 function writtenBody(command, file) {
@@ -1252,6 +1304,8 @@ function commandDenial(command, shell = 'bash', allow = ALLOW, cwd = process.cwd
   const list = segments(command, shell);
   const checked = list.reduce((sum, s) => sum + s.raw.length, 0);
   if (checked > MAX_CHECKED) return `擋下：${TOO_LONG}（heredoc 以外 ${checked} 字元，上限 ${MAX_CHECKED}）`;
+  const heredoc = shell === 'bash' && heredocBacktickDenial(command);
+  if (heredoc) return heredoc;
   // vars/env: the assignments of earlier segments, for the compose project rule (#976).
   const ctx = { cwd: normalizeTarget(cwd), piped: false, vars: new Map(), env: new Map() };
   const heads = list.map((s) => words(s.raw, shell)[0]?.text || '');
