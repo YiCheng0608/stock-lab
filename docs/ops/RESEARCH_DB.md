@@ -184,6 +184,7 @@
   - 唯讀讀回：674 天都有 raw（50.6 MB），`event_coverage_states` 都是 `verified`；這段的 `events` 共 143,499 則（上市 87,608、上櫃 55,891），在估計之內。
   - **受影響的段**：補的 2024-09-30～2026-08-02 落在策略證據的已用段（2024-09-30～2026-11-13，[分段](../spec/evidence.md#分段)）。下面「影響範圍」的四個假設是補之前跑的，結果不重跑（狀態紀錄的限制段）。
   - 缺口裡有日線、之後下市的 22 檔，查詢時已標 `pub`，這次沒有收；#1277 的重讀（第二次執行）收了其中 21 檔（下市 17、轉板 4）。另一檔 6514（下市，最後一根日線 2024-10-08）在缺口裡的 raw 沒有公告，沒有可收的列。第二次執行的 `pub` 18 檔是這 17 檔加上 `dormant` 的 1589（見[下市與轉板股的重大訊息重讀](#下市與轉板股的重大訊息重讀1277)）。
+- **週末、休市日與 2026-11-14 以後**：2012-05 起週六、週日與休市日沒查過，2026-11-14 以後研究 DB 沒有 collect，共 1,318 個日曆日沒有核實（2026-12-08 量）。由 [#1365](https://github.com/YiCheng0608/stock-lab/issues/1365) 以 `events backfill --only-missing` 補，見[週末與 2026-11-14 以後的重大訊息](#週末與-2026-11-14-以後的重大訊息1365)。
 - **`market_summaries` 的 2024-09-28～2026-11-02** 沒有列。研究工具不讀這張表，不處理。
 
 **影響範圍**：讀 `events` 重大訊息的研究工具只有 `explore_research.load_context`（`ctx.announcements`），用到它的已登記假設是 X8、AB2（`round20_research`）、AD1（`round21_research.announced`）、AE1（`round22_research`，經 AD1 的 `announced`）；A1 的「和 X8 的重疊」、AE1 的「和 AD1 的重疊」只列出，跟著變。
@@ -256,6 +257,50 @@ docker run -d --name research-1277-events-2 --network none \
   - 這裡寫了、#1274 沒有的列：0。
 - **同一則公告在兩個標的各一列**：11,768 筆，全是轉板股舊段。會重複計到它們的工具見上面「重複計到的工具」。
 - **已登記假設的輸入**：X8、AB2、AD1、AE1 用 #1274 的量法重量（只量輸入），各項和 #1274 的推估相同（[狀態紀錄](../spec/evidence.md#狀態紀錄)的限制段不改）。
+
+### 週末與 2026-11-14 以後的重大訊息（#1365）
+
+2012-05 起研究 DB 的 `t05st02` 只在 collect 跑的交易日查，週六、週日與休市日沒查過；2026-11-14 以後研究 DB 沒有 collect。週末白天的公告因此不在 `events`，董事會決議與經理人異動也就沒有這些日子的列（「週末的公告」，見[股利與減資的董事會決議](#股利與減資的董事會決議1273)、[經理人異動](#經理人異動1324)）。[#1365](https://github.com/YiCheng0608/stock-lab/issues/1365) 用 `events backfill --only-missing` 只查還沒核實的日子補上（選項見 [CLI](CLI.md)）。
+
+- **怎麼判「核實」**：用 `event_coverage_states`，和 collect 的缺日補查同一個判法。`verified`、`empty` 跳過；`partial`（查過但失敗）、`unqueried`（沒有紀錄，或只有快照的 `unsupported`）要查。
+- **406「查無相符資料」**：當天和前一晚都沒公告時，MOPS 回 `code=406 message='查無相符資料'`，不回空表。判法不變，照舊記 `partial`：2024-08-01～08-06 交易日也回過 406，研究 DB 那幾天 0 則事件，是來源異常（[決定 7503596218](https://github.com/YiCheng0608/stock-lab/issues/1365#issuecomment-7503596218)）。`worker.board_decisions` 讀同一份 raw 時把 406 當空清單。
+  - `--only-missing` 時，406 不算進「連續 5 天失敗就停」（不加也不歸零；要訊息完全是「查無相符資料」，406 配其他訊息照舊算失敗）；但週一到週五連續 5 天回 406（中間的週末不打斷，有回答的日子會打斷）照樣停。
+  - 這些日子列在輸出與 run metadata 的 `no_data_dates`，`no_data_counts` 分週末、平日計數。它們仍是 `partial`，之後再跑 `--only-missing` 會再查一次（每天 1 個請求）。
+  - 2004-02～2012-04 逐日查過的 861 個週末日裡，verified 630、empty 136、partial 95；研究 DB 的 partial 日全是 406。
+- **要查多少**（2026-12-08 唯讀量測，2012-04-01～2026-12-07，0 個請求，[回報 7503547178](https://github.com/YiCheng0608/stock-lab/issues/1365#issuecomment-7503547178)）：5,364 個日曆日，已核實 4,046，要查 1,318 天：週六 639、週日 651、平日 28。
+  - 平日的 28 天：休市沒人查的 3 天（2012-05-01、2018-12-31、2019-01-01）；春節休市回 406 的 5 天（2013-02-13、2014-02-03、2015-02-19、02-20、2016-02-11）；交易日回 406 的 4 天（2024-08-01、02、05、06）；2026-11-16～12-07 研究 DB 沒有 collect 的 16 天。
+  - 2025 年與 2024-09-28～2026-08-02 由 #1276 每天都查過，0 天。
+  - 估計 1,318 個請求、11 批（`--dry-run` 切的，每批最多 120 天），照 #1276 的實測（約 7.4 秒／天）約 2.7 小時。
+
+**跑法**（統籌在 PR 合併、master CI 綠後跑；不改 schema，不必先跑 `init-db`）：
+
+```bash
+# IMG＝含 #1365 的 backend image；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 開跑前 df -h / 至少 5 GiB 可用；不在台北 21:15～23:30 起跑。END＝最後一個完整的日子（台北昨天）
+# 0. 核對要查的日數與分批（0 個請求、不寫 DB、不持有維護模式）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli events backfill \
+  --start-date 2012-04-01 --end-date "$END" --only-missing --dry-run > /tmp/plan-1365.json
+# 1. 照 batches 依序補（每天 1 個請求、間隔 3 秒）；某批 aborted 或 failed 就停，看 err 再決定
+BATCHES='2012-05-01:2013-06-23 …'   # 換成第 0 步 batches 的 start:end，空白分隔
+docker run -d --name research-1365-events "${R[@]}" -e BATCHES="$BATCHES" "$IMG" sh -c '
+  n=0; for b in $BATCHES; do n=$((n+1))
+    python -B -m worker.cli events backfill --start-date "${b%%:*}" --end-date "${b##*:}" --only-missing \
+      > /data/logs/events-1365-$n.json 2> /data/logs/events-1365-$n.err
+    grep -q "\"aborted\": null" /data/logs/events-1365-$n.json && ! grep -q "\"status\": \"failed\"" /data/logs/events-1365-$n.json || { echo "$n" > /data/logs/events-1365.exit; exit 1; }
+  done; echo 0 > /data/logs/events-1365.exit'
+# 2. 收下市與轉板股的列（#1277，0 個請求）：新查的日子沒有 manifest，不必 --reapply
+docker run -d --name research-1365-reread --network none "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
+  sh -c 'python -B -m worker.cli events reread --start-date 2012-05-01 --end-date "'"$END"'" --fallback-raw-dir /prod/raw > /data/logs/events-reread-1365.json 2> /data/logs/events-reread-1365.err; echo $? > /data/logs/events-reread-1365.exit'
+# 3. 董事會決議（新的查詢日沒有 manifest，不必 --reapply；406 的日子在這裡是空清單、success）
+docker run -d --name research-1365-decisions --network none "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
+  sh -c 'python -B -m worker.cli decisions backfill --start 2012-05-01 --end "'"$END"'" --fallback-raw-dir /prod/raw > /data/logs/decisions-1365.json 2> /data/logs/decisions-1365.err; echo $? > /data/logs/decisions-1365.exit'
+# 4. 經理人異動（整張表一個版本，不加 --start／--end；表裡只有 v2，--reapply 不改舊列，加不加結果相同）
+docker run -d --name research-1365-management --network none "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli management-changes backfill --reapply > /data/logs/management-changes-1365.json 2> /data/logs/management-changes-1365.err; echo $? > /data/logs/management-changes-1365.exit'
+```
+
+- **預期**：第 1 步 1,318 個請求左右（`END` 晚於 2026-12-07 時多出那幾天），每批 `aborted` 是 null；補的日子是 `verified`、`empty`，或列在 `no_data_dates` 的 406 `partial`。每批 `no_data_counts.weekend` 占該批查詢日的比例明顯高於 2004～2012 的約 11%（95／861）時，停下來查來源（MOPS 若對所有請求都回 406，平日防呆在 28 個平日裡幾乎不會觸發）。第 2～4 步 0 個請求，`events`、`corporate_decisions`、`management_changes` 只增不減（`management_changes` 的 `removed` 0）。
+- **讀回**（[AC-4](https://github.com/YiCheng0608/stock-lab/issues/1365)）：請求數與耗時；補的日子的狀態，406 的另列天數與星期幾，平日還是 406 的交易日單獨列；新增的 `events` 依年；`corporate_decisions`、`management_changes` 依年新增的列數與其中週末日公告的則數。實數補在這節。
 
 ### 公開收購的主旨（#1295）
 
@@ -1180,7 +1225,7 @@ docker run -d --name research-1273-decisions --network none \
 **已知缺口**：
 
 - **2026-11-14 以後沒有 `raw_payloads` 列**：研究 DB 的 raw 索引只到 2026-11-13，正式 volume 之後的檔讀不到（`--fallback-raw-dir` 只補「有列、缺檔」）。研究 DB 有了那段的列之後，以同一個命令補跑那段（`--start 2026-11-14 --end <最後一天>`；新的查詢日沒有 manifest，不必加 `--reapply`），晚上的公告由較早的查詢日接手，不會重複（[#1273 決定](https://github.com/YiCheng0608/stock-lab/issues/1273#issuecomment-7431132150)）。
-- **週末的公告**：2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 raw 裡（2013 年以後每年約 1～16 則）；週日 17:30 以後的在週一的清單。
+- **週末的公告**：2012 年 5 月起只在交易日查，週六與週日白天的公告原本不在 raw 裡（2013 年以後每年約 1～16 則；週日 17:30 以後的在週一的清單）。由 #1365 補 raw 與 `events` 後，以上面的命令補跑（新的查詢日沒有 manifest，不必加 `--reapply`），見[週末與 2026-11-14 以後的重大訊息](#週末與-2026-11-14-以後的重大訊息1365)。
 - **一年多次配息的配對**：表只有公告，沒有股利所屬期間與每股金額。季配息的決議和除權息列要一對一配對時，「上一次除權息之後最近一次決議」會錯開一期，見 [DATA_SOURCES](../DATA_SOURCES.md#股利與減資的董事會決議) 的限制。
 - **公司名稱與市場別是查詢當下的**：表不存名稱；`market_kind_at_query` 不能當作公告當時的市場。
 
@@ -1344,7 +1389,7 @@ docker run -d --name research-1355-management --network none "${R[@]}" "$IMG" \
   - 938873「發言人及代發言人變動」：「代發言人」被當成代理＋發言人（`ACTING`），沒有記代理發言人。
 - **職稱值**：v2 沒有 `財會主管`；v1 的 381 列重寫後各變成財務主管、會計主管兩列（[決定 7483459062](https://github.com/YiCheng0608/stock-lab/issues/1355#issuecomment-7483459062)）。
 - **只認列出的職稱與字詞**：副總經理、副執行長、公司治理主管、資訊安全長、財務長等不在清單的職稱不收（財務長常兼財務主管，但主旨只寫財務長的不收）；代理、暫代某職稱不算該職稱；主旨只寫「人事異動」而沒寫職稱的不收。
-- **週末的公告**：和[股利與減資的董事會決議](#股利與減資的董事會決議1273)同一個缺口（2012 年 4 月起只查週一到週五，週六與週日白天的公告不在 `events` 裡）。
+- **週末的公告**：和[股利與減資的董事會決議](#股利與減資的董事會決議1273)同一個缺口（2012 年 5 月起只在交易日查，週六與週日白天的公告原本不在 `events` 裡）。由 #1365 補 `events` 後重跑，見[週末與 2026-11-14 以後的重大訊息](#週末與-2026-11-14-以後的重大訊息1365)。
 
 ## 借券成交明細與費率（#1328）
 
