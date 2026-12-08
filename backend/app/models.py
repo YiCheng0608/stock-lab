@@ -1210,6 +1210,61 @@ class LargeTraderPosition(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class MarginRatioAdjustment(Base):
+    """One adjustment of a security's margin ratio (Issue #1374).
+
+    ``source`` ``twse_bfib9u``: one 編號 of TWSE ``BFIB9U`` (調整融資融券成數股票資訊),
+    a listing of the stock's state when an adjustment started or ended: every
+    reason row (原因, 起日, 恢復日, its two values) kept in ``detail_json``,
+    ``start_date``/``resume_date`` the latest 起日/恢復日 among them,
+    ``financing_cut``/``short_margin_raise`` its 累計 row (降低融資比率,
+    提高融券保證金成數, 成; NULL when blank), ``reasons_json`` the reasons with an
+    起日.  One 編號 answered by several quarters is one row (``entry_key``, a hash
+    of the code and every row, not the 編號, which only counts one answer).
+
+    ``source`` ``tpex_margin_note``: one run of the same adjustment in the TPEx
+    margin balance report's 備註 (``margin_lists.members_json``, 0 requests):
+    the note of D tells D+1's state, so ``start_date`` is the list date after
+    the first one showing it and ``resume_date`` the list date after the first
+    one without it (NULL while it lasts or when that list is not stored).
+    ``financing_cut`` is the note's digit (2011-01-14 on), ``short_margin_raise``
+    its second digit (2014-04-18 on); a ``$`` note (2007-06-01..2011-01-13) has
+    both NULL.  A note of no known layout is a run with ``readable`` False and
+    nothing read but the note itself (``detail_json``).
+
+    ``instrument_id`` is NULL when no instrument of the exchange has the code.
+    The production database has the empty table; only the research one is
+    written (``worker.margin_ratio``).
+    """
+
+    __tablename__ = "margin_ratio_adjustments"
+    __table_args__ = (
+        UniqueConstraint("source", "entry_key", name="uq_margin_ratio_adjustment"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(10))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(20), index=True)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    resume_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    financing_cut: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    short_margin_raise: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reasons_json: Mapped[list[str]] = mapped_column(JSON, default=list)
+    readable: Mapped[bool] = mapped_column(Boolean, default=True)
+    entry_key: Mapped[str] = mapped_column(String(80))
+    detail_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int | None] = mapped_column(
+        ForeignKey("raw_payloads.id"), nullable=True, index=True
+    )
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class InsiderTransferDeclaration(Base):
     """One insider's declaration before transferring shares (Issue #1133).
 

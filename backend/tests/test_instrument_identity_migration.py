@@ -65,6 +65,7 @@ CHILDREN = [
     "option_daily_summary",
     "taifex_contracts",
     "large_trader_positions",
+    "margin_ratio_adjustments",
 ]
 HEAD = REVISIONS[-1]
 DDL = """CREATE TABLE instruments (
@@ -326,6 +327,7 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "option_daily_summary",
                     "taifex_contracts",
                     "large_trader_positions",
+                    "margin_ratio_adjustments",
                 }:
                     # instrument_id may be NULL; a row of the instrument moves with it.
                     values.update(instrument_id=7, raw_payload_id=11)

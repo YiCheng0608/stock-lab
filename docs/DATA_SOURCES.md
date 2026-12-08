@@ -110,8 +110,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 上櫃日行情 | `dailyQuotes` | 2007-04-23 | `stat ok` 但「上櫃家數: 0家」的空表（2006-12-29、2007-01-02） | 不請求，也不記成休市（空表在這天以前不是 no-data 證據）；`feed_sources.TPEx.not_published.quotes`。2007-04-23～2011-11-11 的舊版面在沒有一般交易時，開、收、高、低四個價格欄填 `0.00`，不是 `---`；這種列算[官方無成交日](#官方無成交日)，不是收盤價 0 的日線（#819） |
 | 上櫃三大法人 | `insti/dailyTrade` | 2014-12-01 | 空表（2014-11-28、07-01，2010～2014 各年 1 月） | 不請求，籌碼列只有融資組；`feed_sources.TPEx.not_published.institutional`。起始時的版面是 16 欄（外資及陸資淨買、投信淨買、自營淨買、三大法人買賣超，沒有外資自營商欄），而且 2014～2015 的回應第一張表是空的、明細在第二張「三大法人買賣明細資訊」；parser 依欄名認這個版面（`TPEX_INSTITUTIONAL_LEGACY_FIELDS`），欄名不同就不讀 |
 | 上櫃融資融券 | `margin/balance` | 不晚於 2007-01-02 | — | 照常請求 |
-| 上市調整成數（融資成數） | `BFIB9U` | 2011 年起有起訖日（頁面寫「自民國103年4月18日起開始提供」；2011 年 366 筆中 353 筆有日期，最早起日 2010-12-23） | 2009、2010 年 `stat OK`，列只有代號與原因、日期與成數全空白；2005 年整年回 HTTP 504 | 已選定、回補單待開，只回補研究 DB，一季 1 個請求（[融資成數](#融資成數)） |
-| 上櫃調整成數（融資表備註） | 已存的 `margin/balance` raw（研究 DB `margin_lists.members_json`） | 2007-06-01 起有調整註記（`$`，不知幾成）；2011-01-14 起有融資降幾成；2014-04-18 起融資、融券兩位數 | 2007-04-23～05-31 備註全是 `0` | 已選定、回補單待開，0 個請求；OpenAPI 與網站 `margin/adjust` 忽略日期，不能回溯（[融資成數](#融資成數)） |
+| 上市調整成數（融資成數） | `BFIB9U` | 2011 年起有起訖日（頁面寫「自民國103年4月18日起開始提供」；2011 年 366 筆中 353 筆有日期，最早起日 2010-12-23） | 2009、2010 年 `stat OK`，列只有代號與原因、日期與成數全空白；2005 年整年回 HTTP 504 | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=twse_bfib9u`），一季 1 個請求；實數待統籌實跑後補（[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
+| 上櫃調整成數（融資表備註） | 已存的 `margin/balance` raw（研究 DB `margin_lists.members_json`） | 2007-06-01 起有調整註記（`$`，不知幾成）；2011-01-14 起有融資降幾成；2014-04-18 起融資、融券兩位數 | 2007-04-23～05-31 備註全是 `0` | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=tpex_margin_note`），0 個請求；實數待統籌實跑後補；OpenAPI 與網站 `margin/adjust` 忽略日期，不能回溯（[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
 | 證商／證金營業處所借券餘額 | `TWT72U`（`selectType=NLB`） | 2008-05-02（22 檔；頁面寫的 2004-11-22 是證交所借券系統） | 「很抱歉，沒有符合條件的資料!」（2008-04-01、2008-01-02、2006-01-03、2004-11-22） | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 上櫃除權息 | `exDailyQ` | 2007-12（2004-02～04、2006-04、2007-04、07、10、11 實測都是空表，#821） | 空表 | 照常逐月請求；空月份不寫。上櫃日線 2007-04-23～2007-11-30 因此沒有除權息事件（研究 DB 的限制） |
 | 上櫃減資停止買賣 | `revivt` | 2013 年 | 2012 年整年空表 | `trading-halts` 的起日夾到 2013-01-01 |
@@ -316,11 +316,11 @@ TPEx 的日行情、法人、融資三份核心資料，當日 collect 先讀開
 
 ### 融資成數
 
-各股的融資比率（成數）＝基準成數 − 主管機關對該股調降的成數。[#1369](https://github.com/YiCheng0608/stock-lab/issues/1369) 評估後**已選定、回補單待開**：上市讀 TWSE `BFIB9U`，上櫃讀研究 DB 已存的融資表備註，**只回補進研究 DB**，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓 `BFIB9U`（[決定 7505776146](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505776146)第 1～3 項）。TWSE、TPEx 都是現有來源。實測見 [#1369 回報](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)第 1 節，最早可得見[各來源最早可得](#各來源最早可得)。
+各股的融資比率（成數）＝基準成數 − 主管機關對該股調降的成數。[#1369](https://github.com/YiCheng0608/stock-lab/issues/1369) 評估後選定、[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374) **已回補進研究 DB** 的 `margin_ratio_adjustments`（命令、表、一列的定義與去重見 [RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)）：上市讀 TWSE `BFIB9U`，上櫃讀研究 DB 已存的融資表備註，**只回補進研究 DB**，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓 `BFIB9U`（[決定 7505776146](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505776146)第 1～3 項）。TWSE、TPEx 都是現有來源。實測見 [#1369 回報](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)第 1 節，最早可得見[各來源最早可得](#各來源最早可得)。
 
 | 資料 | 端點 | 一次涵蓋 | 欄位 |
 | --- | --- | --- | --- |
-| 上市調整成數 | `GET https://www.twse.com.tw/rwd/zh/marginTrading/BFIB9U?startDate=YYYYMMDD&endDate=YYYYMMDD&sortType=ALL&stockNo=&selectType=全部&response=json`（網站「調整成數」`/zh/trading/margin/bfib9u.html`） | 查詢期間內**有效過**的全部調整（起日早到 2002 年、仍有效的長期調整也列出）。2016 年整年一次可行（3,391 列、252 KB、13.8 秒），2005 年整年回 HTTP 504，回補用一季一個請求 | 編號（一次調整一個）、證券代號、名稱、調整成數原因（股價波動過度劇烈、成交量過度異常、股權過度集中、監視第二次處置、TDR兌回異常、監視業務督導會報決議，一個原因一列）、調整成數起日、恢復日（民國 `YYY.MM.DD`）、降低融資比率、提高融券保證金成數（成），每個編號最後一列是「累計：」 |
+| 上市調整成數 | `GET https://www.twse.com.tw/rwd/zh/marginTrading/BFIB9U?startDate=YYYYMMDD&endDate=YYYYMMDD&sortType=ALL&stockNo=&selectType=全部&response=json`（網站「調整成數」`/zh/trading/margin/bfib9u.html`） | 查詢期間內**有效過**的全部調整（起日早到 2002 年、仍有效的長期調整也列出）。2016 年整年一次可行（3,391 列、252 KB、13.8 秒），2005 年整年回 HTTP 504，回補用一季一個請求 | 編號（那份回應的序號；一個編號是某個原因開始或恢復時那檔的狀態，調整、恢復各一個編號，#1374）、證券代號、名稱、調整成數原因（股價波動過度劇烈、成交量過度異常、股權過度集中、監視第二次處置、TDR兌回異常、監視業務督導會報決議，一個原因一列）、調整成數起日、恢復日（民國 `YYY.MM.DD`）、降低融資比率、提高融券保證金成數（成），每個編號最後一列是「累計：」 |
 | 上櫃調整成數 | 0 個請求：融資表 `margin/balance` 的「備註」欄，研究 DB [`margin_lists`](#融資標的清單) 的 `members_json` 已逐日存（代號→註記） | 一天一檔一個註記 | 備註依序：數字＝合計降低融資比率、提高融券保證金成數（成）；`O` 停止融資、`X` 停止融券、`@` 融資分配、`%` 融券分配、`!` 停止買賣、`*` 融券餘額占融資餘額六成以上；`A` 股價波動過度劇烈、`B` 股權過度集中、`C` 成交量過度異常、`D` 監視第二次處置（說明在櫃買網站融資融券餘額頁） |
 
 - **上市的最早可得**：頁面寫「本資訊自民國103年4月18日起開始提供」，實測 **2011 年起有起訖日**（2011 年 366 筆中 353 筆有日期，最早起日 2010-12-23）；2009、2010 年的回應只有代號與原因，日期與成數全空白。上市 2010 年以前的調整查無來源（[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)）。
