@@ -2324,6 +2324,24 @@ def test_the_x_x_lines_beside_the_line_are_not_read():
     )
 
 
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_a_member_filing_both_payable_names_keeps_accounts_payable(inline):
+    """None of the five quarters read has one (#1381); if one did, the first name of
+    ``FIELDS`` is kept, whatever the order of the facts."""
+
+    facts = [
+        ("ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers", "I", "4321000"),
+        ("tifrs-bsci-ci:AccountsPayable", "I", "5678000"),
+    ]
+    if inline:
+        data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+    else:
+        data = statement_xml(facts)
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.thousands("accounts_payable") == 5678.0
+    assert statement.elements["accounts_payable"][0] == "AccountsPayable"
+
+
 def test_net_notes_receivable_come_before_the_gross_line():
     """A general company with an allowance files both; a securities firm and 其他
     file only NotesReceivable."""
