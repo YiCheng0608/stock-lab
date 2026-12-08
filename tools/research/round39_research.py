@@ -199,7 +199,8 @@ LISTED_RULES = {
     "years": (
         "by E's year, the cure events whose E is in (sessions[first - 241], "
         "sessions[last - 1]] (they enter a window of the segment): all, E in "
-        "the population on E, instruments.status delisted, m June and the "
+        "the population on E, instruments.status delisted, transferred (the "
+        "event stays the old id's), m June and the "
         "other months, m - 1's symbol in IRB210 of m - 1 (any market), m - 1's "
         "shares_issued × 10 in [0.85 × tier, tier) of a tier, a director "
         "shortfall row of the symbol in m + 1 .. m + 12 (any market, rows read); "
@@ -298,7 +299,9 @@ DEGENERATE = {
     "窗口是 (第 T−240 個全市場交易日, T]，數 `Panel.sessions`，停牌不影響窗口長度；"
     "同一檔窗口內有幾次只用 E 最近的一次，那一次 m−1 月的 `shares_issued` 是 NULL 或 ≤ 0 就不合格，不改用較早的一次；"
     "T 日看得到的最新一期（兩市各取 `data_as_of` < T 的最新一期有列的月份，不是 `success` 時往前取最近一期 `success` 的）"
-    "有同一個代號 `director_shortfall` > 0 的列時不合格；T 日不在母體內的不合格；"
+    "有同一個代號 `director_shortfall` > 0 的列時不合格；T 日不在母體內的不合格"
+    "（事件之後轉板（`instruments.status` 是 `transferred`）的，事件仍屬轉板前的舊 `instrument_id`，"
+    "轉板之後舊 id 沒有日線、不在母體，窗口剩下的日子不合格，轉板後的新 id 不承接）；"
     '`fix_size` 同分以 `sha256("<T>:<instrument_id>")`；合格超過 10 檔取前 10 名，不足 10 檔的部分留現金，'
     "沒有合格的日子那份子帳戶留現金；名單裡買不到的那一份留現金，不遞補",
 }
@@ -307,7 +310,8 @@ OVERLAP_NOTE = {
     "AZ1_survivor": "- 存活者偏差（AZ1）：小。名單依當月寫，含之後下市的公司"
     "（IRB100 出現過的標的 `delisted` 143 個、`transferred` 25 個）；依年的下市件數見 `AZ1/summary.md` 的「依年的補足事件」",
     "years": "依事件日 E 的年列補足事件（只數 E 落在該段第一個訊號日的窗口起點到最後一個訊號日之間的）："
-    "全部、E 日在母體內的、之後下市（`instruments.status` 是 `delisted`）的、m 是 6 月與其他月的、"
+    "全部、E 日在母體內的、之後下市（`instruments.status` 是 `delisted`）的、"
+    "之後轉板（`transferred`，事件仍屬舊 id）的、m 是 6 月與其他月的、"
     "m−1 月的代號在 IRB210（`siis_irb210`，m−1 月，不分市場）的、"
     "m−1 月資本額（`shares_issued` × 10）在分級門檻（3 億、10 億、20 億、40 億、100 億、500 億、1,000 億）下方 15% 內"
     "（門檻 × 0.85 ≤ 資本額 < 門檻）的、m+1～m+12 月同一個代號又有 `director_shortfall` > 0 的列（不分市場，只數讀到的列）的件數，"
@@ -989,8 +993,9 @@ def plan_az1(
         year["irb210"] += event.symbol in ctx.irb210.get(before, ())
         year["near_tier"] += near_tier(event.issued)
         year["relapse_12m"] += relapses_within(shorts, event)
-        if ctx.statuses.get(event.instrument_id) == TRANSFERRED_STATUS:
-            out.flagged["transferred"] += 1
+        moved_id = ctx.statuses.get(event.instrument_id) == TRANSFERRED_STATUS
+        year["transferred"] += moved_id
+        out.flagged["transferred"] += moved_id
         found = al2_day_of.get(event.month)
         item = panel.series.get(event.instrument_id)
         if found is None:
@@ -1301,10 +1306,10 @@ def _watch_line(min_t: float) -> str:
 def year_lines(years: dict[str, Any]) -> list[str]:
     """第 7 點: the cure events by E's year."""
 
-    head = ["年", "補足事件", "E 日在母體內", "之後下市", "m 是 6 月", "其他月",
+    head = ["年", "補足事件", "E 日在母體內", "之後下市", "之後轉板", "m 是 6 月", "其他月",
             "m−1 月在 IRB210", "資本額在門檻下方 15% 內", "12 個月內又回到名單",
             "`instrument_id` 留空（不是事件）"]  # fmt: skip
-    keys = ("events", "members", "delisted", "june", "other", "irb210",
+    keys = ("events", "members", "delisted", "transferred", "june", "other", "irb210",
             "near_tier", "relapse_12m", "null")  # fmt: skip
     lines = [
         "| " + " | ".join(head) + " |",

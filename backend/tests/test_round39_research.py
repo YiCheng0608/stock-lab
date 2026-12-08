@@ -806,7 +806,7 @@ def test_the_cure_events_by_year(monkeypatch):
                    statuses={2: "delisted", 3: "transferred"},
                    irb210={may: {"S1"}})  # fmt: skip
     assert planned.years == {
-        "2009": {"events": 3, "members": 2, "delisted": 1, "june": 2, "other": 1,
+        "2009": {"events": 3, "members": 2, "delisted": 1, "transferred": 1, "june": 2, "other": 1,
                  "irb210": 1, "near_tier": 1, "relapse_12m": 1},
     }  # fmt: skip
     assert planned.flagged["transferred"] == 1
