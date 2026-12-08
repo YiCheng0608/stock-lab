@@ -176,6 +176,159 @@ def test_irb210_spans_cross_the_year():
     assert ib.irb210_period(date(2009, 1, 1), 3) == "97/11-98/01"
 
 
+# --- the official files' broken layouts (#1364) ----------------------------------
+
+# 1101's row without its </TR>, the next <tr> right after it (the listed board's
+# 2007-04, 2008-04, 2018-05 and the OTC 2025-04).
+UNCLOSED = edited(
+    IRB100_9208,
+    "<TD>O.K</TD>\n</TR>\n<tr style='color:red;'>",
+    "<TD>O.K</TD>\n<tr style='color:red;'>",
+)
+# The data table without its </TABLE>, the notes' table right after the last
+# company (the OTC 2007-06): its <TH> rows are read into the data table.
+NOTES = (
+    "<TR><TH align=left>註：１．本表係依各公司網路申報資料彙總編製,僅供參考.</TH></TR>"
+    "<TR><TH align=left>　　２．本表未包含獨立董事、監察人實際持有股數資料.</TH></TR>"
+)
+UNENDED = edited(
+    IRB100_9208,
+    "</TABLE>\n<TABLE BORDER=0>\n"
+    "<TR><TD>註：１．本表係依各公司網路申報資料彙總編製,僅供參考.</TD></TR>",
+    f"<TABLE BORDER=0>{NOTES}",
+)
+# Word's smart tag around 資料日期's day (the OTC 2013-06 of both reports).
+IRB100_TAGGED = edited(
+    IRB100_9208,
+    "資 料 日 期 :92/09/26",
+    '資 料 日 期<span lang=EN-US> :<st1:chsdate Year="92" Month="9"\n'
+    'Day="26" IsLunarDate="False" IsROCDate="False" w:st="on">92/09/26'
+    "</st1:chsdate><o:p></o:p></span>",
+)
+IRB210_TAGGED = edited(
+    IRB210_10506,
+    "資料日期 :105/07/21",
+    '資料日期<span lang=EN-US> :<st1:chsdate IsROCDate="False"\n'
+    'IsLunarDate="False" Day="21" Month="7" Year="105" w:st="on">105/07/21'
+    "</st1:chsdate><span style='mso-spacerun:yes'>&nbsp; </span></span>",
+)
+
+
+def test_irb100_a_row_without_its_end_ends_where_the_next_row_starts():
+    whole = ib.parse_irb100(IRB100_9208, AUG_2003)
+    assert whole["unclosed_rows"] == 0
+    parsed = ib.parse_irb100(UNCLOSED, AUG_2003)
+    assert parsed["rows"] == whole["rows"]
+    assert parsed["rows"]["1101"]["notified"] == "O.K"
+    assert parsed["rows"]["2384"]["director_shortfall"] == 12_800_000
+    assert parsed["unclosed_rows"] == 1
+    # A bare <tr> right before a company's is no row (the listed board's 2013-05).
+    bare = edited(IRB100_9208, "<tr><TD nowrap>2475", "<tr>\n<tr><TD nowrap>2475")
+    parsed = ib.parse_irb100(bare, AUG_2003)
+    assert parsed["rows"] == whole["rows"]
+    assert parsed["unclosed_rows"] == 1
+
+
+def test_irb100_reads_the_notes_after_the_last_company_as_no_rows():
+    parsed = ib.parse_irb100(UNENDED, AUG_2003)
+    assert parsed["rows"] == ib.parse_irb100(IRB100_9208, AUG_2003)["rows"]
+    assert (parsed["note_rows"], parsed["unclosed_rows"]) == (2, 0)
+    assert ib.parse_irb100(IRB100_9208, AUG_2003)["note_rows"] == 0
+
+
+def test_irb100_and_irb210_read_a_data_day_in_words_smart_tag():
+    parsed = ib.parse_irb100(IRB100_TAGGED, AUG_2003)
+    assert parsed["data_as_of"] == date(2003, 9, 26)
+    assert parsed["tagged_data_day"] is True
+    assert parsed["rows"] == ib.parse_irb100(IRB100_9208, AUG_2003)["rows"]
+    parsed = ib.parse_irb210(IRB210_TAGGED, JUNE_2016)
+    assert parsed["data_as_of"] == date(2016, 7, 21)
+    assert parsed["tagged_data_day"] is True
+    assert parsed["rows"] == ib.parse_irb210(IRB210_10506, JUNE_2016)["rows"]
+    assert ib.parse_irb210(IRB210_10506, JUNE_2016)["tagged_data_day"] is False
+
+
+@pytest.mark.parametrize(
+    "feed, content, month, error",
+    [
+        # Two companies in one <tr> with no <tr> between them: a row of 26.
+        (
+            "irb100",
+            edited(
+                IRB100_9208,
+                "<TD>O.K</TD>\n</TR>\n<tr style='color:red;'>",
+                "<TD>O.K</TD>\n",
+            ),
+            AUG_2003,
+            "a row of 26 cells",
+        ),
+        # An empty row closed by its </tr> is still a row of none.
+        (
+            "irb100",
+            edited(
+                IRB100_9208, "<tr><TD nowrap>2475", "<tr></tr>\n<tr><TD nowrap>2475"
+            ),
+            AUG_2003,
+            "a row of 0 cells",
+        ),
+        # The notes' rows among the companies are no notes under the table.
+        (
+            "irb100",
+            edited(IRB100_9208, "<tr><TD nowrap>2475", f"{NOTES}\n<tr><TD nowrap>2475"),
+            AUG_2003,
+            "a row of 0 cells",
+        ),
+        # <TH> rows after the last company not starting with 註 are not notes.
+        (
+            "irb100",
+            edited(UNENDED, "註：１．", "合計："),
+            AUG_2003,
+            "a row of 0 cells",
+        ),
+        # A company after the notes: they are not under the table.
+        (
+            "irb100",
+            edited(
+                UNENDED,
+                NOTES,
+                NOTES + "<tr><TD nowrap>9999測試</TD>" + "<TD>1</TD>" * 12 + "</tr>",
+            ),
+            AUG_2003,
+            "a row of 0 cells",
+        ),
+        # 資料日期 in a smart tag is still to be after the month.
+        (
+            "irb100",
+            edited(IRB100_TAGGED, "92/09/26</st1", "92/08/29</st1"),
+            AUG_2003,
+            "is not after 2003-08",
+        ),
+        (
+            "irb210",
+            edited(IRB210_TAGGED, "105/07/21</st1", "105/06/30</st1"),
+            JUNE_2016,
+            "is not after 2016-06",
+        ),
+        # A smart tag around something else than a date is still no 資料日期.
+        (
+            "irb210",
+            edited(IRB210_TAGGED, "105/07/21</st1", "105年7月21日</st1"),
+            JUNE_2016,
+            "no 資料日期",
+        ),
+    ],
+)
+def test_a_broken_layout_beyond_the_three_fails_whole(feed, content, month, error):
+    with pytest.raises(ib.LayoutError, match=error):
+        ib.parse_shortfall(feed, content, month)
+
+
+def test_the_irb110_feeds_do_not_read_words_smart_tag():
+    # The smart tags are read through for IRB100 and IRB210 only (#1364).
+    with pytest.raises(ib.LayoutError, match="no 資料日期"):
+        ib._siis_text("irb100", IRB100_TAGGED, AUG_2003)
+
+
 @pytest.mark.parametrize(
     "feed, content, month, error",
     [
@@ -549,6 +702,67 @@ def test_a_file_off_the_layout_fails_and_writes_nothing(factory):
     # A failed month is asked again.
     again = run(factory, fetch, JUNE_2016, JUNE_2016, feeds=["irb210"], markets=["sii"])
     assert again["requests"] == 1
+
+
+def test_the_broken_layouts_failed_before_are_reapplied_with_their_counts(
+    factory, monkeypatch
+):
+    # The three of #1364 as the reader before it took them: failed, raw kept.
+    fetch = Fetcher(
+        {
+            url("irb100", "sii", AUG_2003): UNCLOSED,
+            url("irb100", "otc", AUG_2003): UNENDED,
+            url("irb210", "sii", JUNE_2016): IRB210_TAGGED,
+        }
+    )
+    reader = ib.parse_shortfall
+
+    def before_1364(feed, content, month):
+        raise ib.LayoutError("a row of 26 cells")
+
+    monkeypatch.setattr(ib, "parse_shortfall", before_1364)
+    first = run(
+        factory, fetch, AUG_2003, JUNE_2016, feeds=FEEDS, markets=["sii", "otc"]
+    )
+    assert first["status"] == "partial"
+    assert sum(first["feeds"][feed]["failed"] for feed in FEEDS) == 3
+    monkeypatch.setattr(ib, "parse_shortfall", reader)
+    asked = len(fetch.calls)
+    result = run(
+        factory,
+        Fetcher({}),
+        AUG_2003,
+        JUNE_2016,
+        feeds=FEEDS,
+        markets=["sii", "otc"],
+        reapply=True,
+    )
+    assert result["status"] == "success" and result["requests"] == 0
+    assert len(fetch.calls) == asked
+    irb100, irb210 = result["feeds"]["irb100"], result["feeds"]["irb210"]
+    assert (irb100["success"], irb100["inserted"]) == (2, 6)
+    assert (irb100["unclosed_rows"], irb100["note_rows"]) == (1, 2)
+    assert (irb210["success"], irb210["inserted"], irb210["tagged_data_day"]) == (
+        1,
+        4,
+        1,
+    )
+    with factory() as db:
+        manifest = unit(db, "irb100", "otc", AUG_2003)
+        assert manifest.status == "success" and manifest.records == 3
+        assert manifest.metadata_json["note_rows"] == 2
+        assert unit(db, "irb100", "sii", AUG_2003).metadata_json["unclosed_rows"] == 1
+        assert unit(db, "irb210", "sii", JUNE_2016).metadata_json["tagged_data_day"]
+    again = run(
+        factory,
+        Fetcher({}),
+        AUG_2003,
+        JUNE_2016,
+        feeds=FEEDS,
+        markets=["sii", "otc"],
+        reapply=True,
+    )
+    assert again["changed"] == 0 and again["requests"] == 0
 
 
 def test_a_six_digit_code_of_a_digit_name_is_read_as_its_first_four(factory):
