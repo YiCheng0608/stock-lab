@@ -543,6 +543,35 @@ def test_the_2026_option_month_reads_past_its_contract_expiry_column():
     assert parsed.members == [{"name": "csv", "columns": 21, "rows": 3}]
 
 
+def test_friday_weekly_options_sum_like_the_wednesday_ones():
+    # From 2025 the Friday weeklies are YYYYMMFn, beside YYYYMMWn.
+    day = date(2025, 7, 7)
+    rows = [
+        opt(day, "TXO", "202507", "買權", vol="10", oi="100"),
+        opt(day, "TXO", "202507W2", "買權", vol="20", oi="200"),
+        opt(day, "TXO", "202507F2", "買權", vol="30", oi="300"),
+        opt(day, "TXO", "202507F2", "賣權", vol="4", oi="40"),
+    ]
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    parsed = td.parse_options(zipped({"o.csv": csv_bytes(OPT_FIELDS, rows)}), year)
+    assert parsed.rows == {
+        (day, "TXO"): {
+            "call_volume": 60,
+            "put_volume": 4,
+            "call_open_interest": 600,
+            "put_open_interest": 40,
+        }
+    }
+
+
+@pytest.mark.parametrize("month", ["202507X2", "202507F", "202507FF", "2025F2"])
+def test_another_weekly_letter_still_fails(month):
+    rows = [opt(date(2025, 7, 7), "TXO", month, "買權")]
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    with pytest.raises(td.LayoutError, match="到期月份"):
+        td.parse_options(zipped({"o.csv": csv_bytes(OPT_FIELDS, rows)}), year)
+
+
 @pytest.mark.parametrize(
     ("header", "row", "error"),
     [
