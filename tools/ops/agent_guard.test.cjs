@@ -115,6 +115,97 @@ describe('Bash rules', () => {
   });
 });
 
+// #1388: the shell runs `...` in the body of an unquoted heredoc, so the text loses those spans.
+describe('unquoted heredoc with a backtick', () => {
+  test('the forms of #1355 and #1387 are blocked (#1388)', () => {
+    // #1355 7484002732: a 決定： comment written with <<EOF to fill in ${T}.
+    const decision =
+      'T=$(TZ=Asia/Taipei date "+%Y-%m-%d %H:%M")\n' +
+      'cat > /tmp/c.md <<EOF\n決定：照建議做\n\n- 欄位改名為 `name`（${T}）\nEOF\n' +
+      'gh issue comment 1355 --body-file /tmp/c.md';
+    // #1387 7511405697: a <<EOF body with several code spans, one of them a path.
+    const report =
+      'T=$(date +%H:%M)\ncat > /Users/me/t1387/c.md <<EOF\n回報：${T} 審查\n\n' +
+      '- `fund_events` 與 `fund_holdings` 依 `docs/DATA_SOURCES.md` 的來源\nEOF';
+    for (const command of [decision, report]) {
+      const reason = commandDenial(command);
+      assert.match(reason, /不加引號的 heredoc/, command);
+      assert.match(reason, /<<'EOF'/, command);
+      assert.match(reason, /#1388/, command);
+    }
+    assert.match(commandDenial(report), /<<EOF（本文「- `fund_events`/);
+  });
+
+  test('<<-, several heredocs, $( ... ), sh -c and backticks in a comment or quotes of the body are blocked (#1388)', () => {
+    for (const command of [
+      'cat <<-EOF\n\tsee `x`\n\tEOF',
+      "cat > a <<'A' > b <<B\nfine `a`\nA\nbad `b`\nB",
+      "cat > a <<'A'\nfine\nA\ncat > b <<B\nbad `b`\nB",
+      'gh issue comment 1 --body "$(cat <<EOF\nuse `name`\nEOF\n)"',
+      "sh -c 'cat <<EOF\nuse `name`\nEOF'",
+      'bash -c "cat <<EOF > f\n`date`\nEOF"',
+      'cat <<EOF\n# a comment with `x`\nEOF',
+      'cat <<EOF\n"a string with `x`"\nEOF',
+      "cat <<EOF\n'single quotes do not stop `x` either'\nEOF",
+      'cat <<END_1 >f\n`x`\nEND_1',
+      'cat <<EOF\nno end line, `x`',
+      'cat <<EOF\r\nwindows line `x`\r\nEOF\r\n',
+      'cat <<EOF\n\\\\`x`\nEOF',
+    ]) {
+      assert.match(commandDenial(command) || '', /不加引號的 heredoc/, command);
+    }
+  });
+
+  test('quoted heredocs, unquoted ones without a backtick and here-strings pass (#1388)', () => {
+    for (const command of [
+      "cat > c.md <<'EOF'\n- `name` and $(not run)\nEOF\ngh issue comment 1 --body-file c.md",
+      'cat > c.md <<"EOF"\n- `name`\nEOF',
+      'cat > c.md <<\\EOF\n- `name`\nEOF',
+      "cat > c.md <<E'OF'\n- `name`\nEOF",
+      "cat <<-'EOF'\n\t`name`\n\tEOF",
+      'T=$(date)\ncat > c.md <<EOF\n回報：${T} $(git rev-parse HEAD) $USER\nEOF',
+      'cat <<EOF\nan escaped \\`name\\` stays literal\nEOF',
+      'grep -c x <<< "`date` is the shell\'s, not a heredoc body"',
+      'cat <<<"plain"\necho done',
+      "cat > doc.md <<'EOF'\nwrite cat <<EOF here\n`x`\nEOF\nEOF",
+      "cat <<'A' <<B\n`a`\nA\nplain $b\nB",
+      'echo $((1 << 3))',
+      'git log --oneline -5',
+      'cat <<EOF\nno backticks\nEOF\necho `date`',
+    ]) {
+      assert.equal(commandDenial(command), null, command);
+    }
+  });
+
+  test('tools/ops scripts the way agents call them pass (#1388)', () => {
+    for (const command of [
+      "cat > /Users/me/t1/c.md <<'EOF'\n回報：開工\n\n- branch：`task/1-x`\nEOF\nbash tools/ops/comment.sh 1 --body-file /Users/me/t1/c.md",
+      'bash tools/ops/patrol.sh',
+      'bash tools/ops/dispatch.sh 1388 heredoc-guard --task-file /Users/me/t1388/task/task.md',
+      "gh pr create --title x --body-file - <<'EOF'\n## 做了什麼\n- `agent_guard.cjs`\nEOF",
+    ]) {
+      assert.equal(commandDenial(command), null, command);
+    }
+  });
+
+  test('PowerShell is not read as bash heredocs; the hook process blocks through Bash and Monitor (#1388)', () => {
+    assert.equal(commandDenial('Write-Output @"\n<<EOF\n`n\n"@', 'powershell'), null);
+    const command = 'cat > /tmp/c.md <<EOF\nuse `name`\nEOF';
+    for (const tool_name of ['Bash', 'Monitor']) {
+      const result = hook({ tool_name, tool_input: { command } });
+      assert.equal(result.code, 2, tool_name);
+      assert.match(result.stderr, /不加引號的 heredoc/, tool_name);
+    }
+    assert.equal(hook(bash("cat > /tmp/c.md <<'EOF'\nuse `name`\nEOF")).code, 0);
+  });
+
+  test('a long command finishes fast (#1388)', () => {
+    const t0 = Date.now();
+    assert.equal(commandDenial('cat <<EOF\n' + 'line of text\n'.repeat(300000) + 'EOF', 'bash', []), null);
+    assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
+  });
+});
+
 describe('path forms', () => {
   test('C:\\, C:/ and /c/ are the same file on Windows', () => {
     for (const form of ['C:\\Users\\me\\repo\\a.md', 'C:/Users/me/repo/a.md', '/c/Users/me/repo/a.md', 'c:\\Users\\me\\repo\\a.md']) {
