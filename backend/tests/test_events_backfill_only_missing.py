@@ -455,3 +455,66 @@ def test_only_missing_stops_after_five_weekdays_in_a_row_answered_406(
         "weekend": weekend,
         "weekday": len(no_data) - weekend,
     }
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"code": 406, "message": "查無相符資料，請稍後再試"},
+        {"code": 4060, "message": "查無相符資料"},
+        {"code": 406, "message": "其他錯誤"},
+    ],
+)
+def test_only_missing_counts_other_406_messages_as_failures(database, answer):
+    start = date(2026, 8, 1)
+    days = [start + timedelta(days=n) for n in range(10)]
+    fetcher = ListFetcher(dict.fromkeys(days, answer))
+    with database() as db:
+        result = mops_events.backfill_events(
+            db,
+            start=start,
+            end=days[-1],
+            fetcher=fetcher,
+            sleep=lambda _s: None,
+            only_missing=True,
+        )
+    assert len(fetcher.bodies) == mops_events.ABORT_AFTER_FAILURES
+    assert "stopped after 5 failed dates" in result["aborted"]
+    assert result["no_data_dates"] == []
+    assert result["no_data_counts"] == {"weekend": 0, "weekday": 0}
+
+
+def test_only_missing_406_does_not_clear_the_row_of_failed_dates(database):
+    """Saturdays fail to connect, Sundays answer 406: the failures still add up."""
+
+    start = date(2026, 6, 6)  # a Saturday
+    weekends = [
+        start + timedelta(days=n)
+        for n in range(91)
+        if (start + timedelta(days=n)).weekday() >= 5
+    ]
+    with database() as db:
+        for day in (start + timedelta(days=n) for n in range(91)):
+            if day.weekday() < 5:
+                mops_events.backfill_events(
+                    db, start=day, end=day, fetcher=ListFetcher(), sleep=lambda _s: None
+                )
+        db.commit()
+        saturdays = {d for d in weekends if d.weekday() == 5}
+        fetcher = ListFetcher(
+            {d: NO_DATA for d in weekends if d.weekday() == 6}, fail=saturdays
+        )
+        result = mops_events.backfill_events(
+            db,
+            start=start,
+            end=start + timedelta(days=90),
+            fetcher=fetcher,
+            sleep=lambda _s: None,
+            only_missing=True,
+        )
+    # Sat fail, Sun 406, … : the fifth Saturday stops the run.
+    queried = _queried(fetcher)
+    assert queried[-1] == sorted(saturdays)[mops_events.ABORT_AFTER_FAILURES - 1]
+    assert len(queried) == 2 * mops_events.ABORT_AFTER_FAILURES - 1
+    assert "stopped after 5 failed dates" in result["aborted"]
+    assert result["no_data_counts"] == {"weekend": 4, "weekday": 0}

@@ -509,18 +509,24 @@ WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # the previous evening; most often a weekend or holiday) with code 406 and this
 # message instead of an empty table.  It stays a ``partial`` date: trading
 # days answered it too while the source misbehaved (2024-08-01～08-06, #1365).
+# The same answer as ``worker.t05st02_raw.EMPTY_CODE``／``EMPTY_MESSAGE``.
+NO_DATA_CODE = 406
 NO_DATA_MESSAGE = "查無相符資料"
 
 
 def no_data_answer(coverage: dict[str, Any]) -> bool:
-    """A ``partial`` date whose failure is MOPS's 406 「查無相符資料」 answer."""
+    """A ``partial`` date whose failure is exactly MOPS's 406 「查無相符資料」.
 
-    reason = str(coverage.get("reason") or "")
-    return (
-        coverage.get("status") == "partial"
-        and "code=406" in reason
-        and NO_DATA_MESSAGE in reason
+    The reason must be the one ``fetch_date`` writes for that answer, character
+    for character: another message with 406 (or another code) is a failure.
+    """
+
+    day = str(coverage.get("query_date") or "")
+    expected = (
+        f"{WARNING_PREFIX}: {day}: MOPS t05st02 {day} returned "
+        f"code={NO_DATA_CODE!r} message={NO_DATA_MESSAGE!r}"
     )
+    return coverage.get("status") == "partial" and coverage.get("reason") == expected
 
 
 def _no_data_counts(days: list[str]) -> dict[str, int]:
@@ -639,7 +645,8 @@ def backfill_events(
     (no date-scoped answer yet); the limit then counts those dates, not the
     calendar range, so a long range with few gaps is one run.  A 406
     「查無相符資料」 answer (``no_data_answer``) is then not a failed date for
-    the abort: the queried dates are mostly weekends, and a re-run would start
+    the abort (it neither adds to nor clears the row of failed dates): the
+    queried dates are mostly weekends, and a re-run would start
     from the same unanswered ones and stop at the same place.  Monday–Friday
     dates answered so ``ABORT_AFTER_FAILURES`` times in a row (weekend dates
     between them do not break the row, an answered date does) still stop the
@@ -737,8 +744,12 @@ def backfill_events(
             no_data = no_data_answer(coverage)
             if no_data:
                 no_data_dates.append(day.isoformat())
-            failed = bool(day_warnings) and not (only_missing and no_data)
-            failures_in_a_row = failures_in_a_row + 1 if failed else 0
+            if not day_warnings:
+                failures_in_a_row = 0
+            elif not (only_missing and no_data):
+                failures_in_a_row += 1
+            # With only_missing a 406 「查無相符資料」 neither counts nor
+            # clears the row of failed dates (decision 7503596218 2).
             if not day_warnings:
                 weekday_no_data_in_a_row = 0
             elif no_data and day.weekday() < 5:

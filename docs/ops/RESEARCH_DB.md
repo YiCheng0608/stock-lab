@@ -264,7 +264,7 @@ docker run -d --name research-1277-events-2 --network none \
 
 - **怎麼判「核實」**：用 `event_coverage_states`，和 collect 的缺日補查同一個判法。`verified`、`empty` 跳過；`partial`（查過但失敗）、`unqueried`（沒有紀錄，或只有快照的 `unsupported`）要查。
 - **406「查無相符資料」**：當天和前一晚都沒公告時，MOPS 回 `code=406 message='查無相符資料'`，不回空表。判法不變，照舊記 `partial`：2024-08-01～08-06 交易日也回過 406，研究 DB 那幾天 0 則事件，是來源異常（[決定 7503596218](https://github.com/YiCheng0608/stock-lab/issues/1365#issuecomment-7503596218)）。`worker.board_decisions` 讀同一份 raw 時把 406 當空清單。
-  - `--only-missing` 時，406 不算進「連續 5 天失敗就停」；但週一到週五連續 5 天回 406（中間的週末不打斷，有回答的日子會打斷）照樣停。
+  - `--only-missing` 時，406 不算進「連續 5 天失敗就停」（不加也不歸零；要訊息完全是「查無相符資料」，406 配其他訊息照舊算失敗）；但週一到週五連續 5 天回 406（中間的週末不打斷，有回答的日子會打斷）照樣停。
   - 這些日子列在輸出與 run metadata 的 `no_data_dates`，`no_data_counts` 分週末、平日計數。它們仍是 `partial`，之後再跑 `--only-missing` 會再查一次（每天 1 個請求）。
   - 2004-02～2012-04 逐日查過的 861 個週末日裡，verified 630、empty 136、partial 95；研究 DB 的 partial 日全是 406。
 - **要查多少**（2026-12-08 唯讀量測，2012-04-01～2026-12-07，0 個請求，[回報 7503547178](https://github.com/YiCheng0608/stock-lab/issues/1365#issuecomment-7503547178)）：5,364 個日曆日，已核實 4,046，要查 1,318 天：週六 639、週日 651、平日 28。
@@ -299,7 +299,7 @@ docker run -d --name research-1365-management --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli management-changes backfill --reapply > /data/logs/management-changes-1365.json 2> /data/logs/management-changes-1365.err; echo $? > /data/logs/management-changes-1365.exit'
 ```
 
-- **預期**：第 1 步 1,318 個請求左右（`END` 晚於 2026-12-07 時多出那幾天），每批 `aborted` 是 null；補的日子是 `verified`、`empty`，或列在 `no_data_dates` 的 406 `partial`。第 2～4 步 0 個請求，`events`、`corporate_decisions`、`management_changes` 只增不減（`management_changes` 的 `removed` 0）。
+- **預期**：第 1 步 1,318 個請求左右（`END` 晚於 2026-12-07 時多出那幾天），每批 `aborted` 是 null；補的日子是 `verified`、`empty`，或列在 `no_data_dates` 的 406 `partial`。每批 `no_data_counts.weekend` 占該批查詢日的比例明顯高於 2004～2012 的約 11%（95／861）時，停下來查來源（MOPS 若對所有請求都回 406，平日防呆在 28 個平日裡幾乎不會觸發）。第 2～4 步 0 個請求，`events`、`corporate_decisions`、`management_changes` 只增不減（`management_changes` 的 `removed` 0）。
 - **讀回**（[AC-4](https://github.com/YiCheng0608/stock-lab/issues/1365)）：請求數與耗時；補的日子的狀態，406 的另列天數與星期幾，平日還是 406 的交易日單獨列；新增的 `events` 依年；`corporate_decisions`、`management_changes` 依年新增的列數與其中週末日公告的則數。實數補在這節。
 
 ### 公開收購的主旨（#1295）
