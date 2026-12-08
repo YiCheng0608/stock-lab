@@ -454,6 +454,164 @@ def test_the_2016_layout_keeps_its_short_spread_rows_out():
     assert parsed.counts["spread_rows"] == 1
 
 
+Y2017 = unit("futures", "2017", date(2017, 1, 1), date(2017, 12, 31))
+D2017 = date(2017, 6, 1)
+
+
+def short(cells, names=FUT_FIELDS[:-1]):
+    """The row without its last cell, as the 2017 file has its single months."""
+
+    return [cells[name] for name in names]
+
+
+def test_the_2017_layout_reads_its_single_months_one_cell_short():
+    rows = [
+        short(fut(D2017, "CKF", "201706", close="117.05", vol="12", oi="30")),
+        short(fut(D2017, "CKF", "201707", close="118", vol="3", oi="4")),
+        short(fut(D2017, "CKF", "201706", close="117.5", vol="9", session="盤後")),
+        # The spread rows fill 價差對單式委託成交量, the 19th cell.
+        {**fut(D2017, "CKF", "201706/201707", close="0.95", vol="2"),
+         "價差對單式委託成交量": "6"},
+        short(fut(D2017, "XJF", "201706", close="117.05", vol="5", oi="5")),
+    ]  # fmt: skip
+    data = zipped({"2017_fut.csv": csv_bytes(FUT_FIELDS, rows, trailing=False)})
+    parsed = td.parse_futures(data, Y2017)
+    assert parsed.rows == {
+        (D2017, "CKF"): {
+            "near_month": "201706",
+            "open": 117.05,
+            "high": 117.05,
+            "low": 117.05,
+            "close": 117.05,
+            "settlement_price": 117.05,
+            "volume": 15,
+            "open_interest": 34,
+        }
+    }
+    assert parsed.counts == {"spread_rows": 1, "after_hours_rows": 1}
+    assert parsed.other_codes == {"XJF": 1}
+    assert parsed.members == [{"name": "2017_fut.csv", "columns": 19, "rows": 5}]
+
+
+OPT_2025 = [
+    opt(date(2025, 3, 3), "TXO", "202503", "買權", vol="40", oi="400"),
+    opt(date(2025, 3, 3), "TXO", "202503W1", "賣權", vol="60", oi="600"),
+    opt(date(2025, 3, 3), "TXO", "202503", "賣權", vol="7", oi="-", session="盤後"),
+]
+
+
+def test_the_2025_option_layout_drops_its_trailing_empty_column():
+    # 21 names, the last one empty; every row 21 cells, the last one blank.
+    rows = [[row[name] for name in OPT_FIELDS] for row in OPT_2025]
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    data = zipped({"2025_opt_03.csv": csv_bytes(OPT_FIELDS + [""], rows)})
+    parsed = td.parse_options(data, year)
+    assert parsed.rows == {
+        (date(2025, 3, 3), "TXO"): {
+            "call_volume": 40,
+            "put_volume": 60,
+            "call_open_interest": 400,
+            "put_open_interest": 600,
+        }
+    }
+    assert parsed.counts == {"after_hours_rows": 1}
+    assert parsed.members == [{"name": "2025_opt_03.csv", "columns": 20, "rows": 3}]
+
+
+def test_the_2026_option_month_reads_past_its_contract_expiry_column():
+    # 22 names: 契約到期日 and a trailing empty one; rows of 21 cells.
+    rows = [
+        [row[name] for name in OPT_FIELDS] + ["20260121"]
+        for row in [
+            opt(date(2026, 1, 2), "CDO", "202601", "買權", vol="5", oi="8"),
+            opt(date(2026, 1, 2), "CDO", "202601", "賣權", vol="1", oi="2"),
+            opt(date(2026, 1, 2), "CDO", "202601", "買權", vol="9", session="盤後"),
+        ]
+    ]
+    month = unit("options", "2026-01", date(2026, 1, 1), date(2026, 1, 31))
+    header = OPT_FIELDS + ["契約到期日", ""]
+    parsed = td.parse_options(csv_bytes(header, rows, trailing=False), month)
+    assert parsed.rows == {
+        (date(2026, 1, 2), "CDO"): {
+            "call_volume": 5,
+            "put_volume": 1,
+            "call_open_interest": 8,
+            "put_open_interest": 2,
+        }
+    }
+    assert parsed.counts == {"after_hours_rows": 1}
+    assert parsed.members == [{"name": "csv", "columns": 21, "rows": 3}]
+
+
+def test_friday_weekly_options_sum_like_the_wednesday_ones():
+    # From 2025 the Friday weeklies are YYYYMMFn, beside YYYYMMWn.
+    day = date(2025, 7, 7)
+    rows = [
+        opt(day, "TXO", "202507", "買權", vol="10", oi="100"),
+        opt(day, "TXO", "202507W2", "買權", vol="20", oi="200"),
+        opt(day, "TXO", "202507F2", "買權", vol="30", oi="300"),
+        opt(day, "TXO", "202507F2", "賣權", vol="4", oi="40"),
+    ]
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    parsed = td.parse_options(zipped({"o.csv": csv_bytes(OPT_FIELDS, rows)}), year)
+    assert parsed.rows == {
+        (day, "TXO"): {
+            "call_volume": 60,
+            "put_volume": 4,
+            "call_open_interest": 600,
+            "put_open_interest": 40,
+        }
+    }
+
+
+@pytest.mark.parametrize("month", ["202507X2", "202507F", "202507FF", "2025F2"])
+def test_another_weekly_letter_still_fails(month):
+    rows = [opt(date(2025, 7, 7), "TXO", month, "買權")]
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    with pytest.raises(td.LayoutError, match="到期月份"):
+        td.parse_options(zipped({"o.csv": csv_bytes(OPT_FIELDS, rows)}), year)
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "error"),
+    [
+        # Two cells short under the 2017 header.
+        (FUT_FIELDS, short(fut(D2017, "CKF", "201706"))[:-1], "a row of 17 cells"),
+        # One cell short, but the header does not end in 價差對單式委託成交量.
+        (FUT_FIELDS[:-1], short(fut(D2017, "CKF", "201706"))[:-1], "a row of 17"),
+        # The 2017 header with an empty name at its end: not an options file.
+        (FUT_FIELDS + [""], short(fut(D2017, "CKF", "201706")), "unknown columns"),
+    ],
+    ids=["two-short", "not-the-spread-volume-header", "futures-trailing-empty"],
+)
+def test_a_2017_like_futures_file_that_does_not_read_raises(header, row, error):
+    data = zipped({"f.csv": csv_bytes(header, [row], trailing=False)})
+    with pytest.raises(td.LayoutError, match=error):
+        td.parse_futures(data, Y2017)
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        OPT_FIELDS[:5] + [""] + OPT_FIELDS[5:],  # an empty name in the middle
+        OPT_FIELDS + ["", ""],  # still one empty after dropping the last
+        OPT_FIELDS + ["新欄位", ""],  # a name it does not know
+        OPT_FIELDS + ["新欄位"],
+    ],
+    ids=[
+        "empty-in-the-middle",
+        "two-empty-at-the-end",
+        "unknown-then-empty",
+        "unknown",
+    ],
+)
+def test_an_option_header_that_does_not_read_raises(header):
+    year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
+    data = zipped({"o.csv": csv_bytes(header, [], trailing=False)})
+    with pytest.raises(td.LayoutError, match="unknown columns"):
+        td.parse_options(data, year)
+
+
 def test_a_month_download_reads_like_the_year_file():
     month = unit("futures", "2024-01", date(2024, 1, 1), date(2024, 1, 31))
     rows = [fut(date(2024, 1, 2), "CDF", "202401", close="590", vol="9", oi="8")]
