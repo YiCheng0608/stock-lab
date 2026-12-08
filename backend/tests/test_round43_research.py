@@ -982,6 +982,50 @@ def test_the_listings_are_dated_as_starts_and_ends():
         assert (found["number"], found["result"]) == (58, "consistent"), day
 
 
+def test_a_start_with_a_blank_cumulative_is_dated_by_its_start():
+    """The end needs the previous listing's newest row (2431 2014Q1 36 號
+    in made-up numbers): a start announcement of another row showing its
+    planned 恢復日 with 累計 blank is dated by its start."""
+
+    q = "2014Q1"
+    rows_ = ((1, date(2014, 3, 3), None, None, GENERAL, {q: {"listings": [entry(10, 1)]}}),
+             (2, date(2014, 3, 10), date(2014, 3, 20), 1, DISPOSAL,
+              {q: {"listings": [entry(11, None, "2014-03-20")]}}))  # fmt: skip
+    days = {x.number: x.day for x in listing_rows(*rows_)}
+    assert days == {10: date(2014, 3, 3), 11: date(2014, 3, 10)}
+
+
+def test_a_listing_before_the_rows_used_is_not_comparable():
+    """#1413 review 7535133131 必修 1: the listing of p dated before a row
+    r(p) used (NULL or not) is stale, even with 累計 equal to the cut (old:
+    consistent)."""
+
+    p = date(2016, 2, 15)
+    # an earlier row's listing, 累計 1; the NULL row (1 成) has none
+    rows_ = [adj(1, 1, date(2016, 1, 4), date(2016, 1, 20), cut=1, reason=DISPOSAL,
+                 seen={"2016Q1": {"listings": [entry(5, 1)]}}),
+             adj(2, 1, date(2016, 2, 1), cut=None, seen={"2016Q1": {"listings": []}})]  # fmt: skip
+    ctx = ctx_of(ratios(*rows_))
+    on = tool.ratio_on(ctx, 1, "TWSE", p)
+    assert (on.cut, on.rows) == (1, (2,))
+    found = tool.check_one(ctx, 1, p, on)
+    assert (found["number"], found["cumulative"], found["result"]) == (5, 1, "stale")
+    assert found["used_from"] == "2016-02-01"
+    # a row with a cut starting after the NULL row's listing: stale too
+    rows_ = [adj(1, 1, date(2016, 1, 4), cut=None, seen={"2016Q1": {"listings": [entry(5, 2)]}}),
+             adj(2, 1, date(2016, 2, 1), cut=1, reason=DISPOSAL,
+                 seen={"2016Q1": {"listings": []}})]  # fmt: skip
+    ctx = ctx_of(ratios(*rows_))
+    on = tool.ratio_on(ctx, 1, "TWSE", p)
+    assert on.cut == 2
+    assert tool.check_one(ctx, 1, p, on)["result"] == "stale"
+    summary = tool.check_summary(ctx, {(1, p): tool.check_one(ctx, 1, p, on)})
+    assert (summary["stale"], summary["consistent"]) == (1, 0)
+    assert any(
+        "比不了（清單早於用到的列） 1" in line for line in tool.check_lines(summary)
+    )
+
+
 def test_one_other_reason_in_effect_twice_counts_once():
     """第四十三輪實作釋義 (#1413 決定 7533543135 第 1 點), 9136's 2012Q1 in
     made-up numbers: the NULL general row (1) and two 監視第二次處置 rows of

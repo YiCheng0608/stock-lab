@@ -209,7 +209,8 @@ CLASSES = ("m120", "tpex50", "cut_on_p", "r_nonpositive", "r_missing")
 CLASS_LABELS = {"m120": "m＝120%", "tpex50": "上櫃基準 50%", "cut_on_p": "p 那天調降中",
                 "r_nonpositive": "r(p) ≤ 0", "r_missing": "r(p) 缺值"}  # fmt: skip
 CHECK_LABELS = {"consistent": "一致", "inconsistent": "不一致", "blank": "比不了（累計空白）",
-                "no_listing": "比不了（找不到有效的編號）"}  # fmt: skip
+                "no_listing": "比不了（找不到有效的編號）",
+                "stale": "比不了（清單早於用到的列）"}  # fmt: skip
 LISTED_RULES = {
     "hits": (
         "by T's year and exchange: the members of T's population, those with "
@@ -245,7 +246,9 @@ LISTED_RULES = {
         "the latest start_date of its rows (a 恢復日 shown is not read); a "
         "date is at least its quarter's first day and the previous listing's "
         "date (#1413 決定 7533543135); the listing of p is the last by (date, "
-        "quarter, 編號) dated on or before p; its 累計融資 "
+        "quarter, 編號) dated on or before p; a listing dated before the "
+        "latest start_date of the rows r(p) used (NULL or not) is not "
+        "comparable (stale, #1413 review 7535133131); else its 累計融資 "
         "against the cut of CUT_RULE: the same is consistent, else not; no "
         "listing dated on or before p or a blank 累計融資: not comparable "
         "(not inconsistent)"
@@ -347,8 +350,9 @@ OVERLAP_NOTE = {
     "一份清單最新的列是它列出的列裡 `start_date` 最晚的（同日取 id 大的）；最新的列和前一份清單相同、對那一列寫了恢復日、累計融資又是空白或比前一份低的是結束公告，"
     "日子是它對那一列寫的恢復日；其他的日子是它列出的列的 `start_date` 中最晚的（不看上面預告的恢復日）；"
     "日子不早於那一季的第一天，也不早於前一份清單的日子；"
-    "p 那天有效的是日子不晚於 p 的最後一份（依日子、季、編號），拿它的累計融資和第 2 點合成的調降比：相同是一致、不同是不一致；"
-    "沒有日子不晚於 p 的清單、或累計融資是空白的，是比不了（不算不一致）",
+    "p 那天有效的是日子不晚於 p 的最後一份（依日子、季、編號）；它的日子早於 r(p) 用到的任何一列（成數空白與有值的都算）的 `start_date` 時，"
+    "是比不了（清單早於用到的列）；否則拿它的累計融資和第 2 點合成的調降比：相同是一致、不同是不一致；"
+    "沒有日子不晚於 p 的清單、或累計融資是空白的，也是比不了（三種比不了都不算不一致）",
     "stopped": "p 那天停止融資的符合檔日：BD1 符合的檔日裡，p 的前一個交易日、這一檔交易所那份 `margin_lists.members_json` "
     "這一檔代號的註記有 `O` 的，依 T 的年與交易所列；那天那個交易所沒有名單的檔日與天數另列。只列出、不判定",
     "BD1_F3": 'BD1 與 F3（`round10_research` 第 1 版的 `HYPOTHESES["F3"]`，同一個 T、同一份母體算，`round10_research.rank_f3` 的前 20 名）的重疊比例：'
@@ -485,7 +489,7 @@ class Ratio:
 class Listing:
     """One 編號 of a TWSE stock's answers, all its rows' copies merged."""
 
-    day: date  # the latest start_date and 恢復日 it shows
+    day: date  # an end: the 恢復日 it shows; else the latest start_date (floored)
     quarter: str
     number: int
     cumulative: int | None
@@ -982,7 +986,12 @@ def check_one(ctx: Any, instrument_id: int, day: date, on: RatioOn) -> dict[str,
     listing = listings[at]
     out.update(quarter=listing.quarter, number=listing.number,
                cumulative=listing.cumulative, listed=listing.day.isoformat())  # fmt: skip
-    if listing.cumulative is None:
+    used = set(on.rows)
+    starts = [r.start for r in ctx.ratios.rows.get(instrument_id, []) if r.id in used]
+    if starts and listing.day < max(starts):
+        out["result"] = "stale"
+        out["used_from"] = max(starts).isoformat()
+    elif listing.cumulative is None:
         out["result"] = "blank"
     else:
         out["result"] = "consistent" if listing.cumulative == on.cut else "inconsistent"
@@ -1228,6 +1237,7 @@ def check_summary(ctx: Any, checked: dict[tuple[int, date], dict[str, Any]]) -> 
         "inconsistent": counts.get("inconsistent", 0),
         "blank": counts.get("blank", 0),
         "no_listing": counts.get("no_listing", 0),
+        "stale": counts.get("stale", 0),
         **listed,
     }
 
@@ -1568,6 +1578,8 @@ def check_lines(check: dict[str, Any]) -> list[str]:
                 if row.get("quarter")
                 else "—"
             )
+            if row.get("used_from"):
+                listing += f"（用到的列最晚 {row['used_from']} 起）"
             rows = "；".join(
                 f"{r.get('id')}, {r.get('reason', '')}, {r.get('start', '')}, {r.get('resume') or '—'}"
                 for r in row["rows"]
@@ -1828,8 +1840,7 @@ def _row(result: dict[str, Any]) -> dict[str, Any]:
         row["overlap"] = {F3: {k: overlap[F3][k] for k in ("days", "mean")}}
     if result.get("check") is not None:
         row["check"] = {
-            k: result["check"].get(k, 0)
-            for k in ("checked", "consistent", "inconsistent", "blank", "no_listing")
+            k: result["check"].get(k, 0) for k in ("checked", *CHECK_LABELS)
         }
     if "counts" in result:
         row["no_cash"] = {
