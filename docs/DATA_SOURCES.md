@@ -126,7 +126,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季度財報 | MOPS `t163sb04` | 2013Q1（IFRS） | 2012Q4 回沒有表格的頁面 | 不補 2012 年以前（#692 決定） |
 | 季度 EPS（下市股） | MOPS 季度 XBRL 整包 `tifrs-<年>Q<季>.zip` | 2013Q1 | MOPS 提供：2013Q1～2024Q3 都有（2019Q1 起是 inline `.html`），2024Q4、2025Q2 也有（2026-11-27 探測，[#1078](https://github.com/YiCheng0608/stock-lab/issues/1078)） | 研究 DB 收到 2024Q3，只補下市、轉板標的（[#781](https://github.com/YiCheng0608/stock-lab/issues/781)） |
 | 季度資產負債表、現金流量表 | 同上 | 2013Q1 | MOPS 提供：同上 | 研究 DB 還沒收（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)） |
-| 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已選定、回補單待開，0 個請求重讀（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
+| 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 待重讀，0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -1065,19 +1065,25 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - **負值**：研發、推銷、管理每季 0～3 家是負數（迴轉或重分類，例如 2024Q2 的 2460 研發），照申報值。折舊、攤銷 0 家負數。
   - **可得日**：和上面的科目同一份季報，可得日同 EPS 的法定期限。
   - **解析耗時**：同時讀上表與原 32 欄，2024Q2 是 84 秒，和只讀原 32 欄相同，記憶體 102 MB。
-- **營運資金逐科**（[#1369](https://github.com/YiCheng0608/stock-lab/issues/1369)）：Sloan (1996) 資產負債表法的應計＝ΔCA − ΔCash −（ΔCL − ΔSTD − ΔTP）− Dep。`quarterly_statements` 已有流動資產、現金、流動負債、短期有息負債三欄與折舊，**缺應付所得稅（ΔTP）**；逐科（應收、存貨、應付）另缺**應付帳款**。**已選定、回補單待開**：同一份整包、同一份成員再加選下列科目，0 個請求重讀，只寫研究 DB，加欄照 #1140（migration 兩邊同 schema；[決定 7505776146](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505776146)第 1、2 項）。2026-12-08 掃研究 volume 已存的 2013Q4、2018Q4、2023Q4 整包，數的是**有出現該 element 的成員檔數**（沒有核對季底 context；[回報 7505675776](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)第 6 節）：
+- **營運資金逐科**（[#1369](https://github.com/YiCheng0608/stock-lab/issues/1369)、[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)）：Sloan (1996) 資產負債表法的應計＝ΔCA − ΔCash −（ΔCL − ΔSTD − ΔTP）− Dep。`quarterly_statements` 原有流動資產、現金、流動負債、短期有息負債三欄與折舊，缺應付所得稅（ΔTP）；逐科（應收、存貨、應付）另缺應付帳款。**已加欄**（0066，#1381）：同一份整包、同一份成員再加選下列 4 科，0 個請求重讀，只寫研究 DB（[決定 7505776146](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505776146)第 1、2 項）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」。#1369 掃研究 volume 已存的 2013Q4、2018Q4、2023Q4 整包，數的是**有出現該 element 的成員檔數**（同一家的合併、個體報表各算一檔，沒有核對季底 context；[回報 7505675776](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)第 6 節）：
 
   | 科目 | element | 2013Q4（2,024 檔） | 2018Q4（2,449 檔） | 2023Q4（2,663 檔） |
   | --- | --- | --- | --- | --- |
   | 流動資產（對照） | `CurrentAssets` | 1,937 | 2,368 | 2,579 |
   | 應付所得稅 | `CurrentTaxLiabilities` | 1,674 | 1,999 | 2,201 |
-  | 應付帳款 | 2017 年以前 `AccountsPayable`；2018 起 `ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers`（`AccountsPayable` 只剩證券、其他等格式） | 1,917 | `AccountsPayable` 117 | `TradeAndOtherCurrentPayablesToTradeSuppliers` 2,377（`AccountsPayable` 108） |
+  | 應付帳款 | 2017Q4 以前 `AccountsPayable`；2018Q1 起一般、其他格式 `ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers`，證券、銀行仍是 `AccountsPayable` | 1,917 | `AccountsPayable` 117 | `TradeAndOtherCurrentPayablesToTradeSuppliers` 2,377（`AccountsPayable` 108） |
   | 應付票據 | `NotesPayable` | 1,462 | 1,554 | 1,391 |
   | 應收票據 | `NotesReceivableNet` | 1,475 | 1,663 | 1,611 |
 
-  - 2018Q4 的應付帳款 element 名稱沒有另掃，改名時點與各格式的對照在回補單確認。現金流量表的逐科變動（`tifrs-SCF:IncreaseDecreaseInAccountsPayable` 2023Q4 2,444 檔、`IncreaseDecreaseInNotesPayable` 1,470 檔等）也都在整包裡。
-  - 沒有該科的成員是公司沒有這一行，照上面的規則留空、不補零；銀行、金控、保險不分流動，不適用。
-  - 可得日同上面的科目（EPS 的法定期限）。重讀全部季度約 50 分鐘（#1140、#1257 前例）。
+  - **各格式的名稱**（#1381 唯讀掃 2013Q4、2017Q4、2018Q1、2018Q4、2023Q4 已存的整包，每家取寫入用的那一份成員（合併優先），只數季底、無維度 context 有值的；家數依序是這 5 季）：
+    - 應付所得稅：全部格式都是 `ifrs-full`／`ifrs` 的 `CurrentTaxLiabilities`。一般、證券、其他 1,571／1,887／1,459／1,896／2,105 家。
+    - 應付帳款：一般 `ci`、其他 `mim` 2017Q4 以前 `AccountsPayable`（`tifrs-bsci-*`），**2018Q1 起** `TradeAndOtherCurrentPayablesToTradeSuppliers`（`ifrs-full`）；證券 `bd` 5 季都是 `AccountsPayable`。5 季沒有一家同時有兩個名稱。一般、證券、其他 1,849／2,213／1,653／2,244／2,449 家。
+    - 應付票據：`NotesPayable`，各格式同名。1,433／1,556／1,174／1,540／1,381 家。
+    - 應收票據：一般業 `NotesReceivableNet`；證券、其他只有 `NotesReceivable`（沒有 Net）。一般業兩個都報的（每季 93～150 家）是提列備抵前後，沒有備抵時兩者相同。1,483／1,680／1,300／1,675／1,623 家。
+    - 不取的：關係人那幾行（`AccountsPayableToRelatedParties`、`TradeAndOtherCurrentPayablesToRelatedParties`、`NotesPayableToRelatedParties`、`NotesReceivableDueFromRelatedPartiesNet`）、長期應付票據及帳款；一般業每季 97～158 家另報的 `AccountsPayable-AccountsPayable`、`NotesPayable-NotesPayable`（一定和本行同時出現，2018Q1 的 1321 值和本行不同）。
+    - 銀行 `basi`、金控 `fh`、保險 `ins` 不分流動：這 4 科不適用。它們零星申報（例如 2013Q4 銀行 40 家報 `CurrentTaxLiabilities`、保險 25 家報 `AccountsPayable`）也不取。
+  - 現金流量表的逐科變動（`tifrs-SCF:IncreaseDecreaseInAccountsPayable` 2023Q4 2,444 檔、`IncreaseDecreaseInNotesPayable` 1,470 檔等）也都在整包裡，沒有收。
+  - 可得日同上面的科目（EPS 的法定期限）。
 - **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
   - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
   - **短期投資、有息負債與淨利的 17 欄**（0050，[#1140](https://github.com/YiCheng0608/stock-lab/issues/1140)；科目、名稱與限制見上面「短期投資、有息負債與淨利」那一點）：
@@ -1106,6 +1112,11 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 營業費用合計對 `t163sb04`「營業費用」：寫入時 55 季 `income_different` 都是 0；從 DB 讀回再比，同 90,341、不同 0、DB 是 NULL 的 0（頁面空白 746 列不比）。
       - 缺值：2014Q2、2019Q2、2024Q2 三季 active、下市、轉板各組 7 欄的缺值家數與分母，和上面 #1253 的實測逐格相同；折舊 active 缺 0、0、1 家，營業費用合計 55 季都 0 缺。
       - 分項加總對合計（一般業，整包全部公司）：相等／只報合計／不等 2014Q2 1,743／71／0、2019Q2 2,120／60／7、2024Q2 2,364／41／7，和 #1253 相同。
+  - **營運資金逐科的 4 欄**（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)；名稱與各格式見上面「營運資金逐科」那一點）：
+    - 季底：`current_tax_liabilities`（本期所得稅負債）、`accounts_payable`（應付帳款，不含關係人）、`notes_payable`（應付票據，不含關係人）、`notes_receivable`（應收票據淨額，不含關係人）。
+    - 每欄取候選名稱裡第一個有值的（0 也算有值）：應付帳款 `AccountsPayable` 在前、`TradeAndOtherCurrentPayablesToTradeSuppliers` 其次（掃過的 5 季沒有一家兩個都有；萬一都有，取前者）；應收票據 `NotesReceivableNet` 在前、`NotesReceivable` 其次。
+    - 銀行 `basi`、金控 `fh`、保險 `ins` 存 NULL、列在 `not_applicable`；證券 `bd`、其他 `mim` 照取。
+    - 0066 之前寫入的列，這 4 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控、保險的列是 `updated`（`elements` 或 `not_applicable` 變了）；4 科都沒申報的一般、證券、其他格式的列 `data_json` 不變，是 `unchanged`。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
   - **缺值**：沒申報的科目與格式本來就沒有的科目都存 NULL，不補零；後者列在 `not_applicable`（上表最後一欄，依產業碼：銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd`）。附註 taxonomy（命名空間或 inline 前綴含 `notes`）的 fact 不取。每個 element 只讀它那一欄用的 context（資產負債表是季底時點、其餘是 YTD）。另一種 context 的 fact 不解析：2013Q1 有 117 家把現金政策的附註文字標成 YTD 的 `CashAndCashEquivalents`。成員裡沒有季底 context（非曆年制）的公司不寫。金融業在資料層不排除。
