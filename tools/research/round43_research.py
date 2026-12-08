@@ -239,8 +239,9 @@ LISTED_RULES = {
         "TWSE rows' detail_json.seen, one by (quarter, 編號), taken in "
         "(quarter, 編號) order; its newest row is the one of the latest "
         "start_date (then the largest id); a listing whose newest row is the "
-        "previous listing's and whose 累計融資 is below the previous one's is "
-        "an end, dated the 恢復日 it shows for that row; any other is dated "
+        "previous listing's, that shows a 恢復日 for that row and whose 累計融資 "
+        "is blank or below the previous one's is an end, dated that 恢復日; "
+        "any other is dated "
         "the latest start_date of its rows (a 恢復日 shown is not read); a "
         "date is at least its quarter's first day and the previous listing's "
         "date (#1413 決定 7533543135); the listing of p is the last by (date, "
@@ -343,7 +344,7 @@ OVERLAP_NOTE = {
     "上市沒有恢復日而當成還在或到最後一季季底、上櫃讀不出或成數空白、上櫃沒有恢復日而 `ended_list_date` 空白或有日期）。只列出、不判定",
     "check": "第 4 點的核對：兩個值都有的檔日裡，r(p) 用到上市 `financing_cut` 空白的列的每個（檔, p），"
     "把這一檔全部上市列的 `detail_json.seen` 依（季, 編號）併成清單，依（季, 編號）排；"
-    "一份清單最新的列是它列出的列裡 `start_date` 最晚的（同日取 id 大的）；最新的列和前一份清單相同、累計融資又比前一份低的是結束公告，"
+    "一份清單最新的列是它列出的列裡 `start_date` 最晚的（同日取 id 大的）；最新的列和前一份清單相同、對那一列寫了恢復日、累計融資又是空白或比前一份低的是結束公告，"
     "日子是它對那一列寫的恢復日；其他的日子是它列出的列的 `start_date` 中最晚的（不看上面預告的恢復日）；"
     "日子不早於那一季的第一天，也不早於前一份清單的日子；"
     "p 那天有效的是日子不晚於 p 的最後一份（依日子、季、編號），拿它的累計融資和第 2 點合成的調降比：相同是一致、不同是不一致；"
@@ -631,10 +632,11 @@ def listings_of(found: list[tuple[Ratio, dict[str, Any]]]) -> list[Listing]:
         if (
             previous is not None
             and previous[0] == newest
-            and cumulative is not None
-            and previous[1] is not None
-            and cumulative < previous[1]
             and rows[newest][1] is not None
+            and (
+                cumulative is None
+                or (previous[1] is not None and cumulative < previous[1])
+            )
         ):
             day = rows[newest][1]
         day = max(day, quarter_start(quarter))

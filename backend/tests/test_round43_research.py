@@ -930,9 +930,11 @@ def test_the_check_by_hand():
     assert (found["result"], found["number"], found["cumulative"], found["cut"]) == (
         "consistent", 6, 6, 6,
     )  # fmt: skip
-    # a listing showing only a 恢復日 for its row (累計 not lower) is not
-    # dated by it
+    # an end with 累計 blank is dated by its 恢復日; one with 累計 not lower
+    # is not
     resumed = {"2016Q1": {"listings": [listing(5, 1), listing(7, None, "2016-03-02")]}}
+    assert checked(resumed)["number"] == 5
+    resumed = {"2016Q1": {"listings": [listing(5, 1), listing(7, 1, "2016-03-02")]}}
     assert checked(resumed)["number"] == 7
 
 
@@ -970,7 +972,7 @@ def test_the_listings_are_dated_as_starts_and_ends():
         (q2, 59): date(2013, 6, 21),  # the end of row 2
         (q2, 60): date(2013, 6, 21),  # not before the one before it
         (q3, 80): date(2013, 7, 1),  # old: 2013-03-26
-        (q3, 81): date(2013, 7, 1),
+        (q3, 81): date(2013, 7, 8),  # an end with 累計 blank: its 恢復日
     }
     ctx = ctx_of(ratios(*(adj(rid, 1, start, resume, cut=cut, reason=reason, seen=seen)
                           for rid, start, resume, cut, reason, seen in (null_row, disposal))))  # fmt: skip
