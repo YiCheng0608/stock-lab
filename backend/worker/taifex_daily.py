@@ -33,6 +33,7 @@ futures spread row one cell short is skipped (2016); under a futures header
 ending in ``價差對單式委託成交量`` a single-month row may lack that last cell
 (2017); an options header may end in one empty name, dropped (2025 and the 2026
 months, whose rows then end in a blank cell or in ``契約到期日``).
+A weekly is ``YYYYMMWn`` or, from 2025, the Friday ``YYYYMMFn``.
 
 Each feed and unit is one ``ingestion_runs`` row (``RUN_TYPE``, request key
 ``taifex_daily:<feed>:<unit>``).  A unit ``success`` to its natural end is not
@@ -226,6 +227,9 @@ INDEX_LARGE_TRADER_CODES = frozenset({"TX", "TE", "TF"})
 _DAY = re.compile(r"(\d{4})/(\d{1,2})/(\d{1,2})")
 _MONTH = re.compile(r"\d{6}")
 _WEEK = re.compile(r"\d{6}W\d")
+# The daily files' weeklies: Wednesday ``W``, and from 2025 Friday ``F``
+# (#1375); ``_WEEK`` stays the 大額交易人 one (large_traders, #1336).
+_DAILY_WEEK = re.compile(r"\d{6}[WF]\d")
 _INTEGER = re.compile(r"\d+")
 _DECIMAL = re.compile(r"-?\d+(?:\.\d+)?")
 
@@ -536,7 +540,7 @@ def _month_kind(cell: str) -> str:
     text = cell.strip()
     if _MONTH.fullmatch(text):
         return "month"
-    if _WEEK.fullmatch(text):
+    if _DAILY_WEEK.fullmatch(text):
         return "week"
     parts = text.split("/")
     if len(parts) == 2 and all(
