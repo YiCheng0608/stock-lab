@@ -83,7 +83,7 @@ def test_the_hypothesis_is_the_registration():
 
 def test_the_round_and_the_thresholds():
     assert (tool.VERSION, tool.ROUND, tool.ROUND_SIZE, tool.CUMULATIVE) == (
-        1,
+        2,  # 2: an account without cash does not buy (#1411)
         42,
         1,
         91,
@@ -128,7 +128,8 @@ def test_the_round_and_the_thresholds():
     assert tool.code_reuse_ranges is r34.code_reuse_ranges
     assert tool.reused is r34.reused
     assert "load_context" in tool.load.__code__.co_names
-    assert "simulate" in tool.engines.__code__.co_names
+    assert "simulate_with_cash" in tool.engines.__code__.co_names
+    assert "simulate" in tool.simulate_with_cash.__code__.co_names
 
 
 def test_the_officers_are_found_as_the_classifier_finds_them():
@@ -191,6 +192,9 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (tool, "BENCHMARK", "the whole population every day"),
         (tool, "MIN_FILL_DAYS", 59),
         (tool, "FILL_RULE", "a signal date with a list"),
+        # 第四十二輪實作釋義 (#1411): an account without cash does not buy
+        (tool, "NO_CASH_RULE", "a buy of cost 0 counts"),
+        (tool, "NO_CASH_COST", 0.0),
         (r14, "VERSION", 2),  # K1's account (segment_window, fill_days)
         (r14, "WEIGHT", "another weight"),  # in round14's own hash
         (r33, "VERSION", 2),  # AR2's account (_fillable)
@@ -895,6 +899,81 @@ def test_the_invested_share_and_the_unsold_share_by_hand(monkeypatch):
     assert f"期末未賣的比例 {tool._pct(1 / 3, 1)}" in summary
 
 
+def no_cash_case(monkeypatch):
+    """#1411: session 1's account buys name 1 alone (all its cash); name 1
+    has no bar on its 60th session (60) nor on 61, so it is sold at 62's
+    open; session 61 is the same account, its cash is 0 when it would buy
+    name 2 (and the population names 2 and 3)."""
+
+    sessions = weekdays(date(2016, 1, 4), 200)
+    prices = {(i, s): (10.0, 10.0 + 0.01 * s) for i in (1, 2, 3) for s in range(0, 200)}
+    del prices[(1, 60)], prices[(1, 61)]
+    planned = tool.Plan(
+        picks={1: [1], 61: [2], 100: [2]},
+        population={1: [1], 61: [2, 3], 100: [2, 3]},
+    )
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 199))
+    monkeypatch.setattr(tool, "_prerequisites", lambda *a: True)
+    monkeypatch.setattr(tool, "plan_bc1", lambda *a, **k: planned)
+    ctx = SimpleNamespace(
+        panel=SimpleNamespace(sessions=sessions, index_close={}, symbols={}),
+        seconds=Counter(), quote=quote_of(prices), changes=[],
+    )  # fmt: skip
+    return ctx, planned
+
+
+def test_an_account_without_cash_does_not_buy(monkeypatch):
+    """#1411 (第四十二輪實作釋義): T's account with no cash (its earlier
+    position due but unsold) buys nothing that day; listed as no_cash, not
+    in the buys, the fill days, the win rate or the unsold share; the
+    equity is version 1's."""
+
+    ctx, planned = no_cash_case(monkeypatch)
+    # version 1's engine: a position of cost 0 on session 61
+    old = pr.simulate(planned.picks, ctx.quote, 1, 199, 60, None)
+    assert [p.cost for p in old.positions if p.bought == 61] == [0.0]
+    old_population = pr.simulate(planned.population, ctx.quote, 1, 199, 60, None)
+    result = tool.run_portfolio(ctx, Path("unused"), "BC1", "exploration")
+    mine = result["counts"]["BC1"]
+    assert (mine["bought"], mine["no_cash"], mine["no_cash_days"]) == (2, 1, 1)
+    population = result["counts"][tool.POPULATION]
+    assert (
+        population["bought"],
+        population["no_cash"],
+        population["no_cash_days"],
+    ) == (3, 2, 1)
+    assert [(p.instrument_id, p.bought) for p in result["_positions"]] == [
+        (1, 1),
+        (2, 100),
+    ]
+    assert all(p.cost > 0 for p in result["_positions"])
+    assert result["fill_days"]["days"] == 2  # sessions 1 and 100, not 61
+    # name 1 sold at 62's open of 10 (the costs, a loss), name 2 at 11.59
+    assert result["win"] == {"bought": 2, "won": 1, "rate": 0.5, "unsold": 0}
+    assert result["unsold_share"] == 0.0
+    assert result["_equity"] == (old.equity, old_population.equity)
+    summary = tool.portfolio_markdown(
+        result, {"definitions_sha256": "0" * 64, "command": "x",
+                 "copy": {"latest": "x", "alembic": "x"}},
+    )  # fmt: skip
+    line = "：BC1 1 檔次（1 個訊號日）、母體 2 檔次（1 個訊號日）"
+    assert (
+        f"子帳戶沒有現金不買（第四十二輪實作釋義，不算進買進、有成交的事件日、勝率與期末未賣）{line}。"
+        in summary
+    )
+    overview = tool.overview_markdown(
+        {"segment": "exploration", "round": 42, "round_size": 1, "cumulative": 91,
+         "definitions_sha256": "0" * 64, "hypotheses": {"BC1": tool._row(result)},
+         "command": "x", "copy": {"latest": "x", "alembic": "x"},
+         "min_t": tool.MIN_T, "read_until": "2016-12-30"},
+        "0" * 64,
+    )  # fmt: skip
+    assert (
+        f"- 子帳戶沒有現金不買（第四十二輪實作釋義，不算進買進、有成交的事件日、勝率與期末未賣）{line}"
+        in overview
+    )
+
+
 def test_the_limits_by_date():
     """#922: ±7 % to 2015-05-29, ±10 % from 2015-06-01 (the engine's)."""
 
@@ -1227,7 +1306,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert [
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
-    ] == [("BC1", "round42_research", 42, "exploration", 1)]
+    ] == [("BC1", "round42_research", 42, "exploration", tool.VERSION)]
     for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
         assert (out / "BC1" / file).is_file(), file
     summary = (out / "BC1" / "summary.md").read_text(encoding="utf-8")
