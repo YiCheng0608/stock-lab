@@ -77,6 +77,8 @@ from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
+from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
+from .margin_ratio import run_margin_ratio_backfill
 from .securities_lending_trades import (
     run_trades_backfill as run_lending_trades_backfill,
 )
@@ -257,6 +259,13 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     }:
         # Writes the research DB (#1333, #1336); refused elsewhere before the hold.
         return f"taifex-daily {args.taifex_daily_command}"
+    if (
+        args.command == "margin-ratio"
+        and args.margin_ratio_command == "backfill"
+        and not args.dry_run
+    ):
+        # Writes the research DB (#1374); refused elsewhere before the hold.
+        return "margin-ratio backfill"
     if args.command == "fund-holdings" and args.fund_holdings_command in {
         "backfill",
         "reread",
@@ -1218,6 +1227,51 @@ def main() -> None:
         choices=list(LARGE_TRADER_FEEDS),
         help="只讀這個來源（可重複）；預設兩個都讀",
     )
+    margin_ratio_parser = subparsers.add_parser(
+        "margin-ratio",
+        help="研究 DB 的各股融資成數調整（#1374）：TWSE BFIB9U、上櫃融資表備註",
+    )
+    margin_ratio_subparsers = margin_ratio_parser.add_subparsers(
+        dest="margin_ratio_command", required=True
+    )
+    margin_ratio_backfill_parser = margin_ratio_subparsers.add_parser(
+        "backfill",
+        help="寫 margin_ratio_adjustments：上市問 TWSE BFIB9U 一季一個請求（2011Q1 起，"
+        "每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘等待；"
+        "問過且已過季底的季不再問），上櫃讀 margin_lists 已存的備註（0 個請求、每次重建）；"
+        "重跑冪等；只在研究 DB 跑",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--from",
+        dest="first_quarter",
+        help="YYYYQn；未指定為 2011Q1（不可更早）",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--to",
+        dest="last_quarter",
+        help="YYYYQn；未指定為台北今天的季",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=list(MARGIN_RATIO_FEEDS),
+        help="只跑這個來源（可重複）；預設兩個都跑",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：有已存 raw 的季改讀 raw 重寫（沒有差異時寫入 0 列）",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
+    margin_ratio_backfill_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只印要問的季（請求數）與期間、上櫃清單的期間；不送請求、不寫 DB、不開維護模式",
+    )
     decisions_parser = subparsers.add_parser(
         "decisions",
         help="研究 DB 的股利與減資董事會決議公告（#1273）：重讀已存的 MOPS t05st02 清單",
@@ -1665,8 +1719,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
     ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
     ``management-changes backfill`` (#1324), ``securities-lending
-    trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333) and
-    ``taifex-daily large-traders`` (#1336).
+    trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
+    ``taifex-daily large-traders`` (#1336) and ``margin-ratio backfill`` (#1374).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1694,6 +1748,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "management-changes",
         "securities-lending",
         "taifex-daily",
+        "margin-ratio",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1725,6 +1780,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("insider", "insider_command"),
         ("reduction-terms", "reduction_terms_command"),
         ("taifex-daily", "taifex_daily_command"),
+        ("margin-ratio", "margin_ratio_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
@@ -2026,6 +2082,16 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             feeds=args.feed,
             db_path=DB_PATH,
         )
+    elif args.command == "margin-ratio" and args.margin_ratio_command == "backfill":
+        result = run_margin_ratio_backfill(
+            args.first_quarter,
+            args.last_quarter,
+            feeds=args.feed,
+            reapply=args.reapply,
+            dry_run=args.dry_run,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif args.command == "taifex-daily" and args.taifex_daily_command == "backfill":
         result = run_taifex_daily_backfill(
             args.first_month,
@@ -2225,6 +2291,11 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "management-changes" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "securities-lending" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "margin-ratio" and result.get("status") not in {
+        "success",
+        "dry_run",
+    }:
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
