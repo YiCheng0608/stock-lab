@@ -9153,6 +9153,86 @@ BD1 用[假設登記表](#假設登記表)（買前 N 名、持有 K 天）與[�
 - **段的邊界**：兩段都只讀段末（含）以前的日線與籌碼；r(p) 可以讀段前生效的 `margin_ratio_adjustments` 列（例如驗證段第一天的 p 在 2019 年），這是特徵的輸入、不是報酬，同前幾輪以段前資料算特徵的做法。訊號照[實作釋義](#實作釋義)依 T 的下一個交易日落在哪一段分段。
 - **退化情況寫實際的判準**（同第八～四十二輪實作釋義）：`drawdown_60`、`margin_drop_5` 的缺值同 F3（第十輪實作釋義）；r(p) 缺值或 ≤ 0 時條件不符合；名單不足 20 檔時餘額留現金，買不到的檔不遞補。
 
+### 第四十四輪：沒有登記
+
+**登記**
+- 本輪 0 個，累計仍是 92 個（同[第四十三輪](#第四十三輪bd1)），驗證段門檻不變：第四十三輪 BD1 仍是 3.458，前面各輪照各自登記時的累計數，[多重比較](#多重比較)那一行不加新句子。累計數與門檻沒有變，不重算。下一輪登記時，累計數從 92 往上加。
+- 代號：本輪是 `BE`（[第四十三輪](#第四十三輪bd1)那一段寫明下一輪備用是 `BE`）。提問列了 BE1～BE5，都不登記；`BE` 算用掉，下一輪用 `BF`。
+  - 提問時與本段 PR 的 base 都是 `01dcc4a6`，跑兩個核對：
+    - `git grep -n -w -E 'BE[1-8]' -- . | wc -l` 是 0 筆；
+    - `git grep -n -w -E 'BE'` 是 9 筆：6 筆是網頁封鎖訊息裡的英文字 `BE`（`backend/worker/monthly_revenue.py`、`backend/worker/quarterly_fundamentals.py`、`tools/research/industry_members.py` 的 `"THE PAGE CANNOT BE ACCESSED"` 等，與三個測試檔的同類字串，同第四十三輪記的 6 筆），3 筆是本檔第四十三輪登記段記的備用代號與核對結果。都不是假設代號、不是變數。
+    - 加上本段之後（本段 PR 的 head）重跑：`BE[1-8]` 是 17 筆、`BE` 是 14 筆，多出來的都是本段自己寫的行（沒登記的候選 BE1～BE5、本輪代號與核對結果），不是假設代號、不是變數。
+  - **下一輪備用是 `BF`**（第二個字母往後一個）：
+    - 同一組核對在 base 上 `BF[1-8]` 是 0 筆，`BF` 不帶數字的也是 0 筆；加上本段之後 `BF[1-8]` 仍是 0 筆，`BF` 是 4 筆，都是本段寫的備用代號與核對結果。
+  - `-w` 讓 BE1 和第九輪的 B1 不互相命中。
+- **定義照摘要與索引頁，未讀全文**：下面引用的文獻，期刊、卷期與頁碼以網路搜尋核對過索引頁（IDEAS），內容只讀摘要、索引頁與後續文獻的轉述。台股的應計研究只看到標題、索引與轉述；逐科（應收、應付）的台股研究沒有找到。
+
+**依據**
+- 研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 31 項（第 21 項回補 #1381 的後續）。
+- #1 決定 [7451678848](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451678848)：空額沒單可派時照研究候選清單開研究單；回補驗收後用它的假設排進新一輪。
+- [#1369](https://github.com/YiCheng0608/stock-lab/issues/1369) [回報 7505675776](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776) 第 6 節、[決定 7505776146](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505776146) 第 1 點（營運資金逐科應計的回補單）。
+- 資料單 [#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)：`quarterly_statements` 0066 的 4 欄，研究 DB 2013Q1～2026Q3 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)、[冪等 7527042468](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7527042468)）。
+- 候選清單：[#1417](https://github.com/YiCheng0608/stock-lab/issues/1417) AC-1 提問 [7532756149](https://github.com/YiCheng0608/stock-lab/issues/1417#issuecomment-7532756149)。
+  - 5 個候選（BE1～BE5），只依公開研究、repo 的文件，與研究 DB 的唯讀查詢。
+  - **研究 DB**：
+    - 只讀 `quarterly_statements` 的 `instrument_id`、`period_end`、`fiscal_period`、`announcement_date`、`data_json` 的產業碼、16 個欄位是否為 NULL，以及 0066 的 4 欄 ÷ `total_assets` 的分位數；`instruments` 的 `id`、`symbol`、`instrument_type`、`status`、`exchange`；`market_bars` 只讀加權指數的 `trading_date`。
+    - 命令是 `docker run --rm --network none --memory 1g --memory-swap 1g -v stock-lab-research:/data … stock-lab-backend:v1.2.108`，`mode=ro`＋`query_only`；當時沒有 `research-*` 容器。
+    - 沒有讀價格、成交量或報酬，沒有跑研究工具。查詢與輸出在提問裡。
+  - 讀過的文件：
+    - 本檔：研究規則；新策略探索（分段、判定、多重比較含代號的寫法、流程）、假設登記表；第二十三輪 AF1、AF2 全段與實作釋義；第二十四輪 AG1、AG3，第二十五輪 AH2、AH3 的不登記理由；第二十八輪「以同機制的還沒跑不登記、同機制的報告現在已公開的」；第二十九輪 AM3 的不登記理由；AG2、AH1、AQ2 的定義列；第三十四輪 AU1 登記段；第三十七輪 AX3；第三十八輪全段；第四十三輪全段。
+    - [DATA_SOURCES](../DATA_SOURCES.md#整包的資產負債表與現金流量表) 的「營運資金逐科」「營運資金逐科的 4 欄」與「`quarterly_statements`」；[RESEARCH_DB](../ops/RESEARCH_DB.md#跑一批) 「跑一批」的 `quarterly_statements` 那一列；`backend/app/models.py` 的 `QuarterlyStatement`；`tools/research/round14_research.py` 的 `quarter_events`。
+    - #1369 回報 7505675776 第 6 節與決定 7505776146；#1381 的讀回。
+  - **狀態紀錄**：用 awk 只印 AF2、AG2、AH1、AQ2、AM1、AB1、K2、AF1、AU1 的代號、輪次、狀態、日期四欄，確認狀態已知（都是「沒有通過（探索段）」）；各輪報告的內文都沒開。
+  - **揭露**（提問第 6 節原文）：同一次 awk 的條件不夠窄，另外印出了 A1、P2 在另一張表的一列（3 個百分比）；之後找 AG2、AH1、AQ2 的定義時，`grep '^| AG2 |'` 也命中了狀態紀錄那幾列，印出 AG2、AH1、AM1、AQ2 的 t 欄。這些數字都沒有用在判斷上；下面每一條理由都是同機制、例外前例或方向，AF2、AG1、AH2、AM3 或這幾個代號通過或沒通過都一樣成立。結論是都不登記，沒有因為看到數字而挑任何一個。
+- 選定：#1417 統籌決定 [7532788760](https://github.com/YiCheng0608/stock-lab/issues/1417#issuecomment-7532788760)：BE1～BE5 都不登記，本段取代登記段；`BE` 用掉、累計仍是 92、門檻不變，下一輪備用 `BF`。
+  - 主要理由是同機制：5 個都是 [AF2](#第二十三輪af1af2)（低應計項目）的應計，或它的組成科目。照 #1157 決定 [7244276149](https://github.com/YiCheng0608/stock-lab/issues/1157#issuecomment-7244276149) 第 6 點，同機制、狀態已知的不登記。
+  - 也都不是 [AU1](#第三十四輪au1)、[BD1](#第四十三輪bd1) 那類例外（原本的輸入在登記時就寫明有缺口，只換輸入、新代號、計入累計）：AF2 第 10 點寫的限制（分子是營業利益、整包存更正後的值、外國發行人 Q2、金融業與「其他」格式缺值、和 AB1 的關係），#1381 的 4 欄一條都沒有補到；AF2 用現金流量法，本來就不需要應付所得稅、應付帳款、應付票據、應收票據。
+  - 這些判斷只依定義、文獻與 AF2 登記段的原文。AF2 通過或沒通過，下面每一句都一樣成立。
+- **BE1 不登記**（資產負債表法的應計：[ΔCA − ΔCash − (ΔCL − ΔSTD − ΔTP) − 近 4 季折舊] ÷ 平均總資產，**小者先**；Sloan (1996)，AF2 已引）：
+  - 和 AF2 量的是同一個應計，只是算法不同。Hribar & Collins (2002), "Errors in Estimating Accruals: Implications for Empirical Research", *Journal of Accounting Research* 40(1), 105–134（[IDEAS](https://ideas.repec.org/a/bla/joares/v40y2002i1p105-134.html)）：資產負債表法有量測誤差（併購、處分部門），極端應計的公司會被分錯組；現金流量法較準。
+  - 「沒有資產負債表法」不是 AF2 登記時寫的限制，AF2 是有意選現金流量法。#1381 的應付所得稅讓這個算法算得出來，但那是換一個較差的量法量同一件事，不是補 AF2 輸入的缺口。
+- **BE2 不登記**（AF2 換分子：近 4 季淨利 `net_income_ytd` 減近 4 季營業現金流，除以平均總資產，**小者先**）：
+  - 「分子是營業利益，不是 Sloan 的盈餘」是 AF2 寫明的限制，補上它的是 [#1140](https://github.com/YiCheng0608/stock-lab/issues/1140) 的淨利（0050），不是 #1381；本輪不需要 #1381 的資料。
+  - AF2 的分子用營業利益是統籌決定 7217240485 選的定義，輸入和定義一致；限制段記的是定義和文獻的差，不是量錯了。AU1、BD1 是輸入偏離了假設自己的定義（`events` 缺下市股、追繳線一律用 −0.22）。換分子就是[多重比較](#多重比較)說的「變形」，照 #1157 第 6 點，同機制、狀態已知的不登記。
+  - BD1 的自我檢查（「F3 通過或沒通過，線畫錯了一部分這件事都一樣」）也過不了：AF2 不論通過與否，都不會有人要再登記淨利版。
+- **BE3 不登記**（存貨變動 Δ`inventories` ÷ 平均總資產，**小者先**；Thomas & Zhang (2002), "Inventory Changes and Future Returns", *Review of Accounting Studies* 7(2), 163–187，[IDEAS](https://ideas.repec.org/a/spr/reaccs/v7y2002i2d10.1023_a1020221918065.html)：Sloan 的應計異常主要來自存貨變動）：就是 [第二十四輪](#第二十四輪ag2) 的 AG1。存貨欄是 #1083 就有的，#1381 對它沒有新輸入；[第二十八輪](#第二十八輪al1al2)已寫明 AG1「不重提」，理由不是資料理由，沒變。
+- **BE4 不登記**（應收變動 Δ(`receivables` ＋ `notes_receivable`) ÷ 平均總資產，**小者先**；Richardson, Sloan, Soliman & Tuna (2005), "Accrual reliability, earnings persistence and stock prices", *Journal of Accounting and Economics* 39(3), 437–485，[IDEAS](https://ideas.repec.org/a/eee/jaecon/v39y2005i3p437-485.html)；Chan, Chan, Jegadeesh & Lakonishok (2006), "Earnings Quality and Stock Returns", *Journal of Business* 79(3), 1041–1082，[IDEAS](https://ideas.repec.org/a/ucp/jnlbus/v79y2006i3p1041-1082.html)）：Sloan 應計的組成科目，AG1 的理由（「是應計項目的一部分，和 AF2 同一個機制」）換成應收一樣成立。#1381 的應收票據補的是逐科假設自己要的輸入，不是 AF2 的缺口。
+- **BE5 不登記**（應付變動 Δ(`accounts_payable` ＋ `notes_payable`) ÷ 平均總資產，**大者先**；文獻同 BE4）：
+  - 應付是 Sloan 應計的減項，應付增加＝應計減少，和 AF2 同一個機制，理由同 BE4。
+  - **方向**：做多那一邊（應付增加）沒有自己的文獻或機制。當成供應商信用的訊號時，找到的轉述（Chan et al. 2006）是應付增加可能表示授信困難，方向相反。照[第三十七輪](#第三十七輪ax1) AX3、[第三十八輪](#第三十八輪沒有登記)的寫法不登記。
+- **台股的文獻**（只看到標題、索引與轉述）：Wang & Ding (2021), "Does the quarterly accrual anomaly exist in Taiwan's stock market?", *Managerial and Decision Economics* 42(3), 688–701（[IDEAS](https://ideas.repec.org/a/wly/mgtdec/v42y2021i3p688-701.html)）；*Review of Quantitative Finance and Accounting* 44(3), 445–471 (2015)（[IDEAS](https://ideas.repec.org/a/kap/rqfnac/v44y2015i3p445-471.html)）的轉述是控制其他因子後找不到應計預測超額報酬的證據。
+- BE1～BE5 的理由都是同機制、例外前例與文獻方向，不看 AF2、AG2、AH1、AQ2 或任何一輪的結果（決定 7532788760 第 1 點）；不計入累計；之後重提要先回應這些理由。
+- **AG1、AH2、AM3、AF3 的不登記理由**：都沒變。
+  - AG1（低存貨變動）：BE3 就是它，見上；逐科的應收（BE4）、應付（BE5）照同一句話不登記。
+  - AH2（現金基礎營業獲利能力）：文獻自己說它涵蓋應計異常，和 #1381 無關。
+  - AM3（低淨營運資產）：淨營運資產是累積的應計；#1381 的 4 欄也不改它的分子（現金、短期投資、有息負債）。
+  - AF3（低資產成長）：和 A1 同一件事的兩面，和 #1381 無關。
+- **同一張表的各輪**（AF2、AG2、AH1、AQ2 都用 `quarterly_statements`，#1053 決定「一輪一個」）：本輪若要登記，最多 1 個；5 個候選互相也是同機制（BE3～BE5 是 BE1 的組成）。
+- **資料**（沒有登記，這裡只是提問時的做法；之後登記要用時再定，不當成定義）：
+  - **共同**：同 AF2 的事件日（`round14_research.quarter_events`）、可得時點（`announcement_date ≤ T`，最新一季必須是事件日對應的那一季；外國發行人 Q2 在 8/14 不成訊號）、20 檔、持有到下一個事件日。季底科目用本季對去年同季的差，折舊用近 4 季合計，分母是本季與去年同季總資產的平均。銀行 `basi`、金控 `fh`、保險 `ins` 的 4 欄是 NULL（`not_applicable`），缺值；證券 `bd`、其他 `mim` 照取。Δ 兩端任一端是 NULL 就缺值，不補零。
+  - **起日**：2014-05-15（q＝2014Q1，q−4＝2013Q1），同 AF2；2014-03-31 那一次 q−4＝2012Q4 不在表裡。
+  - **各年非空列數**（不含銀行、金控、保險的列；2013／2019／2025）：適用列 6,217／7,079／7,801；流動資產、現金、流動負債全有；應付所得稅 5,193／6,080／6,782；應付帳款 6,109／6,946／7,661；應付票據 4,849／4,754／4,302；應收票據 5,143／5,343／5,171；存貨 6,000／6,793／7,443；折舊 6,215／7,079／7,798。
+  - **每個事件日可算的公司數**（`stock`／`ipo`，最新一季是對應的那一季，Δ 兩端都非空）：2014-05-15 最新 1,536 家（金融 19）、資產負債表法 1,176、存貨 1,413、應收帳款 1,452、應付帳款 1,438、AF2 式 1,460；2019-11-14 最新 1,730（金融 18）、1,401、1,612、1,665、1,645、1,678；2026-08-14 最新 1,829（金融 0）、1,539、1,744、1,801、1,786、1,823。應付所得稅的 Δ 遇 NULL 每季占「最新」且非金融的 15.8%～23.3%（提問寫成約 18～20%，本段照同一份輸出重算改正），資產負債表法大多因此缺值；Δ 遇 NULL 的應付票據每季 418～963 家、應收票據 336～751 家。Q2 事件日（8/14）金融 0 家：金融業的 Q2 期限是 8/31。
+  - **存活者偏差**：有列的標的中下市與轉板共 199 檔（上市 `stock` delisted 54、`ipo` delisted 23、transferred 1；上櫃 `stock` delisted 86、transferred 35）；資產負債表法可算的下市、轉板股從 2014-05-15 的 108 檔降到 2026-08-14 的 4 檔。
+  - **4 欄 ÷ 總資產的中位數**（2016Q4／2023Q4）：應付所得稅 0.0054／0.0069、應付帳款 0.0652／0.0456、應付票據 0.0021／0.0008、應收票據 0.0037／0.0023。應付帳款 2018Q1 起換 element（`TradeAndOtherCurrentPayablesToTradeSuppliers`），跨 2017Q4→2018Q4 的 Δ 兩端用不同 element，分不出中位數的變化是口徑還是實際。
+  - **分段**（加權指數的交易日，只讀日期）：探索段 2014-05-15（不含）～2019-12-31 是 1,384 個交易日、23 次調倉；驗證段 2020-01-02～2024-09-27 是 1,152 個交易日、19 次調倉（第一個事件日 2020-03-31）；已用段 2024-09-30～2026-11-13 是 513 個交易日。段長下限做得到。
+- 前幾輪列過、沒排的：
+  - **以「同機制的還沒跑」不登記、同機制的報告現在已公開的**：第四十三輪之後沒有新的。
+  - **第四十三輪「仍沒用的」列的營運資金逐科應計（#1381）**：由 BE1～BE5 回應，都不登記，見上。
+  - BD2～BD5、BC2～BC5、BB2～BB5、BA2～BA5、AZ2～AZ5、AY1～AY4 與更早各輪列過的：理由都是結構、文獻或可得時點，沒變。
+
+**前四十三輪沒用到的資料或結構**（提問 7532756149，接著[第四十三輪](#第四十三輪bd1)那一段寫，只看文件與唯讀查詢的筆數與日期範圍，不看報酬）
+- **前四十三輪用過的結構**：第四十三輪那一段列的，加上 BD1（依日期、依個股的門檻）。
+- **這幾天補進的資料**（狀態是 2026-12-09 06:10）：
+
+  | 資料單 | 資料 | 涵蓋 | 存活者偏差 | 可用 | 本輪 |
+  | --- | --- | --- | --- | --- | --- |
+  | [#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)（評估 [#1369](https://github.com/YiCheng0608/stock-lab/issues/1369)） | `quarterly_statements` 0066 的 4 欄：`current_tax_liabilities`、`accounts_payable`、`notes_payable`、`notes_receivable`（季底、不含關係人） | 2013Q1～2026Q3；適用列（不含銀行、金控、保險）的非空比例：所得稅 83.5%～87.8%、應付帳款 97.8%～98.3%、應付票據 54.8%～78.0%、應收票據 66.0%～82.7% | **小**：同 `quarterly_statements`，含之後下市、轉板的（有列的 199 檔） | 已可用（2026-12-09 讀回 7525154198） | BE1、BE4、BE5 沒登記 |
+
+- **仍沒用的**：同第四十三輪那一段，拿掉「營運資金逐科應計（#1381）」，改成：資產負債表法的應計與逐科的應收、存貨、應付變動（BE1、BE3～BE5 沒登記）、淨利版的應計（BE2 沒登記）。要用 #1381 的 4 欄，得有和 AF2 不同機制、做多那一邊有自己文獻的假設。
+- **研究 DB 沒有的**：同第四十三輪那一段。另加：現金流量表的逐科變動（`IncreaseDecreaseInAccountsPayable` 等）在已存的整包裡，沒有收進表（[DATA_SOURCES](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）。
+- **本輪新用的結構**：無。
+
 ## 隔夜美股條件研究
 
 這一段回答：T+1 開盤前才知道的隔夜美股漲跌，能不能分辨今日名單之後的結果（[#855](https://github.com/YiCheng0608/stock-lab/issues/855)，#567 的隔夜版）。設計在看任何結果前以提問 [7018248685](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018248685) 貼出，統籌決定 [7018301183](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018301183) 核准並加了一層「有優勢」。研究只產報告，不改評分、排序、08:45 通知或 `candidate_score`；美股依 #547 仍只顯示。
