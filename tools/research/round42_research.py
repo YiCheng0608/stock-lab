@@ -18,8 +18,9 @@ evidence.md 開頭「還原」), ``explore_judge``, T+1's fills
 ``no_news_20`` (``round34_research``), the gate, the ledgers and the ledger's
 write check are imported.  The officers in a subject are found as
 ``worker.management_changes`` finds them (``NOT_ROLES``, ``ACTING``).  New
-here are only the reading of ``management_changes``, the events (第 3～4 點)
-and the listed parts (第 9 點).
+here are only the reading of ``management_changes``, the events (第 3～4 點),
+the listed parts (第 9 點) and, from version 2 (#1411), an account without
+cash not buying (``simulate_with_cash``, 第四十二輪實作釋義).
 
 Each signal date T (after its close, only rows announced before T):
 
@@ -69,7 +70,7 @@ import round33_research as r33  # noqa: E402
 import round34_research as r34  # noqa: E402
 import round37_research as r37  # noqa: E402
 
-VERSION = 1
+VERSION = 2  # 2: an account without cash does not buy (#1411)
 DESIGN = "1401"
 TOOL = "round42_research"
 REGISTRATION_COMMIT = "27f964c6"
@@ -186,6 +187,16 @@ BENCHMARK = (
 )
 MIN_FILL_DAYS = 60  # 第 2 點: per segment, or 無法判定
 FILL_RULE = "a signal date T on which the hypothesis bought at least one name"
+# 第四十二輪實作釋義 (#1411): T's account without cash does not buy that day
+NO_CASH_RULE = (
+    "T's account with no cash at T+1's open (its earlier positions due but "
+    "unsold, their cash not back) buys nothing that day: listed as no_cash "
+    "(T's names and the signal dates), not in the buys, the event days with "
+    "a fill, the win rate nor the unsold share; the hypothesis and the "
+    "population alike; found as the buys of cost below NO_CASH_COST, the "
+    "account then run again without those days (the equity unchanged)"
+)
+NO_CASH_COST = 1e-12  # the equity starts at 1: below it is a float's residue
 # 第 6 點: the 20th session from the OTC bars' 2007-12-03
 OTC_ANCHOR = date(2007, 12, 3)
 START_SESSIONS = 20
@@ -380,6 +391,7 @@ def definitions() -> dict[str, Any]:
                 "benchmark": BENCHMARK,
                 "min_fill_days": MIN_FILL_DAYS,
                 "fill": FILL_RULE,
+                "no_cash": [NO_CASH_RULE, NO_CASH_COST],
                 # AR2's and K1's account and their tools (segment_window,
                 # fill_days; _fillable), the population and explore_judge
                 "k1": [r14.VERSION, r14.definitions_sha256()],
@@ -433,7 +445,7 @@ def definitions_sha256() -> str:
     version and fields, the time a row is known, T, the event, the division
     rule with the classifier's names, the 365-day window, one event per
     instrument and T, the population, N, K, the weights, the benchmark and
-    the floor of event days with a fill, the start and the bar exclusions,
+    the floor of event days with a fill, the account without cash, the start and the bar exclusions,
     the listed parts with AU1's tool, the segments, the costs, the limits,
     the adjustment).  A changed tool needs a new exploration report before a
     validation."""
@@ -1046,9 +1058,33 @@ def engines(
     same days; K = hold."""
 
     hold = HYPOTHESES[name]["hold"]
-    mine = pr.simulate(planned.picks, ctx.quote, first, last, hold, None)
-    population = pr.simulate(planned.population, ctx.quote, first, last, hold, None)
+    mine = simulate_with_cash(planned.picks, ctx.quote, first, last, hold)
+    population = simulate_with_cash(planned.population, ctx.quote, first, last, hold)
     return mine, population
+
+
+def simulate_with_cash(
+    picks: dict[int, list[int]],
+    quote: Callable[[int, int], pr.Quote | None],
+    first: int,
+    last: int,
+    hold: int,
+) -> pr.Simulation:
+    """``portfolio_research.simulate`` (top None) under NO_CASH_RULE: a day
+    whose buys cost nothing (T's account has no cash) is taken out of the
+    picks and the account run again; such a buy has no units, so the cash
+    and the equity are the same.  ``counts["no_cash"]`` are those days'
+    names, ``counts["no_cash_days"]`` the days."""
+
+    simulation = pr.simulate(picks, quote, first, last, hold, None)
+    empty = {p.bought for p in simulation.positions if p.cost < NO_CASH_COST}
+    if not empty:
+        return simulation
+    kept = {s: names for s, names in picks.items() if s not in empty}
+    simulation = pr.simulate(kept, quote, first, last, hold, None)
+    simulation.counts["no_cash"] = sum(len(picks[s]) for s in empty)
+    simulation.counts["no_cash_days"] = len(empty)
+    return simulation
 
 
 def run_portfolio(
@@ -1342,6 +1378,7 @@ def portfolio_markdown(result: dict[str, Any], header: dict[str, Any]) -> str:
             f"{counts.get('limit_up', 0):,}、不可交易 {counts.get('not_tradable', 0):,}、"
             f"跌停順延 {counts.get('limit_down', 0):,}、停牌／缺日線順延 "
             f"{counts.get('sale_held', 0):,}、期末未賣 {counts.get('unsold', 0):,}。",
+            no_cash_line(name, result["counts"]) + "。",
             "",
             f"## 平均投入比例與期末未賣（{name} 第 9 點）",
             "",
@@ -1438,6 +1475,18 @@ def _write_portfolio(out: Path, result: dict[str, Any], header: dict[str, Any]) 
             )
 
 
+def no_cash_line(name: str, counts: dict[str, dict[str, int]]) -> str:
+    """NO_CASH_RULE's listed counts of the hypothesis and the population."""
+
+    def one(c: dict[str, int]) -> str:
+        return f"{c.get('no_cash', 0):,} 檔次（{c.get('no_cash_days', 0):,} 個訊號日）"
+
+    return (
+        "子帳戶沒有現金不買（第四十二輪實作釋義，不算進買進、有成交的事件日、勝率與"
+        f"期末未賣）：{name} {one(counts[name])}、母體 {one(counts[POPULATION])}"
+    )
+
+
 def _row(result: dict[str, Any]) -> dict[str, Any]:
     """The overview's row: the engine's excess and the listed parts."""
 
@@ -1445,6 +1494,11 @@ def _row(result: dict[str, Any]) -> dict[str, Any]:
     for key in ("fill_days", "again", "same_day", "au1"):
         if result.get(key) is not None:
             row[key] = result[key]
+    if "counts" in result:
+        row["no_cash"] = {
+            key: {k: counts.get(k, 0) for k in ("no_cash", "no_cash_days")}
+            for key, counts in result["counts"].items()
+        }
     if "curves" in result:
         row["invested"] = result["curves"][result["hypothesis"]].get("invested")
         row["unsold_share"] = result.get("unsold_share")
@@ -1502,6 +1556,9 @@ def overview_markdown(report: dict[str, Any], sha256: str) -> str:
                 f"- {name} 持有期間又有總經理或執行長公告 {again.get('again', 0):,} 檔次"
                 f"（買到的部位 {again.get('bought', 0):,} 筆）"
             )
+        no_cash = row.get("no_cash")
+        if no_cash:
+            listed.append("- " + no_cash_line(name, no_cash))
         if row.get("same_day") is not None:
             listed.append(f"- {name}：" + same_day_line(row["same_day"]))
         if row.get("au1") is not None:
