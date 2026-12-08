@@ -80,6 +80,13 @@ EXPENSE_FIELDS = [
     "depreciation_ytd",
     "amortisation_ytd",
 ]
+# #1381's working capital lines: none for a bank, a holding or an insurer.
+WORKING_CAPITAL = [
+    "current_tax_liabilities",
+    "accounts_payable",
+    "notes_payable",
+    "notes_receivable",
+]
 ECL = "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9"
 
 NS = {
@@ -316,6 +323,8 @@ def test_the_xml_fixture_reads_the_2013_names_in_thousands():
         "operating_expense_ytd": 3071.0,
         "depreciation_ytd": 83.0,
         "amortisation_ytd": 1341.0,
+        # #1381: 3671 files none of the four lines: NULL, not 0.
+        **{name: None for name in WORKING_CAPITAL},
     }
     assert statement.elements["equity_parent"] == [
         "EquityAttributableToOwnersOfParent",
@@ -393,6 +402,17 @@ def test_the_inline_fixture_reads_the_2018_names_and_an_individual_equity():
     assert statement.elements["depreciation_ytd"][0] == (
         "AdjustmentsForDepreciationExpense"
     )
+    # #1381: the quarter end's four lines (not 2023's columns), the ifrs-full payables.
+    assert {name: statement.thousands(name) for name in WORKING_CAPITAL} == {
+        "current_tax_liabilities": 24768.0,
+        "accounts_payable": 42455.0,
+        "notes_payable": 96378.0,
+        "notes_receivable": 32220.0,
+    }
+    assert statement.elements["accounts_payable"] == [
+        "TradeAndOtherCurrentPayablesToTradeSuppliers",
+        "AsOf20240930",
+    ]
 
 
 def test_a_consolidated_report_without_the_parent_line_stays_empty():
@@ -569,6 +589,7 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "receivables",
                         *DEBT_FIELDS,
                         *BY_FUNCTION,
+                        *WORKING_CAPITAL,
                     ]
                 )
             ],
@@ -586,6 +607,7 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "receivables",
                         *DEBT_FIELDS,
                         *BY_FUNCTION,
+                        *WORKING_CAPITAL,
                     ]
                 )
             ],
@@ -602,6 +624,7 @@ def test_a_note_taxonomy_fact_is_not_read():
                         "receivables",
                         *DEBT_FIELDS,
                         *BY_FUNCTION,
+                        *WORKING_CAPITAL,
                     ]
                 )
             ],
@@ -922,6 +945,7 @@ def test_active_delisted_and_transferred_instruments_get_the_quarter(factory, tm
         "net_income_ytd": 2,
         "net_income_parent_ytd": 2,
         **{name: 2 for name in EXPENSE_FIELDS},
+        **{name: 2 for name in WORKING_CAPITAL},
     }
     assert quarter["groups"]["active"]["applicable"]["inventories"] == 2
     assert quarter["groups"]["active"]["rules"] == {"t163sb04_eps": 2}
@@ -2195,6 +2219,337 @@ def test_the_operating_expenses_are_checked_against_t163sb04(
             assert result["quarters"]["2014Q2"]["examples"] == [
                 [qx.T163SB04_SOURCE, "2330", ["operating_expense_ytd"]]
             ]
+
+
+# --- #1381: working capital lines ------------------------------------------------------------
+
+# The four lines in NTD (hand-made): 1,234 + 5,678 + 910 + 2,345 thousand.
+WORKING_CAPITAL_OLD = (
+    ("ifrs:CurrentTaxLiabilities", "I", "1234000"),
+    ("tifrs-bsci-ci:AccountsPayable", "I", "5678000"),
+    ("tifrs-bsci-ci:NotesPayable", "I", "910000"),
+    ("tifrs-bsci-ci:NotesReceivableNet", "I", "2345000"),
+)
+WORKING_CAPITAL_2018 = (
+    ("ifrs-full:CurrentTaxLiabilities", "I", "1234000"),
+    ("ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers", "I", "5678000"),
+    ("tifrs-bsci-ci:NotesPayable", "I", "910000"),
+    ("tifrs-bsci-ci:NotesReceivableNet", "I", "2345000"),
+)
+WORKING_CAPITAL_THOUSANDS = {
+    "current_tax_liabilities": 1234.0,
+    "accounts_payable": 5678.0,
+    "notes_payable": 910.0,
+    "notes_receivable": 2345.0,
+}
+
+
+@pytest.mark.parametrize(
+    "facts, payable",
+    [
+        (WORKING_CAPITAL_OLD, "AccountsPayable"),
+        (WORKING_CAPITAL_2018, "TradeAndOtherCurrentPayablesToTradeSuppliers"),
+    ],
+    ids=["2013-2017", "2018"],
+)
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_the_four_working_capital_lines_are_read_at_the_quarter_end(
+    facts, payable, inline
+):
+    # The year before's end (P) and a dimension (ID) are other numbers, not read.
+    others = [(name, "P", "999000") for name, _c, _t in facts]
+    if inline:
+        data = statement_inline(
+            [(n, c, f'scale="0"|{t}') for n, c, t in facts]
+            + [(n, "Y", 'scale="0"|888000') for n, _c, _t in facts]
+        )
+    else:
+        data = statement_xml(
+            [*facts, *others, *[(n, "ID", "777000") for n, _c, _t in facts]]
+        )
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert {
+        name: statement.thousands(name) for name in WORKING_CAPITAL
+    } == WORKING_CAPITAL_THOUSANDS
+    assert statement.elements["accounts_payable"][0] == payable
+    assert statement.elements["notes_receivable"][0] == "NotesReceivableNet"
+    assert statement.not_applicable == []
+
+
+def test_a_missing_line_is_null_and_one_filed_as_0_is_0():
+    data = statement_xml(
+        [
+            ("ifrs:Assets", "I", "10000000"),
+            ("ifrs:CurrentTaxLiabilities", "I", "0"),
+            # Not the line: related parties' and the long-term payables.
+            ("tifrs-bsci-ci:AccountsPayableToRelatedParties", "I", "5000"),
+            ("tifrs-bsci-ci:LongtermNotesAndAccountsPayable", "I", "6000"),
+            ("tifrs-bsci-ci:NotesPayableToRelatedParties", "I", "7000"),
+            ("tifrs-bsci-ci:NotesReceivableDueFromRelatedPartiesNet", "I", "8000"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.values["current_tax_liabilities"] == 0
+    for name in ("accounts_payable", "notes_payable", "notes_receivable"):
+        assert statement.values[name] is None, name
+        assert name not in statement.elements
+
+
+def test_the_x_x_lines_beside_the_line_are_not_read():
+    """2013Q4–2023Q4's general companies file ``AccountsPayable-AccountsPayable`` (and
+    of NotesPayable, ShorttermNotesAndBillsPayable) beside the line, sometimes with
+    another number (2018Q1's 1321): the line's own is read."""
+
+    data = statement_xml(
+        [
+            (
+                "ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers",
+                "I",
+                "526117000",
+            ),
+            ("tifrs-bsci-ci:AccountsPayable-AccountsPayable", "I", "464559000"),
+            ("tifrs-bsci-ci:NotesPayable", "I", "12612000"),
+            ("tifrs-bsci-ci:NotesPayable-NotesPayable", "I", "12612000"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.thousands("accounts_payable") == 526117.0
+    assert statement.thousands("notes_payable") == 12612.0
+    only = statement_xml(
+        [("tifrs-bsci-ci:AccountsPayable-AccountsPayable", "I", "464559000")]
+    )
+    assert (
+        qs.parse_statement(only, Q, industry="ci", kind="cr").values["accounts_payable"]
+        is None
+    )
+
+
+def test_net_notes_receivable_come_before_the_gross_line():
+    """A general company with an allowance files both; a securities firm and 其他
+    file only NotesReceivable."""
+
+    both = statement_xml(
+        [
+            ("tifrs-bsci-ci:NotesReceivable", "I", "1413969000"),
+            ("tifrs-bsci-ci:NotesReceivableNet", "I", "1409751000"),
+        ]
+    )
+    statement = qs.parse_statement(both, Q, industry="ci", kind="cr")
+    assert statement.thousands("notes_receivable") == 1409751.0
+    assert statement.elements["notes_receivable"][0] == "NotesReceivableNet"
+    for industry in ("bd", "mim"):
+        gross = statement_xml(
+            [
+                ("tifrs-bsci-ci:NotesReceivable", "I", "21000"),
+                ("tifrs-bsci-ci:AccountsPayable", "I", "33000"),
+            ]
+        )
+        statement = qs.parse_statement(gross, Q, industry=industry, kind="cr")
+        assert statement.thousands("notes_receivable") == 21.0
+        assert statement.thousands("accounts_payable") == 33.0
+        assert not set(WORKING_CAPITAL) & set(statement.not_applicable)
+
+
+@pytest.mark.parametrize("industry", ["basi", "fh", "ins"])
+def test_a_bank_holding_or_insurer_has_no_working_capital_line(industry):
+    """They do not split current items (2013Q4: 40 banks file CurrentTaxLiabilities,
+    insurers AccountsPayable and NotesReceivableNet): not applicable, NULL."""
+
+    data = statement_xml([("ifrs:Assets", "I", "10000"), *WORKING_CAPITAL_OLD])
+    statement = qs.parse_statement(data, Q, industry=industry, kind="cr")
+    assert set(WORKING_CAPITAL) <= set(statement.not_applicable)
+    for name in WORKING_CAPITAL:
+        assert statement.values[name] is None and name not in statement.elements
+    assert statement.thousands("total_assets") == 10.0
+
+
+def test_the_payable_name_changes_from_2018q1_for_the_same_company(factory, tmp_path):
+    """One company's 2017Q4 (AccountsPayable) and 2018Q1 (the ifrs-full name) rows."""
+
+    q4, q1 = Quarter(2017, 4), Quarter(2018, 1)
+    with factory() as db:
+        item = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, item, 4.0, quarter=q4)
+        add_t163sb04(db, item, 1.0, quarter=q1)
+        db.commit()
+    payables = {
+        q4: ("tifrs-bsci-ci:AccountsPayable", "I", "5678000"),
+        q1: ("ifrs-full:TradeAndOtherCurrentPayablesToTradeSuppliers", "I", "4321000"),
+    }
+    for quarter, eps in ((q4, "4.00"), (q1, "1.00")):
+        store(
+            tmp_path,
+            quarter,
+            archive(
+                dict(
+                    [
+                        company(
+                            "2330", eps=eps, quarter=quarter, extra=(payables[quarter],)
+                        )
+                    ]
+                )
+            ),
+            page_html({"2330": ("10000", "6000")}, quarter),
+        )
+    result = apply(factory, tmp_path, q4, q1)
+    assert result["status"] == "success", result
+    assert result["changed"] == 2
+    with factory() as db:
+        rows = {
+            row.period_end: row for row in db.scalars(select(QuarterlyStatement)).all()
+        }
+    assert rows[q4.period_end].accounts_payable == 5678.0
+    assert rows[q4.period_end].data_json["elements"]["accounts_payable"] == [
+        "AccountsPayable",
+        "I",
+    ]
+    assert rows[q1.period_end].accounts_payable == 4321.0
+    assert rows[q1.period_end].data_json["elements"]["accounts_payable"] == [
+        "TradeAndOtherCurrentPayablesToTradeSuppliers",
+        "I",
+    ]
+    assert apply(factory, tmp_path, q4, q1)["changed"] == 0
+
+
+def test_the_consolidated_report_s_lines_are_written(factory, tmp_path):
+    with factory() as db:
+        item = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, item, 4.0)
+        db.commit()
+    individual = (("tifrs-bsci-ci:AccountsPayable", "I", "9999000"),)
+    store(
+        tmp_path,
+        Q,
+        archive(
+            dict(
+                [
+                    company("2330", eps="4.00", kind="ir", extra=individual),
+                    company("2330", eps="4.00", extra=WORKING_CAPITAL_OLD),
+                ]
+            )
+        ),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    result = apply(factory, tmp_path)
+    assert result["status"] == "success", result
+    with factory() as db:
+        row = written(db)[("TWSE", "2330")]
+        assert row.data_json["report_kind"] == "cr"
+        assert {
+            name: getattr(row, name) for name in WORKING_CAPITAL
+        } == WORKING_CAPITAL_THOUSANDS
+
+
+def _old_program(monkeypatch):
+    """The program before #1381: the 39 fields, without the four lines."""
+
+    fields = {k: v for k, v in qs.FIELDS.items() if k not in WORKING_CAPITAL}
+    monkeypatch.setattr(qs, "FIELDS", fields)
+    monkeypatch.setattr(
+        qs,
+        "NOT_APPLICABLE",
+        {k: v for k, v in qs.NOT_APPLICABLE.items() if k not in WORKING_CAPITAL},
+    )
+    monkeypatch.setattr(
+        qs,
+        "_WANTED",
+        {n for _c, names in fields.values() for n in names}
+        | set(qs.FALLBACKS.values()),
+    )
+    monkeypatch.setattr(
+        qs,
+        "_SLOTS",
+        {(n, c) for c, names in fields.values() for n in names}
+        | {(element, fields[name][0]) for name, element in qs.FALLBACKS.items()},
+    )
+
+
+def test_the_reread_fills_the_lines_and_keeps_every_other_value(
+    factory, tmp_path, monkeypatch
+):
+    """Rows the old program wrote: the reread adds the four lines and their elements,
+    the 39 other values stay; a second reread changes nothing.  A row of a format
+    with the lines but none filed reads as before (``unchanged``); a bank's gains the
+    four in ``not_applicable`` (``updated``)."""
+
+    with factory() as db:
+        survivor = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, survivor, 4.0)
+        add_instrument(db, "2475")  # delisted, no line at all
+        add_instrument(db, "2837")  # a delisted bank
+        db.commit()
+    store(
+        tmp_path,
+        Q,
+        archive(
+            dict(
+                [
+                    company("2330", eps="4.00", extra=WORKING_CAPITAL_OLD + NET_INCOME),
+                    company("2475", eps="-0.31"),
+                    company("2837", industry="basi", extra=WORKING_CAPITAL_OLD),
+                ]
+            )
+        ),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    other = [
+        column.name
+        for column in QuarterlyStatement.__table__.columns
+        if column.name not in {*WORKING_CAPITAL, "collected_at", "data_json"}
+        and column.name != "raw_payload_id"
+    ]
+    with monkeypatch.context() as patch:
+        _old_program(patch)
+        first = apply(factory, tmp_path)
+        assert first["status"] == "success" and first["changed"] == 3
+    with factory() as db:
+        before = {
+            key: {name: getattr(row, name) for name in other}
+            for key, row in written(db).items()
+        }
+        assert all(
+            getattr(row, name) is None
+            for row in written(db).values()
+            for name in WORKING_CAPITAL
+        )
+        assert (
+            "accounts_payable"
+            not in written(db)[("TWSE", "2330")].data_json["elements"]
+        )
+    reread = apply(factory, tmp_path)
+    assert reread["status"] == "success", reread
+    assert reread["changed"] == 2
+    assert reread["quarters"]["2014Q2"]["updated"] == 2
+    assert reread["quarters"]["2014Q2"]["unchanged"] == 1
+    with factory() as db:
+        rows = written(db)
+        assert {
+            key: {name: getattr(row, name) for name in other}
+            for key, row in rows.items()
+        } == before
+        survivor = rows[("TWSE", "2330")]
+        assert {
+            name: getattr(survivor, name) for name in WORKING_CAPITAL
+        } == WORKING_CAPITAL_THOUSANDS
+        assert survivor.data_json["elements"]["current_tax_liabilities"] == [
+            "CurrentTaxLiabilities",
+            "I",
+        ]
+        delisted = rows[("TWSE", "2475")]
+        assert all(getattr(delisted, name) is None for name in WORKING_CAPITAL)
+        bank = rows[("TWSE", "2837")]
+        assert all(getattr(bank, name) is None for name in WORKING_CAPITAL)
+        assert set(WORKING_CAPITAL) <= set(bank.data_json["not_applicable"])
+    groups = reread["quarters"]["2014Q2"]["groups"]
+    assert {
+        name: groups["delisted"]["missing"].get(name) for name in WORKING_CAPITAL
+    } == {
+        name: 1
+        for name in WORKING_CAPITAL  # 2475 only: the bank's are not applicable
+    }
+    assert "accounts_payable" not in groups["active"]["missing"]
+    again = apply(factory, tmp_path)
+    assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 3
 
 
 # --- #1140: the migration --------------------------------------------------------------------

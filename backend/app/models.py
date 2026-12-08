@@ -2028,6 +2028,12 @@ class QuarterlyStatement(Base):
     operating_expense_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
     depreciation_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
     amortisation_ytd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 0066 (#1381): working capital lines at the quarter end (no current line for a
+    # bank, holding or insurer).
+    current_tax_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
+    accounts_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True

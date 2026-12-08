@@ -7,8 +7,11 @@ the summary pages (#1078 7207007046), #1135 seventeen more: the current
 investments, the interest-bearing debt and the net income (#1135 7234320089, decision
 7234355063; Issue #1140), and #1253 seven: research and development, selling,
 administrative, the IFRS 9 impairment in operating expenses, the operating expenses,
-depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #1257).  ``quarterly_statements`` keeps them, research database
-only (#1078 decision 7207067861).
+depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #1257), and
+#1369 four working capital lines: the current tax liabilities, accounts payable, notes
+payable and notes receivable (#1369 7505675776, decision 7505776146; Issue #1381).
+``quarterly_statements`` keeps them, research database only (#1078 decision
+7207067861).
 
 Two commands:
 
@@ -235,6 +238,21 @@ FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
         YEAR_TO_DATE,
         ("AmortizationExpense", "AdjustmentsForAmortisationExpense"),
     ),
+    # --- working capital lines at the quarter end (#1381) ---
+    # Read on 2013Q4, 2017Q4, 2018Q1, 2018Q4 and 2023Q4's stored archives: the general
+    # and 其他 formats file AccountsPayable to 2017Q4 and the ifrs-full name from
+    # 2018Q1, a securities firm AccountsPayable throughout; no member of the five files
+    # both (the first would be kept).  Related parties' lines and the ``X-X`` lines
+    # (always beside X) are not read.
+    "current_tax_liabilities": (INSTANT, ("CurrentTaxLiabilities",)),
+    "accounts_payable": (
+        INSTANT,
+        ("AccountsPayable", "TradeAndOtherCurrentPayablesToTradeSuppliers"),
+    ),
+    "notes_payable": (INSTANT, ("NotesPayable",)),
+    # Net of the allowance; a securities firm and 其他 file only NotesReceivable (a
+    # general company filing both files them equal when it has no allowance).
+    "notes_receivable": (INSTANT, ("NotesReceivableNet", "NotesReceivable")),
 }
 # Element names read from one taxonomy only; their facts of any other are not read.
 # The same local name is another line there (#1253 7403938852): a general company's
@@ -270,6 +288,13 @@ _DEBT_AND_INVESTMENTS = (
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
 )
+# #1381's working capital lines: none for them either.
+_WORKING_CAPITAL = (
+    "current_tax_liabilities",
+    "accounts_payable",
+    "notes_payable",
+    "notes_receivable",
+)
 # Their operating expenses are split by nature (employee benefits, depreciation, other),
 # not by function; a securities firm has no total line (#1253 decision 7403987858).
 _FINANCIAL = _UNCLASSIFIED | {"bd"}
@@ -287,6 +312,7 @@ NOT_APPLICABLE: dict[str, frozenset[str]] = {
     "gross_profit_ytd": _UNCLASSIFIED | {"bd"},
     "operating_income_ytd": frozenset({"basi", "fh"}),
     **{name: _UNCLASSIFIED for name in _DEBT_AND_INVESTMENTS},
+    **{name: _UNCLASSIFIED for name in _WORKING_CAPITAL},
     **{name: _FINANCIAL for name in _BY_FUNCTION},
     "operating_expense_ytd": frozenset({"bd"}),
 }
