@@ -85,6 +85,8 @@ REVISIONS = (
     "0063_taifex_daily",
     # 0064 (#1336): large_trader_positions.
     "0064_large_trader_positions",
+    # 0065 (#1374): margin_ratio_adjustments.
+    "0065_margin_ratio_adjustments",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
