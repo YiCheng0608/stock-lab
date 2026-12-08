@@ -24,11 +24,15 @@ keeps its months: the year file is not asked for it.
 Every answer is kept as it came (``raw_payloads``, raw source ``taifex_web``; a
 zip as ``.zip``, a CSV as ``.csv``; the lists as JSON under ``taifex``).  A CSV
 is cp950 with a header row; its columns are read by name: an unknown or
-repeated name, a missing required one, a row of another length (a spread row
-one cell short excepted, as the 2016 file has them), a date that does not read
-or falls outside the asked range, or an unknown session, call/put or month
+repeated name, a missing required one, a row of another length, a date that
+does not read or falls outside the asked range, or an unknown session, call/put or month
 fails the unit and nothing of it is written (``LayoutError``).  The after-hours
 rows (``交易時段=盤後``) and the spreads (``202301/202302``) are never summed.
+Three layouts are let through, each as narrowly as it was seen (#1375): a
+futures spread row one cell short is skipped (2016); under a futures header
+ending in ``價差對單式委託成交量`` a single-month row may lack that last cell
+(2017); an options header may end in one empty name, dropped (2025 and the 2026
+months, whose rows then end in a blank cell or in ``契約到期日``).
 
 Each feed and unit is one ``ingestion_runs`` row (``RUN_TYPE``, request key
 ``taifex_daily:<feed>:<unit>``).  A unit ``success`` to its natural end is not
@@ -139,7 +143,10 @@ FUTURES_COLUMNS = frozenset(
         "價差對單式委託成交量",
     )
 )
-# The options columns (16 to 2010, 17 in 2016, 20 in 2023).
+# The 2017 year file leaves this last cell out of its single-month rows.
+SPREAD_VOLUME = "價差對單式委託成交量"
+# The options columns (16 to 2010, 17 in 2016, 20 in 2023, 21 in the 2026
+# months with 契約到期日; from 2025 the header ends in an empty name).
 OPTIONS_REQUIRED = (
     "交易日期",
     "契約",
@@ -165,6 +172,7 @@ OPTIONS_COLUMNS = frozenset(
         "交易時段",
         "漲跌價",
         "漲跌%",
+        "契約到期日",  # 2026 months; read past, not kept
     )
 )
 LARGE_TRADER_FUTURES_FIELDS = (
@@ -450,10 +458,12 @@ def _rows(
     *,
     exact: tuple[str, ...] | None = None,
     notes: list[str] | None = None,
+    trailing_empty: bool = False,
 ) -> Iterator[tuple[tuple[str, ...], list[str]]]:
     """(header, row) of one CSV, the header checked; rows as the reader gives them.
 
-    With ``notes`` (the 大額交易人 files), one-cell rows after the data are the
+    With ``trailing_empty`` (the options files from 2025), one empty name at the
+    header's end is dropped; any other empty name is unknown.  With ``notes`` (the 大額交易人 files), one-cell rows after the data are the
     file's notes, collected there; a data row after them fails.
     """
 
@@ -464,6 +474,8 @@ def _rows(
         raise LayoutError(f"the header does not read: {exc}") from exc
     if header and header[0].startswith("﻿"):
         header = (header[0][1:],) + header[1:]
+    if trailing_empty and header and header[-1] == "":
+        header = header[:-1]
     if exact is not None:
         if header != exact:
             raise LayoutError(f"unknown columns {list(header)[:12]}")
@@ -490,7 +502,12 @@ def _rows(
 
 
 def _cells(header: tuple[str, ...], row: list[str], *, spread_short: bool):
-    """The row by column name; None for a spread row one cell short (skipped)."""
+    """The row by column name; None for a spread row one cell short (skipped).
+
+    With ``spread_short`` (futures), a row one cell short is a spread row
+    skipped (2016), or under a header ending in ``價差對單式委託成交量`` any
+    other row, that cell left blank (2017).
+    """
 
     width = len(header)
     if len(row) == width + 1 and not row[-1].strip():
@@ -499,6 +516,8 @@ def _cells(header: tuple[str, ...], row: list[str], *, spread_short: bool):
         month = row[header.index("到期月份(週別)")]
         if "/" in month:
             return None
+        if header[-1] == SPREAD_VOLUME:
+            row = [*row, ""]
     if len(row) != width:
         raise LayoutError(f"a row of {len(row)} cells under {width} columns: {row[:4]}")
     return dict(zip(header, row))
@@ -610,7 +629,9 @@ def parse_options(data: bytes, unit: Unit) -> Parsed:
     for name, text in _texts(data, unit):
         rows = 0
         header: tuple[str, ...] = ()
-        for header, row in _rows(text, OPTIONS_COLUMNS, OPTIONS_REQUIRED):
+        for header, row in _rows(
+            text, OPTIONS_COLUMNS, OPTIONS_REQUIRED, trailing_empty=True
+        ):
             cells = _cells(header, row, spread_short=False)
             rows += 1
             day = _day(cells["交易日期"], unit)
