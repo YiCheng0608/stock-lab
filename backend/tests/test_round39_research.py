@@ -741,6 +741,40 @@ def test_the_account_by_hand():
     assert population.positions[0].cost == pytest.approx(1 / 20 / 4)
 
 
+def test_the_invested_and_unsold_shares_by_hand(monkeypatch):
+    """第 2 點 (PR #1373 review): 平均投入比例 = the mean of AZ1's own curve's
+    share in positions at each close; 期末未賣的比例 = the positions unsold at
+    the segment's end ÷ the positions bought.  Sessions 1..39, no cost, price
+    10 throughout: AZ1 buys 1 and 2 on 1 (1/200 each) and 3 on 25 (1/200);
+    1 sold on 20; 2 has no bar from 18 (its sale delayed past the end:
+    unsold); 3 due on 44 (after the end: unsold).  Invested 0.01 on 1..19,
+    0.005 on 20..24, 0.01 on 25..39; the population (1, 2 and 3 on 1, 1/60
+    each) is another curve."""
+
+    for name in ("SLIPPAGE", "FEE", "TAX"):
+        monkeypatch.setattr(pr, name, 0.0)
+    sessions = weekdays(date(2018, 1, 1), 40)
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(40)}
+    for s in range(18, 40):
+        del prices[(2, s)]
+    planned = tool.Plan(picks={1: [1, 2], 25: [3]}, population={1: [1, 2, 3]})
+    monkeypatch.setattr(tool, "plan_az1", lambda *a, **k: planned)
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 39))
+    ctx = ctx_of([], sessions, quote=quote_of(prices))
+    result = tool.run_portfolio(ctx, Path("unused.db"), "AZ1", tool.USED)
+    assert result["trade_counts"]["AZ1"]["bought"] == 3
+    assert result["trade_counts"]["AZ1"]["unsold"] == 2
+    assert result["unsold_share"] == pytest.approx(2 / 3)
+    assert result["curves"]["AZ1"]["days"] == 39
+    assert result["curves"]["AZ1"]["invested"] == pytest.approx(
+        (19 * 0.01 + 5 * 0.005 + 15 * 0.01) / 39
+    )
+    # the population: 0.05 on 1..19, then 2 alone (1/60) on 20..39
+    assert result["curves"][tool.POPULATION]["invested"] == pytest.approx(
+        (19 * 0.05 + 20 / 60) / 39
+    )
+
+
 def test_the_start_is_the_241st_session_from_june_2008s_event_day():
     """第 9 點: E of 2008-06 counted as the first session."""
 
