@@ -1,0 +1,77 @@
+{
+  "tool": "round41_research",
+  "version": 1,
+  "design": "1394",
+  "registration_commit": "0492eade",
+  "segment": "exploration",
+  "round": 41,
+  "round_size": 1,
+  "cumulative": 90,
+  "validation_min_t": 3.452,
+  "definitions_sha256": "8a47f430aca0c639ef21edfbc013245e7e7813bb813d7b5249fa5b9cb8ed639d",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "27f964c64eaa1ad43e5cba11e872674826021c1d",
+  "command": "python tools/research/round41_research.py --db /research/stock.db --segment exploration --hypotheses BB1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0066_quarterly_statement_working_capital",
+    "mtime": "2026-12-08T18:30:33.013336+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BB1"
+  ],
+  "hypotheses": {
+    "BB1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1388,
+      "taiex_excess": {
+        "days": 1388,
+        "mean": -0.00029610002343078454,
+        "annual": -0.0746172059045577,
+        "t": -1.6426887740267526
+      },
+      "excess": {
+        "days": 1388,
+        "mean": 0.00017619651359383274,
+        "annual": 0.04440152142564585,
+        "t": 1.723689689171286
+      },
+      "absolute_mean": -4.70062792030259e-05,
+      "prerequisites": {
+        "days": 1388,
+        "min_days": 500,
+        "delisted": 79,
+        "ok": true
+      },
+      "subset_excess": {
+        "days": 1388,
+        "mean": 5.424520741673684e-05,
+        "annual": 0.013669792269017685,
+        "t": 0.5387935745317073
+      },
+      "overlap": {
+        "B1": {
+          "days": 1388,
+          "mean": 0.021902017291066285
+        },
+        "X6": {
+          "days": 1187,
+          "mean": 0.02266217354675653
+        }
+      },
+      "short_margin_ratio": 0.05930762426139169,
+      "at_most_n": 0.0,
+      "held_ex": 783,
+      "invested": 0.9439122302660886,
+      "unsold_share": 0.014926449379867321
+    }
+  },
+  "elapsed_seconds": 635.7404934749939,
+  "peak_memory_gb": 1.7989044189453125
+}
