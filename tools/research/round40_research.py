@@ -100,9 +100,10 @@ ROUND_SIZE = 1
 # the 88 of round 39's paragraph and BA1
 CUMULATIVE = 89
 # Both segments read the copy from LOAD_FROM: the population's 20-session
-# volume and J2's turnover_60 (60 bars) need about 220 sessions before the
-# first signal date 2021-12-01, nothing needs an earlier bar; the adjusted
-# prices are on the last session's basis whatever the start.
+# volume and J2's turnover_60 need LOOKBACK_SESSIONS (60) sessions before
+# the first signal date 2021-12-01 (LOAD_FROM gives about 220), nothing
+# needs an earlier bar; the adjusted prices are on the last session's basis
+# whatever the start.
 LOAD_FROM = date(2021, 1, 1)
 LOAD_RULE = (
     "every segment from LOAD_FROM to its last day: the bars, the turnovers, "
@@ -677,10 +678,13 @@ def best_ideas(ctx: Context, month: date) -> Period:
     """第 3 點: the best ideas of period ``month`` on its last session's
     market weights."""
 
-    rows = [row for row in ctx.holdings if row.period == month]
+    # PERIOD_RULE: a row with a NULL available_date is never seen by T, so
+    # not used (load_holdings counts it)
+    rows = [
+        row for row in ctx.holdings if row.period == month and row.available is not None
+    ]
     out = Period(month)
-    known = [row.available for row in rows if row.available is not None]
-    out.available = max(known) if known else None
+    out.available = max((row.available for row in rows), default=None)
     out.session = month_end(ctx.panel.sessions, month)
     weights = Weights()
     if out.session is not None:
@@ -1459,12 +1463,17 @@ def _write_portfolio(out: Path, result: dict[str, Any], header: dict[str, Any]) 
                     panel.index_close.get(day),
                 ]
             )
-    with (out / "picks.csv").open("w", encoding="utf-8", newline="") as handle:
+    # picks.csv and trades.csv name each period's best ideas: under
+    # <out>/private/<code>/, apart from the five public files (#1386 決定
+    # 7511317175 第 1 點)
+    private = out.parent / "private" / out.name
+    private.mkdir(parents=True, exist_ok=True)
+    with (private / "picks.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(PICK_FIELDS))
         writer.writeheader()
         writer.writerows(result["_rows"])
     sessions = panel.sessions
-    with (out / "trades.csv").open("w", encoding="utf-8", newline="") as handle:
+    with (private / "trades.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(PORTFOLIO_TRADE_FIELDS)
         for position in result["_positions"]:

@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import csv
 import sqlite3
 import sys
 from array import array
@@ -580,6 +581,25 @@ def test_equal_tilts_take_the_smaller_instrument_id():
 # --- the order, the account and the segments -------------------------------------
 
 
+def test_rows_with_no_available_date_are_not_used():
+    """PERIOD_RULE, #1386 review 7512340186 必修 1: a row whose available
+    date is NULL is never seen by T, so not a fund, not a best idea, not in
+    the consensus; the period's other fund as usual."""
+
+    m = month(2021, 10)
+    ctx = market_of({1: 10.0, 2: 10.0}, {1: 100, 2: 100})
+    ctx.holdings = [
+        holding(m, "A", 1, 9.0),
+        tool.Holding(m, "B", 1, LISTED, 2, "stock", 60.0, None),
+        tool.Holding(m, "B", 2, LISTED, 1, "stock", 1.0, None),
+    ]
+    period = tool.best_ideas(ctx, m)
+    assert period.ideas == {1: [1, pytest.approx(0.09 - 0.5)]}
+    assert (period.stats["funds"], period.stats["with_best"]) == (1, 1)
+    assert period.consensus == Counter({1: 1})
+    assert period.available == last_session(month(2021, 11))
+
+
 T = 230  # the signal date's index (2021-11-22)
 
 
@@ -616,10 +636,15 @@ def ctx_of(periods, sessions=SESSIONS, statuses=None, quote=None, symbols=None,
 def plan(monkeypatch, periods, members, first=T + 1, last=T + 1, j2=(), trust=None,
          **parts):  # fmt: skip
     monkeypatch.setattr(lib, "universe", lambda panel, day, lots: members_of(members))
-    monkeypatch.setattr(
-        tool, "rank_j2",
-        lambda ctx, spec, day, m: SimpleNamespace(rows=[(i, {}, "") for i in j2]),
-    )  # fmt: skip
+
+    def rank_j2(ctx, spec, day, members_):
+        # J2 on the same T and the same population as BA1
+        assert spec is tool.r12.HYPOTHESES[tool.J2]
+        assert day in SESSIONS[first - 1 : last]
+        assert [item.instrument_id for item, _ in members_] == list(members)
+        return SimpleNamespace(rows=[(i, {}, "") for i in j2])
+
+    monkeypatch.setattr(tool, "rank_j2", rank_j2)
     trust = trust or {}
     monkeypatch.setattr(
         tool, "trust_flow_20", lambda item, at: trust.get(item.instrument_id)
@@ -703,6 +728,40 @@ def test_the_account_by_hand():
     assert mine.counts["limit_up"] == 1 and mine.counts["not_tradable"] == 1
     assert {p.instrument_id for p in population.positions} == {1, 4}
     assert population.positions[0].cost == pytest.approx(1 / 20 / 4)
+
+
+def test_the_invested_and_unsold_shares_by_hand(monkeypatch):
+    """第 7 點 (#1386 review 7512340186 必修 2): 平均投入比例 = the mean of
+    BA1's own curve's share in positions at each close; 期末未賣的比例 = the
+    positions unsold at the segment's end ÷ the positions bought.  Sessions
+    1..39, no cost, price 10 throughout: BA1 buys 1 and 2 on 1 (1/400 each)
+    and 3 on 25 (1/400); 1 sold on 20; 2 has no bar from 18 (its sale
+    delayed past the end: unsold); 3 due on 44 (after the end: unsold).
+    Invested 0.005 on 1..19, 0.0025 on 20..24, 0.005 on 25..39; the
+    population (1, 2 and 3 on 1, 1/60 each) is another curve."""
+
+    for name in ("SLIPPAGE", "FEE", "TAX"):
+        monkeypatch.setattr(pr, name, 0.0)
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(40)}
+    for s in range(18, 40):
+        del prices[(2, s)]
+    planned = tool.Plan(picks={1: [1, 2], 25: [3]}, population={1: [1, 2, 3]})
+    monkeypatch.setattr(tool, "plan_ba1", lambda *a, **k: planned)
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 39))
+    monkeypatch.setattr(tool, "_prerequisites", lambda *a: True)
+    ctx = ctx_of({}, quote=quote_of(prices))
+    result = tool.run_portfolio(ctx, Path("unused.db"), "BA1", "exploration")
+    assert result["trade_counts"]["BA1"]["unsold"] == 2
+    assert len(result["_positions"]) == 3
+    assert result["unsold_share"] == pytest.approx(2 / 3)
+    assert result["curves"]["BA1"]["days"] == 39
+    assert result["curves"]["BA1"]["invested"] == pytest.approx(
+        (19 * 0.005 + 5 * 0.0025 + 15 * 0.005) / 39
+    )
+    # the population: 0.05 on 1..19, then 2 alone (1/60) on 20..39
+    assert result["curves"][tool.POPULATION]["invested"] == pytest.approx(
+        (19 * 0.05 + 20 / 60) / 39
+    )
 
 
 ALL_DAYS = [d for d in weekdays(date(2021, 1, 4), 1600) if d <= date(2026, 11, 13)]
@@ -1123,8 +1182,11 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
         (e["hypothesis"], e["tool"], e["round"], e["segment"], e["version"])
         for e in entries
     ] == [("BA1", "round40_research", 40, "exploration", 1)]
-    for file in ("summary.md", "tables.json", "equity.csv", "picks.csv", "trades.csv"):
-        assert (out / "BA1" / file).is_file(), file
+    assert sorted(p.name for p in (out / "BA1").iterdir()) == [
+        "equity.csv", "summary.md", "tables.json",
+    ]  # fmt: skip
+    for file in ("picks.csv", "trades.csv"):  # 決定 7511317175 第 1 點
+        assert (out / "private" / "BA1" / file).is_file(), file
     summary = (out / "BA1" / "summary.md").read_text(encoding="utf-8")
     lines = summary.splitlines()
     assert lines[2] == "- " + tool.OVERLAP_NOTE["summary_only"]
@@ -1133,8 +1195,11 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     for key in ("periods", "below_rank10", "counts", "BA1_J2", "trust", "exchanges",
                 "invested"):  # fmt: skip
         assert tool.OVERLAP_NOTE[key] in summary, key
-    picks = (out / "BA1" / "picks.csv").read_text(encoding="utf-8").splitlines()
-    assert picks[0] == ",".join(tool.PICK_FIELDS) and len(picks) > 1
+    with (out / "private" / "BA1" / "picks.csv").open(encoding="utf-8") as handle:
+        picks = list(csv.DictReader(handle))
+    assert list(picks[0]) == list(tool.PICK_FIELDS)
+    # nothing before the start: the first list is the start's (DAYS[230])
+    assert min(row["signal_date"] for row in picks) == DAYS[230].isoformat()
     tables = read_json(out / "BA1" / "tables.json")
     assert tables["periods"] and all(p["funds"] == FUNDS for p in tables["periods"])
     assert all(p["preferred"] == 1 for p in tables["periods"])
