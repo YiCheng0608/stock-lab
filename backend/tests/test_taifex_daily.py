@@ -466,18 +466,18 @@ def short(cells, names=FUT_FIELDS[:-1]):
 
 def test_the_2017_layout_reads_its_single_months_one_cell_short():
     rows = [
-        short(fut(D2017, "XJF", "201706", close="117.05", vol="12", oi="30")),
-        short(fut(D2017, "XJF", "201707", close="118", vol="3", oi="4")),
-        short(fut(D2017, "XJF", "201706", close="117.5", vol="9", session="盤後")),
+        short(fut(D2017, "CKF", "201706", close="117.05", vol="12", oi="30")),
+        short(fut(D2017, "CKF", "201707", close="118", vol="3", oi="4")),
+        short(fut(D2017, "CKF", "201706", close="117.5", vol="9", session="盤後")),
         # The spread rows fill 價差對單式委託成交量, the 19th cell.
-        {**fut(D2017, "XJF", "201706/201707", close="0.95", vol="2"),
+        {**fut(D2017, "CKF", "201706/201707", close="0.95", vol="2"),
          "價差對單式委託成交量": "6"},
-        short(fut(D2017, "TX", "201706", close="10000", vol="5", oi="5")),
+        short(fut(D2017, "XJF", "201706", close="117.05", vol="5", oi="5")),
     ]  # fmt: skip
     data = zipped({"2017_fut.csv": csv_bytes(FUT_FIELDS, rows, trailing=False)})
     parsed = td.parse_futures(data, Y2017)
     assert parsed.rows == {
-        (D2017, "XJF"): {
+        (D2017, "CKF"): {
             "near_month": "201706",
             "open": 117.05,
             "high": 117.05,
@@ -489,7 +489,7 @@ def test_the_2017_layout_reads_its_single_months_one_cell_short():
         }
     }
     assert parsed.counts == {"spread_rows": 1, "after_hours_rows": 1}
-    assert parsed.other_codes == {"TX": 1}
+    assert parsed.other_codes == {"XJF": 1}
     assert parsed.members == [{"name": "2017_fut.csv", "columns": 19, "rows": 5}]
 
 
@@ -547,11 +547,11 @@ def test_the_2026_option_month_reads_past_its_contract_expiry_column():
     ("header", "row", "error"),
     [
         # Two cells short under the 2017 header.
-        (FUT_FIELDS, short(fut(D2017, "XJF", "201706"))[:-1], "a row of 17 cells"),
+        (FUT_FIELDS, short(fut(D2017, "CKF", "201706"))[:-1], "a row of 17 cells"),
         # One cell short, but the header does not end in 價差對單式委託成交量.
-        (FUT_FIELDS[:-1], short(fut(D2017, "XJF", "201706"))[:-1], "a row of 17"),
+        (FUT_FIELDS[:-1], short(fut(D2017, "CKF", "201706"))[:-1], "a row of 17"),
         # The 2017 header with an empty name at its end: not an options file.
-        (FUT_FIELDS + [""], short(fut(D2017, "XJF", "201706")), "unknown columns"),
+        (FUT_FIELDS + [""], short(fut(D2017, "CKF", "201706")), "unknown columns"),
     ],
     ids=["two-short", "not-the-spread-volume-header", "futures-trailing-empty"],
 )
@@ -569,7 +569,12 @@ def test_a_2017_like_futures_file_that_does_not_read_raises(header, row, error):
         OPT_FIELDS + ["新欄位", ""],  # a name it does not know
         OPT_FIELDS + ["新欄位"],
     ],
-    ids=["empty-in-the-middle", "two-empty-at-the-end", "unknown-then-empty", "unknown"],
+    ids=[
+        "empty-in-the-middle",
+        "two-empty-at-the-end",
+        "unknown-then-empty",
+        "unknown",
+    ],
 )
 def test_an_option_header_that_does_not_read_raises(header):
     year = unit("options", "2025", date(2025, 1, 1), date(2025, 12, 31))
