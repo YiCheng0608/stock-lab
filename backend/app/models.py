@@ -1213,14 +1213,22 @@ class LargeTraderPosition(Base):
 class MarginRatioAdjustment(Base):
     """One adjustment of a security's margin ratio (Issue #1374).
 
-    ``source`` ``twse_bfib9u``: one 編號 of TWSE ``BFIB9U`` (調整融資融券成數股票資訊),
-    a listing of the stock's state when an adjustment started or ended: every
-    reason row (原因, 起日, 恢復日, its two values) kept in ``detail_json``,
-    ``start_date``/``resume_date`` the latest 起日/恢復日 among them,
-    ``financing_cut``/``short_margin_raise`` its 累計 row (降低融資比率,
-    提高融券保證金成數, 成; NULL when blank), ``reasons_json`` the reasons with an
-    起日.  One 編號 answered by several quarters is one row (``entry_key``, a hash
-    of the code and every row, not the 編號, which only counts one answer).
+    ``source`` ``twse_bfib9u``: one adjustment of TWSE ``BFIB9U``
+    (調整融資融券成數股票資訊), a (code, reason, 起日) of a reason row with an
+    起日; ``entry_key`` hashes the three (not the 恢復日, values, 編號 or name),
+    so its listings in several quarters, several 編號 of one answer or two
+    spellings of the name are this one row.  A 編號 is only the answer's count,
+    a listing of the stock's state when one adjustment started or ended (a row
+    per reason and a last ``累計：`` row).  ``reasons_json`` is the one reason;
+    ``financing_cut``/``short_margin_raise`` (降低融資比率, 提高融券保證金成數, 成;
+    NULL when blank) the values of that reason row on the earliest 編號 listing
+    it (where it started), not the 累計 row; ``resume_date`` the 恢復日 the
+    latest listing giving one published (quarter, then 編號), two different
+    ones both kept in ``detail_json.resume_conflict``.  ``detail_json.seen``
+    keeps every listing by quarter (編號, its two values, 恢復日, the 累計
+    row's two).  A 編號 with no date at all (some of 2011) is a row of its own
+    keyed by the code and its content, ``start_date`` NULL, its values the
+    累計 row's and its rows in ``detail_json`` (``undated``).
 
     ``source`` ``tpex_margin_note``: one run of the same adjustment in the TPEx
     margin balance report's 備註 (``margin_lists.members_json``, 0 requests):
