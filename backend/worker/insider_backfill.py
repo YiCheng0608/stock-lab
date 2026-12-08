@@ -427,6 +427,9 @@ _ATTRIBUTE = re.compile(
     r"""([a-z][\w:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""", re.I
 )
 _CUT_NAME_END = re.compile(r"(<tr\b[^>]*>\s*<td\b[^>]*>[^<]*)\?/td>", re.I)
+# Word's smart tags around a date (#1364): the OTC IRB100 and IRB210 of 2013-06
+# write 資料日期's day as ``<st1:chsdate …>102/07/19</st1:chsdate>``.
+_SMART_TAG = re.compile(r"</?st1:[a-z]+\b[^>]*>", re.I)
 
 
 def _attributes(opening: str) -> dict[str, str]:
@@ -468,9 +471,13 @@ def _repair_cut_names(table: str) -> tuple[str, int]:
     return _CUT_NAME_END.subn(r"\1</td>", table)
 
 
-def _siis_text(feed: str, content: bytes, month: date) -> tuple[str, str, date]:
-    """(text, encoding, 資料日期) of a siis file whose report and 資料年月 are the
-    ones asked; its scripts and Word's spans (B) gone."""
+def _siis_text(
+    feed: str, content: bytes, month: date, *, smart_tags: bool = False
+) -> tuple[str, str, date, bool]:
+    """(text, encoding, 資料日期, whether 資料日期 was read through Word's smart
+    tags) of a siis file whose report and 資料年月 are the ones asked; its
+    scripts and Word's spans (B) gone.  ``smart_tags`` (IRB100, IRB210) reads a
+    資料日期 found nowhere else with Word's smart tags left out."""
 
     text, encoding = decode_siis(content)
     text = re.sub(r"<script\b.*?</script>", "", text, flags=re.S | re.I)
@@ -489,16 +496,20 @@ def _siis_text(feed: str, content: bytes, month: date) -> tuple[str, str, date]:
     if reported != (month.year, month.month):
         raise LayoutError(f"資料年月 {roc_ym} is not {month:%Y-%m}")
     day = _DATA_DAY.search(head)
+    tagged = False
+    if not day and smart_tags:
+        day = _DATA_DAY.search(_SMART_TAG.sub("", head))
+        tagged = day is not None
     if not day:
         raise LayoutError("no 資料日期")
-    return text, encoding, roc_day(day.group(1))
+    return text, encoding, roc_day(day.group(1)), tagged
 
 
 def parse_irb(feed: str, content: bytes, month: date) -> dict[str, Any]:
     """{encoding, data_as_of, rows: {code: values}, six_digit_rests: {code: the
     cell after it}, names_replaced, repaired_rows} of a siis file."""
 
-    text, encoding, data_as_of = _siis_text(feed, content, month)
+    text, encoding, data_as_of, _tagged = _siis_text(feed, content, month)
     tables = _data_tables(text)
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
@@ -602,6 +613,57 @@ def _tables_naming(text: str, words: str) -> list[str]:
     return tables
 
 
+_ROW_OPENING = re.compile(r"<tr\b[^>]*>", re.I)
+_ROW_CLOSE = re.compile(r"</tr>", re.I)
+_TD_CELL = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
+_TH_CELL = re.compile(r"<th\b[^>]*>(.*?)</th>", re.S | re.I)
+
+
+def _shortfall_rows(table: str) -> tuple[list[str], int]:
+    """The HTML of each ``<tr>`` of an IRB100 table, up to its ``</tr>``; a row
+    the file left without its ``</tr>`` ends where the next ``<tr>`` (or the
+    table) starts (#1364: two companies read as one row of 26 cells), and one
+    with nothing in it before the next ``<tr>`` is no row (the listed board's
+    2013-05 has a bare ``<tr>`` over a company's).  The rows so ended are
+    counted."""
+
+    openings = list(_ROW_OPENING.finditer(table))
+    rows: list[str] = []
+    unclosed = 0
+    for index, opening in enumerate(openings):
+        stop = openings[index + 1].start() if index + 1 < len(openings) else None
+        body = table[opening.end() : stop]
+        close = _ROW_CLOSE.search(body)
+        if close:
+            rows.append(body[: close.start()])
+            continue
+        unclosed += 1
+        if body.strip():
+            rows.append(body)
+    return rows, unclosed
+
+
+def _trailing_notes(rows: list[str]) -> int:
+    """How many of the last rows are the notes under the table, read into it
+    when the file left out the data table's ``</table>`` (#1364): rows of
+    ``<th>`` only after the last company, the first of them starting with 註.
+    Rows like them anywhere else are left to fail."""
+
+    end = len(rows)
+    while (
+        end > 2
+        and not _TD_CELL.search(rows[end - 1])
+        and _TH_CELL.search(rows[end - 1])
+    ):
+        end -= 1
+    if end == len(rows):
+        return 0
+    first = _TH_CELL.search(rows[end])
+    if first is None or not _bare(first.group(1)).startswith("註"):
+        return 0
+    return len(rows) - end
+
+
 def _published_after(data_as_of: date, month: date) -> date:
     """資料日期 of a shortfall report: after its month, or the file fails (a
     day T uses ``data_as_of < T``; a date inside the month would look ahead)."""
@@ -613,16 +675,25 @@ def _published_after(data_as_of: date, month: date) -> date:
 
 def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
     """{encoding, data_as_of, rows: {code: values with name and notified},
-    six_digit_rests, names_replaced, repaired_rows} of an IRB100 file; a header
-    with no company rows is a month of none."""
+    six_digit_rests, names_replaced, repaired_rows, unclosed_rows, note_rows,
+    tagged_data_day} of an IRB100 file; a header with no company rows is a
+    month of none.  Three of the official files' breaks are put right and
+    counted (#1364): a row without its ``</tr>`` (``_shortfall_rows``), the
+    notes read into a table without its ``</table>`` (``_trailing_notes``) and
+    資料日期 in Word's smart tag (``_siis_text``); a file off the layout
+    otherwise fails whole."""
 
-    text, encoding, data_as_of = _siis_text("irb100", content, month)
+    text, encoding, data_as_of, tagged = _siis_text(
+        "irb100", content, month, smart_tags=True
+    )
     _published_after(data_as_of, month)
     tables = _tables_naming(text, "應持有股數")
     if len(tables) != 1:
         raise LayoutError(f"{len(tables)} data tables, expected 1")
     table, repaired = _repair_cut_names(tables[0])
-    rows = _rows_of(table, "td")
+    row_html, unclosed = _shortfall_rows(table)
+    notes = _trailing_notes(row_html)
+    rows = [_TD_CELL.findall(row) for row in row_html[: len(row_html) - notes]]
     if (
         len(rows) < 2
         or not IRB100_GROUPS.fullmatch(_header_text(rows[0]))
@@ -661,6 +732,9 @@ def parse_irb100(content: bytes, month: date) -> dict[str, Any]:
         "six_digit_rests": rests,
         "names_replaced": replaced,
         "repaired_rows": repaired,
+        "unclosed_rows": unclosed,
+        "note_rows": notes,
+        "tagged_data_day": tagged,
     }
 
 
@@ -693,7 +767,9 @@ def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
     month, and 逾1年以上) and one of the companies under each (``無`` or blank
     when none)."""
 
-    text, encoding, data_as_of = _siis_text("irb210", content, month)
+    text, encoding, data_as_of, tagged = _siis_text(
+        "irb210", content, month, smart_tags=True
+    )
     _published_after(data_as_of, month)
     tables = _tables_naming(text, "連續持股")
     if len(tables) != 1:
@@ -736,6 +812,9 @@ def parse_irb210(content: bytes, month: date) -> dict[str, Any]:
         "six_digit_rests": {},
         "names_replaced": replaced,
         "repaired_rows": 0,
+        "unclosed_rows": 0,
+        "note_rows": 0,
+        "tagged_data_day": tagged,
     }
 
 
@@ -1172,6 +1251,9 @@ def write_shortfall(
         "data_as_of": parsed["data_as_of"].isoformat(),
         "names_replaced": parsed["names_replaced"],
         "repaired_rows": parsed["repaired_rows"],
+        "unclosed_rows": parsed["unclosed_rows"],
+        "note_rows": parsed["note_rows"],
+        "tagged_data_day": parsed["tagged_data_day"],
     }
 
 
@@ -1290,6 +1372,9 @@ def _empty_counts() -> dict[str, Any]:
         "code_split_rows": 0,
         "placeholder_rows": 0,
         "repaired_rows": 0,
+        "unclosed_rows": 0,
+        "note_rows": 0,
+        "tagged_data_day": 0,
         "no_transfer": 0,
         "empty": 0,
         "blocked": None,
@@ -1492,9 +1577,12 @@ def backfill(
                     "code_split_rows",
                     "placeholder_rows",
                     "repaired_rows",
+                    "unclosed_rows",
+                    "note_rows",
                 ):
                     counts[key] += written.get(key, 0)
                 counts["no_transfer"] += int(written.get("no_transfer", False))
+                counts["tagged_data_day"] += int(written.get("tagged_data_day", False))
                 counts["empty"] += int(written.get("empty", False))
     for counts in result.values():
         counts["changed"] = counts["inserted"] + counts["updated"] + counts["removed"]
