@@ -1,0 +1,1455 @@
+{
+  "tool": "round40_research",
+  "version": 1,
+  "design": "1386",
+  "definitions_sha256": "820f57e4a3538a2e29e84d8bcaad16df48c5e046dd8925491fc9c83d11e7de79",
+  "label": "T 日看得到的最新一期月表裡，每檔 AA1 基金前十大中 tilt（`nav_pct` ÷ 100 − 市場權重）最大的那一檔是它的最佳點子；T 日在母體內的最佳點子依「把它當最佳點子的基金數」大者先",
+  "direction": "籌碼：投信基金持股",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "order": "consensus high first, then the largest tilt, then the hash",
+    "short": "cash, not filled",
+    "weight": "1/N",
+    "benchmark": "the population",
+    "top": 20,
+    "hold": 20,
+    "start": [
+      "date",
+      "2021-12-01"
+    ]
+  },
+  "hypothesis": "BA1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2021-12-01",
+    "first_session": "2021-12-02",
+    "last_session": "2024-09-27",
+    "days": 685,
+    "signal_days": 685,
+    "list_days": 685
+  },
+  "prerequisites": {
+    "days": 685,
+    "min_days": 500,
+    "delisted": 33,
+    "ok": true
+  },
+  "days": {
+    "2021": {
+      "ideas": 792,
+      "outside": 137,
+      "outside_transferred": 0,
+      "eligible": 655,
+      "listed": 440,
+      "list_days": 22,
+      "TWSE": 247,
+      "TPEx": 193,
+      "filled": 440,
+      "fill_days": 22
+    },
+    "2022": {
+      "ideas": 10724,
+      "outside": 1569,
+      "outside_transferred": 0,
+      "eligible": 9155,
+      "listed": 4920,
+      "list_days": 246,
+      "TWSE": 3359,
+      "TPEx": 1561,
+      "filled": 4918,
+      "fill_days": 246
+    },
+    "2023": {
+      "ideas": 11029,
+      "outside": 1694,
+      "outside_transferred": 0,
+      "eligible": 9335,
+      "listed": 4780,
+      "list_days": 239,
+      "TWSE": 3582,
+      "TPEx": 1198,
+      "filled": 4777,
+      "fill_days": 239
+    },
+    "2024": {
+      "ideas": 7256,
+      "outside": 1377,
+      "outside_transferred": 0,
+      "eligible": 5879,
+      "listed": 3560,
+      "list_days": 178,
+      "TWSE": 2601,
+      "TPEx": 959,
+      "filled": 3560,
+      "fill_days": 178
+    }
+  },
+  "counts": {
+    "2021": {
+      "days": 22,
+      "p10": 29,
+      "p50": 30,
+      "p90": 30,
+      "at_most_n": 0.0
+    },
+    "2022": {
+      "days": 246,
+      "p10": 26,
+      "p50": 41,
+      "p90": 47,
+      "at_most_n": 0.0
+    },
+    "2023": {
+      "days": 239,
+      "p10": 29,
+      "p50": 37,
+      "p90": 47,
+      "at_most_n": 0.0
+    },
+    "2024": {
+      "days": 178,
+      "p10": 28,
+      "p50": 33,
+      "p90": 37,
+      "at_most_n": 0.0
+    },
+    "all": {
+      "days": 685,
+      "p10": 28,
+      "p50": 35,
+      "p90": 46,
+      "at_most_n": 0.0
+    }
+  },
+  "periods": [
+    {
+      "period": "2021-10",
+      "available": "2021-11-30",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 36,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 27,
+      "weight_members": 1726,
+      "consensus": {
+        "1": 21,
+        "2": 6,
+        "3": 3,
+        "4": 1,
+        "7": 1,
+        "14": 1,
+        "22": 2,
+        "23": 1
+      }
+    },
+    {
+      "period": "2021-11",
+      "available": "2021-12-30",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 32,
+      "tilt_missing": 1,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 26,
+      "weight_members": 1729,
+      "consensus": {
+        "1": 16,
+        "2": 6,
+        "3": 4,
+        "6": 3,
+        "11": 1,
+        "25": 1,
+        "40": 1
+      }
+    },
+    {
+      "period": "2021-12",
+      "available": "2022-01-26",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 35,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 18,
+      "weight_members": 1736,
+      "consensus": {
+        "1": 15,
+        "2": 6,
+        "3": 6,
+        "4": 2,
+        "5": 1,
+        "6": 1,
+        "7": 1,
+        "10": 1,
+        "22": 1,
+        "31": 1
+      }
+    },
+    {
+      "period": "2022-01",
+      "available": "2022-02-25",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 45,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 19,
+      "weight_members": 1740,
+      "consensus": {
+        "1": 22,
+        "2": 6,
+        "3": 7,
+        "4": 1,
+        "5": 2,
+        "6": 3,
+        "7": 1,
+        "8": 1,
+        "11": 1,
+        "21": 1
+      }
+    },
+    {
+      "period": "2022-02",
+      "available": "2022-03-31",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 35,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 20,
+      "weight_members": 1738,
+      "consensus": {
+        "1": 20,
+        "2": 3,
+        "3": 3,
+        "4": 5,
+        "7": 1,
+        "10": 1,
+        "11": 1,
+        "51": 1
+      }
+    },
+    {
+      "period": "2022-03",
+      "available": "2022-04-29",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 35,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 23,
+      "weight_members": 1743,
+      "consensus": {
+        "1": 19,
+        "2": 4,
+        "3": 3,
+        "4": 4,
+        "6": 1,
+        "9": 1,
+        "11": 1,
+        "14": 1,
+        "42": 1
+      }
+    },
+    {
+      "period": "2022-04",
+      "available": "2022-05-31",
+      "funds": 134,
+      "with_best": 134,
+      "distinct": 36,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 27,
+      "weight_members": 1739,
+      "consensus": {
+        "1": 18,
+        "2": 6,
+        "3": 5,
+        "4": 1,
+        "6": 2,
+        "7": 1,
+        "11": 1,
+        "18": 1,
+        "37": 1
+      }
+    },
+    {
+      "period": "2022-05",
+      "available": "2022-06-30",
+      "funds": 135,
+      "with_best": 135,
+      "distinct": 46,
+      "tilt_missing": 1,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 134,
+      "below_rank10": 0,
+      "no_rank10": 1,
+      "weight_missing": 26,
+      "weight_members": 1744,
+      "consensus": {
+        "1": 31,
+        "2": 6,
+        "3": 5,
+        "7": 1,
+        "11": 1,
+        "17": 1,
+        "42": 1
+      }
+    },
+    {
+      "period": "2022-06",
+      "available": "2022-07-29",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 53,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 23,
+      "weight_members": 1751,
+      "consensus": {
+        "1": 25,
+        "2": 14,
+        "3": 8,
+        "5": 1,
+        "6": 2,
+        "8": 1,
+        "14": 1,
+        "20": 1
+      }
+    },
+    {
+      "period": "2022-07",
+      "available": "2022-08-31",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 49,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 1,
+      "weight_missing": 18,
+      "weight_members": 1755,
+      "consensus": {
+        "1": 29,
+        "2": 4,
+        "3": 5,
+        "4": 3,
+        "5": 2,
+        "6": 1,
+        "7": 1,
+        "8": 2,
+        "12": 1,
+        "22": 1
+      }
+    },
+    {
+      "period": "2022-08",
+      "available": "2022-09-30",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 52,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 22,
+      "weight_members": 1754,
+      "consensus": {
+        "1": 31,
+        "2": 9,
+        "3": 3,
+        "4": 1,
+        "5": 3,
+        "7": 2,
+        "8": 1,
+        "9": 1,
+        "28": 1
+      }
+    },
+    {
+      "period": "2022-09",
+      "available": "2022-10-31",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 48,
+      "tilt_missing": 2,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 135,
+      "below_rank10": 0,
+      "no_rank10": 1,
+      "weight_missing": 44,
+      "weight_members": 1733,
+      "consensus": {
+        "1": 26,
+        "2": 7,
+        "3": 5,
+        "4": 5,
+        "7": 1,
+        "10": 1,
+        "11": 1,
+        "15": 1,
+        "18": 1
+      }
+    },
+    {
+      "period": "2022-10",
+      "available": "2022-11-30",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 51,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 39,
+      "weight_members": 1740,
+      "consensus": {
+        "1": 29,
+        "2": 10,
+        "3": 3,
+        "4": 4,
+        "5": 1,
+        "6": 1,
+        "12": 1,
+        "15": 1,
+        "24": 1
+      }
+    },
+    {
+      "period": "2022-11",
+      "available": "2022-12-30",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 54,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 20,
+      "weight_members": 1764,
+      "consensus": {
+        "1": 33,
+        "2": 10,
+        "3": 2,
+        "4": 3,
+        "6": 1,
+        "9": 1,
+        "10": 1,
+        "12": 1,
+        "13": 1,
+        "15": 1
+      }
+    },
+    {
+      "period": "2022-12",
+      "available": "2023-01-31",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 53,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 30,
+      "weight_members": 1758,
+      "consensus": {
+        "1": 27,
+        "2": 15,
+        "3": 4,
+        "4": 2,
+        "7": 1,
+        "9": 1,
+        "10": 1,
+        "13": 1,
+        "20": 1
+      }
+    },
+    {
+      "period": "2023-01",
+      "available": "2023-02-24",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 61,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 1,
+      "no_rank10": 0,
+      "weight_missing": 19,
+      "weight_members": 1770,
+      "consensus": {
+        "1": 35,
+        "2": 13,
+        "3": 5,
+        "4": 2,
+        "5": 1,
+        "6": 1,
+        "9": 2,
+        "11": 1,
+        "12": 1
+      }
+    },
+    {
+      "period": "2023-02",
+      "available": "2023-03-31",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 51,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 1,
+      "no_rank10": 0,
+      "weight_missing": 18,
+      "weight_members": 1770,
+      "consensus": {
+        "1": 31,
+        "2": 7,
+        "3": 2,
+        "4": 5,
+        "6": 1,
+        "7": 1,
+        "8": 1,
+        "9": 1,
+        "12": 1,
+        "23": 1
+      }
+    },
+    {
+      "period": "2023-03",
+      "available": "2023-04-28",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 52,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 1,
+      "no_rank10": 0,
+      "weight_missing": 17,
+      "weight_members": 1779,
+      "consensus": {
+        "1": 29,
+        "2": 13,
+        "3": 2,
+        "4": 2,
+        "5": 1,
+        "7": 1,
+        "8": 1,
+        "10": 1,
+        "14": 1,
+        "23": 1
+      }
+    },
+    {
+      "period": "2023-04",
+      "available": "2023-05-31",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 53,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 1,
+      "no_rank10": 0,
+      "weight_missing": 17,
+      "weight_members": 1778,
+      "consensus": {
+        "1": 33,
+        "2": 7,
+        "3": 3,
+        "4": 3,
+        "5": 1,
+        "7": 2,
+        "8": 1,
+        "10": 1,
+        "14": 1,
+        "17": 1
+      }
+    },
+    {
+      "period": "2023-05",
+      "available": "2023-06-30",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 40,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 1,
+      "no_rank10": 0,
+      "weight_missing": 23,
+      "weight_members": 1775,
+      "consensus": {
+        "1": 25,
+        "2": 6,
+        "4": 4,
+        "6": 1,
+        "7": 1,
+        "20": 1,
+        "23": 1,
+        "27": 1
+      }
+    },
+    {
+      "period": "2023-06",
+      "available": "2023-07-31",
+      "funds": 135,
+      "with_best": 135,
+      "distinct": 37,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 135,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 14,
+      "weight_members": 1786,
+      "consensus": {
+        "1": 19,
+        "2": 4,
+        "3": 5,
+        "4": 1,
+        "5": 1,
+        "6": 3,
+        "8": 1,
+        "11": 1,
+        "21": 1,
+        "26": 1
+      }
+    },
+    {
+      "period": "2023-07",
+      "available": "2023-08-31",
+      "funds": 135,
+      "with_best": 135,
+      "distinct": 36,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 135,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 10,
+      "weight_members": 1791,
+      "consensus": {
+        "1": 17,
+        "2": 8,
+        "3": 3,
+        "4": 2,
+        "10": 2,
+        "12": 1,
+        "16": 1,
+        "17": 1,
+        "20": 1
+      }
+    },
+    {
+      "period": "2023-08",
+      "available": "2023-09-29",
+      "funds": 135,
+      "with_best": 135,
+      "distinct": 36,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 135,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 17,
+      "weight_members": 1786,
+      "consensus": {
+        "1": 19,
+        "2": 7,
+        "3": 3,
+        "4": 2,
+        "11": 2,
+        "15": 1,
+        "21": 1,
+        "27": 1
+      }
+    },
+    {
+      "period": "2023-09",
+      "available": "2023-10-31",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 41,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 32,
+      "weight_members": 1773,
+      "consensus": {
+        "1": 26,
+        "2": 7,
+        "3": 3,
+        "8": 2,
+        "11": 1,
+        "14": 1,
+        "46": 1
+      }
+    },
+    {
+      "period": "2023-10",
+      "available": "2023-11-30",
+      "funds": 136,
+      "with_best": 136,
+      "distinct": 43,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 20,
+      "weight_members": 1786,
+      "consensus": {
+        "1": 23,
+        "2": 12,
+        "3": 3,
+        "4": 3,
+        "13": 1,
+        "55": 1
+      }
+    },
+    {
+      "period": "2023-11",
+      "available": "2023-12-29",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 41,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 136,
+      "below_rank10": 0,
+      "no_rank10": 1,
+      "weight_missing": 11,
+      "weight_members": 1802,
+      "consensus": {
+        "1": 23,
+        "2": 10,
+        "3": 1,
+        "4": 2,
+        "5": 1,
+        "9": 1,
+        "10": 1,
+        "16": 1,
+        "43": 1
+      }
+    },
+    {
+      "period": "2023-12",
+      "available": "2024-01-31",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 45,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 137,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 10,
+      "weight_members": 1810,
+      "consensus": {
+        "1": 26,
+        "2": 7,
+        "3": 4,
+        "4": 2,
+        "5": 2,
+        "6": 1,
+        "10": 1,
+        "11": 1,
+        "40": 1
+      }
+    },
+    {
+      "period": "2024-01",
+      "available": "2024-02-29",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 32,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 137,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 19,
+      "weight_members": 1804,
+      "consensus": {
+        "1": 18,
+        "2": 5,
+        "3": 2,
+        "4": 2,
+        "6": 1,
+        "14": 1,
+        "15": 1,
+        "16": 1,
+        "44": 1
+      }
+    },
+    {
+      "period": "2024-02",
+      "available": "2024-03-29",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 35,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 137,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 9,
+      "weight_members": 1814,
+      "consensus": {
+        "1": 19,
+        "2": 4,
+        "3": 2,
+        "4": 5,
+        "5": 2,
+        "9": 1,
+        "28": 1,
+        "37": 1
+      }
+    },
+    {
+      "period": "2024-03",
+      "available": "2024-04-30",
+      "funds": 137,
+      "with_best": 137,
+      "distinct": 42,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 137,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 11,
+      "weight_members": 1822,
+      "consensus": {
+        "1": 19,
+        "2": 10,
+        "3": 4,
+        "5": 3,
+        "6": 1,
+        "7": 1,
+        "8": 2,
+        "10": 1,
+        "32": 1
+      }
+    },
+    {
+      "period": "2024-04",
+      "available": "2024-05-31",
+      "funds": 138,
+      "with_best": 138,
+      "distinct": 44,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 138,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 11,
+      "weight_members": 1821,
+      "consensus": {
+        "1": 27,
+        "2": 3,
+        "3": 9,
+        "4": 1,
+        "6": 2,
+        "13": 1,
+        "49": 1
+      }
+    },
+    {
+      "period": "2024-05",
+      "available": "2024-06-28",
+      "funds": 138,
+      "with_best": 138,
+      "distinct": 43,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 138,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 6,
+      "weight_members": 1835,
+      "consensus": {
+        "1": 28,
+        "2": 9,
+        "3": 3,
+        "5": 1,
+        "13": 1,
+        "65": 1
+      }
+    },
+    {
+      "period": "2024-06",
+      "available": "2024-07-31",
+      "funds": 138,
+      "with_best": 138,
+      "distinct": 42,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 138,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 7,
+      "weight_members": 1842,
+      "consensus": {
+        "1": 25,
+        "2": 4,
+        "3": 4,
+        "4": 4,
+        "5": 1,
+        "6": 1,
+        "7": 1,
+        "10": 1,
+        "49": 1
+      }
+    },
+    {
+      "period": "2024-07",
+      "available": "2024-08-30",
+      "funds": 138,
+      "with_best": 138,
+      "distinct": 45,
+      "tilt_missing": 0,
+      "preferred": 0,
+      "other_type": 0,
+      "nav_null": 0,
+      "no_best": 0,
+      "rank10_funds": 138,
+      "below_rank10": 0,
+      "no_rank10": 0,
+      "weight_missing": 13,
+      "weight_members": 1837,
+      "consensus": {
+        "1": 23,
+        "2": 9,
+        "3": 2,
+        "4": 4,
+        "5": 4,
+        "10": 1,
+        "18": 1,
+        "27": 1
+      }
+    }
+  ],
+  "below_rank10": {
+    "funds": 4616,
+    "below": 5,
+    "share": 0.0010831889081455806,
+    "no_rank10": 4
+  },
+  "used": [
+    {
+      "period": "2021-10",
+      "first": "2021-12-01",
+      "last": "2021-12-30",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2021-11",
+      "first": "2022-01-03",
+      "last": "2022-01-26",
+      "days": 18,
+      "lag": 0
+    },
+    {
+      "period": "2021-12",
+      "first": "2022-02-07",
+      "last": "2022-02-25",
+      "days": 15,
+      "lag": 0
+    },
+    {
+      "period": "2022-01",
+      "first": "2022-03-01",
+      "last": "2022-03-31",
+      "days": 23,
+      "lag": 0
+    },
+    {
+      "period": "2022-02",
+      "first": "2022-04-01",
+      "last": "2022-04-29",
+      "days": 19,
+      "lag": 0
+    },
+    {
+      "period": "2022-03",
+      "first": "2022-05-03",
+      "last": "2022-05-31",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2022-04",
+      "first": "2022-06-01",
+      "last": "2022-06-30",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2022-05",
+      "first": "2022-07-01",
+      "last": "2022-07-29",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2022-06",
+      "first": "2022-08-01",
+      "last": "2022-08-31",
+      "days": 23,
+      "lag": 0
+    },
+    {
+      "period": "2022-07",
+      "first": "2022-09-01",
+      "last": "2022-09-30",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2022-08",
+      "first": "2022-10-03",
+      "last": "2022-10-31",
+      "days": 20,
+      "lag": 0
+    },
+    {
+      "period": "2022-09",
+      "first": "2022-11-01",
+      "last": "2022-11-30",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2022-10",
+      "first": "2022-12-01",
+      "last": "2022-12-30",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2022-11",
+      "first": "2023-01-03",
+      "last": "2023-01-31",
+      "days": 13,
+      "lag": 0
+    },
+    {
+      "period": "2022-12",
+      "first": "2023-02-01",
+      "last": "2023-02-24",
+      "days": 18,
+      "lag": 0
+    },
+    {
+      "period": "2023-01",
+      "first": "2023-03-01",
+      "last": "2023-03-31",
+      "days": 23,
+      "lag": 0
+    },
+    {
+      "period": "2023-02",
+      "first": "2023-04-06",
+      "last": "2023-04-28",
+      "days": 17,
+      "lag": 0
+    },
+    {
+      "period": "2023-03",
+      "first": "2023-05-02",
+      "last": "2023-05-31",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2023-04",
+      "first": "2023-06-01",
+      "last": "2023-06-30",
+      "days": 20,
+      "lag": 0
+    },
+    {
+      "period": "2023-05",
+      "first": "2023-07-03",
+      "last": "2023-07-31",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2023-06",
+      "first": "2023-08-01",
+      "last": "2023-08-31",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2023-07",
+      "first": "2023-09-01",
+      "last": "2023-09-28",
+      "days": 20,
+      "lag": 0
+    },
+    {
+      "period": "2023-08",
+      "first": "2023-10-02",
+      "last": "2023-10-31",
+      "days": 20,
+      "lag": 0
+    },
+    {
+      "period": "2023-09",
+      "first": "2023-11-01",
+      "last": "2023-11-30",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2023-10",
+      "first": "2023-12-01",
+      "last": "2023-12-29",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2023-11",
+      "first": "2024-01-02",
+      "last": "2024-01-31",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2023-12",
+      "first": "2024-02-01",
+      "last": "2024-02-29",
+      "days": 13,
+      "lag": 0
+    },
+    {
+      "period": "2024-01",
+      "first": "2024-03-01",
+      "last": "2024-03-29",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2024-02",
+      "first": "2024-04-01",
+      "last": "2024-04-30",
+      "days": 20,
+      "lag": 0
+    },
+    {
+      "period": "2024-03",
+      "first": "2024-05-02",
+      "last": "2024-05-31",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2024-04",
+      "first": "2024-06-03",
+      "last": "2024-06-28",
+      "days": 19,
+      "lag": 0
+    },
+    {
+      "period": "2024-05",
+      "first": "2024-07-01",
+      "last": "2024-07-31",
+      "days": 21,
+      "lag": 0
+    },
+    {
+      "period": "2024-06",
+      "first": "2024-08-01",
+      "last": "2024-08-30",
+      "days": 22,
+      "lag": 0
+    },
+    {
+      "period": "2024-07",
+      "first": "2024-09-02",
+      "last": "2024-09-26",
+      "days": 18,
+      "lag": 0
+    }
+  ],
+  "overlap": {
+    "J2": {
+      "days": 685,
+      "mean": 0.009927007299270074,
+      "years": {
+        "2021": {
+          "days": 22,
+          "mean": 0.0
+        },
+        "2022": {
+          "days": 246,
+          "mean": 0.019308943089430895
+        },
+        "2023": {
+          "days": 239,
+          "mean": 0.005439330543933055
+        },
+        "2024": {
+          "days": 178,
+          "mean": 0.004213483146067416
+        }
+      }
+    },
+    "trust_flow_20": {
+      "days": 685,
+      "mean": -0.1309972707252098,
+      "years": {
+        "2021": {
+          "days": 22,
+          "mean": -0.25173846254445026
+        },
+        "2022": {
+          "days": 246,
+          "mean": -0.12585830377809648
+        },
+        "2023": {
+          "days": 239,
+          "mean": -0.23004680380753748
+        },
+        "2024": {
+          "days": 178,
+          "mean": 0.009817104318103273
+        }
+      }
+    },
+    "apart": {
+      "no_list": 0,
+      "j2_empty": 0,
+      "trust_missing": 0
+    }
+  },
+  "questions": {
+    "zero_years": [],
+    "no_period": 0,
+    "lagged": [],
+    "few_funds": []
+  },
+  "seconds": {
+    "plan": 14.932404875056818,
+    "periods": 0.4751279014162719,
+    "names": 4.256624476052821,
+    "turnover_60": 3.7007021645549685,
+    "trust_flow_20": 2.2106351391412318,
+    "j2_order": 0.8988808100111783,
+    "j2": 9.197975251125172,
+    "ba1_trust": 0.0802939881104976
+  },
+  "excess": {
+    "population": {
+      "days": 685,
+      "mean": 0.0002842736921545738,
+      "annual": 0.0716369704229526,
+      "t": 0.7449292369380022
+    },
+    "taiex": {
+      "days": 685,
+      "mean": -0.0001569302821775893,
+      "annual": -0.0395464311087525,
+      "t": -0.3464085151518708
+    }
+  },
+  "absolute": {
+    "days": 685,
+    "mean": 0.0002897046045345665
+  },
+  "curves": {
+    "BA1": {
+      "days": 685,
+      "total": 0.09443320684922951,
+      "annual": 0.03375368689719305,
+      "volatility": 0.28134565104982834,
+      "max_drawdown": -0.3887631559702175,
+      "invested": 0.936804211371644,
+      "turnover": 12.594429635429261
+    },
+    "population": {
+      "days": 685,
+      "total": -0.05005234458901198,
+      "annual": -0.018712910753032275,
+      "volatility": 0.20042894662522456,
+      "max_drawdown": -0.346637450496152,
+      "invested": 0.9370005553569142,
+      "turnover": 12.47471424936667
+    },
+    "taiex": {
+      "days": 685,
+      "total": 0.29778249618019603,
+      "annual": 0.10063947024650455,
+      "volatility": 0.18201924049468107,
+      "max_drawdown": -0.316318648843404,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 13695,
+    "won": 6361,
+    "rate": 0.46447608616283315,
+    "unsold": 380
+  },
+  "trade_counts": {
+    "BA1": {
+      "bought": 13695,
+      "not_tradable": 3,
+      "sale_held": 9,
+      "limit_down": 9,
+      "limit_up": 2,
+      "unsold": 380
+    },
+    "population": {
+      "bought": 399530,
+      "not_tradable": 64,
+      "limit_up": 206,
+      "sale_held": 406,
+      "limit_down": 84,
+      "unsold": 11887
+    }
+  },
+  "unsold_share": 0.02774735304855787,
+  "min_t": 2.0
+}
