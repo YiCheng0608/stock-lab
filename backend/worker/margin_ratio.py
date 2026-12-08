@@ -10,14 +10,15 @@ from the two sources #1369 chose (report 7505675776 section 1, decision
   every adjustment in effect at some time of the period asked.  Its 編號 is the
   answer's own count, one 編號 a listing of the stock's state when one
   adjustment started or ended: a row per reason (原因, 起日, 恢復日, 降低融資比率,
-  提高融券保證金成數) and a last ``累計：`` row.  One 編號 is one row of the table;
-  the same listing answered by several quarters (a long adjustment) is one row:
-  ``entry_key`` hashes the code and every row (not the 編號 nor the name, which
-  follows renames).  ``start_date``/``resume_date`` are the latest 起日/恢復日 of
-  its rows, ``financing_cut``/``short_margin_raise`` its 累計 row (成, NULL
-  when blank), ``reasons_json`` the reasons with an 起日 and ``detail_json``
-  every row as published.  A listing with no date at all (some of 2011) is
-  kept and counted (``undated``).
+  提高融券保證金成數) and a last ``累計：`` row.  One adjustment, one row: a
+  (code, reason, 起日) of a reason row with an 起日 (``entry_key`` hashes the
+  three).  Every listing of it, of every quarter asked, is kept in
+  ``detail_json.seen`` (編號, its two values, 恢復日, the 累計 row): the values
+  are those of the first listing (where it started), ``resume_date`` the one
+  the latest listing giving one published (quarter, then 編號); two different
+  恢復日 are both kept (``resume_conflict``) and counted.  A later answer giving
+  the 恢復日 updates the row.  A 編號 with no date at all (some of 2011) is a
+  row of its own keyed by its content, ``start_date`` NULL (``undated``).
 - **TPEx**: 0 requests.  The 備註 of the margin balance report, stored code by
   code in ``margin_lists.members_json``, read in its three layouts
   (``tpex_note``): 2007-06-01..2011-01-13 ``$`` and the reason letters (an
@@ -35,8 +36,9 @@ from the two sources #1369 chose (report 7505675776 section 1, decision
 
 Requests: at least ``REQUEST_INTERVAL_SECONDS`` apart on a host, none in the
 quiet hours of ``trading_notices.seconds_to_wait`` (Taipei 21:15..23:30 and ten
-minutes around the even hours: the run waits), no retry within a run (a 504
-fails the quarter, as the 2005 answer did), ``ABORT_AFTER_FAILURES`` failed
+minutes around the even hours: the run waits); a quarter whose request fails
+(``sources.fetch_json`` itself retries a 5xx up to 3 times, so a 504 is up to
+3 HTTP requests) is not asked again in the run, ``ABORT_AFTER_FAILURES`` failed
 requests in a row stop the run, ``max_requests`` stops it after that many.
 
 Each quarter is one ``ingestion_runs`` row (request key
@@ -221,31 +223,32 @@ class Entry:
     symbol: str
     name: str
     rows: list[list[Any]]  # [reason, 起日, 恢復日, 融資, 融券] (ISO dates)
-    financing_cut: int | None
+    financing_cut: int | None  # the 累計 row
     short_margin_raise: int | None
+    number: int  # the answer's own count, its order of publication
 
     @property
-    def key(self) -> str:
-        content = json.dumps(
-            [self.symbol, self.rows, [self.financing_cut, self.short_margin_raise]],
-            ensure_ascii=False,
-            separators=(",", ":"),
+    def dated(self) -> bool:
+        return any(row[1] for row in self.rows)
+
+    @property
+    def listing_key(self) -> str:
+        """The key of a 編號 without any date (2011): its whole content."""
+
+        return _hash(
+            [self.symbol, self.rows, [self.financing_cut, self.short_margin_raise]]
         )
-        return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
-    @property
-    def start_date(self) -> date | None:
-        days = [row[1] for row in self.rows if row[1]]
-        return date.fromisoformat(max(days)) if days else None
 
-    @property
-    def resume_date(self) -> date | None:
-        days = [row[2] for row in self.rows if row[2]]
-        return date.fromisoformat(max(days)) if days else None
+def adjustment_key(symbol: str, reason: str, start: str) -> str:
+    """The key of one adjustment: the code, the reason and its 起日."""
 
-    @property
-    def reasons(self) -> list[str]:
-        return [row[0] for row in self.rows if row[1]]
+    return _hash([symbol, reason, start])
+
+
+def _hash(content: Any) -> str:
+    text = json.dumps(content, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def parse_bfib9u(payload: Any) -> list[Entry]:
@@ -322,7 +325,15 @@ def _entry(rows: list[list[Any]]) -> Entry:
         rows=read,
         financing_cut=tenths(last[6], cumulative=True),
         short_margin_raise=tenths(last[7], cumulative=True),
+        number=_number(number),
     )
+
+
+def _number(value: Any) -> int:
+    text = str(value).strip()
+    if not text.isdigit():
+        raise OfficialDataError(f"BFIB9U 編號 {value!r} is not a number")
+    return int(text)
 
 
 def fetch_official(endpoint: str) -> Any:
@@ -462,8 +473,9 @@ def tpex_fields(run: Run, days: list[date]) -> dict[str, Any]:
 
 # --- writing ----------------------------------------------------------------------------
 
-# What a TWSE row keeps from its first answer (the evidence of it).
+# What an undated TWSE row keeps from its first answer (the evidence of it).
 FIRST_SEEN = ("name", "data_as_of", "raw_payload_id", "collected_at")
+MAX_CONFLICTS = 50
 
 
 def _apply(
@@ -501,48 +513,138 @@ def _instruments(db: Session, exchange: str) -> dict[str, int]:
     }
 
 
+@dataclass
+class Answer:
+    """One stored BFIB9U answer: its quarter, data date and raw."""
+
+    quarter: str
+    data_as_of: date
+    raw: RawPayload
+
+
+def adjustment_fields(
+    symbol: str, reason: str, start: str, seen: dict[str, Any]
+) -> dict[str, Any]:
+    """A row's fields from every listing ``seen`` of it (quarter -> answer and
+    listings).  Two 恢復日 of one adjustment are both kept in
+    ``detail_json.resume_conflict``.
+
+    Listings are in order of publication: quarter, then 編號.  The values are
+    the reason row's on the first listing (where it started); ``resume_date``
+    is the one the last listing giving one published; the raw and data date
+    are of that listing's answer (of the first one without a 恢復日)."""
+
+    order = [
+        (quarter, listing)
+        for quarter in sorted(seen)
+        for listing in sorted(seen[quarter]["listings"], key=lambda item: item[0])
+    ]
+    _first_quarter, first = order[0]
+    resumes = [(quarter, listing[3]) for quarter, listing in order if listing[3]]
+    resume_quarter, resume = resumes[-1] if resumes else (order[0][0], None)
+    distinct = sorted({value for _quarter, value in resumes})
+    answer = seen[resume_quarter]
+    fields = {
+        "exchange": "TWSE",
+        "symbol": symbol,
+        "name": seen[order[0][0]]["name"] or None,
+        "start_date": date.fromisoformat(start),
+        "resume_date": date.fromisoformat(resume) if resume else None,
+        "financing_cut": first[1],
+        "short_margin_raise": first[2],
+        "reasons_json": [reason],
+        "readable": True,
+        # Per quarter: [編號, 融資, 融券, 恢復日, 累計融資, 累計融券] of each listing.
+        "detail_json": {
+            "seen": seen,
+            **({"resume_conflict": distinct} if len(distinct) > 1 else {}),
+        },
+        "source": SOURCES["TWSE"],
+        "data_as_of": date.fromisoformat(answer["end"]),
+        "raw_payload_id": answer["raw"],
+        "collected_at": datetime.fromisoformat(answer["collected_at"]),
+    }
+    return fields
+
+
 def write_twse(
     db: Session,
     entries: list[Entry],
-    raw: RawPayload,
-    data_as_of: date,
+    answer: Answer,
     instruments: dict[str, int],
     stored: dict[str, MarginRatioAdjustment],
 ) -> Counter[str]:
+    """Write one answer: a row a (code, reason, 起日); an undated 編號 a row of
+    its own.  Each row keeps every listing of it by quarter (``seen``); this
+    answer replaces its quarter's."""
+
     counts: Counter[str] = Counter()
-    seen: set[str] = set()
+    listings: dict[str, dict[str, Any]] = {}
+    undated: dict[str, Entry] = {}
     for entry in entries:
-        key = entry.key
         counts["entries"] += 1
-        if key in seen:
-            counts["repeated_in_answer"] += 1
+        if not entry.dated:
+            undated.setdefault(entry.listing_key, entry)
             continue
-        seen.add(key)
-        if entry.start_date is None:
-            counts["undated"] += 1
+        for reason, start, resume, financing, short in entry.rows:
+            if not start:
+                continue
+            counts["reason_rows"] += 1
+            key = adjustment_key(entry.symbol, reason, start)
+            item = listings.setdefault(
+                key,
+                {"symbol": entry.symbol, "reason": reason, "start": start, "rows": []},
+            )
+            item["rows"].append(
+                [
+                    entry.number,
+                    financing,
+                    short,
+                    resume,
+                    entry.financing_cut,
+                    entry.short_margin_raise,
+                ]
+            )
+            item.setdefault("name", entry.name)
+    this_answer = {
+        "end": answer.data_as_of.isoformat(),
+        "raw": answer.raw.id,
+        "collected_at": answer.raw.collected_at.isoformat(),
+    }
+    for key, item in listings.items():
+        row = stored.get(key)
+        seen = dict((row.detail_json or {}).get("seen", {})) if row else {}
+        seen[answer.quarter] = {
+            **this_answer,
+            "name": item["name"],
+            "listings": item["rows"],
+        }
+        fields = adjustment_fields(item["symbol"], item["reason"], item["start"], seen)
+        fields["instrument_id"] = instruments.get(item["symbol"])
+        result, stored[key] = _apply(db, row, key, fields)
+        counts[result] += 1
+    for key, entry in undated.items():
+        counts["undated"] += 1
         fields = {
             "exchange": "TWSE",
             "instrument_id": instruments.get(entry.symbol),
             "symbol": entry.symbol,
             "name": entry.name or None,
-            "start_date": entry.start_date,
-            "resume_date": entry.resume_date,
+            "start_date": None,
+            "resume_date": None,
             "financing_cut": entry.financing_cut,
             "short_margin_raise": entry.short_margin_raise,
-            "reasons_json": entry.reasons,
+            "reasons_json": [],
             "readable": True,
-            # The 編號 is the answer's own count, so only the first answer's.
             "detail_json": {
                 "rows": entry.rows,
                 "cumulative": [entry.financing_cut, entry.short_margin_raise],
             },
             "source": SOURCES["TWSE"],
-            "data_as_of": data_as_of,
-            "raw_payload_id": raw.id,
-            "collected_at": raw.collected_at,
+            "data_as_of": answer.data_as_of,
+            "raw_payload_id": answer.raw.id,
+            "collected_at": answer.raw.collected_at,
         }
-        if key in stored:
-            counts["seen_before"] += 1
         result, stored[key] = _apply(db, stored.get(key), key, fields, keep=FIRST_SEEN)
         counts[result] += 1
     return counts
@@ -674,7 +776,13 @@ def backfill_twse(
                 raw = pipeline._upsert_raw_payload(db, run, captured)
                 db.commit()  # the answer is kept even when it does not read
             entries = parse_bfib9u(payload)
-            counts = write_twse(db, entries, raw, data_as_of, instruments, stored)
+            counts = write_twse(
+                db,
+                entries,
+                Answer(label, data_as_of, raw),
+                instruments,
+                stored,
+            )
         except OfficialDataError as exc:
             db.rollback()
             run = _unit_run(db, quarter, create=True)
@@ -725,18 +833,35 @@ def backfill_twse(
             name: state.counts.get(name, 0)
             for name in (
                 "entries",
+                "reason_rows",
                 "inserted",
                 "updated",
                 "unchanged",
-                "seen_before",
-                "repeated_in_answer",
                 "undated",
             )
         },
+        **_conflicts(stored.values()),
         "unmatched": len(unmatched),
         "unmatched_codes": sorted(unmatched)[:MAX_LISTED],
     }
     return result, requests, stopped
+
+
+def _conflicts(rows: Iterable[MarginRatioAdjustment]) -> dict[str, Any]:
+    """The TWSE rows (all stored, not only this run's) with two 恢復日."""
+
+    found = [
+        {
+            "symbol": row.symbol,
+            "reason": (row.reasons_json or [None])[0],
+            "start": row.start_date.isoformat() if row.start_date else None,
+            "resumes": (row.detail_json or {})["resume_conflict"],
+        }
+        for row in rows
+        if "resume_conflict" in (row.detail_json or {})
+    ]
+    found.sort(key=lambda item: (item["symbol"], item["start"] or ""))
+    return {"resume_conflicts": len(found), "conflicts": found[:MAX_CONFLICTS]}
 
 
 def backfill_tpex(db: Session, *, dry_run: bool) -> dict[str, Any]:
@@ -850,6 +975,8 @@ def backfill(
         raise Refused(f"--from is before {quarter_label(FIRST_QUARTER)} (no dates)")
     if last < first:
         raise Refused("--to is before --from")
+    if last > quarter_of(_taipei_day(now())):
+        raise Refused("--to is after this quarter")
     if max_requests is not None and max_requests < 1:
         raise Refused("--max-requests is below 1")
     for table in ("margin_ratio_adjustments", "margin_lists"):

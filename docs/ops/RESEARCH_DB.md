@@ -1627,38 +1627,54 @@ docker run -d --name research-1336-large-traders --network none "${R[@]}" "$IMG"
 
 | 欄位 | 內容 |
 | --- | --- |
-| `exchange`、`symbol`、`name` | `TWSE`／`TPEx`、代號、名稱（上市是第一份回應的名稱；上櫃沒有名稱，留空） |
+| `exchange`、`symbol`、`name` | `TWSE`／`TPEx`、代號、名稱（上市是最早一份回應的名稱；上櫃沒有名稱，留空） |
 | `instrument_id` | 同交易所同代號的 `instruments`；對不到留空 |
 | `start_date`、`resume_date` | 見下面兩市的定法 |
 | `financing_cut`、`short_margin_raise` | 降低融資比率、提高融券保證金成數（成）；不知道幾成的留空 |
-| `reasons_json` | 原因原文（`股價波動過度劇烈`、`成交量過度異常`、`股權過度集中`、`監視第二次處置`、`TDR兌回異常`、`監視業務督導會報決議處置增加調整成數`），多個原因時都留 |
+| `reasons_json` | 原因原文（`股價波動過度劇烈`、`成交量過度異常`、`股權過度集中`、`監視第二次處置`、`TDR兌回異常`、`監視業務督導會報決議處置增加調整成數`）：上市一列一個原因；上櫃是備註的全部原因字母 |
 | `readable` | 上櫃備註讀不出時 `false`（無資料，見下）；上市一律 `true` |
 | `entry_key` | 去重的鍵，見下；唯一鍵是 `source`＋`entry_key` |
-| `detail_json` | 上市：每個原因列（原因、起日、恢復日、融資、融券）與累計；上櫃：第一份、最後一份有它的清單日、它不見的那份清單日、天數，讀不出時加備註原文 |
-| `source`、`data_as_of`、`raw_payload_id`、`collected_at` | `twse_bfib9u`（第一份回應的季底或問的那天、該回應的 raw）／`tpex_margin_note`（它不見的那份清單日，還在的是最後一份清單日；第一份清單的 raw） |
+| `detail_json` | 上市：`seen`，各季（`2016Q1` 等）的回應（`end`、`raw`、`collected_at`、名稱）與列出它的每個編號 `[編號, 融資, 融券, 恢復日, 累計融資, 累計融券]`；兩個不同的恢復日時加 `resume_conflict`；無日期的編號存原因列與累計。上櫃：第一份、最後一份有它的清單日、它不見的那份清單日、天數，讀不出時加備註原文 |
+| `source`、`data_as_of`、`raw_payload_id`、`collected_at` | `twse_bfib9u`：給出恢復日的那份回應（沒有恢復日的是最早一份）的季底或問的那天、raw／`tpex_margin_note`：它不見的那份清單日，還在的是最後一份清單日；第一份清單的 raw |
 
 **命令**：[`worker.margin_ratio`](../../backend/worker/margin_ratio.py)，`margin-ratio backfill [--from YYYYQn] [--to YYYYQn] [--feed twse|tpex] [--reapply] [--max-requests N] [--dry-run]`。`--from` 未指定是 2011Q1（不可更早，2009、2010 年的回應沒有日期與成數），`--to` 未指定是台北今天的季；`--feed` 可重複，未指定兩個都跑。
 
-- **上市**：`BFIB9U` 一季一個請求（`startDate` 季初、`endDate` 季底或今天），2011Q1～2026Q4 約 64 個。回應列出期間內**有效過**的全部調整；**一個編號是一個狀態清單**（某個原因開始或恢復時那檔的全部原因列加「累計：」列），一個編號存一列：`start_date`、`resume_date` 是它各原因列最晚的起日、恢復日（民國轉西元，空白存 NULL），`financing_cut`、`short_margin_raise` 是累計列（空白存 NULL；2011 年的累計列融資欄是空字串），`reasons_json` 是有起日的原因。編號只是那份回應的序號，所以**跨季去重用內容**：`entry_key` 是代號與每個原因列的雜湊（不含編號與名稱），同一個清單在相鄰季、或同一份回應以兩種名稱寫法（`中  和`／`中和`）重複出現，只存第一次的一列（`seen_before`、`repeated_in_answer` 計數），名稱、`data_as_of`、raw 保留第一次的。一個編號沒有任何日期的（2011 年 13 個）照存，`start_date` 留空、計在 `undated`。
+- **上市**：`BFIB9U` 一季一個請求（`startDate` 季初、`endDate` 季底或今天），2011Q1～2026Q4 約 64 個。回應列出期間內**有效過**的全部調整；編號只是那份回應的序號，**一個編號是一個狀態清單**（某個原因開始或恢復時那檔的全部原因列加「累計：」列）。**一次調整一列**：每個有起日的原因列是一個（代號、原因、起日），`entry_key` 是這三者的雜湊（不含恢復日、成數、編號與名稱），同一次調整在相鄰季、在同一份回應的好幾個編號、或以兩種名稱寫法（`中  和`／`中和`）重複出現，都只有這一列；`reasons_json` 只有那個原因。**成數**取它最早一個編號（開始的那份清單）上那個原因列的融資、融券（空白存 NULL）；編號的「累計：」留在 `detail_json` 供核對。**恢復日**：之後的清單列出恢復日時更新這一列（`updated`），不新增；同一次調整出現兩個不同的恢復日（例如 3167 監視 2026-10-20 起有 10-28、10-29）時，取較晚公布的（較晚的季、同一份回應裡較後的編號），兩個都留在 `detail_json.resume_conflict`，輸出計數（`resume_conflicts`）並列前 50 個（`conflicts`）。民國轉西元，空白存 NULL。一個編號沒有任何日期的（2011 年 13 個）組不出鍵，以代號與全部原因列的內容雜湊存一列，`start_date` 留空、計在 `undated`。
 - **上櫃**：**0 個請求**，讀 [`margin_lists`](../DATA_SOURCES.md#融資標的清單)（TPEx）每天的 `members_json` 備註。去掉空白後依清單日讀三段版面：2007-06-01～2011-01-13 `$`＋原因字母（成數留空）；2011-01-14 起一位數（融資降幾成，融券留空）；2014-04-18 起兩位數（融資、融券）。`O`、`@`、`X`、`%`、`*`、`!` 不是調整、不存；字母 `A`～`D` 對到上表的原因。只有旗標的備註不是調整。**讀不出的組合**（2007～2011 只有原因字母沒有 `$`、該段不該有的位數、`E`、第三個數字等）不猜，照樣切成區間、`readable=false`、成數與原因留空，備註原文存在 `detail_json.note`，輸出列出各備註的區間數。同一檔連續幾份清單是同一個調整（成數與原因相同，旗標不算）就是一列；`entry_key` 是代號＋第一份清單日。清單 D 的備註是**次一營業日**的狀況，所以 `start_date` 是第一份有它的清單的下一份清單日，`resume_date` 是第一份沒有它（沒有這檔也算）的清單的下一份清單日；下一份清單還沒存時留空。上櫃每次都整批重建（新增、改值、刪掉不再切出的列）。
-- **冪等**：一季一筆 `ingestion_runs`（`run_type=margin_ratio_backfill`，`request_key` `margin_ratio:twse:<YYYYQn>`，`metadata_json` 記 raw、問的那天與計數）。**過了季底才問過的季不再問**，還沒過完的季（與季底前問的季）下次再問；同一天重跑只問當季、寫入 0 列。上市已存的列不改（只有 `instrument_id` 等讀出的欄位變了才改），新的清單才新增。`--reapply` 改讀各季已存的 raw 重寫（0 個請求）。
-- **失敗不猜**：請求失敗（例如 504）、回應不是這個版面（`stat` 不是 OK 也不是查無資料、欄名不是那 8 欄、編號沒有累計列、原因不在已知清單、日期或成數讀不懂、一個編號混了別的代號、有恢復日沒起日），**整季不寫**、記 `failed`、列在 `failed_quarters`，**本次不重試**，下次跑再問；回應的 raw 照樣留著。連續 5 個請求失敗就停（`stopped`）；`--max-requests` 送這麼多個請求後停。
+- **冪等**：一季一筆 `ingestion_runs`（`run_type=margin_ratio_backfill`，`request_key` `margin_ratio:twse:<YYYYQn>`，`metadata_json` 記 raw、問的那天與計數）。**過了季底才問過的季不再問**，還沒過完的季（與季底前問的季）下次再問；同一天重跑只問當季、寫入 0 列。上市一列的 `detail_json.seen` 以季為單位：重問一季就換掉那一季的紀錄，所以隔天重問當季、或季底後再問那一季（回應問到的日子不同、是新的 raw）時，該季列到的調整會是 `updated`。`--reapply` 改讀各季已存的 raw 重寫（0 個請求）。
+- **失敗不猜**：請求失敗（例如 504）、回應不是這個版面（`stat` 不是 OK 也不是查無資料、欄名不是那 8 欄、編號沒有累計列、原因不在已知清單、日期或成數讀不懂、一個編號混了別的代號、有恢復日沒起日），**整季不寫**、記 `failed`、列在 `failed_quarters`，這次執行不再問那一季，下次跑再問；回應的 raw 照樣留著。`sources.fetch_json` 遇 5xx 自己會重試（最多 3 次），所以一個 504 的季最多送 3 個 HTTP 請求。連續 5 季的請求失敗就停（`stopped`）；`--max-requests` 送這麼多個請求後停。
 - **請求間隔**：同 host 至少 3.5 秒；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，命令自己等。一季一個 commit，中斷後重跑就是續跑。
 - **`--dry-run`**：只印要問的季（`twse.planned`、`planned_requests`）與上櫃清單的期間；不送請求、不寫 DB、不持有維護模式。
-- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。`--from` 早於 2011Q1、`--to` 早於 `--from`、未知的 `--feed` 也是 `refused`。有失敗或停下的季是 `partial`、exit 2。
+- **拒絕與維護模式**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就拒絕（`refused`、exit 2），不開 session、不送請求；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75）。`--from` 早於 2011Q1、`--to` 早於 `--from` 或晚於台北今天的季也是 `refused`（JSON、exit 2）；`--feed` 不是 `twse`／`tpex` 時由參數解析先擋，印 usage、exit 2。有失敗或停下的季是 `partial`、exit 2。
 
 **可得時點**：兩市頁面都說公布的是「次一營業日」的狀況，上架時刻沒寫、沒實測。研究用保守的規則（[DATA_SOURCES](../DATA_SOURCES.md#融資成數)）：**`start_date`、`resume_date` 是生效日，前一個營業日收盤後才知道**（上櫃的公布日是 `detail_json.first_list_date`、`ended_list_date`）；T 日收盤前的決定不能用 `start_date` 是 T+1 的列。
 
-**算某一天的成數**：融資成數＝基準成數 − 調降成數。上櫃一列就是一段：`start_date ≤ 那天 < resume_date`（`resume_date` 空白是還在）那列的 `financing_cut`，基準 2014-10-31 以前 50%、2014-11-03 起 60%。上市基準 60%，一列是一個狀態清單、不是一段期間，那天的調降要從各列 `detail_json.rows` 每個原因的起日、恢復日判斷（三個一般原因合計以一成為限、監視第二次處置六成、合計至多六成，[DATA_SOURCES 調降規則](../DATA_SOURCES.md#融資成數)），`financing_cut` 是該清單當下的累計，可拿來核對。怎麼用由登記假設的單決定。
+**算某一天的成數**：融資成數＝基準成數 − 調降成數。兩市都是區間查詢：那天 `d` 有效的列是 `start_date ≤ d` 且（`resume_date` 大於 `d`，或 `resume_date` 空白**而且還在**）。**`resume_date` 空白不一定是還在**：上櫃在最後一份已存清單就結束的段，`resume_date` 空白、`detail_json.ended_list_date` 有值（恢復日是下一份還沒存的清單日）；上市還沒有任何回應列出恢復日時才是空白。所以「還在」是 `resume_date` 空白且（上櫃）`ended_list_date` 也空白。
+  - **上櫃**：一檔一天最多一段，那段的 `financing_cut` 就是調降（備註本身是合計）；基準 2014-10-31 以前 50%、2014-11-03 起 60%。`$` 段與 `readable=false` 的段不知道幾成。
+  - **上市**：基準 60%。一檔一天可能有好幾列（好幾個原因），照 [DATA_SOURCES 的調降規則](../DATA_SOURCES.md#融資成數)合成：三個一般原因（股價波動、成交量、股權集中）合計以一成為限，監視第二次處置六成，合計至多六成。其他原因（TDR 兌回異常、監督會報決議）的成數照列上的值加進去，同樣受六成上限。融券保證金照同樣的方式合成。2011～2014-04 的列只有融資的成數。可以拿當天最後一個編號的累計（`detail_json.seen` 的第 5、6 欄）核對。
 
-**輸出**：一個 JSON。`status`、`range`、`requests`、`stopped`、`duration_seconds`；`twse` 下 `quarters`、`done_before`、`requested`、`reapplied`、`not_answered`、`success`、`failed`、`failed_quarters`（季與訊息）、`entries`（回應裡的編號數）、`inserted`／`updated`／`unchanged`、`seen_before`、`repeated_in_answer`、`undated`、`unmatched` 與 `unmatched_codes`（前 200 個）；`tpex` 下 `lists`（清單期間）、`list_days`、`runs`、`inserted`／`updated`／`unchanged`／`removed`、`open`（還在的）、`no_value`（`$` 段）、`unreadable`、`days_readable`／`days_unreadable`（檔日數）、`unreadable_notes`（各備註的區間數）、`unmatched` 與 `unmatched_codes`。回報以表的 SQL 為準，例如：
+```sql
+-- 上市某檔某天的調降（d 換成日期，例如 '2026-11-25'）
+with active as (
+  select symbol, json_extract(reasons_json, '$[0]') as reason, financing_cut as cut, short_margin_raise as raise
+  from margin_ratio_adjustments
+  where source = 'twse_bfib9u' and start_date <= :d
+    and (resume_date > :d or resume_date is null)
+)
+select symbol,
+       min(6, coalesce(max(case when reason in ('股價波動過度劇烈', '成交量過度異常', '股權過度集中') then min(cut, 1) end), 0)
+              + coalesce(sum(case when reason not in ('股價波動過度劇烈', '成交量過度異常', '股權過度集中') then cut end), 0)) as financing_cut
+from active group by symbol;
+```
+
+**輸出**：一個 JSON。`status`、`range`、`requests`、`stopped`、`duration_seconds`；`twse` 下 `quarters`、`done_before`、`requested`、`reapplied`、`not_answered`、`success`、`failed`、`failed_quarters`（季與訊息）、`entries`（回應裡的編號數，AC 用的編號數從這裡讀）、`reason_rows`（有起日的原因列數）、`inserted`／`updated`／`unchanged`、`undated`、`resume_conflicts` 與 `conflicts`（前 50 個：代號、原因、起日、各恢復日；算的是表裡全部上市列）、`unmatched` 與 `unmatched_codes`（前 200 個）；`tpex` 下 `lists`（清單期間）、`list_days`、`runs`、`inserted`／`updated`／`unchanged`／`removed`、`open`（還在的）、`no_value`（`$` 段）、`unreadable`、`days_readable`／`days_unreadable`（檔日數）、`unreadable_notes`（各備註的區間數）、`unmatched` 與 `unmatched_codes`。回報以表的 SQL 為準，例如：
 
 ```sql
 -- 各年、各來源的列數、有起日的列數、檔數（AC-1、AC-2）
 select source, strftime('%Y', coalesce(start_date, data_as_of)), count(*), count(start_date), count(distinct symbol)
 from margin_ratio_adjustments group by 1, 2;
--- 上市某一年回應裡的編號數：同一份回應的計數在 ingestion_runs
-select data_as_of, json_extract(metadata_json, '$.entries'), json_extract(metadata_json, '$.inserted')
+-- 上市某一年回應裡的編號數：各季的計數在 ingestion_runs（2011 年＝2011Q1～Q4 的 entries 加總；月查詢的編號數如 2016-01 的 115 季查詢重現不了）
+select data_as_of, json_extract(metadata_json, '$.entries'), json_extract(metadata_json, '$.reason_rows'), json_extract(metadata_json, '$.inserted')
 from ingestion_runs where run_type = 'margin_ratio_backfill' order by data_as_of;
 -- 上櫃某個月有調整註記的檔數（含讀不出的另列）
 select readable, count(distinct symbol) from margin_ratio_adjustments
@@ -1689,15 +1705,16 @@ docker run -d --name research-1374-margin-ratio "${R[@]}" "$IMG" \
 
 **實跑**：PR 合併、部署之後由統籌起跑（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)），覆蓋、列數與耗時補在這裡。開發時的試讀（2026-12-08）：
 
-- **上市**：#1369 存的整年回應（evidence，0 個請求）讀得懂：2011 年 366 個編號（有日期 353、不重複 366）、2016 年 675 個（不重複 667，8 個是同一清單以兩種名稱寫法各列一次）、2016-01 115 個、2023-01 133 個。實際送 4 個請求（2011Q1、2016Q1、2016Q2、2026Q4，同 host 間隔 3.6 秒，寫暫存 DB）：2011Q1 92 個編號（無日期 13），2016Q1 223 個、2016Q2 208 個（其中 50 個 Q1 已有、4 個同一份回應重複，新增 154），2026Q4（問到 12-08）335 個；季查詢去重後的鍵全部在同年整年回應裡。
+- **上市**：#1369 存的整年回應（evidence，0 個請求）讀得懂：2011 年 366 個編號（有日期 353）、2016 年 675 個、2016-01 115 個、2023-01 133 個。實際送 4 個請求（2011Q1、2016Q1、2016Q2、2026Q4，同 host 間隔 3.6 秒，寫暫存 DB），之後以 `--reapply` 重讀（0 個請求）：858 個編號、947 個有起日的原因列，存成 **502 列**（489 次調整＋13 個無日期的編號）；各季的調整數 2011Q1 64（含無日期 13）、2016Q1 147、2016Q2 135（其中 56 次是 Q1 已有、`updated` 補恢復日或加列出它的編號）、2026Q4 212；第二次重讀寫入 0 列；恢復日衝突 1 個（3167 監視 2026-10-20 起，10-28／10-29，取 10-29）。4526 東台 2026Q4 切成兩列：股價波動 2026-11-12～11-30（1／1）、監視第二次處置 2026-11-24～12-01（6／1）。
 - **上櫃**：研究 DB `margin_lists`（`mode=ro`）2007-04-23～2026-11-13 共 4,807 份清單，切出 10,235 段，其中讀不出的 624 段（2007～2011 只有字母沒有 `$` 的 `C` 266、`A` 146、`OX A` 96 等，`52   A    51` 這類第三個數字 7 段，`E` 2 段），還在的 168 段；有調整註記（讀得出）的檔數 2010-01 34、2016-01 147、2023-01 172，和 [#1369 回報](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)相同。
 
 **限制**（照來源存，不改值）：
 
 - **上市 2010 年以前沒有**：`BFIB9U` 2009、2010 年的列只有代號與原因，日期與成數全空白（[DATA_SOURCES](../DATA_SOURCES.md#融資成數)）。
 - **上櫃 2007-06-01～2011-01-13 不知道幾成**：`$` 段的 `financing_cut`、`short_margin_raise` 都是 NULL，不補值；2011-01-14～2014-04-17 只有融資的成數。
-- **上市的一列不是一段期間**：一個編號是某個原因開始或恢復時的狀態，事件日要從 `detail_json.rows` 判斷；`監視第二次處置` 的恢復日在開始時就已列出（處置期間事先公告），`start_date`／`resume_date` 只是各列最晚的日期。
+- **上市的成數是開始那份清單上的值**：同一次調整之後若改了成數（規則上不會），表裡看不出，要看 `detail_json.seen`。季查詢之前就開始的調整，最早看到的清單可能已經是恢復的那份，成數會是 NULL。
 - **上櫃的段以清單為準**：沒存到的清單日會讓前後兩段接成一段；某檔某天不在清單裡（停止信用交易、下市）也算結束。
+- **上櫃的兩種人為切段**：版面交界日（2011-01-14、2014-04-18）前後的備註讀法不同（`$` 段成數 NULL、一位數段沒有融券），還在的調整會在交界切成兩段，前一段的 `resume_date` 不是真的恢復；2007-06-01 第一份清單就有的段是左截斷，`start_date` 一律是下一份清單日（2007-06-04），實際起日更早。
 - 研究工具還沒讀這張表，等登記用到它的假設時再定。
 
 ## 注意股票與處置股票（#1090）

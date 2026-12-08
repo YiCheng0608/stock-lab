@@ -35,6 +35,7 @@ from worker.sources import OfficialDataError
 
 GENERAL = ("股價波動過度劇烈", "成交量過度異常", "股權過度集中")
 SURVEILLANCE = "監視第二次處置"
+PRICE, CONCENTRATION = GENERAL[0], GENERAL[2]
 
 
 def entry_rows(number, code, name, reasons, cumulative):
@@ -57,45 +58,82 @@ def answer(*entries):
     }
 
 
-# 1111: 成交量 from 113.02.05 and 監視第二次處置 113.02.15..113.03.01, 累計 6／2.
-TWO_REASONS = entry_rows(
+# 1111, as 4526 in 2026Q4: 股價波動 from 113.02.05; 監視第二次處置
+# 113.02.15..113.03.01 (its 恢復日 known from the start) on top, 累計 6／2; 股價波動
+# restored 113.02.27 while 監視 runs (累計 6／1); 監視 restored.  Two
+# adjustments, four listings.
+GENERAL_ON = {reason: ("", "", "1", "1") for reason in GENERAL}
+STARTED = entry_rows(
     1,
     "1111",
     "甲公司          ",
-    {
-        "成交量過度異常": ("113.02.05", "", "1", "1"),
-        "股價波動過度劇烈": ("", "", "1", "1"),
-        "股權過度集中": ("", "", "1", "1"),
-        SURVEILLANCE: ("113.02.15", "113.03.01", "6", "1"),
-    },
-    ("累計：6", "累計：2"),
+    {**GENERAL_ON, PRICE: ("113.02.05", "", "1", "1")},
+    ("累計：1", "累計：1"),
 )
-# 1111 again: 監視 ended; 成交量 still on, no 恢復日 (blank: NULL).
-ONE_LEFT = entry_rows(
+BOTH = entry_rows(
     2,
     "1111",
     "甲公司          ",
     {
-        "成交量過度異常": ("113.02.05", "", "1", "1"),
-        "股價波動過度劇烈": ("", "", "1", "1"),
-        "股權過度集中": ("", "", "1", "1"),
+        **GENERAL_ON,
+        PRICE: ("113.02.05", "", "1", "1"),
+        SURVEILLANCE: ("113.02.15", "113.03.01", "6", "1"),
     },
-    ("累計：1", "累計：1"),
+    ("累計：6", "累計：2"),
 )
-# 2222 restored on 113.04.10: blank values and 累計.
-RESTORED = entry_rows(
+PRICE_RESTORED = entry_rows(
     3,
+    "1111",
+    "甲公司          ",
+    {
+        PRICE: ("113.02.05", "113.02.27", " ", " "),
+        SURVEILLANCE: ("113.02.15", "113.03.01", "6", "1"),
+    },
+    ("累計：6", "累計：1"),
+)
+ALL_RESTORED = entry_rows(
+    4,
+    "1111",
+    "甲公司          ",
+    {SURVEILLANCE: ("113.02.15", "113.03.01", " ", " ")},
+    ("累計： ", "累計： "),
+)
+# 2222: 股權過度集中 from 113.03.20; the next quarter gives its 恢復日 113.04.10.
+HELD = entry_rows(
+    5,
     "2222",
     "乙公司          ",
-    {"股權過度集中": ("113.01.10", "113.04.10", " ", " ")},
+    {**GENERAL_ON, CONCENTRATION: ("113.03.20", "", "1", "1")},
+    ("累計：1", "累計：1"),
+)
+RESTORED = entry_rows(
+    1,
+    "2222",
+    "乙  公司        ",
+    {CONCENTRATION: ("113.03.20", "113.04.10", " ", " ")},
+    ("累計： ", "累計： "),
+)
+# 3333: 監視 from 113.05.02, said to end 113.05.15, restored 113.05.16.
+WATCHED = entry_rows(
+    3,
+    "3333",
+    "丙公司          ",
+    {SURVEILLANCE: ("113.05.02", "113.05.15", "6", "1")},
+    ("累計：6", "累計：1"),
+)
+WATCH_ENDED = entry_rows(
+    4,
+    "3333",
+    "丙公司          ",
+    {SURVEILLANCE: ("113.05.02", "113.05.16", " ", " ")},
     ("累計： ", "累計： "),
 )
 # 9999 is no instrument of the research DB (a delisted TDR, say).
 UNKNOWN = entry_rows(
-    1,
+    5,
     "9999",
-    "丙-DR          ",
-    {"股價波動過度劇烈": ("113.04.02", "", "1", "1")},
+    "丁-DR          ",
+    {**GENERAL_ON, PRICE: ("113.04.02", "", "1", "1")},
     ("累計：1", "累計：1"),
 )
 
@@ -113,22 +151,21 @@ def renumbered(rows, number, name=None):
 
 
 def test_one_number_with_several_reasons_and_its_cumulative_row():
-    (entry,) = mr.parse_bfib9u(answer(TWO_REASONS))
-    assert entry.symbol == "1111" and entry.name == "甲公司"
-    # The latest 起日 and 恢復日 of its rows; the cut is the 累計 row.
-    assert entry.start_date == date(2024, 2, 15)
-    assert entry.resume_date == date(2024, 3, 1)
+    (entry,) = mr.parse_bfib9u(answer(BOTH))
+    assert (entry.symbol, entry.name, entry.number) == ("1111", "甲公司", 2)
     assert (entry.financing_cut, entry.short_margin_raise) == (6, 2)
-    assert entry.reasons == ["成交量過度異常", SURVEILLANCE]
-    assert entry.rows[3] == [SURVEILLANCE, "2024-02-15", "2024-03-01", 6, 1]
-    assert entry.rows[0] == ["股價波動過度劇烈", None, None, 1, 1]
+    assert entry.rows == [
+        [PRICE, "2024-02-05", None, 1, 1],
+        ["成交量過度異常", None, None, 1, 1],
+        [CONCENTRATION, None, None, 1, 1],
+        [SURVEILLANCE, "2024-02-15", "2024-03-01", 6, 1],
+    ]
 
 
 def test_a_blank_resumption_and_a_blank_cumulative_are_null():
-    one, restored = mr.parse_bfib9u(answer(ONE_LEFT, RESTORED))
-    assert one.resume_date is None
-    assert (one.financing_cut, one.short_margin_raise) == (1, 1)
-    assert restored.resume_date == date(2024, 4, 10)
+    held, restored = mr.parse_bfib9u(answer(HELD, RESTORED))
+    assert held.rows[2] == [CONCENTRATION, "2024-03-20", None, 1, 1]
+    assert restored.rows[2] == [CONCENTRATION, "2024-03-20", "2024-04-10", None, None]
     assert (restored.financing_cut, restored.short_margin_raise) == (None, None)
 
 
@@ -137,7 +174,7 @@ def test_2011s_cumulative_row_with_an_empty_financing_cell():
         1,
         "1235",
         "興泰",
-        {"股價波動過度劇烈": ("100.05.04", "", "1", " ")},
+        {PRICE: ("100.05.04", "", "1", " ")},
         ("累計：2", "累計： "),
     )
     old = entry_rows(2, "1316", "上曜", {}, ("", "累計： "))
@@ -145,8 +182,8 @@ def test_2011s_cumulative_row_with_an_empty_financing_cell():
         row[6] = ""
     first, undated = mr.parse_bfib9u(answer(rows, old))
     assert (first.financing_cut, first.short_margin_raise) == (2, None)
-    assert first.start_date == date(2011, 5, 4)
-    assert undated.start_date is None and undated.financing_cut is None
+    assert first.dated and first.rows[0] == [PRICE, "2011-05-04", None, 1, None]
+    assert not undated.dated and undated.financing_cut is None
 
 
 def test_no_matching_rows_is_an_empty_answer():
@@ -158,8 +195,8 @@ def test_no_matching_rows_is_an_empty_answer():
     "payload, message",
     [
         ({"stat": "查詢日期大於今日"}, "stat"),
-        ({**answer(TWO_REASONS), "fields": mr.FIELDS[:-1]}, "fields"),
-        (answer(TWO_REASONS[:-1]), "累計"),
+        ({**answer(BOTH), "fields": mr.FIELDS[:-1]}, "fields"),
+        (answer(BOTH[:-1]), "累計"),
         (
             answer(
                 [
@@ -212,11 +249,26 @@ def test_an_answer_of_another_layout_raises(payload, message):
         mr.parse_bfib9u(payload)
 
 
-def test_the_key_leaves_out_the_number_and_the_name():
-    (first,) = mr.parse_bfib9u(answer(TWO_REASONS))
-    (again,) = mr.parse_bfib9u(answer(renumbered(TWO_REASONS, 40, "甲  公司")))
-    (other,) = mr.parse_bfib9u(answer(ONE_LEFT))
-    assert first.key == again.key != other.key
+def test_the_key_is_the_code_the_reason_and_the_start():
+    assert mr.adjustment_key("1111", PRICE, "2024-02-05") == mr.adjustment_key(
+        "1111", PRICE, "2024-02-05"
+    )
+    assert (
+        len(
+            {
+                mr.adjustment_key("1111", PRICE, "2024-02-05"),
+                mr.adjustment_key("1111", SURVEILLANCE, "2024-02-05"),
+                mr.adjustment_key("1111", PRICE, "2024-02-06"),
+                mr.adjustment_key("2222", PRICE, "2024-02-05"),
+            }
+        )
+        == 4
+    )
+    # An undated 編號 is keyed by its content, not its 編號 nor its name.
+    old = entry_rows(2, "1316", "上曜", {}, ("", "累計： "))
+    (one,) = mr.parse_bfib9u(answer(old))
+    (two,) = mr.parse_bfib9u(answer(renumbered(old, 9, "上  曜")))
+    assert one.listing_key == two.listing_key
 
 
 # --- reading the TPEx notes -----------------------------------------------------------------
@@ -297,7 +349,12 @@ def factory(tmp_path, monkeypatch):
     upgrade_database(engine)
     make = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     with make() as db:
-        for exchange, code in (("TWSE", "1111"), ("TWSE", "2222"), ("TPEx", "5555")):
+        for exchange, code in (
+            ("TWSE", "1111"),
+            ("TWSE", "2222"),
+            ("TWSE", "3333"),
+            ("TPEx", "5555"),
+        ):
             db.add(
                 Instrument(
                     market="TW",
@@ -335,14 +392,19 @@ class Fetcher:
 
 
 ANSWERS = {
-    # 2024Q1 lists 1111's two listings and 2222's restoration.
-    "20240101": answer(TWO_REASONS, ONE_LEFT, RESTORED),
-    # 2024Q2: 1111's still running one again (another 編號, another name
-    # spelling) and the unknown code; 2222's restoration again.
+    # 2024Q1: 1111's four listings, 2222 starting.
+    "20240101": answer(STARTED, BOTH, PRICE_RESTORED, ALL_RESTORED, HELD),
+    # 2024Q2: 2222's restoration, twice in one answer under two name spellings;
+    # 3333's two listings with two 恢復日; the unknown code.
     "20240401": answer(
-        renumbered(ONE_LEFT, 1, "甲  公司"), renumbered(RESTORED, 2), UNKNOWN
+        RESTORED,
+        renumbered(RESTORED, 2, "乙公司          "),
+        WATCHED,
+        WATCH_ENDED,
+        UNKNOWN,
     ),
-    "20240701": answer(renumbered(ONE_LEFT, 1)),
+    # 2024Q3: the unknown code still on.
+    "20240701": answer(renumbered(UNKNOWN, 1)),
 }
 
 
@@ -371,43 +433,113 @@ def rows(factory, source="twse_bfib9u"):
         )
 
 
-def test_one_row_a_listing_and_the_quarters_repeating_it_add_none(factory):
+def spans(factory):
+    return [
+        (
+            row.symbol,
+            row.reasons_json,
+            row.start_date,
+            row.resume_date,
+            row.financing_cut,
+            row.short_margin_raise,
+        )
+        for row in rows(factory)
+    ]
+
+
+EXPECTED = [
+    ("1111", [PRICE], date(2024, 2, 5), date(2024, 2, 27), 1, 1),
+    ("1111", [SURVEILLANCE], date(2024, 2, 15), date(2024, 3, 1), 6, 1),
+    ("2222", [CONCENTRATION], date(2024, 3, 20), date(2024, 4, 10), 1, 1),
+    ("3333", [SURVEILLANCE], date(2024, 5, 2), date(2024, 5, 16), 6, 1),
+    ("9999", [PRICE], date(2024, 4, 2), None, 1, 1),
+]
+
+
+def test_one_row_an_adjustment_each_with_its_own_span(factory):
     fetch = Fetcher(ANSWERS)
     result = run(factory, fetch)
     assert result["status"] == "success" and result["requests"] == 3
     twse = result["twse"]
-    # 3 + 3 + 1 listings answered; 4 distinct ones.
-    assert (twse["entries"], twse["inserted"], twse["seen_before"]) == (7, 4, 3)
+    # 5 + 5 + 1 編號; 1111's four listings are two adjustments.
+    assert (twse["entries"], twse["inserted"]) == (11, 5)
     assert twse["unmatched_codes"] == ["9999"]
+    assert spans(factory) == EXPECTED
     stored = rows(factory)
-    assert [(row.symbol, row.start_date, row.resume_date) for row in stored] == [
-        ("1111", date(2024, 2, 15), date(2024, 3, 1)),
-        ("1111", date(2024, 2, 5), None),
-        ("2222", date(2024, 1, 10), date(2024, 4, 10)),
-        ("9999", date(2024, 4, 2), None),
+    # Every listing kept: 1111 股價波動 in 編號 1, 2 and 3 of 2024Q1.
+    assert [
+        item[0] for item in stored[0].detail_json["seen"]["2024Q1"]["listings"]
+    ] == [
+        1,
+        2,
+        3,
     ]
-    first = stored[1]
-    # The first answer's name, data date and raw stay.
-    assert first.name == "甲公司"
-    assert first.data_as_of == date(2024, 3, 31)
+    assert stored[1].detail_json["seen"]["2024Q1"]["listings"][0] == [
+        2,
+        6,
+        1,
+        "2024-03-01",
+        6,
+        2,
+    ]
     with factory() as db:
-        raw = db.get(RawPayload, first.raw_payload_id)
-        assert quarter_of(raw.endpoint) == ("20240101", "20240331")
-        assert raw.source == "twse"
         ids = {
             row.symbol: row.id
             for row in db.scalars(
                 select(Instrument).where(Instrument.exchange == "TWSE")
             )
         }
-    assert stored[0].instrument_id == ids["1111"]
-    assert stored[3].instrument_id is None
-    assert stored[0].reasons_json == ["成交量過度異常", SURVEILLANCE]
-    assert (stored[0].financing_cut, stored[0].short_margin_raise) == (6, 2)
-    assert (stored[2].financing_cut, stored[2].short_margin_raise) == (None, None)
+        raw = db.get(RawPayload, stored[2].raw_payload_id)
+    assert [row.instrument_id for row in stored] == [
+        ids["1111"],
+        ids["1111"],
+        ids["2222"],
+        ids["3333"],
+        None,
+    ]
+    # 2222's 恢復日 came from 2024Q2: that answer is its evidence; the name is
+    # the first answer's.
+    assert quarter_of(raw.endpoint) == ("20240401", "20240630")
+    assert stored[2].data_as_of == date(2024, 6, 30) and stored[2].name == "乙公司"
+    # Still on: the first answer's.
+    assert stored[4].data_as_of == date(2024, 6, 30)
     assert all(row.readable and row.exchange == "TWSE" for row in stored)
     # The running quarter is asked up to today.
     assert quarter_of(fetch.calls[-1]) == ("20240701", "20240703")
+
+
+def test_a_later_answer_gives_the_resumption_as_an_update(factory):
+    run(factory, Fetcher(ANSWERS), last=date(2024, 1, 1))
+    (held,) = [row for row in rows(factory) if row.symbol == "2222"]
+    assert held.resume_date is None
+    result = run(
+        factory, Fetcher(ANSWERS), first=date(2024, 4, 1), last=date(2024, 4, 1)
+    )
+    assert (result["twse"]["inserted"], result["twse"]["updated"]) == (2, 1)
+    (restored,) = [row for row in rows(factory) if row.symbol == "2222"]
+    assert restored.id == held.id
+    assert restored.resume_date == date(2024, 4, 10)
+    # The values stay those of the listing it started on.
+    assert (restored.financing_cut, restored.short_margin_raise) == (1, 1)
+    assert sorted(restored.detail_json["seen"]) == ["2024Q1", "2024Q2"]
+    # Both name spellings of 2024Q2 are one adjustment's two listings.
+    assert len(restored.detail_json["seen"]["2024Q2"]["listings"]) == 2
+
+
+def test_two_resumptions_take_the_later_published_one(factory):
+    result = run(factory, Fetcher(ANSWERS), last=date(2024, 4, 1))
+    (watched,) = [row for row in rows(factory) if row.symbol == "3333"]
+    assert watched.resume_date == date(2024, 5, 16)
+    assert watched.detail_json["resume_conflict"] == ["2024-05-15", "2024-05-16"]
+    assert result["twse"]["resume_conflicts"] == 1
+    assert result["twse"]["conflicts"] == [
+        {
+            "symbol": "3333",
+            "reason": SURVEILLANCE,
+            "start": "2024-05-02",
+            "resumes": ["2024-05-15", "2024-05-16"],
+        }
+    ]
 
 
 def test_a_rerun_asks_only_the_latest_quarter_and_writes_nothing(factory):
@@ -419,7 +551,8 @@ def test_a_rerun_asks_only_the_latest_quarter_and_writes_nothing(factory):
     result = run(factory, fetch, now=NEXT_QUARTER)
     assert [quarter_of(url)[0] for url in fetch.calls] == ["20240701", "20241001"]
     assert result["twse"]["done_before"] == 2
-    assert result["twse"]["inserted"] == result["twse"]["updated"] == 0
+    # 9999's 2024Q3 listing now cites the answer asked up to 09-30.
+    assert (result["twse"]["inserted"], result["twse"]["updated"]) == (0, 1)
     # Again the same day: only the running quarter, 0 rows.
     fetch = Fetcher(later)
     result = run(factory, fetch, now=NEXT_QUARTER)
@@ -427,6 +560,7 @@ def test_a_rerun_asks_only_the_latest_quarter_and_writes_nothing(factory):
     assert result["requests"] == 1
     assert result["twse"]["inserted"] == result["twse"]["updated"] == 0
     assert [(row.id, row.raw_payload_id) for row in rows(factory)] == before
+    assert spans(factory) == EXPECTED
 
 
 def test_reapply_rereads_the_stored_answers_without_a_request(factory):
@@ -439,8 +573,17 @@ def test_reapply_rereads_the_stored_answers_without_a_request(factory):
     assert result["requests"] == 0
     assert result["twse"]["reapplied"] == 3
     assert result["twse"]["inserted"] == result["twse"]["updated"] == 0
-    # Every listing of every answer, 4 rows.
-    assert result["twse"]["unchanged"] == 7 and len(rows(factory)) == 4
+    # Each quarter's adjustments: 3 + 3 + 1.
+    assert result["twse"]["unchanged"] == 7 and spans(factory) == EXPECTED
+
+
+def test_an_undated_number_is_a_row_of_its_own(factory):
+    old = entry_rows(1, "1316", "上曜", {}, ("", "累計： "))
+    answers = {"20240101": answer(old, renumbered(old, 2, "上  曜"))}
+    result = run(factory, Fetcher(answers), last=date(2024, 1, 1))
+    assert result["twse"]["undated"] == 1
+    (row,) = rows(factory)
+    assert (row.symbol, row.start_date, row.reasons_json) == ("1316", None, [])
 
 
 def test_a_failed_quarter_is_listed_not_retried_and_asked_again_next_time(factory):
@@ -469,7 +612,7 @@ def test_a_failed_quarter_is_listed_not_retried_and_asked_again_next_time(factor
 
 
 def test_an_answer_that_does_not_read_writes_nothing_but_keeps_the_raw(factory):
-    broken = answer(TWO_REASONS[:-1])
+    broken = answer(BOTH[:-1])
     result = run(factory, Fetcher({"20240101": broken}), last=date(2024, 1, 1))
     assert result["status"] == "partial"
     assert rows(factory) == []
@@ -535,6 +678,7 @@ def test_a_request_in_the_quiet_hours_waits(factory):
         ({"first": date(2010, 10, 1)}, "2011Q1"),
         ({"first": date(2024, 4, 1), "last": date(2024, 1, 1)}, "before"),
         ({"max_requests": 0}, "below 1"),
+        ({"last": date(2024, 10, 1)}, "after this quarter"),
         ({"feeds": ["tdcc"]}, "unknown"),
     ],
 )
@@ -855,6 +999,45 @@ def test_the_migration_adds_an_empty_table_and_goes_down_again(tmp_path):
         assert table in inspect(engine).get_table_names()
     finally:
         engine.dispose()
+
+
+def test_the_migration_matches_the_model(tmp_path):
+    pytest.importorskip("alembic")
+    from alembic import command
+    from alembic.config import Config
+
+    from app import migrations
+    from app.db import Base
+
+    table = "margin_ratio_adjustments"
+    engine = create_engine(f"sqlite:///{(tmp_path / 'a.db').as_posix()}")
+    config = Config(str(migrations.ALEMBIC_CONFIG_PATH))
+    config.set_main_option(
+        "script_location", str(Path(migrations.ALEMBIC_CONFIG_PATH).parent / "alembic")
+    )
+    config.attributes["connection"] = engine
+    created = create_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")
+    try:
+        command.upgrade(config, REVISION)
+        Base.metadata.create_all(created, tables=[Base.metadata.tables[table]])
+
+        def shape(bind):
+            columns = [
+                (c["name"], str(c["type"]), c["nullable"])
+                for c in inspect(bind).get_columns(table)
+            ]
+            indexes = sorted(
+                tuple(i["column_names"]) for i in inspect(bind).get_indexes(table)
+            )
+            unique = [
+                u["column_names"] for u in inspect(bind).get_unique_constraints(table)
+            ]
+            return sorted(columns), indexes, unique
+
+        assert shape(engine) == shape(created)
+    finally:
+        engine.dispose()
+        created.dispose()
 
 
 def test_the_fallback_upgrade_makes_the_same_table(tmp_path, monkeypatch):
