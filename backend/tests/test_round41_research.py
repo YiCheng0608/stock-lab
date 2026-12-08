@@ -79,7 +79,7 @@ def test_the_hypothesis_is_the_registration():
               "round28_al1_research", "round28_al2_research", "round29_research",
               "round30_research", "round32_research", "round33_research",
               "round34_research", "round37_research", "round39_research",
-              "model_research")  # fmt: skip
+              "round40_research", "model_research")  # fmt: skip
     for name in others:
         other = sys.modules.get(name) or _tool(name)
         assert not set(h) & set(other.HYPOTHESES), name
@@ -284,6 +284,7 @@ FROZEN = {
     "round34_research": (1, "737845ea9d23531bc11c7e72caf45e717fb8a766c4d37af2c637522764cab90c"),
     "round37_research": (3, "c9a76aa0268158bb8aa27a1efcb995976893e74927b8c5ec601ff6dbd3a2c1d2"),
     "round39_research": (1, "e8220349c0ef41c074ce6e6acb32e94a6d0bd7c1edf53b7aaefe85bdf6b66f79"),
+    "round40_research": (1, "820f57e4a3538a2e29e84d8bcaad16df48c5e046dd8925491fc9c83d11e7de79"),
     "model_research": (1, "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2"),
 }  # fmt: skip
 
@@ -554,12 +555,14 @@ def test_the_dividend_rows():
     """實作釋義「除權息列」: a cash dividend or a stock dividend > 0; a split
     or a capital reduction alone is not one."""
 
-    def row(day, cash=None, stock=None, split=None):
-        return SimpleNamespace(action_date=day, cash_dividend=cash,
+    def row(day, cash=None, stock=None, split=None, kind="dividend"):
+        return SimpleNamespace(action_date=day, cash_dividend=cash, action_type=kind,
                                stock_dividend_ratio=stock, split_ratio=split)  # fmt: skip
 
     rows = [row(date(2021, 7, 1), cash=2.0), row(date(2021, 8, 1), stock=0.1),
-            row(date(2021, 9, 1), split=2.0), row(date(2021, 10, 1), cash=0.0, stock=0.0),
+            row(date(2021, 9, 1), split=2.0, kind="split"),
+            row(date(2021, 10, 1), cash=0.0, stock=0.0),
+            row(date(2021, 11, 1), kind="capital_reduction"),  # a reduction alone
             row(date(2021, 6, 1), cash=None, stock=0.05)]  # fmt: skip
     assert tool.actions_of(rows) == [
         date(2021, 6, 1),
@@ -801,6 +804,41 @@ def test_the_account_by_hand():
     assert subset.positions[0].cost == pytest.approx(1 / 20 / 2)
 
 
+def test_the_subset_excess_by_hand(monkeypatch):
+    """第 7 點 ①: the excess over the sub-population is BB1's daily return
+    minus the sub-population's (not the population's), by hand (PR #1395
+    review 7515468745, 4)."""
+
+    def engine(equity):
+        return SimpleNamespace(equity=equity, invested=[0.5] * len(equity),
+                               positions=[], counts=Counter())  # fmt: skip
+
+    curves = {  # three sessions; daily returns in the comments
+        "mine": engine([1.02, 1.0098, 1.029996]),  # .02, -.01, .02
+        "population": engine([1.01, 1.01, 1.01]),  # .01, 0, 0
+        "subset": engine([1.0, 1.02, 1.02]),  # 0, .02, 0
+    }
+    planned = SimpleNamespace(signal_days=3, list_days=3, days={}, rows_read={},
+                              counts={}, months={}, gaps=[], rows=[])  # fmt: skip
+    monkeypatch.setattr(tool, "segment_window", lambda sessions, segment: (1, 3))
+    monkeypatch.setattr(tool, "plan_bb1", lambda *args, **kwargs: planned)
+    monkeypatch.setattr(tool, "_overlaps", lambda planned: {})
+    monkeypatch.setattr(tool, "questions", lambda result: {})
+    monkeypatch.setattr(tool, "engines", lambda *args: tuple(curves.values()))
+    monkeypatch.setattr(ex, "_taiex", lambda panel, first, last: [None] * 3)
+    monkeypatch.setattr(ex, "_turnover", lambda engine: [0.0])
+    monkeypatch.setattr(ex, "win_rate", lambda engine: None)
+    ctx = SimpleNamespace(
+        panel=SimpleNamespace(sessions=SESSIONS[:4]), seconds=Counter()
+    )
+    result = tool.run_portfolio(ctx, Path("unused.db"), "BB1", tool.USED)
+    subset = result["excess"][tool.SUBSET]
+    assert subset["days"] == 3
+    assert subset["mean"] == pytest.approx((0.02 - 0.03 + 0.02) / 3)
+    population = result["excess"][tool.POPULATION]
+    assert population["mean"] == pytest.approx((0.01 - 0.01 + 0.02) / 3)
+
+
 ALL_DAYS = [d for d in weekdays(date(2014, 1, 2), 3400, skip={date(2020, 1, 1)})
             if d <= date(2026, 11, 13)]  # fmt: skip
 
@@ -1030,6 +1068,11 @@ def build(path_: Path) -> Path:
         actions.append({"instrument_id": 5, "action_date": date(2022, 3, 15),
                         "action_type": "split", "split_ratio": 2.0, "reference_price": 50.0,
                         "source": "test"})  # fmt: skip
+        # a capital reduction returning cash: load_actions leaves the row out
+        # (PRODUCT_FACTOR_ACTIONS), so 6 is never excluded (PR #1395 review 3)
+        actions.append({"instrument_id": 6, "action_date": date(2022, 4, 15),
+                        "action_type": "capital_reduction", "cash_dividend": 1.0,
+                        "reference_price": 50.0, "source": "test"})  # fmt: skip
         db.execute(insert(MarketBar), bars)
         db.execute(insert(ChipSnapshot), chips)
         db.execute(insert(StockFuturesDaily), futures)
@@ -1307,6 +1350,15 @@ def test_a_passed_validation_lets_its_panel_go_before_the_used_segment(
     validation = read_json(tmp_path / "validation" / "explore.json")
     assert list(validation["used"]) == ["BB1"]
     assert (tmp_path / "validation" / "BB1" / "used" / "summary.md").is_file()
+    # the private files stay out of the published BB1/ folder (PR #1395
+    # review 7515468745, 1): the used segment's go under private/BB1/used/
+    public = [p.name for p in (tmp_path / "validation" / "BB1").rglob("*")]
+    assert not {"picks.csv", "trades.csv", "private"} & set(public), public
+    for segment in ("", "used"):
+        for file in ("picks.csv", "trades.csv"):
+            assert (
+                tmp_path / "validation" / "private" / "BB1" / segment / file
+            ).is_file()
 
 
 def test_a_validation_not_passed_loads_no_used_segment(explored, tmp_path, monkeypatch):
@@ -1392,7 +1444,8 @@ def test_the_panel_is_adjusted_for_the_stops(copied, tmp_path):
     finally:
         pr.load_market = original
     assert calls == [True]
-    # the actions: the cash dividends of 2, 3, 4, not 5's split
+    # the actions: the cash dividends of 2, 3, 4, not 5's split nor 6's
+    # capital reduction
     assert sorted(ctx.ex_dates) == [2, 3, 4]
     assert ctx.futures.table_last == DAYS[480]
 

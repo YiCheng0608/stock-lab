@@ -843,8 +843,9 @@ def plan_bb1(
     b1_start = ex.start_index(sessions, b1_spec["start"])
     x6_start = ex.start_index(sessions, x6_spec["start"])
     out.signal_days = last - first + 1
-    # 第 7 點: the rows not used, by the trade_date's year of the dates read
-    # for the segment's signal dates (T−5 of the first one to T−1 of the last)
+    # 第 7 點: the rows read, counted by the trade_date's year over the whole
+    # year, for the years the segment's signal dates read (the year of T−5 of
+    # the first one to the year of T−1 of the last)
     lo_day = sessions[max(first - 1 - BASIS_DAYS, 0)]
     hi_day = sessions[last - 2] if last >= 2 else sessions[0]
     for year, counter in futures.rows.items():
@@ -1345,7 +1346,7 @@ def listed_lines(name: str, result: dict[str, Any]) -> list[str]:
             "",
             *month_lines(result.get("months") or {}),
             "",
-            "讀到的期貨列（依 `trade_date` 的年，含段前的 T−5～T−1）：",
+            "讀到的期貨列（依 `trade_date` 的年、整年計；列出段內訊號日讀到的 T−5～T−1 所在的年）：",
             "",
             *rows_lines(result.get("rows_read") or {}),
             "",
@@ -1419,7 +1420,11 @@ def portfolio_markdown(result: dict[str, Any], header: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def write_hypothesis(out: Path, result: dict[str, Any], header: dict[str, Any]) -> None:
+def write_hypothesis(
+    out: Path, result: dict[str, Any], header: dict[str, Any], private: Path
+) -> None:
+    """Public files in ``out``; picks.csv and trades.csv in ``private``, which
+    the caller roots at the run's --out (never under ``out``)."""
     out.mkdir(parents=True, exist_ok=True)
     name = result["hypothesis"]
     spec = HYPOTHESES[name]
@@ -1445,10 +1450,12 @@ def write_hypothesis(out: Path, result: dict[str, Any], header: dict[str, Any]) 
         portfolio_markdown(result, header), encoding="utf-8"
     )
     if "_dates" in result:
-        _write_portfolio(out, result, header)
+        _write_portfolio(out, result, header, private)
 
 
-def _write_portfolio(out: Path, result: dict[str, Any], header: dict[str, Any]) -> None:
+def _write_portfolio(
+    out: Path, result: dict[str, Any], header: dict[str, Any], private: Path
+) -> None:
     name = result["hypothesis"]
     panel = header["_panel"]
     mine, population, subset = result["_equity"]
@@ -1466,9 +1473,9 @@ def _write_portfolio(out: Path, result: dict[str, Any], header: dict[str, Any]) 
                 ]
             )
     # picks.csv holds each name's basis_5 (a TAIFEX price over the close) and
-    # trades.csv the names: under <out>/private/<code>/, apart from the
-    # public files (DATA_SOURCES 期交所「授權」: not to be published)
-    private = out.parent / "private" / out.name
+    # trades.csv the names: under <--out>/private/<code>/ (the used segment's
+    # under <--out>/private/<code>/used/), apart from the public files
+    # (DATA_SOURCES 期交所「授權」: not to be published)
     private.mkdir(parents=True, exist_ok=True)
     with (private / "picks.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(PICK_FIELDS))
@@ -1821,7 +1828,7 @@ def run_exploration(
     for name in names:
         t0 = time.monotonic()
         result = run_one(ctx, db, name, EXPLORATION)
-        write_hypothesis(out / name, result, header)
+        write_hypothesis(out / name, result, header, out / "private" / name)
         report["hypotheses"][name] = _row(result)
         progress(f"{name}: {result['verdict']} ({time.monotonic() - t0:.1f}s)")
     sha256 = _finish(out, report, started)
@@ -1897,7 +1904,7 @@ def run_validation(
     result: dict[str, Any] = {}
     for name in names:
         result = run_one(ctx, db, name, VALIDATION, min_t=min_t)
-        write_hypothesis(out / name, result, header)
+        write_hypothesis(out / name, result, header, out / "private" / name)
         report["hypotheses"][name] = _row(result)
         progress(f"{name}: {result['verdict']}")
     for entry in entries:
@@ -1925,7 +1932,9 @@ def run_validation(
         report["used"] = {}
         for name in passed:
             result = run_one(used_ctx, db, name, USED)
-            write_hypothesis(out / name / USED, result, used_header)
+            write_hypothesis(
+                out / name / USED, result, used_header, out / "private" / name / USED
+            )
             report["used"][name] = _row(result)
     sha256 = _finish(out, report, started)
     mine = [
