@@ -498,6 +498,123 @@ def _taipei_day(value: datetime) -> date:
     return aware.astimezone(TAIPEI).date()
 
 
+# A date with a date-scoped answer (``event_coverage_states``); ``--only-missing``
+# skips it.  ``partial`` (a failed query) and ``unqueried`` (no record, or a
+# snapshot-only ``unsupported`` one) are queried (#1365).
+ANSWERED_STATES = frozenset({"verified", "empty"})
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+# MOPS answers a date with nothing to list (no announcement of the date nor of
+# the previous evening; most often a weekend or holiday) with code 406 and this
+# message instead of an empty table.  It stays a ``partial`` date: trading
+# days answered it too while the source misbehaved (2024-08-01～08-06, #1365).
+NO_DATA_MESSAGE = "查無相符資料"
+
+
+def no_data_answer(coverage: dict[str, Any]) -> bool:
+    """A ``partial`` date whose failure is MOPS's 406 「查無相符資料」 answer."""
+
+    reason = str(coverage.get("reason") or "")
+    return (
+        coverage.get("status") == "partial"
+        and "code=406" in reason
+        and NO_DATA_MESSAGE in reason
+    )
+
+
+def _no_data_counts(days: list[str]) -> dict[str, int]:
+    weekend = sum(date.fromisoformat(day).weekday() >= 5 for day in days)
+    return {"weekend": weekend, "weekday": len(days) - weekend}
+
+
+def _check_range(start: date, end: date) -> None:
+    if start > end:
+        raise ValueError("start must be on or before end")
+    today = _taipei_day(utcnow())
+    if end > today:
+        raise ValueError(f"end {end.isoformat()} is after today {today.isoformat()}")
+
+
+def _calendar(start: date, end: date) -> list[date]:
+    return [start + timedelta(days=n) for n in range((end - start).days + 1)]
+
+
+def backfill_dates(
+    db: Session, start: date, end: date, *, only_missing: bool = False
+) -> tuple[list[date], dict[date, str]]:
+    """The dates ``backfill_events`` queries, and each calendar date's state.
+
+    Without ``only_missing`` every calendar date is queried and no state is
+    read (empty mapping).  With it, ``event_coverage_states`` is read once and
+    the dates in ``ANSWERED_STATES`` are left out.
+    """
+
+    days = _calendar(start, end)
+    if not only_missing:
+        return days, {}
+    states = event_coverage_states(db, days)
+    return [day for day in days if states[day] not in ANSWERED_STATES], states
+
+
+def plan_event_backfill(
+    db: Session, *, start: date, end: date, only_missing: bool = False
+) -> dict[str, Any]:
+    """What ``backfill_events`` would query, without a request or a write.
+
+    Counts per year and weekday, per state, the Monday–Friday dates (with
+    ``only_missing``; a weekday without an answer is usually a failed collect)
+    and ``batches``: consecutive ranges of at most ``BACKFILL_MAX_DAYS`` dates
+    to query, each one ``events backfill`` run.  The range limit does not
+    apply here, so one plan can cover the whole history.
+    """
+
+    _check_range(start, end)
+    days, states = backfill_dates(db, start, end, only_missing=only_missing)
+    by_year: dict[str, dict[str, int]] = {}
+    by_weekday = dict.fromkeys(WEEKDAYS, 0)
+    for day in days:
+        name = WEEKDAYS[day.weekday()]
+        year = by_year.setdefault(str(day.year), {"total": 0})
+        year["total"] += 1
+        year[name] = year.get(name, 0) + 1
+        by_weekday[name] += 1
+    batches = [
+        days[index : index + BACKFILL_MAX_DAYS]
+        for index in range(0, len(days), BACKFILL_MAX_DAYS)
+    ]
+    result: dict[str, Any] = {
+        "status": "dry_run",
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "only_missing": only_missing,
+        "calendar_dates": (end - start).days + 1,
+        "dates_to_query": len(days),
+        "skipped_dates": (end - start).days + 1 - len(days),
+        "by_year": by_year,
+        "by_weekday": by_weekday,
+        "batches": [
+            {"start": b[0].isoformat(), "end": b[-1].isoformat(), "dates": len(b)}
+            for b in batches
+        ],
+    }
+    if only_missing:
+        by_state: dict[str, int] = {}
+        for state in states.values():
+            by_state[state] = by_state.get(state, 0) + 1
+        result["by_state"] = dict(sorted(by_state.items()))
+        result["weekday_dates"] = [
+            {
+                "date": day.isoformat(),
+                "weekday": WEEKDAYS[day.weekday()],
+                "state": states[day],
+            }
+            for day in days
+            if day.weekday() < 5
+        ]
+    return result
+
+
 def backfill_events(
     db: Session,
     *,
@@ -506,6 +623,7 @@ def backfill_events(
     fetcher: Callable[..., Any] = fetch_json,
     sleep: Callable[[float], None] = time.sleep,
     interval_seconds: float = 3.0,
+    only_missing: bool = False,
 ) -> dict[str, Any]:
     """Query every calendar date in ``[start, end]`` and store events + coverage.
 
@@ -516,19 +634,33 @@ def backfill_events(
     ``BACKFILL_MAX_DAYS`` are refused; ``ABORT_AFTER_FAILURES`` failed dates
     in a row stop the run (the source is likely blocking).  Each date is
     committed, so an interrupted run keeps the dates it finished.
+
+    ``only_missing`` (#1365) queries only the dates ``backfill_dates`` keeps
+    (no date-scoped answer yet); the limit then counts those dates, not the
+    calendar range, so a long range with few gaps is one run.  A 406
+    「查無相符資料」 answer (``no_data_answer``) is then not a failed date for
+    the abort: the queried dates are mostly weekends, and a re-run would start
+    from the same unanswered ones and stop at the same place.  Monday–Friday
+    dates answered so ``ABORT_AFTER_FAILURES`` times in a row (weekend dates
+    between them do not break the row, an answered date does) still stop the
+    run: on weekdays that looks like the source failing (#1365 decision
+    7503596218).  Every run lists those dates in ``no_data_dates`` and counts
+    them in ``no_data_counts`` (weekend／weekday); they stay ``partial``.
     """
 
     from worker import pipeline
 
-    if start > end:
-        raise ValueError("start must be on or before end")
-    today = _taipei_day(utcnow())
-    if end > today:
-        raise ValueError(f"end {end.isoformat()} is after today {today.isoformat()}")
-    if (end - start).days + 1 > BACKFILL_MAX_DAYS:
+    _check_range(start, end)
+    if not only_missing and (end - start).days + 1 > BACKFILL_MAX_DAYS:
         raise ValueError(
             f"{(end - start).days + 1} calendar dates exceed the "
             f"{BACKFILL_MAX_DAYS}-date limit; split the range"
+        )
+    days, _states = backfill_dates(db, start, end, only_missing=only_missing)
+    if len(days) > BACKFILL_MAX_DAYS:
+        raise ValueError(
+            f"{len(days)} dates to query exceed the {BACKFILL_MAX_DAYS}-date "
+            "limit; split the range (see --dry-run batches)"
         )
     now = utcnow()
     run = IngestionRun(
@@ -538,7 +670,12 @@ def backfill_events(
         status="running",
         started_at=now,
         data_as_of=end.isoformat(),
-        metadata_json={"start": start.isoformat(), "end": end.isoformat()},
+        metadata_json={
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "only_missing": only_missing,
+            "skipped_dates": (end - start).days + 1 - len(days),
+        },
     )
     db.add(run)
     db.flush()
@@ -548,7 +685,8 @@ def backfill_events(
     db.commit()
     manifest: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
-    stored = skipped = failures_in_a_row = 0
+    no_data_dates: list[str] = []
+    stored = skipped = failures_in_a_row = weekday_no_data_in_a_row = 0
     touched: list[Any] = []
     aborted: str | None = None
 
@@ -569,12 +707,14 @@ def backfill_events(
             "verified_dates": sorted(k for k, v in states.items() if v == "verified"),
             "empty_dates": sorted(k for k, v in states.items() if v == "empty"),
             "partial_dates": sorted(k for k, v in states.items() if v == "partial"),
+            "no_data_dates": no_data_dates,
+            "no_data_counts": _no_data_counts(no_data_dates),
         }
 
     day = start
     try:
-        while day <= end:
-            if day != start:
+        for index, day in enumerate(days):
+            if index:
                 sleep(interval_seconds)
             events, payloads, coverage, day_warnings = fetch_date(day, fetcher)
             raw_ids = {
@@ -594,7 +734,15 @@ def backfill_events(
             manifest[day.isoformat()] = {"event_coverage": coverage}
             warnings.extend(day_warnings)
             record_quality(db, day, coverage, events)
-            failures_in_a_row = failures_in_a_row + 1 if day_warnings else 0
+            no_data = no_data_answer(coverage)
+            if no_data:
+                no_data_dates.append(day.isoformat())
+            failed = bool(day_warnings) and not (only_missing and no_data)
+            failures_in_a_row = failures_in_a_row + 1 if failed else 0
+            if not day_warnings:
+                weekday_no_data_in_a_row = 0
+            elif no_data and day.weekday() < 5:
+                weekday_no_data_in_a_row += 1
             summarize("running")
             # The date's events reach the news before its commit; the full
             # projection with its fingerprint runs once at the end (#476).
@@ -607,7 +755,12 @@ def backfill_events(
                     f"at {day.isoformat()}"
                 )
                 break
-            day += timedelta(days=1)
+            if only_missing and weekday_no_data_in_a_row >= ABORT_AFTER_FAILURES:
+                aborted = (
+                    f"stopped after {weekday_no_data_in_a_row} weekdays in a row "
+                    f"answered 406 {NO_DATA_MESSAGE} at {day.isoformat()}"
+                )
+                break
     except Exception as exc:
         db.rollback()
         # The failing date's writes were rolled back; so is its coverage.
@@ -627,10 +780,14 @@ def backfill_events(
         "run_id": run.id,
         "start": start.isoformat(),
         "end": end.isoformat(),
+        "only_missing": only_missing,
+        "skipped_dates": run.metadata_json["skipped_dates"],
         "queried_dates": len(manifest),
         "verified_dates": len(run.metadata_json["verified_dates"]),
         "empty_dates": len(run.metadata_json["empty_dates"]),
         "partial_dates": run.metadata_json["partial_dates"],
+        "no_data_dates": no_data_dates,
+        "no_data_counts": _no_data_counts(no_data_dates),
         "aborted": aborted,
         "events_written": stored,
         "events_outside_universe": skipped,
@@ -685,10 +842,18 @@ def record_quality(
         )
 
 
-def run_event_backfill(start: date, end: date) -> dict[str, Any]:
+def run_event_backfill(
+    start: date, end: date, *, only_missing: bool = False, dry_run: bool = False
+) -> dict[str, Any]:
     with SessionLocal() as db:
         try:
-            result = backfill_events(db, start=start, end=end)
+            if dry_run:
+                return plan_event_backfill(
+                    db, start=start, end=end, only_missing=only_missing
+                )
+            result = backfill_events(
+                db, start=start, end=end, only_missing=only_missing
+            )
         except ValueError as exc:
             # Refused before any request (range, future date).
             db.rollback()

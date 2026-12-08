@@ -184,7 +184,11 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
 
     if args.command in {"backfill", "backtest"}:
         return args.command
-    if args.command == "events" and args.events_command == "backfill":
+    if (
+        args.command == "events"
+        and args.events_command == "backfill"
+        and not args.dry_run
+    ):
         return "events backfill"
     if args.command == "events" and args.events_command == "reread":
         # Writes the research DB (#1277); refused elsewhere before the hold.
@@ -804,6 +808,18 @@ def main() -> None:
     )
     events_backfill_parser.add_argument("--start-date", required=True)
     events_backfill_parser.add_argument("--end-date", required=True)
+    events_backfill_parser.add_argument(
+        "--only-missing",
+        action="store_true",
+        help="只查還沒核實的日子：已是 verified／empty 的日子不送請求，partial 與沒有紀錄的"
+        "日子才查；120 天上限改算要查的日數（#1365）",
+    )
+    events_backfill_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="不送請求、不寫 DB、不持有維護模式：列出要查的日子依年、星期幾的計數與每批"
+        "（最多 120 天）的起迄；不受 120 天上限（#1365）",
+    )
     events_reread_parser = events_subparsers.add_parser(
         "reread",
         help="研究 DB：逐查詢日重讀已存的 t05st02 raw，把下市股（pub）、轉板股舊段與 collect "
@@ -1884,7 +1900,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_unmatched_backfill(apply=args.apply)
     elif args.command == "events" and args.events_command == "backfill":
         result = run_event_backfill(
-            date.fromisoformat(args.start_date), date.fromisoformat(args.end_date)
+            date.fromisoformat(args.start_date),
+            date.fromisoformat(args.end_date),
+            only_missing=args.only_missing,
+            dry_run=args.dry_run,
         )
     elif args.command == "events" and args.events_command == "reread":
         result = run_events_reread(
