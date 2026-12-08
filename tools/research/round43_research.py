@@ -152,8 +152,9 @@ TOTAL_CAP = 6
 NULL_CUT = 1  # 第 4 點: a TWSE row with financing_cut NULL is 1 成
 CUT_RULE = (
     "TWSE: the GENERAL_REASONS rows' cuts summed, at most GENERAL_CAP, plus "
-    "the other rows' cuts, at most TOTAL_CAP; a row with financing_cut NULL "
-    "is NULL_CUT; TPEx: the cut of d's row (two rows in effect: the sum, at "
+    "the other rows' cuts, at most TOTAL_CAP; rows of one other reason in "
+    "effect together count once, the largest cut of them (第四十三輪實作釋義, "
+    "#1413 決定 7533543135); a row with financing_cut NULL is NULL_CUT; TPEx: the cut of d's row (two rows in effect: the sum, at "
     "most TOTAL_CAP), a row not readable or with financing_cut NULL makes r "
     "missing; no row in effect: 0; r(d) = (the base of d − the cut) ÷ 10"
 )
@@ -223,7 +224,10 @@ LISTED_RULES = {
     ),
     "ratios": (
         "the (stock, T) of the measured members whose r(p) used a TWSE row "
-        "with financing_cut NULL, whose r(p) is missing; the rows read by "
+        "with financing_cut NULL, whose r(p) is missing, whose TWSE cut "
+        "differs from the one summing the rows of one other reason in effect "
+        "together (by that reason), whose TPEx p had two rows in effect; the "
+        "rows read by "
         "kind (start_date NULL, instrument_id NULL, other exchange, TWSE "
         "financing_cut NULL, TWSE resume_date NULL in effect or ended at its "
         "last quarter, TPEx not readable or financing_cut NULL, TPEx "
@@ -232,9 +236,15 @@ LISTED_RULES = {
     "check": (
         "第 4 點: each (stock, p) of the measured members whose r(p) used a "
         "TWSE row with financing_cut NULL: the stock's listings of all its "
-        "TWSE rows' detail_json.seen, one by (quarter, 編號), dated the latest "
-        "start_date of its rows and 恢復日 it shows; the listing of p is the "
-        "last by (date, quarter, 編號) dated on or before p; its 累計融資 "
+        "TWSE rows' detail_json.seen, one by (quarter, 編號), taken in "
+        "(quarter, 編號) order; its newest row is the one of the latest "
+        "start_date (then the largest id); a listing whose newest row is the "
+        "previous listing's and whose 累計融資 is below the previous one's is "
+        "an end, dated the 恢復日 it shows for that row; any other is dated "
+        "the latest start_date of its rows (a 恢復日 shown is not read); a "
+        "date is at least its quarter's first day and the previous listing's "
+        "date (#1413 決定 7533543135); the listing of p is the last by (date, "
+        "quarter, 編號) dated on or before p; its 累計融資 "
         "against the cut of CUT_RULE: the same is consistent, else not; no "
         "listing dated on or before p or a blank 累計融資: not comparable "
         "(not inconsistent)"
@@ -306,7 +316,7 @@ DEGENERATE = {
     "列在 d 有效是 `start_date` ≤ d 且（`resume_date` > d，或 `resume_date` 空白而且還在），用日曆日期比、不數交易日；"
     "`resume_date` 空白時，上市看 `detail_json.seen` 最晚的季，是 2026Q4 的當成還在、早於的到那一季季底（含）有效，"
     "上櫃 `ended_list_date` 空白的當成還在、有日期的到那份清單日（含）有效；"
-    "上市的調降：三個一般原因的列合計至多 1 成，加上其他原因的列，合計至多 6 成，`financing_cut` 空白的列當 1 成；"
+    "上市的調降：三個一般原因的列合計至多 1 成，加上其他原因的列（同一個其他原因同時有效的多列只算一次、取成數最大的），合計至多 6 成，`financing_cut` 空白的列當 1 成；"
     "上櫃的調降是 d 那一段的 `financing_cut`（同一天兩段時相加、至多 6 成），"
     "`readable` 是 false 或 `financing_cut` 空白的段讓 r(p) 缺值；d 沒有有效的列時調降是 0；"
     "m(T) 依 T 的日期：2015-05-03 以前 1.2、2015-05-04～2026-11-23 1.3、2026-11-24 起 1.2；"
@@ -327,11 +337,15 @@ OVERLAP_NOTE = {
     "classes": "F3 符合、BD1 不符合的檔日，依 T 的年與交易所，在「m＝120%」（m(T) 是 1.2）、"
     "「上櫃基準 50%」（上櫃、p 在 2014-11-03 以前）、「p 那天調降中」（p 那天有有效的列）、"
     "「r(p) ≤ 0」「r(p) 缺值」各多少（一個檔日可以落在幾類）。只列出、不判定",
-    "ratios": "第 4 點的資料狀況：兩個值都有的檔日裡，r(p) 用到上市 `financing_cut` 空白的列的、r(p) 缺值的；"
+    "ratios": "第 4 點的資料狀況：兩個值都有的檔日裡，r(p) 用到上市 `financing_cut` 空白的列的、r(p) 缺值的、"
+    "上市同一個其他原因同時有效的多列只算一次而和相加不同的（依原因）、上櫃 p 那天有兩段同時有效的；"
     "讀到的列依種類（`start_date` 空白、`instrument_id` 空白、交易所不符、上市成數空白、"
     "上市沒有恢復日而當成還在或到最後一季季底、上櫃讀不出或成數空白、上櫃沒有恢復日而 `ended_list_date` 空白或有日期）。只列出、不判定",
     "check": "第 4 點的核對：兩個值都有的檔日裡，r(p) 用到上市 `financing_cut` 空白的列的每個（檔, p），"
-    "把這一檔全部上市列的 `detail_json.seen` 依（季, 編號）併成清單，每份清單的日子是它列出的列的 `start_date` 與恢復日中最晚的；"
+    "把這一檔全部上市列的 `detail_json.seen` 依（季, 編號）併成清單，依（季, 編號）排；"
+    "一份清單最新的列是它列出的列裡 `start_date` 最晚的（同日取 id 大的）；最新的列和前一份清單相同、累計融資又比前一份低的是結束公告，"
+    "日子是它對那一列寫的恢復日；其他的日子是它列出的列的 `start_date` 中最晚的（不看上面預告的恢復日）；"
+    "日子不早於那一季的第一天，也不早於前一份清單的日子；"
     "p 那天有效的是日子不晚於 p 的最後一份（依日子、季、編號），拿它的累計融資和第 2 點合成的調降比：相同是一致、不同是不一致；"
     "沒有日子不晚於 p 的清單、或累計融資是空白的，是比不了（不算不一致）",
     "stopped": "p 那天停止融資的符合檔日：BD1 符合的檔日裡，p 的前一個交易日、這一檔交易所那份 `margin_lists.members_json` "
@@ -593,9 +607,8 @@ def ratios_of(rows: Iterator[tuple], exchanges: dict[int, str]) -> Ratios:
 
 
 def listings_of(found: list[tuple[Ratio, dict[str, Any]]]) -> list[Listing]:
-    """``LISTED_RULES["check"]``: a stock's 編號 by (quarter, 編號), each
-    dated the latest start_date and 恢復日 it shows, sorted by (date,
-    quarter, 編號)."""
+    """``LISTED_RULES["check"]``: a stock's 編號 by (quarter, 編號), dated
+    as a start or an end, sorted by (date, quarter, 編號)."""
 
     merged: dict[tuple[str, int], dict[str, Any]] = {}
     for row, detail in found:
@@ -603,27 +616,39 @@ def listings_of(found: list[tuple[Ratio, dict[str, Any]]]) -> list[Listing]:
             for listing in answer.get("listings") or []:
                 number, _cut, _raise, resume, cumulative = listing[:5]
                 item = merged.setdefault(
-                    (quarter, int(number)),
-                    {"day": row.start, "cumulative": cumulative, "rows": set()},
+                    (quarter, int(number)), {"cumulative": cumulative, "rows": {}}
                 )
-                item["day"] = max(item["day"], row.start)
-                if resume:
-                    item["day"] = max(item["day"], _day(resume))
                 if item["cumulative"] is None:
                     item["cumulative"] = cumulative
-                item["rows"].add(row.id)
-    out = [
-        Listing(
-            item["day"],
-            quarter,
-            number,
-            None if item["cumulative"] is None else int(item["cumulative"]),
-            tuple(sorted(item["rows"])),
-        )  # fmt: skip
-        for (quarter, number), item in merged.items()
-    ]
+                item["rows"][row.id] = (row.start, _day(resume) if resume else None)
+    out: list[Listing] = []
+    previous: tuple[int, int | None, date] | None = None  # newest, 累計, date
+    for (quarter, number), item in sorted(merged.items()):
+        rows = item["rows"]
+        newest = max(rows, key=lambda rid: (rows[rid][0], rid))
+        cumulative = None if item["cumulative"] is None else int(item["cumulative"])
+        day = max(start for start, _resume in rows.values())
+        if (
+            previous is not None
+            and previous[0] == newest
+            and cumulative is not None
+            and previous[1] is not None
+            and cumulative < previous[1]
+            and rows[newest][1] is not None
+        ):
+            day = rows[newest][1]
+        day = max(day, quarter_start(quarter))
+        if previous is not None:
+            day = max(day, previous[2])
+        out.append(Listing(day, quarter, number, cumulative, tuple(sorted(rows))))
+        previous = (newest, cumulative, day)
     out.sort(key=lambda x: (x.day, x.quarter, x.number))
     return out
+
+
+def quarter_start(quarter: str) -> date:
+    year, q = int(quarter[:4]), int(quarter[-1])
+    return date(year, 3 * q - 2, 1)
 
 
 has_table = r33.has_table
@@ -814,11 +839,35 @@ def cut_of(exchange: str, rows: list[Ratio]) -> int | None:
 
     if exchange == "TWSE":
         general = min(sum(r.cut for r in rows if r.general), GENERAL_CAP)
-        others = sum(r.cut for r in rows if not r.general)
-        return min(general + others, TOTAL_CAP)
+        return min(general + sum(by_reason(rows).values()), TOTAL_CAP)
     if any(r.cut is None for r in rows):
         return None
     return min(sum(r.cut for r in rows), TOTAL_CAP)
+
+
+def by_reason(rows: list[Ratio]) -> dict[str, int]:
+    """``CUT_RULE``: the TWSE rows of each other reason in effect, the
+    largest cut of them (counted once)."""
+
+    out: dict[str, int] = {}
+    for r in rows:
+        if not r.general:
+            out[r.reason] = max(out.get(r.reason, 0), r.cut)
+    return out
+
+
+def merged_reasons(exchange: str, rows: list[Ratio]) -> tuple[str, ...]:
+    """``LISTED_RULES["ratios"]``: the other reasons whose rows in effect
+    together make the cut differ from their sum (empty when it does not)."""
+
+    if exchange != "TWSE":
+        return ()
+    general = min(sum(r.cut for r in rows if r.general), GENERAL_CAP)
+    summed = min(general + sum(r.cut for r in rows if not r.general), TOTAL_CAP)
+    if summed == cut_of(exchange, rows):
+        return ()
+    counts = Counter(r.reason for r in rows if not r.general)
+    return tuple(sorted(reason for reason, n in counts.items() if n > 1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -830,6 +879,7 @@ class RatioOn:
     base: int
     rows: tuple[int, ...]
     null_rows: tuple[int, ...]
+    merged: tuple[str, ...] = ()
 
 
 def ratio_on(ctx: Any, instrument_id: int, exchange: str, day: date) -> RatioOn:
@@ -848,6 +898,7 @@ def ratio_on(ctx: Any, instrument_id: int, exchange: str, day: date) -> RatioOn:
         base,
         tuple(r.id for r in rows),
         tuple(r.id for r in rows if r.null_cut),
+        merged_reasons(exchange, rows) if exchange in BASES else (),
     )
     ctx.cache[key] = out
     return out
@@ -1041,6 +1092,9 @@ def plan_bd1(
             cell["measured"] += 1
             on = judged.on
             ratios["missing"] += on.ratio is None
+            for reason in on.merged:
+                ratios[f"merged:{reason}"] += 1
+            ratios["tpex_overlap"] += exchange == "TPEx" and len(on.rows) > 1
             if on.null_rows:
                 ratios["null_used"] += 1
                 pair = (iid, judged.peak_day)
@@ -1462,6 +1516,17 @@ def ratio_lines(ratios: dict[str, Any]) -> list[str]:
         lines.append(
             f"| {year} | {c.get('null_used', 0):,} | {c.get('missing', 0):,} |"
         )
+    lines += [
+        "",
+        "同一個其他原因同時有效的多列只算一次、和相加不同的檔日（依原因）；上櫃 p 那天有兩段同時有效的檔日：",
+        "",
+    ]
+    lines += ["| 年 | 原因 | 檔日 |", "| --- | --- | ---: |"]
+    for year, c in (ratios.get("by_year") or {}).items():
+        for key in sorted(k for k in c if k.startswith("merged:")):
+            lines.append(f"| {year} | {key.split(':', 1)[1]} | {c[key]:,} |")
+        if c.get("tpex_overlap"):
+            lines.append(f"| {year} | 上櫃兩段同時有效 | {c['tpex_overlap']:,} |")
     lines += [
         "",
         f"讀到的列 {read.get('rows', 0):,}：`start_date` 空白 {read.get('no_start', 0):,}、"

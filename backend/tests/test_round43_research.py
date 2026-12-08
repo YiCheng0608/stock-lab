@@ -182,6 +182,7 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (tool, "TOTAL_CAP", 5),
         (tool, "NULL_CUT", 2),
         (tool, "CUT_RULE", "the TPEx rows not readable are 0"),
+        (tool, "LISTED_RULES", {**tool.LISTED_RULES, "ratios": "another"}),
         # 第 5 點: m(T), the line, p, −0.10, the condition, the order
         (tool, "MAINTENANCE", tool.MAINTENANCE[:2]),
         (tool, "MAINTENANCE", ((None, Fraction(13, 10)),) + tool.MAINTENANCE[1:]),
@@ -929,9 +930,98 @@ def test_the_check_by_hand():
     assert (found["result"], found["number"], found["cumulative"], found["cut"]) == (
         "consistent", 6, 6, 6,
     )  # fmt: skip
-    # a listing showing a 恢復日 is dated by it
+    # a listing showing only a 恢復日 for its row (累計 not lower) is not
+    # dated by it
     resumed = {"2016Q1": {"listings": [listing(5, 1), listing(7, None, "2016-03-02")]}}
-    assert checked(resumed)["number"] == 5
+    assert checked(resumed)["number"] == 7
+
+
+def listing_rows(*rows_):
+    """The listings of TWSE rows ``(id, start, resume, cut, reason, seen)``."""
+
+    found = ratios(*(adj(rid, 1, start, resume, cut=cut, reason=reason, seen=seen)
+                     for rid, start, resume, cut, reason, seen in rows_))  # fmt: skip
+    return found.listings[1]
+
+
+def entry(number, cumulative, resume=None):
+    return [number, None, None, resume, cumulative, None]
+
+
+def test_the_listings_are_dated_as_starts_and_ends():
+    """#1413 決定 7533543135 第 2 點, with 3054's 2013 rows in made-up
+    numbers: a start announcement shows its row's planned 恢復日 (not its
+    date); an end announcement (the same newest row, 累計 lower) is dated
+    by it; a later listing of the NULL row alone in the next quarter is at
+    least that quarter's first day."""
+
+    q2, q3 = "2013Q2", "2013Q3"
+    null_row = (1, date(2013, 3, 26), date(2013, 7, 8), None, GENERAL,
+                {"2013Q1": {"listings": [entry(53, 1)]},
+                 q2: {"listings": [entry(58, 2), entry(59, 1), entry(60, 1)]},
+                 q3: {"listings": [entry(80, 1), entry(81, None, "2013-07-08")]}})  # fmt: skip
+    disposal = (2, date(2013, 6, 6), date(2013, 6, 21), 1, DISPOSAL,
+                {q2: {"listings": [entry(58, 2, "2013-06-21"),
+                                   entry(59, 1, "2013-06-21")]}})  # fmt: skip
+    days = {(x.quarter, x.number): x.day for x in listing_rows(null_row, disposal)}
+    assert days == {
+        ("2013Q1", 53): date(2013, 3, 26),
+        (q2, 58): date(2013, 6, 6),  # a start: not 06-21 (old: 06-21)
+        (q2, 59): date(2013, 6, 21),  # the end of row 2
+        (q2, 60): date(2013, 6, 21),  # not before the one before it
+        (q3, 80): date(2013, 7, 1),  # old: 2013-03-26
+        (q3, 81): date(2013, 7, 1),
+    }
+    ctx = ctx_of(ratios(*(adj(rid, 1, start, resume, cut=cut, reason=reason, seen=seen)
+                          for rid, start, resume, cut, reason, seen in (null_row, disposal))))  # fmt: skip
+    for day in (date(2013, 6, 6), date(2013, 6, 10)):
+        on = tool.ratio_on(ctx, 1, "TWSE", day)
+        found = tool.check_one(ctx, 1, day, on)
+        assert (found["number"], found["result"]) == (58, "consistent"), day
+
+
+def test_one_other_reason_in_effect_twice_counts_once():
+    """第四十三輪實作釋義 (#1413 決定 7533543135 第 1 點), 9136's 2012Q1 in
+    made-up numbers: the NULL general row (1) and two 監視第二次處置 rows of
+    1 in effect together: 2, not 3; the listing of p is the start of the
+    second (累計 2); another other reason adds."""
+
+    seen238 = {"2012Q1": {"listings": [entry(92, 2), entry(93, 2), entry(94, 2),
+                                       entry(95, 1), entry(96, 1)]}}  # fmt: skip
+    rows_ = [adj(238, 1, date(2012, 2, 2), date(2012, 3, 22), cut=None, seen=seen238),
+             adj(239, 1, date(2012, 2, 2), date(2012, 2, 15), cut=1, reason=DISPOSAL,
+                 seen={"2012Q1": {"listings": [entry(92, 2, "2012-02-15")]}}),
+             adj(240, 1, date(2012, 2, 10), date(2012, 2, 24), cut=1, reason=DISPOSAL,
+                 seen={"2012Q1": {"listings": [entry(93, 2, "2012-02-24")]}}),
+             adj(241, 1, date(2012, 2, 23), date(2012, 3, 9), cut=1, reason=DISPOSAL,
+                 seen={"2012Q1": {"listings": [entry(94, 2, "2012-03-09"),
+                                               entry(95, 1, "2012-03-09")]}})]  # fmt: skip
+    ctx = ctx_of(ratios(*rows_))
+    p = date(2012, 2, 14)
+    on = tool.ratio_on(ctx, 1, "TWSE", p)
+    assert (on.cut, on.ratio, on.merged) == (2, Fraction(4, 10), (DISPOSAL,))
+    found = tool.check_one(ctx, 1, p, on)
+    assert (found["number"], found["cumulative"], found["result"]) == (
+        93,
+        2,
+        "consistent",
+    )
+    # one row of the reason: nothing merged
+    on = tool.ratio_on(ctx, 1, "TWSE", date(2012, 2, 20))
+    assert (on.cut, on.merged) == (2, ())
+    # the largest of one reason, then other reasons added, at most 6
+    d = date(2016, 3, 1)
+    start = date(2016, 2, 1)
+    on = r_on([adj(1, 1, start, cut=2, reason=DISPOSAL), adj(2, 1, start, cut=3, reason=DISPOSAL),
+               adj(3, 1, start, cut=1, reason="TDR兌回異常")], 1, "TWSE", d)  # fmt: skip
+    assert (on.cut, on.merged) == (4, (DISPOSAL,))
+    on = r_on([adj(1, 1, start, cut=6, reason=DISPOSAL), adj(2, 1, start, cut=6, reason=DISPOSAL)],
+              1, "TWSE", d)  # fmt: skip
+    assert (on.cut, on.merged) == (6, ())  # 6 + 6 is capped at 6 either way
+    # TPEx: two rows in effect still add (and are listed apart)
+    on = r_on([adj(1, 2, start, cut=1, source=TPEX, reason="A"),
+               adj(2, 2, start, cut=2, source=TPEX, reason="A")], 2, "TPEx", d)  # fmt: skip
+    assert (on.cut, on.merged) == (3, ())
 
 
 def test_the_check_and_the_listed_ratios_in_the_plan(monkeypatch):
