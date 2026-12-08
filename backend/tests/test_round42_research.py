@@ -175,6 +175,7 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypat
         (mc, "ACTING", ("代理",)),
         (mc, "ROLES", mc.ROLES[:-1]),
         (mc, "JOINT_ROLES", {}),
+        (mc, "_SPACE", re.compile(r"[ \t]+")),
         # the 365-day rule, one event per instrument and T, the population
         (tool, "WINDOW_DAYS", 366),
         (tool, "WINDOW_RULE", "[d - 365, d]"),
@@ -760,14 +761,33 @@ def test_the_registration_counts(tmp_path):
 
 
 def test_the_questions_before_the_exploration():
+    """PR #1402 review 7526681197 第 1、2 點: only the years whose signal dates
+    are all in the segment are checked (a year without a row is 0), the
+    partial years at the ends are listed apart; a role with no place left is
+    asked about."""
+
+    sessions = weekdays(date(2007, 12, 3), 600)  # to 2010-04
+    first = sessions.index(date(2007, 12, 28)) + 1  # the first signal date
     result = {
-        "coverage": {"2008": {"events": 3}, "2009": {"events": 0}},
+        "coverage": {"2007": {"events": 0}, "2008": {"events": 3, "no_place": 1},
+                     "2010": {"events": 2}},
         "fill_days": {"days": 59},
         "flagged": {"null": 0, "code_reuse": 1},
-    }
-    assert tool.questions(result) == {
-        "few_fill_days": True, "flagged": 1, "zero_years": ["2009"],
     }  # fmt: skip
+    assert tool.questions(result, sessions, first, date(2009, 12, 31)) == {
+        "few_fill_days": True, "flagged": 1, "zero_years": ["2009"],
+        "partial_years": {"2007": 0}, "no_place": 1,
+    }  # fmt: skip
+    # the validation's 2019 (one signal date) and a segment ending in September
+    days = weekdays(date(2019, 11, 1), 300, skip={date(2020, 1, 1)})
+    first = days.index(date(2019, 12, 31)) + 1
+    result = {"coverage": {"2019": {"events": 0}, "2020": {"events": 4}},
+              "fill_days": {"days": 60}, "flagged": {}}  # fmt: skip
+    q = tool.questions(result, days, first, date(2020, 9, 30))
+    assert q["zero_years"] == [] and q["partial_years"] == {"2019": 0, "2020": 4}
+    assert q["no_place"] == 0 and not q["few_fill_days"]
+    q = tool.questions(result, days, first, date(2020, 12, 31))
+    assert q["zero_years"] == [] and q["partial_years"] == {"2019": 0}
 
 
 # --- the account by hand ----------------------------------------------------------

@@ -351,6 +351,7 @@ def classifier() -> dict[str, Any]:
         "not_roles": list(mc.NOT_ROLES),
         "joint_roles": sorted(mc.JOINT_ROLES),
         "acting": list(mc.ACTING),
+        "space": mc._SPACE.pattern,
     }
 
 
@@ -919,20 +920,36 @@ def again_parts(ctx: Context, positions: list[pr.Position], last: int) -> dict:
     return dict(out)
 
 
-def questions(result: dict[str, Any]) -> dict[str, Any]:
+def questions(
+    result: dict[str, Any], sessions: list[date], first: int, end: date
+) -> dict[str, Any]:
     """範圍第 4 項 (one segment): the cases to ask about before the
     exploration (the registration's counts are checked in
-    ``registration_counts``)."""
+    ``registration_counts``).  A year counts when its signal dates are all in
+    the segment (the segment's first signal date is no later than the year's
+    first session and the segment ends on or after December 31); a year
+    without a row is 0.  The partial years at the ends are listed apart."""
 
     coverage = result.get("coverage") or {}
     fills = (result.get("fill_days") or {}).get("days", 0)
     flagged = result.get("flagged") or {}
+    start = sessions[first - 1]
+    opening = {}
+    for day in sessions:
+        opening.setdefault(day.year, day)
+    whole, partial = [], {}
+    for year in range(start.year, end.year + 1):
+        events = (coverage.get(str(year)) or {}).get("events", 0)
+        if start <= opening.get(year, date(year, 1, 1)) and date(year, 12, 31) <= end:
+            whole.append((str(year), events))
+        else:
+            partial[str(year)] = events
     return {
         "few_fill_days": fills < MIN_FILL_DAYS,
         "flagged": sum(flagged.values()),
-        "zero_years": [
-            year for year, row in sorted(coverage.items()) if row.get("events", 0) == 0
-        ],
+        "zero_years": [year for year, events in whole if events == 0],
+        "partial_years": partial,
+        "no_place": sum(row.get("no_place", 0) for row in coverage.values()),
     }
 
 
@@ -1070,7 +1087,7 @@ def run_portfolio(
     if coverage_only:
         result["fill_days"] = {"days": planned.fill_days, "min_days": MIN_FILL_DAYS}
         result["held"] = held_estimate(planned.filled, first, last, spec["hold"])
-        result["questions"] = questions(result)
+        result["questions"] = questions(result, sessions, first, SEGMENTS[segment][1])
         return result
     mine, population = engines(ctx, name, planned, first, last)
     returns = pr.daily_returns(mine.equity)
@@ -1580,8 +1597,18 @@ def question_lines(segments: dict[str, Any], reg: dict[str, Any]) -> list[str]:
                 f"（{'不到' if q.get('few_fill_days') else '不少於'} {MIN_FILL_DAYS}）",
                 f"- {SEGMENT_NAMES[segment]} {name} 名單裡 `instrument_id` 是 NULL 或代號重用的列 "
                 f"{q.get('flagged', 0):,}（應為 0）",
-                f"- {SEGMENT_NAMES[segment]} {name} 365 日規則後的事件是 0 件的年："
+                f"- {SEGMENT_NAMES[segment]} {name} 365 日規則後的事件是 0 件的年（訊號日整年在段內的年）："
                 + ("、".join(q.get("zero_years") or []) or "沒有"),
+                f"- {SEGMENT_NAMES[segment]} {name} 段頭段尾的殘年（只列出）："
+                + (
+                    "、".join(
+                        f"{year} 年 {events:,} 件"
+                        for year, events in (q.get("partial_years") or {}).items()
+                    )
+                    or "沒有"
+                ),
+                f"- {SEGMENT_NAMES[segment]} {name} 職稱找不到位置的列 "
+                f"{q.get('no_place', 0):,}（應為 0）",
             ]
     for segment in (EXPLORATION, VALIDATION):
         part = reg.get(segment) or {}
