@@ -4,10 +4,10 @@ Revision ID: 0065_margin_ratio_adjustments
 Revises: 0064_large_trader_positions
 
 ``margin_ratio_adjustments`` keeps one adjustment of a security's margin ratio
-(降低融資比率、提高融券保證金成數): one (code, reason, 起日) of TWSE ``BFIB9U``
-(2011 on, one request a quarter) or one run of one adjustment in the TPEx
-margin report's 備註 the research database already has
-(``margin_lists.members_json``, 2007-06-01 on, 0 requests).  Each row names its source, data date and, for
+(降低融資比率、提高融券保證金成數): one 編號 of TWSE ``BFIB9U`` (2011 on, one
+request a quarter) or one run of one adjustment in the TPEx margin report's
+備註 the research database already has (``margin_lists.members_json``,
+2007-06-01 on, 0 requests).  Each row names its source, data date and, for
 TWSE, its raw payload; ``instrument_id`` is NULL when no instrument matches
 (Issue #1374, #1369 decision 7505776146).  Only the research database is
 written (``worker.margin_ratio``); the production database gets the empty
