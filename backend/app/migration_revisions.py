@@ -89,6 +89,8 @@ REVISIONS = (
     "0065_margin_ratio_adjustments",
     # 0066 (#1381): quarterly_statements working capital lines.
     "0066_quarterly_statement_working_capital",
+    # 0067 (#1422): fund_flows_monthly, fund_events.
+    "0067_fund_flows",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

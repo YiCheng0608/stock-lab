@@ -1573,6 +1573,89 @@ class FundHolding(Base):
     source: Mapped[str] = mapped_column(String(40))
 
 
+class FundFlowMonthly(Base):
+    """One share class of a domestic fund in SITCA's 基金資料彙總表 (Issue #1422).
+
+    IN2201 明細（月）by type (``fund_type``, AA1 國內投資股票型): the class's
+    month-end size, NAV, units and holders, and the month's subscriptions and
+    redemptions.  ``period`` is the month (``YYYY-MM``); ``fund_id`` the source's
+    統編 with its class letters, ``fund_base_id`` without them (the fund).  The
+    source's values as written: a 0 is kept (an empty class), a blank is NULL;
+    the ``_orig`` columns (the class's own currency) are NULL before 2013-12 (the
+    source has none), the ``_twd`` ones in NT$.  ``share_class_note`` is the 類型
+    column (2025 on), NULL before.  A signal day T uses a period only when
+    ``available_date`` < T (``available_rule``, as ``fund_holdings``);
+    ``first_seen_at`` is when a run first saw the period on the site (UTC).
+    The production database has the empty table; only the research one is
+    written (``worker.fund_flows``).
+    """
+
+    __tablename__ = "fund_flows_monthly"
+    __table_args__ = (
+        UniqueConstraint("period", "fund_id", name="uq_fund_flows_monthly"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    period: Mapped[str] = mapped_column(String(7), index=True)
+    fund_type: Mapped[str] = mapped_column(String(10))
+    fund_id: Mapped[str] = mapped_column(String(20))
+    fund_base_id: Mapped[str] = mapped_column(String(20), index=True)
+    fund_name: Mapped[str] = mapped_column(String(400))
+    share_class_note: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    currency: Mapped[str] = mapped_column(String(10))
+    aum_twd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    aum_orig: Mapped[float | None] = mapped_column(Float, nullable=True)
+    nav_twd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    nav_orig: Mapped[float | None] = mapped_column(Float, nullable=True)
+    units: Mapped[float | None] = mapped_column(Float, nullable=True)
+    holders_natural: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    holders_legal: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    holders_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    subscription_twd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    subscription_orig: Mapped[float | None] = mapped_column(Float, nullable=True)
+    redemption_twd: Mapped[float | None] = mapped_column(Float, nullable=True)
+    redemption_orig: Mapped[float | None] = mapped_column(Float, nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    available_rule: Mapped[str] = mapped_column(String(40))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(40))
+
+
+class FundEvent(Base):
+    """One event of a fund in SITCA's IN2104 (Issue #1422).
+
+    基金成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、級別消滅
+    of every company's funds, as written: ``fund_id`` the 統編 with its class
+    letters, ``fund_base_id`` without them, ``event_date`` the 基準日, ``event``
+    the 事件 (``基金清算``…), ``description`` the 說明 (a rename's old and new
+    names are in it).  ``entry_key`` hashes the four, so one event is one row.
+    The production database has the empty table; only the research one is
+    written (``worker.fund_flows``).
+    """
+
+    __tablename__ = "fund_events"
+    __table_args__ = (UniqueConstraint("source", "entry_key", name="uq_fund_events"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fund_id: Mapped[str] = mapped_column(String(20))
+    fund_base_id: Mapped[str] = mapped_column(String(20), index=True)
+    company_name: Mapped[str] = mapped_column(String(120))
+    fund_name: Mapped[str] = mapped_column(String(400))
+    event_date: Mapped[date] = mapped_column(Date, index=True)
+    event: Mapped[str] = mapped_column(String(40))
+    description: Mapped[str] = mapped_column(Text)
+    entry_key: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(40))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+
+
 class TechnicalFeature(Base):
     __tablename__ = "technical_features"
     __table_args__ = (

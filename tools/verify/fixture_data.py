@@ -3068,6 +3068,8 @@ OMITTED_TABLES: dict[str, str] = {
     "taifex_contracts": "同 valuation_daily（#1333 期交所契約對標的）",
     "large_trader_positions": "同 valuation_daily（#1336 期交所大額交易人未沖銷部位）",
     "margin_ratio_adjustments": "同 valuation_daily（#1374 各股融資成數調整）",
+    "fund_flows_monthly": "同 valuation_daily（#1422 SITCA 基金規模與申購買回）",
+    "fund_events": "同 valuation_daily（#1422 SITCA 基金成立、合併、清算事件）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (
