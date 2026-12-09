@@ -1,0 +1,82 @@
+{
+  "tool": "round43_research",
+  "version": 1,
+  "design": "1413",
+  "registration_commit": "61240a41",
+  "segment": "exploration",
+  "round": 43,
+  "round_size": 1,
+  "cumulative": 92,
+  "validation_min_t": 3.458,
+  "definitions_sha256": "5249d5942578ba68afc2dd12fd76ef37236500616e2c6cc014a3e7fcc8739d19",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "963164f883c2bb1a67246c51f8c9ebf201e1634e",
+  "command": "python tools/research/round43_research.py --db /research/stock.db --segment exploration --hypotheses BD1 --out /out/exploration --min-free-gb 2",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0066_quarterly_statement_working_capital",
+    "mtime": "2026-12-08T18:30:33.013336+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BD1"
+  ],
+  "hypotheses": {
+    "BD1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 2145,
+      "taiex_excess": {
+        "days": 2145,
+        "mean": -0.00018338417393992296,
+        "annual": -0.046212811832860586,
+        "t": -1.0802852601252002
+      },
+      "excess": {
+        "days": 2145,
+        "mean": 0.0002738354247468283,
+        "annual": 0.06900652703620073,
+        "t": 1.3945012411083113
+      },
+      "absolute_mean": 4.118709044036372e-07,
+      "prerequisites": {
+        "days": 2145,
+        "min_days": 500,
+        "delisted": 109,
+        "ok": true
+      },
+      "overlap": {
+        "F3": {
+          "days": 1050,
+          "mean": 0.9942929401425642
+        }
+      },
+      "check": {
+        "checked": 581,
+        "consistent": 545,
+        "inconsistent": 0,
+        "blank": 5,
+        "no_listing": 19,
+        "stale": 12
+      },
+      "no_cash": {
+        "BD1": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        },
+        "population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        }
+      },
+      "invested": 0.13384891709226843,
+      "unsold_share": 0.021727172717271728
+    }
+  },
+  "elapsed_seconds": 645.085584764136,
+  "peak_memory_gb": 1.8708457946777344
+}

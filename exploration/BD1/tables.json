@@ -1,0 +1,1222 @@
+{
+  "tool": "round43_research",
+  "version": 1,
+  "design": "1413",
+  "definitions_sha256": "5249d5942578ba68afc2dd12fd76ef37236500616e2c6cc014a3e7fcc8739d19",
+  "label": "`drawdown_60` ≤ `line_60`（＝m(T) × r(p) − 1，這一檔 60 日高點那天的融資成數與 T 日的維持率）且 `margin_drop_5` ≤ −0.10，依 `margin_drop_5` 小者先",
+  "direction": "散戶槓桿：斷頭賣壓（F3 的新代號）",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "conditions": [
+      "drawdown_60",
+      "margin_drop_5"
+    ],
+    "order": "margin_drop_5 small first, then the hash",
+    "short": "cash, not filled",
+    "weight": "1/N",
+    "benchmark": "the population",
+    "top": 20,
+    "hold": 20,
+    "start": [
+      "date",
+      "2011-04-20"
+    ]
+  },
+  "hypothesis": "BD1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2011-04-20",
+    "first_session": "2011-04-21",
+    "last_session": "2019-12-31",
+    "days": 2145,
+    "signal_days": 2145,
+    "list_days": 1050
+  },
+  "prerequisites": {
+    "days": 2145,
+    "min_days": 500,
+    "delisted": 109,
+    "ok": true
+  },
+  "hits": {
+    "2011": {
+      "TPEx": {
+        "members": 15185,
+        "measured": 14013,
+        "f3": 250,
+        "m120": 205,
+        "tpex50": 205,
+        "bd1": 45,
+        "cut_on_p": 5
+      },
+      "TWSE": {
+        "members": 65912,
+        "measured": 64027,
+        "f3": 967,
+        "m120": 398,
+        "bd1": 569,
+        "cut_on_p": 31
+      }
+    },
+    "2012": {
+      "TPEx": {
+        "members": 17792,
+        "measured": 15952,
+        "f3": 88,
+        "m120": 84,
+        "tpex50": 84,
+        "bd1": 4
+      },
+      "TWSE": {
+        "members": 81489,
+        "measured": 78798,
+        "bd1": 136,
+        "f3": 329,
+        "m120": 193,
+        "cut_on_p": 12
+      }
+    },
+    "2013": {
+      "TPEx": {
+        "members": 26235,
+        "measured": 23599,
+        "bd1": 8,
+        "f3": 61,
+        "m120": 53,
+        "tpex50": 53,
+        "cut_on_p": 17
+      },
+      "TWSE": {
+        "members": 87843,
+        "measured": 84482,
+        "f3": 106,
+        "m120": 72,
+        "bd1": 34,
+        "cut_on_p": 12
+      }
+    },
+    "2014": {
+      "TPEx": {
+        "members": 34976,
+        "measured": 31745,
+        "f3": 133,
+        "m120": 108,
+        "tpex50": 107,
+        "cut_on_p": 5,
+        "bd1": 25
+      },
+      "TWSE": {
+        "members": 95195,
+        "measured": 91175,
+        "f3": 207,
+        "m120": 99,
+        "bd1": 108,
+        "cut_on_p": 4
+      }
+    },
+    "2015": {
+      "TPEx": {
+        "members": 25261,
+        "measured": 23179,
+        "bd1": 530,
+        "f3": 536,
+        "m120": 2,
+        "cut_on_p": 4
+      },
+      "TWSE": {
+        "members": 79626,
+        "measured": 76732,
+        "f3": 1193,
+        "m120": 7,
+        "cut_on_p": 19,
+        "bd1": 1172
+      }
+    },
+    "2016": {
+      "TPEx": {
+        "members": 23100,
+        "measured": 21332,
+        "bd1": 188,
+        "f3": 208,
+        "cut_on_p": 20,
+        "r_nonpositive": 8
+      },
+      "TWSE": {
+        "members": 71093,
+        "measured": 68870,
+        "bd1": 255,
+        "f3": 282,
+        "cut_on_p": 27
+      }
+    },
+    "2017": {
+      "TPEx": {
+        "members": 30103,
+        "measured": 28077,
+        "bd1": 123,
+        "f3": 152,
+        "cut_on_p": 29
+      },
+      "TWSE": {
+        "members": 85897,
+        "measured": 81964,
+        "bd1": 114,
+        "f3": 163,
+        "cut_on_p": 49
+      }
+    },
+    "2018": {
+      "TPEx": {
+        "members": 27071,
+        "measured": 25438,
+        "f3": 705,
+        "cut_on_p": 85,
+        "bd1": 620,
+        "r_nonpositive": 27
+      },
+      "TWSE": {
+        "members": 82359,
+        "measured": 79531,
+        "f3": 1295,
+        "cut_on_p": 114,
+        "bd1": 1181,
+        "r_nonpositive": 22
+      }
+    },
+    "2019": {
+      "TPEx": {
+        "members": 23434,
+        "measured": 22077,
+        "f3": 63,
+        "cut_on_p": 14,
+        "bd1": 49
+      },
+      "TWSE": {
+        "members": 77198,
+        "measured": 75124,
+        "bd1": 128,
+        "f3": 146,
+        "cut_on_p": 18
+      }
+    }
+  },
+  "ratios": {
+    "by_year": {
+      "2011": {
+        "missing": 0,
+        "tpex_overlap": 0,
+        "merged:監視第二次處置": 27,
+        "null_used": 231
+      },
+      "2012": {
+        "missing": 0,
+        "tpex_overlap": 0,
+        "null_used": 1120,
+        "merged:監視第二次處置": 1
+      },
+      "2013": {
+        "missing": 0,
+        "tpex_overlap": 0,
+        "null_used": 2468,
+        "merged:監視第二次處置": 47
+      },
+      "2014": {
+        "missing": 9,
+        "tpex_overlap": 0,
+        "null_used": 765
+      },
+      "2015": {
+        "missing": 0,
+        "tpex_overlap": 0
+      },
+      "2016": {
+        "missing": 0,
+        "tpex_overlap": 0
+      },
+      "2017": {
+        "missing": 0,
+        "tpex_overlap": 0,
+        "null_used": 20
+      },
+      "2018": {
+        "missing": 0,
+        "tpex_overlap": 0,
+        "null_used": 23
+      },
+      "2019": {
+        "missing": 0,
+        "tpex_overlap": 0
+      }
+    },
+    "read": {
+      "rows": 8068,
+      "twse": 2428,
+      "twse_null": 462,
+      "twse_open": 1,
+      "no_instrument": 175,
+      "no_start": 20,
+      "twse_ended": 25,
+      "tpex": 5445,
+      "tpex_unreadable": 624,
+      "tpex_null": 1070
+    }
+  },
+  "check": {
+    "checked": 581,
+    "consistent": 545,
+    "inconsistent": 0,
+    "blank": 5,
+    "no_listing": 19,
+    "stale": 12,
+    "inconsistent_rows": [],
+    "uncomparable_rows": [
+      {
+        "symbol": "911868",
+        "exchange": "TWSE",
+        "day": "2012-02-10",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 235,
+            "start": "2012-02-04",
+            "resume": "2012-10-19",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "911868",
+        "exchange": "TWSE",
+        "day": "2012-02-14",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 235,
+            "start": "2012-02-04",
+            "resume": "2012-10-19",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "911868",
+        "exchange": "TWSE",
+        "day": "2012-02-15",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 235,
+            "start": "2012-02-04",
+            "resume": "2012-10-19",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "911868",
+        "exchange": "TWSE",
+        "day": "2012-02-16",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 235,
+            "start": "2012-02-04",
+            "resume": "2012-10-19",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-05-28",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-05-29",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-05-30",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-05-31",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-06-03",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-06-04",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-06-05",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "9906",
+        "exchange": "TWSE",
+        "day": "2013-06-06",
+        "cut": 1,
+        "quarter": "2013Q2",
+        "number": 111,
+        "cumulative": 1,
+        "listed": "2013-04-26",
+        "result": "stale",
+        "used_from": "2013-05-20",
+        "rows": [
+          {
+            "id": 521,
+            "start": "2013-04-26",
+            "resume": "2013-08-02",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 522,
+            "start": "2013-05-20",
+            "resume": "2013-07-04",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-22",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-23",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-24",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-25",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-26",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-29",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-07-30",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-02",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-05",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-06",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-09",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-13",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-14",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-15",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "3665",
+        "exchange": "TWSE",
+        "day": "2013-08-16",
+        "cut": 1,
+        "result": "no_listing",
+        "rows": [
+          {
+            "id": 566,
+            "start": "2013-07-19",
+            "resume": "2013-10-09",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4934",
+        "exchange": "TWSE",
+        "day": "2013-11-05",
+        "cut": 1,
+        "quarter": "2013Q1",
+        "number": 91,
+        "cumulative": null,
+        "listed": "2013-03-07",
+        "result": "stale",
+        "used_from": "2013-11-05",
+        "rows": [
+          {
+            "id": 614,
+            "start": "2013-11-05",
+            "resume": "2014-01-20",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4934",
+        "exchange": "TWSE",
+        "day": "2013-11-06",
+        "cut": 1,
+        "quarter": "2013Q1",
+        "number": 91,
+        "cumulative": null,
+        "listed": "2013-03-07",
+        "result": "stale",
+        "used_from": "2013-11-05",
+        "rows": [
+          {
+            "id": 614,
+            "start": "2013-11-05",
+            "resume": "2014-01-20",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4934",
+        "exchange": "TWSE",
+        "day": "2013-11-07",
+        "cut": 1,
+        "quarter": "2013Q1",
+        "number": 91,
+        "cumulative": null,
+        "listed": "2013-03-07",
+        "result": "stale",
+        "used_from": "2013-11-05",
+        "rows": [
+          {
+            "id": 614,
+            "start": "2013-11-05",
+            "resume": "2014-01-20",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4934",
+        "exchange": "TWSE",
+        "day": "2013-11-15",
+        "cut": 1,
+        "quarter": "2013Q1",
+        "number": 91,
+        "cumulative": null,
+        "listed": "2013-03-07",
+        "result": "stale",
+        "used_from": "2013-11-05",
+        "rows": [
+          {
+            "id": 614,
+            "start": "2013-11-05",
+            "resume": "2014-01-20",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "2431",
+        "exchange": "TWSE",
+        "day": "2014-02-26",
+        "cut": 1,
+        "quarter": "2014Q1",
+        "number": 36,
+        "cumulative": null,
+        "listed": "2014-02-20",
+        "result": "blank",
+        "rows": [
+          {
+            "id": 647,
+            "start": "2014-01-27",
+            "resume": "2014-03-04",
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          },
+          {
+            "id": 648,
+            "start": "2014-02-20",
+            "resume": "2014-03-03",
+            "reason": "成交量過度異常",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4739",
+        "exchange": "TWSE",
+        "day": "2017-10-19",
+        "cut": 1,
+        "quarter": "2017Q4",
+        "number": 155,
+        "cumulative": null,
+        "listed": "2017-10-01",
+        "result": "blank",
+        "rows": [
+          {
+            "id": 1652,
+            "start": "2017-09-08",
+            "resume": null,
+            "reason": "成交量過度異常",
+            "cut": null
+          },
+          {
+            "id": 1651,
+            "start": "2017-09-11",
+            "resume": null,
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4739",
+        "exchange": "TWSE",
+        "day": "2017-10-24",
+        "cut": 1,
+        "quarter": "2017Q4",
+        "number": 155,
+        "cumulative": null,
+        "listed": "2017-10-01",
+        "result": "blank",
+        "rows": [
+          {
+            "id": 1652,
+            "start": "2017-09-08",
+            "resume": null,
+            "reason": "成交量過度異常",
+            "cut": null
+          },
+          {
+            "id": 1651,
+            "start": "2017-09-11",
+            "resume": null,
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4739",
+        "exchange": "TWSE",
+        "day": "2017-10-25",
+        "cut": 1,
+        "quarter": "2017Q4",
+        "number": 155,
+        "cumulative": null,
+        "listed": "2017-10-01",
+        "result": "blank",
+        "rows": [
+          {
+            "id": 1652,
+            "start": "2017-09-08",
+            "resume": null,
+            "reason": "成交量過度異常",
+            "cut": null
+          },
+          {
+            "id": 1651,
+            "start": "2017-09-11",
+            "resume": null,
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      },
+      {
+        "symbol": "4739",
+        "exchange": "TWSE",
+        "day": "2017-10-26",
+        "cut": 1,
+        "quarter": "2017Q4",
+        "number": 155,
+        "cumulative": null,
+        "listed": "2017-10-01",
+        "result": "blank",
+        "rows": [
+          {
+            "id": 1652,
+            "start": "2017-09-08",
+            "resume": null,
+            "reason": "成交量過度異常",
+            "cut": null
+          },
+          {
+            "id": 1651,
+            "start": "2017-09-11",
+            "resume": null,
+            "reason": "股價波動過度劇烈",
+            "cut": null
+          }
+        ]
+      }
+    ]
+  },
+  "stopped": {
+    "by_year": {
+      "2011": {
+        "TPEx": {
+          "no_list": 10,
+          "stopped": 1
+        },
+        "TWSE": {
+          "stopped": 33
+        }
+      },
+      "2012": {
+        "TPEx": {},
+        "TWSE": {
+          "stopped": 35
+        }
+      },
+      "2013": {
+        "TPEx": {},
+        "TWSE": {
+          "stopped": 24
+        }
+      },
+      "2014": {
+        "TPEx": {},
+        "TWSE": {
+          "stopped": 19
+        }
+      },
+      "2015": {
+        "TPEx": {
+          "stopped": 16
+        },
+        "TWSE": {
+          "stopped": 14
+        }
+      },
+      "2016": {
+        "TPEx": {
+          "stopped": 5
+        },
+        "TWSE": {
+          "stopped": 52
+        }
+      },
+      "2017": {
+        "TPEx": {},
+        "TWSE": {
+          "stopped": 26
+        }
+      },
+      "2018": {
+        "TPEx": {
+          "stopped": 18
+        },
+        "TWSE": {
+          "stopped": 75
+        }
+      },
+      "2019": {
+        "TPEx": {},
+        "TWSE": {
+          "stopped": 26
+        }
+      }
+    },
+    "no_list_days": 1
+  },
+  "overlap": {
+    "F3": {
+      "days": 1050,
+      "mean": 0.9942929401425642,
+      "years": {
+        "2011": {
+          "days": 121,
+          "mean": 0.9702479338842975
+        },
+        "2012": {
+          "days": 78,
+          "mean": 0.9963369963369962
+        },
+        "2013": {
+          "days": 42,
+          "mean": 1.0
+        },
+        "2014": {
+          "days": 71,
+          "mean": 0.998719590268886
+        },
+        "2015": {
+          "days": 142,
+          "mean": 0.9996478873239436
+        },
+        "2016": {
+          "days": 164,
+          "mean": 1.0
+        },
+        "2017": {
+          "days": 138,
+          "mean": 1.0
+        },
+        "2018": {
+          "days": 200,
+          "mean": 0.990171052631579
+        },
+        "2019": {
+          "days": 94,
+          "mean": 1.0
+        }
+      }
+    },
+    "apart": {
+      "no_list": 1095
+    }
+  },
+  "picks_null": 0,
+  "fill_days": 1043,
+  "seconds": {
+    "plan": 69.30267163715325,
+    "bd1": 58.61506288964301,
+    "drawdown_60+margin_drop_5": 10.017716469010338,
+    "f3": 10.07159770024009
+  },
+  "excess": {
+    "population": {
+      "days": 2145,
+      "mean": 0.0002738354247468283,
+      "annual": 0.06900652703620073,
+      "t": 1.3945012411083113
+    },
+    "taiex": {
+      "days": 2145,
+      "mean": -0.00018338417393992296,
+      "annual": -0.046212811832860586,
+      "t": -1.0802852601252002
+    }
+  },
+  "absolute": {
+    "days": 2145,
+    "mean": 4.118709044036372e-07
+  },
+  "curves": {
+    "BD1": {
+      "days": 2145,
+      "total": -0.009844407279761547,
+      "annual": -0.0011616009619729306,
+      "volatility": 0.0502155525040406,
+      "max_drawdown": -0.17898354234719216,
+      "invested": 0.13384891709226843,
+      "turnover": 0.9796036627296523
+    },
+    "population": {
+      "days": 2145,
+      "total": -0.5076117055997763,
+      "annual": -0.07986503039596293,
+      "volatility": 0.16861729896508887,
+      "max_drawdown": -0.5901841127947112,
+      "invested": 0.9463363527617187,
+      "turnover": 12.050815508233823
+    },
+    "taiex": {
+      "days": 2145,
+      "total": 0.3612571029174152,
+      "annual": 0.036897021725355916,
+      "volatility": 0.14180910550514997,
+      "max_drawdown": -0.268034229532075,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 3636,
+    "won": 1855,
+    "rate": 0.5101760176017601,
+    "unsold": 79
+  },
+  "counts": {
+    "BD1": {
+      "bought": 3636,
+      "limit_up": 21,
+      "limit_down": 29,
+      "not_tradable": 13,
+      "sale_held": 80,
+      "unsold": 79
+    },
+    "population": {
+      "bought": 948740,
+      "not_tradable": 257,
+      "limit_up": 772,
+      "limit_down": 803,
+      "sale_held": 1791,
+      "unsold": 8850
+    }
+  },
+  "unsold_share": 0.021727172717271728,
+  "min_t": 2.0
+}
