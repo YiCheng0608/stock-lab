@@ -102,7 +102,8 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會改寫 -v 的容器�
 docker compose -p "$P" exec scheduler python -m worker.cli maintenance on --reason "$TAG"
 docker compose -p "$P" exec scheduler python -m worker.cli maintenance status
 
-# 2. 備份（唯讀連線，含 WAL）。輸出的 alembic_version 是 DB 目前的 revision，quick_check 是 ok。
+# 2. 備份（唯讀連線，含 WAL）。做之前先刪前一份部署前備份（下面「部署前備份只留一份，先刪舊的再做新的」）。
+#    輸出的 alembic_version 是 DB 目前的 revision，quick_check 是 ok。
 #    api 開著 DB 時 source_open 應是 ro；沒有連線開著、volume 裡沒有 -wal／-shm 時，copy_db.py
 #    以 immutable 開主檔，source_open 是 immutable（#486，docs/ops/LOCAL.md「取正式 DB 的唯讀
 #    副本」）；exit 1 說有 -wal 或 -journal 時，先讓 api 開一次 DB（打任一個 API）再重跑
@@ -146,10 +147,14 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
 - **`deploy.sh` 不會因為前面幾步拒絕**：發佈 checkout 停在同一個 tag，工作樹乾淨；本機已有的同名 tag 指向同一個 commit，fetch 照常通過；維護模式下 scheduler 照常在跑，`deploy.sh` 在它裡面取鎖（第 1 步停了 scheduler 時改在 api 容器）；第 4 步之後 DB 已在 tag 的 head，revision 比對通過。新 scheduler 起來時標記檔還在，所以它不在啟動時補跑 daily；`deploy.sh` 關掉維護模式後，serve 在一分鐘內偵測到解除，需要時補跑。
 - **第 6 步完成前不要關維護模式，也不要再啟動舊的 scheduler**：舊 scheduler 的 daily 起跑時會用自己的程式跑 `init_db`。舊 image 不認得新 revision，會失敗。第 6 步被拒絕或失敗時，修好原因後以同一個 tag 重跑 `deploy.sh`；要放棄這個版本，就照[版本回退](#版本回退)從第 2 步的備份還原。
 - `docker compose ... run` 用的是發佈 checkout 的 `.env`，跟 `deploy.sh` 相同；指令裡不要印出環境變數（[本機檢查](WORKFLOW.md#本機檢查)的 env file 規則）。
-- **部署前備份只留最新一份**（使用者 2026-12-05 決定，[#1 7436659140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7436659140)）：第 6 步部署完成、新容器讀回正常後，統籌刪掉備份目錄裡前一份部署前備份（`pre-<tag>-<YYYYMMDD>`），只留這次第 2 步那份，不另問使用者。
+- **部署前備份只留一份，先刪舊的再做新的**：第 1 步維護模式開好、`running_jobs` 是 `[]` 之後，統籌先刪掉備份目錄裡前一份部署前備份（`pre-<tag>-<YYYYMMDD>`），再做第 2 步的新備份，不另問使用者。
+  - 依據：使用者 2026-12-05 決定只留最新一份（[#1 7436659140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7436659140)）；2026-12-09 改成先刪再做（[#1 7547569257](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7547569257)），取代原本「部署讀回正常後才刪」的順序。
+  - 為什麼先刪：主機磁碟放不下兩份（正式 DB 2026-12-09 是 5.4 GB）。
+  - 沒有備份的時段：只有「刪掉舊的」到「第 2 步複製完成」這段。這段在維護模式裡，正式 DB 沒有寫入。
+  - 第 2 步沒有成功（`quick_check` 不是 `ok`，或複製失敗）就不跑第 4 步，維護模式留著，在 #1 留言。
   - 只限 `pre-<tag>-` 開頭的部署前備份；其他手動備份（[安全升級與復原順序](ops/SETUP.md#安全升級與復原順序)那種）照舊先問使用者再刪。
   - 備份帶 macOS `uchg` 旗標時，先 `chflags -R nouchg <目錄>` 再刪。
-  - 刪完在部署那張單讀回備份目錄剩下哪幾份與主機可用空間。
+  - 部署完成後，在部署那張單讀回備份目錄剩下哪幾份與主機可用空間。
   - 所以[版本回退](#版本回退)從備份還原，只能退到最近一次含 migration 的版本之前。
 
 ## 版本回退
