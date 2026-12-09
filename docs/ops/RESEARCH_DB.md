@@ -2091,6 +2091,55 @@ where run_type = 'fund_holdings' and request_key like 'fund_holdings:%:%:%'
 - **正式 DB 重讀**（[回報 7506906547](https://github.com/YiCheng0608/stock-lab/issues/1312#issuecomment-7506906547)）：照上面「正式 DB 寫入同樣的期」，2021～2026 六段共約 4 分 46 秒，六段都 exit 0、`requests` 0。兩邊（期 × 揭露 × 類型）673 個單位的基金數、列數、台股列數都相同，`not_offered` 是同一批 56 個。
 - **正式 DB 的 `instrument_id` 只對得到正式 DB 有日線的期間**：代號照「日線涵蓋該期月底、或前後 7 天內」對標的（[DATA_SOURCES](../DATA_SOURCES.md#投信基金持股) 的 `instrument_id`），正式 DB 個股與 ETF 的日線從 2024-09-30 起，所以 2021-10～2024-08 的台股列在正式 DB 都留空。對不到標的的列數：研究 DB 1,222、正式 DB 137,829，差異全在 2021-10～2024-08 的 35 期，2024-09 起的 26 期每個單位都相同（同一則回報）。這是正式 DB 的日線深度，不是讀錯；研究用研究 DB 的表。
 
+## 基金規模、申購買回與基金事件（#1422）
+
+研究 DB 的 `fund_flows_monthly`（SITCA 基金資料彙總表 `IN2201` 的 AA1，一個級別一個月一列：規模、淨值、單位數、受益人數、當月申購與買回）與 `fund_events`（`IN2104` 的基金成立、更名、合併、被併、清算等事件），讓 BA3（基金資金大量流出後被迫賣出的股票，之後反轉）登記得了。來源、欄位、抓法、核對與限制見 [DATA_SOURCES「基金規模與申購買回」](../DATA_SOURCES.md#基金規模與申購買回)。**正式 DB 只有 0067 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。研究工具本單不改；和 `fund_holdings` 的接法（統編去尾碼＋名稱比對）由研究工具做。
+
+**命令**：[`worker.fund_flows`](../../backend/worker/fund_flows.py)（[CLI](CLI.md#現有-worker-cli)）。三個都只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求）。
+
+- `fund-flows backfill --from YYYY-MM --to YYYY-MM [--feed flows|events]`：`flows` 抓範圍內網站下拉有的期（舊的先；每期換年月 1 個＋AA1 1 個請求，頁面已在那個年月時免換），`events` 抓範圍涵蓋的年（一年 1 個請求）；`--feed` 可重複，未指定兩個都抓。已 `success` 的期不再抓、`failed` 的下次重抓；年要在隔年 2 月 1 日（台北）以後抓過才不再抓（之前每次都重抓，晚登錄的事件才不會漏，[DATA_SOURCES](../DATA_SOURCES.md#基金規模與申購買回)）。持有研究 volume 的維護模式。
+- `fund-flows reread [--fallback-raw-dir DIR] [--from YYYY-MM] [--to YYYY-MM]`：**0 個請求**，讀本 volume 與 `DIR` 的 `raw/sitca`（只認 `sitca_in2201_v1`、`sitca_in2104_v1`，`fund_holdings` 的檔計在 `other_files`），每期、每年取核對得過的最新一份寫入；那一份只在 `DIR` 時先複製進本 volume。`--from`／`--to` 限期別，年取前四碼。持有維護模式。
+- `fund-flows coverage`：只讀，印每期的級別數、基金數（`fund_base_id`）、規模合計與事件類別計數。
+- **manifest**：每期一列 `ingestion_runs`（`run_type=fund_flows`、`request_key=fund_flows:in2201:AA1:<YYYY-MM>`），每年一列（`fund_flows:in2104:<YYYY>`）；`metadata_json` 記 raw id 與 `raw_sha256`、`first_seen_at`（期）、`fetched_at`（年），以及級別數、基金數、各列規模合計 `aum_twd_rows`、總計列的規模 `aum_twd_total_row`、空級別數（期）或事件類別計數（年）。一期、一年一個 commit，中斷後重跑就是續跑。
+- **輸出**：一個 JSON。`requests`、`switches`、`aborted`（連續 3 個請求失敗）、`periods`／`periods_success`／`done_before`、`years`／`years_success`／`years_done_before`、`failed` 與 `failed_units`、`rows`、`events`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`available_filled`、`by_period`（每期的版面欄數、級別數、基金數、`aum_twd_rows`、`aum_twd_total_row`、`raw_sha256`）、`by_year`（事件數、重複、`by_event`、`unknown_events`、`raw_sha256`）、`waited_seconds`、`duration_seconds`。有失敗或停下時 `partial`、exit 2。重抓一期或一年時，那期、那年的列都會改指新的 raw，所以是 `updated`；`reread` 讀同一份 raw 重跑是 `changed 0`。
+
+**研究 DB 的回補**（估計約 130 個請求、15～20 分鐘，raw 約 40 MB；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1422 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run -d --name research-1422-flows "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli fund-flows backfill --from 2021-09 --to 2026-12 --feed flows > /data/logs/fund-flows.json 2> /data/logs/fund-flows.err; echo $? > /data/logs/fund-flows.exit'
+docker run -d --name research-1422-events "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli fund-flows backfill --from 2021-01 --to 2026-12 --feed events > /data/logs/fund-events.json 2> /data/logs/fund-events.err; echo $? > /data/logs/fund-events.exit'
+# 第二個等第一個結束再起（同一個 volume 的維護模式，同時起會 exit 75）
+```
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 每期級別數、基金數、規模合計，對 manifest 記的總計列（AC-2）
+select f.period, count(*) classes, count(distinct f.fund_base_id) funds, sum(f.aum_twd) aum,
+       json_extract(r.metadata_json, '$.aum_twd_total_row') total_row,
+       json_extract(r.metadata_json, '$.raw_sha256') raw_sha256
+from fund_flows_monthly f
+join ingestion_runs r on r.request_key = 'fund_flows:in2201:AA1:' || f.period
+group by f.period order by f.period;
+-- 沒完成的期與年
+select request_key, status, error from ingestion_runs
+where run_type = 'fund_flows' and status <> 'success';
+-- 事件類別計數（AC-4）
+select strftime('%Y', event_date) y, event, count(*) from fund_events group by 1, 2 order by 1, 2;
+-- AA1 基金在範圍內的清算、合併、被併（用統編去尾碼對）
+select e.event, count(distinct e.fund_base_id) from fund_events e
+where e.event in ('基金清算', '基金合併', '基金被併', '級別消滅')
+  and e.fund_base_id in (select fund_base_id from fund_flows_monthly)
+group by 1;
+```
+
+- **基金層級的月流量**：`sum(subscription_twd − redemption_twd)` group by（`period`, `fund_base_id`）。和「單位數變化 × 兩期淨值平均」對照時，用同一個 `fund_id` 相鄰兩期的 `units` 與 `nav_twd`。
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。

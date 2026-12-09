@@ -1181,6 +1181,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0066_quarterly_statement_working_capital', CURRENT_TIMESTAMP)"
         )
     )
+    # 0067 only adds fund_flows_monthly and fund_events (#1422), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0067_fund_flows', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

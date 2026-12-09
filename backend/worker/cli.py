@@ -87,6 +87,10 @@ from .taifex_daily import run_backfill as run_taifex_daily_backfill
 from .large_traders import FEEDS as LARGE_TRADER_FEEDS
 from .large_traders import run_backfill as run_large_traders_backfill
 from .events_reread import run_events_reread
+from .fund_flows import FEEDS as FUND_FLOW_FEEDS
+from .fund_flows import run_backfill as run_fund_flows_backfill
+from .fund_flows import run_coverage as run_fund_flows_coverage
+from .fund_flows import run_reread as run_fund_flows_reread
 from .fund_holdings import run_backfill as run_fund_holdings_backfill
 from .fund_holdings import run_collect as run_fund_holdings_collect
 from .fund_holdings import run_reread as run_fund_holdings_reread
@@ -272,6 +276,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     }:
         # Long writes (#1312): backfill on the research DB, reread on either.
         return f"fund-holdings {args.fund_holdings_command}"
+    if args.command == "fund-flows" and args.fund_flows_command in {
+        "backfill",
+        "reread",
+    }:
+        # Writes the research DB (#1422); refused elsewhere before the hold.
+        return f"fund-flows {args.fund_flows_command}"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1340,6 +1350,55 @@ def main() -> None:
     fund_holdings_reread_parser.add_argument(
         "--to", dest="end", help="只重讀這期以前 YYYY-MM"
     )
+    fund_flows_parser = subparsers.add_parser(
+        "fund-flows",
+        help="研究 DB 的基金規模與申購買回（#1422）：SITCA 基金資料彙總表 IN2201 的 AA1 月資料與 IN2104 基金事件",
+    )
+    fund_flows_subparsers = fund_flows_parser.add_subparsers(
+        dest="fund_flows_command", required=True
+    )
+    fund_flows_backfill_parser = fund_flows_subparsers.add_parser(
+        "backfill",
+        help="從網路抓：IN2201 --from～--to 之間網站下拉有的期（換年月一個、AA1 一個請求，舊的先抓），"
+        "IN2104 這段期間涵蓋的年（一年一個請求）；已成功的期不再抓，年在隔年 2 月 1 日（台北）以後抓過才不再抓；"
+        "每 host 間隔 3.5 秒、台北 daily 時段與偶數整點前後 10 分鐘等待、連續 3 個請求失敗就停；只在研究 DB 跑",
+    )
+    fund_flows_backfill_parser.add_argument(
+        "--from",
+        dest="start",
+        required=True,
+        help="資料年月 YYYY-MM（IN2104 從這年 1 月 1 日）",
+    )
+    fund_flows_backfill_parser.add_argument(
+        "--to",
+        dest="end",
+        required=True,
+        help="資料年月 YYYY-MM（IN2104 到這年 12 月 31 日）",
+    )
+    fund_flows_backfill_parser.add_argument(
+        "--feed",
+        action="append",
+        choices=list(FUND_FLOW_FEEDS),
+        help="只抓這個來源（可重複；flows 是 IN2201、events 是 IN2104）；預設兩個都抓",
+    )
+    fund_flows_reread_parser = fund_flows_subparsers.add_parser(
+        "reread",
+        help="0 個請求：重讀已存的 raw 寫入（每期、每年最新一份核對過的）；--fallback-raw-dir 的 raw 先複製進本 volume；只在研究 DB 跑",
+    )
+    fund_flows_reread_parser.add_argument(
+        "--fallback-raw-dir",
+        help="另一個 volume 的 raw（唯讀掛）：本 volume 沒有的檔複製進來再寫",
+    )
+    fund_flows_reread_parser.add_argument(
+        "--from", dest="start", help="只重讀這期以後 YYYY-MM（IN2104 這年以後）"
+    )
+    fund_flows_reread_parser.add_argument(
+        "--to", dest="end", help="只重讀這期以前 YYYY-MM（IN2104 這年以前）"
+    )
+    fund_flows_subparsers.add_parser(
+        "coverage",
+        help="只讀：每期的級別數、基金數、規模合計與事件類別計數；只在研究 DB 跑",
+    )
     revenue_parser = subparsers.add_parser(
         "revenue", help="月營收：MOPS t21sc03 營業收入統計表（#530）"
     )
@@ -1720,7 +1779,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
     ``management-changes backfill`` (#1324), ``securities-lending
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
-    ``taifex-daily large-traders`` (#1336) and ``margin-ratio backfill`` (#1374).
+    ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374)
+    and ``fund-flows`` (#1422).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1749,6 +1809,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "securities-lending",
         "taifex-daily",
         "margin-ratio",
+        "fund-flows",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2111,6 +2172,16 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             reapply=args.reapply,
             db_path=DB_PATH,
         )
+    elif args.command == "fund-flows" and args.fund_flows_command == "backfill":
+        result = run_fund_flows_backfill(
+            args.start, args.end, args.feed, db_path=DB_PATH
+        )
+    elif args.command == "fund-flows" and args.fund_flows_command == "reread":
+        result = run_fund_flows_reread(
+            args.fallback_raw_dir, args.start, args.end, db_path=DB_PATH
+        )
+    elif args.command == "fund-flows" and args.fund_flows_command == "coverage":
+        result = run_fund_flows_coverage(db_path=DB_PATH)
     elif args.command == "fund-holdings" and args.fund_holdings_command == "backfill":
         result = run_fund_holdings_backfill(args.start, args.end, args.disclosure)
     elif args.command == "fund-holdings" and args.fund_holdings_command == "collect":
@@ -2305,6 +2376,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "success",
         "no_data",
     }:
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "fund-flows" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "trade-count" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

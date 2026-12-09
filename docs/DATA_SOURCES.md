@@ -1612,12 +1612,12 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - `available_date`：M 月的資料以 M+1 月最後一個交易日收盤後為可得日（`next_month_last_session_v1`）。DB 有 M+1 月以後的日線時，取 M+1 月最後一根日線的日期；否則照官方休市表（[交易日曆](#交易日曆)）取 M+1 月最後一個不休市的週一到週五；兩者都判斷不了（該年休市表還沒公布、或有 `unknown` 列）時留空，之後的 `collect` 補上。研究工具用 `available_date` < T。
 - `first_seen_at`：每一期第一次在網站下拉看到的時間，記在該期的 manifest 與每一列，之後只會往前、不會往後。daily 每個交易日看一次下拉，所以正式 DB 的新期記到的是實際上架後的第一個交易日晚上（精度到交易日）；`backfill` 抓的歷史期記的是回補當天，只當證據，不是上架時間。累積幾期後再決定可得日能不能縮短（[#1308 決定](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7446142440)第 4 項）。
 
-#### 基金規模與申購買回（評估）
+#### 基金規模與申購買回
 
-**狀態**：評估完成（[#1387](https://github.com/YiCheng0608/stock-lab/issues/1387)，[實測](https://github.com/YiCheng0608/stock-lab/issues/1387#issuecomment-7511352443)、[決定](https://github.com/YiCheng0608/stock-lab/issues/1387#issuecomment-7511405697)），使用條件待使用者回覆（#1 [7511388066](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7511388066)）：#1 [7451426614](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451426614) 同意的是上面的「基金投資明細」，這兩頁是同站另一份統計。同意後回補單照 #1387 的草案開；**還沒收，回覆前不送請求**。
+**狀態**：**已收，只收研究 DB**（[#1422](https://github.com/YiCheng0608/stock-lab/issues/1422)）。評估在 [#1387](https://github.com/YiCheng0608/stock-lab/issues/1387)（[實測](https://github.com/YiCheng0608/stock-lab/issues/1387#issuecomment-7511352443)、[決定](https://github.com/YiCheng0608/stock-lab/issues/1387#issuecomment-7511405697)）；使用者同意 SITCA 擴及 `IN2201` 與 `IN2104`、只收研究 DB，使用條件同上面的「基金投資明細」（#1 [7547569984](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7547569984)）。研究 DB 的跑法與覆蓋見 [RESEARCH_DB](ops/RESEARCH_DB.md#基金規模申購買回與基金事件1422)。
 
 - **用途**：每檔基金每月的資金流量（申購、買回），讓 BA3（基金被迫賣出之後的反轉，[策略證據](spec/evidence.md)第四十輪的「BA3 不登記」）登記得了。`fund_holdings` 只能用 `amount ÷ nav_pct` 估淨值，分不開流量與基金自己的報酬。
-- **選定的範圍**（同意後生效）：研究 DB 收 AA1、2021-09～最新（`fund_holdings` 有持股的期間加前一月；更早的流量沒有持股可配，只能擇時，[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的結論是不做），加 `IN2104` 的事件；換年月的回應不存；**正式 DB 不收**（網站不刪舊期，沒有 `fund_holdings` 那種要每天抓的壓力，產品也沒有用到）。存法草案（新表 `fund_flows_monthly`、`fund_events`）在 #1387 的提問。
+- **範圍**：研究 DB 收 AA1、2021-09～最新（`fund_holdings` 有持股的期間加前一月；更早的流量沒有持股可配，只能擇時，[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的結論是不做），加 `IN2104` 2021 年起的事件；換年月的回應不存；**正式 DB 不收**（只有 0067 建的空表；網站不刪舊期，沒有 `fund_holdings` 那種要每天抓的壓力，產品也沒有用到），沒有 daily 步驟。要更早的期別時用同一個命令補。
 
 | 資料 | 端點 | 欄位 |
 | --- | --- | --- |
@@ -1634,13 +1634,65 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **授權與限流**：條款同上面的「授權與限流」（只有著作權聲明，沒有禁止自動化存取，不用登入、沒有驗證碼）；2026-12-08 的 25 個請求以同 host 3.5 秒間隔都正常，POST 平均 2.2 秒、換年月的最長 11.6 秒。原檔不進 repo，Issue、PR 只寫代號、期別與計數。
 - **量**：AA1 2021-09～2026-11 約 126 個請求（換年月＋AA1 各一）、15～20 分鐘，只存 AA1 回應約 40 MB、約 1.4 萬列；`IN2104` 一年 1 個請求、約 0.5 MB。之後每月約 3 個請求。
 
+**表**（0067，研究 DB 寫入，正式 DB 是空表）：
+
+`fund_flows_monthly`（[`app.models.FundFlowMonthly`](../backend/app/models.py)），`IN2201` 一個級別一列，唯一鍵（`period`, `fund_id`）。
+
+| 欄位 | 說明 |
+| --- | --- |
+| `period` | 資料年月 `YYYY-MM`（月底的資料） |
+| `fund_type` | 類型代號（本單只收 `AA1`） |
+| `fund_id`、`fund_base_id` | 基金統編照來源（帶級別尾碼，例如 `…A`）；去掉尾端英文字母的基金層級統編。基金層級的流量＝同一個 `fund_base_id` 各級別（申購−買回）的合計 |
+| `fund_name` | 級別名稱，去掉所有空白，`<br>` 後的配息說明照接（同 `fund_holdings` 的寫法） |
+| `share_class_note` | 「類型」欄（級別說明，例如「其他級別/月配」），2025 年起才有，之前留空 |
+| `currency` | 計價幣別 |
+| `aum_twd`、`aum_orig` | 基金規模（淨資產，元）：台幣、原幣 |
+| `nav_twd`、`nav_orig` | 單位淨值：台幣、原幣 |
+| `units` | 受益權單位數 |
+| `holders_natural`、`holders_legal`、`holders_total` | 自然人、法人、總受益人數 |
+| `subscription_twd`、`subscription_orig`、`redemption_twd`、`redemption_orig` | 本月申購、買回總金額（元）：台幣、原幣 |
+| `available_date`、`available_rule` | 可得日與規則 `next_month_last_session_v1`（同 `fund_holdings`，下一個月最後一個交易日收盤後；判斷不了時留空，下次 `backfill`／`reread` 補） |
+| `first_seen_at` | 這次（或更早一次）`backfill` 看到下拉有這一期的時間（UTC），只是證據，不是上架時間 |
+| `collected_at`、`raw_payload_id`、`source` | 抓到的時間、raw、`sitca_in2201` |
+
+- **值照來源**：來源寫 0 的照存 0（空級別，規模與單位數都是 0；台幣級別的原幣欄來源也寫 0），空白才留空；不補零、不用 `fund_holdings` 的值補。原幣欄 2013-11 以前沒有（13 欄的版面），留空。市場占有率不存（raw 裡有）。
+- 欄依表頭名稱讀，只認 13、17、18 欄三種版面，其他表頭整期不寫。
+
+`fund_events`（[`app.models.FundEvent`](../backend/app/models.py)），`IN2104` 一則事件一列，唯一鍵（`source`, `entry_key`）。
+
+| 欄位 | 說明 |
+| --- | --- |
+| `fund_id`、`fund_base_id` | 基金統編（帶級別尾碼）與去尾碼的基金層級統編 |
+| `company_name`、`fund_name` | 公司名稱、基金目前名稱（查詢當時的名稱，不是事件當時的） |
+| `event_date` | 基準日 |
+| `event` | 事件，照來源去空白：`基金成立`、`基金更名`、`基金改型`、`基金合併`、`基金被併`、`基金分割`、`基金被分`、`基金追加發行`、`基金移轉`、`基金清算`、`級別消滅`（不在這份清單的照存並列在輸出的 `unknown_events`） |
+| `description` | 說明（更名前後的名稱、併入哪一檔寫在這裡） |
+| `entry_key` | 統編、基準日、事件、說明的 SHA-256；同一則在同一個回應出現兩次只存一列（計 `duplicates`） |
+| `collected_at`、`raw_payload_id`、`source` | 抓到的時間、raw、`sitca_in2104` |
+
+**怎麼抓**（[`worker.fund_flows`](../backend/worker/fund_flows.py)，命令見 [CLI](ops/CLI.md#現有-worker-cli) 的 `fund-flows`）：
+
+- **IN2201**：先 GET 一次看下拉；每期頁面的年月和要查的不同時先送一個換年月的 POST（回應不存、不寫），再送 AA1 的查詢，回應先存 raw 再讀。
+- **回應核對（fail-closed）**：回顯的年月、單選 `rbType`、類型與欄位「標準」要是所查的；每列的類型代號是 AA1；每家公司的「小計」列與最後的「總計」列等於上面各列的加總（規模、申購、買回、受益人數到元／人，單位數每列容許 0.01）；統編不重複；AA1 至少 100 個級別。對不上那一期記 `failed`、不寫任何列，raw 照存；下次 `backfill` 重查。
+- **IN2104**：一年一個 POST（所有公司、全部事件，`txtQ_SDate`／`txtQ_EDate` 是那年的 1 月 1 日與 12 月 31 日），核對回顯的起訖日、公司與事件下拉都是所送的；表頭要是那六欄、基準日要在那年之內。一年的列以那次回應為準（新增、更新、刪掉回應裡沒有的）。**一年要在隔年 2 月 1 日（台北）以後抓過才算完成**，之前抓的下次 `backfill` 會再抓：投信在基準日之後才登錄，12 月下旬的事件可能 1 月才出現，只看「年底後抓過」會永遠漏掉它們（PR #1424 review）。查無事件的回應（沒有表、頁面寫「查無」）記 0 則、不算失敗；沒有表也沒有這兩個字的回應仍是失敗。
+- **raw**：`raw_payloads.source=sitca`，`format=sitca_in2201_v1`／`sitca_in2104_v1`：頁面原文 `html`，加上期別或年、送出的欄位（不含 hidden）、抓取時間與 `first_seen_at`。`fund-flows reread` 只讀 raw 寫入（0 個請求）。
+- **請求**：照 `fund_holdings`：同 host 間隔 3.5 秒，台北 21:15～23:30 與偶數整點前後 10 分鐘等待，連續 3 個請求失敗就停。
+- **manifest**：每期、每年各一列 `ingestion_runs`（`run_type=fund_flows`，`request_key` `fund_flows:in2201:AA1:<YYYY-MM>`、`fund_flows:in2104:<YYYY>`），記狀態、raw 與它的 SHA-256、級別數、基金數、規模合計與總計列的規模。
+
+**限制**：
+
+- 只收 AA1，2021-09 起；其他類型、更早的期別沒收（網站不刪舊期，要用時再補）。
+- 申購、買回是當月合計，沒有日期；配息不在這兩頁（`IN2213`，沒查）。
+- 可得日是保守規則，不是實際上架日：頁面只寫「每月第10個營業日」更新。
+- 和 `fund_holdings` 的接法（統編去尾碼＋名稱三步比對）不存成欄，由研究工具做。
+
 ### 評估過暫不收的來源
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 實測過、決定暫不收的來源（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)、[決定](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7453054574)第 1、3、4 項）。要用時另開單，不用重查來源。
 
 | 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
 | --- | --- | --- | --- | --- |
-| ETF 規模與申贖（月） | SITCA「基金資料彙總表-明細（月）」`POST https://www.sitca.org.tw/ROC/Industry/IN2201.aspx?pid=IN2221_01`（`ddlQ_YM`＝`YYYYMM`、`rdo1`＝`rbType`、`ddlQ_CLASS`＝`0` 全部類型） | 下拉 2000-07 起；ETF 最早一筆 2003-07（0050）。含已清算的 ETF | 2003-06～最新約 563 個請求、約 1 小時；HTML 約 1 GB | 多半只能擇時（[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的指數條件結論是不做）；逐檔股票的需求要成分權重，沒有歷史。同一頁的 AA1 已評估要收（[基金規模與申購買回](#基金規模與申購買回評估)，#1387），ETF 仍不收；使用條件同那一節 |
+| ETF 規模與申贖（月） | SITCA「基金資料彙總表-明細（月）」`POST https://www.sitca.org.tw/ROC/Industry/IN2201.aspx?pid=IN2221_01`（`ddlQ_YM`＝`YYYYMM`、`rdo1`＝`rbType`、`ddlQ_CLASS`＝`0` 全部類型） | 下拉 2000-07 起；ETF 最早一筆 2003-07（0050）。含已清算的 ETF | 2003-06～最新約 563 個請求、約 1 小時；HTML 約 1 GB | 多半只能擇時（[#567](https://github.com/YiCheng0608/stock-lab/issues/567) 的指數條件結論是不做）；逐檔股票的需求要成分權重，沒有歷史。同一頁的 AA1 已收（[基金規模與申購買回](#基金規模與申購買回)，#1387、#1422），ETF 仍不收；使用條件同那一節 |
 | ETF 已發行單位數與每日差異（日） | TWSE `GET https://mis.twse.com.tw/stock/data/all_etf.txt` | **只有當天**，沒有日期參數、沒有歷史；要有就得每天存 | 每天 1 個請求（上市櫃 372 檔，D 日 17:10 前更新完） | 要動正式 daily，現在也沒有用到它的假設；月資料（上一列）可回到 2003-07 |
 | 上市股的歷史產業分類 | TWSE 公告查詢 `GET https://www.twse.com.tw/rwd/zh/announcement/announcement?startDate=&endDate=&keyword=產業類別&response=json`、明細 `announcement_detail?id=`、附件 PDF（列原產業別） | 查詢下限 2016 年；年度調整公告 2017-05 起（約 97 家次） | 約 24 個請求 | 2016 年以前查無，家次少；上市股仍用[官方產業的逐月成員表](ops/RESEARCH_DB.md#官方產業的逐月成員表)的回溯分類 |
 | 2024-10 以後的產業分類 | 同[官方產業的逐月成員表](ops/RESEARCH_DB.md#官方產業的逐月成員表)（`MI_INDEX?type=`、TPEx 舊版分產業行情） | 現在（2026-11-27 的 `type=01` 仍有列） | 2024-10～2026-11 約 1,700 個請求、約 75 分鐘 | 等下一個要用產業分類的研究單一起做 |
