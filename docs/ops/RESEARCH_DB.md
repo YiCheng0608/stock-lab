@@ -2116,6 +2116,21 @@ docker run -d --name research-1422-events "${R[@]}" "$IMG" \
 # 第二個等第一個結束再起（同一個 volume 的維護模式，同時起會 exit 75）
 ```
 
+**研究 DB 的實跑**（2026-12-09，image `t1422-backend:1f13cda6`，[#1422 結案 7557439472](https://github.com/YiCheng0608/stock-lab/issues/1422#issuecomment-7557439472)；證據在 `<資料目錄>/evidence/1422/`，有 `SHA256SUMS`）：
+
+| 步驟 | 時間（台北） | 結果 |
+| --- | --- | --- |
+| `init-db` 0066→0067 | 19:34:48～21:33:14 | exit 0，約 1 小時 58 分（只建兩張空表，時間花在讀 27 GB 的 DB） |
+| `flows` 一期（2021-09） | 23:36:46～23:37:00 | `success`，3 個請求，14.1 秒，172 個級別、134 支基金 |
+| `flows` 全段（`--to 2026-11`） | 23:37:59～23:45:24 | exit 0，`success`；網站下拉只到 2026-10，實收 61 期（2021-09 已完成，`done_before` 1）；123 個請求（61 個換年月），441.7 秒，`waited_seconds` 0，`failed` 0 |
+| `events`（`--from 2021-01 --to 2026-12`） | 23:45:24～23:45:51 | exit 0，`success`；7 個請求，23.6 秒，6 年 6,204 筆（2022 年有 2 筆完全相同，`duplicates` 2，只存一筆） |
+
+- **覆蓋**：`fund_flows_monthly` 12,260 列，2021-09～2026-10 共 62 期、140 支基金（`fund_base_id`）、302 個級別代號；每期 172～257 個級別、134～138 支基金。62 期 × 7 欄（規模、單位數、三種受益人數、申購、買回）的「各列加總 − 總計列」都是 0。`ingestion_runs` 62＋6 筆全部 `success`，`raw_payloads` 68 份和 manifest 逐份相符。
+- **版面**：2021-09～2022-07 是 17 欄，2022-08 起 18 欄（[DATA_SOURCES](../DATA_SOURCES.md#基金規模與申購買回)）。
+- **事件**：各年 827／1,370／592／745／1,313／1,357 筆。2026 年要 2027-02-01 以後重抓才完整（`fund-flows backfill --feed events --from 2026-01 --to 2026-12`，程式會照「隔年 2 月 1 日」的規則重抓）。來源寫的 `基金級別消滅`（21 筆）不在程式的事件清單裡，列在 `unknown_events`、照存。
+- **和 `fund_holdings` 對照**（AC-3）：2021-10～2026-10 的 61 期，每期 AA1 的基金數相同，照 DATA_SOURCES 的三步名稱比對全部一對一（2021-09 `fund_holdings` 沒有 AA1）。基金層級「申購−買回」對「單位數變化 × 兩期淨值平均」：台幣級別、規模 1 億元以上的 9,497 組，差占規模 p50 0.031%、p95 0.387%，98.94% 在 1% 內。
+- **基金消失**：最後一期前就不在 `IN2201` 的 AA1 基金 2 支，都用統編對到 `IN2104` 的結束事件（清算 1、被併 1）。
+
 **核對用的 SQL**（DB 以唯讀開）：
 
 ```sql
@@ -2133,7 +2148,7 @@ where run_type = 'fund_flows' and status <> 'success';
 select strftime('%Y', event_date) y, event, count(*) from fund_events group by 1, 2 order by 1, 2;
 -- AA1 基金在範圍內的清算、合併、被併（用統編去尾碼對）
 select e.event, count(distinct e.fund_base_id) from fund_events e
-where e.event in ('基金清算', '基金合併', '基金被併', '級別消滅')
+where e.event in ('基金清算', '基金合併', '基金被併', '基金級別消滅')
   and e.fund_base_id in (select fund_base_id from fund_flows_monthly)
 group by 1;
 ```
