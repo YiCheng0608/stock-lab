@@ -1360,7 +1360,7 @@ def main() -> None:
     fund_flows_backfill_parser = fund_flows_subparsers.add_parser(
         "backfill",
         help="從網路抓：IN2201 --from～--to 之間網站下拉有的期（換年月一個、AA1 一個請求，舊的先抓），"
-        "IN2104 這段期間涵蓋的年（一年一個請求）；已成功的期不再抓，年在年底後抓過才不再抓；"
+        "IN2104 這段期間涵蓋的年（一年一個請求）；已成功的期不再抓，年在隔年 2 月 1 日（台北）以後抓過才不再抓；"
         "每 host 間隔 3.5 秒、台北 daily 時段與偶數整點前後 10 分鐘等待、連續 3 個請求失敗就停；只在研究 DB 跑",
     )
     fund_flows_backfill_parser.add_argument(

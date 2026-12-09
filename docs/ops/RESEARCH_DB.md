@@ -2097,7 +2097,7 @@ where run_type = 'fund_holdings' and request_key like 'fund_holdings:%:%:%'
 
 **命令**：[`worker.fund_flows`](../../backend/worker/fund_flows.py)（[CLI](CLI.md#現有-worker-cli)）。三個都只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求）。
 
-- `fund-flows backfill --from YYYY-MM --to YYYY-MM [--feed flows|events]`：`flows` 抓範圍內網站下拉有的期（舊的先；每期換年月 1 個＋AA1 1 個請求，頁面已在那個年月時免換），`events` 抓範圍涵蓋的年（一年 1 個請求）；`--feed` 可重複，未指定兩個都抓。已 `success` 的期不再抓、`failed` 的下次重抓；年要在年底之後抓過才不再抓（當年每次都重抓）。持有研究 volume 的維護模式。
+- `fund-flows backfill --from YYYY-MM --to YYYY-MM [--feed flows|events]`：`flows` 抓範圍內網站下拉有的期（舊的先；每期換年月 1 個＋AA1 1 個請求，頁面已在那個年月時免換），`events` 抓範圍涵蓋的年（一年 1 個請求）；`--feed` 可重複，未指定兩個都抓。已 `success` 的期不再抓、`failed` 的下次重抓；年要在隔年 2 月 1 日（台北）以後抓過才不再抓（之前每次都重抓，晚登錄的事件才不會漏，[DATA_SOURCES](../DATA_SOURCES.md#基金規模與申購買回)）。持有研究 volume 的維護模式。
 - `fund-flows reread [--fallback-raw-dir DIR] [--from YYYY-MM] [--to YYYY-MM]`：**0 個請求**，讀本 volume 與 `DIR` 的 `raw/sitca`（只認 `sitca_in2201_v1`、`sitca_in2104_v1`，`fund_holdings` 的檔計在 `other_files`），每期、每年取核對得過的最新一份寫入；那一份只在 `DIR` 時先複製進本 volume。`--from`／`--to` 限期別，年取前四碼。持有維護模式。
 - `fund-flows coverage`：只讀，印每期的級別數、基金數（`fund_base_id`）、規模合計與事件類別計數。
 - **manifest**：每期一列 `ingestion_runs`（`run_type=fund_flows`、`request_key=fund_flows:in2201:AA1:<YYYY-MM>`），每年一列（`fund_flows:in2104:<YYYY>`）；`metadata_json` 記 raw id 與 `raw_sha256`、`first_seen_at`（期）、`fetched_at`（年），以及級別數、基金數、各列規模合計 `aum_twd_rows`、總計列的規模 `aum_twd_total_row`、空級別數（期）或事件類別計數（年）。一期、一年一個 commit，中斷後重跑就是續跑。

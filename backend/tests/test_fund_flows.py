@@ -289,8 +289,10 @@ class FakeSite:
         events: dict[int, list[tuple[str, ...]]] | None = None,
         echo_type: bool = True,
         fail: set[str] = frozenset(),
+        types: tuple[str, ...] = ("AA1", "AA2"),
         **page_options,
     ) -> None:
+        self.types = list(types)
         self.tables = periods
         self.layout = layout
         self.events = events or {}
@@ -315,7 +317,7 @@ class FakeSite:
                 period=periods[-1],
                 radio="rbComid",
                 fund_type="0",
-                types=["AA1", "AA2"],
+                types=self.types,
                 companies=None,
             )
         state = fields["__VIEWSTATE"].split("|")[1]
@@ -341,7 +343,7 @@ class FakeSite:
                 period=period,
                 radio="rbComid",
                 fund_type="0",
-                types=["AA1", "AA2"],
+                types=self.types,
                 companies=mixed,
                 layout=self.layout,
             )
@@ -350,7 +352,7 @@ class FakeSite:
             period=period,
             radio="rbType",
             fund_type=fields[f"{F}ddlQ_CLASS"],
-            types=["AA1", "AA2"],
+            types=self.types,
             companies=self.tables[period],
             layout=self.layout,
             **self.page_options,
@@ -362,7 +364,11 @@ class FakeSite:
             return 200, event_page(None, "", "")
         first, last = fields[f"{F}txtQ_SDate"], fields[f"{F}txtQ_EDate"]
         self.calls.append(("POST", "IN2104", first))
-        return 200, event_page(self.events.get(int(first[:4]), []), first, last)
+        year = int(first[:4])
+        if year not in self.events:
+            # A query that finds nothing: no table, a message.
+            return 200, event_page(None, first, last, message="查無資料")
+        return 200, event_page(self.events[year], first, last)
 
     def posts(self, page="IN2201"):
         return [call for call in self.calls if call[0] == "POST" and call[1] == page]
@@ -378,6 +384,7 @@ def event_page(
     *,
     type_selected: str = "",
     header: list[str] | None = None,
+    message: str = "",
 ) -> str:
     types = ["", "1", "2", "5", "10"]
     form = (
@@ -398,7 +405,7 @@ def event_page(
         f'<input name="{F}txtQ_Keyword" type="text" id="k" />'
     )
     if events is None:
-        return f"<html><body><form>{form}</form></body></html>"
+        return f"<html><body><form>{form}</form><span>{message}</span></body></html>"
     head = header or ["基金統編", "公司名稱", "基金目前名稱", "基準日", "事件", "說明"]
     rows = ['<tr class="DTHeader">' + "".join(f"<td>{h}</td>" for h in head) + "</tr>"]
     for fund_id, company, name, day, event, text in events:
@@ -643,9 +650,9 @@ def test_a_blank_cell_is_none_not_zero():
 
 
 def test_fund_base_id_drops_only_the_trailing_letters():
-    assert ff.base_id("01050148A") == "01050148"
-    assert ff.base_id("93162079TR") == "93162079"
-    assert ff.base_id("00965469") == "00965469"
+    assert ff.base_id("22222222A") == "22222222"
+    assert ff.base_id("44444444TR") == "44444444"
+    assert ff.base_id("55555555") == "55555555"
 
 
 @pytest.mark.parametrize(
@@ -914,6 +921,61 @@ def test_a_changed_answer_replaces_the_period_and_keeps_first_seen(factory):
 
 
 # --- IN2104 backfill ------------------------------------------------------------------
+
+
+def test_a_year_is_complete_only_when_asked_after_the_first_of_february(factory):
+    site = two_periods()
+
+    def ask(moment):
+        before = len(site.posts("IN2104"))
+        result = run_backfill(
+            db, site, "2026-01", "2026-12", clock=Clock(moment), feeds=["events"]
+        )
+        return len(site.posts("IN2104")) - before, result
+
+    with factory() as db:
+        # 2027-01-03 Taipei: after the year's end, before 2027-02-01.
+        assert ask(datetime(2027, 1, 3, 4, 30))[0] == 1
+        assert ask(datetime(2027, 1, 31, 4, 30))[0] == 1  # still asked again
+        assert ask(datetime(2027, 2, 1, 4, 30))[0] == 1  # 2027-02-01 12:30 Taipei
+        posts, result = ask(datetime(2027, 2, 2, 4, 30))
+        assert (posts, result["years_done_before"]) == (0, 1)
+
+
+def test_a_year_with_no_event_is_zero_events_not_a_failure(factory):
+    site = two_periods()
+    with factory() as db:
+        result = run_backfill(db, site, "2027-01", "2027-01", feeds=["events"])
+        assert result["status"] == "success", result
+        assert result["by_year"][0]["events"] == 0
+    # A page with neither a table nor that message still fails.
+    with pytest.raises(ff.FundFlowsError, match="no IN2104 table"):
+        ff.parse_events(
+            event_page(None, "20270101", "20271231"),
+            date(2027, 1, 1),
+            date(2027, 12, 31),
+        )
+
+
+def test_a_period_whose_dropdown_lacks_aa1_is_not_offered(factory):
+    site = two_periods(types=("AA2",))
+    with factory() as db:
+        result = run_backfill(db, site, "2026-10", "2026-10", feeds=["flows"])
+        assert result["status"] == "success", result
+        assert (result["not_offered"], result["requests"]) == (1, 1)  # the GET only
+        assert site.posts() == [] and flows(db) == []
+        assert run_of(db, "fund_flows:in2201:AA1:2026-10").status == "not_offered"
+        again = run_backfill(db, site, "2026-10", "2026-10", feeds=["flows"])
+        assert again["done_before"] == 1
+
+
+def test_a_blank_total_cell_over_rows_that_do_not_add_to_zero_fails():
+    page = answer().replace(
+        "<td class='DTtotal' align=right>6,000,000</td>",
+        "<td class='DTtotal' align=right></td>",
+    )
+    with pytest.raises(ff.FundFlowsError, match="總計 aum_twd is blank"):
+        ff.check_flow_answer(page, "2026-10", "AA1")
 
 
 def test_events_are_asked_a_year_a_post_and_a_year_not_over_again(factory):

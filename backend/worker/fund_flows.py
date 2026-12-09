@@ -95,6 +95,12 @@ FLOW_TYPE = "AA1"
 MIN_CLASSES = {"AA1": 100}
 STANDARD_COLUMNS = "1"  # ddlQ_COLUMN 標準 (not 定時定額)
 FEEDS = ("flows", "events")
+# An IN2104 year is complete once asked on or after this day of the next year
+# (Taipei): companies register an event some days after its 基準日, so one dated
+# late in December may first show in January (review of PR #1424).
+EVENTS_FINAL_MONTH_DAY = (2, 1)
+# What the page says when a query finds no event (no table then).
+NO_EVENTS = "查無"
 FIRST_EVENT_YEAR = 2000
 
 
@@ -533,6 +539,8 @@ def parse_events(page: str, first: date, last: date) -> list[Event]:
     check_event_echo(page, first, last)
     start = page.find(">基金統編<")
     if start < 0:
+        if NO_EVENTS in _plain(page):
+            return []  # the query found no event (the form echoed above)
         raise FundFlowsError("the answer has no IN2104 table")
     begin = page.rfind("<table", 0, start)
     end = page.find("</table>", start)
@@ -955,7 +963,8 @@ def fetch_flow_period(
 
 
 def _event_done(run: IngestionRun | None, year: int) -> bool:
-    """Asked after the year ended: no later event of it to come."""
+    """Asked on or after ``EVENTS_FINAL_MONTH_DAY`` of the next year: no later
+    event of it to come."""
 
     if run is None or run.status != "success":
         return False
@@ -965,7 +974,8 @@ def _event_done(run: IngestionRun | None, year: int) -> bool:
     moment = datetime.fromisoformat(asked)
     if moment.tzinfo is None:  # the raw's times are UTC
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(TAIPEI).date() > date(year, 12, 31)
+    final = date(year + 1, *EVENTS_FINAL_MONTH_DAY)
+    return moment.astimezone(TAIPEI).date() >= final
 
 
 def fetch_event_year(state: State, year: int, hidden: dict[str, str]) -> dict[str, Any]:
