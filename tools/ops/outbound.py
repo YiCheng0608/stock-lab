@@ -106,7 +106,9 @@ def run(check, text: str) -> list:
     try:
         found = check.hits(text)
     except CHECK_ERRORS as e:
-        raise CheckError(f"出站內容檢查 {check.__name__} 執行失敗：{_reason(e)}") from None
+        raise CheckError(
+            f"出站內容檢查 {check.__name__} 執行失敗：{_reason(e)}"
+        ) from None
     good = isinstance(found, list) and all(
         isinstance(hit, tuple)
         and len(hit) == 2

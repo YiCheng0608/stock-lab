@@ -71,7 +71,10 @@ def bad(tmp_path, monkeypatch):
     ("source", "reason"),
     [
         (None, "不存在"),
-        ("raise RuntimeError('boom at import')\n", "載入失敗：RuntimeError: boom at import"),
+        (
+            "raise RuntimeError('boom at import')\n",
+            "載入失敗：RuntimeError: boom at import",
+        ),
         ("import sys\nsys.exit(3)\n", "載入失敗：SystemExit: 3"),
         ('NAME = "x"\ndef hits(text):\n    return []\n', "缺少 REFUSAL["),
         (GOOD + "def hits(text):\n    raise ValueError('boom in hits')\n", "執行失敗"),
@@ -79,9 +82,20 @@ def bad(tmp_path, monkeypatch):
         (GOOD + "def hits(text):\n    return [(0, 'kind')]\n", "回傳格式不對"),
         (GOOD + "def hits(text):\n    return None\n", "回傳格式不對"),
     ],
-    ids=["missing", "import-error", "exit", "lacks-part", "raises", "strings", "line-0", "none"],
+    ids=[
+        "missing",
+        "import-error",
+        "exit",
+        "lacks-part",
+        "raises",
+        "strings",
+        "line-0",
+        "none",
+    ],
 )
-def test_a_check_that_cannot_run_fails_rule_g_and_the_cli(bad, tmp_path, source, reason, capsys):
+def test_a_check_that_cannot_run_fails_rule_g_and_the_cli(
+    bad, tmp_path, source, reason, capsys
+):
     name = bad(source)
     errors = rule_g(MASKED)
     assert len(errors) == 1 and "cannot run" in errors[0], errors
