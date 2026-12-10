@@ -103,6 +103,8 @@ REVISIONS = (
     "0072_io_tables",
     # 0073 (#1456): quarterly_statements contract liabilities and advance receipts.
     "0073_quarterly_statement_contract_liabilities",
+    # 0074 (#1466): xbrl_investees, xbrl_mainland_investees, xbrl_text_blocks.
+    "0074_xbrl_notes",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

@@ -2408,6 +2408,156 @@ class QuarterlyStatement(Base):
     data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
+class _XbrlNoteRow:
+    """The columns every row of the three XBRL note tables has (Issue #1466).
+
+    One company's quarter, read from the MOPS quarterly archive
+    (``source=mops_tifrs_zip``, ``raw_payload_id`` the zip) by ``worker.xbrl_notes``;
+    ``report_kind`` (``cr``, ``ir``, ``er``) and ``industry_code`` (``ci``, ``bd``,
+    ``basi``, ``fh``, ``ins``, ``mim``) name the member read.  ``announcement_date``
+    is the first session after the day the quarter's Chinese statements were
+    uploaded (``announcement_basis`` ``filing_upload``, ``financial_report_filings``)
+    or after the statutory deadline (``statutory_deadline``).  Only the research
+    database is written; the production one has the empty tables.
+    """
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    period_end: Mapped[date] = mapped_column(Date, index=True)
+    fiscal_period: Mapped[str] = mapped_column(String(10))
+    announcement_date: Mapped[date] = mapped_column(Date)
+    announcement_basis: Mapped[str] = mapped_column(String(20))
+    report_kind: Mapped[str] = mapped_column(String(4))
+    industry_code: Mapped[str] = mapped_column(String(8))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
+    data_as_of: Mapped[date] = mapped_column(Date)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class XbrlInvestee(_XbrlNoteRow, Base):
+    """One investee of a company's investee table (Issue #1466).
+
+    ``table_kind`` ``general`` is ``NamesLocationsAndRelatedInformationOfInvestees…``
+    (every format), ``bank`` the banks' and holdings' ``InformationOnInvesteeCompanies``
+    (no original investment, shares nor investee income); ``row_order`` its place in
+    the instance, from 1.  ``location_code`` and ``location_name`` are as filed;
+    ``location_tax_haven`` comes from ``worker/xbrl_location_codes.json``, NULL for a
+    code the file lacks.  Amounts thousand NTD; ``ownership`` the filed ratio (1.0
+    is 100%); ``shares`` as filed.  A cell not filed is NULL, never 0.
+    """
+
+    __tablename__ = "xbrl_investees"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "period_end",
+            "fiscal_period",
+            "table_kind",
+            "row_order",
+            name="uq_xbrl_investees",
+        ),
+    )
+
+    table_kind: Mapped[str] = mapped_column(String(10))
+    row_order: Mapped[int] = mapped_column(Integer)
+    investor_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    investee_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    location_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    location_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    location_tax_haven: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    main_business: Mapped[str | None] = mapped_column(Text, nullable=True)
+    original_investment_end: Mapped[float | None] = mapped_column(Float, nullable=True)
+    original_investment_begin: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    shares: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ownership: Mapped[float | None] = mapped_column(Float, nullable=True)
+    book_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investee_net_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investment_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class XbrlMainlandInvestee(_XbrlNoteRow, Base):
+    """A row of a company's mainland China investment notes (Issue #1466).
+
+    ``row_kind`` (decision 7596071899): ``investee`` one mainland investee of
+    ``InformationOfInvestmentInMainlandChina`` (name, business, paid-in capital,
+    method, the accumulated outflow at the start and end, the period's outflow and
+    inflow, the investee's income, ownership, recognised income, book value and the
+    repatriated earnings); ``limit`` one Taiwan investor company of
+    ``LimitOnInvestmentInMainlandChina`` (``name``, and the ``limit_*`` amounts);
+    ``guarantee`` one endorsement or guarantee to a company in mainland China
+    (``investor_name`` the guarantor, ``name`` the guaranteed company,
+    ``guarantee_*``).  A column another kind fills is NULL.  ``row_order`` counts
+    within the kind, from 1.  Amounts thousand NTD, ``ownership`` the filed ratio.
+    """
+
+    __tablename__ = "xbrl_mainland_investees"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "period_end",
+            "fiscal_period",
+            "row_kind",
+            "row_order",
+            name="uq_xbrl_mainland_investees",
+        ),
+    )
+
+    row_kind: Mapped[str] = mapped_column(String(10))
+    row_order: Mapped[int] = mapped_column(Integer)
+    investor_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    main_business: Mapped[str | None] = mapped_column(Text, nullable=True)
+    paid_in_capital: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investment_method: Mapped[str | None] = mapped_column(Text, nullable=True)
+    outflow_begin: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outflow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    inflow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    outflow_end: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investee_net_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ownership: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investment_income: Mapped[float | None] = mapped_column(Float, nullable=True)
+    book_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    repatriated_end: Mapped[float | None] = mapped_column(Float, nullable=True)
+    limit_accumulated: Mapped[float | None] = mapped_column(Float, nullable=True)
+    limit_authorized: Mapped[float | None] = mapped_column(Float, nullable=True)
+    limit_upper: Mapped[float | None] = mapped_column(Float, nullable=True)
+    guarantee_balance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    guarantee_used: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+
+class XbrlTextBlock(_XbrlNoteRow, Base):
+    """The fingerprint of one text block of a company's quarter (Issue #1466).
+
+    Every company read has one row for each of ``worker.xbrl_notes.TEXT_ELEMENTS``:
+    ``present`` false when the block is not there (or blank); no row at all when the
+    company was not read.  ``sha256`` is of the block's pieces, each with whitespace
+    runs as one space, joined by a newline; ``chars`` their characters; ``pieces``
+    how many facts were joined.  The text itself stays in the archive.
+    """
+
+    __tablename__ = "xbrl_text_blocks"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "period_end",
+            "fiscal_period",
+            "element",
+            name="uq_xbrl_text_blocks",
+        ),
+    )
+
+    element: Mapped[str] = mapped_column(String(120))
+    present: Mapped[bool] = mapped_column(Boolean)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    chars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pieces: Mapped[int] = mapped_column(Integer)
+
+
 class FinancialReportFiling(Base):
     """One file of a quarterly report on the TWSE e-book page (Issue #1100).
 
