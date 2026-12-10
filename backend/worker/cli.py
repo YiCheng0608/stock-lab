@@ -77,6 +77,7 @@ from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
+from .block_trades import run_block_trades_backfill
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
 from .margin_ratio import run_margin_ratio_backfill
 from .securities_lending_trades import (
@@ -282,6 +283,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     }:
         # Writes the research DB (#1422); refused elsewhere before the hold.
         return f"fund-flows {args.fund_flows_command}"
+    if args.command == "block-trades" and args.block_trades_command == "backfill":
+        # Writes the research DB (#1436); refused elsewhere before the hold.
+        return "block-trades backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1173,6 +1177,35 @@ def main() -> None:
         help="送出這麼多個請求後停（下次跑接著做；1 以上）；每個月開始前才檢查，"
         "分送的月份最多多送 3 個",
     )
+    block_parser = subparsers.add_parser(
+        "block-trades",
+        help="研究 DB 的上市鉅額交易（#1436）：TWSE BFIAUU 單一證券",
+    )
+    block_subparsers = block_parser.add_subparsers(
+        dest="block_trades_command", required=True
+    )
+    block_backfill_parser = block_subparsers.add_parser(
+        "backfill",
+        help="一個上市交易日一個請求（研究 DB 有上市日 K 的日子，2005-04-04 起），寫 "
+        "block_trades（每 host 間隔 3.5 秒、台北 21:15～23:30 與偶數整點前後 10 分鐘"
+        "等待）；0 列的日子記成功、已成功的日子不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    block_backfill_parser.add_argument(
+        "--start", help="YYYY-MM-DD；未指定為 2005-04-04（更早的日子不問）"
+    )
+    block_backfill_parser.add_argument(
+        "--end", help="YYYY-MM-DD；未指定為研究 DB 最後一根上市日 K（不晚於台北昨天）"
+    )
+    block_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已成功的日子改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    block_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1779,8 +1812,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``events reread`` (#1277), ``reduction-terms backfill`` (#1322),
     ``management-changes backfill`` (#1324), ``securities-lending
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
-    ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374)
-    and ``fund-flows`` (#1422).
+    ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
+    ``fund-flows`` (#1422) and ``block-trades backfill`` (#1436).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1810,6 +1843,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "taifex-daily",
         "margin-ratio",
         "fund-flows",
+        "block-trades",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1842,6 +1876,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("reduction-terms", "reduction_terms_command"),
         ("taifex-daily", "taifex_daily_command"),
         ("margin-ratio", "margin_ratio_command"),
+        ("block-trades", "block_trades_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
@@ -2134,6 +2169,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "block-trades" and args.block_trades_command == "backfill":
+        result = run_block_trades_backfill(
+            args.start,
+            args.end,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif (
         args.command == "taifex-daily" and args.taifex_daily_command == "large-traders"
     ):
@@ -2367,6 +2410,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "success",
         "dry_run",
     }:
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "block-trades" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
