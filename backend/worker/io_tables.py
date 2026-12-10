@@ -26,10 +26,15 @@ files never in the repo.  The site's 政府網站資料開放宣告 puts its dat
    (``total_mismatches``), a difference the source's rounding can make or not;
    nothing is corrected.
 
-Dates (决定第 6 項): ``conservative`` is 12-31 of the year + 2.  A file whose
-``Last-Modified`` is on or before that day is taken as published that day
-(``available_basis`` ``file_date``); a later one (a file put up again) or none
-leaves ``conservative``.  ``available_date`` is the first TWSE session after
+Dates (决定第 6 項; ``published``): a basic table's ``data_as_of`` is its
+report cover month's end (``report_cover``).  An annual table's
+``conservative`` is 12-31 of the year + 2; a file whose ``Last-Modified`` is on
+or before that day is taken as published that day (``file_date``); a later one
+(maybe a file put up again, never told apart from a first one) or none leaves
+``conservative``.  Neither is before the cover month end of the basic table it
+is built on (``base_report_cover``, review 7584290866 of PR #1455).  A new file
+of a written table is not dated before the day it came (``revised``).
+``available_date`` is the first TWSE session after
 ``data_as_of`` in the research DB (``market_bars``), else of the stored
 calendar; NULL while neither knows it (``pending_available``), filled by a
 later run with no request.
@@ -41,7 +46,8 @@ sha256 is the written one's is not written again.  ``reapply`` rereads every
 written table's raw with no request.  The raw of each file is a JSON wrapper of
 its bytes with their sha256 and ``Last-Modified`` (``tip_notices.wrap_body``).
 
-Requests: at least ``REQUEST_INTERVAL_SECONDS`` apart, one try each, none in the
+Requests: only https links of ``ALLOWED_HOSTS`` and never a robots.txt-disallowed
+one (``refused_url``: ``Create=1``); at least ``REQUEST_INTERVAL_SECONDS`` apart, one try each, none in the
 quiet times (``governance_evaluations.Pacer``); ``ABORT_AFTER_FAILURES`` failed
 requests in a row stop the run.  Only on the research database
 (``quarterly_xbrl.research_refusal``), holding maintenance mode (``worker.cli``).
@@ -52,6 +58,7 @@ from __future__ import annotations
 import hashlib
 import html
 import io
+import math
 import re
 import time
 import zipfile
@@ -61,6 +68,7 @@ from datetime import date, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree
 
 from sqlalchemy import inspect, select
@@ -192,9 +200,13 @@ BASIC_FILES: tuple[tuple[int, str, str, str], ...] = (
 )
 # The 編製報告's cover (year, month) of each basic year: a basic table is taken as
 # published at the end of that month, used from the next month's first session.
-# Read on the reports' covers 2026-12-10 (「中華民國 104／109／114 年 1 月編印」;
-# 100年編製報告.pdf, 105年產業關聯統計編製報告(完稿).pdf, 110年產業關聯統計編製報.pdf).
+# Read on the reports' covers 2026-12-10 (「中華民國 99／104／109／114 年 1 月編印」;
+# 95年產業關聯表編製報告電子書.pdf, 100年編製報告.pdf,
+# 105年產業關聯統計編製報告(完稿).pdf, 110年產業關聯統計編製報.pdf).  The 95 basic
+# tables are not collected (the 52-sector annual tables 2006-2010 are built on
+# them): its cover only bounds those tables' dates.
 BASIC_COVERS: dict[int, tuple[int, int]] = {
+    2006: (2010, 1),
     2011: (2015, 1),
     2016: (2020, 1),
     2021: (2025, 1),
@@ -204,6 +216,15 @@ BASIC_UNIT = "新台幣百萬元"
 REPORT_COVER = "report_cover"
 CONSERVATIVE = "conservative"
 FILE_DATE = "file_date"
+# An annual table cannot be out before the basic table it is built on: its date
+# is pulled up to that report's cover month end.
+BASE_REPORT_COVER = "base_report_cover"
+# A new file of a written table: its values are not older than the day it came.
+REVISED = "revised"
+# Where the tables may be asked; a robots.txt-disallowed page never is
+# (decision 7583091510 of #1453).
+ALLOWED_HOSTS = frozenset({"ws.dgbas.gov.tw", "www.stat.gov.tw"})
+DISALLOWED = ("create=1", "state=1327fd6ad8dcda52")
 ODS_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
 # content.xml of a table is under 1 MB; far more is not a table of this source.
 MAX_CONTENT_BYTES = 64 * 1024 * 1024
@@ -246,6 +267,17 @@ _BASE = re.compile(r"以\s*(\d{2,3})\s*年基本表為編製基礎")
 _ROC_YEAR = re.compile(r"(\d{2,3})\s*年")
 
 
+def refused_url(url: str) -> str | None:
+    """Why the run must not ask ``url``; None when it may."""
+
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname not in ALLOWED_HOSTS:
+        return f"{url}: not an https link of {sorted(ALLOWED_HOSTS)}"
+    if any(word in url.lower() for word in DISALLOWED):
+        return f"{url}: disallowed by robots.txt"
+    return None
+
+
 def _text(fragment: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(_TAG.sub("", fragment))).strip()
 
@@ -259,7 +291,7 @@ def parse_annual_page(page: str) -> AnnualPage:
     for item in _ITEM.finditer(page):
         body = item.group(1)
         anchors = [
-            (html.unescape(href).strip(), _text(label))
+            (urljoin(ANNUAL_PAGE, html.unescape(href).strip()), _text(label))
             for href, label in _ANCHOR.findall(body)
         ]
         text = _text(body)
@@ -283,6 +315,10 @@ def parse_annual_page(page: str) -> AnnualPage:
             kind = next((k for word, k in TABLE_KINDS if word in label), None)
             if kind is None:
                 found.unknown.append(f"{year}: {label or href}")
+                continue
+            why = refused_url(href)
+            if why is not None:
+                found.unknown.append(f"{year}: {why}")
                 continue
             if (year, kind) in found.tables:
                 raise IoTableError(f"the annual page links {year} {kind} twice")
@@ -316,8 +352,20 @@ def _cell(element: ElementTree.Element) -> Cell:
     value = element.get(_O + "value")
     kind = element.get(_O + "value-type")
     if kind in {"float", "percentage", "currency"} and value is not None:
-        return Cell(text, float(value))
+        return Cell(text, finite(value))
     return Cell(text, None)
+
+
+def finite(text: str) -> float:
+    """A cell's number; IoTableError when it is not a finite one."""
+
+    try:
+        number = float(text)
+    except ValueError as exc:
+        raise IoTableError(f"the value {text[:40]!r} is not a number") from exc
+    if not math.isfinite(number):
+        raise IoTableError(f"the value {text[:40]!r} is not finite")
+    return number
 
 
 def read_ods(data: bytes) -> list[tuple[str, list[list[Cell]]]]:
@@ -483,8 +531,14 @@ def parse_xml(data: bytes) -> ParsedTable:
             raise IoTableError(f"the cell {row} {column} twice")
         text = (item.findtext("ItemValue") or "").strip()
         try:
-            parsed.cells[(row, column)] = float(text.replace(",", ""))
+            number = float(text.replace(",", ""))
         except ValueError:
+            number = None
+        if number is not None:
+            if not math.isfinite(number):
+                raise IoTableError(f"the cell {row} {column} is {text[:40]!r}")
+            parsed.cells[(row, column)] = number
+        else:
             if text:
                 parsed.text_cells.append(
                     {"row": row, "column": column, "text": text[:40]}
@@ -652,19 +706,36 @@ def cover_end(year: int) -> date:
 
 
 def published(
-    year: int, last_modified: str | None, edition: str = ANNUAL
+    year: int,
+    last_modified: str | None,
+    edition: str = ANNUAL,
+    base_year: int | None = None,
+    revised_on: date | None = None,
 ) -> tuple[date, str, date | None]:
-    """(data_as_of, available_basis, the file's date) of a table: a basic one at
-    its report cover month's end; an annual one by its file date or the rule."""
+    """(data_as_of, available_basis, the file's date) of a table.
+
+    A basic one: its report cover month's end.  An annual one: its file date when
+    not after year + 2's 12-31 (a later one may be the file put up again), else
+    that 12-31; never before its base basic table's cover month end.  A file that
+    replaced a written one (``revised_on``): never before the day it came."""
 
     found = file_date(last_modified)
     if edition == BASIC:
-        return cover_end(year), REPORT_COVER, found
-    rule = conservative_date(year)
-    found = file_date(last_modified)
-    if found is not None and found <= rule:
-        return found, FILE_DATE, found
-    return rule, CONSERVATIVE, found
+        day, basis = cover_end(year), REPORT_COVER
+    else:
+        if base_year is None:
+            raise IoTableError(f"the annual table {year} states no base year")
+        rule = conservative_date(year)
+        if found is not None and found <= rule:
+            day, basis = found, FILE_DATE
+        else:
+            day, basis = rule, CONSERVATIVE
+        floor = cover_end(base_year)
+        if floor > day:
+            day, basis = floor, BASE_REPORT_COVER
+    if revised_on is not None and revised_on > day:
+        day, basis = revised_on, REVISED
+    return day, basis, found
 
 
 def session_after(db: Session, day: date) -> date | None:
@@ -727,10 +798,13 @@ def write_table(
     parsed: ParsedTable,
     raw: RawPayload,
     last_modified: str | None,
+    revised_on: date | None = None,
 ) -> dict[str, Any]:
     """Make the table's rows the parsed ones; the counts."""
 
-    data_as_of, basis, found = published(listed.year, last_modified, listed.edition)
+    data_as_of, basis, found = published(
+        listed.year, last_modified, listed.edition, listed.base_year, revised_on
+    )
     available = session_after(db, data_as_of)
     key = {"edition": listed.edition, "year": listed.year, "table_kind": listed.kind}
     common = {
@@ -800,6 +874,7 @@ def write_table(
         "data_as_of": data_as_of.isoformat(),
         "available_basis": basis,
         "file_date": found.isoformat() if found else None,
+        "revised_on": revised_on.isoformat() if revised_on else None,
         "available_date": available.isoformat() if available else None,
         "inserted": counts["inserted"],
         "updated": counts["updated"],
@@ -857,6 +932,9 @@ def fetch_official(url: str) -> Answer:
 
     import httpx
 
+    why = refused_url(url)
+    if why is not None:
+        raise OfficialDataError(why)
     try:
         response = httpx.get(
             url,
@@ -947,6 +1025,9 @@ def backfill(
 
     def request(url: str) -> Answer:
         nonlocal requests, failures_in_a_row, aborted
+        why = refused_url(url)
+        if why is not None:
+            raise IoTableError(why)  # never asked, not a failure of the source
         if max_requests is not None and requests >= max_requests:
             aborted = f"--max-requests {max_requests} reached"
             raise Stop
@@ -1008,13 +1089,14 @@ def backfill(
         raw: RawPayload,
         body: bytes,
         last_modified: str | None,
+        revised_on: date | None = None,
     ) -> None:
         if listed.edition == BASIC:
             parsed = parse_xml(body)
         else:
             parsed = parse_table(read_ods(body))
         totals = check_totals(parsed)
-        written = write_table(db, listed, parsed, raw, last_modified)
+        written = write_table(db, listed, parsed, raw, last_modified, revised_on)
         run = _run(db, table_key(listed), date(listed.year, 12, 31))
         run.status = "success"
         run.error = None
@@ -1029,6 +1111,8 @@ def backfill(
             # The file's own sha256 (raw.sha256 is the JSON wrapper's).
             "file_sha256": hashlib.sha256(body).hexdigest(),
             "last_modified": last_modified,
+            # The XML states no unit: BASIC_UNIT is the reports' and annual tables'.
+            "unit_inferred": listed.edition == BASIC,
             "totals": totals,
             **written,
         }
@@ -1082,7 +1166,14 @@ def backfill(
             if raw is None:
                 raise IoTableError("the written table has no raw payload")
             payload = read_raw(raw)
-            write(listed, raw, unwrap_body(payload), payload.get("last_modified"))
+            revised = (run.metadata_json or {}).get("revised_on")
+            write(
+                listed,
+                raw,
+                unwrap_body(payload),
+                payload.get("last_modified"),
+                date.fromisoformat(revised) if revised else None,
+            )
         except OfficialDataError as exc:
             failed(table_key(listed), run, exc, raw)
 
@@ -1174,7 +1265,9 @@ def backfill(
                     )
                     raw = pipeline._upsert_raw_payload(db, run, captured)
                     db.commit()
-                    write(listed, raw, body, answer.last_modified)
+                    # A new file of a written table: its values came today.
+                    revised = _taipei(now()).date() if done is not None else None
+                    write(listed, raw, body, answer.last_modified, revised)
                 except OfficialDataError as exc:
                     failed(name, run, exc, raw)
                     if aborted:

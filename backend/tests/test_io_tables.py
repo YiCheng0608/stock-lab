@@ -430,19 +430,57 @@ def test_each_total_that_does_not_add_up_is_listed():
 
 
 def test_a_file_date_on_or_before_the_rule_is_taken_else_the_rule():
-    assert io.published(2015, OLD_MODIFIED) == (
+    assert io.published(2015, OLD_MODIFIED, base_year=2011) == (
         date(2017, 12, 29),
         io.FILE_DATE,
         date(2017, 12, 29),
     )
-    # Put up again in 2015: later than 2008-12-31, the rule stays.
+    # Put up again in 2015: later than 2010-12-31, the rule stays (2008's base,
+    # the 95 basic table, came out 2010-01).
     again = "Mon, 20 Apr 2015 08:49:01 GMT"
-    assert io.published(2006, again) == (
-        date(2008, 12, 31),
+    assert io.published(2008, again, base_year=2006) == (
+        date(2010, 12, 31),
         io.CONSERVATIVE,
         date(2015, 4, 20),
     )
-    assert io.published(2024, None) == (date(2026, 12, 31), io.CONSERVATIVE, None)
+    assert io.published(2024, None, base_year=2021) == (
+        date(2026, 12, 31),
+        io.CONSERVATIVE,
+        None,
+    )
+    with pytest.raises(io.IoTableError, match="no base year"):
+        io.published(2024, None)
+
+
+@pytest.mark.parametrize(
+    ("year", "base", "last_modified", "expected"),
+    [
+        # No file date: 2024-12-31 would be before the 110 report (2025-01).
+        (2022, 2021, None, date(2025, 1, 31)),
+        # A later file date: 2013-12-31 would be before the 100 report (2015-01).
+        (2011, 2011, "Thu, 31 Dec 2015 00:42:40 GMT", date(2015, 1, 31)),
+        # A file date before the report: pulled up too.
+        (2011, 2011, "Wed, 31 Dec 2014 00:00:00 GMT", date(2015, 1, 31)),
+        # 2006 on the 95 basic table (2010-01): 2008-12-31 is pulled up.
+        (2006, 2006, "Mon, 20 Apr 2015 08:49:01 GMT", date(2010, 1, 31)),
+    ],
+)
+def test_an_annual_table_is_never_dated_before_its_base_report(
+    year, base, last_modified, expected
+):
+    day, basis, _found = io.published(year, last_modified, io.ANNUAL, base)
+    assert (day, basis) == (expected, io.BASE_REPORT_COVER)
+    assert day >= io.cover_end(base)
+
+
+def test_a_new_file_is_never_dated_before_the_day_it_came():
+    day, basis, _ = io.published(
+        2015, OLD_MODIFIED, io.ANNUAL, 2011, date(2026, 12, 10)
+    )
+    assert (day, basis) == (date(2026, 12, 10), io.REVISED)
+    # An earlier day than the rule's leaves the rule.
+    day, basis, _ = io.published(2024, None, io.ANNUAL, 2021, date(2026, 12, 10))
+    assert (day, basis) == (date(2026, 12, 31), io.CONSERVATIVE)
     # 16:30 UTC is the next day in Taipei.
     assert io.file_date("Sun, 31 Dec 2017 16:30:00 GMT") == date(2018, 1, 1)
     assert io.file_date("not a date") is None
@@ -593,6 +631,15 @@ def test_a_changed_file_rewrites_only_the_cells_that_changed(factory):
     assert table["removed"] == 6 and table["inserted"] == 0
     assert table["updated"] == 16 + 4 + 7
     assert flows(factory, year=2015, row_code="01", col_code="AA")[0].value == 5
+    # The new values are dated the day they came (Taipei 2026-12-10), not back
+    # at the old file's date; a reapply keeps that.
+    assert table["available_basis"] == "revised"
+    assert {row.data_as_of for row in flows(factory, year=2015)} == {date(2026, 12, 10)}
+    manifest = runs(factory)["io_tables:annual:2015:transactions_purchaser"]
+    assert manifest.metadata_json["revised_on"] == "2026-12-10"
+    again = run(factory, Fetcher({}), reapply=True)
+    assert again["changed"] == 0
+    assert {row.available_basis for row in flows(factory, year=2015)} == {"revised"}
 
 
 def test_reapply_rereads_the_stored_raw_with_no_request(factory):
@@ -1095,7 +1142,7 @@ def basic(factory, monkeypatch):
             ),
         ),
     )
-    monkeypatch.setattr(io, "BASIC_COVERS", {2021: (2017, 12)})
+    monkeypatch.setattr(io, "BASIC_COVERS", {**io.BASIC_COVERS, 2021: (2017, 12)})
     return factory
 
 
@@ -1141,6 +1188,63 @@ def test_an_html_answer_for_a_basic_table_is_not_stored(basic):
 def test_the_basic_list_is_dgbas_xml_only():
     for year, kind, url, title in io.BASIC_FILES:
         assert url.startswith("https://ws.dgbas.gov.tw/") and url.endswith(".xml")
-        assert "Create=1" not in url
+        assert io.refused_url(url) is None
         assert f"{year - io.ROC_OFFSET}年" in title
-    assert set(io.BASIC_COVERS) == {year for year, *_ in io.BASIC_FILES}
+    # Every basic year asked has its cover; 2006 (95) dates the 2006-2010 tables.
+    assert set(io.BASIC_COVERS) == {year for year, *_ in io.BASIC_FILES} | {2006}
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        CREATE_PAGE,
+        "https://www.stat.gov.tw/News_Content.aspx?n=1&state=1327FD6AD8DCDA52",
+        "https://example.org/f113ia.ods",
+        "http://ws.dgbas.gov.tw/f113ia.ods",
+    ],
+)
+def test_a_disallowed_or_foreign_link_is_never_asked(factory, url, monkeypatch):
+    assert io.refused_url(url) is not None
+    with pytest.raises(sources.OfficialDataError, match="robots|https link"):
+        io.fetch_official(url)
+    monkeypatch.setattr(io, "BASIC_FILES", ((2021, "supply_163", url, "110年"),))
+    fetch = Fetcher()
+    result = run(factory, fetch)
+    assert url not in fetch.calls and result["status"] == "partial"
+    assert result["failed_tables"][0]["table"] == "basic:2021:supply_163"
+
+
+def test_an_ods_link_to_a_disallowed_page_is_listed_not_asked(factory):
+    extra = (
+        f'<li><a href="{HOST}/y.xls">103年購買者交易表</a>'
+        f'(<a href="{CREATE_PAGE}&f=x.ods">ODF</a>)</li>'
+        '<li><a href="/x.xls">102年購買者交易表</a>(<a href="/x.ods">ODF</a>)</li>'
+    )
+    page = io.parse_annual_page(annual_page(extra=extra).decode())
+    assert (2014, "transactions_purchaser") not in page.tables
+    assert any("robots" in item for item in page.unknown)
+    # A relative link is the page's host.
+    assert page.tables[(2013, "transactions_purchaser")].url == (
+        "https://www.stat.gov.tw/x.ods"
+    )
+
+
+@pytest.mark.parametrize("value", ["NaN", "inf", "-Infinity"])
+def test_a_value_that_is_not_finite_fails_the_table(value):
+    with pytest.raises(io.IoTableError, match="not finite|is "):
+        io.parse_xml(basic_xml([("01_a", "01_a", value)]))
+    # The cell's office:value is the float's repr: nan, inf, -inf.
+    bad = ods([["單位：元"], ["", "", "AA"], ["", "", "x"], ["01", "y", float(value)]])
+    with pytest.raises(io.IoTableError, match="not finite"):
+        io.read_ods(bad)
+
+
+def test_a_basic_table_notes_its_unit_is_inferred(basic):
+    given = answers()
+    given[URL_BASIC] = io.Answer(basic_xml(BASIC_CELLS))
+    run(basic, Fetcher(given))
+    manifest = runs(basic)
+    assert manifest["io_tables:basic:2021:transactions_purchaser_63"].metadata_json[
+        "unit_inferred"
+    ]
+    assert not manifest["io_tables:annual:2024:supply"].metadata_json["unit_inferred"]

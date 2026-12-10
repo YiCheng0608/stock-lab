@@ -1273,12 +1273,14 @@ def main() -> None:
     )
     io_parser = subparsers.add_parser(
         "io-tables",
-        help="研究 DB 的主計總處產業關聯表（#1453）：年表的供給表、使用表、交易表",
+        help="研究 DB 的主計總處產業關聯表（#1453）：年表的供給表、使用表、交易表與 "
+        "100、105、110 年基本表",
     )
     io_subparsers = io_parser.add_subparsers(dest="io_tables_command", required=True)
     io_backfill_parser = io_subparsers.add_parser(
         "backfill",
-        help="年表頁每次問，一表一個 ods，一格一列寫 io_flows、代碼與名稱寫 "
+        help="年表頁每次問，一表一個 ods，加上固定的 14 個基本表 XML（不經 robots.txt "
+        "擋的 Create=1 頁），一格一列寫 io_flows、代碼與名稱寫 "
         "io_sectors（請求間隔 3.5 秒、不重試，台北 21:15～23:30 與偶數整點前後 "
         "10 分鐘等待）；已寫入且連結相同的表不重抓，重跑冪等；只在研究 DB 跑",
     )
