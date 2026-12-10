@@ -201,6 +201,11 @@ codebase-memory 只有一份索引：master 管理 checkout 的 project（名稱
   - 其他錯誤不等、不重試。不碰另一個索引作業。
 - 一般重建後仍過期、而且原因全是下表的 `mtime` 時，再強制重建一次（`delete_project`＋`index_repository`，master 約 11 秒，這段時間查不到這個 project），之後還過期就失敗。
 - CLI 不存在、逾時（預設 300 秒）、輸出解析不出 JSON、回 `isError`，都算失敗並印出原因，不當成沒過期。CLI 路徑、project 名稱、逾時與「最近幾次合併」在 [`coordinator_lib.sh`](../tools/ops/coordinator_lib.sh) 的 `cbm_*`，可用 `STOCK_CBM_CLI`、`STOCK_CBM_PROJECT`、`STOCK_CBM_TIMEOUT`、`STOCK_CBM_RECENT_MERGES` 覆寫。
+- CLI 回「CBM CLI could not start because an active pre-coordination or unverified CBM daemon is running」（或「…generation is active」）時，是別的 session 的 MCP 帶起的 daemon 擋住了 CLI；引擎 0.10.8 沒有讓兩者共存的設定（#1469）。`cbm_call` 照舊失敗（exit 碼不變），`error` 在引擎原文後面接「→」與判讀：從 `ps -axo pid=,ppid=,command=` 找 `--cbm-daemon-internal` 程序，往上找到帶起它的 `claude`，看 `--settings` 有沒有 `t<issue>/task`。
+  - 上層是工程師 session，且它的 `task/<issue>-*` PR 已合併：寫「master CI 綠後先跑 `close_task.sh <issue>`」。關掉它的 terminal 後 daemon 會跟著結束，再重跑被擋的那一步（#1440 [回報](https://github.com/YiCheng0608/stock-lab/issues/1440#issuecomment-7595786624)）。
+  - 上層是統籌（`--settings` 沒有 `t<issue>`），或工程師還在做（沒有已合併的 PR）：寫 daemon PID 與上層，請使用者在統籌 session 打 `! kill <daemon PID>`。
+  - 找不到 daemon 或上層（含 Windows：Git Bash 的 `ps` 看不到原生程序）：只有引擎原文，照上面手動查。
+  - 腳本自己不 kill 任何程序；統籌也不自己 kill（auto mode 會擋），不重試 dispatch。
 
 判定（`coordinator_json.py` 的 `index_verdict`；引擎的回答來自 `check_index_coverage` 與 `query_graph` 的 `MATCH (f:File) RETURN f.file_path`，`indexed_at` 是引擎回的時間，不是腳本自己寫的戳記）：
 

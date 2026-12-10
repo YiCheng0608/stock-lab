@@ -85,9 +85,9 @@ def _call(h: Harness) -> str:
 
 # cbm_error: the last two lines that are not level= (the fake's hint: line, then the
 # engine's text), newlines as spaces.
-ENGINE_MESSAGE = "codebase-memory CLI index_status 結束碼 1：hint: fake daemon " + BLOCKED[
-    :-1
-] + " "
+ENGINE_MESSAGE = (
+    "codebase-memory CLI index_status 結束碼 1：hint: fake daemon " + BLOCKED[:-1] + " "
+)
 
 
 def test_a_merged_engineers_daemon_says_close_task(h: Harness) -> None:
@@ -156,7 +156,9 @@ def test_dispatch_names_the_daemons_session(dispatch: Harness) -> None:
     assert result.returncode == 1, result.stdout + result.stderr
     line = _json_line(result)
     assert line["index"] == "failed" and line["sent"] is False
-    assert line["error"].startswith("索引驗證：codebase-memory CLI query_graph 結束碼 1")
+    assert line["error"].startswith(
+        "索引驗證：codebase-memory CLI query_graph 結束碼 1"
+    )
     assert "`close_task.sh 1436`" in line["error"]
 
 
@@ -165,7 +167,9 @@ def test_close_task_names_the_daemons_session(close: Harness) -> None:
     result = close.close_task(close.extra)
     assert result.returncode == 3, result.stdout + result.stderr
     line = _json_line(result)
-    assert line["error"].startswith("索引步驟：codebase-memory CLI index_status 結束碼 1")
+    assert line["error"].startswith(
+        "索引步驟：codebase-memory CLI index_status 結束碼 1"
+    )
     assert "daemon PID 900 的上層是統籌" in line["error"]
     assert "`! kill 900`" in line["error"]
     assert "worktree_removed" in line["steps"]
