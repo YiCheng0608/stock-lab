@@ -1,7 +1,7 @@
 """Add the corporate governance evaluation table of the research database.
 
-Revision ID: 0069_governance_evaluations
-Revises: 0068_block_trades
+Revision ID: 0070_governance_evaluations
+Revises: 0069_tpex_warrants
 
 ``governance_evaluations`` keeps one company's 公司治理評鑑 result of one edition
 (屆) of the TWSE 公司治理中心: its group (the 上市／上櫃 list or an industry and
@@ -30,8 +30,8 @@ from sqlalchemy import (
     inspect,
 )
 
-revision = "0069_governance_evaluations"
-down_revision = "0068_block_trades"
+revision = "0070_governance_evaluations"
+down_revision = "0069_tpex_warrants"
 branch_labels = None
 depends_on = None
 

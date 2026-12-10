@@ -67,6 +67,8 @@ CHILDREN = [
     "large_trader_positions",
     "margin_ratio_adjustments",
     "block_trades",
+    "warrants",
+    "warrant_underlying_daily",
     "governance_evaluations",
 ]
 HEAD = REVISIONS[-1]
@@ -331,6 +333,8 @@ def _fixture(tmp_path, fk, variant="plain", *, children=True):
                     "large_trader_positions",
                     "margin_ratio_adjustments",
                     "block_trades",
+                    "warrants",
+                    "warrant_underlying_daily",
                     "governance_evaluations",
                 }:
                     # instrument_id may be NULL; a row of the instrument moves with it.

@@ -983,9 +983,9 @@ def test_the_migration_adds_an_empty_table_and_goes_down_again(tmp_path):
 
     from app.migration_revisions import REVISIONS
 
-    revision = "0069_governance_evaluations"
+    revision = "0070_governance_evaluations"
     previous = REVISIONS[REVISIONS.index(revision) - 1]
-    assert previous == "0068_block_trades"
+    assert previous == "0069_tpex_warrants"
     engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
     enable_sqlite_foreign_keys(engine)
     config = _alembic(engine)
@@ -1032,7 +1032,7 @@ def test_the_migration_matches_the_model(tmp_path):
     engine = create_engine(f"sqlite:///{(tmp_path / 'a.db').as_posix()}")
     created = create_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")
     try:
-        command.upgrade(_alembic(engine), "0069_governance_evaluations")
+        command.upgrade(_alembic(engine), "0070_governance_evaluations")
         Base.metadata.create_all(created, tables=[Base.metadata.tables[TABLE]])
 
         def shape(bind):
@@ -1064,7 +1064,7 @@ def test_the_fallback_upgrade_makes_the_same_table(tmp_path, monkeypatch):
             assert (
                 connection.exec_driver_sql(
                     "SELECT count(*) FROM schema_migrations "
-                    "WHERE version='0069_governance_evaluations'"
+                    "WHERE version='0070_governance_evaluations'"
                 ).scalar()
                 == 1
             )
