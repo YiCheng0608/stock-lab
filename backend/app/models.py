@@ -806,6 +806,50 @@ class SecuritiesLendingFeeChange(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class BlockTrade(Base):
+    """One block trade of one listed security on one session (Issue #1436).
+
+    TWSE ``BFIAUU`` (鉅額交易日成交資訊, 單一證券, from 2005-04-04), one request
+    a session: the code and name as published (``instrument_id`` NULL when no
+    TWSE instrument has a bar that day: 受益證券, TDR...), 交易別 (``trade_kind``,
+    配對交易／逐筆交易, as written) and 交割期別 (``settlement``, ``T+2日交割``…,
+    as written), each NULL where the session's layout has no such column, the
+    price, shares and amount (NT$; a foreign-currency ETF's price is in its
+    currency).  No buyer, seller or declarer.  Rows have no natural key (two
+    trades can read the same): one row per row of the answer (``raw_payload_id``,
+    ``row_number``); the answer's 總計 row is not stored.  The daily bars'
+    volume already includes these shares.  A day T knows the trades made
+    before T.  Only the research database is written (``worker.block_trades``);
+    the production one has the empty table.
+    """
+
+    __tablename__ = "block_trades"
+    __table_args__ = (
+        UniqueConstraint("raw_payload_id", "row_number", name="uq_block_trades"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    symbol: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    trade_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    settlement: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 1-based position in the raw answer.
+    row_number: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(40))
+    # The trade date.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    # Looked up through uq_block_trades (raw_payload_id first).
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

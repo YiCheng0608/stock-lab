@@ -81,6 +81,7 @@ _CHILDREN = {
     "taifex_contracts",
     "large_trader_positions",
     "margin_ratio_adjustments",
+    "block_trades",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"
