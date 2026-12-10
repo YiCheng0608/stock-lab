@@ -66,8 +66,10 @@ def isolated(tmp_path, monkeypatch, frozen_utcnow):
 # with scale 3 (the percentage in percent with scale -2), as MOPS does.
 
 
-def fact(name, context, text, unit=None):
-    return ("fact", name, context, text, unit)
+def fact(name, context, text, unit=None, lang=None):
+    """LANG: the inline ``xml:lang`` (XML instances carry none)."""
+
+    return ("fact", name, context, text, unit, lang)
 
 
 def group(name, *nodes):
@@ -85,8 +87,20 @@ def notes_document(
 
     return [
         fact("ifrs:BasicEarningsLossPerShare", "Y", eps, "EPS"),
-        fact("tifrs-ar:AccountantsReportBody", "A", "  查核意見：\n  允當表達。 "),
+        fact("tifrs-ar:AccountantsReportBody", "A", "  查核意見：\n  允當表達。 ", lang="zh"),
+        # The English report: left out (inline by xml:lang, XML by having no CJK
+        # character and at least 4 Latin letters).
+        fact(
+            "tifrs-ar:AccountantsReportBody",
+            "A",
+            "Independent Auditors' Report: fairly presented.",
+            lang="en",
+        ),
         fact("tifrs-ar:AccountantsReportBody", "A", "關鍵查核事項　存貨評價"),
+        # Only English: the block is not there.
+        fact("tifrs-ar:DescriptionEmphasizeItemBody", "A", "Going concern", lang="en"),
+        # A placeholder (3 letters or fewer, no language) is Chinese filing text.
+        fact("tifrs-ar:DescriptionOtherItemBody", "A", "N"),
         fact("tifrs-notes:IncomeTax", "Y", "所得稅\n\n費用  依稅法"),
         fact("tifrs-notes:RevenueRecognition", "Y", "   "),
         group(
@@ -248,7 +262,7 @@ def _xml_nodes(nodes) -> str:
         if node[0] == "tuple":
             out += f"<{node[1]}>{_xml_nodes(node[2])}</{node[1]}>"
             continue
-        _kind, name, context, text, unit = node
+        _kind, name, context, text, unit, _lang = node
         if unit is None:
             out += f'<{name} contextRef="{context}"><![CDATA[{text}]]></{name}>'
         else:
@@ -297,11 +311,12 @@ def _inline_nodes(nodes) -> str:
                 "</ix:tuple>"
             )
             continue
-        _kind, name, context, text, unit = node
+        _kind, name, context, text, unit, lang = node
         if unit is None:
+            lang = f' xml:lang="{lang}"' if lang else ""
             out += (
                 f'<td><pre><ix:nonNumeric name="{name}" contextRef="{context}"'
-                f' escape="true">{text}</ix:nonNumeric></pre></td>'
+                f'{lang} escape="true">{text}</ix:nonNumeric></pre></td>'
             )
         else:
             attributes, shown = _inline_number(text, unit)
@@ -428,6 +443,7 @@ def test_the_hand_made_notes_read_the_same_in_xml_and_inline(data, inline, quart
     texts = notes.texts
     assert set(texts) == set(xn.TEXT_ELEMENTS)
     report = texts["AccountantsReportBody"]
+    # Two Chinese pieces, both kept; the English one between them left out.
     assert report.present and report.pieces == 2
     assert report.sha256 == sha("查核意見： 允當表達。", "關鍵查核事項 存貨評價")
     assert (
@@ -441,9 +457,16 @@ def test_the_hand_made_notes_read_the_same_in_xml_and_inline(data, inline, quart
     description = texts["Description"]
     assert description.sha256 == sha("確定提撥", "公允價值 衡量")
     assert (description.chars, description.pieces) == (11, 2)
-    # A blank block and one not filed are both absent.
-    for name in ("RevenueRecognition", "HistoryAndOrganization"):
+    # A blank block, one not filed and one only in English are all absent.
+    for name in (
+        "RevenueRecognition",
+        "HistoryAndOrganization",
+        "DescriptionEmphasizeItemBody",
+    ):
         assert texts[name] == xn.TextBlock(False, None, None, 0)
+    assert notes.english == {"AccountantsReportBody": 1, "DescriptionEmphasizeItemBody": 1}
+    # The placeholder "N" is the filing's own text.
+    assert texts["DescriptionOtherItemBody"] == xn.TextBlock(True, sha("N"), 1, 1)
 
 
 def test_a_bank_s_investee_table_is_its_own_kind():
@@ -568,6 +591,41 @@ def test_a_tuple_reference_outside_the_tables_read_here_is_left_alone():
 def test_a_tuple_reference_into_a_table_read_here_is_refused(markup, message):
     with pytest.raises(xn.MemberError, match=message):
         xn.parse_notes(_with_inline(NPL + markup), Q_INLINE, inline=True)
+
+
+@pytest.mark.parametrize(
+    "text, english",
+    [
+        ("Emphasis of Matter", True),
+        ("Independent Auditors' Report", True),
+        # Placeholders: at most 3 Latin letters, the filing's own text.
+        ("N", False),
+        ("(a)", False),
+        ("NA", False),
+        ("－", False),
+        # Any CJK character: Chinese, however much English it quotes.
+        ("ALLOY TOOL STEEL. INC於1974年成立於美國加州", False),
+    ],
+)
+def test_an_xml_fact_is_english_with_no_cjk_and_four_latin_letters(text, english):
+    data = notes_xml(
+        notes_document()
+        + [fact("tifrs-notes:HistoryAndOrganization", "Y", text)]
+    )
+    notes = xn.parse_notes(data, Q, inline=False)
+    assert notes.texts["HistoryAndOrganization"].present is not english
+    assert ("HistoryAndOrganization" in notes.english) is english
+
+
+@pytest.mark.parametrize("lang, english", [("en", True), ("en-US", True), ("zh", False), (None, False)])
+def test_an_inline_fact_is_english_by_its_xml_lang(lang, english):
+    # Inline goes by the language alone, even for text with CJK characters.
+    data = notes_inline(
+        notes_document()
+        + [fact("tifrs-notes:HistoryAndOrganization", "Y", "沿革 History", lang=lang)]
+    )
+    notes = xn.parse_notes(data, Q_INLINE, inline=True)
+    assert notes.texts["HistoryAndOrganization"].present is not english
 
 
 def test_a_table_row_without_the_investee_name_is_counted_not_written():
@@ -775,6 +833,11 @@ def test_the_quarter_is_written_to_who_1083_writes_and_the_rerun_changes_nothing
     }
     assert quarter["archive_text_present"]["AccountantsReportBody"] == 6
     assert quarter["archive_text_present"]["RevenueRecognition"] == 0
+    # English facts left out, every readable company (6) one of each.
+    assert quarter["archive_english_facts"] == {
+        "AccountantsReportBody": 6,
+        "DescriptionEmphasizeItemBody": 6,
+    }
     assert quarter["guarantee_flags"] == {"Y": 6, "N": 6, "": 6}
     # One tax haven row and one unknown code a company written.
     assert quarter["tax_haven_rows"] == 2
@@ -929,6 +992,21 @@ def test_the_inline_archive_is_written_like_the_xml_one(factory, tmp_path):
         assert text["AccountantsReportBody"].sha256 == sha(
             "查核意見： 允當表達。", "關鍵查核事項 存貨評價"
         )
+        assert text["AccountantsReportBody"].chars == 22
+        assert not text["DescriptionEmphasizeItemBody"].present
+    quarter = result["quarters"][Q_INLINE.label]
+    assert quarter["tax_haven_rows"] == 1
+    assert quarter["unknown_location_codes"] == {"9999": 1}
+    assert quarter["archive_english_facts"] == {
+        "AccountantsReportBody": 1,
+        "DescriptionEmphasizeItemBody": 1,
+    }
+    # The rerun of the same archive changes nothing.
+    with factory() as db:
+        again = xn.apply_notes(db, tmp_path, Q_INLINE, Q_INLINE)
+    assert again["status"] == "success" and again["changed"] == 0
+    for outcome in again["quarters"][Q_INLINE.label]["rows"].values():
+        assert outcome["inserted"] == outcome["updated"] == outcome["deleted"] == 0
 
 
 def test_only_q4_reads_the_fourth_quarters_and_a_dry_run_writes_nothing(
@@ -950,6 +1028,18 @@ def test_only_q4_reads_the_fourth_quarters_and_a_dry_run_writes_nothing(
         assert db.scalar(select(IngestionRun.id)) is None
 
 
+def test_a_quarter_other_than_the_fourth_is_refused(factory, tmp_path):
+    with factory() as db:
+        seed(db)
+    store(tmp_path, Q, archive(SEED_ARCHIVE))
+    with factory() as db:
+        result = xn.apply_notes(db, tmp_path, Quarter(2013, 3), Quarter(2013, 4))
+    assert result["status"] == "failed"
+    assert "only fourth quarters" in result["error"] and "2013Q3" in result["error"]
+    with factory() as db:
+        assert db.scalar(select(IngestionRun.id)) is None
+
+
 def test_a_missing_archive_or_another_sha256_stops(factory, tmp_path):
     with factory() as db:
         seed(db)
@@ -961,3 +1051,81 @@ def test_a_missing_archive_or_another_sha256_stops(factory, tmp_path):
     assert "is not the manifest's" in result["aborted"]
     with factory() as db:
         assert db.scalar(select(XbrlInvestee.id)) is None
+
+
+# --- the command ------------------------------------------------------------------------
+
+
+def _cli(monkeypatch, argv):
+    import sys
+
+    import worker.cli as cli_module
+
+    monkeypatch.setattr(sys, "argv", ["worker.cli", *argv])
+    try:
+        cli_module.main()
+    except SystemExit as exc:
+        return exc.code
+    return 0
+
+
+APPLY_ARGV = ["fundamentals", "xbrl-notes-apply", "--start", "2013Q4", "--end", "2013Q4"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_the_command_refuses_without_the_research_marker(
+    monkeypatch, tmp_path, capsys, dry_run
+):
+    import worker.cli as cli_module
+
+    (tmp_path / "stock.db").write_bytes(b"")
+    monkeypatch.setattr(cli_module, "DB_PATH", tmp_path / "stock.db")
+
+    def never(*args, **kwargs):
+        raise AssertionError("no session without the research marker")
+
+    monkeypatch.setattr(cli_module, "run_notes_apply", never)
+    argv = APPLY_ARGV + ["--dir", str(tmp_path)] + (["--dry-run"] if dry_run else [])
+    assert _cli(monkeypatch, argv) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "refused" and "research-db.json" in out["error"]
+
+
+def test_the_command_holds_maintenance_mode_and_a_dry_run_does_not():
+    import argparse
+
+    import worker.cli as cli_module
+
+    def args(dry_run):
+        return argparse.Namespace(
+            command="fundamentals",
+            fundamentals_command="xbrl-notes-apply",
+            dry_run=dry_run,
+        )
+
+    assert (
+        cli_module.maintenance_guarded(args(False)) == "fundamentals xbrl-notes-apply"
+    )
+    assert cli_module.maintenance_guarded(args(True)) is None
+
+
+def test_the_cli_parses_the_command(monkeypatch, tmp_path):
+    import worker.cli as cli_module
+
+    (tmp_path / "stock.db").write_bytes(b"")
+    (tmp_path / "research-db.json").write_text('{"purpose": "research_history"}')
+    monkeypatch.setattr(cli_module, "DB_PATH", tmp_path / "stock.db")
+    seen = []
+    monkeypatch.setattr(
+        cli_module,
+        "run_notes_apply",
+        lambda *a, **k: seen.append((a, k)) or {"status": "success"},
+    )
+    base = ["--start", "2013Q4", "--end", "2025Q4", "--dir", "/x"]
+    assert _cli(monkeypatch, ["fundamentals", "xbrl-notes-apply", *base]) == 0
+    argv = ["fundamentals", "xbrl-notes-apply", *base, "--only-q4", "--dry-run"]
+    assert _cli(monkeypatch, argv) == 0
+    assert seen == [
+        (("/x", "2013Q4", "2025Q4"), {"only_q4": False, "dry_run": False}),
+        (("/x", "2013Q4", "2025Q4"), {"only_q4": True, "dry_run": True}),
+    ]

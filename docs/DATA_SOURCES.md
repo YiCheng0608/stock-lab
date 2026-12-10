@@ -1199,7 +1199,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **區域市場報酬**：用現有 FinMind `USStockPrice` 的美股國家 ETF（EWY 2003 起、FXI 與 EWJ 2010 起），這個新用途和新機構一起問使用者（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）。
   - 可得日：#1096 的實際上傳時間（[季報的實際上傳時間](#季報的實際上傳時間)），沒有的用法定期限。
 - **`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`**（[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)，0075，實作在 [`worker/xbrl_notes.py`](../backend/worker/xbrl_notes.py)，命令 `fundamentals xbrl-notes-apply`，見 [CLI](ops/CLI.md) 與 [RESEARCH_DB](ops/RESEARCH_DB.md)）：上一點的三類資料，只在研究 DB 寫，正式 DB 是空表、沒有 daily 步驟。
-  - **寫給誰、讀哪一份**：同 `quarterly_statements`（#1083）：`t163sb04`（或快照）同季列的 EPS 和整包相同的標的，以及日線在窗口內的 `delisted`／`transferred` 標的（含之後下市、轉板）；一家一份，合併 `cr` 優先，其次個體 `ir`、`er`（`quarterly_xbrl.best_members`）。讀不了的成員（`parse_instance` 拒絕、同一列同一 element 兩個不同值、inline 用 `tupleRef` 把事實或 tuple 指進這裡讀的表、或指到不存在的 tuple）整家不寫、計 `unreadable`。金控（`fh`）與 1409、1718 的逾期放款表用 `tupleRef` 排 tuple，不在讀的表裡，照讀。
+  - **寫給誰、讀哪一份**：同 `quarterly_statements`（#1083）：`t163sb04`（或快照）同季列的 EPS 和整包相同的標的，以及日線在窗口內的 `delisted`／`transferred` 標的（含之後下市、轉板）；一家一份，合併 `cr` 優先，其次個體 `ir`、`er`（`quarterly_xbrl.best_members`）。命令只讀第四季：範圍裡有 Q1～Q3 而沒加 `--only-q4` 時拒絕（`failed`），因為 Q1～Q3 還要外國發行人 Q2 的期限（#1101），這裡沒做。讀不了的成員（`parse_instance` 拒絕、同一列同一 element 兩個不同值、inline 用 `tupleRef` 把事實或 tuple 指進這裡讀的表、或指到不存在的 tuple）整家不寫、計 `unreadable`。金控（`fh`）與 1409、1718 的逾期放款表用 `tupleRef` 排 tuple，不在讀的表裡，照讀。
   - **三張表共有的欄**：`instrument_id`、`period_end`、`fiscal_period`（`Q4`）、`announcement_date`、`announcement_basis`、`report_kind`（`cr`／`ir`／`er`）、`industry_code`（`ci`、`bd`、`basi`、`fh`、`ins`、`mim`）、`source`（`mops_tifrs_zip`）、`raw_payload_id`（整包 zip）、`data_as_of`（季底）、`collected_at`。
   - **可得日** `announcement_date`：那一季中文財報（合併、個別、個體；英文版與重編不算，`report_filings.filing_date`）**上傳那一天之後的第一個交易日**（`announcement_basis` `filing_upload`）；`financial_report_filings` 沒有那一季的，用法定期限 3/31 之後的第一個交易日（`statutory_deadline`）。交易日照已存的 TWSE 休市表，表沒涵蓋的年份只跳週末。
   - **金額與比例**：金額千元（XBRL 的元 ÷ 1,000，同 #1083）；持股比例存申報的比值（1.0 是 100%；inline 頁面寫 `100.00` 帶 `scale="-2"`，讀成 1.0）；股數照申報。文字欄去掉前後空白、連續空白（含全形空白、換行）併成一個空格（XML 的 CDATA 後面常補空白）。沒申報的格留 NULL，申報 0 存 0。
@@ -1210,11 +1210,38 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - `limit`：一家台灣投資公司。`name`（`NameOfTheCompany`）、`limit_accumulated`（期末累計赴大陸投資）、`limit_authorized`（投審會核准）、`limit_upper`（投審會規定上限）。
     - `guarantee`：背書保證表裡 `EndorsementsGuaranteesProvidedToCompanyInMainlandChina` 是 `Y` 的一筆。`investor_name`（背書保證者）、`name`（被保證公司）、`guarantee_balance`（`EndingBalance2`，期末保證餘額）、`guarantee_used`（`ActualAmountProvided`，實際動支）。`N`、空白或其他值不寫，各值的筆數記在每季的 `guarantee_flags`，不猜。
     - 研究的主體是 `WHERE row_kind = 'investee'`；「大陸列數」只數這種。
-  - **`xbrl_text_blocks`**：唯一鍵 `(instrument_id, period_end, fiscal_period, element)`。讀到的公司 13 段每段一列：`present`、`sha256`、`chars`、`pieces`。**「讀過、沒有這段」是 `present = 0`（`sha256`、`chars` 為 NULL）；「這家沒讀到」是這一季沒有它的列**（讀不了、不在 DB、窗口外或 EPS 不同）。
-    - 一段的文字：每個事實去掉前後空白、連續空白併成一個空格，空的不算；同一段有好幾個事實（查核報告分段、`Description` 一項一個）照 instance 裡的順序以換行接起來，`sha256` 是接起來的 UTF-8，`chars` 是各段字數的和（不含換行），`pieces` 是接了幾個。全文不存，要比對時從整包重讀。
+  - **`xbrl_text_blocks`**：唯一鍵 `(instrument_id, period_end, fiscal_period, element)`。讀到的公司 13 段每段一列：`present`、`sha256`、`chars`、`pieces`。**「讀過、沒有這段」是 `present = 0`（`sha256`、`chars` 為 NULL）；「這家沒讀到」是這一季沒有它的列**（讀不了、不在 DB、窗口外或 EPS 不同）。例外：重跑時這一季這次沒寫到的公司（例如這次讀不了、或 `t163sb04` 的 EPS 改了），上次寫的列不刪，三張表都是（同 `quarterly_statements`，#1083）；要確認某家這次有沒有讀到，看該 run `coverage_manifest` 的計數與 `errors`。
+    - **只接中文**（#1466 [review 7601315673](https://github.com/YiCheng0608/stock-lab/pull/1473#issuecomment-7601315673)）：同一段常附英文版（查核報告最多，另有強調事項段、其他事項段），英文版不接，否則「文字沒改」會因今年有附、明年沒附英文版而判成改了。inline（2019 起）看事實自己的 `xml:lang`：`en` 或 `en-*` 不接，`zh` 或沒有的照接（2022Q4、2023Q4 每個 `ix:nonNumeric` 都標在自己身上，沒有標在上層的）。XML（2013～2018）沒有語言屬性：**事實裡沒有中日文字（CJK）且拉丁字母至少 4 個**的是英文、不接。這條門檻的依據是 2013Q4、2014Q4：沒有 CJK 的事實不是最多 3 個字母（`N`、`Y`、`(a)` 這類占位）就是至少 11 個（英文查核報告、`Emphasis of Matter`），中間 0 個；占位字照接（inline 沒標英文的 `N` 也照接）。只要有一個 CJK 字就是中文（例 `ALLOY TOOL STEEL. INC於1974年…`）。兩段都是中文的（2014Q4 1339、6446、6155）兩段都接。排除的英文事實數依段列在每季的 `archive_english_facts`（整包層級，同 `archive_text_present`），不另存欄。4 季試跑：
+
+      | 季 | `AccountantsReportBody` | `DescriptionOtherItemBody` | `DescriptionEmphasizeItemBody` |
+      | --- | ---: | ---: | ---: |
+      | 2013Q4（XML） | 70 | 0 | 5 |
+      | 2014Q4（XML） | 68 | 0 | 4 |
+      | 2022Q4（inline） | 145 | 39 | 11 |
+      | 2023Q4（inline） | 154 | 38 | 14 |
+
+    - 一段的文字：接的每個事實去掉前後空白、連續空白併成一個空格，空的不算；同一段有好幾個事實（`Description` 一項一個；查核報告少數分兩段，多數多的那個是英文版、不接）照 instance 裡的順序以換行接起來，`sha256` 是接起來的 UTF-8，`chars` 是各段字數的和（不含換行），`pieces` 是接了幾個。全文不存，要比對時從整包重讀。2330 2023Q4 的查核報告是 2,877 字（另有英文版 1 個，不接）。
     - 讀 tuple 外面的那一個事實；`Description` 例外：只讀 `Others` tuple 裡的（其他重大會計政策的說明，一項一個），`TheConsolidatedEntities`、`SubsidiariesNotConsolidatedInTheFinancialStatements` 裡的 `Description` 是子公司業務說明，不讀。
     - 查核報告 `AccountantsReportBody` 的 context 是查核報告日（`AsOf<日期>`），其他段是當年度；都不看 context。
-  - **地點代碼對照** [`worker/xbrl_location_codes.json`](../backend/worker/xbrl_location_codes.json)：出處是整包 instance 裡同一組的 `Location` 文字（申報者填寫）取多數決，**taxonomy 代碼表未取得**（0 個請求，[決定 7596072698](https://github.com/YiCheng0608/stock-lab/issues/1466#issuecomment-7596072698)）。每個代碼記多數決名稱、列數、占比、異寫數與各種寫法；用 2013Q4、2014Q4、2022Q4、2023Q4 四季產生，128 個代碼每個只有一種寫法（占比 1.0）。租稅天堂旗標是 Issue 列的 9 個：219 薩摩亞、226 英屬維京群島、32 開曼群島、176 塞席爾、129 馬紹爾群島、132 模里西斯、158 巴拿馬、229 安奎拉、194 史瓦濟蘭。對照檔沒有的代碼 `location_tax_haven` 留 NULL，每季列在 `unknown_location_codes`（代碼：列數），不猜。
+    - **各格式有這段的家數**（整包裡讀得到的公司，`2013Q4／2023Q4`；欄名括號是該格式的家數）：查核報告每家都有；關係人交易 `OtherTransactionWithRelatedParties` 2014Q4 起才有、只在一般業與 `mim`；其他事項段 2013Q4 幾乎沒有；銀行、金控、證券、保險的合併原則、收入認列較少。
+
+      | 段 | `ci`（1,801／2,460） | `bd`（97／87） | `basi`（46／45） | `fh`（16／15） | `ins`（25／24） | `mim`（5／4） |
+      | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+      | `AccountantsReportBody` | 1,801／2,460 | 97／87 | 46／45 | 16／15 | 25／24 | 5／4 |
+      | `SourcesOfUncertainty…（估計不確定性）` | 1,773／2,406 | 62／59 | 41／42 | 15／14 | 22／23 | 5／4 |
+      | `ApplicationOfNewly…（新準則適用）` | 1,780／2,417 | 65／61 | 41／43 | 15／14 | 22／23 | 5／4 |
+      | `RevenueRecognition` | 1,751／2,332 | 53／53 | 36／34 | 14／12 | 16／12 | 5／4 |
+      | `IncomeTax` | 1,752／2,405 | 63／58 | 41／42 | 15／14 | 22／22 | 5／4 |
+      | `HistoryAndOrganization` | 1,797／2,422 | 94／73 | 44／44 | 16／15 | 25／24 | 5／4 |
+      | `Description` | 1,193／1,687 | 32／35 | 36／40 | 14／13 | 22／22 | 3／3 |
+      | `PrinciplesOfConsolidation` | 1,590／2,071 | 34／28 | 31／24 | 16／15 | 6／7 | 5／4 |
+      | `FinancialInstruments` | 1,276／1,727 | 46／45 | 33／35 | 12／10 | 17／18 | 4／3 |
+      | `OtherTransactionWithRelatedParties` | 0／1,639 | 0／0 | 0／0 | 0／0 | 0／0 | 0／2 |
+      | `DescriptionOtherItemBody` | 0／548 | 0／8 | 0／7 | 0／2 | 1／4 | 0／2 |
+      | `DescriptionEmphasizeItemBody` | 80／101 | 5／6 | 1／4 | 2／3 | 1／1 | 0／1 |
+      | `Note-InformationOfInvestmentInMainlandChina` | 769／1,127 | 2／4 | 7／16 | 5／12 | 4／4 | 2／4 |
+
+  - **地點代碼對照** [`worker/xbrl_location_codes.json`](../backend/worker/xbrl_location_codes.json)：出處是整包 instance 裡同一組的 `Location` 文字（申報者填寫）取多數決，**taxonomy 代碼表未取得**（0 個請求，[決定 7596072698](https://github.com/YiCheng0608/stock-lab/issues/1466#issuecomment-7596072698)）。每個代碼記多數決名稱、列數、占比、異寫數與各種寫法；用 2013Q4、2014Q4、2022Q4、2023Q4 四季產生，128 個代碼每個只有一種寫法（占比 1.0）。租稅天堂旗標是 Issue 列的 9 個：219 薩摩亞、226 英屬維京群島、32 開曼群島、176 塞席爾、129 馬紹爾群島、132 模里西斯、158 巴拿馬、229 安奎拉、194 史瓦濟蘭。對照檔沒有的代碼 `location_tax_haven` 留 NULL，每季列在 `unknown_location_codes`（代碼：列數），不猜。`unknown_location_codes` 與 `tax_haven_rows` 數的是**寫進 DB 的列**（同一代號寫給兩個標的算兩次），不含整包裡沒寫的公司（不在 DB、窗口外等）；整包層級的列數是 `archive_investee_rows`。
 - **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
   - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
   - **短期投資、有息負債與淨利的 17 欄**（0050，[#1140](https://github.com/YiCheng0608/stock-lab/issues/1140)；科目、名稱與限制見上面「短期投資、有息負債與淨利」那一點）：

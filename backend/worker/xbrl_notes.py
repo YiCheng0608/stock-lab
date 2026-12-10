@@ -42,6 +42,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import time
 import zipfile
 from collections import Counter
@@ -410,6 +411,30 @@ class TextBlock:
     pieces: int
 
 
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+_CJK = re.compile(r"[぀-ヿ㐀-鿿豈-﫿]")
+_LATIN = re.compile(r"[A-Za-z]")
+# XML (2013-2018) facts carry no language.  In 2013Q4 and 2014Q4 every fact the text
+# blocks join that has no CJK character has either at most 3 Latin letters (the
+# placeholders "N", "Y", "(a)") or at least 11 (English reports and emphasis titles,
+# e.g. "Emphasis of Matter"); none in between (#1466 review).
+ENGLISH_MIN_LETTERS = 4
+
+
+def _english(element: ElementTree.Element, text: str, inline: bool) -> bool:
+    """Whether a text-block fact is the English version, left out of its block.
+
+    Inline: its own ``xml:lang`` is ``en`` or ``en-*`` (the 2019+ instances set it on
+    each ``ix:nonNumeric``, never on an ancestor).  XML: no CJK character and at least
+    ENGLISH_MIN_LETTERS Latin letters.
+    """
+
+    if inline:
+        lang = (element.get(XML_LANG) or "").lower()
+        return lang == "en" or lang.startswith("en-")
+    return not _CJK.search(text) and len(_LATIN.findall(text)) >= ENGLISH_MIN_LETTERS
+
+
 @dataclass
 class Notes:
     """One member's rows: investees, mainland rows, text blocks and its EPS."""
@@ -420,6 +445,8 @@ class Notes:
     eps: float | None
     tuples_without_name: int = 0
     guarantee_flags: Counter = field(default_factory=Counter)
+    # English facts left out of the text blocks, by element.
+    english: Counter = field(default_factory=Counter)
 
 
 def _block(pieces: list[str]) -> TextBlock:
@@ -449,20 +476,28 @@ def parse_notes(data: bytes, quarter: Quarter, *, inline: bool) -> Notes:
     top, groups = walk.top, walk.groups
 
     pieces: dict[str, list[str]] = {name: [] for name in TEXT_ELEMENTS}
+    english: Counter = Counter()
+
+    def join(name: str, element: ElementTree.Element) -> None:
+        text = _text(element)
+        if not text:
+            return
+        if _english(element, text, inline):
+            english[name] += 1
+        else:
+            pieces[name].append(text)
+
     for name, element in top:
         if name in pieces and name not in TUPLE_TEXT:
-            text = _text(element)
-            if text:
-                pieces[name].append(text)
+            join(name, element)
     for group in groups:
         for name, owner in TUPLE_TEXT.items():
             if group.name != owner:
                 continue
             for element in group.facts.get(name, []):
-                text = _text(element)
-                if text:
-                    pieces[name].append(text)
+                join(name, element)
     notes = Notes([], [], {name: _block(found) for name, found in pieces.items()}, eps)
+    notes.english = english
 
     orders: Counter = Counter()
     for group in groups:
@@ -514,6 +549,8 @@ class QuarterCounts:
     archive_investee_rows: int = 0
     archive_mainland_rows: dict[str, int] = field(default_factory=dict)
     archive_text_present: dict[str, int] = field(default_factory=dict)
+    # English facts left out of the text blocks, by element (archive, as above).
+    archive_english_facts: dict[str, int] = field(default_factory=dict)
     tuples_without_name: int = 0
     guarantee_flags: dict[str, int] = field(default_factory=dict)
     # Rows written: {table: {"inserted": n, "updated": n, "unchanged": n, "deleted": n}}
@@ -659,6 +696,7 @@ def apply_notes_quarter(
     flags: Counter = Counter()
     mainland_rows: Counter = Counter()
     text_present: Counter = Counter()
+    english: Counter = Counter()
     with archive:
         members = qx.archive_members(archive, quarter)
         counts.members = len(members)
@@ -683,6 +721,7 @@ def apply_notes_quarter(
             )
             counts.tuples_without_name += notes.tuples_without_name
             flags.update(notes.guarantee_flags)
+            english.update(notes.english)
             candidates = instruments.get(symbol, [])
             if not candidates:
                 counts.not_in_db += 1
@@ -796,6 +835,9 @@ def apply_notes_quarter(
     counts.archive_mainland_rows = {kind: mainland_rows[kind] for kind in ROW_KINDS}
     counts.archive_text_present = {name: text_present[name] for name in TEXT_ELEMENTS}
     counts.guarantee_flags = dict(flags.most_common())
+    counts.archive_english_facts = {
+        name: english[name] for name in TEXT_ELEMENTS if english[name]
+    }
     counts.unknown_location_codes = dict(unknown.most_common(UNKNOWN_CODES_LISTED))
     return counts
 
@@ -825,6 +867,14 @@ def apply_notes(
     ]
     if not targets:
         return {"status": "failed", "error": "no quarter to read"}
+    others = [quarter.label for quarter in targets if quarter.quarter != 4]
+    if others:
+        # Only the fourth quarters are in scope (#1466): Q1-Q3 would also need the
+        # foreign issuers' Q2 deadline (#1101), which this reader does not apply.
+        return {
+            "status": "failed",
+            "error": f"only fourth quarters are read; pass --only-q4: {', '.join(others)}",
+        }
     manifest = qx.read_manifest(directory)
     absent = [
         quarter.label
