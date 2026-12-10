@@ -79,11 +79,12 @@ def _redundant(indexes) -> list[str]:
     return sorted(found)
 
 
-def test_the_list_has_53_distinct_indexes_and_the_revision_is_the_head():
+def test_the_list_has_53_distinct_indexes_and_the_revision_follows_0070():
     names = [name for _, name, _ in REDUNDANT_INDEXES]
     assert len(names) == len(set(names)) == 53
     assert all(not name.startswith("sqlite_autoindex") for name in names)
-    assert REVISIONS[-2:] == (PREVIOUS, REVISION)
+    # 0072_io_tables (#1453) follows it.
+    assert REVISIONS[REVISIONS.index(REVISION) - 1] == PREVIOUS
 
 
 def test_the_upgrade_drops_exactly_the_listed_indexes_and_keeps_a_covering_one(
