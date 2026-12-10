@@ -22,6 +22,7 @@ import pytest
 from sqlalchemy import create_engine, func, inspect, select
 from sqlalchemy.orm import sessionmaker
 
+from app import raw_paths
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import (
@@ -99,7 +100,12 @@ def quotes(day, rows, *, fields=OLD_FIELDS, managed=()):
     }
 
 
-STOCKS = [("5555", "乙電子"), ("6666", "丙科-KY"), ("7777", "戊生技"), ("8888", "己電子")]
+STOCKS = [
+    ("5555", "乙電子"),
+    ("6666", "丙科-KY"),
+    ("7777", "戊生技"),
+    ("8888", "己電子"),
+]
 D1_WARRANTS = [
     # Listed before 2016-07, an old-format name: no underlying.
     ("720148", "國泰XU", 0, 0, 5_000_000),
@@ -173,7 +179,11 @@ def twse_answer(day):
         "stat": "OK",
         "date": day.strftime("%Y%m%d"),
         "tables": [
-            {"title": "價格指數", "fields": ["指數", "收盤指數"], "data": [["寶島", "1"]]},
+            {
+                "title": "價格指數",
+                "fields": ["指數", "收盤指數"],
+                "data": [["寶島", "1"]],
+            },
             {
                 "title": "每日收盤行情",
                 "fields": ["證券代號", "證券名稱", "成交股數"],
@@ -193,6 +203,14 @@ class Fetcher:
         if isinstance(self.answer, Exception):
             raise self.answer
         return copy.deepcopy(self.answer)
+
+
+def stored(raw):
+    """The file on disk of RAW (a ``.json.gz`` since #1439)."""
+
+    path = raw_paths.stored_file(raw_paths.payload_file(raw.payload_path))
+    assert path is not None and path.suffix == ".gz"
+    return path
 
 
 def store(db, source, endpoint, payload, day):
@@ -289,8 +307,7 @@ def run(factory, fetch=None, **kwargs):
 def warrants(factory):
     with factory() as db:
         return {
-            (item.symbol, item.first_date): item
-            for item in db.scalars(select(Warrant))
+            (item.symbol, item.first_date): item for item in db.scalars(select(Warrant))
         }
 
 
@@ -515,10 +532,10 @@ def test_a_capture_that_does_not_read_fails_its_day_and_stops(factory, tmp_path)
         raw = db.scalar(
             select(RawPayload).where(RawPayload.data_as_of == D2.isoformat())
         )
-        path = Path(raw.payload_path)
+        path = stored(raw)
     saved = path.read_bytes()
     # Not its SHA-256 any more.
-    path.write_bytes(saved + b" ")
+    path.write_bytes(raw_paths.compress(raw_paths.read_raw_file(path) + b" "))
     result = run(factory)
     assert result["status"] == "partial"
     assert result["failed"] == 1 and result["stopped"]["date"] == D2.isoformat()
@@ -569,7 +586,7 @@ def test_a_capture_missing_here_is_read_from_the_fallback(factory, tmp_path):
         raw = db.scalar(
             select(RawPayload).where(RawPayload.data_as_of == D3.isoformat())
         )
-        path = Path(raw.payload_path)
+        path = stored(raw)
     relative = path.relative_to(tmp_path / "raw")
     fallback = tmp_path / "prod"
     (fallback / relative).parent.mkdir(parents=True)
@@ -606,7 +623,7 @@ def test_the_issue_answer_is_kept_as_raw(factory):
         raw = db.get(RawPayload, result["issue_raw_payload_id"])
         assert raw.endpoint == tw.ISSUE_ENDPOINT and raw.source == "tpex"
         assert raw.sha256 == result["issue_sha256"]
-        assert json.loads(Path(raw.payload_path).read_bytes()) == ISSUE
+        assert json.loads(raw_paths.read_raw_bytes(raw.payload_path)) == ISSUE
 
 
 def test_an_end_date_stops_there_and_a_later_run_goes_on(factory):

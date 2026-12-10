@@ -60,7 +60,7 @@ from sqlalchemy import func, inspect, select, update
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, raw_file_exists
 from app.models import (
     IngestionRun,
     Instrument,
@@ -93,7 +93,13 @@ PRIMING_DAYS = 31
 
 QUOTE_TITLE = "上櫃股票行情"
 MANAGED_TITLE = "管理股票"
-CODE, NAME, VOLUME, AMOUNT, ISSUED = "代號", "名稱", "成交股數", "成交金額(元)", "發行股數"
+CODE, NAME, VOLUME, AMOUNT, ISSUED = (
+    "代號",
+    "名稱",
+    "成交股數",
+    "成交金額(元)",
+    "發行股數",
+)
 REQUIRED_FIELDS = (CODE, NAME, VOLUME, AMOUNT, ISSUED)
 NULL_CELLS = frozenset({"", "-", "--", "---"})
 KY_SUFFIX = "-KY"
@@ -103,7 +109,14 @@ NAME_PATTERN = re.compile(
 )
 KIND_OF_NAME = {"購": "call", "售": "put", "牛": "bull", "熊": "bear"}
 # 展 (an extendable bull／bear) and an old-format name: the code's last character.
-KIND_OF_CODE = {"P": "put", "U": "put", "C": "bull", "X": "bull", "B": "bear", "Y": "bear"}
+KIND_OF_CODE = {
+    "P": "put",
+    "U": "put",
+    "C": "bull",
+    "X": "bull",
+    "B": "bear",
+    "Y": "bear",
+}
 ISSUE_FIELDS = ("Code", "Name", "UnderlyingStockCode", "UnderlyingStock")
 REASONS = (
     "old_name_format",
@@ -268,7 +281,9 @@ def parse_issue(payload: Any) -> list[dict[str, str]]:
     rows = []
     for row in payload:
         if not isinstance(row, dict) or any(key not in row for key in ISSUE_FIELDS):
-            raise LayoutError(f"a tpex_warrant_issue row without {ISSUE_FIELDS}: {row!r}")
+            raise LayoutError(
+                f"a tpex_warrant_issue row without {ISSUE_FIELDS}: {row!r}"
+            )
         rows.append({key: _text(row[key]) for key in ISSUE_FIELDS})
     return rows
 
@@ -369,8 +384,10 @@ class IssueTable:
         if short is not None:
             codes = self.underlying[short]
             return (
-                next(iter(codes)) if len(codes) == 1 else None
-            ), short, "issue_underlying"
+                (next(iter(codes)) if len(codes) == 1 else None),
+                short,
+                "issue_underlying",
+            )
         return None, None, None
 
 
@@ -432,7 +449,9 @@ def _run(db: Session, key: str, run_type: str, day: date) -> IngestionRun:
     return run
 
 
-def stored_captures(db: Session, first: date, last: date) -> list[tuple[date, RawPayload]]:
+def stored_captures(
+    db: Session, first: date, last: date
+) -> list[tuple[date, RawPayload]]:
     """The dailyQuotes capture of each day (the latest collected when several)."""
 
     by_day: dict[date, RawPayload] = {}
@@ -475,7 +494,9 @@ class _Reader:
         self.read: Counter[tuple[str, str]] = Counter()
 
     def __call__(self, raw: RawPayload, what: str = "quotes") -> Any:
-        in_volume = bool(raw.payload_path) and payload_file(raw.payload_path).is_file()
+        in_volume = bool(raw.payload_path) and raw_file_exists(
+            payload_file(raw.payload_path)
+        )
         payload = read_raw(raw, self.fallback)
         self.read[(what, "volume" if in_volume else "fallback")] += 1
         return payload
@@ -503,7 +524,9 @@ def _issue_table(
         try:
             return IssueTable(parse_issue(reader(raw, "issue"))), raw, 0
         except OfficialDataError as exc:
-            raise Refused(f"the stored tpex_warrant_issue does not read: {exc}") from exc
+            raise Refused(
+                f"the stored tpex_warrant_issue does not read: {exc}"
+            ) from exc
     wait = quiet_wait_seconds(now())
     if wait > 0:
         sleep(wait)
@@ -532,7 +555,11 @@ def _issue_table(
     run.error = None
     run.records = len(rows)
     run.finished_at = utcnow()
-    run.metadata_json = {"raw_payload_id": raw.id, "rows": len(rows), "sha256": raw.sha256}
+    run.metadata_json = {
+        "raw_payload_id": raw.id,
+        "rows": len(rows),
+        "sha256": raw.sha256,
+    }
     db.commit()
     return IssueTable(rows), raw, 1
 
@@ -707,7 +734,9 @@ def _start_state(
 ) -> tuple[dict[str, _Active], set[str]]:
     """(the active warrants, the codes listed before FIRST) to start from."""
 
-    last = db.scalar(select(func.max(Warrant.last_date)).where(Warrant.source == SOURCE))
+    last = db.scalar(
+        select(func.max(Warrant.last_date)).where(Warrant.source == SOURCE)
+    )
     if last is not None:
         active = {
             warrant.symbol: _Active(
@@ -723,7 +752,9 @@ def _start_state(
     # A fresh start: the warrants of the last capture before FIRST were listed
     # before it.
     for day, raw in reversed(
-        stored_captures(db, first - timedelta(days=PRIMING_DAYS), first - timedelta(days=1))
+        stored_captures(
+            db, first - timedelta(days=PRIMING_DAYS), first - timedelta(days=1)
+        )
     ):
         quotes = parse_quotes(reader(raw), day)
         if quotes.warrants:
