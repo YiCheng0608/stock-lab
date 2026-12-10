@@ -103,6 +103,7 @@ from .insider_backfill import FEEDS as INSIDER_FEEDS
 from .insider_backfill import MARKETS as INSIDER_MARKETS
 from .insider_backfill import run_insider_backfill
 from .quarterly_statements import run_check_fetch, run_statements_apply
+from .xbrl_notes import run_notes_apply
 from .sbl_daytrade_backfill import FEEDS as SBL_DAYTRADE_FEEDS
 from .sbl_daytrade_backfill import run_sbl_daytrade_backfill
 from .valuation_backfill import FEED_CHOICES as VALUATION_FEEDS
@@ -220,6 +221,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
         and not args.dry_run
     ):
         return "fundamentals statements-apply"
+    if (
+        args.command == "fundamentals"
+        and args.fundamentals_command == "xbrl-notes-apply"
+        and not args.dry_run
+    ):
+        return "fundamentals xbrl-notes-apply"
     if (
         args.command == "fundamentals"
         and args.fundamentals_command == "foreign-deadlines"
@@ -916,11 +923,22 @@ def main() -> None:
         "statements-apply",
         help="把目錄裡的季度 XBRL 整包寫進 quarterly_statements（先和 t163sb04、t163sb05 核對，不同就停；只在研究 DB；重跑冪等，#1083）",
     )
+    notes_apply_parser = fundamentals_subparsers.add_parser(
+        "xbrl-notes-apply",
+        help="把目錄裡的季度 XBRL 整包寫進 xbrl_investees、xbrl_mainland_investees、xbrl_text_blocks（轉投資、赴大陸投資、13 個文字段的 sha256 與字數；0 個請求、只在研究 DB；重跑冪等，#1466）",
+    )
+    notes_apply_parser.add_argument(
+        "--only-q4", action="store_true", help="只讀第四季（年報）"
+    )
+    notes_apply_parser.add_argument(
+        "--dry-run", action="store_true", help="不寫入，只印每季的計數"
+    )
     for xbrl_parser in (
         xbrl_fetch_parser,
         xbrl_apply_parser,
         statements_check_parser,
         statements_apply_parser,
+        notes_apply_parser,
     ):
         xbrl_parser.add_argument("--start", required=True, help="YYYYQn，最早 2013Q1")
         xbrl_parser.add_argument("--end", required=True, help="YYYYQn")
@@ -1922,7 +1940,8 @@ RESEARCH_REVENUE_COMMANDS = {"transfers", "company-classify", "company-backfill"
 def research_command_refusal(args: argparse.Namespace) -> str | None:
     """Why a research-database-only command may not run here; None otherwise.
 
-    ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083), the revenue
+    ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083),
+    ``xbrl-notes-apply`` (#1466), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
@@ -1938,6 +1957,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     if args.command == "fundamentals" and args.fundamentals_command in {
         "xbrl-apply",
         "statements-apply",
+        "xbrl-notes-apply",
     }:
         return xbrl_research_refusal(DB_PATH)
     if args.command == "filings" and args.filings_command != "fetch":
@@ -2221,6 +2241,17 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             args.end,
             dry_run=args.dry_run,
             exclude_file=args.exclude_file,
+        )
+    elif (
+        args.command == "fundamentals"
+        and args.fundamentals_command == "xbrl-notes-apply"
+    ):
+        result = run_notes_apply(
+            args.dir,
+            args.start,
+            args.end,
+            only_q4=args.only_q4,
+            dry_run=args.dry_run,
         )
     elif args.command == "valuation" and args.valuation_command == "backfill":
         result = run_valuation_backfill(

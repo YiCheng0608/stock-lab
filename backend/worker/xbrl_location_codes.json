@@ -1,0 +1,1292 @@
+{
+ "source": "MOPS 季度 XBRL 整包 instance 裡同一組（轉投資事業表）的 Location 文字（申報者填寫）取多數決；taxonomy 代碼表未取得（0 個請求，#1466 決定 7596072698）",
+ "quarters": [
+  "2013Q4",
+  "2014Q4",
+  "2022Q4",
+  "2023Q4"
+ ],
+ "tax_havens": "Issue #1466 範圍第 2 項（#1458 用的 9 個代碼）",
+ "codes": {
+  "0": {
+   "name": "台灣",
+   "rows": 33586,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "台灣": 33586
+   },
+   "tax_haven": false
+  },
+  "1": {
+   "name": "阿爾巴尼亞",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "阿爾巴尼亞": 1
+   },
+   "tax_haven": false
+  },
+  "4": {
+   "name": "安哥拉",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "安哥拉": 2
+   },
+   "tax_haven": false
+  },
+  "5": {
+   "name": "阿根廷",
+   "rows": 18,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "阿根廷": 18
+   },
+   "tax_haven": false
+  },
+  "6": {
+   "name": "澳大利亞",
+   "rows": 266,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "澳大利亞": 266
+   },
+   "tax_haven": false
+  },
+  "7": {
+   "name": "奧地利",
+   "rows": 49,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "奧地利": 49
+   },
+   "tax_haven": false
+  },
+  "8": {
+   "name": "巴哈馬",
+   "rows": 13,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "巴哈馬": 13
+   },
+   "tax_haven": false
+  },
+  "11": {
+   "name": "孟加拉",
+   "rows": 28,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "孟加拉": 28
+   },
+   "tax_haven": false
+  },
+  "13": {
+   "name": "比利時",
+   "rows": 58,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "比利時": 58
+   },
+   "tax_haven": false
+  },
+  "14": {
+   "name": "貝里斯",
+   "rows": 169,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "貝里斯": 169
+   },
+   "tax_haven": false
+  },
+  "16": {
+   "name": "百慕達群島",
+   "rows": 180,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "百慕達群島": 180
+   },
+   "tax_haven": false
+  },
+  "18": {
+   "name": "玻利維亞",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "玻利維亞": 2
+   },
+   "tax_haven": false
+  },
+  "20": {
+   "name": "波士尼亞赫塞哥維納共和國",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "波士尼亞赫塞哥維納共和國": 2
+   },
+   "tax_haven": false
+  },
+  "22": {
+   "name": "巴西",
+   "rows": 169,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "巴西": 169
+   },
+   "tax_haven": false
+  },
+  "23": {
+   "name": "汶萊",
+   "rows": 296,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "汶萊": 296
+   },
+   "tax_haven": false
+  },
+  "24": {
+   "name": "保加利亞",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "保加利亞": 6
+   },
+   "tax_haven": false
+  },
+  "25": {
+   "name": "布吉納法索",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "布吉納法索": 6
+   },
+   "tax_haven": false
+  },
+  "27": {
+   "name": "柬埔寨",
+   "rows": 221,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "柬埔寨": 221
+   },
+   "tax_haven": false
+  },
+  "29": {
+   "name": "加拿大",
+   "rows": 186,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "加拿大": 186
+   },
+   "tax_haven": false
+  },
+  "32": {
+   "name": "開曼群島",
+   "rows": 2599,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "開曼群島": 2599
+   },
+   "tax_haven": true
+  },
+  "35": {
+   "name": "智利",
+   "rows": 19,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "智利": 19
+   },
+   "tax_haven": false
+  },
+  "37": {
+   "name": "俄羅斯",
+   "rows": 72,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "俄羅斯": 72
+   },
+   "tax_haven": false
+  },
+  "38": {
+   "name": "烏克蘭",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "烏克蘭": 6
+   },
+   "tax_haven": false
+  },
+  "39": {
+   "name": "白俄羅斯",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "白俄羅斯": 4
+   },
+   "tax_haven": false
+  },
+  "40": {
+   "name": "喬治亞",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "喬治亞": 1
+   },
+   "tax_haven": false
+  },
+  "41": {
+   "name": "哈薩克",
+   "rows": 5,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "哈薩克": 5
+   },
+   "tax_haven": false
+  },
+  "43": {
+   "name": "烏茲別克",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "烏茲別克": 2
+   },
+   "tax_haven": false
+  },
+  "48": {
+   "name": "摩達多瓦",
+   "rows": 8,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "摩達多瓦": 8
+   },
+   "tax_haven": false
+  },
+  "51": {
+   "name": "哥倫比亞",
+   "rows": 18,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "哥倫比亞": 18
+   },
+   "tax_haven": false
+  },
+  "52": {
+   "name": "剛果",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "剛果": 1
+   },
+   "tax_haven": false
+  },
+  "53": {
+   "name": "庫克島",
+   "rows": 3,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "庫克島": 3
+   },
+   "tax_haven": false
+  },
+  "54": {
+   "name": "哥斯大黎加",
+   "rows": 8,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "哥斯大黎加": 8
+   },
+   "tax_haven": false
+  },
+  "55": {
+   "name": "克羅埃西亞",
+   "rows": 9,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "克羅埃西亞": 9
+   },
+   "tax_haven": false
+  },
+  "57": {
+   "name": "賽普勒斯",
+   "rows": 7,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "賽普勒斯": 7
+   },
+   "tax_haven": false
+  },
+  "58": {
+   "name": "捷克共和國",
+   "rows": 101,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "捷克共和國": 101
+   },
+   "tax_haven": false
+  },
+  "59": {
+   "name": "丹麥",
+   "rows": 39,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "丹麥": 39
+   },
+   "tax_haven": false
+  },
+  "63": {
+   "name": "多明尼加共和國",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "多明尼加共和國": 6
+   },
+   "tax_haven": false
+  },
+  "64": {
+   "name": "厄瓜多",
+   "rows": 16,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "厄瓜多": 16
+   },
+   "tax_haven": false
+  },
+  "65": {
+   "name": "埃及",
+   "rows": 10,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "埃及": 10
+   },
+   "tax_haven": false
+  },
+  "66": {
+   "name": "薩爾瓦多",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "薩爾瓦多": 4
+   },
+   "tax_haven": false
+  },
+  "68": {
+   "name": "愛沙尼亞",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "愛沙尼亞": 2
+   },
+   "tax_haven": false
+  },
+  "69": {
+   "name": "衣索匹亞",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "衣索匹亞": 2
+   },
+   "tax_haven": false
+  },
+  "73": {
+   "name": "芬蘭",
+   "rows": 15,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "芬蘭": 15
+   },
+   "tax_haven": false
+  },
+  "78": {
+   "name": "德國",
+   "rows": 694,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "德國": 694
+   },
+   "tax_haven": false
+  },
+  "79": {
+   "name": "迦納",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "迦納": 1
+   },
+   "tax_haven": false
+  },
+  "84": {
+   "name": "關島",
+   "rows": 28,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "關島": 28
+   },
+   "tax_haven": false
+  },
+  "85": {
+   "name": "瓜地馬拉",
+   "rows": 22,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "瓜地馬拉": 22
+   },
+   "tax_haven": false
+  },
+  "89": {
+   "name": "海地",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "海地": 2
+   },
+   "tax_haven": false
+  },
+  "90": {
+   "name": "希臘",
+   "rows": 14,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "希臘": 14
+   },
+   "tax_haven": false
+  },
+  "91": {
+   "name": "宏都拉斯",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "宏都拉斯": 2
+   },
+   "tax_haven": false
+  },
+  "92": {
+   "name": "香港",
+   "rows": 6033,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "香港": 6033
+   },
+   "tax_haven": false
+  },
+  "93": {
+   "name": "匈牙利",
+   "rows": 34,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "匈牙利": 34
+   },
+   "tax_haven": false
+  },
+  "94": {
+   "name": "冰島",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "冰島": 2
+   },
+   "tax_haven": false
+  },
+  "95": {
+   "name": "印度",
+   "rows": 546,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "印度": 546
+   },
+   "tax_haven": false
+  },
+  "96": {
+   "name": "印尼",
+   "rows": 602,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "印尼": 602
+   },
+   "tax_haven": false
+  },
+  "97": {
+   "name": "伊朗",
+   "rows": 8,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "伊朗": 8
+   },
+   "tax_haven": false
+  },
+  "99": {
+   "name": "愛爾蘭",
+   "rows": 22,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "愛爾蘭": 22
+   },
+   "tax_haven": false
+  },
+  "100": {
+   "name": "以色列",
+   "rows": 45,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "以色列": 45
+   },
+   "tax_haven": false
+  },
+  "101": {
+   "name": "義大利",
+   "rows": 180,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "義大利": 180
+   },
+   "tax_haven": false
+  },
+  "104": {
+   "name": "日本",
+   "rows": 1453,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "日本": 1453
+   },
+   "tax_haven": false
+  },
+  "105": {
+   "name": "約旦",
+   "rows": 18,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "約旦": 18
+   },
+   "tax_haven": false
+  },
+  "106": {
+   "name": "肯亞",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "肯亞": 6
+   },
+   "tax_haven": false
+  },
+  "108": {
+   "name": "北韓",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "北韓": 1
+   },
+   "tax_haven": false
+  },
+  "109": {
+   "name": "南韓",
+   "rows": 481,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "南韓": 481
+   },
+   "tax_haven": false
+  },
+  "111": {
+   "name": "寮國",
+   "rows": 16,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "寮國": 16
+   },
+   "tax_haven": false
+  },
+  "114": {
+   "name": "賴索托",
+   "rows": 20,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "賴索托": 20
+   },
+   "tax_haven": false
+  },
+  "115": {
+   "name": "賴比瑞亞",
+   "rows": 89,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "賴比瑞亞": 89
+   },
+   "tax_haven": false
+  },
+  "118": {
+   "name": "立陶宛",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "立陶宛": 6
+   },
+   "tax_haven": false
+  },
+  "119": {
+   "name": "盧森保",
+   "rows": 25,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "盧森保": 25
+   },
+   "tax_haven": false
+  },
+  "120": {
+   "name": "澳門",
+   "rows": 57,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "澳門": 57
+   },
+   "tax_haven": false
+  },
+  "121": {
+   "name": "馬其頓共和國",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬其頓共和國": 4
+   },
+   "tax_haven": false
+  },
+  "122": {
+   "name": "馬達加斯加",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬達加斯加": 4
+   },
+   "tax_haven": false
+  },
+  "124": {
+   "name": "馬來西亞",
+   "rows": 1127,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬來西亞": 1127
+   },
+   "tax_haven": false
+  },
+  "127": {
+   "name": "馬爾他",
+   "rows": 9,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬爾他": 9
+   },
+   "tax_haven": false
+  },
+  "128": {
+   "name": "馬里亞納群島",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬里亞納群島": 1
+   },
+   "tax_haven": false
+  },
+  "129": {
+   "name": "馬紹爾群島",
+   "rows": 160,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "馬紹爾群島": 160
+   },
+   "tax_haven": true
+  },
+  "132": {
+   "name": "模里西斯",
+   "rows": 918,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "模里西斯": 918
+   },
+   "tax_haven": true
+  },
+  "134": {
+   "name": "墨西哥",
+   "rows": 261,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "墨西哥": 261
+   },
+   "tax_haven": false
+  },
+  "137": {
+   "name": "外蒙古",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "外蒙古": 4
+   },
+   "tax_haven": false
+  },
+  "139": {
+   "name": "摩洛哥",
+   "rows": 9,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "摩洛哥": 9
+   },
+   "tax_haven": false
+  },
+  "140": {
+   "name": "莫三鼻克",
+   "rows": 8,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "莫三鼻克": 8
+   },
+   "tax_haven": false
+  },
+  "141": {
+   "name": "緬甸",
+   "rows": 84,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "緬甸": 84
+   },
+   "tax_haven": false
+  },
+  "145": {
+   "name": "荷蘭",
+   "rows": 670,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "荷蘭": 670
+   },
+   "tax_haven": false
+  },
+  "146": {
+   "name": "荷屬安地列斯群島",
+   "rows": 15,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "荷屬安地列斯群島": 15
+   },
+   "tax_haven": false
+  },
+  "148": {
+   "name": "紐西蘭",
+   "rows": 42,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "紐西蘭": 42
+   },
+   "tax_haven": false
+  },
+  "149": {
+   "name": "尼加拉瓜",
+   "rows": 10,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "尼加拉瓜": 10
+   },
+   "tax_haven": false
+  },
+  "154": {
+   "name": "挪威",
+   "rows": 18,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "挪威": 18
+   },
+   "tax_haven": false
+  },
+  "156": {
+   "name": "巴基斯坦",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "巴基斯坦": 2
+   },
+   "tax_haven": false
+  },
+  "158": {
+   "name": "巴拿馬",
+   "rows": 976,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "巴拿馬": 976
+   },
+   "tax_haven": true
+  },
+  "160": {
+   "name": "巴拉圭",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "巴拉圭": 4
+   },
+   "tax_haven": false
+  },
+  "161": {
+   "name": "祕魯",
+   "rows": 29,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "祕魯": 29
+   },
+   "tax_haven": false
+  },
+  "162": {
+   "name": "菲律賓",
+   "rows": 428,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "菲律賓": 428
+   },
+   "tax_haven": false
+  },
+  "163": {
+   "name": "波蘭",
+   "rows": 94,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "波蘭": 94
+   },
+   "tax_haven": false
+  },
+  "164": {
+   "name": "葡萄牙",
+   "rows": 14,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "葡萄牙": 14
+   },
+   "tax_haven": false
+  },
+  "169": {
+   "name": "羅馬尼亞",
+   "rows": 19,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "羅馬尼亞": 19
+   },
+   "tax_haven": false
+  },
+  "174": {
+   "name": "沙烏地阿拉伯",
+   "rows": 20,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "沙烏地阿拉伯": 20
+   },
+   "tax_haven": false
+  },
+  "176": {
+   "name": "塞席爾",
+   "rows": 722,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "塞席爾": 722
+   },
+   "tax_haven": true
+  },
+  "178": {
+   "name": "新加坡",
+   "rows": 1488,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "新加坡": 1488
+   },
+   "tax_haven": false
+  },
+  "179": {
+   "name": "斯洛伐克",
+   "rows": 29,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "斯洛伐克": 29
+   },
+   "tax_haven": false
+  },
+  "180": {
+   "name": "斯洛維尼亞",
+   "rows": 13,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "斯洛維尼亞": 13
+   },
+   "tax_haven": false
+  },
+  "182": {
+   "name": "索馬利亞",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "索馬利亞": 1
+   },
+   "tax_haven": false
+  },
+  "183": {
+   "name": "南非",
+   "rows": 39,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "南非": 39
+   },
+   "tax_haven": false
+  },
+  "184": {
+   "name": "西班牙",
+   "rows": 103,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "西班牙": 103
+   },
+   "tax_haven": false
+  },
+  "186": {
+   "name": "斯里蘭卡",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "斯里蘭卡": 2
+   },
+   "tax_haven": false
+  },
+  "188": {
+   "name": "聖啟斯",
+   "rows": 12,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "聖啟斯": 12
+   },
+   "tax_haven": false
+  },
+  "191": {
+   "name": "聖文森島",
+   "rows": 19,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "聖文森島": 19
+   },
+   "tax_haven": false
+  },
+  "194": {
+   "name": "史瓦濟蘭",
+   "rows": 32,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "史瓦濟蘭": 32
+   },
+   "tax_haven": true
+  },
+  "195": {
+   "name": "瑞典",
+   "rows": 37,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "瑞典": 37
+   },
+   "tax_haven": false
+  },
+  "196": {
+   "name": "瑞士",
+   "rows": 103,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "瑞士": 103
+   },
+   "tax_haven": false
+  },
+  "198": {
+   "name": "坦尚尼亞",
+   "rows": 4,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "坦尚尼亞": 4
+   },
+   "tax_haven": false
+  },
+  "199": {
+   "name": "泰國",
+   "rows": 1033,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "泰國": 1033
+   },
+   "tax_haven": false
+  },
+  "200": {
+   "name": "多哥共和國",
+   "rows": 6,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "多哥共和國": 6
+   },
+   "tax_haven": false
+  },
+  "204": {
+   "name": "突尼西亞",
+   "rows": 2,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "突尼西亞": 2
+   },
+   "tax_haven": false
+  },
+  "205": {
+   "name": "土耳其",
+   "rows": 65,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "土耳其": 65
+   },
+   "tax_haven": false
+  },
+  "209": {
+   "name": "阿拉伯聯合大公國",
+   "rows": 78,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "阿拉伯聯合大公國": 78
+   },
+   "tax_haven": false
+  },
+  "210": {
+   "name": "英國",
+   "rows": 526,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "英國": 526
+   },
+   "tax_haven": false
+  },
+  "211": {
+   "name": "美國",
+   "rows": 4605,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "美國": 4605
+   },
+   "tax_haven": false
+  },
+  "212": {
+   "name": "烏拉圭",
+   "rows": 5,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "烏拉圭": 5
+   },
+   "tax_haven": false
+  },
+  "217": {
+   "name": "越南",
+   "rows": 1492,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "越南": 1492
+   },
+   "tax_haven": false
+  },
+  "218": {
+   "name": "瓦里斯及富都拿群島",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "瓦里斯及富都拿群島": 1
+   },
+   "tax_haven": false
+  },
+  "219": {
+   "name": "薩摩亞",
+   "rows": 6006,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "薩摩亞": 6006
+   },
+   "tax_haven": true
+  },
+  "221": {
+   "name": "南斯拉夫",
+   "rows": 1,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "南斯拉夫": 1
+   },
+   "tax_haven": false
+  },
+  "226": {
+   "name": "英屬維京群島",
+   "rows": 7090,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "英屬維京群島": 7090
+   },
+   "tax_haven": true
+  },
+  "227": {
+   "name": "法國",
+   "rows": 172,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "法國": 172
+   },
+   "tax_haven": false
+  },
+  "228": {
+   "name": "英屬澤西島",
+   "rows": 18,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "英屬澤西島": 18
+   },
+   "tax_haven": false
+  },
+  "229": {
+   "name": "安奎拉",
+   "rows": 91,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "安奎拉": 91
+   },
+   "tax_haven": true
+  },
+  "230": {
+   "name": "中國大陸",
+   "rows": 2210,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "中國大陸": 2210
+   },
+   "tax_haven": false
+  },
+  "999": {
+   "name": "其他",
+   "rows": 93,
+   "share": 1.0,
+   "variant_count": 1,
+   "variants": {
+    "其他": 93
+   },
+   "tax_haven": false
+  }
+ }
+}
