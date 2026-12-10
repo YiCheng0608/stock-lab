@@ -101,6 +101,8 @@ REVISIONS = (
     "0071_drop_redundant_indexes",
     # 0072 (#1453): io_flows, io_sectors.
     "0072_io_tables",
+    # 0073 (#1456): quarterly_statements contract liabilities and advance receipts.
+    "0073_quarterly_statement_contract_liabilities",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

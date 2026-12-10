@@ -9,7 +9,9 @@ investments, the interest-bearing debt and the net income (#1135 7234320089, dec
 administrative, the IFRS 9 impairment in operating expenses, the operating expenses,
 depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #1257), and
 #1369 four working capital lines: the current tax liabilities, accounts payable, notes
-payable and notes receivable (#1369 7505675776, decision 7505776146; Issue #1381).
+payable and notes receivable (#1369 7505675776, decision 7505776146; Issue #1381), and
+#1452 three customer advances: the current and non-current contract liabilities and
+the advance receipts (#1452 7582910036, decision 7583113940; Issue #1456).
 ``quarterly_statements`` keeps them, research database only (#1078 decision
 7207067861).
 
@@ -253,6 +255,18 @@ FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     # Net of the allowance; a securities firm and 其他 file only NotesReceivable (a
     # general company filing both files them equal when it has no allowance).
     "notes_receivable": (INSTANT, ("NotesReceivableNet", "NotesReceivable")),
+    # --- customer advances at the quarter end (#1456) ---
+    # Read on 2016Q4, 2017Q4, 2018Q1 and 2023Q4's stored archives.  IFRS 15's contract
+    # liabilities (ifrs-full, 2018Q1 on; general, securities and 其他 formats) and the
+    # advance receipts before them (the general, securities and 其他 formats to 2017Q4,
+    # an insurer's still after) are other lines, kept apart, never one series.
+    # OtherCurrentContractLiabilities (2139 其他合約負債) is a part of the current
+    # line (2130), filed only beside it, so it is not read; neither are the advances
+    # for share capital (預收股款), OtherAdvanceReceipts, UnearnedRevenue and
+    # DeferredRevenue.
+    "contract_liabilities_current": (INSTANT, ("CurrentContractLiabilities",)),
+    "contract_liabilities_noncurrent": (INSTANT, ("NoncurrentContractLiabilities",)),
+    "advance_receipts": (INSTANT, ("AdvanceReceipts",)),
 }
 # Element names read from one taxonomy only; their facts of any other are not read.
 # The same local name is another line there (#1253 7403938852): a general company's
@@ -295,6 +309,15 @@ _WORKING_CAPITAL = (
     "notes_payable",
     "notes_receivable",
 )
+# #1456's customer advances: a bank's and a holding's lines (UnearnedRevenue,
+# DeferredRevenue, OtherAdvanceReceipts) are not these (#1452 decision 7583113940);
+# an insurer and a securities firm file them.
+_CUSTOMER_ADVANCES = (
+    "contract_liabilities_current",
+    "contract_liabilities_noncurrent",
+    "advance_receipts",
+)
+_BANKING = frozenset({"basi", "fh"})
 # Their operating expenses are split by nature (employee benefits, depreciation, other),
 # not by function; a securities firm has no total line (#1253 decision 7403987858).
 _FINANCIAL = _UNCLASSIFIED | {"bd"}
@@ -313,6 +336,7 @@ NOT_APPLICABLE: dict[str, frozenset[str]] = {
     "operating_income_ytd": frozenset({"basi", "fh"}),
     **{name: _UNCLASSIFIED for name in _DEBT_AND_INVESTMENTS},
     **{name: _UNCLASSIFIED for name in _WORKING_CAPITAL},
+    **{name: _BANKING for name in _CUSTOMER_ADVANCES},
     **{name: _FINANCIAL for name in _BY_FUNCTION},
     "operating_expense_ytd": frozenset({"bd"}),
 }

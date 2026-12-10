@@ -2389,6 +2389,16 @@ class QuarterlyStatement(Base):
     accounts_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 0073 (#1456): customer advances at the quarter end, kept apart: the contract
+    # liabilities (2018 on) and the advance receipts (to 2017; none for a bank or
+    # holding).
+    contract_liabilities_current: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    contract_liabilities_noncurrent: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    advance_receipts: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True
