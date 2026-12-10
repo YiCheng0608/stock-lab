@@ -13,6 +13,7 @@ names are made up; no published list is in this file.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import itertools
 import json
@@ -662,6 +663,10 @@ def test_every_edition_is_asked_once_and_written_with_its_provenance(factory):
     edition = manifest["governance_evaluations:edition:2"]
     assert edition.status == "success" and edition.records == 11
     assert edition.metadata_json["path"] == PATH_2
+    assert edition.metadata_json["pdf_sha256"] == hashlib.sha256(PDF_2).hexdigest()
+    latest = manifest["governance_evaluations:list:latest"]
+    assert latest.run_date == MORNING.date()
+    assert manifest["governance_evaluations:list:2014"].run_date == date(2014, 1, 1)
     assert len(edition.metadata_json["mismatches"]) == 2
 
 
@@ -676,7 +681,7 @@ def test_a_second_run_asks_only_the_latest_page_and_writes_nothing(factory):
     assert len(stored(factory)) == 18
 
 
-def test_a_new_link_to_the_same_pdf_changes_nothing(factory):
+def test_a_new_link_to_the_same_pdf_moves_only_the_dates_later(factory):
     run(factory, Fetcher())
     given = answers()
     given[("POST", ge.LIST_URL, None)] = latest_page(PATH_2_NEW)
@@ -687,7 +692,8 @@ def test_a_new_link_to_the_same_pdf_changes_nothing(factory):
         ("POST", ge.LIST_URL, None),
         ("GET", ge.file_url(PATH_2_NEW), None),
     ]
-    # The path date moved a day: the rows' dates follow, nothing else.
+    # The path date moved a day: the rows' dates follow (later, never earlier),
+    # nothing else.
     assert again["status"] == "success" and again["inserted"] == 0
     assert again["updated"] == 11 and again["removed"] == 0
     rows = [row for row in stored(factory) if row.edition == 2]
@@ -697,6 +703,41 @@ def test_a_new_link_to_the_same_pdf_changes_nothing(factory):
     with factory() as db:
         # The new latest page and the new link; the bytes are the same.
         assert db.query(RawPayload).filter(RawPayload.source == "cgc").count() == 6
+
+
+def test_the_latest_page_link_wins_over_a_year_page(factory):
+    # 第 1 屆 needs the 2014 page, which lists 第 2 屆 with its old link.
+    given = answers()
+    given[("POST", ge.LIST_URL, None)] = latest_page(PATH_2_NEW)
+    given[("GET", ge.file_url(PATH_2_NEW), None)] = PDF_2
+    del given[("GET", ge.file_url(PATH_2), None)]
+    fetch = Fetcher(given)
+    result = run(factory, fetch)
+    assert result["status"] == "success", result
+    assert fetch.calls == [
+        ("POST", ge.LIST_URL, None),
+        ("POST", ge.LIST_URL, "2014"),
+        ("GET", ge.file_url(PATH_1), None),
+        ("GET", ge.file_url(PATH_2_NEW), None),
+    ]
+    assert runs(factory)["governance_evaluations:edition:2"].metadata_json["path"] == (
+        PATH_2_NEW
+    )
+
+
+def test_a_latest_page_with_no_edition_fails_the_run(factory):
+    given = answers()
+    given[("POST", ge.LIST_URL, None)] = (
+        b"<html><h1>\xe7\xb6\xad\xe8\xad\xb7\xe4\xb8\xad</h1></html>"
+    )
+    fetch = Fetcher(given)
+    result = run(factory, fetch)
+    assert fetch.calls == [("POST", ge.LIST_URL, None)]
+    assert result["status"] != "success" and result["success"] == 0
+    assert result["lists_failed"][0]["page"] == "list:latest"
+    assert "no edition" in result["lists_failed"][0]["error"]
+    latest = runs(factory)["governance_evaluations:list:latest"]
+    assert latest.status == "failed"
 
 
 def test_reapply_rereads_the_stored_raw_with_no_request(factory):
@@ -820,7 +861,8 @@ def test_failed_requests_in_a_row_abort(factory, monkeypatch):
 def test_requests_are_spaced_and_wait_out_the_quiet_hours(factory):
     # Taipei 21:20: the daily's quiet time, until 23:30.
     late = datetime(2026, 12, 10, 13, 20, tzinfo=timezone.utc)
-    moments = iter([late] + [MORNING] * 10)
+    # The first is the latest page's run date, the second its request.
+    moments = iter([late, late] + [MORNING] * 10)
     slept: list[float] = []
     ticks = iter([0.0, 1.0, 1.5, 10.0, 10.5, 20.0, 20.5, 30.0])
     result = run(
@@ -872,6 +914,11 @@ def test_the_command_refuses_a_database_without_the_research_marker(
         cli,
         "run_governance_backfill",
         lambda *a, **k: pytest.fail("ran without the marker"),
+    )
+    monkeypatch.setattr(
+        cli.scheduled_job,
+        "MaintenanceHold",
+        lambda *a, **k: pytest.fail("held maintenance mode before refusing"),
     )
     with pytest.raises(SystemExit) as stopped:
         cli.main()

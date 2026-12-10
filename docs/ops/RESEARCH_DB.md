@@ -2288,7 +2288,7 @@ where run_type = 'tpex_warrants_day' and status <> 'success';
 - **可得日**（#1430 [決定 7572806451](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572806451)第 4 點）：`data_as_of` **之後**的第一個上市交易日（研究 DB 的上市日 K）；研究只用 `available_date` 當天起的級距。30 天內找不到交易日的屆記 `failed`、不寫。
 - **代號對 `instruments`**：受評年 1 月 1 日到 `available_date` 之間有日 K 的同代號標的，先找列的市場（上市 `TWSE`、上櫃 `TPEx`），找不到再找另一個市場；都沒有則 `instrument_id` 留空，列在 `unmatched_codes`。
 - **家數核對**：每個級距讀出的家數對 PDF 標題（第 1、2 屆對「以下名單計…」），不等的列在該屆 manifest 與輸出的 `mismatches`（屆、組、市場、級距、標題的數、讀出的數），不擋寫入。標題、日期、名單的行讀不懂、同一名單代號重複、PDF 不是該屆的，整屆不寫、記 `failed`，下次重抓。
-- **manifest**：每個頁面、每屆一列 `ingestion_runs`（`run_type=governance_evaluations`、`request_key=governance_evaluations:list:<受評年|latest>`／`governance_evaluations:edition:<屆>`）；屆的 `metadata_json` 記 `raw_payload_id`、`path`、`eval_year`、`sha256`、`mismatches`、寫入計數、公布範圍與日期。raw 是回應位元組的 JSON 包裝（含 sha256，`source=cgc`）。
+- **manifest**：每個頁面、每屆一列 `ingestion_runs`（`run_type=governance_evaluations`、`request_key=governance_evaluations:list:<受評年|latest>`／`governance_evaluations:edition:<屆>`）；屆的 `metadata_json` 記 `raw_payload_id`、`path`、`eval_year`、`pdf_sha256`（PDF 本身的；`raw_payloads.sha256` 是 JSON 包裝的）、`mismatches`、寫入計數、公布範圍與日期。年份頁的 `run_date` 是該受評年的 1 月 1 日，最新頁的是第一次問的那天（raw 的 `data_as_of` 空白）。raw 是回應位元組的 JSON 包裝（含 sha256，`source=cgc`）。
 - **輸出**：一個 JSON。`requests`、`lists_requested`／`lists_reread`／`lists_failed`、`done_before`、`requested`、`reapplied`、`success`、`failed` 與 `failed_editions`、`not_listed`、`editions`（每屆的列數、受評、不列入、分組列、公布範圍、可得日、寫入計數）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched` 與 `unmatched_codes`、`mismatches`、`aborted`、`waited_seconds`、`duration_seconds`。`--reapply` 不送請求，改讀已寫入各屆的 raw 重寫（沒有差異時 `changed` 0）。
 
 **研究 DB 的回補**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
@@ -2307,11 +2307,13 @@ docker run --rm --name research-1447-governance "${R[@]}" "$IMG" \
 **核對用的 SQL**（DB 以唯讀開）：
 
 ```sql
--- 各屆、各市場、各級距的家數與之後下市的家數（AC-1、AC-2）
+-- 各屆、各市場、各級距的家數與之後下市的家數（AC-1、AC-2）。「之後下市」同 #1430：
+-- 代號在 instruments 沒有 active 列（上櫃轉上市的公司有上市 active 列，不算）
 select g.edition, g.market, g.status, g.pct_from, g.pct_to, count(*) n,
        sum(g.instrument_id is null) unmatched,
-       sum(i.status is not null and i.status <> 'active') not_active
-from governance_evaluations g left join instruments i on i.id = g.instrument_id
+       sum(not exists (select 1 from instruments i2
+                       where i2.symbol = g.symbol and i2.status = 'active')) delisted_later
+from governance_evaluations g
 where g.group_name = 'market' group by 1, 2, 3, 4, 5 order by 1, 2, 3, 4;
 -- 各屆的日期與公布範圍
 select edition, min(cover_date), min(path_date), min(available_date), max(published_to_pct)

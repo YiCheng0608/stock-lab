@@ -51,6 +51,7 @@ mode (``worker.cli``).
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
 import re
@@ -75,7 +76,12 @@ from app.models import (
 )
 from worker import pipeline, sources
 from worker.quarterly_xbrl import research_refusal
-from worker.sbl_daytrade_backfill import BAR_TYPES, quiet_wait_seconds, read_raw
+from worker.sbl_daytrade_backfill import (
+    BAR_TYPES,
+    _taipei,
+    quiet_wait_seconds,
+    read_raw,
+)
 from worker.sources import OfficialDataError
 from worker.tip_notices import unwrap_body, wrap_body
 
@@ -844,7 +850,8 @@ def backfill(
         """The editions a list page links; a year's page asked once."""
 
         key = f"list:{year or 'latest'}"
-        run = _run(db, key, date(year or FIRST_YEAR, 1, 1))
+        # A year's page is that 受評年's; the latest page is of the day it is asked.
+        run = _run(db, key, date(year, 1, 1) if year else _taipei(now()).date())
         raw = _stored_raw(db, run)
         endpoint, form = list_request(year)
         try:
@@ -856,11 +863,18 @@ def backfill(
                 raw = None
                 body = request("POST", LIST_URL, form)
                 captured = sources.capture_payload(
-                    RAW_SOURCE, endpoint, wrap_body(endpoint, body), str(year or "")
+                    RAW_SOURCE,
+                    endpoint,
+                    wrap_body(endpoint, body),
+                    str(year) if year else None,
                 )
                 raw = pipeline._upsert_raw_payload(db, run, captured)
                 db.commit()
             listed = parse_list(_decode(body))
+            if year is None and not listed:
+                # A redesign, a renamed evaluation or a 200 maintenance page: never
+                # a success that asks nothing.
+                raise EvaluationError("the latest page lists no edition with results")
         except OfficialDataError as exc:
             db.rollback()
             _fail(db, run, str(exc), raw)
@@ -899,7 +913,8 @@ def backfill(
             "source": SOURCE,
             "path": listed.path,
             "eval_year": listed.eval_year,
-            "sha256": raw.sha256,
+            # The PDF's own sha256 (raw.sha256 is the JSON wrapper's).
+            "pdf_sha256": hashlib.sha256(body).hexdigest(),
             "mismatches": mismatches,
             **written,
         }
@@ -980,7 +995,10 @@ def backfill(
                     counts["done_before"] += 1
                     continue
                 if item is None:
-                    listed.update(list_page(FIRST_YEAR + edition - 1))
+                    # Only the editions not known yet: the latest page's links of
+                    # the newest editions win over a year page's (maybe stored) ones.
+                    for number, found in list_page(FIRST_YEAR + edition - 1).items():
+                        listed.setdefault(number, found)
                     item = listed.get(edition)
                 if item is None:
                     counts["not_listed"].append(edition)
