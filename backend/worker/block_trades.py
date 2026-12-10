@@ -10,8 +10,8 @@ answers a holiday ``stat`` OK with no rows, so the calendar never comes from it.
 A day before today (Taipei) only: the day's trades are final after its close.
 
 The answer's columns are read by name.  Three layouts are known (``LAYOUTS``):
-2005's without 交易別, one with 交易別 and 交割期別 (2010), one with 交易別 only
-(2016 on); a column a layout lacks is NULL.  Rows are stored one per row of the
+without 交易別, with 交易別 and 交割期別, and with 交易別 only (the dates each
+was used are in docs/DATA_SOURCES.md「鉅額交易」); a column a layout lacks is NULL.  Rows are stored one per row of the
 answer (two trades can read the same; ``row_number`` is the position); the last
 總計 row is not stored but checked: its shares are the rows' sum, its amount
 within one dollar a row of theirs (the source rounds each row).  A code goes to
