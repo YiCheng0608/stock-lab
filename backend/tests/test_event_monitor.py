@@ -2051,6 +2051,47 @@ def test_job_end_tiers(tmp_path) -> None:
     }
 
 
+def test_gzipped_job_logs_keep_their_events_and_tail(tmp_path) -> None:
+    """AC-3 (#1440): a job log job.py gzipped after 7 days is read like the .log, its
+    events keep their ids (the .log name), and the tail of a job stopped for 7 days is
+    its last end line, not 沒有日誌."""
+    import gzip
+
+    eq = _eq()
+    text = "===== 2026-10-25T10:00:00Z end exit=1 seconds=5\n"
+    (tmp_path / "daily-20261025.log").write_text(text, encoding="utf-8")
+    plain = eq.job_events(tmp_path, 0)
+    tails = eq.job_tails(tmp_path)
+    (tmp_path / "daily-20261025.log").unlink()
+    (tmp_path / "daily-20261025.log.gz").write_bytes(gzip.compress(text.encode()))
+    (tmp_path / "daily-20261024.log").write_text(
+        "===== 2026-10-24T10:00:00Z end exit=0 seconds=5\n", encoding="utf-8"
+    )
+    assert [e["id"] for e in eq.job_events(tmp_path, 0)] == [
+        "job:daily-20261024.log:2026-10-24T10:00:00Z",
+        *(e["id"] for e in plain),
+    ]
+    # The tail names the file it read.
+    assert eq.job_tails(tmp_path)["daily"] == tails["daily"].replace(
+        ".log ", ".log.gz ", 1
+    )
+    assert tails["daily"].startswith(
+        "daily-20261025.log ===== 2026-10-25T10:00:00Z end"
+    )
+
+
+@pytest.mark.parametrize(
+    "data", [b"\x1f\x8b\x08\x00garbage-that-is-no-deflate-stream", b"\x1f\x8b"]
+)
+def test_a_damaged_gzipped_job_log_is_skipped(tmp_path, data) -> None:
+    """#1440 review: a damaged (zlib.error) or cut-short (EOFError) .log.gz is skipped
+    like an unreadable .log; the monitor's poll does not fail on it."""
+    eq = _eq()
+    (tmp_path / "daily-20261024.log.gz").write_bytes(data)
+    assert eq.job_events(tmp_path, 0) == []
+    assert eq.job_tails(tmp_path)["daily"].startswith("daily-20261024.log.gz ")
+
+
 def test_gh_auth_is_urgent_and_slots_ride_on_the_next_wake(tmp_path) -> None:
     eq = _eq()
     (event,) = eq.gh_auth_events(tmp_path, 0, NOW, "HTTP 401")
