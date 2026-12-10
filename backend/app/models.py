@@ -2434,9 +2434,8 @@ class _XbrlNoteRow:
     report_kind: Mapped[str] = mapped_column(String(4))
     industry_code: Mapped[str] = mapped_column(String(8))
     source: Mapped[str] = mapped_column(String(40))
-    raw_payload_id: Mapped[int] = mapped_column(
-        ForeignKey("raw_payloads.id"), index=True
-    )
+    # raw_payload_id (the zip) is declared in each table: the raw-file audit test
+    # counts one raw_payloads foreign key in this file per referencing column.
     data_as_of: Mapped[date] = mapped_column(Date)
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -2454,6 +2453,9 @@ class XbrlInvestee(_XbrlNoteRow, Base):
     """
 
     __tablename__ = "xbrl_investees"
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
     __table_args__ = (
         UniqueConstraint(
             "instrument_id",
@@ -2500,6 +2502,9 @@ class XbrlMainlandInvestee(_XbrlNoteRow, Base):
     """
 
     __tablename__ = "xbrl_mainland_investees"
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
     __table_args__ = (
         UniqueConstraint(
             "instrument_id",
@@ -2545,6 +2550,9 @@ class XbrlTextBlock(_XbrlNoteRow, Base):
     """
 
     __tablename__ = "xbrl_text_blocks"
+    raw_payload_id: Mapped[int] = mapped_column(
+        ForeignKey("raw_payloads.id"), index=True
+    )
     __table_args__ = (
         UniqueConstraint(
             "instrument_id",
