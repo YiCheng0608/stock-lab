@@ -1178,7 +1178,15 @@ def test_the_migration_body_goes_down_and_up_and_matches_the_fallback(
         upgrade_database(engine)
     finally:
         engine.dispose()
-    assert _shape(fallback) == made_by_migration
+    # 0071 (#1442) drops the instrument_id index at the head: the unique
+    # (instrument_id, file_name) covers it.
+    at_head = dict(made_by_migration)
+    at_head["indexes"] = {
+        name: columns
+        for name, columns in made_by_migration["indexes"].items()
+        if name != "ix_financial_report_filings_instrument_id"
+    }
+    assert _shape(fallback) == at_head
     with closing(sqlite3.connect(fallback)) as connection:
         assert connection.execute(
             "SELECT version FROM schema_migrations WHERE version = ?", (revision,)

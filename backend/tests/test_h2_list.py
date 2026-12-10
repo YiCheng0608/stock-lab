@@ -850,11 +850,11 @@ def _check_head(shape: dict) -> None:
     assert shape["tables"] == LIST_TABLES | {"mainstream_runs"}
     runs_shape = shape["strategy_list_runs"]
     items_shape = shape["strategy_list_items"]
-    assert runs_shape["indexes"]["ix_strategy_list_runs_trading_date"] == [
-        "trading_date"
-    ]
+    # 0071 (#1442) drops the trading_date indexes: the unique ones cover them.
+    assert "ix_strategy_list_runs_trading_date" not in runs_shape["indexes"]
+    assert "ix_strategy_list_items_trading_date" not in items_shape["indexes"]
     assert ["trading_date", "strategy", "version"] in runs_shape["indexes"].values()
-    for column in ("run_id", "trading_date", "instrument_id"):
+    for column in ("run_id", "instrument_id"):
         assert items_shape["indexes"][f"ix_strategy_list_items_{column}"] == [column]
     assert ["trading_date", "instrument_id", "strategy", "version"] in items_shape[
         "indexes"

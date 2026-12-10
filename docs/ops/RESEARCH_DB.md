@@ -448,7 +448,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$
 | 季報 | `fundamentals backfill --quarters 20 --end-quarter 2017Q4`，再 `--quarters 20 --end-quarter 2022Q4` | 從 2013Q1 起 |
 | 季報（下市、轉板股） | `fundamentals xbrl-apply --start 2013Q1 --end 2024Q3 --dir /xbrl`（整包目錄唯讀掛到 `/xbrl`，由 `fundamentals xbrl-fetch` 在 09:00～20:30 下載；Git Bash 要 `MSYS_NO_PATHCONV=1`，否則 `/xbrl` 被改寫成 Windows 路徑） | **每一批建了新的下市標的之後都跑一次**：已寫的列 `unchanged`，只寫新標的；先和 `t163sb04` 核對，不同就停（#781）。約 1 小時，照上面以 `docker run -d` 跑、日誌寫 `/data/logs/`；沒有 `research-db.json` 時拒絕，批次持有維護模式時 exit 75 |
 | 季報可得日：外國發行人的 Q2（#1101） | 先不加 `--apply` 跑一次 `fundamentals foreign-deadlines`，貼各認法的家數與 `groups`，再加 `--apply` 跑 | 只跑一次（之後的 `fundamentals backfill`、`xbrl-apply` 已照新規則寫）；0 個請求，幾秒內完成。研究 volume 同時只有一個 writer，開跑前看 `docker ps`。2026-11-27 唯讀試算：2021Q2～2026Q2 共 694 列，其中 `name_suffix` 5 列（4803、6404、8427） |
-| 季度資產負債表、現金流量表 | 先 `fundamentals statements-check-fetch --start 2013Q1 --end <季> --dir /xbrl`（每季一頁 `t163sb05`，09:00～20:30），再 `fundamentals statements-apply --start 2013Q1 --end <季> --dir /xbrl`（整包目錄同上一列） | 寫 `quarterly_statements`（[欄位與規則](../DATA_SOURCES.md#整包的資產負債表與現金流量表)，#1083）。每季先和 `t163sb04`、`t163sb05` 核對，不同就停；重跑 `changed 0`。和上一列一樣，每一批建了新的下市標的之後再跑一次。**短期投資、有息負債與淨利的 17 欄**（0050，#1140；[欄名與實測](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-03，run 61961，2013Q1～2026Q3）。DB 升到 0050 後，已寫的列這 17 欄是 NULL，用同一個命令重讀 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 補上：0 個請求，`--dry-run` 50 分鐘、正式 52 分鐘（`v1.2.94`），照上面以 `docker run -d` 跑。每一列都是 `updated`（`data_json.elements` 多了新欄，`collected_at` 也更新），原 15 欄的值不變：跑前先把 15 欄匯出、跑後逐列比對（這次 99,325 列 0 異）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（這次核對到第二十八輪，沒有要等的，[7363694565](https://github.com/YiCheng0608/stock-lab/issues/1140#issuecomment-7363694565)）。**研發、營業費用分項、折舊與攤銷的 7 欄**（0056，#1257；[欄名、規則與實測](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-04，run 61962，2013Q1～2026Q3）。DB 升到 0056 後，已寫的列這 7 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，`init-db` 0054→0056 1 小時 37 分、正式 50 分鐘（`v1.2.99`），照上面以 `docker run -d` 跑。每一列都是 `updated`，原 32 欄的值不變：跑前先把 32 欄匯出、跑後逐列比對（這次 99,325 列 0 異）。寫入前多核對營業費用合計對 `t163sb04`「營業費用」。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（這次核對到第三十一輪，沒有要等的，[7410617448](https://github.com/YiCheng0608/stock-lab/issues/1257#issuecomment-7410617448)）。**營運資金逐科的 4 欄**（0066，#1381；[欄名與各格式的名稱](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-09，run 81337，2013Q1～2026Q3；[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)、[冪等 7527042468](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7527042468)）。DB 升到 0066 後（和 0065 同一次 `init-db` 最省），已寫的列這 4 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，正式台北 00:12～01:21 約 70 分鐘（同時間正式 DB 在跑 #1357 的 `corporate-actions rebuild`，[7523050566](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7523050566)），冪等重跑 run 81338 約 68 分鐘、`changed 0`，照上面以 `docker run -d` 跑。這次 `updated 99,015`、`unchanged 310`、`inserted 0`，`unreadable 3` 和預期相同（2014Q1、2021Q2、2023Q3 各 1 份）。有任一科的列與銀行、金控、保險的列是 `updated`（`elements` 或 `not_applicable` 變了），4 科都沒申報的一般、證券、其他格式的列 `data_json` 不變、是 `unchanged`；原 39 欄的值不變：跑前先匯出、跑後逐列比對（以 `id` 對列），比的是舊 39 欄、`announcement_date`、`source`、`data_as_of`，以及 `data_json` 去掉 `elements` 與 `not_applicable` 裡 4 個新鍵後的其餘全部（`instrument_id`、`period_end`、`fiscal_period` 也比；`raw_payload_id`、`collected_at` 隨值變、不比）；另核 4 個新欄有值的列 `elements` 一定有那一鍵、反之亦然（比對腳本全文見 [#1381 回報 7510530719](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7510530719)；這次 99,325 列 0 異）。磁碟：`data_json` 目前 99,325 列共 245 MB（平均 2.5 KB），每列最多多 4 個 element 約 300 bytes，DB 增量估 50 MB 以內；一季一個 commit，WAL 平常是那一季改到的頁（幾十 MB），有別的讀者擋住 checkpoint 時最多長到整張表改過的頁（估 0.4 GB）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（開單時核對到第三十九輪，沒有要等的：讀這張表的 AF2、AG2、AH1、AQ2 都是探索段沒通過；起跑前再核一次，這次沒有要等的，[7523050566](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7523050566)）。**合約負債與預收款項的 3 欄**（0071，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；[欄名、各格式的名稱與 2018Q1 斷層](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 待重讀。DB 升到 0071 後（只 `ADD COLUMN`，不重寫表；和同一批別單的 migration 同一次 `init-db` 最省），已寫的列這 3 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，預估約 70 分鐘（同 #1381；開 PR 前在暫存 DB 試跑 2016Q4、2017Q4、2018Q1、2023Q4 共 4 季 4 分鐘），照上面以 `docker run -d` 跑。有任一科的列與銀行、金控的列是 `updated`，3 科都沒申報的列是 `unchanged`（試跑那 4 季 7,388 列 `updated` 3,546）。原有欄位不變：跑前先匯出、跑後逐列比對（以 `id` 對列），比的是 0071 之前的全部欄（`raw_payload_id`、`collected_at` 隨值變、不比）與 `data_json` 去掉 `elements` 與 `not_applicable` 裡 3 個新鍵後的其餘全部；另核 3 個新欄有值的列 `elements` 一定有那一鍵、反之亦然（比對腳本同 #1381，`NEW` 換成這 3 欄，全文見 #1456 的回報）。磁碟：每列最多多 3 個 element（各約 70 bytes），銀行、金控的列只多 `not_applicable` 的 3 個名稱，DB 增量估 30 MB 以內；WAL 同 #1381（平常幾十 MB，有別的讀者擋住 checkpoint 時估 0.4 GB）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（開單時核對到第四十三輪，沒有要等的：讀這張表的 AF2、AG2、AH1、AQ2、AV1、AV2 都是探索段沒通過；起跑前再核一次） |
+| 季度資產負債表、現金流量表 | 先 `fundamentals statements-check-fetch --start 2013Q1 --end <季> --dir /xbrl`（每季一頁 `t163sb05`，09:00～20:30），再 `fundamentals statements-apply --start 2013Q1 --end <季> --dir /xbrl`（整包目錄同上一列） | 寫 `quarterly_statements`（[欄位與規則](../DATA_SOURCES.md#整包的資產負債表與現金流量表)，#1083）。每季先和 `t163sb04`、`t163sb05` 核對，不同就停；重跑 `changed 0`。和上一列一樣，每一批建了新的下市標的之後再跑一次。**短期投資、有息負債與淨利的 17 欄**（0050，#1140；[欄名與實測](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-03，run 61961，2013Q1～2026Q3）。DB 升到 0050 後，已寫的列這 17 欄是 NULL，用同一個命令重讀 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 補上：0 個請求，`--dry-run` 50 分鐘、正式 52 分鐘（`v1.2.94`），照上面以 `docker run -d` 跑。每一列都是 `updated`（`data_json.elements` 多了新欄，`collected_at` 也更新），原 15 欄的值不變：跑前先把 15 欄匯出、跑後逐列比對（這次 99,325 列 0 異）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（這次核對到第二十八輪，沒有要等的，[7363694565](https://github.com/YiCheng0608/stock-lab/issues/1140#issuecomment-7363694565)）。**研發、營業費用分項、折舊與攤銷的 7 欄**（0056，#1257；[欄名、規則與實測](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-04，run 61962，2013Q1～2026Q3）。DB 升到 0056 後，已寫的列這 7 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，`init-db` 0054→0056 1 小時 37 分、正式 50 分鐘（`v1.2.99`），照上面以 `docker run -d` 跑。每一列都是 `updated`，原 32 欄的值不變：跑前先把 32 欄匯出、跑後逐列比對（這次 99,325 列 0 異）。寫入前多核對營業費用合計對 `t163sb04`「營業費用」。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（這次核對到第三十一輪，沒有要等的，[7410617448](https://github.com/YiCheng0608/stock-lab/issues/1257#issuecomment-7410617448)）。**營運資金逐科的 4 欄**（0066，#1381；[欄名與各格式的名稱](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 已補（2026-12-09，run 81337，2013Q1～2026Q3；[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)、[冪等 7527042468](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7527042468)）。DB 升到 0066 後（和 0065 同一次 `init-db` 最省），已寫的列這 4 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，正式台北 00:12～01:21 約 70 分鐘（同時間正式 DB 在跑 #1357 的 `corporate-actions rebuild`，[7523050566](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7523050566)），冪等重跑 run 81338 約 68 分鐘、`changed 0`，照上面以 `docker run -d` 跑。這次 `updated 99,015`、`unchanged 310`、`inserted 0`，`unreadable 3` 和預期相同（2014Q1、2021Q2、2023Q3 各 1 份）。有任一科的列與銀行、金控、保險的列是 `updated`（`elements` 或 `not_applicable` 變了），4 科都沒申報的一般、證券、其他格式的列 `data_json` 不變、是 `unchanged`；原 39 欄的值不變：跑前先匯出、跑後逐列比對（以 `id` 對列），比的是舊 39 欄、`announcement_date`、`source`、`data_as_of`，以及 `data_json` 去掉 `elements` 與 `not_applicable` 裡 4 個新鍵後的其餘全部（`instrument_id`、`period_end`、`fiscal_period` 也比；`raw_payload_id`、`collected_at` 隨值變、不比）；另核 4 個新欄有值的列 `elements` 一定有那一鍵、反之亦然（比對腳本全文見 [#1381 回報 7510530719](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7510530719)；這次 99,325 列 0 異）。磁碟：`data_json` 目前 99,325 列共 245 MB（平均 2.5 KB），每列最多多 4 個 element 約 300 bytes，DB 增量估 50 MB 以內；一季一個 commit，WAL 平常是那一季改到的頁（幾十 MB），有別的讀者擋住 checkpoint 時最多長到整張表改過的頁（估 0.4 GB）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（開單時核對到第三十九輪，沒有要等的：讀這張表的 AF2、AG2、AH1、AQ2 都是探索段沒通過；起跑前再核一次，這次沒有要等的，[7523050566](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7523050566)）。**合約負債與預收款項的 3 欄**（0072，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；[欄名、各格式的名稱與 2018Q1 斷層](../DATA_SOURCES.md#整包的資產負債表與現金流量表)）：研究 DB 待重讀。DB 升到 0072 後（只 `ADD COLUMN`，不重寫表；和同一批別單的 migration 同一次 `init-db` 最省），已寫的列這 3 欄是 NULL，同樣用 `fundamentals statements-apply --start 2013Q1 --end 2026Q3 --dir /xbrl` 重讀補上：0 個請求，預估約 70 分鐘（同 #1381；開 PR 前在暫存 DB 試跑 2016Q4、2017Q4、2018Q1、2023Q4 共 4 季 4 分鐘），照上面以 `docker run -d` 跑。有任一科的列與銀行、金控的列是 `updated`，3 科都沒申報的列是 `unchanged`（試跑那 4 季 7,388 列 `updated` 3,546）。原有欄位不變：跑前先匯出、跑後逐列比對（以 `id` 對列），比的是 0072 之前的全部欄（`raw_payload_id`、`collected_at` 隨值變、不比）與 `data_json` 去掉 `elements` 與 `not_applicable` 裡 3 個新鍵後的其餘全部；另核 3 個新欄有值的列 `elements` 一定有那一鍵、反之亦然（比對腳本同 #1381，`NEW` 換成這 3 欄，全文見 #1456 的回報）。磁碟：每列最多多 3 個 element（各約 70 bytes），銀行、金控的列只多 `not_applicable` 的 3 個名稱，DB 增量估 30 MB 以內；WAL 同 #1381（平常幾十 MB，有別的讀者擋住 checkpoint 時估 0.4 GB）。讀這張表 `data_json` 或 `collected_at` 的研究輪有驗證段還沒跑時先不重讀（開單時核對到第四十三輪，沒有要等的：讀這張表的 AF2、AG2、AH1、AQ2、AV1、AV2 都是探索段沒通過；起跑前再核一次） |
 | 減資停止買賣 | `trading-halts --start 2011-01-01 --end 2024-09-30` | 起日夾到各來源的起始日（TWSE 2011、TPEx 2013），輸出 `not_published_before`。恢復日在 2015-04-16 以前的 89 列 TWSE 資料，最後交易日要用已存的日線推（[DATA_SOURCES](../DATA_SOURCES.md#減資停止買賣)，#776）：日線還沒補到的月份會拒絕（`no bar before the resumption`），所以要等那段日線補完再跑：批 4 後跑一次（2012-05～2015-04，含批 3 的 2015 年），批 5 後再跑一次（2011-01～2012-04）。推不出的列記在 `conflicts`（不是 `rejected`），每列記 warning `TWSE trading halts rejected: …`，run 是 `partial`。批 4 之後應看到 TWSE `inferred_from_bars` 65、`updated` 3（2408、2438、3536：日期不變，只有 `details_json` 多了晚列的 `same_resumption_rows`，2408 的 `last_trade_date_basis` 改成 `inferred_from_bars`）、`conflicts` 22（恢復日 2011-01～2012-01，`no bar before the resumption`）、`rejected` 0、`removed` 0，其他列 `unchanged`（2026-11-16 在批 4 後的副本實測，PR #789）。批 5 之後，那 22 列由 `conflicts` 轉成寫入 |
 | 面額變更停止買賣（#1349） | `trading-halts --start 2019-01-01 --end 2026-12-07 --reason par_value_change` | 只問面額變更的兩張表（TWSE `TWTB8U`、TPEx `pvChgRslt`），減資的列不動；見下面的[面額變更停止買賣](#面額變更停止買賣1349) |
 | 休市表 | `trading-calendar --year 2021 --year 2022` | 2020 年以前沒有內容 |
@@ -2324,6 +2324,125 @@ from ingestion_runs where run_type = 'governance_evaluations'
   and (status <> 'success' or json_array_length(json_extract(metadata_json, '$.mismatches')) > 0);
 ```
 
+## 研究 DB 瘦身（#1442）
+
+研究 DB 從約 27.4 GB 降到約 18 GB（[#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)；各表、各索引的大小與誰在用見 [#1434 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691) 第 3 項；使用者同意見 #1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768) 第 5 題）。四件事，前兩件跟著程式走，後兩件在研究 volume 上各做一次：
+
+1. **重複索引**：migration `0071_drop_redundant_indexes` 刪 53 個被同表另一個索引涵蓋的索引（[SETUP](SETUP.md#資料庫migration-與-readiness)），研究 DB 照常 `init-db` 升到 head 就刪了；正式 DB 跟著部署刪。容器的 SQLite 開了 `SECURE_DELETE`，`DROP INDEX` 釋放的頁要先寫零，研究 DB 上這個 migration 是一個 transaction、WAL 約長到 1.8 GB：研究 volume 要留 2 GB 以上再跑；記下 `init-db` 的秒數，就是 #1442 AC-1 的研究 DB 實刪秒數。
+2. **`data_quality` 的 `instrument` 列只記狀態變化**：collect 只在一檔的狀態（`status`、`missing_fields`、`source`）和它前一列不同時寫新列，同一天重跑改那一列（`pipeline._record_instrument_quality`）。補收較早的日子（daily 的 catchup）或重跑某天而改了那天的狀態時，若之後已收過的日子沒有自己的列，就在下一個已收的日子補一列、帶改之前的狀態，之後的日子讀到的和以前相同。讀的人都取「某日以前最新一列」（`app.decision`、個股頁），結果不變；個股頁的清單改名「查看狀態變化紀錄」，列的是狀態改變的那幾天，不再是最近 5 天（#1442 決定 [7582909947](https://github.com/YiCheng0608/stock-lab/issues/1442#issuecomment-7582909947)）。
+3. **一次性刪列**：`worker.cli research-slim`，下面這節。
+4. **`VACUUM INTO` 換檔**：刪列與刪索引只把頁放進 freelist，檔案不會變小；換檔見[下一節](#vacuum-into-換檔1442)。
+
+### 一次性刪列（`research-slim`）
+
+[`worker.research_slim`](../../backend/worker/research_slim.py) 刪研究工具不讀、可以重建的列（研究工具不讀的表見 `tools/research/synthetic_history.py` 的 `EMPTY`）：
+
+| 表 | 刪什麼 | 留什麼 |
+| --- | --- | --- |
+| `data_quality` | `entity_type=instrument` 裡，狀態和同一檔前一列相同的列 | 每檔第一列與每個狀態改變的那天（和第 2 點新寫法的結果相同）；其他 `entity_type` 全部不動 |
+| `signal_evaluations`、`technical_features`、`technical_indicators` | 全部的列 | 表與索引 |
+| `signals` | `signal_key` 不是 `backtest-` 開頭的訊號，連同指向它的 `signal_settlements`、`strategy_levels` | 回測的訊號（`backtest-<run_id>-…`，研究報告讀的那些）；被 `daily_candidates`、`tracking_plans` 參照的訊號（輸出的 `signals_kept_referenced` 列各留幾筆，那兩張表不動） |
+
+- **只在研究 DB**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就 `refused`、exit 2，不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75），台北 21:15～23:30 不起跑。`--dry-run` 只數，不寫、不持有維護模式。
+- **分批**：每批（`--batch-size`，預設 50,000 列；`data_quality` 每批 200 檔；一句 SQL 最多 500 個 id）一個 commit，接著 `PRAGMA wal_checkpoint(TRUNCATE)`，WAL 不會長大；中斷後重跑接著刪，重跑一次刪 0 列。外鍵開著，刪到被參照的列時那一批在 commit 前失敗、整批 rollback，命令停下（exit 1），已 commit 的批不受影響；刪之前與最後都對指向 `signals` 的表跑 `foreign_key_check`：刪之前就有的違反（孤兒列）只列在 `existing_foreign_key_violations`，最後多出來的才算 `failed`、exit 1。
+- **暫時索引**：外鍵開著時刪一筆訊號要查每張指向它的表；`daily_candidates.signal_id` 沒有索引，每刪一筆就掃整張表（#1442 review：3 萬筆訊號、3 萬列 `daily_candidates` 約 116 秒，有索引 0.25 秒）。所以刪訊號前，指向 `signals` 而沒有索引以它開頭的欄先建 `tmp_1442_<表>_<欄>`，刪完就刪掉；中斷留下的也會在重跑時刪掉。`--dry-run` 的 `before` 列出 `referring_rows`（各表列數）與 `temporary_indexes`。研究工具讀 `signal_settlements` 的地方都限 `backtest-<run_id>-%`（`backtest_research.py`、`exit_research.py`、`regime_report.py`、`research_report.py`），刪非回測訊號的 settlement 不影響研究結果（#1442 統籌核對）。
+- **輸出**：一個 JSON，`before`（刪前的列數與預計刪的數）、`deleted`（各表實刪）、`after`、`temporary_indexes`、`existing_foreign_key_violations` 與 `foreign_key_violations`（各為筆數與前 20 列）、`seconds`；進度每批一行 JSON 寫 stderr。
+- **先存基準**（#1442 AC-4 的對照，`research-slim` 之前做；研究 DB 沒有備份，刪掉的列回不來，沒有基準就驗不了「刪列不影響研究結果」）：在研究 DB 上跑 `feature_evidence` 與一個已登記的 round（最新一輪，命令照 [策略證據](../spec/evidence.md) 該輪的登記），輸出存到 `/data/logs/1442-baseline/`，各記命令全文與 `sha256sum`。換檔後的冒煙測試（[`VACUUM INTO` 換檔](#vacuum-into-換檔1442) 第 6 步）和這份比。
+
+```bash
+# 換值：IMG＝含 #1442 的 backend image。研究 volume 同時只有一個寫入者：先 docker ps，沒有 research-* 在跑
+# 研究 DB 要先在 head（init-db 會刪 0071 的索引）；不在台北 21:15～23:30 起跑；基準先存好（上一點）
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$IMG" sh -c \
+  'mkdir -p /data/logs/1442-baseline && python -B tools/research/feature_evidence.py --db /data/stock.db \
+     --out /data/logs/1442-baseline/fe > /data/logs/1442-baseline/fe.log 2>&1'
+# 已登記的 round：同樣 --out 到 /data/logs/1442-baseline/round<N>（命令記在 Issue）
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$IMG" \
+  python -B -m worker.cli research-slim --dry-run
+MSYS_NO_PATHCONV=1 docker run -d --name research-slim --network none -v stock-lab-research:/data "$IMG" \
+  sh -c 'python -B -m worker.cli research-slim > /data/logs/research-slim.json 2> /data/logs/research-slim.err'
+tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一 volume 的容器裡看
+```
+
+**要在研究 DB 上用 API 或回測前，先重建**：
+
+| 要用 | 先跑 | 重建什麼 |
+| --- | --- | --- |
+| 研究工具（`tools/research/*`、`feature_evidence.py`、登記的 round） | 不用 | 它們不讀這些表；回測報告讀的 `backtest-<run_id>` 訊號與它們的 settlement 都留著 |
+| `backtest`（canonical 或研究的 `backtest_research.py`） | 不用 | 每次回測開頭重算它用到的 `technical_features`，訊號、evaluation、settlement 寫在自己的 `backtest-<run_id>-` 命名空間 |
+| API（個股頁、行動頁、技術指標） | `indicators --rebuild` → `analyze` → `evaluate --force` → `strategy-levels` | `technical_indicators` 全歷史；最新官方日的 `technical_features` 與訊號（`analyze`）；訊號的 `signal_evaluations` 與 `signal_settlements`（`evaluate --force`）；最新訊號日的 `strategy_levels`（`strategy-levels`，預設最新訊號日，舊日期加 `--date`）。`analyze` 要最新一筆官方 collect run 是 success（[現有 worker CLI](CLI.md#現有-worker-cli)） |
+
+命令前綴同上（`docker run --rm --network none -v stock-lab-research:/data "$IMG" python -B -m worker.cli …`）。歷史日期的訊號不會回來：`analyze` 只算最新官方日，要看舊日期的訊號改跑 `backtest`。
+
+### `VACUUM INTO` 換檔（#1442）
+
+`VACUUM INTO` 把有資料的頁照順序寫成一個新檔，原檔不動；新檔驗過才換。研究 DB 沒有備份（#1 6880114734），所以新檔驗過之前舊檔不動，舊檔留到研究工具冒煙測試通過才刪。
+
+1. **前提**：
+   - `research-slim` 已 `success`，研究 DB 在 head。
+   - 研究 volume 沒有寫入者：`docker ps` 沒有 `research-*`；開維護模式（手動的 `on`，`off` 之前回補與回測都拒絕起跑）。
+   - VM 可用空間大於新檔大小再加 2 GB：新檔約是 `(page_count - freelist_count) × page_size`（下面第 2 步印出），#1434 估約 18 GB。不夠就停，在 Issue 提問，不刪任何東西。
+   - 不在台北 21:30～23:30 與偶數整點前後 10 分鐘起跑；跑的期間不 build image、不部署。
+
+   ```bash
+   # 換值：IMG＝含 #1442 的 backend image
+   R=(--rm --network none -v stock-lab-research:/data "$IMG")
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -m worker.cli maintenance on --reason "#1442 VACUUM INTO" --data-dir /data
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" df -h /data
+   ```
+
+2. **換檔前記數**：每張表的列數、`alembic_version`、大小，寫到 `/data/logs/vacuum-before.json`（約 10 分鐘，整表 `count(*)`）。
+
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -c '
+   import json, sqlite3
+   c = sqlite3.connect("file:/data/stock.db?mode=ro", uri=True)
+   tables = [r[0] for r in c.execute("select name from sqlite_master where type = ? order by name", ("table",))]
+   page = {k: c.execute(f"pragma {k}").fetchone()[0] for k in ("page_size", "page_count", "freelist_count")}
+   out = {"alembic_version": [r[0] for r in c.execute("select version_num from alembic_version")],
+          "pages": page, "estimate_bytes": (page["page_count"] - page["freelist_count"]) * page["page_size"],
+          "rows": {t: c.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in tables}}
+   json.dump(out, open("/data/logs/vacuum-before.json", "w"), indent=1)
+   print(json.dumps({k: out[k] for k in ("alembic_version", "pages", "estimate_bytes")}))'
+   ```
+
+3. **寫新檔**：`VACUUM INTO` 到研究 volume 的 `/data/stock.vacuum.db`（新檔已存在時 SQLite 拒絕，不覆寫）。用 `docker run -d`，日誌寫 `/data/logs/`。
+
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run -d --name research-vacuum --network none -v stock-lab-research:/data "$IMG" \
+     sh -c 'python -B -c "
+   import sqlite3, time
+   t = time.monotonic()
+   sqlite3.connect(\"/data/stock.db\").execute(\"VACUUM INTO \x27/data/stock.vacuum.db\x27\")
+   print(round(time.monotonic() - t, 1))" > /data/logs/vacuum.out 2> /data/logs/vacuum.err'
+   ```
+
+4. **驗新檔**（三項都要過，否則刪掉新檔、舊檔不動，在 Issue 回報）：
+   - `PRAGMA quick_check` 是 `ok`；
+   - `alembic_version` 和第 2 步相同；
+   - 每張表的列數和 `vacuum-before.json` 相同（原始資料表、`ingestion_runs`、`news_items` 也在裡面），`freelist_count` 是 0。
+
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -c '
+   import json, sqlite3
+   before = json.load(open("/data/logs/vacuum-before.json"))
+   c = sqlite3.connect("file:/data/stock.vacuum.db?mode=ro", uri=True)
+   rows = {t: c.execute(f"select count(*) from \"{t}\"").fetchone()[0] for t in before["rows"]}
+   print(json.dumps({"quick_check": c.execute("pragma quick_check").fetchone()[0],
+     "alembic_same": [r[0] for r in c.execute("select version_num from alembic_version")] == before["alembic_version"],
+     "rows_differ": {t: (before["rows"][t], n) for t, n in rows.items() if n != before["rows"][t]},
+     "freelist_count": c.execute("pragma freelist_count").fetchone()[0]}))'
+   ```
+
+5. **換檔**：舊檔改名留著，新檔改成 `stock.db`。改名前確認沒有 `stock.db-wal`（有就是還有連線沒關，先停）。
+
+   ```bash
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" sh -c 'test ! -e /data/stock.db-wal && mv /data/stock.db /data/stock.pre-1442.db && mv /data/stock.vacuum.db /data/stock.db && ls -l /data/stock*.db && df -h /data'
+   MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -m worker.cli maintenance off --reason "#1442 VACUUM INTO done" --data-dir /data
+   ```
+
+6. **冒煙測試**：換檔後用和[先存基準](#一次性刪列research-slim)相同的命令跑 `feature_evidence` 與同一個 round，`--out` 改到 `/data/logs/1442-after/`；報告內容和 `/data/logs/1442-baseline/` 相同（不含產生時間與耗時），才算過（#1442 AC-4）。
+7. **刪舊檔**：第 6 步通過、統籌在 Issue 確認後才 `rm /data/stock.pre-1442.db`，刪完 `df -h /data` 讀回。沒通過就把兩個檔名換回來（舊檔原封不動），在 Issue 回報。
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。
@@ -2398,5 +2517,5 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 
 ## 已知的量
 
-- **`instrument` 資料品質列**：每個 collect 對每個標的寫一列（現有規則，不是研究模式才有），一個交易日約 2,400 列；補到 2004 年約 1,200 萬列（約 3 GB）。研究工具不讀這張表。
+- **`instrument` 資料品質列**：#1442 以前每個 collect 對每個標的寫一列，一個交易日約 2,400 列，補到 2004 年約 1,200 萬列（約 3 GB）；#1442 起只在狀態改變時寫，舊列由 `research-slim` 刪（[研究 DB 瘦身](#研究-db-瘦身1442)）。研究工具不讀這張表。
 - **大小**：估計研究 DB 約 14～16 GB、raw 約 8 GB（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)）。

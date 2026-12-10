@@ -1,4 +1,4 @@
-"""0071 (#1456): three nullable amounts on ``quarterly_statements``.
+"""0072 (#1456): three nullable amounts on ``quarterly_statements``.
 
 AC-5: the upgrade adds them to a stored row as NULL and keeps every other value and
 every other table; the downgrade drops only them; the fallback (no Alembic) adds them
@@ -17,8 +17,8 @@ from app.db import enable_sqlite_foreign_keys
 from app.migration_revisions import REVISIONS
 from app.migrations import upgrade_database
 
-REVISION = "0071_quarterly_statement_contract_liabilities"
-PREVIOUS = "0070_governance_evaluations"
+REVISION = "0072_quarterly_statement_contract_liabilities"
+PREVIOUS = "0071_drop_redundant_indexes"
 NEW_COLUMNS = [
     "contract_liabilities_current",
     "contract_liabilities_noncurrent",
@@ -40,7 +40,7 @@ def _alembic(engine):
 
 
 def _insert_old_row(engine) -> None:
-    """One instrument, raw payload and 0070 row with a few of the 43 amounts."""
+    """One instrument, raw payload and 0071 row with a few of the 43 amounts."""
 
     with engine.begin() as connection:
         connection.exec_driver_sql(
@@ -107,8 +107,8 @@ def _assert_new_columns(columns) -> None:
 
 
 def _old_table(engine, config) -> None:
-    """A 0070 database as it was: at 0071, then down to 0070 (0001 builds the tables
-    from today's models, so an upgrade straight to 0070 already has the columns)."""
+    """A 0071 database as it was: at 0072, then down to 0071 (0001 builds the tables
+    from today's models, so an upgrade straight to 0071 already has the columns)."""
 
     from alembic import command
 
@@ -161,7 +161,7 @@ def test_the_migration_adds_the_columns_goes_down_and_up_keeping_every_row(tmp_p
 
 
 def test_the_fallback_adds_the_columns_to_an_old_table(tmp_path, monkeypatch):
-    """Without Alembic, ``init-db`` from a 0070 database adds them (app.migrations)."""
+    """Without Alembic, ``init-db`` from a 0071 database adds them (app.migrations)."""
 
     pytest.importorskip("alembic")
     from app import migrations
