@@ -1,4 +1,4 @@
-<!-- owns: 本機路徑、取正式 DB 唯讀副本的標準命令、session 起始 context 的專案設定 -->
+<!-- owns: 本機路徑、取正式 DB 唯讀副本的標準命令、session 起始 context 的專案設定、磁碟占用 -->
 # 本機路徑
 
 主機上的路徑只寫在本文；其他文件與 skill 以名稱（例如「正式資料目錄」「發佈 checkout」）引用這裡。路徑一律寫成相對於家目錄（`~`，Git Bash 與 macOS 都一樣展開）或相對於 checkout，不綁某一台機器；兩種主機（Windows＋Git Bash、macOS Intel，[macOS 主機](platform/macos.md)）做法不同的才分欄。正式環境在哪一台主機見 [macOS 主機](platform/macos.md#正式環境所在主機)。
@@ -15,7 +15,7 @@
 | 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本的預設：`$STOCK_DATA_DIR/logs`，再來是 `$HOME/stock-lab-data/logs`） |
 | 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡） |
 | 發佈 checkout 的 venv | `~/stock-lab-release/.venv`（Windows 套件在 `.venv/Lib/site-packages`，macOS 在 `.venv/lib/python3.12/site-packages`）；正式排程不用它 |
-| 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份與它只留最新一份的規則見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
+| 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份與它只留最新一份的規則見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`，壓縮存成 `stock.db.zst` 與 `stock.db.sha256`，見 RELEASE 的「部署前備份壓縮存放」）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
 
 ## 取正式 DB 的唯讀副本
 
@@ -82,6 +82,69 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 | 懸空 image、build cache | 除了正式 project（`stock-lab`）以外沒有容器在跑，且沒有其他 Docker 任務進行（結案的 prune 同一條件） |
 
 Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算）或承諾檔讀不到時，該項一律留著。發佈 checkout 看不到任務的 worktree，所以從那裡執行會拒絕。不碰的東西與完整規則見 [GUARDRAILS](../GUARDRAILS.md) 的「主機清理」列。
+
+### Claude Code 的 session 紀錄（`~/.claude/projects`）
+
+`sweep.sh` 不清這裡；要清時手動照下面做（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434) 決定 [7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）。每個專案目錄（`<專案>`，由 session 開啟的目錄推得）底下有 session 紀錄 `<session id>.jsonl`，與同名目錄裡的 `subagents/`、`tool-results/`。2026-12-10 全部約 1.0 GB，管理 checkout 那個專案（統籌的 session）占一半（[#1434 AC-4 第 7 項](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691)）。
+
+**不能清的**：
+
+- 任何 `<專案>/memory/`：專案記憶（[COORDINATOR「記憶」](../COORDINATOR.md#記憶)），刪了救不回來。
+- 統籌目前的 session 與它換手前那一個：resume 要用。session id 在心跳檔（[COORDINATOR](../COORDINATOR.md) 的 `<資料目錄>/logs/coordinator-heartbeat.json` 的 `session_id`）。
+- 進行中工程師的專案目錄：`orca worktree list` 裡還在的 worktree，路徑換成目錄名（`/` 換成 `-`）就是它的 `<專案>`。
+
+**安全的清法**：只認 `<專案>/<檔>.jsonl`（深度 2）與 `<專案>/<session id>/subagents`、`tool-results`（深度 3）；`memory/` 裡的檔在深度 3、而且名稱不是這兩個，兩條都碰不到。先 dry-run：
+
+```bash
+cd ~/.claude/projects || exit 1
+find . -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' -mtime +14 -print
+find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results \) -mtime +14 -print
+```
+
+核對清單裡沒有上面「不能清的」，才逐一刪列出的檔與目錄。2026-12-10 實跑兩條都是 0 筆（當天早上已清過 7 天以上的）。
+
+**2026-12-10 誤刪記憶的原因**：當時跑的是 `find ~/.claude/projects -type f -mtime +7 -delete`，沒有限深度、也沒有限檔名，掃進了 `<專案>/memory/`，刪了 33 則記憶（#1 [7572480964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7572480964)）。不要用不限深度、不限名稱的 `find … -delete`。
+
+## 磁碟占用
+
+這台 macOS 主機 113 GB，2026-12-10 可用約 5～8 GiB；部署前備份就地壓縮後（11:34）約 9.6 GiB。各塊大小、量測命令與輸出在 [#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)（AC-1 [7572992622](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7572992622)、AC-2 [7573009184](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573009184)、AC-3 [7573017013](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013)、AC-4 [7573691691](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691)），這裡只留摘要與決定（[7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）。
+
+| 塊 | 2026-12-10 | 月增 |
+| --- | --- | --- |
+| OrbStack VM（btrfs，上限 64G） | VM 內已用 57G、可用 7.8G；主機上的磁碟檔 agent 量不到（macOS 權限），推算約 68 GB | 約 2.65 GB（正式 DB 約 2 GB、正式 raw 約 0.65 GB） |
+| 研究 volume | 45.7 GB：DB 27.4 GB（索引 9.7 GB）、raw 18.4 GB | 隨回補 |
+| 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB | 見上 |
+| image＋build cache | 約 2.7 GB＋2.46 GB | |
+| 部署前備份 | 一份，已壓縮（0.64 GiB；原 5.0 GiB，2026-12-10 就地壓縮，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)） | |
+| `stock-lab-data/evidence` | 1.8 GiB | 結案時累積 |
+
+VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者量 OrbStack 磁碟檔確認之前，VM 內省下的只算 VM 可用。
+
+**要做的**（順序照決定）：
+
+| 做法 | 省多少 | 單 |
+| --- | --- | --- |
+| 部署前備份壓縮存放 | 主機約 4.4 GiB | 已寫進 [RELEASE](../RELEASE.md#含-migration-的版本)（第 2a 步、版本回退） |
+| `~/.claude/projects` 的安全清法 | 約 0.3 GB／週 | 上一節 |
+| raw 改壓縮存放（`.json.gz`；先改讀取端，再改寫入，最後轉舊檔） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) |
+| 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
+| `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），併進 [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
+| 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意（#1 7574022768）；等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 的研究 volume 實轉完、VM 可用 >20 GB 後開單，見 #1434 |
+
+**評估過、決定不做的**：
+
+| 做法 | 理由 |
+| --- | --- |
+| 刪上一版 backend image（例如 v1.2.108） | 和現行版共用 2.298 GB，獨有只有約 37 MB；留著是回退用 |
+| 刪研究 raw 裡和正式 raw 同雜湊的 sitca 檔（673 檔、約 0.5 GB） | 研究 DB 的 `raw_payloads` 指著研究 volume 的路徑，刪了要靠 `--fallback-raw-dir` 掛正式 raw 才讀得到；raw 壓縮後只剩約 50 MB |
+| 正式 DB `VACUUM` | freelist 是 0，沒有空頁可收 |
+| 刪研究 DB 的 `ingestion_runs` | 回補續跑、coverage 與研究報告都讀舊列；刪了會重抓、報缺 |
+| 刪研究 DB 的原始資料表（`market_bars`、`chip_snapshots`、`events` 等） | 研究工具與登記的輪在用，只能從 raw 重讀、沒有一鍵重來 |
+| 重設 OrbStack VM | 會清空所有 volume |
+| 部署前備份放到外部位置（外接硬碟、Windows 備援機、雲端） | 使用者決定先不放（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)）；壓縮後一份只有約 0.7 GB，留在主機。各選項的取捨見 [#1434 AC-3](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013) |
+| 研究 DB 的 `news_items` | 統籌決定照舊保留（約 1.26 GB；一部分是正式副本的 RSS 新聞） |
+| 研究 DB 的 `large_trader_positions`、`securities_lending_trades` | 目前沒有工具讀，但是為研究回補的，留給之後的研究 |
+| 壓縮 `.meta.json` 與已是 zip 的 raw | meta 每檔約 250 B、壓完還有 74～86%；`mops_tifrs` 的 zip 再壓剩 99% |
 
 ## session 起始 context 的專案設定
 
