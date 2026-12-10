@@ -29,13 +29,13 @@
 | 語言 | 載入器 | 用法 |
 | --- | --- | --- |
 | Python | [`workflow_config.py`](../../tools/ops/workflow_config.py) | `require()` 回檔案的值；`get(key)` 環境變數優先；`data_dir()`、`repo()`、`repo_url()`。`coordinator_json.py` 載入後以 `WORKFLOW` 給其他模組用 |
-| bash | [`workflow_config.sh`](../../tools/ops/workflow_config.sh) | `wf_load` 經 Python（3.8 以上：`STOCK_PYTHON`、checkout 的 `.venv`、`python3.12`、`python3`、`python`）讀檔，設 `wf_<鍵>` 變數，再套環境變數；`coordinator_lib.sh` source 時就載入。相容 bash 3.2，hook 可以單獨 source |
+| bash | [`workflow_config.sh`](../../tools/ops/workflow_config.sh) | `wf_load` 經 Python（3.8 以上：`STOCK_PYTHON`、checkout 的 `.venv`、`python3.12`、`python3`、`python`、Windows 主機的 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe`，與 `coordinator_lib.sh` 的 `find_python` 同一組候選）讀檔，設 `wf_<鍵>` 變數，再套環境變數；Python 輸出的 CR 會先去掉（Windows 的 Python 寫 CRLF）；`coordinator_lib.sh` source 時就載入。相容 bash 3.2，hook 可以單獨 source |
 | Node | [`workflow_config.cjs`](../../tools/ops/workflow_config.cjs) | `load()`；`dataDir(home)` 先看 `STOCK_DATA_DIR`，有設時不讀檔 |
 
 讀不到（檔案不在、JSON 壞掉、缺鍵、值不對）時：
 
 - **一般工具**（source `coordinator_lib.sh` 的腳本、import `coordinator_json.py` 的 Python 工具）以 2 結束，stderr 印「workflow_config: 流程設定讀不到：<檔案路徑>：<原因>」。
-- **hook**（`turn_hook.cjs`、`compact_hook.sh`）不擋工具、不讓 session 停住：有 `STOCK_DATA_DIR` 時照常（不讀檔）；沒有時 stderr 印一行警告、這次不記錄，exit 0。
+- **hook**（`turn_hook.cjs`、`compact_hook.sh`）不擋工具、不讓 session 停住：有 `STOCK_DATA_DIR` 時照常（不讀檔）；沒有時 stderr 只印一行警告（含檔案路徑與原因）、這次不記錄，exit 0。
 
 ## 容器裡
 

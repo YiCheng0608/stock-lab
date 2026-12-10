@@ -50,6 +50,8 @@ SCANNED = (
             "wake_listener_start.sh",
             "compact_hook.sh",
             "turn_hook.cjs",
+            "wake_replay.py",
+            "push_pr_assets.sh",
         )
     ),
     ROOT / "tools" / "ci" / "checks.py",

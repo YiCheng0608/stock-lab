@@ -24,31 +24,40 @@ from pathlib import Path
 
 CONFIG = Path(__file__).resolve().with_name("workflow.json")
 
-_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-_TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+# fullmatch: "$" would also take a trailing newline, which workflow_config.cjs refuses.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 
 
 def _name(value) -> bool:
-    return isinstance(value, str) and bool(_NAME.match(value))
+    return isinstance(value, str) and bool(_NAME.fullmatch(value))
 
 
 def _text(value) -> bool:
     return isinstance(value, str) and bool(value.strip()) and "\n" not in value
 
 
+def _integer(value) -> bool:
+    """A whole number, 3.0 included, as Number.isInteger in workflow_config.cjs (JSON
+    cannot tell 3 from 3.0 there); never a bool, NaN or infinity."""
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+
+
 def _positive(value) -> bool:
-    return type(value) is int and value > 0
+    return _integer(value) and value > 0
 
 
 def _port(value) -> bool:
-    return type(value) is int and 0 < value < 65536
+    return _integer(value) and 0 < value < 65536
 
 
 def _window(value) -> bool:
     return (
         isinstance(value, list)
         and len(value) == 2
-        and all(isinstance(v, str) and _TIME.match(v) for v in value)
+        and all(isinstance(v, str) and _TIME.fullmatch(v) for v in value)
         and value[0] < value[1]
     )
 
@@ -110,7 +119,8 @@ def load(path: Path | str | None = None) -> dict:
             raise ConfigError(
                 f"{file}：{key} 要是{want}：{json.dumps(data[key], ensure_ascii=False)}"
             )
-    return {k: data[k] for k in KEYS}
+    # 3.0 becomes 3, so that the shell sees "3".
+    return {k: int(data[k]) if _integer(data[k]) else data[k] for k in KEYS}
 
 
 _CACHE: dict | None = None
@@ -184,6 +194,8 @@ def main(argv: list[str]) -> int:
     if argv != ["shell"]:
         print("usage: workflow_config.py shell", file=sys.stderr)
         return 64
+    # wf_load evals this output: no CRLF from a Windows Python (as coordinator_json.py).
+    sys.stdout.reconfigure(newline="\n")
     try:
         values = load()
     except ConfigError as e:

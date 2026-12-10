@@ -10,8 +10,10 @@ when the file is broken or gone; a tool (commit.sh, slots.py) exits non-zero nam
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -151,7 +153,12 @@ def test_python_loader_broken_file(tmp_path: Path, how: str) -> None:
         ("slots", "3", "slots 要是正整數"),
         ("wake_listener_port", 70000, "wake_listener_port"),
         ("daily_window", ["23:30", "21:30"], "daily_window"),
+        ("slots", True, "slots 要是正整數"),
+        ("slots", 2.5, "slots 要是正整數"),
         ("github_owner", "a/b", "github_owner"),
+        # "$" would take the trailing newline; the Node loader refuses it.
+        ("github_owner", "owner\n", "github_owner"),
+        ("daily_window", ["21:30", "23:30\n"], "daily_window"),
         ("coordinator_mark", "", "coordinator_mark"),
     ],
 )
@@ -162,6 +169,35 @@ def test_python_loader_bad_values(tmp_path: Path, key, value, reason) -> None:
     wc = _module(ops)
     with pytest.raises(wc.ConfigError, match=reason):
         wc.load()
+
+
+def test_python_loader_takes_a_whole_float_as_node_does(tmp_path: Path) -> None:
+    # JSON 3.0 is 3 to JSON.parse; the Python loader takes it too, and gives 3.
+    ops = _ops(tmp_path)
+    text = json.dumps(CONFIG).replace(f'"slots": {CONFIG["slots"]}', '"slots": 3.0')
+    (ops / "workflow.json").write_text(text, encoding="utf-8")
+    values = _module(ops).load()
+    assert values["slots"] == 3 and type(values["slots"]) is int
+    if NODE is not None:
+        run = _node(
+            ops, "process.stdout.write(String(wc.load().slots));", _env(tmp_path)
+        )
+        assert run.stdout == "3", run.stderr
+
+
+def test_python_loader_shell_output_has_no_cr(tmp_path: Path, monkeypatch) -> None:
+    # A Windows Python's stdout writes "\n" as "\r\n"; wf_load evals the output, so the
+    # CLI asks for "\n" itself. The stream below turns "\n" into "\r\n" on any system.
+    wc = _module(_ops(tmp_path))
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="utf-8", newline="\r\n")
+    monkeypatch.setattr(sys, "stdout", out)
+    assert wc.main(["shell"]) == 0
+    out.flush()
+    monkeypatch.undo()
+    text = raw.getvalue().decode("utf-8")
+    assert "\r" not in text
+    assert f"wf_github_owner={CONFIG['github_owner']}" in text.splitlines()
 
 
 def test_python_loader_unknown_key(tmp_path: Path) -> None:
@@ -249,6 +285,47 @@ def test_bash_loader_broken_file(tmp_path: Path, how: str) -> None:
     )
     assert run.stdout.strip() == "rc=2 gh=unset"
     assert str(ops / "workflow.json") in run.stderr and reason in run.stderr
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not installed")
+def test_bash_loader_drops_a_cr_from_the_python_output(tmp_path: Path) -> None:
+    # A Python that still writes CRLF: no value may end in a CR.
+    ops = _ops(tmp_path)
+    crlf = tmp_path / "crlf-python"
+    crlf.write_text(
+        f'#!/bin/sh\n"{Path(sys.executable).as_posix()}" "$@" | awk \'{{printf "%s\\r\\n", $0}}\'\n',
+        encoding="utf-8",
+    )
+    crlf.chmod(0o755)
+    env = _env(tmp_path, STOCK_PYTHON=crlf.as_posix())
+    run = _bash(ops, SHOW, env)
+    assert run.returncode == 0, run.stderr
+    assert "\r" not in run.stdout
+    assert (
+        run.stdout.splitlines()[0]
+        == f"{CONFIG['github_owner']}/{CONFIG['github_repo']}"
+    )
+
+
+def _candidates(path: Path, function: str) -> list[str]:
+    """The words of FUNCTION's 'for c in ...; do' list."""
+    body = path.read_text(encoding="utf-8").split(f"{function}() {{", 1)[1]
+    words = re.search(r"for c in (.*?); do", body, re.S).group(1)
+    return words.replace("\\\n", " ").split()
+
+
+def test_bash_loader_tries_every_python_find_python_tries() -> None:
+    # The Windows host has its Python only at a runtime path (docs/ops/LOCAL.md 工具);
+    # a candidate find_python has and wf_load lacks stops every tool on that host.
+    lib = [
+        c.replace('"$repo_root/', '"$wf_ops_dir/../../').replace(
+            '"$HOME/', '"${HOME:-}/'
+        )
+        for c in _candidates(OPS / "coordinator_lib.sh", "find_python")
+    ]
+    loader = _candidates(OPS / "workflow_config.sh", "wf_load")
+    missing = [c for c in lib if c not in loader]
+    assert not missing, f"wf_load 少了 find_python 的候選：{missing}"
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not installed")
@@ -361,6 +438,21 @@ def test_turn_hook_goes_on_without_settings(tmp_path: Path, how: str) -> None:
     assert run.stdout == ""  # no block
     assert "turn_hook: 流程設定讀不到" in run.stderr
     assert not any((Path(env["HOME"]) / CONFIG["data_dir_name"] / "logs").iterdir())
+    # With STOCK_DATA_DIR the settings are not needed, as in compact_hook.sh.
+    data = tmp_path / "data"
+    (data / "logs").mkdir(parents=True)
+    env["STOCK_DATA_DIR"] = data.as_posix()
+    run = subprocess.run(
+        [NODE, (ops / "turn_hook.cjs").as_posix()],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=60,
+    )
+    assert run.returncode == 0
+    assert "流程設定讀不到" not in run.stderr
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not installed")
@@ -382,7 +474,11 @@ def test_compact_hook_goes_on_without_settings(tmp_path: Path, how: str) -> None
         timeout=60,
     )
     assert run.returncode == 0
-    assert "compact_hook: 流程設定讀不到" in run.stderr
+    # One warning line, with the path and the reason when the loader ran.
+    assert len(run.stderr.splitlines()) == 1, run.stderr
+    assert run.stderr.startswith("compact_hook: 流程設定讀不到，這次不記錄壓縮：")
+    if how != "no-loader":
+        assert str(ops / "workflow.json") in run.stderr
     assert not (Path(env["HOME"]) / CONFIG["data_dir_name"]).exists()
 
 

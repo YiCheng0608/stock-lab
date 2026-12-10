@@ -30,13 +30,16 @@ if [ -n "$agent_id" ]; then
 fi
 # The data directory: $STOCK_DATA_DIR, else $HOME/<data_dir_name> of workflow.json
 # (docs/ops/WORKFLOW_CONFIG.md). A settings file that cannot be read never stops the
-# compaction: one warning on stderr (workflow_config.sh's), nothing written, exit 0.
+# compaction: one warning line on stderr with the path and the reason, nothing written,
+# exit 0.
+wf_error=""
 if [ -n "${STOCK_DATA_DIR:-}" ]; then
   data_dir="$STOCK_DATA_DIR"
-elif . "$(dirname "${BASH_SOURCE[0]}")/workflow_config.sh" 2>/dev/null && wf_load; then
+elif . "$(dirname "${BASH_SOURCE[0]}")/workflow_config.sh" 2>/dev/null && wf_load quiet; then
   data_dir="$wf_data_dir"
 else
-  echo "compact_hook: 流程設定讀不到，這次不記錄壓縮" >&2
+  why="${wf_error#workflow_config: 流程設定讀不到：}"
+  echo "compact_hook: 流程設定讀不到，這次不記錄壓縮：${why:-載入器 workflow_config.sh 讀不到}" >&2
   exit 0
 fi
 dir="$data_dir/logs/compactions"

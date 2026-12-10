@@ -88,9 +88,11 @@ function home() {
   return value;
 }
 
-// The data directory, or null after a warning when the settings file cannot be read
-// (the loader itself missing included).
+// The data directory: $STOCK_DATA_DIR without reading the settings file, as
+// compact_hook.sh; else null after a warning when the settings file cannot be read (the
+// loader itself missing included).
 function dataDir() {
+  if (process.env.STOCK_DATA_DIR) return process.env.STOCK_DATA_DIR;
   try {
     return require("./workflow_config.cjs").dataDir(home());
   } catch (e) {
