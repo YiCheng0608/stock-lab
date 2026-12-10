@@ -84,6 +84,7 @@ _CHILDREN = {
     "block_trades",
     "warrants",
     "warrant_underlying_daily",
+    "governance_evaluations",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"

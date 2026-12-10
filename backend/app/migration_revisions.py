@@ -95,6 +95,8 @@ REVISIONS = (
     "0068_block_trades",
     # 0069 (#1443): warrants, warrant_underlying_daily.
     "0069_tpex_warrants",
+    # 0070 (#1447): governance_evaluations.
+    "0070_governance_evaluations",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
