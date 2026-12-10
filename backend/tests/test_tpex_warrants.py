@@ -325,6 +325,32 @@ def instrument_id(factory, code):
         return db.scalar(select(Instrument.id).where(Instrument.symbol == code))
 
 
+def replace_capture(factory, day, payload):
+    """The day's stored dailyQuotes capture is PAYLOAD instead."""
+
+    with factory() as db:
+        raw = db.scalar(
+            select(RawPayload).where(
+                RawPayload.endpoint == sources.TPEX_HISTORY_API,
+                RawPayload.data_as_of == day.isoformat(),
+            )
+        )
+        captured = sources.capture_payload(
+            "tpex", sources.TPEX_HISTORY_API, payload, day.isoformat()
+        )
+        raw.payload_path, raw.sha256 = str(captured.payload_path), captured.sha256
+        db.commit()
+
+
+def day_meta(factory, day):
+    with factory() as db:
+        return db.scalar(
+            select(IngestionRun.metadata_json).where(
+                IngestionRun.request_key == f"tpex_warrants:{day.isoformat()}"
+            )
+        )
+
+
 def counts(factory):
     with factory() as db:
         return (
@@ -364,6 +390,8 @@ def test_the_longest_name_leaving_an_issuer_wins():
     # 「乙電子元大」 would leave no issuer.
     assert tw.longest_prefix("乙電子元大", names) == "乙電子"
     assert tw.longest_prefix("丙光元大", names) is None
+    # An issuer is 2 characters or more: 「乙電子元」 leaves one.
+    assert tw.longest_prefix("乙電子元大", ["乙電子元", "乙電"]) == "乙電"
 
 
 # --- the capture -------------------------------------------------------------------
@@ -478,6 +506,47 @@ def test_the_run_writes_warrants_and_their_underlyings(factory):
         "issue_underlying": 1,
     }
     assert meta["new_listings"] == 10 and meta["listed_before"] == 1
+    # The fixture's TWSE capture has one name: counted as few.
+    assert meta["twse_names"] == 1
+    assert result["days_with_few_twse_names"] == 3
+    assert result["returned"] == 0 and result["moved_rows"] == 0
+    assert result["missing_values"] == {}
+
+
+def _resolver(by_code=None):
+    spans = tw.Spans.__new__(tw.Spans)
+    spans.by_code = by_code or {}
+    return spans
+
+
+def test_a_name_of_two_codes_or_a_code_of_no_or_two_instruments_is_not_matched():
+    one = {"甲電": [("TPEx", "1111")]}
+    two = {"甲電": [("TPEx", "1111"), ("TWSE", "2222")]}
+    spanned = _resolver({"1111": [(1, "TPEx", D1, D1)]})
+    assert tw.resolve("甲電元大5A購01", D1, one, spanned, None).instrument_id == 1
+    assert (
+        tw.resolve("甲電元大5A購01", D1, two, spanned, None).reason == "ambiguous_name"
+    )
+    # Its bars do not span the day.
+    assert (
+        tw.resolve("甲電元大5A購01", D2, one, spanned, None).reason == "no_instrument"
+    )
+    twice = _resolver({"1111": [(1, "TPEx", D1, D1), (2, "TPEx", D1, D2)]})
+    assert (
+        tw.resolve("甲電元大5A購01", D1, one, twice, None).reason
+        == "ambiguous_instrument"
+    )
+    # The issue table: one 標的＋發行商 of two codes.
+    issue = tw.IssueTable(
+        [
+            {"Code": "1", "Name": "乙光元大5A購01", "UnderlyingStockCode": "1111",
+             "UnderlyingStock": ""},
+            {"Code": "2", "Name": "乙光元大5B購01", "UnderlyingStockCode": "2222",
+             "UnderlyingStock": ""},
+        ]
+    )  # fmt: skip
+    found = tw.resolve("乙光元大5C購01", D1, {}, spanned, issue)
+    assert (found.method, found.reason) == ("issue_name", "ambiguous_name")
 
 
 def test_a_reused_code_is_two_warrants(factory):
@@ -489,6 +558,75 @@ def test_a_reused_code_is_two_warrants(factory):
     assert second.name == "乙電子永豐6A購01"
     assert second.instrument_id == instrument_id(factory, "5555")
     assert second.listed_before is False
+
+
+def test_a_code_back_under_the_same_name_is_the_same_warrant(factory):
+    # 724628 is off D2 (its underlying suspended, say) and back on D3.
+    d2 = payloads()[D2]
+    d2["tables"][0]["data"] = [
+        item for item in d2["tables"][0]["data"] if item[0] != "724628"
+    ]
+    d2["tables"][0]["totalCount"] = len(d2["tables"][0]["data"])
+    replace_capture(factory, D2, d2)
+    result = run(factory)
+    assert result["status"] == "success" and result["returned"] == 1
+    stored = warrants(factory)
+    assert ("724628", D3) not in stored
+    assert (stored[("724628", D1)].first_date, stored[("724628", D1)].last_date) == (
+        D1,
+        D3,
+    )
+    meta = day_meta(factory, D3)
+    assert meta["returned"] == 1 and meta["new_listings"] == 1
+    # Not a new listing on D3: only 724702 (another name) is.
+    assert daily(factory)[("5555", D3)].call_new == 1
+    assert daily(factory)[("5555", D3)].call_count == 2
+
+
+def test_after_a_transfer_the_day_is_on_the_new_exchange(factory):
+    with factory() as db:
+        old = db.scalar(
+            select(Instrument.id).where(
+                Instrument.exchange == "TPEx", Instrument.symbol == "5555"
+            )
+        )
+        db.query(MarketBar).filter(
+            MarketBar.instrument_id == old, MarketBar.trading_date == D3
+        ).delete()
+        new = add_instrument(db, "TWSE", "5555", [D3])
+        db.query(Instrument).filter(Instrument.id == old).update(
+            {"status": "transferred"}
+        )
+        db.commit()
+    result = run(factory)
+    assert result["status"] == "success"
+    # The warrant keeps its first day's underlying.
+    assert warrants(factory)[("724628", D1)].instrument_id == old
+    with factory() as db:
+        rows = {
+            (item.instrument_id, item.trade_date): item
+            for item in db.scalars(select(WarrantUnderlyingDaily))
+        }
+    assert (old, D3) not in rows
+    assert rows[(new, D3)].call_count == 1
+    assert rows[(old, D2)].call_count == 2
+    assert day_meta(factory, D3)["moved_rows"] == 1 and result["moved_rows"] == 1
+
+
+def test_a_value_not_given_makes_its_sum_null_not_zero(factory):
+    d2 = payloads()[D2]
+    for item in d2["tables"][0]["data"]:
+        if item[0] == "724629":
+            item[NEW_FIELDS.index("成交股數")] = "---"
+    replace_capture(factory, D2, d2)
+    result = run(factory)
+    assert result["status"] == "success"
+    second = daily(factory)[("5555", D2)]
+    assert second.call_count == 2 and second.call_volume is None
+    assert second.call_amount == 100_000
+    assert second.put_volume == 0
+    assert day_meta(factory, D2)["missing_values"] == {"volume": 1}
+    assert result["missing_values"] == {"volume": 1}
 
 
 def test_the_underlying_day_sums_calls_and_puts(factory):
@@ -600,6 +738,62 @@ def test_a_capture_missing_here_is_read_from_the_fallback(factory, tmp_path):
     assert warrants(factory)[("724702", D3)].first_date == D3
 
 
+def test_a_file_here_not_its_sha256_is_read_from_the_fallback_and_counted_so(
+    factory, tmp_path
+):
+    with factory() as db:
+        raw = db.scalar(
+            select(RawPayload).where(RawPayload.data_as_of == D3.isoformat())
+        )
+        path = stored(raw)
+    fallback = tmp_path / "prod"
+    whole = fallback / path.relative_to(tmp_path / "raw")
+    whole.parent.mkdir(parents=True)
+    shutil.copy(path, whole)
+    path.write_bytes(raw_paths.compress(raw_paths.read_raw_file(path) + b" "))
+    result = run(factory, fallback_raw_dir=str(fallback))
+    assert result["status"] == "success"
+    # The D3 capture from the fallback; PRIME, D1, HOLIDAY, D2 from here.
+    assert result["captures_read"] == {"volume": 4, "fallback": 1}
+
+
+def test_a_capture_before_the_range_that_does_not_read_refuses_the_run(factory):
+    broken = payloads()[PRIME]
+    broken["stat"] = "error"
+    replace_capture(factory, PRIME, broken)
+    with pytest.raises(tw.Refused, match="before 2016-07-01 does not read"):
+        run(factory)
+    assert counts(factory) == (0, 0)
+
+
+def test_a_day_after_the_first_not_read_already_read_refuses_the_run(factory):
+    run(factory)
+    with factory() as db:
+        db.query(IngestionRun).filter(
+            IngestionRun.request_key == f"tpex_warrants:{D2.isoformat()}"
+        ).update({"status": "failed"})
+        db.commit()
+    with pytest.raises(tw.Refused, match="already read"):
+        run(factory)
+
+
+def test_a_stored_issue_answer_that_does_not_read_refuses_the_run(factory):
+    result = run(factory)
+    with factory() as db:
+        raw = db.get(RawPayload, result["issue_raw_payload_id"])
+        path = stored(raw)
+    path.write_bytes(raw_paths.compress(b"[]"))
+    with factory() as db:
+        db.query(IngestionRun).filter(
+            IngestionRun.request_key == f"tpex_warrants:{D3.isoformat()}"
+        ).delete()
+        db.commit()
+    fetch = Fetcher()
+    with pytest.raises(tw.Refused, match="stored tpex_warrant_issue does not read"):
+        run(factory, fetch)
+    assert fetch.calls == []
+
+
 def test_a_failed_issue_request_refuses_the_run(factory):
     with pytest.raises(tw.Refused, match="request failed"):
         run(factory, Fetcher(RuntimeError("503")))
@@ -622,6 +816,11 @@ def test_the_issue_answer_is_kept_as_raw(factory):
     with factory() as db:
         raw = db.get(RawPayload, result["issue_raw_payload_id"])
         assert raw.endpoint == tw.ISSUE_ENDPOINT and raw.source == "tpex"
+        issue_run = db.scalar(
+            select(IngestionRun).where(IngestionRun.request_key == tw.ISSUE_REQUEST_KEY)
+        )
+        # The run's source is the raw's.
+        assert issue_run.source == "tpex" and issue_run.status == "success"
         assert raw.sha256 == result["issue_sha256"]
         assert json.loads(raw_paths.read_raw_bytes(raw.payload_path)) == ISSUE
 
@@ -777,6 +976,12 @@ def test_the_migration_adds_empty_tables_and_goes_down_again(tmp_path):
         assert nullable["instrument_id"] is True
         assert nullable["unmatched_reason"] is True
         assert nullable["rule_version"] is False and nullable["first_date"] is False
+        sums = {
+            item["name"]: item["nullable"]
+            for item in inspect(engine).get_columns("warrant_underlying_daily")
+        }
+        assert sums["call_count"] is False and sums["put_new"] is False
+        assert sums["call_volume"] is True and sums["put_issued_units"] is True
         command.downgrade(config, previous)
         for table in TABLES:
             assert table not in inspect(engine).get_table_names()

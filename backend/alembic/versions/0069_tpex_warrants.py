@@ -76,7 +76,8 @@ def upgrade() -> None:
             op.create_index(f"ix_{WARRANTS}_{column}", WARRANTS, [column])
     if not tables.has_table(DAILY):
         sides = [
-            Column(f"{side}_{name}", Integer, nullable=False)
+            # A volume, amount or units issued not given on a row is NULL.
+            Column(f"{side}_{name}", Integer, nullable=name not in ("count", "new"))
             for side in ("call", "put")
             for name in ("count", "volume", "amount", "new", "issued_units")
         ]

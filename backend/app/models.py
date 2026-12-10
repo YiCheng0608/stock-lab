@@ -900,8 +900,8 @@ class WarrantUnderlyingDaily(Base):
     From that session's ``dailyQuotes`` warrant rows whose warrant
     (``warrants``) has this underlying: per side, the warrants listed, units
     traded (成交股數), amount (NT$), the warrants first listed that session and
-    the units issued (發行股數).  Bull and bear warrants are not counted.  No
-    buyer or seller side.  A session's figures are known after its close.  Only
+    the units issued (發行股數); a sum is NULL when a row does not give its value.
+    Bull and bear warrants are not counted.  No buyer or seller side.  A session's figures are known after its close.  Only
     the research database is written; the production one has the empty table.
     """
 
@@ -919,15 +919,15 @@ class WarrantUnderlyingDaily(Base):
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trade_date: Mapped[date] = mapped_column(Date, index=True)
     call_count: Mapped[int] = mapped_column(Integer)
-    call_volume: Mapped[int] = mapped_column(Integer)
-    call_amount: Mapped[int] = mapped_column(Integer)
+    call_volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    call_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
     call_new: Mapped[int] = mapped_column(Integer)
-    call_issued_units: Mapped[int] = mapped_column(Integer)
+    call_issued_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
     put_count: Mapped[int] = mapped_column(Integer)
-    put_volume: Mapped[int] = mapped_column(Integer)
-    put_amount: Mapped[int] = mapped_column(Integer)
+    put_volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    put_amount: Mapped[int | None] = mapped_column(Integer, nullable=True)
     put_new: Mapped[int] = mapped_column(Integer)
-    put_issued_units: Mapped[int] = mapped_column(Integer)
+    put_issued_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     rule_version: Mapped[str] = mapped_column(String(40))
     # The session.

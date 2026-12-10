@@ -12,16 +12,21 @@ read-only), as ``valuation_backfill.read_raw`` finds it.
 - **A warrant** (``warrants``) is a code from the day it is first listed to
   the last day it is: a code listed on a session that was not on the session
   before (the last earlier capture with warrant rows) starts a new warrant, so
-  a reused code is two warrants (``symbol``, ``first_date``).  The name, kind
+  a reused code is two warrants (``symbol``, ``first_date``).  A code back
+  under the name of its last warrant (its underlying suspended a few days, say)
+  is that warrant, continued: the name has the issuer and serials.  The name, kind
   and units issued are those of the first day.  A warrant already on the
   capture before ``FIRST_DATE`` has ``listed_before`` (its first day is the
   range's, not its listing).
 - **The underlying** (``RULE_VERSION``): a name of 2016-07 on is 「標的簡稱＋
   發行商＋2 碼＋購／售／牛／熊／展＋2 碼」(``NAME_PATTERN``); one before (「永豐U8」)
   names no underlying (``old_name_format``).  The short name is the longest
-  name of the day's TPEx and TWSE securities (the capture's other rows; the
-  TWSE quote capture the day's TWSE bars cite; a 「-KY」 name also without it)
-  the rest of the name starts with, leaving an issuer (``name_prefix``).  Not found, the current
+  name of the day's TPEx and TWSE securities (the capture's other rows, the
+  names of then; the TWSE quote capture the day's TWSE bars cite, whose old
+  ``MI_INDEX`` pages give today's names, so a TWSE underlying renamed since is
+  not found or, its old name another's now, found wrong; a 「-KY」 name also
+  without it) the rest of the name starts with, leaving an issuer of 2 or
+  more characters (``name_prefix``).  Not found, the current
   ``tpex_warrant_issue`` table (one request, kept as raw; a rerun reads it
   back) gives the code: a warrant there of the same 標的＋發行商 (``issue_name``)
   or the longest underlying name there the rest starts with
@@ -31,8 +36,10 @@ read-only), as ``valuation_backfill.read_raw`` finds it.
   ``instrument_id`` NULL and the reason kept.
 - **A day** (``warrant_underlying_daily``): per underlying, the calls' and
   puts' count, units traded (成交股數), amount, new listings and units issued
-  (發行股數), from that day's rows.  Bull and bear warrants (牛／熊／展) are only in
-  ``warrants``.  No buyer or seller side.
+  (發行股數), from that day's rows, on the instrument of the underlying's code
+  with that day's bar (after a transfer, the new exchange's); a value a row
+  does not give makes its sum NULL.  Bull and bear warrants (牛／熊／展) are only
+  in ``warrants``.  No buyer or seller side.
 
 The days are read in order.  Each is one ``ingestion_runs`` row (``RUN_TYPE``,
 request key ``tpex_warrants:<date>``) and one commit, so a stopped run resumes
@@ -60,7 +67,6 @@ from sqlalchemy import func, inspect, select, update
 from sqlalchemy.orm import Session
 
 from app.clock import utcnow
-from app.raw_paths import payload_file, raw_file_exists
 from app.models import (
     IngestionRun,
     Instrument,
@@ -90,6 +96,9 @@ MAX_LISTED = 20
 PROGRESS_EVERY = 100
 # How far back the capture before FIRST_DATE is looked for.
 PRIMING_DAYS = 31
+# A TWSE quote capture of fewer names than this is counted
+# (``days_with_few_twse_names``): a whole one has some 900 or more.
+FEW_TWSE_NAMES = 500
 
 QUOTE_TITLE = "上櫃股票行情"
 MANAGED_TITLE = "管理股票"
@@ -300,12 +309,17 @@ def split_name(name: str) -> tuple[str, str] | None:
     return match["body"], match["kind"]
 
 
+# An issuer's short name is 2 or 3 characters (2016-07 to 2026-11, one day a
+# month: 813,342 and 4,979 names, none of 1), so a name leaving one is not it.
+ISSUER_LEAST = 2
+
+
 def longest_prefix(body: str, names: Iterable[str]) -> str | None:
-    """The longest of NAMES BODY starts with and is longer than (an issuer is left)."""
+    """The longest of NAMES BODY starts with, leaving an issuer (ISSUER_LEAST)."""
 
     best = None
     for name in names:
-        if name and len(name) < len(body) and body.startswith(name):
+        if name and len(name) <= len(body) - ISSUER_LEAST and body.startswith(name):
             if best is None or len(name) > len(best):
                 best = name
     return best
@@ -432,12 +446,14 @@ def _as_day(value: Any) -> date:
 # --- the database ----------------------------------------------------------------
 
 
-def _run(db: Session, key: str, run_type: str, day: date) -> IngestionRun:
+def _run(
+    db: Session, key: str, run_type: str, day: date, source: str = SOURCE
+) -> IngestionRun:
     run = db.scalar(select(IngestionRun).where(IngestionRun.request_key == key))
     if run is None:
         run = IngestionRun(
             run_type=run_type,
-            source=SOURCE,
+            source=source,
             run_date=day,
             status="running",
             request_key=key,
@@ -494,11 +510,17 @@ class _Reader:
         self.read: Counter[tuple[str, str]] = Counter()
 
     def __call__(self, raw: RawPayload, what: str = "quotes") -> Any:
-        in_volume = bool(raw.payload_path) and raw_file_exists(
-            payload_file(raw.payload_path)
-        )
-        payload = read_raw(raw, self.fallback)
-        self.read[(what, "volume" if in_volume else "fallback")] += 1
+        # This volume's file first; read from the fallback only when it is not
+        # whole here (missing, or not its SHA-256), so the count says where.
+        try:
+            payload = read_raw(raw)
+        except OfficialDataError:
+            if self.fallback is None:
+                raise
+            payload = read_raw(raw, self.fallback)
+            self.read[(what, "fallback")] += 1
+            return payload
+        self.read[(what, "volume")] += 1
         return payload
 
     def counts(self, what: str) -> dict[str, int]:
@@ -515,7 +537,8 @@ def _issue_table(
     """The issue table: the stored capture, or one request (kept as raw)."""
 
     today = _taipei(now()).date()
-    run = _run(db, ISSUE_REQUEST_KEY, ISSUE_RUN_TYPE, today)
+    # Its source is the raw's (``tpex``), as the request is TPEx's.
+    run = _run(db, ISSUE_REQUEST_KEY, ISSUE_RUN_TYPE, today, ISSUE_RAW_SOURCE)
     raw_id = (run.metadata_json or {}).get("raw_payload_id")
     if run.status == "success" and raw_id is not None:
         raw = db.get(RawPayload, raw_id)
@@ -569,9 +592,37 @@ class _Active:
     """A warrant listed on the warrant day before."""
 
     id: int
+    name: str
     kind: str | None
     instrument_id: int | None
     method: str | None
+    # The underlying's code: each day's row goes to the instrument of this code
+    # that has that day's bar (a transfer to TWSE moves it), see write_day.
+    symbol: str | None
+
+
+def _active(warrant: Warrant) -> _Active:
+    return _Active(
+        warrant.id,
+        warrant.name,
+        warrant.kind,
+        warrant.instrument_id,
+        warrant.match_method,
+        warrant.underlying_symbol if warrant.instrument_id is not None else None,
+    )
+
+
+def _last_of_code(db: Session, code: str) -> Warrant | None:
+    return db.scalar(
+        select(Warrant)
+        .where(
+            Warrant.exchange == EXCHANGE,
+            Warrant.symbol == code,
+            Warrant.source == SOURCE,
+        )
+        .order_by(Warrant.first_date.desc())
+        .limit(1)
+    )
 
 
 def _day_names(
@@ -595,8 +646,13 @@ def _day_names(
             raw = db.get(RawPayload, raw_id)
             if raw is None:
                 raise LayoutError(f"TWSE quote raw payload {raw_id} is gone")
+            payload = reader(raw, "twse")
+            try:
+                read = _names(payload)
+            except (AttributeError, KeyError, TypeError, ValueError) as exc:
+                raise LayoutError(f"TWSE quote raw payload {raw_id}: {exc!r}") from exc
             cache.clear()
-            cache[raw_id] = _names(reader(raw, "twse"))
+            cache[raw_id] = read
         for code, name in cache[raw_id].items():
             add("TWSE", code, name)
     return names, raw_id
@@ -618,10 +674,20 @@ def write_day(
     today: dict[str, _Active] = {}
     continued: list[int] = []
     new_codes: set[str] = set()
+    returned = 0
     methods: Counter[str] = Counter()
     reasons: Counter[str] = Counter()
     for row in quotes.warrants:
         held = active.get(row.code)
+        if held is None:
+            # Not on the warrant day before but listed before under the same
+            # name (its underlying suspended, say): the same warrant, back.  A
+            # name has the issuer and its serials, so another name is another
+            # warrant on a reused code.
+            before = _last_of_code(db, row.code)
+            if before is not None and before.name == row.name:
+                held = _active(before)
+                returned += 1
         if held is not None:
             continued.append(held.id)
             today[row.code] = held
@@ -654,9 +720,7 @@ def write_day(
         db.flush()
         if not warrant.listed_before:
             new_codes.add(row.code)
-        today[row.code] = _Active(
-            warrant.id, warrant.kind, found.instrument_id, warrant.match_method
-        )
+        today[row.code] = _active(warrant)
     for start in range(0, len(continued), 500):
         db.execute(
             update(Warrant)
@@ -669,9 +733,12 @@ def write_day(
         WarrantUnderlyingDaily.trade_date == day,
         WarrantUnderlyingDaily.source == SOURCE,
     ).delete(synchronize_session=False)
-    sums: dict[int, Counter[str]] = defaultdict(Counter)
+    sums: dict[int, dict[str, int | None]] = defaultdict(dict)
     matched: Counter[str] = Counter()
     by_kind: Counter[str] = Counter()
+    today_of: dict[str, int | None] = {}
+    moved = 0
+    missing: Counter[str] = Counter()
     for row in quotes.warrants:
         held = today[row.code]
         by_kind[held.kind or "unknown"] += 1
@@ -680,20 +747,40 @@ def write_day(
         matched[held.method or ""] += 1
         if held.kind not in ("call", "put"):
             continue
-        side = sums[held.instrument_id]
-        side[f"{held.kind}_count"] += 1
-        side[f"{held.kind}_volume"] += row.volume or 0
-        side[f"{held.kind}_amount"] += row.amount or 0
-        side[f"{held.kind}_issued_units"] += row.issued or 0
-        if row.code in new_codes:
-            side[f"{held.kind}_new"] += 1
+        # The underlying's instrument with today's bar: after a transfer
+        # (TPEx -> TWSE) not the one of the warrant's first day.  None or two,
+        # the first day's.
+        instrument_id = held.instrument_id
+        if held.symbol is not None:
+            if held.symbol not in today_of:
+                today_of[held.symbol] = spans.find(held.symbol, day)[0]
+            instrument_id = today_of[held.symbol] or held.instrument_id
+        if instrument_id != held.instrument_id:
+            moved += 1
+        side = sums[instrument_id]
+        for name, value in (
+            ("count", 1),
+            ("new", int(row.code in new_codes)),
+            ("volume", row.volume),
+            ("amount", row.amount),
+            ("issued_units", row.issued),
+        ):
+            key = f"{held.kind}_{name}"
+            if value is None:
+                # Not given ("---"): the sum is not known, so NULL, not a 0.
+                missing[name] += 1
+                side[key] = None
+            elif key not in side:
+                side[key] = value
+            elif side[key] is not None:
+                side[key] += value
     for instrument_id, side in sorted(sums.items()):
         db.add(
             WarrantUnderlyingDaily(
                 instrument_id=instrument_id,
                 trade_date=day,
                 **{
-                    f"{kind}_{name}": side[f"{kind}_{name}"]
+                    f"{kind}_{name}": side.get(f"{kind}_{name}", 0)
                     for kind in ("call", "put")
                     for name in ("count", "volume", "amount", "new", "issued_units")
                 },
@@ -703,20 +790,27 @@ def write_day(
                 raw_payload_id=raw.id,
             )
         )
+    new_warrants = len(today) - len(continued)
     return {
         "warrant_rows": len(quotes.warrants),
         "continued": len(continued),
-        "new_warrants": len(today) - len(continued),
+        # Of continued: not on the warrant day before, back under the same name.
+        "returned": returned,
+        "new_warrants": new_warrants,
         "new_listings": len(new_codes),
-        "listed_before": len(today) - len(continued) - len(new_codes),
+        "listed_before": new_warrants - len(new_codes),
         "matched_rows": sum(matched.values()),
         # The day's rows whose warrant has an underlying, by how it was found.
         "matched_rows_by_method": {name: matched[name] for name in METHODS},
+        # Call／put rows summed on another instrument than the warrant's (a
+        # transfer), and values not given (their sums NULL).
+        "moved_rows": moved,
+        "missing_values": dict(sorted(missing.items())),
         "by_kind": dict(sorted(by_kind.items())),
         "new_by_method": {name: methods[name] for name in METHODS},
         "new_by_reason": {name: reasons[name] for name in REASONS},
         "underlyings": len(sums),
-        "inserted": len(today) - len(continued) + len(sums),
+        "inserted": new_warrants + len(sums),
     }, today
 
 
@@ -739,9 +833,7 @@ def _start_state(
     )
     if last is not None:
         active = {
-            warrant.symbol: _Active(
-                warrant.id, warrant.kind, warrant.instrument_id, warrant.match_method
-            )
+            warrant.symbol: _active(warrant)
             for warrant in db.scalars(
                 select(Warrant).where(
                     Warrant.source == SOURCE, Warrant.last_date == _as_day(last)
@@ -801,13 +893,17 @@ def backfill(
     counts: Counter[str] = Counter()
     by_method: Counter[str] = Counter()
     by_reason: Counter[str] = Counter()
+    missing_values: Counter[str] = Counter()
     failed: list[dict[str, str]] = []
     stopped = None
     requests = 0
     issue_raw = None
     if todo < len(captures):
         issue, issue_raw, requests = _issue_table(db, fetch, now, sleep, reader)
-        active, listed_before = _start_state(db, first, reader)
+        try:
+            active, listed_before = _start_state(db, first, reader)
+        except OfficialDataError as exc:
+            raise Refused(f"the capture before {first} does not read: {exc}") from exc
         spans = Spans(db)
         twse_cache: dict[int, dict] = {}
     for done, (day, raw) in enumerate(captures, start=1):
@@ -821,10 +917,12 @@ def backfill(
             continue
         run = _run(db, REQUEST_KEY.format(day=day.isoformat()), RUN_TYPE, day)
         twse_raw_id = None
+        twse_names = 0
         try:
             quotes = parse_quotes(reader(raw), day)
             if quotes.warrants:
                 names, twse_raw_id = _day_names(db, day, quotes, reader, twse_cache)
+                twse_names = len(twse_cache.get(twse_raw_id, ())) if twse_raw_id else 0
                 written, today = write_day(
                     db, day, raw, quotes, active, listed_before, names, spans, issue
                 )
@@ -849,6 +947,8 @@ def backfill(
         run.metadata_json = {
             "raw_payload_id": raw.id,
             "twse_names_raw_payload_id": twse_raw_id,
+            # The TWSE names read from it (0 would match no TWSE underlying).
+            "twse_names": twse_names,
             "issue_raw_payload_id": issue_raw.id,
             "rule_version": RULE_VERSION,
             "fields": list(quotes.fields),
@@ -861,6 +961,11 @@ def backfill(
             counts["warrant_days"] += 1
             if twse_raw_id is None:
                 counts["days_without_twse_names"] += 1
+            elif twse_names < FEW_TWSE_NAMES:
+                counts["days_with_few_twse_names"] += 1
+            counts["returned"] += written["returned"]
+            counts["moved_rows"] += written["moved_rows"]
+            missing_values.update(written["missing_values"])
             by_method.update(written["new_by_method"])
             by_reason.update(written["new_by_reason"])
             for name in (
@@ -893,6 +998,10 @@ def backfill(
         "warrant_days": counts["warrant_days"],
         "days_without_warrants": counts["days_without_warrants"],
         "days_without_twse_names": counts["days_without_twse_names"],
+        "days_with_few_twse_names": counts["days_with_few_twse_names"],
+        "returned": counts["returned"],
+        "moved_rows": counts["moved_rows"],
+        "missing_values": dict(sorted(missing_values.items())),
         "warrant_rows": counts["warrant_rows"],
         "matched_rows": counts["matched_rows"],
         "new_warrants": counts["new_warrants"],
