@@ -166,7 +166,7 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
   - 備份帶 macOS `uchg` 旗標時，先 `chflags -R nouchg <目錄>` 再刪。
   - 部署完成後，在部署那張單讀回備份目錄剩下哪幾份與主機可用空間。
   - 所以[版本回退](#版本回退)從備份還原，只能退到最近一次含 migration 的版本之前。
-- **部署前備份壓縮存放**（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434) 決定 [7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）：第 2a 步把 `copy_db.py` 的 `stock.db` 換成 `stock.db.zst`，旁邊的 `stock.db.sha256` 第一行是未壓縮檔的 sha256、第二行是原大小（`size <位元組>`）。
+- **部署前備份壓縮存放**（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434) 決定 [7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）：第 2a 步把 `copy_db.py` 的 `stock.db` 換成 `stock.db.zst`，旁邊的 `stock.db.sha256` 第一行是未壓縮檔的 sha256、第二行是原大小（`size <位元組>`）。2026-12-10 統籌就地壓縮的 `pre-v1.2.109-20261209` 第二行格式不同（`# size 5375291392 bytes; …`，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)）；比對與還原只讀第一行，不受影響，下一次部署照本文的格式做。
   - 為什麼：2026-12-09 的備份 5,375,291,392 B，`zstd -3 -T0` 後 681,895,386 B（12.7%），壓縮 10 秒；壓縮再解壓 12 秒，sha256 與原檔相同（[#1434 AC-3](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013)）。主機只留一份時省約 4.4 GiB。
   - 驗證：第 2a 步的解壓比對就是還原驗證，結果（`sha-ok`、壓縮檔大小）寫進部署那張單的讀回。不必真的還原到 volume。
   - 工具：macOS 的 `zstd` 是 MacPorts 的（`/opt/local/bin`）、`shasum` 是系統內建；Windows 主機要另裝 `zstd`。
@@ -186,12 +186,12 @@ zstd -d -c -q "$B/stock.db.zst" | docker run -i --rm --network none -v "${P}_sto
 head -1 "$B/stock.db.sha256" | cut -c1-64
 # 2. quick_check 要是 ok（immutable 開，不建 -wal／-shm）
 docker run --rm --network none -v "${P}_stock-data":/data "$IMG" python -c "import sqlite3; print(sqlite3.connect('file:/data/stock.db.restore?immutable=1', uri=True).execute('pragma quick_check').fetchone()[0])"
-# 3. 前兩步都通過才換檔。舊 DB 的 -wal／-shm／-journal 還在時印 leftover、不換：換了會被套到還原的 DB 上，先查為什麼沒關乾淨
-docker run --rm --network none -v "${P}_stock-data":/data "$IMG" sh -c 'ls /data/stock.db-wal /data/stock.db-shm /data/stock.db-journal 2>/dev/null && echo "leftover: stop" || mv /data/stock.db.restore /data/stock.db'
+# 3. 前兩步都通過才換檔。舊 DB 的 -wal／-shm／-journal 任一個還在就印 leftover、exit 1、不換：換了會被套到還原的 DB 上，先查為什麼沒關乾淨
+docker run --rm --network none -v "${P}_stock-data":/data "$IMG" sh -c 'for f in /data/stock.db-wal /data/stock.db-shm /data/stock.db-journal; do if [ -e "$f" ]; then echo "leftover: $f"; exit 1; fi; done; mv /data/stock.db.restore /data/stock.db'
 ```
 
 - 為什麼連 api 也停：api 開著 DB 就有 `-wal`、`-shm`，換檔後新 DB 會讀到舊 DB 的 WAL。api 與 scheduler 正常停止時 SQLite 會把 WAL 寫回並刪掉這兩個檔。
-- 這三步在 2026-12-10 用 1 MB 的 WAL DB 在暫存 volume 實跑過：解壓後 sha256 相同、`quick_check` 是 `ok`、換檔後 `integrity_check` 是 `ok`（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)）。還沒在正式 DB 上做過。
+- 這三步在 2026-12-10 用 1 MB 的 WAL DB 在暫存 volume 實跑過：解壓後 sha256 相同、`quick_check` 是 `ok`、換檔後 `integrity_check` 是 `ok`（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)）。第 3 步另實跑兩種情況：只留 `stock.db-wal` 時印 `leftover: /data/stock.db-wal`、exit 1、沒換檔；沒有殘留時換檔（[PR #1441](https://github.com/YiCheng0608/stock-lab/pull/1441) review）。不能用 `ls 三個檔 && … || mv`：三個檔有一個不存在 `ls` 就非 0，殘留的 `-wal` 會被略過。還沒在正式 DB 上做過。
 - 改成壓縮以前做的備份（目錄裡是未壓縮的 `stock.db`、沒有 `.zst`）：第 1 步把 `zstd -d -c -q "$B/stock.db.zst"` 換成 `cat "$B/stock.db"`，印出的 sha256 改和主機上 `shasum -a 256 "$B/stock.db"` 比。
 
 ## V1 發佈隔離（歷史）

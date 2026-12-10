@@ -107,7 +107,7 @@ find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results 
 
 ## 磁碟占用
 
-這台 macOS 主機 113 GB，2026-12-10 可用約 5～8 GiB。各塊大小、量測命令與輸出在 [#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)（AC-1 [7572992622](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7572992622)、AC-2 [7573009184](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573009184)、AC-3 [7573017013](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013)、AC-4 [7573691691](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691)），這裡只留摘要與決定（[7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）。
+這台 macOS 主機 113 GB，2026-12-10 可用約 5～8 GiB；部署前備份就地壓縮後（11:34）約 9.6 GiB。各塊大小、量測命令與輸出在 [#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)（AC-1 [7572992622](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7572992622)、AC-2 [7573009184](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573009184)、AC-3 [7573017013](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013)、AC-4 [7573691691](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691)），這裡只留摘要與決定（[7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）。
 
 | 塊 | 2026-12-10 | 月增 |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results 
 | 研究 volume | 45.7 GB：DB 27.4 GB（索引 9.7 GB）、raw 18.4 GB | 隨回補 |
 | 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB | 見上 |
 | image＋build cache | 約 2.7 GB＋2.46 GB | |
-| 部署前備份 | 一份 5.0 GiB（壓縮後約 0.64 GiB） | |
+| 部署前備份 | 一份，已壓縮（0.64 GiB；原 5.0 GiB，2026-12-10 就地壓縮，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)） | |
 | `stock-lab-data/evidence` | 1.8 GiB | 結案時累積 |
 
 VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者量 OrbStack 磁碟檔確認之前，VM 內省下的只算 VM 可用。
