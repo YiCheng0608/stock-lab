@@ -70,7 +70,7 @@ from app.models import (
     TradingAttention,
     TradingDisposal,
 )
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_file
 from worker import pipeline, sources
 from worker.sources import OfficialDataError
 
@@ -835,9 +835,9 @@ def read_raw(row: RawPayload) -> Any:
 
     path = payload_file(row.payload_path)
     try:
-        content = path.read_bytes()
+        content = read_raw_file(path)
     except OSError as exc:
-        raise OfficialDataError(f"raw payload {row.id} is missing: {path}") from exc
+        raise OfficialDataError(f"raw payload {row.id} is missing: {exc}") from exc
     if hashlib.sha256(content).hexdigest() != row.sha256:
         raise OfficialDataError(f"raw payload {row.id} is not its SHA-256: {path}")
     try:

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy.orm.attributes import flag_modified
 
 from app import chip_provenance
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_bytes, read_raw_file
 from app.chip_provenance import GroupProvenance
 from app.clock import utcnow
 from app.config import (
@@ -2469,16 +2469,12 @@ def _restore_cited_raw_file(row: RawPayload, payload: FetchedPayload) -> None:
     fetched = payload_file(str(payload.payload_path))
     if target == fetched:
         return  # persist_raw_payload has just made this file whole
-    try:
-        size = fetched.stat().st_size
-    except OSError:
-        size = None
-    if raw_file_state(target, row.sha256, size) is None:
+    if raw_file_state(target, row.sha256) is None:
         return
     collected = row.collected_at
     state = ensure_raw_file(
         target,
-        fetched.read_bytes(),
+        read_raw_file(fetched),
         {
             "source": row.source,
             "endpoint": row.endpoint,
@@ -4581,7 +4577,7 @@ def _stored_quote_rows(
         if day in found or not raw.payload_path:
             continue
         try:
-            payload = json.loads(payload_file(raw.payload_path).read_bytes())
+            payload = json.loads(read_raw_bytes(raw.payload_path))
             _require_reported_date(payload, date.fromisoformat(day), raw.endpoint)
         except (OSError, ValueError, OfficialDataError):
             if unreadable is not None:

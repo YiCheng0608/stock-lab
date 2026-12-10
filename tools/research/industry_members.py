@@ -1115,22 +1115,23 @@ COMMON_STOCK = re.compile(r"[1-9][0-9]{3}")
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
 
-def _raw_file(payload_path: str, sha256: str) -> Path | None:
-    """The stored file of a research DB raw row, checked against its sha256.
+def _raw_file(payload_path: str, sha256: str) -> bytes | None:
+    """The bytes of a research DB raw row's stored file, checked against its sha256.
 
-    Through ``app.raw_paths.payload_file`` like every reader of a stored
+    Through ``app.raw_paths.read_raw_bytes`` like every reader of a stored
     capture (backend/tests/test_raw_paths.py): the research volume's old
-    Windows paths map under ``STOCK_RAW_DIR``.
+    Windows paths map under ``STOCK_RAW_DIR``, a ``.json.gz`` is decompressed.
     """
 
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
-    from app.raw_paths import payload_file
+    from app.raw_paths import read_raw_bytes
 
-    path = payload_file(payload_path)
-    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == sha256:
-        return path
-    return None
+    try:
+        content = read_raw_bytes(payload_path)
+    except OSError:
+        return None
+    return content if hashlib.sha256(content).hexdigest() == sha256 else None
 
 
 def common_stocks(exchange: str, payload: dict) -> set[str]:
@@ -1188,15 +1189,15 @@ def completeness(rows: list[list], research_db: Path | None) -> dict:
                     f"{query[0]} order by id desc limit 1",
                     query[1],
                 ).fetchone()
-            path = _raw_file(found[0], found[1]) if found else None
-            if path is None:
+            content = _raw_file(found[0], found[1]) if found else None
+            if content is None:
                 reason = "no_stored_answer" if not found else "raw_missing"
                 entry["reason"] = reason
                 if found:
                     entry["payload_path"] = found[0]
                 result[reason] += 1
             else:
-                payload = json.loads(path.read_text(encoding="utf-8"))
+                payload = json.loads(content.decode("utf-8"))
                 stocks = common_stocks(exchange, payload)
                 entry.update(
                     checked=True,

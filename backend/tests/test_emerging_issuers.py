@@ -22,6 +22,7 @@ import worker.sources as sources
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import EmergingIssuer, IngestionRun, Instrument, RawPayload
+from app.raw_paths import raw_file_exists
 from test_sources import FixtureFetcher
 from worker.emerging_issuers import store_emerging_issuers
 
@@ -146,7 +147,7 @@ def test_a_snapshot_batch_reads_the_roster_once_with_its_raw(tmp_path, monkeypat
     (capture,) = [
         p for p in batch.payloads if p.endpoint == sources.TPEX_EMERGING_ISSUER_ENDPOINT
     ]
-    assert capture.payload_path.exists()
+    assert raw_file_exists(capture.payload_path)
     assert [(r.symbol, r.name, r.payload_sha256) for r in batch.emerging_issuers] == [
         ("7808", "訊聯智藥", capture.sha256)
     ]
@@ -197,7 +198,7 @@ def test_a_roster_without_one_date_keeps_its_raw_undated_and_is_rejected(
     (capture,) = [
         p for p in batch.payloads if p.endpoint == sources.TPEX_EMERGING_ISSUER_ENDPOINT
     ]
-    assert capture.data_as_of is None and capture.payload_path.exists()
+    assert capture.data_as_of is None and raw_file_exists(capture.payload_path)
     assert batch.emerging_issuers == []
     assert any(
         w.startswith("TPEx emerging issuers unavailable: ") for w in batch.warnings
@@ -255,7 +256,7 @@ def test_collect_writes_the_roster_with_its_raw_and_no_instrument(database):
     with database() as db:
         raw = db.get(RawPayload, raw_id)
         assert raw.endpoint == sources.TPEX_EMERGING_ISSUER_ENDPOINT
-        assert raw.sha256 and Path(raw.payload_path).exists()
+        assert raw.sha256 and raw_file_exists(raw.payload_path)
         assert raw.ingestion_run_id == result["run_id"]
         assert db.scalar(select(Instrument).where(Instrument.symbol == "7808")) is None
         run = db.get(IngestionRun, result["run_id"])

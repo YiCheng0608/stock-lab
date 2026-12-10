@@ -22,6 +22,7 @@ from app.api import get_db, router
 import app.db as app_db
 from app.db import Base, enable_sqlite_concurrent_writes, enable_sqlite_foreign_keys
 from app.models import IngestionRun, Instrument, NewsItem, RawPayload, ThemeGroup
+from app.raw_paths import raw_file_exists, read_raw_bytes
 from worker import news_batch, news_llm
 from worker.news_batch import RelationMatcher, collect_news
 from worker.news_sources import (
@@ -244,7 +245,7 @@ def test_fixture_run_writes_raw_and_news_items(db):
         raw.source == "news_cna"
         and raw.endpoint == "https://feeds.feedburner.com/rsscna/finance"
     )
-    assert Path(raw.payload_path).exists()
+    assert raw_file_exists(raw.payload_path)
 
     # ctee publishes zone-less Taipei times.
     ctee = _items(db, source_name="工商時報")[0]
@@ -277,9 +278,10 @@ def test_raw_capture_drops_embedded_article_bodies(db):
     collect_news(db, run_date=RUN_DATE, fetch=FixtureFetcher())
     item = _items(db, source_name="鉅亨網")[0]
     raw_path = Path(db.get(RawPayload, item.raw_payload_id).payload_path)
-    payload = json.loads(raw_path.read_text(encoding="utf-8"))
+    text = read_raw_bytes(raw_path).decode("utf-8")
+    payload = json.loads(text)
     assert payload["removed_elements"] == {"content:encoded": 2}
-    assert "ARTICLE-BODY-EXCERPT" not in raw_path.read_text(encoding="utf-8")
+    assert "ARTICLE-BODY-EXCERPT" not in text
     assert all("ARTICLE-BODY-EXCERPT" not in (row.summary or "") for row in _items(db))
 
 
@@ -505,8 +507,8 @@ def test_raw_and_run_record_the_assumed_offset_of_zone_less_times(db):
     ):
         item = _items(db, source_name=source_name)[0]
         raw = json.loads(
-            Path(db.get(RawPayload, item.raw_payload_id).payload_path).read_text(
-                encoding="utf-8"
+            read_raw_bytes(db.get(RawPayload, item.raw_payload_id).payload_path).decode(
+                "utf-8"
             )
         )
         run = db.scalar(select(IngestionRun).where(IngestionRun.source == source_id))
@@ -949,7 +951,7 @@ def test_lottery_and_society_items_are_excluded_with_reasons_and_market_news_kep
     } in feed["excluded_items"]
     # The raw feed is kept whole, excluded items included.
     raw = db.get(RawPayload, lottery.raw_payload_id)
-    assert "今彩539第115252期開獎" in Path(raw.payload_path).read_text(encoding="utf-8")
+    assert "今彩539第115252期開獎" in read_raw_bytes(raw.payload_path).decode("utf-8")
 
 
 def test_rerun_counts_excluded_items_as_existing(db):

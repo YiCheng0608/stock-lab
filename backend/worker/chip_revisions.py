@@ -19,7 +19,7 @@ from typing import Any, Callable
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.raw_paths import payload_file
+from app.raw_paths import read_raw_bytes
 from app.clock import utcnow
 from app.models import ChipSnapshot, IngestionRun, Instrument, RawPayload
 from worker import pipeline
@@ -76,7 +76,7 @@ def _load(capture: RawPayload) -> Any:
     under the requested date while collect read the website report.
     """
 
-    content = payload_file(capture.payload_path).read_bytes()
+    content = read_raw_bytes(capture.payload_path)
     if hashlib.sha256(content).hexdigest() != capture.sha256:
         raise RevisionError(
             f"raw payload {capture.id} does not match its SHA-256: {capture.payload_path}"

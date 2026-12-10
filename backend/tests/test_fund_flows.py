@@ -29,6 +29,7 @@ from app.models import (
     MarketBar,
     RawPayload,
 )
+from app.raw_paths import read_raw_bytes
 from worker import fund_flows as ff
 from worker import sources
 
@@ -840,7 +841,7 @@ def test_a_backfill_switches_the_month_then_asks_aa1_and_stores_only_that(factor
         assert summary["aum_twd_rows"] == summary["aum_twd_total_row"] == 6_000_000.0
         raw = db.get(RawPayload, row.raw_payload_id)
         assert summary["raw_sha256"] == raw.sha256
-        wrapper = json.loads(Path(raw.payload_path).read_text(encoding="utf-8"))
+        wrapper = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
         assert (wrapper["format"], wrapper["period"], wrapper["fund_type"]) == (
             "sitca_in2201_v1",
             "2026-10",

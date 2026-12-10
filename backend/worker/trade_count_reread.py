@@ -35,7 +35,12 @@ from sqlalchemy import bindparam, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Instrument, MarketBar, RawPayload
-from app.raw_paths import legacy_relative, payload_file
+from app.raw_paths import (
+    legacy_relative,
+    payload_file,
+    raw_file_exists,
+    read_raw_file,
+)
 from app.raw_paths import raw_dir as stored_raw_dir
 from worker.instrument_repair import _is_quote_capture, _quote_bars
 from worker.quarterly_xbrl import research_refusal
@@ -107,12 +112,12 @@ def _load(raw: RawPayload, fallback: Path | None) -> tuple[Any, bool]:
         raise _Unreadable(UNREADABLE, "missing payload path or sha256")
     path = payload_file(raw.payload_path)
     from_fallback = False
-    if not path.is_file() and fallback is not None:
+    if not raw_file_exists(path) and fallback is not None:
         candidate = _fallback_file(raw.payload_path, path, fallback)
-        if candidate is not None and candidate.is_file():
+        if candidate is not None and raw_file_exists(candidate):
             path, from_fallback = candidate, True
     try:
-        encoded = path.read_bytes()
+        encoded = read_raw_file(path)
     except FileNotFoundError:
         raise _Unreadable(FILE_MISSING, str(path)) from None
     except OSError as exc:

@@ -30,6 +30,7 @@ from app.db import enable_sqlite_foreign_keys
 from app import migration_revisions, migrations
 from app.migrations import upgrade_database
 from app.models import IngestionRun, Instrument, MarketBar, NoTradeDay, RawPayload
+from app.raw_paths import payload_file, read_raw_bytes
 
 TPEX_FIELDS = [
     "代號",
@@ -525,8 +526,8 @@ def test_sync_stops_at_a_file_that_does_not_match_its_sha256(env):
                 RawPayload.data_as_of.like(f"{DAY1.isoformat()}%"),
             )
         )
-        path = no_trade_days.payload_file(raw.payload_path)
-        path.write_bytes(path.read_bytes() + b" ")
+        path = payload_file(raw.payload_path)
+        path.write_bytes(read_raw_bytes(path) + b" ")
         result = no_trade_days.sync_no_trade_days(db, [DAY1], commit_each=True)
         rows = _rows(db)
 

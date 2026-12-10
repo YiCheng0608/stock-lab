@@ -32,6 +32,7 @@ from app.models import (
     RawPayload,
     TradingCalendarDay,
 )
+from app.raw_paths import raw_file_exists, read_raw_bytes
 from worker import fund_holdings as fh
 from worker import schedule_runs, sources
 
@@ -586,7 +587,7 @@ def test_a_backfill_switches_the_month_first_and_skips_types_not_offered(factory
         assert status(db, "fund_holdings:over1pct_quarterly:2021-12") == "success"
         # Every answer is stored, the switch too.
         kinds = [
-            json.loads(Path(raw.payload_path).read_text(encoding="utf-8"))["kind"]
+            json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))["kind"]
             for raw in db.scalars(select(RawPayload).order_by(RawPayload.id))
         ]
         assert kinds == [
@@ -1026,7 +1027,7 @@ def test_reread_writes_another_database_from_the_raw_without_a_request(
         )
         # The answers are in this volume now, with their raw rows.
         for raw in db.scalars(select(RawPayload)):
-            assert Path(raw.payload_path).is_file()
+            assert raw_file_exists(raw.payload_path)
             assert str(production_raw) in raw.payload_path
             assert Path(raw.payload_path).with_suffix(".meta.json").is_file()
         assert (
@@ -1065,12 +1066,16 @@ def test_reread_skips_a_damaged_file_and_an_answer_that_does_not_check(factory):
     site = two_periods()
     with factory() as db:
         run_backfill(db, site, "2026-09", "2026-09", disclosures=["quarterly"])
-        stored = sorted(Path(sources.RAW_DIR).rglob("*.json"))
+        # Captures are kept as <sha256>.json.gz (#1439); a plain file of the same
+        # name is read first, so writing one damages the capture.
+        stored = sorted(
+            p.with_name(p.name[: -len(".gz")])
+            for p in Path(sources.RAW_DIR).rglob("*.json.gz")
+        )
         query = [
             p
             for p in stored
-            if not p.name.endswith(".meta.json")
-            and json.loads(p.read_text(encoding="utf-8"))["kind"] == "query"
+            if json.loads(read_raw_bytes(p).decode("utf-8"))["kind"] == "query"
         ]
         query[0].write_bytes(b"{}")
         result = fh.reread(db)

@@ -21,6 +21,7 @@ import worker.pipeline as pipeline
 import worker.sources as sources
 import test_unmatched_backfill as backfill
 from app.models import ChipSnapshot, IngestionRun, Instrument
+from app.raw_paths import read_raw_bytes
 from test_unmatched_backfill import DAY1, _first_session, _quality, _second_session
 
 # The #388 fixture: an upgraded temporary DB and raw directory.
@@ -322,8 +323,8 @@ def test_a_newer_capture_that_cannot_be_read_is_not_replaced_by_an_older_one(env
     _first_session()
     raws = _day_chip_raws(env)
     path = Path(raws["captures"]["t86"].payload_path)
-    content = path.read_bytes()
-    # The 21:30 T86 is damaged; the 18:30 one (5,000) is intact.
+    content = read_raw_bytes(path)
+    # The 21:30 T86 (a plain file is read before the .json.gz, #1439) is damaged; the 18:30 one (5,000) is intact.
     path.write_bytes(b'{"tampered": true}')
 
     second, _ = _second_session()

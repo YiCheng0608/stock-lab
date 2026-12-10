@@ -89,7 +89,7 @@ from app.models import (
     SharesOutstandingDaily,
     ValuationDaily,
 )
-from app.raw_paths import legacy_relative, payload_file, raw_dir
+from app.raw_paths import legacy_relative, payload_file, raw_dir, read_raw_file
 from worker import pipeline, sources
 from worker.sources import (
     TPEX_DAILY_ENDPOINT,
@@ -982,7 +982,7 @@ def read_raw(row: RawPayload, fallback_raw_dir: Path | None = None) -> Any:
             candidates.append(Path(fallback_raw_dir).joinpath(*relative.parts))
     for path in candidates:
         try:
-            content = path.read_bytes()
+            content = read_raw_file(path)
         except OSError:
             continue
         if hashlib.sha256(content).hexdigest() != row.sha256:

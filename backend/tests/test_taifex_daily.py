@@ -32,6 +32,7 @@ from app.models import (
     StockFuturesDaily,
     TaifexContract,
 )
+from app.raw_paths import read_raw_bytes
 from worker import futures_history, sources
 from worker import taifex_daily as td
 
@@ -833,7 +834,7 @@ def test_a_run_writes_the_rows_the_raw_and_the_contract_map(factory):
         raw = db.get(RawPayload, first.raw_payload_id)
         assert raw.source == "taifex_web" and raw.endpoint == Y2023.endpoint
         assert raw.payload_path.endswith(".zip")
-        assert Path(raw.payload_path).read_bytes() == fetcher.answers[Y2023.endpoint]
+        assert read_raw_bytes(raw.payload_path) == fetcher.answers[Y2023.endpoint]
         lists = db.scalars(
             select(RawPayload).where(RawPayload.source == "taifex")
         ).all()
