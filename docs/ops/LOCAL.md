@@ -128,8 +128,8 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | `~/.claude/projects` 的安全清法 | 約 0.3 GB／週 | 上一節 |
 | raw 改壓縮存放（`.json.gz`；先改讀取端，再改寫入，最後轉舊檔） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) |
 | 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
-| `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意才做，見 #1434 |
-| 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意、raw 壓縮完 VM 可用 >20 GB 後，見 #1434 |
+| `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），併進 [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
+| 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意（#1 7574022768）；等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 的研究 volume 實轉完、VM 可用 >20 GB 後開單，見 #1434 |
 
 **評估過、決定不做的**：
 
@@ -141,6 +141,7 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | 刪研究 DB 的 `ingestion_runs` | 回補續跑、coverage 與研究報告都讀舊列；刪了會重抓、報缺 |
 | 刪研究 DB 的原始資料表（`market_bars`、`chip_snapshots`、`events` 等） | 研究工具與登記的輪在用，只能從 raw 重讀、沒有一鍵重來 |
 | 重設 OrbStack VM | 會清空所有 volume |
+| 部署前備份放到外部位置（外接硬碟、Windows 備援機、雲端） | 使用者決定先不放（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)）；壓縮後一份只有約 0.7 GB，留在主機。各選項的取捨見 [#1434 AC-3](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013) |
 | 研究 DB 的 `news_items` | 統籌決定照舊保留（約 1.26 GB；一部分是正式副本的 RSS 新聞） |
 | 研究 DB 的 `large_trader_positions`、`securities_lending_trades` | 目前沒有工具讀，但是為研究回補的，留給之後的研究 |
 | 壓縮 `.meta.json` 與已是 zip 的 raw | meta 每檔約 250 B、壓完還有 74～86%；`mops_tifrs` 的 zip 再壓剩 99% |
