@@ -11,7 +11,9 @@ depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #125
 #1369 four working capital lines: the current tax liabilities, accounts payable, notes
 payable and notes receivable (#1369 7505675776, decision 7505776146; Issue #1381), and
 #1452 three customer advances: the current and non-current contract liabilities and
-the advance receipts (#1452 7582910036, decision 7583113940; Issue #1456).
+the advance receipts (#1452 7582910036, decision 7583113940; Issue #1456), and #1459
+two real estate totals: property, plant and equipment, and investment property (#1459
+7586980891, decision 7587052223; Issue #1463).
 ``quarterly_statements`` keeps them, research database only (#1078 decision
 7207067861).
 
@@ -267,17 +269,32 @@ FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "contract_liabilities_current": (INSTANT, ("CurrentContractLiabilities",)),
     "contract_liabilities_noncurrent": (INSTANT, ("NoncurrentContractLiabilities",)),
     "advance_receipts": (INSTANT, ("AdvanceReceipts",)),
+    # --- real estate holdings at the quarter end (#1463) ---
+    # Read on 2013Q4, 2016Q4, 2017Q4, 2018Q4, 2019Q2 and 2023Q4's stored archives: the
+    # balance sheet's totals, every format; the IASB name (``ifrs`` to 2017, ``ifrs-full``
+    # from 2018), only that taxonomy's (TAXONOMIES).  A securities firm files
+    # PropertyAndEquipment (``tifrs-bsci-bd``) to 2017 and the IASB name from 2018; no
+    # member of the six files both (the first would be kept).  The breakdowns
+    # (InvestmentPropertyLand…, PropertyAndEquipmentOthers…), Land and Buildings on the
+    # face, right-of-use assets and the fair value are not read (decision 7587052223).
+    "ppe": (INSTANT, ("PropertyPlantAndEquipment", "PropertyAndEquipment")),
+    "investment_property": (INSTANT, ("InvestmentProperty",)),
 }
 # Element names read from one taxonomy only; their facts of any other are not read.
 # The same local name is another line there (#1253 7403938852): a general company's
 # ``tifrs-bsci-ci`` IFRS 9 impairment is outside operating expenses, a 2013–2017 bank's
-# income statement has its own DepreciationExpense.
+# income statement has its own DepreciationExpense.  A bank's ``tifrs-bsci-basi``
+# InvestmentProperty (and 2884's ``-fh`` in 2016Q4) is the cost line beside its
+# accumulated depreciation, not the net total the IASB name holds (#1463: 3 to 8 a
+# quarter, every one filing the IASB name too).
 IFRS_FULL = "ifrs-full"
 TIFRS_SCF = "tifrs-scf"
 TAXONOMIES: dict[str, str] = {
     "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9": IFRS_FULL,
     "DepreciationExpense": TIFRS_SCF,
     "AmortizationExpense": TIFRS_SCF,
+    "PropertyPlantAndEquipment": IFRS_FULL,
+    "InvestmentProperty": IFRS_FULL,
 }
 # Lines a report format does not have (industry codes as quarterly_xbrl.INDUSTRY_FORMATS):
 # banks, holdings and insurers do not split current items; no cost of sales.

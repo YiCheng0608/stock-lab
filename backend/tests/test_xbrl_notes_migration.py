@@ -1,4 +1,4 @@
-"""0074 (#1466): the three XBRL note tables.
+"""0075 (#1466): the three XBRL note tables.
 
 AC-1: the upgrade adds only them (with their indexes) and keeps every other table,
 index and row; the downgrade drops only them; the fallback (no Alembic) and a new
@@ -17,8 +17,8 @@ from app.db import Base, enable_sqlite_foreign_keys
 from app.migration_revisions import REVISIONS
 from app.migrations import upgrade_database
 
-REVISION = "0074_xbrl_notes"
-PREVIOUS = "0073_quarterly_statement_contract_liabilities"
+REVISION = "0075_xbrl_notes"
+PREVIOUS = "0074_quarterly_statement_real_estate"
 TABLES = ("xbrl_investees", "xbrl_mainland_investees", "xbrl_text_blocks")
 
 
@@ -115,7 +115,7 @@ def test_the_migration_adds_the_tables_goes_down_and_up_keeping_every_row(tmp_pa
     enable_sqlite_foreign_keys(engine)
     config = _alembic(engine)
     try:
-        # A 0073 database: at 0074 and down (0001 builds every table of today's models).
+        # A 0074 database: at 0075 and down (0001 builds every table of today's models).
         command.upgrade(config, REVISION)
         command.downgrade(config, PREVIOUS)
         _insert_old_rows(engine)

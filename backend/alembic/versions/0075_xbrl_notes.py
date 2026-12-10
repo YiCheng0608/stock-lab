@@ -1,7 +1,7 @@
 """Add the XBRL note tables of the research database.
 
-Revision ID: 0074_xbrl_notes
-Revises: 0073_quarterly_statement_contract_liabilities
+Revision ID: 0075_xbrl_notes
+Revises: 0074_quarterly_statement_real_estate
 
 ``xbrl_investees`` keeps one investee of a company's investee table,
 ``xbrl_mainland_investees`` the mainland China investment notes (``row_kind``
@@ -32,8 +32,8 @@ from sqlalchemy import (
     inspect,
 )
 
-revision = "0074_xbrl_notes"
-down_revision = "0073_quarterly_statement_contract_liabilities"
+revision = "0075_xbrl_notes"
+down_revision = "0074_quarterly_statement_real_estate"
 branch_labels = None
 depends_on = None
 

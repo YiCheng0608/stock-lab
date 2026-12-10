@@ -106,6 +106,9 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "contract_liabilities_current": "FLOAT",
         "contract_liabilities_noncurrent": "FLOAT",
         "advance_receipts": "FLOAT",
+        # 0074: property, plant and equipment, and investment property (#1463).
+        "ppe": "FLOAT",
+        "investment_property": "FLOAT",
     },
     "signals": {
         "earliest_execution_date": "DATE",
@@ -1494,13 +1497,21 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0073_quarterly_statement_contract_liabilities', CURRENT_TIMESTAMP)"
         )
     )
-    # 0074 only adds xbrl_investees, xbrl_mainland_investees and xbrl_text_blocks
+    # 0074 only adds two quarterly_statements columns (#1463), added above with the
+    # other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0074_quarterly_statement_real_estate', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0075 only adds xbrl_investees, xbrl_mainland_investees and xbrl_text_blocks
     # (#1466), made by create_all with their indexes; only the research database
     # writes them.
     connection.execute(
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
-            "VALUES ('0074_xbrl_notes', CURRENT_TIMESTAMP)"
+            "VALUES ('0075_xbrl_notes', CURRENT_TIMESTAMP)"
         )
     )
 

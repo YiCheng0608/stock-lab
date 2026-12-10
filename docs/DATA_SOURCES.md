@@ -135,8 +135,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季度資產負債表、現金流量表 | 同上 | 2013Q1 | MOPS 提供：同上 | 研究 DB 還沒收（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)） |
 | 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)），0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
 | 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
-| 季報的不動產、廠房及設備與投資性不動產（合計） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有 | — | 已選定，等回補單（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項，[#1459 決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)），0 個請求（[不動產持有](#整包的資產負債表與現金流量表)） |
-| 季報的轉投資事業表、赴大陸投資表、13 個文字段（含下市股） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有；文字段的關係人交易 2014Q4、其他事項段 2016Q4 起才普遍 | — | 已建表（0074，[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)），研究 DB 待回補 2013Q4～2025Q4 的第四季（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[#1458 決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)），0 個請求（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)） |
+| 季報的不動產、廠房及設備與投資性不動產（合計） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有 | — | 已加欄（0074，[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)），研究 DB 待重讀，0 個請求（[不動產持有](#整包的資產負債表與現金流量表)） |
+| 季報的轉投資事業表、赴大陸投資表、13 個文字段（含下市股） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有；文字段的關係人交易 2014Q4、其他事項段 2016Q4 起才普遍 | — | 已建表（0075，[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)），研究 DB 待回補 2013Q4～2025Q4 的第四季（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[#1458 決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)），0 個請求（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -1153,16 +1153,23 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **沒申報留 NULL**：沒有這一行不一定是 0（可能併在其他流動負債），存 NULL，不補零；申報 0 存 0。
   - 4 季這 3 個 element 都沒有同一 context 兩個不同值的成員，所以新加的名稱不會讓原本讀得到的成員變成 `unreadable`。現金流量表的變動（`IncreaseDecreaseInContractLiabilities`、`IncreaseDecreaseInReceiptsInAdvance`）也在整包裡，沒有收。
   - 可得日同上面的科目（EPS 的法定期限）。
-- **不動產持有**（[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459)）：不動產、廠房及設備（PPE）與投資性不動產的合計。**已選定、等回補單**（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項）：同一份整包、同一份成員再加選下列 2 科，0 個請求重讀；兩邊 schema 相同，正式 DB 照加欄、不回補（[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)第 2、4 項）。
+- **不動產持有**（[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459)）：不動產、廠房及設備（PPE）與投資性不動產的合計。**已加欄**（0074，[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項）：同一份整包、同一份成員再加選下列 2 科，0 個請求重讀；兩邊 schema 相同，正式 DB 照加欄、不回補（[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)第 2、4 項）。
   - **名稱與家數**：#1459 唯讀掃研究 volume 已存的 2013Q1、2013Q4、2016Q4、2019Q2、2023Q2、2023Q4 整包。每家取寫入用的那一份成員，只數季底、無維度 context 有值的，含研究 DB 沒有的興櫃與公開發行公司（[回報 7586980891](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7586980891)第 1-2 節）。
 
-    | 欄（草案） | element | 一般 2013Q4 | 一般 2016Q4 | 一般 2023Q4 | 其他格式 2023Q4 |
+    | 欄 | element | 一般 2013Q4 | 一般 2016Q4 | 一般 2023Q4 | 其他格式 2023Q4 |
     | --- | --- | --- | --- | --- | --- |
     | `ppe` | `PropertyPlantAndEquipment`（2013～2017 年 `ifrs:`，2019 起 `ifrs-full:`）；證券 2013～2017 年是 `tifrs-bsci-bd:PropertyAndEquipment`（2013Q4 95／97 家），排在後面當後備名稱 | 1,798／1,801 | 2,185／2,188 | 2,457／2,460 | 證券 75、銀行 45、金控 15、保險 24、其他 4 |
     | `investment_property` | `InvestmentProperty`（同上兩種前綴） | 649 | 745 | 906 | 證券 29、銀行 30、金控 15、保險 23、其他 4 |
 
     - Q1、Q2 的家數和 Q4 接近（2023Q2 一般 PPE 2,344、IP 886），兩科是資產負債表本身的行，每季都有。
     - 對到研究 DB：PPE 2013Q4 1,637 檔（之後下市或轉板 135）、2023Q4 1,998 檔（40）；IP 652 檔（47）、862 檔（20）。
+  - **名稱的取法**（#1463 唯讀再掃 2013Q4、2016Q4、2017Q4、2018Q4、2019Q2、2023Q4 整包，同上的數法）：
+    - `ppe` 依序讀 `PropertyPlantAndEquipment`、`PropertyAndEquipment`。後者只有證券 `tifrs-bsci-bd` 報：2013Q4 95 家、2016Q4 89 家、2017Q4 83 家；2018Q4 起 0 家，改報 `ifrs-full:PropertyPlantAndEquipment`（2018Q4 82 家）。6 季沒有成員兩個名稱都報；都報時取前者。
+    - `PropertyPlantAndEquipment`、`InvestmentProperty` **只讀 IASB taxonomy**（`ifrs`／`ifrs-full`）的 fact。銀行 `tifrs-bsci-basi:InvestmentProperty`（2016Q4 另有金控 2884 的 `tifrs-bsci-fh:`）是投資性不動產的**成本**那一行，旁邊另有累計折舊、公允價值變動，和 IASB 那一行的淨額合計是不同的數。例：2801 的 2023Q4 合計 13,872,697 千元、成本 711,791 千元。
+      - 6 季銀行各有 3～7 家值不同（2016Q4 另加金控 2884），2018Q4、2019Q2 另有 1、2 家相同；只報 tifrs、沒報 IASB 名稱的 0 家。
+      - 不限 taxonomy 的話，同一 element 同一 context 兩個值，整家會變 `unreadable`。
+    - 分項不讀：`InvestmentPropertyLand…`、`InvestmentPropertyBuildings…`、`InvestmentPropertyUnderConstructionOrDevelopment`、證券的 `PropertyAndEquipmentOthers…`。
+    - 6 種格式都有這兩科，沒有不適用的格式，所以不列 `not_applicable`。
   - **沒申報留 NULL**：沒有投資性不動產這一行，多半是沒有持有，但 XBRL 分不出 0 和沒報。存 NULL、不補零；比率怎麼處理 NULL 由用它的研究輪登記時寫死。
   - **不收的**：
     - 資產負債表上單列的土地、建物（`Land`、`Buildings`、`tifrs-bsci-ci:LandCost`）：一般業 `Land` 86～156 家、`Buildings` 96～180 家，而且逐年變少（2013Q1 `Land` 156 家、2023Q4 90 家），樣本偏。
@@ -1170,7 +1177,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 投資性不動產的公允價值：成本模式公司依 IAS 40 揭露的公允價值只在附註文字區塊 `tifrs-notes:InvestmentProperty` 裡，沒有數字 element；有數字的只有公允價值模式的少數公司（`AccumulatedChangesInFairValueInvestmentProperty*` 2～4 家）。
     - 重估增值（`RevaluationSurplus`、`LandRevaluationIncrementDecrement`）：是 IFRS 轉換前的土地重估，只有 11～31 家。
   - 可得日同上面的科目（EPS 的法定期限）。
-- **轉投資、赴大陸投資與文字段**（[#1458](https://github.com/YiCheng0608/stock-lab/issues/1458)）：區域曝險（Huang 2015）與財報文字的期間變化（Cohen, Malloy & Nguyen 2020）的輸入。**已建表（0074，[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)），研究 DB 待回補**（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)第 1、5 項）：同一份整包、同一份成員，0 個請求；只做 Q4（2013Q4～2025Q4 共 13 季），正式 DB 只建空表。表與欄位見下面的「`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`」。整包是以前抓的 raw，回補只讀已存的檔，不再請求 `mopsov.twse.com.tw`（它的 robots.txt 全站禁止，見[評估過暫不收的來源](#評估過暫不收的來源)）。實測見 [#1458 回報 7591263387](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591263387)第 ①、② 節。
+- **轉投資、赴大陸投資與文字段**（[#1458](https://github.com/YiCheng0608/stock-lab/issues/1458)）：區域曝險（Huang 2015）與財報文字的期間變化（Cohen, Malloy & Nguyen 2020）的輸入。**已建表（0075，[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)），研究 DB 待回補**（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)第 1、5 項）：同一份整包、同一份成員，0 個請求；只做 Q4（2013Q4～2025Q4 共 13 季），正式 DB 只建空表。表與欄位見下面的「`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`」。整包是以前抓的 raw，回補只讀已存的檔，不再請求 `mopsov.twse.com.tw`（它的 robots.txt 全站禁止，見[評估過暫不收的來源](#評估過暫不收的來源)）。實測見 [#1458 回報 7591263387](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591263387)第 ①、② 節。
   - **轉投資事業表**（每季都有，2013Q1 起）：一般業 `ci`、證券 `bd`、保險 `ins`、其他 `mim`（銀行 `basi` 也有少數）用 `NamesLocationsAndRelatedInformationOfInvesteesOverWhichTheCompanyExercisesSignificantInfluence`，銀行 `basi`、金控 `fh` 用 `InformationOnInvesteeCompanies`（只有持股比例 `PercentageOfOwnershipAtTheEndingOfThePeriod`、帳面 `BookValueOfInvestment`、認列損益，沒有原始投資金額與被投資公司損益）；底下一家被投資公司一組：`CompanyNameOfTheInvestee`、`Location`（文字）與 `LocationCode`（數字代碼，例 0 台灣、230 中國大陸、92 香港、211 美國、104 日本、217 越南、178 新加坡）、主要營業項目、原始投資金額、持股比例、`NetIncomeLossesOfTheInvestee`（被投資公司本期損益）、認列投資損益。
   - **赴大陸投資**（每季都有，2013Q1 起，六種格式都有）：三組各在自己的 tuple，彼此對不起來（#1466 [提問 7596035709](https://github.com/YiCheng0608/stock-lab/issues/1466#issuecomment-7596035709)、[決定 7596071899](https://github.com/YiCheng0608/stock-lab/issues/1466#issuecomment-7596071899)；#1458 普查時按名稱把後兩組歸在赴大陸投資底下）：
     - `InformationOfInvestmentInMainlandChina`：一家大陸被投資公司一組，`CompanyNameOfTheInvesteeInMainlandChina`、實收資本、投資方式、期初與期末累積匯出、本期匯出 `Outflow` 與匯回 `Inflow`、被投資公司損益、持股比例、`InvestmentIncomeLossesRecognized2`、期末帳面、累積匯回投資收益；
@@ -1191,7 +1198,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - **2013～2018 是 XML，2019 起是 inline XBRL**，兩種都要讀；損益是金額，換成占比要用母公司的損益當分母。
   - **區域市場報酬**：用現有 FinMind `USStockPrice` 的美股國家 ETF（EWY 2003 起、FXI 與 EWJ 2010 起），這個新用途和新機構一起問使用者（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）。
   - 可得日：#1096 的實際上傳時間（[季報的實際上傳時間](#季報的實際上傳時間)），沒有的用法定期限。
-- **`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`**（[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)，0074，實作在 [`worker/xbrl_notes.py`](../backend/worker/xbrl_notes.py)，命令 `fundamentals xbrl-notes-apply`，見 [CLI](ops/CLI.md) 與 [RESEARCH_DB](ops/RESEARCH_DB.md)）：上一點的三類資料，只在研究 DB 寫，正式 DB 是空表、沒有 daily 步驟。
+- **`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`**（[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)，0075，實作在 [`worker/xbrl_notes.py`](../backend/worker/xbrl_notes.py)，命令 `fundamentals xbrl-notes-apply`，見 [CLI](ops/CLI.md) 與 [RESEARCH_DB](ops/RESEARCH_DB.md)）：上一點的三類資料，只在研究 DB 寫，正式 DB 是空表、沒有 daily 步驟。
   - **寫給誰、讀哪一份**：同 `quarterly_statements`（#1083）：`t163sb04`（或快照）同季列的 EPS 和整包相同的標的，以及日線在窗口內的 `delisted`／`transferred` 標的（含之後下市、轉板）；一家一份，合併 `cr` 優先，其次個體 `ir`、`er`（`quarterly_xbrl.best_members`）。讀不了的成員（`parse_instance` 拒絕、同一列同一 element 兩個不同值、inline 用 `tupleRef` 把事實或 tuple 指進這裡讀的表、或指到不存在的 tuple）整家不寫、計 `unreadable`。金控（`fh`）與 1409、1718 的逾期放款表用 `tupleRef` 排 tuple，不在讀的表裡，照讀。
   - **三張表共有的欄**：`instrument_id`、`period_end`、`fiscal_period`（`Q4`）、`announcement_date`、`announcement_basis`、`report_kind`（`cr`／`ir`／`er`）、`industry_code`（`ci`、`bd`、`basi`、`fh`、`ins`、`mim`）、`source`（`mops_tifrs_zip`）、`raw_payload_id`（整包 zip）、`data_as_of`（季底）、`collected_at`。
   - **可得日** `announcement_date`：那一季中文財報（合併、個別、個體；英文版與重編不算，`report_filings.filing_date`）**上傳那一天之後的第一個交易日**（`announcement_basis` `filing_upload`）；`financial_report_filings` 沒有那一季的，用法定期限 3/31 之後的第一個交易日（`statutory_deadline`）。交易日照已存的 TWSE 休市表，表沒涵蓋的年份只跳週末。
@@ -1250,6 +1257,11 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 季底：`contract_liabilities_current`（合約負債－流動，`CurrentContractLiabilities`，不加 `OtherCurrentContractLiabilities`）、`contract_liabilities_noncurrent`（合約負債－非流動，`NoncurrentContractLiabilities`）、`advance_receipts`（預收款項，`AdvanceReceipts`，不含預收股款）。
     - 銀行 `basi`、金控 `fh` 存 NULL、列在 `not_applicable`；保險 `ins`、證券 `bd`、其他 `mim` 照取。
     - 0073 之前寫入的列，這 3 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控的列是 `updated`（`elements` 或 `not_applicable` 變了）；3 科都沒申報的一般、證券、保險、其他格式的列 `data_json` 不變，是 `unchanged`。
+    - **研究 DB 實測**：待統籌實跑後補。
+  - **不動產持有的 2 欄**（0074，[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)；名稱與取法見上面「不動產持有」那一點）：
+    - 季底：`ppe`（不動產、廠房及設備合計，`PropertyPlantAndEquipment`；證券 2013～2017 年是 `PropertyAndEquipment`）、`investment_property`（投資性不動產合計，`InvestmentProperty`）。
+    - 6 種格式都照取，不列 `not_applicable`。沒申報存 NULL、不補零；申報 0 存 0。
+    - 0074 之前寫入的列，這 2 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科的列是 `updated`（`elements` 多了新鍵），兩科都沒申報的列 `data_json` 不變，是 `unchanged`。
     - **研究 DB 實測**：待統籌實跑後補。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
