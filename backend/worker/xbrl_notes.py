@@ -277,18 +277,27 @@ def _fact_name(element: ElementTree.Element) -> str:
     return (element.get("name") or "").rsplit(":", 1)[-1]
 
 
-def _collect(
-    element: ElementTree.Element,
-    inline: bool,
-    owner: Group | None,
-    top: list[tuple[str, ElementTree.Element]],
-    groups: list[Group],
-) -> None:
-    """Facts outside tuples into TOP, every outermost tuple into GROUPS.
+@dataclass
+class _Walk:
+    """What one walk of an instance found: facts outside tuples, outermost tuples,
+    and (inline) the tuple ids and the facts and tuples placed by ``tupleRef``."""
 
-    Inline XBRL nests ``ix:tuple`` elements in the HTML (no ``tupleRef``); the XML
-    instance nests the tuple elements themselves (a child element without
-    ``contextRef``).  A nested tuple's facts belong to its outermost tuple.
+    top: list[tuple[str, ElementTree.Element]] = field(default_factory=list)
+    groups: list[Group] = field(default_factory=list)
+    ids: dict[str, tuple[str, str]] = field(default_factory=dict)
+    refs: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _collect(
+    element: ElementTree.Element, inline: bool, owner: Group | None, walk: _Walk
+) -> None:
+    """Facts outside tuples into ``walk.top``, every outermost tuple into ``walk.groups``.
+
+    Inline XBRL nests ``ix:tuple`` elements in the HTML; the XML instance nests the
+    tuple elements themselves (a child element without ``contextRef``).  A nested
+    tuple's facts belong to its outermost tuple.  An inline fact or tuple may instead
+    name its tuple by ``tupleRef`` (the banks' 逾期放款 table does): it is set aside in
+    ``walk.refs`` and checked by ``_check_refs``, never read.
     """
 
     for child in element:
@@ -297,11 +306,18 @@ def _collect(
             if local == "tuple":
                 kind, name = "tuple", _fact_name(child)
             elif local in ("nonNumeric", "nonFraction"):
-                if child.get("tupleRef") is not None:
-                    raise MemberError("a fact names its tuple by tupleRef")
                 kind, name = "fact", _fact_name(child)
             else:
-                _collect(child, inline, owner, top, groups)
+                _collect(child, inline, owner, walk)
+                continue
+            ref = child.get("tupleRef")
+            if ref is not None:
+                walk.refs.append((name, ref))
+                if kind == "tuple":
+                    if child.get("tupleID"):
+                        walk.ids[child.get("tupleID")] = ("ref", ref)
+                    # Its own facts go with it, out of every table read here.
+                    _collect(child, inline, Group(f"{REF_MARK}{ref}"), walk)
                 continue
         elif len(child) and child.get("contextRef") is None:
             kind, name = "tuple", local
@@ -311,12 +327,44 @@ def _collect(
             group = owner
             if group is None:
                 group = Group(name)
-                groups.append(group)
-            _collect(child, inline, group, top, groups)
+                walk.groups.append(group)
+            if inline and child.get("tupleID"):
+                walk.ids[child.get("tupleID")] = ("tuple", group.name)
+            _collect(child, inline, group, walk)
         elif owner is None:
-            top.append((name, child))
+            walk.top.append((name, child))
         else:
             owner.facts.setdefault(name, []).append(child)
+
+
+REF_MARK = "tupleRef:"
+READ_TUPLES = (
+    frozenset(INVESTEE_TABLES)
+    | frozenset(MAINLAND_TUPLES.values())
+    | frozenset(TUPLE_TEXT.values())
+)
+
+
+def _check_refs(walk: _Walk) -> None:
+    """MemberError when a ``tupleRef`` leads into a tuple read here (its facts would
+    be missed) or to no tuple at all; any other (the banks' 逾期放款) is left alone."""
+
+    for name, ref in walk.refs:
+        if name in READ_TUPLES or name in TEXT_ELEMENTS:
+            raise MemberError(f"{name} names its tuple by tupleRef")
+        seen: set[str] = set()
+        while True:
+            if ref in seen or ref not in walk.ids:
+                raise MemberError(
+                    f"{name} names a tuple by tupleRef that is not there: {ref}"
+                )
+            seen.add(ref)
+            kind, target = walk.ids[ref]
+            if kind == "tuple" and not target.startswith(REF_MARK):
+                break
+            ref = target.removeprefix(REF_MARK)
+        if target in READ_TUPLES:
+            raise MemberError(f"{name} names its tuple by tupleRef, inside {target}")
 
 
 def _text(element: ElementTree.Element) -> str | None:
@@ -395,9 +443,10 @@ def parse_notes(data: bytes, quarter: Quarter, *, inline: bool) -> Notes:
 
     root = qx.parse_instance(data)
     eps, _context = qx.eps_of(root, quarter)
-    top: list[tuple[str, ElementTree.Element]] = []
-    groups: list[Group] = []
-    _collect(root, inline, None, top, groups)
+    walk = _Walk()
+    _collect(root, inline, None, walk)
+    _check_refs(walk)
+    top, groups = walk.top, walk.groups
 
     pieces: dict[str, list[str]] = {name: [] for name in TEXT_ELEMENTS}
     for name, element in top:

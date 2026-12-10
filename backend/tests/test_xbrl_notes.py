@@ -511,6 +511,65 @@ def test_an_inline_fact_naming_its_tuple_by_reference_is_refused():
         xn.parse_notes(data, Q_INLINE, inline=True)
 
 
+def _with_inline(markup: str) -> bytes:
+    data = notes_inline(notes_document())
+    return data.replace(b"</table>", markup.encode("utf-8") + b"</table>", 1)
+
+
+# The banks' 逾期放款 table (2880 and the other holding companies, 1409 and 1718 in
+# 2022Q4 and 2023Q4): tuples placed by tupleRef, a tuple nested in one of them.
+NPL = (
+    '<ix:tuple name="tifrs-notes:NonPerformingLoans" tupleID="NPL1"/>'
+    '<ix:tuple name="tifrs-notes:CorporateFinance" tupleID="CPF" tupleRef="NPL1" order="1">'
+    '<ix:tuple name="tifrs-notes:Inner" tupleID="IN"/></ix:tuple>'
+    '<ix:nonFraction name="tifrs-notes:AmountOfNonPerformingLoans" contextRef="I"'
+    ' unitRef="TWD" decimals="-3" scale="3" format="ixt:numdotdecimal"'
+    ' tupleRef="IN" order="1">5</ix:nonFraction>'
+)
+
+
+def test_a_tuple_reference_outside_the_tables_read_here_is_left_alone():
+    expected = xn.parse_notes(notes_inline(notes_document()), Q_INLINE, inline=True)
+    notes = xn.parse_notes(_with_inline(NPL), Q_INLINE, inline=True)
+    assert notes.investees == expected.investees
+    assert notes.mainland == expected.mainland
+    assert notes.texts == expected.texts
+
+
+@pytest.mark.parametrize(
+    "markup, message",
+    [
+        # Into the investee table: its facts would be missed.
+        (
+            f'<ix:tuple name="tifrs-notes:{INVESTEES}" tupleID="INV"/>'
+            '<ix:nonNumeric name="tifrs-notes:CompanyNameOfTheInvestee" contextRef="Y"'
+            ' tupleRef="INV" order="1">B</ix:nonNumeric>',
+            "inside " + INVESTEES,
+        ),
+        # Through a referenced tuple into the mainland table.
+        (
+            '<ix:tuple name="tifrs-notes:InformationOfInvestmentInMainlandChina" tupleID="M"/>'
+            '<ix:tuple name="tifrs-notes:InvestmentFlowsForThePeriod" tupleID="F"'
+            ' tupleRef="M" order="1"/>'
+            '<ix:nonFraction name="tifrs-notes:Outflow" contextRef="Y" unitRef="TWD"'
+            ' decimals="-3" scale="3" format="ixt:numdotdecimal" tupleRef="F"'
+            ' order="1">5</ix:nonFraction>',
+            "inside InformationOfInvestmentInMainlandChina",
+        ),
+        # To no tuple at all.
+        (
+            '<ix:nonNumeric name="tifrs-notes:Other" contextRef="Y" tupleRef="NONE"'
+            ' order="1">x</ix:nonNumeric>',
+            "not there",
+        ),
+    ],
+    ids=["investee", "mainland-through-a-tuple", "dangling"],
+)
+def test_a_tuple_reference_into_a_table_read_here_is_refused(markup, message):
+    with pytest.raises(xn.MemberError, match=message):
+        xn.parse_notes(_with_inline(NPL + markup), Q_INLINE, inline=True)
+
+
 def test_a_table_row_without_the_investee_name_is_counted_not_written():
     nameless = group(
         f"tifrs-notes:{INVESTEES}", fact("tifrs-notes:LocationCode", "Y", "219")
