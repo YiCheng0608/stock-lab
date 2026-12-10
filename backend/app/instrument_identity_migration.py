@@ -85,6 +85,9 @@ _CHILDREN = {
     "warrants",
     "warrant_underlying_daily",
     "governance_evaluations",
+    "xbrl_investees",
+    "xbrl_mainland_investees",
+    "xbrl_text_blocks",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"
