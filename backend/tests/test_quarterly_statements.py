@@ -93,6 +93,8 @@ CUSTOMER_ADVANCES = [
     "contract_liabilities_noncurrent",
     "advance_receipts",
 ]
+# #1463's real estate totals: every format.
+REAL_ESTATE = ["ppe", "investment_property"]
 ECL = "ImpairmentLossImpairmentGainAndReversalOfImpairmentLossDeterminedInAccordanceWithIFRS9"
 
 NS = {
@@ -337,6 +339,9 @@ def test_the_xml_fixture_reads_the_2013_names_in_thousands():
         # #1456: nor an advance receipt (only the advances for share capital's
         # equivalent shares, 0, not read).
         **{name: None for name in CUSTOMER_ADVANCES},
+        # #1463: 3671's equipment (``ifrs``), no investment property.
+        "ppe": 378.0,
+        "investment_property": None,
     }
     assert statement.elements["equity_parent"] == [
         "EquityAttributableToOwnersOfParent",
@@ -428,6 +433,11 @@ def test_the_inline_fixture_reads_the_2018_names_and_an_individual_equity():
     # #1456: 4205 files no contract liability: NULL.
     for name in CUSTOMER_ADVANCES:
         assert statement.values[name] is None and name not in statement.elements
+    # #1463: the quarter end's PPE (``ifrs-full``; not 2023's 913,957 nor 756,041), no
+    # investment property.
+    assert statement.thousands("ppe") == 985226.0
+    assert statement.elements["ppe"] == ["PropertyPlantAndEquipment", "AsOf20240930"]
+    assert statement.values["investment_property"] is None
 
 
 def test_a_consolidated_report_without_the_parent_line_stays_empty():
@@ -964,6 +974,7 @@ def test_active_delisted_and_transferred_instruments_get_the_quarter(factory, tm
         **{name: 2 for name in EXPENSE_FIELDS},
         **{name: 2 for name in WORKING_CAPITAL},
         **{name: 2 for name in CUSTOMER_ADVANCES},
+        **{name: 2 for name in REAL_ESTATE},
     }
     assert quarter["groups"]["active"]["applicable"]["inventories"] == 2
     assert quarter["groups"]["active"]["rules"] == {"t163sb04_eps": 2}
@@ -1286,13 +1297,16 @@ def test_a_financial_company_s_not_applicable_lines_are_null(factory, tmp_path):
     # Not applicable lines are neither missing nor in the denominator.
     assert "current_assets" not in delisted["applicable"]
     assert "short_term_borrowings" not in delisted["applicable"]
-    # The member files no net income (every format has the line: missing).
+    # The member files no net income (every format has the line: missing), nor
+    # #1463's real estate totals.
     assert delisted["missing"] == {
         "net_income_ytd": 1,
         "net_income_parent_ytd": 1,
         "operating_expense_ytd": 1,
         "depreciation_ytd": 1,
         "amortisation_ytd": 1,
+        "ppe": 1,
+        "investment_property": 1,
     }
     assert "rd_expense_ytd" not in delisted["applicable"]
     with factory() as db:
@@ -2942,6 +2956,307 @@ def test_the_reread_fills_the_customer_advances_and_keeps_every_other_value(
         "contract_liabilities_noncurrent": 2,
         "advance_receipts": 1,
     }
+    again = apply(factory, tmp_path)
+    assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 4
+
+
+# --- #1463: property, plant and equipment, and investment property ----------------------------
+
+# 2013–2017's IASB namespace (``ifrs``) and 2018's (``ifrs-full``): the same local names.
+REAL_ESTATE_2016 = (
+    ("ifrs:PropertyPlantAndEquipment", "I", "2345678000"),
+    ("ifrs:InvestmentProperty", "I", "345000"),
+)
+# A bank's cost line (tifrs-bsci-basi) beside the net total: 2801's 2023Q4 files
+# 13,872,697 and 711,791 thousand.
+BANK_COST_LINE = (("tifrs-bsci-basi:InvestmentProperty", "I", "711791000"),)
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_the_two_real_estate_totals_are_read_at_the_quarter_end(inline):
+    # The year before's end (P), a dimension (ID) and the year to date (Y) are other
+    # numbers, not read.
+    if inline:
+        facts = [
+            ("ifrs-full:PropertyPlantAndEquipment", "I", 'scale="3"|985226'),
+            ("ifrs-full:InvestmentProperty", "I", 'scale="3"|12345'),
+            ("ifrs-full:PropertyPlantAndEquipment", "Y", 'scale="3"|1'),
+            ("ifrs-full:InvestmentProperty", "Y", 'scale="3"|2'),
+        ]
+        data = statement_inline(facts, Quarter(2024, 3))
+        quarter = Quarter(2024, 3)
+    else:
+        data = statement_xml(
+            [
+                ("ifrs:PropertyPlantAndEquipment", "I", "985226000"),
+                ("ifrs:InvestmentProperty", "I", "12345000"),
+                ("ifrs:PropertyPlantAndEquipment", "P", "913957000"),
+                ("ifrs:InvestmentProperty", "P", "999000"),
+                ("ifrs:PropertyPlantAndEquipment", "ID", "777000"),
+                ("ifrs:InvestmentProperty", "ID", "777000"),
+            ]
+        )
+        quarter = Q
+    statement = qs.parse_statement(data, quarter, industry="ci", kind="cr")
+    assert {name: statement.thousands(name) for name in REAL_ESTATE} == {
+        "ppe": 985226.0,
+        "investment_property": 12345.0,
+    }
+    assert statement.elements["ppe"][0] == "PropertyPlantAndEquipment"
+    assert statement.elements["investment_property"][0] == "InvestmentProperty"
+    assert statement.not_applicable == []
+
+
+@pytest.mark.parametrize(
+    "facts, expected",
+    [
+        # 2013–2017: tifrs-bsci-bd's own total; its breakdown lines are not read.
+        (
+            (
+                ("tifrs-bsci-bd:PropertyAndEquipment", "I", "456789000"),
+                ("tifrs-bsci-bd:PropertyAndEquipmentOthersNet", "I", "1000"),
+                ("ifrs:InvestmentProperty", "I", "9876000"),
+                ("tifrs-bsci-bd:InvestmentPropertyLandNet", "I", "2000"),
+            ),
+            (456789.0, "PropertyAndEquipment", 9876.0),
+        ),
+        # 2018 on: the IASB name, as every other format.
+        (
+            (("ifrs-full:PropertyPlantAndEquipment", "I", "456789000"),),
+            (456789.0, "PropertyPlantAndEquipment", None),
+        ),
+    ],
+    ids=["2013-2017", "2018"],
+)
+def test_a_securities_firm_s_property_and_equipment_is_its_ppe(facts, expected):
+    statement = qs.parse_statement(
+        statement_xml(list(facts)), Q, industry="bd", kind="cr"
+    )
+    ppe, element, investment = expected
+    assert statement.thousands("ppe") == ppe
+    assert statement.elements["ppe"][0] == element
+    assert statement.thousands("investment_property") == investment
+    assert ("investment_property" in statement.elements) is (investment is not None)
+    assert not {"ppe", "investment_property"} & set(statement.not_applicable)
+
+
+def test_the_iasb_name_is_read_before_a_securities_firm_s_own():
+    """No member of the six quarters read files both; the first name is kept."""
+
+    data = statement_xml(
+        [
+            ("ifrs-full:PropertyPlantAndEquipment", "I", "100000"),
+            ("tifrs-bsci-bd:PropertyAndEquipment", "I", "200000"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry="bd", kind="cr")
+    assert statement.thousands("ppe") == 100.0
+    assert statement.elements["ppe"][0] == "PropertyPlantAndEquipment"
+
+
+@pytest.mark.parametrize("industry", ["basi", "fh", "ins", "mim"])
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_a_bank_s_cost_line_is_not_its_investment_property(industry, inline):
+    """Every format has both totals.  A bank's (and 2016Q4's 2884) tifrs
+    InvestmentProperty is the cost line, another number: not read, so the member is
+    not unreadable for two different facts of one name."""
+
+    if inline:
+        data = statement_inline(
+            [
+                ("ifrs-full:PropertyPlantAndEquipment", "I", 'scale="3"|21047700'),
+                ("ifrs-full:InvestmentProperty", "I", 'scale="3"|13872697'),
+                ("tifrs-bsci-basi:InvestmentProperty", "I", 'scale="3"|711791'),
+                ("tifrs-bsci-basi:PropertyPlantAndEquipment", "I", 'scale="3"|5'),
+            ]
+        )
+    else:
+        data = statement_xml(
+            [
+                ("ifrs:PropertyPlantAndEquipment", "I", "21047700000"),
+                ("ifrs:InvestmentProperty", "I", "13872697000"),
+                *BANK_COST_LINE,
+                ("tifrs-bsci-basi:PropertyPlantAndEquipment", "I", "5000"),
+            ]
+        )
+    statement = qs.parse_statement(data, Q, industry=industry, kind="cr")
+    assert statement.thousands("ppe") == 21047700.0
+    assert statement.thousands("investment_property") == 13872697.0
+    assert not {"ppe", "investment_property"} & set(statement.not_applicable)
+    # Only the cost line: NULL, never the cost.
+    alone = qs.parse_statement(
+        statement_xml(list(BANK_COST_LINE)), Q, industry=industry, kind="cr"
+    )
+    assert alone.values["investment_property"] is None
+    assert "investment_property" not in alone.elements
+
+
+def test_a_missing_total_is_null_one_filed_as_0_is_0_and_the_parts_are_not_read():
+    """Land and Buildings on the face, the breakdowns, right-of-use assets, the fair
+    value and the notes' text block are other lines (decision 7587052223)."""
+
+    data = statement_xml(
+        [
+            ("ifrs:Assets", "I", "10000000"),
+            ("ifrs:InvestmentProperty", "I", "0"),
+            ("ifrs:Land", "I", "1000"),
+            ("ifrs:Buildings", "I", "2000"),
+            ("tifrs-bsci-ci:LandCost", "I", "3000"),
+            ("tifrs-bsci-ci:InvestmentPropertyLand", "I", "4000"),
+            ("tifrs-bsci-ci:InvestmentPropertyBuildings", "I", "5000"),
+            ("ifrs-full:RightofuseAssets", "I", "6000"),
+            ("tifrs-bsci-ci:AccumulatedChangesInFairValueInvestmentProperty", "I", "7"),
+            ("tifrs-notes:PropertyPlantAndEquipment", "I", "8000"),
+            ("tifrs-SCF:AcquisitionOfPropertyPlantAndEquipment", "Y", "-9000"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.values["investment_property"] == 0
+    assert statement.elements["investment_property"][0] == "InvestmentProperty"
+    assert statement.values["ppe"] is None and "ppe" not in statement.elements
+    assert statement.thousands("capex_ytd") == -9.0
+
+
+def test_the_consolidated_report_s_real_estate_is_written(factory, tmp_path):
+    with factory() as db:
+        item = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, item, 4.0)
+        db.commit()
+    individual = (
+        ("ifrs:PropertyPlantAndEquipment", "I", "9999000"),
+        ("ifrs:InvestmentProperty", "I", "8888000"),
+    )
+    store(
+        tmp_path,
+        Q,
+        archive(
+            dict(
+                [
+                    company("2330", eps="4.00", kind="ir", extra=individual),
+                    company("2330", eps="4.00", extra=REAL_ESTATE_2016),
+                ]
+            )
+        ),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    result = apply(factory, tmp_path)
+    assert result["status"] == "success", result
+    with factory() as db:
+        row = written(db)[("TWSE", "2330")]
+        assert row.data_json["report_kind"] == "cr"
+        assert (row.ppe, row.investment_property) == (2345678.0, 345.0)
+        assert row.data_json["elements"]["ppe"] == ["PropertyPlantAndEquipment", "I"]
+
+
+def test_the_reread_fills_the_real_estate_and_keeps_every_other_value(
+    factory, tmp_path, monkeypatch
+):
+    """Rows the program before #1463 wrote: the reread adds the two totals and their
+    elements, every other value stays; a second reread changes nothing.  A company
+    filing neither reads as before (``unchanged``); a bank with the cost line beside
+    the total gets the total (``updated``, never ``unreadable``)."""
+
+    with factory() as db:
+        survivor = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, survivor, 4.0)
+        add_instrument(db, "2475")  # delisted, no line at all
+        add_instrument(db, "2837")  # a delisted bank
+        add_instrument(db, "6005")  # a delisted securities firm, 2013–2017's name
+        db.commit()
+    store(
+        tmp_path,
+        Q,
+        archive(
+            dict(
+                [
+                    company(
+                        "2330",
+                        eps="4.00",
+                        extra=REAL_ESTATE_2016
+                        + ADVANCES_2016
+                        + WORKING_CAPITAL_OLD
+                        + NET_INCOME,
+                    ),
+                    company("2475", eps="-0.31"),
+                    company(
+                        "2837",
+                        industry="basi",
+                        extra=(
+                            ("ifrs:PropertyPlantAndEquipment", "I", "21047700000"),
+                            ("ifrs:InvestmentProperty", "I", "13872697000"),
+                            *BANK_COST_LINE,
+                        ),
+                    ),
+                    company(
+                        "6005",
+                        industry="bd",
+                        extra=(
+                            ("tifrs-bsci-bd:PropertyAndEquipment", "I", "456789000"),
+                        ),
+                    ),
+                ]
+            )
+        ),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    other = [
+        column.name
+        for column in QuarterlyStatement.__table__.columns
+        if column.name
+        not in {*REAL_ESTATE, "collected_at", "data_json", "raw_payload_id"}
+    ]
+    with monkeypatch.context() as patch:
+        _old_program(patch, REAL_ESTATE)
+        first = apply(factory, tmp_path)
+        assert first["status"] == "success" and first["changed"] == 4
+    with factory() as db:
+        rows = written(db)
+        before = {
+            key: {name: getattr(row, name) for name in other}
+            for key, row in rows.items()
+        }
+        before_json = {key: row.data_json for key, row in rows.items()}
+        assert all(
+            getattr(row, name) is None for row in rows.values() for name in REAL_ESTATE
+        )
+        assert rows[("TWSE", "2330")].advance_receipts == 4567.0
+    reread = apply(factory, tmp_path)
+    assert reread["status"] == "success", reread
+    quarter = reread["quarters"]["2014Q2"]
+    assert reread["changed"] == 3
+    assert quarter["updated"] == 3 and quarter["unchanged"] == 1
+    assert quarter["unreadable"] == 0
+    with factory() as db:
+        rows = written(db)
+        assert {
+            key: {name: getattr(row, name) for name in other}
+            for key, row in rows.items()
+        } == before
+        # data_json: only the new keys of elements are new; not_applicable as it was.
+        for key, row in rows.items():
+            after = dict(row.data_json)
+            old = dict(before_json[key])
+            after_elements = {
+                k: v for k, v in after.pop("elements").items() if k not in REAL_ESTATE
+            }
+            assert after_elements == old.pop("elements"), key
+            assert after == old, key
+        assert {
+            key: (row.ppe, row.investment_property) for key, row in rows.items()
+        } == {
+            ("TWSE", "2330"): (2345678.0, 345.0),
+            ("TWSE", "2475"): (None, None),
+            ("TWSE", "2837"): (21047700.0, 13872697.0),
+            ("TWSE", "6005"): (456789.0, None),
+        }
+        assert rows[("TWSE", "6005")].data_json["elements"]["ppe"] == [
+            "PropertyAndEquipment",
+            "I",
+        ]
+        assert "ppe" not in rows[("TWSE", "2475")].data_json["elements"]
+    missing = quarter["groups"]["delisted"]["missing"]
+    # 2475 has neither; the securities firm no investment property.
+    assert (missing.get("ppe"), missing.get("investment_property")) == (1, 2)
     again = apply(factory, tmp_path)
     assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 4
 
