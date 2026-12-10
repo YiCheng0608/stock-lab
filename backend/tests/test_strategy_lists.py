@@ -155,6 +155,11 @@ def test_up_down_and_up_again_keep_every_h2_row(tmp_path):
         _check_head(up)
         assert up["alembic"] == [("0035_strategy_lists",)]
         first = _check_moved(path)
+        # #1442: the fresh chain makes these tables from the models (0001), which
+        # no longer declare 0070's indexes; a database that reached 0035 before
+        # 0070 has them, and 0035's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
 
         command.downgrade(config, "0034_h2_lists")
         down = _shape(path)
@@ -185,6 +190,11 @@ def test_the_downgrade_keeps_only_h2(tmp_path):
         command.upgrade(config, "0034_h2_lists")
         _seed(path)
         command.upgrade(config, "0035_strategy_lists")
+        # #1442: the fresh chain makes these tables from the models (0001), which
+        # no longer declare 0070's indexes; a database that reached 0035 before
+        # 0070 has them, and 0035's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
                 "INSERT INTO strategy_list_runs VALUES (40, '2026-11-13', 'x4', 'x4_v1', "
