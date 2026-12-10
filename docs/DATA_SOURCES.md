@@ -168,7 +168,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 個股選擇權 | `optDataDown` 年度檔 | 2003-01-20 | — | 同上；2003-01～2004-06 是舊代號（`AAO`…），只有同前兩碼的名稱在大額交易人檔（2004-07 起）出現、契約也交易到那時才對得到，其餘留空並列出 |
 | 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | #1333 存 raw、讀商品名稱（契約對標的）；部位由 #1336 從已存的 raw 讀進研究 DB `large_trader_positions`（`taifex-daily large-traders`，0 個請求，[RESEARCH_DB](ops/RESEARCH_DB.md#期交所大額交易人未沖銷部位1336)），實跑待部署；正式 DB 不收 |
 | 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已選定**（#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)）；只回補研究 DB（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，[公司治理評鑑](#公司治理評鑑)） |
-| 產業關聯表（年表 63 部門；基本表 163 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表、基本表的編製報告附錄，檔案在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編） | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[產業關聯表](#產業關聯表)） |
+| 產業關聯表（年表 63 部門；基本表 100 年 166、105 年 164、110 年 163 部門與各 52／63 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表（ods）；基本表用主計總處的 XML 網址索引，檔案都在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編）；105、110 年沒有年表（只連 robots.txt 擋的 `Create=1` 頁），用同年基本表的 63 部門表 | **已選定**（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB（[產業關聯表](#產業關聯表)，#1453） |
 | 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml` | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[專利公報](#專利公報)） |
 | 董監酬金（年，第二階段實際數，含下市股） | MOPS `ajax_t119sb04` 轉到的靜態檔 `/nas/t119/...htm` | 2008 年度（民國 97，兩市） | 96、95、94 年度回「目前沒有開放查詢的資料」 | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 員工酬勞及董監酬勞分派（年） | MOPS `ajax_t119sb07` | 2015 年度（民國 104；103 年度只有 3 家） | 99 年度「查無資料」 | 不收（同上）；倖存者名單 |
@@ -1771,16 +1771,19 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 產業關聯表
 
-行政院主計總處的產業關聯表（投入產出表），[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)；研究候選清單 #1314 第 42 項，之後的假設 CS2：上下游產業的報酬領先本產業，Menzly & Ozbas 2010）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。使用者回覆前不再對 `www.stat.gov.tw`、`ws.dgbas.gov.tw` 送請求。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 3 節 (b)。
+行政院主計總處的產業關聯表（投入產出表），[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估、使用者同意新來源（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）後**已選定**，由 [#1453](https://github.com/YiCheng0608/stock-lab/issues/1453) 回補進研究 DB（研究候選清單 #1314 第 42 項，之後的假設 CS2：上下游產業的報酬領先本產業，Menzly & Ozbas 2010）。migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。命令、可得日、核對與對照表見 [RESEARCH_DB「產業關聯表」](ops/RESEARCH_DB.md#產業關聯表1453)。
 
+- **使用條件**（#1 7582403216）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo，測試用自編的小表；Issue、PR 只寫年度、表別、部門代碼與計數。
+- **授權**（2026-12-10 讀）：`www.stat.gov.tw` 頁尾的[政府網站資料開放宣告](https://www.stat.gov.tw/cp.aspx?n=3164)：網站上的資料與素材採[政府資料開放授權條款－第 1 版](https://data.gov.tw/license)，無償、非專屬、不可撤回，得重製、改作、編輯、公開傳輸或其他利用，無須另行授權；**使用時應註明出處**（行政院主計總處）。不及於專利、商標與機關標誌；須尊重著作人格權、不得惡意變更。條款允許存進資料庫與自動下載。
+- **robots.txt**：`www.stat.gov.tw` 對所有 UA 擋 `*Create=1*` 與 `*state=1327FD6AD8DCDA52*`；`ws.dgbas.gov.tw` 沒有 robots.txt。基本表頁、105 與 110 年報告的附錄一、二、年表頁的 105 與 110 年都只連到 `Create=1` 網址，**不請求**（[決定 7583091510](https://github.com/YiCheng0608/stock-lab/issues/1453#issuecomment-7583091510)：本專案照 robots.txt 決定能不能自動抓）。
 - **來源**：主計總處是**新機構**。
-  - 年表：[統計表—年表](https://www.stat.gov.tw/News_Content.aspx?n=2781&s=232821)。95～104 年是「購買者交易表」（xls／ods）；106～113 年是「供給表」與「購買者價格使用表」（xlsx／ods，例 `https://ws.dgbas.gov.tw/001/Upload/463/relfile/11077/232821/f113ib.xlsx`，42 KB）。105 年是基本表年，不在年表裡。延長表 98 年起停編。
-  - 基本表：[編製報告列表](https://www.stat.gov.tw/News.aspx?n=3104&sms=11078) 列 85、88、90、93、95、100、105、110 年；110 年報告的附錄有 63 部門供給使用表與產業關聯表，部門分類 PDF 封面「中華民國 114 年 1 月」。
-- **部門**：年表 63 部門（代碼 `AA`～`SC`），電子只有「電子零組件製造業」「電腦、電子產品及光學製品製造業」兩個；110 年基本表 163 個部門、484 個子部門，分得開印刷電路板、液晶面板、面板元件等。
-- **對研究 DB 的產業分類**（[INDUSTRY_CLASSIFICATION](INDUSTRY_CLASSIFICATION.md)，約 30 個產業碼）是多對多，要人工對照表（產業碼 → 部門與權重），放研究設定、統籌 review。年表裡 8 個電子產業碼（24～31）只落在 2 個部門，訊號可能和[策略證據](spec/evidence.md)第三輪 M1 的本產業強弱分不太開，登記時要寫明。
-- **可得時點**（決定第 6 項）：基本表取報告封面月份的次月第一個交易日；年表由回補單找發布日，找不到用「年度 + 2 年的 12-31」之後第一個交易日，並標記用的是保守規則。113 年（2024）年表 2026-12-10 已上架，上架日沒查到。
-- **授權**：主計總處網站頁尾的「政府網站資料開放宣告」，#1450 **沒有讀**，回補單先讀再寫進這裡。統籌建議使用者同意的條件比照期交所與[公司治理評鑑](#公司治理評鑑)：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo、正式 DB 只建空表、Issue 與 PR 只寫期別與計數。
-- **成本**：年表約 30 份＋基本表 3 版約 6 份，約 36 個請求、3 分鐘，< 10 MB。存法：新表 `io_flows`（版本、年度、表別、投入部門、產出部門、金額、可得日）。
+  - 年表：[統計表—年表](https://www.stat.gov.tw/News_Content.aspx?n=2781&s=232821)，每個表有 xls／xlsx 與 ODF（`.ods`）兩種，回補讀 ods（標準函式庫讀得到，不加依賴）。95～104 年是「購買者交易表」（52 個產品 × 63 個產業）；106～109、111～113 年是「供給表」與「購買者價格使用表」（63 × 63）。105、110 年是基本表年，年表頁只連 `Create=1` 頁，沒有年表檔。延長表 98 年起停編。
+  - 基本表：`Create=1` 頁拿不到，改用主計總處的 [XML 網址索引](https://ws.dgbas.gov.tw/001/Upload/461/relfile/11525/230202/iotablesxmlurl.csv)（data.gov.tw 資料集 [44213](https://data.gov.tw/dataset/44213)「產業關聯統計XML網址連結」，各表也各有資料集，例如 173569）。XML 檔在 `ws.dgbas.gov.tw`，一格一個 `<OBS>`（`INPUT_IO` 是列、`OUTPUT_IO` 是欄，各為 `<代碼>_<名稱>`，`ItemValue` 是值），沒有寫單位。回補收 14 個（固定清單在 [`io_tables.py`](../backend/worker/io_tables.py) 的 `BASIC_FILES`）：100 年 52 與 166 部門、105 年 63 與 164 部門、110 年 63 與 163 部門的購買者價格交易表（產品對產品），以及 105、110 年 63 部門與細部門的供給表、購買者價格使用表（產品對產業）。100 年沒有產品對產業的表。細部門數照原表：100 年 166、105 年 164、110 年 163。
+  - 編製報告：[編製報告列表](https://www.stat.gov.tw/News.aspx?n=3104&sms=11078)，封面「中華民國 104 年 1 月」（100 年）、「109 年 1 月」（105 年）、「114 年 1 月」（110 年）。
+- **部門**：年表的產業是 63 個（代碼 `AA`～`SC`），電子只有「電子零組件製造業」（`CR`）與「電腦、電子產品及光學製品製造業」（`CS`）兩個；細部門的基本表分得開印刷電路板、液晶面板等，但每 5 年一版、落後約 3 年。
+- **對研究 DB 的產業分類**（[INDUSTRY_CLASSIFICATION](INDUSTRY_CLASSIFICATION.md)）是多對多，人工對照表放研究設定 [`tools/research/io_sector_map.json`](../tools/research/io_sector_map.json)，規則見 RESEARCH_DB。電子產業碼 24～31 在 63 部門裡只落在 `CR`、`CS`（29 電子通路在批發 `GA`、30 資訊服務在 `JC`），訊號可能和[策略證據](spec/evidence.md)第三輪 M1 的本產業強弱分不太開，登記時要寫明。
+- **可得時點**（決定第 6 項）：基本表取報告封面月份的次月第一個交易日。年表在主計總處的發布行事曆查不到，檔案的 `Last-Modified`（只有 `public/attachment/` 的舊檔有）不晚於「年度＋2 年的 12-31」時當發布日，否則用該保守日並標 `conservative`；`Last-Modified` 較晚的是重新上架（例：95 年 ods 2015-04-20）。
+- **成本**：年表 24 個 ods＋基本表 14 個 XML＋年表頁 1 頁，約 39 個請求；之後每年 2～3 個。
 
 ### 專利公報
 

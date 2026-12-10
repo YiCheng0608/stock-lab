@@ -79,6 +79,7 @@ from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
 from .block_trades import run_block_trades_backfill
 from .governance_evaluations import run_governance_backfill
+from .io_tables import run_io_backfill
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
 from .margin_ratio import run_margin_ratio_backfill
 from .securities_lending_trades import (
@@ -297,6 +298,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1447); refused elsewhere before the hold.
         return "governance-evaluations backfill"
+    if args.command == "io-tables" and args.io_tables_command == "backfill":
+        # Writes the research DB (#1453); refused elsewhere before the hold.
+        return "io-tables backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1267,6 +1271,33 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    io_parser = subparsers.add_parser(
+        "io-tables",
+        help="研究 DB 的主計總處產業關聯表（#1453）：年表的供給表、使用表、交易表",
+    )
+    io_subparsers = io_parser.add_subparsers(dest="io_tables_command", required=True)
+    io_backfill_parser = io_subparsers.add_parser(
+        "backfill",
+        help="年表頁每次問，一表一個 ods，一格一列寫 io_flows、代碼與名稱寫 "
+        "io_sectors（請求間隔 3.5 秒、不重試，台北 21:15～23:30 與偶數整點前後 "
+        "10 分鐘等待）；已寫入且連結相同的表不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    io_backfill_parser.add_argument(
+        "--first-year", type=int, help="西元年起（2006 以後）；未指定為 2006"
+    )
+    io_backfill_parser.add_argument(
+        "--last-year", type=int, help="到西元年；未指定為年表頁的最新一年"
+    )
+    io_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已寫入的表改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    io_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1875,7 +1906,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
-    backfill`` (#1443) and ``governance-evaluations backfill`` (#1447).
+    backfill`` (#1443), ``governance-evaluations backfill`` (#1447) and
+    ``io-tables backfill`` (#1453).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1908,6 +1940,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "block-trades",
         "warrants",
         "governance-evaluations",
+        "io-tables",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2249,6 +2282,14 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "io-tables" and args.io_tables_command == "backfill":
+        result = run_io_backfill(
+            args.first_year,
+            args.last_year,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif args.command == "block-trades" and args.block_trades_command == "backfill":
         result = run_block_trades_backfill(
             args.start,
@@ -2496,6 +2537,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "warrants" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "governance-evaluations" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "io-tables" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

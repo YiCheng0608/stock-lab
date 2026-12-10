@@ -1213,6 +1213,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0070_governance_evaluations', CURRENT_TIMESTAMP)"
         )
     )
+    # 0071 only adds io_flows and io_sectors (#1453), made by create_all with
+    # their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0071_io_tables', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
