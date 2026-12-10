@@ -126,8 +126,8 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | --- | --- | --- |
 | 部署前備份壓縮存放 | 主機約 4.4 GiB | 已寫進 [RELEASE](../RELEASE.md#含-migration-的版本)（第 2a 步、版本回退） |
 | `~/.claude/projects` 的安全清法 | 約 0.3 GB／週 | 上一節 |
-| raw 改壓縮存放（`.json.gz`；先改讀取端，再改寫入，最後轉舊檔） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | 見 #1434 |
-| 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | 見 #1434 |
+| raw 改壓縮存放（`.json.gz`；先改讀取端，再改寫入，最後轉舊檔） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) |
+| 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意才做，見 #1434 |
 | 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意、raw 壓縮完 VM 可用 >20 GB 後，見 #1434 |
 
