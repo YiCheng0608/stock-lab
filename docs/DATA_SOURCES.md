@@ -136,7 +136,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)），0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
 | 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
 | 季報的不動產、廠房及設備與投資性不動產（合計） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有 | — | 已選定，等回補單（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項，[#1459 決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)），0 個請求（[不動產持有](#整包的資產負債表與現金流量表)） |
-| 季報的轉投資事業表、赴大陸投資表、13 個文字段（含下市股） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有；文字段的關係人交易 2014Q4、其他事項段 2016Q4 起 | — | 候選，等回補單（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[#1458 決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)），0 個請求（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)） |
+| 季報的轉投資事業表、赴大陸投資表、13 個文字段（含下市股） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有；文字段的關係人交易 2014Q4、其他事項段 2016Q4 起才普遍 | — | 候選，等回補單（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[#1458 決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)），0 個請求（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -173,8 +173,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已選定**（#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)）；只回補研究 DB（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，[公司治理評鑑](#公司治理評鑑)） |
 | 產業關聯表（年表 63 部門；基本表 100 年 166、105 年 164、110 年 163 部門與各 52／63 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表（ods）；基本表用主計總處的 XML 網址索引，檔案都在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編）；105、110 年沒有年表（只連 robots.txt 擋的 `Create=1` 頁），用同年基本表的 63 部門表 | **已選定**（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB（[產業關聯表](#產業關聯表)，#1453） |
 | 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml` | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已選定**（使用者同意 #1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)），回補單等 #1442 換檔後量主機空間再開（#1314 第 43 項）；只回補研究 DB（[專利公報](#專利公報)） |
-| 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | 只有最新版（會修正），沒有當時的版本 | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同意後只回補研究 DB（研究候選清單 #1314 第 50 項，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
-| 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380、8383） | 2001-01（民國 90 年 1 月） | 只有最新版；1981～2000 是另一個資料集（8379，按國別） | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同 #1314 第 50 項（[財政部進出口貿易統計](#財政部進出口貿易統計)） |
+| 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | — | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同意後只回補研究 DB（研究候選清單 #1314 第 50 項，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
+| 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380、8383） | 2001-01（民國 90 年 1 月） | 1981～2000 是另一個資料集（8379，按國別） | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同 #1314 第 50 項（[財政部進出口貿易統計](#財政部進出口貿易統計)） |
 | 董監酬金（年，第二階段實際數，含下市股） | MOPS `ajax_t119sb04` 轉到的靜態檔 `/nas/t119/...htm` | 2008 年度（民國 97，兩市） | 96、95、94 年度回「目前沒有開放查詢的資料」 | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 員工酬勞及董監酬勞分派（年） | MOPS `ajax_t119sb07` | 2015 年度（民國 104；103 年度只有 3 家） | 99 年度「查無資料」 | 不收（同上）；倖存者名單 |
 | 財報附註的員工福利、薪資與員工人數（年） | MOPS `ajax_t100sb14` | 2018 年度（民國 107） | 104～106 年度「查無資料！」 | 不收（同上）；2020 年度以前是倖存者名單 |
@@ -1172,13 +1172,13 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **轉投資、赴大陸投資與文字段**（[#1458](https://github.com/YiCheng0608/stock-lab/issues/1458)）：區域曝險（Huang 2015）與財報文字的期間變化（Cohen, Malloy & Nguyen 2020）的輸入。**候選，等回補單**（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 49 項，[決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)第 1、5 項）：同一份整包、同一份成員，0 個請求；先只做 Q4，正式 DB 只建空表。整包是以前抓的 raw，回補只讀已存的檔，不再請求 `mopsov.twse.com.tw`（它的 robots.txt 全站禁止，見[評估過暫不收的來源](#評估過暫不收的來源)）。實測見 [#1458 回報 7591263387](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591263387)第 ①、② 節。
   - **轉投資事業表**（每季都有，2013Q1 起）：`NamesLocationsAndRelatedInformationOfInvesteesOverWhichTheCompanyExercisesSignificantInfluence` 底下一家被投資公司一組：`CompanyNameOfTheInvestee`、`Location`（文字）與 `LocationCode`（數字代碼，例 0 台灣、230 中國大陸、92 香港、211 美國、104 日本、217 越南、178 新加坡）、主要營業項目、原始投資金額、持股比例、`NetIncomeLossesOfTheInvestee`（被投資公司本期損益）、認列投資損益。
   - **赴大陸投資表**（每季都有，2013Q1 起）：`InformationOfInvestmentInMainlandChina` 底下 `CompanyNameOfTheInvesteeInMainlandChina`、累積匯出、本期匯出與匯回、持股比例、`InvestmentIncomeLossesRecognized2`、`AccumulatedInvestmentInMainlandChinaAtTheEndOfThePeriod`、`UpperLimitOnInvestmentInMainlandChinaImposedByTheInvestmentCommissionOfMOEA`、`EndorsementsGuaranteesProvidedToCompanyInMainlandChina`。
-  - **家數**（一般業 `ci` 格式；括號是之後下市的）：
+  - **家數**：「全部公司」是全部格式；`ci` 到「有大陸被投資公司」都只算一般業 `ci` 格式，括號是其中之後下市的家數；轉投資列、大陸列是全部格式合計：
 
-    | 季 | 全部公司 | `ci` | 有轉投資表 | 有海外被投資公司 | 有非租稅天堂的海外地點 | 有大陸被投資公司 | 轉投資列 | 大陸列 |
-    | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-    | 2013Q4 | 1,990（151） | 1,801 | 1,607 | 1,471（125） | 1,217 | 1,326（110） | 17,147 | 6,029 |
-    | 2016Q4 | 2,374（140） | 2,188 | 1,845 | 1,643（119） | 1,304 | 1,476（108） | 19,130 | 6,822 |
-    | 2023Q4 | 2,635（42） | 2,460 | 2,081 | 1,749（32） | 1,443 | 1,511（30） | 22,509 | 6,656 |
+    | 季 | 全部公司（之後下市） | `ci`（之後下市） | 有轉投資表 | 有海外被投資公司（之後下市） | 有非租稅天堂的海外地點 | 有大陸被投資公司（之後下市） | 轉投資列 | 大陸列 |
+    | --- | --- | --- | ---: | --- | ---: | --- | ---: | ---: |
+    | 2013Q4 | 1,990（151） | 1,801（138） | 1,607 | 1,471（118） | 1,217 | 1,326（104） | 17,147 | 6,029 |
+    | 2016Q4 | 2,374（140） | 2,188（127） | 1,845 | 1,643（113） | 1,304 | 1,476（100） | 19,130 | 6,822 |
+    | 2023Q4 | 2,635（42） | 2,460（32） | 2,081 | 1,749（28） | 1,443 | 1,511（24） | 22,509 | 6,656 |
 
   - **文字段**（13 個 text block）：會計師查核報告 `AccountantsReportBody`、重大會計判斷與估計不確定性、新準則適用、收入認列 `RevenueRecognition`、所得稅、公司沿革、`Description`、合併原則、金融工具、關係人交易 `OtherTransactionWithRelatedParties`（2014Q4 起）、其他事項段 `DescriptionOtherItemBody`（2016Q4 起才普遍）、強調事項段、大陸投資附註。查核報告、估計不確定性、收入認列、所得稅和同一家上一年 Q4 的同一段配得上的比例約 92%～97%，大陸投資附註較低（2013Q4→2014Q4 694／939）（2022Q4→2023Q4：查核報告 2,545／2,635、估計不確定性 2,445／2,547、收入認列 2,326／2,447）。Q4 每季 13 段共 1,530 萬～2,340 萬字；回補只存 sha256、字數與「有沒有這一段」，全文留在整包、不寫進 DB（約 1 GB）。只量了抽得到、配得上，沒有算相似度。**沒有風險事項**：風險事項只在年報（`doc.twse.com.tw`，暫不收）。
   - **限制**：
@@ -1848,7 +1848,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 專利公報
 
-經濟部智慧財產局（TIPO）的專利公告公報開放資料，[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已選定**（使用者同意 #1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)），回補單等 #1442 換檔後量主機空間再開（研究候選清單 #1314 第 43 項，之後的假設 PT1：創新效率，Hirshleifer, Hsu & Li 2013）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）；另要等研究 DB 瘦身 #1442 換檔完成、量過主機可用空間再派。使用者回覆前不再對 `ftp.tipo.gov.tw`、`cloud.tipo.gov.tw` 送請求。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 1 節。
+經濟部智慧財產局（TIPO）的專利公告公報開放資料，[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已選定**（使用者同意 #1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)），回補單等研究 DB 瘦身 #1442 換檔後量主機空間再開（研究候選清單 #1314 第 43 項，之後的假設 PT1：創新效率，Hirshleifer, Hsu & Li 2013）。只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 1 節。
 
 - **來源**：智慧局是**新機構**。
   - 最新一期：`GET https://cloud.tipo.gov.tw/S220/opdata/api/gazettes/P01`（data.gov.tw [15972](https://data.gov.tw/dataset/15972)），沒有卷期參數。
@@ -1991,10 +1991,10 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | 海關進出口 HS 11 碼逐月明細 | 關務署關港貿單一窗口 `portal.sw.nat.gov.tw` 的 GA30 查詢頁；GA29 只有當年各月表與 2019～2025 年表 zip；data.gov.tw 6053 只有總額 | 沒有查（查詢頁要驗證碼） | — | **有驗證碼**，不自動抓；頁尾「未經允許請勿任意轉載、複製或做商業用途」，原始資料要付費訂購。GA32 寫逐月發布，有初值與終值，每年 2 月、9 月修正。產品別改用[財政部進出口貿易統計](#財政部進出口貿易統計)（HS 21 類與主要貨品） |
 | 公司董監事名單（商工登記） | 經濟部商業發展署 `GET https://data.gcis.nat.gov.tw/od/data/api/4E5F7653-1B91-4DDC-99D5-468530FAE396?$format=json&$filter=Business_Accounting_NO eq <統編>`：職稱、姓名、所代表的法人、持股 | **只有現況**，沒有日期與歷史 | 一家 1 個請求 | 回測用不上；[規範頁](https://data.gcis.nat.gov.tw/od/rule)寫系統介接要填告知書、登記 IP 白名單，而且有每日上限。姓名沒有遮蔽，也沒有身分證號 |
 | 上市櫃公司赴中國大陸投資事業名錄 | data.gov.tw 7077 | 年度快照，沒有歷史版本 | 1 個檔 | 季報的[赴大陸投資表](#整包的資產負債表與現金流量表)每季都有、含下市股，0 個請求 |
-| 董監事持股餘額明細（月，含法人代表人） | MOPS `POST https://mopsov.twse.com.tw/mops/web/ajax_stapap1`（`co_id`、民國 `year`、`month`）；開放資料 `t187ap11_L/O/P/R.csv`（data.gov.tw 22811、22812、104212、107015）只有最新月 | 2010-12 有（2330，只送過 1 個請求）；更早沒有查 | 每年 12 月一份 × 約 1,900 檔 × 22 年 ≈ 4.2 萬個請求、約 41 小時、raw 約 1 GB | **robots.txt 全站禁止**（`mopsov.twse.com.tw` 對 `User-Agent: *` 是 `Disallow: /`，只放行 bingbot 的 `/mops/web`），等使用者決定（#1 [7591289860](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591289860)）。一列一個「職稱＋身分」（董事本人、董事之法人代表人、獨立董事本人…），欄位是姓名、選任時持股、目前持股、設質、配偶未成年子女與關係人持股。研究 DB 的[內部人轉讓申報](#內部人持股設質與轉讓申報)只有申報轉讓的人，單一年內同一姓名在 2 檔以上的只有 10～15 個，算不出董事網路中心度 |
-| 年報全文（風險事項、董事資料、主要商品之銷售地區） | TWSE 電子書 `POST https://doc.twse.com.tw/server-java/t57sb01`（`mtype=F`）；一家一年一份加密 PDF | 沒有查 | 一家一年約 3 個請求 × 約 1,800 檔 × 17 年 ≈ 9 萬個請求；一份約 4～5 MB（#1450 實測），約 3 萬份合計 100 GB 以上 | **robots.txt 全站禁止**（`doc.twse.com.tw` 對 `User-agent: *` 是 `Disallow: /`），而且全量 PDF 超過主機磁碟。財報的文字段改用 XBRL（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)），但沒有風險事項 |
+| 董監事持股餘額明細（月，含法人代表人） | MOPS `POST https://mopsov.twse.com.tw/mops/web/ajax_stapap1`（`co_id`、民國 `year`、`month`）；開放資料 `t187ap11_L/O/P/R.csv`（data.gov.tw 22811、22812、104212、107015）只有最新月 | 2010-12 有（2330，只送過 1 個請求）；更早沒有查 | 每年 12 月一份 × 約 1,900 檔 × 22 年 ≈ 4.2 萬個請求、約 41 小時、raw 約 1 GB | **robots.txt 全站禁止**（見下方），等使用者決定（#1 [7591289860](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591289860)）。一列一個「職稱＋身分」（董事本人、董事之法人代表人、獨立董事本人…），欄位是姓名、選任時持股、目前持股、設質、配偶未成年子女與關係人持股。研究 DB 的[內部人轉讓申報](#內部人持股設質與轉讓申報)只有申報轉讓的人，單一年內同一姓名在 2 檔以上的只有 10～15 個，算不出董事網路中心度 |
+| 年報全文（風險事項、董事資料、主要商品之銷售地區） | TWSE 電子書 `POST https://doc.twse.com.tw/server-java/t57sb01`（`mtype=F`）；一家一年一份加密 PDF | 沒有查 | 一家一年約 3 個請求 × 約 1,800 檔 × 17 年 ≈ 9 萬個請求；一份約 4～5 MB（#1450 實測），約 3 萬份合計 100 GB 以上 | **robots.txt 全站禁止**（見下方），而且全量 PDF 超過主機磁碟。財報的文字段改用 XBRL（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)），但沒有風險事項 |
 
-- **robots.txt**：`mopsov.twse.com.tw`（Last-Modified 2014-04-01）與 `doc.twse.com.tw`（2010-05-03）都對所有 UA 全站禁止；新站 `mops.twse.com.tw` 與 `mopsfin.twse.com.tw` 沒有 robots.txt（404）。現有 collect 與回補對這兩個 host 怎麼處理，等使用者決定（#1 7591289860）。
+- **robots.txt**：`mopsov.twse.com.tw`（Last-Modified 2014-04-01）對 `User-Agent: *` 是 `Disallow: /`，只放行 bingbot 的 `/mops/web`；`doc.twse.com.tw`（2010-05-03）對 `User-agent: *` 是 `Disallow: /`；新站 `mops.twse.com.tw` 與 `mopsfin.twse.com.tw` 沒有 robots.txt（404）。現有 collect 與回補對這兩個 host 怎麼處理，等使用者決定（#1 7591289860）。
 
 ### 評估過沒有免費來源的資料
 
