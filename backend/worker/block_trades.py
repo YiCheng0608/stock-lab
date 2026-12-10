@@ -10,8 +10,8 @@ answers a holiday ``stat`` OK with no rows, so the calendar never comes from it.
 A day before today (Taipei) only: the day's trades are final after its close.
 
 The answer's columns are read by name.  Three layouts are known (``LAYOUTS``):
-2005's without 交易別, one with 交易別 and 交割期別 (2010), one with 交易別 only
-(2016 on); a column a layout lacks is NULL.  Rows are stored one per row of the
+without 交易別, with 交易別 and 交割期別, and with 交易別 only (the dates each
+was used are in docs/DATA_SOURCES.md「鉅額交易」); a column a layout lacks is NULL.  Rows are stored one per row of the
 answer (two trades can read the same; ``row_number`` is the position); the last
 總計 row is not stored but checked: its shares are the rows' sum, its amount
 within one dollar a row of theirs (the source rounds each row).  A code goes to
@@ -28,7 +28,8 @@ run.  A blank or ``-`` cell is NULL; 0 stays 0.
 Each session is one ``ingestion_runs`` row (``RUN_TYPE``, request key
 ``block_trades:<date>``): the manifest, with the raw payload, the layout and the
 counts.  A session already ``success`` is not asked again; ``reapply`` rereads
-its stored raw and rewrites the rows (``changed`` 0 when nothing differs).  A
+its stored raw and rewrites the rows (``changed`` 0 when nothing differs), and
+leaves the other sessions alone: no request, no run for a never-asked one.  A
 failed session first rereads the answer it kept and is asked again only when
 that does not read.  One commit a session, so a stopped run resumes.
 
@@ -247,10 +248,12 @@ def parse(payload: Any, day: date) -> dict[str, Any]:
 # --- the database ---------------------------------------------------------------
 
 
-def _day_run(db: Session, day: date) -> IngestionRun:
+def _day_run(db: Session, day: date, *, create: bool = True) -> IngestionRun | None:
+    """The session's run; a new ``running`` one only when ``create``."""
+
     key = REQUEST_KEY.format(day=day.isoformat())
     run = db.scalar(select(IngestionRun).where(IngestionRun.request_key == key))
-    if run is None:
+    if run is None and create:
         run = IngestionRun(
             run_type=RUN_TYPE,
             source=SOURCE,
@@ -404,12 +407,13 @@ def backfill(
         if counts["stopped"]:
             counts["not_asked_after_stop"] += 1
             continue
-        run = _day_run(db, day)
-        success = run.status == "success"
+        # --reapply only rereads what was asked: a never-asked day gets no run.
+        run = _day_run(db, day, create=not reapply)
+        success = run is not None and run.status == "success"
         if success and not reapply:
             counts["done_before"] += 1
             continue
-        if reapply and not success:
+        if run is None or (reapply and not success):
             counts["not_reapplied"] += 1
             continue
         raw: RawPayload | None = None
