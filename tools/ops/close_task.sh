@@ -17,7 +17,7 @@
 #   - no --extra-dir is protected (guard_dir in coordinator_lib.sh): the repo root and
 #     every worktree `git worktree list` names (the task's own worktree goes through
 #     `orca worktree rm`, never --extra-dir), anything inside a git repo or holding a
-#     .git, $HOME and its parents, / and drive roots, any stock-lab-data directory and
+#     .git, $HOME and its parents, / and drive roots, any <data_dir_name> directory and
 #     what is under it, and $STOCK_DATA_DIR. Paths are compared as written and as
 #     resolved; one whose resolved form differs (a junction or symlink on the way, an
 #     8.3 short name) is refused outright. A failed orca, gh or git read refuses too.
@@ -67,7 +67,8 @@
 #   --pr N            the task's PR; default: the merged PR whose head is the branch
 #   --allow-pr-head-mismatch  accept a --pr whose head is another branch (a dry run)
 #   --no-board        leave the board and the Issue alone (a dry run on a throwaway branch)
-#   --repo-id ID      Orca repo id; default: the repo whose remote is YiCheng0608/stock-lab
+#   --repo-id ID      Orca repo id; default: the repo whose remote is the configured
+#                     github_owner/github_repo (docs/ops/WORKFLOW_CONFIG.md)
 #   --idle-seconds N  a shell terminal is idle after N seconds without output, default 30
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 # Prints one JSON line. Exit 0 done; 1 a check failed (nothing deleted); 3 a step failed

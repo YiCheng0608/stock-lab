@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import functools
 import io
 import json
 import os
@@ -164,10 +165,17 @@ def anchors(text: str) -> set[str]:
     return found
 
 
-# Absolute links into this repository's master are checked like relative ones.
-REPO_LINK = re.compile(
-    r"https://github\.com/YiCheng0608/stock-lab/(?:blob|tree)/master/"
-)
+@functools.cache
+def repo_link() -> re.Pattern:
+    """Absolute links into this repository's master, checked like relative ones. The
+    repository is tools/ops/workflow.json's (#1433), read through its loader when first
+    needed, as quote_hits imports quote_guard: the other modes run where tools/ops is not."""
+    sys.path.insert(0, str(ROOT / "tools" / "ops"))
+    try:
+        import workflow_config
+    finally:
+        sys.path.remove(str(ROOT / "tools" / "ops"))
+    return re.compile(re.escape(workflow_config.repo_url()) + r"/(?:blob|tree)/master/")
 
 
 def markdown_errors(path: str, text: str) -> list[str]:
@@ -186,7 +194,7 @@ def markdown_errors(path: str, text: str) -> list[str]:
     )
     for raw in targets:
         link = raw.strip("<>")
-        repo = REPO_LINK.match(link)
+        repo = repo_link().match(link)
         parsed = urlsplit(link[repo.end() :] if repo else link)
         if not repo and (parsed.scheme or parsed.netloc or link.startswith("/")):
             continue

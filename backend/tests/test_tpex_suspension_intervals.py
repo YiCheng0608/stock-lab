@@ -6,7 +6,6 @@ import json
 import socket
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select, text
@@ -22,6 +21,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -320,8 +320,8 @@ def test_actual_adapters_keep_raw_and_future_details_before_event_cutoff(
     raw = next(
         p for p in batch.payloads if p.endpoint == sources.TPEX_SUSPEND_HISTORY_ENDPOINT
     )
-    assert json.loads(raw.payload_path.read_text(encoding="utf-8")) == rows
-    assert hashlib.sha256(raw.payload_path.read_bytes()).hexdigest() == raw.sha256
+    assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == rows
+    assert hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
     assert all(e.payload_sha256 == raw.sha256 for e in events)
     assert not batch.no_data_dates
     # The suspension history is an event-date list, not a date-scoped answer.
@@ -397,13 +397,12 @@ def test_collect_migration_sqlite_raw_fk_and_same_symbol_exchange_isolation(data
         assert len(events) == 2
         raw = db.get(RawPayload, events[0].raw_payload_id)
         assert raw and all(event.raw_payload_id == raw.id for event in events)
-        assert json.loads(Path(raw.payload_path).read_text(encoding="utf-8")) == [
+        assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == [
             START,
             RESUME,
         ]
         assert (
-            hashlib.sha256(Path(raw.payload_path).read_bytes()).hexdigest()
-            == raw.sha256
+            hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
         )
         assert evaluate(db, inst, "finite")[1] == (False, "active", True, True)
         # Independent TWSE suspension with identical symbol must not receive the TPEx end.

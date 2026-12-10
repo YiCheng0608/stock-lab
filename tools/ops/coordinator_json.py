@@ -103,6 +103,25 @@ from pathlib import PurePosixPath
 _COMMITMENTS = None
 
 
+def _workflow_config():
+    """workflow_config.py beside this file (the workflow settings, #1433), loaded by path
+    as commitments.py is below, and shared through sys.modules with the tools that import
+    it by name."""
+    module = sys.modules.get("workflow_config")
+    if module is None:
+        path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "workflow_config.py"
+        )
+        spec = importlib.util.spec_from_file_location("workflow_config", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.modules["workflow_config"] = module
+    return module
+
+
+WORKFLOW = _workflow_config().require()
+
+
 def _commitments():
     """commitments.py beside this file (the AC rule of a closed Issue and the commitments
     file, #1275), loaded by path when first needed: the tests load this file by path too,
@@ -193,8 +212,8 @@ def guard(
     written, real = _forms(path)
     if written != real:
         return f"經過 junction／symlink 或用了短檔名（實際位置 {real}），請改用實際路徑"
-    if "stock-lab-data" in written.replace("\\", "/").split("/"):
-        return "在 stock-lab-data 之下"
+    if WORKFLOW["data_dir_name"] in written.replace("\\", "/").split("/"):
+        return f"在 {WORKFLOW['data_dir_name']} 之下"
     for d in data:
         if _overlaps(path, d):
             return f"是資料目錄或與它重疊（{d}）"
@@ -270,7 +289,7 @@ def one_line(text: str, width: int = 80) -> str:
 # coordinator. Every session uses the same GitHub account, so the author tells nothing; a
 # comment without this line (an engineer's, the user's) wakes as before. It goes last
 # because the comment type (提問：, 決定：, ...) is read from the first line.
-COORDINATOR_MARK = "<!-- stock-lab:coordinator -->"
+COORDINATOR_MARK = WORKFLOW["coordinator_mark"]
 
 
 def coordinator_comment(body) -> bool:
@@ -467,7 +486,8 @@ _THREAD = "nodes{{" + THREAD_FIELDS + "}}"
 PAGE = 100
 # The governance Issue's body, for governance_check (#807): an alias read once, so the
 # body of no other thread is asked for. Its comments are the ones in the issues list.
-GOVERNANCE_FIELDS = "governance:issue(number:1){body}"
+GOVERNANCE_ISSUE = WORKFLOW["governance_issue"]
+GOVERNANCE_FIELDS = f"governance:issue(number:{GOVERNANCE_ISSUE}){{body}}"
 QUESTIONS_QUERY = (
     "query OpenQuestions($owner:String!,$name:String!){"
     "repository(owner:$owner,name:$name){"
@@ -484,8 +504,8 @@ _QUESTION = re.compile(r"\s*提問[：:]")
 _DECISION = re.compile(r"\s*決定[：:]")
 _COMMENT_LINK = re.compile(r"issuecomment-(\d+)")
 # The governance Issue keeps its own comment style (待使用者, decision records) and has
-# more than a page of comments, so it is neither read nor reported as not read.
-GOVERNANCE_ISSUE = 1
+# more than a page of comments, so it is neither read nor reported as not read
+# (GOVERNANCE_ISSUE, above).
 
 
 def _type(body: str, pattern: re.Pattern) -> bool:
@@ -574,7 +594,7 @@ _BODY_ID = re.compile(r"(?<!\d)(\d{6,})(?!\d)")
 # to it is covered; comment ids grow with time, so "up to" is an id at most the archive's
 # (true as well of a comment not among those read).
 _ARCHIVE_LINE = re.compile(r"\s*歸檔[：:]")
-_ARCHIVE_LINK = re.compile(r"/issues/1#issuecomment-(\d+)")
+_ARCHIVE_LINK = re.compile(rf"/issues/{GOVERNANCE_ISSUE}#issuecomment-(\d+)")
 # A one-off 決定 or 統籌承諾 of the coordinator (a merge agreed, a check done) says so on a
 # line of its own: 本文：不同步（<why>）. A comment such a covered one names (回覆 [id]) is
 # covered too, one level down: the user's 同意 it answers.
@@ -1340,7 +1360,7 @@ def main(argv: list[str]) -> int:
         issue = get(doc, "data.repository.issue") or {}
         for item in get(issue, "projectItems.nodes") or []:
             project = item.get("project") or {}
-            if project.get("number") != 1:
+            if project.get("number") != WORKFLOW["project_number"]:
                 continue
             field = project.get("field") or {}
             print(item["id"], project["id"], field.get("id", ""), _options(field))

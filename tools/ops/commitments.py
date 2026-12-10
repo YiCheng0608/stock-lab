@@ -21,7 +21,8 @@ take the same id; should one id still have two adds (a hand edit), both are list
 Subcommands:
   add LOGS NOW SESSION --due DUE --url URL --text TEXT
       DUE is none or YYYY-MM-DDTHH:MM[:SS] followed by Z or +HH:MM/-HH:MM; URL is
-      https://github.com/YiCheng0608/stock-lab/(issues|pull)/<n>#issuecomment-<id>.
+      https://github.com/<owner>/<repo>/(issues|pull)/<n>#issuecomment-<id> (workflow.json's
+      github_owner and github_repo, docs/ops/WORKFLOW_CONFIG.md).
       Prints the new id. Exit 64 on a bad argument (nothing written).
   done LOGS NOW SESSION ID [--url URL]
       ID and --url in any order. Exit 3 when ID was never added; an ID already kept is
@@ -49,11 +50,14 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+# Beside this file: run as a script (tools/ops is sys.path[0]), imported by overview.py,
+# or loaded by path from coordinator_json.py, which has put it in sys.modules first.
+import workflow_config
+
 FILE = "commitments.jsonl"
 TAIPEI = timezone(timedelta(hours=8))
-URL_RE = re.compile(
-    r"^https://github\.com/YiCheng0608/stock-lab/(?:issues|pull)/(\d+)#issuecomment-\d+$"
-)
+REPO_URL = workflow_config.repo_url()
+URL_RE = re.compile(rf"^{re.escape(REPO_URL)}/(?:issues|pull)/(\d+)#issuecomment-\d+$")
 DUE_RE = re.compile(
     r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$"
 )
@@ -277,7 +281,7 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
     m = URL_RE.match(opts["--url"])
     if not m:
         print(
-            "--url 要是承諾留言的連結：https://github.com/YiCheng0608/stock-lab/issues/<n>#issuecomment-<id>",
+            f"--url 要是承諾留言的連結：{REPO_URL}/issues/<n>#issuecomment-<id>",
             file=sys.stderr,
         )
         return 64

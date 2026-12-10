@@ -12,8 +12,8 @@
 | 正式資料目錄 | Docker volume `stock-lab_stock-data`（compose project `stock-lab`；容器內 `/data/`：`stock.db`、`raw/`、`logs/`、`locks/`）。主機沒有對應的檔案路徑，讀寫都經容器 |
 | 正式 DB | 上述 volume 的 `/data/stock.db`（寫入中另有 `-wal`、`-shm`）。不在主機開檔；要驗收、比對或備份，照[取正式 DB 的唯讀副本](#取正式-db-的唯讀副本) |
 | 主機的 `stock-lab-data/`（Docker 切換前的資料目錄） | `~/stock-lab-data/`：Windows 主機上的舊 `stock.db` 與 `raw/` 已於 2026-11-05 刪除（使用者決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)），現在只剩統籌的協作目錄 `logs/` 與切換前 job 留下的空鎖檔 `locks/`。這裡沒有任何 DB，不要放備份或副本 |
-| 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本的預設：`$STOCK_DATA_DIR/logs`，再來是 `$HOME/stock-lab-data/logs`） |
-| 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡） |
+| 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本怎麼找見[流程工具設定](WORKFLOW_CONFIG.md)的 `data_dir_name`） |
+| 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡；流程工具的找法見[流程工具設定](WORKFLOW_CONFIG.md)的 `release_dir_name`） |
 | 發佈 checkout 的 venv | `~/stock-lab-release/.venv`（Windows 套件在 `.venv/Lib/site-packages`，macOS 在 `.venv/lib/python3.12/site-packages`）；正式排程不用它 |
 | 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份與它只留最新一份的規則見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`，壓縮存成 `stock.db.zst` 與 `stock.db.sha256`，見 RELEASE 的「部署前備份壓縮存放」）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
 
@@ -39,7 +39,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 
 ### 讀 raw 的工具
 
-主機的 `raw/` 已刪（上表）。`raw_payloads.payload_path` 存的是 capture 當時的路徑：切換前是舊 Windows 路徑（`C:\Users\YiCheng\stock-lab-data\raw\...`），切換後是容器路徑（`/data/raw/...`）。讀 raw 的工具（`tools/audit/audit.py`、`tools/ops/data_check.py`，凡經 [`app.raw_paths.payload_file`](../../backend/app/raw_paths.py) 的）在主機直接跑時，這兩種路徑都不存在，讀不到 raw（audit 把用到 raw 的項目記成無法判定）。擇一：
+主機的 `raw/` 已刪（上表）。`raw_payloads.payload_path` 存的是 capture 當時的路徑：切換前是舊 Windows 路徑（`C:\Users\YiCheng\stock-lab-data\raw\...`），切換後是容器路徑（`/data/raw/...`）。讀 raw 的工具（`tools/audit/audit.py`、`tools/ops/data_check.py`，凡經 [`app.raw_paths.payload_file`](../../backend/app/raw_paths.py)／`read_raw_bytes` 的）在主機直接跑時，這兩種路徑都不存在，讀不到 raw（audit 把用到 raw 的項目記成無法判定）。raw 檔多半是壓縮的 `<sha256>.json.gz`（`payload_path` 仍記 `.json`，[#1439](https://github.com/YiCheng0608/stock-lab/issues/1439)），要看內容用 `zcat`，或照 `read_raw_bytes` 先找 `.json` 再找 `.json.gz`。擇一：
 
 - **在容器內跑，volume 唯讀掛在 `/data`**：新舊兩種路徑都找得到（舊路徑換成 `STOCK_RAW_DIR` 底下的同一相對路徑，image 預設 `/data/raw`）。副本掛在 `/db`，程式是目前的工作樹（`python -B` 不寫 `__pycache__`）：
 
@@ -54,7 +54,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
   容器內 `audit.py`（與研究工具，共用 `backtest_research.free_memory_gb`）以 `/proc/meminfo` 的 `MemAvailable` 量可用記憶體，可回收的 page cache 算在可用裡；讀不到這一行才退回 `SC_AVPHYS_PAGES`（等於 `MemFree`）。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 之前用的是 `MemFree`，剛讀過大檔就會報 `free memory 0.08 GB is under 5.0 GB` 而 exit 2（2026-11-05 取完副本後實測，當時 `MemAvailable` 約 6 GB），所以不必再為這個把 `--min-free-gb` 調低。
 - **把 `STOCK_RAW_DIR` 指到一份 raw**（`audit.py` 用 `--raw-dir`）：只有舊 Windows 路徑會換成這個目錄底下的同一相對路徑；切換後的 `/data/raw/...` 不換，在容器外仍讀不到。raw 約 2.2 GB（2026-11-05），副本放 worktree 外暫存目錄，不放 `stock-lab-data/`。
 
-**壞掉的 raw 檔**：[`tools/audit/raw_files.py`](../../tools/audit/raw_files.py)（[#772](https://github.com/YiCheng0608/stock-lab/issues/772)）列出 `raw_payloads` 引用、但檔案不存在、0 bytes、讀不到或 SHA-256 不符（`--quick` 只查前兩種）的列：raw id、路徑、endpoint、`collected_at`，以及每個外鍵指向 `raw_payloads.id` 的欄位各有幾列引用。只讀，路徑規則同上；台北 21:30～23:30 拒絕（exit 2），有壞檔 exit 1。正式 DB 用副本，raw 可直接唯讀掛正式 volume：`docker run --rm --network none -v stock-lab_stock-data:/data:ro -v <副本 volume>:/copy:ro "$IMG" python -B tools/audit/raw_files.py --db /copy/stock.db`。2026-11-15 實測：正式副本 11,961 列 21 秒、沒有壞檔；研究 DB（`stock-lab-research:/data:ro`）30,757 列 107 秒。研究 DB 從正式 DB 帶過來的列，檔案只在正式 volume，不加選項時在研究 volume 上會列成不存在（[#772 回報](https://github.com/YiCheng0608/stock-lab/issues/772#issuecomment-6892968517)）；加 `--fallback-raw-dir <另一份 raw>` 時，不存在的檔改到那裡的同一相對路徑找，完整的只計入 `whole_in_fallback`（[RESEARCH_DB](RESEARCH_DB.md#建研究-db)）。
+**壞掉的 raw 檔**：[`tools/audit/raw_files.py`](../../tools/audit/raw_files.py)（[#772](https://github.com/YiCheng0608/stock-lab/issues/772)）列出 `raw_payloads` 引用、但檔案不存在、0 bytes、讀不到或 SHA-256 不符（`--quick` 只查前兩種）的列（`.json.gz` 解壓後算 SHA-256，解不開的是讀不到）：raw id、路徑、endpoint、`collected_at`，以及每個外鍵指向 `raw_payloads.id` 的欄位各有幾列引用。只讀，路徑規則同上；台北 21:30～23:30 拒絕（exit 2），有壞檔 exit 1。正式 DB 用副本，raw 可直接唯讀掛正式 volume：`docker run --rm --network none -v stock-lab_stock-data:/data:ro -v <副本 volume>:/copy:ro "$IMG" python -B tools/audit/raw_files.py --db /copy/stock.db`。2026-11-15 實測：正式副本 11,961 列 21 秒、沒有壞檔；研究 DB（`stock-lab-research:/data:ro`）30,757 列 107 秒。研究 DB 從正式 DB 帶過來的列，檔案只在正式 volume，不加選項時在研究 volume 上會列成不存在（[#772 回報](https://github.com/YiCheng0608/stock-lab/issues/772#issuecomment-6892968517)）；加 `--fallback-raw-dir <另一份 raw>` 時，不存在的檔改到那裡的同一相對路徑找，完整的只計入 `whole_in_fallback`（[RESEARCH_DB](RESEARCH_DB.md#建研究-db)）。
 
 ## 工具
 
@@ -126,7 +126,7 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | --- | --- | --- |
 | 部署前備份壓縮存放 | 主機約 4.4 GiB | 已寫進 [RELEASE](../RELEASE.md#含-migration-的版本)（第 2a 步、版本回退） |
 | `~/.claude/projects` 的安全清法 | 約 0.3 GB／週 | 上一節 |
-| raw 改壓縮存放（`.json.gz`；先改讀取端，再改寫入，最後轉舊檔） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) |
+| raw 改壓縮存放（`.json.gz`；讀取端與寫入同一版，舊檔以 [`raw_compress.py`](../../tools/ops/raw_compress.py) 轉換） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439)：程式已合併；研究 volume 實轉見 [RESEARCH_DB](RESEARCH_DB.md#壓縮舊-raw1439)，正式 volume 部署後由統籌轉 |
 | 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），併進 [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
 | 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意（#1 7574022768）；等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 的研究 volume 實轉完、VM 可用 >20 GB 後開單，見 #1434 |

@@ -19,6 +19,7 @@ from sqlalchemy.orm import sessionmaker
 import worker.instrument_repair as repair
 import worker.pipeline as pipeline
 import worker.sources as sources
+from app.raw_paths import stored_file
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import (
@@ -476,7 +477,7 @@ def test_a_stored_bar_is_not_overwritten(env):
 @pytest.mark.parametrize(
     ("damage", "reason"),
     [
-        (lambda path: path.unlink(), "raw_file_missing"),
+        (lambda path: stored_file(path).unlink(), "raw_file_missing"),
         (lambda path: path.write_bytes(b'{"tampered": true}'), "raw_unreadable"),
     ],
     ids=["file_gone", "content_changed"],

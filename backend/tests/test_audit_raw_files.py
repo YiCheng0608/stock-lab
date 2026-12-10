@@ -125,6 +125,35 @@ def test_a_file_whole_under_the_fallback_raw_dir_is_not_damaged(tmp_path):
     assert raw_files.scan(db, None, quick=False)["damaged"] == 4
 
 
+def test_compressed_captures_are_hashed_decompressed(tmp_path):
+    """#1439: payload_path names <sha256>.json; the file is <sha256>.json.gz."""
+
+    from app.raw_paths import compress
+
+    db = _database(tmp_path)
+    raw = tmp_path / "raw"
+    con = sqlite3.connect(db)
+    _raw(con, 1, raw / "whole.json", None)
+    _raw(con, 2, raw / "broken.json", None)
+    _raw(con, 3, raw / "other.json", None)
+    _raw(con, 4, raw / "empty.json", None)
+    con.commit()
+    con.close()
+    raw.mkdir()
+    (raw / "whole.json.gz").write_bytes(compress(b"whole"))
+    (raw / "broken.json.gz").write_bytes(compress(b"whole" * 100)[:-20])
+    (raw / "other.json.gz").write_bytes(compress(b"other"))
+    (raw / "empty.json.gz").write_bytes(b"")
+    full = raw_files.scan(db, None, quick=False)
+    assert full["by_state"] == {"empty": 1, "sha_mismatch": 1, "unreadable": 1}
+    by_id = {item["raw_id"]: item for item in full["files"]}
+    assert by_id[2]["state"] == "unreadable"
+    assert by_id[2]["file"] == str(raw / "broken.json.gz")
+    assert by_id[2]["payload_path"] == str(raw / "broken.json")
+    quick = raw_files.scan(db, None, quick=True)
+    assert quick["by_state"] == {"empty": 1, "unreadable": 1}
+
+
 def test_every_foreign_key_to_raw_payloads_is_counted(tmp_path):
     con = sqlite3.connect(_database(tmp_path))
     columns = raw_files.referencing_columns(con)

@@ -31,7 +31,7 @@
 # counted or not and the comment it was decided on, read from the same GraphQL answer
 # (so still one gh call) and the local `git worktree list` with `git status` of each task
 # worktree. With a slot free and a 待辦 task to dispatch, the last line is
-# 名額空缺 M 個，請派工：#n and the exit 11; in the daily window (台北 21:30～23:30) or
+# 名額空缺 M 個，請派工：#n and the exit 11; in the daily window (台北, workflow.json) or
 # with this session's handoff marker it is printed only (in the daily window the exit is
 # then 0, or 12 when a #1 comment is missing, below), and when the handoff condition holds
 # it goes before the handoff line (exit 10). GitHub not read (gh failed,
@@ -76,12 +76,12 @@
 #   --heartbeat-only  write the heartbeat and stop (take_over.sh's first step)
 #   --transcript PATH this session's transcript, default $STOCK_TRANSCRIPT, then found
 #                     by session id
-#   --data-dir DIR    default $STOCK_DATA_DIR, then $HOME/stock-lab-data
+#   --data-dir DIR    default $STOCK_DATA_DIR, then $HOME/<data_dir_name> (docs/ops/WORKFLOW_CONFIG.md)
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 # Environment: STOCK_CONTEXT_LIMIT, the context in tokens above which the handoff
 #   condition holds, default 320000 (docs/ops/COORDINATOR_REFERENCE.md 換手偵測);
 #   STOCK_GOVERNANCE_BODY_LIMIT, #1's body in UTF-8 bytes above which the header says so,
-#   default 14336 (14 KB).
+#   default governance_body_limit of workflow.json (docs/ops/WORKFLOW_CONFIG.md).
 # Test hook: PATROL_NOW (epoch seconds).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -120,7 +120,7 @@ done
 case "$max_gh" in '' | *[!0-9]*) die "--max-gh must be a number" 64 ;; esac
 context_limit="${STOCK_CONTEXT_LIMIT:-320000}"
 case "$context_limit" in '' | *[!0-9]* | 0*) die "STOCK_CONTEXT_LIMIT 要是正整數（token 數）：$context_limit" 64 ;; esac
-gov_limit="${STOCK_GOVERNANCE_BODY_LIMIT:-14336}"
+gov_limit="$wf_governance_body_limit"
 case "$gov_limit" in '' | *[!0-9]* | 0*) die "STOCK_GOVERNANCE_BODY_LIMIT 要是正整數（位元組數）：$gov_limit" 64 ;; esac
 case "$session_id" in '' | *[!A-Za-z0-9_-]*) die "--session-id（或 CLAUDE_CODE_SESSION_ID）必填，只能有英數、_、-" 64 ;; esac
 case "$handle" in '' | -* | *[!A-Za-z0-9_-]*) die "--terminal（或 ORCA_TERMINAL_HANDLE）必填，只能有英數、_、-，不能以 - 開頭" 64 ;; esac

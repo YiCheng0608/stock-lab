@@ -28,6 +28,7 @@ from app.models import (
     SecuritiesLendingFeeChange,
     SecuritiesLendingTrade,
 )
+from app.raw_paths import raw_file_exists
 from worker import securities_lending_trades as slt
 from worker import sources
 
@@ -355,7 +356,7 @@ def test_a_month_of_trades_and_changes_is_written_with_its_provenance(factory):
         raw = db.get(RawPayload, rows[0].raw_payload_id)
         assert raw.endpoint == slt.endpoint_of("trades", JAN, JAN_END)
         assert raw.source == "twse" and raw.data_as_of == "2023-01-31"
-        assert Path(raw.payload_path).is_file()
+        assert raw_file_exists(raw.payload_path)
     fee = changes(factory)
     assert [(row.symbol, row.change_date, row.rate_after) for row in fee] == [
         ("1101", date(2023, 1, 5), 0.30),

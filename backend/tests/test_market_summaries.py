@@ -40,6 +40,7 @@ from app.models import (
     MarketSummary,
     RawPayload,
 )
+from app.raw_paths import raw_file_exists
 from test_sources import FixtureFetcher, mi_index_fixture
 
 FIXTURES = Path(__file__).parent / "fixtures" / "market_summary"
@@ -476,7 +477,7 @@ def test_the_highlight_is_one_request_with_its_raw_kept(tmp_path, monkeypatch):
     (capture,) = [
         p for p in batch.payloads if p.endpoint == sources.TPEX_HIGHLIGHT_ENDPOINT
     ]
-    assert capture.payload_path.exists()
+    assert raw_file_exists(capture.payload_path)
     assert [(s.exchange, s.payload_sha256) for s in batch.market_summaries][1] == (
         "TPEx",
         capture.sha256,
@@ -520,7 +521,7 @@ def test_collect_writes_twse_and_tpex_rows_with_their_raw(database):
     assert rows["TWSE"].collected_at == twse_raw.collected_at
     tpex_raw = _raw(database, rows["TPEx"].raw_payload_id)
     assert tpex_raw.endpoint == sources.TPEX_HIGHLIGHT_ENDPOINT
-    assert Path(tpex_raw.payload_path).exists()
+    assert raw_file_exists(tpex_raw.payload_path)
     assert (rows["TPEx"].trading_date, rows["TPEx"].turnover) == (DAY, 225545000000)
     with database() as db:
         run = db.get(IngestionRun, result["run_id"])

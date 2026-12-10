@@ -64,7 +64,7 @@
 #   --comment-url URL  the #1 comment an earlier run posted (it printed it)
 #   --session-id ID    default $CLAUDE_CODE_SESSION_ID
 #   --terminal H       this session's terminal, default $ORCA_TERMINAL_HANDLE
-#   --data-dir DIR     default $STOCK_DATA_DIR, then $HOME/stock-lab-data
+#   --data-dir DIR     default $STOCK_DATA_DIR, then $HOME/<data_dir_name> (docs/ops/WORKFLOW_CONFIG.md)
 #   --python EXE       default $STOCK_PYTHON, then this checkout's .venv, then python3
 #   --closed-only      run the closed step alone and nothing else: no handle, no session,
 #                      nothing written; only --python goes with it (exit 0, or 2
@@ -196,7 +196,7 @@ fi
 start=-1
 for i in "${!steps_all[@]}"; do [ "${steps_all[$i]}" = "$from" ] && start=$i; done
 [ "$start" -ge 0 ] || die "--from 要是 ${steps_all[*]} 其中之一：$from" 64
-url_re='^https://github\.com/YiCheng0608/stock-lab/issues/1#issuecomment-([0-9]+)$'
+url_re="^https://github\\.com/${wf_gh_repo//./\\.}/issues/$wf_governance_issue#issuecomment-([0-9]+)\$"
 if [ "$start" -gt 2 ]; then
   [[ "$comment_url" =~ $url_re ]] || die "--from $from 要給前一次貼的 #1 留言連結 --comment-url（…/issues/1#issuecomment-<id>）" 64
 elif [ -n "$comment_url" ]; then
@@ -292,7 +292,7 @@ listener_gone() {
 # data directory or port; one that still answers or holds the port TAKE_OVER_LISTENER_WAIT
 # seconds after the kill) returns 1 with restart_why naming the PID and command line it
 # found; only this checkout's listener is ever stopped.
-listener_port="${WAKE_LISTENER_PORT:-47338}"
+listener_port="$wf_wake_listener_port"
 lsof_cmd="${TAKE_OVER_LSOF:-lsof}" ps_cmd="${TAKE_OVER_PS:-ps}" kill_cmd="${TAKE_OVER_KILL:-kill}"
 restart_why="" restart_killed=0
 listener_restart() {
@@ -415,12 +415,12 @@ for step in "${steps_all[@]:$start}"; do
       checkout="$(native "$repo_root")" || checkout="$repo_root"
       at="$(epoch_fmt "$now" %Y-%m-%dT%H:%MZ)"
       row="- terminal \`$handle\`（管理 checkout \`$checkout\`），session \`$session_id\`；$at 接手（[$cid]($comment_url)）。"
-      gh api "repos/$GH_REPO/issues/1" >"$work/issue.json" || fail row "讀不了 #1 本文"
+      gh api "repos/$GH_REPO/issues/$wf_governance_issue" >"$work/issue.json" || fail row "讀不了 #1 本文"
       cj coordinator-row "$row" <"$work/issue.json" >"$work/body.json" 2>"$work/row.err" \
         || fail row "$(tr -d '\r' <"$work/row.err" | head -n 1)；#1 本文未修改"
-      gh api "repos/$GH_REPO/issues/1" --method PATCH --input "$work/body.json" >/dev/null \
+      gh api "repos/$GH_REPO/issues/$wf_governance_issue" --method PATCH --input "$work/body.json" >/dev/null \
         || fail row "改 #1 本文失敗（可能已改，續跑前先到 GitHub 確認）"
-      gh api "repos/$GH_REPO/issues/1" >"$work/readback.json" || fail row "讀回 #1 本文失敗"
+      gh api "repos/$GH_REPO/issues/$wf_governance_issue" >"$work/readback.json" || fail row "讀回 #1 本文失敗"
       cj same-body "$work/body.json" <"$work/readback.json" || fail row "#1 本文讀回與送出的不同"
       echo "#1 本文現任統籌：$row"
       ;;

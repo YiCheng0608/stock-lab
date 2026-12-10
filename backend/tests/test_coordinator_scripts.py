@@ -42,6 +42,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 OPS = ROOT / "tools" / "ops"
 SCRIPTS = (
+    # #1433: the workflow settings and their bash and Python loaders
+    "workflow.json",
+    "workflow_config.sh",
+    "workflow_config.py",
     "coordinator_lib.sh",
     "coordinator_json.py",
     "dispatch.sh",

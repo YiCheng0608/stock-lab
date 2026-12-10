@@ -60,6 +60,8 @@ import re
 import sys
 from pathlib import Path
 
+import workflow_config  # beside this file: tools/ops is sys.path[0] when it runs
+
 UNIT = {"in": 1.0, "cr": 0.1, "cw": 2.0, "out": 5.0}
 # A patrol wake: the text monitor.sh and wake_listener.py send (有 N 個事件，請處理佇列…).
 WAKE = "個事件，請處理佇列"
@@ -409,8 +411,11 @@ RUNS = (
 TAKE_OVER = re.compile(RUNS.format(r"take_over\.sh"))
 PATROL = re.compile(RUNS.format(r"patrol\.sh"))
 TAKE_OVER_OK = re.compile(r'\{"ok":\s*true\b')
+# The governance Issue (#1 by default, workflow.json governance_issue).
+_GOV = workflow_config.require()["governance_issue"]
 ISSUE_1 = re.compile(
-    r"gh issue view\s+(?:-R\s+\S+\s+)?#?1\b(?!\d)|issue\(number:\s*1\)|/issues/1(?:/|\b)(?!\d)"
+    rf"gh issue view\s+(?:-R\s+\S+\s+)?#?{_GOV}\b(?!\d)|issue\(number:\s*{_GOV}\)"
+    rf"|/issues/{_GOV}(?:/|\b)(?!\d)"
 )
 GITHUB = re.compile(r"\bgh\s+(?:issue|pr|api|search)\b")
 SHOW = re.compile(r"^(?:cat|head|tail|sed|nl|less)\b")

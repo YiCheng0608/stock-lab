@@ -194,6 +194,25 @@ docker run --rm --network none -v "${P}_stock-data":/data "$IMG" sh -c 'for f in
 - 這三步在 2026-12-10 用 1 MB 的 WAL DB 在暫存 volume 實跑過：解壓後 sha256 相同、`quick_check` 是 `ok`、換檔後 `integrity_check` 是 `ok`（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)）。第 3 步另實跑兩種情況：只留 `stock.db-wal` 時印 `leftover: /data/stock.db-wal`、exit 1、沒換檔；沒有殘留時換檔（[PR #1441](https://github.com/YiCheng0608/stock-lab/pull/1441) review）。不能用 `ls 三個檔 && … || mv`：三個檔有一個不存在 `ls` 就非 0，殘留的 `-wal` 會被略過。還沒在正式 DB 上做過。
 - 改成壓縮以前做的備份（目錄裡是未壓縮的 `stock.db`、沒有 `.zst`）：第 1 步把 `zstd -d -c -q "$B/stock.db.zst"` 換成 `cat "$B/stock.db"`，印出的 sha256 改和主機上 `shasum -a 256 "$B/stock.db"` 比。
 
+### 回退到 raw 壓縮存放以前的版本（#1439）
+
+含 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 的版本把新抓的 raw 存成 `<sha256>.json.gz`，舊檔之後也由 [`raw_compress.py`](../tools/ops/raw_compress.py) 轉成 `.json.gz`；`raw_payloads.payload_path` 仍記 `<sha256>.json`。之前的版本只讀未壓縮的 `<sha256>.json`，部署回去後所有 `.json.gz` 都當成檔案不存在：
+
+- **daily**：標的狀態同步判斷久未交易時讀最近 60 個交易日的行情表 raw，讀不到的計入 `unreadable_quote_tables`，那個交易所的停牌判定變成 `unverifiable`、不改狀態。同一個 run 重抓同內容時，引用的舊檔被當成不存在而以未壓縮檔寫回，不影響當天結果。回退後新抓的 raw 照舊版存成未壓縮檔，讀得到。
+- **api**：`/api/coverage` 以 raw 核對 TAIEX 交易日時，讀不到的 raw 被略過，那些日子算未核實。
+- **工具**：`tools/audit/raw_files.py` 把它們列成 `missing`（exit 1），`audit.py` 用到 raw 的項目記無法判定；`tools/ops/data_check.py`（經 `instruments repair` 的讀法）讀不到存檔。
+- **重讀、回補與修復**（讀已存 raw、0 請求的命令，例如 `instruments repair`、`industry repair`、`chips revise`、`margin-lists`、`no-trade-days`、`trade-count reread`、`events reread`、`decisions backfill`、`valuation backfill --reapply`、`fund-holdings reread`，以及 `tools/research/industry_members.py`、`news_full_name_aliases.py`；讀 raw 的完整清單見 [#1434 AC-2 回報](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573009184)）：讀到 `.json.gz` 的那一份以檔案不存在失敗，或計入讀不到。
+
+**處理**：能不退就不退到這個版本以前；非退不可時，先在該 volume 把 `.json.gz` 解回未壓縮檔，再部署舊 tag。`gunzip` 解出的是同名去掉 `.gz` 的 `<sha256>.json`，內容就是 SHA-256 對得上的原檔，解完刪 `.gz`；volume 要有解壓後大小的可用空間（正式 raw 約 3.6 GB、研究約 18 GB，2026-12-10）。在維護模式或停 scheduler 時做：
+
+```bash
+# 換值：P 同「含 migration 的版本」；IMG＝任一個 backend image（裡面有 gzip）
+docker run --rm --network none -v "${P}_stock-data":/data "$IMG" \
+  sh -c 'find /data/raw -name "*.json.gz" -exec gunzip {} +'
+```
+
+2026-12-10 在任務 volume 上，以正式 volume 的 7 個 raw 轉成 `.json.gz` 後實跑這一行：沒有留下 `.gz`，7 個 `<sha256>.json` 的 SHA-256 都等於檔名（#1439）。還沒在正式 volume 上做過。
+
 ## V1 發佈隔離（歷史）
 
 **已結束，只留作紀錄**：G7 窗口於 2026-11-02 結束（使用者確認 G7 通過，[ROADMAP 的 V1 已完成](ROADMAP.md#v1-已完成)），窗口結束三項記在 [#260](https://github.com/YiCheng0608/stock-lab/issues/260)；現行發佈一律照上面的[流程](#流程)，不再開進 `release/v1` 的 PR。`release/v1` branch、它的 ruleset 與 CI 對 `release/**` 的觸發仍在（[GUARDRAILS](GUARDRAILS.md)），`page_checks.py --g7` 也還在，只供重跑當時的 G7 證據。

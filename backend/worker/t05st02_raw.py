@@ -42,7 +42,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import IngestionRun, Instrument, MarketBar, RawPayload
-from app.raw_paths import legacy_relative, payload_file, raw_dir
+from app.raw_paths import legacy_relative, payload_file, raw_dir, raw_file_exists
 from worker.mops_events import MOPS_EVENT_LIST_ENDPOINT, RAW_SOURCE
 from worker.sources import OfficialDataError, parse_roc_date
 from worker.valuation_backfill import read_raw
@@ -328,7 +328,7 @@ def file_present(raw: RawPayload, fallback: Path | None) -> bool:
     if not raw.payload_path:
         return False
     primary = payload_file(raw.payload_path)
-    if primary.is_file():
+    if raw_file_exists(primary):
         return True
     if fallback is None:
         return False
@@ -338,7 +338,7 @@ def file_present(raw: RawPayload, fallback: Path | None) -> bool:
             relative = PurePosixPath(primary.relative_to(raw_dir()).as_posix())
         except ValueError:
             return False
-    return fallback.joinpath(*relative.parts).is_file()
+    return raw_file_exists(fallback.joinpath(*relative.parts))
 
 
 def read_day(
@@ -364,7 +364,7 @@ def read_day(
         if not file_present(raw, fallback):
             absent.append(raw.id)
             continue
-        from_volume = payload_file(raw.payload_path).is_file()
+        from_volume = raw_file_exists(payload_file(raw.payload_path))
         payload = read_raw(raw, fallback)
         read["volume" if from_volume else "fallback"] += 1
         for row in parse_list(payload, day):

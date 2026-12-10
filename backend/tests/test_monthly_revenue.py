@@ -28,6 +28,7 @@ from app.db import enable_sqlite_foreign_keys
 from app.main import app
 from app.migrations import upgrade_database
 from app.models import IngestionRun, Instrument, MonthlyRevenue, RawPayload
+from app.raw_paths import read_raw_bytes
 from test_daily_schedule import CodedFetcher, OutageFetcher, combined
 from worker import monthly_revenue as mr
 from worker import pipeline, sources, trading_calendar
@@ -1187,7 +1188,7 @@ class BytesFetcher(PageFetcher):
 
 def stored_payload(db, url) -> dict:
     raw = db.scalars(select(RawPayload).where(RawPayload.endpoint == url)).one()
-    return json.loads(Path(raw.payload_path).read_text("utf-8"))
+    return json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
 
 
 def test_an_undecodable_character_is_one_replacement_not_a_garbled_neighbour():

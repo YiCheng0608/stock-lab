@@ -25,6 +25,12 @@ import httpx
 
 from app.clock import utcnow
 from app.config import OFFICIAL_MAX_BACKFILL_DAYS, RAW_DIR
+from app.raw_paths import (
+    compress,
+    compressed_file,
+    decompress,
+    is_compressible,
+)
 from app.domain import ETF_CATEGORIES
 from app.trading_calendar import classify
 
@@ -962,6 +968,10 @@ def persist_raw_payload(
 ) -> Path:
     """Store PAYLOAD as ``<RAW_DIR>/<source>/<Y/m/d>/<sha256>.json`` and its ``.meta.json``.
 
+    The returned path, which ``raw_payloads.payload_path`` records, names
+    ``<sha256>.json``; the file is kept gzip-compressed as ``<sha256>.json.gz``
+    (#1439, ``write_raw_file``) and read through ``app.raw_paths.read_raw_bytes``.
+
     Both files are on disk before this returns (Issue #772): the caller records the
     path in ``raw_payloads`` right after, so a capture the database cites must not be
     lost when the host stops.  A file already there is kept when it is whole (the
@@ -1007,7 +1017,10 @@ RAW_FILE_MODE = 0o666 & ~_umask()
 def ensure_raw_file(target: Path, data: bytes, metadata: dict[str, Any]) -> str | None:
     """Make TARGET hold DATA and its ``.meta.json`` hold METADATA, durably.
 
-    A whole file (same size and sha256; metadata naming the same sha256) is left as
+    TARGET is the path ``raw_payloads.payload_path`` records; a ``<sha256>.json`` is
+    written as ``<sha256>.json.gz`` (``write_raw_file``), and a whole plain
+    ``<sha256>.json`` already there is kept as it is.  The metadata is
+    ``<sha256>.meta.json`` next to it, never compressed.  A whole file (same size and sha256; metadata naming the same sha256) is left as
     it is.  Returns the payload file's state before: None when it was whole, else
     ``RAW_MISSING``, ``RAW_EMPTY`` or ``RAW_DAMAGED``.  Raises when DATA's sha256 is
     not TARGET's name or a write fails.  ``pipeline._upsert_raw_payload`` also calls
@@ -1019,7 +1032,7 @@ def ensure_raw_file(target: Path, data: bytes, metadata: dict[str, Any]) -> str 
     state = raw_file_state(target, digest, len(data))
     if state is not None:
         write_raw_file(target, data)
-    meta = target.with_suffix(".meta.json")
+    meta = target.parent / f"{digest}.meta.json"
     if not _raw_metadata_is_whole(meta, digest):
         _write_durably(
             meta,
@@ -1060,34 +1073,66 @@ def _write_durably(target: Path, data: bytes) -> None:
 
 
 # A raw file is ``<sha256><suffix>``: JSON captures, and the MOPS XBRL archives kept as
-# the zip itself (worker.quarterly_xbrl, #781 decision 6894583382).
+# the zip itself (worker.quarterly_xbrl, #781 decision 6894583382).  The sha256 is that
+# of the uncompressed bytes; a JSON capture is stored as ``<sha256>.json.gz`` (#1439).
 RAW_FILE_SUFFIXES = (".json", ".zip")
 
 
 def write_raw_file(target: Path, data: bytes) -> None:
-    """Write a raw capture whose file name is its sha256; refuse any other content."""
+    """Write a raw capture whose file name is its sha256; refuse any other content.
+
+    A ``<sha256>.json`` is written gzip-compressed as ``<sha256>.json.gz`` (#1439);
+    a plain ``<sha256>.json`` left there (empty or damaged, or the content again) is
+    removed after, as readers take the plain file first.  A ``.zip`` is written as
+    it is.
+    """
 
     digest = hashlib.sha256(data).hexdigest()
     if target.name not in {f"{digest}{suffix}" for suffix in RAW_FILE_SUFFIXES}:
         raise OfficialDataError(
             f"raw payload sha256 {digest} does not match its file name: {target}"
         )
-    _write_durably(target, data)
+    if not is_compressible(target):
+        _write_durably(target, data)
+        return
+    _write_durably(compressed_file(target), compress(data))
+    try:
+        target.unlink()
+    except FileNotFoundError:
+        return
+    _fsync_directory(target.parent)
 
 
 def raw_file_state(target: Path, digest: str, size: int | None = None) -> str | None:
-    """None when TARGET is whole (SIZE bytes when given, sha256 DIGEST), else why not."""
+    """None when TARGET is whole (SIZE bytes when given, sha256 DIGEST), else why not.
 
+    TARGET is the path ``payload_path`` records: the plain file when it is there
+    (that is what a reader takes), else its ``.gz`` (#1439), whose decompressed
+    bytes are checked; a ``.gz`` that does not decompress is ``RAW_DAMAGED``.
+    """
+
+    stored = target
     try:
         stored_size = target.stat().st_size
     except FileNotFoundError:
-        return RAW_MISSING
+        if not is_compressible(target):
+            return RAW_MISSING
+        stored = compressed_file(target)
+        try:
+            stored_size = stored.stat().st_size
+        except FileNotFoundError:
+            return RAW_MISSING
     if stored_size == 0:
         return RAW_EMPTY
-    if (
-        size in (None, stored_size)
-        and hashlib.sha256(target.read_bytes()).hexdigest() == digest
-    ):
+    if stored is target and size not in (None, stored_size):
+        return RAW_DAMAGED
+    content = stored.read_bytes()
+    if stored is not target:
+        try:
+            content = decompress(content, stored)
+        except OSError:
+            return RAW_DAMAGED
+    if size in (None, len(content)) and hashlib.sha256(content).hexdigest() == digest:
         return None
     return RAW_DAMAGED
 

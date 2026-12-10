@@ -68,10 +68,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import workflow_config  # noqa: E402
 from event_queue import Queue, _heartbeat  # noqa: E402
 
+WORKFLOW = workflow_config.require()
 HOST = "127.0.0.1"
-PORT = 47338
+# workflow.json wake_listener_port; --port wins (wake_listener_start.sh passes
+# $WAKE_LISTENER_PORT that way).
+PORT = WORKFLOW["wake_listener_port"]
 TOKEN_KEY = "STOCK_WAKE_TOKEN"
 MIN_TOKEN = 32
 MAX_BODY = 1024
@@ -102,7 +106,8 @@ COMMAND_CHARS = 200
 # past this, 429, counted in the next 401's line.
 REFUSED_PER_MINUTE = 10
 # GET /health: nothing but who answers (wake_listener_start.sh looks for it).
-HEALTH = json.dumps({"result": "ok", "service": "stock-lab-wake"}).encode()
+SERVICE = WORKFLOW["wake_service"]
+HEALTH = json.dumps({"result": "ok", "service": SERVICE}).encode()
 
 
 def read_token(path: Path) -> str:
@@ -331,7 +336,7 @@ def handler(token: str, waker: Waker):
     expected = f"Bearer {token}".encode()
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "stock-lab-wake"
+        server_version = SERVICE
 
         def _send(self, status: int, body: bytes) -> None:
             self.send_response(status)
@@ -407,9 +412,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=Path(
-            os.environ.get("STOCK_DATA_DIR") or Path.home() / "stock-lab-data"
-        ),
+        default=workflow_config.data_dir(),
         help="統籌的資料目錄；佇列與心跳在它的 logs/",
     )
     parser.add_argument("--port", type=int, default=PORT)

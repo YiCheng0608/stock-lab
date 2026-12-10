@@ -27,6 +27,7 @@ from app.models import (
     NewsLlmResult,
     RawPayload,
 )
+from app.raw_paths import read_raw_bytes
 from worker import news_llm
 from worker.news_llm import (
     BATCH_SIZE,
@@ -219,7 +220,7 @@ def test_batches_are_split_and_results_saved(db, fake):
         select(RawPayload).where(RawPayload.ingestion_run_id == run.id)
     ).all()
     assert len(raws) == 2 and {raw.source for raw in raws} == {"news_llm"}
-    raw_body = json.loads(Path(raws[0].payload_path).read_text(encoding="utf-8"))
+    raw_body = json.loads(read_raw_bytes(raws[0].payload_path).decode("utf-8"))
     assert "<news>" in raw_body["prompt"] and "摘要" in raw_body["stdout"]
     assert row.raw_payload_id in {raw.id for raw in raws}
 

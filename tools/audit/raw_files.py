@@ -8,7 +8,10 @@ many rows of which table cite it: every column whose foreign key is
 editing this file.  References kept inside JSON metadata are not counted.
 
 Only reads: the database through ``mode=ro`` + ``query_only`` (audit_lib.connect),
-the files with ``open(path, "rb")``; only the columns it needs are selected.  Use a
+the files with ``open(path, "rb")``; only the columns it needs are selected.  A
+capture kept as ``<sha256>.json.gz`` (#1439; ``payload_path`` still names
+``<sha256>.json``) is decompressed as it is read and its uncompressed bytes are hashed;
+a ``.gz`` that does not decompress is ``unreadable``, and ``file`` names the file read.  Use a
 copy of the production database (tools/ops/copy_db.py); the raw directory may be
 the data volume mounted read-only.  Where a file is follows ``app.raw_paths``:
 ``--raw-dir`` is where an old Windows path is looked for, as in audit.py.
@@ -31,8 +34,10 @@ damaged, 1 otherwise.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
+import zlib
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -47,7 +52,7 @@ sys.path.insert(0, str(HERE.parents[1] / "tools" / "research"))
 from audit_lib import RawFiles, connect, tables  # noqa: E402
 from backtest_research import daily_window_problem  # noqa: E402
 
-from app.raw_paths import legacy_relative  # noqa: E402
+from app.raw_paths import legacy_relative, stored_file  # noqa: E402
 from app.raw_paths import raw_dir as stored_raw_dir  # noqa: E402
 
 MISSING, EMPTY, SHA_MISMATCH, UNREADABLE = (
@@ -62,17 +67,29 @@ ID_BATCH = 500
 
 
 def file_state(path: Path, sha256: str | None, quick: bool) -> str | None:
-    """MISSING, EMPTY, SHA_MISMATCH or UNREADABLE for a damaged file; None when whole."""
+    """MISSING, EMPTY, SHA_MISMATCH or UNREADABLE for a damaged file; None when whole.
 
+    PATH is the path ``payload_path`` names; the file read is PATH, else its
+    ``.gz`` (``app.raw_paths.stored_file``), decompressed.
+    """
+
+    found = stored_file(path) or path
     try:
-        handle = open(path, "rb")
+        handle = open(found, "rb")
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         return MISSING
     except OSError:
         return UNREADABLE
     with handle:
         try:
-            chunk = handle.read(CHUNK)
+            if found != path:
+                if not handle.read(1):
+                    return EMPTY
+                handle.seek(0)
+                reader = gzip.GzipFile(fileobj=handle, mode="rb")
+            else:
+                reader = handle
+            chunk = reader.read(CHUNK)
             if not chunk:
                 return EMPTY
             if quick or not sha256:
@@ -80,8 +97,8 @@ def file_state(path: Path, sha256: str | None, quick: bool) -> str | None:
             digest = hashlib.sha256()
             while chunk:
                 digest.update(chunk)
-                chunk = handle.read(CHUNK)
-        except OSError:
+                chunk = reader.read(CHUNK)
+        except (OSError, EOFError, zlib.error):
             return UNREADABLE
     return None if digest.hexdigest() == sha256 else SHA_MISMATCH
 
@@ -162,7 +179,7 @@ def scan(
                 "raw_id": int(raw_id),
                 "state": state,
                 "payload_path": payload_path,
-                "file": None if path is None else str(path),
+                "file": None if path is None else str(stored_file(path) or path),
                 "endpoint": endpoint,
                 "collected_at": collected_at,
                 "sha256": sha256,

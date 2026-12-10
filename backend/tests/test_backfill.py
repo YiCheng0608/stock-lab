@@ -19,6 +19,7 @@ import worker.pipeline as pipeline
 import worker.sources as sources
 from app.db import enable_sqlite_foreign_keys
 from app.main import app
+from app.raw_paths import compressed_file, read_raw_bytes
 from app.migrations import upgrade_database
 from app.models import (
     ChipSnapshot,
@@ -713,8 +714,8 @@ def test_a_forced_refetch_restores_the_empty_file_an_existing_row_cites(
     for raw_id, path, sha in rows:
         stored = Path(path)
         assert "2026/11/14" in stored.as_posix()
-        old_files[raw_id] = (stored, stored.read_bytes(), sha)
-        stored.write_bytes(b"")
+        old_files[raw_id] = (stored, read_raw_bytes(stored), sha)
+        compressed_file(stored).write_bytes(b"")  # kept as .json.gz (#1439)
         stored.with_suffix(".meta.json").write_bytes(b"")
 
     monkeypatch.setattr(sources, "utcnow", lambda: datetime(2026, 11, 15, 10, 0))
@@ -723,8 +724,8 @@ def test_a_forced_refetch_restores_the_empty_file_an_existing_row_cites(
     assert again["status"] == "success"
     warned = capsys.readouterr().err
     for raw_id, (stored, content, sha) in old_files.items():
-        assert stored.read_bytes() == content
-        assert hashlib.sha256(stored.read_bytes()).hexdigest() == sha
+        assert read_raw_bytes(stored) == content
+        assert hashlib.sha256(read_raw_bytes(stored)).hexdigest() == sha
         meta = json.loads(stored.with_suffix(".meta.json").read_text("utf-8"))
         assert meta["sha256"] == sha
         assert f"raw payload {raw_id} file {stored} was empty" in warned

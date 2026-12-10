@@ -675,6 +675,24 @@ MSYS_NO_PATHCONV=1 docker run -d --name research-trade-count --network none \
 
 輸出一個 JSON：`written`（寫入的根數）、`by_year`（年 × 來源的寫入根數）、`not_written`（沒寫的原因與根數：`raw_file_missing`、`raw_sha256_mismatch`、`raw_rejected`、`no_row_in_raw`、`blank_in_raw`、`volume_mismatch` 等）與前 20 筆 `samples`、`captures_read`（從研究 volume、從 `/prod` 讀的 raw 份數）、`seconds`。有任何一根沒寫就是 `partial`（exit 2），`failed` 是 exit 1。進度每個月一行 JSON 寫在 stderr（`month`、`written`、累計的 `not_written`、`seconds`），例如 `tail -n 3 /data/logs/trade-count.err`。
 
+### 壓縮舊 raw（#1439）
+
+新抓的 raw 直接存成 `<sha256>.json.gz`（[DATA_SOURCES](../DATA_SOURCES.md#官方來源)）；之前存的未壓縮 `<sha256>.json` 由 [`tools/ops/raw_compress.py`](../../tools/ops/raw_compress.py) 就地轉換（選項與輸出見 [CLI](CLI.md#測試與驗證)）。`raw_payloads` 不改，各 reread／backfill 與 `tools/audit/raw_files.py` 兩種檔都讀。
+
+- **前提**：研究 volume 用的 image 要含 #1439 的讀取端（任何讀研究 raw 的容器都是），否則轉過的檔讀不到（[版本回退](../RELEASE.md#版本回退)）。
+- **單一寫入者**：轉換會刪改研究 volume 的 raw 檔。開跑前看 `docker ps`，沒有 `research-*` 容器在跑；跑的期間不開新的研究批次。兩個轉換不會同時跑：工具持有 `raw/.raw-compress.lock`，第二個會拒絕（exit 2）。
+- **時段**：工具自己在 daily 時段（[流程設定](WORKFLOW_CONFIG.md)的 `daily_window`，台北 21:30～23:30）與偶數整點前後 10 分鐘拒絕開跑，跑到時段在下一檔之前停；停了重跑即續跑。
+- **驗收**：轉換前後各跑一次 `tools/audit/raw_files.py --db /data/stock.db --fallback-raw-dir /prod/raw`（[LOCAL](LOCAL.md#讀-raw-的工具)），`damaged` 與各 `by_state` 數相同；`df` 記 VM 可用空間的變化；抽一個 reread 工具（例如 `events reread --dry-run` 或 `trade-count reread`）確認讀得到轉過的檔。
+
+```bash
+# 換值：IMG＝含 #1439 的 backend image。先 --dry-run 看會轉幾檔、省多少
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$IMG" \
+  python -B tools/ops/raw_compress.py --raw-dir /data/raw --dry-run --limit 1000
+MSYS_NO_PATHCONV=1 docker run -d --name research-raw-compress --network none \
+  -v stock-lab-research:/data "$IMG" \
+  sh -c 'python -B tools/ops/raw_compress.py --raw-dir /data/raw > /data/logs/raw-compress.json 2> /data/logs/raw-compress.err'
+```
+
 ### 研究工具的分段
 
 研究工具預設的分段是探索段 2024-09-30～2025-12-31、驗證段 2026-01-01 起（`evidence_lib.SEGMENTS`）。要在研究 DB 上用回補的範圍，兩段都要以 `--segment` 給（`<exploration|validation>:<第一天>:[最後一天]`，探索段要在驗證段開始前結束）：
@@ -1999,7 +2017,7 @@ docker run -d --name research-1134-tpex50 "${R[@]}" "$IMG" \
 3. `.doc`（`olefile`＋自己解 piece table）、`.docx`（標準函式庫 `zipfile` 讀 `word/document.xml`）或 PDF（`pypdf` layout 模式）抽文字，只寫臺灣50、中型100 兩段。各種版面的判讀規則（含 #1177 補的 2003～2007 定審、PDF 頁碼與分欄、臨時公告的表格）見 [DATA_SOURCES](../DATA_SOURCES.md#臺灣50臺灣中型100-成分股調整)。
 
 - **manifest**：每年清單一列、每份公告一列 `ingestion_runs`（`run_type=valuation_backfill_day`、`request_key=valuation_backfill:tip-notices:list:<年>`／`valuation_backfill:tip-notices:<id>`）；公告的 `metadata_json` 記 raw id、標題、類別、`kind`、格式、公告日、生效日與計數，失敗時記 `error`。`success` 的公告重跑不再請求（`done_before`）；請求失敗的重跑會再請求（回 200 但不是 `.doc`、`.docx`、PDF 的也是，例如錯誤頁：不存 raw）；檔案拿到了、讀不懂而失敗的，重跑改讀已存的 raw、不送請求（`reapplied`），留給人工判讀或修 parser。`--reapply` 完全不送請求，清單與公告都讀已存的 raw 重寫，沒有差異時 `changed 0`；沒有 raw 的計 `not_answered`。
-- **raw**：`raw/tip/<抓取日>/<sha256>.json`，內容是 JSON 包著回應原文的 base64（`url`、`bytes`、`sha256`、`base64`），讀回時比對 SHA-256。
+- **raw**：`raw/tip/<抓取日>/<sha256>.json`（檔案存成 `.json.gz`，#1439），內容是 JSON 包著回應原文的 base64（`url`、`bytes`、`sha256`、`base64`），讀回時比對 SHA-256。
 - **寫入**：一份公告一個 commit，整份寫入或整份不寫；同一份公告重讀時以 `source_doc_id` 對齊，多的刪、少的補、變的改。`instrument_id` 是公告日（休市時取之前 14 天內最後一個交易日）有這個代號上市日線的標的，沒有就留空、計 `unmatched`（列數；代號列在 `unmatched_codes`），不建標的。
 - **請求規則**：同一 host 間隔至少 3.5 秒（`taiwanindex.com.tw` 與 `backend.taiwanindex.com.tw` 各算；兩者也在 `sources.OFFICIAL_HOST_MIN_INTERVAL_SECONDS`，`fetch_json` 對 429／5xx／傳輸錯誤的內部重試一樣隔 3.5 秒）；台北 21:15～23:30 與偶數整點前後 10 分鐘（news）不送，程序等到窗口結束再送；同一 host 連續 5 個請求失敗就停（`aborted`、`partial`）。只在有 `research-db.json` 的 DB 跑，否則 `refused`、exit 2；持有維護模式。
 - **輸出**：`requests` 是送出請求的次數，`fetch_json` 內部的重試（每次最多再 2 次）另計、不在數字裡。`feeds.tip-notices` 記清單（`list_*`）、`listed`、`picked`（`periodic`、`ad_hoc`）、`requested`、`reapplied`、`success`、`without_rows`（臨時公告沒提到這兩個指數）、`failed` 與 `failed_notices`（id、網站日期、`kind`、原因）、列數與 `unmatched`、`formats`（`doc`／`docx`／`pdf` 份數）、`waited_seconds`。

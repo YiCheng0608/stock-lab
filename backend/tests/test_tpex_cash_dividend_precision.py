@@ -7,7 +7,6 @@ import socket
 from dataclasses import replace
 from datetime import date, timedelta
 from fractions import Fraction
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -20,6 +19,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -118,8 +118,8 @@ def test_full_saved_body_cutoff_precision_rational_factor_and_raw(reverse):
             float((price - cash) / price), rel=0, abs=1e-12
         )
     raw = payloads[0]
-    assert json.loads(raw.payload_path.read_text(encoding="utf-8")) == rows
-    assert hashlib.sha256(raw.payload_path.read_bytes()).hexdigest() == raw.sha256
+    assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == rows
+    assert hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
     assert all(r.payload_sha256 == raw.sha256 for r in records)
 
 
@@ -253,7 +253,7 @@ def test_actual_parser_collect_reuse_force_same_identity_and_two_consumers(
         action_id, raw_id = action.id, action.raw_payload_id
         assert action.cash_dividend == 0.266182
         raw = db.get(RawPayload, raw_id)
-        original_raw = Path(raw.payload_path).read_bytes()
+        original_raw = read_raw_bytes(raw.payload_path)
         assert json.loads(original_raw) == SAVED
         assert hashlib.sha256(original_raw).hexdigest() == raw.sha256
     calls = len(fetcher.calls)
@@ -270,7 +270,7 @@ def test_actual_parser_collect_reuse_force_same_identity_and_two_consumers(
         assert updated.cash_dividend == 0.26618165 and updated.details_json == SAVED[0]
         assert updated.action_type == "ex_dividend" and updated.action_date == DAY
         raw = db.get(RawPayload, raw_id)
-        assert Path(raw.payload_path).read_bytes() == original_raw
+        assert read_raw_bytes(raw.payload_path) == original_raw
         assert hashlib.sha256(original_raw).hexdigest() == raw.sha256
         assert db.get(SignalEvaluation, old_eval).adjusted_ohlc_json[
             "factor_signal_to_raw"

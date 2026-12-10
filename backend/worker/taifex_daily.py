@@ -81,7 +81,7 @@ from app.models import (
     StockFuturesDaily,
     TaifexContract,
 )
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_file
 from worker import pipeline, sources, t05st02_raw
 from worker.fund_holdings import INSTRUMENT_TYPES, SLACK_DAYS, Matcher
 from worker.quarterly_xbrl import research_refusal
@@ -840,7 +840,7 @@ def store_zip(
 def _file(raw: RawPayload) -> bytes:
     path = payload_file(raw.payload_path)
     try:
-        data = path.read_bytes()
+        data = read_raw_file(path)
     except OSError as exc:
         raise OfficialDataError(f"raw payload {raw.id} does not read: {exc}") from exc
     if hashlib.sha256(data).hexdigest() != raw.sha256:
