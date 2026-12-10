@@ -243,6 +243,138 @@ def test_a_source_with_a_bad_event_is_dropped_alone(mon: Harness) -> None:
     assert "回傳的事件格式不對" in _log(mon, "source_failed")[0]
 
 
+SOURCE = """
+import datetime
+import sys
+
+STATUS = (("x", "某來源"),)
+
+
+def events(logs, origin, now):
+    return [{EVENT}]
+
+
+def status(logs):
+    return {STATUS_VALUE}
+"""
+GOOD_EVENT = (
+    '{"id": "x:1", "kind": "x", "ref": "x", "summary": "s", "url": "", '
+    '"at": None, "tier": "batch"}'
+)
+
+
+@pytest.mark.parametrize(
+    ("event", "status", "reason"),
+    [
+        (
+            GOOD_EVENT.replace('"at": None', '"at": datetime.datetime(2026, 10, 25)'),
+            '{"x": "fine"}',
+            "事件的 at 要是字串或 null",
+        ),
+        (GOOD_EVENT.replace('"url": ""', '"url": 3'), '{"x": "fine"}', "url"),
+        (
+            GOOD_EVENT.replace('"tier": "batch"', '"tier": "batch", "seq": 0'),
+            '{"x": "fine"}',
+            "不認得的鍵 seq",
+        ),
+        (
+            GOOD_EVENT.replace('"summary": "s"', '"summary": "s", "detected_at": "x"'),
+            '{"x": "fine"}',
+            "不認得的鍵 detected_at",
+        ),
+        (GOOD_EVENT, '{("x", 1): "fine"}', "status() 要回傳鍵與值都是字串的物件"),
+        (GOOD_EVENT, '{"x": 1}', "status() 要回傳鍵與值都是字串的物件"),
+        (GOOD_EVENT, "sys.exit(3)", "SystemExit: 3"),
+        ("sys.exit(4)", '{"x": "fine"}', "SystemExit: 4"),
+    ],
+    ids=[
+        "at-datetime",
+        "url-number",
+        "own-seq",
+        "own-detected-at",
+        "status-tuple-key",
+        "status-number",
+        "status-exits",
+        "events-exits",
+    ],
+)
+def test_a_source_that_breaks_the_contract_costs_only_itself(
+    mon: Harness, event: str, status: str, reason: str
+) -> None:
+    """#1460 review (必修 1): an event that cannot be stored as JSON or names the core's
+    fields, status lines that are not text, sys.exit() in events() or status(): that
+    source gives nothing this poll; the poll's other events, the heartbeat and the wake
+    go on, monitor.log has the reason and patrol prints it."""
+    text = SOURCE.replace("{EVENT}", event).replace("{STATUS_VALUE}", status)
+    if "sys.exit" in event:
+        text = text.replace(f"return [{event}]", event)
+    if "sys.exit" in status:
+        text = text.replace(f"return {status}", status)
+    _module(mon, "bad_source", text)
+    _sources(mon, ["bad_source", "stock_lab_events"])
+    _poll(mon)
+    assert _kinds(mon) == GENERIC | {"job_end"}
+    assert [e["seq"] for e in _records(mon, "event")] == list(
+        range(1, len(_records(mon, "event")) + 1)
+    )
+    assert _beat(mon)["written_at"] == "2026-10-25T12:00:00Z"
+    assert [r for r in _records(mon, "wake") if r["ok"]]
+    (line,) = _log(mon, "source_failed")
+    assert " bad_source " in line and reason in line, line
+    out = _patrol(mon)
+    assert "事件來源 bad_source 讀不到：" in out and "某來源" not in out
+    assert "排程 daily（monitor 2026-10-25T12:00:00Z）" in out
+
+
+def test_a_source_that_exits_at_import(mon: Harness) -> None:
+    """sys.exit() while the module is imported: in the monitor's poll and in patrol."""
+    _module(mon, "exit_source", "import sys\n\nsys.exit(3)\n")
+    _sources(mon, ["exit_source", "stock_lab_events"])
+    _poll(mon)
+    assert _kinds(mon) == GENERIC | {"job_end"}
+    assert _beat(mon)["written_at"] == "2026-10-25T12:00:00Z"
+    (line,) = _log(mon, "source_failed")
+    assert "exit_source SystemExit: 3" in line
+    assert "事件來源 exit_source 讀不到：SystemExit: 3" in _patrol(mon)
+
+
+def test_only_status_raises(mon: Harness) -> None:
+    """events() works, status() raises: the source gives neither this poll."""
+    text = RAISES.replace('raise OSError("disk gone")', "return [" + GOOD_EVENT + "]")
+    text = text.replace('return {"x": "fine"}', 'raise KeyError("tail")')
+    _module(mon, "half_source", text)
+    _sources(mon, ["stock_lab_events", "half_source"])
+    _poll(mon)
+    assert _kinds(mon) == GENERIC | {"job_end"}
+    (line,) = _log(mon, "source_failed")
+    assert "half_source KeyError: 'tail'" in line
+    assert "事件來源 half_source 讀不到：KeyError: 'tail'" in _patrol(mon)
+
+
+def test_a_new_reason_is_logged_again(mon: Harness) -> None:
+    """Once per reason: the same reason is not logged twice, another one is."""
+    _module(mon, "flaky_source", RAISES)
+    _sources(mon, ["flaky_source"])
+    _poll(mon)
+    _poll(mon, NOW + 60)
+    _module(mon, "flaky_source", RAISES.replace("disk gone", "disk is back again"))
+    _poll(mon, NOW + 120)
+    _poll(mon, NOW + 180)
+    lines = _log(mon, "source_failed")
+    assert len(lines) == 2
+    assert (
+        "OSError: disk gone" in lines[0] and "OSError: disk is back again" in lines[1]
+    )
+
+
+def test_a_name_that_is_not_a_module_here(mon: Harness) -> None:
+    """A name with no tools/ops/<name>.py is never the standard library's module."""
+    _sources(mon, ["json"])
+    _poll(mon)
+    (line,) = _log(mon, "source_failed")
+    assert "json ModuleNotFoundError" in line and "json.py 不存在" in line
+
+
 def test_the_gh_refused_day_is_one_event(mon: Harness) -> None:
     """The monitor's own refused call (core) and the watchdog's (stock-lab's source) on
     the same Taipei day: one gh_auth event, the monitor's, as before #1460."""

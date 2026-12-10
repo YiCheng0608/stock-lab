@@ -803,10 +803,16 @@ def wake_due(
 # and lines alone: the poll goes on, monitor.sh logs source_failed once per reason
 # (monitor-state.json source_errors) and patrol.sh prints 事件來源 <name> 讀不到：<reason>.
 SOURCE_PARTS = ("STATUS", "events", "status")
+# The keys make_event gives an event; a source's event with any other key (the core's
+# type, seq, detected_at among them) is refused, not merged.
+EVENT_KEYS = frozenset({"id", "kind", "ref", "summary", "url", "at", "tier", "quiet"})
 NO_SOURCES = "沒有設定事件來源（tools/ops/workflow.json event_sources）"
+# What a source may raise and cost only itself: sys.exit() too (#1460 review).
+SOURCE_ERRORS = (Exception, SystemExit)
 
 
 def source_names() -> list[str]:
+    """workflow.json event_sources, as workflow_config.event_sources() reads it."""
     names = WORKFLOW.get("event_sources")
     return list(names) if isinstance(names, list) else []
 
@@ -816,34 +822,56 @@ def _reason(error: BaseException) -> str:
 
 
 def load_source(name: str):
-    """(module, None), or (None, the reason it cannot be used)."""
-    here = str(Path(__file__).resolve().parent)
-    if here not in sys.path:
-        sys.path.insert(0, here)
+    """(module, None), or (None, the reason it cannot be used). Only a module of this
+    directory (tools/ops): a name that is not here is never one of the standard library
+    or site-packages."""
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
     # Run as a script this file is __main__: a source's "import event_queue" gets it,
     # not a second copy.
     if __name__ == "__main__":
         sys.modules.setdefault("event_queue", sys.modules[__name__])
+    if not (here / f"{name}.py").is_file():
+        return None, f"ModuleNotFoundError: {here.name}/{name}.py 不存在"
     try:
         module = importlib.import_module(name)
-    except Exception as e:  # noqa: BLE001 - any error of the project's module
+    except SOURCE_ERRORS as e:  # any error of the project's module
         return None, _reason(e)
+    file = getattr(module, "__file__", None)
+    if not file or Path(file).resolve().parent != here:
+        return None, f"{name} 不是 {here.name} 底下的模組（{file}）"
     missing = [part for part in SOURCE_PARTS if not hasattr(module, part)]
     if missing:
         return None, f"缺少 {'、'.join(missing)}"
     return module, None
 
 
-def _valid_event(item) -> bool:
-    return (
-        isinstance(item, dict)
-        and all(isinstance(item.get(k), str) for k in ("id", "kind", "ref", "summary"))
-        and (item.get("quiet") or item.get("tier") in TIER_LABEL)
-    )
+def _event_error(item) -> str | None:
+    """Why a source's event cannot be queued, or None."""
+    if not isinstance(item, dict):
+        return "事件不是物件"
+    extra = sorted(set(item) - EVENT_KEYS)
+    if extra:
+        return f"事件有不認得的鍵 {'、'.join(map(str, extra))}"
+    if not all(isinstance(item.get(k), str) for k in ("id", "kind", "ref", "summary")):
+        return "事件的 id、kind、ref、summary 要是字串"
+    if not isinstance(item.get("url"), str):
+        return "事件的 url 要是字串"
+    if item.get("at") is not None and not isinstance(item.get("at"), str):
+        return "事件的 at 要是字串或 null"
+    if not (isinstance(item.get("quiet"), str) or item.get("tier") in TIER_LABEL):
+        return "事件要有 tier（urgent、now、batch）或 quiet"
+    try:
+        json.dumps(item, ensure_ascii=False)
+    except (TypeError, ValueError) as e:
+        return f"事件存不成 JSON：{e}"
+    return None
 
 
 def source_results(logs: Path, origin: float, now: float):
-    """(events, jobs, errors) of every configured source: errors is {name: reason}."""
+    """(events, jobs, errors) of every configured source: errors is {name: reason}. A
+    source whose events or status lines cannot be used gives neither this poll."""
     events: list[dict] = []
     jobs: dict = {}
     errors: dict = {}
@@ -854,14 +882,20 @@ def source_results(logs: Path, origin: float, now: float):
             continue
         try:
             found = list(module.events(logs, origin, now))
-            if not all(_valid_event(e) for e in found):
-                raise ValueError("回傳的事件格式不對")
-            lines = dict(module.status(logs))
-        except Exception as e:  # noqa: BLE001 - the poll goes on without this source
+            for item in found:
+                problem = _event_error(item)
+                if problem:
+                    raise ValueError(f"回傳的事件格式不對：{problem}")
+            lines = module.status(logs)
+            if not isinstance(lines, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in lines.items()
+            ):
+                raise ValueError("status() 要回傳鍵與值都是字串的物件")
+        except SOURCE_ERRORS as e:  # the poll goes on without this source
             errors[name] = _reason(e)
             continue
         events += found
-        jobs.update({k: v for k, v in lines.items() if isinstance(v, str)})
+        jobs.update(lines)
     return events, jobs, errors
 
 
@@ -884,7 +918,7 @@ def source_status_lines(state: dict) -> list[str]:
         module, reason = load_source(name)
         try:
             labels = [(str(k), str(v)) for k, v in module.STATUS] if module else None
-        except Exception as e:  # noqa: BLE001
+        except SOURCE_ERRORS as e:
             labels, reason = None, _reason(e)
         if labels is None:
             out.append(f"事件來源 {name} 讀不到：{reason}")
@@ -976,6 +1010,8 @@ def record(
             continue
         q.ids.add(item["id"])
         seq += 1
+        # A source's event cannot hold type, seq or detected_at (EVENT_KEYS); the core's
+        # come first, as the lines always had them.
         new.append({"type": "event", "seq": seq, "detected_at": iso(now), **item})
     quiet_merge_states(new)
     _append(logs / EVENTS, new)

@@ -92,7 +92,7 @@ compose 的預設佇列目錄是 checkout 內的 `.coordination/`，任務 workt
 | `status(logs)` | 回傳 `{鍵: 一行}`，存進 `monitor-state.json` 的 `jobs` |
 | `STATUS` | `((鍵, 標籤), …)`：`patrol.sh` 照順序印「標籤（monitor 時間）：那一行」 |
 
-**失效安全**：沒有設 `event_sources` 或清單是空的，不載入任何來源，`patrol.sh` 在狀態區印一行「沒有設定事件來源」。模組 import 失敗、少了上面任一項、某一輪拋例外或回傳的事件格式不對時，只少了這個來源這一輪的事件與狀態列：同一輪其他事件、心跳與喚醒照常；`monitor.log` 記一列 `source_failed <模組> <原因>`（同一原因只記一次，原因變了或恢復後再壞才再記）；`patrol.sh` 在它的狀態列位置印「事件來源 <模組> 讀不到：<原因>」。
+**失效安全**：沒有設 `event_sources` 或清單是空的，不載入任何來源，`patrol.sh` 在狀態區印一行「沒有設定事件來源」。`tools/ops` 底下沒有這個模組（不會載到標準函式庫或 site-packages 的同名模組）、import 失敗、少了上面任一項、某一輪拋例外（含 `sys.exit()`）、回傳的事件格式不對（鍵只能是 `make_event` 給的那幾個，`type`、`seq`、`detected_at` 由核心給；`url` 是字串、`at` 是字串或 null、要存得成 JSON）或 `status()` 的鍵與值不全是字串時，只少了這個來源這一輪的事件與狀態列：同一輪其他事件、心跳與喚醒照常；`monitor.log` 記一列 `source_failed <模組> <原因>`（同一原因只記一次，原因變了或恢復後再壞才再記）；`patrol.sh` 在它的狀態列位置印「事件來源 <模組> 讀不到：<原因>」。
 
 **stock-lab 的來源**（[`stock_lab_events.py`](../../tools/ops/stock_lab_events.py)）：
 
