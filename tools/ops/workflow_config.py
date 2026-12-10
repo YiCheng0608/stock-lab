@@ -1,0 +1,209 @@
+"""The workflow tools' settings (#1433): tools/ops/workflow.json, read by every tool.
+
+What each key means, its default and its environment variable: docs/ops/WORKFLOW_CONFIG.md.
+The file is the one beside this module (the repository the tool runs from), never one in
+the current directory. An environment variable named in ENV wins over the file's value.
+
+Python tools: ``require()`` (the file's values; a file that cannot be read or lacks a
+key exits 2 with the path and the reason on stderr), ``get(key)`` (environment first),
+``data_dir()``, ``repo()``, ``repo_url()``. The bash loader (workflow_config.sh) runs
+``python workflow_config.py shell``: one ``wf_<key>=<value>`` line per key, quoted for
+eval, the file's values only (bash applies the environment itself, so $HOME stays as
+Git Bash spells it). Python 3.8 or later: the hook's loader may find an older Python
+than the tools' 3.12.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+
+CONFIG = Path(__file__).resolve().with_name("workflow.json")
+
+# fullmatch: "$" would also take a trailing newline, which workflow_config.cjs refuses.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+def _name(value) -> bool:
+    return isinstance(value, str) and bool(_NAME.fullmatch(value))
+
+
+def _text(value) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and "\n" not in value
+
+
+def _integer(value) -> bool:
+    """A whole number, 3.0 included, as Number.isInteger in workflow_config.cjs (JSON
+    cannot tell 3 from 3.0 there); never a bool, NaN or infinity."""
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+
+
+def _positive(value) -> bool:
+    return _integer(value) and value > 0
+
+
+def _port(value) -> bool:
+    return _integer(value) and 0 < value < 65536
+
+
+def _window(value) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and all(isinstance(v, str) and _TIME.fullmatch(v) for v in value)
+        and value[0] < value[1]
+    )
+
+
+# key: (check, what a good value is)
+KEYS = {
+    "github_owner": (_name, "GitHub 帳號名（英數、_ . -）"),
+    "github_repo": (_name, "repo 名（英數、_ . -）"),
+    "project_number": (_positive, "正整數"),
+    "governance_issue": (_positive, "正整數"),
+    "coordinator_mark": (_text, "單行、非空的字串"),
+    "data_dir_name": (_name, "目錄名（英數、_ . -）"),
+    "release_dir_name": (_name, "目錄名（英數、_ . -）"),
+    "slots": (_positive, "正整數"),
+    "daily_window": (_window, '["HH:MM", "HH:MM"]，開始早於結束'),
+    "wake_listener_port": (_port, "1～65535 的整數"),
+    "wake_service": (_name, "服務名（英數、_ . -）"),
+    "governance_body_limit": (_positive, "正整數（位元組）"),
+}
+# Environment variables that win over a key (the same in workflow_config.sh and .cjs).
+ENV = {
+    "wake_listener_port": "WAKE_LISTENER_PORT",
+    "governance_body_limit": "STOCK_GOVERNANCE_BODY_LIMIT",
+}
+# Paths made of a key: the variable wins, else $HOME/<key's value>.
+PATH_ENV = {
+    "data_dir_name": "STOCK_DATA_DIR",
+    "release_dir_name": "STOCK_RELEASE_DIR",
+}
+
+
+class ConfigError(Exception):
+    """The settings file cannot be used; str() names the file and the reason."""
+
+
+def load(path: Path | str | None = None) -> dict:
+    """The file's values, checked: every key of KEYS with a good value. Keys starting
+    with $ are notes and skipped; any other unknown key is an error (a misspelt key would
+    otherwise leave the right one missing without saying why)."""
+    file = Path(path) if path is not None else CONFIG
+    try:
+        text = file.read_text(encoding="utf-8")
+    except OSError as e:
+        raise ConfigError(f"{file}：讀不到（{e.strerror or e}）") from None
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        raise ConfigError(f"{file}：不是有效的 JSON（{e}）") from None
+    if not isinstance(data, dict):
+        raise ConfigError(f"{file}：最外層要是物件")
+    missing = [k for k in KEYS if k not in data]
+    if missing:
+        raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")
+    unknown = [k for k in data if k not in KEYS and not k.startswith("$")]
+    if unknown:
+        raise ConfigError(f"{file}：不認得的鍵 {'、'.join(unknown)}")
+    for key, (check, want) in KEYS.items():
+        if not check(data[key]):
+            raise ConfigError(
+                f"{file}：{key} 要是{want}：{json.dumps(data[key], ensure_ascii=False)}"
+            )
+    # 3.0 becomes 3, so that the shell sees "3".
+    return {k: int(data[k]) if _integer(data[k]) else data[k] for k in KEYS}
+
+
+_CACHE: dict | None = None
+
+
+def require() -> dict:
+    """load() of this repository's file, once; a tool that cannot have it stops here
+    (exit 2, the path and the reason on stderr)."""
+    global _CACHE
+    if _CACHE is None:
+        try:
+            _CACHE = load()
+        except ConfigError as e:
+            print(f"workflow_config: 流程設定讀不到：{e}", file=sys.stderr)
+            raise SystemExit(2) from None
+    return _CACHE
+
+
+def get(key: str, environ=None):
+    """The key's value: its ENV variable when set and not empty, else the file's."""
+    env = os.environ if environ is None else environ
+    name = ENV.get(key)
+    raw = env.get(name) if name else None
+    if raw:
+        check, want = KEYS[key]
+        try:
+            value = int(raw)
+        except ValueError:
+            value = None
+        if value is None or not check(value):
+            raise ConfigError(f"環境變數 {name} 要是{want}：{raw}")
+        return value
+    return require()[key]
+
+
+def _home_path(key: str, environ=None) -> Path:
+    env = os.environ if environ is None else environ
+    raw = env.get(PATH_ENV[key])
+    if raw:
+        return Path(raw)
+    return Path.home() / require()[key]
+
+
+def data_dir(environ=None) -> Path:
+    """$STOCK_DATA_DIR, else $HOME/<data_dir_name>."""
+    return _home_path("data_dir_name", environ)
+
+
+def repo() -> str:
+    """owner/name, as gh --repo takes it."""
+    c = require()
+    return f"{c['github_owner']}/{c['github_repo']}"
+
+
+def repo_url() -> str:
+    return f"https://github.com/{repo()}"
+
+
+def shell(values: dict) -> str:
+    lines = []
+    for key, value in values.items():
+        if key == "daily_window":
+            lines.append(f"wf_daily_start={shlex.quote(value[0])}")
+            lines.append(f"wf_daily_end={shlex.quote(value[1])}")
+        else:
+            lines.append(f"wf_{key}={shlex.quote(str(value))}")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str]) -> int:
+    if argv != ["shell"]:
+        print("usage: workflow_config.py shell", file=sys.stderr)
+        return 64
+    # wf_load evals this output: no CRLF from a Windows Python (as coordinator_json.py).
+    sys.stdout.reconfigure(newline="\n")
+    try:
+        values = load()
+    except ConfigError as e:
+        print(f"workflow_config: 流程設定讀不到：{e}", file=sys.stderr)
+        return 2
+    sys.stdout.write(shell(values))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

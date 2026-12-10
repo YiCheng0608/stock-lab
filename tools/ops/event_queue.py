@@ -94,6 +94,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from coordinator_json import (
+    WORKFLOW,
     cancelled_run,
     coordinator_comment,
     newest_ci_run,
@@ -127,12 +128,13 @@ PROMPT_BLOCKED_WAKES = 2
 # An engineer terminal at such a menu that long (the same PROMPT_BLOCKED_AFTER) is an
 # event of this kind (#873, engineer_menu_events).
 ENGINEER_PROMPT_BLOCKED = "engineer_prompt_blocked"
-SLOTS = 3
+SLOTS = WORKFLOW["slots"]
 # The turn hook's state files (#595) and how long a turn may end without a comment
 # before the coordinator is woken for it.
 SESSIONS = "sessions"
 WAITING_AFTER = 1800
-ISSUE_URL = "https://github.com/YiCheng0608/stock-lab/issues/{}"
+REPO_URL = f"https://github.com/{WORKFLOW['github_owner']}/{WORKFLOW['github_repo']}"
+ISSUE_URL = REPO_URL + "/issues/{}"
 MERGE_STATES = ("CLEAN", "DIRTY", "BEHIND", "UNSTABLE")
 # Mergeable states that add nothing to the CI result they come with (#440); DIRTY and
 # BEHIND need work, and a state that changes after the CI result is news.
@@ -397,7 +399,7 @@ def comment_tier(text: str, number: str, monitor_own: bool) -> tuple[str, str | 
     its summary (the replay reads that), NUMBER the Issue or PR number."""
     if monitor_own or MONITOR_COMMENT in text:
         return NOW, "monitor_comment"
-    if number == "1":
+    if number == str(WORKFLOW["governance_issue"]):
         return URGENT, None
     first = text.lstrip()
     if first.startswith(ECHO_REPORTS):
@@ -1073,7 +1075,7 @@ def stale(logs: Path, now: float, record_only: bool) -> str:
     body = (
         f"待使用者：請開統籌。事件佇列有 {len(pending)} 個未處理事件，最早的在 {iso(first)}"
         f" 記錄（{int((now - first) // 60)} 分鐘前），統籌{beat}，之後沒有處理佇列。"
-        f"開統籌照[統籌手冊「統籌 session」](https://github.com/YiCheng0608/stock-lab/blob/master/docs/COORDINATOR.md#統籌-session)。"
+        f"開統籌照[統籌手冊「統籌 session」]({REPO_URL}/blob/master/docs/COORDINATOR.md#統籌-session)。"
         f"\n\n（事件 monitor `tools/ops/monitor.sh` 自動留言，同一心跳只留一則；佇列 `{(logs / EVENTS).as_posix()}`。）"
     )
     return f"{key}\t{body}"

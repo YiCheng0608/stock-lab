@@ -30,7 +30,10 @@
 //                     "failed", ended_at, error, error_details, last_message (the error
 //                     text the hook gets).
 //   SessionEnd        state "ended", ended_at, end_reason (the hook's reason).
-// <data> is found as compact_hook.sh finds it: $STOCK_DATA_DIR, then $HOME/stock-lab-data.
+// <data> is found as compact_hook.sh finds it: $STOCK_DATA_DIR, then $HOME/<data_dir_name>
+// (workflow.json, docs/ops/WORKFLOW_CONFIG.md). Without STOCK_DATA_DIR and with a
+// settings file that cannot be read, it prints one warning to stderr and exits 0, as with
+// no data directory: a broken file never blocks a tool or holds the session.
 // Any error of its own (no transcript, no data directory, a bad input) never blocks:
 // exit 0, and the error goes to <data>/logs/turn-hook.log (to stderr when there is no
 // data directory). Times are UTC ISO. Test hook: TURN_HOOK_NOW (epoch seconds).
@@ -85,8 +88,17 @@ function home() {
   return value;
 }
 
+// The data directory: $STOCK_DATA_DIR without reading the settings file, as
+// compact_hook.sh; else null after a warning when the settings file cannot be read (the
+// loader itself missing included).
 function dataDir() {
-  return process.env.STOCK_DATA_DIR || path.join(home(), "stock-lab-data");
+  if (process.env.STOCK_DATA_DIR) return process.env.STOCK_DATA_DIR;
+  try {
+    return require("./workflow_config.cjs").dataDir(home());
+  } catch (e) {
+    process.stderr.write(`turn_hook: 流程設定讀不到，這次不記錄：${errorText(e)}\n`);
+    return null;
+  }
 }
 
 // The checked-out branch of DIR's git checkout, read from its HEAD (no git process:
@@ -251,6 +263,7 @@ function main() {
 
   const now = nowMs();
   const data = dataDir();
+  if (data === null) return 0;
   const logs = path.join(data, "logs");
   const logError = (message) => {
     const line = `${iso(now)} ${input.hook_event_name || "?"} session=${input.session_id || "?"} ${message}\n`;

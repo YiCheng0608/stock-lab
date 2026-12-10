@@ -39,7 +39,8 @@ body for governance_check, #807).
                              decided on, and the 待辦 when a slot is free. When a slot is
                              free and a candidate can be dispatched, the last line is
                              "名額空缺 M 個，請派工：#n" and the exit is 11, or 0 in the
-                             daily window (台北 21:30～23:30), the line saying so. Exit 0
+                             daily window (台北 daily_window of workflow.json, 21:30～23:30
+                             by default), the line saying so. Exit 0
                              otherwise; 64 bad arguments. MONITOR_STATE is the monitor's
                              monitor-state.json: a task whose engineer terminal it saw at
                              a permission or trust menu is tagged 工程師停在確認框 in the
@@ -56,6 +57,7 @@ from datetime import datetime, timedelta, timezone
 
 from coordinator_json import (
     GATE,
+    WORKFLOW,
     GOVERNANCE_FIELDS,
     PAGE,
     THREAD_FIELDS,
@@ -70,6 +72,11 @@ from coordinator_json import (
 from event_queue import SLOTS
 
 TAIPEI = timezone(timedelta(hours=8))
+# The daily window in Taipei (workflow.json daily_window): no new work is dispatched in it.
+DAILY = "～".join(WORKFLOW["daily_window"])
+DAILY_START, DAILY_END = (
+    int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
+)
 VACANCY_EXIT = 11
 # Commits of a PR read: the reviewed head is looked for among them.
 COMMITS = 100
@@ -103,7 +110,7 @@ QUERY = (
     f"merged:pullRequests(states:MERGED,first:{MERGED_PAGE},"
     "orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number url headRefName}}}"
     # status:待辦 as GraphQL escapes: the query stays ASCII on any console code page.
-    "user(login:$owner){projectV2(number:1){"
+    f"user(login:$owner){{projectV2(number:{WORKFLOW['project_number']}){{"
     f'items(first:{BOARD_PAGE},query:"is:open status:\\u5f85\\u8fa6",'
     "orderBy:{field:POSITION,direction:ASC}){totalCount nodes{content{__typename "
     "... on Issue{number title state url body milestone{title} "
@@ -456,7 +463,7 @@ def waited_refs(text: str) -> list[int]:
 def in_daily(now: int) -> bool:
     t = datetime.fromtimestamp(now, TAIPEI)
     minutes = t.hour * 60 + t.minute
-    return 21 * 60 + 30 <= minutes < 23 * 60 + 30
+    return DAILY_START <= minutes < DAILY_END
 
 
 MENU_TAG = "［工程師停在確認框］"
@@ -580,7 +587,7 @@ def report(
     picks = "、".join(f"#{n}" for n in ready[:free])
     if in_daily(now):
         lines.append(
-            f"名額空缺 {free} 個，請派工：{picks}（台北 21:30～23:30 daily 時段不派新工，只印出）"
+            f"名額空缺 {free} 個，請派工：{picks}（台北 {DAILY} daily 時段不派新工，只印出）"
         )
         return lines, 0
     lines.append(f"名額空缺 {free} 個，請派工：{picks}")

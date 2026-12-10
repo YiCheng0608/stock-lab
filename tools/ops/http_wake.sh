@@ -11,7 +11,7 @@
 #   the host, throttled...), which monitor.sh records as a failed wake, tried again
 #   after 10 minutes.
 # Environment: STOCK_WAKE_TOKEN (the env file, docs/ops/MONITOR.md), STOCK_WAKE_URL
-#   (default http://host.docker.internal:47338/wake).
+#   (default http://host.docker.internal:<wake_listener_port>/wake, docs/ops/WORKFLOW_CONFIG.md).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
