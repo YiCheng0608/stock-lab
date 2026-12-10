@@ -290,8 +290,9 @@ docker_task_issues() {
 docker_prod_project="${STOCK_COMPOSE_PROJECT:-stock-lab}"
 
 # docker_prune LISTING ISSUE: `docker image prune -f` (dangling images only: an image a
-# container uses, or one with a tag, is never one) and `docker builder prune -f` (build cache),
-# adding steps to the caller's `steps`. Both run only when no container runs but the
+# container uses, or one with a tag, is never one) and `docker builder prune -f --all --filter
+# until=168h` (build cache not used for a week, also the cache of images that still exist; a
+# build after it downloads those packages again, #1440), adding steps to the caller's `steps`. Both run only when no container runs but the
 # production project's (docker_prod_project: running containers of any other project, or of
 # none, are another task's work, a research run or a build) and no task but ISSUE has Docker
 # work in progress (docker_task_issues); else docker_prune_skipped:<reason> (#360, #941).
@@ -309,7 +310,7 @@ docker_prune() {
   # Left to the last Docker task to close.
   [ -z "$others" ] || { steps+=("docker_prune_skipped:other_docker_tasks:$others"); return 0; }
   if docker_call image prune -f >/dev/null; then steps+=("docker_pruned:images"); else steps+=("docker_prune_failed:images"); fi
-  if docker_call builder prune -f >/dev/null; then steps+=("docker_pruned:build_cache"); else steps+=("docker_prune_failed:build_cache"); fi
+  if docker_call builder prune -f --all --filter until=168h >/dev/null; then steps+=("docker_pruned:build_cache"); else steps+=("docker_prune_failed:build_cache"); fi
 }
 
 # docker_cleanup ISSUE PRUNE: delete the Docker resources named for ISSUE, adding a step for

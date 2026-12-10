@@ -14,16 +14,20 @@
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
 #     this session's own (CLAUDE_CODE_SESSION_ID) stays, and without that id none is deleted;
 #   - $TEMP/trivy-* (docker scout's, Windows) when nothing in it changed for a day;
+#   - <data>/evidence/<n>/ (#1440), not deleted but packed into <data>/evidence/<n>.tar.zst
+#     by evidence_pack.py, for the same n (Issue closed, no worktree, no commitment) once
+#     nothing in it changed for evidence_days and the Issue closed evidence_days ago; the
+#     archive is unpacked and compared file by file first, any failure keeps <n>/;
 #   - dangling images and build cache (docker_prune: only with no container running but the
 #     production project's and no Docker task in progress), unless --no-prune.
 # Never touched: the volumes, images and containers of other names (stock-lab_stock-data,
 # stock-lab-research, the release images: deploy.sh keeps the current and the previous one),
-# the data directory, the release checkout, evidence/, open tasks. No `docker system prune`,
+# the data directory (but evidence/<n>/ above), the release checkout, open tasks. No `docker system prune`,
 # `docker volume prune` or `git clean`. An Issue state or worktree list that cannot be read
 # keeps everything it would decide; so does a worktree list that does not list this checkout
 # (git answered nothing: PR #942 review).
 # A 統籌承諾 (docs/COORDINATOR.md) not kept yet in <data>/logs/commitments.jsonl holds n when
-# its Issue is n or its text or link names t<n> or task-<n> (PR #942 review: #776 kept the
+# its Issue is n or its text or link names t<n>, task-<n> or evidence/<n> (PR #942 review: #776 kept the
 # volume task-776_research for #790). A data directory without logs/, or a commitments file
 # that cannot be read or has a line that cannot be read, keeps every task's things; logs/
 # without the file is no commitment. Run from the release checkout it refuses (it sees no
@@ -63,7 +67,7 @@ if within "$script_dir" "${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}"; then
   exit 2
 fi
 
-scratch_days=7 trivy_days=1
+scratch_days=7 trivy_days=1 evidence_days=30
 steps=()
 
 report() {
@@ -119,7 +123,7 @@ except OSError:
 if bad:
     sys.exit(3)
 added, kept = c.state(records)
-name = re.compile(r"(?<![A-Za-z0-9])(?:t|task-)0*([0-9]+)(?![0-9])")
+name = re.compile(r"(?<![A-Za-z0-9])(?:t|task-|evidence/)0*([0-9]+)(?![0-9])")
 held = set()
 for cid, adds in added.items():
     if cid in kept:
@@ -136,14 +140,14 @@ print(" ".join(str(n) for n in sorted(held)))
 else
   steps+=("sweep_skipped:commitments_unreadable")
 fi
-declare -A issue_state=()
+declare -A issue_state=() issue_closed=()
 # task_done N: Issue (or PR) N reads back closed, no task/N-* worktree is left and no
 # commitment holds N; else sets why to the reason it stays (worktrees_unreadable, worktree,
 # commitments_unreadable, commitment, open, issue_unreadable). Not run in $(…): the states
-# read are kept for the next call.
+# read (and closed_at, in issue_closed) are kept for the next call.
 why=""
 task_done() {
-  local n="$1" state
+  local n="$1" doc
   why=""
   [ "$wt_ok" = 1 ] || { why=worktrees_unreadable; return 1; }
   [[ "$wt_tasks" == *" $n "* ]] && { why=worktree; return 1; }
@@ -151,8 +155,9 @@ task_done() {
   [[ "$held" == *" $n "* ]] && { why=commitment; return 1; }
   if [ -z "${issue_state[$n]+x}" ]; then
     # The issues endpoint answers for a PR number as well.
-    state="$(gh api "repos/$GH_REPO/issues/$n" 2>/dev/null | cj get state 2>/dev/null)" || state=""
-    issue_state[$n]="$(printf '%s' "$state" | tr -d '\r')"
+    doc="$(gh api "repos/$GH_REPO/issues/$n" 2>/dev/null)" || doc=""
+    issue_state[$n]="$(printf '%s' "$doc" | cj get state 2>/dev/null | tr -d '\r')"
+    issue_closed[$n]="$(printf '%s' "$doc" | cj get closed_at 2>/dev/null | tr -d '\r')"
   fi
   case "${issue_state[$n]}" in
     closed) return 0 ;;
@@ -202,6 +207,36 @@ else
       steps+=("sweep_kept:docker:$n:$why")
     fi
   done
+fi
+
+# --- evidence/<n>/ of tasks closed evidence_days ago, packed (#1440) ----------------------
+# Nothing in it changed for evidence_days is checked first, so a recent one costs no gh call.
+evidence="$data_dir/evidence"
+if [ -d "$evidence" ] && [ ! -L "$evidence" ]; then
+  recent_evidence=0
+  shopt -s nullglob
+  for dir in "$evidence"/*; do
+    name="${dir##*/}"
+    [[ "$name" =~ ^[0-9]+$ ]] || continue
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    if recent "$dir" $((evidence_days * 1440)); then
+      recent_evidence=$((recent_evidence + 1))
+      continue
+    fi
+    if ! task_done "$name"; then
+      steps+=("evidence_kept:$name:$why")
+      continue
+    fi
+    out="$("$python" -X utf8 "$script_dir/evidence_pack.py" "$(native "$evidence")" "$name" \
+      --closed-at "${issue_closed[$name]:-}" --days "$evidence_days" 2>/dev/null | tr -d '\r')"
+    case "$out" in
+      evidence_recent:*) recent_evidence=$((recent_evidence + 1)) ;;
+      evidence_*:"$name"*) steps+=("$out") ;;
+      *) steps+=("evidence_failed:$name:no_answer") ;;
+    esac
+  done
+  shopt -u nullglob
+  steps+=("evidence_recent:$recent_evidence")
 fi
 
 # --- Claude Code scratchpads untouched for scratch_days ---------------------------------
