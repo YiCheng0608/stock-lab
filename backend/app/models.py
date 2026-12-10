@@ -992,6 +992,88 @@ class GovernanceEvaluation(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class IoFlow(Base):
+    """One cell of one DGBAS input-output table (Issue #1453).
+
+    產業關聯表 of 行政院主計總處: ``edition`` ``annual`` (年表) of ``year`` (AD)
+    and ``table_kind`` (``supply`` 供給表, ``use_purchaser`` 購買者價格使用表,
+    ``transactions_purchaser`` 購買者交易表).  ``row_code`` and ``col_code`` are
+    the source's own codes of the row and the column, totals and final demand
+    included (``io_sectors`` names them); no code is translated between tables
+    (95～104 are 52 products by 63 industries, 106 on 63 by 63).  A blank cell
+    has no row.  ``data_as_of`` is the date the table is taken as published
+    (``available_basis`` ``file_date``: its file's date; ``conservative``: 12-31
+    of the year + 2); a study uses it from ``available_date``, the first TWSE
+    session after, NULL while that session is not known.  Only the research
+    database is written (``worker.io_tables``); the production one has the
+    empty table.
+    """
+
+    __tablename__ = "io_flows"
+    __table_args__ = (
+        UniqueConstraint(
+            "edition",
+            "year",
+            "table_kind",
+            "row_code",
+            "col_code",
+            name="uq_io_flows",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    edition: Mapped[str] = mapped_column(String(10))
+    year: Mapped[int] = mapped_column(Integer)
+    table_kind: Mapped[str] = mapped_column(String(40))
+    row_code: Mapped[str] = mapped_column(String(20))
+    col_code: Mapped[str] = mapped_column(String(20))
+    value: Mapped[float] = mapped_column(Float)
+    # The source's 單位 (新台幣百萬元).
+    unit: Mapped[str] = mapped_column(String(40))
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # file_date, conservative.
+    available_basis: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class IoSector(Base):
+    """A row or column code of one DGBAS input-output table (Issue #1453).
+
+    ``axis`` ``row`` or ``column`` of the table (``edition``, ``year``,
+    ``table_kind``) of ``io_flows``, its ``code`` and ``name`` as the source
+    prints them and its ``position`` (1 on).  ``is_total`` marks a range code
+    (``01-63``, ``AA-SC``, ``S1=AA-SC``): the sum of the codes it names.
+    """
+
+    __tablename__ = "io_sectors"
+    __table_args__ = (
+        UniqueConstraint(
+            "edition",
+            "year",
+            "table_kind",
+            "axis",
+            "code",
+            name="uq_io_sectors",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    edition: Mapped[str] = mapped_column(String(10))
+    year: Mapped[int] = mapped_column(Integer)
+    table_kind: Mapped[str] = mapped_column(String(40))
+    axis: Mapped[str] = mapped_column(String(10))
+    code: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(80))
+    position: Mapped[int] = mapped_column(Integer)
+    is_total: Mapped[bool] = mapped_column(Boolean)
+    source: Mapped[str] = mapped_column(String(40))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

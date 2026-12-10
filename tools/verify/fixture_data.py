@@ -3074,6 +3074,8 @@ OMITTED_TABLES: dict[str, str] = {
     "warrants": "同 valuation_daily（#1443 上櫃權證與標的）",
     "warrant_underlying_daily": "同 valuation_daily（#1443 上櫃權證每個標的每天的彙總）",
     "governance_evaluations": "同 valuation_daily（#1447 公司治理評鑑結果）",
+    "io_flows": "同 valuation_daily（#1453 主計總處產業關聯表的每一格）",
+    "io_sectors": "同 valuation_daily（#1453 產業關聯表各表的列、欄代碼與名稱）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (
