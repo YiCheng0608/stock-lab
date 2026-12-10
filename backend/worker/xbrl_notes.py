@@ -461,6 +461,19 @@ def _block(pieces: list[str]) -> TextBlock:
     )
 
 
+def _refuse_split_facts(root: ElementTree.Element) -> None:
+    """MemberError for an inline fact split by ``continuedAt`` or cut by ``ix:exclude``.
+
+    This reader takes a fact's own text only, so either would leave a block short
+    or with words that are not its own; none in 2022Q4 or 2023Q4 (#1466 review).
+    """
+
+    for element in root.iter():
+        local = qx._local(element.tag)
+        if local in ("continuation", "exclude") or element.get("continuedAt"):
+            raise MemberError(f"an inline fact is split ({local}, continuedAt)")
+
+
 def parse_notes(data: bytes, quarter: Quarter, *, inline: bool) -> Notes:
     """The notes of one instance (``.xml``, or inline ``.html`` when INLINE).
 
@@ -470,6 +483,8 @@ def parse_notes(data: bytes, quarter: Quarter, *, inline: bool) -> Notes:
 
     root = qx.parse_instance(data)
     eps, _context = qx.eps_of(root, quarter)
+    if inline:
+        _refuse_split_facts(root)
     walk = _Walk()
     _collect(root, inline, None, walk)
     _check_refs(walk)

@@ -87,7 +87,12 @@ def notes_document(
 
     return [
         fact("ifrs:BasicEarningsLossPerShare", "Y", eps, "EPS"),
-        fact("tifrs-ar:AccountantsReportBody", "A", "  查核意見：\n  允當表達。 ", lang="zh"),
+        fact(
+            "tifrs-ar:AccountantsReportBody",
+            "A",
+            "  查核意見：\n  允當表達。 ",
+            lang="zh",
+        ),
         # The English report: left out (inline by xml:lang, XML by having no CJK
         # character and at least 4 Latin letters).
         fact(
@@ -464,7 +469,10 @@ def test_the_hand_made_notes_read_the_same_in_xml_and_inline(data, inline, quart
         "DescriptionEmphasizeItemBody",
     ):
         assert texts[name] == xn.TextBlock(False, None, None, 0)
-    assert notes.english == {"AccountantsReportBody": 1, "DescriptionEmphasizeItemBody": 1}
+    assert notes.english == {
+        "AccountantsReportBody": 1,
+        "DescriptionEmphasizeItemBody": 1,
+    }
     # The placeholder "N" is the filing's own text.
     assert texts["DescriptionOtherItemBody"] == xn.TextBlock(True, sha("N"), 1, 1)
 
@@ -609,15 +617,16 @@ def test_a_tuple_reference_into_a_table_read_here_is_refused(markup, message):
 )
 def test_an_xml_fact_is_english_with_no_cjk_and_four_latin_letters(text, english):
     data = notes_xml(
-        notes_document()
-        + [fact("tifrs-notes:HistoryAndOrganization", "Y", text)]
+        notes_document() + [fact("tifrs-notes:HistoryAndOrganization", "Y", text)]
     )
     notes = xn.parse_notes(data, Q, inline=False)
     assert notes.texts["HistoryAndOrganization"].present is not english
     assert ("HistoryAndOrganization" in notes.english) is english
 
 
-@pytest.mark.parametrize("lang, english", [("en", True), ("en-US", True), ("zh", False), (None, False)])
+@pytest.mark.parametrize(
+    "lang, english", [("en", True), ("en-US", True), ("zh", False), (None, False)]
+)
 def test_an_inline_fact_is_english_by_its_xml_lang(lang, english):
     # Inline goes by the language alone, even for text with CJK characters.
     data = notes_inline(
@@ -626,6 +635,27 @@ def test_an_inline_fact_is_english_by_its_xml_lang(lang, english):
     )
     notes = xn.parse_notes(data, Q_INLINE, inline=True)
     assert notes.texts["HistoryAndOrganization"].present is not english
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        (
+            b'name="tifrs-notes:IncomeTax"',
+            b'name="tifrs-notes:IncomeTax" continuedAt="c1"',
+        ),
+        (
+            b"\xe8\xb2\xbb\xe7\x94\xa8",
+            b"<ix:exclude>\xe8\xb2\xbb\xe7\x94\xa8</ix:exclude>",
+        ),
+    ],
+    ids=["continuedAt", "exclude"],
+)
+def test_an_inline_fact_split_or_cut_is_refused(before, after):
+    data = notes_inline(notes_document())
+    assert data.count(before) == 1
+    with pytest.raises(xn.MemberError, match="split"):
+        xn.parse_notes(data.replace(before, after), Q_INLINE, inline=True)
 
 
 def test_a_table_row_without_the_investee_name_is_counted_not_written():
@@ -1069,7 +1099,14 @@ def _cli(monkeypatch, argv):
     return 0
 
 
-APPLY_ARGV = ["fundamentals", "xbrl-notes-apply", "--start", "2013Q4", "--end", "2013Q4"]
+APPLY_ARGV = [
+    "fundamentals",
+    "xbrl-notes-apply",
+    "--start",
+    "2013Q4",
+    "--end",
+    "2013Q4",
+]
 
 
 @pytest.mark.parametrize("dry_run", [False, True])
