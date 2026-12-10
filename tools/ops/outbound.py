@@ -87,7 +87,11 @@ def load(name: str, way: str):
     if not isinstance(getattr(module, "NAME", None), str) or not module.NAME:
         missing.append("NAME")
     refusal = getattr(module, "REFUSAL", None)
-    if not isinstance(refusal, dict) or not isinstance(refusal.get(way), str):
+    if (
+        not isinstance(refusal, dict)
+        or not isinstance(refusal.get(way), str)
+        or not refusal[way]
+    ):
         missing.append(f"REFUSAL['{way}']")
     if not callable(getattr(module, "hits", None)):
         missing.append("hits")

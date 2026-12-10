@@ -1,5 +1,5 @@
 {
-  "note": "Cases of quote_patterns.json (#834) that both implementations must agree on: backend/tests/test_quote_guard.py runs them through quote_guard.py hits(), tools/ops/agent_guard.test.cjs through agent_guard.cjs quoteHits(). hit: the text and every kind it hits; pass: texts that hit nothing. The numbers are the fixture's (backend/tests/fixtures/fugle_intraday) or made up.",
+  "note": "Cases of quote_patterns.json (#834) that both implementations must agree on: backend/tests/test_quote_guard.py runs them through quote_guard.py hits(), tools/ops/agent_guard.test.cjs through quote_guard.cjs quoteHits() (the Node side the hook loads, #1465). hit: the text and every kind it hits; pass: texts that hit nothing. The numbers are the fixture's (backend/tests/fixtures/fugle_intraday) or made up.",
   "hit": [
     {"text": "10:02:41 成交 47.80", "kinds": ["template:trade"]},
     {"text": "（10:03 前後；10:02:41 成交 <價>）", "kinds": ["template:trade"]},

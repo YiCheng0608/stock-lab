@@ -54,9 +54,11 @@ cj utf8 "$body_file" || die "本文檔是空的或不是 UTF-8：$body_file" 64
 refusal="$("$python" -X utf8 "$script_dir/outbound.py" check "$body_file")"
 checked=$?
 refusal="${refusal//$'\r'/}" # a Windows Python's CRLF
+# Exit 1 without a refusal is no hit: Python's own exit on an uncaught error (a traceback).
+[ "$checked" = 1 ] && [ -z "$refusal" ] && checked=2
 case $checked in
   0) ;;
-  1) die "${refusal:-出站內容檢查擋下本文（上面是行號與樣式），沒有送出}" 65 ;;
+  1) die "$refusal" 65 ;;
   *) die "出站內容檢查跑不了，沒有送出：$body_file" 2 ;;
 esac
 

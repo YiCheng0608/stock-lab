@@ -1698,10 +1698,14 @@ describe('Fugle quotes', () => {
     assert.equal(run(SCRIPT, `gh issue comment 5 --body-file ${masked}`).status, 0);
     const alone = path.join(tmp, 'alone');
     fs.mkdirSync(alone);
-    fs.copyFileSync(SCRIPT, path.join(alone, 'agent_guard.cjs'));
+    // Everything the hook loads but the patterns (#1465: the settings and the project's check).
+    for (const file of ['agent_guard.cjs', 'workflow_config.cjs', 'workflow.json', 'quote_guard.cjs']) {
+      fs.copyFileSync(path.join(__dirname, file), path.join(alone, file));
+    }
     const broken = run(path.join(alone, 'agent_guard.cjs'), `gh issue comment 5 --body-file ${masked}`);
     assert.equal(broken.status, 2);
     assert.match(broken.stderr, /hook error, call blocked/);
+    assert.match(broken.stderr, /quote_patterns\.json/);
     assert.equal(run(path.join(alone, 'agent_guard.cjs'), 'git status').status, 0, 'other commands never read the patterns');
   });
 });

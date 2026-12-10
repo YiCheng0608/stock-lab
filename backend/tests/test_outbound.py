@@ -11,10 +11,13 @@ test_event_monitor.py (test_the_comment_tool_*outbound*); the hook's: agent_guar
 from __future__ import annotations
 
 import itertools
+import json
 import sys
 from pathlib import Path
 
 import pytest
+
+from test_event_sources import NODE, _node_load, _ops_copy, _py_load, _write
 
 ROOT = Path(__file__).resolve().parents[2]
 OPS = ROOT / "tools" / "ops"
@@ -77,6 +80,11 @@ def bad(tmp_path, monkeypatch):
         ),
         ("import sys\nsys.exit(3)\n", "載入失敗：SystemExit: 3"),
         ('NAME = "x"\ndef hits(text):\n    return []\n', "缺少 REFUSAL["),
+        (
+            'NAME = "x"\nREFUSAL = {"comment": "", "ci": ""}\n'
+            "def hits(text):\n    return []\n",
+            "缺少 REFUSAL[",
+        ),
         (GOOD + "def hits(text):\n    raise ValueError('boom in hits')\n", "執行失敗"),
         (GOOD + "def hits(text):\n    return ['1: kind']\n", "回傳格式不對"),
         (GOOD + "def hits(text):\n    return [(0, 'kind')]\n", "回傳格式不對"),
@@ -87,6 +95,7 @@ def bad(tmp_path, monkeypatch):
         "import-error",
         "exit",
         "lacks-part",
+        "empty-refusal",
         "raises",
         "strings",
         "line-0",
@@ -137,3 +146,43 @@ def test_the_project_check_gives_every_part_each_way_out_uses() -> None:
         assert check.NAME and check.REFUSAL[way]
     assert "{kind}" in check.REFUSAL["ci"]
     assert callable(check.mask)
+
+
+# The loaders' rules for outbound_checks (#1465 review suggestion 1), as test_event_sources.py
+# pins them for event_sources: the same _modules check in workflow_config.py and .cjs.
+
+
+def test_the_loaders_go_on_without_outbound_checks(tmp_path: Path) -> None:
+    ops = _ops_copy(tmp_path)
+    wc = _py_load(ops)
+    assert wc.load()["outbound_checks"] == ["quote_guard"]
+    assert "outbound_checks" not in wc.shell(wc.load())
+    _write(ops, lambda d: d.pop("outbound_checks"))
+    assert wc.load()["outbound_checks"] == []
+    if NODE:
+        assert json.loads(_node_load(ops).stdout)["outbound_checks"] == []
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "quote_guard",
+        ["../x"],
+        ["sub/quote_guard"],
+        ["quote_guard.cjs"],
+        ["quote_guard", "quote_guard"],
+        None,
+        [1],
+    ],
+    ids=["not-a-list", "parent", "path", "suffix", "twice", "null", "number"],
+)
+def test_the_loaders_refuse_a_bad_outbound_checks(tmp_path: Path, value) -> None:
+    ops = _ops_copy(tmp_path)
+    _write(ops, lambda d: d.update(outbound_checks=value))
+    wc = _py_load(ops)
+    with pytest.raises(wc.ConfigError, match="outbound_checks 要是模組名的陣列"):
+        wc.load()
+    if NODE:
+        run = _node_load(ops)
+        assert run.stdout.startswith("ERR ")
+        assert "outbound_checks 要是模組名的陣列" in run.stdout

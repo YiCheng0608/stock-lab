@@ -1720,8 +1720,14 @@ def _set_outbound_checks(h: Harness, names: list) -> None:
             "def hits(text):\n    return 'not a list'\n",
             "回傳格式不對",
         ),
+        (
+            # Not an Exception: Python's own exit 1 with a traceback and no refusal.
+            'NAME = "x"\nREFUSAL = {"comment": "x"}\nclass Boom(BaseException):\n'
+            "    pass\ndef hits(text):\n    raise Boom('boom outside Exception')\n",
+            "boom outside Exception",
+        ),
     ],
-    ids=["missing", "import-error", "raises", "bad-answer"],
+    ids=["missing", "import-error", "raises", "bad-answer", "base-exception"],
 )
 def test_the_comment_tool_refuses_when_an_outbound_check_cannot_run(
     mon: Harness, source: str | None, reason: str
