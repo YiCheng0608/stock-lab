@@ -33,10 +33,10 @@ case "${1:-}" in
   --status) status_only=1 ;;
   *) die "usage: wake_listener_start.sh [--status]" 64 ;;
 esac
-port="${WAKE_LISTENER_PORT:-47338}"
+port="$wf_wake_listener_port"
 # The env file of the release checkout, which compose gives the scheduler (docs/ops/MONITOR.md).
-# The release checkout as deploy.sh finds it: STOCK_RELEASE_DIR, then ~/stock-lab-release.
-token_file="${WAKE_LISTENER_TOKEN_FILE:-${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}/.env}"
+# The release checkout as deploy.sh finds it: STOCK_RELEASE_DIR, then ~/<release_dir_name>.
+token_file="${WAKE_LISTENER_TOKEN_FILE:-$wf_release_dir/.env}"
 # Who holds the port and how to stop the listener: PowerShell on Windows (a Git Bash pid is
 # not the Windows one), lsof and kill elsewhere.
 if is_windows; then
@@ -54,7 +54,7 @@ state() {
   local out
   out="$(curl -sS -m 5 "http://127.0.0.1:$port/health" 2>/dev/null)"
   case $? in
-    0) case "$out" in *'"service": "stock-lab-wake"'*) echo up ;; *) echo taken ;; esac ;;
+    0) case "$out" in *"\"service\": \"$wf_wake_service\""*) echo up ;; *) echo taken ;; esac ;;
     7) echo down ;;
     *) echo taken ;;
   esac

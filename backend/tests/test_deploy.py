@@ -33,6 +33,10 @@ from app.migration_revisions import REVISIONS
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = (
     "deploy.sh",
+    # #1433: the workflow settings coordinator_lib.sh and coordinator_json.py read
+    "workflow.json",
+    "workflow_config.sh",
+    "workflow_config.py",
     "coordinator_lib.sh",
     "coordinator_json.py",
     "db_revision.py",

@@ -744,6 +744,9 @@ class RepositoryWorkingTree(unittest.TestCase):
         git("init", "-q", "-b", "master")
         # The copy runs with its own ROOT, so it checks this repository.
         commit("tools/ci/checks.py", (ROOT / "tools/ci/checks.py").read_text("utf-8"))
+        # The repository its absolute links name (#1433): the workflow settings' loader.
+        for name in ("tools/ops/workflow.json", "tools/ops/workflow_config.py"):
+            commit(name, (ROOT / name).read_text("utf-8"))
         commit("README.md", "start\n")
         git("checkout", "-q", "-b", "pr")
         commit("docs/x.md", "<!-- owns: x -->\n# X\n")

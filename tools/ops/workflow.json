@@ -1,0 +1,15 @@
+{
+  "$doc": "docs/ops/WORKFLOW_CONFIG.md",
+  "github_owner": "YiCheng0608",
+  "github_repo": "stock-lab",
+  "project_number": 1,
+  "governance_issue": 1,
+  "coordinator_mark": "<!-- stock-lab:coordinator -->",
+  "data_dir_name": "stock-lab-data",
+  "release_dir_name": "stock-lab-release",
+  "slots": 3,
+  "daily_window": ["21:30", "23:30"],
+  "wake_listener_port": 47338,
+  "wake_service": "stock-lab-wake",
+  "governance_body_limit": 14336
+}

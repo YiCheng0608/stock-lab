@@ -12,8 +12,8 @@
 | 正式資料目錄 | Docker volume `stock-lab_stock-data`（compose project `stock-lab`；容器內 `/data/`：`stock.db`、`raw/`、`logs/`、`locks/`）。主機沒有對應的檔案路徑，讀寫都經容器 |
 | 正式 DB | 上述 volume 的 `/data/stock.db`（寫入中另有 `-wal`、`-shm`）。不在主機開檔；要驗收、比對或備份，照[取正式 DB 的唯讀副本](#取正式-db-的唯讀副本) |
 | 主機的 `stock-lab-data/`（Docker 切換前的資料目錄） | `~/stock-lab-data/`：Windows 主機上的舊 `stock.db` 與 `raw/` 已於 2026-11-05 刪除（使用者決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)），現在只剩統籌的協作目錄 `logs/` 與切換前 job 留下的空鎖檔 `locks/`。這裡沒有任何 DB，不要放備份或副本 |
-| 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本的預設：`$STOCK_DATA_DIR/logs`，再來是 `$HOME/stock-lab-data/logs`） |
-| 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡） |
+| 統籌的資料目錄的 `logs/`（正式 scheduler 的 `STOCK_COORDINATION_DIR`，[統籌事件 monitor](MONITOR.md)） | `~/stock-lab-data/logs`（腳本怎麼找見[流程工具設定](WORKFLOW_CONFIG.md)的 `data_dir_name`） |
+| 發佈 checkout | `~/stock-lab-release/`（`deploy.sh` 的預設：`STOCK_RELEASE_DIR`，再來是這裡；流程工具的找法見[流程工具設定](WORKFLOW_CONFIG.md)的 `release_dir_name`） |
 | 發佈 checkout 的 venv | `~/stock-lab-release/.venv`（Windows 套件在 `.venv/Lib/site-packages`，macOS 在 `.venv/lib/python3.12/site-packages`）；正式排程不用它 |
 | 正式 DB 的手動備份（使用者 2026-11-05 決定，[#459](https://github.com/YiCheng0608/stock-lab/issues/459#issuecomment-6635662254)；含 migration 的部署前備份與它只留最新一份的規則見 [RELEASE](../RELEASE.md#含-migration-的版本)，[#1 6635665869](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6635665869)） | `~/stock-lab-backups/<用途>-<YYYYMMDD>/stock.db`，例如 `pre-v1.2.0-20261104`（含 migration 的部署前備份固定用 `pre-<tag>-<YYYYMMDD>`）。一律放在這裡，不放進 `stock-lab-data/`；取法同下節，`D` 換成備份目錄 |
 

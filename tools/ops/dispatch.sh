@@ -34,7 +34,8 @@
 #   --effort E        default medium
 #   --base REF        origin/<branch> to start from, default origin/master; fetched first,
 #                     and the new worktree's HEAD must be its tip
-#   --repo-id ID      Orca repo id; default: the repo whose remote is YiCheng0608/stock-lab
+#   --repo-id ID      Orca repo id; default: the repo whose remote is the configured
+#                     github_owner/github_repo (docs/ops/WORKFLOW_CONFIG.md)
 #   --wait-ms N       tui-idle wait, default 60000
 #   --submit-wait S   seconds to watch for turn_started after sending, default 30
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3

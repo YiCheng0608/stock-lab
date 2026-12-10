@@ -69,6 +69,7 @@ from coordinator_json import _DECISION as _ANSWER  # patrol's rule of what answe
 from coordinator_json import (
     GOVERNANCE_ISSUE,
     PAGE,
+    WORKFLOW,
     coordinator_comment,
     get,
     one_line,
@@ -76,7 +77,7 @@ from coordinator_json import (
 )
 
 TAIPEI = timezone(timedelta(hours=8))
-REPO_URL = "https://github.com/YiCheng0608/stock-lab"
+REPO_URL = f"https://github.com/{WORKFLOW['github_owner']}/{WORKFLOW['github_repo']}"
 AC_WIDTH = 60
 LINE_WIDTH = 140
 REPORT_WIDTH = 90
