@@ -837,6 +837,37 @@ def test_a_missing_daily_log_waits_for_the_2300_retry(wd):
     )
 
 
+def _gzipped(path: Path, days: float) -> Path:
+    """PATH as job.py leaves a log older than 7 days (#1440): .log.gz, its mtime."""
+    import gzip
+
+    target = path.with_name(path.name + ".gz")
+    target.write_bytes(gzip.compress(b"===== x start\n===== y end exit=0 seconds=1\n"))
+    stamp = NIGHT - int(days * 86400)
+    os.utime(target, (stamp, stamp))
+    return target
+
+
+def test_only_gzipped_daily_logs_still_count_as_daily_logs(wd):
+    """AC-3 (#1440): daily stopped for more than 7 days leaves only .log.gz; the day's log
+    missing is still reported."""
+    _gzipped(wd.logs / "daily-20261009.log", 10)
+    wd.run()
+    assert "daily 排程：台北 20261019 已過 23:00 的重試" in wd.text("gh_bodies.txt")
+
+
+def test_only_gzipped_news_and_us_logs_are_still_stale(wd):
+    """AC-3 (#1440): news and us stopped for more than 7 days leave only .log.gz (their
+    mtime kept): news_no_log and us_no_log are still reported."""
+    _daily_log_done(wd)
+    _gzipped(wd.logs / "news-20261009.log", 10)
+    _gzipped(wd.logs / "us-20261009.log", 10)
+    result = wd.run("--dry-run")
+    assert "anomaly_planned key=news_no_log " in result.stdout
+    assert "anomaly_planned key=us_no_log " in result.stdout
+    assert "us_failed" not in result.stdout
+
+
 def test_daily_result_reads_the_complete_run_of_the_day(wd):
     _daily_log_done(wd)
     _daily_db(

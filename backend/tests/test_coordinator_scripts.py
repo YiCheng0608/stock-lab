@@ -78,6 +78,8 @@ SCRIPTS = (
     "quote_patterns.json",
     # #941: the host sweep close_task.sh runs after its cleanup
     "sweep.sh",
+    # #1440: sweep.sh packs closed tasks' evidence with it
+    "evidence_pack.py",
 )
 # The sandbox memory directory every run gets (STOCK_MEMORY_DIR, #705): one memory, indexed,
 # no backticked path, so memory_check.py passes without asking git.
@@ -604,6 +606,8 @@ class Harness:
             # Where close_task.sh looks on macOS when TEMP is unset: never the real one.
             STOCK_CLAUDE_TMP_ROOT=(self.temp / "no-claude-tmp").as_posix(),
             TMP=self.temp.as_posix(),
+            # mktemp and Python's tempfile read TMPDIR (#1440 review): the sandbox's too.
+            TMPDIR=self.temp.as_posix(),
             STOCK_DATA_DIR=self.data.as_posix(),
             STOCK_MEMORY_DIR=self.memory.as_posix(),
             STOCK_PYTHON=Path(sys.executable).as_posix(),
@@ -3104,7 +3108,7 @@ def test_close_task_removes_the_docker_resources_named_for_the_task(
         *(f"volume rm {name}" for name in OURS["volumes"]),
         *(f"network rm {name}" for name in OURS["networks"]),
         "image prune -f",
-        "builder prune -f",
+        "builder prune -f --all --filter until=168h",
     ]
     assert line["board"] == "完成"
 
@@ -6714,6 +6718,292 @@ def test_sweep_keeps_every_task_when_the_commitments_cannot_be_read(
         assert (held.home / f"t{n}").is_dir()
     assert "sweep_kept:docker:100:commitments_unreadable" in steps
     assert _docker_left(held, "volumes") == ["task-100_research", "t700_stock-data"]
+
+
+# --- evidence/<n>/ packed into <n>.tar.zst (#1440) ---------------------------------------
+# The fake zstd stores the tar stream as it is (-dc gives it back), so the archive is read
+# with tar alone; <fake>/zstd_fail makes it fail, <fake>/zstd_tamper changes "original" to
+# "tampered" in what it stores, <fake>/zstd_sleep makes it hang. test_sweep_packs_with_the_real_zstd uses the real one.
+FAKE_ZSTD = r"""#!/usr/bin/env bash
+d="$FAKE_DIR"
+printf '%s\n' "$*" >>"$d/zstd_calls.log"
+[ -f "$d/zstd_fail" ] && exit 1
+# <fake>/zstd_sleep: the packing zstd writes a little, then waits to be killed.
+if [ -f "$d/zstd_sleep" ] && [ "$1" != -dc ]; then
+  printf 'part' >"${@: -1}"
+  echo "$$" >"$d/zstd.pid"
+  exec sleep 60
+fi
+[ "$1" = -dc ] && exec cat "$2"
+out="${@: -1}"
+if [ -f "$d/zstd_tamper" ]; then
+  "$STOCK_PYTHON" -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read().replace(b"original", b"tampered"))' >"$out"
+else
+  cat >"$out"
+fi
+"""
+
+
+def _closed(h: Harness, n: int, days: float) -> None:
+    when = datetime.fromtimestamp(time.time() - days * DAY, tz=timezone.utc)
+    h.answer(
+        f"gh_issue_{n}",
+        {
+            "number": n,
+            "state": "closed",
+            "closed_at": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
+    )
+
+
+def _evidence_tree(path: Path) -> dict[str, tuple]:
+    out = {}
+    for p in sorted(path.rglob("*")):
+        rel = p.relative_to(path).as_posix()
+        if p.is_symlink():
+            out[rel] = ("link", os.readlink(p))
+        elif p.is_dir():
+            out[rel] = ("dir",)
+        else:
+            out[rel] = ("file", p.read_bytes())
+    return out
+
+
+def _evidence_dir(h: Harness, n: int, days: float) -> Path:
+    d = h.data / "evidence" / str(n)
+    (d / "raw" / "deep").mkdir(parents=True)
+    (d / "empty").mkdir()
+    (d / "summary.md").write_text(f"# {n} original\n中文\n", encoding="utf-8")
+    (d / "raw" / "deep" / "page.bin").write_bytes(bytes(range(256)) * 40)
+    (d / "SHA256SUMS").write_text("x  summary.md\n", encoding="utf-8")
+    (d / "latest").symlink_to("summary.md")
+    _age(d, days)
+    return d
+
+
+def _unpacked(h: Harness, archive: Path) -> dict[str, tuple]:
+    """The archive through the fake zstd (a plain tar), unpacked into the sandbox."""
+    out = h.root / f"unpacked-{archive.name}"
+    out.mkdir()
+    subprocess.run(["tar", "-xf", str(archive), "-C", str(out)], check=True)
+    (top,) = out.iterdir()
+    return _evidence_tree(top)
+
+
+@pytest.fixture
+def evidence(h: Harness) -> Harness:
+    """evidence/: 100 closed 40 days ago, untouched for 40 days: packed. 101 closed 10 days
+    ago, 102 changed 5 days ago: recent. 300 open, 700 held by a commitment naming
+    evidence/700, 800 with a worktree: kept. notes/ is no Issue."""
+    (h.bin / "zstd").write_text(FAKE_ZSTD, encoding="utf-8", newline="\n")
+    (h.bin / "zstd").chmod(0o755)
+    for n, days in ((100, 40), (101, 40), (102, 5), (300, 40), (700, 40), (800, 40)):
+        _evidence_dir(h, n, days)
+    (h.data / "evidence" / "notes").mkdir()
+    # A leading zero is no Issue number (#1440 review): left alone, its Issue not read.
+    (h.data / "evidence" / "100").rename(h.data / "evidence" / "0100")
+    _evidence_dir(h, 100, 40)
+    for n in (100, 700, 800):
+        _closed(h, n, 40)
+    _closed(h, 101, 10)
+    _issue(h, 300, "open")
+    _promise(h, "c1", 1, "#700 的答案在 evidence/700/summary.md，下週再讀一次")
+    h.write(
+        "git_worktrees.txt",
+        f"worktree {h.repo.as_posix()}\nHEAD {SHA}\nbranch refs/heads/master\n\n"
+        f"worktree {(h.root / 'wt' / 'task-800-x').as_posix()}\nHEAD {SHA}\n"
+        "branch refs/heads/task/800-x\n\n",
+    )
+    return h
+
+
+def test_sweep_packs_the_evidence_of_tasks_closed_30_days_ago(
+    evidence: Harness,
+) -> None:
+    """AC-4 (#1440): evidence/100/ (closed 40 days ago) becomes 100.tar.zst holding the same
+    entries, the directory gone; closed 10 days ago, changed 5 days ago, open, held by a
+    commitment and with a worktree stay as they were. A run again packs nothing twice."""
+    root = evidence.data / "evidence"
+    trees = {n: _evidence_tree(root / str(n)) for n in (100, 101, 102, 300, 700, 800)}
+    _, line = _sweep(evidence, "--no-prune")
+    steps = line["steps"]
+    archive = root / "100.tar.zst"
+    assert f"evidence_packed:100:{archive.stat().st_size}" in steps
+    assert not (root / "100").exists()
+    assert _unpacked(evidence, archive) == trees[100]
+    assert "evidence_kept:300:open" in steps
+    assert "evidence_kept:700:commitment" in steps
+    assert "evidence_kept:800:worktree" in steps
+    assert "evidence_recent:2" in steps
+    for n in (101, 102, 300, 700, 800):
+        assert _evidence_tree(root / str(n)) == trees[n], n
+        assert not (root / f"{n}.tar.zst").exists()
+    assert sorted(p.name for p in root.iterdir()) == sorted(
+        ["0100", "100.tar.zst", "101", "102", "300", "700", "800", "notes"]
+    )
+    assert not [s for s in steps if ":0100" in s]
+    # 102 changed within 30 days: its Issue is not read.
+    assert not [c for c in evidence.calls("gh") if c.endswith(("/issues/102", "/0100"))]
+    packed = archive.read_bytes()
+    zstd_calls = evidence.calls("zstd")
+    _, line = _sweep(evidence, "--no-prune")
+    assert not [s for s in line["steps"] if s.startswith("evidence_packed:")]
+    assert archive.read_bytes() == packed
+    assert evidence.calls("zstd") == zstd_calls
+
+
+@pytest.mark.parametrize(
+    "how, reason",
+    [("zstd_fail", "pack_failed"), ("zstd_tamper", "unpack_mismatch")],
+)
+def test_sweep_keeps_the_evidence_when_packing_fails(
+    evidence: Harness, how: str, reason: str
+) -> None:
+    """AC-4 (#1440): zstd failing, or an archive that unpacks to other bytes, keeps
+    evidence/100/ as it was, leaves no archive or temporary file, and names 100."""
+    root = evidence.data / "evidence"
+    before = _evidence_tree(root / "100")
+    evidence.write(how, "")
+    _, line = _sweep(evidence, "--no-prune")
+    assert f"evidence_failed:100:{reason}" in line["steps"]
+    assert _evidence_tree(root / "100") == before
+    assert sorted(p.name for p in root.iterdir()) == sorted(
+        [".100.pack_failed", "0100", "100", "101", "102", "300", "700", "800", "notes"]
+    )
+    assert not list(evidence.temp.glob("evidence-*"))
+    # #1440 review: the next sweep leaves it alone, without zstd, until something in
+    # it is newer than the stamp.
+    calls = evidence.calls("zstd")
+    _, line = _sweep(evidence, "--no-prune")
+    assert "evidence_kept:100:failed_before" in line["steps"]
+    assert evidence.calls("zstd") == calls
+    stamp = root / ".100.pack_failed"
+    os.utime(stamp, (time.time() - 50 * DAY,) * 2)
+    newer = root / "100" / "added.txt"
+    newer.write_text("added", encoding="utf-8")
+    _age(root / "100", 45)  # newer than the stamp, yet untouched for 30 days
+    _, line = _sweep(evidence, "--no-prune")
+    assert f"evidence_failed:100:{reason}" in line["steps"]
+    assert len(evidence.calls("zstd")) > len(calls)
+
+
+def test_sweep_never_packs_an_evidence_directory_with_a_keep_file(
+    evidence: Harness,
+) -> None:
+    """#1440 review: <n>/.keep (a long-lived input, such as evidence/1100/ for filings
+    fetch) keeps <n>/ for good, without reading the Issue."""
+    root = evidence.data / "evidence"
+    (root / "100" / ".keep").write_text("", encoding="utf-8")
+    _age(root / "100", 40)
+    _, line = _sweep(evidence, "--no-prune")
+    assert "evidence_kept:100:keep" in line["steps"]
+    assert (root / "100" / "summary.md").is_file()
+    assert not (root / "100.tar.zst").exists()
+    assert not [c for c in evidence.calls("gh") if c.endswith("/issues/100")]
+
+
+def test_sweep_cleans_what_a_killed_pack_left_a_day_ago(evidence: Harness) -> None:
+    """#1440 review: a pack killed with SIGKILL leaves evidence/.<n>.*.tar.zst.partial and
+    $TMPDIR/evidence-<n>-*; a day later the next sweep removes them, newer ones stay."""
+    root = evidence.data / "evidence"
+    old_partial = root / ".900.abc.tar.zst.partial"
+    new_partial = root / ".901.def.tar.zst.partial"
+    old_tmp = evidence.temp / "evidence-900-xyz"
+    new_tmp = evidence.temp / "evidence-901-xyz"
+    for f in (old_partial, new_partial):
+        f.write_bytes(b"part")
+    for d in (old_tmp, new_tmp):
+        (d / "900" / "ro").mkdir(parents=True)
+        (d / "900" / "ro" / "a.txt").write_text("a", encoding="utf-8")
+        (d / "900" / "ro").chmod(0o500)
+    _age(old_tmp, 2)
+    os.utime(old_partial, (time.time() - 2 * DAY,) * 2)
+    _, line = _sweep(evidence, "--no-prune")
+    steps = line["steps"]
+    assert f"evidence_cleaned:{old_partial.as_posix()}" in steps
+    assert f"evidence_cleaned:{old_tmp.as_posix()}" in steps
+    assert not old_partial.exists() and not old_tmp.exists()
+    assert new_partial.exists() and new_tmp.exists()
+    (new_tmp / "900" / "ro").chmod(0o700)
+
+
+def test_a_pack_ended_by_sigterm_leaves_nothing_behind(evidence: Harness) -> None:
+    """#1440 review: SIGTERM while zstd writes: zstd is killed, the temporary archive and
+    unpack directory go, <n>/ stays, a failure is printed and stamped."""
+    root = evidence.data / "evidence"
+    before = _evidence_tree(root / "100")
+    evidence.write("zstd_sleep", "")
+    env = {
+        **os.environ,
+        "PATH": f"{evidence.bin}{os.pathsep}{os.environ.get('PATH', '')}",
+        "FAKE_DIR": evidence.fake.as_posix(),
+        "TMPDIR": evidence.temp.as_posix(),
+        "STOCK_PYTHON": sys.executable,
+    }
+    closed = datetime.fromtimestamp(time.time() - 40 * DAY, tz=timezone.utc).isoformat()
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            str(evidence.ops / "evidence_pack.py"),
+            "pack",
+            str(root),
+            "100",
+        ]
+        + ["--closed-at", closed],
+        env=env,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    pid_file = evidence.fake / "zstd.pid"
+    deadline = time.monotonic() + 30
+    while not pid_file.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert pid_file.exists(), "zstd never started"
+    zstd_pid = int(pid_file.read_text().strip())
+    process.terminate()
+    out, _ = process.communicate(timeout=30)
+    assert out.strip() == "evidence_failed:100:interrupted:SIGTERM"
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            os.kill(zstd_pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("zstd still runs")
+    assert _evidence_tree(root / "100") == before
+    assert not list(root.glob(".100.*partial"))
+    assert (root / ".100.pack_failed").is_file()
+    assert not list(evidence.temp.glob("evidence-*"))
+
+
+def test_sweep_keeps_the_evidence_next_to_an_archive(evidence: Harness) -> None:
+    """#1440: an evidence/100.tar.zst already there (a delete that failed before) keeps
+    evidence/100/ and the archive as they are."""
+    root = evidence.data / "evidence"
+    (root / "100.tar.zst").write_bytes(b"older")
+    _, line = _sweep(evidence, "--no-prune")
+    assert "evidence_kept:100:archive_exists" in line["steps"]
+    assert (root / "100" / "summary.md").is_file()
+    assert (root / "100.tar.zst").read_bytes() == b"older"
+
+
+@pytest.mark.skipif(shutil.which("zstd") is None, reason="no zstd on PATH")
+def test_sweep_packs_with_the_real_zstd(evidence: Harness) -> None:
+    """#1440: the real zstd; the archive unpacks with the command docs/ops/LOCAL.md gives."""
+    (evidence.bin / "zstd").unlink()
+    root = evidence.data / "evidence"
+    before = _evidence_tree(root / "100")
+    _, line = _sweep(evidence, "--no-prune")
+    archive = root / "100.tar.zst"
+    assert f"evidence_packed:100:{archive.stat().st_size}" in line["steps"]
+    out = evidence.root / "real"
+    out.mkdir()
+    subprocess.run(
+        f'zstd -dc "{archive}" | tar -xf - -C "{out}"', shell=True, check=True
+    )
+    assert _evidence_tree(out / "100") == before
 
 
 @pytest.mark.parametrize("how", ["fails", "empty", "other-checkout"])

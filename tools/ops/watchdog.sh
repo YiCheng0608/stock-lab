@@ -343,9 +343,9 @@ skipped_for_maintenance() { # skipped_for_maintenance LOG: a daily of that log s
 }
 
 # daily: from 23:10 on a weekday, the day's log needs an end line (only once daily
-# logs exist). A 21:30 run ends by its 80-minute limit (backend/worker/serve.py), and
+# logs exist; daily-*.log* counts the ones job.py gzipped after 7 days, #1440). A 21:30 run ends by its 80-minute limit (backend/worker/serve.py), and
 # a 23:00 trigger that finds it running writes an end line of its own.
-if compgen -G "$logs/daily-*.log" >/dev/null && [ "$taipei_dow" -le 5 ] \
+if compgen -G "$logs/daily-*.log*" >/dev/null && [ "$taipei_dow" -le 5 ] \
   && [ $((10#$taipei_hm)) -ge "$DAILY_RESULT_AFTER_HM" ]; then
   daily_log="$logs/daily-$taipei_date.log"
   if [ ! -f "$daily_log" ]; then
@@ -357,7 +357,7 @@ fi
 
 # daily: from 23:10 on a weekday, the day's runs in schedule_runs (read-only
 # database) must have ended success or non_trading_day.
-if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log" >/dev/null \
+if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log*" >/dev/null \
   && [ "$taipei_dow" -le 5 ] && [ $((10#$taipei_hm)) -ge "$DAILY_RESULT_AFTER_HM" ]; then
   result="$(helper daily-result "$data_dir/stock.db" "$taipei_iso" "$now" 2>>"$work/helper.err")" || result=error
   case "$result" in
@@ -383,7 +383,7 @@ fi
 # (DAILY_PREVIOUS_RUNNING_MINUTES) failed. Once per day: not when that night already
 # commented on it (key daily_result, its date) or an earlier run did (key
 # daily_result_<date>, e.g. Saturday's for Friday).
-if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log" >/dev/null \
+if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log*" >/dev/null \
   && [ $((10#$taipei_hm)) -ge "$DAILY_PREVIOUS_AFTER_HM" ]; then
   previous=$((taipei - 86400))
   while [ "$(date -u -d "@$previous" +%u)" -gt 5 ]; do previous=$((previous - 86400)); done
@@ -467,7 +467,7 @@ data_check_day() { # data_check_day ISO COMPACT LAST: check one day; LAST=1 comm
   anomaly "data_check_incomplete_$compact" "當日資料核對：交易日 $day 沒有核對完，原因：$reason。看門狗不會再自動核對這一天；請手動跑 \`python tools/ops/watchdog_helper.py data-check $data_dir/stock.db $day --all\`，依 docs/ops/WATCHDOG.md 處理，並查 \`$log_file\` 的 \`data_check_*\` 列。"
 }
 
-if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log" >/dev/null; then
+if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.log*" >/dev/null; then
   checked=0
   for back in $(seq "$DATA_CHECK_LOOKBACK_DAYS" -1 0); do
     at=$((taipei - back * 86400))
@@ -488,9 +488,11 @@ if [ -n "$python" ] && [ -f "$data_dir/stock.db" ] && compgen -G "$logs/daily-*.
   done
 fi
 
-# news: runs every 2 hours; three missed runs in a row (only once news logs exist).
+# news: runs every 2 hours; three missed runs in a row (only once news logs exist). A log
+# job.py gzipped after 7 days (#1440) keeps its mtime and counts too, so a job stopped for
+# more than 7 days is still reported.
 newest=0
-for file in "$logs"/news-*.log; do
+for file in "$logs"/news-*.log "$logs"/news-*.log.gz; do
   [ -f "$file" ] || continue
   mtime="$(stat -c %Y "$file")"
   [ "$mtime" -gt "$newest" ] && newest="$mtime"
@@ -500,12 +502,13 @@ if [ "$newest" -gt 0 ] && [ $((now - newest)) -gt $((3 * NEWS_INTERVAL_SECONDS))
 fi
 
 # us (#568): no new log for 4 days, or the last two runs ended with a non-zero exit
-# (partial 2, failed 1); only once us logs exist.
+# (partial 2, failed 1); only once us logs exist. Gzipped logs (older than 7 days, #1440)
+# count for the newest; the end lines are read from the .log files only.
 newest=0
 us_files=()
-for file in "$logs"/us-*.log; do
+for file in "$logs"/us-*.log "$logs"/us-*.log.gz; do
   [ -f "$file" ] || continue
-  us_files+=("$file")
+  [[ "$file" == *.log ]] && us_files+=("$file")
   mtime="$(stat -c %Y "$file")"
   [ "$mtime" -gt "$newest" ] && newest="$mtime"
 done
