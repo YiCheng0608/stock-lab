@@ -142,18 +142,34 @@ def raw_file_exists(path: str | os.PathLike[str]) -> bool:
 def read_raw_file(path: str | os.PathLike[str]) -> bytes:
     """The uncompressed bytes of the capture at PATH, an already mapped path.
 
-    PATH itself when it is a file, else ``PATH.gz`` decompressed.  Neither there is
+    PATH itself when it is a file, else ``PATH.gz`` decompressed.  The ``.gz`` is also
+    read when PATH is removed between the check and the open (tools/ops/raw_compress.py
+    converting it meanwhile), and when PATH is 0 bytes with a ``.gz`` beside it (a write
+    stopped between the ``.gz`` and the removal of the old file).  Neither there is
     FileNotFoundError for PATH; a ``.gz`` that does not decompress is RawFileError (an
     OSError) naming the ``.gz`` file.
     """
 
     path = Path(path)
-    found = stored_file(path)
-    if found is None:
-        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
-    with open(found, "rb") as handle:
-        data = handle.read()
-    return data if found == path else decompress(data, found)
+    compressible = is_compressible(path)
+    packed = compressed_file(path) if compressible else None
+    if path.is_file():
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except FileNotFoundError:
+            if packed is None:
+                raise
+        else:
+            if data or packed is None or not packed.is_file():
+                return data
+    if packed is not None:
+        try:
+            with open(packed, "rb") as handle:
+                return decompress(handle.read(), packed)
+        except FileNotFoundError:
+            pass
+    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
 
 
 def read_raw_bytes(payload_path: str | os.PathLike[str] | None) -> bytes:

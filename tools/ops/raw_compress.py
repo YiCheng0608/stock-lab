@@ -13,18 +13,22 @@ by a sha256 are left alone), one at a time:
 2. when ``<sha256>.json.gz`` is already there and decompresses to that content (a run
    stopped after the rename), only the plain file is removed;
 3. else the compressed bytes (``app.raw_paths.compress``: gzip level 6, mtime 0) go to a
-   temporary file in the same directory, synced; it is read back, decompressed and
-   checked again; ``os.replace`` makes it ``<sha256>.json.gz`` and only then is the
+   temporary file of a name no other run uses (``mkstemp`` in the same directory),
+   synced; it is read back, decompressed and checked; ``os.replace`` makes it
+   ``<sha256>.json.gz``, which is read back and checked again, and only then is the
    plain file removed.  A failed step leaves the plain file and is listed under
-   ``errors``.
+   ``errors``.  Temporary files a stopped run left are removed.
 
 Nothing records progress: the files are the state, so a stopped run is simply run
 again.  ``--dry-run`` reads and compresses in memory but writes and removes nothing.
 ``--limit`` caps the files converted in one run; ``--source`` keeps to some sources'
-directories.  The run refuses to start, and stops before the next file, between 21:30
-and 23:30 Taipei time (the daily job) and within 10 minutes of an even hour (news).
-One writer at a time: run it in the maintenance mode, or with nothing else writing to
-the volume (docs/ops/RESEARCH_DB.md, docs/ops/CLI.md).
+directories.  The run refuses to start, and stops before the next file, inside the daily
+window (``daily_window`` of tools/ops/workflow.json, Taipei time) and within 10 minutes
+of an even hour (news).  One conversion per raw directory: a run other than a dry run
+holds ``flock`` on ``<RAW_DIR>/.raw-compress.lock`` and refuses (exit 2) when another
+run holds it.  Nothing else should write the volume meanwhile: run it in the maintenance
+mode, or with no other writer (docs/ops/RESEARCH_DB.md, docs/ops/CLI.md).  A directory
+the walk cannot read is listed under ``errors``.
 
 Prints one JSON object.  Exit 0 when nothing is mismatched and nothing failed, 1
 otherwise, 2 when refused.
@@ -36,28 +40,44 @@ otherwise, 2 when refused.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
 import re
 import sys
+import tempfile
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-BACKEND = Path(__file__).resolve().parents[2] / "backend"
-if str(BACKEND) not in sys.path:
-    sys.path.insert(0, str(BACKEND))
+HERE = Path(__file__).resolve().parent
+BACKEND = HERE.parents[1] / "backend"
+for _path in (BACKEND, HERE):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
+import workflow_config  # noqa: E402
 from app.raw_paths import compress, compressed_file, decompress  # noqa: E402
 
 TAIPEI = timezone(timedelta(hours=8))
-DAILY_WINDOW = ((21, 30), (23, 30))
 NEWS_MARGIN_MINUTES = 10
 CAPTURE_NAME = re.compile(r"^[0-9a-f]{64}\.json$")
+# Temporary files: ".<sha256>.json.gz.tmp-raw-compress" (before the review of PR #1444,
+# one fixed name) and ".<sha256>.json.gz.tmp-raw-compress-<random>" (mkstemp).
 TMP_SUFFIX = ".tmp-raw-compress"
+TMP_NAME = re.compile(r"^\.[0-9a-f]{64}\.json\.gz\.tmp-raw-compress(-.+)?$")
+LOCK_NAME = ".raw-compress.lock"
 MAX_LISTED = 200
+
+
+def daily_window() -> tuple[int, int]:
+    """The daily job's window in minutes after Taipei midnight (workflow.json)."""
+
+    start, end = workflow_config.get("daily_window")
+    minutes = [int(text[:2]) * 60 + int(text[3:]) for text in (start, end)]
+    return minutes[0], minutes[1]
 
 
 def window_problem(now: datetime) -> str | None:
@@ -65,9 +85,10 @@ def window_problem(now: datetime) -> str | None:
 
     local = now.astimezone(TAIPEI)
     minutes = local.hour * 60 + local.minute
-    (start_h, start_m), (end_h, end_m) = DAILY_WINDOW
-    if start_h * 60 + start_m <= minutes < end_h * 60 + end_m:
-        return f"Taipei time {local:%H:%M} is inside 21:30-23:30 (daily job)"
+    start, end = daily_window()
+    if start <= minutes < end:
+        window = f"{start // 60:02d}:{start % 60:02d}-{end // 60:02d}:{end % 60:02d}"
+        return f"Taipei time {local:%H:%M} is inside {window} (daily job)"
     offset = minutes % 120
     if offset < NEWS_MARGIN_MINUTES or offset >= 120 - NEWS_MARGIN_MINUTES:
         return (
@@ -77,12 +98,17 @@ def window_problem(now: datetime) -> str | None:
     return None
 
 
-def captures(raw_dir: Path, sources: list[str] | None) -> Iterator[Path]:
-    """Every plain ``<sha256>.json`` under RAW_DIR (or its SOURCES), in path order."""
+def captures(
+    raw_dir: Path, sources: list[str] | None, unreadable: Callable[[OSError], None]
+) -> Iterator[Path]:
+    """Every plain ``<sha256>.json`` under RAW_DIR (or its SOURCES), in path order.
+
+    A directory the walk cannot list goes to UNREADABLE instead of being skipped.
+    """
 
     roots = [raw_dir / name for name in sources] if sources else [raw_dir]
     for root in roots:
-        for directory, subdirs, names in os.walk(root):
+        for directory, subdirs, names in os.walk(root, onerror=unreadable):
             subdirs.sort()
             for name in sorted(names):
                 if CAPTURE_NAME.match(name):
@@ -108,13 +134,26 @@ def _whole(packed: Path, digest: str) -> bool:
     return hashlib.sha256(content).hexdigest() == digest
 
 
+def _remove_stale_temporaries(directory: Path, target: Path) -> None:
+    """Temporary files of TARGET a stopped run left (this run holds the lock)."""
+
+    prefix = f".{target.name}{TMP_SUFFIX}"
+    for leftover in directory.iterdir():
+        if leftover.name.startswith(prefix) and TMP_NAME.match(leftover.name):
+            leftover.unlink(missing_ok=True)
+
+
 def _write_checked(path: Path, packed: bytes, digest: str, mode: int) -> None:
-    """Write PACKED as PATH's ``.gz`` through a synced, read-back temporary file."""
+    """Make PATH's ``.gz`` hold PACKED: a synced temporary file of its own name, read
+    back, renamed into place and read back again.  Raises when a check fails."""
 
     target = compressed_file(path)
-    temporary = path.parent / f".{target.name}{TMP_SUFFIX}"
+    _remove_stale_temporaries(path.parent, target)
+    descriptor, name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{target.name}{TMP_SUFFIX}-"
+    )
+    temporary = Path(name)
     try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
         with os.fdopen(descriptor, "wb") as handle:
             os.fchmod(handle.fileno(), mode)
             handle.write(packed)
@@ -127,6 +166,8 @@ def _write_checked(path: Path, packed: bytes, digest: str, mode: int) -> None:
         temporary.unlink(missing_ok=True)
         raise
     _sync_directory(path.parent)
+    if not _whole(target, digest):
+        raise OSError(f"{target} does not read back as {digest} after the rename")
 
 
 def convert(
@@ -146,7 +187,11 @@ def convert(
         if len(target) < MAX_LISTED:
             target.append(item)
 
-    for path in captures(raw_dir, sources):
+    def unreadable(exc: OSError) -> None:
+        counts["errors"] += 1
+        listed(errors, {"file": str(exc.filename), "error": str(exc)})
+
+    for path in captures(raw_dir, sources, unreadable):
         if limit is not None and counts["converted"] >= limit:
             stopped = f"limit {limit} reached"
             break
@@ -183,7 +228,7 @@ def convert(
             counts["bytes_before"] += len(content)
             counts["bytes_after"] += packed_path.stat().st_size
             if not dry_run:
-                path.unlink()
+                path.unlink(missing_ok=True)
                 _sync_directory(path.parent)
             continue
         packed = compress(content)
@@ -194,7 +239,7 @@ def convert(
             continue
         try:
             _write_checked(path, packed, digest, mode)
-            path.unlink()
+            path.unlink(missing_ok=True)
             _sync_directory(path.parent)
         except OSError as exc:
             counts["errors"] += 1
@@ -240,6 +285,18 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _lock(raw_dir: Path) -> int | None:
+    """A descriptor holding the conversion lock of RAW_DIR; None when another run has it."""
+
+    descriptor = os.open(raw_dir / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+    return descriptor
+
+
 def main(
     argv: list[str] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -257,12 +314,28 @@ def main(
             refused.append(f"source {name!r} is not a directory under {raw_dir}")
     if args.limit is not None and args.limit < 1:
         refused.append("--limit must be at least 1")
+    lock = None
+    if not refused and not args.dry_run:
+        lock = _lock(raw_dir)
+        if lock is None:
+            refused.append(
+                f"another conversion holds {raw_dir / LOCK_NAME}; "
+                "one conversion per raw directory"
+            )
     if refused:
         print(json.dumps({"refused": refused}, ensure_ascii=False))
         return 2
-    result = convert(
-        raw_dir, dry_run=args.dry_run, limit=args.limit, sources=args.source, now=now
-    )
+    try:
+        result = convert(
+            raw_dir,
+            dry_run=args.dry_run,
+            limit=args.limit,
+            sources=args.source,
+            now=now,
+        )
+    finally:
+        if lock is not None:
+            os.close(lock)
     print(json.dumps(result, ensure_ascii=False, indent=1))
     return 1 if result["mismatched"] or result["errors"] else 0
 

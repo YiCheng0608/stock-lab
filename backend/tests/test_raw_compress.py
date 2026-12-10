@@ -385,3 +385,120 @@ def test_the_converted_file_keeps_the_plain_files_mode(tmp_path):
     os.chmod(path, 0o640)
     raw_compress.convert(raw, now=_quiet)
     assert compressed_file(path).stat().st_mode & 0o777 == 0o640
+
+
+# --- review of PR #1444: two conversions, the lock, unreadable directories ---------
+
+
+def _unpacked_sha(path: Path) -> str:
+    return _sha(read_raw_bytes(str(path)))
+
+
+def test_a_second_run_converting_the_same_file_meanwhile_leaves_it_whole(
+    tmp_path, monkeypatch
+):
+    """Each run writes its own temporary file, so the .gz renamed into place is the one
+    that run checked; the plain file goes only after the .gz reads back."""
+
+    raw = tmp_path / "raw"
+    files = _fixture_raw(raw)
+    path = files["capture3"]  # mops: the only capture there
+    real = raw_compress._whole
+    inner = {}
+
+    def whole(packed: Path, digest: str) -> bool:
+        if raw_compress.TMP_SUFFIX in packed.name and not inner:
+            monkeypatch.setattr(raw_compress, "_whole", real)
+            inner["result"] = raw_compress.convert(raw, sources=["mops"], now=_quiet)
+            monkeypatch.setattr(raw_compress, "_whole", whole)
+        return real(packed, digest)
+
+    monkeypatch.setattr(raw_compress, "_whole", whole)
+    outer = raw_compress.convert(raw, sources=["mops"], now=_quiet)
+    assert inner["result"]["converted"] == 1
+    assert outer["converted"] + outer["errors"] == 1
+    assert not path.exists()
+    assert _unpacked_sha(path) == path.name[: -len(".json")]
+    assert [p.name for p in path.parent.iterdir() if "tmp" in p.name] == []
+
+
+def test_a_gz_changed_after_its_check_keeps_the_plain_file(tmp_path, monkeypatch):
+    """The review's case: the temporary file is truncated after it was checked (another
+    writer of the same inode).  The .gz is read back after the rename, so the plain file
+    stays and the run reports an error; the next run converts it."""
+
+    raw = tmp_path / "raw"
+    files = _fixture_raw(raw)
+    path = files["capture3"]
+    content = path.read_bytes()
+    real = raw_compress._whole
+
+    def whole(packed: Path, digest: str) -> bool:
+        checked = real(packed, digest)
+        if raw_compress.TMP_SUFFIX in packed.name:
+            packed.write_bytes(b"")
+        return checked
+
+    monkeypatch.setattr(raw_compress, "_whole", whole)
+    result = raw_compress.convert(raw, sources=["mops"], now=_quiet)
+    assert (result["converted"], result["errors"]) == (0, 1)
+    assert "after the rename" in result["error_files"][0]["error"]
+    assert path.read_bytes() == content
+    monkeypatch.setattr(raw_compress, "_whole", real)
+    again = raw_compress.convert(raw, sources=["mops"], now=_quiet)
+    assert (again["converted"], again["errors"]) == (1, 0)
+    assert _unpacked_sha(path) == path.name[: -len(".json")]
+
+
+def test_a_second_conversion_of_the_directory_is_refused(tmp_path, capsys):
+    import fcntl
+
+    raw = tmp_path / "raw"
+    _fixture_raw(raw)
+    held = os.open(raw / raw_compress.LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o644)
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        before = _snapshot(raw)
+        assert raw_compress.main(["--raw-dir", str(raw)], now=_quiet) == 2
+        refused = json.loads(capsys.readouterr().out)["refused"]
+        assert "another conversion holds" in refused[0]
+        assert _snapshot(raw) == before
+        # A dry run writes nothing and takes no lock.
+        assert raw_compress.main(["--raw-dir", str(raw), "--dry-run"], now=_quiet) == 1
+    finally:
+        os.close(held)
+    assert raw_compress.main(["--raw-dir", str(raw)], now=_quiet) == 1  # mismatched
+
+
+def test_a_stale_temporary_file_of_either_name_is_removed(tmp_path):
+    raw = tmp_path / "raw"
+    files = _fixture_raw(raw)
+    path = files["capture0"]
+    for suffix in ("", "-k3j9x_q1"):
+        stray = path.parent / f".{path.name}.gz{raw_compress.TMP_SUFFIX}{suffix}"
+        stray.write_bytes(b"\x1f\x8b half")
+    raw_compress.convert(raw, now=_quiet)
+    assert [p.name for p in path.parent.iterdir() if "tmp" in p.name] == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a 000 directory")
+def test_a_directory_the_walk_cannot_read_is_an_error(tmp_path):
+    raw = tmp_path / "raw"
+    _fixture_raw(raw)
+    closed = raw / "twse" / "2026" / "12" / "09"
+    closed.mkdir(parents=True)
+    closed.chmod(0)
+    try:
+        result = raw_compress.convert(raw, now=_quiet)
+    finally:
+        closed.chmod(0o755)
+    assert result["errors"] == 1
+    assert result["error_files"][0]["file"] == str(closed)
+
+
+def test_the_daily_window_comes_from_the_workflow_settings(monkeypatch):
+    monkeypatch.setattr(
+        raw_compress.workflow_config, "get", lambda key: ["15:00", "16:00"]
+    )
+    assert "daily job" in raw_compress.window_problem(QUIET)
+    assert raw_compress.window_problem(QUIET.replace(hour=21, minute=40)) is None

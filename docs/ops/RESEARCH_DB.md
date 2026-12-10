@@ -680,8 +680,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name research-trade-count --network none \
 新抓的 raw 直接存成 `<sha256>.json.gz`（[DATA_SOURCES](../DATA_SOURCES.md#官方來源)）；之前存的未壓縮 `<sha256>.json` 由 [`tools/ops/raw_compress.py`](../../tools/ops/raw_compress.py) 就地轉換（選項與輸出見 [CLI](CLI.md#測試與驗證)）。`raw_payloads` 不改，各 reread／backfill 與 `tools/audit/raw_files.py` 兩種檔都讀。
 
 - **前提**：研究 volume 用的 image 要含 #1439 的讀取端（任何讀研究 raw 的容器都是），否則轉過的檔讀不到（[版本回退](../RELEASE.md#版本回退)）。
-- **單一寫入者**：轉換會刪改研究 volume 的 raw 檔。開跑前看 `docker ps`，沒有 `research-*` 容器在跑；跑的期間不開新的研究批次。
-- **時段**：工具自己在台北 21:30～23:30 與偶數整點前後 10 分鐘拒絕開跑，跑到時段在下一檔之前停；停了重跑即續跑。
+- **單一寫入者**：轉換會刪改研究 volume 的 raw 檔。開跑前看 `docker ps`，沒有 `research-*` 容器在跑；跑的期間不開新的研究批次。兩個轉換不會同時跑：工具持有 `raw/.raw-compress.lock`，第二個會拒絕（exit 2）。
+- **時段**：工具自己在 daily 時段（[流程設定](WORKFLOW_CONFIG.md)的 `daily_window`，台北 21:30～23:30）與偶數整點前後 10 分鐘拒絕開跑，跑到時段在下一檔之前停；停了重跑即續跑。
 - **驗收**：轉換前後各跑一次 `tools/audit/raw_files.py --db /data/stock.db --fallback-raw-dir /prod/raw`（[LOCAL](LOCAL.md#讀-raw-的工具)），`damaged` 與各 `by_state` 數相同；`df` 記 VM 可用空間的變化；抽一個 reread 工具（例如 `events reread --dry-run` 或 `trade-count reread`）確認讀得到轉過的檔。
 
 ```bash

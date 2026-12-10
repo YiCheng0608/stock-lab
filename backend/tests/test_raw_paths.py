@@ -105,7 +105,8 @@ CHAINED = re.compile(
     + r"|open\(\s*payload_file\("
     + r"|payload_file\([^()]*(?:\([^()]*\))?[^()]*\)\s*\.open\("
 )
-ASSIGNED = re.compile(r"^\s*(\w+)\s*=\s*payload_file\(", re.MULTILINE)
+# "path = payload_file(...)" and "path: Path = payload_file(...)".
+ASSIGNED = re.compile(r"^\s*(\w+)\s*(?::[^=\n]+)?=\s*payload_file\(", re.MULTILINE)
 
 
 def _readers() -> list[Path]:
@@ -122,13 +123,19 @@ def direct_reads(text: str) -> list[tuple[int, str]]:
         if names
         else None
     )
-    return [
-        (number, line.strip())
-        for number, line in enumerate(text.splitlines(), start=1)
+    lines = text.splitlines()
+    found = {
+        number
+        for number, line in enumerate(lines, start=1)
         if DIRECT.search(line)
         or CHAINED.search(line)
         or (through is not None and through.search(line))
-    ]
+    }
+    # A call written over several lines: "payload_file(\n    x\n).read_bytes()".
+    found.update(
+        text.count("\n", 0, match.start()) + 1 for match in CHAINED.finditer(text)
+    )
+    return [(number, lines[number - 1].strip()) for number in sorted(found)]
 
 
 def test_no_reader_opens_payload_path_directly():
@@ -156,6 +163,8 @@ def test_the_scan_catches_a_direct_read():
     for text in (
         "    path = payload_file(row.payload_path)\n    content = path.read_bytes()\n",
         "    found = payload_file(p)\n    if found.is_file():\n",
+        "    path: Path = payload_file(p)\n    data = path.read_bytes()\n",
+        "    data = payload_file(\n        row.payload_path\n    ).read_bytes()\n",
     ):
         assert direct_reads(text), text
     for line in (
@@ -378,3 +387,30 @@ def test_windows_paths_keep_their_parts():
         "a.json",
     )
     assert PureWindowsPath(LEGACY).name == "raw"
+
+
+def test_a_plain_file_removed_before_it_opens_is_read_from_its_gz(monkeypatch):
+    """tools/ops/raw_compress.py removes the plain file once the .gz is whole; a reader
+    that saw the plain file a moment before reads the .gz."""
+
+    path, content = _capture()
+    path.write_bytes(content)
+    raw_paths.compressed_file(path).write_bytes(raw_paths.compress(content))
+    real = open
+
+    def converted_meanwhile(file, *args, **kwargs):
+        if Path(file) == path:
+            path.unlink()
+        return real(file, *args, **kwargs)
+
+    monkeypatch.setattr(raw_paths, "open", converted_meanwhile, raising=False)
+    assert raw_paths.read_raw_bytes(str(path)) == content
+
+
+def test_an_empty_plain_file_beside_a_whole_gz_reads_the_gz():
+    path, content = _capture()
+    path.write_bytes(b"")
+    raw_paths.compressed_file(path).write_bytes(raw_paths.compress(content))
+    assert raw_paths.read_raw_bytes(str(path)) == content
+    raw_paths.compressed_file(path).unlink()
+    assert raw_paths.read_raw_bytes(str(path)) == b""

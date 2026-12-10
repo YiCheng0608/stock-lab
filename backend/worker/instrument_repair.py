@@ -116,7 +116,14 @@ def _load(raw: RawPayload) -> Any:
         raise InstrumentRepairError(
             [f"raw_payloads({raw.id}): missing payload path or sha256"]
         )
-    encoded = read_raw_bytes(raw.payload_path)
+    try:
+        encoded = read_raw_bytes(raw.payload_path)
+    except FileNotFoundError:
+        raise  # callers count a missing file apart
+    except OSError as exc:
+        raise InstrumentRepairError(
+            [f"raw_payloads({raw.id}): file does not read: {exc}"]
+        ) from exc
     if hashlib.sha256(encoded).hexdigest() != raw.sha256:
         raise InstrumentRepairError(
             [f"raw_payloads({raw.id}): file content does not match sha256"]
