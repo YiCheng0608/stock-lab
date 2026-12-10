@@ -522,6 +522,258 @@ def ensure_strategy_formula_version(connection) -> bool:
     return True
 
 
+# (table, index, columns).  Two of a table may chain (instrument_id, then
+# (instrument_id, date)); both are covered by the table's unique identity.
+REDUNDANT_INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("instruments", "ix_instruments_exchange", ("exchange",)),
+    ("group_memberships", "ix_group_memberships_group_id", ("group_id",)),
+    ("market_bars", "ix_market_bars_instrument_id", ("instrument_id",)),
+    (
+        "market_bars",
+        "ix_market_bar_instrument_date",
+        ("instrument_id", "trading_date"),
+    ),
+    ("chip_snapshots", "ix_chip_snapshots_instrument_id", ("instrument_id",)),
+    (
+        "chip_snapshots",
+        "ix_chip_snapshot_instrument_date",
+        ("instrument_id", "trading_date"),
+    ),
+    (
+        "insider_transfer_declarations",
+        "ix_insider_transfer_declarations_raw_payload_id",
+        ("raw_payload_id",),
+    ),
+    ("fund_holdings", "ix_fund_holdings_period", ("period",)),
+    ("fund_flows_monthly", "ix_fund_flows_monthly_period", ("period",)),
+    (
+        "technical_features",
+        "ix_technical_features_instrument_id",
+        ("instrument_id",),
+    ),
+    ("group_daily_scores", "ix_group_daily_scores_group_id", ("group_id",)),
+    (
+        "group_daily_score_archive",
+        "ix_group_daily_score_archive_group_id",
+        ("group_id",),
+    ),
+    ("strategy_versions", "ix_strategy_versions_name", ("name",)),
+    ("signals", "ix_signals_instrument_id", ("instrument_id",)),
+    ("signal_evaluations", "ix_signal_evaluations_signal_id", ("signal_id",)),
+    ("signal_settlements", "ix_signal_settlements_signal_id", ("signal_id",)),
+    ("ingestion_runs", "ix_ingestion_runs_run_type", ("run_type",)),
+    (
+        "corporate_actions",
+        "ix_corporate_actions_instrument_id",
+        ("instrument_id",),
+    ),
+    (
+        "corporate_actions",
+        "ix_corporate_action_instrument_date",
+        ("instrument_id", "action_date"),
+    ),
+    (
+        "fundamental_snapshots",
+        "ix_fundamental_snapshots_instrument_id",
+        ("instrument_id",),
+    ),
+    (
+        "fundamental_snapshots",
+        "ix_fundamental_instrument_period",
+        ("instrument_id", "period_end"),
+    ),
+    (
+        "financial_report_filings",
+        "ix_financial_report_filings_instrument_id",
+        ("instrument_id",),
+    ),
+    ("events", "ix_events_instrument_id", ("instrument_id",)),
+    ("events", "ix_event_instrument_date", ("instrument_id", "event_date")),
+    ("news_items", "ix_news_items_collected_at", ("collected_at",)),
+    # Same column as ix_news_event (0004), which stays.
+    ("news_items", "ix_news_items_event_id", ("event_id",)),
+    ("data_quality", "ix_data_quality_entity_type", ("entity_type",)),
+    ("data_quality", "ix_data_quality_entity", ("entity_type", "entity_key")),
+    (
+        "schedule_run_steps",
+        "ix_schedule_run_steps_schedule_run_id",
+        ("schedule_run_id",),
+    ),
+    (
+        "news_llm_results",
+        "ix_news_llm_results_news_item_id",
+        ("news_item_id",),
+    ),
+    ("candidate_runs", "ix_candidate_runs_trading_date", ("trading_date",)),
+    ("daily_candidates", "ix_daily_candidates_trading_date", ("trading_date",)),
+    (
+        "preopen_news_checks",
+        "ix_preopen_news_checks_list_date",
+        ("list_date",),
+    ),
+    (
+        "candidate_llm_notes",
+        "ix_candidate_llm_notes_daily_candidate_id",
+        ("daily_candidate_id",),
+    ),
+    ("tracking_plan_sessions", "ix_tracking_plan_sessions_plan_id", ("plan_id",)),
+    ("strategy_levels", "ix_strategy_levels_signal_id", ("signal_id",)),
+    (
+        "action_tier_snapshots",
+        "ix_action_tier_snapshots_trading_date",
+        ("trading_date",),
+    ),
+    ("mainstream_runs", "ix_mainstream_runs_trading_date", ("trading_date",)),
+    ("mainstream_items", "ix_mainstream_items_trading_date", ("trading_date",)),
+    (
+        "strategy_list_runs",
+        "ix_strategy_list_runs_trading_date",
+        ("trading_date",),
+    ),
+    (
+        "strategy_list_items",
+        "ix_strategy_list_items_trading_date",
+        ("trading_date",),
+    ),
+    ("theme_heat_runs", "ix_theme_heat_runs_trading_date", ("trading_date",)),
+    ("theme_heat_scores", "ix_theme_heat_scores_trading_date", ("trading_date",)),
+    (
+        "theme_cluster_runs",
+        "ix_theme_cluster_runs_trading_date",
+        ("trading_date",),
+    ),
+    (
+        "theme_cluster_members",
+        "ix_theme_cluster_members_trading_date",
+        ("trading_date",),
+    ),
+    (
+        "candidate_pool_runs",
+        "ix_candidate_pool_runs_trading_date",
+        ("trading_date",),
+    ),
+    ("candidate_pool_items", "ix_candidate_pool_items_run_id", ("run_id",)),
+    (
+        "premarket_ai_readings",
+        "ix_premarket_ai_readings_session_date",
+        ("session_date",),
+    ),
+    (
+        "premarket_ai_stocks",
+        "ix_premarket_ai_stocks_reading_id",
+        ("reading_id",),
+    ),
+    (
+        "premarket_ai_scores",
+        "ix_premarket_ai_scores_reading_id",
+        ("reading_id",),
+    ),
+    (
+        "ai_list_readings",
+        "ix_ai_list_readings_session_date",
+        ("session_date",),
+    ),
+    ("ai_list_picks", "ix_ai_list_picks_reading_id", ("reading_id",)),
+    ("ai_list_scores", "ix_ai_list_scores_reading_id", ("reading_id",)),
+)
+
+
+def _quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _indexes(connection, table: str) -> dict[str, tuple[bool, bool, tuple]]:
+    """Name -> (unique, partial, columns) of each index of ``table``.
+
+    An expression column reads as ``None``, so it never matches a column name.
+    """
+
+    found = {}
+    for row in connection.exec_driver_sql(
+        f"PRAGMA main.index_list({_quote(table)})"
+    ).all():
+        name, unique, partial = row[1], bool(row[2]), bool(row[4])
+        columns = tuple(
+            info[2]
+            for info in connection.exec_driver_sql(
+                f"PRAGMA main.index_info({_quote(name)})"
+            ).all()
+        )
+        found[name] = (unique, partial, columns)
+    return found
+
+
+def drop_plan(connection) -> list[tuple[str, str, str]]:
+    """(table, index, covering index) of each listed index to drop.
+
+    Raises before any DDL when a listed index that exists is unique, partial,
+    on other columns, or has no covering index that stays.
+    """
+
+    dropped = {name for _, name, _ in REDUNDANT_INDEXES}
+    plan, problems = [], []
+    cache: dict[str, dict] = {}
+    for table, name, columns in REDUNDANT_INDEXES:
+        if table not in cache:
+            cache[table] = _indexes(connection, table)
+        indexes = cache[table]
+        if name not in indexes:
+            continue
+        unique, partial, actual = indexes[name]
+        if unique or partial or actual != columns:
+            problems.append(f"{table}.{name}: unique/partial or columns {actual}")
+            continue
+        covers = sorted(
+            other
+            for other, (_, other_partial, other_columns) in indexes.items()
+            if other not in dropped
+            and not other_partial
+            and len(other_columns) >= len(columns)
+            and other_columns[: len(columns)] == columns
+        )
+        if not covers:
+            problems.append(f"{table}.{name}: no covering index stays")
+            continue
+        plan.append((table, name, covers[0]))
+    if problems:
+        raise RuntimeError(
+            "cannot drop redundant indexes (0071): " + "; ".join(problems)
+        )
+    return plan
+
+
+def drop_redundant_indexes(connection) -> list[tuple[str, str, str]]:
+    """Drop the indexes of ``REDUNDANT_INDEXES`` (0071, #1442); SQLite only.
+
+    Returns the (table, index, covering index) dropped.  Every check runs
+    before the first ``DROP INDEX``, so a refused database keeps all of them.
+    """
+
+    if connection.dialect.name != "sqlite":
+        return []
+    plan = drop_plan(connection)
+    for _, name, _ in plan:
+        connection.exec_driver_sql(f"DROP INDEX IF EXISTS {_quote(name)}")
+    return plan
+
+
+def create_redundant_indexes(connection) -> None:
+    """Create the ``REDUNDANT_INDEXES`` again, on the tables that exist."""
+
+    tables = {
+        row[0]
+        for row in connection.exec_driver_sql(
+            "SELECT name FROM main.sqlite_schema WHERE type='table'"
+        ).all()
+    }
+    for table, name, columns in REDUNDANT_INDEXES:
+        if table in tables:
+            connection.exec_driver_sql(
+                f"CREATE INDEX IF NOT EXISTS {_quote(name)} ON {_quote(table)} "
+                f"({', '.join(_quote(column) for column in columns)})"
+            )
+
+
 def _fallback_upgrade_on_connection(connection) -> None:
     from . import models  # noqa: F401
     from .db import Base
@@ -1211,6 +1463,15 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0070_governance_evaluations', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0071 drops the indexes another index of the table covers (#1442); the
+    # rebuilds above may have made some of them again, so it runs last.
+    drop_redundant_indexes(connection)
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0071_drop_redundant_indexes', CURRENT_TIMESTAMP)"
         )
     )
 

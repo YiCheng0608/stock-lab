@@ -856,7 +856,8 @@ def test_the_upgrade_adds_the_preopen_news_check_table(tmp_path, monkeypatch, en
         "news_json": True,
         "prompt_version": True,
     }
-    assert indexes["ix_preopen_news_checks_list_date"] == ["list_date"]
+    # 0071 (#1442) drops it: the unique (list_date, instrument_id) covers it.
+    assert "ix_preopen_news_checks_list_date" not in indexes
     assert indexes["ix_preopen_news_checks_candidate_run_id"] == ["candidate_run_id"]
     assert indexes["ix_preopen_news_checks_instrument_id"] == ["instrument_id"]
     assert ["list_date", "instrument_id"] in indexes.values()
