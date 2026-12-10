@@ -6,7 +6,6 @@ import json
 import socket
 from collections import UserDict
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, event, select, text
@@ -23,6 +22,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -420,7 +420,7 @@ def test_wholecollect_refetch_retains_identity_raw_and_two_consumers(
             assert output["type"] == "corporate_action"
             assert output["source_action_classification"]["kind"] == "ex_dividend"
             raw = db.get(RawPayload, actions[0].raw_payload_id)
-            raw_bytes = Path(raw.payload_path).read_bytes()
+            raw_bytes = read_raw_bytes(raw.payload_path)
             assert hashlib.sha256(raw_bytes).hexdigest() == raw.sha256
             assert json.loads(raw_bytes) == [dict(ROW, CashDividend="0.125")]
             return (

@@ -942,5 +942,5 @@ def test_a_raw_file_with_another_sha256_is_not_used(tmp_path):
     path = tmp_path / "a.json"
     path.write_bytes(b"{}")
     assert tool._raw_file(str(path), "0" * 64) is None
-    assert tool._raw_file(str(path), hashlib.sha256(b"{}").hexdigest()) == path
+    assert tool._raw_file(str(path), hashlib.sha256(b"{}").hexdigest()) == b"{}"
     assert tool._raw_file(str(tmp_path / "missing.json"), "0" * 64) is None

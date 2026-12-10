@@ -6,7 +6,6 @@ import json
 import socket
 from dataclasses import replace
 from datetime import date, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select, text
@@ -23,6 +22,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -256,8 +256,8 @@ def test_saved_rows_cutoff_cash_raw_order_and_provenance():
     assert all(r.action_date == DAY and r.exchange == "TPEx" for r in records)
     assert [r.details for r in records] == SAVED == before
     raw = payloads[0]
-    assert json.loads(raw.payload_path.read_text(encoding="utf-8")) == SAVED
-    assert hashlib.sha256(raw.payload_path.read_bytes()).hexdigest() == raw.sha256
+    assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == SAVED
+    assert hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
     assert all(r.payload_sha256 == raw.sha256 for r in records)
     # Prefer the precise per-share cash field over the displayed interest value.
     assert records[0].cash_dividend == float(SAVED[0]["CashDivdend"])
@@ -455,10 +455,9 @@ def test_collect_force_reuse_raw_fk_and_both_consumers(
         action = db.scalar(select(CorporateAction))
         action_id, raw_id = action.id, action.raw_payload_id
         raw = db.get(RawPayload, raw_id)
-        assert json.loads(Path(raw.payload_path).read_text(encoding="utf-8")) == rows
+        assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == rows
         assert (
-            hashlib.sha256(Path(raw.payload_path).read_bytes()).hexdigest()
-            == raw.sha256
+            hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
         )
     calls = len(fetcher.calls)
     assert pipeline.collect(DAY, adapter=adapter, force=False)["idempotent_reuse"]

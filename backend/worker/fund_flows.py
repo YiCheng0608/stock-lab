@@ -52,7 +52,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import utcnow
 from app.models import FundEvent, FundFlowMonthly, IngestionRun, RawPayload
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, raw_file_exists, read_raw_file
 from worker import pipeline, sources
 from worker.fund_holdings import (
     _OPTION,
@@ -1178,7 +1178,10 @@ def _read(path: Path) -> tuple[dict[str, Any] | None, bytes]:
     """A stored answer of this module (its name its SHA-256), None for another
     file's; and the file's bytes."""
 
-    content = path.read_bytes()
+    try:
+        content = read_raw_file(path)
+    except OSError as exc:
+        raise FundFlowsError(f"{path} does not read: {exc}") from exc
     if hashlib.sha256(content).hexdigest() != path.stem:
         raise FundFlowsError(f"{path} is not its SHA-256")
     try:
@@ -1221,7 +1224,7 @@ def _raw_row(
         db.add(raw)
         db.flush()
         counts["raw_rows_added"] += 1
-    elif not payload_file(raw.payload_path).is_file():
+    elif not raw_file_exists(payload_file(raw.payload_path)):
         raw.payload_path = str(target)
     return raw
 

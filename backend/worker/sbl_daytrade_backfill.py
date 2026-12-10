@@ -67,7 +67,7 @@ from app.models import (
     RawPayload,
     SecuritiesLendingDaily,
 )
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_file
 from worker import pipeline, sources
 from worker.sources import OfficialDataError
 
@@ -676,7 +676,7 @@ def read_raw(row: RawPayload) -> Any:
 
     path = payload_file(row.payload_path)
     try:
-        content = path.read_bytes()
+        content = read_raw_file(path)
     except OSError as exc:
         raise OfficialDataError(
             f"raw payload {row.id} is missing: {row.payload_path}"

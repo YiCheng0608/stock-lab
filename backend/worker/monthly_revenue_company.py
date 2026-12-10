@@ -53,7 +53,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.clock import utcnow
 from app.models import IngestionRun, Instrument, MarketBar, MonthlyRevenue, RawPayload
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_file
 from worker import pipeline
 from worker.monthly_revenue import BLOCK_MARKERS, Month, nominal_deadline
 from worker.quarterly_fundamentals import availability, roll_to_session
@@ -662,7 +662,7 @@ def _stored_answer(
         if not row.sha256 or raw_file_state(path, row.sha256) is not None:
             continue  # missing, empty or not the capture the row names
         try:
-            payload = json.loads(path.read_text("utf-8"))
+            payload = json.loads(read_raw_file(path).decode("utf-8"))
             html = payload["html"]
             parse_company_page(html, code, month)
         except (OSError, ValueError, KeyError, TypeError, OfficialDataError):

@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "backend") not in sys.path:
     sys.path.insert(0, str(ROOT / "backend"))
 
-from app.raw_paths import payload_file  # noqa: E402
+from app.raw_paths import payload_file, read_raw_file  # noqa: E402
 from worker.news_batch import (  # noqa: E402
     LISTED_STATUSES,
     STOCK_TYPES,
@@ -177,7 +177,7 @@ def build(db: Path, raw_root: str | None) -> dict:
             "ORDER BY collected_at DESC, id DESC LIMIT 1",
             (endpoint,),
         ).fetchone()
-        rows = json.loads(_resolve(path, raw_root).read_text(encoding="utf-8"))
+        rows = json.loads(read_raw_file(_resolve(path, raw_root)).decode("utf-8"))
         sources.append(
             {
                 "endpoint": endpoint,

@@ -22,6 +22,7 @@ from app.db import enable_sqlite_foreign_keys
 from app.main import app
 from app.migrations import upgrade_database
 from app.models import FundamentalSnapshot, IngestionRun, Instrument, RawPayload
+from app.raw_paths import read_raw_bytes
 from worker import pipeline, sources
 from worker import quarterly_fundamentals as qf
 from worker import trading_calendar
@@ -323,7 +324,7 @@ def test_backfill_writes_every_quarter_and_a_rerun_changes_nothing(factory):
         assert rows["2816"][1].revenue is None and rows["2816"][1].eps == 7.84
         raw = db.get(RawPayload, q2.raw_payload_id)
         assert raw.source == qf.RAW_SOURCE and raw.endpoint == qf.ENDPOINT
-        stored = json.loads(Path(raw.payload_path).read_text("utf-8"))
+        stored = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
         assert stored["form"]["season"] == "02" and "台積電" in stored["html"]
         run = db.get(IngestionRun, result["run_id"])
         assert run.run_type == qf.RUN_TYPE and run.records == 12

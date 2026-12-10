@@ -32,7 +32,7 @@ from typing import Any, Callable
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_bytes
 from app.clock import utcnow
 from app.db import SessionLocal
 from app.news import project_news
@@ -116,7 +116,14 @@ def _load(raw: RawPayload) -> Any:
         raise InstrumentRepairError(
             [f"raw_payloads({raw.id}): missing payload path or sha256"]
         )
-    encoded = payload_file(raw.payload_path).read_bytes()
+    try:
+        encoded = read_raw_bytes(raw.payload_path)
+    except FileNotFoundError:
+        raise  # callers count a missing file apart
+    except OSError as exc:
+        raise InstrumentRepairError(
+            [f"raw_payloads({raw.id}): file does not read: {exc}"]
+        ) from exc
     if hashlib.sha256(encoded).hexdigest() != raw.sha256:
         raise InstrumentRepairError(
             [f"raw_payloads({raw.id}): file content does not match sha256"]

@@ -13,11 +13,20 @@ reader fails as it did before.
 ``app.config.RAW_DIR``: tools/ops/data_check.py points ``STOCK_RAW_DIR`` at a scratch directory
 so nothing it fetches lands in the watchdog's data directory, yet the captures it reads are the
 real ones.
+
+A capture's file is stored compressed (#1439): ``payload_path`` still names ``<sha256>.json``
+and ``raw_payloads.sha256`` is still the hash of the uncompressed bytes, while the file on
+disk is ``<sha256>.json.gz`` (gzip). Files written before, and files not converted yet, are
+the plain ``<sha256>.json``. ``read_raw_bytes`` reads either: the plain file when it is there,
+else the ``.gz`` one, decompressed. A ``.zip`` and a ``.meta.json`` are never compressed.
 """
 
 from __future__ import annotations
 
+import errno
+import gzip
 import os
+import zlib
 from pathlib import Path, PurePosixPath
 
 from app import config
@@ -67,3 +76,108 @@ def payload_file(payload_path: str | os.PathLike[str] | None) -> Path:
     if relative is None:
         return path
     return raw_dir().joinpath(*relative.parts)
+
+
+# --- compressed captures (#1439) -------------------------------------------------
+
+GZIP_SUFFIX = ".gz"
+# Level 6 and mtime 0: the same content always gives the same bytes.
+GZIP_LEVEL = 6
+
+
+class RawFileError(OSError):
+    """A stored ``.gz`` file that does not decompress; the message names the file."""
+
+
+def compressed_file(path: str | os.PathLike[str]) -> Path:
+    """Where PATH (``<sha256>.json``) is kept compressed: ``<sha256>.json.gz``."""
+
+    path = Path(path)
+    return path.with_name(path.name + GZIP_SUFFIX)
+
+
+def is_compressible(path: str | os.PathLike[str]) -> bool:
+    """A capture stored compressed: ``<sha256>.json``, not a ``.meta.json``."""
+
+    name = Path(path).name
+    return name.endswith(".json") and not name.endswith(".meta.json")
+
+
+def compress(data: bytes) -> bytes:
+    return gzip.compress(data, GZIP_LEVEL, mtime=0)
+
+
+def decompress(data: bytes, path: str | os.PathLike[str]) -> bytes:
+    """DATA, the bytes of the ``.gz`` file PATH, decompressed; RawFileError names PATH."""
+
+    if not data:
+        raise RawFileError(errno.EIO, "an empty gzip file", os.fspath(path))
+    try:
+        return gzip.decompress(data)
+    except (OSError, EOFError, zlib.error) as exc:
+        raise RawFileError(
+            errno.EIO, f"not a whole gzip file ({exc})", os.fspath(path)
+        ) from exc
+
+
+def stored_file(path: str | os.PathLike[str]) -> Path | None:
+    """The file on disk for PATH: PATH itself, else its ``.gz``; None when neither is."""
+
+    path = Path(path)
+    if path.is_file():
+        return path
+    if is_compressible(path):
+        packed = compressed_file(path)
+        if packed.is_file():
+            return packed
+    return None
+
+
+def raw_file_exists(path: str | os.PathLike[str]) -> bool:
+    """Whether PATH, or its ``.gz``, is a file (an already mapped path; see payload_file)."""
+
+    return stored_file(path) is not None
+
+
+def read_raw_file(path: str | os.PathLike[str]) -> bytes:
+    """The uncompressed bytes of the capture at PATH, an already mapped path.
+
+    PATH itself when it is a file, else ``PATH.gz`` decompressed.  The ``.gz`` is also
+    read when PATH is removed between the check and the open (tools/ops/raw_compress.py
+    converting it meanwhile), and when PATH is 0 bytes with a ``.gz`` beside it (a write
+    stopped between the ``.gz`` and the removal of the old file).  Neither there is
+    FileNotFoundError for PATH; a ``.gz`` that does not decompress is RawFileError (an
+    OSError) naming the ``.gz`` file.
+    """
+
+    path = Path(path)
+    compressible = is_compressible(path)
+    packed = compressed_file(path) if compressible else None
+    if path.is_file():
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except FileNotFoundError:
+            if packed is None:
+                raise
+        else:
+            if data or packed is None or not packed.is_file():
+                return data
+    if packed is not None:
+        try:
+            with open(packed, "rb") as handle:
+                return decompress(handle.read(), packed)
+        except FileNotFoundError:
+            pass
+    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), str(path))
+
+
+def read_raw_bytes(payload_path: str | os.PathLike[str] | None) -> bytes:
+    """The uncompressed bytes of the capture ``raw_payloads.payload_path`` names.
+
+    ``payload_file`` maps the path to this environment; ``read_raw_file`` reads the
+    plain file or its ``.gz``.  Every reader of a stored capture goes through this
+    (backend/tests/test_raw_paths.py).
+    """
+
+    return read_raw_file(payload_file(payload_path))

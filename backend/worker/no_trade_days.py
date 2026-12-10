@@ -29,7 +29,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import Instrument, MarketBar, NoTradeDay, RawPayload
-from app.raw_paths import payload_file
+from app.raw_paths import read_raw_bytes
 from worker.sources import (
     TPEX_DAILY_ENDPOINT,
     TPEX_HISTORY_API,
@@ -87,7 +87,7 @@ class NoTradeDayError(Exception):
 
 def _load(capture: RawPayload, trading_date: date) -> Any:
     try:
-        content = payload_file(capture.payload_path).read_bytes()
+        content = read_raw_bytes(capture.payload_path)
     except OSError as exc:
         raise NoTradeDayError(
             f"raw payload {capture.id} cannot be read: {capture.payload_path}: {exc}"
