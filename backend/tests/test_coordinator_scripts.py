@@ -52,6 +52,8 @@ SCRIPTS = (
     "close_task.sh",
     "patrol.sh",
     "event_queue.py",
+    # #1460: stock-lab's event source, workflow.json event_sources
+    "stock_lab_events.py",
     "monitor.sh",
     "orca_wake.sh",
     "http_wake.sh",

@@ -1939,6 +1939,17 @@ def _eq():
     return event_queue
 
 
+def _src():
+    """stock-lab's event source (tools/ops/stock_lab_events.py, #1460): the job logs and
+    the watchdog's, moved out of event_queue.py."""
+    sys.path.insert(0, str(OPS))
+    try:
+        import stock_lab_events
+    finally:
+        sys.path.remove(str(OPS))
+    return stock_lab_events
+
+
 def _tier(event: dict) -> str:
     return f"quiet:{event['quiet']}" if event.get("quiet") else event["tier"]
 
@@ -2036,7 +2047,7 @@ def test_job_end_tiers(tmp_path) -> None:
         encoding="utf-8",
     )
     origin = datetime(2026, 10, 24, 23, tzinfo=timezone.utc).timestamp()
-    tiers = {e["at"]: e["tier"] for e in _eq().job_events(tmp_path, origin)}
+    tiers = {e["at"]: e["tier"] for e in _src().job_events(tmp_path, origin)}
     assert tiers == {
         "2026-10-25T10:00:00Z": "batch",
         "2026-10-25T11:00:00Z": "urgent",
@@ -2057,7 +2068,7 @@ def test_gzipped_job_logs_keep_their_events_and_tail(tmp_path) -> None:
     its last end line, not 沒有日誌."""
     import gzip
 
-    eq = _eq()
+    eq = _src()
     text = "===== 2026-10-25T10:00:00Z end exit=1 seconds=5\n"
     (tmp_path / "daily-20261025.log").write_text(text, encoding="utf-8")
     plain = eq.job_events(tmp_path, 0)
@@ -2086,7 +2097,7 @@ def test_gzipped_job_logs_keep_their_events_and_tail(tmp_path) -> None:
 def test_a_damaged_gzipped_job_log_is_skipped(tmp_path, data) -> None:
     """#1440 review: a damaged (zlib.error) or cut-short (EOFError) .log.gz is skipped
     like an unreadable .log; the monitor's poll does not fail on it."""
-    eq = _eq()
+    eq = _src()
     (tmp_path / "daily-20261024.log.gz").write_bytes(data)
     assert eq.job_events(tmp_path, 0) == []
     assert eq.job_tails(tmp_path)["daily"].startswith("daily-20261024.log.gz ")
@@ -2094,7 +2105,7 @@ def test_a_damaged_gzipped_job_log_is_skipped(tmp_path, data) -> None:
 
 def test_gh_auth_is_urgent_and_slots_ride_on_the_next_wake(tmp_path) -> None:
     eq = _eq()
-    (event,) = eq.gh_auth_events(tmp_path, 0, NOW, "HTTP 401")
+    (event,) = eq.gh_refused_events(NOW, "HTTP 401")
     assert event["tier"] == "urgent"
     (slots,) = eq.slot_events(_worktrees("task/316-a"))
     assert slots["tier"] == "batch"

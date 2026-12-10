@@ -3,10 +3,13 @@
 The GitHub repo, the coordinator's comment mark, the data and release directory names,
 the wake listener's port and service name and the #1 body limit live in
 tools/ops/workflow.json (docs/ops/WORKFLOW_CONFIG.md); the tools read them through
-workflow_config.{py,sh,cjs}. This test fails when one is written back into a file of
-SCANNED. Not scanned: workflow.json itself, tests and their fixtures, docs/, and the
-project's own files (watchdog, deploy, quote_guard, screenshot, copy_db, data_check,
-db_revision, research and verify tools). agent_guard.cjs and sweep.sh join SCANNED with
+workflow_config.{py,sh,cjs}. Since #1460 the scheduler's job logs and the watchdog's log
+(their file names, end line, news_llm_exit, gh_auth_failed and patrol's labels) are read
+by stock-lab's event source, tools/ops/stock_lab_events.py, which workflow.json
+event_sources names. This test fails when one is written back into a file of SCANNED.
+Not scanned: workflow.json itself, tests and their fixtures, docs/, and the project's
+own files (stock_lab_events.py, watchdog, deploy, quote_guard, screenshot, copy_db,
+data_check, db_revision, research and verify tools). agent_guard.cjs and sweep.sh join SCANNED with
 their own sub-issues of #1432 (4 and 5), checks.py's project rules with 7.
 """
 
@@ -68,14 +71,34 @@ PATTERNS = (
     ("#1 本文上限", re.compile(r"(?<!\d)14336(?!\d)")),
     ("看板編號", re.compile(r"projectV2\(number:\s*\d")),
     ("治理單編號", re.compile(r"issue\(number:\s*\d")),
+    # stock-lab's job logs and watchdog log (#1460): stock_lab_events.py reads them.
+    ("排程日誌檔名", re.compile(r"\b(?:daily|news)-(?:\d|\*|\{|\$|YYYY)|-\*\.log\b")),
+    ("看門狗日誌檔名", re.compile(r"watchdog\.log")),
+    ("排程結束列", re.compile(r"={5}")),
+    ("news-llm 結束碼", re.compile(r"news_llm_exit")),
+    ("看門狗的 gh 被拒列", re.compile(r"gh_auth_failed")),
+    ("排程與看門狗的標籤", re.compile(r"排程 (?:daily|news)|看門狗")),
 )
+# (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
+# still write (#1460 決定 7587276959). File and pattern together: another pattern in the
+# file, or the pattern in another file, is still found; an entry whose pattern is no
+# longer in its file fails test_no_stale_allowance.
+ALLOWED = {
+    ("wake_replay.py", "news-llm 結束碼"): (
+        "重放 stock-lab 的 news job_end 分級",
+        "母單 #1432 第 6 張",
+    ),
+}
 
 
-def hits(text: str) -> list[str]:
-    """'<line>: <what>' for every line of TEXT that writes a workflow value."""
+def hits(text: str, name: str = "") -> list[str]:
+    """'<line>: <what>' for every line of TEXT that writes a workflow value (but the
+    ALLOWED ones of file NAME)."""
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         for what, pattern in PATTERNS:
+            if (name, what) in ALLOWED:
+                continue
             if pattern.search(line):
                 out.append(f"{n}: {what}")
     return out
@@ -83,7 +106,7 @@ def hits(text: str) -> list[str]:
 
 @pytest.mark.parametrize("path", SCANNED, ids=lambda p: p.name)
 def test_no_workflow_value_written_in(path: Path) -> None:
-    found = hits(path.read_text(encoding="utf-8"))
+    found = hits(path.read_text(encoding="utf-8"), path.name)
     assert not found, (
         f"{path.relative_to(ROOT).as_posix()} 寫死了流程設定的值，改讀 tools/ops/workflow.json"
         f"（docs/ops/WORKFLOW_CONFIG.md）：{'；'.join(found)}"
@@ -100,6 +123,15 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         'gov_limit="${STOCK_GOVERNANCE_BODY_LIMIT:-14336}"',
         '"user(login:$owner){projectV2(number:1){"',
         'GOVERNANCE_FIELDS = "governance:issue(number:1){body}"',
+        # #1460: what event_queue.py read before stock_lab_events.py
+        'files = [*logs.glob(f"{job}-*.log"), *logs.glob(f"{job}-*.log.gz")]',
+        "name = 'daily-20261025.log'",
+        'text = (job_logs / "watchdog.log").read_text(encoding="utf-8")',
+        'END_LINE = re.compile(r"^===== (\\S+) end (.*)$")',
+        'failed = fields.get("news_llm_exit") in ("1", "wrapper_error")',
+        'GH_AUTH_LINE = re.compile(r"^(\\S+) gh_auth_failed .*")',
+        '("daily", "排程 daily"),',
+        '("watchdog", "看門狗"),',
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -114,3 +146,35 @@ def test_the_check_passes_reads_of_the_settings() -> None:
         "port 473380 and 1433\n"
     )
     assert hits(text) == []
+
+
+@pytest.mark.parametrize("entry", sorted(ALLOWED), ids=lambda e: f"{e[0]}:{e[1]}")
+def test_no_stale_allowance(entry) -> None:
+    """An allowance whose pattern its file no longer writes is to be removed."""
+    name, what = entry
+    pattern = dict(PATTERNS)[what]
+    text = (OPS / name).read_text(encoding="utf-8")
+    assert any(pattern.search(line) for line in text.splitlines()), (
+        f"ALLOWED 的 {name}「{what}」已不在檔裡，刪掉這條豁免"
+    )
+
+
+def test_allowed_is_one_file_and_one_value() -> None:
+    line = 'how = fields.get("news_llm_exit")\n'
+    assert hits(line, "wake_replay.py") == []
+    assert hits(line, "event_queue.py") == ["1: news-llm 結束碼"]
+    assert hits('x = "watchdog.log"\n', "wake_replay.py") == ["1: 看門狗日誌檔名"]
+
+
+def test_the_project_event_sources_are_not_scanned() -> None:
+    """#1460: the modules workflow.json event_sources names are the project's own files,
+    where its job logs are read; none of them is a file of SCANNED."""
+    import json
+
+    names = json.loads((OPS / "workflow.json").read_text(encoding="utf-8"))[
+        "event_sources"
+    ]
+    assert names, "workflow.json names no event source"
+    for name in names:
+        assert (OPS / f"{name}.py").is_file()
+        assert OPS / f"{name}.py" not in SCANNED

@@ -6,7 +6,8 @@
 # under Windows Task Scheduler before the cutover (task and script removed, #683).
 # No LLM: every --interval seconds it
 # polls the open PRs (CI, mergeStateStatus), the repository's new Issue/PR comments, the
-# task worktrees and the job logs, appends the events not queued yet to
+# task worktrees and the project's event sources (workflow.json event_sources, #1460;
+# docs/ops/MONITOR.md 專案的事件來源), appends the events not queued yet to
 # <queue>/events.jsonl (tools/ops/event_queue.py) and has the waker wake the coordinator
 # terminal of the heartbeat with one line "有 N 個事件…" for them. When the queue has
 # waited an hour with no coordinator heartbeat since, it comments on #1 asking the user
@@ -29,7 +30,8 @@
 # <queue>/monitor-heartbeat.json, which the watchdog reads.
 #
 # The queue directory holds the monitor's files and the coordinator's (heartbeat,
-# events-done.jsonl, written by patrol.sh); the job logs are read from <data>/logs. In
+# events-done.jsonl, written by patrol.sh); the project's event sources read
+# <data>/logs (record --source-logs). In
 # the container the queue is the host directory bind mounted at /coordination, so
 # patrol.sh on Windows reads it where it always did (#338).
 #
@@ -98,8 +100,8 @@ call_timeout="${MONITOR_CALL_TIMEOUT:-120}"
 wake_wait_ms=15000
 call() { timeout -k 10 "$call_timeout" "$@"; }
 
-job_logs="$data_dir/logs"
-logs="${queue:-$job_logs}"
+source_logs="$data_dir/logs"
+logs="${queue:-$source_logs}"
 mkdir -p "$logs" || die "建不了 $logs" 2
 log_file="$logs/monitor.log"
 lock_dir="$logs/monitor.lock"
@@ -268,7 +270,7 @@ poll() {
   fi
 
   # 5. queue, then wake; not if another monitor took the lock over meanwhile
-  args+=(--job-logs "$job_logs")
+  args+=(--source-logs "$source_logs")
   [ "$gh_refused" = 1 ] && args+=(--gh-refused "$gh_error")
   keep_lock
   out="$(eq record "$logs" "$now" "${args[@]}")" || { log poll_failed "gh_calls=$gh_calls$notes"; return; }
@@ -278,6 +280,10 @@ poll() {
   while IFS= read -r skipped; do
     log session_skipped "${skipped#session_skipped }" >/dev/null
   done < <(printf '%s\n' "$out" | grep '^session_skipped ')
+  # A project event source that could not be read (#1460): logged once per reason.
+  while IFS= read -r failed; do
+    log source_failed "${failed#source_failed }" >/dev/null
+  done < <(printf '%s\n' "$out" | grep '^source_failed ')
   read -r new pending _ wake terminal <<<"$summary"
   new="${new#new=}" pending="${pending#pending=}" wake="${wake#wake=}" terminal="${terminal#terminal=}"
   if [ "$wake" = 1 ] && [ "$record_only" = 1 ]; then
