@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from .history_settings import session_basis_start
 from .models import IngestionRun, Instrument, MarketBar, RawPayload, ScheduleRun
-from .raw_paths import payload_file
+from .raw_paths import read_raw_bytes
 from .decision_market_reads import read_market_date, read_market_source
 from worker.sources import parse_twse_taiex_from_all_daily_payload
 
@@ -356,9 +356,7 @@ def verified_taiex_sessions(
             if not raw.payload_path:
                 continue
             try:
-                payload = json.loads(
-                    payload_file(raw.payload_path).read_text(encoding="utf-8")
-                )
+                payload = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
             except (OSError, UnicodeError, TypeError, ValueError):
                 continue
             try:

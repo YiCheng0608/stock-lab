@@ -70,7 +70,12 @@ from app.models import (
     RawPayload,
     TradingCalendarDay,
 )
-from app.raw_paths import payload_file
+from app.raw_paths import (
+    GZIP_SUFFIX,
+    payload_file,
+    raw_file_exists,
+    read_raw_file,
+)
 from app.trading_calendar import CALENDAR_EXCHANGE
 from worker import bounded_http, pipeline, sources, t05st02_raw
 from worker.sources import OfficialDataError
@@ -1298,19 +1303,30 @@ class Capture:
 
 
 def _captures(root: Path, in_volume: bool) -> Iterator[tuple[Path, Path]]:
+    """Each stored answer under ROOT once, by the path ``payload_path`` would name
+    (``<sha256>.json``) whether the file is plain or ``.json.gz`` (#1439)."""
+
     base = root / RAW_SOURCE
     if not base.is_dir():
         return
-    for path in sorted(base.rglob("*.json")):
-        if path.name.endswith(".meta.json"):
-            continue
+    found = set()
+    for pattern in ("*.json", f"*.json{GZIP_SUFFIX}"):
+        for path in base.rglob(pattern):
+            if pattern != "*.json":
+                path = path.with_name(path.name[: -len(GZIP_SUFFIX)])
+            if not path.name.endswith(".meta.json"):
+                found.add(path)
+    for path in sorted(found):
         yield path, path.relative_to(root)
 
 
 def read_capture(path: Path, relative: Path, in_volume: bool) -> Capture | None:
     """A stored answer of this module, its name its SHA-256; None for another file."""
 
-    content = path.read_bytes()
+    try:
+        content = read_raw_file(path)
+    except OSError as exc:
+        raise FundHoldingsError(f"{path} does not read: {exc}") from exc
     if hashlib.sha256(content).hexdigest() != path.stem:
         raise FundHoldingsError(f"{path} is not its SHA-256")
     try:
@@ -1427,7 +1443,7 @@ def reread(
             db.add(raw)
             db.flush()
             counts["raw_rows_added"] += 1
-        elif not payload_file(raw.payload_path).is_file():
+        elif not raw_file_exists(payload_file(raw.payload_path)):
             raw.payload_path = str(target)
         if period not in available:
             available[period] = available_date(db, period)

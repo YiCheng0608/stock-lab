@@ -34,6 +34,7 @@ from app.models import (
     Instrument,
     RawPayload,
 )
+from app.raw_paths import raw_file_exists
 from worker import report_filings as rf
 from worker import sources
 
@@ -674,7 +675,7 @@ def test_write_end_to_end(factory, tmp_path):
         assert raw.source == rf.RAW_SOURCE
         assert raw.endpoint == rf.request_endpoint(rf.Target("8067", 2013))
         assert Path(raw.payload_path).name == f"{raw.sha256}.json"
-        assert Path(raw.payload_path).is_file()
+        assert raw_file_exists(raw.payload_path)
         assert len(rows) == counts["inserted"]
         dates = rf.filing_dates(db)
         assert dates[(ids["1314"], date(2013, 12, 31))] == datetime(

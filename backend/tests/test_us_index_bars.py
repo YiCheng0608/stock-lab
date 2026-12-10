@@ -7,7 +7,6 @@ temporary SQLite file and sockets are forbidden.
 from __future__ import annotations
 
 import socket
-from pathlib import Path
 from datetime import date, timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -27,6 +26,7 @@ from app.models import (
     RawPayload,
     TechnicalIndicator,
 )
+from app.raw_paths import read_raw_bytes
 from test_daily_schedule import combined
 from test_index_bars import COLLECT_DAY, IndexReportFetcher
 from worker import pipeline, sources
@@ -594,7 +594,7 @@ def test_an_answer_that_is_not_json_is_rejected_and_kept_as_raw(factory, monkeyp
         )
         raw = db.get(RawPayload, quality.checks_json["raw_payload_id"])
         assert raw.source == "finmind" and raw.endpoint == fetch.calls[0]
-        assert Response.text in Path(raw.payload_path).read_text(encoding="utf-8")
+        assert Response.text in read_raw_bytes(raw.payload_path).decode("utf-8")
 
 
 def test_a_rejected_or_failed_index_is_partial_and_keeps_its_raw(factory):

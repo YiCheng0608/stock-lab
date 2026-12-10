@@ -11,6 +11,7 @@ import pytest
 import index_bar_payloads
 import worker.sources as sources
 from app.indicators import is_synthetic_bar
+from app.raw_paths import compressed_file, raw_file_exists, read_raw_bytes
 from worker.mops_events import MOPS_EVENT_LIST_ENDPOINT
 
 
@@ -622,7 +623,9 @@ def test_official_adapters_normalize_universe_bars_actions_and_mops(
         date(2026, 7, 1)
     }
     assert len(batch.payloads) >= 14
-    assert all(item.sha256 and item.payload_path.exists() for item in batch.payloads)
+    assert all(
+        item.sha256 and raw_file_exists(item.payload_path) for item in batch.payloads
+    )
     assert fetcher.calls.count(sources.TPEX_SUSPEND_ENDPOINT) == 1
     assert fetcher.calls.count(sources.TPEX_SUSPEND_HISTORY_ENDPOINT) == 1
 
@@ -1577,7 +1580,8 @@ def test_a_capture_without_a_time_is_stamped_with_the_clock(frozen_utcnow):
 
 
 # Raw files survive a power loss (#772): written through a synced temporary file, an
-# empty or damaged file is rewritten with the same content, a whole one is kept.
+# empty or damaged file is rewritten with the same content, a whole one is kept.  A JSON
+# capture is kept as <sha256>.json.gz while its path stays <sha256>.json (#1439).
 
 _RAW_PAYLOAD = {"date": "2026-11-13", "rows": [[1, "台積電"]]}
 
@@ -1617,38 +1621,40 @@ def test_raw_files_are_synced_before_they_are_renamed_into_place(monkeypatch):
     monkeypatch.setattr(sources.os, "replace", replace)
     stored = _persist_raw()
     target, encoded = _raw_target()
+    packed = compressed_file(target)
     assert stored == target
-    assert target.read_bytes() == encoded
+    assert read_raw_bytes(str(target)) == encoded
     meta = target.with_suffix(".meta.json")
     assert json.loads(meta.read_text(encoding="utf-8"))["sha256"] == target.stem
     assert events == [
         ("fsync", "file"),
-        ("replace", target.name),
+        ("replace", packed.name),
         ("fsync", "dir"),
         ("fsync", "file"),
         ("replace", meta.name),
         ("fsync", "dir"),
     ]
     assert sorted(path.name for path in target.parent.iterdir()) == sorted(
-        [target.name, meta.name]
+        [packed.name, meta.name]
     )
 
 
 @pytest.mark.parametrize("damage", ["empty", "same_size_other_bytes", "missing_meta"])
 def test_a_damaged_raw_file_is_rewritten_with_the_same_content(damage, capsys):
     target, encoded = _raw_target()
+    packed = compressed_file(target)
     meta = target.with_suffix(".meta.json")
     _persist_raw()
     if damage == "empty":
-        target.write_bytes(b"")
+        packed.write_bytes(b"")
         meta.write_bytes(b"")
     elif damage == "same_size_other_bytes":
-        target.write_bytes(b"x" * len(encoded))
+        packed.write_bytes(b"x" * packed.stat().st_size)
     else:
         meta.unlink()
     capsys.readouterr()
     assert _persist_raw() == target
-    assert target.read_bytes() == encoded
+    assert read_raw_bytes(str(target)) == encoded
     assert json.loads(meta.read_text(encoding="utf-8"))["sha256"] == target.stem
     warned = capsys.readouterr()
     assert warned.out == ""
@@ -1659,8 +1665,9 @@ def test_a_damaged_raw_file_is_rewritten_with_the_same_content(damage, capsys):
 def test_a_whole_raw_file_is_not_rewritten(monkeypatch):
     target, _encoded = _raw_target()
     _persist_raw()
+    packed = compressed_file(target)
     meta = target.with_suffix(".meta.json")
-    before = (target.stat().st_mtime_ns, meta.stat().st_mtime_ns)
+    before = (packed.stat().st_mtime_ns, meta.stat().st_mtime_ns)
 
     def no_write(*_args, **_kwargs):
         raise AssertionError("a whole raw file must not be written again")
@@ -1668,7 +1675,7 @@ def test_a_whole_raw_file_is_not_rewritten(monkeypatch):
     monkeypatch.setattr(sources.os, "replace", no_write)
     monkeypatch.setattr(sources.tempfile, "mkstemp", no_write)
     assert _persist_raw() == target
-    assert (target.stat().st_mtime_ns, meta.stat().st_mtime_ns) == before
+    assert (packed.stat().st_mtime_ns, meta.stat().st_mtime_ns) == before
 
 
 def test_content_whose_sha_is_not_the_file_name_is_not_written():
@@ -1752,7 +1759,7 @@ def test_raw_files_keep_the_umask_mode_not_mkstemps_0600():
     expected = 0o666 & ~current
     target, _encoded = _raw_target()
     _persist_raw()
-    for path in (target, target.with_suffix(".meta.json")):
+    for path in (compressed_file(target), target.with_suffix(".meta.json")):
         assert stat.S_IMODE(path.stat().st_mode) == expected
 
 

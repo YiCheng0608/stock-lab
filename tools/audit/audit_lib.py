@@ -22,7 +22,12 @@ from typing import Any, Iterable
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
-from app.raw_paths import legacy_relative, payload_file  # noqa: E402
+from app.raw_paths import (  # noqa: E402
+    legacy_relative,
+    payload_file,
+    raw_file_exists,
+    read_raw_file,
+)
 
 # What the audit recomputes against (docs/spec/indicators.md); a product change of
 # these must change the audit too (backend/tests/test_audit.py pins them).
@@ -216,6 +221,8 @@ class RawFiles:
 
     Where the file is comes from ``app.raw_paths.payload_file``: the stored
     path when it exists, else an old Windows path under ``STOCK_RAW_DIR``.
+    A capture kept as ``<sha256>.json.gz`` (#1439) is read decompressed
+    (``app.raw_paths.read_raw_file``, which also opens with ``"rb"``).
     ``raw_dir`` (``--raw-dir``, a raw copy) is where an old Windows path is
     looked for when neither exists, like ``STOCK_STORED_RAW_DIR``.  A file that
     cannot be opened or decoded is ``None``: the comparison it feeds is
@@ -231,7 +238,7 @@ class RawFiles:
 
     def path(self, payload_path: str) -> Path:
         found = payload_file(payload_path)
-        if self.raw_dir is None or found.exists():
+        if self.raw_dir is None or raw_file_exists(found):
             return found
         relative = legacy_relative(payload_path)
         return found if relative is None else self.raw_dir.joinpath(*relative.parts)
@@ -244,8 +251,7 @@ class RawFiles:
             self.cache.move_to_end(payload_path)
             return self.cache[payload_path]
         try:
-            with open(self.path(payload_path), "rb") as handle:
-                data = json.loads(handle.read().decode("utf-8"))
+            data = json.loads(read_raw_file(self.path(payload_path)).decode("utf-8"))
         except (OSError, ValueError):
             self.unreadable += 1
             return None

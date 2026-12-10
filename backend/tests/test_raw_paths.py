@@ -93,8 +93,19 @@ def test_an_empty_path_stays_one_no_reader_can_open():
 
 
 # Every reader of a stored capture's file goes through payload_file: the code under
-# backend/app, backend/worker and tools/ never opens payload_path itself.
+# backend/app, backend/worker and tools/ never opens payload_path itself.  Nor does it
+# read or test the file payload_file gives with Path methods (#1439): the file may be
+# kept as ``<sha256>.json.gz``, which only read_raw_bytes / read_raw_file /
+# raw_file_exists (app.raw_paths) find.
 DIRECT = re.compile(r"(?:Path|open)\(\s*[\w.]*payload_path")
+FILE_METHODS = r"\.(?:read_bytes|read_text|is_file|exists)\("
+CHAINED = re.compile(
+    r"payload_file\([^()]*(?:\([^()]*\))?[^()]*\)\s*"
+    + FILE_METHODS
+    + r"|open\(\s*payload_file\("
+    + r"|payload_file\([^()]*(?:\([^()]*\))?[^()]*\)\s*\.open\("
+)
+ASSIGNED = re.compile(r"^\s*(\w+)\s*=\s*payload_file\(", re.MULTILINE)
 
 
 def _readers() -> list[Path]:
@@ -102,14 +113,29 @@ def _readers() -> list[Path]:
     return sorted(p for root in roots for p in root.rglob("*.py"))
 
 
+def direct_reads(text: str) -> list[tuple[int, str]]:
+    """Lines of TEXT reading a stored capture's file other than through app.raw_paths."""
+
+    names = sorted(set(ASSIGNED.findall(text)))
+    through = (
+        re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")" + FILE_METHODS)
+        if names
+        else None
+    )
+    return [
+        (number, line.strip())
+        for number, line in enumerate(text.splitlines(), start=1)
+        if DIRECT.search(line)
+        or CHAINED.search(line)
+        or (through is not None and through.search(line))
+    ]
+
+
 def test_no_reader_opens_payload_path_directly():
     found = [
-        f"{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}"
+        f"{path.relative_to(ROOT).as_posix()}:{number}: {line}"
         for path in _readers()
-        for number, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), start=1
-        )
-        if DIRECT.search(line)
+        for number, line in direct_reads(path.read_text(encoding="utf-8"))
     ]
     assert found == []
 
@@ -119,10 +145,116 @@ def test_the_scan_catches_a_direct_read():
         "payload = json.loads(Path(raw.payload_path).read_bytes())",
         'content = Path(capture.payload_path or "").read_bytes()',
         "with open(raw.payload_path, 'rb') as f:",
+        "content = payload_file(raw.payload_path).read_bytes()",
+        'text = payload_file(raw.payload_path).read_text(encoding="utf-8")',
+        "with open(payload_file(row.payload_path), 'rb') as handle:",
+        "with payload_file(row.payload_path).open('rb') as handle:",
+        "elif not payload_file(raw.payload_path).is_file():",
+        "if payload_file(str(row.payload_path)).exists():",
     ):
-        assert DIRECT.search(line), line
-    assert not DIRECT.search("payload_file(raw.payload_path).read_bytes()")
-    assert not DIRECT.search("payload_path=str(payload.payload_path),")
+        assert direct_reads(line), line
+    for text in (
+        "    path = payload_file(row.payload_path)\n    content = path.read_bytes()\n",
+        "    found = payload_file(p)\n    if found.is_file():\n",
+    ):
+        assert direct_reads(text), text
+    for line in (
+        "read_raw_bytes(raw.payload_path)",
+        "read_raw_file(payload_file(raw.payload_path))",
+        "raw_file_exists(payload_file(raw.payload_path))",
+        "payload_path=str(payload.payload_path),",
+        "    target = payload_file(row.payload_path)\n    other.read_bytes()\n",
+    ):
+        assert not direct_reads(line), line
+
+
+# --- compressed captures (#1439) -------------------------------------------------
+
+
+def _capture(name: str = "c", content: bytes = b'{"stat": "ok"}') -> tuple[Path, bytes]:
+    """A capture's path ``<sha256>.json`` under the test's raw directory."""
+
+    import hashlib
+
+    digest = hashlib.sha256(content).hexdigest()
+    path = Path(config.RAW_DIR, "twse", "2026", "12", "10", f"{digest}.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path, content
+
+
+def test_a_plain_and_a_compressed_capture_both_read():
+    path, content = _capture()
+    path.write_bytes(content)
+    assert raw_paths.read_raw_bytes(str(path)) == content
+    path.unlink()
+    raw_paths.compressed_file(path).write_bytes(raw_paths.compress(content))
+    assert raw_paths.read_raw_bytes(str(path)) == content
+    assert raw_paths.raw_file_exists(path)
+    assert raw_paths.stored_file(path) == path.with_name(path.name + ".gz")
+
+
+def test_a_compressed_capture_under_an_old_windows_path_reads():
+    path, content = _capture()
+    raw_paths.compressed_file(path).write_bytes(raw_paths.compress(content))
+    assert raw_paths.read_raw_bytes(_legacy(path)) == content
+
+
+def test_the_plain_file_is_read_first():
+    path, content = _capture()
+    path.write_bytes(content)
+    raw_paths.compressed_file(path).write_bytes(raw_paths.compress(b"other"))
+    assert raw_paths.read_raw_bytes(str(path)) == content
+
+
+def test_a_compressed_capture_hashes_to_its_row():
+    """The row's sha256 is the uncompressed bytes' (#1439): decompressing gives them."""
+
+    import hashlib
+
+    path, content = _capture()
+    sources.write_raw_file(path, content)
+    packed = raw_paths.compressed_file(path)
+    assert not path.exists() and packed.is_file()
+    assert hashlib.sha256(packed.read_bytes()).hexdigest() != path.name[: -len(".json")]
+    assert (
+        hashlib.sha256(raw_paths.read_raw_bytes(str(path))).hexdigest()
+        == (path.name[: -len(".json")])
+    )
+    # Level 6, mtime 0: the same content is always the same file.
+    assert packed.read_bytes() == raw_paths.compress(content)
+
+
+@pytest.mark.parametrize(
+    "damage", [b"", b"not gzip at all", "truncated"], ids=["empty", "garbage", "cut"]
+)
+def test_a_damaged_gz_fails_and_names_its_file(damage):
+    path, content = _capture()
+    packed = raw_paths.compressed_file(path)
+    if damage == "truncated":
+        damage = raw_paths.compress(content * 50)[:-12]
+    packed.write_bytes(damage)
+    with pytest.raises(OSError) as raised:
+        raw_paths.read_raw_bytes(str(path))
+    assert str(packed) in str(raised.value)
+
+
+def test_neither_file_is_file_not_found_for_the_stored_path():
+    path, _content = _capture()
+    with pytest.raises(FileNotFoundError) as raised:
+        raw_paths.read_raw_bytes(str(path))
+    assert str(path) in str(raised.value)
+    assert not raw_paths.raw_file_exists(path)
+    with pytest.raises(FileNotFoundError):
+        raw_paths.read_raw_bytes(None)
+
+
+def test_a_zip_and_a_meta_are_never_looked_for_compressed(tmp_path):
+    for name in ("a.zip", "a.meta.json"):
+        target = tmp_path / name
+        raw_paths.compressed_file(target).write_bytes(raw_paths.compress(b"x"))
+        assert not raw_paths.raw_file_exists(target)
+        with pytest.raises(FileNotFoundError):
+            raw_paths.read_raw_file(target)
 
 
 def _move_to_legacy_paths(db, monkeypatch) -> list[RawPayload]:
@@ -163,7 +295,7 @@ def test_an_unreadable_quote_table_is_counted_in_the_summary(
             .filter(RawPayload.data_as_of == sessions[10].isoformat())
             .one()
         )
-        Path(gone.payload_path).unlink()
+        raw_paths.stored_file(gone.payload_path).unlink()
         plan = pipeline.plan_instrument_status(db, records, evidence)
         tpex = plan["exchanges"]["TPEx"]
         assert plan["changes"] == []

@@ -26,7 +26,7 @@ from sqlalchemy.orm import sessionmaker
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import IngestionRun, Instrument, MarketBar, MonthlyRevenue, RawPayload
-from app.raw_paths import payload_file
+from app.raw_paths import payload_file, read_raw_bytes
 from worker import monthly_revenue_company as mc
 from worker import sources
 from worker.monthly_revenue import Month
@@ -598,7 +598,7 @@ def test_classify_asks_once_per_company_and_writes_the_found_month(factory):
         assert row.announcement_date == date(2018, 3, 12)  # 03-10 is a Saturday
         raw = db.get(RawPayload, row.raw_payload_id)
         assert raw.endpoint == mc.company_endpoint("2384", Month(2018, 2))
-        kept = json.loads(payload_file(raw.payload_path).read_text("utf-8"))
+        kept = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
         assert kept["method"] == "POST" and kept["form"]["co_id"] == "2384"
         # A page naming another company writes nothing (decision 6894566253 3).
         assert not months_of(db, db.get(Instrument, ids["9999"]))
@@ -837,7 +837,9 @@ def test_a_damaged_kept_answer_is_asked_again(factory):
     with factory() as db:
         row = months_of(db, db.get(Instrument, ids["2384"]))["2018-02"]
         path = payload_file(db.get(RawPayload, row.raw_payload_id).payload_path)
-    path.write_text(path.read_text("utf-8").replace("勝華科技", "勝華科枝"), "utf-8")
+    path.write_text(
+        read_raw_bytes(path).decode("utf-8").replace("勝華科技", "勝華科枝"), "utf-8"
+    )
     with factory() as db:
         assert mc.classify_companies(db, plan=True)["requests"] == 1
 

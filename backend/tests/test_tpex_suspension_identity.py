@@ -5,7 +5,6 @@ import json
 import socket
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select, text
@@ -21,6 +20,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -174,8 +174,8 @@ def test_adapters_keep_history_raw_and_select_only_security_codes(
     raw = next(
         p for p in batch.payloads if p.endpoint == sources.TPEX_SUSPEND_HISTORY_ENDPOINT
     )
-    assert json.loads(raw.payload_path.read_text(encoding="utf-8")) == [row]
-    assert hashlib.sha256(raw.payload_path.read_bytes()).hexdigest() == raw.sha256
+    assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == [row]
+    assert hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
     assert all(
         e.details["source_row"] == row and e.payload_sha256 == raw.sha256
         for e in events
@@ -261,12 +261,11 @@ def test_collect_commits_history_linkage_and_real_tracking(
                 RawPayload.endpoint == sources.TPEX_SUSPEND_HISTORY_ENDPOINT,
             )
         )
-        assert raw and json.loads(
-            Path(raw.payload_path).read_text(encoding="utf-8")
-        ) == [row]
+        assert raw and json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == [
+            row
+        ]
         assert (
-            hashlib.sha256(Path(raw.payload_path).read_bytes()).hexdigest()
-            == raw.sha256
+            hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
         )
         for event in events:
             assert (
@@ -394,6 +393,6 @@ def test_reuse_and_force_refetch_do_not_delete_legacy_wrong_events(
             )
         ).all()
         assert any(
-            json.loads(Path(r.payload_path).read_text(encoding="utf-8")) == replacement
+            json.loads(read_raw_bytes(r.payload_path).decode("utf-8")) == replacement
             for r in history_raws
         )

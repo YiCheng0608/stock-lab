@@ -5,7 +5,6 @@ import json
 import socket
 from dataclasses import replace
 from datetime import date, datetime
-from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, select, text
@@ -22,6 +21,7 @@ from app.models import (
     Signal,
     SignalEvaluation,
 )
+from app.raw_paths import read_raw_bytes
 import worker.pipeline as pipeline
 import worker.sources as sources
 from test_sources import FixtureFetcher
@@ -132,8 +132,8 @@ def test_notice_does_not_override_date_scoped_bars(today, captured_day, monkeypa
         if item.endpoint == sources.TPEX_SUSPEND_ENDPOINT
     )
     assert raw.collected_at.date() == captured_day
-    assert json.loads(raw.payload_path.read_text(encoding="utf-8")) == today
-    assert hashlib.sha256(raw.payload_path.read_bytes()).hexdigest() == raw.sha256
+    assert json.loads(read_raw_bytes(raw.payload_path).decode("utf-8")) == today
+    assert hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest() == raw.sha256
     assert not any(
         event.event_type in {"suspension", "resumption"} for event in batch.events
     )
@@ -358,13 +358,13 @@ def test_collect_partial_raw_reuse_and_existing_rows_require_refetch(database):
         ).all()
         assert len(raws) == 2  # Empty and nonempty responses are both auditable.
         assert any(
-            json.loads(Path(raw.payload_path).read_text(encoding="utf-8"))
+            json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
             == fetcher.today
             for raw in raws
         )
         for raw in raws:
             assert (
-                hashlib.sha256(Path(raw.payload_path).read_bytes()).hexdigest()
+                hashlib.sha256(read_raw_bytes(raw.payload_path)).hexdigest()
                 == raw.sha256
             )
         bar = db.scalar(
@@ -402,7 +402,7 @@ def test_later_collection_failure_retains_today_raw(database):
         )
         assert (
             raw
-            and json.loads(Path(raw.payload_path).read_text(encoding="utf-8"))
+            and json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
             == fetcher.today
         )
         assert db.scalar(select(MarketBar)) is None

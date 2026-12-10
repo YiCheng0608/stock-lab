@@ -25,7 +25,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.raw_paths import payload_file
+from app.raw_paths import read_raw_bytes
 from app.clock import utcnow
 from app.coverage import SESSION_BASIS_START
 from app.db import SessionLocal
@@ -100,7 +100,7 @@ def _captures(db: Session) -> list[dict[str, Any]]:
             raise IndustryRepairError(
                 [f"raw_payloads({raw.id}): missing payload path or sha256"]
             )
-        encoded = payload_file(raw.payload_path).read_bytes()
+        encoded = read_raw_bytes(raw.payload_path)
         if hashlib.sha256(encoded).hexdigest() != raw.sha256:
             raise IndustryRepairError(
                 [f"raw_payloads({raw.id}): file content does not match sha256"]
