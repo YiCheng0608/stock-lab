@@ -135,6 +135,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季度資產負債表、現金流量表 | 同上 | 2013Q1 | MOPS 提供：同上 | 研究 DB 還沒收（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)） |
 | 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)），0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
 | 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
+| 季報的不動產、廠房及設備與投資性不動產（合計） | 同上（研究 volume 已存的整包） | 2013Q1，每季都有 | — | 已選定，等回補單（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項，[#1459 決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)），0 個請求（[不動產持有](#整包的資產負債表與現金流量表)） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -1148,6 +1149,23 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **沒申報留 NULL**：沒有這一行不一定是 0（可能併在其他流動負債），存 NULL，不補零；申報 0 存 0。
   - 4 季這 3 個 element 都沒有同一 context 兩個不同值的成員，所以新加的名稱不會讓原本讀得到的成員變成 `unreadable`。現金流量表的變動（`IncreaseDecreaseInContractLiabilities`、`IncreaseDecreaseInReceiptsInAdvance`）也在整包裡，沒有收。
   - 可得日同上面的科目（EPS 的法定期限）。
+- **不動產持有**（[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459)）：不動產、廠房及設備（PPE）與投資性不動產的合計。**已選定、等回補單**（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項）：同一份整包、同一份成員再加選下列 2 科，0 個請求重讀；兩邊 schema 相同，正式 DB 照加欄、不回補（[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)第 2、4 項）。
+  - **名稱與家數**：#1459 唯讀掃研究 volume 已存的 2013Q1、2013Q4、2016Q4、2019Q2、2023Q2、2023Q4 整包。每家取寫入用的那一份成員，只數季底、無維度 context 有值的，含研究 DB 沒有的興櫃與公開發行公司（[回報 7586980891](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7586980891)第 1-2 節）。
+
+    | 欄（草案） | element | 一般 2013Q4 | 一般 2016Q4 | 一般 2023Q4 | 其他格式 2023Q4 |
+    | --- | --- | --- | --- | --- | --- |
+    | `ppe` | `PropertyPlantAndEquipment`（2013～2017 年 `ifrs:`，2019 起 `ifrs-full:`）；證券 2013～2017 年是 `tifrs-bsci-bd:PropertyAndEquipment`（2013Q4 95／97 家），排在後面當後備名稱 | 1,798／1,801 | 2,185／2,188 | 2,457／2,460 | 證券 75、銀行 45、金控 15、保險 24、其他 4 |
+    | `investment_property` | `InvestmentProperty`（同上兩種前綴） | 649 | 745 | 906 | 證券 29、銀行 30、金控 15、保險 23、其他 4 |
+
+    - Q1、Q2 的家數和 Q4 接近（2023Q2 一般 PPE 2,344、IP 886），兩科是資產負債表本身的行，每季都有。
+    - 對到研究 DB：PPE 2013Q4 1,637 檔（之後下市或轉板 135）、2023Q4 1,998 檔（40）；IP 652 檔（47）、862 檔（20）。
+  - **沒申報留 NULL**：沒有投資性不動產這一行，多半是沒有持有，但 XBRL 分不出 0 和沒報。存 NULL、不補零；比率怎麼處理 NULL 由用它的研究輪登記時寫死。
+  - **不收的**：
+    - 資產負債表上單列的土地、建物（`Land`、`Buildings`、`tifrs-bsci-ci:LandCost`）：一般業 `Land` 86～156 家、`Buildings` 96～180 家，而且逐年變少（2013Q1 `Land` 156 家、2023Q4 90 家），樣本偏。
+    - 附註的 PPE 分類（土地、房屋及建築、機器設備）：6 季都**沒有**帶維度的 PPE 或投資性不動產事實（帶維度的 context 只有權益變動表的 `ComponentsOfEquityAxis`），分類只在附註文字區塊 `tifrs-notes:PropertyPlantAndEquipment`（2023Q4 一般 2,404 家）的 HTML 表格裡，各家版面不同。
+    - 投資性不動產的公允價值：成本模式公司依 IAS 40 揭露的公允價值只在附註文字區塊 `tifrs-notes:InvestmentProperty` 裡，沒有數字 element；有數字的只有公允價值模式的少數公司（`AccumulatedChangesInFairValueInvestmentProperty*` 2～4 家）。
+    - 重估增值（`RevaluationSurplus`、`LandRevaluationIncrementDecrement`）：是 IFRS 轉換前的土地重估，只有 11～31 家。
+  - 可得日同上面的科目（EPS 的法定期限）。
 - **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
   - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
   - **短期投資、有息負債與淨利的 17 欄**（0050，[#1140](https://github.com/YiCheng0608/stock-lab/issues/1140)；科目、名稱與限制見上面「短期投資、有息負債與淨利」那一點）：
@@ -1899,6 +1917,24 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | 員工認股權憑證的發行（年） | MOPS `POST .../ajax_t158sb06`（員工認股權憑證實際發行資料及已(未)執行認股情形彙總表，`step=1&firstin=true&off=1&TYPEK=<sii\|otc>&startYear&endYear`，年度是發行日的年度）。欄位：核准日、發行日、單位數、股數、原始認股價、最新認股價、占已發行股份比率、認股起訖日，以及最新一個年度的已執行、未執行、失效股數 | 2001（90 年上市 14 筆；89 年查無）。上市＋上櫃：2010 104 筆、2016 111、2023 97；列出之後下市的（2002 的 2446、2016 的 3682），不是倖存者 | 2001～2026 兩市約 52 個請求、約 4 MB | 做多那一邊沒有股價報酬的文獻：Hochberg & Lindsey (2010) 講的是營運績效，股價那邊是稀釋沒被定價、之後負超額報酬（方向要放空）；認股權執行是增發，和第十七輪 A1（`net_issue`）同一機制。最新認股價與執行情形是**查詢當下**的值，不是時點資料 |
 | 限制員工權利新股的核准與辦法 | MOPS 公司清單 `POST .../ajax_t160sb04`（`TYPEK`）；一家 `ajax_t160sb01`（`step=1&firstin=true&co_id`）列歷次主管機關核准日，明細 `step=2&co_id&ALLOW_DATE=<民國年月日7碼>`：核准日、有償／無償、預定發行總數、費用化與 EPS 稀釋估計、發行辦法全文（發行價格、既得條件、員工資格）。**沒有實際發行日與股數** | 2012（制度起點；`events` 2012 年起）。清單上市 217、上櫃 180 家，**近乎倖存者**（之後下市的只有 2 檔，`events` 裡是 28 檔）；個別公司頁查得到下市股（3698 隆達、4944 兆遠） | 公司約 520 家＋每次核准 1 個明細，估 2,000 個請求、約 2 小時、約 20 MB | 同上一列：做多沒有文獻（台灣只找到碩士論文說既得日有負異常報酬），發行是增發、和 A1 同一機制。研究 DB `events` 已有主旨：發行／增資 2,222 則、註銷／收回 5,428 則（第三十三輪 AR5 不登記的是註銷） |
 
+[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459) 實測過、決定暫不收的（[回報 7586980891](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7586980891)第 1-3、2、3-2 節，[提問 7587002893](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587002893)，[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)第 1、3、5 項）。
+
+- **來源**：獎項名單都是 data.gov.tw 的開放檔，授權是「政府資料開放授權條款-第1版」，免費，robots.txt 沒有限制；一個檔就是全部歷史，4 個合計約 700 KB。2026-12-10 共送 29 個請求，沒有被擋。
+- **新機構**：經濟部產業發展署（`www.ida.gov.tw`）、國際貿易署（`www.trade.gov.tw`）、中小及新創企業署（`www.sme.gov.tw`）是新機構，要收得先請使用者決定（[AGENTS](../AGENTS.md)「角色」）。
+- **都沒有公布日或頒獎日欄**：公布日要人工查新聞。
+- **名稱對照**：用今天的上市櫃主檔（`t187ap03_L`、`mopsfin_t187ap03_O`）對，有統編的用統編，沒有的用全名。下市公司不在今天的主檔裡，要另補統編（MOPS `t05st03` 一檔一頁，研究 DB 不在市的約 375 檔）或人工對照。
+- **共同的不收理由**：換來的假設現在都登記不了。
+  - 有做多文獻的只有國家品質獎（Hendricks & Singhal 2001），樣本太少。
+  - 樣本夠的台灣精品獎是產品獎，做多那一邊沒有找到文獻。
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 台灣精品獎得獎產品（年） | data.gov.tw [16520](https://data.gov.tw/dataset/16520)（經濟部國際貿易署）`GET https://www.trade.gov.tw/OpenData/getOpenData.aspx?oid=AA2D4B06C27690E6`（CSV、UTF-8）。欄位：年度（標章年度，民國）、**統一編號**、公司名稱、獎項類別（精品／入圍／金質獎／銀質獎）、產品名稱、產品型號 | 102 年（2013）。獎項從 1993 年起，開放檔只有 2013 起；2026-06-01 那份到 115 年、6,110 列。**不是倖存者名單**：下市公司照列，例如 102 年的合勤 2391、鴻友 2361 | 1 個請求、616 KB | 每年 155～252 家，用統編對到今天上市櫃的 71～98 家；金銀質獎每年 17～30 家，對到 10～23 家。做多那一邊沒有找到文獻。**公布時點**：標章年度 Y 在 Y−1 年公布（2027 年：官網新聞 2026-10-30 揭曉，金銀質獎在 2026 年 12 月），只查得到新聞的日期；開放檔晚好幾個月才更新。官網 `taiwanexcellence.org` 的[使用條款](https://www.taiwanexcellence.org/tw/terms)禁止「系統性擷取本網站之任何內容」，名單只用開放檔、公布日只人工查 |
+| 國家品質獎歷屆得獎名單 | data.gov.tw [8288](https://data.gov.tw/dataset/8288)（經濟部產業發展署）`GET https://www.ida.gov.tw/opendata/03/8288.csv`。欄位：序號、年度（民國）、屆數、名單類別（企業獎、中小企業獎、機關團體獎、個人獎與 107 年起的各類典範獎）、公司名稱（**沒有統編**） | 第 1 屆（79 年＝1990）；2025-06-30 那份到第 27 屆（113 年）、226 列。107 年起三年一屆 | 1 個請求、16 KB | 組織得獎 166 列，用全名對到今天上市櫃的 49 列。2013 年後的第 23～27 屆，每屆只有 1～10 家上市櫃，研究 DB 期間合計約 20 家次，達不到探索段的事件數。改名、異體字（例：9917 中興保全改名、2453「凌羣」對「凌群」）要人工對照。公布日沒有找到 |
+| 中堅企業獲獎名單 | data.gov.tw [29790](https://data.gov.tw/dataset/29790)（經濟部產業發展署）`GET https://www.ida.gov.tw/opendata/03/KSD29790.csv`。欄位：項次、名稱、**統一編號**、屆別、獲選類型（潛力／入圍）、備註（卓越） | 第 1 屆（資料集標的期間從 2013-01 起）；2024-11-20 那份到第 6 屆、469 列。**沒有年份欄**，只有屆別 | 1 個請求、29 KB | 463 個統編對到今天上市櫃的 246 個，但不少是得獎後才上市。沒有找到報酬面的研究 |
+| 國家磐石獎 | data.gov.tw [5973](https://data.gov.tw/dataset/5973)（經濟部中小及新創企業署）`GET https://www.sme.gov.tw/files/4537/976200EE-81C2-49FC-829E-0E1B2E54E65C`。欄位：屆別、公司名稱（「(股)公司」簡寫）、網址、地址、電話 | 第 1 屆；2023-10-19 那份到第 34 屆、352 列。**沒有年份欄**，屆別和年份的對應要人工查 | 1 個請求、39 KB | 得獎的是中小企業，得獎時多半還沒上市（全名對到今天上市櫃 148 列）。沒有找到報酬面的研究 |
+| 公告土地現值 | data.gov.tw 搜「公告土地現值」996 個資料集，由各縣市地政單位分開發布（例：臺北市主計處 137725、新北市地政局按年各一份、臺中市地政局按年各一份），按年、按地段地號列 | 各縣市不同 | 沒有估 | **地號對不到公司**，財報也不揭露地號。公司持有的不動產改用季報 XBRL 的合計（[不動產持有](#整包的資產負債表與現金流量表)） |
+
 ### 評估過沒有免費來源的資料
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
@@ -1955,6 +1991,10 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 - **未完成訂單（backlog）金額**：季度 XBRL 整包（2016Q4、2018Q1、2023Q4）沒有 `Backlog`／`Unfilled` 類的 element；含「尚未履行之履約義務」的檔（2023Q4 387 份）抽樣都是收入認列的政策句，「未完成訂單」「在手訂單」0 份。年報沒有規定揭露 backlog 金額。研究 DB `events` 的「訂單」主旨 479 則、「接單」163 則，只有主旨。合約負債只是已收款的部分，不是訂單總額。
 - **企業集團的歸屬名單**：MOPS 選單沒有集團名單；已知的集團歸屬資料庫（TEJ、中華徵信所《台灣地區集團企業研究》）付費。逐家的母公司與最終控制者只有 XBRL 附註的自由文字，2019Q1 起（[評估過暫不收的來源](#評估過暫不收的來源)）。研究 DB `events` 的「集團」主旨 4,881 則，不是歸屬名單。
+
+[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459) 查過、沒有免費可自動取得歷史的資料（[回報 7586980891](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7586980891)第 1-2、2-1 節），之後不用重查：
+
+- **公共工程金質獎的得獎廠商**：data.gov.tw [7267](https://data.gov.tw/dataset/7267)（工程會）的開放檔只有最新一屆（2026-12-10 是第 25 屆，87 列）。欄位只有類別、機關別、級別、工程名稱、主辦機關，**沒有承攬廠商**，對不到公司。歷屆名單在 `pcic.pcc.gov.tw/pwc-web/`，是單頁應用，沒有拆它的 API。
 
 ## FinMind 補缺口規則
 
