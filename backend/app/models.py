@@ -2399,6 +2399,10 @@ class QuarterlyStatement(Base):
         Float, nullable=True
     )
     advance_receipts: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # 0074 (#1463): real estate holdings at the quarter end, the totals of the
+    # balance sheet: property, plant and equipment, and investment property.
+    ppe: Mapped[float | None] = mapped_column(Float, nullable=True)
+    investment_property: Mapped[float | None] = mapped_column(Float, nullable=True)
     source: Mapped[str] = mapped_column(String(40))
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True
