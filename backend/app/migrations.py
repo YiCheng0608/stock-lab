@@ -737,13 +737,13 @@ def drop_plan(connection) -> list[tuple[str, str, str]]:
         plan.append((table, name, covers[0]))
     if problems:
         raise RuntimeError(
-            "cannot drop redundant indexes (0069): " + "; ".join(problems)
+            "cannot drop redundant indexes (0070): " + "; ".join(problems)
         )
     return plan
 
 
 def drop_redundant_indexes(connection) -> list[tuple[str, str, str]]:
-    """Drop the indexes of ``REDUNDANT_INDEXES`` (0069, #1442); SQLite only.
+    """Drop the indexes of ``REDUNDANT_INDEXES`` (0070, #1442); SQLite only.
 
     Returns the (table, index, covering index) dropped.  Every check runs
     before the first ``DROP INDEX``, so a refused database keeps all of them.
@@ -1449,13 +1449,21 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0068_block_trades', CURRENT_TIMESTAMP)"
         )
     )
-    # 0069 drops the indexes another index of the table covers (#1442); the
+    # 0069 only adds warrants and warrant_underlying_daily (#1443), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0069_tpex_warrants', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0070 drops the indexes another index of the table covers (#1442); the
     # rebuilds above may have made some of them again, so it runs last.
     drop_redundant_indexes(connection)
     connection.execute(
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
-            "VALUES ('0069_drop_redundant_indexes', CURRENT_TIMESTAMP)"
+            "VALUES ('0070_drop_redundant_indexes', CURRENT_TIMESTAMP)"
         )
     )
 

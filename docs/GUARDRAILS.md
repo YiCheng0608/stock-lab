@@ -34,7 +34,7 @@
 | 依分流決定是否建 Issue | 部分：第 1、2 類由 CI `pr` 規則 a、d | `docs/WORKFLOW.md`（分流） |
 | Python lint 與格式（#225） | CI `repository` job 的 `lint` step | `tools/ci/checks.py`（`LINT_COMMANDS`）、`ruff.toml` |
 | Alembic head 只有一個來源（#225） | 後端測試 `test_operations_doc_names_the_code_head` | `backend/app/migration_revisions.py`、`backend/tests/test_database_readiness.py` |
-| 不留被同表另一個索引涵蓋的普通索引（前綴相同或欄位相同；#1442）：models 建出的 schema 與 Alembic head 都檢查，已知只在全新 DB 出現的 `news_items` 舊名列在測試裡；0069 刪索引前逐一確認不是 UNIQUE、有留著的涵蓋索引，不符就整批不刪 | 後端測試 `test_the_head_schema_and_the_models_keep_no_redundant_index`、`test_a_missing_cover_or_a_unique_listed_index_refuses_before_any_drop` | `backend/tests/test_redundant_indexes_migration.py`、`backend/app/migrations.py`（`REDUNDANT_INDEXES`、`drop_plan`） |
+| 不留被同表另一個索引涵蓋的普通索引（前綴相同或欄位相同；#1442）：models 建出的 schema 與 Alembic head 都檢查，已知只在全新 DB 出現的 `news_items` 舊名列在測試裡；0070 刪索引前逐一確認不是 UNIQUE、有留著的涵蓋索引，不符就整批不刪 | 後端測試 `test_the_head_schema_and_the_models_keep_no_redundant_index`、`test_a_missing_cover_or_a_unique_listed_index_refuses_before_any_drop` | `backend/tests/test_redundant_indexes_migration.py`、`backend/app/migrations.py`（`REDUNDANT_INDEXES`、`drop_plan`） |
 | `git blame` 略過全檔格式化 commit（#225） | 無（每個 checkout 手動設 `blame.ignoreRevsFile`） | `.git-blame-ignore-revs` |
 | worktree 外暫存目錄路徑寫進 PR | 無（統籌 review；PR 模板欄位） | `docs/templates/pull-request.md` |
 | 統籌接手時核對前任標「已完成」的事 | 無 | `docs/ops/COORDINATOR_REFERENCE.md`（開啟命令的接手文） |

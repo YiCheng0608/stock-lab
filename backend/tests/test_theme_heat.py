@@ -898,7 +898,7 @@ def test_the_upgrade_adds_the_two_tables(tmp_path, monkeypatch, entry):
         engine.dispose()
     tables, indexes, foreign = _tables(path)
     assert tables == {"theme_heat_runs", "theme_heat_scores"}
-    # 0069 (#1442) drops the trading_date indexes: the unique ones cover them.
+    # 0070 (#1442) drops the trading_date indexes: the unique ones cover them.
     assert indexes == INDEXES - {
         "ix_theme_heat_runs_trading_date",
         "ix_theme_heat_scores_trading_date",
@@ -934,8 +934,8 @@ def test_the_downgrade_drops_the_two_tables_and_the_upgrade_makes_them_again(
     try:
         command.upgrade(config, "0036_theme_heat")
         # #1442: the fresh chain makes this table from the models (0001), which
-        # no longer declare 0069's indexes; a database that reached this revision
-        # before 0069 has them, and this revision's downgrade drops them.
+        # no longer declare 0070's indexes; a database that reached this revision
+        # before 0070 has them, and this revision's downgrade drops them.
         with engine.begin() as connection:
             migrations.create_redundant_indexes(connection)
         command.downgrade(config, "0035_strategy_lists")

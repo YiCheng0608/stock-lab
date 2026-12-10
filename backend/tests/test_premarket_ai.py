@@ -1623,8 +1623,8 @@ def test_the_migration_goes_down_and_up_again(tmp_path):
     try:
         command.upgrade(config, revision)
         # #1442: the fresh chain makes this table from the models (0001), which
-        # no longer declare 0069's indexes; a database that reached this revision
-        # before 0069 has them, and this revision's downgrade drops them.
+        # no longer declare 0070's indexes; a database that reached this revision
+        # before 0070 has them, and this revision's downgrade drops them.
         with engine.begin() as connection:
             migrations.create_redundant_indexes(connection)
         with Session(engine) as session:

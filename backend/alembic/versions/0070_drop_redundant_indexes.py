@@ -1,7 +1,7 @@
 """Drop the indexes another index of the same table already covers.
 
-Revision ID: 0069_drop_redundant_indexes
-Revises: 0068_block_trades
+Revision ID: 0070_drop_redundant_indexes
+Revises: 0069_tpex_warrants
 
 Each index of ``app.migrations.REDUNDANT_INDEXES`` is the leading part of a longer index of its table, or has
 the same columns as a unique one (Issue #1442, #1434 AC-4 7573691691 item 3
@@ -24,8 +24,8 @@ from alembic import op
 
 from app.migrations import create_redundant_indexes, drop_redundant_indexes
 
-revision = "0069_drop_redundant_indexes"
-down_revision = "0068_block_trades"
+revision = "0070_drop_redundant_indexes"
+down_revision = "0069_tpex_warrants"
 branch_labels = None
 depends_on = None
 
