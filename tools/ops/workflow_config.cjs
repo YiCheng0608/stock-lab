@@ -36,9 +36,10 @@ const KEYS = {
   wake_service: [isName, "服務名（英數、_ . -）"],
   governance_body_limit: [isPositive, "正整數（位元組）"],
   event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
+  outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
 };
-// Keys a file may leave out: their value then (#1460; only Python uses event_sources).
-const OPTIONAL = { event_sources: [] };
+// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
+const OPTIONAL = { event_sources: [], outbound_checks: [] };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };
 

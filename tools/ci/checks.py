@@ -20,15 +20,29 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def quote_hits(text: str) -> list[tuple[int, str]]:
-    """Rule g: tools/ops/quote_guard.py hits, the one copy of the Fugle quote patterns
-    (#834). Imported here, not at the top: the other modes run where tools/ops is not."""
+def outbound_errors(text: str) -> list[str]:
+    """Rule g: the outbound checks of tools/ops/workflow.json outbound_checks (#834, #1465;
+    tools/ops/outbound.py) on TEXT, one error per hit (the line and the pattern, never the
+    value). A check that cannot run fails the rule; with none set the rule passes and
+    stderr says so. Imported here, not at the top: the other modes run where tools/ops is
+    not."""
     sys.path.insert(0, str(ROOT / "tools" / "ops"))
     try:
-        import quote_guard
+        import outbound
     finally:
         sys.path.remove(str(ROOT / "tools" / "ops"))
-    return quote_guard.hits(text)
+    try:
+        if not outbound.names():
+            print(f"g: {outbound.NONE}", file=sys.stderr)
+            return []
+        found = outbound.scan(text, "ci")
+    except outbound.CheckError as e:
+        return [f"g: the outbound checks cannot run, the body is unchecked: {e}"]
+    return [
+        f"g: line {line} of the body has {check.REFUSAL['ci'].replace('{kind}', kind)}"
+        for check, hits in found
+        for line, kind in hits
+    ]
 
 
 def git(*args: str, cwd: Path = ROOT) -> bytes:
@@ -169,7 +183,7 @@ def anchors(text: str) -> set[str]:
 def repo_link() -> re.Pattern:
     """Absolute links into this repository's master, checked like relative ones. The
     repository is tools/ops/workflow.json's (#1433), read through its loader when first
-    needed, as quote_hits imports quote_guard: the other modes run where tools/ops is not."""
+    needed, as outbound_errors imports outbound: the other modes run where tools/ops is not."""
     sys.path.insert(0, str(ROOT / "tools" / "ops"))
     try:
         import workflow_config
@@ -546,12 +560,9 @@ def pr_errors(
     body: str, paths: list[str], labels: list[str], commits: dict[str, str]
 ) -> list[str]:
     """Rules a-g of the PR gate; commits maps each non-merge commit to its message."""
-    # g: no unmasked Fugle quote (#834), in the body as GitHub keeps it, comments included.
-    errors = [
-        f"g: line {number} of the body has an unmasked Fugle quote ({kind}); "
-        "mask it with tools/ops/quote_guard.py mask (docs/DATA_SOURCES.md 盤中報價)"
-        for number, kind in quote_hits(body)
-    ]
+    # g: no text an outbound check refuses (#834, #1465), in the body as GitHub keeps it,
+    # comments included.
+    errors = outbound_errors(body)
     body = re.sub(r"<!--.*?-->", "", body, flags=re.S)  # template guidance
     product = needs_issue(paths)
     if product and not CLOSES.search(body):

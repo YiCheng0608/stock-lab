@@ -1699,6 +1699,56 @@ def test_the_comment_tool_refuses_an_unmasked_fugle_quote_before_gh(
     ]
 
 
+def _set_outbound_checks(h: Harness, names: list) -> None:
+    config = json.loads((h.ops / "workflow.json").read_text(encoding="utf-8"))
+    config["outbound_checks"] = names
+    (h.ops / "workflow.json").write_text(json.dumps(config), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [
+        (None, "broken_check.py 不存在"),
+        ("raise RuntimeError('boom at import')\n", "boom at import"),
+        (
+            'NAME = "x"\nREFUSAL = {"comment": "x"}\n'
+            "def hits(text):\n    raise ValueError('boom in hits')\n",
+            "boom in hits",
+        ),
+        (
+            'NAME = "x"\nREFUSAL = {"comment": "x"}\n'
+            "def hits(text):\n    return 'not a list'\n",
+            "回傳格式不對",
+        ),
+    ],
+    ids=["missing", "import-error", "raises", "bad-answer"],
+)
+def test_the_comment_tool_refuses_when_an_outbound_check_cannot_run(
+    mon: Harness, source: str | None, reason: str
+) -> None:
+    """#1465 AC-3: a check set in workflow.json that is missing, fails to import, raises
+    or answers in another shape: exit 2 with the reason, gh never called."""
+    _set_outbound_checks(mon, ["broken_check", "quote_guard"])
+    if source is not None:
+        (mon.ops / "broken_check.py").write_text(source, encoding="utf-8")
+    result = _comment_tool(mon, "440", body="回報：x\n")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert result.stdout == "" and mon.calls("gh") == []
+    assert reason in result.stderr and "沒有送出" in result.stderr
+
+
+def test_the_comment_tool_posts_with_no_outbound_check_and_says_so(
+    mon: Harness,
+) -> None:
+    """#1465 AC-3: with outbound_checks empty the body goes out, and stderr says so."""
+    mon.answer("gh_comments", {"id": 77, "html_url": COMMENT_URL})
+    _set_outbound_checks(mon, [])
+    result = _comment_tool(mon, "440", body="回報：x\n")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == COMMENT_URL
+    assert "沒有設定出站內容檢查" in result.stderr
+
+
 def test_a_message_that_points_to_the_setup_heading_names_it_word_for_word() -> None:
     """#448: the messages said "docs/ops/SETUP.md claude 與 gh 認證", a title nobody
     could search for. Every mention of docs/ops/SETUP.md in what the monitor queues

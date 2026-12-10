@@ -10,7 +10,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { after, before, describe, test } = require('node:test');
 
-const { commandDenial, denial, envFilesUnder, normalizeTarget, quoteHits, segments } = require('./agent_guard.cjs');
+const { commandDenial, denial, envFilesUnder, normalizeTarget, segments } = require('./agent_guard.cjs');
+const { quoteHits } = require('./quote_guard.cjs');
 
 const SCRIPT = path.join(__dirname, 'agent_guard.cjs');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -1702,5 +1703,91 @@ describe('Fugle quotes', () => {
     assert.equal(broken.status, 2);
     assert.match(broken.stderr, /hook error, call blocked/);
     assert.equal(run(path.join(alone, 'agent_guard.cjs'), 'git status').status, 0, 'other commands never read the patterns');
+  });
+});
+
+// --- Outbound checks (#1465): the hook loads workflow.json outbound_checks and fails closed --------
+describe('outbound checks', () => {
+  const RAW = '回報：dry-run\n\n2618 長榮航 觸及規則進場價 47.75（10:03 前後；10:02:41 成交 47.80）\n';
+  let tmp;
+  // A copy of the hook beside its settings loader, the given outbound_checks and modules.
+  const sandbox = (name, checks, modules = {}, config = null) => {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    for (const file of ['agent_guard.cjs', 'workflow_config.cjs', 'quote_guard.cjs', 'quote_patterns.json']) {
+      fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+    }
+    const settings = JSON.parse(fs.readFileSync(path.join(__dirname, 'workflow.json'), 'utf8'));
+    settings.outbound_checks = checks;
+    fs.writeFileSync(path.join(dir, 'workflow.json'), config ?? JSON.stringify(settings));
+    for (const [file, text] of Object.entries(modules)) fs.writeFileSync(path.join(dir, file), text);
+    fs.writeFileSync(path.join(dir, 'raw.md'), RAW);
+    return dir;
+  };
+  const run = (dir, command) =>
+    spawnSync(process.execPath, [path.join(dir, 'agent_guard.cjs')], {
+      input: JSON.stringify({ ...bash(command), cwd: dir }),
+      encoding: 'utf8',
+    });
+  const GOOD = "module.exports = { NAME: 'x', REFUSAL: { hook: 'x' }, hits: () => [] };";
+
+  before(() => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-outbound-')));
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  test('the configured check blocks as before; the message is the check\'s', () => {
+    const dir = sandbox('quote', ['quote_guard']);
+    const result = run(dir, `gh issue comment 5 --body-file ${dir}/raw.md`);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /本文有沒遮的富果報價，不得送上 GitHub/);
+    assert.match(result.stderr, /raw\.md 3: template:trade/);
+    assert.ok(!result.stderr.includes('47.80'));
+  });
+
+  for (const [name, modules, reason] of [
+    ['missing', {}, /bad\.cjs 不存在/],
+    ['throws on require', { 'bad.cjs': "throw new Error('boom at load');" }, /bad 不能用.*載入失敗（boom at load）/],
+    ['lacks a part', { 'bad.cjs': "module.exports = { NAME: 'x', hits: () => [] };" }, /bad 不能用.*缺少 REFUSAL\.hook/],
+    ['throws on hits', { 'bad.cjs': GOOD.replace('() => []', "() => { throw new Error('boom in hits'); }") }, /bad 執行失敗.*boom in hits/],
+    ['answers hits strings', { 'bad.cjs': GOOD.replace('() => []', "() => ['3: kind']") }, /bad 的 hits\(\) 回傳格式不對/],
+    ['answers hits no array', { 'bad.cjs': GOOD.replace('() => []', '() => null') }, /bad 的 hits\(\) 回傳格式不對/],
+  ]) {
+    test(`a check that is ${name} blocks every way out, with the reason`, () => {
+      const dir = sandbox(name.replace(/\s/g, '-'), ['bad', 'quote_guard'], modules);
+      for (const command of [
+        `gh issue comment 5 --body-file ${dir}/raw.md`,
+        'gh pr comment 5 --body "clean text"',
+        'gh issue comment 5 --body "$X"',
+      ]) {
+        const result = run(dir, command);
+        assert.equal(result.status, 2, `${command}: ${result.stderr}`);
+        // A body the hook cannot read never reaches hits(): a check that loads blocks it as unreadable.
+        if (command.includes('$X') && /hits/.test(name)) continue;
+        assert.match(result.stderr, /hook error, call blocked/, command);
+        assert.match(result.stderr, reason, command);
+      }
+      assert.equal(run(dir, 'git status').status, 0, 'a command that sends nothing still runs');
+    });
+  }
+
+  test('settings that cannot be read block what would go out', () => {
+    const dir = sandbox('no-settings', [], {}, '{ not json');
+    const result = run(dir, 'gh pr comment 5 --body "clean text"');
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /流程設定讀不到，無法知道要跑哪些出站內容檢查/);
+    assert.equal(run(dir, 'git status').status, 0);
+  });
+
+  test('with no check set the text goes out, and stderr says so', () => {
+    const dir = sandbox('none', []);
+    for (const command of [`gh issue comment 5 --body-file ${dir}/raw.md`, 'gh issue comment 5 --body "$X"']) {
+      const result = run(dir, command);
+      assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+      assert.match(result.stderr, /沒有設定出站內容檢查/);
+    }
+    const quiet = run(dir, 'git status');
+    assert.equal(quiet.status, 0);
+    assert.equal(quiet.stderr, '', 'only a command that sends text says it');
   });
 });

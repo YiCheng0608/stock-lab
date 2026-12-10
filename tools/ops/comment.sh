@@ -9,11 +9,12 @@
 #
 # One gh call: POST repos/<repo>/issues/<number>/comments (a PR is an issue there), the body
 # as a JSON request on stdin. Prints the comment URL. Exit 64 on bad arguments or a body
-# that is empty without the mark (gh is not called), 65 when the body holds an unmasked Fugle
-# quote (tools/ops/quote_guard.py check, #834; gh is not called: mask it first with
-# quote_guard.py mask), 1 when gh fails or answers without the URL (the comment may then be
-# posted: look on GitHub before posting it again), 2 without a Python or when the check
-# cannot run.
+# that is empty without the mark (gh is not called), 65 when an outbound check refuses the
+# body (tools/ops/outbound.py check, the checks of workflow.json outbound_checks, #834 #1465;
+# gh is not called: the check's message says how to fix it), 1 when gh fails or answers
+# without the URL (the comment may then be posted: look on GitHub before posting it again), 2
+# without a Python or when a check cannot run (gh is not called either). With no check set
+# the body goes out and stderr says 沒有設定出站內容檢查.
 #
 # Usage: comment.sh NUMBER --body-file FILE [--python EXE]
 #   NUMBER            the Issue or PR number
@@ -49,11 +50,14 @@ case "$number" in '' | *[!0-9]* | 0*) die "要給 Issue 或 PR 編號（正整�
 [ -f "$body_file" ] || die "找不到本文檔：$body_file" 64
 find_python
 cj utf8 "$body_file" || die "本文檔是空的或不是 UTF-8：$body_file" 64
-"$python" -X utf8 "$script_dir/quote_guard.py" check "$body_file"
-case $? in
+# stdout: the checks' refusals on a hit; stderr: the lines and patterns, or why none ran.
+refusal="$("$python" -X utf8 "$script_dir/outbound.py" check "$body_file")"
+checked=$?
+refusal="${refusal//$'\r'/}" # a Windows Python's CRLF
+case $checked in
   0) ;;
-  1) die "本文有沒遮的富果報價（上面是行號與樣式），沒有送出；先跑 quote_guard.py mask" 65 ;;
-  *) die "quote_guard.py 檢查不了本文，沒有送出：$body_file" 2 ;;
+  1) die "${refusal:-出站內容檢查擋下本文（上面是行號與樣式），沒有送出}" 65 ;;
+  *) die "出站內容檢查跑不了，沒有送出：$body_file" 2 ;;
 esac
 
 payload="$(cj comment-body "$body_file")" || die "本文檔讀不了或除了標記之外是空的：$body_file" 64
