@@ -921,7 +921,7 @@ def test_the_command_passes_its_arguments(monkeypatch):
 # --- the migration ------------------------------------------------------------------
 
 TABLES = ("io_flows", "io_sectors")
-REVISION = "0071_io_tables"
+REVISION = "0072_io_tables"
 
 
 def _alembic(engine):
@@ -944,7 +944,7 @@ def test_the_migration_adds_empty_tables_and_goes_down_again(tmp_path):
     from app.migration_revisions import REVISIONS
 
     previous = REVISIONS[REVISIONS.index(REVISION) - 1]
-    assert previous == "0070_governance_evaluations"
+    assert previous == "0071_drop_redundant_indexes"
     engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
     enable_sqlite_foreign_keys(engine)
     config = _alembic(engine)

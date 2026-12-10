@@ -1,7 +1,7 @@
 """Add the input-output table tables of the research database.
 
-Revision ID: 0071_io_tables
-Revises: 0070_governance_evaluations
+Revision ID: 0072_io_tables
+Revises: 0071_drop_redundant_indexes
 
 ``io_flows`` keeps one cell of one DGBAS 產業關聯表 (edition, year, table kind,
 the source's row and column codes, value and unit), with the date it is taken as
@@ -31,8 +31,8 @@ from sqlalchemy import (
     inspect,
 )
 
-revision = "0071_io_tables"
-down_revision = "0070_governance_evaluations"
+revision = "0072_io_tables"
+down_revision = "0071_drop_redundant_indexes"
 branch_labels = None
 depends_on = None
 

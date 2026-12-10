@@ -1535,7 +1535,12 @@ def test_the_upgrade_adds_the_two_tables(tmp_path, monkeypatch, entry):
         upgrade_database(engine)
     finally:
         engine.dispose()
-    assert _tables(path) == ({"candidate_pool_runs", "candidate_pool_items"}, INDEXES)
+    # 0071 (#1442) drops two indexes: the unique ones cover them.
+    assert _tables(path) == (
+        {"candidate_pool_runs", "candidate_pool_items"},
+        INDEXES
+        - {"ix_candidate_pool_runs_trading_date", "ix_candidate_pool_items_run_id"},
+    )
     with closing(sqlite3.connect(path)) as connection:
         if entry == "alembic":
             assert MIGRATION in REVISIONS
@@ -1566,6 +1571,11 @@ def test_the_downgrade_drops_the_two_tables_and_the_upgrade_makes_them_again(
     config.attributes["connection"] = engine
     try:
         command.upgrade(config, MIGRATION)
+        # #1442: the fresh chain makes this table from the models (0001), which
+        # no longer declare 0071's indexes; a database that reached this revision
+        # before 0071 has them, and this revision's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         command.downgrade(config, REVISIONS[REVISIONS.index(MIGRATION) - 1])
         assert _tables(path) == (set(), set())
         command.upgrade(config, MIGRATION)
