@@ -1505,6 +1505,15 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0074_quarterly_statement_real_estate', CURRENT_TIMESTAMP)"
         )
     )
+    # 0075 only adds xbrl_investees, xbrl_mainland_investees and xbrl_text_blocks
+    # (#1466), made by create_all with their indexes; only the research database
+    # writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0075_xbrl_notes', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
