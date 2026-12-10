@@ -7,7 +7,7 @@ import sqlite3
 from datetime import date
 
 import pytest
-from sqlalchemy import create_engine, desc, func, select
+from sqlalchemy import create_engine, desc, event, func, select
 from sqlalchemy.orm import sessionmaker
 
 from app.db import Base, enable_sqlite_foreign_keys
@@ -28,6 +28,22 @@ from worker import research_slim
 from worker.quarterly_xbrl import MARKER_NAME, MARKER_PURPOSE
 
 DAYS = [date(2026, 11, day) for day in (16, 17, 18, 19, 20)]
+TEMPORARY_PREFIX = research_slim.TEMPORARY_INDEX_PREFIX
+# No index of the models starts with daily_candidates.signal_id (#1442 review).
+TEMPORARY = [f"{TEMPORARY_PREFIX}daily_candidates_signal_id"]
+
+
+def _index_names(path, prefix: str) -> list[str]:
+    with sqlite3.connect(path) as connection:
+        return [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_schema WHERE type = 'index' AND name LIKE ?",
+                (prefix + "%",),
+            )
+        ]
+
+
 # (key, status per day): 1101 never changes; 2330 goes missing and back.
 STATES = {
     "TWSE:1101": ["complete"] * 5,
@@ -193,7 +209,10 @@ def test_the_dry_run_counts_and_changes_nothing(research_db):
         "signals": 5,
         "signals_to_delete": 2,
         "signals_kept_referenced": {"daily_candidates": 1, "tracking_plans": 0},
+        "referring_rows": {"daily_candidates": 1, "tracking_plans": 0},
+        "temporary_indexes": TEMPORARY,
     }
+    assert result["existing_foreign_key_violations"] == {"count": 0, "first": []}
     engine.dispose()
     assert path.read_bytes() == before
 
@@ -206,7 +225,13 @@ def test_the_slim_deletes_in_batches_and_readers_answer_as_before(research_db):
     result = research_slim.slim(engine, batch=2, progress=progress.append)
 
     assert result["status"] == "success", result
-    assert result["foreign_key_violations"] == []
+    assert result["foreign_key_violations"] == {"count": 0, "first": []}
+    assert result["temporary_indexes"] == TEMPORARY
+    # Made for the signal deletes, gone after them.
+    created = [item["temporary_index"] for item in progress if item.get("created")]
+    dropped = [item["temporary_index"] for item in progress if item.get("dropped")]
+    assert created == dropped == TEMPORARY
+    assert _index_names(path, TEMPORARY_PREFIX) == []
     assert result["deleted"] == {
         "signal_evaluations": 5,
         "signals": {
@@ -255,6 +280,46 @@ def test_the_slim_deletes_in_batches_and_readers_answer_as_before(research_db):
     assert again["deleted"]["data_quality"]["deleted"] == 0
     assert again["deleted"]["signals"]["signals"] == 0
     assert again["after"] == result["after"]
+
+
+def test_a_leftover_temporary_index_is_dropped_and_old_violations_do_not_fail(
+    research_db,
+):
+    engine, path = research_db
+    with sqlite3.connect(path) as connection:
+        # An interrupted run's index, and a candidate whose signal is gone.
+        connection.execute(
+            f'CREATE INDEX "{TEMPORARY[0]}" ON daily_candidates(signal_id)'
+        )
+        connection.execute("PRAGMA foreign_keys=OFF")
+        connection.execute("UPDATE daily_candidates SET signal_id = 999")
+        connection.commit()
+    dry = research_slim.slim(engine, dry_run=True)
+    assert dry["before"]["temporary_indexes"] == TEMPORARY
+    assert dry["existing_foreign_key_violations"]["count"] == 1
+
+    result = research_slim.slim(engine, batch=2)
+
+    assert result["status"] == "success", result
+    assert result["existing_foreign_key_violations"]["count"] == 1
+    assert result["foreign_key_violations"] == {"count": 0, "first": []}
+    assert _index_names(path, TEMPORARY_PREFIX) == []
+
+
+def test_the_signal_deletes_split_their_id_lists(research_db, monkeypatch):
+    engine, _path = research_db
+    monkeypatch.setattr(research_slim, "IDS_PER_STATEMENT", 1)
+    statements = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _count(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("DELETE FROM signals WHERE id IN"):
+            statements.append(len(parameters))
+
+    result = research_slim.slim(engine, batch=50)
+    assert result["deleted"]["signals"]["signals"] == 2
+    # One batch of two ids, one statement per id.
+    assert statements == [1, 1]
 
 
 def test_off_the_research_database_it_is_refused(tmp_path):

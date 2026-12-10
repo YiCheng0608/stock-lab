@@ -46,7 +46,7 @@ class _Adapter:
         return self.batch
 
 
-def _batch(day: date) -> sources.OfficialBatch:
+def _batch(day: date, quotes: frozenset[str] | set[str]) -> sources.OfficialBatch:
     capture = sources.capture_payload(
         "twse",
         sources.TWSE_LISTED_ENDPOINT,
@@ -89,14 +89,14 @@ def _batch(day: date) -> sources.OfficialBatch:
                 for symbol in SYMBOLS
             ),
         ],
-        bars=[bar("TAIEX"), *(bar(symbol) for symbol in sorted(QUOTES[day]))],
+        bars=[bar("TAIEX"), *(bar(symbol) for symbol in sorted(quotes))],
         payloads=[capture],
         data_as_of=day.isoformat(),
         snapshot_feeds=False,
     )
 
 
-def _old_writer(db, entity_key, as_of_date, status, missing, checks, source):
+def _old_writer(db, entity_key, as_of_date, status, missing, checks, source, **_):
     """The writer before #1442: one row per instrument and session."""
 
     pipeline._upsert_quality(
@@ -105,7 +105,12 @@ def _old_writer(db, entity_key, as_of_date, status, missing, checks, source):
     return True
 
 
-def _collect_all(tmp_path, monkeypatch, name: str, *, old: bool):
+def _collect_all(tmp_path, monkeypatch, name: str, *, old: bool, runs=None):
+    """Collect each ``(day, quotes, force)`` of ``runs`` in order (default: the
+    sessions of ``QUOTES`` in date order)."""
+
+    if runs is None:
+        runs = [(day, QUOTES[day], False) for day in sorted(QUOTES)]
     engine = create_engine(f"sqlite:///{tmp_path / name}")
     enable_sqlite_foreign_keys(engine)
     upgrade_database(engine)
@@ -117,9 +122,12 @@ def _collect_all(tmp_path, monkeypatch, name: str, *, old: bool):
         patch.setattr(sources, "RAW_DIR", tmp_path / f"raw-{name}")
         if old:
             patch.setattr(pipeline, "_record_instrument_quality", _old_writer)
-        for day in sorted(QUOTES):
-            result = pipeline.collect(day, adapter=_Adapter(_batch(day)))
+        for day, quotes, force in runs:
+            result = pipeline.collect(
+                day, adapter=_Adapter(_batch(day, quotes)), force=force
+            )
             assert result["status"] == "success", result
+            assert not result.get("idempotent_reuse"), result
     return engine, factory
 
 
@@ -221,6 +229,67 @@ def test_only_state_changes_are_written_and_readers_answer_as_before(
             ("TWSE:TAIEX", days[0], "complete"),
         ]
         for day in days:
+            assert _differences(_readings(new, day), _readings(old, day)) == [], day
+    finally:
+        old_engine.dispose()
+        new_engine.dispose()
+
+
+BOTH = {"1101", "2330"}
+ONLY_1101 = {"1101"}
+D16, D17, D18, D19, D20 = sorted(QUOTES)
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        pytest.param(
+            # A failed 11-17 collect caught up on 11-19, after 11-18 and 11-19;
+            # 2330 has no bar on 11-17 (#1442 review 7582922298, 必修 1).
+            [
+                (D16, BOTH, False),
+                (D18, BOTH, False),
+                (D19, BOTH, False),
+                (D17, ONLY_1101, False),
+                (D20, BOTH, False),
+            ],
+            id="catch_up_of_an_older_date",
+        ),
+        pytest.param(
+            # 2330 missing 11-16..11-19, then 11-16 re-run with its bar.
+            [
+                (D16, ONLY_1101, False),
+                (D17, ONLY_1101, False),
+                (D18, ONLY_1101, False),
+                (D19, ONLY_1101, False),
+                (D20, BOTH, False),
+                (D16, BOTH, True),
+            ],
+            id="re_run_of_a_date",
+        ),
+        pytest.param(
+            # A catch-up between two stored rows, and one right before a row.
+            [
+                (D16, BOTH, False),
+                (D18, ONLY_1101, False),
+                (D20, BOTH, False),
+                (D19, BOTH, False),
+                (D17, ONLY_1101, False),
+            ],
+            id="catch_ups_next_to_rows",
+        ),
+    ],
+)
+def test_out_of_order_writes_leave_every_later_date_reading_as_before(
+    tmp_path, monkeypatch, runs
+):
+    old_engine, old = _collect_all(tmp_path, monkeypatch, "old.db", old=True, runs=runs)
+    new_engine, new = _collect_all(
+        tmp_path, monkeypatch, "new.db", old=False, runs=runs
+    )
+    try:
+        assert len(_rows(new)) < len(_rows(old))
+        for day in sorted(QUOTES):
             assert _differences(_readings(new, day), _readings(old, day)) == [], day
     finally:
         old_engine.dispose()

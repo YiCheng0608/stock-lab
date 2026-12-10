@@ -2328,8 +2328,8 @@ from ingestion_runs where run_type = 'governance_evaluations'
 
 研究 DB 從約 27.4 GB 降到約 18 GB（[#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)；各表、各索引的大小與誰在用見 [#1434 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691) 第 3 項；使用者同意見 #1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768) 第 5 題）。四件事，前兩件跟著程式走，後兩件在研究 volume 上各做一次：
 
-1. **重複索引**：migration `0071_drop_redundant_indexes` 刪 53 個被同表另一個索引涵蓋的索引（[SETUP](SETUP.md#資料庫migration-與-readiness)），研究 DB 照常 `init-db` 升到 head 就刪了；正式 DB 跟著部署刪。
-2. **`data_quality` 的 `instrument` 列只記狀態變化**：collect 只在一檔的狀態（`status`、`missing_fields`、`source`）和它前一列不同時寫新列，同一天重跑改那一列（`pipeline._record_instrument_quality`）。讀的人都取「某日以前最新一列」（`app.decision`、個股頁），結果不變；個股頁「查看來源檢查紀錄」列的是狀態變化的那幾天，不再是最近 5 天。
+1. **重複索引**：migration `0071_drop_redundant_indexes` 刪 53 個被同表另一個索引涵蓋的索引（[SETUP](SETUP.md#資料庫migration-與-readiness)），研究 DB 照常 `init-db` 升到 head 就刪了；正式 DB 跟著部署刪。容器的 SQLite 開了 `SECURE_DELETE`，`DROP INDEX` 釋放的頁要先寫零，研究 DB 上這個 migration 是一個 transaction、WAL 約長到 1.8 GB：研究 volume 要留 2 GB 以上再跑；記下 `init-db` 的秒數，就是 #1442 AC-1 的研究 DB 實刪秒數。
+2. **`data_quality` 的 `instrument` 列只記狀態變化**：collect 只在一檔的狀態（`status`、`missing_fields`、`source`）和它前一列不同時寫新列，同一天重跑改那一列（`pipeline._record_instrument_quality`）。補收較早的日子（daily 的 catchup）或重跑某天而改了那天的狀態時，若之後已收過的日子沒有自己的列，就在下一個已收的日子補一列、帶改之前的狀態，之後的日子讀到的和以前相同。讀的人都取「某日以前最新一列」（`app.decision`、個股頁），結果不變；個股頁的清單改名「查看狀態變化紀錄」，列的是狀態改變的那幾天，不再是最近 5 天（#1442 決定 [7582909947](https://github.com/YiCheng0608/stock-lab/issues/1442#issuecomment-7582909947)）。
 3. **一次性刪列**：`worker.cli research-slim`，下面這節。
 4. **`VACUUM INTO` 換檔**：刪列與刪索引只把頁放進 freelist，檔案不會變小；換檔見[下一節](#vacuum-into-換檔1442)。
 
@@ -2344,12 +2344,18 @@ from ingestion_runs where run_type = 'governance_evaluations'
 | `signals` | `signal_key` 不是 `backtest-` 開頭的訊號，連同指向它的 `signal_settlements`、`strategy_levels` | 回測的訊號（`backtest-<run_id>-…`，研究報告讀的那些）；被 `daily_candidates`、`tracking_plans` 參照的訊號（輸出的 `signals_kept_referenced` 列各留幾筆，那兩張表不動） |
 
 - **只在研究 DB**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就 `refused`、exit 2，不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75），台北 21:15～23:30 不起跑。`--dry-run` 只數，不寫、不持有維護模式。
-- **分批**：每批（`--batch-size`，預設 50,000 列；`data_quality` 每批 200 檔）一個 commit，接著 `PRAGMA wal_checkpoint(TRUNCATE)`，WAL 不會長大；中斷後重跑接著刪，重跑一次刪 0 列。外鍵開著，刪到被參照的列時那一批在 commit 前失敗、整批 rollback，命令停下（exit 1），已 commit 的批不受影響；最後再對指向 `signals` 的表跑 `foreign_key_check`，有違反時 `failed`、exit 1。研究工具讀 `signal_settlements` 的地方都限 `backtest-<run_id>-%`（`backtest_research.py`、`exit_research.py`、`regime_report.py`、`research_report.py`），刪非回測訊號的 settlement 不影響研究結果（#1442 統籌核對）。
-- **輸出**：一個 JSON，`before`（刪前的列數與預計刪的數）、`deleted`（各表實刪）、`after`、`foreign_key_violations`、`seconds`；進度每批一行 JSON 寫 stderr。
+- **分批**：每批（`--batch-size`，預設 50,000 列；`data_quality` 每批 200 檔；一句 SQL 最多 500 個 id）一個 commit，接著 `PRAGMA wal_checkpoint(TRUNCATE)`，WAL 不會長大；中斷後重跑接著刪，重跑一次刪 0 列。外鍵開著，刪到被參照的列時那一批在 commit 前失敗、整批 rollback，命令停下（exit 1），已 commit 的批不受影響；刪之前與最後都對指向 `signals` 的表跑 `foreign_key_check`：刪之前就有的違反（孤兒列）只列在 `existing_foreign_key_violations`，最後多出來的才算 `failed`、exit 1。
+- **暫時索引**：外鍵開著時刪一筆訊號要查每張指向它的表；`daily_candidates.signal_id` 沒有索引，每刪一筆就掃整張表（#1442 review：3 萬筆訊號、3 萬列 `daily_candidates` 約 116 秒，有索引 0.25 秒）。所以刪訊號前，指向 `signals` 而沒有索引以它開頭的欄先建 `tmp_1442_<表>_<欄>`，刪完就刪掉；中斷留下的也會在重跑時刪掉。`--dry-run` 的 `before` 列出 `referring_rows`（各表列數）與 `temporary_indexes`。研究工具讀 `signal_settlements` 的地方都限 `backtest-<run_id>-%`（`backtest_research.py`、`exit_research.py`、`regime_report.py`、`research_report.py`），刪非回測訊號的 settlement 不影響研究結果（#1442 統籌核對）。
+- **輸出**：一個 JSON，`before`（刪前的列數與預計刪的數）、`deleted`（各表實刪）、`after`、`temporary_indexes`、`existing_foreign_key_violations` 與 `foreign_key_violations`（各為筆數與前 20 列）、`seconds`；進度每批一行 JSON 寫 stderr。
+- **先存基準**（#1442 AC-4 的對照，`research-slim` 之前做；研究 DB 沒有備份，刪掉的列回不來，沒有基準就驗不了「刪列不影響研究結果」）：在研究 DB 上跑 `feature_evidence` 與一個已登記的 round（最新一輪，命令照 [策略證據](../spec/evidence.md) 該輪的登記），輸出存到 `/data/logs/1442-baseline/`，各記命令全文與 `sha256sum`。換檔後的冒煙測試（[`VACUUM INTO` 換檔](#vacuum-into-換檔1442) 第 6 步）和這份比。
 
 ```bash
 # 換值：IMG＝含 #1442 的 backend image。研究 volume 同時只有一個寫入者：先 docker ps，沒有 research-* 在跑
-# 研究 DB 要先在 head（init-db 會刪 0071 的索引）；不在台北 21:15～23:30 起跑
+# 研究 DB 要先在 head（init-db 會刪 0071 的索引）；不在台北 21:15～23:30 起跑；基準先存好（上一點）
+MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$IMG" sh -c \
+  'mkdir -p /data/logs/1442-baseline && python -B tools/research/feature_evidence.py --db /data/stock.db \
+     --out /data/logs/1442-baseline/fe > /data/logs/1442-baseline/fe.log 2>&1'
+# 已登記的 round：同樣 --out 到 /data/logs/1442-baseline/round<N>（命令記在 Issue）
 MSYS_NO_PATHCONV=1 docker run --rm --network none -v stock-lab-research:/data "$IMG" \
   python -B -m worker.cli research-slim --dry-run
 MSYS_NO_PATHCONV=1 docker run -d --name research-slim --network none -v stock-lab-research:/data "$IMG" \
@@ -2434,7 +2440,7 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
    MSYS_NO_PATHCONV=1 docker run "${R[@]}" python -B -m worker.cli maintenance off --reason "#1442 VACUUM INTO done" --data-dir /data
    ```
 
-6. **冒煙測試**：換檔後跑一次 `feature_evidence` 與一個已登記的 round，結果和換檔前同一個命令的輸出相同（#1442 AC-4）。
+6. **冒煙測試**：換檔後用和[先存基準](#一次性刪列research-slim)相同的命令跑 `feature_evidence` 與同一個 round，`--out` 改到 `/data/logs/1442-after/`；報告內容和 `/data/logs/1442-baseline/` 相同（不含產生時間與耗時），才算過（#1442 AC-4）。
 7. **刪舊檔**：第 6 步通過、統籌在 Issue 確認後才 `rm /data/stock.pre-1442.db`，刪完 `df -h /data` 讀回。沒通過就把兩個檔名換回來（舊檔原封不動），在 Issue 回報。
 
 ## 研究工具的耗時與記憶體

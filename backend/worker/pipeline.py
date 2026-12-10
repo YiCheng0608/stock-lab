@@ -4965,6 +4965,22 @@ def _upsert_quality(
     row.checked_at = utcnow()
 
 
+def _next_collected_date(db: Session, as_of_date: date) -> date | None:
+    """The first date after ``as_of_date`` a collect already recorded (#1442).
+
+    Every collect that writes ``instrument`` rows also writes its
+    ``ingestion_run`` quality row for its date; a failed one writes neither.
+    """
+
+    return db.scalar(
+        select(func.min(DataQuality.as_of_date)).where(
+            DataQuality.entity_type == "ingestion_run",
+            DataQuality.as_of_date > as_of_date,
+            DataQuality.status != "failed",
+        )
+    )
+
+
 def _record_instrument_quality(
     db: Session,
     entity_key: str,
@@ -4973,16 +4989,27 @@ def _record_instrument_quality(
     missing_fields: list[str],
     checks: dict[str, Any],
     source: str | None,
+    *,
+    next_collected: date | None | bool = True,
 ) -> bool:
     """Write an ``instrument`` quality row only when the state changes (#1442).
 
     Readers take the newest row on or before a date (``app.decision``,
-    ``app.api`` stock detail), so a day whose status, missing fields and
-    source equal that row's adds nothing: no row is written and False is
-    returned.  ``checks`` (the collect's ``backfill_start``) is not part of the
-    state; the kept row's ``checks`` and ``checked_at`` are those of the day
-    the state began.  A row already on ``as_of_date`` (a re-run of the date) is
-    updated in place, as ``_upsert_quality`` does.
+    ``app.api`` stock detail), so a row stands for its date and every later
+    date until the next row.  A day whose status, missing fields and source
+    equal that row's adds nothing: no row is written and False is returned.
+    ``checks`` (the collect's ``backfill_start``) is not part of the state; the
+    kept row's ``checks`` and ``checked_at`` are those of the day the state
+    began.  A row already on ``as_of_date`` (a re-run of the date) is updated
+    in place, as ``_upsert_quality`` does.
+
+    A write that changes what ``as_of_date`` reads would also change the later
+    dates the row stands for.  When a collect already recorded a later date
+    (``next_collected``: the catch-up of an older date, a re-run) and this key
+    has no row from that date on, that date gets a row with the state it read
+    before the write, so it and the dates after it read what they read
+    before.  ``next_collected`` is looked up when left True; a caller writing
+    many keys of one date passes it once (``_next_collected_date``).
     """
 
     previous = db.scalar(
@@ -4995,12 +5022,21 @@ def _record_instrument_quality(
         .order_by(desc(DataQuality.as_of_date), desc(DataQuality.id))
         .limit(1)
     )
+    read_before = (
+        None
+        if previous is None
+        else (
+            previous.status,
+            list(previous.missing_fields_json or []),
+            previous.source,
+            previous.checks_json,
+        )
+    )
+    state = (status, list(missing_fields), source)
     if (
-        previous is not None
+        read_before is not None
         and previous.as_of_date != as_of_date
-        and previous.status == status
-        and list(previous.missing_fields_json or []) == list(missing_fields)
-        and previous.source == source
+        and read_before[:3] == state
     ):
         return False
     _upsert_quality(
@@ -5013,6 +5049,31 @@ def _record_instrument_quality(
         checks,
         source=source,
     )
+    if read_before is None or read_before[:3] == state:
+        return True
+    if next_collected is True:
+        next_collected = _next_collected_date(db, as_of_date)
+    if not next_collected:
+        return True
+    later = db.scalar(
+        select(func.min(DataQuality.as_of_date)).where(
+            DataQuality.entity_type == "instrument",
+            DataQuality.entity_key == entity_key,
+            DataQuality.as_of_date > as_of_date,
+        )
+    )
+    if later is None or later > next_collected:
+        before_status, before_missing, before_source, before_checks = read_before
+        _upsert_quality(
+            db,
+            "instrument",
+            entity_key,
+            next_collected,
+            before_status,
+            before_missing,
+            before_checks,
+            source=before_source,
+        )
     return True
 
 
@@ -5918,6 +5979,7 @@ def collect(
                     {"records": fundamental_count, "endpoint": "official MOPS EPS"},
                     source=exchange.lower(),
                 )
+            next_collected = _next_collected_date(db, score_date)
             for instrument in instruments.values():
                 has_ohlcv = (
                     instrument.exchange,
@@ -5934,6 +5996,7 @@ def collect(
                         "backfill_start": start_date.isoformat(),
                     },
                     instrument.exchange.lower(),
+                    next_collected=next_collected,
                 )
             latest_bar_date = max(normalized_dates) if normalized_dates else None
             # A core source warning means the official snapshot is usable only

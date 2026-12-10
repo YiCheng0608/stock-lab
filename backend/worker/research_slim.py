@@ -17,7 +17,11 @@ stored market data (``docs/ops/RESEARCH_DB.md`` 研究 DB 瘦身):
   counted in ``signals_kept_referenced``.
 
 Deletes run in batches, one commit and ``wal_checkpoint(TRUNCATE)`` each, so the
-WAL stays small and a stopped run resumes: a repeat deletes nothing more.  The
+WAL stays small and a stopped run resumes: a repeat deletes nothing more.  With
+foreign keys on, deleting a signal looks up every table that refers to it; a
+referring column no index starts with (``daily_candidates.signal_id``) gets a
+temporary index for the signal deletes, dropped after them, so a delete is not
+a scan of that table.  The
 file does not shrink; ``VACUUM INTO`` does that (RESEARCH_DB).  Only on the
 research database (``quarterly_xbrl.research_refusal``), holding its
 maintenance mode (``worker.cli``).  ``dry_run`` only counts.
@@ -38,6 +42,9 @@ CLEARED_TABLES = ("signal_evaluations", "technical_features", "technical_indicat
 SIGNAL_CHILDREN = ("signal_evaluations", "signal_settlements", "strategy_levels")
 DEFAULT_BATCH = 50_000
 QUALITY_KEYS_PER_BATCH = 200
+# Bound parameters per statement (``app.news``, #791).
+IDS_PER_STATEMENT = 500
+TEMPORARY_INDEX_PREFIX = "tmp_1442_"
 
 # The rows of one ``instrument`` key that repeat the state of the row before.
 _REPEATED_QUALITY = """
@@ -83,6 +90,47 @@ def _referring(connection, parent: str) -> list[tuple[str, str]]:
             if row[2] == parent:
                 found.append((table, row[3]))
     return found
+
+
+def _starts_an_index(connection, table: str, column: str) -> bool:
+    """Whether a non-partial index of ``table`` starts with ``column``."""
+
+    for row in connection.exec_driver_sql(f'PRAGMA main.index_list("{table}")').all():
+        # A partial index, or one an interrupted run left behind, does not count.
+        if row[4] or str(row[1]).startswith(TEMPORARY_INDEX_PREFIX):
+            continue
+        first = connection.exec_driver_sql(
+            f'PRAGMA main.index_info("{row[1]}")'
+        ).first()
+        if first is not None and first[2] == column:
+            return True
+    return False
+
+
+def _unindexed_referrers(connection) -> list[tuple[str, str]]:
+    """The columns referring to ``signals`` that no index starts with."""
+
+    return [
+        (table, column)
+        for table, column in _referring(connection, "signals")
+        if not _starts_an_index(connection, table, column)
+    ]
+
+
+def _temporary_index(table: str, column: str) -> str:
+    return f"{TEMPORARY_INDEX_PREFIX}{table}_{column}"
+
+
+def _foreign_key_violations(connection) -> list[tuple]:
+    """``foreign_key_check`` of the tables that refer to ``signals``."""
+
+    return sorted(
+        tuple(row)
+        for table, _ in _referring(connection, "signals")
+        for row in connection.exec_driver_sql(
+            f'PRAGMA main.foreign_key_check("{table}")'
+        ).all()
+    )
 
 
 def _signal_selection(connection) -> tuple[str, list[tuple[str, str]]]:
@@ -138,14 +186,16 @@ def _delete_signals(
         if not ids:
             connection.commit()
             return counts
-        marks = ",".join("?" * len(ids))
-        for table in SIGNAL_CHILDREN:
-            counts[table] += connection.exec_driver_sql(
-                f'DELETE FROM "{table}" WHERE signal_id IN ({marks})', tuple(ids)
+        for offset in range(0, len(ids), IDS_PER_STATEMENT):
+            part = tuple(ids[offset : offset + IDS_PER_STATEMENT])
+            marks = ",".join("?" * len(part))
+            for table in SIGNAL_CHILDREN:
+                counts[table] += connection.exec_driver_sql(
+                    f'DELETE FROM "{table}" WHERE signal_id IN ({marks})', part
+                ).rowcount
+            counts["signals"] += connection.exec_driver_sql(
+                f"DELETE FROM signals WHERE id IN ({marks})", part
             ).rowcount
-        counts["signals"] += connection.exec_driver_sql(
-            f"DELETE FROM signals WHERE id IN ({marks})", tuple(ids)
-        ).rowcount
         _commit(connection)
         last_id = ids[-1]
         progress({"table": "signals", **counts})
@@ -174,8 +224,8 @@ def _delete_quality(
     for start in range(0, len(keys), QUALITY_KEYS_PER_BATCH):
         chunk = keys[start : start + QUALITY_KEYS_PER_BATCH]
         ids = _repeated_quality_ids(connection, chunk)
-        for offset in range(0, len(ids), 500):
-            part = ids[offset : offset + 500]
+        for offset in range(0, len(ids), IDS_PER_STATEMENT):
+            part = ids[offset : offset + IDS_PER_STATEMENT]
             deleted += connection.exec_driver_sql(
                 f"DELETE FROM data_quality WHERE id IN ({','.join('?' * len(part))})",
                 tuple(part),
@@ -224,6 +274,14 @@ def plan(connection) -> dict[str, Any]:
             connection, f"SELECT count(*) FROM signals WHERE {where}"
         ),
         "signals_kept_referenced": kept_referenced,
+        "referring_rows": {
+            table: _scalar(connection, f'SELECT count(*) FROM "{table}"')
+            for table, _ in keeping
+        },
+        "temporary_indexes": [
+            _temporary_index(table, column)
+            for table, column in _unindexed_referrers(connection)
+        ],
     }
 
 
@@ -253,11 +311,15 @@ def slim(
                     "error": f"{table} is referred to by {refers}; not cleared",
                 }
         before = plan(connection)
+        # Rows that already break a foreign key are reported apart from any a
+        # run would add (none: with foreign keys on such a delete fails).
+        existing = _foreign_key_violations(connection)
         connection.commit()
         if dry_run:
             return {
                 "status": "dry_run",
                 "before": before,
+                "existing_foreign_key_violations": _sample(existing),
                 "seconds": round(time.monotonic() - started, 1),
             }
         deleted: dict[str, Any] = {
@@ -266,29 +328,47 @@ def slim(
             )
         }
         where, _ = _signal_selection(connection)
-        deleted["signals"] = _delete_signals(connection, where, batch, report)
+        temporary = [
+            (_temporary_index(table, column), table, column)
+            for table, column in _unindexed_referrers(connection)
+        ]
+        try:
+            for name, table, column in temporary:
+                connection.exec_driver_sql(
+                    f'CREATE INDEX IF NOT EXISTS "{name}" ON "{table}"("{column}")'
+                )
+                _commit(connection)
+                report({"temporary_index": name, "created": True})
+            deleted["signals"] = _delete_signals(connection, where, batch, report)
+        finally:
+            connection.rollback()
+            for name, _table, _column in temporary:
+                connection.exec_driver_sql(f'DROP INDEX IF EXISTS "{name}"')
+                _commit(connection)
+                report({"temporary_index": name, "dropped": True})
         for table in ("technical_features", "technical_indicators"):
             deleted[table] = _delete_in_batches(connection, table, "1", batch, report)
         deleted["data_quality"] = _delete_quality(connection, report)
-        # Foreign keys are on, so a delete that broke one failed; this rereads
-        # the tables that refer to signals all the same.
-        violations = [
-            list(row)
-            for table, _ in _referring(connection, "signals")
-            for row in connection.exec_driver_sql(
-                f'PRAGMA main.foreign_key_check("{table}")'
-            ).fetchmany(20)
-        ]
+        found = _foreign_key_violations(connection)
+        added = sorted(set(found) - set(existing))
         after = plan(connection)
         connection.commit()
     return {
-        "status": "failed" if violations else "success",
+        "status": "failed" if added else "success",
         "before": before,
         "deleted": deleted,
         "after": after,
-        "foreign_key_violations": violations,
+        "temporary_indexes": [name for name, _table, _column in temporary],
+        "existing_foreign_key_violations": _sample(existing),
+        "foreign_key_violations": _sample(added),
         "seconds": round(time.monotonic() - started, 1),
     }
+
+
+def _sample(rows: list[tuple]) -> dict[str, Any]:
+    """The count and the first 20 rows of a ``foreign_key_check``."""
+
+    return {"count": len(rows), "first": [list(row) for row in rows[:20]]}
 
 
 def run_research_slim(
