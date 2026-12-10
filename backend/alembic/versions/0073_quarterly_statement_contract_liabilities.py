@@ -1,7 +1,7 @@
 """Add the contract liabilities and advance receipts to quarterly_statements.
 
-Revision ID: 0072_quarterly_statement_contract_liabilities
-Revises: 0071_drop_redundant_indexes
+Revision ID: 0073_quarterly_statement_contract_liabilities
+Revises: 0072_io_tables
 
 Issue #1456: three more quarter-end items of the MOPS quarterly XBRL archive
 (``source=mops_tifrs_zip``, #1452 7582910036 section 1 (a), decision 7583113940): the
@@ -18,8 +18,8 @@ from __future__ import annotations
 from alembic import op
 from sqlalchemy import Column, Float, inspect
 
-revision = "0072_quarterly_statement_contract_liabilities"
-down_revision = "0071_drop_redundant_indexes"
+revision = "0073_quarterly_statement_contract_liabilities"
+down_revision = "0072_io_tables"
 branch_labels = None
 depends_on = None
 

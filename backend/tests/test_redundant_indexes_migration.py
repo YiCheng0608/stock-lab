@@ -83,7 +83,7 @@ def test_the_list_has_53_distinct_indexes_and_the_revision_follows_0070():
     names = [name for _, name, _ in REDUNDANT_INDEXES]
     assert len(names) == len(set(names)) == 53
     assert all(not name.startswith("sqlite_autoindex") for name in names)
-    # Not the head since 0072 (#1456): REVISION follows PREVIOUS.
+    # 0072_io_tables (#1453) follows it.
     assert REVISIONS[REVISIONS.index(REVISION) - 1] == PREVIOUS
 
 

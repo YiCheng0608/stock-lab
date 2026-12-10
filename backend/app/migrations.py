@@ -102,7 +102,7 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "accounts_payable": "FLOAT",
         "notes_payable": "FLOAT",
         "notes_receivable": "FLOAT",
-        # 0072: contract liabilities and advance receipts (#1456).
+        # 0073: contract liabilities and advance receipts (#1456).
         "contract_liabilities_current": "FLOAT",
         "contract_liabilities_noncurrent": "FLOAT",
         "advance_receipts": "FLOAT",
@@ -1478,12 +1478,20 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0071_drop_redundant_indexes', CURRENT_TIMESTAMP)"
         )
     )
-    # 0072 only adds three quarterly_statements columns (#1456), added above with
+    # 0072 only adds io_flows and io_sectors (#1453), made by create_all with
+    # their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0072_io_tables', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0073 only adds three quarterly_statements columns (#1456), added above with
     # the other additive columns.
     connection.execute(
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
-            "VALUES ('0072_quarterly_statement_contract_liabilities', CURRENT_TIMESTAMP)"
+            "VALUES ('0073_quarterly_statement_contract_liabilities', CURRENT_TIMESTAMP)"
         )
     )
 

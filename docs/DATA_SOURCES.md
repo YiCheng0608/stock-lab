@@ -134,7 +134,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季度 EPS（下市股） | MOPS 季度 XBRL 整包 `tifrs-<年>Q<季>.zip` | 2013Q1 | MOPS 提供：2013Q1～2024Q3 都有（2019Q1 起是 inline `.html`），2024Q4、2025Q2 也有（2026-11-27 探測，[#1078](https://github.com/YiCheng0608/stock-lab/issues/1078)） | 研究 DB 收到 2024Q3，只補下市、轉板標的（[#781](https://github.com/YiCheng0608/stock-lab/issues/781)） |
 | 季度資產負債表、現金流量表 | 同上 | 2013Q1 | MOPS 提供：同上 | 研究 DB 還沒收（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)） |
 | 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)），0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
-| 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0072，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
+| 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -169,7 +169,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 個股選擇權 | `optDataDown` 年度檔 | 2003-01-20 | — | 同上；2003-01～2004-06 是舊代號（`AAO`…），只有同前兩碼的名稱在大額交易人檔（2004-07 起）出現、契約也交易到那時才對得到，其餘留空並列出 |
 | 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | #1333 存 raw、讀商品名稱（契約對標的）；部位由 #1336 從已存的 raw 讀進研究 DB `large_trader_positions`（`taifex-daily large-traders`，0 個請求，[RESEARCH_DB](ops/RESEARCH_DB.md#期交所大額交易人未沖銷部位1336)），實跑待部署；正式 DB 不收 |
 | 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已選定**（#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)）；只回補研究 DB（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，[公司治理評鑑](#公司治理評鑑)） |
-| 產業關聯表（年表 63 部門；基本表 163 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表、基本表的編製報告附錄，檔案在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編） | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[產業關聯表](#產業關聯表)） |
+| 產業關聯表（年表 63 部門；基本表 100 年 166、105 年 164、110 年 163 部門與各 52／63 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表（ods）；基本表用主計總處的 XML 網址索引，檔案都在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編）；105、110 年沒有年表（只連 robots.txt 擋的 `Create=1` 頁），用同年基本表的 63 部門表 | **已選定**（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB（[產業關聯表](#產業關聯表)，#1453） |
 | 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml` | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[專利公報](#專利公報)） |
 | 董監酬金（年，第二階段實際數，含下市股） | MOPS `ajax_t119sb04` 轉到的靜態檔 `/nas/t119/...htm` | 2008 年度（民國 97，兩市） | 96、95、94 年度回「目前沒有開放查詢的資料」 | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 員工酬勞及董監酬勞分派（年） | MOPS `ajax_t119sb07` | 2015 年度（民國 104；103 年度只有 3 家） | 99 年度「查無資料」 | 不收（同上）；倖存者名單 |
@@ -1132,7 +1132,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 銀行 `basi`、金控 `fh`、保險 `ins` 不分流動：這 4 科不適用。它們零星申報（例如 2013Q4 銀行 40 家報 `CurrentTaxLiabilities`、保險 25 家報 `AccountsPayable`）也不取。
   - 現金流量表的逐科變動（`tifrs-SCF:IncreaseDecreaseInAccountsPayable` 2023Q4 2,444 檔、`IncreaseDecreaseInNotesPayable` 1,470 檔等）也都在整包裡，沒有收。
   - 可得日同上面的科目（EPS 的法定期限）。
-- **合約負債與預收款項**（[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452)、[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)）：客戶預付類負債。**已加欄**（0072，#1456）：同一份整包、同一份成員再加選下列 3 科，0 個請求重讀，只寫研究 DB（[#1452 決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 3、4 項）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」。
+- **合約負債與預收款項**（[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452)、[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)）：客戶預付類負債。**已加欄**（0073，#1456）：同一份整包、同一份成員再加選下列 3 科，0 個請求重讀，只寫研究 DB（[#1452 決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 3、4 項）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」。
   - **各格式的名稱與家數**（#1456 唯讀掃研究 volume 已存的 2016Q4、2017Q4、2018Q1、2023Q4 整包，每家取寫入用的那一份成員（合併優先），只數季底、無維度 context 有值的；含研究 DB 沒有的興櫃與公開發行公司）：
 
     | 欄 | element | 2016Q4 | 2017Q4 | 2018Q1 | 2023Q4 |
@@ -1186,10 +1186,10 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 各年非空比例（占「適用」列，不含銀行、金控、保險；2013～2026Q3）：所得稅 83.5%～87.8%、應付帳款 97.8%～98.3%、應付票據 54.8%～78.0%、應收票據 66.0%～82.7%。銀行、金控、保險有值的列 0。
       - 應付帳款的 element：一般、其他 2017 年以前是 `AccountsPayable`、2018 起是 `TradeAndOtherCurrentPayablesToTradeSuppliers`（一般業 2017Q4 舊名 1,761 家、2018Q1 新名 1,637 家）；證券 2013～2026 都是 `AccountsPayable`。一般業沒有應付帳款那一行的每年 104～145 列，留空。
       - 對頁面（AC-3，30 家抽樣：active 對 MOPS `t164sb03`、下市對財報 PDF，千元、容差 1）：120 格 109 相符（含兩邊都空），數值不符 0；另 11 格是頁面沒有分開列那一科、DB 有值。其他格式（`mim`）的 `t164sb03` 頁只列彙總科目（「應付款項」），DB 的值是 XBRL 明細（`AccountsPayable`、`NotesReceivable` 等）；要核對得讀財報附註，沒做。
-  - **合約負債與預收款項的 3 欄**（0072，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；名稱、各格式與斷層見上面「合約負債與預收款項」那一點）：
+  - **合約負債與預收款項的 3 欄**（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；名稱、各格式與斷層見上面「合約負債與預收款項」那一點）：
     - 季底：`contract_liabilities_current`（合約負債－流動，`CurrentContractLiabilities`，不加 `OtherCurrentContractLiabilities`）、`contract_liabilities_noncurrent`（合約負債－非流動，`NoncurrentContractLiabilities`）、`advance_receipts`（預收款項，`AdvanceReceipts`，不含預收股款）。
     - 銀行 `basi`、金控 `fh` 存 NULL、列在 `not_applicable`；保險 `ins`、證券 `bd`、其他 `mim` 照取。
-    - 0072 之前寫入的列，這 3 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控的列是 `updated`（`elements` 或 `not_applicable` 變了）；3 科都沒申報的一般、證券、保險、其他格式的列 `data_json` 不變，是 `unchanged`。
+    - 0073 之前寫入的列，這 3 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控的列是 `updated`（`elements` 或 `not_applicable` 變了）；3 科都沒申報的一般、證券、保險、其他格式的列 `data_json` 不變，是 `unchanged`。
     - **研究 DB 實測**：待統籌實跑後補。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
@@ -1793,16 +1793,19 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 產業關聯表
 
-行政院主計總處的產業關聯表（投入產出表），[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)；研究候選清單 #1314 第 42 項，之後的假設 CS2：上下游產業的報酬領先本產業，Menzly & Ozbas 2010）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。使用者回覆前不再對 `www.stat.gov.tw`、`ws.dgbas.gov.tw` 送請求。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 3 節 (b)。
+行政院主計總處的產業關聯表（投入產出表），[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估、使用者同意新來源（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）後**已選定**，由 [#1453](https://github.com/YiCheng0608/stock-lab/issues/1453) 回補進研究 DB（研究候選清單 #1314 第 42 項，之後的假設 CS2：上下游產業的報酬領先本產業，Menzly & Ozbas 2010）。migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。命令、可得日、核對與對照表見 [RESEARCH_DB「產業關聯表」](ops/RESEARCH_DB.md#產業關聯表1453)。
 
+- **使用條件**（#1 7582403216）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo，測試用自編的小表；Issue、PR 只寫年度、表別、部門代碼與計數。
+- **授權**（2026-12-10 讀）：`www.stat.gov.tw` 頁尾的[政府網站資料開放宣告](https://www.stat.gov.tw/cp.aspx?n=3164)：網站上的資料與素材採[政府資料開放授權條款－第 1 版](https://data.gov.tw/license)，無償、非專屬、不可撤回，得重製、改作、編輯、公開傳輸或其他利用，無須另行授權；**使用時應註明出處**（行政院主計總處）。不及於專利、商標與機關標誌；須尊重著作人格權、不得惡意變更。條款允許存進資料庫與自動下載。
+- **robots.txt**：`www.stat.gov.tw` 對所有 UA 擋 `*Create=1*` 與 `*state=1327FD6AD8DCDA52*`；`ws.dgbas.gov.tw` 沒有 robots.txt。基本表頁、105 與 110 年報告的附錄一、二、年表頁的 105 與 110 年都只連到 `Create=1` 網址，**不請求**（[決定 7583091510](https://github.com/YiCheng0608/stock-lab/issues/1453#issuecomment-7583091510)：本專案照 robots.txt 決定能不能自動抓）。
 - **來源**：主計總處是**新機構**。
-  - 年表：[統計表—年表](https://www.stat.gov.tw/News_Content.aspx?n=2781&s=232821)。95～104 年是「購買者交易表」（xls／ods）；106～113 年是「供給表」與「購買者價格使用表」（xlsx／ods，例 `https://ws.dgbas.gov.tw/001/Upload/463/relfile/11077/232821/f113ib.xlsx`，42 KB）。105 年是基本表年，不在年表裡。延長表 98 年起停編。
-  - 基本表：[編製報告列表](https://www.stat.gov.tw/News.aspx?n=3104&sms=11078) 列 85、88、90、93、95、100、105、110 年；110 年報告的附錄有 63 部門供給使用表與產業關聯表，部門分類 PDF 封面「中華民國 114 年 1 月」。
-- **部門**：年表 63 部門（代碼 `AA`～`SC`），電子只有「電子零組件製造業」「電腦、電子產品及光學製品製造業」兩個；110 年基本表 163 個部門、484 個子部門，分得開印刷電路板、液晶面板、面板元件等。
-- **對研究 DB 的產業分類**（[INDUSTRY_CLASSIFICATION](INDUSTRY_CLASSIFICATION.md)，約 30 個產業碼）是多對多，要人工對照表（產業碼 → 部門與權重），放研究設定、統籌 review。年表裡 8 個電子產業碼（24～31）只落在 2 個部門，訊號可能和[策略證據](spec/evidence.md)第三輪 M1 的本產業強弱分不太開，登記時要寫明。
-- **可得時點**（決定第 6 項）：基本表取報告封面月份的次月第一個交易日；年表由回補單找發布日，找不到用「年度 + 2 年的 12-31」之後第一個交易日，並標記用的是保守規則。113 年（2024）年表 2026-12-10 已上架，上架日沒查到。
-- **授權**：主計總處網站頁尾的「政府網站資料開放宣告」，#1450 **沒有讀**，回補單先讀再寫進這裡。統籌建議使用者同意的條件比照期交所與[公司治理評鑑](#公司治理評鑑)：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo、正式 DB 只建空表、Issue 與 PR 只寫期別與計數。
-- **成本**：年表約 30 份＋基本表 3 版約 6 份，約 36 個請求、3 分鐘，< 10 MB。存法：新表 `io_flows`（版本、年度、表別、投入部門、產出部門、金額、可得日）。
+  - 年表：[統計表—年表](https://www.stat.gov.tw/News_Content.aspx?n=2781&s=232821)，每個表有 xls／xlsx 與 ODF（`.ods`）兩種，回補讀 ods（標準函式庫讀得到，不加依賴）。95～104 年是「購買者交易表」（52 個產品 × 63 個產業）；106～109、111～113 年是「供給表」與「購買者價格使用表」（63 × 63）。105、110 年是基本表年，年表頁只連 `Create=1` 頁，沒有年表檔。延長表 98 年起停編。
+  - 基本表：`Create=1` 頁拿不到，改用主計總處的 [XML 網址索引](https://ws.dgbas.gov.tw/001/Upload/461/relfile/11525/230202/iotablesxmlurl.csv)（data.gov.tw 資料集 [44213](https://data.gov.tw/dataset/44213)「產業關聯統計XML網址連結」，各表也各有資料集，例如 173569）。XML 檔在 `ws.dgbas.gov.tw`，一格一個 `<OBS>`（`INPUT_IO` 是列、`OUTPUT_IO` 是欄，各為 `<代碼>_<名稱>`，`ItemValue` 是值），沒有寫單位。回補收 14 個（固定清單在 [`io_tables.py`](../backend/worker/io_tables.py) 的 `BASIC_FILES`）：100 年 52 與 166 部門、105 年 63 與 164 部門、110 年 63 與 163 部門的購買者價格交易表（產品對產品），以及 105、110 年 63 部門與細部門的供給表、購買者價格使用表（產品對產業）。100 年沒有產品對產業的表。細部門數照原表：100 年 166、105 年 164、110 年 163。
+  - 編製報告：[編製報告列表](https://www.stat.gov.tw/News.aspx?n=3104&sms=11078)，封面「中華民國 104 年 1 月」（100 年）、「109 年 1 月」（105 年）、「114 年 1 月」（110 年）。
+- **部門**：年表的產業是 63 個（代碼 `AA`～`SC`），電子只有「電子零組件製造業」（`CR`）與「電腦、電子產品及光學製品製造業」（`CS`）兩個；細部門的基本表分得開印刷電路板、液晶面板等，但每 5 年一版、落後約 3 年。
+- **對研究 DB 的產業分類**（[INDUSTRY_CLASSIFICATION](INDUSTRY_CLASSIFICATION.md)）是多對多，人工對照表放研究設定 [`tools/research/io_sector_map.json`](../tools/research/io_sector_map.json)，規則見 RESEARCH_DB。電子產業碼 24～31 在 63 部門裡只落在 `CR`、`CS`（29 電子通路在批發 `GA`、30 資訊服務在 `JC`），訊號可能和[策略證據](spec/evidence.md)第三輪 M1 的本產業強弱分不太開，登記時要寫明。
+- **可得時點**（決定第 6 項）：基本表取報告封面月份的次月第一個交易日（95 年基本表報告封面「中華民國 99 年 1 月編印」，只用來限它的年表）。年表在主計總處的發布行事曆查不到，檔案的 `Last-Modified`（只有部分檔有）不晚於「年度＋2 年的 12-31」時當發布日，否則用該保守日並標 `conservative`。`Last-Modified` 較晚的**推定**是重新上架、不是首次發布：95～99 年 5 個 ods 都是 2015-04-20 同一小時內，106、107 年供給表是同一個 2021-01-12 08:53:22；但分不出來，所以不當發布日，manifest 照記 `file_date`，研究登記時可拿它當較嚴的敏感度檢查。不論哪種，年表的日期都不早於它所依據的基本表報告封面月份月底（`base_report_cover`，PR #1455 review）。
+- **成本**：年表 24 個 ods＋基本表 14 個 XML＋年表頁 1 頁，約 39 個請求；之後每年 2～3 個。
 
 ### 專利公報
 
@@ -1886,7 +1889,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | --- | --- | --- | --- | --- |
 | 政府採購決標（GPA 案件，半月） | 工程會政府電子採購網資料集 `GET https://web.pcc.gov.tw/tps/tp/OpenData/showList`、`downloadFile?fileName=award_<YYYYMM>01.xml`／`…02.xml`（1～15 日、16～月底）。欄位：機關、案號、標案名稱、招標與決標方式、採購性質、決標日、決標公告日、決標金額、得標與未得標廠商名稱。每日前 5 大另有 `openDataApi/atmTop5`（data.gov.tw [6155](https://data.gov.tw/dataset/6155)），只有當天 | 2015-04-01；**只有適用 WTO 政府採購協定的案件**（[政府電子採購網資訊取得及使用要點](https://www.rootlaw.com.tw/LawArticle.aspx?LawID=A040340001022800-1080923)第三點第一款第 3 目）。2016-03-01～15 128 案、上市櫃得標 9 案／7 家；2023-06-01～15 168 案、12 案／11 家。決標公告日比決標日晚中位數 3～6 天；資料集約晚 40 天上架 | 278 份＋列表，約 17 分鐘、約 40 MB | 只有 GPA 案件；**沒有得標廠商統一編號**，只能比名稱；每半月只有 5～11 家上市櫃；得標之後的價格沒有找到做多的文獻。網站查詢不自動化：[安全保護聲明](https://web.pcc.gov.tw/pis/prac/declarationClient/security)的智慧財產權聲明「非經行政院公共工程委員會或各權利人之同意，使用者不得以任何形式利用政府電子採購網上之內容，使其存在於任何出版物、網站、檢索系統或相類似之場所」。研究 DB `events` 已有公司自己發的「得標」主旨 480 則／122 檔（沒有金額） |
 
-[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452) 實測過、決定暫不收的（[#1452 回報 7582910036](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582910036)第 2～4 節、[提問 7582946500](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582946500)第 1、2 節，[決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 1、5 項）。MOPS 的歷史照 [TWSE 使用條款](#官方來源共同限制)，和已在用的 MOPS 同一類；2026-12-10 `mopsov` 72 個、`doc.twse.com.tw` 6 個請求 0.1～0.8 秒，沒有被擋。同一單評估的**合約負債與預收款項**（季度 XBRL 整包，0 個請求）已加欄（0072，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 45 項），研究 DB 待重讀，element 與規則見[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「合約負債與預收款項」。
+[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452) 實測過、決定暫不收的（[#1452 回報 7582910036](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582910036)第 2～4 節、[提問 7582946500](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582946500)第 1、2 節，[決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 1、5 項）。MOPS 的歷史照 [TWSE 使用條款](#官方來源共同限制)，和已在用的 MOPS 同一類；2026-12-10 `mopsov` 72 個、`doc.twse.com.tw` 6 個請求 0.1～0.8 秒，沒有被擋。同一單評估的**合約負債與預收款項**（季度 XBRL 整包，0 個請求）已加欄（0073，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 45 項），研究 DB 待重讀，element 與規則見[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「合約負債與預收款項」。
 
 | 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
 | --- | --- | --- | --- | --- |
