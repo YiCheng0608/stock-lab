@@ -129,7 +129,7 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | raw 改壓縮存放（`.json.gz`；讀取端與寫入同一版，舊檔以 [`raw_compress.py`](../../tools/ops/raw_compress.py) 轉換） | VM 研究約 10.9 GB、正式約 2.9 GB；正式 raw 月增約 0.65 → 0.12 GB | [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439)：程式已合併；研究 volume 實轉見 [RESEARCH_DB](RESEARCH_DB.md#壓縮舊-raw1439)，正式 volume 部署後由統籌轉 |
 | 清理小項：build cache 加 `until=168h`、daily 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），併進 [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) |
-| 研究 DB 瘦身：刪 53 個重複索引（migration）、`data_quality` 舊 `instrument` 列、衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB | 使用者同意（#1 7574022768）；等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 的研究 volume 實轉完、VM 可用 >20 GB 後開單，見 #1434 |
+| 研究 DB 瘦身：刪 53 個重複索引（migration `0069`，正式 DB 也刪）、`data_quality` 的 `instrument` 列只記狀態變化（正式 DB 月增也變小）、研究 DB 刪舊列與衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB；正式 DB 索引約 0.2 GB | [#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)（使用者同意，#1 7574022768）：步驟見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-瘦身1442)；研究 volume 實刪與換檔等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 實轉完、VM 可用 >20 GB |
 
 **評估過、決定不做的**：
 

@@ -4965,6 +4965,57 @@ def _upsert_quality(
     row.checked_at = utcnow()
 
 
+def _record_instrument_quality(
+    db: Session,
+    entity_key: str,
+    as_of_date: date,
+    status: str,
+    missing_fields: list[str],
+    checks: dict[str, Any],
+    source: str | None,
+) -> bool:
+    """Write an ``instrument`` quality row only when the state changes (#1442).
+
+    Readers take the newest row on or before a date (``app.decision``,
+    ``app.api`` stock detail), so a day whose status, missing fields and
+    source equal that row's adds nothing: no row is written and False is
+    returned.  ``checks`` (the collect's ``backfill_start``) is not part of the
+    state; the kept row's ``checks`` and ``checked_at`` are those of the day
+    the state began.  A row already on ``as_of_date`` (a re-run of the date) is
+    updated in place, as ``_upsert_quality`` does.
+    """
+
+    previous = db.scalar(
+        select(DataQuality)
+        .where(
+            DataQuality.entity_type == "instrument",
+            DataQuality.entity_key == entity_key,
+            DataQuality.as_of_date <= as_of_date,
+        )
+        .order_by(desc(DataQuality.as_of_date), desc(DataQuality.id))
+        .limit(1)
+    )
+    if (
+        previous is not None
+        and previous.as_of_date != as_of_date
+        and previous.status == status
+        and list(previous.missing_fields_json or []) == list(missing_fields)
+        and previous.source == source
+    ):
+        return False
+    _upsert_quality(
+        db,
+        "instrument",
+        entity_key,
+        as_of_date,
+        status,
+        missing_fields,
+        checks,
+        source=source,
+    )
+    return True
+
+
 def _official_start_date(end_date: date, months_back: int) -> date:
     if (
         not isinstance(months_back, int)
@@ -5872,9 +5923,8 @@ def collect(
                     instrument.exchange,
                     instrument.symbol,
                 ) in normalized_instruments
-                _upsert_quality(
+                _record_instrument_quality(
                     db,
-                    "instrument",
                     f"{instrument.exchange}:{instrument.symbol}",
                     score_date,
                     "complete" if has_ohlcv else "missing",
@@ -5883,7 +5933,7 @@ def collect(
                         "source": instrument.exchange,
                         "backfill_start": start_date.isoformat(),
                     },
-                    source=instrument.exchange.lower(),
+                    instrument.exchange.lower(),
                 )
             latest_bar_date = max(normalized_dates) if normalized_dates else None
             # A core source warning means the official snapshot is usable only

@@ -35,7 +35,7 @@ class Instrument(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     market: Mapped[str] = mapped_column(String(20), default="TW")
     exchange: Mapped[str] = mapped_column(
-        String(20), default="TWSE", server_default="TWSE", index=True
+        String(20), default="TWSE", server_default="TWSE"
     )
     symbol: Mapped[str] = mapped_column(String(30), index=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -85,7 +85,7 @@ class GroupMembership(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"), index=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"))
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     # member | candidate (member of a theme_candidate group, unverified).
     role: Mapped[str] = mapped_column(String(20), default="member")
@@ -99,11 +99,10 @@ class MarketBar(Base):
     __tablename__ = "market_bars"
     __table_args__ = (
         UniqueConstraint("instrument_id", "trading_date", name="uq_market_bar_day"),
-        Index("ix_market_bar_instrument_date", "instrument_id", "trading_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     # Open/high/low and volume are nullable since 0029 (Issue #552): an index
     # day whose source gave no open/high/low keeps them empty with
@@ -190,11 +189,10 @@ class ChipSnapshot(Base):
     __tablename__ = "chip_snapshots"
     __table_args__ = (
         UniqueConstraint("instrument_id", "trading_date", name="uq_chip_snapshot_day"),
-        Index("ix_chip_snapshot_instrument_date", "instrument_id", "trading_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     foreign_buy: Mapped[float | None] = mapped_column(Float, nullable=True)
     trust_buy: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -1376,9 +1374,7 @@ class InsiderTransferDeclaration(Base):
     market: Mapped[str] = mapped_column(String(10))
     source: Mapped[str] = mapped_column(String(40))
     data_as_of: Mapped[date] = mapped_column(Date)
-    raw_payload_id: Mapped[int] = mapped_column(
-        ForeignKey("raw_payloads.id"), index=True
-    )
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
     row_no: Mapped[int] = mapped_column(Integer)
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -1593,7 +1589,7 @@ class FundHolding(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    period: Mapped[str] = mapped_column(String(7), index=True)
+    period: Mapped[str] = mapped_column(String(7))
     disclosure: Mapped[str] = mapped_column(String(24))
     fund_type: Mapped[str] = mapped_column(String(10))
     fund_name: Mapped[str] = mapped_column(String(400))
@@ -1640,7 +1636,7 @@ class FundFlowMonthly(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    period: Mapped[str] = mapped_column(String(7), index=True)
+    period: Mapped[str] = mapped_column(String(7))
     fund_type: Mapped[str] = mapped_column(String(10))
     fund_id: Mapped[str] = mapped_column(String(20))
     fund_base_id: Mapped[str] = mapped_column(String(20), index=True)
@@ -1709,7 +1705,7 @@ class TechnicalFeature(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     features_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     source: Mapped[str] = mapped_column(String(120), default="derived")
@@ -1767,7 +1763,7 @@ class GroupDailyScore(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"), index=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     relative_return: Mapped[float | None] = mapped_column(Float, nullable=True)
     relative_return_1d: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -1804,7 +1800,7 @@ class GroupDailyScoreArchive(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     score_id: Mapped[int] = mapped_column(Integer, index=True)
-    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"), index=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     relative_return: Mapped[float | None] = mapped_column(Float, nullable=True)
     relative_return_1d: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -1837,7 +1833,7 @@ class StrategyVersion(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(60), index=True)
+    name: Mapped[str] = mapped_column(String(60))
     version: Mapped[str] = mapped_column(String(30))
     formula_version: Mapped[str] = mapped_column(
         String(80), server_default="unclassified/unspecified"
@@ -1862,7 +1858,7 @@ class Signal(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     signal_key: Mapped[str] = mapped_column(String(160), unique=True, index=True)
     signal_date: Mapped[date] = mapped_column(Date, index=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     strategy_version_id: Mapped[int | None] = mapped_column(
         ForeignKey("strategy_versions.id"), nullable=True
     )
@@ -1898,7 +1894,7 @@ class SignalEvaluation(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"), index=True)
+    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"))
     session_date: Mapped[date] = mapped_column(Date, index=True)
     session_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
     ohlc_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
@@ -1939,7 +1935,7 @@ class SignalSettlement(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"), index=True)
+    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"))
     horizon: Mapped[int] = mapped_column(Integer, default=20, server_default="20")
     settlement_date: Mapped[date] = mapped_column(Date, index=True)
     final_status: Mapped[str | None] = mapped_column(String(80), nullable=True)
@@ -1988,7 +1984,7 @@ class IngestionRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    run_type: Mapped[str] = mapped_column(String(40), index=True)
+    run_type: Mapped[str] = mapped_column(String(40))
     source: Mapped[str] = mapped_column(String(120))
     run_date: Mapped[date] = mapped_column(Date, index=True)
     status: Mapped[str] = mapped_column(String(30), default="running")
@@ -2030,11 +2026,10 @@ class CorporateAction(Base):
             "action_type",
             name="uq_corporate_action_day_type",
         ),
-        Index("ix_corporate_action_instrument_date", "instrument_id", "action_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     action_date: Mapped[date] = mapped_column(Date, index=True)
     action_type: Mapped[str] = mapped_column(String(40))
     cash_dividend: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -2056,11 +2051,10 @@ class FundamentalSnapshot(Base):
         UniqueConstraint(
             "instrument_id", "period_end", "fiscal_period", name="uq_fundamental_period"
         ),
-        Index("ix_fundamental_instrument_period", "instrument_id", "period_end"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     period_end: Mapped[date] = mapped_column(Date, index=True)
     fiscal_period: Mapped[str] = mapped_column(String(30), default="unknown")
     announcement_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -2197,7 +2191,7 @@ class FinancialReportFiling(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     period_end: Mapped[date] = mapped_column(Date, index=True)
     # Q1..Q4, as fundamental_snapshots.
     fiscal_period: Mapped[str] = mapped_column(String(30))
@@ -2267,12 +2261,11 @@ class Event(Base):
             "title",
             name="uq_event_identity",
         ),
-        Index("ix_event_instrument_date", "instrument_id", "event_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     instrument_id: Mapped[int | None] = mapped_column(
-        ForeignKey("instruments.id"), nullable=True, index=True
+        ForeignKey("instruments.id"), nullable=True
     )
     event_date: Mapped[date] = mapped_column(Date, index=True)
     event_type: Mapped[str] = mapped_column(String(40))
@@ -2368,7 +2361,7 @@ class NewsItem(Base):
     display_time: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, index=True
     )
-    collected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     symbols_json: Mapped[list[str]] = mapped_column(
         JSON, default=list, server_default="[]"
     )
@@ -2391,9 +2384,7 @@ class NewsItem(Base):
     raw_payload_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_payloads.id"), nullable=True, index=True
     )
-    event_id: Mapped[int | None] = mapped_column(
-        ForeignKey("events.id"), nullable=True, index=True
-    )
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id"), nullable=True)
     content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(
         String(30), default="active", server_default="active", index=True
@@ -2409,11 +2400,10 @@ class DataQuality(Base):
         UniqueConstraint(
             "entity_type", "entity_key", "as_of_date", name="uq_data_quality_entity_day"
         ),
-        Index("ix_data_quality_entity", "entity_type", "entity_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    entity_type: Mapped[str] = mapped_column(String(40), index=True)
+    entity_type: Mapped[str] = mapped_column(String(40))
     entity_key: Mapped[str] = mapped_column(String(160), index=True)
     as_of_date: Mapped[date] = mapped_column(Date, index=True)
     status: Mapped[str] = mapped_column(String(30), default="complete")
@@ -2456,9 +2446,7 @@ class ScheduleRunStep(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    schedule_run_id: Mapped[int] = mapped_column(
-        ForeignKey("schedule_runs.id"), index=True
-    )
+    schedule_run_id: Mapped[int] = mapped_column(ForeignKey("schedule_runs.id"))
     step: Mapped[str] = mapped_column(String(40))
     sequence: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(30), default="running")
@@ -2490,7 +2478,7 @@ class NewsLlmResult(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    news_item_id: Mapped[int] = mapped_column(ForeignKey("news_items.id"), index=True)
+    news_item_id: Mapped[int] = mapped_column(ForeignKey("news_items.id"))
     prompt_version: Mapped[str] = mapped_column(String(40))
     llm_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
     llm_input_hash: Mapped[str] = mapped_column(String(64))
@@ -2531,7 +2519,7 @@ class CandidateRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     score_version: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20), default="success")
     evaluated_signals: Mapped[int] = mapped_column(Integer, default=0)
@@ -2561,7 +2549,7 @@ class DailyCandidate(Base):
     candidate_run_id: Mapped[int] = mapped_column(
         ForeignKey("candidate_runs.id"), index=True
     )
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"))
     strategy: Mapped[str] = mapped_column(String(60))
@@ -2596,7 +2584,7 @@ class PreopenNewsCheck(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    list_date: Mapped[date] = mapped_column(Date, index=True)
+    list_date: Mapped[date] = mapped_column(Date)
     candidate_run_id: Mapped[int] = mapped_column(
         ForeignKey("candidate_runs.id"), index=True
     )
@@ -2631,9 +2619,7 @@ class CandidateLlmNote(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    daily_candidate_id: Mapped[int] = mapped_column(
-        ForeignKey("daily_candidates.id"), index=True
-    )
+    daily_candidate_id: Mapped[int] = mapped_column(ForeignKey("daily_candidates.id"))
     candidate_run_id: Mapped[int] = mapped_column(
         ForeignKey("candidate_runs.id"), index=True
     )
@@ -2741,7 +2727,7 @@ class TrackingPlanSession(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    plan_id: Mapped[int] = mapped_column(ForeignKey("tracking_plans.id"), index=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("tracking_plans.id"))
     session_date: Mapped[date] = mapped_column(Date)
     session_no: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(40))
@@ -2779,7 +2765,7 @@ class StrategyLevel(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"), index=True)
+    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"))
     levels_version: Mapped[str] = mapped_column(String(40))
     availability: Mapped[str] = mapped_column(String(30))
     next_session_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -2822,7 +2808,7 @@ class ActionTierSnapshot(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     store_version: Mapped[str] = mapped_column(String(40))
     fingerprint: Mapped[str] = mapped_column(String(64))
     basis_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -2850,7 +2836,7 @@ class MainstreamRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     version: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20))
     window: Mapped[int] = mapped_column(Integer)
@@ -2881,7 +2867,7 @@ class MainstreamItem(Base):
     mainstream_run_id: Mapped[int] = mapped_column(
         ForeignKey("mainstream_runs.id"), index=True
     )
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     version: Mapped[str] = mapped_column(String(40))
     rank: Mapped[int] = mapped_column(Integer)
@@ -2916,7 +2902,7 @@ class StrategyListRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     strategy: Mapped[str] = mapped_column(String(40))
     version: Mapped[str] = mapped_column(String(40))
     definitions_sha256: Mapped[str] = mapped_column(String(64))
@@ -2943,7 +2929,7 @@ class StrategyListItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("strategy_list_runs.id"), index=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     strategy: Mapped[str] = mapped_column(String(40))
     version: Mapped[str] = mapped_column(String(40))
@@ -2975,7 +2961,7 @@ class ThemeHeatRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     version: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20))
     theme_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -3005,7 +2991,7 @@ class ThemeHeatScore(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("theme_heat_runs.id"), index=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     group_id: Mapped[str] = mapped_column(ForeignKey("theme_groups.id"), index=True)
     version: Mapped[str] = mapped_column(String(40))
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -3037,7 +3023,7 @@ class ThemeClusterRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     version: Mapped[str] = mapped_column(String(40))
     status: Mapped[str] = mapped_column(String(20))
     screened_count: Mapped[int] = mapped_column(Integer, default=0)
@@ -3063,7 +3049,7 @@ class ThemeClusterMember(Base):
     theme_cluster_run_id: Mapped[int] = mapped_column(
         ForeignKey("theme_cluster_runs.id"), index=True
     )
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"), index=True)
     version: Mapped[str] = mapped_column(String(40))
     # 1 is the largest cluster of the run.
@@ -3104,7 +3090,7 @@ class CandidatePoolRun(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    trading_date: Mapped[date] = mapped_column(Date)
     version: Mapped[str] = mapped_column(String(40))
     phase: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20))
@@ -3138,9 +3124,7 @@ class CandidatePoolItem(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    run_id: Mapped[int] = mapped_column(
-        ForeignKey("candidate_pool_runs.id"), index=True
-    )
+    run_id: Mapped[int] = mapped_column(ForeignKey("candidate_pool_runs.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
     version: Mapped[str] = mapped_column(String(40))
     phase: Mapped[str] = mapped_column(String(20))
@@ -3179,7 +3163,7 @@ class PremarketAiReading(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    session_date: Mapped[date] = mapped_column(Date, index=True)
+    session_date: Mapped[date] = mapped_column(Date)
     list_date: Mapped[date] = mapped_column(Date)
     role: Mapped[str] = mapped_column(String(20))
     sequence: Mapped[int] = mapped_column(Integer)
@@ -3230,9 +3214,7 @@ class PremarketAiStock(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    reading_id: Mapped[int] = mapped_column(
-        ForeignKey("premarket_ai_readings.id"), index=True
-    )
+    reading_id: Mapped[int] = mapped_column(ForeignKey("premarket_ai_readings.id"))
     session_date: Mapped[date] = mapped_column(Date, index=True)
     prompt_version: Mapped[str] = mapped_column(String(40))
     role: Mapped[str] = mapped_column(String(20))
@@ -3277,9 +3259,7 @@ class PremarketAiScore(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    reading_id: Mapped[int] = mapped_column(
-        ForeignKey("premarket_ai_readings.id"), index=True
-    )
+    reading_id: Mapped[int] = mapped_column(ForeignKey("premarket_ai_readings.id"))
     stock_id: Mapped[int | None] = mapped_column(
         ForeignKey("premarket_ai_stocks.id"), nullable=True
     )
@@ -3318,7 +3298,7 @@ class AiListReading(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    session_date: Mapped[date] = mapped_column(Date, index=True)
+    session_date: Mapped[date] = mapped_column(Date)
     list_date: Mapped[date] = mapped_column(Date)
     role: Mapped[str] = mapped_column(String(20))
     # short | hold (0055, #1230): which of the day's two AI lists.  ai_list_v1
@@ -3375,9 +3355,7 @@ class AiListPick(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    reading_id: Mapped[int] = mapped_column(
-        ForeignKey("ai_list_readings.id"), index=True
-    )
+    reading_id: Mapped[int] = mapped_column(ForeignKey("ai_list_readings.id"))
     session_date: Mapped[date] = mapped_column(Date, index=True)
     prompt_version: Mapped[str] = mapped_column(String(40))
     role: Mapped[str] = mapped_column(String(20))
@@ -3432,9 +3410,7 @@ class AiListScore(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    reading_id: Mapped[int] = mapped_column(
-        ForeignKey("ai_list_readings.id"), index=True
-    )
+    reading_id: Mapped[int] = mapped_column(ForeignKey("ai_list_readings.id"))
     pick_id: Mapped[int | None] = mapped_column(
         ForeignKey("ai_list_picks.id"), nullable=True
     )

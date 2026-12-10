@@ -78,6 +78,8 @@ from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
 from .block_trades import run_block_trades_backfill
+from .research_slim import DEFAULT_BATCH as RESEARCH_SLIM_BATCH
+from .research_slim import run_research_slim
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
 from .margin_ratio import run_margin_ratio_backfill
 from .securities_lending_trades import (
@@ -286,6 +288,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "block-trades" and args.block_trades_command == "backfill":
         # Writes the research DB (#1436); refused elsewhere before the hold.
         return "block-trades backfill"
+    if args.command == "research-slim" and not args.dry_run:
+        # Deletes research DB rows (#1442); refused elsewhere before the hold.
+        return "research-slim"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -321,6 +326,7 @@ DAILY_WINDOW_REFUSED = {
     "chips short-balance --apply",
     "strategy-lists backfill",
     "fundamentals foreign-deadlines --apply",
+    "research-slim",
 }
 
 
@@ -1206,6 +1212,23 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    slim_parser = subparsers.add_parser(
+        "research-slim",
+        help="研究 DB 一次性刪列（#1442）：data_quality 重複狀態的 instrument 列、"
+        "signal_evaluations／technical_features／technical_indicators 全部、非回測的 "
+        "signals（連同 settlement 與條件價位）；分批 commit，可中斷重跑；只在研究 DB 跑",
+    )
+    slim_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="只數會刪幾列，不寫 DB、不持有維護模式",
+    )
+    slim_parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=RESEARCH_SLIM_BATCH,
+        help=f"每批刪幾列（預設 {RESEARCH_SLIM_BATCH}），每批後 commit 並清空 WAL",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1813,7 +1836,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``management-changes backfill`` (#1324), ``securities-lending
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
-    ``fund-flows`` (#1422) and ``block-trades backfill`` (#1436).
+    ``fund-flows`` (#1422), ``block-trades backfill`` (#1436) and
+    ``research-slim`` (#1442).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1844,6 +1868,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "margin-ratio",
         "fund-flows",
         "block-trades",
+        "research-slim",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2169,6 +2194,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "research-slim":
+        result = run_research_slim(
+            dry_run=args.dry_run, batch=args.batch_size, db_path=DB_PATH
+        )
     elif args.command == "block-trades" and args.block_trades_command == "backfill":
         result = run_block_trades_backfill(
             args.start,
@@ -2413,6 +2442,11 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "block-trades" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "research-slim" and result.get("status") not in {
+        "success",
+        "dry_run",
+    }:
+        raise SystemExit(2 if result.get("status") == "refused" else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "decisions" and result.get("status") != "success":

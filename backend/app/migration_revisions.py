@@ -93,6 +93,8 @@ REVISIONS = (
     "0067_fund_flows",
     # 0068 (#1436): block_trades.
     "0068_block_trades",
+    # 0069 (#1442): drop the indexes another index of the table covers.
+    "0069_drop_redundant_indexes",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
