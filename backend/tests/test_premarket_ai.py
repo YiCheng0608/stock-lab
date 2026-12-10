@@ -22,6 +22,7 @@ from sqlalchemy import create_engine, func, inspect, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app import migrations
 from app.db import Base, enable_sqlite_foreign_keys
 from app.domain import CANDIDATE_SCORE_READ_VERSIONS, US_INDEX_EXCHANGE, US_INDEXES
 from app.models import (
@@ -1621,6 +1622,11 @@ def test_the_migration_goes_down_and_up_again(tmp_path):
     config = _alembic_config(engine)
     try:
         command.upgrade(config, revision)
+        # #1442: the fresh chain makes this table from the models (0001), which
+        # no longer declare 0069's indexes; a database that reached this revision
+        # before 0069 has them, and this revision's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         with Session(engine) as session:
             row = Instrument(exchange="TWSE", symbol="2330", name="台積電")
             session.add(row)

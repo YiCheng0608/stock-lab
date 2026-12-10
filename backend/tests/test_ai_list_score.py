@@ -35,6 +35,7 @@ from test_premarket_score import (
     tracked,
 )
 
+from app import migrations
 from app import ai_list_score as score
 from app import premarket_score as v1
 from app.db import Base, enable_sqlite_foreign_keys
@@ -1038,6 +1039,11 @@ def test_the_migration_adds_only_the_scores_table_and_goes_down_and_up(tmp_path)
     config = _alembic_config(engine)
     try:
         command.upgrade(config, revision)
+        # #1442: the fresh chain makes this table from the models (0001), which
+        # no longer declare 0069's indexes; a database that reached this revision
+        # before 0069 has them, and this revision's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         names, found, version, fk = _schema(engine)
         assert "ai_list_scores" in names and indexes <= found
         assert version == [(revision,)] and fk == []

@@ -2239,7 +2239,7 @@ group by b.trade_date, b.instrument_id having sum(b.shares) > m.volume;
 | `signals` | `signal_key` 不是 `backtest-` 開頭的訊號，連同指向它的 `signal_settlements`、`strategy_levels` | 回測的訊號（`backtest-<run_id>-…`，研究報告讀的那些）；被 `daily_candidates`、`tracking_plans` 參照的訊號（輸出的 `signals_kept_referenced` 列各留幾筆，那兩張表不動） |
 
 - **只在研究 DB**：DB 旁沒有 `research-db.json`（`purpose=research_history`）就 `refused`、exit 2，不持有維護模式；起跑時持有研究 volume 的維護模式（另一個作業持有時 exit 75），台北 21:15～23:30 不起跑。`--dry-run` 只數，不寫、不持有維護模式。
-- **分批**：每批（`--batch-size`，預設 50,000 列；`data_quality` 每批 200 檔）一個 commit，接著 `PRAGMA wal_checkpoint(TRUNCATE)`，WAL 不會長大；中斷後重跑接著刪，重跑一次刪 0 列。外鍵開著，刪到被參照的列會整批失敗；最後再對指向 `signals` 的表跑 `foreign_key_check`，有違反時 `failed`、exit 1。
+- **分批**：每批（`--batch-size`，預設 50,000 列；`data_quality` 每批 200 檔）一個 commit，接著 `PRAGMA wal_checkpoint(TRUNCATE)`，WAL 不會長大；中斷後重跑接著刪，重跑一次刪 0 列。外鍵開著，刪到被參照的列時那一批在 commit 前失敗、整批 rollback，命令停下（exit 1），已 commit 的批不受影響；最後再對指向 `signals` 的表跑 `foreign_key_check`，有違反時 `failed`、exit 1。研究工具讀 `signal_settlements` 的地方都限 `backtest-<run_id>-%`（`backtest_research.py`、`exit_research.py`、`regime_report.py`、`research_report.py`），刪非回測訊號的 settlement 不影響研究結果（#1442 統籌核對）。
 - **輸出**：一個 JSON，`before`（刪前的列數與預計刪的數）、`deleted`（各表實刪）、`after`、`foreign_key_violations`、`seconds`；進度每批一行 JSON 寫 stderr。
 
 ```bash
@@ -2258,7 +2258,7 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
 | --- | --- | --- |
 | 研究工具（`tools/research/*`、`feature_evidence.py`、登記的 round） | 不用 | 它們不讀這些表；回測報告讀的 `backtest-<run_id>` 訊號與它們的 settlement 都留著 |
 | `backtest`（canonical 或研究的 `backtest_research.py`） | 不用 | 每次回測開頭重算它用到的 `technical_features`，訊號、evaluation、settlement 寫在自己的 `backtest-<run_id>-` 命名空間 |
-| API（個股頁、行動頁、技術指標） | `indicators --rebuild` → `analyze` → `evaluate --force` | `technical_indicators` 全歷史；最新官方日的 `technical_features` 與訊號；訊號的 evaluation 與 settlement。`analyze` 要最新一筆官方 collect run 是 success（[現有 worker CLI](CLI.md#現有-worker-cli)） |
+| API（個股頁、行動頁、技術指標） | `indicators --rebuild` → `analyze` → `evaluate --force` → `strategy-levels` | `technical_indicators` 全歷史；最新官方日的 `technical_features` 與訊號（`analyze`）；訊號的 `signal_evaluations` 與 `signal_settlements`（`evaluate --force`）；最新訊號日的 `strategy_levels`（`strategy-levels`，預設最新訊號日，舊日期加 `--date`）。`analyze` 要最新一筆官方 collect run 是 success（[現有 worker CLI](CLI.md#現有-worker-cli)） |
 
 命令前綴同上（`docker run --rm --network none -v stock-lab-research:/data "$IMG" python -B -m worker.cli …`）。歷史日期的訊號不會回來：`analyze` 只算最新官方日，要看舊日期的訊號改跑 `backtest`。
 

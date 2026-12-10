@@ -44,6 +44,7 @@ from test_premarket_ai import db as premarket_db  # noqa: F401
 from test_premarket_ai import no_network as premarket_no_network  # noqa: F401
 from test_premarket_ai import world as premarket_world  # noqa: F401
 
+from app import migrations
 from app.db import enable_sqlite_foreign_keys
 from app.models import (
     AiListPick,
@@ -1150,6 +1151,11 @@ def test_the_migration_adds_only_the_two_tables_and_goes_down_and_up(tmp_path):
     config = _alembic_config(engine)
     try:
         command.upgrade(config, revision)
+        # #1442: the fresh chain makes this table from the models (0001), which
+        # no longer declare 0069's indexes; a database that reached this revision
+        # before 0069 has them, and this revision's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         with Session(engine) as session:
             row = Instrument(exchange="TWSE", symbol="2330", name="台積電")
             session.add(row)

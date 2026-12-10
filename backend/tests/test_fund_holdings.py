@@ -22,6 +22,7 @@ import pytest
 from sqlalchemy import create_engine, func, inspect, select
 from sqlalchemy.orm import sessionmaker
 
+from app import migrations
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
 from app.models import (
@@ -1123,6 +1124,11 @@ def test_the_migration_adds_the_empty_table_and_its_downgrade_drops_it(tmp_path)
     config.attributes["connection"] = engine
     try:
         command.upgrade(config, revision)
+        # #1442: the fresh chain makes this table from the models (0001), which
+        # no longer declare 0069's indexes; a database that reached this revision
+        # before 0069 has them, and this revision's downgrade drops them.
+        with engine.begin() as connection:
+            migrations.create_redundant_indexes(connection)
         unique = inspect(engine).get_unique_constraints("fund_holdings")
         assert [item["column_names"] for item in unique] == [
             ["period", "disclosure", "fund_type", "fund_name", "line_no"]

@@ -116,7 +116,8 @@ def overnight_news(
         select(NewsItem)
         .where(
             # A unary + keeps SQLite off ix_news_items_status, which matches nearly every
-            # row, so that it reads ix_news_items_collected_at (review 6889365957).
+            # row, so that it reads ix_news_collected_id (collected_at, id; review
+            # 6889365957, ix_news_items_collected_at dropped by #1442).
             literal_column("+news_items.status") == "active",
             or_(
                 NewsItem.time_consistency.is_(None),

@@ -749,9 +749,11 @@ def test_the_upgrade_adds_the_two_tables(tmp_path, monkeypatch, entry):
                 "WHERE version = '0033_mainstream_lists'"
             ).fetchall()
         )
-    assert runs_index["ix_mainstream_runs_trading_date"] == ["trading_date"]
+    # 0069 (#1442) drops the trading_date indexes: the unique ones cover them.
+    assert "ix_mainstream_runs_trading_date" not in runs_index
+    assert "ix_mainstream_items_trading_date" not in items_index
     assert ["trading_date", "version"] in runs_index.values()
-    for column in ("mainstream_run_id", "trading_date", "instrument_id"):
+    for column in ("mainstream_run_id", "instrument_id"):
         assert items_index[f"ix_mainstream_items_{column}"] == [column]
     assert ["trading_date", "instrument_id", "version"] in items_index.values()
     assert all(run_columns.values()) and set(run_columns) == {

@@ -2486,7 +2486,8 @@ StockSort = Literal["type", "symbol", "name", "close_desc", "close_asc"]
 def _latest_close_key(as_of: date | None) -> Any:
     """The close of each instrument's newest bar on or before ``as_of``.
 
-    One index seek per instrument (``ix_market_bar_instrument_date``).  A
+    One index seek per instrument (the unique (instrument_id, trading_date)
+    index of market_bars; #1442 dropped ix_market_bar_instrument_date).  A
     newest bar the decision cannot read (no positive close, no source or an
     unknown suspension flag) has no price on the page, so it has no key here
     either rather than falling back to an older bar.
