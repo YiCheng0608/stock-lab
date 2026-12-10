@@ -19,8 +19,9 @@
 | `wake_listener_port` | 主機 wake listener 的埠（[MONITOR](MONITOR.md)） | `47338` | `WAKE_LISTENER_PORT`（`wake_listener_start.sh`、`take_over.sh`） |
 | `wake_service` | wake listener 在 `/health` 回的服務名，`wake_listener_start.sh` 以它認出自己的 listener | `stock-lab-wake` | — |
 | `governance_body_limit` | 治理單本文的 UTF-8 位元組上限，超過時 `patrol.sh` 表頭提示 | `14336`（14 KB） | `STOCK_GOVERNANCE_BODY_LIMIT` |
+| `event_sources` | 事件 monitor 要載入的專案事件來源：`tools/ops` 底下的 Python 模組名陣列，不重複（[MONITOR「專案的事件來源」](MONITOR.md#專案的事件來源)，#1460）。**可省略**：省略或空陣列時不載入任何來源。只有 Python（`event_queue.py`）用它；三個載入器都檢查型別，bash 的 `wf_load` 不設變數 | `["stock_lab_events"]` | — |
 
-容器裡的 http 喚醒另有 `STOCK_WAKE_URL`：沒設時是 `http://host.docker.internal:<wake_listener_port>/wake`，埠取檔案的值（不讀 `WAKE_LISTENER_PORT`，那是主機 listener 自己的）。以 `$` 開頭的鍵是註記（例如 `$doc`），載入器略過；其他不認得的鍵算錯，免得拼錯的鍵讓正確的那個變成缺鍵卻看不出原因。
+容器裡的 http 喚醒另有 `STOCK_WAKE_URL`：沒設時是 `http://host.docker.internal:<wake_listener_port>/wake`，埠取檔案的值（不讀 `WAKE_LISTENER_PORT`，那是主機 listener 自己的）。除了標「可省略」的鍵，每個鍵都要有。以 `$` 開頭的鍵是註記（例如 `$doc`），載入器略過；其他不認得的鍵算錯，免得拼錯的鍵讓正確的那個變成缺鍵卻看不出原因。
 
 ## 讀取
 
@@ -28,7 +29,7 @@
 
 | 語言 | 載入器 | 用法 |
 | --- | --- | --- |
-| Python | [`workflow_config.py`](../../tools/ops/workflow_config.py) | `require()` 回檔案的值；`get(key)` 環境變數優先；`data_dir()`、`repo()`、`repo_url()`。`coordinator_json.py` 載入後以 `WORKFLOW` 給其他模組用 |
+| Python | [`workflow_config.py`](../../tools/ops/workflow_config.py) | `require()` 回檔案的值；`get(key)` 環境變數優先；`data_dir()`、`repo()`、`repo_url()`、`event_sources()`。`coordinator_json.py` 載入後以 `WORKFLOW` 給其他模組用 |
 | bash | [`workflow_config.sh`](../../tools/ops/workflow_config.sh) | `wf_load` 經 Python（3.8 以上：`STOCK_PYTHON`、checkout 的 `.venv`、`python3.12`、`python3`、`python`、Windows 主機的 `~/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe`，與 `coordinator_lib.sh` 的 `find_python` 同一組候選）讀檔，設 `wf_<鍵>` 變數，再套環境變數；Python 輸出的 CR 會先去掉（Windows 的 Python 寫 CRLF）；`coordinator_lib.sh` source 時就載入。相容 bash 3.2，hook 可以單獨 source |
 | Node | [`workflow_config.cjs`](../../tools/ops/workflow_config.cjs) | `load()`；`dataDir(home)` 先看 `STOCK_DATA_DIR`，有設時不讀檔 |
 
@@ -43,4 +44,13 @@ scheduler 容器的事件 monitor 跑 image 裡 `/app/tools/ops` 的工具（[MO
 
 ## 寫死值的檢查
 
-[`backend/tests/test_workflow_hardcoded.py`](../../backend/tests/test_workflow_hardcoded.py) 掃通用核心檔（清單 `SCANNED` 與樣式 `PATTERNS` 寫在測試裡），出現 repo 名、統籌標記、資料目錄名、埠號等就紅（[GUARDRAILS](../GUARDRAILS.md)）。設定檔本身、測試與 fixture、`docs/`、專案專屬檔不掃；母單後面幾張子單拆完各自的檔後加進清單。
+[`backend/tests/test_workflow_hardcoded.py`](../../backend/tests/test_workflow_hardcoded.py) 掃通用核心檔（清單 `SCANNED` 與樣式 `PATTERNS` 寫在測試裡），出現 repo 名、統籌標記、資料目錄名、埠號等就紅（[GUARDRAILS](../GUARDRAILS.md)）。設定檔本身、測試與 fixture、`docs/`、專案專屬檔（含事件來源模組 `stock_lab_events.py`）不掃；母單後面幾張子單拆完各自的檔後加進清單。#1460 起另掃 stock-lab 排程與看門狗日誌的樣式（`daily-`／`news-` 日誌檔名、`watchdog.log`、`end` 列的 `=====`、`news_llm_exit`、`gh_auth_failed`、「排程 daily」「排程 news」「看門狗」標籤）。個別檔還沒拆完的樣式列在測試的豁免表 `ALLOWED`（檔＋樣式，寫原因與由哪張單清掉；樣式已不在檔裡時測試紅，要刪掉那條）。
+
+## 換專案要改哪些設定與模組
+
+這套流程工具用在另一個專案時，改下面這些（母單 #1432 的 AC-3；後面幾張子單拆出的模組往下加）：
+
+| 項目 | 位置 | 改法 | 來自 |
+| --- | --- | --- | --- |
+| repo、看板、治理單、統籌標記、資料與發佈目錄名、名額、daily 時段、wake listener 埠與服務名、#1 本文上限 | `tools/ops/workflow.json` 的同名鍵（見[鍵](#鍵)） | 改值 | #1433 |
+| 事件 monitor 的專案事件來源 | `tools/ops/workflow.json` 的 `event_sources`，與它列的模組（stock-lab 是 [`stock_lab_events.py`](../../tools/ops/stock_lab_events.py)） | 照 [MONITOR「專案的事件來源」](MONITOR.md#專案的事件來源)的介面寫自己的模組並列進 `event_sources`；沒有專案事件就留空陣列 | #1460 |

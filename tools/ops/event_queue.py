@@ -1,11 +1,11 @@
 """Event queue of the coordinator's event monitor (Issue #316).
 
 monitor.sh polls GitHub (open PRs, new comments) and Orca (task worktrees), and hands
-the answers to ``record``, which also reads the job logs (and the watchdog's), turns
-everything into events, drops the ones already queued and appends the rest. The
-coordinator reads the queue through patrol.sh and marks what it handled with ``done``.
-Nothing here calls gh, orca or an LLM: the shell scripts do, so the tests can fake them
-on PATH.
+the answers to ``record``, which also asks the project's event sources (workflow.json
+event_sources, #1460; see "project event sources" below), turns everything into
+events, drops the ones already queued and appends the rest. The coordinator reads the
+queue through patrol.sh and marks what it handled with ``done``. Nothing here calls gh,
+orca or an LLM: the shell scripts do, so the tests can fake them on PATH.
 
 Files, all in the queue directory LOGS (<data>/logs/, or in the scheduler container the
 host directory at /coordination, #338), each with a single writer:
@@ -13,9 +13,10 @@ host directory at /coordination, #338), each with a single writer:
   events.jsonl            monitor.sh; one JSON object per line, appended:
     {"type": "event", "seq", "id", "kind", "detected_at", "at", "ref", "summary", "url"}
         a new event. ``id`` is the dedup key: one PR's CI run (head commit, workflow run
-        id, conclusion of its required check), one comment id, one end line of a job
-        log, one Taipei day of gh refused by GitHub (the watchdog's or the monitor's
-        own call). ``seq`` counts up from 1. ``at`` is the source's own time (or null).
+        id, conclusion of its required check), one comment id, one Taipei day of gh
+        refused by GitHub (gh_auth:<day>, the monitor's own call or a project source's),
+        and whatever a project event source keys its events by. ``seq`` counts up
+        from 1. ``at`` is the source's own time (or null).
         A quiet event (#440) has one more field, ``quiet``, the reason it needs nobody:
         ``coordinator_comment`` (the comment ends with comment.sh's mark),
         ``pr_gone``, ``merge_with_ci`` (a CLEAN or UNSTABLE merge state first seen
@@ -45,7 +46,8 @@ host directory at /coordination, #338), each with a single writer:
         #720); one per ``key``.
   events-done.jsonl       patrol.sh --done: {"type": "done", "at", "session_id", "ids"}
   monitor-state.json      monitor.sh: comment cursor, last poll, open PR snapshot, the
-                          last line of each job log (patrol.sh prints them), and since
+                          event sources' status lines (jobs, patrol.sh prints them) and
+                          since #1460 why a source gave none (source_errors), and since
                           #873 engineer_menus: the engineer terminals at a permission or
                           trust menu, since when (engineer_menu_events; slots.py puts
                           them on the slot lines). One that has been there
@@ -70,7 +72,7 @@ Subcommands (LOGS is <data>/logs):
   since LOGS NOW                  the comment cursor to poll with
   stale LOGS NOW [--record-only]  "KEY<TAB>BODY" when a #1 comment is due (請開統籌, or
                                   統籌停在確認框, #720), else nothing
-  record LOGS NOW [--prs F] [--comments F] [--worktrees F] [--job-logs DIR]
+  record LOGS NOW [--prs F] [--comments F] [--worktrees F] [--source-logs DIR]
          [--gh-refused ERROR] [--terminals F]
                                   append the new events and print
                                   "new=N pending=P unnotified=U wake=0|1 terminal=H"
@@ -85,13 +87,12 @@ Subcommands (LOGS is <data>/logs):
 
 from __future__ import annotations
 
-import gzip
 import hashlib
+import importlib
 import json
 import os
 import re
 import sys
-import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -141,11 +142,6 @@ MERGE_STATES = ("CLEAN", "DIRTY", "BEHIND", "UNSTABLE")
 # Mergeable states that add nothing to the CI result they come with (#440); DIRTY and
 # BEHIND need work, and a state that changes after the CI result is news.
 QUIET_MERGE_STATES = ("CLEAN", "UNSTABLE")
-JOB_FILES = 2  # newest log files read per job
-END_LINE = re.compile(r"^===== (\S+) end (.*)$")
-# watchdog.sh's line for a gh call GitHub refused (#337): "<UTC> gh_auth_failed exit=…
-# date=<Taipei day> | …"
-GH_AUTH_LINE = re.compile(r"^(\S+) gh_auth_failed .*?\bdate=(\d{4}-\d{2}-\d{2})")
 TAIPEI_OFFSET = 8 * 3600
 # An Orca terminal handle: never one starting with "-", which orca would read as an
 # option (the waker passes it as --terminal=<handle> as well, #338 review).
@@ -341,13 +337,15 @@ def pr_events(prs: list, previous: list) -> list[dict]:
         # The first CI result comes about 14 minutes later (median, #711): it rides on
         # that wake.
         out.append(
-            _event(f"pr:{n}", "pr_opened", ref, f"open PR：{title}", url, tier=BATCH)
+            make_event(
+                f"pr:{n}", "pr_opened", ref, f"open PR：{title}", url, tier=BATCH
+            )
         )
         result = ci_result(pr.get("statusCheckRollup"))
         if result:
             run, state = result
             out.append(
-                _event(
+                make_event(
                     f"ci:{n}:{sha}:{run}:{state}",
                     "ci",
                     ref,
@@ -359,7 +357,7 @@ def pr_events(prs: list, previous: list) -> list[dict]:
         merge = pr.get("mergeStateStatus") or ""
         if merge in MERGE_STATES:
             out.append(
-                _event(
+                make_event(
                     f"merge:{n}:{sha}:{merge}",
                     "merge_state",
                     ref,
@@ -371,7 +369,7 @@ def pr_events(prs: list, previous: list) -> list[dict]:
     for n in previous:
         if isinstance(n, int) and n not in seen:
             out.append(
-                _event(
+                make_event(
                     f"pr_gone:{n}",
                     "pr_gone",
                     f"PR #{n}",
@@ -435,7 +433,7 @@ def comment_events(
         else:
             tier, quiet = comment_tier(body, number, url in (monitor_urls or set()))
         out.append(
-            _event(
+            make_event(
                 f"comment:{c['id']}",
                 "comment",
                 f"#{number}",
@@ -449,140 +447,26 @@ def comment_events(
     return out
 
 
-def _fields(rest: str) -> dict:
-    return dict(p.split("=", 1) for p in rest.split() if "=" in p)
-
-
-def _job_logs(logs: Path, job: str) -> list[Path]:
-    """The logs of JOB, oldest first: <job>-YYYYMMDD.log and the .log.gz job.py leaves of
-    one older than 7 days (#1440)."""
-    files = [*logs.glob(f"{job}-*.log"), *logs.glob(f"{job}-*.log.gz")]
-    return sorted(files, key=lambda p: p.name.removesuffix(".gz"))
-
-
-def _read_log(path: Path) -> str:
-    """A job log, gzipped or not; OSError, EOFError (cut short) or zlib.error (damaged)
-    when it cannot be read."""
-    if path.name.endswith(".gz"):
-        with gzip.open(path, "rb") as stream:
-            return stream.read().decode("utf-8", errors="replace")
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
-def job_events(logs: Path, origin: float) -> list[dict]:
-    """daily: every end line (a success is batch, a failure urgent). news: an end line
-    whose news or news-llm part failed; batch when the end line before it (in the files
-    read) failed the same way, (exit not 0, news_llm_exit) alike, else now: a new
-    failure is looked at once (#711 決定 6880209185, review 6880734119)."""
-    out = []
-    for job in ("daily", "news"):
-        before = None  # the failure of the end line before, None when it did not fail
-        for path in _job_logs(logs, job)[-JOB_FILES:]:
-            # The .log name for a gzipped one too: the event id stays what it was (#1440).
-            name = path.name.removesuffix(".gz")
-            try:
-                text = _read_log(path)
-            except (OSError, EOFError, zlib.error):
-                continue
-            for line in text.splitlines():
-                m = END_LINE.match(line.strip())
-                if not m:
-                    continue
-                fields = _fields(m.group(2))
-                failed = fields.get("exit") != "0" or fields.get("news_llm_exit") in (
-                    "1",
-                    "wrapper_error",
-                )
-                kind = (fields.get("exit") != "0", fields.get("news_llm_exit"))
-                kind = kind if failed else None
-                repeated, before = kind is not None and kind == before, kind
-                if (epoch(m.group(1)) or 0) < origin or (job == "news" and not failed):
-                    continue
-                if job == "daily":
-                    tier = URGENT if failed else BATCH
-                else:
-                    tier = BATCH if repeated else NOW
-                out.append(
-                    _event(
-                        f"job:{name}:{m.group(1)}",
-                        "job_end",
-                        job,
-                        f"{name} 結束 {m.group(2)}",
-                        "",
-                        at=m.group(1),
-                        tier=tier,
-                    )
-                )
-    return out
-
-
-def gh_auth_events(
-    job_logs: Path, origin: float, now: float, refused: str | None
-) -> list[dict]:
-    """GitHub refused gh's credentials: one event per Taipei day, whether the watchdog
-    or the monitor's own call saw it first. The watchdog cannot comment then and neither
-    can the monitor (one GH_TOKEN), so the coordinator, woken, comments with its own gh
-    (#338, Issue comment 6477434381)."""
-    out = []
-    if refused is not None:
-        day = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
-        out.append(
-            _event(
-                f"gh_auth:{day:%Y-%m-%d}",
-                "gh_auth",
-                "gh 認證",
-                f"GitHub 拒絕 monitor 的 gh（{one_line(refused, 120)}）：{GH_AUTH_ACTION}",
-                "",
-                at=iso(now),
-                tier=URGENT,
-            )
+def gh_refused_events(now: float, refused: str | None) -> list[dict]:
+    """GitHub refused the monitor's own gh call: one event per Taipei day, gh_auth:<day>.
+    A project event source that sees a refused call too (stock-lab's watchdog,
+    stock_lab_events.watchdog_events) gives its event the same id, so the day has one
+    event whichever saw it first. The monitor cannot comment then (one GH_TOKEN), so the
+    coordinator, woken, comments with its own gh (#338, Issue comment 6477434381)."""
+    if refused is None:
+        return []
+    day = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
+    return [
+        make_event(
+            f"gh_auth:{day:%Y-%m-%d}",
+            "gh_auth",
+            "gh 認證",
+            f"GitHub 拒絕 monitor 的 gh（{one_line(refused, 120)}）：{GH_AUTH_ACTION}",
+            "",
+            at=iso(now),
+            tier=URGENT,
         )
-    try:
-        text = (job_logs / "watchdog.log").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        text = ""
-    for line in text.splitlines():
-        m = GH_AUTH_LINE.match(line.strip())
-        if not m or (epoch(m.group(1)) or 0) < origin:
-            continue
-        out.append(
-            _event(
-                f"gh_auth:{m.group(2)}",
-                "gh_auth",
-                "gh 認證",
-                f"看門狗的 gh 被 GitHub 拒絕（{m.group(1)}），無法在 #1 留言：{GH_AUTH_ACTION}",
-                "",
-                at=m.group(1),
-                tier=URGENT,
-            )
-        )
-    return out
-
-
-def job_tails(job_logs: Path) -> dict:
-    """The end line of the newest daily and news log and the last watchdog line: what
-    patrol.sh printed from the logs, which the coordinator no longer reads (in the
-    container they are in the volume, #338)."""
-    out = {}
-    for job in ("daily", "news"):
-        files = _job_logs(job_logs, job)
-        if not files:
-            out[job] = "沒有日誌"
-            continue
-        try:
-            text = _read_log(files[-1])
-        except (OSError, EOFError, zlib.error):
-            text = ""
-        ends = [x.strip() for x in text.splitlines() if END_LINE.match(x.strip())]
-        out[job] = f"{files[-1].name} " + (
-            ends[-1] if ends else "（沒有結束列，可能執行中或中斷）"
-        )
-    try:
-        text = (job_logs / "watchdog.log").read_text(encoding="utf-8", errors="replace")
-        out["watchdog"] = (text.splitlines() or ["沒有日誌"])[-1].strip()
-    except OSError:
-        out["watchdog"] = "沒有日誌"
-    return out
+    ]
 
 
 def slot_events(worktrees: dict) -> list[dict]:
@@ -596,7 +480,7 @@ def slot_events(worktrees: dict) -> list[dict]:
         return []
     names = "、".join(branches) or "無"
     return [
-        _event(
+        make_event(
             f"slots:{_short(' '.join(branches))}",
             "slots",
             "並行名額",
@@ -728,7 +612,7 @@ def _session_event(
         tier = BATCH
         if gone is not None and _str(doc, "branch") in gone:
             quiet = "task_pr_gone"
-    event = _event(
+    event = make_event(
         f"{kind}:{sid}:{ended}",
         kind,
         ref,
@@ -839,7 +723,7 @@ def engineer_menu_events(
             issue if isinstance(issue, int) and not isinstance(issue, bool) else None
         )
         events.append(
-            _event(
+            make_event(
                 f"{ENGINEER_PROMPT_BLOCKED}:{handle}:{entry['since']}",
                 ENGINEER_PROMPT_BLOCKED,
                 f"#{issue}" if issue is not None else "工程師",
@@ -854,7 +738,7 @@ def engineer_menu_events(
     return events, menus
 
 
-def _event(
+def make_event(
     id_: str,
     kind: str,
     ref: str,
@@ -905,6 +789,146 @@ def wake_due(
     return retry_due and (NOW in tiers or capped)
 
 
+# --- project event sources (#1460) -----------------------------------------------------
+# What only one project has (stock-lab: its scheduler's job logs and its watchdog's
+# log) is read by an event source: a module in tools/ops named in workflow.json
+# event_sources (docs/ops/MONITOR.md 專案的事件來源, docs/ops/WORKFLOW_CONFIG.md). It has
+#   STATUS                      ((key, label), ...): the status lines patrol.sh prints,
+#                               in order
+#   events(logs, origin, now)   the events (make_event, a tier each) of the files in LOGS
+#                               (the monitor's --source-logs) at or after ORIGIN
+#   status(logs)                {key: line}: the line of each STATUS key, kept in
+#                               monitor-state.json jobs
+# A source that cannot be imported, lacks one of these or raises costs its own events
+# and lines alone: the poll goes on, monitor.sh logs source_failed once per reason
+# (monitor-state.json source_errors) and patrol.sh prints 事件來源 <name> 讀不到：<reason>.
+SOURCE_PARTS = ("STATUS", "events", "status")
+# The keys make_event gives an event; a source's event with any other key (the core's
+# type, seq, detected_at among them) is refused, not merged.
+EVENT_KEYS = frozenset({"id", "kind", "ref", "summary", "url", "at", "tier", "quiet"})
+NO_SOURCES = "沒有設定事件來源（tools/ops/workflow.json event_sources）"
+# What a source may raise and cost only itself: sys.exit() too (#1460 review).
+SOURCE_ERRORS = (Exception, SystemExit)
+
+
+def source_names() -> list[str]:
+    """workflow.json event_sources, as workflow_config.event_sources() reads it."""
+    names = WORKFLOW.get("event_sources")
+    return list(names) if isinstance(names, list) else []
+
+
+def _reason(error: BaseException) -> str:
+    return one_line(f"{type(error).__name__}: {error}", 200)
+
+
+def load_source(name: str):
+    """(module, None), or (None, the reason it cannot be used). Only a module of this
+    directory (tools/ops): a name that is not here is never one of the standard library
+    or site-packages."""
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    # Run as a script this file is __main__: a source's "import event_queue" gets it,
+    # not a second copy.
+    if __name__ == "__main__":
+        sys.modules.setdefault("event_queue", sys.modules[__name__])
+    if not (here / f"{name}.py").is_file():
+        return None, f"ModuleNotFoundError: {here.name}/{name}.py 不存在"
+    try:
+        module = importlib.import_module(name)
+    except SOURCE_ERRORS as e:  # any error of the project's module
+        return None, _reason(e)
+    file = getattr(module, "__file__", None)
+    if not file or Path(file).resolve().parent != here:
+        return None, f"{name} 不是 {here.name} 底下的模組（{file}）"
+    missing = [part for part in SOURCE_PARTS if not hasattr(module, part)]
+    if missing:
+        return None, f"缺少 {'、'.join(missing)}"
+    return module, None
+
+
+def _event_error(item) -> str | None:
+    """Why a source's event cannot be queued, or None."""
+    if not isinstance(item, dict):
+        return "事件不是物件"
+    extra = sorted(set(item) - EVENT_KEYS)
+    if extra:
+        return f"事件有不認得的鍵 {'、'.join(map(str, extra))}"
+    if not all(isinstance(item.get(k), str) for k in ("id", "kind", "ref", "summary")):
+        return "事件的 id、kind、ref、summary 要是字串"
+    if not isinstance(item.get("url"), str):
+        return "事件的 url 要是字串"
+    if item.get("at") is not None and not isinstance(item.get("at"), str):
+        return "事件的 at 要是字串或 null"
+    if not (isinstance(item.get("quiet"), str) or item.get("tier") in TIER_LABEL):
+        return "事件要有 tier（urgent、now、batch）或 quiet"
+    try:
+        json.dumps(item, ensure_ascii=False)
+    except (TypeError, ValueError) as e:
+        return f"事件存不成 JSON：{e}"
+    return None
+
+
+def source_results(logs: Path, origin: float, now: float):
+    """(events, jobs, errors) of every configured source: errors is {name: reason}. A
+    source whose events or status lines cannot be used gives neither this poll."""
+    events: list[dict] = []
+    jobs: dict = {}
+    errors: dict = {}
+    for name in source_names():
+        module, reason = load_source(name)
+        if module is None:
+            errors[name] = reason
+            continue
+        try:
+            found = list(module.events(logs, origin, now))
+            for item in found:
+                problem = _event_error(item)
+                if problem:
+                    raise ValueError(f"回傳的事件格式不對：{problem}")
+            lines = module.status(logs)
+            if not isinstance(lines, dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in lines.items()
+            ):
+                raise ValueError("status() 要回傳鍵與值都是字串的物件")
+        except SOURCE_ERRORS as e:  # the poll goes on without this source
+            errors[name] = _reason(e)
+            continue
+        events += found
+        jobs.update(lines)
+    return events, jobs, errors
+
+
+def source_status_lines(state: dict) -> list[str]:
+    """The sources' lines of status_lines: each STATUS label with its monitor-state.json
+    jobs line, or why the source has none."""
+    names = source_names()
+    if not names:
+        return [NO_SOURCES]
+    polled = state.get("polled_at") or "-"
+    jobs = state.get("jobs") if isinstance(state.get("jobs"), dict) else {}
+    errors = state.get("source_errors")
+    errors = errors if isinstance(errors, dict) else {}
+    out = []
+    for name in names:
+        reason = errors.get(name)
+        if reason:
+            out.append(f"事件來源 {name} 讀不到：{reason}（monitor {polled}）")
+            continue
+        module, reason = load_source(name)
+        try:
+            labels = [(str(k), str(v)) for k, v in module.STATUS] if module else None
+        except SOURCE_ERRORS as e:
+            labels, reason = None, _reason(e)
+        if labels is None:
+            out.append(f"事件來源 {name} 讀不到：{reason}")
+            continue
+        for key, label in labels:
+            line = jobs.get(key) or "沒有紀錄（monitor 還沒輪詢過）"
+            out.append(f"{label}（monitor {polled}）：{line}")
+    return out
+
+
 # --- subcommands -------------------------------------------------------------------
 
 
@@ -920,18 +944,24 @@ def record(
     prs,
     comments,
     worktrees,
-    job_logs: Path | None = None,
+    source_logs: Path | None = None,
     gh_refused: str | None = None,
     terminals=None,
 ) -> str:
     q = Queue(logs)
-    job_logs = job_logs or logs
+    source_logs = source_logs or logs
     origin = q.origin(now)
     found: list[dict] = []
+    source_found, jobs, source_errors = source_results(
+        source_logs, epoch(origin) or 0, now
+    )
+    errors_before = q.state.get("source_errors")
+    errors_before = errors_before if isinstance(errors_before, dict) else {}
     state: dict = {
         "origin": origin,
         "polled_at": iso(now),
-        "jobs": job_tails(job_logs),
+        "jobs": jobs,
+        "source_errors": source_errors,
     }
     open_branches, gone, gone_set = gone_branches(q.state, prs, now)
     state["gone_branches"] = gone
@@ -958,8 +988,10 @@ def record(
         )
         since = epoch(q.state.get("comments_since") or origin) or 0
         state["comments_since"] = iso(max(since, newest - CURSOR_OVERLAP))
-    found += job_events(job_logs, epoch(origin) or 0)
-    found += gh_auth_events(job_logs, epoch(origin) or 0, now, gh_refused)
+    # The monitor's own refused call first: a source's gh_auth event of the same day
+    # (stock-lab's watchdog) is then the one dropped, as before #1460.
+    found += gh_refused_events(now, gh_refused)
+    found += source_found
     if isinstance(worktrees, dict) and worktrees.get("ok") is True:
         found += slot_events(worktrees)
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
@@ -978,6 +1010,8 @@ def record(
             continue
         q.ids.add(item["id"])
         seq += 1
+        # A source's event cannot hold type, seq or detected_at (EVENT_KEYS); the core's
+        # come first, as the lines always had them.
         new.append({"type": "event", "seq": seq, "detected_at": iso(now), **item})
     quiet_merge_states(new)
     _append(logs / EVENTS, new)
@@ -1005,6 +1039,10 @@ def record(
     for key, line in skipped.items():
         if key not in logged:
             print(f"session_skipped {line}")
+    # monitor.sh logs them (source_failed), each source once per reason.
+    for name, reason in source_errors.items():
+        if errors_before.get(name) != reason:
+            print(f"source_failed {name} {reason}")
     q.save_state(sessions_skipped=sorted(skipped))
     for item in new:
         quiet = f" quiet={item['quiet']}" if item.get("quiet") else ""
@@ -1224,14 +1262,7 @@ def status_lines(logs: Path, now: float) -> list[str]:
         prs = state.get("prs") or []
         out.append(f"open PR（monitor {state['prs_at']}）：{len(prs)} 個")
         out += [f"  {line}" for line in prs]
-    jobs = state.get("jobs") if isinstance(state.get("jobs"), dict) else {}
-    for job, label in (
-        ("daily", "排程 daily"),
-        ("news", "排程 news"),
-        ("watchdog", "看門狗"),
-    ):
-        line = jobs.get(job) or "沒有紀錄（monitor 還沒輪詢過）"
-        out.append(f"{label}（monitor {state.get('polled_at') or '-'}）：{line}")
+    out += source_status_lines(state)
     return out
 
 
@@ -1281,7 +1312,7 @@ def main(argv: list[str]) -> int:
                 _load(opts.get("--prs")),
                 _load(opts.get("--comments")),
                 _load(opts.get("--worktrees")),
-                Path(opts["--job-logs"]) if opts.get("--job-logs") else None,
+                Path(opts["--source-logs"]) if opts.get("--source-logs") else None,
                 opts.get("--gh-refused"),
                 _load(opts.get("--terminals")),
             )

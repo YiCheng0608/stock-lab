@@ -15,6 +15,9 @@ const isName = (v) => typeof v === "string" && NAME.test(v);
 const isText = (v) => typeof v === "string" && v.trim() !== "" && !v.includes("\n");
 const isPositive = (v) => Number.isInteger(v) && v > 0;
 const isPort = (v) => Number.isInteger(v) && v > 0 && v < 65536;
+const MODULE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const isModules = (v) =>
+  Array.isArray(v) && v.every((m) => typeof m === "string" && MODULE.test(m)) && new Set(v).size === v.length;
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
@@ -32,7 +35,10 @@ const KEYS = {
   wake_listener_port: [isPort, "1～65535 的整數"],
   wake_service: [isName, "服務名（英數、_ . -）"],
   governance_body_limit: [isPositive, "正整數（位元組）"],
+  event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
 };
+// Keys a file may leave out: their value then (#1460; only Python uses event_sources).
+const OPTIONAL = { event_sources: [] };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };
 
@@ -50,6 +56,7 @@ function load(file = CONFIG) {
     throw new Error(`${file}：不是有效的 JSON（${e.message}）`);
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file}：最外層要是物件`);
+  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = [...value];
   const missing = Object.keys(KEYS).filter((k) => !(k in data));
   if (missing.length) throw new Error(`${file}：缺鍵 ${missing.join("、")}`);
   const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !k.startsWith("$"));
@@ -70,4 +77,4 @@ function dataDir(home, env = process.env, file = CONFIG) {
   return path.join(home, load(file).data_dir_name);
 }
 
-module.exports = { CONFIG, KEYS, load, dataDir };
+module.exports = { CONFIG, KEYS, OPTIONAL, load, dataDir };

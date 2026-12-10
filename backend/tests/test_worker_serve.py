@@ -132,6 +132,8 @@ MONITOR_SCRIPTS = (
     "workflow_config.sh",
     "workflow_config.py",
     "event_queue.py",
+    # #1460: the event source workflow.json names, as in the image
+    "stock_lab_events.py",
     "coordinator_lib.sh",
     "coordinator_json.py",
     "gh_auth.sh",

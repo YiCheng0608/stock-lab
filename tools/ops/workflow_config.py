@@ -6,7 +6,8 @@ the current directory. An environment variable named in ENV wins over the file's
 
 Python tools: ``require()`` (the file's values; a file that cannot be read or lacks a
 key exits 2 with the path and the reason on stderr), ``get(key)`` (environment first),
-``data_dir()``, ``repo()``, ``repo_url()``. The bash loader (workflow_config.sh) runs
+``data_dir()``, ``repo()``, ``repo_url()``, ``event_sources()``. A key of OPTIONAL may be
+left out of the file (its default then). The bash loader (workflow_config.sh) runs
 ``python workflow_config.py shell``: one ``wf_<key>=<value>`` line per key, quoted for
 eval, the file's values only (bash applies the environment itself, so $HOME stays as
 Git Bash spells it). Python 3.8 or later: the hook's loader may find an older Python
@@ -62,6 +63,18 @@ def _window(value) -> bool:
     )
 
 
+_MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _modules(value) -> bool:
+    """A list of Python module names (tools/ops/<name>.py), none twice; may be empty."""
+    return (
+        isinstance(value, list)
+        and all(isinstance(v, str) and _MODULE.fullmatch(v) for v in value)
+        and len(set(value)) == len(value)
+    )
+
+
 # key: (check, what a good value is)
 KEYS = {
     "github_owner": (_name, "GitHub 帳號名（英數、_ . -）"),
@@ -76,7 +89,14 @@ KEYS = {
     "wake_listener_port": (_port, "1～65535 的整數"),
     "wake_service": (_name, "服務名（英數、_ . -）"),
     "governance_body_limit": (_positive, "正整數（位元組）"),
+    "event_sources": (
+        _modules,
+        "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）",
+    ),
 }
+# Keys a file may leave out: their value then (#1460). Only Python uses event_sources
+# (event_queue.py); the shell output leaves it out.
+OPTIONAL = {"event_sources": []}
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",
@@ -108,6 +128,7 @@ def load(path: Path | str | None = None) -> dict:
         raise ConfigError(f"{file}：不是有效的 JSON（{e}）") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{file}：最外層要是物件")
+    data = {**{k: list(v) for k, v in OPTIONAL.items() if k not in data}, **data}
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")
@@ -179,9 +200,16 @@ def repo_url() -> str:
     return f"https://github.com/{repo()}"
 
 
+def event_sources() -> list[str]:
+    """The project's event source modules event_queue.py loads (#1460); [] when none."""
+    return list(require()["event_sources"])
+
+
 def shell(values: dict) -> str:
     lines = []
     for key, value in values.items():
+        if key in OPTIONAL:
+            continue
         if key == "daily_window":
             lines.append(f"wf_daily_start={shlex.quote(value[0])}")
             lines.append(f"wf_daily_end={shlex.quote(value[1])}")
