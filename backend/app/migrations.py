@@ -1197,6 +1197,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0068_block_trades', CURRENT_TIMESTAMP)"
         )
     )
+    # 0069 only adds governance_evaluations (#1447), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0069_governance_evaluations', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

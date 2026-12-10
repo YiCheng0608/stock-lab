@@ -3071,6 +3071,7 @@ OMITTED_TABLES: dict[str, str] = {
     "fund_flows_monthly": "同 valuation_daily（#1422 SITCA 基金規模與申購買回）",
     "fund_events": "同 valuation_daily（#1422 SITCA 基金成立、合併、清算事件）",
     "block_trades": "同 valuation_daily（#1436 TWSE 上市鉅額交易）",
+    "governance_evaluations": "同 valuation_daily（#1447 公司治理評鑑結果）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (

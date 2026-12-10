@@ -2219,6 +2219,52 @@ from block_trades b join market_bars m
 group by b.trade_date, b.instrument_id having sum(b.shares) > m.volume;
 ```
 
+## 公司治理評鑑（#1447）
+
+研究 DB 的 `governance_evaluations`（證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF，第 1 屆受評年 2014 起；一屆、一家、一個分組一列），讓 G1（治理評鑑級距高的先買，Gompers, Ishii & Metrick 2003）登記得了。來源、端點、版面、各屆公布範圍與日期、條款與使用條件見 [DATA_SOURCES「公司治理評鑑」](../DATA_SOURCES.md#公司治理評鑑)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫屆別、代號與計數。**正式 DB 只有 0069 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
+
+**命令**：[`worker.governance_evaluations`](../../backend/worker/governance_evaluations.py)（[CLI](CLI.md#現有-worker-cli)）`governance-evaluations backfill [--first-edition N] [--last-edition M] [--reapply] [--max-requests N]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+
+- **問什麼**：最新頁（不帶參數的 `listCh`）每次都問；它沒列、還沒寫入的屆才問該受評年的年份頁（年份頁成功過就重讀已存的 raw，不再問）。每屆一個 PDF：已寫入、且頁面連的還是同一個檔（`/static/…` 路徑相同）就不再抓；連結換了才重抓，內容相同時寫入 0 列（只更新路徑日與它推出的日期）。`--first-edition`／`--last-edition` 限屆別，未指定為第 1 屆到最新頁的最新一屆。
+- **請求**：間隔至少 3.5 秒、每個只試一次（不重試）；台北 21:15～23:30 與偶數整點前後 10 分鐘等待；連續 3 個請求失敗就停。首次約 23 個請求、約 2 分鐘；之後每次 1 個。
+- **每列**：`edition`、`eval_year`、`group_name`（`market` 是上市／上櫃名單；分組是 `financial`、`cap100_electronics`、`cap100_non_electronics`、`cap50_100`、`cap_under50`）、`market`（`sii`／`otc`；分組列取該代號在上市／上櫃名單的市場，兩邊都沒有是 NULL）、`symbol` 與 `name_in_source`、`status`（`rated` 有級距 `(pct_from, pct_to]`，前 5% 是 0～5、6%至20% 是 5～20；`excluded` 是不列入受評、沒有級距）、`published_to_pct`（該屆該組公布到哪：第 1 屆 20、第 2 屆 50、之後 100）、`cover_date`（PDF 封面）、`path_date`（連結的 `/static/<日期>/`）、`data_as_of`（兩者較晚的）、`available_date`、`source=cgc_governance_evaluation`、`raw_payload_id`。
+- **可得日**（#1430 [決定 7572806451](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572806451)第 4 點）：`data_as_of` **之後**的第一個上市交易日（研究 DB 的上市日 K）；研究只用 `available_date` 當天起的級距。30 天內找不到交易日的屆記 `failed`、不寫。
+- **代號對 `instruments`**：受評年 1 月 1 日到 `available_date` 之間有日 K 的同代號標的，先找列的市場（上市 `TWSE`、上櫃 `TPEx`），找不到再找另一個市場；都沒有則 `instrument_id` 留空，列在 `unmatched_codes`。
+- **家數核對**：每個級距讀出的家數對 PDF 標題（第 1、2 屆對「以下名單計…」），不等的列在該屆 manifest 與輸出的 `mismatches`（屆、組、市場、級距、標題的數、讀出的數），不擋寫入。標題、日期、名單的行讀不懂、同一名單代號重複、PDF 不是該屆的，整屆不寫、記 `failed`，下次重抓。
+- **manifest**：每個頁面、每屆一列 `ingestion_runs`（`run_type=governance_evaluations`、`request_key=governance_evaluations:list:<受評年|latest>`／`governance_evaluations:edition:<屆>`）；屆的 `metadata_json` 記 `raw_payload_id`、`path`、`eval_year`、`sha256`、`mismatches`、寫入計數、公布範圍與日期。raw 是回應位元組的 JSON 包裝（含 sha256，`source=cgc`）。
+- **輸出**：一個 JSON。`requests`、`lists_requested`／`lists_reread`／`lists_failed`、`done_before`、`requested`、`reapplied`、`success`、`failed` 與 `failed_editions`、`not_listed`、`editions`（每屆的列數、受評、不列入、分組列、公布範圍、可得日、寫入計數）、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched` 與 `unmatched_codes`、`mismatches`、`aborted`、`waited_seconds`、`duration_seconds`。`--reapply` 不送請求，改讀已寫入各屆的 raw 重寫（沒有差異時 `changed` 0）。
+
+**研究 DB 的回補**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1447 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 要連網（cgc.twse.com.tw）；不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run --rm --name research-1447-governance "${R[@]}" "$IMG" \
+  python -B -m worker.cli governance-evaluations backfill > governance.json
+# 冪等：第二次跑只問最新頁 1 個請求，寫入 0 列
+```
+
+**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 各屆、各市場、各級距的家數與之後下市的家數（AC-1、AC-2）
+select g.edition, g.market, g.status, g.pct_from, g.pct_to, count(*) n,
+       sum(g.instrument_id is null) unmatched,
+       sum(i.status is not null and i.status <> 'active') not_active
+from governance_evaluations g left join instruments i on i.id = g.instrument_id
+where g.group_name = 'market' group by 1, 2, 3, 4, 5 order by 1, 2, 3, 4;
+-- 各屆的日期與公布範圍
+select edition, min(cover_date), min(path_date), min(available_date), max(published_to_pct)
+from governance_evaluations group by 1 order by 1;
+-- 沒完成的頁面與屆、家數不符的級距
+select request_key, status, error, json_extract(metadata_json, '$.mismatches')
+from ingestion_runs where run_type = 'governance_evaluations'
+  and (status <> 'success' or json_array_length(json_extract(metadata_json, '$.mismatches')) > 0);
+```
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。
