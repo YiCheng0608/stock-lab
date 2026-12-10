@@ -105,6 +105,7 @@ from .valuation_backfill import FEED_CHOICES as VALUATION_FEEDS
 from .valuation_backfill import run_valuation_backfill
 from .trading_notices import FEEDS as TRADING_NOTICE_FEEDS
 from .trading_notices import run_trading_notices_backfill
+from .tpex_warrants import run_warrants_backfill
 from .trade_count_reread import run_trade_count_reread
 from . import report_filings
 from .schedule_runs import (
@@ -286,6 +287,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "block-trades" and args.block_trades_command == "backfill":
         # Writes the research DB (#1436); refused elsewhere before the hold.
         return "block-trades backfill"
+    if args.command == "warrants" and args.warrants_command == "backfill":
+        # Writes the research DB (#1443); refused elsewhere before the hold.
+        return "warrants backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1206,6 +1210,27 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    warrants_parser = subparsers.add_parser(
+        "warrants",
+        help="研究 DB 的上櫃權證：標的對應與每個標的每天的認購、認售成交彙總（#1443）",
+    )
+    warrants_subparsers = warrants_parser.add_subparsers(
+        dest="warrants_command", required=True
+    )
+    warrants_backfill_parser = warrants_subparsers.add_parser(
+        "backfill",
+        help="依日期順序重讀已存的上櫃 dailyQuotes raw（2016-07-01 起，0 個行情請求），寫 "
+        "warrants 與 warrant_underlying_daily；名稱對不到標的時用 tpex_warrant_issue 補"
+        "（第一次跑送 1 個請求並存 raw，之後讀已存的）；一天讀不到就記失敗並停在那天，"
+        "重跑從那天接續，已成功的日子不重讀；只在研究 DB 跑",
+    )
+    warrants_backfill_parser.add_argument(
+        "--end", help="YYYY-MM-DD；未指定為研究 DB 最後一份上櫃 dailyQuotes"
+    )
+    warrants_backfill_parser.add_argument(
+        "--fallback-raw-dir",
+        help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1813,7 +1838,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``management-changes backfill`` (#1324), ``securities-lending
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
-    ``fund-flows`` (#1422) and ``block-trades backfill`` (#1436).
+    ``fund-flows`` (#1422), ``block-trades backfill`` (#1436) and ``warrants
+    backfill`` (#1443).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1844,6 +1870,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "margin-ratio",
         "fund-flows",
         "block-trades",
+        "warrants",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -1877,6 +1904,7 @@ def backfill_command(args: argparse.Namespace) -> str | None:
         ("taifex-daily", "taifex_daily_command"),
         ("margin-ratio", "margin_ratio_command"),
         ("block-trades", "block_trades_command"),
+        ("warrants", "warrants_command"),
     ):
         if args.command == command and getattr(args, sub, None) == "backfill":
             return f"{command} backfill"
@@ -2169,6 +2197,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "warrants" and args.warrants_command == "backfill":
+        result = run_warrants_backfill(
+            args.end, fallback_raw_dir=args.fallback_raw_dir, db_path=DB_PATH
+        )
     elif args.command == "block-trades" and args.block_trades_command == "backfill":
         result = run_block_trades_backfill(
             args.start,
@@ -2412,6 +2444,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     }:
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "block-trades" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "warrants" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

@@ -850,6 +850,91 @@ class BlockTrade(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class Warrant(Base):
+    """One TPEx warrant from the first to the last session it is listed (Issue #1443).
+
+    Read from the stored TPEx ``dailyQuotes`` captures (2016-07-01 on): a code on
+    a session that was not on the session before starts a new warrant, so a
+    reused code is two rows (``symbol``, ``first_date``).  ``listed_before``: it
+    was already listed before the range, ``first_date`` is the range's first
+    session.  Name, kind (call／put／bull／bear) and units issued are the first
+    session's.  The underlying is inferred from the name (``rule_version``,
+    ``match_method``); a name of before 2016-07 names none.  Not found,
+    ``instrument_id`` is NULL and ``unmatched_reason`` says why.
+    No strike, expiry, issuer or holder history.  Only the research database is
+    written (``worker.tpex_warrants``); the production one has the empty table.
+    """
+
+    __tablename__ = "warrants"
+    __table_args__ = (
+        UniqueConstraint("exchange", "symbol", "first_date", name="uq_warrants"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exchange: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(20))
+    name: Mapped[str] = mapped_column(String(120))
+    first_date: Mapped[date] = mapped_column(Date)
+    last_date: Mapped[date] = mapped_column(Date, index=True)
+    listed_before: Mapped[bool] = mapped_column(Boolean, default=False)
+    kind: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    # The underlying's code and the short name the name gave.
+    underlying_symbol: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    underlying_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    match_method: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    unmatched_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    rule_version: Mapped[str] = mapped_column(String(40))
+    # 發行股數 of the first session (units).
+    issued_units: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    # The first session's capture.
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
+class WarrantUnderlyingDaily(Base):
+    """One underlying's TPEx call and put warrants on one session (Issue #1443).
+
+    From that session's ``dailyQuotes`` warrant rows whose warrant
+    (``warrants``) has this underlying: per side, the warrants listed, units
+    traded (成交股數), amount (NT$), the warrants first listed that session and
+    the units issued (發行股數).  Bull and bear warrants are not counted.  No
+    buyer or seller side.  A session's figures are known after its close.  Only
+    the research database is written; the production one has the empty table.
+    """
+
+    __tablename__ = "warrant_underlying_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id",
+            "trade_date",
+            "source",
+            name="uq_warrant_underlying_daily",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    trade_date: Mapped[date] = mapped_column(Date, index=True)
+    call_count: Mapped[int] = mapped_column(Integer)
+    call_volume: Mapped[int] = mapped_column(Integer)
+    call_amount: Mapped[int] = mapped_column(Integer)
+    call_new: Mapped[int] = mapped_column(Integer)
+    call_issued_units: Mapped[int] = mapped_column(Integer)
+    put_count: Mapped[int] = mapped_column(Integer)
+    put_volume: Mapped[int] = mapped_column(Integer)
+    put_amount: Mapped[int] = mapped_column(Integer)
+    put_new: Mapped[int] = mapped_column(Integer)
+    put_issued_units: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str] = mapped_column(String(40))
+    rule_version: Mapped[str] = mapped_column(String(40))
+    # The session.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

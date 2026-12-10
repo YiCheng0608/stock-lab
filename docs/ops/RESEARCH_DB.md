@@ -2201,6 +2201,57 @@ from block_trades b join market_bars m
 group by b.trade_date, b.instrument_id having sum(b.shares) > m.volume;
 ```
 
+## 上櫃權證與標的（#1443）
+
+研究 DB 的 `warrants`（一檔上櫃權證一列：代號、名稱、第一天、最後一天、類型、推得的標的）與 `warrant_underlying_daily`（每個標的每天一列：認購、認售各自的檔數、成交單位、成交金額、新掛牌檔數、發行單位合計），讓 W-a（權證購售比）、W-b（權證量占標的量）登記得了；比率由研究工具算（本單不算報酬）。只有上櫃；來源、名稱格式、可得時點與限制見 [DATA_SOURCES「權證」](../DATA_SOURCES.md#權證)。**正式 DB 只有 0069 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
+
+**命令**：[`worker.tpex_warrants`](../../backend/worker/tpex_warrants.py)（[CLI](CLI.md#現有-worker-cli)）`warrants backfill [--end YYYY-MM-DD] [--fallback-raw-dir DIR]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+
+- **讀什麼**：研究 DB 已存的上櫃 `dailyQuotes` raw（`raw_payloads.endpoint` 是 `.../afterTrading/dailyQuotes`），2016-07-01 起到 `--end`（未指定就是最後一份），**0 個行情請求**。本 volume 沒有的檔（2024-09-30 以後、種子列）從 `--fallback-raw-dir` 讀（唯讀掛的正式 volume）。2016-07-01 前最後一份也讀一次，用來標 `listed_before`。另外讀當天上市日 K 引用最多的那份上市行情 raw，取上市股票的名稱。
+- **哪一檔權證**：一個代號出現在當天、前一份有權證列的 raw 沒有它，就是一檔新權證；所以代號重用時是兩列（`symbol`＋`first_date`）。名稱、類型（`call`／`put`／`bull`／`bear`）、`issued_units` 是第一天的；`last_date` 是最後出現的那天。2016-07-01 前已掛牌的 `listed_before` 是 1，`first_date` 是 2016-07-01 而不是掛牌日。
+- **標的怎麼推**（`rule_version=tpex_warrants_v1`）：名稱拆成「標的簡稱＋發行商＋2 碼＋購／售／牛／熊／展＋2 碼」；拆不出（2016-06 以前的格式，例如「國泰XU」）不推，`unmatched_reason=old_name_format`。簡稱取當天上櫃與上市證券名稱裡、名稱以它開頭且後面還留有發行商的最長者（「-KY」結尾的名稱也比去掉 -KY 的，`譜瑞-KY` 對「譜瑞」）：`match_method=name_prefix`。對不到時用 `tpex_warrant_issue`（現在流通的權證）：同一個「標的＋發行商」的權證（`issue_name`），或它的標的名稱是開頭的最長者（`issue_underlying`）。代號對到當天日 K 範圍涵蓋這天的那個標的（上市、上櫃都找）；仍對不到時 `instrument_id` 留空，`unmatched_reason` 是 `no_name_match`、`ambiguous_name`（一個簡稱有兩個代號）、`no_instrument` 或 `ambiguous_instrument`。`underlying_symbol`、`underlying_name` 記推得的代號與簡稱。
+- **`tpex_warrant_issue`**：第一次跑送 1 個 OpenAPI 請求（避開台北 21:15～23:30 與偶數整點前後 10 分鐘），回應照現有格式存成 raw（`source=tpex`），`ingestion_runs` 一列（`request_key=tpex_warrants:issue`）記它的 `raw_payload_id` 與 sha256；之後的重跑讀這份，不再請求。請求失敗或讀不懂就整個 `refused`，什麼都不寫。
+- **每天的彙總**：只算有標的的認購（`call_*`）與認售（`put_*`）；牛熊證只在 `warrants`。`*_volume` 是成交股數（權證的單位）、`*_amount` 是成交金額（元）、`*_new` 是當天新掛牌（不含 `listed_before`）、`*_issued_units` 是當天各檔發行股數的合計。`source=tpex_dailyquotes_warrant`、`data_as_of` 是那天、`raw_payload_id` 是那天的 raw。
+- **manifest 與續跑**：每份 raw 一列 `ingestion_runs`（`run_type=tpex_warrants_day`、`request_key=tpex_warrants:<YYYY-MM-DD>`），`metadata_json` 記 raw 的 id、上市名稱來源的 raw id、欄位、權證列數、延續與新掛牌檔數、對到標的的列數（`matched_rows`，依推法分的 `matched_rows_by_method`）、新權證依推法與原因的計數。休市日（表是空的）也是 `success`、0 列。依日期順序讀、一天一個 commit：一份 raw 讀不到、不是它的 SHA-256、版面或日期不符時那天記 `failed`、不寫，**停在那天**（後面的權證要接前一天，不能跳過），`partial`、exit 2；重跑從那天接續，已成功的日子不重讀，所以重跑寫入 0 列。
+- **輸出**：一個 JSON。`captures`、`done_before`、`success`、`failed` 與 `failed_days`、`stopped`、`not_read_after_stop`、`warrant_days`、`days_without_warrants`、`days_without_twse_names`、`warrant_rows`（各天權證列合計）、`matched_rows`、`new_warrants`、`new_listings`、`listed_before`、`new_by_method`、`new_by_reason`、`inserted`、`requests`、`issue_raw_payload_id`、`issue_sha256`、`captures_read`（`dailyQuotes` 從本 volume／`--fallback-raw-dir` 讀的份數）、`twse_captures_read`、`duration_seconds`。stderr 每 100 份印一行進度。
+
+**研究 DB 的回補**（約 2,730 份 raw，其中約 550 份在正式 volume；2026-12-10 以唯讀掃描全部讀過一次約 6 分鐘，版面 3 種、都讀得懂；寫入約 10 萬列 `warrants`、約 40 萬列 `warrant_underlying_daily`；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1443 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 不在台北 21:15～23:30 起跑（tpex_warrant_issue 那 1 個請求在那段時間與偶數整點前後 10 分鐘會等）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run -d --name research-1443-warrants "${R[@]}" -v stock-lab_stock-data:/prod:ro "$IMG" \
+  sh -c 'python -B -m worker.cli warrants backfill --fallback-raw-dir /prod/raw > /data/logs/warrants.json 2> /data/logs/warrants.err; echo $? > /data/logs/warrants.exit'
+```
+
+**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 依年：當年掛著的權證檔數、對到標的的比例、標的檔數、之後下市或轉板的標的數
+with y(year) as (select distinct strftime('%Y', run_date) from ingestion_runs
+                 where run_type = 'tpex_warrants_day')
+select y.year, count(*) warrants, round(avg(w.instrument_id is not null), 3) matched,
+       count(distinct w.instrument_id) underlyings,
+       count(distinct case when i.status <> 'active' then w.instrument_id end) not_active
+from y join warrants w on strftime('%Y', w.first_date) <= y.year and strftime('%Y', w.last_date) >= y.year
+left join instruments i on i.id = w.instrument_id
+group by 1 order by 1;
+-- 某天的權證列數與對到比例（#1428 的抽樣日）
+select run_date, json_extract(metadata_json, '$.warrant_rows') rows_,
+       json_extract(metadata_json, '$.matched_rows_by_method.name_prefix') by_name,
+       json_extract(metadata_json, '$.matched_rows') with_issue_table
+from ingestion_runs where run_type = 'tpex_warrants_day'
+  and run_date in ('2016-07-15', '2017-01-16', '2023-01-16', '2024-07-15');
+-- 依推法、原因
+select match_method, unmatched_reason, count(*) from warrants group by 1, 2;
+-- 沒完成的日子
+select request_key, status, error from ingestion_runs
+where run_type = 'tpex_warrants_day' and status <> 'success';
+```
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。
