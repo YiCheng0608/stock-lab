@@ -41,7 +41,8 @@ SCRIPTS = (
     "coordinator_json.py",
     "db_revision.py",
     "comment.sh",
-    # #834: comment.sh checks the body for Fugle quotes first
+    # #834, #1465: comment.sh runs the outbound checks (outbound.py) on the body first
+    "outbound.py",
     "quote_guard.py",
     "quote_patterns.json",
 )
