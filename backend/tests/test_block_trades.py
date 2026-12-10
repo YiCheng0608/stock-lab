@@ -381,6 +381,55 @@ def test_reapply_rereads_the_stored_raw_with_no_request(factory):
     assert [(row.id, row.instrument_id) for row in stored(factory)] == before
 
 
+def test_reapply_over_a_wider_range_leaves_the_never_asked_days_without_a_run(
+    factory,
+):
+    # The never-asked days come before the asked ones, whose commits would keep
+    # any run made for them.
+    run(factory, Fetcher(), start=D2010)
+    assert set(day_runs(factory)) == {D2010, D2016, D2023}
+    fetch = Fetcher({})
+    again = run(factory, fetch, reapply=True)
+    assert fetch.calls == [] and again["requests"] == 0
+    assert again["reapplied"] == 3 and again["not_reapplied"] == 2
+    assert again["status"] == "success"
+    # Only the asked days have a run: the never-asked ones stay unasked, so a
+    # later plain run still asks them.
+    assert set(day_runs(factory)) == {D2010, D2016, D2023}
+    rest = Fetcher()
+    later = run(factory, rest)
+    assert rest.calls == [bt.endpoint_of(day) for day in (D2005_EMPTY, D2005)]
+    assert later["done_before"] == 3 and later["success"] == 2
+
+
+def test_reapply_leaves_a_failed_day_failed_and_the_next_run_rereads_it_first(
+    factory, monkeypatch
+):
+    given = answers()
+    given[bt.endpoint_of(D2010)] = {"stat": "很抱歉，沒有符合條件的資料!"}
+    assert run(factory, Fetcher(given))["failed"] == 1
+    fetch = Fetcher({})
+    again = run(factory, fetch, reapply=True)
+    assert fetch.calls == [] and again["requests"] == 0
+    assert again["reapplied"] == 4 and again["not_reapplied"] == 1
+    assert day_runs(factory)[D2010].status == "failed"
+    assert D2010 not in {row.trade_date for row in stored(factory)}
+    # A plain run then rereads the kept answer first, and asks only because it
+    # still does not read.
+    kept = day_runs(factory)[D2010].metadata_json["raw_payload_id"]
+    tried = []
+    real_read = bt.read_raw
+    monkeypatch.setattr(
+        bt, "read_raw", lambda raw: tried.append(raw.id) or real_read(raw)
+    )
+    rest = Fetcher()
+    later = run(factory, rest)
+    assert tried == [kept]
+    assert rest.calls == [bt.endpoint_of(D2010)]
+    assert later["success"] == 1 and later["done_before"] == 4
+    assert day_runs(factory)[D2010].status == "success"
+
+
 def test_a_failed_answer_writes_nothing_and_the_next_run_asks_again(factory):
     given = answers()
     given[bt.endpoint_of(D2010)] = {"stat": "很抱歉，沒有符合條件的資料!"}
