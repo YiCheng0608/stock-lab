@@ -1037,15 +1037,18 @@ def rotate_logs(
                     path.unlink()
                 elif mtime < gzip_before and path.name.endswith(".log"):
                     gzip_log(path)
-            except OSError:
+            # Any error (a read-back gzip raises EOFError or zlib.error too): it runs in
+            # the job's finally and must not replace the job's own result.
+            except Exception:
                 pass
 
 
 def gzip_log(path: Path) -> Path:
     """Gzip PATH to PATH.gz with PATH's mtime, then remove PATH. The archive is written
     under a temporary name and read back: only when it holds the same bytes does it take
-    the final name and PATH go. Any failure raises OSError and leaves PATH as it was;
-    two jobs gzipping the same log each write their own temporary file."""
+    the final name and PATH go. Any failure raises (OSError, or EOFError/zlib.error from
+    the read-back) and leaves PATH as it was; two jobs gzipping the same log each write
+    their own temporary file."""
 
     target = path.with_name(path.name + ".gz")
     mtime = path.stat().st_mtime
@@ -1055,7 +1058,8 @@ def gzip_log(path: Path) -> Path:
     partial = Path(name)
     try:
         digest = hashlib.sha256()
-        with path.open("rb") as source, os.fdopen(fd, "wb") as raw:
+        # The descriptor goes to its `with` first, so a log that cannot be opened closes it.
+        with os.fdopen(fd, "wb") as raw, path.open("rb") as source:
             with gzip.GzipFile(
                 filename=path.name, mode="wb", fileobj=raw, mtime=mtime
             ) as out:

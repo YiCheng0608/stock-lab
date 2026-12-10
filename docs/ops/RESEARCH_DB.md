@@ -1821,10 +1821,10 @@ docker run -d --name research-1374-margin-ratio "${R[@]}" "$IMG" \
    - 頁存在 `raw/<代號>/<民國年>.json`（請求的 form、狀態碼、抓取時間與回應原始位元組的 base64），`manifest.json` 記每頁的 sha256，`requests.jsonl` 記每個請求。已存、sha256 相符、而且照現在的判定仍算是頁的，不重抓，重跑就是續跑。舊判定存下、現在判成失敗的頁（例如被截斷的），`write` 當成還沒抓（`not_fetched`）；下次 `fetch` 先把舊檔移到 `failed/<代號>/<民國年>.<時間>.stale.json`，再重問。
    - 請求之間至少 6 秒；台北 20:30～23:30、08:00～09:00、偶數整點前 10 分到後 10 分不發，遇到就等到時段結束（程序不退出）。
    - 「查詢過量」、HTTP 403／429、其他非 200、空回應、不是公司表也不是「查無所需資料」的頁（例如金控的子公司選單）、表後面沒有 `</table>`（回應被截斷）、沒有回應，都是失敗，不存成頁；本文留在 `failed/<代號>/`。連續 3 次失敗就停（`failed`、exit 1），`stopped` 寫最後一個成功的頁；不自己加長間隔續跑，先回報。沒抓完是 `partial`、exit 3。
-   - 目錄放主機的 `stock-lab-data/evidence/1100/`（bind mount 到 `/out`），結案後還在。
+   - 目錄放主機的 `stock-lab-data/evidence/1100/`（bind mount 到 `/out`），結案後還在：裡面放了 `.keep`，[主機清理](LOCAL.md#主機清理)不會把它打包（#1440）。其他 `evidence/<n>/` 在 Issue 關閉 30 天後會打包成 `<n>.tar.zst`，要用時照主機清理的一行命令解開；`-v` 掛到已打包的目錄，Docker 會建一個空目錄，`plan`／`fetch` 會從零重抓。
 3. **`filings write --dir /out [--dry-run] [--accept-names FILE]`**：只在研究 DB 跑（沒有 `research-db.json` 就 `refused`、exit 2，`--dry-run` 也查），持有維護模式，不發請求。照當下研究 DB 重算目標，讀已存的頁寫入，一筆 `run_type=financial_report_filings_backfill` 的 run；重跑冪等（`unchanged`），更(補)正欄變了的列 `updated`。輸出的 `lists`：
    - `not_fetched`（還沒抓的，前 50 個）、`no_data`（查無所需資料）、`page_failed`（讀不懂的頁，整頁不寫）。
-   - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`。最新一份是 `stock-lab-data/evidence/1175/accept-names.json`（#1100 的 10 筆加 #1175 的 2867），重跑用最新那份；之後再加的放各自任務的 evidence 目錄，並把這裡改指過去。
+   - `name_mismatch`：頁首名稱和標的名稱對不上的（規則見 DATA_SOURCES），不寫。人工核過的放進 `--accept-names` 的 JSON 陣列，每項要有 `symbol`、`page_name`、`db_name`、`reason`。最新一份是 `stock-lab-data/evidence/1175/accept-names.json`（#1100 的 10 筆加 #1175 的 2867；`evidence/1175/` 放了 `.keep`，不會被打包，#1440），重跑用最新那份；之後再加的放各自任務的 evidence 目錄、在那個目錄放 `.keep`，並把這裡改指過去。
    - `old_layout`：只剩舊種類報表的季，不寫。
    - `unassigned`：轉板代號同一年有兩個標的、這一季兩個都沒有季報時，不猜歸屬，不寫。兩個都有時兩個都寫，同一批列在兩個 `instrument_id` 下各一份（[#1175 決定](https://github.com/YiCheng0608/stock-lab/issues/1175#issuecomment-7362964141)，口徑見 [DATA_SOURCES](../DATA_SOURCES.md#季報的實際上傳時間)）。歸屬看該代號全部的標的；名稱對不上的那個標的的季不寫，也不會轉給另一個標的。
    - **舊列不會自己刪**：`write` 只新增或更新。歸屬規則或研究 DB 的季報改了之後重跑，原本寫在另一個標的下的列會留著。這時先刪同一代號、同一年在 `financial_report_filings` 裡不該屬於該標的的列（`DELETE … WHERE instrument_id = ? AND period_end BETWEEN ? AND ?`，刪前把列數貼到 Issue），再跑 `write`；`raw_payloads` 不動。

@@ -91,6 +91,7 @@ import json
 import os
 import re
 import sys
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -460,7 +461,8 @@ def _job_logs(logs: Path, job: str) -> list[Path]:
 
 
 def _read_log(path: Path) -> str:
-    """A job log, gzipped or not; OSError when it cannot be read."""
+    """A job log, gzipped or not; OSError, EOFError (cut short) or zlib.error (damaged)
+    when it cannot be read."""
     if path.name.endswith(".gz"):
         with gzip.open(path, "rb") as stream:
             return stream.read().decode("utf-8", errors="replace")
@@ -480,7 +482,7 @@ def job_events(logs: Path, origin: float) -> list[dict]:
             name = path.name.removesuffix(".gz")
             try:
                 text = _read_log(path)
-            except (OSError, EOFError):
+            except (OSError, EOFError, zlib.error):
                 continue
             for line in text.splitlines():
                 m = END_LINE.match(line.strip())
@@ -569,7 +571,7 @@ def job_tails(job_logs: Path) -> dict:
             continue
         try:
             text = _read_log(files[-1])
-        except (OSError, EOFError):
+        except (OSError, EOFError, zlib.error):
             text = ""
         ends = [x.strip() for x in text.splitlines() if END_LINE.match(x.strip())]
         out[job] = f"{files[-1].name} " + (

@@ -79,7 +79,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 | 名稱是 `t<n>`／`task-<n>` 的 Docker 資源（agent 以 compose 建的資源只能是這種名稱或 smoke、正式 project，hook 擋其他名稱，[GUARDRAILS](../GUARDRAILS.md)，#976） | 同上；規則同結案的 `docker_cleanup`（已停止的容器、image 以 `repository:tag`、volume、network；有在跑的就全部留著） |
 | Claude Code 的 scratchpad（上表的位置） | 7 天內沒有任何檔案或目錄變動；本 session 的不刪，沒有 `CLAUDE_CODE_SESSION_ID`（不在 Claude Code 裡跑）就整段不刪。掃的是根目錄下所有專案，這台其他專案的 scratchpad 也照同一條件清；開著但 7 天沒動的 session 也會被清 |
 | `$TEMP/trivy-*`（Windows 的 docker scout 留下的） | 1 天內沒有變動 |
-| `<資料目錄>/evidence/<n>/`：不刪，打包成 `evidence/<n>.tar.zst`（`zstd -3`，[`evidence_pack.py`](../../tools/ops/evidence_pack.py)，#1440） | 同第一列（Issue 已關、沒有 worktree、沒有未兌現承諾；承諾內文寫到 `evidence/<n>` 也算），且目錄裡 30 天沒有變動、Issue 關閉超過 30 天。打包後解壓到暫存、逐檔比對 sha256 與連結相同才刪原目錄；zstd 失敗、比對不符或已有 `<n>.tar.zst` 時原目錄留著，step 寫單號（`evidence_failed:<n>:<原因>`、`evidence_kept:<n>:<原因>`）。主機要有 `zstd`（macOS：MacPorts） |
+| `<資料目錄>/evidence/<n>/`：不刪，打包成 `evidence/<n>.tar.zst`（`zstd -3`，[`evidence_pack.py`](../../tools/ops/evidence_pack.py)，#1440） | 同第一列（Issue 已關、沒有 worktree、沒有未兌現承諾；承諾內文寫到 `evidence/<n>` 也算），且目錄裡沒有 `.keep`、30 天沒有變動、Issue 關閉超過 30 天；名稱要是不以 0 開頭的數字。打包後解壓到暫存、逐檔比對 sha256 與連結相同才刪原目錄；zstd 失敗、比對不符、被 SIGTERM／SIGHUP 結束或已有 `<n>.tar.zst` 時原目錄留著，step 寫單號（`evidence_failed:<n>:<原因>`、`evidence_kept:<n>:<原因>`）。失敗時另寫 `evidence/.<n>.pack_failed`，之後目錄裡有比它新的檔才再試（`evidence_kept:<n>:failed_before`）；被 SIGKILL 留下的暫存（`evidence/.<n>.*.tar.zst.partial`、`$TMPDIR/evidence-<n>-*`）一天後由下一次清理刪掉。主機要有 `zstd`（macOS：MacPorts） |
 | 懸空 image、build cache | 除了正式 project（`stock-lab`）以外沒有容器在跑，且沒有其他 Docker 任務進行（結案的 prune 同一條件）。build cache 是 `docker builder prune -f --all --filter until=168h`：一週沒用到的都清，包括現有 image 引用的（#1440） |
 
 **讀打包後的 evidence**：解到暫存目錄，原檔不動：
@@ -87,6 +87,10 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 ```bash
 mkdir -p /tmp/ev && zstd -dc ~/stock-lab-data/evidence/<n>.tar.zst | tar -xf - -C /tmp/ev   # 得到 /tmp/ev/<n>/
 ```
+
+**長期當輸入用的 evidence**：在 `evidence/<n>/` 放一個 `.keep`（空檔即可）就永遠不打包，記 `evidence_kept:<n>:keep`；不靠承諾。現有的是 `evidence/1100/`（`filings fetch` 的頁）與 `evidence/1175/`（`accept-names.json`），見 [RESEARCH_DB](RESEARCH_DB.md)。
+
+**打包的範圍與時間**：封存只有檔案內容、目錄結構與連結；xattr、ACL 不進封存（macOS 的 tar 設 `COPYFILE_DISABLE=1`），解開後的檔沒有這些。2026-12-10 在這台主機實測約 570 MB 用 21 秒（打包、解開比對、刪除），所以第一次在正式主機跑、把約 1.8 GiB 一次打包時，那次 `close_task.sh` 的 sweep 約多 1～3 分鐘；之後每次只處理新滿 30 天的單。
 
 **build cache 的取捨**：選 `--filter until=168h` 而不是 `--keep-storage`：要的是「一週沒用到就清」，`--keep-storage` 只看總量，留下的是哪些 cache 不看時間。代價是一週沒 build 的 image 下次 build 要重下套件（apt、pip、pnpm），要網路、多幾分鐘；常 build 的層一週內有用到，不受影響。
 

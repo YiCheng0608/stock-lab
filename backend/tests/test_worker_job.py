@@ -779,6 +779,19 @@ def test_gzip_log_keeps_the_log_when_the_archive_reads_back_different(
     assert [p.name for p in log_dir.iterdir()] == [log.name]
 
 
+def test_rotate_logs_does_not_raise_when_the_read_back_breaks(log_dir, monkeypatch):
+    """#1440 review: a read-back that raises EOFError (not OSError) is swallowed too, so
+    the job's finally keeps the job's result; the log stays, no temporary file."""
+    log = _aged(log_dir / "daily-20261101.log", 40, "a\n")
+
+    def broken(*args, **kwargs):
+        raise EOFError("Compressed file ended before the end-of-stream marker")
+
+    monkeypatch.setattr(job.gzip, "open", broken)
+    job.rotate_logs(log_dir, "daily", 90)
+    assert [p.name for p in log_dir.iterdir()] == [log.name]
+
+
 def test_rotate_logs_removes_a_partial_gzip_left_for_a_day(log_dir):
     """#1440: a temporary archive of a killed job goes after a day, not before."""
     old = _aged(log_dir / ".daily-20261101.log.abc.partial", 2)

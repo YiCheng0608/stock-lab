@@ -2080,6 +2080,18 @@ def test_gzipped_job_logs_keep_their_events_and_tail(tmp_path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "data", [b"\x1f\x8b\x08\x00garbage-that-is-no-deflate-stream", b"\x1f\x8b"]
+)
+def test_a_damaged_gzipped_job_log_is_skipped(tmp_path, data) -> None:
+    """#1440 review: a damaged (zlib.error) or cut-short (EOFError) .log.gz is skipped
+    like an unreadable .log; the monitor's poll does not fail on it."""
+    eq = _eq()
+    (tmp_path / "daily-20261024.log.gz").write_bytes(data)
+    assert eq.job_events(tmp_path, 0) == []
+    assert eq.job_tails(tmp_path)["daily"].startswith("daily-20261024.log.gz ")
+
+
 def test_gh_auth_is_urgent_and_slots_ride_on_the_next_wake(tmp_path) -> None:
     eq = _eq()
     (event,) = eq.gh_auth_events(tmp_path, 0, NOW, "HTTP 401")

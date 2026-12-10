@@ -14,15 +14,19 @@
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
 #     this session's own (CLAUDE_CODE_SESSION_ID) stays, and without that id none is deleted;
 #   - $TEMP/trivy-* (docker scout's, Windows) when nothing in it changed for a day;
-#   - <data>/evidence/<n>/ (#1440), not deleted but packed into <data>/evidence/<n>.tar.zst
-#     by evidence_pack.py, for the same n (Issue closed, no worktree, no commitment) once
-#     nothing in it changed for evidence_days and the Issue closed evidence_days ago; the
-#     archive is unpacked and compared file by file first, any failure keeps <n>/;
+#   - <data>/evidence/<n>/ (#1440), packed into <data>/evidence/<n>.tar.zst by
+#     evidence_pack.py, for the same n (Issue closed, no worktree, no commitment) once it has
+#     no .keep, nothing in it changed for evidence_days and the Issue closed evidence_days
+#     ago; <n>/ is deleted only after the archive unpacks to the same files. A failure before
+#     that keeps <n>/ and writes evidence/.<n>.pack_failed: <n>/ is left alone until
+#     something in it is newer than that stamp. A failure deleting <n>/ leaves the full
+#     archive and what is left of <n>/. Before the loop, evidence_pack.py clean removes the
+#     temporary files of a pack killed a day ago or more;
 #   - dangling images and build cache (docker_prune: only with no container running but the
 #     production project's and no Docker task in progress), unless --no-prune.
 # Never touched: the volumes, images and containers of other names (stock-lab_stock-data,
 # stock-lab-research, the release images: deploy.sh keeps the current and the previous one),
-# the data directory (but evidence/<n>/ above), the release checkout, open tasks. No `docker system prune`,
+# the data directory (but evidence/ above), the release checkout, open tasks. No `docker system prune`,
 # `docker volume prune` or `git clean`. An Issue state or worktree list that cannot be read
 # keeps everything it would decide; so does a worktree list that does not list this checkout
 # (git answered nothing: PR #942 review).
@@ -210,15 +214,29 @@ else
 fi
 
 # --- evidence/<n>/ of tasks closed evidence_days ago, packed (#1440) ----------------------
-# Nothing in it changed for evidence_days is checked first, so a recent one costs no gh call.
+# .keep, a failure before and nothing changed for evidence_days are checked first, so they
+# cost no gh call. A name with a leading zero is no Issue number here.
 evidence="$data_dir/evidence"
 if [ -d "$evidence" ] && [ ! -L "$evidence" ]; then
+  evidence_native="$(native "$evidence")"
+  while IFS= read -r out; do
+    [ -n "$out" ] && steps+=("$out")
+  done < <("$python" -X utf8 "$script_dir/evidence_pack.py" clean "$evidence_native" 2>/dev/null | tr -d '\r')
   recent_evidence=0
   shopt -s nullglob
   for dir in "$evidence"/*; do
     name="${dir##*/}"
-    [[ "$name" =~ ^[0-9]+$ ]] || continue
+    [[ "$name" =~ ^[1-9][0-9]*$ ]] || continue
     [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    if [ -e "$dir/.keep" ] || [ -L "$dir/.keep" ]; then
+      steps+=("evidence_kept:$name:keep")
+      continue
+    fi
+    stamp="$evidence/.$name.pack_failed"
+    if [ -f "$stamp" ] && [ -z "$(find "$dir" -newer "$stamp" -print -quit 2>/dev/null)" ]; then
+      steps+=("evidence_kept:$name:failed_before")
+      continue
+    fi
     if recent "$dir" $((evidence_days * 1440)); then
       recent_evidence=$((recent_evidence + 1))
       continue
@@ -227,7 +245,7 @@ if [ -d "$evidence" ] && [ ! -L "$evidence" ]; then
       steps+=("evidence_kept:$name:$why")
       continue
     fi
-    out="$("$python" -X utf8 "$script_dir/evidence_pack.py" "$(native "$evidence")" "$name" \
+    out="$("$python" -X utf8 "$script_dir/evidence_pack.py" pack "$evidence_native" "$name" \
       --closed-at "${issue_closed[$name]:-}" --days "$evidence_days" 2>/dev/null | tr -d '\r')"
     case "$out" in
       evidence_recent:*) recent_evidence=$((recent_evidence + 1)) ;;
