@@ -211,6 +211,8 @@ docker run --rm --network none -v "${P}_stock-data":/data "$IMG" \
   sh -c 'find /data/raw -name "*.json.gz" -exec gunzip {} +'
 ```
 
+2026-12-10 在任務 volume 上，以正式 volume 的 7 個 raw 轉成 `.json.gz` 後實跑這一行：沒有留下 `.gz`，7 個 `<sha256>.json` 的 SHA-256 都等於檔名（#1439）。還沒在正式 volume 上做過。
+
 ## V1 發佈隔離（歷史）
 
 **已結束，只留作紀錄**：G7 窗口於 2026-11-02 結束（使用者確認 G7 通過，[ROADMAP 的 V1 已完成](ROADMAP.md#v1-已完成)），窗口結束三項記在 [#260](https://github.com/YiCheng0608/stock-lab/issues/260)；現行發佈一律照上面的[流程](#流程)，不再開進 `release/v1` 的 PR。`release/v1` branch、它的 ruleset 與 CI 對 `release/**` 的觸發仍在（[GUARDRAILS](GUARDRAILS.md)），`page_checks.py --g7` 也還在，只供重跑當時的 G7 證據。
