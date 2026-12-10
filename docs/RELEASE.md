@@ -102,13 +102,23 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會改寫 -v 的容器�
 docker compose -p "$P" exec scheduler python -m worker.cli maintenance on --reason "$TAG"
 docker compose -p "$P" exec scheduler python -m worker.cli maintenance status
 
-# 2. 備份（唯讀連線，含 WAL）。做之前先刪前一份部署前備份（下面「部署前備份只留一份，先刪舊的再做新的」）。
+# 2. 備份（唯讀連線，含 WAL）。舊的部署前備份先留著，第 2b 步才刪（下面「部署前備份只留一份，先做新的再刪舊的」）。
 #    輸出的 alembic_version 是 DB 目前的 revision，quick_check 是 ok。
 #    api 開著 DB 時 source_open 應是 ro；沒有連線開著、volume 裡沒有 -wal／-shm 時，copy_db.py
 #    以 immutable 開主檔，source_open 是 immutable（#486，docs/ops/LOCAL.md「取正式 DB 的唯讀
 #    副本」）；exit 1 說有 -wal 或 -journal 時，先讓 api 開一次 DB（打任一個 API）再重跑
 docker run --rm --network none -v "${P}_stock-data":/data:ro -v "$B":/out \
   -v "$TOOLS/copy_db.py":/t/copy_db.py:ro "$OLD" python /t/copy_db.py --src /data/stock.db --dest /out
+# 2a. 壓縮存放（下面「部署前備份壓縮存放」）：先記未壓縮檔的 sha256 與大小，再壓縮（zstd 寫完才刪原檔），
+#     驗壓縮檔、解壓後比對 sha256；最後一行印 sha-ok 才算備份完成，沒印就停在這裡、不跑第 4 步
+printf '%s  stock.db\nsize %s\n' "$(shasum -a 256 < "$B/stock.db" | cut -c1-64)" "$(wc -c < "$B/stock.db" | tr -d ' ')" > "$B/stock.db.sha256"
+zstd -3 -T0 -q --rm "$B/stock.db" -o "$B/stock.db.zst" && zstd -t -q "$B/stock.db.zst" && \
+  test "$(zstd -d -c -q "$B/stock.db.zst" | shasum -a 256 | cut -c1-64)" = "$(head -1 "$B/stock.db.sha256" | cut -c1-64)" && echo sha-ok
+chflags uchg "$B/stock.db.zst" "$B/stock.db.sha256"   # macOS；防誤刪
+# 2b. 第 2a 步印出 sha-ok 之後才刪舊的那一份：列出備份目錄的部署前備份，$B 以外的就是舊的；
+#     目錄名照列出的抄成字面路徑再刪（不用變數拼 rm 的路徑）
+ls -d "$(dirname "$B")"/pre-*
+chflags -R nouchg ~/stock-lab-backups/<舊的目錄名> && rm -r ~/stock-lab-backups/<舊的目錄名>
 
 # 3. 發佈 checkout 換成新 tag，以新 tag 的程式 build backend image。`$TAG` 後面緊接冒號時寫成 `${TAG}`：
 #    zsh（macOS 預設）會把 `$TAG:r`、`$TAG:t` 這類寫法當成修飾字展開，fetch 會找不到 tag
@@ -147,19 +157,42 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
 - **`deploy.sh` 不會因為前面幾步拒絕**：發佈 checkout 停在同一個 tag，工作樹乾淨；本機已有的同名 tag 指向同一個 commit，fetch 照常通過；維護模式下 scheduler 照常在跑，`deploy.sh` 在它裡面取鎖（第 1 步停了 scheduler 時改在 api 容器）；第 4 步之後 DB 已在 tag 的 head，revision 比對通過。新 scheduler 起來時標記檔還在，所以它不在啟動時補跑 daily；`deploy.sh` 關掉維護模式後，serve 在一分鐘內偵測到解除，需要時補跑。
 - **第 6 步完成前不要關維護模式，也不要再啟動舊的 scheduler**：舊 scheduler 的 daily 起跑時會用自己的程式跑 `init_db`。舊 image 不認得新 revision，會失敗。第 6 步被拒絕或失敗時，修好原因後以同一個 tag 重跑 `deploy.sh`；要放棄這個版本，就照[版本回退](#版本回退)從第 2 步的備份還原。
 - `docker compose ... run` 用的是發佈 checkout 的 `.env`，跟 `deploy.sh` 相同；指令裡不要印出環境變數（[本機檢查](WORKFLOW.md#本機檢查)的 env file 規則）。
-- **部署前備份只留一份，先刪舊的再做新的**：第 1 步維護模式開好、`running_jobs` 是 `[]` 之後，統籌先刪掉備份目錄裡前一份部署前備份（`pre-<tag>-<YYYYMMDD>`），再做第 2 步的新備份，不另問使用者。
-  - 依據：使用者 2026-12-05 決定只留最新一份（[#1 7436659140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7436659140)）；2026-12-09 改成先刪再做（[#1 7547569257](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7547569257)），取代原本「部署讀回正常後才刪」的順序。
-  - 為什麼先刪：主機磁碟放不下兩份（正式 DB 2026-12-09 是 5.4 GB）。
-  - 沒有備份的時段：只有「刪掉舊的」到「第 2 步複製完成」這段。這段在維護模式裡，正式 DB 沒有寫入。
-  - 第 2 步沒有成功（`quick_check` 不是 `ok`，或複製失敗）就不跑第 4 步，維護模式留著，在 #1 留言。
+- **部署前備份只留一份，先做新的再刪舊的**：第 2 步做新的壓縮備份，第 2a 步印出 `sha-ok` 之後，第 2b 步才由統籌刪掉備份目錄裡前一份部署前備份（`pre-<tag>-<YYYYMMDD>`），不另問使用者。
+  - 依據：使用者 2026-12-05 決定只留最新一份（[#1 7436659140](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7436659140)）；2026-12-10 改回先做新的再刪舊的（[#1 7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），取代 2026-12-09 的「先刪舊的再做新的」（[#1 7547569257](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7547569257)）。
+  - 為什麼可以改回來：12-09 先刪是因為主機放不下兩份未壓縮的備份；壓縮後一份約 0.7 GB（下一條），新舊兩份同時在也放得下，而且沒有「刪了舊的、新的還沒好」的空窗。
+  - 峰值空間：第 2a 步壓縮完成前，同時有未壓縮的 `stock.db`（正式 DB 的大小，2026-12-09 是 5.4 GB）、新的 `stock.db.zst` 與舊的一份 `.zst`（各約 0.7 GB），合計約 6.8 GB。開始前先看主機可用空間（`df -h ~`）。
+  - 第 2 步沒有成功（`quick_check` 不是 `ok`、複製失敗，或第 2a 步沒有印出 `sha-ok`）就不刪舊的、不跑第 4 步，維護模式留著，在 #1 留言。
   - 只限 `pre-<tag>-` 開頭的部署前備份；其他手動備份（[安全升級與復原順序](ops/SETUP.md#安全升級與復原順序)那種）照舊先問使用者再刪。
   - 備份帶 macOS `uchg` 旗標時，先 `chflags -R nouchg <目錄>` 再刪。
   - 部署完成後，在部署那張單讀回備份目錄剩下哪幾份與主機可用空間。
   - 所以[版本回退](#版本回退)從備份還原，只能退到最近一次含 migration 的版本之前。
+- **部署前備份壓縮存放**（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434) 決定 [7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）：第 2a 步把 `copy_db.py` 的 `stock.db` 換成 `stock.db.zst`，旁邊的 `stock.db.sha256` 第一行是未壓縮檔的 sha256、第二行是原大小（`size <位元組>`）。2026-12-10 統籌就地壓縮的 `pre-v1.2.109-20261209` 第二行格式不同（`# size 5375291392 bytes; …`，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)）；比對與還原只讀第一行，不受影響，下一次部署照本文的格式做。
+  - 為什麼：2026-12-09 的備份 5,375,291,392 B，`zstd -3 -T0` 後 681,895,386 B（12.7%），壓縮 10 秒；壓縮再解壓 12 秒，sha256 與原檔相同（[#1434 AC-3](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573017013)）。主機只留一份時省約 4.4 GiB。
+  - 驗證：第 2a 步的解壓比對就是還原驗證，結果（`sha-ok`、壓縮檔大小）寫進部署那張單的讀回。不必真的還原到 volume。
+  - 工具：macOS 的 `zstd` 是 MacPorts 的（`/opt/local/bin`）、`shasum` 是系統內建；Windows 主機要另裝 `zstd`。
+  - 刪舊備份（上一條）刪的是整個 `pre-<tag>-<YYYYMMDD>` 目錄，`.zst` 與 `.sha256` 一起；`deploy.sh` 落後時在 stderr 印的命令只到 `copy_db.py`，第 2a 步照本文做。
 
 ## 版本回退
 
-以 `deploy.sh <前一個 tag>` 部署回去，檢查與記錄相同；上一版的 image 部署後會留著（[部署](#部署)的「舊版 image」），build 走快取；更早的版本 image 已刪，要重新 build。資料庫 migration 不會跟著退：升級含 migration 的版本前照 [安全升級與復原順序](ops/SETUP.md#安全升級與復原順序) 先備份，回退時一併處理。DB 升到新 revision 之後，前一個 tag 的 api 會被 readiness 拒絕（它只接受自己的 head），daily 也無法執行（例如 0024 之後退回 `v1.2.0`）。所以要回退到 migration 之前的版本，只能先停 scheduler，用[含 migration 的版本](#含-migration-的版本)第 2 步的備份換回 volume 裡的 `stock.db`，再部署舊 tag；備份之後寫入的資料會遺失，要回補。
+以 `deploy.sh <前一個 tag>` 部署回去，檢查與記錄相同；上一版的 image 部署後會留著（[部署](#部署)的「舊版 image」），build 走快取；更早的版本 image 已刪，要重新 build。資料庫 migration 不會跟著退：升級含 migration 的版本前照 [安全升級與復原順序](ops/SETUP.md#安全升級與復原順序) 先備份，回退時一併處理。DB 升到新 revision 之後，前一個 tag 的 api 會被 readiness 拒絕（它只接受自己的 head），daily 也無法執行（例如 0024 之後退回 `v1.2.0`）。所以要回退到 migration 之前的版本，只能先停 scheduler 與 api，用[含 migration 的版本](#含-migration-的版本)第 2 步的備份換回 volume 裡的 `stock.db`，再部署舊 tag；備份之後寫入的資料會遺失，要回補。
+
+備份是壓縮存放的（`stock.db.zst`），串流解壓進 volume，主機不必先解出一份 DB 大小的檔；volume 裡要有一份 DB 大小的可用空間：
+
+```bash
+# 換值：P、B 同「含 migration 的版本」；IMG＝要部署回去的舊 tag 的 backend image（例如 stock-lab-backend:v1.2.108）
+docker compose -p "$P" stop scheduler api
+# 1. 解壓成 volume 裡的新檔名，容器內算 sha256；印出的值要等於下一行（備份時記的未壓縮檔 sha256）
+zstd -d -c -q "$B/stock.db.zst" | docker run -i --rm --network none -v "${P}_stock-data":/data "$IMG" sh -c 'cat > /data/stock.db.restore && sha256sum /data/stock.db.restore' | cut -c1-64
+head -1 "$B/stock.db.sha256" | cut -c1-64
+# 2. quick_check 要是 ok（immutable 開，不建 -wal／-shm）
+docker run --rm --network none -v "${P}_stock-data":/data "$IMG" python -c "import sqlite3; print(sqlite3.connect('file:/data/stock.db.restore?immutable=1', uri=True).execute('pragma quick_check').fetchone()[0])"
+# 3. 前兩步都通過才換檔。舊 DB 的 -wal／-shm／-journal 任一個還在就印 leftover、exit 1、不換：換了會被套到還原的 DB 上，先查為什麼沒關乾淨
+docker run --rm --network none -v "${P}_stock-data":/data "$IMG" sh -c 'for f in /data/stock.db-wal /data/stock.db-shm /data/stock.db-journal; do if [ -e "$f" ]; then echo "leftover: $f"; exit 1; fi; done; mv /data/stock.db.restore /data/stock.db'
+```
+
+- 為什麼連 api 也停：api 開著 DB 就有 `-wal`、`-shm`，換檔後新 DB 會讀到舊 DB 的 WAL。api 與 scheduler 正常停止時 SQLite 會把 WAL 寫回並刪掉這兩個檔。
+- 這三步在 2026-12-10 用 1 MB 的 WAL DB 在暫存 volume 實跑過：解壓後 sha256 相同、`quick_check` 是 `ok`、換檔後 `integrity_check` 是 `ok`（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434)）。第 3 步另實跑兩種情況：只留 `stock.db-wal` 時印 `leftover: /data/stock.db-wal`、exit 1、沒換檔；沒有殘留時換檔（[PR #1441](https://github.com/YiCheng0608/stock-lab/pull/1441) review）。不能用 `ls 三個檔 && … || mv`：三個檔有一個不存在 `ls` 就非 0，殘留的 `-wal` 會被略過。還沒在正式 DB 上做過。
+- 改成壓縮以前做的備份（目錄裡是未壓縮的 `stock.db`、沒有 `.zst`）：第 1 步把 `zstd -d -c -q "$B/stock.db.zst"` 換成 `cat "$B/stock.db"`，印出的 sha256 改和主機上 `shasum -a 256 "$B/stock.db"` 比。
 
 ## V1 發佈隔離（歷史）
 
