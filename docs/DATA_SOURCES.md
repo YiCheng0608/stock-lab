@@ -1155,7 +1155,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **不動產持有**（[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459)）：不動產、廠房及設備（PPE）與投資性不動產的合計。**已加欄**（0074，[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 48 項）：同一份整包、同一份成員再加選下列 2 科，0 個請求重讀；兩邊 schema 相同，正式 DB 照加欄、不回補（[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)第 2、4 項）。
   - **名稱與家數**：#1459 唯讀掃研究 volume 已存的 2013Q1、2013Q4、2016Q4、2019Q2、2023Q2、2023Q4 整包。每家取寫入用的那一份成員，只數季底、無維度 context 有值的，含研究 DB 沒有的興櫃與公開發行公司（[回報 7586980891](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7586980891)第 1-2 節）。
 
-    | 欄（草案） | element | 一般 2013Q4 | 一般 2016Q4 | 一般 2023Q4 | 其他格式 2023Q4 |
+    | 欄 | element | 一般 2013Q4 | 一般 2016Q4 | 一般 2023Q4 | 其他格式 2023Q4 |
     | --- | --- | --- | --- | --- | --- |
     | `ppe` | `PropertyPlantAndEquipment`（2013～2017 年 `ifrs:`，2019 起 `ifrs-full:`）；證券 2013～2017 年是 `tifrs-bsci-bd:PropertyAndEquipment`（2013Q4 95／97 家），排在後面當後備名稱 | 1,798／1,801 | 2,185／2,188 | 2,457／2,460 | 證券 75、銀行 45、金控 15、保險 24、其他 4 |
     | `investment_property` | `InvestmentProperty`（同上兩種前綴） | 649 | 745 | 906 | 證券 29、銀行 30、金控 15、保險 23、其他 4 |
@@ -1238,7 +1238,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 0073 之前寫入的列，這 3 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控的列是 `updated`（`elements` 或 `not_applicable` 變了）；3 科都沒申報的一般、證券、保險、其他格式的列 `data_json` 不變，是 `unchanged`。
     - **研究 DB 實測**：待統籌實跑後補。
   - **不動產持有的 2 欄**（0074，[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)；名稱與取法見上面「不動產持有」那一點）：
-    - 季底：`ppe`（不動產、廠房及設備合計，`PropertyPlantAndEquipment`；證券 2013～2017 年是 `PropertyAndEquipment`）、`investment_property`（投資性不動產合計，`InvestmentProperty`）。兩個 IASB 名稱只讀 `ifrs`／`ifrs-full` 的 fact。
+    - 季底：`ppe`（不動產、廠房及設備合計，`PropertyPlantAndEquipment`；證券 2013～2017 年是 `PropertyAndEquipment`）、`investment_property`（投資性不動產合計，`InvestmentProperty`）。
     - 6 種格式都照取，不列 `not_applicable`。沒申報存 NULL、不補零；申報 0 存 0。
     - 0074 之前寫入的列，這 2 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科的列是 `updated`（`elements` 多了新鍵），兩科都沒申報的列 `data_json` 不變，是 `unchanged`。
     - **研究 DB 實測**：待統籌實跑後補。
