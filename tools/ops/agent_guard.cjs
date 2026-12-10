@@ -759,9 +759,10 @@ function envSegmentDenial(segment, shell, ctx) {
   return null;
 }
 
-// --- Fugle quotes (#834; tools/ops/quote_guard.py, docs/DATA_SOURCES.md 盤中報價) -----------
-// Text on its way to GitHub must hold no unmasked Fugle quote. Checked, and only these (any other
-// command skips this section on one regex):
+// --- Outbound content (#834, #1465; docs/ops/WORKFLOW_CONFIG.md 出站內容檢查) -------------------
+// Text on its way to GitHub goes through the outbound checks tools/ops/workflow.json
+// outbound_checks names (each project's own modules, listed in docs/ops/WORKFLOW_CONFIG.md).
+// Read, and only these (any other command skips this section on one regex):
 // - gh issue comment|create|new|edit and gh pr comment|create|new|edit|review: --body/-b,
 //   --body-file/-F, and the --title/-t of create, new and edit.
 // - gh api to issues, pulls, comments or graphql (or an endpoint held in a variable): every
@@ -778,103 +779,83 @@ function envSegmentDenial(segment, shell, ctx) {
 // its delimiter being quoted), stdin other than a heredoc with a quoted delimiter on the gh
 // command itself (or, in PowerShell, a single-quoted here-string piped straight into it), a body
 // file this command has not written yet unless a heredoc with a quoted delimiter writes it, a
-// pushed refspec held in a variable that mentions pr-assets. The patterns are
-// quote_patterns.json, the one copy quote_guard.py reads too; a hit names the line and pattern,
-// never the quote.
+// pushed refspec held in a variable that mentions pr-assets. A check is tools/ops/<name>.cjs and
+// gives NAME (what it looks for), REFUSAL.hook (the reason on a hit) and hits(text) ([line, kind]
+// pairs, never the value). A guard fails closed: settings that cannot be read, a check that
+// cannot be loaded, lacks a part, throws or answers in another shape throws here, and the hook
+// blocks the call (main: hook error, call blocked, with the reason). With no check set the text
+// goes out and stderr says so once.
 const QUOTE_EXIT = /(?:^|[\s(&;|'"`/\\])(?:gh|git)(?:\.exe)?['"]?\s|pr-assets|push_pr_assets/i;
-const QUOTE_REASON =
-  '本文有沒遮的富果報價，不得送上 GitHub；先跑 python tools/ops/quote_guard.py mask <檔> 再貼（docs/DATA_SOURCES.md 盤中報價）';
-const QUOTE_UNREADABLE = '要送上 GitHub 的本文 hook 讀不到，無法檢查有沒有富果報價；改用 --body-file <檔>';
 const QUOTE_IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
 const QUOTE_MAX_FILES = 2000;
-const OPENERS = { '[': ']', '{': '}', '(': ')' };
-let quoteCompiled = null;
+const NO_OUTBOUND_CHECKS = '沒有設定出站內容檢查（tools/ops/workflow.json outbound_checks），送上 GitHub 的內容沒有檢查';
+let outbound = null;
+let outboundNoted = false;
 
-function quotePatterns() {
-  if (!quoteCompiled) {
-    const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'quote_patterns.json'), 'utf8'));
-    const names = data.fields.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-    quoteCompiled = {
-      templates: Object.entries(data.templates).map(([key, rx]) => [key, new RegExp(rx)]),
-      fields: new RegExp(`(?<![A-Za-z0-9_])(${names})${data.field_head}`, 'g'),
-      scalar: new RegExp(data.scalar, 'y'),
-      reprOpen: new RegExp(data.repr.open, 'g'),
-      reprValue: new RegExp(data.repr.value),
-      record: new RegExp(data.record),
-      levels: data.levels,
-    };
+// The outbound checks of workflow.json, loaded once: [{ name, NAME, refusal, hits }]. Throws.
+function outboundChecks() {
+  if (outbound) return outbound;
+  const fail = (name, why) => new Error(`出站內容檢查 ${name} 不能用，送上 GitHub 的內容一律擋下：${why}`);
+  let names;
+  try {
+    names = require(path.join(__dirname, 'workflow_config.cjs')).load().outbound_checks;
+  } catch (error) {
+    throw new Error(`流程設定讀不到，無法知道要跑哪些出站內容檢查，送上 GitHub 的內容一律擋下：${error.message}`);
   }
-  return quoteCompiled;
-}
-
-// quote_guard.py value_end: the balanced close of the bracket at `start`, quotes skipped, or the
-// end of its line when it never closes.
-function quoteValueEnd(text, start) {
-  const stack = [];
-  let quote = '';
-  for (let i = start; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === '\\') i += 1;
-      else if (ch === quote) quote = '';
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (OPENERS[ch]) stack.push(OPENERS[ch]);
-    else if (stack.length && ch === stack[stack.length - 1]) {
-      stack.pop();
-      if (!stack.length) return i + 1;
-    }
-  }
-  const lineEnd = text.indexOf('\n', start);
-  return lineEnd < 0 ? text.length : lineEnd;
-}
-
-const isNumber = (v) => typeof v === 'number';
-
-// Every hit of `text` as `<line>: <kind>`, the rules of quote_guard.py hits().
-function quoteHits(text) {
-  const c = quotePatterns();
-  const templateHits = (line) => c.templates.filter(([, re]) => re.test(line)).map(([key]) => `template:${key}`);
-  const found = new Set();
-  text.split('\n').forEach((line, i) => {
-    const add = (kind) => found.add(`${i + 1}: ${kind}`);
-    templateHits(line).forEach(add);
-    const match = c.record.exec(line);
-    let record = null;
+  const loaded = [];
+  for (const name of names) {
+    const file = path.join(__dirname, `${name}.cjs`);
+    if (!fs.existsSync(file)) throw fail(name, `${path.basename(__dirname)}/${name}.cjs 不存在`);
+    let check;
     try {
-      const value = match && JSON.parse(match[1]);
-      if (value && typeof value === 'object' && !Array.isArray(value)) record = value;
-    } catch {}
-    if (record && typeof record.text === 'string') {
-      if (templateHits(record.text).length) add('message');
-    } else if (line.startsWith('--- message ')) add('message');
-    const levels = record && record[c.levels.key];
-    if (levels && typeof levels === 'object' && !Array.isArray(levels)) {
-      const entries = Object.values(levels).filter((e) => e && typeof e === 'object');
-      if (entries.some((e) => c.levels.quotes.some((name) => isNumber(e[name])))) add('levels');
+      check = require(file);
+    } catch (error) {
+      throw fail(name, `載入失敗（${error.message}）`);
     }
-  });
-  const lineOf = (at) => text.slice(0, at).split('\n').length;
-  for (const match of text.matchAll(c.fields)) {
-    const at = match.index + match[0].length;
-    let hit;
-    if (OPENERS[text[at]]) hit = /[0-9]/.test(text.slice(at, quoteValueEnd(text, at)));
-    else {
-      c.scalar.lastIndex = at;
-      hit = c.scalar.test(text);
-    }
-    if (hit) found.add(`${lineOf(match.index)}: field:${match[1]}`);
+    const missing = [];
+    if (typeof check?.NAME !== 'string' || !check.NAME) missing.push('NAME');
+    if (typeof check?.REFUSAL?.hook !== 'string' || !check.REFUSAL.hook) missing.push('REFUSAL.hook');
+    if (typeof check?.hits !== 'function') missing.push('hits');
+    if (missing.length) throw fail(name, `缺少 ${missing.join('、')}`);
+    loaded.push({ name, NAME: check.NAME, refusal: check.REFUSAL.hook, hits: check.hits });
   }
-  for (const match of text.matchAll(c.reprOpen)) {
-    const open = match.index + match[0].length;
-    if (c.reprValue.test(text.slice(open, quoteValueEnd(text, open - 1)))) found.add(`${lineOf(match.index)}: repr:Quote`);
-  }
-  return [...found];
+  outbound = loaded;
+  return outbound;
 }
 
-// The reason `text` (from `label`) may not go out, or null.
-function quoteTextDenial(label, text) {
-  const hits = quoteHits(text);
-  return hits.length ? `${QUOTE_REASON}（${label} ${hits.slice(0, 5).join('、')}）` : null;
+// The checks to run, or null (and stderr says so, once) when none is set. Throws as outboundChecks.
+function activeChecks() {
+  const checks = outboundChecks();
+  if (checks.length) return checks;
+  if (!outboundNoted) process.stderr.write(`agent_guard: ${NO_OUTBOUND_CHECKS}\n`);
+  outboundNoted = true;
+  return null;
+}
+
+// The reason a body the hook cannot read (`detail` says which) may not go out, or null with no check set.
+function unreadable(detail) {
+  const checks = activeChecks();
+  if (!checks) return null;
+  return `要送上 GitHub 的本文 hook 讀不到，無法檢查有沒有${checks.map((c) => c.NAME).join('、')}；改用 --body-file <檔>（${detail}）`;
+}
+
+// The reason `text` (from `label`) may not go out, or null. A check that throws or answers anything
+// but [line, kind] pairs throws.
+function outboundTextDenial(label, text) {
+  for (const check of activeChecks() || []) {
+    let found;
+    try {
+      found = check.hits(text);
+    } catch (error) {
+      throw new Error(`出站內容檢查 ${check.name} 執行失敗，送上 GitHub 的內容一律擋下：${error?.message ?? error}`);
+    }
+    const shape =
+      Array.isArray(found) &&
+      found.every((hit) => Array.isArray(hit) && hit.length === 2 && Number.isInteger(hit[0]) && hit[0] > 0 && typeof hit[1] === 'string' && hit[1]);
+    if (!shape) throw new Error(`出站內容檢查 ${check.name} 的 hits() 回傳格式不對（要是 [行號, 樣式] 的陣列），送上 GitHub 的內容一律擋下`);
+    if (found.length) return `${check.refusal}（${label} ${found.slice(0, 5).map(([line, kind]) => `${line}: ${kind}`).join('、')}）`;
+  }
+  return null;
 }
 
 // A JSON file's strings (a \u escape decoded) after its raw text, so both are checked.
@@ -1057,10 +1038,10 @@ function quoteBody(entry, ctx, segment, command, shell) {
   if (file) {
     if (value === '-') {
       const body = stdinBody(segment, command, shell);
-      return body === null ? { denial: `${QUOTE_UNREADABLE}（本文來自 stdin，只讀得到 gh 這段命令上分隔字加引號的 heredoc）` } : { text: body, label: 'stdin' };
+      return body === null ? { denial: unreadable(`本文來自 stdin，只讀得到 gh 這段命令上分隔字加引號的 heredoc`) } : { text: body, label: 'stdin' };
     }
     const target = resolveWord(value, ctx.cwd);
-    if (!target || entry.dynamic) return { denial: `${QUOTE_UNREADABLE}（${value}）` };
+    if (!target || entry.dynamic) return { denial: unreadable(`${value}`) };
     try {
       return { text: new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(target)), label: value };
     } catch (error) {
@@ -1068,13 +1049,13 @@ function quoteBody(entry, ctx, segment, command, shell) {
       // ... --body-file f), with its body all in the command.
       const body = error.code === 'ENOENT' && shell === 'bash' ? writtenBody(command, value) : null;
       if (body !== null) return { text: body, label: value };
-      return { denial: `${QUOTE_UNREADABLE}（${value}：${error.code || error.message}）` };
+      return { denial: unreadable(`${value}：${error.code || error.message}`) };
     }
   }
   if (!entry.dynamic) return { text: value, label: 'body' };
   // $(cat <<'WORD' ... WORD): a quoted delimiter, so the shell expands nothing in the body.
   const cat = /^\$\(cat\s+<<-?\s*(['"])([A-Za-z_][\w-]*)\1[^\n]*\n([\s\S]*)\n[\t ]*\2[\t ]*\n?\s*\)$/.exec(value);
-  return cat ? { text: cat[3], label: 'body' } : { denial: `${QUOTE_UNREADABLE}（本文含變數或命令替換）` };
+  return cat ? { text: cat[3], label: 'body' } : { denial: unreadable(`本文含變數或命令替換`) };
 }
 
 const GH_BODY = { '--body': false, '-b': false, '--body-file': true, '-F': true };
@@ -1201,7 +1182,7 @@ function prAssetsTargets(args, cwd) {
   }
   for (const word of refspecs) {
     if (word.dynamic) {
-      if (/pr-assets/.test(word.text)) return { denial: `${QUOTE_UNREADABLE}（推送的 ${word.text} 含變數，看不出推什麼；改用 bash tools/ops/push_pr_assets.sh）` };
+      if (/pr-assets/.test(word.text)) return { denial: unreadable(`推送的 ${word.text} 含變數，看不出推什麼；改用 bash tools/ops/push_pr_assets.sh`) };
       continue;
     }
     const colon = word.text.lastIndexOf(':');
@@ -1213,32 +1194,33 @@ function prAssetsTargets(args, cwd) {
   return { remote, targets };
 }
 
-// The reason a git push to pr-assets/* carries a quote, or null.
+// The reason a git push to pr-assets/* may not go out (an outbound check hits), or null.
 function prAssetsPushDenial(args, cwd) {
-  if (!cwd) return `${QUOTE_UNREADABLE}（git 的工作目錄讀不出）`;
-  const { denial: unreadable, remote, targets } = prAssetsTargets(args, cwd);
-  if (unreadable) return unreadable;
+  if (!cwd) return unreadable(`git 的工作目錄讀不出`);
+  const pushed = prAssetsTargets(args, cwd);
+  if ('denial' in pushed) return pushed.denial; // null: no outbound check is set
+  const { remote, targets } = pushed;
   for (const [src, dst] of targets) {
     const tracking = `refs/remotes/${remote}/${dst}`;
     const known = runGit(cwd, ['rev-parse', '--verify', '--quiet', tracking]).status === 0;
     const list = known
       ? runGit(cwd, ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', tracking, src, '--'])
       : runGit(cwd, ['ls-tree', '-r', '-z', '--name-only', src]);
-    if (list.status !== 0) return `${QUOTE_UNREADABLE}（git 讀不出 ${src} 的檔案）`;
+    if (list.status !== 0) return unreadable(`git 讀不出 ${src} 的檔案`);
     const files = list.stdout.split('\0').filter((f) => f && !QUOTE_IMAGE.test(f));
-    if (files.length > QUOTE_MAX_FILES) return `${QUOTE_UNREADABLE}（${src} 超過 ${QUOTE_MAX_FILES} 個檔）`;
+    if (files.length > QUOTE_MAX_FILES) return unreadable(`${src} 超過 ${QUOTE_MAX_FILES} 個檔`);
     for (const file of files) {
       const shown = runGit(cwd, ['show', `${src}:${file}`], 'buffer');
       const text = shown.status === 0 ? utf8(shown.stdout) : new Error('git 讀不出');
-      if (text instanceof Error) return `${QUOTE_UNREADABLE}（${src}:${file}：${text.message}）`;
-      const reason = quoteTextDenial(file, text);
+      if (text instanceof Error) return unreadable(`${src}:${file}：${text.message}`);
+      const reason = outboundTextDenial(file, text);
       if (reason) return reason;
     }
   }
   return null;
 }
 
-// The reason one segment would publish a Fugle quote, or null.
+// The reason one segment would publish text an outbound check refuses, or null.
 function quoteSegmentDenial(segment, shell, ctx, command) {
   if (!QUOTE_EXIT.test(segment.raw)) return null;
   // Values as written (a body of "$(cat x)" must stay unreadable); command names as the shell runs them.
@@ -1250,7 +1232,7 @@ function quoteSegmentDenial(segment, shell, ctx, command) {
     for (const entry of ghBodies(list.slice(gh + 1))) {
       const body = quoteBody(entry, ctx, segment, command, shell);
       if (body.denial) return body.denial;
-      const reason = quoteTextDenial(body.label, entry.json ? withJsonStrings(body.text) : body.text);
+      const reason = outboundTextDenial(body.label, entry.json ? withJsonStrings(body.text) : body.text);
       if (reason) return reason;
     }
   }
@@ -1258,12 +1240,12 @@ function quoteSegmentDenial(segment, shell, ctx, command) {
   if (assets >= 0 && !texts.includes('--dry-run')) {
     const at = texts.indexOf('--dir', assets);
     const dir = at >= 0 && !list[at + 1]?.dynamic ? resolveWord(texts[at + 1] || '', ctx.cwd) : null;
-    if (!dir) return `${QUOTE_UNREADABLE}（push_pr_assets.sh 的 --dir 讀不出）`;
+    if (!dir) return unreadable(`push_pr_assets.sh 的 --dir 讀不出`);
     let files;
     try {
       files = assetFiles(dir);
     } catch (error) {
-      return `${QUOTE_UNREADABLE}（${dir}：${error.code || error.message}）`;
+      return unreadable(`${dir}：${error.code || error.message}`);
     }
     for (const file of files) {
       let text;
@@ -1272,8 +1254,8 @@ function quoteSegmentDenial(segment, shell, ctx, command) {
       } catch (error) {
         text = new Error(error.code || error.message);
       }
-      if (text instanceof Error) return `${QUOTE_UNREADABLE}（${file}：${text.message}）`;
-      const reason = quoteTextDenial(path.relative(dir, file), text);
+      if (text instanceof Error) return unreadable(`${file}：${text.message}`);
+      const reason = outboundTextDenial(path.relative(dir, file), text);
       if (reason) return reason;
     }
   }
@@ -1622,4 +1604,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { ALLOW, commandDenial, denial, envFilesUnder, envMention, normalizeTarget, quoteHits, segments };
+module.exports = { ALLOW, commandDenial, denial, envFilesUnder, envMention, normalizeTarget, segments };

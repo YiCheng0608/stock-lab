@@ -6,7 +6,7 @@ the current directory. An environment variable named in ENV wins over the file's
 
 Python tools: ``require()`` (the file's values; a file that cannot be read or lacks a
 key exits 2 with the path and the reason on stderr), ``get(key)`` (environment first),
-``data_dir()``, ``repo()``, ``repo_url()``, ``event_sources()``. A key of OPTIONAL may be
+``data_dir()``, ``repo()``, ``repo_url()``, ``event_sources()``, ``outbound_checks()``. A key of OPTIONAL may be
 left out of the file (its default then). The bash loader (workflow_config.sh) runs
 ``python workflow_config.py shell``: one ``wf_<key>=<value>`` line per key, quoted for
 eval, the file's values only (bash applies the environment itself, so $HOME stays as
@@ -93,10 +93,15 @@ KEYS = {
         _modules,
         "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）",
     ),
+    "outbound_checks": (
+        _modules,
+        "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）",
+    ),
 }
-# Keys a file may leave out: their value then (#1460). Only Python uses event_sources
-# (event_queue.py); the shell output leaves it out.
-OPTIONAL = {"event_sources": []}
+# Keys a file may leave out: their value then (#1460, #1465). Only Python uses
+# event_sources (event_queue.py); outbound.py and the hook (agent_guard.cjs) read
+# outbound_checks; the shell output leaves both out.
+OPTIONAL = {"event_sources": [], "outbound_checks": []}
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",
@@ -203,6 +208,11 @@ def repo_url() -> str:
 def event_sources() -> list[str]:
     """The project's event source modules event_queue.py loads (#1460); [] when none."""
     return list(require()["event_sources"])
+
+
+def outbound_checks() -> list[str]:
+    """The project's outbound content checks outbound.py loads (#1465); [] when none."""
+    return list(require()["outbound_checks"])
 
 
 def shell(values: dict) -> str:
