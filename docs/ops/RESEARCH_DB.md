@@ -2266,11 +2266,17 @@ group by b.trade_date, b.instrument_id having sum(b.shares) > m.volume;
 
 研究 DB 的 `warrants`（一檔上櫃權證一列：代號、名稱、第一天、最後一天、類型、推得的標的）與 `warrant_underlying_daily`（每個標的每天一列：認購、認售各自的檔數、成交單位、成交金額、新掛牌檔數、發行單位合計），讓 W-a（權證購售比）、W-b（權證量占標的量）登記得了；比率由研究工具算（本單不算報酬）。只有上櫃；來源、名稱格式、可得時點與限制見 [DATA_SOURCES「權證」](../DATA_SOURCES.md#權證)。**正式 DB 只有 0069 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
 
-**命令**：[`worker.tpex_warrants`](../../backend/worker/tpex_warrants.py)（[CLI](CLI.md#現有-worker-cli)）`warrants backfill [--end YYYY-MM-DD] [--fallback-raw-dir DIR]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+**命令**：[`worker.tpex_warrants`](../../backend/worker/tpex_warrants.py)（[CLI](CLI.md#現有-worker-cli)）`warrants backfill [--end YYYY-MM-DD] [--fallback-raw-dir DIR] [--reapply]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
 
 - **讀什麼**：研究 DB 已存的上櫃 `dailyQuotes` raw（`raw_payloads.endpoint` 是 `.../afterTrading/dailyQuotes`），2016-07-01 起到 `--end`（未指定就是最後一份），**0 個行情請求**。本 volume 沒有的檔（2024-09-30 以後、種子列）從 `--fallback-raw-dir` 讀（唯讀掛的正式 volume）。2016-07-01 前最後一份也讀一次，用來標 `listed_before`。另外讀當天上市日 K 引用最多的那份上市行情 raw，取上市股票的名稱。**上櫃名稱是當時的，上市名稱不是**：回補段落的上市行情是 TWSE 舊頁，「證券名稱」是抓取時（今天）的名稱（[上市舊頁的名稱是今天的名稱](#下市與轉板的標的)）。
 - **哪一檔權證**：一個代號出現在當天、前一份有權證列的 raw 沒有它，就是一檔新權證；所以代號重用時是兩列（`symbol`＋`first_date`）。例外：這個代號上一檔的名稱和今天一樣（標的停牌、權證跟著幾天沒列），是同一檔回來，延續原列（名稱含發行商與序號，同名就是同一檔）。名稱、類型（`call`／`put`／`bull`／`bear`）、`issued_units` 是第一天的；`last_date` 是最後出現的那天。2016-07-01 前已掛牌的 `listed_before` 是 1，`first_date` 是 2016-07-01 而不是掛牌日。
-- **標的怎麼推**（`rule_version=tpex_warrants_v1`）：名稱拆成「標的簡稱＋發行商＋2 碼＋購／售／牛／熊／展＋2 碼」；拆不出（2016-06 以前的格式，例如「國泰XU」）不推，`unmatched_reason=old_name_format`。簡稱取當天上櫃證券名稱（當時的）與上市證券名稱（上面那份 raw 的，回補段落是今天的）裡、名稱以它開頭且後面還留至少 2 個字給發行商的最長者（發行商簡稱是 2～3 字）（「-KY」結尾的名稱也比去掉 -KY 的，`譜瑞-KY` 對「譜瑞」）：`match_method=name_prefix`。對不到時用 `tpex_warrant_issue`（現在流通的權證）：同一個「標的＋發行商」的權證（`issue_name`），或它的標的名稱是開頭的最長者（`issue_underlying`）。代號對到當天日 K 範圍涵蓋這天的那個標的（上市、上櫃都找）；仍對不到時 `instrument_id` 留空，`unmatched_reason` 是 `no_name_match`、`ambiguous_name`（一個簡稱有兩個代號）、`no_instrument` 或 `ambiguous_instrument`。`underlying_symbol`、`underlying_name` 記推得的代號與簡稱。上市標的之後改過名時，當時的簡稱對不到今天的上市名稱（`tpex_warrant_issue` 也只有現名），記成 `no_name_match`；簡稱碰巧是另一檔上市股的現名時會對錯。所以上市與上櫃標的的對上比例分開看（下面的 SQL）。
+- **標的怎麼推**（`rule_version=tpex_warrants_v2`，[#1480](https://github.com/YiCheng0608/stock-lab/issues/1480)）：名稱拆成「標的簡稱＋發行商＋2 碼＋購／售／牛／熊／展＋2 碼」；拆不出（2016-06 以前的格式，例如「國泰XU」）不推，`unmatched_reason=old_name_format`。**發行商固定是末 2 個字**，其餘是標的簡稱（研究 DB 2016-07～2026-11 的新格式權證 126,627 檔，末 2 字只有 21 種，都是發行商：元大、凱基、群益、永豐、國票、統一、元富、國泰、富邦、中信、兆豐、台新、康和、麥證、日盛、第一、永昌、玉山、亞東、宏遠、合庫）。簡稱會截短（凌陽創新→「凌陽創」、千附精密→「千附精」），依序對：
+  1. 當天上櫃證券名稱（當時的）與上市證券名稱（上面那份 raw 的，回補段落是今天的）裡**和簡稱完全相同**的（`match_method=name_equal`）；
+  2. 沒有時，**以簡稱開頭**的名稱只有一檔（`name_prefix`）；「-KY」結尾的名稱也比去掉 -KY 的（`譜瑞-KY` 對「譜瑞」）；
+  3. 都沒有，或有兩檔以上時，用 `tpex_warrant_issue`（現在流通的權證）：同一個「標的＋發行商」的權證（`issue_name`），否則標的名稱和簡稱相同、或以它開頭且只有一檔的（`issue_underlying`）。
+
+  代號對到當天日 K 範圍涵蓋這天的那個標的（上市、上櫃都找）；仍對不到時 `instrument_id` 留空，`unmatched_reason` 是 `no_name_match`、`ambiguous_name`（某一步有兩個以上的代號、後面的步驟也沒給出一個：不猜）、`no_instrument` 或 `ambiguous_instrument`。`underlying_symbol` 記推得的代號，`underlying_name` 記**簡稱**（不含發行商）。上市標的之後改過名時，當時的簡稱對不到今天的上市名稱（`tpex_warrant_issue` 也只有現名），記成 `no_name_match`；簡稱碰巧是另一檔上市股的現名時會對錯。所以上市與上櫃標的的對上比例分開看（下面的 SQL）。
+- **v1 的沿革**：#1443 的 `tpex_warrants_v1` 取「名稱以它開頭、後面還留至少 2 個字給發行商」的最長名稱，截短的簡稱就退到另一檔較短的名稱、把多出來的字算成發行商（`凌陽創永豐`→凌陽 2401，應為凌陽創新 5236），約 691 檔權證、7 個標的對錯（[#1443 回報 7603822333](https://github.com/YiCheng0608/stock-lab/issues/1443#issuecomment-7603822333)）；研究 DB 用 `--reapply` 換成 v2（見下面的實跑）。
 - **`tpex_warrant_issue`**：第一次跑送 1 個 OpenAPI 請求（避開台北 21:15～23:30 與偶數整點前後 10 分鐘），回應照現有格式存成 raw（`source=tpex`），`ingestion_runs` 一列（`request_key=tpex_warrants:issue`）記它的 `raw_payload_id` 與 sha256；之後的重跑讀這份，不再請求。請求失敗或讀不懂就整個 `refused`，什麼都不寫。
 - **每天的彙總**：只算有標的的認購（`call_*`）與認售（`put_*`）；牛熊證只在 `warrants`。記在標的代號（`underlying_symbol`）當天有日 K 的那個標的上（上市、上櫃都找）：標的轉板後，轉板前掛牌的權證也記到新交易所的標的；找不到或有兩個時記在權證第一天的標的上。一列的成交股數、金額或發行股數沒給（`---`）時，那個合計留 NULL，不當 0 加。`*_volume` 是成交股數（權證的單位）、`*_amount` 是成交金額（元）、`*_new` 是當天新掛牌（不含 `listed_before`）、`*_issued_units` 是當天各檔發行股數的合計。`source=tpex_dailyquotes_warrant`、`data_as_of` 是那天、`raw_payload_id` 是那天的 raw。
 - **manifest 與續跑**：每份 raw 一列 `ingestion_runs`（`run_type=tpex_warrants_day`、`request_key=tpex_warrants:<YYYY-MM-DD>`），`metadata_json` 記 raw 的 id、上市名稱來源的 raw id、欄位、權證列數、延續與新掛牌檔數、對到標的的列數（`matched_rows`，依推法分的 `matched_rows_by_method`）、新權證依推法與原因的計數、同名回來的檔數（`returned`）、記到另一個標的的列數（`moved_rows`）、沒給值的格數（`missing_values`）、上市名稱筆數（`twse_names`）。休市日（表是空的）也是 `success`、0 列。依日期順序讀、一天一個 commit：一份 raw 讀不到、不是它的 SHA-256、版面或日期不符時那天記 `failed`、不寫，**停在那天**（後面的權證要接前一天，不能跳過），`partial`、exit 2；重跑從那天接續，已成功的日子不重讀，所以重跑寫入 0 列。
@@ -2286,7 +2292,9 @@ docker run -d --name research-1443-warrants "${R[@]}" -v stock-lab_stock-data:/p
   sh -c 'python -B -m worker.cli warrants backfill --fallback-raw-dir /prod/raw > /data/logs/warrants.json 2> /data/logs/warrants.err; echo $? > /data/logs/warrants.exit'
 ```
 
-**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+**換規則版本重算**（v1 → v2，#1480）：DB 有別的 `rule_version` 寫的 `warrants`、`warrant_underlying_daily` 列時，不加 `--reapply` 就 `refused`。加了就在一個 commit 裡刪掉那些列、把 `tpex_warrants_day` 的每天標成 `replaced`，再從 2016-07-01 依序重讀（`tpex_warrant_issue` 讀已存的那份，0 個請求）；輸出的 `replaced` 記刪掉的列數（依表與版本）與標成重讀的天數。中途停了就照常重跑（舊列已刪，從沒成功的那天接續）；全部跑完再跑一次 `replaced` 是 null、`inserted` 0。容器名稱與上面相同，命令加 `--reapply`。
+
+**研究 DB 的實跑**：v1（#1443，2026-12-11）寫了 `warrants` 129,553 列、`warrant_underlying_daily` 515,769 列，約 691 檔標的對錯（見上面的沿革）；v2 的 `--reapply` 重算待實跑（由統籌排研究 volume，結果補在這裡）。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
