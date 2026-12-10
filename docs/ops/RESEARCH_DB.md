@@ -2173,6 +2173,52 @@ group by 1;
 
 - **基金層級的月流量**：`sum(subscription_twd − redemption_twd)` group by（`period`, `fund_base_id`）。和「單位數變化 × 兩期淨值平均」對照時，用同一個 `fund_id` 相鄰兩期的 `units` 與 `nav_twd`。
 
+## 上市鉅額交易（#1436）
+
+研究 DB 的 `block_trades`（TWSE `BFIAUU` 單一證券，一筆鉅額成交一列：日期、代號與名稱、交易別、交割期別、成交價、股數、金額），讓 B-a（鉅額溢價成交）登記得了：每檔每天鉅額的價格、量，以及對前一日收盤的溢價由研究工具算（本單不算報酬）。只有上市；來源、欄位、版面、可得時點與限制見 [DATA_SOURCES「鉅額交易」](../DATA_SOURCES.md#鉅額交易)。**正式 DB 只有 0068 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
+
+**命令**：[`worker.block_trades`](../../backend/worker/block_trades.py)（[CLI](CLI.md#現有-worker-cli)）`block-trades backfill [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--reapply] [--max-requests N]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+
+- **問哪些日子**：研究 DB 有上市（`TWSE`）股票、`ipo` 或 ETF 日 K 的日子，2005-04-04 起、到台北昨天為止。休市日來源也回 `stat` OK、0 列，所以日曆不取自來源。
+- **manifest**：每天一列 `ingestion_runs`（`run_type=block_trades_day`、`request_key=block_trades:<YYYY-MM-DD>`、`source=twse_bfiauu`），`records` 是列數；`metadata_json` 記 `raw_payload_id`、版面（`layout`：`no_kind`／`kind_settlement`／`kind`）、總計列（`total`：股數、金額；沒有總計列是 `null`）、寫入計數與對不到的代號。0 列的日子也是 `success`、`records` 0。一天一個 commit，中斷後重跑就是續跑；`failed` 的日子下次先重讀留下的回應、讀不懂才重問。
+- **每列**：`source=twse_bfiauu`、`data_as_of`（成交日）、`raw_payload_id` 與 `row_number`（在回應裡的位置；兩筆成交可以完全相同，都存）。代號當天沒有上市日 K 的列 `instrument_id` 是 NULL，存原代號與名稱。
+- **輸出**：一個 JSON。`sessions`、`requests`、`done_before`、`reapplied`、`reread`、`success`、`empty_days`、`failed` 與 `failed_days`、`stopped`、`aborted`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched` 與 `unmatched_codes`（代號→列數）、`layouts`（每種版面的天數與第一天、最後一天）、`no_total_days`、`duration_seconds`。stderr 每 100 天印一行進度。
+
+**研究 DB 的回補**（約 5,320 個請求、約 6 小時，raw 約 15 MB；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1436 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run -d --name research-1436-block "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli block-trades backfill > /data/logs/block-trades.json 2> /data/logs/block-trades.err; echo $? > /data/logs/block-trades.exit'
+# 分批：加 --max-requests N，或 --start／--end 限範圍；重跑只問還沒成功的日子
+```
+
+**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 依年：筆數、檔數、之後下市的檔數（AC-2）
+select strftime('%Y', b.trade_date) y, count(*) rows_, count(distinct b.symbol) codes,
+       count(distinct case when i.status <> 'active' then b.instrument_id end) not_active,
+       sum(b.instrument_id is null) unmatched_rows
+from block_trades b left join instruments i on i.id = b.instrument_id
+group by 1 order by 1;
+-- 沒完成的日子
+select request_key, status, error from ingestion_runs
+where run_type = 'block_trades_day' and status <> 'success';
+-- 版面的起訖
+select json_extract(metadata_json, '$.layout') layout, min(run_date), max(run_date), count(*)
+from ingestion_runs where run_type = 'block_trades_day' and status = 'success' group by 1;
+-- 鉅額股數對同日日線成交股數（日線含鉅額，AC-4）
+select b.trade_date, b.symbol, sum(b.shares) block_shares, m.volume
+from block_trades b join market_bars m
+  on m.instrument_id = b.instrument_id and m.trading_date = b.trade_date
+group by b.trade_date, b.instrument_id having sum(b.shares) > m.volume;
+```
+
 ## 研究工具的耗時與記憶體
 
 `explore_research` 與 `trade_research` 的探索段要讀到 2019-12-31 以前的全部歷史，每個假設、每個工具版本只能跑一次，所以耗時與記憶體不能在研究 DB 上試。[#752](https://github.com/YiCheng0608/stock-lab/issues/752) 用一份**合成的長歷史 DB** 量（量測方式是統籌決定 [6885225362](https://github.com/YiCheng0608/stock-lab/issues/752#issuecomment-6885225362)）。

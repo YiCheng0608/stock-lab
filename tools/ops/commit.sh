@@ -17,7 +17,8 @@
 #     prints the new id (c<N>)
 #   commit.sh done ID [--url URL]   kept; URL is the comment that says so (any order)
 #   commit.sh list                  what is not kept yet (as patrol.sh prints it)
-# Options for all: --data-dir DIR (default $STOCK_DATA_DIR, then $HOME/stock-lab-data),
+# Options for all: --data-dir DIR (default $STOCK_DATA_DIR, then $HOME/<data_dir_name>,
+#   docs/ops/WORKFLOW_CONFIG.md),
 #   --python EXE (default $STOCK_PYTHON, then this checkout's .venv, then python3),
 #   --session-id ID (default $CLAUDE_CODE_SESSION_ID; recorded, may be empty).
 # Exit: 0 done; 64 bad arguments (nothing written); 3 done of an id never added; 2 no

@@ -37,7 +37,7 @@
 #   --once            one poll, then exit
 #   --interval S      seconds between polls, default 60, at least 60
 #   --record-only     record events only: no wake, no comment (gh reads still count)
-#   --data-dir DIR    default $STOCK_DATA_DIR, then $HOME/stock-lab-data
+#   --data-dir DIR    default $STOCK_DATA_DIR, then $HOME/<data_dir_name> (docs/ops/WORKFLOW_CONFIG.md)
 #   --queue-dir DIR   default <data>/logs
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 #   --orca EXE        for the task worktrees and the default waker, or a script that
@@ -228,7 +228,7 @@ poll() {
   elif [ -n "$key" ]; then
     keep_lock
     printf '%s\n' "$body" >"$work/comment.md"
-    if gh_call "$work/comment.out" issue comment 1 --repo "$GH_REPO" --body-file "$work/comment.md"; then
+    if gh_call "$work/comment.out" issue comment "$wf_governance_issue" --repo "$GH_REPO" --body-file "$work/comment.md"; then
       url="$(tr -d '\r' <"$work/comment.out" | tail -n 1)"
       eq note-stale "$logs" "$now" "$key" "${url:-?}"
       notes="$notes stale=commented url=$url"

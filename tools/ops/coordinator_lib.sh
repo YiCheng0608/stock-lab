@@ -37,10 +37,15 @@ iso_epoch() {
   date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s 2>/dev/null
 }
 
-GH_REPO='YiCheng0608/stock-lab'
-ORCA_REPO_KEY='github.com/YiCheng0608/stock-lab'
+# The workflow settings (workflow.json beside this file, #1433; docs/ops/WORKFLOW_CONFIG.md):
+# wf_* variables. A file that cannot be used stops every tool here, exit 2 with its path
+# and the reason (the hooks do not source this lib and go on without it).
+. "$(dirname "${BASH_SOURCE[0]}")/workflow_config.sh" || exit 2
+wf_load || exit 2
+GH_REPO="$wf_gh_repo"
+ORCA_REPO_KEY="github.com/$wf_gh_repo"
 repo_root="$(cd "$script_dir/../.." && pwd)"
-data_dir="${STOCK_DATA_DIR:-$HOME/stock-lab-data}"
+data_dir="$wf_data_dir"
 python="${STOCK_PYTHON:-}"
 
 die() {
@@ -90,7 +95,7 @@ json_str() { need_python || return; printf '%s' "$1" | "$python" -X utf8 -c 'imp
 # token STOCK_WAKE_TOKEN; prints the answer. Returns 1 without a token, when the listener
 # cannot be reached, or when it answers other than 200. STOCK_WAKE_URL is its /wake URL.
 listener_post() {
-  local base="${STOCK_WAKE_URL:-http://host.docker.internal:47338/wake}" out
+  local base="$wf_wake_url" out
   [ -n "${STOCK_WAKE_TOKEN:-}" ] || { echo "STOCK_WAKE_TOKEN is empty" >&2; return 1; }
   # The header on stdin, so the token is in no command line.
   out="$(printf 'Authorization: Bearer %s\n' "$STOCK_WAKE_TOKEN" \
@@ -105,18 +110,19 @@ orca_repo_id() {
     || die "orca repo list 找不到 $ORCA_REPO_KEY（用 --repo-id 指定）" 2
 }
 
-# board_set ISSUE STATUS: set the issue's Status on project 1, adding the issue first when
+# board_set ISSUE STATUS: set the issue's Status on the board (project_number), adding the issue first when
 # it is not on the board. The item id comes from the issue's own projectItems, never
 # from a board listing. Prints the status that was set; returns 1 on failure, 2 without
 # $python (before any gh call, #806).
 board_set() {
   local issue="$1" status="$2" out item project field options node option entry entries
   need_python || return
-  out="$(gh api graphql -F n="$issue" -f query='query($n:Int!){
-    repository(owner:"YiCheng0608",name:"stock-lab"){issue(number:$n){id
+  out="$(gh api graphql -F n="$issue" -f owner="$wf_github_owner" -f name="$wf_github_repo" \
+    -F p="$wf_project_number" -f query='query($n:Int!,$owner:String!,$name:String!,$p:Int!){
+    repository(owner:$owner,name:$name){issue(number:$n){id
       projectItems(first:10){nodes{id project{id number
         field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}}}
-    user(login:"YiCheng0608"){projectV2(number:1){id
+    user(login:$owner){projectV2(number:$p){id
       field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}}}}')" || return 1
   read -r item project field options node <<<"$(printf '%s' "$out" | cj board)"
   [ -n "$project" ] && [ -n "$field" ] || return 1

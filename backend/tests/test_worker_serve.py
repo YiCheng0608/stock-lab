@@ -127,6 +127,10 @@ assert SERVE_CLI != JOB_FAKE_CLI
 # The event monitor and what it sources or runs (#338).
 MONITOR_SCRIPTS = (
     "monitor.sh",
+    # #1433: the workflow settings coordinator_lib.sh and coordinator_json.py read
+    "workflow.json",
+    "workflow_config.sh",
+    "workflow_config.py",
     "event_queue.py",
     "coordinator_lib.sh",
     "coordinator_json.py",
