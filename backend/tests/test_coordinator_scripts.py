@@ -6740,7 +6740,11 @@ def _closed(h: Harness, n: int, days: float) -> None:
     when = datetime.fromtimestamp(time.time() - days * DAY, tz=timezone.utc)
     h.answer(
         f"gh_issue_{n}",
-        {"number": n, "state": "closed", "closed_at": when.strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {
+            "number": n,
+            "state": "closed",
+            "closed_at": when.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
     )
 
 
@@ -6802,7 +6806,9 @@ def evidence(h: Harness) -> Harness:
     return h
 
 
-def test_sweep_packs_the_evidence_of_tasks_closed_30_days_ago(evidence: Harness) -> None:
+def test_sweep_packs_the_evidence_of_tasks_closed_30_days_ago(
+    evidence: Harness,
+) -> None:
     """AC-4 (#1440): evidence/100/ (closed 40 days ago) becomes 100.tar.zst holding the same
     entries, the directory gone; closed 10 days ago, changed 5 days ago, open, held by a
     commitment and with a worktree stay as they were. A run again packs nothing twice."""

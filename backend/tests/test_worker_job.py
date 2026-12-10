@@ -772,9 +772,7 @@ def test_gzip_log_keeps_the_log_when_the_archive_reads_back_different(
     """#1440: the archive is read back before the log goes; different bytes keep it."""
     log = _aged(log_dir / "daily-20261101.log", 40, "a\n")
     real_open = job.gzip.open
-    monkeypatch.setattr(
-        job.gzip, "open", lambda *a, **k: io.BytesIO(b"not the same")
-    )
+    monkeypatch.setattr(job.gzip, "open", lambda *a, **k: io.BytesIO(b"not the same"))
     with pytest.raises(OSError, match="reads back different bytes"):
         job.gzip_log(log)
     monkeypatch.setattr(job.gzip, "open", real_open)

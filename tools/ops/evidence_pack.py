@@ -108,7 +108,9 @@ def pack(evidence: Path, n: str) -> int:
     if os.path.lexists(target):
         raise Failed("archive_exists")
     before = entries(source)
-    fd, name = tempfile.mkstemp(dir=evidence, prefix=f".{n}.", suffix=".tar.zst.partial")
+    fd, name = tempfile.mkstemp(
+        dir=evidence, prefix=f".{n}.", suffix=".tar.zst.partial"
+    )
     os.close(fd)
     partial = Path(name)
     unpacked = None

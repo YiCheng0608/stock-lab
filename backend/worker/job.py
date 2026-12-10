@@ -1049,12 +1049,16 @@ def gzip_log(path: Path) -> Path:
 
     target = path.with_name(path.name + ".gz")
     mtime = path.stat().st_mtime
-    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".partial")
+    fd, name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".partial"
+    )
     partial = Path(name)
     try:
         digest = hashlib.sha256()
         with path.open("rb") as source, os.fdopen(fd, "wb") as raw:
-            with gzip.GzipFile(filename=path.name, mode="wb", fileobj=raw, mtime=mtime) as out:
+            with gzip.GzipFile(
+                filename=path.name, mode="wb", fileobj=raw, mtime=mtime
+            ) as out:
                 while chunk := source.read(1 << 20):
                     digest.update(chunk)
                     out.write(chunk)

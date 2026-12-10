@@ -85,6 +85,7 @@ Subcommands (LOGS is <data>/logs):
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import os
@@ -451,6 +452,21 @@ def _fields(rest: str) -> dict:
     return dict(p.split("=", 1) for p in rest.split() if "=" in p)
 
 
+def _job_logs(logs: Path, job: str) -> list[Path]:
+    """The logs of JOB, oldest first: <job>-YYYYMMDD.log and the .log.gz job.py leaves of
+    one older than 7 days (#1440)."""
+    files = [*logs.glob(f"{job}-*.log"), *logs.glob(f"{job}-*.log.gz")]
+    return sorted(files, key=lambda p: p.name.removesuffix(".gz"))
+
+
+def _read_log(path: Path) -> str:
+    """A job log, gzipped or not; OSError when it cannot be read."""
+    if path.name.endswith(".gz"):
+        with gzip.open(path, "rb") as stream:
+            return stream.read().decode("utf-8", errors="replace")
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
 def job_events(logs: Path, origin: float) -> list[dict]:
     """daily: every end line (a success is batch, a failure urgent). news: an end line
     whose news or news-llm part failed; batch when the end line before it (in the files
@@ -459,10 +475,12 @@ def job_events(logs: Path, origin: float) -> list[dict]:
     out = []
     for job in ("daily", "news"):
         before = None  # the failure of the end line before, None when it did not fail
-        for path in sorted(logs.glob(f"{job}-*.log"))[-JOB_FILES:]:
+        for path in _job_logs(logs, job)[-JOB_FILES:]:
+            # The .log name for a gzipped one too: the event id stays what it was (#1440).
+            name = path.name.removesuffix(".gz")
             try:
-                text = path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
+                text = _read_log(path)
+            except (OSError, EOFError):
                 continue
             for line in text.splitlines():
                 m = END_LINE.match(line.strip())
@@ -484,10 +502,10 @@ def job_events(logs: Path, origin: float) -> list[dict]:
                     tier = BATCH if repeated else NOW
                 out.append(
                     _event(
-                        f"job:{path.name}:{m.group(1)}",
+                        f"job:{name}:{m.group(1)}",
                         "job_end",
                         job,
-                        f"{path.name} 結束 {m.group(2)}",
+                        f"{name} 結束 {m.group(2)}",
                         "",
                         at=m.group(1),
                         tier=tier,
@@ -545,13 +563,13 @@ def job_tails(job_logs: Path) -> dict:
     container they are in the volume, #338)."""
     out = {}
     for job in ("daily", "news"):
-        files = sorted(job_logs.glob(f"{job}-*.log"))
+        files = _job_logs(job_logs, job)
         if not files:
             out[job] = "沒有日誌"
             continue
         try:
-            text = files[-1].read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            text = _read_log(files[-1])
+        except (OSError, EOFError):
             text = ""
         ends = [x.strip() for x in text.splitlines() if END_LINE.match(x.strip())]
         out[job] = f"{files[-1].name} " + (
