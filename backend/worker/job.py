@@ -26,8 +26,9 @@ only has to start one command:
   whoever holds that lock next knows the row's process is gone, even in a
   restarted container with another hostname (#336).
 - The dated log ``<logs>/<job>-YYYYMMDD.log`` (Taipei date) with the layout of
-  docs/ops/SCHEDULING.md 日誌與 run 記錄, the exit code, and removing logs older than
-  --log-retention-days.
+  docs/ops/SCHEDULING.md 日誌與 run 記錄 and the exit code. A log older than 7 days is
+  gzipped to ``<job>-YYYYMMDD.log.gz`` (same mtime); both kinds older than
+  --log-retention-days are removed (#1440, rotate_logs).
 
 The news job runs ``worker.cli news`` and then ``worker.cli news-llm``; the
 job's exit code is news's alone, news-llm's goes to the log as
@@ -67,8 +68,11 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import gzip
+import hashlib
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -108,6 +112,8 @@ RECORDS_SKIPS = ("daily", "us", "night")
 # option has to start on the Docker VM, whose total memory is about 8.1 GB (#574).
 DEFAULT_MIN_FREE_MEMORY_GB = 2.0
 DEFAULT_LOG_RETENTION_DAYS = 90
+# A job log older than this is gzipped; it is removed at the retention (#1440).
+LOG_GZIP_AFTER_DAYS = 7
 LOCK_SKIP_REASON = "already_running"
 # `lock`: exit code when another process holds the lock (EX_TEMPFAIL).
 LOCK_BUSY_EXIT = 75
@@ -782,7 +788,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--log-retention-days",
         type=int,
         default=DEFAULT_LOG_RETENTION_DAYS,
-        help="只清 <job>-*.log（1～3650，預設 90）",
+        help="只清 <job>-*.log 與 .log.gz（1～3650，預設 90）；超過 7 天的 .log 先 gzip",
     )
     parser.add_argument(
         "--min-free-memory-gb",
@@ -890,7 +896,7 @@ class _Job:
                 raise
         finally:
             lock.release()
-            self._remove_old_logs(self.args.log_retention_days)
+            rotate_logs(self.log_dir, self.job, self.args.log_retention_days)
 
     def _header(self, free_mb: int | None) -> str:
         args = self.args
@@ -1006,14 +1012,83 @@ class _Job:
         self.log(f"--- news-llm end exit={result} seconds={_since(started)}")
         return result
 
-    def _remove_old_logs(self, days: int) -> None:
-        cutoff = time.time() - days * 86400
-        for path in self.log_dir.glob(f"{self.job}-*.log"):
+
+def rotate_logs(
+    log_dir: Path, prefix: str, retention_days: int, now: float | None = None
+) -> None:
+    """Logs of PREFIX in LOG_DIR by mtime: ``<prefix>-*.log`` older than
+    LOG_GZIP_AFTER_DAYS becomes ``.log.gz`` (gzip_log); ``.log`` and ``.log.gz`` older
+    than RETENTION_DAYS are removed; a partial gzip left by a killed job goes after a day.
+    Never fails: a file it cannot handle stays as it is (#1440)."""
+
+    now = time.time() if now is None else now
+    remove_before = now - retention_days * 86400
+    gzip_before = now - LOG_GZIP_AFTER_DAYS * 86400
+    for pattern in (f"{prefix}-*.log", f"{prefix}-*.log.gz", f".{prefix}-*.partial"):
+        for path in log_dir.glob(pattern):
             try:
-                if path.is_file() and path.stat().st_mtime < cutoff:
+                if not path.is_file():
+                    continue
+                mtime = path.stat().st_mtime
+                if path.name.endswith(".partial"):
+                    if mtime < now - 86400:
+                        path.unlink()
+                elif mtime < remove_before:
                     path.unlink()
-            except OSError:
+                elif mtime < gzip_before and path.name.endswith(".log"):
+                    gzip_log(path)
+            # Any error (a read-back gzip raises EOFError or zlib.error too): it runs in
+            # the job's finally and must not replace the job's own result.
+            except Exception:
                 pass
+
+
+def gzip_log(path: Path) -> Path:
+    """Gzip PATH to PATH.gz with PATH's mtime, then remove PATH. The archive is written
+    under a temporary name and read back: only when it holds the same bytes does it take
+    the final name and PATH go. Any failure raises (OSError, or EOFError/zlib.error from
+    the read-back) and leaves PATH as it was; two jobs gzipping the same log each write
+    their own temporary file."""
+
+    target = path.with_name(path.name + ".gz")
+    mtime = path.stat().st_mtime
+    fd, name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".partial"
+    )
+    partial = Path(name)
+    try:
+        digest = hashlib.sha256()
+        # The descriptor goes to its `with` first, so a log that cannot be opened closes it.
+        with os.fdopen(fd, "wb") as raw, path.open("rb") as source:
+            with gzip.GzipFile(
+                filename=path.name, mode="wb", fileobj=raw, mtime=mtime
+            ) as out:
+                while chunk := source.read(1 << 20):
+                    digest.update(chunk)
+                    out.write(chunk)
+        check = hashlib.sha256()
+        with gzip.open(partial, "rb") as back:
+            shutil.copyfileobj(back, _Hasher(check))
+        if check.digest() != digest.digest():
+            raise OSError(f"gzip of {path.name} reads back different bytes")
+        os.utime(partial, (mtime, mtime))
+        os.replace(partial, target)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+    path.unlink()
+    return target
+
+
+class _Hasher:
+    """A file-like sink for shutil.copyfileobj that only hashes."""
+
+    def __init__(self, digest) -> None:
+        self.digest = digest
+
+    def write(self, data: bytes) -> int:
+        self.digest.update(data)
+        return len(data)
 
 
 def _read(part: BinaryIO) -> str:

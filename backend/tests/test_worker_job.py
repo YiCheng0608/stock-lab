@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import gzip
 import io
 import json
 import os
@@ -689,7 +690,114 @@ def test_logs_older_than_the_retention_are_removed(tree):
     os.utime(other, (old, old))
     os.utime(kept, (time.time() - 30 * 86400,) * 2)
     tree.run("daily")
-    assert not stale.exists() and kept.exists() and other.exists()
+    # #1440: the 30-day-old one is gzipped, not kept as it was.
+    gzipped = kept.with_name(kept.name + ".gz")
+    assert not stale.exists() and not kept.exists() and other.exists()
+    assert gzip.decompress(gzipped.read_bytes()) == b"x\n"
+
+
+@pytest.fixture
+def log_dir(tmp_path) -> Path:
+    path = tmp_path / "logs"
+    path.mkdir()
+    return path
+
+
+def _aged(path: Path, days: float, text: str = "") -> Path:
+    path.write_bytes(text.encode("utf-8") or os.urandom(4096))
+    stamp = time.time() - days * 86400
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def test_rotate_logs_gzips_after_7_days_and_removes_both_at_the_retention(log_dir):
+    """AC-2 (#1440): within 7 days a log stays; between 7 days and the retention it
+    becomes .log.gz with the same bytes and mtime, the .log gone; past the retention the
+    .log and the .log.gz both go. Other prefixes are not touched."""
+    text = "===== start job=daily\n中文 行\n===== end exit=0 seconds=1\n" * 500
+    fresh = _aged(log_dir / "daily-20261205.log", 6.5, text)
+    middle = _aged(log_dir / "daily-20261101.log", 40, text)
+    stale_log = _aged(log_dir / "daily-20260801.log", 91)
+    stale_gz = _aged(log_dir / "daily-20260802.log.gz", 91)
+    kept_gz = _aged(log_dir / "daily-20261001.log.gz", 60)
+    other = _aged(log_dir / "news-20261101.log", 40, text)
+    mtime = middle.stat().st_mtime
+    before = sorted(p.name for p in log_dir.iterdir())
+
+    job.rotate_logs(log_dir, "daily", 90)
+
+    gzipped = middle.with_name(middle.name + ".gz")
+    assert fresh.read_text(encoding="utf-8") == text
+    assert not middle.exists()
+    assert gzip.decompress(gzipped.read_bytes()).decode("utf-8") == text
+    assert gzipped.stat().st_mtime == pytest.approx(mtime, abs=1)
+    assert not stale_log.exists() and not stale_gz.exists()
+    assert kept_gz.exists() and other.exists()
+    assert sorted(p.name for p in log_dir.iterdir()) == sorted(
+        {*before, gzipped.name} - {middle.name, stale_log.name, stale_gz.name}
+    )
+    # Run again: nothing changes.
+    job.rotate_logs(log_dir, "daily", 90)
+    assert gzip.decompress(gzipped.read_bytes()).decode("utf-8") == text
+
+
+def test_rotate_logs_keeps_the_log_when_gzip_fails(log_dir, monkeypatch):
+    """AC-2 (#1440): a gzip that fails (here a full disk) leaves the .log as it was
+    and no .gz or temporary file behind; the next log is still tried."""
+    first = _aged(log_dir / "daily-20261101.log", 40, "a\n")
+    second = _aged(log_dir / "daily-20261102.log", 39, "b\n")
+    real = job.gzip.GzipFile
+    calls = []
+
+    def failing(*args, **kwargs):
+        if kwargs.get("mode") == "wb":  # not the read-back
+            calls.append(kwargs.get("filename"))
+            if len(calls) == 1:
+                raise OSError(28, "No space left on device")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(job.gzip, "GzipFile", failing)
+    job.rotate_logs(log_dir, "daily", 90)
+    assert len(calls) == 2
+    names = sorted(p.name for p in log_dir.iterdir())
+    failed = Path(log_dir / calls[0])
+    done = ({first, second} - {failed}).pop()
+    assert failed.exists() and failed.name in names
+    assert names == sorted([failed.name, done.name + ".gz"])
+
+
+def test_gzip_log_keeps_the_log_when_the_archive_reads_back_different(
+    log_dir, monkeypatch
+):
+    """#1440: the archive is read back before the log goes; different bytes keep it."""
+    log = _aged(log_dir / "daily-20261101.log", 40, "a\n")
+    real_open = job.gzip.open
+    monkeypatch.setattr(job.gzip, "open", lambda *a, **k: io.BytesIO(b"not the same"))
+    with pytest.raises(OSError, match="reads back different bytes"):
+        job.gzip_log(log)
+    monkeypatch.setattr(job.gzip, "open", real_open)
+    assert [p.name for p in log_dir.iterdir()] == [log.name]
+
+
+def test_rotate_logs_does_not_raise_when_the_read_back_breaks(log_dir, monkeypatch):
+    """#1440 review: a read-back that raises EOFError (not OSError) is swallowed too, so
+    the job's finally keeps the job's result; the log stays, no temporary file."""
+    log = _aged(log_dir / "daily-20261101.log", 40, "a\n")
+
+    def broken(*args, **kwargs):
+        raise EOFError("Compressed file ended before the end-of-stream marker")
+
+    monkeypatch.setattr(job.gzip, "open", broken)
+    job.rotate_logs(log_dir, "daily", 90)
+    assert [p.name for p in log_dir.iterdir()] == [log.name]
+
+
+def test_rotate_logs_removes_a_partial_gzip_left_for_a_day(log_dir):
+    """#1440: a temporary archive of a killed job goes after a day, not before."""
+    old = _aged(log_dir / ".daily-20261101.log.abc.partial", 2)
+    new = _aged(log_dir / ".daily-20261102.log.def.partial", 0.1)
+    job.rotate_logs(log_dir, "daily", 90)
+    assert not old.exists() and new.exists()
 
 
 # Memory without WMI (#246) ------------------------------------------------------
