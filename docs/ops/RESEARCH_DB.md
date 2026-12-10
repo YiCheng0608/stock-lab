@@ -2182,9 +2182,10 @@ group by 1;
 - **問哪些日子**：研究 DB 有上市（`TWSE`）股票、`ipo` 或 ETF 日 K 的日子，2005-04-04 起、到台北昨天為止。休市日來源也回 `stat` OK、0 列，所以日曆不取自來源。
 - **manifest**：每天一列 `ingestion_runs`（`run_type=block_trades_day`、`request_key=block_trades:<YYYY-MM-DD>`、`source=twse_bfiauu`），`records` 是列數；`metadata_json` 記 `raw_payload_id`、版面（`layout`：`no_kind`／`kind_settlement`／`kind`）、總計列（`total`：股數、金額；沒有總計列是 `null`）、寫入計數與對不到的代號。0 列的日子也是 `success`、`records` 0。一天一個 commit，中斷後重跑就是續跑；`failed` 的日子下次先重讀留下的回應、讀不懂才重問。
 - **每列**：`source=twse_bfiauu`、`data_as_of`（成交日）、`raw_payload_id` 與 `row_number`（在回應裡的位置；兩筆成交可以完全相同，都存）。代號當天沒有上市日 K 的列 `instrument_id` 是 NULL，存原代號與名稱。
-- **輸出**：一個 JSON。`sessions`、`requests`、`done_before`、`reapplied`、`reread`、`success`、`empty_days`、`failed` 與 `failed_days`、`stopped`、`aborted`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched` 與 `unmatched_codes`（代號→列數）、`layouts`（每種版面的天數與第一天、最後一天）、`no_total_days`、`duration_seconds`。stderr 每 100 天印一行進度。
+- **`--reapply`**：只重讀已 `success` 的日子留下的回應、重寫那天的列，不送請求；其他日子（`failed` 或沒問過）只算進 `not_reapplied`，不建 run，之後一般重跑照樣會問。
+- **輸出**：一個 JSON。`sessions`、`before_first_date`（`--start` 早於 2005-04-04 時，之前被略過的交易日數）、`requests`、`requested`、`done_before`、`reapplied`、`not_reapplied`、`reread`、`success`、`empty_days`、`failed` 與 `failed_days`、`stopped` 與 `not_asked_after_stop`（停下後沒問的天數）、`aborted`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`unmatched` 與 `unmatched_codes`（代號→列數）、`layouts`（每種版面的天數與第一天、最後一天）、`no_total_days`、`duration_seconds`。stderr 每 100 天印一行進度。
 
-**研究 DB 的回補**（約 5,320 個請求、約 6 小時，raw 約 15 MB；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+**研究 DB 的回補**（約 5,320 個請求；實跑約 8.5 小時，含偶數整點與 21:15～23:30 的暫停；raw 約 8.4 MB；`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
 ```bash
 # IMG＝含 #1436 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
@@ -2195,7 +2196,48 @@ docker run -d --name research-1436-block "${R[@]}" "$IMG" \
 # 分批：加 --max-requests N，或 --start／--end 限範圍；重跑只問還沒成功的日子
 ```
 
-**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+**研究 DB 的實跑**（2026-12-10，master `5183b824`；[AC-2](https://github.com/YiCheng0608/stock-lab/issues/1436#issuecomment-7591770470)、[AC-3](https://github.com/YiCheng0608/stock-lab/issues/1436#issuecomment-7591772298)、[AC-4](https://github.com/YiCheng0608/stock-lab/issues/1436#issuecomment-7591773269)）：
+
+- **跑的情形**：`init-db` 0067→0068 約 2 小時 48 分。`block-trades backfill` 2005-04-04～2026-11-13 跑了 30,550 秒：
+  - 5,316 個交易日，5,316 個請求，`success` 5,316；
+  - `failed` 0、`stopped`／`aborted` null；
+  - `rows` 86,218，`no_total_days` 0；
+  - 0 列的日子 444 天，2005～2008 共 428 天，2009 年以後 16 天。
+- **交易日**：問的 5,316 天和研究 DB TAIEX（`twse_index`）同期間的交易日逐日相同。
+- **版面**：`no_kind` 2005-04-04～2007-05-25（532 天）、`kind_settlement` 2007-05-28～2011-12-16（1,140 天）、`kind` 2011-12-19 起（3,644 天）。
+- **出處**：每列都有 `source`、`data_as_of`、`raw_payload_id`。raw 5,316 檔、8,403,883 bytes，重算 sha256 和 `raw_payloads.sha256` 全部相同。manifest 在資料目錄 `evidence/1436/manifest.tsv`，不進 repo。
+- **依年**：之後下市＝對到的標的今天不是 `active`；對不到＝當天沒有上市日 K、`instrument_id` NULL。
+
+  | 年 | 列數 | 代號數 | 之後下市 | 對不到（代號／列） |
+  | --- | ---: | ---: | ---: | ---: |
+  | 2005（4/4 起） | 104 | 41 | 2 | 1／1 |
+  | 2006 | 101 | 44 | 9 | 2／3 |
+  | 2007 | 249 | 110 | 14 | 1／1 |
+  | 2008 | 1,217 | 153 | 21 | 1／2 |
+  | 2009 | 1,179 | 159 | 29 | 3／3 |
+  | 2010 | 1,842 | 172 | 24 | 2／3 |
+  | 2011 | 2,317 | 219 | 21 | 12／25 |
+  | 2012 | 2,815 | 247 | 22 | 7／11 |
+  | 2013 | 3,593 | 282 | 31 | 4／30 |
+  | 2014 | 4,116 | 312 | 29 | 8／27 |
+  | 2015 | 3,885 | 284 | 26 | 5／31 |
+  | 2016 | 4,636 | 315 | 21 | 28／203 |
+  | 2017 | 5,645 | 330 | 19 | 32／148 |
+  | 2018 | 5,785 | 344 | 22 | 28／88 |
+  | 2019 | 5,185 | 325 | 18 | 15／65 |
+  | 2020 | 4,908 | 315 | 11 | 15／68 |
+  | 2021 | 5,271 | 330 | 6 | 15／48 |
+  | 2022 | 5,541 | 311 | 4 | 13／65 |
+  | 2023 | 6,197 | 301 | 5 | 10／316 |
+  | 2024 | 7,248 | 321 | 5 | 8／33 |
+  | 2025 | 7,438 | 318 | 3 | 11／56 |
+  | 2026（到 11/13） | 6,946 | 315 | 2 | 11／37 |
+
+- **對不到的列**：共 90 個代號、1,264 列，大多是 REIT（`01xxxT`，8 檔 629 列）、舊式權證、特別股、ETF、TDR。一般股票代號 12 檔 15 列，都是研究 DB 在那天剛好缺該股的日 K（前後交易日都有），例如 `3701` 2009-06-23、`6464` 2018-11-22、`9928` 2019-08-26。研究工具要用這些列時依 `symbol` 接，不要只看 `instrument_id`。
+- **抽樣核對**：
+  - #1428 的 2010-01、2023-01、2005-04-04 相符；2016-01 多出週六補行交易日 1/30 的 8 列，其餘逐日相同。
+  - 抽 3 天逐列對原回應：32 列不符 0。
+  - 鉅額股數大於同日日線成交股數：對到標的、當天有日 K 的 51,500 組全查，0 組。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
