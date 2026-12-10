@@ -102,6 +102,10 @@ _ADDITIVE_COLUMNS: dict[str, dict[str, str]] = {
         "accounts_payable": "FLOAT",
         "notes_payable": "FLOAT",
         "notes_receivable": "FLOAT",
+        # 0071: contract liabilities and advance receipts (#1456).
+        "contract_liabilities_current": "FLOAT",
+        "contract_liabilities_noncurrent": "FLOAT",
+        "advance_receipts": "FLOAT",
     },
     "signals": {
         "earliest_execution_date": "DATE",
@@ -1211,6 +1215,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
         text(
             "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
             "VALUES ('0070_governance_evaluations', CURRENT_TIMESTAMP)"
+        )
+    )
+    # 0071 only adds three quarterly_statements columns (#1456), added above with
+    # the other additive columns.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0071_quarterly_statement_contract_liabilities', CURRENT_TIMESTAMP)"
         )
     )
 

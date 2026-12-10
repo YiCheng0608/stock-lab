@@ -134,6 +134,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 季度 EPS（下市股） | MOPS 季度 XBRL 整包 `tifrs-<年>Q<季>.zip` | 2013Q1 | MOPS 提供：2013Q1～2024Q3 都有（2019Q1 起是 inline `.html`），2024Q4、2025Q2 也有（2026-11-27 探測，[#1078](https://github.com/YiCheng0608/stock-lab/issues/1078)） | 研究 DB 收到 2024Q3，只補下市、轉板標的（[#781](https://github.com/YiCheng0608/stock-lab/issues/781)） |
 | 季度資產負債表、現金流量表 | 同上 | 2013Q1 | MOPS 提供：同上 | 研究 DB 還沒收（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)） |
 | 季報的應付所得稅、應付帳款、應付票據、應收票據 | 同上（研究 volume 已存的整包） | 2013Q1 | — | 已加欄（0066，[#1381](https://github.com/YiCheng0608/stock-lab/issues/1381)），研究 DB 已重讀（2026-12-09，[讀回 7525154198](https://github.com/YiCheng0608/stock-lab/issues/1381#issuecomment-7525154198)），0 個請求（[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「營運資金逐科」） |
+| 季報的合約負債（流動、非流動）與預收款項 | 同上（研究 volume 已存的整包） | 預收款項 2013Q1（一般、證券、其他格式到 2017Q4）；合約負債 2018Q1 | — | 已加欄（0071，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)），研究 DB 待重讀，0 個請求（[合約負債與預收款項](#整包的資產負債表與現金流量表)） |
 | 上市股價淨值比 | `BWIBBU_d` | 2005-09-02 | `stat`「查詢日期小於94年9月2日，請重新查詢!」（2004-02-11、2005-09-01） | [#1075](https://github.com/YiCheng0608/stock-lab/issues/1075) 已回補到研究 DB；早於這天不請求。研究 DB 的上市日線 2004-02-11～2005-09-01 沒有淨值比（[股價淨值比與發行股數](#股價淨值比與發行股數)） |
 | 上市發行股數 | `MI_QFIIS` | 不晚於 2004-02-11 | — | #1075 已回補到研究 DB：研究 DB 第一個上市交易日 2004-02-11 起每天都有回應 |
 | 上市外資持股 | `MI_QFIIS` | 2004-02-11（說明頁：「本資訊自民國93年2月11日起提供」） | — | [#1121](https://github.com/YiCheng0608/stock-lab/issues/1121) 已回補到研究 DB（[實測](ops/RESEARCH_DB.md#外資持股1121)）；0 個請求，重讀 #1075 已存的 raw，5,602 天全部 `success`。2009-04-30 以前是「外資」舊版面（[外資持股](#外資持股)） |
@@ -1131,6 +1132,22 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 銀行 `basi`、金控 `fh`、保險 `ins` 不分流動：這 4 科不適用。它們零星申報（例如 2013Q4 銀行 40 家報 `CurrentTaxLiabilities`、保險 25 家報 `AccountsPayable`）也不取。
   - 現金流量表的逐科變動（`tifrs-SCF:IncreaseDecreaseInAccountsPayable` 2023Q4 2,444 檔、`IncreaseDecreaseInNotesPayable` 1,470 檔等）也都在整包裡，沒有收。
   - 可得日同上面的科目（EPS 的法定期限）。
+- **合約負債與預收款項**（[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452)、[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)）：客戶預付類負債。**已加欄**（0071，#1456）：同一份整包、同一份成員再加選下列 3 科，0 個請求重讀，只寫研究 DB（[#1452 決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 3、4 項）；表的欄位與寫入規則見本節最後的「`quarterly_statements`」。
+  - **各格式的名稱與家數**（#1456 唯讀掃研究 volume 已存的 2016Q4、2017Q4、2018Q1、2023Q4 整包，每家取寫入用的那一份成員（合併優先），只數季底、無維度 context 有值的；含研究 DB 沒有的興櫃與公開發行公司）：
+
+    | 欄 | element | 2016Q4 | 2017Q4 | 2018Q1 | 2023Q4 |
+    | --- | --- | --- | --- | --- | --- |
+    | 合約負債－流動 | `ifrs-full:CurrentContractLiabilities` | — | — | 一般 890、證券 2、其他 2 | 一般 1,792、證券 5、其他 2 |
+    | 合約負債－非流動 | `ifrs-full:NoncurrentContractLiabilities` | — | — | 一般 44 | 一般 170、證券 2、其他 1 |
+    | 預收款項 | `tifrs-bsci-ci:AdvanceReceipts`（`-bd:`、`-ins:`、`-mim:` 同名） | 一般 679、證券 32、保險 8、其他 1 | 一般 703、證券 30、保險 7、其他 2 | 保險 4 | 保險 3 |
+
+  - **2018Q1 斷層**：IFRS 15 於 2018-01-01 適用。一般、證券、其他格式 2017Q4 以前只有預收款項、2018Q1 起只有合約負債，兩者定義不同（預收款項是收現基礎；合約負債是履約義務基礎，含已到期未收的對價），**分欄存、不接成一條**；怎麼接是用這幾欄的研究輪登記時的設計。保險 2018Q1 起仍報預收款項（4 季掃到的都不報合約負債）。
+  - **`OtherCurrentContractLiabilities`**（其他合約負債，會計項目 2139）**不加**：它是合約負債－流動（2130）的一部分。2018Q1 一般 18 家、2023Q4 一般 15 家與證券 2 家報它，每一家同時報 `CurrentContractLiabilities`；值相同的 13 家、15 家（只有這一個子項），較小的 5 家、2 家（例如 2023Q4 的 1442：流動 634,476 千元、其中其他 3,693 千元），沒有一家大於流動合約負債。相加會重複計算；只報它、沒報流動合約負債的公司 0 家（[#1452 決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 3 項）。
+  - **不取的**：預收股款（`AdvanceReceiptsForShareCapital`、`AdvanceReceiptsForOrdinaryShare`、`AdvanceReceiptsForOrdinaryShare-AdvanceReceipts`、`EquivalentIssueSharesOfAdvanceReceipts…`）；其他預收款（`OtherAdvanceReceipts`，一般業每季 27～45 家）、`UnearnedRevenue`、`DeferredRevenue`、`LongtermDeferredRevenue`，和這 3 科是不同的行。
+  - **銀行 `basi`、金控 `fh` 不適用**：它們的 `UnearnedRevenue`、`DeferredRevenue`、`OtherAdvanceReceipts` 意思不同，3 科都存 NULL、列在 `not_applicable`。保險 `ins`、證券 `bd`、其他 `mim` 照取。
+  - **沒申報留 NULL**：沒有這一行不一定是 0（可能併在其他流動負債），存 NULL，不補零；申報 0 存 0。
+  - 4 季這 3 個 element 都沒有同一 context 兩個不同值的成員，所以新加的名稱不會讓原本讀得到的成員變成 `unreadable`。現金流量表的變動（`IncreaseDecreaseInContractLiabilities`、`IncreaseDecreaseInReceiptsInAdvance`）也在整包裡，沒有收。
+  - 可得日同上面的科目（EPS 的法定期限）。
 - **`quarterly_statements`**（[#1083](https://github.com/YiCheng0608/stock-lab/issues/1083)，實作在 [`worker/quarterly_statements.py`](../backend/worker/quarterly_statements.py)）：
   - **欄位**：唯一鍵 `(instrument_id, period_end, fiscal_period)`。上表 15 科一科一欄：季底的 `total_assets`、`total_liabilities`、`equity_parent`、`equity_total`、`current_assets`、`current_liabilities`、`cash`、`receivables`、`inventories`、`share_capital_common`（普通股）、`share_capital_total`（股本合計），以及 1/1 起累計的 `cfo_ytd`、`capex_ytd`、`gross_profit_ytd`、`operating_income_ytd`。單位千元（XBRL 的元除以 1,000），YTD 照申報值存（資本支出是負數），單季由研究工具相減。營收、EPS 不在這張表，留在 `fundamental_snapshots`。
   - **短期投資、有息負債與淨利的 17 欄**（0050，[#1140](https://github.com/YiCheng0608/stock-lab/issues/1140)；科目、名稱與限制見上面「短期投資、有息負債與淨利」那一點）：
@@ -1169,6 +1186,11 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
       - 各年非空比例（占「適用」列，不含銀行、金控、保險；2013～2026Q3）：所得稅 83.5%～87.8%、應付帳款 97.8%～98.3%、應付票據 54.8%～78.0%、應收票據 66.0%～82.7%。銀行、金控、保險有值的列 0。
       - 應付帳款的 element：一般、其他 2017 年以前是 `AccountsPayable`、2018 起是 `TradeAndOtherCurrentPayablesToTradeSuppliers`（一般業 2017Q4 舊名 1,761 家、2018Q1 新名 1,637 家）；證券 2013～2026 都是 `AccountsPayable`。一般業沒有應付帳款那一行的每年 104～145 列，留空。
       - 對頁面（AC-3，30 家抽樣：active 對 MOPS `t164sb03`、下市對財報 PDF，千元、容差 1）：120 格 109 相符（含兩邊都空），數值不符 0；另 11 格是頁面沒有分開列那一科、DB 有值。其他格式（`mim`）的 `t164sb03` 頁只列彙總科目（「應付款項」），DB 的值是 XBRL 明細（`AccountsPayable`、`NotesReceivable` 等）；要核對得讀財報附註，沒做。
+  - **合約負債與預收款項的 3 欄**（0071，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；名稱、各格式與斷層見上面「合約負債與預收款項」那一點）：
+    - 季底：`contract_liabilities_current`（合約負債－流動，`CurrentContractLiabilities`，不加 `OtherCurrentContractLiabilities`）、`contract_liabilities_noncurrent`（合約負債－非流動，`NoncurrentContractLiabilities`）、`advance_receipts`（預收款項，`AdvanceReceipts`，不含預收股款）。
+    - 銀行 `basi`、金控 `fh` 存 NULL、列在 `not_applicable`；保險 `ins`、證券 `bd`、其他 `mim` 照取。
+    - 0071 之前寫入的列，這 3 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科或是銀行、金控的列是 `updated`（`elements` 或 `not_applicable` 變了）；3 科都沒申報的一般、證券、保險、其他格式的列 `data_json` 不變，是 `unchanged`。
+    - **研究 DB 實測**：待統籌實跑後補。
   - **來源與可得日**：整張表只有 `source=mops_tifrs_zip`。`raw_payload_id` 指向該季整包那列 `raw_payloads`（`mops_tifrs`，和 `xbrl-apply` 共用），`data_as_of` 是季底日。`announcement_date` 照 EPS 的法定期限（產業碼對到格式，遇休市順延；期限還沒到時用抓取日）。
   - **`data_json`**：成員名稱與 sha256、整包 sha256、產業碼、`cr`／`ir`／`er`、格式、整包的 EPS、`target_rule`（`t163sb04_eps`、`snapshot_eps` 或 `bar_window`）、每欄用的 element 與 context id（`elements`）、`not_applicable` 的欄、可得日依據（`announcement_basis`、`statutory_deadline`、`deadline_calendar`；外國發行人 2021 年起的 Q2 另記 `deadline_rule`、`foreign_issuer_basis`，其他列不記）。
   - **缺值**：沒申報的科目與格式本來就沒有的科目都存 NULL，不補零；後者列在 `not_applicable`（上表最後一欄，依產業碼：銀行 `basi`、金控 `fh`、保險 `ins`、證券 `bd`）。附註 taxonomy（命名空間或 inline 前綴含 `notes`）的 fact 不取。每個 element 只讀它那一欄用的 context（資產負債表是季底時點、其餘是 YTD）。另一種 context 的 fact 不解析：2013Q1 有 117 家把現金政策的附註文字標成 YTD 的 `CashAndCashEquivalents`。成員裡沒有季底 context（非曆年制）的公司不寫。金融業在資料層不排除。
@@ -1864,7 +1886,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | --- | --- | --- | --- | --- |
 | 政府採購決標（GPA 案件，半月） | 工程會政府電子採購網資料集 `GET https://web.pcc.gov.tw/tps/tp/OpenData/showList`、`downloadFile?fileName=award_<YYYYMM>01.xml`／`…02.xml`（1～15 日、16～月底）。欄位：機關、案號、標案名稱、招標與決標方式、採購性質、決標日、決標公告日、決標金額、得標與未得標廠商名稱。每日前 5 大另有 `openDataApi/atmTop5`（data.gov.tw [6155](https://data.gov.tw/dataset/6155)），只有當天 | 2015-04-01；**只有適用 WTO 政府採購協定的案件**（[政府電子採購網資訊取得及使用要點](https://www.rootlaw.com.tw/LawArticle.aspx?LawID=A040340001022800-1080923)第三點第一款第 3 目）。2016-03-01～15 128 案、上市櫃得標 9 案／7 家；2023-06-01～15 168 案、12 案／11 家。決標公告日比決標日晚中位數 3～6 天；資料集約晚 40 天上架 | 278 份＋列表，約 17 分鐘、約 40 MB | 只有 GPA 案件；**沒有得標廠商統一編號**，只能比名稱；每半月只有 5～11 家上市櫃；得標之後的價格沒有找到做多的文獻。網站查詢不自動化：[安全保護聲明](https://web.pcc.gov.tw/pis/prac/declarationClient/security)的智慧財產權聲明「非經行政院公共工程委員會或各權利人之同意，使用者不得以任何形式利用政府電子採購網上之內容，使其存在於任何出版物、網站、檢索系統或相類似之場所」。研究 DB `events` 已有公司自己發的「得標」主旨 480 則／122 檔（沒有金額） |
 
-[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452) 實測過、決定暫不收的（[#1452 回報 7582910036](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582910036)第 2～4 節、[提問 7582946500](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582946500)第 1、2 節，[決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 1、5 項）。MOPS 的歷史照 [TWSE 使用條款](#官方來源共同限制)，和已在用的 MOPS 同一類；2026-12-10 `mopsov` 72 個、`doc.twse.com.tw` 6 個請求 0.1～0.8 秒，沒有被擋。同一單評估的**合約負債與預收款項**（季度 XBRL 整包，0 個請求）已選定、待回補（研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 45 項），element 與規則由回補單寫進[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)。
+[#1452](https://github.com/YiCheng0608/stock-lab/issues/1452) 實測過、決定暫不收的（[#1452 回報 7582910036](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582910036)第 2～4 節、[提問 7582946500](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7582946500)第 1、2 節，[決定 7583113940](https://github.com/YiCheng0608/stock-lab/issues/1452#issuecomment-7583113940)第 1、5 項）。MOPS 的歷史照 [TWSE 使用條款](#官方來源共同限制)，和已在用的 MOPS 同一類；2026-12-10 `mopsov` 72 個、`doc.twse.com.tw` 6 個請求 0.1～0.8 秒，沒有被擋。同一單評估的**合約負債與預收款項**（季度 XBRL 整包，0 個請求）已加欄（0071，[#1456](https://github.com/YiCheng0608/stock-lab/issues/1456)；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 45 項），研究 DB 待重讀，element 與規則見[整包的資產負債表與現金流量表](#整包的資產負債表與現金流量表)的「合約負債與預收款項」。
 
 | 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
 | --- | --- | --- | --- | --- |

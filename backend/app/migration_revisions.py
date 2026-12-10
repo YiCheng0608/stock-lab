@@ -97,6 +97,8 @@ REVISIONS = (
     "0069_tpex_warrants",
     # 0070 (#1447): governance_evaluations.
     "0070_governance_evaluations",
+    # 0071 (#1456): quarterly_statements contract liabilities and advance receipts.
+    "0071_quarterly_statement_contract_liabilities",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
