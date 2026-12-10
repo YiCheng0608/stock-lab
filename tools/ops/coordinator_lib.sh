@@ -521,26 +521,39 @@ cbm_busy_poll="${STOCK_CBM_BUSY_POLL:-10}"
 # The engine's text for that refusal (codebase-memory 0.10.8, 2026-11-15 #759/#764 收尾).
 cbm_busy_text="another index operation for this project is active"
 cbm_out="" cbm_error="" cbm_report="" cbm_steps=()
-# The engine's refusal of a CLI run while a daemon another session's MCP started is active
-# (codebase-memory 0.10.8: "…an active pre-coordination or unverified CBM daemon is running"
-# and "…a pre-coordination or unverified CBM generation is active"; #1469). 0.10.8 has no
-# setting that lets the two coexist, so cbm_call names the daemon's session instead.
-cbm_daemon_text="pre-coordination or unverified CBM"
+# The engine's refusals of a CLI run because of a daemon it cannot verify (#1469), as
+# codebase-memory 0.10.8 prints them: "…an active pre-coordination or unverified CBM daemon is
+# running", "…a pre-coordination or unverified CBM generation is active" and "active daemon
+# coordination could not be verified safely; retry after active CBM sessions exit". The CLI
+# normally joins the running daemon; it refuses one whose cohort lock files under the
+# runtime directory (/private/tmp/cbm-daemon-<uid>) macOS's tmp_cleaner deleted at 0:00
+# while it ran (daemon-conflicts.ndjson: active_version "pre-cohort/unknown"), until that
+# daemon exits. cbm_call then names the daemon's session (docs/WORKFLOW.md 程式索引).
+# "CBM could not start because a conflicting CBM process is active" (another build or
+# cache directory) is not one of them: ending one session does not fix a mixed install.
+cbm_daemon_texts=(
+  "pre-coordination or unverified CBM"
+  "active daemon coordination could not be verified safely"
+)
 
 # cbm_daemon_owners: for each `codebase-memory-mcp --cbm-daemon-internal` process, the claude
 # process above it (its MCP server's parent, up to 4 levels), as "<daemon pid><TAB><claude
-# pid><TAB><issue>" lines; issue is the N of t<N>/task in claude's --settings (dispatch.sh's
-# engineer sessions), empty for any other session (the coordinator's). A daemon with no
-# claude above it is left out. Reads `ps -axo pid=,ppid=,command=` (macOS; the tests put a
-# fake ps first on PATH); on Windows Git Bash's ps does not show native processes, so
-# nothing is printed there and the caller keeps the engine's message.
+# pid><TAB><issue>" lines; issue is the N of /t<N>/task (followed by /, " , a space or the
+# end) in claude's command line, which dispatch.sh's --settings puts there for an engineer
+# session; empty for any other session: the coordinator, or a session started without it
+# (Orca's own resume of an engineer). A daemon with no claude above it is left out. Reads
+# `ps -axo pid=,ppid=,command=` (macOS; the tests put a fake ps first on PATH); on Windows
+# Git Bash's ps does not show native processes, so nothing is printed there and the caller
+# keeps the engine's message.
 cbm_daemon_owners() {
   is_windows && return 0
   ps -axo pid=,ppid=,command= 2>/dev/null | awk '
     {
       pid = $1; pp[pid] = $2
       line = $0; sub(/^[ \t]*[0-9]+[ \t]+[0-9]+[ \t]+/, "", line); cmd[pid] = line
-      if (line ~ /codebase-memory-mcp[^ ]*[ \t]+--cbm-daemon-internal/) daemons[++n] = pid
+      # The program itself, its first argument the flag: not a shell or a grep whose
+      # command line merely contains the words (a live run once listed such a one).
+      if (line ~ /^([^ \t]*\/)?codebase-memory-mcp[ \t]+--cbm-daemon-internal([ \t]|$)/) daemons[++n] = pid
     }
     function is_claude(c,   w, k, i, base) {
       k = split(c, w, /[ \t]+/)
@@ -550,14 +563,17 @@ cbm_daemon_owners() {
       }
       return 0
     }
+    function task_issue(c,   s) {
+      if (!match(c, /\/t[0-9]+\/task([\/" ]|$)/)) return ""
+      s = substr(c, RSTART + 2); sub(/\/task.*/, "", s)
+      return s
+    }
     END {
       for (i = 1; i <= n; i++) {
         p = pp[daemons[i]]
         for (up = 0; up < 4 && (p in cmd); up++) {
           if (is_claude(cmd[p])) {
-            issue = ""
-            if (match(cmd[p], /\/t[0-9]+\/task/)) issue = substr(cmd[p], RSTART + 2, RLENGTH - 7)
-            printf "%s\t%s\t%s\n", daemons[i], p, issue
+            printf "%s\t%s\t%s\n", daemons[i], p, task_issue(cmd[p])
             break
           }
           p = pp[p]
@@ -567,30 +583,34 @@ cbm_daemon_owners() {
 }
 
 # cbm_daemon_advice: what to do about each daemon cbm_daemon_owners finds, one sentence each,
-# joined; empty when none is found (the caller keeps the engine's message). An engineer
-# session whose task/<N>-* PR is merged: close_task.sh <N> (closing its terminal ends the
-# daemon, #1440 7595786624). The coordinator, or an engineer still at work (or whose PR
-# could not be found): the user kills the daemon. Never kills anything itself.
+# joined by "；"; empty when none is found (the caller keeps the engine's message). An
+# engineer session whose task/<N>-* PR is merged: close_task.sh <N> (closing its terminal
+# ends the daemon, #1440 7595786624). Any other session, an engineer still at work, or one
+# whose PR state could not be read: the user kills the daemon. Never kills anything itself.
 cbm_daemon_advice() {
-  local daemon claude issue branch merged pr out=""
+  local daemon claude issue branch merged pr state out="" kill rerun
+  rerun="再重跑被擋的腳本（close_task.sh 加 --pr <n>）"
   while IFS=$'\t' read -r daemon claude issue; do
     [ -n "$daemon" ] || continue
     [ -n "$out" ] && out+="；"
+    kill="請使用者在統籌 session 打 \`! kill $daemon\`，$rerun"
     if [ -z "$issue" ]; then
-      out+="daemon PID $daemon 的上層是統籌（或其他不是派工開的 session，claude PID $claude）：請使用者在統籌 session 打 \`! kill $daemon\`，再重跑這一步"
+      out+="daemon PID $daemon 的上層不是派工開的工程師 session（統籌，或命令列沒有 t<issue>/task 的 session，claude PID $claude）：$kill"
       continue
     fi
-    pr=""
+    pr="" state=""
     branch="$(git -C "$repo_root" for-each-ref --format='%(refname:short)' "refs/heads/task/$issue-*" 2>/dev/null | tr -d '\r' | head -n 1)"
-    if [ -n "$branch" ]; then
-      merged="$(gh pr list --repo "$GH_REPO" --head "$branch" --state merged --limit 1 --json number 2>/dev/null)" \
-        && pr="$(printf '%s' "$merged" | cj get 0.number 2>/dev/null)" || pr=""
-    fi
-    if [ -n "$pr" ]; then
-      out+="daemon PID $daemon 的上層是 #$issue 工程師 session（claude PID $claude，PR #$pr 已合併）：master CI 綠後先跑 \`close_task.sh $issue\`（關掉它的 terminal 後 daemon 會跟著結束），再重跑這一步"
+    if [ -z "$branch" ]; then
+      state="沒有 task/$issue-* branch"
+    elif ! merged="$(gh pr list --repo "$GH_REPO" --head "$branch" --state merged --limit 1 --json number 2>/dev/null)"; then
+      state="$branch，查不到 PR 狀態（gh 失敗）"
+    elif pr="$(printf '%s' "$merged" | cj get 0.number 2>/dev/null)" && [ -n "$pr" ]; then
+      out+="daemon PID $daemon 的上層是 #$issue 工程師 session（claude PID $claude，PR #$pr 已合併）：master CI 綠後先跑 \`close_task.sh $issue\`（關掉它的 terminal 後 daemon 會跟著結束），$rerun"
+      continue
     else
-      out+="daemon PID $daemon 的上層是 #$issue 工程師 session（claude PID $claude，還在做：${branch:-沒有 task/$issue-* branch}${branch:+ 沒有已合併的 PR}）：請使用者在統籌 session 打 \`! kill $daemon\`，再重跑這一步"
+      state="還在做：$branch 沒有已合併的 PR"
     fi
+    out+="daemon PID $daemon 的上層是 #$issue 工程師 session（claude PID $claude，$state）：$kill"
   done < <(cbm_daemon_owners)
   printf '%s' "$out"
 }
@@ -600,7 +620,7 @@ cbm_daemon_advice() {
 # reason in cbm_error: no CLI, a time-out, an exit code other than 0, output with no JSON, or
 # an answer with isError. Nothing is ever taken as "not stale".
 cbm_call() {
-  local tool="$1" raw rc=0 advice
+  local tool="$1" raw rc=0 advice text
   cbm_out="" cbm_error=""
   # An empty name (the checkout's path not read) would index a second, unnamed project
   # instead of failing: index_status's "not found" passes cbm_root_check (#937 review).
@@ -619,12 +639,12 @@ cbm_call() {
     126 | 127) cbm_error="codebase-memory CLI 無法執行（結束碼 $rc）：$cbm_cli"; return 1 ;;
     *)
       cbm_error="codebase-memory CLI $tool 結束碼 $rc：$(printf '%s\n' "$raw" | grep -v '^level=' | tail -n 2 | tr '\r\n' '  ')"
-      case "$raw" in
-        *"$cbm_daemon_text"*)
-          advice="$(cbm_daemon_advice)"
-          [ -z "$advice" ] || cbm_error+=" → $advice"
-          ;;
-      esac
+      for text in "${cbm_daemon_texts[@]}"; do
+        case "$raw" in *"$text"*) ;; *) continue ;; esac
+        advice="$(cbm_daemon_advice)"
+        [ -z "$advice" ] || cbm_error+=" → $advice"
+        break
+      done
       return 1
       ;;
   esac
