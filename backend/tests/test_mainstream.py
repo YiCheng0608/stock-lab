@@ -749,7 +749,7 @@ def test_the_upgrade_adds_the_two_tables(tmp_path, monkeypatch, entry):
                 "WHERE version = '0033_mainstream_lists'"
             ).fetchall()
         )
-    # 0070 (#1442) drops the trading_date indexes: the unique ones cover them.
+    # 0071 (#1442) drops the trading_date indexes: the unique ones cover them.
     assert "ix_mainstream_runs_trading_date" not in runs_index
     assert "ix_mainstream_items_trading_date" not in items_index
     assert ["trading_date", "version"] in runs_index.values()

@@ -312,7 +312,7 @@ def test_legacy_rows_keep_their_identity_and_get_a_formula(
     assert query(path, "PRAGMA foreign_key_check") == []
     assert query(path, "PRAGMA integrity_check") == [("ok",)]
     assert schema_shape(path)[1] == [("name", "version", "formula_version")]
-    # The rebuild makes it again; 0070 (#1442) then drops it, the unique
+    # The rebuild makes it again; 0071 (#1442) then drops it, the unique
     # (name, version, formula_version) above covers it.
     assert not query(
         path, "SELECT name FROM sqlite_schema WHERE name = 'ix_strategy_versions_name'"

@@ -97,7 +97,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 ## 各來源最早可得
 
-2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。減資條件 1 列是 2026-12-06 的實測（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，`TWTAVUDetail` 11 個請求，同 host 間隔 3.6 秒）。借券費率 2 列與董監持股不足 2 列是 2026-12-06 的實測（[#1326 回報](https://github.com/YiCheng0608/stock-lab/issues/1326#issuecomment-7460007447)，全部 88 個請求，其中 `t13sa710`／`TWTBCU` 11 個、`siis` 8 個，同 host 間隔 3.6 秒）。面額變更停止買賣 2 列是 2026-12-07 的實測（[#1346 回報](https://github.com/YiCheng0608/stock-lab/issues/1346#issuecomment-7477458428)，全部 40 個請求，同 host 間隔 3.6 秒）。期交所期貨、選擇權每日行情與大額交易人 5 列是 2026-12-06 的實測（[#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，`www.taifex.com.tw` 53 個請求，同 host 間隔 3.5 秒）。融資成數 2 列與證商／證金借券餘額 1 列是 2026-12-08 的實測（[#1369 回報](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)，全部 56 個請求，其中 `BFIB9U` 14 個（含 1 個 504）、`TWT72U` 20 個，同 host 間隔 3.6 秒；上櫃讀研究 DB 已存的備註，0 個請求）。鉅額、權證、零股、盤後定價、興櫃 7 列是 2026-12-10 的實測（[#1428 回報](https://github.com/YiCheng0608/stock-lab/issues/1428#issuecomment-7572003319)，全部 141 個請求，其中 `www.twse.com.tw` 94 個、FinMind 13 個，同 host 間隔 3.6 秒；上櫃權證讀研究 DB 已存的 raw，0 個請求）。公司治理評鑑、董監酬金、員工酬勞、員工福利、ESG、XBRL 薪酬 6 列是 2026-12-10 的實測（[#1430 回報](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572752599)，全部 80 個請求，其中 `mopsov.twse.com.tw` 49 個、`cgc.twse.com.tw` 19 個，同 host 間隔 3.6 秒；XBRL 讀研究 volume 已存的整包，0 個請求）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
+2026-11-14 以少量請求實測各端點最早回得出資料的日子（[#692 AC-1](https://github.com/YiCheng0608/stock-lab/issues/692#issuecomment-6873790108)，59 個請求、同 host 間隔 3.5 秒）；淨值比與發行股數 4 列是 2026-11-27 的實測（[#1074 回報](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205579479)，45 個請求，同樣的間隔）；借券賣出與當沖 4 列是 2026-11-27 的實測（[#1085 回報](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208492301)，62 個請求，同樣的間隔）；季報上傳時間 1 列是 2026-11-27 的實測（[#1096 回報](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7211851841)與[提問](https://github.com/YiCheng0608/stock-lab/issues/1096#issuecomment-7212826604)，`doc.twse.com.tw` 356 個請求，間隔 3.5～6 秒）；注意與處置 4 列也是 2026-11-27 的實測（[#1086 回報](https://github.com/YiCheng0608/stock-lab/issues/1086#issuecomment-7208497574)，39 個請求，同 host 間隔 3.5 秒）；外資持股 2 列是 2026-11-28 的實測（[#1117 回報](https://github.com/YiCheng0608/stock-lab/issues/1117#issuecomment-7230080923)，上市讀已存的 raw、0 個請求，上櫃 `insti/qfii` 18 個請求，同 host 間隔 3.5 秒）；內部人持股、設質與轉讓申報 3 列是 2026-11-28 的實測（[#1129 回報](https://github.com/YiCheng0608/stock-lab/issues/1129#issuecomment-7233000370)，官方請求 95 個，同 host 間隔 3.5 秒）；富櫃50 成分股 1 列是 2026-11-28 的實測（[#1130 回報](https://github.com/YiCheng0608/stock-lab/issues/1130#issuecomment-7233164427)，請求 103 個，其中 `indexInfo/r50` 8 個，同 host 間隔 3.5 秒）；臺灣50、中型100 成分股調整 1 列是同一次實測（TIP 兩個 host 78 個請求，同 host 間隔 3.5 秒）。投信基金持股 2 列是 2026-12-06 的實測（[#1308 回報](https://github.com/YiCheng0608/stock-lab/issues/1308#issuecomment-7445893982)，`www.sitca.org.tw` 53 個請求，同 host 間隔 3.5 秒）。減資條件 1 列是 2026-12-06 的實測（[#1319 回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)，`TWTAVUDetail` 11 個請求，同 host 間隔 3.6 秒）。借券費率 2 列與董監持股不足 2 列是 2026-12-06 的實測（[#1326 回報](https://github.com/YiCheng0608/stock-lab/issues/1326#issuecomment-7460007447)，全部 88 個請求，其中 `t13sa710`／`TWTBCU` 11 個、`siis` 8 個，同 host 間隔 3.6 秒）。面額變更停止買賣 2 列是 2026-12-07 的實測（[#1346 回報](https://github.com/YiCheng0608/stock-lab/issues/1346#issuecomment-7477458428)，全部 40 個請求，同 host 間隔 3.6 秒）。期交所期貨、選擇權每日行情與大額交易人 5 列是 2026-12-06 的實測（[#1315 回報](https://github.com/YiCheng0608/stock-lab/issues/1315#issuecomment-7452046481)，`www.taifex.com.tw` 53 個請求，同 host 間隔 3.5 秒）。融資成數 2 列與證商／證金借券餘額 1 列是 2026-12-08 的實測（[#1369 回報](https://github.com/YiCheng0608/stock-lab/issues/1369#issuecomment-7505675776)，全部 56 個請求，其中 `BFIB9U` 14 個（含 1 個 504）、`TWT72U` 20 個，同 host 間隔 3.6 秒；上櫃讀研究 DB 已存的備註，0 個請求）。鉅額、權證、零股、盤後定價、興櫃 7 列是 2026-12-10 的實測（[#1428 回報](https://github.com/YiCheng0608/stock-lab/issues/1428#issuecomment-7572003319)，全部 141 個請求，其中 `www.twse.com.tw` 94 個、FinMind 13 個，同 host 間隔 3.6 秒；上櫃權證讀研究 DB 已存的 raw，0 個請求）。公司治理評鑑、董監酬金、員工酬勞、員工福利、ESG、XBRL 薪酬 6 列是 2026-12-10 的實測（[#1430 回報](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572752599)，全部 80 個請求，其中 `mopsov.twse.com.tw` 49 個、`cgc.twse.com.tw` 19 個，同 host 間隔 3.6 秒；XBRL 讀研究 volume 已存的整包，0 個請求）。產業關聯表、專利公報 2 列是 2026-12-10 的實測（[#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)，全部 59 個請求，其中 `ftp.tipo.gov.tw` 19 個（含 3 個連線失敗或只讀憑證）、`www.stat.gov.tw` 與 `ws.dgbas.gov.tw` 10 個，同 host 間隔 3.6 秒）。正式 DB 的個股歷史從 2024-09-30 起；更早的歷史只補進獨立的[研究 DB](ops/RESEARCH_DB.md)（#692 決定）。
 
 | 資料 | 端點 | 最早可得 | 更早時的回應 | 回補路徑怎麼處理更早的日子 |
 | --- | --- | --- | --- | --- |
@@ -167,7 +167,9 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 臺指選擇權、P/C 比 | `optDataDown` 年度檔（P/C 比另有 `dlPcRatioDown`，一次一個月） | 2001-12-24（臺指選擇權上市日） | 年度下拉 2001～2025 | 同上；P/C 比從每日行情的 TXO 列自己加總，不另抓 `dlPcRatioDown` |
 | 個股選擇權 | `optDataDown` 年度檔 | 2003-01-20 | — | 同上；2003-01～2004-06 是舊代號（`AAO`…），只有同前兩碼的名稱在大額交易人檔（2004-07 起）出現、契約也交易到那時才對得到，其餘留空並列出 |
 | 大額交易人未沖銷部位（期貨、選擇權） | `dlLargeTraderFutDown`／`dlLargeTraderOptDown`（一次最多 3 個月） | 2004-07-01；逐檔股票期貨 2010-01-25 起 | 「查無資料」（期貨 1999-01、2004-01～06；選擇權 2002-01、2003-01～03、2004-04～06） | #1333 存 raw、讀商品名稱（契約對標的）；部位由 #1336 從已存的 raw 讀進研究 DB `large_trader_positions`（`taifex-daily large-traders`，0 個請求，[RESEARCH_DB](ops/RESEARCH_DB.md#期交所大額交易人未沖銷部位1336)），實跑待部署；正式 DB 不收 |
-| 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已評估、等使用者同意新來源**（#1 [7572802642](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7572802642)）；回補單待開，只回補研究 DB（[公司治理評鑑](#公司治理評鑑)） |
+| 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已選定**（#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)）；只回補研究 DB（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，[公司治理評鑑](#公司治理評鑑)） |
+| 產業關聯表（年表 63 部門；基本表 163 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表、基本表的編製報告附錄，檔案在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編） | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[產業關聯表](#產業關聯表)） |
+| 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml` | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)）；回補單待開，只回補研究 DB（[專利公報](#專利公報)） |
 | 董監酬金（年，第二階段實際數，含下市股） | MOPS `ajax_t119sb04` 轉到的靜態檔 `/nas/t119/...htm` | 2008 年度（民國 97，兩市） | 96、95、94 年度回「目前沒有開放查詢的資料」 | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 員工酬勞及董監酬勞分派（年） | MOPS `ajax_t119sb07` | 2015 年度（民國 104；103 年度只有 3 家） | 99 年度「查無資料」 | 不收（同上）；倖存者名單 |
 | 財報附註的員工福利、薪資與員工人數（年） | MOPS `ajax_t100sb14` | 2018 年度（民國 107） | 104～106 年度「查無資料！」 | 不收（同上）；2020 年度以前是倖存者名單 |
@@ -1733,30 +1735,68 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 公司治理評鑑
 
-證交所、櫃買中心每年合辦（證基會執行）的公司治理評鑑結果，[#1430](https://github.com/YiCheng0608/stock-lab/issues/1430) 評估後**已評估、等使用者同意新來源**（#1 [7572802642](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7572802642)；研究候選清單 #1314 第 40 項）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7572806451](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572806451)第 1、3 項）。使用者回覆前不再對 `cgc.twse.com.tw` 送請求。實測見 [#1430 回報](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572752599)第 1 節。
+證交所、櫃買中心每年合辦（證基會執行）的公司治理評鑑結果，[#1430](https://github.com/YiCheng0608/stock-lab/issues/1430) 評估後**已選定**（使用者同意新來源：#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)；研究候選清單 #1314 第 40 項）。只回補進研究 DB 的 `governance_evaluations`（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，命令與實跑見 [RESEARCH_DB](ops/RESEARCH_DB.md#公司治理評鑑1447)）；migration 兩邊同 schema、正式 DB 只建空表，正式 daily 與 scheduler 不抓（[決定 7572806451](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572806451)第 1、3 項）。實測見 [#1430 回報](https://github.com/YiCheng0608/stock-lab/issues/1430#issuecomment-7572752599)第 1 節與 #1447 的開發抽樣。
 
+- **使用條件**（#1 7573363626，比照期交所）：只寫本機研究 DB；不散布、畫面不顯示；原 PDF 與頁面不進 repo，測試用自編文字；正式 DB 只建空表、不進排程；Issue、PR 只寫屆別、代號與計數，不貼公司名單。請求：全歷史 17～24 個、同 host 間隔 3.5 秒；之後每年 1～2 個。
 - **來源**：`cgc.twse.com.tw`（臺灣證券交易所公司治理中心）是**新 host**，機構是現有的 TWSE。沒有 robots.txt（回首頁 HTML）。評鑑結果沒有登錄在 data.gov.tw 或 OpenAPI；TPEx OpenAPI 的 `tpcgi_constituents`、`tpcgi_reward_index` 只是櫃買公司治理指數的當日成分股與收盤指數。
 - **端點**：
-  - 歷屆頁：`POST https://cgc.twse.com.tw/evaluationCorp/listCh`，`tab=form1&year=<西元受評年>&_action_listCh=搜尋`，`year` 可選 2014～2023（第 1～10 屆）；不帶參數的 GET 列第 11、12 屆，GET 的查詢參數會被忽略。
-  - 頁面列出該屆的檔案，其中一份是「評鑑結果暨評鑑程序說明」PDF：`GET https://cgc.twse.com.tw/static/<YYYYMMDD>/<id>_<檔名>.pdf`（檔名含中文，要 URL 編碼）。一屆一份，0.3～1 MB。
-- **欄位**（PDF 的文字層，pypdf 讀得出）：上市、上櫃分組，各級距的代號＋簡稱，以代號排序、級距內不分名次；級距標題寫家數（例「評鑑結果列為前 5%，計 48 家上市公司」）；「不列入受評公司」名單；第 5 屆起另有依產業與市值分組、跨上市櫃的級距（金融保險、市值 100 億元以上電子、市值 100 億元以上非金融電子、50～100 億元、未達 50 億元）。**沒有分數**。pypdf 換行會切字，讀出的家數比標題少 0～6 家，要逐級距對標題的家數。
-- **各屆的公布範圍**：
+  - 歷屆頁：`POST https://cgc.twse.com.tw/evaluationCorp/listCh`，`tab=form1&year=<西元受評年>&_action_listCh=搜尋`，`year` 可選 2014～2023（第 1～10 屆），回該屆與最新兩屆的檔案；不帶參數（POST 或 GET）只列最新兩屆（目前第 11、12 屆），GET 的查詢參數會被忽略。每屆是一個 `<h1>第 N 屆(YYY年)公司治理評鑑</h1>` 加一張表。
+  - 表裡「評鑑結果暨評鑑程序說明」那列連到結果 PDF：`GET https://cgc.twse.com.tw/static/<YYYYMMDD>/<id>_<檔名>.pdf`（檔名含中文，要 URL 編碼）。一屆一份，0.3～1.8 MB。
+- **欄位**（PDF 的文字層，pypdf `extract_text()` 的一般模式）：從「陸、評鑑結果公布名單」起，上市、上櫃各級距的代號＋簡稱，以代號排序、級距內不分名次；「不列入受評」名單（新掛牌資料不足，以及期間內變更交易方法、停止買賣、終止上市櫃等）；第 5 屆起「柒、…依產業別」另有跨上市櫃的產業與市值分組（金融保險、市值 100 億元以上電子、市值 100 億元以上非金融電子，第 7 屆起加 50～100 億元，第 10 屆起加未達 50 億元），各組自己的級距（前 10%、11～20%、21～40%、41～60%、61～100%；50～100 億元多 6～10%，未達 50 億元是前 1%、2～10%…）。**沒有分數**。
+  - 版面兩種：第 1、2 屆級距寫中文（「前百分之六至前百分之二十」），一個標題下分上市、上櫃兩段，家數寫在「以下名單計上市公司 N 家、上櫃公司 M 家」；第 3 屆起一個市場一個級距一個標題，家數在標題裡（「評鑑結果列為 6%至 20%，計 142 家上市公司」，分組寫 `11%~20%` 或 `61~100%`）。
+  - 換行只切名稱（`-KY`、`-創` 落到下一行開頭），代號不切；接到前一家名稱後，各屆、各市場、各級距讀出的家數都等於標題（#1447 開發抽樣，12 屆 0 項不符）。#1430 讀少 0～6 家是逐行比對時漏了被切的列。
+- **各屆的公布範圍與讀出的家數**（#1447 開發抽樣 2026-12-10，12 份 PDF；之後下市的家數見 RESEARCH_DB 實跑）：
 
-  | 屆（受評年） | 公布 | 公布範圍 | 讀出的家數（之後下市） |
-  | --- | --- | --- | --- |
-  | 第 1 屆（2014） | PDF 封面 104-04-30 | 前 5%、6～20% | 266（21）；受評 798＋595 家 |
-  | 第 2 屆（2015） | 封面 105-04-08；檔案路徑日 2016-04-26 | 前 5% 到 36～50% | 688（48）；受評 824＋623 家 |
-  | 第 3 屆（2016） | 封面 106-04-14 | 七個級距（前 5%、6～20%、21～35%、36～50%、51～65%、66～80%、81～100%） | 上市 840＋上櫃 651（94） |
-  | 第 5 屆（2018） | 檔案路徑日 2019-05-03 | 七級距＋產業市值分組 | 上市 865＋上櫃 684（69） |
-  | 第 10 屆（2023） | 檔案路徑日 2024-04-30 | 同上 | 上市 946＋上櫃 751（19）；標題 952＋754 |
-  | 第 11、12 屆 | 檔案路徑日 2025-05-07、2026-04-30 | 同上 | 沒有讀 |
+  | 屆（受評年） | PDF 封面 | 路徑日 | 公布範圍 | 受評（上市＋上櫃） | 不列入受評 | 分組列 |
+  | --- | --- | --- | --- | --- | --- | ---: |
+  | 第 1 屆（2014） | 2015-04-30 | 2015-04-30 | 前 5%、6～20% | 160＋119 | 57＋89 | — |
+  | 第 2 屆（2015） | 2016-04-08 | 2016-04-26 | 前 5% 到 36～50% | 412＋312 | 55＋91 | — |
+  | 第 3 屆（2016） | 2017-04-14 | 2017-04-14 | 七個級距（前 5%、6～20%、21～35%、36～50%、51～65%、66～80%、81～100%） | 843＋653 | 56＋91 | — |
+  | 第 4 屆（2017） | 2018-04-30 | 2018-05-02 | 同上 | 864＋675 | 49＋77 | — |
+  | 第 5 屆（2018） | 2019-04-30 | 2019-05-03 | 七級距＋3 組 | 868＋686 | 72＋87 | 364 |
+  | 第 6 屆（2019） | 2020-04-30 | 2020-04-30 | 同上 | 901＋699 | 46＋83 | 416 |
+  | 第 7 屆（2020） | 2021-04-29 | 2021-05-04 | 七級距＋4 組 | 905＋712 | 52＋79 | 739 |
+  | 第 8 屆（2021） | 2022-04-28 | 2022-04-28 | 同上 | 913＋726 | 56＋64 | 814 |
+  | 第 9 屆（2022） | 2023-04-27 | 2023-04-27 | 同上 | 928＋734 | 54＋78 | 766 |
+  | 第 10 屆（2023） | 2024-04-30 | 2024-04-30 | 七級距＋5 組 | 952＋754 | 48＋67 | 1,706 |
+  | 第 11 屆（2024） | 2025-05-07 | 2025-05-07 | 同上 | 976＋773 | 57＋72 | 1,749 |
+  | 第 12 屆（2025） | 2026-04-30 | 2026-04-30 | 同上 | 1,009＋801 | 56＋79 | 1,810 |
 
-  第 4、6～9 屆沒有抓。2026 年起改名「ESG 評鑑」（第 1 屆受評年 2026，結果 2027 年公布）。
+  第 1、2 屆公布範圍以下的公司**沒有列**，表上以 `published_to_pct`（20、50）標出，不補成最後一級。2026 年起改名「ESG 評鑑」（第 1 屆受評年 2026，結果 2027 年公布），版面可能不同。
 - **不是倖存者名單**：每屆是當年的名單，之後下市的公司都在（例 2311、2325、2888）。
-- **可得時點**：每年 4 月中到 5 月初公布，查不到當天幾點；PDF 封面日期與 `/static/<日期>/` 路徑日期可能不同（第 2 屆差 18 天）。可得日取兩者較晚的那天之後的第一個交易日（決定第 4 項）。研究 DB `events` 主旨含「治理評鑑」只有 2 則，不能當公布日。
-- **授權**：公司治理中心[網站使用條款](https://cgc.twse.com.tw/front/terms1)第七條：網站上所有內容「任何人不得逕自使用、修改、重製、公開播送、改作、散布…若您欲引用或轉載…必須依法先取得…事前書面同意」。沒有直接寫禁止自動化存取，但比 [TWSE 使用條款](#官方來源共同限制)嚴格，所以要使用者決定；統籌建議的條件比照期交所：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo、正式 DB 只建空表、Issue 與 PR 只寫屆別與計數。
-- **限流**：未公開；#1430 的 19 個請求 0.1～1.0 秒，沒有被擋。
-- **成本**：12 屆 × 頁面＋PDF 約 24 個請求（已知路徑的屆別只抓 PDF，最少 17 個），約 2 分鐘；raw 約 10 MB；第 3 屆起每屆約 1,700 列＋不列入約 150 列，加產業市值分組約 6,000 列，共約 2.5 萬列。存法：一屆、一家、一個分組一列（級距上下界、`rated`／`excluded`、封面與路徑日期、可得日）；第 1、2 屆沒公布的級距**沒有列**，標該屆的公布範圍，不補成最後一級。
+- **可得時點**：每年 4 月底到 5 月初公布，查不到當天幾點；PDF 封面日期與 `/static/<日期>/` 路徑日期可能不同（第 2 屆差 18 天、第 7 屆差 5 天）。可得日取兩者較晚的那天**之後**的第一個交易日（研究 DB 的上市日 K，決定第 4 項）。研究 DB `events` 主旨含「治理評鑑」只有 2 則，不能當公布日。
+- **授權**：公司治理中心[網站使用條款](https://cgc.twse.com.tw/front/terms1)第七條：網站上所有內容「任何人不得逕自使用、修改、重製、公開播送、改作、散布…若您欲引用或轉載…必須依法先取得…事前書面同意」。沒有直接寫禁止自動化存取，但比 [TWSE 使用條款](#官方來源共同限制)嚴格；使用者同意的條件見上面「使用條件」。
+- **限流**：未公開；#1430 的 19 個請求與 #1447 抽樣的 23 個請求（間隔 ≥ 4 秒）都是 200，沒有被擋。
+- **成本**：首次 23 個請求（最新頁 1、年份頁 10、PDF 12），約 2 分鐘；raw 約 17 MB（PDF 以 base64 包在 JSON 裡）；約 2.7 萬列。之後每次 1 個請求（最新頁），有新一屆時多 1 個 PDF。
+
+### 產業關聯表
+
+行政院主計總處的產業關聯表（投入產出表），[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)；研究候選清單 #1314 第 42 項，之後的假設 CS2：上下游產業的報酬領先本產業，Menzly & Ozbas 2010）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）。使用者回覆前不再對 `www.stat.gov.tw`、`ws.dgbas.gov.tw` 送請求。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 3 節 (b)。
+
+- **來源**：主計總處是**新機構**。
+  - 年表：[統計表—年表](https://www.stat.gov.tw/News_Content.aspx?n=2781&s=232821)。95～104 年是「購買者交易表」（xls／ods）；106～113 年是「供給表」與「購買者價格使用表」（xlsx／ods，例 `https://ws.dgbas.gov.tw/001/Upload/463/relfile/11077/232821/f113ib.xlsx`，42 KB）。105 年是基本表年，不在年表裡。延長表 98 年起停編。
+  - 基本表：[編製報告列表](https://www.stat.gov.tw/News.aspx?n=3104&sms=11078) 列 85、88、90、93、95、100、105、110 年；110 年報告的附錄有 63 部門供給使用表與產業關聯表，部門分類 PDF 封面「中華民國 114 年 1 月」。
+- **部門**：年表 63 部門（代碼 `AA`～`SC`），電子只有「電子零組件製造業」「電腦、電子產品及光學製品製造業」兩個；110 年基本表 163 個部門、484 個子部門，分得開印刷電路板、液晶面板、面板元件等。
+- **對研究 DB 的產業分類**（[INDUSTRY_CLASSIFICATION](INDUSTRY_CLASSIFICATION.md)，約 30 個產業碼）是多對多，要人工對照表（產業碼 → 部門與權重），放研究設定、統籌 review。年表裡 8 個電子產業碼（24～31）只落在 2 個部門，訊號可能和[策略證據](spec/evidence.md)第三輪 M1 的本產業強弱分不太開，登記時要寫明。
+- **可得時點**（決定第 6 項）：基本表取報告封面月份的次月第一個交易日；年表由回補單找發布日，找不到用「年度 + 2 年的 12-31」之後第一個交易日，並標記用的是保守規則。113 年（2024）年表 2026-12-10 已上架，上架日沒查到。
+- **授權**：主計總處網站頁尾的「政府網站資料開放宣告」，#1450 **沒有讀**，回補單先讀再寫進這裡。統籌建議使用者同意的條件比照期交所與[公司治理評鑑](#公司治理評鑑)：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo、正式 DB 只建空表、Issue 與 PR 只寫期別與計數。
+- **成本**：年表約 30 份＋基本表 3 版約 6 份，約 36 個請求、3 分鐘，< 10 MB。存法：新表 `io_flows`（版本、年度、表別、投入部門、產出部門、金額、可得日）。
+
+### 專利公報
+
+經濟部智慧財產局（TIPO）的專利公告公報開放資料，[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 評估後**已評估、等使用者同意新來源**（#1 [7580574337](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7580574337)；研究候選清單 #1314 第 43 項，之後的假設 PT1：創新效率，Hirshleifer, Hsu & Li 2013）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 1、5 項）；另要等研究 DB 瘦身 #1442 換檔完成、量過主機可用空間再派。使用者回覆前不再對 `ftp.tipo.gov.tw`、`cloud.tipo.gov.tw` 送請求。實測見 [#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 1 節。
+
+- **來源**：智慧局是**新機構**。
+  - 最新一期：`GET https://cloud.tipo.gov.tw/S220/opdata/api/gazettes/P01`（data.gov.tw [15972](https://data.gov.tw/dataset/15972)），沒有卷期參數。
+  - 歷史：`ftps://ftp.tipo.gov.tw/`（隱式 TLS、port 990，匿名、不用帳密；[下載軟體操作說明](https://cloud.tipo.gov.tw/S220/opdata/api/information/file/ftp-download-instruction)第 14 頁）。2013～2017（卷 40～44）在 `/ftp/PatentIsuRegSpecXMLB_<卷期>/`，2018 起在 `/PatentIsuRegSpecXMLB/<民國年>/PatentIsuRegSpecXMLB_<卷期>/`；每期有 `patent.xml`、`index.xml`、`index_all.xml`、`patent.dtd`。2012 以前只有回溯資料 `/gtxt/<卷期>/`，一案一個文字檔（2010 第 37 卷第 1 期 1,267 檔），回補不用。
+  - API（`cloud.tipo.gov.tw/S220/opdata/detail/API02` 等）要申請驗證碼，不用。`PatentRightsI/D/M`（專利權狀態）是一案一檔、內容是現在的狀態（檔案到 2026 年還在重寫），不是當時的；`PatentApplI` 沒有申請人名稱。
+- **欄位**（`patent.xml`，DTD `A103.1.0`）：卷、期、種類（`B` 發明、`U` 新型、`S` 設計）、證書號、公告日、申請號與申請日、IPC 主分類與副分類、申請人中英文名稱與國別、發明人、代理人、摘要、申請專利範圍。**沒有統一編號**。引證欄有沒有沒核對（PT2 要用）。回補單先抽一期核對 `index.xml` 有沒有申請人中英文名與國別、公告日、申請日、IPC、證書號；夠用就只抓 `index.xml`（決定第 4 項）。
+- **對到上市櫃公司**：只能用名稱。子公司名義（立錡對聯發科、中光電智能機器人對中光電）、改名（神基科技）、下市公司（研究 DB 只有簡稱）都要人工名稱對照表；子公司另欄標、不併入母公司。2016-06-01 期 2,552 件、台灣申請人 1,548 件、對到今天的上市櫃全名 445 件／134 家；2026-12-01 期 2,017 件、423 件／140 家。
+- **不是倖存者名單**：公報是當期的全部核准案；下市公司以簡稱前綴試配 2016-06-01 期有 18 檔（含誤配），回補單要補當時的全名。
+- **可得時點**：每月 1、11、21 日公告（一年 36 期）；檔案時間是公告日次日（2016-06-01 期 2016-06-02），查不到幾點；`patent.xml` 會重產（2023-06-01 期是 2026-06-09）。可得日取公告日之後第 2 個交易日（決定第 6 項）。
+- **授權**：政府資料開放授權條款第1版、免費（data.gov.tw 15972），FTP 沒有另外的條款；使用者同意的條件建議同[產業關聯表](#產業關聯表)。智慧局另有付費的原始資料訂購，不用。
+- **TLS**（決定第 3 項）：FTPS 的憑證鏈到「TWCA CYBER Root CA G3」，不在 OpenSSL 與 macOS 系統的信任清單。另帶這張根憑證、只給 `ftp.tipo.gov.tw` 用，其他 host 照系統信任清單，不關掉驗證。取得網址 `https://sslserver.twca.com.tw/cacert/cyber_rootg3_2026.crt`，SHA-256 `6E:63:06:8C:8A:6B:42:2E:FF:A1:59:E9:83:A1:A6:82:44:38:48:EF:83:86:FE:E4:50:4A:AC:56:08:99:82:41`。回補單把網址與 SHA-256 寫在憑證檔頭、測試核對 SHA-256、測試其他 host 不帶它，並寫明有效期限、到期前換。
+- **限流與成本**：未公開；FTPS 實測約 240 KB/s，一期 23～33 MB、約 2 分鐘。2013 起約 500 期，約 17 小時、raw 約 14 GB，gzip 存研究 volume（估 1.5～2 GB）；每批開始前量主機可用空間，低於 5 GiB 就停下回報、不刪別的東西（決定第 4 項）。存法：新表 `patent_grants`（一期、一件、一位申請人一列，只存申請人有台灣的案）。
 
 ### 評估過暫不收的來源
 
@@ -1818,6 +1858,12 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | ESG 資訊揭露（年） | 最新一年：OpenAPI `opendata/t187ap46_L_1`～`_21`、TPEx `t187ap46_O_*`（溫室氣體、能源、水、廢棄物、人力發展、董事會等，沒有年度參數）。歷史：MOPS `POST .../ajax_t214sb02`（`step=2&MAR_KIND=<sii\|otc>&BCODE=&ISSUE=<1～21>&EYEAR=<民國年>`），2023 年度起轉到 `esggenplus.twse.com.tw/inquiry/info/summary?...&year=`（單頁應用，主程式裡沒找到資料 API）。永續報告書清單 MOPS `ajax_t100sb11`（2023 年度起也轉到 `esggenplus`），自願揭露的溫室氣體名單 `ajax_t152sb01` | 報告年度 2021（會計年度終了 6 個月內申報，t+1 年 7 月起才可用）；永續報告書 2010 年度起有自願的（2 家），2014 年度上市 249 家（強制門檻是股本與產業）；溫室氣體名單 2012 年度 45 家。**疑似倖存者**：2021、2022 年度上市 957、973 家，之後下市 0 家 | 2021、2022 年度每年每議題每市場 1 個請求；2023 年度起沒有 API | 歷史太短、疑似倖存者；ESG 的方向事先定不出來（Khan, Serafeim & Yoon 2016 是重大性表現好的之後較高，要 SASB 重大性對照；Bolton & Kacperczyk 2021 是碳排高的之後較高）；永續報告書只有「有沒有出」 |
 | 主要管理階層薪酬、員工福利費用（季） | 研究 volume 已存的季度 XBRL 整包附註：`tifrs-notes:TotalKeyManagementPersonnelCompensation`（主要管理階層薪酬總額，含董事與經理人）、`ShortTermEmployeeBenefits`、`EmployeeBenefits`（員工福利費用，context 未確認）。沒有員工酬勞、董監酬勞的分項（`EmployeeBonusPayable` 只有 56～65 份），沒有員工人數 | 2014Q4（2013Q4 沒有薪酬總額；2014Q1～Q3 沒掃）。**含下市股**：有薪酬總額的 2014Q4 1,870 份（之後下市 138）、2016Q4 2,051（123）、2023Q4 2,400（31） | 0 個請求，`fundamentals statements-apply` 重讀約 70 分鐘；`quarterly_statements` 加 2～3 欄 | 同董監酬金（方向要放空）；員工福利費用沒有人數，只能除以營收，對不上 Edmans 的滿意度 |
 
+[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 實測過、決定暫不收的（[#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 2 節，[決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816)第 7 項）：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 政府採購決標（GPA 案件，半月） | 工程會政府電子採購網資料集 `GET https://web.pcc.gov.tw/tps/tp/OpenData/showList`、`downloadFile?fileName=award_<YYYYMM>01.xml`／`…02.xml`（1～15 日、16～月底）。欄位：機關、案號、標案名稱、招標與決標方式、採購性質、決標日、決標公告日、決標金額、得標與未得標廠商名稱。每日前 5 大另有 `openDataApi/atmTop5`（data.gov.tw [6155](https://data.gov.tw/dataset/6155)），只有當天 | 2015-04-01；**只有適用 WTO 政府採購協定的案件**（[政府電子採購網資訊取得及使用要點](https://www.rootlaw.com.tw/LawArticle.aspx?LawID=A040340001022800-1080923)第三點第一款第 3 目）。2016-03-01～15 128 案、上市櫃得標 9 案／7 家；2023-06-01～15 168 案、12 案／11 家。決標公告日比決標日晚中位數 3～6 天；資料集約晚 40 天上架 | 278 份＋列表，約 17 分鐘、約 40 MB | 只有 GPA 案件；**沒有得標廠商統一編號**，只能比名稱；每半月只有 5～11 家上市櫃；得標之後的價格沒有找到做多的文獻。網站查詢不自動化：[安全保護聲明](https://web.pcc.gov.tw/pis/prac/declarationClient/security)的智慧財產權聲明「非經行政院公共工程委員會或各權利人之同意，使用者不得以任何形式利用政府電子採購網上之內容，使其存在於任何出版物、網站、檢索系統或相類似之場所」。研究 DB `events` 已有公司自己發的「得標」主旨 480 則／122 檔（沒有金額） |
+
 ### 評估過沒有免費來源的資料
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
@@ -1863,6 +1909,12 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **員工滿意度**：沒有找到台股公開、逐家的調查；「臺灣高薪100指數」「臺灣就業99指數」是指數商品，不是滿意度。
 - **員工酬勞、董監酬勞分派的下市股歷史**：MOPS `t119sb07` 是倖存者；研究 DB `events` 只有主旨、沒有金額，下市股的明細 `t05st01` 查不到（[重大訊息說明內文的全量](#評估過沒有免費來源的資料)那一點）；XBRL 沒有分項 element。
 - **2023 年度起的 ESG 數值歷史**：MOPS 轉到 ESG 數位平台 `esggenplus.twse.com.tw`，是單頁應用，主程式裡沒有找到資料 API，沒有再送請求；OpenAPI `t187ap46_*` 只有最新一年。
+
+[#1450](https://github.com/YiCheng0608/stock-lab/issues/1450) 查過、沒有免費可自動取得歷史的資料（[#1450 回報](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580317417)第 0、2～4 節），之後不用重查：
+
+- **具名的主要客戶與供應商**：年報「最近二年度主要進銷貨客戶名單」（`doc.twse.com.tw` `t57sb01`，`mtype=F`）多用代號，格式規定允許「因契約約定不得揭露…得以代號為之」：2474 可成 111 年度客戶「T、C、Q」、供應商「E、G」，2382 廣達 105 年度客戶與供應商都是「A」。季度 XBRL 整包（2014Q4、2016Q4、2023Q4）沒有對應的 element。年報一家一年一份 4～5 MB 的加密 PDF。
+- **信用評等的歷史**：中華信評 [Legal Disclaimer](https://www.taiwanratings.com/portal/front/disclaimer) 禁止內容「stored in a database or retrieval system, without the prior written permission of TRC」，網站清單只有現在的評等（公司類 113 筆），完整資料是付費的 Ratings Export；惠譽、穆迪沒有送請求（穆迪條款禁止以自動化工具擷取）。研究 DB `events` 的「信用評等」主旨 41 則／24 檔，2016～2024 年 0 則。櫃買公司債資料的信評欄受 TPEx 條款第五條限制（[官方來源共同限制](#官方來源共同限制)），沒有查。
+- **全部政府採購決標的歷史**：免費的只有 GPA 案件（[評估過暫不收的來源](#評估過暫不收的來源)）；全部決標要依要點第三點第三款有償申請，第四點限大專院校、學術研究機構與主管機關審核同意者。
 
 ## FinMind 補缺口規則
 

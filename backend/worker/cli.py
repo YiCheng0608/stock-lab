@@ -78,6 +78,7 @@ from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
 from .block_trades import run_block_trades_backfill
+from .governance_evaluations import run_governance_backfill
 from .research_slim import DEFAULT_BATCH as RESEARCH_SLIM_BATCH
 from .research_slim import run_research_slim
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
@@ -292,6 +293,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "warrants" and args.warrants_command == "backfill":
         # Writes the research DB (#1443); refused elsewhere before the hold.
         return "warrants backfill"
+    if (
+        args.command == "governance-evaluations"
+        and args.governance_command == "backfill"
+    ):
+        # Writes the research DB (#1447); refused elsewhere before the hold.
+        return "governance-evaluations backfill"
     if args.command == "research-slim" and not args.dry_run:
         # Deletes research DB rows (#1442); refused elsewhere before the hold.
         return "research-slim"
@@ -1237,6 +1244,35 @@ def main() -> None:
         "--fallback-raw-dir",
         help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
     )
+    governance_parser = subparsers.add_parser(
+        "governance-evaluations",
+        help="研究 DB 的公司治理評鑑結果（#1447）：證交所公司治理中心歷屆結果 PDF",
+    )
+    governance_subparsers = governance_parser.add_subparsers(
+        dest="governance_command", required=True
+    )
+    governance_backfill_parser = governance_subparsers.add_parser(
+        "backfill",
+        help="最新頁每次問、各屆年份頁只在該屆未寫入時問，一屆一份 PDF，寫 "
+        "governance_evaluations（請求間隔 3.5 秒、不重試，台北 21:15～23:30 與偶數整點"
+        "前後 10 分鐘等待）；已寫入且連結相同的屆不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    governance_backfill_parser.add_argument(
+        "--first-edition", type=int, help="第幾屆起（1 以上）；未指定為第 1 屆"
+    )
+    governance_backfill_parser.add_argument(
+        "--last-edition", type=int, help="到第幾屆；未指定為最新頁列出的最新一屆"
+    )
+    governance_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已寫入的屆改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    governance_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
     slim_parser = subparsers.add_parser(
         "research-slim",
         help="研究 DB 一次性刪列（#1442）：data_quality 重複狀態的 instrument 列、"
@@ -1862,7 +1898,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     trades-backfill`` (#1328), ``taifex-daily backfill`` (#1333),
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
-    backfill`` (#1443) and ``research-slim`` (#1442).
+    backfill`` (#1443), ``governance-evaluations backfill`` (#1447) and
+    ``research-slim`` (#1442).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1894,6 +1931,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "fund-flows",
         "block-trades",
         "warrants",
+        "governance-evaluations",
         "research-slim",
     }:
         return xbrl_research_refusal(DB_PATH)
@@ -2225,6 +2263,17 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_warrants_backfill(
             args.end, fallback_raw_dir=args.fallback_raw_dir, db_path=DB_PATH
         )
+    elif (
+        args.command == "governance-evaluations"
+        and args.governance_command == "backfill"
+    ):
+        result = run_governance_backfill(
+            args.first_edition,
+            args.last_edition,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif args.command == "research-slim":
         result = run_research_slim(
             dry_run=args.dry_run, batch=args.batch_size, db_path=DB_PATH
@@ -2474,6 +2523,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "block-trades" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "warrants" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "governance-evaluations" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "research-slim" and result.get("status") not in {
         "success",

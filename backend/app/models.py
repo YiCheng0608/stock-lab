@@ -933,6 +933,65 @@ class WarrantUnderlyingDaily(Base):
     raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
 
 
+class GovernanceEvaluation(Base):
+    """One company's corporate governance evaluation in one edition (Issue #1447).
+
+    公司治理評鑑 of the TWSE 公司治理中心 (``cgc.twse.com.tw``), from the result
+    PDF of 第 ``edition`` 屆 (受評年 ``eval_year``): a row a company, group and
+    market.  ``group_name`` ``market`` is the 上市 (``sii``) or 上櫃 (``otc``)
+    list; the industry and market-value groups (第 5 屆 on: ``financial``,
+    ``cap100_electronics``, ``cap100_non_electronics``, ``cap50_100``,
+    ``cap_under50``) mix both markets, their ``market`` the one of the code in
+    the 上市／上櫃 lists (NULL when in neither).  ``status`` ``rated`` has the band
+    as (``pct_from``, ``pct_to``] (前 5% is 0..5); ``excluded`` (不列入受評) has none.
+    No score is published, only bands.  ``published_to_pct`` is how far the
+    edition published the group (第 1 屆 20, 第 2 屆 50, then 100): a company below
+    has no row, never a lowest band.  ``data_as_of`` is the later of the PDF's
+    cover date and its ``/static/`` path date; a study uses a row from
+    ``available_date``, the first TWSE session after it.  ``instrument_id`` is
+    NULL when no instrument of the code has a bar from the 受評年 to then.  Only
+    the research database is written (``worker.governance_evaluations``); the
+    production one has the empty table.
+    """
+
+    __tablename__ = "governance_evaluations"
+    __table_args__ = (
+        UniqueConstraint(
+            "edition",
+            "group_name",
+            "market",
+            "symbol",
+            name="uq_governance_evaluations",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # 屆, 1 = 受評年 2014.
+    edition: Mapped[int] = mapped_column(Integer)
+    eval_year: Mapped[int] = mapped_column(Integer)
+    group_name: Mapped[str] = mapped_column(String(30))
+    # sii, otc; NULL for a group row whose code is in neither market list.
+    market: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(20))
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    name_in_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # rated, excluded.
+    status: Mapped[str] = mapped_column(String(20))
+    pct_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pct_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    published_to_pct: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cover_date: Mapped[date] = mapped_column(Date)
+    path_date: Mapped[date] = mapped_column(Date)
+    available_date: Mapped[date] = mapped_column(Date, index=True)
+    source: Mapped[str] = mapped_column(String(40))
+    # The later of cover_date and path_date.
+    data_as_of: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

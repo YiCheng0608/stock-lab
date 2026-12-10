@@ -1124,8 +1124,8 @@ def test_the_migration_adds_the_empty_table_and_its_downgrade_drops_it(tmp_path)
     try:
         command.upgrade(config, revision)
         # #1442: the fresh chain makes this table from the models (0001), which
-        # no longer declare 0070's indexes; a database that reached this revision
-        # before 0070 has them, and this revision's downgrade drops them.
+        # no longer declare 0071's indexes; a database that reached this revision
+        # before 0071 has them, and this revision's downgrade drops them.
         with engine.begin() as connection:
             migrations.create_redundant_indexes(connection)
         unique = inspect(engine).get_unique_constraints("fund_holdings")

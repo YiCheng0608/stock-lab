@@ -1,4 +1,4 @@
-"""0070 drops the indexes another index of the same table covers (#1442).
+"""0071 drops the indexes another index of the same table covers (#1442).
 
 AC-1: each dropped index is listed with the index that stays and starts with
 the same columns; no UNIQUE index is dropped; a database whose covering index
@@ -18,8 +18,8 @@ from app.db import Base, enable_sqlite_foreign_keys
 from app.migration_revisions import REVISIONS
 from app.migrations import REDUNDANT_INDEXES, drop_plan
 
-REVISION = "0070_drop_redundant_indexes"
-PREVIOUS = "0069_tpex_warrants"
+REVISION = "0071_drop_redundant_indexes"
+PREVIOUS = "0070_governance_evaluations"
 FRESH_CHAIN_ONLY = [
     "ix_news_items_display_time",
     "ix_news_items_event_date",
@@ -100,7 +100,7 @@ def test_the_upgrade_drops_exactly_the_listed_indexes_and_keeps_a_covering_one(
         command.upgrade(config, "head")
         listed = {name for _, name, _ in REDUNDANT_INDEXES}
         assert not listed & set(_indexes(path))
-        # The downgrade makes all 53 again: the shape of a 0069 database.
+        # The downgrade makes all 53 again: the shape of a 0070 database.
         command.downgrade(config, PREVIOUS)
         before = _indexes(path)
         assert listed <= set(before)

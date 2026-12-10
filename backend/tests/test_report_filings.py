@@ -1178,7 +1178,7 @@ def test_the_migration_body_goes_down_and_up_and_matches_the_fallback(
         upgrade_database(engine)
     finally:
         engine.dispose()
-    # 0070 (#1442) drops the instrument_id index at the head: the unique
+    # 0071 (#1442) drops the instrument_id index at the head: the unique
     # (instrument_id, file_name) covers it.
     at_head = dict(made_by_migration)
     at_head["indexes"] = {

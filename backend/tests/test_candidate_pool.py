@@ -1535,7 +1535,7 @@ def test_the_upgrade_adds_the_two_tables(tmp_path, monkeypatch, entry):
         upgrade_database(engine)
     finally:
         engine.dispose()
-    # 0070 (#1442) drops two indexes: the unique ones cover them.
+    # 0071 (#1442) drops two indexes: the unique ones cover them.
     assert _tables(path) == (
         {"candidate_pool_runs", "candidate_pool_items"},
         INDEXES
@@ -1572,8 +1572,8 @@ def test_the_downgrade_drops_the_two_tables_and_the_upgrade_makes_them_again(
     try:
         command.upgrade(config, MIGRATION)
         # #1442: the fresh chain makes this table from the models (0001), which
-        # no longer declare 0070's indexes; a database that reached this revision
-        # before 0070 has them, and this revision's downgrade drops them.
+        # no longer declare 0071's indexes; a database that reached this revision
+        # before 0071 has them, and this revision's downgrade drops them.
         with engine.begin() as connection:
             migrations.create_redundant_indexes(connection)
         command.downgrade(config, REVISIONS[REVISIONS.index(MIGRATION) - 1])
