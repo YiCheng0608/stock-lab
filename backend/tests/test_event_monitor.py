@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from test_coordinator_scripts import NOW, OPS, ROOT, Harness, _ok
+from test_coordinator_scripts import BASH, NOW, OPS, ROOT, Harness, _ok
 
 CI_RUN = "https://github.com/YiCheng0608/stock-lab/actions/runs/{}/job/{}"
 
@@ -2684,3 +2684,219 @@ def test_engineer_menus_without_a_listing_stay_as_they_were() -> None:
     for answer in (None, {"ok": False}, {"ok": True, "result": {}}):
         found = eq.engineer_menu_events(before, answer, NOW + 900, "term_coord")
         assert found == ([], None)
+
+
+# --- the host runner beside the container (#1509) ------------------------------------
+# A resident monitor (monitor_runner.sh runs it under launchd, --runner launchd) and the
+# container's --once of another host name share the queue and its lock (#338). Real
+# clock here: the lock judges the resident monitor's beat by the time now.
+needs_posix = pytest.mark.skipif(os.name == "nt", reason="a macOS host runner")
+
+
+def _resident(h: Harness, *args: str, **env: str) -> subprocess.Popen:
+    """monitor.sh without --once, as the launchd agent runs it, on host "mac"."""
+    environment = {
+        **{
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith(("STOCK_", "ORCA_", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR"))
+        },
+        "PATH": str(h.bin) + os.pathsep + os.environ.get("PATH", ""),
+        "FAKE_DIR": h.fake.as_posix(),
+        "HOME": h.home.as_posix(),
+        "TMPDIR": h.temp.as_posix(),
+        "STOCK_DATA_DIR": h.data.as_posix(),
+        "STOCK_PYTHON": sys.executable,
+        "HOSTNAME": "mac",
+        **env,
+    }
+    return subprocess.Popen(
+        [BASH, (h.ops / "monitor.sh").as_posix(), "--runner", "launchd", *args],
+        env=environment,
+        cwd=h.root,
+        # Not a pipe: the sleep a TERM leaves behind would hold it open.
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _wait_for(check, seconds: float = 30) -> None:
+    end = time.time() + seconds
+    while time.time() < end:
+        if check():
+            return
+        time.sleep(0.1)
+    raise AssertionError("timed out")
+
+
+def _log_lines(h: Harness, word: str) -> list[str]:
+    path = h.data / "logs" / "monitor.log"
+    text = path.read_text("utf-8") if path.exists() else ""
+    return [x for x in text.splitlines() if len(x.split()) > 1 and x.split()[1] == word]
+
+
+def _stop(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+@needs_posix
+def test_the_container_gives_way_to_the_resident_host_monitor(mon: Harness) -> None:
+    """AC-2: while the host's resident monitor holds the lock, the container's --once (its
+    own host name) logs already_running: no gh call, no queue line. TERM removes the
+    lock, and the next --once takes over at once."""
+    logs = mon.data / "logs"
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(lambda: len(_log_lines(mon, "poll")) == 1)
+        beat = json.loads((logs / "monitor-heartbeat.json").read_text("utf-8"))
+        assert (beat["runner"], beat["host"]) == ("launchd", "mac")
+        assert _log_lines(mon, "poll")[0].endswith(" runner=launchd host=mac")
+        assert (logs / "monitor.lock").is_dir()
+        gh, queue = len(mon.calls("gh")), (logs / "events.jsonl").read_bytes()
+
+        result = mon.run("monitor.sh", "--once", HOSTNAME="0123456789ab")
+        assert result.returncode == 0, result.stderr
+        assert "monitor 已在 mac 執行" in result.stdout
+        assert _log_lines(mon, "already_running")[-1].endswith(" host=mac")
+        assert len(mon.calls("gh")) == gh
+        assert (logs / "events.jsonl").read_bytes() == queue
+
+        # patrol prints who polled.
+        out = mon.run(
+            "patrol.sh", "--session-id", "coord", "--terminal", "term_coord"
+        ).stdout
+        assert "，launchd @ mac）" in out
+    finally:
+        _stop(proc)
+    assert proc.returncode == 143
+    assert not (logs / "monitor.lock").exists()
+
+    result = mon.run("monitor.sh", "--once", HOSTNAME="0123456789ab")
+    assert result.returncode == 0, result.stderr
+    assert len(mon.calls("gh")) == gh + 2
+    assert _log_lines(mon, "poll")[-1].endswith(" host=0123456789ab")
+    beat = json.loads((logs / "monitor-heartbeat.json").read_text("utf-8"))
+    assert "runner" not in beat and "host" not in beat
+
+
+@needs_posix
+@pytest.mark.parametrize(
+    "change", ["event_queue.py", "stock_lab_events.py", "workflow.json", "new.py"]
+)
+def test_the_resident_monitor_ends_when_its_files_change(
+    mon: Harness, change: str
+) -> None:
+    """AC-2: a file the monitor runs changed on disk (a deploy): before its next poll it
+    logs code_changed with the file and ends; started again, it runs the new version."""
+    proc = _resident(mon, MONITOR_SLEEP="1")
+    try:
+        _wait_for(lambda: len(_log_lines(mon, "poll")) >= 1)
+        path = mon.ops / change
+        with path.open("a", encoding="utf-8") as f:
+            f.write("\n" if change == "workflow.json" else "\n# changed\n")
+        proc.wait(timeout=30)
+    finally:
+        _stop(proc)
+    assert proc.returncode == 0
+    polls = len(_log_lines(mon, "poll"))
+    changed = _log_lines(mon, "code_changed")
+    assert len(changed) == 1 and changed[0].endswith(f" files={change}"), changed
+    assert not (mon.data / "logs" / "monitor.lock").exists()
+    # The new version: a marker the changed event_queue.py prints when it beats.
+    (mon.ops / "event_queue.py").write_text(
+        (mon.ops / "event_queue.py")
+        .read_text("utf-8")
+        .replace(
+            "    _write_json(logs / BEAT, value)",
+            '    value["version"] = "new"\n    _write_json(logs / BEAT, value)',
+        ),
+        encoding="utf-8",
+    )
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(lambda: len(_log_lines(mon, "poll")) == polls + 1)
+    finally:
+        _stop(proc)
+    beat = json.loads((mon.data / "logs" / "monitor-heartbeat.json").read_text("utf-8"))
+    assert beat["version"] == "new"
+
+
+@pytest.mark.parametrize(
+    ("args", "option"),
+    [
+        (["--job-logs", "x"], "--job-logs"),
+        (["--prs"], "--prs 缺值"),
+        (["--source-logs", "x", "--terminals"], "--terminals 缺值"),
+        (["--worktrees", "w.json", "--bogus", "1"], "--bogus"),
+        (["extra"], "extra"),
+    ],
+)
+def test_record_refuses_an_option_it_does_not_know(
+    mon: Harness, args: list, option: str
+) -> None:
+    """AC-4 (#1432 決定 7589354009): exit 64 with the option on stderr, and nothing
+    written: the queue, the state and the heartbeat stay as they were."""
+    _monitor(mon)
+    logs = mon.data / "logs"
+    files = ("events.jsonl", "monitor-state.json", "monitor-heartbeat.json")
+    before = {name: (logs / name).read_bytes() for name in files}
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-X",
+            "utf8",
+            str(mon.ops / "event_queue.py"),
+            "record",
+            str(logs),
+            str(NOW + 60),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    assert result.returncode == 64
+    assert option in result.stderr and result.stdout == ""
+    assert {name: (logs / name).read_bytes() for name in files} == before
+
+
+def test_stale_refuses_an_option_it_does_not_know(mon: Harness) -> None:
+    logs = mon.data / "logs"
+    run = [sys.executable, "-X", "utf8", str(mon.ops / "event_queue.py"), "stale"]
+    result = subprocess.run(
+        [*run, str(logs), str(NOW), "--record"], capture_output=True, text=True
+    )
+    assert result.returncode == 64 and "--record" in result.stderr
+    result = subprocess.run(
+        [*run, str(logs), str(NOW), "--record-only"], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_monitor_of_another_version_is_a_failed_poll(mon: Harness) -> None:
+    """AC-4: monitor.sh passing an option event_queue.py does not know (an older one's
+    --job-logs) logs poll_failed and writes no heartbeat; the watchdog then reports the
+    stopped monitor after 10 minutes."""
+    path = mon.ops / "monitor.sh"
+    text = path.read_text(encoding="utf-8")
+    old = 'args+=(--source-logs "$source_logs")'
+    assert text.count(old) == 1
+    path.write_text(
+        text.replace(old, 'args+=(--job-logs "$source_logs")'),
+        encoding="utf-8",
+        newline="\n",
+    )
+    result = mon.run("monitor.sh", "--once", MONITOR_NOW=str(NOW))
+    assert result.returncode == 0, result.stderr
+    assert "--job-logs" in result.stderr
+    logs = mon.data / "logs"
+    assert len(_log_lines(mon, "poll_failed")) == 1
+    assert not (logs / "monitor-heartbeat.json").exists()
+    assert not (logs / "events.jsonl").exists()

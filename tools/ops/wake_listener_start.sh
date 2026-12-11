@@ -72,7 +72,7 @@ case "$now" in
     ;;
 esac
 if [ "$status_only" = 1 ]; then
-  echo "wake listener：沒在跑（容器的 monitor 無法喚醒統籌；跑 bash tools/ops/wake_listener_start.sh）"
+  echo "wake listener：沒在跑（容器裡的 monitor 無法喚醒統籌，主機 runner 不需要它；跑 bash tools/ops/wake_listener_start.sh）"
   exit 1
 fi
 

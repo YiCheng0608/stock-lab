@@ -21,7 +21,12 @@ db_revision, research and verify tools). Since #1503 (#1432's fifth) the Docker 
 core: coordinator_lib.sh and sweep.sh read the production compose project
 (compose_project), the task resources' prefixes (task_prefixes) and the release checkout
 (release_dir_name) from workflow.json, and the task name rule is written once, as
-task_name_re in coordinator_lib.sh; sweep.sh is scanned. checks.py's project rules join
+task_name_re in coordinator_lib.sh; sweep.sh is scanned. Since #1509 (#1432's sixth) the
+monitor runs on the host too: monitor_runner.sh (scanned) names its launchd agent after
+github_repo, and neither it nor monitor.sh writes where stock-lab's scheduler container
+keeps the queue (/coordination), its tools (/app/tools/ops) or serve's monitor settings;
+stock_lab_events.py reads the job logs in that container. wake_replay.py asks the event
+sources for the tiers of their events, so ALLOWED is empty. checks.py's project rules join
 with #1432's seventh.
 """
 
@@ -70,6 +75,7 @@ SCANNED = (
             "outbound.py",
             "agent_guard.cjs",
             "sweep.sh",
+            "monitor_runner.sh",
         )
     ),
     ROOT / "tools" / "ci" / "checks.py",
@@ -127,26 +133,32 @@ DOCKER = (
     ),
     ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t\|task\)-")),
 )
-PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER)
+# Where stock-lab's scheduler container runs the monitor (#1509): the queue's mount point,
+# the image's tools path, serve's monitor settings, and a launchd label written as
+# cbm_lock_touch.sh writes its own (the host runner's comes from github_repo).
+MONITOR = (
+    ("容器的佇列掛載點", re.compile(r"/coordination\b")),
+    ("image 裡的工具路徑", re.compile(r"/app/tools/ops\b")),
+    ("launchd label", re.compile(r"com\.stock-lab\b")),
+    ("serve 的 monitor 設定", re.compile(r"\bSTOCK_(?:MONITOR|COORDINATION_DIR)\b")),
+)
+PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER, *MONITOR)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
 # still write (#1460 決定 7587276959). File and pattern together: another pattern in the
 # file, or the pattern in another file, is still found; an entry whose pattern is no
-# longer in its file fails test_no_stale_allowance.
-ALLOWED = {
-    ("wake_replay.py", "news-llm 結束碼"): (
-        "重放 stock-lab 的 news job_end 分級",
-        "母單 #1432 第 6 張",
-    ),
-}
+# longer in its file fails test_no_stale_allowance. Empty since #1509: a new entry is
+# asked for on its Issue first.
+ALLOWED: dict = {}
 
 
-def hits(text: str, name: str = "", patterns=None) -> list[str]:
+def hits(text: str, name: str = "", patterns=None, allowed=None) -> list[str]:
     """'<line>: <what>' for every line of TEXT that writes a workflow value (but the
-    ALLOWED ones of file NAME); PATTERNS when not given."""
+    allowed ones of file NAME, ALLOWED when not given); PATTERNS when not given."""
+    allowed = ALLOWED if allowed is None else allowed
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         for what, pattern in patterns or PATTERNS:
-            if (name, what) in ALLOWED:
+            if (name, what) in allowed:
                 continue
             if pattern.search(line):
                 out.append(f"{n}: {what}")
@@ -207,6 +219,13 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         "x=(task-|t)",
         'owned_name() { [[ "$2" =~ ^(t|task)-?$1([-_.]|$) ]]; }',
         "re='^t[0-9]+|^task-[0-9]+'",
+        # #1509: what monitor.sh, event_queue.py and a launchd agent wrote for the container
+        "# the container the queue is the host directory bind mounted at /coordination, so",
+        '"""Files, all in the queue directory LOGS (or in the scheduler container /coordination)',
+        "**介面**：模組放在 `tools/ops`（容器裡是 `/app/tools/ops`）",
+        "label=com.stock-lab.monitor",
+        'if [ "${STOCK_MONITOR:-off}" != off ]; then',
+        "queue=${STOCK_COORDINATION_DIR:-./.coordination}",
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -245,10 +264,25 @@ def test_no_stale_allowance(entry) -> None:
 
 
 def test_allowed_is_one_file_and_one_value() -> None:
+    """The allowance mechanism, on an entry of the test's own (ALLOWED is empty)."""
+    allowed = {("some_tool.py", "news-llm 結束碼"): ("why", "#0")}
     line = 'how = fields.get("news_llm_exit")\n'
-    assert hits(line, "wake_replay.py") == []
-    assert hits(line, "event_queue.py") == ["1: news-llm 結束碼"]
-    assert hits('x = "watchdog.log"\n', "wake_replay.py") == ["1: 看門狗日誌檔名"]
+    assert hits(line, "some_tool.py", allowed=allowed) == []
+    assert hits(line, "event_queue.py", allowed=allowed) == ["1: news-llm 結束碼"]
+    assert hits('x = "watchdog.log"\n', "some_tool.py", allowed=allowed) == [
+        "1: 看門狗日誌檔名"
+    ]
+    assert hits(line, "some_tool.py") == ["1: news-llm 結束碼"]
+
+
+def test_the_monitor_runner_is_scanned_without_allowances() -> None:
+    """#1509: the host runner and the monitor are cores; wake_replay.py has no allowance
+    left and writes none of stock-lab's job_end rules."""
+    assert OPS / "monitor_runner.sh" in SCANNED and OPS / "monitor.sh" in SCANNED
+    assert ALLOWED == {}
+    text = (OPS / "wake_replay.py").read_text(encoding="utf-8")
+    for word in ("news_llm_exit", "NEWS_EVERY", 'ref == "daily"'):
+        assert word not in text
 
 
 def test_the_project_outbound_checks_are_not_scanned() -> None:

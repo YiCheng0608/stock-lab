@@ -22,6 +22,7 @@
 | gh | MacPorts：`sudo port install gh`，再由使用者自己 `gh auth login` | 主機端的腳本與統籌都用它 |
 | Orca | `/Applications/Orca.app`。CLI 在 `/Applications/Orca.app/Contents/Resources/bin/orca`，Orca 會把它放進 PATH；PATH 上找不到時，`monitor.sh`、`orca_wake.sh`、`wake_listener.py` 也會去這個位置找 | |
 | codebase-memory 鎖檔的 launchd agent | 在管理 checkout 執行 `/bin/sh tools/ops/cbm_lock_touch.sh install`（[codebase-memory 的鎖檔與 tmp_cleaner](#codebase-memory-的鎖檔與-tmp_cleaner)） | 沒裝時，`tmp_cleaner` 會刪掉 daemon 還在用的 cohort 鎖檔，`dispatch.sh`、`close_task.sh` 的索引步驟會被擋 |
+| 事件 monitor 的 launchd agent（主機 runner，#1509） | 部署含 #1509 的 tag 後，在管理 checkout 執行 `bash tools/ops/monitor_runner.sh trial`（gh、orca、事件來源都要通）再 `bash tools/ops/monitor_runner.sh install`；移除 `bash tools/ops/monitor_runner.sh uninstall`；怎麼查 `bash tools/ops/monitor_runner.sh status`（launchd 的 `state`、`last exit code`，日誌 `~/Library/Logs/stock-lab/monitor-runner.log`）。label 是 `com.<github_repo>.monitor`（[MONITOR「主機 runner」](../MONITOR.md)） | 常駐的 monitor 直接用本機 orca 喚醒統籌，不經 wake listener；沒裝或停了時 scheduler 容器的 monitor 每分鐘接手（備援），功能相同 |
 | 不睡眠 | 插電時不睡：`sudo pmset -c sleep 0 disksleep 0`（螢幕照常關） | 主機睡著時 OrbStack 的容器跟著停，daily、news、看門狗都不會跑 |
 
 其他工具（git、node、claude）照一般安裝；路徑見 [LOCAL「工具」](../LOCAL.md#工具)。
@@ -95,7 +96,7 @@
 5. **新主機部署**：
    - `git clone git@github.com:YiCheng0608/stock-lab.git ~/stock-lab-release`，`.env` 由使用者建，`STOCK_COORDINATION_DIR` 填這台的 `~/stock-lab-data/logs`，要寫成絕對路徑。
    - 從管理 checkout 執行 `bash tools/ops/deploy.sh <第 1 步記下的 tag>`（[部署](../../RELEASE.md#部署)）。
-   - 新主機是 macOS 時，在管理 checkout 執行 `/bin/sh tools/ops/cbm_lock_touch.sh install`（[codebase-memory 的鎖檔與 tmp_cleaner](#codebase-memory-的鎖檔與-tmp_cleaner)）；切回 Windows 時不必裝。
+   - 新主機是 macOS 時，在管理 checkout 執行 `/bin/sh tools/ops/cbm_lock_touch.sh install`（[codebase-memory 的鎖檔與 tmp_cleaner](#codebase-memory-的鎖檔與-tmp_cleaner)），以及事件 monitor 的主機 runner（`bash tools/ops/monitor_runner.sh trial` 後 `install`，[MONITOR「主機 runner」](../MONITOR.md)）；切回 Windows 時不必裝，舊的 macOS 主機要先 `bash tools/ops/monitor_runner.sh uninstall`。
    - 快照裡有第 1 步開的維護標記。`deploy.sh` 核對通過後會自己把它關掉（部署記錄的 `maintenance` 是 `turned_off`），新主機的排程從下一個觸發開始。
 6. **停舊主機**：使用者同意後，在舊主機執行 `docker compose -p stock-lab stop`。不加 `down -v`，volume 留著，要切回時可以用。舊主機的 Orca、統籌 session 也結束，只留新主機的統籌。
 7. **驗證**：在新主機跑 [verify-stock-lab 真資料模式](../../../.claude/skills/verify-stock-lab/SKILL.md#真資料模式)；下一次 daily、news 跑完後看門狗沒有警報。

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Coordinator event monitor (Issue #316; docs/COORDINATOR.md 無人值守運作 and
 # docs/ops/COORDINATOR_REFERENCE.md 事件 monitor,
-# docs/ops/MONITOR.md): one poll a minute (--once) as a job of the scheduler
-# container's `worker.cli serve` (#338); without --once it stays resident, as it did
-# under Windows Task Scheduler before the cutover (task and script removed, #683).
-# No LLM: every --interval seconds it
+# docs/ops/MONITOR.md): resident on the host under a runner (monitor_runner.sh, launchd on
+# macOS, #1509), or one poll a minute (--once) started by a scheduler job (stock-lab's
+# backup: the scheduler container's serve, #338). The lock below lets one of them poll at a
+# time. No LLM: every --interval seconds it
 # polls the open PRs (CI, mergeStateStatus), the repository's new Issue/PR comments, the
 # task worktrees and the project's event sources (workflow.json event_sources, #1460;
 # docs/ops/MONITOR.md 專案的事件來源), appends the events not queued yet to
@@ -31,9 +31,14 @@
 #
 # The queue directory holds the monitor's files and the coordinator's (heartbeat,
 # events-done.jsonl, written by patrol.sh); the project's event sources read
-# <data>/logs (record --source-logs). In
-# the container the queue is the host directory bind mounted at /coordination, so
-# patrol.sh on Windows reads it where it always did (#338).
+# <data>/logs (record --source-logs), or wherever their files are for the runner named
+# in MONITOR_RUNNER (#1509). A monitor in a container is given the host directory it has
+# bind mounted as --queue-dir, so patrol.sh reads the queue where it always did (#338).
+#
+# Resident (no --once), it checks before each poll after the first whether the files of
+# this directory it runs (the scripts, the Python modules with the event sources, the
+# settings) changed on disk since it started; then it logs code_changed and exits, and
+# its runner starts the new version (a deploy changing the release checkout, #1509).
 #
 # Usage: monitor.sh [options]
 #   --once            one poll, then exit
@@ -43,25 +48,30 @@
 #   --queue-dir DIR   default <data>/logs
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 #   --orca EXE        for the task worktrees and the default waker, or a script that
-#                     answers `worktree list --json` (http_orca.sh in the container);
+#                     answers `worktree list --json` (http_orca.sh where Orca is not);
 #                     "none" skips the worktrees. Default orca on PATH, then
 #                     $LOCALAPPDATA/Programs/orca/resources/bin/orca.exe
 #   --waker CMD       run as `CMD TERMINAL TEXT` for a due wake; exit 0 sent, 3 not
-#                     idle, 4 at a permission or trust menu (#720), else failed. Default tools/ops/orca_wake.sh (http_wake.sh in
-#                     the container); "none" leaves the wake out and records nothing
-# Test hooks: MONITOR_NOW (epoch seconds, with --once), MONITOR_CALL_TIMEOUT.
+#                     idle, 4 at a permission or trust menu (#720), else failed. Default tools/ops/orca_wake.sh (http_wake.sh
+#                     where Orca is not); "none" leaves the wake out and records nothing
+#   --runner KIND     who runs this monitor (monitor_runner.sh gives launchd): written in
+#                     the heartbeat with the host name, and exported as MONITOR_RUNNER to
+#                     the event sources (#1509). Left out, the heartbeat has neither and
+#                     MONITOR_RUNNER is unset
+# Test hooks: MONITOR_NOW (epoch seconds, with --once), MONITOR_CALL_TIMEOUT,
+#   MONITOR_SLEEP (seconds between resident polls in place of --interval, #1509).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 . "$script_dir/gh_auth.sh"
 
-once=0 interval=60 record_only=0 orca_exe="" queue="" waker="$script_dir/orca_wake.sh"
+once=0 interval=60 record_only=0 orca_exe="" queue="" waker="$script_dir/orca_wake.sh" runner=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --once) once=1; shift; continue ;;
     --record-only) record_only=1; shift; continue ;;
-    --interval | --data-dir | --queue-dir | --python | --orca | --waker)
+    --interval | --data-dir | --queue-dir | --python | --orca | --waker | --runner)
       [ $# -ge 2 ] || die "$1 needs a value" 64
       case "$1" in
         --interval) interval="$2" ;;
@@ -70,6 +80,7 @@ while [ $# -gt 0 ]; do
         --python) python="$2" ;;
         --orca) orca_exe="$2" ;;
         --waker) waker="$2" ;;
+        --runner) runner="$2" ;;
       esac
       shift 2
       continue
@@ -79,18 +90,22 @@ while [ $# -gt 0 ]; do
 done
 case "$interval" in '' | *[!0-9]*) die "--interval must be a number" 64 ;; esac
 [ "$interval" -ge 60 ] || die "--interval 至少 60 秒（gh 限流全帳號共用）" 64
+case "$runner" in *[!A-Za-z0-9_.-]*) die "--runner 只能是英數與 _ . -：$runner" 64 ;; esac
+sleep_s="${MONITOR_SLEEP:-$interval}"
+# The event sources learn who runs the monitor (#1509; docs/ops/MONITOR.md 專案的事件來源).
+if [ -n "$runner" ]; then export MONITOR_RUNNER="$runner"; else unset MONITOR_RUNNER; fi
 find_python
 if [ -z "$orca_exe" ]; then
   if command -v orca >/dev/null 2>&1; then
     orca_exe=orca
   else
-    # The scheduler's PATH has no orca. Orca's install directory: Windows, then macOS.
+    # A scheduler's or launchd's PATH may have no orca. Orca's install directory: Windows, then macOS.
     orca_exe="${LOCALAPPDATA:-}/Programs/orca/resources/bin/orca.exe"
     [ -x "$orca_exe" ] || [ ! -x /Applications/Orca.app/Contents/Resources/bin/orca ] || orca_exe=/Applications/Orca.app/Contents/Resources/bin/orca
   fi
 fi
 
-# A script in place of orca or the waker (http_orca.sh, http_wake.sh in the container)
+# A script in place of orca or the waker (http_orca.sh, http_wake.sh where Orca is not)
 # runs through bash: a file from a Windows checkout has no execute bit.
 orca_runner=()
 case "$orca_exe" in *.sh) orca_runner=(bash) ;; esac
@@ -256,8 +271,8 @@ poll() {
   else
     notes="$notes worktrees=failed"
   fi
-  # 4b. the engineer terminals and their menus (#873): in the container the listener's
-  # POST /terminals (http_orca.sh), on the host the same code run here
+  # 4b. the engineer terminals and their menus (#873): where Orca is not, the listener's
+  # POST /terminals (http_orca.sh); on the host the same code run here
   # (wake_listener.py --terminals) with the real orca.
   terminals=("$python" -X utf8 "$script_dir/wake_listener.py" --terminals --orca "$orca_exe")
   [ ${#orca_runner[@]} = 0 ] || terminals=("${orca_runner[@]}" "$orca_exe" terminal list --json)
@@ -322,25 +337,50 @@ poll() {
         ;;
     esac
   fi
-  eq beat "$logs" "$now" "$mode" "$gh_calls" "$$" "$gh_failed" "$gh_error"
+  eq beat "$logs" "$now" "$mode" "$gh_calls" "$$" "$gh_failed" "$gh_error" "$runner" "$host"
   [ "$gh_failed" = 1 ] && notes="$notes gh_error=$(printf '%s' "$gh_error" | cut -c1-120)"
-  log poll "gh_calls=$gh_calls $summary$notes" >/dev/null
+  log poll "gh_calls=$gh_calls $summary$notes$who" >/dev/null
   echo "poll $(iso "$now") gh_calls=$gh_calls ${summary}${notes}"
+}
+
+# code_sums: "crc size name" of each file of this directory a poll runs (the scripts, the
+# Python modules with the event sources, the settings); a resident monitor compares it
+# before each poll with what it started with (#1509).
+code_sums() {
+  local f
+  for f in "$script_dir"/*.sh "$script_dir"/*.py "$script_dir"/*.json; do
+    [ -f "$f" ] || continue
+    printf '%s %s\n' "$(cksum <"$f" | tr -s ' \t' '  ')" "${f##*/}"
+  done
+}
+# code_changed: the names whose line differs (changed, added or removed), at most 5.
+code_changed() {
+  diff <(printf '%s\n' "$code_start") <(printf '%s\n' "$1") | sed -n 's/^[<>] [^ ]* [^ ]* //p' |
+    sort -u | head -n 5 | tr '\n' ' ' | sed 's/ $//'
 }
 
 # A stop file left from before this start was meant for an earlier monitor.
 stop_file="$logs/monitor.stop"
 [ -e "$stop_file" ] && rm -f "$stop_file" && log stop_file_removed "" >/dev/null
-log start "interval_s=$interval pid=$$" >/dev/null
+who=" host=$host"
+[ -z "$runner" ] || who=" runner=$runner$who"
+log start "interval_s=$interval pid=$$$who" >/dev/null
+[ "$once" = 1 ] || code_start="$(code_sums)"
 while :; do
   poll
   [ "$once" = 1 ] && break
   # In the background, so a TERM ends the monitor now, not after the sleep.
-  sleep "$interval" &
+  sleep "$sleep_s" &
   wait $!
   if [ -e "$stop_file" ]; then
     rm -f "$stop_file"
     log stopped "by=$stop_file"
+    break
+  fi
+  # Changed on disk: end before the poll, and the runner starts the new version.
+  code_now="$(code_sums)"
+  if [ "$code_now" != "$code_start" ]; then
+    log code_changed "files=$(code_changed "$code_now")"
     break
   fi
 done
