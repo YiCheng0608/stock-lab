@@ -77,7 +77,7 @@ export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiLis
     exit_conditions: [aiReason('若外資與投信轉為連續賣超')],
     reasons: [aiReason('根據收盤 233 創 20 日與 60 日新高、量比 1.39，推論突破格局成形', [{ ref: 'news:501', kind: 'news', news_id: 501, label: '聚陽接單暢旺' }, { ref: 'stock:1477:chips', kind: 'stock', label: '1477 籌碼' }])],
     level_refs: ['進場下緣 233.00＝20 日高點（11/26）'],
-    open_check: null, open_plan_id: null, also_in: null, groups: [],
+    open_check: null, open_plan_id: null, also_in: null, groups: [], sizing: null,
     ...overrides,
   }
 }
@@ -96,6 +96,22 @@ export function aiOverlap(): AiListResponse['group_overlap'] {
     summary: '同族群 2 組，曝險重疊',
   }
 }
+// GET /api/ai-list's sizing (Issue 1508): the 每筆風險額度 unset, or 20,000 with each pick's lots of its entry high and stop
+// (236.50 − 226.00 → 10,500 a lot: 1 lot; 46.05 − 42.00 → 4,050: 4 lots; 5,000 → below one lot).
+export const AI_SIZING_BASIS = '張數＝每筆風險額度 ÷（進場上緣 − 停損）÷ 1,000 股，無條件捨去到整張；以進場上緣計，進場區內成交、跌到停損時的虧損不超過額度。不含手續費、證交稅、滑價與跳空。張數只是 AI 價位的換算，不是交易指示'
+export const AI_SIZING_UNSET = '每筆風險額度：未設定（設定後依 AI 價位換算張數）'
+export const aiSizingUnset = (): AiListResponse['sizing'] => ({ per_trade_risk: null, text: AI_SIZING_UNSET, basis_text: AI_SIZING_BASIS })
+export const aiSizingSet = (amount = 20000): AiListResponse['sizing'] => ({ per_trade_risk: amount, text: `每筆風險額度 ${amount.toLocaleString('en-US')} 元，依 AI 價位換算張數`, basis_text: AI_SIZING_BASIS })
+export function aiPickSizing(risk: number, amount = 20000): NonNullable<AiListPick['sizing']> {
+  const lots = Math.floor(amount / risk)
+  const riskText = `每張風險 ${risk.toLocaleString('en-US')} 元`
+  return { status: lots > 0 ? 'lots' : 'below_one_lot', entry_price: 0, stop: 0, risk_per_lot: risk, lots, text: lots > 0 ? `依每筆風險額度換算 ${lots} 張（${riskText}）` : `每筆風險額度不足 1 張（${riskText}）` }
+}
+// The list with an amount: #1 1 lot, #2 4 lots, #3 no levels (no lots).
+export function aiSized(list: AiListResponse, amount = 20000): AiListResponse {
+  const risks: Record<string, number> = { '1477': 10500, '2618': 4050 }
+  return { ...list, sizing: aiSizingSet(amount), picks: list.picks.map((pick) => ({ ...pick, sizing: pick.levels && risks[pick.symbol] ? aiPickSizing(risks[pick.symbol], amount) : null })) }
+}
 export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListResponse {
   return {
     status: 'done', kind: 'hold', title: 'AI 持有名單', note: null, mark: 'AI 推論，未經驗證', today: '2026-11-27', session_date: '2026-11-27', list_date: '2026-11-26', is_today: true,
@@ -103,6 +119,7 @@ export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListRespo
     market: { stance: 'neutral', stance_text: '中性', confidence: 'low', confidence_text: '把握低', basis: ['tx_night', 'taiex', 'news', 'us'], basis_text: '台指期夜盤＞加權指數＞隔夜消息＞美股', reasons: [aiReason('根據台指期夜盤收 39492、與結算價持平，推論開盤缺乏方向訊號', [{ ref: 'tx:night', kind: 'tx', label: '台指期夜盤' }])] },
     sectors: [{ group_id: 'industry:28', name: 'PCB', direction: 'positive', direction_text: '可能正向', reasons: [] }],
     group_overlap: aiNoOverlap(),
+    sizing: aiSizingUnset(),
     picks: [
       aiPick(1, { corporate_action_on_session: true, corporate_action_text: '名單日後有除權息，價位以 11/26 收盤為基準，今天的漲跌停與參考價可能不同' }),
       aiPick(2, {

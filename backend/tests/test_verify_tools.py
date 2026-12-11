@@ -685,6 +685,7 @@ def test_db_facts_without_a_current_version_run_gives_null(
         "tracking_plans_open": None,
         "tracking_plans_closed": None,
         "portfolio_positions": 0,
+        "per_trade_risk_set": None,
         "alembic_version": "0020_trading_calendar",
         "market_summary_latest": None,
     }
@@ -718,9 +719,17 @@ def test_db_facts_every_query_on_an_empty_table(tmp_path: Path) -> None:
         "tracking_plans_open": 0,
         "tracking_plans_closed": 0,
         "portfolio_positions": 0,
+        "per_trade_risk_set": 0,
         "alembic_version": None,
     }
     assert {key: out[key] for key in module.QUERIES} == expected
+    # #1508: a stored 每筆風險額度 makes the run private too.
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO user_settings VALUES ('per_trade_risk', '20000', '2026-10-01')"
+        )
+    conn.close()
+    assert module.facts(db)["per_trade_risk_set"] == 1
     assert out["market_summary_latest"] == {}
     assert out["instrument"] == {
         "exchange": "TWSE",

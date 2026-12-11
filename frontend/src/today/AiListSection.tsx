@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 
-import { getAiList } from '../api'
+import { clearRiskSetting, getAiList, saveRiskSetting } from '../api'
 import { chartToggleLabel, nextChartRank } from '../candidates/candidates'
 import { Badge, Tabs, cx, tabId, tabPanelId } from '../components/ui'
 import { AddPlanButton } from '../tracking/TrackingViews'
-import type { AiListKind, AiListPick, AiListReason, AiListResponse } from '../types'
+import type { AiListKind, AiListPick, AiListReason, AiListResponse, AiListSizing } from '../types'
 import {
   AI_LIST_ENTRY_CONDITION, AI_LIST_ERROR, AI_LIST_EXIT, AI_LIST_GAPS, AI_LIST_INPUT_GAPS, AI_LIST_KINDS, AI_LIST_LEVEL_REFS, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MORE,
   AI_LIST_TITLES, AI_SHORT_NOTE, aiLevelParts, aiListHead, aiListKind, aiListMarket, aiListMeta, aiListMissing, aiListSearch, aiListStaleBadge, aiNoLevelsText, aiPickName, aiPickPath,
-  aiCanTrack, aiNotApplicableText, aiReasonRefs,
+  aiCanTrack, aiNotApplicableText, aiReasonRefs, RISK_CLEAR, RISK_INPUT_LABEL, RISK_SAVE, sizingParts, submitRiskSetting,
 } from './aiList'
+import type { RiskSettingClient } from './aiList'
 import './aiList.css'
 
 // The AI lists on the 今日名單 tab (#1146, Issue 1232; UI_COPY_SPEC §10 AI 名單, DESIGN_SYSTEM §7): the tabs 短線／持有 (the
@@ -68,6 +69,51 @@ function Levels({ pick }: { pick: AiListPick }) {
   )
 }
 
+// The sizing line: muted --text-sm, its numbers mono and tabular.
+function SizingLine({ value }: { value: string }) {
+  return (
+    <span className="ai-list-sizing" data-part="sizing">
+      {sizingParts(value).map((part, index) => part.number ? <span key={index} className="ai-list-sizing-number">{part.text}</span> : part.text)}
+    </span>
+  )
+}
+
+// 每筆風險額度 (Issue 1508): one folded line at the end of the block, its summary the API's line; open, the amount field, 儲存
+// and 清除 (not primary) and how the lots are made. Not in the block's head: a line there pushes 1280's 2nd pick off the
+// first screen (DESIGN_SYSTEM §4). CLIENT is the API and the lists' refetch unless given.
+export function RiskSettingRow({ sizing, client }: { sizing: AiListSizing; client?: RiskSettingClient }) {
+  const queryClient = useQueryClient()
+  const [draft, setDraft] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const api: RiskSettingClient = client ?? { save: saveRiskSetting, clear: clearRiskSetting, refresh: () => queryClient.invalidateQueries({ queryKey: ['ai-list'] }) }
+  const run = async (action: 'save' | 'clear') => {
+    setBusy(true)
+    try {
+      const next = await submitRiskSetting(action, draft, api)
+      setDraft(next.draft)
+      setError(next.error)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <details className="ai-list-risk" data-part="risk-setting">
+      <summary>{sizing.text}</summary>
+      <form className="ai-list-risk-form" onSubmit={(event) => { event.preventDefault(); void run('save') }}>
+        <label className="ai-list-risk-field">
+          <span>{RISK_INPUT_LABEL}</span>
+          <input className="input" type="text" inputMode="numeric" autoComplete="off" value={draft} aria-invalid={error ? true : undefined} onChange={(event) => setDraft(event.target.value)} />
+        </label>
+        <button type="submit" className="secondary-button" disabled={busy}>{RISK_SAVE}</button>
+        <button type="button" className="secondary-button" disabled={busy || sizing.per_trade_risk === null} onClick={() => void run('clear')}>{RISK_CLEAR}</button>
+      </form>
+      {error && <p className="ai-list-risk-error" role="status">{error}</p>}
+      <p className="ai-list-risk-basis">{sizing.basis_text}</p>
+    </details>
+  )
+}
+
 type RowChart = { open: boolean; onToggle: () => void; content: ReactNode }
 
 function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPick; selected: boolean; onSelect?: () => void; chart?: RowChart; horizon?: string | null }) {
@@ -92,7 +138,14 @@ function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPic
       {pick.corporate_action_text && <p className="ai-list-corporate">{pick.corporate_action_text}</p>}
       <Reasons reasons={pick.reasons} />
       {/* 加入追蹤 (Issue 1148): only a pick whose levels passed and are still valid; the plan keeps them (UI_COPY_SPEC §12). */}
-      {aiCanTrack(pick) && <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />}
+      {/* The lots of the 每筆風險額度 (Issue 1508) beside it, its own flex item so 加入追蹤 stays a whole line; the same picks
+          (levels shown) as the button, so the row is no taller at 1280. */}
+      {aiCanTrack(pick) && (
+        <div className="ai-list-track">
+          <AddPlanButton pickId={pick.pick_id} openPlanId={pick.open_plan_id} />
+          {pick.sizing && <SizingLine value={pick.sizing.text} />}
+        </div>
+      )}
       {/* The conditions and the levels' basis folded (PR #1153 review 3: two picks on the first screen at 1280×800). */}
       {((pick.levels && pick.entry_condition) || pick.exit_conditions.length > 0 || pick.level_refs.length > 0) && (
         <details className="ai-list-more">
@@ -196,6 +249,9 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
                 : <AiPickList picks={data.picks} renderChart={renderChart} wide={wide} initialChartRank={initialChartRank} horizon={kind === 'short' ? data.horizon_text : null} />}
               {data.data_gaps.length > 0 && <p className="small-note ai-list-gaps">{AI_LIST_GAPS}：{data.data_gaps.join('；')}</p>}
               {data.input_gaps.length > 0 && <p className="small-note ai-list-gaps">{AI_LIST_INPUT_GAPS}：{data.input_gaps.join('；')}</p>}
+              {/* 每筆風險額度 (Issue 1508): after the list, before the rule list's fold; both tabs share the one amount. A tab
+                  without a list has no lots to make, so no row. */}
+              {data.sizing && <RiskSettingRow sizing={data.sizing} />}
             </>
           )}
       </div>

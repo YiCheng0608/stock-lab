@@ -86,6 +86,11 @@ QUERIES = {
         "portfolio_positions",
         "SELECT count(*) FROM portfolio_positions",
     ),
+    # Private too (#1508): a 每筆風險額度 is in the today page's text and screenshots.
+    "per_trade_risk_set": (
+        "user_settings",
+        "SELECT count(*) FROM user_settings WHERE key = 'per_trade_risk'",
+    ),
     "alembic_version": ("alembic_version", "SELECT version_num FROM alembic_version"),
 }
 
