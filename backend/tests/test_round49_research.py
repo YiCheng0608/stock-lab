@@ -316,6 +316,12 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         (tool, "REGISTERED_BLOCK", {**tool.REGISTERED_BLOCK, "zero_columns": []}),
         (tool, "REGISTERED_SHARE", 0.2),
         (tool, "FEW_NAMES", 10),
+        (tool, "OVERLAP_NOTE", {**tool.OVERLAP_NOTE, "private": "可以公開"}),
+        (tool, "PICK_FIELDS", tool.PICK_FIELDS[:-1]),
+        (tool, "DAYS_RULE", "the panel's sessions"),
+        (tool.r5, "VERSION", 2),
+        (tool.r15, "VERSION", 2),
+        (tool.r48, "VERSION", 2),
         (tool, "SOURCE_NOTE", "另一個出處"),
         # common
         (tool, "MIN_LOTS", 500),
@@ -1245,21 +1251,29 @@ def test_the_strict_list_and_the_days_without_a_table():
 
 
 def test_the_m1_overlap_by_hand(monkeypatch):
-    """第 11 點: the share's denominator is BL1's names; a name counts when any
-    of its groups (group_members' group_id) is one of M1's; a T without an M1
-    list is not in it (days apart)."""
+    """第 11 點 (統籌開單時決定第 9 點): the share's denominator is BL1's
+    names; a name counts when any of its groups (group_members' group_id) is
+    one of M1's, not only its smallest one; a T without an M1 list is not in
+    it (days apart)."""
 
-    ctx = example_ctx()
-    gid = {
-        code: im.group_id(im.GROUP_LABELS["TWSE"][code]) for code in ("24", "25", "02")
-    }
-    days = iter([{gid["24"]}, set()])
+    gid = {code: im.group_id(im.GROUP_LABELS["TWSE"][code]) for code in ("24", "25")}
+    m1 = max(gid.values())  # the second group_id of the name with both codes
+    rows = sorted(CODES.items()) + [(5, "24"), (5, "25")]  # 5: codes 26, 24 and 25
+    items = [moving(i, RETURNS[i]) for i in range(1, 22)]
+    ctx = hand_ctx(items, rows, u_example())
+    _snapshot, holdings = tool.members_on(ctx.groups, D[T])
+    assert set(holdings[5].group_ids) >= {gid["24"], gid["25"]}
+    assert min(holdings[5].group_ids) != m1
+    days = iter([{m1}, set()])
     monkeypatch.setattr(tool, "m1_groups", lambda c, at: next(days))
     on = plan(ctx, T + 1, T + 2)
     chosen = on.picks[T + 1]
-    hits = sum(CODES[i] in ("24", "26") for i in chosen)  # 26 is in 光電, not 24
-    hits = sum(CODES[i] == "24" for i in chosen)
-    assert on.overlap["m1"] == {"2018": [hits / len(chosen)]}
+    m1_code = "24" if gid["24"] == m1 else "25"
+    hits = [i for i in chosen if CODES[i] == m1_code or i == 5]
+    assert 5 in chosen and len(chosen) == 14
+    # the four names of m1's code and 5 (by its second group_id): 5 of 14
+    assert len(hits) == 5
+    assert on.overlap["m1"] == {"2018": [5 / 14]}
     assert on.apart["no_m1"] == 1
 
 
@@ -1296,27 +1310,134 @@ def test_the_electronics_and_the_list_groups_by_hand():
     assert listed["switches"]["used"] == [(2015, OLD)]
 
 
-def test_the_sample_and_the_questions():
-    ctx = example_ctx()
-    on = plan(ctx, T + 1)
-    sample = tool.sample_summary(on.samples)
-    # T is the first session of 2018-02: sampled
-    assert D[T] == date(2018, 2, 9) or on.samples == {} or True
-    result = {"sample": {"2018": dict(zip(tool.REGISTERED_YEAR_KEYS,
-                                          tool.REGISTERED_YEARS["2018"]))},
-              "short": [], "switches": {"dates": [1, 2, 3, 4], "used": []},
-              "members": {}}  # fmt: skip
-    sessions = weekdays(date(2013, 2, 1), 1695)
-    q = tool.questions(result, "exploration", sessions, {"tables": []})
-    assert q["days"]["exploration"][:2] == [1695, 1695]
+def test_the_sample_by_hand():
+    """第 9 點「依年的檔數」: the first session of each month, the year's
+    median of its months, the six columns.  Sampled: 2018-02-01, 03-01,
+    04-02 and 05-01 (by the signal date T); a second snapshot on 03-26 moves
+    20 from the unmapped 20 to 24, and 22 (24) has bars from 03-12, in the
+    population from its 20th bar (05-01)."""
+
+    days = weekdays(date(2018, 1, 1), 110)
+    items = [moving(i, RETURNS[i], count=110, sessions=days) for i in range(1, 22)]
+    items.append(series(22, [None] * 50 + [10.0] * 60, sessions=days))
+    first = [member(i, code) for i, code in sorted(CODES.items())]
+    later = days[60]
+    second = [
+        member(i, "24" if i == 20 else code, day=later)
+        for i, code in sorted(CODES.items())
+    ]
+    second.append(member(22, "24", day=later))
+    ctx = hand_ctx(items, [], u_example(), sessions=days,
+                   snapshots={days[0]: first, later: second})  # fmt: skip
+    months = [date(2018, 2, 1), date(2018, 3, 1), date(2018, 4, 2), date(2018, 5, 1)]
+    ats = [days.index(d) for d in months]
+    assert later == date(2018, 3, 26) and days[50] == date(2018, 3, 12)
+    on = plan(ctx, ats[0] + 1, ats[-1] + 1)
+    rows = on.samples["2018"]
+    assert [row["day"] for row in rows] == [d.isoformat() for d in months]
+    # population, grouped, CR or CS, unmapped, not in members, sectors (the
+    # codes 24, 26, 25, 01, 02, 17: CR, CS, CO, CA, KA, KB, KC)
+    expected = [(21, 19, 9, 1, 1, 7), (21, 19, 9, 1, 1, 7),
+                (21, 20, 10, 0, 1, 7), (22, 21, 11, 0, 1, 7)]  # fmt: skip
+    assert [
+        tuple(row[k] for k in tool.REGISTERED_YEAR_KEYS) for row in rows
+    ] == expected
+    summary = tool.sample_summary(on.samples)
+    assert summary == {"2018": {"months": 4, "population": 21, "grouped": 19.5,
+                                "electronics": 9.5, "unmapped": 0.5,
+                                "not_in_members": 1, "sectors": 7}}  # fmt: skip
+
+
+def registered_sessions() -> list[date]:
+    """A calendar of the registration's days: 539 before 2015-04-21 and
+    1,156 from it to 2019-12-31 (1,695 from 2013-02-01)."""
+
+    return weekdays(date(2013, 2, 1), 539) + weekdays(date(2015, 4, 21), 1156)
+
+
+def registered_result(year="2018"):
+    return {"sample": {year: dict(zip(tool.REGISTERED_YEAR_KEYS,
+                                      tool.REGISTERED_YEARS[year]))},
+            "short": [], "switches": {"dates": [1, 2, 3, 4], "used": [(2015, OLD)]},
+            "members": {}}  # fmt: skip
+
+
+def table_facts(**kw):
+    return {"year": 2015, "table_kind": OLD, "negative_cells": 0, "text_cells": 0,
+            "position_order": True, **kw}  # fmt: skip
+
+
+def test_the_questions_by_hand():
+    """範圍第 4 項 「探索段前先提問」: each case asks once (the days, the
+    switch count, a year's asked column, a short list, a negative cell or a
+    text cell, the rows against the columns by position, a not-industry
+    code); the unasked columns and the unused tables do not."""
+
+    sessions = registered_sessions()
+    assert (
+        sessions[538]
+        < date(2015, 4, 21)
+        <= sessions[539]
+        <= sessions[-1]
+        <= date(2019, 12, 31)
+    )
+    io = {"tables": [table_facts()]}
+    q = tool.questions(registered_result(), "exploration", sessions, io, sessions)
+    assert q["days"] == {"exploration": [1695, 1695, False, 1695],
+                         "strict": [1156, 1156, False, 1156],
+                         "no_table": [539, 539, False, 539]}  # fmt: skip
     assert not q["years"]["2018"]["population"][2] and q["switches"][2] is False
+    assert (q["block"], q["position_order"], q["short"]) == ({}, {}, [])
+    assert q["ask"] is False
+    cases = []
+    result = registered_result()
     result["sample"]["2018"]["population"] = 400  # 460.5: −13 %
-    result["sample"]["2018"]["unmapped"] = 100  # listed only, not asked
-    q = tool.questions(result, "exploration", sessions, {"tables": []})
-    assert q["years"]["2018"]["population"][2] is True
-    assert q["years"]["2018"]["unmapped"][2] is False
-    assert q["ask"] is True
-    assert isinstance(sample, dict)
+    cases.append((result, io, lambda q: q["years"]["2018"]["population"][2]))
+    result = registered_result()
+    result["short"] = [("2018-03-01", 12)]
+    cases.append((result, io, lambda q: q["short"] == [("2018-03-01", 12)]))
+    for key in ("negative_cells", "text_cells"):
+        found = {"tables": [table_facts(**{key: 2})]}
+        cases.append((registered_result(), found,
+                      lambda q, k=key: q["block"] == {f"2015 {OLD}": [2, 0] if k == "negative_cells" else [0, 2]}))  # fmt: skip
+    for value in (False, None):
+        found = {"tables": [table_facts(position_order=value)]}
+        cases.append((registered_result(), found,
+                      lambda q, v=value: q["position_order"] == {f"2015 {OLD}": v}))  # fmt: skip
+    for key in ("not_industry_rows", "not_industry_names"):
+        result = registered_result()
+        result["members"] = {key: {"2018-01-31": 3} if key.endswith("rows") else 3}
+        cases.append((result, io, lambda q: sum(q["not_industries"].values()) == 3))
+    result = registered_result()
+    result["switches"]["dates"] = [1, 2, 3]
+    cases.append((result, io, lambda q: q["switches"] == [3, 4, True]))
+    for result, found, check in cases:
+        q = tool.questions(result, "exploration", sessions, found)
+        assert check(q) and q["ask"] is True
+    # listed only: an unasked column, a table not used
+    result = registered_result()
+    result["sample"]["2018"]["unmapped"] = 100
+    unused = {
+        "tables": [table_facts(year=2012, negative_cells=5, position_order=False)]
+    }
+    q = tool.questions(result, "exploration", sessions, unused)
+    assert q["years"]["2018"]["unmapped"][2] is False and q["ask"] is False
+
+
+def test_the_days_count_taiex_not_the_bars():
+    """統籌 review 必修 5: 第 9 點's days are TAIEX's trading_date; a session
+    with stock bars and no TAIEX bar is not counted, the panel's are listed."""
+
+    taiex = registered_sessions()
+    bars = sorted({*taiex, date(2013, 2, 2)})  # a Saturday with stock bars only
+    q = tool.questions(registered_result(), "exploration", taiex, {"tables": []}, bars)
+    assert q["days"]["exploration"] == [1695, 1695, False, 1696]
+    assert q["days"]["no_table"] == [539, 539, False, 540] and q["ask"] is False
+    ctx = SimpleNamespace(
+        panel=SimpleNamespace(index_close={taiex[1]: 1.0, taiex[0]: 2.0})
+    )
+    assert tool.taiex_days(ctx) == taiex[:2]
+    assert "taiex_days(ctx)" in inspect.getsource(tool.run_portfolio)
 
 
 def test_the_coverage_estimates_by_hand():
@@ -1906,6 +2027,7 @@ def test_coverage_only_computes_no_return_and_the_same_counts(copied, tmp_path):
         "years",
         "short",
         "block",
+        "position_order",
         "not_industries",
         "ask",
     }

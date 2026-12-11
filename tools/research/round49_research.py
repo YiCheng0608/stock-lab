@@ -81,6 +81,7 @@ import round33_research as r33  # noqa: E402
 import round37_research as r37  # noqa: E402
 import round42_research as r42  # noqa: E402
 import round43_research as r43  # noqa: E402
+import round48_research as r48  # noqa: E402
 
 VERSION = 1
 DESIGN = "1523"
@@ -408,6 +409,9 @@ REGISTERED_BLOCK = {
 }
 REGISTERED_SHARE = 0.10  # a difference above 10 % asks
 FEW_NAMES = 20  # a signal date with fewer names than N asks
+# 第 9 點's 交易日 (統籌 review 必修 5): TAIEX's trading_date in the research DB,
+# the registration's count; the panel's sessions are listed beside it
+DAYS_RULE = "第 9 點的段內交易日數研究 DB 的 TAIEX trading_date（panel 的 index_close），日線的交易日只並列"
 
 # The registration (docs 第四十九輪：BL1), word for word.  ``start`` as
 # ``explore_research``: ("date", day) is the first session from day.
@@ -597,9 +601,18 @@ def definitions() -> dict[str, Any]:
                 ],
                 "few": FEW_NAMES,
                 "source": SOURCE_NOTE,
+                # 名單檔只留本機 (#1523 統籌開單時決定) and picks.csv's fields
+                "private": [OVERLAP_NOTE["private"], list(PICK_FIELDS)],
+                # the days of 第 9 點
+                "days": DAYS_RULE,
                 # the summaries (round10's overlap_summary, round37's reductions)
                 "share": [r10.VERSION, r10.definitions_sha256()],
                 "percentile": [r37.VERSION, r37.definitions_sha256()],
+                # the report lines (round5's _window_facts, _row, threshold;
+                # round15's _excess_line) and round48's invested_estimate
+                "r5": [r5.VERSION, r5.definitions_sha256()],
+                "p1": [r15.VERSION, r15.definitions_sha256()],
+                "bj1": [r48.VERSION, r48.definitions_sha256()],
             },
         },
         "limit": [
@@ -858,8 +871,10 @@ class Table:
         }
 
     def position_order(self) -> bool | None:
-        """Listed only: io_sectors' positions put the block's codes in the
-        written order (the rows 01～ and the columns AA～SC)."""
+        """io_sectors' positions put the block's codes in the written order
+        (the rows 01～ and the columns AA～SC, so the 2017 tables' row k is
+        column k); not True is asked before the exploration (``questions``),
+        the block is taken by the codes either way."""
 
         rows = self.sectors.get("row") or {}
         columns = self.sectors.get("column") or {}
@@ -1587,6 +1602,13 @@ def sample_summary(samples: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     return out
 
 
+def taiex_days(ctx: Context) -> list[date]:
+    """``DAYS_RULE``: TAIEX's trading dates in the research DB (the panel's
+    ``index_close``, read from the copy's start to the segment's end)."""
+
+    return sorted(ctx.panel.index_close)
+
+
 def segment_days(sessions: list[date], segment: str) -> int:
     """第 9 點's 交易日: the sessions from the first signal date (the
     exploration) or the segment's first day to its last day; ``strict`` from
@@ -1613,7 +1635,11 @@ def _differs(mine, theirs) -> bool:
 
 
 def questions(
-    result: dict[str, Any], segment: str, sessions: list[date], io: dict[str, Any]
+    result: dict[str, Any],
+    segment: str,
+    sessions: list[date],
+    io: dict[str, Any],
+    panel_sessions: list[date] | None = None,
 ) -> dict[str, Any]:
     """範圍第 4 項 (one segment): the cases to ask about before the
     exploration, against the registration's tables."""
@@ -1622,8 +1648,14 @@ def questions(
     if segment == EXPLORATION:
         days["strict"] = segment_days(sessions, "strict")
         days["no_table"] = segment_days(sessions, "no_table")
+    # [TAIEX's days, the registration's, differ, the panel's sessions (listed)]
     day_rows = {
-        key: [n, REGISTERED_DAYS[key], n != REGISTERED_DAYS[key]]
+        key: [
+            n,
+            REGISTERED_DAYS[key],
+            n != REGISTERED_DAYS[key],
+            None if panel_sessions is None else segment_days(panel_sessions, key),
+        ]
         for key, n in days.items()
     }
     sample = result.get("sample") or {}
@@ -1657,12 +1689,19 @@ def questions(
         if (t["year"], t["table_kind"]) in used
         and (t["negative_cells"] or t["text_cells"])
     }
+    # 統籌 review 必修 4: the rows 01～ against the columns AA～SC by position
+    order = {
+        f"{t['year']} {t['table_kind']}": t["position_order"]
+        for t in io.get("tables", [])
+        if (t["year"], t["table_kind"]) in used and t["position_order"] is not True
+    }
     out = {
         "days": day_rows,
         "switches": switch_row,
         "years": years,
         "short": list(result.get("short") or []),
         "block": block,
+        "position_order": order,
         "not_industries": not_industry,
     }
     out["ask"] = bool(
@@ -1671,6 +1710,7 @@ def questions(
         or any(cell[2] for row in years.values() for cell in row.values())
         or out["short"]
         or block
+        or order
         or not_industry["member_rows"]
         or not_industry["population"]
     )
@@ -1692,22 +1732,7 @@ def block_comparison(io: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def invested_estimate(
-    filled: dict[int, int], first: int, last: int, hold: int, top: int
-) -> float | None:
-    """``LISTED_RULES["invested"]`` (--coverage-only): each session with an
-    equity, Σ min(filled, top) ÷ top over the buy sessions in (s − hold, s],
-    ÷ hold; the mean."""
-
-    if last < first:
-        return None
-    values = []
-    for s in range(first, last + 1):
-        total = sum(
-            min(filled.get(b, 0), top) / top for b in range(s - hold + 1, s + 1)
-        )
-        values.append(total / hold)
-    return statistics.fmean(values)
+invested_estimate = r48.invested_estimate
 
 
 def io_facts(io: Io) -> dict[str, Any]:
@@ -1904,7 +1929,9 @@ def run_portfolio(
         result["invested"] = invested_estimate(
             planned.filled, first, last, spec["hold"], spec["top"]
         )
-        result["questions"] = questions(result, segment, sessions, io_facts(ctx.io))
+        result["questions"] = questions(
+            result, segment, taiex_days(ctx), io_facts(ctx.io), sessions
+        )
         return result
     mine, population, subset = engines(ctx, name, planned, first, last)
     returns = pr.daily_returns(mine.equity)
@@ -2518,8 +2545,9 @@ COVERAGE_NOTES = (
     "- 平均投入比例是不讀價格的估計：每個有淨值的交易日，含當天在內的前 20 個訊號日（20 份子帳戶）各自 T+1 買得到的檔數 ÷ 20 的平均，"
     "再對交易日平均（不計順延與子帳戶的現金）；期末未賣的比例與 `no_cash` 由探索段、驗證段的報告列模擬的實數；"
     "對有組的子母體與較嚴日期的超額不列",
-    "- 和登記段第 9 點的段落表對照：段內交易日從探索段的第一個訊號日 2013-02-01（驗證段從 2020-01-02、"
-    "較嚴日期的探索段從 2015-04-21）數到段末，沒有表的日子從 2013-02-01 數到 2015-04-20，和登記段同一個口徑；"
+    "- 和登記段第 9 點的段落表對照：段內交易日數研究 DB 的 TAIEX `trading_date`（同登記段），從探索段的第一個訊號日 "
+    "2013-02-01（驗證段從 2020-01-02、較嚴日期的探索段從 2015-04-21）數到段末，沒有表的日子從 2013-02-01 數到 "
+    "2015-04-20；日線的交易日（`Panel.sessions`，名單與模擬用的）並列、不比；"
     "本工具有淨值的交易日從下一個交易日起，差 1 日是口徑差",
     "- 和登記段第 9 點「依年的檔數」對照：同一種抽樣（每月第一個交易日，取該年各月的中位），只算訊號日在段內的月份；"
     "口徑差：登記段的母體是近似（這一檔自己的日線均量、沒扣日線排除清單），產業碼沒套 `REMAP_2023`；"
@@ -2559,9 +2587,10 @@ def question_lines(segments: dict[str, Any]) -> list[str]:
             switch = q.get("switches") or [None, None, False]
             not_industry = q.get("not_industries") or {}
             lines += [
-                f"- {stage} {name} 段內交易日："
+                f"- {stage} {name} 段內交易日（TAIEX 的 `trading_date`）："
                 + "、".join(
-                    f"{key} {_cell(cell[0])}（登記段 {_cell(cell[1])}，{'不同' if cell[2] else '相同'}）"
+                    f"{key} {_cell(cell[0])}（登記段 {_cell(cell[1])}，{'不同' if cell[2] else '相同'}；"
+                    f"日線的交易日 {_cell(cell[3] if len(cell) > 3 else None)}）"
                     for key, cell in days.items()
                 ),
                 f"- {stage} {name} 段內換表次數 {_cell(switch[0])}（登記段 {_cell(switch[1])}）："
@@ -2574,6 +2603,14 @@ def question_lines(segments: dict[str, Any]) -> list[str]:
                     "、".join(
                         f"{k}（負值 {v[0]}、`text_cells` {v[1]}）"
                         for k, v in (q.get("block") or {}).items()
+                    )
+                    or "沒有"
+                ),  # fmt: skip
+                f"- {stage} {name} 用到的表 `io_sectors` 的 `position` 和列 01～、欄 AA～SC 的寫死順序不同或對不上的表："
+                + (
+                    "、".join(
+                        f"{k}（{'不同' if v is False else '對不上'}）"
+                        for k, v in (q.get("position_order") or {}).items()
                     )
                     or "沒有"
                 ),  # fmt: skip
@@ -2609,14 +2646,15 @@ def sample_lines(segments: dict[str, Any]) -> list[str]:
 
 def days_lines(segments: dict[str, Any]) -> list[str]:
     lines = [
-        "| 段 | 項 | 段內交易日 | 登記段 | 有淨值的交易日 |",
-        "| --- | --- | ---: | ---: | ---: |",
+        "| 段 | 項 | 段內交易日（TAIEX） | 登記段 | 日線的交易日 | 有淨值的交易日 |",
+        "| --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for segment, part in segments.items():
         for row in part["hypotheses"].values():
             for key, cell in ((row.get("questions") or {}).get("days") or {}).items():
                 lines.append(
                     f"| {SEGMENT_NAMES[segment]} | {key} | {_cell(cell[0])} | {_cell(cell[1])} "
+                    f"| {_cell(cell[3] if len(cell) > 3 else None)} "
                     f"| {_cell((row.get('window') or {}).get('days')) if key == segment else '—'} |"
                 )
     return lines
