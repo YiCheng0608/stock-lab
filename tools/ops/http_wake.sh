@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Waker of the event monitor in the scheduler container (#338, B3): asks the wake
-# listener on the Windows host (tools/ops/wake_listener.py) to wake the coordinator.
+# Waker of the event monitor where Orca is not (#338, B3; stock-lab's scheduler container,
+# the backup of the host runner since #1509): asks the wake listener on the host
+# (tools/ops/wake_listener.py) to wake the coordinator.
 # monitor.sh runs it as `--waker <this script>` with the waker arguments TERMINAL TEXT;
 # neither is sent: the listener takes the terminal from the coordinator heartbeat and
 # words the line itself, so nothing the container holds reaches the terminal as text.

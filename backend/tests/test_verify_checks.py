@@ -4193,6 +4193,14 @@ AI_LEVELS = {
 
 
 OVERLAP_SUMMARY = "同族群 1 組，曝險重疊"
+# #1508: 20,000 of 21.30 − 20.05 (1,250 a lot) is 16 lots; the row at the block's end, opened.
+SIZING = {
+    "per_trade_risk": 20000,
+    "text": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+    "basis_text": "張數＝每筆風險額度 ÷（進場上緣 − 停損）÷ 1,000 股",
+}
+LOTS = "依每筆風險額度換算 16 張（每張風險 1,250 元）"
+RISK_ROW = f"{SIZING['text']}\n每筆風險額度（元）\n儲存\n清除\n{SIZING['basis_text']}\n"
 OVERLAP = (
     "同族群：示範產業（產業）#1、#2。"
     "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
@@ -4217,6 +4225,7 @@ def _ai_list(**change):
         },
         # #1504: 9100 and 9204 in the same industry.
         "group_overlap": {"text": OVERLAP, "summary": OVERLAP_SUMMARY},
+        "sizing": SIZING,
         "picks": [
             {
                 "rank": 1,
@@ -4228,6 +4237,7 @@ def _ai_list(**change):
                 "expired_text": None,
                 "corporate_action_text": "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同",
                 "also_in": {"kind": "short", "rank": 1, "text": "也在短線 #1"},
+                "sizing": {"lots": 16, "text": LOTS},
             },
             {
                 "rank": 2,
@@ -4239,6 +4249,7 @@ def _ai_list(**change):
                 "expired_text": None,
                 "corporate_action_text": None,
                 "also_in": None,
+                "sizing": None,
             },
         ],
     }
@@ -4259,6 +4270,7 @@ def _ai_short(**change):
         "prompt_version": "ai_short_v1",
         "failure": None,
         "group_overlap": {"text": None, "summary": None},
+        "sizing": SIZING,
         "picks": [
             {
                 "rank": 1,
@@ -4272,6 +4284,7 @@ def _ai_short(**change):
                 "also_in": {"kind": "hold", "rank": 1, "text": "也在持有 #1"},
                 # #1234: the short list's picks can be tracked too.
                 "open_plan_id": 7,
+                "sizing": {"lots": 16, "text": LOTS},
             },
         ],
     }
@@ -4285,7 +4298,7 @@ SHORT_BLOCK = (
     "模型 claude-sonnet-5-5 · 提示 ai_short_v1 · AI 推論，未經驗證\n"
     "1 9100 示範一 題材發酵 · 族群 · 把握中 也在持有 #1 短線到期 10/22\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
-    "根據題材升溫，推論短線發酵\n已在追蹤\n"
+    f"根據題材升溫，推論短線發酵\n已在追蹤\n{LOTS}\n{RISK_ROW}"
     "規則名單（背景計算，對答案用的基準） 2 檔\n"
 )
 AI_BLOCK = (
@@ -4297,8 +4310,9 @@ AI_BLOCK = (
     "1 9100 示範一 突破 · 技術面＞消息 · 把握中 也在短線 #1\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
     "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同\n"
-    "根據收盤創新高，推論突破\n加入追蹤\n"
+    f"根據收盤創新高，推論突破\n加入追蹤\n{LOTS}\n"
     "2 9204 示範生技 題材發酵 · 族群 · 把握低\n價位未通過核對，未顯示\n根據族群轉強，推論題材發酵\n"
+    f"{RISK_ROW}"
     "規則名單（背景計算，對答案用的基準） 2 檔\n"
 )
 
@@ -4336,8 +4350,8 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
     # #1504: the hold list's 同族群 line; the short list has none.
     assert "同族群 1 行" in hold and "沒有同族群" in short
     assert (
-        "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔；`加入追蹤` 1、`已在追蹤` 0）"
-        in result
+        "2 檔依名次（1 檔有價位、1 檔寫原因；除權息警示 1 檔；`加入追蹤` 1、`已在追蹤` 0；"
+        "張數 1 檔）；`每筆風險額度 20,000 元，依 AI 價位換算張數`" in result
     )
     # T8 still counts one badge per candidate note: the block's is T30's.
     assert "`AI 推論` 2 行" in page_checks.t8(run)
@@ -4420,6 +4434,26 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
         (
             AI_BLOCK.replace(f"{OVERLAP}\n", f"{OVERLAP}\n族群無資料：#2\n"),
             "段內同族群的行 2 行，預期 1",
+        ),
+        # #1508: the 每筆風險額度 line, and each pick's lots line or none.
+        (
+            AI_BLOCK.replace(f"{SIZING['text']}\n", ""),
+            "段內缺每筆風險額度整行",
+        ),
+        (
+            AI_BLOCK.replace(f"{LOTS}\n", ""),
+            f"9100 示範一 的張數行是 []，預期 [`{LOTS}`]",
+        ),
+        (
+            AI_BLOCK.replace(LOTS, LOTS.replace("16 張", "17 張")),
+            "9100 示範一 的張數行是 ['依每筆風險額度換算 17 張",
+        ),
+        (
+            AI_BLOCK.replace(
+                "價位未通過核對，未顯示\n",
+                "價位未通過核對，未顯示\n每筆風險額度不足 1 張（每張風險 9,000 元）\n",
+            ),
+            "9204 示範生技 的 sizing 是 null 卻有",
         ),
     ],
 )

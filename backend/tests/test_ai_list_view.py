@@ -1078,6 +1078,183 @@ def test_the_overlap_words_have_no_order_wording(db):
     assert directive_words([*texts, "今日買進"]) != []
 
 
+# --- 每筆風險額度 (#1508): the lots of the user's amount ------------------------------
+
+BREAKOUT_102 = {
+    "entry": {"type": "breakout", "low": 100.0, "high": 102.0},
+    "stop": 96.0,
+    "target_1": 110.0,
+    "target_2": None,
+    "risk_reward": 1.5,
+    "valid_sessions": 3,
+    "valid_until": "2026-09-09",
+}
+PULLBACK_102 = {
+    **BREAKOUT_102,
+    "entry": {"type": "pullback", "low": 99.0, "high": 102.0},
+}
+FLOAT_EDGE = {**BREAKOUT_102, "entry": {"type": "pullback", "low": 10.0, "high": 10.15}}
+FLOAT_EDGE["stop"] = 9.85
+SIZED = [
+    {"rank": 1, "symbol": "1477", "name": "聚陽", "display": BREAKOUT_102},
+    {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK_102},
+    {"rank": 3, "symbol": "9999", "name": "範例", "display": None},
+]
+UNSET = "每筆風險額度：未設定（設定後依 AI 價位換算張數）"
+SIZING_KEYS = {"per_trade_risk", "text", "basis_text"}
+
+
+def test_without_an_amount_no_pick_has_lots(db):
+    """AC-1: unset (and 08:45's call, with no amount) is no lots at all."""
+
+    _reading(db, picks=SIZED)
+    for view in (
+        ai_list.view(db, today=MONDAY),
+        ai_list.view(db, today=MONDAY, per_trade_risk=None),
+    ):
+        assert [pick["sizing"] for pick in view["picks"]] == [None, None, None]
+        assert view["sizing"]["per_trade_risk"] is None
+        assert view["sizing"]["text"] == UNSET
+        assert view["sizing"]["basis_text"] == ai_list.SIZING_BASIS_TEXT
+
+
+@pytest.mark.parametrize("rank,entry_type", [(1, "breakout"), (2, "pullback")])
+def test_the_lots_are_of_the_entry_high(db, rank, entry_type):
+    """AC-1: 20,000 ÷ ((102.00 − 96.00) × 1,000) is 3 lots of 6,000 for a breakout
+    and a pullback alike (the zone's high, not reference_entry: 5 lots)."""
+
+    _reading(db, picks=SIZED)
+    view = ai_list.view(db, today=MONDAY, per_trade_risk=20000)
+    pick = view["picks"][rank - 1]
+    assert pick["levels"]["entry"]["type"] == entry_type
+    assert pick["sizing"] == {
+        "status": "lots",
+        "entry_price": 102.0,
+        "stop": 96.0,
+        "risk_per_lot": 6000,
+        "lots": 3,
+        "text": "依每筆風險額度換算 3 張（每張風險 6,000 元）",
+    }
+    assert view["sizing"] == {
+        "per_trade_risk": 20000,
+        "text": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+        "basis_text": ai_list.SIZING_BASIS_TEXT,
+    }
+
+
+def test_the_lots_are_not_floored_from_a_float(db):
+    """AC-1: 900 ÷ ((10.15 − 9.85) × 1,000) is 3, not 2 of 2.9999…."""
+
+    assert 900 / ((10.15 - 9.85) * 1000) < 3
+    _reading(db, picks=[{**SIZED[0], "display": FLOAT_EDGE}])
+    sizing = ai_list.view(db, today=MONDAY, per_trade_risk=900)["picks"][0]["sizing"]
+    assert sizing["risk_per_lot"] == 300 and sizing["lots"] == 3
+
+
+def test_many_lots_have_thousands_separators():
+    """PR #1510 review: the lots read like the amounts, 「10,000,000 張」."""
+
+    tiny = {**BREAKOUT_102, "entry": {"type": "breakout", "low": 9.99, "high": 10.0}}
+    tiny["stop"] = 9.99
+    sizing = ai_list.pick_sizing(tiny, 100_000_000)
+    assert sizing["risk_per_lot"] == 10 and sizing["lots"] == 10_000_000
+    assert sizing["text"] == "依每筆風險額度換算 10,000,000 張（每張風險 10 元）"
+
+
+def test_an_amount_below_one_lot_says_so_not_zero_lots(db):
+    """AC-1: 5,999 of a 6,000 lot is below one lot, 0 lots, never 「0 張」."""
+
+    _reading(db, picks=SIZED)
+    sizing = ai_list.view(db, today=MONDAY, per_trade_risk=5999)["picks"][0]["sizing"]
+    assert sizing["status"] == "below_one_lot" and sizing["lots"] == 0
+    assert sizing["text"] == "每筆風險額度不足 1 張（每張風險 6,000 元）"
+    assert "0 張" not in sizing["text"]
+    exact = ai_list.view(db, today=MONDAY, per_trade_risk=6000)["picks"][0]["sizing"]
+    assert exact["status"] == "lots" and exact["lots"] == 1
+
+
+def test_a_pick_without_levels_shown_has_no_lots(db):
+    """AC-1: levels failed, or past their validity: no lots."""
+
+    _reading(db, picks=SIZED)
+    failed = ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][2]
+    assert failed["levels_status"] == "fail" and failed["sizing"] is None
+    # The picks hold to 09/09: on 09/10 they are past.
+    for pick in ai_list.view(db, today=date(2026, 9, 10), per_trade_risk=20000)[
+        "picks"
+    ]:
+        assert pick["levels"] is None and pick["sizing"] is None
+
+
+@pytest.mark.parametrize("stop", [102.0, 103.0])
+def test_a_lot_that_risks_nothing_has_no_lots_and_is_logged(db, monkeypatch, stop):
+    """AC-1: the checks rule a stop at or over the entry high out; a hand-made one
+    is no lots, logged (recorded on the logger itself: other suites reconfigure
+    logging, so caplog is not reliable in the full run)."""
+
+    logged: list[str] = []
+    monkeypatch.setattr(
+        ai_list.LOGGER, "warning", lambda message, *args: logged.append(message % args)
+    )
+    bad = {**BREAKOUT_102, "stop": stop}
+    _reading(db, picks=[{**SIZED[0], "display": bad}])
+    pick = ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][0]
+    assert pick["levels"] is not None and pick["sizing"] is None
+    assert logged == ["ai_list sizing risk per lot <= 0 symbol=1477"]
+
+
+def test_a_not_applicable_or_ex_rights_pick_still_has_its_lots(db):
+    """The lots are of the levels shown: a corporate-action pick keeps them."""
+
+    _reading(db, picks=SIZED, corporate=True)
+    pick = ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][0]
+    assert pick["corporate_action_text"] and pick["sizing"]["lots"] == 3
+
+
+def test_both_lists_have_the_lots_and_the_empty_list_the_same_keys(db):
+    """AC-1: the short and hold lists both; ``_empty`` has the same ``sizing`` keys."""
+
+    for kind in ai_list.KINDS:
+        empty = ai_list.view(db, today=MONDAY, kind=kind, per_trade_risk=20000)
+        assert empty["status"] == "missing"
+        assert set(empty["sizing"]) == SIZING_KEYS
+        assert empty["sizing"]["per_trade_risk"] == 20000
+        assert ai_list.view(db, today=MONDAY, kind=kind)["sizing"]["text"] == UNSET
+    _reading(db, picks=SIZED)
+    _short(db, picks=SIZED)
+    for kind in ai_list.KINDS:
+        view = ai_list.view(db, today=MONDAY, kind=kind, per_trade_risk=20000)
+        assert view["kind"] == kind and set(view["sizing"]) == SIZING_KEYS
+        assert [p["sizing"] and p["sizing"]["lots"] for p in view["picks"]] == [
+            3,
+            3,
+            None,
+        ]
+    done = ai_list.view(db, today=MONDAY)
+    assert "sizing" in done
+    assert set(ai_list._empty("hold", "v", MONDAY, None)) <= set(done)
+
+
+def test_the_sizing_words_have_no_order_wording(db):
+    """AC-1: no order wording, and none of 建議／下單／掛單／買進／賣出."""
+
+    _reading(db, picks=SIZED)
+    texts = [
+        ai_list.SIZING_UNSET_TEXT,
+        ai_list.SIZING_BASIS_TEXT,
+        ai_list.view(db, today=MONDAY, per_trade_risk=20000)["sizing"]["text"],
+        ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][0]["sizing"][
+            "text"
+        ],
+        ai_list.view(db, today=MONDAY, per_trade_risk=1)["picks"][0]["sizing"]["text"],
+    ]
+    assert directive_words(texts) == []
+    for text in texts:
+        for word in ("建議", "下單", "掛單", "買進", "賣出"):
+            assert word not in text, (word, text)
+    assert directive_words([*texts, "今日買進"]) != []
+
+
 # --- the API -------------------------------------------------------------------------
 
 

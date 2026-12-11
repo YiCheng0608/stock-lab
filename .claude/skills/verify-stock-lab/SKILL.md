@@ -102,7 +102,7 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
    dc run --rm --no-deps -v "$V:/src:ro" scheduler cp /src/stock.db /data/stock.db
    ```
 5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339），`$V/stock.db` 不升級。
-6. **私人資料**：`"$PY" -B "$WT/.claude/skills/verify-stock-lab/db_facts.py" "$V/stock.db" > "$OUT/facts.json"`。`portfolio_positions` 大於 0 時今日與行動頁會出現庫存，本次是私人模式，見[私人資料](#私人資料)。
+6. **私人資料**：`"$PY" -B "$WT/.claude/skills/verify-stock-lab/db_facts.py" "$V/stock.db" > "$OUT/facts.json"`。`portfolio_positions` 大於 0（今日與行動頁會出現庫存）或 `per_trade_risk_set` 大於 0（今日頁會出現每筆風險額度與換算張數，#1508）時，本次是私人模式，見[私人資料](#私人資料)。
 
 ### 2. 起服務並跑 CI 檢查
 
@@ -179,7 +179,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 ### 私人資料
 
-私人模式（`facts.json` 的 `portfolio_positions` 大於 0）時，`page_checks.py` 的輸出整個寫到 `$OUT/.private/`（不推送），並 `mv "$OUT/copy.json" "$OUT/.private/"`。推送的 summary 改用 `page_checks.py` 同時寫出的 `status.md`（同樣的表格，只有每條檢查的結果，不含證據文字）：`cp "$OUT/.private/status.md" "$OUT/summary.md"`，再照[證據](#4-證據)第 2 步在前面加段落並註明「私人模式」。人工檢查樣本只有新聞與候選、沒有庫存，可以推送：`cp -r "$OUT/.private/manual" "$OUT/"`；人工檢查的證據寫樣本 id 與原句，不抄庫存行。
+私人模式（`facts.json` 的 `portfolio_positions` 或 `per_trade_risk_set` 大於 0）時，`page_checks.py` 的輸出整個寫到 `$OUT/.private/`（不推送），並 `mv "$OUT/copy.json" "$OUT/.private/"`。推送的 summary 改用 `page_checks.py` 同時寫出的 `status.md`（同樣的表格，只有每條檢查的結果，不含證據文字）：`cp "$OUT/.private/status.md" "$OUT/summary.md"`，再照[證據](#4-證據)第 2 步在前面加段落並註明「私人模式」。人工檢查樣本只有新聞與候選、沒有庫存，可以推送：`cp -r "$OUT/.private/manual" "$OUT/"`；人工檢查的證據寫樣本 id 與原句，不抄庫存行。
 
 ## 起服務
 

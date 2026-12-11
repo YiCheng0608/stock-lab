@@ -10,9 +10,12 @@ patrol.sh says why there are no source lines. The harness is test_coordinator_sc
 
 from __future__ import annotations
 
+import gzip
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -475,3 +478,259 @@ def test_the_loaders_refuse_a_bad_event_sources(tmp_path: Path, value) -> None:
             run.stdout.startswith("ERR ")
             and "event_sources 要是模組名的陣列" in run.stdout
         )
+
+
+# --- the host runner reads the job logs in the scheduler container (#1509) -----------
+# MONITOR_RUNNER=launchd (monitor.sh --runner launchd): stock_lab_events.py runs its own
+# read in the container (docker exec) and gets the events and status lines back as JSON.
+# The fake docker answers ps with one container and runs exec on this checkout's module
+# over a fixture directory standing in for the volume's /data/logs.
+FAKE_DOCKER = r"""#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_DIR/docker_calls.log"
+mode="$(cat "$FAKE_DIR/docker_mode" 2>/dev/null || echo ok)"
+case "$mode" in
+  hang) exec sleep 60 ;;
+  down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1 ;;
+esac
+case "$1" in
+  # A one-off `compose run scheduler …` container is listed first unless filtered out.
+  ps)
+    [ "$mode" = none ] && exit 0
+    case " $* " in *" label=com.docker.compose.oneoff=False "*) ;; *) echo 0ff0ff0ff0ff ;; esac
+    echo 4f2a9c1d0e7b ;;
+  exec)
+    [ "$2" = 4f2a9c1d0e7b ] || { echo "Error response from daemon: No such container: $2" >&2; exit 1; }
+    # An image from before #1509: the module has no read entry and prints nothing.
+    [ "$mode" = old ] && exit 0
+    [ "$mode" = shape ] && { echo '{"events": []}'; exit 0; }
+    [ "$3 $4 $5 $6 $7 $8" = "python -X utf8 /app/tools/ops/stock_lab_events.py read /data/logs" ] || exit 2
+    exec "$FAKE_PYTHON" -B -X utf8 "$FAKE_OPS/stock_lab_events.py" read "$FAKE_LOGS" "$9" "${10}"
+    ;;
+esac
+"""
+ORIGIN = NOW - 3600
+
+
+def _fake_docker(directory: Path, fake: Path, ops: Path, logs: Path) -> dict:
+    """The fake docker in DIRECTORY and the environment it needs."""
+    path = directory / "docker"
+    path.write_text(FAKE_DOCKER, encoding="utf-8", newline="\n")
+    path.chmod(0o755)
+    return {
+        "FAKE_DIR": fake.as_posix(),
+        "FAKE_PYTHON": sys.executable,
+        "FAKE_OPS": ops.as_posix(),
+        "FAKE_LOGS": logs.as_posix(),
+    }
+
+
+def _source_module():
+    sys.path.insert(0, str(OPS))
+    try:
+        import stock_lab_events
+    finally:
+        sys.path.remove(str(OPS))
+    return stock_lab_events
+
+
+def _write_logs(logs: Path, files: dict) -> None:
+    logs.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        if name.endswith(".gz"):
+            (logs / name).write_bytes(gzip.compress(text.encode("utf-8")))
+        else:
+            (logs / name).write_text(text, encoding="utf-8")
+
+
+LOG_SETS = {
+    "empty": {},
+    "daily": {
+        "daily-20261024.log.gz": "===== 2026-10-25T10:50:00Z end exit=0 seconds=900\n",
+        "daily-20261025.log": "x\n===== 2026-10-25T11:30:00Z end exit=1 seconds=60\n",
+    },
+    "news": {
+        "news-20261025.log": (
+            "===== 2026-10-25T10:10:00Z end exit=0 news_llm_exit=1\n"
+            "===== 2026-10-25T11:10:00Z end exit=0 news_llm_exit=0\n"
+            "===== 2026-10-25T11:20:00Z end exit=2 news_llm_exit=wrapper_error\n"
+            "===== 2026-10-25T11:40:00Z end exit=2 news_llm_exit=wrapper_error\n"
+            "running, no end line yet\n"
+        ),
+        "watchdog.log": (
+            "2026-10-25T10:00:00Z gh_auth_failed exit=1 date=2026-10-25 | old\n"
+            "2026-10-25T11:45:00Z gh_auth_failed exit=1 date=2026-10-25 | 被拒\n"
+        ),
+    },
+    "everything": {
+        "daily-20261025.log": "===== 2026-10-25T11:30:00Z end exit=0 seconds=900\n",
+        "news-20261024.log.gz": "===== 2026-10-25T11:05:00Z end exit=1\n",
+        "news-20261025.log": "===== 2026-10-25T11:55:00Z end exit=1\n",
+        "watchdog.log": "2026-10-25T11:45:00Z schedules_ok | 排程正常\n",
+    },
+}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake docker is a bash script")
+@pytest.mark.parametrize("name", sorted(LOG_SETS))
+def test_the_container_read_equals_the_local_read(
+    tmp_path: Path, monkeypatch, name: str
+) -> None:
+    """AC-3: the same logs read here and through the (fake) container give the same
+    events (id, kind, ref, summary, tier and the rest) and status lines."""
+    logs, fake = tmp_path / "volume", tmp_path / "fake"
+    fake.mkdir()
+    _write_logs(logs, LOG_SETS[name])
+    env = _fake_docker(fake, fake, OPS, logs)
+    module = _source_module()
+    monkeypatch.delenv("MONITOR_RUNNER", raising=False)
+    local = (module.events(logs, ORIGIN, NOW), module.status(logs))
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("MONITOR_RUNNER", "launchd")
+    module._read.clear()
+    # The host's queue directory has none of the logs: they are read in the container.
+    remote = (module.events(tmp_path / "queue", ORIGIN, NOW), module.status(None))
+    assert remote == local
+    calls = (fake / "docker_calls.log").read_text("utf-8").splitlines()
+    assert len(calls) == 2 and calls[0].startswith("ps --filter ")
+    assert "label=com.docker.compose.service=scheduler" in calls[0]
+    assert calls[1].startswith("exec 4f2a9c1d0e7b python -X utf8 ")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake docker is a bash script")
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [
+        ("missing", "docker 找不到"),
+        ("down", "docker ps 失敗（exit 1）：Cannot connect to the Docker daemon"),
+        ("hang", "docker ps 逾時（1 秒）"),
+        ("none", "容器不在（compose project stock-lab 的 scheduler 沒在跑）"),
+        ("old", "容器裡的 stock_lab_events.py 是舊版或回的格式不對（沒有輸出）"),
+        (
+            "shape",
+            '容器裡的 stock_lab_events.py 是舊版或回的格式不對（{"events": []}）',
+        ),
+    ],
+)
+def test_a_container_that_cannot_answer_costs_this_source_alone(
+    mon: Harness, mode: str, reason: str
+) -> None:
+    """AC-3: docker missing, not answering, slow, no scheduler container or an image
+    from before #1509: source_failed with the reason; the GitHub, worktree and session
+    events, the heartbeat and the wake as always."""
+    logs = mon.data / "logs"
+    env = _fake_docker(mon.bin, mon.fake, mon.ops, logs)
+    if mode == "missing":
+        # Not one on PATH either: a CI runner has a real docker.
+        env["STOCK_EVENTS_DOCKER"] = (mon.root / "no-docker" / "docker").as_posix()
+    else:
+        (mon.fake / "docker_mode").write_text(mode, encoding="utf-8")
+    result = mon.run(
+        "monitor.sh",
+        "--once",
+        "--runner",
+        "launchd",
+        MONITOR_NOW=str(NOW),
+        STOCK_EVENTS_DOCKER_TIMEOUT="1",
+        **env,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _kinds(mon) == GENERIC
+    assert _beat(mon)["written_at"] == "2026-10-25T12:00:00Z"
+    assert _beat(mon)["runner"] == "launchd"
+    failed = _log(mon, "source_failed")
+    assert len(failed) == 1 and f"stock_lab_events RuntimeError: {reason}" in failed[0]
+    assert "wake=sent" in _log(mon, "poll")[0]
+    assert f"事件來源 stock_lab_events 讀不到：RuntimeError: {reason}" in _patrol(mon)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake docker is a bash script")
+def test_the_host_runner_records_the_container_logs(mon: Harness) -> None:
+    """monitor.sh --runner launchd: the daily end line in the container's volume is a
+    job_end event, and patrol prints the status lines it read there."""
+    volume = mon.root / "volume"
+    _write_logs(
+        volume,
+        {"daily-20261025.log": "===== 2026-10-25T11:31:00Z end exit=0 seconds=9\n"},
+    )
+    env = _fake_docker(mon.bin, mon.fake, mon.ops, volume)
+    result = mon.run(
+        "monitor.sh", "--once", "--runner", "launchd", MONITOR_NOW=str(NOW), **env
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    ids = [e["id"] for e in _records(mon, "event")]
+    assert "job:daily-20261025.log:2026-10-25T11:31:00Z" in ids
+    # The host's own <data>/logs daily log (the fixture's exit=1) is not read.
+    assert "job:daily-20261025.log:2026-10-25T11:30:00Z" not in ids
+    assert _log(mon, "source_failed") == []
+    assert "排程 daily（monitor 2026-10-25T12:00:00Z）：daily-20261025.log ===== " in (
+        _patrol(mon)
+    )
+
+
+def test_the_replay_asks_the_sources_for_their_kinds(tmp_path: Path) -> None:
+    """AC-5 (#1432 決定 7587279683): wake_replay.py has stock-lab's job_end tiers from
+    stock_lab_events.replay_tier (daily by exit, a news failure repeated within two hours
+    is batch); a kind no source knows keeps its stored tier and is counted."""
+
+    def event(seq: int, minute: int, ref: str, summary: str, **extra) -> dict:
+        at = f"2026-10-25T{10 + minute // 60:02d}:{minute % 60:02d}:00Z"
+        return {
+            "type": "event",
+            "seq": seq,
+            "id": f"x:{seq}",
+            "kind": extra.pop("kind", "job_end"),
+            "detected_at": at,
+            "at": at,
+            "ref": ref,
+            "summary": summary,
+            "url": "",
+            **extra,
+        }
+
+    rows = [
+        event(1, 0, "daily", "daily-1.log 結束 exit=0 seconds=9", tier="urgent"),
+        event(2, 1, "daily", "daily-1.log 結束 exit=1 seconds=9", tier="batch"),
+        event(3, 2, "news", "news-1.log 結束 exit=0 news_llm_exit=1", tier="batch"),
+        event(4, 110, "news", "news-1.log 結束 exit=0 news_llm_exit=1", tier="now"),
+        event(5, 112, "news", "news-1.log 結束 exit=1", tier="batch"),
+        event(6, 113, "x", "?", kind="someone_elses", tier="batch"),
+        event(7, 114, "x", "?", kind="someone_elses"),
+        # The report divides by the real wakes: one that covered them all.
+        {
+            "type": "wake",
+            "at": "2026-10-25T12:00:00Z",
+            "ok": True,
+            "terminal": "t",
+            "upto": 7,
+            "detail": "sent",
+        },
+    ]
+    queue = tmp_path / "events.jsonl"
+    queue.write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    out = tmp_path / "replay.md"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(OPS / "wake_replay.py"),
+            str(queue),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    text = out.read_text(encoding="utf-8")
+    # urgent: daily exit=1; now: news 3, news 5 (another kind), 7 (none stored);
+    # batch: daily exit=0, news 4 (the same failure 108 minutes after 3), 6 (stored).
+    assert "- urgent：1" in text and "- now：3" in text and "- batch：3" in text
+    assert "照存下分級（沒有就當立即）的事件：2 個（全檔）" in text
+    module = _source_module()
+    assert module.replay_tier({"kind": "comment"}, {}) is None

@@ -7,8 +7,9 @@ events, drops the ones already queued and appends the rest. The coordinator read
 queue through patrol.sh and marks what it handled with ``done``. Nothing here calls gh,
 orca or an LLM: the shell scripts do, so the tests can fake them on PATH.
 
-Files, all in the queue directory LOGS (<data>/logs/, or in the scheduler container the
-host directory at /coordination, #338), each with a single writer:
+Files, all in the queue directory LOGS (monitor.sh --queue-dir, default <data>/logs/;
+where the monitor runs in a container, the host directory bind mounted there, #338,
+docs/ops/MONITOR.md), each with a single writer:
 
   events.jsonl            monitor.sh; one JSON object per line, appended:
     {"type": "event", "seq", "id", "kind", "detected_at", "at", "ref", "summary", "url"}
@@ -62,7 +63,9 @@ host directory at /coordination, #338), each with a single writer:
                           ended_at. A file that fails is skipped alone (session_skipped).
   monitor-heartbeat.json  monitor.sh, every poll: {"written_at", "pid", "mode", "gh_calls",
                           "gh_failed_polls", "gh_failed_since", "gh_error"}: polls in a
-                          row with a failed gh call, since when, the last gh error
+                          row with a failed gh call, since when, the last gh error; and
+                          since #1509 "runner" and "host" when monitor.sh was given
+                          --runner (a host runner, monitor_runner.sh): who polled
 
 A line that cannot be read (a partial last line) is skipped; an append after one
 starts on a new line, so only the partial line is lost. Times are UTC ISO
@@ -78,11 +81,17 @@ Subcommands (LOGS is <data>/logs):
                                   "new=N pending=P unnotified=U wake=0|1 terminal=H"
   note-wake LOGS NOW OK TERMINAL DETAIL     OK is 1 or 0
   note-stale LOGS NOW KEY URL     URL "-" in record-only mode: kept in the state only
-  beat LOGS NOW MODE GH_CALLS PID GH_FAILED [GH_ERROR]   GH_FAILED is 1 or 0
+  beat LOGS NOW MODE GH_CALLS PID GH_FAILED [GH_ERROR [RUNNER HOST]]   GH_FAILED is
+                                  1 or 0; RUNNER and HOST are left out of the heartbeat
+                                  when RUNNER is empty
   pending LOGS                    the events not done yet: pending, then quiet
   status LOGS NOW                 the monitor's heartbeat and its last open PR snapshot
   done LOGS NOW SESSION X...      mark done; X is an event id, or a seq for every event
                                   not done up to it (pending or quiet)
+
+An option record or stale does not know, or one without its value, exits 64 with the
+option on stderr before anything is read or written (#1509): a monitor.sh of another
+version than this file is a poll_failed line, not a poll that silently drops a source.
 """
 
 from __future__ import annotations
@@ -799,6 +808,13 @@ def wake_due(
 #                               (the monitor's --source-logs) at or after ORIGIN
 #   status(logs)                {key: line}: the line of each STATUS key, kept in
 #                               monitor-state.json jobs
+# and may have (#1509)
+#   replay_tier(event, memo)    for wake_replay.py: the tier of a stored event of its
+#                               own, or None when the event is not its; MEMO is a dict
+#                               kept for this source across the events, in queue order
+# A source learns who runs the monitor from MONITOR_RUNNER (monitor.sh --runner; unset
+# without it): a host runner may have to read its files elsewhere (stock-lab's are in a
+# container).
 # A source that cannot be imported, lacks one of these or raises costs its own events
 # and lines alone: the poll goes on, monitor.sh logs source_failed once per reason
 # (monitor-state.json source_errors) and patrol.sh prints 事件來源 <name> 讀不到：<reason>.
@@ -1165,10 +1181,19 @@ def note_stale(logs: Path, now: float, key: str, url: str) -> None:
 
 
 def beat(
-    logs: Path, now: float, mode: str, gh_calls: str, pid: str, failed: bool, error: str
+    logs: Path,
+    now: float,
+    mode: str,
+    gh_calls: str,
+    pid: str,
+    failed: bool,
+    error: str,
+    runner: str = "",
+    host: str = "",
 ) -> None:
     """The watchdog reads it: a stale beat is a stopped monitor, and gh_failed_polls a
-    monitor that polls but gets nothing from GitHub (logged out, say)."""
+    monitor that polls but gets nothing from GitHub (logged out, say). RUNNER and HOST
+    (#1509): who polled, written when a runner named itself (monitor.sh --runner)."""
     previous = _read_json(logs / BEAT)
     previous = previous if isinstance(previous, dict) else {}
     value = {
@@ -1187,6 +1212,9 @@ def beat(
         value["gh_error"] = one_line(error, 200)
     else:
         value["gh_failed_polls"] = 0
+    if runner:
+        value["runner"] = runner
+        value["host"] = host
     _write_json(logs / BEAT, value)
 
 
@@ -1254,8 +1282,16 @@ def status_lines(logs: Path, now: float) -> list[str]:
         failed = beat_doc.get("gh_failed_polls")
         if isinstance(failed, int) and failed > 0:
             late += f"，gh 連續 {failed} 輪失敗：{beat_doc.get('gh_error') or '?'}"
+        # Who polled (#1509): a host runner names itself; a monitor without --runner (the
+        # container's --once) writes neither field.
+        runner = beat_doc.get("runner")
+        who = (
+            f"，{runner} @ {beat_doc.get('host') or '?'}"
+            if isinstance(runner, str) and runner
+            else ""
+        )
         out = [
-            f"monitor：{beat_doc['written_at']}（{age} 秒前，mode={beat_doc.get('mode')}）{late}"
+            f"monitor：{beat_doc['written_at']}（{age} 秒前，mode={beat_doc.get('mode')}{who}）{late}"
         ]
     state = Queue(logs).state
     if state.get("prs_at"):
@@ -1286,6 +1322,50 @@ def done(logs: Path, now: float, session: str, targets: list[str]) -> list[str]:
     return [f"標記已處理：{len(ids)} 個"]
 
 
+# The options of record and stale (#1509): (taking a value, flags).
+OPTIONS = {
+    "record": (
+        (
+            "--prs",
+            "--comments",
+            "--worktrees",
+            "--source-logs",
+            "--gh-refused",
+            "--terminals",
+        ),
+        (),
+    ),
+    "stale": ((), ("--record-only",)),
+}
+
+
+class UsageError(Exception):
+    """An option the subcommand does not know, or one without its value."""
+
+
+def options(command: str, rest: list[str]) -> dict:
+    """{option: value (True for a flag)} of REST; UsageError names the option that is
+    not one of COMMAND's or has no value. dict(zip(...)) dropped an unknown pair
+    silently: an older monitor.sh's --job-logs left record reading the queue directory
+    for the job logs, with no source_failed (#1432 決定 7589354009)."""
+    values, flags = OPTIONS[command]
+    out: dict = {}
+    i = 0
+    while i < len(rest):
+        name = rest[i]
+        if name in flags:
+            out[name] = True
+            i += 1
+        elif name in values:
+            if i + 1 >= len(rest):
+                raise UsageError(f"{name} 缺值")
+            out[name] = rest[i + 1]
+            i += 2
+        else:
+            raise UsageError(f"不認得的選項 {name}")
+    return out
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(newline="\n")
     if len(argv) < 2:
@@ -1296,15 +1376,19 @@ def main(argv: list[str]) -> int:
         print("\n".join(pending_lines(logs)))
         return 0
     now = float(rest.pop(0))
+    try:
+        opts = options(command, rest) if command in OPTIONS else {}
+    except UsageError as e:
+        print(f"event_queue.py {command}：{e}", file=sys.stderr)
+        return 64
     if command == "since":
         q = Queue(logs)
         print(q.state.get("comments_since") or q.origin(now))
     elif command == "stale":
-        out = stale(logs, now, "--record-only" in rest)
+        out = stale(logs, now, bool(opts.get("--record-only")))
         if out:
             print(out)
     elif command == "record":
-        opts = dict(zip(rest[::2], rest[1::2]))
         print(
             record(
                 logs,
@@ -1322,7 +1406,8 @@ def main(argv: list[str]) -> int:
     elif command == "note-stale":
         note_stale(logs, now, rest[0], rest[1])
     elif command == "beat":
-        beat(logs, now, rest[0], rest[1], rest[2], rest[3] == "1", " ".join(rest[4:]))
+        error, runner, host = (rest[4:] + ["", "", ""])[:3]
+        beat(logs, now, rest[0], rest[1], rest[2], rest[3] == "1", error, runner, host)
     elif command == "status":
         print("\n".join(status_lines(logs, now)))
     elif command == "done":

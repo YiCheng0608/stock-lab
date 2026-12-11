@@ -1,7 +1,7 @@
 <!-- owns: 統籌事件 monitor -->
 # 統籌事件 monitor
 
-`tools/ops/monitor.sh`（bash，不用 LLM）在 scheduler 容器由 serve 每分鐘跑一輪（`STOCK_MONITOR`，見本節的「scheduler 容器裡的 monitor」）（[#316](https://github.com/YiCheng0608/stock-lab/issues/316)；使用者同意新增，算在 #1 [6235419623](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6235419623) 之內），替統籌輪詢 GitHub 與排程，統籌怎麼處理佇列見[統籌手冊「無人值守運作」](../COORDINATOR.md#無人值守運作)。每 60 秒（`--interval`，至少 60）一輪：
+`tools/ops/monitor.sh`（bash，不用 LLM）在 macOS 主機由 launchd 常駐（見本節的「主機 runner」，[#1509](https://github.com/YiCheng0608/stock-lab/issues/1509)），scheduler 容器由 serve 每分鐘跑一輪當備援（`STOCK_MONITOR`，見本節的「scheduler 容器裡的 monitor（備援）」），同一時間只有拿到鎖的那一個輪詢（[#316](https://github.com/YiCheng0608/stock-lab/issues/316)；使用者同意新增，算在 #1 [6235419623](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6235419623) 之內，主機 runner 也是），替統籌輪詢 GitHub 與排程，統籌怎麼處理佇列見[統籌手冊「無人值守運作」](../COORDINATOR.md#無人值守運作)。每 60 秒（`--interval`，至少 60）一輪：
 
 - **gh**：每輪最多 2 次，`gh pr list`（open PR 的 CI 與 `mergeStateStatus`）與 repo 層級 `issues/comments?since=`（游標存在 `logs/monitor-state.json`，第一輪往回 1 小時）；要在 #1 留言的那一輪以留言取代查留言。約 120 次／小時，帳號的 5000 次／小時由所有 session 共用。每次 gh 與 orca 呼叫最多 120 秒，逾時就當這一項失敗，照常寫心跳，不重試。已知限制：monitor 自己的 Python（`event_queue.py`）與時鐘呼叫沒有逾時，卡住時要等心跳超過 10 分鐘，由下一次排程觸發接手。
 - **其他來源**：`orca worktree list`（task worktree 少於 3 個時記並行名額事件，只當提示：worktree 數含只等合併或只等外部時點的任務，3 個以上時名額仍可能有空。名額只由 `patrol.sh` 判定（[COORDINATOR 並行名額](../COORDINATOR.md#無人值守運作)，#727），monitor 不讀 PR 的 review 與 commit，不改它的判定）、[專案的事件來源](#專案的事件來源)（stock-lab 是排程 daily、news 與看門狗的日誌），以及佇列目錄的 `sessions/*.json`（工程師 session 的 turn hook 寫的狀態檔，#595；hook 怎麼寫、統籌怎麼處理見[工程師 session 的狀態](COORDINATOR_REFERENCE.md#工程師-session-的狀態)；只讀，不呼叫 gh 或 orca）：`stopped` 而 `commented` 不是 true、`ended_at` 超過 30 分鐘記 `engineer_waiting`；`failed` 立即記 `engineer_failed`；`ended` 而該任務的 branch 仍在這一輪的 task worktree 清單裡記 `engineer_ended`（清單取不到的那一輪不記）。怎麼喚醒見下面的「喚醒分級」；事件文字帶 Issue 號與最後一則訊息的前 120 字，事件另帶 `detail`（完整的最後一則訊息，500 字內），`patrol.sh` 印出來。欄位型別不對的檔不產生事件；讀不了的檔只略過它自己，在 `monitor.log` 記一列 `session_skipped`，同一輪的其他事件與心跳照常。
@@ -36,15 +36,32 @@
   - `patrol.sh` 的名額列與該任務那一行標「工程師停在確認框」（讀 `engineer_menus`，未滿 10 分鐘的也標）。
   - 判定在 [`event_queue.py`](../../tools/ops/event_queue.py) 的 `engineer_menu_events`，讀畫面在 [`wake_listener.py`](../../tools/ops/wake_listener.py) 的 `engineer_terminals`／`menu_command`。
 - **請開統籌**：佇列有事件已 60 分鐘、期間統籌心跳都沒更新時，在 #1 留言「待使用者：請開統籌」，同一心跳只留一則（`stale` 列）；不開 session。
-- **自身狀態**：每輪寫 `logs/monitor-heartbeat.json`、把[專案的事件來源](#專案的事件來源)的狀態列記進 `logs/monitor-state.json` 的 `jobs`（`patrol.sh` 印這份，不自己讀日誌，#338；讀不到的來源與原因記在 `source_errors`），並在 `logs/monitor.log` 記一列（UTC 時間、`poll`、`gh_calls`、新事件與未處理數、喚醒結果）；心跳另記 gh 連續失敗的輪數、從何時起與最後的錯誤（失敗那次呼叫自己的 stderr 最後一行；逾時記 `timeout`；沒有輸出記 `exit <碼>`；`patrol.sh` 也印出）。看門狗在心跳超過 10 分鐘或 gh 連續失敗 10 輪時留言（[排程看門狗](WATCHDOG.md)）。同時只跑一個（`logs/monitor.lock/`，內容是持有者的 pid、token 與主機名稱；同一主機時 pid 已不在或心跳超過 10 分鐘就視為殘留接手；鎖是別的主機或容器的（另一個 PID namespace，pid 無從判斷）時，心跳超過 3 分鐘才接手，#338）。每輪開頭、在 #1 留言前與寫佇列前都檢查鎖：被接手的舊 monitor 一發現鎖已不是自己的，就記 `lock_lost` 結束，不再呼叫 gh、留言或寫佇列，也不刪新持有者的鎖與工作目錄（各 monitor 的工作目錄是 `monitor.lock/work.<pid>`）。
+- **自身狀態**：每輪寫 `logs/monitor-heartbeat.json`、把[專案的事件來源](#專案的事件來源)的狀態列記進 `logs/monitor-state.json` 的 `jobs`（`patrol.sh` 印這份，不自己讀日誌，#338；讀不到的來源與原因記在 `source_errors`），並在 `logs/monitor.log` 記一列（UTC 時間、`poll`、`gh_calls`、新事件與未處理數、喚醒結果）；心跳另記 gh 連續失敗的輪數、從何時起與最後的錯誤（失敗那次呼叫自己的 stderr 最後一行；逾時記 `timeout`；沒有輸出記 `exit <碼>`；`patrol.sh` 也印出）。誰跑的（#1509）：`monitor.log` 的 `start` 與 `poll` 列帶 `host=<主機名稱>`，有 `--runner` 時另帶 `runner=<種類>`；主機 runner（`--runner launchd`）的心跳另記 `runner` 與 `host`，`patrol.sh` 的 monitor 那一行印「launchd @ <主機>」；容器的 `--once` 不給 `--runner`，心跳沒有這兩欄，`monitor.log` 的 `host=` 是容器 id。看門狗在心跳超過 10 分鐘或 gh 連續失敗 10 輪時留言（[排程看門狗](WATCHDOG.md)）。同時只跑一個（`logs/monitor.lock/`，內容是持有者的 pid、token 與主機名稱；同一主機時 pid 已不在或心跳超過 10 分鐘就視為殘留接手；鎖是別的主機或容器的（另一個 PID namespace，pid 無從判斷）時，心跳超過 3 分鐘、而且鎖裡的 `alive` 也超過最長的單一步驟（喚醒器的 2 次呼叫＋30 秒，再加 1 分鐘；呼叫上限 120 秒時是 330 秒）才接手，#338、#1509。心跳記的是那一輪開始的時間，一輪慢了它就會過 3 分鐘，所以持有者在拿到鎖、每次檢查鎖、每次 gh／orca／喚醒器呼叫前都把當下的 epoch 寫進 `monitor.lock/alive`；沒有 `alive` 的鎖（#1509 以前的 monitor）只看心跳）。常駐的 monitor（主機 runner）拿不到鎖時不結束，記一次 `already_running`，每 7 秒（`MONITOR_LOCK_RETRY`，避開 `--once` 每分鐘的相位）再試，鎖一空就開始輪詢；`--once` 照舊直接結束。每輪開頭、在 #1 留言前與寫佇列前都檢查鎖：被接手的舊 monitor 一發現鎖已不是自己的，就記 `lock_lost` 結束，不再呼叫 gh、留言或寫佇列，也不刪新持有者的鎖與工作目錄（各 monitor 的工作目錄是 `monitor.lock/work.<pid>`）。
 
-`--record-only` 只記事件，不喚醒也不留言（gh 照樣讀）；scheduler 容器以 `STOCK_MONITOR=record-only` 使用它（見下）。工作排程器（切換前）的 `\stock-lab\monitor` 與註冊腳本已移除（#683），見 [Windows 工作排程器的看門狗與事件 monitor](platform/windows.md#看門狗與事件-monitor-的工作)。
+`--record-only` 只記事件，不喚醒也不留言（gh 照樣讀）；scheduler 容器以 `STOCK_MONITOR=record-only` 使用它（見下），主機 runner 的試輪也用它。`event_queue.py` 的 `record`、`stale` 遇到不認得或缺值的選項就以 64 結束、stderr 寫出那個選項，什麼都不寫（#1509，[決定 7589354009](https://github.com/YiCheng0608/stock-lab/issues/1432#issuecomment-7589354009)）：`monitor.sh` 與 `event_queue.py` 不同版時，那一輪記 `poll_failed`、不寫心跳，滿 10 分鐘由看門狗報 `monitor_stale`，不會默默少讀一個來源。工作排程器（切換前）的 `\stock-lab\monitor` 與註冊腳本已移除（#683），見 [Windows 工作排程器的看門狗與事件 monitor](platform/windows.md#看門狗與事件-monitor-的工作)。
 
-**scheduler 容器裡的 monitor**（#338）：`worker.cli serve` 在 `STOCK_MONITOR` 為 `on`（或 `record-only`）時每分鐘跑一次 `monitor.sh --once`（[scheduler 容器的排程（serve）](SCHEDULING.md#scheduler-容器的排程serve)），每一輪都是新啟動的 monitor，所以「重啟後不重複喚醒」就是每一輪的常態；兩輪間隔由觸發保證（每分鐘一次）。檔案分兩處：
+**主機 runner**（#1509，macOS；Windows 備援主機照舊只用容器）：[`monitor_runner.sh`](../../tools/ops/monitor_runner.sh) 寫一個 launchd agent，讓發佈 checkout 的 `monitor.sh` 常駐（不加 `--once`，`--interval 60`，`--runner launchd`），結束時由 launchd 重起（`KeepAlive`，`ThrottleInterval` 60 秒）。它直接用本機 orca 讀 task worktree、工程師 terminal 並喚醒統籌，不經 wake listener；排程日誌由[專案的事件來源](#專案的事件來源)到 scheduler 容器裡讀。一定要常駐：常駐的 monitor 一直拿著鎖，容器每分鐘的 `--once` 才會讓開；改成每分鐘一次的 `--once` 會跟容器輪流跑，gh 呼叫變兩倍。
+
+| 命令（管理 checkout 執行） | 做什麼 |
+| --- | --- |
+| `bash tools/ops/monitor_runner.sh trial` | 試輪：照 agent 的環境（plist 的 PATH、只帶 `GH_TOKEN`）跑發佈 checkout 的 `monitor.sh` 一輪 `--once --record-only --waker none --runner launchd`，佇列寫在暫存目錄、跑完刪掉，正式佇列與 `monitor.lock/` 不動；印 gh、orca worktree、orca terminal、各事件來源通不通，全通 exit 0 |
+| `bash tools/ops/monitor_runner.sh install` | 寫 `~/Library/LaunchAgents/<label>.plist`，`launchctl bootout` 後 `bootstrap gui/<uid>`；可重複執行（換掉舊的）。發佈 checkout 沒有 runner（還沒部署含 #1509 的 tag）或缺工具時拒絕 |
+| `bash tools/ops/monitor_runner.sh status` | plist、launchd 的 `state`／`pid`／`last exit code`、runner 日誌最後 5 列、佇列的 monitor 心跳；exit 0 在跑、1 沒安裝、3 裝了沒在跑 |
+| `bash tools/ops/monitor_runner.sh uninstall` | `bootout` 並刪 plist，日誌留著 |
+
+- **名稱**：label 是 `com.<github_repo>.monitor`，日誌 `~/Library/Logs/<github_repo>/monitor-runner.log`，與 [cbm-lock-touch](platform/macos.md#主機需求) 同一個命名，由[流程工具設定](WORKFLOW_CONFIG.md)的 `github_repo` 推得，不另加鍵。佇列目錄是資料目錄的 `logs/`（`STOCK_DATA_DIR`，沒有時 `~/<data_dir_name>`），要和容器 `/coordination` 掛的主機目錄是同一個，兩邊才共用一把鎖與一份佇列。
+- **環境**：launchd 的 PATH 只有系統目錄。install 把執行它的 bash（4.1 以上，MacPorts）、Python（`STOCK_PYTHON`，沒有時 PATH 上的 `python3.12`）、`timeout`（或 `gtimeout`）、`gh`、orca、`docker` 所在目錄寫進 plist，缺一個就拒絕。發佈 checkout 裡不寫任何檔（`deploy.sh` 對有未被忽略的檔的 checkout 拒跑）。
+- **gh 認證**：agent 啟動時（`monitor_runner.sh run`）只讀發佈 checkout 認證檔的 `GH_TOKEN` 那一列（同 `wake_listener.py` 只讀 `STOCK_WAKE_TOKEN`），只給 monitor 的程序；token 不寫進 plist、命令列與日誌。沒有這一列就不啟動 monitor：runner 日誌記 `no_token`，5 分鐘後結束、由 launchd 再試；不改用主機的 gh 登入。
+- **生命週期**：登入後 launchd 自己啟動（`RunAtLoad`），安裝時 macOS 會跳「已加入背景項目」通知（#1477），屬正常。常駐的 monitor 每輪開頭（第一輪除外）比對自己目錄（`tools/ops`）的 `.sh`、`.py`、`.json` 在磁碟上有沒有變；變了就記 `code_changed files=<檔名>` 並在這一輪之前結束，launchd 重起成新版，所以部署（`deploy.sh` 換 tag）後一兩分鐘內換成新版。`monitor.stop` 對它沒有作用（launchd 會再起），停止用 uninstall。
+- **與容器並存**（熱備援）：容器那邊不改（`STOCK_MONITOR`、serve、compose 都照舊，正式認證檔不動）。主機 runner 拿著鎖時，容器每分鐘的 `--once`（另一個主機名稱）照 #338 的跨主機規則記 `already_running` 就結束，不呼叫 gh、不寫佇列。主機 runner 收到 TERM（uninstall、launchd 停它）時刪掉自己的鎖，下一分鐘容器接手。例外：TERM 時正在跑 gh／orca 呼叫的話，bash 要等那個呼叫結束（最多 120 秒）才執行 trap，launchd 20 秒後就送 `kill -9`，鎖會留下；被 `kill -9` 留下的鎖要等心跳滿 3 分鐘、`alive` 滿 330 秒，容器才接手。容器的 `--once` 剛好拿著鎖時主機 runner 才起來，它會在程序內每 7 秒再試，不靠 launchd 重起。容器接手時喚醒照舊經 wake listener，所以 listener 照舊由統籌啟動、`patrol.sh` 照舊印它的狀態。兩邊同時起時靠同一把鎖與事件 id 去重，不另加鎖。
+- **切換**（統籌做，避開台北 21:30～23:30 與偶數整點前後 10 分鐘）：部署含 #1509 的 tag（容器要有新的讀取入口、發佈 checkout 要有 runner）→ 確認容器 `/coordination` 掛的主機目錄就是 runner 的佇列目錄（`docker inspect` 只取 `.Mounts`）→ `trial` 全通 → `install` → `status` 與讀回：`monitor.log` 的 `poll` 列是主機跑的（`runner=launchd host=<主機>`）、`gh_calls=2`、沒有 `worktrees=failed`／`terminals=failed`，容器記 `already_running`，下一次 `wake=sent` 是主機送的。
+- **回退**：`uninstall`，下一分鐘容器接手（wake listener 要在跑）；再不行就 revert #1509 的 merge commit 並部署。
+
+**scheduler 容器裡的 monitor（備援）**（#338）：沒有主機 runner（Windows 備援主機，或 runner 停了）時由它輪詢；主機 runner 拿著鎖時每輪記 `already_running` 就結束。`worker.cli serve` 在 `STOCK_MONITOR` 為 `on`（或 `record-only`）時每分鐘跑一次 `monitor.sh --once`（[scheduler 容器的排程（serve）](SCHEDULING.md#scheduler-容器的排程serve)），每一輪都是新啟動的 monitor，所以「重啟後不重複喚醒」就是每一輪的常態；兩輪間隔由觸發保證（每分鐘一次）。檔案分兩處：
 
 | 位置 | 檔案 | 寫入者 |
 | --- | --- | --- |
-| 佇列目錄：主機的 `STOCK_COORDINATION_DIR`，容器內 `/coordination`（`--queue-dir`） | `events.jsonl`、`monitor-state.json`、`monitor-heartbeat.json`、`monitor.log`、`monitor.lock/`、`monitor.stop` | 容器內的 monitor |
+| 佇列目錄：主機的 `STOCK_COORDINATION_DIR`，容器內 `/coordination`（`--queue-dir`） | `events.jsonl`、`monitor-state.json`、`monitor-heartbeat.json`、`monitor.log`、`monitor.lock/`、`monitor.stop` | 拿到鎖的 monitor：主機 runner 或容器內的 monitor |
 | 同上 | `coordinator-heartbeat.json`、`events-done.jsonl`、`compactions/`、`handoff-*.json` | 主機上的 `patrol.sh`、`compact_hook.sh` 與統籌 |
 | 同上 | `sessions/<session id>.json`（工程師 session 的狀態，#595） | 主機上工程師 session 的 turn hook（[`turn_hook.cjs`](../../tools/ops/turn_hook.cjs)）；monitor 只讀，`close_task.sh` 結案時刪該任務的 |
 | volume `stock-data` 的 `/data/logs` | daily、news、看門狗的日誌 | 各 job |
@@ -58,7 +75,7 @@ compose 的預設佇列目錄是 checkout 內的 `.coordination/`，任務 workt
 
 所以 `patrol.sh`、`compact_hook.sh` 與[統籌手冊](../COORDINATOR.md#無人值守運作)的路徑都不變，每個檔仍只有一個寫入者；job 日誌在 volume 裡，`patrol.sh` 印的是 monitor 寫進 `monitor-state.json` 的最後一列。看門狗以 `--monitor-dir /coordination` 讀 monitor 的心跳。停止：`monitor.stop` 對每分鐘一輪的 monitor 沒有作用，改把 `STOCK_MONITOR` 設成 `off` 後 `STOCK_RELEASE_TAG=<部署的 tag> docker compose -p stock-lab up -d --no-build --force-recreate scheduler`。回補、回測起跑時自己開[維護模式](SCHEDULING.md#維護模式)（`init-db` 照 RELEASE 手動開），不要停 scheduler：維護模式只停 daily 與 news，monitor 照常每分鐘一輪（#468；停 scheduler 會連 monitor 一起停，事件就沒人記、統籌也不會被喚醒）。
 
-**wake listener**（#338，使用者選的做法 B3）：容器裡沒有 Orca，喚醒與 task worktree 數經主機上常駐的 [`wake_listener.py`](../../tools/ops/wake_listener.py)。serve 的 `--monitor-waker` 預設 [`http_wake.sh`](../../tools/ops/http_wake.sh)、`--monitor-orca` 預設 [`http_orca.sh`](../../tools/ops/http_orca.sh)（只答 `worktree list --json` 與 `terminal list --json`，後者是 listener 的 `/terminals`，#873），兩者都以 `STOCK_WAKE_TOKEN` 呼叫 `STOCK_WAKE_URL`（預設見[流程工具設定](WORKFLOW_CONFIG.md)）。
+**wake listener**（#338，使用者選的做法 B3）：只在 monitor 跑在容器裡時需要。容器裡沒有 Orca，喚醒與 task worktree 數經主機上常駐的 [`wake_listener.py`](../../tools/ops/wake_listener.py)；主機 runner 直接用本機 orca，不經它。主機 runner 隨時可能停下、由容器接手，所以 listener 照舊常駐。serve 的 `--monitor-waker` 預設 [`http_wake.sh`](../../tools/ops/http_wake.sh)、`--monitor-orca` 預設 [`http_orca.sh`](../../tools/ops/http_orca.sh)（只答 `worktree list --json` 與 `terminal list --json`，後者是 listener 的 `/terminals`，#873），兩者都以 `STOCK_WAKE_TOKEN` 呼叫 `STOCK_WAKE_URL`（預設見[流程工具設定](WORKFLOW_CONFIG.md)）。
 
 - **只綁 `127.0.0.1` 的 listener 埠（[流程工具設定](WORKFLOW_CONFIG.md)的 `wake_listener_port`），而且獨占**：Docker Desktop 把容器對 `host.docker.internal` 的連線代理到主機的 localhost（2026-10-29 實測，listener 看到的來源一律是 `127.0.0.1`；macOS 的 OrbStack 也連得到只綁 `127.0.0.1` 的服務，2026-11-21 實測，[macOS 主機](platform/macos.md#跟-windows-不一樣的地方)），所以不用綁 `0.0.0.0`、不用開防火牆，LAN 連不到；代價是本機任何程序與任何容器都連得到，靠下面的 token、固定模板與限流把關。listener 不設 `SO_REUSEADDR`，Windows 另設 `SO_EXCLUSIVEADDRUSE`：port 已被別的程序（或另一個 listener）占用時，listener 自己就綁不到而結束（`127.0.0.1:<埠> 綁不到`），不會跟它共用。
 - **請求**：只收 `POST /wake`、`POST /worktrees` 與 `POST /terminals`，都要 `Authorization: Bearer <token>`；不帶或錯的在任何 60 秒內前 10 次回 401 並各記一列 `refused reason=token`，之後回 429、不逐列記，被擋的次數記在下一次 401 那一列（`held_back=N`）。其他方法 405、其他路徑 404；`Content-Length` 不是非負整數（負數、非數字）400，超過 1 KB 413；body 的內容一律不讀。
@@ -84,13 +101,16 @@ compose 的預設佇列目錄是 checkout 內的 `.coordination/`，任務 workt
 
 通用核心（[`event_queue.py`](../../tools/ops/event_queue.py)）只管 GitHub、task worktree、工程師 session 與佇列；專案自己的事件（排程日誌、看門狗之類）由事件來源模組提供（#1460，母單 #1432）。[`tools/ops/workflow.json`](../../tools/ops/workflow.json) 的 `event_sources` 列模組名（[流程工具設定](WORKFLOW_CONFIG.md#鍵)），monitor 每輪依序載入。
 
-**介面**：模組放在 `tools/ops`（容器裡是 `/app/tools/ops`，與 `event_queue.py` 同一個目錄），要有
+**介面**：模組放在 `tools/ops`（與 `event_queue.py` 同一個目錄；容器裡是 image 中的同一個目錄），要有
 
 | 名稱 | 做什麼 |
 | --- | --- |
 | `events(logs, origin, now)` | 回傳事件清單，事件以 `event_queue.make_event` 建（`id`、`kind`、`ref`、`summary`、`url`、`at`、`tier` 或 `quiet`）。`logs` 是 `record --source-logs`（`monitor.sh` 給 `<資料目錄>/logs`），`origin` 是 monitor 第一輪往回 1 小時的起點（秒），之前的列不記 |
 | `status(logs)` | 回傳 `{鍵: 一行}`，存進 `monitor-state.json` 的 `jobs` |
 | `STATUS` | `((鍵, 標籤), …)`：`patrol.sh` 照順序印「標籤（monitor 時間）：那一行」 |
+| `replay_tier(event, memo)`（可省略，#1509） | 給 [`wake_replay.py`](../../tools/ops/wake_replay.py) 用：回傳存下的事件現在該有的分級（`urgent`／`now`／`batch`），不是自己的事件回 `None`。`memo` 是同一個來源整次重放共用的 dict（照佇列順序），給要看前面事件的分級用。`wake_replay.py` 對核心以外的 kind 照 `event_sources` 的順序問，沒有來源認得的照存下的 `tier`（沒有就當立即），報告多一行寫有幾個 |
+
+誰在跑 monitor（#1509）：`monitor.sh --runner <種類>` 時，來源的環境有 `MONITOR_RUNNER=<種類>`（主機 runner 是 `launchd`；沒給 `--runner` 時沒有這個變數）。檔案不在 monitor 所在之處的來源據此換讀法（stock-lab 的見下），不靠猜檔案在不在。
 
 **失效安全**：沒有設 `event_sources` 或清單是空的，不載入任何來源，`patrol.sh` 在狀態區印一行「沒有設定事件來源」。`tools/ops` 底下沒有這個模組（不會載到標準函式庫或 site-packages 的同名模組）、import 失敗、少了上面任一項、某一輪拋例外（含 `sys.exit()`）、回傳的事件格式不對（鍵只能是 `make_event` 給的那幾個，`type`、`seq`、`detected_at` 由核心給；`url` 是字串、`at` 是字串或 null、要存得成 JSON）或 `status()` 的鍵與值不全是字串時，只少了這個來源這一輪的事件與狀態列：同一輪其他事件、心跳與喚醒照常；`monitor.log` 記一列 `source_failed <模組> <原因>`（同一原因只記一次，原因變了或恢復後再壞才再記）；`patrol.sh` 在它的狀態列位置印「事件來源 <模組> 讀不到：<原因>」。
 
@@ -99,3 +119,5 @@ compose 的預設佇列目錄是 checkout 內的 `.coordination/`，任務 workt
 - **daily**：每一個 `end` 列記 `job_end`（成功是搭下一次、失敗是急件）；**news**：news 或 news-llm 失敗（`exit` 不是 0，或 `news_llm_exit` 是 `1`／`wrapper_error`）的 `end` 列，前一個 `end` 列同一種失敗是搭下一次、其他是立即（分級見上面「喚醒分級」表）。兩個 job 各讀最新兩個日誌檔（`daily-YYYYMMDD.log`，7 天前的是 `job.py` 壓成的 `.log.gz`，#1440；事件 id 仍用 `.log` 檔名），去重鍵是檔名與 `end` 列時間。
 - **看門狗**：`watchdog.log` 的 `gh_auth_failed` 列記 `gh_auth:<台北日>`（急件），與 monitor 自己的 gh 被拒同一個 id。
 - **狀態列**：「排程 daily」「排程 news」是最新日誌檔名與最後一個 `end` 列（沒有就寫「沒有結束列，可能執行中或中斷」），「看門狗」是 `watchdog.log` 最後一列。
+- **日誌在哪**（#1509）：volume `stock-data` 的 `/data/logs`。monitor 在 scheduler 容器裡時直接讀（`--source-logs`，即 `<資料目錄>/logs`）。主機 runner（`MONITOR_RUNNER=launchd`）時，模組以 `docker exec` 在正式 compose project（`compose_project`，`STOCK_COMPOSE_PROJECT` 優先）的 `scheduler` 容器裡跑它自己的 `stock_lab_events.py read /data/logs <起點> <現在>`，只帶回事件與狀態列（一個 JSON 物件），不搬整份日誌（daily 日誌一份約 6.5 MB）。同一組日誌兩種讀法的事件（id、kind、ref、summary、tier）與狀態列相同。每個 docker 呼叫最多 30 秒；docker 沒裝、OrbStack 沒開、容器不在、逾時、容器裡是舊版（沒有 `read`、回的格式不對）都只算這個來源這一輪讀不到（`source_failed stock_lab_events RuntimeError: <原因>`），同一輪其他事件、心跳與喚醒照常。
+- **重放**（`replay_tier`，從 `wake_replay.py` 搬來，[決定 7587279683](https://github.com/YiCheng0608/stock-lab/issues/1432#issuecomment-7587279683)）：daily 看 `exit`；news 的失敗在前兩小時加 10 分鐘內有同一種失敗（`exit` 是否非 0 與 `news_llm_exit`）時是搭下一次，否則立即。佇列裡沒有成功的 `end` 列，所以以此代替「前一個 `end` 列」。

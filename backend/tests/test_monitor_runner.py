@@ -1,0 +1,286 @@
+"""The event monitor's host runner on macOS (Issue #1509): tools/ops/monitor_runner.sh.
+
+install writes a launchd agent that keeps the release checkout's monitor.sh resident,
+uninstall removes it, status reports it, trial runs one poll as the agent would into a
+temporary queue, and run (what launchd starts) gives the monitor the GH_TOKEN line of the
+release checkout's env file and nothing else. Everything here is a fake: HOME, launchctl,
+gh, orca and docker (test_coordinator_scripts.py's harness), the env file
+(MONITOR_RUNNER_TOKEN_FILE). No launchd agent is installed and no real queue is read.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import plistlib
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from test_coordinator_scripts import BASH, OPS, Harness
+from test_event_monitor import _comment, _coordinator, _pr, _worktrees
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt" or BASH is None, reason="a macOS host tool; bash and POSIX paths"
+)
+
+REPO_NAME = json.loads((OPS / "workflow.json").read_text(encoding="utf-8"))[
+    "github_repo"
+]
+LABEL = f"com.{REPO_NAME}.monitor"
+TOKEN = "ghp_fakeTOKENvalue0123456789abcdefABCDEF"
+
+# launchctl: each call in <fake>/launchctl_calls.log; print answers <fake>/launchctl_print.txt
+# (exit 113, "Could not find service", without one).
+FAKE_LAUNCHCTL = r"""#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_DIR/launchctl_calls.log"
+case "$1" in
+  print)
+    [ -f "$FAKE_DIR/launchctl_print.txt" ] || { echo "Could not find service" >&2; exit 113; }
+    cat "$FAKE_DIR/launchctl_print.txt" ;;
+esac
+exit 0
+"""
+# gh's hook: the token gh got, and every command line on the machine while it ran.
+GH_HOOK = r"""printf '%s\n' "${GH_TOKEN:-<none>}" >>"$FAKE_DIR/gh_token_seen.txt"
+if [ -d /proc/self ]; then
+  for f in /proc/[0-9]*/cmdline; do tr '\0' ' ' <"$f" 2>/dev/null; echo; done >>"$FAKE_DIR/cmdlines.txt"
+fi
+"""
+
+
+@pytest.fixture
+def h(tmp_path) -> Harness:
+    h = Harness(tmp_path)
+    shutil.copyfile(OPS / "monitor_runner.sh", h.ops / "monitor_runner.sh")
+    launchctl = h.bin / "launchctl"
+    launchctl.write_text(FAKE_LAUNCHCTL, encoding="utf-8", newline="\n")
+    launchctl.chmod(0o755)
+    h.answer("gh_pr_list", [_pr()])
+    h.answer("gh_comments", [_comment(9, "2026-10-25T11:50:00Z")])
+    h.answer("orca_worktree_list", _worktrees("task/316-a"))
+    h.answer("orca_terminal_list", {"ok": True, "result": {"terminals": []}})
+    h.write("gh_pr_list.hook", GH_HOOK)
+    _coordinator(h, "2026-10-25T11:55:00Z")
+    _env_file(h, f'GH_TOKEN="{TOKEN}"\n')
+    return h
+
+
+def _env_file(h: Harness, text: str) -> Path:
+    path = h.root / "auth" / "release.env"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(
+        "STOCK_WAKE_TOKEN=other-value-not-for-the-monitor-0123456789\n" + text,
+        encoding="utf-8",
+    )
+    return path
+
+
+def _runner(h: Harness, *args: str, **env: str) -> subprocess.CompletedProcess:
+    base = {
+        "STOCK_RELEASE_DIR": h.repo.as_posix(),
+        "MONITOR_RUNNER_TOKEN_FILE": (h.root / "auth" / "release.env").as_posix(),
+        "MONITOR_RUNNER_PASS": "FAKE_DIR FAKE_BIN SANDBOX STOCK_DATA_DIR",
+    }
+    return h.run("monitor_runner.sh", *args, **{**base, **env})
+
+
+def _plist(h: Harness) -> dict:
+    path = h.home / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+    with path.open("rb") as f:
+        return plistlib.load(f)
+
+
+def _no_token_anywhere(h: Harness, *texts: str) -> None:
+    for text in texts:
+        assert TOKEN not in text
+    for path in [*h.home.rglob("*"), *h.data.rglob("*")]:
+        if path.is_file():
+            assert TOKEN.encode() not in path.read_bytes(), path
+
+
+def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> None:
+    """AC-1: the plist runs the release checkout's runner (its monitor.sh), resident and
+    started again, with a PATH that has bash, Python, timeout, gh, orca and docker; the
+    label comes from the settings. Run twice, it replaces the agent. The release
+    checkout is not the checkout install runs from."""
+    release = h.root / "release"
+    (release / "tools" / "ops").mkdir(parents=True)
+    for name in ("monitor_runner.sh", "monitor.sh"):
+        shutil.copyfile(h.ops / name, release / "tools" / "ops" / name)
+    for _ in range(2):
+        result = _runner(h, "install", STOCK_RELEASE_DIR=release.as_posix())
+        assert result.returncode == 0, result.stdout + result.stderr
+    doc = _plist(h)
+    assert doc["Label"] == LABEL
+    program = doc["ProgramArguments"]
+    assert program[0] == BASH or Path(program[0]).name == "bash"
+    assert program[1:3] == [
+        (release / "tools" / "ops" / "monitor_runner.sh").as_posix(),
+        "run",
+    ]
+    assert program[program.index("--data-dir") + 1] == h.data.as_posix()
+    assert program[program.index("--orca") + 1] == (h.bin / "orca").as_posix()
+    assert doc["KeepAlive"] is True and doc["RunAtLoad"] is True
+    path = doc["EnvironmentVariables"]["PATH"].split(":")
+    for tool in ("gh", "orca", "docker"):
+        assert h.bin.as_posix() in path, tool
+    assert str(Path(program[program.index("--python") + 1]).parent) in path
+    assert str(Path(program[0]).parent) in path
+    assert (
+        doc["StandardOutPath"]
+        == (h.home / "Library" / "Logs" / REPO_NAME / "monitor-runner.log").as_posix()
+    )
+    uid = os.getuid()
+    plist = (h.home / "Library" / "LaunchAgents" / f"{LABEL}.plist").as_posix()
+    assert (
+        h.calls("launchctl")
+        == [
+            f"bootout gui/{uid}/{LABEL}",
+            f"bootstrap gui/{uid} {plist}",
+        ]
+        * 2
+    )
+    _no_token_anywhere(h, result.stdout, result.stderr)
+    # Nothing written into the release checkout (deploy.sh refuses untracked files).
+    assert sorted(p.name for p in release.rglob("*") if p.is_file()) == [
+        "monitor.sh",
+        "monitor_runner.sh",
+    ]
+
+
+def test_install_refuses_without_a_tool_the_agent_needs(h: Harness) -> None:
+    """orca, which no system directory has (a CI runner has a real docker and gh), and
+    not the app bundle's either (a Mac with Orca has one)."""
+    (h.bin / "orca").unlink()
+    path = os.pathsep.join(
+        d
+        for d in os.environ.get("PATH", "").split(os.pathsep)
+        if d and not (Path(d) / "orca").exists()
+    )
+    result = _runner(
+        h,
+        "install",
+        PATH=f"{h.bin}{os.pathsep}{path}",
+        MONITOR_RUNNER_ORCA_APP=(h.root / "no-app" / "orca").as_posix(),
+    )
+    assert result.returncode == 1
+    assert "找不到 orca" in result.stderr
+    assert not (h.home / "Library" / "LaunchAgents").exists()
+    assert h.calls("launchctl") == []
+
+
+def test_install_refuses_a_release_checkout_without_the_runner(h: Harness) -> None:
+    release = h.root / "old-release"
+    (release / "tools" / "ops").mkdir(parents=True)
+    result = _runner(h, "install", STOCK_RELEASE_DIR=release.as_posix())
+    assert (
+        result.returncode == 1 and "沒有 tools/ops/monitor_runner.sh" in result.stderr
+    )
+    assert h.calls("launchctl") == []
+
+
+def test_uninstall_boots_the_agent_out_and_removes_the_plist(h: Harness) -> None:
+    assert _runner(h, "install").returncode == 0
+    log = h.home / "Library" / "Logs" / REPO_NAME / "monitor-runner.log"
+    log.write_text("kept\n", encoding="utf-8")
+    result = _runner(h, "uninstall")
+    assert result.returncode == 0, result.stderr
+    assert not (h.home / "Library" / "LaunchAgents" / f"{LABEL}.plist").exists()
+    assert h.calls("launchctl")[-1] == f"bootout gui/{os.getuid()}/{LABEL}"
+    assert log.read_text(encoding="utf-8") == "kept\n"
+    # Again: nothing to remove, still 0.
+    assert _runner(h, "uninstall").returncode == 0
+
+
+def test_status_says_how_the_agent_is(h: Harness) -> None:
+    result = _runner(h, "status")
+    assert result.returncode == 1 and "沒有安裝" in result.stdout
+    assert _runner(h, "install").returncode == 0
+    result = _runner(h, "status")
+    assert result.returncode == 3 and "state=未載入" in result.stdout
+    h.write(
+        "launchctl_print.txt",
+        f"gui/501/{LABEL} = {{\n\tstate = running\n\tpid = 4321\n\truns = 2\n"
+        "\tlast exit code = 0\n}\n",
+    )
+    result = _runner(h, "status")
+    assert result.returncode == 0, result.stdout
+    assert "state=running" in result.stdout and "pid = 4321" in result.stdout
+    assert "monitor：沒有心跳" in result.stdout
+
+
+def test_run_without_the_token_line_starts_no_monitor(h: Harness) -> None:
+    """AC-1: an env file without GH_TOKEN: the reason in the runner log, no monitor, and
+    the host's own gh login is not used instead."""
+    _env_file(h, "GH_TOKEN=\n")
+    result = _runner(h, "run", MONITOR_RUNNER_RETRY_S="0")
+    assert result.returncode == 78
+    assert "no_token 認證檔沒有 GH_TOKEN 列，不啟動 monitor" in result.stdout
+    assert h.calls("gh") == []
+    assert not (h.data / "logs" / "monitor.log").exists()
+
+
+@pytest.mark.skipif(not Path("/proc/self").is_dir(), reason="reads /proc")
+def test_run_gives_the_token_to_the_monitor_alone(h: Harness) -> None:
+    """AC-1: run execs the resident monitor (--runner launchd) with the token in its
+    environment: gh gets it; no command line, log or file has it."""
+    logs = h.data / "logs"
+    (h.fake / "gh_pr_list.hook").write_text(
+        GH_HOOK + f'touch "{(logs / "monitor.stop").as_posix()}"\n', encoding="utf-8"
+    )
+    result = _runner(h, "run", MONITOR_SLEEP="1")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (h.fake / "gh_token_seen.txt").read_text("utf-8").split() == [TOKEN]
+    cmdlines = (h.fake / "cmdlines.txt").read_text("utf-8")
+    assert "monitor.sh --interval 60 --runner launchd" in cmdlines
+    _no_token_anywhere(h, cmdlines, result.stdout, result.stderr)
+    log = (logs / "monitor.log").read_text("utf-8")
+    assert " runner=launchd host=" in log and " stopped " in log
+
+
+def test_trial_polls_into_a_temporary_queue(h: Harness) -> None:
+    """AC-1: the trial runs one record-only poll with the agent's PATH and token into a
+    temporary directory; the queue directory and its lock are not touched. It says
+    whether gh, orca and the event source answered (here docker has no container). The
+    token is on no command line: not an env's (#1509 review), nor any while gh runs."""
+    logs = h.data / "logs"
+    before = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}
+    env = h.bin / "env"
+    env.write_text(
+        '#!/bin/sh\nprintf \'%s \' "$@" >>"$FAKE_DIR/env_argv.txt"\nexec /usr/bin/env "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    env.chmod(0o755)
+    result = _runner(h, "trial")
+    assert result.returncode == 1, result.stdout + result.stderr
+    out = result.stdout
+    assert "gh：通" in out and "orca worktree：通" in out and "orca terminal：通" in out
+    assert "事件來源 stock_lab_events：不通（RuntimeError: 容器不在" in out
+    assert (h.fake / "gh_token_seen.txt").read_text("utf-8").split() == [TOKEN]
+    after = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}
+    assert after == before and not (logs / "monitor.lock").exists()
+    assert not list(h.temp.glob("monitor-trial.*"))
+    seen = [h.fake / "env_argv.txt", h.fake / "cmdlines.txt"]
+    _no_token_anywhere(
+        h, out, result.stderr, *(f.read_text("utf-8") for f in seen if f.exists())
+    )
+
+
+def test_trial_says_what_does_not_answer(h: Harness) -> None:
+    h.write("gh_pr_list.fail", "HTTP 401: Bad credentials")
+    h.answer("orca_worktree_list", {"ok": False, "error": {"code": "down"}})
+    result = _runner(h, "trial")
+    assert result.returncode == 1
+    assert "gh：不通（gh pr list: HTTP 401: Bad credentials）" in result.stdout
+    assert "orca worktree：不通" in result.stdout
+
+
+def test_trial_refuses_without_the_token_line(h: Harness) -> None:
+    _env_file(h, "")
+    result = _runner(h, "trial")
+    assert result.returncode == 1 and "沒有 GH_TOKEN 列" in result.stderr
+    assert h.calls("gh") == []

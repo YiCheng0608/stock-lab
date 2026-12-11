@@ -69,7 +69,7 @@
   - 不判定：行事曆（`trading_calendar_days`，以 `watchdog_helper.py closed-day` 唯讀查）標 `closed` 的日子；日誌的結果有 `non_trading_day`、`not_configured`（還沒放 `FUGLE_API_KEY` 或 Telegram 的設定）或 `no_targets`（當天沒有對象）。還沒有任何 `intraday-*.log` 時也不判定（#801 部署前的日子）。
   - 每台北日最多一則（key 帶日期）。
   - 處置：查該日誌的 `--- poll` 列（`codes=` 的碼分佈）、`--- stopped`／`--- paused` 列與 `docker logs` 的 `serve start job=intraday`／`serve end job=intraday`。401 是 key 無效：更新 `.env` 的 `FUGLE_API_KEY` 後重建 scheduler（`STOCK_RELEASE_TAG=<部署的 tag> docker compose -p stock-lab up -d --no-build --force-recreate scheduler`），13:30 前重建時 serve 會補跑當天剩下的時段；429 是超過每分鐘上限，查是否有手動的 `intraday --dry-run` 同時在跑。盤中通知錯過的時段不補發。
-- `monitor_stale`：事件 monitor 的 `logs/monitor-heartbeat.json`（`--monitor-dir` 給了就讀那個目錄的，scheduler 容器是 `/coordination`，#338）超過 10 分鐘沒有更新，或讀不出輪詢時間（[統籌事件 monitor](MONITOR.md)；monitor 每分鐘寫一次）；檔案不存在（monitor 尚未註冊）時不判定。心跳仍在更新、但記錄 gh 已連續 10 輪失敗（例如登入過期，佇列收不到 PR 與留言）時另以 `monitor_gh_failed` 留言，附第一次失敗的時間與最後的錯誤，請查 `gh auth status` 與 `gh api rate_limit`（帳號共用的 5000 次／小時可能已用完）。
+- `monitor_stale`：事件 monitor 的 `logs/monitor-heartbeat.json`（`--monitor-dir` 給了就讀那個目錄的，scheduler 容器是 `/coordination`，#338；macOS 主機 runner 寫的也是這個目錄，#1509）超過 10 分鐘沒有更新，或讀不出輪詢時間（[統籌事件 monitor](MONITOR.md)；monitor 每分鐘寫一次）；檔案不存在（monitor 尚未註冊）時不判定。留言請查 `monitor.log`、主機 runner 的 `bash tools/ops/monitor_runner.sh status`（launchd agent 與它的日誌）與容器備援的 `docker compose -p stock-lab logs scheduler`；主機 runner 停了、容器又沒接手（例如 `STOCK_MONITOR` 是 `off`）時就會這樣。心跳仍在更新、但記錄 gh 已連續 10 輪失敗（例如登入過期，佇列收不到 PR 與留言）時另以 `monitor_gh_failed` 留言，附第一次失敗的時間與最後的錯誤，請查 `gh auth status` 與 `gh api rate_limit`（帳號共用的 5000 次／小時可能已用完）。
 - `news_llm`：`stock.db` 最近 3 批判讀都是 `pending`；或 24 小時內最近 3 筆 `run_type=news_llm` 都是 `failed`（`running` 超過 90 分鐘也算）；或 news 日誌（今昨兩天的檔）24 小時內最後 3 個 `news_llm_exit=` 都是 `1`／`wrapper_error`（涵蓋表不存在等不寫 run 的失敗）。後兩者合為一則 `news_llm_failed` 留言；限 24 小時是為了 news 停擺後不再每天就舊失敗留言，停擺本身由上一條 `news` 判定。
 - `llm_auth`：24 小時內 news_llm 或 candidate_notes 最近一次 run 有 `claude -p` 認證失敗（`not_logged_in`）的批次，判定與處置見 [容器內的 claude 與 gh 認證（.env）](SETUP.md#容器內的-claude-與-gh-認證env)。
 - `gh_auth`：每次執行先讀一次 repo，GitHub 拒絕 gh 的認證（401 或沒有 token）時記 `gh_auth_failed`、當次異常不留言，gh 恢復後補留一則，見 [容器內的 claude 與 gh 認證（.env）](SETUP.md#容器內的-claude-與-gh-認證env)。
@@ -88,7 +88,7 @@
     2. 清單是暫時不完整時（例如官方 payload 截斷），下一次 daily 同步成功後自動恢復，不需處理。
     3. 核對官方公告確認真的有大量下市或轉市時，執行 `instruments repair --apply --max-status-share <比例>`（它起跑時自己持有[維護模式](SCHEDULING.md#維護模式)，結束時關掉）；比例、依據與輸出記在該 Issue。修正資料前先備份 `stock.db`（[安全升級與復原順序](SETUP.md#安全升級與復原順序)）。`market_bars` 不存在或沒有資料時前兩條印 `skip`，`news_llm_results` 不存在時第三條印 `skip`，都不留言。
 
-`daily`／`news` 還沒有任何日誌時不判定（排程尚未註冊）。執行環境：bash、PATH 上有 `gh`（有 `GH_TOKEN` 或已登入，[容器內的 claude 與 gh 認證（.env）](SETUP.md#容器內的-claude-與-gh-認證env)）；Python 只用來唯讀查 DB（找不到時跳過 daily 結果、`news_llm` 與資料不變量的 DB 檢查，日誌檢查照做），依序取 `--python`、`STOCK_PYTHON`、checkout 的 `.venv/bin/python`、`python3`、`python`。serve 以 `--data-dir /data --python <serve 的 python>` 呼叫它，monitor 開著時另加 `--monitor-dir /coordination`。
+`daily`／`news` 還沒有任何日誌時不判定（排程尚未註冊）。執行環境：bash、PATH 上有 `gh`（有 `GH_TOKEN` 或已登入，[容器內的 claude 與 gh 認證（.env）](SETUP.md#容器內的-claude-與-gh-認證env)）；Python 只用來唯讀查 DB（找不到時跳過 daily 結果、`news_llm` 與資料不變量的 DB 檢查，日誌檢查照做），依序取 `--python`、`STOCK_PYTHON`、checkout 的 `.venv/bin/python`、`python3`、`python`。serve 以 `--data-dir /data --python <serve 的 python>` 呼叫它，monitor 開著時另加 `--monitor-dir /coordination`（主機 runner 寫的心跳也在這個掛載的主機目錄，看門狗不必改，#1509）。
 
 scheduler 容器的命令（在發佈 checkout 執行；`<P>` 是正式 compose project，預設 `stock-lab`；`STOCK_DATA_DIR=/data` 由 compose 給）：
 
