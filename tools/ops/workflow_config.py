@@ -69,7 +69,8 @@ _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _module_or_none(value) -> bool:
-    """One module name (tools/ops/<name>.cjs), or None (JSON null) for none."""
+    """One module name, or None (JSON null) for none: guard_rules' tools/ops/<name>.cjs,
+    ci_rules' tools/ci/<name>.py (#1514)."""
     return value is None or (isinstance(value, str) and bool(_MODULE.fullmatch(value)))
 
 

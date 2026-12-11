@@ -89,7 +89,7 @@ read_token() {
 # event sources declare (event_queue.py host-programs, #1514), after gh and before timeout:
 # stock-lab's PATH is the one #1509 wrote. sources_error is why they cannot be asked.
 tools() {
-  local p dirs=() d seen=" " name found=() orca_app names=(gh) want=() line wanted i err
+  local p dirs=() d seen=" " name found=() orca_app names=(gh) want=() line wanted i err last
   missing=()
   sources_error=""
   agent_bash="$BASH"
@@ -117,16 +117,23 @@ tools() {
     rm -f -- "$err"
   fi
   names+=(timeout)
+  last=$((${#names[@]} - 1))
   # The programs monitor.sh and the sources look up by name first, so each name finds the
-  # one found here.
+  # one found here. names[0] is the core's gh and names[last] its timeout; a source's
+  # program names[i] in between was declared by want[i - 1]. Files on PATH only (type -P):
+  # coordinator_lib.sh defines a timeout() function on a host with gtimeout alone, and
+  # command -v would give its name, not a directory (#1514 決定 7623212061).
   for i in "${!names[@]}"; do
     name="${names[$i]}"
-    p="$(command -v "$name" 2>/dev/null)"
-    [ -n "$p" ] || [ "$name" != timeout ] || { name=gtimeout; p="$(command -v gtimeout 2>/dev/null)"; }
+    p="$(type -P "$name" 2>/dev/null)"
+    if [ -z "$p" ] && [ "$i" = "$last" ]; then
+      name=gtimeout
+      p="$(type -P gtimeout 2>/dev/null)"
+    fi
     if [ -n "$p" ]; then
       dirs+=("$(dirname "$p")")
       found+=("$name=$p")
-    elif [ "$i" -gt 0 ] && [ "$name" != timeout ]; then
+    elif [ "$i" -gt 0 ] && [ "$i" -lt "$last" ]; then
       missing+=("$name（事件來源 ${want[$((i - 1))]} 要的）")
     else
       missing+=("$name")
@@ -145,7 +152,7 @@ tools() {
   # An earlier directory with another program of the same name would win in the agent.
   for p in "${found[@]}"; do
     name="${p%%=*}"
-    d="$(PATH="$agent_path"; command -v "$name" 2>/dev/null)"
+    d="$(PATH="$agent_path"; type -P "$name" 2>/dev/null)"
     [ "$d" = "${p#*=}" ] || missing+=("$name（agent 的 PATH 會找到 ${d:-別的}，不是 ${p#*=}）")
   done
 }

@@ -307,20 +307,21 @@ def _source(h: Harness, name: str, extra: str = "") -> None:
     )
 
 
-def _without(h: Harness, program: str) -> str:
-    """A PATH with the fakes but no PROGRAM: not the fake's, nor a real one. A directory
-    that has it (a CI runner's /usr/bin has docker beside bash) is replaced by one of
-    symlinks to everything else in it."""
-    (h.bin / program).unlink()
+def _without(h: Harness, *programs: str) -> str:
+    """A PATH with the fakes but none of PROGRAMS: not the fake's, nor a real one. A
+    directory that has one (a CI runner's /usr/bin has docker beside bash) is replaced by
+    one of symlinks to everything else in it."""
+    for program in programs:
+        (h.bin / program).unlink(missing_ok=True)
     dirs = [str(h.bin)]
     for n, d in enumerate(os.environ.get("PATH", "").split(os.pathsep)):
         if not d or not Path(d).is_dir():
             continue
-        if (Path(d) / program).exists():
+        if any((Path(d) / program).exists() for program in programs):
             copy = h.root / f"path-{n}"
-            copy.mkdir()
+            copy.mkdir(exist_ok=True)
             for entry in Path(d).iterdir():
-                if entry.name != program:
+                if entry.name not in programs and not (copy / entry.name).exists():
                     (copy / entry.name).symlink_to(entry)
             d = str(copy)
         dirs.append(d)
@@ -433,3 +434,42 @@ def test_the_sources_declare_what_the_host_runner_needs() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == "docker\tstock_lab_events\n"
+
+
+@pytest.mark.parametrize("how", ["stock-lab", "no-sources"])
+def test_without_timeout_or_gtimeout_the_refusal_names_it(h: Harness, how: str) -> None:
+    """PR #1517 review must-fix 1: the core's timeout is the last name, after the sources'
+    programs; missing with gtimeout too, install and trial say so (as #1509 did), not a
+    bash error about want[]."""
+    if how == "no-sources":
+        _sources(h, [])
+    path = _without(h, "timeout", "gtimeout")
+    for command in ("install", "trial"):
+        result = _runner(h, command, PATH=path)
+        assert result.returncode == 1, (command, result.stdout + result.stderr)
+        assert "找不到 gtimeout" in result.stderr, result.stderr
+        assert "unbound variable" not in result.stderr
+        assert "gtimeout（事件來源" not in result.stderr
+    assert not (h.home / "Library" / "LaunchAgents").exists()
+    assert h.calls("launchctl") == []
+
+
+def test_a_host_with_gtimeout_alone_puts_its_directory_in_the_path(h: Harness) -> None:
+    """#1514 決定 7623212061: coordinator_lib.sh defines timeout() on a host with gtimeout
+    alone (MacPorts); the agent's PATH has gtimeout's directory and no ".", which the
+    function's name made before."""
+    real = shutil.which("timeout")
+    assert real, "the test needs a timeout to wrap"
+    path = _without(h, "timeout", "gtimeout")
+    gt = h.root / "macports-bin"
+    gt.mkdir()
+    (gt / "gtimeout").write_text(
+        f'#!/bin/sh\nexec "{real}" "$@"\n', encoding="utf-8", newline="\n"
+    )
+    (gt / "gtimeout").chmod(0o755)
+    result = _runner(h, "install", PATH=f"{path}{os.pathsep}{gt}")
+    assert result.returncode == 0, result.stdout + result.stderr
+    dirs = _plist(h)["EnvironmentVariables"]["PATH"].split(":")
+    assert "." not in dirs and "" not in dirs
+    assert str(gt) in dirs
+    assert dirs.index(str(gt)) == 1  # timeout's place: after gh's and docker's (h.bin)
