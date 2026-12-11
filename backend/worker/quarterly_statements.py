@@ -11,7 +11,8 @@ depreciation and amortisation (#1253 7403938852, decision 7403987858; Issue #125
 #1369 four working capital lines: the current tax liabilities, accounts payable, notes
 payable and notes receivable (#1369 7505675776, decision 7505776146; Issue #1381), and
 #1452 three customer advances: the current and non-current contract liabilities and
-the advance receipts (#1452 7582910036, decision 7583113940; Issue #1456), and #1459
+the advance receipts (#1452 7582910036, decision 7583113940, its 2018 name decision
+7607304563; Issue #1456), and #1459
 two real estate totals: property, plant and equipment, and investment property (#1459
 7586980891, decision 7587052223; Issue #1463).
 ``quarterly_statements`` keeps them, research database only (#1078 decision
@@ -258,17 +259,23 @@ FIELDS: dict[str, tuple[str, tuple[str, ...]]] = {
     # general company filing both files them equal when it has no allowance).
     "notes_receivable": (INSTANT, ("NotesReceivableNet", "NotesReceivable")),
     # --- customer advances at the quarter end (#1456) ---
-    # Read on 2016Q4, 2017Q4, 2018Q1 and 2023Q4's stored archives.  IFRS 15's contract
-    # liabilities (ifrs-full, 2018Q1 on; general, securities and 其他 formats) and the
-    # advance receipts before them (the general, securities and 其他 formats to 2017Q4,
-    # an insurer's still after) are other lines, kept apart, never one series.
-    # OtherCurrentContractLiabilities (2139 其他合約負債) is a part of the current
-    # line (2130), filed only beside it, so it is not read; neither are the advances
-    # for share capital (預收股款), OtherAdvanceReceipts, UnearnedRevenue and
-    # DeferredRevenue.
+    # Read on 2013Q1, 2016Q4, 2017Q4, 2018Q1, 2018Q4, 2020Q4, 2023Q4 and 2026Q3's stored
+    # archives.  IFRS 15's contract liabilities (ifrs-full, 2018Q1 on; general,
+    # securities and 其他 formats) and the advance receipts are other lines, kept apart,
+    # never one series.  The advance receipts (預收款項) are the formats' own
+    # AdvanceReceipts to 2017Q4 (an insurer's still after) and, from 2018Q1, the
+    # general, securities and 其他 formats' ifrs-full CurrentAdvances (2310, 214150,
+    # 2320), filed beside the contract liabilities with another value; no member of the
+    # eight quarters files both names (decision 7607304563: equal, one is kept; not
+    # equal, a MemberError, _ONE_LINE).  Parts of a line are not read: 2131–2133 and
+    # OtherCurrentContractLiabilities (2139) under 2130 from 2018, AdvanceSalesReceipts,
+    # AdvanceRealEstateReceipts, UnearnedRevenue and OtherAdvanceReceipts under the
+    # advance receipts to 2017, DeferredRevenue and OtherAdvanceReceipts (2313, 2315)
+    # under 2310; nor the advances for share capital (預收股款) and receipts under
+    # custody (代收款項).
     "contract_liabilities_current": (INSTANT, ("CurrentContractLiabilities",)),
     "contract_liabilities_noncurrent": (INSTANT, ("NoncurrentContractLiabilities",)),
-    "advance_receipts": (INSTANT, ("AdvanceReceipts",)),
+    "advance_receipts": (INSTANT, ("AdvanceReceipts", "CurrentAdvances")),
     # --- real estate holdings at the quarter end (#1463) ---
     # Read on 2013Q4, 2016Q4, 2017Q4, 2018Q4, 2019Q2 and 2023Q4's stored archives: the
     # balance sheet's totals, every format; the IASB name (``ifrs`` to 2017, ``ifrs-full``
@@ -365,6 +372,9 @@ FALLBACKS: dict[str, str] = {
     "equity_parent": "Equity",
     "net_income_parent_ytd": "ProfitLoss",
 }
+# Fields whose names are one line under two names (#1456 decision 7607304563): a member
+# filing both with different values is a MemberError, not the first name's value.
+_ONE_LINE = frozenset({"advance_receipts"})
 _WANTED = {name for _context, names in FIELDS.values() for name in names} | set(
     FALLBACKS.values()
 )
@@ -560,6 +570,15 @@ def parse_statement(
             )
     for name, (slot, candidates) in FIELDS.items():
         values[name] = None
+        if name in _ONE_LINE and industry not in NOT_APPLICABLE.get(name, ()):
+            filed = {
+                value
+                for local in candidates
+                for value in facts.get((local, slot), {})
+                if value is not None
+            }
+            if len(filed) > 1:
+                raise MemberError(f"{name} names disagree: {sorted(filed)}")
         for local in candidates:
             found = facts.get((local, slot), {})
             known = [value for value in found if value is not None]
