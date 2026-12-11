@@ -6,11 +6,16 @@ tools/ops/workflow.json (docs/ops/WORKFLOW_CONFIG.md); the tools read them throu
 workflow_config.{py,sh,cjs}. Since #1460 the scheduler's job logs and the watchdog's log
 (their file names, end line, news_llm_exit, gh_auth_failed and patrol's labels) are read
 by stock-lab's event source, tools/ops/stock_lab_events.py, which workflow.json
-event_sources names. This test fails when one is written back into a file of SCANNED.
-Not scanned: workflow.json itself, tests and their fixtures, docs/, and the project's
-own files (stock_lab_events.py, watchdog, deploy, quote_guard, screenshot, copy_db,
-data_check, db_revision, research and verify tools). agent_guard.cjs and sweep.sh join SCANNED with
-their own sub-issues of #1432 (4 and 5), checks.py's project rules with 7.
+event_sources names. Since #1465 the Fugle quote guard (its module names, quote_guard and
+quote_patterns, and 富果 or Fugle) is stock-lab's outbound check, quote_guard.py and
+quote_guard.cjs, which workflow.json outbound_checks names; the core (outbound.py,
+comment.sh, checks.py rule g, agent_guard.cjs's outbound section) writes none of it. This
+test fails when one is written back into a file of SCANNED, or a pattern of OUTBOUND into
+OUTBOUND_SCANNED. Not scanned: workflow.json itself, tests and their fixtures, docs/, and
+the project's own files (stock_lab_events.py, watchdog, deploy, quote_guard.py and .cjs,
+screenshot, copy_db, data_check, db_revision, research and verify tools). agent_guard.cjs
+is scanned for OUTBOUND alone; it and sweep.sh join SCANNED with their own sub-issues of
+#1432 (4 and 5), checks.py's project rules with 7.
 """
 
 from __future__ import annotations
@@ -55,10 +60,13 @@ SCANNED = (
             "turn_hook.cjs",
             "wake_replay.py",
             "push_pr_assets.sh",
+            "outbound.py",
         )
     ),
     ROOT / "tools" / "ci" / "checks.py",
 )
+# Scanned for the patterns of OUTBOUND alone, until its own sub-issue (#1432 4).
+OUTBOUND_SCANNED = (OPS / "agent_guard.cjs",)
 
 # (what, pattern): the values of workflow.json as they were written before #1433.
 PATTERNS = (
@@ -79,6 +87,13 @@ PATTERNS = (
     ("看門狗的 gh 被拒列", re.compile(r"gh_auth_failed")),
     ("排程與看門狗的標籤", re.compile(r"排程 (?:daily|news)|看門狗")),
 )
+# stock-lab's outbound check (#1465): quote_guard.py and .cjs, named in outbound_checks.
+OUTBOUND = (
+    ("富果守門模組", re.compile(r"quote_guard")),
+    ("富果樣式檔", re.compile(r"quote_patterns")),
+    ("富果", re.compile(r"富果|fugle", re.IGNORECASE)),
+)
+PATTERNS = (*PATTERNS, *OUTBOUND)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
 # still write (#1460 決定 7587276959). File and pattern together: another pattern in the
 # file, or the pattern in another file, is still found; an entry whose pattern is no
@@ -91,12 +106,12 @@ ALLOWED = {
 }
 
 
-def hits(text: str, name: str = "") -> list[str]:
+def hits(text: str, name: str = "", patterns=None) -> list[str]:
     """'<line>: <what>' for every line of TEXT that writes a workflow value (but the
-    ALLOWED ones of file NAME)."""
+    ALLOWED ones of file NAME); PATTERNS when not given."""
     out = []
     for n, line in enumerate(text.splitlines(), 1):
-        for what, pattern in PATTERNS:
+        for what, pattern in patterns or PATTERNS:
             if (name, what) in ALLOWED:
                 continue
             if pattern.search(line):
@@ -110,6 +125,15 @@ def test_no_workflow_value_written_in(path: Path) -> None:
     assert not found, (
         f"{path.relative_to(ROOT).as_posix()} 寫死了流程設定的值，改讀 tools/ops/workflow.json"
         f"（docs/ops/WORKFLOW_CONFIG.md）：{'；'.join(found)}"
+    )
+
+
+@pytest.mark.parametrize("path", OUTBOUND_SCANNED, ids=lambda p: p.name)
+def test_no_outbound_check_written_in(path: Path) -> None:
+    found = hits(path.read_text(encoding="utf-8"), path.name, OUTBOUND)
+    assert not found, (
+        f"{path.relative_to(ROOT).as_posix()} 寫死了專案的出站內容檢查，改由 tools/ops/workflow.json"
+        f" outbound_checks 指定的模組提供（docs/ops/WORKFLOW_CONFIG.md）：{'；'.join(found)}"
     )
 
 
@@ -132,6 +156,11 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         'GH_AUTH_LINE = re.compile(r"^(\\S+) gh_auth_failed .*")',
         '("daily", "排程 daily"),',
         '("watchdog", "看門狗"),',
+        # #1465: what comment.sh, agent_guard.cjs and checks.py wrote before outbound.py
+        '"$python" -X utf8 "$script_dir/quote_guard.py" check "$body_file"',
+        "const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'quote_patterns.json')));",
+        "const QUOTE_REASON = '本文有沒遮的富果報價，不得送上 GitHub';",
+        'f"g: line {number} of the body has an unmasked Fugle quote ({kind}); "',
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -164,6 +193,26 @@ def test_allowed_is_one_file_and_one_value() -> None:
     assert hits(line, "wake_replay.py") == []
     assert hits(line, "event_queue.py") == ["1: news-llm 結束碼"]
     assert hits('x = "watchdog.log"\n', "wake_replay.py") == ["1: 看門狗日誌檔名"]
+
+
+def test_the_outbound_patterns_alone_are_read_in_outbound_scanned() -> None:
+    assert hits("x = 1\nconst Q = '富果';\n", patterns=OUTBOUND) == ["2: 富果"]
+    assert hits("x = 1\nDATA_DIR = /stock-lab-data/\n", patterns=OUTBOUND) == []
+
+
+def test_the_project_outbound_checks_are_not_scanned() -> None:
+    """#1465: the modules workflow.json outbound_checks names are the project's own
+    files, where its patterns are; none of them is scanned."""
+    import json
+
+    names = json.loads((OPS / "workflow.json").read_text(encoding="utf-8"))[
+        "outbound_checks"
+    ]
+    assert names, "workflow.json names no outbound check"
+    for name in names:
+        for suffix in (".py", ".cjs"):
+            assert (OPS / f"{name}{suffix}").is_file()
+            assert OPS / f"{name}{suffix}" not in (*SCANNED, *OUTBOUND_SCANNED)
 
 
 def test_the_project_event_sources_are_not_scanned() -> None:

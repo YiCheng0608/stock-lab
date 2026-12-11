@@ -3076,6 +3076,9 @@ OMITTED_TABLES: dict[str, str] = {
     "governance_evaluations": "同 valuation_daily（#1447 公司治理評鑑結果）",
     "io_flows": "同 valuation_daily（#1453 主計總處產業關聯表的每一格）",
     "io_sectors": "同 valuation_daily（#1453 產業關聯表各表的列、欄代碼與名稱）",
+    "xbrl_investees": "同 valuation_daily（#1466 季報 XBRL 的轉投資事業表）",
+    "xbrl_mainland_investees": "同 valuation_daily（#1466 季報 XBRL 的赴大陸投資、投審會上限與對大陸背書保證）",
+    "xbrl_text_blocks": "同 valuation_daily（#1466 季報 XBRL 13 個文字段的 sha256 與字數）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (

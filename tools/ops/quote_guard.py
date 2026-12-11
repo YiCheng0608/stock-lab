@@ -1,12 +1,16 @@
 """The gatekeeper of Fugle quotes (#834; docs/DATA_SOURCES.md 盤中報價).
 
 Fugle's terms forbid passing its quotes on (the TWSE rules it cites, 第二十七條), so no
-text with an unmasked one may reach GitHub. Every way out runs this check first and refuses
-the text on a hit: tools/ops/comment.sh, the PreToolUse hook tools/ops/agent_guard.cjs (gh
-issue／pr comment, create, edit, review; gh api to issues, pulls, comments and graphql; a
-push to pr-assets) and the CI PR gate (tools/ci/checks.py rule g). The patterns are the one
-file quote_patterns.json, which the hook reads too (its note says what each one means);
-backend/tests/test_quote_guard.py binds them to backend/worker/intraday.py TEMPLATES.
+text with an unmasked one may reach GitHub. It is stock-lab's outbound check (#1465):
+tools/ops/workflow.json outbound_checks names it, and every way out runs it first and
+refuses the text on a hit: tools/ops/comment.sh and the CI PR gate (tools/ci/checks.py rule
+g) through tools/ops/outbound.py, the PreToolUse hook tools/ops/agent_guard.cjs (gh issue／pr
+comment, create, edit, review; gh api to issues, pulls, comments and graphql; a push to
+pr-assets) through quote_guard.cjs, the same rules in Node. What an outbound check gives
+(NAME, REFUSAL, hits, mask): docs/ops/WORKFLOW_CONFIG.md 出站內容檢查. The patterns are the
+one file quote_patterns.json, which quote_guard.cjs reads too (its note says what each one
+means); backend/tests/test_quote_guard.py binds them to backend/worker/intraday.py
+TEMPLATES.
 
 A hit names the line and the pattern, never the quote. What counts:
 
@@ -56,6 +60,15 @@ MASKED_TIME = "<時間>"
 MASKED_PRICE = "<價>"
 MASKED_VALUE = "<值>"
 OPENERS = {"[": "]", "{": "}", "(": ")"}
+
+# The outbound check (outbound.py): what it looks for, and the refusal of each way out that
+# runs it here (comment.sh; checks.py rule g, {kind} the pattern).
+NAME = "富果報價"
+REFUSAL = {
+    "comment": "本文有沒遮的富果報價（上面是行號與樣式），沒有送出；先跑 quote_guard.py mask",
+    "ci": "an unmasked Fugle quote ({kind}); "
+    "mask it with tools/ops/quote_guard.py mask (docs/DATA_SOURCES.md 盤中報價)",
+}
 
 
 @lru_cache(maxsize=None)
