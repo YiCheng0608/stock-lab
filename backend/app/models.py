@@ -2460,8 +2460,8 @@ class QuarterlyStatement(Base):
     notes_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
     # 0073 (#1456): customer advances at the quarter end, kept apart: the contract
-    # liabilities (2018 on) and the advance receipts (to 2017; none for a bank or
-    # holding).
+    # liabilities (2018 on) and the advance receipts (AdvanceReceipts to 2017 and
+    # for an insurer, CurrentAdvances from 2018; none for a bank or holding).
     contract_liabilities_current: Mapped[float | None] = mapped_column(
         Float, nullable=True
     )
