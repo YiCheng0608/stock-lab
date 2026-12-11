@@ -2882,6 +2882,8 @@ def ai_list_missing(kind: str) -> str:
 RULE_LIST_FOLD = "規則名單（背景計算，對答案用的基準）"
 # The 同族群 line (#1504, app.ai_list.group_overlap): the overlap, or only the picks without groups.
 OVERLAP_HEADS = ("同族群：", "族群無資料：")
+# 每筆風險額度 (#1508, app.ai_list.pick_sizing): a pick's lots line opens with one of these.
+SIZING_HEADS = ("依每筆風險額度換算", "每筆風險額度不足")
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
@@ -2957,7 +2959,8 @@ def t30(run: Run) -> str:
     the corporate-action warning. #1232: both lists, the short tab (`/`, the default) and the hold
     tab (`/?list=hold`), each with its title; the short list's line under its title and 「短線到期
     MM/DD」 on each pick; 「也在持有 #n」／「也在短線 #n」 on a pick in both lists. #1504: the
-    同族群 line before the picks when the list has one, none when it has none."""
+    同族群 line before the picks when the list has one, none when it has none. #1508: the
+    每筆風險額度 line, and each pick's lots line when it has one, none when it has none."""
 
     results = []
     for kind, shot, path, name in AI_LIST_SHOTS:
@@ -3040,6 +3043,10 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
             if overlap_lines
             else "",
         )
+    # #1508: the 每筆風險額度 row's summary (sizing.text, AiListSection) is a whole line of the block.
+    sizing_text = (data.get("sizing") or {}).get("text")
+    expect(bool(sizing_text), f"/api/{path} 沒有 sizing.text")
+    expect(sizing_text in lines, f"段內缺每筆風險額度整行 `{sizing_text}`")
     picks = data.get("picks") or []
     if not picks:
         want = data.get("empty_text") or ""
@@ -3104,6 +3111,14 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
                 )
         elif buttons:
             problems.append(f"{name} 沒有價位卻有 {buttons}")
+        # #1508: the lots line beside the button when the API has one, none else.
+        lots = (pick.get("sizing") or {}).get("text")
+        sized = [line for line in block if line.startswith(SIZING_HEADS)]
+        if lots:
+            if sized != [lots]:
+                problems.append(f"{name} 的張數行是 {sized}，預期 [`{lots}`]")
+        elif sized:
+            problems.append(f"{name} 的 sizing 是 null 卻有 {sized[0]!r}")
     order = [n for n in at if n >= 0]
     expect(order == sorted(order), f"名次順序 {heads} 與 API 不同")
     if overlap and order:
@@ -3118,12 +3133,14 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
         1 for pick in picks if pick.get("levels") and pick.get("open_plan_id")
     )
     buttons = f"`{ADD_PLAN}` {shown - tracked}、`{TRACKED_PLAN}` {tracked}"
+    sized = sum(1 for pick in picks if pick.get("sizing"))
     return (
         f"`{head}`、`{AI_LIST_MARK}` 1 行{f'、badge `{badge}`' if badge else ''}"
         f"{'、失敗句' if failure else ''}"
         f"{f'、同族群 {len(overlap_lines)} 行' if overlap else '、沒有同族群'}"
         f"；{len(picks)} 檔依名次（{shown} 檔有價位、"
-        f"{len(picks) - shown} 檔寫原因；除權息警示 {corporate} 檔；{buttons}）"
+        f"{len(picks) - shown} 檔寫原因；除權息警示 {corporate} 檔；{buttons}；"
+        f"張數 {sized} 檔）；`{sizing_text}`"
     )
 
 

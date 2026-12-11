@@ -1486,6 +1486,21 @@ def _candidate_note_rows() -> list[dict[str, Any]]:
 # ---- portfolio ----
 
 
+# 每筆風險額度 (#1508): 20,000 is 4 lots of the hold list's 9103 (98.11 − 93.20: 4,910 a
+# lot) and below one lot of 9101 in both lists (379.36 − 356.82: 22,540 a lot).
+PER_TRADE_RISK = 20000
+
+
+def _user_setting_rows() -> list[dict[str, Any]]:
+    return [
+        {
+            "key": "per_trade_risk",
+            "value_json": PER_TRADE_RISK,
+            "updated_at": _at(date(2026, 10, 1), 2),
+        }
+    ]
+
+
 def _portfolio_rows() -> list[dict[str, Any]]:
     return [
         {
@@ -2977,6 +2992,7 @@ TABLES: dict[str, list[dict[str, Any]]] = {
     "tracking_plans": _tracking_plan_rows(),
     "tracking_plan_sessions": _tracking_plan_session_rows(),
     "portfolio_positions": _portfolio_rows(),
+    "user_settings": _user_setting_rows(),
     "premarket_ai_readings": _premarket_reading_rows(),
     "premarket_ai_stocks": _premarket_stock_rows(),
     "ai_list_readings": _ai_list_reading_rows() + _ai_short_reading_rows(),

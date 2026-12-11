@@ -111,6 +111,8 @@ CI `verify` job 先跑 [`tools/verify/verify_plan.py`](../../../../tools/verify/
 | `POST /tracking/plans/{plan_id}/cancel` | 取消追蹤計畫；verify 不送 POST |
 | `POST /portfolio` | 寫入庫存；verify 不送 POST |
 | `DELETE /portfolio/{position_id}` | 刪除庫存；verify 不送 DELETE |
+| `POST /settings/risk` | 寫入每筆風險額度（#1508）；verify 不送 POST，值由 `GET /ai-list` 的 `sizing` 帶出、由今日頁 T30 驗 |
+| `DELETE /settings/risk` | 清除每筆風險額度（#1508）；verify 不送 DELETE |
 | `GET /data-quality` | 系統資料頁，不在主導航 |
 | `GET /raw-payloads` | 系統資料頁，不在主導航 |
 | `GET /ingestion-runs` | 系統資料頁，不在主導航 |

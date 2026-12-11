@@ -1177,16 +1177,20 @@ def test_a_pick_without_levels_shown_has_no_lots(db):
 
 
 @pytest.mark.parametrize("stop", [102.0, 103.0])
-def test_a_lot_that_risks_nothing_has_no_lots_and_is_logged(db, caplog, stop):
+def test_a_lot_that_risks_nothing_has_no_lots_and_is_logged(db, monkeypatch, stop):
     """AC-1: the checks rule a stop at or over the entry high out; a hand-made one
-    is no lots, logged."""
+    is no lots, logged (recorded on the logger itself: other suites reconfigure
+    logging, so caplog is not reliable in the full run)."""
 
+    logged: list[str] = []
+    monkeypatch.setattr(
+        ai_list.LOGGER, "warning", lambda message, *args: logged.append(message % args)
+    )
     bad = {**BREAKOUT_102, "stop": stop}
     _reading(db, picks=[{**SIZED[0], "display": bad}])
-    with caplog.at_level("WARNING", logger="app.ai_list"):
-        pick = ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][0]
+    pick = ai_list.view(db, today=MONDAY, per_trade_risk=20000)["picks"][0]
     assert pick["levels"] is not None and pick["sizing"] is None
-    assert "risk per lot <= 0" in caplog.text
+    assert logged == ["ai_list sizing risk per lot <= 0 symbol=1477"]
 
 
 def test_a_not_applicable_or_ex_rights_pick_still_has_its_lots(db):
