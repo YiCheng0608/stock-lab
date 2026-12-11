@@ -81,6 +81,9 @@ from .block_trades import run_block_trades_backfill
 from .governance_evaluations import run_governance_backfill
 from .io_tables import run_io_backfill
 from .occupation_survey import run_occupation_backfill
+from .patent_gazette import run_apply as run_patent_apply
+from .patent_gazette import run_fetch as run_patent_fetch
+from .patent_gazette import run_name_map as run_patent_name_map
 from .research_slim import DEFAULT_BATCH as RESEARCH_SLIM_BATCH
 from .research_slim import run_research_slim
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
@@ -320,6 +323,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1487); refused elsewhere before the hold.
         return "occupation-survey backfill"
+    if args.command == "patent-gazette" and args.patent_gazette_command == "apply":
+        # Writes the research DB (#1522); fetch and name-map write files only.
+        return "patent-gazette apply"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1385,6 +1391,72 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    patent_parser = subparsers.add_parser(
+        "patent-gazette",
+        help="研究 DB 的智慧局專利公告公報（#1522）：2013-01 起每期 patent.xml 的"
+        "台灣申請人核准案",
+    )
+    patent_subparsers = patent_parser.add_subparsers(
+        dest="patent_gazette_command", required=True
+    )
+    patent_fetch_parser = patent_subparsers.add_parser(
+        "fetch",
+        help="ftps://ftp.tipo.gov.tw 逐期抓 patent.xml，存成 raw（.gz）並寫 DIR 的 "
+        "manifest.json 與 requests.jsonl，不寫 DB（請求間隔 3.5 秒、不重試，台北 "
+        "21:15～23:30 與偶數整點前後 10 分鐘等待，下載要之後 10 分鐘也在時段外；"
+        "收到的大小不等於 SIZE 算失敗；連續 5 次失敗或可用空間不到 5 GiB 就停）；"
+        "已存的期不重抓；只在研究 DB 跑",
+    )
+    patent_fetch_parser.add_argument(
+        "--dir", help="manifest 與請求紀錄的目錄；未指定為 <資料目錄>/patent_gazette"
+    )
+    patent_fetch_parser.add_argument(
+        "--first-year", type=int, help="西元年起（2013 以後）；未指定為 2013"
+    )
+    patent_fetch_parser.add_argument(
+        "--last-year", type=int, help="到西元年；未指定為今年"
+    )
+    patent_fetch_parser.add_argument(
+        "--issue",
+        action="append",
+        help="只抓這一期（卷期六碼，例 043016；可重複），不列目錄",
+    )
+    patent_fetch_parser.add_argument(
+        "--recheck",
+        action="store_true",
+        help="已存的期也問 SIZE、MDTM，不同就抓新版另存（apply 只比對、不覆蓋）",
+    )
+    patent_fetch_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
+    patent_map_parser = patent_subparsers.add_parser(
+        "name-map",
+        help="由已存的上市櫃名單、XBRL 整包的會計師報告抬頭與轉投資表（加上手動檔）"
+        "產生名稱對照表 JSON（0 個請求，不寫 DB）；只在研究 DB 跑",
+    )
+    patent_map_parser.add_argument("--dir", help="同 fetch；對照表預設寫在這裡")
+    patent_map_parser.add_argument("--manual", help="手動對照的 JSON 檔")
+    patent_map_parser.add_argument(
+        "--out", help="對照表的路徑（預設 DIR/name_map.json）"
+    )
+    patent_apply_parser = patent_subparsers.add_parser(
+        "apply",
+        help="讀已存的 raw 寫 patent_grants（0 個請求）：已寫的期 unchanged，可得日"
+        "未知的列重讀補上，重產的新版只比對、不覆蓋；只在研究 DB 跑、持有維護模式",
+    )
+    patent_apply_parser.add_argument("--dir", help="同 fetch")
+    patent_apply_parser.add_argument(
+        "--name-map", help="名稱對照表（預設 DIR/name_map.json）"
+    )
+    patent_apply_parser.add_argument("--first-year", type=int, help="公告年起（西元）")
+    patent_apply_parser.add_argument("--last-year", type=int, help="到公告年（西元）")
+    patent_apply_parser.add_argument(
+        "--rematch",
+        action="store_true",
+        help="已寫的列依對照表重對公司（不讀 raw、0 個請求）",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1995,8 +2067,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
     backfill`` (#1443), ``governance-evaluations backfill`` (#1447),
-    ``research-slim`` (#1442), ``io-tables backfill`` (#1453) and
-    ``occupation-survey backfill`` (#1487).
+    ``research-slim`` (#1442), ``io-tables backfill`` (#1453),
+    ``occupation-survey backfill`` (#1487) and ``patent-gazette`` (#1522).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -2033,6 +2105,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "research-slim",
         "io-tables",
         "occupation-survey",
+        "patent-gazette",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2411,6 +2484,29 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "patent-gazette" and args.patent_gazette_command == "fetch":
+        result = run_patent_fetch(
+            args.dir,
+            first_year=args.first_year,
+            last_year=args.last_year,
+            issues=args.issue,
+            recheck=args.recheck,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
+    elif args.command == "patent-gazette" and args.patent_gazette_command == "name-map":
+        result = run_patent_name_map(
+            args.dir, manual=args.manual, out=args.out, db_path=DB_PATH
+        )
+    elif args.command == "patent-gazette" and args.patent_gazette_command == "apply":
+        result = run_patent_apply(
+            args.dir,
+            name_map=args.name_map,
+            first_year=args.first_year,
+            last_year=args.last_year,
+            rematch=args.rematch,
+            db_path=DB_PATH,
+        )
     elif args.command == "block-trades" and args.block_trades_command == "backfill":
         result = run_block_trades_backfill(
             args.start,
@@ -2667,6 +2763,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "io-tables" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "occupation-survey" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "patent-gazette" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

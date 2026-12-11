@@ -1529,6 +1529,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0077_user_settings', CURRENT_TIMESTAMP)"
         )
     )
+    # 0078 only adds patent_grants (#1522), made by create_all with its indexes;
+    # only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0078_patent_grants', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

@@ -1144,6 +1144,73 @@ class OccupationEmployment(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class PatentGrant(Base):
+    """One applicant of one granted patent of one 專利公報 issue (Issue #1522).
+
+    智慧局's 專利公告公報 ``patent.xml`` (卷 ``volume``, 期 ``issue``), only the
+    grants with an applicant of country ``TW``; every applicant of such a grant
+    is a row (``applicant_seq`` its order, ``applicant_count`` how many).
+    ``kind`` B 發明、U 新型、S 設計; ``announce_date`` the 公告日 (``data_as_of``);
+    ``ipc_main`` the main IPC (a design has none); ``patent_citations`` and
+    ``other_citations`` how many ``refs/ref`` and ``orefs/oref`` the grant
+    cites, NULL when the grant has no such list.  A value the file lacks is
+    NULL, never 0.
+
+    ``instrument_id`` is the listed company the applicant's name is, by the
+    name map (``match_method`` ``exact``: an official full name of the company
+    valid that day; ``manual``: a hand entry); a subsidiary of one has
+    ``instrument_id`` NULL and ``parent_instrument_id`` the parent (no foreign
+    key; never counted as the parent's).  ``available_date`` the second TWSE
+    session after the 公告日, NULL until known.  Only the research database is
+    written (``worker.patent_gazette``); the production one has the empty table.
+    """
+
+    __tablename__ = "patent_grants"
+    __table_args__ = (
+        UniqueConstraint(
+            "volume",
+            "issue",
+            "certificate_number",
+            "applicant_seq",
+            name="uq_patent_grants",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    volume: Mapped[int] = mapped_column(Integer)
+    issue: Mapped[int] = mapped_column(Integer)
+    announce_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    certificate_number: Mapped[str] = mapped_column(String(20))
+    application_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    application_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ipc_main: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    patent_citations: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    other_citations: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    applicant_count: Mapped[int] = mapped_column(Integer)
+    applicant_seq: Mapped[int] = mapped_column(Integer)
+    applicant_name_zh: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    applicant_name_en: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    applicant_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    parent_instrument_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    # exact or manual; NULL when the name is not in the map.
+    match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Where the map has the name from (listing, xbrl, investees, manual).
+    match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # second_session_after_announce.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 
