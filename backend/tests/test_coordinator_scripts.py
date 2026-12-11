@@ -6992,7 +6992,9 @@ printf '%s\n' "$*" >>"$d/zstd_calls.log"
 # <fake>/zstd_sleep: the packing zstd writes a little, then waits to be killed.
 if [ -f "$d/zstd_sleep" ] && [ "$1" != -dc ]; then
   printf 'part' >"${@: -1}"
-  echo "$$" >"$d/zstd.pid"
+  # Renamed into place: the test polls for zstd.pid and must never read it empty.
+  echo "$$" >"$d/zstd.pid.tmp"
+  mv "$d/zstd.pid.tmp" "$d/zstd.pid"
   exec sleep 60
 fi
 [ "$1" = -dc ] && exec cat "$2"
