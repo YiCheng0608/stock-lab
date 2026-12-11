@@ -24,6 +24,7 @@ import shutil
 import sqlite3
 import sys
 import weakref
+from array import array
 from collections import Counter
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -43,6 +44,7 @@ from app.models import (
     MarketBar,
     RawPayload,
 )
+from app.strategies import levels
 
 ROOT = Path(__file__).resolve().parents[1].parent
 URL = "https://github.com/YiCheng0608/stock-lab/issues/1523#issuecomment-1"
@@ -882,6 +884,50 @@ def test_the_limits_by_date():
     assert {"LIMIT_BEFORE_WIDENING", "LIMIT_WIDENED_ON", "LIMIT"} <= set(
         tool.definitions.__code__.co_names
     )
+
+
+def limit_market(day: date) -> tuple[object, int]:
+    """Two names at 100 the session before ``day``, both at 107 (open, high,
+    low and close) on ``day``: the session index of ``day`` and a Market
+    reading the real limit (raw = adjusted, no actions)."""
+
+    sessions = [
+        date(2015, 5, 28),
+        date(2015, 5, 29),
+        date(2015, 6, 1),
+        date(2015, 6, 2),
+    ]
+    at = sessions.index(day)
+    items = {}
+    for i in (1, 2):
+        closes = [100.0 if k < at else 107.0 for k in range(len(sessions))]
+        items[i] = series(i, closes, sessions=sessions)
+    listed = {d: [1, 2] for d in sessions}
+    symbols = {i: ("TWSE", f"S{i}", "") for i in items}
+    panel = lib.Panel(sessions, items, listed, {}, symbols)
+    zero = array("d", [0.0] * len(sessions))
+    raw = {i: (item.low, item.high, item.close, zero) for i, item in items.items()}
+    return pr.Market(panel, raw, {1: "stock", 2: "stock"}, levels), at
+
+
+@pytest.mark.parametrize(
+    "day, locked", [(date(2015, 5, 29), True), (date(2015, 6, 1), False)]
+)
+def test_a_name_locked_up_at_its_dates_limit_is_cash(day, locked):
+    """實作釋義「漲跌幅依日期」, one example each: 107 over 100 is locked up
+    at ±7 % on 2015-05-29 and not at ±10 % on 2015-06-01; BL1's share of a
+    locked-up name stays cash."""
+
+    market, at = limit_market(day)
+    assert market.quote(1, at).locked_up is locked
+    planned = SimpleNamespace(
+        picks={at: [1, 2]}, population={at: [1, 2]}, subset={at: [1, 2]}
+    )
+    mine, _population, _subset = tool.engines(market, "BL1", planned, at, at)
+    bought = [p for p in mine.positions if p.bought == at]
+    assert len(bought) == (0 if locked else 2)
+    assert mine.counts["limit_up"] == (2 if locked else 0)
+    assert all(p.cost == pytest.approx(1 / 20 / 20) for p in bought)
 
 
 def no_cash_case(monkeypatch):
