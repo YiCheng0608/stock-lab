@@ -9,13 +9,16 @@ by stock-lab's event source, tools/ops/stock_lab_events.py, which workflow.json
 event_sources names. Since #1465 the Fugle quote guard (its module names, quote_guard and
 quote_patterns, and 富果 or Fugle) is stock-lab's outbound check, quote_guard.py and
 quote_guard.cjs, which workflow.json outbound_checks names; the core (outbound.py,
-comment.sh, checks.py rule g, agent_guard.cjs's outbound section) writes none of it. This
-test fails when one is written back into a file of SCANNED, or a pattern of OUTBOUND into
-OUTBOUND_SCANNED. Not scanned: workflow.json itself, tests and their fixtures, docs/, and
-the project's own files (stock_lab_events.py, watchdog, deploy, quote_guard.py and .cjs,
-screenshot, copy_db, data_check, db_revision, research and verify tools). agent_guard.cjs
-is scanned for OUTBOUND alone; it and sweep.sh join SCANNED with their own sub-issues of
-#1432 (4 and 5), checks.py's project rules with 7.
+comment.sh, checks.py rule g, agent_guard.cjs's outbound section) writes none of it. Since
+#1499 the hook agent_guard.cjs is a core too: the data directory's name comes from
+workflow.json data_dir_name, and stock-lab's compose rules (the production project name,
+the stock-data volume, the test project rule of test_project.sh and the messages naming
+them) from stock_lab_guard.cjs, which workflow.json guard_rules names. This test fails
+when one is written back into a file of SCANNED. Not scanned: workflow.json itself, tests
+and their fixtures, docs/, and the project's own files (stock_lab_events.py, watchdog,
+deploy, quote_guard.py and .cjs, stock_lab_guard.cjs, screenshot, copy_db, data_check,
+db_revision, research and verify tools). sweep.sh joins SCANNED with its own sub-issue of
+#1432 (5), checks.py's project rules with 7.
 """
 
 from __future__ import annotations
@@ -61,12 +64,11 @@ SCANNED = (
             "wake_replay.py",
             "push_pr_assets.sh",
             "outbound.py",
+            "agent_guard.cjs",
         )
     ),
     ROOT / "tools" / "ci" / "checks.py",
 )
-# Scanned for the patterns of OUTBOUND alone, until its own sub-issue (#1432 4).
-OUTBOUND_SCANNED = (OPS / "agent_guard.cjs",)
 
 # (what, pattern): the values of workflow.json as they were written before #1433.
 PATTERNS = (
@@ -93,7 +95,20 @@ OUTBOUND = (
     ("富果樣式檔", re.compile(r"quote_patterns")),
     ("富果", re.compile(r"富果|fugle", re.IGNORECASE)),
 )
-PATTERNS = (*PATTERNS, *OUTBOUND)
+# stock-lab's compose rules for the hook (#1499): stock_lab_guard.cjs, named in guard_rules.
+# The production project as a value ('stock-lab', -p stock-lab, a stock-lab_ volume), not
+# the word in prose or a path (/Users/me/stock-lab, a stock-lab URL).
+GUARD = (
+    (
+        "正式 compose project 名",
+        re.compile(
+            r"(?:['\"`]|-p[\s=]+|--project-name[\s=]+)stock-lab(?![\w.:/-])|stock-lab_"
+        ),
+    ),
+    ("正式 DB 的 volume 名", re.compile(r"stock-data")),
+    ("測試 project 的規則檔", re.compile(r"test_project\.sh")),
+)
+PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
 # still write (#1460 決定 7587276959). File and pattern together: another pattern in the
 # file, or the pattern in another file, is still found; an entry whose pattern is no
@@ -128,15 +143,6 @@ def test_no_workflow_value_written_in(path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize("path", OUTBOUND_SCANNED, ids=lambda p: p.name)
-def test_no_outbound_check_written_in(path: Path) -> None:
-    found = hits(path.read_text(encoding="utf-8"), path.name, OUTBOUND)
-    assert not found, (
-        f"{path.relative_to(ROOT).as_posix()} 寫死了專案的出站內容檢查，改由 tools/ops/workflow.json"
-        f" outbound_checks 指定的模組提供（docs/ops/WORKFLOW_CONFIG.md）：{'；'.join(found)}"
-    )
-
-
 @pytest.mark.parametrize(
     "line",
     [
@@ -161,6 +167,13 @@ def test_no_outbound_check_written_in(path: Path) -> None:
         "const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'quote_patterns.json')));",
         "const QUOTE_REASON = '本文有沒遮的富果報價，不得送上 GitHub';",
         'f"g: line {number} of the body has an unmasked Fugle quote ({kind}); "',
+        # #1499: what agent_guard.cjs wrote before stock_lab_guard.cjs
+        "const DATA_DIR = /stock-lab-data|STOCK_DATA_DIR/i;",
+        "return name !== 'stock-lab' && name !== production && TEST_PROJECT.test(name);",
+        "if (name.startsWith('stock-lab_') || (production && name.startsWith(`${production}_`))) return false;",
+        "'正式 project 要寫明 -p stock-lab'",
+        "'docker compose down -v／--volumes 會刪掉 project 的 named volume（正式 project 的 stock-data 就是正式 DB）；' +",
+        "'project 要以 t<n>、task-<n> 開頭或含 smoke 一詞（tools/compose/test_project.sh），否則 close_task.sh 與 sweep.sh 清不掉、' +",
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -173,6 +186,11 @@ def test_the_check_passes_reads_of_the_settings() -> None:
         'COORDINATOR_MARK = WORKFLOW["coordinator_mark"]\n'
         "issue(number:$n)\n"
         "port 473380 and 1433\n"
+        # #1499: the word in prose or a path, and a value read from the settings
+        "/Users/me/stock-lab → Users-me-stock-lab\n"
+        '"""A stock-lab URL as the header writes it"""\n'
+        'docker_prod_project="${STOCK_COMPOSE_PROJECT:-$wf_github_repo}"\n'
+        "rules.production().includes(name)\n"
     )
     assert hits(text) == []
 
@@ -195,11 +213,6 @@ def test_allowed_is_one_file_and_one_value() -> None:
     assert hits('x = "watchdog.log"\n', "wake_replay.py") == ["1: 看門狗日誌檔名"]
 
 
-def test_the_outbound_patterns_alone_are_read_in_outbound_scanned() -> None:
-    assert hits("x = 1\nconst Q = '富果';\n", patterns=OUTBOUND) == ["2: 富果"]
-    assert hits("x = 1\nDATA_DIR = /stock-lab-data/\n", patterns=OUTBOUND) == []
-
-
 def test_the_project_outbound_checks_are_not_scanned() -> None:
     """#1465: the modules workflow.json outbound_checks names are the project's own
     files, where its patterns are; none of them is scanned."""
@@ -212,7 +225,7 @@ def test_the_project_outbound_checks_are_not_scanned() -> None:
     for name in names:
         for suffix in (".py", ".cjs"):
             assert (OPS / f"{name}{suffix}").is_file()
-            assert OPS / f"{name}{suffix}" not in (*SCANNED, *OUTBOUND_SCANNED)
+            assert OPS / f"{name}{suffix}" not in SCANNED
 
 
 def test_the_project_event_sources_are_not_scanned() -> None:
@@ -227,3 +240,18 @@ def test_the_project_event_sources_are_not_scanned() -> None:
     for name in names:
         assert (OPS / f"{name}.py").is_file()
         assert OPS / f"{name}.py" not in SCANNED
+
+
+def test_the_project_guard_rules_are_not_scanned() -> None:
+    """#1499: the module workflow.json guard_rules names is the project's own file, where
+    its compose rules are; it is not scanned, and the hook's core is."""
+    import json
+
+    name = json.loads((OPS / "workflow.json").read_text(encoding="utf-8"))[
+        "guard_rules"
+    ]
+    assert name, "workflow.json names no guard rules"
+    assert (OPS / f"{name}.cjs").is_file()
+    assert OPS / f"{name}.cjs" not in SCANNED
+    assert OPS / "agent_guard.cjs" in SCANNED
+    assert not [entry for entry in ALLOWED if entry[0] == "agent_guard.cjs"]
