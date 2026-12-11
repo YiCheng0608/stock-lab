@@ -1,7 +1,8 @@
 // The workflow tools' settings for Node (#1433): tools/ops/workflow.json beside this file,
 // checked as workflow_config.py checks it (the keys, defaults and environment variables:
 // docs/ops/WORKFLOW_CONFIG.md). load() throws an Error naming the file and the reason;
-// a hook catches it, warns and goes on without the value (turn_hook.cjs).
+// a hook catches it, warns and goes on without the value (turn_hook.cjs). A key of DOCKER (#1503)
+// never throws: a missing or bad one is null and docker_error says why (workflow_config.py).
 "use strict";
 
 const fs = require("fs");
@@ -22,6 +23,12 @@ const isModuleOrNull = (v) => v === null || (typeof v === "string" && MODULE.tes
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
+const PROJECT = /^[a-z0-9][a-z0-9_-]*$/;
+const PREFIX = /^[A-Za-z][A-Za-z_.-]*$/;
+const isComposeProject = (v) => typeof v === "string" && PROJECT.test(v);
+const isPrefixes = (v) =>
+  Array.isArray(v) && v.length > 0 && v.every((p) => typeof p === "string" && PREFIX.test(p)) && new Set(v).size === v.length;
+
 // key: [check, what a good value is] — the same table as workflow_config.py KEYS.
 const KEYS = {
   github_owner: [isName, "GitHub 帳號名（英數、_ . -）"],
@@ -39,6 +46,12 @@ const KEYS = {
   event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
   guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
+};
+// The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without
+// one, or with a bad one, is still read; the key is null and docker_error has the reason.
+const DOCKER = {
+  compose_project: [isComposeProject, "compose project 名（小寫英數開頭，只含小寫英數、_ -）"],
+  task_prefixes: [isPrefixes, "任務資源名稱前綴的陣列（英文字母開頭，只含英文字母與 _ . -，至少一個、不重複）"],
 };
 // Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
 // guard_rules (#1499, only the hook reads it) is not one: a file without it cannot be read, so
@@ -64,13 +77,20 @@ function load(file = CONFIG) {
   for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = [...value];
   const missing = Object.keys(KEYS).filter((k) => !(k in data));
   if (missing.length) throw new Error(`${file}：缺鍵 ${missing.join("、")}`);
-  const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !k.startsWith("$"));
+  const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !(k in DOCKER) && !k.startsWith("$"));
   if (unknown.length) throw new Error(`${file}：不認得的鍵 ${unknown.join("、")}`);
   const out = {};
   for (const [key, [check, want]] of Object.entries(KEYS)) {
     if (!check(data[key])) throw new Error(`${file}：${key} 要是${want}：${JSON.stringify(data[key])}`);
     out[key] = data[key];
   }
+  const problems = [];
+  for (const [key, [check, want]] of Object.entries(DOCKER)) {
+    if (!(key in data)) problems.push(`缺鍵 ${key}`);
+    else if (!check(data[key])) problems.push(`${key} 要是${want}：${JSON.stringify(data[key])}`);
+    out[key] = key in data && check(data[key]) ? data[key] : null;
+  }
+  out.docker_error = problems.length ? `${file}：${problems.join("；")}` : "";
   return out;
 }
 
@@ -82,4 +102,4 @@ function dataDir(home, env = process.env, file = CONFIG) {
   return path.join(home, load(file).data_dir_name);
 }
 
-module.exports = { CONFIG, KEYS, OPTIONAL, PATH_ENV, load, dataDir };
+module.exports = { CONFIG, KEYS, DOCKER, OPTIONAL, PATH_ENV, load, dataDir };

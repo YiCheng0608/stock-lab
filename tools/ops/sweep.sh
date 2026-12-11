@@ -7,9 +7,10 @@
 #     task/<n>-* worktree is left and no commitment not kept yet holds n (below); through guard_dir and remove_tree, as close_task.sh's
 #     --extra-dir, so a directory holding a .git, the data directory or a link on the way is
 #     refused;
-#   - the Docker resources named t<n>/task-<n> (docker_cleanup in coordinator_lib.sh: stopped
-#     containers, images as repository:tag, volumes, networks; none while one of them runs) for
-#     the same n: Issue closed, no worktree, no commitment;
+#   - the Docker resources named for task n (task_name_re and docker_cleanup in
+#     coordinator_lib.sh, the prefixes from workflow.json task_prefixes: t<n>, task-<n> for
+#     stock-lab; stopped containers, images as repository:tag, volumes, networks; none while
+#     one of them runs) for the same n: Issue closed, no worktree, no commitment;
 #   - Claude Code scratchpads, <claude root>/<project>/<session id> (claude_tmp_root: $TEMP/claude
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
 #     this session's own (CLAUDE_CODE_SESSION_ID) stays, and without that id none is deleted;
@@ -24,14 +25,19 @@
 #     temporary files of a pack killed a day ago or more;
 #   - dangling images and build cache (docker_prune: only with no container running but the
 #     production project's and no Docker task in progress), unless --no-prune.
-# Never touched: the volumes, images and containers of other names (stock-lab_stock-data,
-# stock-lab-research, the release images: deploy.sh keeps the current and the previous one),
-# the data directory (but evidence/ above), the release checkout, open tasks. No `docker system prune`,
+# Never touched: the volumes, images and containers of other names (the production project's
+# (workflow.json compose_project) volumes, a research volume, the release images: deploy.sh
+# keeps the current and the previous one), the data directory (but evidence/ above), the
+# release checkout (workflow.json release_dir_name, STOCK_RELEASE_DIR), open tasks.
+# With Docker settings it cannot use (docker_config_problem: a key of workflow.json missing
+# or bad) it deletes no Docker resource and prunes nothing (docker_skipped:config:<reason>),
+# and with no task prefix it keeps every task's directory and evidence as well
+# (sweep_skipped:commitments_unreadable:task_prefixes): a commitment naming one could not be read. No `docker system prune`,
 # `docker volume prune` or `git clean`. An Issue state or worktree list that cannot be read
 # keeps everything it would decide; so does a worktree list that does not list this checkout
 # (git answered nothing: PR #942 review).
 # A 統籌承諾 (docs/COORDINATOR.md) not kept yet in <data>/logs/commitments.jsonl holds n when
-# its Issue is n or its text or link names t<n>, task-<n> or evidence/<n> (PR #942 review: #776 kept the
+# its Issue is n or its text or link names <prefix><n> (task_prefix_alt) or evidence/<n> (PR #942 review: #776 kept the
 # volume task-776_research for #790). A data directory without logs/, or a commitments file
 # that cannot be read or has a line that cannot be read, keeps every task's things; logs/
 # without the file is no commitment. Run from the release checkout it refuses (it sees no
@@ -66,7 +72,7 @@ while [ $# -gt 0 ]; do
 done
 find_python
 
-if within "$script_dir" "${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}"; then
+if within "$script_dir" "$wf_release_dir"; then
   printf '{"steps":[],"error":%s}\n' "$(json_str "這支腳本在發佈 checkout 裡；請從另一個 checkout（master 管理 checkout）執行")"
   exit 2
 fi
@@ -112,7 +118,9 @@ fi
 # way patrol.sh lists them (commitments.py read and state).
 held=" " held_ok=0
 logs="$data_dir/logs"
-if [ -d "$logs" ] && logs_native="$(native "$logs")" \
+if [ -z "$task_prefix_alt" ]; then
+  steps+=("sweep_skipped:commitments_unreadable:task_prefixes")
+elif [ -d "$logs" ] && logs_native="$(native "$logs")" \
   && out="$("$python" -X utf8 -c '
 import os, re, sys
 sys.path.insert(0, sys.argv[1])
@@ -127,7 +135,7 @@ except OSError:
 if bad:
     sys.exit(3)
 added, kept = c.state(records)
-name = re.compile(r"(?<![A-Za-z0-9])(?:t|task-|evidence/)0*([0-9]+)(?![0-9])")
+name = re.compile(r"(?<![A-Za-z0-9])(?:" + sys.argv[3] + r"|evidence/)0*([0-9]+)(?![0-9])")
 held = set()
 for cid, adds in added.items():
     if cid in kept:
@@ -139,7 +147,7 @@ for cid, adds in added.items():
             if isinstance(text, str):
                 held.update(int(n) for n in name.findall(text))
 print(" ".join(str(n) for n in sorted(held)))
-' "$(native "$script_dir")" "$logs_native")"; then
+' "$(native "$script_dir")" "$logs_native" "$task_prefix_alt")"; then
   held=" $(printf '%s' "$out" | tr -d '\r') " held_ok=1
 else
   steps+=("sweep_skipped:commitments_unreadable")
@@ -192,17 +200,21 @@ done
 shopt -u nullglob
 
 listing=""
-if ! listing="$(docker_listing)"; then
+docker_ok=0
+problem="$(docker_config_problem)"
+if [ -n "$problem" ]; then
+  steps+=("docker_skipped:config:$problem")
+elif ! listing="$(docker_listing)"; then
   steps+=("docker_skipped:$listing")
   listing=""
-  docker_ok=0
 else
   docker_ok=1
-  # The n of every resource named t<n>/task-<n> (an image by its repository or its tag).
-  mapfile -t numbers < <(printf '%s\n' "$listing" | awk -F '\t' '
+  # The n of every resource named for a task (task_name_re; an image by its repository or its
+  # tag). A prefix has no digit, so the digits of the match are the n.
+  mapfile -t numbers < <(printf '%s\n' "$listing" | awk -F '\t' -v re="$task_name_re" '
     { n = split($1 == "image" ? $2 "\t" $3 : $2, names, "\t")
       for (i = 1; i <= n; i++)
-        if (match(names[i], /^(t|task-)[0-9]+([-_.]|$)/)) {
+        if (match(names[i], re)) {
           s = substr(names[i], 1, RLENGTH); gsub(/[^0-9]/, "", s); print s + 0 } }' | sort -un)
   for n in "${numbers[@]+"${numbers[@]}"}"; do
     if task_done "$n"; then
