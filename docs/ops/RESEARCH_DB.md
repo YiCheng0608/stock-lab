@@ -2414,7 +2414,7 @@ docker run --rm --name research-1453-io "${R[@]}" "$IMG" \
 # 冪等：第二次跑只問年表頁 1 個請求，寫入 0 列
 ```
 
-**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+**研究 DB 的實跑**（台北 2026-12-11 09:22～09:26，master `d37b87ca`；[回報 7606481813](https://github.com/YiCheng0608/stock-lab/issues/1453#issuecomment-7606481813)、[核對 7606717862](https://github.com/YiCheng0608/stock-lab/issues/1453#issuecomment-7606717862)）：38 表都是 `success`，寫入 354,052 格與 6,704 個部門列；合計不符只在 2022～2024 年表的供給表（各 62 格，`S1-SD` 不含 SD）與 2022 年表的使用表（2 格，四捨五入內）。39 個請求（`www.stat.gov.tw` 1、`ws.dgbas.gov.tw` 38），第二次跑 1 個請求、寫入 0。2024 兩表的可得日是 2027-01-04（研究 DB 有 2027 年的官方行事曆）。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
