@@ -111,6 +111,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **沒有自己的名單**（那天 `failed`／`rejected`，或那天沒有任何列；1/4 Q1-5 A）：改顯示那天以前最新的 `done` 名單，`failure` 寫那天的狀態、原因與失敗句；一份 `done` 都沒有時 `status=missing`（仍帶 `failure`）。單檔的價位核對不過不走這裡（見下面每檔的 `levels`）。
 - **換版那天不空窗**（#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q1 A 的條件）：部署當天 `ai_hold_v1` 還沒有 `done` 時，照上一條沿用之前最新的 `done`，也就是 `ai_list_v1` 那份，並標它的名單日期。同一天兩版都有 `done` 時顯示現行版本（`PROMPT_VERSION`）的；之前最新的一份也是同一天先看現行版本。盤中通知與開盤後檢查讀的 `shown_reading` 照同一套規則。
 - **兩份互標**：一檔（同一個 `instrument_id`，不只比代號）也在另一份（照另一份用同一個 `date` 會顯示的那份，含沿用上一份）時，`also_in` 是 `{kind, rank, session_date, text}`，`text` 是「也在持有 #n」或「也在短線 #n」；另一份的名單日和這份不同時 `session_date` 是那一天、`text` 接「（MM/DD）」（同主流名單的「今日名單 #n」），相同時 `session_date` 是 null；不在是 null。讀另一份出錯時這份照常顯示、不標 badge，記一行 log（`ai_list other list unreadable kind=… error=…`）。
+- **同族群**（[#1504](https://github.com/YiCheng0608/stock-lab/issues/1504)，ROADMAP [部位與風險](../ROADMAP.md#部位與風險階段三)，PRODUCT_SPEC [§3](../PRODUCT_SPEC.md#3-事件與族群研究)「題材重疊時…不得重複相加」）：`group_overlap` 讀顯示那份判讀的輸入快照 `input_json.candidates[].groups`（`worker.premarket_input.groups_of` 寫的名單日 T 有效成員，官方產業 `official_industry` 與題材 `theme`，持有與[短線](ai_short.md#輸入)同一個函式），不另查 DB。名單上每一檔都算（價位核對不過、已過有效期的也算）；同一族群有 2 檔以上是一項，一檔屬幾個族群就各算一次；幾個族群在這份名單上的成員完全相同時合成一項（名稱以「、」連接，官方產業在前），不把各族群的檔數相加；檔數多的在前，同數時依名次組由小到大。短線、持有各自算、不跨份；沿用上一份時照顯示的那份算，`list_date` 是那份的名單日。快照裡某檔沒有 `groups` 這個鍵（或不在快照裡）時記「族群無資料」、不計入；`groups` 是空陣列（ETF、不屬於任何族群）就是沒有族群。和短線的 `checks_json.theme_over_limit`（[ai_short 輸出與核對](ai_short.md#輸出與核對)：只算題材、超過 2 檔才記、只記錄）不同，這裡不讀它。
 - **短線的到期**：短線那份的 `horizon_end` 讀判讀列的 `checks_json.horizon_end`（[ai_short 紀錄](ai_short.md#紀錄)，不另算），`horizon_text` 是「短線到期 {MM/DD}」；持有兩者都是 null。
 - **兩份都有的**（[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)）：今日不適用（`open_check`）、盤中通知與加入追蹤，見[開盤後檢查](#開盤後檢查)與[盤中通知與加入追蹤](#盤中通知與加入追蹤)。
 - **`pool_phase`**：照那一列的值；短線那天沒有短線池時存 `none`，但那種列一定是 `failed`（`no_short_pool`），不會被顯示，`failure.reason_text` 是「當天沒有短線池」。
@@ -126,6 +127,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `failure` | null，或 `{session_date, status, reason, reason_text, text}`：沒有自己名單的那天、它的 `status`（沒有列是 `missing`）、`reason`、給人看的原因（`app.ai_list.REASON_TEXT`，對照在 UI_COPY_SPEC §10）與失敗句「今天的 AI 短線名單沒有產出：{原因}」（持有是「AI 持有名單」；那天不是今天時「{MM/DD} 的…」）；短線的 `not_in_pool` 寫「名單含短線池以外的股票」，`no_short_pool` 寫「當天沒有短線池」 |
 | `market` | `stance`、`stance_text`、`confidence`、`confidence_text`、`basis`（依序）、`basis_text`（「台指期夜盤＞加權指數＞…」）、`reasons` |
 | `sectors` | 同 [premarket_v1](premarket_ai.md#顯示)：`group_id`、`name`、`direction`、`direction_text`、`reasons` |
+| `group_overlap` | 同族群（見上）：`list_date`（族群的日期，名單日 T）、`source`（「官方產業分類（證交所、櫃買中心公司基本資料）、題材表」）、`items`（每項 `{group_ids, names, types, ranks, symbols, count, text}`，`text` 是「半導體業（產業）、封測（題材）#1、#3」）、`no_data_ranks`、`no_data_symbols`、`text`（整行：「同族群：{各項以「；」連接}。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會」，有族群無資料的檔時接「。族群無資料：#n、…」；都沒有是 null）、`summary`（收合的一行「同族群 {項數} 組，曝險重疊」，只有無資料時「族群無資料 {N} 檔」；`text` 是 null 時也是 null）。沒有名單（`missing`）時同一組鍵，值是空的 |
 | `picks` | 每檔依 `rank`，見下表 |
 | `empty_reason`、`empty_text` | 空名單時 AI 寫的原因與「今天 AI 沒有列股票：{原因}」 |
 | `data_gaps`、`input_gaps` | AI 寫的資料缺口（文字）；輸入快照標缺漏的事實（`premarket_ai.input_gaps`） |
@@ -143,6 +145,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `entry_condition`、`exit_conditions`、`reasons` | AI 的進場條件（有價位才有）、出場條件與理由（`{text, refs}`，`refs` 的寫法同 premarket_v1） |
 | `level_refs` | 有價位時每個價位的基準：「進場下緣 233.00＝20 日高點（11/26） ＋0.5 倍 ATR」 |
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
+| `groups` | 輸入快照裡這檔的 `groups`（`{group_id, name, type}`）；沒有這個鍵時是 null（族群無資料） |
 | `also_in` | 也在另一份時 `{kind, rank, session_date, text}`（「也在持有 #2」、別天的「也在持有 #2（11/26）」），見上 |
 | `open_check` | 有價位時今天（`today`）的[開盤後檢查](#開盤後檢查)那一列：`check_date`、`status`、`applicable`、`reason`、`conditions`、`source`（日 K 的來源）與 `text`（不適用時「今日不適用（開盤在停損以下）」，原因對照 `app.ai_list.OPEN_CHECK_TEXT`）；當天還沒判是 null |
 

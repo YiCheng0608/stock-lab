@@ -34,7 +34,9 @@ the running version's.  A pick that is in the other list as that list is shown
 too has ``also_in`` (「也在持有 #2」, with the other list's date when it is not this
 list's: 「也在持有 #2（11/26）」); the other list that cannot be read only leaves the
 badges out (logged), this list is shown all the same. A short list has its horizon
-(``checks_json.horizon_end``, 「短線到期 12/10」).
+(``checks_json.horizon_end``, 「短線到期 12/10」).  Each list has its 同族群 line
+(``group_overlap``, #1504): its picks in the same official industry or theme of
+its input snapshot, counted within the list, not across the two.
 """
 
 from __future__ import annotations
@@ -306,6 +308,102 @@ def method_text(setup: str, basis: list[str], confidence: str) -> str:
             CONFIDENCE_TEXT.get(confidence, ""),
         ]
     )
+
+
+# 同族群 (#1504): two picks or more of the same list in the same official
+# industry or theme of the input snapshot (``input_json.candidates[].groups``,
+# ``worker.premarket_input.groups_of``, as of the list date T).
+GROUP_TYPE_TEXT = {"official_industry": "產業", "theme": "題材"}
+GROUP_TYPE_ORDER = {"official_industry": 0, "theme": 1}
+GROUP_SOURCE = "官方產業分類（證交所、櫃買中心公司基本資料）、題材表"
+OVERLAP_LIMIT = 2
+OVERLAP_HEAD = "同族群："
+OVERLAP_NOTE = "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
+GROUPS_NO_DATA = "族群無資料"
+
+
+def _ranks_text(ranks: list[int]) -> str:
+    return "、".join(f"#{rank}" for rank in ranks)
+
+
+def _group_label(group: dict[str, Any]) -> str:
+    """「半導體業（產業）」."""
+
+    kind = GROUP_TYPE_TEXT.get(str(group.get("type")))
+    return f"{group.get('name')}（{kind}）" if kind else str(group.get("name"))
+
+
+def group_overlap(
+    picks: list[AiListPick], payload: dict[str, Any], list_date: date | None
+) -> dict[str, Any]:
+    """The groups of the input snapshot with OVERLAP_LIMIT picks or more of this list
+    (#1504, docs/spec/ai_list.md 顯示): each group counted on its own (a pick of two
+    groups is in both), groups with the same picks as one item (their names joined,
+    the picks not counted twice); most picks first, then by ranks (the best first).  Every pick
+    counts, levels shown or not.  A pick whose input item has no ``groups`` key is
+    族群無資料, not a pick of no group (an empty list is)."""
+
+    groups: dict[Any, dict[str, Any]] = {}
+    members: dict[Any, list[AiListPick]] = {}
+    no_data: list[AiListPick] = []
+    for pick in sorted(picks, key=lambda row: row.rank):
+        item = _input_item(payload, pick.symbol)
+        if not isinstance(item.get("groups"), list):
+            no_data.append(pick)
+            continue
+        for group in item["groups"]:
+            if not isinstance(group, dict) or group.get("group_id") is None:
+                continue
+            key = group["group_id"]
+            groups.setdefault(key, group)
+            if pick not in members.setdefault(key, []):
+                members[key].append(pick)
+    merged: dict[tuple[int, ...], list[dict[str, Any]]] = {}
+    for key, rows in members.items():
+        if len(rows) >= OVERLAP_LIMIT:
+            merged.setdefault(tuple(row.rank for row in rows), []).append(groups[key])
+    items = []
+    for ranks, same in merged.items():
+        same.sort(
+            key=lambda g: (GROUP_TYPE_ORDER.get(g.get("type"), 9), str(g["group_id"]))
+        )
+        rows = [pick for pick in picks if pick.rank in ranks]
+        rows.sort(key=lambda row: row.rank)
+        items.append(
+            {
+                "group_ids": [g["group_id"] for g in same],
+                "names": [g.get("name") for g in same],
+                "types": [g.get("type") for g in same],
+                "ranks": list(ranks),
+                "symbols": [row.symbol for row in rows],
+                "count": len(ranks),
+                "text": f"{'、'.join(_group_label(g) for g in same)}"
+                f"{_ranks_text(list(ranks))}",
+            }
+        )
+    items.sort(key=lambda entry: (-entry["count"], entry["ranks"]))
+    parts = []
+    if items:
+        parts.append(
+            f"{OVERLAP_HEAD}{'；'.join(entry['text'] for entry in items)}。{OVERLAP_NOTE}"
+        )
+    if no_data:
+        parts.append(f"{GROUPS_NO_DATA}：{_ranks_text([row.rank for row in no_data])}")
+    summary = None
+    if items:
+        summary = f"同族群 {len(items)} 組，曝險重疊"
+    elif no_data:
+        summary = f"{GROUPS_NO_DATA} {len(no_data)} 檔"
+    return {
+        "list_date": list_date.isoformat() if list_date else None,
+        "source": GROUP_SOURCE if list_date else None,
+        "items": items,
+        "no_data_ranks": [row.rank for row in no_data],
+        "no_data_symbols": [row.symbol for row in no_data],
+        "text": "。".join(parts) if parts else None,
+        # The fold's one line (the first screen, DESIGN_SYSTEM §4): 「同族群 2 組，曝險重疊」.
+        "summary": summary,
+    }
 
 
 def _input_item(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
@@ -580,6 +678,8 @@ def _pick(
         # Today's 今日不適用 check (the evening's official bar; null before it).
         "open_check": _open_check(checks.get(pick.id)) if display else None,
         "open_plan_id": plans.get(pick.id),
+        # The input snapshot's groups (#1504); null when the item has no groups key.
+        "groups": item.get("groups") if isinstance(item.get("groups"), list) else None,
         # In the other list as it is shown too (#1223 Q11 A): 「也在持有 #2」.
         "also_in": {
             "kind": other_kind,
@@ -620,6 +720,7 @@ def _empty(
         "horizon_text": None,
         "market": None,
         "sectors": [],
+        "group_overlap": group_overlap([], {}, None),
         "picks": [],
         "empty_reason": None,
         "empty_text": None,
@@ -722,6 +823,8 @@ def view(
             }
             for sector in output.get("sectors") or []
         ],
+        # 同族群 (#1504): the picks of this list in the same group, as of its list date.
+        "group_overlap": group_overlap(picks, payload, reading.list_date),
         "picks": [
             _pick(
                 db,

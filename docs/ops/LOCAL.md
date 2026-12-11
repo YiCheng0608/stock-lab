@@ -76,11 +76,11 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 | 清什麼 | 條件 |
 | --- | --- |
 | `~/t<n>`（名稱就是 `t` 加數字） | Issue（或 PR）`n` 讀回已關、沒有 `task/<n>-*` worktree，且沒有未兌現的[統籌承諾](../COORDINATOR.md#無人值守運作)保留它（承諾的 Issue 是 `n`，或內文、連結寫到 `t<n>`／`task-<n>`）；經 `guard_dir`／`remove_tree`，裡面有 `.git`、是資料目錄或路徑經過連結就拒絕 |
-| 名稱是 `t<n>`／`task-<n>` 的 Docker 資源（agent 以 compose 建的資源只能是這種名稱或 smoke、正式 project，hook 擋其他名稱，[GUARDRAILS](../GUARDRAILS.md)，#976） | 同上；規則同結案的 `docker_cleanup`（已停止的容器、image 以 `repository:tag`、volume、network；有在跑的就全部留著） |
+| 名稱是 `t<n>`／`task-<n>` 的 Docker 資源（agent 以 compose 建的資源只能是這種名稱或 smoke、正式 project，hook 擋其他名稱，[GUARDRAILS](../GUARDRAILS.md)，#976） | 同上；規則同結案的 `docker_cleanup`（已停止的容器、image 以 `repository:tag`、volume、network；有在跑的就全部留著）。前綴 `t`、`task-` 是 `workflow.json` 的 `task_prefixes`，規則只寫在 `coordinator_lib.sh` 的 `task_name_re`（[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)，#1503） |
 | Claude Code 的 scratchpad（上表的位置） | 7 天內沒有任何檔案或目錄變動；本 session 的不刪，沒有 `CLAUDE_CODE_SESSION_ID`（不在 Claude Code 裡跑）就整段不刪。掃的是根目錄下所有專案，這台其他專案的 scratchpad 也照同一條件清；開著但 7 天沒動的 session 也會被清 |
 | `$TEMP/trivy-*`（Windows 的 docker scout 留下的） | 1 天內沒有變動 |
 | `<資料目錄>/evidence/<n>/`：不刪，打包成 `evidence/<n>.tar.zst`（`zstd -3`，[`evidence_pack.py`](../../tools/ops/evidence_pack.py)，#1440） | 同第一列（Issue 已關、沒有 worktree、沒有未兌現承諾；承諾內文寫到 `evidence/<n>` 也算），且目錄裡沒有 `.keep`、30 天沒有變動、Issue 關閉超過 30 天；名稱要是不以 0 開頭的數字。打包後解壓到暫存、逐檔比對 sha256 與連結相同才刪原目錄；zstd 失敗、比對不符、被 SIGTERM／SIGHUP 結束或已有 `<n>.tar.zst` 時原目錄留著，step 寫單號（`evidence_failed:<n>:<原因>`、`evidence_kept:<n>:<原因>`）。失敗時另寫 `evidence/.<n>.pack_failed`，之後目錄裡有比它新的檔才再試（`evidence_kept:<n>:failed_before`）；被 SIGKILL 留下的暫存（`evidence/.<n>.*.tar.zst.partial`、`$TMPDIR/evidence-<n>-*`）一天後由下一次清理刪掉。主機要有 `zstd`（macOS：MacPorts） |
-| 懸空 image、build cache | 除了正式 project（`stock-lab`）以外沒有容器在跑，且沒有其他 Docker 任務進行（結案的 prune 同一條件）。build cache 是 `docker builder prune -f --all --filter until=168h`：一週沒用到的都清，包括現有 image 引用的（#1440） |
+| 懸空 image、build cache | 除了正式 project（`STOCK_COMPOSE_PROJECT`，沒有時 `workflow.json` 的 `compose_project`：`stock-lab`）以外沒有容器在跑，且沒有其他 Docker 任務進行（結案的 prune 同一條件）。build cache 是 `docker builder prune -f --all --filter until=168h`：一週沒用到的都清，包括現有 image 引用的（#1440） |
 
 **讀打包後的 evidence**：解到暫存目錄，原檔不動：
 
@@ -94,7 +94,7 @@ mkdir -p /tmp/ev && zstd -dc ~/stock-lab-data/evidence/<n>.tar.zst | tar -xf - -
 
 **build cache 的取捨**：選 `--filter until=168h` 而不是 `--keep-storage`：要的是「一週沒用到就清」，`--keep-storage` 只看總量，留下的是哪些 cache 不看時間。代價是一週沒 build 的 image 下次 build 要重下套件（apt、pip、pnpm），要網路、多幾分鐘；常 build 的層一週內有用到，不受影響。
 
-Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算）或承諾檔讀不到時，該項一律留著。發佈 checkout 看不到任務的 worktree，所以從那裡執行會拒絕。不碰的東西與完整規則見 [GUARDRAILS](../GUARDRAILS.md) 的「主機清理」列。
+Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算）或承諾檔讀不到時，該項一律留著。`compose_project` 或 `task_prefixes` 缺了或不對時不刪任何 Docker 資源、不 prune（`docker_skipped:config:<原因>`），沒有可用的前綴時目錄與 evidence 也全部留著（[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)）。發佈 checkout（`release_dir_name`）看不到任務的 worktree，所以從那裡執行會拒絕。不碰的東西與完整規則見 [GUARDRAILS](../GUARDRAILS.md) 的「主機清理」列。
 
 ### Claude Code 的 session 紀錄（`~/.claude/projects`）
 

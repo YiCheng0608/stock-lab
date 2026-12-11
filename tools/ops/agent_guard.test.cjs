@@ -205,6 +205,47 @@ describe('unquoted heredoc with a backtick', () => {
     assert.equal(commandDenial('cat <<EOF\n' + 'line of text\n'.repeat(300000) + 'EOF', 'bash', []), null);
     assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
   });
+
+  // PR #1390 review suggestions 1-5 (#1499).
+  test('the allow list does not apply to the heredoc rule (PR #1390 review 1)', () => {
+    const command = 'cat > c.md <<EOF\nuse `name`\nEOF';
+    assert.match(commandDenial(command, 'bash', [/.*/]) || '', /不加引號的 heredoc/);
+  });
+
+  test('a << that is no heredoc is read as one; the message says to move it to a call of its own (PR #1390 review 2)', () => {
+    for (const [command, op] of [
+      ["echo $((1<<3))\ncat > c.md <<'EOF'\n`x`\nEOF\n3", '<<3'],
+      ["git log --format='%h <<%an>>' -1\ncat > c.md <<'EOF'\n`x`\nEOF", '<<%an'],
+      ["grep -n '<<EOF' f\ncat > c.md <<'EOF'\n`x`\nEOF", '<<EOF'],
+    ]) {
+      const reason = commandDenial(command) || '';
+      assert.ok(reason.startsWith(`擋下 ${op}（`), `${command}: ${reason}`);
+      assert.match(reason, /這個 << 不是 heredoc 時（字串、註解、位移），拆到另一次呼叫/, command);
+    }
+  });
+
+  test('not caught: a quoted operator in a comment or a string makes the next heredoc its body (PR #1390 review 3)', () => {
+    // Documented in GUARDRAILS as a gap; this pins it so that a fix updates the doc too.
+    for (const command of ["# use <<'EOF'\ncat > c.md <<EOF\n`x`\nEOF\nEOF", "echo \"<<'EOF'\"\ncat > c.md <<EOF\n`x`\nEOF\nEOF"]) {
+      assert.equal(commandDenial(command), null, command);
+    }
+  });
+
+  test('a 4.9 MB heredoc of short lines is read in one pass (PR #1390 review 4)', () => {
+    const t0 = Date.now();
+    const body = 'ab\n'.repeat(Math.floor(4.9e6 / 3));
+    assert.equal(commandDenial('cat <<EOF\n' + body + 'EOF', 'bash', []), null);
+    assert.match(commandDenial('cat <<EOF\n' + body + '`x`\nEOF', 'bash', []) || '', /本文「`x`」/);
+    assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
+  });
+
+  test('the body line in the message is cut to 120 characters (PR #1390 review 5)', () => {
+    const line = '`x` ' + '長'.repeat(300);
+    const reason = commandDenial(`cat <<EOF\n${line}\nEOF`);
+    assert.ok(reason.includes(`本文「${Array.from(line).slice(0, 120).join('')}…」`), reason);
+    assert.ok(!reason.includes(line));
+    assert.match(commandDenial('cat <<EOF\nshort `x`\nEOF'), /本文「short `x`」/);
+  });
 });
 
 describe('path forms', () => {
@@ -1793,5 +1834,162 @@ describe('outbound checks', () => {
     const quiet = run(dir, 'git status');
     assert.equal(quiet.status, 0);
     assert.equal(quiet.stderr, '', 'only a command that sends text says it');
+  });
+});
+
+// --- Project rules (#1499): the data directory's name and the compose rules come from the settings ----
+describe('project rules', () => {
+  let tmp;
+  const SETTINGS = JSON.parse(fs.readFileSync(path.join(__dirname, 'workflow.json'), 'utf8'));
+  // A copy of the hook beside its settings loader, the given settings and modules.
+  const sandbox = (name, change = {}, modules = {}, config = null) => {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    for (const file of ['agent_guard.cjs', 'workflow_config.cjs', 'stock_lab_guard.cjs', 'quote_guard.cjs', 'quote_patterns.json']) {
+      fs.copyFileSync(path.join(__dirname, file), path.join(dir, file));
+    }
+    const settings = { ...SETTINGS, ...change };
+    for (const [key, value] of Object.entries(change)) if (value === undefined) delete settings[key];
+    fs.writeFileSync(path.join(dir, 'workflow.json'), config ?? JSON.stringify(settings));
+    for (const [file, text] of Object.entries(modules)) fs.writeFileSync(path.join(dir, file), text);
+    return dir;
+  };
+  const run = (dir, input) =>
+    spawnSync(process.execPath, [path.join(dir, 'agent_guard.cjs')], {
+      input: JSON.stringify({ cwd: dir, ...(typeof input === 'string' ? bash(input) : input) }),
+      encoding: 'utf8',
+      env: { ...process.env, STOCK_COMPOSE_PROJECT: '' },
+    });
+  // Commands each docker rule reads (compose down -v, volume rm, system prune --volumes, the
+  // compose project rule), all of them allowed by stock-lab's rules but the third.
+  const DOCKER = ['docker compose -p task-1 down -v', 'docker volume rm t1_data', 'docker system prune --volumes', 'docker compose -p t1 up -d'];
+  const REMOVE = 'rm -rf build';
+  // A module that leaves a file when it is loaded.
+  const marker = (dir) => path.join(dir, 'loaded');
+  const MARKING = (dir) =>
+    `require('fs').writeFileSync(${JSON.stringify(marker(dir))}, 'x'); module.exports = require('./stock_lab_guard.cjs');`;
+  const GOOD = fs.readFileSync(path.join(__dirname, 'stock_lab_guard.cjs'), 'utf8');
+
+  before(() => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-project-')));
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  test("stock-lab's module gives the rules as before", () => {
+    const dir = sandbox('stock-lab');
+    for (const command of [DOCKER[0], DOCKER[1], DOCKER[3]]) assert.equal(run(dir, command).status, 0, command);
+    for (const command of [DOCKER[2], 'docker compose -p stock-lab down -v', 'docker volume rm stock-lab_stock-data', 'docker compose -p x up -d']) {
+      const result = run(dir, command);
+      assert.equal(result.status, 2, command);
+      assert.doesNotMatch(result.stderr, /hook error/, command);
+    }
+    assert.match(run(dir, 'docker compose -p x up -d').stderr, /tools\/compose\/test_project\.sh/);
+    assert.match(run(dir, 'rm -rf ~/stock-lab-data').stderr, /不得刪資料目錄/);
+  });
+
+  test('the data directory rule reads data_dir_name and the variable workflow_config.cjs names', () => {
+    const dir = sandbox('data-dir', { data_dir_name: 'other-data' });
+    assert.equal(run(dir, 'rm -rf ~/other-data/logs').status, 2);
+    assert.equal(run(dir, 'rm -rf "$STOCK_DATA_DIR"').status, 2);
+    assert.equal(run(dir, 'rm -rf ~/stock-lab-data').status, 0, "another project's name is not this one's");
+  });
+
+  // AC-3: each way the settings or the module cannot be used blocks, with the reason.
+  for (const [name, change, modules, config, reason] of [
+    ['settings that cannot be read', {}, {}, '{ not json', /流程設定讀不到，無法知道專案規則.*不是有效的 JSON/],
+    ['a module that does not exist', { guard_rules: 'bad' }, {}, null, /專案規則 bad 不能用.*bad\.cjs 不存在/],
+    ['a module that fails to load', { guard_rules: 'bad' }, { 'bad.cjs': "throw new Error('boom at load');" }, null, /專案規則 bad 不能用.*載入失敗（boom at load）/],
+    [
+      'a module that lacks a part',
+      { guard_rules: 'bad' },
+      { 'bad.cjs': GOOD.replace('isTestProject, REASONS', 'REASONS') },
+      null,
+      /專案規則 bad 不能用.*缺少 isTestProject/,
+    ],
+    [
+      'a module that throws',
+      { guard_rules: 'bad' },
+      { 'bad.cjs': GOOD.replace('TEST_PROJECT.test(name);', "{ throw new Error('boom in rule'); };") },
+      null,
+      /專案規則 bad 的 isTestProject 執行失敗.*boom in rule/,
+    ],
+    [
+      'a module that answers in another shape',
+      { guard_rules: 'bad' },
+      { 'bad.cjs': GOOD.replace('[PRODUCTION(), env.STOCK_COMPOSE_PROJECT].filter(Boolean)', "'stock-lab'") },
+      null,
+      /專案規則 bad 的 productionProjects 回傳格式不對/,
+    ],
+    // #1503: the production project comes from workflow.json compose_project.
+    ['settings without compose_project', { compose_project: undefined }, {}, null, /productionProjects 執行失敗.*沒有正式 compose project 名.*缺鍵 compose_project/],
+    ['a compose_project that is no project name', { compose_project: 'Stock Lab' }, {}, null, /productionProjects 執行失敗.*compose_project 要是/],
+  ]) {
+    test(`${name} blocks every docker rule with the reason; other calls run`, () => {
+      const dir = sandbox(name.replace(/\s/g, '-'), change, modules, config);
+      // system prune --volumes asks a loaded module nothing more: it is blocked by the rule itself.
+      const calls = /throws|shape|compose_project/.test(name) ? [DOCKER[0], DOCKER[1], DOCKER[3]] : DOCKER;
+      for (const command of calls) {
+        const result = run(dir, command);
+        assert.equal(result.status, 2, `${command}: ${result.stderr}`);
+        assert.match(result.stderr, /agent_guard: hook error, call blocked: /, command);
+        assert.match(result.stderr, reason, command);
+      }
+      assert.equal(run(dir, 'git status').status, 0, 'git status');
+      assert.equal(run(dir, { tool_name: 'Read', tool_input: { file_path: path.join(dir, 'workflow.json') } }).status, 0, 'Read');
+    });
+  }
+
+  test('settings that cannot be read block a recursive removal too, and nothing else', () => {
+    const dir = sandbox('no-settings-rm', {}, {}, '{ not json');
+    const result = run(dir, REMOVE);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /hook error, call blocked: 流程設定讀不到，無法知道資料目錄名，遞迴刪除一律擋下/);
+    assert.equal(run(dir, 'rm build/x.txt').status, 0);
+  });
+
+  test('calls that need no project rule never load the module', () => {
+    const dir = sandbox('lazy', { guard_rules: 'marking' });
+    fs.writeFileSync(path.join(dir, 'marking.cjs'), MARKING(dir));
+    for (const input of [
+      'git status',
+      REMOVE,
+      'docker compose -p task-1 ps',
+      'docker compose -p task-1 down',
+      'docker volume ls',
+      { tool_name: 'Read', tool_input: { file_path: path.join(dir, 'workflow.json') } },
+      { tool_name: 'Write', tool_input: { file_path: path.join(dir, 'x.txt'), content: 'x' } },
+    ]) {
+      assert.equal(run(dir, input).status, 0, JSON.stringify(input));
+      assert.ok(!fs.existsSync(marker(dir)), `loaded for ${JSON.stringify(input)}`);
+    }
+    assert.equal(run(dir, DOCKER[0]).status, 0);
+    assert.ok(fs.existsSync(marker(dir)), 'a docker rule loads it');
+  });
+
+  // PR #1500 review must-fix 1: a lost line must not turn the rules that keep production's volumes off.
+  test('a settings file without guard_rules blocks every docker rule', () => {
+    const dir = sandbox('guard-rules-left-out', { guard_rules: undefined });
+    for (const command of [...DOCKER, 'docker volume rm stock-lab_stock-data', REMOVE]) {
+      const result = run(dir, command);
+      assert.equal(result.status, 2, `${command}: ${result.stderr}`);
+      assert.match(result.stderr, /agent_guard: hook error, call blocked: 流程設定讀不到.*缺鍵 guard_rules/, command);
+    }
+    assert.equal(run(dir, 'git status').status, 0);
+  });
+
+  test('with guard_rules null only the core rules run, and stderr says so', () => {
+    const dir = sandbox('guard-rules-null', { guard_rules: null });
+    for (const command of [...DOCKER, 'docker compose -p stock-lab down -v', 'docker volume rm stock-lab_stock-data', 'docker compose up -d']) {
+      const result = run(dir, command);
+      assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+      assert.match(result.stderr, /沒有設定專案規則（tools\/ops\/workflow\.json guard_rules 是 null）/, command);
+    }
+    const env = ['cat', '.env'].join(' ');
+    for (const command of ['git clean -fdx', 'git stash', 'git push -f', 'rm -rf ~/stock-lab-data', env, 'cat <<EOF\n`x`\nEOF']) {
+      assert.equal(run(dir, command).status, 2, command);
+    }
+    const quiet = run(dir, 'git status');
+    assert.equal(quiet.status, 0);
+    assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
   });
 });
