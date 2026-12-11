@@ -41,14 +41,39 @@ row stop the run.  Only on the research database
 
 from __future__ import annotations
 
+import hashlib
 import io
 import re
 import struct
+import time
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Callable
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+from sqlalchemy import func, inspect, select
+from sqlalchemy.orm import Session
+
+from app.clock import utcnow
+from app.models import (
+    IngestionRun,
+    Instrument,
+    MarketBar,
+    OccupationEmployment,
+    RawPayload,
+    TradingCalendarDay,
+)
+from app.trading_calendar import CALENDAR_EXCHANGE
+from worker import pipeline, sources
+from worker.governance_evaluations import BAR_TYPES, Pacer, first_session_after
+from worker.quarterly_xbrl import research_refusal
+from worker.sbl_daytrade_backfill import read_raw
 from worker.sources import OfficialDataError
+from worker.tip_notices import unwrap_body, wrap_body
 
 
 class SurveyFileError(OfficialDataError):
@@ -1121,6 +1146,9 @@ def parse_grid_table(year: int, table: int, grid: list[list[str]]) -> ParsedTabl
         if not name:
             raise SurveyFileError(f"表{table}: a group with no name at column {column}")
         groups.append(name)
+    if groups and LARGE_INDUSTRIES.get(groups[0]) == TABLE_LETTERS.get(table):
+        # A 大行業 with no groups (教育服務業) names itself, not 總計.
+        groups[0] = TOTAL
     for column in starts:
         width = sum(
             1
@@ -1173,7 +1201,9 @@ INDUSTRY_NAMES = set(LARGE_INDUSTRIES) | set(AGGREGATES) | set(GROUP_CODES)
 # --- the report PDF -----------------------------------------------------------------
 
 _TITLE = re.compile(r"^表\s*(\d+)\s*(.*)$")
-_PAGE_NUMBER = re.compile(r"^[－—–-]*\d+[－—–-]*$")
+# 「— 12 —」: a number between at most one run of dashes each side (a row of
+# values such as 「5 --- -」 is not one).
+_PAGE_NUMBER = re.compile(r"^\s*[－—–-]*\s*\d+\s*[－—–-]*\s*$")
 _TOKEN = re.compile(r"^(-?[\d,]+(\.\d+)?|…+|\.\.\.|-+|—|－+|–)$")
 
 
@@ -1257,7 +1287,7 @@ def parse_pdf_table(
         rows: list[tuple[str, list[str]]] = []
         pending = ""
         for line in lines:
-            if _PAGE_NUMBER.match(norm(line)):
+            if _PAGE_NUMBER.match(line):
                 continue
             label, tokens = _split_line(line)
             if tokens and not label and not rows and len(tokens) < len(metrics):
@@ -1487,3 +1517,630 @@ def cell_counts(tables: dict[int, ParsedTable]) -> dict[str, int]:
             for _number, status in row.values.values():
                 counts[status] += 1
     return counts
+
+
+# --- a year's files into tables ------------------------------------------------------
+
+
+@dataclass
+class ParsedYear:
+    year: int
+    table1: Table1
+    tables: dict[int, ParsedTable]
+    tree: dict[str, tuple[str, list[str]]]
+    check: dict[str, object]
+    repair: dict[str, list[str]]
+    blank_pages: dict[str, int]
+    counts: dict[str, int]
+
+
+def _one_sheet(sheets: list[list[list[str]]], part: str) -> list[list[str]]:
+    filled = [sheet for sheet in sheets if sheet]
+    if len(filled) != 1:
+        raise SurveyFileError(f"{part} has {len(filled)} sheets with cells, not 1")
+    return filled[0]
+
+
+def parse_year(year: int, bodies: dict[str, bytes]) -> ParsedYear:
+    """Every table of a year from its files' bytes ({part: body})."""
+
+    files = YEAR_FILES[year]
+    blank: dict[str, int] = {}
+    if files.kind == "pdf":
+        pages = _table_pages(pdf_pages(bodies["report"]))
+        blank = {f"表{-k}": len(v) for k, v in pages.items() if k < 0}
+        if TABLE1 not in pages:
+            raise SurveyFileError("the report has no 表1")
+        table1 = parse_pdf_table1(year, pages[TABLE1])
+        tree = hierarchy(table1)
+        tables = {}
+        for table in TABLES:
+            letter = TABLE_LETTERS[table]
+            if letter not in tree:
+                raise SurveyFileError(f"表1 has no 大行業 {letter}")
+            tables[table] = parse_pdf_table(
+                year, table, pages.get(table, []), tree[letter][1]
+            )
+    else:
+        read = read_xlsx if files.kind == "xlsx" else read_xls
+        table1 = parse_grid_table1(year, _one_sheet(read(bodies["t01"]), "t01"))
+        tree = hierarchy(table1)
+        tables = {
+            table: parse_grid_table(
+                year,
+                table,
+                _one_sheet(read(bodies[f"t{table:02d}"]), f"t{table:02d}"),
+            )
+            for table in TABLES
+        }
+    repair = repair_majors(year, tables)
+    check = check_against_table1(year, table1, tables)
+    return ParsedYear(
+        year, table1, tables, tree, check, repair, blank, cell_counts(tables)
+    )
+
+
+# --- dates --------------------------------------------------------------------------
+
+AVAILABLE_RULE = "after_close_last_june_session"
+
+
+def last_june_session(db: Session, year_ad: int) -> date | None:
+    """The last TWSE session of June ``year_ad``: the research DB's bars once a
+    bar after June is there, else the stored official calendar; None while
+    neither knows it."""
+
+    june_end = date(year_ad, 6, 30)
+    if first_session_after(db, june_end) is not None:
+        found = db.scalar(
+            select(func.max(MarketBar.trading_date))
+            .join(Instrument, Instrument.id == MarketBar.instrument_id)
+            .where(
+                Instrument.exchange == "TWSE",
+                Instrument.instrument_type.in_(BAR_TYPES),
+                MarketBar.trading_date >= date(year_ad, 6, 1),
+                MarketBar.trading_date <= june_end,
+            )
+        )
+        if found is not None:
+            return found
+    kinds = dict(
+        db.execute(
+            select(TradingCalendarDay.calendar_date, TradingCalendarDay.kind).where(
+                TradingCalendarDay.exchange == CALENDAR_EXCHANGE,
+                TradingCalendarDay.year == year_ad,
+            )
+        ).all()
+    )
+    if not kinds:
+        return None
+    day = june_end
+    while day.month == 6:
+        kind = kinds.get(day)
+        if day.weekday() < 5 and kind != "closed":
+            return None if kind == "unknown" else day
+        day -= timedelta(days=1)
+    return None
+
+
+# --- the industry map ---------------------------------------------------------------
+
+# tools/research/occupation_industry_map.json (beside io_sector_map.json): TWSE／
+# TPEx industry code -> the survey's industry groups, one map a revision.
+INDUSTRY_MAP = (
+    Path(__file__).resolve().parents[2] / "tools/research/occupation_industry_map.json"
+)
+WEIGHT_TOLERANCE = 1e-5
+
+
+def load_industry_map(
+    path: Path = INDUSTRY_MAP,
+) -> dict[int, dict[str, dict[str, float]]]:
+    """{revision: {industry code: {survey group: weight}}} of the map, checked;
+    unmapped codes are not in it.  Raises ValueError when it does not hold
+    together."""
+
+    import json
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    others = {**data["unmapped"], **data["not_industries"]}
+    for code, entry in data["unmapped"].items():
+        if not entry.get("reason"):
+            raise ValueError(f"unmapped {code} has no reason")
+    result: dict[int, dict[str, dict[str, float]]] = {}
+    years: set[int] = set()
+    for rev, revision in data["revisions"].items():
+        for year in revision["years"]:
+            if industry_revision(year) != int(rev) or year in years:
+                raise ValueError(f"year {year} is not of revision {rev} alone")
+            years.add(year)
+        twice = set(revision["codes"]) & set(others)
+        if twice:
+            raise ValueError(f"revision {rev}: codes both mapped and not: {sorted(twice)}")
+        mapped: dict[str, dict[str, float]] = {}
+        for code, entry in revision["codes"].items():
+            weights = entry["groups"]
+            if not entry.get("reason"):
+                raise ValueError(f"revision {rev}: {code} has no reason")
+            unknown = set(weights) - set(revision["groups"])
+            if unknown:
+                raise ValueError(f"revision {rev}: {code} names unknown groups {sorted(unknown)}")
+            if not weights or any(w <= 0 for w in weights.values()):
+                raise ValueError(f"revision {rev}: {code} has a weight that is not positive")
+            if abs(sum(weights.values()) - 1) > WEIGHT_TOLERANCE:
+                raise ValueError(f"revision {rev}: {code}'s weights do not add up to 1")
+            mapped[code] = dict(weights)
+        result[int(rev)] = mapped
+    if years != set(range(FIRST_YEAR, LAST_YEAR + 1)):
+        raise ValueError(f"the revisions do not cover {FIRST_YEAR}～{LAST_YEAR}")
+    codes = {code for mapped in result.values() for code in mapped}
+    if any(set(mapped) != codes for mapped in result.values()):
+        raise ValueError("the revisions do not map the same codes")
+    return result
+
+
+# --- the database --------------------------------------------------------------------
+
+SOURCE = "mol_occupational_wage_survey"
+RAW_SOURCE = "mol"  # raw_payloads.source and the raw directory
+RUN_TYPE = "occupation_survey"
+REQUEST_KEY = "occupation_survey:{key}"
+# #1487 任務: a host at least 3.6 seconds apart.
+REQUEST_INTERVAL_SECONDS = 3.7
+REQUEST_TIMEOUT_SECONDS = 120.0
+ABORT_AFTER_FAILURES = 3
+METRIC_COLUMNS = ("employees", "total_wage", "regular_wage", "irregular_wage")
+# What a file of each kind starts with; a 200 with anything else (an error
+# page) is not stored.
+MAGIC = {
+    "xls": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",
+    "xlsx": b"PK",
+    "pdf": b"%PDF",
+}
+
+
+class Refused(ValueError):
+    """Arguments or a database the run refuses."""
+
+
+def refused_url(url: str) -> str | None:
+    """Why the run must not ask ``url``; None when it may: only https on
+    ``HOST`` under ``/html/`` (never www.mol.gov.tw, whose robots.txt keeps
+    ``/Umbraco/*`` and others out)."""
+
+    parts = urlsplit(url)
+    if parts.scheme != "https" or parts.hostname != HOST:
+        return f"{url}: not an https link of {HOST}"
+    if not parts.path.startswith("/html/") or parts.query or ".." in parts.path:
+        return f"{url}: not a file under /html/"
+    return None
+
+
+def _row_values(year: int, row: OccupationRow) -> dict[str, Any]:
+    """The columns of a row's values: NULL for a cell with no number."""
+
+    out: dict[str, Any] = dict.fromkeys((*METRIC_COLUMNS, "annual_wage"))
+    status: dict[str, str] = {}
+    for metric, (number, cell_status) in row.values.items():
+        status[metric] = cell_status
+        if number is None:
+            continue
+        if metric == "employees":
+            if number != int(number):
+                raise SurveyFileError(f"{row.name}: employees {number} is not whole")
+            out[metric] = int(number)
+        elif metric == "annual_wage":
+            out[metric] = round(number * 10_000)  # 萬元 → 元
+        else:
+            out[metric] = number
+    statuses = set(status.values())
+    out["value_status"] = statuses.pop() if len(statuses) == 1 else "mixed"
+    out["cell_status"] = status
+    out["annual_wage_period"] = annual_wage_period(year)
+    return out
+
+
+def write_year(
+    db: Session,
+    parsed: ParsedYear,
+    raws: dict[str, RawPayload],
+) -> dict[str, Any]:
+    """Make the year's rows the parsed ones; the counts."""
+
+    year = parsed.year
+    files = YEAR_FILES[year]
+    available = last_june_session(db, year + ROC_OFFSET + 1)
+    wanted: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for table, table_rows in sorted(parsed.tables.items()):
+        letter = TABLE_LETTERS[table]
+        large = parsed.tree[letter][0]
+        raw = raws["report"] if files.kind == "pdf" else raws[f"t{table:02d}"]
+        siblings = set(table_rows.groups)
+        codes = {
+            group: (letter if group == TOTAL else group_code(group, siblings))
+            for group in table_rows.groups
+        }
+        for row in table_rows.rows:
+            code = codes[row.group]
+            key = (code, row.major, row.name)
+            if key in wanted:
+                raise SurveyFileError(f"{year} {code} {row.major} {row.name}: twice")
+            wanted[key] = {
+                "data_month": f"{year + ROC_OFFSET}-07",
+                "table_no": table,
+                "industry_rev": industry_revision(year),
+                "industry_level": "major" if row.group == TOTAL else "group",
+                "industry_code": code,
+                "industry_name": large if row.group == TOTAL else row.group,
+                "occupation_rev": occupation_revision(year),
+                "occupation_level": row.level,
+                "occupation_major": row.major,
+                "occupation_code": None,
+                "occupation_name": row.name,
+                "position": row.position,
+                **_row_values(year, row),
+                "full_time_only": full_time_only(year),
+                "basis_note": basis_note(year),
+                "available_date": available,
+                "available_rule": AVAILABLE_RULE,
+                "source": SOURCE,
+                "raw_payload_id": raw.id,
+                "collected_at": raw.collected_at,
+            }
+    counts: Counter[str] = Counter()
+    kept: dict[tuple[str, str, str], OccupationEmployment] = {}
+    for row in db.scalars(
+        select(OccupationEmployment).where(OccupationEmployment.survey_year == year)
+    ):
+        key = (row.industry_code, row.occupation_major, row.occupation_name)
+        if key in wanted and key not in kept:
+            kept[key] = row
+        else:
+            db.delete(row)
+            counts["removed"] += 1
+    db.flush()
+    for key, values in wanted.items():
+        row = kept.get(key)
+        if row is None:
+            db.add(OccupationEmployment(survey_year=year, **values))
+            counts["inserted"] += 1
+        elif any(getattr(row, n) != v for n, v in values.items()):
+            for n, v in values.items():
+                setattr(row, n, v)
+            counts["updated"] += 1
+        else:
+            counts["unchanged"] += 1
+    return {
+        "rows": len(wanted),
+        "available_date": available.isoformat() if available else None,
+        "inserted": counts["inserted"],
+        "updated": counts["updated"],
+        "removed": counts["removed"],
+        "unchanged": counts["unchanged"],
+    }
+
+
+def _run(db: Session, key: str, run_date: date) -> IngestionRun:
+    request_key = REQUEST_KEY.format(key=key)
+    run = db.scalar(select(IngestionRun).where(IngestionRun.request_key == request_key))
+    if run is None:
+        run = IngestionRun(
+            run_type=RUN_TYPE,
+            source=SOURCE,
+            run_date=run_date,
+            status="running",
+            request_key=request_key,
+            data_as_of=run_date.isoformat(),
+            metadata_json={},
+        )
+        db.add(run)
+        # Committed: a failure later rolls back the rows, never the manifest.
+        db.commit()
+    return run
+
+
+def _fail(db: Session, run: IngestionRun, error: str) -> None:
+    run.status = "failed"
+    run.error = error
+    run.finished_at = utcnow()
+    run.metadata_json = {**(run.metadata_json or {}), "error": error}
+    db.commit()
+
+
+def _succeed(db: Session, run: IngestionRun, records: int, metadata: dict) -> None:
+    run.status = "success"
+    run.error = None
+    run.records = records
+    run.finished_at = utcnow()
+    run.metadata_json = metadata
+    db.commit()
+
+
+@dataclass(frozen=True)
+class Answer:
+    body: bytes
+
+
+def fetch_official(url: str) -> Answer:
+    """One GET, no redirect followed; the body of a 200."""
+
+    import httpx
+
+    why = refused_url(url)
+    if why is not None:
+        raise OfficialDataError(why)
+    try:
+        response = httpx.get(
+            url,
+            headers={"User-Agent": "taiwan-stock-research/0.1"},
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            follow_redirects=False,
+            verify=sources.official_tls_verify(url),
+        )
+    except httpx.HTTPError as exc:
+        raise OfficialDataError(
+            f"{url}: {sources.transport_failure_detail(exc)}"
+        ) from exc
+    if response.status_code != 200:
+        raise OfficialDataError(f"{url} answered {response.status_code}")
+    return Answer(response.content)
+
+
+def require_table(db: Session) -> None:
+    if not inspect(db.get_bind()).has_table(OccupationEmployment.__tablename__):
+        raise Refused(f"{OccupationEmployment.__tablename__} is missing: run init-db first")
+
+
+def _stored(db: Session, run: IngestionRun | None) -> RawPayload | None:
+    raw_id = (run.metadata_json or {}).get("raw_payload_id") if run else None
+    return db.get(RawPayload, raw_id) if raw_id is not None else None
+
+
+def _body(raw: RawPayload) -> bytes:
+    return unwrap_body(read_raw(raw))
+
+
+def backfill(
+    db: Session,
+    first: int | None = None,
+    last: int | None = None,
+    *,
+    reapply: bool = False,
+    max_requests: int | None = None,
+    fetch: Callable[[str], Answer] = fetch_official,
+    now: Callable[[], datetime] = utcnow,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Each year from ``first`` to ``last`` (民國): its files asked once (a file
+    stored from the same URL is read from its raw), its tables parsed and
+    written.  ``reapply``: every written year again from its stored raw, no
+    request."""
+
+    first = FIRST_YEAR if first is None else first
+    last = LAST_YEAR if last is None else last
+    if max_requests is not None and max_requests < 1:
+        raise Refused("--max-requests must be 1 or more")
+    if not FIRST_YEAR <= first <= last <= LAST_YEAR:
+        raise Refused(f"years must be within {FIRST_YEAR}～{LAST_YEAR}, first ≤ last")
+    require_table(db)
+    started = time.monotonic()
+    pacer = Pacer(now, sleep, monotonic, REQUEST_INTERVAL_SECONDS)
+    requests = 0
+    failures_in_a_row = 0
+    aborted: str | None = None
+    counts: dict[str, Any] = {
+        "years": {},
+        "done_before": 0,
+        "requested_files": 0,
+        "stored_files_reused": 0,
+        "reapplied": 0,
+        "success": 0,
+        "failed": 0,
+        "failed_years": [],
+        "pending_available": [],
+        "rows": 0,
+        "inserted": 0,
+        "updated": 0,
+        "removed": 0,
+        "unchanged": 0,
+        "table1_mismatches": 0,
+        "cells": dict.fromkeys(STATUSES, 0),
+    }
+
+    class Stop(Exception):
+        pass
+
+    def request(url: str) -> Answer:
+        nonlocal requests, failures_in_a_row, aborted
+        why = refused_url(url)
+        if why is not None:
+            raise SurveyFileError(why)  # never asked
+        if max_requests is not None and requests >= max_requests:
+            aborted = f"--max-requests {max_requests} reached"
+            raise Stop
+        pacer.before()
+        requests += 1
+        try:
+            answer = fetch(url)
+        except Exception as exc:  # the source's failure, never a crash
+            failures_in_a_row += 1
+            if failures_in_a_row >= ABORT_AFTER_FAILURES:
+                aborted = f"{failures_in_a_row} failed requests in a row"
+            raise OfficialDataError(f"request failed: {exc}") from exc
+        failures_in_a_row = 0
+        return answer
+
+    def file_of(year: int, part: str, url: str) -> RawPayload:
+        """The stored raw of a part, asked when not stored from this URL."""
+
+        run = _run(db, f"{year}:{part}", date(year + ROC_OFFSET, 7, 31))
+        metadata = run.metadata_json or {}
+        raw = _stored(db, run) if run.status == "success" else None
+        if raw is not None and metadata.get("url") == url:
+            counts["stored_files_reused"] += 1
+            return raw
+        try:
+            counts["requested_files"] += 1
+            body = request(url).body
+            kind = YEAR_FILES[year].kind
+            if not body.startswith(MAGIC[kind]):
+                # An error page with a 200: not stored, asked again next time.
+                raise SurveyFileError(f"{url}: not a {kind} file: {body[:8]!r}")
+            captured = sources.capture_payload(
+                RAW_SOURCE, url, wrap_body(url, body), str(year + ROC_OFFSET)
+            )
+            raw = pipeline._upsert_raw_payload(db, run, captured)
+            db.commit()
+        except OfficialDataError as exc:
+            db.rollback()
+            _fail(db, run, str(exc))
+            raise
+        _succeed(
+            db,
+            run,
+            1,
+            {
+                "raw_payload_id": raw.id,
+                "url": url,
+                # The file's own sha256 (raw.sha256 is the JSON wrapper's).
+                "file_sha256": hashlib.sha256(body).hexdigest(),
+                "bytes": len(body),
+            },
+        )
+        return raw
+
+    def write(year: int, raws: dict[str, RawPayload]) -> None:
+        run = _run(db, f"{year}:year", date(year + ROC_OFFSET, 7, 31))
+        try:
+            parsed = parse_year(year, {part: _body(raw) for part, raw in raws.items()})
+            written = write_year(db, parsed, raws)
+        except OfficialDataError as exc:
+            db.rollback()
+            _fail(db, run, str(exc))
+            counts["failed"] += 1
+            counts["failed_years"].append({"year": year, "error": str(exc)})
+            return
+        db.commit()
+        metadata = {
+            "urls": YEAR_FILES[year].urls(),
+            "raw_payload_ids": {part: raw.id for part, raw in raws.items()},
+            "industry_rev": industry_revision(year),
+            "occupation_rev": occupation_revision(year),
+            "groups": {
+                f"表{t}": len(p.groups) for t, p in sorted(parsed.tables.items())
+            },
+            "cells": parsed.counts,
+            "table1": parsed.check,
+            "repair": parsed.repair,
+            "blank_pages": parsed.blank_pages,
+            **written,
+        }
+        _succeed(db, run, written["rows"], metadata)
+        counts["success"] += 1
+        counts["years"][str(year)] = {
+            "rows": written["rows"],
+            "cells": parsed.counts,
+            "table1_checked": parsed.check["checked"],
+            "table1_mismatches": parsed.check["mismatches"],
+            "lacking": parsed.repair["lacking"],
+            "blank_pages": parsed.blank_pages,
+            "available_date": written["available_date"],
+            "inserted": written["inserted"],
+            "updated": written["updated"],
+            "removed": written["removed"],
+        }
+        for key in ("rows", "inserted", "updated", "removed", "unchanged"):
+            counts[key] += written[key]
+        for status, n in parsed.counts.items():
+            counts["cells"][status] += n
+        counts["table1_mismatches"] += parsed.check["mismatches"]
+        if written["available_date"] is None:
+            counts["pending_available"].append(year)
+
+    def stored_raws(year: int) -> dict[str, RawPayload] | None:
+        raws = {}
+        for part, url in YEAR_FILES[year].urls().items():
+            run = db.scalar(
+                select(IngestionRun).where(
+                    IngestionRun.request_key == REQUEST_KEY.format(key=f"{year}:{part}"),
+                    IngestionRun.status == "success",
+                )
+            )
+            raw = _stored(db, run)
+            if raw is None or (run.metadata_json or {}).get("url") != url:
+                return None
+            raws[part] = raw
+        return raws
+
+    try:
+        for year in range(first, last + 1):
+            done = db.scalar(
+                select(IngestionRun).where(
+                    IngestionRun.request_key == REQUEST_KEY.format(key=f"{year}:year"),
+                    IngestionRun.status == "success",
+                )
+            )
+            metadata = (done.metadata_json or {}) if done else {}
+            same = done is not None and metadata.get("urls") == YEAR_FILES[year].urls()
+            if reapply:
+                raws = stored_raws(year) if same else None
+                if raws is not None:
+                    counts["reapplied"] += 1
+                    write(year, raws)
+                continue
+            if same and metadata.get("available_date") is not None:
+                counts["done_before"] += 1
+                continue
+            if same:
+                # Its June session is known now, perhaps: no request.
+                raws = stored_raws(year)
+                if raws is not None:
+                    counts["reapplied"] += 1
+                    write(year, raws)
+                    continue
+            raws = {}
+            try:
+                for part, url in YEAR_FILES[year].urls().items():
+                    raws[part] = file_of(year, part, url)
+            except OfficialDataError as exc:
+                counts["failed"] += 1
+                counts["failed_years"].append({"year": year, "error": str(exc)})
+                if aborted:
+                    break
+                continue
+            write(year, raws)
+    except Stop:
+        db.rollback()
+    counts["changed"] = counts["inserted"] + counts["updated"] + counts["removed"]
+    counts["waited_seconds"] = round(pacer.waited, 1)
+    return {
+        "status": "partial" if counts["failed"] or aborted else "success",
+        "requests": requests,
+        "aborted": aborted,
+        **counts,
+        "duration_seconds": round(time.monotonic() - started, 1),
+    }
+
+
+def run_occupation_backfill(
+    first: int | None = None,
+    last: int | None = None,
+    *,
+    reapply: bool = False,
+    max_requests: int | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """``worker.cli occupation-survey backfill``: refused off the research DB."""
+
+    refused = research_refusal(db_path)
+    if refused is not None:
+        return {"status": "refused", "error": refused}
+    from app.db import SessionLocal
+
+    with SessionLocal() as db:
+        try:
+            return backfill(db, first, last, reapply=reapply, max_requests=max_requests)
+        except Refused as exc:
+            db.rollback()
+            return {"status": "refused", "error": str(exc)}

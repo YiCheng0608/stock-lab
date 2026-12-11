@@ -80,6 +80,7 @@ from .management_changes import run_management_changes_backfill
 from .block_trades import run_block_trades_backfill
 from .governance_evaluations import run_governance_backfill
 from .io_tables import run_io_backfill
+from .occupation_survey import run_occupation_backfill
 from .research_slim import DEFAULT_BATCH as RESEARCH_SLIM_BATCH
 from .research_slim import run_research_slim
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
@@ -313,6 +314,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "io-tables" and args.io_tables_command == "backfill":
         # Writes the research DB (#1453); refused elsewhere before the hold.
         return "io-tables backfill"
+    if (
+        args.command == "occupation-survey"
+        and args.occupation_survey_command == "backfill"
+    ):
+        # Writes the research DB (#1487); refused elsewhere before the hold.
+        return "occupation-survey backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1347,6 +1354,37 @@ def main() -> None:
         type=int,
         help="送出這麼多個請求後停（下次跑接著做；1 以上）",
     )
+    occupation_parser = subparsers.add_parser(
+        "occupation-survey",
+        help="研究 DB 的勞動部職類別薪資調查（#1487）：99 年起每年中行業 × 職類的"
+        "受僱人數與薪資",
+    )
+    occupation_subparsers = occupation_parser.add_subparsers(
+        dest="occupation_survey_command", required=True
+    )
+    occupation_backfill_parser = occupation_subparsers.add_parser(
+        "backfill",
+        help="statdb.mol.gov.tw 每年的表1、表4～20（xls／xlsx 一表一檔，PDF 年份是"
+        "整本報告）寫 occupation_employment，逐格與表1核對（請求間隔 3.7 秒、不重試，"
+        "台北 21:15～23:30 與偶數整點前後 10 分鐘等待）；已存且網址相同的檔不重抓，"
+        "重跑冪等；只在研究 DB 跑",
+    )
+    occupation_backfill_parser.add_argument(
+        "--first-year", type=int, help="民國年起（99 以後）；未指定為 99"
+    )
+    occupation_backfill_parser.add_argument(
+        "--last-year", type=int, help="到民國年（114 以前）；未指定為 114"
+    )
+    occupation_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：已寫入的年改讀已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    occupation_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -1957,7 +1995,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``taifex-daily large-traders`` (#1336), ``margin-ratio backfill`` (#1374),
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
     backfill`` (#1443), ``governance-evaluations backfill`` (#1447),
-    ``research-slim`` (#1442) and ``io-tables backfill`` (#1453).
+    ``research-slim`` (#1442), ``io-tables backfill`` (#1453) and
+    ``occupation-survey backfill`` (#1487).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -1993,6 +2032,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "governance-evaluations",
         "research-slim",
         "io-tables",
+        "occupation-survey",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2360,6 +2400,17 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif (
+        args.command == "occupation-survey"
+        and args.occupation_survey_command == "backfill"
+    ):
+        result = run_occupation_backfill(
+            args.first_year,
+            args.last_year,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
     elif args.command == "block-trades" and args.block_trades_command == "backfill":
         result = run_block_trades_backfill(
             args.start,
@@ -2614,6 +2665,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     }:
         raise SystemExit(2 if result.get("status") == "refused" else 1)
     if args.command == "io-tables" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "occupation-survey" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

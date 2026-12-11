@@ -1514,6 +1514,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0075_xbrl_notes', CURRENT_TIMESTAMP)"
         )
     )
+    # 0076 only adds occupation_employment (#1487), made by create_all with its
+    # index; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0076_occupation_employment', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:
