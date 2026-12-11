@@ -851,10 +851,132 @@ MAJORS = {
 # 104～105 name the first one 主管及經理人員: the same class.
 MAJOR_ALIASES = {"主管及經理人員": "主管及監督人員"}
 
-# ``…`` (and ``---``) 數字不詳 or too few samples to show; ``—`` (and ``-``) 無數字.
 UNKNOWN = "unknown"
 NONE = "none"
 VALUE = "value"
+MISSING = "missing"
+# 109～111 have one mark for both: their legend's 「-（—）表示無數值或數值無統計」
+# and 111's note 「樣本過少者不陳示數值，以「-」表示」.
+UNKNOWN_OR_NONE = "unknown_or_none"
+STATUSES = (VALUE, UNKNOWN, NONE, UNKNOWN_OR_NONE)
+
+
+def year_status(year: int, status: str) -> str:
+    """A cell's status as the year's legend means it."""
+
+    if status == NONE and 109 <= year <= 111:
+        return UNKNOWN_OR_NONE
+    return status
+
+
+def _year_values(
+    year: int, values: list[tuple[float | None, str] | None]
+) -> list[tuple[float | None, str] | None]:
+    return [None if v is None else (v[0], year_status(year, v[1])) for v in values]
+
+
+def canonical_major(name: str) -> str:
+    return MAJOR_ALIASES.get(name, name)
+
+
+def _major_names(year: int, present: list[str]) -> list[str]:
+    """The 7 major classes in 表1's column order (the year's revision);
+    SurveyFileError when a table has one that is not of them."""
+
+    names = list(MAJORS[occupation_revision(year)])
+    unknown = [n for n in map(canonical_major, present) if n not in names]
+    if unknown:
+        raise SurveyFileError(f"major classes not of the revision: {unknown}")
+    return names
+
+
+def repair_majors(
+    year: int, tables: dict[int, "ParsedTable"]
+) -> dict[str, list[str]]:
+    """A table missing a major-class row (not in the file's text: 113 has an
+    image page and a row drawn as outlines) would put that class's detail rows
+    under the class before it.  Each detail row of such a table takes its major
+    from the year's other tables (name → major); a name only that table has
+    takes the class of the known rows on both sides, or of the row before it
+    when the next known row starts a class.  {"lacking": the classes each table
+    lacks, "inferred": the rows placed by their neighbours}; SurveyFileError
+    when a row cannot be placed, or was placed by its neighbours while a
+    lacking class has no detail row (it may be that class's)."""
+
+    complete = set(MAJORS[occupation_revision(year)])
+    known: dict[str, str] = {}
+    lacking: list[str] = []
+    inferred: list[str] = []
+    for table, parsed in sorted(tables.items()):
+        majors = {
+            canonical_major(r.name) for r in parsed.rows if r.level == "major"
+        }
+        if majors >= complete:
+            for row in parsed.rows:
+                if row.level == "detail":
+                    if known.setdefault(row.name, row.major) != row.major:
+                        known[row.name] = ""  # under two classes: not used
+        else:
+            lacking.append(f"表{table}: {','.join(sorted(complete - majors))}")
+    for table, parsed in tables.items():
+        majors = {canonical_major(r.name) for r in parsed.rows if r.level == "major"}
+        if majors >= complete:
+            continue
+        missing = complete - majors
+        ranks = {
+            name: rank for rank, name in enumerate(MAJORS[occupation_revision(year)])
+        }
+        # One occupation list a table (the groups repeat it): the 總計 group's.
+        order = [r for r in parsed.rows if r.group == parsed.groups[0]]
+        majors_of: dict[str, str] = {}
+        for index, row in enumerate(order):
+            if row.level != "detail":
+                continue
+            major = known.get(row.name)
+            if not major:
+                # A name of this table only: the class of the known rows on both
+                # sides when they agree.
+                before = next(
+                    (
+                        known.get(r.name) or (r.name if r.level == "major" else "")
+                        for r in reversed(order[:index])
+                        if known.get(r.name) or r.level == "major"
+                    ),
+                    "",
+                )
+                after = next(
+                    (
+                        known.get(r.name) or (r.name if r.level == "major" else "")
+                        for r in order[index + 1 :]
+                        if known.get(r.name) or r.level == "major"
+                    ),
+                    "",
+                )
+                if not before or canonical_major(before) not in complete:
+                    raise SurveyFileError(
+                        f"表{table} {row.name}: its major class is not known"
+                    )
+                if before != after:
+                    # The next known row starts a class: this one ends the block
+                    # before it, unless a class the table lacks lies between
+                    # the two (the row may be that one's).
+                    low = ranks[canonical_major(before)]
+                    high = ranks.get(canonical_major(after), len(ranks))
+                    between = [m for m in missing if low < ranks[m] < high]
+                    if not after.strip() or after not in complete or between:
+                        raise SurveyFileError(
+                            f"表{table} {row.name}: its major class is not known"
+                        )
+                major = before
+                inferred.append(f"表{table} {row.name}: {major}")
+            majors_of[row.name] = major
+        for row in parsed.rows:
+            if row.level == "detail":
+                row.major = majors_of[row.name]
+    return {"lacking": lacking, "inferred": inferred}
+
+
+# ``…`` (and ``---``) 數字不詳 or too few samples to show; ``—`` (and ``-``) 無數字.
 _UNKNOWN_MARKS = {"…", "...", "---", "－－－", "‥"}
 _NONE_MARKS = {"—", "-", "－", "–", "―", "─"}
 _NUMBER = re.compile(r"^-?[\d,]+(\.\d+)?$")
@@ -949,6 +1071,7 @@ def _finish(
                 f"表{table} {name}: {len(values)} values, not "
                 f"{len(groups)} groups × {len(metrics)}"
             )
+        values = _year_values(year, values)
         for index, group in enumerate(groups):
             key = (group, major, name)
             if key in seen:
@@ -1027,7 +1150,7 @@ def parse_grid_table(year: int, table: int, grid: list[list[str]]) -> ParsedTabl
     return _finish(year, table, groups, labelled)
 
 
-def parse_grid_table1(grid: list[list[str]]) -> Table1:
+def parse_grid_table1(year: int, grid: list[list[str]]) -> Table1:
     """A spreadsheet's 表1: an industry a row, 總計 and 7 major classes."""
 
     rows = []
@@ -1038,7 +1161,7 @@ def parse_grid_table1(grid: list[list[str]]) -> Table1:
         values = [cell_value(c) for c in row[1:9]]
         if len(values) != 8 or any(v is None for v in values):
             raise SurveyFileError(f"表1 {name}: not 8 value cells")
-        rows.append((name, values))
+        rows.append((name, _year_values(year, values)))
     if not rows:
         raise SurveyFileError("表1 has no industry row")
     return Table1(rows)
@@ -1102,6 +1225,10 @@ def _table_pages(pages: list[list[str]]) -> dict[int, list[list[str]]]:
     found: dict[int, list[list[str]]] = {}
     current = None
     for lines in pages[start + 1 :]:
+        if not lines and current is not None:
+            # A page with no text (an image) is counted under -table.
+            found.setdefault(-current, []).append([])
+            continue
         for line in lines[:3] + lines[-8:]:
             match = re.match(r"^表(\d+)", norm(line))
             if match:
@@ -1192,13 +1319,16 @@ def parse_pdf_table(
     return _finish(year, table, order, labelled)
 
 
-def parse_pdf_table1(pages: list[list[str]]) -> Table1:
+def parse_pdf_table1(year: int, pages: list[list[str]]) -> Table1:
     rows = []
     for lines in pages:
         for line in lines:
             label, tokens = _split_line(line)
             if label in INDUSTRY_NAMES and len(tokens) == 8:
-                rows.append((label, [cell_value(t) for t in tokens]))
+                values = [cell_value(t) for t in tokens]
+                if any(v is None for v in values):
+                    raise SurveyFileError(f"表1 {label}: a value that does not read")
+                rows.append((label, _year_values(year, values)))
     if not rows:
         raise SurveyFileError("表1 has no industry row")
     return Table1(rows)
@@ -1266,3 +1396,94 @@ def hierarchy(table1: Table1) -> dict[str, tuple[str, list[str]]]:
             raise SurveyFileError(f"表1: {name} is under no 大行業")
         out[letter][1].append(name)
     return out
+
+
+# --- the check against 表1 ----------------------------------------------------------
+
+MAX_LISTED = 200
+
+
+def check_against_table1(
+    year: int, table1: Table1, tables: dict[int, ParsedTable]
+) -> dict[str, object]:
+    """Each group's 總計 row (99～110) and major-class rows against 表1's cells
+    of the same industry: the employees, number and status alike.  A
+    difference is listed, never corrected.  111 on, the tables have no 總計
+    row: the sum of the major classes against 表1's 總計 is listed apart
+    (``total_vs_majors``; a class 表1 does not show is not in the sum)."""
+
+    tree = hierarchy(table1)
+    cells = {name: values for name, values in table1.rows}
+    mismatches: list[dict[str, object]] = []
+    missing_groups: list[str] = []
+    total_vs_majors: list[dict[str, object]] = []
+    checked = 0
+    for table, parsed in sorted(tables.items()):
+        letter = TABLE_LETTERS[table]
+        if letter not in tree:
+            raise SurveyFileError(f"表1 has no 大行業 {letter} for 表{table}")
+        large, groups = tree[letter]
+        if parsed.groups != [TOTAL, *groups]:
+            missing_groups.append(
+                f"表{table}: {','.join(parsed.groups)} vs 表1 {','.join(groups)}"
+            )
+        for group in parsed.groups:
+            name = large if group == TOTAL else group
+            expected = cells.get(name)
+            if expected is None:
+                missing_groups.append(f"表{table}: {name} not in 表1")
+                continue
+            rows = [r for r in parsed.rows if r.group == group]
+            majors = [r for r in rows if r.level == "major"]
+            names = _major_names(year, [m.name for m in majors])
+            pairs = list(zip([TOTAL, *names], expected))
+            found = {
+                canonical_major(r.name): r.values["employees"]
+                for r in rows
+                if r.level != "detail"
+            }
+            for occupation, want in pairs:
+                if occupation == TOTAL and not has_total_row(year):
+                    continue
+                checked += 1
+                # A row the file does not have (113 表10's 事務支援人員 is not in
+                # the PDF's text) is listed as missing.
+                got = found.get(occupation, (None, MISSING))
+                if got != want:
+                    mismatches.append(
+                        {
+                            "table": table,
+                            "industry": name,
+                            "occupation": occupation,
+                            "value": got[0],
+                            "status": got[1],
+                            "table1": want[0],
+                            "table1_status": want[1],
+                        }
+                    )
+            if not has_total_row(year) and expected[0][0] is not None:
+                summed = sum(m.values["employees"][0] or 0 for m in majors)
+                if summed != expected[0][0]:
+                    total_vs_majors.append(
+                        {"table": table, "industry": name, "sum": summed,
+                         "table1": expected[0][0]}
+                    )
+    return {
+        "checked": checked,
+        "mismatches": len(mismatches),
+        "listed": mismatches[:MAX_LISTED],
+        "group_differences": missing_groups,
+        "total_vs_majors": len(total_vs_majors),
+        "total_vs_majors_listed": total_vs_majors[:MAX_LISTED],
+    }
+
+
+def cell_counts(tables: dict[int, ParsedTable]) -> dict[str, int]:
+    """有值／不詳／無: the value cells of every row by status (AC-2)."""
+
+    counts = dict.fromkeys(STATUSES, 0)
+    for parsed in tables.values():
+        for row in parsed.rows:
+            for _number, status in row.values.values():
+                counts[status] += 1
+    return counts
