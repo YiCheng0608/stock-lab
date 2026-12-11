@@ -3371,6 +3371,247 @@ def test_docker_listing_asks_for_the_compose_project_label(docker: Harness) -> N
     assert ps.endswith('\t{{.Label "com.docker.compose.project"}}')
 
 
+# --- #1503: the task name rule written once, the Docker settings failing safe -------------
+
+# Names around Issue 36 (and 3, 360, 776): the rule before #1503, written out, judges each the
+# same as task_name_re built from workflow.json task_prefixes.
+RULE_NAMES = (
+    "t36",
+    "t360",
+    "t036",
+    "t3",
+    "t36x",
+    "t36.1",
+    "t36-a",
+    "t36_b",
+    "t36-",
+    "t36.",
+    "task-36",
+    "task-36_x",
+    "task-36-x",
+    "task-36.y",
+    "task-36x",
+    "task-360",
+    "task-036",
+    "task36",
+    "task--36",
+    "t-36",
+    "tt36",
+    "xt36",
+    "T36",
+    "TASK-36",
+    "ta36",
+    "t",
+    "task-",
+    "36",
+    "",
+    "stock-lab",
+    "stock-lab-backend",
+    "stock-lab_stock-data",
+    "stock-lab-research",
+    "task-776_research",
+    "t776",
+    "evidence/36",
+    "t36/x",
+    "t 36",
+    "-t36",
+    "t36　",
+)
+RULE_ISSUES = ("36", "3", "360", "776", "036")
+
+
+def test_the_task_name_rule_judges_as_before(h: Harness) -> None:
+    """AC-2 (#1503): owned_name (docker_cleanup, docker_task_issues) and sweep.sh's listing
+    (awk, task_name_re) give every name the same answer as the rule written out before,
+    ^(t|task-)<n>([-_.]|$); sweep.sh's commitments (Python, task_prefix_alt) the same as
+    its old pattern."""
+    names = "\n".join(RULE_NAMES) + "\n"
+    h.write("names.txt", names)
+    code = r"""
+script_dir="$1"; . "$script_dir/coordinator_lib.sh" || exit 9
+printf 'alt\t%s\n' "$task_prefix_alt"
+while IFS= read -r name; do
+  for n in 36 3 360 776 036; do
+    old=0 new=0
+    [[ "$name" =~ ^(t|task-)$n([-_.]|$) ]] && old=1
+    owned_name "$n" "$name" && new=1
+    printf 'owned\t%s\t%s\t%s\t%s\n' "$n" "$name" "$old" "$new"
+  done
+done < "$FAKE_DIR/names.txt"
+# The listing's numbers: the old awk and the new one, over the same names.
+listing="$(sed 's/^/volume\t/' "$FAKE_DIR/names.txt")"
+old="$(printf '%s\n' "$listing" | awk -F '\t' '{ if (match($2, /^(t|task-)[0-9]+([-_.]|$)/)) { s = substr($2, 1, RLENGTH); gsub(/[^0-9]/, "", s); print $2 "=" (s + 0) } }')"
+new="$(printf '%s\n' "$listing" | awk -F '\t' -v re="$task_name_re" '{ if (match($2, re)) { s = substr($2, 1, RLENGTH); gsub(/[^0-9]/, "", s); print $2 "=" (s + 0) } }')"
+printf 'awk_old\t%s\n' "$old" | paste -sd ' ' -
+printf 'awk_new\t%s\n' "$new" | paste -sd ' ' -
+"""
+    result = h.run_bash(code, h.ops.as_posix())
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = [line.split("\t") for line in result.stdout.splitlines()]
+    alt = next(line[1] for line in lines if line[0] == "alt")
+    assert alt == "t|task-"
+    owned = [line for line in lines if line[0] == "owned"]
+    assert len(owned) == len(RULE_NAMES) * len(RULE_ISSUES)
+    differ = [(n, name) for _, n, name, old, new in owned if old != new]
+    assert differ == []
+    # The table is not empty both ways: some names are owned, most are not.
+    assert ("36", "task-36_x") in [
+        (n, name) for _, n, name, _, new in owned if new == "1"
+    ]
+    assert ("36", "t360") in [(n, name) for _, n, name, _, new in owned if new == "0"]
+    awk_old = next(line[1] for line in lines if line[0] == "awk_old")
+    awk_new = next(line[1] for line in lines if line[0] == "awk_new")
+    assert awk_new == awk_old and "task-776_research=776" in awk_new
+    # sweep.sh's commitments: its pattern line, run with the prefixes as sweep.sh passes them.
+    line = next(
+        x.strip()
+        for x in (h.ops / "sweep.sh").read_text(encoding="utf-8").splitlines()
+        if x.strip().startswith("name = re.compile(")
+    )
+    scope = {"re": re, "sys": SimpleNamespace(argv=["-c", "ops", "logs", alt])}
+    exec(line, scope)
+    old = re.compile(r"(?<![A-Za-z0-9])(?:t|task-|evidence/)0*([0-9]+)(?![0-9])")
+    texts = (
+        *RULE_NAMES,
+        "結案先不清 ~/t282",
+        "留著 task-776_research 給 #790",
+        "evidence/036 與 t0 與 task-007",
+        "https://github.com/o/r/issues/36#issuecomment-1",
+        "at36 xtask-36 t36x2 t 36",
+    )
+    for text in texts:
+        assert scope["name"].findall(text) == old.findall(text), text
+
+
+def _docker_settings(h: Harness, change: dict) -> None:
+    """The sandbox copy of workflow.json with CHANGE (None: the key left out)."""
+    path = h.ops / "workflow.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(change)
+    for key, value in change.items():
+        if value is None:
+            del data[key]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+# (change to workflow.json, words of the step's reason): a key left out or empty, a value
+# of the wrong form (a pattern that would take every name, a digit, not a list), and a
+# production project named like a task's resources.
+BAD_DOCKER_SETTINGS = [
+    pytest.param({"compose_project": None}, "缺鍵 compose_project", id="no-project"),
+    pytest.param({"task_prefixes": None}, "缺鍵 task_prefixes", id="no-prefixes"),
+    pytest.param({"compose_project": ""}, "compose_project 要是", id="empty-project"),
+    pytest.param({"task_prefixes": []}, "task_prefixes 要是", id="empty-prefixes"),
+    pytest.param({"task_prefixes": [""]}, "task_prefixes 要是", id="empty-prefix"),
+    pytest.param({"task_prefixes": [".*"]}, "task_prefixes 要是", id="pattern"),
+    pytest.param({"task_prefixes": ["t|x"]}, "task_prefixes 要是", id="alternation"),
+    pytest.param({"task_prefixes": ["t1"]}, "task_prefixes 要是", id="digit"),
+    pytest.param({"task_prefixes": "t"}, "task_prefixes 要是", id="not-a-list"),
+    pytest.param(
+        {"compose_project": "Stock Lab"}, "compose_project 要是", id="bad-project"
+    ),
+    pytest.param(
+        {"compose_project": "t36"}, "是任務資源的名字", id="project-is-a-task-name"
+    ),
+]
+
+
+def _no_docker_delete(h: Harness) -> None:
+    assert _docker_deletes(h) == []
+    assert not [c for c in h.calls("docker") if "prune" in c]
+
+
+@pytest.mark.parametrize(("change", "reason"), BAD_DOCKER_SETTINGS)
+def test_close_task_deletes_no_docker_resource_with_bad_docker_settings(
+    docker: Harness, change: dict, reason: str
+) -> None:
+    """AC-3 (#1503): a Docker key of workflow.json missing, empty or bad: close_task.sh
+    calls no docker at all and says why in one step; the rest of the close runs as before
+    (the --extra-dir goes, the board is set)."""
+    _docker_settings(docker, change)
+    result = docker.close_task(docker.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _json_line(result)
+    steps = _docker_steps(line)
+    assert len(steps) == 1 and steps[0].startswith("docker_skipped:config:"), steps
+    assert reason in steps[0]
+    assert docker.calls("docker") == []
+    for kind in KINDS:
+        assert _docker_left(docker, kind) == _docker_names(OURS[kind] + THEIRS[kind])
+    assert f"extra_removed:{docker.extra.as_posix()}" in line["steps"]
+
+
+@pytest.mark.parametrize(("change", "reason"), BAD_DOCKER_SETTINGS)
+def test_sweep_deletes_no_docker_resource_with_bad_docker_settings(
+    swept: Harness, change: dict, reason: str
+) -> None:
+    """AC-3 (#1503): the same for sweep.sh: no docker call, no prune, one step with the
+    reason. A bad production project leaves the directories to the rules before; without
+    good prefixes a commitment's t<n> cannot be read, so every task's directory stays
+    (fewer deletes, never more)."""
+    volumes = _docker_left(swept, "volumes")
+    _docker_settings(swept, change)
+    _, line = _sweep(swept)
+    steps = line["steps"]
+    config = [s for s in steps if s.startswith(("docker_", "sweep_kept:docker"))]
+    assert len(config) == 1 and config[0].startswith("docker_skipped:config:"), steps
+    assert reason in config[0]
+    assert swept.calls("docker") == []
+    for kind in KINDS:
+        assert _docker_left(swept, kind), kind
+    assert _docker_left(swept, "volumes") == volumes
+    t100 = (swept.home / "t100").as_posix()
+    if "task_prefixes" in change:
+        assert "sweep_skipped:commitments_unreadable:task_prefixes" in steps
+        assert f"sweep_kept:dir:{t100}:commitments_unreadable" in steps
+        assert (swept.home / "t100" / "b1").is_dir()
+    else:
+        assert f"sweep_removed:dir:{t100}" in steps
+
+
+@pytest.mark.parametrize("script", ["close_task.sh", "sweep.sh"])
+def test_unreadable_settings_stop_before_any_delete(
+    docker: Harness, script: str
+) -> None:
+    """AC-3 (#1503): workflow.json that cannot be read stops close_task.sh and sweep.sh
+    at the start (#1433: exit 2, the path and the reason on stderr), before any docker
+    call or directory delete."""
+    (docker.ops / "workflow.json").write_text('{"github_owner": "x",', encoding="utf-8")
+    (docker.home / "t100").mkdir()
+    _issue(docker, 100, "closed")
+    if script == "close_task.sh":
+        result = docker.close_task(docker.extra)
+    else:
+        result = docker.run(script, STOCK_SWEEP="on", CLAUDE_CODE_SESSION_ID=S_SELF)
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "workflow.json" in result.stderr and "不是有效的 JSON" in result.stderr
+    assert docker.calls("docker") == []
+    _no_docker_delete(docker)
+    assert (docker.extra / "deps" / "a.txt").is_file()
+    assert (docker.home / "t100").is_dir()
+    for kind in KINDS:
+        assert _docker_left(docker, kind) == _docker_names(OURS[kind] + THEIRS[kind])
+
+
+def test_docker_prune_refuses_bad_docker_settings(h: Harness) -> None:
+    """#1503: docker_prune checks the settings itself (sweep.sh calls it at its end)."""
+    _docker_settings(h, {"compose_project": None})
+    code = r"""
+script_dir="$1"; . "$script_dir/coordinator_lib.sh" || exit 9
+steps=()
+docker_prune "" ""
+printf '%s\n' "${steps[@]}"
+"""
+    result = h.run_bash(code, h.ops.as_posix())
+    assert result.returncode == 0, result.stdout + result.stderr
+    (step,) = result.stdout.splitlines()
+    assert (
+        step.startswith("docker_prune_skipped:config:")
+        and "缺鍵 compose_project" in step
+    )
+    assert h.calls("docker") == []
+
+
 # --- Claude Code scratchpads (#472) ---------------------------------------------------
 # Every directory below lies under the sandbox's TEMP (Harness.temp): the refusals are
 # tested on stand-ins only, never on the real Temp, a worktree or the data directory (#282).
@@ -6690,6 +6931,23 @@ def test_sweep_keeps_what_a_commitment_not_kept_yet_holds(held: Harness) -> None
         assert f"sweep_removed:dir:{(held.home / f't{n}').as_posix()}" in line["steps"]
         assert not (held.home / f"t{n}").exists()
     assert _docker_left(held, "volumes") == []
+
+
+def test_sweep_keeps_the_dir_a_commitment_names_whatever_the_prefixes(
+    held: Harness,
+) -> None:
+    """PR #1506 review: ~/t<n> is dispatch.sh's name, not a task_prefixes one; with prefixes
+    that leave t out, a commitment of another Issue naming t<n> still holds n, and its
+    directory stays."""
+    _docker_settings(held, {"task_prefixes": ["task-"]})
+    _promise(held, "c3", 1456, "結案先不清 ~/t100，留給 #1456 對照")
+    _, line = _sweep(held)
+    steps = line["steps"]
+    assert f"sweep_kept:dir:{(held.home / 't100').as_posix()}:commitment" in steps
+    assert (held.home / "t100" / "b1").is_dir()
+    # task-100_research is a resource of task 100 under ["task-"]; held too.
+    assert "sweep_kept:docker:100:commitment" in steps
+    assert _docker_left(held, "volumes") == ["task-100_research", "t700_stock-data"]
 
 
 @pytest.mark.parametrize("how", ["bad-line", "no-logs", "no-data-dir"])

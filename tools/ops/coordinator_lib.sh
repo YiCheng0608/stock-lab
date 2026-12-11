@@ -217,9 +217,20 @@ guard_dir() {
 docker_timeout="${CLOSE_TASK_DOCKER_TIMEOUT:-30}"
 docker_call() { timeout -k 5 "$docker_timeout" docker "$@"; }
 
-# owned_name ISSUE NAME: NAME is t<issue> or task-<issue>, alone or followed by - _ or . (so
-# t36 never takes t360's resources).
-owned_name() { [[ "$2" =~ ^(t|task-)$1([-_.]|$) ]]; }
+# The names of a task's resources (#1503): one of workflow.json task_prefixes (t and task-
+# there now), the Issue number, then - _ or . or the end (so t36 never takes t360's
+# resources). This is the one place the rule is written: owned_name, sweep.sh's listing
+# (task_name_re) and its commitments (task_prefix_alt) read it. A prefix is letters and
+# _ . - (workflow_config.py checks it); "." is written [.] for bash, awk and Python alike.
+# Without good prefixes both are empty, no name is a task's and docker_config_problem says why.
+task_prefix_alt=""
+for _p in ${wf_task_prefixes:-}; do task_prefix_alt+="${task_prefix_alt:+|}${_p//./[.]}"; done
+unset _p
+task_name_re=""
+[ -z "$task_prefix_alt" ] || task_name_re="^($task_prefix_alt)([0-9]+)([-_.]|\$)"
+
+# owned_name ISSUE NAME: NAME is a resource name of task ISSUE (task_name_re).
+owned_name() { [ -n "$task_name_re" ] && [[ "$2" =~ $task_name_re ]] && [ "${BASH_REMATCH[2]}" = "$1" ]; }
 
 # docker_listing: the containers, images, volumes and networks, one tab-separated line each
 # ("container NAME STATE IMAGE MOUNTS NETWORKS PROJECT", PROJECT the compose project label;
@@ -242,7 +253,7 @@ docker_listing() {
 }
 
 # docker_task_issues LISTING ISSUE: the Issues other than ISSUE with Docker work in progress,
-# comma-separated: a task/<n>-* worktree whose resources (named t<n>/task-<n>) are in LISTING,
+# comma-separated: a task/<n>-* worktree whose resources (owned_name) are in LISTING,
 # or whose HEAD holds a commit of a long-lived integration branch (integration_branches in
 # close_task.sh) that is not in origin/master: a Docker subtask (#331). Prints "?" when git
 # cannot answer.
@@ -285,9 +296,26 @@ docker_task_issues() {
   [ ${#out[@]} -eq 0 ] || printf '%s\n' "${out[@]}" | sort -un | paste -sd, -
 }
 
-# The production compose project (deploy.sh's default): its api, web and scheduler run all the
-# time on the host (docs/ops/RELEASE.md), so they do not hold up the prune (#941).
-docker_prod_project="${STOCK_COMPOSE_PROJECT:-stock-lab}"
+# The production compose project (workflow.json compose_project, STOCK_COMPOSE_PROJECT first as
+# in deploy.sh): its api, web and scheduler run all the time on the host (docs/ops/RELEASE.md),
+# so they do not hold up the prune (#941).
+docker_prod_project="${STOCK_COMPOSE_PROJECT:-${wf_compose_project:-}}"
+
+# docker_config_problem: why the Docker settings cannot be used (#1503), or nothing. Then
+# docker_cleanup, docker_prune and sweep.sh delete no Docker resource and prune nothing:
+# a key of workflow.json missing or bad (wf_docker_error), no prefix, no production project,
+# or a production project named like a task's resources.
+docker_config_problem() {
+  if [ -n "${wf_docker_error:-}" ]; then
+    printf '%s' "$wf_docker_error"
+  elif [ -z "$task_name_re" ]; then
+    printf '沒有任務資源名稱的前綴（workflow.json task_prefixes）'
+  elif [ -z "$docker_prod_project" ]; then
+    printf '沒有正式 compose project 名（workflow.json compose_project）'
+  elif [[ "$docker_prod_project" =~ $task_name_re ]]; then
+    printf '正式 compose project 名 %s 是任務資源的名字（workflow.json task_prefixes）' "$docker_prod_project"
+  fi
+}
 
 # docker_prune LISTING ISSUE: `docker image prune -f` (dangling images only: an image a
 # container uses, or one with a tag, is never one) and `docker builder prune -f --all --filter
@@ -295,9 +323,12 @@ docker_prod_project="${STOCK_COMPOSE_PROJECT:-stock-lab}"
 # build after it downloads those packages again, #1440), adding steps to the caller's `steps`. Both run only when no container runs but the
 # production project's (docker_prod_project: running containers of any other project, or of
 # none, are another task's work, a research run or a build) and no task but ISSUE has Docker
-# work in progress (docker_task_issues); else docker_prune_skipped:<reason> (#360, #941).
+# work in progress (docker_task_issues); else docker_prune_skipped:<reason> (#360, #941), and
+# docker_prune_skipped:config:<reason> with settings it cannot use (docker_config_problem).
 docker_prune() {
-  local listing="$1" issue="$2" kind name state image mounts networks project others running=0
+  local listing="$1" issue="$2" kind name state image mounts networks project others running=0 problem
+  problem="$(docker_config_problem)"
+  [ -z "$problem" ] || { steps+=("docker_prune_skipped:config:$problem"); return 0; }
   while IFS=$'\t' read -r kind name state image mounts networks project; do
     [ "$kind" = container ] || continue
     case "$state" in exited | created | dead) continue ;; esac
@@ -313,14 +344,16 @@ docker_prune() {
   if docker_call builder prune -f --all --filter until=168h >/dev/null; then steps+=("docker_pruned:build_cache"); else steps+=("docker_prune_failed:build_cache"); fi
 }
 
-# docker_cleanup ISSUE PRUNE: delete the Docker resources named for ISSUE, adding a step for
-# each one to the caller's `steps`. Never fails: without docker, or with a daemon that does not
-# answer in time, it adds docker_skipped:<reason> and deletes nothing.
-#   - images tagged t<issue>/t<issue>-* or whose repository is t<issue>-*/task-<issue>-*
-#     (compose's <project>-<service>), removed as repository:tag, never by id and never with
-#     -f, so an image that carries another tag as well keeps it;
-#   - stopped containers named t<issue>/task-<issue>, or made from one of those images; volumes
-#     and networks named t<issue>/task-<issue>;
+# docker_cleanup ISSUE PRUNE: delete the Docker resources named for ISSUE (owned_name: t<issue>,
+# task-<issue> with the prefixes there are now), adding a step for each one to the caller's `steps`.
+# Never fails: with settings it cannot use (docker_config_problem) it adds
+# docker_skipped:config:<reason> and calls no docker at all; without docker, or with a daemon
+# that does not answer in time, docker_skipped:<reason>; both delete nothing.
+#   - images whose tag or repository is named for ISSUE (compose's <project>-<service>),
+#     removed as repository:tag, never by id and never with -f, so an image that carries
+#     another tag as well keeps it;
+#   - stopped containers named for ISSUE, or made from one of those images; volumes and
+#     networks named for ISSUE;
 #   - a container that runs (or is paused, restarting) and is named so or uses one of them:
 #     nothing of ISSUE is deleted; docker_running:<container> and docker_kept:<kind>:<name>.
 # Other images (base images such as python, node, nginx and alpine, other projects') are left
@@ -330,7 +363,12 @@ docker_prune() {
 # prune step at all.
 docker_cleanup() {
   local issue="$1" prune="$2" listing kind name state image mounts networks project ref x mine found
-  local busy=() containers=() images=() volumes=() nets=() owned_images=" " used=()
+  local busy=() containers=() images=() volumes=() nets=() owned_images=" " used=() problem
+  problem="$(docker_config_problem)"
+  if [ -n "$problem" ]; then
+    steps+=("docker_skipped:config:$problem")
+    return 0
+  fi
   if ! listing="$(docker_listing)"; then
     steps+=("docker_skipped:$listing")
     return 0

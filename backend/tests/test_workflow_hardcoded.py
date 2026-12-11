@@ -17,8 +17,12 @@ them) from stock_lab_guard.cjs, which workflow.json guard_rules names. This test
 when one is written back into a file of SCANNED. Not scanned: workflow.json itself, tests
 and their fixtures, docs/, and the project's own files (stock_lab_events.py, watchdog,
 deploy, quote_guard.py and .cjs, stock_lab_guard.cjs, screenshot, copy_db, data_check,
-db_revision, research and verify tools). sweep.sh joins SCANNED with its own sub-issue of
-#1432 (5), checks.py's project rules with 7.
+db_revision, research and verify tools). Since #1503 (#1432's fifth) the Docker cleanup is a
+core: coordinator_lib.sh and sweep.sh read the production compose project
+(compose_project), the task resources' prefixes (task_prefixes) and the release checkout
+(release_dir_name) from workflow.json, and the task name rule is written once, as
+task_name_re in coordinator_lib.sh; sweep.sh is scanned. checks.py's project rules join
+with #1432's seventh.
 """
 
 from __future__ import annotations
@@ -65,6 +69,7 @@ SCANNED = (
             "push_pr_assets.sh",
             "outbound.py",
             "agent_guard.cjs",
+            "sweep.sh",
         )
     ),
     ROOT / "tools" / "ci" / "checks.py",
@@ -108,7 +113,21 @@ GUARD = (
     ("正式 DB 的 volume 名", re.compile(r"stock-data")),
     ("測試 project 的規則檔", re.compile(r"test_project\.sh")),
 )
-PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD)
+# The Docker cleanup (#1503): the production project as a default value
+# (${STOCK_COMPOSE_PROJECT:-stock-lab}, which GUARD's quote or -p before it misses) and the
+# task name rule written out (t|task- as a regex or pattern: (t|task-), (?:t|task-,
+# t\d+|task-\d+, t[0-9]*|task-[0-9]*), not t<n>/task-<n> in prose.
+DOCKER = (
+    ("正式 compose project 名（預設值）", re.compile(r":-[\"']?stock-lab[\"']?\}")),
+    ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t[^|\s<]{0,8}\|\^?task-")),
+    # The same written the other way round, (task-|t), or as (t|task)- (PR #1506 review).
+    (
+        "任務資源的命名規則",
+        re.compile(r"(?<![A-Za-z0-9])task-[^|\s<]{0,8}\|\^?t(?![A-Za-z])"),
+    ),
+    ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t\|task\)-")),
+)
+PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
 # still write (#1460 決定 7587276959). File and pattern together: another pattern in the
 # file, or the pattern in another file, is still found; an entry whose pattern is no
@@ -174,6 +193,20 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         "'正式 project 要寫明 -p stock-lab'",
         "'docker compose down -v／--volumes 會刪掉 project 的 named volume（正式 project 的 stock-data 就是正式 DB）；' +",
         "'project 要以 t<n>、task-<n> 開頭或含 smoke 一詞（tools/compose/test_project.sh），否則 close_task.sh 與 sweep.sh 清不掉、' +",
+        # #1503: what coordinator_lib.sh and sweep.sh wrote before task_name_re and the settings
+        'docker_prod_project="${STOCK_COMPOSE_PROJECT:-stock-lab}"',
+        'if within "$script_dir" "${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}"; then',
+        'owned_name() { [[ "$2" =~ ^(t|task-)$1([-_.]|$) ]]; }',
+        "        if (match(names[i], /^(t|task-)[0-9]+([-_.]|$)/)) {",
+        'name = re.compile(r"(?<![A-Za-z0-9])(?:t|task-|evidence/)0*([0-9]+)(?![0-9])")',
+        '  task_tag() { [[ "$1" =~ ^(t|task-)[0-9]+([-_.]|$) ]] || [ "$1" = \'<none>\' ]; }',
+        "const TEST_PROJECT = /^(?:t\\d+|task-\\d+)(?:[-_][a-z0-9_-]*)?$/;",
+        '  [[ "$name" =~ ^(t[0-9]+|task-[0-9]+)([-_][a-z0-9_-]*)?$ ]] && return',
+        "    t[0-9]*|task-[0-9]*) ;;",
+        # PR #1506 review: the order reversed, the dash outside, an anchor in the middle
+        "x=(task-|t)",
+        'owned_name() { [[ "$2" =~ ^(t|task)-?$1([-_.]|$) ]]; }',
+        "re='^t[0-9]+|^task-[0-9]+'",
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -191,6 +224,11 @@ def test_the_check_passes_reads_of_the_settings() -> None:
         '"""A stock-lab URL as the header writes it"""\n'
         'docker_prod_project="${STOCK_COMPOSE_PROJECT:-$wf_github_repo}"\n'
         "rules.production().includes(name)\n"
+        # #1503: the rule read from the settings, and t<n>/task-<n> in prose
+        'docker_prod_project="${STOCK_COMPOSE_PROJECT:-${wf_compose_project:-}}"\n'
+        'task_name_re="^($task_prefix_alt)([0-9]+)([-_.]|\\$)"\n'
+        "# the Docker resources named t<n>/task-<n> and t<issue>|task-<issue> notes\n"
+        "the stock-lab-research volume, a ttask-1 name, at|task- and t-x | task-y\n"
     )
     assert hits(text) == []
 
@@ -240,6 +278,15 @@ def test_the_project_event_sources_are_not_scanned() -> None:
     for name in names:
         assert (OPS / f"{name}.py").is_file()
         assert OPS / f"{name}.py" not in SCANNED
+
+
+def test_the_docker_cleanup_is_scanned_without_allowances() -> None:
+    """#1503: sweep.sh and coordinator_lib.sh are cores with no allowance; the rule lives
+    in workflow.json (task_prefixes, compose_project) and task_name_re."""
+    assert OPS / "sweep.sh" in SCANNED and OPS / "coordinator_lib.sh" in SCANNED
+    assert not [e for e in ALLOWED if e[0] in ("sweep.sh", "coordinator_lib.sh")]
+    lib = (OPS / "coordinator_lib.sh").read_text(encoding="utf-8")
+    assert lib.count("task_name_re=") == 2  # empty, then built from the prefixes
 
 
 def test_the_project_guard_rules_are_not_scanned() -> None:

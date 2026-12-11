@@ -6,8 +6,10 @@
 // loaded, lacks a part, throws or answers in another shape. The rules themselves (which command
 // counts, where the project name comes from) stay in agent_guard.cjs.
 //
-// - productionProjects(env): the names of production, never a test project: stock-lab and
-//   STOCK_COMPOSE_PROJECT (tools/ops/deploy.sh), as tools/compose/test_project.sh reads them.
+// - productionProjects(env): the names of production, never a test project: workflow.json
+//   compose_project (#1503: the one close_task.sh and sweep.sh read) and STOCK_COMPOSE_PROJECT
+//   (tools/ops/deploy.sh), as tools/compose/test_project.sh reads them. A compose_project that
+//   is missing or bad throws (the hook then blocks).
 // - isTestProject(name): the rule of test_project.sh: starts with t<n> or task-<n> (the task's,
 //   docs/WORKFLOW.md 本機檢查) or has smoke as one of its words. Production is ruled out by the
 //   hook before it asks.
@@ -15,10 +17,20 @@
 //   instead, after the hook says which project it read).
 'use strict';
 
-const PRODUCTION = 'stock-lab';
+const path = require('path');
+
+// workflow.json compose_project, read once; throws when it cannot be used.
+let production;
+function PRODUCTION() {
+  if (production) return production;
+  const settings = require(path.join(__dirname, 'workflow_config.cjs')).load();
+  if (!settings.compose_project) throw new Error(`沒有正式 compose project 名：${settings.docker_error}`);
+  production = settings.compose_project;
+  return production;
+}
 const TEST_PROJECT = /^(?:t\d+|task-\d+)(?:[-_][a-z0-9_-]*)?$|^(?=[a-z0-9][a-z0-9_-]*$)(?:.*[-_])?smoke(?:[-_].*)?$/;
 
-const productionProjects = (env = process.env) => [PRODUCTION, env.STOCK_COMPOSE_PROJECT].filter(Boolean);
+const productionProjects = (env = process.env) => [PRODUCTION(), env.STOCK_COMPOSE_PROJECT].filter(Boolean);
 
 const isTestProject = (name) => TEST_PROJECT.test(name);
 
@@ -33,7 +45,7 @@ const REASONS = {
   composeCreate: (verb) =>
     'project 要以 t<n>、task-<n> 開頭或含 smoke 一詞（tools/compose/test_project.sh），否則 close_task.sh 與 sweep.sh 清不掉、' +
     `docker volume rm 也會被擋（#976）。改寫成 docker compose -p t<pr> ${verb} …（或 -p task-<issue>），例如 docker compose -p t975 run --rm …；` +
-    `正式 project 要寫明 -p ${PRODUCTION}`,
+    `正式 project 要寫明 -p ${PRODUCTION()}`,
 };
 
 module.exports = { productionProjects, isTestProject, REASONS };

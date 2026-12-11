@@ -1916,15 +1916,18 @@ describe('project rules', () => {
     [
       'a module that answers in another shape',
       { guard_rules: 'bad' },
-      { 'bad.cjs': GOOD.replace('[PRODUCTION, env.STOCK_COMPOSE_PROJECT].filter(Boolean)', "'stock-lab'") },
+      { 'bad.cjs': GOOD.replace('[PRODUCTION(), env.STOCK_COMPOSE_PROJECT].filter(Boolean)', "'stock-lab'") },
       null,
       /專案規則 bad 的 productionProjects 回傳格式不對/,
     ],
+    // #1503: the production project comes from workflow.json compose_project.
+    ['settings without compose_project', { compose_project: undefined }, {}, null, /productionProjects 執行失敗.*沒有正式 compose project 名.*缺鍵 compose_project/],
+    ['a compose_project that is no project name', { compose_project: 'Stock Lab' }, {}, null, /productionProjects 執行失敗.*compose_project 要是/],
   ]) {
     test(`${name} blocks every docker rule with the reason; other calls run`, () => {
       const dir = sandbox(name.replace(/\s/g, '-'), change, modules, config);
       // system prune --volumes asks a loaded module nothing more: it is blocked by the rule itself.
-      const calls = /throws|shape/.test(name) ? [DOCKER[0], DOCKER[1], DOCKER[3]] : DOCKER;
+      const calls = /throws|shape|compose_project/.test(name) ? [DOCKER[0], DOCKER[1], DOCKER[3]] : DOCKER;
       for (const command of calls) {
         const result = run(dir, command);
         assert.equal(result.status, 2, `${command}: ${result.stderr}`);
