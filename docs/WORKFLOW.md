@@ -201,6 +201,13 @@ codebase-memory 只有一份索引：master 管理 checkout 的 project（名稱
   - 其他錯誤不等、不重試。不碰另一個索引作業。
 - 一般重建後仍過期、而且原因全是下表的 `mtime` 時，再強制重建一次（`delete_project`＋`index_repository`，master 約 11 秒，這段時間查不到這個 project），之後還過期就失敗。
 - CLI 不存在、逾時（預設 300 秒）、輸出解析不出 JSON、回 `isError`，都算失敗並印出原因，不當成沒過期。CLI 路徑、project 名稱、逾時與「最近幾次合併」在 [`coordinator_lib.sh`](../tools/ops/coordinator_lib.sh) 的 `cbm_*`，可用 `STOCK_CBM_CLI`、`STOCK_CBM_PROJECT`、`STOCK_CBM_TIMEOUT`、`STOCK_CBM_RECENT_MERGES` 覆寫。
+- CLI 回「CBM CLI could not start because an active pre-coordination or unverified CBM daemon is running」（或「…generation is active」「active daemon coordination could not be verified safely」）時，是一個引擎驗不了身分的 daemon 擋住了 CLI（#1469）。平常 CLI 會加入正在跑的 daemon；但 macOS 的 `tmp_cleaner` 每天 0 點會刪掉 `/tmp` 裡 3 天沒動的檔，其中包括 daemon 的 cohort 鎖檔（`/private/tmp/cbm-daemon-<uid>/cbm-version-cohort-*-v1.lock`）。0 點時還在跑的 daemon 從此被當成 `pre-cohort/unknown`（引擎記在 `~/.cache/codebase-memory-mcp/logs/daemon-conflicts.ndjson`），一直擋到它結束。根治另見 #1477。這段期間 `cbm_call` 照舊失敗（exit 碼不變），`error` 在引擎原文後面接「→」與判讀：從 `ps -axo pid=,ppid=,command=` 找本身就是 `codebase-memory-mcp --cbm-daemon-internal` 的程序，往上找到帶起它的 `claude`，看命令列有沒有 `/t<issue>/task`（`dispatch.sh` 的 `--settings`）。有多個 daemon 時逐一判讀，以「；」分隔。
+  - 上層是工程師 session，且它的 `task/<issue>-*` PR 已合併：寫「master CI 綠後先跑 `close_task.sh <issue>`」。關掉它的 terminal 後 daemon 會跟著結束（#1440 [回報](https://github.com/YiCheng0608/stock-lab/issues/1440#issuecomment-7595786624)）。
+  - 上層是統籌，或命令列沒有 `/t<issue>/task` 的 session（例如 Orca 自己 resume 的工程師 session）；或工程師還在做（沒有已合併的 PR、沒有 branch，或 `gh` 查不到 PR 狀態）：寫出 daemon PID 與上層，請使用者在統籌 session 打 `! kill <daemon PID>`。
+  - 照判讀處理完，再重跑被擋的腳本：`dispatch.sh` 照原命令；`close_task.sh` 加 `--pr <n>`（見上面 `close_task.sh` 那點）。照判讀處理之前不要重試，重試也會被擋。
+  - 找不到 daemon 或上層時只有引擎原文，要手動查：macOS 跑 `ps -axo pid,ppid,lstart,command`。Windows 的 Git Bash `ps` 看不到原生程序，腳本不判讀，改用 `Get-CimInstance Win32_Process` 看 `ProcessId`、`ParentProcessId`、`CommandLine`，做法同[工程師 terminal 與 resume](ops/COORDINATOR_REFERENCE.md#工程師-terminal-與-resume)。
+  - 「CBM could not start because a conflicting CBM process is active」不判讀：它表示有不同 build 或不同 `CBM_CACHE_DIR` 的 CBM 程序，結束一個 session 解決不了。照引擎訊息，統一成同一份安裝。
+  - 腳本自己不 kill 任何程序；統籌也不自己 kill（auto mode 會擋）。
 
 判定（`coordinator_json.py` 的 `index_verdict`；引擎的回答來自 `check_index_coverage` 與 `query_graph` 的 `MATCH (f:File) RETURN f.file_path`，`indexed_at` 是引擎回的時間，不是腳本自己寫的戳記）：
 
