@@ -1,0 +1,567 @@
+{
+  "tool": "round49_research",
+  "version": 1,
+  "design": "1523",
+  "registration_commit": "31ac51d0",
+  "segment": "exploration",
+  "round": 49,
+  "round_size": 1,
+  "cumulative": 96,
+  "validation_min_t": 3.47,
+  "definitions_sha256": "ad84afcb0eea513719fa11921d26cc7cc929d3f0aa35d2ce4527e7b881ef3d23",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "6bd52ba0b6aa2ed1509de47c352b21733ee178d0",
+  "command": "python tools/research/round49_research.py --db /research/stock.db --segment exploration --hypotheses BL1 --out /out/exploration --min-free-gb 2",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0077_user_settings",
+    "mtime": "2026-12-11T21:12:29.917140+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BL1"
+  ],
+  "io": {
+    "tables": [
+      {
+        "edition": "annual",
+        "year": 2010,
+        "table_kind": "transactions_purchaser",
+        "block_cells": 3276,
+        "zero_cells": 653,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4518,
+        "manifest_cells": 4518,
+        "available_date": "2013-01-02",
+        "available_basis": [
+          "conservative"
+        ],
+        "file_date": "2015-04-20",
+        "file_sha256": "e5d9e46e4081c05980dafb539786875811265e68b3823dc6ce8fea11574960d9",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2012,
+        "table_kind": "transactions_purchaser",
+        "block_cells": 3276,
+        "zero_cells": 655,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4518,
+        "manifest_cells": 4518,
+        "available_date": "2015-02-02",
+        "available_basis": [
+          "base_report_cover"
+        ],
+        "file_date": "2015-12-31",
+        "file_sha256": "6ff8d6f30cd9ed50131ccb4702693bbc0dc7f2fd050037ce0fe19f20a4f75064",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2013,
+        "table_kind": "transactions_purchaser",
+        "block_cells": 3276,
+        "zero_cells": 653,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4518,
+        "manifest_cells": 4518,
+        "available_date": "2016-01-04",
+        "available_basis": [
+          "file_date"
+        ],
+        "file_date": "2015-12-31",
+        "file_sha256": "c7097fa5d045feed1623a680502c99bcf6205e86233f8a44760dfc16a96c2d82",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2014,
+        "table_kind": "transactions_purchaser",
+        "block_cells": 3276,
+        "zero_cells": 659,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4518,
+        "manifest_cells": 4518,
+        "available_date": "2017-01-03",
+        "available_basis": [
+          "file_date"
+        ],
+        "file_date": "2016-12-30",
+        "file_sha256": "e5b264704c04d45b31bb66aaf61f00907de1c8e5e6bc5c7908844d33d52d9a41",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2015,
+        "table_kind": "transactions_purchaser",
+        "block_cells": 3276,
+        "zero_cells": 661,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4518,
+        "manifest_cells": 4518,
+        "available_date": "2018-01-02",
+        "available_basis": [
+          "file_date"
+        ],
+        "file_date": "2017-12-29",
+        "file_sha256": "faabc84f4178911308aff057d30bfa2a53f50232b5c56ada9bf836683a876c1f",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2017,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 987,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2020-02-03",
+        "available_basis": [
+          "base_report_cover"
+        ],
+        "file_date": "2020-12-31",
+        "file_sha256": "ee6e1c1d6e3d9bf0cb8c61c11dd5abff351b87c95c8fa87b1e10e2064e76648a",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2018,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 986,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2021-01-04",
+        "available_basis": [
+          "file_date"
+        ],
+        "file_date": "2020-12-31",
+        "file_sha256": "3435c5f4bdaec88aa1028c18a379886808fa919143796accbe5a2fc7594bbf64",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2019,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 986,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2022-01-03",
+        "available_basis": [
+          "file_date"
+        ],
+        "file_date": "2021-12-30",
+        "file_sha256": "a692b9372e5552130df3287a054275ac395368671073b371aba680f26a76cb57",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2020,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 986,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2023-01-03",
+        "available_basis": [
+          "conservative"
+        ],
+        "file_date": null,
+        "file_sha256": "123c8de54f60d8f49f528f63ad33dc2e42470e056d5bd9190d2634d158005563",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2022,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 950,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2025-02-03",
+        "available_basis": [
+          "base_report_cover"
+        ],
+        "file_date": null,
+        "file_sha256": "dbac8f6b32451cfaf4d0ed4cf4feac1e3eded55d5a8d08317d7fdb083073d210",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      },
+      {
+        "edition": "annual",
+        "year": 2023,
+        "table_kind": "use_purchaser",
+        "block_cells": 3969,
+        "zero_cells": 951,
+        "negative_cells": 0,
+        "text_cells": 0,
+        "zero_rows": [
+          "37",
+          "52",
+          "62"
+        ],
+        "zero_columns": [
+          "SB"
+        ],
+        "cells": 4928,
+        "manifest_cells": 4928,
+        "available_date": "2026-01-02",
+        "available_basis": [
+          "conservative"
+        ],
+        "file_date": null,
+        "file_sha256": "1350d400fc43710c967cedb2aba853a7fb04e0f612abcf396509e051c19a38bf",
+        "status": "success",
+        "duplicates": 0,
+        "position_order": true
+      }
+    ],
+    "switches": [
+      [
+        "2013-01-02",
+        2010,
+        "transactions_purchaser"
+      ],
+      [
+        "2015-02-02",
+        2012,
+        "transactions_purchaser"
+      ],
+      [
+        "2016-01-04",
+        2013,
+        "transactions_purchaser"
+      ],
+      [
+        "2017-01-03",
+        2014,
+        "transactions_purchaser"
+      ],
+      [
+        "2018-01-02",
+        2015,
+        "transactions_purchaser"
+      ],
+      [
+        "2020-02-03",
+        2017,
+        "use_purchaser"
+      ],
+      [
+        "2021-01-04",
+        2018,
+        "use_purchaser"
+      ],
+      [
+        "2022-01-03",
+        2019,
+        "use_purchaser"
+      ],
+      [
+        "2023-01-03",
+        2020,
+        "use_purchaser"
+      ],
+      [
+        "2025-02-03",
+        2022,
+        "use_purchaser"
+      ],
+      [
+        "2026-01-02",
+        2023,
+        "use_purchaser"
+      ]
+    ],
+    "strict": [
+      [
+        "2015-04-21",
+        2010,
+        "transactions_purchaser"
+      ],
+      [
+        "2016-01-04",
+        2013,
+        "transactions_purchaser"
+      ],
+      [
+        "2017-01-03",
+        2014,
+        "transactions_purchaser"
+      ],
+      [
+        "2018-01-02",
+        2015,
+        "transactions_purchaser"
+      ],
+      [
+        "2021-01-04",
+        2018,
+        "use_purchaser"
+      ],
+      [
+        "2022-01-03",
+        2019,
+        "use_purchaser"
+      ],
+      [
+        "2023-01-03",
+        2020,
+        "use_purchaser"
+      ],
+      [
+        "2025-02-03",
+        2022,
+        "use_purchaser"
+      ],
+      [
+        "2026-01-02",
+        2023,
+        "use_purchaser"
+      ]
+    ],
+    "present": {
+      "io_flows": true,
+      "io_sectors": true,
+      "ingestion_runs": true
+    }
+  },
+  "hypotheses": {
+    "BL1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1694,
+      "taiex_excess": {
+        "days": 1694,
+        "mean": -0.0004969911546075936,
+        "annual": -0.12524177096111358,
+        "t": -2.854115261892967
+      },
+      "excess": {
+        "days": 1694,
+        "mean": -7.354971071744133e-05,
+        "annual": -0.018534527100795214,
+        "t": -0.8743123064435022
+      },
+      "absolute_mean": -0.0002153632495068704,
+      "prerequisites": {
+        "days": 1694,
+        "min_days": 500,
+        "delisted": 87,
+        "ok": true
+      },
+      "subset_excess": {
+        "days": 1694,
+        "mean": -7.946602332421573e-05,
+        "annual": -0.020025437877702362,
+        "t": -0.9471738280461393
+      },
+      "fill_days": {
+        "days": 1694
+      },
+      "overlap": {
+        "m1": {
+          "days": 1694,
+          "mean": 0.29675324675324677,
+          "years": {
+            "2013": {
+              "days": 224,
+              "mean": 0.2625
+            },
+            "2014": {
+              "days": 248,
+              "mean": 0.2340725806451613
+            },
+            "2015": {
+              "days": 244,
+              "mean": 0.22950819672131148
+            },
+            "2016": {
+              "days": 244,
+              "mean": 0.2559426229508197
+            },
+            "2017": {
+              "days": 246,
+              "mean": 0.5016260162601627
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.24615384615384614
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.34522821576763485
+            }
+          }
+        },
+        "own": {
+          "days": 1694,
+          "mean": 0.01949450131754656,
+          "years": {
+            "2013": {
+              "days": 224,
+              "mean": -0.03274788054386083
+            },
+            "2014": {
+              "days": 248,
+              "mean": 0.041538795626174546
+            },
+            "2015": {
+              "days": 244,
+              "mean": -0.05078414321667966
+            },
+            "2016": {
+              "days": 244,
+              "mean": 0.02494226590694849
+            },
+            "2017": {
+              "days": 246,
+              "mean": 0.001215696335398222
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.08299094710229751
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.0645858173828065
+            }
+          }
+        },
+        "apart": {
+          "own_missing": 22802
+        }
+      },
+      "short": [],
+      "strict": {
+        "first_signal": "2015-04-21",
+        "excess": {
+          "days": 1155,
+          "mean": -8.991263400132953e-05,
+          "annual": -0.02265798376833504,
+          "t": -0.9139686267959792
+        },
+        "invested": 0.9425185917568797,
+        "no_table_days": 539
+      },
+      "no_cash": {
+        "BL1": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        },
+        "population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        },
+        "grouped_population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        }
+      },
+      "invested": 0.9444519097218413,
+      "unsold_share": 0.011819283160476318
+    }
+  },
+  "elapsed_seconds": 522.7095059209969,
+  "peak_memory_gb": 2.0940170288085938
+}

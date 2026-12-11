@@ -1,0 +1,680 @@
+{
+  "tool": "round49_research",
+  "version": 1,
+  "design": "1523",
+  "definitions_sha256": "ad84afcb0eea513719fa11921d26cc7cc929d3f0aa35d2ce4527e7b881ef3d23",
+  "label": "母體中每一檔排除自己對到的組之後，以產業關聯表的客戶權重加總的各組 20 日報酬 `dn_ret_20`，大者先",
+  "direction": "產業間的資訊擴散：下游（客戶）產業的報酬領先",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "order": "dn_ret_20 high first, then the hash",
+    "short": "cash, not filled",
+    "weight": "1/N",
+    "benchmark": "the population",
+    "window": 20,
+    "min_valid": 5,
+    "groups": 50,
+    "top": 20,
+    "hold": 20,
+    "start": [
+      "date",
+      "2013-02-01"
+    ]
+  },
+  "hypothesis": "BL1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2013-02-01",
+    "first_session": "2013-02-04",
+    "last_session": "2019-12-31",
+    "days": 1694,
+    "signal_days": 1694,
+    "list_days": 1694
+  },
+  "prerequisites": {
+    "days": 1694,
+    "min_days": 500,
+    "delisted": 87,
+    "ok": true
+  },
+  "years": {
+    "2013": {
+      "population": 104456,
+      "grouped": 99312,
+      "electronics": 54113,
+      "not_in_members": 664,
+      "unmapped": 4480,
+      "multi_code": 0,
+      "remapped": 1252,
+      "not_industry_names": 0,
+      "no_momentum": 26,
+      "dropped": 99312,
+      "zero_left": 0,
+      "valued": 99312,
+      "listed": 4480,
+      "list_days": 224,
+      "filled": 4476,
+      "fill_days": 224
+    },
+    "2014": {
+      "population": 130171,
+      "grouped": 124888,
+      "electronics": 76596,
+      "unmapped": 4697,
+      "not_in_members": 586,
+      "multi_code": 0,
+      "remapped": 1351,
+      "not_industry_names": 0,
+      "no_momentum": 21,
+      "dropped": 124888,
+      "zero_left": 0,
+      "valued": 124888,
+      "listed": 4960,
+      "list_days": 248,
+      "filled": 4952,
+      "fill_days": 248
+    },
+    "2015": {
+      "population": 104887,
+      "grouped": 99812,
+      "electronics": 57914,
+      "unmapped": 4614,
+      "not_in_members": 461,
+      "multi_code": 0,
+      "remapped": 1551,
+      "not_industry_names": 0,
+      "no_momentum": 22,
+      "dropped": 99812,
+      "zero_left": 0,
+      "valued": 99812,
+      "listed": 4880,
+      "list_days": 244,
+      "filled": 4877,
+      "fill_days": 244
+    },
+    "2016": {
+      "population": 94193,
+      "grouped": 90185,
+      "electronics": 54370,
+      "unmapped": 3589,
+      "not_in_members": 419,
+      "multi_code": 0,
+      "remapped": 1287,
+      "not_industry_names": 0,
+      "no_momentum": 12,
+      "dropped": 90185,
+      "zero_left": 0,
+      "valued": 90185,
+      "listed": 4880,
+      "list_days": 244,
+      "filled": 4876,
+      "fill_days": 244
+    },
+    "2017": {
+      "population": 116000,
+      "grouped": 111808,
+      "electronics": 71291,
+      "unmapped": 3699,
+      "multi_code": 0,
+      "remapped": 1104,
+      "not_industry_names": 0,
+      "no_momentum": 12,
+      "dropped": 111808,
+      "zero_left": 0,
+      "valued": 111808,
+      "listed": 4920,
+      "list_days": 246,
+      "filled": 4912,
+      "fill_days": 246,
+      "not_in_members": 493
+    },
+    "2018": {
+      "population": 109430,
+      "grouped": 105958,
+      "electronics": 63210,
+      "unmapped": 3177,
+      "not_in_members": 295,
+      "multi_code": 0,
+      "remapped": 1156,
+      "not_industry_names": 0,
+      "no_momentum": 19,
+      "dropped": 105958,
+      "zero_left": 0,
+      "valued": 105958,
+      "listed": 4940,
+      "list_days": 247,
+      "filled": 4937,
+      "fill_days": 247
+    },
+    "2019": {
+      "population": 100632,
+      "grouped": 97430,
+      "electronics": 60329,
+      "unmapped": 2910,
+      "multi_code": 0,
+      "remapped": 1863,
+      "not_industry_names": 0,
+      "no_momentum": 9,
+      "dropped": 97430,
+      "zero_left": 0,
+      "valued": 97430,
+      "listed": 4820,
+      "list_days": 241,
+      "filled": 4813,
+      "fill_days": 241,
+      "not_in_members": 292
+    }
+  },
+  "short": [],
+  "returns": {
+    "2013": {
+      "days": 224,
+      "mean": 20.665178571428573,
+      "min": 18,
+      "median": 21.0,
+      "max": 22
+    },
+    "2014": {
+      "days": 248,
+      "mean": 21.241935483870968,
+      "min": 18,
+      "median": 21.0,
+      "max": 24
+    },
+    "2015": {
+      "days": 244,
+      "mean": 19.389344262295083,
+      "min": 17,
+      "median": 19.0,
+      "max": 22
+    },
+    "2016": {
+      "days": 244,
+      "mean": 19.2172131147541,
+      "min": 15,
+      "median": 19.0,
+      "max": 22
+    },
+    "2017": {
+      "days": 246,
+      "mean": 19.849593495934958,
+      "min": 17,
+      "median": 20.0,
+      "max": 23
+    },
+    "2018": {
+      "days": 247,
+      "mean": 18.967611336032387,
+      "min": 17,
+      "median": 19,
+      "max": 22
+    },
+    "2019": {
+      "days": 241,
+      "mean": 20.00414937759336,
+      "min": 17,
+      "median": 20,
+      "max": 24
+    }
+  },
+  "electronics": {
+    "names": {
+      "2013": {
+        "days": 224,
+        "mean": 12.15625,
+        "min": 0,
+        "median": 20.0,
+        "max": 20
+      },
+      "2014": {
+        "days": 248,
+        "mean": 6.971774193548387,
+        "min": 0,
+        "median": 0.0,
+        "max": 20
+      },
+      "2015": {
+        "days": 244,
+        "mean": 13.290983606557377,
+        "min": 0,
+        "median": 20.0,
+        "max": 20
+      },
+      "2016": {
+        "days": 244,
+        "mean": 10.692622950819672,
+        "min": 0,
+        "median": 13.0,
+        "max": 20
+      },
+      "2017": {
+        "days": 246,
+        "mean": 13.642276422764228,
+        "min": 0,
+        "median": 20.0,
+        "max": 20
+      },
+      "2018": {
+        "days": 247,
+        "mean": 10.82591093117409,
+        "min": 0,
+        "median": 13,
+        "max": 20
+      },
+      "2019": {
+        "days": 241,
+        "mean": 10.551867219917012,
+        "min": 0,
+        "median": 14,
+        "max": 20
+      }
+    },
+    "groups": {
+      "2013": {
+        "days": 224,
+        "mean": 2.4598214285714284,
+        "min": 1,
+        "median": 2.0,
+        "max": 5
+      },
+      "2014": {
+        "days": 248,
+        "mean": 2.8225806451612905,
+        "min": 1,
+        "median": 3.0,
+        "max": 7
+      },
+      "2015": {
+        "days": 244,
+        "mean": 2.3934426229508197,
+        "min": 1,
+        "median": 2.0,
+        "max": 7
+      },
+      "2016": {
+        "days": 244,
+        "mean": 3.4385245901639343,
+        "min": 1,
+        "median": 2.0,
+        "max": 12
+      },
+      "2017": {
+        "days": 246,
+        "mean": 2.5609756097560976,
+        "min": 1,
+        "median": 2.0,
+        "max": 9
+      },
+      "2018": {
+        "days": 247,
+        "mean": 3.1376518218623484,
+        "min": 1,
+        "median": 3,
+        "max": 8
+      },
+      "2019": {
+        "days": 241,
+        "mean": 2.9460580912863072,
+        "min": 1,
+        "median": 2,
+        "max": 9
+      }
+    }
+  },
+  "overlap": {
+    "m1": {
+      "days": 1694,
+      "mean": 0.29675324675324677,
+      "years": {
+        "2013": {
+          "days": 224,
+          "mean": 0.2625
+        },
+        "2014": {
+          "days": 248,
+          "mean": 0.2340725806451613
+        },
+        "2015": {
+          "days": 244,
+          "mean": 0.22950819672131148
+        },
+        "2016": {
+          "days": 244,
+          "mean": 0.2559426229508197
+        },
+        "2017": {
+          "days": 246,
+          "mean": 0.5016260162601627
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.24615384615384614
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.34522821576763485
+        }
+      }
+    },
+    "own": {
+      "days": 1694,
+      "mean": 0.01949450131754656,
+      "years": {
+        "2013": {
+          "days": 224,
+          "mean": -0.03274788054386083
+        },
+        "2014": {
+          "days": 248,
+          "mean": 0.041538795626174546
+        },
+        "2015": {
+          "days": 244,
+          "mean": -0.05078414321667966
+        },
+        "2016": {
+          "days": 244,
+          "mean": 0.02494226590694849
+        },
+        "2017": {
+          "days": 246,
+          "mean": 0.001215696335398222
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.08299094710229751
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.0645858173828065
+        }
+      }
+    },
+    "apart": {
+      "own_missing": 22802
+    }
+  },
+  "sample": {
+    "2013": {
+      "months": 11,
+      "population": 464,
+      "grouped": 444,
+      "electronics": 237,
+      "unmapped": 20,
+      "not_in_members": 3,
+      "sectors": 32
+    },
+    "2014": {
+      "months": 12,
+      "population": 542.5,
+      "grouped": 519.0,
+      "electronics": 314.0,
+      "unmapped": 20.0,
+      "not_in_members": 2.0,
+      "sectors": 32.0
+    },
+    "2015": {
+      "months": 12,
+      "population": 433.0,
+      "grouped": 416.0,
+      "electronics": 238.0,
+      "unmapped": 20.0,
+      "not_in_members": 2.0,
+      "sectors": 32.0
+    },
+    "2016": {
+      "months": 12,
+      "population": 376.0,
+      "grouped": 360.5,
+      "electronics": 212.5,
+      "unmapped": 15.0,
+      "not_in_members": 1.0,
+      "sectors": 31.0
+    },
+    "2017": {
+      "months": 12,
+      "population": 473.5,
+      "grouped": 460.5,
+      "electronics": 294.0,
+      "unmapped": 15.0,
+      "not_in_members": 1.0,
+      "sectors": 32.0
+    },
+    "2018": {
+      "months": 12,
+      "population": 458.5,
+      "grouped": 446.5,
+      "electronics": 261.0,
+      "unmapped": 13.0,
+      "not_in_members": 1.0,
+      "sectors": 32.0
+    },
+    "2019": {
+      "months": 12,
+      "population": 423.5,
+      "grouped": 411.0,
+      "electronics": 255.0,
+      "unmapped": 12.0,
+      "not_in_members": 1.0,
+      "sectors": 34.0
+    }
+  },
+  "switches": {
+    "first": [
+      "2013-02-01",
+      2010,
+      "transactions_purchaser"
+    ],
+    "dates": [
+      [
+        "2015-02-02",
+        2012,
+        "transactions_purchaser"
+      ],
+      [
+        "2016-01-04",
+        2013,
+        "transactions_purchaser"
+      ],
+      [
+        "2017-01-03",
+        2014,
+        "transactions_purchaser"
+      ],
+      [
+        "2018-01-02",
+        2015,
+        "transactions_purchaser"
+      ]
+    ],
+    "used": [
+      [
+        2010,
+        "transactions_purchaser"
+      ],
+      [
+        2012,
+        "transactions_purchaser"
+      ],
+      [
+        2013,
+        "transactions_purchaser"
+      ],
+      [
+        2014,
+        "transactions_purchaser"
+      ],
+      [
+        2015,
+        "transactions_purchaser"
+      ]
+    ]
+  },
+  "strict": {
+    "no_table_days": 539,
+    "first": [
+      "2015-04-21",
+      2010,
+      "transactions_purchaser"
+    ],
+    "dates": [
+      [
+        "2015-04-21",
+        2010,
+        "transactions_purchaser"
+      ],
+      [
+        "2016-01-04",
+        2013,
+        "transactions_purchaser"
+      ],
+      [
+        "2017-01-03",
+        2014,
+        "transactions_purchaser"
+      ],
+      [
+        "2018-01-02",
+        2015,
+        "transactions_purchaser"
+      ]
+    ],
+    "numbers": {
+      "first_signal": "2015-04-21",
+      "first_session": "2015-04-22",
+      "excess": {
+        "days": 1155,
+        "mean": -8.991263400132953e-05,
+        "annual": -0.02265798376833504,
+        "t": -0.9139686267959792
+      },
+      "absolute": -0.0002654565112173962,
+      "invested": 0.9425185917568797,
+      "counts": {
+        "bought": 23076,
+        "no_cash": 0,
+        "no_cash_days": 0
+      }
+    }
+  },
+  "members": {
+    "snapshots": 83,
+    "first": "2013-01-31",
+    "last": "2019-11-29",
+    "remapped": 9564,
+    "multi_code": 0,
+    "not_industry_names": 0,
+    "not_industry_rows": {}
+  },
+  "seconds": {
+    "plan": 101.34965738700703,
+    "names": 67.79699189588428,
+    "strict": 2.1924417107366025,
+    "own": 2.5619641861412674,
+    "m1_groups": 22.034807906718925,
+    "m1": 22.108024634886533
+  },
+  "excess": {
+    "population": {
+      "days": 1694,
+      "mean": -7.354971071744133e-05,
+      "annual": -0.018534527100795214,
+      "t": -0.8743123064435022
+    },
+    "grouped_population": {
+      "days": 1694,
+      "mean": -7.946602332421573e-05,
+      "annual": -0.020025437877702362,
+      "t": -0.9471738280461393
+    },
+    "taiex": {
+      "days": 1694,
+      "mean": -0.0004969911546075936,
+      "annual": -0.12524177096111358,
+      "t": -2.854115261892967
+    }
+  },
+  "absolute": {
+    "days": 1694,
+    "mean": -0.0002153632495068704
+  },
+  "curves": {
+    "BL1": {
+      "days": 1694,
+      "total": -0.3693719653411123,
+      "annual": -0.06628527900595915,
+      "volatility": 0.16834408638733497,
+      "max_drawdown": -0.5572925089700609,
+      "invested": 0.9444519097218413,
+      "turnover": 12.316086244368966
+    },
+    "population": {
+      "days": 1694,
+      "total": -0.2720882774040071,
+      "annual": -0.04614407038390178,
+      "volatility": 0.15102911495985558,
+      "max_drawdown": -0.4575392787860355,
+      "invested": 0.94486117272623,
+      "turnover": 12.1710914243096
+    },
+    "grouped_population": {
+      "days": 1694,
+      "total": -0.26557365440984204,
+      "annual": -0.044878949171290095,
+      "volatility": 0.15211266440323878,
+      "max_drawdown": -0.45565110398982334,
+      "invested": 0.9449502102632453,
+      "turnover": 12.160465395582806
+    },
+    "taiex": {
+      "days": 1694,
+      "total": 0.5271366871309309,
+      "annual": 0.06501013026492064,
+      "volatility": 0.1261268538951623,
+      "max_drawdown": -0.2569687319514852,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 33843,
+    "won": 15189,
+    "rate": 0.44880772981118694,
+    "unsold": 400
+  },
+  "counts_traded": {
+    "BL1": {
+      "bought": 33843,
+      "limit_down": 29,
+      "limit_up": 27,
+      "not_tradable": 10,
+      "sale_held": 55,
+      "unsold": 400
+    },
+    "population": {
+      "bought": 758994,
+      "limit_up": 546,
+      "not_tradable": 229,
+      "sale_held": 1507,
+      "limit_down": 526,
+      "unsold": 8726
+    },
+    "grouped_population": {
+      "bought": 728655,
+      "limit_up": 521,
+      "not_tradable": 217,
+      "sale_held": 1433,
+      "limit_down": 499,
+      "unsold": 8489
+    }
+  },
+  "unsold_share": 0.011819283160476318,
+  "fill_days": {
+    "days": 1694
+  },
+  "min_t": 2.0
+}
