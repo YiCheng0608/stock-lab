@@ -396,13 +396,14 @@ def test_the_project_guard_rules_are_not_scanned() -> None:
 
 
 def _tool_files() -> list[str]:
-    """The files of tools/ops and tools/ci: git's list, or the directories' when there is
-    no git (the image has no .git)."""
+    """The files of tools/ops and tools/ci: git's list (tracked, and new ones it does not
+    ignore), or the directories' when there is no git (the image has no .git)."""
     import subprocess
 
     try:
         out = subprocess.run(
-            ["git", "ls-files", "-z", "--", "tools/ops", "tools/ci"],
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+            + ["--", "tools/ops", "tools/ci"],
             cwd=ROOT,
             capture_output=True,
             check=True,
@@ -411,7 +412,7 @@ def _tool_files() -> list[str]:
     except (OSError, subprocess.CalledProcessError):
         names = []
     if names:
-        return sorted(names)
+        return sorted({name for name in names if (ROOT / name).is_file()})
     return sorted(
         p.relative_to(ROOT).as_posix()
         for d in (OPS, ROOT / "tools" / "ci")
