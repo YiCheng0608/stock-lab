@@ -23,7 +23,7 @@
 
 ## 白名單（可改的檔）
 
-<檔案或目錄清單>。要改其他檔先在 Issue 留 `提問：`。改到 `HIGH_RISK_PATHS`（`tools/ci/checks.py`）時 PR 加 `independent-review` label。
+<檔案或目錄清單>。要改其他檔先在 Issue 留 `提問：`。改到 `HIGH_RISK_PATHS`（`tools/ci/stock_lab_checks.py`）時 PR 加 `independent-review` label。
 
 ## 驗證
 
