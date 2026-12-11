@@ -1688,7 +1688,10 @@ def test_a_stopped_event_monitor_is_commented_once_a_day(wd):
         "待使用者：事件 monitor：最後一次輪詢在 2026-10-19T15:04:59Z（10 分鐘前）"
         in body
     )
-    assert "\\stock-lab\\monitor" in body and "monitor.log" in body
+    # #1509: the host runner's status and the container backup's log, not the Task
+    # Scheduler job removed in #683.
+    assert "monitor_runner.sh status" in body and "logs scheduler" in body
+    assert "\\stock-lab\\monitor" not in body and "monitor.log" in body
     assert "key=monitor_stale" in wd.log()
     wd.run(now=NIGHT + 15 * 60)
     assert len(wd.text("gh_calls.log").splitlines()) == 1

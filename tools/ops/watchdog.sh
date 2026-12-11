@@ -10,8 +10,9 @@
 # Usage: watchdog.sh [--dry-run] [--data-dir DIR] [--monitor-dir DIR] [--python EXE]
 #   --dry-run       decide and print the actions; no gh call, no comment
 #   --data-dir      default $STOCK_DATA_DIR, then $HOME/stock-lab-data
-#   --monitor-dir   the event monitor's queue directory, default <data>/logs (in the
-#                   scheduler container /coordination, #338)
+#   --monitor-dir   the event monitor's queue directory, default <data>/logs (serve gives
+#                   the scheduler container's mount of the host's queue directory, #338;
+#                   the host runner of #1509 writes the same directory)
 #   --python        default $STOCK_PYTHON, then this checkout's .venv, then python3
 # A relative DIR is taken from the current directory (#326). A run that holds the
 # lock also removes the work directories that killed runs left in <data>/logs.
@@ -789,7 +790,7 @@ if [ -n "$python" ]; then
   case "$beat" in
     stale\ *)
       read -r _ age at <<<"$beat"
-      anomaly monitor_stale "事件 monitor：最後一次輪詢在 $at（$((age / 60)) 分鐘前），停擺超過 10 分鐘，統籌不會被喚醒。請依 docs/ops/MONITOR.md 查 \`$monitor_dir/monitor.log\` 與工作 \`\\stock-lab\\monitor\`（scheduler 容器是 \`docker compose logs scheduler\`），必要時重新啟動。" ;;
+      anomaly monitor_stale "事件 monitor：最後一次輪詢在 $at（$((age / 60)) 分鐘前），停擺超過 10 分鐘，統籌不會被喚醒。請依 docs/ops/MONITOR.md 查 \`$monitor_dir/monitor.log\`、macOS 主機 runner 的 \`bash tools/ops/monitor_runner.sh status\`（launchd agent 與它的日誌）與容器備援的 \`docker compose -p stock-lab logs scheduler\`，必要時重新啟動。" ;;
     gh_failed\ *)
       read -r _ polls since error <<<"$beat"
       anomaly monitor_gh_failed "事件 monitor：gh 從 $since 起連續 $polls 輪失敗（最後的錯誤：$error），佇列收不到 PR 與留言的事件。可能是 gh 登入過期（\`gh auth status\`），或帳號共用的 5000 次／小時限流已用完（\`gh api rate_limit\`）；請一併查 \`$monitor_dir/monitor.log\`（docs/ops/MONITOR.md）。" ;;

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# `orca worktree list --json` for the event monitor in the scheduler container (#338): the
-# container has no Orca, so the host's wake listener (tools/ops/wake_listener.py) answers
+# `orca worktree list --json` for the event monitor where Orca is not (#338; stock-lab's
+# scheduler container, the host runner's backup since #1509): the host's wake listener
+# (tools/ops/wake_listener.py) answers
 # POST /worktrees with the task worktrees' branches, in the envelope monitor.sh reads.
 # monitor.sh runs it as `--orca <this script>`. `terminal list --json` is POST /terminals
 # (#873): the engineer terminals of the task worktrees with their agentWait and the menu's

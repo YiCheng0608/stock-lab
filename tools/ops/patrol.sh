@@ -233,10 +233,11 @@ eq() { "$python" -X utf8 "$script_dir/event_queue.py" "$@"; }
 if [ ${#done_args[@]} -gt 0 ]; then
   eq done "$logs" "$now" "$session_id" "${done_args[@]}" || die "--done 失敗（見上一行）" 2
 fi
-# The monitor's heartbeat, open PRs and job log lines from its last poll: in the
-# scheduler container the job logs are in the volume, out of this shell's reach (#338).
+# The monitor's heartbeat (who polled, #1509), open PRs and the event sources' lines from
+# its last poll: the job logs may be out of this shell's reach (a container's volume, #338).
 eq status "$logs" "$now"
-# The wake listener the scheduler container's monitor wakes this session through (#338).
+# The wake listener a monitor in a container wakes this session through (#338); the host
+# runner wakes it with orca itself (#1509).
 bash "$script_dir/wake_listener_start.sh" --status 2>&1
 # Questions nobody answered (#401): one GraphQL call reads the open Issues and PRs with
 # their comments; coordinator_json.py decides which 提問 has no 決定 linking to it.

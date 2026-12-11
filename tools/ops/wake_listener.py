@@ -1,6 +1,8 @@
 """Wake listener of the event monitor (#338, B3): the host end of the container's waker.
 
-The scheduler container's monitor cannot reach Orca, which runs on the Windows host. This
+A monitor in a container cannot reach Orca, which runs on the host; it is needed only
+while the monitor runs there (stock-lab's scheduler container, the backup of the host
+runner monitor_runner.sh since #1509, which runs orca itself). This
 listener runs on the host, bound to 127.0.0.1 only (Docker Desktop forwards
 host.docker.internal there), and answers two requests, each with
 ``Authorization: Bearer <token>``; a body, if any, is not read:
