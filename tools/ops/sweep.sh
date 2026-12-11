@@ -37,7 +37,8 @@
 # keeps everything it would decide; so does a worktree list that does not list this checkout
 # (git answered nothing: PR #942 review).
 # A 統籌承諾 (docs/COORDINATOR.md) not kept yet in <data>/logs/commitments.jsonl holds n when
-# its Issue is n or its text or link names <prefix><n> (task_prefix_alt) or evidence/<n> (PR #942 review: #776 kept the
+# its Issue is n or its text or link names <prefix><n> (task_prefix_alt), t<n> (~/t<n>, whatever the
+# prefixes) or evidence/<n> (PR #942 review: #776 kept the
 # volume task-776_research for #790). A data directory without logs/, or a commitments file
 # that cannot be read or has a line that cannot be read, keeps every task's things; logs/
 # without the file is no commitment. Run from the release checkout it refuses (it sees no
@@ -135,7 +136,9 @@ except OSError:
 if bad:
     sys.exit(3)
 added, kept = c.state(records)
-name = re.compile(r"(?<![A-Za-z0-9])(?:" + sys.argv[3] + r"|evidence/)0*([0-9]+)(?![0-9])")
+# The prefixes (task_prefix_alt), and t always: ~/t<n> is the name dispatch.sh gives, whatever
+# task_prefixes says, so a commitment naming it still holds n (PR #1506 review).
+name = re.compile(r"(?<![A-Za-z0-9])(?:" + sys.argv[3] + r"|t|evidence/)0*([0-9]+)(?![0-9])")
 held = set()
 for cid, adds in added.items():
     if cid in kept:

@@ -6933,6 +6933,23 @@ def test_sweep_keeps_what_a_commitment_not_kept_yet_holds(held: Harness) -> None
     assert _docker_left(held, "volumes") == []
 
 
+def test_sweep_keeps_the_dir_a_commitment_names_whatever_the_prefixes(
+    held: Harness,
+) -> None:
+    """PR #1506 review: ~/t<n> is dispatch.sh's name, not a task_prefixes one; with prefixes
+    that leave t out, a commitment of another Issue naming t<n> still holds n, and its
+    directory stays."""
+    _docker_settings(held, {"task_prefixes": ["task-"]})
+    _promise(held, "c3", 1456, "結案先不清 ~/t100，留給 #1456 對照")
+    _, line = _sweep(held)
+    steps = line["steps"]
+    assert f"sweep_kept:dir:{(held.home / 't100').as_posix()}:commitment" in steps
+    assert (held.home / "t100" / "b1").is_dir()
+    # task-100_research is a resource of task 100 under ["task-"]; held too.
+    assert "sweep_kept:docker:100:commitment" in steps
+    assert _docker_left(held, "volumes") == ["task-100_research", "t700_stock-data"]
+
+
 @pytest.mark.parametrize("how", ["bad-line", "no-logs", "no-data-dir"])
 def test_sweep_keeps_every_task_when_the_commitments_cannot_be_read(
     held: Harness, how: str

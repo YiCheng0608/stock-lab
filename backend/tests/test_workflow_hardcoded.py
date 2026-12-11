@@ -119,7 +119,13 @@ GUARD = (
 # t\d+|task-\d+, t[0-9]*|task-[0-9]*), not t<n>/task-<n> in prose.
 DOCKER = (
     ("正式 compose project 名（預設值）", re.compile(r":-[\"']?stock-lab[\"']?\}")),
-    ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t[^|\s<]{0,8}\|task-")),
+    ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t[^|\s<]{0,8}\|\^?task-")),
+    # The same written the other way round, (task-|t), or as (t|task)- (PR #1506 review).
+    (
+        "任務資源的命名規則",
+        re.compile(r"(?<![A-Za-z0-9])task-[^|\s<]{0,8}\|\^?t(?![A-Za-z])"),
+    ),
+    ("任務資源的命名規則", re.compile(r"(?<![A-Za-z0-9])t\|task\)-")),
 )
 PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
@@ -197,6 +203,10 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         "const TEST_PROJECT = /^(?:t\\d+|task-\\d+)(?:[-_][a-z0-9_-]*)?$/;",
         '  [[ "$name" =~ ^(t[0-9]+|task-[0-9]+)([-_][a-z0-9_-]*)?$ ]] && return',
         "    t[0-9]*|task-[0-9]*) ;;",
+        # PR #1506 review: the order reversed, the dash outside, an anchor in the middle
+        "x=(task-|t)",
+        'owned_name() { [[ "$2" =~ ^(t|task)-?$1([-_.]|$) ]]; }',
+        "re='^t[0-9]+|^task-[0-9]+'",
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:

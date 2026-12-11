@@ -14,7 +14,7 @@
 | `coordinator_mark` | 統籌留言最後一行的標記（`comment.sh` 加上，monitor 據此不喚醒） | `<!-- stock-lab:coordinator -->` | — |
 | `data_dir_name` | 統籌資料目錄在家目錄下的名稱（佇列、心跳、承諾、session 狀態都在它的 `logs/`）；`guard_dir` 也拒絕刪名稱是它的目錄，hook 擋提到它（或 `STOCK_DATA_DIR`）的遞迴刪除（[hook 的專案規則](#hook-的專案規則)） | `stock-lab-data` | `STOCK_DATA_DIR`（完整路徑） |
 | `release_dir_name` | 發佈 checkout 在家目錄下的名稱（`wake_listener_start.sh` 讀它的認證檔；`sweep.sh` 在它裡面拒跑） | `stock-lab-release` | `STOCK_RELEASE_DIR`（完整路徑） |
-| `compose_project` | 正式 compose project 名：`docker_prune` 不把它的容器算成「還有容器在跑」，hook 的專案規則（`stock_lab_guard.cjs`）把它當正式 project（[Docker 清理](#docker-清理)，#1503）。小寫英數開頭，只含小寫英數、`_`、`-`。**缺了或不對不擋工具**，見 [Docker 清理](#docker-清理) | `stock-lab` | `STOCK_COMPOSE_PROJECT`（`docker_prune`；hook 兩個都算正式） |
+| `compose_project` | 正式 compose project 名：`docker_prune` 不把它的容器算成「還有容器在跑」，hook 的專案規則（`stock_lab_guard.cjs`）把它當正式 project（[Docker 清理](#docker-清理)，#1503）。小寫英數開頭，只含小寫英數、`_`、`-`。**缺了或不對不擋工具**，見 [Docker 清理](#docker-清理) | `stock-lab` | `STOCK_COMPOSE_PROJECT`（`docker_prune`；hook 兩個都算正式）。有設環境變數時檔裡的鍵仍要正確：鍵缺了或不對、或環境變數的值合乎任務資源的名字（例如 `t36`），Docker 清理照樣整段關掉 |
 | `task_prefixes` | 任務資源名稱的前綴：名字是「前綴＋Issue 號，後面接 `-`、`_`、`.` 或結尾」的 Docker 資源屬於那張單（[Docker 清理](#docker-清理)，#1503）。非空陣列，每個英文字母開頭、只含英文字母與 `_`、`.`、`-`（不含數字，不是樣式），不重複。**缺了或不對不擋工具**，見 [Docker 清理](#docker-清理) | `["t", "task-"]` | — |
 | `slots` | 並行名額（判定規則見[統籌手冊參考「並行名額的判定」](COORDINATOR_REFERENCE.md#並行名額的判定)） | `3` | — |
 | `daily_window` | 台北時間的 daily 時段 `[開始, 結束)`，名額空缺時這段時間不派新工 | `["21:30", "23:30"]` | — |
@@ -101,7 +101,7 @@ PreToolUse hook [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 是通用�
 - 沒有可用的前綴時，`sweep.sh` 讀不出承諾內文提到哪些任務，所以每張單的 `~/t<n>` 與 `evidence/<n>` 都留著（`sweep_skipped:commitments_unreadable:task_prefixes`，各目錄 `sweep_kept:…:commitments_unreadable`）。
 - hook 讀不到 `compose_project` 時，四種 docker 命令擋下（[hook 的專案規則](#hook-的專案規則)）。
 
-`~/t<n>`（`sweep.sh` 刪的暫存目錄）與 codebase-memory daemon 命令列的 `/t<n>/task` 是 `dispatch.sh` 給任務檔目錄取的名字，不是 Docker 資源的命名，不讀 `task_prefixes`。
+`~/t<n>`（`sweep.sh` 刪的暫存目錄）與 codebase-memory daemon 命令列的 `/t<n>/task` 是 `dispatch.sh` 給任務檔目錄取的名字，不是 Docker 資源的命名：哪些目錄算任務的不讀 `task_prefixes`。承諾的比對兩者都認：內文寫到「`task_prefixes` 的前綴＋`<n>`」或 `t<n>`（目錄的名字，不管前綴怎麼設）或 `evidence/<n>` 都保留 `n`，所以改前綴不會讓承諾少保護一個 `~/t<n>`（PR #1506 review）。前綴整個不能用時照上面全部留著。
 
 ## 容器裡
 
