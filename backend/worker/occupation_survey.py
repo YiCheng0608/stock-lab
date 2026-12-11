@@ -15,14 +15,15 @@ under the 政府資料開放授權條款 第 1 版 (attribution: 勞動部).
    followed (``refused_url``).
 2. Every file becomes rows of text cells (``read_xls``: the BIFF records of the
    OLE ``Workbook`` stream, with ``olefile``; ``read_xlsx``: the XML of the
-   zip; ``pdf_rows``: the PDF's text by position, with ``pypdf``).  The tables
+   zip; ``pdf_pages``: the PDF's text by position, with ``pypdf``).  The tables
    are print layouts: page blocks under a repeated header, an industry's name
    over its 3 or 4 value columns, the occupation in the first column, a detail
-   occupation indented under its major one (``parse_occupation_table``).
+   occupation under its major one (``parse_grid_table``, ``parse_pdf_table``).
 3. ``…``／``---`` is 不詳 (``unknown``), ``—``／``-`` 無 (``none``): no number is
    written for either, never 0.  An industry's 總計 row is checked against table
-   1 of the same year (``check_against_table1``); a difference is listed,
-   nothing is corrected.
+   1 of the same year (``check_against_table1``), each major class against the
+   sum of its occupations and a missing block of occupations listed
+   (``check_details``); a difference is listed, nothing is corrected.
 
 Dates (``available_date``): the data of July Y is taken as known after the
 close of the last TWSE session of June Y+1 (the press releases are at the end
@@ -30,9 +31,9 @@ of May, the files' creation dates as late as June 5; #1483 2-2).  NULL while
 that session is not known; filled by a later run with no request.
 
 Manifest: one ``ingestion_runs`` row a file (``occupation_survey:<ROC
-year>:<table>``).  A file written from the same URL is not asked again (a
-``--refetch`` asks it and writes nothing when its sha256 is the written one's);
-``reapply`` rereads every written file's raw with no request.  Requests: at
+year>:<part>``) and one a year (``…:year``, the checks and counts).  A file
+stored from the same URL is not asked again; ``reapply`` rereads every written
+year's raw with no request.  Requests: at
 least ``REQUEST_INTERVAL_SECONDS`` apart, one try each, none in the quiet times
 (``governance_evaluations.Pacer``); ``ABORT_AFTER_FAILURES`` failed requests in a
 row stop the run.  Only on the research database
@@ -184,6 +185,13 @@ def read_xls(data: bytes) -> list[list[list[str]]]:
         book = ole.openstream(stream).read()
     finally:
         ole.close()
+    try:
+        return _read_biff(book)
+    except (struct.error, IndexError, UnicodeDecodeError, LookupError) as exc:
+        raise SurveyFileError(f"a record of the workbook does not read: {exc}") from exc
+
+
+def _read_biff(book: bytes) -> list[list[list[str]]]:
     records = _Biff(book).records
     if not records or records[0][0] not in (0x0809, 0x0409, 0x0209):
         raise SurveyFileError("the workbook stream does not start with BOF")
@@ -348,7 +356,13 @@ def read_xlsx(data: bytes) -> list[list[list[str]]]:
                 position = (int(match.group(2)) - 1, _column_index(match.group(1)))
                 cells[position] = text
             sheets.append(_grid(cells))
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, ValueError) as exc:
+    except (
+        zipfile.BadZipFile,
+        KeyError,
+        IndexError,
+        ElementTree.ParseError,
+        ValueError,
+    ) as exc:
         raise SurveyFileError(f"the file does not read as xlsx: {exc}") from exc
     return sheets
 
@@ -1293,7 +1307,7 @@ def parse_pdf_table(
             label, tokens = _split_line(line)
             if tokens and not label and not rows and len(tokens) < len(metrics):
                 continue
-            if tokens and len(tokens) % len(metrics) == 0 and (rows or label or True):
+            if tokens and len(tokens) % len(metrics) == 0:
                 if (
                     not rows
                     and not label
@@ -1341,7 +1355,13 @@ def parse_pdf_table(
                 order.append(group)
             for label, tokens in rows:
                 cells = tokens[index * len(metrics) : (index + 1) * len(metrics)]
-                by_group[group].append((label, [cell_value(t) for t in cells]))
+                values = [cell_value(t) for t in cells]
+                if any(v is None for v in values):
+                    # A token of the line that is no value (``--``).
+                    raise SurveyFileError(
+                        f"表{table} {label}: a value that does not read"
+                    )
+                by_group[group].append((label, values))
     if not order:
         raise SurveyFileError(f"表{table}: no row read")
     occupations = [label for label, _ in by_group[order[0]]]
@@ -1518,6 +1538,66 @@ def check_against_table1(
     }
 
 
+def check_details(
+    year: int, tables: dict[int, ParsedTable], lacking: list[str]
+) -> dict[str, object]:
+    """The occupation rows a table may have lost (a PDF row not in the text
+    layer, or read with other than the page's number of values, is not in the
+    table): each major class whose occupations all have employees against their
+    sum (``sum_mismatches``: table, industry, class, the class's number, the
+    sum, how many occupations), and each class a table lacks with no occupation
+    under it either (``absent_blocks``: the whole block is not in the file).
+    Listed, never corrected."""
+
+    mismatches: list[dict[str, object]] = []
+    for table, parsed in sorted(tables.items()):
+        siblings = set(parsed.groups)
+        for group in parsed.groups:
+            code = (
+                TABLE_LETTERS[table] if group == TOTAL else group_code(group, siblings)
+            )
+            rows = [r for r in parsed.rows if r.group == group]
+            for major in (r for r in rows if r.level == "major"):
+                number, status = major.values["employees"]
+                details = [
+                    r.values["employees"]
+                    for r in rows
+                    if r.level == "detail" and r.major == major.name
+                ]
+                if status != VALUE or not details:
+                    continue
+                if any(s != VALUE for _n, s in details):
+                    continue
+                summed = sum(n for n, _s in details)
+                if summed != number:
+                    mismatches.append(
+                        {
+                            "table": table,
+                            "industry": group if group != TOTAL else code,
+                            "code": code,
+                            "major": canonical_major(major.name),
+                            "value": number,
+                            "sum": summed,
+                            "details": len(details),
+                        }
+                    )
+    absent: list[str] = []
+    for entry in lacking:
+        table_text, names = entry.split(": ", 1)
+        parsed = tables[int(table_text.removeprefix("表"))]
+        for name in names.split(","):
+            if not any(
+                r.level == "detail" and canonical_major(r.major) == name
+                for r in parsed.rows
+            ):
+                absent.append(f"{table_text}: {name}")
+    return {
+        "sum_mismatches": len(mismatches),
+        "sum_mismatches_listed": mismatches[:MAX_LISTED],
+        "absent_blocks": absent,
+    }
+
+
 def cell_counts(tables: dict[int, ParsedTable]) -> dict[str, int]:
     """有值／不詳／無: the value cells of every row by status (AC-2)."""
 
@@ -1542,6 +1622,7 @@ class ParsedYear:
     repair: dict[str, list[str]]
     blank_pages: dict[str, int]
     counts: dict[str, int]
+    details: dict[str, object]
 
 
 def _one_sheet(sheets: list[list[list[str]]], part: str) -> list[list[str]]:
@@ -1585,8 +1666,9 @@ def parse_year(year: int, bodies: dict[str, bytes]) -> ParsedYear:
         }
     repair = repair_majors(year, tables)
     check = check_against_table1(year, table1, tables)
+    details = check_details(year, tables, repair["lacking"])
     return ParsedYear(
-        year, table1, tables, tree, check, repair, blank, cell_counts(tables)
+        year, table1, tables, tree, check, repair, blank, cell_counts(tables), details
     )
 
 
@@ -2050,6 +2132,7 @@ def backfill(
             },
             "cells": parsed.counts,
             "table1": parsed.check,
+            "details": parsed.details,
             "repair": parsed.repair,
             "blank_pages": parsed.blank_pages,
             **written,
@@ -2062,6 +2145,8 @@ def backfill(
             "table1_checked": parsed.check["checked"],
             "table1_mismatches": parsed.check["mismatches"],
             "lacking": parsed.repair["lacking"],
+            "detail_sum_mismatches": parsed.details["sum_mismatches"],
+            "absent_blocks": parsed.details["absent_blocks"],
             "blank_pages": parsed.blank_pages,
             "available_date": written["available_date"],
             "inserted": written["inserted"],

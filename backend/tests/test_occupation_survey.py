@@ -61,14 +61,22 @@ def occupations(year: int = YEAR) -> list[str]:
     return names
 
 
+def major_employees(group: int, major: str) -> int:
+    """A class with occupations is their sum; one without, a number of its own."""
+
+    if major in DETAILS:
+        return len(DETAILS[major]) * (3 + group)
+    return 10 * (MAJORS.index(major) + 1) + group
+
+
 def cells(group: int, name: str, year: int = YEAR) -> list[str]:
     """The made-up values of an occupation of a group (its index; 0 the 大行業)."""
 
     metrics = occ.metrics_of(year)
     if name == occ.TOTAL:
-        employees = sum(10 * (rank + 1) + group for rank in range(len(MAJORS)))
+        employees = sum(major_employees(group, major) for major in MAJORS)
     elif name in MAJORS:
-        employees = 10 * (MAJORS.index(name) + 1) + group
+        employees = major_employees(group, name)
     else:
         employees = 3 + group
     out = [f"{employees:,}"]
@@ -314,7 +322,15 @@ def test_an_xls_reads_shared_strings_labels_numbers_and_rks():
         (b"not an ole file", "not an OLE file"),
         (compound_file(b"\0" * 8, name="Other"), "no workbook stream"),
         (compound_file(record(0x0203, b"\0" * 14)), "does not start with BOF"),
+        (
+            compound_file(
+                record(0x0809, struct.pack("<HH", 0x0600, 0x0010) + b"\0" * 12)
+                + record(0x0203, b"\0" * 4)
+            ),
+            "does not read",
+        ),
     ],
+    ids=["not-ole", "no-workbook", "no-bof", "short-record"],
 )
 def test_an_xls_that_does_not_read_raises(data, error):
     with pytest.raises(occ.SurveyFileError, match=error):
@@ -393,7 +409,8 @@ def test_a_spreadsheet_table_reads_groups_occupations_and_statuses():
         "regular_wage": (None, "unknown"),
         "irregular_wage": (None, "none"),
     }
-    assert rows[("食品製造業", MAJORS[6])].values["employees"] == (71.0, "value")
+    assert rows[("食品製造業", MAJORS[5])].values["employees"] == (61.0, "value")
+    assert rows[("食品製造業", MAJORS[3])].values["employees"] == (8.0, "value")
 
 
 def test_a_table_of_one_industry_names_it_instead_of_the_total():
@@ -462,7 +479,7 @@ def test_the_tables_agree_with_table1_and_each_difference_is_listed():
             "table": 5,
             "industry": "食品製造業",
             "occupation": MAJORS[0],
-            "value": 11.0,
+            "value": 4.0,
             "status": "value",
             "table1": None,
             "table1_status": "unknown",
@@ -542,6 +559,150 @@ def test_a_class_a_table_lacks_is_filled_from_the_other_tables():
     majors = {(r.group, r.name): r.major for r in textile.rows}
     assert majors[("紡織業", "乙事務")] == MAJORS[3]
     assert majors[("紡織業", "丙事務")] == MAJORS[3]
+
+
+def drop(parsed: occ.ParsedTable, *names: str) -> None:
+    """The rows of these occupations are not in the file (every group)."""
+
+    parsed.rows = [r for r in parsed.rows if r.name not in names]
+
+
+def test_the_occupations_add_up_to_their_class_in_the_fixture():
+    tables = parsed_tables()
+    details = occ.check_details(
+        YEAR, tables, occ.repair_majors(YEAR, tables)["lacking"]
+    )
+    assert details == {
+        "sum_mismatches": 0,
+        "sum_mismatches_listed": [],
+        "absent_blocks": [],
+    }
+
+
+def test_a_lost_occupation_row_is_listed_against_its_class():
+    tables = parsed_tables()
+    # A PDF row not in the text layer (113 表10's 收票員…): gone in every group.
+    drop(tables[5], "乙事務")
+    details = occ.check_details(
+        YEAR, tables, occ.repair_majors(YEAR, tables)["lacking"]
+    )
+    assert details["sum_mismatches"] == 3
+    assert details["sum_mismatches_listed"][1] == {
+        "table": 5,
+        "industry": "食品製造業",
+        "code": "08",
+        "major": MAJORS[3],
+        "value": 8.0,
+        "sum": 4.0,
+        "details": 1,
+    }
+    assert {d["code"] for d in details["sum_mismatches_listed"]} == {"C", "08", "11"}
+    assert details["absent_blocks"] == []
+
+
+def test_a_class_with_no_row_at_all_is_an_absent_block():
+    tables = parsed_tables()
+    # 113 表20: the last page is an image, the class and its occupations gone.
+    drop(tables[20], MAJORS[6], "丁勞力")
+    repair = occ.repair_majors(YEAR, tables)
+    assert repair["lacking"] == [f"表20: {MAJORS[6]}"]
+    details = occ.check_details(YEAR, tables, repair["lacking"])
+    assert details["absent_blocks"] == [f"表20: {MAJORS[6]}"]
+    # Only the class row lost (113 表10's 事務支援人員): its occupations are
+    # put back under it, no block is absent.
+    tables = parsed_tables()
+    drop(tables[10], MAJORS[3])
+    for row in tables[10].rows:
+        if row.name in DETAILS[MAJORS[3]]:
+            row.major = MAJORS[2]
+    repair = occ.repair_majors(YEAR, tables)
+    assert repair["lacking"] == [f"表10: {MAJORS[3]}"]
+    assert occ.check_details(YEAR, tables, repair["lacking"])["absent_blocks"] == []
+
+
+def test_an_occupation_only_one_table_has_takes_its_neighbours_class():
+    tables = parsed_tables()
+    textile = tables[5]
+    drop(textile, MAJORS[3])
+    for row in textile.rows:
+        if row.name in ("乙事務", "丙事務"):
+            row.major = MAJORS[2]
+        if row.name == "丙事務":
+            row.name = "戊事務"  # no other table has it
+    repair = occ.repair_majors(YEAR, tables)
+    assert repair["inferred"] == [f"表5 戊事務: {MAJORS[3]}"]
+    assert {r.major for r in textile.rows if r.name == "戊事務"} == {MAJORS[3]}
+
+
+def test_an_occupation_whose_class_may_be_the_lacking_one_raises():
+    tables = parsed_tables()
+    textile = tables[5]
+    drop(textile, MAJORS[3], "乙事務")
+    for row in textile.rows:
+        if row.name == "丙事務":
+            row.name, row.major = "戊事務", MAJORS[2]
+    # Between 技術員… and 服務及銷售… lies the lacking 事務支援人員.
+    with pytest.raises(
+        occ.SurveyFileError, match="戊事務: its major class is not known"
+    ):
+        occ.repair_majors(YEAR, tables)
+
+
+def test_from_111_the_classes_are_summed_against_table1s_total():
+    year = 112
+    tables = {
+        table: occ.parse_grid_table(
+            year, table, table_grid(table, groups_of(occ.TABLE_LETTERS[table]), year)
+        )
+        for table in occ.TABLES
+    }
+    grid = table1_grid()
+    check = occ.check_against_table1(year, occ.parse_grid_table1(year, grid), tables)
+    assert check["checked"] == (17 + 2) * 7  # no 總計 row to compare
+    assert check["mismatches"] == 0 and check["total_vs_majors"] == 0
+    food = next(row for row in grid if row[0] == "食品製造業")
+    food[1] = "999"
+    check = occ.check_against_table1(year, occ.parse_grid_table1(year, grid), tables)
+    assert check["mismatches"] == 0
+    assert check["total_vs_majors_listed"] == [
+        {
+            "table": 5,
+            "industry": "食品製造業",
+            "sum": float(food_sum()),
+            "table1": 999.0,
+        }
+    ]
+
+
+def food_sum() -> int:
+    return sum(major_employees(1, major) for major in MAJORS)
+
+
+@pytest.mark.parametrize(
+    ("name", "siblings", "code"),
+    [
+        ("零售業", {"批發業", "零售業", "綜合商品零售業"}, "47-48ex47a"),
+        ("零售業", {"批發業", "零售業"}, "47-48"),
+        ("其他專業、科學及技術服務業", {"研究發展服務業"}, "75-76"),
+        ("其他專業、科學及技術服務業", set(), "72+75-76"),
+        ("海洋水運業", set(), "50a"),
+    ],
+)
+def test_a_group_code_may_depend_on_the_other_groups(name, siblings, code):
+    assert occ.group_code(name, siblings) == code
+
+
+def test_an_unknown_group_raises():
+    with pytest.raises(occ.SurveyFileError, match="not in GROUP_CODES"):
+        occ.group_code("不知名業", set())
+
+
+def test_a_report_token_that_is_no_value_raises():
+    year = 112
+    page = pdf_lines(year, {occ.TOTAL: 0, "食品製造業": 1})
+    page[4] = page[4].rsplit(" ", 1)[0] + " --"
+    with pytest.raises(occ.SurveyFileError, match="does not read"):
+        occ.parse_pdf_table(year, 5, [page], C_GROUPS)
 
 
 # --- the industry map ---------------------------------------------------------------

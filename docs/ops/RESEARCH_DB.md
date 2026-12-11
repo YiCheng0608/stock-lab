@@ -2458,7 +2458,11 @@ from ingestion_runs where run_type = 'io_tables' and request_key not like '%annu
 - **可得日**：`available_date` 是資料年 Y 的次年 6 月最後一個上市交易日（收盤後才可用，`available_rule=after_close_last_june_session`）：研究 DB 有 7 月以後的上市日 K 時取 6 月最後一個有日 K 的日子，否則查已存的官方行事曆（沒有休市列的平日算交易日）；都還不知道時留空、列在 `pending_available`，之後的執行（不送請求，重讀已存的 raw）補上。研究只用 `available_date` 收盤後的資料。
 - **和表 1 核對**（AC-1）：表 4～20 每個中行業（與大行業的總計欄）的總計列（99～110 年）與 7 個大職類的受僱員工人數，逐格和表 1 同一行業的格比，數字與狀態都要相同；不同的格記在年度 manifest 的 `table1.mismatches`，前 200 格列在 `table1.listed`（表、行業、職類、表上的值與狀態、表 1 的值與狀態），不改值。檔裡沒有的列（見下）狀態是 `missing`。111 年起沒有總計列，大職類的和與表 1 總計另比（`total_vs_majors`，表 1 不陳示的格不算進和，所以會不等）。
 - **檔裡缺的列**：PDF 的字有時不在文字層（畫成外框或整頁是圖）。一張表缺某個大職類列時，它底下的細職類會被算到前一個大職類，所以改用同一年其他表的「細職類 → 大職類」；只有這張表有的細職類，前後已知的列屬同一大職類才照它，跨到缺的大職類就該年失敗。缺的列記在 `repair.lacking`，照前後判斷的記在 `repair.inferred`，沒有字的頁數記在 `blank_pages`。
-- **manifest**：每檔一列（`occupation_survey:<民國年>:<t01～t20 或 report>`）記 `raw_payload_id`、`url`、`file_sha256`（檔案本身的；`raw_payloads.sha256` 是 JSON 包裝的）、`bytes`；每年一列（`occupation_survey:<民國年>:year`）記 `urls`、`raw_payload_ids`、兩種修訂、各表的中行業數、`cells`（有值／不詳／無／分不出的格數，AC-2）、`table1`、`repair`、`blank_pages`、可得日與寫入計數。raw 是回應位元組的 JSON 包裝（`source=mol`，`app.raw_paths` 的 `.gz`）。
+- **少了細職類列**（`details`）：PDF 的一列不在文字層、或讀到的值數不等於該頁的欄數時，那一列在該表的每個中行業都不在，上面的檢查看不出來。所以另外列出：
+  - `sum_mismatches`／`sum_mismatches_listed`：大職類底下的細職類人數**全部有值**時，加總不等於大職類的（表、行業與代碼、大職類、大職類的值、加總、細職類數）。有一格不詳或無就不比，所以多半是大行業總計那一欄抓得到（少一列時每一欄都少）。
+  - `absent_blocks`：缺了大職類列、底下也沒有任何細職類的表（整塊不在檔裡）。
+  - 只列出、不改值；用到這些表的研究要知道那個行業的職類組成不完整。
+- **manifest**：每檔一列（`occupation_survey:<民國年>:<t01～t20 或 report>`）記 `raw_payload_id`、`url`、`file_sha256`（檔案本身的；`raw_payloads.sha256` 是 JSON 包裝的）、`bytes`；每年一列（`occupation_survey:<民國年>:year`）記 `urls`、`raw_payload_ids`、兩種修訂、各表的中行業數、`cells`（有值／不詳／無／分不出的格數，AC-2）、`table1`、`details`、`repair`、`blank_pages`、可得日與寫入計數。raw 是回應位元組的 JSON 包裝（`source=mol`，`app.raw_paths` 的 `.gz`）。
 - **輸出**：一個 JSON。`requests`、`requested_files`、`stored_files_reused`、`done_before`、`reapplied`、`success`、`failed` 與 `failed_years`、`years`（每年的列數、格數、核對數與不符數、缺的列、空白頁、可得日、寫入計數）、`pending_available`、`cells`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`table1_mismatches`、`aborted`、`waited_seconds`、`duration_seconds`。已完成且有可得日的年不重寫（`done_before`）；`--reapply` 改讀已存的 raw 重寫已完成的年（0 個請求，沒有差異時 `changed` 0）。
 
 **限制**（OC1 登記時要處理）：
@@ -2487,7 +2491,11 @@ docker run --rm --name research-1487-occupation "${R[@]}" "$IMG" \
 ```
 
 **試跑**（2026-12-11，暫存 DB，真實檔案；[#1487 回報 7607799451](https://github.com/YiCheng0608/stock-lab/issues/1487#issuecomment-7607799451)）：99～114 年 16 年全部成功，203,889 列、203 個檔（raw 83 MB）。
-- 和表 1 核對：每年 784～896 格，不符合計 142 格，幾乎都是表 4～20 印 `…`（不詳）而表 1 有數字（來源本身如此，照原值存）；109 年 1 格相反。113 年表 10 的「事務支援人員」列與表 20 的「事務支援人員」「基層技術工及勞力工」列不在 PDF 的文字層（表 20 最後一頁是圖），20 格記 `missing`，其細職類依其他表歸回原大職類（`repair`）。
+- 和表 1 核對：每年 784～896 格，不符合計 142 格，幾乎都是表 4～20 印 `…`（不詳）而表 1 有數字（來源本身如此，照原值存）；109 年 1 格相反。113 年的 PDF 有三處不在文字層（20 格記 `missing`）：
+  - 表 10「事務支援人員」的大職類列：它的細職類依同一年其他表歸回（`repair`）。
+  - 表 10「基層技術工及勞力工」：每個中行業都少 1 個細職類列（「收票員、引座員、休閒遊樂場所服務員」，112、114 年都有）。`details` 只在大行業總計那一欄比得到（其他欄有不詳的格），列 1 格。
+  - 表 20「基層技術工及勞力工」：最後一頁是圖，大職類列與細職類列整塊不在（`absent_blocks`）；同一頁的「事務支援人員」大職類列也不在，它的細職類歸回。
+  - 其他 15 年 `details` 都是 0 格、沒有缺塊。用到 113 年職類組成的研究要知道 H（運輸及倉儲業）、S（其他服務業）兩個行業不完整。
 - 111 年起大職類的和與表 1 總計不等的格（`total_vs_majors`）每年 44～51 格，是表 1 不陳示的格沒算進和。
 - 第二次跑與 `--reapply`：0 個請求、`changed` 0（暫存 DB 沒有日 K，`available_date` 都待補，所以兩次都重讀 raw 比對；研究 DB 有日 K 時第二次跑是 `done_before`、寫入 0 列）。
 - 對照表用到的中行業在各修訂的每一年都有（暫存 DB 核對）。
@@ -2504,7 +2512,9 @@ from occupation_employment group by 1, 2 order by 1;
 -- 各年的格數（有值／不詳／無／分不出）、表 1 不符、缺的列與失敗
 select request_key, status, error, json_extract(metadata_json, '$.cells'),
        json_extract(metadata_json, '$.table1.mismatches'),
-       json_extract(metadata_json, '$.repair.lacking')
+       json_extract(metadata_json, '$.repair.lacking'),
+       json_extract(metadata_json, '$.details.sum_mismatches'),
+       json_extract(metadata_json, '$.details.absent_blocks')
 from ingestion_runs where run_type = 'occupation_survey' and request_key like '%:year';
 ```
 
