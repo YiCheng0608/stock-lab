@@ -2774,6 +2774,7 @@ def test_the_container_gives_way_to_the_resident_host_monitor(mon: Harness) -> N
             "patrol.sh", "--session-id", "coord", "--terminal", "term_coord"
         ).stdout
         assert "，launchd @ mac）" in out
+        gh = len(mon.calls("gh"))  # patrol's own GraphQL call
     finally:
         _stop(proc)
     assert proc.returncode == 143
