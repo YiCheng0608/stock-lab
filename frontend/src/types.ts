@@ -1954,6 +1954,28 @@ export type AiListPick = {
   // The pick's plan that is not cancelled (Issue 1148), or null.
   open_plan_id: number | null
   also_in: AiListAlsoIn | null
+  // The input snapshot's groups of the pick (Issue 1504); null when the snapshot has none recorded (族群無資料).
+  groups: AiListGroup[] | null
+  // The lots of the user's 每筆風險額度 (Issue 1508); null without an amount or without levels shown.
+  sizing: AiListPickSizing | null
+}
+// 每筆風險額度 (Issue 1508): floor(amount ÷ ((entry high − stop) × 1,000)); below_one_lot is 0 lots. text is the whole line.
+export type AiListPickSizing = { status: 'lots' | 'below_one_lot' | string; entry_price: number; stop: number; risk_per_lot: number; lots: number; text: string }
+// The list's line: the amount (null when unset), 「每筆風險額度 20,000 元，依 AI 價位換算張數」 or 未設定, and how the lots are made.
+export type AiListSizing = { per_trade_risk: number | null; text: string; basis_text: string }
+export type AiListGroup = { group_id: number | string; name: string; type: 'official_industry' | 'theme' | string }
+// 同族群 (Issue 1504): the picks of this list in the same official industry or theme as of its list date (list_date);
+// groups with the same picks are one item. text is the whole line, folded under summary; both null when there is none.
+export type AiListGroupOverlapItem = { group_ids: (number | string)[]; names: string[]; types: string[]; ranks: number[]; symbols: string[]; count: number; text: string }
+export type AiListGroupOverlap = {
+  list_date: string | null
+  source: string | null
+  items: AiListGroupOverlapItem[]
+  no_data_ranks: number[]
+  no_data_symbols: string[]
+  text: string | null
+  // The fold's one line: 「同族群 2 組，曝險重疊」 (or 「族群無資料 N 檔」); null with no text.
+  summary: string | null
 }
 // The two AI lists (#1232): short (ai_short_v1) and hold.
 export type AiListKind = 'short' | 'hold'
@@ -1983,6 +2005,8 @@ export type AiListResponse = {
   horizon_text: string | null
   market: { stance: string; stance_text: string; confidence: string; confidence_text: string; basis: string[]; basis_text: string; reasons: AiListReason[] } | null
   sectors: { group_id: string; name: string; direction: string; direction_text: string; reasons: AiListReason[] }[]
+  group_overlap: AiListGroupOverlap
+  sizing: AiListSizing
   picks: AiListPick[]
   empty_reason: string | null
   empty_text: string | null

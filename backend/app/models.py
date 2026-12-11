@@ -2269,6 +2269,18 @@ class PortfolioPosition(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class UserSetting(Base):
+    """One setting of the user (#1508): ``key`` from app.api's whitelist, its value
+    as JSON.  Only ``per_trade_risk`` (每筆風險額度, a positive whole number of
+    yuan) so far; not portfolio_positions.risk_budget, a held position's own."""
+
+    __tablename__ = "user_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_json: Mapped[Any] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class IngestionRun(Base):
     __tablename__ = "ingestion_runs"
     # metadata_json is stored before updated_at and is large, so an unindexed
@@ -2460,8 +2472,8 @@ class QuarterlyStatement(Base):
     notes_payable: Mapped[float | None] = mapped_column(Float, nullable=True)
     notes_receivable: Mapped[float | None] = mapped_column(Float, nullable=True)
     # 0073 (#1456): customer advances at the quarter end, kept apart: the contract
-    # liabilities (2018 on) and the advance receipts (to 2017; none for a bank or
-    # holding).
+    # liabilities (2018 on) and the advance receipts (AdvanceReceipts to 2017 and
+    # for an insurer, CurrentAdvances from 2018; none for a bank or holding).
     contract_liabilities_current: Mapped[float | None] = mapped_column(
         Float, nullable=True
     )

@@ -14,6 +14,10 @@
 #   wf_data_dir               $STOCK_DATA_DIR, else $HOME/<data_dir_name>
 #   wf_release_dir            $STOCK_RELEASE_DIR, else $HOME/<release_dir_name>
 #   wf_gh_repo                <github_owner>/<github_repo>
+# The Docker cleanup's keys (#1503) are the file's alone: wf_compose_project,
+# wf_task_prefixes (space-separated) and wf_docker_error, the reason when one of them is
+# missing or bad (then it is empty; the file is still read). coordinator_lib.sh lets
+# STOCK_COMPOSE_PROJECT win over wf_compose_project.
 # Values from the environment are not checked here; the tool that uses one checks it as
 # before. Returns 2 when no Python runs or the file cannot be used; then no other wf_
 # variable is set, wf_error holds the file's path and the reason, and stderr has it too

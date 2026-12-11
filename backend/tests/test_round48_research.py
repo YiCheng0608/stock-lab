@@ -80,7 +80,7 @@ def test_the_hypothesis_is_the_registration():
     assert list(h) == list(NAMES)
     others = ("mainstream_research", "model_research",
               *(f"round{n}_research" for n in (*range(4, 27), 29, 30, *range(32, 35),
-                                                37, *range(39, 44), 46)),
+                                                37, *range(39, 44), 46, 47)),
               "round28_al1_research", "round28_al2_research")  # fmt: skip
     for name in others:
         other = sys.modules.get(name) or _tool(name)
@@ -293,7 +293,8 @@ def test_the_command_has_no_parameter_flags():
 
 
 # AC-1: the values on master 3af9becb (#1501's start): test_round46_research's
-# FROZEN with round46_research 第 1 版's own.  forward_watch's F2, P2 and A1
+# FROZEN with round46_research 第 1 版's own; round47_research 第 1 版 as merged
+# (PR #1497, 1f1c9d8d).  forward_watch's F2, P2 and A1
 # rows read round10, round15 and round17; BJ1 reads round43
 # (simulate_with_cash), round42 (reduction_adjusted), round14
 # (segment_window, fill_days), round33 (_fillable), round9 (B1's list),
@@ -340,6 +341,7 @@ FROZEN = {
     "round42_research": (2, "c777acde6906ff02f85db4f172e244a5bf5ce93710f0329e6482556c1055b51b"),
     "round43_research": (1, "5249d5942578ba68afc2dd12fd76ef37236500616e2c6cc014a3e7fcc8739d19"),
     "round46_research": (1, "88248b235dc7d608e6c4c313c30088196244c6d9ad3237eddc6015ba54e30385"),
+    "round47_research": (1, "3236614c5f4c5cbf2445d0fdbd9b4e546463a1d3f832f77ab9e35cdee81f7b26"),
     "model_research": (1, "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2"),
 }  # fmt: skip
 

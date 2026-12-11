@@ -98,8 +98,11 @@ def test_python_loader_reads_the_file_beside_it(tmp_path: Path, monkeypatch) -> 
     monkeypatch.chdir(tmp_path)  # not the current directory's file
     wc = _module(ops)
     values = wc.load()
-    assert values == {k: v for k, v in CONFIG.items() if not k.startswith("$")}
-    assert set(values) == set(wc.KEYS)
+    assert values == {
+        **{k: v for k, v in CONFIG.items() if not k.startswith("$")},
+        "docker_error": "",
+    }
+    assert set(values) == {*wc.KEYS, *wc.DOCKER, "docker_error"}
     assert wc.repo() == f"{CONFIG['github_owner']}/{CONFIG['github_repo']}"
     assert wc.repo_url() == f"https://github.com/{wc.repo()}"
     env = {"HOME": str(tmp_path)}
@@ -374,7 +377,10 @@ def test_node_loader_reads_the_file_and_environment_first(tmp_path: Path) -> Non
     run = _node(ops, code, _env(tmp_path))
     assert run.returncode == 0, run.stderr
     out = json.loads(run.stdout)
-    assert out["v"] == {k: v for k, v in CONFIG.items() if not k.startswith("$")}
+    assert out["v"] == {
+        **{k: v for k, v in CONFIG.items() if not k.startswith("$")},
+        "docker_error": "",
+    }
     assert out["data"] == f"/h/{CONFIG['data_dir_name']}"
     run = _node(ops, code, _env(tmp_path, STOCK_DATA_DIR="/d/data"))
     assert json.loads(run.stdout)["data"] == "/d/data"
@@ -397,6 +403,84 @@ def test_node_loader_broken_file(tmp_path: Path, how: str) -> None:
     # With STOCK_DATA_DIR the file is not read at all.
     code = "console.log(wc.dataDir('/h'));"
     assert _node(ops, code, _env(tmp_path, STOCK_DATA_DIR="/d")).stdout.strip() == "/d"
+
+
+# --- #1503: the Docker cleanup's keys never stop a tool -------------------------------
+
+# (change, the key that is None, words of docker_error): a key left out, empty or bad.
+DOCKER_BAD = [
+    ({"compose_project": None}, "compose_project", "缺鍵 compose_project"),
+    ({"task_prefixes": None}, "task_prefixes", "缺鍵 task_prefixes"),
+    ({"compose_project": ""}, "compose_project", "compose_project 要是"),
+    ({"compose_project": "Stock Lab"}, "compose_project", "compose_project 要是"),
+    ({"task_prefixes": []}, "task_prefixes", "task_prefixes 要是"),
+    ({"task_prefixes": [""]}, "task_prefixes", "task_prefixes 要是"),
+    ({"task_prefixes": "t"}, "task_prefixes", "task_prefixes 要是"),
+    # A pattern, a digit (the Issue number follows), twice the same.
+    ({"task_prefixes": [".*"]}, "task_prefixes", "task_prefixes 要是"),
+    ({"task_prefixes": ["t|task-"]}, "task_prefixes", "task_prefixes 要是"),
+    ({"task_prefixes": ["t1"]}, "task_prefixes", "task_prefixes 要是"),
+    ({"task_prefixes": ["t", "t"]}, "task_prefixes", "task_prefixes 要是"),
+]
+
+
+def _docker_config(ops: Path, change: dict) -> None:
+    data = {**CONFIG, **change}
+    for key, value in change.items():
+        if value is None:
+            del data[key]
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("change", "key", "reason"), DOCKER_BAD)
+def test_loaders_read_a_file_with_bad_docker_keys(
+    tmp_path: Path, change: dict, key: str, reason: str
+) -> None:
+    """The file is read; the key is None (null, empty in bash) and docker_error has the
+    path and the reason, the same in all three loaders."""
+    ops = _ops(tmp_path)
+    _docker_config(ops, change)
+    values = _module(ops).load()
+    assert values[key] is None
+    assert str(ops / "workflow.json") in values["docker_error"]
+    assert reason in values["docker_error"]
+    assert values["github_repo"] == CONFIG["github_repo"]
+    if BASH is not None:
+        show = (
+            'wf_load || exit $?; printf \'%s\\n\' "$wf_gh_repo" "$wf_'
+            + key
+            + '" "$wf_docker_error"'
+        )
+        run = _bash(ops, show, _env(tmp_path))
+        assert run.returncode == 0, run.stderr
+        gh, value, error = run.stdout.splitlines()
+        assert gh == f"{CONFIG['github_owner']}/{CONFIG['github_repo']}"
+        assert value == "" and error == values["docker_error"]
+    if NODE is not None:
+        code = "process.stdout.write(JSON.stringify(wc.load()));"
+        run = _node(ops, code, _env(tmp_path))
+        assert run.returncode == 0, run.stderr
+        out = json.loads(run.stdout)
+        assert out[key] is None
+        # The value as each language prints JSON ("t", "t" or "t","t"); the rest the same.
+        assert (ops / "workflow.json").as_posix() in out["docker_error"].replace(
+            "\\", "/"
+        )
+        assert reason in out["docker_error"]
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not installed")
+def test_bash_loader_gives_the_docker_keys(tmp_path: Path) -> None:
+    ops = _ops(tmp_path)
+    _docker_config(ops, {"task_prefixes": ["t", "task-", "ci.run_"]})
+    show = 'wf_load || exit $?; printf \'%s\\n\' "$wf_compose_project" "$wf_task_prefixes" "[$wf_docker_error]"'
+    run = _bash(ops, show, _env(tmp_path))
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines() == [
+        CONFIG["compose_project"],
+        "t task- ci.run_",
+        "[]",
+    ]
 
 
 # --- AC-3: the hooks do not block; the tools stop ---------------------------------------

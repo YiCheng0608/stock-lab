@@ -146,3 +146,55 @@ export function aiNotApplicableText(pick: AiListPick): string | null {
 export function aiCanTrack(pick: AiListPick): boolean {
   return !!pick.levels && typeof pick.pick_id === 'number'
 }
+
+// ---- 每筆風險額度 (Issue 1508, UI_COPY_SPEC §10 AI 名單): the setting row at the end of the block and each pick's lots.
+// The backend (app.ai_list) writes the lines; the page writes them as they are. A conversion of the AI's levels, not an order.
+export const RISK_INPUT_LABEL = '每筆風險額度（元）'
+export const RISK_SAVE = '儲存'
+export const RISK_CLEAR = '清除'
+export const MAX_PER_TRADE_RISK = 100_000_000
+export const RISK_INVALID = '請輸入 1～100,000,000 的整數（元）'
+export const RISK_SAVE_FAILED = '儲存失敗，請稍後再試'
+export const RISK_CLEAR_FAILED = '清除失敗，請稍後再試'
+
+// A positive whole number of yuan up to MAX_PER_TRADE_RISK (thousands commas allowed), else null.
+export function perTradeRiskFromText(value: string): number | null {
+  const digits = value.trim().replace(/[,，]/g, '')
+  if (!/^\d+$/.test(digits)) return null
+  const amount = Number(digits)
+  return Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_PER_TRADE_RISK ? amount : null
+}
+
+// The sizing line split for the page: the numbers mono and tabular (DESIGN_SYSTEM §5), the words as they are.
+export function sizingParts(value: string): { text: string; number: boolean }[] {
+  return value.split(/(\d[\d,]*)/).filter((part) => part !== '').map((part) => ({ text: part, number: /^\d/.test(part) }))
+}
+
+export type RiskSettingClient = { save: (amount: number) => Promise<unknown>; clear: () => Promise<unknown>; refresh: () => Promise<unknown> }
+export type RiskFormState = { draft: string; error: string }
+
+function rejected(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && (failure as { status?: unknown }).status === 422
+}
+
+// 儲存／清除: a draft that is not a positive whole number is not sent (it stays, with the error); once the API takes it the
+// two lists are read again and the draft is cleared. A 422 reads as the input error, any other failure as its own.
+export async function submitRiskSetting(action: 'save' | 'clear', draft: string, client: RiskSettingClient): Promise<RiskFormState> {
+  if (action === 'save') {
+    const amount = perTradeRiskFromText(draft)
+    if (amount === null) return { draft, error: RISK_INVALID }
+    try {
+      await client.save(amount)
+    } catch (failure) {
+      return { draft, error: rejected(failure) ? RISK_INVALID : RISK_SAVE_FAILED }
+    }
+  } else {
+    try {
+      await client.clear()
+    } catch {
+      return { draft, error: RISK_CLEAR_FAILED }
+    }
+  }
+  await client.refresh()
+  return { draft: '', error: '' }
+}

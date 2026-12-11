@@ -10,9 +10,10 @@ import { NOTE_DISCLAIMER, NOTE_MISSING_TEXT, NOTE_PENDING_TEXT, NOT_COMPUTED_TEX
 import { completeItem, listResponse, longList, notComputedResponse, partialItem, zeroResponse } from '../candidates/candidates.fixtures'
 import type { ActionSummary, AiListPick } from '../types'
 import * as TodayModule from './TodayViews'
-import { aiListDone, aiPick, aiShortDone, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
+import { AI_OVERLAP_TEXT, AI_SIZING_BASIS, AI_SIZING_UNSET, aiListDone, aiNoOverlap, aiOverlap, aiPick, aiShortDone, aiSized, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
 import * as AiListModule from './AiListSection'
-import { AI_LIST_ERROR, AI_LIST_LOADING, AI_LIST_MARK, AI_SHORT_NOTE, aiChartLevels, aiListKind, aiListMissing, aiListSearch } from './aiList'
+import { AI_LIST_ERROR, AI_LIST_LOADING, AI_LIST_MARK, AI_SHORT_NOTE, RISK_CLEAR, RISK_CLEAR_FAILED, RISK_INPUT_LABEL, RISK_INVALID, RISK_SAVE, RISK_SAVE_FAILED, aiChartLevels, aiListKind, aiListMissing, aiListSearch, perTradeRiskFromText, submitRiskSetting } from './aiList'
+import type { RiskSettingClient } from './aiList'
 import { levelsNote } from '../stock/stockBars'
 import { StrategyBoardPanel } from '../stock/StrategyBoardPanel'
 import { board, conditionalBreakout, observationPullback } from '../stock/strategyBoard.fixtures'
@@ -329,6 +330,85 @@ const Section = component(AiListModule as Record<string, unknown>, 'AiListSectio
 const holdSection = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StaticRouter location="/?list=hold"><Section /></StaticRouter></QueryClientProvider>)
 check(holdSection.includes('<h2 id="ai-list-title">AI 持有名單</h2>') && /id="ai-list-tab-hold"[^>]*aria-selected="true"/.test(holdSection), `AI 名單 (Issue 1232): ?list=hold opens the hold list, got ${holdSection.slice(0, 300)}`)
 check(/\.ai-list-note\s*\{[^}]*color:\s*var\(--color-text-muted\)/.test(aiCss), 'AI 名單 (Issue 1232): the new lines use tokens, no colour code')
+// ---- 同族群 (Issue 1504): the program's line after the AI's sectors and before the picks, the whole line as the API writes it;
+// none without an overlap; each tab reads its own list (the hold list has one, the short list none) ----
+const overlapHold = render('AiListView overlap hold', () => <AiListView kind="hold" data={aiListDone({ group_overlap: aiOverlap() })} />)
+const overlapLine = slice(overlapHold, '<p class="ai-list-overlap-text"', '</p>')
+check(text(overlapLine) === AI_OVERLAP_TEXT && /<details class="ai-list-overlap" data-part="group-overlap"><summary>同族群 2 組，曝險重疊<\/summary><p class="ai-list-overlap-text">/.test(overlapHold) && count(overlapHold, '<details class="ai-list-overlap"') === 1, `同族群 (Issue 1504): the whole line folded under its one-line summary (first screen), got ${text(slice(overlapHold, 'ai-list-overlap', '</details>'))}`)
+check(text(overlapLine).includes('紡織纖維（產業）、航運（題材）#1、#2；AI 伺服器（題材）#1、#3'), `同族群 (Issue 1504): the groups, industry or theme and ranks, got ${text(overlapLine)}`)
+check(overlapHold.indexOf('data-part="sectors"') < overlapHold.indexOf('data-part="group-overlap"') && overlapHold.indexOf('data-part="group-overlap"') < overlapHold.indexOf('<ol class="ai-list-picks"'), '同族群 (Issue 1504): after the sectors line, before the picks')
+check(!ORDER.test(text(slice(overlapHold, 'ai-list-overlap', '</details>'))) && !/推論/.test(text(slice(overlapHold, 'ai-list-overlap', '</details>'))), `同族群 (Issue 1504): no order wording and no inference mark (a fact of the program), got ${text(overlapLine)}`)
+check(!ai.includes('ai-list-overlap') && !aiShort.includes('ai-list-overlap'), '同族群 (Issue 1504): no line without an overlap')
+const overlapShort = render('AiListView overlap short', () => <AiListView kind="short" data={aiShortDone({ group_overlap: aiNoOverlap() })} />)
+const overlapShortOwn = render('AiListView overlap short own', () => <AiListView kind="short" data={aiShortDone({ group_overlap: { ...aiOverlap(), items: [aiOverlap().items[1]], text: '同族群：AI 伺服器（題材）#1、#2。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會', summary: '同族群 1 組，曝險重疊' } })} />)
+check(!overlapShort.includes('ai-list-overlap') && text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>')).startsWith('同族群：AI 伺服器（題材）#1、#2。') && !overlapShortOwn.includes('紡織纖維'), `同族群 (Issue 1504): each tab its own list's line, got ${text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>'))}`)
+check(/\.ai-list-overlap\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && /\.ai-list-overlap-text\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && !/\.ai-list-overlap[^}]*#[0-9a-f]{3}/i.test(aiCss), '同族群 (Issue 1504): the summary and the folded line are --text-md (the global p is 16px, PR 1507 review), tokens only')
+// ---- 每筆風險額度 (Issue 1508): the setting row at the end of the block (folded, its summary the API's line) and each pick's lots
+// beside 加入追蹤／已在追蹤, the whole line as the API writes it; none unset, none without levels; each tab reads its own list ----
+const SIZING_LINE = /^(依每筆風險額度換算|每筆風險額度不足)/
+const sizingLines = (markup: string) => [...markup.matchAll(/<span class="ai-list-sizing" data-part="sizing">(.*?)<\/span><\/div>/g)].map((match) => text(match[1]))
+const unsetHold = render('AiListView sizing unset', () => <AiListView kind="hold" data={aiListDone()} />)
+check(text(slice(unsetHold, '<details class="ai-list-risk"', '</summary>')) === AI_SIZING_UNSET && count(unsetHold, 'data-part="risk-setting"') === 1, `每筆風險額度 (Issue 1508): unset is the whole summary line, got ${text(slice(unsetHold, '<details class="ai-list-risk"', '</summary>'))}`)
+check(!unsetHold.includes('data-part="sizing"') && !/張（每張風險|不足 1 張/.test(text(unsetHold)), '每筆風險額度 (Issue 1508): unset has no lots at all')
+check(unsetHold.indexOf('data-part="risk-setting"') > unsetHold.indexOf('</ol>') && unsetHold.indexOf('data-part="risk-setting"') > unsetHold.indexOf('ai-list-gaps'), '每筆風險額度 (Issue 1508): the setting row is after the list, at the end of the block')
+check(!slice(unsetHold, 'class="ai-list-head"', 'role="tabpanel"').includes('risk'), '每筆風險額度 (Issue 1508): not in the block head (the first screen)')
+const sizedHold = render('AiListView sizing hold', () => <AiListView kind="hold" data={aiSized(aiListDone())} />)
+check(text(slice(sizedHold, '<details class="ai-list-risk"', '</summary>')) === '每筆風險額度 20,000 元，依 AI 價位換算張數', `每筆風險額度 (Issue 1508): the amount in the summary, got ${text(slice(sizedHold, '<details class="ai-list-risk"', '</summary>'))}`)
+check(JSON.stringify(sizingLines(sizedHold)) === JSON.stringify(['依每筆風險額度換算 1 張（每張風險 10,500 元）', '依每筆風險額度換算 4 張（每張風險 4,050 元）']), `每筆風險額度 (Issue 1508): each pick with levels has its whole line, got ${JSON.stringify(sizingLines(sizedHold))}`)
+const thirdRow = slice(sizedHold, 'data-ai-rank="3"', '</ol>')
+check(thirdRow.includes('價位未通過核對') && !thirdRow.includes('ai-list-sizing') && !SIZING_LINE.test(text(thirdRow)), '每筆風險額度 (Issue 1508): a pick without levels has no lots line')
+const firstTrack = slice(sizedHold, 'data-ai-rank="1"', 'data-ai-rank="2"')
+check(/<div class="ai-list-track"><div class="plan-add"><button[^>]*>加入追蹤<\/button><\/div><span class="ai-list-sizing" data-part="sizing">/.test(firstTrack), `每筆風險額度 (Issue 1508): the button and the line are two flex items (加入追蹤 a whole line), got ${slice(firstTrack, 'ai-list-track', '</div></div>')}`)
+check(firstTrack.includes('<span class="ai-list-sizing-number">10,500</span>') && firstTrack.includes('<span class="ai-list-sizing-number">1</span>'), '每筆風險額度 (Issue 1508): the numbers mono')
+const sizedTracked = render('AiListView sizing tracked', () => <AiListView kind="hold" data={aiSized(aiListDone({ picks: [aiPick(1, { open_plan_id: 9 })] }))} />)
+check(/<div class="ai-list-track"><div class="plan-add"><a[^>]*>已在追蹤<\/a><\/div><span class="ai-list-sizing"/.test(sizedTracked), `每筆風險額度 (Issue 1508): 已在追蹤 stays its own item beside the line, got ${slice(sizedTracked, 'ai-list-track', '</ol>')}`)
+check(count(sizedHold, AI_LIST_MARK) === 2 && count(sizedHold, 'badge-accent') === 1, '每筆風險額度 (Issue 1508): no second 「AI 推論，未經驗證」 mark (UI_COPY_SPEC §1)')
+const below = render('AiListView sizing below', () => <AiListView kind="hold" data={aiSized(aiListDone(), 5000)} />)
+check(sizingLines(below)[0] === '每筆風險額度不足 1 張（每張風險 10,500 元）' && !text(below).includes('0 張'), `每筆風險額度 (Issue 1508): below one lot says so, never 0 張, got ${sizingLines(below)[0]}`)
+const sizedShort = render('AiListView sizing short', () => <AiListView kind="short" data={aiSized(aiShortDone())} />)
+check(JSON.stringify(sizingLines(sizedShort)) === JSON.stringify(['依每筆風險額度換算 1 張（每張風險 10,500 元）']) && !slice(sizedShort, 'data-ai-rank="2"', '</ol>').includes('ai-list-sizing') && slice(sizedShort, 'data-ai-rank="2"', '</ol>').includes('3017'), `每筆風險額度 (Issue 1508): the short tab reads its own list, got ${JSON.stringify(sizingLines(sizedShort))}`)
+const openRow = slice(sizedHold, '<details class="ai-list-risk"', '</details>')
+check(openRow.includes(`<span>${RISK_INPUT_LABEL}</span><input class="input" type="text" inputMode="numeric"`) || /<span>每筆風險額度（元）<\/span><input[^>]*inputmode="numeric"/i.test(openRow), `每筆風險額度 (Issue 1508): the amount field (numeric), got ${openRow}`)
+check(count(openRow, 'class="secondary-button"') === 2 && openRow.includes(`>${RISK_SAVE}</button>`) && openRow.includes(`>${RISK_CLEAR}</button>`) && !openRow.includes('btn-primary'), '每筆風險額度 (Issue 1508): 儲存 and 清除, neither primary')
+check(text(slice(openRow, 'ai-list-risk-basis', '</p>')).endsWith(AI_SIZING_BASIS) && !openRow.includes('badge'), '每筆風險額度 (Issue 1508): how the lots are made, no other badge')
+const sizingWords = [AI_SIZING_UNSET, AI_SIZING_BASIS, ...sizingLines(sizedHold), ...sizingLines(below), text(slice(sizedHold, '<details class="ai-list-risk"', '</summary>')), RISK_INPUT_LABEL, RISK_SAVE, RISK_CLEAR, RISK_INVALID, RISK_SAVE_FAILED, RISK_CLEAR_FAILED]
+check(sizingWords.every((word) => !ORDER.test(word) && !/建議|下單|掛單|買進|賣出/.test(word)), `每筆風險額度 (Issue 1508): no order wording, no 建議, got ${sizingWords.filter((word) => ORDER.test(word) || /建議|下單|掛單|買進|賣出/.test(word)).join(' / ')}`)
+check(/\.ai-list-sizing\s*\{[^}]*font-size:\s*var\(--text-sm\)[^}]*color:\s*var\(--color-text-muted\)/.test(aiCss) && /\.ai-list-sizing-number\s*\{[^}]*var\(--font-mono\)[^}]*tabular-nums/.test(aiCss) && !/\.ai-list-(risk|sizing|track)[^}]*#[0-9a-f]{3}/i.test(aiCss), '每筆風險額度 (Issue 1508): muted --text-sm, mono numbers, tokens only')
+check(/\.ai-list-risk-error\s*\{[^}]*color:\s*var\(--color-warning\)/.test(aiCss) && fs.readFileSync(path.join(__dirname, 'AiListSection.tsx'), 'utf8').includes('<p className="ai-list-risk-error" role="status">'), '每筆風險額度 (PR 1510 review): the error is warning, its own class only (.small-note loads later and is muted)')
+check(perTradeRiskFromText('20000') === 20000 && perTradeRiskFromText(' 20,000 ') === 20000 && perTradeRiskFromText('100000000') === 100000000, '每筆風險額度 (Issue 1508): a positive whole number is taken')
+check(['', '0', '-1', '1.5', '20000.0', 'abc', '1e4', 'NaN', 'Infinity', '100000001', '２００００'].every((value) => perTradeRiskFromText(value) === null), '每筆風險額度 (Issue 1508): anything else is not')
+// The form's 儲存／清除 (no DOM here: the flow the row runs, with a client that records the calls).
+void (async () => {
+  const errors: string[] = []
+  const expect = (condition: boolean, message: string) => { if (!condition) errors.push(message) }
+  const recorder = (fail?: unknown) => {
+    const calls: string[] = []
+    const client: RiskSettingClient = {
+      save: async (amount) => { calls.push(`POST ${amount}`); if (fail) throw fail },
+      clear: async () => { calls.push('DELETE'); if (fail) throw fail },
+      refresh: async () => { calls.push('refresh') },
+    }
+    return { calls, client }
+  }
+  const saved = recorder()
+  const savedState = await submitRiskSetting('save', '20000', saved.client)
+  expect(saved.calls.join(',') === 'POST 20000,refresh' && savedState.draft === '' && savedState.error === '', `儲存 sends POST then reads the lists again, got ${saved.calls.join(',')}`)
+  const cleared = recorder()
+  const clearedState = await submitRiskSetting('clear', '', cleared.client)
+  expect(cleared.calls.join(',') === 'DELETE,refresh' && clearedState.error === '', `清除 sends DELETE then reads the lists again, got ${cleared.calls.join(',')}`)
+  for (const draft of ['0', '-5', '1.5', 'abc', '']) {
+    const invalid = recorder()
+    const state = await submitRiskSetting('save', draft, invalid.client)
+    expect(invalid.calls.length === 0 && state.draft === draft && state.error === RISK_INVALID, `a draft ${JSON.stringify(draft)} is not sent, stays, with the error; got ${invalid.calls.join(',')} ${JSON.stringify(state)}`)
+  }
+  const refused = recorder(Object.assign(new Error('API 422'), { status: 422 }))
+  const refusedState = await submitRiskSetting('save', '99999', refused.client)
+  expect(refused.calls.join(',') === 'POST 99999' && refusedState.draft === '99999' && refusedState.error === RISK_INVALID, `a 422 keeps the draft with the error, no refresh; got ${refused.calls.join(',')} ${JSON.stringify(refusedState)}`)
+  const down = recorder(new Error('API 500'))
+  const downState = await submitRiskSetting('save', '30000', down.client)
+  expect(downState.draft === '30000' && downState.error === RISK_SAVE_FAILED && !down.calls.includes('refresh'), `another failure keeps the draft, got ${JSON.stringify(downState)}`)
+  if (errors.length) throw new Error(`每筆風險額度 (Issue 1508) form:\n- ${errors.join('\n- ')}`)
+})()
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
 
 if (failures.length) throw new Error(`${failures.length} of ${checks} today checks failed:\n- ${failures.join('\n- ')}`)

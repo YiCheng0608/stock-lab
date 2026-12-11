@@ -1486,6 +1486,21 @@ def _candidate_note_rows() -> list[dict[str, Any]]:
 # ---- portfolio ----
 
 
+# 每筆風險額度 (#1508): 20,000 is 4 lots of the hold list's 9103 (98.11 − 93.20: 4,910 a
+# lot) and below one lot of 9101 in both lists (379.36 − 356.82: 22,540 a lot).
+PER_TRADE_RISK = 20000
+
+
+def _user_setting_rows() -> list[dict[str, Any]]:
+    return [
+        {
+            "key": "per_trade_risk",
+            "value_json": PER_TRADE_RISK,
+            "updated_at": _at(date(2026, 10, 1), 2),
+        }
+    ]
+
+
 def _portfolio_rows() -> list[dict[str, Any]]:
     return [
         {
@@ -2634,6 +2649,20 @@ def _ai_display(symbol: str, entry_type: str, until: date) -> dict[str, Any]:
     }
 
 
+def _ai_groups(symbol: str) -> list[dict[str, Any]]:
+    """The symbol's groups as worker.premarket_input.groups_of writes them (by group id)."""
+
+    return [
+        {
+            "group_id": group["id"],
+            "name": group["display_name_zh"] or group["name"],
+            "type": group["group_type"],
+        }
+        for group in sorted(GROUPS, key=lambda group: group["id"])
+        if symbol in GROUP_PLAN[group["id"]][1]
+    ]
+
+
 def _ai_list_input() -> dict[str, Any]:
     payload = _premarket_input()
     payload["session_date"] = AI_LIST_SESSION.isoformat()
@@ -2649,6 +2678,9 @@ def _ai_list_input() -> dict[str, Any]:
             "corporate_action_in_window": False,
             "corporate_action_on_session": item["symbol"] == AI_LIST_CORPORATE,
         }
+        # #1504: the hold list's 同族群: 9101 (#1) and 9201 (#3) are both 半導體 and
+        # 示範先進封裝 (one item), 9101 and 9103 (#2) both 示範 AI 伺服器.
+        item["groups"] = _ai_groups(item["symbol"])
     return payload
 
 
@@ -2857,8 +2889,38 @@ AI_SHORT_PICKS = (
 
 def _ai_short_reading_rows() -> list[dict[str, Any]]:
     done = _ai_list_reading_rows()[0]
+    # #1504: the short list's snapshot has each of its picks (9102 too) with no
+    # groups (empty lists), so its tab has no 同族群 line and T30 checks it is absent.
+    candidates = [{**item, "groups": []} for item in done["input_json"]["candidates"]]
+    first = candidates[0]
+    candidates.append(
+        {
+            **first,
+            "symbol": "9102",
+            "exchange": SYMBOL_EXCHANGE["9102"],
+            "name": next(row[3] for row in _INSTRUMENTS if row[2] == "9102"),
+            "pool_sources": [{"source": "watchlist"}],
+            "on_today_list": False,
+            "news": [],
+            "level_facts": {
+                **first["level_facts"],
+                "close": _ai_close("9102"),
+                "high_20": {
+                    "price": _ai_close("9102"),
+                    "date": AI_LIST_DATE.isoformat(),
+                },
+                "corporate_action_on_session": False,
+            },
+        }
+    )
+    candidates[-1].pop("strategy_levels", None)
+    candidates[-1]["price"] = {
+        "date": T.isoformat(),
+        "close": SERIES["9102"][-1]["close"],
+    }
     payload = {
         **done["input_json"],
+        "candidates": candidates,
         "horizon": {"sessions": 5, "end": AI_SHORT_HORIZON_END.isoformat()},
     }
     output = {
@@ -2930,6 +2992,7 @@ TABLES: dict[str, list[dict[str, Any]]] = {
     "tracking_plans": _tracking_plan_rows(),
     "tracking_plan_sessions": _tracking_plan_session_rows(),
     "portfolio_positions": _portfolio_rows(),
+    "user_settings": _user_setting_rows(),
     "premarket_ai_readings": _premarket_reading_rows(),
     "premarket_ai_stocks": _premarket_stock_rows(),
     "ai_list_readings": _ai_list_reading_rows() + _ai_short_reading_rows(),
@@ -3159,6 +3222,16 @@ EXPECTED: dict[str, list[tuple[str, str, Any]]] = {
             "picks[].also_in.text",
             ["也在短線 #1", None, None, None],
         ),
+        # 同族群 (#1504): two items of the hold list, none on the short list.
+        ("ai-list?kind=hold", "group_overlap.items[].ranks", [[1, 2], [1, 3]]),
+        (
+            "ai-list?kind=hold",
+            "group_overlap.items[].names",
+            [["示範 AI 伺服器"], ["半導體", "示範先進封裝"]],
+        ),
+        ("ai-list?kind=hold", "group_overlap.no_data_ranks", []),
+        ("ai-list?kind=short", "group_overlap.items", []),
+        ("ai-list?kind=short", "group_overlap.text", None),
         ("ai-list?kind=short", "kind", "short"),
         ("ai-list?kind=short", "status", "done"),
         ("ai-list?kind=short", "session_date", AI_LIST_SESSION.isoformat()),

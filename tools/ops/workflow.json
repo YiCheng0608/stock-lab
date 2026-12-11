@@ -7,11 +7,14 @@
   "coordinator_mark": "<!-- stock-lab:coordinator -->",
   "data_dir_name": "stock-lab-data",
   "release_dir_name": "stock-lab-release",
+  "compose_project": "stock-lab",
+  "task_prefixes": ["t", "task-"],
   "slots": 3,
   "daily_window": ["21:30", "23:30"],
   "wake_listener_port": 47338,
   "wake_service": "stock-lab-wake",
   "governance_body_limit": 14336,
   "event_sources": ["stock_lab_events"],
-  "outbound_checks": ["quote_guard"]
+  "outbound_checks": ["quote_guard"],
+  "guard_rules": "stock_lab_guard"
 }

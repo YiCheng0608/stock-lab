@@ -34,13 +34,19 @@ the running version's.  A pick that is in the other list as that list is shown
 too has ``also_in`` (「也在持有 #2」, with the other list's date when it is not this
 list's: 「也在持有 #2（11/26）」); the other list that cannot be read only leaves the
 badges out (logged), this list is shown all the same. A short list has its horizon
-(``checks_json.horizon_end``, 「短線到期 12/10」).
+(``checks_json.horizon_end``, 「短線到期 12/10」).  Each list has its 同族群 line
+(``group_overlap``, #1504): its picks in the same official industry or theme of
+its input snapshot, counted within the list, not across the two.  With the
+user's 每筆風險額度 (``per_trade_risk``, #1508; the page passes it, 08:45 does
+not), each list has its ``sizing`` line and each pick with levels its lots:
+the amount ÷ ((entry high − stop) × 1,000 shares), rounded down.
 """
 
 from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import case, desc, func, select
@@ -308,6 +314,178 @@ def method_text(setup: str, basis: list[str], confidence: str) -> str:
     )
 
 
+# 同族群 (#1504): two picks or more of the same list in the same official
+# industry or theme of the input snapshot (``input_json.candidates[].groups``,
+# ``worker.premarket_input.groups_of``, as of the list date T).
+GROUP_TYPE_TEXT = {"official_industry": "產業", "theme": "題材"}
+GROUP_TYPE_ORDER = {"official_industry": 0, "theme": 1}
+GROUP_SOURCE = "官方產業分類（證交所、櫃買中心公司基本資料）、題材表"
+OVERLAP_LIMIT = 2
+OVERLAP_HEAD = "同族群："
+OVERLAP_NOTE = "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
+GROUPS_NO_DATA = "族群無資料"
+
+
+def _ranks_text(ranks: list[int]) -> str:
+    return "、".join(f"#{rank}" for rank in ranks)
+
+
+def _group_label(group: dict[str, Any]) -> str:
+    """「半導體業（產業）」."""
+
+    kind = GROUP_TYPE_TEXT.get(str(group.get("type")))
+    return f"{group.get('name')}（{kind}）" if kind else str(group.get("name"))
+
+
+def group_overlap(
+    picks: list[AiListPick], payload: dict[str, Any], list_date: date | None
+) -> dict[str, Any]:
+    """The groups of the input snapshot with OVERLAP_LIMIT picks or more of this list
+    (#1504, docs/spec/ai_list.md 顯示): each group counted on its own (a pick of two
+    groups is in both), groups with the same picks as one item (their names joined,
+    the picks not counted twice); most picks first, then by ranks (the best first).  Every pick
+    counts, levels shown or not.  A pick whose input item has no ``groups`` key is
+    族群無資料, not a pick of no group (an empty list is)."""
+
+    groups: dict[Any, dict[str, Any]] = {}
+    members: dict[Any, list[AiListPick]] = {}
+    no_data: list[AiListPick] = []
+    for pick in sorted(picks, key=lambda row: row.rank):
+        item = _input_item(payload, pick.symbol)
+        if not isinstance(item.get("groups"), list):
+            no_data.append(pick)
+            continue
+        for group in item["groups"]:
+            if not isinstance(group, dict) or group.get("group_id") is None:
+                continue
+            key = group["group_id"]
+            groups.setdefault(key, group)
+            if pick not in members.setdefault(key, []):
+                members[key].append(pick)
+    merged: dict[tuple[int, ...], list[dict[str, Any]]] = {}
+    for key, rows in members.items():
+        if len(rows) >= OVERLAP_LIMIT:
+            merged.setdefault(tuple(row.rank for row in rows), []).append(groups[key])
+    items = []
+    for ranks, same in merged.items():
+        same.sort(
+            key=lambda g: (GROUP_TYPE_ORDER.get(g.get("type"), 9), str(g["group_id"]))
+        )
+        rows = [pick for pick in picks if pick.rank in ranks]
+        rows.sort(key=lambda row: row.rank)
+        items.append(
+            {
+                "group_ids": [g["group_id"] for g in same],
+                "names": [g.get("name") for g in same],
+                "types": [g.get("type") for g in same],
+                "ranks": list(ranks),
+                "symbols": [row.symbol for row in rows],
+                "count": len(ranks),
+                "text": f"{'、'.join(_group_label(g) for g in same)}"
+                f"{_ranks_text(list(ranks))}",
+            }
+        )
+    items.sort(key=lambda entry: (-entry["count"], entry["ranks"]))
+    parts = []
+    if items:
+        parts.append(
+            f"{OVERLAP_HEAD}{'；'.join(entry['text'] for entry in items)}。{OVERLAP_NOTE}"
+        )
+    if no_data:
+        parts.append(f"{GROUPS_NO_DATA}：{_ranks_text([row.rank for row in no_data])}")
+    summary = None
+    if items:
+        summary = f"同族群 {len(items)} 組，曝險重疊"
+    elif no_data:
+        summary = f"{GROUPS_NO_DATA} {len(no_data)} 檔"
+    return {
+        "list_date": list_date.isoformat() if list_date else None,
+        "source": GROUP_SOURCE if list_date else None,
+        "items": items,
+        "no_data_ranks": [row.rank for row in no_data],
+        "no_data_symbols": [row.symbol for row in no_data],
+        "text": "。".join(parts) if parts else None,
+        # The fold's one line (the first screen, DESIGN_SYSTEM §4): 「同族群 2 組，曝險重疊」.
+        "summary": summary,
+    }
+
+
+# 每筆風險額度 (#1508, docs/spec/ai_list.md 顯示): the lots a pick's levels make of
+# the user's amount.  The entry is the zone's high (the most a share risks inside the
+# zone), not reference_entry; whole lots of 1,000 shares, rounded down; no fee, tax,
+# slippage or gap.  A conversion of the AI's levels, not an order.
+LOT_SHARES = 1000
+SIZING_LOTS = "lots"
+SIZING_BELOW_ONE_LOT = "below_one_lot"
+SIZING_UNSET_TEXT = "每筆風險額度：未設定（設定後依 AI 價位換算張數）"
+SIZING_BASIS_TEXT = (
+    "張數＝每筆風險額度 ÷（進場上緣 − 停損）÷ 1,000 股，無條件捨去到整張；"
+    "以進場上緣計，進場區內成交、跌到停損時的虧損不超過額度。"
+    "不含手續費、證交稅、滑價與跳空。"
+    "張數只是 AI 價位的換算，不是交易指示"
+)
+
+
+def _yuan(value: int) -> str:
+    return f"{value:,}"
+
+
+def sizing_head(per_trade_risk: int | None) -> dict[str, Any]:
+    """The list's 每筆風險額度 line: the amount, or 未設定."""
+
+    return {
+        "per_trade_risk": per_trade_risk,
+        "text": f"每筆風險額度 {_yuan(per_trade_risk)} 元，依 AI 價位換算張數"
+        if per_trade_risk is not None
+        else SIZING_UNSET_TEXT,
+        "basis_text": SIZING_BASIS_TEXT,
+    }
+
+
+def _decimal(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() else None
+
+
+def pick_sizing(
+    levels: dict[str, Any] | None, per_trade_risk: int | None, symbol: str = ""
+) -> dict[str, Any] | None:
+    """The lots PER_TRADE_RISK makes of LEVELS (shown levels only): None without
+    an amount or levels, or when a lot risks nothing (the checks rule it out:
+    logged)."""
+
+    if per_trade_risk is None or not levels:
+        return None
+    entry = levels.get("entry") if isinstance(levels.get("entry"), dict) else {}
+    high = _decimal(entry.get("high"))
+    stop = _decimal(levels.get("stop"))
+    if high is None or stop is None:
+        LOGGER.warning("ai_list sizing without entry high or stop symbol=%s", symbol)
+        return None
+    # Decimal, not float: 10.15 − 9.85 is 0.3 a share, 300 a lot, not 299.99….
+    risk = int(((high - stop) * LOT_SHARES).to_integral_value(rounding=ROUND_CEILING))
+    if risk <= 0:
+        LOGGER.warning("ai_list sizing risk per lot <= 0 symbol=%s", symbol)
+        return None
+    lots = per_trade_risk // risk
+    risk_text = f"每張風險 {_yuan(risk)} 元"
+    return {
+        "status": SIZING_LOTS if lots > 0 else SIZING_BELOW_ONE_LOT,
+        "entry_price": float(high),
+        "stop": float(stop),
+        "risk_per_lot": risk,
+        "lots": lots,
+        "text": f"依每筆風險額度換算 {_yuan(lots)} 張（{risk_text}）"
+        if lots > 0
+        else f"每筆風險額度不足 1 張（{risk_text}）",
+    }
+
+
 def _input_item(payload: dict[str, Any], symbol: str) -> dict[str, Any]:
     return next(
         (s for s in payload.get("candidates") or [] if s.get("symbol") == symbol), {}
@@ -522,6 +700,7 @@ def _pick(
     checks: dict[int, AiListOpenCheck],
     plans: dict[int, int],
     other: tuple[str, date | None, dict[int, int]],
+    per_trade_risk: int | None = None,
 ) -> dict[str, Any]:
     item = _input_item(payload, pick.symbol)
     other_kind, other_day, other_ranks = other
@@ -537,6 +716,7 @@ def _pick(
     )
     levels_status = "pass" if display else "fail"
     entry = (pick.levels_json or {}).get("entry") or {}
+    shown = display if display and not expired else None
     return {
         "pick_id": pick.id,
         "rank": pick.rank,
@@ -558,7 +738,7 @@ def _pick(
         ),
         "levels_status": levels_status,
         # Only levels that passed every check, and not past their validity.
-        "levels": display if display and not expired else None,
+        "levels": shown,
         "levels_text": None if display else LEVELS_FAILED_TEXT,
         "risk_reward": pick.risk_reward if display else None,
         "valid_sessions": pick.valid_sessions,
@@ -580,6 +760,10 @@ def _pick(
         # Today's 今日不適用 check (the evening's official bar; null before it).
         "open_check": _open_check(checks.get(pick.id)) if display else None,
         "open_plan_id": plans.get(pick.id),
+        # The lots of the user's 每筆風險額度 (#1508); null without it or levels.
+        "sizing": pick_sizing(shown, per_trade_risk, pick.symbol),
+        # The input snapshot's groups (#1504); null when the item has no groups key.
+        "groups": item.get("groups") if isinstance(item.get("groups"), list) else None,
         # In the other list as it is shown too (#1223 Q11 A): 「也在持有 #2」.
         "also_in": {
             "kind": other_kind,
@@ -602,7 +786,11 @@ def _head(kind: str) -> dict[str, Any]:
 
 
 def _empty(
-    kind: str, version: str, today: date, failure: dict[str, Any] | None
+    kind: str,
+    version: str,
+    today: date,
+    failure: dict[str, Any] | None,
+    per_trade_risk: int | None = None,
 ) -> dict[str, Any]:
     return {
         "status": MISSING,
@@ -620,6 +808,8 @@ def _empty(
         "horizon_text": None,
         "market": None,
         "sectors": [],
+        "group_overlap": group_overlap([], {}, None),
+        "sizing": sizing_head(per_trade_risk),
         "picks": [],
         "empty_reason": None,
         "empty_text": None,
@@ -633,10 +823,12 @@ def view(
     session_date: date | None = None,
     today: date | None = None,
     kind: str = HOLD,
+    per_trade_risk: int | None = None,
 ) -> dict[str, Any]:
     """KIND's AI list (``short`` or ``hold``) of SESSION_DATE (default the latest
     session with a row of KIND), or the latest done one of KIND before it with
-    ``failure`` (Q1-5 A); ``status=missing`` without any done list of KIND."""
+    ``failure`` (Q1-5 A); ``status=missing`` without any done list of KIND.
+    PER_TRADE_RISK (the page's 每筆風險額度, #1508) adds each pick's lots."""
 
     if kind not in KINDS:
         raise ValueError(f"unknown list kind: {kind}")
@@ -644,7 +836,7 @@ def view(
     today = today or taipei_today()
     reading, failure = _shown(db, kind, session_date, today)
     if reading is None:
-        return _empty(kind, version, today, failure)
+        return _empty(kind, version, today, failure, per_trade_risk)
     payload = reading.input_json or {}
     output = reading.output_json or {}
     news = _news_index(payload)
@@ -722,6 +914,9 @@ def view(
             }
             for sector in output.get("sectors") or []
         ],
+        # 同族群 (#1504): the picks of this list in the same group, as of its list date.
+        "group_overlap": group_overlap(picks, payload, reading.list_date),
+        "sizing": sizing_head(per_trade_risk),
         "picks": [
             _pick(
                 db,
@@ -734,6 +929,7 @@ def view(
                 checks,
                 plans,
                 other,
+                per_trade_risk,
             )
             for pick in picks
         ],

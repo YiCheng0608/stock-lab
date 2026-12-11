@@ -4,21 +4,35 @@
 // - Edit/Write/NotebookEdit: the target is in the Claude Code memory directory and this session's
 //   project checkout is on a task/* branch (#705; memoryDenial below).
 // - Bash/PowerShell: git clean -x/-X, bare git stash, git stash pop/clear, git push --force/-f/
-//   --force-with-lease/+refspec, recursive rm of the data directory, docker compose down -v/--volumes
-//   of a project not named as a test project with -p; docker compose build/create/run/scale/up/watch
-//   of a project that is neither a test project nor production named outright (#976).
+//   --force-with-lease/+refspec, recursive rm of the data directory (workflow.json data_dir_name
+//   or the variable that holds its path, read by workflow_config.cjs).
+// - Bash/PowerShell, by the project's rules (PROJECT RULES below): docker compose down -v/--volumes
+//   of a project not named as a test project with -p; docker volume rm/prune and system prune
+//   --volumes; docker compose build/create/run/scale/up/watch of a project that is neither a test
+//   project nor production named outright (#976).
 // - Bash/Monitor: an unquoted heredoc (<<EOF) whose body has a backtick the shell would run
 //   (#1388; heredocBacktickDenial below).
 // - Every file tool, Bash/PowerShell/Monitor, Artifact uploads and codebase-memory: a .env file (`.env`, or `.env.*` not
 //   ending in `.example`, in any directory). See ENV RULES below for what each check covers.
+// - Bash/PowerShell: text on its way to GitHub that an outbound check of workflow.json
+//   outbound_checks refuses (#1465; Outbound content below).
+// - Bash/PowerShell/Monitor and Edit/Write/NotebookEdit: the Claude Code memory directory from a
+//   task/* session (#705, #873; memoryDenial, memoryCommandDenial below).
+// This file is the core any project of this workflow uses: the values and rules of one project
+// come from tools/ops/workflow.json and the module its guard_rules names (#1499,
+// docs/ops/WORKFLOW_CONFIG.md「hook 的專案規則」), loaded only for a command that needs them.
 // Reads the hook JSON on stdin; exit 2 with the reason on stderr blocks the call, exit 0 allows
 // it. Any other exit would be a hook error Claude Code shows without blocking, so this script
-// exits 2 on its own errors and on malformed input as well. Rollback: revert
-// .claude/settings.json. Tests: tools/ops/agent_guard.test.cjs (node --test).
+// exits 2 on its own errors and on malformed input as well, and on settings or a project module
+// it cannot use. Rollback: revert .claude/settings.json. Tests: tools/ops/agent_guard.test.cjs
+// (node --test).
 'use strict';
 
 // Allowed commands: one regex per entry, tested against each whole command segment (trimmed,
-// quotes kept). An entry here overrides every Bash/PowerShell rule below; add one in a PR.
+// quotes kept). An entry here overrides every Bash/PowerShell rule below but those that read the
+// whole command, not one segment: the size caps (MAX_COMMAND, MAX_CHECKED), the heredoc rule
+// (heredocBacktickDenial; #1388, PR #1390 review suggestion 1) and the memory directory rule
+// (memoryCommandDenial). Add one in a PR.
 // Example: /^git push --force-with-lease origin task\/\S+$/
 const ALLOW = [];
 
@@ -29,7 +43,6 @@ const { spawnSync } = require('node:child_process');
 
 // git with its global options (-C <dir>, -c <k=v>, --no-pager, ...) before the subcommand.
 const GIT = String.raw`(?:^|[\s(&;|])git(?:\s+(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+|\s+--?[\w-]+(?:=\S+)?)*\s+`;
-const DATA_DIR = /stock-lab-data|STOCK_DATA_DIR/i;
 const REMOVE = /(?:^|[\s(&;|])(?:rm|Remove-Item|ri|rmdir)(?=\s)/i;
 const RECURSIVE = /\s(?:-[dfiIrRv]*[rR][dfiIrRv]*|--recursive|-rec\w*|-r)(?=[\s:]|$)/i;
 
@@ -58,27 +71,118 @@ const RULES = [
     reason: '主線規則禁止強推（--force-with-lease 與 +refspec 也擋）',
   },
   {
-    test: (segment) => REMOVE.test(segment.bare) && RECURSIVE.test(segment.bare) && DATA_DIR.test(segment.raw),
+    // The settings are read only for a recursive removal.
+    test: (segment) => REMOVE.test(segment.bare) && RECURSIVE.test(segment.bare) && dataDirPattern().test(segment.raw),
     reason: '不得刪資料目錄（AGENTS.md「工具」）',
   },
+  // The docker rules return the project's reason (PROJECT RULES), or false.
   {
-    test: (segment, shell) => composeDownDenial(segment.raw, shell),
-    reason:
-      'docker compose down -v／--volumes 會刪掉 project 的 named volume（正式 project 的 stock-data 就是正式 DB）；' +
-      '只放行以 -p 明寫的測試 project（t<n>、task-<n> 開頭，或含 smoke 一詞），例如 docker compose -p task-<issue> down --volumes',
+    test: (segment, shell) => composeDownDenial(segment.raw, shell) && projectRules().REASONS.composeDown,
   },
   {
-    test: (segment, shell) => volumeRemovalDenial(segment.raw, shell),
-    reason:
-      'docker volume rm／volume prune／system prune --volumes 會刪 named volume（正式 project 的 stock-data 就是正式 DB）；' +
-      'volume rm 只放行測試 project 的 volume（t<n>_、task-<n>_ 開頭，或 project 名含 smoke 一詞，例如 t342_stock-data），' +
-      'volume prune 要加 --filter label=com.docker.compose.project=<測試 project>，system prune --volumes 一律擋',
+    test: (segment, shell) => volumeRemovalDenial(segment.raw, shell) && projectRules().REASONS.volumeRemoval,
   },
   {
-    // Returns its own reason: the message names the project the hook read (#976).
+    // The message names the project the hook read (#976).
     test: (segment, shell, ctx) => composeProjectDenial(segment.raw, shell, ctx),
   },
 ];
+
+// --- Settings and the project's rules (#1499; docs/ops/WORKFLOW_CONFIG.md「hook 的專案規則」) --------
+// tools/ops/workflow.json, read through workflow_config.cjs once and only when a rule needs it:
+// the data directory's name for a recursive removal, guard_rules for a docker command the
+// docker rules read, outbound_checks for text on its way out. Settings that cannot be read
+// throw: the hook blocks the call (main: hook error, call blocked, with the reason).
+let settingsCache = null;
+function settings(why) {
+  if (settingsCache) return settingsCache;
+  try {
+    settingsCache = require(path.join(__dirname, 'workflow_config.cjs')).load();
+  } catch (error) {
+    throw new Error(`流程設定讀不到，${why}：${error.message}`);
+  }
+  return settingsCache;
+}
+
+// The data directory as a command may name it: data_dir_name, or the variable that holds its path
+// (workflow_config.cjs PATH_ENV, the one dataDir() reads), case ignored.
+let dataDirCache = null;
+function dataDirPattern() {
+  if (dataDirCache) return dataDirCache;
+  const { data_dir_name: name } = settings('無法知道資料目錄名，遞迴刪除一律擋下');
+  const variable = require(path.join(__dirname, 'workflow_config.cjs')).PATH_ENV.data_dir_name;
+  dataDirCache = new RegExp(`${escapeRegExp(name)}|${escapeRegExp(variable)}`, 'i');
+  return dataDirCache;
+}
+
+// PROJECT RULES. The docker rules (compose down -v, volume removal, the compose project rule) read
+// their command here and ask the project which compose projects are production and which are test
+// projects, and what to tell the agent: the module tools/ops/<guard_rules>.cjs gives
+// - productionProjects(env): the names of production (strings; never a test project);
+// - isTestProject(name): whether a name that is not production is a test project's (a boolean);
+// - REASONS.composeDown, REASONS.volumeRemoval (the reason, a string) and REASONS.composeCreate(verb)
+//   (what to write instead, a string after the project the hook read).
+// Loaded once, only for a command those rules read (git status, Read and the rest never load it).
+// A module that is missing, fails to load, lacks a part, throws or answers in another shape
+// throws here, and the hook blocks the call. guard_rules is a required key (a file without it
+// cannot be read: blocked); set to null the docker rules are off and stderr says so once, on a
+// command they would read.
+const NO_PROJECT_RULES = '沒有設定專案規則（tools/ops/workflow.json guard_rules 是 null），docker compose 與 volume 的規則不檢查';
+let project; // undefined: not loaded yet; null: guard_rules is null
+let projectNoted = false;
+
+function loadProjectRules() {
+  const name = settings('無法知道專案規則，docker 的 compose 與 volume 命令一律擋下').guard_rules;
+  if (!name) return null;
+  const fail = (why) => new Error(`專案規則 ${name} 不能用，docker 的 compose 與 volume 命令一律擋下：${why}`);
+  const file = path.join(__dirname, `${name}.cjs`);
+  if (!fs.existsSync(file)) throw fail(`${path.basename(__dirname)}/${name}.cjs 不存在`);
+  let rules;
+  try {
+    rules = require(file);
+  } catch (error) {
+    throw fail(`載入失敗（${error.message}）`);
+  }
+  const missing = [];
+  if (typeof rules?.productionProjects !== 'function') missing.push('productionProjects');
+  if (typeof rules?.isTestProject !== 'function') missing.push('isTestProject');
+  if (typeof rules?.REASONS?.composeDown !== 'string' || !rules.REASONS.composeDown) missing.push('REASONS.composeDown');
+  if (typeof rules?.REASONS?.volumeRemoval !== 'string' || !rules.REASONS.volumeRemoval) missing.push('REASONS.volumeRemoval');
+  if (typeof rules?.REASONS?.composeCreate !== 'function') missing.push('REASONS.composeCreate');
+  if (missing.length) throw fail(`缺少 ${missing.join('、')}`);
+  // Each call checked: a throw or an answer of another shape blocks.
+  const call = (part, ok, want, ...args) => {
+    let out;
+    try {
+      out = part === 'composeCreate' ? rules.REASONS.composeCreate(...args) : rules[part](...args);
+    } catch (error) {
+      throw new Error(`專案規則 ${name} 的 ${part} 執行失敗，docker 的 compose 與 volume 命令一律擋下：${error?.message ?? error}`);
+    }
+    if (!ok(out)) throw new Error(`專案規則 ${name} 的 ${part} 回傳格式不對（要是${want}），docker 的 compose 與 volume 命令一律擋下`);
+    return out;
+  };
+  const names = (v) => Array.isArray(v) && v.every((n) => typeof n === 'string');
+  return {
+    name,
+    REASONS: {
+      composeDown: rules.REASONS.composeDown,
+      volumeRemoval: rules.REASONS.volumeRemoval,
+      composeCreate: (verb) => call('composeCreate', (v) => typeof v === 'string' && v !== '', '非空字串', verb),
+    },
+    production: () => call('productionProjects', names, '字串陣列', process.env).filter(Boolean),
+    isTestProject: (n) => call('isTestProject', (v) => typeof v === 'boolean', 'true 或 false', n),
+  };
+}
+
+// The project's rules, or null (and stderr says so, once) with guard_rules null. Throws as above.
+function projectRules() {
+  if (project === undefined) project = loadProjectRules();
+  if (!project && !projectNoted) {
+    process.stderr.write(`agent_guard: ${NO_PROJECT_RULES}\n`);
+    projectNoted = true;
+  }
+  return project;
+}
 
 // Splits a command into segments at unquoted ; && || | & and newlines. `raw` keeps quoted text;
 // `bare` replaces it with an empty quote pair so a rule only sees words the shell runs. Heredoc
@@ -483,58 +587,58 @@ function composeWords({ sub, args }) {
 
 // compose down that removes the project's named volumes: -v (alone or among short flags) or
 // --volumes in any form, after `down` (#341). Allowed only when every -p/--project-name names a
-// test project, by the rule of tools/compose/test_project.sh: production is stock-lab and
-// STOCK_COMPOSE_PROJECT; a test project starts with t<n> or task-<n>, or has smoke as one of its
-// words. Without -p compose takes the project from COMPOSE_PROJECT_NAME, the env file or the
-// directory, which the hook cannot see, so that is blocked too.
-const TEST_PROJECT = /^(?:t\d+|task-\d+)(?:[-_][a-z0-9_-]*)?$|^(?=[a-z0-9][a-z0-9_-]*$)(?:.*[-_])?smoke(?:[-_].*)?$/;
+// test project (testProject). Without -p compose takes the project from COMPOSE_PROJECT_NAME, the
+// env file or the directory, which the hook cannot see, so that is blocked too. With no project
+// rules set it is not judged (projectRules).
 function downRemovesVolumes(command) {
   const rest = composeWords(command);
   const down = rest.findIndex((t) => /^down$/i.test(t));
   if (down < 0) return false;
   const volumes = rest.slice(down + 1).some((t) => /^--volumes(?:=|$)/i.test(t) || /^-(?!-)[A-Za-z]*v/.test(t));
-  if (!volumes) return false;
+  if (!volumes || !projectRules()) return false;
   const projects = [];
   command.all.forEach((t, j) => {
     if (t === '-p' || t === '--project-name') projects.push(command.all[j + 1] ?? '');
     else if (t.startsWith('--project-name=')) projects.push(t.slice('--project-name='.length));
     else if (/^-p./.test(t)) projects.push(t.slice(2));
   });
-  const production = process.env.STOCK_COMPOSE_PROJECT;
-  return !projects.length || projects.some((p) => p === 'stock-lab' || p === production || !TEST_PROJECT.test(p));
+  return !projects.length || projects.some((p) => !testProject(p));
 }
 
 const composeDownDenial = (raw, shell) => dockerCommands(raw, shell).some(downRemovesVolumes);
 
-// A test project's name, by the rule of downRemovesVolumes, that is not production.
+// A test project's name by the project's rules, never one of production. Only called once
+// projectRules() has answered rules.
 function testProject(name) {
-  const production = process.env.STOCK_COMPOSE_PROJECT;
-  return name !== 'stock-lab' && name !== production && TEST_PROJECT.test(name);
+  const rules = projectRules();
+  return !rules.production().includes(name) && rules.isTestProject(name);
 }
 
 // A compose volume is `<project>_<volume>`; the project may itself hold an underscore, so any
-// prefix before an underscore that names a test project will do (t342_stock-data,
-// deploy_smoke_stock-data). A volume of production (stock-lab_…, `${STOCK_COMPOSE_PROJECT}_…`)
-// never passes, nor does a name the hook cannot read (a variable).
+// prefix before an underscore that names a test project will do (t1_data, deploy_smoke_data). A
+// volume of production (`<production>_…`) never passes, nor does a name the hook cannot read
+// (a variable).
 function testVolume(name) {
-  const production = process.env.STOCK_COMPOSE_PROJECT;
-  if (name.startsWith('stock-lab_') || (production && name.startsWith(`${production}_`))) return false;
+  if (projectRules().production().some((p) => name.startsWith(`${p}_`))) return false;
   return [...name.matchAll(/_/g)].some((m) => m.index > 0 && testProject(name.slice(0, m.index)));
 }
 
 // docker volume rm／remove／prune and docker system prune --volumes delete named volumes
 // (#342 decision 7), like compose down -v: rm passes only when every volume it names is a test
 // project's; volume prune only with --filter label=com.docker.compose.project=<test project>;
-// system prune --volumes never (no filter of it is limited to one project's volumes).
+// system prune --volumes never (no filter of it is limited to one project's volumes). With no
+// project rules set none of them is judged (projectRules).
 function removesVolumes({ sub, args }) {
   const [group, verb] = sub.slice(-2).map((s) => s.toLowerCase());
-  if (group === 'system' && verb === 'prune') return args.some((t) => /^--volumes(?:=|$)/i.test(t));
+  if (group === 'system' && verb === 'prune') return args.some((t) => /^--volumes(?:=|$)/i.test(t)) && Boolean(projectRules());
   if (group !== 'volume') return false;
   if (verb === 'rm' || verb === 'remove') {
+    if (!projectRules()) return false;
     const names = args.filter((t) => !t.startsWith('-'));
     return !names.length || !names.every(testVolume);
   }
   if (verb === 'prune') {
+    if (!projectRules()) return false;
     const filters = [];
     args.forEach((t, j) => {
       if (t === '--filter') filters.push(args[j + 1] ?? '');
@@ -551,9 +655,9 @@ const volumeRemovalDenial = (raw, shell) => dockerCommands(raw, shell).some(remo
 // COMPOSE PROJECT RULE (#976; PR #895 t-evaltiming, PR #975 flaky-notify). The compose commands
 // that create a project's containers, images, networks or volumes (`docker compose --help`,
 // Compose v5) run only in a test project, by the rule of testProject, or in production named
-// outright (stock-lab, STOCK_COMPOSE_PROJECT: docs/RELEASE.md and docs/ops/SETUP.md have the
-// agent build and recreate it by hand). Anything else leaves resources that close_task.sh and
-// sweep.sh never remove and docker volume rm refuses. Not counted: pull (pulls the image names
+// outright (the project's productionProjects: a release has the agent build and recreate it by
+// hand). Anything else leaves resources the task's cleanup never removes and docker volume rm
+// refuses. With no project rules set this is not judged. Not counted: pull (pulls the image names
 // of the compose file, none of them made here), commit (an image named by the caller), start,
 // exec and the rest, which make nothing new. The project is compose's: the last -p/--project-name
 // before the subcommand (compose takes none after it), else COMPOSE_PROJECT_NAME (a prefix, an
@@ -629,6 +733,8 @@ function composeCreateDenial(command, shell, ctx) {
   const at = command.sub.indexOf('compose');
   const verb = at < 0 ? undefined : command.sub[at + 1];
   if (!verb || !COMPOSE_CREATES.test(verb)) return null;
+  const rules = projectRules();
+  if (!rules) return null;
   const before = command.all.slice(0, command.subAt[at + 1]);
   let written = null;
   before.forEach((t, j) => {
@@ -656,9 +762,7 @@ function composeCreateDenial(command, shell, ctx) {
       from = '環境變數 COMPOSE_PROJECT_NAME';
     }
   }
-  if (typeof name === 'string' && (testProject(name) || name === 'stock-lab' || (name !== '' && name === process.env.STOCK_COMPOSE_PROJECT))) {
-    return null;
-  }
+  if (typeof name === 'string' && (testProject(name) || rules.production().includes(name))) return null;
   const dir = ctx.cwd ? path.basename(ctx.cwd).toLowerCase() : null;
   const read =
     name === undefined
@@ -666,12 +770,7 @@ function composeCreateDenial(command, shell, ctx) {
       : name === null
         ? `hook 讀不出 project 名稱（${from}）`
         : `project 是「${name}」（${from}），不是測試 project`;
-  return (
-    `docker compose ${verb} 會建立 compose project 的容器、image、network 或 volume；${read}。` +
-    'project 要以 t<n>、task-<n> 開頭或含 smoke 一詞（tools/compose/test_project.sh），否則 close_task.sh 與 sweep.sh 清不掉、' +
-    `docker volume rm 也會被擋（#976）。改寫成 docker compose -p t<pr> ${verb} …（或 -p task-<issue>），例如 docker compose -p t975 run --rm …；` +
-    '正式 project 要寫明 -p stock-lab'
-  );
+  return `docker compose ${verb} 會建立 compose project 的容器、image、network 或 volume；${read}。${rules.REASONS.composeCreate(verb)}`;
 }
 
 const composeProjectDenial = (raw, shell, ctx) => {
@@ -796,12 +895,7 @@ let outboundNoted = false;
 function outboundChecks() {
   if (outbound) return outbound;
   const fail = (name, why) => new Error(`出站內容檢查 ${name} 不能用，送上 GitHub 的內容一律擋下：${why}`);
-  let names;
-  try {
-    names = require(path.join(__dirname, 'workflow_config.cjs')).load().outbound_checks;
-  } catch (error) {
-    throw new Error(`流程設定讀不到，無法知道要跑哪些出站內容檢查，送上 GitHub 的內容一律擋下：${error.message}`);
-  }
+  const names = settings('無法知道要跑哪些出站內容檢查，送上 GitHub 的內容一律擋下').outbound_checks;
   const loaded = [];
   for (const name of names) {
     const file = path.join(__dirname, `${name}.cjs`);
@@ -976,42 +1070,55 @@ function stdinBody(segment, command, shell) {
 // here-string (<<<). Read line by line over the whole command, quotes and comments included, so
 // a heredoc inside $( ... ), sh -c '...' or several on one line count too; the bodies of quoted
 // heredocs are skipped, so text about <<EOF in them is not read as an operator. Blocking too
-// much costs less than letting one through: an operator inside a quoted string or a comment
-// (grep '<<EOF' f) is read as one too, and the lines after it as its body.
+// much costs less than letting one through: an operator inside a quoted string, a comment or a
+// shift (grep '<<EOF' f, $((1<<3))) is read as one too, and every line after it up to the one
+// equal to its delimiter as its body, a quoted heredoc there included; the message says to move
+// such a << to a call of its own. Not caught, the other way round: a quoted operator in a
+// comment or a string (# use <<'EOF') makes the real unquoted heredoc after it part of its body,
+// skipped. ALLOW does not apply: the rule reads the whole command, not one segment. Each line is
+// read once as it comes, nothing kept (PR #1390 review suggestion 4); the line shown in the
+// message is cut to HEREDOC_SHOWN characters.
 const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\`])+)/g;
 const HEREDOC_BACKTICK_REASON =
   '不加引號的 heredoc 本文裡有反引號，shell 會把 `…` 當命令執行、換成它的輸出，寫出去的字就少了（#1388）；' +
-  "改用 <<'EOF'，要的值先算好寫成字面，或之後用 sed 替換";
+  "改用 <<'EOF'，要的值先算好寫成字面，或之後用 sed 替換；這個 << 不是 heredoc 時（字串、註解、位移），拆到另一次呼叫";
+const HEREDOC_SHOWN = 120;
 
-// The first line of `body` with a backtick the shell runs (not \`), or null.
-function backtickLine(body) {
-  for (const line of body) {
-    for (let i = 0; i < line.length; i += 1) {
-      if (line[i] === '\\') i += 1;
-      else if (line[i] === '`') return line;
-    }
+// Whether `line` has a backtick the shell runs (not \`).
+function hasBacktick(line) {
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === '\\') i += 1;
+    else if (line[i] === '`') return true;
   }
-  return null;
+  return false;
+}
+
+// `text` cut to HEREDOC_SHOWN characters (code points), with … when cut.
+function shown(text) {
+  const chars = Array.from(text.slice(0, HEREDOC_SHOWN * 2 + 1));
+  return chars.length > HEREDOC_SHOWN ? `${chars.slice(0, HEREDOC_SHOWN).join('')}…` : text;
 }
 
 function heredocBacktickDenial(command) {
-  const lines = command.split('\n');
   let i = 0;
-  while (i < lines.length) {
-    const ops = [...lines[i].replace(/\r$/, '').matchAll(HEREDOC_OPERATOR)];
-    i += 1;
+  // The next line without its \n and a trailing \r; i moves past it.
+  const nextLine = () => {
+    const eol = command.indexOf('\n', i);
+    const end = eol < 0 ? command.length : eol;
+    const line = command.slice(i, command[end - 1] === '\r' ? end - 1 : end);
+    i = end + 1;
+    return line;
+  };
+  while (i < command.length) {
+    const ops = [...nextLine().matchAll(HEREDOC_OPERATOR)];
     for (const op of ops) {
       const quoted = /['"\\]/.test(op[2]);
       const word = op[2].replace(/\\(.)/g, '$1').replace(/['"]/g, '');
-      const body = [];
-      while (i < lines.length) {
-        const line = lines[i].replace(/\r$/, '');
-        i += 1;
+      while (i < command.length) {
+        const line = nextLine();
         if ((op[1] === '-' ? line.replace(/^\t+/, '') : line) === word) break;
-        body.push(line);
+        if (!quoted && hasBacktick(line)) return `擋下 <<${op[1]}${op[2]}（本文「${shown(line.trim())}」）：${HEREDOC_BACKTICK_REASON}`;
       }
-      const hit = quoted ? null : backtickLine(body);
-      if (hit) return `擋下 <<${op[1]}${op[2]}（本文「${hit.trim()}」）：${HEREDOC_BACKTICK_REASON}`;
     }
   }
   return null;
