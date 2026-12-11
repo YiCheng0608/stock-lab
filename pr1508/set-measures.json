@@ -1,0 +1,134 @@
+[
+  {
+    "name": "set-short-1280",
+    "summary": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 527,
+        "trackTop": 583,
+        "trackBottom": 618,
+        "sizingTop": 590,
+        "sizingText": "每筆風險額度不足 1 張（每張風險 22,540 元）",
+        "rowBottom": 655
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 724,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 787
+      }
+    ]
+  },
+  {
+    "name": "set-short-390",
+    "summary": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 749,
+        "trackTop": 828,
+        "trackBottom": 889,
+        "sizingTop": 867,
+        "sizingText": "每筆風險額度不足 1 張（每張風險 22,540 元）",
+        "rowBottom": 925
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 1019,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1104
+      }
+    ]
+  },
+  {
+    "name": "set-hold-1280",
+    "summary": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 555,
+        "trackTop": 612,
+        "trackBottom": 646,
+        "sizingTop": 618,
+        "sizingText": "每筆風險額度不足 1 張（每張風險 22,540 元）",
+        "rowBottom": 683
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 777,
+        "trackTop": 838,
+        "trackBottom": 873,
+        "sizingTop": 844,
+        "sizingText": "依每筆風險額度換算 4 張（每張風險 4,910 元）",
+        "rowBottom": 909
+      },
+      {
+        "rank": "3",
+        "levelsBottom": 978,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1041
+      },
+      {
+        "rank": "4",
+        "levelsBottom": 1110,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1173
+      }
+    ]
+  },
+  {
+    "name": "set-hold-390",
+    "summary": "每筆風險額度 20,000 元，依 AI 價位換算張數",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 754,
+        "trackTop": 833,
+        "trackBottom": 894,
+        "sizingTop": 872,
+        "sizingText": "每筆風險額度不足 1 張（每張風險 22,540 元）",
+        "rowBottom": 931
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 1073,
+        "trackTop": 1179,
+        "trackBottom": 1239,
+        "sizingTop": 1218,
+        "sizingText": "依每筆風險額度換算 4 張（每張風險 4,910 元）",
+        "rowBottom": 1276
+      },
+      {
+        "rank": "3",
+        "levelsBottom": 1345,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1408
+      },
+      {
+        "rank": "4",
+        "levelsBottom": 1501,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1565
+      }
+    ]
+  }
+]

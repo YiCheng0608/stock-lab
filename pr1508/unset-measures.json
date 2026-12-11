@@ -1,0 +1,134 @@
+[
+  {
+    "name": "unset-short-1280",
+    "summary": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 527,
+        "trackTop": 583,
+        "trackBottom": 618,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 655
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 724,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 787
+      }
+    ]
+  },
+  {
+    "name": "unset-short-390",
+    "summary": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 749,
+        "trackTop": 828,
+        "trackBottom": 863,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 900
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 993,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1078
+      }
+    ]
+  },
+  {
+    "name": "unset-hold-1280",
+    "summary": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 555,
+        "trackTop": 612,
+        "trackBottom": 646,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 683
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 777,
+        "trackTop": 838,
+        "trackBottom": 873,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 909
+      },
+      {
+        "rank": "3",
+        "levelsBottom": 978,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1041
+      },
+      {
+        "rank": "4",
+        "levelsBottom": 1110,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1173
+      }
+    ]
+  },
+  {
+    "name": "unset-hold-390",
+    "summary": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "measures": [
+      {
+        "rank": "1",
+        "levelsBottom": 754,
+        "trackTop": 833,
+        "trackBottom": 868,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 905
+      },
+      {
+        "rank": "2",
+        "levelsBottom": 1047,
+        "trackTop": 1153,
+        "trackBottom": 1188,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1225
+      },
+      {
+        "rank": "3",
+        "levelsBottom": 1293,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1357
+      },
+      {
+        "rank": "4",
+        "levelsBottom": 1450,
+        "trackTop": null,
+        "trackBottom": null,
+        "sizingTop": null,
+        "sizingText": null,
+        "rowBottom": 1513
+      }
+    ]
+  }
+]
