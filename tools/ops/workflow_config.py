@@ -7,7 +7,9 @@ the current directory. An environment variable named in ENV wins over the file's
 Python tools: ``require()`` (the file's values; a file that cannot be read or lacks a
 key exits 2 with the path and the reason on stderr), ``get(key)`` (environment first),
 ``data_dir()``, ``repo()``, ``repo_url()``, ``event_sources()``, ``outbound_checks()``. A key of OPTIONAL may be
-left out of the file (its default then). The bash loader (workflow_config.sh) runs
+left out of the file (its default then). A key of DOCKER (#1503) never stops a tool: a
+missing or bad one is None and ``docker_error`` says why, and the Docker deletes of
+close_task.sh and sweep.sh are off (coordinator_lib.sh docker_config_problem). The bash loader (workflow_config.sh) runs
 ``python workflow_config.py shell``: one ``wf_<key>=<value>`` line per key, quoted for
 eval, the file's values only (bash applies the environment itself, so $HOME stays as
 Git Bash spells it). Python 3.8 or later: the hook's loader may find an older Python
@@ -104,6 +106,39 @@ KEYS = {
     ),
     "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
 }
+_PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
+_PREFIX = re.compile(r"[A-Za-z][A-Za-z_.-]*")
+
+
+def _compose_project(value) -> bool:
+    return isinstance(value, str) and bool(_PROJECT.fullmatch(value))
+
+
+def _prefixes(value) -> bool:
+    """Literal prefixes, no digit in one (the Issue number comes right after) and no
+    pattern: a name still has to be <prefix><digits>, then - _ . or the end."""
+    return (
+        isinstance(value, list)
+        and len(value) > 0
+        and all(isinstance(v, str) and _PREFIX.fullmatch(v) for v in value)
+        and len(set(value)) == len(value)
+    )
+
+
+# The Docker cleanup's keys (#1503; close_task.sh and sweep.sh through coordinator_lib.sh).
+# A file without one, or with a bad one, is still read: the key is None, docker_error has
+# the reason, and the tools delete no Docker resource (they never delete more for it).
+DOCKER = {
+    "compose_project": (
+        _compose_project,
+        "compose project 名（小寫英數開頭，只含小寫英數、_ -）",
+    ),
+    "task_prefixes": (
+        _prefixes,
+        "任務資源名稱前綴的陣列（英文字母開頭，只含英文字母與 _ . -，至少一個、不重複）",
+    ),
+}
+
 # Keys a file may leave out: their value then (#1460, #1465). Only Python uses
 # event_sources (event_queue.py); outbound.py and the hook (agent_guard.cjs) read
 # outbound_checks. guard_rules (#1499) is required: only the hook reads it, and a file
@@ -146,7 +181,9 @@ def load(path: Path | str | None = None) -> dict:
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")
-    unknown = [k for k in data if k not in KEYS and not k.startswith("$")]
+    unknown = [
+        k for k in data if k not in KEYS and k not in DOCKER and not k.startswith("$")
+    ]
     if unknown:
         raise ConfigError(f"{file}：不認得的鍵 {'、'.join(unknown)}")
     for key, (check, want) in KEYS.items():
@@ -155,7 +192,18 @@ def load(path: Path | str | None = None) -> dict:
                 f"{file}：{key} 要是{want}：{json.dumps(data[key], ensure_ascii=False)}"
             )
     # 3.0 becomes 3, so that the shell sees "3".
-    return {k: int(data[k]) if _integer(data[k]) else data[k] for k in KEYS}
+    values = {k: int(data[k]) if _integer(data[k]) else data[k] for k in KEYS}
+    problems = []
+    for key, (check, want) in DOCKER.items():
+        if key not in data:
+            problems.append(f"缺鍵 {key}")
+        elif not check(data[key]):
+            problems.append(
+                f"{key} 要是{want}：{json.dumps(data[key], ensure_ascii=False)}"
+            )
+        values[key] = data[key] if key in data and check(data[key]) else None
+    values["docker_error"] = f"{file}：{'；'.join(problems)}" if problems else ""
+    return values
 
 
 _CACHE: dict | None = None
@@ -229,7 +277,11 @@ def shell(values: dict) -> str:
     for key, value in values.items():
         if key in NOT_IN_SHELL:
             continue
-        if key == "daily_window":
+        if key == "task_prefixes":
+            lines.append(f"wf_{key}={shlex.quote(' '.join(value or []))}")
+        elif key == "compose_project":
+            lines.append(f"wf_{key}={shlex.quote(value or '')}")
+        elif key == "daily_window":
             lines.append(f"wf_daily_start={shlex.quote(value[0])}")
             lines.append(f"wf_daily_end={shlex.quote(value[1])}")
         else:
