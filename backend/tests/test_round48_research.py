@@ -173,6 +173,8 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         (tool, "LISTED_FIELDS", ("call_volume", "put_volume")),
         (tool, "RULE_VERSION", "tpex_warrants_v1"),
         (tool, "SOURCE", "tpex_warrants"),
+        (tool, "RULE_FIELD", "version"),
+        (tool, "SOURCE_FIELD", "origin"),
         (tool, "VERSION_RULE", "every version"),
         (tool, "INSTRUMENT_FIELDS", ("id", "exchange")),
         (tool, "KNOWN_RULE", "trade_date < T"),
@@ -963,6 +965,16 @@ def test_the_b1_start_leaves_a_day_out(monkeypatch):
     )
     on = plan(ctx_of([flat(1)], [wrow(1, D[T], 100, 1)]), T + 1)
     assert on.apart["before_b1"] == 1 and on.overlap["B1"] == {}
+
+
+def test_an_empty_b1_list_leaves_the_day_out(monkeypatch):
+    """第 11 點: a T whose B1 list is empty is not in the overlap, counted."""
+
+    monkeypatch.setattr(r9, "rank", lambda *a, **k: SimpleNamespace(rows=[]))
+    on = plan(ctx_of([flat(1)], [wrow(1, D[T], 100, 1)]), T + 1)
+    assert on.picks == {T + 1: [1]}
+    assert on.apart["b1_empty"] == 1 and on.overlap["B1"] == {}
+    assert on.apart["before_b1"] == 0 and on.apart["no_list"] == 0
 
 
 def test_bj2_by_hand():

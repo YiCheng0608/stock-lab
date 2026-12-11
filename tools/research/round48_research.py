@@ -1245,7 +1245,9 @@ def old_format(ctx: Any) -> int:
 
 
 def null_rows(ctx: Any, first: int, last: int) -> int:
-    """The v2 rows with a NULL amount read by the segment's windows."""
+    """The v2 rows with a NULL amount dated from the segment's first window
+    to its end: every underlying (TWSE, ETF, outside the population too),
+    more than the windows of the eligible names read."""
 
     sessions = ctx.panel.sessions
     low = window(sessions, first - 1)[0]
@@ -2043,7 +2045,7 @@ def question_lines(segments: dict[str, Any], rows: dict[str, Any]) -> list[str]:
             ]
             few = q.get("few") or []
             lines += [
-                f"- {stage} {name} 窗口讀到 `*_amount` 是 NULL 的列：{q.get('null_rows', 0):,}（登記段 0）",
+                f"- {stage} {name} 段內日期範圍（第一個窗口起到段末，含上市、ETF 與不在母體的標的）`*_amount` 是 NULL 的 v2 列：{q.get('null_rows', 0):,}（登記段 0）",
                 f"- {stage} {name} 合格檔數不到 10 的訊號日：{len(few):,} 天"
                 + (
                     "（" + "、".join(f"{d} {n} 檔" for d, n in few) + "）"
