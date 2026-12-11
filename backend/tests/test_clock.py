@@ -112,7 +112,7 @@ def test_every_datetime_column_default_calls_utcnow_at_write_time() -> None:
     # theme_cluster_runs.computed_at since #1018; futures_night_bars.collected_at since #1040;
     # candidate_pool_runs.computed_at since #1020; ai_list_open_checks.computed_at since #1148) and
     # the onupdate of ingestion_runs.updated_at and events.updated_at (#476).
-    assert len(seen) == 39
+    assert len(seen) == 40
 
 
 def _clock_modules(tree: ast.AST) -> set[str]:

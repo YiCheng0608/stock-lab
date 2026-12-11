@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import logging
 import math
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone
@@ -12,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     StrictInt,
     StrictStr,
@@ -80,6 +82,7 @@ from .models import (
     TechnicalFeature,
     ThemeGroup,
     TrackingPlan,
+    UserSetting,
 )
 from worker.pipeline import _group_board, summarize_backtest
 from worker.monthly_revenue import SUPERSEDED_KEY
@@ -163,6 +166,7 @@ from .tracking_plans import (
 )
 
 
+LOGGER = logging.getLogger(__name__)
 router = APIRouter(prefix=API_PREFIX)
 
 DEFAULT_PAGE_SIZE = 50
@@ -2890,9 +2894,81 @@ def ai_list(
     (``ai_short_v1``) or the hold list (default; #1232): the champion of session
     ``date``, or the latest session of that list; a day without a done list
     shows the latest done one before it, with ``failure`` saying why (#1142 1/4
-    Q1-5 A); ``status=missing`` without any.  Not an order
+    Q1-5 A); ``status=missing`` without any.  With the user's 每筆風險額度 each
+    pick with levels has its lots (#1508).  Not an order
     (docs/spec/ai_list.md#顯示)."""
-    return ai_list_view(db, date_, kind=kind)
+    return ai_list_view(db, date_, kind=kind, per_trade_risk=read_per_trade_risk(db))
+
+
+# 每筆風險額度 (#1508, docs/spec/ai_list.md 顯示): the one user setting so far, a
+# positive whole number of yuan up to MAX_PER_TRADE_RISK, the only key the API
+# writes (RiskSettingInput forbids any other).
+PER_TRADE_RISK_KEY = "per_trade_risk"
+MAX_PER_TRADE_RISK = 100_000_000
+
+
+def _per_trade_risk_or_none(value: Any) -> int | None:
+    if type(value) is int and 0 < value <= MAX_PER_TRADE_RISK:
+        return value
+    return None
+
+
+def read_per_trade_risk(db: Session) -> int | None:
+    """The stored 每筆風險額度, or None without one (a stored value out of range
+    is none too: logged)."""
+
+    row = db.get(UserSetting, PER_TRADE_RISK_KEY)
+    if row is None:
+        return None
+    value = _per_trade_risk_or_none(row.value_json)
+    if value is None:
+        LOGGER.warning("user_settings per_trade_risk unreadable; treated as unset")
+    return value
+
+
+class RiskSettingInput(BaseModel):
+    """``{"per_trade_risk": n}``: a whole number of yuan, 1 to MAX_PER_TRADE_RISK;
+    no other key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    per_trade_risk: StrictInt = Field(gt=0, le=MAX_PER_TRADE_RISK)
+
+    @field_validator("per_trade_risk", mode="before")
+    @classmethod
+    def json_safe_invalid_amount(cls, value: Any) -> Any:
+        # NaN/Infinity in raw JSON fail StrictInt; a JSON-safe stand-in keeps the
+        # 422 from echoing a nonfinite number (as PositionInput).
+        if type(value) is float and not math.isfinite(value):
+            return {"invalid_nonfinite_amount": str(value)}
+        return value
+
+
+@router.post("/settings/risk")
+def save_risk_setting(
+    setting: RiskSettingInput, db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    """Store the 每筆風險額度 (#1508); ``/api/ai-list`` reads it back as ``sizing``."""
+
+    row = db.get(UserSetting, PER_TRADE_RISK_KEY)
+    if row is None:
+        row = UserSetting(key=PER_TRADE_RISK_KEY)
+        db.add(row)
+    row.value_json = setting.per_trade_risk
+    row.updated_at = utcnow()
+    db.commit()
+    return {PER_TRADE_RISK_KEY: setting.per_trade_risk}
+
+
+@router.delete("/settings/risk")
+def clear_risk_setting(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Clear the 每筆風險額度 (#1508); clearing none is fine too."""
+
+    row = db.get(UserSetting, PER_TRADE_RISK_KEY)
+    if row is not None:
+        db.delete(row)
+        db.commit()
+    return {PER_TRADE_RISK_KEY: None}
 
 
 def _news_symbol_filter(instrument: Instrument):
