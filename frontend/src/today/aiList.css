@@ -58,3 +58,19 @@
 .rule-list-fold { margin-top: var(--space-block); }
 .rule-list-fold > summary { cursor: pointer; font-size: var(--text-md); font-weight: 600; color: var(--color-text-muted); }
 .rule-list-fold[open] > summary { margin-bottom: var(--space-3); }
+/* 每筆風險額度 (Issue 1508): the lots beside 加入追蹤／已在追蹤 (wrapping under it when narrow), muted --text-sm, numbers mono. */
+.ai-list-track { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-top: var(--space-2); }
+.ai-list-row .ai-list-track .plan-add { margin-top: 0; }
+.ai-list-sizing { font-size: var(--text-sm); color: var(--color-text-muted); }
+.ai-list-sizing-number { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+/* The setting row: one folded line at the end of the block, as the 同族群 fold. */
+.ai-list-risk { margin: var(--space-3) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-md); }
+.ai-list-risk > summary { cursor: pointer; color: var(--color-text-muted); }
+.ai-list-risk-form { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+/* The field shrinks so 儲存 and 清除 stay on its row at 390px (DESIGN_SYSTEM 搜尋列: the buttons do not shrink). */
+.ai-list-risk-field { display: grid; flex: 0 1 14rem; min-width: 6rem; gap: var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
+.ai-list-risk-field .input { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ai-list-risk-form .secondary-button { flex: none; }
+/* Not .small-note: styles.css loads after this file and its muted colour would win (PR 1510 review). */
+.ai-list-risk-error { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-warning); }
+.ai-list-risk-basis { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }

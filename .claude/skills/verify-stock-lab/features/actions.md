@@ -87,7 +87,7 @@
 
 ## 陷阱
 
-- **私人資料**：`facts.json` 的 `portfolio_positions` 大於 0 時是私人模式，範圍是本次所有導覽，不只本檔（[SKILL 私人資料](../SKILL.md#私人資料)）：`page_checks.py` 的輸出整個寫到 `$OUT/.private/`，推送的 summary 只列每條檢查的狀態，人工檢查的證據只寫行號與行數，不抄庫存行。
+- **私人資料**：`facts.json` 的 `portfolio_positions` 或 `per_trade_risk_set` 大於 0 時是私人模式（後者是今日頁的每筆風險額度，#1508），範圍是本次所有導覽，不只本檔（[SKILL 私人資料](../SKILL.md#私人資料)）：`page_checks.py` 的輸出整個寫到 `$OUT/.private/`，推送的 summary 只列每條檢查的狀態，人工檢查的證據只寫行號與行數，不抄庫存行。
 - A5 只比 LLM 產出的標記 `AI 推論` 與 `（推論）`；說明文字裡的一般用語「推論」不算。
 - `/actions/:exchange/:symbol` 轉址到個股頁，`action-detail` 截圖的是轉址後的個股進出場分頁；分頁按鈕 id 同個股（`#stock-tab-research`）。
 - 桌面表格每列在 innerText 裡可能分成幾行（收盤格有兩行，第 3 級的差哪個條件格每條一行），A4 只認列的最後一行（連結格），列上的 `資料 …` 行（與頁面不同天時）在股票欄、列的前幾行；A11～A13 以列尾切出每一列。390 的手機卡片在 1280 不顯示，不會重複計數。
