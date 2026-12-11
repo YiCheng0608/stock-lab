@@ -1331,6 +1331,19 @@
       "tool_commit": "3905e438882a7cfb18852663579263eeb26769c6",
       "definitions_sha256": "3236614c5f4c5cbf2445d0fdbd9b4e546463a1d3f832f77ab9e35cdee81f7b26",
       "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "BJ1",
+      "tool": "round48_research",
+      "round": 48,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-11T18:49:10+00:00",
+      "report_sha256": "d707691d0124bc6ed4912acfc0900e0139b442b72f5191fa7bcd278bd453bc4a",
+      "tool_commit": "2aa8a105d81860a19d8ab9975baa0ddfa960fd34",
+      "definitions_sha256": "66dcd53d930bd2ffb24632dcc9ab8dc855c31f7771da19183fc3d1839b50646a",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }
