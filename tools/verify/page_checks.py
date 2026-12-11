@@ -2880,6 +2880,8 @@ def ai_list_missing(kind: str) -> str:
 
 
 RULE_LIST_FOLD = "規則名單（背景計算，對答案用的基準）"
+# The 同族群 line (#1504, app.ai_list.group_overlap): the overlap, or only the picks without groups.
+OVERLAP_HEADS = ("同族群：", "族群無資料：")
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
@@ -2954,7 +2956,8 @@ def t30(run: Run) -> str:
     order, its levels or the sentence in their place (no price on a pick that failed its check), and
     the corporate-action warning. #1232: both lists, the short tab (`/`, the default) and the hold
     tab (`/?list=hold`), each with its title; the short list's line under its title and 「短線到期
-    MM/DD」 on each pick; 「也在持有 #n」／「也在短線 #n」 on a pick in both lists."""
+    MM/DD」 on each pick; 「也在持有 #n」／「也在短線 #n」 on a pick in both lists. #1504: the
+    同族群 line before the picks when the list has one, none when it has none."""
 
     results = []
     for kind, shot, path, name in AI_LIST_SHOTS:
@@ -3012,6 +3015,25 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
     )
     if badge:
         expect(badge in lines[:4], f"名單日不是今天，標題旁缺 badge `{badge}`")
+    # #1504: the 同族群 line (group_overlap.text, AiListSection) is in the block when the API has
+    # one, and no such line when it has none.
+    overlap = (data.get("group_overlap") or {}).get("text")
+    overlap_lines = [
+        n for n, line in enumerate(lines) if line.startswith(OVERLAP_HEADS)
+    ]
+    if overlap:
+        expect(overlap in lines, f"段內缺同族群整行 `{overlap}`")
+        expect(
+            len(overlap_lines) == 1,
+            f"段內同族群的行 {len(overlap_lines)} 行，預期 1",
+        )
+    else:
+        expect(
+            not overlap_lines,
+            f"group_overlap.text 是 null，段內卻有 {lines[overlap_lines[0]]!r}"
+            if overlap_lines
+            else "",
+        )
     picks = data.get("picks") or []
     if not picks:
         want = data.get("empty_text") or ""
@@ -3078,6 +3100,11 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
             problems.append(f"{name} 沒有價位卻有 {buttons}")
     order = [n for n in at if n >= 0]
     expect(order == sorted(order), f"名次順序 {heads} 與 API 不同")
+    if overlap and order:
+        expect(
+            overlap_lines[0] < order[0],
+            f"同族群那一行在第 1 檔之後：{overlap!r}",
+        )
     expect(not problems, "；".join(problems))
     shown = sum(1 for pick in picks if pick.get("levels"))
     corporate = sum(1 for pick in picks if pick.get("corporate_action_text"))
@@ -3087,7 +3114,9 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
     buttons = f"`{ADD_PLAN}` {shown - tracked}、`{TRACKED_PLAN}` {tracked}"
     return (
         f"`{head}`、`{AI_LIST_MARK}` 1 行{f'、badge `{badge}`' if badge else ''}"
-        f"{'、失敗句' if failure else ''}；{len(picks)} 檔依名次（{shown} 檔有價位、"
+        f"{'、失敗句' if failure else ''}"
+        f"{f'、同族群 {len(overlap_lines)} 行' if overlap else '、沒有同族群'}"
+        f"；{len(picks)} 檔依名次（{shown} 檔有價位、"
         f"{len(picks) - shown} 檔寫原因；除權息警示 {corporate} 檔；{buttons}）"
     )
 

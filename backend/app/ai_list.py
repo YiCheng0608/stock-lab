@@ -339,7 +339,7 @@ def group_overlap(
     """The groups of the input snapshot with OVERLAP_LIMIT picks or more of this list
     (#1504, docs/spec/ai_list.md 顯示): each group counted on its own (a pick of two
     groups is in both), groups with the same picks as one item (their names joined,
-    the picks not counted twice); most picks first, then the best rank.  Every pick
+    the picks not counted twice); most picks first, then by ranks (the best first).  Every pick
     counts, levels shown or not.  A pick whose input item has no ``groups`` key is
     族群無資料, not a pick of no group (an empty list is)."""
 
@@ -381,7 +381,7 @@ def group_overlap(
                 f"{_ranks_text(list(ranks))}",
             }
         )
-    items.sort(key=lambda entry: (-entry["count"], entry["ranks"][0]))
+    items.sort(key=lambda entry: (-entry["count"], entry["ranks"]))
     parts = []
     if items:
         parts.append(
