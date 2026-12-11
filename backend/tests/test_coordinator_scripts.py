@@ -929,7 +929,7 @@ def test_dispatch_refuses_a_task_path_it_cannot_pass_on(
 
 def test_dispatch_help_shows_the_line_it_sends(dispatch: Harness) -> None:
     """#315 AC-3: --help and WORKFLOW 任務流程第 2 步 quote the sent line. The doc is
-    in BACKEND_READ_FILES (tools/ci/checks.py), so a change to it alone runs this test."""
+    in BACKEND_READ_FILES (tools/ci/stock_lab_checks.py), so a change to it alone runs this test."""
     help_text = dispatch.run("dispatch.sh", "--help")
     assert help_text.returncode == 0, help_text.stderr
     assert _notice("<path>") in help_text.stdout

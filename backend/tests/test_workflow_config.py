@@ -620,3 +620,61 @@ def test_tools_stop_on_broken_settings(tmp_path: Path, how: str) -> None:
     )
     assert run.returncode == 2 and run.stdout == ""
     assert str(ops / "workflow.json") in run.stderr and reason in run.stderr
+
+
+# --- #1514: ci_rules, the CI checks' project rules ------------------------------------
+
+
+def _ci_rules(tmp_path: Path, change) -> tuple[Path, object]:
+    ops = _ops(tmp_path)
+    data = dict(CONFIG)
+    change(data)
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    return ops, _module(ops)
+
+
+def _node_load(ops: Path, tmp_path: Path) -> str:
+    code = (
+        "try { process.stdout.write(JSON.stringify(wc.load().ci_rules)); }"
+        " catch (e) { process.stdout.write('ERR ' + e.message); }"
+    )
+    return _node(ops, code, _env(tmp_path)).stdout
+
+
+def test_the_loaders_read_ci_rules(tmp_path: Path) -> None:
+    ops, wc = _ci_rules(tmp_path, lambda d: None)
+    assert wc.load()["ci_rules"] == "stock_lab_checks"
+    assert (ROOT / "tools" / "ci" / "stock_lab_checks.py").is_file()
+    # The shell output leaves it out: bash has no use for it.
+    assert "ci_rules" not in wc.shell(wc.load())
+    if NODE is not None:
+        assert json.loads(_node_load(ops, tmp_path)) == "stock_lab_checks"
+    ops, wc = _ci_rules(tmp_path / "null", lambda d: d.update(ci_rules=None))
+    assert wc.load()["ci_rules"] is None
+    if NODE is not None:
+        assert _node_load(ops, tmp_path) == "null"
+
+
+def test_the_loaders_refuse_a_file_without_ci_rules(tmp_path: Path) -> None:
+    """Required like guard_rules: a lost line stops the CI checks instead of turning
+    stock-lab's rules off; only null turns them off."""
+    ops, wc = _ci_rules(tmp_path, lambda d: d.pop("ci_rules"))
+    with pytest.raises(wc.ConfigError, match="缺鍵 ci_rules"):
+        wc.load()
+    if NODE is not None:
+        out = _node_load(ops, tmp_path)
+        assert out.startswith("ERR ") and "缺鍵 ci_rules" in out
+
+
+@pytest.mark.parametrize(
+    "value",
+    [["stock_lab_checks"], "stock-lab", "../x", "sub/x", "x.py", "", 1, False],
+    ids=["list", "dash", "parent", "path", "suffix", "empty", "number", "false"],
+)
+def test_the_loaders_refuse_a_bad_ci_rules(tmp_path: Path, value) -> None:
+    ops, wc = _ci_rules(tmp_path, lambda d: d.update(ci_rules=value))
+    with pytest.raises(wc.ConfigError, match="ci_rules 要是模組名"):
+        wc.load()
+    if NODE is not None:
+        out = _node_load(ops, tmp_path)
+        assert out.startswith("ERR ") and "ci_rules 要是模組名" in out

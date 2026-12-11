@@ -395,3 +395,74 @@ def test_an_empty_home_is_refused(tmp_path, command):
     assert result.returncode == 2
     assert f"HOME is empty; refusing to {command}" in result.stderr
     assert not (tmp_path / "fake" / "launchctl.log").exists()
+
+
+def _ops_copy(tmp_path: Path, change: dict | None) -> Path:
+    """The script beside a copy of the workflow settings (change applied; None removes
+    the file), so install names its agent after that copy's github_repo (#1514)."""
+    import json
+    import shutil
+
+    ops = tmp_path / "repo" / "tools" / "ops"
+    ops.mkdir(parents=True)
+    for name in ("cbm_lock_touch.sh", "workflow_config.py", "workflow.json"):
+        shutil.copyfile(ROOT / "tools" / "ops" / name, ops / name)
+    if change is None:
+        (ops / "workflow.json").unlink()
+    else:
+        data = json.loads((ops / "workflow.json").read_text(encoding="utf-8"))
+        data.update(change)
+        (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    return ops / "cbm_lock_touch.sh"
+
+
+def test_the_names_come_from_github_repo(tmp_path):
+    """#1514: the label, the copy's directory and the log's are named after the
+    settings' github_repo; stock-lab's are the ones above (LABEL), another repo's its own."""
+    script = _ops_copy(tmp_path, {"github_repo": "other-repo"})
+    env = _fake_bin(tmp_path)
+    home = tmp_path / "home"
+    home.mkdir()
+
+    result = subprocess.run(
+        ["sh", str(script), "install"], env=env, capture_output=True, text=True
+    )
+
+    assert result.returncode == 0, result.stderr
+    label = "com.other-repo.cbm-lock-touch"
+    plist_path = home / "Library" / "LaunchAgents" / f"{label}.plist"
+    with plist_path.open("rb") as fh:
+        plist = plistlib.load(fh)
+    copy = home / ".local" / "share" / "other-repo" / "cbm_lock_touch.sh"
+    assert plist["Label"] == label and plist["ProgramArguments"] == [
+        "/bin/sh",
+        str(copy),
+    ]
+    assert copy.is_file()
+    log = str(home / "Library" / "Logs" / "other-repo" / "cbm-lock-touch.log")
+    assert plist["StandardOutPath"] == log
+    assert not (home / ".local" / "share" / "stock-lab").exists()
+    result = subprocess.run(
+        ["sh", str(script), "uninstall"], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert not plist_path.exists() and not copy.exists()
+    calls = (tmp_path / "fake" / "launchctl.log").read_text().splitlines()
+    assert calls[-1] == f"bootout gui/{os.getuid()}/{label}"
+
+
+@pytest.mark.parametrize("command", ["install", "uninstall"])
+def test_settings_it_cannot_read_stop_install_and_uninstall(tmp_path, command):
+    script = _ops_copy(tmp_path, None)
+    env = _fake_bin(tmp_path)
+    (tmp_path / "home").mkdir()
+
+    result = subprocess.run(
+        ["sh", str(script), command], env=env, capture_output=True, text=True
+    )
+
+    assert result.returncode == 2
+    assert "流程設定讀不到" in result.stderr and "workflow.json" in result.stderr
+    assert f"refusing to {command}" in result.stderr
+    assert not (tmp_path / "fake" / "launchctl.log").exists()
+    assert not list((tmp_path / "home").rglob("*"))
