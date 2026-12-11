@@ -1,0 +1,244 @@
+{
+  "tool": "round46_research",
+  "version": 1,
+  "design": "1474",
+  "registration_commit": "cbf2c330",
+  "segment": "exploration",
+  "round": 46,
+  "round_size": 1,
+  "cumulative": 93,
+  "validation_min_t": 3.461,
+  "definitions_sha256": "88248b235dc7d608e6c4c313c30088196244c6d9ad3237eddc6015ba54e30385",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "1f1c9d8ddab8ecabc9fbf7ed8ab4676563494713",
+  "command": "python tools/research/round46_research.py --db /research/stock.db --segment exploration --hypotheses BG2 --out /out/exploration --min-free-gb 2",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0074_quarterly_statement_real_estate",
+    "mtime": "2026-12-11T07:18:05.717265+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BG2"
+  ],
+  "hypotheses": {
+    "BG2": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 2879,
+      "taiex_excess": {
+        "days": 2879,
+        "mean": -0.0001472264339458057,
+        "annual": -0.03710106135434304,
+        "t": -0.9512617558722523
+      },
+      "excess": {
+        "days": 2879,
+        "mean": 0.00021242520762411552,
+        "annual": 0.05353115232127711,
+        "t": 1.3263874583498192
+      },
+      "absolute_mean": 1.4409723779849463e-05,
+      "prerequisites": {
+        "days": 2879,
+        "min_days": 500,
+        "delisted": 143,
+        "ok": true
+      },
+      "fill_days": {
+        "days": 2545
+      },
+      "capped": 0,
+      "removed": {
+        "removed": 0,
+        "suspended": 0,
+        "both": 0
+      },
+      "rows": {
+        "events": 28313,
+        "multi": 8034,
+        "mixed": 1350,
+        "matched": 27253,
+        "other_rows": 0,
+        "single": 988,
+        "both": 72
+      },
+      "no_cash": {
+        "BG2": {
+          "no_cash": 4,
+          "no_cash_days": 2
+        },
+        "population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        }
+      },
+      "invested": 0.8416511550511055,
+      "unsold_share": 0.006563374219926835,
+      "years": {
+        "2008": {
+          "events": 900,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 304,
+          "outside": 10,
+          "members": 294,
+          "capped": 0,
+          "listed": 294,
+          "event_days": 120,
+          "filled": 292,
+          "fill_days": 120
+        },
+        "2009": {
+          "events": 997,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 344,
+          "outside": 15,
+          "members": 329,
+          "capped": 0,
+          "listed": 329,
+          "event_days": 145,
+          "filled": 328,
+          "fill_days": 145
+        },
+        "2010": {
+          "events": 1482,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 588,
+          "outside": 18,
+          "members": 570,
+          "capped": 0,
+          "listed": 570,
+          "event_days": 215,
+          "filled": 570,
+          "fill_days": 215
+        },
+        "2011": {
+          "events": 1714,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 657,
+          "outside": 36,
+          "members": 621,
+          "capped": 0,
+          "listed": 621,
+          "event_days": 213,
+          "filled": 620,
+          "fill_days": 213
+        },
+        "2012": {
+          "events": 2076,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 732,
+          "outside": 104,
+          "members": 628,
+          "capped": 0,
+          "listed": 628,
+          "event_days": 218,
+          "filled": 628,
+          "fill_days": 218
+        },
+        "2013": {
+          "events": 2488,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 869,
+          "outside": 94,
+          "members": 775,
+          "capped": 0,
+          "listed": 775,
+          "event_days": 231,
+          "filled": 775,
+          "fill_days": 231
+        },
+        "2014": {
+          "events": 2821,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1095,
+          "outside": 152,
+          "members": 943,
+          "capped": 0,
+          "listed": 943,
+          "event_days": 240,
+          "filled": 943,
+          "fill_days": 240
+        },
+        "2015": {
+          "events": 2652,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1149,
+          "outside": 194,
+          "members": 955,
+          "capped": 0,
+          "listed": 955,
+          "event_days": 232,
+          "filled": 955,
+          "fill_days": 232
+        },
+        "2016": {
+          "events": 3075,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1149,
+          "outside": 268,
+          "members": 881,
+          "capped": 0,
+          "listed": 881,
+          "event_days": 231,
+          "filled": 881,
+          "fill_days": 231
+        },
+        "2017": {
+          "events": 3474,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1502,
+          "outside": 345,
+          "members": 1157,
+          "capped": 0,
+          "listed": 1157,
+          "event_days": 235,
+          "filled": 1156,
+          "fill_days": 235
+        },
+        "2018": {
+          "events": 3533,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1556,
+          "outside": 407,
+          "members": 1149,
+          "capped": 0,
+          "listed": 1149,
+          "event_days": 239,
+          "filled": 1149,
+          "fill_days": 239
+        },
+        "2019": {
+          "events": 3101,
+          "removed": 0,
+          "suspended": 0,
+          "premium": 1322,
+          "outside": 321,
+          "members": 1001,
+          "capped": 0,
+          "listed": 1001,
+          "event_days": 228,
+          "filled": 1001,
+          "fill_days": 228
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 772.1229016939178,
+  "peak_memory_gb": 1.7074127197265625
+}
