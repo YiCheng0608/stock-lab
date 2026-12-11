@@ -273,7 +273,7 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         # #1514: what checks.py and cbm_lock_touch.sh wrote before stock_lab_checks.py
         'BACKEND_MARKDOWN_DIRS: tuple[str, ...] = ("backend/worker/prompts/",)',
         '    if p.startswith(("frontend/", "tools/", "backend/"))',
-        "        and not p.startswith('frontend/src/')",
+        "        and not p.startswith('frontend/')",
         '    {"docker-compose.yml", "docker-compose.dev.yml"}',
         "    docker-compose.dev.yml",
         '    ("ruff", "check", "--no-cache", "backend", "tools"),',
@@ -301,7 +301,7 @@ def test_the_check_passes_reads_of_the_settings() -> None:
         "# the Docker resources named t<n>/task-<n> and t<issue>|task-<issue> notes\n"
         "the stock-lab-research volume, a ttask-1 name, at|task- and t-x | task-y\n"
         # #1514: the words in prose and comments, a path not in quotes
-        "// docker-compose) and the backend/ tests; frontend/src changed\n"
+        "// docker-compose) and the backend/ tests; a frontend/ change\n"
         'path = ROOT / "backend" / "app"; ruff_cache = ".ruff_cache"\n'
     )
     assert hits(text) == []
