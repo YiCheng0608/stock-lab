@@ -117,7 +117,9 @@ def test_touches_every_regular_file_in_place(tmp_path):
     assert (runtime / "cbm-version-cohort-lifetime-v1.lock").read_bytes() == payload
     assert (runtime / "cbm-version-cohort-admission-v1.lock").read_bytes() == b""
     assert sorted(p.name for p in runtime.iterdir()) == sorted(REGULAR)
-    assert f"done dir={runtime} touched={len(REGULAR)} skipped=0 failed=0" in result.stdout
+    assert (
+        f"done dir={runtime} touched={len(REGULAR)} skipped=0 failed=0" in result.stdout
+    )
 
 
 def test_leaves_sockets_symlinks_and_other_names_alone(tmp_path):
@@ -185,7 +187,9 @@ def test_an_unknown_argument_fails_without_touching(tmp_path):
 
     assert result.returncode == 2
     assert "usage" in result.stderr
-    assert (runtime / "cbm-version-cohort-daemon-v1.lock").stat().st_mtime_ns == old.st_mtime_ns
+    assert (
+        runtime / "cbm-version-cohort-daemon-v1.lock"
+    ).stat().st_mtime_ns == old.st_mtime_ns
 
 
 FAKE_LAUNCHCTL = """#!/bin/sh
@@ -203,7 +207,11 @@ def _fake_bin(tmp_path: Path) -> dict[str, str]:
     launchctl = fake / "launchctl"
     launchctl.write_text(FAKE_LAUNCHCTL)
     launchctl.chmod(0o755)
-    return _env(tmp_path, PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}", FAKE_DIR=str(fake))
+    return _env(
+        tmp_path,
+        PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        FAKE_DIR=str(fake),
+    )
 
 
 def test_install_copies_the_script_and_loads_the_agent(tmp_path):
@@ -246,7 +254,12 @@ def test_install_twice_replaces_the_loaded_agent(tmp_path):
 
     assert result.returncode == 0, result.stderr
     calls = (tmp_path / "fake" / "launchctl.log").read_text().splitlines()
-    assert [c.split()[0] for c in calls] == ["bootout", "bootstrap", "bootout", "bootstrap"]
+    assert [c.split()[0] for c in calls] == [
+        "bootout",
+        "bootstrap",
+        "bootout",
+        "bootstrap",
+    ]
 
 
 def test_uninstall_unloads_and_removes_only_its_own_files(tmp_path):

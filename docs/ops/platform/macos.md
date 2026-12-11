@@ -1,4 +1,4 @@
-<!-- owns: macOS 主機的需求與設定、OrbStack 沒開的判讀、正式環境所在主機、Windows 與 macOS 之間的搬遷 -->
+<!-- owns: macOS 主機的需求與設定、OrbStack 沒開的判讀、正式環境所在主機、codebase-memory 鎖檔與 tmp_cleaner、Windows 與 macOS 之間的搬遷 -->
 # macOS 主機（Intel）
 
 服務、排程與測試都在 Linux 容器裡（[環境、啟停與資料庫](../SETUP.md#工作目錄環境與啟停)），換主機不必改程式。本文只寫 macOS 主機跟 Windows 主機（Git Bash＋Docker Desktop，[SETUP](../SETUP.md#工作目錄環境與啟停)；停用的工作排程器見 [Windows 工作排程器](windows.md)）不一樣的地方。兩種主機都要能照手冊工作（使用者 2026-11-21 決定，[#1 7058347984](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7058347984)）：共用不了的才在這裡另寫，Windows 的做法保留。
@@ -58,6 +58,20 @@
 - **判讀**：`docker info --format '{{.ServerVersion}}'` 與任何 `docker compose` 命令都失敗，訊息是 `Cannot connect to the Docker daemon at unix:///Users/<使用者>/.orbstack/run/docker.sock`。`orbctl status` 會印 `Stopped`。
 - **期間**：跟 [Docker Desktop 沒開](../SETUP.md#docker-desktop-沒開)一樣：沒有排程、沒有看門狗留言，統籌 `patrol.sh` 印的 monitor 心跳不再前進。
 - **恢復**：開 OrbStack（`orbctl start` 或開 App）。三個服務都是 `restart: unless-stopped`，OrbStack 起來後會自己回來。
+
+### codebase-memory 的鎖檔與 tmp_cleaner
+
+- **原因**（#1469、#1477）：macOS 每天 0 點由 launchd 的 `com.apple.tmp_cleaner` 跑 `/usr/libexec/tmp_cleaner`，刪掉 `/tmp` 底下 atime、mtime、ctime 都超過 3 天的一般檔（`find … -type f -atime +3 -mtime +3 -ctime +3 -delete`；socket 與非空目錄不刪）。codebase-memory 的 runtime 目錄是 `/private/tmp/cbm-daemon-<uid>/`（`CBM_RUNTIME_DIR` 沒設時），裡面的鎖檔引擎只拿來 flock、不更新時間。cohort 鎖檔（`cbm-version-cohort-*-v1.lock`）在 daemon 還在跑時被刪，之後的 CLI 就把那個 daemon 當成 `pre-cohort/unknown` 而拒絕，`dispatch.sh`、`close_task.sh` 的索引步驟被擋，一直到那個 daemon 結束（判讀見 [WORKFLOW「程式索引」](../../WORKFLOW.md#程式索引)）。
+- **做法**：[`cbm_lock_touch.sh`](../../../tools/ops/cbm_lock_touch.sh) 以 launchd agent `com.stock-lab.cbm-lock-touch` 每天 12:00、23:45 與載入時各跑一次，對 runtime 目錄裡已經存在的 `cbm-*` 一般檔 `touch -c`：不建檔、不刪檔、inode 不變；socket 與 symlink 跳過（引擎會比對 socket 的 ctime）。引擎重新驗證鎖檔只看 device、inode、擁有者、權限 0600、連結數 1、沒有 ACL，不看時間（上游 v0.10.8 `src/foundation/private_file_lock.c` 的 `private_file_revalidate`），所以不必重開任何 session。任一天跑過一次，檔案就至少再撐過 3 個 0 點；主機睡著時 launchd 醒來補跑。
+- **安裝**（統籌在管理 checkout 執行，一次）：`/bin/sh tools/ops/cbm_lock_touch.sh install`。它把腳本複製到 `~/.local/share/stock-lab/cbm_lock_touch.sh`、寫 `~/Library/LaunchAgents/com.stock-lab.cbm-lock-touch.plist`，再 `launchctl bootout`（沒載入過會失敗，略過）與 `launchctl bootstrap gui/<uid>`；`RunAtLoad` 讓它馬上跑一次。腳本改了以後重跑 `install` 才會換成新版。
+- **移除**：`/bin/sh tools/ops/cbm_lock_touch.sh uninstall`（`bootout`、刪 plist 與複本，log 留著）。
+- **怎麼查**：
+  - agent 有沒有在跑：`launchctl print gui/$(id -u)/com.stock-lab.cbm-lock-touch | grep -E 'state|runs|last exit code'`，`last exit code` 要是 0。
+  - 每次的結果：`tail ~/Library/Logs/stock-lab/cbm-lock-touch.log`，每次最後一行是 `<時間> done dir=… touched=<n> skipped=<n> failed=0`；`failed` 不是 0 時前面會寫哪個檔、為什麼。
+  - 鎖檔：`stat -f '%N atime=%Sa mtime=%Sm ctime=%Sc inode=%i' -t '%F %T' /private/tmp/cbm-daemon-$(id -u)/cbm-version-cohort-*.lock`：三個時間都在最近一天內，inode 跟上次一樣。
+  - daemon：`~/.local/bin/codebase-memory-mcp daemon status`（只讀，不會啟動 daemon）。
+  - 引擎的拒絕紀錄：`tail ~/.cache/codebase-memory-mcp/logs/daemon-conflicts.ndjson`，`"active_version":"pre-cohort/unknown"` 的新紀錄表示又發生了。
+- **Windows**：不受影響、不必裝。Windows 版走 named pipe，鎖檔放在 `%LOCALAPPDATA%` 底下（上游 v0.10.8 `src/daemon/bootstrap.c`），沒有 `tmp_cleaner`。
 
 ## Windows 與 macOS 之間的搬遷
 
