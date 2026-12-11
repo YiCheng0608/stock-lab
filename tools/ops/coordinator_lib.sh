@@ -217,8 +217,8 @@ guard_dir() {
 docker_timeout="${CLOSE_TASK_DOCKER_TIMEOUT:-30}"
 docker_call() { timeout -k 5 "$docker_timeout" docker "$@"; }
 
-# The names of a task's resources (#1503): one of workflow.json task_prefixes (t, task- for
-# stock-lab), the Issue number, then - _ or . or the end (so t36 never takes t360's
+# The names of a task's resources (#1503): one of workflow.json task_prefixes (t and task-
+# there now), the Issue number, then - _ or . or the end (so t36 never takes t360's
 # resources). This is the one place the rule is written: owned_name, sweep.sh's listing
 # (task_name_re) and its commitments (task_prefix_alt) read it. A prefix is letters and
 # _ . - (workflow_config.py checks it); "." is written [.] for bash, awk and Python alike.
@@ -345,7 +345,7 @@ docker_prune() {
 }
 
 # docker_cleanup ISSUE PRUNE: delete the Docker resources named for ISSUE (owned_name: t<issue>,
-# task-<issue> and the like for stock-lab), adding a step for each one to the caller's `steps`.
+# task-<issue> with the prefixes there are now), adding a step for each one to the caller's `steps`.
 # Never fails: with settings it cannot use (docker_config_problem) it adds
 # docker_skipped:config:<reason> and calls no docker at all; without docker, or with a daemon
 # that does not answer in time, docker_skipped:<reason>; both delete nothing.

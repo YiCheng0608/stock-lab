@@ -8,8 +8,8 @@
 #     --extra-dir, so a directory holding a .git, the data directory or a link on the way is
 #     refused;
 #   - the Docker resources named for task n (task_name_re and docker_cleanup in
-#     coordinator_lib.sh, the prefixes from workflow.json task_prefixes: t<n>, task-<n> for
-#     stock-lab; stopped containers, images as repository:tag, volumes, networks; none while
+#     coordinator_lib.sh, the prefixes from workflow.json task_prefixes: t<n>, task-<n> with
+#     the ones there now; stopped containers, images as repository:tag, volumes, networks; none while
 #     one of them runs) for the same n: Issue closed, no worktree, no commitment;
 #   - Claude Code scratchpads, <claude root>/<project>/<session id> (claude_tmp_root: $TEMP/claude
 #     on Windows, /private/tmp/claude-<uid> on macOS), when nothing in one changed for 7 days;
