@@ -21,6 +21,7 @@
 | Python 3.12 以上 | MacPorts：`sudo port install python312`（`python3.12`）。`find_python` 會先找 `python3.12`，再找 `python3` | `/usr/bin/python3` 是 3.9；`coordinator_json.py` 要 3.12（`DirEntry.is_junction`） |
 | gh | MacPorts：`sudo port install gh`，再由使用者自己 `gh auth login` | 主機端的腳本與統籌都用它 |
 | Orca | `/Applications/Orca.app`。CLI 在 `/Applications/Orca.app/Contents/Resources/bin/orca`，Orca 會把它放進 PATH；PATH 上找不到時，`monitor.sh`、`orca_wake.sh`、`wake_listener.py` 也會去這個位置找 | |
+| codebase-memory 鎖檔的 launchd agent | 在管理 checkout 執行 `/bin/sh tools/ops/cbm_lock_touch.sh install`（[codebase-memory 的鎖檔與 tmp_cleaner](#codebase-memory-的鎖檔與-tmp_cleaner)） | 沒裝時，`tmp_cleaner` 會刪掉 daemon 還在用的 cohort 鎖檔，`dispatch.sh`、`close_task.sh` 的索引步驟會被擋 |
 | 不睡眠 | 插電時不睡：`sudo pmset -c sleep 0 disksleep 0`（螢幕照常關） | 主機睡著時 OrbStack 的容器跟著停，daily、news、看門狗都不會跑 |
 
 其他工具（git、node、claude）照一般安裝；路徑見 [LOCAL「工具」](../LOCAL.md#工具)。
@@ -63,7 +64,7 @@
 
 - **原因**（#1469、#1477）：macOS 每天 0 點由 launchd 的 `com.apple.tmp_cleaner` 跑 `/usr/libexec/tmp_cleaner`，刪掉 `/tmp` 底下 atime、mtime、ctime 都超過 3 天的一般檔（`find … -type f -atime +3 -mtime +3 -ctime +3 -delete`；socket 與非空目錄不刪）。codebase-memory 的 runtime 目錄是 `/private/tmp/cbm-daemon-<uid>/`（`CBM_RUNTIME_DIR` 沒設時），裡面的鎖檔引擎只拿來 flock、不更新時間。cohort 鎖檔（`cbm-version-cohort-*-v1.lock`）在 daemon 還在跑時被刪，之後的 CLI 就把那個 daemon 當成 `pre-cohort/unknown` 而拒絕，`dispatch.sh`、`close_task.sh` 的索引步驟被擋，一直到那個 daemon 結束（判讀見 [WORKFLOW「程式索引」](../../WORKFLOW.md#程式索引)）。
 - **做法**：[`cbm_lock_touch.sh`](../../../tools/ops/cbm_lock_touch.sh) 以 launchd agent `com.stock-lab.cbm-lock-touch` 每天 12:00、23:45 與載入時各跑一次，對 runtime 目錄裡已經存在的 `cbm-*` 一般檔 `touch -c`：不建檔、不刪檔、inode 不變；socket 與 symlink 跳過（引擎會比對 socket 的 ctime）。引擎重新驗證鎖檔只看 device、inode、擁有者、權限 0600、連結數 1、沒有 ACL，不看時間（上游 v0.10.8 `src/foundation/private_file_lock.c` 的 `private_file_revalidate`），所以不必重開任何 session。任一天跑過一次，檔案就至少再撐過 3 個 0 點；主機睡著時 launchd 醒來補跑。
-- **安裝**（統籌在管理 checkout 執行，一次）：`/bin/sh tools/ops/cbm_lock_touch.sh install`。它把腳本複製到 `~/.local/share/stock-lab/cbm_lock_touch.sh`、寫 `~/Library/LaunchAgents/com.stock-lab.cbm-lock-touch.plist`，再 `launchctl bootout`（沒載入過會失敗，略過）與 `launchctl bootstrap gui/<uid>`；`RunAtLoad` 讓它馬上跑一次。腳本改了以後重跑 `install` 才會換成新版。
+- **安裝**（統籌在管理 checkout 執行，一次）：`/bin/sh tools/ops/cbm_lock_touch.sh install`。它把腳本複製到 `~/.local/share/stock-lab/cbm_lock_touch.sh`、寫 `~/Library/LaunchAgents/com.stock-lab.cbm-lock-touch.plist`，再 `launchctl bootout`（沒載入過會失敗，略過）與 `launchctl bootstrap gui/<uid>`；`RunAtLoad` 讓它馬上跑一次。`bootout` 之後 launchd 還沒放掉舊的 agent 時，`bootstrap` 可能回 `5: Input/output error`：腳本印出 `launchctl bootstrap … failed; run install again` 並 exit 1，這時再跑一次 `install`，然後用下面的 `launchctl print` 確認。腳本改了以後重跑 `install` 才會換成新版。
 - **移除**：`/bin/sh tools/ops/cbm_lock_touch.sh uninstall`（`bootout`、刪 plist 與複本，log 留著）。
 - **怎麼查**：
   - agent 有沒有在跑：`launchctl print gui/$(id -u)/com.stock-lab.cbm-lock-touch | grep -E 'state|runs|last exit code'`，`last exit code` 要是 0。
@@ -94,6 +95,7 @@
 5. **新主機部署**：
    - `git clone git@github.com:YiCheng0608/stock-lab.git ~/stock-lab-release`，`.env` 由使用者建，`STOCK_COORDINATION_DIR` 填這台的 `~/stock-lab-data/logs`，要寫成絕對路徑。
    - 從管理 checkout 執行 `bash tools/ops/deploy.sh <第 1 步記下的 tag>`（[部署](../../RELEASE.md#部署)）。
+   - 新主機是 macOS 時，在管理 checkout 執行 `/bin/sh tools/ops/cbm_lock_touch.sh install`（[codebase-memory 的鎖檔與 tmp_cleaner](#codebase-memory-的鎖檔與-tmp_cleaner)）；切回 Windows 時不必裝。
    - 快照裡有第 1 步開的維護標記。`deploy.sh` 核對通過後會自己把它關掉（部署記錄的 `maintenance` 是 `turned_off`），新主機的排程從下一個觸發開始。
 6. **停舊主機**：使用者同意後，在舊主機執行 `docker compose -p stock-lab stop`。不加 `down -v`，volume 留著，要切回時可以用。舊主機的 Orca、統籌 session 也結束，只留新主機的統籌。
 7. **驗證**：在新主機跑 [verify-stock-lab 真資料模式](../../../.claude/skills/verify-stock-lab/SKILL.md#真資料模式)；下一次 daily、news 跑完後看門狗沒有警報。

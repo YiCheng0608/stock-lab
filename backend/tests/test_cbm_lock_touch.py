@@ -196,12 +196,13 @@ FAKE_LAUNCHCTL = """#!/bin/sh
 printf '%s\\n' "$*" >>"$FAKE_DIR/launchctl.log"
 case "$1" in
   bootout) exit "${FAKE_BOOTOUT_RC:-0}" ;;
+  bootstrap) exit "${FAKE_BOOTSTRAP_RC:-0}" ;;
 esac
 exit 0
 """
 
 
-def _fake_bin(tmp_path: Path) -> dict[str, str]:
+def _fake_bin(tmp_path: Path, **extra: str) -> dict[str, str]:
     fake = tmp_path / "fake"
     fake.mkdir()
     launchctl = fake / "launchctl"
@@ -211,6 +212,7 @@ def _fake_bin(tmp_path: Path) -> dict[str, str]:
         tmp_path,
         PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
         FAKE_DIR=str(fake),
+        **extra,
     )
 
 
@@ -279,3 +281,117 @@ def test_uninstall_unloads_and_removes_only_its_own_files(tmp_path):
     assert (runtime / "cbm-version-cohort-daemon-v1.lock").stat().st_ino == lock.st_ino
     calls = (tmp_path / "fake" / "launchctl.log").read_text().splitlines()
     assert calls == [f"bootout gui/{os.getuid()}/{LABEL}"]
+
+
+def test_a_file_not_owned_is_skipped_with_its_own_reason():
+    # A test cannot create a file it does not own without root, and `[ -O ]` is a shell
+    # builtin no fake on PATH replaces; so the reason and its order are read off the script.
+    text = SCRIPT.read_text()
+    assert 'echo "skipped $name (not owned)"' in text
+    assert text.index('[ ! -O "$path" ]') > text.index('[ ! -f "$path" ]')
+
+
+# A fake touch first on PATH, for the failure paths of the real one.
+FAKE_TOUCH = """#!/bin/sh
+for last; do :; done
+case "$FAKE_TOUCH_MODE" in
+  fail) echo "touch: $last: Operation not permitted" >&2; exit 1 ;;
+  replace) : >"$last.new"; chmod 600 "$last.new"; mv -f "$last.new" "$last" ;;
+  remove) rm -f "$last" ;;
+esac
+exit 0
+"""
+
+
+def _fake_touch(tmp_path: Path, mode: str) -> dict[str, str]:
+    fake = tmp_path / "faketouch"
+    fake.mkdir()
+    touch = fake / "touch"
+    touch.write_text(FAKE_TOUCH)
+    touch.chmod(0o755)
+    return _env(
+        tmp_path,
+        PATH=f"{fake}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+        FAKE_TOUCH_MODE=mode,
+    )
+
+
+def test_an_inode_changed_by_the_touch_fails(tmp_path):
+    runtime = _runtime(tmp_path)
+    old = _old_file(runtime / "cbm-version-cohort-daemon-v1.lock")
+
+    result = _run(_fake_touch(tmp_path, "replace"))
+
+    new = (runtime / "cbm-version-cohort-daemon-v1.lock").stat().st_ino
+    assert new != old.st_ino
+    assert result.returncode == 1
+    line = f"failed cbm-version-cohort-daemon-v1.lock (inode {old.st_ino} -> {new})"
+    assert line in result.stdout
+    assert f"done dir={runtime} touched=0 skipped=0 failed=1" in result.stdout
+
+
+def test_a_failed_touch_fails(tmp_path):
+    runtime = _runtime(tmp_path)
+    _old_file(runtime / "cbm-version-cohort-daemon-v1.lock")
+
+    result = _run(_fake_touch(tmp_path, "fail"))
+
+    assert result.returncode == 1
+    assert "failed cbm-version-cohort-daemon-v1.lock (touch)" in result.stdout
+    assert "Operation not permitted" in result.stderr
+    assert f"done dir={runtime} touched=0 skipped=0 failed=1" in result.stdout
+
+
+def test_a_file_gone_before_the_touch_is_not_a_failure(tmp_path):
+    runtime = _runtime(tmp_path)
+    _old_file(runtime / "cbm-version-cohort-daemon-v1.lock")
+
+    result = _run(_fake_touch(tmp_path, "remove"))
+
+    assert result.returncode == 0, result.stdout
+    assert "gone cbm-version-cohort-daemon-v1.lock" in result.stdout
+    assert f"done dir={runtime} touched=0 skipped=0 failed=0" in result.stdout
+    assert list(runtime.iterdir()) == []
+
+
+def test_a_symlinked_runtime_dir_is_not_followed(tmp_path):
+    target = tmp_path / "elsewhere"
+    target.mkdir(mode=0o700)
+    old = _old_file(target / "cbm-version-cohort-daemon-v1.lock")
+    (tmp_path / "tmp").mkdir()
+    runtime = tmp_path / "tmp" / f"cbm-daemon-{os.getuid()}"
+    runtime.symlink_to(target)
+
+    result = _run(_env(tmp_path))
+
+    assert result.returncode == 0, result.stderr
+    assert f"no runtime dir {runtime}" in result.stdout
+    after = (target / "cbm-version-cohort-daemon-v1.lock").stat()
+    assert after.st_mtime_ns == old.st_mtime_ns
+
+
+def test_a_failed_bootstrap_fails_the_install(tmp_path):
+    env = _fake_bin(tmp_path)
+    (tmp_path / "home").mkdir()
+    env["FAKE_BOOTSTRAP_RC"] = "5"
+
+    result = _run(env, "install")
+
+    assert result.returncode == 1
+    plist = tmp_path / "home" / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+    assert (
+        f"launchctl bootstrap gui/{os.getuid()} {plist} failed; run install again"
+        in (result.stderr)
+    )
+    assert "installed" not in result.stdout
+
+
+@pytest.mark.parametrize("command", ["install", "uninstall"])
+def test_an_empty_home_is_refused(tmp_path, command):
+    env = _fake_bin(tmp_path, HOME="")
+
+    result = _run(env, command)
+
+    assert result.returncode == 2
+    assert f"HOME is empty; refusing to {command}" in result.stderr
+    assert not (tmp_path / "fake" / "launchctl.log").exists()

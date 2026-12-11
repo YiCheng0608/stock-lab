@@ -51,8 +51,13 @@ touch_all() {
     for path in "$dir"/cbm-*; do
         [ -e "$path" ] || [ -L "$path" ] || continue
         name=${path##*/}
-        if [ -L "$path" ] || [ ! -f "$path" ] || [ ! -O "$path" ]; then
+        if [ -L "$path" ] || [ ! -f "$path" ]; then
             echo "skipped $name (not a regular file)"
+            skipped=$((skipped + 1))
+            continue
+        fi
+        if [ ! -O "$path" ]; then
+            echo "skipped $name (not owned)"
             skipped=$((skipped + 1))
             continue
         fi
@@ -83,6 +88,11 @@ xml_escape() {
 }
 
 paths() {
+    # An empty HOME would point the plist, the copy and uninstall's rm at /Library and /.local.
+    if [ -z "${HOME:-}" ]; then
+        echo "HOME is empty; refusing to $1" >&2
+        exit 2
+    fi
     copy_dir="$HOME/.local/share/stock-lab"
     copy="$copy_dir/cbm_lock_touch.sh"
     plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -131,14 +141,15 @@ EOF
 }
 
 install_agent() {
-    paths
+    paths install
     mkdir -p "$copy_dir" "$log_dir" "$HOME/Library/LaunchAgents" || exit 1
     cp -- "$0" "$copy.tmp" && chmod 755 "$copy.tmp" && mv -f "$copy.tmp" "$copy" || exit 1
     write_plist "$plist.tmp" && mv -f "$plist.tmp" "$plist" || exit 1
     # Not loaded yet is fine; a loaded one is replaced so the new plist takes effect.
     launchctl bootout "$domain/$label" 2>/dev/null
     if ! launchctl bootstrap "$domain" "$plist"; then
-        echo "launchctl bootstrap $domain $plist failed" >&2
+        # Right after bootout launchd may not have let go yet (5: Input/output error).
+        echo "launchctl bootstrap $domain $plist failed; run install again" >&2
         exit 1
     fi
     echo "installed $label: $plist -> $copy (log $log)"
@@ -146,7 +157,7 @@ install_agent() {
 }
 
 uninstall_agent() {
-    paths
+    paths uninstall
     launchctl bootout "$domain/$label" 2>/dev/null
     rm -f -- "$plist" "$copy"
     echo "uninstalled $label (log kept: $log)"
