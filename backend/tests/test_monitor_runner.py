@@ -15,6 +15,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -284,3 +285,142 @@ def test_trial_refuses_without_the_token_line(h: Harness) -> None:
     result = _runner(h, "trial")
     assert result.returncode == 1 and "沒有 GH_TOKEN 列" in result.stderr
     assert h.calls("gh") == []
+
+
+# --- #1514: the programs the event sources declare (HOST_PROGRAMS) ----------------------
+
+
+def _sources(h: Harness, names: list[str]) -> None:
+    path = h.ops / "workflow.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["event_sources"] = names
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _source(h: Harness, name: str, extra: str = "") -> None:
+    """An event source with no events and no status lines, and EXTRA."""
+    (h.ops / f"{name}.py").write_text(
+        "STATUS = ()\n"
+        "def events(logs, origin, now):\n    return []\n"
+        "def status(logs):\n    return {}\n" + extra,
+        encoding="utf-8",
+    )
+
+
+def _without(h: Harness, program: str) -> str:
+    """A PATH with the fakes but no PROGRAM: not the fake's, nor a real one."""
+    (h.bin / program).unlink()
+    rest = os.pathsep.join(
+        d
+        for d in os.environ.get("PATH", "").split(os.pathsep)
+        if d and not (Path(d) / program).exists()
+    )
+    return f"{h.bin}{os.pathsep}{rest}"
+
+
+@pytest.mark.parametrize("how", ["no-sources", "no-declaration"])
+def test_without_a_source_that_declares_docker_none_is_asked_for(
+    h: Harness, how: str
+) -> None:
+    """AC-5: docker is the event source's need, not the runner's: with no event source,
+    or one that declares no HOST_PROGRAMS, install and trial do without it."""
+    if how == "no-sources":
+        _sources(h, [])
+    else:
+        _source(h, "quiet_source")
+        _sources(h, ["quiet_source"])
+    path = _without(h, "docker")
+    trial = _runner(h, "trial", PATH=path)
+    assert "找不到" not in trial.stderr, trial.stderr
+    assert trial.returncode == 0, trial.stdout + trial.stderr
+    assert "gh：通" in trial.stdout and "事件來源：通" in trial.stdout
+    result = _runner(h, "install", PATH=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "docker" not in json.dumps(_plist(h))
+
+
+def test_install_refuses_without_the_docker_stock_labs_source_declares(
+    h: Harness,
+) -> None:
+    """Under stock-lab's settings docker is still asked for, and the refusal says which
+    source wants it."""
+    path = _without(h, "docker")
+    for command in ("install", "trial"):
+        result = _runner(h, command, PATH=path)
+        assert result.returncode == 1, command
+        assert "找不到 docker（事件來源 stock_lab_events 要的）" in result.stderr
+    assert not (h.home / "Library" / "LaunchAgents").exists()
+    assert h.calls("launchctl") == []
+
+
+@pytest.mark.parametrize(
+    ("extra", "words"),
+    [
+        ("raise ImportError('boom')\n", "ImportError: boom"),
+        ("HOST_PROGRAMS = 'docker'\n", "HOST_PROGRAMS 要是程式名的陣列"),
+        ("HOST_PROGRAMS = ('docker; rm -rf x',)\n", "HOST_PROGRAMS 要是程式名的陣列"),
+    ],
+    ids=["import", "string", "not-a-name"],
+)
+def test_install_refuses_when_the_sources_cannot_be_asked(
+    h: Harness, extra: str, words: str
+) -> None:
+    """A source that cannot be loaded, or whose HOST_PROGRAMS is not a list of program
+    names: no agent is installed that may lack a program; the reason is on stderr."""
+    _source(h, "broken_source", extra)
+    _sources(h, ["stock_lab_events", "broken_source"])
+    for command in ("install", "trial"):
+        result = _runner(h, command)
+        assert result.returncode == 1, command
+        assert "問不到事件來源要的程式" in result.stderr, result.stderr
+        assert "事件來源 broken_source" in result.stderr and words in result.stderr
+    assert not (h.home / "Library" / "LaunchAgents").exists()
+    assert h.calls("launchctl") == [] and h.calls("gh") == []
+
+
+def test_stock_labs_agent_path_is_the_one_1509_wrote(h: Harness) -> None:
+    """The directories of gh, docker and timeout in that order, then orca, bash, Python
+    and the system's: an agent installed by #1509 has this PATH and need not be
+    installed again. gh and docker are put in directories of their own to see the order."""
+    dirs = {}
+    for program in ("gh", "docker"):
+        dirs[program] = h.root / f"bin-{program}"
+        dirs[program].mkdir()
+        (h.bin / program).rename(dirs[program] / program)
+    path = os.pathsep.join(
+        [str(dirs["gh"]), str(dirs["docker"]), str(h.bin), os.environ.get("PATH", "")]
+    )
+    result = _runner(h, "install", PATH=path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    doc = _plist(h)
+    program = doc["ProgramArguments"]
+    timeout = shutil.which("timeout", path=path) or shutil.which("gtimeout", path=path)
+    want = []
+    for d in (
+        str(dirs["gh"]),
+        str(dirs["docker"]),
+        str(Path(timeout).parent),
+        str(h.bin),  # orca
+        str(Path(program[0]).parent),
+        str(Path(program[program.index("--python") + 1]).parent),
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+    ):
+        if d not in want:
+            want.append(d)
+    assert doc["EnvironmentVariables"]["PATH"] == ":".join(want)
+
+
+def test_the_sources_declare_what_the_host_runner_needs() -> None:
+    """event_queue.py host-programs, the question install and trial ask: stock-lab's
+    source needs docker."""
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", str(OPS / "event_queue.py"), "host-programs"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "docker\tstock_lab_events\n"

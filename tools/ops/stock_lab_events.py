@@ -10,6 +10,7 @@ sources」):
   status(logs)               the end line of the newest daily and news log and the last
                              watchdog line (job_tails), under the STATUS keys
   replay_tier(event, memo)   wake_replay.py's tier of a stored job_end event (#1509)
+  HOST_PROGRAMS              ("docker",): what the host runner reads the logs with (#1514)
 
 LOGS is the directory of the job logs (<data>/logs): daily-YYYYMMDD.log, news-…, the
 .log.gz job.py leaves of one older than 7 days (#1440), and watchdog.log. Moved here from
@@ -63,6 +64,9 @@ STATUS = (
 
 # Where the logs are when the monitor is not in the scheduler container (#1509).
 HOST_RUNNERS = ("launchd",)
+# What a host runner needs on its PATH for container_read (#1514): monitor_runner.sh install
+# and trial refuse without it, and put its directory into the agent's PATH.
+HOST_PROGRAMS = ("docker",)
 SERVICE = "scheduler"  # docker-compose.yml's service that runs serve, and the monitor
 CONTAINER_LOGS = "/data/logs"
 CONTAINER_SCRIPT = "/app/tools/ops/stock_lab_events.py"
