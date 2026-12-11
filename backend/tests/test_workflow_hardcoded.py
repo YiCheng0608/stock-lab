@@ -26,8 +26,15 @@ monitor runs on the host too: monitor_runner.sh (scanned) names its launchd agen
 github_repo, and neither it nor monitor.sh writes where stock-lab's scheduler container
 keeps the queue (/coordination), its tools (/app/tools/ops) or serve's monitor settings;
 stock_lab_events.py reads the job logs in that container. wake_replay.py asks the event
-sources for the tiers of their events, so ALLOWED is empty. checks.py's project rules join
-with #1432's seventh.
+sources for the tiers of their events, so ALLOWED is empty. Since #1514 (#1432's seventh
+and last) the CI checks are a core too: tools/ci/checks.py writes no stock-lab path list,
+job flag, lint target or Windows rule (CI: a product path in quotes, a compose file name,
+ruff as a command); they come from stock_lab_checks.py, which workflow.json ci_rules
+names. evidence_pack.py and cbm_lock_touch.sh (its launchd label and directories named
+after github_repo) are scanned as well, and every file of tools/ops and tools/ci belongs
+somewhere (test_every_tool_file_is_scanned_or_the_projects): SCANNED, PROJECT_FILES with
+its reason, or a test. With this the first stage of #1432 (decision 7572131652) is whole:
+the workflow tools carry no stock-lab value, and what is stock-lab's is named below.
 """
 
 from __future__ import annotations
@@ -76,10 +83,39 @@ SCANNED = (
             "agent_guard.cjs",
             "sweep.sh",
             "monitor_runner.sh",
+            # #1514: the evidence packing sweep.sh runs (#1440), and codebase-memory's
+            # lock touch (#1477), whose launchd agent is named after github_repo
+            "evidence_pack.py",
+            "cbm_lock_touch.sh",
         )
     ),
+    # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
     ROOT / "tools" / "ci" / "checks.py",
 )
+# The files of tools/ops and tools/ci that are stock-lab's own, not the workflow's (#1514):
+# what they write is stock-lab's, so they are not scanned; a new project brings its own or
+# none (docs/ops/WORKFLOW_CONFIG.md 換專案要改哪些設定與模組). path -> why.
+PROJECT_FILES = {
+    "tools/ops/stock_lab_events.py": "事件來源：stock-lab 排程與看門狗的日誌（event_sources）",
+    "tools/ops/stock_lab_guard.cjs": "hook 的專案規則：stock-lab 的 compose project（guard_rules）",
+    "tools/ops/quote_guard.py": "出站內容檢查：富果報價守門（outbound_checks）",
+    "tools/ops/quote_guard.cjs": "出站內容檢查：富果報價守門的 hook 版（outbound_checks）",
+    "tools/ops/quote_patterns.json": "富果報價守門的樣式（quote_guard 兩份共用）",
+    "tools/ops/quote_guard_cases.json": "富果報價守門的測試案例（fixture）",
+    "tools/ops/watchdog.sh": "stock-lab scheduler 容器的看門狗",
+    "tools/ops/watchdog_helper.py": "看門狗的 Python 部分（每日資料檢查）",
+    "tools/ops/data_check.py": "stock-lab 每日資料的檢查（看門狗呼叫）",
+    "tools/ops/deploy.sh": "stock-lab 的部署（發佈 checkout、compose）",
+    "tools/ops/copy_db.py": "取 stock-lab 正式 DB 的唯讀副本",
+    "tools/ops/db_revision.py": "stock-lab DB 的 Alembic 版本",
+    "tools/ops/raw_compress.py": "壓縮 stock-lab 的 raw 抓取檔（#1439）",
+    "tools/ops/screenshot.cjs": "stock-lab 前端頁面的 PR 截圖",
+    "tools/ci/stock_lab_checks.py": "CI 的專案規則：路徑、job 旗標、lint、Windows 執行層（ci_rules）",
+    "tools/ci/suite_split.py": "stock-lab 後端測試的分片與 suite 檢查",
+    "tools/ci/docker_suite.json": "stock-lab image 的測試清單",
+    "tools/ci/import_modules.py": "stock-lab 後端模組的 import 檢查",
+    "tools/ci/pr_samples.json": "真實 PR 的 fixture（test_checks.py 用）",
+}
 
 # (what, pattern): the values of workflow.json as they were written before #1433.
 PATTERNS = (
@@ -142,7 +178,15 @@ MONITOR = (
     ("launchd label", re.compile(r"com\.stock-lab\b")),
     ("serve 的 monitor 設定", re.compile(r"\bSTOCK_(?:MONITOR|COORDINATION_DIR)\b")),
 )
-PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER, *MONITOR)
+# stock-lab's CI rules (#1514): stock_lab_checks.py, named in ci_rules. A product path as a
+# value ("backend/…, 'frontend/…), the compose files by name, ruff as a command; not the
+# words in prose (agent_guard.cjs's "docker-compose)" comment, a backend/ in a sentence).
+CI = (
+    ("引號裡的產品路徑", re.compile(r"[\"'`](?:backend|frontend)/")),
+    ("compose 檔名", re.compile(r"docker-compose(?:\.dev)?\.ya?ml")),
+    ("lint 命令", re.compile(r"[\"'`]ruff[\"'`]")),
+)
+PATTERNS = (*PATTERNS, *OUTBOUND, *GUARD, *DOCKER, *MONITOR, *CI)
 # (file name, what) -> (why, the issue that clears it): a pattern one file of SCANNED may
 # still write (#1460 決定 7587276959). File and pattern together: another pattern in the
 # file, or the pattern in another file, is still found; an entry whose pattern is no
@@ -226,6 +270,14 @@ def test_no_workflow_value_written_in(path: Path) -> None:
         "label=com.stock-lab.monitor",
         'if [ "${STOCK_MONITOR:-off}" != off ]; then',
         "queue=${STOCK_COORDINATION_DIR:-./.coordination}",
+        # #1514: what checks.py and cbm_lock_touch.sh wrote before stock_lab_checks.py
+        'BACKEND_MARKDOWN_DIRS: tuple[str, ...] = ("backend/worker/prompts/",)',
+        '    if p.startswith(("frontend/", "tools/", "backend/"))',
+        "        and not p.startswith('frontend/')",
+        '    {"docker-compose.yml", "docker-compose.dev.yml"}',
+        "    docker-compose.dev.yml",
+        '    ("ruff", "check", "--no-cache", "backend", "tools"),',
+        "label=com.stock-lab.cbm-lock-touch",
     ],
 )
 def test_the_check_sees_each_value(line: str) -> None:
@@ -248,6 +300,9 @@ def test_the_check_passes_reads_of_the_settings() -> None:
         'task_name_re="^($task_prefix_alt)([0-9]+)([-_.]|\\$)"\n'
         "# the Docker resources named t<n>/task-<n> and t<issue>|task-<issue> notes\n"
         "the stock-lab-research volume, a ttask-1 name, at|task- and t-x | task-y\n"
+        # #1514: the words in prose and comments, a path not in quotes
+        "// docker-compose) and the backend/ tests; a frontend/ change\n"
+        'path = ROOT / "backend" / "app"; ruff_cache = ".ruff_cache"\n'
     )
     assert hits(text) == []
 
@@ -338,3 +393,105 @@ def test_the_project_guard_rules_are_not_scanned() -> None:
     assert OPS / f"{name}.cjs" not in SCANNED
     assert OPS / "agent_guard.cjs" in SCANNED
     assert not [entry for entry in ALLOWED if entry[0] == "agent_guard.cjs"]
+
+
+def _tool_files() -> list[str]:
+    """The files of tools/ops and tools/ci: git's list (tracked, and new ones it does not
+    ignore), or the directories' when there is no git (the image has no .git)."""
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+            + ["--", "tools/ops", "tools/ci"],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout
+        names = [n.decode("utf-8") for n in out.split(b"\0") if n]
+    except (OSError, subprocess.CalledProcessError):
+        names = []
+    if names:
+        return sorted({name for name in names if (ROOT / name).is_file()})
+    return sorted(
+        p.relative_to(ROOT).as_posix()
+        for d in (OPS, ROOT / "tools" / "ci")
+        for p in d.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    )
+
+
+def unowned(names, scanned=SCANNED, project=PROJECT_FILES) -> list[str]:
+    """The NAMES that are neither scanned, nor the project's (PROJECT_FILES), nor a test
+    (test_*.py, *.test.cjs) or the settings (workflow.json)."""
+    known = {p.relative_to(ROOT).as_posix() for p in scanned} | set(project)
+    return [
+        name
+        for name in names
+        if name not in known
+        and name != "tools/ops/workflow.json"
+        and not re.fullmatch(
+            r"test_\w+\.py|[\w.-]+\.test\.cjs", name.rsplit("/", 1)[-1]
+        )
+    ]
+
+
+def test_every_tool_file_is_scanned_or_the_projects() -> None:
+    """#1514 (#1432 AC-2): a new file in tools/ops or tools/ci joins SCANNED (a core:
+    every pattern is checked) or PROJECT_FILES with a reason; none is left unowned."""
+    names = _tool_files()
+    assert "tools/ci/checks.py" in names and "tools/ops/patrol.sh" in names
+    left = unowned(names)
+    assert not left, (
+        f"{'、'.join(left)} 沒有歸屬：通用的加進 SCANNED，stock-lab 專屬的加進 "
+        "PROJECT_FILES 並寫原因（docs/ops/WORKFLOW_CONFIG.md 寫死值的檢查）"
+    )
+
+
+def test_an_unowned_file_is_found() -> None:
+    """The check itself, on a list of its own: one new tool file, and the same once it is
+    scanned or the project's; tests and the settings belong as they are."""
+    names = ["tools/ops/patrol.sh", "tools/ops/new_tool.sh", "tools/ci/new_rule.py"]
+    assert unowned(names) == ["tools/ops/new_tool.sh", "tools/ci/new_rule.py"]
+    assert unowned(names, scanned=(*SCANNED, OPS / "new_tool.sh")) == [
+        "tools/ci/new_rule.py"
+    ]
+    project = {**PROJECT_FILES, "tools/ci/new_rule.py": "why"}
+    assert unowned(names, project=project) == ["tools/ops/new_tool.sh"]
+    tests = ["tools/ci/test_x.py", "tools/ops/a.test.cjs", "tools/ops/workflow.json"]
+    assert unowned(tests) == []
+    assert unowned(["tools/ops/test_data.json", "tools/ops/x.test.js"]) == [
+        "tools/ops/test_data.json",
+        "tools/ops/x.test.js",
+    ]
+
+
+def test_project_files_are_not_scanned_and_exist() -> None:
+    """A file is a core or the project's, not both; a stale entry of PROJECT_FILES (a file
+    removed or renamed) fails."""
+    scanned = {p.relative_to(ROOT).as_posix() for p in SCANNED}
+    assert not scanned & set(PROJECT_FILES)
+    for name, why in PROJECT_FILES.items():
+        assert (ROOT / name).is_file(), name
+        assert why.strip(), name
+    for path in SCANNED:
+        assert path.is_file(), path
+
+
+def test_the_ci_checks_core_is_scanned_and_its_rules_are_not() -> None:
+    """#1514: checks.py is scanned with every pattern; the module workflow.json ci_rules
+    names is the project's own file."""
+    import json
+
+    name = json.loads((OPS / "workflow.json").read_text(encoding="utf-8"))["ci_rules"]
+    assert name == "stock_lab_checks"
+    rules = ROOT / "tools" / "ci" / f"{name}.py"
+    assert rules.is_file() and rules not in SCANNED
+    assert f"tools/ci/{name}.py" in PROJECT_FILES
+    assert ROOT / "tools" / "ci" / "checks.py" in SCANNED
+    assert OPS / "evidence_pack.py" in SCANNED and OPS / "cbm_lock_touch.sh" in SCANNED
+    assert "tools/ops/raw_compress.py" in PROJECT_FILES
+    assert ALLOWED == {}
+    # The rules module writes what the core may not: the check would see it there.
+    text = rules.read_text(encoding="utf-8")
+    assert {what for what, _ in CI} <= {h.split(": ", 1)[1] for h in hits(text)}

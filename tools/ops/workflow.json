@@ -16,5 +16,6 @@
   "governance_body_limit": 14336,
   "event_sources": ["stock_lab_events"],
   "outbound_checks": ["quote_guard"],
-  "guard_rules": "stock_lab_guard"
+  "guard_rules": "stock_lab_guard",
+  "ci_rules": "stock_lab_checks"
 }

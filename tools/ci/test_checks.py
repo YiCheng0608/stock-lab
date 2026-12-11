@@ -10,11 +10,7 @@ import tempfile
 import unittest
 
 from checks import (
-    HIGH_RISK_PATHS,
-    LINT_COMMANDS,
     ROOT,
-    RUNTIME_PATHS,
-    WINDOWS_SCRIPT,
     ac_results,
     anchors,
     change_flags,
@@ -27,6 +23,12 @@ from checks import (
     path_matches,
     pr_changes,
     pr_errors,
+)
+from stock_lab_checks import (
+    HIGH_RISK_PATHS,
+    LINT_COMMANDS,
+    RUNTIME_PATHS,
+    WINDOWS_SCRIPT,
     windows_runtime_errors,
 )
 
@@ -744,6 +746,11 @@ class RepositoryWorkingTree(unittest.TestCase):
         git("init", "-q", "-b", "master")
         # The copy runs with its own ROOT, so it checks this repository.
         commit("tools/ci/checks.py", (ROOT / "tools/ci/checks.py").read_text("utf-8"))
+        # The project's rules workflow.json ci_rules names (#1514).
+        commit(
+            "tools/ci/stock_lab_checks.py",
+            (ROOT / "tools/ci/stock_lab_checks.py").read_text("utf-8"),
+        )
         # The repository its absolute links name (#1433): the workflow settings' loader.
         for name in ("tools/ops/workflow.json", "tools/ops/workflow_config.py"):
             commit(name, (ROOT / name).read_text("utf-8"))
@@ -1576,6 +1583,190 @@ class VerifyFonts(unittest.TestCase):
             with self.subTest(step=step["name"]):
                 self.assertEqual(step.get("continue-on-error"), "true")
                 self.assertIn("timeout-minutes", step)
+
+
+class ProjectRules(unittest.TestCase):
+    """CI 的專案規則壞了就擋（#1514 AC-3）：設定讀不到、設了的 ci_rules 模組不存在、
+    import 失敗、缺必要的部分、執行時拋例外或回傳格式不對，四個模式都非 0 結束、stderr
+    寫原因；changes 不寫任何旗標。沒有設定（ci_rules 是 null）時只跑通用規則、印一行提示，
+    changes 把 workflow 讀的每個旗標都給 true。
+
+    Each test runs the CLI in a temporary repository holding the core, the settings and
+    their loader, the outbound core (no check set, so rule g passes) and ci.yml.
+    """
+
+    MODES = ("changes", "repository", "lint", "pr")
+    COPIED = (
+        "tools/ci/checks.py",
+        "tools/ci/stock_lab_checks.py",
+        "tools/ops/workflow.json",
+        "tools/ops/workflow_config.py",
+        "tools/ops/outbound.py",
+        ".github/workflows/ci.yml",
+    )
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+        for name in self.COPIED:
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(
+                (ROOT / name).read_text(encoding="utf-8"), encoding="utf-8"
+            )
+        self.settings(outbound_checks=[])
+        PrRange.git(self.repo, "init", "-q", "-b", "master")
+        PrRange.git(self.repo, "add", ".")
+        PrRange.git(self.repo, "commit", "-q", "-m", "base")
+        self.base = PrRange.git(self.repo, "rev-parse", "HEAD")
+        (self.repo / "backend/app").mkdir(parents=True)
+        (self.repo / "backend/app/a.py").write_text("x = 1\n", encoding="utf-8")
+        PrRange.git(self.repo, "add", ".")
+        PrRange.git(self.repo, "commit", "-q", "-m", "change")
+
+    def settings(self, **change) -> None:
+        path = self.repo / "tools/ops/workflow.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.update(change)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    def rules(self, source: str, name: str = "bad_rules") -> None:
+        (self.repo / f"tools/ci/{name}.py").write_text(source, encoding="utf-8")
+        self.settings(ci_rules=name)
+
+    def run_mode(self, mode: str) -> tuple[subprocess.CompletedProcess, str]:
+        output = self.repo.parent / f"{self.repo.name}-github-output"
+        output.write_text("", encoding="utf-8")
+        self.addCleanup(output.unlink, missing_ok=True)
+        env = {
+            **os.environ,
+            "GITHUB_OUTPUT": str(output),
+            "PR_BODY": "Closes #1\n",
+            "PR_LABELS": "[]",
+        }
+        result = subprocess.run(
+            [sys.executable, "-B", "tools/ci/checks.py", mode, "--base", self.base],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        return result, output.read_text(encoding="utf-8")
+
+    def assert_blocked(self, *reason: str) -> None:
+        for mode in self.MODES:
+            result, output = self.run_mode(mode)
+            self.assertNotEqual(result.returncode, 0, (mode, result.stdout))
+            self.assertIn(f"checks.py {mode}: CI 專案規則不能用", result.stderr, mode)
+            for words in reason:
+                self.assertIn(words, result.stderr, mode)
+            # changes never gives a flag, so no job is skipped on a false one.
+            self.assertEqual(output, "", mode)
+            self.assertNotIn('"required"', result.stdout, mode)
+
+    def test_the_settings_cannot_be_read(self):
+        (self.repo / "tools/ops/workflow.json").unlink()
+        self.assert_blocked("流程設定讀不到", "workflow.json")
+
+    def test_a_file_without_ci_rules_cannot_be_read(self):
+        path = self.repo / "tools/ops/workflow.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        del data["ci_rules"]
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assert_blocked("缺鍵 ci_rules")
+
+    def test_the_module_set_does_not_exist(self):
+        self.settings(ci_rules="no_such_rules")
+        self.assert_blocked("ci/no_such_rules.py 不存在")
+
+    def test_the_module_fails_to_import(self):
+        self.rules("import no_such_module_anywhere\n")
+        self.assert_blocked("bad_rules 載入失敗：ModuleNotFoundError")
+        self.rules("raise SystemExit(0)\n", "exits_rules")
+        self.assert_blocked("exits_rules 載入失敗：SystemExit")
+
+    def test_the_module_lacks_a_part(self):
+        source = (ROOT / "tools/ci/stock_lab_checks.py").read_text(encoding="utf-8")
+        self.rules(source + "\ndel product_paths, SCREENSHOT_SCOPE\n")
+        self.assert_blocked("bad_rules 缺少 product_paths、SCREENSHOT_SCOPE")
+        self.rules(source + "\nHIGH_RISK_PATHS = 'tools/ops/'\n", "value_rules")
+        self.assert_blocked("value_rules.HIGH_RISK_PATHS 要是路徑樣式的字串陣列")
+
+    RAISING = (
+        "HIGH_RISK_PATHS = ()\n"
+        "SCREENSHOT_SCOPE = 'ui'\n"
+        "def change_flags(paths): raise RuntimeError('boom')\n"
+        "def lint_commands(): raise RuntimeError('boom')\n"
+        "def product_paths(paths): raise RuntimeError('boom')\n"
+        "def screenshot_paths(paths): raise RuntimeError('boom')\n"
+        "def repository_errors(): raise RuntimeError('boom')\n"
+    )
+
+    def test_the_module_raises(self):
+        self.rules(self.RAISING)
+        self.assert_blocked("拋出 RuntimeError: boom")
+        self.rules(self.RAISING.replace("raise RuntimeError('boom')", "exit(3)"), "ex")
+        self.assert_blocked("拋出 SystemExit: 3")
+
+    def test_the_module_answers_in_the_wrong_shape(self):
+        self.rules(self.RAISING.replace("raise RuntimeError('boom')", "return None"))
+        self.assert_blocked("回傳的格式不對")
+        flags = self.RAISING.replace("raise RuntimeError('boom')", "return ['x']")
+        self.rules(flags.replace("return ['x']", "return {'python': 'yes'}", 1), "f")
+        result, output = self.run_mode("changes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("f.change_flags 回傳的格式不對", result.stderr)
+        self.assertEqual(output, "")
+
+    def test_without_project_rules_only_the_core_runs(self):
+        self.settings(ci_rules=None)
+        notice = "沒有設定 CI 專案規則（tools/ops/workflow.json ci_rules 是 null）"
+        result, output = self.run_mode("changes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(notice, result.stderr)
+        # Every output ci.yml reads from the changes job, true: more jobs, never fewer.
+        self.assertEqual(output.split(), ["frontend=true", "python=true"])
+        result, _ = self.run_mode("lint")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(notice, result.stderr)
+        self.assertIn("沒有 lint 命令", result.stdout)
+        result, _ = self.run_mode("repository")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(notice, result.stderr)
+        # backend/app is no product path without rules: no AC section, no label asked.
+        result, _ = self.run_mode("pr")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(notice, result.stderr)
+        self.assertEqual(result.stderr.count(notice), 1)
+        # The core's rules still run: e, a closing keyword in a commit message.
+        (self.repo / "x.md").write_text("x\n", encoding="utf-8")
+        PrRange.git(self.repo, "add", ".")
+        PrRange.git(self.repo, "commit", "-q", "-m", "fixes #3")
+        result, _ = self.run_mode("pr")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("e: commit", result.stderr)
+
+    def test_stock_labs_rules_are_the_ones_set(self):
+        """The settings name stock_lab_checks, and a change to backend/app runs python."""
+        result, output = self.run_mode("changes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output.split(), ["python=true", "frontend=true"])
+        self.assertNotIn("沒有設定 CI 專案規則", result.stderr)
+
+
+class EventSourcesRunInTheContainer(unittest.TestCase):
+    def test_every_event_source_is_runtime_code(self):
+        """#1514: the modules workflow.json event_sources names run in the scheduler
+        container (the monitor loads them; the host runner runs their read there), so
+        the Windows check reads them; a new source cannot be left out."""
+        sources = json.loads(
+            (ROOT / "tools/ops/workflow.json").read_text(encoding="utf-8")
+        )["event_sources"]
+        self.assertIn("stock_lab_events", sources)
+        for source in sources:
+            name = f"tools/ops/{source}.py"
+            self.assertTrue((ROOT / name).is_file(), name)
+            self.assertTrue(any(path_matches(name, p) for p in RUNTIME_PATHS), name)
 
 
 if __name__ == "__main__":

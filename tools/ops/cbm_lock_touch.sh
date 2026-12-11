@@ -15,13 +15,16 @@
 # Usage:
 #   cbm_lock_touch.sh              touch once (launchd runs this)
 #   cbm_lock_touch.sh --print-dir  print the runtime dir it would touch
-#   cbm_lock_touch.sh install      copy this script to ~/.local/share/stock-lab/ and load
-#                                  the launchd agent (RunAtLoad, 12:00 and 23:45 daily)
+#   cbm_lock_touch.sh install      copy this script to ~/.local/share/<github_repo>/ and
+#                                  load the launchd agent (RunAtLoad, 12:00 and 23:45 daily)
 #   cbm_lock_touch.sh uninstall    unload the agent and remove the plist and the copy
+# install and uninstall run from a checkout: the agent's label com.<github_repo>.cbm-lock-touch,
+# the copy's directory and the log's ~/Library/Logs/<github_repo>/ are named after
+# github_repo of the tools/ops/workflow.json beside this script (#1514, read through
+# workflow_config.py as monitor_runner.sh names its own); settings that cannot be read stop
+# them before anything is written. The copy launchd runs only touches and reads no settings.
 # POSIX sh on purpose: launchd starts it with /bin/sh and its own short PATH, and the
 # MacPorts bash that coordinator_lib.sh needs is not on it.
-
-label=com.stock-lab.cbm-lock-touch
 
 usage() {
     echo "usage: cbm_lock_touch.sh [--print-dir | install | uninstall]" >&2
@@ -87,16 +90,40 @@ xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
+# repo_name: github_repo of the workflow settings beside this script, into $repo; exit 2
+# with the reason when no Python (3.8 or later) reads them.
+repo_name() {
+    here=$(cd "$(dirname "$0")" && pwd) || exit 2
+    reason="找不到 3.8 以上的 Python（用 STOCK_PYTHON 指定）"
+    for py in "${STOCK_PYTHON:-}" python3.12 python3 python; do
+        [ -n "$py" ] && command -v "$py" >/dev/null 2>&1 || continue
+        if out=$("$py" -X utf8 "$here/workflow_config.py" shell 2>&1); then
+            repo=$(printf '%s\n' "$out" | sed -n "s/^wf_github_repo=//p")
+            repo=${repo#\'}
+            repo=${repo%\'}
+            [ -n "$repo" ] && return 0
+            reason="workflow_config.py 沒有給 github_repo"
+        else
+            reason=$out
+        fi
+        break
+    done
+    echo "cbm_lock_touch: 流程設定讀不到（$here/workflow.json）：$reason; refusing to $1" >&2
+    exit 2
+}
+
 paths() {
     # An empty HOME would point the plist, the copy and uninstall's rm at /Library and /.local.
     if [ -z "${HOME:-}" ]; then
         echo "HOME is empty; refusing to $1" >&2
         exit 2
     fi
-    copy_dir="$HOME/.local/share/stock-lab"
+    repo_name "$1"
+    label="com.$repo.cbm-lock-touch"
+    copy_dir="$HOME/.local/share/$repo"
     copy="$copy_dir/cbm_lock_touch.sh"
     plist="$HOME/Library/LaunchAgents/$label.plist"
-    log_dir="$HOME/Library/Logs/stock-lab"
+    log_dir="$HOME/Library/Logs/$repo"
     log="$log_dir/cbm-lock-touch.log"
     domain="gui/$(id -u)"
 }

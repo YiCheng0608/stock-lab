@@ -35,9 +35,11 @@
 # plist, on a command line or in the log. Without the line the monitor is not started: the
 # reason is logged, and launchd tries again a few minutes later.
 # PATH: launchd's has system directories only. install writes the directories of the bash
-# running it (4.1 or later), the Python, timeout (or gtimeout), gh, orca and docker into
-# the plist, and refuses when one is missing. Nothing is written into the release checkout:
-# deploy.sh refuses a checkout with files git does not ignore.
+# running it (4.1 or later), the Python, timeout (or gtimeout), gh and orca into the plist,
+# and those of the programs the event sources declare (HOST_PROGRAMS, #1514; stock-lab's
+# stock_lab_events.py: docker), and refuses when one is missing or the sources cannot be
+# asked. Nothing is written into the release checkout: deploy.sh refuses a checkout with
+# files git does not ignore.
 #
 # Test hooks: MONITOR_RUNNER_TOKEN_FILE (the env file), MONITOR_RUNNER_PASS (names of
 #   variables trial keeps besides HOME and PATH, for the tests' fakes),
@@ -83,10 +85,13 @@ read_token() {
 
 # tools: the programs the agent needs, as absolute paths (agent_bash, agent_python,
 # agent_orca) and the PATH made of their directories (agent_path); missing lists the
-# ones not found.
+# ones not found. Besides the core's (bash, Python, timeout, gh, orca), the programs the
+# event sources declare (event_queue.py host-programs, #1514), after gh and before timeout:
+# stock-lab's PATH is the one #1509 wrote. sources_error is why they cannot be asked.
 tools() {
-  local p dirs=() d seen=" " name found=() orca_app
+  local p dirs=() d seen=" " name found=() orca_app names=(gh) want=() line wanted i err last
   missing=()
+  sources_error=""
   agent_bash="$BASH"
   # python3.12 on PATH before a checkout's .venv: the agent outlives worktrees.
   [ -n "$python" ] || python="$(command -v python3.12 2>/dev/null)"
@@ -97,11 +102,42 @@ tools() {
   [ -n "$agent_orca" ] || [ ! -x "$orca_app" ] || agent_orca="$orca_app"
   [ -n "$agent_orca" ] || missing+=(orca)
   [ -n "$agent_python" ] || missing+=(python)
-  # The programs monitor.sh looks up by name first, so each name finds the one found here.
-  for name in gh docker timeout; do
-    p="$(command -v "$name" 2>/dev/null)"
-    [ -n "$p" ] || [ "$name" != timeout ] || { name=gtimeout; p="$(command -v gtimeout 2>/dev/null)"; }
-    if [ -n "$p" ]; then dirs+=("$(dirname "$p")"); found+=("$name=$p"); else missing+=("$name"); fi
+  if [ -n "$agent_python" ]; then
+    err="$(mktemp "${TMPDIR:-/tmp}/monitor-runner-err.XXXXXX")" || die "建不了暫存檔" 1
+    if wanted="$("$agent_python" -X utf8 "$script_dir/event_queue.py" host-programs 2>"$err")"; then
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        names+=("${line%%$'\t'*}")
+        want+=("${line#*$'\t'}")
+      done <<<"$wanted"
+    else
+      sources_error="$(tail -n 3 "$err")"
+      sources_error="${sources_error:-event_queue.py host-programs 失敗}"
+    fi
+    rm -f -- "$err"
+  fi
+  names+=(timeout)
+  last=$((${#names[@]} - 1))
+  # The programs monitor.sh and the sources look up by name first, so each name finds the
+  # one found here. names[0] is the core's gh and names[last] its timeout; a source's
+  # program names[i] in between was declared by want[i - 1]. Files on PATH only (type -P):
+  # coordinator_lib.sh defines a timeout() function on a host with gtimeout alone, and
+  # command -v would give its name, not a directory (#1514 決定 7623212061).
+  for i in "${!names[@]}"; do
+    name="${names[$i]}"
+    p="$(type -P "$name" 2>/dev/null)"
+    if [ -z "$p" ] && [ "$i" = "$last" ]; then
+      name=gtimeout
+      p="$(type -P gtimeout 2>/dev/null)"
+    fi
+    if [ -n "$p" ]; then
+      dirs+=("$(dirname "$p")")
+      found+=("$name=$p")
+    elif [ "$i" -gt 0 ] && [ "$i" -lt "$last" ]; then
+      missing+=("$name（事件來源 ${want[$((i - 1))]} 要的）")
+    else
+      missing+=("$name")
+    fi
   done
   [ -n "$agent_orca" ] && dirs+=("$(dirname "$agent_orca")") && found+=("orca=$agent_orca")
   dirs+=("$(dirname "$agent_bash")")
@@ -116,7 +152,7 @@ tools() {
   # An earlier directory with another program of the same name would win in the agent.
   for p in "${found[@]}"; do
     name="${p%%=*}"
-    d="$(PATH="$agent_path"; command -v "$name" 2>/dev/null)"
+    d="$(PATH="$agent_path"; type -P "$name" 2>/dev/null)"
     [ "$d" = "${p#*=}" ] || missing+=("$name（agent 的 PATH 會找到 ${d:-別的}，不是 ${p#*=}）")
   done
 }
@@ -130,6 +166,7 @@ token_file() { printf '%s' "${MONITOR_RUNNER_TOKEN_FILE:-$1/.env}"; }
 
 install_agent() {
   tools
+  [ -z "$sources_error" ] || die "問不到事件來源要的程式，不裝少了程式的 agent：$sources_error" 1
   [ ${#missing[@]} = 0 ] || die "找不到 ${missing[*]}，launchd 的 agent 跑不了 monitor（裝好或放上 PATH 後再 install）" 1
   release_check
   read_token "$(token_file "$release")" ||
@@ -196,6 +233,7 @@ status_agent() {
 trial() {
   local tmp out rc=0 poll env_args=(HOME="$HOME") name failed
   tools
+  [ -z "$sources_error" ] || die "問不到事件來源要的程式：$sources_error" 1
   [ ${#missing[@]} = 0 ] || die "找不到 ${missing[*]}（agent 的 PATH 會缺）" 1
   release_check
   read_token "$(token_file "$release")" || die "發佈 checkout 的認證檔沒有 GH_TOKEN 列，agent 不會啟動 monitor" 1

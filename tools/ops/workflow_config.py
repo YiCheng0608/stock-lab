@@ -69,7 +69,8 @@ _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _module_or_none(value) -> bool:
-    """One module name (tools/ops/<name>.cjs), or None (JSON null) for none."""
+    """One module name, or None (JSON null) for none: guard_rules' tools/ops/<name>.cjs,
+    ci_rules' tools/ci/<name>.py (#1514)."""
     return value is None or (isinstance(value, str) and bool(_MODULE.fullmatch(value)))
 
 
@@ -105,6 +106,7 @@ KEYS = {
         "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）",
     ),
     "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
+    "ci_rules": (_module_or_none, "模組名（tools/ci 底下的 Python 模組）或 null"),
 }
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z_.-]*")
@@ -143,9 +145,11 @@ DOCKER = {
 # event_sources (event_queue.py); outbound.py and the hook (agent_guard.cjs) read
 # outbound_checks. guard_rules (#1499) is required: only the hook reads it, and a file
 # without it cannot be read, so a lost line never turns the hook's docker rules off (null
-# does). The shell output leaves these three out.
+# does). ci_rules (#1514) is required the same way: only tools/ci/checks.py reads it, and a
+# lost line stops every CI mode instead of turning the project's rules off. The shell
+# output leaves these four out.
 OPTIONAL = {"event_sources": [], "outbound_checks": []}
-NOT_IN_SHELL = (*OPTIONAL, "guard_rules")
+NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",

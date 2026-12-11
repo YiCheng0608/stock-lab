@@ -7,7 +7,7 @@ action list's short names and 「差：…」 lines read those two, so no other
 module may hold a list of condition codes.  This file checks the backend and
 that the frontend table has the registry's codes; the frontend test
 copy.test.tsx scans the frontend sources.  It reads only the table file,
-which tools/ci/checks.py routes to the backend job (BACKEND_READ_FILES).
+which tools/ci/stock_lab_checks.py routes to the backend job (BACKEND_READ_FILES).
 """
 
 from __future__ import annotations

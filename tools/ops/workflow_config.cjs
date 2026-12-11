@@ -46,6 +46,7 @@ const KEYS = {
   event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
   guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
+  ci_rules: [isModuleOrNull, "模組名（tools/ci 底下的 Python 模組）或 null"],
 };
 // The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without
 // one, or with a bad one, is still read; the key is null and docker_error has the reason.
@@ -55,7 +56,8 @@ const DOCKER = {
 };
 // Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
 // guard_rules (#1499, only the hook reads it) is not one: a file without it cannot be read, so
-// a lost line never turns the hook's docker rules off; null turns them off.
+// a lost line never turns the hook's docker rules off; null turns them off. ci_rules (#1514,
+// only tools/ci/checks.py reads it) is required the same way.
 const OPTIONAL = { event_sources: [], outbound_checks: [] };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };

@@ -88,6 +88,9 @@ Subcommands (LOGS is <data>/logs):
   status LOGS NOW                 the monitor's heartbeat and its last open PR snapshot
   done LOGS NOW SESSION X...      mark done; X is an event id, or a seq for every event
                                   not done up to it (pending or quiet)
+  host-programs                   "PROGRAM<TAB>SOURCE、..." for each program the event
+                                  sources need on a host runner's PATH (HOST_PROGRAMS,
+                                  #1514); exit 2 with the reason when one cannot be asked
 
 An option record or stale does not know, or one without its value, exits 64 with the
 option on stderr before anything is read or written (#1509): a monitor.sh of another
@@ -812,6 +815,10 @@ def wake_due(
 #   replay_tier(event, memo)    for wake_replay.py: the tier of a stored event of its
 #                               own, or None when the event is not its; MEMO is a dict
 #                               kept for this source across the events, in queue order
+# and (#1514)
+#   HOST_PROGRAMS               ("name", ...): the programs a host runner needs on its PATH
+#                               to read this source (stock-lab's docker); monitor_runner.sh
+#                               install and trial ask for them (host-programs below)
 # A source learns who runs the monitor from MONITOR_RUNNER (monitor.sh --runner; unset
 # without it): a host runner may have to read its files elsewhere (stock-lab's are in a
 # container).
@@ -861,6 +868,33 @@ def load_source(name: str):
     if missing:
         return None, f"缺少 {'、'.join(missing)}"
     return module, None
+
+
+HOST_PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*")
+
+
+def host_programs() -> dict:
+    """{program: [source, ...]} of every configured source's HOST_PROGRAMS, in order; a
+    source without one needs none. ValueError with the reason when a source cannot be
+    loaded or its HOST_PROGRAMS is not a list of program names: a host runner is not
+    installed without a program its sources need (#1514)."""
+    wanted: dict = {}
+    for name in source_names():
+        module, reason = load_source(name)
+        if module is None:
+            raise ValueError(f"事件來源 {name}：{reason}")
+        programs = getattr(module, "HOST_PROGRAMS", ())
+        if not isinstance(programs, (list, tuple)) or not all(
+            isinstance(p, str) and HOST_PROGRAM.fullmatch(p) for p in programs
+        ):
+            raise ValueError(
+                f"事件來源 {name}：HOST_PROGRAMS 要是程式名的陣列：{one_line(repr(programs), 120)}"
+            )
+        for program in programs:
+            wanted.setdefault(program, [])
+            if name not in wanted[program]:
+                wanted[program].append(name)
+    return wanted
 
 
 def _event_error(item) -> str | None:
@@ -1368,6 +1402,15 @@ def options(command: str, rest: list[str]) -> dict:
 
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(newline="\n")
+    if argv == ["host-programs"]:
+        try:
+            wanted = host_programs()
+        except ValueError as e:
+            print(f"event_queue.py host-programs：{e}", file=sys.stderr)
+            return 2
+        for program, sources in wanted.items():
+            print(f"{program}\t{'、'.join(sources)}")
+        return 0
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 64
