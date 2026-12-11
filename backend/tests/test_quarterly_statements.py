@@ -2960,6 +2960,223 @@ def test_the_reread_fills_the_customer_advances_and_keeps_every_other_value(
     assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 4
 
 
+# --- #1456 decision 7607304563: the advance receipts' 2018 name ---------------------------------
+
+# 1102's 2023Q4: 2310 預收款項 33,152 beside 2130 合約負債－流動 672,297 (thousand).
+ADVANCES_2018 = (
+    ("ifrs-full:CurrentContractLiabilities", "I", "672297000"),
+    ("ifrs-full:CurrentAdvances", "I", "33152000"),
+)
+
+
+@pytest.mark.parametrize("industry", ["ci", "bd", "mim"])
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_from_2018_the_advance_receipts_are_current_advances_beside_the_contract_liabilities(
+    industry, inline
+):
+    """Two lines with two values (2310／214150／2320 and 2130), each its own column; the
+    year before's end, a dimension and the year to date are not read."""
+
+    if inline:
+        data = statement_inline(
+            [(n, c, f'scale="0"|{t}') for n, c, t in ADVANCES_2018]
+            + [(n, "Y", 'scale="0"|888000') for n, _c, _t in ADVANCES_2018]
+        )
+    else:
+        data = statement_xml(
+            [
+                *ADVANCES_2018,
+                *[(n, "P", "75912000") for n, _c, _t in ADVANCES_2018],
+                *[(n, "ID", "777000") for n, _c, _t in ADVANCES_2018],
+            ]
+        )
+    statement = qs.parse_statement(data, Q, industry=industry, kind="cr")
+    assert {name: statement.thousands(name) for name in CUSTOMER_ADVANCES} == {
+        "contract_liabilities_current": 672297.0,
+        "contract_liabilities_noncurrent": None,
+        "advance_receipts": 33152.0,
+    }
+    assert statement.elements["advance_receipts"] == ["CurrentAdvances", "I"]
+    assert statement.elements["contract_liabilities_current"][0] == (
+        "CurrentContractLiabilities"
+    )
+    assert not set(CUSTOMER_ADVANCES) & set(statement.not_applicable)
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_a_member_filing_only_current_advances_has_its_advance_receipts(inline):
+    """1213's 2023Q4: 預收款項 1,881 and no contract liabilities; the parts under 2310
+    (2313 遞延收入, 2315 其他預收款) and 預付貨款 (an asset) are not read."""
+
+    facts = [
+        ("ifrs-full:CurrentAdvances", "I", "1881000"),
+        ("tifrs-bsci-ci:DeferredRevenue", "I", "1000000"),
+        ("tifrs-bsci-ci:OtherAdvanceReceipts", "I", "881000"),
+        ("ifrs-full:CurrentAdvancesToSuppliers", "I", "5000000"),
+    ]
+    if inline:
+        data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+    else:
+        data = statement_xml(facts)
+    statement = qs.parse_statement(data, Q, industry="ci", kind="cr")
+    assert statement.thousands("advance_receipts") == 1881.0
+    assert statement.elements["advance_receipts"][0] == "CurrentAdvances"
+    for name in ("contract_liabilities_current", "contract_liabilities_noncurrent"):
+        assert statement.values[name] is None and name not in statement.elements
+
+
+@pytest.mark.parametrize("inline", [False, True], ids=["xml", "inline"])
+def test_both_advance_names_filed_equal_keep_one_and_unequal_are_unreadable(inline):
+    """No member of the eight quarters scanned files both; if one does: equal, the
+    first name's; not equal, a MemberError (an unreadable member, never a guess)."""
+
+    def parse(second):
+        facts = [
+            ("tifrs-bsci-ci:AdvanceReceipts", "I", "4567000"),
+            ("ifrs-full:CurrentAdvances", "I", second),
+        ]
+        if inline:
+            data = statement_inline([(n, c, f'scale="0"|{t}') for n, c, t in facts])
+        else:
+            data = statement_xml(facts)
+        return qs.parse_statement(data, Q, industry="ci", kind="cr")
+
+    equal = parse("4567000")
+    assert equal.thousands("advance_receipts") == 4567.0
+    assert equal.elements["advance_receipts"][0] == "AdvanceReceipts"
+    with pytest.raises(qs.MemberError, match="advance_receipts names disagree"):
+        parse("33152000")
+
+
+@pytest.mark.parametrize("industry", ["basi", "fh"])
+def test_a_bank_or_holding_s_current_advances_are_not_applicable(industry):
+    """Not filed by a bank or a holding in the scan; if one were, still not applicable,
+    and two different values are not a MemberError there."""
+
+    data = statement_xml(
+        [
+            ("ifrs:Assets", "I", "10000"),
+            ("tifrs-bsci-basi:AdvanceReceipts", "I", "21000"),
+            ("ifrs-full:CurrentAdvances", "I", "33000"),
+        ]
+    )
+    statement = qs.parse_statement(data, Q, industry=industry, kind="cr")
+    assert set(CUSTOMER_ADVANCES) <= set(statement.not_applicable)
+    assert statement.values["advance_receipts"] is None
+    assert "advance_receipts" not in statement.elements
+
+
+def test_the_reread_adds_current_advances_and_keeps_every_other_value(
+    factory, tmp_path, monkeypatch
+):
+    """Rows #1456's first program wrote (AdvanceReceipts only): the reread adds the 2018
+    advance receipts and their element, every other value and key stays; a company
+    without CurrentAdvances and a bank are ``unchanged``; a second reread changes
+    nothing."""
+
+    with factory() as db:
+        survivor = add_instrument(db, "2330", status="active")
+        add_t163sb04(db, survivor, 4.0)
+        add_instrument(db, "2475")  # delisted, CurrentAdvances only
+        add_instrument(db, "2476")  # delisted, contract liabilities only
+        add_instrument(db, "2837")  # a delisted bank
+        db.commit()
+    store(
+        tmp_path,
+        Q,
+        archive(
+            dict(
+                [
+                    company(
+                        "2330", eps="4.00", extra=ADVANCES_2018 + WORKING_CAPITAL_OLD
+                    ),
+                    company(
+                        "2475",
+                        eps="-0.31",
+                        extra=(("ifrs-full:CurrentAdvances", "I", "1881000"),),
+                    ),
+                    company("2476", eps="0.50", extra=CONTRACT_2018),
+                    company(
+                        "2837",
+                        industry="basi",
+                        extra=(("ifrs-full:CurrentAdvances", "I", "21000"),),
+                    ),
+                ]
+            )
+        ),
+        page_html({"2330": ("10000", "6000")}),
+    )
+    with monkeypatch.context() as patch:
+        fields = dict(qs.FIELDS)
+        fields["advance_receipts"] = (qs.INSTANT, ("AdvanceReceipts",))
+        patch.setattr(qs, "FIELDS", fields)
+        patch.setattr(
+            qs,
+            "_WANTED",
+            {n for _c, names in fields.values() for n in names}
+            | set(qs.FALLBACKS.values()),
+        )
+        patch.setattr(
+            qs,
+            "_SLOTS",
+            {(n, c) for c, names in fields.values() for n in names}
+            | {(element, fields[name][0]) for name, element in qs.FALLBACKS.items()},
+        )
+        first = apply(factory, tmp_path)
+        assert first["status"] == "success" and first["changed"] == 4
+    with factory() as db:
+        rows = written(db)
+        before = {
+            key: {
+                column.name: getattr(row, column.name)
+                for column in QuarterlyStatement.__table__.columns
+                if column.name
+                not in {
+                    "advance_receipts",
+                    "collected_at",
+                    "data_json",
+                    "raw_payload_id",
+                }
+            }
+            for key, row in rows.items()
+        }
+        before_json = {key: row.data_json for key, row in rows.items()}
+        assert all(row.advance_receipts is None for row in rows.values())
+    reread = apply(factory, tmp_path)
+    assert reread["status"] == "success", reread
+    assert reread["quarters"]["2014Q2"]["unreadable"] == 0
+    assert reread["changed"] == 2
+    assert reread["quarters"]["2014Q2"]["updated"] == 2
+    assert reread["quarters"]["2014Q2"]["unchanged"] == 2
+    with factory() as db:
+        rows = written(db)
+        for key, row in rows.items():
+            assert {name: getattr(row, name) for name in before[key]} == before[key], (
+                key
+            )
+            after = dict(row.data_json)
+            old = dict(before_json[key])
+            elements = {
+                k: v
+                for k, v in after.pop("elements").items()
+                if k != "advance_receipts"
+            }
+            assert elements == old.pop("elements"), key
+            assert after == old, key
+        assert rows[("TWSE", "2330")].advance_receipts == 33152.0
+        assert rows[("TWSE", "2330")].contract_liabilities_current == 672297.0
+        assert rows[("TWSE", "2330")].data_json["elements"]["advance_receipts"] == [
+            "CurrentAdvances",
+            "I",
+        ]
+        assert rows[("TWSE", "2475")].advance_receipts == 1881.0
+        assert rows[("TWSE", "2476")].advance_receipts is None
+        assert rows[("TWSE", "2837")].advance_receipts is None
+        assert "advance_receipts" in rows[("TWSE", "2837")].data_json["not_applicable"]
+    again = apply(factory, tmp_path)
+    assert again["changed"] == 0 and again["quarters"]["2014Q2"]["unchanged"] == 4
+
+
 # --- #1463: property, plant and equipment, and investment property ----------------------------
 
 # 2013–2017's IASB namespace (``ifrs``) and 2018's (``ifrs-full``): the same local names.
