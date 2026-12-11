@@ -493,7 +493,11 @@ case "$mode" in
   down) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1 ;;
 esac
 case "$1" in
-  ps) [ "$mode" = none ] || echo 4f2a9c1d0e7b ;;
+  # A one-off `compose run scheduler …` container is listed first unless filtered out.
+  ps)
+    [ "$mode" = none ] && exit 0
+    case " $* " in *" label=com.docker.compose.oneoff=False "*) ;; *) echo 0ff0ff0ff0ff ;; esac
+    echo 4f2a9c1d0e7b ;;
   exec)
     [ "$2" = 4f2a9c1d0e7b ] || { echo "Error response from daemon: No such container: $2" >&2; exit 1; }
     # An image from before #1509: the module has no read entry and prints nothing.

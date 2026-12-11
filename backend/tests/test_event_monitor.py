@@ -2788,6 +2788,89 @@ def test_the_container_gives_way_to_the_resident_host_monitor(mon: Harness) -> N
     assert "runner" not in beat and "host" not in beat
 
 
+def _beat_at(h: Harness, age: int) -> None:
+    at = datetime.fromtimestamp(int(time.time()) - age, tz=timezone.utc)
+    (h.data / "logs" / "monitor-heartbeat.json").write_text(
+        json.dumps({"written_at": f"{at:%Y-%m-%dT%H:%M:%SZ}"}), "utf-8"
+    )
+
+
+def test_a_lock_of_another_host_holds_while_its_monitor_is_alive(mon: Harness) -> None:
+    """#1509 review: the heartbeat ages with a slow poll, so a lock of another host also
+    holds while its alive (written at every lock check and before every call) is
+    younger than the longest step (2 x 120 + 30 s, plus a minute); both old, it is
+    taken over."""
+    lock = mon.data / "logs" / "monitor.lock"
+    lock.mkdir()
+    (lock / "pid").write_text("1 123 mac\n", encoding="utf-8", newline="\n")
+    _beat_at(mon, 600)
+    (lock / "alive").write_text(f"{int(time.time()) - 320}\n", encoding="utf-8")
+    result = mon.run("monitor.sh", "--once", HOSTNAME="0123456789ab")
+    assert "monitor 已在 mac 執行（pid 1）" in result.stdout
+    assert mon.calls("gh") == []
+    (lock / "alive").write_text(f"{int(time.time()) - 340}\n", encoding="utf-8")
+    result = mon.run("monitor.sh", "--once", HOSTNAME="0123456789ab")
+    assert result.returncode == 0 and len(mon.calls("gh")) == 2
+    removed = _log_lines(mon, "lock_stale_removed")
+    assert len(removed) == 1 and " host=mac beat_age_s=" in removed[0]
+    assert removed[0].split("alive_age_s=")[1] in {"340", "341", "342"}
+
+
+@needs_posix
+def test_a_slow_poll_of_the_resident_monitor_keeps_its_lock(mon: Harness) -> None:
+    """#1509 review: the host monitor's gh call hangs; its heartbeat is long past 3
+    minutes, but the alive it wrote before the call holds the lock: the container's
+    --once logs already_running and calls no gh."""
+    logs = mon.data / "logs"
+    mon.write("gh_pr_list.sleep", "20")
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(
+            lambda: len(mon.calls("gh")) == 1
+            and (logs / "monitor.lock" / "alive").exists()
+        )
+        alive = int((logs / "monitor.lock" / "alive").read_text("utf-8"))
+        assert abs(alive - time.time()) < 15
+        _beat_at(mon, 600)  # as old as a slow poll leaves it
+        result = mon.run("monitor.sh", "--once", HOSTNAME="0123456789ab")
+        assert "monitor 已在 mac 執行" in result.stdout, result.stdout
+        assert len(mon.calls("gh")) == 1
+        assert _log_lines(mon, "lock_stale_removed") == []
+        _wait_for(lambda: len(_log_lines(mon, "poll")) == 1)
+        assert _log_lines(mon, "lock_lost") == []
+    finally:
+        _stop(proc)
+    assert proc.returncode == 143
+
+
+@needs_posix
+def test_the_resident_monitor_waits_for_a_held_lock(mon: Harness) -> None:
+    """#1509 review: started while the container's --once holds the lock, the resident
+    monitor does not end (launchd would restart it on the same minute as the next
+    --once): it logs already_running once, tries again every MONITOR_LOCK_RETRY seconds
+    and polls as soon as the lock is free."""
+    lock = mon.data / "logs" / "monitor.lock"
+    lock.mkdir()
+    (lock / "pid").write_text("7 123 0123456789ab\n", encoding="utf-8", newline="\n")
+    _beat_at(mon, 10)
+    proc = _resident(mon, MONITOR_SLEEP="600", MONITOR_LOCK_RETRY="1")
+    try:
+        _wait_for(lambda: len(_log_lines(mon, "already_running")) == 1)
+        time.sleep(3.5)
+        assert proc.poll() is None
+        held = _log_lines(mon, "already_running")
+        assert len(held) == 1 and held[0].endswith(" pid=7 host=0123456789ab")
+        assert mon.calls("gh") == [] and _log_lines(mon, "poll") == []
+        shutil.rmtree(lock)  # the --once ended
+        _wait_for(lambda: len(_log_lines(mon, "poll")) == 1)
+        assert _log_lines(mon, "poll")[0].endswith(" runner=launchd host=mac")
+        assert (lock / "pid").read_text("utf-8").endswith(" mac\n")
+    finally:
+        _stop(proc)
+    assert proc.returncode == 143
+    assert not lock.exists()
+
+
 @needs_posix
 @pytest.mark.parametrize(
     "change", ["event_queue.py", "stock_lab_events.py", "workflow.json", "new.py"]

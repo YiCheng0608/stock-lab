@@ -41,7 +41,9 @@
 #
 # Test hooks: MONITOR_RUNNER_TOKEN_FILE (the env file), MONITOR_RUNNER_PASS (names of
 #   variables trial keeps besides HOME and PATH, for the tests' fakes),
-#   MONITOR_RUNNER_RETRY_S (run's wait before it exits without a token, default 300).
+#   MONITOR_RUNNER_RETRY_S (run's wait before it exits without a token, default 300),
+#   MONITOR_RUNNER_ORCA_APP (the orca of the app bundle, looked for when PATH has none;
+#   a Mac with Orca would find the real one).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
@@ -83,7 +85,7 @@ read_token() {
 # agent_orca) and the PATH made of their directories (agent_path); missing lists the
 # ones not found.
 tools() {
-  local p dirs=() d seen=" " name found=()
+  local p dirs=() d seen=" " name found=() orca_app
   missing=()
   agent_bash="$BASH"
   # python3.12 on PATH before a checkout's .venv: the agent outlives worktrees.
@@ -91,8 +93,8 @@ tools() {
   find_python
   agent_python="$(command -v "$python" 2>/dev/null)"
   agent_orca="$(command -v orca 2>/dev/null)"
-  [ -n "$agent_orca" ] || [ ! -x /Applications/Orca.app/Contents/Resources/bin/orca ] ||
-    agent_orca=/Applications/Orca.app/Contents/Resources/bin/orca
+  orca_app="${MONITOR_RUNNER_ORCA_APP:-/Applications/Orca.app/Contents/Resources/bin/orca}"
+  [ -n "$agent_orca" ] || [ ! -x "$orca_app" ] || agent_orca="$orca_app"
   [ -n "$agent_orca" ] || missing+=(orca)
   [ -n "$agent_python" ] || missing+=(python)
   # The programs monitor.sh looks up by name first, so each name finds the one found here.
@@ -167,7 +169,7 @@ PY
 uninstall_agent() {
   launchctl bootout "$domain/$label" 2>/dev/null
   rm -f -- "$plist"
-  echo "uninstalled $label（日誌留著：$log_file；容器的 --once 在下一分鐘接手，鎖被 kill -9 留下時要等心跳滿 3 分鐘）"
+  echo "uninstalled $label（日誌留著：$log_file；容器的 --once 在下一分鐘接手，鎖被 kill -9 留下時要等心跳滿 3 分鐘、鎖的 alive 滿 330 秒）"
 }
 
 status_agent() {
@@ -202,9 +204,15 @@ trial() {
     [ -n "${!name+x}" ] && env_args+=("$name=${!name}")
   done
   # launchd's environment: the plist's PATH and HOME, and the token alone of the env file.
-  out="$(env -i "${env_args[@]}" PATH="$agent_path" GH_TOKEN="$token" "$agent_bash" \
-    "$release/tools/ops/monitor.sh" --once --record-only --waker none --runner launchd \
-    --data-dir "$data_dir" --queue-dir "$tmp/queue" --python "$agent_python" --orca "$agent_orca" 2>&1)"
+  # Builtins only (not env -i, whose command line would hold the token, #1509 review): in
+  # the subshell every variable is unexported, then these are exported, then exec.
+  out="$(
+    while IFS= read -r name; do export -n "$name" 2>/dev/null; done < <(compgen -e)
+    export PATH="$agent_path" GH_TOKEN="$token" "${env_args[@]}"
+    exec "$agent_bash" "$release/tools/ops/monitor.sh" --once --record-only --waker none \
+      --runner launchd --data-dir "$data_dir" --queue-dir "$tmp/queue" \
+      --python "$agent_python" --orca "$agent_orca" 2>&1
+  )"
   poll="$(grep ' poll ' "$tmp/queue/monitor.log" 2>/dev/null | tail -n 1)"
   echo "試輪（佇列在暫存目錄，正式佇列 $queue 與鎖不動）：${poll:-沒有 poll 列}"
   if [ -z "$poll" ]; then

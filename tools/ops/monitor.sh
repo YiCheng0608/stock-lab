@@ -59,7 +59,8 @@
 #                     the event sources (#1509). Left out, the heartbeat has neither and
 #                     MONITOR_RUNNER is unset
 # Test hooks: MONITOR_NOW (epoch seconds, with --once), MONITOR_CALL_TIMEOUT,
-#   MONITOR_SLEEP (seconds between resident polls in place of --interval, #1509).
+#   MONITOR_SLEEP (seconds between resident polls in place of --interval, #1509),
+#   MONITOR_LOCK_RETRY (seconds a resident monitor waits to try a held lock again, 7).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
@@ -113,7 +114,7 @@ case "$orca_exe" in *.sh) orca_runner=(bash) ;; esac
 call_timeout="${MONITOR_CALL_TIMEOUT:-120}"
 # The coordinator terminal must be idle within this long, or the wake waits.
 wake_wait_ms=15000
-call() { timeout -k 10 "$call_timeout" "$@"; }
+call() { alive; timeout -k 10 "$call_timeout" "$@"; }
 
 source_logs="$data_dir/logs"
 logs="${queue:-$source_logs}"
@@ -139,44 +140,81 @@ log() { # log EVENT TEXT
 # work directory alone (#316 review S3, S-a). It also names the host: a pid of another
 # host or container (another PID namespace) says nothing here, so such a lock counts as
 # held while its monitor beats, which it does every poll (#338).
+# The heartbeat is written at the end of a poll with the poll's start time, so a slow
+# poll (a gh or orca call takes up to the call timeout) ages it past 3 minutes while its
+# monitor still works. The owner therefore also writes the epoch to <lock>/alive when it
+# takes the lock, at every lock check and before every gh, orca or waker call; a lock of
+# another host is taken over only when both the heartbeat is 3 minutes old and alive is
+# older than the longest single step, the waker's 2 calls + 30 s, plus a minute (#1509
+# review). A lock without alive (a monitor before #1509) goes by the heartbeat alone.
 host="${HOSTNAME:-$(uname -n)}"
 token="$$ $(date +%s%N)$RANDOM $host"
+alive_limit=$((2 * call_timeout + 30 + 60))
 owns_lock() { [ "$(cat "$lock_dir/pid" 2>/dev/null)" = "$token" ]; }
+alive() { owns_lock && date -u +%s >"$lock_dir/alive" 2>/dev/null; return 0; }
 keep_lock() {
-  owns_lock && return 0
+  owns_lock && { alive; return 0; }
   log lock_lost "pid=$$ owner=$(cat "$lock_dir/pid" 2>/dev/null)"
   exit 0
 }
-if ! mkdir "$lock_dir" 2>/dev/null; then
-  owner="" owner_host=""
+held_by="" # the owner take_lock last logged already_running for
+take_lock() { # 0 when this monitor took the lock, 1 when another holds it (logged once)
+  mkdir "$lock_dir" 2>/dev/null && return 0
+  local owner="" owner_host="" ages beat_age alive_age held=""
   read -r owner _ owner_host <"$lock_dir/pid" 2>/dev/null
-  beat_age="$("$python" -X utf8 -c '
+  ages="$("$python" -X utf8 -c '
 import json, sys, time
+from datetime import datetime
+now = time.time()
 try:
-    from datetime import datetime
     at = json.load(open(sys.argv[1], encoding="utf-8"))["written_at"]
-    print(int(time.time() - datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()))
+    beat = int(now - datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp())
 except Exception:
-    print(999999)
-' "$logs/monitor-heartbeat.json")"
+    beat = 999999
+try:
+    alive = int(now - int(open(sys.argv[2], encoding="utf-8").read().strip()))
+except Exception:
+    alive = 999999
+print(beat, alive)
+' "$logs/monitor-heartbeat.json" "$lock_dir/alive")"
+  read -r beat_age alive_age <<<"$ages"
   if [ -n "$owner_host" ] && [ "$owner_host" != "$host" ]; then
     # Three missed polls: a container that was recreated (a new host name) takes over in
     # minutes, not after the 10 minutes the watchdog reports as a stopped monitor.
-    if [ "$beat_age" -lt 180 ]; then
-      log already_running "pid=$owner host=$owner_host" >/dev/null
-      echo "monitor 已在 $owner_host 執行（pid $owner），本次不啟動"
-      exit 0
+    if [ "$beat_age" -lt 180 ] || [ "$alive_age" -lt "$alive_limit" ]; then
+      held="pid=$owner host=$owner_host"
     fi
   elif [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null && [ "$beat_age" -lt 600 ]; then
-    log already_running "pid=$owner" >/dev/null
-    echo "monitor 已在執行（pid $owner），本次不啟動"
-    exit 0
+    held="pid=$owner"
+  fi
+  if [ -n "$held" ]; then
+    if [ "$held" != "$held_by" ]; then
+      log already_running "$held" >/dev/null
+      if [ -n "$owner_host" ] && [ "$owner_host" != "$host" ]; then
+        echo "monitor 已在 $owner_host 執行（pid $owner），本次不啟動"
+      else
+        echo "monitor 已在執行（pid $owner），本次不啟動"
+      fi
+    fi
+    held_by="$held"
+    return 1
   fi
   rm -rf "$lock_dir"
   mkdir "$lock_dir" 2>/dev/null || die "取不到 $lock_dir" 2
-  log lock_stale_removed "pid=${owner:-?} host=${owner_host:-$host} beat_age_s=$beat_age"
+  log lock_stale_removed "pid=${owner:-?} host=${owner_host:-$host} beat_age_s=$beat_age alive_age_s=$alive_age"
+}
+# Resident, a held lock is tried again every MONITOR_LOCK_RETRY seconds (7: not a
+# multiple of the minute a --once of the other host starts on), not left to the
+# runner's restart, which would meet the same --once minute after minute (#1509 review).
+if ! take_lock; then
+  [ "$once" = 1 ] && exit 0
+  until take_lock; do
+    sleep "${MONITOR_LOCK_RETRY:-7}" &
+    wait $!
+  done
 fi
 printf '%s\n' "$token" >"$lock_dir/pid"
+alive
 trap 'owns_lock && rm -rf "$lock_dir"' EXIT
 trap 'exit 143' INT TERM
 
@@ -206,6 +244,7 @@ run_waker() { # run_waker TERMINAL TEXT: the waker's exit code (124 when it hung
   local runner=()
   case "$waker" in *.sh) runner=(bash) ;; esac
   [ "$orca_exe" = none ] || export ORCA_EXE="$orca_exe"
+  alive
   # Its orca calls end within the call timeout each, two at most: a wait, then a send
   # (idle) or a show (not idle, to tell a permission or trust menu, #720).
   WAKE_WAIT_MS="$wake_wait_ms" MONITOR_CALL_TIMEOUT="$call_timeout" STOCK_PYTHON="$python" \

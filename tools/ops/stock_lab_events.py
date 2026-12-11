@@ -145,6 +145,9 @@ def _container() -> str:
         f"label=com.docker.compose.project={project}",
         "--filter",
         f"label=com.docker.compose.service={SERVICE}",
+        # Not a one-off `compose run scheduler …` (deploy.sh does the same, #342).
+        "--filter",
+        "label=com.docker.compose.oneoff=False",
         "--format",
         "{{.ID}}",
     )

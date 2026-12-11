@@ -104,15 +104,23 @@ def _no_token_anywhere(h: Harness, *texts: str) -> None:
 def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> None:
     """AC-1: the plist runs the release checkout's runner (its monitor.sh), resident and
     started again, with a PATH that has bash, Python, timeout, gh, orca and docker; the
-    label comes from the settings. Run twice, it replaces the agent."""
+    label comes from the settings. Run twice, it replaces the agent. The release
+    checkout is not the checkout install runs from."""
+    release = h.root / "release"
+    (release / "tools" / "ops").mkdir(parents=True)
+    for name in ("monitor_runner.sh", "monitor.sh"):
+        shutil.copyfile(h.ops / name, release / "tools" / "ops" / name)
     for _ in range(2):
-        result = _runner(h, "install")
+        result = _runner(h, "install", STOCK_RELEASE_DIR=release.as_posix())
         assert result.returncode == 0, result.stdout + result.stderr
     doc = _plist(h)
     assert doc["Label"] == LABEL
     program = doc["ProgramArguments"]
     assert program[0] == BASH or Path(program[0]).name == "bash"
-    assert program[1:3] == [(h.ops / "monitor_runner.sh").as_posix(), "run"]
+    assert program[1:3] == [
+        (release / "tools" / "ops" / "monitor_runner.sh").as_posix(),
+        "run",
+    ]
     assert program[program.index("--data-dir") + 1] == h.data.as_posix()
     assert program[program.index("--orca") + 1] == (h.bin / "orca").as_posix()
     assert doc["KeepAlive"] is True and doc["RunAtLoad"] is True
@@ -137,18 +145,27 @@ def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> 
     )
     _no_token_anywhere(h, result.stdout, result.stderr)
     # Nothing written into the release checkout (deploy.sh refuses untracked files).
-    assert not list(h.repo.rglob("*.plist")) and not list(h.repo.rglob("*.log"))
+    assert sorted(p.name for p in release.rglob("*") if p.is_file()) == [
+        "monitor.sh",
+        "monitor_runner.sh",
+    ]
 
 
 def test_install_refuses_without_a_tool_the_agent_needs(h: Harness) -> None:
-    """orca, which no system directory has (a CI runner has a real docker and gh)."""
+    """orca, which no system directory has (a CI runner has a real docker and gh), and
+    not the app bundle's either (a Mac with Orca has one)."""
     (h.bin / "orca").unlink()
     path = os.pathsep.join(
         d
         for d in os.environ.get("PATH", "").split(os.pathsep)
         if d and not (Path(d) / "orca").exists()
     )
-    result = _runner(h, "install", PATH=f"{h.bin}{os.pathsep}{path}")
+    result = _runner(
+        h,
+        "install",
+        PATH=f"{h.bin}{os.pathsep}{path}",
+        MONITOR_RUNNER_ORCA_APP=(h.root / "no-app" / "orca").as_posix(),
+    )
     assert result.returncode == 1
     assert "找不到 orca" in result.stderr
     assert not (h.home / "Library" / "LaunchAgents").exists()
@@ -227,9 +244,17 @@ def test_run_gives_the_token_to_the_monitor_alone(h: Harness) -> None:
 def test_trial_polls_into_a_temporary_queue(h: Harness) -> None:
     """AC-1: the trial runs one record-only poll with the agent's PATH and token into a
     temporary directory; the queue directory and its lock are not touched. It says
-    whether gh, orca and the event source answered (here docker has no container)."""
+    whether gh, orca and the event source answered (here docker has no container). The
+    token is on no command line: not an env's (#1509 review), nor any while gh runs."""
     logs = h.data / "logs"
     before = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}
+    env = h.bin / "env"
+    env.write_text(
+        '#!/bin/sh\nprintf \'%s \' "$@" >>"$FAKE_DIR/env_argv.txt"\nexec /usr/bin/env "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    env.chmod(0o755)
     result = _runner(h, "trial")
     assert result.returncode == 1, result.stdout + result.stderr
     out = result.stdout
@@ -239,7 +264,10 @@ def test_trial_polls_into_a_temporary_queue(h: Harness) -> None:
     after = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}
     assert after == before and not (logs / "monitor.lock").exists()
     assert not list(h.temp.glob("monitor-trial.*"))
-    _no_token_anywhere(h, out, result.stderr)
+    seen = [h.fake / "env_argv.txt", h.fake / "cmdlines.txt"]
+    _no_token_anywhere(
+        h, out, result.stderr, *(f.read_text("utf-8") for f in seen if f.exists())
+    )
 
 
 def test_trial_says_what_does_not_answer(h: Harness) -> None:
