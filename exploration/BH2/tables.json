@@ -1,0 +1,425 @@
+{
+  "tool": "round47_research",
+  "version": 1,
+  "design": "1495",
+  "definitions_sha256": "3236614c5f4c5cbf2445d0fdbd9b4e546463a1d3f832f77ab9e35cdee81f7b26",
+  "label": "每屆換屆日（`available_date`）與每段的第一個訊號日 T，母體中最新一屆上市、上櫃各自評鑑級距前 20%（`pct_to ≤ 20`）的公司全部等權買進，持有到下一個調倉日",
+  "direction": "公司治理",
+  "parameters": {
+    "engine": "events",
+    "rule": "governance",
+    "conditions": [
+      [
+        "group_name",
+        "=",
+        "market"
+      ],
+      [
+        "status",
+        "=",
+        "rated"
+      ],
+      [
+        "pct_to",
+        "<=",
+        20
+      ]
+    ],
+    "markets": [
+      "sii",
+      "otc"
+    ],
+    "short": "cash, not filled",
+    "weight": "1/n",
+    "top": null,
+    "hold": "next_rebalance",
+    "start": [
+      "date",
+      "2015-05-04"
+    ]
+  },
+  "hypothesis": "BH2",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2015-05-04",
+    "first_session": "2015-05-05",
+    "last_session": "2019-12-31",
+    "days": 1147,
+    "signal_days": 5
+  },
+  "prerequisites": {
+    "days": 1147,
+    "min_days": 500,
+    "delisted": 70,
+    "ok": true
+  },
+  "rebalances": [
+    {
+      "signal_date": "2015-05-04",
+      "edition": 1,
+      "kind": "start+edition",
+      "top": 279,
+      "null": 0,
+      "outside": 136,
+      "members": 475,
+      "names": 143,
+      "twse": 119,
+      "tpex": 24,
+      "not_tradable": 0,
+      "limit_up": 0,
+      "groups": null,
+      "transfers": 0,
+      "delisted_later": 11,
+      "transferred_later": 2,
+      "overlap": {
+        "X5": 0.26573426573426573,
+        "AJ1": 0.07692307692307693
+      },
+      "invested": 0.9999999999999987,
+      "fates": {
+        "sold": 142,
+        "delayed_next": 0,
+        "delayed_later": 0,
+        "unsold_due": 0,
+        "end": 0,
+        "gone_delisted": 0,
+        "gone_transferred": 1,
+        "gone_other": 0
+      }
+    },
+    {
+      "signal_date": "2016-04-27",
+      "edition": 2,
+      "kind": "edition",
+      "top": 291,
+      "null": 0,
+      "outside": 141,
+      "members": 410,
+      "names": 150,
+      "twse": 121,
+      "tpex": 29,
+      "not_tradable": 0,
+      "limit_up": 0,
+      "groups": null,
+      "transfers": 0,
+      "delisted_later": 10,
+      "transferred_later": 0,
+      "overlap": {
+        "X5": 0.22,
+        "AJ1": 0.08666666666666667
+      },
+      "invested": 1.0000000000000004,
+      "fates": {
+        "sold": 148,
+        "delayed_next": 0,
+        "delayed_later": 0,
+        "unsold_due": 0,
+        "end": 0,
+        "gone_delisted": 2,
+        "gone_transferred": 0,
+        "gone_other": 0
+      }
+    },
+    {
+      "signal_date": "2017-04-17",
+      "edition": 3,
+      "kind": "edition",
+      "top": 300,
+      "null": 0,
+      "outside": 152,
+      "members": 524,
+      "names": 148,
+      "twse": 115,
+      "tpex": 33,
+      "not_tradable": 0,
+      "limit_up": 0,
+      "groups": null,
+      "transfers": 0,
+      "delisted_later": 10,
+      "transferred_later": 0,
+      "overlap": {
+        "X5": 0.21621621621621623,
+        "AJ1": 0.05405405405405406
+      },
+      "invested": 0.9999999999999963,
+      "fates": {
+        "sold": 146,
+        "delayed_next": 0,
+        "delayed_later": 0,
+        "unsold_due": 0,
+        "end": 0,
+        "gone_delisted": 2,
+        "gone_transferred": 0,
+        "gone_other": 0
+      }
+    },
+    {
+      "signal_date": "2018-05-03",
+      "edition": 4,
+      "kind": "edition",
+      "top": 307,
+      "null": 0,
+      "outside": 165,
+      "members": 483,
+      "names": 142,
+      "twse": 112,
+      "tpex": 30,
+      "not_tradable": 0,
+      "limit_up": 0,
+      "groups": null,
+      "transfers": 0,
+      "delisted_later": 12,
+      "transferred_later": 3,
+      "overlap": {
+        "X5": 0.19014084507042253,
+        "AJ1": 0.07042253521126761
+      },
+      "invested": 1.0000000000000004,
+      "fates": {
+        "sold": 139,
+        "delayed_next": 0,
+        "delayed_later": 0,
+        "unsold_due": 0,
+        "end": 0,
+        "gone_delisted": 2,
+        "gone_transferred": 1,
+        "gone_other": 0
+      }
+    },
+    {
+      "signal_date": "2019-05-06",
+      "edition": 5,
+      "kind": "edition",
+      "top": 311,
+      "null": 0,
+      "outside": 159,
+      "members": 469,
+      "names": 152,
+      "twse": 117,
+      "tpex": 35,
+      "not_tradable": 0,
+      "limit_up": 0,
+      "groups": {
+        "financial": 21,
+        "cap100_electronics": 54,
+        "cap100_non_electronics": 37,
+        "cap50_100": 0,
+        "cap_under50": 0,
+        "multi": 0,
+        "none": 40
+      },
+      "transfers": 0,
+      "delisted_later": 10,
+      "transferred_later": 2,
+      "overlap": {
+        "X5": 0.17105263157894737,
+        "AJ1": 0.08552631578947369
+      },
+      "invested": 0.9999999999999991,
+      "fates": {
+        "sold": 0,
+        "delayed_next": 0,
+        "delayed_later": 0,
+        "unsold_due": 0,
+        "end": 151,
+        "gone_delisted": 0,
+        "gone_transferred": 1,
+        "gone_other": 0
+      }
+    }
+  ],
+  "overlap": {
+    "X5": {
+      "days": 5,
+      "mean": 0.21262879171997037,
+      "years": {
+        "2015": {
+          "days": 1,
+          "mean": 0.26573426573426573
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.22
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.21621621621621623
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.19014084507042253
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.17105263157894737
+        }
+      }
+    },
+    "AJ1": {
+      "days": 5,
+      "mean": 0.07471852972890779,
+      "years": {
+        "2015": {
+          "days": 1,
+          "mean": 0.07692307692307693
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.08666666666666667
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.05405405405405406
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.07042253521126761
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.08552631578947369
+        }
+      }
+    }
+  },
+  "years": {
+    "2015": {
+      "rebalances": 1,
+      "names": 143,
+      "delisted": 11,
+      "transferred": 2
+    },
+    "2016": {
+      "rebalances": 1,
+      "names": 150,
+      "delisted": 10,
+      "transferred": 0
+    },
+    "2017": {
+      "rebalances": 1,
+      "names": 148,
+      "delisted": 10,
+      "transferred": 0
+    },
+    "2018": {
+      "rebalances": 1,
+      "names": 142,
+      "delisted": 12,
+      "transferred": 3
+    },
+    "2019": {
+      "rebalances": 1,
+      "names": 152,
+      "delisted": 10,
+      "transferred": 2
+    }
+  },
+  "null": {
+    "rows": 0
+  },
+  "empty": 0,
+  "editions": {
+    "1": [
+      "2015-05-04"
+    ],
+    "2": [
+      "2016-04-27"
+    ],
+    "3": [
+      "2017-04-17"
+    ],
+    "4": [
+      "2018-05-03"
+    ],
+    "5": [
+      "2019-05-06"
+    ]
+  },
+  "seconds": {
+    "plan": 2.7336312509141862,
+    "days": 0.0034033101983368397,
+    "list": 2.1649798224680126,
+    "x5_order": 0.5067127500660717,
+    "aj1_order": 0.04639408132061362
+  },
+  "excess": {
+    "population": {
+      "days": 1147,
+      "mean": 8.212441732648941e-05,
+      "annual": 0.02069535316627533,
+      "t": 1.0501222145247509
+    },
+    "taiex": {
+      "days": 1147,
+      "mean": 7.285254258659851e-05,
+      "annual": 0.018358840731822822,
+      "t": 0.6416934059423307
+    }
+  },
+  "absolute": {
+    "days": 1147,
+    "mean": 0.00027976095203912824
+  },
+  "curves": {
+    "BH2": {
+      "days": 1147,
+      "total": 0.3173061804776778,
+      "annual": 0.06241844563886523,
+      "volatility": 0.14052542310424887,
+      "max_drawdown": -0.27635371403426245,
+      "invested": 0.9966098968841336,
+      "turnover": 1.07400955974039
+    },
+    "population": {
+      "days": 1147,
+      "total": 0.18458620904518375,
+      "annual": 0.03791756297572069,
+      "volatility": 0.15786674319251007,
+      "max_drawdown": -0.2995096258634009,
+      "invested": 0.9964597863313572,
+      "turnover": 1.0792821267661847
+    },
+    "taiex": {
+      "days": 1147,
+      "total": 0.21859738507918935,
+      "annual": 0.04439263862462317,
+      "volatility": 0.13168380474353628,
+      "max_drawdown": -0.24730219481078808,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 735,
+    "won": 412,
+    "rate": 0.5605442176870749,
+    "unsold": 160
+  },
+  "counts": {
+    "BH2": {
+      "bought": 735,
+      "sale_held": 8,
+      "unsold": 160
+    },
+    "population": {
+      "bought": 2361,
+      "sale_held": 25,
+      "unsold": 493
+    }
+  },
+  "unsold_share": 0.21768707482993196,
+  "fates": {
+    "sold": 575,
+    "delayed_next": 0,
+    "delayed_later": 0,
+    "unsold_due": 0,
+    "end": 151,
+    "gone_delisted": 6,
+    "gone_transferred": 3,
+    "gone_other": 0
+  },
+  "min_t": 2.0
+}
