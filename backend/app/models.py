@@ -1074,6 +1074,76 @@ class IoSector(Base):
     raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
 
 
+class OccupationEmployment(Base):
+    """One occupation of one industry group of 勞動部's 職類別薪資調查 (#1487).
+
+    July of ``survey_year`` (民國, ``data_month`` its ``YYYY-07``): the
+    employees and pay of an occupation (``occupation_level`` ``total``,
+    ``major`` or ``detail``, under ``occupation_major``) in an industry group
+    of tables 4～20 (``table_no``; ``industry_level`` ``major`` for the 大行業's
+    own 總計 group, its letter as ``industry_code``, else ``group``: the
+    中類 code of the group, a range of several, or a 中類 with a letter for the
+    survey's own part of one; the name as printed in ``industry_name``).  The
+    wages are the averages a person: 99～110 ``total_wage``, ``regular_wage``,
+    ``irregular_wage`` a month (元); 111 ``regular_wage`` and ``annual_wage``
+    (總薪資 of the twelve months to July), 112 on ``regular_wage`` and
+    ``annual_wage`` (薪資所得 of the calendar year before), ``annual_wage`` in 元
+    (the tables' 萬元 × 10,000) and ``annual_wage_period`` what it covers.  A
+    cell with no number (``…``／``---`` unknown, ``—``／``-`` none, 109～111
+    unknown_or_none) is NULL, never 0: ``cell_status`` has every value cell's
+    status, ``value_status`` is theirs when they agree, else ``mixed``.  No
+    code is translated between years; the source prints no occupation code
+    (``occupation_code`` NULL).  ``available_date``: the last TWSE session of
+    June the year after (known after its close), NULL until known.  Only the
+    research database is written (``worker.occupation_survey``); the production
+    one has the empty table.
+    """
+
+    __tablename__ = "occupation_employment"
+    __table_args__ = (
+        UniqueConstraint(
+            "survey_year",
+            "industry_code",
+            "occupation_major",
+            "occupation_name",
+            name="uq_occupation_employment",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    survey_year: Mapped[int] = mapped_column(Integer)
+    data_month: Mapped[str] = mapped_column(String(7))
+    table_no: Mapped[int] = mapped_column(Integer)
+    industry_rev: Mapped[int] = mapped_column(Integer)
+    industry_level: Mapped[str] = mapped_column(String(10))
+    industry_code: Mapped[str] = mapped_column(String(20))
+    industry_name: Mapped[str] = mapped_column(String(80))
+    occupation_rev: Mapped[int] = mapped_column(Integer)
+    occupation_level: Mapped[str] = mapped_column(String(10))
+    occupation_major: Mapped[str] = mapped_column(String(80))
+    occupation_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    occupation_name: Mapped[str] = mapped_column(String(120))
+    # The row's order in its table, 1 on.
+    position: Mapped[int] = mapped_column(Integer)
+    employees: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_wage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    regular_wage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    irregular_wage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    annual_wage: Mapped[float | None] = mapped_column(Float, nullable=True)
+    annual_wage_period: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # value, unknown, none, unknown_or_none or mixed.
+    value_status: Mapped[str] = mapped_column(String(16))
+    cell_status: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    full_time_only: Mapped[bool] = mapped_column(Boolean)
+    basis_note: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # after_close_last_june_session.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

@@ -108,6 +108,8 @@ REVISIONS = (
     "0074_quarterly_statement_real_estate",
     # 0075 (#1466): xbrl_investees, xbrl_mainland_investees, xbrl_text_blocks.
     "0075_xbrl_notes",
+    # 0076 (#1487): occupation_employment.
+    "0076_occupation_employment",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

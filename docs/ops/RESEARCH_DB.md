@@ -2444,6 +2444,93 @@ select request_key, status, error, json_extract(metadata_json, '$.totals.mismatc
 from ingestion_runs where run_type = 'io_tables' and request_key not like '%annual-page%';
 ```
 
+## 職類別薪資調查（#1487）
+
+研究 DB 的 `occupation_employment`（一年、一個中行業、一個職類一列），來源是勞動部的職類別薪資調查：民國 99～114 年（2010～2025 年 7 月）的表 1 與表 4～20，給 OC1（產業的勞動流動性，Donangelo 2014）用。來源、端點、授權、robots.txt 與使用條件見 [DATA_SOURCES「職類別薪資調查」](../DATA_SOURCES.md#職類別薪資調查)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫年度、表別、行業與職類代碼與計數。**正式 DB 只有 0076 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
+
+**命令**：[`worker.occupation_survey`](../../backend/worker/occupation_survey.py)（[CLI](CLI.md#現有-worker-cli)）`occupation-survey backfill [--first-year Y] [--last-year Y] [--reapply] [--max-requests N]`，年是民國年。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+
+- **問什麼**：每年的檔是固定網址（`YEAR_FILES`）：一表一檔的年問表 1、表 4～20 共 18 個，PDF 的年問整本報告 1 個。只問 `statdb.mol.gov.tw` `/html/` 下的 https 網址（`refused_url`），不跟轉址。回應開頭不是 xls／xlsx／PDF 的（錯誤頁）不存、該年失敗，下次再問。
+- **請求**：間隔至少 3.7 秒、每個只試一次（不重試）；台北 21:15～23:30 與偶數整點前後 10 分鐘等待；連續 3 個請求失敗就停。首次 203 個請求；之後 0 個（已存且網址相同的檔不重抓）。
+- **讀檔**：xls 用 `olefile` 讀 BIFF8 記錄（SST、LABELSST、NUMBER、RK、MULRK、公式的快取值），xlsx 用標準函式庫，PDF 用 `pypdf` 依位置抽字：113、114 年的報告每頁放兩份、各裁一半（`re W n`），裁切範圍外的字不算；同位置重畫兩次的粗體字只留一次；一字一段的表依字距接回。報告從「統計表」那頁之後才算統計表（前面的分析也有小的「表 N」）。右頁沒有職類名稱的，照左頁的列順序。
+- **每列**：`survey_year`（民國）、`data_month`（`YYYY-07`）、`table_no`、`industry_rev`（行業標準分類第幾次修訂）、`industry_level`（`major` 是該表大行業自己的總計欄，`group` 是中行業）、`industry_code`、`industry_name`（當年表上的名稱）、`occupation_rev`、`occupation_level`（`total`／`major`／`detail`）、`occupation_major`（所屬大職類）、`occupation_code`（來源沒有職類代碼，空）、`occupation_name`、`position`（表上的順序）、`employees`、`total_wage`、`regular_wage`、`irregular_wage`、`annual_wage`、`annual_wage_period`、`value_status`、`cell_status`、`full_time_only`、`basis_note`、`available_date`、`available_rule`、`source=mol_occupational_wage_survey`、`raw_payload_id`、`collected_at`。唯一鍵是（年、行業代碼、大職類、職類名稱）。
+  - **行業代碼**：大行業是字母（`C`），中行業是當年的中類代碼（`26`）、幾個中類合成一組的範圍（`45-46`、`09-10`）、或調查自己把一個中類分開的一塊（中類加字母，`50a` 海洋水運業、`56a` 餐館、`35a`／`35b` 電力、氣體燃料）；零售業在另列綜合商品零售業的年是 `47-48ex47a`，其他專業、科學及技術服務業在另列研究發展服務業的年是 `75-76`、否則 `72+75-76`。名稱對代碼寫死在 `GROUP_CODES`／`SPLIT_CODES`，認不得的名稱該年失敗。代碼與職類都**不跨年對照**：同一代碼在不同修訂的範圍可能不同，細職類名稱 99 年（第 5 次）和 100 年起（第 6 次）不同。
+  - **薪資**：99～110 年是 7 月的平均每人月薪資（元）：總薪資、經常性薪資、非經常性薪資。111 年起是經常性薪資（元）與 `annual_wage`（表上萬元 × 10,000 存成元）：111 年是 110-08～111-07 的總薪資，112 年起是前一曆年的薪資所得（`annual_wage_period` 記期間）。
+  - **缺值**：沒有數字的格存空值，`cell_status` 記每格的狀態：`unknown`（數字不詳：99～108 年 `…`、112 年起 `---`）、`none`（無數字：99～108 年 `—`、112 年起 `-`）、`unknown_or_none`（109～111 年只有一個符號，分不出），`value_status` 是一列各格一致時的狀態，不一致是 `mixed`。不補零。
+- **斷點**（行業分類以各年表上的中行業名稱判斷，107 年報告寫明改用第 10 次）：
+
+| 資料年 | `industry_rev` | `occupation_rev` | `full_time_only` | 其他 |
+| --- | --- | --- | --- | --- |
+| 99 | 8 | 5 | 否 | |
+| 100～101 | 8 | 6 | 否 | |
+| 102～106 | 9 | 6 | 否 | 104、105 年第一個大職類叫「主管及經理人員」：照表上的名稱存，核對時當同一大職類 |
+| 107～110 | 10 | 6 | 否 | |
+| 111 | 10 | 6 | **是** | 表 4～20 沒有總計列；薪資欄改變 |
+| 112～114 | 11 | 6 | 是 | 人數依新基準校正（`basis_note`），報告寫「與歷年發布資料不宜進行比較」 |
+
+- **可得日**：`available_date` 是資料年 Y 的次年 6 月最後一個上市交易日（收盤後才可用，`available_rule=after_close_last_june_session`）：研究 DB 有 7 月以後的上市日 K 時取 6 月最後一個有日 K 的日子，否則查已存的官方行事曆（沒有休市列的平日算交易日）；都還不知道時留空、列在 `pending_available`，之後的執行（不送請求，重讀已存的 raw）補上。研究只用 `available_date` 收盤後的資料。
+- **和表 1 核對**（AC-1）：表 4～20 每個中行業（與大行業的總計欄）的總計列（99～110 年）與 7 個大職類的受僱員工人數，逐格和表 1 同一行業的格比，數字與狀態都要相同；不同的格記在年度 manifest 的 `table1.mismatches`，前 200 格列在 `table1.listed`（表、行業、職類、表上的值與狀態、表 1 的值與狀態），不改值。檔裡沒有的列（見下）狀態是 `missing`。111 年起沒有總計列，大職類的和與表 1 總計另比（`total_vs_majors`，表 1 不陳示的格不算進和，所以會不等）。
+- **檔裡缺的列**：PDF 的字有時不在文字層（畫成外框或整頁是圖）。一張表缺某個大職類列時，它底下的細職類會被算到前一個大職類，所以改用同一年其他表的「細職類 → 大職類」；只有這張表有的細職類，前後已知的列屬同一大職類才照它，跨到缺的大職類就該年失敗。缺的列記在 `repair.lacking`，照前後判斷的記在 `repair.inferred`，沒有字的頁數記在 `blank_pages`。
+- **少了細職類列**（`details`）：PDF 的一列不在文字層、或讀到的值數不等於該頁的欄數時，那一列在該表的每個中行業都不在，上面的檢查看不出來。所以另外列出：
+  - `sum_mismatches`／`sum_mismatches_listed`：大職類底下的細職類人數**全部有值**時，加總不等於大職類的（表、行業與代碼、大職類、大職類的值、加總、細職類數）。有一格不詳或無就不比，所以多半是大行業總計那一欄抓得到（少一列時每一欄都少）。
+  - `absent_blocks`：缺了大職類列、底下也沒有任何細職類的表（整塊不在檔裡）。
+  - 只列出、不改值；用到這些表的研究要知道那個行業的職類組成不完整。
+- **manifest**：每檔一列（`occupation_survey:<民國年>:<t01～t20 或 report>`）記 `raw_payload_id`、`url`、`file_sha256`（檔案本身的；`raw_payloads.sha256` 是 JSON 包裝的）、`bytes`；每年一列（`occupation_survey:<民國年>:year`）記 `urls`、`raw_payload_ids`、兩種修訂、各表的中行業數、`cells`（有值／不詳／無／分不出的格數，AC-2）、`table1`、`details`、`repair`、`blank_pages`、可得日與寫入計數。raw 是回應位元組的 JSON 包裝（`source=mol`，`app.raw_paths` 的 `.gz`）。
+- **輸出**：一個 JSON。`requests`、`requested_files`、`stored_files_reused`、`done_before`、`reapplied`、`success`、`failed` 與 `failed_years`、`years`（每年的列數、格數、核對數與不符數、缺的列、空白頁、可得日、寫入計數）、`pending_available`、`cells`、`rows`、`inserted`／`updated`／`removed`／`unchanged`／`changed`、`table1_mismatches`、`aborted`、`waited_seconds`、`duration_seconds`。已完成且有可得日的年不重寫（`done_before`）；`--reapply` 改讀已存的 raw 重寫已完成的年（0 個請求，沒有差異時 `changed` 0）。
+
+**限制**（OC1 登記時要處理）：
+- **一個中行業一個值**：同一個中行業的公司值相同，全市場約 35 個不同的值（對照表用到的中行業：第 8、9 次 36 個，第 10、11 次 35 個）；電子業 24～31 約四成只落在 26、27 兩個中行業。排序選「前 N 名」時的同值、五分位退化怎麼處理，**由登記那一輪寫死**，不在這裡定。
+- **111 年（只算全時）與 112 年（新基準）兩個斷點**：111 年起人數只含全時受僱員工、112 年起依新基準校正，跨這兩年的變化有一部分是口徑造成的。OC1 那一輪要列出這兩個斷點，並寫明可能往哪個方向偏（例如部分工時比重高的行業 111 年起人數變少，用人數算的指標會偏向全時工作多的行業）。
+- 109～111 年的空值分不出是不詳還是無；職類不跨年對照，要跨年比的指標只能用大職類或自己定對照。
+- 表上的總計與大職類是調查本身的推估，和表 1 不同的格照原值存（見核對）。
+
+**產業碼對中行業的對照表**：[`tools/research/occupation_industry_map.json`](../../tools/research/occupation_industry_map.json)（研究設定，和 `io_sector_map.json` 同一處），由統籌 review。
+
+- 每次行業分類修訂一份（`revisions` 的 `8`～`11`，各列適用的年與該修訂的中行業代碼與名稱）：`occupation_employment` 的列依 `industry_rev` 選一份，對 `industry_level=group` 的 `industry_code`。
+- 涵蓋 [INDUSTRY_CLASSIFICATION](../INDUSTRY_CLASSIFICATION.md) 的全部一般產業碼（研究 DB 成員表的代碼加 19 綜合）：對得到的在各修訂的 `codes`（中行業、權重與理由），每份修訂對到的代碼相同；`unmapped` 是 19 綜合、20 其他、33 農業科技、35 綠能環保、37 運動休閒、38 居家生活（各附理由，不猜）；07、13、80、91 不是產業（`not_industries`）。
+- 一個代碼落在幾個中行業時權重均分（沒有成員營收的拆分可用），權重和為 1；`worker.occupation_survey.load_industry_map` 讀取時檢查中行業在該修訂裡、權重為正、和為 1、每項有理由、四份修訂涵蓋 99～114 年且對到的代碼相同，`test_occupation_survey` 另查涵蓋。
+- 寫死的處理：電子業 24、28 → `26`，25、27 → `27`，26、31 各半，29 電子通路 → `45-46` 批發業，30 資訊服務 → `62`、`63` 各半（`electronics_note`）；14 建材營造 → `41` 建築工程業與 `67` 不動產開發業各半；22 生技醫療 → `20` 藥品與 `33` 其他製造業（醫療器材）各半；18 貿易百貨 → `45-46` 與零售（第 8、9 次是 `47a` 綜合商品零售業，第 10 次起 `47-48`）各半；20、33、35、37、38 不對（`unmapped`），91 存託憑證不是產業。
+- **下市股的產業碼**：研究 DB `instruments.industry` 對下市股是空的，用[官方產業的逐月成員表](#官方產業的逐月成員表)（T 日用 `snapshot_date ≤ T` 的最新一份；上市的分類是回溯的）。
+
+**研究 DB 的回補**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1487 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 要連網（statdb.mol.gov.tw）；不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run --rm --name research-1487-occupation "${R[@]}" "$IMG" \
+  python -B -m worker.cli occupation-survey backfill > occupation_survey.json
+# 冪等：第二次跑 0 個請求，寫入 0 列
+```
+
+**試跑**（2026-12-11，暫存 DB，真實檔案；[#1487 回報 7607799451](https://github.com/YiCheng0608/stock-lab/issues/1487#issuecomment-7607799451)）：99～114 年 16 年全部成功，203,889 列、203 個檔（raw 83 MB）。
+- 和表 1 核對：每年 784～896 格，不符合計 142 格，幾乎都是表 4～20 印 `…`（不詳）而表 1 有數字（來源本身如此，照原值存）；109 年 1 格相反。113 年的 PDF 有三處不在文字層（20 格記 `missing`）：
+  - 表 10「事務支援人員」的大職類列：它的細職類依同一年其他表歸回（`repair`）。
+  - 表 10「基層技術工及勞力工」：每個中行業都少 1 個細職類列（「收票員、引座員、休閒遊樂場所服務員」，112、114 年都有）。`details` 只在大行業總計那一欄比得到（其他欄有不詳的格），列 1 格。
+  - 表 20「基層技術工及勞力工」：最後一頁是圖，大職類列與細職類列整塊不在（`absent_blocks`）；同一頁的「事務支援人員」大職類列也不在，它的細職類歸回。
+  - 其他 15 年 `details` 都是 0 格、沒有缺塊。用到 113 年職類組成的研究要知道 H（運輸及倉儲業）、S（其他服務業）兩個行業不完整。
+- 111 年起大職類的和與表 1 總計不等的格（`total_vs_majors`）每年 44～51 格，是表 1 不陳示的格沒算進和。
+- 第二次跑與 `--reapply`：0 個請求、`changed` 0（暫存 DB 沒有日 K，`available_date` 都待補，所以兩次都重讀 raw 比對；研究 DB 有日 K 時第二次跑是 `done_before`、寫入 0 列）。
+- 對照表用到的中行業在各修訂的每一年都有（暫存 DB 核對）。
+
+**研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 各年的列數、中行業數與可得日
+select survey_year, industry_rev, count(*) rows, count(distinct industry_code) industries,
+       min(available_date), max(available_date)
+from occupation_employment group by 1, 2 order by 1;
+-- 各年的格數（有值／不詳／無／分不出）、表 1 不符、缺的列與失敗
+select request_key, status, error, json_extract(metadata_json, '$.cells'),
+       json_extract(metadata_json, '$.table1.mismatches'),
+       json_extract(metadata_json, '$.repair.lacking'),
+       json_extract(metadata_json, '$.details.sum_mismatches'),
+       json_extract(metadata_json, '$.details.absent_blocks')
+from ingestion_runs where run_type = 'occupation_survey' and request_key like '%:year';
+```
+
 ## 研究 DB 瘦身（#1442）
 
 研究 DB 從約 27.4 GB 降到約 18 GB（[#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)；各表、各索引的大小與誰在用見 [#1434 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691) 第 3 項；使用者同意見 #1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768) 第 5 題）。四件事，前兩件跟著程式走，後兩件在研究 volume 上各做一次：
