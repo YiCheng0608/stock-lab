@@ -600,6 +600,34 @@ def test_a_transferred_company_is_out_until_the_next_edition():
     assert tool.transferred(ctx, 1) and not tool.transferred(ctx, 11)
 
 
+def test_a_company_not_yet_transferred_is_not_counted():
+    """TRANSFER_RULE (PR #1497 review): a company transferred years later
+    but still trading on T, out of T's population only by its volume, is no
+    transfer on T; after its last bar it is.  A ``transferred`` status
+    without an instrument of its symbol on another exchange is not counted
+    as transferred later."""
+
+    old = series(1, [10.0] * 40 + [None] * 40, volume=100_000.0)  # 100 lots
+    new = series(11, [None] * 40 + [10.0] * 40, volume=100_000.0)
+    ratings = [rt(1, 1), rt(1, 7), rt(2, 1, day=SESSIONS[50]),
+               rt(2, 7, day=SESSIONS[50])]  # fmt: skip
+    ctx = ctx_of([old, new, flat(7), flat(3)], ratings,
+                 statuses={1: "transferred", 7: "transferred"},
+                 exchanges={1: "TPEx"}, instruments={11: ("TWSE", "S1")})  # fmt: skip
+    on = plan(ctx, T + 1, 70)
+    first, second = on.rebalances
+    assert (first["signal_date"], second["signal_date"]) == (
+        SESSIONS[T].isoformat(), SESSIONS[50].isoformat(),
+    )  # fmt: skip
+    assert (first["outside"], first["transfers"]) == (1, 0)  # a bar on T
+    assert (second["outside"], second["transfers"]) == (1, 1)  # last bar 39
+    assert not tool.moved_before(ctx, 1, SESSIONS[39])
+    assert tool.moved_before(ctx, 1, SESSIONS[40])
+    assert tool.transferred(ctx, 1) and not tool.transferred(ctx, 7)
+    assert on.picks == {T + 1: [7], 51: [7]}
+    assert first["transferred_later"] == 0 and second["transferred_later"] == 0
+
+
 def test_a_name_out_of_ts_population_is_not_put_off():
     """第 5 點: a top company suspended on T, without a bar on T or below the
     volume is not listed, and not bought at T+1 nor before the next
@@ -658,6 +686,53 @@ def test_the_account_by_hand():
     assert second[0].cost == pytest.approx(population.equity[10 - 1] / 2)
 
 
+def test_the_names_not_bought_at_t_plus_1_by_hand():
+    """第 7 點 (PR #1497 review): of T's list, T+1 without a bar or not
+    tradable, and T+1 locked up, counted by ``plan_bh2``; T's or T+2's
+    quotes do not count."""
+
+    def quote(instrument_id, s):
+        if (instrument_id, s) == (2, T + 1) or (instrument_id, s) == (5, T + 2):
+            return None
+        tradable = (instrument_id, s) != (1, T + 1)
+        locked = (instrument_id, s) in {(3, T + 1), (4, T)}
+        return pr.Quote(10.0, 10.0, tradable, locked_up=locked)
+
+    items = [flat(i) for i in (1, 2, 3, 4, 5)]
+    ctx = ctx_of(items, [rt(1, i) for i in (1, 2, 3, 4, 5)], quote=quote)
+    (event,) = plan(ctx, T + 1, 70).rebalances
+    assert event["names"] == 5
+    assert (event["not_tradable"], event["limit_up"]) == (2, 1)
+    assert tool.invested_estimate([event]) == pytest.approx(2 / 5)
+
+
+def test_the_invested_share_of_a_rebalance_by_hand():
+    """第 11 點 (PR #1497 review): each rebalance's invested share is the
+    positions' value at T+1's close ÷ the equity; one of three names
+    bought (one without a bar, one locked up) at 10, closing at 12."""
+
+    sessions = SESSIONS[:30]
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(30)}
+    prices[(1, 1)] = (10.0, 12.0)
+    del prices[(3, 1)]
+    ctx = ctx_of([flat(i, count=30, sessions=sessions) for i in (1, 2, 3)], [],
+                 quote=quote_of(prices, locked={(2, 1)}), sessions=sessions)  # fmt: skip
+    planned = tool.Plan(picks={1: [1, 2, 3]}, population={1: [1]}, dues={1: 31},
+                        rebalances=[{"signal_date": sessions[0].isoformat()},
+                                    {"signal_date": sessions[20].isoformat()}])  # fmt: skip
+    mine, _p = tool.engines(ctx, "BH2", planned, 1, 20)
+    tool.rebalance_results(ctx, planned, mine, 1, 20)
+    (only,) = mine.positions
+    cash = 1.0 - only.cost  # 2/3: the other two shares left in cash
+    assert only.cost == pytest.approx(1 / 3)
+    held = only.units * 12.0
+    first, second = planned.rebalances
+    assert first["invested"] == pytest.approx(held / (cash + held))
+    assert first["invested"] == pytest.approx(0.375, abs=0.002)
+    assert second["invested"] is None  # T+1 = 21 after the end (20)
+    assert first["fates"]["end"] == 1 and sum(second["fates"].values()) == 0
+
+
 def test_a_name_in_both_lists_is_sold_and_bought_again():
     """第 2 點: a name in the old and the new list is sold at T′'s close and
     bought at T′+1's open, both with their costs."""
@@ -711,6 +786,26 @@ def test_a_delayed_sale_by_hand():
     assert (fates["delayed_next"], fates["delayed_later"], fates["sold"],
             fates["end"]) == (1, 1, 1, 1)  # fmt: skip
     assert tool.fates_estimate(ctx, planned, 30) == fates
+
+
+def test_a_sale_locked_down_is_put_off_alike_in_the_estimate():
+    """PR #1497 review: a name locked down on its due day (10) and the next
+    (11) is sold at 12's open, one locked down only on 10 at 11's open; the
+    --coverage-only estimate counts them as the simulation does."""
+
+    sessions = SESSIONS[:30]
+    prices = {(i, s): (10.0, 10.0) for i in (1, 2, 3) for s in range(30)}
+    down = {(1, 10), (2, 10), (2, 11)}
+    ctx = ctx_of([flat(i, count=30, sessions=sessions) for i in (1, 2, 3)], [],
+                 quote=quote_of(prices, down=down), sessions=sessions)  # fmt: skip
+    planned = tool.Plan(picks={1: [1, 2], 11: [3]}, population={1: [3], 11: [3]},
+                        dues={1: 10, 11: 31})  # fmt: skip
+    mine, _p = tool.engines(ctx, "BH2", planned, 1, 20)
+    one, two, three = mine.positions
+    assert (one.how, one.sold, two.how, two.sold) == ("delayed", 11, "delayed", 12)
+    fates = tool.fates_of(ctx, mine.positions, 20)
+    assert (fates["delayed_next"], fates["delayed_later"], fates["end"]) == (1, 1, 1)
+    assert tool.fates_estimate(ctx, planned, 20) == fates
 
 
 def gone_case():
@@ -811,8 +906,10 @@ def test_the_listed_parts_by_hand():
                rt(5, 1, None, SESSIONS[10], "cap50_100"),
                rt(5, 2, 20, SESSIONS[10], "cap_under50", "excluded"),
                rt(5, 9, 5, SESSIONS[10], "cap50_100")]  # fmt: skip
+    # 4 transferred later: TPEx, a TWSE instrument 44 of its symbol
     ctx = ctx_of([flat(i) for i in (1, 2, 3, 4, 9)], ratings,
-                 statuses={3: "delisted", 4: "transferred"})  # fmt: skip
+                 statuses={3: "delisted", 4: "transferred"},
+                 exchanges={4: "TPEx"}, instruments={44: ("TWSE", "S4")})  # fmt: skip
     on = plan(ctx, T + 1, 60, x5={1, 9}, aj1={1, 2, 3})
     e = on.rebalances[0]
     assert e["overlap"] == {"X5": 0.25, "AJ1": 0.75}

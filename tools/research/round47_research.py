@@ -194,9 +194,10 @@ GONE_RULE = (
     "else other"
 )
 TRANSFER_RULE = (
-    "a top row's instrument whose status is TRANSFERRED, not in T's "
-    "population, with an instrument of the same instruments.symbol on another "
-    "exchange"
+    "a top row's instrument whose status is TRANSFERRED, with an instrument "
+    "of the same instruments.symbol on another exchange, not in T's "
+    "population, without a bar on T and its last loaded bar before T (none "
+    "loaded counts): moved before T"
 )
 LISTED_RULES = {
     "rebalances": (
@@ -211,7 +212,11 @@ LISTED_RULES = {
         "(round10_research.overlap_share); a day without either list not counted"
     ),
     "transfers": TRANSFER_RULE,
-    "years": "by T's year, the names later DELISTED or TRANSFERRED, each rebalance",
+    "years": (
+        "by T's year, the names later DELISTED (instruments.status) or "
+        "transferred (status TRANSFERRED and an instrument of the same "
+        "instruments.symbol on another exchange), each rebalance"
+    ),
     "fates": GONE_RULE,
     "empty": "the rebalance days with an empty list",
     "invested": (
@@ -316,9 +321,10 @@ OVERLAP_NOTE = {
     "同一個 T、同一份 panel 的母體上算，|BH2 的名單 ∩ 對方的名單| ÷ BH2 當天的名單檔數（`round10_research.overlap_share`）；"
     "BH2 或對方當天沒有名單的調倉日不計。只列出、不判定",
     "transfers": "轉板後到下一屆前不在名單的件數：每次調倉，前 20% 評級列的 instrument 的 `status` 是 `transferred`、"
-    "T 日不在母體，而且另一個交易所有同代號（`instruments.symbol`）的標的。只列出、不判定",
-    "years": "依年（T 的年）列名單裡之後下市（`instruments.status`＝`delisted`）、轉板（`transferred`）的檔次"
-    "（每次調倉數一次）。只列出、不判定",
+    "另一個交易所有同代號（`instruments.symbol`）的標的、T 日不在母體，而且 T 日沒有日線、載入的最後一根日線早於 T"
+    "（一根都沒有也算），就是 T 以前已經轉板。T 日還有日線、只因均量不足不在母體的不算。只列出、不判定",
+    "years": "依年（T 的年）列名單裡之後下市（`instruments.status`＝`delisted`）、轉板（`status`＝`transferred`，"
+    "而且另一個交易所有同代號的標的，同轉板件數與持有中轉板的判準）的檔次（每次調倉數一次）。只列出、不判定",
     "fates": "部位的去向：持有中下市（期末未賣）是到段末沒賣掉、這一檔載入的最後一根日線在段末以前、`status` 是 "
     "`delisted` 的部位；持有中轉板（期末未賣）是同樣到段末沒賣掉、最後一根日線在段末以前、`status` 是 "
     "`transferred`、另一個交易所有同代號的標的的部位；最後一根日線在段末以前、不是這兩種的另列「沒有日線到段末（其他）」；"
@@ -686,6 +692,16 @@ def transferred(ctx: Any, instrument_id: int) -> bool:
     )
 
 
+def moved_before(ctx: Any, instrument_id: int, day: date) -> bool:
+    """``TRANSFER_RULE``'s instrument side: transferred and its last loaded
+    bar before ``day`` (no bar loaded counts), so not on ``day`` either."""
+
+    item = ctx.panel.series.get(instrument_id)
+    if item is not None and item.dates and item.dates[-1] >= day:
+        return False
+    return transferred(ctx, instrument_id)
+
+
 def gone_kind(ctx: Any, instrument_id: int, last: int) -> str | None:
     """``GONE_RULE``: "gone_delisted", "gone_transferred", "gone_other" or None
     (bars to the segment's last session)."""
@@ -798,9 +814,16 @@ def plan_bh2(ctx: Context, first: int, last: int, keep_rows=True) -> Plan:
         unbought = _unbought(ctx, names, at + 1)
         groups = groups_of(ctx.ratings, edition)
         transfers = sum(
-            1 for iid in tops if iid not in member_ids and transferred(ctx, iid)
+            1 for iid in tops if iid not in member_ids and moved_before(ctx, iid, day)
         )
-        later = Counter(ctx.statuses.get(i) for i in names)
+        later = Counter(
+            TRANSFERRED
+            if transferred(ctx, i)
+            else DELISTED
+            if ctx.statuses.get(i) == DELISTED
+            else None
+            for i in names
+        )
         ctx.seconds["list"] += time.perf_counter() - t0
         x5 = x5_names(ctx, day, members)
         aj1 = aj1_names(ctx, day, members)
@@ -1093,13 +1116,7 @@ def run_portfolio(
     bought = len(mine.positions)
     result["unsold_share"] = mine.counts.get("unsold", 0) / bought if bought else None
     result["fates"] = fates_of(ctx, mine.positions, last)
-    by_buy: dict[int, list[pr.Position]] = defaultdict(list)
-    for position in mine.positions:
-        by_buy[position.bought].append(position)
-    for event in planned.rebalances:
-        s = sessions.index(date.fromisoformat(event["signal_date"])) + 1
-        event["invested"] = mine.invested[s - first] if s <= last else None
-        event["fates"] = fates_of(ctx, by_buy.get(s, []), last)
+    rebalance_results(ctx, planned, mine, first, last)
     if segment != USED:
         result["min_t"] = min_t
         result["verdict"] = ex.explore_judge(
@@ -1110,6 +1127,23 @@ def run_portfolio(
     result["_positions"] = mine.positions
     result["_rows"] = planned.rows
     return result
+
+
+def rebalance_results(
+    ctx: Any, planned: Plan, mine: Any, first: int, last: int
+) -> None:
+    """第 11 點 each rebalance: the invested share at T+1's close (the
+    positions' value ÷ the equity, ``simulate_events``) and the fates of the
+    positions bought at T+1."""
+
+    sessions = ctx.panel.sessions
+    by_buy: dict[int, list[pr.Position]] = defaultdict(list)
+    for position in mine.positions:
+        by_buy[position.bought].append(position)
+    for event in planned.rebalances:
+        s = sessions.index(date.fromisoformat(event["signal_date"])) + 1
+        event["invested"] = mine.invested[s - first] if s <= last else None
+        event["fates"] = fates_of(ctx, by_buy.get(s, []), last)
 
 
 def run_one(
