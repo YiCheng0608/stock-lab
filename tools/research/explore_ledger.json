@@ -1305,6 +1305,32 @@
       "tool_commit": "963164f883c2bb1a67246c51f8c9ebf201e1634e",
       "definitions_sha256": "5249d5942578ba68afc2dd12fd76ef37236500616e2c6cc014a3e7fcc8739d19",
       "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "BG2",
+      "tool": "round46_research",
+      "round": 46,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-11T12:38:59+00:00",
+      "report_sha256": "56f76dc023e90ad757f4a33076b6decd327399eea32738f2b018479cb49fbc91",
+      "tool_commit": "1f1c9d8ddab8ecabc9fbf7ed8ab4676563494713",
+      "definitions_sha256": "88248b235dc7d608e6c4c313c30088196244c6d9ad3237eddc6015ba54e30385",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "BH2",
+      "tool": "round47_research",
+      "round": 47,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-11T13:20:52+00:00",
+      "report_sha256": "e4d2fb4a6b8d0e314cb4b311bb639fc870d2c80bc4672dac9fa109c6f4262e84",
+      "tool_commit": "3905e438882a7cfb18852663579263eeb26769c6",
+      "definitions_sha256": "3236614c5f4c5cbf2445d0fdbd9b4e546463a1d3f832f77ab9e35cdee81f7b26",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }
