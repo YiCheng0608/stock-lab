@@ -176,9 +176,7 @@ def read_xls(data: bytes) -> list[list[list[str]]]:
     except Exception as exc:  # a damaged file of the source, never a crash
         raise SurveyFileError(f"not an OLE file: {exc}") from exc
     try:
-        stream = next(
-            (name for name in ("Workbook", "Book") if ole.exists(name)), None
-        )
+        stream = next((name for name in ("Workbook", "Book") if ole.exists(name)), None)
         if stream is None:
             raise SurveyFileError("the OLE file has no workbook stream")
         if ole.get_size(stream) > MAX_PART_BYTES:
@@ -915,9 +913,7 @@ def _major_names(year: int, present: list[str]) -> list[str]:
     return names
 
 
-def repair_majors(
-    year: int, tables: dict[int, "ParsedTable"]
-) -> dict[str, list[str]]:
+def repair_majors(year: int, tables: dict[int, "ParsedTable"]) -> dict[str, list[str]]:
     """A table missing a major-class row (not in the file's text: 113 has an
     image page and a row drawn as outlines) would put that class's detail rows
     under the class before it.  Each detail row of such a table takes its major
@@ -933,9 +929,7 @@ def repair_majors(
     lacking: list[str] = []
     inferred: list[str] = []
     for table, parsed in sorted(tables.items()):
-        majors = {
-            canonical_major(r.name) for r in parsed.rows if r.level == "major"
-        }
+        majors = {canonical_major(r.name) for r in parsed.rows if r.level == "major"}
         if majors >= complete:
             for row in parsed.rows:
                 if row.level == "detail":
@@ -1114,7 +1108,16 @@ def _finish(
 
 
 # Header words of a spreadsheet table's first column (not occupations).
-_HEADER = re.compile(r"^(職類別|表\d+.*|.*\d+年.*|單位.*|[－—-]?\d+[－—-]?|說明.*|註.*)$")
+_HEADER = re.compile(
+    r"^(職類別|表\d+.*|.*\d+年.*|單位.*|[－—-]?\d+[－—-]?|說明.*|註.*)$"
+)
+
+
+def _is_employees(cell: str) -> bool:
+    """A metric header 受僱員工人數 (not a title that goes on 受僱員工人數、…)."""
+
+    text = norm(cell)
+    return text.startswith("受僱員工") and len(text) <= 10
 
 
 def parse_grid_table(year: int, table: int, grid: list[list[str]]) -> ParsedTable:
@@ -1128,7 +1131,7 @@ def parse_grid_table(year: int, table: int, grid: list[list[str]]) -> ParsedTabl
         (
             index
             for index, row in enumerate(grid[:12])
-            if any(norm(cell).startswith("受僱員工") for cell in row)
+            if any(_is_employees(cell) for cell in row)
         ),
         None,
     )
@@ -1136,9 +1139,7 @@ def parse_grid_table(year: int, table: int, grid: list[list[str]]) -> ParsedTabl
         raise SurveyFileError(f"表{table}: no row of 受僱員工 under a row of groups")
     names_row = grid[metric_row - 1]
     starts = [
-        column
-        for column, cell in enumerate(grid[metric_row])
-        if norm(cell).startswith("受僱員工")
+        column for column, cell in enumerate(grid[metric_row]) if _is_employees(cell)
     ]
     groups = []
     for column in starts:
@@ -1293,8 +1294,13 @@ def parse_pdf_table(
             if tokens and not label and not rows and len(tokens) < len(metrics):
                 continue
             if tokens and len(tokens) % len(metrics) == 0 and (rows or label or True):
-                if not rows and not label and not any(
-                    re.match(r"^-?[\d,]+", t) or t in ("-", "---", "—") for t in tokens
+                if (
+                    not rows
+                    and not label
+                    and not any(
+                        re.match(r"^-?[\d,]+", t) or t in ("-", "---", "—")
+                        for t in tokens
+                    )
                 ):
                     continue
                 rows.append(((pending + label) if label else "", tokens))
@@ -1495,8 +1501,12 @@ def check_against_table1(
                 summed = sum(m.values["employees"][0] or 0 for m in majors)
                 if summed != expected[0][0]:
                     total_vs_majors.append(
-                        {"table": table, "industry": name, "sum": summed,
-                         "table1": expected[0][0]}
+                        {
+                            "table": table,
+                            "industry": name,
+                            "sum": summed,
+                            "table1": expected[0][0],
+                        }
                     )
     return {
         "checked": checked,
@@ -1656,7 +1666,9 @@ def load_industry_map(
             years.add(year)
         twice = set(revision["codes"]) & set(others)
         if twice:
-            raise ValueError(f"revision {rev}: codes both mapped and not: {sorted(twice)}")
+            raise ValueError(
+                f"revision {rev}: codes both mapped and not: {sorted(twice)}"
+            )
         mapped: dict[str, dict[str, float]] = {}
         for code, entry in revision["codes"].items():
             weights = entry["groups"]
@@ -1664,9 +1676,13 @@ def load_industry_map(
                 raise ValueError(f"revision {rev}: {code} has no reason")
             unknown = set(weights) - set(revision["groups"])
             if unknown:
-                raise ValueError(f"revision {rev}: {code} names unknown groups {sorted(unknown)}")
+                raise ValueError(
+                    f"revision {rev}: {code} names unknown groups {sorted(unknown)}"
+                )
             if not weights or any(w <= 0 for w in weights.values()):
-                raise ValueError(f"revision {rev}: {code} has a weight that is not positive")
+                raise ValueError(
+                    f"revision {rev}: {code} has a weight that is not positive"
+                )
             if abs(sum(weights.values()) - 1) > WEIGHT_TOLERANCE:
                 raise ValueError(f"revision {rev}: {code}'s weights do not add up to 1")
             mapped[code] = dict(weights)
@@ -1888,7 +1904,9 @@ def fetch_official(url: str) -> Answer:
 
 def require_table(db: Session) -> None:
     if not inspect(db.get_bind()).has_table(OccupationEmployment.__tablename__):
-        raise Refused(f"{OccupationEmployment.__tablename__} is missing: run init-db first")
+        raise Refused(
+            f"{OccupationEmployment.__tablename__} is missing: run init-db first"
+        )
 
 
 def _stored(db: Session, run: IngestionRun | None) -> RawPayload | None:
@@ -2063,7 +2081,8 @@ def backfill(
         for part, url in YEAR_FILES[year].urls().items():
             run = db.scalar(
                 select(IngestionRun).where(
-                    IngestionRun.request_key == REQUEST_KEY.format(key=f"{year}:{part}"),
+                    IngestionRun.request_key
+                    == REQUEST_KEY.format(key=f"{year}:{part}"),
                     IngestionRun.status == "success",
                 )
             )

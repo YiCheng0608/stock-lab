@@ -42,7 +42,11 @@ from worker import sources
 MORNING = datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)
 YEAR = 106  # 第 9 次 industries, 第 6 次 occupations, 4 metrics, a 總計 row
 MAJORS = occ.MAJORS[6]
-DETAILS = {MAJORS[0]: ["甲主管"], MAJORS[3]: ["乙事務", "丙事務"], MAJORS[6]: ["丁勞力"]}
+DETAILS = {
+    MAJORS[0]: ["甲主管"],
+    MAJORS[3]: ["乙事務", "丙事務"],
+    MAJORS[6]: ["丁勞力"],
+}
 C_GROUPS = ["食品製造業", "紡織業"]
 
 
@@ -86,7 +90,9 @@ def table_grid(table: int, groups: list[str], year: int = YEAR) -> list[list[str
     for group in [occ.TOTAL, *groups]:
         names_row += [group] + [""] * (width - 1)
         metric_row += metrics[:width]
-    rows = [[f"表{table} 按職類分"], ["單位：人；元"], names_row, metric_row]
+    # The title's second half in a cell of its own (107 表12).
+    title = [f"表{table} 各業", "", "", "受僱員工人數、每人每月薪資—按職類別分"]
+    rows = [title, ["單位：人；元"], names_row, metric_row]
     for name in occupations(year):
         row = [name]
         for index, _group in enumerate([occ.TOTAL, *groups]):
@@ -396,7 +402,11 @@ def test_a_table_of_one_industry_names_it_instead_of_the_total():
     parsed = occ.parse_grid_table(YEAR, 17, grid)
     assert parsed.groups == [occ.TOTAL]
     with pytest.raises(occ.SurveyFileError, match="not 總計"):
-        occ.parse_grid_table(YEAR, 16, table_grid(16, [])[:2] + [["", "教育服務業"]] + table_grid(16, [])[3:])
+        occ.parse_grid_table(
+            YEAR,
+            16,
+            table_grid(16, [])[:2] + [["", "教育服務業"]] + table_grid(16, [])[3:],
+        )
 
 
 @pytest.mark.parametrize(
@@ -559,7 +569,12 @@ def test_the_map_covers_every_industry_code_and_holds_together():
     for revision in mapping.values():
         covered = set(revision) | set(data["unmapped"])
         assert general <= covered, sorted(general - covered)
-        assert covered | set(data["not_industries"]) == general | {"07", "13", "80", "91"}
+        assert covered | set(data["not_industries"]) == general | {
+            "07",
+            "13",
+            "80",
+            "91",
+        }
         # Weights add up to 1 and every entry says why.
         for weights in revision.values():
             assert abs(sum(weights.values()) - 1) <= occ.WEIGHT_TOLERANCE
@@ -679,9 +694,7 @@ def add_bars(db, days: list[date]) -> None:
 def factory(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "RAW_DIR", tmp_path / "raw")
     # The made-up year is one xlsx a table.
-    monkeypatch.setitem(
-        occ.YEAR_FILES, YEAR, occ.YearFiles(YEAR, "xlsx", "svy06/0635")
-    )
+    monkeypatch.setitem(occ.YEAR_FILES, YEAR, occ.YearFiles(YEAR, "xlsx", "svy06/0635"))
     engine = create_engine(f"sqlite:///{tmp_path / 'research.db'}")
     enable_sqlite_foreign_keys(engine)
     upgrade_database(engine)
@@ -889,7 +902,11 @@ def test_only_files_of_the_host_are_asked():
         "https://statdb.mol.gov.tw/html/x.xls?a=1",
     ):
         assert occ.refused_url(url) is not None, url
-    assert all(occ.refused_url(u) is None for f in occ.YEAR_FILES.values() for u in f.urls().values())
+    assert all(
+        occ.refused_url(u) is None
+        for f in occ.YEAR_FILES.values()
+        for u in f.urls().values()
+    )
 
 
 @pytest.mark.parametrize(
