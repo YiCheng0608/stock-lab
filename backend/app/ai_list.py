@@ -389,6 +389,11 @@ def group_overlap(
         )
     if no_data:
         parts.append(f"{GROUPS_NO_DATA}：{_ranks_text([row.rank for row in no_data])}")
+    summary = None
+    if items:
+        summary = f"同族群 {len(items)} 組，曝險重疊"
+    elif no_data:
+        summary = f"{GROUPS_NO_DATA} {len(no_data)} 檔"
     return {
         "list_date": list_date.isoformat() if list_date else None,
         "source": GROUP_SOURCE if list_date else None,
@@ -396,6 +401,8 @@ def group_overlap(
         "no_data_ranks": [row.rank for row in no_data],
         "no_data_symbols": [row.symbol for row in no_data],
         "text": "。".join(parts) if parts else None,
+        # The fold's one line (the first screen, DESIGN_SYSTEM §4): 「同族群 2 組，曝險重疊」.
+        "summary": summary,
     }
 
 

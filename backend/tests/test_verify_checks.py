@@ -4192,6 +4192,7 @@ AI_LEVELS = {
 }
 
 
+OVERLAP_SUMMARY = "同族群 1 組，曝險重疊"
 OVERLAP = (
     "同族群：示範產業（產業）#1、#2。"
     "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
@@ -4215,7 +4216,7 @@ def _ai_list(**change):
             "text": "10/19 的 AI 持有名單沒有產出：呼叫逾時",
         },
         # #1504: 9100 and 9204 in the same industry.
-        "group_overlap": {"text": OVERLAP},
+        "group_overlap": {"text": OVERLAP, "summary": OVERLAP_SUMMARY},
         "picks": [
             {
                 "rank": 1,
@@ -4257,7 +4258,7 @@ def _ai_short(**change):
         "llm_model": "claude-sonnet-5-5",
         "prompt_version": "ai_short_v1",
         "failure": None,
-        "group_overlap": {"text": None},
+        "group_overlap": {"text": None, "summary": None},
         "picks": [
             {
                 "rank": 1,
@@ -4292,7 +4293,7 @@ AI_BLOCK = (
     "10/19 的 AI 持有名單沒有產出：呼叫逾時\n"
     "模型 claude-sonnet-5-5 · 提示 ai_list_v1 · AI 推論，未經驗證\n"
     "大盤 偏多（把握中） · 依據：美股\n根據美股，推論偏多\n"
-    f"{OVERLAP}\n"
+    f"{OVERLAP_SUMMARY}\n{OVERLAP}\n"
     "1 9100 示範一 突破 · 技術面＞消息 · 把握中 也在短線 #1\n"
     "進場 站上 21.10（不追價 21.30）｜停損 20.05｜目標一 22.78｜RR 1.60 倍｜有效至 12/31\n"
     "名單日後有除權息，價位以 10/15 收盤為基準，今天的漲跌停與參考價可能不同\n"
@@ -4402,6 +4403,10 @@ def test_t30_passes_and_t8_leaves_the_blocks_badge_out(tmp_path):
         ),
         # #1504: the 同族群 line, whole, once, before the picks.
         (AI_BLOCK.replace(f"{OVERLAP}\n", ""), "段內缺同族群整行"),
+        (
+            AI_BLOCK.replace(f"{OVERLAP_SUMMARY}\n", ""),
+            "段內缺同族群的收合摘要",
+        ),
         (
             AI_BLOCK.replace("#1、#2。", "#1。"),
             "段內缺同族群整行",

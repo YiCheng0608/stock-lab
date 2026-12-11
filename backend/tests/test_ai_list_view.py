@@ -903,6 +903,7 @@ def test_two_picks_of_one_industry_are_one_item_with_their_ranks(db):
         "同族群：紡織纖維（產業）#1、#3。"
         "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
     )
+    assert overlap["summary"] == "同族群 1 組，曝險重疊"
     assert [p["groups"] for p in view["picks"]] == [[TEXTILE], [], [TEXTILE], [SEMI]]
 
 
@@ -930,6 +931,7 @@ def test_a_pick_of_two_groups_is_in_both_items(db):
     assert overlap["text"].startswith(
         "同族群：AI 伺服器（題材）#1、#2、#4；紡織纖維（產業）#1、#3。"
     )
+    assert overlap["summary"] == "同族群 2 組，曝險重疊"
 
 
 def test_groups_with_the_same_picks_are_one_item_counted_once(db):
@@ -966,7 +968,7 @@ def test_no_group_of_two_picks_is_no_line(db):
     )
     overlap = ai_list.view(db, today=MONDAY)["group_overlap"]
     assert overlap["items"] == [] and overlap["no_data_ranks"] == []
-    assert overlap["text"] is None
+    assert overlap["text"] is None and overlap["summary"] is None
     # A list without picks has none either.
     db.query(AiListPick).delete()
     db.commit()
@@ -996,6 +998,7 @@ def test_a_pick_without_a_groups_key_is_no_data_not_counted(db):
     overlap = ai_list.view(db, today=TUESDAY)["group_overlap"]
     assert overlap["items"] == []
     assert overlap["text"] == "族群無資料：#1、#2、#3、#4"
+    assert overlap["summary"] == "族群無資料 4 檔"
 
 
 def test_the_short_and_hold_lists_are_counted_apart(db):
@@ -1044,6 +1047,7 @@ def test_the_list_before_is_counted_as_shown_with_its_list_date(db):
         "no_data_ranks": [],
         "no_data_symbols": [],
         "text": None,
+        "summary": None,
     }
 
 
@@ -1059,7 +1063,14 @@ def test_the_overlap_words_have_no_order_wording(db):
     )
     text = ai_list.view(db, today=MONDAY)["group_overlap"]["text"]
     assert "族群無資料" in text and "同族群：" in text
-    texts = [text, ai_list.OVERLAP_NOTE, ai_list.GROUP_SOURCE, ai_list.GROUPS_NO_DATA]
+    summary = ai_list.view(db, today=MONDAY)["group_overlap"]["summary"]
+    texts = [
+        text,
+        summary,
+        ai_list.OVERLAP_NOTE,
+        ai_list.GROUP_SOURCE,
+        ai_list.GROUPS_NO_DATA,
+    ]
     assert directive_words(texts) == []
     assert directive_words([*texts, "今日買進"]) != []
 

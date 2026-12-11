@@ -3018,11 +3018,17 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
     # #1504: the 同族群 line (group_overlap.text, AiListSection) is in the block when the API has
     # one, and no such line when it has none.
     overlap = (data.get("group_overlap") or {}).get("text")
+    overlap_summary = (data.get("group_overlap") or {}).get("summary")
     overlap_lines = [
         n for n, line in enumerate(lines) if line.startswith(OVERLAP_HEADS)
     ]
     if overlap:
         expect(overlap in lines, f"段內缺同族群整行 `{overlap}`")
+        # Folded under its one-line summary (the first screen); the shot opens it.
+        expect(
+            overlap_summary in lines,
+            f"段內缺同族群的收合摘要 `{overlap_summary}`",
+        )
         expect(
             len(overlap_lines) == 1,
             f"段內同族群的行 {len(overlap_lines)} 行，預期 1",

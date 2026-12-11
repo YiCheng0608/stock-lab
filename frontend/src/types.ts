@@ -1959,7 +1959,7 @@ export type AiListPick = {
 }
 export type AiListGroup = { group_id: number | string; name: string; type: 'official_industry' | 'theme' | string }
 // 同族群 (Issue 1504): the picks of this list in the same official industry or theme as of its list date (list_date);
-// groups with the same picks are one item. text is the whole line, null when there is none.
+// groups with the same picks are one item. text is the whole line, folded under summary; both null when there is none.
 export type AiListGroupOverlapItem = { group_ids: (number | string)[]; names: string[]; types: string[]; ranks: number[]; symbols: string[]; count: number; text: string }
 export type AiListGroupOverlap = {
   list_date: string | null
@@ -1968,6 +1968,8 @@ export type AiListGroupOverlap = {
   no_data_ranks: number[]
   no_data_symbols: string[]
   text: string | null
+  // The fold's one line: 「同族群 2 組，曝險重疊」 (or 「族群無資料 N 檔」); null with no text.
+  summary: string | null
 }
 // The two AI lists (#1232): short (ai_short_v1) and hold.
 export type AiListKind = 'short' | 'hold'

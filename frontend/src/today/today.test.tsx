@@ -332,15 +332,15 @@ check(/\.ai-list-note\s*\{[^}]*color:\s*var\(--color-text-muted\)/.test(aiCss), 
 // ---- 同族群 (Issue 1504): the program's line after the AI's sectors and before the picks, the whole line as the API writes it;
 // none without an overlap; each tab reads its own list (the hold list has one, the short list none) ----
 const overlapHold = render('AiListView overlap hold', () => <AiListView kind="hold" data={aiListDone({ group_overlap: aiOverlap() })} />)
-const overlapLine = slice(overlapHold, '<p class="ai-list-overlap"', '</p>')
-check(text(overlapLine) === AI_OVERLAP_TEXT && overlapLine.includes('data-part="group-overlap"') && count(overlapHold, 'ai-list-overlap') === 1, `同族群 (Issue 1504): the whole line, got ${text(overlapLine)}`)
+const overlapLine = slice(overlapHold, '<p class="ai-list-overlap-text"', '</p>')
+check(text(overlapLine) === AI_OVERLAP_TEXT && /<details class="ai-list-overlap" data-part="group-overlap"><summary>同族群 2 組，曝險重疊<\/summary><p class="ai-list-overlap-text">/.test(overlapHold) && count(overlapHold, '<details class="ai-list-overlap"') === 1, `同族群 (Issue 1504): the whole line folded under its one-line summary (first screen), got ${text(slice(overlapHold, 'ai-list-overlap', '</details>'))}`)
 check(text(overlapLine).includes('紡織纖維（產業）、航運（題材）#1、#2；AI 伺服器（題材）#1、#3'), `同族群 (Issue 1504): the groups, industry or theme and ranks, got ${text(overlapLine)}`)
 check(overlapHold.indexOf('data-part="sectors"') < overlapHold.indexOf('data-part="group-overlap"') && overlapHold.indexOf('data-part="group-overlap"') < overlapHold.indexOf('<ol class="ai-list-picks"'), '同族群 (Issue 1504): after the sectors line, before the picks')
-check(!ORDER.test(text(overlapLine)) && !/推論/.test(text(overlapLine)), `同族群 (Issue 1504): no order wording and no inference mark (a fact of the program), got ${text(overlapLine)}`)
+check(!ORDER.test(text(slice(overlapHold, 'ai-list-overlap', '</details>'))) && !/推論/.test(text(slice(overlapHold, 'ai-list-overlap', '</details>'))), `同族群 (Issue 1504): no order wording and no inference mark (a fact of the program), got ${text(overlapLine)}`)
 check(!ai.includes('ai-list-overlap') && !aiShort.includes('ai-list-overlap'), '同族群 (Issue 1504): no line without an overlap')
 const overlapShort = render('AiListView overlap short', () => <AiListView kind="short" data={aiShortDone({ group_overlap: aiNoOverlap() })} />)
-const overlapShortOwn = render('AiListView overlap short own', () => <AiListView kind="short" data={aiShortDone({ group_overlap: { ...aiOverlap(), items: [aiOverlap().items[1]], text: '同族群：AI 伺服器（題材）#1、#2。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會' } })} />)
-check(!overlapShort.includes('ai-list-overlap') && text(slice(overlapShortOwn, '<p class="ai-list-overlap"', '</p>')).startsWith('同族群：AI 伺服器（題材）#1、#2。') && !overlapShortOwn.includes('紡織纖維'), `同族群 (Issue 1504): each tab its own list's line, got ${text(slice(overlapShortOwn, '<p class="ai-list-overlap"', '</p>'))}`)
+const overlapShortOwn = render('AiListView overlap short own', () => <AiListView kind="short" data={aiShortDone({ group_overlap: { ...aiOverlap(), items: [aiOverlap().items[1]], text: '同族群：AI 伺服器（題材）#1、#2。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會', summary: '同族群 1 組，曝險重疊' } })} />)
+check(!overlapShort.includes('ai-list-overlap') && text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>')).startsWith('同族群：AI 伺服器（題材）#1、#2。') && !overlapShortOwn.includes('紡織纖維'), `同族群 (Issue 1504): each tab its own list's line, got ${text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>'))}`)
 check(/\.ai-list-overlap\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && !/\.ai-list-overlap[^}]*#[0-9a-f]{3}/i.test(aiCss), '同族群 (Issue 1504): the line uses tokens')
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
 

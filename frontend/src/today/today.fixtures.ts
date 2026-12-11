@@ -83,7 +83,7 @@ export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiLis
 }
 // GET /api/ai-list's group_overlap (Issue 1504): none, or 1477 (#1) and 2618 (#2) in 紡織纖維 and 航運 (the same two picks,
 // one item) and 1477 with 9999 (#3) in AI 伺服器.
-export const aiNoOverlap = (): AiListResponse['group_overlap'] => ({ list_date: '2026-11-26', source: '官方產業分類（證交所、櫃買中心公司基本資料）、題材表', items: [], no_data_ranks: [], no_data_symbols: [], text: null })
+export const aiNoOverlap = (): AiListResponse['group_overlap'] => ({ list_date: '2026-11-26', source: '官方產業分類（證交所、櫃買中心公司基本資料）、題材表', items: [], no_data_ranks: [], no_data_symbols: [], text: null, summary: null })
 export const AI_OVERLAP_TEXT = '同族群：紡織纖維（產業）、航運（題材）#1、#2；AI 伺服器（題材）#1、#3。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會'
 export function aiOverlap(): AiListResponse['group_overlap'] {
   return {
@@ -93,6 +93,7 @@ export function aiOverlap(): AiListResponse['group_overlap'] {
       { group_ids: [32], names: ['AI 伺服器'], types: ['theme'], ranks: [1, 3], symbols: ['1477', '9999'], count: 2, text: 'AI 伺服器（題材）#1、#3' },
     ],
     text: AI_OVERLAP_TEXT,
+    summary: '同族群 2 組，曝險重疊',
   }
 }
 export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListResponse {
