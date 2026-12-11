@@ -152,12 +152,15 @@ def _swap(key: str, value):
     return {"BC1": {**tool.HYPOTHESES["BC1"], key: value}}
 
 
-def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(monkeypatch):
+def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
+    monkeypatch, tmp_path
+):
     """#1401 範圍第 1 項: each value that changes a verdict changes the hash."""
 
     before = tool.definitions_sha256()
     research = lib.research_report()
-    other_exclusions = Path(str(research.EXCLUSIONS_PATH) + ".test")
+    # Not beside the repo file: another test of the suite (xdist) would delete it (#1478).
+    other_exclusions = tmp_path / research.EXCLUSIONS_PATH.name
     for module, name, value in (
         (tool, "VALIDATION_MIN_T", 3.452),
         # 第 3～4 點: the table, rule version and fields, the time a row is
