@@ -66,8 +66,10 @@
 /* The setting row: one folded line at the end of the block, as the 同族群 fold. */
 .ai-list-risk { margin: var(--space-3) 0 0; padding-top: var(--space-2); border-top: 1px solid var(--color-border); font-size: var(--text-md); }
 .ai-list-risk > summary { cursor: pointer; color: var(--color-text-muted); }
-.ai-list-risk-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
-.ai-list-risk-field { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
-.ai-list-risk-field .input { width: 12rem; max-width: 100%; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ai-list-risk-form { display: flex; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+/* The field shrinks so 儲存 and 清除 stay on its row at 390px (DESIGN_SYSTEM 搜尋列: the buttons do not shrink). */
+.ai-list-risk-field { display: grid; flex: 0 1 14rem; min-width: 6rem; gap: var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
+.ai-list-risk-field .input { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ai-list-risk-form .secondary-button { flex: none; }
 .ai-list-risk-error { margin: var(--space-1) 0 0; color: var(--color-warning); }
 .ai-list-risk-basis { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
