@@ -21,7 +21,7 @@
 | `governance_body_limit` | 治理單本文的 UTF-8 位元組上限，超過時 `patrol.sh` 表頭提示 | `14336`（14 KB） | `STOCK_GOVERNANCE_BODY_LIMIT` |
 | `event_sources` | 事件 monitor 要載入的專案事件來源：`tools/ops` 底下的 Python 模組名陣列，不重複（[MONITOR「專案的事件來源」](MONITOR.md#專案的事件來源)，#1460）。**可省略**：省略或空陣列時不載入任何來源。只有 Python（`event_queue.py`）用它；三個載入器都檢查型別，bash 的 `wf_load` 不設變數 | `["stock_lab_events"]` | — |
 | `outbound_checks` | 內容送上 GitHub 前要跑的出站內容檢查：`tools/ops` 底下的模組名陣列，不重複，每個名字要有 `.py`（`comment.sh`、CI 規則 g）與 `.cjs`（hook）兩份（[出站內容檢查](#出站內容檢查)，#1465）。**可省略**：省略或空陣列時不檢查，三個出口各印一行「沒有設定出站內容檢查」。Python（`outbound.py`）與 Node（`agent_guard.cjs`）用它；bash 的 `wf_load` 不設變數 | `["quote_guard"]` | — |
-| `guard_rules` | PreToolUse hook 的專案規則：`tools/ops` 底下一個 `.cjs` 模組名，或 `null`（[hook 的專案規則](#hook-的專案規則)，#1499）。**可省略**：省略或 `null` 時只跑通用規則。只有 Node（`agent_guard.cjs`）用它；兩個載入器都檢查型別，bash 的 `wf_load` 不設變數 | `"stock_lab_guard"` | — |
+| `guard_rules` | PreToolUse hook 的專案規則：`tools/ops` 底下一個 `.cjs` 模組名，或 `null`（[hook 的專案規則](#hook-的專案規則)，#1499）。**必要**：缺鍵就是設定讀不到，hook 擋下要讀設定的呼叫；明寫 `null` 才只跑通用規則。只有 Node（`agent_guard.cjs`）用它；兩個載入器都檢查型別，bash 的 `wf_load` 不設變數 | `"stock_lab_guard"` | — |
 
 容器裡的 http 喚醒另有 `STOCK_WAKE_URL`：沒設時是 `http://host.docker.internal:<wake_listener_port>/wake`，埠取檔案的值（不讀 `WAKE_LISTENER_PORT`，那是主機 listener 自己的）。除了標「可省略」的鍵，每個鍵都要有。以 `$` 開頭的鍵是註記（例如 `$doc`），載入器略過；其他不認得的鍵算錯，免得拼錯的鍵讓正確的那個變成缺鍵卻看不出原因。
 
@@ -80,7 +80,7 @@ PreToolUse hook [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 是通用�
 
 壞了就擋（同[出站內容檢查](#出站內容檢查)）：設定讀不到、設了的模組不存在、`require` 失敗、缺上面任一部分、執行時拋例外或回傳格式不對時，hook 以 2 擋下，stderr「agent_guard: hook error, call blocked: <原因>」。只在需要時才讀：資料目錄名只在遞迴刪除（`rm -r`、`Remove-Item -Recurse` 等）時讀設定；模組只在上面四種 docker 命令時載入，`git status`、Read 這類呼叫不受影響。
 
-沒有設定專案規則（`guard_rules` 省略或 `null`）時只跑通用規則：上面四種 docker 命令放行，並在 stderr 印一行「沒有設定專案規則（tools/ops/workflow.json guard_rules），docker compose 與 volume 的規則不檢查」（只在那四種命令印，每次呼叫最多一行；exit 0，Claude Code 只在 transcript 模式顯示）。資料目錄的規則照跑（`data_dir_name` 是必要的鍵）。
+`guard_rules` 是必要的鍵：漏了（例如解衝突時掉了那一行）就是設定讀不到，上面四種 docker 命令與遞迴刪除一律擋下，不會默默關掉保護正式資料的規則。明寫 `null` 才算沒有專案規則，這時只跑通用規則：上面四種 docker 命令放行，並在 stderr 印一行「沒有設定專案規則（tools/ops/workflow.json guard_rules 是 null），docker compose 與 volume 的規則不檢查」（只在那四種命令印，每次呼叫最多一行；exit 0，Claude Code 只在 transcript 模式顯示）。資料目錄的規則照跑（`data_dir_name` 是必要的鍵）。
 
 ## 容器裡
 
@@ -98,5 +98,5 @@ scheduler 容器的事件 monitor 跑 image 裡 `/app/tools/ops` 的工具（[MO
 | --- | --- | --- | --- |
 | repo、看板、治理單、統籌標記、資料與發佈目錄名、名額、daily 時段、wake listener 埠與服務名、#1 本文上限 | `tools/ops/workflow.json` 的同名鍵（見[鍵](#鍵)） | 改值 | #1433 |
 | 內容送上 GitHub 前的檢查 | `tools/ops/workflow.json` 的 `outbound_checks`，與它列的模組（stock-lab 是 [`quote_guard.py`](../../tools/ops/quote_guard.py) 與 [`quote_guard.cjs`](../../tools/ops/quote_guard.cjs)） | 照[出站內容檢查](#出站內容檢查)的介面寫自己的 `.py` 與 `.cjs` 並列進 `outbound_checks`；不需要檢查就留空陣列（三個出口會印「沒有設定出站內容檢查」） | #1465 |
-| PreToolUse hook 的專案規則（compose 正式與測試 project、擋下訊息） | `tools/ops/workflow.json` 的 `guard_rules`，與它指定的模組（stock-lab 是 [`stock_lab_guard.cjs`](../../tools/ops/stock_lab_guard.cjs)）；資料目錄名用 `data_dir_name` | 照 [hook 的專案規則](#hook-的專案規則)的介面寫自己的 `.cjs` 並填進 `guard_rules`；不用 compose 就設 `null`（四條 docker 規則不檢查，hook 印一行提示） | #1499 |
+| PreToolUse hook 的專案規則（compose 正式與測試 project、擋下訊息） | `tools/ops/workflow.json` 的 `guard_rules`，與它指定的模組（stock-lab 是 [`stock_lab_guard.cjs`](../../tools/ops/stock_lab_guard.cjs)）；資料目錄名用 `data_dir_name` | 照 [hook 的專案規則](#hook-的專案規則)的介面寫自己的 `.cjs` 並填進 `guard_rules`；不用 compose 就設 `null`（四條 docker 規則不檢查，hook 印一行提示；不能省略這個鍵） | #1499 |
 | 事件 monitor 的專案事件來源 | `tools/ops/workflow.json` 的 `event_sources`，與它列的模組（stock-lab 是 [`stock_lab_events.py`](../../tools/ops/stock_lab_events.py)） | 照 [MONITOR「專案的事件來源」](MONITOR.md#專案的事件來源)的介面寫自己的模組並列進 `event_sources`；沒有專案事件就留空陣列 | #1460 |

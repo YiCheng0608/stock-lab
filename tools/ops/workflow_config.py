@@ -104,10 +104,13 @@ KEYS = {
     ),
     "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
 }
-# Keys a file may leave out: their value then (#1460, #1465, #1499). Only Python uses
+# Keys a file may leave out: their value then (#1460, #1465). Only Python uses
 # event_sources (event_queue.py); outbound.py and the hook (agent_guard.cjs) read
-# outbound_checks; only the hook reads guard_rules; the shell output leaves all three out.
-OPTIONAL = {"event_sources": [], "outbound_checks": [], "guard_rules": None}
+# outbound_checks. guard_rules (#1499) is required: only the hook reads it, and a file
+# without it cannot be read, so a lost line never turns the hook's docker rules off (null
+# does). The shell output leaves these three out.
+OPTIONAL = {"event_sources": [], "outbound_checks": []}
+NOT_IN_SHELL = (*OPTIONAL, "guard_rules")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",
@@ -139,8 +142,7 @@ def load(path: Path | str | None = None) -> dict:
         raise ConfigError(f"{file}：不是有效的 JSON（{e}）") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{file}：最外層要是物件")
-    defaults = {k: list(v) if isinstance(v, list) else v for k, v in OPTIONAL.items()}
-    data = {**{k: v for k, v in defaults.items() if k not in data}, **data}
+    data = {**{k: list(v) for k, v in OPTIONAL.items() if k not in data}, **data}
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")
@@ -225,7 +227,7 @@ def outbound_checks() -> list[str]:
 def shell(values: dict) -> str:
     lines = []
     for key, value in values.items():
-        if key in OPTIONAL:
+        if key in NOT_IN_SHELL:
             continue
         if key == "daily_window":
             lines.append(f"wf_daily_start={shlex.quote(value[0])}")

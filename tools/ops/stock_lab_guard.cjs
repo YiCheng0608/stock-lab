@@ -36,4 +36,4 @@ const REASONS = {
     `正式 project 要寫明 -p ${PRODUCTION}`,
 };
 
-module.exports = { NAME: 'stock-lab', productionProjects, isTestProject, REASONS };
+module.exports = { productionProjects, isTestProject, REASONS };

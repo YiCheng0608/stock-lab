@@ -40,9 +40,10 @@ const KEYS = {
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
   guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
 };
-// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465;
-// only the hook, agent_guard.cjs, uses guard_rules, #1499).
-const OPTIONAL = { event_sources: [], outbound_checks: [], guard_rules: null };
+// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
+// guard_rules (#1499, only the hook reads it) is not one: a file without it cannot be read, so
+// a lost line never turns the hook's docker rules off; null turns them off.
+const OPTIONAL = { event_sources: [], outbound_checks: [] };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };
 
@@ -60,7 +61,7 @@ function load(file = CONFIG) {
     throw new Error(`${file}：不是有效的 JSON（${e.message}）`);
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file}：最外層要是物件`);
-  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = Array.isArray(value) ? [...value] : value;
+  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = [...value];
   const missing = Object.keys(KEYS).filter((k) => !(k in data));
   if (missing.length) throw new Error(`${file}：缺鍵 ${missing.join("、")}`);
   const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !k.startsWith("$"));

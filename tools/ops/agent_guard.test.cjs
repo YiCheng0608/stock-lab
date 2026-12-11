@@ -1963,24 +1963,30 @@ describe('project rules', () => {
     assert.ok(fs.existsSync(marker(dir)), 'a docker rule loads it');
   });
 
-  for (const [name, change] of [
-    ['guard_rules left out', { guard_rules: undefined }],
-    ['guard_rules null', { guard_rules: null }],
-  ]) {
-    test(`with ${name} only the core rules run, and stderr says so`, () => {
-      const dir = sandbox(name.replace(/\s/g, '-'), change);
-      for (const command of [...DOCKER, 'docker compose -p stock-lab down -v', 'docker volume rm stock-lab_stock-data', 'docker compose up -d']) {
-        const result = run(dir, command);
-        assert.equal(result.status, 0, `${command}: ${result.stderr}`);
-        assert.match(result.stderr, /沒有設定專案規則（tools\/ops\/workflow\.json guard_rules）/, command);
-      }
-      const env = ['cat', '.env'].join(' ');
-      for (const command of ['git clean -fdx', 'git stash', 'git push -f', 'rm -rf ~/stock-lab-data', env, 'cat <<EOF\n`x`\nEOF']) {
-        assert.equal(run(dir, command).status, 2, command);
-      }
-      const quiet = run(dir, 'git status');
-      assert.equal(quiet.status, 0);
-      assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
-    });
-  }
+  // PR #1500 review must-fix 1: a lost line must not turn the rules that keep production's volumes off.
+  test('a settings file without guard_rules blocks every docker rule', () => {
+    const dir = sandbox('guard-rules-left-out', { guard_rules: undefined });
+    for (const command of [...DOCKER, 'docker volume rm stock-lab_stock-data', REMOVE]) {
+      const result = run(dir, command);
+      assert.equal(result.status, 2, `${command}: ${result.stderr}`);
+      assert.match(result.stderr, /agent_guard: hook error, call blocked: 流程設定讀不到.*缺鍵 guard_rules/, command);
+    }
+    assert.equal(run(dir, 'git status').status, 0);
+  });
+
+  test('with guard_rules null only the core rules run, and stderr says so', () => {
+    const dir = sandbox('guard-rules-null', { guard_rules: null });
+    for (const command of [...DOCKER, 'docker compose -p stock-lab down -v', 'docker volume rm stock-lab_stock-data', 'docker compose up -d']) {
+      const result = run(dir, command);
+      assert.equal(result.status, 0, `${command}: ${result.stderr}`);
+      assert.match(result.stderr, /沒有設定專案規則（tools\/ops\/workflow\.json guard_rules 是 null）/, command);
+    }
+    const env = ['cat', '.env'].join(' ');
+    for (const command of ['git clean -fdx', 'git stash', 'git push -f', 'rm -rf ~/stock-lab-data', env, 'cat <<EOF\n`x`\nEOF']) {
+      assert.equal(run(dir, command).status, 2, command);
+    }
+    const quiet = run(dir, 'git status');
+    assert.equal(quiet.status, 0);
+    assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
+  });
 });

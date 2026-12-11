@@ -29,9 +29,10 @@
 'use strict';
 
 // Allowed commands: one regex per entry, tested against each whole command segment (trimmed,
-// quotes kept). An entry here overrides every Bash/PowerShell rule below but two that read the
-// whole command, not one segment: the heredoc rule (heredocBacktickDenial; #1388, PR #1390
-// review suggestion 1) and the memory directory rule (memoryCommandDenial). Add one in a PR.
+// quotes kept). An entry here overrides every Bash/PowerShell rule below but those that read the
+// whole command, not one segment: the size caps (MAX_COMMAND, MAX_CHECKED), the heredoc rule
+// (heredocBacktickDenial; #1388, PR #1390 review suggestion 1) and the memory directory rule
+// (memoryCommandDenial). Add one in a PR.
 // Example: /^git push --force-with-lease origin task\/\S+$/
 const ALLOW = [];
 
@@ -123,10 +124,11 @@ function dataDirPattern() {
 //   (what to write instead, a string after the project the hook read).
 // Loaded once, only for a command those rules read (git status, Read and the rest never load it).
 // A module that is missing, fails to load, lacks a part, throws or answers in another shape
-// throws here, and the hook blocks the call. With no guard_rules set the docker rules are off
-// and stderr says so once, on a command they would read.
-const NO_PROJECT_RULES = '沒有設定專案規則（tools/ops/workflow.json guard_rules），docker compose 與 volume 的規則不檢查';
-let project; // undefined: not loaded yet; null: none set
+// throws here, and the hook blocks the call. guard_rules is a required key (a file without it
+// cannot be read: blocked); set to null the docker rules are off and stderr says so once, on a
+// command they would read.
+const NO_PROJECT_RULES = '沒有設定專案規則（tools/ops/workflow.json guard_rules 是 null），docker compose 與 volume 的規則不檢查';
+let project; // undefined: not loaded yet; null: guard_rules is null
 let projectNoted = false;
 
 function loadProjectRules() {
@@ -172,7 +174,7 @@ function loadProjectRules() {
   };
 }
 
-// The project's rules, or null (and stderr says so, once) with none set. Throws as above.
+// The project's rules, or null (and stderr says so, once) with guard_rules null. Throws as above.
 function projectRules() {
   if (project === undefined) project = loadProjectRules();
   if (!project && !projectNoted) {

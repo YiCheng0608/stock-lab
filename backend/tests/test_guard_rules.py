@@ -28,16 +28,25 @@ def test_the_loaders_read_guard_rules(tmp_path: Path) -> None:
         assert json.loads(_node_load(ops).stdout)["guard_rules"] == name
 
 
-@pytest.mark.parametrize("change", ["left-out", "null"])
-def test_the_loaders_go_on_without_guard_rules(tmp_path: Path, change: str) -> None:
+def test_the_loaders_take_guard_rules_null(tmp_path: Path) -> None:
     ops = _ops_copy(tmp_path)
-    if change == "left-out":
-        _write(ops, lambda d: d.pop("guard_rules"))
-    else:
-        _write(ops, lambda d: d.update(guard_rules=None))
+    _write(ops, lambda d: d.update(guard_rules=None))
     assert _py_load(ops).load()["guard_rules"] is None
     if NODE:
         assert json.loads(_node_load(ops).stdout)["guard_rules"] is None
+
+
+def test_the_loaders_refuse_a_file_without_guard_rules(tmp_path: Path) -> None:
+    """PR #1500 review must-fix 1: the key is required, so a lost line blocks the hook's
+    docker rules instead of turning them off; only null turns them off."""
+    ops = _ops_copy(tmp_path)
+    _write(ops, lambda d: d.pop("guard_rules"))
+    wc = _py_load(ops)
+    with pytest.raises(wc.ConfigError, match="缺鍵 guard_rules"):
+        wc.load()
+    if NODE:
+        run = _node_load(ops)
+        assert run.stdout.startswith("ERR ") and "缺鍵 guard_rules" in run.stdout
 
 
 @pytest.mark.parametrize(
