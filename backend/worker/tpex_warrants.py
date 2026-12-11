@@ -27,12 +27,13 @@ read-only), as ``valuation_backfill.read_raw`` finds it.
   TWSE bars cite, whose old ``MI_INDEX`` pages give today's names, so a TWSE
   underlying renamed since is not found or, its old name another's now, found
   wrong; a 「-KY」 name also without it): the name equal to it
-  (``name_equal``), else the one name starting with it (``name_prefix``).  Not
-  found, the current ``tpex_warrant_issue`` table (one request, kept as raw; a
+  (``name_equal``), else the one name starting with it (``name_prefix``).  No
+  name of the day being or starting with it, the current ``tpex_warrant_issue`` table (one request, kept as raw; a
   rerun reads it back) gives the code: a warrant there of the same 標的＋發行商
   (``issue_name``), else the underlying name there equal to it or the one
-  starting with it (``issue_underlying``).  Two codes at a step go on to the
-  next; nothing giving one, ``ambiguous_name`` (never a guess).  The code is the
+  starting with it (``issue_underlying``).  Two codes, of the day's names or
+  of the issue table, are ``ambiguous_name`` (never a guess: today's table does
+  not pick one of the day's two).  The code is the
   instrument whose bars span the day (either exchange); none or two is
   ``no_instrument``／``ambiguous_instrument``, nothing ``no_name_match``:
   ``instrument_id`` NULL and the reason kept.  ``underlying_name`` is the short
@@ -148,7 +149,15 @@ class LayoutError(OfficialDataError):
 
 
 class Refused(ValueError):
-    """The command's arguments or database do not allow the run."""
+    """The command's arguments or database do not allow the run.
+
+    ``details``: what was already done (``replaced`` after ``--reapply``), put
+    in the refusal's output.
+    """
+
+    def __init__(self, message: str, **details: Any) -> None:
+        super().__init__(message)
+        self.details = details
 
 
 def fetch_official(endpoint: str) -> Any:
@@ -318,6 +327,16 @@ def split_name(name: str) -> tuple[str, str] | None:
 # The issuer is the body's last 2 characters (2016-07 to 2026-11, the 126,627
 # new-format warrants of the research DB: 21 issuers, all of 2, #1480).
 ISSUER_LENGTH = 2
+# Those 21: a new warrant's last 2 characters not among them are counted
+# (``unknown_issuers``), so a later capture breaking the rule shows; the rule
+# is not changed by it.
+KNOWN_ISSUERS = frozenset(
+    {
+        "元大", "凱基", "群益", "永豐", "國票", "統一", "元富", "國泰", "富邦",
+        "中信", "兆豐", "台新", "康和", "麥證", "日盛", "第一", "永昌", "玉山",
+        "亞東", "宏遠", "合庫",
+    }
+)  # fmt: skip
 
 
 def short_name(body: str) -> str | None:
@@ -432,9 +451,11 @@ def resolve(
     """The underlying of a warrant first listed on DAY under NAME.
 
     DAY_NAMES: a security name of the day -> its (exchange, code) pairs.  The
-    day's name equal to the short name, else the one name starting with it,
-    else the issue table; two codes at a step go on to the next and, nothing
-    giving one, are ``ambiguous_name``: never a guess.
+    day's name equal to the short name, else the one name starting with it;
+    the issue table only when no name of the day is or starts with it.  Two
+    codes (of the day's names, or of the issue table) are ``ambiguous_name``:
+    the issue table is of today and tells which code has warrants now, not
+    which a warrant of then was on, so it never picks one of the day's two.
     """
 
     split = split_name(name)
@@ -444,25 +465,22 @@ def resolve(
     short = short_name(body)
     if short is None:
         return Resolution(None, None, None, None, "no_name_match")
-    ambiguous = None
     found = name_codes(short, day_names)
     if found is not None:
         pairs, method = found
-        if len(pairs) == 1:
-            exchange, code = next(iter(pairs))
-            instrument_id, reason = spans.find(code, day, exchange)
-            return Resolution(instrument_id, code, short, method, reason)
-        ambiguous = method
+        if len(pairs) != 1:
+            return Resolution(None, None, short, method, "ambiguous_name")
+        exchange, code = next(iter(pairs))
+        instrument_id, reason = spans.find(code, day, exchange)
+        return Resolution(instrument_id, code, short, method, reason)
     if issue is not None:
         codes, method = issue.find(body, short)
-        if len(codes) == 1:
+        if len(codes) > 1:
+            return Resolution(None, None, short, method, "ambiguous_name")
+        if codes:
             code = next(iter(codes))
             instrument_id, reason = spans.find(code, day)
             return Resolution(instrument_id, code, short, method, reason)
-        if codes:
-            ambiguous = method
-    if ambiguous is not None:
-        return Resolution(None, None, short, ambiguous, "ambiguous_name")
     return Resolution(None, None, None, None, "no_name_match")
 
 
@@ -704,6 +722,7 @@ def write_day(
     returned = 0
     methods: Counter[str] = Counter()
     reasons: Counter[str] = Counter()
+    unknown: Counter[str] = Counter()
     for row in quotes.warrants:
         held = active.get(row.code)
         if held is None:
@@ -720,6 +739,8 @@ def write_day(
             today[row.code] = held
             continue
         split = split_name(row.name)
+        if split is not None and split[0][-ISSUER_LENGTH:] not in KNOWN_ISSUERS:
+            unknown[split[0][-ISSUER_LENGTH:]] += 1
         found = resolve(row.name, day, names, spans, issue)
         if found.instrument_id is not None:
             methods[found.method or ""] += 1
@@ -836,6 +857,8 @@ def write_day(
         "by_kind": dict(sorted(by_kind.items())),
         "new_by_method": {name: methods[name] for name in METHODS},
         "new_by_reason": {name: reasons[name] for name in REASONS},
+        # New warrants' last 2 characters not a known issuer (KNOWN_ISSUERS).
+        "unknown_issuers": dict(sorted(unknown.items())),
         "underlyings": len(sums),
         "inserted": new_warrants + len(sums),
     }, today
@@ -957,6 +980,22 @@ def backfill(
             f"rows of another rule version {other}: rerun with --reapply to replace "
             f"them with {RULE_VERSION}"
         )
+    if other:
+        # Both versions (a v2 run resumed by an image without this check, say):
+        # reading every day again would meet the current rows; not guessed.
+        current = {
+            model.__tablename__: db.scalar(
+                select(func.count())
+                .select_from(model)
+                .where(model.source == SOURCE, model.rule_version == RULE_VERSION)
+            )
+            for model in (Warrant, WarrantUnderlyingDaily)
+        }
+        if any(current.values()):
+            raise Refused(
+                f"rows of {RULE_VERSION} {current} and of another rule version "
+                f"{other}: not replaced"
+            )
     replaced = _replace(db) if other else None
     reader = _Reader(fallback)
     captures = stored_captures(db, first, last)
@@ -978,16 +1017,23 @@ def backfill(
     by_method: Counter[str] = Counter()
     by_reason: Counter[str] = Counter()
     missing_values: Counter[str] = Counter()
+    unknown_issuers: Counter[str] = Counter()
     failed: list[dict[str, str]] = []
     stopped = None
     requests = 0
     issue_raw = None
     if todo < len(captures):
-        issue, issue_raw, requests = _issue_table(db, fetch, now, sleep, reader)
         try:
-            active, listed_before = _start_state(db, first, reader)
-        except OfficialDataError as exc:
-            raise Refused(f"the capture before {first} does not read: {exc}") from exc
+            issue, issue_raw, requests = _issue_table(db, fetch, now, sleep, reader)
+            try:
+                active, listed_before = _start_state(db, first, reader)
+            except OfficialDataError as exc:
+                raise Refused(
+                    f"the capture before {first} does not read: {exc}"
+                ) from exc
+        except Refused as exc:
+            # The old rows are already gone: say so.
+            raise Refused(str(exc), replaced=replaced) from exc
         spans = Spans(db)
         twse_cache: dict[int, dict] = {}
     for done, (day, raw) in enumerate(captures, start=1):
@@ -1052,6 +1098,7 @@ def backfill(
             missing_values.update(written["missing_values"])
             by_method.update(written["new_by_method"])
             by_reason.update(written["new_by_reason"])
+            unknown_issuers.update(written["unknown_issuers"])
             for name in (
                 "warrant_rows",
                 "matched_rows",
@@ -1096,6 +1143,9 @@ def backfill(
         "listed_before": counts["listed_before"],
         "new_by_method": {name: by_method[name] for name in METHODS},
         "new_by_reason": {name: by_reason[name] for name in REASONS},
+        # New warrants whose last 2 characters are not a known issuer: the
+        # rule's premise (ISSUER_LENGTH) to look at again; most first.
+        "unknown_issuers": dict(unknown_issuers.most_common(MAX_LISTED)),
         "inserted": counts["inserted"],
         # dailyQuotes (the one before FIRST_DATE included), the TWSE quote
         # captures the names come from.
@@ -1131,4 +1181,4 @@ def run_warrants_backfill(
             )
         except Refused as exc:
             db.rollback()
-            return {"status": "refused", "error": str(exc)}
+            return {"status": "refused", "error": str(exc), **exc.details}

@@ -606,37 +606,88 @@ def test_an_equal_name_comes_before_the_names_starting_with_it():
     )
 
 
-def test_a_short_name_starting_two_names_is_ambiguous_not_a_guess():
-    names = {"丁科技": [("TPEx", "3333")], "丁科電": [("TWSE", "4444")]}
+@pytest.mark.parametrize(
+    "names",
+    [
+        # 「丁科」 starts two names of the day.
+        {"丁科技": [("TPEx", "3333")], "丁科電": [("TWSE", "4444")]},
+        # 「丁科」 is the name of two codes (v1's 凱美: TPEx and TWSE).
+        {"丁科": [("TPEx", "3333"), ("TWSE", "4444")]},
+    ],
+)
+def test_two_codes_of_the_day_are_ambiguous_even_with_the_issue_table(names):
     spans = _resolver(
         {"3333": [(3333, "TPEx", D1, D3)], "4444": [(4444, "TWSE", D1, D3)]}
     )
-    found = tw.resolve("丁科元大5A購01", D1, names, spans, None)
-    assert (found.instrument_id, found.reason, found.short_name) == (
-        None,
-        "ambiguous_name",
-        "丁科",
-    )
-    # The issue table's warrant of the same 標的＋發行商 gives the code.
+    # Today's table has a warrant of the same 標的＋發行商 on one of them: it
+    # tells which has warrants now, not which this one was on.
     issue = tw.IssueTable(
         [{"Code": "1", "Name": "丁科元大5B購01", "UnderlyingStockCode": "4444",
           "UnderlyingStock": "丁科電"}]
     )  # fmt: skip
-    found = tw.resolve("丁科元大5A購01", D1, names, spans, issue)
+    for table in (None, issue):
+        found = tw.resolve("丁科元大5A購01", D1, names, spans, table)
+        assert (found.instrument_id, found.symbol, found.reason, found.short_name) == (
+            None,
+            None,
+            "ambiguous_name",
+            "丁科",
+        )
+
+
+def test_the_issue_table_is_only_for_a_short_name_no_name_of_the_day_has():
+    spans = _resolver(
+        {"3333": [(3333, "TPEx", D1, D3)], "4444": [(4444, "TWSE", D1, D3)]}
+    )
+    issue = tw.IssueTable(
+        [{"Code": "1", "Name": "丁科元大5B購01", "UnderlyingStockCode": "4444",
+          "UnderlyingStock": "丁科電"}]
+    )  # fmt: skip
+    found = tw.resolve("丁科元大5A購01", D1, {"戊光": [("TPEx", "5")]}, spans, issue)
     assert (found.instrument_id, found.method, found.short_name) == (
         4444,
         "issue_name",
         "丁科",
     )
-    # Its underlying names start with the short name too: still two.
+    # Its underlying names starting with the short name: two, not a guess.
     issue = tw.IssueTable(
         [{"Code": "1", "Name": "丁科凱基5B購01", "UnderlyingStockCode": "4444",
           "UnderlyingStock": "丁科電"},
          {"Code": "2", "Name": "丁科群益5B購01", "UnderlyingStockCode": "3333",
           "UnderlyingStock": "丁科技"}]
     )  # fmt: skip
-    found = tw.resolve("丁科元大5A購01", D1, names, spans, issue)
-    assert (found.instrument_id, found.reason) == (None, "ambiguous_name")
+    found = tw.resolve("丁科元大5A購01", D1, {}, spans, issue)
+    assert (found.instrument_id, found.method, found.reason) == (
+        None,
+        "issue_underlying",
+        "ambiguous_name",
+    )
+
+
+def test_a_body_of_only_an_issuer_names_no_underlying():
+    names = {"元大": [("TPEx", "1111")]}
+    found = tw.resolve("元大5A購01", D1, names, _resolver(), None)
+    assert (found.instrument_id, found.short_name, found.reason) == (
+        None,
+        None,
+        "no_name_match",
+    )
+
+
+def test_an_issuer_not_known_is_counted_and_the_rule_kept(factory):
+    payload = payloads()[D3]
+    payload["tables"][0]["data"].append(
+        row(OLD_FIELDS, "724703", "乙電子甲乙6A購01", 0, 0, 5_000_000)
+    )
+    payload["tables"][0]["totalCount"] += 1
+    replace_capture(factory, D3, payload)
+    result = run(factory)
+    assert result["status"] == "success", result
+    assert result["unknown_issuers"] == {"甲乙": 1}
+    assert day_meta(factory, D3)["unknown_issuers"] == {"甲乙": 1}
+    assert day_meta(factory, D1)["unknown_issuers"] == {}
+    found = warrants(factory)[("724703", D3)]
+    assert (found.underlying_symbol, found.underlying_name) == ("5555", "乙電子")
 
 
 def _as_v1(factory):
@@ -677,6 +728,49 @@ def test_rows_of_another_rule_version_are_replaced_only_with_reapply(factory):
     assert third["replaced"] is None
     assert third["inserted"] == 0 and third["done_before"] == 4
     assert counts(factory) == before
+
+
+def test_rows_of_both_rule_versions_are_not_replaced(factory):
+    run(factory)
+    before = counts(factory)
+    with factory() as db:
+        # v1 rows left beside v2 ones (a v2 run resumed by an image without
+        # the version check).
+        db.scalars(select(Warrant)).first().rule_version = "tpex_warrants_v1"
+        db.commit()
+    with pytest.raises(tw.Refused, match="not replaced"):
+        run(factory, reapply=True)
+    assert counts(factory) == before
+
+
+def test_a_refusal_after_reapply_says_what_was_replaced(factory, monkeypatch):
+    run(factory)
+    _as_v1(factory)
+    with factory() as db:
+        # The stored answer not there: the run asks again, and that fails.
+        db.query(IngestionRun).filter(
+            IngestionRun.request_key == tw.ISSUE_REQUEST_KEY
+        ).update({IngestionRun.status: "failed"})
+        db.commit()
+    with pytest.raises(tw.Refused, match="request failed") as refused:
+        run(factory, Fetcher(RuntimeError("down")), reapply=True)
+    replaced = refused.value.details["replaced"]
+    assert replaced["day_runs"] == 4
+    assert replaced["warrants"] == {"tpex_warrants_v1": 13}
+    assert counts(factory) == (0, 0)
+    # The runner's output has it too.
+    monkeypatch.setattr(tw, "research_refusal", lambda _path: None)
+
+    def refuse(*_args, **_kwargs):
+        raise tw.Refused("down", replaced=replaced)
+
+    monkeypatch.setattr(tw, "backfill", refuse)
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    assert tw.run_warrants_backfill(reapply=True) == {
+        "status": "refused",
+        "error": "down",
+        "replaced": replaced,
+    }
 
 
 def test_a_reused_code_is_two_warrants(factory):
