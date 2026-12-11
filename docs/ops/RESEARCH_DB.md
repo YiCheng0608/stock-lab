@@ -2547,7 +2547,7 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
   - **問什麼**：`ftps://ftp.tipo.gov.tw`（port 990、隱式 TLS、匿名）。先列目錄找期別：2013～2017 一次列 `/ftp`，2018 起每年列 `/PatentIsuRegSpecXMLB/<民國年>`；列過的目錄記在 manifest，之後只重列最新的一年。每期送 `SIZE`、`MDTM`、`RETR` 三個請求（`--issue` 指定的期不列目錄）。
   - **完整性**：收到的位元組數等於 `SIZE` 才算完整；伺服器傳完完整的檔有時回 `426`，回應碼照記、不當依據（[決定 7631951729](https://github.com/YiCheng0608/stock-lab/issues/1522#issuecomment-7631951729)）。大小不符、XML 解析不了、件數不等於 `total-count`、有別期的案或重複的證書號都算該期失敗：不存 raw，下次重跑再抓。
   - **存法**：完整的檔存成 raw capture（`raw_payloads.source=tipo`，`<RAW_DIR>/tipo/<抓取日>/<sha256>.json`，實際是 `.json.gz`；內容是檔案文字與它的位元組數、SHA-256 的 JSON 包裝，讀回時核對兩個 SHA-256）。`DIR`（預設 `<資料目錄>/patent_gazette`，研究 volume 是 `/data/patent_gazette`）寫 `manifest.json`（每期的 FTP 路徑、`SIZE`、`MDTM`、回應、檔案與 capture 的 SHA-256、capture 路徑、抓取時間、公告日、件數、台灣申請人件數）與 `requests.jsonl`（每個請求一行：時間、命令、路徑、成功與否、回應、位元組數、秒數）。`raw_payloads` 的列由 `apply` 建，指向同一個檔，所以 raw 只存一份。
-  - **請求規則**：同 host 間隔至少 3.5 秒、不重試；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，`RETR` 另要開始後 10 分鐘也在時段外（一個檔約 2 分鐘），碰到就等到時段結束，命令自己等、不中斷。連續 5 個請求失敗（大小不符也算）就停（`aborted`）；raw 所在處可用空間不到 5 GiB 就停。`--max-requests` 送出這麼多個請求後停。已存的期不重抓；中斷後重跑就是續跑。
+  - **請求規則**：同 host 間隔至少 3.5 秒、不重試；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，`RETR` 另要開始後 10 分鐘也在時段外（一個檔約 2 分鐘），碰到就等到時段結束，命令自己等、不中斷；間隔睡完會再看一次時段。等候超過 60 秒先關掉連線、等完再連（伺服器會斷掉閒置的連線，回 421）。請求失敗、大小不符、檔案驗證不過都算一次失敗（失敗的請求與傳輸到一半的錯誤都關掉連線），**存下一期（或列完一個目錄）才歸零**，中途 `CONNECT`、`SIZE` 成功不歸零；連續 5 次就停（`aborted`），所以伺服器每期都截短或每期都斷線時，抓 5 期就停，不會整批抓完。驗證不過的期不存 raw，每次重跑都會重抓（看 `failed`）；raw 所在處可用空間不到 5 GiB 就停。`--max-requests` 送出這麼多個請求後停。已存的期不重抓；中斷後重跑就是續跑。
   - `--recheck`：已存的期也問 `SIZE`、`MDTM`，和存過的版本都不同時抓新版，存成該期 manifest 的 `revisions`（不取代原本那份）。
 - `patent-gazette name-map [--dir DIR] [--manual FILE] [--out FILE]`：產生名稱對照表 `DIR/name_map.json`（見下），0 個請求、不寫 DB。
 - `patent-gazette apply [--dir DIR] [--name-map FILE] [--first-year Y] [--last-year Y] [--rematch]`：讀 manifest 的已存 raw（0 個請求）寫 `patent_grants`，持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
@@ -2555,6 +2555,7 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
   - 已寫且 capture 相同的期 `done_before`、寫入 0 列；可得日還不知道的期重讀已存的 raw 補上。
   - `--recheck` 抓到的新版只比對（新增、少掉、值不同的列數與前 20 個證書號，記在該期 run 的 `compared_revisions`、輸出的 `revisions`），**不覆蓋已寫的列**。`MDTM` 晚於公告日 60 天以上的期（抓到時就已重產，例 2023-06-01 期是 2026-06-09）列在 `regenerated_before_fetch`。
   - `--rematch`：對照表改過後，依新表重對已寫的列（不讀 raw）。
+  - 台灣申請人 0 件的期（manifest 的 `taiwan_grants` 是 0）寫 0 列，列在輸出的 `no_taiwan_grants`；國別寫法讀錯也會是這樣，有列出就先看那期的 raw。
 
 **每列**：`volume`、`issue`（卷、期）、`announce_date`（公告日）、`kind`（`B` 發明、`U` 新型、`S` 設計）、`certificate_number`、`application_number`、`application_date`、`ipc_main`（設計沒有）、`patent_citations`／`other_citations`（`refs/ref`、`orefs/oref` 的件數；該案沒有這個元素就留空，有元素沒有項目才是 0）、`applicant_count`、`applicant_seq`、`applicant_name_zh`、`applicant_name_en`、`applicant_country`、`instrument_id`、`parent_instrument_id`、`match_method`（`exact`／`manual`）、`match_basis`（`listing`／`xbrl`／`investees`／`manual`）、`available_date`、`available_rule`、`source=tipo_patent_gazette`、`raw_payload_id`、`data_as_of`（公告日）、`collected_at`（抓取時間）。唯一鍵是（卷、期、證書號、申請人序號）。缺值留空、不補零。台灣申請人的案的**每一位**申請人都是一列（含外國的共同申請人），算台灣公司的件數時看 `applicant_country` 或 `instrument_id`。
 
@@ -2592,15 +2593,15 @@ docker run --rm --network none "${R[@]}" "$IMG" \
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
 docker run -d --name research-1522-apply --network none "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli patent-gazette apply > /data/logs/1522-apply.json 2> /data/logs/1522-apply.err'
-# 冪等：fetch 第二次 0～1 個請求（只重列最新一年）、apply 第二次寫入 0 列
+# 冪等：fetch 第二次 2 個請求（CONNECT 與重列最新一年的 NLST）、apply 第二次寫入 0 列
 ```
 
 **試跑**（2026-12-12，暫存 DB：研究 DB 的 `instruments` 與三檔的日 K，對照表由研究 DB 唯讀產生；[#1522](https://github.com/YiCheng0608/stock-lab/issues/1522) PR）：
-- **抓取**：實抓 2016-06-01（卷 43 第 16 期，`/ftp/` 路徑）與 2023-06-01（卷 50 第 16 期，民國年路徑）兩期，共 12 個請求（含 2 次連線）。兩期都回 `226`，收到的位元組數等於 `SIZE`；傳輸約 235 KB/s，一期 94～136 秒；前一期的 SHA-256 和 #1450 評估存的檔相同。raw gzip 後約原檔的 11%（32.5 MB → 3.7 MB、22.9 MB → 2.7 MB）。
+- **抓取**：實抓 2016-06-01（卷 43 第 16 期，`/ftp/` 路徑）與 2023-06-01（卷 50 第 16 期，民國年路徑）兩期，共 12 個請求（含 2 次連線）；本單開發合計 16 個請求：核對 `index.xml` 的 curl 1 個，FTP 15 個（含 4 次連線；中途停掉的一次 3 個，舊路徑那期等候後遇 421 失敗而重抓 4 個）。兩期都回 `226`，收到的位元組數等於 `SIZE`；傳輸約 235 KB/s，一期 94～136 秒；前一期的 SHA-256 和 #1450 評估存的檔相同。raw gzip 後約原檔的 11%（32.5 MB → 3.7 MB、22.9 MB → 2.7 MB）。
 - **件數**：2016-06-01 期 2,552 件、台灣申請人 1,548 件，2026-12-01 期（讀評估存的檔）2,017 件，和 #1450 回報相同；2023-06-01 期 1,654 件、台灣申請人 977 件（評估時只收到 94%）。
 - **對照表**：61 分鐘（55 個 XBRL 整包），2,289 個代號中 2,168 個有名稱，不在市的 294 個中 173 個有名稱；整包最新名稱和今天名單相同 1,928 家、不同 34 家（改名、KY 公司、造字）。
 - **寫入**：兩期 2,756 列，各約 3 秒，記憶體峰值 163 MiB；第二次跑 `done_before` 2、寫入 0 列。台灣申請人的案對到上市櫃：2016-06-01 期 472 件（149 家）、子公司另標 17 件；2023-06-01 期 306 件（138 家）、子公司 26 件（`xbrl_investees` 還在 #1466 回補，子公司數會再多）；對到的公司中 13 家之後下市。可得日 2016-06-03、2023-06-05。
-- **全量估計**：2013-01 起每年約 36 期、共約 500 期，傳輸約 20 小時，加上避開的時段約 1～2 天（可分批）；raw gzip 後約 1.6 GB；寫入約 30 分鐘；DB 約 30 萬列。
+- **全量估計**：2013-01 起每年約 36 期、共約 500 期，傳輸約 20 小時，加上避開的時段約 1～2 天（可分批）；raw gzip 後約 1.6 GB；寫入約 30 分鐘；DB 約 70 萬列、約 220 MB（試跑兩期 2,756 列連索引 885 KB，每列約 320 bytes；一期 1,100～1,700 列，比 #1450 估的「60 萬列、< 100 MB」大）。
 
 **研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
 
@@ -2622,6 +2623,15 @@ select request_key, status, error, json_extract(metadata_json, '$.grants'), json
        json_extract(metadata_json, '$.matched'), json_extract(metadata_json, '$.subsidiary'),
        json_extract(metadata_json, '$.ambiguous'), json_extract(metadata_json, '$.mdtm')
 from ingestion_runs where run_type = 'patent_gazette' order by request_key;
+-- 每年對到上市櫃的件數裡，公司之後下市的件數與家數（AC-3）
+select strftime('%Y', g.announce_date) year,
+       count(distinct g.certificate_number) grants, count(distinct g.instrument_id) companies
+from patent_grants g join instruments i on i.id = g.instrument_id
+where i.status != 'active' group by 1 order by 1;
+-- 對應方法與依據的家數與件數（AC-4；子公司算母公司的家數）
+select match_method, match_basis, count(distinct coalesce(instrument_id, parent_instrument_id)) companies,
+       count(distinct certificate_number) grants
+from patent_grants where match_method is not null group by 1, 2 order by 1, 2;
 -- 可得日待補的列
 select count(*) from patent_grants where available_date is null;
 ```

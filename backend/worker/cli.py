@@ -1404,7 +1404,8 @@ def main() -> None:
         help="ftps://ftp.tipo.gov.tw 逐期抓 patent.xml，存成 raw（.gz）並寫 DIR 的 "
         "manifest.json 與 requests.jsonl，不寫 DB（請求間隔 3.5 秒、不重試，台北 "
         "21:15～23:30 與偶數整點前後 10 分鐘等待，下載要之後 10 分鐘也在時段外；"
-        "收到的大小不等於 SIZE 算失敗；連續 5 次失敗或可用空間不到 5 GiB 就停）；"
+        "請求失敗、收到的大小不等於 SIZE、檔案驗證不過都算失敗，存下一期才歸零，"
+        "連續 5 次失敗或可用空間不到 5 GiB 就停）；"
         "已存的期不重抓；只在研究 DB 跑",
     )
     patent_fetch_parser.add_argument(

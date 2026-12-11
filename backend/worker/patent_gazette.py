@@ -33,8 +33,10 @@ Three commands, so the download never holds the research database (as
 Requests: at least ``REQUEST_INTERVAL_SECONDS`` apart on the one host, none in
 the quiet times (Taipei 21:15～23:30 and 10 minutes around every even hour,
 ``sbl_daytrade_backfill.quiet_wait_seconds``); a download starts only when the
-next ``RETR_LOOKAHEAD`` is outside them too.  ``ABORT_AFTER_FAILURES`` failed
-requests in a row stop the run (``aborted``), as does free space under
+next ``RETR_LOOKAHEAD`` is outside them too.  A failed request, a file cut
+short and a file whole but not valid each count a failure; only an issue
+stored (or a directory listed) resets the count, and ``ABORT_AFTER_FAILURES``
+in a row stop the run (``aborted``), as does free space under
 ``MIN_FREE_BYTES`` where the captures go.  Only on the research database
 (``quarterly_xbrl.research_refusal``); ``apply`` holds maintenance mode.
 
@@ -624,14 +626,17 @@ class Pacer:
     def before(self, lookahead: timedelta = timedelta(0)) -> None:
         while True:
             wait = self.quiet_wait(lookahead)
-            if wait <= 0:
+            if wait > 0:
+                self.sleep(wait)
+                self.waited += wait
+                continue
+            gap = 0.0
+            if self.last is not None:
+                gap = self.interval - (self.monotonic() - self.last)
+            if gap <= 0:
                 break
-            self.sleep(wait)
-            self.waited += wait
-        if self.last is not None:
-            gap = self.interval - (self.monotonic() - self.last)
-            if gap > 0:
-                self.sleep(gap)
+            # The interval may run into a quiet time: look again after it.
+            self.sleep(gap)
         self.last = self.monotonic()
 
     def done(self) -> None:
@@ -712,6 +717,15 @@ def fetch(
         with log_path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
+    def failed_once() -> None:
+        # Failures count until an issue is stored (or a directory listed): a
+        # request that works on the way (CONNECT, SIZE) resets nothing, so a
+        # host that cuts every file short stops the run (decision 7631951729).
+        nonlocal aborted
+        state["failures"] += 1
+        if state["failures"] >= ABORT_AFTER_FAILURES:
+            aborted = f"{state['failures']} failed requests in a row"
+
     def request(command: str, path: str, call: Callable[[], Any], **pace: Any) -> Any:
         nonlocal aborted
         if max_requests is not None and state["requests"] >= max_requests:
@@ -738,19 +752,15 @@ def fetch(
             answer = call()
         except Exception as exc:  # the host's failure, never a crash
             log(command, path, started, ok=False, error=str(exc)[:200])
-            state["failures"] += 1
-            if isinstance(exc, (OSError, EOFError, ftplib.error_temp, ssl.SSLError)):
-                # The connection may be gone: the next request connects again.
-                client.close()
-                state["connected"] = False
-            if state["failures"] >= ABORT_AFTER_FAILURES:
-                aborted = f"{state['failures']} failed requests in a row"
+            failed_once()
+            # The connection may be gone, or hold the reply of a transfer
+            # left half read (over the size or time limit): the next request
+            # connects again.
+            client.close()
+            state["connected"] = False
             raise GazetteError(f"{command} {path}: {exc}") from exc
         finally:
             pacer.done()
-        if command != "CONNECT":
-            # A connection that works again is not yet a request that does.
-            state["failures"] = 0
         extra = (
             {"bytes": answer.bytes, "reply": answer.reply, "note": answer.note}
             if isinstance(answer, Retrieved)
@@ -777,6 +787,7 @@ def fetch(
                 }
                 listings[key] = stored
                 write_manifest(directory, manifest)
+                state["failures"] = 0
             result["listed"][key] = len(stored["issues"])
             found += [
                 x for x in stored["issues"] if first_volume <= int(x[:3]) <= last_volume
@@ -806,9 +817,7 @@ def fetch(
         )
         try:
             if got.bytes != size:
-                state["failures"] += 1
-                if state["failures"] >= ABORT_AFTER_FAILURES:
-                    aborted = f"{state['failures']} failed requests in a row"
+                failed_once()
                 raise GazetteError(
                     f"{path}: {got.bytes} bytes received, SIZE {size} (reply {got.reply})"
                 )
@@ -849,6 +858,7 @@ def fetch(
             volume, issue = parse_label(label)
             path = file_path(volume, issue)
             entry = manifest["issues"].get(label)
+            counted = state["failures"]
             try:
                 if stored_whole(entry):
                     if not recheck:
@@ -860,10 +870,12 @@ def fetch(
                     known = [entry] + entry.get("revisions", [])
                     if any(k["size"] == size and k["mdtm"] == mdtm for k in known):
                         result["kept"] += 1
+                        state["failures"] = 0
                         continue
                     revision = download(label, path)
                     if revision["file_sha256"] in {k["file_sha256"] for k in known}:
                         result["kept"] += 1
+                        state["failures"] = 0
                         continue
                     entry.setdefault("revisions", []).append(revision)
                     result["revised"].append(label)
@@ -871,8 +883,12 @@ def fetch(
                     manifest["issues"][label] = download(label, path)
                     result["downloaded"].append(label)
                 write_manifest(directory, manifest)
+                state["failures"] = 0
             except GazetteError as exc:
                 result["failed"][label] = str(exc)[:300]
+                if state["failures"] == counted:
+                    # A file whole but not valid (no request failed): counts too.
+                    failed_once()
                 if aborted:
                     break
     except _Stop:
@@ -1747,6 +1763,13 @@ def apply(
         "pending_available": pending[:MAX_LISTED],
         "revisions": revisions,
         "regenerated_before_fetch": regenerated,
+        # An issue with no Taiwan applicant writes no row: a way of writing the
+        # country this code does not read would look the same, so list them.
+        "no_taiwan_grants": sorted(
+            label
+            for label, entry in manifest["issues"].items()
+            if in_range(label) and entry.get("taiwan_grants") == 0
+        )[:MAX_LISTED],
         "duration_seconds": round(time.monotonic() - started, 1),
     }
 

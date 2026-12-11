@@ -151,6 +151,8 @@ class FakeClient:
         self.listings = listings or {}
         self.calls: list[str] = []
         self.fail: set[str] = set()
+        self.retr_raise: dict[str, Exception] = {}
+        self.closed = 0
 
     def connect(self) -> str:
         self.calls.append("CONNECT")
@@ -172,12 +174,14 @@ class FakeClient:
 
     def retrieve(self, path, target: Path, limit, deadline) -> pg.Retrieved:
         self.calls.append(f"RETR {path}")
+        if path in self.retr_raise:
+            raise self.retr_raise[path]
         body = self.files[path][: self.short.get(path, len(self.files[path]))]
         target.write_bytes(body)
         return pg.Retrieved(len(body), self.replies.get(path, "226 Transfer complete"))
 
     def close(self) -> None:
-        pass
+        self.closed += 1
 
 
 class Clock:
@@ -540,6 +544,96 @@ def test_a_long_wait_closes_the_connection_and_connects_after_it(tmp_path, raw_d
     )
     assert (connect.hour, connect.minute) >= (12, 10)
     assert retr - connect < timedelta(seconds=10)
+
+
+SEVEN = [f"0430{n:02d}" for n in range(1, 8)]
+
+
+def seven_issues() -> FakeClient:
+    # Issues 1 to 7 of 卷 43, each whole and valid: a Taiwan grant of its own.
+    return FakeClient(
+        {
+            pg.file_path(43, n): issue_xml(
+                [
+                    grant(
+                        f"I50000{n}",
+                        "B",
+                        applicant(1, "甲乙科技股份有限公司", "J", "TW"),
+                        issue=n,
+                    )
+                ]
+            )
+            for n in range(1, 8)
+        }
+    )
+
+
+def test_seven_valid_issues_are_all_stored(tmp_path, raw_dir):
+    result = run_fetch(tmp_path / "dir", seven_issues(), issues=SEVEN)
+    assert result["status"] == "success" and result["downloaded"] == SEVEN
+
+
+def test_seven_files_cut_short_stop_after_the_fifth(tmp_path, raw_dir):
+    # SIZE and MDTM work every time; a file cut short each time is still a host
+    # that fails: the run stops, the sixth issue gets no RETR (decision 7631951729).
+    client = seven_issues()
+    client.short = {path: 100 for path in client.files}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert result["failed_count"] == 5
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+    assert not any(pg.file_path(43, 6) in c for c in client.calls)
+    assert not (tmp_path / "raw").exists()
+
+
+def test_seven_transfers_broken_stop_after_the_fifth(tmp_path, raw_dir):
+    client = seven_issues()
+    client.retr_raise = {
+        path: OSError("data connection reset") for path in client.files
+    }
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+    # Each broken transfer closes the connection: the next issue connects again.
+    assert client.calls.count("CONNECT") == 5
+
+
+def test_files_that_do_not_read_count_too(tmp_path, raw_dir):
+    client = FakeClient({pg.file_path(43, int(x[3:])): b"<not xml" for x in SEVEN})
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+
+
+def test_a_stored_issue_resets_the_count(tmp_path, raw_dir):
+    client = seven_issues()
+    # Four short, one whole, two short: never five in a row.
+    client.short = {pg.file_path(43, n): 100 for n in (1, 2, 3, 4, 6, 7)}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] is None
+    assert result["downloaded"] == ["043005"]
+    assert result["failed_count"] == 6
+
+
+def test_a_transfer_over_the_limit_closes_the_connection(tmp_path, raw_dir):
+    client = seven_issues()
+    first = pg.file_path(43, 1)
+    client.retr_raise = {first: pg.GazetteError(f"{first} is over 1 bytes")}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN[:2])
+    assert result["downloaded"] == ["043002"]
+    # Its reply is left unread: the next issue starts on a new connection.
+    assert client.calls.count("CONNECT") == 2 and client.closed >= 1
+
+
+def test_the_quiet_time_is_looked_at_again_after_the_interval():
+    # Taipei 21:14:58: the interval of 3.5 s runs into 21:15.
+    clock = Clock(datetime(2026, 12, 12, 13, 14, 58, tzinfo=timezone.utc))
+    pacer = pg.Pacer(clock.now, clock.sleep, clock.monotonic)
+    pacer.before()
+    pacer.done()
+    pacer.before()
+    sent = clock.moment.astimezone(TAIPEI)
+    assert (sent.hour, sent.minute) >= (23, 30)
 
 
 def test_fetch_stops_after_five_failures_in_a_row(tmp_path, raw_dir):
@@ -946,6 +1040,56 @@ def test_a_regenerated_file_is_listed_and_never_overwrites(fetched, factory):
         assert applied["revisions"][OLD]["added"] == 0
         names = set(db.scalars(select(PatentGrant.applicant_name_zh)))
         assert "甲乙科技股份有限公司" in names and "甲乙新科技股份有限公司" not in names
+
+
+def test_apply_lists_the_issues_with_no_taiwan_grant(tmp_path, raw_dir, factory):
+    directory = tmp_path / "dir"
+    foreign = issue_xml(
+        [grant("M500002", "U", applicant(1, "日本會社", "NIHON KK", "JP"))]
+    )
+    run_fetch(directory, FakeClient({pg.file_path(43, 16): foreign}), issues=[OLD])
+    write_map(directory / pg.NAME_MAP)
+    with factory() as db:
+        result = pg.apply(db, directory)
+        assert result["status"] == "success"
+        assert result["inserted"] == 0
+        assert result["no_taiwan_grants"] == [OLD]
+        # A rerun writes nothing and still lists it.
+        assert pg.apply(db, directory)["no_taiwan_grants"] == [OLD]
+
+
+def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
+    tmp_path, monkeypatch, capsys
+):
+    import argparse
+
+    from worker import cli
+
+    def args(command):
+        return argparse.Namespace(
+            command="patent-gazette", patent_gazette_command=command
+        )
+
+    assert cli.maintenance_guarded(args("apply")) == "patent-gazette apply"
+    assert cli.maintenance_guarded(args("fetch")) is None
+    assert cli.maintenance_guarded(args("name-map")) is None
+    monkeypatch.setattr(cli, "DB_PATH", tmp_path / "stock.db")
+    (tmp_path / "stock.db").write_bytes(b"")
+    for command in ("fetch", "name-map", "apply"):
+        assert "research-db.json" in (cli.research_command_refusal(args(command)) or "")
+        monkeypatch.setattr("sys.argv", ["worker.cli", "patent-gazette", command])
+        for runner in ("run_patent_fetch", "run_patent_name_map", "run_patent_apply"):
+            monkeypatch.setattr(cli, runner, lambda *a, **k: pytest.fail("ran"))
+        monkeypatch.setattr(
+            cli.scheduled_job,
+            "MaintenanceHold",
+            lambda *a, **k: pytest.fail("held maintenance mode before refusing"),
+        )
+        with pytest.raises(SystemExit) as stopped:
+            cli.main()
+        assert stopped.value.code == 2
+        out = json.loads(capsys.readouterr().out)
+        assert out["status"] == "refused"
 
 
 def test_apply_needs_the_name_map(fetched, factory):
