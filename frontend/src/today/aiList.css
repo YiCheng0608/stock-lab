@@ -17,6 +17,8 @@
 .ai-list-block { padding-top: var(--space-2); margin-top: var(--space-2); border-top: 1px solid var(--color-border); }
 .ai-list-market > summary { cursor: pointer; font-size: var(--text-base); font-weight: 600; }
 .ai-list-sectors { margin: var(--space-1) 0 0; font-size: var(--text-md); }
+/* 同族群 (Issue 1504): the sectors line's type, a fact of the program, not the AI's. */
+.ai-list-overlap { margin: var(--space-1) 0 0; font-size: var(--text-md); }
 .ai-list-picks { display: grid; gap: 0; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .ai-list-row { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); min-width: 0; }
 .ai-list-row-selected { box-shadow: inset 2px 0 0 var(--color-primary); padding-left: var(--space-2); }

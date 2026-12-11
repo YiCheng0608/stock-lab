@@ -183,6 +183,8 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
               {data.sectors.length > 0 && (
                 <p className="ai-list-sectors" data-part="sectors">族群：{data.sectors.map((sector) => `${sector.name} ${sector.direction_text}`).join('、')}</p>
               )}
+              {/* 同族群 (Issue 1504): the program's line from the input snapshot's groups, after the AI's sectors; none without one. */}
+              {data.group_overlap?.text && <p className="ai-list-overlap" data-part="group-overlap">{data.group_overlap.text}</p>}
               {data.picks.length === 0
                 ? <p className="ai-list-empty">{data.empty_text}</p>
                 : <AiPickList picks={data.picks} renderChart={renderChart} wide={wide} initialChartRank={initialChartRank} horizon={kind === 'short' ? data.horizon_text : null} />}

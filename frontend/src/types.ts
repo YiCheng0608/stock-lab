@@ -1954,6 +1954,20 @@ export type AiListPick = {
   // The pick's plan that is not cancelled (Issue 1148), or null.
   open_plan_id: number | null
   also_in: AiListAlsoIn | null
+  // The input snapshot's groups of the pick (Issue 1504); null when the snapshot has none recorded (族群無資料).
+  groups: AiListGroup[] | null
+}
+export type AiListGroup = { group_id: number | string; name: string; type: 'official_industry' | 'theme' | string }
+// 同族群 (Issue 1504): the picks of this list in the same official industry or theme as of its list date (list_date);
+// groups with the same picks are one item. text is the whole line, null when there is none.
+export type AiListGroupOverlapItem = { group_ids: (number | string)[]; names: string[]; types: string[]; ranks: number[]; symbols: string[]; count: number; text: string }
+export type AiListGroupOverlap = {
+  list_date: string | null
+  source: string | null
+  items: AiListGroupOverlapItem[]
+  no_data_ranks: number[]
+  no_data_symbols: string[]
+  text: string | null
 }
 // The two AI lists (#1232): short (ai_short_v1) and hold.
 export type AiListKind = 'short' | 'hold'
@@ -1983,6 +1997,7 @@ export type AiListResponse = {
   horizon_text: string | null
   market: { stance: string; stance_text: string; confidence: string; confidence_text: string; basis: string[]; basis_text: string; reasons: AiListReason[] } | null
   sectors: { group_id: string; name: string; direction: string; direction_text: string; reasons: AiListReason[] }[]
+  group_overlap: AiListGroupOverlap
   picks: AiListPick[]
   empty_reason: string | null
   empty_text: string | null
