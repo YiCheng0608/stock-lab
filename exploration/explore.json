@@ -1,0 +1,190 @@
+{
+  "tool": "round48_research",
+  "version": 1,
+  "design": "1501",
+  "registration_commit": "3af9becb",
+  "segment": "exploration",
+  "round": 48,
+  "round_size": 1,
+  "cumulative": 95,
+  "validation_min_t": 3.467,
+  "definitions_sha256": "66dcd53d930bd2ffb24632dcc9ab8dc855c31f7771da19183fc3d1839b50646a",
+  "engines": {
+    "portfolio_research": "simulate"
+  },
+  "tool_commit": "2aa8a105d81860a19d8ab9975baa0ddfa960fd34",
+  "command": "python tools/research/round48_research.py --db /research/stock.db --segment exploration --hypotheses BJ1 --out /out/exploration --min-free-gb 2",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0074_quarterly_statement_real_estate",
+    "mtime": "2026-12-11T17:16:23.643703+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BJ1"
+  ],
+  "hypotheses": {
+    "BJ1": {
+      "engine": "portfolio",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 661,
+      "taiex_excess": {
+        "days": 661,
+        "mean": -0.00232993677671815,
+        "annual": -0.5871440677329739,
+        "t": -5.17435565480622
+      },
+      "excess": {
+        "days": 661,
+        "mean": -0.0002988764812390054,
+        "annual": -0.07531687327222936,
+        "t": -1.152168162658016
+      },
+      "absolute_mean": -0.0020029750445999897,
+      "prerequisites": {
+        "days": 661,
+        "min_days": 500,
+        "delisted": 42,
+        "ok": true
+      },
+      "subset_excess": {
+        "days": 661,
+        "mean": -0.0005207465316384228,
+        "annual": -0.13122812597288255,
+        "t": -2.25589741146401
+      },
+      "fill_days": {
+        "days": 661
+      },
+      "counts": {
+        "2017": {
+          "days": 173,
+          "p10": 42,
+          "p50": 45,
+          "p90": 50,
+          "at_most_n_days": 0,
+          "at_most_n": 0.0
+        },
+        "2018": {
+          "days": 247,
+          "p10": 31,
+          "p50": 35,
+          "p90": 40,
+          "at_most_n_days": 0,
+          "at_most_n": 0.0
+        },
+        "2019": {
+          "days": 241,
+          "p10": 28,
+          "p50": 33,
+          "p90": 39,
+          "at_most_n_days": 0,
+          "at_most_n": 0.0
+        },
+        "all": {
+          "days": 661,
+          "p10": 30,
+          "p50": 36,
+          "p90": 46,
+          "at_most_n_days": 0,
+          "at_most_n": 0.0
+        }
+      },
+      "overlap": {
+        "B1": {
+          "days": 661,
+          "mean": 0.029349470499243573,
+          "years": {
+            "2017": {
+              "days": 173,
+              "mean": 0.009826589595375723
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.029959514170040488
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.04273858921161826
+            }
+          }
+        },
+        "short_margin_ratio": {
+          "days": 661,
+          "mean": 0.08768165954047642,
+          "years": {
+            "2017": {
+              "days": 173,
+              "mean": 0.06122047204094333
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.09148572905562198
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.10277784322171407
+            }
+          }
+        },
+        "bj2": {
+          "days": 661,
+          "mean": 0.03936327706888345,
+          "years": {
+            "2017": {
+              "days": 173,
+              "mean": 0.046861308766124585
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.04275281584402733
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.030506946939907294
+            }
+          }
+        },
+        "units": {
+          "days": 661,
+          "mean": 0.8829076544075993,
+          "years": {
+            "2017": {
+              "days": 173,
+              "mean": 0.860327111507297
+            },
+            "2018": {
+              "days": 247,
+              "mean": 0.9001286983953238
+            },
+            "2019": {
+              "days": 241,
+              "mean": 0.8814671401203975
+            }
+          }
+        },
+        "apart": {}
+      },
+      "no_cash": {
+        "BJ1": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        },
+        "population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        },
+        "eligible_population": {
+          "no_cash": 0,
+          "no_cash_days": 0
+        }
+      },
+      "invested": 0.7976278308621205,
+      "unsold_share": 0.0059046177138531416
+    }
+  },
+  "elapsed_seconds": 265.92306079296395,
+  "peak_memory_gb": 1.4965476989746094
+}

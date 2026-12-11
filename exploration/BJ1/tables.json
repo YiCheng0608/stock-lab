@@ -1,0 +1,677 @@
+{
+  "tool": "round48_research",
+  "version": 1,
+  "design": "1501",
+  "definitions_sha256": "66dcd53d930bd2ffb24632dcc9ab8dc855c31f7771da19183fc3d1839b50646a",
+  "label": "上櫃共同口徑母體裡、T 日有認售權證掛牌、近 5 日有權證成交的股票，依 `put_share_5`（T−4～T 的 Σput_amount ÷ (Σcall_amount + Σput_amount)）小者先",
+  "direction": "籌碼：權證的購售比（只有上櫃）",
+  "parameters": {
+    "engine": "portfolio",
+    "rule": "daily",
+    "order": "put_share_5 low first, then the hash",
+    "short": "cash, not filled",
+    "weight": "1/N",
+    "benchmark": "the population of TPEx",
+    "exchange": "TPEx",
+    "window": 5,
+    "amounts": [
+      "call_amount",
+      "put_amount"
+    ],
+    "top": 10,
+    "hold": 5,
+    "start": [
+      "date",
+      "2017-04-27"
+    ]
+  },
+  "hypothesis": "BJ1",
+  "engine": "portfolio",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2017-04-27",
+    "first_session": "2017-04-28",
+    "last_session": "2019-12-31",
+    "days": 661,
+    "signal_days": 661,
+    "list_days": 661
+  },
+  "prerequisites": {
+    "days": 661,
+    "min_days": 500,
+    "delisted": 42,
+    "ok": true
+  },
+  "years": {
+    "2017": {
+      "outside": 16783,
+      "population": 21535,
+      "with_row": 10840,
+      "null_days": 0,
+      "missing_days": 16,
+      "zero_days": 30,
+      "no_row": 10695,
+      "no_put": 2954,
+      "eligible": 7886,
+      "zero_put": 350,
+      "listed": 1730,
+      "list_days": 173,
+      "filled": 1729,
+      "fill_days": 173,
+      "other": 79
+    },
+    "2018": {
+      "other": 93,
+      "outside": 26324,
+      "population": 27071,
+      "with_row": 14819,
+      "null_days": 0,
+      "missing_days": 27,
+      "zero_days": 31,
+      "no_put": 6187,
+      "no_row": 12252,
+      "eligible": 8632,
+      "zero_put": 379,
+      "listed": 2470,
+      "list_days": 247,
+      "filled": 2467,
+      "fill_days": 247
+    },
+    "2019": {
+      "outside": 20499,
+      "population": 23434,
+      "with_row": 12848,
+      "no_put": 4854,
+      "no_row": 10586,
+      "null_days": 0,
+      "missing_days": 52,
+      "zero_days": 37,
+      "eligible": 7994,
+      "zero_put": 291,
+      "listed": 2410,
+      "list_days": 241,
+      "filled": 2409,
+      "fill_days": 241,
+      "other": 267
+    }
+  },
+  "counts": {
+    "2017": {
+      "days": 173,
+      "p10": 42,
+      "p50": 45,
+      "p90": 50,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018": {
+      "days": 247,
+      "p10": 31,
+      "p50": 35,
+      "p90": 40,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019": {
+      "days": 241,
+      "p10": 28,
+      "p50": 33,
+      "p90": 39,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "all": {
+      "days": 661,
+      "p10": 30,
+      "p50": 36,
+      "p90": 46,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    }
+  },
+  "months": {
+    "2017-04": {
+      "days": 2,
+      "p10": 42,
+      "p50": 42,
+      "p90": 43,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-05": {
+      "days": 20,
+      "p10": 43,
+      "p50": 45,
+      "p90": 49,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-06": {
+      "days": 23,
+      "p10": 44,
+      "p50": 47,
+      "p90": 51,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-07": {
+      "days": 21,
+      "p10": 41,
+      "p50": 42,
+      "p90": 47,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-08": {
+      "days": 23,
+      "p10": 48,
+      "p50": 49,
+      "p90": 52,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-09": {
+      "days": 22,
+      "p10": 41,
+      "p50": 44,
+      "p90": 46,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-10": {
+      "days": 19,
+      "p10": 43,
+      "p50": 45,
+      "p90": 47,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-11": {
+      "days": 22,
+      "p10": 45,
+      "p50": 48,
+      "p90": 51,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2017-12": {
+      "days": 21,
+      "p10": 41,
+      "p50": 43,
+      "p90": 44,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-01": {
+      "days": 22,
+      "p10": 39,
+      "p50": 41,
+      "p90": 43,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-02": {
+      "days": 13,
+      "p10": 37,
+      "p50": 41,
+      "p90": 41,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-03": {
+      "days": 23,
+      "p10": 33,
+      "p50": 35,
+      "p90": 37,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-04": {
+      "days": 18,
+      "p10": 33,
+      "p50": 35,
+      "p90": 36,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-05": {
+      "days": 22,
+      "p10": 32,
+      "p50": 33,
+      "p90": 35,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-06": {
+      "days": 20,
+      "p10": 31,
+      "p50": 33,
+      "p90": 36,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-07": {
+      "days": 22,
+      "p10": 30,
+      "p50": 31,
+      "p90": 35,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-08": {
+      "days": 23,
+      "p10": 33,
+      "p50": 35,
+      "p90": 38,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-09": {
+      "days": 19,
+      "p10": 34,
+      "p50": 37,
+      "p90": 38,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-10": {
+      "days": 22,
+      "p10": 34,
+      "p50": 34,
+      "p90": 37,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-11": {
+      "days": 22,
+      "p10": 28,
+      "p50": 30,
+      "p90": 33,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2018-12": {
+      "days": 21,
+      "p10": 32,
+      "p50": 34,
+      "p90": 36,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-01": {
+      "days": 21,
+      "p10": 30,
+      "p50": 31,
+      "p90": 32,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-02": {
+      "days": 13,
+      "p10": 31,
+      "p50": 33,
+      "p90": 34,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-03": {
+      "days": 20,
+      "p10": 30,
+      "p50": 35,
+      "p90": 36,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-04": {
+      "days": 20,
+      "p10": 30,
+      "p50": 37,
+      "p90": 40,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-05": {
+      "days": 22,
+      "p10": 31,
+      "p50": 34,
+      "p90": 36,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-06": {
+      "days": 19,
+      "p10": 23,
+      "p50": 24,
+      "p90": 30,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-07": {
+      "days": 23,
+      "p10": 26,
+      "p50": 29,
+      "p90": 30,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-08": {
+      "days": 21,
+      "p10": 29,
+      "p50": 31,
+      "p90": 34,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-09": {
+      "days": 19,
+      "p10": 36,
+      "p50": 37,
+      "p90": 39,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-10": {
+      "days": 21,
+      "p10": 36,
+      "p50": 38,
+      "p90": 41,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-11": {
+      "days": 21,
+      "p10": 34,
+      "p50": 39,
+      "p90": 41,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "2019-12": {
+      "days": 21,
+      "p10": 29,
+      "p50": 30,
+      "p90": 33,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    },
+    "all": {
+      "days": 661,
+      "p10": 30,
+      "p50": 36,
+      "p90": 46,
+      "at_most_n_days": 0,
+      "at_most_n": 0.0
+    }
+  },
+  "few": [],
+  "sample": {
+    "2017": {
+      "months": 8,
+      "population": 130.0,
+      "with_row": 62.5,
+      "traded": 62.5,
+      "eligible": 45.0,
+      "zero_put": 1.5,
+      "zero_share": 0.2925052966101695
+    },
+    "2018": {
+      "months": 12,
+      "population": 113.5,
+      "with_row": 60.5,
+      "traded": 60.5,
+      "eligible": 34.5,
+      "zero_put": 1.0,
+      "zero_share": 0.43498452012383904
+    },
+    "2019": {
+      "months": 12,
+      "population": 102.5,
+      "with_row": 52.5,
+      "traded": 52.5,
+      "eligible": 31.5,
+      "zero_put": 1.5,
+      "zero_share": 0.40134660421545665
+    }
+  },
+  "gaps": {
+    "冠科": {
+      "signal_days": 247,
+      "names": 40
+    },
+    "泰博科": {
+      "signal_days": 87,
+      "names": 0
+    },
+    "凱美": {
+      "signal_days": 482,
+      "names": 335
+    },
+    "大億科": {
+      "signal_days": 131,
+      "names": 0
+    }
+  },
+  "overlap": {
+    "B1": {
+      "days": 661,
+      "mean": 0.029349470499243573,
+      "years": {
+        "2017": {
+          "days": 173,
+          "mean": 0.009826589595375723
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.029959514170040488
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.04273858921161826
+        }
+      }
+    },
+    "short_margin_ratio": {
+      "days": 661,
+      "mean": 0.08768165954047642,
+      "years": {
+        "2017": {
+          "days": 173,
+          "mean": 0.06122047204094333
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.09148572905562198
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.10277784322171407
+        }
+      }
+    },
+    "bj2": {
+      "days": 661,
+      "mean": 0.03936327706888345,
+      "years": {
+        "2017": {
+          "days": 173,
+          "mean": 0.046861308766124585
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.04275281584402733
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.030506946939907294
+        }
+      }
+    },
+    "units": {
+      "days": 661,
+      "mean": 0.8829076544075993,
+      "years": {
+        "2017": {
+          "days": 173,
+          "mean": 0.860327111507297
+        },
+        "2018": {
+          "days": 247,
+          "mean": 0.9001286983953238
+        },
+        "2019": {
+          "days": 241,
+          "mean": 0.8814671401203975
+        }
+      }
+    },
+    "apart": {}
+  },
+  "gap_days": {
+    "綠界*": {
+      "warrants": 77,
+      "days": 0
+    },
+    "藏壽司": {
+      "warrants": 61,
+      "days": 0
+    },
+    "凱美": {
+      "warrants": 137,
+      "days": 482
+    },
+    "冠科": {
+      "warrants": 11,
+      "days": 260
+    },
+    "大億科": {
+      "warrants": 3,
+      "days": 131
+    },
+    "泰博科": {
+      "warrants": 1,
+      "days": 243
+    },
+    "太景＊": {
+      "warrants": 1,
+      "days": 0
+    },
+    "台銘板": {
+      "warrants": 8,
+      "days": 0
+    },
+    "宏大": {
+      "warrants": 4,
+      "days": 0
+    }
+  },
+  "old_format": 0,
+  "null_rows": 0,
+  "seconds": {
+    "plan": 11.547283643158153,
+    "names": 7.515561090782285,
+    "units": 0.16865460411645472,
+    "short_margin_ratio": 2.3188072910998017,
+    "b1": 2.830903358059004,
+    "listed": 0.16452738968655467
+  },
+  "excess": {
+    "population": {
+      "days": 661,
+      "mean": -0.0002988764812390054,
+      "annual": -0.07531687327222936,
+      "t": -1.152168162658016
+    },
+    "eligible_population": {
+      "days": 661,
+      "mean": -0.0005207465316384228,
+      "annual": -0.13122812597288255,
+      "t": -2.25589741146401
+    },
+    "taiex": {
+      "days": 661,
+      "mean": -0.00232993677671815,
+      "annual": -0.5871440677329739,
+      "t": -5.17435565480622
+    }
+  },
+  "absolute": {
+    "days": 661,
+    "mean": -0.0020029750445999897
+  },
+  "curves": {
+    "BJ1": {
+      "days": 661,
+      "total": -0.7527446782511181,
+      "annual": -0.4129940325575161,
+      "volatility": 0.23324220357157768,
+      "max_drawdown": -0.7587157017256592,
+      "invested": 0.7976278308621205,
+      "turnover": 50.31277187388408
+    },
+    "population": {
+      "days": 661,
+      "total": -0.6913665226246921,
+      "annual": -0.36121459693790037,
+      "volatility": 0.19068397230331793,
+      "max_drawdown": -0.6941252388321569,
+      "invested": 0.8076833129182537,
+      "turnover": 47.692314140924985
+    },
+    "eligible_population": {
+      "days": 661,
+      "total": -0.6474965027349493,
+      "annual": -0.3280138231463571,
+      "volatility": 0.21684181997098786,
+      "max_drawdown": -0.6567446233525641,
+      "invested": 0.8038353661596639,
+      "turnover": 48.8343889205456
+    },
+    "taiex": {
+      "days": 661,
+      "total": 0.216671973973239,
+      "annual": 0.07763476412006476,
+      "volatility": 0.12310149096307077,
+      "max_drawdown": -0.16622960230549644,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 6605,
+    "won": 2506,
+    "rate": 0.3794095382286147,
+    "unsold": 39
+  },
+  "counts_traded": {
+    "BJ1": {
+      "bought": 6605,
+      "not_tradable": 4,
+      "sale_held": 6,
+      "limit_up": 1,
+      "unsold": 39
+    },
+    "population": {
+      "bought": 71948,
+      "limit_up": 61,
+      "limit_down": 64,
+      "not_tradable": 31,
+      "sale_held": 93,
+      "unsold": 443
+    },
+    "eligible_population": {
+      "bought": 24499,
+      "not_tradable": 6,
+      "sale_held": 14,
+      "limit_up": 7,
+      "limit_down": 7,
+      "unsold": 133
+    }
+  },
+  "unsold_share": 0.0059046177138531416,
+  "fill_days": {
+    "days": 661
+  },
+  "min_t": 2.0
+}
