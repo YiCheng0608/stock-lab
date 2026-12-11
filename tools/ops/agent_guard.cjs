@@ -1068,42 +1068,55 @@ function stdinBody(segment, command, shell) {
 // here-string (<<<). Read line by line over the whole command, quotes and comments included, so
 // a heredoc inside $( ... ), sh -c '...' or several on one line count too; the bodies of quoted
 // heredocs are skipped, so text about <<EOF in them is not read as an operator. Blocking too
-// much costs less than letting one through: an operator inside a quoted string or a comment
-// (grep '<<EOF' f) is read as one too, and the lines after it as its body.
+// much costs less than letting one through: an operator inside a quoted string, a comment or a
+// shift (grep '<<EOF' f, $((1<<3))) is read as one too, and every line after it up to the one
+// equal to its delimiter as its body, a quoted heredoc there included; the message says to move
+// such a << to a call of its own. Not caught, the other way round: a quoted operator in a
+// comment or a string (# use <<'EOF') makes the real unquoted heredoc after it part of its body,
+// skipped. ALLOW does not apply: the rule reads the whole command, not one segment. Each line is
+// read once as it comes, nothing kept (PR #1390 review suggestion 4); the line shown in the
+// message is cut to HEREDOC_SHOWN characters.
 const HEREDOC_OPERATOR = /(?<!<)<<(?!<)(-?)[ \t]*((?:'[^'\n]*'|"[^"\n]*"|\\.|[^\s;&|<>()'"\\`])+)/g;
 const HEREDOC_BACKTICK_REASON =
   '不加引號的 heredoc 本文裡有反引號，shell 會把 `…` 當命令執行、換成它的輸出，寫出去的字就少了（#1388）；' +
-  "改用 <<'EOF'，要的值先算好寫成字面，或之後用 sed 替換";
+  "改用 <<'EOF'，要的值先算好寫成字面，或之後用 sed 替換；這個 << 不是 heredoc 時（字串、註解、位移），拆到另一次呼叫";
+const HEREDOC_SHOWN = 120;
 
-// The first line of `body` with a backtick the shell runs (not \`), or null.
-function backtickLine(body) {
-  for (const line of body) {
-    for (let i = 0; i < line.length; i += 1) {
-      if (line[i] === '\\') i += 1;
-      else if (line[i] === '`') return line;
-    }
+// Whether `line` has a backtick the shell runs (not \`).
+function hasBacktick(line) {
+  for (let i = 0; i < line.length; i += 1) {
+    if (line[i] === '\\') i += 1;
+    else if (line[i] === '`') return true;
   }
-  return null;
+  return false;
+}
+
+// `text` cut to HEREDOC_SHOWN characters (code points), with … when cut.
+function shown(text) {
+  const chars = Array.from(text.slice(0, HEREDOC_SHOWN * 2 + 1));
+  return chars.length > HEREDOC_SHOWN ? `${chars.slice(0, HEREDOC_SHOWN).join('')}…` : text;
 }
 
 function heredocBacktickDenial(command) {
-  const lines = command.split('\n');
   let i = 0;
-  while (i < lines.length) {
-    const ops = [...lines[i].replace(/\r$/, '').matchAll(HEREDOC_OPERATOR)];
-    i += 1;
+  // The next line without its \n and a trailing \r; i moves past it.
+  const nextLine = () => {
+    const eol = command.indexOf('\n', i);
+    const end = eol < 0 ? command.length : eol;
+    const line = command.slice(i, command[end - 1] === '\r' ? end - 1 : end);
+    i = end + 1;
+    return line;
+  };
+  while (i < command.length) {
+    const ops = [...nextLine().matchAll(HEREDOC_OPERATOR)];
     for (const op of ops) {
       const quoted = /['"\\]/.test(op[2]);
       const word = op[2].replace(/\\(.)/g, '$1').replace(/['"]/g, '');
-      const body = [];
-      while (i < lines.length) {
-        const line = lines[i].replace(/\r$/, '');
-        i += 1;
+      while (i < command.length) {
+        const line = nextLine();
         if ((op[1] === '-' ? line.replace(/^\t+/, '') : line) === word) break;
-        body.push(line);
+        if (!quoted && hasBacktick(line)) return `擋下 <<${op[1]}${op[2]}（本文「${shown(line.trim())}」）：${HEREDOC_BACKTICK_REASON}`;
       }
-      const hit = quoted ? null : backtickLine(body);
-      if (hit) return `擋下 <<${op[1]}${op[2]}（本文「${hit.trim()}」）：${HEREDOC_BACKTICK_REASON}`;
     }
   }
   return null;
