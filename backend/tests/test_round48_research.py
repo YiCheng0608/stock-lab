@@ -684,13 +684,16 @@ def test_the_list_by_hand():
     assert on.rows[0]["eligible"] == 12 and len(on.rows) == 10
 
 
-def quote_of(prices, locked=()):
+def quote_of(prices, locked=(), suspended=()):
     def quote(instrument_id, s):
         found = prices.get((instrument_id, s))
         if found is None:
             return None
         return pr.Quote(
-            found[0], found[1], True, locked_up=(instrument_id, s) in locked
+            found[0],
+            found[1],
+            (instrument_id, s) not in suspended,
+            locked_up=(instrument_id, s) in locked,
         )
 
     return quote
@@ -699,7 +702,7 @@ def quote_of(prices, locked=()):
 def test_the_account_by_hand():
     """第 2 點: each name 1/10 of T's account (the account 1/5 of the
     equity); 7 names leave 3/10 in cash, not replaced; one not bought (no
-    bar, locked up) is cash, not replaced; held 5 sessions; the 6th signal
+    bar, suspended, locked up) is cash, not replaced; held 5 sessions; the 6th signal
     date is the first one's account; the population 1/n."""
 
     prices = {(i, s): (10.0, 10.0) for i in range(1, 30) for s in range(1, 80)}
@@ -709,7 +712,11 @@ def test_the_account_by_hand():
         population={1: [1, 2, 3, 4]}, subset={1: [1, 2]},
     )  # fmt: skip
     mine, population, subset = tool.engines(
-        SimpleNamespace(quote=quote_of(prices, locked={(4, 6)})), "BJ1", planned, 1, 79
+        SimpleNamespace(quote=quote_of(prices, locked={(4, 6)}, suspended={(5, 6)})),
+        "BJ1",
+        planned,
+        1,
+        79,
     )
     first = [p for p in mine.positions if p.bought == 1]
     assert len(first) == 7 and all(p.cost == pytest.approx(1 / 5 / 10) for p in first)
@@ -721,10 +728,12 @@ def test_the_account_by_hand():
     )
     later = [p for p in mine.positions if p.bought == 6]
     # the account's cash after the first sale (costs paid), 1/10 each
-    assert len(later) == 8 and len({p.cost for p in later}) == 1
+    assert len(later) == 7 and len({p.cost for p in later}) == 1
     assert later[0].cost == pytest.approx(1 / 5 / 10, rel=1e-2)
     assert {p.account for p in first} == {p.account for p in later} == {0}
-    assert mine.counts["limit_up"] == 1 and mine.counts["not_tradable"] == 1
+    # T+1 without a bar (3), suspended (5) and locked up (4): cash, not replaced
+    assert mine.counts["limit_up"] == 1 and mine.counts["not_tradable"] == 2
+    assert {p.instrument_id for p in later} == {1, 2, 6, 7, 8, 9, 10}
     # session 1: 7 of 10 shares invested, 3/10 of the account in cash
     assert mine.invested[0] == pytest.approx(7 / 10 / 5, rel=1e-2)
     assert population.positions[0].cost == pytest.approx(1 / 5 / 4)
