@@ -2535,7 +2535,7 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
 
 研究 DB 的 `patent_grants`（一期、一件、一位申請人一列，只存申請人有台灣（`TW`）的案），來源是智慧局專利公告公報 2013-01（卷 40 第 1 期）起每期的 `patent.xml`，給 PT1（創新效率：核准專利數 ÷ 研發費用，Hirshleifer, Hsu & Li 2013）用。來源、端點、TLS、欄位與使用條件見 [DATA_SOURCES「專利公報」](../DATA_SOURCES.md#專利公報)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫期別、年度與計數；名稱對照的明細（申請人名稱、代號）放 `<資料目錄>/evidence/1522/`，不貼 Issue、PR。**正式 DB 只有 0078 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
 
-**命令**（[`worker.patent_gazette`](../../backend/worker/patent_gazette.py)，[CLI](CLI.md#現有-worker-cli)）：抓取與寫入分開（照 `fundamentals xbrl-fetch`／`xbrl-apply`），約 17 小時的抓取不占研究 DB 的寫入順位。三個命令都只在研究 DB 的環境跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不送請求）。
+**命令**（[`worker.patent_gazette`](../../backend/worker/patent_gazette.py)，[CLI](CLI.md#現有-worker-cli)）：抓取與寫入分開（照 `fundamentals xbrl-fetch`／`xbrl-apply`），約 1～2 天的抓取不占研究 DB 的寫入順位。三個命令都只在研究 DB 的環境跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不送請求）。
 
 - `patent-gazette fetch [--dir DIR] [--first-year Y] [--last-year Y] [--issue 卷期] [--recheck] [--max-requests N]`：**不寫 DB、不持有維護模式**。
   - **問什麼**：`ftps://ftp.tipo.gov.tw`（port 990、隱式 TLS、匿名）。先列目錄找期別：2013～2017 一次列 `/ftp`，2018 起每年列 `/PatentIsuRegSpecXMLB/<民國年>`；列過的目錄記在 manifest，之後只重列最新的一年。每期送 `SIZE`、`MDTM`、`RETR` 三個請求（`--issue` 指定的期不列目錄）。
@@ -2589,7 +2589,12 @@ docker run -d --name research-1522-apply --network none "${R[@]}" "$IMG" \
 # 冪等：fetch 第二次 0～1 個請求（只重列最新一年）、apply 第二次寫入 0 列
 ```
 
-TRIAL_PLACEHOLDER
+**試跑**（2026-12-12，暫存 DB：研究 DB 的 `instruments` 與三檔的日 K，對照表由研究 DB 唯讀產生；[#1522](https://github.com/YiCheng0608/stock-lab/issues/1522) PR）：
+- **抓取**：實抓 2016-06-01（卷 43 第 16 期，`/ftp/` 路徑）與 2023-06-01（卷 50 第 16 期，民國年路徑）兩期，共 12 個請求（含 2 次連線）。兩期都回 `226`，收到的位元組數等於 `SIZE`；傳輸約 235 KB/s，一期 94～136 秒；前一期的 SHA-256 和 #1450 評估存的檔相同。raw gzip 後約原檔的 11%（32.5 MB → 3.7 MB、22.9 MB → 2.7 MB）。
+- **件數**：2016-06-01 期 2,552 件、台灣申請人 1,548 件，2026-12-01 期（讀評估存的檔）2,017 件，和 #1450 回報相同；2023-06-01 期 1,654 件、台灣申請人 977 件（評估時只收到 94%）。
+- **對照表**：61 分鐘（55 個 XBRL 整包），2,289 個代號中 2,168 個有名稱，不在市的 294 個中 173 個有名稱；整包最新名稱和今天名單相同 1,928 家、不同 34 家（改名、KY 公司、造字）。
+- **寫入**：兩期 2,756 列，各約 3 秒，記憶體峰值 163 MiB；第二次跑 `done_before` 2、寫入 0 列。台灣申請人的案對到上市櫃：2016-06-01 期 472 件（149 家）、子公司另標 17 件；2023-06-01 期 306 件（138 家）、子公司 26 件（`xbrl_investees` 還在 #1466 回補，子公司數會再多）；對到的公司中 13 家之後下市。可得日 2016-06-03、2023-06-05。
+- **全量估計**：2013-01 起每年約 36 期、共約 500 期，傳輸約 20 小時，加上避開的時段約 1～2 天（可分批）；raw gzip 後約 1.6 GB；寫入約 30 分鐘；DB 約 30 萬列。
 
 **研究 DB 的實跑**：待實跑（PR 合併後由統籌通知起跑，結果補在這裡）。
 
