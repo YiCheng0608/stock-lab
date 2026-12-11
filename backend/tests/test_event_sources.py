@@ -603,7 +603,10 @@ def test_the_container_read_equals_the_local_read(
         ("hang", "docker ps 逾時（1 秒）"),
         ("none", "容器不在（compose project stock-lab 的 scheduler 沒在跑）"),
         ("old", "容器裡的 stock_lab_events.py 是舊版或回的格式不對（沒有輸出）"),
-        ("shape", "容器裡的 stock_lab_events.py 是舊版或回的格式不對（{\"events\": []}）"),
+        (
+            "shape",
+            '容器裡的 stock_lab_events.py 是舊版或回的格式不對（{"events": []}）',
+        ),
     ],
 )
 def test_a_container_that_cannot_answer_costs_this_source_alone(
@@ -691,6 +694,15 @@ def test_the_replay_asks_the_sources_for_their_kinds(tmp_path: Path) -> None:
         event(5, 112, "news", "news-1.log 結束 exit=1", tier="batch"),
         event(6, 113, "x", "?", kind="someone_elses", tier="batch"),
         event(7, 114, "x", "?", kind="someone_elses"),
+        # The report divides by the real wakes: one that covered them all.
+        {
+            "type": "wake",
+            "at": "2026-10-25T12:00:00Z",
+            "ok": True,
+            "terminal": "t",
+            "upto": 7,
+            "detail": "sent",
+        },
     ]
     queue = tmp_path / "events.jsonl"
     queue.write_text(
@@ -699,7 +711,14 @@ def test_the_replay_asks_the_sources_for_their_kinds(tmp_path: Path) -> None:
     )
     out = tmp_path / "replay.md"
     result = subprocess.run(
-        [sys.executable, "-B", str(OPS / "wake_replay.py"), str(queue), "--out", str(out)],
+        [
+            sys.executable,
+            "-B",
+            str(OPS / "wake_replay.py"),
+            str(queue),
+            "--out",
+            str(out),
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",

@@ -121,15 +121,20 @@ def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> 
         assert h.bin.as_posix() in path, tool
     assert str(Path(program[program.index("--python") + 1]).parent) in path
     assert str(Path(program[0]).parent) in path
-    assert doc["StandardOutPath"] == (
-        h.home / "Library" / "Logs" / REPO_NAME / "monitor-runner.log"
-    ).as_posix()
+    assert (
+        doc["StandardOutPath"]
+        == (h.home / "Library" / "Logs" / REPO_NAME / "monitor-runner.log").as_posix()
+    )
     uid = os.getuid()
     plist = (h.home / "Library" / "LaunchAgents" / f"{LABEL}.plist").as_posix()
-    assert h.calls("launchctl") == [
-        f"bootout gui/{uid}/{LABEL}",
-        f"bootstrap gui/{uid} {plist}",
-    ] * 2
+    assert (
+        h.calls("launchctl")
+        == [
+            f"bootout gui/{uid}/{LABEL}",
+            f"bootstrap gui/{uid} {plist}",
+        ]
+        * 2
+    )
     _no_token_anywhere(h, result.stdout, result.stderr)
     # Nothing written into the release checkout (deploy.sh refuses untracked files).
     assert not list(h.repo.rglob("*.plist")) and not list(h.repo.rglob("*.log"))
@@ -150,7 +155,9 @@ def test_install_refuses_a_release_checkout_without_the_runner(h: Harness) -> No
     release = h.root / "old-release"
     (release / "tools" / "ops").mkdir(parents=True)
     result = _runner(h, "install", STOCK_RELEASE_DIR=release.as_posix())
-    assert result.returncode == 1 and "沒有 tools/ops/monitor_runner.sh" in result.stderr
+    assert (
+        result.returncode == 1 and "沒有 tools/ops/monitor_runner.sh" in result.stderr
+    )
     assert h.calls("launchctl") == []
 
 
@@ -245,4 +252,3 @@ def test_trial_refuses_without_the_token_line(h: Harness) -> None:
     result = _runner(h, "trial")
     assert result.returncode == 1 and "沒有 GH_TOKEN 列" in result.stderr
     assert h.calls("gh") == []
-

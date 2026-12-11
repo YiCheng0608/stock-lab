@@ -83,7 +83,7 @@ read_token() {
 # agent_orca) and the PATH made of their directories (agent_path); missing lists the
 # ones not found.
 tools() {
-  local p dirs=() d seen=" "
+  local p dirs=() d seen=" " name found=()
   missing=()
   agent_bash="$BASH"
   # python3.12 on PATH before a checkout's .venv: the agent outlives worktrees.
@@ -94,21 +94,28 @@ tools() {
   [ -n "$agent_orca" ] || [ ! -x /Applications/Orca.app/Contents/Resources/bin/orca ] ||
     agent_orca=/Applications/Orca.app/Contents/Resources/bin/orca
   [ -n "$agent_orca" ] || missing+=(orca)
-  dirs+=("$(dirname "$agent_bash")")
-  [ -n "$agent_python" ] && dirs+=("$(dirname "$agent_python")") || missing+=(python)
-  [ -n "$agent_orca" ] && dirs+=("$(dirname "$agent_orca")")
-  p="$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null)"
-  [ -n "$p" ] && dirs+=("$(dirname "$p")") || missing+=(timeout)
-  for d in gh docker; do
-    p="$(command -v "$d" 2>/dev/null)"
-    [ -n "$p" ] && dirs+=("$(dirname "$p")") || missing+=("$d")
+  [ -n "$agent_python" ] || missing+=(python)
+  # The programs monitor.sh looks up by name first, so each name finds the one found here.
+  for name in gh docker timeout; do
+    p="$(command -v "$name" 2>/dev/null)"
+    [ -n "$p" ] || [ "$name" != timeout ] || { name=gtimeout; p="$(command -v gtimeout 2>/dev/null)"; }
+    if [ -n "$p" ]; then dirs+=("$(dirname "$p")"); found+=("$name=$p"); else missing+=("$name"); fi
   done
+  [ -n "$agent_orca" ] && dirs+=("$(dirname "$agent_orca")") && found+=("orca=$agent_orca")
+  dirs+=("$(dirname "$agent_bash")")
+  [ -n "$agent_python" ] && dirs+=("$(dirname "$agent_python")")
   dirs+=(/usr/bin /bin /usr/sbin /sbin)
   agent_path=""
   for d in "${dirs[@]}"; do
     case "$seen" in *" $d "*) continue ;; esac
     seen="$seen$d "
     agent_path="${agent_path:+$agent_path:}$d"
+  done
+  # An earlier directory with another program of the same name would win in the agent.
+  for p in "${found[@]}"; do
+    name="${p%%=*}"
+    d="$(PATH="$agent_path"; command -v "$name" 2>/dev/null)"
+    [ "$d" = "${p#*=}" ] || missing+=("$name（agent 的 PATH 會找到 ${d:-別的}，不是 ${p#*=}）")
   done
 }
 

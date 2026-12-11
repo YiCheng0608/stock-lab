@@ -135,7 +135,9 @@ def _container() -> str:
         "compose_project"
     )
     if not project:
-        raise RuntimeError("找不到正式 compose project（workflow.json compose_project）")
+        raise RuntimeError(
+            "找不到正式 compose project（workflow.json compose_project）"
+        )
     out = _docker(
         "ps",
         "--filter",

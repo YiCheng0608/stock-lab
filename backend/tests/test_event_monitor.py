@@ -2699,7 +2699,9 @@ def _resident(h: Harness, *args: str, **env: str) -> subprocess.Popen:
         **{
             k: v
             for k, v in os.environ.items()
-            if not k.startswith(("STOCK_", "ORCA_", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR"))
+            if not k.startswith(
+                ("STOCK_", "ORCA_", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR")
+            )
         },
         "PATH": str(h.bin) + os.pathsep + os.environ.get("PATH", ""),
         "FAKE_DIR": h.fake.as_posix(),
