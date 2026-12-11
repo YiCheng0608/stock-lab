@@ -174,6 +174,7 @@ def _reading(
     kind="hold",
     minute=22,
     checks=None,
+    payload=None,
 ):
     at = datetime(day.year, day.month, day.day, 0, minute)
     reading = AiListReading(
@@ -191,7 +192,7 @@ def _reading(
         pool_phase="morning",
         cutoff_at=at,
         input_hash="0" * 64,
-        input_json=_payload(corporate),
+        input_json=_payload(corporate) if payload is None else payload,
         status=status,
         reason=reason,
         output_json=_output(picks != [], empty_reason) if status == "done" else None,
@@ -841,6 +842,225 @@ def test_the_texts_have_no_order_wording():
     ]
     assert directive_words(texts) == []
     # The check is not empty (PR #1153 review 2).
+    assert directive_words([*texts, "今日買進"]) != []
+
+
+# --- 同族群 (#1504): the picks of one list in the same group -----------------------
+
+SEMI = {"group_id": 11, "name": "半導體業", "type": "official_industry"}
+PACK = {"group_id": 31, "name": "封測", "type": "theme"}
+AI_SERVER = {"group_id": 32, "name": "AI 伺服器", "type": "theme"}
+TEXTILE = {"group_id": 12, "name": "紡織纖維", "type": "official_industry"}
+FOUR = [
+    {"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY},
+    {"rank": 2, "symbol": "2618", "name": "長榮航", "display": PULLBACK},
+    {"rank": 3, "symbol": "9999", "name": "範例", "display": None},
+    {"rank": 4, "symbol": "2330", "name": "台積電", "display": DISPLAY},
+]
+
+
+def _grouped(groups):
+    """The input snapshot with each symbol's groups; a symbol mapped to ... has no
+    groups key at all."""
+
+    payload = _payload()
+    payload["candidates"].append(
+        {"symbol": "2330", "exchange": "TWSE", "name": "台積電", "level_facts": {}}
+    )
+    for item in payload["candidates"]:
+        value = groups.get(item["symbol"], [])
+        if value is not ...:
+            item["groups"] = value
+    return payload
+
+
+def test_two_picks_of_one_industry_are_one_item_with_their_ranks(db):
+    """AC-1: two picks of the same industry are one item, the failed and expired
+    ones counted too (#3 has no levels); the line has the note and no date."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped({"1477": [TEXTILE], "9999": [TEXTILE], "2330": [SEMI]}),
+    )
+    view = ai_list.view(db, today=MONDAY)
+    overlap = view["group_overlap"]
+    assert overlap["items"] == [
+        {
+            "group_ids": [12],
+            "names": ["紡織纖維"],
+            "types": ["official_industry"],
+            "ranks": [1, 3],
+            "symbols": ["1477", "9999"],
+            "count": 2,
+            "text": "紡織纖維（產業）#1、#3",
+        }
+    ]
+    assert overlap["list_date"] == "2026-09-04"
+    assert overlap["source"] == ai_list.GROUP_SOURCE
+    assert overlap["no_data_ranks"] == [] and overlap["no_data_symbols"] == []
+    assert overlap["text"] == (
+        "同族群：紡織纖維（產業）#1、#3。"
+        "同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會"
+    )
+    assert [p["groups"] for p in view["picks"]] == [[TEXTILE], [], [TEXTILE], [SEMI]]
+
+
+def test_a_pick_of_two_groups_is_in_both_items(db):
+    """AC-1: 1477 is in 紡織纖維 with #3 and in AI 伺服器 with #2: two items, the
+    one with more picks first, then the best rank."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped(
+            {
+                "1477": [TEXTILE, AI_SERVER],
+                "2618": [AI_SERVER],
+                "9999": [TEXTILE],
+                "2330": [SEMI, AI_SERVER],
+            }
+        ),
+    )
+    overlap = ai_list.view(db, today=MONDAY)["group_overlap"]
+    assert [(i["names"], i["ranks"]) for i in overlap["items"]] == [
+        (["AI 伺服器"], [1, 2, 4]),
+        (["紡織纖維"], [1, 3]),
+    ]
+    assert overlap["text"].startswith(
+        "同族群：AI 伺服器（題材）#1、#2、#4；紡織纖維（產業）#1、#3。"
+    )
+
+
+def test_groups_with_the_same_picks_are_one_item_counted_once(db):
+    """AC-1 (PRODUCT_SPEC §3 不得重複相加): 半導體業 and 封測 both have #1 and #4:
+    one item, the industry first, two picks (not four)."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped({"1477": [SEMI, PACK], "2330": [PACK, SEMI]}),
+    )
+    overlap = ai_list.view(db, today=MONDAY)["group_overlap"]
+    assert overlap["items"] == [
+        {
+            "group_ids": [11, 31],
+            "names": ["半導體業", "封測"],
+            "types": ["official_industry", "theme"],
+            "ranks": [1, 4],
+            "symbols": ["1477", "2330"],
+            "count": 2,
+            "text": "半導體業（產業）、封測（題材）#1、#4",
+        }
+    ]
+
+
+def test_no_group_of_two_picks_is_no_line(db):
+    """AC-1: each group has one pick at most (an ETF's empty list is no group): no
+    item, no line."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped({"1477": [TEXTILE], "2618": [], "2330": [SEMI, PACK]}),
+    )
+    overlap = ai_list.view(db, today=MONDAY)["group_overlap"]
+    assert overlap["items"] == [] and overlap["no_data_ranks"] == []
+    assert overlap["text"] is None
+    # A list without picks has none either.
+    db.query(AiListPick).delete()
+    db.commit()
+    assert ai_list.view(db, today=MONDAY)["group_overlap"]["items"] == []
+
+
+def test_a_pick_without_a_groups_key_is_no_data_not_counted(db):
+    """AC-1: 9999 and 2330 have no groups key (a snapshot before groups): 族群無資料,
+    not in the industry they would share; the item of the others stays."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped(
+            {"1477": [TEXTILE], "2618": [TEXTILE], "9999": ..., "2330": ...}
+        ),
+    )
+    view = ai_list.view(db, today=MONDAY)
+    overlap = view["group_overlap"]
+    assert [i["ranks"] for i in overlap["items"]] == [[1, 2]]
+    assert overlap["no_data_ranks"] == [3, 4]
+    assert overlap["no_data_symbols"] == ["9999", "2330"]
+    assert overlap["text"].endswith("不是各自獨立的機會。族群無資料：#3、#4")
+    assert [p["groups"] for p in view["picks"]][2:] == [None, None]
+    # Only no data: the line says so alone.
+    _reading(db, day=TUESDAY, list_date=MONDAY, picks=FOUR, payload=_payload())
+    overlap = ai_list.view(db, today=TUESDAY)["group_overlap"]
+    assert overlap["items"] == []
+    assert overlap["text"] == "族群無資料：#1、#2、#3、#4"
+
+
+def test_the_short_and_hold_lists_are_counted_apart(db):
+    """AC-1: 紡織纖維 has one pick in each list: neither has a line (the same
+    stock in both is 也在…, #1232)."""
+
+    _short(
+        db,
+        checks=HORIZON,
+        picks=[{"rank": 1, "symbol": "1477", "name": "聚陽", "display": DISPLAY}],
+        payload=_grouped({"1477": [TEXTILE]}),
+    )
+    _reading(
+        db,
+        picks=[{"rank": 1, "symbol": "9999", "name": "範例", "display": None}],
+        payload=_grouped({"9999": [TEXTILE]}),
+    )
+    for kind in ("short", "hold"):
+        overlap = ai_list.view(db, today=MONDAY, kind=kind)["group_overlap"]
+        assert overlap["items"] == [] and overlap["text"] is None
+
+
+def test_the_list_before_is_counted_as_shown_with_its_list_date(db):
+    """AC-1: today's short list failed; Friday's is shown and its overlap is that
+    list's, dated its list date (Thursday). A list of none is empty."""
+
+    _short(
+        db,
+        day=FRIDAY,
+        list_date=THURSDAY,
+        checks={"horizon_end": "2026-09-10"},
+        picks=FOUR,
+        payload=_grouped({"1477": [SEMI], "2330": [SEMI]}),
+    )
+    _short(db, status="failed", reason="timeout")
+    view = ai_list.view(db, today=MONDAY, kind="short")
+    assert view["failure"] is not None and view["session_date"] == "2026-09-04"
+    overlap = view["group_overlap"]
+    assert overlap["list_date"] == "2026-09-03"
+    assert [i["ranks"] for i in overlap["items"]] == [[1, 4]]
+    missing = ai_list.view(db, today=MONDAY, kind="hold")["group_overlap"]
+    assert missing == {
+        "list_date": None,
+        "source": None,
+        "items": [],
+        "no_data_ranks": [],
+        "no_data_symbols": [],
+        "text": None,
+    }
+
+
+def test_the_overlap_words_have_no_order_wording(db):
+    """AC-1: the line, as a list writes it, has no order wording."""
+
+    _reading(
+        db,
+        picks=FOUR,
+        payload=_grouped(
+            {"1477": [SEMI, PACK], "2618": [AI_SERVER], "9999": ..., "2330": [SEMI]}
+        ),
+    )
+    text = ai_list.view(db, today=MONDAY)["group_overlap"]["text"]
+    assert "族群無資料" in text and "同族群：" in text
+    texts = [text, ai_list.OVERLAP_NOTE, ai_list.GROUP_SOURCE, ai_list.GROUPS_NO_DATA]
+    assert directive_words(texts) == []
     assert directive_words([*texts, "今日買進"]) != []
 
 
