@@ -77,8 +77,23 @@ export function aiPick(rank: number, overrides: Partial<AiListPick> = {}): AiLis
     exit_conditions: [aiReason('若外資與投信轉為連續賣超')],
     reasons: [aiReason('根據收盤 233 創 20 日與 60 日新高、量比 1.39，推論突破格局成形', [{ ref: 'news:501', kind: 'news', news_id: 501, label: '聚陽接單暢旺' }, { ref: 'stock:1477:chips', kind: 'stock', label: '1477 籌碼' }])],
     level_refs: ['進場下緣 233.00＝20 日高點（11/26）'],
-    open_check: null, open_plan_id: null, also_in: null,
+    open_check: null, open_plan_id: null, also_in: null, groups: [],
     ...overrides,
+  }
+}
+// GET /api/ai-list's group_overlap (Issue 1504): none, or 1477 (#1) and 2618 (#2) in 紡織纖維 and 航運 (the same two picks,
+// one item) and 1477 with 9999 (#3) in AI 伺服器.
+export const aiNoOverlap = (): AiListResponse['group_overlap'] => ({ list_date: '2026-11-26', source: '官方產業分類（證交所、櫃買中心公司基本資料）、題材表', items: [], no_data_ranks: [], no_data_symbols: [], text: null, summary: null })
+export const AI_OVERLAP_TEXT = '同族群：紡織纖維（產業）、航運（題材）#1、#2；AI 伺服器（題材）#1、#3。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會'
+export function aiOverlap(): AiListResponse['group_overlap'] {
+  return {
+    ...aiNoOverlap(),
+    items: [
+      { group_ids: [12, 41], names: ['紡織纖維', '航運'], types: ['official_industry', 'theme'], ranks: [1, 2], symbols: ['1477', '2618'], count: 2, text: '紡織纖維（產業）、航運（題材）#1、#2' },
+      { group_ids: [32], names: ['AI 伺服器'], types: ['theme'], ranks: [1, 3], symbols: ['1477', '9999'], count: 2, text: 'AI 伺服器（題材）#1、#3' },
+    ],
+    text: AI_OVERLAP_TEXT,
+    summary: '同族群 2 組，曝險重疊',
   }
 }
 export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListResponse {
@@ -87,6 +102,7 @@ export function aiListDone(overrides: Partial<AiListResponse> = {}): AiListRespo
     prompt_version: 'ai_list_v1', llm_model: 'claude-sonnet-5-5', finished_at: '2026-11-27T00:22:00+00:00', failure: null, missing_text: null, horizon_end: null, horizon_text: null,
     market: { stance: 'neutral', stance_text: '中性', confidence: 'low', confidence_text: '把握低', basis: ['tx_night', 'taiex', 'news', 'us'], basis_text: '台指期夜盤＞加權指數＞隔夜消息＞美股', reasons: [aiReason('根據台指期夜盤收 39492、與結算價持平，推論開盤缺乏方向訊號', [{ ref: 'tx:night', kind: 'tx', label: '台指期夜盤' }])] },
     sectors: [{ group_id: 'industry:28', name: 'PCB', direction: 'positive', direction_text: '可能正向', reasons: [] }],
+    group_overlap: aiNoOverlap(),
     picks: [
       aiPick(1, { corporate_action_on_session: true, corporate_action_text: '名單日後有除權息，價位以 11/26 收盤為基準，今天的漲跌停與參考價可能不同' }),
       aiPick(2, {
