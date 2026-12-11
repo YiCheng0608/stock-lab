@@ -108,7 +108,7 @@ export function RiskSettingRow({ sizing, client }: { sizing: AiListSizing; clien
         <button type="submit" className="secondary-button" disabled={busy}>{RISK_SAVE}</button>
         <button type="button" className="secondary-button" disabled={busy || sizing.per_trade_risk === null} onClick={() => void run('clear')}>{RISK_CLEAR}</button>
       </form>
-      {error && <p className="small-note ai-list-risk-error" role="status">{error}</p>}
+      {error && <p className="ai-list-risk-error" role="status">{error}</p>}
       <p className="ai-list-risk-basis">{sizing.basis_text}</p>
     </details>
   )

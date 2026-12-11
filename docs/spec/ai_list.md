@@ -149,7 +149,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `pick_id`、`open_plan_id` | `ai_list_picks.id`（「加入追蹤」送它，#1148）；這檔未取消的追蹤計畫（`tracking_plans.ai_list_pick_id`），沒有是 null |
 | `groups` | 輸入快照裡這檔的 `groups`（`{group_id, name, type}`）；沒有這個鍵時是 null（族群無資料） |
 | `also_in` | 也在另一份時 `{kind, rank, session_date, text}`（「也在持有 #2」、別天的「也在持有 #2（11/26）」），見上 |
-| `sizing` | 有額度且有 `levels` 時 `{status, entry_price, stop, risk_per_lot, lots, text}`：`status` 是 `lots`（「依每筆風險額度換算 3 張（每張風險 6,000 元）」）或 `below_one_lot`（`lots` 是 0，「每筆風險額度不足 1 張（每張風險 12,000 元）」）；`entry_price` 是進場上緣、`stop` 是停損、`risk_per_lot` 是每張風險（整數元），金額加千分位。未設定額度或沒有 `levels` 是 null |
+| `sizing` | 有額度且有 `levels` 時 `{status, entry_price, stop, risk_per_lot, lots, text}`：`status` 是 `lots`（「依每筆風險額度換算 3 張（每張風險 6,000 元）」）或 `below_one_lot`（`lots` 是 0，「每筆風險額度不足 1 張（每張風險 12,000 元）」）；`entry_price` 是進場上緣、`stop` 是停損、`risk_per_lot` 是每張風險（整數元），金額與張數加千分位。未設定額度或沒有 `levels` 是 null |
 | `open_check` | 有價位時今天（`today`）的[開盤後檢查](#開盤後檢查)那一列：`check_date`、`status`、`applicable`、`reason`、`conditions`、`source`（日 K 的來源）與 `text`（不適用時「今日不適用（開盤在停損以下）」，原因對照 `app.ai_list.OPEN_CHECK_TEXT`）；當天還沒判是 null |
 
 - **頁面**：AI 名單卡的標題列右側是「短線／持有」分頁籤（熱門族群卡的同一個 `Tabs`），網址 `?list=hold` 是持有、其他（含 `?list=short`）是短線，預設短線。`?list=` 也是頁面的名單分頁（`mainstream`／`h2`／`x4`），`short`／`hold` 不是其中之一，所以頁面停在「今日名單」分頁、由 AI 名單卡讀它；切到別的名單分頁再切回來是預設的短線。文案見 UI_COPY_SPEC §10。

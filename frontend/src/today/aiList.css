@@ -71,5 +71,6 @@
 .ai-list-risk-field { display: grid; flex: 0 1 14rem; min-width: 6rem; gap: var(--space-1); font-size: var(--text-sm); color: var(--color-text-muted); }
 .ai-list-risk-field .input { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .ai-list-risk-form .secondary-button { flex: none; }
-.ai-list-risk-error { margin: var(--space-1) 0 0; color: var(--color-warning); }
+/* Not .small-note: styles.css loads after this file and its muted colour would win (PR 1510 review). */
+.ai-list-risk-error { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-warning); }
 .ai-list-risk-basis { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }

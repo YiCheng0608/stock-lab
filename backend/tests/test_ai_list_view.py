@@ -1151,6 +1151,16 @@ def test_the_lots_are_not_floored_from_a_float(db):
     assert sizing["risk_per_lot"] == 300 and sizing["lots"] == 3
 
 
+def test_many_lots_have_thousands_separators():
+    """PR #1510 review: the lots read like the amounts, 「10,000,000 張」."""
+
+    tiny = {**BREAKOUT_102, "entry": {"type": "breakout", "low": 9.99, "high": 10.0}}
+    tiny["stop"] = 9.99
+    sizing = ai_list.pick_sizing(tiny, 100_000_000)
+    assert sizing["risk_per_lot"] == 10 and sizing["lots"] == 10_000_000
+    assert sizing["text"] == "依每筆風險額度換算 10,000,000 張（每張風險 10 元）"
+
+
 def test_an_amount_below_one_lot_says_so_not_zero_lots(db):
     """AC-1: 5,999 of a 6,000 lot is below one lot, 0 lots, never 「0 張」."""
 

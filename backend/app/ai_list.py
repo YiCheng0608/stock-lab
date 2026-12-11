@@ -480,7 +480,7 @@ def pick_sizing(
         "stop": float(stop),
         "risk_per_lot": risk,
         "lots": lots,
-        "text": f"依每筆風險額度換算 {lots} 張（{risk_text}）"
+        "text": f"依每筆風險額度換算 {_yuan(lots)} 張（{risk_text}）"
         if lots > 0
         else f"每筆風險額度不足 1 張（{risk_text}）",
     }

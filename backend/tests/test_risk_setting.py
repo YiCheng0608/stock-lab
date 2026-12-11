@@ -31,6 +31,7 @@ LOCAL_API = "http://127.0.0.1:8000"
 PATH = "/api/settings/risk"
 TABLE = "user_settings"
 REVISION = "0077_user_settings"
+REVISION_BEFORE = "0076_occupation_employment"
 
 
 @pytest.fixture
@@ -244,7 +245,13 @@ def test_the_migration_matches_the_model(tmp_path):
     engine = create_engine(f"sqlite:///{(tmp_path / 'a.db').as_posix()}")
     created = create_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")
     try:
-        command.upgrade(_alembic(engine), REVISION)
+        config = _alembic(engine)
+        command.upgrade(config, REVISION_BEFORE)
+        # 0001's create_all already made the table: take it out so 0077's own DDL
+        # is what is compared (PR #1510 review).
+        with engine.begin() as connection:
+            connection.exec_driver_sql(f"DROP TABLE {TABLE}")
+        command.upgrade(config, REVISION)
         Base.metadata.create_all(created, tables=[Base.metadata.tables[TABLE]])
 
         def shape(bind):
