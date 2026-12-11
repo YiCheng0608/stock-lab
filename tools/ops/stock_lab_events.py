@@ -27,7 +27,8 @@ not answering, no scheduler container, a timeout, or a container of an older ver
 source_failed with the reason and the poll goes on without this source.
 
   stock_lab_events.py read LOGS ORIGIN NOW   {"format": 1, "events": [...], "status": {...}}
-Test hook: STOCK_EVENTS_DOCKER_TIMEOUT (seconds).
+Test hooks: STOCK_EVENTS_DOCKER_TIMEOUT (seconds), STOCK_EVENTS_DOCKER (the docker program,
+default docker on PATH).
 """
 
 from __future__ import annotations
@@ -105,7 +106,7 @@ def _docker(*args: str) -> str:
     limit = _timeout()
     try:
         done = subprocess.run(
-            ["docker", *args],
+            [os.environ.get("STOCK_EVENTS_DOCKER") or "docker", *args],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=limit,

@@ -618,9 +618,8 @@ def test_a_container_that_cannot_answer_costs_this_source_alone(
     logs = mon.data / "logs"
     env = _fake_docker(mon.bin, mon.fake, mon.ops, logs)
     if mode == "missing":
-        (mon.bin / "docker").unlink()
-        if shutil.which("docker"):
-            pytest.skip("a docker on this PATH")
+        # Not one on PATH either: a CI runner has a real docker.
+        env["STOCK_EVENTS_DOCKER"] = (mon.root / "no-docker" / "docker").as_posix()
     else:
         (mon.fake / "docker_mode").write_text(mode, encoding="utf-8")
     result = mon.run(

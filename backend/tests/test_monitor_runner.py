@@ -141,12 +141,16 @@ def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> 
 
 
 def test_install_refuses_without_a_tool_the_agent_needs(h: Harness) -> None:
-    (h.bin / "docker").unlink()
-    if shutil.which("docker"):
-        pytest.skip("a docker on this PATH")
-    result = _runner(h, "install")
+    """orca, which no system directory has (a CI runner has a real docker and gh)."""
+    (h.bin / "orca").unlink()
+    path = os.pathsep.join(
+        d
+        for d in os.environ.get("PATH", "").split(os.pathsep)
+        if d and not (Path(d) / "orca").exists()
+    )
+    result = _runner(h, "install", PATH=f"{h.bin}{os.pathsep}{path}")
     assert result.returncode == 1
-    assert "找不到 docker" in result.stderr
+    assert "找不到 orca" in result.stderr
     assert not (h.home / "Library" / "LaunchAgents").exists()
     assert h.calls("launchctl") == []
 

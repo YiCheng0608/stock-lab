@@ -252,15 +252,17 @@ def test_the_check_passes_reads_of_the_settings() -> None:
     assert hits(text) == []
 
 
-@pytest.mark.parametrize("entry", sorted(ALLOWED), ids=lambda e: f"{e[0]}:{e[1]}")
-def test_no_stale_allowance(entry) -> None:
-    """An allowance whose pattern its file no longer writes is to be removed."""
-    name, what = entry
-    pattern = dict(PATTERNS)[what]
-    text = (OPS / name).read_text(encoding="utf-8")
-    assert any(pattern.search(line) for line in text.splitlines()), (
-        f"ALLOWED 的 {name}「{what}」已不在檔裡，刪掉這條豁免"
-    )
+def test_no_stale_allowance() -> None:
+    """An allowance whose pattern its file no longer writes is to be removed. A loop, not
+    a parametrize: with ALLOWED empty (#1509) that would be a skipped test, which CI's
+    suite check refuses."""
+    stale = []
+    for name, what in sorted(ALLOWED):
+        pattern = dict(PATTERNS)[what]
+        text = (OPS / name).read_text(encoding="utf-8")
+        if not any(pattern.search(line) for line in text.splitlines()):
+            stale.append(f"ALLOWED 的 {name}「{what}」已不在檔裡，刪掉這條豁免")
+    assert not stale, "；".join(stale)
 
 
 def test_allowed_is_one_file_and_one_value() -> None:
