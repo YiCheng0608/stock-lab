@@ -18,6 +18,7 @@ const isPort = (v) => Number.isInteger(v) && v > 0 && v < 65536;
 const MODULE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const isModules = (v) =>
   Array.isArray(v) && v.every((m) => typeof m === "string" && MODULE.test(m)) && new Set(v).size === v.length;
+const isModuleOrNull = (v) => v === null || (typeof v === "string" && MODULE.test(v));
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
@@ -37,9 +38,11 @@ const KEYS = {
   governance_body_limit: [isPositive, "正整數（位元組）"],
   event_sources: [isModules, "模組名的陣列（tools/ops 底下的 Python 模組，不重複，可空）"],
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
+  guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
 };
-// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465).
-const OPTIONAL = { event_sources: [], outbound_checks: [] };
+// Keys a file may leave out: their value then (#1460; only Python uses event_sources; #1465;
+// only the hook, agent_guard.cjs, uses guard_rules, #1499).
+const OPTIONAL = { event_sources: [], outbound_checks: [], guard_rules: null };
 // Paths made of a key: the variable wins, else <home>/<key's value>.
 const PATH_ENV = { data_dir_name: "STOCK_DATA_DIR", release_dir_name: "STOCK_RELEASE_DIR" };
 
@@ -57,7 +60,7 @@ function load(file = CONFIG) {
     throw new Error(`${file}：不是有效的 JSON（${e.message}）`);
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${file}：最外層要是物件`);
-  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = [...value];
+  for (const [key, value] of Object.entries(OPTIONAL)) if (!(key in data)) data[key] = Array.isArray(value) ? [...value] : value;
   const missing = Object.keys(KEYS).filter((k) => !(k in data));
   if (missing.length) throw new Error(`${file}：缺鍵 ${missing.join("、")}`);
   const unknown = Object.keys(data).filter((k) => !(k in KEYS) && !k.startsWith("$"));
@@ -78,4 +81,4 @@ function dataDir(home, env = process.env, file = CONFIG) {
   return path.join(home, load(file).data_dir_name);
 }
 
-module.exports = { CONFIG, KEYS, OPTIONAL, load, dataDir };
+module.exports = { CONFIG, KEYS, OPTIONAL, PATH_ENV, load, dataDir };

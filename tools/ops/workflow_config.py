@@ -66,6 +66,11 @@ def _window(value) -> bool:
 _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
+def _module_or_none(value) -> bool:
+    """One module name (tools/ops/<name>.cjs), or None (JSON null) for none."""
+    return value is None or (isinstance(value, str) and bool(_MODULE.fullmatch(value)))
+
+
 def _modules(value) -> bool:
     """A list of Python module names (tools/ops/<name>.py), none twice; may be empty."""
     return (
@@ -97,11 +102,12 @@ KEYS = {
         _modules,
         "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）",
     ),
+    "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
 }
-# Keys a file may leave out: their value then (#1460, #1465). Only Python uses
+# Keys a file may leave out: their value then (#1460, #1465, #1499). Only Python uses
 # event_sources (event_queue.py); outbound.py and the hook (agent_guard.cjs) read
-# outbound_checks; the shell output leaves both out.
-OPTIONAL = {"event_sources": [], "outbound_checks": []}
+# outbound_checks; only the hook reads guard_rules; the shell output leaves all three out.
+OPTIONAL = {"event_sources": [], "outbound_checks": [], "guard_rules": None}
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",
@@ -133,7 +139,8 @@ def load(path: Path | str | None = None) -> dict:
         raise ConfigError(f"{file}：不是有效的 JSON（{e}）") from None
     if not isinstance(data, dict):
         raise ConfigError(f"{file}：最外層要是物件")
-    data = {**{k: list(v) for k, v in OPTIONAL.items() if k not in data}, **data}
+    defaults = {k: list(v) if isinstance(v, list) else v for k, v in OPTIONAL.items()}
+    data = {**{k: v for k, v in defaults.items() if k not in data}, **data}
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ConfigError(f"{file}：缺鍵 {'、'.join(missing)}")
