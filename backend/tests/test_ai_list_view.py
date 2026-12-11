@@ -876,14 +876,17 @@ def _grouped(groups):
 
 def test_two_picks_of_one_industry_are_one_item_with_their_ranks(db):
     """AC-1: two picks of the same industry are one item, the failed and expired
-    ones counted too (#3 has no levels); the line has the note and no date."""
+    ones counted too (#1 is past its validity on 09-10, #3 failed its check);
+    the line has the note and no date."""
 
     _reading(
         db,
         picks=FOUR,
         payload=_grouped({"1477": [TEXTILE], "9999": [TEXTILE], "2330": [SEMI]}),
     )
-    view = ai_list.view(db, today=MONDAY)
+    view = ai_list.view(db, today=date(2026, 9, 10))
+    assert view["picks"][0]["expired"] is True
+    assert view["picks"][2]["levels_status"] == "fail"
     overlap = view["group_overlap"]
     assert overlap["items"] == [
         {

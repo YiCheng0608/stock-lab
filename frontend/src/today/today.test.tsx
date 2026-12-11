@@ -341,7 +341,7 @@ check(!ai.includes('ai-list-overlap') && !aiShort.includes('ai-list-overlap'), '
 const overlapShort = render('AiListView overlap short', () => <AiListView kind="short" data={aiShortDone({ group_overlap: aiNoOverlap() })} />)
 const overlapShortOwn = render('AiListView overlap short own', () => <AiListView kind="short" data={aiShortDone({ group_overlap: { ...aiOverlap(), items: [aiOverlap().items[1]], text: '同族群：AI 伺服器（題材）#1、#2。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會', summary: '同族群 1 組，曝險重疊' } })} />)
 check(!overlapShort.includes('ai-list-overlap') && text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>')).startsWith('同族群：AI 伺服器（題材）#1、#2。') && !overlapShortOwn.includes('紡織纖維'), `同族群 (Issue 1504): each tab its own list's line, got ${text(slice(overlapShortOwn, '<p class="ai-list-overlap-text"', '</p>'))}`)
-check(/\.ai-list-overlap\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && !/\.ai-list-overlap[^}]*#[0-9a-f]{3}/i.test(aiCss), '同族群 (Issue 1504): the line uses tokens')
+check(/\.ai-list-overlap\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && /\.ai-list-overlap-text\s*\{[^}]*font-size:\s*var\(--text-md\)/.test(aiCss) && !/\.ai-list-overlap[^}]*#[0-9a-f]{3}/i.test(aiCss), '同族群 (Issue 1504): the summary and the folded line are --text-md (the global p is 16px, PR 1507 review), tokens only')
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
 
 if (failures.length) throw new Error(`${failures.length} of ${checks} today checks failed:\n- ${failures.join('\n- ')}`)
