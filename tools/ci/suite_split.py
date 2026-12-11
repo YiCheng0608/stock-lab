@@ -55,6 +55,8 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
     ),
     "monitor": (
         "tests/test_event_monitor.py",
+        # Every test starts monitor.sh or patrol.sh (#1514; it was in rest).
+        "tests/test_event_sources.py",
         "tests/test_take_over.py",
         "tests/test_verify_tools.py",
         "tests/test_watchdog.py",

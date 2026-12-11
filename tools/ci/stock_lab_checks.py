@@ -1,0 +1,291 @@
+"""stock-lab's CI rules (#1514, parent #1432; docs/ops/WORKFLOW_CONFIG.md CI 檢查的專案規則).
+
+tools/ops/workflow.json ``ci_rules`` names this module; tools/ci/checks.py, the core, loads
+it and asks it what only stock-lab has:
+
+  change_flags(paths)        the changes job's outputs: which product jobs of ci.yml run
+  lint_commands()            what the lint mode runs: LINT_COMMANDS, ruff on backend/
+                             and tools/
+  HIGH_RISK_PATHS            the paths that need an independent review (PR gate rule d,
+                             and rule a); the one list, the handbook links here
+  product_paths(paths)       the product sources that need an Issue (rules a, b, f)
+  screenshot_paths(paths)    the paths that need a screenshot (rule c), and
+  SCREENSHOT_SCOPE           what the rule c message calls them
+  repository_errors()        the repository mode's own checks: no Windows execution layer
+
+Moved out of checks.py unchanged (#1514): what each rule passes and refuses is what it was.
+Only the standard library: the changes and pr jobs have no setup-python.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import re
+import tokenize
+from pathlib import Path
+
+from checks import ROOT, git, path_matches
+
+# --- the changes job: which product jobs of .github/workflows/ci.yml run ----------------
+
+# Working-tree paths outside backend/ and tools/ that the backend job reads; a change must run it.
+# Keep in step with backend/tests. test_database_readiness reads the Alembic head stated in
+# docs/ops/SETUP.md; test_condition_copy_source reads the frontend condition table (#279);
+# test_event_monitor reads 統籌 session and 無人值守運作 of docs/COORDINATOR.md (#316);
+# test_coordinator_scripts reads the dispatch notice in 任務流程第 2 步 of docs/WORKFLOW.md (#315);
+# test_turn_hook reads the hooks of .claude/settings.json (#595);
+# test_coordinator_doc reads 無人值守運作、記憶 of docs/COORDINATOR.md and 留言類型 of
+# docs/WORKFLOW.md (#828); it and test_take_over read the handover text (接手文) in 開啟命令 of
+# docs/ops/COORDINATOR_REFERENCE.md (#850).
+BACKEND_READ_DIRS: tuple[str, ...] = ()
+BACKEND_READ_FILES: frozenset[str] = frozenset(
+    {
+        ".claude/settings.json",
+        "docs/COORDINATOR.md",
+        "docs/WORKFLOW.md",
+        "docs/ops/COORDINATOR_REFERENCE.md",
+        "docs/ops/SETUP.md",
+        # backend/tests/test_round8_research.py and test_round9_research.py compare the
+        # round8_research (#918) and round9_research (#926) sections.
+        "docs/spec/evidence.md",
+        # backend/tests/test_ai_list_score.py pins the 對答案 section (#1147).
+        "docs/spec/ai_list.md",
+        # backend/tests/test_ai_short_score.py pins the 對答案 section (#1233).
+        "docs/spec/ai_short.md",
+        # backend/tests/test_premarket_score.py pins the 對答案 section (#1043).
+        "docs/spec/premarket_ai.md",
+        # backend/tests/test_theme_heat.py compares the weights table (#1017).
+        "docs/spec/theme_heat.md",
+        # backend/tests/test_verify_checks.py runs page_checks.display_title on these (#523).
+        "frontend/src/news/newsLead.cases.json",
+        "frontend/src/stock/strategyBoard.ts",
+        # backend/tests/test_verify_checks.py mirrors the strength steps and opacities (PR 658).
+        "frontend/src/components/ui/ScoreBar.tsx",
+        "frontend/src/styles.css",
+        "frontend/src/removedCopy.fixtures.ts",  # REMOVED_COPY mirror test (#732)
+    }
+)
+# Outside backend/ but part of the backend image build (backend/Dockerfile, #333): the docker
+# job runs with the python flag, so a change to what the build context leaves out runs it.
+BACKEND_IMAGE_FILES: frozenset[str] = frozenset({".dockerignore"})
+# The compose files at the root (#335): the compose job runs with the python or the frontend
+# flag, so a change to them alone sets python.
+COMPOSE_FILES: frozenset[str] = frozenset(
+    {"docker-compose.yml", "docker-compose.dev.yml"}
+)
+# Markdown inside backend/ that the worker reads at run time: the LLM prompts, each pinned by
+# SHA-256 in a backend test (test_premarket_ai, test_ai_list, …). Editing a prompt without a
+# new version must fail CI, not the next scheduled call (PR #1151 review), so a change to
+# one alone sets python even though it is markdown.
+BACKEND_MARKDOWN_DIRS: tuple[str, ...] = ("backend/worker/prompts/",)
+
+
+def change_flags(paths: list[str]) -> dict[str, bool]:
+    """ci.yml's changes outputs: python (backend, docker, suite, compose) and frontend
+    (frontend, frontend-image, compose)."""
+    shared = any(p.startswith((".github/workflows/", "tools/ci/")) for p in paths)
+    # Markdown never reaches the product jobs unless a backend test reads it; the repository job checks it.
+    product = [p for p in paths if not p.lower().endswith(".md")]
+    return {
+        "python": shared
+        or any(
+            p in BACKEND_READ_FILES
+            or p in BACKEND_IMAGE_FILES
+            or p in COMPOSE_FILES
+            or p.startswith(BACKEND_MARKDOWN_DIRS)
+            for p in paths
+        )
+        or any(
+            p.startswith(("backend/", "tools/") + BACKEND_READ_DIRS)
+            or p.endswith(".py")
+            for p in product
+        ),
+        "frontend": shared
+        or any(p.startswith(("frontend/", "tools/", "backend/")) for p in product),
+    }
+
+
+# --- the lint mode ----------------------------------------------------------------------
+
+# Every Python file under backend/ and tools/, not only the changed ones, with the root ruff.toml.
+LINT_COMMANDS: tuple[tuple[str, ...], ...] = (
+    ("ruff", "check", "--no-cache", "backend", "tools"),
+    ("ruff", "format", "--check", "--no-cache", "backend", "tools"),
+)
+
+
+def lint_commands() -> tuple[tuple[str, ...], ...]:
+    return LINT_COMMANDS
+
+
+# --- the PR gate's paths (docs/WORKFLOW.md, 分流 and Review 與合併) ------------------------
+
+# HIGH_RISK_PATHS is the one list of paths that need an independent review; the handbook
+# links here instead of repeating it. An entry ending in "/" is a directory prefix; one with
+# "*" matches within a single directory (checks.path_matches).
+HIGH_RISK_PATHS: tuple[str, ...] = (
+    "backend/alembic/",
+    "backend/app/migrations.py",
+    "backend/app/migration_revisions.py",
+    "backend/app/indicators.py",  # indicator formulas
+    "backend/worker/",  # schedules, collectors, strategy formulas
+    "tools/ops/",
+    "tools/*.ps1",
+)
+PRODUCT_PATHS: tuple[str, ...] = (
+    "backend/app/",
+    "backend/worker/",
+    "backend/alembic/",
+    "backend/data/",
+    "frontend/src/",
+)
+SCREENSHOT_SCOPE = "frontend/src"
+
+
+def frontend_source(paths: list[str]) -> list[str]:
+    return [
+        p
+        for p in paths
+        if p.startswith("frontend/src/") and not re.search(r"\.test\.[^/]+$", p)
+    ]
+
+
+def screenshot_paths(paths: list[str]) -> list[str]:
+    """Rule c: frontend/src without tests."""
+    return frontend_source(paths)
+
+
+def product_paths(paths: list[str]) -> list[str]:
+    """Rule a's product sources: PRODUCT_PATHS, and of frontend/src only what is not a test."""
+    product = [
+        p
+        for p in paths
+        if p.startswith(PRODUCT_PATHS) and not p.startswith("frontend/src/")
+    ]
+    return product + frontend_source(paths)
+
+
+# --- the repository mode: the Windows execution layer is not to come back ---------------
+
+# The Windows execution layer left with Task Scheduler (#331, #333) and is not to come back
+# (#341). RUNTIME_PATHS is what runs in the api and scheduler containers: the backend, the image
+# and compose files, and the tools/ops scripts worker.serve runs. Agent tools that run on the
+# Windows host keep their 8.3 name and junction handling (#331 審查結論 3) and are not scanned:
+# close_task.sh, agent_guard.cjs, conftest.py, and on purpose also coordinator_lib.sh and
+# coordinator_json.py, which run in the scheduler container too (monitor.sh, http_wake.sh and
+# http_orca.sh source the first) but are shared with the host tools; there a Windows candidate
+# such as .venv/Scripts/python.exe fails and the next one is tried (PR #370 review).
+RUNTIME_PATHS: tuple[str, ...] = (
+    "backend/app/",
+    "backend/worker/",
+    "backend/docker/",
+    "backend/Dockerfile",
+    "frontend/Dockerfile",
+    "frontend/docker/nginx.conf.template",
+    "docker-compose.yml",
+    "docker-compose.dev.yml",
+    "tools/ops/watchdog.sh",
+    "tools/ops/watchdog_helper.py",
+    # watchdog_helper.py imports it for the daily data check (#390).
+    "tools/ops/data_check.py",
+    "tools/ops/monitor.sh",
+    "tools/ops/event_queue.py",
+    # The event source of workflow.json event_sources: the monitor in the scheduler container
+    # loads it, and the host runner runs its read there with docker exec (#1460, #1509).
+    "tools/ops/stock_lab_events.py",
+    "tools/ops/gh_auth.sh",
+    "tools/ops/http_wake.sh",
+    "tools/ops/http_orca.sh",
+)
+# Windows scripts, anywhere in the repository: none. The last four, the Task Scheduler
+# registration, went with the removed tasks (#342, #677, #683).
+WINDOWS_SCRIPT = re.compile(r"\.(?:ps1|psm1|psd1|bat|cmd|vbs)$", re.I)
+# Windows APIs, WMI, Task Scheduler, windowless or native-.exe processes, PowerShell, cmd and a
+# branch that names Windows (== / != against win32, nt or Windows; any `in` test of sys.platform,
+# os.name or platform.system()), in code (comments and docstrings are left out: they tell the
+# history). A refusal off POSIX or Linux (`os.name != "posix"`, `sys.platform.startswith("linux")`)
+# names no Windows and is allowed: schedule_runs._pid_alive and worker.job.platform_problem.
+# `cmd` counts with a switch written right after the slash (`cmd /c`, `cmd /d`, `cmd /E:ON`,
+# `cmd /?`); `cmd / "x"`, a Path named cmd divided, does not (#372, PR #370 review). The pattern
+# does not see the list form `["cmd", "/c"]`.
+WINDOWS_RUNTIME = re.compile(
+    r"""windll|msvcrt|winreg|_winapi|\bwin32(?:api|con|process|job)\b|pywintypes|GlobalMemoryStatus
+    |\bWin32_\w+|Get-CimInstance|Get-WmiObject|\bwmic?\b
+    |schtasks|ScheduledTask|taskkill
+    |pythonw|python\.exe|claude\.exe
+    |CREATE_NEW_PROCESS_GROUP|CREATE_NO_WINDOW|DETACHED_PROCESS|creationflags|STARTUPINFO
+    |CTRL_BREAK_EVENT|WINFUNCTYPE|os\.startfile
+    |\bpowershell\b|\bpwsh\b|\.ps1\b|\bcmd\.exe\b|\bcmd\s+/[a-z?](?!\w)
+    |sys\.platform\s*[!=]=\s*["']win|sys\.platform\.startswith\(\s*["']win
+    |os\.name\s*[!=]=\s*["']nt|platform\.system\(\)\s*[!=]=\s*["']Windows
+    |(?:sys\.platform|os\.name|platform\.system\(\))\s+(?:not\s+)?in\b""",
+    re.I | re.X,
+)
+
+
+def runtime_code(name: str, text: str) -> list[str]:
+    """The lines of a file with comments (and Python docstrings) blanked, numbered as before."""
+    lines = text.splitlines()
+    if not name.endswith(".py"):
+        # Shell, Dockerfile, YAML, nginx: `#` at the start of a line or after a space.
+        return [re.sub(r"(^|\s)#.*", r"\1", line) for line in lines]
+    skip: set[int] = set()
+    for node in ast.walk(ast.parse(text, filename=name)):
+        body = getattr(node, "body", None)
+        if (
+            isinstance(
+                node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+            )
+            and body
+        ):
+            first = body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant):
+                if isinstance(first.value.value, str):
+                    skip.update(range(first.lineno, first.end_lineno + 1))
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            row, col = token.start
+            lines[row - 1] = lines[row - 1][:col]
+    return ["" if number in skip else line for number, line in enumerate(lines, 1)]
+
+
+def windows_runtime_errors(
+    names: list[str] | None = None, root: Path = ROOT
+) -> list[str]:
+    """Windows scripts anywhere and Windows logic in RUNTIME_PATHS.
+
+    Every file of the working tree, not only changed ones, like documentation_errors.
+    """
+    if names is None:
+        listed = git(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root
+        )
+        names = sorted({n.decode("utf-8") for n in listed.split(b"\0") if n})
+    names = [name for name in names if (root / name).is_file()]
+    errors = [
+        f"{name}: a Windows script; the schedule runs in the Linux containers (#331, #341)"
+        for name in names
+        if WINDOWS_SCRIPT.search(name)
+    ]
+    for name in names:
+        if not any(path_matches(name, pattern) for pattern in RUNTIME_PATHS):
+            continue
+        try:
+            code = runtime_code(name, (root / name).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeError, tokenize.TokenError) as exc:
+            errors.append(f"{name}: not read for Windows logic: {exc}")
+            continue
+        for number, line in enumerate(code, 1):
+            match = WINDOWS_RUNTIME.search(line)
+            if match:
+                errors.append(
+                    f"{name}:{number}: Windows execution layer ({match.group(0)}); "
+                    "what runs in the containers is Linux only (#331, #341)"
+                )
+    return errors
+
+
+def repository_errors() -> list[str]:
+    """The repository mode's project checks: no Windows execution layer."""
+    return windows_runtime_errors()
