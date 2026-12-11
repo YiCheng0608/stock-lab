@@ -3483,7 +3483,7 @@ printf 'awk_new\t%s\n' "$new" | paste -sd ' ' -
         assert scope["name"].findall(text) == old.findall(text), text
 
 
-def _settings(h: Harness, change: dict) -> None:
+def _docker_settings(h: Harness, change: dict) -> None:
     """The sandbox copy of workflow.json with CHANGE (None: the key left out)."""
     path = h.ops / "workflow.json"
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -3528,7 +3528,7 @@ def test_close_task_deletes_no_docker_resource_with_bad_docker_settings(
     """AC-3 (#1503): a Docker key of workflow.json missing, empty or bad: close_task.sh
     calls no docker at all and says why in one step; the rest of the close runs as before
     (the --extra-dir goes, the board is set)."""
-    _settings(docker, change)
+    _docker_settings(docker, change)
     result = docker.close_task(docker.extra)
     assert result.returncode == 0, result.stdout + result.stderr
     line = _json_line(result)
@@ -3550,7 +3550,7 @@ def test_sweep_deletes_no_docker_resource_with_bad_docker_settings(
     good prefixes a commitment's t<n> cannot be read, so every task's directory stays
     (fewer deletes, never more)."""
     volumes = _docker_left(swept, "volumes")
-    _settings(swept, change)
+    _docker_settings(swept, change)
     _, line = _sweep(swept)
     steps = line["steps"]
     config = [s for s in steps if s.startswith(("docker_", "sweep_kept:docker"))]
@@ -3595,7 +3595,7 @@ def test_unreadable_settings_stop_before_any_delete(
 
 def test_docker_prune_refuses_bad_docker_settings(h: Harness) -> None:
     """#1503: docker_prune checks the settings itself (sweep.sh calls it at its end)."""
-    _settings(h, {"compose_project": None})
+    _docker_settings(h, {"compose_project": None})
     code = r"""
 script_dir="$1"; . "$script_dir/coordinator_lib.sh" || exit 9
 steps=()
