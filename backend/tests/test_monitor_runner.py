@@ -308,14 +308,23 @@ def _source(h: Harness, name: str, extra: str = "") -> None:
 
 
 def _without(h: Harness, program: str) -> str:
-    """A PATH with the fakes but no PROGRAM: not the fake's, nor a real one."""
+    """A PATH with the fakes but no PROGRAM: not the fake's, nor a real one. A directory
+    that has it (a CI runner's /usr/bin has docker beside bash) is replaced by one of
+    symlinks to everything else in it."""
     (h.bin / program).unlink()
-    rest = os.pathsep.join(
-        d
-        for d in os.environ.get("PATH", "").split(os.pathsep)
-        if d and not (Path(d) / program).exists()
-    )
-    return f"{h.bin}{os.pathsep}{rest}"
+    dirs = [str(h.bin)]
+    for n, d in enumerate(os.environ.get("PATH", "").split(os.pathsep)):
+        if not d or not Path(d).is_dir():
+            continue
+        if (Path(d) / program).exists():
+            copy = h.root / f"path-{n}"
+            copy.mkdir()
+            for entry in Path(d).iterdir():
+                if entry.name != program:
+                    (copy / entry.name).symlink_to(entry)
+            d = str(copy)
+        dirs.append(d)
+    return os.pathsep.join(dirs)
 
 
 @pytest.mark.parametrize("how", ["no-sources", "no-declaration"])
