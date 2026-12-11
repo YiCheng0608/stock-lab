@@ -1266,6 +1266,12 @@ def main() -> None:
         "--fallback-raw-dir",
         help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
     )
+    warrants_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="DB 有舊推法（rule_version 不是目前的）的列時，先刪掉它們、把每天標成重讀，"
+        "再從第一天用目前的推法重跑（0 個請求）；沒有舊列時與不加相同。有舊列卻沒加就拒絕",
+    )
     governance_parser = subparsers.add_parser(
         "governance-evaluations",
         help="研究 DB 的公司治理評鑑結果（#1447）：證交所公司治理中心歷屆結果 PDF",
@@ -2326,7 +2332,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         )
     elif args.command == "warrants" and args.warrants_command == "backfill":
         result = run_warrants_backfill(
-            args.end, fallback_raw_dir=args.fallback_raw_dir, db_path=DB_PATH
+            args.end,
+            fallback_raw_dir=args.fallback_raw_dir,
+            reapply=args.reapply,
+            db_path=DB_PATH,
         )
     elif (
         args.command == "governance-evaluations"
