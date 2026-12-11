@@ -1307,7 +1307,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 6 種格式都照取，不列 `not_applicable`。沒申報存 NULL、不補零；申報 0 存 0。
     - 0074 之前寫入的列，這 2 欄是 NULL，要用 `statements-apply` 重讀整包才有值（[RESEARCH_DB](ops/RESEARCH_DB.md#跑一批)）。重讀時有任一科的列是 `updated`（`elements` 多了新鍵），兩科都沒申報的列 `data_json` 不變，是 `unchanged`。
     - **研究 DB 實測**（和 0073 的 3 欄同一次重讀：run 89493，2026-12-11，2013Q1～2026Q3 的整包，image 從 master `e349ae4c` build；計數、逐列比對 99,325 列 0 異與冪等 run 89494 `changed 0` 見上面 0073 那一點；[#1463 讀回 7613734239](https://github.com/YiCheng0608/stock-lab/issues/1463#issuecomment-7613734239)）：
-      - `ppe` 非空 99,302 列（99.98%，每季 99.9%～100.0%）、`investment_property` 41,594 列（41.9%）。試跑的 4 季（2013Q4、2016Q4、2019Q2、2023Q4）和試跑相同。`ppe` 空的 23 列分屬 10 家，那份成員都沒報 PPE。
+      - `ppe` 非空 99,302 列（99.98%，每季 99.9%～100.0%）、`investment_property` 41,594 列（41.9%）。試跑的 4 季（2013Q4、2016Q4、2019Q2、2023Q4）和試跑相同。`ppe` 空的 23 列分屬 8 家，那份成員都沒報 PPE。逐季列數見[統籌核對 7613812198](https://github.com/YiCheng0608/stock-lab/issues/1463#issuecomment-7613812198)。
       - 下市 4,106 列、轉板 737 列，`ppe` 都 100% 非空。
       - element：證券 2013～2017 是 `PropertyAndEquipment`（241 列），其餘格式與年份都是 `PropertyPlantAndEquipment`。有值沒有 element（或反過來）兩欄都 0。
       - 對頁面（AC-4，3 家 6 格：active 對 MOPS `t164sb03`、下市對財報 PDF，千元、容差 1）：數值不符 0。
