@@ -2294,7 +2294,20 @@ docker run -d --name research-1443-warrants "${R[@]}" -v stock-lab_stock-data:/p
 
 **換規則版本重算**（v1 → v2，#1480）：DB 有別的 `rule_version` 寫的 `warrants`、`warrant_underlying_daily` 列時，不加 `--reapply` 就 `refused`。加了就在一個 commit 裡刪掉那些列、把 `tpex_warrants_day` 的每天標成 `replaced`，再從 2016-07-01 依序重讀（`tpex_warrant_issue` 讀已存的那份，0 個請求）；輸出的 `replaced` 記刪掉的列數（依表與版本）與標成重讀的天數。中途停了就照常重跑（舊列已刪，從沒成功的那天接續）；全部跑完再跑一次 `replaced` 是 null、`inserted` 0。DB 同時有現行版本與別的版本的列（例如 v2 跑到一半，又被沒有版本檢查的舊 image 接續）時不換、`refused`，訊息寫兩版的列數。刪了之後才被拒絕（`tpex_warrant_issue` 讀不到、2016-07-01 前那份 raw 讀不懂）時，`refused` 的輸出也帶 `replaced`。容器名稱與上面相同，命令加 `--reapply`。
 
-**研究 DB 的實跑**：v1（#1443，2026-12-11）寫了 `warrants` 129,553 列、`warrant_underlying_daily` 515,769 列，約 691 檔標的對錯（見上面的沿革）；v2 的 `--reapply` 重算待實跑（由統籌排研究 volume，結果補在這裡）。
+**研究 DB 的實跑**：
+- **v1**（#1443，2026-12-11）：寫了 `warrants` 129,553 列、`warrant_underlying_daily` 515,769 列，約 691 檔標的對錯（見上面的沿革）。
+- **v2 的 `--reapply`**（#1480，2026-12-11，image `d37b87ca`，[回報 7607878626](https://github.com/YiCheng0608/stock-lab/issues/1480#issuecomment-7607878626)）：
+  - **實跑**：21 分 43 秒，0 個請求，2,707 天都成功。刪了 v1 的 `warrants` 129,553 列、`warrant_underlying_daily` 515,769 列，寫回 129,553 列、522,707 列。重跑 17 秒，`replaced` null、`inserted` 0。
+  - **推法與沒對到的原因**：`name_equal` 121,957、`name_prefix` 3,843、`issue_name` 265；`no_name_match` 由 1,374 減為 425，`ambiguous_name` 137（都是同名的上市、上櫃「凱美」，和 v1 同），`unknown_issuers` 空。
+  - **和 v1 比**：
+    - v1 對錯的 7 個簡稱 691 檔全部改對；
+    - v1 空白的 953 檔新對上；
+    - 上市標的由 282 檔降為 8 檔，就是 v1 真的對上的凌陽×5、牧德×3；
+    - v1 的 `大億科`×3、`泰博科`×1（instruments 只有較短的「大億」「泰博」）改成空白。
+  - **還對不到的 425 檔**：多是標的不是個股（`櫃200`、`國債20`、債券與 ESG 指數等）。應有個股而對不到的：
+    - 簡稱帶星號、名稱的星號在後面（`綠界*` 77 檔，對「綠界科技*」）；
+    - 簡稱是名稱中段（`藏壽司` 61 檔，對「亞洲藏壽司」）；
+    - instruments 沒有以它開頭的名稱（`冠科`、`台銘板`、`宏大` 等）。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
