@@ -597,6 +597,32 @@ def test_filing_name_reads_the_auditors_addressee():
     assert pg.filing_name(stuck) == "台中商業銀行股份有限公司"
     heading = "<p>查核意見\n昱台國際股份有限公司 公鑒：</p><p>昱台國際股份有限公司</p>"
     assert pg.filing_name(heading) == "昱台國際股份有限公司"
+    # Parentheses belong to the name; a bare suffix is no name.
+    assert pg.filing_name("<p>富林塑膠工業(開曼)控股股份有限公司 公鑒：</p>") == (
+        "富林塑膠工業(開曼)控股股份有限公司"
+    )
+    assert pg.filing_name("<p>XX事務所 股份有限公司 公鑒：</p>") is None
+    # A rare character written as an entity is that character.
+    assert (
+        pg.filing_name("<p>&#20870;星科技股份有限公司 公鑒：</p>")
+        == "\u5186星科技股份有限公司"
+    )
+    # The addressee wins over the history note; with none, a note's name seen
+    # once (a sentence running into it) is no name.
+    note = "<p>本公司之母公司讚譽國際有限公司(以下簡稱讚譽)</p>"
+    assert pg.filing_name(note) is None
+    assert (
+        pg.filing_name(note + "<p>亞德客股份有限公司 公鑒：</p>")
+        == "亞德客股份有限公司"
+    )
+    twice = "<p>甲乙銀行股份有限公司(以下簡稱本行)</p><p>甲乙銀行股份有限公司</p>"
+    assert pg.filing_name(twice) == "甲乙銀行股份有限公司"
+
+
+def test_normalize_unifies_the_listings_short_forms():
+    assert pg.normalize("中福國際(股)公司") == pg.normalize("中福國際股份有限公司")
+    assert pg.normalize("邁&#33834;科技　股份有限公司") == "邁\u842a科技股份有限公司"
+    assert pg.normalize("臺灣ＡＢＣ") == "台灣ABC"
 
 
 def test_name_runs_date_a_rename():

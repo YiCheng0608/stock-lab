@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import ftplib
 import hashlib
+import html
 import io
 import json
 import os
@@ -899,10 +900,12 @@ def fetch(
 
 def normalize(name: str | None) -> str:
     """A name as the map compares it: NFKC (full-width to half-width), no
-    whitespace, 臺 as 台."""
+    whitespace, 臺 as 台, "(股)公司" as 股份有限公司, "&#20870;" as its character."""
 
-    text = unicodedata.normalize("NFKC", name or "")
-    return re.sub(r"\s+", "", text).replace("臺", "台")
+    text = unicodedata.normalize("NFKC", html.unescape(name or ""))
+    # The listing writes 股份有限公司 short: "(股)公司".
+    text = re.sub(r"\s+", "", text).replace("臺", "台")
+    return text.replace("(股)公司", "股份有限公司")
 
 
 @dataclass(frozen=True)
@@ -1040,64 +1043,94 @@ class Instruments:
 _CDATA = re.compile(r"<!\[CDATA\[|\]\]>")
 # A tag parts two texts: "|" is no name character.
 _TAGS = re.compile(r"<[^>]{0,2000}>")
-_NAME_CHARS = "\u4e00-\u9fffA-Za-z"
+# Han (with the extensions: rare characters of names) and Latin letters; a
+# name may hold parentheses after its first character, "(開曼)".
+_HAN = "\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0003134f"
+_NAME_CHARS = f"{_HAN}A-Za-z"
 _SUFFIX = "(?:股份)?有限公司"
-# A run of name characters ending in 股份有限公司 that starts after a character
-# of no name (":", "&", a digit...): a name with nothing stuck before it.
-_CLEAN = re.compile(rf"(?<![{_NAME_CHARS}])([{_NAME_CHARS}]{{2,40}}?{_SUFFIX})")
-# The report's addressee, or the company named in its history note; with the
-# whitespace gone the auditors' names may be stuck before it.
-_ANCHOR = re.compile(r"(?:董事會)?公鑒|\(以下簡?稱|及其?子公司")
+# A run of name characters ending in 有限公司 that starts after a character of
+# no name (":", "|" of a tag, a digit...): a name with nothing stuck before it.
+_CLEAN = re.compile(
+    rf"(?<![{_NAME_CHARS}])([{_NAME_CHARS}][{_NAME_CHARS}()]{{1,40}}?{_SUFFIX})"
+)
+# The report's addressee; else the company its history note names.
+_ADDRESSED = re.compile(r"(?:董事會)?公鑒")
+_NOTED = re.compile(r"\(以下簡?稱|及其?子公司")
 # The longest run of name characters ending in the suffix right before an
 # anchor (looked for in the few characters before it only: a whole document
 # scanned this way takes seconds).
-_ANCHORED = re.compile(rf"([{_NAME_CHARS}]{{2,80}}?{_SUFFIX})$")
+_ANCHORED = re.compile(rf"([{_NAME_CHARS}()]{{2,80}}?{_SUFFIX})$")
 _MEMBER = re.compile(
     r"tifrs-fr\d-m\d-\w+-(?:cr|ir|er)-([0-9A-Z]{4,6})-(\d{4})Q([1-4])\."
 )
 FILING_READ_LIMIT = 2 * 1024 * 1024
 
 
-def filing_name(text: str) -> str | None:
-    """The company's full name the filing's auditors' report addresses (or its
-    history note names): of each anchored name, the name that ends it seen most
-    often with nothing stuck before it; the most frequent such name."""
+def _named(name: str) -> bool:
+    """A company's name, not a bare suffix ("股份有限公司") nor the auditors'."""
 
-    text = _TAGS.sub("|", _CDATA.sub("", text))
+    stem = re.sub(rf"{_SUFFIX}$", "", name)
+    stem = stem.removesuffix("股份")
+    return len(stem) >= 2 and "會計師" not in name and "事務所" not in name
+
+
+def _filing_names(text: str) -> tuple[str | None, bool]:
+    """(name, addressed): the name the auditors' report addresses, else the one
+    the history note names; of each anchored name, the name that ends it seen
+    most often with nothing stuck before it; the most frequent such name."""
+
+    text = html.unescape(_TAGS.sub("|", _CDATA.sub("", text)))
     flat = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
     clean = Counter(m.group(1) for m in _CLEAN.finditer(flat))
-    names: Counter[str] = Counter()
-    for anchor in _ANCHOR.finditer(flat):
-        match = _ANCHORED.search(flat, max(0, anchor.start() - 100), anchor.start())
-        if not match:
-            continue
-        anchored = match.group(1)
-        ends = [anchored[i:] for i in range(len(anchored)) if anchored[i:] in clean]
-        if not ends:
-            continue
-        # The one seen most often, else the shorter: a heading or the
-        # auditors' names stuck before it make it longer and rarer.
-        name = max(ends, key=lambda c: (clean[c], -len(c)))
-        if "會計師" not in name and "事務所" not in name:
-            names[normalize(name)] += 1
-    return names.most_common(1)[0][0] if names else None
+    for anchors, addressed in ((_ADDRESSED, True), (_NOTED, False)):
+        names: Counter[str] = Counter()
+        for anchor in anchors.finditer(flat):
+            start = anchor.start()
+            match = _ANCHORED.search(flat, max(0, start - 100), start)
+            if not match:
+                continue
+            anchored = match.group(1)
+            ends = [
+                anchored[i:]
+                for i in range(len(anchored))
+                # The history note's sentence may run into the name: there a
+                # name seen once is no name.
+                if clean[anchored[i:]] >= (1 if addressed else 2)
+                and _named(anchored[i:])
+            ]
+            if ends:
+                # The one seen most often, else the shorter: a heading or the
+                # auditors' names stuck before it make it longer and rarer.
+                names[normalize(max(ends, key=lambda c: (clean[c], -len(c))))] += 1
+        if names:
+            return names.most_common(1)[0][0], addressed
+    return None, False
+
+
+def filing_name(text: str) -> str | None:
+    """The company's full name the filing's auditors' report addresses (or,
+    with no addressee, its history note names)."""
+
+    return _filing_names(text)[0]
 
 
 def _read_member(archive: zipfile.ZipFile, name: str) -> str | None:
-    """The member's text up to the first auditors' addressee, at most
-    ``FILING_READ_LIMIT`` bytes; the name found, or None."""
+    """The name the member's auditors' report addresses, read up to it and at
+    most ``FILING_READ_LIMIT`` bytes; else the name its history note gives."""
 
     seen = b""
+    noted = None
     with archive.open(name) as handle:
         while len(seen) < FILING_READ_LIMIT:
             chunk = handle.read(256 * 1024)
             if not chunk:
                 break
             seen += chunk
-            found = filing_name(seen.decode("utf-8", "ignore"))
-            if found:
+            found, addressed = _filing_names(seen.decode("utf-8", "ignore"))
+            if addressed:
                 return found
-    return None
+            noted = found or noted
+    return noted
 
 
 def quarter_bounds(year: int, quarter: int) -> tuple[date, date]:
