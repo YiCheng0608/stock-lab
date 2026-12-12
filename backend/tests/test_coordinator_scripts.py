@@ -4103,6 +4103,9 @@ def test_close_task_skips_the_scratchpads_it_cannot_find(
         del env["CLAUDE_CODE_SESSION_ID"]
     elif case == "unreadable":
         scratch.write("gh_comments.fail", "HTTP 502")
+        # Unreadable comments refuse the evidence check (#1545) unless evidence/<n>/
+        # checks out: with it, the close reaches the scratchpads.
+        _sums(scratch.data / "evidence" / "282")
     elif case == "not_found":
         scratch.answer("gh_comments", [_start(S_MISSING)])
     shutil.rmtree(scratch.old)
@@ -4164,13 +4167,18 @@ def test_close_task_goes_on_when_a_scratchpad_cannot_be_deleted(
 
 def test_close_task_dry_run_leaves_the_scratchpads_alone(scratch: Harness) -> None:
     """#472: a dry run (--no-board) borrows a PR on a throwaway branch, and the Issue's
-    engineer may still be at work: no scratchpad is read or deleted."""
+    engineer may still be at work: no scratchpad is read or deleted. The comments are
+    read only by the evidence check (#1545: a dry run deletes --extra-dir too)."""
     result = scratch.run(
         "close_task.sh", "282", "--no-board", "--extra-dir", scratch.extra.as_posix()
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert _scratch_steps(_json_line(result)) == ["scratchpad_skipped:no_board"]
-    assert not [c for c in scratch.calls("gh") if "/comments" in c]
+    assert "evidence_not_referenced" in _json_line(result)["steps"]
+    assert [c.split("?")[0] for c in scratch.calls("gh") if "/comments" in c] == [
+        "api repos/YiCheng0608/stock-lab/issues/282/comments",
+        "api repos/YiCheng0608/stock-lab/issues/290/comments",
+    ]
     assert (scratch.hashed / S_ENG / "scratchpad" / "note.txt").is_file()
     assert (scratch.old / S_OLD / "scratchpad" / "note.txt").is_file()
 
@@ -4194,6 +4202,7 @@ def test_close_task_removes_the_turn_hook_state_of_its_sessions(
     assert dry.returncode == 0, dry.stdout + dry.stderr
     assert "session_state_skipped:no_board" in _json_line(dry)["steps"]
     assert len(list(sessions.glob("*.json"))) == 4
+    before = len(scratch.calls("gh"))
     result = scratch.close_task(scratch.extra, CLAUDE_CODE_SESSION_ID=S_SELF)
     assert result.returncode == 0, result.stdout + result.stderr
     steps = [s for s in _json_line(result)["steps"] if s.startswith("session_state_")]
@@ -4203,7 +4212,26 @@ def test_close_task_removes_the_turn_hook_state_of_its_sessions(
     assert sorted(p.name for p in sessions.iterdir()) == sorted(
         [f"{S_OTHER}.json", f".{S_OTHER}.json.tmp.4243"]
     )
-    assert len([c for c in scratch.calls("gh") if "/comments" in c]) == 1
+    # One read of the Issue's comments in this run (the dry run, which read them for the
+    # evidence check, #1545, deleted --extra-dir: this run has none to check).
+    assert len([c for c in scratch.calls("gh")[before:] if "/comments" in c]) == 1
+
+
+def test_close_task_reads_the_issue_comments_once_for_evidence_and_scratchpads(
+    scratch: Harness,
+) -> None:
+    """#1545: the evidence check and the scratchpad cleanup share one read of the Issue's
+    comments; the PR's comments are one more call."""
+    result = scratch.close_task(scratch.extra, CLAUDE_CODE_SESSION_ID=S_SELF)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    assert "evidence_not_referenced" in steps
+    assert any(s.startswith("scratchpad_removed:") for s in steps), steps
+    reads = [c.split("?")[0] for c in scratch.calls("gh") if "/comments" in c]
+    assert reads == [
+        "api repos/YiCheng0608/stock-lab/issues/282/comments",
+        "api repos/YiCheng0608/stock-lab/issues/290/comments",
+    ]
 
 
 def test_close_task_refused_leaves_the_scratchpads_alone(scratch: Harness) -> None:
