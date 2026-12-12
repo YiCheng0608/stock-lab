@@ -10884,6 +10884,96 @@ BM1 用[假設登記表](#假設登記表)（買前 N 名、持有 K 天）與[�
 - **重疊比例只列出**：分母是 BM1 當天的名單檔數；BM1 或 AF2 當天沒有名單的日子不計入平均，同第十五～二十三輪。AF2 的名單用 `round23_research` 現行版本的定義在同一個 T 算，不另寫一份。
 - **產業分布的取法**：一檔在成員表同一份快照有幾個產業碼時，每個碼各算一次（產業檔數加總可以大於名單檔數）；成員表沒有這一檔的記「未知」。只影響只列出的那一欄，不影響名單。
 
+### 第五十一輪：沒有登記
+
+**登記**
+- 本輪 0 個，累計仍是 97 個（同[第五十輪](#第五十輪bm1)），驗證段門檻不變：第五十輪 BM1 仍是 3.473，前面各輪照各自登記時的累計數，[多重比較](#多重比較)那一行不加新句子。累計數與門檻沒有變，不重算。下一輪登記時，累計數從 97 往上加。
+- 代號：本輪是 `BN`（[第五十輪](#第五十輪bm1)那一段寫明「下一輪備用是 `BN`」）。提問列了 A～D 四種做法，都不登記；`BN` 算用掉，下一輪用 `BP`。[#1459](https://github.com/YiCheng0608/stock-lab/issues/1459) 評估時的暫稱「RE1」「RE2」不是代號。
+  - 提問時與本段 PR 的 base 都是 `61d9c7ba`，跑兩個核對：
+    - `git grep -n -w -E 'BN[1-8]' -- . | wc -l` 是 0 筆；
+    - `git grep -n -w -E 'BN'` 是 2 筆，都在本檔第五十輪那一段：代號那一點的「下一輪備用是 `BN`」與「選定」那一點的「下一輪備用 `BN`」，不是假設代號、不是變數。
+    - 加上本段之後（本段 PR 的 head）重跑的結果寫在 PR 本文：多出來的都是本段自己寫的行（本輪代號與核對結果），不是假設代號、不是變數。
+  - **下一輪備用是 `BP`**：
+    - `BO` 照[多重比較](#多重比較)「代號的寫法」跳過 `O` 的規則跳過（前例：[第三十輪](#第三十輪an1)「`AO` 照規則跳過 `O`」），代號規則那一行不改。在 base 上 `BO[1-8]` 是 0 筆，`BO` 不帶數字的是 10 筆，都在 `backend/tests/test_short_pool.py`（測試股票名 `BO`、突破訊號的縮寫），第二個核對本來也過不了。
+    - 同一組核對在 base 上 `BP[1-8]` 是 0 筆，`BP` 不帶數字的也是 0 筆。
+  - `-w` 讓 `BN` 和第十六輪的 N1～N3、第九輪的 B1～B3 不互相命中。
+- **文獻**：Tuzel (2010) 讀了全文（作者 USC 個人網站上的期刊出版版 PDF；SSRN 工作論文版擋自動抓取，沒讀），定義、樣本與各分位報酬照全文寫。Ng, Leung & Chen 的 ISER DP1158 讀了全文；McLean & Pontiff (2016) 讀了首頁與摘要；Novy-Marx (2011) 讀了首兩頁。其餘期刊、卷期與頁碼以網路搜尋核對過索引頁（IDEAS、EconPapers），內容只讀摘要；台股兩篇碩士論文只有搜尋結果的轉述，沒核實。
+
+**依據**
+- 研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 68 項（第 48 項回補 #1463 的後續）。
+- #1 決定：
+  - [7451678848](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451678848)：空額沒單可派時照研究候選清單開研究單；回補驗收後用它的假設排進新一輪；
+  - [7232699620](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7232699620)：以資料理由不登記的，資料補了之後可以重提，先回應當時的理由。
+- [#1459](https://github.com/YiCheng0608/stock-lab/issues/1459) [提問 7587002893](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587002893) 的 RE1、RE2 兩列、「反面證據」「代理的限制」與排序建議第 1 項；[決定 7587052223](https://github.com/YiCheng0608/stock-lab/issues/1459#issuecomment-7587052223)（只收 `ppe`、`investment_property` 兩欄；附註的土地、房屋分類與公允價值不收）。
+- 資料單：[#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)（`quarterly_statements` 的 `ppe`、`investment_property`，0074；PR #1467；研究 DB 2026-12-11 和 #1456 同一次重讀 run 89493，`ppe` 非空 99,302 列、`investment_property` 41,594 列，[核對 7613812198](https://github.com/YiCheng0608/stock-lab/issues/1463#issuecomment-7613812198)）。欄位與取法見 [DATA_SOURCES「整包的資產負債表與現金流量表」](../DATA_SOURCES.md#整包的資產負債表與現金流量表)的「不動產持有」。
+- 候選清單：[#1537](https://github.com/YiCheng0608/stock-lab/issues/1537) AC-1 提問 [7641434341](https://github.com/YiCheng0608/stock-lab/issues/1537#issuecomment-7641434341)。
+  - 4 種做法（A～D），只依公開研究、repo 的文件，與研究 DB 的唯讀查詢。
+  - **研究 DB**（提問時 `alembic_version` 是 `0077`）：
+    - 只讀：`quarterly_statements` 的 `period_end`、`announcement_date`、`ppe`、`investment_property`、`total_assets`、`data_json` 的 `industry_code`／`statutory_deadline`／`deadline_rule`／`elements.ppe`；`instruments` 的 `id`、`instrument_type`；`market_bars`：TAIEX 的 `trading_date`，以及每個事件日往前 20 根的 `volume`、`is_suspended`（近似共同口徑母體，只為檔數）。
+    - 命令是 `docker run --rm --network none --memory 1g --memory-swap 1g -v stock-lab-research:/data:ro … stock-lab-backend:v1.2.117`，`mode=ro`＋`query_only`；當時沒有 `research-*` 容器，也沒有 #1522 的寫入容器。
+    - **沒有讀價格、沒有算報酬，沒有跑研究工具。** 三欄在 Q1～Q3 只比過 NULL、`= 0`、`≤ 0`；Q4 為了核對 IFRS 16 讀了 `ppe`、`total_assets` 的值，只算同一家相鄰兩季的比值、分 5 組計數，沒有算比例的分布或排名。查詢與輸出在提問裡。
+  - 讀過的文件：
+    - 本檔：研究規則；新策略探索（分段、判定、多重比較含代號的寫法、流程第 1 步）；假設登記表與狀態紀錄的表頭；第五十輪全段與實作釋義；第二十三輪全段與實作釋義（AF1、AF2、AF3 不登記）；第二十四輪 AG2 全段與 AG3 不登記的理由；第二十五輪 AH1 的定義與起日；第三十五輪 AV1、AV2 的特徵表；第三十七輪 AX3；第三十八輪的登記與依據；各輪登記表的定義列（X4、X7、K2、P1、P2、N2、A1、G1、D2、AB1、AD1、AG2、AH1、AQ2、BM1）。
+    - [DATA_SOURCES](../DATA_SOURCES.md#整包的資產負債表與現金流量表)「整包的資產負債表與現金流量表」（含「不動產持有」、0074 實測與 IFRS 16 兩點）、「季報的實際上傳時間」；[RESEARCH_DB](../ops/RESEARCH_DB.md#跑一批)季度資產負債表那一列；`backend/app/models.py` 的 `QuarterlyStatement`；`round24_research` 的常數區。
+  - **狀態紀錄**：用 `awk -F'|'` 只印相關代號（X4、X7、K2、P1、P2、N2、G1、A1、D2、AB1、AF1、AF2、AG2、AH1、AQ2、AV1、AV2、BM1）的代號、輪次、狀態三欄。各輪報告的內文都沒開。
+  - **揭露**：那次 `awk` 的行範圍也印到 #1340 限制表 X4、P2、A1 列的前兩個數字欄（同第五十輪的揭露）。那些數字沒有用在任何判斷上；不登記的理由只依定義、文獻與資料結構。
+- 選定：#1537 統籌決定 [7641465595](https://github.com/YiCheng0608/stock-lab/issues/1537#issuecomment-7641465595)：A～D 都不登記，本段取代登記段；`BN` 用掉、累計仍是 97、門檻不變，下一輪備用 `BP`。
+  - **量不到 Tuzel 的比**：Tuzel 的分子是建物加資本化租賃、分母是 PPE，再減產業平均（見下面「文獻」）。台股 XBRL 只有 PPE 合計，土地、房屋的分類只在附註的 HTML 表格裡（#1459 決定不收）。能做的 A 量到的是資本密集度（PPE 占總資產），Novy-Marx (2011) 說產業間的資本密集度和報酬無關。
+  - **等權不顯著**：Tuzel 自己的等權 5−1 alpha 是 0.54%／年（t 0.48），作者寫「not statistically significant」；本檔的引擎每檔等額。
+  - **反面證據**：美國的 Du 等、日本、中國的研究是負的或不顯著；Ng 等發現美、英的關係在金融海嘯前後換號；台股只在會計績效看到負的關係。
+  - **IFRS 16**：2019Q1 起使用權資產進了總資產、沒進 `ppe`，`quarterly_statements` 也沒有這一欄（見下面「資料上的發現」）。
+  - 這些理由都只依文獻與資料結構，不看任何一輪的結果。AF1、AG2、AH1 或任何一輪通過或沒通過，每一句都一樣成立。
+- **A 不登記**（不動產占總資產比例，大者先；Tuzel 2010 的代理）：`re_at`＝（`ppe`(q) ＋ `investment_property`(q)，NULL 當 0）÷ `total_assets`(q)（季底），每季法定期限的事件日（同 AF2、AG2）**大者先**取 20 檔、持有到下一個事件日，金融格式（`basi`、`fh`、`ins`、`bd`）缺值，起日 2013-05-15。理由見上面四點。提問 1.1 的定義**沒有登記、不凍結**。
+- **B 不登記**（只用 `ppe`：`ppe`(q) ÷ `total_assets`(q)）：這就是有形資產比、資本密集度，離 Tuzel 的「不動產」更遠；機制要換成資本密集度或營運槓桿的文獻（Novy-Marx 2011；Gu, Hackbarth & Johnson 2018），而 Novy-Marx 說產業間的資本密集度和報酬無關。前五十輪沒有一個假設用過 PPE 或有形資產比（提問第 3 節的 `git grep`）。
+- **C 不登記**（只用 `investment_property`，#1459 的 RE2「隱藏價值」）：照 #1459 的理由：做多那一邊沒有自己的文獻（Tuzel 講的是自用不動產的調整成本，不是出租或增值的投資性不動產）；機制就是帳面低估，和 [AF1](#第二十三輪af1af2)（淨值比小者先）同一族；一般格式只有每季 37%～44% 的列有值。
+- **D 不登記**（A 的分母改用本季與去年同季的平均總資產）：分子是季底存量，分母用平均沒有理由；要 q−4，起日延到 2014-05-15。
+- A～D 都讀 `quarterly_statements`，同一張表一輪最多一個（[#1053](https://github.com/YiCheng0608/stock-lab/issues/1053) 決定 [7196822123](https://github.com/YiCheng0608/stock-lab/issues/1053#issuecomment-7196822123) 第 5 點、#1157 決定 [7244276149](https://github.com/YiCheng0608/stock-lab/issues/1157#issuecomment-7244276149) 第 5 點、[第二十三輪](#第二十三輪af1af2) AF3）。不計入累計。
+- **文獻**：
+  - **Tuzel (2010)**, "Corporate Real Estate Holdings and the Cross-Section of Stock Returns", *Review of Financial Studies* 23(6), 2268–2302（doi:10.1093/rfs/hhq006，[EconPapers](https://econpapers.repec.org/RePEc:oup:rfinst:v:23:y:2010:i:6:p:2268-2302)），讀了全文：
+    - **定義**：分子是 buildings＋capitalized leases（土地與未完工程不在基本版，合計約占 PPE 5%，作者說加進去結果不變）；**分母是 PPE**（淨額配淨額、成本配成本，1984 年起用成本），再減同一年二位數 SIC 產業的平均（每個產業至少 5 家）。不是總資產、總資本或市值。
+    - **樣本與排序**：Compustat 1969～2003 的會計資料、CRSP 1971-07～2005-06 的報酬；只排除不動產業（SIC 65，作者說放回去結果不變），沒有排除金融業；每年依前一會計年度分 5 組，持有 7 月到隔年 6 月。
+    - **兩端**（Table 5、6，年化）：市值加權 FF3＋MOM alpha 高 +2.94%（t 2.40）、低 −0.64%（t −0.47）、5−1 +3.58%（t 2.24），價差主要在占比高那一端；產業調整報酬高 +2.15%（t 2.76）、低 −1.15%（t −0.95）。**等權 5−1 alpha 0.54%（t 0.48），不顯著**。剔除營業租賃多的公司後價差變大，作者說主要是低的那一端變差。
+    - **機制**（結論）：不動產折舊慢、縮減成本高（不可逆），景氣差時不動產多的公司受創特別重，投資人要求溢酬。
+    - 二手文獻（DP1158 附錄）把分母寫成總資產、樣本寫成 1963～2003，和原文不符，以原文為準。
+  - **反面或衰退**：
+    - Du, Leung & Chu (2014), "Return enhancing, cash-rich or simply empire-building? An empirical investigation of corporate real estate holdings", *International Real Estate Review* 17(3), 301–357（MPRA 44253，[IDEAS](https://ideas.repec.org/p/pra/mprapa/44253.html)），只讀摘要：美國公司不動產持有多「associated with lower returns to shareholders」，解讀為經理人的帝國建造；樣本期與報酬定義沒核實。
+    - Ng, Leung & Chen (2022), "Corporate Real Estate Holding and Stock Returns: International Evidence from Listed Companies", Osaka University ISER Discussion Paper No. 1158（期刊版 *Journal of Real Estate Finance and Economics* 68(1), 74–102, 2024，[IDEAS](https://ideas.repec.org/a/kap/jrefec/v68y2024i1d10.1007_s11146-022-09931-y.html)），讀了全文：2001～2015、面板迴歸（不是組合排序）、排除金融與不動產業；**美、英危機前負、危機後正；日本危機前負、危機後不顯著**。#1459 轉述的「金融海嘯後正向關係在美國等市場變弱」照全文更正：美、英是由負翻正，只有日本是變弱。
+    - McLean & Pontiff (2016), "Does Academic Research Destroy Stock Return Predictability?", *Journal of Finance* 71(1), 5–32（[IDEAS](https://ideas.repec.org/a/bla/jfinan/v71y2016i1p5-32.html)）：樣本外低 26%、發表後低 58%。
+    - 日本：Fukushima, Isagawa, Mae, Yamaguchi & Yamasaki (2013), "Corporate Real Estate Holdings: Fool's Gold or Crown Jewel?", Kobe University GSBA Discussion Paper 2013-03（[IDEAS](https://ideas.repec.org/p/kbb/dpaper/2013-03.html)，只讀摘要）：不動產持有越多，企業價值越低。中國：Du & Ma (2012), "Corporate Real Estate, Capital Structure and Stock Performance: Evidence from China", *International Real Estate Review* 15(1), 107–126（[EconPapers](https://econpapers.repec.org/RePEc:ire:issued:v:15:n:01:2012:p:107-126)，只讀摘要）：對異常報酬不顯著，資訊業甚至是負的。
+  - **資本密集度與營運槓桿**（B 那一族）：Novy-Marx (2011), "Operating Leverage", *Review of Finance* 15(1), 103–134（[EconPapers](https://econpapers.repec.org/RePEc:oup:revfin:v:15:y:2011:i:1:p:103-134)，讀了首兩頁）：營運槓桿高的報酬較高，但產業間淨值比的差異來自資本密集度，而資本密集度「unrelated to returns」。Gu, Hackbarth & Johnson (2018), "Inflexibility and Stock Returns", *Review of Financial Studies* 31(1), 278–321（[IDEAS](https://ideas.repec.org/a/oup/rfinst/v31y2018i1p278-321..html)，只讀摘要）：沒有彈性的公司，報酬隨營運槓桿上升。Hahn & Lee (2009, *Journal of Finance* 64(2), 891–921) 與 Docherty, Chan & Easton (2011, *Australian Journal of Management* 36(1), 75–87) 用有形性，正負號沒核實。
+  - **台股**：沒找到以不動產或有形資產占比預測之後股票報酬的期刊研究。最接近的是鐘柏翔、王錦玉、陳明吉、張金鶚（2015），〈台灣上市(櫃)公司不動產持有程度與財務績效關聯性之研究〉，《不動產研究》2(1), 54–72（[政大典藏](https://ah.lib.nccu.edu.tw/item?item_id=92092)，只讀摘要）：1992～2011 年，持有營業用不動產多的公司，風險調整後的總資產報酬率較低（航運業例外），是會計績效、不是股票報酬。清大簡秀珊（2020）、東華葉展榕兩篇碩士論文只有搜尋結果的轉述（不顯著、負），沒核實。
+- **資料上的發現**（只是提問時的唯讀查詢，給之後重提的人用；不當成定義）：
+  - **`investment_property` 的 NULL 與 0**（一般與其他格式，同一家相鄰兩季；N＝NULL、0＝申報 0、+＝正值）：+→+ 36,757 列、N→N 55,064、0→0 1,354、0→N 520、N→0 247、N→+ 540、+→0 287、0→+ 42、+→N 22。同一家「申報 0」和「沒有那一行」常互換，「正值 → 沒有那一行」只有 22 列，和「沒有那一行＝沒有投資性不動產」一致，但不能證明（DATA_SOURCES 只寫 XBRL 分不出 0 和沒報）。一般格式每季 37%～44% 的列有值，其中申報 0 的 15～50 列。提問列了三種處理：(a) 只在相加項當 0、(b) 排除（子母體少一半，偏向有投資性不動產的產業）、(c) 不加（就是 B）。
+  - **IFRS 16**（同一家相鄰兩季、兩季都是一般或其他格式、`ppe` 與總資產都 > 0，比值分組的家數）：2018Q4→2019Q1 的 1,691 家，總資產增加 ≥ 10% 的 213 家（對照 2017Q4→2018Q1 121 家、2019Q4→2020Q1 73 家），`ppe`／總資產下降超過 10% 的 251 家（對照 139、105），`ppe` 本身下降超過 10% 的 89 家（對照 64、74）。結論：使用權資產（資產負債表另列的 1755，和 PPE 1600 分開，例如台積電 2019Q4）進了總資產，分子沒有對應的項；`ppe` 多下降的約 15～25 家，可能是 IAS 17 時期列在 PPE 裡的融資租賃資產改列使用權資產（例如漢科 3402 的 108Q1 財報；中國土地使用權原本在長期預付租金，本來就不在 PPE，例如長華 6548）。`ppe` 的 element 名稱前後相同。探索段 27 個事件日裡 3 個（2019-05-15～2019-11-14）、驗證段 19 個、已用段 8 個在 2019Q1 之後。
+  - **A 的子母體**（母體是近似：T 日沒停牌、往前 20 根均量 ≥ 1,000 張、`stock`／`ipo`）：探索段每個事件日 313～620 檔、驗證段 419～803 檔、已用段 487～717 檔；其中 `investment_property` 是 NULL 的 163～399 檔。`ppe` 是 NULL 的 23 列分屬 8 家（一般 7 家、證券 1 家）。
+  - **段**：起日 2013-05-15 時探索段 1,632 個交易日、27 個事件日；驗證段 1,153 日、19 個；已用段 514 日、8 個。
+- **之後重提**要先回應上面的理由：
+  - 資料：附註的土地、房屋分類（#1459 決定不收，要解析各家版面不同的 HTML 表格）與使用權資產欄（`quarterly_statements` 沒有）。本輪不開資料單。
+  - 文獻：Tuzel 的等權不顯著；反面證據。
+- **和已登記、已不登記假設的關係**（提問第 3 節；只依定義，不引用結果）：
+  - **AF1**（淨值比小者先）：資產重的公司常是低淨值比的「資產股」，兩者會重疊；機制不同（AF1 是價值，Tuzel 是投資的不可逆性）。若重提，要另列名單和 AF1 名單的重疊比例，以及名單裡淨值比落在母體前 20% 的檔數（要用 `pb`，提問時沒讀）。
+  - **AF3、AG3**（資產成長、資本支出，都沒登記）：A 是存量占比，不是成長或流量；PPE 占比高的公司資本支出也大。
+  - **AG2、AH1**（季底一科 ÷ 季底總資產）：同一種結構、分子不同；現金多的公司不動產占比自然低。**AQ2**（研發 ÷ 平均總資產）、**BM1**、AF2、N2、G1、A1：別的科目或變化量。
+  - **方向**：引擎只做多。Tuzel 市值加權下價差在占比高那一端，不是 AX3、[第三十八輪](#第三十八輪沒有登記)的「只有做空吃得到」；擋住的是上面的代理與等權。
+- 前幾輪列過、沒排的：
+  - **以「同機制的還沒跑」不登記、同機制的報告現在已公開的**：第五十輪之後沒有新的。
+  - BM1 的 B～D、BL1 的 B～D 與更早各輪列過的：理由都是同機制、結構、文獻或可得時點，沒變。
+
+**前五十輪沒用到的資料或結構**（提問 7641434341，接著[第五十輪](#第五十輪bm1)那一段寫；只看文件與唯讀查詢的筆數、日期與檔數，不看報酬）
+- **前五十輪用過的結構**：同第五十輪那一段，加上 BM1（資產負債表上一個負債科目的年增當未來營收的領先指標；跨會計準則的斷層）。
+- **這幾天補進的資料**（狀態是 2026-12-12 09:40）：
+
+  | 資料單 | 資料 | 涵蓋 | 存活者偏差 | 可用 | 本輪 |
+  | --- | --- | --- | --- | --- | --- |
+  | [#1463](https://github.com/YiCheng0608/stock-lab/issues/1463)（評估 [#1459](https://github.com/YiCheng0608/stock-lab/issues/1459)） | `quarterly_statements` 加 `ppe`、`investment_property`（0074） | 2013Q1～2026Q3，99,325 列；`ppe` 非空 99.98%、`investment_property` 41.9% | **小**：同 AF2 第 8 點（整包是當季全部申報公司，含之後下市、轉板的；下市 4,106 列、轉板 737 列） | 已可用（2026-12-11 實跑，[核對 7613812198](https://github.com/YiCheng0608/stock-lab/issues/1463#issuecomment-7613812198)） | 第五十一輪評估，A～D 都不登記 |
+  | [#1466](https://github.com/YiCheng0608/stock-lab/issues/1466) | `xbrl_investees`、`xbrl_mainland_investees` 與季報文字段（0075） | 本輪沒評估 | — | — | 本輪不用 |
+  | [#1487](https://github.com/YiCheng0608/stock-lab/issues/1487) | `occupation_employment`（勞動部職類別薪資調查，0076） | 本輪沒評估 | — | — | 本輪不用 |
+  | [#1522](https://github.com/YiCheng0608/stock-lab/issues/1522) | `patent_grants`（智慧局專利公報的台灣申請人核准案） | 本輪沒評估 | — | 研究 DB 還沒寫入（全量抓取的修正 PR #1534 還沒合併，抓取要重跑） | 本輪不用 |
+
+- **仍沒用的**：同第五十輪那一段，另加：PPE 與投資性不動產占總資產（A、D 沒登記）、PPE 占總資產（有形資產比、資本密集度，B 沒登記）、投資性不動產占總資產（C 沒登記）。
+- **研究 DB 沒有的**：同第五十輪那一段。另記：PPE 裡的土地、房屋與機器設備分類（只在附註的 HTML 表格）、投資性不動產的公允價值（成本模式的公司只在附註文字）、使用權資產。
+- **本輪新用的結構**：無。
+
 ## 隔夜美股條件研究
 
 這一段回答：T+1 開盤前才知道的隔夜美股漲跌，能不能分辨今日名單之後的結果（[#855](https://github.com/YiCheng0608/stock-lab/issues/855)，#567 的隔夜版）。設計在看任何結果前以提問 [7018248685](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018248685) 貼出，統籌決定 [7018301183](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018301183) 核准並加了一層「有優勢」。研究只產報告，不改評分、排序、08:45 通知或 `candidate_score`；美股依 #547 仍只顯示。
