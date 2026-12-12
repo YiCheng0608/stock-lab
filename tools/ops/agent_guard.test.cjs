@@ -1470,6 +1470,8 @@ describe('Fugle quotes', () => {
   // The fixture's 2618 (backend/tests/fixtures/fugle_intraday/20261116.json), as printed and masked.
   const RAW = '回報：dry-run\n\n2618 長榮航 觸及規則進場價 47.75（10:03 前後；10:02:41 成交 47.80）\n';
   const MASKED = '回報：dry-run\n\n2618 長榮航 觸及規則進場價 47.75（10:03 前後；<時間> 成交 <價>）\n';
+  // MASKED as a new body: no trailing newline, which gh issue|pr edit may not send (#1552).
+  const CLEAN = MASKED.trimEnd();
   const QUOTE = /本文有沒遮的富果報價/;
   const UNREADABLE = /hook 讀不到/;
   let tmp;
@@ -1487,7 +1489,7 @@ describe('Fugle quotes', () => {
     raw = path.join(tmp, 'raw.md').replace(/\\/g, '/');
     masked = path.join(tmp, 'masked.md').replace(/\\/g, '/');
     fs.writeFileSync(raw, RAW);
-    fs.writeFileSync(masked, MASKED);
+    fs.writeFileSync(masked, CLEAN);
   });
 
   after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -1506,8 +1508,8 @@ describe('Fugle quotes', () => {
       for (const [flag, bad, good] of [
         ['--body-file', raw, masked],
         ['-F', raw, masked],
-        ['--body', JSON.stringify(RAW), JSON.stringify(MASKED)],
-        ['-b', JSON.stringify(RAW), JSON.stringify(MASKED)],
+        ['--body', JSON.stringify(RAW), JSON.stringify(CLEAN)],
+        ['-b', JSON.stringify(RAW), JSON.stringify(CLEAN)],
       ]) {
         const reason = deny(`gh ${sub} ${flag} ${bad}`);
         assert.match(reason || '', QUOTE, `${sub} ${flag}`);
@@ -1617,12 +1619,12 @@ describe('Fugle quotes', () => {
     ];
     for (const endpoint of endpoints) {
       for (const [bad, good] of [
-        [`-f body=${JSON.stringify(RAW)}`, `-f body=${JSON.stringify(MASKED)}`],
-        [`--raw-field body=${JSON.stringify(RAW)}`, `--raw-field body=${JSON.stringify(MASKED)}`],
+        [`-f body=${JSON.stringify(RAW)}`, `-f body=${JSON.stringify(CLEAN)}`],
+        [`--raw-field body=${JSON.stringify(RAW)}`, `--raw-field body=${JSON.stringify(CLEAN)}`],
         [`-F body=@${raw}`, `-F body=@${masked}`],
         [`--field=body=@${raw}`, `--field=body=@${masked}`],
-        [`--input ${json(RAW)}`, `--input ${json(MASKED)}`],
-        [`--input=${json(RAW)}`, `--input=${json(MASKED)}`],
+        [`--input ${json(RAW)}`, `--input ${json(CLEAN)}`],
+        [`--input=${json(RAW)}`, `--input=${json(CLEAN)}`],
       ]) {
         assert.match(deny(`gh api ${endpoint} --method POST ${bad}`) || '', QUOTE, `${endpoint} ${bad}`);
         assert.equal(deny(`gh api ${endpoint} -X PATCH ${good}`), null, `${endpoint} ${good}`);
@@ -1748,6 +1750,160 @@ describe('Fugle quotes', () => {
     assert.match(broken.stderr, /hook error, call blocked/);
     assert.match(broken.stderr, /quote_patterns\.json/);
     assert.equal(run(path.join(alone, 'agent_guard.cjs'), 'git status').status, 0, 'other commands never read the patterns');
+  });
+});
+
+// --- Body with trailing newlines (#1552): a new Issue/PR body may not end in a newline ----------
+describe('body with trailing newlines', () => {
+  const BODY = '## 目標\n\n| 項 | 狀態 |\n| --- | --- |\n| a | 做完 |';
+  const TRAILING = /改 Issue／PR 本文時尾端不能有換行/;
+  // `text` in single quotes: the shell passes its newlines as they are (BODY has no quote).
+  const sq = (text) => `'${text}'`;
+  let tmp;
+  let n = 0;
+  const deny = (command, shell = 'bash') => commandDenial(command, shell, [], tmp);
+  // A file in the temporary directory holding `text`; its path with forward slashes.
+  const file = (text, ext = 'md') => {
+    n += 1;
+    const name = path.join(tmp, `body-${n}.${ext}`);
+    fs.writeFileSync(name, text);
+    return name.replace(/\\/g, '/');
+  };
+  // `gh issue view --json body --jq .body > f`: the body, and the newline jq prints after it.
+  const readBack = (stored) => file(`${stored}\n`);
+  // perl -0777 -pi -e 's/\s+\z//' <file>
+  const strip = (name) => fs.writeFileSync(name, fs.readFileSync(name, 'utf8').replace(/\s+$/, ''));
+
+  before(() => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-trailing-')));
+  });
+  after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  test('gh issue edit and gh pr edit: a body file or value ending in a newline blocks; the message names it and how to strip', () => {
+    for (const sub of ['issue edit 5', 'pr edit 5']) {
+      for (const tail of ['\n', '\n\n\n', '\r\n', '\n \n\t']) {
+        const bad = file(`${BODY}${tail}`);
+        for (const command of [
+          `gh ${sub} --body-file ${bad}`,
+          `gh ${sub} -F ${bad}`,
+          `gh ${sub} --body-file=${bad}`,
+          `gh ${sub} -F${bad}`,
+          `gh ${sub} --title x --body-file '${bad}'`,
+        ]) {
+          const reason = deny(command);
+          assert.match(reason || '', TRAILING, `${command} ${JSON.stringify(tail)}`);
+          assert.ok(reason.includes(`檔案 ${bad}`), reason);
+          assert.ok(reason.includes("perl -0777 -pi -e 's/\\s+\\z//' <檔>"), reason);
+          assert.ok(reason.includes('#1552'), reason);
+        }
+        assert.match(deny(`gh ${sub} --body-file '${bad}'`, 'powershell') || '', TRAILING);
+        strip(bad);
+        assert.equal(deny(`gh ${sub} --body-file ${bad}`), null, `${sub} stripped`);
+      }
+      for (const flag of ['--body ', '-b ', '--body=']) {
+        const reason = deny(`gh ${sub} ${flag}${sq(`${BODY}\n\n`)}`);
+        assert.match(reason || '', TRAILING, `${sub} ${flag}`);
+        assert.match(reason, /--body 的值，尾端有 2 個換行/);
+        assert.equal(deny(`gh ${sub} ${flag}${sq(BODY)}`), null, `${sub} ${flag}`);
+      }
+      // Trailing spaces on the last line do not grow when read back; only newlines count.
+      assert.equal(deny(`gh ${sub} --body-file ${file(`${BODY}  `)}`), null);
+      // A title is not read back as the body.
+      assert.equal(deny(`gh ${sub} --title ${sq('x\n')} --body-file ${file(BODY)}`), null);
+    }
+  });
+
+  test('gh api to an Issue or PR: the body field and the body of --input block; other fields pass', () => {
+    const endpoints = [
+      'repos/o/r/issues/5',
+      'repos/o/r/pulls/5',
+      'repos/{owner}/{repo}/issues/1314',
+      '"repos/$GH_REPO/issues/$n"',
+      'repos/o/r/issues/${N}/',
+    ];
+    for (const endpoint of endpoints) {
+      const bad = file(`${BODY}\n`);
+      const good = file(BODY);
+      const input = (body) => file(JSON.stringify({ body, title: 'x' }), 'json');
+      for (const [badArgs, goodArgs, where] of [
+        [`-F body=@${bad}`, `-F body=@${good}`, `檔案 ${bad}`],
+        [`--field=body=@${bad}`, `--field=body=@${good}`, `檔案 ${bad}`],
+        [`-f body=${sq(`${BODY}\n`)}`, `-f body=${sq(BODY)}`, 'body 欄位'],
+        [`--raw-field body=${sq(`${BODY}\n`)}`, `--raw-field body=${sq(BODY)}`, 'body 欄位'],
+        [`--input ${input(`${BODY}\n`)}`, `--input ${input(BODY)}`, '的 body 欄位'],
+      ]) {
+        const reason = deny(`gh api -X PATCH ${endpoint} ${badArgs}`);
+        assert.match(reason || '', TRAILING, `${endpoint} ${badArgs}`);
+        assert.ok(reason.includes(where), reason);
+        assert.equal(deny(`gh api -X PATCH ${endpoint} ${goodArgs}`), null, `${endpoint} ${goodArgs}`);
+      }
+      assert.equal(deny(`gh api -X PATCH ${endpoint} -f title=${sq('x\n')} -F body=@${good}`), null);
+      assert.equal(deny(`gh api -X PATCH ${endpoint} --input ${file(JSON.stringify({ title: 'x\n' }), 'json')}`), null);
+    }
+  });
+
+  test('comments, reviews and create are not read back and uploaded again: they pass', () => {
+    const body = file(`${BODY}\n\n`);
+    for (const command of [
+      `gh issue comment 5 --body-file ${body}`,
+      `gh pr comment 5 -F ${body}`,
+      `gh pr review 5 --comment --body-file ${body}`,
+      `gh issue create --title x --body-file ${body}`,
+      `gh pr create --title x --body-file ${body}`,
+      `gh api repos/o/r/issues/5/comments -F body=@${body}`,
+      `gh api -X PATCH repos/o/r/issues/comments/77 -F body=@${body}`,
+      `gh api repos/o/r/pulls/5/reviews -f body=${sq(`${BODY}\n`)}`,
+      `gh api repos/o/r/issues -f title=x -F body=@${body}`,
+      "gh issue comment 5 -F - <<'EOF'\n回報：x\nEOF",
+      `cat > ${tmp}/c.md <<'EOF'\n回報：x\nEOF\ngh issue comment 5 --body-file ${tmp}/c.md`,
+    ]) {
+      assert.equal(deny(command), null, command);
+    }
+  });
+
+  test('a heredoc always ends in a newline: as the edit body it blocks; $(cat <<EOF) strips it and passes', () => {
+    const quoted = "<<'EOF'";
+    const later = `${tmp}/later.md`;
+    for (const command of [
+      `gh issue edit 5 --body-file - ${quoted}\n${BODY}\nEOF`,
+      `cat > ${later} ${quoted}\n${BODY}\nEOF\ngh issue edit 5 --body-file ${later}`,
+      `cat ${quoted} > "${later}"\n${BODY}\nEOF\ngh pr edit 5 --body-file ${later}`,
+    ]) {
+      const reason = deny(command);
+      assert.match(reason || '', TRAILING, command);
+      assert.match(reason, /heredoc 寫的本文一定以換行結尾/);
+    }
+    assert.match(deny(`@'\n${BODY}\n'@ | gh issue edit 5 -F -`, 'powershell') || '', TRAILING);
+    assert.equal(deny(`gh issue edit 5 --body "$(cat ${quoted}\n${BODY}\nEOF\n)"`), null);
+  });
+
+  test('read back and uploaded unchanged, twice: the body never grows (AC-3)', () => {
+    // GitHub keeps a body as sent; gh issue view --json body --jq .body adds a newline.
+    for (const start of [BODY, `${BODY}\n`, `${BODY}\n\n\n`]) {
+      let stored = start;
+      const lengths = [stored.length];
+      for (let round = 0; round < 2; round += 1) {
+        const f = readBack(stored);
+        const command = `gh issue edit 1314 --body-file ${f}`;
+        assert.match(deny(command) || '', TRAILING, `round ${round}: uploaded unchanged`);
+        strip(f);
+        assert.equal(deny(command), null, `round ${round}: stripped`);
+        stored = fs.readFileSync(f, 'utf8');
+        lengths.push(stored.length);
+      }
+      assert.equal(stored, BODY, JSON.stringify(start));
+      assert.ok(lengths[2] === lengths[1] && lengths[1] <= lengths[0], `lengths ${lengths}`);
+    }
+  });
+
+  test('the hook process: exit 2 with the reason on a trailing newline, exit 0 once stripped', () => {
+    const f = readBack(BODY);
+    const blocked = hook({ ...bash(`gh issue edit 5 --body-file ${f}`), cwd: tmp });
+    assert.equal(blocked.code, 2);
+    assert.match(blocked.stderr, TRAILING);
+    strip(f);
+    const passed = hook({ ...bash(`gh issue edit 5 --body-file ${f}`), cwd: tmp });
+    assert.equal(passed.code, 0, passed.stderr);
   });
 });
 
