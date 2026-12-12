@@ -10999,7 +10999,7 @@ BM1 用[假設登記表](#假設登記表)（買前 N 名、持有 K 天）與[�
   - 4 種做法（A～D），只依公開研究、repo 的文件，與研究 DB 的唯讀查詢。
   - **研究 DB**（提問時 `alembic_version` 是 `0077_user_settings`）：
     - 只讀：`xbrl_text_blocks` 的 `instrument_id`、`period_end`、`element`、`present`、`sha256`（只比相同與否）、`chars`（只算相對變化的分組）、`pieces`、`industry_code`、`report_kind`、`announcement_date`、`announcement_basis`；`instruments` 的 `id`、`instrument_type`、`status`；`market_bars`：TAIEX 的 `trading_date`，以及每個事件日往前 20 根的 `volume`、`is_suspended`（近似共同口徑母體，只為檔數）；全部表的表名與部分表的欄名（區域曝險要的資料在不在，沒讀列）。
-    - 命令是 `docker run --rm --network none --memory 1g --memory-swap 1g -v stock-lab-research:/data:ro … stock-lab-backend:v1.2.117`，`mode=ro`＋`query_only`，容器名 `q1541-*`；當時有 #1522 的 `research-1522-fetch`（只抓專利公報、不寫 DB），只做小查詢。腳本與輸出在 `/Users/yichengchen/t1541/q/`、`/Users/yichengchen/t1541/out/`。
+    - 命令是 `docker run --rm --network none --memory 1g --memory-swap 1g -v stock-lab-research:/data:ro … stock-lab-backend:v1.2.117`，`mode=ro`＋`query_only`，容器名 `q1541-*`；當時有 #1522 的 `research-1522-fetch`（只抓專利公報、不寫 DB），只做小查詢。腳本與輸出在 `stock-lab-data/evidence/1541/`。
     - **沒有讀價格、沒有算報酬，沒有跑研究工具，沒有讀整包的原文。** 查詢與輸出在提問裡。
   - 讀過的文件：
     - 本檔：研究規則；新策略探索（分段、判定、多重比較含代號的寫法、流程第 1 步）；假設登記表與狀態紀錄的表頭；第五十輪全段與實作釋義；第五十一輪全段；第三十七輪 AX3 的不登記理由；第三十八輪的登記與依據；登記表定義欄的 `grep`（見「和已登記、已不登記假設的關係」）；AB2 實作釋義裡 `no_news_20` 的定義。
