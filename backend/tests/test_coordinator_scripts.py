@@ -2574,7 +2574,9 @@ def test_close_task_checks_a_named_file_at_the_first_level(
         assert f"→ {evidence.as_posix()}/report.txt" in error
 
 
-def test_close_task_counts_a_first_level_symlink_in_the_evidence(close: Harness) -> None:
+def test_close_task_counts_a_first_level_symlink_in_the_evidence(
+    close: Harness,
+) -> None:
     """#1557: evidence/282/q a symlink, even a dangling one, counts as there (-L)."""
     _evidence_files(close)
     _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
