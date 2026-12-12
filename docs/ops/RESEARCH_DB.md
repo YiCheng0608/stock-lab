@@ -2649,10 +2649,10 @@ select count(*) from patent_grants where available_date is null;
 - **每列**：`source`、`series_code`（EIA 的 Sourcekey；進口物價是幣別加項目，如 `TWD:27能源礦產品`、`USD:原油`）、`series_name`、`unit`（EIA `Dollars per Barrel`／`Dollars per Million Btu`；進口物價 `指數(民國110年=100)`）、`currency`（`USD`／`TWD`）、`frequency`（`D`／`M`）、`period`（`YYYY-MM-DD`／`YYYY-MM`）、`value`、`value_status`（`value`／`blank`）、`vintage`、`available_date`、`available_rule`、`raw_payload_id`、`collected_at`。唯一鍵（`source`、`series_code`、`period`、`vintage`）。缺值存空值加 `blank`，不補零；負值照存（WTI 2020-04-20）。
 - **版本（`vintage`）**：抓到這個值的台北日。值與狀態都沒變的不新增列；值改了以抓取日新增一列、舊列不動（`revised`）。同一天兩份不同的檔，以後讀的為準、改那一天的列（`same_day_changed`）；比已存版本舊的檔不改任何列（`older_than_stored`）。**回補當天的 `vintage` 是回補日、涵蓋全部歷史：回補日以前不是 point-in-time**（兩個來源都只給最新版，看不到之前公布的值與修正）。本單不進排程，之後要累積版本時另開單。研究要取「T 日當時知道的值」時，取 `available_date ≤ T` 的列裡 `vintage` 最大的一列。
 - **可得日**（`available_date`，收盤後才可用；規則名在 `available_rule`）：
-  - `eia_wednesday_release`：D 日的值在 D 之後的第一個週三（美東，檔內的 Release Date）發布，台北已是週三深夜或週四凌晨，所以取**那個週三之後的第一個上市交易日**（通常是週四）。EIA 因美國假日延到週四發布的週不另算（限制）。
+  - `eia_wednesday_release`：D 日的值在 D 之後的第一個週三（美東，檔內的 Release Date）發布，台北已是週三深夜或週四凌晨，所以取**那個週三之後的第一個上市交易日**（通常是週四）。EIA 因美國假日延到週四發布的週不另算，這幾週早一個交易日（見限制）。
   - `dgbas_after_10th_next_month`：資料月 M 的指數取 **M 次月 10 日之後（不含 10 日）的第一個上市交易日**（保守；主計總處的發布行事曆沒查到，規則不改）。
   - `after_revision`：值改了的新版本，取上面的規則日與「`vintage` 之後的第一個上市交易日」較晚者。
-  - 交易日：研究 DB 有日 K 時用日 K（2004-02-11 起），否則用已存的官方行事曆（`io_tables.session_after`）；都不知道時留空、計入 `pending_available`，之後的執行（`--reapply`，不送請求）補上，不新增列。研究 DB 的日 K 從 2004-02 起，所以 **2004-02 以前的期間 `available_date` 一直是空的**（EIA 1986～2004、進口物價 1981～2004）。
+  - 交易日：研究 DB 有日 K 時用日 K（2004-02-11 起），否則用已存的官方行事曆（`io_tables.session_after`）；都不知道時留空、計入 `pending_available`，之後的執行（`--reapply`，不送請求）補上，不新增列。研究 DB 的日 K 從 2004-02-11 起、日 K 往後最多找 30 天，所以 **EIA 到約 2004-01-07、進口物價到 2003-12 的期間 `available_date` 一直是空的**（EIA 2004-01-08～2004-02-10 與進口物價 2004-01 是 2004-02-11）。
 - **輸出**：一個 JSON：`requests`、`requested`、`stored`、`same_sha256`、`reused_today`、`reapplied`、`failed`、`files`（每檔的 `raw_payload_id`、`file_sha256`、`release_date`、寫入計數與 `series`）、`observations`、`inserted`／`revised`／`unchanged`／`same_day_changed`／`older_than_stored`／`changed`、`dated`、`pending_available`、`aborted`、`waited_seconds`、`request_log`、`duration_seconds`。`success` exit 0，`partial`（有檔失敗、被停）與 `refused`（含參數錯誤、缺表）exit 2。
 
 **原物料產品列的對照表**：[`tools/research/commodity_io_map.json`](../../tools/research/commodity_io_map.json)（研究設定，和 `io_sector_map.json` 同一處），由統籌 review。
@@ -2663,11 +2663,12 @@ select count(*) from patent_grants where available_date is null;
 - 產業的成本訊號（直接投入係數、門檻、N 個月、換表）由登記那一輪寫死，不在本表。
 
 **限制**（RM1 登記時要處理；#1555 回報第 1.4 節）：
-- **不是 point-in-time**：回補日以前的值都是最新版（見版本）。
+- **不是 point-in-time**：回補日以前的值都是最新版（見版本）。另外，**新的期間一律用規則日、不看 `vintage`**：日後重抓時，主計總處新增或改名的項目（新的 `series_code` 帶整段歷史）、或 EIA 補上的舊日期，新列的 `available_date` 會早於抓到的日子。要累積版本的那張單要處理（例如該檔已有較早版本時，取規則日與 `vintage` 之後第一個交易日的較晚者）；本單只跑一次，程式不改。
 - **一版表用約 3 年**：年表的可得日落後 2～3 年，2013～2014 用 2010 年表的結構、2023～2024 用 2020 年表的結構。
 - **新表 `21` 分不開鋼和銅、鋁**：2017 年起的表把鋼鐵與其他金屬合成一列，對照表用固定權重（上面），實際的投入組成不同的產業會被平均掉。
 - **進口報價代表國內採購是近似**：國內煉油、國內鋼廠的產品也用同一個進口指數代表。
-- **規格與基期**：進口物價的基期換算後整個序列都會變（下次換基期時會是全部列都 `revised`）；EIA 每週發布、美國假日的週可能延後（可得日規則不另算）。
+- **規格與基期**：進口物價的基期換算後整個序列都會變（下次換基期時會是全部列都 `revised`）。
+- **EIA 假日週早一個交易日**：遇到美國假日，EIA 延到週四（美東）發布，已是台北週五凌晨；規則日仍是台北週四，這幾週的 `available_date` 比實際早一個收盤，「`available_date` 那天收盤後已知」不成立。研究若是 T 收盤後算、T+1 開盤成交，不受影響（T+1 開盤前已公布）；在 T 收盤成交的研究要自己避開這幾週。規則不改（#1559 範圍第 3 項）。
 
 **研究 DB 的回補**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
 
@@ -2696,7 +2697,8 @@ select source, series_code, min(period), max(period),
 from commodity_prices group by 1, 2 order by 1, 2;
 -- 每次執行每個檔的寫入計數
 select request_key, status, records, json_extract(metadata_json, '$.inserted'),
-       json_extract(metadata_json, '$.revised'), json_extract(metadata_json, '$.same_sha256')
+       json_extract(metadata_json, '$.revised'),
+       json_extract(metadata_json, '$.stored')  -- 0：檔案 sha256 和上一份相同，沒有另存 raw
 from ingestion_runs where run_type = 'commodity_prices' order by id;
 ```
 

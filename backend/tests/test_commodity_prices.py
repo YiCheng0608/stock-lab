@@ -592,6 +592,12 @@ def test_max_requests_stops_and_the_next_run_resumes(factory, tmp_path):
     first = run(factory, Fetcher(), tmp_path, max_requests=2)
     assert first["status"] == "partial" and first["requests"] == 2
     assert "--max-requests" in first["aborted"]
+    with factory() as db:
+        statuses = db.scalars(
+            select(IngestionRun.status).where(IngestionRun.run_type == cp.RUN_TYPE)
+        ).all()
+    # The stop leaves no manifest row running: only the two files asked.
+    assert sorted(statuses) == ["success", "success"]
     fetch = Fetcher()
     second = run(factory, fetch, tmp_path)
     assert fetch.calls == [f.url for f in cp.FILES[2:]]

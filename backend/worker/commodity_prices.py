@@ -794,9 +794,15 @@ def backfill(
             result["reapplied"] += 1
             write(spec, stored[1], None)
             continue
-        run = _run(db, spec.key, today)
-        metadata = run.metadata_json or {}
-        raw_id = metadata.get("raw_payload_id") if run.status == "success" else None
+        run = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key
+                == REQUEST_KEY.format(key=spec.key, day=today.isoformat())
+            )
+        )
+        metadata = (run.metadata_json or {}) if run is not None else {}
+        ok = run is not None and run.status == "success"
+        raw_id = metadata.get("raw_payload_id") if ok else None
         raw = db.get(RawPayload, raw_id) if raw_id is not None else None
         if raw is not None:
             # Asked today already: read again, no request.
@@ -804,8 +810,10 @@ def backfill(
             write(spec, raw, run)
             continue
         if max_requests is not None and requests >= max_requests:
+            # Before the manifest row: a stop leaves no run "running".
             aborted = f"--max-requests {max_requests} reached"
             break
+        run = _run(db, spec.key, today)
         try:
             result["requested"] += 1
             body = request(spec.url)
