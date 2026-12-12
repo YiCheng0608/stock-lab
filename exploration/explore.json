@@ -1,0 +1,88 @@
+{
+  "tool": "round50_research",
+  "version": 1,
+  "design": "1538",
+  "registration_commit": "5c2be420",
+  "segment": "exploration",
+  "round": 50,
+  "round_size": 1,
+  "cumulative": 97,
+  "validation_min_t": 3.473,
+  "definitions_sha256": "9c3ea29207559533218bfb9883feb75b6d69051d4c19a5fd427b390d09fced7e",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "b4ddf25d2258d38e89a8aff5c07450303f4e4f89",
+  "command": "python tools/research/round50_research.py --db /research/stock.db --segment exploration --hypotheses BM1 --out /out/exploration --min-free-gb 2",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0077_user_settings",
+    "mtime": "2026-12-11T21:12:29.917140+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BM1"
+  ],
+  "hypotheses": {
+    "BM1": {
+      "engine": "events",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1384,
+      "taiex_excess": {
+        "days": 1384,
+        "mean": 2.0262978540401104e-06,
+        "annual": 0.0005106270592181078,
+        "t": 0.00936500975645494
+      },
+      "excess": {
+        "days": 1384,
+        "mean": 4.16333366230568e-05,
+        "annual": 0.010491600829010314,
+        "t": 0.35414446572098424
+      },
+      "absolute_mean": 0.0002525291733689022,
+      "prerequisites": {
+        "days": 1384,
+        "min_days": 500,
+        "delisted": 79,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2014-05-15",
+        "first_session": "2014-05-16",
+        "last_session": "2019-12-31",
+        "days": 1384,
+        "signal_days": 19,
+        "event_days": 23
+      },
+      "subset_excess": {
+        "days": 1384,
+        "mean": 7.097170551063325e-05,
+        "annual": 0.01788486978867958,
+        "t": 0.6674573722070065
+      },
+      "invested": 0.819656399236099,
+      "unsold_share": 0.05789473684210526,
+      "accounts": {
+        "advance": 16,
+        "contract": 3
+      },
+      "blank": [
+        "2018-05-15",
+        "2018-08-14",
+        "2018-11-14",
+        "2019-04-01"
+      ],
+      "overlap_af2": {
+        "days": 19,
+        "mean": 0.07631578947368421,
+        "apart": 4
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 296.78148698201403,
+  "peak_memory_gb": 1.638275146484375
+}
