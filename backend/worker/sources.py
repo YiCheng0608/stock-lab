@@ -802,12 +802,46 @@ def _rsa_key_exchange_context() -> ssl.SSLContext:
 _RSA_KEY_EXCHANGE_CONTEXT = _rsa_key_exchange_context()
 
 
+# Hosts whose chain ends at a root the CA bundle lacks (Issue #1522, #1450
+# decision 7580581816 item 3): that root is trusted for its host only, never
+# for another; verification stays on.  ftp.tipo.gov.tw (智慧局 FTPS) chains to
+# TWCA CYBER Root CA G3, the file's header names where it came from, its
+# SHA-256 and when it expires.
+CERTS_DIR = Path(__file__).resolve().parent / "certs"
+HOST_CA_FILES: dict[str, Path] = {
+    "ftp.tipo.gov.tw": CERTS_DIR / "twca_cyber_root_ca_g3.pem",
+}
+
+
+def host_ca_context(host: str) -> ssl.SSLContext | None:
+    """The verifying context of a ``HOST_CA_FILES`` host; None for any other.
+
+    The CA bundle httpx uses plus the host's own root.  That G3 root is
+    cross-signed by an older TWCA root none of the bundles has, so it is taken
+    as an anchor itself (``VERIFY_X509_PARTIAL_CHAIN``; certificate and host
+    name still verified)."""
+
+    path = HOST_CA_FILES.get(host)
+    if path is None:
+        return None
+    context = ssl.create_default_context(cafile=certifi.where())
+    context.load_verify_locations(cafile=str(path))
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def official_tls_verify(url: str) -> ssl.SSLContext | bool:
     """httpx's ``verify=`` for URL: the RSA key-exchange context for the hosts
-    in ``RSA_KEY_EXCHANGE_HOSTS``, else httpx's default (True)."""
+    in ``RSA_KEY_EXCHANGE_HOSTS``, a ``HOST_CA_FILES`` host's own context, else
+    httpx's default (True)."""
 
-    if (urlsplit(url).hostname or "") in RSA_KEY_EXCHANGE_HOSTS:
+    host = urlsplit(url).hostname or ""
+    if host in RSA_KEY_EXCHANGE_HOSTS:
         return _RSA_KEY_EXCHANGE_CONTEXT
+    context = host_ca_context(host)
+    if context is not None:
+        return context
     return True
 
 
