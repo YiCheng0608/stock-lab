@@ -64,6 +64,8 @@
 
 沒有設定任何檢查（`outbound_checks` 省略或空陣列）時照常放行，並印一行「沒有設定出站內容檢查（tools/ops/workflow.json outbound_checks）」：`comment.sh` 印在 stderr；hook 在要送出文字的命令印在 stderr（exit 0，Claude Code 只在 transcript 模式顯示）；規則 g 印在 CI log 的 stderr。
 
+hook 讀出的文字另過一條核心規則，不經 `outbound_checks`、不分專案：改 Issue／PR 本文的值（`gh issue edit`、`gh pr edit` 的本文，`gh api` 到單一 Issue／PR 的 `body`）尾端有換行就擋（#1552）。它要知道文字是哪個命令的哪個欄位，`hits(text)` 只拿到文字，所以寫在核心的 `trailingNewlineDenial`；範圍與擋不到的寫法見 [GUARDRAILS](../GUARDRAILS.md)。
+
 ## hook 的專案規則
 
 PreToolUse hook [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 是通用核心（#1499，母單 #1432 第 4 張）：git 安全、不在 master 管理 checkout 改檔、記憶目錄、不加引號的 heredoc、`.env`、命令大小上限、出站內容檢查的接點與放行清單 `ALLOW`，任何用這套流程的專案都一樣。專案的值與規則從設定來：

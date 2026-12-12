@@ -16,6 +16,8 @@
 //   ending in `.example`, in any directory). See ENV RULES below for what each check covers.
 // - Bash/PowerShell: text on its way to GitHub that an outbound check of workflow.json
 //   outbound_checks refuses (#1465; Outbound content below).
+// - Bash/PowerShell: a new Issue or PR body (gh issue|pr edit, gh api to issues/<n> or pulls/<n>)
+//   that ends in a newline (#1552; trailingNewlineDenial below).
 // - Bash/PowerShell/Monitor and Edit/Write/NotebookEdit: the Claude Code memory directory from a
 //   task/* session (#705, #873; memoryDenial, memoryCommandDenial below).
 // This file is the core any project of this workflow uses: the values and rules of one project
@@ -1013,7 +1015,8 @@ function quoteWords(raw, shell) {
 }
 
 // The body of the heredoc whose operator ends at `at` in `command` (`word` its delimiter, `strip`
-// for <<-): the lines after the operator's line, up to the delimiter's line.
+// for <<-): the lines after the operator's line, up to the delimiter's line, each ending in a
+// newline as the shell feeds them (a heredoc's text always ends in one, #1552).
 function heredocBody(command, at, word, strip) {
   const lines = [];
   let i = command.indexOf('\n', at);
@@ -1027,7 +1030,7 @@ function heredocBody(command, at, word, strip) {
     if (eol < 0) break;
     i = eol + 1;
   }
-  return lines.join('\n');
+  return lines.map((line) => `${line}\n`).join('');
 }
 
 const HEREDOC = /<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/;
@@ -1056,7 +1059,8 @@ function stdinBody(segment, command, shell) {
   if (shell === 'powershell') {
     const at = command.indexOf(segment.raw.split(/\r?\n/)[0]);
     const here = at < 0 ? null : /@'\r?\n([\s\S]*?)\r?\n'@\s*\|\s*$/.exec(command.slice(0, at));
-    return here ? here[1] : null;
+    // PowerShell ends what it pipes to a native command with a newline (#1552).
+    return here ? `${here[1]}\n` : null;
   }
   return segmentHeredoc(command, 0, segment);
 }
@@ -1162,7 +1166,11 @@ function quoteBody(entry, ctx, segment, command, shell) {
   if (!entry.dynamic) return { text: value, label: 'body' };
   // $(cat <<'WORD' ... WORD): a quoted delimiter, so the shell expands nothing in the body.
   const cat = /^\$\(cat\s+<<-?\s*(['"])([A-Za-z_][\w-]*)\1[^\n]*\n([\s\S]*)\n[\t ]*\2[\t ]*\n?\s*\)$/.exec(value);
-  return cat ? { text: cat[3], label: 'body' } : { denial: unreadable(`本文含變數或命令替換`) };
+  if (!cat) return { denial: unreadable(`本文含變數或命令替換`) };
+  // Command substitution drops every trailing newline (#1552, PR #1553 review must-fix 2).
+  let end = cat[3].length;
+  while (end > 0 && cat[3][end - 1] === '\n') end -= 1;
+  return { text: cat[3].slice(0, end), label: 'body' };
 }
 
 const GH_BODY = { '--body': false, '-b': false, '--body-file': true, '-F': true };
@@ -1170,23 +1178,28 @@ const GH_ACTIONS = { issue: /^(?:comment|create|new|edit)$/, pr: /^(?:comment|cr
 const GH_TITLED = /^(?:create|new|edit)$/;
 const GH_API_VALUE = /^(?:-X|--method|-H|--header|-f|--raw-field|-F|--field|--input|-q|--jq|-t|--template|--hostname|-p|--preview|--cache)$/;
 const GH_API_ENDPOINT = /(?:^|\/)(?:issues|pulls|comments|graphql)(?:[/?]|$)/;
+// An endpoint that is one Issue or PR itself (its body replaced by a PATCH), not its comments
+// (#1552): the number written out, a variable or a {placeholder}.
+const GH_API_ITEM = /(?:^|\/)(?:issues|pulls)\/(?:\d+|\$\{?\w+\}?|\{\w+\})\/?(?:\?.*)?$/;
 
 // The values a gh command (`args` the words after gh, as quoteWords gives them) publishes:
-// { text, dynamic, file, json } (--input's file is a JSON request).
+// { text, dynamic, file, json, edit } (--input's file is a JSON request; `edit` marks a value
+// that replaces an Issue's or PR's body, read back and uploaded again, #1552).
 function ghBodies(args) {
   const out = [];
   const [group, action] = args.map((w) => w.text);
-  const entry = (word, text, file = false, json = false) => ({ text, dynamic: word.dynamic, file, json });
+  const entry = (word, text, file = false, json = false, edit = false) => ({ text, dynamic: word.dynamic, file, json, edit });
   if (GH_ACTIONS[group] && GH_ACTIONS[group].test(action || '')) {
     const titled = GH_TITLED.test(action);
+    const edit = action === 'edit';
     for (let i = 2; i < args.length; i += 1) {
       const arg = args[i].text;
       const eq = /^(--body(?:-file)?|--title)=([\s\S]*)$/.exec(arg);
-      if (eq && (eq[1] !== '--title' || titled)) out.push(entry(args[i], eq[2], eq[1] === '--body-file'));
+      if (eq && (eq[1] !== '--title' || titled)) out.push(entry(args[i], eq[2], eq[1] === '--body-file', false, edit && eq[1] !== '--title'));
       else if (Object.hasOwn(GH_BODY, arg) || (titled && (arg === '--title' || arg === '-t'))) {
-        if (args[i + 1]) out.push(entry(args[i + 1], args[i + 1].text, GH_BODY[arg] === true));
+        if (args[i + 1]) out.push(entry(args[i + 1], args[i + 1].text, GH_BODY[arg] === true, false, edit && Object.hasOwn(GH_BODY, arg)));
         i += 1;
-      } else if (/^-[bF]./.test(arg) || (titled && /^-t./.test(arg))) out.push(entry(args[i], arg.slice(2), arg[1] === 'F'));
+      } else if (/^-[bF]./.test(arg) || (titled && /^-t./.test(arg))) out.push(entry(args[i], arg.slice(2), arg[1] === 'F', false, edit && arg[1] !== 't'));
     }
     return out;
   }
@@ -1210,14 +1223,16 @@ function ghBodies(args) {
     }
     if (flag === '--input') out.push(entry(source, value, true, true));
     else if (/^(?:-f|--raw-field|-F|--field)$/.test(flag)) {
-      const field = /^[^=]*=([\s\S]*)$/.exec(value);
+      const field = /^([^=]*)=([\s\S]*)$/.exec(value);
       if (!field) continue;
       const typed = flag === '-F' || flag === '--field';
-      if (typed && field[1].startsWith('@')) out.push(entry(source, field[1].slice(1), true));
-      else out.push(entry(source, field[1]));
+      const at = typed && field[2].startsWith('@');
+      out.push({ ...entry(source, at ? field[2].slice(1) : field[2], at), key: field[1] });
     }
   }
   if (!endpoint || !(endpoint.dynamic || GH_API_ENDPOINT.test(endpoint.text))) return [];
+  // To one Issue or PR: its body field, or the body of an --input request (#1552).
+  if (GH_API_ITEM.test(endpoint.text)) for (const e of out) e.edit = e.json || e.key === 'body';
   return out;
 }
 
@@ -1327,6 +1342,50 @@ function prAssetsPushDenial(args, cwd) {
   return null;
 }
 
+// BODY WITH TRAILING NEWLINES (#1552). gh issue view --json body --jq .body prints the body and a
+// newline, and GitHub keeps a body as sent: read back and uploaded unchanged, an Issue or PR body
+// grows a line each time (#1314 100 lines, #1 16). A value that replaces a body (gh issue|pr edit
+// --body/--body-file, gh api to issues/<n> or pulls/<n>: the body field, or the body of an --input
+// request) may not end in a newline, even one: one kept would come back as two. Comments and
+// create are not read back and uploaded again, so they pass.
+// The hook reads the file before the command runs, so a strip in the same call is not seen
+// (PR #1553 review must-fix 1): the message says to strip in a call of its own.
+const TRAILING_FIX =
+  "先單獨一次呼叫去掉尾端的換行，例如 perl -0777 -pi -e 's/\\s+\\z//' <檔>，下一次呼叫再送" +
+  '（hook 在命令執行前讀檔，同一個命令裡的去換行它看不到）；heredoc 寫的本文一定以換行結尾，同樣寫檔後分兩次呼叫去掉再送，' +
+  "或用 --body \"$(cat <<'EOF' … EOF)\"（命令替換會去掉尾端換行）；PowerShell 的 here-string 經管線送 -F - 會被補上換行，" +
+  '改成寫檔去掉後用 --body-file <檔>；換行後若還有全形空白或 NBSP，perl 的位元組模式去不掉，要手動刪';
+
+// The number of newlines in the whitespace `text` ends with (0 when it ends in other text).
+function trailingNewlines(text) {
+  let count = 0;
+  for (let i = text.length - 1; i >= 0 && /\s/.test(text[i]); i -= 1) if (text[i] === '\n') count += 1;
+  return count;
+}
+
+// The reason the body `entry` replaces (read as `body`) may not go out, or null.
+function trailingNewlineDenial(entry, body) {
+  let text = body.text;
+  let where;
+  if (typeof text !== 'string') return null; // unread: no outbound check set (unreadable())
+  if (entry.json) {
+    try {
+      text = JSON.parse(text)?.body;
+    } catch {
+      text = null;
+    }
+    if (typeof text !== 'string') return null;
+    where = `${body.label} 的 body 欄位`;
+  } else if (entry.file) where = body.label === 'stdin' ? 'stdin 的本文' : `檔案 ${body.label}`;
+  else where = entry.key ? `${entry.key} 欄位` : '--body 的值';
+  const count = trailingNewlines(text);
+  if (!count) return null;
+  return (
+    `改 Issue／PR 本文時尾端不能有換行（${where}，尾端有 ${count} 個換行）：gh issue view --json body --jq .body 讀回時會再多一個，` +
+    `照樣上傳本文就一次長一行（#1552）；${TRAILING_FIX}`
+  );
+}
+
 // The reason one segment would publish text an outbound check refuses, or null.
 function quoteSegmentDenial(segment, shell, ctx, command) {
   if (!QUOTE_EXIT.test(segment.raw)) return null;
@@ -1341,6 +1400,8 @@ function quoteSegmentDenial(segment, shell, ctx, command) {
       if (body.denial) return body.denial;
       const reason = outboundTextDenial(body.label, entry.json ? withJsonStrings(body.text) : body.text);
       if (reason) return reason;
+      const trailing = entry.edit ? trailingNewlineDenial(entry, body) : null;
+      if (trailing) return trailing;
     }
   }
   const assets = texts.findIndex((t) => base(t) === 'push_pr_assets.sh');
