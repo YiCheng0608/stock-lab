@@ -1,0 +1,1109 @@
+"""智慧局專利公告公報 into the research DB (Issue #1522).
+
+The XML is made up in the shape of ``patent.xml`` (DTD A103.1.0) as read on
+2026-12-12 (#1522 回報 7631754471): no name, number or count of the source is
+in this file.  The expected values are counted by hand from ``issue_xml``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import ssl
+import zipfile
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app.db import enable_sqlite_foreign_keys
+from app.migrations import upgrade_database
+from app.models import IngestionRun, Instrument, MarketBar, PatentGrant, RawPayload
+from worker import patent_gazette as pg
+from worker import sources
+
+# Taipei 2026-12-12 11:00: outside the quiet times.
+MORNING = datetime(2026, 12, 12, 3, 0, tzinfo=timezone.utc)
+TAIPEI = timezone(timedelta(hours=8))
+OLD = "043016"  # 卷 43 期 16: /ftp/ layout
+NEW = "050016"  # 卷 50 期 16: the 民國 year layout
+
+
+# --- the fixtures ------------------------------------------------------------------
+
+
+def applicant(seq: int, zh: str, en: str, country: str, first: str = "") -> str:
+    return f"""
+          <applicant sequence="{seq}" app-type="applicant">
+            <addressbook>
+              <chinese-name name-type=""><last-name>{zh}</last-name><first-name>{first}</first-name></chinese-name>
+              <english-name name-type=""><last-name>{en}</last-name><middle-name /><first-name /></english-name>
+              <address></address>
+              <english-country>{country}</english-country>
+            </addressbook>
+          </applicant>"""
+
+
+def grant(
+    cert: str,
+    kind: str,
+    applicants: str,
+    *,
+    volume: int = 43,
+    issue: int = 16,
+    published: str = "105/06/01",
+    appl_date: str = "104/01/05",
+    ipc: str | None = "H01L21/00",
+    refs: int | None = None,
+    orefs: int | None = None,
+) -> str:
+    ipc_xml = (
+        f'<classification-ipc><main-classification edition="x">{ipc}</main-classification>'
+        "</classification-ipc>"
+        if ipc
+        else ""
+    )
+    refs_xml = (
+        "<refs>"
+        + "".join(
+            f"<ref><country>US</country><doc-number>{n}</doc-number><kind></kind></ref>"
+            for n in range(refs)
+        )
+        + "</refs>"
+        if refs is not None
+        else ""
+    )
+    orefs_xml = (
+        "<orefs>" + "<oref>a paper</oref>" * orefs + "</orefs>"
+        if orefs is not None
+        else ""
+    )
+    return f"""
+  <tw-patent-grant dtd-version="A103.1.0">
+    <tw-bibliographic-data-grant>
+      <volno>{volume}</volno>
+      <isuno>{issue}</isuno>
+      <kindcode>{kind}</kindcode>
+      <publication-reference><document-id><doc-number>{cert}</doc-number><kind /><date>{published}</date></document-id></publication-reference>
+      <certificate-number><document-id><doc-number>{cert}</doc-number><kind /><date /></document-id></certificate-number>
+      <application-reference appl-type="invention"><document-id><doc-number>1{cert[1:]}</doc-number><kind /><date>{appl_date}</date></document-id></application-reference>
+      {ipc_xml}
+      <parties><applicants>{applicants}
+      </applicants></parties>
+      {refs_xml}{orefs_xml}
+    </tw-bibliographic-data-grant>
+    <claims><claim>一種裝置。</claim></claims>
+  </tw-patent-grant>"""
+
+
+def issue_xml(grants: list[str], total: int | None = None) -> bytes:
+    count = len(grants) if total is None else total
+    return (
+        '﻿<?xml version="1.0" encoding="utf-8"?>\n'
+        '<!DOCTYPE tw-patent-grants SYSTEM "patent.dtd">\n'
+        f'<tw-patent-grants total-count="{count}">{"".join(grants)}\n</tw-patent-grants>\n'
+    ).encode("utf-8")
+
+
+# Four grants: two applicants (Taiwan and US) with 2 refs and 1 oref; a Japanese
+# applicant only (not kept); a design with no IPC, no citations and a blank
+# application date; a former company name and a person.
+ISSUE = issue_xml(
+    [
+        grant(
+            "I500001",
+            "B",
+            applicant(1, "甲乙科技股份有限公司", "JIAYI TECH", "TW")
+            + applicant(2, "外國公司", "FOREIGN CORP", "US"),
+            refs=2,
+            orefs=1,
+        ),
+        grant("M500002", "U", applicant(1, "日本會社", "NIHON KK", "JP")),
+        grant(
+            "D500003",
+            "S",
+            applicant(1, "丙丁子公司股份有限公司", "BINGDING", "TW"),
+            ipc=None,
+            appl_date="",
+        ),
+        grant(
+            "I500004",
+            "B",
+            applicant(1, "戊己精密工業股份有限公司", "WUJI", "TW")
+            + applicant(2, "王", "WANG, XIAOMING", "TW", first="小明"),
+            refs=0,
+        ),
+    ]
+)
+
+
+class FakeClient:
+    """The host: files by path, the size each states, the reply of a transfer."""
+
+    def __init__(self, files: dict[str, bytes], listings=None) -> None:
+        self.files = dict(files)
+        self.sizes = {path: len(body) for path, body in files.items()}
+        self.replies: dict[str, str] = {}
+        self.short: dict[str, int] = {}
+        self.listings = listings or {}
+        self.calls: list[str] = []
+        self.fail: set[str] = set()
+        self.retr_raise: dict[str, Exception] = {}
+        self.closed = 0
+
+    def connect(self) -> str:
+        self.calls.append("CONNECT")
+        return "220 welcome"
+
+    def names(self, path: str) -> list[str]:
+        self.calls.append(f"NLST {path}")
+        return self.listings[path]
+
+    def size(self, path: str) -> int:
+        self.calls.append(f"SIZE {path}")
+        if path in self.fail:
+            raise OSError("connection reset")
+        return self.sizes[path]
+
+    def mdtm(self, path: str) -> str | None:
+        self.calls.append(f"MDTM {path}")
+        return "20160602010203"
+
+    def retrieve(self, path, target: Path, limit, deadline) -> pg.Retrieved:
+        self.calls.append(f"RETR {path}")
+        if path in self.retr_raise:
+            raise self.retr_raise[path]
+        body = self.files[path][: self.short.get(path, len(self.files[path]))]
+        target.write_bytes(body)
+        return pg.Retrieved(len(body), self.replies.get(path, "226 Transfer complete"))
+
+    def close(self) -> None:
+        self.closed += 1
+
+
+class Clock:
+    def __init__(self, start: datetime = MORNING) -> None:
+        self.moment = start
+        self.slept: list[float] = []
+        self.tick = 0.0
+
+    def now(self) -> datetime:
+        return self.moment
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.moment += timedelta(seconds=seconds)
+        self.tick += seconds
+
+    def monotonic(self) -> float:
+        return self.tick
+
+
+def run_fetch(directory: Path, client: FakeClient, clock: Clock | None = None, **kw):
+    clock = clock or Clock()
+    return pg.fetch(
+        directory,
+        client=client,
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.monotonic,
+        free_bytes=lambda _p: 50 * 1024**3,
+        **kw,
+    )
+
+
+@pytest.fixture
+def raw_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(sources, "RAW_DIR", tmp_path / "raw")
+    return tmp_path / "raw"
+
+
+@pytest.fixture
+def factory(tmp_path, raw_dir):
+    engine = create_engine(f"sqlite:///{tmp_path / 'research.db'}")
+    enable_sqlite_foreign_keys(engine)
+    upgrade_database(engine)
+    maker = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    yield maker
+    engine.dispose()
+
+
+def instrument(db, symbol: str, status: str = "active", exchange: str = "TWSE"):
+    row = Instrument(
+        market="TW",
+        exchange=exchange,
+        symbol=symbol,
+        name=symbol,
+        instrument_type="stock",
+        status=status,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def bars(db, row: Instrument, days: list[date]) -> None:
+    for day in days:
+        db.add(
+            MarketBar(
+                instrument_id=row.id,
+                trading_date=day,
+                open=10,
+                high=10,
+                low=10,
+                close=10,
+                adj_close=10,
+                volume=1,
+                source="twse",
+            )
+        )
+    db.flush()
+
+
+# --- the file ----------------------------------------------------------------------
+
+
+def test_parse_issue_by_hand():
+    parsed = pg.parse_issue(ISSUE)
+    assert parsed.total_count == 4
+    first, japanese, design, last = parsed.grants
+    assert (first.volume, first.issue, first.kind) == (43, 16, "B")
+    assert first.announce_date == date(2016, 6, 1)
+    assert first.application_number == "1500001"
+    assert first.application_date == date(2015, 1, 5)
+    assert first.ipc_main == "H01L21/00"
+    assert (first.patent_citations, first.other_citations) == (2, 1)
+    assert [(a.seq, a.name_zh, a.country) for a in first.applicants] == [
+        (1, "甲乙科技股份有限公司", "TW"),
+        (2, "外國公司", "US"),
+    ]
+    assert first.has_taiwan and not japanese.has_taiwan
+    # A design: no IPC, no citation lists (NULL, never 0), no application date.
+    assert design.ipc_main is None
+    assert (design.patent_citations, design.other_citations) == (None, None)
+    assert design.application_date is None
+    # An empty <refs/> is 0; no <orefs> is NULL.
+    assert (last.patent_citations, last.other_citations) == (0, None)
+    assert last.applicants[1].name_zh == "王小明"
+    assert last.applicants[1].name_en == "WANG, XIAOMING"
+    assert pg.check_issue(parsed, 43, 16) == date(2016, 6, 1)
+
+
+def test_rows_keep_every_applicant_of_taiwan_grants_only():
+    parsed = pg.parse_issue(ISSUE)
+    rows = pg.rows_of(parsed, date(2016, 6, 1))
+    # 2 + 1 + 2 applicants of the three grants with a Taiwan applicant.
+    assert sorted(rows) == [
+        ("D500003", 1),
+        ("I500001", 1),
+        ("I500001", 2),
+        ("I500004", 1),
+        ("I500004", 2),
+    ]
+    assert rows[("I500001", 2)]["applicant_country"] == "US"
+    assert rows[("I500001", 2)]["applicant_count"] == 2
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("105/06/01", date(2016, 6, 1)),
+        ("96/12/13", date(2007, 12, 13)),
+        ("1050601", date(2016, 6, 1)),
+        ("20061213", date(2006, 12, 13)),
+        ("", None),
+        ("105/02/30", None),
+        ("someday", None),
+    ],
+)
+def test_parse_date(text, expected):
+    assert pg.parse_date(text) == expected
+
+
+def test_a_file_cut_short_or_with_a_wrong_count_does_not_read():
+    with pytest.raises(pg.GazetteError, match="XML"):
+        pg.parse_issue(ISSUE[: len(ISSUE) // 2])
+    with pytest.raises(pg.GazetteError, match="total-count 5 but 1"):
+        pg.parse_issue(issue_xml([grant("I1", "B", "")], total=5))
+    entity = b'<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><a/>'
+    with pytest.raises(pg.GazetteError, match="entity"):
+        pg.parse_issue(entity)
+
+
+def test_a_grant_of_another_issue_or_twice_is_refused():
+    other = pg.parse_issue(issue_xml([grant("I1", "B", "", issue=17)]))
+    with pytest.raises(pg.GazetteError, match="期 17"):
+        pg.check_issue(other, 43, 16)
+    twice = pg.parse_issue(issue_xml([grant("I1", "B", ""), grant("I1", "B", "")]))
+    with pytest.raises(pg.GazetteError, match="twice"):
+        pg.check_issue(twice, 43, 16)
+
+
+def test_paths_of_the_two_layouts():
+    assert pg.file_path(43, 16) == "/ftp/PatentIsuRegSpecXMLB_043016/patent.xml"
+    assert pg.file_path(44, 36) == "/ftp/PatentIsuRegSpecXMLB_044036/patent.xml"
+    assert (
+        pg.file_path(45, 1)
+        == "/PatentIsuRegSpecXMLB/107/PatentIsuRegSpecXMLB_045001/patent.xml"
+    )
+    assert pg.listing_dirs(43, 46) == [
+        ("ftp", "/ftp"),
+        ("107", "/PatentIsuRegSpecXMLB/107"),
+        ("108", "/PatentIsuRegSpecXMLB/108"),
+    ]
+    assert pg.listing_dirs(50, 50) == [("112", "/PatentIsuRegSpecXMLB/112")]
+    assert pg.volume_of_year(2013) == 40
+    assert pg.issues_listed(
+        [
+            "/ftp/PatentIsuRegSpecXMLB_040001",
+            "PatentIsuRegSpecXMLB_050036",
+            "gtxt",
+            "x_1",
+        ]
+    ) == ["040001", "050036"]
+
+
+def test_the_capture_keeps_the_file_byte_for_byte():
+    wrapped = pg.wrap_file("ftps://h/p", ISSUE)
+    content = json.dumps(wrapped, ensure_ascii=False).encode("utf-8")
+    assert pg.unwrap_file(content) == ISSUE
+    with pytest.raises(pg.GazetteError):
+        pg.wrap_file("ftps://h/p", b"\xff\xfe")
+
+
+# --- TLS ---------------------------------------------------------------------------
+
+RECORDED_SHA256 = (
+    "6E:63:06:8C:8A:6B:42:2E:FF:A1:59:E9:83:A1:A6:82:"
+    "44:38:48:EF:83:86:FE:E4:50:4A:AC:56:08:99:82:41"
+)
+
+
+def test_the_root_file_is_the_recorded_certificate():
+    path = sources.HOST_CA_FILES["ftp.tipo.gov.tw"]
+    text = path.read_text(encoding="ascii")
+    pem = text[text.index("-----BEGIN CERTIFICATE-----") :]
+    assert pem.count("BEGIN CERTIFICATE") == 1
+    digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper()
+    assert ":".join(digest[i : i + 2] for i in range(0, 64, 2)) == RECORDED_SHA256
+    # The header records the same value and where the file came from.
+    assert RECORDED_SHA256 in text
+    assert "https://sslserver.twca.com.tw/cacert/cyber_rootg3_2026.crt" in text
+
+
+def _subjects(context: ssl.SSLContext) -> set[str]:
+    return {
+        dict(part[0] for part in cert["subject"]).get("commonName", "")
+        for cert in context.get_ca_certs()
+    }
+
+
+def test_only_the_ftp_host_trusts_the_twca_root():
+    context = sources.host_ca_context("ftp.tipo.gov.tw")
+    assert context is not None
+    assert "TWCA CYBER Root CA G3" in _subjects(context)
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert context.verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN
+    assert sources.official_tls_verify("ftps://ftp.tipo.gov.tw/x") is not True
+    for url in (
+        "https://cloud.tipo.gov.tw/S220/opdata",
+        "https://openapi.twse.com.tw/v1/x",
+        "https://mopsov.twse.com.tw/x",
+    ):
+        verify = sources.official_tls_verify(url)
+        assert verify is True or "TWCA CYBER Root CA G3" not in _subjects(verify)
+    assert sources.host_ca_context("cloud.tipo.gov.tw") is None
+
+
+# --- fetch -------------------------------------------------------------------------
+
+
+def test_fetch_stores_a_whole_file_even_with_426_and_asks_nothing_again(
+    tmp_path, raw_dir
+):
+    path = pg.file_path(43, 16)
+    client = FakeClient({path: ISSUE})
+    client.replies[path] = "426 Connection closed; transfer aborted."
+    result = run_fetch(tmp_path / "dir", client, issues=[OLD])
+    assert result["status"] == "success", result
+    assert result["downloaded"] == [OLD]
+    assert result["requests"] == 4  # CONNECT, SIZE, MDTM, RETR
+    entry = pg.read_manifest(tmp_path / "dir")["issues"][OLD]
+    assert entry["reply"].startswith("426")
+    assert entry["size"] == len(ISSUE)
+    assert entry["file_sha256"] == hashlib.sha256(ISSUE).hexdigest()
+    assert entry["grants"] == 4 and entry["taiwan_grants"] == 3
+    assert entry["announce_date"] == "2016-06-01"
+    stored = Path(entry["payload_path"])
+    assert not stored.exists() and stored.with_name(stored.name + ".gz").exists()
+    assert pg.read_capture(entry["payload_path"], entry["payload_sha256"]) == ISSUE
+    log = [
+        json.loads(line)
+        for line in (tmp_path / "dir" / pg.REQUEST_LOG).read_text().splitlines()
+    ]
+    assert [r["command"] for r in log] == ["CONNECT", "SIZE", "MDTM", "RETR"]
+    assert log[-1]["reply"].startswith("426") and log[-1]["bytes"] == len(ISSUE)
+    again = run_fetch(tmp_path / "dir", FakeClient({}), issues=[OLD])
+    assert (again["requests"], again["kept"], again["downloaded"]) == (0, 1, [])
+
+
+def test_fetch_counts_a_short_file_as_a_failure_and_stores_nothing(tmp_path, raw_dir):
+    path = pg.file_path(43, 16)
+    client = FakeClient({path: ISSUE})
+    client.short[path] = len(ISSUE) - 10
+    result = run_fetch(tmp_path / "dir", client, issues=[OLD])
+    assert result["status"] == "partial"
+    assert OLD in result["failed"] and "SIZE" in result["failed"][OLD]
+    assert pg.read_manifest(tmp_path / "dir")["issues"] == {}
+    assert not (raw_dir / pg.RAW_SOURCE).exists()
+    assert not (tmp_path / "dir" / pg.PARTIAL).exists()
+    # The next run asks it again.
+    client.short.clear()
+    assert run_fetch(tmp_path / "dir", client, issues=[OLD])["downloaded"] == [OLD]
+
+
+def test_fetch_lists_the_directories_then_each_issue(tmp_path, raw_dir):
+    new_issue = issue_xml(
+        [
+            grant(
+                "I600001",
+                "B",
+                applicant(1, "甲", "A", "TW"),
+                volume=50,
+                published="112/06/01",
+            )
+        ]
+    )
+    client = FakeClient(
+        {pg.file_path(43, 16): ISSUE, pg.file_path(50, 16): new_issue},
+        listings={
+            "/ftp": ["/ftp/PatentIsuRegSpecXMLB_043016", "/ftp/other"],
+            **{f"/PatentIsuRegSpecXMLB/{r}": [] for r in range(107, 116)},
+        },
+    )
+    client.listings["/PatentIsuRegSpecXMLB/112"] = ["PatentIsuRegSpecXMLB_050016"]
+    result = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
+    assert result["status"] == "success", result
+    assert result["downloaded"] == [OLD, NEW]
+    assert result["listed"]["ftp"] == 1 and result["listed"]["112"] == 1
+    assert pg.read_manifest(tmp_path / "dir")["issues"][NEW]["path"].startswith(
+        "/PatentIsuRegSpecXMLB/112/"
+    )
+    # A second run lists only the newest directory again, and fetches nothing.
+    client.calls.clear()
+    again = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
+    assert again["downloaded"] == [] and again["kept"] == 2
+    assert client.calls == ["CONNECT", "NLST /PatentIsuRegSpecXMLB/112"]
+
+
+def test_fetch_waits_out_the_quiet_times_and_paces_requests(tmp_path, raw_dir):
+    # Taipei 21:10: the download would run into 21:15, so it waits to 23:30.
+    clock = Clock(datetime(2026, 12, 12, 13, 10, tzinfo=timezone.utc))
+    path = pg.file_path(43, 16)
+    result = run_fetch(tmp_path / "dir", FakeClient({path: ISSUE}), clock, issues=[OLD])
+    assert result["status"] == "success"
+    log = [
+        json.loads(line)
+        for line in (tmp_path / "dir" / pg.REQUEST_LOG).read_text().splitlines()
+    ]
+    retr = datetime.fromisoformat(log[-1]["at"]).astimezone(TAIPEI)
+    assert (retr.hour, retr.minute) >= (23, 30)
+    assert result["waited_seconds"] > 2 * 3600
+    # Requests after the first are 3.5 s apart at least.
+    times = [datetime.fromisoformat(r["at"]) for r in log]
+    assert all(b - a >= timedelta(seconds=3.5) for a, b in zip(times, times[1:]))
+
+
+def test_a_long_wait_closes_the_connection_and_connects_after_it(tmp_path, raw_dir):
+    # Taipei 11:45: the download would run into 11:50-12:10. The host drops an
+    # idle connection (421), so it closes before the wait and connects after.
+    clock = Clock(datetime(2026, 12, 12, 3, 45, tzinfo=timezone.utc))
+    path = pg.file_path(43, 16)
+    client = FakeClient({path: ISSUE})
+    closed: list[int] = []
+    client.close = lambda: closed.append(len(client.calls))
+    result = run_fetch(tmp_path / "dir", client, clock, issues=[OLD])
+    assert result["status"] == "success"
+    assert client.calls == [
+        "CONNECT",
+        f"SIZE {path}",
+        f"MDTM {path}",
+        "CONNECT",
+        f"RETR {path}",
+    ]
+    assert 3 in closed  # closed after MDTM, before the wait
+    log = [
+        json.loads(line)
+        for line in (tmp_path / "dir" / pg.REQUEST_LOG).read_text().splitlines()
+    ]
+    connect, retr = (
+        datetime.fromisoformat(r["at"]).astimezone(TAIPEI) for r in log[-2:]
+    )
+    assert (connect.hour, connect.minute) >= (12, 10)
+    assert retr - connect < timedelta(seconds=10)
+
+
+SEVEN = [f"0430{n:02d}" for n in range(1, 8)]
+
+
+def seven_issues() -> FakeClient:
+    # Issues 1 to 7 of 卷 43, each whole and valid: a Taiwan grant of its own.
+    return FakeClient(
+        {
+            pg.file_path(43, n): issue_xml(
+                [
+                    grant(
+                        f"I50000{n}",
+                        "B",
+                        applicant(1, "甲乙科技股份有限公司", "J", "TW"),
+                        issue=n,
+                    )
+                ]
+            )
+            for n in range(1, 8)
+        }
+    )
+
+
+def test_seven_valid_issues_are_all_stored(tmp_path, raw_dir):
+    result = run_fetch(tmp_path / "dir", seven_issues(), issues=SEVEN)
+    assert result["status"] == "success" and result["downloaded"] == SEVEN
+
+
+def test_seven_files_cut_short_stop_after_the_fifth(tmp_path, raw_dir):
+    # SIZE and MDTM work every time; a file cut short each time is still a host
+    # that fails: the run stops, the sixth issue gets no RETR (decision 7631951729).
+    client = seven_issues()
+    client.short = {path: 100 for path in client.files}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert result["failed_count"] == 5
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+    assert not any(pg.file_path(43, 6) in c for c in client.calls)
+    assert not (tmp_path / "raw").exists()
+
+
+def test_seven_transfers_broken_stop_after_the_fifth(tmp_path, raw_dir):
+    client = seven_issues()
+    client.retr_raise = {
+        path: OSError("data connection reset") for path in client.files
+    }
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+    # Each broken transfer closes the connection: the next issue connects again.
+    assert client.calls.count("CONNECT") == 5
+
+
+def test_files_that_do_not_read_count_too(tmp_path, raw_dir):
+    client = FakeClient({pg.file_path(43, int(x[3:])): b"<not xml" for x in SEVEN})
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] == "5 failed requests in a row"
+    assert sum(c.startswith("RETR") for c in client.calls) == 5
+
+
+def test_a_stored_issue_resets_the_count(tmp_path, raw_dir):
+    client = seven_issues()
+    # Four short, one whole, two short: never five in a row.
+    client.short = {pg.file_path(43, n): 100 for n in (1, 2, 3, 4, 6, 7)}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN)
+    assert result["aborted"] is None
+    assert result["downloaded"] == ["043005"]
+    assert result["failed_count"] == 6
+
+
+def test_a_transfer_over_the_limit_closes_the_connection(tmp_path, raw_dir):
+    client = seven_issues()
+    first = pg.file_path(43, 1)
+    client.retr_raise = {first: pg.GazetteError(f"{first} is over 1 bytes")}
+    result = run_fetch(tmp_path / "dir", client, issues=SEVEN[:2])
+    assert result["downloaded"] == ["043002"]
+    # Its reply is left unread: the next issue starts on a new connection.
+    assert client.calls.count("CONNECT") == 2 and client.closed >= 1
+
+
+def test_the_quiet_time_is_looked_at_again_after_the_interval():
+    # Taipei 21:14:58: the interval of 3.5 s runs into 21:15.
+    clock = Clock(datetime(2026, 12, 12, 13, 14, 58, tzinfo=timezone.utc))
+    pacer = pg.Pacer(clock.now, clock.sleep, clock.monotonic)
+    pacer.before()
+    pacer.done()
+    pacer.before()
+    sent = clock.moment.astimezone(TAIPEI)
+    assert (sent.hour, sent.minute) >= (23, 30)
+
+
+def test_fetch_stops_after_five_failures_in_a_row(tmp_path, raw_dir):
+    labels = [f"0430{n:02d}" for n in range(1, 8)]
+    client = FakeClient({pg.file_path(43, int(x[3:])): ISSUE for x in labels})
+    client.fail = {pg.file_path(43, int(x[3:])) for x in labels}
+    result = run_fetch(tmp_path / "dir", client, issues=labels)
+    assert result["status"] == "partial"
+    assert result["aborted"] == "5 failed requests in a row"
+    assert result["failed_count"] == 5
+
+
+def test_fetch_stops_at_max_requests_and_on_little_free_space(tmp_path, raw_dir):
+    path = pg.file_path(43, 16)
+    result = run_fetch(
+        tmp_path / "a", FakeClient({path: ISSUE}), issues=[OLD], max_requests=2
+    )
+    assert result["aborted"] == "--max-requests 2 reached"
+    assert result["requests"] == 2 and result["status"] == "partial"
+    clock = Clock()
+    low = pg.fetch(
+        tmp_path / "b",
+        client=FakeClient({path: ISSUE}),
+        issues=[OLD],
+        now=clock.now,
+        sleep=clock.sleep,
+        monotonic=clock.monotonic,
+        free_bytes=lambda _p: 4 * 1024**3,
+    )
+    assert low["aborted"].startswith("free space") and low["requests"] == 0
+
+
+def test_refused_off_the_research_db(tmp_path):
+    (tmp_path / "stock.db").write_bytes(b"")
+    result = pg.run_fetch(str(tmp_path / "d"), db_path=tmp_path / "stock.db")
+    assert result["status"] == "refused"
+    assert pg.run_apply(None, db_path=tmp_path / "stock.db")["status"] == "refused"
+    assert pg.run_name_map(None, db_path=tmp_path / "stock.db")["status"] == "refused"
+
+
+# --- the name map ------------------------------------------------------------------
+
+
+def test_filing_name_reads_the_auditors_addressee():
+    xml = "<a><![CDATA[戊己精密工業股份有限公司  公鑒:\n\n 戊\n己精密工業股份有限公司及子公司民國]]></a>"
+    assert pg.filing_name(xml) == "戊己精密工業股份有限公司"
+    html = "<p>甲乙科技股份有限公司　公鑒：</p><p>XX聯合會計師事務所</p>"
+    assert pg.filing_name(html) == "甲乙科技股份有限公司"
+    assert pg.filing_name("<p>沒有抬頭</p>") is None
+    # Whitespace gone, the auditors' names stick before the addressee.
+    stuck = (
+        "<a><![CDATA[2013-05-08 聯合會計師事務所 張三 李四 台中商業銀行股份有限公司 公鑒:"
+        "\n台中商業銀行股份有限公司(以下簡稱本行)]]></a>"
+    )
+    assert pg.filing_name(stuck) == "台中商業銀行股份有限公司"
+    heading = "<p>查核意見\n昱台國際股份有限公司 公鑒：</p><p>昱台國際股份有限公司</p>"
+    assert pg.filing_name(heading) == "昱台國際股份有限公司"
+    # Parentheses belong to the name; a bare suffix is no name.
+    assert pg.filing_name("<p>富林塑膠工業(開曼)控股股份有限公司 公鑒：</p>") == (
+        "富林塑膠工業(開曼)控股股份有限公司"
+    )
+    assert pg.filing_name("<p>XX事務所 股份有限公司 公鑒：</p>") is None
+    # A rare character written as an entity is that character.
+    assert (
+        pg.filing_name("<p>&#20870;星科技股份有限公司 公鑒：</p>")
+        == "\u5186星科技股份有限公司"
+    )
+    # The addressee wins over the history note; with none, a note's name seen
+    # once (a sentence running into it) is no name.
+    note = "<p>本公司之母公司讚譽國際有限公司(以下簡稱讚譽)</p>"
+    assert pg.filing_name(note) is None
+    assert (
+        pg.filing_name(note + "<p>亞德客股份有限公司 公鑒：</p>")
+        == "亞德客股份有限公司"
+    )
+    twice = "<p>甲乙銀行股份有限公司(以下簡稱本行)</p><p>甲乙銀行股份有限公司</p>"
+    assert pg.filing_name(twice) == "甲乙銀行股份有限公司"
+
+
+def test_normalize_unifies_the_listings_short_forms():
+    assert pg.normalize("中福國際(股)公司") == pg.normalize("中福國際股份有限公司")
+    assert pg.normalize("邁&#33834;科技　股份有限公司") == "邁\u842a科技股份有限公司"
+    assert pg.normalize("臺灣ＡＢＣ") == "台灣ABC"
+
+
+def test_name_runs_date_a_rename():
+    runs = pg.name_runs(
+        {(2013, 1): "舊名公司", (2013, 2): "舊名公司", (2013, 3): "新名公司"}
+    )
+    assert runs == [
+        ("舊名公司", None, date(2013, 6, 30) + timedelta(days=183)),
+        ("新名公司", date(2013, 4, 1), None),
+    ]
+
+
+def test_name_map_matches_by_day_and_prefers_the_company_itself():
+    names = pg.NameMap(
+        [
+            pg.NameEntry(
+                "甲公司", "1111", None, date(2015, 12, 31), "exact", "self", "xbrl"
+            ),
+            pg.NameEntry(
+                "甲公司", "2222", date(2016, 1, 1), None, "exact", "self", "xbrl"
+            ),
+            pg.NameEntry(
+                "乙公司", "1111", None, None, "exact", "subsidiary", "investees"
+            ),
+            pg.NameEntry("乙公司", "3333", None, None, "exact", "self", "listing"),
+            pg.NameEntry("丙公司", "1111", None, None, "exact", "self", "listing"),
+            pg.NameEntry("丙公司", "4444", None, None, "manual", "self", "manual"),
+        ]
+    )
+    assert names.match("甲公司", date(2015, 6, 1)).symbol == "1111"
+    assert names.match("甲 公 司", date(2016, 6, 1)).symbol == "2222"
+    assert names.match("乙公司", date(2016, 6, 1)).relation == "self"
+    assert names.match("丙公司", date(2016, 6, 1)) == "ambiguous"
+    assert names.match("丁公司", date(2016, 6, 1)) is None
+    assert pg.normalize("臺灣ＡＢＣ　股份有限公司") == "台灣ABC股份有限公司"
+
+
+def _capture(db, endpoint: str, payload) -> None:
+    run = IngestionRun(
+        run_type="collect",
+        source="official",
+        run_date=date(2026, 11, 20),
+        status="success",
+    )
+    db.add(run)
+    db.flush()
+    captured = sources.capture_payload("twse", endpoint, payload, "2026-11-20")
+    db.add(
+        RawPayload(
+            ingestion_run_id=run.id,
+            source="twse",
+            endpoint=endpoint,
+            payload_path=str(captured.payload_path),
+            sha256=captured.sha256,
+            data_as_of="2026-11-20",
+            collected_at=datetime(2026, 11, 20),
+        )
+    )
+
+
+def _archive(db, tmp_path, members: dict[str, str]) -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, text in members.items():
+            archive.writestr(name, text.encode("utf-8"))
+    data = buffer.getvalue()
+    digest = hashlib.sha256(data).hexdigest()
+    path = tmp_path / "raw" / "mops_tifrs" / f"{digest}.zip"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    run = IngestionRun(
+        run_type="x", source="official", run_date=date(2026, 11, 16), status="success"
+    )
+    db.add(run)
+    db.flush()
+    db.add(
+        RawPayload(
+            ingestion_run_id=run.id,
+            source="mops_tifrs",
+            endpoint="https://x/tifrs.zip",
+            payload_path=str(path),
+            sha256=digest,
+            data_as_of="2015-12-31",
+            collected_at=datetime(2026, 11, 16),
+        )
+    )
+
+
+def test_build_name_map_from_lists_filings_and_manual(factory, tmp_path):
+    report = "<p>{}　公鑒：</p>"
+    with factory() as db:
+        instrument(db, "1111")
+        instrument(db, "2222", status="delisted")
+        instrument(db, "3333", status="delisted")
+        _capture(
+            db,
+            sources.TWSE_LISTED_ENDPOINT,
+            [{"公司代號": "1111", "公司名稱": "甲乙科技股份有限公司"}],
+        )
+        _capture(
+            db,
+            sources.TPEX_LISTED_ENDPOINT,
+            [{"SecuritiesCompanyCode": "9999", "CompanyName": "不在庫"}],
+        )
+        _archive(
+            db,
+            tmp_path,
+            {
+                "tifrs-fr1-m1-ci-cr-1111-2015Q4.xml": report.format(
+                    "甲乙舊名股份有限公司"
+                ),
+                "tifrs-fr1-m1-ci-cr-2222-2015Q4.xml": report.format(
+                    "戊己精密工業股份有限公司"
+                ),
+                "tifrs-fr1-m1-ci-cr-8888-2015Q4.xml": report.format(
+                    "非上市股份有限公司"
+                ),
+            },
+        )
+        db.commit()
+        manual = tmp_path / "manual.json"
+        manual.write_text(
+            json.dumps(
+                [
+                    {
+                        "name": "丙丁子公司股份有限公司",
+                        "symbol": "1111",
+                        "relation": "subsidiary",
+                        "note": "x",
+                    },
+                    {"name": "非上市股份有限公司", "exclude": True},
+                ],
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        built = pg.build_name_map(db, manual)
+    entries = {(e["name"], e["symbol"], e["basis"]): e for e in built["entries"]}
+    assert set(entries) == {
+        ("甲乙舊名股份有限公司", "1111", "xbrl"),
+        ("甲乙科技股份有限公司", "1111", "listing"),
+        ("戊己精密工業股份有限公司", "2222", "xbrl"),
+        ("丙丁子公司股份有限公司", "1111", "manual"),
+    }
+    assert (
+        entries[("甲乙科技股份有限公司", "1111", "listing")]["valid_from"]
+        == "2015-10-01"
+    )
+    assert entries[("丙丁子公司股份有限公司", "1111", "manual")]["method"] == "manual"
+    assert built["counts"]["inactive_symbols"] == 2
+    assert built["counts"]["inactive_named"] == 1
+    assert built["inactive_unnamed"] == ["3333"]
+
+
+# --- apply -------------------------------------------------------------------------
+
+
+def write_map(path: Path) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "entries": [
+                    {
+                        "name": "甲乙科技股份有限公司",
+                        "symbol": "1111",
+                        "method": "exact",
+                        "basis": "listing",
+                    },
+                    {
+                        "name": "丙丁子公司股份有限公司",
+                        "symbol": "1111",
+                        "method": "exact",
+                        "relation": "subsidiary",
+                        "basis": "investees",
+                        "valid_from": "2016-01-01",
+                        "valid_to": "2017-06-30",
+                    },
+                    {
+                        "name": "戊己精密工業股份有限公司",
+                        "symbol": "2222",
+                        "method": "exact",
+                        "basis": "xbrl",
+                        "valid_to": "2016-12-31",
+                    },
+                ]
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+@pytest.fixture
+def fetched(tmp_path, raw_dir, factory):
+    directory = tmp_path / "dir"
+    result = run_fetch(
+        directory, FakeClient({pg.file_path(43, 16): ISSUE}), issues=[OLD]
+    )
+    assert result["status"] == "success"
+    write_map(directory / pg.NAME_MAP)
+    with factory() as db:
+        own = instrument(db, "1111")
+        instrument(db, "2222", status="delisted")
+        # Sessions on 06-02 and 06-03: the second after 06-01 is 06-03.
+        bars(db, own, [date(2016, 6, 2), date(2016, 6, 3)])
+        db.commit()
+    return directory
+
+
+def test_apply_writes_the_taiwan_grants_by_hand(fetched, factory):
+    with factory() as db:
+        result = pg.apply(db, fetched)
+        assert result["status"] == "success", result
+        assert result["requests"] == 0
+        assert (result["inserted"], result["changed"]) == (5, 5)
+        assert result["years"]["2016"] == {"issues": 1, "grants": 4, "taiwan_grants": 3}
+        ids = {i.symbol: i.id for i in db.scalars(select(Instrument))}
+        rows = {
+            (r.certificate_number, r.applicant_seq): r
+            for r in db.scalars(select(PatentGrant))
+        }
+        assert len(rows) == 5
+        first = rows[("I500001", 1)]
+        assert (first.instrument_id, first.match_method, first.match_basis) == (
+            ids["1111"],
+            "exact",
+            "listing",
+        )
+        assert (first.kind, first.patent_citations, first.other_citations) == (
+            "B",
+            2,
+            1,
+        )
+        assert first.available_date == date(2016, 6, 3)
+        assert first.available_rule == "second_session_after_announce"
+        assert first.data_as_of == first.announce_date == date(2016, 6, 1)
+        foreign = rows[("I500001", 2)]
+        assert (foreign.instrument_id, foreign.match_method) == (None, None)
+        subsidiary = rows[("D500003", 1)]
+        assert subsidiary.instrument_id is None
+        assert subsidiary.parent_instrument_id == ids["1111"]
+        assert subsidiary.ipc_main is None and subsidiary.patent_citations is None
+        assert rows[("I500004", 1)].instrument_id == ids["2222"]
+        assert rows[("I500004", 2)].applicant_name_zh == "王小明"
+        raw = db.get(RawPayload, first.raw_payload_id)
+        assert raw.source == "tipo" and raw.endpoint.startswith(
+            "ftps://ftp.tipo.gov.tw/ftp/"
+        )
+        run = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key == "patent_gazette:043016"
+            )
+        )
+        assert run.status == "success"
+        assert (
+            run.metadata_json["matched"] == 2 and run.metadata_json["subsidiary"] == 1
+        )
+        assert run.metadata_json["unmatched"] == 2
+        again = pg.apply(db, fetched)
+        assert again["changed"] == 0 and again["done_before"] == 1
+        assert db.scalar(select(PatentGrant.id).order_by(PatentGrant.id.desc())) == max(
+            r.id for r in rows.values()
+        )
+
+
+def test_apply_fills_the_available_date_later_with_no_request(fetched, factory):
+    with factory() as db:
+        db.execute(MarketBar.__table__.delete())
+        db.commit()
+        first = pg.apply(db, fetched)
+        assert first["pending_available"] == [OLD]
+        assert db.scalar(select(PatentGrant.available_date).limit(1)) is None
+        own = db.scalar(select(Instrument).where(Instrument.symbol == "1111"))
+        bars(db, own, [date(2016, 6, 2), date(2016, 6, 3)])
+        db.commit()
+        second = pg.apply(db, fetched)
+        assert second["reread_pending"] == 1 and second["updated"] == 5
+        assert set(db.scalars(select(PatentGrant.available_date))) == {date(2016, 6, 3)}
+
+
+def test_rematch_follows_a_changed_map(fetched, factory):
+    with factory() as db:
+        pg.apply(db, fetched)
+        path = fetched / pg.NAME_MAP
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["entries"].append(
+            {
+                "name": "外國公司",
+                "symbol": "2222",
+                "method": "manual",
+                "basis": "manual",
+            }
+        )
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        result = pg.apply(db, fetched, rematch=True)
+        assert result["rematched"] == 1 and result["requests"] == 0
+        row = db.scalar(
+            select(PatentGrant).where(
+                PatentGrant.applicant_seq == 2,
+                PatentGrant.certificate_number == "I500001",
+            )
+        )
+        assert row.match_method == "manual"
+
+
+def test_a_regenerated_file_is_listed_and_never_overwrites(fetched, factory):
+    with factory() as db:
+        pg.apply(db, fetched)
+    changed = ISSUE.replace(
+        "甲乙科技股份有限公司".encode(), "甲乙新科技股份有限公司".encode()
+    )
+    client = FakeClient({pg.file_path(43, 16): changed})
+    client.mdtm = lambda path: "20260609000000"
+    result = run_fetch(fetched, client, issues=[OLD], recheck=True)
+    assert result["revised"] == [OLD], result
+    with factory() as db:
+        applied = pg.apply(db, fetched)
+        assert applied["changed"] == 0
+        assert applied["revisions"][OLD]["changed"] == 1
+        assert applied["revisions"][OLD]["added"] == 0
+        names = set(db.scalars(select(PatentGrant.applicant_name_zh)))
+        assert "甲乙科技股份有限公司" in names and "甲乙新科技股份有限公司" not in names
+
+
+def test_apply_lists_the_issues_with_no_taiwan_grant(tmp_path, raw_dir, factory):
+    directory = tmp_path / "dir"
+    foreign = issue_xml(
+        [grant("M500002", "U", applicant(1, "日本會社", "NIHON KK", "JP"))]
+    )
+    run_fetch(directory, FakeClient({pg.file_path(43, 16): foreign}), issues=[OLD])
+    write_map(directory / pg.NAME_MAP)
+    with factory() as db:
+        result = pg.apply(db, directory)
+        assert result["status"] == "success"
+        assert result["inserted"] == 0
+        assert result["no_taiwan_grants"] == [OLD]
+        # A rerun writes nothing and still lists it.
+        assert pg.apply(db, directory)["no_taiwan_grants"] == [OLD]
+
+
+def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
+    tmp_path, monkeypatch, capsys
+):
+    import argparse
+
+    from worker import cli
+
+    def args(command):
+        return argparse.Namespace(
+            command="patent-gazette", patent_gazette_command=command
+        )
+
+    assert cli.maintenance_guarded(args("apply")) == "patent-gazette apply"
+    assert cli.maintenance_guarded(args("fetch")) is None
+    assert cli.maintenance_guarded(args("name-map")) is None
+    monkeypatch.setattr(cli, "DB_PATH", tmp_path / "stock.db")
+    (tmp_path / "stock.db").write_bytes(b"")
+    for command in ("fetch", "name-map", "apply"):
+        assert "research-db.json" in (cli.research_command_refusal(args(command)) or "")
+        monkeypatch.setattr("sys.argv", ["worker.cli", "patent-gazette", command])
+        for runner in ("run_patent_fetch", "run_patent_name_map", "run_patent_apply"):
+            monkeypatch.setattr(cli, runner, lambda *a, **k: pytest.fail("ran"))
+        monkeypatch.setattr(
+            cli.scheduled_job,
+            "MaintenanceHold",
+            lambda *a, **k: pytest.fail("held maintenance mode before refusing"),
+        )
+        with pytest.raises(SystemExit) as stopped:
+            cli.main()
+        assert stopped.value.code == 2
+        out = json.loads(capsys.readouterr().out)
+        assert out["status"] == "refused"
+
+
+def test_apply_needs_the_name_map(fetched, factory):
+    (fetched / pg.NAME_MAP).unlink()
+    with factory() as db, pytest.raises(pg.Refused, match="name-map"):
+        pg.apply(db, fetched)
+
+
+def test_a_naive_utc_clock_is_never_read_as_local_time(tmp_path, raw_dir):
+    # app.clock.utcnow is naive UTC; the log and the manifest stay in UTC.
+    clock = Clock(MORNING.replace(tzinfo=None))
+    path = pg.file_path(43, 16)
+    run_fetch(tmp_path / "dir", FakeClient({path: ISSUE}), clock, issues=[OLD])
+    first = json.loads((tmp_path / "dir" / pg.REQUEST_LOG).read_text().splitlines()[0])
+    assert first["at"].startswith("2026-12-12T03:00")
+    entry = pg.read_manifest(tmp_path / "dir")["issues"][OLD]
+    assert entry["fetched_at"].startswith("2026-12-12T03:00")
