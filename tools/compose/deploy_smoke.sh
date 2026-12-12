@@ -6,7 +6,9 @@
 #
 # A throwaway origin holding this checkout's files as one commit with the tags t1 and t2, a
 # release checkout cloned from it, a fake gh that reports every commit's CI as success, and
-# --no-comment. Its own project (DEPLOY_SMOKE_PROJECT, default stock-lab-deploy-smoke) and
+# --no-comment. The origin's scheduler runs on a quiet clock (tools/compose/smoke_clock.py,
+# #1531): serve --now at a Monday 22:16, so no trigger fires during the smoke and takes a
+# lock the steps below expect free or the test job's. Its own project (DEPLOY_SMOKE_PROJECT, default stock-lab-deploy-smoke) and
 # ports (DEPLOY_SMOKE_WEB_PORT 18180, DEPLOY_SMOKE_API_PORT 18100), no env file; it never
 # reads .env and never touches another project.
 #
@@ -14,8 +16,8 @@
 # 2. A job holds the daily lock in the scheduler: deploy t2 is refused (exit 1); the images,
 #    containers, volumes and the volume's deploy.json are as before, and the job still runs
 #    and holds the lock (a refused deploy leaves a running job alone, #430). The seed marks
-#    today's daily done, so serve starts no catch-up daily that would hold the lock instead
-#    (the 21:30 and 23:00 triggers still can: see the seed).
+#    the quiet clock's day's daily done, so serve starts no catch-up daily that would hold
+#    the lock instead.
 # 2b. The DB's alembic_version set behind, then ahead of t2's head: deploy t2 is refused (exit
 #    1) after its build, the containers, volumes and deploy.json as before, every service on
 #    t1, the DB revision as set (#456). Then back at the head.
@@ -60,10 +62,18 @@ fail() {
 }
 
 # The origin: this checkout's tracked files as they are in the working tree (a shallow CI
-# checkout cannot be pushed), committed once and tagged twice.
+# checkout cannot be pushed), the scheduler's command on the quiet clock, committed once and
+# tagged twice.
 git_q() { git -c user.name=deploy-smoke -c user.email=deploy-smoke@example.com -c init.defaultBranch=main "$@"; }
 mkdir -p "$work/src" "$work/bin"
 git -C "$repo" ls-files -z | tar -C "$repo" --null -T - -cf - | tar -xf - -C "$work/src"
+# On the real clock the scheduler's triggers fired during the smoke: the 21:30 daily held
+# the daily lock before step 2's test job could, news on an even hour and the watchdog at :15
+# and :45 held theirs as a deploy asked for them (#1531). serve --now starts its clock at a
+# moment no trigger fires near (backend/tests/test_deploy_smoke_clock.py).
+"$python" "$repo/tools/compose/smoke_clock.py" rewrite "$work/src/docker-compose.yml" \
+    || fail "could not put the scheduler on the quiet clock"
+quiet_day="$("$python" "$repo/tools/compose/smoke_clock.py" day | tr -d '\r')"
 git_q -C "$work/src" init --quiet
 git_q -C "$work/src" add -A
 git_q -C "$work/src" commit --quiet -m "deploy smoke"
@@ -116,28 +126,27 @@ expect_images() {
         || fail "the services do not all run their $tag images"
 }
 
-echo "== seed: the verify fixture database in the project's stock-data volume, today's daily done"
+echo "== seed: the verify fixture database in the project's stock-data volume, the quiet day's daily done"
 # serve runs a daily as it starts on a weekday past 21:30 when the day's has not completed
-# (worker/serve.py missed_daily); that daily would hold the daily lock of step 2 (#430). A
-# success row of today (Taipei) keeps it from starting. The 21:30 and 23:00 triggers do not
-# read schedule_runs: a smoke that runs across one of them can still find their daily holding
-# the lock (or news on an even hour, the watchdog at :15 and :45 holding theirs), and then
-# fails, saying so (step 2's checks, or deploy t2 refused in step 3).
+# (worker/serve.py missed_daily); that daily would hold the daily lock of step 2 (#430). The
+# quiet clock is a Monday 22:16 (smoke_clock.py), so a success row of its day keeps it from
+# starting. No trigger fires within 25 minutes of each scheduler's start (#1531): a smoke
+# that took longer could still meet one, and fails then, saying so (step 2's checks, or a
+# deploy refused for 排程執行中).
 STOCK_RELEASE_TAG=seed compose run --rm --no-deps --build -e STOCK_SEED_FIXTURE=1 api python -X utf8 -c '
-import sqlite3
-from datetime import datetime, timedelta, timezone
+import sqlite3, sys
+from datetime import datetime, timezone
 
-now = datetime.now(timezone.utc)
-today = now.astimezone(timezone(timedelta(hours=8))).date().isoformat()
-stamp = now.replace(tzinfo=None).isoformat(sep=" ")
+day = sys.argv[1]
+stamp = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")
 with sqlite3.connect("/data/stock.db") as conn:
     conn.execute(
         "INSERT INTO schedule_runs (job, target_date, trigger, status, started_at, finished_at,"
         " records, summary_json) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
-        ("daily", today, "manual", "success", stamp, stamp, "{}"),
+        ("daily", day, "manual", "success", stamp, stamp, "{}"),
     )
-print("daily done:", today)
-'
+print("daily done:", day)
+' "$quiet_day"
 
 echo "== 1. deploy t1, no scheduler running"
 deploy t1 | tee "$work/t1.json"
