@@ -3144,6 +3144,7 @@ OMITTED_TABLES: dict[str, str] = {
     "xbrl_text_blocks": "同 valuation_daily（#1466 季報 XBRL 13 個文字段的 sha256 與字數）",
     "occupation_employment": "同 valuation_daily（#1487 勞動部職類別薪資調查的中行業 × 職類）",
     "patent_grants": "同 valuation_daily（#1522 智慧局專利公報的台灣申請人核准案）",
+    "commodity_prices": "同 valuation_daily（#1559 EIA 油氣現貨日價與主計總處進口物價指數）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "quarterly_statements": (
