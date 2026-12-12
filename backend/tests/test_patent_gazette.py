@@ -59,7 +59,10 @@ def grant(
     ipc: str | None = "H01L21/00",
     refs: int | None = None,
     orefs: int | None = None,
+    appl: str | None = None,
+    extra: str = "",
 ) -> str:
+    appl = f"1{cert[1:]}" if appl is None else appl
     ipc_xml = (
         f'<classification-ipc><main-classification edition="x">{ipc}</main-classification>'
         "</classification-ipc>"
@@ -89,11 +92,11 @@ def grant(
       <kindcode>{kind}</kindcode>
       <publication-reference><document-id><doc-number>{cert}</doc-number><kind /><date>{published}</date></document-id></publication-reference>
       <certificate-number><document-id><doc-number>{cert}</doc-number><kind /><date /></document-id></certificate-number>
-      <application-reference appl-type="invention"><document-id><doc-number>1{cert[1:]}</doc-number><kind /><date>{appl_date}</date></document-id></application-reference>
+      <application-reference appl-type="invention"><document-id><doc-number>{appl}</doc-number><kind /><date>{appl_date}</date></document-id></application-reference>
       {ipc_xml}
       <parties><applicants>{applicants}
       </applicants></parties>
-      {refs_xml}{orefs_xml}
+      {refs_xml}{orefs_xml}{extra}
     </tw-bibliographic-data-grant>
     <claims><claim>一種裝置。</claim></claims>
   </tw-patent-grant>"""
@@ -337,9 +340,88 @@ def test_a_grant_of_another_issue_or_twice_is_refused():
     other = pg.parse_issue(issue_xml([grant("I1", "B", "", issue=17)]))
     with pytest.raises(pg.GazetteError, match="期 17"):
         pg.check_issue(other, 43, 16)
-    twice = pg.parse_issue(issue_xml([grant("I1", "B", ""), grant("I1", "B", "")]))
-    with pytest.raises(pg.GazetteError, match="twice"):
+    twice = pg.parse_issue(
+        issue_xml([grant("I1", "B", ""), grant("I1", "B", "", ipc="H01L23/00")])
+    )
+    with pytest.raises(pg.GazetteError, match="I1 twice"):
         pg.check_issue(twice, 43, 16)
+    dated = pg.parse_issue(
+        issue_xml(
+            [
+                grant("D1", "S1", "", appl="1U01"),
+                grant("D1", "S1", "", appl="1U02", appl_date="104/01/06"),
+            ]
+        )
+    )
+    with pytest.raises(pg.GazetteError, match="D1 twice"):
+        pg.check_issue(dated, 43, 16)
+
+
+def drawing(appl: str, width: int) -> str:
+    return f'<drawings><img file="{appl}/001.jpg" wi="{width}" he="615" /></drawings>'
+
+
+def test_records_of_one_certificate_that_differ_in_the_application_are_one_grant():
+    # 卷 40 第 1 期 has one design twice: application numbers ending U01 and
+    # U02, every parsed field the same, the drawings (filed under each
+    # application number) of other sizes. Before, the whole issue was refused.
+    tw = applicant(1, "甲乙科技股份有限公司", "JIAYI TECH", "TW")
+
+    def design(appl: str | None, width: int) -> str:
+        return grant(
+            "D500001",
+            "S1",
+            tw,
+            ipc=None,
+            appl=appl or "",
+            extra=drawing(appl or "", width),
+        )
+
+    parsed = pg.parse_issue(
+        issue_xml(
+            [
+                design("101300001U01", 602),
+                design("101300001U02", 615),
+                design("101300001U03", 602),
+                grant("I500002", "B", tw, appl=""),
+                grant("I500002", "B", tw),
+            ]
+        )
+    )
+    assert pg.check_issue(parsed, 43, 16) == date(2016, 6, 1)
+    assert [(g.certificate_number, g.application_number) for g in parsed.grants] == [
+        ("D500001", "101300001U01"),
+        ("I500002", "1500002"),
+    ]
+    assert parsed.problems == [
+        "D500001 again with application 101300001U02; kept 101300001U01;"
+        " other content differs",
+        "D500001 again with application 101300001U03; kept 101300001U01",
+        # The one with an application number is kept over the one without.
+        "I500002 again with application None; kept 1500002",
+    ]
+    assert (parsed.duplicates, parsed.duplicates_other_content) == (3, 1)
+    rows = pg.rows_of(parsed, date(2016, 6, 1))
+    assert sorted(rows) == [("D500001", 1), ("I500002", 1)]
+    assert rows[("D500001", 1)]["application_number"] == "101300001U01"
+
+
+def test_records_of_one_certificate_with_applicants_in_another_order_fail():
+    one = applicant(1, "甲乙科技股份有限公司", "JIAYI TECH", "TW")
+    two = applicant(2, "外國公司", "FOREIGN CORP", "US")
+    swapped = applicant(1, "外國公司", "FOREIGN CORP", "US") + applicant(
+        2, "甲乙科技股份有限公司", "JIAYI TECH", "TW"
+    )
+    parsed = pg.parse_issue(
+        issue_xml(
+            [
+                grant("D1", "S1", one + two, appl="1U01"),
+                grant("D1", "S1", swapped, appl="1U02"),
+            ]
+        )
+    )
+    with pytest.raises(pg.GazetteError, match="D1 twice"):
+        pg.check_issue(parsed, 43, 16)
 
 
 def test_paths_of_the_two_layouts():
@@ -1136,6 +1218,67 @@ def test_apply_lists_the_issues_with_no_taiwan_grant(tmp_path, raw_dir, factory)
         assert result["no_taiwan_grants"] == [OLD]
         # A rerun writes nothing and still lists it.
         assert pg.apply(db, directory)["no_taiwan_grants"] == [OLD]
+
+
+def test_fetch_and_apply_count_the_records_dropped_as_one_grant(
+    tmp_path, raw_dir, factory
+):
+    directory = tmp_path / "dir"
+    tw = applicant(1, "甲乙科技股份有限公司", "JIAYI TECH", "TW")
+    body = issue_xml(
+        [
+            grant("D500001", "S1", tw, appl="101300001U01", extra=drawing("U01", 602)),
+            grant("D500001", "S1", tw, appl="101300001U02", extra=drawing("U02", 615)),
+            grant("D500002", "S1", tw, appl="101300002U01"),
+            grant("D500002", "S1", tw, appl="101300002U02"),
+            grant("I500003", "B", tw),
+        ]
+    )
+    result = run_fetch(
+        directory, FakeClient({pg.file_path(43, 16): body}), issues=[OLD]
+    )
+    assert result["status"] == "success", result
+    assert (result["duplicates"], result["duplicates_other_content"]) == (2, 1)
+    entry = pg.read_manifest(directory)["issues"][OLD]
+    # total-count is 5; the issue has 3 grants.
+    assert (entry["grants"], entry["taiwan_grants"]) == (3, 3)
+    assert (entry["duplicates"], entry["duplicates_other_content"]) == (2, 1)
+    assert entry["problems"] == [
+        "D500001 again with application 101300001U02; kept 101300001U01;"
+        " other content differs",
+        "D500002 again with application 101300002U02; kept 101300002U01",
+    ]
+    write_map(directory / pg.NAME_MAP)
+    with factory() as db:
+        applied = pg.apply(db, directory)
+        assert applied["status"] == "success", applied
+        assert applied["inserted"] == 3
+        assert (applied["duplicates"], applied["duplicates_other_content"]) == (2, 1)
+        assert applied["years"]["2016"] == {
+            "issues": 1,
+            "grants": 3,
+            "taiwan_grants": 3,
+            "duplicates": 2,
+            "duplicates_other_content": 1,
+        }
+        run = db.scalar(
+            select(IngestionRun).where(
+                IngestionRun.request_key == "patent_gazette:043016"
+            )
+        )
+        assert run.metadata_json["grants"] == 3
+        assert run.metadata_json["duplicates"] == 2
+        assert run.metadata_json["duplicates_other_content"] == 1
+        assert run.metadata_json["problems"] == entry["problems"]
+        assert sorted(
+            db.execute(
+                select(PatentGrant.certificate_number, PatentGrant.application_number)
+            ).all()
+        ) == [
+            ("D500001", "101300001U01"),
+            ("D500002", "101300002U01"),
+            ("I500003", "1500003"),
+        ]
 
 
 def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(

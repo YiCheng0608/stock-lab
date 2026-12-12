@@ -61,7 +61,7 @@ import time
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Protocol
@@ -225,6 +225,10 @@ class Grant:
     patent_citations: int | None
     other_citations: int | None
     applicants: tuple[Applicant, ...]
+    # sha256 of the whole record with its application number taken out: what
+    # tells two records of one certificate apart beyond the parsed fields
+    # (title, drawings, inventors, agents, Locarno …); not compared.
+    content: str | None = field(default=None, compare=False)
 
     @property
     def has_taiwan(self) -> bool:
@@ -236,6 +240,10 @@ class ParsedIssue:
     total_count: int | None
     grants: list[Grant] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # records dropped by check_issue as another record of a kept certificate,
+    # and of those, the ones whose content beyond the parsed fields differs
+    duplicates: int = 0
+    duplicates_other_content: int = 0
 
 
 def _clean(text: str | None) -> str | None:
@@ -327,6 +335,20 @@ def parse_grant(element: ElementTree.Element) -> Grant:
                 _clean(book.findtext("english-country")) if book is not None else None,
             )
         )
+    number = data.find("application-reference/document-id/doc-number")
+    application_number = _clean(number.text) if number is not None else None
+    # The tail (text after the record) is not of the record, and iterparse
+    # may not have read it yet.
+    tail, element.tail = element.tail, None
+    if number is not None:
+        text, number.text = number.text, None
+    whole = ElementTree.tostring(element, encoding="utf-8")
+    element.tail = tail
+    if number is not None:
+        number.text = text
+    if application_number:
+        # Drawings sit under a directory named for the application number.
+        whole = whole.replace(application_number.encode("utf-8"), b"")
     return Grant(
         volume=volume,
         issue=issue,
@@ -335,9 +357,7 @@ def parse_grant(element: ElementTree.Element) -> Grant:
         announce_date=parse_date(
             data.findtext("publication-reference/document-id/date")
         ),
-        application_number=_clean(
-            data.findtext("application-reference/document-id/doc-number")
-        ),
+        application_number=application_number,
         application_date=parse_date(
             data.findtext("application-reference/document-id/date")
         ),
@@ -345,6 +365,7 @@ def parse_grant(element: ElementTree.Element) -> Grant:
         patent_citations=_count(element, "refs", "ref"),
         other_citations=_count(element, "orefs", "oref"),
         applicants=tuple(applicants),
+        content=hashlib.sha256(whole).hexdigest(),
     )
 
 
@@ -378,20 +399,52 @@ def parse_issue(data: bytes) -> ParsedIssue:
 
 def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
     """The issue's 公告日; GazetteError when a grant is of another issue, two
-    share a certificate, or no grant has a 公告日."""
+    share a certificate and differ in a parsed field other than the
+    application number, or no grant has a 公告日.
 
-    seen: set[str] = set()
+    Records of one certificate are one grant (the table's key is the
+    certificate and the applicant's seq) when every parsed field (``Grant``:
+    kind, 公告日, application date, IPC, citation counts, applicants in order)
+    but the application number is the same: the first in the file is kept
+    (one with an application number before one without), the others dropped,
+    counted in ``duplicates`` and noted in ``problems``.  The title,
+    drawings, inventors, agents and Locarno class are not compared; when the
+    rest of the record differs too (``Grant.content``, the application number
+    taken out) the note says ``other content differs`` and
+    ``duplicates_other_content`` counts it.  卷 40 第 1 期 has one such pair:
+    application numbers ending U01 and U02, the 8 drawings of other sizes,
+    maybe two designs under one certificate."""
+
+    seen: dict[str, int] = {}
+    kept: list[Grant] = []
     days: Counter[date] = Counter()
     for grant in parsed.grants:
         if (grant.volume, grant.issue) != (volume, issue):
             raise GazetteError(
                 f"{grant.certificate_number} is of 卷 {grant.volume} 期 {grant.issue}"
             )
-        if grant.certificate_number in seen:
-            raise GazetteError(f"{grant.certificate_number} twice")
-        seen.add(grant.certificate_number)
+        at = seen.get(grant.certificate_number)
+        if at is not None:
+            first = kept[at]
+            if replace(grant, application_number=first.application_number) != first:
+                raise GazetteError(f"{grant.certificate_number} twice")
+            if first.application_number is None and grant.application_number:
+                kept[at], grant = grant, first
+            note = (
+                f"{grant.certificate_number} again with application"
+                f" {grant.application_number}; kept {kept[at].application_number}"
+            )
+            parsed.duplicates += 1
+            if grant.content != kept[at].content:
+                note += "; other content differs"
+                parsed.duplicates_other_content += 1
+            parsed.problems.append(note)
+            continue
+        seen[grant.certificate_number] = len(kept)
+        kept.append(grant)
         if grant.announce_date is not None:
             days[grant.announce_date] += 1
+    parsed.grants[:] = kept
     if not days:
         raise GazetteError("no grant has a 公告日")
     if len(days) > 1:
@@ -718,6 +771,8 @@ def fetch(
         "rechecked": 0,
         "revised": [],
         "bytes": 0,
+        "duplicates": 0,
+        "duplicates_other_content": 0,
         "requests_by_command": Counter(),
     }
 
@@ -850,6 +905,8 @@ def fetch(
             collected_at=fetched_at,
         )
         result["bytes"] += len(body)
+        result["duplicates"] += parsed.duplicates
+        result["duplicates_other_content"] += parsed.duplicates_other_content
         return {
             "path": path,
             "url": url,
@@ -864,6 +921,8 @@ def fetch(
             "announce_date": announce.isoformat(),
             "grants": len(parsed.grants),
             "taiwan_grants": sum(1 for g in parsed.grants if g.has_taiwan),
+            "duplicates": parsed.duplicates,
+            "duplicates_other_content": parsed.duplicates_other_content,
             "problems": parsed.problems[:MAX_LISTED],
         }
 
@@ -1665,6 +1724,8 @@ def apply(
             "grants": len(parsed.grants),
             "taiwan_grants": taiwan,
             "rows": len(wanted),
+            "duplicates": parsed.duplicates,
+            "duplicates_other_content": parsed.duplicates_other_content,
             "problems": parsed.problems[:MAX_LISTED],
             "pending_available": issue_counts["pending_available"],
             "compared_revisions": (run.metadata_json or {}).get(
@@ -1686,6 +1747,11 @@ def apply(
         years[year]["issues"] += 1
         years[year]["grants"] += len(parsed.grants)
         years[year]["taiwan_grants"] += taiwan
+        if parsed.duplicates:
+            years[year]["duplicates"] += parsed.duplicates
+            years[year]["duplicates_other_content"] += parsed.duplicates_other_content
+        counts["duplicates"] += parsed.duplicates
+        counts["duplicates_other_content"] += parsed.duplicates_other_content
         for key in ("inserted", "updated", "removed", "unchanged", "pending_available"):
             counts[key] += issue_counts[key]
         if issue_counts["pending_available"]:
