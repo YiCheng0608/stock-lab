@@ -2521,7 +2521,9 @@ def test_close_task_refuses_a_named_name_missing_from_checked_out_evidence(
     (close.extra / "out").mkdir()
     (close.extra / "out" / "q4.txt").write_text("4", encoding="utf-8")
     _name_it(
-        close, "pr-body", f"~/{close.extra.name}/q/q1.py、~/{close.extra.name}/out/q4.txt"
+        close,
+        "pr-body",
+        f"~/{close.extra.name}/q/q1.py、~/{close.extra.name}/out/q4.txt",
     )
     evidence = close.data / "evidence" / "282"
     _sums_kept(evidence, {"q/q1.py": "select 1"})
@@ -4298,9 +4300,8 @@ def test_close_task_skips_the_scratchpads_it_cannot_find(
         del env["CLAUDE_CODE_SESSION_ID"]
     elif case == "unreadable":
         scratch.write("gh_comments.fail", "HTTP 502")
-        # Unreadable comments refuse the evidence check (#1545) unless evidence/<n>/
-        # checks out: with it, the close reaches the scratchpads.
-        _sums(scratch.data / "evidence" / "282")
+        # Unreadable comments refuse the evidence check (#1545), even with evidence/<n>/
+        # that checks out (#1557): a reason given lets the close reach the scratchpads.
     elif case == "not_found":
         scratch.answer("gh_comments", [_start(S_MISSING)])
     shutil.rmtree(scratch.old)
@@ -4313,6 +4314,16 @@ def test_close_task_skips_the_scratchpads_it_cannot_find(
             "282",
             "--extra-dir",
             scratch.extra.as_posix(),
+            **env,
+        )
+    elif case == "unreadable":
+        result = scratch.run(
+            "close_task.sh",
+            "282",
+            "--extra-dir",
+            scratch.extra.as_posix(),
+            "--no-evidence-needed",
+            "留言讀不到的測試",
             **env,
         )
     else:
