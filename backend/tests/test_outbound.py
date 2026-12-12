@@ -124,6 +124,11 @@ def test_a_good_check_from_elsewhere_hits_with_its_own_message(bad) -> None:
 def test_settings_that_cannot_be_read_fail_rule_g(tmp_path, monkeypatch) -> None:
     broken = tmp_path / "workflow.json"
     broken.write_text("{ not json", encoding="utf-8")
+    # Load the project rules from the real settings first: checks.project_rules() is
+    # cached and fails closed on settings it cannot read (#1514), so without this the
+    # test passed only when another test in the worker had filled the cache (#1546).
+    # The broken settings then reach only the outbound checks, which this test is about.
+    checks.project_rules()
     monkeypatch.setattr(workflow_config, "CONFIG", broken)
     errors = rule_g(MASKED)
     assert len(errors) == 1 and "流程設定讀不到" in errors[0], errors
