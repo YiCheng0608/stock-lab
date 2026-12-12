@@ -94,6 +94,9 @@ REQUEST_KEY = "patent_gazette:{label}"
 FIRST_VOLUME = 40  # 2013, the first issue with patent.xml
 # 卷 40～44 (2013～2017) sit under /ftp/; from 卷 45 under the 民國 year.
 OLD_LAYOUT_LAST_VOLUME = 44
+# The gazette comes out on the 1st, 11th and 21st of each month: 36 issues a
+# volume (the 民國 year directories list 36, #1450).
+ISSUES_PER_VOLUME = 36
 VOLUME_TO_AD = 1973  # 卷 43 is 2016
 VOLUME_TO_ROC = 62  # 卷 43 is 民國 105
 ROC_OFFSET = 1911
@@ -166,12 +169,23 @@ def file_url(path: str) -> str:
     return f"ftps://{HOST}{path}"
 
 
+def old_layout_issues(first_volume: int, last_volume: int) -> list[str]:
+    """The labels of the /ftp/ layout's volumes in range, ``ISSUES_PER_VOLUME``
+    each: /ftp holds far more than the gazette and is not listed (its NLST gave
+    nothing in 120 s, 2026-12-12)."""
+
+    return [
+        label_of(volume, issue)
+        for volume in range(first_volume, min(last_volume, OLD_LAYOUT_LAST_VOLUME) + 1)
+        for issue in range(1, ISSUES_PER_VOLUME + 1)
+    ]
+
+
 def listing_dirs(first_volume: int, last_volume: int) -> list[tuple[str, str]]:
-    """[(key, directory)] whose names list the issues of the volumes."""
+    """[(key, directory)] whose names list the issues of the volumes (民國 year
+    layout only: see ``old_layout_issues``)."""
 
     dirs: list[tuple[str, str]] = []
-    if first_volume <= OLD_LAYOUT_LAST_VOLUME:
-        dirs.append(("ftp", "/ftp"))
     for volume in range(max(first_volume, OLD_LAYOUT_LAST_VOLUME + 1), last_volume + 1):
         roc = volume + VOLUME_TO_ROC
         dirs.append((str(roc), f"/PatentIsuRegSpecXMLB/{roc}"))
@@ -697,6 +711,7 @@ def fetch(
     aborted: str | None = None
     result: dict[str, Any] = {
         "listed": {},
+        "enumerated": 0,
         "downloaded": [],
         "kept": 0,
         "failed": {},
@@ -773,12 +788,12 @@ def fetch(
         found: list[str] = []
         listings = manifest["listings"]
         dirs = listing_dirs(first_volume, last_volume)
-        newest = max(listings, key=lambda k: (k != "ftp", k), default=None)
+        found += old_layout_issues(first_volume, last_volume)
+        result["enumerated"] = len(found)
+        newest = max((k for k in listings if k != "ftp"), default=None)
         for key, path in dirs:
             stored = listings.get(key)
-            current = (
-                key != "ftp" and int(key) >= volume_of_year(today.year) + VOLUME_TO_ROC
-            )
+            current = int(key) >= volume_of_year(today.year) + VOLUME_TO_ROC
             if stored is None or current or key == newest:
                 names = request("NLST", path, lambda p=path: client.names(p))
                 stored = {
