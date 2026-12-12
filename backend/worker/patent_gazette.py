@@ -793,9 +793,7 @@ def fetch(
         newest = max((k for k in listings if k != "ftp"), default=None)
         for key, path in dirs:
             stored = listings.get(key)
-            current = (
-                key != "ftp" and int(key) >= volume_of_year(today.year) + VOLUME_TO_ROC
-            )
+            current = int(key) >= volume_of_year(today.year) + VOLUME_TO_ROC
             if stored is None or current or key == newest:
                 names = request("NLST", path, lambda p=path: client.names(p))
                 stored = {

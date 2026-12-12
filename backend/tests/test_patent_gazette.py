@@ -358,6 +358,8 @@ def test_paths_of_the_two_layouts():
     old = pg.old_layout_issues(43, 46)
     assert len(old) == 72 and old[0] == "043001" and old[-1] == "044036"
     assert pg.old_layout_issues(45, 50) == []
+    first = pg.old_layout_issues(40, 41)
+    assert len(first) == 72 and first[-1] == "041036"
     assert pg.volume_of_year(2013) == 40
     assert pg.issues_listed(
         [
@@ -520,6 +522,61 @@ def test_fetch_lists_the_directories_then_each_issue(tmp_path, raw_dir):
     again = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
     assert again["downloaded"] == [] and again["kept"] == 73
     assert client.calls == ["CONNECT", "NLST /PatentIsuRegSpecXMLB/112"]
+
+
+def test_a_rerun_of_the_ftp_layout_alone_sends_nothing(tmp_path, raw_dir):
+    client = FakeClient(
+        {
+            pg.file_path(40, n): issue_xml(
+                [
+                    grant(
+                        f"I540{n:02d}",
+                        "B",
+                        applicant(1, "甲", "A", "TW"),
+                        volume=40,
+                        issue=n,
+                    )
+                ]
+            )
+            for n in range(1, 37)
+        }
+    )
+    first = run_fetch(tmp_path / "dir", client, first_year=2013, last_year=2013)
+    assert first["status"] == "success" and first["enumerated"] == 36
+    client.calls.clear()
+    again = run_fetch(tmp_path / "dir", client, first_year=2013, last_year=2013)
+    assert again["requests"] == 0 and again["kept"] == 36 and client.calls == []
+
+
+def test_an_issue_counted_but_missing_is_asked_again_on_each_rerun(tmp_path, raw_dir):
+    # Five missing issues of 卷 40: the first run goes past them (stored issues
+    # between them reset the count); a rerun asks only them, five in a row,
+    # and stops: the issues after them, not yet stored, are not reached.
+    files = {
+        pg.file_path(40, n): issue_xml(
+            [
+                grant(
+                    f"I540{n:02d}",
+                    "B",
+                    applicant(1, "甲", "A", "TW"),
+                    volume=40,
+                    issue=n,
+                )
+            ]
+        )
+        for n in range(1, 37)
+    }
+    for n in (2, 4, 6, 8, 10):
+        del files[pg.file_path(40, n)]
+    client = FakeClient(files)
+    first = run_fetch(tmp_path / "dir", client, first_year=2013, last_year=2013)
+    assert first["aborted"] is None and len(first["downloaded"]) == 31
+    manifest = pg.read_manifest(tmp_path / "dir")
+    del manifest["issues"]["040036"]  # not yet stored, as after an interruption
+    pg.write_manifest(tmp_path / "dir", manifest)
+    again = run_fetch(tmp_path / "dir", client, first_year=2013, last_year=2013)
+    assert again["aborted"] == "5 failed requests in a row"
+    assert "040036" not in again["downloaded"]
 
 
 def test_fetch_waits_out_the_quiet_times_and_paces_requests(tmp_path, raw_dir):
