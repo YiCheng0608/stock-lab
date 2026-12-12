@@ -2530,7 +2530,10 @@ def test_close_task_refuses_a_named_name_missing_from_checked_out_evidence(
     error = _evidence_refused(close, close.close_task(close.extra))
     assert f"PR #290 本文 寫到 {close.extra.as_posix()}/out" in error
     assert f"{close.extra.as_posix()}/q →" not in error
-    assert f"{evidence.as_posix()}/out" in error and "照原名搬" in error
+    # Both refusals carry the example `~/t282/out/… 搬成 <evidence>/out/…`: the arrow
+    # is only in the line listing what is missing (PR #1562 review).
+    assert f"→ {evidence.as_posix()}/out" in error and "驗得過" in error
+    assert "照原名搬" in error
     assert "--no-evidence-needed" in error
     assert (close.extra / "out" / "q4.txt").is_file()
 
@@ -2546,7 +2549,7 @@ def test_close_task_refuses_evidence_moved_without_its_first_level_name(
     _sums_kept(evidence, {"q1.py": "select 1"})
     error = _evidence_refused(close, close.close_task(close.extra))
     assert f"docs/spec/evidence.md:11002 寫到 {close.extra.as_posix()}/q" in error
-    assert f"{evidence.as_posix()}/q" in error
+    assert f"→ {evidence.as_posix()}/q" in error and "驗得過" in error
 
 
 @pytest.mark.parametrize("kept", [True, False], ids=["kept", "missing"])
@@ -2568,7 +2571,57 @@ def test_close_task_checks_a_named_file_at_the_first_level(
     else:
         error = _evidence_refused(close, result)
         assert f"#282 留言 7643992945 寫到 {close.extra.as_posix()}/report.txt" in error
-        assert f"{evidence.as_posix()}/report.txt" in error
+        assert f"→ {evidence.as_posix()}/report.txt" in error
+
+
+def test_close_task_counts_a_first_level_symlink_in_the_evidence(close: Harness) -> None:
+    """#1557: evidence/282/q a symlink, even a dangling one, counts as there (-L)."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"note.txt": "n"})
+    (evidence / "q").symlink_to(close.root / "no-such-dir")
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"evidence_verified:{evidence.as_posix()}" in _json_line(result)["steps"]
+    assert not close.extra.exists()
+
+
+def test_close_task_records_only_the_reason_when_the_evidence_also_checks_out(
+    close: Harness,
+) -> None:
+    """#1557: --no-evidence-needed comes before the references; with a SHA256SUMS that
+    checks out too, the step is evidence_waived alone."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    _sums_kept(close.data / "evidence" / "282", {"note.txt": "n"})
+    result = close.run(
+        "close_task.sh",
+        "282",
+        "--extra-dir",
+        close.extra.as_posix(),
+        "--no-evidence-needed",
+        "一次性比對",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    assert "evidence_waived:一次性比對" in steps
+    assert not [s for s in steps if s.startswith("evidence_verified:")], steps
+    assert not close.extra.exists()
+
+
+def test_close_task_verifies_the_evidence_when_nothing_is_named(close: Harness) -> None:
+    """#1557: a SHA256SUMS that checks out and no reference: evidence_verified, not
+    evidence_not_referenced."""
+    _evidence_files(close)
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"note.txt": "n"})
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    assert f"evidence_verified:{evidence.as_posix()}" in steps
+    assert "evidence_not_referenced" not in steps
+    assert not close.extra.exists()
 
 
 @pytest.mark.parametrize(

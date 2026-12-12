@@ -25,9 +25,9 @@
 #     this run once the worktree is gone), is named by the docs on origin/<target> (git
 #     grep), the Issue's or the PR's body or their comments (the owner's, members' and
 #     collaborators'; task/, the task file, aside), unless <data>/evidence/<issue>/ has a
-#     SHA256SUMS every line of which checks out and holds each named first-level name
-#     (out for ~/t<issue>/out/q4.txt: moved as evidence/<issue>/out/q4.txt, not flattened;
-#     #1557), or --no-evidence-needed gives a reason (#1545: #813 and #1541 lost files a
+#     SHA256SUMS every line of which checks out and each named first-level name is under
+#     that directory too (out for ~/t<issue>/out/q4.txt: moved as
+#     evidence/<issue>/out/q4.txt, not flattened; #1557), or --no-evidence-needed gives a reason (#1545: #813 and #1541 lost files a
 #     doc or comment named). The refusal lists where each is named and where to move it
 #     (evidence/<issue>/<first-level name>); a read that fails refuses too, and
 #     so does an --extra-dir that is a file (nothing under it to look for).
