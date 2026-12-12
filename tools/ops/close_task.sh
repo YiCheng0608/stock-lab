@@ -25,9 +25,11 @@
 #     this run once the worktree is gone), is named by the docs on origin/<target> (git
 #     grep), the Issue's or the PR's body or their comments (the owner's, members' and
 #     collaborators'; task/, the task file, aside), unless <data>/evidence/<issue>/ has a
-#     SHA256SUMS every line of which checks out, or --no-evidence-needed gives a reason
-#     (#1545: #813 and #1541 lost files a doc or comment named). The refusal lists where
-#     each is named and the directory to move them to; a read that fails refuses too, and
+#     SHA256SUMS every line of which checks out and holds each named first-level name
+#     (out for ~/t<issue>/out/q4.txt: moved as evidence/<issue>/out/q4.txt, not flattened;
+#     #1557), or --no-evidence-needed gives a reason (#1545: #813 and #1541 lost files a
+#     doc or comment named). The refusal lists where each is named and where to move it
+#     (evidence/<issue>/<first-level name>); a read that fails refuses too, and
 #     so does an --extra-dir that is a file (nothing under it to look for).
 # Deleting checks guard_dir again (remove_tree), so one broken check is not enough to
 # delete a protected path.
@@ -308,12 +310,15 @@ for step in json.loads(sys.stdin.read())["steps"]:
 
 # --- evidence (#1545) ---------------------------------------------------------------
 # evidence_check: the directories about to go are the --extra-dir ones and ~/t<issue> (the
-# host sweep deletes it once the worktree is gone and the Issue is closed). When one is
-# there and <data>/evidence/<issue>/SHA256SUMS does not check out, every file under them
-# that the docs on origin/<target>, the Issue's or PR's body or their comments name
-# refuses the close, unless --no-evidence-needed gave a reason. A read that fails refuses.
+# host sweep deletes it once the worktree is gone and the Issue is closed). Every file under
+# them that the docs on origin/<target>, the Issue's or PR's body or their comments name
+# refuses the close, unless --no-evidence-needed gave a reason, or
+# <data>/evidence/<issue>/SHA256SUMS checks out and the named first-level name (out for
+# ~/t<issue>/out/q4.txt) is there too, moved under the same name (#1557: a SHA256SUMS that
+# checked out once let a partial move through). A read that fails refuses.
 evidence_check() {
   local dirs=() dir d evidence why found refs rc=0 grep_out pr_comments pats=() shown
+  local verified="" missing=() where target
   for dir in "${extra_live[@]+"${extra_live[@]}"}" "$HOME/t$issue"; do
     [ -d "$dir" ] || continue
     d="$(native "$dir")" || refuse "路徑轉不過來：$dir"
@@ -329,8 +334,11 @@ evidence_check() {
   why="沒有 $evidence"
   [ -e "$evidence.tar.zst" ] && why="$evidence 只剩打包的 $evidence.tar.zst（解開放回 $evidence/ 才驗得到 SHA256SUMS）"
   if [ -d "$evidence" ]; then
-    why="$(cj evidence-sums "$(native "$evidence")")" && { steps+=("evidence_verified:$evidence"); return 0; }
-    why="${why:-SHA256SUMS 驗不過}"
+    if why="$(cj evidence-sums "$(native "$evidence")")"; then
+      verified=1
+    else
+      why="${why:-SHA256SUMS 驗不過}"
+    fi
   fi
   [ -z "$waiver" ] || { steps+=("evidence_waived:$waiver"); return 0; }
   # git grep answers 1 for no match; anything above is a failure (#1545).
@@ -348,6 +356,22 @@ evidence_check() {
   } | cj evidence-refs "$issue" "$pr" "$(native "$HOME")" "${dirs[@]}")" \
     || refuse "引用核對失敗：${refs:-coordinator_json.py evidence-refs}"
   refs="$(printf '%s' "$refs" | tr -d '\r')"
+  if [ -n "$verified" ]; then
+    # Each line is <where>\t<dir>/<first-level name>; the name has no / in it.
+    while IFS=$'\t' read -r where target; do
+      [ -n "$target" ] || continue
+      [ -e "$evidence/${target##*/}" ] || [ -L "$evidence/${target##*/}" ] \
+        || missing+=("$where 寫到 $target → $evidence/${target##*/}")
+    done <<<"$refs"
+    if [ ${#missing[@]} -eq 0 ]; then
+      steps+=("evidence_verified:$evidence")
+      return 0
+    fi
+    found=${#missing[@]}
+    shown="$(printf '%s\n' "${missing[@]}" | head -n 10 | paste -sd '|' - | sed 's/|/；/g')"
+    [ "$found" -le 10 ] || shown="$shown；（共 $found 處）"
+    refuse "要刪的目錄底下有被引用的檔，$evidence/SHA256SUMS 驗得過，但被引用的第一層名稱不在 $evidence/ 底下：$shown。照原名搬（~/t$issue/out/… 搬成 $evidence/out/…，不要攤平）後重寫 SHA256SUMS，或確定不需要時加 --no-evidence-needed <理由>（結案留言也寫這個理由）"
+  fi
   if [ -z "$refs" ]; then
     steps+=("evidence_not_referenced")
     return 0
@@ -355,7 +379,7 @@ evidence_check() {
   found="$(printf '%s\n' "$refs" | wc -l | tr -d ' ')"
   shown="$(printf '%s\n' "$refs" | head -n 10 | sed 's/\t/ 寫到 /' | paste -sd '|' - | sed 's/|/；/g')"
   [ "$found" -le 10 ] || shown="$shown；（共 $found 處）"
-  refuse "要刪的目錄底下有被引用的檔，而 $why：$shown。先把它們搬進 $evidence/ 並在那裡寫 SHA256SUMS（cd 進去跑 shasum -a 256 <檔>... > SHA256SUMS），或確定不需要時加 --no-evidence-needed <理由>（結案留言也寫這個理由）"
+  refuse "要刪的目錄底下有被引用的檔，而 $why：$shown。照原名搬進 $evidence/（~/t$issue/out/… 搬成 $evidence/out/…，不要攤平）並在那裡寫 SHA256SUMS（cd 進去跑 shasum -a 256 <檔>... > SHA256SUMS），或確定不需要時加 --no-evidence-needed <理由>（結案留言也寫這個理由）"
 }
 
 # --- checks: nothing is deleted before all of them pass ---------------------------
