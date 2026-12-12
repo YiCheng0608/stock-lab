@@ -349,12 +349,15 @@ def test_paths_of_the_two_layouts():
         pg.file_path(45, 1)
         == "/PatentIsuRegSpecXMLB/107/PatentIsuRegSpecXMLB_045001/patent.xml"
     )
+    # /ftp/ is not listed: its volumes have 36 issues each.
     assert pg.listing_dirs(43, 46) == [
-        ("ftp", "/ftp"),
         ("107", "/PatentIsuRegSpecXMLB/107"),
         ("108", "/PatentIsuRegSpecXMLB/108"),
     ]
     assert pg.listing_dirs(50, 50) == [("112", "/PatentIsuRegSpecXMLB/112")]
+    old = pg.old_layout_issues(43, 46)
+    assert len(old) == 72 and old[0] == "043001" and old[-1] == "044036"
+    assert pg.old_layout_issues(45, 50) == []
     assert pg.volume_of_year(2013) == 40
     assert pg.issues_listed(
         [
@@ -477,25 +480,45 @@ def test_fetch_lists_the_directories_then_each_issue(tmp_path, raw_dir):
             )
         ]
     )
+    old_issues = {
+        pg.file_path(v, n): issue_xml(
+            [
+                grant(
+                    f"I5{v}{n:02d}",
+                    "B",
+                    applicant(1, "甲", "A", "TW"),
+                    volume=v,
+                    issue=n,
+                )
+            ]
+        )
+        for v in (43, 44)
+        for n in range(1, 37)
+    }
     client = FakeClient(
-        {pg.file_path(43, 16): ISSUE, pg.file_path(50, 16): new_issue},
-        listings={
-            "/ftp": ["/ftp/PatentIsuRegSpecXMLB_043016", "/ftp/other"],
-            **{f"/PatentIsuRegSpecXMLB/{r}": [] for r in range(107, 116)},
-        },
+        {**old_issues, pg.file_path(50, 16): new_issue},
+        listings={f"/PatentIsuRegSpecXMLB/{r}": [] for r in range(107, 116)},
     )
-    client.listings["/PatentIsuRegSpecXMLB/112"] = ["PatentIsuRegSpecXMLB_050016"]
+    client.listings["/PatentIsuRegSpecXMLB/112"] = [
+        "PatentIsuRegSpecXMLB_050016",
+        "other",
+    ]
     result = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
     assert result["status"] == "success", result
-    assert result["downloaded"] == [OLD, NEW]
-    assert result["listed"]["ftp"] == 1 and result["listed"]["112"] == 1
+    # 2016 and 2017 (卷 43, 44) are the /ftp/ layout: 36 issues each, counted
+    # and not listed.
+    assert not any(c.startswith("NLST /ftp") for c in client.calls)
+    assert result["enumerated"] == 72
+    old = [f"0{v}0{n:02d}" for v in (43, 44) for n in range(1, 37)]
+    assert result["downloaded"] == old + [NEW]
+    assert result["listed"]["112"] == 1
     assert pg.read_manifest(tmp_path / "dir")["issues"][NEW]["path"].startswith(
         "/PatentIsuRegSpecXMLB/112/"
     )
     # A second run lists only the newest directory again, and fetches nothing.
     client.calls.clear()
     again = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
-    assert again["downloaded"] == [] and again["kept"] == 2
+    assert again["downloaded"] == [] and again["kept"] == 73
     assert client.calls == ["CONNECT", "NLST /PatentIsuRegSpecXMLB/112"]
 
 
