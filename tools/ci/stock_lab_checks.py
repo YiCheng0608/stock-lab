@@ -46,6 +46,8 @@ BACKEND_READ_FILES: frozenset[str] = frozenset(
         "docs/WORKFLOW.md",
         "docs/ops/COORDINATOR_REFERENCE.md",
         "docs/ops/SETUP.md",
+        # backend/tests/test_coordinator_scripts.py compares the weekday jobs of the schedule table (#1568).
+        "docs/ops/SCHEDULING.md",
         # backend/tests/test_round8_research.py and test_round9_research.py compare the
         # round8_research (#918) and round9_research (#926) sections.
         "docs/spec/evidence.md",

@@ -9,11 +9,14 @@
 # File written: <data>/logs/commitments.jsonl (one line appended per add or done).
 #
 # Usage:
-#   commit.sh add --due DUE --url URL --text TEXT
+#   commit.sh add --due DUE --url URL --text TEXT [--weekend-ok REASON]
 #       DUE   when it is to be kept: 2026-11-07T09:23+08:00, 2026-11-07T01:23:00Z, or
 #             none (no set time, such as "after the merge")
 #       URL   the 統籌承諾 comment (…/issues/<n>#issuecomment-<id>); the Issue comes from it
 #       TEXT  what is to be done, one line
+#     refused (exit 64) when DUE is a Saturday or Sunday in Taipei and TEXT names a job
+#     that runs on weekdays only (daily, preopen, 盤中…; commitments.py TRADING_DAY_JOBS,
+#     #1568); REASON says why that day is meant anyway and is written with it
 #     prints the new id (c<N>)
 #   commit.sh done ID [--url URL]   kept; URL is the comment that says so (any order)
 #   commit.sh list                  what is not kept yet (as patrol.sh prints it)

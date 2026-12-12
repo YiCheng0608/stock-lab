@@ -10,7 +10,9 @@ File: LOGS/commitments.jsonl (LOGS is <data>/logs), appended, one JSON object pe
   {"type": "add", "id": "c<N>", "issue", "due", "text", "url", "at", "session_id"}
       a commitment. ``due`` is UTC ISO (2026-11-07T01:23:00Z) or null (no set time: kept
       when something happens, such as a merge). ``url`` is the 統籌承諾 comment on the
-      Issue ``issue`` (taken from the url). ``id`` counts up from c1.
+      Issue ``issue`` (taken from the url). ``id`` counts up from c1. ``weekend_ok`` (only
+      when add would refuse it otherwise) is the reason a trading-day job is meant on a
+      weekend (#1568).
   {"type": "done", "id", "at", "session_id", "url"}
       kept; ``url`` (or null) is the comment that says so.
 A line that cannot be read is reported by ``list`` and skipped; it never hides the rest.
@@ -19,11 +21,13 @@ take the same id; should one id still have two adds (a hand edit), both are list
 ``list`` says so. Times are UTC ISO; NOW is epoch seconds.
 
 Subcommands:
-  add LOGS NOW SESSION --due DUE --url URL --text TEXT
+  add LOGS NOW SESSION --due DUE --url URL --text TEXT [--weekend-ok REASON]
       DUE is none or YYYY-MM-DDTHH:MM[:SS] followed by Z or +HH:MM/-HH:MM; URL is
       https://github.com/<owner>/<repo>/(issues|pull)/<n>#issuecomment-<id> (workflow.json's
       github_owner and github_repo, docs/ops/WORKFLOW_CONFIG.md).
-      Prints the new id. Exit 64 on a bad argument (nothing written).
+      Prints the new id. Exit 64 on a bad argument (nothing written), and when DUE's
+      Taipei date is a Saturday or Sunday and TEXT names a job that runs on weekdays only
+      (TRADING_DAY_JOBS, #1568) without --weekend-ok.
   done LOGS NOW SESSION ID [--url URL]
       ID and --url in any order. Exit 3 when ID was never added; an ID already kept is
       reported and exits 0.
@@ -264,9 +268,68 @@ def _options(args: list[str], allowed: set[str]) -> dict[str, str]:
     return out
 
 
+# --- A trading-day job on a weekend (#1568) -------------------------------------------
+# Three times a commitment waited for a job that runs on weekdays only, due on a day it
+# does not run: #253 (a weekday holiday), #1229 c236 (preopen on a Saturday), #1509 c479
+# (daily end on a Saturday). Each time it was found only when due. add refuses a due
+# whose Taipei date is a Saturday or Sunday when the text names such a job, unless
+# --weekend-ok gives the reason it is meant (written as ``weekend_ok``).
+# The jobs are the rows of docs/ops/SCHEDULING.md's schedule table triggered 週一至週五
+# (test_trading_day_jobs_match_the_schedule_table keeps them in step), and the words a
+# promise uses for them. Holidays on a weekday are not checked: their table is in the
+# production DB (trading_calendar_days), which the host running commit.sh cannot read.
+TRADING_DAY_JOBS = (
+    "daily",
+    "night",
+    "preopen",
+    "premarket-ai",
+    "ai-list",
+    "ai-short",
+    "notify",
+    "intraday",
+)
+TRADING_DAY_WORDS = ("premarket", "盤中", "開盤", "早盤", "夜盤")
+_TRADING_DAY_RE = re.compile(
+    "|".join(
+        rf"(?<![A-Za-z0-9_]){re.escape(w)}(?![A-Za-z0-9_])"
+        for w in sorted({*TRADING_DAY_JOBS, *TRADING_DAY_WORDS}, key=len, reverse=True)
+    ),
+    re.I,
+)
+WEEKDAYS = "一二三四五六日"
+
+
+def trading_day_job(text: str) -> str | None:
+    """The first trading-day job or word TEXT names, or None. An underscore counts as a
+    hyphen: the modules, tables and columns write premarket_ai, ai_list_scores (PR #1569
+    review), so daily_bars names daily as well; --weekend-ok takes such a promise."""
+    m = _TRADING_DAY_RE.search(text.replace("_", "-"))
+    return text[m.start() : m.end()] if m else None
+
+
+def weekend_refusal(due: str, text: str) -> str | None:
+    """Why DUE (UTC ISO) cannot hold TEXT, or None: its Taipei date is a Saturday or
+    Sunday and TEXT names a trading-day job (#1568)."""
+    when = datetime.strptime(due, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    local = when.astimezone(TAIPEI)
+    if local.weekday() < 5:
+        return None
+    job = trading_day_job(text)
+    if job is None:
+        return None
+    nxt = local + timedelta(days=7 - local.weekday())
+    return (
+        f"--due {local:%Y-%m-%d %H:%M}（台北）是星期{WEEKDAYS[local.weekday()]}，"
+        f"--text 提到只在交易日跑的「{job}」（docs/ops/SCHEDULING.md 排程表，週一至週五）："
+        f"那天沒有這一輪，未寫入。改到下一個週間日 {nxt:%Y-%m-%d}（{WEEKDAYS[nxt.weekday()]}），"
+        f"例如 --due {nxt:%Y-%m-%dT%H:%M}+08:00；確定要排在那天，加 --weekend-ok <理由>"
+        "（寫進承諾檔）"
+    )
+
+
 def add(logs: str, now: int, session: str, args: list[str]) -> int:
     try:
-        opts = _options(args, {"--due", "--url", "--text"})
+        opts = _options(args, {"--due", "--url", "--text", "--weekend-ok"})
     except ValueError as error:
         print(error, file=sys.stderr)
         return 64
@@ -296,23 +359,41 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
                 file=sys.stderr,
             )
             return 64
+    weekend_ok = opts.get("--weekend-ok")
+    if weekend_ok is not None:
+        weekend_ok = one_line(weekend_ok)
+        if not weekend_ok:
+            print("--weekend-ok 要寫理由", file=sys.stderr)
+            return 64
+    refusal = weekend_refusal(due, text) if due is not None else None
+    if refusal and weekend_ok is None:
+        print(refusal, file=sys.stderr)
+        return 64
+    if weekend_ok is not None and not refusal:
+        # Only a promise the check would refuse keeps the reason (PR #1569 review).
+        print(
+            "--weekend-ok 用不到（不是週末到期又提到交易日 job），理由未寫入",
+            file=sys.stderr,
+        )
+        weekend_ok = None
+    record = {
+        "type": "add",
+        "id": "",
+        "issue": int(m.group(1)),
+        "due": due,
+        "text": text,
+        "url": opts["--url"],
+        "at": iso(now),
+        "session_id": session or None,
+    }
+    if weekend_ok is not None:
+        record["weekend_ok"] = weekend_ok
     with locked(logs):
         records, _ = read(logs)
         added, _ = state(records)
         cid = f"c{max((_number(i) for i in added), default=0) + 1}"
-        append(
-            logs,
-            {
-                "type": "add",
-                "id": cid,
-                "issue": int(m.group(1)),
-                "due": due,
-                "text": text,
-                "url": opts["--url"],
-                "at": iso(now),
-                "session_id": session or None,
-            },
-        )
+        record["id"] = cid
+        append(logs, record)
     print(cid)
     return 0
 

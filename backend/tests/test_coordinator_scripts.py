@@ -5805,7 +5805,7 @@ def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
     added = [
         (
             "2026-10-25T21:30+08:00",
-            "21:30 daily 後查 emerging_issuers 有列、「興櫃」名稱",
+            "21:30 後查 emerging_issuers 有列、「興櫃」名稱",
         ),
         ("2026-10-25T09:00:00Z", "#461 AC-3：seed 20261107，30 筆"),
         ("none", "合併後才清 worktree"),
@@ -5986,6 +5986,245 @@ def test_commit_add_waits_for_the_lock_and_never_reuses_an_id(patrol: Harness) -
     assert taken.returncode == 0, taken.stdout + taken.stderr
     assert taken.stdout.strip() == "c5"
     assert not lock.exists()
+
+
+# --- #1568: a trading-day job on a weekend ----------------------------------------------
+# #253, #1229 c236, #1509 c479: a commitment waiting for daily / preopen due on a day the
+# job does not run, found only when due. commit.sh add refuses it.
+DAILY_END = "讀 daily 的 job_end，核對 #1509 AC-2"
+
+
+def _commitment_lines(h: Harness) -> list[dict]:
+    path = h.data / "logs" / "commitments.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+@pytest.mark.parametrize(
+    "due, text, weekday, job, next_due",
+    [
+        # #1509 c479: "tonight's 21:30 daily end", 2026-12-12 is a Saturday.
+        ("2026-12-12T22:37+08:00", DAILY_END, "六", "daily", "2026-12-14T22:37+08:00"),
+        # #1229 c236: 08:40 after the 08:20 preopen on Saturday 2026-12-05.
+        (
+            "2026-12-05T08:40+08:00",
+            "讀回 08:20 preopen 的結果",
+            "六",
+            "preopen",
+            "2026-12-07T08:40+08:00",
+        ),
+        (
+            "2026-12-13T09:30+08:00",
+            "盤中通知有沒有送出",
+            "日",
+            "盤中",
+            "2026-12-14T09:30+08:00",
+        ),
+        # Saturday 23:30 Taipei is 15:30Z the same day; Sunday 00:00 Taipei is 16:00Z
+        # on Saturday in UTC: the Taipei date counts.
+        (
+            "2026-12-12T15:30:00Z",
+            "核對 Intraday 的 jsonl",
+            "六",
+            "Intraday",
+            "2026-12-14T23:30+08:00",
+        ),
+        (
+            "2026-12-12T16:00Z",
+            "premarket-ai 的判讀",
+            "日",
+            "premarket-ai",
+            "2026-12-14T00:00+08:00",
+        ),
+        # PR #1569 review: the names as the modules, tables and columns write them.
+        (
+            "2026-12-12T10:00+08:00",
+            "讀 ai_short_score 步驟列與 ai_list_scores",
+            "六",
+            "ai_short",
+            "2026-12-14T10:00+08:00",
+        ),
+        (
+            "2026-12-13T09:00+08:00",
+            "讀 premarket_ai 的結果",
+            "日",
+            "premarket_ai",
+            "2026-12-14T09:00+08:00",
+        ),
+    ],
+    ids=[
+        "daily-saturday",
+        "preopen-saturday",
+        "intraday-sunday",
+        "utc-saturday",
+        "utc-sunday-taipei",
+        "underscore-ai-short",
+        "underscore-premarket-ai",
+    ],
+)
+def test_commit_refuses_a_trading_day_job_due_on_a_weekend(
+    patrol: Harness, due: str, text: str, weekday: str, job: str, next_due: str
+) -> None:
+    """#1568 AC-2: refused with exit 64, nothing written; the message names the date, the
+    day of the week, the job, the next weekday and how to mean it."""
+    result = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", text)
+    assert result.returncode == 64, result.stdout + result.stderr
+    assert result.stdout == ""
+    assert _commitment_lines(patrol) == []
+    assert f"是星期{weekday}" in result.stderr, result.stderr
+    assert f"「{job}」" in result.stderr, result.stderr
+    assert f"例如 --due {next_due}" in result.stderr, result.stderr
+    assert "--weekend-ok <理由>" in result.stderr, result.stderr
+    assert "未寫入" in result.stderr
+
+
+def test_commit_trading_day_message_in_full(patrol: Harness) -> None:
+    """#1568 AC-2: the whole message for #1509 c479."""
+    result = _commit(
+        patrol,
+        "add",
+        "--due",
+        "2026-12-12T22:37+08:00",
+        "--url",
+        PROMISE,
+        "--text",
+        DAILY_END,
+    )
+    assert result.returncode == 64
+    assert result.stderr.strip() == (
+        "--due 2026-12-12 22:37（台北）是星期六，--text 提到只在交易日跑的「daily」"
+        "（docs/ops/SCHEDULING.md 排程表，週一至週五）：那天沒有這一輪，未寫入。"
+        "改到下一個週間日 2026-12-14（一），例如 --due 2026-12-14T22:37+08:00；"
+        "確定要排在那天，加 --weekend-ok <理由>（寫進承諾檔）"
+    )
+
+
+@pytest.mark.parametrize(
+    "due, text",
+    [
+        # A weekday, Taipei: Friday 2026-12-11 21:30 and Monday 2026-12-14 08:40.
+        ("2026-12-11T22:37+08:00", DAILY_END),
+        ("2026-12-14T08:40+08:00", "讀回 08:20 preopen 的結果"),
+        # Friday 23:30 Taipei written in UTC (Friday 15:30Z), and Monday 00:30 Taipei
+        # that is Sunday 16:30Z in UTC.
+        ("2026-12-11T15:30:00Z", DAILY_END),
+        ("2026-12-13T16:30Z", DAILY_END),
+        # A weekend without a trading-day job; words that only contain one do not count.
+        ("2026-12-12T22:37+08:00", "看 #1522 的 patent-gazette 回補有沒有跑完"),
+        ("2026-12-13T10:00+08:00", "tonight 的 dailyish 報表、notifyer 不算"),
+        ("none", DAILY_END),
+    ],
+    ids=[
+        "friday",
+        "monday",
+        "utc-friday",
+        "utc-sunday-is-monday-taipei",
+        "weekend-no-job",
+        "weekend-word-inside",
+        "no-due",
+    ],
+)
+def test_commit_takes_a_weekday_or_a_weekend_without_a_trading_day_job(
+    patrol: Harness, due: str, text: str
+) -> None:
+    result = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", text)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "c1"
+    [line] = _commitment_lines(patrol)
+    assert line["text"] == text and "weekend_ok" not in line
+
+
+def test_commit_weekend_ok_writes_the_reason(patrol: Harness) -> None:
+    """#1568 AC-2: --weekend-ok takes it and writes the reason; an empty reason is
+    refused like any bad argument."""
+    empty = _commit(
+        patrol,
+        "add",
+        "--due",
+        "2026-12-12T22:37+08:00",
+        "--url",
+        PROMISE,
+        "--text",
+        DAILY_END,
+        "--weekend-ok",
+        "  ",
+    )
+    assert empty.returncode == 64, empty.stdout + empty.stderr
+    assert "--weekend-ok 要寫理由" in empty.stderr
+    assert _commitment_lines(patrol) == []
+    result = _commit(
+        patrol,
+        "add",
+        "--weekend-ok",
+        "週六補跑 daily --force",
+        "--due",
+        "2026-12-12T22:37+08:00",
+        "--url",
+        PROMISE,
+        "--text",
+        DAILY_END,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    [line] = _commitment_lines(patrol)
+    assert line["id"] == "c1"
+    assert line["due"] == "2026-12-12T14:37:00Z"
+    assert line["weekend_ok"] == "週六補跑 daily --force"
+    # The record is read back as any other: listed, and done marks it.
+    assert "[c1] 2026-12-12 22:37（台北）" in _commit(patrol, "list").stdout
+    assert _commit(patrol, "done", "c1").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "due, text",
+    [
+        ("2026-12-14T22:37+08:00", DAILY_END),
+        ("2026-12-12T22:37+08:00", "看 #1522 的回補有沒有跑完"),
+        ("none", DAILY_END),
+    ],
+    ids=["weekday", "weekend-no-job", "no-due"],
+)
+def test_commit_weekend_ok_is_kept_only_when_it_is_needed(
+    patrol: Harness, due: str, text: str
+) -> None:
+    """PR #1569 review: --weekend-ok on a promise the check takes anyway is not written
+    (the record would claim a weekend that is not there); add says so and goes on."""
+    result = _commit(
+        patrol,
+        "add",
+        "--due",
+        due,
+        "--url",
+        PROMISE,
+        "--text",
+        text,
+        "--weekend-ok",
+        "r",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "c1"
+    assert "--weekend-ok 用不到" in result.stderr, result.stderr
+    [line] = _commitment_lines(patrol)
+    assert "weekend_ok" not in line
+
+
+def test_trading_day_jobs_match_the_schedule_table() -> None:
+    """#1568: commitments.TRADING_DAY_JOBS is the jobs of docs/ops/SCHEDULING.md's
+    schedule table triggered 週一至週五: a job added there and not here fails."""
+    sys.path.insert(0, str(OPS))
+    try:
+        import commitments
+    finally:
+        sys.path.remove(str(OPS))
+    table = (ROOT / "docs" / "ops" / "SCHEDULING.md").read_text("utf-8")
+    rows = re.findall(r"^\| ([^|]+?) \| ([^|]+?) \| ", table, re.M)
+    weekdays = {
+        re.match(r"[\w-]+", name).group(0)
+        for name, trigger in rows
+        if trigger.startswith("週一至週五")
+    }
+    assert "daily" in weekdays and "preopen" in weekdays, rows
+    assert set(commitments.TRADING_DAY_JOBS) == weekdays
 
 
 # --- review of PR #283 -------------------------------------------------------------
