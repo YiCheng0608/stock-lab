@@ -162,8 +162,11 @@ class FakeClient:
         return "220 welcome"
 
     def names(self, path: str) -> list[str]:
-        self.calls.append(f"NLST {path}")
-        return self.listings[path]
+        self.calls.append(f"LIST {path}")
+        listing = self.listings[path]
+        if isinstance(listing, Exception):
+            raise listing
+        return listing
 
     def size(self, path: str) -> int:
         self.calls.append(f"SIZE {path}")
@@ -588,10 +591,16 @@ def test_fetch_lists_the_directories_then_each_issue(tmp_path, raw_dir):
         "other",
     ]
     result = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
-    assert result["status"] == "success", result
+    # 107～111 list nothing: past years have issues, so each is a failure.
+    assert result["status"] == "partial", result
+    assert result["failed"] == {
+        f"listing {r}": f"/PatentIsuRegSpecXMLB/{r} lists no issue"
+        for r in range(107, 112)
+    }
+    assert [result["listed"][str(r)] for r in range(107, 113)] == [0] * 5 + [1]
     # 2016 and 2017 (卷 43, 44) are the /ftp/ layout: 36 issues each, counted
     # and not listed.
-    assert not any(c.startswith("NLST /ftp") for c in client.calls)
+    assert not any(c.startswith("LIST /ftp") for c in client.calls)
     assert result["enumerated"] == 72
     old = [f"0{v}0{n:02d}" for v in (43, 44) for n in range(1, 37)]
     assert result["downloaded"] == old + [NEW]
@@ -599,11 +608,141 @@ def test_fetch_lists_the_directories_then_each_issue(tmp_path, raw_dir):
     assert pg.read_manifest(tmp_path / "dir")["issues"][NEW]["path"].startswith(
         "/PatentIsuRegSpecXMLB/112/"
     )
-    # A second run lists only the newest directory again, and fetches nothing.
+    # The years that listed nothing are not stored: a second run lists them
+    # again, and the newest; nothing else is fetched.
+    assert sorted(pg.read_manifest(tmp_path / "dir")["listings"]) == ["112"]
     client.calls.clear()
     again = run_fetch(tmp_path / "dir", client, first_year=2016, last_year=2023)
     assert again["downloaded"] == [] and again["kept"] == 73
-    assert client.calls == ["CONNECT", "NLST /PatentIsuRegSpecXMLB/112"]
+    assert client.calls == ["CONNECT"] + [
+        f"LIST /PatentIsuRegSpecXMLB/{r}" for r in range(107, 113)
+    ]
+    # Once they list their issues, only the newest is listed again.
+    for r in range(107, 112):
+        client.listings[f"/PatentIsuRegSpecXMLB/{r}"] = []
+    client.listings["/PatentIsuRegSpecXMLB/111"] = ["PatentIsuRegSpecXMLB_049001"]
+    client.files[pg.file_path(49, 1)] = issue_xml(
+        [grant("I549001", "B", applicant(1, "甲", "A", "TW"), volume=49, issue=1)]
+    )
+    client.sizes[pg.file_path(49, 1)] = len(client.files[pg.file_path(49, 1)])
+    third = run_fetch(tmp_path / "dir", client, first_year=2022, last_year=2023)
+    assert third["status"] == "success", third
+    assert third["downloaded"] == ["049001"]
+    client.calls.clear()
+    run_fetch(tmp_path / "dir", client, first_year=2022, last_year=2023)
+    assert client.calls == ["CONNECT", "LIST /PatentIsuRegSpecXMLB/112"]
+
+
+# The host's LIST of /PatentIsuRegSpecXMLB/107 (directories) and 112 (links),
+# 2026-12-12; made up past the first lines.
+LIST_107 = [
+    "drwxrwxrwx 1503 pi       tipo        49152 Jan 19  2021 PatentIsuRegSpecXMLB_045001",
+    "drwxrwxrwx 1622 pi       tipo        53248 Jan 19  2021 PatentIsuRegSpecXMLB_045002",
+    "drwxr-xr-x    2 pi       tipo         4096 Jan 19  2021 .",
+    "drwxr-xr-x    3 pi       tipo         4096 Jan 19  2021 ..",
+]
+LIST_112 = [
+    "total 2",
+    "lrwxrwxrwx   1 pi       tipo       122880 Jun  9  2026 PatentIsuRegSpecXMLB_050001"
+    " -> /data/x/PatentIsuRegSpecXMLB_050001",
+    "lrwxrwxrwx   1 pi       tipo       110592 Jun  9 14:11 PatentIsuRegSpecXMLB_050002",
+    "-rw-r--r--   1 pi       tipo          512 Jun  9  2026 readme.txt",
+]
+
+
+def test_a_list_reads_directories_links_and_files():
+    assert pg.names_of_listing(LIST_107) == [
+        "PatentIsuRegSpecXMLB_045001",
+        "PatentIsuRegSpecXMLB_045002",
+    ]
+    # A link is the name before " -> ", not its target.
+    assert pg.names_of_listing(LIST_112) == [
+        "PatentIsuRegSpecXMLB_050001",
+        "PatentIsuRegSpecXMLB_050002",
+        "readme.txt",
+    ]
+    assert pg.issues_listed(pg.names_of_listing(LIST_112)) == ["050001", "050002"]
+    with pytest.raises(pg.GazetteError, match="LIST line not read"):
+        pg.names_of_listing(LIST_107 + ["PatentIsuRegSpecXMLB_045003"])
+
+
+def test_the_client_lists_with_list_not_nlst():
+    class Ftp:
+        def __init__(self):
+            self.sent: list[str] = []
+
+        def retrlines(self, command, callback):
+            self.sent.append(command)
+            for line in LIST_107:
+                callback(line)
+            return "226 Transfer complete."
+
+        def nlst(self, path):
+            raise AssertionError("NLST answers nothing for directories")
+
+    client = pg.FtpsClient()
+    client.ftp = Ftp()
+    assert pg.issues_listed(client.names("/PatentIsuRegSpecXMLB/107")) == [
+        "045001",
+        "045002",
+    ]
+    assert client.ftp.sent == ["LIST /PatentIsuRegSpecXMLB/107"]
+
+
+def test_a_past_year_stored_with_no_issue_is_listed_again(tmp_path, raw_dir):
+    # The NLST of the run before stored 107 as listed with no issue.
+    directory = tmp_path / "dir"
+    directory.mkdir()
+    pg.write_manifest(
+        directory,
+        {
+            "issues": {},
+            "listings": {
+                "107": {"at": "2026-12-12T08:34:10+00:00", "issues": []},
+                "108": {"at": "2026-12-12T08:34:17+00:00", "issues": ["046001"]},
+            },
+        },
+    )
+    body = issue_xml(
+        [grant("I545001", "B", applicant(1, "甲", "A", "TW"), volume=45, issue=1)]
+    )
+    other = issue_xml(
+        [grant("I546001", "B", applicant(1, "甲", "A", "TW"), volume=46, issue=1)]
+    )
+    client = FakeClient(
+        {pg.file_path(45, 1): body, pg.file_path(46, 1): other},
+        listings={
+            "/PatentIsuRegSpecXMLB/107": ["PatentIsuRegSpecXMLB_045001"],
+            "/PatentIsuRegSpecXMLB/108": ["PatentIsuRegSpecXMLB_046001"],
+        },
+    )
+    result = run_fetch(directory, client, first_year=2018, last_year=2019)
+    assert result["status"] == "success", result
+    assert result["downloaded"] == ["045001", "046001"]
+    # 107 (stored empty) and 108 (the newest) are listed.
+    assert [c for c in client.calls if c.startswith("LIST")] == [
+        "LIST /PatentIsuRegSpecXMLB/107",
+        "LIST /PatentIsuRegSpecXMLB/108",
+    ]
+    assert pg.read_manifest(directory)["listings"]["107"]["issues"] == ["045001"]
+
+
+def test_a_list_not_read_fails_that_year_and_the_others_go_on(tmp_path, raw_dir):
+    body = issue_xml(
+        [grant("I546001", "B", applicant(1, "甲", "A", "TW"), volume=46, issue=1)]
+    )
+    client = FakeClient(
+        {pg.file_path(46, 1): body},
+        listings={
+            "/PatentIsuRegSpecXMLB/107": pg.GazetteError("a LIST line not read: 'x'"),
+            "/PatentIsuRegSpecXMLB/108": ["PatentIsuRegSpecXMLB_046001"],
+        },
+    )
+    result = run_fetch(tmp_path / "dir", client, first_year=2018, last_year=2019)
+    assert result["status"] == "partial"
+    assert "LIST line not read" in result["failed"]["listing 107"]
+    assert result["downloaded"] == ["046001"]
+    assert "107" not in pg.read_manifest(tmp_path / "dir")["listings"]
 
 
 def test_a_rerun_of_the_ftp_layout_alone_sends_nothing(tmp_path, raw_dir):

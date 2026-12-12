@@ -192,6 +192,37 @@ def listing_dirs(first_volume: int, last_volume: int) -> list[tuple[str, str]]:
     return dirs
 
 
+_LIST_LINE = re.compile(
+    r"^(?P<type>[-dl])[-rwxsStT]{9}[+.@]?\s+\d+\s+\S+\s+\S+\s+\d+"
+    r"\s+[A-Z][a-z]{2}\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(?P<name>.+)$"
+)
+
+
+def names_of_listing(lines: Iterable[str]) -> list[str]:
+    """The names of a Unix ``LIST``: directories, links (the name before
+    `` -> ``) and files; ``.`` and ``..`` left out.  GazetteError on a line
+    of another form, so a listing not read is never taken for an empty one.
+
+    ``NLST`` answers the 民國 year directories that hold real directories
+    (107～111) with nothing at all, and only those holding links (112) with
+    names (2026-12-12): ``LIST`` shows both."""
+
+    names: list[str] = []
+    for line in lines:
+        line = line.rstrip("\r\n")
+        if not line.strip() or re.fullmatch(r"total \d+", line.strip()):
+            continue
+        match = _LIST_LINE.match(line)
+        if match is None:
+            raise GazetteError(f"a LIST line not read: {line[:120]!r}")
+        name = match.group("name")
+        if match.group("type") == "l":
+            name = name.split(" -> ", 1)[0]
+        if name not in (".", ".."):
+            names.append(name)
+    return names
+
+
 def issues_listed(names: Iterable[str]) -> list[str]:
     found = set()
     for name in names:
@@ -598,7 +629,9 @@ class FtpsClient:
         return self.ftp
 
     def names(self, path: str) -> list[str]:
-        return self._ftp().nlst(path)
+        lines: list[str] = []
+        self._ftp().retrlines(f"LIST {path}", lines.append)
+        return names_of_listing(lines)
 
     def size(self, path: str) -> int:
         size = self._ftp().size(path)
@@ -849,11 +882,29 @@ def fetch(
         for key, path in dirs:
             stored = listings.get(key)
             current = int(key) >= volume_of_year(today.year) + VOLUME_TO_ROC
-            if stored is None or current or key == newest:
-                names = request("NLST", path, lambda p=path: client.names(p))
+            # A past year stored with no issue (NLST before 2026-12-12) is
+            # listed again.
+            if stored is None or current or key == newest or not stored["issues"]:
+                try:
+                    names = request("LIST", path, lambda p=path: client.names(p))
+                except GazetteError as exc:
+                    result["failed"][f"listing {key}"] = str(exc)[:300]
+                    if aborted:
+                        raise _Stop from exc
+                    continue
+                issues = issues_listed(names)
+                if not issues and not current:
+                    # A past year has its 36 issues: none listed is a listing
+                    # not read, not a year without issues. Not stored, so the
+                    # next run lists it again.
+                    result["failed"][f"listing {key}"] = f"{path} lists no issue"
+                    result["listed"][key] = 0
+                    if listings.pop(key, None) is not None:
+                        write_manifest(directory, manifest)
+                    continue
                 stored = {
                     "at": now().astimezone(timezone.utc).isoformat(),
-                    "issues": issues_listed(names),
+                    "issues": issues,
                 }
                 listings[key] = stored
                 write_manifest(directory, manifest)
