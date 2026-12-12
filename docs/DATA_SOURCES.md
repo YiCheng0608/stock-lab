@@ -2167,6 +2167,16 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **對到上市櫃**：品牌名要人工對公司（例：合勤科技是 3704 合勤控、中國信託是 2891、克麗緹娜是 4137）；趨勢科技、旺旺只在海外上市，2013 年另有康師傅 TDR。抽到的四份沒有之後下市的公司。
 - 經濟部產業發展署是新機構（同上面 #1459 那一段）；之後要開單時先由統籌轉問使用者。
 
+[#1556](https://github.com/YiCheng0608/stock-lab/issues/1556) 實測過、決定暫不收的藥品與醫療器材許可證、臨床試驗與健保收載（[回報 7646592706](https://github.com/YiCheng0608/stock-lab/issues/1556#issuecomment-7646592706)、[補充 7646811936](https://github.com/YiCheng0608/stock-lab/issues/1556#issuecomment-7646811936)，[決定 7646781175](https://github.com/YiCheng0608/stock-lab/issues/1556#issuecomment-7646781175)；2026-12-12 共 23 個請求）。腳本與只含計數的輸出在 `evidence/1556/`（原檔不存：含持有人名稱，1 個請求可重抓）：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 食藥署 藥品許可證、醫療器材許可證 | data.gov.tw [9122](https://data.gov.tw/dataset/9122)、[9576](https://data.gov.tw/dataset/9576)：`GET https://data.fda.gov.tw/data/opendata/export/36/csv`（藥品）、`…/export/68/csv`（醫材），各 1 個請求回全量 zip。欄位：許可證字號、註銷狀態／日期／理由、發證日期、有效日期、許可證種類、醫材級數、品名、成分、**申請商名稱與統一編號**（96% 有）。開放授權第 1 版；robots.txt 404 | 藥品發證日 1963 起（66,580 張）；醫材 2000～2004 每年 281～678 張，**2005、2006 年 8,044、7,044 張**（「壹字」字號 2005 年才出現，1 級醫材一批發證，法規依據沒查到；這兩年的證約七成後來註銷；醫材最早 5 張寫 1911～1920 年，疑為日期鍵錯）。已註銷、已廢止的證都在（不是倖存者名單） | 2 個請求（zip 10.1 MB、16.5 MB）；每週同步、沒有上架時間 | **方向**：核准公告的正報酬在公告當天（Sharma & Lacey 2004；Hwang 2013 正面事件隔天部分回吐），Hamill 等 2018 指 FDA 核准後的報酬是事件日定錯；沒有找到公告後漂移，引擎吃不到。水準型「近 12 個月新證件數」和商標 TM1（[商標公報](#商標公報)）同是「新產品被低估」的機制，先用 TM1；**使用者不同意商標公報時，這個理由就不在，由統籌在 #1314 加一列重評**。**只有今天的快照**：持有人是現在的、移轉後的承接查不到；發證日部分被改寫（比字號前後晚一年以上：藥品 `衛署藥輸字` 6.7%、`衛署藥製字` 3.2%，醫材 `衛署醫器輸字` 0.8%、`衛署醫器製字` 1.7%，`衛部` 字號 0.2～0.6%）。沒有新藥、學名藥的欄。對到今天的上市櫃（統編）：探索段 2014～2019 約 172 家、驗證段約 190 家（上限）。個人持有的證只計數（醫材 26 張、藥品 41 張） |
+| 健保署 健保用藥品項（含歷次支付價） | data.gov.tw [23715](https://data.gov.tw/dataset/23715)：`GET https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-E41001-001`（CSV 96.6 MB）。欄位：藥品代號、名稱、成分、**支付價、有效起訖日**（每次價格一列）、藥商（只有名稱）、ATC。開放授權第 1 版；robots.txt 404 | 1995-03（健保開辦）；已取消給付的代號留著（最後一列支付價 0），不是倖存者名單 | 1 個請求 | 新收載（代號第一次生效）對到上市櫃 2016～2026 每年 9～15 家、20～35 個公司日，名單 20 檔不夠，多是學名藥；方向同上一列。2014～2015 有 10 個一天 ≥ 300 個代號的集中日（共 7,788 個，例 2014-08-01 1,365 個、2015-02-01 1,517 個），疑似重新編碼、原因沒查證，要用時以代號裡的許可證號判同一品項。藥商名以食藥署的「名稱→統編」對（875 個名稱查得到 831 個）。歷次藥價調整本單沒排用途 |
+| FDA 藥品核准（Drugs@FDA）、醫材 510(k)／PMA（openFDA） | `https://download.open.fda.gov/drug/drugsfda/drug-drugsfda-0001-of-0001.json.zip`（9.4 MB；清單 `https://api.fda.gov/download.json`）；`GET https://api.fda.gov/device/510k.json?search=country_code:TW+AND+decision_date:[…]&count=applicant.exact`（bulk 238 MB 太大）。不要金鑰：每 IP 每分鐘 240、每天 1,000 個請求。資料 CC0（[open.fda.gov/license](https://open.fda.gov/license)），服務條款全文沒讀到，沒有找到禁止自動化存取的條款 | Drugs@FDA 1939 起；台灣的 510(k) 1984 起，2002 起每年 33～83 件 | 約 5 個請求 | 台灣上市櫃（含子公司）每年藥品原始核准 0～6 件、510(k) 約 6～10 家（估計），樣本不夠；sponsor／applicant 是現在的英文名，要人工對照；方向同第一列。**PMA 沒有國別欄**（只有地址文字；510(k) 有 `country_code`），`search=applicant:TAIWAN` 回 404（台灣公司英文名多不含 Taiwan，這個查法本來就漏），要找台灣的 PMA 得抓 bulk（21.4 MB）依地址判斷，沒做 |
+| 臨床試驗：食藥署「台灣藥品臨床試驗現況」、國內執行臨床試驗名單 | data.gov.tw [177198](https://data.gov.tw/dataset/177198)（`…/export/205/csv`，zip 45 MB，食藥署提供、開放授權第 1 版、每月更新、2026-02 上架）；[9831](https://data.gov.tw/dataset/9831)（`…/export/103/csv`） | 177198：預計起日 2004 起（5,763 件），舊試驗留在檔裡，但沒有狀態欄、沒有總數可比，完整不完整不知道；9831：1998～2021，330 列 | 2 個請求 | **沒有事件日**：177198 只有申請者、期別、**預計**起訖，沒有核准日、結果日，只有現況一份；對到上市櫃每年 5～12 家（申請者多是 CRO、外商）。9831 停在 2021。醫藥品查驗中心「臨床試驗資訊網」（`www.cde.org.tw`）沒查內容與條款 |
+| ClinicalTrials.gov API v2 | `https://clinicaltrials.gov/api/v2/studies` | 網站 2000 年上線（沒有實測） | — | **robots.txt `Disallow: /api/`**（只放行網站自己用的 `/api/int/`、`/api/seo/`），照 #1453 決定不請求；使用條款頁是 SPA，沒讀到。它是這幾個來源裡**唯一有結果張貼日與版本歷史**（某天看得到的內容）的，之後要重評臨床試驗時先看它的 robots.txt 與條款 |
+
 ### 評估過沒有免費來源的資料
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
@@ -2240,6 +2250,10 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 彰化縣 [56922](https://data.gov.tw/dataset/56922) 有成立（登記）日期，但檔案所在的 `email.chcg.gov.tw` robots.txt 是 `Disallow: /`，沒有請求。
   - 桃園市 [152457](https://data.gov.tw/dataset/152457) 只有各類工會的會員數彙總；臺中市只有勞工局網站的 PDF 名冊；新竹縣、金門、澎湖只有名稱、負責人、地址；新北、高雄、臺南與科學園區沒有找到逐會名冊。
   - 名冊都是現況，解散的工會不在（倖存者），也看不出成立消息何時公開，成立日不能當事件日。
+
+[#1556](https://github.com/YiCheng0608/stock-lab/issues/1556) 查過、沒有免費可自動取得歷史的資料（[回報 7646592706](https://github.com/YiCheng0608/stock-lab/issues/1556#issuecomment-7646592706)第 1 節），之後不用重查：
+
+- **健保特材的收載歷史**：健保署「健保特材收載品項」（data.gov.tw [9386](https://data.gov.tw/dataset/9386)，`https://info.nhi.gov.tw/api/iode0000s01/Dataset?rId=A21030000I-E40001-004`）每個代碼只有現在一列（迄日 9991231），生效日是目前價格的生效日；查不到第一次收載日與歷次支付點數。
 
 ## FinMind 補缺口規則
 
