@@ -6037,6 +6037,21 @@ def _commitment_lines(h: Harness) -> list[dict]:
             "premarket-ai",
             "2026-12-14T00:00+08:00",
         ),
+        # PR #1569 review: the names as the modules, tables and columns write them.
+        (
+            "2026-12-12T10:00+08:00",
+            "讀 ai_short_score 步驟列與 ai_list_scores",
+            "六",
+            "ai_short",
+            "2026-12-14T10:00+08:00",
+        ),
+        (
+            "2026-12-13T09:00+08:00",
+            "讀 premarket_ai 的結果",
+            "日",
+            "premarket_ai",
+            "2026-12-14T09:00+08:00",
+        ),
     ],
     ids=[
         "daily-saturday",
@@ -6044,6 +6059,8 @@ def _commitment_lines(h: Harness) -> list[dict]:
         "intraday-sunday",
         "utc-saturday",
         "utc-sunday-taipei",
+        "underscore-ai-short",
+        "underscore-premarket-ai",
     ],
 )
 def test_commit_refuses_a_trading_day_job_due_on_a_weekend(
@@ -6156,6 +6173,39 @@ def test_commit_weekend_ok_writes_the_reason(patrol: Harness) -> None:
     # The record is read back as any other: listed, and done marks it.
     assert "[c1] 2026-12-12 22:37（台北）" in _commit(patrol, "list").stdout
     assert _commit(patrol, "done", "c1").returncode == 0
+
+
+@pytest.mark.parametrize(
+    "due, text",
+    [
+        ("2026-12-14T22:37+08:00", DAILY_END),
+        ("2026-12-12T22:37+08:00", "看 #1522 的回補有沒有跑完"),
+        ("none", DAILY_END),
+    ],
+    ids=["weekday", "weekend-no-job", "no-due"],
+)
+def test_commit_weekend_ok_is_kept_only_when_it_is_needed(
+    patrol: Harness, due: str, text: str
+) -> None:
+    """PR #1569 review: --weekend-ok on a promise the check takes anyway is not written
+    (the record would claim a weekend that is not there); add says so and goes on."""
+    result = _commit(
+        patrol,
+        "add",
+        "--due",
+        due,
+        "--url",
+        PROMISE,
+        "--text",
+        text,
+        "--weekend-ok",
+        "r",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.strip() == "c1"
+    assert "--weekend-ok 用不到" in result.stderr, result.stderr
+    [line] = _commitment_lines(patrol)
+    assert "weekend_ok" not in line
 
 
 def test_trading_day_jobs_match_the_schedule_table() -> None:

@@ -11,7 +11,8 @@ File: LOGS/commitments.jsonl (LOGS is <data>/logs), appended, one JSON object pe
       a commitment. ``due`` is UTC ISO (2026-11-07T01:23:00Z) or null (no set time: kept
       when something happens, such as a merge). ``url`` is the 統籌承諾 comment on the
       Issue ``issue`` (taken from the url). ``id`` counts up from c1. ``weekend_ok`` (only
-      when given) is the reason a trading-day job is meant on a weekend (#1568).
+      when add would refuse it otherwise) is the reason a trading-day job is meant on a
+      weekend (#1568).
   {"type": "done", "id", "at", "session_id", "url"}
       kept; ``url`` (or null) is the comment that says so.
 A line that cannot be read is reported by ``list`` and skipped; it never hides the rest.
@@ -299,9 +300,11 @@ WEEKDAYS = "一二三四五六日"
 
 
 def trading_day_job(text: str) -> str | None:
-    """The first trading-day job or word TEXT names, or None."""
-    m = _TRADING_DAY_RE.search(text)
-    return m.group(0) if m else None
+    """The first trading-day job or word TEXT names, or None. An underscore counts as a
+    hyphen: the modules, tables and columns write premarket_ai, ai_list_scores (PR #1569
+    review), so daily_bars names daily as well; --weekend-ok takes such a promise."""
+    m = _TRADING_DAY_RE.search(text.replace("_", "-"))
+    return text[m.start() : m.end()] if m else None
 
 
 def weekend_refusal(due: str, text: str) -> str | None:
@@ -362,11 +365,17 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
         if not weekend_ok:
             print("--weekend-ok 要寫理由", file=sys.stderr)
             return 64
-    elif due is not None:
-        refusal = weekend_refusal(due, text)
-        if refusal:
-            print(refusal, file=sys.stderr)
-            return 64
+    refusal = weekend_refusal(due, text) if due is not None else None
+    if refusal and weekend_ok is None:
+        print(refusal, file=sys.stderr)
+        return 64
+    if weekend_ok is not None and not refusal:
+        # Only a promise the check would refuse keeps the reason (PR #1569 review).
+        print(
+            "--weekend-ok 用不到（不是週末到期又提到交易日 job），理由未寫入",
+            file=sys.stderr,
+        )
+        weekend_ok = None
     record = {
         "type": "add",
         "id": "",
