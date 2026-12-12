@@ -294,8 +294,9 @@ def parse_dgbas(spec: SourceFile, body: bytes) -> ParsedFile:
     if root.tag != "DataSet":
         raise CommodityFileError(f"{spec.url}: the root is {root.tag}")
     title = root.get("Tab_NAME") or ""
+    # The 新台幣 file writes 新臺幣.
     expected = f"({CURRENCY_NAMES[spec.currency]}計價)"
-    if "進口物價" not in title or expected not in title:
+    if "進口物價" not in title or expected not in title.replace("臺", "台"):
         raise CommodityFileError(f"{spec.url}: the table is {title!r}")
     seen: set[tuple[str, str]] = set()
     out: list[Observation] = []
@@ -396,10 +397,19 @@ def revision_date(
     return max(by_rule, came)
 
 
+def taipei(moment: datetime) -> datetime:
+    """``moment`` in Taipei; a naive one is UTC (``app.clock.utcnow``), never
+    the container's local time."""
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(TAIPEI)
+
+
 def vintage_of(raw: RawPayload) -> date:
     """The Taipei date ``raw`` was collected (``collected_at`` is naive UTC)."""
 
-    return raw.collected_at.replace(tzinfo=timezone.utc).astimezone(TAIPEI).date()
+    return taipei(raw.collected_at).date()
 
 
 # --- the database -------------------------------------------------------------------
@@ -694,7 +704,7 @@ def backfill(
     }
 
     def log(status: int, size: int, kind: str, url: str, error: str = "") -> None:
-        stamp = now().astimezone(TAIPEI).strftime("%Y-%m-%d %H:%M:%S")
+        stamp = taipei(now()).strftime("%Y-%m-%d %H:%M:%S")
         line = f"{stamp} {status:03d} {size} {kind or '-'} {url}"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with log_path.open("a", encoding="utf-8") as handle:
@@ -772,7 +782,7 @@ def backfill(
         ):
             result[name] += counts[name]
 
-    today = now().astimezone(TAIPEI).date()
+    today = taipei(now()).date()
     for spec in specs:
         if aborted:
             break

@@ -126,7 +126,8 @@ TWD_ITEMS = {
 def dgbas_xml(currency: str = "TWD", items: dict | None = None) -> bytes:
     """A 進口物價 XML: each item's 原始值 and 年增率 a month."""
 
-    name = {"TWD": "新台幣", "USD": "美元"}[currency]
+    # The 新台幣 file writes 新臺幣 (pr0302a1m, 2026-12-12).
+    name = {"TWD": "新臺幣", "USD": "美元"}[currency]
     lines = [
         '<?xml version="1.0" encoding="utf-8" ?>',
         f'<DataSet Sender_NAME="行政院主計總處" Tab_NAME="進口物價基本分類指數(按HS)({name}計價)">',
@@ -900,3 +901,9 @@ def test_the_fallback_upgrade_makes_the_same_table(tmp_path, monkeypatch):
             )
     finally:
         engine.dispose()
+
+
+def test_a_naive_clock_is_utc_not_the_container_s_local_time():
+    naive = datetime(2026, 12, 12, 16, 30)  # app.clock.utcnow: naive UTC
+    assert cp.taipei(naive) == datetime(2026, 12, 13, 0, 30, tzinfo=cp.TAIPEI)
+    assert cp.taipei(naive.replace(tzinfo=timezone.utc)).date() == date(2026, 12, 13)

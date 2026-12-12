@@ -2636,6 +2636,70 @@ from patent_grants where match_method is not null group by 1, 2 order by 1, 2;
 select count(*) from patent_grants where available_date is null;
 ```
 
+## 原物料與能源價格（#1559）
+
+研究 DB 的 `commodity_prices`（一個來源、一個序列、一個期間、一個版本一列），來源兩個、**不合併、不混來源**：EIA 的油氣現貨日價（`source=eia_spot`：WTI `RWTC`、Brent `RBRTE`、Henry Hub `RNGWHHD`）與主計總處的進口物價基本分類指數（按 HS，月；`source=dgbas_import_price`，新台幣與美元計價各 66 項）。給 RM1（各產業吃到的能源與原料成本變化，#1555 提問第 1.1 節的暫稱）用。來源、端點、授權與使用條件見 [DATA_SOURCES「原物料與能源價格」](../DATA_SOURCES.md#原物料與能源價格)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，EIA 註明「Source: U.S. Energy Information Administration」；Issue 與 PR 只寫序列代碼、期間與計數（驗收要的個別值除外）。**正式 DB 只有 0079 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
+
+**命令**：[`worker.commodity_prices`](../../backend/worker/commodity_prices.py)（[CLI](CLI.md#現有-worker-cli)）`commodity-prices backfill [--file KEY ...] [--reapply] [--max-requests N] [--request-log FILE]`。只在研究 DB 跑（DB 旁沒有 `research-db.json` 就 `refused`、exit 2，不開 session、不送請求），持有研究 volume 的維護模式。
+
+- **問什麼**：只有 5 個固定網址（`FILES`；`refused_url` 擋其他網址，不跟轉址）：`www.eia.gov` 的 `hist_xls/RWTCd.xls`、`RBRTEd.xls`、`RNGWHHDd.xls`，`ws.dgbas.gov.tw` 的 `pr0302a1m.xml`（新台幣）、`pr0301a1m.xml`（美元）。`--file` 只做其中幾個（`eia_rwtc`、`eia_rbrte`、`eia_rngwhhd`、`dgbas_pr0302a1m`、`dgbas_pr0301a1m`）。
+- **請求**：間隔至少 3.6 秒、每個只試一次；台北 21:15～23:30 與偶數整點前後 10 分鐘等待；不是 200、或連線失敗算失敗，連續 3 個就停。User-Agent `stock-lab-research/1.0`。每個請求在請求紀錄（預設 `<資料目錄>/commodity_prices/requests.log`）附加一行：台北時間、回應碼、位元組數、Content-Type、網址（連線失敗是 `000 0 -` 加錯誤）。
+- **raw 與重抓**：同一個台北日已存的檔不重抓（manifest `commodity_prices:<檔>:<日期>`）。抓到的檔先解析，讀不了的（錯誤頁）不存、該檔失敗、下次再問；檔案本身的 sha256 和該檔上一份已存的相同時不另存 raw（`same_sha256`），沿用上一份。raw 是回應位元組的 JSON 包裝（`source=eia`／`dgbas`，`app.raw_paths` 的 `.gz`），manifest 記 `file_sha256`（檔案本身的）、`bytes`、EIA 的 `release_date`、每個序列的起訖、有值筆數、空白期間與負值期間（`series_summary`）。`--reapply` 改讀各檔最後一份 raw（0 個請求）。
+- **讀檔**：EIA 是 BIFF8 xls（`occupation_survey.read_xls`），第 2 個工作表 `Data 1` 的 `Sourcekey` 列要等於序列代碼、`Date` 列要等於序列名稱與單位，之後一天一列（Excel 日期序號、值）；只有日期沒有值的列（Henry Hub 2018-01-05）存空值。進口物價是 XML，只存 `TYPE=原始值`（指數；年增率由它算得出，不存），`Item` 去掉「(指數基期：…)」當名稱、基期放 `unit`。值不是數字的格讓整個檔失敗（不寫任何列）。
+- **每列**：`source`、`series_code`（EIA 的 Sourcekey；進口物價是幣別加項目，如 `TWD:27能源礦產品`、`USD:原油`）、`series_name`、`unit`（EIA `Dollars per Barrel`／`Dollars per Million Btu`；進口物價 `指數(民國110年=100)`）、`currency`（`USD`／`TWD`）、`frequency`（`D`／`M`）、`period`（`YYYY-MM-DD`／`YYYY-MM`）、`value`、`value_status`（`value`／`blank`）、`vintage`、`available_date`、`available_rule`、`raw_payload_id`、`collected_at`。唯一鍵（`source`、`series_code`、`period`、`vintage`）。缺值存空值加 `blank`，不補零；負值照存（WTI 2020-04-20）。
+- **版本（`vintage`）**：抓到這個值的台北日。值與狀態都沒變的不新增列；值改了以抓取日新增一列、舊列不動（`revised`）。同一天兩份不同的檔，以後讀的為準、改那一天的列（`same_day_changed`）；比已存版本舊的檔不改任何列（`older_than_stored`）。**回補當天的 `vintage` 是回補日、涵蓋全部歷史：回補日以前不是 point-in-time**（兩個來源都只給最新版，看不到之前公布的值與修正）。本單不進排程，之後要累積版本時另開單。研究要取「T 日當時知道的值」時，取 `available_date ≤ T` 的列裡 `vintage` 最大的一列。
+- **可得日**（`available_date`，收盤後才可用；規則名在 `available_rule`）：
+  - `eia_wednesday_release`：D 日的值在 D 之後的第一個週三（美東，檔內的 Release Date）發布，台北已是週三深夜或週四凌晨，所以取**那個週三之後的第一個上市交易日**（通常是週四）。EIA 因美國假日延到週四發布的週不另算（限制）。
+  - `dgbas_after_10th_next_month`：資料月 M 的指數取 **M 次月 10 日之後（不含 10 日）的第一個上市交易日**（保守；主計總處的發布行事曆沒查到，規則不改）。
+  - `after_revision`：值改了的新版本，取上面的規則日與「`vintage` 之後的第一個上市交易日」較晚者。
+  - 交易日：研究 DB 有日 K 時用日 K（2004-02-11 起），否則用已存的官方行事曆（`io_tables.session_after`）；都不知道時留空、計入 `pending_available`，之後的執行（`--reapply`，不送請求）補上，不新增列。研究 DB 的日 K 從 2004-02 起，所以 **2004-02 以前的期間 `available_date` 一直是空的**（EIA 1986～2004、進口物價 1981～2004）。
+- **輸出**：一個 JSON：`requests`、`requested`、`stored`、`same_sha256`、`reused_today`、`reapplied`、`failed`、`files`（每檔的 `raw_payload_id`、`file_sha256`、`release_date`、寫入計數與 `series`）、`observations`、`inserted`／`revised`／`unchanged`／`same_day_changed`／`older_than_stored`／`changed`、`dated`、`pending_available`、`aborted`、`waited_seconds`、`request_log`、`duration_seconds`。`success` exit 0，`partial`（有檔失敗、被停）與 `refused`（含參數錯誤、缺表）exit 2。
+
+**原物料產品列的對照表**：[`tools/research/commodity_io_map.json`](../../tools/research/commodity_io_map.json)（研究設定，和 `io_sector_map.json` 同一處），由統籌 review。
+
+- 產業關聯表兩版產品列各一份：`annual_52_products`（95～104 年年表的 `transactions_purchaser` 與 100 年基本表的 `transactions_purchaser_52`）、`annual_63_products`（106 年起年表的 `supply`、`use_purchaser` 與 105、110 年基本表的 `*_63`）。每份列出全部產品列，每一列只能在 `mapped`（對到的序列與權重、理由）、`unmapped`（附理由）或 `other_rows`（不是原物料、共用一個理由）其中一處。
+- 對法（#1555 回報第 1.4 節）：舊表 `05` 礦產、新表 `05` 礦產品 → `TWD:27能源礦產品`；舊表 `15`、新表 `14` 石油及煤製品 → `TWD:原油`；舊表 `16` 化學材料、新表 `15` 化學材料及肥料 → `TWD:29有機化學產品`；舊表 `22` 鋼鐵 → `TWD:72鋼鐵`；舊表 `23` 其他金屬 → `TWD:74銅及其製品`、`TWD:76鋁及其製品` 各半；**新表 `21` 基本金屬 → 72 鋼鐵 0.5、74 銅 0.25、76 鋁 0.25**（舊表兩列各一半的同一套權重，換表時訊號定義不跳動；固定約定，不是產值比例）。農林漁牧 `01`～`04` 在 `unmapped`（RM1 只看能源與工業原料）。
+- 一列的價格變化是各序列對數變化的加權和，權重為正、和為 1；只用新台幣計價的進口物價（EIA、美元計價不進主訊號，留作敏感度檢查）。`worker.commodity_prices.load_io_map` 讀取時檢查每列只出現一次、涵蓋全部產品列、有理由、權重和為 1、序列在 `series` 裡，`test_commodity_prices` 另查原物料產品列的涵蓋。
+- 產業的成本訊號（直接投入係數、門檻、N 個月、換表）由登記那一輪寫死，不在本表。
+
+**限制**（RM1 登記時要處理；#1555 回報第 1.4 節）：
+- **不是 point-in-time**：回補日以前的值都是最新版（見版本）。
+- **一版表用約 3 年**：年表的可得日落後 2～3 年，2013～2014 用 2010 年表的結構、2023～2024 用 2020 年表的結構。
+- **新表 `21` 分不開鋼和銅、鋁**：2017 年起的表把鋼鐵與其他金屬合成一列，對照表用固定權重（上面），實際的投入組成不同的產業會被平均掉。
+- **進口報價代表國內採購是近似**：國內煉油、國內鋼廠的產品也用同一個進口指數代表。
+- **規格與基期**：進口物價的基期換算後整個序列都會變（下次換基期時會是全部列都 `revised`）；EIA 每週發布、美國假日的週可能延後（可得日規則不另算）。
+
+**研究 DB 的回補**（`init-db` 只在研究 DB 落後 head 時跑，見[回補怎麼跑](#回補怎麼跑)）：
+
+```bash
+# IMG＝含 #1559 的 backend image（master build）；R 同「跑一批」。研究 volume 同時只有一個寫入者：先 docker ps
+# 要連網（www.eia.gov、ws.dgbas.gov.tw）；不在台北 21:15～23:30 起跑（程式也會在那段時間與偶數整點前後 10 分鐘暫停請求）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run --rm --name research-1559-commodity "${R[@]}" "$IMG" \
+  python -B -m worker.cli commodity-prices backfill > commodity_prices.json
+# 冪等：同一天第二次跑 0 個請求、寫入 0 列；隔天再跑 5 個請求，檔案沒變時 same_sha256 5、寫入 0 列
+```
+
+**試跑**（台北 2026-12-12 15:18～15:19，暫存 DB（schema 到 0079，從研究 DB 唯讀抄 TWSE 交易日與官方行事曆），真實檔案；請求紀錄與計數在 `evidence/1559/`）：
+- 6 個請求（`www.eia.gov` 3、`ws.dgbas.gov.tw` 3，都是 200；新台幣檔的表名寫「新臺幣」，第一次解析失敗沒存，修正後重抓 1 次）。raw 5 份。
+- 97,187 列：EIA 24,455（WTI 9,561、Brent 9,147、Henry Hub 5,747）、進口物價 72,732（新台幣、美元各 66 項 × 551 月，含開始前的空白月）。
+- 第二、三次跑 0 個請求、`changed` 0。
+- 起訖、筆數、空白日與負值和 #1555 回報第 1.1 節一致（[#1559 回報](https://github.com/YiCheng0608/stock-lab/issues/1559)）。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 各序列的起訖、有值筆數、空白筆數、版本數與可得日的範圍
+select source, series_code, min(period), max(period),
+       sum(value_status = 'value') values_, sum(value_status = 'blank') blanks,
+       count(distinct vintage) vintages, min(available_date), max(available_date)
+from commodity_prices group by 1, 2 order by 1, 2;
+-- 每次執行每個檔的寫入計數
+select request_key, status, records, json_extract(metadata_json, '$.inserted'),
+       json_extract(metadata_json, '$.revised'), json_extract(metadata_json, '$.same_sha256')
+from ingestion_runs where run_type = 'commodity_prices' order by id;
+```
+
 ## 研究 DB 瘦身（#1442）
 
 研究 DB 從約 27.4 GB 降到約 18 GB（[#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)；各表、各索引的大小與誰在用見 [#1434 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691) 第 3 項；使用者同意見 #1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768) 第 5 題）。四件事，前兩件跟著程式走，後兩件在研究 volume 上各做一次：

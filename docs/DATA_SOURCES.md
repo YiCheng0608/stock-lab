@@ -177,8 +177,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | — | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同意後只回補研究 DB（研究候選清單 #1314 第 50 項，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
 | 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380、8383） | 2001-01（民國 90 年 1 月） | 1981～2000 是另一個資料集（8379，按國別） | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同 #1314 第 50 項（[財政部進出口貿易統計](#財政部進出口貿易統計)） |
 | 職類別薪資調查（中行業 × 職類的受僱員工人數與薪資，年） | 勞動部 `statdb.mol.gov.tw` 的一表一檔（99～108、110 年，xls／xlsx）與報告 PDF（109、111～114 年） | 99 年 7 月（2010），可得 2011-06 底（次年 6 月最後一個交易日收盤後） | 97、98、95、92 年 403（不存在）；92～95、97～98 年的動態查詢只有大行業 | **已選定**（#1 [7605412766](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7605412766)、[7606238098](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7606238098)）；只回補研究 DB，研究 DB 已補 99～114 年（2026-12-12，[職類別薪資調查](#職類別薪資調查)，#1487） |
-| 原油、天然氣現貨價（Brent、WTI、Henry Hub，日） | EIA `www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls`、`RWTCd.xls`，`www.eia.gov/dnav/ng/hist_xls/RNGWHHDd.xls` | WTI 1986-01-02、Brent 1987-05-20、Henry Hub 1997-01-07 | 檔內沒有更早的；Henry Hub 2005～2007 年每年只有 58～194 日 | **已評估、等使用者同意新來源**（#1 [7646466347](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646466347)）；同意後只回補研究 DB（[原物料與能源價格](#原物料與能源價格)） |
-| 進口物價指數（HS 類、章，月，美元與新台幣計價） | 主計總處 `ws.dgbas.gov.tw` 的 `pr0301a1m.xml`、`pr0302a1m.xml`（data.gov.tw 8240、8241） | 總指數 1981-01；原油 1991-01；72 鋼鐵 1998-01；各項起點不同 | — | **已評估、等使用者同意**（現有機構的新用途，#1 [7646466347](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646466347)）；同上 |
+| 原油、天然氣現貨價（Brent、WTI、Henry Hub，日） | EIA `www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls`、`RWTCd.xls`，`www.eia.gov/dnav/ng/hist_xls/RNGWHHDd.xls` | WTI 1986-01-02、Brent 1987-05-20、Henry Hub 1997-01-07 | 檔內沒有更早的；Henry Hub 2005～2007 年每年只有 58～194 日 | **已選定**（#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#原物料與能源價格1559)（[#1559](https://github.com/YiCheng0608/stock-lab/issues/1559)）；註明「Source: U.S. Energy Information Administration」（[原物料與能源價格](#原物料與能源價格)） |
+| 進口物價指數（HS 類、章，月，美元與新台幣計價） | 主計總處 `ws.dgbas.gov.tw` 的 `pr0301a1m.xml`、`pr0302a1m.xml`（data.gov.tw 8240、8241） | 總指數 1981-01；原油 1991-01；72 鋼鐵 1998-01；各項起點不同 | — | **已選定**（現有機構的新用途，#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)）；同上 |
 | 董監酬金（年，第二階段實際數，含下市股） | MOPS `ajax_t119sb04` 轉到的靜態檔 `/nas/t119/...htm` | 2008 年度（民國 97，兩市） | 96、95、94 年度回「目前沒有開放查詢的資料」 | 不收（[評估過暫不收的來源](#評估過暫不收的來源)） |
 | 員工酬勞及董監酬勞分派（年） | MOPS `ajax_t119sb07` | 2015 年度（民國 104；103 年度只有 3 家） | 99 年度「查無資料」 | 不收（同上）；倖存者名單 |
 | 財報附註的員工福利、薪資與員工人數（年） | MOPS `ajax_t100sb14` | 2018 年度（民國 107） | 104～106 年度「查無資料！」 | 不收（同上）；2020 年度以前是倖存者名單 |
@@ -2043,9 +2043,9 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 原物料與能源價格
 
-EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555](https://github.com/YiCheng0608/stock-lab/issues/1555) 評估後**已評估、等使用者同意**：EIA 是新來源，主計總處是現有機構（[產業關聯表](#產業關聯表)）的新用途，由統籌到 #1 轉問（[待使用者 7646466347](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646466347)，[決定 7646474781](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646474781)第 1、2 項）。同意後只回補研究 DB（研究候選清單 #1314），migration 兩邊同 schema、正式 DB 只建空表、不進排程（決定第 4 項）；使用者回覆前不開回補單。用途：以產業關聯表的直接投入係數把原物料價格的變化換成各產業的成本變化。實測見 [#1555 回報 7646316061](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646316061)與[提問 7646412808](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646412808)第 0 節；腳本與輸出在 `evidence/1555/`。
+EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555](https://github.com/YiCheng0608/stock-lab/issues/1555) 評估後**已選定**：EIA 是新來源，主計總處是現有機構（[產業關聯表](#產業關聯表)）的新用途，使用者同意（#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)，回覆[待使用者 7646466347](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646466347)；[#1555 決定 7646474781](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646474781)第 1～5 項）。只回補研究 DB 的 `commodity_prices`（[#1559](https://github.com/YiCheng0608/stock-lab/issues/1559)，研究候選清單 #1314 第 77 項；命令、可得日、版本與對照表見 [RESEARCH_DB](ops/RESEARCH_DB.md#原物料與能源價格1559)），migration 兩邊同 schema、正式 DB 只建空表、不進排程。用途：以產業關聯表的直接投入係數把原物料價格的變化換成各產業的成本變化。實測見 [#1555 回報 7646316061](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646316061)與[提問 7646412808](https://github.com/YiCheng0608/stock-lab/issues/1555#issuecomment-7646412808)第 0 節；腳本與輸出在 `evidence/1555/`。
 
-- **使用條件**（建議，比照產業關聯表）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo。
+- **使用條件**（#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)，比照產業關聯表）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo；正式 DB 只建空表、不進排程；EIA 的資料註明出處「Source: U.S. Energy Information Administration」（加上抓取日，例如研究報告或 Issue 引用 EIA 的序列時寫「Source: U.S. Energy Information Administration（2026-12-12）」）。Issue、PR 只寫序列代碼、期間與計數。
 - **來源**：
   - **EIA**（美國能源資訊管理局，新機構）：歷史檔直接下載，一個檔就是一個序列的全部歷史，沒有日期參數；不用要申請金鑰的 API v2。
     - `GET https://www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls`（Europe Brent Spot Price FOB，美元／桶）、`…/pet/hist_xls/RWTCd.xls`（Cushing, OK WTI Spot Price FOB，美元／桶）、`https://www.eia.gov/dnav/ng/hist_xls/RNGWHHDd.xls`（Henry Hub Natural Gas Spot Price，美元／MMBtu）。
@@ -2060,10 +2060,10 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
   - 缺值存空值加狀態，不補零；EIA 與主計總處各自一個 `source`，同一個商品不合併（不混來源）。
 - **可得時點**：
   - EIA：每週三（美東上午，台北週三深夜）發布到前一個營業日（樣本 Release Date 2026-12-09、資料到 12-08、下次 12-16）。D 日的值用 **D 之後第一個週三發布、台北的下一個交易日收盤後**。
-  - 進口物價：回應沒有 `Last-Modified`，發布日沒查到；用**資料月次月 10 日之後的第一個交易日**（保守；回補單查到主計總處的實際發布日時，跑之前改一次）。
-- **只有最新版**：兩個來源都是修正後的值，查不到當時公布的版本（不是 point-in-time）。回補後每次重抓、值改了才以抓取日為版本新增，從回補日起才有 point-in-time；登記用到的研究輪要列為限制。
-- **對到產業**（研究的做法，回補單與登記單再定）：價格對產業關聯表的原物料產品列（2006～2015 年表 `05` 礦產、`15` 石油及煤製品、`16` 化學材料、`22` 鋼鐵、`23` 其他金屬；2017 年起 `05`、`14`、`15`、`21`），權重是該列在各產業欄的直接投入係數，用可得日已到的最新一年；部門對產業碼用 [`io_sector_map.json`](../tools/research/io_sector_map.json)。限制：年表的可得日落後 2～3 年，一版結構用約 3 年；2017 年起的表把鋼鐵與其他金屬合成 `21`；電子產業碼只落在 `CR`、`CS`；係數低的部門沒有訊號（不補 0）。原物料產品列對價格序列的對照表放回補單，由統籌 review（決定第 5 項）。
-- **成本**：全歷史 5 個請求（EIA 3、主計總處 2）、1 分鐘內，raw 約 29 MB；之後 EIA 每週 3 個、主計總處每月 2 個。存法草案：新表 `commodity_prices`（一個來源、序列、期間、版本一列）。
+  - 進口物價：回應沒有 `Last-Modified`，發布日沒查到；用**資料月次月 10 日之後的第一個交易日**（保守，「10 日之後」不含 10 日；#1559 沒有查到主計總處的發布行事曆，規則不改。要改早只能改一次、在登記那一輪跑之前定）。
+- **只有最新版**：兩個來源都是修正後的值，查不到當時公布的版本（不是 point-in-time）。`commodity_prices` 的 `vintage` 是抓取日：回補當天的版本涵蓋全部歷史，回補日以前**不是 point-in-time**；之後重抓、值改了才以抓取日為版本新增一列，從回補日起才有 point-in-time。本單不進排程，之後要累積版本時另開單；登記用到的研究輪要列為限制。
+- **對到產業**（研究的做法，回補單與登記單再定）：價格對產業關聯表的原物料產品列（2006～2015 年表 `05` 礦產、`15` 石油及煤製品、`16` 化學材料、`22` 鋼鐵、`23` 其他金屬；2017 年起 `05`、`14`、`15`、`21`），權重是該列在各產業欄的直接投入係數，用可得日已到的最新一年；部門對產業碼用 [`io_sector_map.json`](../tools/research/io_sector_map.json)。限制：年表的可得日落後 2～3 年，一版結構用約 3 年；2017 年起的表把鋼鐵與其他金屬合成 `21`；電子產業碼只落在 `CR`、`CS`；係數低的部門沒有訊號（不補 0）。原物料產品列對價格序列的對照表是 [`commodity_io_map.json`](../tools/research/commodity_io_map.json)（#1559，由統籌 review，規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#原物料與能源價格1559)）。
+- **成本**：全歷史 5 個請求（EIA 3、主計總處 2）、1 分鐘內，raw 約 29 MB；之後 EIA 每週 3 個、主計總處每月 2 個。存法：`commodity_prices`（一個來源、序列、期間、版本一列，#1559）。
 
 ### 評估過暫不收的來源
 
