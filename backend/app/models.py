@@ -1211,6 +1211,55 @@ class PatentGrant(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class CommodityPrice(Base):
+    """One value of one commodity price series' period as known from one day (#1559).
+
+    ``source`` ``eia_spot`` (EIA's daily spot prices, ``series_code`` the
+    file's Sourcekey: ``RWTC``, ``RBRTE``, ``RNGWHHD``; ``frequency`` D,
+    ``period`` YYYY-MM-DD) or ``dgbas_import_price`` (主計總處's 進口物價指數 by
+    HS, monthly: ``series_code`` the currency and the item, ``TWD:原油``;
+    ``frequency`` M, ``period`` YYYY-MM); the two are never merged.  ``value``
+    as the file prints it, a negative price kept; a cell with no number is
+    NULL with ``value_status`` ``blank``, never 0.  ``vintage`` is the Taipei
+    date the file was collected: a value that has not changed adds no row, a
+    changed one adds a row of its day.  The first run's vintage is its own day
+    for the whole history, which is therefore not point-in-time.
+    ``available_date`` (known after that TWSE session's close) by
+    ``available_rule``; NULL until known.  Only the research database is
+    written (``worker.commodity_prices``); the production one has the empty
+    table.
+    """
+
+    __tablename__ = "commodity_prices"
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "series_code",
+            "period",
+            "vintage",
+            name="uq_commodity_prices",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(40))
+    series_code: Mapped[str] = mapped_column(String(80))
+    series_name: Mapped[str] = mapped_column(String(160))
+    unit: Mapped[str] = mapped_column(String(40))
+    currency: Mapped[str] = mapped_column(String(3))
+    frequency: Mapped[str] = mapped_column(String(1))
+    period: Mapped[str] = mapped_column(String(10))
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # value or blank.
+    value_status: Mapped[str] = mapped_column(String(16))
+    vintage: Mapped[date] = mapped_column(Date)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # eia_wednesday_release, dgbas_after_10th_next_month or after_revision.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

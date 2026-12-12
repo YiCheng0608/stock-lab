@@ -114,6 +114,8 @@ REVISIONS = (
     "0077_user_settings",
     # 0078 (#1522): patent_grants.
     "0078_patent_grants",
+    # 0079 (#1559): commodity_prices.
+    "0079_commodity_prices",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

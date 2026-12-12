@@ -79,6 +79,8 @@ from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
 from .block_trades import run_block_trades_backfill
 from .governance_evaluations import run_governance_backfill
+from .commodity_prices import FILE_KEYS as COMMODITY_FILE_KEYS
+from .commodity_prices import run_commodity_backfill
 from .io_tables import run_io_backfill
 from .occupation_survey import run_occupation_backfill
 from .patent_gazette import run_apply as run_patent_apply
@@ -326,6 +328,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         # Writes the research DB (#1522); fetch and name-map write files only.
         return "patent-gazette apply"
+    if (
+        args.command == "commodity-prices"
+        and args.commodity_prices_command == "backfill"
+    ):
+        # Writes the research DB (#1559); refused elsewhere before the hold.
+        return "commodity-prices backfill"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1458,6 +1466,41 @@ def main() -> None:
         action="store_true",
         help="已寫的列依對照表重對公司（不讀 raw、0 個請求）",
     )
+    commodity_parser = subparsers.add_parser(
+        "commodity-prices",
+        help="研究 DB 的原物料與能源價格（#1559）：EIA 油氣現貨日價（WTI、Brent、"
+        "Henry Hub）與主計總處進口物價指數（按 HS，月，新台幣與美元計價）",
+    )
+    commodity_subparsers = commodity_parser.add_subparsers(
+        dest="commodity_prices_command", required=True
+    )
+    commodity_backfill_parser = commodity_subparsers.add_parser(
+        "backfill",
+        help="只抓 EIA 3 個 hist_xls 與主計總處 2 個 XML，存成 raw（sha256 和上次相同"
+        "不另存），寫 commodity_prices：值沒變不加列、值改了以抓取日為 vintage 加一列"
+        "（請求間隔 3.6 秒、不重試，台北 21:15～23:30 與偶數整點前後 10 分鐘等待；"
+        "每個請求記進請求紀錄）；同一天已存的檔不重抓，重跑冪等；只在研究 DB 跑",
+    )
+    commodity_backfill_parser.add_argument(
+        "--file",
+        action="append",
+        choices=COMMODITY_FILE_KEYS,
+        help="只做這個檔（可重複）；未指定為全部 5 個",
+    )
+    commodity_backfill_parser.add_argument(
+        "--reapply",
+        action="store_true",
+        help="不送請求：各檔改讀最後一份已存的 raw 重寫（沒有差異時 changed 0）",
+    )
+    commodity_backfill_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
+    commodity_backfill_parser.add_argument(
+        "--request-log",
+        help="請求紀錄（附加寫入）；未指定為 <資料目錄>/commodity_prices/requests.log",
+    )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -2069,7 +2112,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
     backfill`` (#1443), ``governance-evaluations backfill`` (#1447),
     ``research-slim`` (#1442), ``io-tables backfill`` (#1453),
-    ``occupation-survey backfill`` (#1487) and ``patent-gazette`` (#1522).
+    ``occupation-survey backfill`` (#1487), ``patent-gazette`` (#1522) and
+    ``commodity-prices backfill`` (#1559).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -2107,6 +2151,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "io-tables",
         "occupation-survey",
         "patent-gazette",
+        "commodity-prices",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2499,6 +2544,17 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         result = run_patent_name_map(
             args.dir, manual=args.manual, out=args.out, db_path=DB_PATH
         )
+    elif (
+        args.command == "commodity-prices"
+        and args.commodity_prices_command == "backfill"
+    ):
+        result = run_commodity_backfill(
+            files=args.file,
+            reapply=args.reapply,
+            max_requests=args.max_requests,
+            log_path=args.request_log,
+            db_path=DB_PATH,
+        )
     elif args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         result = run_patent_apply(
             args.dir,
@@ -2766,6 +2822,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "occupation-survey" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "patent-gazette" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "commodity-prices" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "taifex-daily" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
