@@ -241,6 +241,8 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         (tool, "DAYS_RULE", "the panel's sessions"),
         (tool, "OVERLAP_NOTE", {**tool.OVERLAP_NOTE, "private": "public"}),
         (tool, "PICK_FIELDS", tool.PICK_FIELDS[:-1]),
+        (tool, "REGIME_NAMES", {**tool.REGIME_NAMES, "advance": "預收"}),
+        (tool, "REASON_NAMES", {**tool.REASON_NAMES, "stale": "舊"}),
         (ms, "MEMBERS_SHA256", "0" * 64),
         (ms, "VERSION", 2),
         (r10, "VERSION", 2),

@@ -417,6 +417,7 @@ def definitions() -> dict[str, Any]:
                 "few": FEW_NAMES,
                 "days": DAYS_RULE,
                 "private": [OVERLAP_NOTE["private"], list(PICK_FIELDS)],
+                "names": [{str(k): v for k, v in REGIME_NAMES.items()}, REASON_NAMES],
                 "share": [r10.VERSION, r10.definitions_sha256()],
                 "reduction_summary": [r37.VERSION, r37.definitions_sha256()],
                 "r5": [r5.VERSION, r5.definitions_sha256()],
