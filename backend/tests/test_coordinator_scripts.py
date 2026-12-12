@@ -2482,17 +2482,168 @@ def _sums(directory: Path, text: str | None = None) -> None:
     )
 
 
+def _sums_kept(evidence: Path, files: dict[str, str]) -> None:
+    """evidence/<n>/ holding FILES (relative path -> text) under their first-level names,
+    with a SHA256SUMS every line of which checks out."""
+    import hashlib
+
+    lines = []
+    for name, text in files.items():
+        path = evidence / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        lines.append(f"{digest}  {name}\n")
+    (evidence / "SHA256SUMS").write_text("".join(lines), encoding="utf-8")
+
+
 def test_close_task_deletes_a_named_dir_once_the_evidence_checks_out(
     close: Harness,
 ) -> None:
+    """Moved under its first-level name (~/t282/q/q1.py -> evidence/282/q/q1.py) with a
+    SHA256SUMS that checks out: deleted."""
     _evidence_files(close)
     _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
     evidence = close.data / "evidence" / "282"
-    _sums(evidence)
+    _sums_kept(evidence, {"q/q1.py": "select 1"})
     result = close.close_task(close.extra)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"evidence_verified:{evidence.as_posix()}" in _json_line(result)["steps"]
-    assert not close.extra.exists() and (evidence / "q1.py").is_file()
+    assert not close.extra.exists() and (evidence / "q" / "q1.py").is_file()
+
+
+def test_close_task_refuses_a_named_name_missing_from_checked_out_evidence(
+    close: Harness,
+) -> None:
+    """#1557 (PR #1554 review, suggestion 1): only q/ moved, out/ named too. SHA256SUMS
+    checks out, yet out is not under evidence/282/, so nothing is deleted."""
+    _evidence_files(close)
+    (close.extra / "out").mkdir()
+    (close.extra / "out" / "q4.txt").write_text("4", encoding="utf-8")
+    _name_it(
+        close,
+        "pr-body",
+        f"~/{close.extra.name}/q/q1.py、~/{close.extra.name}/out/q4.txt",
+    )
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"q/q1.py": "select 1"})
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert f"PR #290 本文 寫到 {close.extra.as_posix()}/out" in error
+    assert f"{close.extra.as_posix()}/q →" not in error
+    # Both refusals carry the example `~/t282/out/… 搬成 <evidence>/out/…`: the arrow
+    # is only in the line listing what is missing (PR #1562 review).
+    assert f"→ {evidence.as_posix()}/out" in error and "驗得過" in error
+    assert "照原名搬" in error
+    assert "--no-evidence-needed" in error
+    assert (close.extra / "out" / "q4.txt").is_file()
+
+
+def test_close_task_refuses_evidence_moved_without_its_first_level_name(
+    close: Harness,
+) -> None:
+    """#1557 scope 2: ~/t282/q/q1.py moved flat to evidence/282/q1.py does not count;
+    the first-level name q has to be kept."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"q1.py": "select 1"})
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert f"docs/spec/evidence.md:11002 寫到 {close.extra.as_posix()}/q" in error
+    assert f"→ {evidence.as_posix()}/q" in error and "驗得過" in error
+
+
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "missing"])
+def test_close_task_checks_a_named_file_at_the_first_level(
+    close: Harness, kept: bool
+) -> None:
+    """#1557: ~/t282/report.txt named; evidence/282/report.txt there lets the close go
+    on, missing refuses it."""
+    _evidence_files(close)
+    (close.extra / "report.txt").write_text("r", encoding="utf-8")
+    _name_it(close, "issue-comment", f"報告在 ~/{close.extra.name}/report.txt")
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"report.txt": "r"} if kept else {"q/q1.py": "select 1"})
+    result = close.close_task(close.extra)
+    if kept:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert f"evidence_verified:{evidence.as_posix()}" in _json_line(result)["steps"]
+        assert not close.extra.exists()
+    else:
+        error = _evidence_refused(close, result)
+        assert f"#282 留言 7643992945 寫到 {close.extra.as_posix()}/report.txt" in error
+        assert f"→ {evidence.as_posix()}/report.txt" in error
+
+
+def test_close_task_counts_a_first_level_symlink_in_the_evidence(
+    close: Harness,
+) -> None:
+    """#1557: evidence/282/q a symlink, even a dangling one, counts as there (-L)."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"note.txt": "n"})
+    (evidence / "q").symlink_to(close.root / "no-such-dir")
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"evidence_verified:{evidence.as_posix()}" in _json_line(result)["steps"]
+    assert not close.extra.exists()
+
+
+def test_close_task_records_only_the_reason_when_the_evidence_also_checks_out(
+    close: Harness,
+) -> None:
+    """#1557: --no-evidence-needed comes before the references; with a SHA256SUMS that
+    checks out too, the step is evidence_waived alone."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    _sums_kept(close.data / "evidence" / "282", {"note.txt": "n"})
+    result = close.run(
+        "close_task.sh",
+        "282",
+        "--extra-dir",
+        close.extra.as_posix(),
+        "--no-evidence-needed",
+        "一次性比對",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    assert "evidence_waived:一次性比對" in steps
+    assert not [s for s in steps if s.startswith("evidence_verified:")], steps
+    assert not close.extra.exists()
+
+
+def test_close_task_verifies_the_evidence_when_nothing_is_named(close: Harness) -> None:
+    """#1557: a SHA256SUMS that checks out and no reference: evidence_verified, not
+    evidence_not_referenced."""
+    _evidence_files(close)
+    evidence = close.data / "evidence" / "282"
+    _sums_kept(evidence, {"note.txt": "n"})
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    steps = _json_line(result)["steps"]
+    assert f"evidence_verified:{evidence.as_posix()}" in steps
+    assert "evidence_not_referenced" not in steps
+    assert not close.extra.exists()
+
+
+@pytest.mark.parametrize(
+    "fails, says",
+    [
+        ("gh_comments.fail", "讀不到 #282 的留言"),
+        ("gh_comments_290.fail", "讀不到 PR #290 的留言"),
+        ("git_grep_fails", "git grep origin/master 失敗"),
+    ],
+)
+def test_close_task_reads_the_references_even_when_the_evidence_checks_out(
+    close: Harness, fails: str, says: str
+) -> None:
+    """#1557: a checked-out SHA256SUMS no longer skips the references, so a read that
+    fails refuses as it does without one."""
+    _evidence_files(close)
+    _sums_kept(close.data / "evidence" / "282", {"q/q1.py": "select 1"})
+    close.write(fails, "HTTP 502")
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert says in error and "無法確認" in error
 
 
 @pytest.mark.parametrize(
@@ -4204,9 +4355,8 @@ def test_close_task_skips_the_scratchpads_it_cannot_find(
         del env["CLAUDE_CODE_SESSION_ID"]
     elif case == "unreadable":
         scratch.write("gh_comments.fail", "HTTP 502")
-        # Unreadable comments refuse the evidence check (#1545) unless evidence/<n>/
-        # checks out: with it, the close reaches the scratchpads.
-        _sums(scratch.data / "evidence" / "282")
+        # Unreadable comments refuse the evidence check (#1545), even with evidence/<n>/
+        # that checks out (#1557): a reason given lets the close reach the scratchpads.
     elif case == "not_found":
         scratch.answer("gh_comments", [_start(S_MISSING)])
     shutil.rmtree(scratch.old)
@@ -4219,6 +4369,16 @@ def test_close_task_skips_the_scratchpads_it_cannot_find(
             "282",
             "--extra-dir",
             scratch.extra.as_posix(),
+            **env,
+        )
+    elif case == "unreadable":
+        result = scratch.run(
+            "close_task.sh",
+            "282",
+            "--extra-dir",
+            scratch.extra.as_posix(),
+            "--no-evidence-needed",
+            "留言讀不到的測試",
             **env,
         )
     else:
