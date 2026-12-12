@@ -212,10 +212,14 @@ if [ "$1 $2" = "issue view" ] && [[ " $* " == *" --json body "* ]]; then
   exit 0
 fi
 # close_task.sh's evidence check (#1545): the comments of Issue or PR n answer
-# <fake>/gh_comments_<n>.json when the test wrote one.
-if [ "$1" = api ] && [[ "${2:-}" =~ ^repos/[^/]+/[^/]+/issues/([0-9]+)/comments ]] \
-  && [ -f "$d/gh_comments_${BASH_REMATCH[1]}.json" ] && [ ! -f "$d/gh_comments.fail" ]; then
-  cat "$d/gh_comments_${BASH_REMATCH[1]}.json"; exit 0
+# <fake>/gh_comments_<n>.json when the test wrote one; <fake>/gh_comments_<n>.fail makes
+# that one listing exit 1.
+if [ "$1" = api ] && [[ "${2:-}" =~ ^repos/[^/]+/[^/]+/issues/([0-9]+)/comments ]]; then
+  n="${BASH_REMATCH[1]}"
+  [ -f "$d/gh_comments_$n.fail" ] && { cat "$d/gh_comments_$n.fail" >&2; exit 1; }
+  if [ -f "$d/gh_comments_$n.json" ] && [ ! -f "$d/gh_comments.fail" ]; then
+    cat "$d/gh_comments_$n.json"; exit 0
+  fi
 fi
 case "$1 $2" in "api repos/"*) k=gh_comments ;; *) k="gh_$1_$2" ;; esac
 [ -f "$d/$k.hook" ] && bash "$d/$k.hook"
@@ -2532,14 +2536,111 @@ def test_close_task_deletes_a_named_dir_with_a_reason_given(close: Harness) -> N
     assert not close.extra.exists()
 
 
-@pytest.mark.parametrize("fails", ["gh_comments.fail", "git_grep_fails"])
+@pytest.mark.parametrize(
+    "fails, says",
+    [
+        ("gh_comments.fail", "讀不到 #282 的留言"),
+        ("gh_comments_290.fail", "讀不到 PR #290 的留言"),
+        ("git_grep_fails", "git grep origin/master 失敗"),
+    ],
+)
 def test_close_task_refuses_when_the_references_cannot_be_read(
-    close: Harness, fails: str
+    close: Harness, fails: str, says: str
 ) -> None:
     _evidence_files(close)
     close.write(fails, "HTTP 502")
     error = _evidence_refused(close, close.close_task(close.extra))
-    assert "無法確認" in error
+    assert says in error and "無法確認" in error
+
+
+def test_close_task_refuses_comments_it_cannot_parse(close: Harness) -> None:
+    _evidence_files(close)
+    close.write("gh_comments_282.json", "<html>502</html>")
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert "引用核對失敗：#282 的留言讀不懂" in error
+
+
+def test_close_task_greps_the_name_of_a_dir_given_with_a_trailing_slash(
+    close: Harness,
+) -> None:
+    """PR #1554 review: --extra-dir .../t282/ left the git grep pattern empty, and
+    git grep -e "" printed every line of the repository."""
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    result = close.run(
+        "close_task.sh", "282", "--extra-dir", close.extra.as_posix() + "//"
+    )
+    _evidence_refused(close, result)
+    greps = [c for c in close.calls("git") if " grep " in f" {c} "]
+    assert len(greps) == 1 and f" -e {close.extra.name} " in f" {greps[0]} ", greps
+    assert " -e  " not in f" {greps[0]} " and not greps[0].endswith("-e")
+
+
+def test_close_task_checks_every_extra_dir(close: Harness) -> None:
+    """Two --extra-dir: a file named under the second one refuses the close, and the
+    error names that one."""
+    _evidence_files(close)
+    second = close.root / "t282b"
+    (second / "out").mkdir(parents=True)
+    (second / "out" / "q1.json").write_text("{}", encoding="utf-8")
+    _name_it(close, "pr-body", "輸出在 ~/t282b/out/q1.json")
+    error = _evidence_refused(close, close.close_task(close.extra, second))
+    assert f"PR #290 本文 寫到 {second.as_posix()}/out" in error
+    assert f"{close.extra.as_posix()}/q" not in error
+    assert (second / "out" / "q1.json").is_file()
+
+
+def test_close_task_lists_ten_references_and_the_count(close: Harness) -> None:
+    _evidence_files(close)
+    names = [f"n{i:02d}" for i in range(12)]
+    for name in names:
+        (close.extra / name).mkdir()
+    _name_it(
+        close, "issue-body", " ".join(f"~/{close.extra.name}/{n}/x" for n in names)
+    )
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert f"{close.extra.as_posix()}/n09" in error
+    assert f"{close.extra.as_posix()}/n10" not in error
+    assert "（共 12 處）" in error
+
+
+def test_close_task_refuses_a_file_as_extra_dir(close: Harness) -> None:
+    """PR #1554 review: a file has nothing under it to look for, so it is not taken."""
+    path = close.root / "t282.log"
+    path.write_text("x", encoding="utf-8")
+    result = close.close_task(close.extra, path)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "不是目錄" in _json_line(result)["error"]
+    _assert_nothing_deleted(close)
+    assert path.is_file()
+
+
+def test_close_task_says_when_the_evidence_is_only_packed(close: Harness) -> None:
+    _evidence_files(close)
+    _name_it(close, "docs", f"~/{close.extra.name}/q/q1.py")
+    (close.data / "evidence").mkdir(parents=True, exist_ok=True)
+    (close.data / "evidence" / "282.tar.zst").write_bytes(b"x")
+    error = _evidence_refused(close, close.close_task(close.extra))
+    assert "只剩打包的" in error and "282.tar.zst" in error
+
+
+def test_close_task_memory_rerun_hint_keeps_the_reason(close: Harness) -> None:
+    """PR #1554 review: the rerun after a memory failure carries --no-evidence-needed,
+    or ~/t<issue> still there would refuse it."""
+    _evidence_files(close)
+    (close.memory / "MEMORY.md").write_text("", encoding="utf-8")
+    result = close.run(
+        "close_task.sh",
+        "282",
+        "--extra-dir",
+        close.extra.as_posix(),
+        "--no-evidence-needed",
+        "一次性 比對",
+    )
+    assert result.returncode == 3, result.stdout + result.stderr
+    error = _json_line(result)["error"]
+    assert "記憶檢查失敗" in error
+    assert error.endswith("--pr 290 --no-evidence-needed 一次性\\ 比對"), error
 
 
 def test_evidence_refs_counts_only_trusted_comments(h: Harness, tmp_path) -> None:

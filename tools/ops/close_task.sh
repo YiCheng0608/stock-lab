@@ -27,7 +27,8 @@
 #     collaborators'; task/, the task file, aside), unless <data>/evidence/<issue>/ has a
 #     SHA256SUMS every line of which checks out, or --no-evidence-needed gives a reason
 #     (#1545: #813 and #1541 lost files a doc or comment named). The refusal lists where
-#     each is named and the directory to move them to; a read that fails refuses too.
+#     each is named and the directory to move them to; a read that fails refuses too, and
+#     so does an --extra-dir that is a file (nothing under it to look for).
 # Deleting checks guard_dir again (remove_tree), so one broken check is not enough to
 # delete a protected path.
 # Then, for a PR into a branch other than master, close the Issue (`gh issue close`):
@@ -316,12 +317,17 @@ evidence_check() {
   for dir in "${extra_live[@]+"${extra_live[@]}"}" "$HOME/t$issue"; do
     [ -d "$dir" ] || continue
     d="$(native "$dir")" || refuse "路徑轉不過來：$dir"
-    dirs+=("${d%/}")
+    # A trailing / left the name empty and git grep -e "" printed every line of the repo
+    # (PR #1554 review).
+    while [ "$d" != "${d%/}" ]; do d="${d%/}"; done
+    [ -n "${d##*/}" ] || refuse "路徑沒有最後一段名稱，無法核對引用：$dir"
+    dirs+=("$d")
     pats+=(-e "${d##*/}")
   done
   [ ${#dirs[@]} -gt 0 ] || return 0
   evidence="$data_dir/evidence/$issue"
   why="沒有 $evidence"
+  [ -e "$evidence.tar.zst" ] && why="$evidence 只剩打包的 $evidence.tar.zst（解開放回 $evidence/ 才驗得到 SHA256SUMS）"
   if [ -d "$evidence" ]; then
     why="$(cj evidence-sums "$(native "$evidence")")" && { steps+=("evidence_verified:$evidence"); return 0; }
     why="${why:-SHA256SUMS 驗不過}"
@@ -349,7 +355,7 @@ evidence_check() {
   found="$(printf '%s\n' "$refs" | wc -l | tr -d ' ')"
   shown="$(printf '%s\n' "$refs" | head -n 10 | sed 's/\t/ 寫到 /' | paste -sd '|' - | sed 's/|/；/g')"
   [ "$found" -le 10 ] || shown="$shown；（共 $found 處）"
-  refuse "要刪的目錄底下有被引用的檔，而 $why：$shown。先把它們搬進 $evidence/ 並在那裡寫 SHA256SUMS（cd 進去跑 shasum -a 256 <檔>... > SHA256SUMS），或確定不需要時加 --no-evidence-needed <理由>"
+  refuse "要刪的目錄底下有被引用的檔，而 $why：$shown。先把它們搬進 $evidence/ 並在那裡寫 SHA256SUMS（cd 進去跑 shasum -a 256 <檔>... > SHA256SUMS），或確定不需要時加 --no-evidence-needed <理由>（結案留言也寫這個理由）"
 }
 
 # --- checks: nothing is deleted before all of them pass ---------------------------
@@ -514,6 +520,9 @@ extra_live=()
 for dir in "${extra[@]+"${extra[@]}"}"; do
   reason="$(guard_dir "$dir")"
   [ -z "$reason" ] || refuse "--extra-dir $dir $reason"
+  # A file is not checked for references (evidence_check looks under directories), so it is
+  # no --extra-dir (PR #1554 review).
+  [ -L "$dir" ] || [ ! -e "$dir" ] || [ -d "$dir" ] || refuse "--extra-dir $dir 不是目錄"
   if [ -e "$dir" ] || [ -L "$dir" ]; then extra_live+=("$dir"); else steps+=("extra_absent:$dir"); fi
 done
 evidence_check
@@ -639,7 +648,7 @@ if memory_check; then
   steps+=("memory_ok")
 else
   printf '%s\n' "$memory_out" >&2
-  report 3 "記憶檢查失敗：${memory_failures:-$memory_out}；改好記憶後續跑 bash tools/ops/close_task.sh $issue${slug:+ --slug $slug} --pr $pr"
+  report 3 "記憶檢查失敗：${memory_failures:-$memory_out}；改好記憶後續跑 bash tools/ops/close_task.sh $issue${slug:+ --slug $slug} --pr $pr${waiver:+ --no-evidence-needed $(printf '%q' "$waiver")}"
 fi
 
 if [ "$set_board" = 1 ]; then
