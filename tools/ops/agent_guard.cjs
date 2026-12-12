@@ -1033,7 +1033,7 @@ function heredocBody(command, at, word, strip) {
   return lines.map((line) => `${line}\n`).join('');
 }
 
-const HEREDOC =/<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/;
+const HEREDOC = /<<(-?)\s*(['"]?)([A-Za-z_][\w-]*)\2/;
 
 // The text the heredoc operator on `line` (at offset `at` of `command`) feeds, or null when its
 // delimiter is not quoted (the shell expands the body) or there is none.
@@ -1166,7 +1166,11 @@ function quoteBody(entry, ctx, segment, command, shell) {
   if (!entry.dynamic) return { text: value, label: 'body' };
   // $(cat <<'WORD' ... WORD): a quoted delimiter, so the shell expands nothing in the body.
   const cat = /^\$\(cat\s+<<-?\s*(['"])([A-Za-z_][\w-]*)\1[^\n]*\n([\s\S]*)\n[\t ]*\2[\t ]*\n?\s*\)$/.exec(value);
-  return cat ? { text: cat[3], label: 'body' } : { denial: unreadable(`本文含變數或命令替換`) };
+  if (!cat) return { denial: unreadable(`本文含變數或命令替換`) };
+  // Command substitution drops every trailing newline (#1552, PR #1553 review must-fix 2).
+  let end = cat[3].length;
+  while (end > 0 && cat[3][end - 1] === '\n') end -= 1;
+  return { text: cat[3].slice(0, end), label: 'body' };
 }
 
 const GH_BODY = { '--body': false, '-b': false, '--body-file': true, '-F': true };
@@ -1344,9 +1348,13 @@ function prAssetsPushDenial(args, cwd) {
 // --body/--body-file, gh api to issues/<n> or pulls/<n>: the body field, or the body of an --input
 // request) may not end in a newline, even one: one kept would come back as two. Comments and
 // create are not read back and uploaded again, so they pass.
+// The hook reads the file before the command runs, so a strip in the same call is not seen
+// (PR #1553 review must-fix 1): the message says to strip in a call of its own.
 const TRAILING_FIX =
-  "送出前去掉尾端的換行，例如 perl -0777 -pi -e 's/\\s+\\z//' <檔>；heredoc 寫的本文一定以換行結尾，改寫檔後去掉，" +
-  "或用 --body \"$(cat <<'EOF' … EOF)\"（命令替換會去掉尾端換行）";
+  "先單獨一次呼叫去掉尾端的換行，例如 perl -0777 -pi -e 's/\\s+\\z//' <檔>，下一次呼叫再送" +
+  '（hook 在命令執行前讀檔，同一個命令裡的去換行它看不到）；heredoc 寫的本文一定以換行結尾，同樣寫檔後分兩次呼叫去掉再送，' +
+  "或用 --body \"$(cat <<'EOF' … EOF)\"（命令替換會去掉尾端換行）；PowerShell 的 here-string 經管線送 -F - 會被補上換行，" +
+  '改成寫檔去掉後用 --body-file <檔>；換行後若還有全形空白或 NBSP，perl 的位元組模式去不掉，要手動刪';
 
 // The number of newlines in the whitespace `text` ends with (0 when it ends in other text).
 function trailingNewlines(text) {

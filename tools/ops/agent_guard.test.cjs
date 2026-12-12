@@ -1873,8 +1873,21 @@ describe('body with trailing newlines', () => {
       assert.match(reason || '', TRAILING, command);
       assert.match(reason, /heredoc 寫的本文一定以換行結尾/);
     }
-    assert.match(deny(`@'\n${BODY}\n'@ | gh issue edit 5 -F -`, 'powershell') || '', TRAILING);
+    const ps = deny(`@'\n${BODY}\n'@ | gh issue edit 5 -F -`, 'powershell');
+    assert.match(ps || '', TRAILING);
+    assert.match(ps, /PowerShell 的 here-string 經管線送 -F - 會被補上換行/);
     assert.equal(deny(`gh issue edit 5 --body "$(cat ${quoted}\n${BODY}\nEOF\n)"`), null);
+    // Command substitution drops every trailing newline: blank lines before EOF pass too (PR #1553 must-fix 2).
+    assert.equal(deny(`gh issue edit 5 --body "$(cat ${quoted}\n${BODY}\n\n\nEOF\n)"`), null);
+  });
+
+  test('a strip in the same call is not seen: the message says to strip in a call of its own (PR #1553 must-fix 1)', () => {
+    const f = file(`${BODY}\n`);
+    const reason = deny(`perl -0777 -pi -e 's/\\s+\\z//' ${f} && gh issue edit 5 --body-file ${f}`);
+    assert.match(reason || '', TRAILING);
+    assert.ok(reason.includes('先單獨一次呼叫去掉尾端的換行'), reason);
+    assert.ok(reason.includes('下一次呼叫再送'), reason);
+    assert.ok(reason.includes('同一個命令裡的去換行它看不到'), reason);
   });
 
   test('read back and uploaded unchanged, twice: the body never grows (AC-3)', () => {
