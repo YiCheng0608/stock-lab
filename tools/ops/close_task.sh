@@ -20,7 +20,14 @@
 #     .git, $HOME and its parents, / and drive roots, any <data_dir_name> directory and
 #     what is under it, and $STOCK_DATA_DIR. Paths are compared as written and as
 #     resolved; one whose resolved form differs (a junction or symlink on the way, an
-#     8.3 short name) is refused outright. A failed orca, gh or git read refuses too.
+#     8.3 short name) is refused outright. A failed orca, gh or git read refuses too;
+#   - no file under an --extra-dir, or under ~/t<issue> (the host sweep below deletes it in
+#     this run once the worktree is gone), is named by the docs on origin/<target> (git
+#     grep), the Issue's or the PR's body or their comments (the owner's, members' and
+#     collaborators'; task/, the task file, aside), unless <data>/evidence/<issue>/ has a
+#     SHA256SUMS every line of which checks out, or --no-evidence-needed gives a reason
+#     (#1545: #813 and #1541 lost files a doc or comment named). The refusal lists where
+#     each is named and the directory to move them to; a read that fails refuses too.
 # Deleting checks guard_dir again (remove_tree), so one broken check is not enough to
 # delete a protected path.
 # Then, for a PR into a branch other than master, close the Issue (`gh issue close`):
@@ -71,6 +78,8 @@
 #                     github_owner/github_repo (docs/ops/WORKFLOW_CONFIG.md)
 #   --idle-seconds N  a shell terminal is idle after N seconds without output, default 30
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
+#   --no-evidence-needed REASON  delete what is named under the directories anyway: the
+#                     reason goes into the JSON as evidence_waived:<reason> (#1545)
 # Prints one JSON line. Exit 0 done; 1 a check failed (nothing deleted); 3 a step failed
 # after deleting started (the JSON says which steps ran); 4 only the board update
 # failed; 5 an AC line of the Issue is not ticked and no commitment not kept yet names
@@ -90,16 +99,17 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # reached master in PR #420 and was taken off in #428.
 integration_branches=()
 
-issue="" slug="" pr="" repo_id="" idle_seconds=30 set_board=1 allow_head_mismatch=0
+issue="" slug="" pr="" repo_id="" idle_seconds=30 set_board=1 allow_head_mismatch=0 waiver=""
 extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --no-board) set_board=0 ;;
     --allow-pr-head-mismatch) allow_head_mismatch=1 ;;
-    --extra-dir | --slug | --pr | --repo-id | --idle-seconds | --python)
+    --extra-dir | --slug | --pr | --repo-id | --idle-seconds | --python | --no-evidence-needed)
       [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64
       case "$1" in
+        --no-evidence-needed) waiver="$2" ;;
         --extra-dir) extra+=("$2") ;;
         --slug) slug="$2" ;;
         --pr) pr="$2" ;;
@@ -183,13 +193,23 @@ other_task_branches() {
 # task_session_ids: fill task_sids once with the session ids of the Issue's 回報：開工
 # comments; returns 1 when the comments cannot be read. Shared by the scratchpads and
 # the turn hook's state files (#595), so the comments are read once.
+# issue_comments: read the Issue's comments once into issue_comments_raw (the evidence
+# check, #1545, reads them before anything is deleted); returns 1 when they cannot be read.
+issue_comments_raw="" issue_comments_read=""
+issue_comments() {
+  if [ -z "$issue_comments_read" ]; then
+    issue_comments_read=failed
+    issue_comments_raw="$(gh api "repos/$GH_REPO/issues/$issue/comments?per_page=100" --paginate)" || return 1
+    issue_comments_read=ok
+  fi
+  [ "$issue_comments_read" = ok ]
+}
 task_sids=() task_sids_read=""
 task_session_ids() {
   local out
   if [ -z "$task_sids_read" ]; then
     task_sids_read=failed
-    out="$(gh api "repos/$GH_REPO/issues/$issue/comments?per_page=100" --paginate)" \
-      && out="$(printf '%s' "$out" | cj start-sessions)" || return 1
+    issue_comments && out="$(printf '%s' "$issue_comments_raw" | cj start-sessions)" || return 1
     mapfile -t task_sids < <(printf '%s\n' "$out" | tr -d '\r' | grep -E "$uuid_re")
     task_sids_read=ok
   fi
@@ -285,6 +305,53 @@ for step in json.loads(sys.stdin.read())["steps"]:
   [ "$rc" = 0 ] || steps+=("sweep_failed:$rc")
 }
 
+# --- evidence (#1545) ---------------------------------------------------------------
+# evidence_check: the directories about to go are the --extra-dir ones and ~/t<issue> (the
+# host sweep deletes it once the worktree is gone and the Issue is closed). When one is
+# there and <data>/evidence/<issue>/SHA256SUMS does not check out, every file under them
+# that the docs on origin/<target>, the Issue's or PR's body or their comments name
+# refuses the close, unless --no-evidence-needed gave a reason. A read that fails refuses.
+evidence_check() {
+  local dirs=() dir d evidence why found refs rc=0 grep_out pr_comments pats=() shown
+  for dir in "${extra_live[@]+"${extra_live[@]}"}" "$HOME/t$issue"; do
+    [ -d "$dir" ] || continue
+    d="$(native "$dir")" || refuse "路徑轉不過來：$dir"
+    dirs+=("${d%/}")
+    pats+=(-e "${d##*/}")
+  done
+  [ ${#dirs[@]} -gt 0 ] || return 0
+  evidence="$data_dir/evidence/$issue"
+  why="沒有 $evidence"
+  if [ -d "$evidence" ]; then
+    why="$(cj evidence-sums "$(native "$evidence")")" && { steps+=("evidence_verified:$evidence"); return 0; }
+    why="${why:-SHA256SUMS 驗不過}"
+  fi
+  [ -z "$waiver" ] || { steps+=("evidence_waived:$waiver"); return 0; }
+  # git grep answers 1 for no match; anything above is a failure (#1545).
+  grep_out="$(git -C "$repo_root" grep -n -I -F "${pats[@]}" "origin/$base_branch" --)" || rc=$?
+  [ "$rc" -le 1 ] || refuse "git grep origin/$base_branch 失敗，無法確認 ${dirs[*]} 底下沒有被引用的檔"
+  issue_comments || refuse "讀不到 #$issue 的留言，無法確認 ${dirs[*]} 底下沒有被引用的檔"
+  pr_comments="$(gh api "repos/$GH_REPO/issues/$pr/comments?per_page=100" --paginate)" \
+    || refuse "讀不到 PR #$pr 的留言，無法確認 ${dirs[*]} 底下沒有被引用的檔"
+  refs="$({
+    printf 'git\0%s\0' "$grep_out"
+    printf 'issue\0%s\0' "$body"
+    printf 'pr\0%s\0' "$pr_json"
+    printf 'issue-comments\0%s\0' "$issue_comments_raw"
+    printf 'pr-comments\0%s\0' "$pr_comments"
+  } | cj evidence-refs "$issue" "$pr" "$(native "$HOME")" "${dirs[@]}")" \
+    || refuse "引用核對失敗：${refs:-coordinator_json.py evidence-refs}"
+  refs="$(printf '%s' "$refs" | tr -d '\r')"
+  if [ -z "$refs" ]; then
+    steps+=("evidence_not_referenced")
+    return 0
+  fi
+  found="$(printf '%s\n' "$refs" | wc -l | tr -d ' ')"
+  shown="$(printf '%s\n' "$refs" | head -n 10 | sed 's/\t/ 寫到 /' | paste -sd '|' - | sed 's/|/；/g')"
+  [ "$found" -le 10 ] || shown="$shown；（共 $found 處）"
+  refuse "要刪的目錄底下有被引用的檔，而 $why：$shown。先把它們搬進 $evidence/ 並在那裡寫 SHA256SUMS（cd 進去跑 shasum -a 256 <檔>... > SHA256SUMS），或確定不需要時加 --no-evidence-needed <理由>"
+}
+
 # --- checks: nothing is deleted before all of them pass ---------------------------
 orca_repo_id
 # A failed listing is not an empty one (#283 review M3).
@@ -331,12 +398,14 @@ fi
 [ -n "$branch" ] || [ -n "$pr" ] || refuse "找不到 $prefix$slug* 的 worktree 或 branch；用 --pr 指定 PR"
 
 if [ -n "$pr" ]; then
-  out="$(gh pr view "$pr" --repo "$GH_REPO" --json number,state,mergeCommit,headRefName,baseRefName)" || refuse "讀不到 PR #$pr"
+  out="$(gh pr view "$pr" --repo "$GH_REPO" --json number,state,mergeCommit,headRefName,baseRefName,body)" || refuse "讀不到 PR #$pr"
   out="[$out]"
 else
-  out="$(gh pr list --repo "$GH_REPO" --head "$branch" --state merged --limit 1 --json number,state,mergeCommit,headRefName,baseRefName)" \
+  out="$(gh pr list --repo "$GH_REPO" --head "$branch" --state merged --limit 1 --json number,state,mergeCommit,headRefName,baseRefName,body)" \
     || refuse "gh pr list 失敗"
 fi
+# The PR's body, for the evidence check below (#1545).
+pr_json="$out"
 [ "$(printf '%s' "$out" | cj get 0.state)" = MERGED ] || refuse "PR 尚未合併（${branch:-#$pr}）"
 pr="$(printf '%s' "$out" | cj get 0.number)"
 merge_sha="$(printf '%s' "$out" | cj get 0.mergeCommit.oid)" || refuse "PR #$pr 沒有 merge commit"
@@ -447,6 +516,7 @@ for dir in "${extra[@]+"${extra[@]}"}"; do
   [ -z "$reason" ] || refuse "--extra-dir $dir $reason"
   if [ -e "$dir" ] || [ -L "$dir" ]; then extra_live+=("$dir"); else steps+=("extra_absent:$dir"); fi
 done
+evidence_check
 
 # --- close the Issue: every check above passed -------------------------------------
 if [ "$base_branch" = master ]; then

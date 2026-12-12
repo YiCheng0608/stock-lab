@@ -59,6 +59,14 @@ value is missing or the condition is false, so a script can test the exit code.
                       first seen first (#472); stdin is `gh api --paginate` of an Issue's
                       comments (pages of JSON arrays one after another); exit 1 when it
                       is not that
+  evidence-sums DIR   exit 0 when DIR/SHA256SUMS has a line and every line's file is in
+                      DIR with that sha256 (#1545, no stdin); else exit 1, why on stdout
+  evidence-refs ISSUE PR HOME DIR...
+                      one "<where><TAB><DIR>/<name>" line per place that names something
+                      under a DIR (close_task.sh, #1545; evidence_refs); stdin is
+                      NUL-separated name, text pairs: git (git grep -n of the target
+                      branch), issue, pr, issue-comments, pr-comments; exit 1, why on
+                      stdout, when one cannot be read
   coordinator-row ROW {"body": ...} of the Issue on stdin (gh api repos/<repo>/issues/1)
                       with the one list line under "## 現任統籌" replaced by ROW and
                       every other character as it was (take_over.sh, #534); exit 1 with
@@ -91,6 +99,7 @@ protected directory (#283 review B1, B2).
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -1019,6 +1028,122 @@ def start_sessions(comments: list) -> list[str]:
     return seen
 
 
+# --- evidence a closed task's files are kept (#1545; close_task.sh) -------------------
+# close_task.sh deletes --extra-dir (and its host sweep ~/t<issue>): a file under one that
+# the docs on origin/<target> or the Issue's or PR's text names was lost twice (#813, #1541).
+_SUMS_LINE = re.compile(r"([0-9a-fA-F]{64}) [ *](.+)")
+
+
+def evidence_sums(directory: str) -> str | None:
+    """Why <directory>/SHA256SUMS does not check out, or None when every line does.
+
+    Each line is `sha256sum`'s (`<hex>  <path>`, `*` for binary mode), the path relative
+    and inside the directory; at least one line.
+    """
+    root = os.path.realpath(directory)
+    try:
+        with open(os.path.join(directory, "SHA256SUMS"), encoding="utf-8") as handle:
+            lines = [x for x in handle.read().splitlines() if x.strip()]
+    except (OSError, UnicodeDecodeError) as error:
+        return f"SHA256SUMS 讀不到（{error.__class__.__name__}）"
+    if not lines:
+        return "SHA256SUMS 是空的"
+    for line in lines:
+        match = _SUMS_LINE.fullmatch(line.rstrip("\r"))
+        if not match:
+            return f"SHA256SUMS 有讀不懂的列：{line[:80]}"
+        digest, name = match.group(1).lower(), match.group(2)
+        path = os.path.realpath(os.path.join(directory, name))
+        if os.path.isabs(name) or os.path.commonpath([root, path]) != root:
+            return f"SHA256SUMS 的路徑不在目錄裡：{name}"
+        sha = hashlib.sha256()
+        try:
+            with open(path, "rb") as handle:
+                for chunk in iter(lambda: handle.read(1 << 20), b""):
+                    sha.update(chunk)
+        except OSError:
+            return f"SHA256SUMS 列的檔不在：{name}"
+        if sha.hexdigest() != digest:
+            return f"SHA256SUMS 對不上：{name}"
+    return None
+
+
+_NAME = "[A-Za-z0-9_.-]"
+
+
+def _ref_pattern(directory: str, home: str) -> re.Pattern:
+    """A path under DIRECTORY as text names it: the part after HOME (t1541/q for
+    ~/t1541/q; the last part when it is not under HOME), either separator, then the name
+    of what is under it, captured. ~/t1541, /Users/me/t1541 and t1541 all match."""
+    norm = os.path.normpath(directory).replace("\\", "/").rstrip("/")
+    base = os.path.normpath(home).replace("\\", "/").rstrip("/")
+    fold = os.name == "nt"
+    a, b = (norm.lower(), base.lower()) if fold else (norm, base)
+    if base and a.startswith(b + "/"):
+        parts = norm[len(base) + 1 :].split("/")
+    else:
+        parts = [norm.rsplit("/", 1)[-1]]
+    body = r"[/\\]".join(re.escape(p) for p in parts if p)
+    return re.compile(
+        rf"(?<!{_NAME}){body}[/\\]({_NAME}+)", re.IGNORECASE if fold else 0
+    )
+
+
+def _ref_hits(text: str, directory: str, pattern: re.Pattern) -> list[str]:
+    """What TEXT names under DIRECTORY: only what is there now, and not task/ (the task
+    file dispatch.sh sent; every 回報：開工 names it, and the Issue holds its text)."""
+    hits: list[str] = []
+    for match in pattern.finditer(text):
+        name = match.group(1).rstrip(".")
+        if not name or name == "task" or name in (".", ".."):
+            continue
+        if os.path.lexists(os.path.join(directory, name)) and name not in hits:
+            hits.append(name)
+    return hits
+
+
+def evidence_refs(
+    parts: dict[str, str], issue: str, pr: str, home: str, directories: list[str]
+) -> list[str]:
+    """One "<where>\t<directory>/<name>" line per place that names a path under one of
+    DIRECTORIES. PARTS: "git" (git grep -n output, <ref>:<path>:<line>:<text>), "issue"
+    ({"body": ...}), "pr" (gh pr view/list: an object or a list of one), "issue-comments"
+    and "pr-comments" (gh api --paginate pages; only the owner's, members' and
+    collaborators' count: anyone can comment on a public repo). ValueError when a part
+    cannot be read."""
+    texts: list[tuple[str, str]] = []
+    for line in (parts.get("git") or "").splitlines():
+        cells = line.rstrip("\r").split(":", 3)
+        if len(cells) == 4:
+            texts.append((f"{cells[1]}:{cells[2]}", cells[3]))
+    for key, where in (("issue", f"#{issue} 本文"), ("pr", f"PR #{pr} 本文")):
+        docs = _documents(parts.get(key) or "")
+        if docs is None or len(docs) != 1:
+            raise ValueError(f"{where}讀不懂")
+        doc = docs[0]
+        if isinstance(doc, list):
+            doc = doc[0] if len(doc) == 1 else None
+        if not isinstance(doc, dict):
+            raise ValueError(f"{where}讀不懂")
+        texts.append((where, str(doc.get("body") or "")))
+    for key, number in (("issue-comments", f"#{issue}"), ("pr-comments", f"PR #{pr}")):
+        comments = _pages(parts.get(key) or "")
+        if comments is None:
+            raise ValueError(f"{number} 的留言讀不懂")
+        for c in comments:
+            if isinstance(c, dict) and c.get("author_association") in _TRUSTED_AUTHORS:
+                texts.append((f"{number} 留言 {c.get('id')}", str(c.get("body") or "")))
+    out: list[str] = []
+    for directory in dict.fromkeys(directories):
+        pattern = _ref_pattern(directory, home)
+        for where, text in texts:
+            for name in _ref_hits(text, directory, pattern):
+                line = f"{where}\t{directory.rstrip('/')}/{name}"
+                if line not in out:
+                    out.append(line)
+    return out
+
+
 def _options(field) -> str:
     return ",".join(
         f"{o['id']}={o['name']}" for o in (field or {}).get("options") or []
@@ -1227,6 +1352,23 @@ def main(argv: list[str]) -> int:
             return 1
         for sid in start_sessions(comments):
             print(sid)
+        return 0
+    if command == "evidence-sums":
+        why = evidence_sums(args[0])
+        if why:
+            print(why)
+            return 1
+        return 0
+    if command == "evidence-refs":
+        chunks = sys.stdin.read().split("\0")
+        parts = dict(zip(chunks[0::2], chunks[1::2]))
+        try:
+            lines = evidence_refs(parts, args[0], args[1], args[2], args[3:])
+        except ValueError as error:
+            print(error)
+            return 1
+        for line in lines:
+            print(line)
         return 0
     if command == "cbm-result":
         try:
