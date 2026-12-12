@@ -59,7 +59,9 @@ def grant(
     ipc: str | None = "H01L21/00",
     refs: int | None = None,
     orefs: int | None = None,
+    appl: str | None = None,
 ) -> str:
+    appl = f"1{cert[1:]}" if appl is None else appl
     ipc_xml = (
         f'<classification-ipc><main-classification edition="x">{ipc}</main-classification>'
         "</classification-ipc>"
@@ -89,7 +91,7 @@ def grant(
       <kindcode>{kind}</kindcode>
       <publication-reference><document-id><doc-number>{cert}</doc-number><kind /><date>{published}</date></document-id></publication-reference>
       <certificate-number><document-id><doc-number>{cert}</doc-number><kind /><date /></document-id></certificate-number>
-      <application-reference appl-type="invention"><document-id><doc-number>1{cert[1:]}</doc-number><kind /><date>{appl_date}</date></document-id></application-reference>
+      <application-reference appl-type="invention"><document-id><doc-number>{appl}</doc-number><kind /><date>{appl_date}</date></document-id></application-reference>
       {ipc_xml}
       <parties><applicants>{applicants}
       </applicants></parties>
@@ -337,9 +339,51 @@ def test_a_grant_of_another_issue_or_twice_is_refused():
     other = pg.parse_issue(issue_xml([grant("I1", "B", "", issue=17)]))
     with pytest.raises(pg.GazetteError, match="期 17"):
         pg.check_issue(other, 43, 16)
-    twice = pg.parse_issue(issue_xml([grant("I1", "B", ""), grant("I1", "B", "")]))
-    with pytest.raises(pg.GazetteError, match="twice"):
+    twice = pg.parse_issue(
+        issue_xml([grant("I1", "B", ""), grant("I1", "B", "", ipc="H01L23/00")])
+    )
+    with pytest.raises(pg.GazetteError, match="I1 twice"):
         pg.check_issue(twice, 43, 16)
+    dated = pg.parse_issue(
+        issue_xml(
+            [
+                grant("D1", "S1", "", appl="1U01"),
+                grant("D1", "S1", "", appl="1U02", appl_date="104/01/06"),
+            ]
+        )
+    )
+    with pytest.raises(pg.GazetteError, match="D1 twice"):
+        pg.check_issue(dated, 43, 16)
+
+
+def test_records_of_one_certificate_differing_only_in_application_are_one_grant():
+    # 卷 40 期 1 has a design twice, the application number ending U01 and U02
+    # and every other field the same; the issue was refused whole before.
+    tw = applicant(1, "甲乙科技股份有限公司", "JIAYI TECH", "TW")
+    parsed = pg.parse_issue(
+        issue_xml(
+            [
+                grant("D500001", "S1", tw, ipc=None, appl="101300001U01"),
+                grant("D500001", "S1", tw, ipc=None, appl="101300001U02"),
+                grant("D500001", "S1", tw, ipc=None, appl="101300001U03"),
+                grant("I500002", "B", tw),
+                grant("I500002", "B", tw),
+            ]
+        )
+    )
+    assert pg.check_issue(parsed, 43, 16) == date(2016, 6, 1)
+    assert [(g.certificate_number, g.application_number) for g in parsed.grants] == [
+        ("D500001", "101300001U01"),
+        ("I500002", "1500002"),
+    ]
+    assert parsed.problems == [
+        "D500001 again with application 101300001U02; kept 101300001U01",
+        "D500001 again with application 101300001U03; kept 101300001U01",
+        "I500002 again with application 1500002; kept 1500002",
+    ]
+    rows = pg.rows_of(parsed, date(2016, 6, 1))
+    assert sorted(rows) == [("D500001", 1), ("I500002", 1)]
+    assert rows[("D500001", 1)]["application_number"] == "101300001U01"
 
 
 def test_paths_of_the_two_layouts():

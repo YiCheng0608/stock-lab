@@ -61,7 +61,7 @@ import time
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Protocol
@@ -378,20 +378,36 @@ def parse_issue(data: bytes) -> ParsedIssue:
 
 def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
     """The issue's 公告日; GazetteError when a grant is of another issue, two
-    share a certificate, or no grant has a 公告日."""
+    share a certificate and differ in more than the application number, or no
+    grant has a 公告日.
 
-    seen: set[str] = set()
+    Two records of one certificate that differ only in the application number
+    (卷 40～41 designs: ``…U01`` and ``…U02``, the rest the same) are one
+    grant: the first in the file is kept, the others dropped and noted in
+    ``problems``."""
+
+    seen: dict[str, Grant] = {}
+    kept: list[Grant] = []
     days: Counter[date] = Counter()
     for grant in parsed.grants:
         if (grant.volume, grant.issue) != (volume, issue):
             raise GazetteError(
                 f"{grant.certificate_number} is of 卷 {grant.volume} 期 {grant.issue}"
             )
-        if grant.certificate_number in seen:
-            raise GazetteError(f"{grant.certificate_number} twice")
-        seen.add(grant.certificate_number)
+        first = seen.get(grant.certificate_number)
+        if first is not None:
+            if replace(grant, application_number=first.application_number) != first:
+                raise GazetteError(f"{grant.certificate_number} twice")
+            parsed.problems.append(
+                f"{grant.certificate_number} again with application"
+                f" {grant.application_number}; kept {first.application_number}"
+            )
+            continue
+        seen[grant.certificate_number] = grant
+        kept.append(grant)
         if grant.announce_date is not None:
             days[grant.announce_date] += 1
+    parsed.grants[:] = kept
     if not days:
         raise GazetteError("no grant has a 公告日")
     if len(days) > 1:
