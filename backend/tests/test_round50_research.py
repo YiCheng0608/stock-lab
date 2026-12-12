@@ -1328,7 +1328,10 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     assert (row_["window"]["event_days"], row_["window"]["signal_days"]) == (12, 9)
     assert row_["blank"] == ["2018-05-15", "2018-08-14", "2018-11-14"]
     assert row_["accounts"] == {"advance": 9, "contract": 0}  # 2018 on: blank
-    assert 0 < row_["invested"] <= 1
+    assert 0 < row_["invested"] <= 1 and row_["unsold_share"] is not None
+    # the blank days in the length: every session from 2016-04-01 to the end
+    days = sum(date(2016, 4, 1) <= d <= EXPLORATION_END for d in DAYS)
+    assert row_["window"]["days"] == row_["days"] == days
     text_ = (out / "explore.md").read_text(encoding="utf-8")
     assert "本輪 1 個、累計 97 個" in text_ and "驗證段 t ≥ 3.473" in text_
     for key in ("literature", "BM1_survivor"):
@@ -1360,7 +1363,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
         d.isoformat() for d in EXPLORATION_EVENTS
     ]
     first = tables["events"][0]
-    # 26 basi, 27 both NULL, 28 no rows, 29 and 30 (no row of 2014Q4? they have)
+    # 26 basi, 27 both NULL (advance receipts), 28 no rows (stale)
     assert (first["financial"], first["both_null"], first["stale"]) == (1, 1, 1)
     assert first["industries"]["unknown"] >= 1  # 28～30 are not in the members
     # the 2018 days: nobody valued, all regime (but the stale and the bank)
@@ -1753,3 +1756,36 @@ def test_coverage_only_runs_on_a_read_only_ledger_folder(copied, tmp_path):
     finally:
         copied.parent.chmod(0o755)
     assert (out / "coverage.json").is_file()
+
+
+def test_bars_after_the_exploration_do_not_change_it(explored, fixture_db, tmp_path):
+    """AC-2 段落: bars and statement rows after the exploration's end changed,
+    the exploration's numbers are the same."""
+
+    _db, out = explored
+    base = tmp_path / "other"
+    base.mkdir()
+    other = copy_of(fixture_db, base)
+    end = EXPLORATION_END.isoformat()
+    execute(
+        other,
+        "update market_bars set open = open * 0.7, high = high * 1.6, "
+        f"close = close * 1.5 where trading_date > '{end}'",
+        "update quarterly_statements set contract_liabilities_current = 1.0, "
+        f"total_assets = 2.0 where announcement_date > '{end}'",
+    )
+    assert explore(other, base / "exploration") == 0
+    mine, theirs = (
+        read_json(folder / "explore.json")["hypotheses"]["BM1"]
+        for folder in (out, base / "exploration")
+    )
+    keys = ("window", "excess", "absolute_mean", "taiex_excess", "subset_excess",
+            "invested", "overlap_af2", "verdict")  # fmt: skip
+    for key in keys:
+        assert mine[key] == theirs[key], key
+    tables = [read_json(folder / "BM1" / "tables.json")["events"]
+              for folder in (out, base / "exploration")]  # fmt: skip
+    assert tables[0] == tables[1]
+    assert (out / "BM1" / "equity.csv").read_bytes() == (
+        base / "exploration" / "BM1" / "equity.csv"
+    ).read_bytes()
