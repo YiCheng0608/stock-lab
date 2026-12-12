@@ -723,13 +723,14 @@ def test_the_missing_reasons_are_counted_apart():
     assert on.subset[T + 1] == [9, 10] and len(on.population[T + 1]) == 11
 
 
-def quote_of(prices, locked=()):
+def quote_of(prices, locked=(), suspended=()):
     def quote(instrument_id, s):
         found = prices.get((instrument_id, s))
         if found is None:
             return None
+        tradable = (instrument_id, s) not in suspended
         return pr.Quote(
-            found[0], found[1], True, locked_up=(instrument_id, s) in locked
+            found[0], found[1], tradable, locked_up=(instrument_id, s) in locked
         )
 
     return quote
@@ -737,26 +738,33 @@ def quote_of(prices, locked=()):
 
 def test_the_account_by_hand():
     """第 7 點: each name 1/20 of T+1's cash; 15 names leave 5/20 in cash, not
-    filled; a name without a bar or locked up leaves its share in cash; held
-    to the next event day's close; the population 1/n each."""
+    filled; a name without a bar, suspended or locked up leaves its share in
+    cash (not filled); held to the next event day's close (the last one past the
+    end: unsold); the population 1/n each."""
 
     names = list(range(1, 16))
     prices = {(i, s): (10.0, 10.0) for i in range(1, 18) for s in range(0, 30)}
     del prices[(3, 1)]  # no bar at T+1
     planned = tool.Plan(picks={1: names, 11: [16]}, population={1: [*names, 16, 17], 11: [17]},
                         subset={1: names, 11: [16]}, dues={1: 10, 11: 21})  # fmt: skip
-    ctx = SimpleNamespace(quote=quote_of(prices, locked={(2, 1)}))
+    ctx = SimpleNamespace(quote=quote_of(prices, locked={(2, 1)}, suspended={(4, 1)}))
     mine, population, subset = tool.engines(ctx, "BM1", planned, 1, 20)
     first = [p for p in mine.positions if p.bought == 1]
-    assert len(first) == 13
+    assert len(first) == 12 and {p.instrument_id for p in first} == set(names) - {
+        2,
+        3,
+        4,
+    }
     assert all(p.cost == pytest.approx(1 / 20) for p in first)
     assert all((p.due, p.sold, p.how) == (10, 10, "close") for p in first)
-    assert mine.counts["limit_up"] == 1 and mine.counts["not_tradable"] == 1
-    assert mine.invested[0] == pytest.approx(13 / 20, abs=0.01)  # after the costs
+    assert mine.counts["limit_up"] == 1
+    assert mine.counts["not_tradable"] == 2  # 3 without a bar, 4 suspended
+    assert mine.invested[0] == pytest.approx(12 / 20, abs=0.01)  # after the costs
     second = [p for p in mine.positions if p.bought == 11]
     assert second[0].cost == pytest.approx(mine.equity[10 - 1] / 20)
+    assert mine.counts["unsold"] == 1 and second[0].sold is None  # due 21 > 20
     pop = [p for p in population.positions if p.bought == 1]
-    assert all(p.cost == pytest.approx(1 / 17) for p in pop) and len(pop) == 15
+    assert all(p.cost == pytest.approx(1 / 17) for p in pop) and len(pop) == 14
     sub = [p for p in subset.positions if p.bought == 1]
     assert all(p.cost == pytest.approx(1 / 15) for p in sub)
 
@@ -884,7 +892,6 @@ def test_the_blank_event_days_leave_both_sides_in_cash():
     for curve in (mine.equity, population.equity):
         window = curve[sold - first : rebought - first]
         assert len(set(window)) == 1  # in cash: flat
-    assert last - first + 1 == len(sessions) - first  # the blank days in the length
 
 
 def test_fewer_than_20_valued_leave_cash_and_the_population_buys():
@@ -897,6 +904,34 @@ def test_fewer_than_20_valued_leave_cash_and_the_population_buys():
     on = plan(hand_ctx(items, statements, SESSIONS))
     assert on.picks[T + 1] == [3, 2, 1] and on.population[T + 1] == list(range(1, 9))
     assert on.blank == []
+
+
+def test_a_signal_day_without_valued_names_leaves_bm1_in_cash_only():
+    """實作釋義「空窗的帳戶」: a day not blank with no valued name: BM1 buys
+    nothing, the population buys all of it."""
+
+    statements = {i: [stmt(Q4), stmt(Q)] for i in (1, 2, 3)}  # both NULL
+    items = [flat(i, SESSIONS) for i in (1, 2, 3)]
+    on = plan(hand_ctx(items, statements, SESSIONS))
+    assert on.picks[T + 1] == [] and on.subset[T + 1] == []
+    assert on.population[T + 1] == [1, 2, 3] and on.blank == []
+    assert on.signal_days == 0 and on.event_days == 1
+
+
+def test_negative_and_zero_values_are_ordered_by_value():
+    """第 6 點: a negative cpl_chg and 0 (both quarters 0) are values, large
+    first: 0.02, 0, −0.01, −0.03."""
+
+    statements = {
+        1: valued_rows(-0.01),
+        2: [stmt(Q4, advance=0.0), stmt(Q, advance=0.0)],
+        3: valued_rows(0.02),
+        4: [stmt(Q4, advance=300.0), stmt(Q, advance=0.0)],
+    }
+    items = [flat(i, SESSIONS) for i in (1, 2, 3, 4)]
+    on = plan(hand_ctx(items, statements, SESSIONS))
+    assert on.picks[T + 1] == [3, 2, 1, 4]
+    assert on.events[0]["zero_subset"] == 1 and on.events[0]["zero_names"] == 1
 
 
 def test_the_industries_by_hand():

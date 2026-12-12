@@ -295,7 +295,8 @@ LIMITS = {
     "⑤ 整包存的是更正後的值（同 AF2 的限制）；遞延收入報在預收款項 element 的公司（例如 3587，DATA_SOURCES），"
     "2017 年以前的 `advance_receipts` 照申報值，含它；"
     "⑥ 定義照文獻：Cui 等讀了全文；Zhong, Wang & Ning 只讀到摘要，沒核實的：變動的分母、年或季、樣本期、組合的兩端；"
-    "⑦ 外國發行人的 Q2：事件日用一般公司的期限（8/14）。外國發行人 2021 年起的 Q2 期限是 8/31，8/14 那天最新一季不是事件日對應的那一季，"
+    "⑦ 外國發行人的 Q2：事件日用一般公司的期限（8/14）。外國發行人 2021 年起的 Q2 期限是 8/31（`announcement_date` 照它算，`data_json.deadline_rule`，2021～2026 年每年 110～121 列），"
+    "8/14 那天最新一季不是事件日對應的那一季，"
     "那一季它們不成訊號，只是少收、不會偷看（同 AF2 第 10 點）；"
     "⑧ 做多那一端：Cui 等等權下超額主要在增加多的那一端，市值加權兩端相近；美國的 Zhong 等摘要沒寫組合的兩端；"
     "⑨ 存活者偏差同 AF2 第 8 點：`quarterly_statements` 含之後下市、轉板的公司；剩下的缺口是 2013～2024 年 16 個公司年。"
@@ -758,15 +759,7 @@ def industries_of(ctx: Any, day: date, names: list[int]) -> dict[str, Any]:
     return _timed(ctx, "industries", run)
 
 
-def _gone(ctx: Any, members, missing: set[int]) -> tuple[int, int]:
-    """(the delisted or transferred members, those with cpl_chg missing)."""
-
-    gone = gone_missing = 0
-    for item, _k in members:
-        if ctx.statuses.get(item.instrument_id) in DELISTED_STATUSES:
-            gone += 1
-            gone_missing += item.instrument_id in missing
-    return gone, gone_missing
+_gone = r23._gone  # (the delisted or transferred members, those with cpl_chg missing)
 
 
 def _fillable(ctx: Any, names: list[int], s: int) -> int:
