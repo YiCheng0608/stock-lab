@@ -2685,7 +2685,17 @@ docker run --rm --name research-1559-commodity "${R[@]}" "$IMG" \
 - 6 個請求（`www.eia.gov` 3、`ws.dgbas.gov.tw` 3，都是 200；新台幣檔的表名寫「新臺幣」，第一次解析失敗沒存，修正後重抓 1 次）。raw 5 份。
 - 97,187 列：EIA 24,455（WTI 9,561、Brent 9,147、Henry Hub 5,747）、進口物價 72,732（新台幣、美元各 66 項 × 551 月，含開始前的空白月）。
 - 第二、三次跑 0 個請求、`changed` 0。
-- 起訖、筆數、空白日與負值和 #1555 回報第 1.1 節一致（[#1559 回報](https://github.com/YiCheng0608/stock-lab/issues/1559)）。
+- 起訖、筆數、空白日與負值和 #1555 回報第 1.1 節一致（[#1559 回報 7647298563](https://github.com/YiCheng0608/stock-lab/issues/1559#issuecomment-7647298563)）。
+
+**研究 DB 的實跑**（台北 2026-12-12 16:48～17:25，image `t1559-research:df2aaecd`（master `df2aaecd`），研究 DB `0077_user_settings` → `0079_commodity_prices`；同時只有 `research-1522-fetch` 在跑（不寫 DB）；[回報 7649153522](https://github.com/YiCheng0608/stock-lab/issues/1559#issuecomment-7649153522)、[統籌核對 7649399050](https://github.com/YiCheng0608/stock-lab/issues/1559#issuecomment-7649399050)；請求紀錄、計數與腳本在 `evidence/1559/`）：
+- **`init-db`**（`--network none`）：16:48:30～17:22:58，34 分 28 秒，`0078_patent_grants` 的空表一起建。
+- **回補**：17:23:13～17:24:05（程式計 45 秒），5 個請求都是 200，`inserted` 97,187（EIA 24,455、進口物價 72,732）。5 份 raw 的 `file_sha256` 和試跑逐檔相同。
+- **第二次跑**（同一天，`--network none`）：0 個請求（`reused_today` 5）、`changed` 0、寫入 0 列。
+- **AC-2 的交易內重放**（`evidence/1559/q/replay.py`，[決定 7648066886](https://github.com/YiCheng0608/stock-lab/issues/1559#issuecomment-7648066886)）：把 `dgbas_pr0302a1m` 一格的值改掉、當成隔天抓到的檔呼叫 `write_file`，`revised` 1、`inserted` 0，交易內只多 1 列（`after_revision`）、`dgbas_import_price` 原有 72,732 列不動；rollback 後新連線查 `commodity_prices`、`raw_payloads`、`ingestion_runs` 的列數與 `max(id)` 和該格，都和重放前相同（研究 DB 沒有留下任何改動）。
+- **版本**：全部列的 `vintage` 都是 2026-12-12（回補日），以前的值**不是 point-in-time**（見版本與限制）。
+- **可得日**：`pending_available` 44,474 個觀測（EIA 8,042、進口物價 36,432），都是 2004-03 以前的期間；2004-03 起沒有留空的。起訖、筆數、空白日、負值、66 項的起月與缺月、8 個抽樣的可得日，和試跑逐項相同。
+- **磁碟**：DB 增量約 31 MB（`dbstat`：表 22.1 MB、唯一鍵 7.3 MB、`available_date` 索引 1.5 MB）；raw 5 份 `.gz` 共 1.5 MB（`raw/eia/2026/12/12/`、`raw/dgbas/2026/12/12/`）。
+- **manifest**：同一天第二次跑沿用同一列 `ingestion_runs`（`commodity_prices:<檔>:<日期>`），`records` 與計數被改寫成第二次的值（`records` 0）；第一次跑的計數要讀那次的輸出（研究 volume 的 `logs/1559-backfill.json`，複本在 `evidence/1559/out/research_backfill.json`）。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
