@@ -21,7 +21,15 @@ from sqlalchemy.orm import sessionmaker
 
 from app.db import enable_sqlite_foreign_keys
 from app.migrations import upgrade_database
-from app.models import IngestionRun, Instrument, MarketBar, PatentGrant, RawPayload
+from app.models import (
+    IngestionRun,
+    Instrument,
+    MarketBar,
+    PatentGrant,
+    RawPayload,
+    XbrlInvestee,
+    XbrlMainlandInvestee,
+)
 from worker import patent_gazette as pg
 from worker import sources
 
@@ -1086,6 +1094,26 @@ def test_normalize_unifies_the_listings_short_forms():
     assert pg.normalize("臺灣ＡＢＣ") == "台灣ABC"
 
 
+def test_normalize_unifies_the_variant_characters():
+    # The gazette writes 啓 where the filings write 啟 (#1572): the whole name is
+    # the same on both sides, and the map matches it.
+    assert pg.normalize("啓碁科技股份有限公司") == pg.normalize("啟碁科技股份有限公司")
+    assert pg.normalize("越峯電子(股)公司") == "越峰電子股份有限公司"
+    for variant, standard in pg.VARIANTS.items():
+        assert pg.normalize(f"甲{variant}公司") == pg.normalize(f"甲{standard}公司")
+    names = pg.NameMap(
+        [
+            pg.entry_of({"name": "啟碁科技股份有限公司", "symbol": "6285"}, "exact"),
+            pg.entry_of({"name": "台灣裡仁股份有限公司", "symbol": "1111"}, "exact"),
+        ]
+    )
+    assert names.match("啓碁科技股份有限公司", date(2016, 6, 1)).symbol == "6285"
+    # 裏 is not in the table: still unmatched.
+    assert "裏" not in pg.VARIANTS
+    assert pg.normalize("台灣裏仁股份有限公司") != pg.normalize("台灣裡仁股份有限公司")
+    assert names.match("台灣裏仁股份有限公司", date(2016, 6, 1)) is None
+
+
 def test_name_runs_date_a_rename():
     runs = pg.name_runs(
         {(2013, 1): "舊名公司", (2013, 2): "舊名公司", (2013, 3): "新名公司"}
@@ -1236,6 +1264,131 @@ def test_build_name_map_from_lists_filings_and_manual(factory, tmp_path):
     assert built["counts"]["inactive_symbols"] == 2
     assert built["counts"]["inactive_named"] == 1
     assert built["inactive_unnamed"] == ["3333"]
+
+
+def _note_rows(db, rows: list[tuple]) -> None:
+    """(model, parent, name, ownership, period year, row kind) rows of the two
+    XBRL investee tables; row kind only for the mainland table."""
+
+    run = IngestionRun(
+        run_type="x", source="official", run_date=date(2026, 11, 16), status="success"
+    )
+    db.add(run)
+    db.flush()
+    raw = RawPayload(
+        ingestion_run_id=run.id,
+        source="mops_tifrs_zip",
+        endpoint="https://x/tifrs.zip",
+        payload_path="/nowhere.zip",
+        sha256="0" * 64,
+        data_as_of="2016-12-31",
+        collected_at=datetime(2026, 11, 16),
+    )
+    db.add(raw)
+    db.flush()
+    order = 0
+    for model, parent, name, ownership, year, kind in rows:
+        order += 1
+        common = dict(
+            instrument_id=parent.id,
+            period_end=date(year, 12, 31),
+            fiscal_period="Q4",
+            announcement_date=date(year + 1, 3, 31),
+            announcement_basis="filing_upload",
+            report_kind="cr",
+            industry_code="ci",
+            source="mops_tifrs_zip",
+            raw_payload_id=raw.id,
+            data_as_of=date(year, 12, 31),
+            collected_at=datetime(2026, 11, 16),
+            row_order=order,
+            ownership=ownership,
+        )
+        if model is XbrlInvestee:
+            db.add(XbrlInvestee(table_kind="general", investee_name=name, **common))
+        else:
+            db.add(XbrlMainlandInvestee(row_kind=kind, name=name, **common))
+    db.flush()
+
+
+def test_name_map_reads_the_mainland_investees(factory):
+    # #1572: the mainland investees over half owned are subsidiaries by the rule
+    # of xbrl_investees, with their own basis.
+    with factory() as db:
+        first = instrument(db, "1111")
+        second = instrument(db, "2222")
+        instrument(db, "3333")
+        _capture(
+            db,
+            sources.TWSE_LISTED_ENDPOINT,
+            [
+                {"公司代號": "1111", "公司名稱": "甲母股份有限公司"},
+                {"公司代號": "2222", "公司名稱": "乙母股份有限公司"},
+                {"公司代號": "3333", "公司名稱": "丙本身有限公司"},
+            ],
+        )
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        mainland = XbrlMainlandInvestee
+        _note_rows(
+            db,
+            [
+                # Held 2015 and 2016: 2015-01-01 to 2016-12-31 + 183 days.
+                (mainland, first, "蘇州甲有限公司", 0.51, 2015, "investee"),
+                (mainland, first, "蘇州甲有限公司", 1.0, 2016, "investee"),
+                # Half is not over half; a name not ending in 公司; another kind.
+                (mainland, first, "上海半數有限公司", 0.5, 2016, "investee"),
+                (mainland, first, "深圳甲廠", 0.9, 2016, "investee"),
+                (mainland, first, "限額有限公司", 0.9, 2016, "limit"),
+                # The same parent in both tables: one company, not ambiguous.
+                (XbrlInvestee, first, "甲子有限公司", 0.6, 2016, None),
+                (mainland, first, "甲子有限公司", 1.0, 2016, "investee"),
+                # Two parents on one day: ambiguous.
+                (XbrlInvestee, second, "共用有限公司", 0.8, 2016, None),
+                (mainland, first, "共用有限公司", 0.8, 2016, "investee"),
+                # The company itself wins.
+                (mainland, first, "丙本身有限公司", 1.0, 2016, "investee"),
+            ],
+        )
+        db.commit()
+        built = pg.build_name_map(db)
+    entries = {
+        (e["name"], e["symbol"], e["basis"]): e
+        for e in built["entries"]
+        if e["relation"] == "subsidiary"
+    }
+    assert set(entries) == {
+        ("蘇州甲有限公司", "1111", "mainland_investees"),
+        ("甲子有限公司", "1111", "investees"),
+        ("甲子有限公司", "1111", "mainland_investees"),
+        ("共用有限公司", "2222", "investees"),
+        ("共用有限公司", "1111", "mainland_investees"),
+        ("丙本身有限公司", "1111", "mainland_investees"),
+    }
+    suzhou = entries[("蘇州甲有限公司", "1111", "mainland_investees")]
+    assert (suzhou["valid_from"], suzhou["valid_to"]) == ("2015-01-01", "2017-07-02")
+    assert suzhou["method"] == "exact"
+    assert built["counts"]["by_kind"] == {
+        "exact/investees/subsidiary": 2,
+        "exact/listing/self": 3,
+        "exact/mainland_investees/subsidiary": 4,
+    }
+    names = pg.NameMap(pg.entry_of(e) for e in built["entries"])
+    day = date(2017, 6, 1)
+    found = names.match("蘇州甲有限公司", day)
+    assert (found.symbol, found.relation, found.basis) == (
+        "1111",
+        "subsidiary",
+        "mainland_investees",
+    )
+    assert names.match("蘇州甲有限公司", date(2017, 7, 3)) is None
+    assert names.match("蘇州甲有限公司", date(2014, 12, 31)) is None
+    assert names.match("上海半數有限公司", day) is None
+    assert names.match("深圳甲廠", day) is None
+    assert names.match("限額有限公司", day) is None
+    assert names.match("甲子有限公司", day).basis == "investees"
+    assert names.match("共用有限公司", day) == "ambiguous"
+    own = names.match("丙本身有限公司", day)
+    assert (own.symbol, own.relation) == ("3333", "self")
 
 
 # --- apply -------------------------------------------------------------------------

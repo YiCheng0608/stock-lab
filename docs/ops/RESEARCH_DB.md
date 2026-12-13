@@ -2557,22 +2557,28 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
   - `--rematch`：對照表改過後，依新表重對已寫的列（不讀 raw）。
   - 台灣申請人 0 件的期（manifest 的 `taiwan_grants` 是 0）寫 0 列，列在輸出的 `no_taiwan_grants`；國別寫法讀錯也會是這樣，有列出就先看那期的 raw。
 
-**每列**：`volume`、`issue`（卷、期）、`announce_date`（公告日）、`kind`（`B` 發明、`U` 新型、`S` 設計）、`certificate_number`、`application_number`、`application_date`、`ipc_main`（設計沒有）、`patent_citations`／`other_citations`（`refs/ref`、`orefs/oref` 的件數；該案沒有這個元素就留空，有元素沒有項目才是 0）、`applicant_count`、`applicant_seq`、`applicant_name_zh`、`applicant_name_en`、`applicant_country`、`instrument_id`、`parent_instrument_id`、`match_method`（`exact`／`manual`）、`match_basis`（`listing`／`xbrl`／`investees`／`manual`）、`available_date`、`available_rule`、`source=tipo_patent_gazette`、`raw_payload_id`、`data_as_of`（公告日）、`collected_at`（抓取時間）。唯一鍵是（卷、期、證書號、申請人序號）。缺值留空、不補零。台灣申請人的案的**每一位**申請人都是一列（含外國的共同申請人），算台灣公司的件數時看 `applicant_country` 或 `instrument_id`。
+**每列**：`volume`、`issue`（卷、期）、`announce_date`（公告日）、`kind`（`B` 發明、`U` 新型、`S` 設計）、`certificate_number`、`application_number`、`application_date`、`ipc_main`（設計沒有）、`patent_citations`／`other_citations`（`refs/ref`、`orefs/oref` 的件數；該案沒有這個元素就留空，有元素沒有項目才是 0）、`applicant_count`、`applicant_seq`、`applicant_name_zh`、`applicant_name_en`、`applicant_country`、`instrument_id`、`parent_instrument_id`、`match_method`（`exact`／`manual`）、`match_basis`（`listing`／`xbrl`／`investees`／`mainland_investees`／`manual`）、`available_date`、`available_rule`、`source=tipo_patent_gazette`、`raw_payload_id`、`data_as_of`（公告日）、`collected_at`（抓取時間）。唯一鍵是（卷、期、證書號、申請人序號）。缺值留空、不補零。台灣申請人的案的**每一位**申請人都是一列（含外國的共同申請人），算台灣公司的件數時看 `applicant_country` 或 `instrument_id`。
 
 **可得日**：`available_date` 是公告日之後第 2 個上市交易日（`available_rule=second_session_after_announce`；檔案時間是公告日次日，查不到幾點，[#1450 決定 7580581816](https://github.com/YiCheng0608/stock-lab/issues/1450#issuecomment-7580581816) 第 6 項）。研究 DB 有日 K 就看日 K，否則查已存的官方行事曆；都還不知道時留空，之後的 `apply`（不送請求）補上。研究只用 `available_date` 起的資料。
 
-**名稱對照表**（`name-map`；放研究 volume、不進 repo、不寫死在程式；統籌 review 摘要與抽樣）：公報沒有統一編號，只能用名稱對。比較時名稱先解 HTML 實體（名單把罕用字寫成 `&#20870;`）、做 NFKC（全形轉半形）、去掉空白、「臺」當「台」、「(股)公司」當「股份有限公司」（名單的簡寫），然後**整串相同**才算對到，不做前綴或模糊比對。
+**名稱對照表**（`name-map`；放研究 volume、不進 repo、不寫死在程式；統籌 review 摘要與抽樣）：公報沒有統一編號，只能用名稱對。比較時名稱先解 HTML 實體（名單把罕用字寫成 `&#20870;`）、做 NFKC（全形轉半形）、去掉空白、「臺」當「台」、「(股)公司」當「股份有限公司」（名單的簡寫）、異體字換成同一個字（見下），然後**整串相同**才算對到，不做前綴或模糊比對。
+
+- **異體字**（`VARIANTS`，#1572）：公報和申報寫法不同的字，兩邊都換成同一個字：啓→啟、峯→峰、爲→為、敍→敘、双→雙、宝→寶、羣→群。只收研究 DB 裡實際讓公司對不到的字（2026-12-13 唯讀查：未對到、以「公司」結尾的申請人名稱，換掉一個字後整串等於對照表名稱、日期也涵蓋的），一個字換一個字；不做簡繁轉換，要加字照同一個查法、附件數。
 
 - **今天的全名**（`exact`、`listing`）：研究 DB 已存最新一份上市 `t187ap03_L`、上櫃 `mopsfin_t187ap03_O` 的公司名稱。
 - **曾用名與下市公司當時的全名**（`exact`、`xbrl`）：研究 volume 已存的 MOPS 季度 XBRL 整包（2013Q1 起，含之後下市的公司）每家公司每季一份，讀它會計師報告的抬頭（「XXX股份有限公司 公鑒」；最多讀前 2 MB，沒有抬頭才用附註公司沿革的「XXX股份有限公司（以下簡稱…）」，且這個寫法要在文件裡出現 2 次以上，免得沿革的句子黏進名稱）；去掉空白後前面可能黏著會計師姓名或標題，取「前一個字不是中英文」、文件裡出現最多次的那個寫法，名稱可以含括號（「(開曼)」）。抬頭是英文名的（KY 公司）沒有整包名稱，只有今天名單的名稱；申報檔用造字（私用區）寫的字會少一個字，這種名稱對不到公報、也不會錯對到別家。同一家連續幾季同一個名稱是一段：起日是這段第一季的前一季季初、迄日是最後一季季末加 183 天（季報在季後才申報，名稱可能在季中改）；最早一段沒有起日、最新一段沒有迄日。今天的全名和最後一段不同時，今天的全名從最後一季的季初起。
-- **子公司**（`exact`、`investees`、`relation=subsidiary`）：`xbrl_investees`（#1466，Q4）持股超過 50% 的轉投資，名稱以「公司」結尾的，以報告年度的 1-1 到隔年 6-30 為期間。子公司另欄標：`instrument_id` 空、`parent_instrument_id` 是母公司，**不併入母公司**；同一個名稱也是上市櫃公司本身時，算公司本身。
+- **子公司**（`exact`、`investees`、`relation=subsidiary`）：`xbrl_investees`（#1466，Q4）持股超過 50% 的轉投資，名稱以「公司」結尾的，以報告年度的 1-1 到隔年 6-30 為期間。
+- **大陸子公司**（`exact`、`mainland_investees`、`relation=subsidiary`，#1572）：`xbrl_mainland_investees`（#1466，Q4）`row_kind=investee` 的列，規則同上（`ownership` 兩張表都是比率，1.0 是 100%）。同一個名稱同一天在兩張表都是同一家母公司的子公司時算一家（`match_basis` 取 `investees`），母公司不同就是 `ambiguous`。子公司另欄標：`instrument_id` 空、`parent_instrument_id` 是母公司，**不併入母公司**；同一個名稱也是上市櫃公司本身時，算公司本身。
 - **手動**（`manual`）：`--manual` 的 JSON 檔（`name`、`symbol`、`valid_from`、`valid_to`、`relation`、`note`；`exclude: true` 刪掉同名的其他項）。同一家公司同一天有 `exact` 也有 `manual` 時用 `manual`。
 - **只收研究 DB 有的股票代號**（`instrument_type` 是 `stock`／`ipo`）；代號對到哪一個 `instruments` 列：只有一列就是它，有兩列（轉上市櫃）取日 K 涵蓋公告日、否則最接近的那一列。
 - **同一天兩家**（不同代號、或同代號一家是本身一家是子公司以外的情形）都涵蓋的名稱不對（`ambiguous`），只計數。
 - 對照表的 `counts`：各來源的項數、代號數、有名稱的代號數、不在市的代號數與有名稱的、整包最新名稱和今天名單相同與不同的家數；`inactive_unnamed` 列出沒有任何名稱的不在市代號（明細在 volume，不貼 Issue）。改了對照表用 `apply --rematch` 重對，0 個請求。
 
 **限制**（PT1 登記時要處理）：
-- **對到的數是下限**：只用整串相同的全名；子公司另欄、不併入；以個人或研究機構名義的申請、名稱打錯或公報寫法和申報不同的都對不到。2012 年以前沒有整包，之前下市的公司沒有當時的全名。
+- **對到的數是下限**：只用整串相同的全名；子公司另欄、不併入；以個人或研究機構名義的申請、名稱打錯或公報寫法和申報不同的（異體字表以外）都對不到。2012 年以前沒有整包，之前下市的公司沒有當時的全名。
+- **金控旗下的銀行不在轉投資表**：金控子公司（銀行等）沒有進 `xbrl_investees`，以銀行名義申請的對不到（#1522 回報約 1,085 件，[決定 7666722870](https://github.com/YiCheng0608/stock-lab/issues/1522#issuecomment-7666722870) 第 5 點），沒有納入。
+- **-KY 公司用中文名申請的對不到**：9 家 -KY 公司的會計師報告抬頭是英文名，整包沒有中文全名，只有今天名單的名稱；用其他中文名申請的不會對到。
+- **上市前就對到的專利**：名稱涵蓋的期間不看上市日，上市前公告的專利也會對到（#1522 回報 8,084 件）；研究要自己用上市日或 `available_date` 篩選。
 - **子公司關係用年報 Q4 的持股**，報告在隔年才公開，用它決定「是不是子公司」有一點前視，只影響歸屬、不影響件數與日期。
 - **PT1 要幾年的專利累積**：2013-01 起的核准案，要累積幾年才有穩定的分子，約 2016 年起可用。
 - **引證只存計數**：被引專利只有國別與號碼、沒有 IPC，外國專利對不回技術領域；PT2（原創性）要明細時從已存的 raw 重讀（0 個請求）。
