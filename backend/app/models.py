@@ -1150,7 +1150,9 @@ class PatentGrant(Base):
     智慧局's 專利公告公報 ``patent.xml`` (卷 ``volume``, 期 ``issue``), only the
     grants with an applicant of country ``TW``; every applicant of such a grant
     is a row (``applicant_seq`` its order, ``applicant_count`` how many).
-    ``kind`` B 發明、U 新型、S 設計; ``announce_date`` the 公告日 (``data_as_of``);
+    ``kind`` B 發明、U 新型、S 設計 (the 27 issues of 2013-01-01～2013-09-21 write
+    B1, U1, S1, from 2013-10-01 B, U, S; research reads the first letter,
+    #1574); ``announce_date`` the 公告日 (``data_as_of``);
     ``ipc_main`` the main IPC (a design has none); ``patent_citations`` and
     ``other_citations`` how many ``refs/ref`` and ``orefs/oref`` the grant
     cites, NULL when the grant has no such list.  A value the file lacks is
