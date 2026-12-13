@@ -1,0 +1,787 @@
+{
+  "tool": "round55_research",
+  "version": 1,
+  "design": "1576",
+  "definitions_sha256": "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b",
+  "label": "每年 3/31 的事件日，`IE`（前一年公告的發明專利件數，子公司併入母公司，除以三年前的全年研發費用）大者先取 20 檔",
+  "direction": "基本面：研發的產出效率（不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "annual",
+    "keys": [
+      [
+        "ie",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2016-03-31"
+    ]
+  },
+  "hypothesis": "BU1",
+  "engine": "events",
+  "segment": "validation",
+  "verdict": "驗證段反轉",
+  "reason": null,
+  "window": {
+    "first_signal": "2020-03-31",
+    "first_session": "2020-04-01",
+    "last_session": "2024-09-27",
+    "days": 1097,
+    "signal_days": 5,
+    "event_days": 5
+  },
+  "prerequisites": {
+    "days": 1097,
+    "min_days": 250,
+    "delisted": 57,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2020-03-31",
+      "quarter": "2019-12-31",
+      "window_year": 2019,
+      "rd_year": 2017,
+      "members": 535,
+      "no_q4": 3,
+      "financial": 30,
+      "mismatch": 0,
+      "rd_null": 76,
+      "rd_zero": 0,
+      "rd_negative": 0,
+      "no_patents": 193,
+      "valued": 233,
+      "names": 20,
+      "patent_bands": [
+        0,
+        3,
+        17
+      ],
+      "rd_rank_median": 0.22317596566523606,
+      "subsidiary_only": 2,
+      "prelisting": 0,
+      "ky": 1,
+      "turnover_median": 0.6214953271028038,
+      "fillable": 20,
+      "delisted": 29,
+      "delisted_missing": 18,
+      "industries": {
+        "snapshot": "2020-03-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AQ2": 0.05,
+        "AG2": 0.0,
+        "AH1": 0.0,
+        "AB1": 0.0,
+        "AJ1": 0.05
+      },
+      "spearman": -0.182347328008995,
+      "spearman_n": 230,
+      "unrestricted": {
+        "inventions": 594,
+        "rd_positive": 1425,
+        "ie_valued": 504
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2021-03-31",
+      "quarter": "2020-12-31",
+      "window_year": 2020,
+      "rd_year": 2018,
+      "members": 717,
+      "no_q4": 4,
+      "financial": 31,
+      "mismatch": 0,
+      "rd_null": 107,
+      "rd_zero": 2,
+      "rd_negative": 0,
+      "no_patents": 297,
+      "valued": 276,
+      "names": 20,
+      "patent_bands": [
+        1,
+        6,
+        13
+      ],
+      "rd_rank_median": 0.09601449275362318,
+      "subsidiary_only": 1,
+      "prelisting": 0,
+      "ky": 0,
+      "turnover_median": 0.6451612903225806,
+      "fillable": 20,
+      "delisted": 20,
+      "delisted_missing": 16,
+      "industries": {
+        "snapshot": "2021-03-31",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AQ2": 0.05,
+        "AG2": 0.05,
+        "AH1": 0.05,
+        "AB1": 0.05,
+        "AJ1": 0.0
+      },
+      "spearman": -0.1532584204117051,
+      "spearman_n": 274,
+      "unrestricted": {
+        "inventions": 591,
+        "rd_positive": 1447,
+        "ie_valued": 496
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2022-03-31",
+      "quarter": "2021-12-31",
+      "window_year": 2021,
+      "rd_year": 2019,
+      "members": 528,
+      "no_q4": 3,
+      "financial": 30,
+      "mismatch": 0,
+      "rd_null": 98,
+      "rd_zero": 5,
+      "rd_negative": 0,
+      "no_patents": 185,
+      "valued": 207,
+      "names": 20,
+      "patent_bands": [
+        3,
+        4,
+        13
+      ],
+      "rd_rank_median": 0.2028985507246377,
+      "subsidiary_only": 1,
+      "prelisting": 0,
+      "ky": 0,
+      "turnover_median": 0.5455407969639469,
+      "fillable": 20,
+      "delisted": 10,
+      "delisted_missing": 9,
+      "industries": {
+        "snapshot": "2022-03-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "overlap": {
+        "AQ2": 0.0,
+        "AG2": 0.05,
+        "AH1": 0.0,
+        "AB1": 0.0,
+        "AJ1": 0.0
+      },
+      "spearman": -0.20490902793562144,
+      "spearman_n": 207,
+      "unrestricted": {
+        "inventions": 633,
+        "rd_positive": 1457,
+        "ie_valued": 538
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2023-03-31",
+      "quarter": "2022-12-31",
+      "window_year": 2022,
+      "rd_year": 2020,
+      "members": 623,
+      "no_q4": 4,
+      "financial": 27,
+      "mismatch": 0,
+      "rd_null": 85,
+      "rd_zero": 2,
+      "rd_negative": 0,
+      "no_patents": 261,
+      "valued": 244,
+      "names": 20,
+      "patent_bands": [
+        2,
+        7,
+        11
+      ],
+      "rd_rank_median": 0.05737704918032786,
+      "subsidiary_only": 2,
+      "prelisting": 1,
+      "ky": 1,
+      "turnover_median": 0.41639871382636656,
+      "fillable": 20,
+      "delisted": 13,
+      "delisted_missing": 10,
+      "industries": {
+        "snapshot": "2023-03-31",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            6
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AQ2": 0.0,
+        "AG2": 0.0,
+        "AH1": 0.05,
+        "AB1": 0.0,
+        "AJ1": 0.05
+      },
+      "spearman": -0.21440177771169183,
+      "spearman_n": 244,
+      "unrestricted": {
+        "inventions": 634,
+        "rd_positive": 1472,
+        "ie_valued": 545
+      },
+      "invested": 1.0
+    },
+    {
+      "signal_date": "2024-04-01",
+      "quarter": "2023-12-31",
+      "window_year": 2023,
+      "rd_year": 2021,
+      "members": 714,
+      "no_q4": 4,
+      "financial": 33,
+      "mismatch": 0,
+      "rd_null": 114,
+      "rd_zero": 3,
+      "rd_negative": 0,
+      "no_patents": 276,
+      "valued": 284,
+      "names": 20,
+      "patent_bands": [
+        2,
+        5,
+        13
+      ],
+      "rd_rank_median": 0.08626760563380281,
+      "subsidiary_only": 1,
+      "prelisting": 1,
+      "ky": 0,
+      "turnover_median": 0.5168302945301543,
+      "fillable": 20,
+      "delisted": 8,
+      "delisted_missing": 5,
+      "industries": {
+        "snapshot": "2024-03-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ],
+          [
+            "official-industry-b3e4fde64ad389a7",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "overlap": {
+        "AQ2": 0.0,
+        "AG2": 0.1,
+        "AH1": 0.05,
+        "AB1": 0.0,
+        "AJ1": 0.0
+      },
+      "spearman": -0.27258877797190434,
+      "spearman_n": 284,
+      "unrestricted": {
+        "inventions": 620,
+        "rd_positive": 1493,
+        "ie_valued": 541
+      },
+      "invested": 1.0000000000000004
+    }
+  ],
+  "coverage": {
+    "2020": {
+      "days": 1,
+      "members": 535,
+      "valued": 233,
+      "delisted": 29,
+      "delisted_missing": 18
+    },
+    "2021": {
+      "days": 1,
+      "members": 717,
+      "valued": 276,
+      "delisted": 20,
+      "delisted_missing": 16
+    },
+    "2022": {
+      "days": 1,
+      "members": 528,
+      "valued": 207,
+      "delisted": 10,
+      "delisted_missing": 9
+    },
+    "2023": {
+      "days": 1,
+      "members": 623,
+      "valued": 244,
+      "delisted": 13,
+      "delisted_missing": 10
+    },
+    "2024": {
+      "days": 1,
+      "members": 714,
+      "valued": 284,
+      "delisted": 8,
+      "delisted_missing": 5
+    }
+  },
+  "delisted": {
+    "2020": {
+      "events": 1,
+      "members": 535,
+      "missing": 302,
+      "delisted": 29,
+      "delisted_missing": 18,
+      "delisted_share": 0.6206896551724138,
+      "others_share": 0.5612648221343873
+    },
+    "2021": {
+      "events": 1,
+      "members": 717,
+      "missing": 441,
+      "delisted": 20,
+      "delisted_missing": 16,
+      "delisted_share": 0.8,
+      "others_share": 0.6097560975609756
+    },
+    "2022": {
+      "events": 1,
+      "members": 528,
+      "missing": 321,
+      "delisted": 10,
+      "delisted_missing": 9,
+      "delisted_share": 0.9,
+      "others_share": 0.6023166023166023
+    },
+    "2023": {
+      "events": 1,
+      "members": 623,
+      "missing": 379,
+      "delisted": 13,
+      "delisted_missing": 10,
+      "delisted_share": 0.7692307692307693,
+      "others_share": 0.6049180327868853
+    },
+    "2024": {
+      "events": 1,
+      "members": 714,
+      "missing": 430,
+      "delisted": 8,
+      "delisted_missing": 5,
+      "delisted_share": 0.625,
+      "others_share": 0.6019830028328612
+    }
+  },
+  "overlap": {
+    "AQ2": {
+      "days": 5,
+      "mean": 0.02,
+      "years": {
+        "2020": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2021": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2022": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2023": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2024": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    },
+    "AG2": {
+      "days": 5,
+      "mean": 0.04,
+      "years": {
+        "2020": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2021": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2022": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2023": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2024": {
+          "days": 1,
+          "mean": 0.1
+        }
+      },
+      "apart": 0
+    },
+    "AH1": {
+      "days": 5,
+      "mean": 0.030000000000000006,
+      "years": {
+        "2020": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2021": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2022": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2023": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2024": {
+          "days": 1,
+          "mean": 0.05
+        }
+      },
+      "apart": 0
+    },
+    "AB1": {
+      "days": 5,
+      "mean": 0.01,
+      "years": {
+        "2020": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2021": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2022": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2023": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2024": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    },
+    "AJ1": {
+      "days": 5,
+      "mean": 0.02,
+      "years": {
+        "2020": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2021": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2022": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2023": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2024": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    }
+  },
+  "spearman": {
+    "days": 5,
+    "mean": -0.20550106640798355,
+    "years": {
+      "2020": {
+        "days": 1,
+        "mean": -0.182347328008995
+      },
+      "2021": {
+        "days": 1,
+        "mean": -0.1532584204117051
+      },
+      "2022": {
+        "days": 1,
+        "mean": -0.20490902793562144
+      },
+      "2023": {
+        "days": 1,
+        "mean": -0.21440177771169183
+      },
+      "2024": {
+        "days": 1,
+        "mean": -0.27258877797190434
+      }
+    }
+  },
+  "rd_rank": {
+    "names": 100,
+    "median": 0.11533816425120773,
+    "low": 58,
+    "low_share": 0.58,
+    "years": {
+      "2020": {
+        "names": 20,
+        "median": 0.22317596566523606,
+        "low": 8,
+        "low_share": 0.4
+      },
+      "2021": {
+        "names": 20,
+        "median": 0.09601449275362318,
+        "low": 13,
+        "low_share": 0.65
+      },
+      "2022": {
+        "names": 20,
+        "median": 0.2028985507246377,
+        "low": 10,
+        "low_share": 0.5
+      },
+      "2023": {
+        "names": 20,
+        "median": 0.05737704918032786,
+        "low": 14,
+        "low_share": 0.7
+      },
+      "2024": {
+        "names": 20,
+        "median": 0.08626760563380281,
+        "low": 13,
+        "low_share": 0.65
+      }
+    }
+  },
+  "turnover": {
+    "names": 99,
+    "median": 0.5553997194950911,
+    "low": 20,
+    "low_share": 0.20202020202020202,
+    "years": {
+      "2020": {
+        "names": 20,
+        "median": 0.6214953271028038,
+        "low": 5,
+        "low_share": 0.25
+      },
+      "2021": {
+        "names": 20,
+        "median": 0.6451612903225806,
+        "low": 3,
+        "low_share": 0.15
+      },
+      "2022": {
+        "names": 20,
+        "median": 0.5455407969639469,
+        "low": 3,
+        "low_share": 0.15
+      },
+      "2023": {
+        "names": 19,
+        "median": 0.41639871382636656,
+        "low": 6,
+        "low_share": 0.3157894736842105
+      },
+      "2024": {
+        "names": 20,
+        "median": 0.5168302945301543,
+        "low": 3,
+        "low_share": 0.15
+      }
+    }
+  },
+  "seconds": {
+    "plan": 2.785577364033088,
+    "ie": 0.15205300296656787,
+    "listed": 0.13141855411231518,
+    "aq2_order": 0.16473008506000042,
+    "ag2_order": 0.10725042875856161,
+    "ah1_order": 0.09358730306848884,
+    "ab1_order": 0.7053268989548087,
+    "aj1_order": 0.02788362093269825,
+    "spearman": 0.0028035093564540148,
+    "industries": 0.03503302880562842,
+    "unrestricted": 0.067818489857018
+  },
+  "excess": {
+    "population": {
+      "days": 1097,
+      "mean": -0.000259448106890331,
+      "annual": -0.06538092293636341,
+      "t": -1.4149927211942943
+    },
+    "valued_population": {
+      "days": 1097,
+      "mean": -0.0003587020547422096,
+      "annual": -0.09039291779503682,
+      "t": -2.114852835769155
+    },
+    "taiex": {
+      "days": 1097,
+      "mean": -0.00011559413464436812,
+      "annual": -0.029129721930380766,
+      "t": -0.3624849861170154
+    }
+  },
+  "absolute": {
+    "days": 1097,
+    "mean": 0.0007258873849498122
+  },
+  "curves": {
+    "BU1": {
+      "days": 1097,
+      "total": 0.958162088199594,
+      "annual": 0.16692438029187628,
+      "volatility": 0.23808433804006685,
+      "max_drawdown": -0.3831948612437369,
+      "invested": 0.9914347008595163,
+      "turnover": 1.1057197091198183
+    },
+    "population": {
+      "days": 1097,
+      "total": 1.6953740909196426,
+      "annual": 0.25580062022225913,
+      "volatility": 0.20142248202252613,
+      "max_drawdown": -0.28129872438035264,
+      "invested": 0.9952655190838392,
+      "turnover": 1.131101793090838
+    },
+    "valued_population": {
+      "days": 1097,
+      "total": 1.958648691902718,
+      "annual": 0.28297548009873297,
+      "volatility": 0.21845188881772473,
+      "max_drawdown": -0.30998017822209845,
+      "invested": 0.9950429167221982,
+      "turnover": 1.130786116143851
+    },
+    "taiex": {
+      "days": 1097,
+      "total": 1.3509115106416627,
+      "annual": 0.2169687819105759,
+      "volatility": 0.17642378981870027,
+      "max_drawdown": -0.31631864884340344,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 100,
+    "won": 52,
+    "rate": 0.52,
+    "unsold": 21
+  },
+  "counts": {
+    "BU1": {
+      "bought": 100,
+      "sale_held": 2,
+      "unsold": 21
+    },
+    "population": {
+      "bought": 3113,
+      "limit_up": 4,
+      "sale_held": 19,
+      "unsold": 731
+    },
+    "valued_population": {
+      "bought": 1242,
+      "limit_up": 2,
+      "sale_held": 7,
+      "unsold": 289
+    }
+  },
+  "unsold_share": 0.21,
+  "invested": 0.9914347008595163,
+  "min_t": 3.475
+}

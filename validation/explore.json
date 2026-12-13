@@ -1,0 +1,105 @@
+{
+  "tool": "round55_research",
+  "version": 1,
+  "design": "1576",
+  "registration_commit": "8db60955",
+  "segment": "validation",
+  "round": 55,
+  "round_size": 1,
+  "cumulative": 98,
+  "validation_min_t": 3.475,
+  "definitions_sha256": "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "e9555aff4425c326336473980447eeb4ac065301",
+  "command": "python tools/research/round55_research.py --db /research/stock.db --segment validation --exploration-report /out/exploration/explore.json --exploration-sha256 682f045844fa939caa2ff878ff3fb005cc127cde0bbff2e379fad7a823ab0c71 --exploration-url https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1578/exploration/explore.json --out /out/validation",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0079_commodity_prices",
+    "mtime": "2026-12-13T07:55:02.323336+00:00"
+  },
+  "read_until": "2024-09-27",
+  "min_t": 3.475,
+  "exploration": {
+    "sha256": "682f045844fa939caa2ff878ff3fb005cc127cde0bbff2e379fad7a823ab0c71",
+    "url": "https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1578/exploration/explore.json"
+  },
+  "hypotheses": {
+    "BU1": {
+      "engine": "events",
+      "verdict": "驗證段反轉",
+      "reason": null,
+      "days": 1097,
+      "taiex_excess": {
+        "days": 1097,
+        "mean": -0.00011559413464436812,
+        "annual": -0.029129721930380766,
+        "t": -0.3624849861170154
+      },
+      "excess": {
+        "days": 1097,
+        "mean": -0.000259448106890331,
+        "annual": -0.06538092293636341,
+        "t": -1.4149927211942943
+      },
+      "absolute_mean": 0.0007258873849498122,
+      "prerequisites": {
+        "days": 1097,
+        "min_days": 250,
+        "delisted": 57,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2020-03-31",
+        "first_session": "2020-04-01",
+        "last_session": "2024-09-27",
+        "days": 1097,
+        "signal_days": 5,
+        "event_days": 5
+      },
+      "subset_excess": {
+        "days": 1097,
+        "mean": -0.0003587020547422096,
+        "annual": -0.09039291779503682,
+        "t": -2.114852835769155
+      },
+      "invested": 0.9914347008595163,
+      "unsold_share": 0.21,
+      "overlaps": {
+        "AQ2": {
+          "days": 5,
+          "mean": 0.02,
+          "apart": 0
+        },
+        "AG2": {
+          "days": 5,
+          "mean": 0.04,
+          "apart": 0
+        },
+        "AH1": {
+          "days": 5,
+          "mean": 0.030000000000000006,
+          "apart": 0
+        },
+        "AB1": {
+          "days": 5,
+          "mean": 0.01,
+          "apart": 0
+        },
+        "AJ1": {
+          "days": 5,
+          "mean": 0.02,
+          "apart": 0
+        }
+      },
+      "spearman": {
+        "days": 5,
+        "mean": -0.20550106640798355
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 488.1997347599827,
+  "peak_memory_gb": 2.2978591918945312
+}
