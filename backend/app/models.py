@@ -1200,7 +1200,8 @@ class PatentGrant(Base):
     )
     # exact or manual; NULL when the name is not in the map.
     match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    # Where the map has the name from (listing, xbrl, investees, manual).
+    # Where the map has the name from (listing, xbrl, investees,
+    # mainland_investees, manual).
     match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
     available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     # second_session_after_announce.

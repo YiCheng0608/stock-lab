@@ -79,6 +79,7 @@ from app.models import (
     PatentGrant,
     RawPayload,
     XbrlInvestee,
+    XbrlMainlandInvestee,
 )
 from app.raw_paths import payload_file, raw_file_exists, read_raw_bytes
 from worker import sources
@@ -1082,13 +1083,32 @@ def fetch(
 # --- the name map --------------------------------------------------------------------
 
 
+# Variant characters one side writes for the other's (#1572): only pairs seen in
+# the research DB to keep a company's grants unmatched, one character for one.
+VARIANTS = {
+    "啓": "啟",
+    "峯": "峰",
+    "爲": "為",
+    "敍": "敘",
+    "双": "雙",
+    "宝": "寶",
+    "羣": "群",
+}
+_VARIANTS = str.maketrans(VARIANTS)
+MAINLAND_PREFIX = "大陸商"
+
+
 def normalize(name: str | None) -> str:
     """A name as the map compares it: NFKC (full-width to half-width), no
-    whitespace, 臺 as 台, "(股)公司" as 股份有限公司, "&#20870;" as its character."""
+    whitespace, 臺 as 台, "(股)公司" as 股份有限公司, "&#20870;" as its character,
+    each character of ``VARIANTS`` as its pair, and no leading 大陸商."""
 
     text = unicodedata.normalize("NFKC", html.unescape(name or ""))
     # The listing writes 股份有限公司 short: "(股)公司".
-    text = re.sub(r"\s+", "", text).replace("臺", "台")
+    text = re.sub(r"\s+", "", text).replace("臺", "台").translate(_VARIANTS)
+    # The gazette writes a mainland applicant "大陸商<name>", the filings
+    # "<name>" (#1572): only this fixed prefix, at the start.
+    text = text.removeprefix(MAINLAND_PREFIX)
     return text.replace("(股)公司", "股份有限公司")
 
 
@@ -1423,25 +1443,46 @@ SUBSIDIARY_OWNERSHIP = 0.5
 
 
 def subsidiary_entries(db: Session, symbols: dict[int, str]) -> list[NameEntry]:
-    """Investees over half owned (Q4 ``xbrl_investees``, #1466): a subsidiary
-    name for the year of the report and six months after."""
+    """Investees over half owned (Q4 ``xbrl_investees`` and the mainland China
+    investees of ``xbrl_mainland_investees``, #1466; both file ``ownership`` as a
+    ratio, 1.0 is 100%): a subsidiary name for the year of the report and six
+    months after, ``investees`` and ``mainland_investees`` apart."""
 
-    if not inspect(db.get_bind()).has_table(XbrlInvestee.__tablename__):
-        return []
-    years: dict[tuple[str, str], set[int]] = defaultdict(set)
-    for instrument_id, name, period_end in db.execute(
-        select(
-            XbrlInvestee.instrument_id,
-            XbrlInvestee.investee_name,
-            XbrlInvestee.period_end,
-        ).where(XbrlInvestee.ownership > SUBSIDIARY_OWNERSHIP)
-    ):
-        symbol = symbols.get(instrument_id)
-        full = normalize(name)
-        if symbol and full.endswith("公司") and period_end is not None:
-            years[(full, symbol)].add(period_end.year)
+    tables = (
+        (
+            "investees",
+            XbrlInvestee,
+            select(
+                XbrlInvestee.instrument_id,
+                XbrlInvestee.investee_name,
+                XbrlInvestee.period_end,
+            ).where(XbrlInvestee.ownership > SUBSIDIARY_OWNERSHIP),
+        ),
+        (
+            "mainland_investees",
+            XbrlMainlandInvestee,
+            select(
+                XbrlMainlandInvestee.instrument_id,
+                XbrlMainlandInvestee.name,
+                XbrlMainlandInvestee.period_end,
+            ).where(
+                XbrlMainlandInvestee.row_kind == "investee",
+                XbrlMainlandInvestee.ownership > SUBSIDIARY_OWNERSHIP,
+            ),
+        ),
+    )
+    tables_present = inspect(db.get_bind())
+    years: dict[tuple[str, str, str], set[int]] = defaultdict(set)
+    for basis, model, query in tables:
+        if not tables_present.has_table(model.__tablename__):
+            continue
+        for instrument_id, name, period_end in db.execute(query):
+            symbol = symbols.get(instrument_id)
+            full = normalize(name)
+            if symbol and full.endswith("公司") and period_end is not None:
+                years[(basis, full, symbol)].add(period_end.year)
     entries = []
-    for (name, symbol), held in sorted(years.items()):
+    for (basis, name, symbol), held in sorted(years.items()):
         run: list[int] = []
         for year in sorted(held) + [None]:
             if run and (year is None or year != run[-1] + 1):
@@ -1453,7 +1494,7 @@ def subsidiary_entries(db: Session, symbols: dict[int, str]) -> list[NameEntry]:
                         date(run[-1], 12, 31) + timedelta(days=183),
                         "exact",
                         "subsidiary",
-                        "investees",
+                        basis,
                     )
                 )
                 run = []
@@ -1475,8 +1516,9 @@ def build_name_map(
     - ``exact`` ``xbrl``: each company's full name in its quarterly XBRL
       filings (the auditors' report addressee), a run of quarters of one name
       dated as ``name_runs`` says: former names and delisted companies' names.
-    - ``exact`` ``investees`` (relation ``subsidiary``): investees over half
-      owned in a company's Q4 filing, by year.
+    - ``exact`` ``investees`` and ``mainland_investees`` (relation
+      ``subsidiary``): investees and mainland China investees over half owned
+      in a company's Q4 filing, by year.
     - ``manual``: the hand entries of ``manual`` (a JSON list of objects with
       ``name``, ``symbol``, ``valid_from``, ``valid_to``, ``relation``, ``note``;
       ``exclude: true`` drops every other entry of that name).
