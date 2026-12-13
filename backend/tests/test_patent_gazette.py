@@ -348,16 +348,78 @@ def test_a_grant_of_another_issue_or_twice_is_refused():
     )
     with pytest.raises(pg.GazetteError, match="I1 twice"):
         pg.check_issue(twice, 43, 16)
-    dated = pg.parse_issue(
+    # The application date and an English name may differ (see below); a
+    # Chinese name, a country or another kind may not.
+    for one, two in (
+        (applicant(1, "甲", "A", "TW"), applicant(1, "乙", "A", "TW")),
+        (applicant(1, "甲", "A", "TW"), applicant(1, "甲", "A", "JP")),
+    ):
+        named = pg.parse_issue(
+            issue_xml(
+                [
+                    grant("D1", "S1", one, appl="1U01"),
+                    grant("D1", "S1", two, appl="1U02", appl_date="104/01/06"),
+                ]
+            )
+        )
+        with pytest.raises(pg.GazetteError, match="D1 twice"):
+            pg.check_issue(named, 43, 16)
+    kinds = pg.parse_issue(
         issue_xml(
-            [
-                grant("D1", "S1", "", appl="1U01"),
-                grant("D1", "S1", "", appl="1U02", appl_date="104/01/06"),
-            ]
+            [grant("D1", "S1", "", appl="1U01"), grant("D1", "S2", "", appl="1U02")]
         )
     )
     with pytest.raises(pg.GazetteError, match="D1 twice"):
-        pg.check_issue(dated, 43, 16)
+        pg.check_issue(kinds, 43, 16)
+
+
+def test_applications_of_one_certificate_filed_on_other_days_are_one_grant():
+    # 卷 40 第 17 期: one design certificate with 10 records, applications
+    # U02～U11 filed on four days, eight writing the applicant's English name
+    # another way; 第 9、14、24 期 alike with the date alone. Refused before.
+    def design(appl: str, filed: str, en: str) -> str:
+        return grant(
+            "D500001",
+            "S1",
+            applicant(1, "甲乙科技股份有限公司", en, "TW"),
+            ipc=None,
+            appl=appl,
+            appl_date=filed,
+            extra=drawing(appl, 602),
+        )
+
+    parsed = pg.parse_issue(
+        issue_xml(
+            [
+                design("100300001U02", "101/04/20", "JIAYI TECH"),
+                design("100300001U03", "101/04/20", "JIAYI TECH"),
+                design("100300001U04", "101/02/15", "JIAYI TECH CO."),
+                design("100300001U05", "101/02/29", "JIAYI TECH"),
+            ]
+        )
+    )
+    assert pg.check_issue(parsed, 43, 16) == date(2016, 6, 1)
+    [kept] = parsed.grants
+    assert (kept.application_number, kept.application_date) == (
+        "100300001U02",
+        date(2012, 4, 20),
+    )
+    assert parsed.problems == [
+        "D500001 again with application 100300001U03; kept 100300001U02",
+        "D500001 again with application 100300001U04; kept 100300001U02;"
+        " differs in application date, applicant English name",
+        "D500001 again with application 100300001U05; kept 100300001U02;"
+        " differs in application date",
+    ]
+    assert (
+        parsed.duplicates,
+        parsed.duplicates_other_content,
+        parsed.duplicates_fields_differ,
+    ) == (3, 0, 2)
+    rows = pg.rows_of(parsed, date(2016, 6, 1))
+    assert list(rows) == [("D500001", 1)]
+    assert rows[("D500001", 1)]["application_date"] == date(2012, 4, 20)
+    assert rows[("D500001", 1)]["applicant_name_en"] == "JIAYI TECH"
 
 
 def drawing(appl: str, width: int) -> str:
@@ -1371,43 +1433,61 @@ def test_fetch_and_apply_count_the_records_dropped_as_one_grant(
             grant("D500002", "S1", tw, appl="101300002U01"),
             grant("D500002", "S1", tw, appl="101300002U02"),
             grant("I500003", "B", tw),
+            grant("D500004", "S1", tw, appl="100300004U02", appl_date="101/04/20"),
+            grant("D500004", "S1", tw, appl="100300004U03", appl_date="101/02/15"),
         ]
     )
     result = run_fetch(
         directory, FakeClient({pg.file_path(43, 16): body}), issues=[OLD]
     )
     assert result["status"] == "success", result
-    assert (result["duplicates"], result["duplicates_other_content"]) == (2, 1)
+    assert (
+        result["duplicates"],
+        result["duplicates_other_content"],
+        result["duplicates_fields_differ"],
+    ) == (3, 1, 1)
     entry = pg.read_manifest(directory)["issues"][OLD]
-    # total-count is 5; the issue has 3 grants.
-    assert (entry["grants"], entry["taiwan_grants"]) == (3, 3)
-    assert (entry["duplicates"], entry["duplicates_other_content"]) == (2, 1)
+    # total-count is 7; the issue has 4 grants.
+    assert (entry["grants"], entry["taiwan_grants"]) == (4, 4)
+    assert (
+        entry["duplicates"],
+        entry["duplicates_other_content"],
+        entry["duplicates_fields_differ"],
+    ) == (3, 1, 1)
     assert entry["problems"] == [
         "D500001 again with application 101300001U02; kept 101300001U01;"
         " other content differs",
         "D500002 again with application 101300002U02; kept 101300002U01",
+        "D500004 again with application 100300004U03; kept 100300004U02;"
+        " differs in application date",
     ]
     write_map(directory / pg.NAME_MAP)
     with factory() as db:
         applied = pg.apply(db, directory)
         assert applied["status"] == "success", applied
-        assert applied["inserted"] == 3
-        assert (applied["duplicates"], applied["duplicates_other_content"]) == (2, 1)
+        assert applied["inserted"] == 4
+        assert (
+            applied["duplicates"],
+            applied["duplicates_other_content"],
+            applied["duplicates_fields_differ"],
+        ) == (3, 1, 1)
         assert applied["years"]["2016"] == {
             "issues": 1,
-            "grants": 3,
-            "taiwan_grants": 3,
-            "duplicates": 2,
+            "grants": 4,
+            "taiwan_grants": 4,
+            "duplicates": 3,
             "duplicates_other_content": 1,
+            "duplicates_fields_differ": 1,
         }
         run = db.scalar(
             select(IngestionRun).where(
                 IngestionRun.request_key == "patent_gazette:043016"
             )
         )
-        assert run.metadata_json["grants"] == 3
-        assert run.metadata_json["duplicates"] == 2
+        assert run.metadata_json["grants"] == 4
+        assert run.metadata_json["duplicates"] == 3
         assert run.metadata_json["duplicates_other_content"] == 1
+        assert run.metadata_json["duplicates_fields_differ"] == 1
         assert run.metadata_json["problems"] == entry["problems"]
         assert sorted(
             db.execute(
@@ -1416,6 +1496,7 @@ def test_fetch_and_apply_count_the_records_dropped_as_one_grant(
         ) == [
             ("D500001", "101300001U01"),
             ("D500002", "101300002U01"),
+            ("D500004", "100300004U02"),
             ("I500003", "1500003"),
         ]
 
