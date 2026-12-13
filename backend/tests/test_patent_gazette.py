@@ -349,21 +349,25 @@ def test_a_grant_of_another_issue_or_twice_is_refused():
     with pytest.raises(pg.GazetteError, match="I1 twice"):
         pg.check_issue(twice, 43, 16)
     # The application date and an English name may differ (see below); a
-    # Chinese name, a country or another kind may not.
-    for one, two in (
-        (applicant(1, "甲", "A", "TW"), applicant(1, "乙", "A", "TW")),
-        (applicant(1, "甲", "A", "TW"), applicant(1, "甲", "A", "JP")),
+    # Chinese name, a country, one more applicant or another kind may not,
+    # with the same application date or another.
+    one = applicant(1, "甲", "A", "TW")
+    for two in (
+        applicant(1, "乙", "A", "TW"),
+        applicant(1, "甲", "A", "JP"),
+        one + applicant(2, "乙", "B", "US"),
     ):
-        named = pg.parse_issue(
-            issue_xml(
-                [
-                    grant("D1", "S1", one, appl="1U01"),
-                    grant("D1", "S1", two, appl="1U02", appl_date="104/01/06"),
-                ]
+        for filed in ("104/01/05", "104/01/06"):
+            named = pg.parse_issue(
+                issue_xml(
+                    [
+                        grant("D1", "S1", one, appl="1U01"),
+                        grant("D1", "S1", two, appl="1U02", appl_date=filed),
+                    ]
+                )
             )
-        )
-        with pytest.raises(pg.GazetteError, match="D1 twice"):
-            pg.check_issue(named, 43, 16)
+            with pytest.raises(pg.GazetteError, match="D1 twice"):
+                pg.check_issue(named, 43, 16)
     kinds = pg.parse_issue(
         issue_xml(
             [grant("D1", "S1", "", appl="1U01"), grant("D1", "S2", "", appl="1U02")]

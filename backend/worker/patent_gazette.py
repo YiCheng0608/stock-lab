@@ -475,9 +475,12 @@ def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
       U01 and U02, the 8 drawings of other sizes;
     - the application date or an applicant's English name differs too:
       ``; differs in <fields>``, counted in ``duplicates_fields_differ``.
-      卷 40 第 9、14、17、24 期: up to 10 applications (U02～U11) of one
-      design certificate, filed on other days, some with the applicant's
-      English name written another way; the table keeps the first's date."""
+      卷 40 第 9、14、17、24 期: 2 to 10 applications of one design
+      certificate (040017's ten: U02～U11), filed on other days, some with
+      the applicant's English name written another way; the table has the
+      kept record's date and names.
+
+    Records with another number of applicants always fail."""
 
     seen: dict[str, int] = {}
     kept: list[Grant] = []
