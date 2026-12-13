@@ -364,7 +364,8 @@ LIMITS = {
     "-KY 用中文名申請、抬頭是英文名的對不到；金控旗下銀行多半對不到（分母本來就缺值，不影響子集）；"
     "② 分母只有一年（第 8 點），不是文獻的五年研發資本；"
     "③ 核准落後變了很多：全部台灣申請人的發明，申請日到公告日的中位數 2013 年 1,382 天、2014 年 1,144 天、2015 年 961 天、"
-    "2016 年 777 天、2017 年 604 天、2018 年起 476～509 天；窗口固定是公告年，探索段前幾年的分子對到較早申請的案；"
+    "2016 年 777 天、2017 年 604 天、2018 年起 476～509 天（新型 107～163 天、設計 211～310 天）；"
+    "窗口固定是公告年，探索段前幾年的分子對到較早申請的案，2018 年起的接近文獻的約 2 年（智慧局消化積案，推論）；"
     "④ 探索段只有 4 份名單（923 個交易日）；t 用日超額算，獨立的名單只有 4 份；"
     "⑤ 整數件數除以研發：窗口只有 1 件的公司在子集裡每次 33～69 家，名單可能集中在研發少的小公司，看第 11 點的 P_i 分布與 R_i 名次分位；"
     "⑥ 反面證據：HXZ 沒複製成功，國際資料呈 U 型，發表後的效果沒有可靠的數字（第 12 點）；"
@@ -383,8 +384,8 @@ LIMITS = {
 DEGENERATE = {
     "BU1": "缺值的原因依序判、每檔只算第一個：y−3 沒有 Q4 列（`quarterly_statements` 的 `source`＝`mops_tifrs_zip`、"
     "`period_end`＝(y−3)-12-31、`fiscal_period`＝`Q4`、`announcement_date` ≤ T 的列沒有）、"
-    "`not_applicable` 含 `rd_expense_ytd`（金融格式）、`not_applicable` 和產業碼不一致（含 `rd_expense_ytd` 而產業碼不是 "
-    "`basi`／`fh`／`ins`／`bd`，或反過來）、R 是 NULL、R＝0、R < 0、0 件（P_i＝0）；分母的原因排在前面，"
+    "`not_applicable` 含 `rd_expense_ytd`（金融格式）、`not_applicable` 和產業碼不一致（產業碼是 "
+    "`basi`／`fh`／`ins`／`bd` 而 `not_applicable` 沒列 `rd_expense_ytd`；含 `rd_expense_ytd` 的已先記成金融格式）、R 是 NULL、R＝0、R < 0、0 件（P_i＝0）；分母的原因排在前面，"
     "因為分母缺值時不論件數都沒有 IE；P_i 只數公告日在 y−1 年、`available_date` ≤ T（NULL 不用）、`kind` 第一個字母是 `B` 的列，"
     "`instrument_id` 有值的列算那一家，`instrument_id` 空、`parent_instrument_id` 有值的列算母公司，兩個都空的不算，"
     "同一家以證書號去重、對到不同家各算一件；缺值的不進子集，留在母體與基準；"
@@ -1567,7 +1568,7 @@ def event_lines(events: list[dict[str, Any]], labels: dict[str, str]) -> list[st
     lines = [
         "| " + " | ".join(head) + " |",
         "| --- | --- | --- | "
-        + " | ".join("---:" for _ in head[3 : -(len(OVERLAPS) + 4)])
+        + " | ".join("---:" for _ in head[3 : -(len(OVERLAPS) + 3)])
         + " | --- | ---: | "
         + " | ".join("---:" for _ in OVERLAPS)
         + " | ---: |",

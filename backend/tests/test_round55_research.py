@@ -739,6 +739,63 @@ def test_the_loader_reads_a_rows_company(tmp_path):
     assert 2017 not in loaded[7]  # after the end: not read
 
 
+def test_the_q4_loader_reads_only_the_tifrs_q4_rows(tmp_path):
+    """實作釋義「Q4 列的取法」 (PR #1577 review): a Q4 row of another
+    ``source`` and a 12-31 row whose ``fiscal_period`` is not ``Q4`` are not
+    read; nor a row announced after the end."""
+
+    db = tmp_path / "q.db"
+    engine = create_engine(f"sqlite:///{db}")
+    QuarterlyStatement.__table__.create(engine)
+    engine.dispose()
+    rows = []
+    for iid, source, fiscal, announced in (
+        (1, "mops_tifrs_zip", "Q4", "2015-03-31"),
+        (2, "mops_t163sb05", "Q4", "2015-03-31"),
+        (3, "mops_tifrs_zip", "FY", "2015-03-31"),
+        (4, "mops_tifrs_zip", "Q4", "2017-04-01"),
+    ):  # fmt: skip
+        rows.append(
+            {"instrument_id": iid, "period_end": "2014-12-31", "fiscal_period": fiscal,
+             "announcement_date": announced, "rd_expense_ytd": 12.5, "source": source,
+             "raw_payload_id": 1, "data_as_of": announced,
+             "collected_at": "2026-12-13 00:00:00",
+             "data_json": json.dumps({"industry_code": "ci"})}
+        )  # fmt: skip
+    con = sqlite3.connect(db)
+    _insert(con, "quarterly_statements", rows)
+    con.commit()
+    con.close()
+    loaded = tool.load_q4(db, date(2017, 3, 31))
+    assert list(loaded) == [1]
+    assert loaded[1][RD_END] == tool.Q4Row(date(2015, 3, 31), RD_END, 12.5, "ci", ())
+
+
+def test_aq2_order_is_round32s_aq2_list(copied, tmp_path):
+    """``aq2_order`` (PR #1577 review): on each 3/31 event day of the
+    fixture, the same names as ``round32_research.plan_events``' AQ2 list."""
+
+    end = date(2019, 12, 31)
+    ctx = one_process(lambda: tool.load(copied, ms.members_path(copied), tool.LOAD_FROM,
+                                        end, tmp_path / "raw"))  # fmt: skip
+    sessions = ctx.panel.sessions
+    theirs = r32.plan_events(ctx.aq2, "AQ2", 1, len(sessions) - 1)
+    start = ex.start_index(sessions, r32.HYPOTHESES["AQ2"]["start"])
+    compared = 0
+    for at, quarter in tool.annual_events(sessions):
+        if at + 1 >= len(sessions):
+            continue
+        members = lib.universe(ctx.panel, sessions[at], tool.MIN_LOTS)
+        mine, rd_at = tool.aq2_order(ctx, sessions[at], members, quarter)
+        if start is None or sessions[at] < sessions[start]:
+            assert mine == set()
+            continue
+        assert mine == set(theirs.picks[at + 1]), sessions[at]
+        assert rd_at
+        compared += 1
+    assert compared >= 3
+
+
 # --- 第 3、4 點: R_i, IE and the missing reasons ------------------------------------
 
 
@@ -1427,7 +1484,7 @@ def execute(db: Path, *sql: str) -> None:
     con.close()
 
 
-SYMBOL = re.compile(r"\bZX\d+\b")
+SYMBOL = re.compile(r"ZX\d+")
 
 
 def public_text(folder: Path) -> str:
@@ -1447,6 +1504,25 @@ def assert_private(folder: Path) -> None:
     assert text
     assert "虛構" not in text
     assert not SYMBOL.search(text)
+    assert_tables(folder)
+
+
+SEPARATOR = re.compile(r"^\|(?: *:?-+:? *\|)+$")
+
+
+def assert_tables(folder: Path) -> None:
+    """PR #1577 review 7670851331: every Markdown table's separator row has
+    as many cells as its header (GFM shows no table otherwise)."""
+
+    found = 0
+    for path in sorted(folder.rglob("*.md")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for head, line in zip(lines, lines[1:]):
+            if head.startswith("|") and SEPARATOR.match(line):
+                found += 1
+                cells = head.strip().strip("|").split("|")
+                assert len(cells) == line.count("|") - 1, (path.name, head)
+    assert found
 
 
 def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
@@ -1489,6 +1565,7 @@ def test_the_exploration_reports_the_round_and_records_the_ledger(explored):
     readme = (out / "BU1" / "README.md").read_text(encoding="utf-8")
     assert tool.OVERLAP_NOTE["private"] in readme
     assert_private(out)
+    assert "| 事件日 | 窗口年 |" in summary
     picks = (out / "BU1" / "picks.csv").read_text(encoding="utf-8").splitlines()
     assert picks[0] == ",".join(tool.PICK_FIELDS) and len(picks) > 1
     assert "虛構" not in "\n".join(picks)  # no applicant name read at all
@@ -1668,6 +1745,7 @@ def test_coverage_only_computes_no_return_and_the_same_counts(copied, tmp_path):
     for word in ("excess", "absolute", "verdict", "equity", '"curves"'):
         assert word not in dumped, word
     assert_private(out)
+    assert "| 事件日 | 窗口年 |" in (out / "coverage.md").read_text(encoding="utf-8")
     assert not ex.read_ledger(copied.parent / ex.LEDGER_NAME)
     assert list(body["segments"]) == ["exploration", "validation"]
     assert body["both_columns"] == 0
