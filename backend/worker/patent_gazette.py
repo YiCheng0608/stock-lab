@@ -271,10 +271,12 @@ class ParsedIssue:
     total_count: int | None
     grants: list[Grant] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
-    # records dropped by check_issue as another record of a kept certificate,
-    # and of those, the ones whose content beyond the parsed fields differs
+    # records dropped by check_issue as another record of a kept certificate;
+    # of those, the ones whose content beyond the parsed fields differs, and
+    # the ones whose application date or applicant English name differs
     duplicates: int = 0
     duplicates_other_content: int = 0
+    duplicates_fields_differ: int = 0
 
 
 def _clean(text: str | None) -> str | None:
@@ -428,23 +430,57 @@ def parse_issue(data: bytes) -> ParsedIssue:
     return parsed
 
 
+def _loose_fields(first: Grant, grant: Grant) -> list[str] | None:
+    """The fields a record of ``first``'s certificate differs in that still
+    leave it the same grant (application date, applicants' English names), or
+    None when it differs in another parsed field."""
+
+    if len(grant.applicants) != len(first.applicants):
+        return None
+    differ = []
+    if grant.application_date != first.application_date:
+        differ.append("application date")
+    if any(a.name_en != b.name_en for a, b in zip(grant.applicants, first.applicants)):
+        differ.append("applicant English name")
+    same = replace(
+        grant,
+        application_number=first.application_number,
+        application_date=first.application_date,
+        applicants=tuple(
+            replace(a, name_en=b.name_en)
+            for a, b in zip(grant.applicants, first.applicants)
+        ),
+    )
+    return differ if same == first else None
+
+
 def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
     """The issue's 公告日; GazetteError when a grant is of another issue, two
-    share a certificate and differ in a parsed field other than the
-    application number, or no grant has a 公告日.
+    records share a certificate and differ in a parsed field other than those
+    below, or no grant has a 公告日.
 
     Records of one certificate are one grant (the table's key is the
     certificate and the applicant's seq) when every parsed field (``Grant``:
     kind, 公告日, application date, IPC, citation counts, applicants in order)
-    but the application number is the same: the first in the file is kept
-    (one with an application number before one without), the others dropped,
-    counted in ``duplicates`` and noted in ``problems``.  The title,
-    drawings, inventors, agents and Locarno class are not compared; when the
-    rest of the record differs too (``Grant.content``, the application number
-    taken out) the note says ``other content differs`` and
-    ``duplicates_other_content`` counts it.  卷 40 第 1 期 has one such pair:
-    application numbers ending U01 and U02, the 8 drawings of other sizes,
-    maybe two designs under one certificate."""
+    is the same but the application number, the application date and the
+    applicants' English names: the first in the file is kept (one with an
+    application number before one without), the others dropped, counted in
+    ``duplicates`` and noted in ``problems``, one of three ways:
+
+    - the application number alone differs, the rest of the record too
+      (``Grant.content``): the note ends with the kept application;
+    - the rest of the record differs (title, drawings, inventors, agents,
+      Locarno; not compared): ``; other content differs``, counted in
+      ``duplicates_other_content``.  卷 40 第 1 期: application numbers ending
+      U01 and U02, the 8 drawings of other sizes;
+    - the application date or an applicant's English name differs too:
+      ``; differs in <fields>``, counted in ``duplicates_fields_differ``.
+      卷 40 第 9、14、17、24 期: 2 to 10 applications of one design
+      certificate (040017's ten: U02～U11), filed on other days, some with
+      the applicant's English name written another way; the table has the
+      kept record's date and names.
+
+    Records with another number of applicants always fail."""
 
     seen: dict[str, int] = {}
     kept: list[Grant] = []
@@ -457,7 +493,8 @@ def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
         at = seen.get(grant.certificate_number)
         if at is not None:
             first = kept[at]
-            if replace(grant, application_number=first.application_number) != first:
+            differ = _loose_fields(first, grant)
+            if differ is None:
                 raise GazetteError(f"{grant.certificate_number} twice")
             if first.application_number is None and grant.application_number:
                 kept[at], grant = grant, first
@@ -466,7 +503,10 @@ def check_issue(parsed: ParsedIssue, volume: int, issue: int) -> date:
                 f" {grant.application_number}; kept {kept[at].application_number}"
             )
             parsed.duplicates += 1
-            if grant.content != kept[at].content:
+            if differ:
+                note += f"; differs in {', '.join(differ)}"
+                parsed.duplicates_fields_differ += 1
+            elif grant.content != kept[at].content:
                 note += "; other content differs"
                 parsed.duplicates_other_content += 1
             parsed.problems.append(note)
@@ -806,6 +846,7 @@ def fetch(
         "bytes": 0,
         "duplicates": 0,
         "duplicates_other_content": 0,
+        "duplicates_fields_differ": 0,
         "requests_by_command": Counter(),
     }
 
@@ -958,6 +999,7 @@ def fetch(
         result["bytes"] += len(body)
         result["duplicates"] += parsed.duplicates
         result["duplicates_other_content"] += parsed.duplicates_other_content
+        result["duplicates_fields_differ"] += parsed.duplicates_fields_differ
         return {
             "path": path,
             "url": url,
@@ -974,6 +1016,7 @@ def fetch(
             "taiwan_grants": sum(1 for g in parsed.grants if g.has_taiwan),
             "duplicates": parsed.duplicates,
             "duplicates_other_content": parsed.duplicates_other_content,
+            "duplicates_fields_differ": parsed.duplicates_fields_differ,
             "problems": parsed.problems[:MAX_LISTED],
         }
 
@@ -1777,6 +1820,7 @@ def apply(
             "rows": len(wanted),
             "duplicates": parsed.duplicates,
             "duplicates_other_content": parsed.duplicates_other_content,
+            "duplicates_fields_differ": parsed.duplicates_fields_differ,
             "problems": parsed.problems[:MAX_LISTED],
             "pending_available": issue_counts["pending_available"],
             "compared_revisions": (run.metadata_json or {}).get(
@@ -1801,8 +1845,10 @@ def apply(
         if parsed.duplicates:
             years[year]["duplicates"] += parsed.duplicates
             years[year]["duplicates_other_content"] += parsed.duplicates_other_content
+            years[year]["duplicates_fields_differ"] += parsed.duplicates_fields_differ
         counts["duplicates"] += parsed.duplicates
         counts["duplicates_other_content"] += parsed.duplicates_other_content
+        counts["duplicates_fields_differ"] += parsed.duplicates_fields_differ
         for key in ("inserted", "updated", "removed", "unchanged", "pending_available"):
             counts[key] += issue_counts[key]
         if issue_counts["pending_available"]:
