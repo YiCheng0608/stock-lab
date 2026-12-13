@@ -1,0 +1,104 @@
+{
+  "tool": "round55_research",
+  "version": 1,
+  "design": "1576",
+  "registration_commit": "8db60955",
+  "segment": "exploration",
+  "round": 55,
+  "round_size": 1,
+  "cumulative": 98,
+  "validation_min_t": 3.475,
+  "definitions_sha256": "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "255a1d9790d9ff2c2b271610f2a4db9e335e48f7",
+  "command": "python tools/research/round55_research.py --db /research/stock.db --segment exploration --hypotheses BU1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0079_commodity_prices",
+    "mtime": "2026-12-13T07:55:02.323336+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BU1"
+  ],
+  "hypotheses": {
+    "BU1": {
+      "engine": "events",
+      "verdict": "探索通過",
+      "reason": null,
+      "days": 922,
+      "taiex_excess": {
+        "days": 922,
+        "mean": 0.00045718850149965856,
+        "annual": 0.11521150237791396,
+        "t": 1.4076111675923457
+      },
+      "excess": {
+        "days": 922,
+        "mean": 0.0004767229010545393,
+        "annual": 0.12013417106574391,
+        "t": 2.154349126357999
+      },
+      "absolute_mean": 0.0008294415894526312,
+      "prerequisites": {
+        "days": 922,
+        "min_days": 500,
+        "delisted": 58,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2016-03-31",
+        "first_session": "2016-04-01",
+        "last_session": "2019-12-31",
+        "days": 922,
+        "signal_days": 4,
+        "event_days": 4
+      },
+      "subset_excess": {
+        "days": 922,
+        "mean": 0.0003262883374741043,
+        "annual": 0.08222466104347428,
+        "t": 1.6318237817460612
+      },
+      "invested": 0.9852206867149422,
+      "unsold_share": 0.26582278481012656,
+      "overlaps": {
+        "AQ2": {
+          "days": 4,
+          "mean": 0.037500000000000006,
+          "apart": 0
+        },
+        "AG2": {
+          "days": 4,
+          "mean": 0.05,
+          "apart": 0
+        },
+        "AH1": {
+          "days": 4,
+          "mean": 0.0,
+          "apart": 0
+        },
+        "AB1": {
+          "days": 4,
+          "mean": 0.025,
+          "apart": 0
+        },
+        "AJ1": {
+          "days": 4,
+          "mean": 0.0,
+          "apart": 0
+        }
+      },
+      "spearman": {
+        "days": 4,
+        "mean": -0.09248883897930997
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 337.853393668076,
+  "peak_memory_gb": 1.719940185546875
+}

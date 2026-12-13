@@ -1,0 +1,675 @@
+{
+  "tool": "round55_research",
+  "version": 1,
+  "design": "1576",
+  "definitions_sha256": "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b",
+  "label": "每年 3/31 的事件日，`IE`（前一年公告的發明專利件數，子公司併入母公司，除以三年前的全年研發費用）大者先取 20 檔",
+  "direction": "基本面：研發的產出效率（不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "annual",
+    "keys": [
+      [
+        "ie",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2016-03-31"
+    ]
+  },
+  "hypothesis": "BU1",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "探索通過",
+  "reason": null,
+  "window": {
+    "first_signal": "2016-03-31",
+    "first_session": "2016-04-01",
+    "last_session": "2019-12-31",
+    "days": 922,
+    "signal_days": 4,
+    "event_days": 4
+  },
+  "prerequisites": {
+    "days": 922,
+    "min_days": 500,
+    "delisted": 58,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2016-03-31",
+      "quarter": "2015-12-31",
+      "window_year": 2015,
+      "rd_year": 2013,
+      "members": 479,
+      "no_q4": 5,
+      "financial": 25,
+      "mismatch": 0,
+      "rd_null": 60,
+      "rd_zero": 3,
+      "rd_negative": 0,
+      "no_patents": 155,
+      "valued": 231,
+      "names": 20,
+      "patent_bands": [
+        2,
+        0,
+        18
+      ],
+      "rd_rank_median": 0.4653679653679654,
+      "subsidiary_only": 0,
+      "prelisting": 1,
+      "ky": 0,
+      "turnover_median": 0.5125260960334029,
+      "fillable": 20,
+      "delisted": 39,
+      "delisted_missing": 24,
+      "industries": {
+        "snapshot": "2016-03-31",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            8
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AQ2": 0.05,
+        "AG2": 0.05,
+        "AH1": 0.0,
+        "AB1": 0.05,
+        "AJ1": 0.0
+      },
+      "spearman": -0.07450106115773282,
+      "spearman_n": 231,
+      "unrestricted": {
+        "inventions": 614,
+        "rd_positive": 1257,
+        "ie_valued": 519
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2017-03-31",
+      "quarter": "2016-12-31",
+      "window_year": 2016,
+      "rd_year": 2014,
+      "members": 502,
+      "no_q4": 3,
+      "financial": 28,
+      "mismatch": 0,
+      "rd_null": 76,
+      "rd_zero": 1,
+      "rd_negative": 0,
+      "no_patents": 174,
+      "valued": 220,
+      "names": 20,
+      "patent_bands": [
+        1,
+        3,
+        16
+      ],
+      "rd_rank_median": 0.2590909090909091,
+      "subsidiary_only": 0,
+      "prelisting": 0,
+      "ky": 0,
+      "turnover_median": 0.6095617529880478,
+      "fillable": 19,
+      "delisted": 39,
+      "delisted_missing": 25,
+      "industries": {
+        "snapshot": "2017-03-31",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AQ2": 0.1,
+        "AG2": 0.1,
+        "AH1": 0.0,
+        "AB1": 0.0,
+        "AJ1": 0.0
+      },
+      "spearman": -0.0301144463916422,
+      "spearman_n": 220,
+      "unrestricted": {
+        "inventions": 603,
+        "rd_positive": 1318,
+        "ie_valued": 513
+      },
+      "invested": 0.950209862119091
+    },
+    {
+      "signal_date": "2018-04-02",
+      "quarter": "2017-12-31",
+      "window_year": 2017,
+      "rd_year": 2015,
+      "members": 500,
+      "no_q4": 3,
+      "financial": 26,
+      "mismatch": 0,
+      "rd_null": 80,
+      "rd_zero": 1,
+      "rd_negative": 0,
+      "no_patents": 168,
+      "valued": 222,
+      "names": 20,
+      "patent_bands": [
+        3,
+        1,
+        16
+      ],
+      "rd_rank_median": 0.28153153153153154,
+      "subsidiary_only": 0,
+      "prelisting": 0,
+      "ky": 0,
+      "turnover_median": 0.6693386773547094,
+      "fillable": 20,
+      "delisted": 47,
+      "delisted_missing": 31,
+      "industries": {
+        "snapshot": "2018-03-30",
+        "top": [
+          [
+            "official-industry-619f4b496b333d8f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AQ2": 0.0,
+        "AG2": 0.0,
+        "AH1": 0.0,
+        "AB1": 0.0,
+        "AJ1": 0.0
+      },
+      "spearman": -0.09675448636145022,
+      "spearman_n": 222,
+      "unrestricted": {
+        "inventions": 620,
+        "rd_positive": 1389,
+        "ie_valued": 535
+      },
+      "invested": 0.9999999999999999
+    },
+    {
+      "signal_date": "2019-04-01",
+      "quarter": "2018-12-31",
+      "window_year": 2018,
+      "rd_year": 2016,
+      "members": 449,
+      "no_q4": 2,
+      "financial": 26,
+      "mismatch": 0,
+      "rd_null": 57,
+      "rd_zero": 0,
+      "rd_negative": 0,
+      "no_patents": 154,
+      "valued": 210,
+      "names": 20,
+      "patent_bands": [
+        2,
+        2,
+        16
+      ],
+      "rd_rank_median": 0.26190476190476186,
+      "subsidiary_only": 0,
+      "prelisting": 0,
+      "ky": 0,
+      "turnover_median": 0.6648106904231625,
+      "fillable": 20,
+      "delisted": 26,
+      "delisted_missing": 19,
+      "industries": {
+        "snapshot": "2019-03-29",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            7
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            4
+          ],
+          [
+            "official-industry-b3e4fde64ad389a7",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AQ2": 0.0,
+        "AG2": 0.05,
+        "AH1": 0.0,
+        "AB1": 0.05,
+        "AJ1": 0.0
+      },
+      "spearman": -0.16858536200641464,
+      "spearman_n": 209,
+      "unrestricted": {
+        "inventions": 601,
+        "rd_positive": 1398,
+        "ie_valued": 520
+      },
+      "invested": 0.9999999999999997
+    }
+  ],
+  "coverage": {
+    "2016": {
+      "days": 1,
+      "members": 479,
+      "valued": 231,
+      "delisted": 39,
+      "delisted_missing": 24
+    },
+    "2017": {
+      "days": 1,
+      "members": 502,
+      "valued": 220,
+      "delisted": 39,
+      "delisted_missing": 25
+    },
+    "2018": {
+      "days": 1,
+      "members": 500,
+      "valued": 222,
+      "delisted": 47,
+      "delisted_missing": 31
+    },
+    "2019": {
+      "days": 1,
+      "members": 449,
+      "valued": 210,
+      "delisted": 26,
+      "delisted_missing": 19
+    }
+  },
+  "delisted": {
+    "2016": {
+      "events": 1,
+      "members": 479,
+      "missing": 248,
+      "delisted": 39,
+      "delisted_missing": 24,
+      "delisted_share": 0.6153846153846154,
+      "others_share": 0.509090909090909
+    },
+    "2017": {
+      "events": 1,
+      "members": 502,
+      "missing": 282,
+      "delisted": 39,
+      "delisted_missing": 25,
+      "delisted_share": 0.6410256410256411,
+      "others_share": 0.5550755939524838
+    },
+    "2018": {
+      "events": 1,
+      "members": 500,
+      "missing": 278,
+      "delisted": 47,
+      "delisted_missing": 31,
+      "delisted_share": 0.6595744680851063,
+      "others_share": 0.5452538631346578
+    },
+    "2019": {
+      "events": 1,
+      "members": 449,
+      "missing": 239,
+      "delisted": 26,
+      "delisted_missing": 19,
+      "delisted_share": 0.7307692307692307,
+      "others_share": 0.5200945626477541
+    }
+  },
+  "overlap": {
+    "AQ2": {
+      "days": 4,
+      "mean": 0.037500000000000006,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    },
+    "AG2": {
+      "days": 4,
+      "mean": 0.05,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.05
+        }
+      },
+      "apart": 0
+    },
+    "AH1": {
+      "days": 4,
+      "mean": 0.0,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    },
+    "AB1": {
+      "days": 4,
+      "mean": 0.025,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.05
+        }
+      },
+      "apart": 0
+    },
+    "AJ1": {
+      "days": 4,
+      "mean": 0.0,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    }
+  },
+  "spearman": {
+    "days": 4,
+    "mean": -0.09248883897930997,
+    "years": {
+      "2016": {
+        "days": 1,
+        "mean": -0.07450106115773282
+      },
+      "2017": {
+        "days": 1,
+        "mean": -0.0301144463916422
+      },
+      "2018": {
+        "days": 1,
+        "mean": -0.09675448636145022
+      },
+      "2019": {
+        "days": 1,
+        "mean": -0.16858536200641464
+      }
+    }
+  },
+  "rd_rank": {
+    "names": 80,
+    "median": 0.3122645372645373,
+    "low": 28,
+    "low_share": 0.35,
+    "years": {
+      "2016": {
+        "names": 20,
+        "median": 0.4653679653679654,
+        "low": 5,
+        "low_share": 0.25
+      },
+      "2017": {
+        "names": 20,
+        "median": 0.2590909090909091,
+        "low": 9,
+        "low_share": 0.45
+      },
+      "2018": {
+        "names": 20,
+        "median": 0.28153153153153154,
+        "low": 7,
+        "low_share": 0.35
+      },
+      "2019": {
+        "names": 20,
+        "median": 0.26190476190476186,
+        "low": 7,
+        "low_share": 0.35
+      }
+    }
+  },
+  "turnover": {
+    "names": 80,
+    "median": 0.5884258556954547,
+    "low": 11,
+    "low_share": 0.1375,
+    "years": {
+      "2016": {
+        "names": 20,
+        "median": 0.5125260960334029,
+        "low": 4,
+        "low_share": 0.2
+      },
+      "2017": {
+        "names": 20,
+        "median": 0.6095617529880478,
+        "low": 4,
+        "low_share": 0.2
+      },
+      "2018": {
+        "names": 20,
+        "median": 0.6693386773547094,
+        "low": 1,
+        "low_share": 0.05
+      },
+      "2019": {
+        "names": 20,
+        "median": 0.6648106904231625,
+        "low": 2,
+        "low_share": 0.1
+      }
+    }
+  },
+  "seconds": {
+    "plan": 0.9640314439311624,
+    "ie": 0.07455433323048055,
+    "listed": 0.052920425310730934,
+    "aq2_order": 0.07378067774698138,
+    "ag2_order": 0.037657495122402906,
+    "ah1_order": 0.03632237808778882,
+    "ab1_order": 0.29331284295767546,
+    "aj1_order": 0.01236944505944848,
+    "spearman": 0.002013416960835457,
+    "industries": 0.020334942964836955,
+    "unrestricted": 0.05147903528995812
+  },
+  "excess": {
+    "population": {
+      "days": 922,
+      "mean": 0.0004767229010545393,
+      "annual": 0.12013417106574391,
+      "t": 2.154349126357999
+    },
+    "valued_population": {
+      "days": 922,
+      "mean": 0.0003262883374741043,
+      "annual": 0.08222466104347428,
+      "t": 1.6318237817460612
+    },
+    "taiex": {
+      "days": 922,
+      "mean": 0.00045718850149965856,
+      "annual": 0.11521150237791396,
+      "t": 1.4076111675923457
+    }
+  },
+  "absolute": {
+    "days": 922,
+    "mean": 0.0008294415894526312
+  },
+  "curves": {
+    "BU1": {
+      "days": 922,
+      "total": 0.9830980674865599,
+      "annual": 0.2057847280353431,
+      "volatility": 0.20824850968674516,
+      "max_drawdown": -0.3641935798451085,
+      "invested": 0.9852206867149422,
+      "turnover": 1.0720257266529247
+    },
+    "population": {
+      "days": 922,
+      "total": 0.33391584270676744,
+      "annual": 0.0819319888569805,
+      "volatility": 0.14166258116898012,
+      "max_drawdown": -0.27690212934803815,
+      "invested": 0.9962607375279507,
+      "turnover": 1.0778192671109048
+    },
+    "valued_population": {
+      "days": 922,
+      "total": 0.5172016786135079,
+      "annual": 0.12068240773684868,
+      "volatility": 0.1595223522175248,
+      "max_drawdown": -0.30804904822671675,
+      "invested": 0.9956953296836749,
+      "turnover": 1.0754908965445267
+    },
+    "taiex": {
+      "days": 922,
+      "total": 0.37191231847845985,
+      "annual": 0.09026955434557116,
+      "volatility": 0.12115784150746149,
+      "max_drawdown": -0.16622960230549544,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 79,
+    "won": 47,
+    "rate": 0.5949367088607594,
+    "unsold": 21
+  },
+  "counts": {
+    "BU1": {
+      "bought": 79,
+      "limit_up": 1,
+      "sale_held": 1,
+      "unsold": 21
+    },
+    "population": {
+      "bought": 1929,
+      "sale_held": 20,
+      "limit_up": 1,
+      "limit_down": 2,
+      "unsold": 469
+    },
+    "valued_population": {
+      "bought": 882,
+      "sale_held": 10,
+      "limit_up": 1,
+      "limit_down": 1,
+      "unsold": 220
+    }
+  },
+  "unsold_share": 0.26582278481012656,
+  "invested": 0.9852206867149422,
+  "min_t": 2.0
+}
