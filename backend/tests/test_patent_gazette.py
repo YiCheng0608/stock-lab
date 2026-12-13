@@ -1097,21 +1097,30 @@ def test_normalize_unifies_the_listings_short_forms():
 def test_normalize_unifies_the_variant_characters():
     # The gazette writes 啓 where the filings write 啟 (#1572): the whole name is
     # the same on both sides, and the map matches it.
-    assert pg.normalize("啓碁科技股份有限公司") == pg.normalize("啟碁科技股份有限公司")
-    assert pg.normalize("越峯電子(股)公司") == "越峰電子股份有限公司"
+    assert pg.normalize("甲啓科技股份有限公司") == pg.normalize("甲啟科技股份有限公司")
+    assert pg.normalize("乙峯電子(股)公司") == "乙峰電子股份有限公司"
     for variant, standard in pg.VARIANTS.items():
         assert pg.normalize(f"甲{variant}公司") == pg.normalize(f"甲{standard}公司")
     names = pg.NameMap(
         [
-            pg.entry_of({"name": "啟碁科技股份有限公司", "symbol": "6285"}, "exact"),
-            pg.entry_of({"name": "台灣裡仁股份有限公司", "symbol": "1111"}, "exact"),
+            pg.entry_of({"name": "甲啟科技股份有限公司", "symbol": "1111"}, "exact"),
+            pg.entry_of({"name": "丙裡仁股份有限公司", "symbol": "2222"}, "exact"),
         ]
     )
-    assert names.match("啓碁科技股份有限公司", date(2016, 6, 1)).symbol == "6285"
+    assert names.match("甲啓科技股份有限公司", date(2016, 6, 1)).symbol == "1111"
     # 裏 is not in the table: still unmatched.
     assert "裏" not in pg.VARIANTS
-    assert pg.normalize("台灣裏仁股份有限公司") != pg.normalize("台灣裡仁股份有限公司")
-    assert names.match("台灣裏仁股份有限公司", date(2016, 6, 1)) is None
+    assert pg.normalize("丙裏仁股份有限公司") != pg.normalize("丙裡仁股份有限公司")
+    assert names.match("丙裏仁股份有限公司", date(2016, 6, 1)) is None
+
+
+def test_normalize_drops_only_a_leading_mainland_prefix():
+    # The gazette writes a mainland applicant "大陸商…" (#1572).
+    assert pg.normalize("大陸商甲乙（深圳）有限公司") == "甲乙(深圳)有限公司"
+    assert pg.normalize(" 大陸商 甲乙有限公司") == "甲乙有限公司"
+    # Elsewhere in the name it stays.
+    assert pg.normalize("甲大陸商乙有限公司") == "甲大陸商乙有限公司"
+    assert pg.normalize("大陸甲乙有限公司") == "大陸甲乙有限公司"
 
 
 def test_name_runs_date_a_rename():
@@ -1347,6 +1356,8 @@ def test_name_map_reads_the_mainland_investees(factory):
                 (mainland, first, "共用有限公司", 0.8, 2016, "investee"),
                 # The company itself wins.
                 (mainland, first, "丙本身有限公司", 1.0, 2016, "investee"),
+                # The gazette writes it "大陸商甲乙（深圳）有限公司".
+                (mainland, first, "甲乙(深圳)有限公司", 1.0, 2016, "investee"),
             ],
         )
         db.commit()
@@ -1363,6 +1374,7 @@ def test_name_map_reads_the_mainland_investees(factory):
         ("共用有限公司", "2222", "investees"),
         ("共用有限公司", "1111", "mainland_investees"),
         ("丙本身有限公司", "1111", "mainland_investees"),
+        ("甲乙(深圳)有限公司", "1111", "mainland_investees"),
     }
     suzhou = entries[("蘇州甲有限公司", "1111", "mainland_investees")]
     assert (suzhou["valid_from"], suzhou["valid_to"]) == ("2015-01-01", "2017-07-02")
@@ -1370,7 +1382,7 @@ def test_name_map_reads_the_mainland_investees(factory):
     assert built["counts"]["by_kind"] == {
         "exact/investees/subsidiary": 2,
         "exact/listing/self": 3,
-        "exact/mainland_investees/subsidiary": 4,
+        "exact/mainland_investees/subsidiary": 5,
     }
     names = pg.NameMap(pg.entry_of(e) for e in built["entries"])
     day = date(2017, 6, 1)
@@ -1387,6 +1399,9 @@ def test_name_map_reads_the_mainland_investees(factory):
     assert names.match("限額有限公司", day) is None
     assert names.match("甲子有限公司", day).basis == "investees"
     assert names.match("共用有限公司", day) == "ambiguous"
+    prefixed = names.match("大陸商甲乙（深圳）有限公司", day)
+    assert (prefixed.symbol, prefixed.basis) == ("1111", "mainland_investees")
+    assert names.match("甲大陸商乙(深圳)有限公司", day) is None
     own = names.match("丙本身有限公司", day)
     assert (own.symbol, own.relation) == ("3333", "self")
 

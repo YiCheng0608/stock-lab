@@ -1095,16 +1095,20 @@ VARIANTS = {
     "羣": "群",
 }
 _VARIANTS = str.maketrans(VARIANTS)
+MAINLAND_PREFIX = "大陸商"
 
 
 def normalize(name: str | None) -> str:
     """A name as the map compares it: NFKC (full-width to half-width), no
     whitespace, 臺 as 台, "(股)公司" as 股份有限公司, "&#20870;" as its character,
-    and each character of ``VARIANTS`` as its pair."""
+    each character of ``VARIANTS`` as its pair, and no leading 大陸商."""
 
     text = unicodedata.normalize("NFKC", html.unescape(name or ""))
     # The listing writes 股份有限公司 short: "(股)公司".
     text = re.sub(r"\s+", "", text).replace("臺", "台").translate(_VARIANTS)
+    # The gazette writes a mainland applicant "大陸商<name>", the filings
+    # "<name>" (#1572): only this fixed prefix, at the start.
+    text = text.removeprefix(MAINLAND_PREFIX)
     return text.replace("(股)公司", "股份有限公司")
 
 
