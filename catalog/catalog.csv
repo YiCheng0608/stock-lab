@@ -53,7 +53,7 @@ ShortInterest,Trading,short sale constraints,Dechow et al.,2001,JFE,已評估不
 std_turn,Trading,liquidity,"Chordia, Subra, Anshuman",2001,JFE,同機制,"Y2（turnover_cv_240，Chordia, Subrahmanyam & Anshuman 2001）",第七輪：Y1～Y4
 VolMkt,Trading,volume,Haugen and Baker,1996,JFE,已評估不登記,第十七、十八輪：週轉率（成交金額 ÷ 市值），流動性類,第十七輪：A1～A3（提問時另外考慮過）
 VolSD,Trading,liquidity,"Chordia, Subra, Anshuman",2001,JFE,同機制,"Y2（同一篇 Chordia, Subrahmanyam & Anshuman 2001）",第七輪：Y1～Y4
-VolumeTrend,Trading,volume,Haugen and Baker,1996,JFE,候選,前五十五輪沒有用過成交量的長期趨勢；最近的是 Z1（5 日 ÷ 60 日異常量，大者先）,—
+VolumeTrend,Trading,volume,Haugen and Baker,1996,JFE,候選,前五十五輪沒有用過成交量的長期趨勢；最近的是 Z1（5 日 ÷ 60 日異常量，大者先）。#1314 第 86 項（#1580 決定 7683643934）,—
 zerotrade12M,Trading,liquidity,Liu,2006,JFE,同機制,同 zerotrade6M,第十三輪：U1～U3（提問時另外考慮過）
 zerotrade1M,Trading,liquidity,Liu,2006,JFE,同機制,同 zerotrade6M,第十三輪：U1～U3（提問時另外考慮過）
 zerotrade6M,Trading,liquidity,Liu,2006,JFE,同機制,"第十三輪零報酬日（流動性類）；母體 20 日均量 ≥ 1,000 張時，量退化成週轉率（第十七輪週轉率）",第十三輪：U1～U3（提問時另外考慮過）
@@ -79,8 +79,8 @@ CustomerMomentum,Other,lead lag,Cohen and Frazzini,2008,JF,已評估不登記,�
 FirmAge,Other,info proxy,Barry and Brown,1984,JFE,已評估不登記,第十四輪：上市年數，新上市跑輸要放空、轉板標的第一根不是上市日,第十四輪：K1～K3（提問時另外考慮過）
 Governance,Other,other,"Gompers, Ishii and Metrick",2003,QJE,同機制,BH2（治理評鑑前 20%，GIM 的做多那一邊）；台股沒有 G-index,第四十七輪：BH2
 Herf,Other,other,Hou and Robinson,2006,JF,已評估不登記,第十六輪：產業集中度（Hou & Robinson 2006），資料理由（營收下市股缺口、官方產業粗）,第十六輪：N1～N3（提問時另外考慮過）
-HerfAsset,Other,other,Hou and Robinson,2006,JF,已評估不登記,同 Herf（同一篇）；分母換總資產,第十六輪：N1～N3（提問時另外考慮過）
-HerfBE,Other,other,Hou and Robinson,2006,JF,已評估不登記,同 Herf（同一篇）；分母換權益,第十六輪：N1～N3（提問時另外考慮過）
+HerfAsset,Other,other,Hou and Robinson,2006,JF,已評估不登記,同 Herf（同一篇）；分母換總資產。理由 1、2 已由 quarterly_statements 解決；理由 3 仍在（#1580 決定 7683643934）,第十六輪：N1～N3（提問時另外考慮過）
+HerfBE,Other,other,Hou and Robinson,2006,JF,已評估不登記,同 Herf（同一篇）；分母換權益。理由 1、2 已由 quarterly_statements 解決；理由 3 仍在（#1580 決定 7683643934）,第十六輪：N1～N3（提問時另外考慮過）
 hire,Other,investment alt,"Bazdresch, Belo and Lin",2014,JPE,缺資料,員工人數的長歷史沒有免費來源（DATA_SOURCES #1430）,—
 iomom_cust,Other,lead lag,Menzly and Ozbas,2010,JF,已登記,BL1（客戶產業報酬領先，Menzly & Ozbas 2010）,第四十九輪：BL1
 iomom_supp,Other,lead lag,Menzly and Ozbas,2010,JF,已評估不登記,第四十九輪 B：上游的方向不定、同一張表,第四十九輪：BL1
