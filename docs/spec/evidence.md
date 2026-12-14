@@ -11607,11 +11607,15 @@ BU1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 
 ### 文獻異象清單對照（Chen & Zimmermann）
 
-用 Chen & Zimmermann 公開的異象清單 `SignalDoc.csv`（`OpenSourceAP/CrossSection` commit `9f053398c499`，2026-10-27，GPL-2.0），逐一對照本檔到[第五十五輪](#第五十五輪bu1)為止已登記、已評估過的假設，找研究 DB 有資料、還沒試過的候選（#1 決定 [7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)）。這不是一輪：沒有代號、沒有登記，不算進累計比較次數。「同機制」只依定義判斷，沒有看任何一輪報告的數字。候選只是草案，登記由之後的登記單照本檔的規則做。
+research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
+
+- **清單**：Chen & Zimmermann `OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分兩張單，不重疊。
+- **對照到第五十五輪**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種狀態。只依定義判斷，不看各輪報告的數字。
+- **不算登記次數**：對照與候選排序都不是登記，不進[多重比較](#多重比較)的累計；候選要由之後的登記單照本檔的規則登記。
 
 #### A：價格、交易、選擇權、事件、其他（#1580）
 
-- **版本**：`SignalDoc.csv` sha256 `0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178`。對照的是 master `e6bdd344` 的本檔，到第五十五輪 BU1 為止。
+- **版本**：`SignalDoc.csv` sha256 `0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178`。對照的是 master `e6bdd344` 的本檔，到[第五十五輪](#第五十五輪bu1) BU1 為止。
 - **範圍**：`Cat.Signal`＝`Predictor`，`Cat.Data` 是 Price 45、Trading 13、Options 9、Event 8、Other 12，合計 87。`Placebo` 與 `Drop` 只計數：全檔 114、5，本段五類裡 15、4。
 - **判定**：依下表由上往下，取第一個符合的狀態。
 - **各狀態計數**：
@@ -11634,6 +11638,14 @@ BU1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
   - 名單和低週轉股票可能重疊。
   - HerfBE（產業集中度）不重提：[第十六輪](#第十六輪n1n3)的理由裡，資料的兩點已由 `quarterly_statements` 解決；官方產業只有約 35 類、前 20 名等於買一、兩個產業這一點仍在。
 - **存證**：`evidence/1580/`，含 `SignalDoc.csv`、產生對照表的腳本，以及研究 DB 唯讀計數的腳本與輸出。
+
+#### B：財報、分析師、13F（#1581）
+
+- **版本**：`SignalDoc.csv` sha256 `0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178`。範圍是 `Cat.Data` 為 `Accounting`（99）、`Analyst`（18）、`13F`（8）的 125 個。
+- **各狀態計數**：已登記 5、已評估不登記 31、同機制 54、缺資料 29（`Analyst` 18 個全部是分析師預估或信用評等沒有免費來源）、資料晚於 2017 年底 1、不適用 4（13F，只有空方）、候選 1。
+- **對照表**：[`pr-assets/1581` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1581/catalog)。每列寫狀態、對應的代號或理由，以及依據的本檔段落。
+- **候選**：ChAssetTurnover（資產週轉率的變化大者先，Soliman 2008）。排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 87 項（[決定 7683670845](https://github.com/YiCheng0608/stock-lab/issues/1581#issuecomment-7683670845)）。
+- **存證**：`stock-lab-data/evidence/1581/`。內容有下載的原檔、對照腳本與研究 DB 的唯讀計數，以及外部請求紀錄。
 
 ## 隔夜美股條件研究
 
