@@ -4674,8 +4674,10 @@ def test_patrol_writes_only_the_heartbeat_and_reads_the_queue(patrol: Harness) -
         "written_at": "2026-10-25T12:00:00Z",
     }
     after = _files(patrol.data)
+    # And the slots verdict the monitor's reminder reads (#1582).
     assert {k for k in after if after[k] != before.get(k)} == {
-        "logs/coordinator-heartbeat.json"
+        "logs/coordinator-heartbeat.json",
+        "logs/slots-verdict.json",
     }
     out = result.stdout
     assert "monitor：2026-10-25T11:59:00Z（60 秒前，mode=wake）" in out
@@ -4804,6 +4806,8 @@ def _threads(
                 },
                 "pullRequests": {"totalCount": len(prs), "nodes": list(prs)},
                 "merged": {"nodes": []},
+                # The open research-loop Issues (#1582): 2 is no exit 13.
+                "research": {"totalCount": 2},
             },
             # The slots part of the same answer (#727): an empty board.
             "user": {"projectV2": {"items": {"totalCount": 0, "nodes": []}}},
