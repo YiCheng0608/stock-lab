@@ -183,9 +183,50 @@ def test_the_handoff_writes_10_not_13(vacant: Harness) -> None:
     assert (doc["exit"], doc["slots_exit"]) == (10, 13)
 
 
-def test_github_not_read_writes_a_verdict_not_judged(vacant: Harness) -> None:
+def test_github_not_read_keeps_the_last_verdict(vacant: Harness) -> None:
+    """PR #1590 review 7685559250 must-fix 2: not read is never a verdict of 0."""
     vacant.answer("gh_questions", _answer(0))
+    assert _patrol(vacant).returncode == 13
+    judged = _verdict(vacant)
     assert _patrol(vacant, "--max-gh", "0").returncode == 0
     doc = _verdict(vacant)
-    assert doc["exit"] == 0
-    assert doc["slots_exit"] is doc["free"] is doc["research_open"] is None
+    assert {k: doc[k] for k in judged} == judged
+    assert doc["unread_exit"] == 0 and doc["unread_at"]
+
+
+def test_the_research_count_not_read_keeps_the_last_verdict(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(0))
+    assert _patrol(vacant).returncode == 13
+    vacant.answer("gh_questions", _answer(None))
+    assert _patrol(vacant).returncode == 0
+    doc = _verdict(vacant)
+    assert (doc["slots_exit"], doc["research_open"], doc["unread_exit"]) == (13, 0, 0)
+
+
+def test_patrol_in_the_daily_window_holds_13_in_the_verdict(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(0))
+    at = int(datetime(2026, 10, 25, 22, 0, tzinfo=TAIPEI).timestamp())
+    result = vacant.run(
+        "patrol.sh",
+        "--session-id",
+        "sess-1",
+        "--terminal",
+        "term_coord",
+        PATROL_NOW=str(at),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    doc = _verdict(vacant)
+    assert (doc["exit"], doc["slots_exit"], doc["held"], doc["marker"]) == (
+        0,
+        13,
+        "daily",
+        False,
+    )
+
+
+def test_patrol_with_a_handoff_marker_says_so_in_the_verdict(vacant: Harness) -> None:
+    (vacant.data / "logs" / "handoff-sess-1.json").write_text("{}", encoding="utf-8")
+    vacant.answer("gh_questions", _answer(0))
+    assert _patrol(vacant).returncode == 0
+    doc = _verdict(vacant)
+    assert (doc["exit"], doc["slots_exit"], doc["marker"]) == (0, 13, True)

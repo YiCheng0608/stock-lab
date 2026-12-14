@@ -95,7 +95,10 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 - **研究單不足**（#1582）：有空額、待辦沒有可派的單、open 的 `research-loop` 單少於 2 張、又不在 daily 時段時，最後一行印「研究單 n／2 張，名額空 m 個，待辦沒有可派的單：照 research-loop 開研究單（patrol exit 13）」、exit 13。處理：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 開研究單。
   - 張數用同一次 GraphQL 的 `research` 別名（`totalCount`）數，不多打 gh。讀不到時印「研究單：未查完」、不當 0 張、不 exit 13。
   - 先後：換手 10、名額 11、#1 漏同步 12 都在它之前。同時有漏同步時，研究單那行照印、最後一行是 12 的。換手條件成立時印在換手那行之前（不開單）；有換手標記時只印出、exit 0。
-  - 每次 patrol 跑完（含 `--overview`、`--done`、exit 10）都以暫存檔加 rename 寫 `logs/slots-verdict.json`：`at`、`exit`、`slots_exit`、`free`、`research_open`、`dispatchable`。monitor 依它每小時提醒一次，見 [MONITOR 名額提醒](MONITOR.md)。
+  - 名額判定之後的每條結束路徑（含 `--overview`、`--done`、exit 10）都以暫存檔加 rename 寫 `logs/slots-verdict.json`。名額判定之前就結束的不寫：exit 3（心跳屬於別的 session）、`--heartbeat-only`、exit 2／64。
+    - 欄位：`at`、`exit`、`marker`（本 session 的換手標記）、`slots_exit`、`held`（daily 時段內只印出的 11／13 是 `daily`）、`free`、`research_open`、`dispatchable`。
+    - 判定不了（GitHub、看板或研究單張數沒讀到）時，保留上一次已判定的欄位，另記 `unread_at`、`unread_exit`。
+    - monitor 依它每小時提醒一次，見 [MONITOR 名額提醒](MONITOR.md)。
 - **blocked-by 的設法**（手冊「待辦隊列」）：`gh api -X POST repos/YiCheng0608/stock-lab/issues/<n>/dependencies/blocked_by -F issue_id=<被依賴的 Issue 的 id>`。
 - **待辦沒有可派的單**：照 [research-loop skill](../../.claude/skills/research-loop/SKILL.md) 從研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 開研究單，同時最多 2 張，留 1 個名額給產品單與急件（#1 [7451678848](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7451678848)）。研究單加 `research-loop` label；patrol 用這個 label 數張數，少於 2 張時 exit 13（上面「研究單不足」）。
 

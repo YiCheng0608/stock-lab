@@ -40,14 +40,14 @@
   - **`slots`**：去重鍵改成 `slots:<集合 hash>:<第一次看到這個集合的時間>`。這個時間記在 `monitor-state.json` 的 `slot_set`／`slot_set_since`，所以回到看過的集合也會再記。分級改成立即。daily 時段（`workflow.json` 的 `daily_window`）不記，時段過後第一輪補記。
   - **`slots_reminder`**：每輪讀 `patrol.sh` 寫的 `logs/slots-verdict.json`。下面三個條件都成立時，每個台北小時記一則立即事件，去重鍵是 `slots_reminder:<slots_exit>:<台北 YYYY-MM-DDTHH>`。
     - `slots_exit` 是 11（有可派的待辦）或 13（研究單少於 2 張、沒有可派的單）；
-    - patrol 自己的 `exit` 是 11、12 或 13：換手的 10，或有換手標記時的 0，都不算；
+    - 不是換手的 `exit` 10，也不是有換手標記（`marker`）的那次。daily 時段內只印出的 11／13（`held: "daily"`，patrol 的 `exit` 是 0 或 12）照樣算；
     - 判定比最近一次集合變動新，或變動後 worktree 仍少於 3 個。
   - **提醒的內文**：例如「名額空 2 個、研究單 0 張（patrol 08:30 判定 exit 13）」，11 另列可派的單。
   - **不提醒的情況**：
     - daily 時段：時段過後第一輪是 23 點那一則。
-    - 判定的 `slots_exit` 變成 0。
+    - 判定的 `slots_exit` 變成 0。GitHub、看板或研究單張數沒讀到時，patrol 不蓋掉上一次的判定（只加 `unread_at`），所以「未查完」不會停掉提醒（PR #1590 review 7685559250）。
     - 判定檔讀不懂（寫到一半、不是 JSON），當作沒有判定。
-    - 判定超過 24 小時（`VERDICT_TTL`）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
+    - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。
   - 判定在 [`event_queue.py`](../../tools/ops/event_queue.py) 的 `slot_events`／`slot_reminders`。
 - **請開統籌**：佇列有事件已 60 分鐘、期間統籌心跳都沒更新時，在 #1 留言「待使用者：請開統籌」，同一心跳只留一則（`stale` 列）；不開 session。
 - **自身狀態**：每輪寫 `logs/monitor-heartbeat.json`、把[專案的事件來源](#專案的事件來源)的狀態列記進 `logs/monitor-state.json` 的 `jobs`（`patrol.sh` 印這份，不自己讀日誌，#338；讀不到的來源與原因記在 `source_errors`），並在 `logs/monitor.log` 記一列（UTC 時間、`poll`、`gh_calls`、新事件與未處理數、喚醒結果）；心跳另記 gh 連續失敗的輪數、從何時起與最後的錯誤（失敗那次呼叫自己的 stderr 最後一行；逾時記 `timeout`；沒有輸出記 `exit <碼>`；`patrol.sh` 也印出）。誰跑的（#1509）：`monitor.log` 的 `start` 與 `poll` 列帶 `host=<主機名稱>`，有 `--runner` 時另帶 `runner=<種類>`；主機 runner（`--runner launchd`）的心跳另記 `runner` 與 `host`，`patrol.sh` 的 monitor 那一行印「launchd @ <主機>」；容器的 `--once` 不給 `--runner`，心跳沒有這兩欄，`monitor.log` 的 `host=` 是容器 id。看門狗在心跳超過 10 分鐘或 gh 連續失敗 10 輪時留言（[排程看門狗](WATCHDOG.md)）。同時只跑一個（`logs/monitor.lock/`，內容是持有者的 pid、token 與主機名稱；同一主機時 pid 已不在或心跳超過 10 分鐘就視為殘留接手；鎖是別的主機或容器的（另一個 PID namespace，pid 無從判斷）時，心跳超過 3 分鐘、而且鎖裡的 `alive` 也超過最長的單一步驟（喚醒器的 2 次呼叫＋30 秒，再加 1 分鐘；呼叫上限 120 秒時是 330 秒）才接手，#338、#1509。心跳記的是那一輪開始的時間，一輪慢了它就會過 3 分鐘，所以持有者在拿到鎖、每次檢查鎖、每次 gh／orca／喚醒器呼叫前都把當下的 epoch 寫進 `monitor.lock/alive`；沒有 `alive` 的鎖（#1509 以前的 monitor）只看心跳）。常駐的 monitor（主機 runner）拿不到鎖時不結束，記一次 `already_running`，每 7 秒（`MONITOR_LOCK_RETRY`，避開 `--once` 每分鐘的相位）再試，鎖一空就開始輪詢；`--once` 照舊直接結束。每輪開頭、在 #1 留言前與寫佇列前都檢查鎖：被接手的舊 monitor 一發現鎖已不是自己的，就記 `lock_lost` 結束，不再呼叫 gh、留言或寫佇列，也不刪新持有者的鎖與工作目錄（各 monitor 的工作目錄是 `monitor.lock/work.<pid>`）。

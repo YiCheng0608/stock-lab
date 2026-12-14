@@ -330,7 +330,9 @@ vacancy="" vacancy_rc=0
 # below writes <logs>/slots-verdict.json with this run's exit on every way out from here.
 verdict_fields="$(mktemp 2>/dev/null)" || verdict_fields=""
 finish() {
-  if ! "$python" -X utf8 "$script_dir/slots.py" verdict "$logs" "$now" "$1" "$verdict_fields"; then
+  local has_marker=0
+  [ -f "$marker" ] && has_marker=1
+  if ! "$python" -X utf8 "$script_dir/slots.py" verdict "$logs" "$now" "$1" "$verdict_fields" "$has_marker"; then
     echo "名額判定檔寫不進去：$logs/slots-verdict.json（monitor 的名額提醒用它，見 docs/ops/MONITOR.md）" >&2
   fi
   [ -n "$verdict_fields" ] && rm -f -- "$verdict_fields"

@@ -27,7 +27,11 @@ new event that is not quiet, or a failed wake due again), for calibration. The c
 busy in a minute where the real monitor recorded not_idle or prompt_blocked (at a
 permission or trust menu, #720) and idle otherwise. A --done
 of the coordinator is left out: an event stays until a wake covers it, so the replay
-counts no fewer wakes than the rule would give.
+counts no fewer wakes than the rule would give. Two more approximations since #1582: a
+slots event stored in the daily window (21:30～23:30) is replayed at its own time as
+now, where the monitor today records it only after the window; and a return to a set
+of task worktrees the old key dropped as a duplicate is not in the file, so the replay
+cannot add it.
 
 Prints, for each --since (default: the whole file), the real wakes, the replayed wakes
 of the old and the new rule and how many fewer; the events by tier; and every urgent

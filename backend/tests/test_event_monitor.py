@@ -2159,7 +2159,7 @@ def test_a_damaged_gzipped_job_log_is_skipped(tmp_path, data) -> None:
     assert eq.job_tails(tmp_path)["daily"].startswith("daily-20261024.log.gz ")
 
 
-def test_gh_auth_is_urgent_and_slots_ride_on_the_next_wake(tmp_path) -> None:
+def test_gh_auth_is_urgent_and_slots_wake_at_once(tmp_path) -> None:
     eq = _eq()
     (event,) = eq.gh_refused_events(NOW, "HTTP 401")
     assert event["tier"] == "urgent"
@@ -3066,14 +3066,15 @@ def test_a_verdict_of_11_names_the_tasks(mon: Harness) -> None:
 
 
 @pytest.mark.parametrize(
-    ("slots_exit", "exit_code"), [(0, 0), (13, 10), (13, 0), (None, 0), (11, 10)]
+    ("slots_exit", "exit_code", "marker"),
+    [(0, 0, False), (13, 10, False), (11, 10, False), (None, 0, False), (13, 0, True)],
 )
 def test_a_verdict_that_is_not_11_or_13_reminds_of_nothing(
-    mon: Harness, slots_exit, exit_code
+    mon: Harness, slots_exit, exit_code, marker
 ) -> None:
-    """0 stops the reminders; the handoff's 10 (and a handoff marker's 0) is not 11／13."""
+    """0 stops the reminders; the handoff's 10 and a handoff marker's run are not 11／13."""
     _monitor(mon)
-    _verdict(mon, NOW + 30, slots_exit=slots_exit, exit_code=exit_code)
+    _verdict(mon, NOW + 30, slots_exit=slots_exit, exit_code=exit_code, marker=marker)
     _monitor(mon, at=NOW + 60)
     assert _slot_events(mon) == []
 
@@ -3169,3 +3170,57 @@ def test_the_replay_gives_the_slots_events_their_tier() -> None:
     # #1582 decision 7683545095: both now, recomputed (not 照存下分級); pr_opened batch.
     assert [e["tier"] for e in out] == ["now", "now", "batch"]
     assert not any(e.get("replayed") is False for e in out)
+
+
+# --- PR #1590 review 7685559250: held in the daily window, and not read ---------------
+
+
+@pytest.mark.parametrize("slots_exit", [13, 11])
+def test_a_verdict_held_in_the_daily_window_reminds_after_it(
+    mon: Harness, slots_exit: int
+) -> None:
+    """20:00 judged 13 (or 11); a patrol in the window at 22:00 prints it only (exit 0,
+    held daily); 23:3x has the 23 o'clock reminder."""
+    _monitor(mon)
+    _verdict(mon, NOW + 30, slots_exit=slots_exit)
+    _monitor(mon, at=NOW + 60)
+    _verdict(mon, NOW + 2 * HOUR, slots_exit=slots_exit, exit_code=0, held="daily")
+    _monitor(mon, at=NOW + 2 * HOUR + 60)
+    _monitor(mon, at=NOW + 3 * HOUR + 31 * 60)
+    ids = [e["id"] for e in _slot_events(mon)]
+    assert ids == [
+        f"slots_reminder:{slots_exit}:2026-10-25T20",
+        f"slots_reminder:{slots_exit}:2026-10-25T23",
+    ]
+
+
+def _unread(h: Harness, at: int, judged_at: int, **fields) -> None:
+    """A patrol at AT that could not judge the slots kept the verdict judged at
+    JUDGED_AT (slots.verdict_doc)."""
+    _verdict(h, judged_at, **fields)
+    path = h.data / "logs" / "slots-verdict.json"
+    doc = json.loads(path.read_text("utf-8"))
+    doc["unread_at"] = datetime.fromtimestamp(at, timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    doc["unread_exit"] = 0
+    path.write_text(json.dumps(doc), "utf-8")
+
+
+def test_a_verdict_not_read_after_13_still_reminds(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30)
+    _monitor(mon, at=NOW + 60)
+    _unread(mon, NOW + 600, NOW + 30)
+    _monitor(mon, at=NOW + HOUR)
+    assert [e["id"] for e in _slot_events(mon)] == [
+        "slots_reminder:13:2026-10-25T20",
+        "slots_reminder:13:2026-10-25T21",
+    ]
+
+
+def test_a_verdict_not_read_for_more_than_a_day_is_stale(mon: Harness) -> None:
+    _unread(mon, NOW - 60, NOW - 86400 - 1)
+    out = _monitor(mon).stdout
+    assert _slot_events(mon) == []
+    assert "slots_verdict=stale" in out

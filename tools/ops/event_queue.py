@@ -539,13 +539,16 @@ def slot_reminders(
     (<logs>/slots-verdict.json, slots.verdict_doc) and the note monitor.sh logs.
 
     A verdict whose slots_exit is 11 (a 待辦 to dispatch) or 13 (research tickets below
-    the limit, nothing to dispatch), with patrol's own exit 11, 12 or 13 (not the
-    handoff's 10, nor 0 with a handoff marker), reminds once per Taipei hour (the key
-    has the exit and the hour), while it is newer than the last change of the task
-    worktree set, or that change left fewer than SLOTS. Not in the daily window (the
-    first poll after it is the 23 o'clock key). A verdict older than VERDICT_TTL
-    reminds of nothing: the note slots_verdict=stale. One that cannot be read (half
-    written, not JSON, fields missing) is no verdict."""
+    the limit, nothing to dispatch), also one held in the daily window (held "daily",
+    patrol's exit 0 or 12 then), reminds once per Taipei hour (the key has the exit and
+    the hour), while it is newer than the last change of the task worktree set, or
+    that change left fewer than SLOTS. Not the handoff's exit 10, nor a run with this
+    session's handoff marker (marker). Not in the daily window (the first poll after
+    it is the 23 o'clock key). A patrol that could not judge the slots keeps the
+    judged fields (unread_at, slots.verdict_doc), so not read never stops it. A
+    verdict judged more than VERDICT_TTL ago reminds of nothing: the note
+    slots_verdict=stale. One that cannot be read (half written, not JSON, fields
+    missing) is no verdict."""
     if not isinstance(verdict, dict):
         return [], ""
     slots_exit, exit_code = verdict.get("slots_exit"), verdict.get("exit")
@@ -553,7 +556,8 @@ def slot_reminders(
     if (
         at is None
         or slots_exit not in REMIND_EXITS
-        or exit_code not in (*REMIND_EXITS, 12)
+        or exit_code == 10
+        or verdict.get("marker") is True
     ):
         return [], ""
     if now - at > VERDICT_TTL:

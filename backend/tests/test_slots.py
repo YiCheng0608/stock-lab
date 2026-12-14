@@ -949,3 +949,57 @@ def test_no_free_slot_prints_no_research_line() -> None:
 def test_the_query_counts_the_open_research_tickets_in_the_same_call() -> None:
     assert 'research:issues(states:OPEN,labels:["research-loop"]' in slots.QUERY
     assert slots.QUERY.isascii()
+
+
+# --- the verdict's fields (PR #1590 review 7685559250) --------------------------------
+
+
+def _fields(answer, now=MORNING, tasks=None) -> dict:
+    fields: dict = {}
+    slots.report(answer, tasks or {}, now, None, fields)
+    return fields
+
+
+@pytest.mark.parametrize(("board", "slots_exit"), [(NOTHING, 13), ([_todo(33)], 11)])
+def test_the_daily_window_holds_11_and_13_in_the_verdict(board, slots_exit) -> None:
+    at = int(datetime(2026, 12, 13, 22, 0, tzinfo=TAIPEI).timestamp())
+    fields = _fields(_research(0, board=board), at)
+    assert (fields["slots_exit"], fields["held"]) == (slots_exit, "daily")
+
+
+def test_outside_the_daily_window_nothing_is_held() -> None:
+    fields = _fields(_research(0))
+    assert (fields["slots_exit"], fields["held"]) == (13, None)
+
+
+def test_the_research_count_not_read_judges_nothing() -> None:
+    assert _fields(_research(None)) == {}
+    assert _fields(None) == {}
+
+
+def _write(tmp_path, exit_code: int, fields: dict | None, now=MORNING) -> dict:
+    path = tmp_path / "fields.json"
+    path.write_text(json.dumps(fields) if fields else "", "utf-8")
+    slots.write_verdict(str(tmp_path), now, exit_code, str(path))
+    return json.loads((tmp_path / slots.VERDICT).read_text("utf-8"))
+
+
+def test_a_patrol_that_could_not_judge_keeps_the_last_verdict(tmp_path) -> None:
+    judged = {
+        "slots_exit": 13,
+        "held": None,
+        "free": 2,
+        "research_open": 0,
+        "dispatchable": [],
+    }
+    first = _write(tmp_path, 13, judged)
+    later = _write(tmp_path, 0, None, MORNING + 2400)
+    assert {k: later[k] for k in slots.JUDGED} == {k: first[k] for k in slots.JUDGED}
+    assert later["unread_at"] == "2026-12-14T00:40:00Z" and later["unread_exit"] == 0
+    stopped = _write(tmp_path, 0, {**judged, "slots_exit": 0}, MORNING + 3600)
+    assert stopped["slots_exit"] == 0 and "unread_at" not in stopped
+
+
+def test_no_verdict_yet_and_not_read_has_no_judged_time(tmp_path) -> None:
+    doc = _write(tmp_path, 0, None)
+    assert doc["at"] is None and doc["slots_exit"] is None
