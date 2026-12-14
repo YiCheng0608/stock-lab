@@ -472,7 +472,8 @@ OVERLAP_NOTE = {
     "overlaps": "和 AF2（`round23_research`）、P2（`round15_research`）、AB1（`round20_research`）、AG2（`round24_research`）、"
     "AH1（`round25_research`）、BM1（`round50_research`）、A2（`round17_research`）、AV1（`model_research`）各第 1 版與 X7"
     "（`explore_research` 第 2 版）前 20 名的重疊比例，各輪用各自工具現行版本在同一個 T 算（X7、A2 用 T 以前最近一個它們的事件日的名單，"
-    "AV1 用 T 當天的排序）：|BV1 的名單 ∩ 對方的名單| ÷ BV1 當天的名單檔數；BV1 或對方當天沒有名單（含對方起日以前）的事件日不計入平均，"
+    "AV1 用 T 當天的排序；本工具的 panel 經 `round42_research.reduction_adjusted` 還原減資，`model_research` 自己的 panel 不還原，"
+    "AV1 的價格類特徵可能和 `model_research` 自己算的差一點，只影響這裡的重疊數字）：|BV1 的名單 ∩ 對方的名單| ÷ BV1 當天的名單檔數；BV1 或對方當天沒有名單（含對方起日以前）的事件日不計入平均，"
     "天數另列。只列出、不判定",
     "spearman": "子集 ∩ AF2 的 `accruals_4q` 有值的公司裡，`d_ato` 和 `accruals_4q` 的 Spearman 排序相關（兩邊同值取平均名次）；"
     "不到 2 檔或一邊全部同值時不算。只列出、不判定",
@@ -913,9 +914,7 @@ def noa(row: Statement) -> float | None:
     return (row.assets - financial) - (row.liabilities - debts)
 
 
-def _month_back(month: date, n: int) -> date:
-    index = month.year * 12 + month.month - 1 - n
-    return date(index // 12, index % 12 + 1, 1)
+_month_back = mf._month_back
 
 
 def revenue_months(end: date) -> list[date]:
@@ -1486,10 +1485,22 @@ def questions(
                     list(REGISTERED_RANGES["valued_population"]),
                 ]
             )
+    # PR #1591 review: every registered date of the segment must be one of the
+    # tool's event days (the tool's days not in the table are not asked: the
+    # table is a sample)
+    first_day, end = SEGMENTS[segment]
+    start = FIRST_SIGNAL if first_day is None else first_day
+    signal_days = {e["signal_date"] for e in events_}
+    unmatched = [
+        day.isoformat()
+        for day in sorted(REGISTERED_COUNTS)
+        if start <= day <= end and day.isoformat() not in signal_days
+    ]
     tools = tool_versions()
     out = {
         "days": days,
         "events": events,
+        "unmatched": unmatched,
         "rows": rows,
         "ranges": ranges,
         "few": few,
@@ -1497,7 +1508,7 @@ def questions(
         "tools": tools,
     }
     out["ask"] = bool(
-        days[2] or events[2] or ranges or few or financial
+        days[2] or events[2] or unmatched or ranges or few or financial
         or any(row[3] for row in tools.values())
     )  # fmt: skip
     return out
@@ -2211,7 +2222,7 @@ COVERAGE_NOTES = (
     "「母體裡下市、轉板」與「其中 NOA 有值、營收缺」對工具母體裡 `status` 是 `delisted`／`transferred` 的檔與其中缺值原因是"
     "「24 個月任一個月缺」的檔（對照基準拿掉的）；驗證段登記段只有範圍（有值∩母體 392～778 檔），子集落在範圍外、且差超過 10% 時提問",
     "- 探索段前先提問的情況（#1588 範圍第 5 項），出現任一種先在工具單提問、不跑探索段：段內交易日數或事件日數（含第一個、最後一個事件日）"
-    "和第 15 點的表不同；任一個事件日的子集檔數和登記段最右欄差超過 10%（驗證段：落在 392～778 外、且差超過 10%），或不足 20 檔；"
+    "和第 15 點的表不同；登記段「依事件日的檔數」的日期有不是本工具事件日的（本工具的事件日不在表上的不問，表是抽樣）；任一個事件日的子集檔數和登記段最右欄差超過 10%（驗證段：落在 392～778 外、且差超過 10%），或不足 20 檔；"
     "8/14 的事件日有金融格式的檔；重疊用的模組或版本和 #1588「統籌已定」列的不同",
 )
 
@@ -2280,6 +2291,10 @@ def question_lines(segments: dict[str, Any]) -> list[str]:
         lines += [
             "",
             "（每格是「本工具／登記段」。）",
+            "",
+            "登記段的日期不是本工具事件日的："
+            + ("、".join(q.get("unmatched") or []) or "沒有")
+            + "。",
             "",
             "子集和登記段差超過 10% 的事件日："
             + (

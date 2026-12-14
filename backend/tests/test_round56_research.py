@@ -23,6 +23,7 @@ import shutil
 import sqlite3
 import sys
 import weakref
+from array import array
 from collections import Counter
 from datetime import date, timedelta
 from fractions import Fraction
@@ -42,6 +43,7 @@ from app.models import (
     QuarterlyStatement,
     RawPayload,
 )
+from app.strategies import levels
 
 ROOT = Path(__file__).resolve().parents[1].parent
 URL = "https://github.com/YiCheng0608/stock-lab/issues/1588#issuecomment-1"
@@ -766,6 +768,22 @@ def test_a_foreign_issuers_q2_is_no_signal_on_8_14():
     assert tool.foreign_late(ctx, ctx.panel.series[1], date(2017, 9, 1), q2) is False
 
 
+@pytest.mark.parametrize("back", [BACK1, BACK2])
+def test_a_q4_or_q8_row_announced_after_t_is_not_used(back):
+    """PR #1591 review: q−4's or q−8's row announced after T is no row; an
+    earlier row of the same period_end (announced by T) is the one used."""
+
+    rows = [r for r in three() if r.period_end != back]
+    rows.append(row(back, announced=date(2017, 4, 1)))
+    got = value_of(rows=rows)
+    assert (got.reason, got.detail) == ("rows", "q4" if back == BACK1 else "q8")
+    rows = three()
+    rows.append(
+        row(back, assets=99_999.0, announced=date(2017, 4, 1))
+    )  # a revision after T
+    assert value_of(rows=rows).value == value_of().value
+
+
 def test_q4_and_q8_by_period_end_not_by_fiscal_period():
     """實作釋義「q−4、q−8 以 period_end 對季」: a later row of the same
     period_end (announced by T) replaces it (round23_research._known)."""
@@ -970,6 +988,46 @@ def test_25_valued_buy_20_and_15_leave_5_20_in_cash():
         assert mine.invested[0] == pytest.approx(bought / 20, abs=0.01)
 
 
+def limit_market(day: date) -> tuple[object, int]:
+    """Two names at 100 the session before ``day``, both at 107 on ``day``."""
+
+    sessions = [
+        date(2015, 5, 28),
+        date(2015, 5, 29),
+        date(2015, 6, 1),
+        date(2015, 6, 2),
+    ]
+    at = sessions.index(day)
+    items = {}
+    for i in (1, 2):
+        closes = [100.0 if k < at else 107.0 for k in range(len(sessions))]
+        items[i] = series(i, closes, sessions)
+    listed = {d: [1, 2] for d in sessions}
+    symbols = {i: ("TWSE", f"S{i}", "") for i in items}
+    panel = lib.Panel(sessions, items, listed, {}, symbols)
+    zero = array("d", [0.0] * len(sessions))
+    raw = {i: (item.low, item.high, item.close, zero) for i, item in items.items()}
+    return pr.Market(panel, raw, {1: "stock", 2: "stock"}, levels), at
+
+
+@pytest.mark.parametrize(
+    "day, locked", [(date(2015, 5, 29), True), (date(2015, 6, 1), False)]
+)
+def test_a_name_locked_up_at_its_dates_limit_is_cash(day, locked):
+    """PR #1591 review: 107 over 100 is locked up at ±7 % on 2015-05-29 (not
+    bought through simulate_events, not filled) and not at ±10 % on
+    2015-06-01."""
+
+    market, at = limit_market(day)
+    assert market.quote(1, at).locked_up is locked
+    planned = tool.Plan(picks={at: [1, 2]}, population={at: [1, 2]},
+                        subset={at: [1, 2]}, reference={at: [1, 2]},
+                        dues={at: at})  # fmt: skip
+    mine, *_rest = tool.engines(market, "BV1", planned, at, at)
+    assert len(mine.positions) == (0 if locked else 2)
+    assert mine.counts.get("limit_up", 0) == (2 if locked else 0)
+
+
 def test_the_limits_by_date():
     """實作釋義「漲跌幅依日期」: ±7 % before 2015-06-01, ±10 % from it."""
 
@@ -1139,6 +1197,7 @@ def test_the_questions_by_hand():
     ]  # fmt: skip
     q = tool.questions({"events": events}, "exploration", sessions)
     assert q["events"][2] is True  # 3 event days, not 19
+    assert len(q["unmatched"]) == 16 and q["unmatched"][0] == "2016-03-31"
     assert q["ranges"] == [["2015-08-14", 269, 300], ["2015-11-16", 19, 364]]
     assert q["few"] == [["2015-11-16", 19]]
     assert q["financial"] == [["2015-08-14", 1]]
@@ -1154,6 +1213,32 @@ def test_the_questions_by_hand():
           "valued": 352}]  # fmt: skip
     q = tool.questions({"events": v}, "validation", sessions)
     assert q["ranges"] == [["2020-05-15", 352, [392, 778]]]
+
+
+def test_every_registered_date_must_be_an_event_day():
+    """PR #1591 review: a registered date not among the tool's event days
+    asks; the tool's event days not in the table do not (it is a sample)."""
+
+    u = {"latest": 0, "financial": 0, "rows_q4": 0, "rows_q8": 0, "noa_recent": 0,
+         "noa_q8": 0, "months": 0, "valued": 0}  # fmt: skip
+
+    def event(day, valued):
+        return {"signal_date": day.isoformat(), "quarter": "2015-03-31", "members": 500,
+                "valued": valued, "financial": 0, "delisted": 0, "reference_excluded": 0,
+                "unrestricted": u}  # fmt: skip
+
+    def registered(day):
+        return dict(zip(tool.REGISTERED_FIELDS, tool.REGISTERED_COUNTS[day]))["subset"]
+
+    days = sorted(tool.REGISTERED_COUNTS)
+    exact = [event(d, registered(d)) for d in days]
+    q = tool.questions({"events": exact}, "exploration", [])
+    assert q["unmatched"] == [] and not q["ranges"] and not q["few"]
+    shifted = [*exact[:3], event(days[3] + timedelta(days=1), registered(days[3])),
+               *exact[4:], event(date(2019, 12, 2), 400)]  # fmt: skip
+    q = tool.questions({"events": shifted}, "exploration", [])
+    assert q["unmatched"] == [days[3].isoformat()] and q["ask"] is True
+    assert tool.questions({"events": []}, "validation", [])["unmatched"] == []
 
 
 def test_the_tool_versions_ask_when_they_differ(monkeypatch):
