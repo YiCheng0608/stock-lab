@@ -27,7 +27,9 @@ LINE = "研究單 {n}／2 張，名額空 2 個，待辦沒有可派的單：照
 
 def _answer(research: int | None, board=()) -> dict:
     answer = _slot_answer(board_numbers=board)
-    if research is not None:
+    if research is None:
+        del answer["data"]["repository"]["research"]
+    else:
         answer["data"]["repository"]["research"] = {"totalCount": research}
     return answer
 
