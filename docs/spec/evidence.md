@@ -11605,6 +11605,36 @@ BU1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **重疊比例只列出**：分母是 BU1 當天的名單檔數；BU1 或對方當天沒有名單的日子不計入平均，同第十五～五十輪。各輪的名單用各自工具現行版本的定義在同一個 T 算，不另寫一份。Spearman 排序相關在「子集 ∩ AQ2 的 `rd_at` 有值」的公司裡算，兩邊同值取平均名次。
 - **產業分布的取法**：同[第五十輪實作釋義](#第五十輪實作釋義)：一檔在成員表同一份快照有幾個產業碼時，每個碼各算一次；成員表沒有這一檔的記「未知」；成員表 2024-09 以後的事件日用最後一份，報告註明。只影響只列出的那一欄，不影響名單。
 
+### 文獻異象清單對照（Chen & Zimmermann）
+
+用 Chen & Zimmermann 公開的異象清單 `SignalDoc.csv`（`OpenSourceAP/CrossSection` commit `9f053398c499`，2026-10-27，GPL-2.0），逐一對照本檔到[第五十五輪](#第五十五輪bu1)為止已登記、已評估過的假設，找研究 DB 有資料、還沒試過的候選（#1 決定 [7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)）。這不是一輪：沒有代號、沒有登記，不算進累計比較次數。「同機制」只依定義判斷，沒有看任何一輪報告的數字。候選只是草案，登記由之後的登記單照本檔的規則做。
+
+#### A：價格、交易、選擇權、事件、其他（#1580）
+
+- **版本**：`SignalDoc.csv` sha256 `0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178`。對照的是 master `e6bdd344` 的本檔，到第五十五輪 BU1 為止。
+- **範圍**：`Cat.Signal`＝`Predictor`，`Cat.Data` 是 Price 45、Trading 13、Options 9、Event 8、Other 12，合計 87。`Placebo` 與 `Drop` 只計數：全檔 114、5，本段五類裡 15、4。
+- **判定**：依下表由上往下，取第一個符合的狀態。
+- **各狀態計數**：
+
+  | 狀態 | 個數 |
+  | --- | ---: |
+  | 已登記 | 13 |
+  | 已評估不登記 | 22 |
+  | 同機制 | 37 |
+  | 缺資料 | 13 |
+  | 資料晚於 2017 年底 | 0 |
+  | 不適用（只有空方） | 1 |
+  | 候選 | 1 |
+
+- **對照表**：[catalog.md](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1580/catalog/catalog.md)、[catalog.csv](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1580/catalog/catalog.csv)（`pr-assets/1580`）。
+  - 每個 predictor 一列，寫狀態、對應的代號或理由，以及依據的段落。
+  - 只寫清單、代號與計數，不寫個股。
+- **排進 #1314 的**：VolumeTrend（Haugen & Baker 1996，成交量 60 個月趨勢小者先），是第 86 項（[決定 7683643934](https://github.com/YiCheng0608/stock-lab/issues/1580#issuecomment-7683643934)）。
+  - 做多那一邊沒有自己的文獻，登記單要先寫明它為什麼成立。
+  - 名單和低週轉股票可能重疊。
+  - HerfBE（產業集中度）不重提：[第十六輪](#第十六輪n1n3)的理由裡，資料的兩點已由 `quarterly_statements` 解決；官方產業只有約 35 類、前 20 名等於買一、兩個產業這一點仍在。
+- **存證**：`evidence/1580/`，含 `SignalDoc.csv`、產生對照表的腳本，以及研究 DB 唯讀計數的腳本與輸出。
+
 ## 隔夜美股條件研究
 
 這一段回答：T+1 開盤前才知道的隔夜美股漲跌，能不能分辨今日名單之後的結果（[#855](https://github.com/YiCheng0608/stock-lab/issues/855)，#567 的隔夜版）。設計在看任何結果前以提問 [7018248685](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018248685) 貼出，統籌決定 [7018301183](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018301183) 核准並加了一層「有優勢」。研究只產報告，不改評分、排序、08:45 通知或 `candidate_score`；美股依 #547 仍只顯示。
