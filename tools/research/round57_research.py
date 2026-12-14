@@ -86,6 +86,7 @@ import round30_research as r30  # noqa: E402
 import round37_research as r37  # noqa: E402
 import round42_research as r42  # noqa: E402
 import round50_research as r50  # noqa: E402
+import round55_research as r55  # noqa: E402
 
 VERSION = 1
 DESIGN = "1592"
@@ -237,8 +238,8 @@ RECENT_MONTHS = 12  # 近 12 個月: the window's last 12 TO
 # the research DB's first month of each market (上櫃 after the bar exclusions)
 DB_START = {"TWSE": (2004, 2), "TPEx": (2007, 12)}
 CONCENTRATION_RULE = (
-    "among the sub-population (round29_research.turnover_shares, the rank "
-    "share (the valued below it + 1) / the valued), the median over the list: "
+    "among the sub-population (rank_shares: the mean rank, ties their mean "
+    "rank, / the valued; #1592 決定 7686907487), the median over the list: "
     "recent (the mean of the window's last RECENT_MONTHS TO), shares (the "
     "largest / the smallest shares_issued of the window's days with a to(d)), "
     "age (months from the first bar's month to T's month, the first bar of "
@@ -264,6 +265,8 @@ OVERLAP_TOOLS = {
     X5: ("explore_research", 2),
     AF1: ("round23_research", 1),
 }
+# the modules X5's and AF1's lists go through (PR #1593 review 建議 2)
+LIST_TOOLS = {X5: ("round26_research", 1), AF1: ("round24_research", 1)}
 SPEARMAN_KEYS = {Y2: "turnover_cv_240", W1: "amihud_60", W2: "reversal_720_240"}
 # the Context's attribute each list is ranked with (the same base)
 RANK_CONTEXTS = {Z1: "z1", Y2: "y2", W1: "w", W2: "w", J4: "j4"}
@@ -290,7 +293,7 @@ LISTED_RULES = {
     "concentration": CONCENTRATION_RULE,
     "turnover": (
         "the list's rank share among the population's explore_research."
-        "turnover_60 on T (round29_research.turnover_shares)"
+        "turnover_60 on T (rank_shares, as the concentration)"
     ),
     "industries": "round50_research.industries_of (第五十輪實作釋義「產業分布的取法」)",
     "delisted": (
@@ -417,7 +420,7 @@ OVERLAP_NOTE = {
     "依年的下市、轉板股缺值檔次在 `BW1/summary.md` 的「依年的下市、轉板股」",
     "events": "每個事件日：母體檔數、子集檔數（母體裡 `vt_60` 有值的）、名單檔數、各缺值原因的檔數"
     "（窗口有月份沒有日線、有月份不足 10 天、平均 ≤ 0）。只列出、不判定",
-    "concentration": "名單的集中度：名單在子集裡三個名次分位的中位數，每檔是（子集中比它小的檔數 + 1）÷ 子集檔數"
+    "concentration": "名單的集中度：名單在子集裡三個名次分位的中位數，每檔是在子集裡的名次（小者為 1，同值取平均名次）÷ 子集檔數"
     "（最小的是 1／n、最大的是 1）：近 12 個月平均日週轉率（窗口最後 12 個 TO(m) 的算術平均）、"
     "窗口內發行股數最大 ÷ 最小（窗口內有 to(d) 的日子的 `shares_issued`）、上市月數（第一根日 K 的月份到 T 的月份；"
     "第一根日 K 落在研究 DB 起始月（上市 2004-02、上櫃 2007-12）的照算，另列名單裡這種檔的檔數）。只列出、不判定",
@@ -494,6 +497,7 @@ def _overlap_definitions() -> dict[str, Any]:
               r24.VERSION, r24.definitions_sha256(), AF1_SAME_DAY, AF1_RULE],
         "contexts": RANK_CONTEXTS,
         "tools": {name: list(pair) for name, pair in OVERLAP_TOOLS.items()},
+        "list_tools": {name: list(pair) for name, pair in LIST_TOOLS.items()},
         "share": [r10.VERSION, r10.definitions_sha256()],
         "spearman": [SPEARMAN_KEYS, SPEARMAN_RULE],
     }  # fmt: skip
@@ -579,6 +583,9 @@ def definitions() -> dict[str, Any]:
                 "names": [REASON_NAMES, CONCENTRATION_NAMES, CHECK_NAMES],
                 "reduction_summary": [r37.VERSION, r37.definitions_sha256()],
                 "r5": [r5.VERSION, r5.definitions_sha256()],
+                # average_ranks, spearman, _summary, taiex_days and the report's
+                # cells (PR #1593 review 必修 4)
+                "r55": [r55.VERSION, r55.definitions_sha256()],
             },
         },
         "limit": [
@@ -880,38 +887,25 @@ def at_start(ctx: Any, instrument_id: int) -> bool:
 # --- the listed parts ---------------------------------------------------------------
 
 
-def average_ranks(values: list[float]) -> list[float]:
-    """1-based ranks, ties their mean rank."""
-
-    order = sorted(range(len(values)), key=lambda i: values[i])
-    ranks = [0.0] * len(values)
-    i = 0
-    while i < len(order):
-        j = i
-        while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
-            j += 1
-        for m in range(i, j + 1):
-            ranks[order[m]] = (i + j) / 2 + 1
-        i = j + 1
-    return ranks
+average_ranks = r55.average_ranks
+spearman = r55.spearman
+_summary = r55._summary
+_num = r55._num
+taiex_days = r55.taiex_days
+_labels = r55._labels
+_cell = r55._cell
 
 
-def spearman(xs: list[float], ys: list[float]) -> float | None:
-    """SPEARMAN_RULE."""
+def rank_shares(values: dict[int, float | None]) -> dict[int, float]:
+    """CONCENTRATION_RULE (#1592 決定 7686907487): each valued id's mean rank
+    (ties their mean, ``average_ranks``) ÷ the number valued; None not
+    ranked."""
 
-    if len(xs) < 2:
-        return None
-    rx, ry = average_ranks(xs), average_ranks(ys)
-    mx, my = statistics.fmean(rx), statistics.fmean(ry)
-    cov = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
-    vx = sum((a - mx) ** 2 for a in rx)
-    vy = sum((b - my) ** 2 for b in ry)
-    if vx == 0 or vy == 0:
-        return None
-    return cov / math.sqrt(vx * vy)
+    ids = [i for i, v in values.items() if v is not None]
+    ranks = average_ranks([float(values[i]) for i in ids])
+    return {i: rank / len(ids) for i, rank in zip(ids, ranks)}
 
 
-rank_shares = r29.turnover_shares
 turnover_summary = r29.turnover_summary
 overlap_share = r10.overlap_share
 overlap_summary = r10.overlap_summary
@@ -1119,7 +1113,8 @@ def plan_bw1(ctx: Any, first: int, last: int, keep_rows=True) -> Plan:
             others[name], variables[name] = ranked_names(ctx, name, day, members)
         others[AN1] = an1_names(ctx, day, members)
         others[X5] = x5_names(ctx, day, members)
-        af1_day, others[AF1] = _timed(ctx, "af1_order", lambda: af1_names(ctx, at))
+        # af_names times itself under "af1_order" (PR #1593 review 建議 1)
+        af1_day, others[AF1] = af1_names(ctx, at)
         shares_ = {name: overlap_share(names, others[name]) for name in OVERLAPS}
         for name, share in shares_.items():
             if share is None:
@@ -1212,25 +1207,7 @@ def invested_estimate(events: list[dict[str, Any]]) -> float | None:
     return statistics.fmean(values) if values else None
 
 
-def _summary(by_year: dict[str, list[float]]) -> dict[str, Any]:
-    every = [v for values in by_year.values() for v in values]
-    return {
-        "days": len(every),
-        "mean": statistics.fmean(every) if every else None,
-        "years": {
-            year: {"days": len(values), "mean": statistics.fmean(values)}
-            for year, values in sorted(by_year.items())
-        },
-    }
-
-
 # --- the registration's numbers (範圍第 5 項) ----------------------------------------
-
-
-def taiex_days(ctx: Any) -> list[date]:
-    """``DAYS_RULE``: TAIEX's trading dates in the research DB."""
-
-    return sorted(ctx.panel.index_close)
 
 
 def segment_days(sessions: list[date], segment: str) -> int:
@@ -1291,7 +1268,8 @@ def overlap_versions() -> dict[str, list]:
     """統籌已定: each overlap's (module, version) now against OVERLAP_TOOLS."""
 
     out = {}
-    for name, (module, version) in OVERLAP_TOOLS.items():
+    pairs = [*OVERLAP_TOOLS.items(), *((f"{n}_list", t) for n, t in LIST_TOOLS.items())]
+    for name, (module, version) in pairs:
         found = sys.modules.get(module) or lib._load(module)
         out[name] = [module, found.VERSION, version, found.VERSION != version]
     return out
@@ -1588,10 +1566,6 @@ def _watch_line(min_t: float) -> str:
     )
 
 
-def _num(value: float | None, digits: int = 2) -> str:
-    return "—" if value is None else f"{value:.{digits}f}"
-
-
 def event_lines(events: list[dict[str, Any]], labels: dict[str, str]) -> list[str]:
     """第 17 點 each event day (no return)."""
 
@@ -1686,10 +1660,6 @@ def concentration_line(result: dict[str, Any]) -> str:
         )
         + f"；成交金額 {_num(turnover.get('median'))}（{turnover.get('names', 0):,} 檔次）。"
     )
-
-
-def _labels(header: dict[str, Any]) -> dict[str, str]:
-    return header.get("_labels") or {}
 
 
 def _head_lines(result: dict[str, Any], header: dict[str, Any]) -> list[str]:
@@ -2066,18 +2036,9 @@ COVERAGE_NOTES = (
     "和第 16 點的表不同，或以 `Panel.sessions` 數的事件日和以 TAIEX 數的不同；「依事件日的檔數」落在段內的日期有一個不是本工具的事件日；表上任一列的子集檔數和「∩ 母體（BW1）」差超過 10%，"
     "任一個事件日的子集不足 20 檔，或子集檔數落在第 16 點的範圍（探索段 267～537、驗證段 401～798 檔）之外；"
     "資料的檢查裡 `volume` 是 NULL、是 0、`is_suspended` 的列數，或上櫃兩個來源同一天都有列的筆數，有一項不是 0；"
-    "重疊用的模組或版本和 Issue「統籌已定」列的不同",
+    "重疊用的模組或版本（含 X5、AF1 的名單經過的 `round26_research`、`round24_research`）"
+    "和 Issue「統籌已定」列的不同",
 )
-
-
-def _cell(value: Any) -> str:
-    if value is None:
-        return "—"
-    if isinstance(value, bool):
-        return "是" if value else "否"
-    if isinstance(value, int):
-        return f"{value:,}"
-    return str(value)
 
 
 def question_lines(segments: dict[str, Any]) -> list[str]:

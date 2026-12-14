@@ -42,7 +42,10 @@ from app.models import (
     MarketBar,
     RawPayload,
     SharesOutstandingDaily,
+    ValuationDaily,
+    DayTradeDaily,
 )
+from app.strategies import levels
 
 ROOT = Path(__file__).resolve().parents[1].parent
 URL = "https://github.com/YiCheng0608/stock-lab/issues/1592#issuecomment-1"
@@ -80,6 +83,7 @@ r30 = _tool("round30_research")
 r37 = _tool("round37_research")
 r42 = _tool("round42_research")
 r50 = _tool("round50_research")
+r55 = _tool("round55_research")
 tool = _tool("round57_research")
 NAMES = ("BW1",)
 
@@ -179,7 +183,17 @@ def test_the_round_and_the_thresholds():
     assert tool.reduction_adjusted is r42.reduction_adjusted
     assert tool.overlap_share is r10.overlap_share
     assert tool.delisted_by_year is r23.delisted_by_year
-    assert tool.rank_shares is r29.turnover_shares
+    for name in (
+        "average_ranks",
+        "spearman",
+        "_summary",
+        "_num",
+        "taiex_days",
+        "_labels",
+        "_cell",
+    ):  # PR #1593 review 必修 4
+        assert getattr(tool, name) is getattr(r55, name), name
+    assert tool.turnover_summary is r29.turnover_summary
     assert tool.industries_of is r50.industries_of
     assert tool._fillable is r50._fillable
     assert "ms.group_members" in inspect.getsource(r50.industries_of)
@@ -306,6 +320,8 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         (r10, "VERSION", 2),
         (r37, "VERSION", 4),
         (r5, "VERSION", 2),
+        (r55, "VERSION", 2),
+        (tool, "LIST_TOOLS", {**tool.LIST_TOOLS, "AF1": ("round24_research", 2)}),
         # common
         (tool, "MIN_LOTS", 500),
         (er, "LIMIT_BEFORE_WIDENING", Fraction(1, 10)),
@@ -962,13 +978,52 @@ def test_25_valued_buy_20_and_15_leave_5_20_in_cash():
 
 
 def test_the_limit_is_7_percent_to_2015_05_29_then_10():
-    """實作釋義「漲跌幅依日期」 (exit_research.daily_limit, #922): a name
-    locked up at +7 % in 2013 is not bought (its share in cash)."""
+    """實作釋義「漲跌幅依日期」 (exit_research.daily_limit, #922)."""
 
     assert er.daily_limit(date(2013, 3, 4)) == Fraction(7, 100)
     assert er.daily_limit(date(2015, 5, 29)) == Fraction(7, 100)
     assert er.daily_limit(date(2015, 6, 1)) == Fraction(1, 10)
     assert er.daily_limit(date(2020, 1, 3)) == Fraction(1, 10)
+
+
+def limit_market(day: date) -> tuple[object, int]:
+    """Two names at 100 the session before ``day``, both at 107 on ``day``."""
+
+    sessions = [
+        date(2015, 5, 28),
+        date(2015, 5, 29),
+        date(2015, 6, 1),
+        date(2015, 6, 2),
+    ]
+    at = sessions.index(day)
+    items = {}
+    for i in (1, 2):
+        closes = [100.0 if k < at else 107.0 for k in range(len(sessions))]
+        items[i] = series(i, closes, sessions)
+    listed = {d: [1, 2] for d in sessions}
+    symbols = {i: ("TWSE", f"S{i}", "") for i in items}
+    panel = lib.Panel(sessions, items, listed, {}, symbols)
+    zero = array("d", [0.0] * len(sessions))
+    raw = {i: (item.low, item.high, item.close, zero) for i, item in items.items()}
+    return pr.Market(panel, raw, {1: "stock", 2: "stock"}, levels), at
+
+
+@pytest.mark.parametrize(
+    "day, locked", [(date(2015, 5, 29), True), (date(2015, 6, 1), False)]
+)
+def test_a_name_locked_up_at_its_dates_limit_is_cash(day, locked):
+    """PR #1593 review 必修 2: 107 over 100 is locked up at ±7 % on
+    2015-05-29 (pr.Market.quote → price_limits by the date → the account: not
+    bought, its share in cash) and not at ±10 % on 2015-06-01."""
+
+    market, at = limit_market(day)
+    assert market.quote(1, at).locked_up is locked
+    planned = tool.Plan(picks={at: [1, 2]}, population={at: [1, 2]},
+                        subset={at: [1, 2]}, dues={at: at})  # fmt: skip
+    mine, _p, _s = tool.engines(market, "BW1", planned, at, at)
+    assert len(mine.positions) == (0 if locked else 2)
+    assert mine.counts.get("limit_up", 0) == (2 if locked else 0)
+    assert all(p.cost == pytest.approx(1 / 20) for p in mine.positions)
 
 
 # --- 第 17 點: the listed parts -----------------------------------------------------
@@ -992,9 +1047,37 @@ def test_the_reasons_and_the_delisted_by_year_with_their_reasons():
     assert tool.invested_estimate(on.events) == 0.0
 
 
+def test_the_rank_shares_take_the_mean_rank_of_ties():
+    """#1592 決定 7686907487: a tie takes its mean rank ÷ n (not the lowest,
+    round29_research.turnover_shares'); None not ranked."""
+
+    got = tool.rank_shares({1: 5.0, 2: 5.0, 3: 7.0, 4: None, 5: 1.0})
+    assert got == {1: 2.5 / 4, 2: 2.5 / 4, 3: 1.0, 5: 0.25}
+    assert r29.turnover_shares({1: 5.0, 2: 5.0, 3: 7.0, 5: 1.0})[1] == 0.5  # the lowest
+
+
+def test_two_names_at_the_db_start_month_tie_at_their_mean_age_rank():
+    """Two names whose first bar is in TWSE's DB start month (2004-02) have
+    the same listing months, the largest of 4: their mean rank (3.5) ÷ 4."""
+
+    to = {i: [1.0 + (i / 100) * k / 60 for k in range(1, 61)] for i in range(1, 5)}
+    days = weekdays(date(2013, 1, 30), 30)
+    items = [flat(i, days) for i in range(1, 5)]
+    starts = {1: date(2004, 2, 11), 2: date(2004, 2, 16), 3: date(2006, 1, 2),
+              4: date(2007, 1, 2)}  # fmt: skip
+    for i, item in enumerate(items, 1):
+        item.dates[0] = starts[i]
+    ctx = hand_ctx(items, trend_months(to), sessions=days)
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(tool.HYPOTHESES["BW1"], "top", 2)  # the list: 1 and 2
+        (e,) = plan(ctx).events
+    assert e["age_median"] == pytest.approx(3.5 / 4)
+    assert e["at_start"] == 2
+
+
 def test_the_concentration_by_hand():
     """第 17 點 (CONCENTRATION_RULE): 21 valued, the list the 20 smallest
-    vt_60; each rank share among the sub-population ((below + 1) ÷ 21), the
+    vt_60; each rank share among the sub-population (mean rank ÷ 21), the
     list's median: recent TO (i), the shares' largest ÷ smallest, the
     listing months."""
 
@@ -1184,6 +1267,12 @@ def test_the_questions_by_hand():
             {"events": events}, "exploration", sessions, checks, sessions
         )
         assert q["versions"] == {"Z1": ["round8_research", 1, 2, True]}
+    with pytest.MonkeyPatch.context() as m:
+        m.setitem(tool.LIST_TOOLS, "AF1", ("round24_research", 2))
+        q = tool.questions(
+            {"events": events}, "exploration", sessions, checks, sessions
+        )
+        assert q["versions"] == {"AF1_list": ["round24_research", 1, 2, True]}
 
 
 # the weekday holidays that move a registered row's date (TWSE's calendar)
@@ -1261,6 +1350,44 @@ def test_the_overlap_lists_are_their_tools_lists(copied, tmp_path):
     assert tool.x5_names(ctx, day, members) == r26.x5_names(ctx, day, members)
 
 
+def test_the_an1_and_af1_lists_are_their_tools_lists(copied, tmp_path, monkeypatch):
+    """PR #1593 review 建議 3: on the fixture's day trades and pb, AN1's list
+    is ``round30_research.plan``'s (AN1's start moved into the fixture, both
+    read the same ``HYPOTHESES``) and AF1's list of E is
+    ``round23_research.plan_events``' on E."""
+
+    end = date(2014, 6, 30)
+    monkeypatch.setitem(r30.HYPOTHESES, "AN1",
+                        {**r30.HYPOTHESES["AN1"], "start": ("date", date(2013, 1, 2))})  # fmt: skip
+    ctx = one_process(lambda: tool.load(copied, ms.members_path(copied), tool.LOAD_FROM,
+                                        end, tmp_path / "raw"))  # fmt: skip
+    sessions = ctx.panel.sessions
+    theirs = r30.plan(r30.load(copied, tool.LOAD_FROM, end, tmp_path / "raw30"), "AN1",
+                      1, len(sessions) - 1)  # fmt: skip
+    compared = 0
+    for at in tool.monthly_events(sessions):
+        day = sessions[at]
+        if not date(2013, 1, 2) <= day < end:
+            continue
+        members = lib.universe(ctx.panel, day, tool.MIN_LOTS)
+        mine = tool.an1_names(ctx, day, members)
+        assert mine == set(theirs.picks[at + 1]) and len(mine) == 20, day
+        compared += 1
+    assert compared >= 12
+    af1 = r23.Context(ctx.base, valuations=ctx.valuations, statuses=ctx.statuses)
+    planned = r23.plan_events(af1, "AF1", 1, len(sessions) - 1)
+    seen = set()
+    for at in tool.monthly_events(sessions):
+        day, names = tool.af1_names(ctx, at)
+        if day is None or day < date(2013, 5, 15):
+            assert names == set()
+            continue
+        e = sessions.index(day)
+        assert names == set(planned.picks[e + 1]) and len(names) == 20, day
+        seen.add(day)
+    assert len(seen) >= 3
+
+
 # --- the synthetic copy ---------------------------------------------------------
 
 FIRST_DAY, LAST_DAY = date(2007, 4, 2), date(2014, 6, 30)
@@ -1272,6 +1399,7 @@ TRANSFERRED = 28  # TPEx to 2012-12-28, TWSE 31 (same code) from 2013-01-02
 INDEX_ID = 90
 MAKE_UP = date(2013, 6, 1)  # a Saturday session
 COLLECTED = datetime(2026, 12, 14)
+DT_FROM = date(2012, 6, 1)
 
 
 def trading_days() -> list[date]:
@@ -1380,7 +1508,8 @@ def build(path_: Path) -> Path:
             + [{"id": INDEX_ID, "exchange": "TWSE", "symbol": "TAIEX", "name": "加權指數",
                 "instrument_type": "index", "status": "active"}],
         )  # fmt: skip
-        bars, shares = [], []
+        bars, shares, trades, values = [], [], [], []
+        quarter_days = {DAYS[at] for at, _q in r14.quarter_events(DAYS)}
         for i in (*STOCKS, 31):
             prices = path(i)
             for t, day in enumerate(DAYS):
@@ -1402,6 +1531,21 @@ def build(path_: Path) -> Path:
                      "source": source, "data_as_of": day, "raw_payload_id": payload.id,
                      "collected_at": COLLECTED}
                 )  # fmt: skip
+                twse = exchange_of(i) == "TWSE"
+                if day >= DT_FROM:  # AN1's day trades (PR #1593 review 建議 3)
+                    trades.append(
+                        {"instrument_id": i, "trading_date": day, "data_as_of": day,
+                         "day_trade_shares": int(volume * (0.1 + 0.08 * noise(i, t, "d"))),
+                         "source": "twse_twtb4u" if twse else "tpex_intraday_stat",
+                         "raw_payload_id": payload.id, "collected_at": COLLECTED}
+                    )  # fmt: skip
+                if day in quarter_days:  # AF1's pb on the quarter event days
+                    values.append(
+                        {"instrument_id": i, "trading_date": day, "data_as_of": day,
+                         "pb_ratio": round(1.5 + noise(i, t, "pb"), 3),
+                         "source": "twse_bwibbu_d" if twse else "tpex_pe_qry_date",
+                         "raw_payload_id": payload.id, "collected_at": COLLECTED}
+                    )  # fmt: skip
         for t, day in enumerate(DAYS):
             level = 7000.0 + 2 * t
             bars.append(
@@ -1412,6 +1556,8 @@ def build(path_: Path) -> Path:
             )  # fmt: skip
         db.execute(insert(MarketBar), bars)
         db.execute(insert(SharesOutstandingDaily), shares)
+        db.execute(insert(DayTradeDaily), trades)
+        db.execute(insert(ValuationDaily), values)
         db.commit()
     engine.dispose()
     write_members(path_.parent)
@@ -1860,14 +2006,38 @@ def test_coverage_only_counts_null_and_zero_volumes_and_both_sources(copied, tmp
         "'tpex_daily_close_quotes', '2012-06-04', 1, '2026-12-14 00:00:00')",
         "delete from shares_outstanding_daily where instrument_id = 7 "
         "and trading_date = '2012-06-06'",
+        "update market_bars set is_suspended = 1 where instrument_id = 9 "
+        "and trading_date = '2012-06-07'",
     )
     out = tmp_path / "coverage"
     assert explore(copied, out, "--coverage-only", hypotheses=None) == 0
     part = read_json(out / "coverage.json")["segments"]["exploration"]
-    assert part["checks"] == {"null_volume": 1, "zero_volume": 1, "suspended": 0,
+    assert part["checks"] == {"null_volume": 1, "zero_volume": 1, "suspended": 1,
                               "both_tpex_sources": 1, "no_shares": 1}  # fmt: skip
     q = part["hypotheses"]["BW1"]["questions"]
-    assert q["data"] == {"null_volume": 1, "zero_volume": 1, "both_tpex_sources": 1}
+    assert q["data"] == {"null_volume": 1, "zero_volume": 1, "suspended": 1,
+                         "both_tpex_sources": 1}  # fmt: skip
+    assert q["ask"] is True
+
+
+@pytest.mark.parametrize("sql, key", [
+    ("update market_bars set volume = null where instrument_id = 3 "
+     "and trading_date = '2012-06-04'", "null_volume"),
+    ("update market_bars set volume = 0 where instrument_id = 5 "
+     "and trading_date = '2012-06-05'", "zero_volume"),
+    ("update market_bars set is_suspended = 1 where instrument_id = 9 "
+     "and trading_date = '2012-06-07'", "suspended"),
+])  # fmt: skip
+def test_each_of_the_three_row_counts_alone_asks(copied, tmp_path, sql, key):
+    """決定 7686188236 第 3 點 (PR #1593 review 必修 3): each count on its own."""
+
+    execute(copied, sql)
+    out = tmp_path / "coverage"
+    assert explore(copied, out, "--coverage-only", hypotheses=None) == 0
+    part = read_json(out / "coverage.json")["segments"]["exploration"]
+    assert part["checks"][key] == 1
+    q = part["hypotheses"]["BW1"]["questions"]
+    assert q["data"] == {key: 1} and q["ask"] is True
 
 
 def test_coverage_only_takes_no_hypotheses(tmp_path):
