@@ -24,8 +24,10 @@
 #
 # Files written: <data>/logs/coordinator-heartbeat.json (through a temporary file in the
 # same directory and mv), <data>/logs/compactions/<session>.context-misses (the patrols in
-# a row the context could not be read; removed once it is), and with --done one line in
-# <data>/logs/events-done.jsonl.
+# a row the context could not be read; removed once it is), with --done one line in
+# <data>/logs/events-done.jsonl, and on every way out after the slots
+# <data>/logs/slots-verdict.json (slots.py verdict: a temporary file and rename; the
+# monitor's hourly slots_reminder reads it, #1582).
 #
 # The slots (#727): after the questions, slots.py prints 名額：已用 N／3 with each task
 # counted or not and the comment it was decided on, read from the same GraphQL answer
@@ -54,7 +56,10 @@
 #   be read, such as the questions 未查完); 2 a file could not be written or read back, a
 #   --done failed; 3 another session's heartbeat was kept; 11 a slot is free and a 待辦
 #   task can be dispatched (not in the daily window, no handoff marker); 12 a comment of
-#   #1 is missing from its body (no handoff marker); 64 bad arguments.
+#   #1 is missing from its body (no handoff marker); 13 fewer than 2 open research-loop
+#   Issues, a slot free and no 待辦 task to dispatch, not in the daily window (#1582; after
+#   10, 11 and 12, the research line printed before #1's when 12 ends it; no handoff
+#   marker; the count not read is never 0); 64 bad arguments.
 #
 # Usage: patrol.sh [options]
 #   --session-id ID   default $CLAUDE_CODE_SESSION_ID
@@ -321,6 +326,16 @@ fi
 # above (none when gh was not called or failed: every task is 判定不了 and counted). The
 # vacancy line is held for the end, so `| tail -1` sees it (exit 11, after the handoff's 10).
 vacancy="" vacancy_rc=0
+# The slots' verdict for the monitor (#1582): slots.py writes its fields here, finish
+# below writes <logs>/slots-verdict.json with this run's exit on every way out from here.
+verdict_fields="$(mktemp 2>/dev/null)" || verdict_fields=""
+finish() {
+  if ! "$python" -X utf8 "$script_dir/slots.py" verdict "$logs" "$now" "$1" "$verdict_fields"; then
+    echo "名額判定檔寫不進去：$logs/slots-verdict.json（monitor 的名額提醒用它，見 docs/ops/MONITOR.md）" >&2
+  fi
+  [ -n "$verdict_fields" ] && rm -f -- "$verdict_fields"
+  exit "$1"
+}
 slot_dir="$(mktemp -d 2>/dev/null)" || slot_dir=""
 if [ "$slots_query" = 0 ]; then
   echo "名額：判定不了（slots.py query 失敗，提問改用 questions-query 讀；名額沒判定）"
@@ -344,7 +359,7 @@ else
       esac
     done < <(tr -d '\r' <"$wt")
   fi
-  slot_lines="$(printf '%s' "$out" | "$python" -X utf8 "$script_dir/slots.py" report "$now" "$wt" "$slot_dir/status" "$logs/monitor-state.json")"
+  slot_lines="$(printf '%s' "$out" | "$python" -X utf8 "$script_dir/slots.py" report "$now" "$wt" "$slot_dir/status" "$logs/monitor-state.json" "$verdict_fields")"
   slot_rc=$?
   if [ -n "$overview_dir" ]; then
     # The overview reads the same listing (#804); the EXIT trap removes it.
@@ -353,10 +368,10 @@ else
   fi
   rm -f "$slot_dir/worktrees" "$slot_dir/status"; rmdir "$slot_dir" 2>/dev/null
   case "$slot_rc" in
-    0 | 11)
+    0 | 11 | 13)
       last="$(printf '%s\n' "$slot_lines" | tail -n 1)"
       case "$last" in
-        名額空缺*請派工*)
+        名額空缺*請派工* | 研究單*開研究單)
           vacancy="$last" vacancy_rc="$slot_rc"
           printf '%s\n' "$slot_lines" | sed '$d' ;;
         *) printf '%s\n' "$slot_lines" ;;
@@ -391,7 +406,10 @@ if [ -n "$gov_missing" ]; then
 fi
 # Last, so no filter of the lines above hides it (#534).
 if [ "$handoff_due" = 1 ] || [ "$context_due" = 1 ]; then
-  [ -n "$vacancy" ] && echo "$vacancy（換手條件成立，不派工，交給新統籌）"
+  case "$vacancy_rc" in
+    13) echo "$vacancy（換手條件成立，不開單，交給新統籌）" ;;
+    *) [ -n "$vacancy" ] && echo "$vacancy（換手條件成立，不派工，交給新統籌）" ;;
+  esac
   why=""
   [ "$handoff_due" = 1 ] && why="已壓縮 $count 次（門檻 2 次）"
   [ "$context_due" = 1 ] && why="${why:+$why、}context $context 超過門檻 $context_limit"
@@ -400,28 +418,38 @@ if [ "$handoff_due" = 1 ] || [ "$context_due" = 1 ]; then
   else
     echo "已達換手條件：本 session $why，現在照 docs/COORDINATOR.md「統籌 session」自動換手機制換手（patrol exit 10）"
   fi
-  exit 10
+  finish 10
 fi
 # A free slot with a task to dispatch (#727): after the handoff, since a coordinator
 # handing off dispatches nothing; a handoff marker or the daily window prints it only.
+# Research tickets below the limit with nothing to dispatch (#1582, exit 13): after the
+# handoff's 10, the slots' 11 and #1's 12, printed before #1's line when that one ends it.
 if [ -n "$vacancy" ]; then
   if [ -f "$marker" ]; then
-    echo "$vacancy（換手中，不派工，只印出）"
-    exit 0
+    case "$vacancy_rc" in
+      13) echo "$vacancy（換手中，不開單，只印出）" ;;
+      *) echo "$vacancy（換手中，不派工，只印出）" ;;
+    esac
+    finish 0
   fi
   if [ "$vacancy_rc" = 11 ]; then
     echo "$vacancy（patrol exit 11）"
-    exit 11
+    finish 11
   fi
-  echo "$vacancy"
+  [ "$vacancy_rc" = 13 ] && [ "$gov_n" = 0 ] || echo "$vacancy"
 fi
 # A decision not in #1's body (#807): after the handoff and the slots; a handoff marker
 # prints it only (a coordinator handing off does not edit #1).
 if [ "$gov_n" -gt 0 ]; then
   if [ -f "$marker" ]; then
     echo "#1 漏同步 $gov_n 則（換手中，只印出）"
-    exit 0
+    finish 0
   fi
   echo "#1 漏同步 $gov_n 則：照 docs/COORDINATOR.md「決策落地」補進 #1 本文的決策索引（patrol exit 12）"
-  exit 12
+  finish 12
 fi
+if [ "$vacancy_rc" = 13 ]; then
+  echo "$vacancy（patrol exit 13）"
+  finish 13
+fi
+finish 0

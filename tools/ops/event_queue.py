@@ -53,6 +53,9 @@ docs/ops/MONITOR.md), each with a single writer:
                           trust menu, since when (engineer_menu_events; slots.py puts
                           them on the slot lines). One that has been there
                           PROMPT_BLOCKED_AFTER is an engineer_prompt_blocked event (now).
+  slots-verdict.json      read only; patrol.sh's last slots verdict (slots.verdict_doc,
+                          #1582): slot_reminders makes a slots_reminder event of it,
+                          one per Taipei hour while it says 11 or 13.
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
                           stopped (with commented, last_message), failed (an API
@@ -144,6 +147,15 @@ PROMPT_BLOCKED_WAKES = 2
 # event of this kind (#873, engineer_menu_events).
 ENGINEER_PROMPT_BLOCKED = "engineer_prompt_blocked"
 SLOTS = WORKFLOW["slots"]
+# patrol.sh's slots verdict (#1582, slots.verdict_doc): what slot_reminders reads, how
+# old it may be, and the slots_exit values that remind (11 a 待辦 to dispatch, 13 research
+# tickets below the limit with nothing to dispatch).
+SLOT_VERDICT = "slots-verdict.json"
+VERDICT_TTL = 86400
+REMIND_EXITS = (11, 13)
+DAILY_START, DAILY_END = (
+    int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
+)
 # The turn hook's state files (#595) and how long a turn may end without a comment
 # before the coordinator is woken for it.
 SESSIONS = "sessions"
@@ -481,26 +493,106 @@ def gh_refused_events(now: float, refused: str | None) -> list[dict]:
     ]
 
 
-def slot_events(worktrees: dict) -> list[dict]:
+def task_worktree_count(worktrees) -> int | None:
+    """The task/ worktrees of an Orca listing, or None when it was not read."""
+    branches = task_branches(worktrees)
+    return None if branches is None else len(branches)
+
+
+def slot_events(worktrees: dict, state: dict, now: float) -> tuple[list[dict], dict]:
+    """The slots event and the state to keep (#1582). The key is the set of task
+    worktrees and when this poll first saw it (monitor-state.json slot_set,
+    slot_set_since): back to a set seen before is a new event. Before #1582 it was the
+    set alone, and on 2026-12-13 a set seen 8 hours earlier came back after a close and
+    was dropped as a duplicate: nobody was woken for a night (#1582). Fewer worktrees
+    than SLOTS, outside the daily window; one found in the window is recorded on the
+    first poll after it (the key holds the time it was seen)."""
     branches = sorted(
         (w.get("branch") or "")[len("refs/heads/") :]
         for w in ((worktrees.get("result") or {}).get("worktrees") or [])
         if isinstance(w, dict)
         and (w.get("branch") or "").startswith("refs/heads/task/")
     )
-    if len(branches) >= SLOTS:
-        return []
+    key = _short(" ".join(branches))
+    since = state.get("slot_set_since")
+    if state.get("slot_set") != key or not isinstance(since, str):
+        since = iso(now)
+    kept = {"slot_set": key, "slot_set_since": since}
+    if len(branches) >= SLOTS or in_daily(now):
+        return [], kept
     names = "、".join(branches) or "無"
+    event = make_event(
+        f"slots:{key}:{since}",
+        "slots",
+        "並行名額",
+        f"task worktree {len(branches)} 個（上限 {SLOTS}）：{names}",
+        "",
+        tier=NOW,
+    )
+    return [event], kept
+
+
+def slot_reminders(
+    verdict, state: dict, now: float, count: int | None
+) -> tuple[list[dict], str]:
+    """The slots_reminder event (#1582) from patrol's last verdict
+    (<logs>/slots-verdict.json, slots.verdict_doc) and the note monitor.sh logs.
+
+    A verdict whose slots_exit is 11 (a 待辦 to dispatch) or 13 (research tickets below
+    the limit, nothing to dispatch), with patrol's own exit 11, 12 or 13 (not the
+    handoff's 10, nor 0 with a handoff marker), reminds once per Taipei hour (the key
+    has the exit and the hour), while it is newer than the last change of the task
+    worktree set, or that change left fewer than SLOTS. Not in the daily window (the
+    first poll after it is the 23 o'clock key). A verdict older than VERDICT_TTL
+    reminds of nothing: the note slots_verdict=stale. One that cannot be read (half
+    written, not JSON, fields missing) is no verdict."""
+    if not isinstance(verdict, dict):
+        return [], ""
+    slots_exit, exit_code = verdict.get("slots_exit"), verdict.get("exit")
+    at = epoch(verdict.get("at"))
+    if (
+        at is None
+        or slots_exit not in REMIND_EXITS
+        or exit_code not in (*REMIND_EXITS, 12)
+    ):
+        return [], ""
+    if now - at > VERDICT_TTL:
+        return [], "slots_verdict=stale"
+    since = epoch(state.get("slot_set_since"))
+    if since is not None and at < since and (count is None or count >= SLOTS):
+        return [], ""
+    if in_daily(now):
+        return [], ""
+    free, research = verdict.get("free"), verdict.get("research_open")
+    summary = f"名額空 {free if isinstance(free, int) else '?'} 個、" + (
+        f"研究單 {research} 張" if isinstance(research, int) else "研究單未查完"
+    )
+    picks = verdict.get("dispatchable")
+    if slots_exit == 11 and isinstance(picks, list) and picks:
+        summary += "、可派 " + "、".join(f"#{n}" for n in picks if isinstance(n, int))
+    summary += f"（patrol {_taipei_hm(at)} 判定 exit {slots_exit}）"
+    hour = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
     return [
         make_event(
-            f"slots:{_short(' '.join(branches))}",
-            "slots",
+            f"slots_reminder:{slots_exit}:{hour:%Y-%m-%dT%H}",
+            "slots_reminder",
             "並行名額",
-            f"task worktree {len(branches)} 個（上限 {SLOTS}）：{names}",
+            summary,
             "",
-            tier=BATCH,
+            tier=NOW,
         )
-    ]
+    ], ""
+
+
+def _taipei_hm(at: float) -> str:
+    return f"{datetime.fromtimestamp(int(at) + TAIPEI_OFFSET, tz=timezone.utc):%H:%M}"
+
+
+def in_daily(now: float) -> bool:
+    """Taipei daily_window of workflow.json (slots.in_daily, which imports this module)."""
+    t = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
+    minutes = t.hour * 60 + t.minute
+    return DAILY_START <= minutes < DAILY_END
 
 
 def gone_branches(
@@ -1043,7 +1135,16 @@ def record(
     found += gh_refused_events(now, gh_refused)
     found += source_found
     if isinstance(worktrees, dict) and worktrees.get("ok") is True:
-        found += slot_events(worktrees)
+        slot_found, slot_state = slot_events(worktrees, q.state, now)
+        found += slot_found
+        state.update(slot_state)
+    reminders, slot_note = slot_reminders(
+        _read_json(logs / SLOT_VERDICT),
+        {**q.state, **state},
+        now,
+        task_worktree_count(worktrees),
+    )
+    found += reminders
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
     found += sessions
     menu_events, menus = engineer_menu_events(
@@ -1094,6 +1195,8 @@ def record(
         if errors_before.get(name) != reason:
             print(f"source_failed {name} {reason}")
     q.save_state(sessions_skipped=sorted(skipped))
+    if slot_note:
+        print(f"note {slot_note}")  # monitor.sh puts it on the poll line (#1582)
     for item in new:
         quiet = f" quiet={item['quiet']}" if item.get("quiet") else ""
         print(

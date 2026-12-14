@@ -2163,8 +2163,8 @@ def test_gh_auth_is_urgent_and_slots_ride_on_the_next_wake(tmp_path) -> None:
     eq = _eq()
     (event,) = eq.gh_refused_events(NOW, "HTTP 401")
     assert event["tier"] == "urgent"
-    (slots,) = eq.slot_events(_worktrees("task/316-a"))
-    assert slots["tier"] == "batch"
+    (slots,), _ = eq.slot_events(_worktrees("task/316-a"), {}, NOW)
+    assert slots["tier"] == "now"  # batch before #1582
 
 
 @pytest.mark.parametrize(
@@ -2986,3 +2986,186 @@ def test_a_monitor_of_another_version_is_a_failed_poll(mon: Harness) -> None:
     assert len(_log_lines(mon, "poll_failed")) == 1
     assert not (logs / "monitor-heartbeat.json").exists()
     assert not (logs / "events.jsonl").exists()
+
+
+# --- #1582: the slots event's key and the reminder from patrol's verdict ---------------
+
+# NOW is 2026-10-25 20:00 台北; 21:30～23:30 is the daily window.
+HOUR = 3600
+
+
+def _slot_events(h: Harness) -> list[dict]:
+    return [e for e in _records(h, "event") if e["kind"] in ("slots", "slots_reminder")]
+
+
+def _verdict(h: Harness, at: int, slots_exit=13, exit_code=None, **fields) -> None:
+    doc = {
+        "at": datetime.fromtimestamp(at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "exit": slots_exit if exit_code is None else exit_code,
+        "slots_exit": slots_exit,
+        "free": 2,
+        "research_open": 0,
+        "dispatchable": [],
+        **fields,
+    }
+    (h.data / "logs" / "slots-verdict.json").write_text(json.dumps(doc), "utf-8")
+
+
+def test_a_set_seen_before_is_a_new_slots_event(mon: Harness) -> None:
+    """#1582: 2026-12-13 the set left after a close had been seen 8 hours earlier, and
+    its event was dropped as a duplicate. The key now has when the set was first seen."""
+    mon.answer("orca_worktree_list", _worktrees("task/1477-a", "task/1509-b"))
+    _monitor(mon)
+    mon.answer(
+        "orca_worktree_list", _worktrees("task/1477-a", "task/1509-b", "task/1578-c")
+    )
+    _monitor(mon, at=NOW + 60)
+    mon.answer("orca_worktree_list", _worktrees("task/1477-a", "task/1509-b"))
+    _monitor(mon, at=NOW + 120)
+    _monitor(mon, at=NOW + 180)  # the same set again: no new event
+    events = _slot_events(mon)
+    assert [e["kind"] for e in events] == ["slots", "slots"]
+    assert events[0]["id"] != events[1]["id"]
+    assert events[1]["id"].endswith(":2026-10-25T12:02:00Z")
+    assert all(e["tier"] == "now" for e in events)
+    assert len(_sends(mon)) == 2  # each woke the coordinator at once
+
+
+def test_a_set_found_in_the_daily_window_is_recorded_after_it(mon: Harness) -> None:
+    mon.answer("orca_worktree_list", _worktrees("task/316-a"))
+    in_window = NOW + 2 * HOUR  # 22:00 台北
+    _monitor(mon, at=in_window)
+    assert _slot_events(mon) == []
+    _monitor(mon, at=NOW + 3 * HOUR + 30 * 60)  # 23:30
+    (event,) = _slot_events(mon)
+    assert event["id"].endswith(":2026-10-25T14:00:00Z")
+
+
+def test_a_verdict_of_13_reminds_once_an_hour(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30)
+    _monitor(mon, at=NOW + 60)
+    _monitor(mon, at=NOW + 120)
+    (event,) = _slot_events(mon)
+    assert event["kind"] == "slots_reminder" and event["tier"] == "now"
+    assert event["id"] == "slots_reminder:13:2026-10-25T20"
+    assert event["summary"] == "名額空 2 個、研究單 0 張（patrol 20:00 判定 exit 13）"
+    _monitor(mon, at=NOW + HOUR)
+    assert [e["id"] for e in _slot_events(mon)][-1] == "slots_reminder:13:2026-10-25T21"
+
+
+def test_a_verdict_of_11_names_the_tasks(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30, slots_exit=11, research_open=2, dispatchable=[33, 34])
+    _monitor(mon, at=NOW + 60)
+    (event,) = _slot_events(mon)
+    assert (
+        event["summary"]
+        == "名額空 2 個、研究單 2 張、可派 #33、#34（patrol 20:00 判定 exit 11）"
+    )
+
+
+@pytest.mark.parametrize(
+    ("slots_exit", "exit_code"), [(0, 0), (13, 10), (13, 0), (None, 0), (11, 10)]
+)
+def test_a_verdict_that_is_not_11_or_13_reminds_of_nothing(
+    mon: Harness, slots_exit, exit_code
+) -> None:
+    """0 stops the reminders; the handoff's 10 (and a handoff marker's 0) is not 11／13."""
+    _monitor(mon)
+    _verdict(mon, NOW + 30, slots_exit=slots_exit, exit_code=exit_code)
+    _monitor(mon, at=NOW + 60)
+    assert _slot_events(mon) == []
+
+
+def test_exit_12_with_research_below_the_limit_still_reminds(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30, slots_exit=13, exit_code=12)
+    _monitor(mon, at=NOW + 60)
+    assert [e["kind"] for e in _slot_events(mon)] == ["slots_reminder"]
+
+
+def test_a_verdict_older_than_a_day_is_stale(mon: Harness) -> None:
+    _verdict(mon, NOW - 86400 - 1)
+    out = _monitor(mon).stdout
+    assert _slot_events(mon) == []
+    assert "slots_verdict=stale" in out
+    log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
+    assert "slots_verdict=stale" in log.splitlines()[-1]
+
+
+@pytest.mark.parametrize(
+    "text", ['{"at": "2026-10-25T12:00:30Z", "exit": 13, "slots_ex', "", "[]", "{}"]
+)
+def test_a_half_written_verdict_is_no_verdict(mon: Harness, text: str) -> None:
+    _monitor(mon)
+    (mon.data / "logs" / "slots-verdict.json").write_text(text, "utf-8")
+    out = _monitor(mon, at=NOW + 60).stdout
+    assert _slot_events(mon) == []
+    assert "stale" not in out
+
+
+def test_the_daily_window_reminds_of_nothing_and_23_oclock_after_it(
+    mon: Harness,
+) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30)
+    _monitor(mon, at=NOW + 2 * HOUR)  # 22:00
+    assert _slot_events(mon) == []
+    _monitor(mon, at=NOW + 3 * HOUR + 30 * 60)  # 23:30
+    (event,) = _slot_events(mon)
+    assert event["id"] == "slots_reminder:13:2026-10-25T23"
+
+
+def test_a_verdict_before_the_set_changed_reminds_only_with_a_slot_free(
+    mon: Harness,
+) -> None:
+    """Judged before the task worktrees changed: with 3 now (patrol has not seen this
+    set) nothing; with fewer than 3 the reminder goes on."""
+    _verdict(mon, NOW - 60)
+    _monitor(mon)  # 3 worktrees, first seen now: the verdict is older
+    assert _slot_events(mon) == []
+    mon.answer("orca_worktree_list", _worktrees("task/316-a", "task/313-b"))
+    _monitor(mon, at=NOW + 60)
+    assert {e["kind"] for e in _slot_events(mon)} == {"slots", "slots_reminder"}
+
+
+def test_the_replay_gives_the_slots_events_their_tier() -> None:
+    sys.path.insert(0, str(OPS))
+    try:
+        import wake_replay
+    finally:
+        sys.path.remove(str(OPS))
+    events = [
+        {
+            "seq": 1,
+            "id": "slots:7ac8f49279",
+            "kind": "slots",
+            "ref": "並行名額",
+            "summary": "task worktree 2 個（上限 3）",
+            "detected_at": "2026-12-13T05:28:58Z",
+            "tier": "batch",
+        },
+        {
+            "seq": 2,
+            "id": "slots_reminder:13:2026-12-14T08",
+            "kind": "slots_reminder",
+            "ref": "並行名額",
+            "summary": "名額空 2 個、研究單 0 張（patrol 08:00 判定 exit 13）",
+            "detected_at": "2026-12-14T00:01:00Z",
+            "tier": "now",
+        },
+        {
+            "seq": 3,
+            "id": "pr:1",
+            "kind": "pr_opened",
+            "ref": "PR #1",
+            "summary": "open PR：x",
+            "detected_at": "2026-12-14T00:02:00Z",
+            "tier": "batch",
+        },
+    ]
+    out = wake_replay.classify(events, set())
+    # #1582 decision 7683545095: both now, recomputed (not 照存下分級); pr_opened batch.
+    assert [e["tier"] for e in out] == ["now", "now", "batch"]
+    assert not any(e.get("replayed") is False for e in out)

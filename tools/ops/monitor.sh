@@ -338,6 +338,11 @@ poll() {
   while IFS= read -r failed; do
     log source_failed "${failed#source_failed }" >/dev/null
   done < <(printf '%s\n' "$out" | grep '^source_failed ')
+  # What record notes for the poll line (#1582: slots_verdict=stale, patrol's slots
+  # verdict older than a day reminds of nothing).
+  while IFS= read -r note; do
+    notes="$notes ${note#note }"
+  done < <(printf '%s\n' "$out" | grep '^note ')
   read -r new pending _ wake terminal <<<"$summary"
   new="${new#new=}" pending="${pending#pending=}" wake="${wake#wake=}" terminal="${terminal#terminal=}"
   if [ "$wake" = 1 ] && [ "$record_only" = 1 ]; then

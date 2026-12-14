@@ -1,0 +1,189 @@
+"""patrol.sh's exit 13 (#1582): fewer than 2 open research-loop Issues, a slot free and
+no 待辦 task to dispatch, outside the daily window. The research count comes from the
+one GraphQL call (slots.QUERY's research alias); slots.py's own cases are in
+test_slots.py. The harness is test_coordinator_scripts.py's."""
+
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from test_coordinator_scripts import (
+    DECISION_1,
+    Harness,
+    _compacted,
+    _patrol,
+    _slot_answer,
+    _thread,
+    h,  # noqa: F401  (fixture)
+    patrol,  # noqa: F401  (fixture)
+)
+
+TAIPEI = timezone(timedelta(hours=8))
+LINE = "研究單 {n}／2 張，名額空 2 個，待辦沒有可派的單：照 research-loop 開研究單"
+
+
+def _answer(research: int | None, board=()) -> dict:
+    answer = _slot_answer(board_numbers=board)
+    if research is not None:
+        answer["data"]["repository"]["research"] = {"totalCount": research}
+    return answer
+
+
+@pytest.fixture
+def vacant(patrol: Harness) -> Harness:  # noqa: F811
+    patrol.write(
+        "git_worktrees.txt",
+        f"worktree {patrol.root.as_posix()}/repo\nHEAD {'0' * 40}\nbranch refs/heads/master\n\n"
+        f"worktree {patrol.root.as_posix()}/wt\nHEAD {'a' * 40}\nbranch refs/heads/task/10-x\n",
+    )
+    return patrol
+
+
+@pytest.mark.parametrize("n", [0, 1])
+def test_patrol_ends_with_the_research_line_and_exit_13(
+    vacant: Harness, n: int
+) -> None:
+    vacant.answer("gh_questions", _answer(n))
+    result = _patrol(vacant)
+    assert result.returncode == 13, result.stdout + result.stderr
+    lines = result.stdout.strip().splitlines()
+    assert lines[-1] == LINE.format(n=n) + "（patrol exit 13）"
+    assert sum(line.startswith("研究單") for line in lines) == 1
+    calls = vacant.calls("gh")
+    assert len(calls) == 1 and "research-loop" in calls[0]
+
+
+def test_patrol_with_two_research_tickets_does_not_fail(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(2))
+    result = _patrol(vacant)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "研究單" not in result.stdout
+    assert "名額空缺 2 個，待辦沒有可派的單" in result.stdout
+
+
+def test_patrol_in_the_daily_window_prints_no_research_line(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(0))
+    at = int(datetime(2026, 10, 25, 22, 0, tzinfo=TAIPEI).timestamp())
+    result = vacant.run(
+        "patrol.sh",
+        "--session-id",
+        "sess-1",
+        "--terminal",
+        "term_coord",
+        PATROL_NOW=str(at),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "研究單" not in result.stdout
+
+
+def test_patrol_with_a_task_to_dispatch_keeps_exit_11(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(0, board=(33,)))
+    result = _patrol(vacant)
+    assert result.returncode == 11, result.stdout + result.stderr
+    assert (
+        result.stdout.strip().splitlines()[-1]
+        == "名額空缺 2 個，請派工：#33（patrol exit 11）"
+    )
+
+
+@pytest.mark.parametrize("how", ["no-count", "gh-fails", "max-gh-0"])
+def test_patrol_without_the_research_count_is_not_zero(
+    vacant: Harness, how: str
+) -> None:
+    args: tuple[str, ...] = ()
+    if how == "no-count":
+        vacant.answer("gh_questions", _answer(None))
+    elif how == "gh-fails":
+        vacant.answer("gh_questions", _answer(0))
+        vacant.write("gh_questions_fails", "")
+    else:
+        vacant.answer("gh_questions", _answer(0))
+        args = ("--max-gh", "0")
+    result = _patrol(vacant, *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "patrol exit 13" not in result.stdout
+    if how == "no-count":
+        assert "研究單：未查完" in result.stdout
+
+
+def test_patrol_puts_a_missing_decision_before_exit_13(vacant: Harness) -> None:
+    """Exit 13 comes after 12: the research line is printed, the last line is #1's."""
+    answer = _answer(0)
+    answer["data"]["repository"]["issues"]["nodes"].append(_thread(1, DECISION_1))
+    answer["data"]["repository"]["governance"] = {"body": "## 決策索引\n"}
+    vacant.answer("gh_questions", answer)
+    result = _patrol(vacant)
+    assert result.returncode == 12, result.stdout + result.stderr
+    lines = result.stdout.strip().splitlines()
+    assert lines[-1].endswith("（patrol exit 12）")
+    assert LINE.format(n=0) in lines
+
+
+def test_patrol_puts_the_handoff_after_the_research_line(vacant: Harness) -> None:
+    _compacted(vacant, 2)
+    vacant.answer("gh_questions", _answer(0))
+    result = _patrol(vacant)
+    assert result.returncode == 10, result.stdout + result.stderr
+    lines = result.stdout.strip().splitlines()
+    assert lines[-1].startswith("已達換手條件")
+    assert lines[-2] == LINE.format(n=0) + "（換手條件成立，不開單，交給新統籌）"
+
+
+def test_patrol_with_a_handoff_marker_prints_the_research_line_only(
+    vacant: Harness,
+) -> None:
+    (vacant.data / "logs" / "handoff-sess-1.json").write_text("{}", encoding="utf-8")
+    vacant.answer("gh_questions", _answer(0))
+    result = _patrol(vacant)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (
+        result.stdout.strip().splitlines()[-1]
+        == LINE.format(n=0) + "（換手中，不開單，只印出）"
+    )
+
+
+# --- the verdict the monitor reminds from (#1582 decision 7683476286) -----------------
+
+
+def _verdict(harness: Harness) -> dict:
+    return json.loads((harness.data / "logs" / "slots-verdict.json").read_text("utf-8"))
+
+
+def test_patrol_writes_the_verdict_with_its_exit(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(1))
+    result = _patrol(vacant)
+    assert result.returncode == 13, result.stdout + result.stderr
+    doc = _verdict(vacant)
+    assert doc["exit"] == doc["slots_exit"] == 13
+    assert (doc["free"], doc["research_open"], doc["dispatchable"]) == (2, 1, [])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", doc["at"])
+    left = [p.name for p in (vacant.data / "logs").iterdir() if ".tmp." in p.name]
+    assert left == []  # through a temporary file and rename
+
+
+@pytest.mark.parametrize("args", [(), ("--done", "3"), ("--overview",)])
+def test_every_kind_of_patrol_writes_the_verdict(vacant: Harness, args) -> None:
+    vacant.answer("gh_questions", _answer(0, board=(33,)))
+    result = _patrol(vacant, *args)
+    assert result.returncode == 11, result.stdout + result.stderr
+    doc = _verdict(vacant)
+    assert (doc["exit"], doc["slots_exit"], doc["dispatchable"]) == (11, 11, [33])
+
+
+def test_the_handoff_writes_10_not_13(vacant: Harness) -> None:
+    _compacted(vacant, 2)
+    vacant.answer("gh_questions", _answer(0))
+    assert _patrol(vacant).returncode == 10
+    doc = _verdict(vacant)
+    assert (doc["exit"], doc["slots_exit"]) == (10, 13)
+
+
+def test_github_not_read_writes_a_verdict_not_judged(vacant: Harness) -> None:
+    vacant.answer("gh_questions", _answer(0))
+    assert _patrol(vacant, "--max-gh", "0").returncode == 0
+    doc = _verdict(vacant)
+    assert doc["exit"] == 0
+    assert doc["slots_exit"] is doc["free"] is doc["research_open"] is None

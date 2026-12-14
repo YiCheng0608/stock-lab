@@ -143,10 +143,12 @@ def _todo(number, title="[任務] 下一張", body="", blocked=(), milestone="V1
     }
 
 
-def _answer(issues=(), prs=(), merged=(), board=()) -> dict:
+def _answer(issues=(), prs=(), merged=(), board=(), research=2) -> dict:
+    """QUERY's answer; RESEARCH open research-loop Issues (#1582; 2 is no exit 13)."""
     return {
         "data": {
             "repository": {
+                "research": {"totalCount": research},
                 "issues": {"totalCount": len(issues), "nodes": list(issues)},
                 "pullRequests": {"totalCount": len(prs), "nodes": list(prs)},
                 "merged": {"nodes": list(merged)},
@@ -879,3 +881,71 @@ def test_a_cancelled_duplicate_run_is_not_a_red_ci() -> None:
     pr = _pr(20, "task/10-x", [_commit(SHA_A)], [review], runs=runs)
     v = _one(_answer([_issue(10)], [pr]), _tasks((10, "x", SHA_A, "clean")))
     assert (v.counted, v.reason) == (True, "CI 紅（PR #20）")
+
+
+# --- #1582: research tickets below 2 with a slot free and nothing to dispatch ---------
+
+# 台北 2026-12-13 21:20 was in the daily window; 08:00 the next morning is not.
+MORNING = int(datetime(2026, 12, 14, 8, 0, tzinfo=TAIPEI).timestamp())
+NOTHING = [_todo(30, blocked=[(29, "OPEN")])]
+
+
+def _research(n: int | None, board=NOTHING) -> dict:
+    """The answer with N open research-loop Issues (QUERY's research alias), or none read."""
+    answer = _answer([_issue(29)], board=board, research=n)
+    if n is None:
+        del answer["data"]["repository"]["research"]
+    return answer
+
+
+@pytest.mark.parametrize("n", [0, 1])
+def test_research_below_two_with_nothing_to_dispatch_exits_13(n: int) -> None:
+    lines, code = slots.report(_research(n), {}, MORNING)
+    assert code == slots.RESEARCH_EXIT == 13
+    assert lines[-1] == (
+        f"研究單 {n}／2 張，名額空 3 個，待辦沒有可派的單：照 research-loop 開研究單"
+    )
+
+
+def test_two_research_tickets_print_no_research_line() -> None:
+    lines, code = slots.report(_research(2), {}, MORNING)
+    assert code == 0
+    assert lines[-1] == "名額空缺 3 個，待辦沒有可派的單"
+    assert not any(line.startswith("研究單") for line in lines)
+
+
+def test_the_daily_window_prints_no_research_line() -> None:
+    at = int(datetime(2026, 12, 13, 21, 30, tzinfo=TAIPEI).timestamp())
+    lines, code = slots.report(_research(0), {}, at)
+    assert code == 0
+    assert lines[-1] == "名額空缺 3 個，待辦沒有可派的單"
+
+
+def test_a_task_to_dispatch_keeps_exit_11_whatever_the_research_count() -> None:
+    lines, code = slots.report(_research(0, board=[_todo(33)]), {}, MORNING)
+    assert code == slots.VACANCY_EXIT == 11
+    assert lines[-1] == "名額空缺 3 個，請派工：#33"
+
+
+def test_research_count_not_read_is_not_zero() -> None:
+    lines, code = slots.report(_research(None), {}, MORNING)
+    assert code == 0
+    assert (
+        lines[-1]
+        == "名額空缺 3 個，待辦沒有可派的單；研究單：未查完（沒讀到 research-loop 的張數）"
+    )
+
+
+def test_no_free_slot_prints_no_research_line() -> None:
+    tasks = _tasks(*((n, "x", SHA_A, "clean") for n in (10, 11, 12)))
+    answer = _research(0)
+    answer["data"]["repository"]["issues"]["nodes"] += [_issue(n) for n in (10, 11, 12)]
+    answer["data"]["repository"]["issues"]["totalCount"] = 4
+    lines, code = slots.report(answer, tasks, MORNING)
+    assert code == 0
+    assert not any(line.startswith("研究單") for line in lines)
+
+
+def test_the_query_counts_the_open_research_tickets_in_the_same_call() -> None:
+    assert 'research:issues(states:OPEN,labels:["research-loop"]' in slots.QUERY
+    assert slots.QUERY.isascii()

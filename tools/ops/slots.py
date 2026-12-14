@@ -30,7 +30,7 @@ OpenQuestions name and every field coordinator_json.unanswered_questions reads, 
 body for governance_check, #807).
 
   query                      the GraphQL query (no stdin)
-  report NOW WORKTREES STATUS [MONITOR_STATE]
+  report NOW WORKTREES STATUS [MONITOR_STATE [FIELDS]]
                              stdin is the answer, or nothing when GitHub was not read; NOW
                              is epoch seconds, WORKTREES a file with `git worktree list
                              --porcelain` ("" when git could not list it), STATUS a file
@@ -44,12 +44,23 @@ body for governance_check, #807).
                              otherwise; 64 bad arguments. MONITOR_STATE is the monitor's
                              monitor-state.json: a task whose engineer terminal it saw at
                              a permission or trust menu is tagged 工程師停在確認框 in the
-                             名額 line and its own line (#873).
+                             名額 line and its own line (#873). With a slot free, nothing
+                             to dispatch and fewer than RESEARCH_LIMIT open research-loop
+                             Issues (QUERY's research alias), outside the daily window,
+                             the last line is "研究單 n／2 張，名額空 m 個，待辦沒有可派的單：
+                             照 research-loop 開研究單" and the exit 13 (#1582); the count
+                             not read is never 0. FIELDS, a 6th argument, is a file the
+                             verdict's fields are written to (verdict_doc).
+  verdict LOGS NOW EXIT FIELDS
+                             write LOGS/slots-verdict.json (verdict_doc) through a
+                             temporary file and os.replace; EXIT is patrol's. Exit 2 when
+                             it cannot be written.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -78,6 +89,11 @@ DAILY_START, DAILY_END = (
     int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
 )
 VACANCY_EXIT = 11
+# Open research-loop Issues at most (.claude/skills/research-loop/SKILL.md 1. 先看能不能開)
+# and the exit when fewer are open, a slot is free and no 待辦 can be dispatched (#1582).
+RESEARCH_LABEL = "research-loop"
+RESEARCH_LIMIT = 2
+RESEARCH_EXIT = 13
 # Commits of a PR read: the reviewed head is looked for among them.
 COMMITS = 100
 # Check runs of the head read: two runs of every job of ci.yml fit (a cancelled duplicate).
@@ -96,6 +112,8 @@ QUERY = (
     "query OpenQuestions($owner:String!,$name:String!){"
     "repository(owner:$owner,name:$name){"
     f"{GOVERNANCE_FIELDS} "
+    # The open research-loop Issues, counted only (#1582): the same call, no other gh.
+    f'research:issues(states:OPEN,labels:["{RESEARCH_LABEL}"]){{totalCount}} '
     f"issues(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD}}}}}"
     f"pullRequests(states:OPEN,first:{PAGE}){{totalCount nodes{{{_THREAD} url "
     "headRefName headRefOid "
@@ -496,9 +514,21 @@ def menu_notes(state, now: int) -> dict[int, str]:
 
 
 def report(
-    doc, tasks: dict[int, list[Worktree]], now: int, menus: dict[int, str] | None = None
+    doc,
+    tasks: dict[int, list[Worktree]],
+    now: int,
+    menus: dict[int, str] | None = None,
+    fields: dict | None = None,
 ) -> tuple[list[str], int]:
-    menus = menus or {}
+    """The lines and the exit; FIELDS, when given, gets what the verdict file holds
+    (verdict_doc) once the slots are judged: nothing when GitHub was not read."""
+    lines, code, judged = _report(doc, tasks, now, menus or {})
+    if fields is not None and judged is not None:
+        fields.update(judged, slots_exit=code)
+    return lines, code
+
+
+def _report(doc, tasks, now, menus):
     verdicts = decide(doc, tasks, now)
     counted = [v for v in verdicts if v.counted]
     free = max(SLOTS - len(counted), 0)
@@ -526,8 +556,12 @@ def report(
         lines.append(
             f"  #{v.issue} {'算' if v.counted else '不算'}：{v.reason}{link}（{where}）{menu}"
         )
-    if unread or free == 0:
-        return lines, 0
+    if unread:
+        return lines, 0, None
+    research = get(doc, "data.repository.research.totalCount")
+    research = research if isinstance(research, int) else None
+    if free == 0:
+        return lines, 0, {"free": 0, "research_open": research, "dispatchable": []}
     board = get(doc, "data.user.projectV2.items")
     if doc.get("errors"):
         # A partial answer (gh exits 1 with data and errors): which part is missing is
@@ -538,10 +572,10 @@ def report(
             if isinstance(e, dict)
         )
         lines.append(f"名額空缺 {free} 個；待辦：未查完（GitHub 回部分錯誤：{paths}）")
-        return lines, 0
+        return lines, 0, None
     if board is None:
         lines.append(f"名額空缺 {free} 個；待辦：未查完（看板沒讀到）")
-        return lines, 0
+        return lines, 0, None
     repo = get(doc, "data.repository") or {}
     open_numbers = None
     if all(
@@ -581,17 +615,31 @@ def report(
         + "）："
     )
     lines += shown or ["  （沒有可派的 [任務]）"]
+    judged = {"free": free, "research_open": research, "dispatchable": ready[:free]}
     if not ready:
+        if research is None:
+            # Not read is never 0 (#1582): no research line, no exit 13.
+            lines.append(
+                f"名額空缺 {free} 個，待辦沒有可派的單；研究單：未查完"
+                f"（沒讀到 {RESEARCH_LABEL} 的張數）"
+            )
+            return lines, 0, judged
+        if research < RESEARCH_LIMIT and not in_daily(now):
+            lines.append(
+                f"研究單 {research}／{RESEARCH_LIMIT} 張，名額空 {free} 個，"
+                f"待辦沒有可派的單：照 {RESEARCH_LABEL} 開研究單"
+            )
+            return lines, RESEARCH_EXIT, judged
         lines.append(f"名額空缺 {free} 個，待辦沒有可派的單")
-        return lines, 0
+        return lines, 0, judged
     picks = "、".join(f"#{n}" for n in ready[:free])
     if in_daily(now):
         lines.append(
             f"名額空缺 {free} 個，請派工：{picks}（台北 {DAILY} daily 時段不派新工，只印出）"
         )
-        return lines, 0
+        return lines, 0, judged
     lines.append(f"名額空缺 {free} 個，請派工：{picks}")
-    return lines, VACANCY_EXIT
+    return lines, VACANCY_EXIT, judged
 
 
 def _short(reason: str) -> str:
@@ -614,18 +662,65 @@ def _read(path: str) -> str | None:
         return handle.read()
 
 
+VERDICT = "slots-verdict.json"
+
+
+def verdict_doc(now: int, exit_code: int, fields: dict | None) -> dict:
+    """What <logs>/slots-verdict.json holds (#1582): when (UTC ISO), patrol's exit, and
+    the slots' own verdict: slots_exit 0, 11 or 13 (the daily window's is 0), free, the
+    open research-loop Issues (None when not read) and the 待辦 to dispatch; all four
+    None when the slots were not judged (GitHub not read)."""
+    fields = fields or {}
+    return {
+        "at": datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "exit": exit_code,
+        "slots_exit": fields.get("slots_exit"),
+        "free": fields.get("free"),
+        "research_open": fields.get("research_open"),
+        "dispatchable": fields.get("dispatchable"),
+    }
+
+
+def write_verdict(logs: str, now: int, exit_code: int, fields_path: str) -> None:
+    """Through a temporary file in LOGS and os.replace: the monitor never reads half."""
+    try:
+        fields = json.loads(_read(fields_path) or "null")
+    except (OSError, ValueError):
+        fields = None
+    doc = verdict_doc(now, exit_code, fields if isinstance(fields, dict) else None)
+    target = os.path.join(logs, VERDICT)
+    tmp = os.path.join(logs, f".{VERDICT}.tmp.{os.getpid()}")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(doc, handle, ensure_ascii=False)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(newline="\n")
     if argv[:1] == ["query"]:
         print(QUERY)
         return 0
-    if len(argv) not in (4, 5) or argv[0] != "report" or not argv[1].isdigit():
+    if argv[:1] == ["verdict"]:
+        if len(argv) != 5 or not argv[2].isdigit() or not argv[3].isdigit():
+            print(__doc__, file=sys.stderr)
+            return 64
+        try:
+            write_verdict(argv[1], int(argv[2]), int(argv[3]), argv[4])
+        except OSError as error:
+            print(f"slots-verdict.json：{error}", file=sys.stderr)
+            return 2
+        return 0
+    if len(argv) not in (4, 5, 6) or argv[0] != "report" or not argv[1].isdigit():
         print(__doc__, file=sys.stderr)
         return 64
     now = int(argv[1])
     porcelain, status = _read(argv[2]), _read(argv[3]) or ""
     menus = {}
-    if len(argv) == 5:
+    if len(argv) >= 5 and argv[4]:
         try:
             menus = menu_notes(json.loads(_read(argv[4]) or "null"), now)
         except (OSError, ValueError):
@@ -640,7 +735,16 @@ def main(argv: list[str]) -> int:
         doc = None
     if not isinstance(doc, dict) or get(doc, "data.repository") is None:
         doc = None
-    lines, code = report(doc, task_worktrees(porcelain, _status(status)), now, menus)
+    fields: dict = {}
+    lines, code = report(
+        doc, task_worktrees(porcelain, _status(status)), now, menus, fields
+    )
+    if len(argv) == 6 and argv[5] and fields:
+        try:
+            with open(argv[5], "w", encoding="utf-8") as handle:
+                json.dump(fields, handle)
+        except OSError:
+            pass  # the verdict file then says not judged
     for line in lines:
         print(line)
     return code
