@@ -11605,6 +11605,22 @@ BU1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **重疊比例只列出**：分母是 BU1 當天的名單檔數；BU1 或對方當天沒有名單的日子不計入平均，同第十五～五十輪。各輪的名單用各自工具現行版本的定義在同一個 T 算，不另寫一份。Spearman 排序相關在「子集 ∩ AQ2 的 `rd_at` 有值」的公司裡算，兩邊同值取平均名次。
 - **產業分布的取法**：同[第五十輪實作釋義](#第五十輪實作釋義)：一檔在成員表同一份快照有幾個產業碼時，每個碼各算一次；成員表沒有這一檔的記「未知」；成員表 2024-09 以後的事件日用最後一份，報告註明。只影響只列出的那一欄，不影響名單。
 
+### 文獻異象清單對照（Chen & Zimmermann）
+
+research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
+
+- **清單**：Chen & Zimmermann `OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分兩張單，不重疊。
+- **對照到第五十五輪**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種狀態。只依定義判斷，不看各輪報告的數字。
+- **不算登記次數**：對照與候選排序都不是登記，不進[多重比較](#多重比較)的累計；候選要由之後的登記單照本檔的規則登記。
+
+#### B：財報、分析師、13F（#1581）
+
+- **版本**：`SignalDoc.csv` sha256 `0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178`。範圍是 `Cat.Data` 為 `Accounting`（99）、`Analyst`（18）、`13F`（8）的 125 個。
+- **各狀態計數**：已登記 5、已評估不登記 31、同機制 54、缺資料 29（`Analyst` 18 個全部是分析師預估或信用評等沒有免費來源）、資料晚於 2017 年底 1、不適用 4（13F，只有空方）、候選 1。
+- **對照表**：[`pr-assets/1581` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1581/catalog)。每列寫狀態、對應的代號或理由，以及依據的本檔段落。
+- **候選**：ChAssetTurnover（資產週轉率的變化大者先，Soliman 2008）。排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 87 項（[決定 7683670845](https://github.com/YiCheng0608/stock-lab/issues/1581#issuecomment-7683670845)）。
+- **存證**：`stock-lab-data/evidence/1581/`。內容有下載的原檔、對照腳本與研究 DB 的唯讀計數，以及外部請求紀錄。
+
 ## 隔夜美股條件研究
 
 這一段回答：T+1 開盤前才知道的隔夜美股漲跌，能不能分辨今日名單之後的結果（[#855](https://github.com/YiCheng0608/stock-lab/issues/855)，#567 的隔夜版）。設計在看任何結果前以提問 [7018248685](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018248685) 貼出，統籌決定 [7018301183](https://github.com/YiCheng0608/stock-lab/issues/855#issuecomment-7018301183) 核准並加了一層「有優勢」。研究只產報告，不改評分、排序、08:45 通知或 `candidate_score`；美股依 #547 仍只顯示。
