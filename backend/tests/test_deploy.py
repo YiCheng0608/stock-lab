@@ -1496,3 +1496,12 @@ def test_a_deploy_runs_the_host_sweep_and_reports_it(harness):
         "steps": [],
         "error": "sweep.sh 沒有印出 JSON（exit 5）",
     }
+
+
+def test_codex_overlay_is_explicit(harness, tmp_path):
+    login = tmp_path / "dedicated login"
+    login.mkdir()
+    result = harness.deploy("v1", "--no-comment", "--codex-home", str(login))
+    assert result.code == 0, result.out
+    commands = [c for c in harness.calls("docker") if c.startswith("compose -p")]
+    assert commands and all("docker-compose.codex.yml" in c for c in commands)

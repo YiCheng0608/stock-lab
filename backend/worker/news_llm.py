@@ -52,6 +52,7 @@ from app.models import (
     NewsLlmResult,
 )
 
+from . import agent_provider as agent
 from . import sources
 from .news_sources import TAIPEI
 from .pipeline import _upsert_raw_payload
@@ -112,7 +113,12 @@ STRIPPED_ENV_PREFIXES = ("CLAUDE_CODE_", "ANTHROPIC_")
 # ``claude setup-token``, which the scheduler container gets from .env (#337).
 OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 # The batch uses the subscription login only; with these set it refuses to run.
-API_KEY_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+API_KEY_ENV = (
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+)
 # A failed call is an authentication failure (not_logged_in: no login, or a
 # login or CLAUDE_CODE_OAUTH_TOKEN that expired or was revoked) when its
 # api_error_status is 401, or its stderr or error result (is_error) has one of
@@ -126,6 +132,8 @@ API_KEY_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 AUTH_ERROR_TEXT = (
     "not logged in",
     "/login",
+    "codex login",
+    "401 unauthorized",
     "please log in",
     "failed to authenticate",
     "authentication_failed",
@@ -139,7 +147,7 @@ FATAL_REASONS = frozenset({"not_logged_in", "rate_limited", "cli_not_started"})
 # not sent again for this prompt version.
 SETTLED_STATUSES = ("done", "skipped_stale", "rejected")
 RAW_SOURCE = "news_llm"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 
 DIRECTIONS = ("positive", "negative", "mixed", "unknown")
 SCOPES = ("instrument", "theme", "market")
@@ -271,11 +279,12 @@ def prompt_sha256(text: str | None = None) -> str:
 
 
 def cli_prefix() -> list[str]:
-    """The CLI command: ``STOCK_CLAUDE_CLI`` as a path or a JSON list, else ``claude``."""
+    """The selected provider’s CLI path or JSON argument prefix."""
 
-    value = os.environ.get(CLI_ENV, "").strip()
+    key = "STOCK_CODEX_CLI" if agent.PROVIDER == "codex" else CLI_ENV
+    value = os.environ.get(key, "").strip()
     if not value:
-        return ["claude"]
+        return [agent.PROVIDER]
     if value.startswith("["):
         parsed = json.loads(value)
         if not (
@@ -283,7 +292,7 @@ def cli_prefix() -> list[str]:
             and parsed
             and all(isinstance(part, str) and part for part in parsed)
         ):
-            raise ValueError(f"{CLI_ENV} must be a path or a JSON list of strings")
+            raise ValueError(f"{key} must be a path or a JSON list of strings")
         return parsed
     return [value]
 
@@ -313,6 +322,8 @@ def preflight() -> tuple[list[str] | None, str | None]:
 def cli_arguments(
     model: str = MODEL, schema: dict[str, Any] = OUTPUT_SCHEMA
 ) -> list[str]:
+    if agent.PROVIDER == "codex":
+        return agent.codex_args(model, schema)
     return [
         "-p",
         "--no-session-persistence",
@@ -333,6 +344,19 @@ def cli_arguments(
 
 
 def child_env() -> dict[str, str]:
+    if agent.PROVIDER == "codex":
+        allowed = {
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "CODEX_HOME",
+        }
+        return {k: v for k, v in os.environ.items() if k.upper() in allowed}
     return {
         key: value
         for key, value in os.environ.items()
@@ -342,12 +366,18 @@ def child_env() -> dict[str, str]:
 
 
 def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
-    """Run the CLI with the prompt on stdin, in an empty directory."""
+    """Run the selected CLI on stdin. Keep the original runner name for callers."""
 
     with tempfile.TemporaryDirectory(prefix="news-llm-") as cwd:
+        args = list(argv)
         try:
+            if agent.PROVIDER == "codex":
+                index = args.index("--output-schema") + 1
+                path = Path(cwd) / "schema.json"
+                path.write_text(args[index], encoding="utf-8")
+                args[index] = str(path)
             completed = subprocess.run(
-                list(argv),
+                args,
                 input=prompt.encode("utf-8"),
                 capture_output=True,
                 cwd=cwd,
@@ -361,6 +391,16 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
             )
         except OSError as exc:
             return CliResult(None, "", "", error=f"{type(exc).__name__}: {exc}")
+    if agent.PROVIDER == "codex":
+        raw = _decode(completed.stdout)
+        if completed.returncode:
+            return CliResult(completed.returncode, "", _decode(completed.stderr) + raw)
+        try:
+            return CliResult(
+                0, agent.codex_output(raw, args[args.index("--model") + 1]), ""
+            )
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return CliResult(0, "", "invalid Codex response")
     return CliResult(
         completed.returncode, _decode(completed.stdout), _decode(completed.stderr)
     )
@@ -733,7 +773,7 @@ def _store_done(
     run_at: datetime,
 ) -> None:
     row = _result_row(db, item.id) or _new_row(item)
-    row.llm_model = model or MODEL
+    row.llm_model = model or agent.model_for(MODEL)
     row.llm_input_hash = input_hash(item_input(item))
     row.llm_run_at = run_at
     row.llm_status = "done"
@@ -767,7 +807,7 @@ def _store_status(
     if status == "pending" and failures:
         # A whole-batch failure is not the item's: keep its count.
         error = f"{ITEM_FAILED} {failures}/{MAX_ITEM_ATTEMPTS} earlier; {error}"
-    row.llm_model = model or row.llm_model or MODEL
+    row.llm_model = model or row.llm_model or agent.model_for(MODEL)
     row.llm_input_hash = input_hash(item_input(item))
     row.llm_run_at = run_at
     row.llm_status = status
@@ -963,7 +1003,7 @@ def _metadata(
     return {
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": prompt_sha256(template),
-        "model": MODEL,
+        "model": agent.model_for(MODEL),
         "batch_size": BATCH_SIZE,
         "limit": limit,
         "date_filter": date_filter,
@@ -1002,7 +1042,7 @@ def _failed_run(db: Session, label_date: date, reason: str) -> IngestionRun:
     now = utcnow()
     run = IngestionRun(
         run_type="news_llm",
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="failed",
         records=0,
@@ -1064,7 +1104,7 @@ def run_news_llm(
         }
     run = IngestionRun(
         run_type="news_llm",
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="running",
         records=0,

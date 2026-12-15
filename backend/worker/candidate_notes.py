@@ -47,6 +47,7 @@ from app.models import (
 )
 from app.strategies import REGISTRY
 
+from . import agent_provider as agent
 from . import pipeline, sources
 from .candidates import _taipei_news_date
 from .news_llm import (
@@ -87,7 +88,7 @@ LEVELS_MAX_CHARS = 160
 RISKS_MAX_CHARS = 120
 RUN_TYPE = "candidate_notes"
 RAW_SOURCE = "candidate_notes"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 BOARD_LABELS = {"industry": "產業", "theme": "題材"}
 _NOTE_FIELDS = ("id", "selection", "levels", "risks")
 _NOTE_LIMITS = {
@@ -312,7 +313,7 @@ def _store(
         stored.llm_status = "pending"
         stored.llm_error = (error or "")[:500]
     else:
-        stored.llm_model = model or MODEL
+        stored.llm_model = model or agent.model_for(MODEL)
         stored.llm_status = "done"
         stored.llm_error = None
         stored.ai_selection = note["selection"]
@@ -415,7 +416,7 @@ def _metadata(
     return {
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": prompt_sha256(template),
-        "model": MODEL,
+        "model": agent.model_for(MODEL),
         "batch_size": BATCH_SIZE,
         "trading_date": trading_date.isoformat(),
         "candidate_run_id": candidate_run_id,
@@ -461,7 +462,7 @@ def _failed_run(db: Session, label_date: date, reason: str) -> IngestionRun:
     now = utcnow()
     run = IngestionRun(
         run_type=RUN_TYPE,
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="failed",
         records=0,
@@ -567,7 +568,7 @@ def run_candidate_notes(
     template = prompt_text()
     run = IngestionRun(
         run_type=RUN_TYPE,
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="running",
         records=0,

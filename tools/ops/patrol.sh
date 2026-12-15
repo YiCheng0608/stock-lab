@@ -62,7 +62,7 @@
 #   marker; the count not read is never 0); 64 bad arguments.
 #
 # Usage: patrol.sh [options]
-#   --session-id ID   default $CLAUDE_CODE_SESSION_ID
+#   --session-id ID   default $CLAUDE_CODE_SESSION_ID or $CODEX_THREAD_ID
 #   --terminal H      default $ORCA_TERMINAL_HANDLE
 #   --done X          mark events handled before listing the rest: X is an event id, or
 #                     a seq for every event not done up to it (pending or quiet, #440);
@@ -92,7 +92,7 @@ set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
-session_id="${CLAUDE_CODE_SESSION_ID:-}" handle="${ORCA_TERMINAL_HANDLE:-}" max_gh=default take_over=0 done_args=()
+session_id="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" handle="${ORCA_TERMINAL_HANDLE:-}" max_gh=default take_over=0 done_args=()
 heartbeat_only=0 transcript="${STOCK_TRANSCRIPT:-}" overview=0 overview_numbers=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -127,7 +127,7 @@ context_limit="${STOCK_CONTEXT_LIMIT:-320000}"
 case "$context_limit" in '' | *[!0-9]* | 0*) die "STOCK_CONTEXT_LIMIT 要是正整數（token 數）：$context_limit" 64 ;; esac
 gov_limit="$wf_governance_body_limit"
 case "$gov_limit" in '' | *[!0-9]* | 0*) die "STOCK_GOVERNANCE_BODY_LIMIT 要是正整數（位元組數）：$gov_limit" 64 ;; esac
-case "$session_id" in '' | *[!A-Za-z0-9_-]*) die "--session-id（或 CLAUDE_CODE_SESSION_ID）必填，只能有英數、_、-" 64 ;; esac
+case "$session_id" in '' | *[!A-Za-z0-9_-]*) die "--session-id（或 CLAUDE_CODE_SESSION_ID、CODEX_THREAD_ID）必填，只能有英數、_、-" 64 ;; esac
 case "$handle" in '' | -* | *[!A-Za-z0-9_-]*) die "--terminal（或 ORCA_TERMINAL_HANDLE）必填，只能有英數、_、-，不能以 - 開頭" 64 ;; esac
 iso_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 find_python

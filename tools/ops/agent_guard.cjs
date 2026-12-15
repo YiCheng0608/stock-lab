@@ -273,11 +273,11 @@ function segments(command, shell = 'bash') {
 // purpose: a command that only mentions a .env path (a commit message, a grep for the text) is
 // blocked too. Not covered: obfuscated names (.e''nv, $(printf .env)), variables holding the
 // path, and programs that open .env on their own (load_dotenv, compose env_file, docker build).
-const ENV_REASON = '不得讀取、複製或改動 .env（agent 只看 .env.example；.env 由使用者自己建，AGENTS.md）';
+const ENV_REASON = '不得讀取、複製或改動 .env 或 auth.json（agent 只看 .env.example；.env 由使用者自己建，AGENTS.md）';
 // A .env name: after a path separator, quote, space or similar, and not inside a longer word
 // (process.env, .envrc). A trailing * or ? counts: `.env*` matches the file.
-const ENV_NAME = /(?:^|[\s'"`=:/\\<>(,@{[])(\.env(?:\.[\w.*?-]*)?)(?=$|[\s'"`/\\)>,;:|&}\]*?])/gi;
-const isEnvName = (name) => /^\.env(?:\..*)?$/i.test(name) && !/\.example$/i.test(name);
+const ENV_NAME = /(?:^|[\s'"`=:/\\<>(,@{[])(auth\.json|\.env(?:\.[\w.*?-]*)?)(?=$|[\s'"`/\\)>,;:|&}\]*?])/gi;
+const isEnvName = (name) => /^auth\.json$/i.test(name) || /^\.env(?:\..*)?$/i.test(name) && !/\.example$/i.test(name);
 // A walk for .env files under a search root gives up (and blocks) past these.
 const WALK_DEPTH = 12;
 const WALK_LIMIT = 50000;
@@ -1725,6 +1725,16 @@ function denial(input) {
     }
   }
   switch (name) {
+    case 'apply_patch': {
+      if (typeof tool.command !== 'string') throw new TypeError('missing patch');
+      const targets = [...tool.command.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
+      if (!targets.length) throw new TypeError('missing patch target');
+      for (const [, target] of targets) {
+        const reason = denial({cwd: input.cwd, tool_name: 'Edit', tool_input: {file_path: target.trim()}});
+        if (reason) return reason;
+      }
+      return null;
+    }
     case 'Edit':
     case 'Write':
       return (

@@ -40,6 +40,16 @@ os.environ.pop("STOCK_JOB_LOCK", None)
 # run the tests (Issue 339): a real token never reaches a test, and the tests see what CI's
 # jobs (no env file) do.
 os.environ.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
+# Claude fixtures must never select a real Codex CLI inherited from an agent terminal.
+for key in (
+    "STOCK_AGENT_PROVIDER",
+    "STOCK_CODEX_CLI",
+    "CODEX_THREAD_ID",
+    "CODEX_API_KEY",
+    "OPENAI_API_KEY",
+):
+    os.environ.pop(key, None)
+os.environ["CODEX_HOME"] = str(_TEST_ROOT / "codex")
 os.environ.pop("GH_TOKEN", None)
 # The event monitor's wake token (Issue 338): no test wakes the coordinator with the real one.
 os.environ.pop("STOCK_WAKE_TOKEN", None)

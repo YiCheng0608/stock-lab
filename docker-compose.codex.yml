@@ -1,0 +1,13 @@
+# Use only with the scheduler. Keep its writable ChatGPT login outside the repo.
+services:
+  scheduler:
+    environment:
+      STOCK_AGENT_PROVIDER: codex
+      CODEX_HOME: /home/app/.codex
+      CLAUDE_CODE_OAUTH_TOKEN: ""
+    volumes:
+      - type: bind
+        source: ${STOCK_CODEX_HOME:?Set STOCK_CODEX_HOME to a dedicated directory outside the repo}
+        target: /home/app/.codex
+        bind:
+          create_host_path: false

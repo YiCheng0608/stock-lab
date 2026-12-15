@@ -5,7 +5,7 @@
 #   docker compose run --rm --no-deps scheduler bash /app/tools/compose/no_env_llm.sh
 #
 # On a throwaway database under /tmp (not the stock-data volume) with one news item, the real
-# claude runs news-llm: the batch must end pending (not_logged_in) and news-llm exit 1, with no
+# selected CLI runs news-llm: the batch must end pending (not_logged_in) and news-llm exit 1, with no
 # crash; then the watchdog must end 0 with gh refused (exit 4) and the llm_auth comment held
 # back. Prints the evidence; exits 1 on the first mismatch.
 set -uo pipefail
@@ -15,10 +15,11 @@ fail() {
     exit 1
 }
 
-tokens="$(env | grep -cE '^(CLAUDE_CODE_OAUTH_TOKEN|GH_TOKEN|GITHUB_TOKEN|ANTHROPIC_[A-Z_]*)=')"
+tokens="$(env | grep -cE '^(CLAUDE_CODE_OAUTH_TOKEN|CODEX_API_KEY|OPENAI_API_KEY|GH_TOKEN|GITHUB_TOKEN|ANTHROPIC_[A-Z_]*)=')"
 [ "$tokens" = 0 ] || fail "$tokens token variables in the container"
 [ ! -e "$HOME/.claude/.credentials.json" ] || fail "a claude login is in the container"
-echo "ok no token variable and no claude login in the container"
+[ ! -e "$HOME/.codex/auth.json" ] || fail "a codex login is in the container"
+echo "ok no token or login in the container (${STOCK_AGENT_PROVIDER:-claude})"
 
 # Not the volume: compose fixes STOCK_* to /data, these override it for this script only.
 export STOCK_DATA_DIR=/tmp/no-env STOCK_DB_PATH=/tmp/no-env/stock.db STOCK_RAW_DIR=/tmp/no-env/raw

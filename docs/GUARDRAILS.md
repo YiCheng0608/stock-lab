@@ -7,6 +7,8 @@
 
 | 規則 | 強制手段 | 檔案／設定 |
 | --- | --- | --- |
+| Codex 派工的模型及強度需符合[映射](ops/AGENT_PROVIDERS.md)，批次拒絕 API 金鑰 | 不符即中止，無跨供應者重試 | `backend/worker/agent_provider.py`、`backend/worker/news_llm.py`、`tools/ops/dispatch.sh` |
+| Codex 的 Bash、apply_patch 與索引 MCP 也套用既有守衛，兩路皆保護 auth.json | 信任並啟用 PreToolUse 後才有保護。移動檔案也檢查目的地 | `.codex/hooks.json`、`tools/ops/agent_guard.cjs` |
 | 改產品或高風險路徑的 PR 要對應 Issue（`Closes #<issue>`） | CI `pr` 規則 a | `tools/ci/checks.py`（`needs_issue`；產品與高風險路徑是 `ci_rules` 的 `tools/ci/stock_lab_checks.py` 的 `product_paths`、`HIGH_RISK_PATHS`，#1514）、`.github/workflows/ci.yml`（`pr` job） |
 | 「AC 逐條結果」每條要有內容 | CI `pr` 規則 b | `tools/ci/checks.py`（`ac_results`） |
 | AC 證據是命令與輸出、查詢結果或截圖連結，只寫「通過」不算 | 無（統籌 review；規則 b 只查有沒有內容） | `docs/WORKFLOW.md` |

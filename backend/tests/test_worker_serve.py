@@ -153,6 +153,7 @@ class ServeTree(Tree):
         # at the top.
         for name in (
             "serve.py",
+            "agent_provider.py",
             "notify.py",
             "preopen.py",
             "premarket_ai.py",

@@ -23,7 +23,7 @@
 # Options for all: --data-dir DIR (default $STOCK_DATA_DIR, then $HOME/<data_dir_name>,
 #   docs/ops/WORKFLOW_CONFIG.md),
 #   --python EXE (default $STOCK_PYTHON, then this checkout's .venv, then python3),
-#   --session-id ID (default $CLAUDE_CODE_SESSION_ID; recorded, may be empty).
+#   --session-id ID (default $CLAUDE_CODE_SESSION_ID or $CODEX_THREAD_ID; recorded, may be empty).
 # Exit: 0 done; 64 bad arguments (nothing written); 3 done of an id never added; 2 no
 #   logs/ directory, no Python, or the file locked by another add/done past 5 seconds.
 # Test hook: PATROL_NOW (epoch seconds).
@@ -38,7 +38,7 @@ case "$command" in
   add | done | list) shift ;;
   *) die "unknown command: $command（add、done、list）" 64 ;;
 esac
-session_id="${CLAUDE_CODE_SESSION_ID:-}" args=()
+session_id="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --data-dir | --python | --session-id)

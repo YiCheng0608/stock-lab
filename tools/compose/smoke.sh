@@ -146,4 +146,6 @@ done
 echo "== 5. LLM step and watchdog without an env file"
 "${base[@]}" run --rm --no-deps -T scheduler bash /app/tools/compose/no_env_llm.sh < /dev/null
 
+"${base[@]}" run --rm --no-deps -T -e STOCK_AGENT_PROVIDER=codex scheduler bash /app/tools/compose/no_env_llm.sh < /dev/null
+
 echo "compose smoke passed"

@@ -994,7 +994,10 @@ class _Job:
             or os.environ.get("STOCK_CLAUDE_CLI")
             or "claude (PATH)"
         )
-        self.log(f"--- news-llm start claude_cli={claude_shown}")
+        if os.environ.get("STOCK_AGENT_PROVIDER") == "codex":
+            self.log("--- news-llm start codex_cli=codex")
+        else:
+            self.log(f"--- news-llm start claude_cli={claude_shown}")
         result: int | str
         if time.monotonic() >= self.deadline:
             result = "timeout"

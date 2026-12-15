@@ -447,17 +447,17 @@ def main() -> None:
     preopen_check.add_arguments(preopen_parser)
     premarket_parser = subparsers.add_parser(
         "premarket-ai",
-        help="早盤 AI 判讀（#1041）：截止 08:15 的輸入快照、claude -p（sonnet）、核對，存進 premarket_ai_readings",
+        help="早盤 AI 判讀（#1041）：截止 08:15 的輸入快照、LLM CLI（sonnet）、核對，存進 premarket_ai_readings",
     )
     premarket_job.add_arguments(premarket_parser)
     ai_list_parser = subparsers.add_parser(
         "ai-list",
-        help="AI 名單（#1145）：截止 08:15 的輸入快照加價位事實、claude -p（sonnet）從候選池挑名單、核對價位，存進 ai_list_readings／ai_list_picks",
+        help="AI 名單（#1145）：截止 08:15 的輸入快照加價位事實、LLM CLI（sonnet）從候選池挑名單、核對價位，存進 ai_list_readings／ai_list_picks",
     )
     ai_list_job.add_arguments(ai_list_parser)
     ai_short_parser = subparsers.add_parser(
         "ai-short",
-        help="AI 短線名單（#1231）：截止 08:15 的快照、短線池每檔的價量籌碼與價位事實、claude -p（sonnet）挑最多 5 檔、核對價位，存進 ai_list_readings／ai_list_picks（list_kind=short）",
+        help="AI 短線名單（#1231）：截止 08:15 的快照、短線池每檔的價量籌碼與價位事實、LLM CLI（sonnet）挑最多 5 檔、核對價位，存進 ai_list_readings／ai_list_picks（list_kind=short）",
     )
     ai_short_job.add_arguments(ai_short_parser)
     intraday_parser = subparsers.add_parser(
@@ -673,7 +673,7 @@ def main() -> None:
     discovery_parser.add_argument(
         "--no-ai",
         action="store_true",
-        help="只重算並存分群，不呼叫 claude -p、不寫候選題材（重放用）",
+        help="只重算並存分群，不呼叫 LLM CLI、不寫候選題材（重放用）",
     )
     for pool_command, pool_help in (
         (
@@ -760,7 +760,7 @@ def main() -> None:
     )
     notes_parser = subparsers.add_parser(
         "candidate-notes",
-        help="以 claude -p 為每日候選產生 AI 進出點說明（同日同提示版本已完成者不重算）",
+        help="以 LLM CLI 為每日候選產生 AI 進出點說明（同日同提示版本已完成者不重算）",
     )
     notes_parser.add_argument(
         "--date", dest="run_date", help="YYYY-MM-DD 候選交易日；未指定使用最新一次候選"
@@ -1950,7 +1950,7 @@ def main() -> None:
         help="YYYY-MM-DD；只標記 run 日期，未指定使用台北今日",
     )
     news_llm_parser = subparsers.add_parser(
-        "news-llm", help="以 claude -p 批次產生新聞摘要、關聯候選與方向判讀"
+        "news-llm", help="以 LLM CLI 批次產生新聞摘要、關聯候選與方向判讀"
     )
     news_llm_parser.add_argument(
         "--date",

@@ -51,6 +51,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import agent_provider as agent
 from . import job, notify
 
 LOCK = "premarket_ai"
@@ -108,7 +109,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="組輸入並真的呼叫一次 claude -p、核對，只印出結果，不寫 DB、raw 與日誌",
+        help="組輸入並真的呼叫一次 LLM CLI、核對，只印出結果，不寫 DB、raw 與日誌",
     )
     parser.add_argument(
         "--dump", help="只給 --dry-run：把輸入快照與 AI 回應寫進這個目錄"
@@ -413,7 +414,7 @@ class _Run:
                     return 0, f"status={SKIPPED} reason=maintenance after_calls=yes"
                 run = IngestionRun(
                     run_type=premarket_reading.RUN_TYPE,
-                    source="claude_cli",
+                    source=f"{agent.PROVIDER}_cli",
                     run_date=self.today,
                     status="running",
                     # The job's start, not the write's (review 7195500836, 2): the

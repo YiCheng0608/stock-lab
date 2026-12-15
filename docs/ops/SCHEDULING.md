@@ -1,6 +1,8 @@
 <!-- owns: 排程、日誌與 run 記錄、重跑與回補、排程限制 -->
 # 排程
 
+CLI、主機登入與容器排程可選 Claude 或 Codex，見[代理切換](AGENT_PROVIDERS.md)。下文的 Claude 指令、模型與 token 僅適用 Claude。
+
 每日排程由排程器定時執行一條命令：`python -m worker.cli job daily` 與 `python -m worker.cli job news`（news 之後接著 `worker.cli news-llm`）（[ROADMAP V1-G1](../ROADMAP.md#v1-範圍基線2026-10-17-核定)）。job（[`backend/worker/job.py`](../../backend/worker/job.py)）自己負責單一執行個體（檔案鎖）、起跑前檢查、單次上限、日誌與保留，不依賴排程器的設定，換排程器只要定時執行同一條命令。job 只在 Linux（[後端 image](SETUP.md#工作目錄環境與啟停)）執行（#333），所以這份程式的排程器是 scheduler 容器的 `worker.cli serve`（[scheduler 容器的排程（serve）](#scheduler-容器的排程serve)）。自動下單不在第一版範圍。
 
 | 排程器 | 跑的程式 | 資料與 job 日誌 | 本節的操作 |

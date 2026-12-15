@@ -62,7 +62,7 @@
 #                      commitments, closed, memory)
 #                      after a run stopped there; from row on, --comment-url is needed
 #   --comment-url URL  the #1 comment an earlier run posted (it printed it)
-#   --session-id ID    default $CLAUDE_CODE_SESSION_ID
+#   --session-id ID    default $CLAUDE_CODE_SESSION_ID or $CODEX_THREAD_ID
 #   --terminal H       this session's terminal, default $ORCA_TERMINAL_HANDLE
 #   --data-dir DIR     default $STOCK_DATA_DIR, then $HOME/<data_dir_name> (docs/ops/WORKFLOW_CONFIG.md)
 #   --python EXE       default $STOCK_PYTHON, then this checkout's .venv, then python3
@@ -85,7 +85,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
 steps_all=(heartbeat listener comment row close relisten commitments closed memory)
-session_id="${CLAUDE_CODE_SESSION_ID:-}" handle="${ORCA_TERMINAL_HANDLE:-}" old="" from=heartbeat comment_url=""
+session_id="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" handle="${ORCA_TERMINAL_HANDLE:-}" old="" from=heartbeat comment_url=""
 old_given=0 closed_only=0 take_over_args=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -187,7 +187,7 @@ if [ "$closed_only" = 1 ]; then
   exit 0
 fi
 [ "$old_given" = 1 ] || die "要給舊統籌的 terminal handle，或 --no-old-terminal" 64
-case "$session_id" in '' | *[!A-Za-z0-9_-]*) die "--session-id（或 CLAUDE_CODE_SESSION_ID）必填，只能有英數、_、-" 64 ;; esac
+case "$session_id" in '' | *[!A-Za-z0-9_-]*) die "--session-id（或 CLAUDE_CODE_SESSION_ID、CODEX_THREAD_ID）必填，只能有英數、_、-" 64 ;; esac
 case "$handle" in '' | -* | *[!A-Za-z0-9_-]*) die "--terminal（或 ORCA_TERMINAL_HANDLE）必填，只能有英數、_、-，不能以 - 開頭" 64 ;; esac
 if [ -n "$old" ]; then
   case "$old" in -* | *[!A-Za-z0-9_-]*) die "舊 handle 只能有英數、_、-，不能以 - 開頭：$old" 64 ;; esac

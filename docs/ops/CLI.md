@@ -1,6 +1,8 @@
 <!-- owns: worker CLI、資料品質與研究結果、worker 測試與驗證 -->
 # worker CLI 與驗證工具
 
+CLI、主機登入與容器排程可選 Claude 或 Codex，見[代理切換](AGENT_PROVIDERS.md)。下文的 Claude 指令、模型與 token 僅適用 Claude。
+
 ## 現有 worker CLI
 
 | 指令 | 行為與限制 |

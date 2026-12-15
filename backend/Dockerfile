@@ -16,6 +16,7 @@ FROM ${NODE_IMAGE} AS node
 FROM ${PYTHON_IMAGE}
 
 ARG GH_VERSION=2.102.0
+ARG CODEX_VERSION=0.177.4
 ARG CLAUDE_CODE_VERSION=2.1.312
 ARG APP_UID=1000
 
@@ -43,7 +44,7 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
     && npm cache clean --force
 
 # The release host fails now and then (HTTP error, curl exit 22: CI runs 42580184938 and

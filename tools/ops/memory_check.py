@@ -275,6 +275,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         given = args.memory_dir or os.environ.get("STOCK_MEMORY_DIR")
         memory = Path(given) if given else default_memory_dir(repo)
+        # A Codex-only host need not have a Claude project. Explicit paths still fail closed.
+        if (
+            not given
+            and os.environ.get("STOCK_AGENT_PROVIDER") == "codex"
+            and not memory.exists()
+        ):
+            print("memory_check: Codex 主機沒有 Claude 記憶目錄，未設定共用記憶")
+            return 0
         failures, count = check(memory, repo, args.ref)
     except SetupError as error:
         print(f"memory_check: {error}", file=sys.stderr)

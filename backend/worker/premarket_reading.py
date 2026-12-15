@@ -53,6 +53,7 @@ from app.premarket_ai import (
     next_sequence,
 )
 
+from . import agent_provider as agent
 from . import sources
 from .news_llm import (
     CALL_TIMEOUT_SECONDS,
@@ -86,7 +87,7 @@ RETRY_REASONS = frozenset({"timeout", "invalid_json", "cli_error", "schema"})
 CHECK_RETRY_REASONS = frozenset({"schema", "unknown_news_ref"})
 RUN_TYPE = "premarket_ai"
 RAW_SOURCE = "premarket_ai"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 REASON_MAX_CHARS = 120
 ACTIONS = ("keep", "reprice", "defer")
 STANCES = ("bullish", "bearish", "neutral")
@@ -796,7 +797,7 @@ def store(
         prompt_version=outcome.prompt_version,
         prompt_sha256=outcome.prompt_sha256,
         schema_sha256=SCHEMA_SHA256,
-        model_alias=MODEL,
+        model_alias=agent.model_for(MODEL),
         llm_model=outcome.llm_model,
         pool_phase=snapshot.pool_phase,
         cutoff_at=snapshot.cutoff_at,
