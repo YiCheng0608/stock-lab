@@ -66,12 +66,21 @@ code=$?
 ! grep -q Traceback /tmp/news-llm.err || fail "news-llm crashed: $(tail -n 5 /tmp/news-llm.err)"
 python - < /dev/null <<'PY' || exit 1
 import json
+import os
 import sqlite3
 import sys
 
 result = json.load(open("/tmp/news-llm.json", encoding="utf-8"))
 batch = result["batches"][0]
-rows = sqlite3.connect("/tmp/no-env/stock.db").execute(
+db = sqlite3.connect("/tmp/no-env/stock.db")
+metadata = json.loads(db.execute(
+    "SELECT metadata_json FROM ingestion_runs WHERE id=?", (result["run_id"],)
+).fetchone()[0])
+expected_calls = 0 if os.environ.get("STOCK_AGENT_PROVIDER") == "codex" else 1
+if result["calls"] != expected_calls or metadata["calls"] != expected_calls or metadata["batches"] != result["batches"]:
+    sys.exit("FAIL: wrong invocation count or persisted batch")
+print(f"ok calls={expected_calls}")
+rows = db.execute(
     "SELECT llm_status, count(*) FROM news_llm_results GROUP BY 1"
 ).fetchall()
 print(f"ok news-llm exit 1: status={result['status']} batch {batch['status']} {batch['reason']}")

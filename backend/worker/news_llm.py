@@ -229,8 +229,10 @@ class CliResult:
     stderr: str
     timed_out: bool = False
     error: str | None = None
+    auth_refused: bool = False
 
 
+LOGIN_REFUSED = CliResult(1, "", "Not logged in", auth_refused=True)
 Runner = Callable[[str, Sequence[str]], CliResult]
 
 
@@ -415,7 +417,7 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
             env = child_env()
             if agent.PROVIDER == "codex":
                 if not _codex_logged_in(args[: args.index("exec")], env):
-                    return CliResult(1, "", "Not logged in")
+                    return LOGIN_REFUSED
                 index = args.index("--output-schema") + 1
                 path = Path(cwd) / "schema.json"
                 path.write_text(args[index], encoding="utf-8")
@@ -911,14 +913,14 @@ def _run_batch(
     number: int,
     items: list[NewsItem],
     template: str,
-    command: list[str],
+    command: list[str] | None,
     runner: Runner,
 ) -> dict[str, Any]:
     inputs = [item_input(item) for item in items]
     prompt = build_prompt(template, inputs)
-    argv = [*command, *cli_arguments()]
+    argv = [*(command or []), *cli_arguments()]
     started = time.monotonic()
-    result = runner(prompt, argv)
+    result = LOGIN_REFUSED if command is None else runner(prompt, argv)
     duration_ms = int((time.monotonic() - started) * 1000)
     run_at = utcnow()
     summary: dict[str, Any] = {
@@ -926,25 +928,28 @@ def _run_batch(
         "news_ids": [item.id for item in items],
         "duration_ms": duration_ms,
     }
-    raw = sources.capture_payload(
-        RAW_SOURCE,
-        RAW_ENDPOINT,
-        {
-            "prompt_version": PROMPT_VERSION,
-            "argv": argv,
-            "prompt": prompt,
-            "returncode": result.returncode,
-            "timed_out": result.timed_out,
-            "error": result.error,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "duration_ms": duration_ms,
-        },
-        run_at.isoformat(),
-        collected_at=run_at,
-    )
-    raw_row = _upsert_raw_payload(db, run, raw)
-    summary["raw_payload_id"] = raw_row.id
+    if result.auth_refused:
+        summary["auth_refused"] = True
+    else:
+        raw = sources.capture_payload(
+            RAW_SOURCE,
+            RAW_ENDPOINT,
+            {
+                "prompt_version": PROMPT_VERSION,
+                "argv": argv,
+                "prompt": prompt,
+                "returncode": result.returncode,
+                "timed_out": result.timed_out,
+                "error": result.error,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "duration_ms": duration_ms,
+            },
+            run_at.isoformat(),
+            collected_at=run_at,
+        )
+        raw_row = _upsert_raw_payload(db, run, raw)
+        summary["raw_payload_id"] = raw_row.id
     envelope: dict[str, Any] | None = None
     try:
         envelope = parse_envelope(result)
@@ -971,7 +976,7 @@ def _run_batch(
                 "pending",
                 str(exc),
                 run=run,
-                raw_payload_id=raw_row.id,
+                raw_payload_id=summary.get("raw_payload_id"),
                 run_at=run_at,
             )
         summary.update(status="pending", reason=exc.reason, error=str(exc)[:500])
@@ -1040,6 +1045,10 @@ def _usage_total(results: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _call_count(results: list[dict[str, Any]]) -> int:
+    return sum(not batch.get("auth_refused", False) for batch in results)
+
+
 def _metadata(
     template: str,
     limit: int,
@@ -1055,7 +1064,7 @@ def _metadata(
         "batch_size": BATCH_SIZE,
         "limit": limit,
         "date_filter": date_filter,
-        "calls": len(results),
+        "calls": _call_count(results),
         "daily_call_limit": DAILY_CALL_LIMIT,
         "stale_skipped": stale,
         "skipped_batches": skipped,
@@ -1127,13 +1136,14 @@ def run_news_llm(
         if abandoned:
             base["abandoned_runs"] = abandoned
     command, problem = preflight()
-    if problem is not None:
+    # A login refusal belongs to the first eligible batch. Keep the items
+    # pending without invoking a runner or charging the daily call limit.
+    if problem is not None and (dry_run or problem != "not_logged_in"):
         # A configuration error writes no pending rows.
         if dry_run:
             return {**base, "status": "failed", "reason": problem}
         run = _failed_run(db, label_date, problem)
         return {**base, "status": "failed", "reason": problem, "run_id": run.id}
-    assert command is not None
     stale = stale_items(db, on_date=on_date, now=now)
     items = select_items(db, on_date=on_date, limit=limit, now=now)
     batches = [
@@ -1198,7 +1208,7 @@ def run_news_llm(
         failed_run.finished_at = utcnow()
         failed_run.metadata_json = {
             **(failed_run.metadata_json or {}),
-            "calls": len(results),
+            "calls": _call_count(results),
             "reason": "run_error",
         }
         db.commit()
@@ -1208,7 +1218,7 @@ def run_news_llm(
             "reason": "run_error",
             "error": error,
             "run_id": run.id,
-            "calls": len(results),
+            "calls": _call_count(results),
         }
 
 
@@ -1232,7 +1242,7 @@ def _send_batches(
     run: IngestionRun,
     batches: list[list[NewsItem]],
     template: str,
-    command: list[str],
+    command: list[str] | None,
     runner: Runner,
     allowed: int,
     results: list[dict[str, Any]],
@@ -1245,7 +1255,7 @@ def _send_batches(
         if stop_reason is not None:
             skipped.append({"batch": number, "news_ids": ids, "reason": stop_reason})
             continue
-        if len(results) >= allowed:
+        if _call_count(results) >= allowed:
             skipped.append(
                 {"batch": number, "news_ids": ids, "reason": "daily_call_limit"}
             )
@@ -1352,7 +1362,7 @@ def _close_run(
         "pending": sum(pending for _done, pending, _rejected in counts),
         "item_failed": sum(len(item.get("item_failed", [])) for item in results),
         "skipped": sum(len(item["news_ids"]) for item in skipped),
-        "calls": len(results),
+        "calls": _call_count(results),
         "usage_total": _usage_total(results),
         "batches": results,
         "skipped_batches": skipped,
