@@ -138,6 +138,10 @@ if [ "$1" = compose ]; then
       mv "$d/images.new" "$d/images"
       exit 0 ;;
     run)
+      if [[ "$*" == *"--entrypoint python scheduler"* ]]; then
+        [ ! -f "$d/login_fails" ]
+        exit $?
+      fi
       [ -f "$d/run_fails" ] && exit 1
       mkdir -p "$d/volume"
       cat >"$d/volume/deploy.json"
@@ -1505,3 +1509,14 @@ def test_codex_overlay_is_explicit(harness, tmp_path):
     assert result.code == 0, result.out
     commands = [c for c in harness.calls("docker") if c.startswith("compose -p")]
     assert commands and all("docker-compose.codex.yml" in c for c in commands)
+    assert any("--entrypoint python scheduler" in c for c in commands)
+
+
+def test_codex_login_refused_before_switch(harness, tmp_path):
+    login = tmp_path / "dedicated login"
+    login.mkdir()
+    (harness.docker / "login_fails").touch()
+    result = harness.deploy("v1", "--no-comment", "--codex-home", str(login))
+    assert result.code == 1 and "ChatGPT" in result.out
+    assert not any(" up -d " in c for c in harness.calls("docker"))
+    assert not (harness.docker / "volume/deploy.json").exists()

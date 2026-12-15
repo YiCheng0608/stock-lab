@@ -133,6 +133,10 @@ AUTH_ERROR_TEXT = (
     "not logged in",
     "/login",
     "codex login",
+    "logged out",
+    "requires chatgpt",
+    "requires logging in",
+    "api key configured",
     "401 unauthorized",
     "please log in",
     "failed to authenticate",
@@ -316,7 +320,44 @@ def preflight() -> tuple[list[str] | None, str | None]:
         found = shutil.which(executable)
     if found is None:
         return None, f"cli_not_found: {executable}"
-    return [found, *prefix[1:]], None
+    command = [found, *prefix[1:]]
+    if agent.PROVIDER == "codex" and not _codex_logged_in(command, child_env()):
+        return None, "not_logged_in"
+    return command, None
+
+
+def _codex_logged_in(command: Sequence[str], env: dict[str, str]) -> bool:
+    """Only trust an explicit writable file login. Never log CLI status (key hints)."""
+    home = Path(env.get("CODEX_HOME", ""))
+    auth = home / "auth.json"
+    try:
+        if (
+            not home.is_absolute()
+            or home.resolve() == (Path.home() / ".codex").resolve()
+            or (home / "config.toml").exists()
+            or auth.is_symlink()
+            or not auth.is_file()
+            or not os.access(auth, os.R_OK | os.W_OK)
+        ):
+            return False
+        with tempfile.NamedTemporaryFile(dir=home):
+            pass
+        with tempfile.TemporaryDirectory(prefix="codex-status-") as cwd:
+            status = subprocess.run(
+                [*command, "-c", agent.CODEX_STORE, "login", "status"],
+                cwd=cwd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+        return (
+            status.returncode == 0
+            and (status.stdout + status.stderr).strip() == b"Logged in using ChatGPT"
+        )
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return False
 
 
 def cli_arguments(
@@ -371,7 +412,10 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
     with tempfile.TemporaryDirectory(prefix="news-llm-") as cwd:
         args = list(argv)
         try:
+            env = child_env()
             if agent.PROVIDER == "codex":
+                if not _codex_logged_in(args[: args.index("exec")], env):
+                    return CliResult(1, "", "Not logged in")
                 index = args.index("--output-schema") + 1
                 path = Path(cwd) / "schema.json"
                 path.write_text(args[index], encoding="utf-8")
@@ -381,7 +425,7 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
                 input=prompt.encode("utf-8"),
                 capture_output=True,
                 cwd=cwd,
-                env=child_env(),
+                env=env,
                 timeout=CALL_TIMEOUT_SECONDS,
                 check=False,
             )

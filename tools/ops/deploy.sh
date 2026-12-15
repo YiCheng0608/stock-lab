@@ -137,6 +137,7 @@ unset STOCK_CODEX_HOME
 if [ -n "$codex_home" ]; then
   [ -d "$codex_home" ] || die "--codex-home 目錄不存在" 64
   STOCK_CODEX_HOME="$(native "$(cd "$codex_home" && pwd -P)")" || die "--codex-home 路徑無法轉換" 64
+  [ ! "$codex_home" -ef "$HOME/.codex" ] || die "請使用獨立的 Codex 目錄" 64
   export STOCK_CODEX_HOME
 fi
 compose() {
@@ -328,6 +329,17 @@ EOF
   missing) refuse_built "volume $volume 裡沒有 /data/stock.db：api 會拒絕啟動。先以 tag $tag 的程式跑 init-db，或放入 DB 副本，再部署" ;;
   *) refuse_built "volume $volume 裡 DB 的 alembic_version 不是恰好一列（$state：$db_rev）：api 會拒絕啟動" ;;
 esac
+
+if [ -n "$codex_home" ]; then
+  compose run --rm --no-deps -T --entrypoint python scheduler -c '
+import os, sys
+from worker import agent_provider, news_llm
+home = os.environ.get("CODEX_HOME", "")
+sys.exit(0 if agent_provider.PROVIDER == "codex" and home == "/home/app/stock-codex"
+         and any(row.split()[4] == home for row in open("/proc/self/mountinfo"))
+         and news_llm.preflight()[0] else 1)
+' </dev/null || refuse_built "scheduler 無法確認 Codex 專用掛載、寫入權限或 ChatGPT 登入"
+fi
 
 [ -n "$operator" ] || operator="$(git -C "$repo_root" config user.name)" || operator="${USERNAME:-${USER:-unknown}}"
 deployed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

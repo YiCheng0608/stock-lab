@@ -26,11 +26,17 @@ def test_codex_exec(tmp_path, monkeypatch, role, model, effort):
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "must-not-pass")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "must-not-pass")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "auth.json").write_bytes(b"fixture")
     fake = tmp_path / "codex.py"
     fake.write_text(
         """
 import sys, json, os, pathlib
 assert not any(v == "must-not-pass" for v in os.environ.values())
+if sys.argv[-2:] == ["login", "status"]:
+    print("Logged in using ChatGPT",file=sys.stderr)
+    sys.exit(0)
+assert not any("forced_login_method" in arg for arg in sys.argv)
 assert sys.stdin.read() == "fixture"
 assert "exec" in sys.argv and "--ephemeral" in sys.argv
 assert sys.argv[sys.argv.index("--sandbox")+1] == "read-only"
@@ -147,3 +153,53 @@ def test_codex_quota_detail_precedes_noninteractive_warning():
     assert caught.value.reason == "rate_limited"
     assert str(caught.value).startswith("rate_limited: " + error)
     assert agent.codex_error("", "Not logged in") == "Not logged in"
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "API key configured - ***",
+        "Not logged in",
+        "Unknown",
+        "Logged in using ChatGPT\nAPI key configured",
+    ],
+)
+def test_codex_refuses_uncertain_login(tmp_path, monkeypatch, status):
+    monkeypatch.setattr(agent, "PROVIDER", "codex")
+    for key in news_llm.API_KEY_ENV:
+        monkeypatch.delenv(key, raising=False)
+    auth = tmp_path / "auth.json"
+    original = b'{"OPENAI_API_KEY":"synthetic"}'
+    auth.write_bytes(original)
+    fake = tmp_path / "check.py"
+    fake.write_text(
+        "import sys,pathlib\n"
+        "if 'exec' in sys.argv: pathlib.Path(__file__).with_name('called').touch()\n"
+        f"print({status!r}, file=sys.stderr)\n"
+    )
+    prefix = [sys.executable, str(fake)]
+    monkeypatch.setenv("STOCK_CODEX_CLI", json.dumps(prefix))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    assert news_llm.preflight() == (None, "not_logged_in")
+    result = news_llm.run_claude_cli("fixture", prefix + news_llm.cli_arguments())
+    with pytest.raises(news_llm.LlmBatchError) as exc:
+        news_llm.parse_envelope(result)
+    assert exc.value.reason == "not_logged_in"
+    assert not (tmp_path / "called").exists()
+    assert auth.read_bytes() == original
+
+
+def test_codex_no_default_or_unwritable_login(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    home = tmp_path / ".codex"
+    home.mkdir()
+    (home / "auth.json").write_bytes(b"fixture")
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: pytest.fail("unexpected CLI")
+    )
+    for env in ({}, {"CODEX_HOME": str(home)}, {"CODEX_HOME": "relative"}):
+        assert not news_llm._codex_logged_in(["codex"], env)
+    (tmp_path / "auth.json").write_bytes(b"fixture")
+    monkeypatch.setattr(os, "access", lambda *a: False)
+    assert not news_llm._codex_logged_in(["codex"], {"CODEX_HOME": str(tmp_path)})

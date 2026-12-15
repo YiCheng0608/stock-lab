@@ -3,11 +3,11 @@ services:
   scheduler:
     environment:
       STOCK_AGENT_PROVIDER: codex
-      CODEX_HOME: /home/app/.codex
+      CODEX_HOME: /home/app/stock-codex
       CLAUDE_CODE_OAUTH_TOKEN: ""
     volumes:
       - type: bind
         source: ${STOCK_CODEX_HOME:?Set STOCK_CODEX_HOME to a dedicated directory outside the repo}
-        target: /home/app/.codex
+        target: /home/app/stock-codex
         bind:
           create_host_path: false

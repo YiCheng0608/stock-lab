@@ -5,6 +5,7 @@ import json
 import os
 import sys
 
+CODEX_STORE = 'cli_auth_credentials_store="file"'
 CODEX = {
     "opus": ("gpt-6.3-astra", "medium"),
     "sonnet": ("gpt-6.3-astra", "low"),
@@ -75,7 +76,7 @@ def codex_args(role: str, schema: dict) -> list[str]:
         "-c",
         'web_search="disabled"',
         "-c",
-        'forced_login_method="chatgpt"',
+        CODEX_STORE,
         "--model",
         model,
         "-c",
