@@ -130,3 +130,20 @@ def test_coordinator(provider, flags, tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == flags
+
+
+def test_codex_quota_detail_precedes_noninteractive_warning():
+    warning = "Noninteractive approval warning " * 20
+    error = "You’ve hit your usage limit."
+    events = [
+        {"type": "thread.started", "thread_id": "abc"},
+        {"type": "error", "message": "Retrying"},
+        {"type": "turn.failed", "error": {"message": error}},
+    ]
+    detail = agent.codex_error("\n".join(map(json.dumps, events)), warning)
+    result = news_llm.CliResult(1, "", detail)
+    with pytest.raises(news_llm.LlmBatchError) as caught:
+        news_llm.parse_envelope(result)
+    assert caught.value.reason == "rate_limited"
+    assert str(caught.value).startswith("rate_limited: " + error)
+    assert agent.codex_error("", "Not logged in") == "Not logged in"

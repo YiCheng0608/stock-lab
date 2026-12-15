@@ -83,6 +83,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import BinaryIO, Sequence
 
+from . import agent_provider as agent
+
 ROOT = Path(__file__).resolve().parents[2]
 TAIPEI = timezone(timedelta(hours=8))
 JOBS = ("daily", "news", "us", "night")
@@ -778,9 +780,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--force", action="store_true", help="只給 daily、us 與 night")
     # Passed by tasks registered before #314; the checkout is no longer pulled.
     parser.add_argument("--git-pull", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument(
-        "--claude-cli", help="Claude Code CLI，以 STOCK_CLAUDE_CLI 傳給子程序"
-    )
+    agent.add_cli_argument(parser)
     parser.add_argument(
         "--skip-news-llm", action="store_true", help="只給 news：不跑 news-llm"
     )
@@ -838,8 +838,8 @@ class _Job:
             "PYTHONIOENCODING": "utf-8",
         }
         environment.pop(JOB_LOCK_ENV, None)
-        if args.claude_cli:
-            environment["STOCK_CLAUDE_CLI"] = args.claude_cli
+        if args.llm_cli:
+            environment[agent.cli_env()] = args.llm_cli
         self.environment = environment
 
     def log(self, text: str) -> None:
@@ -989,15 +989,8 @@ class _Job:
         """Runs whatever news's result was and never changes it."""
 
         started = time.monotonic()
-        claude_shown = (
-            self.args.claude_cli
-            or os.environ.get("STOCK_CLAUDE_CLI")
-            or "claude (PATH)"
-        )
-        if os.environ.get("STOCK_AGENT_PROVIDER") == "codex":
-            self.log("--- news-llm start codex_cli=codex")
-        else:
-            self.log(f"--- news-llm start claude_cli={claude_shown}")
+        shown = self.environment.get(agent.cli_env()) or f"{agent.PROVIDER} (PATH)"
+        self.log(f"--- news-llm start {agent.PROVIDER}_cli={shown}")
         result: int | str
         if time.monotonic() >= self.deadline:
             result = "timeout"

@@ -103,7 +103,7 @@ SUMMARY_INPUT_CHARS = 600
 SUMMARY_MAX_CHARS = 80
 REASON_MAX_CHARS = 120
 RATIONALE_MAX_CHARS = 120
-CLI_ENV = "STOCK_CLAUDE_CLI"
+CLI_ENV = agent.cli_env()
 # Removed from the child environment: session variables of a parent Claude
 # Code process (the CLI refuses to start as a nested session) and any
 # Anthropic API setting.  CLAUDE_CONFIG_DIR is kept so the login is found.
@@ -281,7 +281,7 @@ def prompt_sha256(text: str | None = None) -> str:
 def cli_prefix() -> list[str]:
     """The selected provider’s CLI path or JSON argument prefix."""
 
-    key = "STOCK_CODEX_CLI" if agent.PROVIDER == "codex" else CLI_ENV
+    key = agent.cli_env()
     value = os.environ.get(key, "").strip()
     if not value:
         return [agent.PROVIDER]
@@ -394,7 +394,11 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
     if agent.PROVIDER == "codex":
         raw = _decode(completed.stdout)
         if completed.returncode:
-            return CliResult(completed.returncode, "", _decode(completed.stderr) + raw)
+            return CliResult(
+                completed.returncode,
+                "",
+                agent.codex_error(raw, _decode(completed.stderr)),
+            )
         try:
             return CliResult(
                 0, agent.codex_output(raw, args[args.index("--model") + 1]), ""

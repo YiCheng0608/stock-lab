@@ -144,8 +144,8 @@ class _Run(ai_list._Run):
         skip, list_date = self._skip()
         if skip:
             return 0, skip
-        if self.args.claude_cli:
-            os.environ["STOCK_CLAUDE_CLI"] = self.args.claude_cli
+        if self.args.llm_cli:
+            os.environ[agent.cli_env()] = self.args.llm_cli
         from app.models import IngestionRun
 
         from . import ai_short_input, ai_short_reading

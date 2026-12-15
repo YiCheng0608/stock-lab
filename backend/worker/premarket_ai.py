@@ -137,9 +137,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         default=MIN_FREE_MEMORY_GB,
         help=f"可用記憶體低於此值就記 skipped reason=low_memory（預設 {MIN_FREE_MEMORY_GB:g}）",
     )
-    parser.add_argument(
-        "--claude-cli", help="Claude Code CLI，以 STOCK_CLAUDE_CLI 傳給呼叫層"
-    )
+    agent.add_cli_argument(parser)
 
 
 def argument_problem(args: argparse.Namespace) -> str | None:
@@ -325,8 +323,8 @@ class _Run:
         skip, list_date = self._skip()
         if skip:
             return 0, skip
-        if self.args.claude_cli:
-            os.environ["STOCK_CLAUDE_CLI"] = self.args.claude_cli
+        if self.args.llm_cli:
+            os.environ[agent.cli_env()] = self.args.llm_cli
         from app.models import IngestionRun
         from app.premarket_ai import CHAMPION, done_reading
 

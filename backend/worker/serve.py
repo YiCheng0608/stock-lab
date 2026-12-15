@@ -146,6 +146,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import agent_provider as agent
 from . import ai_list, ai_short, intraday, job, notify, preopen, premarket_ai
 
 ROOT = job.ROOT
@@ -243,7 +244,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--data-dir", help="資料目錄；預設 STOCK_DATA_DIR，再來是 ~/stock-lab-data"
     )
     parser.add_argument("--log-dir", help="日誌目錄；預設 <資料目錄>/logs")
-    parser.add_argument("--claude-cli", help="Claude Code CLI，交給 daily、news 的 job")
+    agent.add_cli_argument(parser)
     parser.add_argument(
         "--skip-news-llm",
         action="store_true",
@@ -617,8 +618,8 @@ class Serve:
                 "--min-free-memory-gb",
                 f"{NEWS_MIN_FREE_MEMORY_GB:g}",
             ]
-            if args.claude_cli:
-                argv += ["--claude-cli", args.claude_cli]
+            if args.llm_cli:
+                argv += [agent.cli_option(), args.llm_cli]
             if self.offset:
                 # The injected time, not only its day: the job reads 08:21 to 08:45.
                 argv += ["--now", at.isoformat()]
@@ -660,8 +661,8 @@ class Serve:
             "--min-free-memory-gb",
             f"{getattr(args, f'{name}_min_free_memory_gb'):g}",
         ]
-        if args.claude_cli:
-            argv += ["--claude-cli", args.claude_cli]
+        if args.llm_cli:
+            argv += [agent.cli_option(), args.llm_cli]
         if name == "news" and skip_news_llm(args):
             argv.append("--skip-news-llm")
         limit = getattr(args, f"{name}_time_limit_minutes")

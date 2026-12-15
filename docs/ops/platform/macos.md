@@ -25,7 +25,7 @@
 | 事件 monitor 的 launchd agent（主機 runner，#1509） | 部署含 #1509 的 tag 後，在管理 checkout 執行 `bash tools/ops/monitor_runner.sh trial`（gh、orca、事件來源都要通）再 `bash tools/ops/monitor_runner.sh install`；移除 `bash tools/ops/monitor_runner.sh uninstall`；怎麼查 `bash tools/ops/monitor_runner.sh status`（launchd 的 `state`、`last exit code`，日誌 `~/Library/Logs/stock-lab/monitor-runner.log`）。label 是 `com.<github_repo>.monitor`（[MONITOR「主機 runner」](../MONITOR.md)） | 常駐的 monitor 直接用本機 orca 喚醒統籌，不經 wake listener；沒裝或停了時 scheduler 容器的 monitor 每分鐘接手（備援），功能相同 |
 | 不睡眠 | 插電時不睡：`sudo pmset -c sleep 0 disksleep 0`（螢幕照常關） | 主機睡著時 OrbStack 的容器跟著停，daily、news、看門狗都不會跑 |
 
-其他工具（git、node、claude）照一般安裝；路徑見 [LOCAL「工具」](../LOCAL.md#工具)。
+其他工具（git、node、[Codex 或 Claude](../AGENT_PROVIDERS.md)）照一般安裝；路徑見 [LOCAL「工具」](../LOCAL.md#工具)。
 
 **筆電要注意**：蓋上螢幕還是會睡（除非接著電源與外接螢幕）。正式環境的 MacBook 要開著螢幕蓋，或接外接螢幕使用。
 - **只有內建螢幕時，螢幕要保持開著**：使用者 2026-11-22 決定不改 `pmset`（[#1 7072447929](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7072447929)）。

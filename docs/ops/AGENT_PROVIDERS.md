@@ -24,7 +24,7 @@
 
 ## 排程與手動執行
 
-主機先 export provider，原本的 `python -m worker.cli`、`serve`、`job` 和 `tools/research/prompt_proposal.py` 指令不變。CLI 路徑或 JSON argv 前綴分別用 `STOCK_CODEX_CLI` 或 `STOCK_CLAUDE_CLI`。既有 `--claude-cli` 僅指定 Claude 路徑。批次拒收 OPENAI_API_KEY、CODEX_API_KEY、ANTHROPIC_API_KEY、ANTHROPIC_AUTH_TOKEN。Codex 用獨立的 ChatGPT 登入目錄，不放 MCP、技能或自訂指令。暫存工作目錄、唯讀沙箱、停用 shell、外掛、hooks 與網搜，stdin 送提示，JSONL 結果套用原有 schema 與業務驗證。登入失敗、額度、逾時沿用各工作既有失敗策略。切換不改提示版本、歷史結果或去重規則，不觸發補跑。
+主機先 export provider，原本的 `python -m worker.cli`、`serve`、`job` 和 `tools/research/prompt_proposal.py` 指令不變。CLI 路徑或 JSON argv 前綴分別用 `STOCK_CODEX_CLI` 或 `STOCK_CLAUDE_CLI`。`serve`、`job`、`premarket-ai`、`ai-list`、`ai-short` 可用 `--llm-cli PATH` 覆寫所選 CLI 的路徑，亦可用對應的 `--codex-cli` 或 `--claude-cli`。若旗標與供應者不符，啟動前即拒絕，避免誤用 PATH 上的真實登入。批次拒收 OPENAI_API_KEY、CODEX_API_KEY、ANTHROPIC_API_KEY、ANTHROPIC_AUTH_TOKEN。Codex 用獨立的 ChatGPT 登入目錄，不放 MCP、技能或自訂指令。暫存工作目錄、唯讀沙箱、停用 shell、外掛、hooks 與網搜，stdin 送提示，JSONL 結果套用原有 schema 與業務驗證。登入失敗、額度、逾時沿用各工作既有失敗策略。切換不改提示版本、歷史結果或去重規則，不觸發補跑。
 
 容器保留兩個 CLI。使用者在 repo 外建專用、限本人存取、容器 app 可寫的目錄，設 `STOCK_CODEX_HOME` 為其絕對路徑。在主機用 `CODEX_HOME="$STOCK_CODEX_HOME" codex login` 登入並確認採檔案憑證，勿將整份個人設定掛進容器。容器需要寫入權以更新登入。不要讀、列印或提交憑證。使用 Codex 的 compose 指令保留原專案名稱、env file 和其他參數，加上 `-f docker-compose.yml -f docker-compose.codex.yml`。覆寫檔只將該目錄掛給 scheduler，並指定 provider、清空 Claude token。用 `config --quiet` 檢查組態，經授權重建 scheduler 後在該容器用 `codex login status` 驗證。API 不需要該掛載。經授權使用 deploy.sh 時另帶 `--codex-home <絕對路徑>`，每次都要帶，腳本不沿用 shell 的登入路徑。gh、Telegram 等憑證仍依 [SETUP](SETUP.md)。
 

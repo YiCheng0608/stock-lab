@@ -1,5 +1,6 @@
 """One provider per process. Pin the confirmed catalog, never guess a fallback."""
 
+import argparse
 import json
 import os
 import sys
@@ -12,6 +13,25 @@ CODEX = {
 PROVIDER = os.environ.get("STOCK_AGENT_PROVIDER", "claude")
 if PROVIDER not in ("claude", "codex"):
     raise ValueError("STOCK_AGENT_PROVIDER must be claude or codex")
+
+
+def cli_env() -> str:
+    return f"STOCK_{PROVIDER.upper()}_CLI"
+
+
+def cli_option() -> str:
+    return f"--{PROVIDER}-cli"
+
+
+def add_cli_argument(parser: argparse.ArgumentParser) -> None:
+    """Only accept overrides for the selected provider, never silently ignore one."""
+    parser.add_argument(
+        cli_option(),
+        "--llm-cli",
+        dest="llm_cli",
+        metavar="PATH",
+        help=f"{PROVIDER} CLI，覆寫 {cli_env()}",
+    )
 
 
 def model_for(role: str) -> str:
@@ -64,6 +84,28 @@ def codex_args(role: str, schema: dict) -> list[str]:
         json.dumps(schema, ensure_ascii=False),
         "-",
     ]
+
+
+def codex_error(stdout: str, stderr: str) -> str:
+    """Put terminal JSONL errors ahead of startup warnings in the 300-char run detail."""
+    messages = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict) or event.get("type") not in (
+            "error",
+            "turn.failed",
+        ):
+            continue
+        error = event.get("error", event)
+        message = error.get("message") if isinstance(error, dict) else error
+        if isinstance(message, str) and message.strip():
+            messages.append(message)
+    if not messages:
+        return stderr or stdout
+    return "\n".join(dict.fromkeys([*reversed(messages), stderr]))
 
 
 def codex_output(stdout: str, model: str) -> str:

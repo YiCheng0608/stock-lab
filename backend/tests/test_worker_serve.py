@@ -153,7 +153,6 @@ class ServeTree(Tree):
         # at the top.
         for name in (
             "serve.py",
-            "agent_provider.py",
             "notify.py",
             "preopen.py",
             "premarket_ai.py",
@@ -2932,3 +2931,17 @@ def test_the_night_constants_are_the_workers():
 
     assert serve.NIGHT_RUN_TYPE == futures_history.NIGHT_RUN_TYPE
     assert serve.NIGHT_COMPLETE_STATUSES == futures_history.NIGHT_COMPLETE_STATUSES
+
+
+@pytest.mark.parametrize(
+    "name", ["daily", "news", "premarket-ai", "ai-list", "ai-short"]
+)
+def test_codex_serve_cli_override(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(serve.agent, "PROVIDER", "codex")
+    args = serve_args("--data-dir", str(tmp_path), "--llm-cli", "/opt/bin/codex")
+    runner = serve.Serve(args)
+    argv, _ = runner.command(name, runner.now())
+    assert argv[argv.index("--codex-cli") + 1] == "/opt/bin/codex"
+    assert "--claude-cli" not in argv
+    with pytest.raises(SystemExit):
+        serve_args("--claude-cli", "/opt/claude")

@@ -65,6 +65,7 @@ SCANNED = (
             "take_over.sh",
             "patrol.sh",
             "dispatch.sh",
+            "coordinator_agent.sh",
             "close_task.sh",
             "commit.sh",
             "comment.sh",
