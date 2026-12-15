@@ -151,3 +151,32 @@ collect 只因**核心**來源的 warning 變 `partial`：日行情、`MI_INDEX`
 | `python tools/research/premarket_errors.py --db <副本 stock.db> --month YYYY-MM --out <目錄> [--min-free-gb 2]` | 早盤 AI 判錯清單（#1069）：champion 現行版本該月結果出來的判錯案例（最多 30 筆）與同樣筆數的判對對照，每筆附當時的輸入、AI 的動作與理由、之後的結果；寫 `cases.json`（含提案門檻 `proposal_gate`）與 `cases.md`。只讀已寫的 `premarket_score_v1` 列，不重算。每月檢討的子入口；規則見 [premarket_ai 判錯清單與改版提案](../spec/premarket_ai.md#判錯清單與改版提案)。 |
 | `python tools/research/prompt_proposal.py --cases <目錄>/premarket_errors/cases.json --out <新的空目錄> [--attempt 2]` | AI 提出早盤提示詞的修改（#1069）：讀 `cases.json` 與目前的提示詞，呼叫一次 `claude -p`（opus，`worker.news_llm` 的呼叫層；設了 API 金鑰或找不到 CLI 就不呼叫），核對後寫 `proposal.json` 與 `proposal.md`，全文標「AI 推論」。不讀寫 DB、不改 repo 的檔；`proposal_gate` 不是 `ok` 記 `skipped`。由統籌在 scheduler 容器跑（[evidence 每月流程](../spec/evidence.md#前瞻驗證-h1)第 4 步）。exit 0 是 `done`／`skipped`，1 是 `failed`／`rejected`，2 是拒絕（`--out` 不是空的、`--cases` 讀不了）。 |
 | `python tools/verify/freeze_candidates.py [--check]` | 以現行 `worker.candidates` 重算假資料的每日候選並寫回 `tools/verify/fixture_candidates.json`；`--check` 只比對（後端測試會跑），改訊號、族群或候選評分後要重跑 |
+
+## SQLite JSON 分階段壓縮
+
+[轉換工具](../../tools/ops/convert_json.py) 在 repo 根目錄執行。正式及研究 DB 各有自己的設定。以下以隔離副本為例，正式操作須遵守 [RELEASE](../RELEASE.md)、[排程](SCHEDULING.md) 與 [研究庫單一寫入者規則](RESEARCH_DB.md)。部署新版不會自動啟用。
+
+| 階段 | 新增及更新時的行為 |
+| --- | --- |
+| 0（預設） | 寫一般 JSON，可讀一般與已壓縮資料 |
+| 1 | 壓縮擷取紀錄、族群評分明細及其封存 |
+| 2 | 保留第 1 階段並加入技術特徵、訊號證據、評估調整行情、策略條件、基本面、月營收、季財報及事件明細 |
+
+欄位白名單與格式見 [json_storage.py](../../backend/app/json_storage.py)。新版 ORM 與使用這些模型欄位的 SQLAlchemy 寫入由 SQLite 函式自動處理。短於 96 字元、超過 64 MiB 或含標頭後沒有縮小就維持原文。其他以 zlib 等級 3 壓縮，解壓比對 UTF-8 原文才寫成帶版本與字元長度的 BLOB。資料表宣告仍為 JSON，無 DDL 遷移。以純 SQL 寫入的一般 JSON 可讀，但不會自動壓縮。
+
+### 啟用與轉換
+
+1. 先備份並在隔離副本驗證還原、API、排程、稽核和回測。確認所有讀取端（含看門狗、另開的研究容器、離線副本工具）都已更新；未更新的程式不能安全讀取壓縮列。直接用 sqlite3 讀時先呼叫 `app.json_storage.json_reader(con)`，查詢用 `sl_json(metadata_json)`，例如 `json_extract(sl_json(metadata_json), '$.status')`。不要對 BLOB 直接套 SQLite JSON 函式。
+2. 在排程空檔、無其他寫入者時切換設定。用與服務相同的帳號執行。設定原子寫入同目錄的 `stock.db.json-stage`，連線池下次借出連線套用，已借出的連線仍用原設定。先確認階段 1 的新寫入和讀回，再分批處理舊資料。先在研究副本及正式副本演練，再各自啟用。搬遷或從備份還原時另行核對設定檔，單獨複製 DB 不會帶走設定。
+3. 逐表執行。省略 `--apply` 時以唯讀連線試算。每批預設 100 列，最多 10,000 列，預設一批。多批之間停 0.25 秒，每批重查啟用階段。每批輸出一行 JSON，`after` 是最後掃過的 rowid，下一次以 `--after` 接續，直到 `done` 為真。中斷可從上一批重跑，已壓縮列只驗證不重壓。遇到鎖定、並行修改或校驗錯誤就停，已提交的列保留。每列以原值為更新條件，交易內讀回驗證，失敗回滾該列。接近排程、查詢變慢、WAL 或磁碟壓力上升時停止。
+4. 確認第一階段無異常後才以 `--set-stage 2 --apply` 啟用第二階段，重複逐表驗證。檢查 `PRAGMA quick_check`、各表筆數、主要查詢和排程結果。最後從頭再試算一次確認沒有剩餘可轉換列。`saved_bytes` 只算欄位內容，空頁可供 SQLite 後續使用，DB 檔案不一定立即變小。工具不執行 VACUUM。
+
+```bash
+python tools/ops/convert_json.py --db "$COPY/stock.db" --table ingestion_runs --limit 100
+python tools/ops/convert_json.py --db "$COPY/stock.db" --set-stage 1 --apply
+python tools/ops/convert_json.py --db "$COPY/stock.db" --table ingestion_runs --limit 100 --batches 5 --apply
+```
+
+### 停用與回退
+
+先用新版工具 `--set-stage 0 --apply`，等既有寫入交易及連線歸還。此時仍可用新版混讀。退回舊程式前，確認有足夠空間容納解壓及 WAL，在無其他寫入者的維護窗口逐表用 `--restore --apply` 分批還原，從頭跑 `--restore` 唯讀檢查到各批 `changed=0`，驗證完整性與主要查詢，再換舊版。不得只關閉設定就換舊版。

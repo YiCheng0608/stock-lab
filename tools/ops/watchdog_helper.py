@@ -138,10 +138,15 @@ GIT_HEAD_ENV = "STOCK_GIT_HEAD"
 
 
 def _connect(db: str) -> sqlite3.Connection:
+    backend = str(Path(__file__).resolve().parents[2] / "backend")
+    if backend not in sys.path:
+        sys.path.insert(0, backend)
+    from app.json_storage import json_reader
+
     uri = Path(db).resolve().as_uri() + "?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     conn.execute("PRAGMA query_only=ON")
-    return conn
+    return json_reader(conn)
 
 
 def _has_table(conn: sqlite3.Connection, name: str) -> bool:
@@ -177,7 +182,7 @@ def news_llm_pending(db: str, limit: int) -> str:
         if not _has_table(conn, "ingestion_runs"):
             return "skip"
         rows = conn.execute(
-            "SELECT metadata_json FROM ingestion_runs WHERE run_type='news_llm' ORDER BY id DESC LIMIT 50"
+            "SELECT sl_json(metadata_json) FROM ingestion_runs WHERE run_type='news_llm' ORDER BY id DESC LIMIT 50"
         ).fetchall()
     statuses: list[str] = []
     for (raw,) in rows:
@@ -238,7 +243,7 @@ def _auth_refused(
     RECENT_WINDOW and had a batch refused for its login, else None."""
 
     row = conn.execute(
-        "SELECT id, started_at, metadata_json FROM ingestion_runs"
+        "SELECT id, started_at, sl_json(metadata_json) FROM ingestion_runs"
         " WHERE run_type=? ORDER BY id DESC LIMIT 1",
         (run_type,),
     ).fetchone()
@@ -442,8 +447,8 @@ def _execution_calendar(conn: sqlite3.Connection) -> str:
     signals, judged, without = conn.execute(
         "SELECT count(*), coalesce(sum(calendar IS NOT NULL), 0),"
         " coalesce(sum(calendar IS NOT NULL AND earliest_execution_date IS NULL), 0)"
-        " FROM (SELECT earliest_execution_date, CASE WHEN json_valid(rule_evidence_json)"
-        " THEN json_extract(rule_evidence_json, '$.execution.calendar') END AS calendar"
+        " FROM (SELECT earliest_execution_date, CASE WHEN json_valid(sl_json(rule_evidence_json))"
+        " THEN json_extract(sl_json(rule_evidence_json), '$.execution.calendar') END AS calendar"
         " FROM signals WHERE signal_key LIKE 'analysis-%' AND signal_date=?)",
         (day,),
     ).fetchone()
