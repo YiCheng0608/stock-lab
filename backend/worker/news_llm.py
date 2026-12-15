@@ -52,6 +52,7 @@ from app.models import (
     NewsLlmResult,
 )
 
+from . import agent_provider as agent
 from . import sources
 from .news_sources import TAIPEI
 from .pipeline import _upsert_raw_payload
@@ -102,7 +103,7 @@ SUMMARY_INPUT_CHARS = 600
 SUMMARY_MAX_CHARS = 80
 REASON_MAX_CHARS = 120
 RATIONALE_MAX_CHARS = 120
-CLI_ENV = "STOCK_CLAUDE_CLI"
+CLI_ENV = agent.cli_env()
 # Removed from the child environment: session variables of a parent Claude
 # Code process (the CLI refuses to start as a nested session) and any
 # Anthropic API setting.  CLAUDE_CONFIG_DIR is kept so the login is found.
@@ -112,7 +113,12 @@ STRIPPED_ENV_PREFIXES = ("CLAUDE_CODE_", "ANTHROPIC_")
 # ``claude setup-token``, which the scheduler container gets from .env (#337).
 OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 # The batch uses the subscription login only; with these set it refuses to run.
-API_KEY_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+API_KEY_ENV = (
+    "OPENAI_API_KEY",
+    "CODEX_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+)
 # A failed call is an authentication failure (not_logged_in: no login, or a
 # login or CLAUDE_CODE_OAUTH_TOKEN that expired or was revoked) when its
 # api_error_status is 401, or its stderr or error result (is_error) has one of
@@ -126,6 +132,12 @@ API_KEY_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 AUTH_ERROR_TEXT = (
     "not logged in",
     "/login",
+    "codex login",
+    "logged out",
+    "requires chatgpt",
+    "requires logging in",
+    "api key configured",
+    "401 unauthorized",
     "please log in",
     "failed to authenticate",
     "authentication_failed",
@@ -139,7 +151,7 @@ FATAL_REASONS = frozenset({"not_logged_in", "rate_limited", "cli_not_started"})
 # not sent again for this prompt version.
 SETTLED_STATUSES = ("done", "skipped_stale", "rejected")
 RAW_SOURCE = "news_llm"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 
 DIRECTIONS = ("positive", "negative", "mixed", "unknown")
 SCOPES = ("instrument", "theme", "market")
@@ -217,8 +229,10 @@ class CliResult:
     stderr: str
     timed_out: bool = False
     error: str | None = None
+    auth_refused: bool = False
 
 
+LOGIN_REFUSED = CliResult(1, "", "Not logged in", auth_refused=True)
 Runner = Callable[[str, Sequence[str]], CliResult]
 
 
@@ -271,11 +285,12 @@ def prompt_sha256(text: str | None = None) -> str:
 
 
 def cli_prefix() -> list[str]:
-    """The CLI command: ``STOCK_CLAUDE_CLI`` as a path or a JSON list, else ``claude``."""
+    """The selected provider’s CLI path or JSON argument prefix."""
 
-    value = os.environ.get(CLI_ENV, "").strip()
+    key = agent.cli_env()
+    value = os.environ.get(key, "").strip()
     if not value:
-        return ["claude"]
+        return [agent.PROVIDER]
     if value.startswith("["):
         parsed = json.loads(value)
         if not (
@@ -283,7 +298,7 @@ def cli_prefix() -> list[str]:
             and parsed
             and all(isinstance(part, str) and part for part in parsed)
         ):
-            raise ValueError(f"{CLI_ENV} must be a path or a JSON list of strings")
+            raise ValueError(f"{key} must be a path or a JSON list of strings")
         return parsed
     return [value]
 
@@ -307,12 +322,51 @@ def preflight() -> tuple[list[str] | None, str | None]:
         found = shutil.which(executable)
     if found is None:
         return None, f"cli_not_found: {executable}"
-    return [found, *prefix[1:]], None
+    command = [found, *prefix[1:]]
+    if agent.PROVIDER == "codex" and not _codex_logged_in(command, child_env()):
+        return None, "not_logged_in"
+    return command, None
+
+
+def _codex_logged_in(command: Sequence[str], env: dict[str, str]) -> bool:
+    """Only trust an explicit writable file login. Never log CLI status (key hints)."""
+    home = Path(env.get("CODEX_HOME", ""))
+    auth = home / "auth.json"
+    try:
+        if (
+            not home.is_absolute()
+            or home.resolve() == (Path.home() / ".codex").resolve()
+            or (home / "config.toml").exists()
+            or auth.is_symlink()
+            or not auth.is_file()
+            or not os.access(auth, os.R_OK | os.W_OK)
+        ):
+            return False
+        with tempfile.NamedTemporaryFile(dir=home):
+            pass
+        with tempfile.TemporaryDirectory(prefix="codex-status-") as cwd:
+            status = subprocess.run(
+                [*command, "-c", agent.CODEX_STORE, "login", "status"],
+                cwd=cwd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=15,
+                check=False,
+            )
+        return (
+            status.returncode == 0
+            and (status.stdout + status.stderr).strip() == b"Logged in using ChatGPT"
+        )
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        return False
 
 
 def cli_arguments(
     model: str = MODEL, schema: dict[str, Any] = OUTPUT_SCHEMA
 ) -> list[str]:
+    if agent.PROVIDER == "codex":
+        return agent.codex_args(model, schema)
     return [
         "-p",
         "--no-session-persistence",
@@ -333,6 +387,19 @@ def cli_arguments(
 
 
 def child_env() -> dict[str, str]:
+    if agent.PROVIDER == "codex":
+        allowed = {
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "SYSTEMROOT",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "CODEX_HOME",
+        }
+        return {k: v for k, v in os.environ.items() if k.upper() in allowed}
     return {
         key: value
         for key, value in os.environ.items()
@@ -342,16 +409,25 @@ def child_env() -> dict[str, str]:
 
 
 def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
-    """Run the CLI with the prompt on stdin, in an empty directory."""
+    """Run the selected CLI on stdin. Keep the original runner name for callers."""
 
     with tempfile.TemporaryDirectory(prefix="news-llm-") as cwd:
+        args = list(argv)
         try:
+            env = child_env()
+            if agent.PROVIDER == "codex":
+                if not _codex_logged_in(args[: args.index("exec")], env):
+                    return LOGIN_REFUSED
+                index = args.index("--output-schema") + 1
+                path = Path(cwd) / "schema.json"
+                path.write_text(args[index], encoding="utf-8")
+                args[index] = str(path)
             completed = subprocess.run(
-                list(argv),
+                args,
                 input=prompt.encode("utf-8"),
                 capture_output=True,
                 cwd=cwd,
-                env=child_env(),
+                env=env,
                 timeout=CALL_TIMEOUT_SECONDS,
                 check=False,
             )
@@ -361,6 +437,20 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
             )
         except OSError as exc:
             return CliResult(None, "", "", error=f"{type(exc).__name__}: {exc}")
+    if agent.PROVIDER == "codex":
+        raw = _decode(completed.stdout)
+        if completed.returncode:
+            return CliResult(
+                completed.returncode,
+                "",
+                agent.codex_error(raw, _decode(completed.stderr)),
+            )
+        try:
+            return CliResult(
+                0, agent.codex_output(raw, args[args.index("--model") + 1]), ""
+            )
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return CliResult(0, "", "invalid Codex response")
     return CliResult(
         completed.returncode, _decode(completed.stdout), _decode(completed.stderr)
     )
@@ -733,7 +823,7 @@ def _store_done(
     run_at: datetime,
 ) -> None:
     row = _result_row(db, item.id) or _new_row(item)
-    row.llm_model = model or MODEL
+    row.llm_model = model or agent.model_for(MODEL)
     row.llm_input_hash = input_hash(item_input(item))
     row.llm_run_at = run_at
     row.llm_status = "done"
@@ -767,7 +857,7 @@ def _store_status(
     if status == "pending" and failures:
         # A whole-batch failure is not the item's: keep its count.
         error = f"{ITEM_FAILED} {failures}/{MAX_ITEM_ATTEMPTS} earlier; {error}"
-    row.llm_model = model or row.llm_model or MODEL
+    row.llm_model = model or row.llm_model or agent.model_for(MODEL)
     row.llm_input_hash = input_hash(item_input(item))
     row.llm_run_at = run_at
     row.llm_status = status
@@ -823,14 +913,14 @@ def _run_batch(
     number: int,
     items: list[NewsItem],
     template: str,
-    command: list[str],
+    command: list[str] | None,
     runner: Runner,
 ) -> dict[str, Any]:
     inputs = [item_input(item) for item in items]
     prompt = build_prompt(template, inputs)
-    argv = [*command, *cli_arguments()]
+    argv = [*(command or []), *cli_arguments()]
     started = time.monotonic()
-    result = runner(prompt, argv)
+    result = LOGIN_REFUSED if command is None else runner(prompt, argv)
     duration_ms = int((time.monotonic() - started) * 1000)
     run_at = utcnow()
     summary: dict[str, Any] = {
@@ -838,25 +928,28 @@ def _run_batch(
         "news_ids": [item.id for item in items],
         "duration_ms": duration_ms,
     }
-    raw = sources.capture_payload(
-        RAW_SOURCE,
-        RAW_ENDPOINT,
-        {
-            "prompt_version": PROMPT_VERSION,
-            "argv": argv,
-            "prompt": prompt,
-            "returncode": result.returncode,
-            "timed_out": result.timed_out,
-            "error": result.error,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "duration_ms": duration_ms,
-        },
-        run_at.isoformat(),
-        collected_at=run_at,
-    )
-    raw_row = _upsert_raw_payload(db, run, raw)
-    summary["raw_payload_id"] = raw_row.id
+    if result.auth_refused:
+        summary["auth_refused"] = True
+    else:
+        raw = sources.capture_payload(
+            RAW_SOURCE,
+            RAW_ENDPOINT,
+            {
+                "prompt_version": PROMPT_VERSION,
+                "argv": argv,
+                "prompt": prompt,
+                "returncode": result.returncode,
+                "timed_out": result.timed_out,
+                "error": result.error,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "duration_ms": duration_ms,
+            },
+            run_at.isoformat(),
+            collected_at=run_at,
+        )
+        raw_row = _upsert_raw_payload(db, run, raw)
+        summary["raw_payload_id"] = raw_row.id
     envelope: dict[str, Any] | None = None
     try:
         envelope = parse_envelope(result)
@@ -883,7 +976,7 @@ def _run_batch(
                 "pending",
                 str(exc),
                 run=run,
-                raw_payload_id=raw_row.id,
+                raw_payload_id=summary.get("raw_payload_id"),
                 run_at=run_at,
             )
         summary.update(status="pending", reason=exc.reason, error=str(exc)[:500])
@@ -952,6 +1045,10 @@ def _usage_total(results: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _call_count(results: list[dict[str, Any]]) -> int:
+    return sum(not batch.get("auth_refused", False) for batch in results)
+
+
 def _metadata(
     template: str,
     limit: int,
@@ -963,11 +1060,11 @@ def _metadata(
     return {
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": prompt_sha256(template),
-        "model": MODEL,
+        "model": agent.model_for(MODEL),
         "batch_size": BATCH_SIZE,
         "limit": limit,
         "date_filter": date_filter,
-        "calls": len(results),
+        "calls": _call_count(results),
         "daily_call_limit": DAILY_CALL_LIMIT,
         "stale_skipped": stale,
         "skipped_batches": skipped,
@@ -1002,7 +1099,7 @@ def _failed_run(db: Session, label_date: date, reason: str) -> IngestionRun:
     now = utcnow()
     run = IngestionRun(
         run_type="news_llm",
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="failed",
         records=0,
@@ -1039,13 +1136,14 @@ def run_news_llm(
         if abandoned:
             base["abandoned_runs"] = abandoned
     command, problem = preflight()
-    if problem is not None:
+    # A login refusal belongs to the first eligible batch. Keep the items
+    # pending without invoking a runner or charging the daily call limit.
+    if problem is not None and (dry_run or problem != "not_logged_in"):
         # A configuration error writes no pending rows.
         if dry_run:
             return {**base, "status": "failed", "reason": problem}
         run = _failed_run(db, label_date, problem)
         return {**base, "status": "failed", "reason": problem, "run_id": run.id}
-    assert command is not None
     stale = stale_items(db, on_date=on_date, now=now)
     items = select_items(db, on_date=on_date, limit=limit, now=now)
     batches = [
@@ -1064,7 +1162,7 @@ def run_news_llm(
         }
     run = IngestionRun(
         run_type="news_llm",
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="running",
         records=0,
@@ -1110,7 +1208,7 @@ def run_news_llm(
         failed_run.finished_at = utcnow()
         failed_run.metadata_json = {
             **(failed_run.metadata_json or {}),
-            "calls": len(results),
+            "calls": _call_count(results),
             "reason": "run_error",
         }
         db.commit()
@@ -1120,7 +1218,7 @@ def run_news_llm(
             "reason": "run_error",
             "error": error,
             "run_id": run.id,
-            "calls": len(results),
+            "calls": _call_count(results),
         }
 
 
@@ -1144,7 +1242,7 @@ def _send_batches(
     run: IngestionRun,
     batches: list[list[NewsItem]],
     template: str,
-    command: list[str],
+    command: list[str] | None,
     runner: Runner,
     allowed: int,
     results: list[dict[str, Any]],
@@ -1157,7 +1255,7 @@ def _send_batches(
         if stop_reason is not None:
             skipped.append({"batch": number, "news_ids": ids, "reason": stop_reason})
             continue
-        if len(results) >= allowed:
+        if _call_count(results) >= allowed:
             skipped.append(
                 {"batch": number, "news_ids": ids, "reason": "daily_call_limit"}
             )
@@ -1264,7 +1362,7 @@ def _close_run(
         "pending": sum(pending for _done, pending, _rejected in counts),
         "item_failed": sum(len(item.get("item_failed", [])) for item in results),
         "skipped": sum(len(item["news_ids"]) for item in skipped),
-        "calls": len(results),
+        "calls": _call_count(results),
         "usage_total": _usage_total(results),
         "batches": results,
         "skipped_batches": skipped,

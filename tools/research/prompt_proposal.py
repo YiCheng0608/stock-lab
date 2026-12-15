@@ -249,7 +249,7 @@ def propose(
         "status": FAILED,
         "reason": None,
         "detail": None,
-        "model_alias": MODEL,
+        "model_alias": news_llm.agent.model_for(MODEL),
         "llm_model": None,
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": _sha256(template),

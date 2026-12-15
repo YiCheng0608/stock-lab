@@ -17,9 +17,11 @@
 
 ## 角色
 
+啟動前依[代理切換](docs/ops/AGENT_PROVIDERS.md)選 Claude 或 Codex，統籌、工程師、review、排程與研究都適用。下表是 Claude 設定，Codex 的模型及強度依切換表。
+
 | 角色 | 預設模型／effort | 做什麼 |
 | --- | --- | --- |
-| 統籌 | `claude-opus-5-5`／`xhigh`，`--autocompact 400k`（使用者 2026-11-14 決定，[#1](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6875651278)） | 同時只有一個，一律由 agent 依 [COORDINATOR](docs/COORDINATOR.md#統籌-session)以 Orca 開啟：現任統籌自行換手；沒有統籌時使用者對任一 Claude session 說「開統籌」，由它開。拆任務、建 Issue、派工、review、合併、更新 ROADMAP 與文件、回報進度；使用者不在時依[無人值守運作](docs/COORDINATOR.md#無人值守運作)持續推進。 |
+| 統籌 | `claude-opus-5-5`／`xhigh`，`--autocompact 400k`（使用者 2026-11-14 決定，[#1](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6875651278)） | 同時只有一個，一律由 agent 依 [COORDINATOR](docs/COORDINATOR.md#統籌-session)以 Orca 開啟：現任統籌自行換手；沒有統籌時使用者對任一代理 session 說「開統籌」，由它開。拆任務、建 Issue、派工、review、合併、更新 ROADMAP 與文件、回報進度；使用者不在時依[無人值守運作](docs/COORDINATOR.md#無人值守運作)持續推進。 |
 | 工程師 | `claude-opus-5-5`／`medium` | 每個任務一個 session，在自己的 worktree 實作、自測、寫文件、開 PR、處理 review 與 CI。 |
 
 - 不設常駐 QA、文件、索引／Git 角色。需要獨立驗證時由統籌在 PR 上跑 `/code-review` 或另開一個 review session，見[工作手冊](docs/WORKFLOW.md#review-與合併)。
@@ -41,7 +43,7 @@
 
 - **資料**：只用免費公開來源；每筆保存來源與資料日期；缺資料留空並標無資料，不補零、不混來源。DB、raw、金鑰、私人資料不進 Git。
 - **顯示**：有資料就顯示並標來源與日期；LLM 產出與來源事實分欄並標「推論」。AI 名單的價位標「AI 推論，未經驗證」並標名單日期。詳見 [ROADMAP 顯示原則](docs/ROADMAP.md#v1-範圍基線2026-10-17-核定)。
-- **LLM**：做新聞摘要、關聯、方向判讀與進出點說明、開盤前的早盤判讀（[#1002](https://github.com/YiCheng0608/stock-lab/issues/1002)），以及**今日名單**：開盤前挑短線、持有兩份名單（短線從短線池挑、看 1～5 個交易日，持有從候選池挑、看約 20 個交易日），每檔給進場區、停損、目標與判讀方式，價位由程式核對（[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)、[#1223](https://github.com/YiCheng0608/stock-lab/issues/1223)）；AI 名單、早盤判讀與背景的規則名單每天存檔、事後對答案；以本機 Claude Code 無介面模式（`claude -p`）用使用者的訂閱帳號呼叫，不接 API 金鑰、不計費；每次呼叫記模型與提示版本。
+- **LLM**：做新聞摘要、關聯、方向判讀與進出點說明、開盤前的早盤判讀（[#1002](https://github.com/YiCheng0608/stock-lab/issues/1002)），以及**今日名單**：開盤前挑短線、持有兩份名單（短線從短線池挑、看 1～5 個交易日，持有從候選池挑、看約 20 個交易日），每檔給進場區、停損、目標與判讀方式，價位由程式核對（[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)、[#1223](https://github.com/YiCheng0608/stock-lab/issues/1223)）；AI 名單、早盤判讀與背景的規則名單每天存檔、事後對答案；以本機 Claude Code 或 Codex CLI 無介面模式用使用者的訂閱帳號呼叫，不接 API 金鑰、不計費；每次呼叫記模型與提示版本。
 - **測試**：單元與計算用小 fixture 或記憶體 DB；需要磁碟時用隔離暫存檔並在測試後清理；真實資料驗收記日期與範圍。
 - **不做**：自動下單、盤中即時交易、付費來源、未驗證勝率。盤中只做今日名單（AI 價位）與我的追蹤（計畫保存的價位）的即時通知（不下單、不給下單指示，[#756](https://github.com/YiCheng0608/stock-lab/issues/756)、[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)）。部署、正式 DB、外部帳戶需使用者同意。
 - **AC 不自行降低**：做不到就在 Issue 說明並請統籌決定拆分或延後。

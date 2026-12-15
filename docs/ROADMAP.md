@@ -92,7 +92,7 @@
   - **討論來源**（論壇、節目）：不加新聞以外的討論來源（使用者 2026-11-24 定案，[#1 7117291647](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7117291647)）；之後要加由使用者另提。
   - **順序**：[#1015](https://github.com/YiCheng0608/stock-lab/issues/1015) 題材表擴充到至少 23 個題材、證據核對工具與每週維護流程 → [#1017](https://github.com/YiCheng0608/stock-lab/issues/1017) 題材熱度 `theme_heat_v1` 與 [#1018](https://github.com/YiCheng0608/stock-lab/issues/1018) 量價共振分群與 AI 命名（兩張都在 #1015 合併後）→ [#1020](https://github.com/YiCheng0608/stock-lab/issues/1020) 候選池 `candidate_pool_v1`（#1017 合併、#1002 結案後）。
 - **早盤 AI 判讀**（評估 [#1002](https://github.com/YiCheng0608/stock-lab/issues/1002) → [#1040](https://github.com/YiCheng0608/stock-lab/issues/1040) 台指期夜盤 → [#1041](https://github.com/YiCheng0608/stock-lab/issues/1041) `premarket-ai` job → [#1042](https://github.com/YiCheng0608/stock-lab/issues/1042) Telegram 與今日名單頁的呈現、[#1043](https://github.com/YiCheng0608/stock-lab/issues/1043) 對答案與月報）：使用者 2026-11-23 決定選股改以 AI 判讀為核心（[#1 7107251741](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107251741)），2026-11-26 選定評估的做法（[#1 7187492081](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7187492081)、[#1002 7118246729](https://github.com/YiCheng0608/stock-lab/issues/1002#issuecomment-7118246729)）。
-  - **做法**：每個交易日 08:21 用截止 08:15 的隔夜新聞、美股、台指期夜盤與候選池每檔的價量籌碼、規則價位與產業題材，呼叫一次 `claude -p`（sonnet），產出大盤、族群，以及每檔維持、依開盤價重算或暫緩與理由；核對後存檔，存了不改。08:45 的 Telegram 送 AI 名單（推論）。
+  - **做法**：每個交易日 08:21 用截止 08:15 的隔夜新聞、美股、台指期夜盤與候選池每檔的價量籌碼、規則價位與產業題材，呼叫一次 [LLM CLI](ops/AGENT_PROVIDERS.md)（sonnet），產出大盤、族群，以及每檔維持、依開盤價重算或暫緩與理由；核對後存檔，存了不改。08:45 的 Telegram 送 AI 名單（推論）。
   - **範圍**：只判候選池內的股票（#1020 上線前用暫代池）。只有今日名單附規則價位與程式重算的價位，其他股票只有方向、動作與理由。寫法是判讀口吻（動作＋「根據……推論……」），不寫成下單指示。
   - **去留**：模型已經知道過去的走勢，不能回測；上線起逐日對答案，每月在 #1 貼累積數字，60 個交易日後由使用者決定去留。新提示詞並行至少 20 個交易日、兩項條件都過才換。`premarket_v1` 改為只記錄、不顯示，照原口徑逐日對答案到 60 日報告（#1142）。
 - **以模型組合特徵**（評估 [#1290](https://github.com/YiCheng0608/stock-lab/issues/1290) → [#1296](https://github.com/YiCheng0608/stock-lab/issues/1296) 第三十五輪登記 → [#1297](https://github.com/YiCheng0608/stock-lab/issues/1297) 研究工具，原列在下面的候選方向）：取代人訂的權重。使用者 2026-12-06 決定排入、做成研究輪（[#1 7443605032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7443605032)）。
@@ -170,7 +170,7 @@ V1 的建置順序，三個里程碑都已完成（[V1 已完成](#v1-已完成)
 - 盤後 long、最早 T+1、數天至數週；精確期間與做空待決，T+5／T+20 是追蹤窗口，不當退出日。
 - 只用免費公開來源，選用與限制見[資料來源](DATA_SOURCES.md)。
 - 保留研究、模擬追蹤、持倉風險與來源追溯。
-- LLM 只做新聞摘要、關聯、方向判讀與進出點說明文字，結果標推論；經本機 Claude Code 無介面模式用使用者訂閱帳號呼叫，不用 API 計費。勝率顯示條件見[產品規格 §8](PRODUCT_SPEC.md#8-ai-的角色與完成條件)。
+- LLM 只做新聞摘要、關聯、方向判讀與進出點說明文字，結果標推論；經本機 Codex 或 Claude Code 無介面模式用使用者訂閱帳號呼叫，不用 API 計費。勝率顯示條件見[產品規格 §8](PRODUCT_SPEC.md#8-ai-的角色與完成條件)。
 - 第一版不含自動下單、盤中即時交易、無來源 AI 報價與未驗證勝率。盤中即時**通知**不在此限：今日名單的股票觸及頁面上的 AI 進場、停損或目標價，或我的追蹤的股票觸及計畫保存的價位時傳 Telegram，只陳述價位、不寫成下單指示（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)），來源為富果行情 API（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)），做法依該單的決定（使用者 2026-11-15 提出，[#1 6888509471](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6888509471)）。本機排程屬 V1 範圍；正式 DB、採購、帳戶、部署仍須個別授權。
 
 ## 附錄：V1-G7 發布驗收（已通過）

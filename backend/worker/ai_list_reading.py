@@ -66,6 +66,7 @@ from app.clock import utcnow
 from app.models import AiListPick, AiListReading
 from app.strategies import levels as lv
 
+from . import agent_provider as agent
 from . import sources
 from .ai_list_input import (
     FACT_VERSION,
@@ -117,7 +118,7 @@ RETRY_REASONS = frozenset({"timeout", "invalid_json", "cli_error", "schema"})
 CHECK_RETRY_REASONS = frozenset({"schema", "unknown_news_ref"})
 RUN_TYPE = "ai_list"
 RAW_SOURCE = "ai_list"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 DONE = "done"
 FAILED = "failed"
 REJECTED = "rejected"
@@ -1024,7 +1025,7 @@ def store(
         prompt_version=outcome.prompt_version,
         prompt_sha256=outcome.prompt_sha256,
         schema_sha256=profile.schema_sha256,
-        model_alias=MODEL,
+        model_alias=agent.model_for(MODEL),
         llm_model=outcome.llm_model,
         pool_phase=snapshot.pool_phase,
         cutoff_at=snapshot.cutoff_at,

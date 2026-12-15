@@ -82,6 +82,7 @@ from app.theme_table import (
     write_theme_candidate,
 )
 
+from . import agent_provider as agent
 from . import pipeline, sources
 from .news_llm import (
     _USAGE_KEYS,
@@ -113,7 +114,7 @@ PROMPT_SHA256 = "0a2971cb33c92e86621edc1150f0d474c14dabadc510a6d896f6beab0f3da0d
 MODEL = "sonnet"
 RUN_TYPE = "theme_discovery"
 RAW_SOURCE = "theme_discovery"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 # One call per cluster; the subscription quota is shared with the news and
 # candidate notes, so a night sends at most this many clusters.
 DAILY_CALL_LIMIT = 3
@@ -664,7 +665,7 @@ def _propose(
         outcome.update(status="rejected", reason="too_few_verified_members")
         return outcome
     provenance = {
-        "model": (model or MODEL)[:MODEL_MAX_CHARS],
+        "model": (model or agent.model_for(MODEL))[:MODEL_MAX_CHARS],
         "prompt_version": PROMPT_VERSION,
         "cluster_version": THEME_CLUSTER_VERSION,
         # The cluster run id is replaced by a rerun of the date; the date and
@@ -714,7 +715,7 @@ def _ai_step(
         now = utcnow()
         failed = IngestionRun(
             run_type=RUN_TYPE,
-            source="claude-cli",
+            source=f"{agent.PROVIDER}-cli",
             run_date=run_date,
             status="failed",
             records=0,
@@ -733,7 +734,7 @@ def _ai_step(
     template = prompt_text()
     run = IngestionRun(
         run_type=RUN_TYPE,
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=run_date,
         status="running",
         records=0,
@@ -753,7 +754,7 @@ def _ai_step(
         return {
             "prompt_version": PROMPT_VERSION,
             "prompt_sha256": prompt_sha256(template),
-            "model": MODEL,
+            "model": agent.model_for(MODEL),
             "trading_date": cluster_run.trading_date.isoformat(),
             "theme_cluster_run_id": cluster_run.id,
             "calls": calls,

@@ -47,11 +47,13 @@ from app.models import (
 )
 from app.strategies import REGISTRY
 
+from . import agent_provider as agent
 from . import pipeline, sources
 from .candidates import _taipei_news_date
 from .news_llm import (
     _USAGE_KEYS,
     FATAL_REASONS,
+    LOGIN_REFUSED,
     LlmBatchError,
     Runner,
     _object,
@@ -87,7 +89,7 @@ LEVELS_MAX_CHARS = 160
 RISKS_MAX_CHARS = 120
 RUN_TYPE = "candidate_notes"
 RAW_SOURCE = "candidate_notes"
-RAW_ENDPOINT = f"claude -p --model {MODEL}"
+RAW_ENDPOINT = agent.endpoint(MODEL)
 BOARD_LABELS = {"industry": "產業", "theme": "題材"}
 _NOTE_FIELDS = ("id", "selection", "levels", "risks")
 _NOTE_LIMITS = {
@@ -312,7 +314,7 @@ def _store(
         stored.llm_status = "pending"
         stored.llm_error = (error or "")[:500]
     else:
-        stored.llm_model = model or MODEL
+        stored.llm_model = model or agent.model_for(MODEL)
         stored.llm_status = "done"
         stored.llm_error = None
         stored.ai_selection = note["selection"]
@@ -327,14 +329,14 @@ def _run_batch(
     number: int,
     batch: list[tuple[DailyCandidate, dict[str, Any]]],
     template: str,
-    command: list[str],
+    command: list[str] | None,
     runner: Runner,
 ) -> dict[str, Any]:
     inputs = [payload for _row, payload in batch]
     prompt = build_prompt(template, inputs)
-    argv = [*command, *cli_arguments(MODEL, OUTPUT_SCHEMA)]
+    argv = [*(command or []), *cli_arguments(MODEL, OUTPUT_SCHEMA)]
     started = time.monotonic()
-    result = runner(prompt, argv)
+    result = LOGIN_REFUSED if command is None else runner(prompt, argv)
     duration_ms = int((time.monotonic() - started) * 1000)
     run_at = utcnow()
     ids = [row.id for row, _payload in batch]
@@ -343,25 +345,28 @@ def _run_batch(
         "candidate_ids": ids,
         "duration_ms": duration_ms,
     }
-    raw = sources.capture_payload(
-        RAW_SOURCE,
-        RAW_ENDPOINT,
-        {
-            "prompt_version": PROMPT_VERSION,
-            "argv": argv,
-            "prompt": prompt,
-            "returncode": result.returncode,
-            "timed_out": result.timed_out,
-            "error": result.error,
-            "stdout": result.stdout,
-            "stderr": result.stderr,
-            "duration_ms": duration_ms,
-        },
-        run_at.isoformat(),
-        collected_at=run_at,
-    )
-    raw_row = _upsert_raw_payload(db, run, raw)
-    summary["raw_payload_id"] = raw_row.id
+    if result.auth_refused:
+        summary["auth_refused"] = True
+    else:
+        raw = sources.capture_payload(
+            RAW_SOURCE,
+            RAW_ENDPOINT,
+            {
+                "prompt_version": PROMPT_VERSION,
+                "argv": argv,
+                "prompt": prompt,
+                "returncode": result.returncode,
+                "timed_out": result.timed_out,
+                "error": result.error,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "duration_ms": duration_ms,
+            },
+            run_at.isoformat(),
+            collected_at=run_at,
+        )
+        raw_row = _upsert_raw_payload(db, run, raw)
+        summary["raw_payload_id"] = raw_row.id
     envelope: dict[str, Any] | None = None
     try:
         envelope = parse_envelope(result)
@@ -375,7 +380,7 @@ def _run_batch(
                 row,
                 payload,
                 run=run,
-                raw_payload_id=raw_row.id,
+                raw_payload_id=summary.get("raw_payload_id"),
                 run_at=run_at,
                 error=str(exc),
             )
@@ -415,7 +420,7 @@ def _metadata(
     return {
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": prompt_sha256(template),
-        "model": MODEL,
+        "model": agent.model_for(MODEL),
         "batch_size": BATCH_SIZE,
         "trading_date": trading_date.isoformat(),
         "candidate_run_id": candidate_run_id,
@@ -461,7 +466,7 @@ def _failed_run(db: Session, label_date: date, reason: str) -> IngestionRun:
     now = utcnow()
     run = IngestionRun(
         run_type=RUN_TYPE,
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="failed",
         records=0,
@@ -544,13 +549,14 @@ def run_candidate_notes(
         # Same date and prompt version: nothing is sent or rewritten.
         return {**base, "status": "success", "already_complete": True}
     command, problem = preflight()
-    if problem is not None:
+    # A login refusal belongs to the first eligible batch. Keep the items
+    # pending without invoking a runner or charging the daily call limit.
+    if problem is not None and (dry_run or problem != "not_logged_in"):
         # A configuration error writes no note rows.
         if dry_run:
             return {**base, "status": "failed", "reason": problem}
         run = _failed_run(db, label_date, problem)
         return {**base, "status": "failed", "reason": problem, "run_id": run.id}
-    assert command is not None
     batches = [
         todo[start : start + BATCH_SIZE] for start in range(0, len(todo), BATCH_SIZE)
     ]
@@ -567,7 +573,7 @@ def run_candidate_notes(
     template = prompt_text()
     run = IngestionRun(
         run_type=RUN_TYPE,
-        source="claude-cli",
+        source=f"{agent.PROVIDER}-cli",
         run_date=label_date,
         status="running",
         records=0,
@@ -583,7 +589,10 @@ def run_candidate_notes(
         # Only real CLI invocations count toward the daily limit.
         nonlocal calls
         calls += 1
-        return active(prompt, argv)
+        result = active(prompt, argv)
+        if result.auth_refused:
+            calls -= 1
+        return result
 
     results: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []

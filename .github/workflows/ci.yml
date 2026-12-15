@@ -292,6 +292,7 @@ jobs:
             set -eux
             python -c "import app, worker" && echo "import app, worker: ok"
             gh --version
+            codex --version
             claude --version
             node --version
             chromium --version

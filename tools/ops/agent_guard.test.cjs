@@ -2162,3 +2162,25 @@ describe('project rules', () => {
     assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
   });
 });
+
+test('Codex apply_patch checks all paths including moves', () => {
+  const check = command => denial({tool_name: 'apply_patch', tool_input: {command}});
+  assert.equal(check('*** Add File: notes.md'), null);
+  assert.ok(check('*** Update File: notes.md\n*** Move to: .env'));
+  assert.ok(check('*** Delete File: .env'));
+  assert.ok(check('*** Update File: .codex/auth.json'));
+  assert.ok(denial({tool_name: 'Bash', tool_input: {command: 'cat ~/.codex/auth.json'}}));
+  assert.throws(() => check('no targets'));
+});
+
+test('Codex hooks route Bash, patches and index calls through the guard', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(ROOT, '.codex', 'hooks.json'), 'utf8'));
+  for (const tool of ['Bash', 'apply_patch', 'mcp__codebase-memory-mcp__search_graph']) {
+    assert.ok(hooks.PreToolUse.some(group => new RegExp(group.matcher).test(tool) &&
+      group.hooks.some(hook => hook.command.includes('tools/ops/agent_guard.cjs'))));
+  }
+  assert.ok(hooks.PreCompact[0].hooks[0].command.includes('compact_hook.sh'));
+  for (const event of ['UserPromptSubmit', 'Stop', 'SessionEnd']) {
+    assert.ok(hooks[event][0].hooks[0].command.includes('turn_hook.cjs'));
+  }
+});

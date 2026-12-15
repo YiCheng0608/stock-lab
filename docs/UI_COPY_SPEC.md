@@ -42,7 +42,7 @@
 | impact_direction unknown | 卡片「影響尚未判定」；`/news/:id` 來源事實欄「來源未標示影響」（[§4](#4-新聞卡文案與折疊)） |
 | official_disclosure／macro_official／media | 官方公告資料／官方機構／媒體報導 |
 | 未核實 Industry 名稱、代碼或 ID | 日常頁不顯示；系統頁寫「官方產業名稱待對照」 |
-| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「Claude Code 新聞判讀（AI 推論）」／「Claude Code 候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」，`derived:trading_halts` 寫「減資與面額變更還原（系統計算）」（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）；不在對照表的英數代碼寫「來源待核實」 |
+| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，`codex-cli` 寫「Codex（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「新聞判讀（AI 推論）」／「候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」，`derived:trading_halts` 寫「減資與面額變更還原（系統計算）」（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）；不在對照表的英數代碼寫「來源待核實」 |
 
 ## 3. 三種資料完整度
 
@@ -424,10 +424,10 @@ reason code 的日常文案由 `backend/app/presentation.py`（`REASON_LABELS`�
     | `invalid_json` | 回應格式無法解析 | `schema` | 判讀格式不符 |
     | `cli_error` | 呼叫出錯 | `coverage` | 判讀漏了或多了股票 |
     | `rate_limited` | 訂閱用量已達上限 | `reprice_without_levels` | 沒有規則價位的股票被判依開盤價重算 |
-    | `not_logged_in` | Claude Code 未登入 | `unknown_news_ref` | 判讀引用了不在輸入裡的新聞 |
-    | `cli_not_started` | Claude Code 無法啟動 | `directive_words` | 判讀含交易指示用語 |
-    | `cli_not_found` | 找不到 Claude Code | `no_time` | 判讀時間不足，未呼叫 |
-    | `cli_config_invalid` | Claude Code 設定有誤 | `prompt_hash_mismatch` | 提示詞與版本不符，未呼叫 |
+    | `not_logged_in` | AI 工具未登入 | `unknown_news_ref` | 判讀引用了不在輸入裡的新聞 |
+    | `cli_not_started` | AI 工具無法啟動 | `directive_words` | 判讀含交易指示用語 |
+    | `cli_not_found` | 找不到 AI 工具 | `no_time` | 判讀時間不足，未呼叫 |
+    | `cli_config_invalid` | AI 工具設定有誤 | `prompt_hash_mismatch` | 提示詞與版本不符，未呼叫 |
     | `api_key_env_refused` | 環境設了 API 金鑰，拒絕呼叫 | | |
 
 - **零候選**：顯示 API 的 `zero_reason_text`；`no_actionable_signals`「當日沒有成立（條件成立）的策略訊號」、`all_excluded`「成立的訊號都因 ETF、價位不合法、成交量低於門檻或評分資料不足被排除」。`status=not_computed` 寫「此交易日尚未產生候選清單」。空狀態標題分別為「當日零候選」與「尚無候選清單」，零候選保留資料日期 badge、not_computed 不顯示日期。
