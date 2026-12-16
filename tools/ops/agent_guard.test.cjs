@@ -331,6 +331,17 @@ describe('hook process', () => {
     assert.equal(hook({ ...write('README.md'), cwd: task }, env).code, 0);
   });
 
+  test('Codex apply_patch checks all paths including moves', () => {
+    const check = (command, cwd = task) => denial({cwd, tool_name: 'apply_patch', tool_input: {command}});
+    assert.equal(check('*** Add File: notes.md'), null);
+    assert.match(check('*** Add File: notes.md', master), /在 worktree 改檔/);
+    assert.ok(check('*** Update File: notes.md\n*** Move to: .env'));
+    assert.ok(check('*** Delete File: .env'));
+    assert.ok(check('*** Update File: .codex/auth.json'));
+    assert.ok(denial({tool_name: 'Bash', tool_input: {command: 'cat ~/.codex/auth.json'}}));
+    assert.throws(() => check('no targets'));
+  });
+
   test('Bash: allowed 0, blocked 2 with the reason', () => {
     assert.equal(hook(bash('git stash push -u -m x')).code, 0);
     assert.equal(hook(bash('git stash apply 0123abc')).code, 0);
@@ -2161,16 +2172,6 @@ describe('project rules', () => {
     assert.equal(quiet.status, 0);
     assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
   });
-});
-
-test('Codex apply_patch checks all paths including moves', () => {
-  const check = command => denial({tool_name: 'apply_patch', tool_input: {command}});
-  assert.equal(check('*** Add File: notes.md'), null);
-  assert.ok(check('*** Update File: notes.md\n*** Move to: .env'));
-  assert.ok(check('*** Delete File: .env'));
-  assert.ok(check('*** Update File: .codex/auth.json'));
-  assert.ok(denial({tool_name: 'Bash', tool_input: {command: 'cat ~/.codex/auth.json'}}));
-  assert.throws(() => check('no targets'));
 });
 
 test('Codex hooks route Bash, patches and index calls through the guard', () => {
