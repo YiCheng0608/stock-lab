@@ -120,8 +120,9 @@ call_timeout="${MONITOR_CALL_TIMEOUT:-120}"
 # The coordinator terminal must be idle within this long, or the wake waits.
 wake_wait_ms=15000
 call() { alive; timeout -k 10 "$call_timeout" "$@"; }
-# The Orca listings (#1613): wake_listener.py --terminals spends 40 seconds at most on its
-# own orca calls (TERMINALS_BUDGET); the rest is Python's start.
+# The Orca listings (#1613): wake_listener.py --terminals spends 35 seconds at most on its
+# own orca calls (TERMINALS_BUDGET), and writes each one's calls line as it ends; the other
+# 10 are Python's start and imports on a host short of memory (#1613 review).
 list_timeout="${MONITOR_LIST_TIMEOUT:-45}"
 case "$list_timeout" in '' | *[!0-9]* | 0) die "MONITOR_LIST_TIMEOUT 要是正整數：$list_timeout" 64 ;; esac
 list_call() { alive; timeout -k 5 "$list_timeout" "$@"; }
@@ -155,7 +156,8 @@ timed() { # timed NAME CMD...: CMD's exit code, its time noted as NAME
   return "$status"
 }
 # The calls lines a Python step printed (call NAME SECONDS RESULT) into <work>/calls.
-take_calls() { sed -n 's/^call \([^ ]* [0-9.]* [^ ]*\)$/\1/p' >>"$work/calls"; }
+# A Windows Python ends its lines with \r (#1613 review).
+take_calls() { tr -d '\r' | sed -n 's/^call \([^ ]* [0-9.]* [^ ]*\)$/\1/p' >>"$work/calls"; }
 log_calls() { # log_calls POLL_START_MS: the calls line of this poll
   local ms list=""
   ms=$(($(now_ms) - $1))

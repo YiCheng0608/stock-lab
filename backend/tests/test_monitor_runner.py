@@ -230,7 +230,9 @@ def test_status_says_an_agent_of_another_process_type_is_installed_again(
     with open(path, "wb") as f:
         plistlib.dump(doc, f)
     out = _runner(h, "status").stdout
-    assert "ProcessType=Background，這版 install 寫 Interactive" in out, out
+    assert (
+        "主機 runner 的 ProcessType=Background，這版 install 寫 Interactive" in out
+    ), out
     assert "monitor_runner.sh install" in out
 
 

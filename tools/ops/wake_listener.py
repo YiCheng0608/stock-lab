@@ -94,9 +94,11 @@ TEXT = "有 {n} 個事件，請處理佇列：bash tools/ops/patrol.sh（處理�
 RESULTS = {0: "sent", 3: "not_idle", 4: "prompt_blocked"}
 KINDS = {"/wake": "wake", "/worktrees": "worktrees", "/terminals": "terminals"}
 # engineer_terminals: each orca call within this many seconds, all of them within
-# TERMINALS_BUDGET (listener_post gives a request 60 seconds).
+# TERMINALS_BUDGET (listener_post gives a request 60 seconds). monitor.sh gives
+# --terminals 45 seconds (MONITOR_LIST_TIMEOUT): 10 of them are Python's start and
+# imports on a host short of memory (#1613 review).
 TERMINAL_CALL_TIMEOUT = 15
-TERMINALS_BUDGET = 40
+TERMINALS_BUDGET = 35
 # Rows of the rendered screen read for the menu's command.
 MENU_ROWS = 60
 # Box drawing, stripped from both ends of a screen row before it is read.
@@ -254,6 +256,17 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
         tail = (((screen or {}).get("result") or {}).get("terminal") or {}).get("tail")
         entry["command"] = menu_command(tail) if isinstance(tail, list) else ""
     return out
+
+
+class _StderrCalls(list):
+    """engineer_terminals' calls for --terminals: each orca call's line written to stderr
+    as soon as it ends (#1613 review), so the calls done before monitor.sh's timeout
+    kills this process stay in what it reads."""
+
+    def append(self, item) -> None:
+        super().append(item)
+        name, seconds, result = item
+        print(f"call {name} {seconds:.2f} {result}", file=sys.stderr, flush=True)
 
 
 def terminals_answer(rows: list[dict]) -> str:
@@ -474,11 +487,7 @@ def main(argv: list[str]) -> int:
         )
     if args.terminals:
         # A command name (orca) as the program to run: orca.cmd on Windows.
-        calls: list = []
-        rows = engineer_terminals(shutil.which(args.orca) or args.orca, calls)
-        # Each orca call's time and result, for monitor.sh's calls line (#1613).
-        for name, seconds, result in calls:
-            print(f"call {name} {seconds:.2f} {result}", file=sys.stderr)
+        rows = engineer_terminals(shutil.which(args.orca) or args.orca, _StderrCalls())
         if rows is None:
             print("orca terminal list 讀不到", file=sys.stderr)
             return 1

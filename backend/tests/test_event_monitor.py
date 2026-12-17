@@ -765,6 +765,9 @@ def test_a_hung_gh_call_does_not_hold_up_the_poll(mon: Harness) -> None:
     assert _ids(mon) == ["comment:9"]
     beat = json.loads((mon.data / "logs" / "monitor-heartbeat.json").read_text("utf-8"))
     assert beat["written_at"] == "2026-10-25T12:00:00Z" and beat["gh_failed_polls"] == 1
+    # The calls line says so too (#1613).
+    seconds, outcome = _calls(mon)["gh_pr_list"]
+    assert outcome == "timeout" and 2 <= seconds < 15, (seconds, outcome)
 
 
 def test_gh_failures_in_a_row_are_counted_in_the_heartbeat(mon: Harness) -> None:
@@ -3314,3 +3317,24 @@ def test_a_hung_listing_holds_up_neither_the_events_nor_the_wake(
 def test_a_bad_list_timeout_is_refused(mon: Harness) -> None:
     result = mon.run("monitor.sh", "--once", MONITOR_LIST_TIMEOUT="0")
     assert result.returncode == 64 and "MONITOR_LIST_TIMEOUT" in result.stderr
+
+
+@needs_exec_orca
+def test_the_terminal_calls_done_before_the_listing_is_killed_are_kept(
+    mon: Harness,
+) -> None:
+    """#1613 review: terminal show hangs and monitor.sh's MONITOR_LIST_TIMEOUT kills
+    wake_listener.py --terminals before its own budget: the terminal_list it finished is
+    still on the calls line (each call line is written as it ends), so the slow step can
+    be told."""
+    _engineer(mon, wait=None)
+    mon.write("orca_terminal_show.hook", "sleep 40\n")
+    result = mon.run(
+        "monitor.sh", "--once", MONITOR_NOW=str(NOW), MONITOR_LIST_TIMEOUT="4"
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "terminals=failed(timeout 4s)" in result.stdout, result.stdout
+    calls = _calls(mon)
+    assert calls["terminals"][1] == "timeout"
+    assert calls["terminal_list"][1] == "ok", calls
+    assert "terminal_show" not in calls

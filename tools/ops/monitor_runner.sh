@@ -228,12 +228,6 @@ status_agent() {
     out="$(launchctl print "$domain/$label" 2>&1)"
     state="$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*state = //p' | head -n 1)"
     echo "主機 runner：$label（$plist）state=${state:-未載入}"
-    find_python
-    installed="$("$python" -X utf8 -c 'import plistlib, sys
-print(plistlib.load(open(sys.argv[1], "rb")).get("ProcessType", ""))' "$plist" 2>/dev/null)"
-    if [ "${installed:-}" != "$process_type" ]; then
-      echo "  ProcessType=${installed:-未設}，這版 install 寫 $process_type（#1613）：重跑 bash tools/ops/monitor_runner.sh install"
-    fi
     printf '%s\n' "$out" | grep -E '^[[:space:]]*(pid|last exit code|runs) = ' | sed 's/^[[:space:]]*/  /'
     [ "$state" = running ] || rc=3
   fi
@@ -242,6 +236,14 @@ print(plistlib.load(open(sys.argv[1], "rb")).get("ProcessType", ""))' "$plist" 2
     tail -n 5 "$log_file" | sed 's/^/  /'
   fi
   find_python
+  # After launchd's state and the log (#1613 review): without a Python, those are printed.
+  if [ -f "$plist" ]; then
+    installed="$("$python" -X utf8 -c 'import plistlib, sys
+print(plistlib.load(open(sys.argv[1], "rb")).get("ProcessType", ""))' "$plist" 2>/dev/null)"
+    if [ "${installed:-}" != "$process_type" ]; then
+      echo "主機 runner 的 ProcessType=${installed:-未設}，這版 install 寫 $process_type（#1613）：重跑 bash tools/ops/monitor_runner.sh install"
+    fi
+  fi
   "$python" -X utf8 "$script_dir/event_queue.py" status "$queue" "$(date -u +%s)" | head -n 1
   return "$rc"
 }
