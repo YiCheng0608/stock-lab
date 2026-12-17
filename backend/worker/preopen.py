@@ -463,11 +463,21 @@ class _Run:
         if not locked:
             return 0, f"status={SKIPPED} reason=already_running"
         maintenance = not self.args.dry_run and job.maintenance_state(self.data_dir)
-        skip, list_date, run_id, previous = self._decide()
-        if list_date is not None:
-            # A trading day in the window (#1603): the health lines come first,
-            # whatever the check does next.
-            self._health(list_date)
+        try:
+            skip, list_date, run_id, previous = self._decide()
+            if list_date is not None:
+                # A trading day in the window (#1603): the health lines come first,
+                # whatever the check does next.
+                self._health(list_date)
+        except Exception as exc:
+            if not maintenance:
+                raise
+            # In maintenance (a deploy, an init-db) the database may be mid-change:
+            # the run is skipped as before #1603, never failed (review 7817539723).
+            self.log(
+                f"--- health skipped reason=maintenance error={type(exc).__name__}"
+            )
+            return 0, f"status={SKIPPED} reason=maintenance"
         if maintenance:
             return 0, f"status={SKIPPED} reason=maintenance"
         if skip:

@@ -29,8 +29,9 @@ the picture and the text have the same picks, levels and US lines, word for word
   A pick whose levels failed a check reads 「價位未通過核對，未顯示」, one past its validity
   「價位已過有效期（…）」; one with a corporate action after the list date keeps its levels
   with 「（除權息，價位以 MM/DD 為基準）」. Today without a list of its own (failed,
-  rejected, no row): the line 「今天的 AI 短線名單沒有產出（<reason>）；以下是 MM/DD 的名單」
-  before the latest list of that kind before it (#1142 1/4 Q1-5 A); none at all is 「尚無
+  rejected, no row): the state line above, before the latest list of that kind before it
+  (#1142 1/4 Q1-5 A); a view without its ``briefing`` falls back to #1146's line 「今天的
+  AI 短線名單沒有產出（<reason>）；以下是 MM/DD 的名單」 (``_failure``). None at all is 「尚無
   AI 短線名單」. An empty list reads 「今天 AI 沒有列股票：<reason>」. A reading that cannot
   be read or shaped (an exception in ``view`` or ``ai_list``) is the line 「AI 短線名單無法
   讀取」 and a ``--- ai_list unreadable kind=<kind> error=<type>`` log line; its message
@@ -141,6 +142,8 @@ LOCK = "notify"
 LOG_PREFIX = "notify"
 # serve's trigger (Monday to Friday) and the end of its catch-up: a message after the close
 # is of no use for the day.
+# app.ai_list.SEND_CUTOFF (a list done after it is 補跑, #1603) is this time;
+# test_briefing locks the two together.
 SEND_TIME = (8, 45)
 CATCH_UP_END = (13, 30)
 TIMEOUT_SECONDS = 20.0
@@ -210,6 +213,8 @@ AI_ERROR = "error"
 RULE_LIST_MISSING = "（規則名單：無資料）"
 AI_MAX_SECTORS = 5
 GAPS_HEAD = "缺漏："
+# The send record waits this long for another writer (#1603), not the engine's 30 s.
+RECORD_BUSY_TIMEOUT_MS = 5000
 # Telegram's 400 for a text its HTML parser refuses.
 PARSE_ERROR_TEXT = "can't parse entities"
 
@@ -375,8 +380,9 @@ class AiList:
     status: str  # done, missing, error
     session_date: date | None = None
     kind: str = HOLD  # short, hold (#1232)
-    # The day had no list of its own (failed, rejected, no row): the line before the
-    # title, 「今天的 AI 名單沒有產出（呼叫逾時）；以下是 11/27 的名單」.
+    # The day's state line (#1603, ``headline``): before the title when the list is not
+    # the day's, 「AI 持有名單 今日失敗：呼叫逾時；以下是舊單，非今日訊號（11/27）」; without a
+    # briefing, #1146's 「今天的 AI 名單沒有產出（呼叫逾時）；以下是 11/27 的名單」.
     failure: str | None = None
     line: str | None = None  # missing, error: the one line instead of the list
     error: str | None = None  # error: the exception's type, for the log
@@ -1778,31 +1784,41 @@ class _Run:
 
     def _record(self, card: Content, ok: bool, summary: str) -> None:
         """The message's ``notify_sends`` row (#1603), never in the way of the next
-        message: a failure to write is one ``--- record failed`` line; maintenance
-        mode writes no row (``--- record skipped``), as serve writes no database
-        then."""
+        message: any failure (shaping the row, reading the maintenance mark, writing)
+        is one ``--- record failed`` line; maintenance mode writes no row (``--- record
+        skipped``), as serve writes no database then.  The write waits at most
+        RECORD_BUSY_TIMEOUT_MS for another writer, not the engine's 30 s, so a busy
+        database costs the run's 280 s budget little."""
 
         kind = card.ai.kind
-        row = send_row(
-            self.run_id,
-            card,
-            self.args.trigger,
-            datetime.now(timezone.utc).replace(tzinfo=None),
-            ok=ok,
-            summary=summary,
-            body=self.body,
-            line=self.line,
-            pages=self.pages,
-        )
-        if job.maintenance_state(self.data_dir):
-            self.log(
-                f"--- record skipped kind={kind} reason=maintenance"
-                f" text_sha256={row['text_sha256']} card_sha256={row['card_sha256']}"
-            )
-            return
         try:
+            row = send_row(
+                self.run_id,
+                card,
+                self.args.trigger,
+                datetime.now(timezone.utc).replace(tzinfo=None),
+                ok=ok,
+                summary=summary,
+                body=self.body,
+                line=self.line,
+                pages=self.pages,
+            )
+            if job.maintenance_state(self.data_dir):
+                self.log(
+                    f"--- record skipped kind={kind} reason=maintenance"
+                    f" text_sha256={row['text_sha256']} card_sha256={row['card_sha256']}"
+                )
+                return
+            from sqlalchemy import text
+
+            from app.db import SQLITE_BUSY_TIMEOUT_MS
+
             with _session() as db:
-                record_id = write_send(db, row)
+                db.execute(text(f"PRAGMA busy_timeout={RECORD_BUSY_TIMEOUT_MS}"))
+                try:
+                    record_id = write_send(db, row)
+                finally:
+                    db.execute(text(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"))
         except Exception as exc:  # noqa: BLE001 - the message went all the same
             self.log(f"--- record failed kind={kind} error={type(exc).__name__}")
             return

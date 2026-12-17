@@ -84,6 +84,8 @@ TAIPEI = timezone(timedelta(hours=8))
 # that was not the scheduler's run by 08:45 (rerun), today's failure (failed:
 # failed or rejected; missing: no row).  A list of another day is stale.
 SCHEDULER = "scheduler"
+# worker.notify.SEND_TIME, the 08:45 message (app does not import worker; test_briefing
+# locks the two together).
 SEND_CUTOFF = (8, 45)
 NEW = "new"
 EMPTY = "empty"

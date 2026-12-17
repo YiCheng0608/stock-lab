@@ -63,8 +63,9 @@ export function aiListMeta(data: AiListResponse): string {
   return [`模型 ${data.llm_model ?? '未記錄'}`, `提示 ${data.prompt_version}`, AI_LIST_MARK].join(' · ')
 }
 
-// The day's state badge (Issue 1603): 今日新單, 今日無推薦, 補跑, 今日失敗, 今日未產出, each in its tone.
-const BRIEFING_TONES: Record<string, BadgeTone> = { new: 'success', empty: 'default', rerun: 'warning', failed: 'error', missing: 'warning' }
+// The day's state badge (Issue 1603): 今日新單 success, 今日無推薦 default, 補跑 warning, 今日失敗 error, 今日未產出 default
+// (before 08:21 and on a day off it is no fault, so not in a warning tone).
+const BRIEFING_TONES: Record<string, BadgeTone> = { new: 'success', empty: 'default', rerun: 'warning', failed: 'error', missing: 'default' }
 export type AiListState = { label: string; tone: BadgeTone; detail: string | null; stale: string | null }
 export function aiListState(data: AiListResponse): AiListState | null {
   const briefing = data.briefing

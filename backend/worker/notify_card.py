@@ -15,7 +15,7 @@ The page:
 - ``html.escape``s every text from the data (names, reasons, labels, sources).
 - one card for each message (#1232): the list's name 「AI 短線名單」 or 「AI 持有名單」.
 - the AI list as the text has it (#1146): the head with the list's name and date, a
-  warning 「MM/DD 的名單」 when it is not today's, its count and 「AI 推論，未經驗證」, the
+  warning 「舊單」 when it is not the day's (#1603; 「MM/DD 的名單」 without a state), its count and 「AI 推論，未經驗證」, the
   short list's line 「短線：預期 1～5 個交易日…」 (#1223 Q13 A, two lines at most), the
   day's state line (#1603: 「AI 短線名單 今日新單・生成 08:23・基準日 12/16」, or today's
   failure and 「以下是舊單，非今日訊號（MM/DD）」 with the badge 「舊單」), the 缺漏 line of
@@ -422,7 +422,7 @@ def _ai_html(content: Content, picks: bool = True) -> str:
 
 
 def _head_html(content: Content, page: str = "") -> str:
-    """The head: the list's date, its 「MM/DD 的名單」 mark when it is not today's, its
+    """The head: the list's date, its 「舊單」 mark when it is not the day's (#1603), its
     count, the sub line (with 「第 1／n 頁」 as PAGE), the failure line, the one line."""
 
     from .notify import AI_LIST_MARK, day_label

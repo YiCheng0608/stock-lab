@@ -213,7 +213,8 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
       <div className="ai-list-head">
         <h2 id="ai-list-title">{AI_LIST_TITLES[kind]}</h2>
         {head && <span className="ai-list-date">{head}</span>}
-        {/* The day's state (Issue 1603) first, then the old list's mark: an old list is never today's signal. */}
+        {/* The day's state (Issue 1603) first, then the old list's mark 「舊單，非今日訊號（MM/DD）」: an old list is never
+            today's signal. No line of its own: it would push the second pick's levels out of 1280×800. */}
         {state && <Badge tone={state.tone} className="badge-compact ai-list-state" data-ai-list-briefing={data?.briefing?.state}>{state.label}</Badge>}
         {state?.detail && <span className="ai-list-date ai-list-generated">{state.detail}</span>}
         {stale && <Badge tone="warning" className="badge-compact ai-list-stale">{stale}</Badge>}
@@ -223,7 +224,6 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
       <div id={tabPanelId('ai-list', kind)} role="tabpanel" aria-labelledby={tabId('ai-list', kind)}>
       {kind === 'short' && <p className="ai-list-note">{data?.note ?? AI_SHORT_NOTE}</p>}
       {data?.failure && <p className="ai-list-failure" role="status">{data.failure.text}</p>}
-      {stale && data?.briefing && <p className="ai-list-stale-note" data-part="stale">以下是{stale}，不放在今日區</p>}
       {!data
         ? <p className="ai-list-empty">{loading ? AI_LIST_LOADING : error ? AI_LIST_ERROR : AI_LIST_LOADING}</p>
         : !done

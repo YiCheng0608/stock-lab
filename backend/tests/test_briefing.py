@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import inspect
 from datetime import datetime
 
 import pytest
@@ -72,6 +73,12 @@ def test_a_done_list_with_no_pick_is_empty(db):
     assert view["briefing"]["state"] == "empty"
     assert view["briefing"]["text"] == "今日無推薦"
     assert view["briefing"]["pick_count"] == 0
+
+
+def test_the_rerun_cutoff_is_the_send_time():
+    """A list done after the message is 補跑: the cutoff is notify's 08:45 itself."""
+
+    assert ai_list.SEND_CUTOFF == notify.SEND_TIME
 
 
 @pytest.mark.parametrize(
@@ -362,6 +369,27 @@ def test_the_health_lines_come_even_when_the_check_is_skipped(check_env):
     assert log.count("--- gaps ") == 2
 
 
+def test_in_maintenance_a_database_that_cannot_be_read_is_still_a_skip(
+    check_env, monkeypatch
+):
+    """#1603 review 7817539723: mid deploy or init-db, ``_decide`` raising is
+    ``skipped reason=maintenance`` as before, not ``failed`` (no preopen_failed)."""
+
+    def broken(_self):
+        raise RuntimeError("no such table")
+
+    monkeypatch.setattr(preopen._Run, "_decide", broken)
+    monkeypatch.setattr(preopen.job, "maintenance_state", lambda _dir: {"on": True})
+    assert _preopen(check_env, lambda: (["claude"], None)) == 0
+    log = preopen.log_path(check_env.logs, MONDAY).read_text(encoding="utf-8")
+    assert "--- health skipped reason=maintenance error=RuntimeError" in log
+    assert "status=skipped reason=maintenance" in log
+    monkeypatch.setattr(preopen.job, "maintenance_state", lambda _dir: None)
+    assert _preopen(check_env, lambda: (["claude"], None)) == 1
+    log = preopen.log_path(check_env.logs, MONDAY).read_text(encoding="utf-8")
+    assert "status=failed reason=error:RuntimeError" in log
+
+
 # --- the send record (AC-4) --------------------------------------------------------------
 
 
@@ -425,6 +453,40 @@ def test_a_second_send_of_the_day_adds_rows_and_never_changes_one(two_lists):  #
     assert rows[2].run_id != first[0][3]
 
 
+@linux_only
+@pytest.mark.parametrize("broken", ["send_row", "maintenance_state"])
+def test_a_record_that_cannot_be_made_never_stops_the_next_message(
+    two_lists,  # noqa: F811
+    monkeypatch,
+    broken,
+):
+    """#1603 review: shaping the row or reading the maintenance mark raising is one
+    ``--- record failed`` line; both messages go all the same."""
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    target = notify.job if broken == "maintenance_state" else notify
+    monkeypatch.setattr(target, broken, boom)
+    server = two_lists.telegram()
+    assert _send(two_lists) == 0
+    assert len(server.requests) == 2
+    log = _log(two_lists)
+    assert "--- record failed kind=short error=RuntimeError" in log
+    assert "--- record failed kind=hold error=RuntimeError" in log
+    with notify._session() as db:
+        assert _records(db) == []
+
+
+def test_the_record_busy_timeout_is_short_and_put_back():
+    from app.db import SQLITE_BUSY_TIMEOUT_MS
+
+    assert notify.RECORD_BUSY_TIMEOUT_MS <= 5000 < SQLITE_BUSY_TIMEOUT_MS
+    source = inspect.getsource(notify._Run._record)
+    assert "PRAGMA busy_timeout={RECORD_BUSY_TIMEOUT_MS}" in source
+    assert "PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}" in source
+
+
 def test_the_record_is_append_only(db):
     row = NotifySend(
         **notify.send_row(
@@ -484,3 +546,65 @@ def test_the_migration_makes_the_table_and_its_guards_and_goes_down(tmp_path):
         assert _guards(engine) == set()
     finally:
         engine.dispose()
+
+
+def _shape(bind) -> tuple:
+    from sqlalchemy import inspect as sa_inspect
+
+    present = sa_inspect(bind)
+    columns = sorted(
+        (c["name"], str(c["type"]), c["nullable"])
+        for c in present.get_columns("notify_sends")
+    )
+    indexes = sorted(
+        (i["name"], tuple(i["column_names"]))
+        for i in present.get_indexes("notify_sends")
+    )
+    keys = sorted(
+        (tuple(k["constrained_columns"]), k["referred_table"])
+        for k in present.get_foreign_keys("notify_sends")
+    )
+    return columns, indexes, keys
+
+
+def test_the_migration_creates_the_table_again_after_going_down_as_the_model_does(
+    tmp_path,
+):
+    """#1603 review: from scratch the first migration already makes every model table,
+    so 0080's own ``op.create_table`` runs only after a downgrade.  Up again, its table
+    and guards are the model's (``create_all`` with ``NOTIFY_SEND_GUARDS``)."""
+
+    pytest.importorskip("alembic")
+    from alembic import command
+    from sqlalchemy import create_engine
+
+    from app.migration_revisions import REVISIONS
+    from test_commodity_prices import _alembic
+
+    revision = "0080_notify_sends"
+    previous = REVISIONS[REVISIONS.index(revision) - 1]
+    engine = create_engine(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
+    created = create_engine(f"sqlite:///{(tmp_path / 'c.db').as_posix()}")
+    config = _alembic(engine)
+    try:
+        command.upgrade(config, revision)
+        command.downgrade(config, previous)
+        assert _guards(engine) == set()
+        command.upgrade(config, revision)
+        assert {
+            "notify_sends",
+            "notify_sends_no_update",
+            "notify_sends_no_delete",
+        } <= _guards(engine)
+        Base.metadata.create_all(
+            created,
+            tables=[
+                Base.metadata.tables["notify_sends"],
+                Base.metadata.tables["ai_list_readings"],
+            ],
+        )
+        assert _shape(engine) == _shape(created)
+        assert _guards(engine) == _guards(created)
+    finally:
+        engine.dispose()
+        created.dispose()
