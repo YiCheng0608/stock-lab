@@ -1983,8 +1983,29 @@ export type AiListKind = 'short' | 'hold'
 // session_date is that list's day when it is not this one's, 「也在持有 #2（11/26）」.
 export type AiListAlsoIn = { kind: AiListKind; rank: number; session_date: string | null; text: string }
 export type AiListFailure = { session_date: string; status: string; reason: string | null; reason_text: string; text: string }
+// The day's state of a list (Issue 1603, app.ai_list.briefing): today's own list new or empty, a rerun (by hand, or done
+// after 08:45), today's failure (failed: failed or rejected; missing: no row); stale when the list shown is not the day's.
+export type AiListBriefingState = 'new' | 'empty' | 'rerun' | 'failed' | 'missing'
+export type AiListBriefing = {
+  day: string
+  state: AiListBriefingState | string
+  state_text: string
+  text: string
+  reason: string | null
+  reason_text: string | null
+  reading_id: number | null
+  status: string
+  trigger: string | null
+  pick_count: number | null
+  generated_at: string | null
+  generated_text: string | null
+  list_date: string | null
+  stale: { session_date: string; text: string } | null
+}
 export type AiListResponse = {
   status: 'done' | 'missing' | string
+  // Issue 1603: absent from an older API.
+  briefing?: AiListBriefing | null
   kind: AiListKind
   title: string
   mark: string

@@ -2,6 +2,7 @@ import { formatPrice } from '../candidates/candidates'
 import { formatDay, formatTaipeiMinute } from '../dates'
 import type { ChartLevels } from '../stock/stockBars'
 import { LIST_PARAM } from '../candidates/mainstream'
+import type { BadgeTone } from '../components/ui'
 import type { AiListKind, AiListLevels, AiListPick, AiListReason, AiListResponse } from '../types'
 
 // The today page's AI list (#1146, UI_COPY_SPEC §10 AI 名單): its words and how a pick's levels read. The backend
@@ -62,9 +63,23 @@ export function aiListMeta(data: AiListResponse): string {
   return [`模型 ${data.llm_model ?? '未記錄'}`, `提示 ${data.prompt_version}`, AI_LIST_MARK].join(' · ')
 }
 
-// 「11/27 的名單」 when the list is not today's (the night before, a weekend, today not made yet or failed).
+// The day's state badge (Issue 1603): 今日新單, 今日無推薦, 補跑, 今日失敗, 今日未產出, each in its tone.
+const BRIEFING_TONES: Record<string, BadgeTone> = { new: 'success', empty: 'default', rerun: 'warning', failed: 'error', missing: 'warning' }
+export type AiListState = { label: string; tone: BadgeTone; detail: string | null; stale: string | null }
+export function aiListState(data: AiListResponse): AiListState | null {
+  const briefing = data.briefing
+  if (!briefing) return null
+  const basis = mmdd(briefing.list_date)
+  const detail = [briefing.generated_text && `生成 ${briefing.generated_text}`, basis && `基準日 ${basis}`].filter(Boolean).join(' · ')
+  return { label: briefing.state_text, tone: BRIEFING_TONES[briefing.state] ?? 'default', detail: detail || null, stale: briefing.stale?.text ?? null }
+}
+
+// 「舊單，非今日訊號（11/27）」 when the list shown is not the day's (Issue 1603); from an older API 「11/27 的名單」 when the
+// list is not today's (the night before, a weekend, today not made yet or failed).
 export function aiListStaleBadge(data: AiListResponse): string | null {
-  if (data.status !== 'done' || data.is_today) return null
+  if (data.status !== 'done') return null
+  if (data.briefing) return data.briefing.stale?.text ?? null
+  if (data.is_today) return null
   const day = mmdd(data.session_date)
   return day ? `${day} 的名單` : null
 }

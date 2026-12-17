@@ -45,7 +45,7 @@ the amount ÷ ((entry high − stop) × 1,000 shares), rounded down.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from typing import Any
 
@@ -80,6 +80,23 @@ KINDS = (SHORT, HOLD)
 DONE = "done"
 MISSING = "missing"
 TAIPEI = timezone(timedelta(hours=8))
+# The morning's state of each list (#1603): today's own list (new, empty), one
+# that was not the scheduler's run by 08:45 (rerun), today's failure (failed:
+# failed or rejected; missing: no row).  A list of another day is stale.
+SCHEDULER = "scheduler"
+SEND_CUTOFF = (8, 45)
+NEW = "new"
+EMPTY = "empty"
+RERUN = "rerun"
+FAILED = "failed"
+BRIEFING_TEXT = {
+    NEW: "今日新單",
+    EMPTY: "今日無推薦",
+    RERUN: "補跑",
+    FAILED: "今日失敗",
+    MISSING: "今日未產出",
+}
+STALE_TEXT = "舊單，非今日訊號"
 WEEKDAYS = "一二三四五六日"
 
 # Each list's title and its short name (#1223 Q11 A).
@@ -232,10 +249,16 @@ def _utc(value: datetime | None) -> str | None:
     return value.replace(tzinfo=timezone.utc).isoformat() if value else None
 
 
-def _rows(db: Session, kind: str):
-    return select(AiListReading).where(
+def _rows(db: Session, kind: str, as_of: datetime | None = None):
+    """KIND's champion rows; with AS_OF (naive UTC, a replay #1603), only those
+    finished by then."""
+
+    rows = select(AiListReading).where(
         AiListReading.list_kind == kind, AiListReading.role == CHAMPION
     )
+    if as_of is not None:
+        rows = rows.where(AiListReading.finished_at <= as_of)
+    return rows
 
 
 def _running_first(kind: str = HOLD):
@@ -244,21 +267,24 @@ def _running_first(kind: str = HOLD):
     return case((AiListReading.prompt_version == _champion_version(kind), 0), else_=1)
 
 
-def latest_session(db: Session, kind: str = HOLD) -> date | None:
-    return db.scalar(
-        select(func.max(AiListReading.session_date)).where(
-            AiListReading.list_kind == kind, AiListReading.role == CHAMPION
-        )
+def latest_session(
+    db: Session, kind: str = HOLD, as_of: datetime | None = None
+) -> date | None:
+    rows = select(func.max(AiListReading.session_date)).where(
+        AiListReading.list_kind == kind, AiListReading.role == CHAMPION
     )
+    if as_of is not None:
+        rows = rows.where(AiListReading.finished_at <= as_of)
+    return db.scalar(rows)
 
 
 def day_reading(
-    db: Session, session_date: date, kind: str = HOLD
+    db: Session, session_date: date, kind: str = HOLD, as_of: datetime | None = None
 ) -> AiListReading | None:
     """The day's reading: its done row (the running version's first), else its
-    latest row, else None."""
+    latest row, else None (of the rows finished by AS_OF when given)."""
 
-    rows = _rows(db, kind).where(AiListReading.session_date == session_date)
+    rows = _rows(db, kind, as_of).where(AiListReading.session_date == session_date)
     done = db.scalar(
         rows.where(AiListReading.status == DONE)
         .order_by(_running_first(kind), AiListReading.sequence, AiListReading.id)
@@ -272,13 +298,13 @@ def day_reading(
 
 
 def done_before(
-    db: Session, session_date: date, kind: str = HOLD
+    db: Session, session_date: date, kind: str = HOLD, as_of: datetime | None = None
 ) -> AiListReading | None:
     """The latest done reading of a session before SESSION_DATE, of any version
     (the running version's first on a day with both)."""
 
     return db.scalar(
-        _rows(db, kind)
+        _rows(db, kind, as_of)
         .where(
             AiListReading.session_date < session_date,
             AiListReading.status == DONE,
@@ -604,15 +630,19 @@ def shown_reading(db: Session, day: date, kind: str = HOLD) -> AiListReading | N
 
 
 def _shown(
-    db: Session, kind: str, session_date: date | None, today: date
+    db: Session,
+    kind: str,
+    session_date: date | None,
+    today: date,
+    as_of: datetime | None = None,
 ) -> tuple[AiListReading | None, dict[str, Any] | None]:
     """The done reading ``view`` shows for KIND (None without one) and the
     failure of the day asked for (None when it has its own list)."""
 
-    day = session_date or latest_session(db, kind)
+    day = session_date or latest_session(db, kind, as_of)
     if day is None:
         return None, None
-    reading = day_reading(db, day, kind)
+    reading = day_reading(db, day, kind, as_of)
     if reading is not None and reading.status == DONE:
         return reading, None
     reason = reading.reason if reading is not None else MISSING
@@ -623,7 +653,101 @@ def _shown(
         "reason_text": reason_text(reason, kind),
         "text": failure_text(day, today, reason, kind),
     }
-    return done_before(db, day, kind), failure
+    return done_before(db, day, kind, as_of), failure
+
+
+def _taipei_minute(value: datetime | None, day: date | None = None) -> str | None:
+    """「08:23」: a naive UTC time on the Taipei clock; 「12/16 08:50」 when its
+    Taipei date is not DAY (a list of DAY made on a later day)."""
+
+    if value is None:
+        return None
+    local = value.replace(tzinfo=timezone.utc).astimezone(TAIPEI)
+    if day is not None and local.date() != day:
+        return local.strftime("%m/%d %H:%M")
+    return local.strftime("%H:%M")
+
+
+def send_cutoff(day: date) -> datetime:
+    """DAY's 08:45 Taipei as naive UTC: the morning message's time (#728); a list
+    finished after it was not in that message."""
+
+    moment = datetime.combine(day, time(*SEND_CUTOFF), tzinfo=TAIPEI)
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def is_rerun(reading: AiListReading) -> bool:
+    """A done list that was not the scheduler's morning run (#1603): run by hand or
+    by a simulation, or finished after its day's 08:45."""
+
+    if reading.trigger != SCHEDULER:
+        return True
+    return reading.finished_at is not None and reading.finished_at > send_cutoff(
+        reading.session_date
+    )
+
+
+def stale_text(day: date) -> str:
+    """「舊單，非今日訊號（12/14）」."""
+
+    return f"{STALE_TEXT}（{short_day(day)}）"
+
+
+def briefing(
+    db: Session,
+    kind: str,
+    day: date,
+    shown: AiListReading | None,
+    as_of: datetime | None = None,
+) -> dict[str, Any]:
+    """KIND's state on DAY (#1603), one of BRIEFING_TEXT: DAY's own done list is
+    ``new`` (with picks) or ``empty`` (none), or ``rerun`` when it was not the
+    scheduler's run by 08:45 (``is_rerun``); without one, ``failed`` (its latest
+    row failed or was rejected) or ``missing`` (no row).  SHOWN, the list the view
+    shows, when it is not DAY's, is ``stale``: 「舊單，非今日訊號（MM/DD）」, never
+    in DAY's section.  AS_OF (a replay) reads only the rows finished by then."""
+
+    own = day_reading(db, day, kind, as_of)
+    done = own is not None and own.status == DONE
+    if done:
+        count = db.scalar(
+            select(func.count())
+            .select_from(AiListPick)
+            .where(AiListPick.reading_id == own.id)
+        )
+        if is_rerun(own):
+            state = RERUN
+        else:
+            state = NEW if count else EMPTY
+    else:
+        count = None
+        state = FAILED if own is not None else MISSING
+    reason = None if done else (own.reason if own is not None else MISSING)
+    text = BRIEFING_TEXT[state]
+    if reason is not None:
+        text = f"{text}：{reason_text(reason, kind)}"
+    stale = None
+    if shown is not None and shown.session_date != day:
+        stale = {
+            "session_date": shown.session_date.isoformat(),
+            "text": stale_text(shown.session_date),
+        }
+    return {
+        "day": day.isoformat(),
+        "state": state,
+        "state_text": BRIEFING_TEXT[state],
+        "text": text,
+        "reason": reason,
+        "reason_text": reason_text(reason, kind) if reason is not None else None,
+        "reading_id": own.id if own is not None else None,
+        "status": own.status if own is not None else MISSING,
+        "trigger": own.trigger if own is not None else None,
+        "pick_count": count,
+        "generated_at": _utc(own.finished_at) if done else None,
+        "generated_text": _taipei_minute(own.finished_at, day) if done else None,
+        "list_date": own.list_date.isoformat() if done else None,
+        "stale": stale,
+    }
 
 
 def _horizon_end(reading: AiListReading) -> date | None:
@@ -637,7 +761,12 @@ def _horizon_end(reading: AiListReading) -> date | None:
 
 
 def _other_ranks(
-    db: Session, kind: str, session_date: date | None, today: date, shown: date
+    db: Session,
+    kind: str,
+    session_date: date | None,
+    today: date,
+    shown: date,
+    as_of: datetime | None = None,
 ) -> tuple[str, date | None, dict[int, int]]:
     """The other list's kind, its date when it is not SHOWN (this list's session date),
     and each instrument's rank in it, as its view shows it (by instrument: a code can be
@@ -646,7 +775,7 @@ def _other_ranks(
 
     other = HOLD if kind == SHORT else SHORT
     try:
-        reading, _failure = _shown(db, other, session_date, today)
+        reading, _failure = _shown(db, other, session_date, today, as_of)
         if reading is None:
             return other, None, {}
         ranks = {
@@ -791,11 +920,13 @@ def _empty(
     today: date,
     failure: dict[str, Any] | None,
     per_trade_risk: int | None = None,
+    state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "status": MISSING,
         **_head(kind),
         "today": today.isoformat(),
+        "briefing": state,
         "session_date": None,
         "list_date": None,
         "is_today": False,
@@ -824,19 +955,26 @@ def view(
     today: date | None = None,
     kind: str = HOLD,
     per_trade_risk: int | None = None,
+    as_of: datetime | None = None,
 ) -> dict[str, Any]:
     """KIND's AI list (``short`` or ``hold``) of SESSION_DATE (default the latest
     session with a row of KIND), or the latest done one of KIND before it with
     ``failure`` (Q1-5 A); ``status=missing`` without any done list of KIND.
-    PER_TRADE_RISK (the page's 每筆風險額度, #1508) adds each pick's lots."""
+    PER_TRADE_RISK (the page's 每筆風險額度, #1508) adds each pick's lots.
+    ``briefing`` is the day's state (#1603): of SESSION_DATE, else of TODAY, so a
+    list of the day before is ``stale`` until today's is made.  AS_OF (naive UTC,
+    the message's replay) reads only the lists finished by then."""
 
     if kind not in KINDS:
         raise ValueError(f"unknown list kind: {kind}")
     version = _champion_version(kind)
     today = today or taipei_today()
-    reading, failure = _shown(db, kind, session_date, today)
+    reading, failure = _shown(db, kind, session_date, today, as_of)
+    # The state of the day asked for, else of today (#1603): the latest list is
+    # yesterday's before today's is made, and that one is stale.
+    state = briefing(db, kind, session_date or today, reading, as_of)
     if reading is None:
-        return _empty(kind, version, today, failure, per_trade_risk)
+        return _empty(kind, version, today, failure, per_trade_risk, state)
     payload = reading.input_json or {}
     output = reading.output_json or {}
     news = _news_index(payload)
@@ -869,7 +1007,7 @@ def view(
         )
     }
     plans = open_plans_of(db, ids)
-    other = _other_ranks(db, kind, session_date, today, reading.session_date)
+    other = _other_ranks(db, kind, session_date, today, reading.session_date, as_of)
     horizon = _horizon_end(reading) if kind == SHORT else None
     basis = list(
         reading.market_method_json or market.get("method", {}).get("basis") or []
@@ -881,6 +1019,9 @@ def view(
         "session_date": reading.session_date.isoformat(),
         "list_date": reading.list_date.isoformat(),
         "is_today": reading.session_date == today,
+        "briefing": state,
+        "reading_id": reading.id,
+        "input_hash": reading.input_hash,
         "prompt_version": reading.prompt_version,
         "llm_model": reading.llm_model,
         "model_alias": reading.model_alias,

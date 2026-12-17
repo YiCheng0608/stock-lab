@@ -12,6 +12,8 @@
 .ai-list-also { vertical-align: middle; }
 .ai-list-horizon { color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; }
 .ai-list-failure { margin: var(--space-1) 0; font-size: var(--text-md); color: var(--color-warning); }
+/* Issue 1603: the old list under its own line, apart from today's state. */
+.ai-list-stale-note { margin: var(--space-1) 0 var(--space-2); padding-top: var(--space-2); border-top: 1px dashed var(--color-border); font-size: var(--text-sm); color: var(--color-text-muted); }
 .ai-list-meta { margin: 0 0 var(--space-2); }
 .ai-list-empty { margin: var(--space-2) 0 0; font-size: var(--text-md); color: var(--color-text-muted); }
 .ai-list-block { padding-top: var(--space-2); margin-top: var(--space-2); border-top: 1px solid var(--color-border); }

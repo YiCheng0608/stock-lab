@@ -116,7 +116,9 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **短線的到期**：短線那份的 `horizon_end` 讀判讀列的 `checks_json.horizon_end`（[ai_short 紀錄](ai_short.md#紀錄)，不另算），`horizon_text` 是「短線到期 {MM/DD}」；持有兩者都是 null。
 - **兩份都有的**（[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)）：今日不適用（`open_check`）、盤中通知與加入追蹤，見[開盤後檢查](#開盤後檢查)與[盤中通知與加入追蹤](#盤中通知與加入追蹤)。
 - **`pool_phase`**：照那一列的值；短線那天沒有短線池時存 `none`，但那種列一定是 `failed`（`no_short_pool`），不會被顯示，`failure.reason_text` 是「當天沒有短線池」。
-- **今天**：`today` 是台北的今天；`is_today` 是名單的 `session_date` 等於今天，不是時頁面加「{MM/DD} 的名單」badge。
+- **今天**：`today` 是台北的今天；`is_today` 是名單的 `session_date` 等於今天。
+- **今日狀態**（`briefing`，[#1603](https://github.com/YiCheng0608/stock-lab/issues/1603)）：給 `date` 時是那天、不給時是今天（所以今天的名單還沒做好時，顯示的昨天那份是舊單）的狀態，只看那天自己的列（`day_reading`）。`state` 與 `state_text`：`new`「今日新單」（`done`、有股票）、`empty`「今日無推薦」（`done`、0 檔）、`rerun`「補跑」（`done`，但 `trigger` 不是 `scheduler`，或 `finished_at` 晚於那天台北 08:45，也就是不在 08:45 的通知裡；優先於前兩種）、`failed`「今日失敗」（最新一列 `failed` 或 `rejected`）、`missing`「今日未產出」（沒有列）。`text` 在後兩種接「：{原因}」（同 `failure.reason_text`）。`generated_at`／`generated_text` 是那天 `done` 列的完成時間（UTC 與台北「HH:MM」；台北日期不是那天時「MM/DD HH:MM」），`list_date` 是它的名單日 T（基準日），`trigger`、`reading_id`、`status`、`pick_count` 照那一列。顯示的名單不是那天的時，`stale` 是 `{session_date, text}`，`text` 是「舊單，非今日訊號（MM/DD）」；頁面與 Telegram 把舊單標成這句、放在今日狀態之後的另一行，不當今日訊號（[每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)）。
+- **重播**（#1603）：`view` 的 `as_of`（naive UTC）只讀那時已完成（`finished_at <= as_of`）的列，`notify --dry-run --now` 用它重播某天早上送出的那則；API 不帶。
 
 | 欄位 | 內容 |
 | --- | --- |
@@ -124,6 +126,8 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 | `kind`、`title`、`note`、`mark` | `short`／`hold`；「AI 短線名單」／「AI 持有名單」；短線的標示句「短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示」（持有是 null）；「AI 推論，未經驗證」 |
 | `horizon_end`、`horizon_text` | 短線的到期日與「短線到期 {MM/DD}」，見上 |
 | `today`、`session_date`、`list_date`、`is_today` | 台北的今天、顯示那份名單的 D 與 T、是否今天的 |
+| `briefing` | 今日狀態，見上 |
+| `reading_id`、`input_hash` | 顯示那份名單的 `ai_list_readings.id` 與輸入快照的雜湊（08:45 發送紀錄用；`missing` 時沒有這兩欄） |
 | `prompt_version`、`llm_model`、`model_alias`、`pool_phase`、`cutoff_at`、`finished_at` | 那一列的值（時間是 UTC、帶時區） |
 | `failure` | null，或 `{session_date, status, reason, reason_text, text}`：沒有自己名單的那天、它的 `status`（沒有列是 `missing`）、`reason`、給人看的原因（`app.ai_list.REASON_TEXT`，對照在 UI_COPY_SPEC §10）與失敗句「今天的 AI 短線名單沒有產出：{原因}」（持有是「AI 持有名單」；那天不是今天時「{MM/DD} 的…」）；短線的 `not_in_pool` 寫「名單含短線池以外的股票」，`no_short_pool` 寫「當天沒有短線池」 |
 | `market` | `stance`、`stance_text`、`confidence`、`confidence_text`、`basis`（依序）、`basis_text`（「台指期夜盤＞加權指數＞…」）、`reasons` |

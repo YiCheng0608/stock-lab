@@ -10,7 +10,7 @@ import { AddPlanButton } from '../tracking/TrackingViews'
 import type { AiListKind, AiListPick, AiListReason, AiListResponse, AiListSizing } from '../types'
 import {
   AI_LIST_ENTRY_CONDITION, AI_LIST_ERROR, AI_LIST_EXIT, AI_LIST_GAPS, AI_LIST_INPUT_GAPS, AI_LIST_KINDS, AI_LIST_LEVEL_REFS, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MORE,
-  AI_LIST_TITLES, AI_SHORT_NOTE, aiLevelParts, aiListHead, aiListKind, aiListMarket, aiListMeta, aiListMissing, aiListSearch, aiListStaleBadge, aiNoLevelsText, aiPickName, aiPickPath,
+  AI_LIST_TITLES, AI_SHORT_NOTE, aiLevelParts, aiListHead, aiListKind, aiListMarket, aiListMeta, aiListMissing, aiListSearch, aiListStaleBadge, aiListState, aiNoLevelsText, aiPickName, aiPickPath,
   aiCanTrack, aiNotApplicableText, aiReasonRefs, RISK_CLEAR, RISK_INPUT_LABEL, RISK_SAVE, sizingParts, submitRiskSetting,
 } from './aiList'
 import type { RiskSettingClient } from './aiList'
@@ -205,6 +205,7 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
   const kind: AiListKind = shownKind ?? data?.kind ?? 'short'
   const done = data?.status === 'done'
   const stale = data ? aiListStaleBadge(data) : null
+  const state = data ? aiListState(data) : null
   const market = data ? aiListMarket(data) : null
   const head = data && done ? aiListHead(data) : null
   return (
@@ -212,6 +213,9 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
       <div className="ai-list-head">
         <h2 id="ai-list-title">{AI_LIST_TITLES[kind]}</h2>
         {head && <span className="ai-list-date">{head}</span>}
+        {/* The day's state (Issue 1603) first, then the old list's mark: an old list is never today's signal. */}
+        {state && <Badge tone={state.tone} className="badge-compact ai-list-state" data-ai-list-briefing={data?.briefing?.state}>{state.label}</Badge>}
+        {state?.detail && <span className="ai-list-date ai-list-generated">{state.detail}</span>}
         {stale && <Badge tone="warning" className="badge-compact ai-list-stale">{stale}</Badge>}
         <AiBadge />
         <Tabs items={AI_LIST_KINDS} value={kind} onChange={onKindChange ?? (() => undefined)} label="AI 名單份別" idPrefix="ai-list" className="tabs-compact ai-list-tabs" />
@@ -219,6 +223,7 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
       <div id={tabPanelId('ai-list', kind)} role="tabpanel" aria-labelledby={tabId('ai-list', kind)}>
       {kind === 'short' && <p className="ai-list-note">{data?.note ?? AI_SHORT_NOTE}</p>}
       {data?.failure && <p className="ai-list-failure" role="status">{data.failure.text}</p>}
+      {stale && data?.briefing && <p className="ai-list-stale-note" data-part="stale">以下是{stale}，不放在今日區</p>}
       {!data
         ? <p className="ai-list-empty">{loading ? AI_LIST_LOADING : error ? AI_LIST_ERROR : AI_LIST_LOADING}</p>
         : !done

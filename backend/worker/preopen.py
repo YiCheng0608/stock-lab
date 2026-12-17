@@ -33,6 +33,17 @@ candidate, the news its daily had not seen, with the AI direction of each as sto
   adds the universe's stocks named by those news (``run_short_morning_pool``,
   written once); one ``--- short_pool phase=morning status=…`` line, the same way.
 
+- **The morning's health** (#1603): on a trading day in its window, whatever the
+  check then does (already checked, no list, maintenance), one ``--- model`` line:
+  the selected provider's CLI as each AI job checks it before a call
+  (``worker.news_llm.preflight``: the CLI found, no API key in the environment, a
+  Codex login it can use; no call is made, so a subscription the service refuses
+  is not seen here), and one ``--- source`` line per input of the morning's AI
+  lists (``SOURCES``) with its latest date against the date it should have (the
+  list date T, the night session's D).  Then one ``--- gaps <JSON>`` line, the
+  items that failed in words; 08:45's message reads the day's last one into its
+  缺漏 line (``day_gaps``; no line: 「盤前檢查沒有紀錄」).
+
 The record is the day's log ``<logs>/preopen-YYYYMMDD.log`` (the Taipei day of the
 run): ``===== start``, a line per candidate with news, one ``--- result status=…`` line
 and ``===== end exit=N``; kept 90 days. The lock ``<data>/locks/preopen.lock`` is no other
@@ -44,6 +55,7 @@ Only the standard library at the top: serve imports the log reading here.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -75,6 +87,32 @@ DONE_RESULTS = (
     "skipped reason=no_list",
 )
 RESULT_LINE = re.compile(r"^--- result status=(\S+)(?: reason=(\S+))?")
+GAPS_LINE = re.compile(r"^--- gaps (\[.*\])$")
+# The 缺漏 item when the day's log has no health lines (no check ran by 08:45).
+NO_CHECK = "盤前檢查沒有紀錄"
+# news_llm.preflight's reasons in words.
+MODEL_TEXT = {
+    "not_logged_in": "未登入",
+    "api_key_env_refused": "環境有 API 金鑰，拒跑",
+    "cli_not_found": "找不到 CLI",
+    "cli_config_invalid": "CLI 設定錯誤",
+}
+# The inputs of the morning's AI lists (#1603): (name, words, table, date column,
+# extra condition, expected date: "list" the list date T, "day" D itself).
+SOURCES = (
+    ("market_bars", "日 K", "market_bars", "trading_date", "", "list"),
+    ("chip_snapshots", "法人籌碼", "chip_snapshots", "trading_date", "", "list"),
+    ("theme_heat", "題材熱度", "theme_heat_runs", "trading_date", "", "list"),
+    (
+        "candidate_pool",
+        "候選池（晚上）",
+        "candidate_pool_runs",
+        "trading_date",
+        "phase = 'evening'",
+        "list",
+    ),
+    ("futures_night", "台指期夜盤", "futures_night_bars", "trading_date", "", "day"),
+)
 
 
 def log_path(log_dir: Path, day: date) -> Path:
@@ -99,6 +137,105 @@ def day_results(log_dir: Path, day: date) -> list[str]:
 
 def day_done(log_dir: Path, day: date) -> bool:
     return any(result in DONE_RESULTS for result in day_results(log_dir, day))
+
+
+def day_gaps(log_dir: Path, day: date) -> tuple[str, ...]:
+    """The 缺漏 items of DAY's last ``--- gaps`` line (#1603); NO_CHECK without one."""
+
+    try:
+        text = log_path(log_dir, day).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return (NO_CHECK,)
+    found = None
+    for line in text.splitlines():
+        match = GAPS_LINE.match(line)
+        if match:
+            found = match.group(1)
+    if found is None:
+        return (NO_CHECK,)
+    try:
+        items = json.loads(found)
+    except ValueError:
+        return (NO_CHECK,)
+    return tuple(str(item) for item in items if isinstance(item, str) and item)
+
+
+def model_check(preflight: Callable[[], tuple[object, str | None]] | None = None):
+    """(ok, provider, reason) of the selected provider's CLI, as each AI job checks it
+    before calling (``news_llm.preflight``); never raises."""
+
+    try:
+        from . import agent_provider as agent
+
+        provider = agent.PROVIDER
+        if preflight is None:
+            from .news_llm import preflight
+        _command, problem = preflight()
+    except Exception as exc:  # noqa: BLE001 - the check itself failing is a gap too
+        return False, "unknown", f"error:{type(exc).__name__}"
+    return problem is None, provider, problem
+
+
+def model_gap(provider: str, reason: str | None) -> str:
+    """「模型 codex 未登入」."""
+
+    code = (reason or "").split(":", 1)[0]
+    return f"模型 {provider} {MODEL_TEXT.get(code, reason or '無法檢查')}"
+
+
+def source_checks(db, today: date, list_date: date) -> list[dict]:
+    """Each of SOURCES with its latest date on or before TODAY and the date it
+    should have (#1603)."""
+
+    from sqlalchemy import text as sql
+
+    checks = []
+    for name, words, table, column, where, basis in SOURCES:
+        expected = list_date if basis == "list" else today
+        condition = f"{column} <= :today" + (f" AND {where}" if where else "")
+        try:
+            value = db.execute(
+                sql(f"SELECT MAX({column}) FROM {table} WHERE {condition}"),
+                {"today": today.isoformat()},
+            ).scalar()
+        except Exception as exc:  # noqa: BLE001 - one source, not the check
+            db.rollback()
+            checks.append(
+                {
+                    "name": name,
+                    "words": words,
+                    "latest": None,
+                    "expected": expected,
+                    "status": f"error:{type(exc).__name__}",
+                }
+            )
+            continue
+        latest = date.fromisoformat(str(value)[:10]) if value else None
+        status = (
+            "missing" if latest is None else "ok" if latest >= expected else "stale"
+        )
+        checks.append(
+            {
+                "name": name,
+                "words": words,
+                "latest": latest,
+                "expected": expected,
+                "status": status,
+            }
+        )
+    return checks
+
+
+def source_gap(check: dict) -> str | None:
+    """「日 K 12/15（應為 12/16）」, 「法人籌碼 無資料」; None when it is current."""
+
+    if check["status"] == "ok":
+        return None
+    if check["status"].startswith("error"):
+        return f"{check['words']} 無法檢查"
+    if check["latest"] is None:
+        return f"{check['words']} 無資料"
+    return f"{check['words']} {check['latest']:%m/%d}（應為 {check['expected']:%m/%d}）"
 
 
 def in_run_window(moment: datetime) -> bool:
@@ -221,12 +358,15 @@ class _Run:
         args: argparse.Namespace,
         wait: Callable[[Path], tuple[bool, float]] | None = None,
         out=None,
+        preflight: Callable[[], tuple[object, str | None]] | None = None,
     ) -> None:
         self.args = args
         self.today = _today(args)
         self.data_dir = job.resolve_data_dir(None)
         self.log_dir = Path(os.path.abspath(args.log_dir or self.data_dir / "logs"))
         self.wait = wait or wait_for_news
+        # news_llm.preflight unless a test gives its own (#1603).
+        self.preflight = preflight
         self.out = out or sys.stdout
         self.path = log_path(self.log_dir, self.today)
 
@@ -322,9 +462,14 @@ class _Run:
     def _run(self, locked: bool) -> tuple[int, str]:
         if not locked:
             return 0, f"status={SKIPPED} reason=already_running"
-        if not self.args.dry_run and job.maintenance_state(self.data_dir):
-            return 0, f"status={SKIPPED} reason=maintenance"
+        maintenance = not self.args.dry_run and job.maintenance_state(self.data_dir)
         skip, list_date, run_id, previous = self._decide()
+        if list_date is not None:
+            # A trading day in the window (#1603): the health lines come first,
+            # whatever the check does next.
+            self._health(list_date)
+        if maintenance:
+            return 0, f"status={SKIPPED} reason=maintenance"
         if skip:
             return 0, skip
         # A dry run only prints: it does not wait for the news run (review 6889365957).
@@ -373,6 +518,35 @@ class _Run:
         if news_running:
             result += " news_running=yes"
         return 0, result
+
+    def _health(self, list_date: date) -> None:
+        """The ``--- model``, ``--- source`` and ``--- gaps`` lines (#1603); read only,
+        never in the way of the check."""
+
+        gaps: list[str] = []
+        ok, provider, reason = model_check(self.preflight)
+        self.log(
+            f"--- model status={'ok' if ok else 'failed'} provider={provider}"
+            + ("" if ok else f" reason={str(reason).replace(' ', '_')[:120]}")
+        )
+        if not ok:
+            gaps.append(model_gap(provider, reason))
+        try:
+            with _session() as db:
+                checks = source_checks(db, self.today, list_date)
+        except Exception as exc:  # noqa: BLE001 - one gap, the check stands
+            checks = []
+            gaps.append(f"來源日期無法檢查（{type(exc).__name__}）")
+        for check in checks:
+            latest = check["latest"].isoformat() if check["latest"] else "none"
+            self.log(
+                f"--- source name={check['name']} latest={latest}"
+                f" expected={check['expected'].isoformat()} status={check['status']}"
+            )
+            gap = source_gap(check)
+            if gap:
+                gaps.append(gap)
+        self.log(f"--- gaps {json.dumps(gaps, ensure_ascii=False)}")
 
     def _candidate_pool(
         self, list_date: date, checked_at: datetime, *, short: bool = False
