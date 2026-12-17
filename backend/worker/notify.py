@@ -1178,6 +1178,14 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     mode.add_argument(
         "--send", action="store_true", help="送出（鎖、同一天不重送、日誌同排程）"
     )
+    mode.add_argument(
+        "--preview-flow",
+        action="store_true",
+        help=(
+            "只印出「盤前資金流向」樣張（#1605，docs/spec/briefing_flow.md）與這天現行"
+            "通知的內容並列；不送、不寫日誌，08:45 的發送不讀它"
+        ),
+    )
     parser.add_argument("--date", help="台北日 YYYY-MM-DD（預設 --now 的台北日）")
     parser.add_argument(
         "--now",
@@ -1196,16 +1204,23 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--image-out",
         help=(
-            "只配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；一頁寫成這個路徑旁邊的"
+            "配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；配 --preview-flow：畫樣張的卡片草稿；一頁寫成這個路徑旁邊的"
             " <檔名>-short.png、<檔名>-hold.png，多頁寫成 <檔名>-short-1.png…；"
             "給目錄時寫成目錄裡的 card-short-1.png…、card-hold-1.png…"
         ),
     )
+    parser.add_argument(
+        "--json-out",
+        help="只配 --preview-flow：把樣張的計算結果寫成 JSON（欄位見 docs/spec/briefing_flow.md）",
+    )
 
 
 def argument_problem(args: argparse.Namespace) -> str | None:
-    if getattr(args, "image_out", None) and not args.dry_run:
-        return "--image-out goes with --dry-run only"
+    preview = getattr(args, "preview_flow", False)
+    if getattr(args, "image_out", None) and not (args.dry_run or preview):
+        return "--image-out goes with --dry-run or --preview-flow only"
+    if getattr(args, "json_out", None) and not preview:
+        return "--json-out goes with --preview-flow only"
     if args.date:
         try:
             date.fromisoformat(args.date)
@@ -1536,6 +1551,11 @@ def run(args: argparse.Namespace) -> int:
 
     if args.dry_run:
         return dry_run(args)
+    if getattr(args, "preview_flow", False):
+        # The sample of #1605 only: it reads, prints and sends nothing.
+        from .briefing_flow_text import preview
+
+        return preview(args)
     problem = job.platform_problem("worker.notify")
     if problem:
         print(problem, file=sys.stderr)
