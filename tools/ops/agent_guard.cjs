@@ -10,6 +10,9 @@
 //   of a project not named as a test project with -p; docker volume rm/prune and system prune
 //   --volumes; docker compose build/create/run/scale/up/watch of a project that is neither a test
 //   project nor production named outright (#976).
+// - Bash/PowerShell: orca worktree create without --no-parent, and a create or set that names a
+//   parent (--parent-worktree/--parent-environment): new worktrees go through dispatch.sh (#1600;
+//   orcaParentDenial below).
 // - Bash/Monitor: an unquoted heredoc (<<EOF) whose body has a backtick the shell would run
 //   (#1388; heredocBacktickDenial below).
 // - Every file tool, Bash/PowerShell/Monitor, Artifact uploads and codebase-memory: a .env file (`.env`, or `.env.*` not
@@ -88,7 +91,41 @@ const RULES = [
     // The message names the project the hook read (#976).
     test: (segment, shell, ctx) => composeProjectDenial(segment.raw, shell, ctx),
   },
+  {
+    test: (segment, shell) => orcaParentDenial(segment.raw, shell),
+  },
 ];
+
+// ORCA PARENT (#1600). `orca worktree create` without --no-parent lets Orca pick a parent (the
+// checkout it runs from, often the management checkout), and the task worktree then sits under
+// master in Orca. A new worktree goes through the project's dispatch script, which passes
+// --no-parent; this rule blocks the create that does not, a create or set that names a parent
+// (--parent-worktree, --parent-environment), and leaves --help, list, rm and the rest alone. Only
+// a segment whose first word (after VAR=value assignments) is the orca CLI is read, so grep, echo
+// and heredoc bodies that mention the command pass.
+const ORCA_PARENT_FLAG = /^--parent-(?:worktree|environment)(?:=|$)/;
+function orcaParentDenial(raw, shell) {
+  const list = words(raw, shell).map((w) => w.text);
+  let i = 0;
+  while (i < list.length && /^[A-Za-z_]\w*=/.test(list[i])) i += 1;
+  if (!/^orca(?:\.exe|\.cmd)?$/i.test(path.win32.basename(list[i] || ''))) return false;
+  const at = list.indexOf('worktree', i + 1);
+  const verb = at < 0 ? '' : list[at + 1];
+  if (verb !== 'create' && verb !== 'set') return false;
+  const args = list.slice(at + 2);
+  if (args.includes('--help') || args.includes('-h')) return false;
+  const fix = '修既有 worktree 的 parent 用 orca worktree set --worktree <選擇器> --no-parent';
+  if (args.some((a) => ORCA_PARENT_FLAG.test(a))) {
+    return `不替 worktree 指定 parent（--parent-worktree／--parent-environment），task worktree 不掛在別的 worktree 底下；${fix}（#1600）`;
+  }
+  if (verb === 'create' && !args.includes('--no-parent')) {
+    return (
+      'orca worktree create 沒帶 --no-parent，Orca 會把目前的 checkout 記成 parent；開任務 worktree 一律用 ' +
+      `bash tools/ops/dispatch.sh <issue> <slug> --task-file <檔> [--provider codex]（AGENTS.md「任務生命週期」第 2 步）；${fix}（#1600）`
+    );
+  }
+  return false;
+}
 
 // --- Settings and the project's rules (#1499; docs/ops/WORKFLOW_CONFIG.md「hook 的專案規則」) --------
 // tools/ops/workflow.json, read through workflow_config.cjs once and only when a rule needs it:
