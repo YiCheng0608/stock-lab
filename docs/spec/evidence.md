@@ -2720,7 +2720,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1576 | 第一版 |
 
-**純量化基線**（不是假設、不登記、不寫紀錄檔，不計入[多重比較](#多重比較)的累計數）：`tools/research/backtest_baseline.py`（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）照現行短線池與候選池的規則，用歷史重建每天的名單（只留有歷史的來源），以 `portfolio_research.load_market(capital_reduction=True)` 讀 panel、`portfolio_research.simulate` 進出場，輸出滾動 60、120 交易日與分行情的超額、勝率、淨期望與尾損，來源標 `historical_sim`。規則、資料盤點與三種來源的定義見 [backtest_data](backtest_data.md)。
+**純量化基線**（不是假設、不登記、不寫紀錄檔，不計入[多重比較](#多重比較)的累計數）：`tools/research/backtest_baseline.py`（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）照現行短線池與候選池的規則，用歷史重建每天的名單（只留有歷史的來源），以 `portfolio_research.load_market(capital_reduction=True)` 讀 panel、`portfolio_research.simulate` 進出場，輸出滾動 60、120 交易日與分行情的超額、勝率、淨期望與尾損，來源標 `historical_sim`。輸出照[分段](#分段)切開、滾動窗不跨段；**驗證段預設不跑、不輸出**（`--include-validation` 只在第二批的驗證步驟用，[#1604 決定 7817584670](https://github.com/YiCheng0608/stock-lab/issues/1604#issuecomment-7817584670)），基線的結果也不得用來挑驗證段要測的假設。規則、資料盤點與三種來源的定義見 [backtest_data](backtest_data.md)。
 
 #### 實作釋義
 

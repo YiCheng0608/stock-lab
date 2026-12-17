@@ -30,6 +30,7 @@ without a stored reading; ``model_rerun`` is never produced here.
 from __future__ import annotations
 
 import argparse
+import bisect
 import csv
 import json
 import math
@@ -198,14 +199,16 @@ INVENTORY: tuple[Item, ...] = (
     ),
     Item(
         "theme_members",
-        "題材成員（theme_groups／group_memberships，valid_from）",
+        "題材成員（theme_groups 的 group_type = theme／group_memberships，valid_from）",
         "兩池 hot_theme、theme_rising 與同題材上限、AI 的 groups",
         "group_memberships",
         "t.valid_from",
-        "t.role = 'member'",
+        "t.role = 'member' and t.group_id in "
+        "(select g.id from theme_groups g where g.group_type = 'theme')",
         instruments=STOCKS,
-        published="題材表建立時",
-        available="valid_from 起；沒有更早的版本",
+        published="題材表版本日（初版 2026-10-17）",
+        available="表版本日起：初版的 valid_from 2026-01-01 是回溯，2026-10-17 前不可知；"
+        "2026-11-24 加的不回溯",
     ),
     Item(
         "theme_heat",
@@ -634,13 +637,45 @@ def write_inventory(out: Path, result: Mapping[str, Any]) -> None:
 LIST_KINDS = {"short": "short_pool", "hold": "candidate_pool"}
 
 
+# 08:45 Taipei on the session date: the Telegram push (docs/spec/ai_list.md 顯示),
+# 00:45 in the UTC-naive finished_at.
+PUSH_UTC = "00:45:00"
+
+
+def reading_status(
+    status: str,
+    has_input: bool,
+    trigger: str | None,
+    finished_at: str | None,
+    session_date: str,
+) -> str:
+    """What one champion reading was on its session date.
+
+    ``done`` only for the scheduled run that finished with its input snapshot
+    before the 08:45 push: that is what was sent.  A ``done`` run after the
+    push or by hand (a rerun after a failed schedule, #1603) is
+    ``done_after_push``; it was not that morning's decision.
+    """
+
+    if status != "done":
+        return status
+    if not has_input:
+        return "done_without_snapshot"
+    pushed = f"{session_date} {PUSH_UTC}"
+    if trigger == "scheduler" and finished_at is not None and finished_at < pushed:
+        return "done"
+    return "done_after_push"
+
+
 def live_push_days(con) -> dict[tuple[str, str], dict[str, Any]]:
     """{(list kind, list date T): the stored AI list of that day}.
 
-    Only a ``done`` reading with its input snapshot (``input_json``) is an AI
-    decision of that day; ``failed``／``rejected`` readings and days without
-    any reading give none (``ai_decision`` returns None), and nothing is ever
-    filled in from another day or from the rebuilt pool.
+    Only the champion's scheduled ``done`` reading with its input snapshot,
+    finished before the 08:45 push, is an AI decision of that day
+    (``reading_status``); ``failed``／``rejected`` readings, reruns after the
+    push and days without any reading give none (``ai_decision`` returns
+    None), and nothing is ever filled in from another day or from the
+    rebuilt pool.
     """
 
     if "ai_list_readings" not in _tables(con):
@@ -648,21 +683,28 @@ def live_push_days(con) -> dict[tuple[str, str], dict[str, Any]]:
     out: dict[tuple[str, str], dict[str, Any]] = {}
     rows = con.execute(
         "select r.id, r.list_kind, r.list_date, r.session_date, r.status, "
-        "r.prompt_version, r.llm_model, r.input_json is not null, "
+        "r.prompt_version, r.llm_model, r.input_json is not null, r.trigger, "
+        "r.finished_at, "
         "(select count(*) from ai_list_picks p where p.reading_id = r.id) "
-        "from ai_list_readings r order by r.list_date, r.list_kind, r.sequence, r.id"
+        "from ai_list_readings r where r.role = 'champion' "
+        "order by r.list_date, r.list_kind, r.sequence, r.id"
     )
     for (
         reading_id,
         kind,
         list_date,
         session_date,
-        status,
+        raw_status,
         prompt,
         model,
         has_input,
+        trigger,
+        finished_at,
         picks,
     ) in rows:
+        status = reading_status(
+            raw_status, bool(has_input), trigger, finished_at, session_date
+        )
         key = (kind, list_date)
         entry = out.setdefault(
             key,
@@ -673,10 +715,8 @@ def live_push_days(con) -> dict[tuple[str, str], dict[str, Any]]:
                 "reading": None,
             },
         )
-        entry["statuses"].append(
-            "done_without_snapshot" if status == "done" and not has_input else status
-        )
-        if status == "done" and has_input and entry["reading"] is None:
+        entry["statuses"].append(status)
+        if status == "done" and entry["reading"] is None:
             entry["reading"] = {
                 "id": reading_id,
                 "session_date": session_date,
@@ -758,6 +798,47 @@ NOT_REBUILT = {
 # 可得」），5 天都要有外資值：第一個兩市都有的 T 是 2014-12-05。
 FIRST_T = date(2014, 12, 5)
 LOAD_DAYS = 400  # calendar days of bars before FIRST_T (241 sessions)
+# docs/INDUSTRY_CLASSIFICATION.md 初版與回溯限制: themes_v1 2026.10.17.
+THEME_TABLE_DATE = date(2026, 10, 17)
+
+
+@dataclass(frozen=True)
+class Segment:
+    key: str
+    name: str
+    first: date | None
+    last: date | None
+
+
+# docs/spec/evidence.md「分段」; the validation segment is left out unless
+# asked for (#1604 決定 7817584670): it is kept unseen for the hypotheses that
+# pass exploration, so a baseline must not show the pools' rules on it.
+SEGMENTS = (
+    Segment("explore", "探索段", None, date(2019, 12, 31)),
+    Segment("validation", "驗證段", date(2020, 1, 2), date(2024, 9, 27)),
+    Segment("used", "已用段", date(2024, 9, 30), date(2026, 11, 13)),
+    Segment("reserve", "保留段", date(2026, 11, 14), None),
+)
+VALIDATION = "validation"
+# docs/ops/platform/macos.md: start when the container's MemAvailable is at
+# least 4,928,307 kB (free_memory_gb reads GiB).
+MIN_FREE_GB = 4_928_307 / 2**20
+
+
+def segment_of(day: date) -> Segment:
+    for segment in SEGMENTS:
+        if (segment.first is None or day >= segment.first) and (
+            segment.last is None or day <= segment.last
+        ):
+            return segment
+    raise ValueError(f"{day} is between segments")
+
+
+@dataclass(frozen=True)
+class Pick:
+    instrument_id: int
+    rank: int | None
+    sources: tuple[str, ...]
 
 
 @dataclass
@@ -765,10 +846,26 @@ class Day:
     """One list date's two rebuilt pools."""
 
     day: date
-    short: list[Any]  # app.candidate_pool.Entry, selected first
+    short: list[Any]  # app.candidate_pool.Entry (run keeps the selected Picks)
     candidate: list[Any]
     universe: dict[str, int]
     regime: str
+
+
+def slim(item: Day) -> Day:
+    """Keep only the selected entries of a day: thousands of list dates hold
+    every liquid stock's Entry otherwise."""
+
+    def picks(entries):
+        return [
+            Pick(entry.instrument_id, entry.rank, tuple(sorted(entry.hits)))
+            for entry in entries
+            if entry.selected
+        ]
+
+    return Day(
+        item.day, picks(item.short), picks(item.candidate), item.universe, item.regime
+    )
 
 
 def window_sessions(sessions: Sequence[date], at: int, count: int) -> list[date]:
@@ -949,7 +1046,11 @@ def rebuild_day(
         iid: cp.stock_features(item, index_close, candidate_config)
         for iid, item in bars.items()
     }
-    themes = cp.theme_memberships(db, day) if db is not None else {}
+    # The theme table's first version (2026-10-17) back-dated its members to
+    # 2026-01-01 (docs/INDUSTRY_CLASSIFICATION.md 初版與回溯限制): before the
+    # version date no theme was known, so the theme cap has nothing to count.
+    known = db is not None and day >= THEME_TABLE_DATE
+    themes = cp.theme_memberships(db, day) if known else {}
 
     def context(config, members):
         ctx = cp.Context(
@@ -1009,7 +1110,9 @@ def _with_themes(entries, themes):
 
 
 def selected_ids(entries: Sequence[Any]) -> list[int]:
-    return [entry.instrument_id for entry in entries if entry.selected]
+    return [
+        entry.instrument_id for entry in entries if getattr(entry, "selected", True)
+    ]
 
 
 # --- trading the rebuilt pools (#682's engine) --------------------------------
@@ -1237,53 +1340,84 @@ def summarize_rolling(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def regimes_by_day(panel: lib.Panel) -> dict[date, str]:
+    """Each TAIEX session's regime (``regime_of`` on the closes up to it)."""
+
+    days = [day for day in panel.sessions if day in panel.index_close]
+    closes = [panel.index_close[day] for day in days]
+    return {
+        day: regime_of(closes[max(0, at - 59) : at + 1]) for at, day in enumerate(days)
+    }
+
+
+def variant_span(
+    list_positions: Sequence[int], end: int, hold: int
+) -> tuple[list[int], int, int] | None:
+    """The list dates whose K-th session is on or before ``end`` (the
+    segment's last session), and the curve's first and last session: the
+    day after the first list date to the last list date's K-th session.
+    """
+
+    kept = [at for at in list_positions if at + hold <= end]
+    if not kept:
+        return None
+    return kept, kept[0] + 1, kept[-1] + hold
+
+
 def baseline(
     market,
     days: Sequence[Day],
     statuses: Mapping[int, str],
+    end: int,
+    regimes_at: Mapping[date, str],
     progress: Callable[[str], None] = lambda text: None,
 ) -> dict[str, Any]:
-    """Trade the rebuilt pools: the top ``TOP`` and the whole selected pool,
-    each held K sessions, against the pool and TAIEX."""
+    """Trade one segment's rebuilt pools: the top ``TOP`` and the whole
+    selected pool, each held K sessions, against the pool and TAIEX.
+
+    ``end`` is the segment's last session (index of ``market.panel.sessions``):
+    no trade is sold after it, so a segment's curve never reads the next one.
+    """
 
     portfolio = lib._load("portfolio_research")
     panel = market.panel
     position = {day: k for k, day in enumerate(panel.sessions)}
     ended = last_bars(panel, statuses)
     quote = exit_quote(market, ended)
-    first = position[days[0].day] + 1
-    last = len(panel.sessions) - 1
-    dates = panel.sessions[first : last + 1]
-    taiex: list[float | None] = []
-    for s in range(first, last + 1):
-        now = panel.index_close.get(panel.sessions[s])
-        before = panel.index_close.get(panel.sessions[s - 1])
-        taiex.append(now / before - 1.0 if now and before and before > 0 else None)
-    regime_by_day = {item.day: item.regime for item in days}
-    regimes = [
-        regime_by_day.get(panel.sessions[s - 1], "unknown")
-        for s in range(first, last + 1)
-    ]
-    out: dict[str, Any] = {
-        "variants": {},
-        "first_session": dates[0].isoformat(),
-        "last_session": dates[-1].isoformat(),
-    }
+    by_position = {position[item.day]: item for item in days}
+    out: dict[str, Any] = {"variants": {}}
     for pool in HOLDS:
-        counts: Counter = Counter()
-        pool_picks = {
-            position[item.day] + 1: selected_ids(getattr(item, _attr(pool)))
-            for item in days
-            if position[item.day] + 1 <= last
-        }
-        pool_picks = tradable_picks(pool_picks, ended, counts)
         for hold in HOLDS[pool]:
+            span = variant_span(sorted(by_position), end, hold)
+            if span is None:
+                continue
+            kept, first, last = span
+            counts: Counter = Counter()
+            picks = tradable_picks(
+                {
+                    at + 1: selected_ids(getattr(by_position[at], _attr(pool)))
+                    for at in kept
+                },
+                ended,
+                counts,
+            )
+            dates = panel.sessions[first : last + 1]
+            taiex: list[float | None] = []
+            for s in range(first, last + 1):
+                now = panel.index_close.get(panel.sessions[s])
+                before = panel.index_close.get(panel.sessions[s - 1])
+                taiex.append(
+                    now / before - 1.0 if now and before and before > 0 else None
+                )
+            # A day's return under the regime of the session before it (known at the open).
+            regimes = [
+                regimes_at.get(panel.sessions[s - 1], "unknown")
+                for s in range(first, last + 1)
+            ]
             simulated = {}
             for key, top in (("top5", TOP), ("pool", None)):
                 started = time.monotonic()
-                simulation = portfolio.simulate(
-                    pool_picks, quote, first, last, hold, top
-                )
+                simulation = portfolio.simulate(picks, quote, first, last, hold, top)
                 simulated[key] = Variant(
                     pool,
                     hold,
@@ -1301,16 +1435,22 @@ def baseline(
                     "hold": hold,
                     "key": key,
                     "source_kind": HISTORICAL_SIM,
+                    "first_list_date": panel.sessions[kept[0]].isoformat(),
+                    "last_list_date": panel.sessions[kept[-1]].isoformat(),
+                    "list_dates": len(kept),
+                    "first_session": dates[0].isoformat(),
+                    "last_session": dates[-1].isoformat(),
+                    "regime_days": dict(Counter(regimes)),
                     "all": evaluate_block(variant, list(range(len(dates))), marks),
                     "regimes": by_regime(variant, regimes, marks),
                     "rolling": summarize_rolling(windows),
                     "counts": variant.counts,
                     "_windows": windows,
                     "_returns": variant.returns,
+                    "_dates": dates,
+                    "_taiex": taiex,
+                    "_regimes": regimes,
                 }
-    out["_dates"] = dates
-    out["_taiex"] = taiex
-    out["_regimes"] = regimes
     return out
 
 
@@ -1336,6 +1476,14 @@ def orm_session(db: Path):
     return Session(engine), engine
 
 
+def segment_end(sessions: Sequence[date], segment: Segment) -> int:
+    """Index of the segment's last session in ``sessions`` (-1: none)."""
+
+    if segment.last is None:
+        return len(sessions) - 1
+    return bisect.bisect_right(list(sessions), segment.last) - 1
+
+
 def run(
     db: Path,
     out: Path,
@@ -1343,6 +1491,7 @@ def run(
     last_t: date | None = None,
     command: str = "",
     progress: Callable[[str], None] = lambda text: None,
+    include_validation: bool = False,
 ) -> dict[str, Any]:
     started = time.monotonic()
     portfolio = lib._load("portfolio_research")
@@ -1364,17 +1513,23 @@ def run(
     finally:
         con.close()
     taiex_days = [day for day in panel.sessions if day in panel.index_close]
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    ends = {segment.key: segment_end(panel.sessions, segment) for segment in SEGMENTS}
     from app import candidate_pool as cp
 
     history = cp.DEFAULT_CONFIG.history_sessions
-    chosen = [
-        at
-        for at, day in enumerate(taiex_days)
-        if day >= first_t
-        and (last_t is None or day <= last_t)
-        and at + 1 >= history
-        and day != panel.sessions[-1]
-    ]
+    chosen = []
+    for at, day in enumerate(taiex_days):
+        segment = segment_of(day)
+        if (
+            day >= first_t
+            and (last_t is None or day <= last_t)
+            and at + 1 >= history
+            and (include_validation or segment.key != VALIDATION)
+            # bought the next session, still in the segment
+            and position[day] + 1 <= ends[segment.key]
+        ):
+            chosen.append(at)
     if not chosen:
         raise SystemExit("no list date in the range")
     session, engine = orm_session(db)
@@ -1382,7 +1537,7 @@ def run(
     days: list[Day] = []
     try:
         for number, at in enumerate(chosen):
-            days.append(rebuild_day(panel, taiex_days, at, session))
+            days.append(slim(rebuild_day(panel, taiex_days, at, session)))
             if number % 100 == 0:
                 progress(f"rebuilt {taiex_days[at]} ({number + 1}/{len(chosen)})")
     finally:
@@ -1390,44 +1545,65 @@ def run(
         engine.dispose()
     timings["rebuild"] = time.monotonic() - tick
     tick = time.monotonic()
-    result = baseline(market, days, statuses, progress)
+    regimes_at = regimes_by_day(panel)
+    segments: dict[str, Any] = {}
+    for segment in SEGMENTS:
+        mine = [item for item in days if segment_of(item.day).key == segment.key]
+        if not mine:
+            continue
+        part = baseline(market, mine, statuses, ends[segment.key], regimes_at, progress)
+        segments[segment.key] = {
+            "name": segment.name,
+            "first": segment.first.isoformat() if segment.first else None,
+            "last": segment.last.isoformat() if segment.last else None,
+            "first_list_date": mine[0].day.isoformat(),
+            "last_list_date": mine[-1].day.isoformat(),
+            "list_dates": len(mine),
+            "regime_days": dict(Counter(item.regime for item in mine)),
+            "pool_sizes": {
+                pool: _size_summary([len(getattr(item, _attr(pool))) for item in mine])
+                for pool in HOLDS
+            },
+            **part,
+        }
     timings["simulate"] = time.monotonic() - tick
     list_dates = [item.day.isoformat() for item in days]
     rebuilt = {item.day.isoformat(): {"short_pool", "candidate_pool"} for item in days}
     sources = source_rows(list_dates, live, rebuilt)
     pool_rows = []
     for item in days:
-        for pool, entries in (
+        for pool, picks in (
             ("short_pool", item.short),
             ("candidate_pool", item.candidate),
         ):
-            for entry in entries:
-                if not entry.selected:
-                    continue
+            for pick in picks:
                 exchange, symbol, _ = panel.symbols.get(
-                    entry.instrument_id, ("", "", "")
+                    pick.instrument_id, ("", "", "")
                 )
                 pool_rows.append(
                     {
+                        "segment": segment_of(item.day).key,
                         "list_date": item.day.isoformat(),
                         "pool": pool,
                         "source_kind": HISTORICAL_SIM,
-                        "rank": entry.rank,
+                        "rank": pick.rank,
                         "exchange": exchange,
                         "symbol": symbol,
-                        "sources": "+".join(sorted(entry.hits)),
+                        "sources": "+".join(pick.sources),
                         "regime": item.regime,
                     }
                 )
-    source_counts = {
-        pool: dict(
-            Counter(
-                row["sources"] for row in pool_rows if row["pool"] == pool
-            ).most_common(12)
-        )
-        for pool in HOLDS
-    }
-    regime_days = Counter(item.regime for item in days)
+    for key, part in segments.items():
+        part["source_mix"] = {
+            pool: dict(
+                Counter(
+                    row["sources"]
+                    for row in pool_rows
+                    if row["pool"] == pool and row["segment"] == key
+                ).most_common(12)
+            )
+            for pool in HOLDS
+        }
     result = {
         "version": VERSION,
         "design": DESIGN,
@@ -1435,6 +1611,10 @@ def run(
         "copy": portfolio.copy_facts(db),
         "source_kind": HISTORICAL_SIM,
         "source_kinds": SOURCE_KINDS,
+        "include_validation": include_validation,
+        "skipped_segments": []
+        if include_validation
+        else [segment.key for segment in SEGMENTS if segment.key == VALIDATION],
         "first_list_date": list_dates[0],
         "last_list_date": list_dates[-1],
         "list_dates": len(list_dates),
@@ -1451,25 +1631,22 @@ def run(
             "kept": {"short_pool": SHORT_KEPT, "candidate_pool": CANDIDATE_KEPT},
             "not_rebuilt": NOT_REBUILT,
             "regimes": REGIMES,
-        },
-        "regime_days": dict(regime_days),
-        "pool_sizes": {
-            pool: _size_summary(
-                [
-                    sum(1 for e in getattr(item, _attr(pool)) if e.selected)
-                    for item in days
+            "theme_table_date": THEME_TABLE_DATE.isoformat(),
+            "segments": {
+                segment.key: [
+                    segment.first.isoformat() if segment.first else None,
+                    segment.last.isoformat() if segment.last else None,
                 ]
-            )
-            for pool in HOLDS
+                for segment in SEGMENTS
+            },
         },
-        "source_mix": source_counts,
         "live_push": {
             kind: sum(
                 1 for row in sources if row["list_kind"] == kind and row[LIVE_PUSH]
             )
             for kind in LIST_KINDS
         },
-        **result,
+        "segments": segments,
     }
     timings = {key: round(value, 1) for key, value in timings.items()}
     result["timings"] = timings
@@ -1531,8 +1708,34 @@ HEADER = (
 )
 
 
+def _rolling_rows(variant: Mapping[str, Any]) -> list[str]:
+    lines = [
+        "| 滾動窗 | 窗數 | 對同池超額 > 0 的比例（中位數、最小） | 對加權指數超額 > 0 的比例（中位數、最小） | 勝率中位數 | 淨期望中位數 | 尾損 p05 中位數 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for width, entry in variant["rolling"].items():
+        if not entry.get("windows"):
+            lines.append(f"| {width} | 0 | — | — | — | — | — |")
+            continue
+
+        def share(name: str) -> str:
+            cell = entry.get(f"vs_{name}")
+            if not cell:
+                return "—"
+            return f"{_pct(cell['positive_share'], 0)}（{_pct(cell['median'])}、{_pct(cell['min'])}）"
+
+        lines.append(
+            f"| {width} | {entry['windows']} | {share('pool')} | {share('taiex')} | "
+            f"{_pct(entry.get('win_rate', {}).get('median'), 1)} | "
+            f"{_pct(entry.get('expectancy', {}).get('median'))} | "
+            f"{_pct(entry.get('tail_p05', {}).get('median'))} |"
+        )
+    return lines
+
+
 def markdown(result: Mapping[str, Any]) -> str:
     rule = result["rule"]
+    skipped = result["skipped_segments"]
     lines = [
         f"# 純量化基線（backtest_baseline 第 {result['version']} 版，#{result['design']}）",
         "",
@@ -1540,19 +1743,20 @@ def markdown(result: Mapping[str, Any]) -> str:
         "不呼叫 LLM；不是當時實際推送的名單，也不是 AI 決策。",
         "",
         f"- 副本：最新交易日 {result['copy']['latest']}，alembic `{result['copy']['alembic']}`",
-        f"- 名單日 {result['first_list_date']}～{result['last_list_date']}（{result['list_dates']} 天），"
-        f"淨值 {result['first_session']}～{result['last_session']}",
-        "- 行情（名單日 T 的加權指數）：多頭 = 收盤 > MA60 且 MA20 > MA60；空頭 = 收盤 < MA60 且 MA20 < MA60；"
-        "其餘盤整。天數："
-        + "、".join(
-            f"{REGIMES[k]} {v}" for k, v in sorted(result["regime_days"].items())
-        ),
+        f"- 名單日 {result['first_list_date']}～{result['last_list_date']}（重建 {result['list_dates']} 天），"
+        "照 evidence.md「分段」分開列，每段各自算、滾動窗不跨段；每段的部位到段的最後一天前賣完",
+        "- **驗證段沒有跑**（2020-01-02～2024-09-27，留給探索通過的假設只跑一次）"
+        if skipped
+        else "- **含驗證段（`--include-validation`）**：只供第二批假設的驗證步驟用",
+        "- 行情（前一個交易日的加權指數）：多頭 = 收盤 > MA60 且 MA20 > MA60；空頭 = 收盤 < MA60 且 MA20 < MA60；其餘盤整",
         f"- 每天買池的前 {rule['top']} 名（池的名次）與同池全部，T+1 開盤買、第 K 根收盤賣（#682 引擎：K 份子帳戶、"
         f"滑價 {rule['slippage_bps']:.0f} bps、手續費 {rule['fee'] * 100:.4f}%、證交稅 {rule['tax'] * 100:.1f}%、"
         "漲停鎖死不買、跌停鎖死順延；下市、轉板股在最後一根日線之後以最後收盤計價、到期以它賣出）",
         f"- 勝率、淨期望（扣全部成本的每筆報酬平均）、尾損（每筆報酬的 {rule['tail'] * 100:.0f}% 分位）以買進那天歸區段；"
-        "重疊的部位用組合的每日報酬算超額與 t，不把每筆當獨立樣本",
-        "- 只列出、不判定：不是新策略假設，不計入 evidence.md 的多重比較累計數",
+        "重疊的部位用組合的每日報酬算超額與 t，不把每筆當獨立樣本；滾動窗每 20 天一個、互相重疊，"
+        "「超額 > 0 的比例」不是獨立樣本",
+        f"- 題材表版本日 {rule['theme_table_date']} 前不套同題材上限（初版的成員是回溯的）",
+        "- 只列出、不判定：不是新策略假設，不計入 evidence.md 的多重比較累計數，也不得用來挑驗證段要測的假設",
         "",
         "## 沒有重建的來源",
         "",
@@ -1564,52 +1768,51 @@ def markdown(result: Mapping[str, Any]) -> str:
         f"短線池保留 {', '.join(rule['kept']['short_pool'])}；候選池保留 {', '.join(rule['kept']['candidate_pool'])}。",
         "",
     ]
-    for pool in HOLDS:
-        sizes = result["pool_sizes"][pool]
+    for part in result["segments"].values():
         lines += [
-            f"## {POOL_NAMES[pool]}",
+            f"## {part['name']}（名單日 {part['first_list_date']}～{part['last_list_date']}，{part['list_dates']} 天）",
             "",
-            f"每天入選 {sizes.get('mean', 0):.1f} 檔（{sizes.get('min')}～{sizes.get('max')}，0 檔 {sizes.get('zero_days')} 天）；"
-            f"主看 K={MAIN_HOLD[pool]}。",
+            "名單日的行情天數："
+            + "、".join(
+                f"{REGIMES[k]} {v}" for k, v in sorted(part["regime_days"].items())
+            ),
             "",
         ]
-        for hold in rule["holds"][pool]:
-            for key in ("top5", "pool"):
-                variant = result["variants"][f"{pool}:K{hold}:{key}"]
-                lines += [f"### K={hold}，{KEY_NAMES[key]}", "", HEADER]
-                lines.append(_block_row("全期", variant["all"]))
-                for regime, block in variant["regimes"].items():
-                    lines.append(_block_row(REGIMES[regime], block))
-                lines.append("")
-                lines.append(
-                    "| 滾動窗 | 窗數 | 對同池超額 > 0 的比例（中位數、最小） | 對加權指數超額 > 0 的比例（中位數、最小） | 勝率中位數 | 淨期望中位數 | 尾損 p05 中位數 |"
-                )
-                lines.append("| --- | --- | --- | --- | --- | --- | --- |")
-                for width, entry in variant["rolling"].items():
-                    if not entry.get("windows"):
-                        lines.append(f"| {width} | 0 | — | — | — | — | — |")
+        for pool in HOLDS:
+            sizes = part["pool_sizes"][pool]
+            lines += [
+                f"### {POOL_NAMES[pool]}",
+                "",
+                f"每天入選 {sizes.get('mean', 0):.1f} 檔（{sizes.get('min')}～{sizes.get('max')}，0 檔 {sizes.get('zero_days')} 天）；"
+                f"主看 K={MAIN_HOLD[pool]}。",
+                "",
+            ]
+            for hold in rule["holds"][pool]:
+                for key in ("top5", "pool"):
+                    variant = part["variants"].get(f"{pool}:K{hold}:{key}")
+                    if variant is None:
                         continue
-
-                    def share(name: str) -> str:
-                        cell = entry.get(f"vs_{name}")
-                        if not cell:
-                            return "—"
-                        return f"{_pct(cell['positive_share'], 0)}（{_pct(cell['median'])}、{_pct(cell['min'])}）"
-
-                    lines.append(
-                        f"| {width} | {entry['windows']} | {share('pool')} | {share('taiex')} | "
-                        f"{_pct(entry.get('win_rate', {}).get('median'), 1)} | "
-                        f"{_pct(entry.get('expectancy', {}).get('median'))} | "
-                        f"{_pct(entry.get('tail_p05', {}).get('median'))} |"
-                    )
-                lines.append("")
+                    lines += [
+                        f"#### K={hold}，{KEY_NAMES[key]}",
+                        "",
+                        f"名單日 {variant['first_list_date']}～{variant['last_list_date']}（{variant['list_dates']} 天），"
+                        f"淨值 {variant['first_session']}～{variant['last_session']}",
+                        "",
+                        HEADER,
+                        _block_row("全段", variant["all"]),
+                    ]
+                    for regime, block in variant["regimes"].items():
+                        lines.append(_block_row(REGIMES[regime], block))
+                    lines.append("")
+                    lines += _rolling_rows(variant)
+                    lines.append("")
     live = result["live_push"]
     lines += [
         "## 三種來源",
         "",
         f"- {SOURCE_KINDS[HISTORICAL_SIM]}：上表全部。",
-        f"- {SOURCE_KINDS[LIVE_PUSH]}：同一份 DB 存的 AI 名單（`ai_list_readings` 是 done 且有輸入快照）："
-        f"短線 {live['short']} 天、持有 {live['hold']} 天；逐日在 `sources.csv`，沒有快照的日子是空的，不拿歷史模擬頂替。",
+        f"- {SOURCE_KINDS[LIVE_PUSH]}：同一份 DB 存的 AI 名單，只算 champion 排程那次在 08:45 推送前完成、有輸入快照的 done："
+        f"短線 {live['short']} 天、持有 {live['hold']} 天；逐日在 `sources.csv`，其他日子是空的，不拿歷史模擬或補跑頂替。",
         f"- {SOURCE_KINDS[MODEL_RERUN]}：本工具不產生。",
         "",
         f"耗時 {result['elapsed_seconds']} 秒（{result['timings']}），峰值記憶體 {result['peak_memory_gb']} GB。",
@@ -1618,6 +1821,7 @@ def markdown(result: Mapping[str, Any]) -> str:
 
 
 ROLLING_FIELDS = [
+    "segment",
     "pool",
     "hold",
     "variant",
@@ -1646,14 +1850,13 @@ def write_outputs(
     pool_rows: Sequence[Mapping[str, Any]],
     sources: Sequence[Mapping[str, Any]],
 ) -> None:
-    dates = result.pop("_dates")
-    taiex = result.pop("_taiex")
-    regimes = result.pop("_regimes")
-    windows = {}
-    returns = {}
-    for name, variant in result["variants"].items():
-        windows[name] = variant.pop("_windows")
-        returns[name] = variant.pop("_returns")
+    private = {}
+    for segment, part in result["segments"].items():
+        for name, variant in part["variants"].items():
+            private[(segment, name)] = {
+                key: variant.pop(key)
+                for key in ("_windows", "_returns", "_dates", "_taiex", "_regimes")
+            }
     (out / "tables.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
     )
@@ -1661,11 +1864,12 @@ def write_outputs(
     with (out / "rolling.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=ROLLING_FIELDS)
         writer.writeheader()
-        for name, rows in windows.items():
-            variant = result["variants"][name]
-            for row in rows:
+        for (segment, name), data in private.items():
+            variant = result["segments"][segment]["variants"][name]
+            for row in data["_windows"]:
                 writer.writerow(
                     {
+                        "segment": segment,
                         "pool": variant["pool"],
                         "hold": variant["hold"],
                         "variant": variant["key"],
@@ -1689,22 +1893,28 @@ def write_outputs(
                 )
     with (out / "equity.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
-        names = sorted(returns)
-        writer.writerow(["date", "regime", "source_kind", *names, "taiex"])
-        for at, day in enumerate(dates):
-            writer.writerow(
-                [
-                    day.isoformat(),
-                    regimes[at],
-                    HISTORICAL_SIM,
-                    *[f"{returns[name][at]:.8f}" for name in names],
-                    "" if taiex[at] is None else f"{taiex[at]:.8f}",
-                ]
-            )
+        writer.writerow(
+            ["segment", "variant", "date", "regime", "source_kind", "return", "taiex"]
+        )
+        for (segment, name), data in private.items():
+            for at, day in enumerate(data["_dates"]):
+                taiex = data["_taiex"][at]
+                writer.writerow(
+                    [
+                        segment,
+                        name,
+                        day.isoformat(),
+                        data["_regimes"][at],
+                        HISTORICAL_SIM,
+                        f"{data['_returns'][at]:.8f}",
+                        "" if taiex is None else f"{taiex:.8f}",
+                    ]
+                )
     with (out / "picks.csv").open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(
             handle,
             fieldnames=[
+                "segment",
                 "list_date",
                 "pool",
                 "source_kind",
@@ -1742,7 +1952,12 @@ def _parser() -> argparse.ArgumentParser:
         "--db", required=True, help="a copy_db.py copy or the research DB"
     )
     parser.add_argument("--out", required=True)
-    parser.add_argument("--min-free-gb", type=float, default=2.0)
+    parser.add_argument(
+        "--min-free-gb",
+        type=float,
+        default=MIN_FREE_GB,
+        help="refuse under this MemAvailable (GiB; default docs/ops/platform/macos.md)",
+    )
     parser.add_argument(
         "--inventory",
         default=None,
@@ -1765,6 +1980,12 @@ def _parser() -> argparse.ArgumentParser:
         type=date.fromisoformat,
         default=None,
         help="last list date (default: the session before the copy's last)",
+    )
+    parser.add_argument(
+        "--include-validation",
+        action="store_true",
+        help="also run evidence.md's validation segment (only the second batch's "
+        "validation step; the output says so)",
     )
     return parser
 
@@ -1809,6 +2030,7 @@ def main(argv: list[str] | None = None) -> int:
         last_t=args.last,
         command="python tools/research/backtest_baseline.py " + " ".join(argv),
         progress=lambda text: print(text, file=sys.stderr, flush=True),
+        include_validation=args.include_validation,
     )
     print(
         json.dumps(

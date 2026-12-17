@@ -27,8 +27,10 @@ from app.models import (
     Base,
     ChipSnapshot,
     Event,
+    GroupMembership,
     Instrument,
     MarketBar,
+    ThemeGroup,
 )
 from app.strategies import levels
 
@@ -61,14 +63,18 @@ def live_db(rows) -> sqlite3.Connection:
     con.execute(
         "create table ai_list_readings (id integer primary key, list_kind text, "
         "list_date text, session_date text, sequence integer, status text, "
-        "prompt_version text, llm_model text, input_json text)"
+        "input_json text, role text, trigger text, finished_at text, "
+        "prompt_version text default 'v1', llm_model text default 'm')"
     )
     con.execute(
         "create table ai_list_picks (id integer primary key, reading_id integer)"
     )
     for row in rows:
         con.execute(
-            "insert into ai_list_readings values (?, ?, ?, ?, ?, ?, 'v1', 'm', ?)", row
+            "insert into ai_list_readings (id, list_kind, list_date, session_date, "
+            "sequence, status, input_json, role, trigger, finished_at) "
+            "values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            row,
         )
     con.execute("insert into ai_list_picks (reading_id) values (2), (2), (4)")
     return con
@@ -83,28 +89,50 @@ def test_the_three_source_kinds_are_named_once():
 
 
 def test_a_day_without_a_stored_snapshot_has_no_ai_decision():
+    # finished_at is UTC-naive: the 08:45 Taipei push is 00:45.
+    on_time, late = "{} 00:21:00", "{} 00:52:00"
     con = live_db(
         [
-            # 12-01: failed, then done with its snapshot
-            (1, "hold", "2026-12-01", "2026-12-02", 1, "failed", None),
-            (2, "hold", "2026-12-01", "2026-12-02", 2, "done", "{}"),
+            # 12-01: the schedule failed, then done with its snapshot before 08:45
+            (1, "hold", "2026-12-01", "2026-12-02", 1, "failed", None,
+             "champion", "scheduler", on_time.format("2026-12-02")),
+            (2, "hold", "2026-12-01", "2026-12-02", 2, "done", "{}",
+             "champion", "scheduler", "2026-12-02 00:40:00"),
             # 12-02: done but no snapshot stored
-            (3, "hold", "2026-12-02", "2026-12-03", 1, "done", None),
-            # 12-02 short: done with a snapshot
-            (4, "short", "2026-12-02", "2026-12-03", 1, "done", "{}"),
+            (3, "hold", "2026-12-02", "2026-12-03", 1, "done", None,
+             "champion", "scheduler", on_time.format("2026-12-03")),
+            # 12-02 short: the scheduled run, done with a snapshot
+            (4, "short", "2026-12-02", "2026-12-03", 1, "done", "{}",
+             "champion", "scheduler", on_time.format("2026-12-03")),
             # 12-03: rejected only
-            (5, "short", "2026-12-03", "2026-12-04", 1, "rejected", "{}"),
+            (5, "short", "2026-12-03", "2026-12-04", 1, "rejected", "{}",
+             "champion", "scheduler", on_time.format("2026-12-04")),
+            # 12-04 (as #1603's 12-15): the schedule failed, a manual rerun
+            # finished at 08:52, after the push: not that morning's decision
+            (6, "hold", "2026-12-04", "2026-12-07", 1, "failed", None,
+             "champion", "scheduler", on_time.format("2026-12-07")),
+            (7, "hold", "2026-12-04", "2026-12-07", 2, "done", "{}",
+             "champion", "manual", late.format("2026-12-07")),
+            # 12-04 short: a scheduled run that finished after the push
+            (8, "short", "2026-12-04", "2026-12-07", 1, "done", "{}",
+             "champion", "scheduler", late.format("2026-12-07")),
+            # 12-03 hold: only a shadow version was done; it was never shown
+            (9, "hold", "2026-12-03", "2026-12-04", 1, "done", "{}",
+             "shadow", "scheduler", on_time.format("2026-12-04")),
         ]
-    )
+    )  # fmt: skip
     live = tool.live_push_days(con)
     assert tool.ai_decision(live, "hold", "2026-12-01")["id"] == 2
     assert tool.ai_decision(live, "hold", "2026-12-01")["picks"] == 2
     assert tool.ai_decision(live, "hold", "2026-12-02") is None
     assert tool.ai_decision(live, "short", "2026-12-02")["id"] == 4
     assert tool.ai_decision(live, "short", "2026-12-03") is None
-    # 12-04 has a rebuilt pool and nothing stored: no AI decision is made up.
+    assert tool.ai_decision(live, "hold", "2026-12-03") is None
     assert tool.ai_decision(live, "hold", "2026-12-04") is None
-    days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+    assert tool.ai_decision(live, "short", "2026-12-04") is None
+    # 12-05 has a rebuilt pool and nothing stored: no AI decision is made up.
+    assert tool.ai_decision(live, "hold", "2026-12-05") is None
+    days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]
     rebuilt = {day: {"short_pool", "candidate_pool"} for day in days}
     rows = {
         (r["list_date"], r["list_kind"]): r
@@ -115,8 +143,12 @@ def test_a_day_without_a_stored_snapshot_has_no_ai_decision():
     assert rows[("2026-12-02", "hold")]["live_push_status"] == "done_without_snapshot"
     assert rows[("2026-12-03", "short")]["live_push"] == ""
     assert rows[("2026-12-03", "short")]["live_push_status"] == "rejected"
+    assert rows[("2026-12-03", "hold")]["live_push_status"] == "no_reading"
     assert rows[("2026-12-04", "hold")]["live_push"] == ""
-    assert rows[("2026-12-04", "hold")]["live_push_status"] == "no_reading"
+    assert rows[("2026-12-04", "hold")]["live_push_status"] == "failed/done_after_push"
+    assert rows[("2026-12-04", "short")]["live_push_status"] == "done_after_push"
+    assert rows[("2026-12-05", "hold")]["live_push"] == ""
+    assert rows[("2026-12-05", "hold")]["live_push_status"] == "no_reading"
     assert all(row["historical_sim"] for row in rows.values())
     assert all(row["model_rerun"] == "" for row in rows.values())
 
@@ -517,6 +549,20 @@ def copy_db(tmp_path_factory) -> Path:
                         source="test",
                     )
                 )
+        # A theme back-dated to the first session (as themes_v1 2026.10.17 to
+        # 2026-01-01) and an official industry group (not a theme) older still.
+        for group_id, group_type in (
+            ("theme-x", "theme"),
+            ("ind-1", "official_industry"),
+        ):
+            db.add(ThemeGroup(id=group_id, name=group_id, group_type=group_type))
+        db.flush()
+        db.add(GroupMembership(group_id="theme-x", instrument_id=1, valid_from=days[0]))
+        db.add(
+            GroupMembership(
+                group_id="ind-1", instrument_id=1, valid_from=date(1990, 1, 1)
+            )
+        )
         db.add(
             Event(
                 instrument_id=1,
@@ -541,14 +587,14 @@ def copy_db(tmp_path_factory) -> Path:
         "prompt_version, prompt_sha256, schema_sha256, model_alias, pool_phase, cutoff_at, "
         "input_hash, input_json, status, checks_json, attempts, attempts_json, duration_ms, "
         "usage_json, list_kind, started_at, finished_at) values (?, ?, 'champion', 1, "
-        "'schedule', 'ai_hold_v1', 'x', 'x', 'sonnet', 'evening', ?, 'x', '{}', 'done', "
+        "'scheduler', 'ai_hold_v1', 'x', 'x', 'sonnet', 'evening', ?, 'x', '{}', 'done', "
         "'{}', 1, '[]', 1, '{}', 'hold', ?, ?)",
         (
             days[SESSIONS - 3].isoformat(),
             days[SESSIONS - 4].isoformat(),
             STAMP,
             STAMP,
-            STAMP,
+            f"{days[SESSIONS - 3].isoformat()} 00:21:00",  # 08:21 Taipei
         ),
     )
     con.commit()
@@ -577,6 +623,9 @@ def test_mops_and_revenues_come_from_the_database_as_of_the_day(copy_db):
         engine.dispose()
     cand = {e.instrument_id: e for e in on_event.candidate}
     assert "mops_event" in cand[1].hits
+    # theme-x is back-dated to session 0, but the theme table's version date
+    # (2026-10-17) is after the fixture: no theme was known.
+    assert cand[1].themes == []
     assert cand[1].hits["mops_event"].value["volume_ratio"] == pytest.approx(5 / 3)
     assert "revenue" in cand[2].hits  # announced the session before, within 5
     assert cand[2].hits["revenue"].value["rule"] == "yoy_threshold"
@@ -612,15 +661,22 @@ def test_the_command_writes_the_baseline_and_not_the_database(
     assert tables["source_kind"] == "historical_sim"
     assert tables["first_list_date"] == days[240].isoformat()
     assert tables["last_list_date"] == days[-2].isoformat()
-    assert set(tables["variants"]) == {
+    # The fixture's list dates are all in evidence.md's 已用段.
+    assert list(tables["segments"]) == ["used"]
+    assert tables["skipped_segments"] == ["validation"]
+    used = tables["segments"]["used"]
+    assert set(used["variants"]) == {
         f"{pool}:K{hold}:{key}"
         for pool, holds in tool.HOLDS.items()
         for hold in holds
         for key in ("top5", "pool")
     }
-    assert all(
-        v["source_kind"] == "historical_sim" for v in tables["variants"].values()
-    )
+    assert all(v["source_kind"] == "historical_sim" for v in used["variants"].values())
+    # Each variant ends on its last list date's K-th session: K=20 keeps the
+    # list dates 240 and 241 (241 + 20 = 261, the last session).
+    k20 = used["variants"]["candidate_pool:K20:top5"]
+    assert (k20["list_dates"], k20["last_session"]) == (2, days[261].isoformat())
+    assert used["variants"]["short_pool:K1:top5"]["list_dates"] == 21
     assert tables["live_push"] == {"short": 0, "hold": 1}
     with (out / "sources.csv").open(encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -691,9 +747,166 @@ def test_the_inventory_counts_ranges_gaps_and_delistings(
     assert items["chips_tpex"]["status"] == "empty"
     assert items["mops_events"]["rows"] == 1
     assert items["ai_hold"]["rows"] == 1 and items["ai_short"]["status"] == "empty"
+    # Only theme groups: the official industry membership of 1990 is not one.
+    themes = items["theme_members"]
+    assert (themes["rows"], themes["first"]) == (1, days[0].isoformat())
     assert result["notify_logs"]["files"] == 1
     text = (out / "inventory.md").read_text(encoding="utf-8")
     assert "`bars_twse`" in text and "delisted 1" in text
+
+
+def test_themes_count_from_the_theme_table_version_date(copy_db, monkeypatch):
+    portfolio_market = portfolio.load_market(
+        copy_db, date(2023, 1, 1), copy_db.parent / "raw"
+    )
+    panel = portfolio_market.panel
+    days = [d for d in panel.sessions if d in panel.index_close]
+    session, engine = tool.orm_session(copy_db)
+    try:
+        monkeypatch.setattr(tool, "THEME_TABLE_DATE", days[SESSIONS - 4])
+        on = tool.rebuild_day(panel, days, SESSIONS - 4, session)
+        before = tool.rebuild_day(panel, days, SESSIONS - 5, session)
+    finally:
+        session.close()
+        engine.dispose()
+    assert {e.instrument_id: e for e in on.candidate}[1].themes == [
+        {"theme_id": "theme-x", "name": "theme-x"}
+    ]
+    assert all(e.themes == [] for e in before.candidate + before.short)
+
+
+def test_the_segments_are_evidence_md_and_the_validation_one_is_skipped():
+    assert [(s.key, s.first, s.last) for s in tool.SEGMENTS] == [
+        ("explore", None, date(2019, 12, 31)),
+        ("validation", date(2020, 1, 2), date(2024, 9, 27)),
+        ("used", date(2024, 9, 30), date(2026, 11, 13)),
+        ("reserve", date(2026, 11, 14), None),
+    ]
+    assert tool.segment_of(date(2019, 12, 31)).key == "explore"
+    assert tool.segment_of(date(2020, 1, 2)).key == "validation"
+    assert tool.segment_of(date(2024, 9, 30)).key == "used"
+    assert tool.segment_of(date(2026, 11, 16)).key == "reserve"
+    doc = (ROOT / "docs" / "spec" / "evidence.md").read_text(encoding="utf-8")
+    assert "| 驗證段 | 2020-01-02～2024-09-27 |" in doc
+    assert "| 已用段 | 2024-09-30～2026-11-13 |" in doc
+    # 4,928,307 kB (docs/ops/platform/macos.md) in GiB
+    assert tool.MIN_FREE_GB * 2**20 == pytest.approx(4_928_307)
+    assert tool._parser().parse_args(["--db", "x", "--out", "y"]).min_free_gb == (
+        tool.MIN_FREE_GB
+    )
+
+
+def test_variant_span_sells_every_trade_inside_the_segment():
+    # List dates at sessions 10..14, the segment ends on session 15.
+    assert tool.variant_span([10, 11, 12, 13, 14], 15, 1) == (
+        [10, 11, 12, 13, 14],
+        11,
+        15,
+    )
+    assert tool.variant_span([10, 11, 12, 13, 14], 15, 3) == ([10, 11, 12], 11, 15)
+    assert tool.variant_span([10, 11, 12, 13, 14], 15, 5) == ([10], 11, 15)
+    assert tool.variant_span([10, 11, 12, 13, 14], 15, 10) is None
+    # --last 12: the curve ends on 12 + K, not on the segment's last session
+    assert tool.variant_span([10, 11, 12], 30, 5) == ([10, 11, 12], 11, 17)
+
+
+def run_segments(copy_db, tmp_path, monkeypatch, extra):
+    research = lib._load("backtest_research")
+    monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
+    monkeypatch.setenv("STOCK_DATA_DIR", str(tmp_path / "production"))
+    days = trading_days(SESSIONS)
+    # The fixture's own segments: explore to 245, validation 246..250, used after.
+    monkeypatch.setattr(
+        tool,
+        "SEGMENTS",
+        (
+            tool.Segment("explore", "探索段", None, days[245]),
+            tool.Segment("validation", "驗證段", days[246], days[250]),
+            tool.Segment("used", "已用段", days[251], None),
+        ),
+    )
+    out = tmp_path / "seg"
+    code = tool.main(
+        ["--db", str(copy_db), "--out", str(out), "--first", days[240].isoformat(),
+         "--min-free-gb", "0", *extra]
+    )  # fmt: skip
+    assert code == 0
+    tables = json.loads((out / "tables.json").read_text(encoding="utf-8"))
+    with (out / "picks.csv").open(encoding="utf-8") as handle:
+        picks = list(csv.DictReader(handle))
+    with (out / "sources.csv").open(encoding="utf-8") as handle:
+        sources = list(csv.DictReader(handle))
+    with (out / "equity.csv").open(encoding="utf-8") as handle:
+        equity = list(csv.DictReader(handle))
+    return days, tables, picks, sources, equity, out
+
+
+def test_the_command_splits_the_segments_and_leaves_out_validation(
+    copy_db, tmp_path, monkeypatch
+):
+    days, tables, picks, sources, equity, out = run_segments(
+        copy_db, tmp_path, monkeypatch, []
+    )
+    iso = [d.isoformat() for d in days]
+    assert list(tables["segments"]) == ["explore", "used"]
+    explore, used = tables["segments"]["explore"], tables["segments"]["used"]
+    # explore: bought by session 245, so list dates 240..244
+    assert (explore["first_list_date"], explore["last_list_date"]) == (
+        iso[240],
+        iso[244],
+    )
+    assert explore["list_dates"] == 5
+    short5 = explore["variants"]["short_pool:K5:top5"]
+    assert (short5["list_dates"], short5["last_session"]) == (1, iso[245])
+    assert explore["variants"]["short_pool:K1:top5"]["last_session"] == iso[245]
+    assert "candidate_pool:K10:top5" not in explore["variants"]  # 240 + 10 > 245
+    # used: 251..260 (261 is the last session)
+    assert (used["first_list_date"], used["list_dates"]) == (iso[251], 10)
+    assert used["variants"]["short_pool:K5:top5"]["first_session"] == iso[252]
+    assert tables["list_dates"] == 15
+    validation = set(iso[246:251])
+    assert not validation & {row["list_date"] for row in picks}
+    assert not validation & {row["list_date"] for row in sources}
+    # no curve reads a validation session
+    assert not validation & {row["date"] for row in equity}
+    assert {row["segment"] for row in equity} == {"explore", "used"}
+    for part in (explore, used):
+        for variant in part["variants"].values():
+            assert "unknown" not in variant["regime_days"]
+            assert sum(variant["regime_days"].values()) == variant["all"]["days"]
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    assert "驗證段沒有跑" in summary and "## 探索段" in summary
+
+
+def test_last_ends_the_curve_after_the_last_list_date(copy_db, tmp_path, monkeypatch):
+    days, tables, *_ = run_segments(
+        copy_db,
+        tmp_path,
+        monkeypatch,
+        ["--last", trading_days(SESSIONS)[255].isoformat()],
+    )
+    used = tables["segments"]["used"]
+    assert used["last_list_date"] == days[255].isoformat()
+    short5 = used["variants"]["short_pool:K5:top5"]
+    assert (short5["list_dates"], short5["first_session"], short5["last_session"]) == (
+        5,
+        days[252].isoformat(),
+        days[260].isoformat(),
+    )
+    assert short5["all"]["days"] == 9  # sessions 252..260
+    assert (
+        used["variants"]["short_pool:K1:top5"]["last_session"] == days[256].isoformat()
+    )
+
+
+def test_include_validation_runs_it_and_says_so(copy_db, tmp_path, monkeypatch):
+    days, tables, picks, *_, out = run_segments(
+        copy_db, tmp_path, monkeypatch, ["--include-validation"]
+    )
+    assert list(tables["segments"]) == ["explore", "validation", "used"]
+    assert tables["include_validation"] is True and tables["skipped_segments"] == []
+    assert tables["segments"]["validation"]["list_dates"] == 4  # 246..249
+    assert "--include-validation" in (out / "summary.md").read_text(encoding="utf-8")
 
 
 def test_the_doc_lists_every_inventory_item_and_source():
