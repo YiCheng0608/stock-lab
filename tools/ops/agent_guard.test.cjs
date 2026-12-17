@@ -2185,3 +2185,78 @@ test('Codex hooks route Bash, patches and index calls through the guard', () => 
     assert.ok(hooks[event][0].hooks[0].command.includes('turn_hook.cjs'));
   }
 });
+
+describe('orca worktree parent (#1600)', () => {
+  const NO_PARENT = [
+    'orca worktree create --repo id:r1 --name task-9-x --setup skip --json',
+    'cd /repo && orca worktree create --name task-9-x',
+    'ORCA_ENV=1 /Applications/Orca.app/Contents/Resources/bin/orca worktree create --name x',
+    // dispatch.sh's own line without --no-parent, and the result taken into a variable (PR #1601 review).
+    'out="$(orca worktree create --repo id:r --name task-9-x --setup skip --json)"',
+    'wt=$(orca worktree create --repo id:r --name task-9-x --json)',
+    'orca --environment local worktree create --name x',
+  ];
+  const PS_NO_PARENT = [
+    'orca worktree create --name x',
+    '$wt = orca worktree create --repo id:r --name x --json | ConvertFrom-Json',
+    '$wt=orca worktree create --name x --json',
+  ];
+  const PARENT = [
+    'orca worktree create --name x --no-parent --parent-worktree branch:master',
+    'orca worktree create --name x --parent-worktree=path:/repo',
+    'orca worktree create --name x --no-parent --parent-environment local',
+    'orca worktree set --worktree path:/w --parent-worktree branch:master',
+    'orca worktree set --worktree path:/w --parent-worktree=active',
+  ];
+  const ALLOWED = [
+    'orca worktree create --repo id:r1 --name task-9-x --no-parent --setup skip --json',
+    'orca worktree set --worktree path:/w --no-parent',
+    'orca worktree set --worktree path:/w --display-name x',
+    'orca worktree list --json',
+    'orca worktree rm --worktree path:/w --force',
+    'orca worktree create --help',
+    'out="$(orca worktree create --repo id:r --name task-9-x --no-parent --setup skip --json)"',
+    'wt=$(orca worktree create --name x --no-parent --json)',
+    '$wt = orca worktree create --name x --no-parent --json',
+    'orca terminal send --terminal t1 --text 不要用 orca worktree create',
+    'gh issue comment 9 --body "改用 dispatch.sh，不要 orca worktree create --name x"',
+    // Only mentioned, not run: the first word is not orca, or a heredoc body.
+    'grep -n "orca worktree create" docs/WORKFLOW.md',
+    "echo 'orca worktree create --name x'",
+    "cat > /tmp/n.md <<'EOF'\norca worktree create --name x\nEOF",
+    'bash tools/ops/dispatch.sh 9 x --task-file /tmp/t.md --provider codex',
+  ];
+
+  test('blocks a create without --no-parent and a create or set naming a parent', () => {
+    for (const command of NO_PARENT) assert.match(commandDenial(command) || '', /沒帶 --no-parent.*dispatch\.sh.*--no-parent/, command);
+    for (const command of PARENT) assert.match(commandDenial(command) || '', /--parent-worktree.*dispatch\.sh.*--no-parent/, command);
+    for (const command of PS_NO_PARENT) assert.match(commandDenial(command, 'powershell') || '', /沒帶 --no-parent.*dispatch\.sh/, command);
+    assert.match(commandDenial('& orca.exe worktree set --worktree path:C:/w --parent-worktree active', 'powershell') || '', /dispatch\.sh/);
+  });
+
+  test('passes --no-parent, other orca commands and text that only mentions the command', () => {
+    for (const command of ALLOWED) assert.equal(commandDenial(command), null, command);
+    assert.equal(commandDenial('$wt = orca worktree create --name x --no-parent --json', 'powershell'), null);
+  });
+
+  // Claude Code sends tool_name/tool_input; Codex sends the same keys plus its own fields
+  // (session_id, turn_id, hook_event_name, model, tool_use_id) and runs shell commands as Bash.
+  const claude = (command, tool = 'Bash') => ({ tool_name: tool, tool_input: { command } });
+  const codex = (command) => ({
+    session_id: 's1', turn_id: 't1', transcript_path: null, cwd: process.cwd(), hook_event_name: 'PreToolUse',
+    model: 'gpt-5.5', permission_mode: 'default', tool_name: 'Bash', tool_use_id: 'call_1', tool_input: { command },
+  });
+  for (const [format, input] of [['Claude', claude], ['Codex', codex]]) {
+    test(`${format} input: exit 2 naming dispatch.sh, exit 0 with --no-parent`, () => {
+      for (const command of [NO_PARENT[0], PARENT[0], PARENT[3]]) {
+        const result = hook(input(command));
+        assert.equal(result.code, 2, command);
+        assert.match(result.stderr, /^agent_guard: 擋下.*dispatch\.sh/, command);
+      }
+      for (const command of [ALLOWED[0], ALLOWED[1], ALLOWED[3]]) assert.equal(hook(input(command)).code, 0, command);
+    });
+  }
+  test('Claude PowerShell input is blocked too', () => {
+    assert.equal(hook(claude(NO_PARENT[0], 'PowerShell')).code, 2);
+  });
+});
