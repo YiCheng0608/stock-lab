@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     JSON,
     Boolean,
     Date,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -4064,3 +4066,75 @@ class AiListOpenCheck(Base):
     bar_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
     corporate_action: Mapped[bool] = mapped_column(Boolean, default=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class NotifySend(Base):
+    """One message of one ``notify --send`` run (Issue #1603, docs/ops/SETUP.md
+    每日 Telegram 通知): what went (or failed) to the chat, with the AI list it
+    showed, that list's prompt version and input snapshot, each pick's reasons and
+    the morning's gaps, so the message can be read again as sent.
+
+    Append only: a row is never changed or deleted (``NOTIFY_SEND_GUARDS``, the
+    table's triggers, refuse an UPDATE or a DELETE); a run sending again the same
+    day adds rows, with its own ``run_id``.
+    """
+
+    __tablename__ = "notify_sends"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # One uuid4 hex a run: its messages share it.
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    trigger: Mapped[str] = mapped_column(String(20))
+    # sent | failed
+    outcome: Mapped[str] = mapped_column(String(20))
+    # album | photo | text; null when nothing went
+    mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The log line's summary: attempts, Telegram's message ids or the reasons.
+    detail: Mapped[str] = mapped_column(Text)
+    # UTC-naive: when the message went (or the run gave up on it).
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    message_text: Mapped[str] = mapped_column(Text)
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    caption: Mapped[str] = mapped_column(Text)
+    # sha256 of the card's PNG pages in order (each page's digest joined by
+    # commas, hashed again); null when no card was drawn.
+    card_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    card_pages: Mapped[int] = mapped_column(Integer, default=0)
+    # The day's state (app.ai_list.briefing: new, empty, rerun, failed,
+    # missing) and the date of the list shown when it is not the day's.
+    briefing_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    stale_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The list the message showed (null: none) and the day's own row.
+    reading_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_readings.id"), nullable=True
+    )
+    day_reading_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_readings.id"), nullable=True
+    )
+    prompt_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    llm_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # The input snapshot: ai_list_readings.input_hash and where it is
+    # (「ai_list_readings:<id>.input_json」).
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    input_location: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Each pick shown: rank, symbol, name, its reasons' texts.
+    picks_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # The 缺漏 line's items (preopen's model and source checks).
+    gaps_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# The append-only guard of notify_sends (#1603): on create_all and in migration
+# 0080 alike.
+NOTIFY_SEND_GUARDS = (
+    "CREATE TRIGGER IF NOT EXISTS notify_sends_no_update BEFORE UPDATE ON notify_sends"
+    " BEGIN SELECT RAISE(ABORT, 'notify_sends is append-only'); END",
+    "CREATE TRIGGER IF NOT EXISTS notify_sends_no_delete BEFORE DELETE ON notify_sends"
+    " BEGIN SELECT RAISE(ABORT, 'notify_sends is append-only'); END",
+)
+for _guard in NOTIFY_SEND_GUARDS:
+    event.listen(
+        NotifySend.__table__, "after_create", DDL(_guard).execute_if(dialect="sqlite")
+    )

@@ -15,9 +15,11 @@ The page:
 - ``html.escape``s every text from the data (names, reasons, labels, sources).
 - one card for each message (#1232): the list's name 「AI 短線名單」 or 「AI 持有名單」.
 - the AI list as the text has it (#1146): the head with the list's name and date, a
-  warning 「MM/DD 的名單」 when it is not today's, its count and 「AI 推論，未經驗證」, the
+  warning 「舊單」 when it is not the day's (#1603; 「MM/DD 的名單」 without a state), its count and 「AI 推論，未經驗證」, the
   short list's line 「短線：預期 1～5 個交易日…」 (#1223 Q13 A, two lines at most), the
-  failure line when today has no list of its own; then one section with the accent bar
+  day's state line (#1603: 「AI 短線名單 今日新單・生成 08:23・基準日 12/16」, or today's
+  failure and 「以下是舊單，非今日訊號（MM/DD）」 with the badge 「舊單」), the 缺漏 line of
+  08:20's check; then one section with the accent bar
   and the badge of DESIGN_SYSTEM §7: the model and the prompt version, 大盤 and its first
   reason, 族群 one a line, and each pick's head (rank, code, name, 判讀方式 and 把握), its
   levels on two lines (the entry, then the stop, targets and RR; PR #1153 review 1) or the
@@ -105,6 +107,7 @@ BROWSER_ENV_KEEP = (
 PAD = 24
 HEAD_TITLE_H = 40
 HEAD_LINE_H = 24
+STALE_BADGE = "舊單"
 HEAD_NOTE_H = 44  # a line of up to two lines (the failure line, the short list's line)
 GAP = 16
 US_TITLE_H = 36
@@ -239,6 +242,8 @@ def head_height(content: Content) -> int:
     if ai.note:
         height += HEAD_NOTE_H
     if ai.failure:
+        height += HEAD_NOTE_H
+    if content.gaps_line:
         height += HEAD_NOTE_H
     if ai.line:
         height += HEAD_LINE_H
@@ -417,7 +422,7 @@ def _ai_html(content: Content, picks: bool = True) -> str:
 
 
 def _head_html(content: Content, page: str = "") -> str:
-    """The head: the list's date, its 「MM/DD 的名單」 mark when it is not today's, its
+    """The head: the list's date, its 「舊單」 mark when it is not the day's (#1603), its
     count, the sub line (with 「第 1／n 頁」 as PAGE), the failure line, the one line."""
 
     from .notify import AI_LIST_MARK, day_label
@@ -429,7 +434,9 @@ def _head_html(content: Content, page: str = "") -> str:
         f'<span class="date">{esc(day_label(day))}</span>',
     ]
     if ai.done and ai.session_date != content.today:
-        head.append(f'<span class="stale">{esc(f"{day:%m/%d} 的名單")}</span>')
+        # 「舊單」 (#1603): the state line under the head says 「舊單，非今日訊號（MM/DD）」.
+        stale = STALE_BADGE if ai.state else f"{day:%m/%d} 的名單"
+        head.append(f'<span class="stale">{esc(stale)}</span>')
     if ai.done:
         head.append(f'<span class="count">{len(ai.picks)} 檔</span>')
     sub = f"開盤前產出 · {AI_LIST_MARK}" if ai.done else AI_LIST_MARK
@@ -440,6 +447,8 @@ def _head_html(content: Content, page: str = "") -> str:
         head.append(f'<div class="shortnote">{esc(ai.note)}</div>')
     if ai.failure:
         head.append(f'<div class="note">{esc(ai.failure)}</div>')
+    if content.gaps_line:
+        head.append(f'<div class="note">{esc(content.gaps_line)}</div>')
     if ai.line:
         head.append(f'<div class="sub muted line">{esc(ai.line)}</div>')
     head.append("</header>")
