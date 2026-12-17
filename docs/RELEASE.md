@@ -174,6 +174,8 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
 
 ## 版本回退
 
+若啟用過 [SQLite JSON 分階段壓縮](ops/CLI.md#sqlite-json-分階段壓縮)，回退至不支援讀取壓縮列的版本前，先依[停用與回退](ops/CLI.md#停用與回退)還原所有壓縮欄位。即使 Alembic 版本相同也要檢查。
+
 以 `deploy.sh <前一個 tag>` 部署回去，檢查與記錄相同；上一版的 image 部署後會留著（[部署](#部署)的「舊版 image」），build 走快取；更早的版本 image 已刪，要重新 build。資料庫 migration 不會跟著退：升級含 migration 的版本前照 [安全升級與復原順序](ops/SETUP.md#安全升級與復原順序) 先備份，回退時一併處理。DB 升到新 revision 之後，前一個 tag 的 api 會被 readiness 拒絕（它只接受自己的 head），daily 也無法執行（例如 0024 之後退回 `v1.2.0`）。所以要回退到 migration 之前的版本，只能先停 scheduler 與 api，用[含 migration 的版本](#含-migration-的版本)第 2 步的備份換回 volume 裡的 `stock.db`，再部署舊 tag；備份之後寫入的資料會遺失，要回補。
 
 備份是壓縮存放的（`stock.db.zst`），串流解壓進 volume，主機不必先解出一份 DB 大小的檔；volume 裡要有一份 DB 大小的可用空間：

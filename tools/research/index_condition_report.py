@@ -450,7 +450,7 @@ def build(db: Path, run_id: int, raw_dir: Path | None = None) -> dict[str, Any]:
 
     con = regime_report.connect_read_only(db)
     run = con.execute(
-        "select id, status, request_key, metadata_json from ingestion_runs "
+        "select id, status, request_key, sl_json(metadata_json) from ingestion_runs "
         "where id = ? and run_type = 'backtest'",
         (run_id,),
     ).fetchone()

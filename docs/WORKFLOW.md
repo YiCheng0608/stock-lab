@@ -48,7 +48,7 @@ V1 以 ROADMAP V1 基線的七個 gate（V1-G1～G7）承接，每個 gate 由�
 
    Codex 的派工參數、任務檔權限、resume 及獨立 review 依[代理切換](ops/AGENT_PROVIDERS.md)。以下 Claude 啟動命令與 Read 工具只適用 Claude。
 
-   [`dispatch.sh`](../tools/ops/dispatch.sh) 先 fetch 再從最新 `origin/master` 建 worktree；子單的 PR 目標是[長期整合分支](#長期整合分支)時加 `--base origin/<該分支>`，fetch 與「新 worktree 的 HEAD 等於最新 base」的核對都改用它。依序等於下列手動命令（模型預設 `claude-opus-5-5`／`medium`；`--base-branch` 只在 `--base` 不等於 `origin/master` 時加）：
+   [`dispatch.sh`](../tools/ops/dispatch.sh) 先 fetch 再從最新 `origin/master` 建 worktree；子單的 PR 目標是[長期整合分支](#長期整合分支)時加 `--base origin/<該分支>`，fetch 與「新 worktree 的 HEAD 等於最新 base」的核對都改用它。開 worktree 一律用它，Claude、Codex 都一樣（[AGENTS「任務生命週期」](../AGENTS.md#任務生命週期)第 2 步；沒帶 `--no-parent` 的 `orca worktree create` 由 hook 擋，[GUARDRAILS](GUARDRAILS.md#規則與強制手段)）。下列命令說明它依序做什麼，前兩行不手動下（模型預設 `claude-opus-5-5`／`medium`；`--base-branch` 只在 `--base` 不等於 `origin/master` 時加）：
 
    ```text
    orca worktree create --repo id:<repoId> --name task-<issue>-<slug> --no-parent --setup skip [--base-branch origin/<branch>] --json

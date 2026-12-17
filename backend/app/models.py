@@ -23,6 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .clock import utcnow
 from .db import Base
+from .packed_json import PackedJSON
 
 
 class Instrument(Base):
@@ -2124,7 +2125,7 @@ class TechnicalFeature(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
-    features_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    features_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="derived")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -2194,7 +2195,7 @@ class GroupDailyScore(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eligible_members: Mapped[int] = mapped_column(Integer, default=0)
     data_quality: Mapped[str] = mapped_column(String(30), default="complete")
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
 
 
 class GroupDailyScoreArchive(Base):
@@ -2231,7 +2232,7 @@ class GroupDailyScoreArchive(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eligible_members: Mapped[int] = mapped_column(Integer)
     data_quality: Mapped[str] = mapped_column(String(30))
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1))
     hot_group_version: Mapped[str] = mapped_column(String(30))
     archive_reason: Mapped[str] = mapped_column(String(80))
     archived_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -2298,7 +2299,9 @@ class Signal(Base):
     data_quality: Mapped[str] = mapped_column(
         String(30), default="complete", server_default="complete"
     )
-    rule_evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    rule_evidence_json: Mapped[dict[str, Any]] = mapped_column(
+        PackedJSON(2), default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -2332,7 +2335,7 @@ class SignalEvaluation(Base):
     execution_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     execution_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     adjusted_ohlc_json: Mapped[dict[str, Any] | None] = mapped_column(
-        JSON, nullable=True
+        PackedJSON(2), nullable=True
     )
     corporate_action_applied: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True
@@ -2423,7 +2426,7 @@ class IngestionRun(Base):
         String(180), nullable=True, unique=True, index=True
     )
     data_as_of: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -2490,7 +2493,7 @@ class FundamentalSnapshot(Base):
     revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
     eps: Mapped[float | None] = mapped_column(Float, nullable=True)
     roe: Mapped[float | None] = mapped_column(Float, nullable=True)
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     raw_payload_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_payloads.id"), nullable=True, index=True
@@ -2612,7 +2615,7 @@ class QuarterlyStatement(Base):
     )
     data_as_of: Mapped[date] = mapped_column(Date)
     collected_at: Mapped[datetime] = mapped_column(DateTime)
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
 
 
 class _XbrlNoteRow:
@@ -2847,7 +2850,7 @@ class MonthlyRevenue(Base):
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True
     )
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     data_as_of: Mapped[str] = mapped_column(String(40))
     collected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -2872,7 +2875,7 @@ class Event(Base):
     event_type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     endpoint: Mapped[str | None] = mapped_column(String(500), nullable=True)
     raw_payload_id: Mapped[int | None] = mapped_column(
@@ -3383,7 +3386,9 @@ class StrategyLevel(Base):
     target_2: Mapped[float | None] = mapped_column(Float, nullable=True)
     risk_reward: Mapped[float | None] = mapped_column(Float, nullable=True)
     reachable_next_session: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    conditions_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    conditions_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        PackedJSON(2), default=list
+    )
     missing_inputs_json: Mapped[list[str]] = mapped_column(JSON, default=list)
     price_basis: Mapped[str] = mapped_column(String(40))
     computed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

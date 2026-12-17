@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from .clock import utcnow
 from .fingerprints import aggregate, digest, taxonomy_digest
+from .json_storage import json_length_sql
 from .models import (
     Event,
     GroupMembership,
@@ -576,7 +577,7 @@ NEWS_PROJECTION_STATE_KEY = "official_events"
 _EVENT_AGGREGATE = (
     "SELECT count(*), max(id), max(collected_at), max(updated_at), "
     "total(length(title)), total(length(description)), "
-    "total(length(details_json)), total(length(source)), total(length(endpoint)), "
+    f"total({json_length_sql('details_json')}), total(length(source)), total(length(endpoint)), "
     "total(raw_payload_id), total(instrument_id), total(julianday(event_date)), "
     "total(length(event_type)) FROM events"
 )

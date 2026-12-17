@@ -7524,7 +7524,9 @@ def _summarize_backtest_run(db: Session, run: IngestionRun) -> dict[str, Any]:
 
     if run.status != "success":
         return _backtest_summary(run, {}, 0)
-    actionable = func.json_extract(Signal.rule_evidence_json, "$.actionable") == 1
+    actionable = (
+        func.json_extract(func.sl_json(Signal.rule_evidence_json), "$.actionable") == 1
+    )
     zero_actionable = (run.metadata_json or {}).get("zero_actionable_count")
     if type(zero_actionable) is not int:
         # A run that did not record it: the evidence of every signal is read.

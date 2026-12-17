@@ -7,6 +7,7 @@
 
 | 能力 | 現況 | 依據 | 規格 |
 |---|---|---|---|
+| SQLite JSON 壓縮 | 正式與研究資料庫可各自啟用兩階段自動壓縮，支援舊資料分批轉換與還原 | [#1595](https://github.com/YiCheng0608/stock-lab/issues/1595) | [轉換與回退](ops/CLI.md#sqlite-json-分階段壓縮) |
 | 官方日資料 | TWSE／TPEx 整批日行情、法人、融資、官方事件的收集與回補 | — | — |
 | 融券餘額 | 每日從同一份融資融券官方檔收融券今日餘額（張，`short_balance`），缺欄或非數字留空；2024-09-30 起的歷史以 `chips short-balance` 從已存 raw 補寫；不進策略、評分與候選，畫面不顯示 | [#662](https://github.com/YiCheng0608/stock-lab/issues/662) | [籌碼來源](DATA_SOURCES.md#籌碼來源) |
 | 重大訊息 | 以 MOPS 日期查詢記每日已核實查詢日與空日，可單獨回補事件 | [#464](https://github.com/YiCheng0608/stock-lab/issues/464) | [重大訊息日期查詢](DATA_SOURCES.md#重大訊息日期查詢) |
