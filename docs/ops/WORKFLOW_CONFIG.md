@@ -68,7 +68,7 @@ hook 讀出的文字另過一條核心規則，不經 `outbound_checks`、不分
 
 ## hook 的專案規則
 
-PreToolUse hook [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 是通用核心（#1499，母單 #1432 第 4 張）：git 安全、不在 master 管理 checkout 改檔、記憶目錄、不加引號的 heredoc、`.env`、命令大小上限、出站內容檢查的接點與放行清單 `ALLOW`，任何用這套流程的專案都一樣。專案的值與規則從設定來：
+PreToolUse hook [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs) 是通用核心（#1499，母單 #1432 第 4 張）：git 安全、不在 master 管理 checkout 改檔、Orca worktree 不帶 parent（#1600）、記憶目錄、不加引號的 heredoc、`.env`、命令大小上限、出站內容檢查的接點與放行清單 `ALLOW`，任何用這套流程的專案都一樣。專案的值與規則從設定來：
 
 | 規則 | 專案的部分 | 從哪裡來 |
 | --- | --- | --- |
