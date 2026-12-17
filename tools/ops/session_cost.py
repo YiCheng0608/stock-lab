@@ -97,10 +97,23 @@ def find(session: str, prefix: bool = False) -> tuple[Path | None, list[Path]]:
             hits += [
                 (p.stat().st_mtime, -rank, p) for p in root.glob(pattern) if p.is_file()
             ]
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    if re.fullmatch(r"[a-fA-F0-9-]{8,36}", session):
+        pattern = f"*/*/*/rollout-*-{session}{'*' if prefix else ''}.jsonl"
+        hits.extend(
+            (p.stat().st_mtime, -len(looked), p)
+            for p in (home / "sessions").glob(pattern)
+        )
     return (max(hits)[2] if hits else None), looked
 
 
 def usage_context(row: dict) -> int | None:
+    if row.get("type") == "event_msg":
+        payload = row.get("payload") or {}
+        if payload.get("type") == "token_count":
+            usage = (payload.get("info") or {}).get("last_token_usage") or {}
+            value = usage.get("input_tokens")
+            return value if isinstance(value, int) else None
     if row.get("type") != "assistant" or row.get("isSidechain"):
         return None
     message = row.get("message") or {}
@@ -131,7 +144,7 @@ def last_context(path: Path) -> int | None:
             if start > 0:
                 lines = lines[1:]  # cut at an arbitrary byte: the first line is partial
             for raw in reversed(lines):
-                if b'"assistant"' not in raw:
+                if b'"assistant"' not in raw and b"token_count" not in raw:
                     continue
                 try:
                     row = json.loads(raw)
@@ -199,7 +212,7 @@ def main_compactions(path: Path) -> int | None:
     understood = False
     with open(path, "rb") as f:
         for raw in f:
-            if not understood or b"compact_boundary" in raw:
+            if not understood or b"compact_boundary" in raw or b'"compacted"' in raw:
                 try:
                     row = json.loads(raw)
                 except ValueError:
@@ -207,6 +220,8 @@ def main_compactions(path: Path) -> int | None:
                 if not isinstance(row, dict):
                     continue
                 understood = True
+                if row.get("type") == "compacted":
+                    count += 1
                 if (
                     row.get("type") == "system"
                     and row.get("subtype") == "compact_boundary"
@@ -242,6 +257,57 @@ def text_of(content) -> str:
     )
 
 
+def transcript_entry(row: dict) -> dict:
+    """Normalize Codex rollout events for report and takeover."""
+    payload = row.get("payload") or {}
+    kind = payload.get("type") if isinstance(payload, dict) else None
+    if row.get("type") == "compacted":
+        return {**row, "type": "system", "subtype": "compact_boundary"}
+    if row.get("type") == "event_msg":
+        if kind == "user_message":
+            return {
+                **row,
+                "type": "user",
+                "message": {"content": payload.get("message", "")},
+            }
+        if kind == "token_count" and usage_context(row) is not None:
+            usage = payload["info"]["last_token_usage"]
+            cached = usage.get("cached_input_tokens", 0)
+            return {
+                **row,
+                "type": "assistant",
+                "message": {
+                    "usage": {
+                        "input_tokens": usage["input_tokens"] - cached,
+                        "cache_read_input_tokens": cached,
+                        "output_tokens": usage.get("output_tokens", 0),
+                    }
+                },
+            }
+    if row.get("type") == "response_item":
+        if kind == "function_call":
+            try:
+                args = json.loads(payload["arguments"])
+                cmd = args.get("cmd") or args.get("command")
+            except (KeyError, ValueError, TypeError, AttributeError):
+                return row
+            block = {
+                "type": "tool_use",
+                "id": payload.get("call_id"),
+                "name": payload.get("name"),
+                "input": {"command": cmd},
+            }
+            return {**row, "type": "assistant", "message": {"content": [block]}}
+        if kind == "function_call_output":
+            block = {
+                "type": "tool_result",
+                "tool_use_id": payload.get("call_id"),
+                "content": payload.get("output", ""),
+            }
+            return {**row, "type": "user", "message": {"content": [block]}}
+    return row
+
+
 def turns_of(path: Path) -> tuple[list[dict], list[dict]]:
     """The session's turns (a prompt and the model calls up to the next one) and its
     compactions. One API message can be written as several rows: the last row's usage
@@ -259,6 +325,7 @@ def turns_of(path: Path) -> tuple[list[dict], list[dict]]:
                 continue
             if not isinstance(row, dict) or row.get("isSidechain"):
                 continue
+            row = transcript_entry(row)
             kind = row.get("type")
             message = row.get("message") or {}
             content = message.get("content")
@@ -502,6 +569,7 @@ def takeover(path: Path) -> tuple[list[str], bool]:
                 continue
             if not isinstance(row, dict) or row.get("isSidechain"):
                 continue
+            row = transcript_entry(row)
             kind = row.get("type")
             message = row.get("message") or {}
             content = message.get("content")

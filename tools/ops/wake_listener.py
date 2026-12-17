@@ -102,7 +102,7 @@ MENU_RULE = set("╌┄┈─━═-")
 # The heading Claude Code puts above the command of a permission menu: "Bash command",
 # "PowerShell command"; the questions that end a permission or a trust menu.
 MENU_HEADING = re.compile(r"^\S.* command$")
-MENU_QUESTIONS = ("Do you want to", "Do you trust")
+MENU_QUESTIONS = ("Do you want to", "Do you trust", "Would you like to", "Trust this")
 COMMAND_CHARS = 200
 # Refused requests (no token, a wrong one) answered 401 and logged in any 60 seconds;
 # past this, 429, counted in the next 401's line.

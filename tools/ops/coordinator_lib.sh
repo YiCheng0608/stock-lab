@@ -597,7 +597,7 @@ cbm_daemon_owners() {
       k = split(c, w, /[ \t]+/)
       for (i = 1; i <= k && i <= 2; i++) {
         base = w[i]; sub(/.*\//, "", base)
-        if (base == "claude") return 1
+        if (base == "claude" || base == "codex") return 1
       }
       return 0
     }

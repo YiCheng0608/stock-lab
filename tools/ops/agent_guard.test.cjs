@@ -331,6 +331,17 @@ describe('hook process', () => {
     assert.equal(hook({ ...write('README.md'), cwd: task }, env).code, 0);
   });
 
+  test('Codex apply_patch checks all paths including moves', () => {
+    const check = (command, cwd = task) => denial({cwd, tool_name: 'apply_patch', tool_input: {command}});
+    assert.equal(check('*** Add File: notes.md'), null);
+    assert.match(check('*** Add File: notes.md', master), /在 worktree 改檔/);
+    assert.ok(check('*** Update File: notes.md\n*** Move to: .env'));
+    assert.ok(check('*** Delete File: .env'));
+    assert.ok(check('*** Update File: .codex/auth.json'));
+    assert.ok(denial({tool_name: 'Bash', tool_input: {command: 'cat ~/.codex/auth.json'}}));
+    assert.throws(() => check('no targets'));
+  });
+
   test('Bash: allowed 0, blocked 2 with the reason', () => {
     assert.equal(hook(bash('git stash push -u -m x')).code, 0);
     assert.equal(hook(bash('git stash apply 0123abc')).code, 0);
@@ -2161,4 +2172,16 @@ describe('project rules', () => {
     assert.equal(quiet.status, 0);
     assert.equal(quiet.stderr, '', 'only a command a docker rule reads says it');
   });
+});
+
+test('Codex hooks route Bash, patches and index calls through the guard', () => {
+  const { hooks } = JSON.parse(fs.readFileSync(path.join(ROOT, '.codex', 'hooks.json'), 'utf8'));
+  for (const tool of ['Bash', 'apply_patch', 'mcp__codebase-memory-mcp__search_graph']) {
+    assert.ok(hooks.PreToolUse.some(group => new RegExp(group.matcher).test(tool) &&
+      group.hooks.some(hook => hook.command.includes('tools/ops/agent_guard.cjs'))));
+  }
+  assert.ok(hooks.PreCompact[0].hooks[0].command.includes('compact_hook.sh'));
+  for (const event of ['UserPromptSubmit', 'Stop', 'SessionEnd']) {
+    assert.ok(hooks[event][0].hooks[0].command.includes('turn_hook.cjs'));
+  }
 });

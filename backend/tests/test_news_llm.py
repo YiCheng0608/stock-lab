@@ -2100,3 +2100,31 @@ def test_an_abandoned_run_records_its_reason(db, frozen_utcnow):
     db.refresh(run)
     assert run.error.startswith("abandoned")
     assert run.metadata_json == {"calls": 1, "reason": "abandoned"}
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_codex_login_refused_before_exec_leaves_pending_without_a_call(
+    db, monkeypatch, late
+):
+    monkeypatch.setattr(news_llm.agent, "PROVIDER", "codex")
+    refusal = (["codex"], None) if late else (None, "not_logged_in")
+    monkeypatch.setattr(news_llm, "preflight", lambda: refusal)
+    _add_news(db, BATCH_SIZE + 1)
+
+    def runner(*_):
+        if not late:
+            pytest.fail("unexpected exec")
+        return news_llm.LOGIN_REFUSED
+
+    result = _run(db, runner=runner)
+    assert result["status"] == "failed" and result["pending"] == BATCH_SIZE
+    assert result["batches"][0]["reason"] == "not_logged_in"
+    assert result["skipped_batches"][0]["reason"] == "stopped_after_not_logged_in"
+    metadata = db.get(IngestionRun, result["run_id"]).metadata_json
+    assert metadata["calls"] == result["calls"] == 0
+    assert metadata["batches"] == result["batches"]
+    rows = _results(db)
+    assert len(rows) == BATCH_SIZE
+    assert all(
+        row.llm_status == "pending" and row.raw_payload_id is None for row in rows
+    )

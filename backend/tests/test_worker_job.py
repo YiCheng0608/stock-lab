@@ -80,7 +80,7 @@ def main():
             parser.error(problem)
         sys.exit(job.run(args))
     step = argv[0]
-    names = ("STOCK_DATA_DIR", "STOCK_DB_PATH", "STOCK_RAW_DIR", "STOCK_CLAUDE_CLI",
+    names = ("STOCK_DATA_DIR", "STOCK_DB_PATH", "STOCK_RAW_DIR", "STOCK_CLAUDE_CLI", "STOCK_CODEX_CLI",
              "PYTHONPATH", "PYTHONIOENCODING", "STOCK_JOB_LOCK")
     record = {"step": step, "argv": argv, "pid": os.getpid(), "ppid": os.getppid(),
               "cwd": os.getcwd(), "utf8": sys.flags.utf8_mode,
@@ -150,6 +150,9 @@ class Tree:
         worker.mkdir(parents=True)
         (worker / "__init__.py").write_text("", encoding="utf-8")
         shutil.copyfile(JOB_SOURCE, worker / "job.py")
+        shutil.copyfile(
+            JOB_SOURCE.with_name("agent_provider.py"), worker / "agent_provider.py"
+        )
         (worker / "cli.py").write_text(FAKE_CLI, encoding="utf-8")
         self.git_dir = self.project / ".git"
         self.git_dir.mkdir()
@@ -1405,3 +1408,17 @@ def test_the_night_job_limit_is_five_minutes():
     assert job.TIME_LIMIT_MINUTES["night"] == 5.0
     assert job.JOB_COMMANDS["night"] == ["index-bars", "futures-night"]
     assert "night" in job.WRITER_LOCKS
+
+
+def test_codex_job_passes_custom_binary_to_news(tree):
+    result = tree.run(
+        "news",
+        "--codex-cli",
+        "/opt/bin/codex",
+        extra_env={"STOCK_AGENT_PROVIDER": "codex"},
+    )
+    assert result.code == 0
+    assert tree.steps() == ["news", "news-llm"]
+    assert tree.calls()[1]["env"]["STOCK_CODEX_CLI"] == "/opt/bin/codex"
+    assert tree.calls()[1]["env"]["STOCK_CLAUDE_CLI"] is None
+    assert "--- news-llm start codex_cli=/opt/bin/codex" in result.log

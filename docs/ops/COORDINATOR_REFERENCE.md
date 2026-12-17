@@ -8,11 +8,13 @@
 開啟一律由 agent 執行（[統籌 session](../COORDINATOR.md#統籌-session)）。開啟者先讀心跳檔 `<資料目錄>/logs/coordinator-heartbeat.json`（`<資料目錄>` 換成 [LOCAL](LOCAL.md#正式位置使用者決定)「正式位置」表的「正式資料目錄」，`<資料目錄>/logs` 就是該表的「統籌的資料目錄的 `logs/`」；本文其他處的 `<資料目錄>` 同）：心跳在 60 分鐘內就不開，改對心跳記的 handle 送一句「請跑 bash tools/ops/patrol.sh 處理事件佇列」；否則在 `master` 管理 checkout 開可見 terminal：
 
 ```text
-orca terminal create --worktree id:<repoId>::<master 路徑> --title "統籌" --command "claude --model claude-opus-5-5 --effort xhigh --autocompact 400k" --json
+orca terminal create --worktree id:<repoId>::<master 路徑> --title "統籌" --command "STOCK_AGENT_PROVIDER=<claude 或 codex> bash tools/ops/coordinator_agent.sh" --json
 orca terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
 orca terminal send --terminal <handle> --text "<接手文>" --enter --json
 orca terminal rename --terminal <handle> --title "統籌" --json
 ```
+
+Codex 的模型、resume、壓縮與回報依[代理切換](AGENT_PROVIDERS.md)。以下 Claude 專屬參數僅用於 Claude。
 
 `--autocompact 400k` 把自動壓縮視窗設在 400K，不等到模型上限才壓縮。新統籌第一次呼叫的 context 門檻是 55K；repo 的 `.claude/settings.json` 關掉了用不到的 plugin、連接器、工具與 skill，每一項的理由、怎麼量、怎麼對單一 session 開回來見 [LOCAL](LOCAL.md#session-起始-context-的專案設定)。標題只是給人看的，存活判定一律用心跳檔。
 

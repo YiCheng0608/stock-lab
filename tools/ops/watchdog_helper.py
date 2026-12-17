@@ -254,7 +254,11 @@ def _auth_refused(
     # A run of a step that stopped is not reported again every day.
     if started_at is None or current - started_at > RECENT_WINDOW:
         return None
-    batches = _json(raw).get("batches") or []
+    metadata = _json(raw)
+    # Also recognize earlier preflight failures recorded without batches.
+    if metadata.get("reason") == AUTH_REASON:
+        return int(run_id)
+    batches = metadata.get("batches") or []
     if any(
         isinstance(batch, dict) and batch.get("reason") == AUTH_REASON
         for batch in batches

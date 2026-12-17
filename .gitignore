@@ -58,3 +58,6 @@ data/backups/
 # Operating-system files
 .DS_Store
 Thumbs.db
+
+# Never include CLI login state.
+auth.json

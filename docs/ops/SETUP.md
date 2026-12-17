@@ -1,6 +1,8 @@
 <!-- owns: 工作目錄與環境、服務啟停、Docker Desktop 沒開的判讀、API 跨站請求防護、資料庫 migration 與 readiness、Alembic head、容器內的 claude 與 gh 認證 -->
 # 環境、啟停與資料庫
 
+CLI、主機登入與容器排程可選 Claude 或 Codex，見[代理切換](AGENT_PROVIDERS.md)。下文的 Claude 指令、模型與 token 僅適用 Claude。
+
 本文件只保留可操作入口、安全邊界與診斷順序；本機檢查命令見[工作手冊](../WORKFLOW.md#本機檢查)，能力狀態見 [CAPABILITIES](../CAPABILITIES.md)。
 
 ## 工作目錄、環境與啟停

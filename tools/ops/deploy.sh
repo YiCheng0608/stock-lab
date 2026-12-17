@@ -48,6 +48,7 @@
 #                       (COMPOSE_PROJECT_NAME is ignored: a task session sets it to task-<issue>)
 #   --operator NAME     who deploys, for the record and #1; default git config user.name
 #   --wait-timeout SEC  for `compose up --wait`; default 300
+#   --codex-home PATH  opt in to the scheduler Codex overlay with this dedicated login directory
 #   --web-port N, --api-port N, --env-file PATH
 #                       WEB_PORT, API_PORT and STOCK_ENV_FILE for compose (docs/ops/SETUP.md
 #                       Docker compose). The caller's own are dropped, so a shell left with a smoke
@@ -66,14 +67,14 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
 tag="" checkout="${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}" project="${STOCK_COMPOSE_PROJECT:-stock-lab}"
-operator="" wait_timeout=300 comment=1 web_port="" api_port="" env_file=""
+operator="" wait_timeout=300 comment=1 web_port="" api_port="" env_file="" codex_home=""
 # Seconds to wait for the lock holder to answer (tests shorten it).
 lock_wait="${DEPLOY_LOCK_WAIT:-120}"
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --no-comment) comment=0 ;;
-    --checkout | --project | --operator | --wait-timeout | --python | --web-port | --api-port | --env-file)
+    --checkout | --project | --operator | --wait-timeout | --python | --web-port | --api-port | --env-file | --codex-home)
       [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64
       case "$1" in
         --checkout) checkout="$2" ;;
@@ -84,6 +85,7 @@ while [ $# -gt 0 ]; do
         --web-port) web_port="$2" ;;
         --api-port) api_port="$2" ;;
         --env-file) env_file="$2" ;;
+        --codex-home) codex_home="$2" ;;
       esac
       shift 2
       continue
@@ -131,7 +133,17 @@ unset COMPOSE_FILE COMPOSE_PROFILES WEB_PORT API_PORT STOCK_ENV_FILE STOCK_MONIT
 [ -z "$web_port" ] || export WEB_PORT="$web_port"
 [ -z "$api_port" ] || export API_PORT="$api_port"
 [ -z "$env_file" ] || export STOCK_ENV_FILE="$env_file"
+unset STOCK_CODEX_HOME
+if [ -n "$codex_home" ]; then
+  [ -d "$codex_home" ] || die "--codex-home 目錄不存在" 64
+  STOCK_CODEX_HOME="$(native "$(cd "$codex_home" && pwd -P)")" || die "--codex-home 路徑無法轉換" 64
+  [ ! "$codex_home" -ef "$HOME/.codex" ] || die "請使用獨立的 Codex 目錄" 64
+  export STOCK_CODEX_HOME
+fi
 compose() {
+  if [ -n "$codex_home" ]; then
+    set -- -f "$checkout_native/docker-compose.codex.yml" "$@"
+  fi
   COMPOSE_PROJECT_NAME="$project" STOCK_RELEASE_TAG="$tag" STOCK_GIT_HEAD="$sha" \
     dk compose -p "$project" -f "$checkout_native/docker-compose.yml" "$@"
 }
@@ -317,6 +329,17 @@ EOF
   missing) refuse_built "volume $volume 裡沒有 /data/stock.db：api 會拒絕啟動。先以 tag $tag 的程式跑 init-db，或放入 DB 副本，再部署" ;;
   *) refuse_built "volume $volume 裡 DB 的 alembic_version 不是恰好一列（$state：$db_rev）：api 會拒絕啟動" ;;
 esac
+
+if [ -n "$codex_home" ]; then
+  compose run --rm --no-deps -T --entrypoint python scheduler -c '
+import os, sys
+from worker import agent_provider, news_llm
+home = os.environ.get("CODEX_HOME", "")
+sys.exit(0 if agent_provider.PROVIDER == "codex" and home == "/home/app/stock-codex"
+         and any(row.split()[4] == home for row in open("/proc/self/mountinfo"))
+         and news_llm.preflight()[0] else 1)
+' </dev/null || refuse_built "scheduler 無法確認 Codex 專用掛載、寫入權限或 ChatGPT 登入"
+fi
 
 [ -n "$operator" ] || operator="$(git -C "$repo_root" config user.name)" || operator="${USERNAME:-${USER:-unknown}}"
 deployed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

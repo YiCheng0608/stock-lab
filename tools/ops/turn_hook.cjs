@@ -202,13 +202,25 @@ function scanTurn(transcriptPath, endMs) {
   }
   let start = 0;
   entries.forEach((entry, i) => {
-    if (isPrompt(entry)) start = i + 1;
+    if (isPrompt(entry) || (entry?.type === "event_msg" && entry.payload?.type === "user_message")) start = i + 1;
   });
   const calls = new Map();
   let commentedAt = null;
   let lastText = "";
   for (const entry of entries.slice(start)) {
     if (!entry || typeof entry !== "object") continue;
+    if (entry.type === "response_item") {
+      const item = entry.payload || {};
+      if (item.type === "function_call" && ["exec_command", "shell_command", "shell"].includes(item.name)) {
+        try {
+          const args = JSON.parse(item.arguments);
+          const cmd = args.cmd || args.command;
+          if (commentCommand(Array.isArray(cmd) ? cmd.join(" ") : cmd)) calls.set(item.call_id, stamp(entry));
+        } catch { /* malformed calls cannot confirm a report */ }
+      }
+      if (item.type === "function_call_output" && calls.has(item.call_id) &&
+          /^Process exited with code 0\s*$/m.test(item.output)) commentedAt = stamp(entry);
+    }
     const content = entry.message && entry.message.content;
     if (entry.type === "assistant" && Array.isArray(content)) {
       for (const block of content) {
