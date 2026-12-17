@@ -233,3 +233,153 @@ def test_research_extracts_compressed_report_format(tmp_path, monkeypatch):
     assert report.load_formats(db, {1: None}, day) == {
         1: [report.FormatRow(day, date(2026, 9, 30), "basi")]
     }
+
+
+def test_none_semantics_match_json(tmp_path):
+    """Explicit None and omitted values store exactly what JSON() stored (PR #1597 review)."""
+    from sqlalchemy import JSON, Integer
+    from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+    def store(kind, name):
+        class Base(DeclarativeBase):
+            pass
+
+        class Row(Base):
+            __tablename__ = "rows"
+            id: Mapped[int] = mapped_column(Integer, primary_key=True)
+            with_default = mapped_column(kind(), default=dict)
+            nullable = mapped_column(kind(), nullable=True)
+
+        db = tmp_path / f"{name}.db"
+        engine = create_engine(f"sqlite:///{db}")
+        Base.metadata.create_all(engine)
+        with Session(engine) as session:
+            session.add_all(
+                [
+                    Row(id=1, with_default=None, nullable=None),
+                    Row(id=2),
+                    Row(id=3, with_default=VALUE, nullable=VALUE),
+                ]
+            )
+            session.commit()
+            stored = (
+                session.connection()
+                .exec_driver_sql(
+                    "select typeof(with_default), with_default, typeof(nullable), nullable"
+                    " from rows order by id"
+                )
+                .fetchall()
+            )
+            loaded = [
+                (r.with_default, r.nullable)
+                for r in session.scalars(select(Row).order_by(Row.id))
+            ]
+        engine.dispose()
+        return stored, loaded
+
+    assert PackedJSON(1).should_evaluate_none is JSON().should_evaluate_none is True
+    assert store(lambda: PackedJSON(1), "packed") == store(JSON, "json")
+
+
+def test_incompressible_value_stays_plain(tmp_path):
+    import random
+
+    rng = random.Random(1595)
+    text = json.dumps(
+        "".join(rng.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(100))
+    )
+    raw = text.encode()
+    assert len(raw) >= 96
+    assert len(zlib.compress(raw, 3)) + 12 >= len(raw)
+    assert pack(text) == text
+    db = tmp_path / "stock.db"
+    with sqlite3.connect(db) as con:
+        con.execute(
+            "create table ingestion_runs(id integer primary key, metadata_json JSON)"
+        )
+        con.execute("insert into ingestion_runs(metadata_json) values(?)", (text,))
+    con.close()
+    stage_path(db).write_text("1")
+    result = run(db, "--table", "ingestion_runs", "--apply")
+    assert result["changed"] == 0 and result["scanned"] == 1 and result["done"]
+    with sqlite3.connect(db) as con:
+        assert con.execute(
+            "select typeof(metadata_json), metadata_json from ingestion_runs"
+        ).fetchone() == ("text", text)
+    con.close()
+
+
+def test_concurrent_change_stops_and_keeps_other_writer(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("convert_json_under_test", TOOL)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    db = tmp_path / "race.db"
+    with sqlite3.connect(db) as con:
+        con.execute("pragma journal_mode=wal")
+        con.execute(
+            "create table ingestion_runs(id integer primary key, metadata_json JSON)"
+        )
+        con.execute("insert into ingestion_runs values(1, ?)", (PLAIN,))
+    con.close()
+    other = sqlite3.connect(db)
+
+    class Racing:
+        """Another writer changes the row between the read and the conditional UPDATE."""
+
+        def __init__(self, con):
+            self.con = con
+
+        def execute(self, sql, params=()):
+            if sql.startswith("UPDATE"):
+                other.execute(
+                    "update ingestion_runs set metadata_json='{\"other\":1}' where id=1"
+                )
+                other.commit()
+            return self.con.execute(sql, params)
+
+        def __enter__(self):
+            return self.con.__enter__()
+
+        def __exit__(self, *exc):
+            return self.con.__exit__(*exc)
+
+    con = sqlite3.connect(db)
+    with pytest.raises(RuntimeError, match="concurrent change"):
+        tool.convert(Racing(con), "ingestion_runs", apply=True)
+    con.close()
+    assert other.execute("select metadata_json from ingestion_runs").fetchone() == (
+        '{"other":1}',
+    )
+    other.close()
+
+
+def test_stage_gates_and_file_mode(tmp_path):
+    db = tmp_path / "gate.db"
+    with sqlite3.connect(db) as con:
+        for name, (key, _) in COLUMNS.items():
+            con.execute(f"create table {name}(id integer primary key, {key} JSON)")
+        con.execute("insert into ingestion_runs values(1, ?)", (PLAIN,))
+    con.close()
+
+    def code(*args):
+        return subprocess.run(
+            [sys.executable, "-B", str(TOOL), "--db", str(db), *args],
+            capture_output=True,
+        ).returncode
+
+    table = ("--table", "ingestion_runs")
+    assert code(*table, "--apply") == 2  # stage 0 cannot compress
+    assert code("--set-stage", "1") == 2  # --set-stage needs --apply
+    assert run(db, "--set-stage", "1", "--apply") == {"stage": 1}
+    assert stage_path(db).stat().st_mode & 0o777 == 0o644
+    assert run(db, *table, "--apply")["changed"] == 1
+    assert code(*table, "--apply", "--restore") == 2  # restore needs stage 0
+    stage_path(db).write_text("3")
+    assert code(*table, "--apply") != 0  # an invalid stage file is refused
+    with sqlite3.connect(db) as con:
+        assert con.execute(
+            "select typeof(metadata_json) from ingestion_runs"
+        ).fetchone() == ("blob",)
+    con.close()

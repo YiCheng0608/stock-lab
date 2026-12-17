@@ -26,6 +26,8 @@ def set_stage(db: Path, stage: int) -> None:
             f.write(f"{stage}\n".encode())
             f.flush()
             os.fsync(f.fileno())
+        # NamedTemporaryFile is 0600: readers under another uid would fail every checkout.
+        tmp.chmod(0o644)
         os.replace(tmp, stage_path(db))
     finally:
         tmp.unlink(missing_ok=True)

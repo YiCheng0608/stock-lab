@@ -32,6 +32,10 @@ def _register(connection, record, _proxy):
 class PackedJSON(TypeDecorator):
     impl = JSON
     cache_ok = True
+    # JSON() (none_as_null=False) evaluates None; TypeDecorator does not inherit that,
+    # so an explicit None would take the column default and an omitted nullable value
+    # would be stored as 'null' text instead of SQL NULL (PR #1597 review).
+    should_evaluate_none = True
 
     def __init__(self, stage):
         self.stage = stage
