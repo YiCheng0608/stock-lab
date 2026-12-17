@@ -11,6 +11,7 @@ sources」):
                              watchdog line (job_tails), under the STATUS keys
   replay_tier(event, memo)   wake_replay.py's tier of a stored job_end event (#1509)
   HOST_PROGRAMS              ("docker",): what the host runner reads the logs with (#1514)
+  calls()                    this poll's docker calls: (name, seconds, result) each (#1613)
 
 LOGS is the directory of the job logs (<data>/logs): daily-YYYYMMDD.log, news-…, the
 .log.gz job.py leaves of one older than 7 days (#1440), and watchdog.log. Moved here from
@@ -40,6 +41,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zlib
 from pathlib import Path
 
@@ -74,6 +76,15 @@ READ_FORMAT = 1
 DOCKER_TIMEOUT = 30.0
 # This poll's answer from the container: status() follows events() in one poll.
 _read: dict = {}
+# This poll's docker calls (#1613): (name, seconds, result), result ok, timeout or exit<N>
+# (missing: docker could not be run); event_queue.py record prints them for monitor.sh's
+# calls line (docs/ops/MONITOR.md 每輪的呼叫耗時).
+_calls: list[tuple[str, float, str]] = []
+
+
+def calls() -> list[tuple[str, float, str]]:
+    """This poll's docker calls, in order (none where the logs are read here)."""
+    return list(_calls)
 
 
 def events(logs: Path, origin: float, now: float) -> list[dict]:
@@ -108,6 +119,11 @@ def _timeout() -> float:
 def _docker(*args: str) -> str:
     """stdout of one docker call within _timeout(); RuntimeError with the reason."""
     limit = _timeout()
+    started = time.monotonic()
+
+    def note(result: str) -> None:
+        _calls.append((f"docker_{args[0]}", time.monotonic() - started, result))
+
     try:
         done = subprocess.run(
             [os.environ.get("STOCK_EVENTS_DOCKER") or "docker", *args],
@@ -116,11 +132,15 @@ def _docker(*args: str) -> str:
             timeout=limit,
         )
     except FileNotFoundError:
+        note("missing")
         raise RuntimeError("docker 找不到（沒裝或不在 PATH）") from None
     except subprocess.TimeoutExpired:
+        note("timeout")
         raise RuntimeError(f"docker {args[0]} 逾時（{limit:g} 秒）") from None
     except OSError as e:
+        note("missing")
         raise RuntimeError(f"docker 無法執行：{e}") from None
+    note("ok" if done.returncode == 0 else f"exit{done.returncode}")
     if done.returncode != 0:
         err = [
             x.strip()
