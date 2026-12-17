@@ -844,7 +844,8 @@ def test_a_monitor_taken_over_mid_poll_does_not_comment_again(mon: Harness) -> N
     assert "stale=commented" in b_out
     assert [r["key"] for r in _records(mon, "stale")] == ["heartbeat:none"]
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    events = [line.split()[1] for line in log.splitlines()]
+    # The calls line after each poll (#1613) is not what this test is about.
+    events = [w for line in log.splitlines() if (w := line.split()[1]) != "calls"]
     # B: takes over, polls; A: stops before its comment.
     assert events[-4:] == ["lock_stale_removed", "start", "poll", "lock_lost"]
 
@@ -868,7 +869,7 @@ def test_a_monitor_taken_over_between_polls_leaves_the_new_one_alone(
     result = mon.run("monitor.sh", MONITOR_CALL_TIMEOUT="30")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    assert [line.split()[1] for line in log.splitlines()] == [
+    assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
         "start",
         "poll",
         "lock_lost",
@@ -1037,7 +1038,7 @@ def test_a_stop_file_ends_the_loop_after_its_poll(mon: Harness) -> None:
     result = mon.run("monitor.sh")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (logs / "monitor.log").read_text(encoding="utf-8")
-    assert [line.split()[1] for line in log.splitlines()] == [
+    assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
         "stop_file_removed",
         "start",
         "poll",
@@ -3092,7 +3093,7 @@ def test_a_verdict_older_than_a_day_is_stale(mon: Harness) -> None:
     assert _slot_events(mon) == []
     assert "slots_verdict=stale" in out
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    assert "slots_verdict=stale" in log.splitlines()[-1]
+    assert "slots_verdict=stale" in log.splitlines()[-2]  # the poll, then calls
 
 
 @pytest.mark.parametrize(
@@ -3273,9 +3274,7 @@ def test_each_poll_logs_what_each_call_took(mon: Harness) -> None:
 
 def test_a_failed_listing_says_why(mon: Harness) -> None:
     """AC-1: worktrees=failed carries orca's exit code and its last stderr line."""
-    mon.write(
-        "orca_worktree_list.hook", "echo 'Orca is not running' >&2; exit 0\n"
-    )
+    mon.write("orca_worktree_list.hook", "echo 'Orca is not running' >&2; exit 0\n")
     mon.answer("orca_worktree_list", {"ok": False, "error": {"code": "x"}})
     out = _monitor(mon).stdout
     assert "worktrees=failed(exit 1: Orca is not running)" in out, out

@@ -266,7 +266,13 @@ def test_a_source_reports_its_calls_and_bad_ones_are_dropped(mon: Harness) -> No
     assert re.search(r" source_timed_source=\d+\.\d\d:ok\b", calls), calls
     assert not re.search(r"fetch_[bcdf]|fetch b", calls), calls
     assert _log(mon, "source_failed") == []
-    _module(mon, "timed_source", TIMED.replace("    return [\n        (", "    raise OSError\n    return [\n        (", 1))
+    _module(
+        mon,
+        "timed_source",
+        TIMED.replace(
+            "    return [\n        (", "    raise OSError\n    return [\n        (", 1
+        ),
+    )
     _poll(mon, NOW + 60)
     calls = _log(mon, "calls")[-1]
     assert "fetch_" not in calls and " source_timed_source=" in calls, calls

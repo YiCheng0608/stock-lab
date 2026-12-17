@@ -155,7 +155,11 @@ def _orca_json(orca: str, *args: str, timeout: float, calls: list | None = None)
             doc = json.loads(done.stdout.decode("utf-8"))
         except ValueError:
             return None
-        if done.returncode != 0 or not isinstance(doc, dict) or doc.get("ok") is not True:
+        if (
+            done.returncode != 0
+            or not isinstance(doc, dict)
+            or doc.get("ok") is not True
+        ):
             return None
         result = "ok"
         return doc
@@ -222,7 +226,12 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
         if left() <= 0:
             continue  # out of time: Orca cannot tell, as with no agentWait
         shown = _orca_json(
-            orca, "terminal", "show", f"--terminal={handle}", timeout=left(), calls=calls
+            orca,
+            "terminal",
+            "show",
+            f"--terminal={handle}",
+            timeout=left(),
+            calls=calls,
         )
         terminal = ((shown or {}).get("result") or {}).get("terminal")
         if not isinstance(terminal, dict) or "agentWait" not in terminal:

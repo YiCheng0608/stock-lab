@@ -282,7 +282,9 @@ def test_trial_polls_into_a_temporary_queue(h: Harness) -> None:
     out = result.stdout
     assert "gh：通" in out and "orca worktree：通" in out and "orca terminal：通" in out
     # What each call took (#1613).
-    assert re.search(r"^耗時：poll_s=\d+\.\d\d .*\bgh_pr_list=\d+\.\d\d:ok\b", out, re.M), out
+    assert re.search(
+        r"^耗時：poll_s=\d+\.\d\d .*\bgh_pr_list=\d+\.\d\d:ok\b", out, re.M
+    ), out
     assert "事件來源 stock_lab_events：不通（RuntimeError: 容器不在" in out
     assert (h.fake / "gh_token_seen.txt").read_text("utf-8").split() == [TOKEN]
     after = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}
