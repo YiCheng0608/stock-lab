@@ -2720,6 +2720,8 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1576 | 第一版 |
 
+**純量化基線**（不是假設、不登記、不寫紀錄檔，不計入[多重比較](#多重比較)的累計數）：`tools/research/backtest_baseline.py`（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）照現行短線池與候選池的規則，用歷史重建每天的名單（只留有歷史的來源），以 `portfolio_research.load_market(capital_reduction=True)` 讀 panel、`portfolio_research.simulate` 進出場，輸出滾動 60、120 交易日與分行情的超額、勝率、淨期望與尾損，來源標 `historical_sim`。規則、資料盤點與三種來源的定義見 [backtest_data](backtest_data.md)。
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
