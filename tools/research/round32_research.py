@@ -438,7 +438,7 @@ def load_quarter_statements(
         rows = con.execute(
             f"select instrument_id, announcement_date, period_end, {OPERATING}, "
             f"{ASSETS}, {r24.CASH}, {r25.LIABILITIES}, {RD}, {OPEX}, {SELLING}, "
-            f"{ADMIN}, data_json from {STATEMENT_TABLE} "
+            f"{ADMIN}, sl_json(data_json) from {STATEMENT_TABLE} "
             "where source = ? and announcement_date is not null "
             "and announcement_date <= ? order by announcement_date, period_end",
             (STATEMENT_SOURCE, end.isoformat()),
