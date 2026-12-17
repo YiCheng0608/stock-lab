@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-import inspect
 from datetime import datetime
 
 import pytest
@@ -478,13 +477,34 @@ def test_a_record_that_cannot_be_made_never_stops_the_next_message(
         assert _records(db) == []
 
 
-def test_the_record_busy_timeout_is_short_and_put_back():
+@linux_only
+def test_a_write_that_fails_logs_its_own_error_and_puts_the_timeout_back(
+    two_lists,  # noqa: F811
+    monkeypatch,
+):
+    """#1603 review 7818849106: a write refused by the database (here a NOT NULL
+    column left empty) is logged as that error, not the rollback the session wanted
+    after it, and the connection waits the engine's 30 s again."""
+
     from app.db import SQLITE_BUSY_TIMEOUT_MS
 
     assert notify.RECORD_BUSY_TIMEOUT_MS <= 5000 < SQLITE_BUSY_TIMEOUT_MS
-    source = inspect.getsource(notify._Run._record)
-    assert "PRAGMA busy_timeout={RECORD_BUSY_TIMEOUT_MS}" in source
-    assert "PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}" in source
+    real = notify.send_row
+
+    def broken(*args, **kwargs):
+        return {**real(*args, **kwargs), "kind": None}
+
+    monkeypatch.setattr(notify, "send_row", broken)
+    server = two_lists.telegram()
+    assert _send(two_lists) == 0
+    assert len(server.requests) == 2
+    log = _log(two_lists)
+    assert "--- record failed kind=short error=IntegrityError" in log
+    assert "--- record failed kind=hold error=IntegrityError" in log
+    with notify._session() as db:
+        assert _records(db) == []
+        waits = db.execute(text("PRAGMA busy_timeout")).scalar()
+    assert waits == SQLITE_BUSY_TIMEOUT_MS
 
 
 def test_the_record_is_append_only(db):

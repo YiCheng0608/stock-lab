@@ -1994,7 +1994,7 @@ export type AiListBriefing = {
   reason: string | null
   reason_text: string | null
   reading_id: number | null
-  status: string | null // the day's row's status; null without a row (missing)
+  status: string // the day's row's status (done, failed, rejected); 'missing' without a row
   trigger: string | null
   pick_count: number | null
   generated_at: string | null

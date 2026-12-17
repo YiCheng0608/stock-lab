@@ -1817,6 +1817,12 @@ class _Run:
                 db.execute(text(f"PRAGMA busy_timeout={RECORD_BUSY_TIMEOUT_MS}"))
                 try:
                     record_id = write_send(db, row)
+                except Exception:
+                    # A failed flush leaves the session wanting a rollback: without it
+                    # the PRAGMA below would raise over the write's own error and the
+                    # connection would go back to the pool waiting 5 s (review 7818849106).
+                    db.rollback()
+                    raise
                 finally:
                     db.execute(text(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"))
         except Exception as exc:  # noqa: BLE001 - the message went all the same
