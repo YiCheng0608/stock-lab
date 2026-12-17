@@ -2191,6 +2191,15 @@ describe('orca worktree parent (#1600)', () => {
     'orca worktree create --repo id:r1 --name task-9-x --setup skip --json',
     'cd /repo && orca worktree create --name task-9-x',
     'ORCA_ENV=1 /Applications/Orca.app/Contents/Resources/bin/orca worktree create --name x',
+    // dispatch.sh's own line without --no-parent, and the result taken into a variable (PR #1601 review).
+    'out="$(orca worktree create --repo id:r --name task-9-x --setup skip --json)"',
+    'wt=$(orca worktree create --repo id:r --name task-9-x --json)',
+    'orca --environment local worktree create --name x',
+  ];
+  const PS_NO_PARENT = [
+    'orca worktree create --name x',
+    '$wt = orca worktree create --repo id:r --name x --json | ConvertFrom-Json',
+    '$wt=orca worktree create --name x --json',
   ];
   const PARENT = [
     'orca worktree create --name x --no-parent --parent-worktree branch:master',
@@ -2206,6 +2215,11 @@ describe('orca worktree parent (#1600)', () => {
     'orca worktree list --json',
     'orca worktree rm --worktree path:/w --force',
     'orca worktree create --help',
+    'out="$(orca worktree create --repo id:r --name task-9-x --no-parent --setup skip --json)"',
+    'wt=$(orca worktree create --name x --no-parent --json)',
+    '$wt = orca worktree create --name x --no-parent --json',
+    'orca terminal send --terminal t1 --text 不要用 orca worktree create',
+    'gh issue comment 9 --body "改用 dispatch.sh，不要 orca worktree create --name x"',
     // Only mentioned, not run: the first word is not orca, or a heredoc body.
     'grep -n "orca worktree create" docs/WORKFLOW.md',
     "echo 'orca worktree create --name x'",
@@ -2214,14 +2228,15 @@ describe('orca worktree parent (#1600)', () => {
   ];
 
   test('blocks a create without --no-parent and a create or set naming a parent', () => {
-    for (const command of NO_PARENT) assert.match(commandDenial(command) || '', /沒帶 --no-parent.*dispatch\.sh/, command);
-    for (const command of PARENT) assert.match(commandDenial(command) || '', /--parent-worktree.*--no-parent/, command);
-    assert.match(commandDenial('orca worktree create --name x', 'powershell') || '', /dispatch\.sh/);
-    assert.match(commandDenial('& orca.exe worktree set --worktree path:C:/w --parent-worktree active', 'powershell') || '', /--no-parent/);
+    for (const command of NO_PARENT) assert.match(commandDenial(command) || '', /沒帶 --no-parent.*dispatch\.sh.*--no-parent/, command);
+    for (const command of PARENT) assert.match(commandDenial(command) || '', /--parent-worktree.*dispatch\.sh.*--no-parent/, command);
+    for (const command of PS_NO_PARENT) assert.match(commandDenial(command, 'powershell') || '', /沒帶 --no-parent.*dispatch\.sh/, command);
+    assert.match(commandDenial('& orca.exe worktree set --worktree path:C:/w --parent-worktree active', 'powershell') || '', /dispatch\.sh/);
   });
 
   test('passes --no-parent, other orca commands and text that only mentions the command', () => {
     for (const command of ALLOWED) assert.equal(commandDenial(command), null, command);
+    assert.equal(commandDenial('$wt = orca worktree create --name x --no-parent --json', 'powershell'), null);
   });
 
   // Claude Code sends tool_name/tool_input; Codex sends the same keys plus its own fields
@@ -2236,9 +2251,8 @@ describe('orca worktree parent (#1600)', () => {
       for (const command of [NO_PARENT[0], PARENT[0], PARENT[3]]) {
         const result = hook(input(command));
         assert.equal(result.code, 2, command);
-        assert.match(result.stderr, /^agent_guard: 擋下.*(?:dispatch\.sh|--no-parent)/, command);
+        assert.match(result.stderr, /^agent_guard: 擋下.*dispatch\.sh/, command);
       }
-      assert.match(hook(input(NO_PARENT[0])).stderr, /dispatch\.sh/);
       for (const command of [ALLOWED[0], ALLOWED[1], ALLOWED[3]]) assert.equal(hook(input(command)).code, 0, command);
     });
   }
