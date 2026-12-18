@@ -1,0 +1,211 @@
+<!-- owns: 回測資料盤點、三種來源（真實推送、歷史模擬、新模型重跑）、純量化基線 backtest_baseline -->
+# 回測資料盤點與純量化基線
+
+先弄清楚現有歷史能重建哪一段的盤前名單，再用現有歷史跑滾動 60、120 交易日的純量化基線（短線、波段分開），之後的策略比較（[#1602](https://github.com/YiCheng0608/stock-lab/issues/1602) 第二批 D～G）都從這裡起算（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）。程式是 `tools/research/backtest_baseline.py`，只讀、不改產品。
+
+## 三種來源
+
+回測與比較的每一列輸出都帶 `source_kind`，三種分開標，不混在同一個平均裡：
+
+| `source_kind` | 名稱 | 是什麼 | 從哪裡讀 | 能不能代表「當時的 AI 決策」 |
+| --- | --- | --- | --- | --- |
+| `live_push` | 真實推送 | 當天 08:45 實際推送的 AI 名單 | `ai_list_readings` 裡 champion（`role = 'champion'`）排程那次（`trigger = 'scheduler'`）、`done`、有輸入快照（`input_json`），而且在推送日 08:45 前完成（`finished_at` 早於 `session_date` 的 00:45 UTC）的那一列與它的 `ai_list_picks`；成績是 `ai_list_scores`；送出的檔案紀錄是 `notify-YYYYMMDD.log`（[通知](../ops/SCHEDULING.md)） | 能，只有它能 |
+| `historical_sim` | 歷史模擬 | 用當時可得的資料、照現行池的規則重算的純量化名單，不呼叫 LLM | 日線、籌碼、重大訊息、月營收（[純量化基線](#純量化基線)） | 不能，是規則名單 |
+| `model_rerun` | 新模型重跑 | 拿現在的模型對過去的日子重跑 | — | 不能；模型可能已經知道之後的走勢，只供探索 |
+
+- **沒有快照就沒有 AI 決策**：某個名單日沒有上面那一列（`failed`、`rejected`、沒跑、`done` 卻沒存快照，或 08:45 之後才完成），那天就沒有 `live_push` 的列；不拿別天的名單、歷史模擬或重跑頂替（`backtest_baseline.ai_decision` 回 None，`test_backtest_baseline` 鎖住）。
+- **推送後的補跑不算**：排程那次失敗、之後手動補跑完成的，或排程那次在 08:45 之後才完成的，標 `done_after_push`，不是當天早上的 AI 決策。例：2026-12-15、12-16 排程那次 `failed`（`cli_error`），08:50～08:52 的 `manual` 才 `done`，08:45 送出的是前一天的單（#1603 [7812574155](https://github.com/YiCheng0608/stock-lab/issues/1603#issuecomment-7812574155)）。`shadow` 版本沒有顯示、也沒有推送，不讀（`backtest_baseline.reading_status`）。
+- 判讀那一列可以重試（`sequence`）：同一名單日取第一個符合的那列。
+- `sources.csv` 逐日、逐名單（`short`、`hold`）列三種來源各有什麼：`historical_sim` 是有沒有重建的池，`live_push` 是判讀 id（沒有就空白，`live_push_status` 依序寫各次的 `failed`、`rejected`、`done_without_snapshot`、`done_after_push`，沒有任何一列是 `no_reading`），`model_rerun` 本工具一律空白。
+- 第二批的「原 AI 組」只讀 `live_push`；「純量化」讀 `historical_sim`；新模型的重跑要另標 `model_rerun`，不進判定。
+
+## 資料盤點
+
+短線池（[short_pool](short_pool.md)）、候選池（[candidate_pool](candidate_pool.md)）與兩份 AI 名單（[ai_list](ai_list.md)、[ai_short](ai_short.md)）讀到的每一項資料，在正式 DB 副本與研究 DB 各量一次（`backtest_baseline.INVENTORY`）：
+
+```bash
+# 正式 DB 副本（docs/ops/LOCAL.md 的 copy_db.py，放進 task-<issue>_db volume）；發送紀錄讀正式 volume 的 logs，唯讀
+docker run --rm --network none --memory 2g -v task-<issue>_db:/copy:ro -v stock-lab_stock-data:/data:ro \
+  -v "$PWD":/app:ro -v "$OUT":/out "$IMG" python -B tools/research/backtest_baseline.py \
+  --db /copy/stock.db --out /out --inventory production --notify-logs /data/logs
+# 研究 DB，唯讀掛載
+docker run --rm --network none --memory 2g -v stock-lab-research:/research:ro \
+  -v "$PWD":/app:ro -v "$OUT":/out "$IMG" python -B tools/research/backtest_baseline.py \
+  --db /research/stock.db --out /out --inventory research --notify-logs /research/logs
+```
+
+輸出 `inventory.md`／`inventory.json`：每項的第一天、最後一天、列數、天數、每年列數；每個交易日都該有的項目另數區間內沒有列的 TAIEX 交易日；有標的的項目另數有列的下市（`delisted`）與轉板（`transferred`）檔數。2026-12-18 實測：正式 DB 副本最新交易日 2026-12-17、alembic `0079_commodity_prices`、23 秒，發送紀錄 `notify-*.log` 28 個檔（20261104～20261217）；研究 DB 的 TAIEX 2004-02-02～2026-11-13、alembic `0079_commodity_prices`、154 秒（研究 volume 沒有發送紀錄）。標的（`stock`／`ipo`）：正式 DB 下市 39、轉板 4；研究 DB 下市 292、轉板 106。`theme_members` 這一列改成只算題材群組後，2026-12-18 另量了一次（同一份副本與研究 DB）。命令的 `--min-free-gb` 預設是研究工具的起跑門檻（見[純量化基線](#純量化基線)）；盤點只跑查詢，記憶體不夠時可以帶 `--min-free-gb 0`。
+
+| 項目 | 誰讀 | 正式 DB 副本 | 研究 DB | 公告 | 盤前截止前可得 |
+| --- | --- | --- | --- | --- | --- |
+| `taiex` 加權指數日 K（交易日曆、對指數的超額、行情分段） | 短線池、候選池、AI 兩份 | 2023-09-01～2026-12-17，800 列／800 天，缺 0 個交易日，下市 0、轉板 0 | 2004-02-02～2026-11-13，5,609 列／5,609 天，缺 0 個交易日，下市 0、轉板 0 | T 收盤後（daily 21:30 起收） | T 晚上可用；盤前截止前可得 |
+| `bars_twse` 上市個股日 K（開高低收、量） | 短線池（母體、volume_up、breakout20）、候選池（流動、volume、near_high_240、limit、gap）、AI 兩份（price、level_facts） | 2024-09-30～2026-12-17，572,069 列／538 天，缺 0 個交易日，下市 7、轉板 1 | 2004-02-11～2026-11-13，4,773,787 列／5,602 天，缺 0 個交易日，下市 163、轉板 13 | T 收盤後 | T 晚上可用 |
+| `bars_tpex` 上櫃個股日 K（開高低收、量） | 同上市個股日 K | 2024-09-30～2026-12-17，455,843 列／538 天，缺 0 個交易日，下市 12、轉板 3 | 2007-04-23～2026-11-13，3,302,676 列／4,808 天，缺 0 個交易日，下市 129、轉板 93 | T 收盤後 | T 晚上可用 |
+| `turnover` 個股成交金額（turnover_status = available） | 候選池 features 的 20 日均額（只給 AI 看，不選股） | 2024-09-30～2026-12-17，1,027,912 列／538 天，缺 0 個交易日，下市 19、轉板 4 | 2004-02-11～2026-11-13，8,076,463 列／5,602 天，缺 0 個交易日，下市 292、轉板 106 | T 收盤後 | T 晚上可用 |
+| `corporate_actions` 除權息（價格基準） | 兩池的報酬與 240 日高點、AI 的還原價 | 2024-09-02～2026-12-28，3,506 列／429 天，下市 12、轉板 3 | 2004-01-13～2026-11-12，26,501 列／3,233 天，下市 210、轉板 71 | 除權息交易日前公告 | 除權息日前已知；研究工具以 action_date 回看 |
+| `trading_halts` 減資、面額變更停止買賣（還原因子） | 回測的還原（portfolio_research capital_reduction）、AI 的 level_facts | 2024-08-23～2026-12-17，105 列／65 天，下市 0、轉板 0 | 2011-01-07～2026-11-14，726 列／477 天，下市 30、轉板 0 | 停止買賣前公告；參考價表恢復前才列 | 保守以 halt_start 起才算知道 |
+| `chips_twse` 上市三大法人買賣超（外資有值） | 短線池 chips_top20、候選池 chips、AI 的 chips | 2024-09-30～2026-12-17，562,583 列／538 天，缺 0 個交易日，下市 7、轉板 1 | 2012-05-02～2026-11-13，3,121,060 列／3,556 天，缺 0 個交易日，下市 80、轉板 1 | T 約 16:00 後；23:00 法人重抓會改寫 T | T 晚上可用（晚上那輪讀 21:30 的值） |
+| `chips_tpex` 上櫃三大法人買賣超（外資有值） | 同上市三大法人 | 2024-09-30～2026-12-17，407,393 列／538 天，缺 0 個交易日，下市 11、轉板 3 | 2014-12-01～2026-11-13，1,687,902 列／2,914 天，缺 0 個交易日，下市 84、轉板 30 | T 約 16:00 後；23:00 法人重抓會改寫 T | T 晚上可用 |
+| `margin` 融資、融券餘額 | AI 短線的 chips（margin_balance、short_balance） | 2024-09-30～2026-12-17，959,952 列／538 天，缺 0 個交易日，下市 17、轉板 4 | 2004-02-11～2026-11-13，7,448,683 列／5,602 天，缺 0 個交易日，下市 251、轉板 103 | T 收盤後 | T 晚上可用 |
+| `theme_members` 題材成員（theme_groups 的 group_type = theme／group_memberships，valid_from） | 兩池 hot_theme、theme_rising 與同題材上限、AI 的 groups | 2026-01-01～2026-11-24，141 列／2 天，下市 0、轉板 0 | 2026-01-01～2026-01-01，77 列／1 天，下市 0、轉板 0 | 題材表版本日（初版 2026-10-17） | 表版本日起：初版的 valid_from 2026-01-01 是回溯（[INDUSTRY_CLASSIFICATION 初版與回溯限制](../INDUSTRY_CLASSIFICATION.md)），2026-10-17 前不可知；2026-11-24 加的不回溯 |
+| `theme_heat` 題材熱度 theme_heat_v1（run） | 兩池 hot_theme、theme_rising，AI 的 theme_heat | 2026-11-24～2026-12-17，18 列／18 天，缺 0 個交易日 | 0 列 | daily 當晚 | T 晚上可用；需要當時的新聞，不能重算 |
+| `theme_cluster` 量價共振分群（run） | 候選池 cluster | 2026-11-24～2026-12-17，18 列／18 天，缺 0 個交易日 | 0 列 | daily 當晚 | T 晚上可用 |
+| `rule_list` 背景規則名單（candidate_runs） | 候選池 rule_signal、AI 的 on_today_list／strategy_levels | 2026-10-19～2026-12-17，43 列／42 天，缺 0 個交易日 | 2026-10-19～2026-11-13，19 列／18 天，缺 0 個交易日 | daily 當晚 | T 晚上可用；歷史要跑研究回測才有 |
+| `strategy_lists` H2、X4 名單（strategy_list_runs） | 候選池 h2、x4，AI 持有版的 ranks | 2026-08-25～2026-12-17，156 列／78 天，缺 0 個交易日 | 0 列 | daily 當晚 | T 晚上可用 |
+| `mainstream` 主流族群名單（mainstream_runs） | AI 持有版的 ranks | 2026-11-13～2026-12-17，25 列／25 天，缺 0 個交易日 | 0 列 | daily 當晚 | T 晚上可用 |
+| `news_media` 媒體新聞（news_items，source_kind = media，台北發布日） | 候選池 news、兩池 morning_news、AI 的 news | 2026-07-15～2026-12-17，25,604 列／68 天 | 2026-07-15～2026-11-14，11,146 列／35 天 | 發布時 | collected_at 起；只有上線後收的，不能回補 |
+| `news_ai` 新聞 AI 判讀（news_llm_results，done） | 候選池 news（要有判讀）、AI 的 news 方向 | 2026-10-18～2026-12-18，34,306 列／60 天 | 2026-10-18～2026-11-14，14,736 列／27 天 | 判讀完成時 | llm_run_at 起 |
+| `mops_events` 重大訊息（events，material_information） | 候選池 mops_event | 2026-08-02～2026-12-17，24,727 列／138 天，下市 1、轉板 0 | 2004-01-31～2026-12-07，1,243,872 列／7,997 天，下市 291、轉板 106 | 事件日（盤中或盤後） | T 晚上可用（晚上那輪讀 T 的事件） |
+| `revenues` 月營收（monthly_revenues，公布日） | 候選池 revenue、AI 持有版的 revenue | 2023-10-11～2026-12-10，76,227 列／48 天，下市 1、轉板 0 | 2013-02-11～2026-11-10，292,297 列／172 天，下市 12、轉板 31 | 次月 10 日前；回補列的公布日是法定期限 | announcement_date 當晚起 |
+| `fundamentals` 季報 EPS（fundamental_snapshots，Q1～Q4） | AI 持有版的 fundamental | 2023-05-15～2026-11-30，29,008 列／40 天，下市 2、轉板 1 | 2013-05-15～2026-11-16，99,333 列／103 天，下市 163、轉板 36 | 法定期限前 | announcement_date 起 |
+| `watchlist` 自選（instruments.is_watchlisted，只有現況） | 候選池 watchlist | 2026-09-08～2026-09-08，3 列／1 天 | 2026-09-08～2026-09-08，3 列／1 天 | — | 只有現在的值，沒有歷史 |
+| `holdings` 持股（portfolio_positions，只有現況） | 候選池 holding | 0 列 | 0 列 | — | 只有現在的值，沒有歷史 |
+| `us_indices` 美股四檔指數日 K | AI 兩份的市場輸入 | 2023-09-01～2026-12-16，3,304 列／826 天，下市 0、轉板 0 | 2023-09-01～2026-11-13，3,216 列／804 天，下市 0、轉板 0 | 美東收盤後（台北清晨） | D 08:15 截止前可得 |
+| `tx_day` 台指期一般時段日 K | AI 兩份的市場輸入 | 2023-09-01～2026-12-16，799 列／799 天，缺 0 個交易日，下市 0、轉板 0 | 2023-09-01～2026-11-12，775 列／775 天，缺 0 個交易日，下市 0、轉板 0 | T 13:45 後 | T 晚上可用 |
+| `tx_night` 台指期夜盤（futures_night_bars） | AI 兩份的市場輸入 | 2026-11-27～2026-12-17，15 列／15 天 | 0 列 | D 05:00 收盤 | D 08:15 截止前可得 |
+| `candidate_pool` 候選池 run（candidate_pool_v1／v2） | AI 持有版的股票來源 | 2026-11-27～2026-12-17，15 列／15 天，缺 0 個交易日 | 0 列 | daily 當晚（早上那輪 08:20） | T 晚上可用；寫了不改 |
+| `short_pool` 短線池 run（short_pool_v1） | AI 短線的股票來源 | 2026-12-04～2026-12-17，10 列／10 天，缺 0 個交易日 | 0 列 | daily 當晚（早上那輪 08:20） | T 晚上可用；寫了不改 |
+| `premarket_ai` 早盤 AI 判讀（premarket_ai_readings，done） | 早報、候選池對答案 | 2026-11-30～2026-12-17，13 列／13 天 | 0 列 | D 08:0x | 寫了不改；input_json 是當時的快照 |
+| `ai_hold` AI 持有名單（ai_list_readings，list_kind = hold，done） | 真實推送（持有） | 2026-11-30～2026-12-17，14 列／14 天 | 0 列 | D 08:21 | 寫了不改；input_json 是當時的快照 |
+| `ai_short` AI 短線名單（ai_list_readings，list_kind = short，done） | 真實推送（短線） | 2026-12-07～2026-12-17，9 列／9 天 | 0 列 | D 08:21 | 寫了不改；input_json 是當時的快照 |
+| `ai_failed` AI 名單沒產出（ai_list_readings，failed／rejected） | 真實推送的缺口 | 2026-12-02～2026-12-16，5 列／3 天 | 0 列 | D 08:21 | 這些日子沒有 AI 決策 |
+| `ai_scores` AI 名單對答案（ai_list_scores） | 真實推送的成績 | 2026-11-30～2026-12-17，141 列／14 天 | 0 列 | T+N 收盤後的 daily | horizon 到期才寫 |
+
+「公告」與「盤前截止前可得」是規格與 [DATA_SOURCES](../DATA_SOURCES.md#各來源最早可得) 的時點，寫在 `INVENTORY` 裡，不是查詢量出來的。每項的查詢（第一句是每天的列數，第二句是下市、轉板檔數；`turnover`、`chips_*`、`margin` 以 `not indexed` 從頭讀，走索引要隨機讀整張表）：
+
+- `taiex`：`select t.trading_date, count(*) from market_bars t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type = 'index' and i.exchange = 'TWSE' and i.symbol = 'TAIEX') group by 1`；`select i.status, count(*) from instruments i where i.instrument_type = 'index' and i.exchange = 'TWSE' and i.symbol = 'TAIEX' and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `bars_twse`：`select t.trading_date, count(*) from market_bars t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo') and i.exchange = 'TWSE') group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.exchange = 'TWSE' and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `bars_tpex`：`select t.trading_date, count(*) from market_bars t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo') and i.exchange = 'TPEx') group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.exchange = 'TPEx' and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `turnover`：`select t.trading_date, count(*) from market_bars t not indexed where t.turnover_status = 'available' and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and t.turnover_status = 'available') group by i.status`
+- `corporate_actions`：`select t.action_date, count(*) from corporate_actions t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from corporate_actions t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `trading_halts`：`select t.halt_start, count(*) from trading_halts t where t.reason in ('capital_reduction', 'par_value_change') and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from trading_halts t where t.instrument_id = i.id and t.reason in ('capital_reduction', 'par_value_change')) group by i.status`
+- `chips_twse`：`select t.trading_date, count(*) from chip_snapshots t not indexed where t.foreign_buy is not null and t.instrument_id in (select i.id from instruments i where i.exchange = 'TWSE' and i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.exchange = 'TWSE' and i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from chip_snapshots t where t.instrument_id = i.id and t.foreign_buy is not null) group by i.status`
+- `chips_tpex`：`select t.trading_date, count(*) from chip_snapshots t not indexed where t.foreign_buy is not null and t.instrument_id in (select i.id from instruments i where i.exchange = 'TPEx' and i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.exchange = 'TPEx' and i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from chip_snapshots t where t.instrument_id = i.id and t.foreign_buy is not null) group by i.status`
+- `margin`：`select t.trading_date, count(*) from chip_snapshots t not indexed where t.margin_balance is not null and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from chip_snapshots t where t.instrument_id = i.id and t.margin_balance is not null) group by i.status`
+- `theme_members`：`select t.valid_from, count(*) from group_memberships t where t.role = 'member' and t.group_id in (select g.id from theme_groups g where g.group_type = 'theme') and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from group_memberships t where t.instrument_id = i.id and t.role = 'member' and t.group_id in (select g.id from theme_groups g where g.group_type = 'theme')) group by i.status`
+- `theme_heat`：`select t.trading_date, count(*) from theme_heat_runs t where t.status = 'computed' group by 1`
+- `theme_cluster`：`select t.trading_date, count(*) from theme_cluster_runs t where 1 = 1 group by 1`
+- `rule_list`：`select t.trading_date, count(*) from candidate_runs t where 1 = 1 group by 1`
+- `strategy_lists`：`select t.trading_date, count(*) from strategy_list_runs t where 1 = 1 group by 1`
+- `mainstream`：`select t.trading_date, count(*) from mainstream_runs t where 1 = 1 group by 1`
+- `news_media`：`select substr(datetime(t.published_at, '+8 hours'), 1, 10), count(*) from news_items t where t.source_kind = 'media' and t.published_at is not null group by 1`
+- `news_ai`：`select substr(datetime(t.llm_run_at, '+8 hours'), 1, 10), count(*) from news_llm_results t where t.llm_status = 'done' group by 1`
+- `mops_events`：`select t.event_date, count(*) from events t where t.event_type = 'material_information' and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from events t where t.instrument_id = i.id and t.event_type = 'material_information') group by i.status`
+- `revenues`：`select t.announcement_date, count(*) from monthly_revenues t where t.yoy is not null and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from monthly_revenues t where t.instrument_id = i.id and t.yoy is not null) group by i.status`
+- `fundamentals`：`select t.announcement_date, count(*) from fundamental_snapshots t where t.fiscal_period in ('Q1', 'Q2', 'Q3', 'Q4') and t.instrument_id in (select i.id from instruments i where i.instrument_type in ('stock', 'ipo')) group by 1`；`select i.status, count(*) from instruments i where i.instrument_type in ('stock', 'ipo') and i.status in ('delisted', 'transferred') and exists (select 1 from fundamental_snapshots t where t.instrument_id = i.id and t.fiscal_period in ('Q1', 'Q2', 'Q3', 'Q4')) group by i.status`
+- `watchlist`：`select substr(t.created_at, 1, 10), count(*) from instruments t where t.is_watchlisted = 1 group by 1`
+- `holdings`：`select substr(t.updated_at, 1, 10), count(*) from portfolio_positions t where t.shares > 0 group by 1`
+- `us_indices`：`select t.trading_date, count(*) from market_bars t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type = 'index' and i.exchange = 'US') group by 1`；`select i.status, count(*) from instruments i where i.instrument_type = 'index' and i.exchange = 'US' and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `tx_day`：`select t.trading_date, count(*) from market_bars t where 1 = 1 and t.instrument_id in (select i.id from instruments i where i.instrument_type = 'futures') group by 1`；`select i.status, count(*) from instruments i where i.instrument_type = 'futures' and i.status in ('delisted', 'transferred') and exists (select 1 from market_bars t where t.instrument_id = i.id and 1 = 1) group by i.status`
+- `tx_night`：`select t.trading_date, count(*) from futures_night_bars t where 1 = 1 group by 1`
+- `candidate_pool`：`select t.trading_date, count(*) from candidate_pool_runs t where t.version like 'candidate_pool_%' and t.phase = 'evening' group by 1`
+- `short_pool`：`select t.trading_date, count(*) from candidate_pool_runs t where t.version like 'short_pool_%' and t.phase = 'evening' group by 1`
+- `premarket_ai`：`select t.session_date, count(*) from premarket_ai_readings t where t.status = 'done' group by 1`
+- `ai_hold`：`select t.session_date, count(*) from ai_list_readings t where t.list_kind = 'hold' and t.status = 'done' group by 1`
+- `ai_short`：`select t.session_date, count(*) from ai_list_readings t where t.list_kind = 'short' and t.status = 'done' group by 1`
+- `ai_failed`：`select t.session_date, count(*) from ai_list_readings t where t.status in ('failed', 'rejected') group by 1`
+- `ai_scores`：`select t.session_date, count(*) from ai_list_scores t where 1 = 1 group by 1`
+
+### 可重建的範圍
+
+| 名單 | 來源 | 可重建的名單日 T | 依據 |
+| --- | --- | --- | --- |
+| 短線池（`historical_sim`） | `volume_up`、`breakout20`、`chips_top20` | 研究 DB 2014-12-05～2026-11-12；正式 DB 副本 2025-09-24～2026-12-16 | 上櫃三大法人 2014-12-01 起，5 天都要有外資值；正式 DB 個股日線 2024-09-30 起，要 241 個交易日的回看（2025-09-24 是第 241 個） |
+| 候選池（`historical_sim`） | `mops_event`、`revenue`、`chips`、`volume`、`near_high_240`、`limit`、`gap` | 同上 | 同上；月營收 2013-02 起；重大訊息 2004 起（正式 DB 只有 2026-08-02 起，副本上 `mops_event` 在這天以前是 0 檔） |
+| 兩個池的其餘來源 | 題材熱度、題材上升、規則名單、H2、X4、分群、新聞、早上那輪、自選、持股 | 不重建 | 只有上線後的 run（正式 DB：熱度與分群 2026-11-24 起、規則名單 2026-10-19 起、H2／X4 2026-08-25 起、新聞 2026-07-15 起） |
+| 實際存下的池 | `candidate_pool_v1`／`v2`、`short_pool_v1` | 候選池 2026-11-27～、短線池 2026-12-04～ | `candidate_pool_runs`；寫了不改 |
+| AI 名單（`live_push`） | 照[三種來源](#三種來源)的規則 | 正式 DB 副本（到 2026-12-17）：持有版名單日 2026-11-27～12-16 的 14 天裡 11 天、短線 2026-12-04～12-16 的 9 天裡 7 天；其餘 5 個名單日（持有 12-01、12-14、12-15，短線 12-14、12-15）排程那次 `failed`／`rejected`，`done` 是推送後的補跑 | 只有 08:45 前完成、存了快照的日子；成績 `ai_list_scores` 2026-11-30 起 |
+
+- 基線只輸出[分段](#分段)的探索段、已用段與保留段，驗證段（2020-01-02～2024-09-27）不跑。
+- 研究 DB 的最後一天是 2026-11-13，之後的日子只在正式 DB；正式 DB 的個股日線只有 2024-09-30 起，所以 2014-12～2025-09 只能在研究 DB 跑。兩份都有的 2025-09-24～2026-11-12 可以互相核對（研究 DB 由正式 DB 的副本開始；重大訊息只有研究 DB 補齊，這段 `mops_event` 兩邊會不同）。
+- **下市、轉板**：研究 DB 的日線含之後下市的 292 檔、轉板 106 檔（[下市與轉板的標的](../ops/RESEARCH_DB.md#下市與轉板的標的)）；重大訊息已補下市、轉板股（#1277）；月營收補不到不再公開發行的下市股（[補完後的缺口](../ops/RESEARCH_DB.md#補完後的缺口786)），`revenue` 來源因此略偏向存活的公司。
+- **缺口**：兩份 DB 的 TAIEX、個股日線、三大法人、融資融券在各自的區間內每個交易日都有列（上表「缺 0 個交易日」）。研究工具不讀的日線見[日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單)。
+
+## 純量化基線
+
+`python tools/research/backtest_baseline.py --db <研究 DB 或副本> --out <目錄> [--first YYYY-MM-DD] [--last YYYY-MM-DD] [--include-validation] [--min-free-gb <GiB>]`。只讀（`mode=ro`＋`query_only`），拒絕的情況同[出場規則研究](evidence.md#出場規則研究)（正式 DB、台北 21:30～23:30、可用記憶體不足）。`--min-free-gb` 預設是 4,928,307 kB（約 4.7 GiB），即 [macOS 的起跑門檻](../ops/platform/macos.md)，不要調低。來源標示一律 `historical_sim`。只列出、不判定：它是之後比較的起點，不是新策略假設，不計入[多重比較](evidence.md#多重比較)的累計數，也不得用來挑驗證段要測的假設。
+
+### 分段
+
+照 [evidence.md 的分段](evidence.md#分段)切開（`backtest_baseline.SEGMENTS`），每段各自重建、各自算淨值、滾動窗與分行情，不跨段（[#1604 決定 7817584670](https://github.com/YiCheng0608/stock-lab/issues/1604#issuecomment-7817584670)）：
+
+| 段 | 名單日 | 預設 |
+| --- | --- | --- |
+| 探索段 `explore` | 2014-12-05～2019-12-31 | 跑 |
+| 驗證段 `validation` | 2020-01-02～2024-09-27 | **不跑、不輸出**：留給第二批探索通過的假設只跑一次 |
+| 已用段 `used` | 2024-09-30～2026-11-13 | 跑 |
+| 保留段 `reserve` | 2026-11-14 以後（只有正式 DB 副本有） | 跑 |
+
+- 每個 K 只收第 K 根落在段內的名單日：最後一筆在段的最後一天前賣完，淨值不讀到下一段。帶 `--last` 時，淨值到最後一個名單日的第 K 根為止。
+- `--include-validation` 才跑驗證段，只在第二批的驗證步驟用；`summary.md` 與 `tables.json`（`include_validation`）會寫明。
+- 特徵的回看（240 個交易日）與行情的 MA60 會讀到前一段的日線，只當輸入，不算報酬。
+
+### AC-4 的跑法（研究 DB）
+
+統籌在 #1604 留 `決定：` 放行後才跑。起跑前先在容器量可用記憶體（`docker run --rm --network none alpine grep MemAvailable /proc/meminfo`），不到 4,928,307 kB 不跑（[macOS](../ops/platform/macos.md)）；不和其他 `research-*` 容器同時跑，避開台北 21:30～23:30。在 worktree 根目錄執行：
+
+```bash
+mkdir -p /Users/yichengchen/t1604/ac4
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 \
+  --name research-1604-baseline \
+  -v stock-lab-research:/research:ro -v "$PWD":/app:ro -v /Users/yichengchen/t1604/ac4:/out \
+  stock-lab-backend:v1.2.119 python -B tools/research/backtest_baseline.py \
+  --db /research/stock.db --out /out
+```
+
+- 跑探索段（2014-12-05～2019-12-31，約 1,240 個名單日）與已用段（2024-09-30～2026-11-12，約 530 個），驗證段不跑。
+- **預估**：
+  - `load_market` 從 2013-10-31 讀到 2026-11-13，約 780 萬根日線。照其他研究工具在這台主機的實測（[第十一輪](evidence.md#第十一輪l1l4)的 `--coverage-only`：panel 499 萬根 386 秒、峰值 1.57 GB）依日線數換算，載入約 10 分鐘、約 2.5 GB。
+  - 重建每天約 0.4～1.5 秒（正式 DB 副本 297 天 126 秒；研究 DB 的重大訊息、月營收表較大），1,770 天約 12～45 分鐘。
+  - 模擬約 3～5 分鐘。
+  - 合計約 25～60 分鐘，峰值約 2.5～3.3 GB。
+  - 實際的耗時、峰值與資料版本寫在 `summary.md` 末行與 `tables.json` 的 `timings`、`peak_memory_gb`、`copy`。
+
+### 每天重建的名單
+
+每個名單日 T（TAIEX 交易日，預設從 2014-12-05 起，到副本最後一個交易日的前一天），用 T 晚上已知的資料重建兩個池的晚上那輪：
+
+- **規則是產品的**：特徵（`candidate_pool.stock_features`）、來源函式（短線池的 `volume_up_hits`、`breakout_hits`，候選池的 `chips_hits`、`price_hits`、`mops_hits`、`revenue_hits`）、層級、順序、上限與同題材上限（`select_entries`，候選池帶 v2 的保留名額）、設定值（`ShortPoolConfig`、`PoolConfig` 的預設）都直接呼叫，不另寫一套。
+- **輸入換成歷史**：日線與籌碼讀 `portfolio_research.load_market(capital_reduction=True)` 的 panel（研究工具的還原與[日線排除清單](../ops/RESEARCH_DB.md#研究工具的日線排除清單)）；重大訊息、月營收與題材成員以唯讀連線照 T 查。
+- **不看現在的狀態**：產品的流動母體只收現在 `status = 'active'` 的股票，重建改收 T 那天有交易的 `stock`／`ipo`（`backtest_baseline.liquid_of`），之後才下市、轉板的股票在它還交易的日子照樣能進池。
+- **保留的來源**：短線池 `volume_up`、`breakout20`、`chips_top20`；候選池 `mops_event`、`revenue`、`chips`、`volume`、`near_high_240`、`limit`、`gap`。其餘來源沒有歷史，重建時是 0 檔：
+
+| 來源 | 為什麼不重建 |
+| --- | --- |
+| `watchlist`、`holding` | 只有現在的自選與持股，沒有歷史 |
+| `rule_signal` | 背景規則名單只有上線後的 run；歷史要另跑研究回測 |
+| `hot_theme`、`theme_rising` | 題材熱度要當時的新聞，上線前沒有 |
+| `h2`、`x4` | 名單只有上線後的 run |
+| `cluster` | 量價共振分群只有上線後的 run |
+| `news` | 媒體新聞與 AI 判讀只有上線後收的 |
+| `morning_news` | 早上那輪的新聞窗口過了就補不回 |
+
+所以重建的兩個池都只有層級 5（市場訊號），名次照產品的層級 5 規則：來源多的先，再比 5 日報酬絕對值。
+
+### 進出場、成本與下市
+
+沿用 [#682 組合層級回測](evidence.md#組合層級回測)的引擎（`portfolio_research.simulate`），不另寫：
+
+- 每天買池的前 5 名（AI 名單一天最多 5 檔）與同池全部入選股（同池，等權），T+1 開盤買、第 K 根收盤賣；短線池 K ∈ {1, 3, 5}（主看 5），候選池 K ∈ {5, 10, 20}（主看 20）。
+- **重疊持有**：資金分 K 份子帳戶輪流進場；超額與 t 用組合的每日報酬算，不把重疊的部位當成獨立樣本。
+- **成本**：買進開盤價 +5 bps、手續費 0.1425%；賣出 −5 bps、手續費 0.1425% 與證交稅 0.3%。手續費與稅來回 58.5 bps，加上兩邊的滑價共 68.5 bps。
+- **漲跌停**：買進那根一字鎖漲停不買；賣出那根一字鎖跌停、停牌或沒有日線就順延到下一根的開盤（漲跌幅依日期，2015-06-01 起 ±10%）。
+- **下市、轉板**：日線結束在副本最後一天之前的 `delisted`／`transferred` 股票，持有中的部位之後每天以最後收盤計價，到原本的第 K 根以最後收盤賣出（照扣賣出成本）；名單日已經是最後一根之後的不買（`gone_before_buy`）。
+- **公司行動**：還原價（除權息、減資與面額變更停止買賣，`capital_reduction=True`），除權息算進報酬。
+
+### 輸出與指標
+
+`summary.md`、`tables.json`、`rolling.csv`、`equity.csv`、`picks.csv`、`sources.csv`；每一列帶 `source_kind`，`rolling.csv`、`equity.csv`、`picks.csv` 另帶段（`segment`）。
+
+- **比較對象**：前 5 名對同池全部（排序本身的貢獻）與對加權指數（價格指數、不含股利、不扣成本）；同池全部對加權指數。
+- **滾動窗**：60、120 個交易日，每 20 個交易日一個窗終點（最後一天也是）；每個窗列報酬、對同池與對加權指數的超額（窗內複利報酬相減）與每日超額的 t、筆數、勝率、淨期望、尾損與最大回撤。`summary.md` 列各窗超額 > 0 的比例、中位數與最小值。窗互相重疊（60 日窗每天最多落在 3 個窗、120 日窗最多 6 個），這個比例不是獨立樣本，不能當成勝率的檢定。
+- **每筆**：勝率是扣全部成本後報酬 > 0 的比例；淨期望是扣全部成本的每筆報酬平均；尾損是每筆報酬的 5% 分位（另列最差 5% 的平均與最差一筆）。依買進那天歸窗與行情；期末還沒賣的不算。
+- **行情分段**：每個交易日的加權指數，多頭＝收盤 > MA60 且 MA20 > MA60，空頭＝收盤 < MA60 且 MA20 < MA60，其餘盤整（不到 60 根是資料不足）。每日報酬歸前一個交易日（買進前已知）的行情，每筆歸它名單日的行情。
+- **限制**：
+  - 法人買賣超是 23:00 重抓之後的值（產品的晚上那輪讀 21:30 的值）。
+  - 月營收的公布日是法定期限（比實際晚，保守）。
+  - 重大訊息讀 T 的全部事件（T 晚上 daily 之後才公告的也算，但都在 T+1 開盤前）。
+  - 同題材上限只在題材表版本日（初版 2026-10-17，`THEME_TABLE_DATE`）起作用；之前的名單日不套，因為初版成員的 `valid_from` 2026-01-01 是回溯的（[INDUSTRY_CLASSIFICATION](../INDUSTRY_CLASSIFICATION.md)）。
+  - 2014-12-05～2015-05-29 漲跌幅是 ±7%，候選池的 `limit`（1 日漲幅 ≥ 9.5%）這段不可能命中。
+  - `dormant`（休眠）的股票不算下市：日線提早結束的話，部位一直持有到期末，不以最後收盤賣出。
+  - 價格在副本最後一天的基準上，比率類的特徵與產品在 T 的基準上相同。
