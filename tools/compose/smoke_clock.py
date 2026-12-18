@@ -65,7 +65,10 @@ def main(argv: list[str]) -> int:
             return 1
         path.write_text(text, encoding="utf-8", newline="")
         return 0
-    print("usage: smoke_clock.py rewrite <docker-compose.yml> | day", file=sys.stderr)
+    print(
+        "usage: smoke_clock.py rewrite <docker-compose.yml> | day | now",
+        file=sys.stderr,
+    )
     return 64
 
 

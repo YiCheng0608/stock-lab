@@ -2,9 +2,10 @@
 
 On a Taipei trading day the scheduler runs the morning list and its message between 08:15
 and 08:50: night at 08:15, preopen at 08:20, premarket-ai, ai-list and ai-short at 08:21,
-notify at 08:45 (backend/worker/serve.py; docs/ops/SCHEDULING.md). Only night of these
-takes a worker.job lock and notify takes none, so the deploy's lock check cannot see them;
-a deploy that recreates the scheduler then kills the run (12/16: notify's first round at
+notify at 08:45 (backend/worker/serve.py; docs/ops/SCHEDULING.md). Each takes a lock of its
+own (night, preopen, premarket_ai, ai_list, ai_short, notify), none of them the daily, news
+or watchdog lock deploy.sh holds, so its lock check does not see them; a deploy that
+recreates the scheduler then kills the run (12/16: notify's first round at
 08:45, #1603). tools/ops/deploy.sh refuses inside the window instead, both ends included:
 08:15:00 to 08:50:00 is refused, 08:14:59 and 08:50:01 are not. The window is fixed here,
 not read from the scheduler (deploy.sh runs on the host, without the backend's packages,

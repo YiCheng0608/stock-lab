@@ -22,13 +22,15 @@
 #     of an image before #340 does not know --keep-stdin: exit 2, stop it first;
 #   - a Taipei trading day between 08:15:00 and 08:50:00, both included (#1618): the morning
 #     list and its message run then (night 08:15, preopen 08:20, premarket-ai, ai-list and
-#     ai-short 08:21, notify 08:45) and most take no lock the check above sees; recreating
+#     ai-short 08:21, notify 08:45); each takes a lock of its own, none of them the daily,
+#     news or watchdog lock checked above, so that check does not see them, and recreating
 #     the scheduler kills them (12/16, #1603). The clock is the host's in Taipei (DEPLOY_NOW,
 #     an ISO time with an offset, is a test clock for the tests and the deploy smoke, as
 #     DEPLOY_LOCK_WAIT is: not a bypass, and printed on stderr whenever it is set); a Monday to
 #     Friday inside the window asks the container that would hold the locks whether the
 #     stored calendar marks the day closed (morning_window.py, worker.notify.is_trading_day);
-#     one it cannot read counts as a trading day. With no api or scheduler running no job can
+#     one it cannot read, or that gives no answer in DEPLOY_LOCK_WAIT seconds, counts as a
+#     trading day. With no api or scheduler running no job can
 #     be killed, and nothing is asked. Asked again after the build, before any container
 #     changes, as the DB revision check below. The refusal names when to deploy again;
 #   - the tag predates #340: its docker-compose.yml does not tag the images with
@@ -213,22 +215,49 @@ holder="$scheduler"
 
 # --- the morning window (#1618), before the locks and the build -----------------------------
 # morning REFUSE: on a Taipei trading day between 08:15 and 08:50 refuse with REFUSE (refuse,
-# or refuse_built after the build). The holder's answer is kept for the day.
+# or refuse_built after the build: then the checkout is on the tag, and any failure here goes
+# through REFUSE too, never die). The holder's answer is kept for the day; it gets
+# DEPLOY_LOCK_WAIT seconds, as the locks do, and no answer in time counts as a trading day.
 calendar_day="" calendar_kind=""
 morning() {
-  local line word day reopen note=""
+  local line word day reopen rest note="" out pid waited=0
   line="$("$python" -X utf8 - window ${now_args[@]+"${now_args[@]}"} <"$script_dir/morning_window.py")" \
-    || die "讀不到台北時間（morning_window.py）" 2
-  read -r word day reopen <<<"${line//$'\r'/}"
-  [ "$word" = inside ] && [ -n "$holder" ] || return 0
+    || "$1" "讀不到台北時間（morning_window.py window 失敗），無法確認是否在早上的名單與通知時段"
+  read -r word day reopen rest <<<"${line//$'\r'/}"
+  case "$word" in
+    outside) [ -z "$day" ] || "$1" "讀不懂早上時段的檢查結果：$line"; return 0 ;;
+    inside) [ -n "$reopen" ] && [ -z "$rest" ] || "$1" "讀不懂早上時段的檢查結果：$line" ;;
+    *) "$1" "讀不懂早上時段的檢查結果：$line" ;;
+  esac
+  [ -n "$holder" ] || return 0
   if [ "$day" != "$calendar_day" ]; then
-    calendar_kind="$(dk exec -i "$holder" python -X utf8 - calendar "$day" /data/stock.db \
-      <"$script_dir/morning_window.py")" || calendar_kind=unreadable
-    calendar_kind="${calendar_kind//$'\r'/}" calendar_day="$day"
+    out="$(mktemp)" || "$1" "建不了暫存檔，無法讀休市表"
+    ( MSYS_NO_PATHCONV=1 exec docker exec -i "$holder" python -X utf8 - calendar "$day" /data/stock.db \
+      <"$script_dir/morning_window.py" >"$out" ) &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "$lock_wait" ]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null
+      calendar_kind=timeout
+    elif wait "$pid"; then
+      calendar_kind="$(tr -d '\r' <"$out")"
+    else
+      calendar_kind=unreadable
+    fi
+    rm -f "$out"
+    calendar_day="$day"
   fi
   [ "$calendar_kind" = closed ] && return 0
-  [ "$calendar_kind" = trading ] || note="（容器 ${holder:0:12} 讀不到休市表，當交易日）"
-  "$1" "台北交易日 $day 08:15～08:50 是早上的名單與通知時段（night 08:15、AI 判讀與名單 08:21、notify 08:45），部署會殺掉跑到一半的 job$note；下一個可部署時間：台北 ${reopen/T/ } 起"
+  case "$calendar_kind" in
+    trading) ;;
+    timeout) note="（容器 ${holder:0:12} 在 $lock_wait 秒內沒有回答休市表，當交易日）" ;;
+    *) note="（容器 ${holder:0:12} 讀不到休市表，當交易日）" ;;
+  esac
+  "$1" "台北交易日 $day 08:15～08:50 是早上的名單與通知時段（night 08:15、preopen 08:20、AI 判讀與名單 08:21、notify 08:45），部署會殺掉跑到一半的 job$note；下一個可部署時間：台北 ${reopen/T/ } 起"
 }
 morning refuse
 

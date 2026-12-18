@@ -77,6 +77,7 @@ quiet_day="$("$python" "$repo/tools/compose/smoke_clock.py" day | tr -d '\r')"
 # deploy.sh's own clock for its morning window (#1618): the same quiet moment, never inside it
 # (backend/tests/test_deploy_window.py).
 quiet_now="$("$python" "$repo/tools/compose/smoke_clock.py" now | tr -d '\r')"
+[ -n "$quiet_now" ] || fail "smoke_clock.py now printed no quiet clock"
 git_q -C "$work/src" init --quiet
 git_q -C "$work/src" add -A
 git_q -C "$work/src" commit --quiet -m "deploy smoke"

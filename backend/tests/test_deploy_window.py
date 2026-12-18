@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from worker import serve
+from worker import ai_list, ai_short, job, notify, preopen, premarket_ai, serve
 
 ROOT = Path(__file__).resolve().parents[2]
 SMOKE = ROOT / "tools" / "compose" / "deploy_smoke.sh"
@@ -105,6 +105,31 @@ def test_every_morning_job_fires_inside_the_window(mw, monkeypatch):
         "the window starts before the first morning job"
     )
     assert fired["notify"] + NOTIFY_MARGIN <= end
+
+
+# Each morning job's own limit: the run ends itself by then (night: worker.job's).
+TIME_LIMITS = {
+    "night": job.TIME_LIMIT_MINUTES["night"],
+    "preopen": preopen.TIME_LIMIT_MINUTES,
+    "premarket-ai": premarket_ai.TIME_LIMIT_MINUTES,
+    "ai-list": ai_list.TIME_LIMIT_MINUTES,
+    "ai-short": ai_short.TIME_LIMIT_MINUTES,
+    "notify": notify.TIME_LIMIT_MINUTES,
+}
+
+
+def test_every_morning_job_ends_by_its_limit_inside_the_window(mw, monkeypatch):
+    """#1618 review: the trigger plus the job's own time limit is inside the window too, so
+    raising a limit past 08:50 fails here."""
+
+    monkeypatch.delenv("STOCK_MONITOR", raising=False)
+    triggers = serve.triggers(_serve_args())
+    end = datetime.combine(WEDNESDAY, mw.END, serve.TAIPEI)
+    day = datetime.combine(WEDNESDAY, datetime.min.time(), serve.TAIPEI)
+    assert set(TIME_LIMITS) == set(MORNING_JOBS)
+    for name, limit in TIME_LIMITS.items():
+        last = triggers[name].get_next_fire_time(None, day) + timedelta(minutes=limit)
+        assert last <= end, f"{name} may run until {last:%H:%M}"
 
 
 def _calendar_db(path: Path, *rows: tuple[str, str]) -> None:

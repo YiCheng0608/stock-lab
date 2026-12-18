@@ -219,9 +219,10 @@ case "$1" in
   exec)
     # #1618: the morning window's calendar, piped to `python - calendar <day> /data/stock.db`
     # in the lock holder: run on this Python against the volume's stock.db (calendar_fails:
-    # the exec fails).
+    # the exec fails; calendar_hangs: it never answers).
     if [ "$8" = calendar ]; then
       [ -f "$d/calendar_fails" ] && exit 1
+      [ -f "$d/calendar_hangs" ] && exec sleep 60
       script="$FAKE_DIR/calendar_stdin.py"
       cat >"$script"
       PYTHONPATH="$FAKE_BACKEND" exec "$FAKE_PYTHON" -X utf8 "$script" calendar "$9" "$d/volume/stock.db"
@@ -1673,6 +1674,52 @@ def test_a_build_that_ends_inside_the_window_is_refused_before_any_container_cha
     result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:14:59+08:00"})
     assert_refused_after_build(harness, before, result, "08:15～08:50")
     assert len(calendar_calls(harness)) == 1
+
+
+@pytest.mark.parametrize(
+    "line,text",
+    [
+        # The host Python fails the second time: the checkout is on the tag by then.
+        ('now_args=("2026-12-16T08:30:00")', "讀不到台北時間"),
+        # Its answer is not one the script knows: not taken for outside (odd_python
+        # answers the window check so and runs the real Python for the rest).
+        ('python="$FAKE_BIN/odd_python"', "讀不懂早上時段的檢查結果"),
+    ],
+    ids=["window-fails", "unknown-answer"],
+)
+def test_a_window_check_that_fails_after_the_build_puts_the_checkout_back(
+    harness, line, text
+):
+    """#1618 review: after the build any failure of the check goes through refuse_built,
+    never exit 2 with the checkout left on the tag."""
+    odd = harness.bin / "odd_python"
+    odd.write_text(
+        "#!/usr/bin/env bash\n"
+        '[ "$4" = window ] && { echo "maybe 2026-12-16"; exit 0; }\n'
+        'exec "$FAKE_PYTHON" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    odd.chmod(0o755)
+    delay_after(harness, "compose build >&2 ||", line)
+    before = harness.state()
+    result = harness.deploy("v1")
+    assert_refused_after_build(harness, before, result, text)
+
+
+def test_a_holder_that_never_answers_the_calendar_counts_as_a_trading_day(harness):
+    (harness.docker / "calendar_hangs").touch()
+    before = harness.state()
+    started = time.monotonic()
+    result = harness.deploy(
+        "v1",
+        extra_env={
+            "DEPLOY_NOW": "2026-12-16T08:30:00+08:00",
+            "DEPLOY_LOCK_WAIT": "2",
+        },
+    )
+    assert time.monotonic() - started < 30
+    assert_refused_unchanged(harness, before, result, "2 秒內沒有回答休市表，當交易日")
 
 
 def test_the_test_clock_is_printed_and_a_bad_one_exits_64(harness):
