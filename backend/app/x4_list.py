@@ -51,12 +51,11 @@ no price levels and changes nothing of the today list or the other lists.
   are the two reports' factors.  The EPS of the year before and so
   ``eps_growth_yield`` stay the research's.
 - **eps_growth_yield** (``feature_evidence.eps_growth_yield``): the quarter's
-  EPS less the year before's, over T's close; missing without either EPS.
-  The research divides by the adjusted close; every corporate-action factor
-  is positive (``worker.pipeline._corporate_action_factor``: a split ratio,
-  a free-share ratio and a cash dividend under the reference price, each
-  > 0), so its sign is that over the unadjusted close, and only its sign is
-  used.  The test fixture has a dividend to show it.
+  EPS less the year before's, over T's unadjusted close; missing without
+  either EPS.  The research divides by the same close (feature_evidence
+  version 4, #1636; before it, by the adjusted close, whose sign is the same:
+  every corporate-action factor is positive), and only its sign is used.
+  The test fixture has a dividend to show it.
 - **Filter, then order**: only ``revenue_yoy`` > 0 and ``eps_growth_yield`` >
   0 (a missing value fails); then ``eps_yield_raw`` larger first (a missing
   one last, ``portfolio_research.ranking_key``), then
