@@ -69,7 +69,13 @@ from app.models import (
     ThemeHeatRun,
     ThemeHeatScore,
 )
-from worker import ai_list, ai_list_input, ai_list_reading, premarket_ai
+from worker import (
+    ai_list,
+    ai_list_input,
+    ai_list_reading,
+    ai_short_reading,
+    premarket_ai,
+)
 from worker.news_llm import LlmBatchError
 from worker.premarket_score import score_readings
 
@@ -77,6 +83,14 @@ from worker.premarket_score import score_readings
 @pytest.fixture(autouse=True)
 def no_network(request):
     return request.getfixturevalue("premarket_no_network")
+
+
+@pytest.fixture(autouse=True)
+def no_challenger(monkeypatch):
+    """The champion alone: the challengers (#1619) are test_ai_challenger's."""
+
+    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSION", None)
+    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSION", None)
 
 
 @pytest.fixture

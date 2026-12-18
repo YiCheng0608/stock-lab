@@ -755,6 +755,67 @@ def test_the_inventory_counts_ranges_gaps_and_delistings(
     assert "`bars_twse`" in text and "delisted 1" in text
 
 
+def test_the_inventory_counts_only_the_champion(copy_db, tmp_path, monkeypatch):
+    """#1619: a challenger's rows (role=challenger) are no live push, no gap of it
+    and no score of it; the champion's are counted as before."""
+
+    research = lib._load("backtest_research")
+    monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
+    monkeypatch.setenv("STOCK_DATA_DIR", str(tmp_path / "production"))
+    days = trading_days(SESSIONS)
+    con = sqlite3.connect(copy_db)
+    for kind, version, status, sequence in (
+        ("hold", "ai_hold_v2", "failed", 1),
+        ("hold", "ai_hold_v2", "done", 2),
+        ("short", "ai_short_v2", "done", 1),
+    ):
+        con.execute(
+            "insert into ai_list_readings (session_date, list_date, role, sequence, "
+            "trigger, prompt_version, prompt_sha256, schema_sha256, model_alias, "
+            "pool_phase, cutoff_at, input_hash, input_json, status, checks_json, "
+            "attempts, attempts_json, duration_ms, usage_json, list_kind, started_at, "
+            "finished_at) values (?, ?, 'challenger', ?, 'scheduler', ?, 'x', 'x', "
+            "'sonnet', 'evening', ?, 'x', '{}', ?, '{}', 1, '[]', 1, '{}', ?, ?, ?)",
+            (
+                days[SESSIONS - 2].isoformat(),
+                days[SESSIONS - 3].isoformat(),
+                sequence,
+                version,
+                STAMP,
+                status,
+                kind,
+                STAMP,
+                STAMP,
+            ),
+        )
+    reading_id = con.execute(
+        "select id from ai_list_readings where role = 'challenger' limit 1"
+    ).fetchone()[0]
+    con.execute(
+        "insert into ai_list_scores (reading_id, session_date, prompt_version, role, "
+        "scope, subject, horizon, score_version, outcome_json, computed_at) values "
+        "(?, ?, 'ai_hold_v2', 'challenger', 'overall', 'overall', 't5', "
+        "'ai_list_score_v1', '{}', ?)",
+        (reading_id, days[SESSIONS - 2].isoformat(), STAMP),
+    )
+    con.commit()
+    con.close()
+    out = tmp_path / "inv"
+    code = tool.main(
+        [
+            "--db", str(copy_db), "--out", str(out), "--inventory", "fixture",
+            "--min-free-gb", "0",
+        ]
+    )  # fmt: skip
+    assert code == 0
+    result = json.loads((out / "inventory.json").read_text(encoding="utf-8"))
+    items = {item["key"]: item for item in result["items"]}
+    assert items["ai_hold"]["rows"] == 1
+    assert items["ai_hold"]["last"] == days[SESSIONS - 3].isoformat()
+    for key in ("ai_short", "ai_failed", "ai_scores"):
+        assert items[key]["status"] == "empty", key
+
+
 def test_themes_count_from_the_theme_table_version_date(copy_db, monkeypatch):
     portfolio_market = portfolio.load_market(
         copy_db, date(2023, 1, 1), copy_db.parent / "raw"
