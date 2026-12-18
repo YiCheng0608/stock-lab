@@ -539,3 +539,22 @@ def test_a_replayed_day_shows_no_us_close_after_its_morning(db):
     )
     assert later["close"] == 200.0
     assert "capped_at" not in later
+
+
+def test_the_section_passes_the_outbound_quote_check(db):
+    # The sample is pasted into PRs: its official 成交金額 must not read as a Fugle
+    # trade price (tools/ops/quote_guard.py, the outbound check).
+    import sys
+    from pathlib import Path
+
+    ops = Path(__file__).resolve().parents[2] / "tools" / "ops"
+    sys.path.insert(0, str(ops))
+    try:
+        import quote_guard
+    finally:
+        sys.path.remove(str(ops))
+    ids = _market(db)
+    _lists(db, ids)
+    body = flow_text.text(flow.compute(db, D))
+    assert "成交金額" in body
+    assert quote_guard.hits(body) == []

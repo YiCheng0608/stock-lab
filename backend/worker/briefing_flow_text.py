@@ -98,7 +98,7 @@ def market_lines(section: dict[str, Any]) -> list[str]:
             + f"｜上漲 {_count(breadth.get('advancers'))}"
             + f" 下跌 {_count(breadth.get('decliners'))}"
             + f" 平盤 {_count(breadth.get('unchanged'))}"
-            + f"｜成交 {yi((exchange.get('turnover') or {}).get('value'))}"
+            + f"｜成交金額 {yi((exchange.get('turnover') or {}).get('value'))}"
         )
     lines.append(f"來源 {SOURCE_MARKET}・資料日 {short_day(t)}")
     lines += us_lines(us_view(section.get("us") or []))
