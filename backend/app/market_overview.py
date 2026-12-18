@@ -6,7 +6,8 @@ alone; a row of another date is never shown in its place.
 
 ``foreign_indices`` (Issues #547, #568) reads the daily bars of the ``US`` index
 instruments (``worker.us_index_bars``) and their ``data_quality`` rows: the
-newest close of each, its change from the stored close before it, and whether
+newest close of each on or before the expected US session (#1626), its change
+from the stored close before it, and whether
 it is the expected US session (the weekday before the reference date).  Since
 #681 the dashboard no longer carries them: ``overnight_us`` gives them to
 ``/api/candidates`` (the today page's 隔夜美股 line).
@@ -381,6 +382,10 @@ def _iso_utc(value: datetime | None) -> str | None:
 
 
 def _quality_rows(db: Session, series: UsIndex) -> list[DataQuality]:
+    # Not capped at the reference (#1626): a run records a holiday only once a
+    # later session is stored, so ``closed_dates`` known only after the reference
+    # is what lets a past day say 美股休市; ``fetch_failed`` is read only when no
+    # close at or before the expected session is stored at all.
     return list(
         db.scalars(
             select(DataQuality)
@@ -442,7 +447,11 @@ def _foreign_index(db: Session, series: UsIndex, expected: date) -> dict[str, An
         list(
             db.scalars(
                 select(MarketBar)
-                .where(MarketBar.instrument_id == instrument.id)
+                .where(
+                    MarketBar.instrument_id == instrument.id,
+                    # A past reference never reads a later close (#1626).
+                    MarketBar.trading_date <= expected,
+                )
                 .order_by(desc(MarketBar.trading_date))
                 .limit(2)
             )
@@ -494,6 +503,9 @@ def foreign_indices(db: Session, as_of: str | None) -> list[dict[str, Any]]:
 
     The expected session is the weekday before ``as_of`` (the dashboard's
     Taiwan session; Taipei today when there is none), per #547's decision.
+    Only closes on or before it are read (#1626): a past ``as_of`` gives that
+    session (or the newest one before it) and its change from the close before,
+    never a close stored for a later session.
     ``unavailable`` reasons: ``not_collected`` (no stored close) and
     ``fetch_failed`` (no stored close and the latest attempt failed).
     """
