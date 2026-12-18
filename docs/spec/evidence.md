@@ -3053,6 +3053,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | BL1 | 49 | 沒有通過（探索段） | 2026-12-12 | −0.87 | [#1527 7637404838](https://github.com/YiCheng0608/stock-lab/issues/1527#issuecomment-7637404838) |
 | BM1 | 50 | 沒有通過（探索段） | 2026-12-12 | 0.35 | [#1543 7643529378](https://github.com/YiCheng0608/stock-lab/issues/1543#issuecomment-7643529378) |
 | BU1 | 55 | 驗證段反轉 | 2026-12-13 | 2.15／−1.41 | [探索 #1578 7672054572](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672054572)、[驗證 #1578 7672249194](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672249194) |
+| BV1 | 56 | 沒有通過（探索段） | 2026-12-18 | 0.37 | [#1622 7835147424](https://github.com/YiCheng0608/stock-lab/issues/1622#issuecomment-7835147424) |
 | BW1 | 57 | 沒有通過（探索段） | 2026-12-18 | 0.21 | [#1625 7835500591](https://github.com/YiCheng0608/stock-lab/issues/1625#issuecomment-7835500591) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
