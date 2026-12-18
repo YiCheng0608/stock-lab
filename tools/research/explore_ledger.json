@@ -1398,6 +1398,19 @@
       "definitions_sha256": "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b",
       "finished_at": "2026-12-13T12:31:23+00:00",
       "verdict": "驗證段反轉"
+    },
+    {
+      "hypothesis": "BW1",
+      "tool": "round57_research",
+      "round": 57,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-18T08:50:45+00:00",
+      "report_sha256": "b0f4d2aec0dfedcdcc32d69caba4044772f3852f449d80819f598b1b69c07221",
+      "tool_commit": "50d6f7cc312fec02f3853851becb6a7611d6e6dc",
+      "definitions_sha256": "2e91dbce7bed3408642e3eb6a7061b97fd8dcbb745ee8edc40e2a18692305b6e",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }
