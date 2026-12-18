@@ -228,7 +228,15 @@ case "$1" in
       PYTHONPATH="$FAKE_BACKEND" exec "$FAKE_PYTHON" -X utf8 "$script" calendar "$9" "$d/volume/stock.db"
     fi
     [ -f "$d/on_lock" ] && bash "$d/on_lock"
-    if [ -f "$d/locks_held" ]; then echo "locked: /data/locks/daily.lock" >&2; exit 75; fi
+    # locks_held: empty, any lock is held; else the name of the one held (#1643), which
+    # refuses only when this exec takes it.
+    if [ -f "$d/locks_held" ]; then
+      held="$(cat "$d/locks_held")"
+      held="${held:-daily}"
+      case " $* " in
+        *" /data/locks/$held.lock "*) echo "locked: /data/locks/$held.lock" >&2; exit 75 ;;
+      esac
+    fi
     if [ -f "$d/old_image" ]; then echo "error: unrecognized arguments: --keep-stdin" >&2; exit 2; fi
     [ -f "$d/lock_hangs" ] && exec sleep 60
     echo held
@@ -588,7 +596,7 @@ def test_the_steps_run_in_order_while_the_locks_are_held(harness):
     # The record is in the volume before the new containers start; the locks go last.
     assert steps == sorted(steps), calls
     # Each lock wraps the next, the innermost holds until stdin closes.
-    for name in ("daily", "news", "watchdog"):
+    for name in ("daily", "news", "watchdog", "statements"):
         assert f"lock --keep-stdin /data/locks/{name}.lock --" in calls[lock]
     assert calls[lock].endswith("sh -c echo held; exec cat >/dev/null")
     assert "watchdog_helper.py deploy-image /data/logs/deploy.json" in calls[steps[8]]
@@ -634,6 +642,24 @@ def test_a_job_run_by_hand_without_a_scheduler_refuses_the_deploy(harness):
     before = harness.state()
     result = harness.deploy("v1")
     assert_refused_unchanged(harness, before, result, "排程執行中")
+
+
+@pytest.mark.parametrize("held", ["statements", "daily"])
+def test_a_running_statements_or_daily_job_refuses_the_deploy(harness, held):
+    """#1643: the 09:10 statements job's lock is taken as daily's is."""
+
+    (harness.docker / "locks_held").write_text(held, encoding="utf-8")
+    before = harness.state()
+    result = harness.deploy("v1")
+    assert_refused_unchanged(harness, before, result, "排程執行中")
+    assert "statements" in result.out
+
+
+def test_a_lock_the_deploy_does_not_take_does_not_refuse_it(harness):
+    """The fake refuses only the locks named in the exec (the check above is real)."""
+
+    (harness.docker / "locks_held").write_text("preopen", encoding="utf-8")
+    assert harness.deploy("v1", "--no-comment").code == 0
 
 
 def test_inherited_ports_and_env_file_never_reach_compose(harness):

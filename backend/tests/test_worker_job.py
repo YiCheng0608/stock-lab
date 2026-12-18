@@ -1202,7 +1202,7 @@ def maintenance_marker(
     return path
 
 
-@pytest.mark.parametrize("job_name", ["daily", "news", "us", "night"])
+@pytest.mark.parametrize("job_name", ["daily", "news", "us", "night", "statements"])
 def test_in_maintenance_a_job_only_logs_the_skip_and_starts_no_worker(tree, job_name):
     """AC-1: no worker, so not even the skipped row a daily records for other skips."""
 
@@ -1422,3 +1422,38 @@ def test_codex_job_passes_custom_binary_to_news(tree):
     assert tree.calls()[1]["env"]["STOCK_CODEX_CLI"] == "/opt/bin/codex"
     assert tree.calls()[1]["env"]["STOCK_CLAUDE_CLI"] is None
     assert "--- news-llm start codex_cli=/opt/bin/codex" in result.log
+
+
+# The statements job: quarterly-statements season (#1643) ------------------------------
+
+
+def test_the_statements_job_runs_the_season_with_its_own_log_and_lock(tree):
+    result = tree.run("statements", "--date", "2026-12-01")
+    assert result.code == 0, result.stderr
+    call = tree.calls()[0]
+    # No --trigger: the season run records no skip in the database.
+    assert call["argv"] == ["quarterly-statements", "season", "--date", "2026-12-01"]
+    assert call["env"]["STOCK_JOB_LOCK"] == str(tree.data / "locks" / "statements.lock")
+    assert " start job=statements trigger=scheduler" in result.log
+    assert list(tree.logs.glob("statements-*.log"))
+
+
+def test_a_second_statements_job_only_logs_already_running(tree):
+    release = tree.root / "release"
+    first = tree.start(
+        "statements", quarterly_statements_until=release, quarterly_statements_sleep=90
+    )
+    try:
+        tree.wait_for_call(1)
+        second = tree.run("statements")
+        assert second.code == 0, second.stderr
+        assert skipped_line(second.log).group(1) == "already_running"
+        assert len(tree.calls()) == 1
+    finally:
+        release.touch()
+        first.wait(timeout=60)
+
+
+def test_the_statements_job_limit_and_its_lock_hold_maintenance_back():
+    assert job.TIME_LIMIT_MINUTES["statements"] == 160.0
+    assert "statements" in job.WRITER_LOCKS

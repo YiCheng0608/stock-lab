@@ -162,6 +162,15 @@ US_COLLECT_EXIT_CODES = {
     "skipped": 0,
     "partial": 2,
 }
+# quarterly-statements season／pages (#1643): nothing to ask is no failure.
+QUARTERLY_STATEMENTS_EXIT_CODES = {
+    "success": 0,
+    "already_complete": 0,
+    "deferred": 0,
+    "skipped": 0,
+    "plan": 0,
+    "partial": 2,
+}
 # index-bars futures-night (#1040): a closed day, a night already stored and a
 # job's skip are no failure; a night not listed yet is partial.
 FUTURES_NIGHT_EXIT_CODES = {
@@ -1790,6 +1799,43 @@ def main() -> None:
         "--fallback-raw-dir",
         help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
     )
+    quarterly_statements_parser = subparsers.add_parser(
+        "quarterly-statements",
+        help="季報大項與現金流量：MOPS 新站單一公司頁 t164sb03／04／05（#1643）",
+    )
+    quarterly_statements_subparsers = quarterly_statements_parser.add_subparsers(
+        dest="quarterly_statements_command", required=True
+    )
+    season_parser = quarterly_statements_subparsers.add_parser(
+        "season",
+        help=(
+            "最後期限隔天起 30 天內的那一季：已有列的問現金流量（t164sb05），"
+            "該季有列的公司 ≥ 90% 後，沒有列的晚申報公司問三頁；間隔 3.6 秒，"
+            "避開 20:30～23:30、08:00～09:00 與偶數整點的 :58～:10，上限 150 分鐘"
+        ),
+    )
+    season_parser.add_argument("--date", help="台北日期 YYYY-MM-DD；預設今天")
+    season_parser.add_argument("--max-requests", type=int, help="這次最多發幾個請求")
+    season_parser.add_argument(
+        "--trigger", choices=("scheduler", "manual"), default="manual"
+    )
+    pages_parser = quarterly_statements_subparsers.add_parser(
+        "pages",
+        help=(
+            "指定一季、還沒有列的上市櫃普通股：問資產負債與綜合損益（加 cash_flow 時再問現金流量），"
+            "寫新列；間隔 3.6 秒，避開同上的時段；--plan 只印家數與請求數"
+        ),
+    )
+    pages_parser.add_argument("--quarter", required=True, help="YYYYQn，例如 2026Q2")
+    pages_parser.add_argument(
+        "--pages",
+        default="balance,income",
+        help="逗號分隔：balance,income 必填，可加 cash_flow（預設 balance,income）",
+    )
+    pages_parser.add_argument("--max-requests", type=int, help="這次最多發幾個請求")
+    pages_parser.add_argument(
+        "--plan", action="store_true", help="只印對象家數、請求數與預估時數，不發請求"
+    )
     index_bars_parser = subparsers.add_parser(
         "index-bars",
         help="加權、櫃買指數的日 K（#552）與指數、台指期、美股的歷史回補（#563）",
@@ -2220,6 +2266,47 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
         set_minimum_host_interval(previous)
 
 
+def run_quarterly_statements(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> dict:
+    """``quarterly-statements season|pages`` (Issue #1643, B)."""
+
+    from app.db import SessionLocal
+
+    from .quarterly_fundamentals import Quarter
+    from . import quarterly_statements_season as season
+
+    init_db()
+    with SessionLocal() as db:
+        if args.quarterly_statements_command == "season":
+            today = (
+                date.fromisoformat(args.date)
+                if args.date
+                else datetime.now(season.TAIPEI).date()
+            )
+            return season.run_season(db, today, max_requests=args.max_requests)
+        wanted = tuple(name.strip() for name in args.pages.split(",") if name.strip())
+        if not {"balance", "income"} <= set(wanted) or not set(wanted) <= {
+            "balance",
+            "income",
+            "cash_flow",
+        }:
+            parser.error("--pages must hold balance and income, and may add cash_flow")
+        try:
+            quarter = Quarter.parse(args.quarter)
+        except ValueError as exc:
+            parser.error(str(exc))
+        result = season.run_pages(
+            db,
+            quarter,
+            wanted,
+            datetime.now(season.TAIPEI).date(),
+            max_requests=args.max_requests,
+            plan_only=args.plan,
+        )
+        return {**result, "rows": season.row_counts(db, quarter)}
+
+
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if args.command == "init-db":
         init_db()
@@ -2641,6 +2728,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             fallback_raw_dir=args.fallback_raw_dir,
             db_path=DB_PATH,
         )
+    elif args.command == "quarterly-statements":
+        result = run_quarterly_statements(args, parser)
     elif args.command == "index-bars" and args.index_bars_command == "backfill":
         result = run_index_bar_backfill(
             args.from_month, args.to_month, force=args.force
@@ -2768,6 +2857,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         raise SystemExit(2 if result.get("status") == "partial" else 1)
     if args.command == "index-bars" and args.index_bars_command == "us-collect":
         sys.exit(US_COLLECT_EXIT_CODES.get(str(result.get("status")), 1))
+    if args.command == "quarterly-statements":
+        sys.exit(QUARTERLY_STATEMENTS_EXIT_CODES.get(str(result.get("status")), 1))
     if args.command == "index-bars" and args.index_bars_command == "futures-night":
         sys.exit(FUTURES_NIGHT_EXIT_CODES.get(str(result.get("status")), 1))
     if (
