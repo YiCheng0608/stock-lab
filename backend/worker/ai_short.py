@@ -15,7 +15,9 @@ The run is ``worker.ai_list``'s (#1145) with its own names: the window 08:21 to
 the skips ``non_trading_day``, ``maintenance`` (at the start and right before
 writing), ``low_memory`` and ``already_running``, and ``--dry-run``/``--dump``.
 A day without a short pool evening run is ``failed reason=no_short_pool`` with
-no call.
+no call.  The challenger ``ai_short_reading.CHALLENGER_VERSION`` (``ai_short_v2``,
+#1619) follows the champion as in ``ai-list``: the champion's input with
+valuation, securities lending and day trading, ``--- challenger`` lines only.
 
 The record is the day's log ``<logs>/ai-short-YYYYMMDD.log`` (the lines of
 ``ai-list``'s, kept 90 days); exit 0 for done and skipped, 1 for failed and
@@ -146,100 +148,87 @@ class _Run(ai_list._Run):
             return 0, skip
         if self.args.llm_cli:
             os.environ[agent.cli_env()] = self.args.llm_cli
-        from app.models import IngestionRun
-
-        from . import ai_short_input, ai_short_reading
-        from .ai_list import _session
-        from .news_llm import preflight, run_claude_cli
+        from . import ai_short_reading
+        from .ai_list import CHAMPION, _session
+        from .news_llm import preflight
 
         with _session() as db:
             stored = ai_short_reading.done_reading(db, self.today)
+            base = None
             if stored is not None:
-                return 0, (
-                    f"status={SKIPPED} reason=already_done"
-                    f" session_date={self.today.isoformat()} reading_id={stored.id}"
+                code, line = (
+                    0,
+                    (
+                        f"status={SKIPPED} reason=already_done"
+                        f" session_date={self.today.isoformat()} reading_id={stored.id}"
+                    ),
                 )
-            snapshot = ai_short_input.build(
-                db, self.today, list_date, _utc_naive(self.moment)
-            )
-            self._log_input(snapshot)
-            command, problem = preflight()
-            capture = None if self.args.dry_run else ai_short_reading.AiShortCapture()
-            db.rollback()
-            if snapshot.pool_phase == ai_short_input.NO_POOL:
-                outcome = ai_short_reading.failed(
-                    NO_SHORT_POOL,
-                    f"no short pool evening run on {snapshot.list_date.isoformat()}",
-                )
-            elif problem:
-                outcome = ai_short_reading.failed(problem.split(":", 1)[0], problem)
             else:
-                outcome = ai_short_reading.read(
-                    snapshot,
-                    command,
-                    self.runner or run_claude_cli,
-                    deadline=self.deadline,
-                    clock=self.clock,
-                    capture=capture,
-                )
-            line = outcome_line(outcome, snapshot)
-            if outcome.status == DONE:
-                over = outcome.checks.get("theme_over_limit") or []
-                line += f" theme_over_limit={len(over)}"
-            # And after it, whatever its outcome (AC-4).
-            line += f" free_mb={_free_text(job.free_memory_mb())}"
-            self.log(f"--- {outcome.role} {line}")
-            if self.args.dry_run:
-                self._log_picks(outcome)
-                self._dump(snapshot, outcome)
-            else:
-                if job.maintenance_state(self.data_dir):
+                base = self._build(db, list_date, None)
+                self._log_input(base)
+                command, problem = preflight()
+                db.rollback()
+                no_call = self._no_call(base)
+                if no_call is not None:
+                    outcome = ai_short_reading.failed(*no_call)
+                    self.capture = None if self.args.dry_run else self._new_capture()
+                else:
+                    outcome = self._read(
+                        base,
+                        ai_short_reading.PROMPT_VERSION,
+                        CHAMPION,
+                        command,
+                        problem,
+                    )
+                line = self._outcome_line(outcome, base)
+                self.log(f"--- {outcome.role} {line}")
+                if not self.args.dry_run and job.maintenance_state(self.data_dir):
                     db.rollback()
                     return 0, f"status={SKIPPED} reason=maintenance after_calls=yes"
-                run = IngestionRun(
-                    run_type=ai_short_reading.RUN_TYPE,
-                    source=f"{agent.PROVIDER}_cli",
-                    run_date=self.today,
-                    status="running",
-                    started_at=self.started_at,
-                    data_as_of=snapshot.cutoff_at.isoformat(),
-                    metadata_json={},
-                )
-                db.add(run)
-                db.flush()
-                if capture is not None:
-                    capture.store_rows(db, run)
-                reading = ai_short_reading.store(
-                    db,
-                    snapshot,
-                    outcome,
-                    trigger=self.args.trigger,
-                    ingestion_run_id=run.id,
-                )
-                self.log(
-                    f"--- stored reading_id={reading.id} sequence={reading.sequence}"
-                    f" list_kind={reading.list_kind} input_hash={reading.input_hash}"
-                )
-                self._log_picks(outcome)
-                run.status = "success" if outcome.status == DONE else "failed"
-                run.records = 1
-                run.error = outcome.error if outcome.status != DONE else None
-                run.metadata_json = {
-                    "reading": {
-                        "prompt_version": outcome.prompt_version,
-                        "list_kind": reading.list_kind,
-                        "status": outcome.status,
-                        "reason": outcome.reason,
-                        "attempts": len(outcome.attempts),
-                        "duration_ms": outcome.duration_ms,
-                        "usage": outcome.usage,
-                        "model": outcome.llm_model,
-                        "picks_passed": outcome.checks.get("picks_passed"),
-                    }
-                }
-                run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
-                db.commit()
-        return (0 if outcome.status == DONE else 1), line
+                self._keep(db, base, outcome)
+                code = 0 if outcome.status == DONE else 1
+            # After the champion's rows are committed (#1619 AC-2).
+            self._challenger(db, list_date, base)
+        return code, line
+
+    def _reading(self):
+        from . import ai_short_reading
+
+        return ai_short_reading
+
+    def _new_capture(self):
+        from . import ai_short_reading
+
+        return ai_short_reading.AiShortCapture()
+
+    def _outcome_line(self, outcome, snapshot) -> str:
+        line = outcome_line(outcome, snapshot)
+        if outcome.status == DONE:
+            over = outcome.checks.get("theme_over_limit") or []
+            line += f" theme_over_limit={len(over)}"
+        # And after it, whatever its outcome (AC-4).
+        return line + f" free_mb={_free_text(job.free_memory_mb())}"
+
+    def _stored_line(self, reading) -> str:
+        return (
+            f"stored reading_id={reading.id} sequence={reading.sequence}"
+            f" list_kind={reading.list_kind} input_hash={reading.input_hash}"
+        )
+
+    def _no_call(self, snapshot) -> tuple[str, str] | None:
+        from . import ai_short_input
+
+        if snapshot.pool_phase != ai_short_input.NO_POOL:
+            return None
+        return (
+            NO_SHORT_POOL,
+            f"no short pool evening run on {snapshot.list_date.isoformat()}",
+        )
+
+    def _build(self, db, list_date, profile):
+        from . import ai_short_input
+
+        return ai_short_input.build(db, self.today, list_date, _utc_naive(self.moment))
 
     def _log_input(self, snapshot) -> None:
         payload = snapshot.payload
