@@ -6011,6 +6011,7 @@ class OfficialMarketDataAdapter:
         snapshot_feeds: bool = True,
         mops_fetcher: Callable[..., Any] | None = None,
         futures_history_get: Callable[..., Any] | None = None,
+        valuation_sbl_fetch: Callable[..., Any] | None = None,
     ) -> None:
         # The TX gap fill after a snapshot collect (worker.futures_history,
         # Issue #586) asks the TAIFEX website.  An adapter built on given
@@ -6022,6 +6023,13 @@ class OfficialMarketDataAdapter:
 
             futures_history_get = fetch_month
         self.futures_history_get = futures_history_get
+        # The valuation, lending and day trade step after a snapshot collect
+        # (worker.valuation_sbl_collect, Issue #1616): the same rule.
+        if valuation_sbl_fetch is None and twse is None and snapshot_feeds:
+            from .valuation_sbl_collect import fetch_official
+
+            valuation_sbl_fetch = fetch_official
+        self.valuation_sbl_fetch = valuation_sbl_fetch
         # No US index step: index-bars us-collect asks FinMind on its own (#568).
         self.twse = twse or TwseAdapter(snapshot_feeds=snapshot_feeds)
         self.tpex = tpex or TpexAdapter(snapshot_feeds=snapshot_feeds)
