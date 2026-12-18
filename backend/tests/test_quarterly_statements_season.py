@@ -61,10 +61,11 @@ class Clock:
 class Site:
     """The pages, 1240's answer as every company's; ``silent`` ones answer 406."""
 
-    def __init__(self, clock: Clock, silent=(), failing=()) -> None:
+    def __init__(self, clock: Clock, silent=(), failing=(), unreadable=()) -> None:
         self.clock = clock
         self.silent = set(silent)
         self.failing = set(failing)
+        self.unreadable = set(unreadable)
         self.asked: list[tuple[str, str, datetime]] = []
 
     def __call__(self, page: str, symbol: str, quarter: Quarter):
@@ -73,7 +74,11 @@ class Site:
             raise sources.OfficialDataError("HTTP 500")
         if symbol in self.silent:
             return copy.deepcopy(NO_DATA)
-        return copy.deepcopy(load(f"{PAGE_FILES[page]}-1240-115q3"))
+        payload = copy.deepcopy(load(f"{PAGE_FILES[page]}-1240-115q3"))
+        if symbol in self.unreadable:
+            # Another quarter's answer: read_page refuses it every day.
+            payload["result"]["year"] = "114"
+        return payload
 
 
 @pytest.fixture(autouse=True)
@@ -507,3 +512,63 @@ def test_a_pages_run_by_hand_waits_for_no_statements_job(tmp_path, monkeypatch):
         assert not (tmp_path / "stock.db").exists()
     finally:
         held.release()
+
+
+def test_companies_read_wrong_every_day_do_not_stop_the_next_morning(db):
+    """#1643 review 7841115041 必修 1: three pages read wrong every day, first in the
+    list on the second day, would stop it before the rest and the late filers."""
+
+    symbols = seed(db, 10, 9)
+    wrong = {symbols[0], symbols[2], symbols[4]}
+    late = symbols[9]
+    clock = morning()
+    site = Site(clock, unreadable=wrong, silent={late})
+    first = run(db, site, clock)
+    assert first["stopped"] is None and first["outcomes"]["failed"] == 3
+    # Day 2: the late filer has filed; the three still read wrong, now side by side.
+    site.silent.clear()
+    site.asked.clear()
+    clock.at = datetime(2026, 12, 2, 9, 10, tzinfo=season.TAIPEI)
+    second = run(db, site, clock, today=date(2026, 12, 2))
+    asked = [(page, symbol) for page, symbol, _ in site.asked]
+    assert asked[:3] == [("balance", late), ("income", late), ("cash_flow", late)]
+    assert {symbol for _, symbol in asked[3:]} == wrong
+    assert second["retried_last"] == 3
+    assert second["stopped"].startswith("3 failed requests in a row")
+    assert late in rows(db)
+
+
+def test_a_pages_run_asks_the_companies_failed_before_last(db):
+    symbols = seed(db, 4, 0)
+    clock = morning()
+    site = Site(clock, unreadable={symbols[0]})
+    pages = ("balance", "income")
+    options = dict(
+        fetch=site, now=clock.now, sleep=clock.sleep, monotonic=clock.monotonic
+    )
+    season.run_pages(db, Q3, pages, DAY, **options)
+    site.asked.clear()
+    site.unreadable.clear()
+    db.execute(QuarterlyStatement.__table__.delete())
+    db.commit()
+    again = season.run_pages(db, Q3, pages, DAY, **options)
+    assert [symbol for _, symbol, _ in site.asked][-2:] == [symbols[0]] * 2
+    assert again["retried_last"] == 1
+
+
+def test_only_deferred_companies_still_make_a_run(db):
+    """Decision 7839459258: the run records the deferred count, with no request."""
+
+    symbols = seed(db, 10, 8, cash_flow={str(1100 + index) for index in range(8)})
+    clock = morning()
+    site = Site(clock)
+    result = run(db, site, clock)
+    assert site.asked == []
+    assert (result["status"], result["deferred"], result["requests"]) == (
+        "deferred",
+        2,
+        0,
+    )
+    record = db.get(IngestionRun, result["run_id"])
+    assert (record.status, record.metadata_json["deferred"]) == ("deferred", 2)
+    assert record.finished_at is not None and len(symbols) == 10

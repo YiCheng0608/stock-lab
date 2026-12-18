@@ -1363,7 +1363,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 寫進 `quarterly_statements`，不加 migration。A 填資產負債、損益大項與兩種權益、淨利；B 填 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`。其餘明細欄留 NULL，`data_json` 記來源與沒讀的欄。
   - 可得日用首見出表日，和 `fundamental_snapshots` 同一個口徑；研究 DB 的這張表用法定期限，兩邊不同。
   - 換季後漏收的晚申報公司，由每季 job 改問新站單一公司的資產負債、綜合損益頁補上。
-  - 2026Q2 一季的歷史也用這兩頁補，讓單季 ROE 從 2026Q3 起算得出來。這兩頁還沒實測，實測不可行就不補，記在收資料單。
+  - 2026Q2 一季的歷史也用這兩頁補，讓單季 ROE 從 2026Q3 起算得出來。兩頁在 2026-12-18 實測可用（[提問 7839188952](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839188952)：10 個請求，值與研究 DB 相同），決定只補資產負債與損益、不補現金流量（[決定 7839459258](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839459258) 第 3 點），命令見下面的「2026Q2 的歷史」。
 - **季度 ROE**：不存，讀的時候算。
   - 分子是單季歸屬母公司淨利：Q1 用 YTD，其餘用本季 YTD 減同年前一季 YTD，Q4 用年度減 Q3 YTD。前一季缺時留空，不用年化補。
   - 分母是本季底與上季底歸屬母公司權益的平均。個體報表退回本期淨利與權益合計。
@@ -1386,8 +1386,8 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **B**：serve 的 `statements` job，每天台北 09:10 跑 `worker.cli quarterly-statements season`（[`quarterly_statements_season.py`](../backend/worker/quarterly_statements_season.py)，讀頁在 [`quarterly_statements_pages.py`](../backend/worker/quarterly_statements_pages.py)）。
     - 只在最後期限隔天起 30 天內動作：Q1 6/1、Q2 9/1、Q3 12/1、Q4（年報）隔年 4/1。窗口外記 `skipped`（`outside_window`），0 個請求。
     - 對象是上市櫃普通股（`stock`、`ipo`，active）。已有該季列、還沒有 `data_json.cash_flow` 的，問 `t164sb05`。
-    - 晚申報要等 A 換季：該季有列的公司不到 90% 時，沒有列的公司一頁都不問，只記 `deferred` 家數。到 90% 以上才算晚申報，問 `t164sb03`、`t164sb04` 寫新列，再問 `t164sb05`。`t164sb03` 回 406「查無相符資料」就不問另兩頁，隔天再問。
-    - 一次一個請求，間隔 3.6 秒。20:30～23:30、08:00～09:00 與偶數整點的 :58～:10 不發請求，等過去再發。連續 3 個請求失敗就停；150 分鐘停（job 上限 160 分鐘）。沒做完的隔天 09:10 接著做；上一筆停在 `running` 的 run（主機睡眠、容器重建）由下一輪記 `abandoned`，不擋。
+    - 晚申報要等 A 換季：該季有列的公司不到 90% 時，沒有列的公司一頁都不問，只記 `deferred` 家數；只剩這種公司時也寫一筆 `status=deferred`、0 個請求的 run。到 90% 以上才算晚申報，問 `t164sb03`、`t164sb04` 寫新列，再問 `t164sb05`。`t164sb03` 回 406「查無相符資料」就不問另兩頁，隔天再問。
+    - 一次一個請求，間隔 3.6 秒。20:30～23:30、08:00～09:00 與偶數整點的 :58～:10 不發請求，等過去再發。連續 3 個請求失敗就停；150 分鐘停（job 上限 160 分鐘）。沒做完的隔天 09:10 接著做：這一季之前的 run 失敗過的公司（`metadata_json.errors` 的 `symbol`）排到最後，先問其他公司與晚申報，每天都讀不懂的頁不會一開跑就連續失敗停掉（run 記 `retried_last` 家數）。上一筆停在 `running` 的 run（主機睡眠、容器重建）由下一輪記 `abandoned`，不擋。
     - 每個回應存一筆 raw（`source=mops`，endpoint 帶 `companyId`、`year`、`season`），每家寫完就 commit。一天一筆 `ingestion_runs`（`run_type=quarterly_statements_season`），記請求數、`deferred`、`no_data`、`failed`、`late_written` 與各結果家數。
     - 現金流量寫 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`，`data_json.cash_flow` 記 `source=mops_t164sb05`、raw id 與合併／個別，列的其他欄不動。
     - 晚申報的列 `source=mops_t164sb03_04`，`announcement_date` 是第一次讀到的台北日期（`first_seen_fetch_date`）。

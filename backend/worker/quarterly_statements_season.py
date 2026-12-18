@@ -208,6 +208,35 @@ def plan_pages(db: Session, quarter: Quarter) -> list[Instrument]:
     return [item for item in companies(db) if item.id not in rows]
 
 
+def failed_before(db: Session, run_type: str, quarter: Quarter) -> set[str]:
+    """The symbols an earlier run of RUN_TYPE for QUARTER failed on (its ``errors``)."""
+
+    symbols: set[str] = set()
+    for metadata in db.scalars(
+        select(IngestionRun.metadata_json).where(
+            IngestionRun.run_type == run_type,
+            IngestionRun.data_as_of == quarter.period_end.isoformat(),
+        )
+    ):
+        for error in (metadata or {}).get("errors", []):
+            if isinstance(error, dict) and error.get("symbol"):
+                symbols.add(str(error["symbol"]))
+    return symbols
+
+
+def retried_last(
+    items: list[Instrument], failed: set[str]
+) -> tuple[list[Instrument], list[Instrument]]:
+    """ITEMS split into the ones not failed before and the ones that were (#1643
+    review 7841115041): a page read wrong every day would otherwise come first the
+    next morning and stop the run (three failures in a row) before the rest."""
+
+    return (
+        [item for item in items if item.symbol not in failed],
+        [item for item in items if item.symbol in failed],
+    )
+
+
 # --- the run --------------------------------------------------------------------------
 
 
@@ -265,7 +294,7 @@ class Asker:
         try:
             payload = self.fetch(page, symbol, quarter)
         except Exception as exc:
-            return self._failed(f"{page} {symbol}: request failed: {exc}")
+            return self._failed(f"{page} {symbol}: request failed: {exc}", symbol)
         finally:
             self.last = self.monotonic()
         try:
@@ -279,21 +308,26 @@ class Asker:
             self.db.commit()
         except Exception as exc:
             self.db.rollback()
-            return self._failed(f"{page} {symbol}: {type(exc).__name__}: {exc}")
+            return self._failed(f"{page} {symbol}: {type(exc).__name__}: {exc}", symbol)
         try:
             read = pages.read_page(payload, page, quarter, symbol)
         except pages.PageError as exc:
-            return self._failed(f"{page} {symbol}: {exc}", raw_payload_id=raw.id)
+            return self._failed(
+                f"{page} {symbol}: {exc}", symbol, raw_payload_id=raw.id
+            )
         self.failures_in_row = 0
         read.raw_payload_id = raw.id
         return read
 
-    def _failed(self, error: str, **extra: Any) -> None:
+    def _failed(self, error: str, symbol: str, **extra: Any) -> None:
         self.failures_in_row += 1
         errors = self.run.metadata_json.get("errors", [])
         self.run.metadata_json = {
             **self.run.metadata_json,
-            "errors": [*errors, {"error": error, **extra}][-MAX_LISTED:],
+            "errors": [
+                *errors,
+                {"error": error, "symbol": symbol, **extra},
+            ][-MAX_LISTED:],
         }
         self.db.commit()
         if self.failures_in_row >= ABORT_AFTER_FAILURES:
@@ -479,10 +513,26 @@ def run_season(
         "deferred": plan.deferred,
     }
     if not plan.cash_flow and not plan.late:
-        return {
-            "status": "already_complete" if not plan.deferred else "deferred",
-            **counts,
-        }
+        if not plan.deferred:
+            return {"status": "already_complete", **counts}
+        # Only companies waiting for A to change quarter: a run of no request, so
+        # the deferred count is in the database too (decision 7839459258).
+        run = _open_run(db, RUN_TYPE, quarter, today, **counts)
+        run.status = "deferred"
+        run.finished_at = utcnow()
+        run.metadata_json = {**run.metadata_json, "status": "deferred", "requests": 0}
+        db.commit()
+        return {"run_id": run.id, **run.metadata_json}
+    failed = failed_before(db, RUN_TYPE, quarter)
+    cash_flow, cash_flow_retry = retried_last(plan.cash_flow, failed)
+    late, late_retry = retried_last(plan.late, failed)
+    counts["retried_last"] = len(cash_flow_retry) + len(late_retry)
+    order = [
+        *(("cash_flow", item) for item in cash_flow),
+        *(("late", item) for item in late),
+        *(("cash_flow", item) for item in cash_flow_retry),
+        *(("late", item) for item in late_retry),
+    ]
     run = _open_run(db, RUN_TYPE, quarter, today, **counts)
     asker = Asker(
         db,
@@ -499,7 +549,13 @@ def run_season(
     rows = quarter_rows(db, quarter)
     stopped = None
     try:
-        for item in plan.cash_flow:
+        for kind, item in order:
+            if kind == "late":
+                outcome = _late(asker, item, quarter, ("cash_flow",), today)
+                outcomes[outcome] += 1
+                if outcome in listed:
+                    listed[outcome].append(f"{item.exchange} {item.symbol}")
+                continue
             read = asker.ask("cash_flow", item.symbol, quarter)
             if read is None:
                 outcome = "failed"
@@ -514,11 +570,6 @@ def run_season(
                 listed["no_data" if outcome != "failed" else "failed"].append(
                     f"{item.exchange} {item.symbol}"
                 )
-        for item in plan.late:
-            outcome = _late(asker, item, quarter, ("cash_flow",), today)
-            outcomes[outcome] += 1
-            if outcome in listed:
-                listed[outcome].append(f"{item.exchange} {item.symbol}")
     except Stop as exc:
         stopped = str(exc)
     return _close(
@@ -561,6 +612,9 @@ def run_pages(
     }
     if plan_only or not targets:
         return {"status": "plan" if plan_only else "already_complete", **counts}
+    fresh, retry = retried_last(targets, failed_before(db, PAGES_RUN_TYPE, quarter))
+    targets = [*fresh, *retry]
+    counts["retried_last"] = len(retry)
     run = _open_run(db, PAGES_RUN_TYPE, quarter, today, **counts)
     asker = Asker(
         db,

@@ -3220,7 +3220,7 @@ def _statements_db(
     companies: int,
     rows: int,
     cash_flows: int,
-    feeds: list[tuple[str, str]] = (),
+    feeds: list[tuple[str, str]] = (("twse-ci", "success"),),
     period_end: str = "2026-09-30",
 ) -> None:
     """COMPANIES listed and OTC stocks, the first ROWS with PERIOD_END's row and the
@@ -3367,3 +3367,26 @@ def test_quarterly_statements_coverage_is_commented_once_per_quarter_and_reason(
         " anomaly_already_commented"
         " key=invariant_quarterly_statements_coverage_2026Q3_rows "
     ) in wd.log()
+
+
+def test_quarterly_statements_coverage_waits_for_the_first_collect(tmp_path):
+    """#1643 review 7841115041: deployed before the daily collected, no comment."""
+
+    helper = _helper_module()
+    db = tmp_path / "stock.db"
+    _statements_db(db, 100, 0, 0, feeds=[])
+    got = helper._quarterly_statements_coverage(helper._connect(str(db)), "2026-12-19")
+    assert got == "quarterly_statements_coverage skip reason=not_collected_yet"
+
+
+def test_a_broken_data_json_is_no_cash_flow_and_no_failure(tmp_path):
+    helper = _helper_module()
+    db = tmp_path / "stock.db"
+    _statements_db(db, 10, 10, 10)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE quarterly_statements SET data_json = '{broken' WHERE id = 1"
+        )
+    conn.close()
+    got = helper._quarterly_statements_coverage(helper._connect(str(db)), "2026-12-31")
+    assert " rows=10 " in got and " cash_flows=9 " in got, got

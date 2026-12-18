@@ -483,9 +483,17 @@ def _quarterly_statements_coverage(conn: sqlite3.Connection, today: str) -> str:
     if judged is None:
         return "quarterly_statements_coverage skip reason=no_quarter"
     label, period_end, since = judged
+    if not conn.execute(
+        "SELECT 1 FROM ingestion_runs WHERE run_type = ? LIMIT 1",
+        (STATEMENTS_FEEDS_RUN_TYPE,),
+    ).fetchone():
+        # Deployed, the daily has not collected yet: the empty table is no gap, and
+        # a comment now would use up the quarter's key (#1643 review 7841115041).
+        return "quarterly_statements_coverage skip reason=not_collected_yet"
     population, rows, flows = conn.execute(
         "SELECT count(*), count(q.id),"
-        " coalesce(sum(json_extract(sl_json(q.data_json), '$.cash_flow') IS NOT NULL), 0)"
+        " coalesce(sum(CASE WHEN json_valid(sl_json(q.data_json)) THEN"
+        " json_extract(sl_json(q.data_json), '$.cash_flow') IS NOT NULL END), 0)"
         " FROM instruments i LEFT JOIN quarterly_statements q"
         " ON q.instrument_id = i.id AND q.period_end = ?"
         " WHERE i.exchange IN ('TWSE', 'TPEx') AND i.instrument_type IN ('stock', 'ipo')"
