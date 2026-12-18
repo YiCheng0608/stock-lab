@@ -952,6 +952,85 @@ def test_a_recorded_holiday_makes_the_session_before_it_us_market_closed(factory
     assert (stale["expected_date"], stale["freshness"]) == ("2026-09-09", "stale")
 
 
+# The sessions around Labor Day 2026-09-07, as a run of Taipei 09/09 stores them
+# (09-07 recorded closed), each close its own.
+CAPPED_DAYS = [date(2026, 9, d) for d in (1, 2, 3, 4, 8)]
+CAPPED_CLOSES = {day: 6400.0 + 10 * i for i, day in enumerate(CAPPED_DAYS)}
+
+
+def test_a_past_reference_reads_its_expected_session_not_a_later_close(factory):
+    """#1626: closes stored after the expected session are never read."""
+
+    _collect(
+        factory,
+        FinMind(days=CAPPED_DAYS, closes=CAPPED_CLOSES),
+        session=date(2026, 9, 9),
+    )
+    with factory() as db:
+        # Taipei Friday 09/04: expected 09-03; 09-04 and 09-08 are stored too.
+        thursday = foreign_indices(db, "2026-09-04")[0]
+        # Taipei Monday 09/07: expected Friday 09-04; 09-08 is stored too.
+        friday = foreign_indices(db, "2026-09-07")[0]
+
+    assert (
+        thursday["trading_date"],
+        thursday["previous_trading_date"],
+        thursday["freshness"],
+        thursday["close"],
+    ) == ("2026-09-03", "2026-09-02", "latest", 6420.0)
+    assert thursday["change"] == pytest.approx(10.0)
+    assert thursday["change_pct"] == pytest.approx(10.0 / 6410.0, abs=1e-6)
+    assert thursday["source"]["data_as_of"] == "2026-09-03"
+    assert (
+        friday["trading_date"],
+        friday["previous_trading_date"],
+        friday["expected_date"],
+        friday["freshness"],
+        friday["close"],
+    ) == ("2026-09-04", "2026-09-03", "2026-09-04", "latest", 6430.0)
+
+
+def test_without_its_expected_close_a_past_reference_reads_the_one_before(factory):
+    """#1626: no close of the expected session → the newest before it, judged as
+    before (美股休市 or 非最新); the later close is not read."""
+
+    _collect(
+        factory,
+        FinMind(days=CAPPED_DAYS, closes=CAPPED_CLOSES),
+        session=date(2026, 9, 9),
+    )
+    with factory() as db:
+        # Taipei Tuesday 09/08: expected Labor Day 09-07, recorded closed.
+        closed = foreign_indices(db, "2026-09-08")[0]
+        # Without the 09-03 bar, Taipei Friday 09/04 expects 09-03: not a
+        # recorded holiday, so 非最新 on 09-02.
+        spx = us.find_instrument(db, SPX)
+        db.execute(
+            MarketBar.__table__.delete().where(
+                MarketBar.instrument_id == spx.id,
+                MarketBar.trading_date == date(2026, 9, 3),
+            )
+        )
+        db.commit()
+        stale = foreign_indices(db, "2026-09-04")[0]
+
+    assert (
+        closed["trading_date"],
+        closed["previous_trading_date"],
+        closed["expected_date"],
+        closed["freshness"],
+        closed["close"],
+    ) == ("2026-09-04", "2026-09-03", "2026-09-07", "us_market_closed", 6430.0)
+    assert (
+        stale["trading_date"],
+        stale["previous_trading_date"],
+        stale["expected_date"],
+        stale["freshness"],
+        stale["close"],
+    ) == ("2026-09-02", "2026-09-01", "2026-09-03", "stale", 6410.0)
+    assert stale["change"] == pytest.approx(10.0)
+
+
 def test_an_index_without_rows_says_why(factory):
     with factory() as db:
         empty = foreign_indices(db, "2026-09-08")
