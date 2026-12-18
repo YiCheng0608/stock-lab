@@ -12308,12 +12308,14 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **重疊比例只列出**：分母是 BW1 當天的名單檔數；BW1 或對方當天沒有名單的日子不計入平均，同第十五～五十六輪。各輪的名單用各自工具現行版本的定義在同一個 T 算，不另寫一份。Spearman 排序相關在「子集 ∩ 對方變數有值」的公司裡算，兩邊同值取平均名次。
 - **產業分布的取法**：同[第五十輪實作釋義](#第五十輪實作釋義)：一檔在成員表同一份快照有幾個產業碼時，每個碼各算一次；成員表沒有這一檔的記「未知」；成員表 2024-09 以後的事件日用最後一份，報告註明。成員表從 2013-01 起，第一個事件日 2012-12-03 早於第一份快照，照第五十輪的取法那一天沒有快照，名單都記「未知」。只影響只列出的那一欄，不影響名單。
 
-### 文獻異象清單對照（Chen & Zimmermann）
+### 文獻異象清單對照
 
-research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
+research-loop 找候選的第 4 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
 
-- **清單**：Chen & Zimmermann `OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分兩張單，不重疊。
-- **對照到第五十五輪**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種狀態。只依定義判斷，不看各輪報告的數字。
+- **清單**：A、B 用 Chen & Zimmermann（CZ），C 用 Jensen, Kelly & Pedersen（JKP）。
+  - CZ：`OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分 A、B 兩張單，不重疊。
+  - JKP：153 個因子，先和 CZ 的 212 個配對，配上的不重做，見 C 段。
+- **對照的狀態**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種；C 另加「CZ 已對照」。A、B 對照到第五十五輪，C 對照到第五十七輪。只依定義判斷，不看各輪報告的數字。
 - **不算登記次數**：對照與候選排序都不是登記，不進[多重比較](#多重比較)的累計；候選要由之後的登記單照本檔的規則登記。
 
 #### A：價格、交易、選擇權、事件、其他（#1580）
@@ -12349,6 +12351,27 @@ research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/
 - **對照表**：[`pr-assets/1581` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1581/catalog)。每列寫狀態、對應的代號或理由，以及依據的本檔段落。
 - **候選**：ChAssetTurnover（資產週轉率的變化大者先，Soliman 2008）。排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 87 項（[決定 7683670845](https://github.com/YiCheng0608/stock-lab/issues/1581#issuecomment-7683670845)）。
 - **存證**：`stock-lab-data/evidence/1581/`。內容有下載的原檔、對照腳本與研究 DB 的唯讀計數，以及外部請求紀錄。
+
+#### C：Jensen, Kelly & Pedersen (2023)（#1637）
+
+- **版本**：作者 repo `bkelly-lab/ReplicationCrisis`，commit `67174c7f170bf8b952b3c86876f187fd9970b5ba`（2026-05-29）。repo 沒有授權條款，原檔不進 repo、不推 `pr-assets`。
+  - `GlobalFactors/Factor Details.xlsx`：sha256 `4c579e4dcb93eed0897941d8f5f84e9cc784a2d3fc696be68a29a24e68206141`。
+  - `GlobalFactors/Cluster Labels.csv`：sha256 `22c7fdd214218d1210ab9922efed59bf607538098cc06b6f2c5f326d2e6cf64b`。
+  - 只讀定義（這兩個檔，加上算特徵的 `.sas` 程式）。jkpfactors.com 與 repo 外的因子報酬都沒有下載或打開：那些含台灣 2020 年以後的報酬，看了就等於看到驗證段（[研究規則](#研究規則)第 3 條）。
+- **因子數**：153。
+- **和 CZ 配對**：配上 100 個，狀態記「CZ 已對照」，照 A、B 的對照表，不重做。
+  - 規則：同一個排序量才算配上；窗口、頻率、連續值或 0/1、分母時點不同的照樣算，差在哪裡寫在對照表的「配對依據」欄。CZ 那邊只認 212 個 predictor，一個 acronym 只配一個因子。
+  - 結果：同一篇文獻、同一個量 91 個；同一個量、JKP 引的文獻不同 9 個。
+  - 沒配上的 53 個：36 個在 CZ 是 `Placebo`（A、B 只計數、沒對照），17 個 CZ 沒有同一個量；這 53 個逐一對照本檔。
+- **對照到**：[第五十七輪](#第五十七輪bw1) BW1（master `80549a63`），加上當時還沒合併的第五十八輪 BX（PR #1627）、第五十九輪 BZ（PR #1629）的登記段。
+- **各狀態計數**：CZ 已對照 100、已登記 3、已評估不登記 3、同機制 46、缺資料 1、資料晚於 2017 年底 0、不適用 0、候選 0。
+- **對照表**：[`pr-assets/1637` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1637/catalog)。每列寫狀態、對應的代號或理由、依據的本檔段落、`CZ acronym` 與配對依據；只寫清單、代號與計數，不寫個股。
+- **候選**：沒有，不加 #1314 的列（[決定 7837075454](https://github.com/YiCheng0608/stock-lab/issues/1637#issuecomment-7837075454)）。最接近的三個都歸同機制：
+  - `sale_bev`（資產週轉率的水準，Soliman 2008）：和 BV1 同一篇、同一個量的水準，BV1 的狀態已知，緊接著登記同族變形就是挑結果。
+  - `ocf_at_chg1`（營業現金流對資產的年變化）：X4 的盈餘年差換現金口徑，[第十五輪](#第十五輪p1p3) P4 不登記的理由同樣適用。
+  - `kz_index`（Kaplan-Zingales 指數）：AG4、AF1、AH1、V3、AG2 的固定權重合成，同 AM4 與 B 段 tang 的前例。
+- **HXZ 不另開對照單**：CZ 的 `Comparison_to_MetaReplications.csv` 已對過 Hou, Xue & Zhang 的清單，HXZ 的因子多數和 CZ、JKP 重疊，期望值低。research-loop 第 2 步的「文獻異象清單對照」這次算用完，下次輪到時照第 5 處（從沒列過的資料）。
+- **存證**：`stock-lab-data/evidence/1637/`。內容有下載的定義檔與 tree 清單、對照腳本、本檔與 PR diff 的 grep 輸出，以及外部請求紀錄（GitHub `gh api` 13 個，非 GitHub 0 個）。沒有查研究 DB。
 
 ## 隔夜美股條件研究
 
