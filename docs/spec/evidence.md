@@ -12306,7 +12306,7 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 
 ### 文獻異象清單對照
 
-research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
+research-loop 找候選的第 4 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
 
 - **清單**：A、B 用 Chen & Zimmermann（CZ），C 用 Jensen, Kelly & Pedersen（JKP）。
   - CZ：`OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分 A、B 兩張單，不重疊。
