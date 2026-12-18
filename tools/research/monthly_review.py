@@ -595,7 +595,12 @@ def _comparison(
     if before is None:
         return "上個月 feature_evidence 失敗，不比"
     if before["version"] != current["version"]:
-        return f"判定規則改版（第 {before['version']} 版→第 {current['version']} 版），不比"
+        then, now = before["version"], current["version"]
+        what = "".join(
+            fe.VERSION_CHANGES.get(version, "")
+            for version in range(min(then, now) + 1, max(then, now) + 1)
+        )
+        return f"判定規則改版（第 {then} 版→第 {now} 版），不比。{what}"
     return None
 
 

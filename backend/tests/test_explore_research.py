@@ -258,7 +258,9 @@ def test_eps_yield_raw_divides_by_the_unadjusted_close():
     item.quarters = [(date(2014, 5, 15), date(2014, 3, 31), 1.5)]
     ctx = context_for(item, raw_close=[100.0] * 5)
     assert tool.eps_yield_raw(ctx, item, 4) == pytest.approx(1.5 * 4 / 100.0)
-    assert pr.features.eps_yield(item, 4) == pytest.approx(1.5 * 4 / 50.0)
+    # feature_evidence's divides by T's unadjusted close too (#1636): 50 ÷ 0.5.
+    item.scale = array("d", [0.5] * 5)
+    assert pr.features.eps_yield(item, 4) == pytest.approx(1.5 * 4 / 100.0)
 
 
 def test_revenue_previous_month():
