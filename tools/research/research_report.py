@@ -57,6 +57,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(ROOT / "backend"))
+from app.json_storage import json_reader  # noqa: E402
+
 HORIZONS = (5, 20)
 BENCHMARK_TYPES = ("stock", "ipo")
 INDEX_SYMBOL = "TAIEX"
@@ -232,7 +236,7 @@ def _parser() -> argparse.ArgumentParser:
 def connect_read_only(db: Path) -> sqlite3.Connection:
     con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
     con.execute("PRAGMA query_only=1")
-    return con
+    return json_reader(con)
 
 
 def quantile(values: Sequence[float], q: float) -> float:
@@ -442,10 +446,10 @@ def scan_signals(con: sqlite3.Connection, prefix: str) -> RunSignals:
         "coalesce(s.breakout_price, s.reference_entry), "
         "s.invalid_price, s.target_1, s.target_2, "
         f"case when s.strategy_version_id in ({marks}) then json_extract("
-        "s.rule_evidence_json, '$.' || sv.kind || '.reasons') end, "
+        "sl_json(s.rule_evidence_json), '$.' || sv.kind || '.reasons') end, "
         f"case when s.strategy_version_id in ({marks}) then s.rationale end, "
         f"case when s.strategy_version_id in ({marks}) then json_extract("
-        "s.rule_evidence_json, '$.actionable') end "
+        "sl_json(s.rule_evidence_json), '$.actionable') end "
         "from signals s join strategy_versions sv on sv.id = s.strategy_version_id "
         "where s.signal_key like ? order by s.id",
         (*canonical, *canonical, *canonical, prefix),
@@ -706,7 +710,7 @@ def build(
 ) -> tuple[dict[str, Any], list[tuple], dict[str, list[float]]]:
     con = connect_read_only(db)
     run = con.execute(
-        "select id, status, request_key, started_at, finished_at, metadata_json "
+        "select id, status, request_key, started_at, finished_at, sl_json(metadata_json) "
         "from ingestion_runs where id = ? and run_type = 'backtest'",
         (run_id,),
     ).fetchone()

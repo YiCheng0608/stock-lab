@@ -38,6 +38,7 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
+from . import agent_provider as agent
 from . import ai_list, job
 from .ai_list import DONE, FAILED, SKIPPED, outcome_line
 from .premarket_ai import _utc_naive
@@ -143,8 +144,8 @@ class _Run(ai_list._Run):
         skip, list_date = self._skip()
         if skip:
             return 0, skip
-        if self.args.claude_cli:
-            os.environ["STOCK_CLAUDE_CLI"] = self.args.claude_cli
+        if self.args.llm_cli:
+            os.environ[agent.cli_env()] = self.args.llm_cli
         from app.models import IngestionRun
 
         from . import ai_short_input, ai_short_reading
@@ -197,7 +198,7 @@ class _Run(ai_list._Run):
                     return 0, f"status={SKIPPED} reason=maintenance after_calls=yes"
                 run = IngestionRun(
                     run_type=ai_short_reading.RUN_TYPE,
-                    source="claude_cli",
+                    source=f"{agent.PROVIDER}_cli",
                     run_date=self.today,
                     status="running",
                     started_at=self.started_at,

@@ -189,7 +189,7 @@ def test_the_run_reads_once_for_the_card_and_the_text(monkeypatch):
     run = source[
         source.index("    def _run(") : source.index("    def _remove_old_logs")
     ]
-    assert run.count("read(db, self.today)") == 1
+    assert run.count("read(db, self.today") == 1
     assert "message(db" not in run
     assert "text(card)" in run and "caption(card)" in run and "draw(card)" in run
 

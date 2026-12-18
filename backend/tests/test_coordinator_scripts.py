@@ -611,7 +611,7 @@ class Harness:
             # CLAUDE_CONFIG_DIR (#710): patrol.sh finds the transcript under it, and only
             # a sandbox one may be read.
             if not k.startswith(
-                ("STOCK_", "ORCA_", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR")
+                ("STOCK_", "ORCA_", "CODEX_", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR")
             )
         }
         base.update(
@@ -4674,8 +4674,10 @@ def test_patrol_writes_only_the_heartbeat_and_reads_the_queue(patrol: Harness) -
         "written_at": "2026-10-25T12:00:00Z",
     }
     after = _files(patrol.data)
+    # And the slots verdict the monitor's reminder reads (#1582).
     assert {k for k in after if after[k] != before.get(k)} == {
-        "logs/coordinator-heartbeat.json"
+        "logs/coordinator-heartbeat.json",
+        "logs/slots-verdict.json",
     }
     out = result.stdout
     assert "monitor：2026-10-25T11:59:00Z（60 秒前，mode=wake）" in out
@@ -4804,6 +4806,8 @@ def _threads(
                 },
                 "pullRequests": {"totalCount": len(prs), "nodes": list(prs)},
                 "merged": {"nodes": []},
+                # The open research-loop Issues (#1582): 2 is no exit 13.
+                "research": {"totalCount": 2},
             },
             # The slots part of the same answer (#727): an empty board.
             "user": {"projectV2": {"items": {"totalCount": 0, "nodes": []}}},
@@ -8154,3 +8158,50 @@ def test_close_task_goes_on_when_the_sweep_fails(close: Harness, how: str) -> No
     line = _json_line(result)
     assert ("sweep_failed:3" if how == "exit" else "sweep_failed:0") in line["steps"]
     assert line["board"] == "完成"
+
+
+def test_codex_dispatch(dispatch: Harness) -> None:
+    worker = dispatch.repo / "backend" / "worker"
+    worker.mkdir(parents=True)
+    shutil.copyfile(
+        ROOT / "backend/worker/agent_provider.py", worker / "agent_provider.py"
+    )
+    result = dispatch.run(
+        "dispatch.sh",
+        "282",
+        "dryrun",
+        "--task-file",
+        dispatch.task.as_posix(),
+        "--provider",
+        "codex",
+        "--model",
+        "sonnet",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    command = next(c for c in dispatch.calls("orca") if c.startswith("terminal create"))
+    assert (
+        "STOCK_AGENT_PROVIDER=codex codex --model gpt-6.3-astra -c model_reasoning_effort=low"
+        in command
+    )
+    assert "claude" not in command.lower()
+    assert _json_line(result)["settings"] == ""
+
+
+def test_codex_dispatch_blocks_mismatch(dispatch: Harness) -> None:
+    worker = dispatch.repo / "backend" / "worker"
+    worker.mkdir(parents=True)
+    shutil.copyfile(
+        ROOT / "backend/worker/agent_provider.py", worker / "agent_provider.py"
+    )
+    result = dispatch.run(
+        "dispatch.sh",
+        "282",
+        "dryrun",
+        "--task-file",
+        dispatch.task.as_posix(),
+        "--effort",
+        "high",
+        STOCK_AGENT_PROVIDER="codex",
+    )
+    assert result.returncode == 64
+    assert "unsupported Codex" in result.stderr

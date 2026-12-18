@@ -10,6 +10,9 @@
 //   of a project not named as a test project with -p; docker volume rm/prune and system prune
 //   --volumes; docker compose build/create/run/scale/up/watch of a project that is neither a test
 //   project nor production named outright (#976).
+// - Bash/PowerShell/Monitor: orca worktree create without --no-parent, and a create or set that names a
+//   parent (--parent-worktree/--parent-environment): new worktrees go through dispatch.sh (#1600;
+//   orcaParentDenial below).
 // - Bash/Monitor: an unquoted heredoc (<<EOF) whose body has a backtick the shell would run
 //   (#1388; heredocBacktickDenial below).
 // - Every file tool, Bash/PowerShell/Monitor, Artifact uploads and codebase-memory: a .env file (`.env`, or `.env.*` not
@@ -88,7 +91,75 @@ const RULES = [
     // The message names the project the hook read (#976).
     test: (segment, shell, ctx) => composeProjectDenial(segment.raw, shell, ctx),
   },
+  {
+    test: (segment, shell) => orcaParentDenial(segment.raw, shell),
+  },
 ];
+
+// ORCA PARENT (#1600). `orca worktree create` without --no-parent lets Orca pick a parent (the
+// checkout it runs from, often the management checkout), and the task worktree then sits under
+// master in Orca. A new worktree goes through the project's dispatch script, which passes
+// --no-parent; this rule blocks the create that does not, a create or set that names a parent
+// (--parent-worktree, --parent-environment), and leaves --help, list, rm and the rest alone.
+// orcaCommands reads a command as the docker rules do (unwrap): orca as the first word after
+// assignments (bash `X=1`, `out=$(`; PowerShell `$x =`, `$x=`), and the command in a quoted
+// `"$(…)"` or backtick substitution; a word that only mentions orca (grep, echo, a message,
+// heredoc bodies) is not a command. `bash -c "…"` and `env X=1 orca …` are not read.
+const ORCA_PARENT_FLAG = /^--parent-(?:worktree|environment)(?:=|$)/;
+const ORCA = /^orca(?:\.exe|\.cmd)?$/i;
+const ORCA_VALUE_OPTION = /^--(?:environment|pairing-code)$/;
+
+// The `orca worktree create|set` commands in `raw`, each as { verb, args } (args unwrapped).
+function orcaCommands(raw, shell) {
+  const texts = words(raw, shell).map((w) => w.text);
+  const found = [];
+  for (const text of texts) {
+    const inner = unwrap(text);
+    if (inner !== text && /\s/.test(inner)) {
+      for (const segment of segments(inner, shell)) found.push(...orcaCommands(segment.raw, shell));
+    }
+  }
+  let i = 0;
+  let head = null;
+  while (i < texts.length) {
+    const text = unwrap(texts[i]);
+    if (text === '=' || (/^\$[\w:]+$/.test(text) && texts[i + 1] === '=')) {
+      i += 1;
+      continue;
+    }
+    const assign = /^(\$)?[\w:]+\+?=/.exec(text);
+    if (assign && !(assign[1] && text.length > assign[0].length)) {
+      i += 1;
+      continue;
+    }
+    head = assign ? text.slice(assign[0].length) : text;
+    break;
+  }
+  if (head === null || !ORCA.test(path.win32.basename(head))) return found;
+  const rest = texts.slice(i + 1).map(unwrap);
+  let at = 0;
+  while (at < rest.length && rest[at].startsWith('-')) at += ORCA_VALUE_OPTION.test(rest[at]) ? 2 : 1;
+  if (rest[at] !== 'worktree' || !['create', 'set'].includes(rest[at + 1])) return found;
+  found.push({ verb: rest[at + 1], args: rest.slice(at + 2) });
+  return found;
+}
+
+const ORCA_DISPATCH =
+  '開任務 worktree 一律用 bash tools/ops/dispatch.sh <issue> <slug> --task-file <檔> [--provider codex]' +
+  '（AGENTS.md「任務生命週期」第 2 步）';
+const ORCA_FIX = '修既有 worktree 的 parent 用 orca worktree set --worktree <選擇器> --no-parent';
+function orcaParentDenial(raw, shell) {
+  for (const { verb, args } of orcaCommands(raw, shell)) {
+    if (args.includes('--help')) continue;
+    if (args.some((a) => ORCA_PARENT_FLAG.test(a))) {
+      return `不替 worktree 指定 parent（--parent-worktree／--parent-environment）；${ORCA_DISPATCH}；${ORCA_FIX}（#1600）`;
+    }
+    if (verb === 'create' && !args.includes('--no-parent')) {
+      return `orca worktree create 沒帶 --no-parent，Orca 會把目前的 checkout 記成 parent；${ORCA_DISPATCH}；${ORCA_FIX}（#1600）`;
+    }
+  }
+  return false;
+}
 
 // --- Settings and the project's rules (#1499; docs/ops/WORKFLOW_CONFIG.md「hook 的專案規則」) --------
 // tools/ops/workflow.json, read through workflow_config.cjs once and only when a rule needs it:
@@ -273,11 +344,11 @@ function segments(command, shell = 'bash') {
 // purpose: a command that only mentions a .env path (a commit message, a grep for the text) is
 // blocked too. Not covered: obfuscated names (.e''nv, $(printf .env)), variables holding the
 // path, and programs that open .env on their own (load_dotenv, compose env_file, docker build).
-const ENV_REASON = '不得讀取、複製或改動 .env（agent 只看 .env.example；.env 由使用者自己建，AGENTS.md）';
+const ENV_REASON = '不得讀取、複製或改動 .env 或 auth.json（agent 只看 .env.example；.env 由使用者自己建，AGENTS.md）';
 // A .env name: after a path separator, quote, space or similar, and not inside a longer word
 // (process.env, .envrc). A trailing * or ? counts: `.env*` matches the file.
-const ENV_NAME = /(?:^|[\s'"`=:/\\<>(,@{[])(\.env(?:\.[\w.*?-]*)?)(?=$|[\s'"`/\\)>,;:|&}\]*?])/gi;
-const isEnvName = (name) => /^\.env(?:\..*)?$/i.test(name) && !/\.example$/i.test(name);
+const ENV_NAME = /(?:^|[\s'"`=:/\\<>(,@{[])(auth\.json|\.env(?:\.[\w.*?-]*)?)(?=$|[\s'"`/\\)>,;:|&}\]*?])/gi;
+const isEnvName = (name) => /^auth\.json$/i.test(name) || /^\.env(?:\..*)?$/i.test(name) && !/\.example$/i.test(name);
 // A walk for .env files under a search root gives up (and blocks) past these.
 const WALK_DEPTH = 12;
 const WALK_LIMIT = 50000;
@@ -1725,6 +1796,16 @@ function denial(input) {
     }
   }
   switch (name) {
+    case 'apply_patch': {
+      if (typeof tool.command !== 'string') throw new TypeError('missing patch');
+      const targets = [...tool.command.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
+      if (!targets.length) throw new TypeError('missing patch target');
+      for (const [, target] of targets) {
+        const reason = denial({cwd: input.cwd, tool_name: 'Edit', tool_input: {file_path: target.trim()}});
+        if (reason) return reason;
+      }
+      return null;
+    }
     case 'Edit':
     case 'Write':
       return (

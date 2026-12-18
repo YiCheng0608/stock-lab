@@ -26,7 +26,7 @@ import re
 import unicodedata
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import JSON, func, select
 from sqlalchemy.orm import Session
 
 from app.models import IngestionRun, Instrument, MonthlyRevenue
@@ -76,7 +76,8 @@ def foreign_issuers(db: Session) -> dict[int, str]:
         select(MonthlyRevenue.instrument_id)
         .where(
             MonthlyRevenue.source == PAGE_SOURCE,
-            MonthlyRevenue.data_json["page"].as_integer() == FOREIGN_PAGE,
+            func.sl_json(MonthlyRevenue.data_json, type_=JSON)["page"].as_integer()
+            == FOREIGN_PAGE,
         )
         .distinct()
     ):

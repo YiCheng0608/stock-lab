@@ -531,7 +531,7 @@ def load_copy(db: Path, run_id: int) -> Copy:
                 bars[instrument_id].append((date.fromisoformat(day), *rest))
         events: dict[int, list[tuple[date, dict]]] = defaultdict(list)
         for instrument_id, day, details in con.execute(
-            "select instrument_id, event_date, details_json from events "
+            "select instrument_id, event_date, sl_json(details_json) from events "
             "where event_type = 'suspension' and instrument_id is not null"
         ):
             try:

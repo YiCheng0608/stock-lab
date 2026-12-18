@@ -42,7 +42,7 @@
 | impact_direction unknown | 卡片「影響尚未判定」；`/news/:id` 來源事實欄「來源未標示影響」（[§4](#4-新聞卡文案與折疊)） |
 | official_disclosure／macro_official／media | 官方公告資料／官方機構／媒體報導 |
 | 未核實 Industry 名稱、代碼或 ID | 日常頁不顯示；系統頁寫「官方產業名稱待對照」 |
-| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「Claude Code 新聞判讀（AI 推論）」／「Claude Code 候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」，`derived:trading_halts` 寫「減資與面額變更還原（系統計算）」（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）；不在對照表的英數代碼寫「來源待核實」 |
+| 擷取來源代碼（`cna`、`news_cna`、`yahoo_tw`、`claude-cli`、`news_llm`…） | 系統頁「擷取狀態」「原始來源」的來源欄寫來源名稱：新聞來源的擷取紀錄代碼（`cna`）與 raw 代碼（`news_cna`）都寫 `news_sources.py` 的 `source_name`（中央社、鉅亨網、工商時報、Yahoo奇摩股市、CNBC、MarketWatch、Federal Reserve），`claude-cli` 寫「Claude Code（AI 推論）」，`codex-cli` 寫「Codex（AI 推論）」，raw 的 `news_llm`／`candidate_notes` 寫「新聞判讀（AI 推論）」／「候選說明（AI 推論）」，`technical_backtest` 寫「技術回測（系統計算）」，`derived:corporate_actions` 寫「除權息調整（系統計算）」，`derived:trading_halts` 寫「減資與面額變更還原（系統計算）」（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）；不在對照表的英數代碼寫「來源待核實」 |
 
 ## 3. 三種資料完整度
 
@@ -399,7 +399,7 @@ reason code 的日常文案由 `backend/app/presentation.py`（`REASON_LABELS`�
 - **AI 進出點說明**（`llm_note`，[候選 AI 進出點說明](spec/candidate_score.md#候選-ai-進出點說明)）：個股頁候選列在理由之後、「評分細節」之前，今日名單在展開內容的最上方（#510），放 AI 推論樣式的區塊（左側強調色豎線，[DESIGN_SYSTEM §7](DESIGN_SYSTEM.md#7-資料與狀態的視覺語言)），標題「AI 進出點說明」，右側「AI 推論」（accent badge）。`status=done` 且三段都有字時依序列「為何入選」「進場區、停損與目標」「需留意的風險」與 API 文字；沒有說明（`llm_note` 為 null 或欄位不存在）寫「此檔尚未產生 AI 說明」，`pending` 寫「AI 說明這次未能產生」（不承諾自動重試，補跑見 [日誌與 run 記錄](ops/SCHEDULING.md#日誌與-run-記錄)）。區塊內固定一句「由 AI 依上方規則數值、理由與關聯新聞撰寫的推論，不是買賣建議；價位以規則數值為準。」；有 `llm_note` 時底部「產生於 YYYY/MM/DD HH:mm」（`generated_at` 換算台北時間，沒有時區時整行不寫；#729 起不寫模型與提示版本）；`pending` 寫「嘗試於」。今日頁與個股頁相同。
 - **AI 名單**（[#1146](https://github.com/YiCheng0608/stock-lab/issues/1146)，[AI 名單顯示](spec/ai_list.md#顯示)；讀 `/api/ai-list?kind=`，一直顯示最新一份、一定標名單日期，#1 [7235380964](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7235380964)）：「今日名單」分頁的第一塊，持倉風險提示列之後；一個 AI 推論樣式的區塊（左側強調色豎線，[DESIGN_SYSTEM §7](DESIGN_SYSTEM.md#7-資料與狀態的視覺語言)），右側一個 accent badge「AI 推論，未經驗證」。名單與價位是推論、不是下單指示；方式代碼只寫中文名。
   - **兩份**（[#1232](https://github.com/YiCheng0608/stock-lab/issues/1232)，#1223 決定 [7386772231](https://github.com/YiCheng0608/stock-lab/issues/1223#issuecomment-7386772231) Q11、Q13 A）：標題列右側「短線／持有」分頁籤（熱門族群卡的同一個 `Tabs`，`tabs-compact`），預設「短線」，網址 `?list=hold` 是持有（`?list=short` 或不帶是短線）；切到別的名單分頁再切回「今日名單」時回到短線。兩份各自讀、各自沿用上一份與寫失敗句，以下各項兩份相同（「今日不適用」與「加入追蹤」兩份都有，[#1234](https://github.com/YiCheng0608/stock-lab/issues/1234)），標題與失敗句裡的「AI 名單」換成那一份的名稱。短線那份標題下一行 muted 小字「短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示」，每檔第一行末尾接「短線到期 {MM/DD}」（`horizon_text`，名單的第 5 個交易日）。一檔也在另一份時，判讀方式之後接 neutral badge「也在持有 #{n}」（短線那份）或「也在短線 #{n}」（持有那份），n 是它在另一份的名次；另一份是別天的名單（沿用上一份）時接日期「也在持有 #{n}（{MM/DD}）」，同主流名單的「今日名單 #n」。
-  - **標題列**：標題「AI 短線名單」或「AI 持有名單」，其後「{YYYY/MM/DD} 開盤前產出（{HH:mm}）」（`session_date`、`finished_at` 的台北時間）；名單的交易日不是今天時（前一晚、週末、今天還沒產出或產出失敗，`is_today=false`）右側加 warning badge「{MM/DD} 的名單」。下一行小字「模型 {llm_model} · 提示 {prompt_version} · AI 推論，未經驗證」（沒有模型寫「未記錄」）。
+  - **標題列**：標題「AI 短線名單」或「AI 持有名單」，其後「{YYYY/MM/DD} 開盤前產出（{HH:mm}）」（`session_date`、`finished_at` 的台北時間），接今日狀態 badge `briefing.state_text`（[#1603](https://github.com/YiCheng0608/stock-lab/issues/1603)，[AI 名單顯示](spec/ai_list.md#顯示)）：「今日新單」「今日無推薦」「補跑」「今日失敗」「今日未產出」（tone 見 DESIGN_SYSTEM §4），當天有名單時再接小字「生成 {HH:MM} · 基準日 {MM/DD}」（`generated_text`，別天才做完的是「{MM/DD} {HH:MM}」；`list_date`）；顯示的名單不是當天的時（前一晚、週末、今天還沒產出或產出失敗）再加 warning badge「舊單，非今日訊號（{MM/DD}）」（`briefing.stale.text`）。沒有 `briefing` 的舊 API 照 #1146：`is_today=false` 時 warning badge「{MM/DD} 的名單」。下一行小字「模型 {llm_model} · 提示 {prompt_version} · AI 推論，未經驗證」（沒有模型寫「未記錄」）。
   - **沒有產出**（1/4 Q1-5 A）：最新一個交易日沒有自己的名單（`failure`）時，標題列下一行 warning 色「今天的 AI 短線名單沒有產出：{原因}」（持有寫「AI 持有名單」；失敗的那天不是今天時「{MM/DD} 的 AI 短線名單沒有產出：{原因}」），下面照常列上一份名單與它的日期 badge。原因是 `failure.reason_text`（`app.ai_list.REASON_TEXT`：呼叫的失敗同下方早盤 AI 判讀的表；名單的核對另有 `schema`「名單格式不符」、`not_in_pool`「名單含候選池以外的股票」、`duplicate_pick`「名單有重複的股票」、`rank_not_contiguous`「名次不連號」、`empty_without_reason`「空名單沒有寫原因」、`unknown_news_ref`「名單引用了不在輸入裡的新聞」、`directive_words`「名單含交易指示用語」；短線那份的 `not_in_pool` 是「名單含短線池以外的股票」、`no_short_pool`「當天沒有短線池」；那天沒有任何紀錄「沒有產出紀錄」；不認得的「其他原因」）。一份名單都沒有時只寫失敗句，或「尚無 AI 短線名單（每個交易日 08:21 開盤前產出）」（持有是「尚無 AI 持有名單…」）。載入中「AI 名單載入中…」，載入失敗「AI 名單暫時無法載入」。
   - **大盤與族群**：「大盤 {偏多／偏空／中性}（{把握高／把握中／把握低}） · 依據：{依據，依序以「＞」連接}」（依據：美股、台指期夜盤、台指期日盤、隔夜消息、加權指數）一行，理由收在它的 `<details>` 裡、預設收合（第一屏，[DESIGN_SYSTEM 今日頁頁首](DESIGN_SYSTEM.md#4-版面與導航)）；「族群：{名稱} {可能正向／可能負向／正負互見}」以「、」連接。
   - **同族群**（[#1504](https://github.com/YiCheng0608/stock-lab/issues/1504)，[AI 名單顯示](spec/ai_list.md#顯示)的 `group_overlap`）：「族群：」那一行之後、名單之前，一個預設收合的 `<details>`，摘要一行「同族群 {N} 組，曝險重疊」，展開是整行「同族群：{族群}（{產業／題材}）#{名次}、#{名次}；…。同族群的股票常一起漲跌，曝險重疊，不是各自獨立的機會」（成員相同的族群以「、」連在同一項，例如「半導體業（產業）、封測（題材）#1、#3」）；輸入快照沒有某檔族群時接「。族群無資料：#{名次}」（只有這種時摘要是「族群無資料 {N} 檔」）。沒有同族群也沒有無資料時不出現。這一行是程式依成員資料算的事實，不寫推論字樣；來源以「（產業）」「（題材）」標在每個族群後；族群的日期是名單日，和名單同一份，不另寫日期（名單不是今天時標題列已有「{MM/DD} 的名單」）。不寫「買進」「賣出」「只挑一檔」這類指示或取捨。
@@ -424,10 +424,10 @@ reason code 的日常文案由 `backend/app/presentation.py`（`REASON_LABELS`�
     | `invalid_json` | 回應格式無法解析 | `schema` | 判讀格式不符 |
     | `cli_error` | 呼叫出錯 | `coverage` | 判讀漏了或多了股票 |
     | `rate_limited` | 訂閱用量已達上限 | `reprice_without_levels` | 沒有規則價位的股票被判依開盤價重算 |
-    | `not_logged_in` | Claude Code 未登入 | `unknown_news_ref` | 判讀引用了不在輸入裡的新聞 |
-    | `cli_not_started` | Claude Code 無法啟動 | `directive_words` | 判讀含交易指示用語 |
-    | `cli_not_found` | 找不到 Claude Code | `no_time` | 判讀時間不足，未呼叫 |
-    | `cli_config_invalid` | Claude Code 設定有誤 | `prompt_hash_mismatch` | 提示詞與版本不符，未呼叫 |
+    | `not_logged_in` | AI 工具未登入 | `unknown_news_ref` | 判讀引用了不在輸入裡的新聞 |
+    | `cli_not_started` | AI 工具無法啟動 | `directive_words` | 判讀含交易指示用語 |
+    | `cli_not_found` | 找不到 AI 工具 | `no_time` | 判讀時間不足，未呼叫 |
+    | `cli_config_invalid` | AI 工具設定有誤 | `prompt_hash_mismatch` | 提示詞與版本不符，未呼叫 |
     | `api_key_env_refused` | 環境設了 API 金鑰，拒絕呼叫 | | |
 
 - **零候選**：顯示 API 的 `zero_reason_text`；`no_actionable_signals`「當日沒有成立（條件成立）的策略訊號」、`all_excluded`「成立的訊號都因 ETF、價位不合法、成交量低於門檻或評分資料不足被排除」。`status=not_computed` 寫「此交易日尚未產生候選清單」。空狀態標題分別為「當日零候選」與「尚無候選清單」，零候選保留資料日期 badge、not_computed 不顯示日期。

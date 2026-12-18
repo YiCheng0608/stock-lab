@@ -12,7 +12,7 @@
 
 ## 統籌 session
 
-同時只有一個統籌，開啟一律由 agent 執行，使用者不手動開：現任統籌觸發換手時自己開；統籌不在時使用者對任一 Claude session 說「開統籌」。要開統籌時（讀心跳檔、四行命令、原文送出的接手文）讀[參考「開啟命令」](ops/COORDINATOR_REFERENCE.md#開啟命令)。本文的 `<資料目錄>` 換成 [LOCAL](ops/LOCAL.md#正式位置使用者決定)「正式位置」表的「正式資料目錄」，`<資料目錄>/logs` 就是該表的「統籌的資料目錄的 `logs/`」；心跳檔是 `<資料目錄>/logs/coordinator-heartbeat.json`。
+同時只有一個統籌，開啟一律由 agent 執行，使用者不手動開：現任統籌觸發換手時自己開；統籌不在時使用者對任一代理 session 說「開統籌」。要開統籌時（讀心跳檔、四行命令、原文送出的接手文）讀[參考「開啟命令」](ops/COORDINATOR_REFERENCE.md#開啟命令)。本文的 `<資料目錄>` 換成 [LOCAL](ops/LOCAL.md#正式位置使用者決定)「正式位置」表的「正式資料目錄」，`<資料目錄>/logs` 就是該表的「統籌的資料目錄的 `logs/`」；心跳檔是 `<資料目錄>/logs/coordinator-heartbeat.json`。
 
 `take_over.sh` 中途停下要續跑，或要知道它某一步做什麼（含 `--from`、`--closed-only`）時讀[參考「接手腳本的步驟」](ops/COORDINATOR_REFERENCE.md#接手腳本的步驟)。
 
@@ -32,7 +32,7 @@
 
 - **事件佇列**：GitHub 與排程狀態由常駐的事件 monitor（[`monitor.sh`](../tools/ops/monitor.sh)，排程與管理見 [統籌事件 monitor](ops/MONITOR.md)）輪詢，不用 LLM；統籌 session 只處理 monitor 送來的事件，不自己輪詢 GitHub、不排定時輪詢的工作，也不自己用 gh 查 PR、CI 或新留言；接手時的 `patrol.sh --overview`，以及對某張單動作前讀那張單的本文與相關留言（[接手文](ops/COORDINATOR_REFERENCE.md#開啟命令)）不在此限。要判斷某個事件為什麼（沒）喚醒、monitor 每輪讀什麼時讀[參考「事件 monitor」](ops/COORDINATOR_REFERENCE.md#事件-monitor)。
 - **處理佇列**：被喚醒時（或自己開始一輪工作時）先跑 `bash tools/ops/wake_listener_start.sh`（wake listener 已在跑就什麼都不做），再跑 `bash tools/ops/patrol.sh`：[它](../tools/ops/patrol.sh)印出 monitor 的心跳與它最後一輪看到的 open PR 與排程日誌最後一列、[未回覆的提問](WORKFLOW.md#留言類型)、並行名額（下一點）、未處理的事件與未兌現的承諾（見下面「統籌承諾」；達換手條件時最後一行另印、exit 10）。patrol 只在統籌被喚醒或開始一輪工作時跑一次，不是輪詢。照這個順序處理：open PR 的 CI 與合併 → [未回覆的提問](WORKFLOW.md#留言類型) → #1 漏同步（exit 12）：把列出的決定補進 #1 本文，一次性的決定在它的留言加 `本文：不同步`（見下面「決策落地」）→ 看 patrol 的名額行，名額空缺就派工（下一點）→ 背景工作是否卡住；處理完以 `patrol.sh --done <seq>`（到該 seq 為止的未處理事件，含下述不喚醒的事件）或 `--done <事件 id>` 標記。patrol 印的「未查完」、`--overview` 的兩層、exit 碼、分級、「不喚醒的事件」、`gh_auth` 事件，或 patrol 因心跳屬於別的 session 而非 0 結束時，讀[參考「patrol 的輸出」](ops/COORDINATOR_REFERENCE.md#patrol-的輸出)。
-- **並行名額**（#727，決定 [6882324819](https://github.com/YiCheng0608/stock-lab/issues/727#issuecomment-6882324819)）：名額由 patrol 經 [`slots.py`](../tools/ops/slots.py) 計算，統籌照名額行派工，不自己數、不沿用前任的數。名額行怎麼讀、某張單為什麼算或不算、待辦為什麼列成有依賴、什麼時候 exit 11，讀[參考「並行名額的判定」](ops/COORDINATOR_REFERENCE.md#並行名額的判定)。
+- **並行名額**（#727，決定 [6882324819](https://github.com/YiCheng0608/stock-lab/issues/727#issuecomment-6882324819)）：名額由 patrol 經 [`slots.py`](../tools/ops/slots.py) 計算，統籌照名額行派工，不自己數、不沿用前任的數。名額行怎麼讀、某張單為什麼算或不算、待辦為什麼列成有依賴、何時 exit 11／13，讀[參考「並行名額的判定」](ops/COORDINATOR_REFERENCE.md#並行名額的判定)。
   - 統籌寫 review（含複核通過）一律以「review：可合併，必修 0 項（head `<sha>`…）」或含這兩段的第一行開頭，否則程式讀不到。
   - **等外部（不算）**：Issue 上一則第一行是 `回報：等外部（head `<sha>`）：<事件>，預計 <YYYY-MM-DD HH:MM>（台北）` 的留言，由工程師（或統籌）在只剩等外部時點時留；什麼時候失效見參考。
 - **工程師 session**（#595）：佇列有 `engineer_*` 事件、或要知道 turn hook 怎麼寫狀態檔時讀[參考「工程師 session 的狀態」](ops/COORDINATOR_REFERENCE.md#工程師-session-的狀態)；要找工程師的 terminal 或 resume 時讀[參考「工程師 terminal 與 resume」](ops/COORDINATOR_REFERENCE.md#工程師-terminal-與-resume)。

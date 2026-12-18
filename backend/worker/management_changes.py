@@ -355,7 +355,7 @@ def _time_column():
     The paths are plain text binds (a JSON-typed one is sent JSON-encoded).
     """
 
-    details = type_coerce(Event.details_json, Text)
+    details = type_coerce(func.sl_json(Event.details_json), Text)
     paths = []
     for key in ("發言時間", "SpeechTime", "AnnouncementTime"):
         escaped = key.encode("ascii", "backslashreplace").decode("ascii")

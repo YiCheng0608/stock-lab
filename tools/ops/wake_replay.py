@@ -10,7 +10,8 @@ monitor gives it now (event_queue.py), from what the line holds:
   - a comment: comment_tier() on its summary (the body's start); the monitor's own #1
     comment by the URL of a stale line; deploy.sh's #1 comment is quiet
     (coordinator_comment: it goes through comment.sh since #711);
-  - CI, merge state, new PR, slots, gh_auth, engineer_prompt_blocked: as event_queue.py
+  - CI, merge state, new PR, slots, slots_reminder (#1582), gh_auth,
+    engineer_prompt_blocked: as event_queue.py
     records them;
   - engineer_failed: failed_tier() of the error in its summary;
   - engineer_waiting, engineer_ended: quiet when the PR whose title names the Issue
@@ -26,7 +27,11 @@ new event that is not quiet, or a failed wake due again), for calibration. The c
 busy in a minute where the real monitor recorded not_idle or prompt_blocked (at a
 permission or trust menu, #720) and idle otherwise. A --done
 of the coordinator is left out: an event stays until a wake covers it, so the replay
-counts no fewer wakes than the rule would give.
+counts no fewer wakes than the rule would give. Two more approximations since #1582: a
+slots event stored in the daily window (21:30～23:30) is replayed at its own time as
+now, where the monitor today records it only after the window; and a return to a set
+of task worktrees the old key dropped as a duplicate is not in the file, so the replay
+cannot add it.
 
 Prints, for each --since (default: the whole file), the real wakes, the replayed wakes
 of the old and the new rule and how many fewer; the events by tier; and every urgent
@@ -81,6 +86,7 @@ CORE_KINDS = frozenset(
         "ci",
         "merge_state",
         "slots",
+        "slots_reminder",
         "gh_auth",
         "engineer_failed",
         "engineer_waiting",
@@ -150,8 +156,13 @@ def classify(events: list[dict], stale_urls: set[str]) -> list[dict]:
             tier = eq.NOW if str(e.get("id")).endswith(":success") else eq.URGENT
         elif kind == "merge_state":
             tier = eq.URGENT if str(e.get("id")).endswith(":DIRTY") else eq.NOW
-        elif kind in ("pr_opened", "slots"):
+        elif kind == "pr_opened":
             tier = eq.BATCH
+        elif kind == "slots":
+            # batch before #1582; recorded as now since.
+            tier = eq.NOW
+        elif kind == "slots_reminder":
+            tier = eq.NOW
         elif kind == "gh_auth":
             tier = eq.URGENT
         elif kind == eq.ENGINEER_PROMPT_BLOCKED:
