@@ -200,10 +200,12 @@ def _reading(db, kind, status="done", reason=None, payload=None) -> AiListReadin
     return reading
 
 
-def _pool(db, version, items) -> CandidatePoolRun:
+def _pool(db, version, items, computed_at=None) -> CandidatePoolRun:
     run = CandidatePoolRun(
         trading_date=T, version=version, phase="evening", status="computed", cap=40
     )
+    if computed_at is not None:
+        run.computed_at = computed_at
     db.add(run)
     db.flush()
     for instrument_id, selected, reason, rank in items:
@@ -417,6 +419,11 @@ def test_the_text_names_sources_and_dates_and_splits_short_from_hold(db):
     assert lines[0] == "📊 <b>盤前資金流向 12/17（四）</b>・樣張，未上線"
     assert "來源 臺灣證券交易所、證券櫃檯買賣中心（大盤統計）・資料日 12/16" in lines
     assert any(
+        "成交金額" in x and "（集中市場總計（含 ETF、權證等））" in x for x in lines
+    )
+    assert any("甲產業" in x and "（5 日前 12/09 第 2 名）" in x for x in lines)
+    assert any("乙產業" in x and "（5 日前 12/09 無名次）" in x for x in lines)
+    assert any(
         line.startswith("來源 證交所／櫃買日成交資料") and "hot_group_v1" in line
         for line in lines
     )
@@ -446,6 +453,8 @@ def test_the_preview_prints_the_section_beside_the_unchanged_messages(
         yield db
 
     monkeypatch.setattr(notify, "_session", session)
+    # The 缺漏 line comes from 08:20's check, as --dry-run reads it.
+    monkeypatch.setattr(notify, "day_gaps", lambda log_dir, day: ("08:20 缺漏",))
     sent = []
     monkeypatch.setattr(notify, "_post", lambda *a, **k: sent.append(a))
     parser = argparse.ArgumentParser()
@@ -467,7 +476,10 @@ def test_the_preview_prints_the_section_beside_the_unchanged_messages(
     printed = out.getvalue()
     section, actual = printed.split("===== actual", 1)
     assert "盤前資金流向" in section
-    expected = [notify.text(card) for card in notify.read(db, D)]
+    # D is past: the messages are today's code on today's database, not the sent text.
+    assert actual.startswith(f"（{flow_text.ACTUAL_REPLAY}）")
+    assert flow_text.actual_label(D, D) == flow_text.ACTUAL_TODAY
+    expected = [notify.text(card) for card in notify.read(db, D, ("08:20 缺漏",))]
     for message in expected:
         assert message in actual
     assert sent == []
@@ -558,3 +570,95 @@ def test_the_section_passes_the_outbound_quote_check(db):
     body = flow_text.text(flow.compute(db, D))
     assert "成交金額" in body
     assert quote_guard.hits(body) == []
+
+
+def test_a_pool_computed_after_the_reading_is_not_read(db):
+    # The input names no run: the list date's pool is read only when it was computed
+    # by the reading's cutoff (00:15 UTC); a later rerun is one the AI never saw.
+    ids = _market(db)
+    _pool(
+        db,
+        "candidate_pool_v2",
+        [(ids["B2"], False, "cap", None)],
+        computed_at=datetime(2026, 12, 17, 3, 0),
+    )
+    _reading(db, "hold", payload={"candidates": []})
+    db.commit()
+    hold = flow.list_context(db, D, "hold")
+    assert hold.pool is None
+    status = flow.status_of(hold, ids["B2"], "TWSE", "B2")
+    assert status.code == flow.NO_DATA
+    assert "池是之後才算的" in status.detail
+    # Computed before the cutoff: read.
+    run = db.get(CandidatePoolRun, hold_run_id(db))
+    run.computed_at = datetime(2026, 12, 16, 12, 0)
+    db.commit()
+    hold = flow.list_context(db, D, "hold")
+    assert flow.status_of(hold, ids["B2"], "TWSE", "B2").code == flow.CAPPED
+
+
+def hold_run_id(db) -> int:
+    from sqlalchemy import select
+
+    return db.scalar(
+        select(CandidatePoolRun.id).where(
+            CandidatePoolRun.version == "candidate_pool_v2"
+        )
+    )
+
+
+def test_a_failed_list_still_reads_outside_and_capped_from_its_pool(db):
+    ids = _market(db)
+    run = _pool(
+        db,
+        "candidate_pool_v2",
+        [
+            (ids["A1"], True, None, 1),
+            (ids["B2"], False, "theme_cap", None),
+        ],
+    )
+    _reading(
+        db,
+        "hold",
+        status="failed",
+        reason="rate_limited",
+        payload={"candidates": [], "pool": {"evening_run_id": run.id}},
+    )
+    db.commit()
+    hold = flow.list_context(db, D, "hold")
+    hold.reason_text = "訂閱用量已達上限"
+    assert flow.status_of(hold, ids["X1"], "TWSE", "X1").code == flow.OUTSIDE
+    assert flow.status_of(hold, ids["B2"], "TWSE", "B2").code == flow.CAPPED
+    # In the pool: whether the AI would have picked it is unknown.
+    assert flow.status_of(hold, ids["A1"], "TWSE", "A1") == flow.Status(
+        flow.NO_DATA, "今天名單未產出（訂閱用量已達上限）"
+    )
+
+
+def test_a_member_halted_on_t_is_not_a_missing_turnover():
+    # H has closes before T but none on T (halted): not counted; M has T's close and
+    # no available turnover: counted.
+    figures = flow.group_flow(
+        "g",
+        flow.INDUSTRY,
+        "g",
+        [1, 2, 3, 4],
+        {
+            1: [10.0] * 6,
+            2: [10.0] * 6,
+            3: [10.0] * 5 + [None],
+            4: [10.0] * 6,
+        },
+        {1: [1.0] * 6, 2: [1.0] * 6, 3: [1.0] * 5 + [None], 4: [1.0] * 5 + [None]},
+        [10.0] * 6,
+        [100.0] * 6,
+    )
+    assert figures.turnover_missing == 1
+
+
+def test_a_card_of_a_day_without_history_says_why(db):
+    section = flow.compute(db, D)
+    assert section["empty_reason"] == "taiex_history_short"
+    pages = flow_text.card_pages(section)
+    assert len(pages) == 1
+    assert "無資料（taiex_history_short）" in pages[0][0]

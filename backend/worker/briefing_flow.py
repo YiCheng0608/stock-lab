@@ -36,6 +36,8 @@ from typing import Any, Iterable, Mapping, Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.theme_heat import THEME_HEAT_VERSION
+
 VERSION = "briefing_flow_v1"
 SPEC = "docs/spec/briefing_flow.md"
 TOP_GROUPS = 5
@@ -49,7 +51,7 @@ THEME = "theme"
 BOARDS = (INDUSTRY, THEME)
 GROUP_TYPES = {INDUSTRY: "official_industry", THEME: "theme"}
 BOARD_LABELS = {INDUSTRY: "產業（官方產業別）", THEME: "跨業題材（題材表）"}
-RANK_SOURCES = {INDUSTRY: "hot_group_v1", THEME: "theme_heat_v1"}
+RANK_SOURCES = {INDUSTRY: "hot_group_v1", THEME: THEME_HEAT_VERSION}
 
 SHORT = "short"
 HOLD = "hold"
@@ -184,8 +186,12 @@ def group_flow(
     index_5d = _ret(index_closes, PRIOR_SESSIONS)
     rs_1d = None if ret_1d is None or index_1d is None else ret_1d - index_1d
     rs_5d = None if ret_5d is None or index_5d is None else ret_5d - index_5d
+    # Members with T's close but no available turnover on T (one halted on T is none).
     missing = sum(
-        1 for i in members if (turnover.get(i) or [None])[-1] is None and closes.get(i)
+        1
+        for i in members
+        if (turnover.get(i) or [None])[-1] is None
+        and (closes.get(i) or [None])[-1] is not None
     )
     return GroupFlow(
         group_id=group_id,
@@ -240,6 +246,7 @@ class ListContext:
     input_symbols: set[tuple[str, str]] | None = None
     pool: dict[int, list[PoolItem]] | None = None
     pool_run_ids: tuple[int, ...] = ()
+    pool_note: str | None = None  # why no pool was read, when there is a reason
 
 
 @dataclass(frozen=True)
@@ -258,10 +265,10 @@ def status_of(
     """The stock's status in the list (docs/spec/briefing_flow.md「名單狀態」), read
     from the stored rows only; whatever is not stored is 無資料, never a guess."""
 
-    if context.status != "done":
-        why = context.reason_text or context.reason or context.status
-        return Status(NO_DATA, f"今天名單未產出（{why}）")
-    pick = context.picks.get(instrument_id)
+    done = context.status == "done"
+    why = context.reason_text or context.reason or context.status
+    unmade = Status(NO_DATA, f"今天名單未產出（{why}）")
+    pick = context.picks.get(instrument_id) if done else None
     if pick is not None:
         if pick.levels_ok:
             return Status(SELECTED, f"第 {pick.rank} 名")
@@ -270,14 +277,22 @@ def status_of(
             return Status(RISK, f"第 {pick.rank} 名，價位未顯示（{','.join(risk)}）")
         problems = ",".join(pick.problems) or "unknown"
         return Status(LEVELS, f"第 {pick.rank} 名，價位未通過核對（{problems}）")
+    # The pool's answer (outside, capped) does not depend on the AI: a failed list's
+    # input still names its pool, so those two are read on a failed day too.
     if context.pool is None:
+        if not done:
+            return unmade
         return Status(
-            NO_DATA, f"{context.list_date} 沒有{POOL_LABELS[context.kind]}紀錄"
+            NO_DATA,
+            context.pool_note
+            or f"{context.list_date} 沒有{POOL_LABELS[context.kind]}紀錄",
         )
     items = context.pool.get(instrument_id)
     if not items:
         return Status(OUTSIDE, f"{POOL_LABELS[context.kind]}沒有收它")
     if any(item.selected for item in items):
+        if not done:
+            return unmade
         if context.input_symbols is None:
             return Status(NO_DATA, "讀不到判讀的輸入")
         if (exchange, symbol) in context.input_symbols:
@@ -288,6 +303,8 @@ def status_of(
     reasons = sorted({item.reject_reason for item in items if item.reject_reason})
     if reasons and all(reason in CAP_REASONS for reason in reasons):
         return Status(CAPPED, "／".join(reasons))
+    if not done:
+        return unmade
     return Status(NO_DATA, "沒入選但沒有記原因")
 
 
@@ -376,7 +393,6 @@ def _ranks(db: Session, board: str, day: date) -> dict[str, int]:
     """The stored rank of each group of BOARD on DAY (none: not stored)."""
 
     from app.models import GroupDailyScore, ThemeGroup, ThemeHeatScore
-    from app.theme_heat import THEME_HEAT_VERSION
 
     if board == THEME:
         rows = db.execute(
@@ -448,28 +464,39 @@ def list_context(
         prompt_version=reading.prompt_version,
         pool_versions=versions,
     )
-    if reading.status != "done":
-        return context
-    for pick in db.scalars(
-        select(AiListPick).where(AiListPick.reading_id == reading.id)
-    ):
-        problems = tuple(
-            str(problem.get("check"))
-            for problem in (pick.levels_check_json or {}).get("problems") or []
-            if isinstance(problem, dict)
-        )
-        context.picks[pick.instrument_id] = Pick(
-            pick.rank, pick.display_levels_json is not None, problems
-        )
+    if reading.status == "done":
+        for pick in db.scalars(
+            select(AiListPick).where(AiListPick.reading_id == reading.id)
+        ):
+            problems = tuple(
+                str(problem.get("check"))
+                for problem in (pick.levels_check_json or {}).get("problems") or []
+                if isinstance(problem, dict)
+            )
+            context.picks[pick.instrument_id] = Pick(
+                pick.rank, pick.display_levels_json is not None, problems
+            )
     payload = reading.input_json or {}
     context.input_symbols = _input_symbols(payload)
     run_ids = _pool_run_ids(payload)
-    if not run_ids:
+    if not run_ids and reading.list_date is not None:
+        # The input names no run: the list date's runs, but only those computed by
+        # the reading's input cutoff (a pool rerun later is one the AI never saw;
+        # ai_short_input._pool_run's rule).
         runs = [
             stored_run(db, reading.list_date, phase, versions)
             for phase in ("evening", "morning")
         ]
-        run_ids = tuple(run.id for run in runs if run is not None)
+        run_ids = tuple(
+            run.id
+            for run in runs
+            if run is not None
+            and run.computed_at is not None
+            and reading.cutoff_at is not None
+            and run.computed_at <= reading.cutoff_at
+        )
+        if not run_ids and any(run is not None for run in runs):
+            context.pool_note = "判讀時還沒有池的紀錄（池是之後才算的）"
     context.pool_run_ids = run_ids
     if not run_ids:
         return context
@@ -487,7 +514,9 @@ def list_context(
 def us_indexes(db: Session, day: date) -> list[dict[str, Any]]:
     """The message's 隔夜美股 of DAY (``app.market_overview.foreign_indices``), without
     a close after the US session DAY expects: replaying an earlier day must not show
-    a close that came later (``foreign_indices`` reads the latest bar)."""
+    a close that came later (``foreign_indices`` reads the latest bar, #1626). Cut by
+    the close's date only: ``market_bars.collected_at`` is the last capture's time (a
+    recapture moves it), not when the close first came, so it cannot cut a replay."""
 
     from app.market_overview import expected_us_session, foreign_indices
 
@@ -684,6 +713,7 @@ def _list_dict(context: ListContext) -> dict[str, Any]:
         "pool_versions": list(context.pool_versions),
         "pool_run_ids": list(context.pool_run_ids),
         "pool_read": context.pool is not None,
+        "pool_note": context.pool_note,
     }
 
 

@@ -1353,9 +1353,11 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--image-out",
         help=(
-            "配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；配 --preview-flow：畫樣張的卡片草稿；一頁寫成這個路徑旁邊的"
+            "配 --dry-run：把兩則的圖片卡片各畫成 PNG（不送）；一頁寫成這個路徑旁邊的"
             " <檔名>-short.png、<檔名>-hold.png，多頁寫成 <檔名>-short-1.png…；"
-            "給目錄時寫成目錄裡的 card-short-1.png…、card-hold-1.png…"
+            "給目錄時寫成目錄裡的 card-short-1.png…、card-hold-1.png…。"
+            "配 --preview-flow：畫樣張的卡片草稿，寫成 <檔名>-flow-<n>.png 與同名 .html；"
+            "給目錄時寫成目錄裡的 flow-<n>.png"
         ),
     )
     parser.add_argument(

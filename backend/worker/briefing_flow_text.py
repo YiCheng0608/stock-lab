@@ -15,7 +15,7 @@ import shutil
 import sys
 import tempfile
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +89,7 @@ def market_lines(section: dict[str, Any]) -> list[str]:
             lines.append(f"{name}：無資料（{esc(exchange.get('reason'))}）")
             continue
         index = exchange["index"]
+        turnover = exchange.get("turnover") or {}
         breadth = exchange["breadth"]
         close = index.get("close")
         lines.append(
@@ -98,7 +99,12 @@ def market_lines(section: dict[str, Any]) -> list[str]:
             + f"｜上漲 {_count(breadth.get('advancers'))}"
             + f" 下跌 {_count(breadth.get('decliners'))}"
             + f" 平盤 {_count(breadth.get('unchanged'))}"
-            + f"｜成交金額 {yi((exchange.get('turnover') or {}).get('value'))}"
+            + f"｜成交金額 {yi(turnover.get('value'))}"
+            + (
+                f"（{esc(turnover['scope_label'])}）"
+                if turnover.get("scope_label")
+                else ""
+            )
         )
     lines.append(f"來源 {SOURCE_MARKET}・資料日 {short_day(t)}")
     lines += us_lines(us_view(section.get("us") or []))
@@ -115,9 +121,17 @@ def _flow_line(group: dict[str, Any]) -> str:
     )
 
 
-def _rank_note(group: dict[str, Any]) -> str:
+def _rank_note(group: dict[str, Any], prior_day: str | None) -> str:
     prior = group.get("prior_rank")
-    return f"5 日前第 {prior} 名" if prior is not None else "5 日前無名次"
+    when = f"5 日前 {short_day(prior_day)} " if prior_day else "5 日前"
+    return f"{when}第 {prior} 名" if prior is not None else f"{when}無名次"
+
+
+def _prior(section: dict[str, Any]) -> str | None:
+    """T−5, the first of the sessions (the date the prior ranks are read on)."""
+
+    sessions = section.get("sessions") or []
+    return sessions[0] if sessions else None
 
 
 def board_lines(section: dict[str, Any], board: str) -> list[str]:
@@ -130,7 +144,7 @@ def board_lines(section: dict[str, Any], board: str) -> list[str]:
         trend = flow.TREND_LABELS[group["trend"]]
         lines.append(
             f"{group['rank']}. {bold(esc(group['name']))}・{trend}"
-            f"（{_rank_note(group)}）"
+            f"（{_rank_note(group, _prior(section))}）"
         )
         lines.append(f"{flow_indent()}{_flow_line(group)}")
         reps = [
@@ -260,6 +274,10 @@ def _strip(line: str) -> str:
     return html.unescape(line.replace("<b>", "").replace("</b>", ""))
 
 
+TONES = {"🔴": "up", "🟢": "down"}
+TONE_MARK = "\x00"
+
+
 def _card_lines(lines: list[str]) -> list[str]:
     """The text's lines for the card: without the emoji marks (the card's font has
     none), a group's figures one part per line and the movers' 流入／流出 apart, so
@@ -267,7 +285,12 @@ def _card_lines(lines: list[str]) -> list[str]:
 
     out: list[str] = []
     for line in lines:
-        plain = "".join(ch for ch in _strip(line) if ord(ch) <= 0xFFFF).lstrip(" ")
+        stripped = _strip(line)
+        tone = next((css for mark, css in TONES.items() if mark in stripped), "")
+        plain = "".join(ch for ch in stripped if ord(ch) <= 0xFFFF).lstrip(" ")
+        if tone:  # a US index's 🔴／🟢: its line in the card's up／down colour
+            out.append(TONE_MARK + tone + TONE_MARK + plain)
+            continue
         if plain.startswith("占比變化最大：") and "；" in plain:
             head, rest = plain.split("：", 1)
             out += [head] + [flow_indent() + part for part in rest.split("；")]
@@ -286,9 +309,14 @@ def _section_html(title: str, lines: list[str]) -> tuple[str, int]:
     lines = _card_lines(lines)
     rows = []
     for line in lines:
+        tone = ""
+        if line.startswith(TONE_MARK):
+            _, tone, line = line.split(TONE_MARK, 2)
         plain = line
         sub = plain.startswith(flow_indent())
         css = "line sub" if sub else "line"
+        if tone:
+            css += f" {tone}"
         if plain.startswith("來源"):
             css += " src"
         rows.append(f'<div class="{css}">{card_esc(plain.strip())}</div>')
@@ -309,22 +337,10 @@ def _list_block(section: dict[str, Any], kind: str) -> tuple[str, list[str]]:
     return title, ([note.removesuffix("）")] if note else []) + lines[1:]
 
 
-def card_pages(section: dict[str, Any]) -> list[tuple[str, int]]:
-    """The draft's pages, each (HTML, height in CSS px): the overview with the market
-    and the industries, the themes, then the two lists' statuses."""
+def _blocks(section: dict[str, Any]) -> list[list[tuple[str, list[str]]]]:
+    """The pages' sections: the market and the industries, the themes, the lists."""
 
-    from .notify_card import PAD, _document
-
-    head_lines = text(section).splitlines()[:2]
-    head = (
-        '<header><div class="title"><h1>'
-        + html.escape(_strip(head_lines[0]).replace("📊 ", ""))
-        + '</h1></div><div class="sub muted">'
-        + html.escape(_strip(head_lines[1]))
-        + "</div></header>"
-    )
-    head_h = 40 + 24
-    blocks: list[list[tuple[str, list[str]]]] = [
+    return [
         [
             ("市場環境", market_lines(section)[1:]),
             (
@@ -340,6 +356,28 @@ def card_pages(section: dict[str, Any]) -> list[tuple[str, int]]:
         ],
         [_list_block(section, kind) for kind in flow.KINDS],
     ]
+
+
+def card_pages(section: dict[str, Any]) -> list[tuple[str, int]]:
+    """The draft's pages, each (HTML, height in CSS px): the overview with the market
+    and the industries, the themes, then the two lists' statuses."""
+
+    from .notify_card import PAD, _document
+
+    head_lines = text(section).splitlines()[:2]
+    head = (
+        '<header><div class="title"><h1>'
+        + html.escape(_strip(head_lines[0]).replace("📊 ", ""))
+        + '</h1></div><div class="sub muted">'
+        + html.escape(_strip(head_lines[1]))
+        + "</div></header>"
+    )
+    head_h = 40 + 24
+    blocks: list[list[tuple[str, list[str]]]]
+    if section.get("empty_reason"):  # as the text: one page that says why
+        blocks = [[(TITLE, [f"無資料（{section['empty_reason']}）"])]]
+    else:
+        blocks = _blocks(section)
     pages = []
     for page in blocks:
         parts = [head]
@@ -400,6 +438,21 @@ def draw(section: dict[str, Any], target: Path, out) -> int:
 # --- the preview ------------------------------------------------------------------------
 
 
+ACTUAL_TODAY = "當天實際推薦：現行 08:45 通知的內容，未改動"
+ACTUAL_REPLAY = "現行程式重算（不是當天送出的原文；原文看 scheduler 的 notify 日誌）"
+
+
+def actual_label(day: date, today: date | None = None) -> str:
+    """The ``===== actual`` heading: a past DAY is recomputed by today's code from
+    today's database (its US closes and lists may differ from what was sent: #1626),
+    never the message that went out."""
+
+    from . import notify
+
+    today = today or datetime.now(notify.job.TAIPEI).date()
+    return ACTUAL_REPLAY if day < today else ACTUAL_TODAY
+
+
 def preview(args: argparse.Namespace, out=None) -> int:
     """``notify --preview-flow``: the section, then the day's real messages as the 08:45
     run reads them (``notify.read`` and ``notify.text``, unchanged). Sends nothing and
@@ -414,7 +467,9 @@ def preview(args: argparse.Namespace, out=None) -> int:
     as_of = notify._clock(args) if getattr(args, "now", None) else None
     with notify._session() as db:
         section = flow.compute(db, today, notify._utc_naive(as_of) if as_of else None)
-        cards = notify.read(db, today, (), as_of)
+        cards = notify.read(
+            db, today, notify.day_gaps(notify._log_dir(args), today), as_of
+        )
     print(f"===== flow session_date={today.isoformat()} {DRAFT}", file=out)
     print(text(section), file=out)
     code = 0
@@ -426,7 +481,7 @@ def preview(args: argparse.Namespace, out=None) -> int:
             encoding="utf-8",
         )
         print(f"flow_json={args.json_out}", file=out)
-    print("===== actual（當天實際推薦：現行 08:45 通知的內容，未改動）", file=out)
+    print(f"===== actual（{actual_label(today)}）", file=out)
     for card in cards:
         print(f"message kind={card.ai.kind}", file=out)
         print(notify.text(card), file=out)
