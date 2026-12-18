@@ -7,6 +7,7 @@ import importlib.util
 import json
 import sys
 from datetime import date, timedelta
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -315,24 +316,48 @@ def test_price_limits_round_to_the_tick():
     )
 
 
-def test_research_rounding_keeps_the_ladder_before_2027_07_05():
-    # #925: the tool gives tick_ceil／tick_floor no exchange or session, so the
-    # dated TWSE ladder does not reach it; 1012 x 1.1 = 1113.2 -> 1110 (tick 5), as on
-    # every listed session before 2027-07-05.  After that date it is #927's.
+RESEARCH_PRICES = (9.996, 49.97, 99.93, 499.7, 999.4, 999.5, 1000.0, 1012.3, 1234.0)
+RESEARCH_PRICES += (1234.5, 2503.0, 5000.0)
+
+
+@pytest.mark.parametrize("on", [date(2015, 5, 29), date(2015, 6, 1), date(2027, 7, 2)])
+def test_research_rounding_keeps_the_ladder_before_2027_07_05(on):
+    # #927: before 2027-07-05 the dated ladder is TICK_LADDERS, so every limit
+    # is the one the tool gave without a date (all the stored research data).
     from app.strategies import levels
 
+    limit = tool.daily_limit(on)
+    for kind in ("stock", "ipo"):
+        for value in RESEARCH_PRICES:
+            base = Fraction(str(value))
+            undated = (
+                levels.tick_ceil(float(base * (1 - limit)), kind),
+                levels.tick_floor(float(base * (1 + limit)), kind),
+            )
+            assert tool.price_limits(value, kind, levels, on=on) == undated
+    # 1012 x 1.1 = 1113.2 -> 1110 (tick 5) on 2027-07-02.
     assert tool.price_limits(1012.0, "stock", levels, on=date(2027, 7, 2)) == (
         911.0,
         1110.0,
     )
-    for value in (9.996, 49.97, 99.93, 499.7, 999.4, 1012.3, 2503.0):
-        before = {"exchange": "TWSE", "session": date(2027, 7, 2)}
-        assert levels.tick_ceil(value, "stock") == levels.tick_ceil(
-            value, "stock", **before
-        )
-        assert levels.tick_floor(value, "stock") == levels.tick_floor(
-            value, "stock", **before
-        )
+
+
+@pytest.mark.parametrize("kind", ["stock", "ipo"])
+def test_research_rounding_takes_the_1_tick_from_2027_07_05(kind):
+    # Hand-worked: 1234 x 0.9 = 1110.6 -> 1111, 1234 x 1.1 = 1357.4 -> 1357
+    # (tick 1; 1115／1355 on the old tick 5).  1012 x 1.1 = 1113.2 -> 1113.
+    # Below 1,000 nothing moves: 800 -> 720／880.
+    from app.strategies import levels
+
+    for on in (date(2027, 7, 5), date(2027, 7, 6)):
+        assert tool.price_limits(1234.0, kind, levels, on=on) == (1111.0, 1357.0)
+        assert tool.price_limits(1012.0, kind, levels, on=on) == (911.0, 1113.0)
+        assert tool.price_limits(800.0, kind, levels, on=on) == (720.0, 880.0)
+    assert tool.price_limits(1234.0, kind, levels, on=date(2027, 7, 2)) == (
+        1115.0,
+        1355.0,
+    )
+    assert tool.price_limits(1234.0, "etf", levels, on=date(2027, 7, 5)) is None
 
 
 # --- the statistics and the verdict ------------------------------------------

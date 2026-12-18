@@ -64,7 +64,9 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
     "research": (
         "tests/test_action_tier_store.py",
         "tests/test_action_tiers.py",
+        "tests/test_ai_challenger.py",
         "tests/test_ai_list.py",
+        "tests/test_backtest_baseline.py",
         "tests/test_backtest_research.py",
         "tests/test_backtest_runs.py",
         "tests/test_backtest_signals_hidden.py",
@@ -131,6 +133,7 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round50_research.py",
         "tests/test_round55_research.py",
         "tests/test_round56_research.py",
+        "tests/test_round57_research.py",
         "tests/test_round4_research.py",
         "tests/test_round5_research.py",
         "tests/test_round6_research.py",

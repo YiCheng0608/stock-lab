@@ -62,13 +62,14 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 
 ## 工具版本
 
-`feature_evidence.VERSION` 寫在報告標題與 `tables.json` 的 `version`；分組或判定規則一改就加一，並在報告寫明改了什麼、為什麼（研究規則第 3 條）。其他工具借用的輔助函式（`INSTITUTIONS`、`_flow` 與它用的 `_total`、`_mean_volume`、`_quarter_eps`、`_revenues_known`、特徵 `revenue_yoy`）另有 `feature_evidence.SHARED_VERSION`，round11～20 把它寫進自己的 `definitions_sha256`；改了這些函式就把 `SHARED_VERSION` 加一，借用它的各輪雜湊會刻意跟著變（#1089）。`explore_research` 與 `trade_research` 的版本表在[第 2 步的工具](#第-2-步的工具)。
+`feature_evidence.VERSION` 寫在報告標題與 `tables.json` 的 `version`；分組、判定規則或特徵的定義一改就加一，並在報告寫明改了什麼、為什麼（研究規則第 3 條）。其他工具借用的輔助函式（`INSTITUTIONS`、`_flow` 與它用的 `_total`、`_mean_volume`、`_quarter_eps`、`_revenues_known`、特徵 `revenue_yoy`）另有 `feature_evidence.SHARED_VERSION`，round11～20 把它寫進自己的 `definitions_sha256`；改了這些函式就把 `SHARED_VERSION` 加一，借用它的各輪雜湊會刻意跟著變（#1089）。`explore_research` 與 `trade_research` 的版本表在[第 2 步的工具](#第-2-步的工具)。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
 | 1 | #616 | 第一版；#619 的第一輪報告用這版。離散值特徵的五分位差永遠缺值，五分位差缺值或異號一律記「沒有證據」 |
 | 2 | #643 | **看完第一輪（#619）結果後提出**：同值讓最高或最低一組整段為空時改用高低兩組（上面的「分組」）；判定表補上五分位差缺值記「無法判定」、驗證段五分位差異號記「方向一致但不顯著」。母體、報酬口徑、切分與門檻不變；#619 的報告與結論不回頭改 |
 | 3 | #1089 | 只改兩個特徵的輸入，分組與判定規則不變：`borrowed_sell_surge` 改讀研究 DB 的 `securities_lending_daily.sbl_sell_shares`（官方 TWT93U／`margin/sbl` 的借券賣出當日賣出股數），`day_trade_ratio` 改為 `day_trade_daily.day_trade_shares`（官方 TWTB4U／`intraday/stat` 的當沖成交股數）÷ 同日日線成交股數，分母 0 或缺值時缺值。為什麼：這兩個值在 `chip_snapshots` 從來沒有接過來源、全部是空值（#1085），兩個特徵在第 1、2 版永遠缺值；其他特徵在同一份 fixture 上的輸出不變（`test_evidence_tools.py`）。另加 `--coverage-only`（每年日線與各特徵有值的列數，不算報酬） |
+| 4 | [#1636](https://github.com/YiCheng0608/stock-lab/issues/1636) | 只改兩個特徵的分母，分組與判定規則不變：`eps_yield`、`eps_growth_yield` 改除以 T 的**未還原**收盤（`feature_evidence._raw_close`＝還原收盤 ÷ `Series.scale`，用已載入的 panel、不另讀 `market_bars`）。為什麼：之前除以還原收盤，還原係數含 T 之後的除權息與減資，拿它排序等於偷看未來（前視偏差，PR #1629 review）。`_quarter_eps` 沒改，`SHARED_VERSION` 不加；各輪的 `definitions_sha256` 都不含這兩個函式，全部不變（#1636 以程式核對 50 個模組）。借用者原地跟著改：`explore_research` X4 的 `eps_growth_yield` > 0 只看正負號，名單不變；#689 的 `trust_eps` 見[評分改版研究](#評分改版研究)。其他特徵與條件在同一份副本上的輸出逐列相同 |
 
 ## 出場規則研究
 
@@ -93,7 +94,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 - 成交與不進場照 `tracking_v2`（[tracking](tracking.md#口徑版本)），視窗是訊號日後 20 根。
 - 一字鎖漲停（當根最低 ≥ 漲停價）買不到，下一根再判斷。
 - 漲跌停價：前一根收盤換到當根的價格基準後，乘上當根交易日的漲跌幅（2015-05-29 以前 ±7%，2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），照升降單位取整。漲停往下取、跌停往上取，同 [strategy_levels](strategy_levels.md)。ETF 不判斷漲跌停。
-  - 研究工具取整不帶日期與市場別，一律用 2027-07-05 以前的表（`TICK_LADDERS`，千元以上 5 元）。上市股千元以上 2027-07-05 起改 1 元（[#925](https://github.com/YiCheng0608/stock-lab/issues/925)），研究工具在這天以後的上市千元以上取整會比實際粗；連同上櫃的換表，留給 [#927](https://github.com/YiCheng0608/stock-lab/issues/927)。
+  - 研究工具依那一根的交易日取整，和產品用同一張表：2027-07-04 以前是 `TICK_LADDERS`（千元以上 5 元），2027-07-05 起上市、上櫃的股票都是 500 元以上 1 元（[#925](https://github.com/YiCheng0608/stock-lab/issues/925)、[#927](https://github.com/YiCheng0608/stock-lab/issues/927)，見[狀態紀錄](#狀態紀錄)「升降單位」的「2027-07-05 起」）。
 
 **出場慣例**：所有規則都一樣，現行 E0 也套用。
 - 停損與目標：開盤已越過價位就用開盤價，否則用價位，賣出扣 5 bps。
@@ -197,6 +198,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 **怎麼讀結果**
 - 「照名單做贏」只認「贏過基準」；回撤、換手只列出，不參與判定。
 - 同時比較 9 組 × 2 個基準＝18 組（研究規則第 4 條）。
+- **兩個 EPS 特徵的舊結論是還原收盤分母，已由 #1636 重算**：#619 的第一輪（第 1 版，`eps_yield` 沒有證據、`eps_growth_yield` 日數不足無法判定）與第 2、3 版的每月特徵證據裡，`eps_yield`、`eps_growth_yield` 的分母是還原收盤（前視）。重算（正式 DB 唯讀副本、`--end 2026-11-30`，[#1636 7836769034](https://github.com/YiCheng0608/stock-lab/issues/1636#issuecomment-7836769034)）：`eps_yield` T+5 由「方向一致但不顯著」變為**有證據**（驗證段 t 1.98 → 2.01，剛過門檻）、T+20 仍沒有證據；`eps_growth_yield` T+5、T+20 仍沒有證據。第 4 版那個月的每月檢討不和上個月比（[每月檢討](#每月檢討)）。
 - 之後的評分改版或規則改動，用同一個工具、同一組 N × K 與判定比較改前改後。
 
 ## 評分改版研究
@@ -212,6 +214,8 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 | `trust` | 投信近 5 日買超天數（大者先） | — |
 | `trust_rev` | 同上 | 月營收創近 12 個月新高（1 先於 0） |
 | `trust_eps` | 同上 | 最新一季 EPS 年化 ÷ 股價（大者先） |
+
+- `trust_eps` 的次鍵是 `feature_evidence.eps_yield`。#689 跑的時候它除以**還原收盤**（含 T 之後的除權息與減資，前視），`feature_evidence` 第 4 版（[#1636](https://github.com/YiCheng0608/stock-lab/issues/1636)）起改除以 T 的未還原收盤；#689 已產出的 `trust_eps` 結果是舊分母，不重跑（它只是研究用的次排序鍵，沒有進產品），重跑會改變同分內的順序。
 
 - 主鍵是 T+5 唯一「有證據」的特徵；次鍵是 T+5「方向一致但不顯著」，只當對照。
 - 特徵缺值排最後、不剔除。同分（主鍵只有 0～5，同分很多）以 `sha256("<T>:<instrument_id>")` 排序：固定、可重現、不帶任何特徵，「前 N 名」量到的只有特徵本身。
@@ -328,7 +332,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 | 變強：前瞻對象 | `WATCHES` 的每個鍵與 H1 前瞻判「通過」就列，只當紀錄，附 `KIND_NOTES` 的動作，不觸發進產品 | `better`、`PASSING` |
 | 變強：特徵升級 | `feature_evidence.FEATURES`（條件不列）任一期間比上個月升級、本月至少「方向一致但不顯著」，而且已登記的假設沒用過；列成下一輪研究的候選，照探索、驗證兩段做，不直接進策略（[研究規則](#研究規則)第 1 條） | `better`、`BETTER_FLOOR` |
 | 「用過」怎麼查 | `explore_ledger.json` 每一筆（沒寫 `tool` 的是 `explore_research`）的工具的 `HYPOTHESES[代號]`，加上 `portfolio_research.HYPOTHESES` 與 `forward_watch.WATCHES` 的定義，`repr` 裡出現特徵鍵（整字）就算用過。只用中文標籤描述、沒寫鍵名的假設比對不到，可能被誤列成沒用過，`summary.md` 的變強段寫明這個限制，統籌看清單時刪掉 | `registered_features`、`USED_NOTE` |
-| 沒有上個月可比 | 沒有 `--previous`：特徵升降兩項寫「沒有上個月可比（沒有 --previous），不列」，前瞻對象與今日名單照列。上個月沒有、本月有的特徵、條件或期間（新加的鍵或期間，`feature_evidence.VERSION` 沒升）不比，那一項寫「`<鍵>` T+<h>：上個月沒有，不比」：條件與已進產品策略用到的特徵列在變差，`FEATURES` 列在變強，「判定有變」表也列出；上個月 feature_evidence 失敗寫「上個月 feature_evidence 失敗，不比」；`feature_evidence.VERSION` 不同整段不比，寫「判定規則改版（第 v 版→第 v 版），不比」（研究規則第 3 條）。`--previous` 沒有 `review.json` 或格式版本不同，跑之前就拒絕（exit 2） | `_comparison`、`_missing`、`NOT_LAST_MONTH`、`read_previous`、`REVIEW_FORMAT` |
+| 沒有上個月可比 | 沒有 `--previous`：特徵升降兩項寫「沒有上個月可比（沒有 --previous），不列」，前瞻對象與今日名單照列。上個月沒有、本月有的特徵、條件或期間（新加的鍵或期間，`feature_evidence.VERSION` 沒升）不比，那一項寫「`<鍵>` T+<h>：上個月沒有，不比」：條件與已進產品策略用到的特徵列在變差，`FEATURES` 列在變強，「判定有變」表也列出；上個月 feature_evidence 失敗寫「上個月 feature_evidence 失敗，不比」；`feature_evidence.VERSION` 不同整段不比，寫「判定規則改版（第 v 版→第 v 版），不比。」，接著照抄中間各版改了什麼（`feature_evidence.VERSION_CHANGES`，#1636）（研究規則第 3 條）。`--previous` 沒有 `review.json` 或格式版本不同，跑之前就拒絕（exit 2） | `_comparison`、`_missing`、`NOT_LAST_MONTH`、`read_previous`、`REVIEW_FORMAT` |
 | 子入口失敗 | 本月某個前瞻對象或 H1 失敗，變差、變強兩張清單都寫「`<名稱>` 失敗，未判」（「（沒有）」不代表沒跑）；成績單失敗，變差寫同一句；本月 feature_evidence 失敗，特徵兩項寫「本月 feature_evidence 失敗，未判」 | `worse`、`better`、`_failed_items`、`_comparison` |
 | 變差、變強：候選池的來源（第 2 版，[#1069 決定 7203530697](https://github.com/YiCheng0608/stock-lab/issues/1069#issuecomment-7203530697)） | `candidate_pool_score` 的每個來源（`candidate_pool_v2` 起 17 個），T+5、T+20 各判（`forward_judge`，M＝60，從池的第一天起累積）：判「輸給基準」進變差、「通過」進變強（只當紀錄），動作「候選池只決定 AI 看哪些股票：統籌在 #1 提案調整來源或上限；改 `PoolConfig` 預設值要留 `決定：`」。另列的組（全池、層級、來源數、被上限擋掉、AI 判 keep／reprice）與對流動母體的參考值不進清單。子入口失敗時兩張清單都寫「`candidate_pool_score` 失敗，未判」 | `pool_items`、`POOL_NOTE`、`pool_facts` |
 | 早盤 AI 判錯清單 | 不進清單，只放一段（判錯筆數與提案步驟的原因）；提案與換版照 [premarket_ai](premarket_ai.md#判錯清單與改版提案) 自己的規則 | `error_facts` |
@@ -818,7 +822,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - B2 的全市場措施日（`round9_research.market_wide`，[第九輪實作釋義](#第九輪實作釋義)）：某交易所某天整份名單新增 `X` 的檔數 ≥ 該天名單檔數的 80% 時，那天那個交易所不產生訊號，日子另列。分子是那天整份名單上 `x_start` 成立的檔數（不限母體，`round9_research.new_x`），分母是那天名單的檔數；80% 是 `MARKET_WIDE_SHARE`，以分數比較、算進 `definitions_sha256`。另一個交易所同一天不受影響。
   - B2 的成交與出場：`round9_research.enter_next_open`，T+1 開盤成交、期限 1 日；T+1 停牌、沒有日線（`TradeBars` 的不可成交）記放棄 `not_tradable`，漲停鎖死記放棄 `limit_up`，兩類分開列。出場是 `trade_research.settle`，停損給一個沒有任何一根碰得到的值（−∞）、目標給 None，所以只剩持有到期（成交日算第 1 天，第 5 個交易日收盤）、跌停與停牌順延、下市、轉板與段末結算；`trades.csv` 沒有停損與目標欄。超額、t（`overlap=20`）與判定同[逐筆評估](#逐筆評估)，另加「有成交的訊號日 < 60」記無法判定。
   - B3：`round9_research.limit_up_close`，T 或前一根停牌、收盤缺值或 ≤ 0，或算不出漲停價時不符合；收盤 ≥ 漲停價 − 1e-9 就成立。漲停價是 `portfolio_research.Market.limits` 的上限：前一根收盤換到 T 的未還原基準（除權息日用還原係數換），經 `exit_research.price_limits` 依日期乘 (1 ＋ 漲跌幅)、`tick_floor` 往下取升降單位；1e-9 是 `exit_research.EPS`，同引擎判斷鎖死的容差。符合的不排序，依 `sha256("<T>:<instrument_id>")` 取前 20 名；不足 20 檔時只買那幾檔，每檔仍是子帳戶現金的 1／20，餘額留現金。
-  - 升降單位：#922 已查過，2005-03-01 起到現在沒有改過，下一次是 2027-07-05（[#922 提問 7056180205](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056180205)、#925），B3 的期間都用現行的 `tick_floor`。
+  - 升降單位：#922 已查過，2005-03-01 起到現在沒有改過，下一次是 2027-07-05（[#922 提問 7056180205](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056180205)、#925、#927），B3 的期間都在那之前，用的是 2027-07-05 以前的表。
   - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。B3 從 2015-06-01 起，兩段都是 ±10%；B2 的 T+1 漲停鎖死與出場的跌停鎖死也依當根的日期（2008～2015-05 是 ±7%）。
   - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.205（t < 3.205 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。B2 用逐筆的訊號日序列代入同一個判定。
 - **探索**：`python tools/research/round9_research.py --db /research/stock.db --segment exploration --hypotheses <B1,B2,B3 或其中幾個> --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）；`margin_lists` 也只讀到那天。
@@ -2775,6 +2779,74 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | --- | --- | --- |
 | 1 | #1588 | 第一版 |
 
+**第五十七輪 BW1 的假設**（[第五十七輪：BW1](#第五十七輪bw1)）：`tools/research/round57_research.py`（[#1592](https://github.com/YiCheng0608/stock-lab/issues/1592)）。BW1 寫在 `round57_research.HYPOTHESES`，不在 `explore_research.HYPOTHESES`、`trade_research.HYPOTHESES`、其他輪的工具（`round4_research`～`round55_research`，含 `round28_al1_research`、`round28_al2_research`）或 `model_research` 裡；命令列一樣沒有改參數、起日、門檻或 cutoff 的旗標（每月第一個週一～週五的交易日、10 天、60 個月、斜率的式子、缺值原因的順序、小者先、N＝20、每檔 1／20、持有到下一個事件日、均量 1,000 張、第一個 T 2012-12-03 都寫死）。BW1 是一個帳戶（X7 的事件日帳戶規則，`explore_research.simulate_events`，BW1 `top`＝20，母體與子母體 `top` 空）：母體（`evidence_lib.universe`）、載入（`explore_research.load_context`，經 `round42_research.reduction_adjusted`）、發行股數（`model_features.load_shares`）、標的狀態（`round15_research.load_statuses`）、Z1／Y2／W1／W2／J4 的名單（`round8_research.rank`、`round7_research.rank`、`round6_research.rank`、`round12_research.rank_j4`，各自的 `Context` 共用同一份 panel）、AN1 的名單（`round30_research.dt_ratio_60`、`load_day_trades`）、X5 的名單（`round26_research.x5_names`）、AF1 的名單（`round24_research.af_names`，估值 `round23_research.load_valuations`，季事件日 `round14_research.quarter_events`）、各年的名次分位摘要（`round29_research.turnover_summary`）、Spearman 與平均名次（`round55_research.average_ranks`、`spearman`）、各年平均（`round55_research._summary`）、TAIEX 的交易日與報告的格（`round55_research.taiex_days`、`_num`、`_labels`、`_cell`）、產業分布（`round50_research.industries_of`）、T+1 買得到的檔數（`round50_research._fillable`）、依年的下市、轉板股（`round23_research.delisted_by_year`）、重疊（`round10_research.overlap_share`、`overlap_summary`）、排序鍵（`round5_research.order_key`）、報告的列（`round5_research._window_facts`、`threshold`）、`explore_judge`、公開檢查、紀錄檔與紀錄檔可寫的檢查（`ledger_write_problem`）都 import 自現有工具。新寫的只有 NULL 成交量的讀取（`load_null_volumes`）、TO(m) 的月表（`build_months`、`Months`）、事件日（`monthly_events`）、`vt_60`、名單與另列（`plan_bw1`、`ranked_names`、`an1_names`、`af1_event`、`af1_names`、`rank_shares`、`unrestricted`、`delisted_rows`、`invested_estimate`）、資料的檢查（`bar_checks`）、`--coverage-only` 的提問條件（`questions`）、月事件日的分段窗口（`segment_window`）與拒絕（`table_problems`）；`_prerequisites` 照 `round55_research` 的寫法另寫一份，讀本工具的 `MIN_SEGMENT_DAYS`。探索段、驗證段與 `--coverage-only` 在讀日線前各自拒絕：
+
+- 成員表不在或 sha256 不是 `mainstream_research.MEMBERS_SHA256`。
+- DB 沒有 `shares_outstanding_daily`，或少了讀的欄（`instrument_id`、`trading_date`、`shares_issued`、`source`）：`model_features.load_shares` 沒有表時回空的、不拒絕，每一檔都會缺值，不是登記段的跑法。
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round57_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **一份 panel**：`round57_research.load` 用 `explore_research.load_context` 讀一份 panel（日線、成交金額），另讀 `shares_outstanding_daily`（`model_features.load_shares`：`trading_date` ≤ 該段最後一天，只讀本交易所的來源）、`market_bars` 裡 `stock`／`ipo` 的 `volume` 是 NULL 的（`instrument_id`, `trading_date`）、AN1 用的當沖（`round30_research.load_day_trades`）、AF1 用的估值（`round23_research.load_valuations`，季事件日當天）、成員表（`mainstream_research.read_members`，讀到該段最後一天以前的快照）與 `instruments.status`。to(d) 讀完就併成每檔每月的日數、to(d) 的和與發行股數的最小、最大，日資料不留。三段都從副本起點讀日線（`LOAD_FROM`，規則 `LOAD_RULE` 算進 `definitions_sha256`），不讀段末以後的任何日線、發行股數列、當沖與估值；上櫃 2007-04-23～2007-11-30 的日線照日線排除清單不讀。
+- **算法**：照[第五十七輪：BW1](#第五十七輪bw1)與[第五十七輪實作釋義](#第五十七輪實作釋義)。
+  - BW1：`plan_bw1` 每個事件日 T（`monthly_events`：每月第一個週一～週五的 `Panel.sessions`，週六補班日跳過）：母體是 `evidence_lib.universe`（T 日有日線、沒停牌、往前 20 根均量 ≥ 1,000 張），子集是母體裡 `vt_60` 有值的。
+    to(d) 是同一檔、同一天的 `market_bars.volume` ÷ `shares_outstanding_daily.shares_issued`，發行股數照 `model_features.load_shares`（上市只讀 `twse_mi_qfiis`；上櫃讀 `tpex_daily_quotes`，那一天沒有時讀 `tpex_daily_close_quotes`；另一個交易所的來源不讀；不往前沿用；股數 ≤ 0 當沒有值）；`volume` 是 NULL（另讀，`evidence_lib` 把它讀成 0）或那一天沒有發行股數列的日子沒有 to(d)，`volume`＝0 的日子 to(d)＝0 照算，停牌的日線不算；月份以 `trading_date` 的年月歸，有 to(d) 的日子 < 10 天的月缺值；T 在 y-m 月時窗口是 (y-m − 60)～(y-m − 1)，T 所在月份不用；缺值的原因依序判、每檔只算第一個：窗口裡有月份沒有任何 to(d)（含窗口早於研究 DB 的起始月或這一檔的第一根日線）、有月份不足 10 天、60 個 TO 的平均 ≤ 0；`vt_60`＝0 或是正的照值排序，不是缺值；缺值的不進子集，留在母體與基準；只在有值的檔裡小者先、同值以 `sha256("<T>:<instrument_id>")` 小者先取前 20，兩市一起排，每檔是 T+1 開盤帳戶現金的 1／20，不足 20 檔的部分留現金、不以缺值的檔遞補；名單裡買不到的那一份（停牌、沒有日線、漲停鎖死）留現金，不遞補。
+  - 發行股數 `shares_issued` ≤ 0 的列 `model_features.load_shares` 讀成沒有值，那一天沒有 to(d)（照 import，不另判）。
+  - `vt_60`＝斜率 ÷ 60 個 TO 的平均，斜率＝Σ(k − 30.5)(TO(k) − 平均) ÷ 17,995，k＝1 是窗口最早的月。
+  - 段的邊界照通則（[實作釋義](#實作釋義)「兩段各自獨立模擬」，訊號依 T 的下一個交易日分段）：探索段第一個事件日是 2012-12-03（之前不買，淨值從下一個交易日起），驗證段是 2020-01-02；名單持有到下一個事件日收盤，段末之後的那一筆不賣（期末未賣）。
+  - 統籌已定（#1592 決定 [7686188236](https://github.com/YiCheng0608/stock-lab/issues/1592#issuecomment-7686188236)）：AF1 取 T 當天或之前最近一個季事件日 E（含 T 當天），名單照 `round24_research.af_names`，母體取 E 的共同口徑母體；集中度在子集裡算、同值取平均名次（`rank_shares`：`average_ranks` 的平均名次 ÷ 子集檔數；更正決定 [7686907487](https://github.com/YiCheng0608/stock-lab/issues/1592#issuecomment-7686907487)，不照 `round29_research.turnover_shares` 的最小名次），60 日平均成交金額的名次分位同法；`volume` 是 NULL 的日線另讀、不算 to(d)，`volume`＝0 的非停牌日線 to(d)＝0；`--coverage-only` 只寫死登記段「依事件日的檔數」落在兩段的 24 列、第 16 點的段落表與子集範圍，這 24 列的日期每一個都要是工具算出的事件日。
+  - 報告開頭寫文獻讀到哪裡與存活者偏差：
+    文獻讀到哪裡：Haugen & Baker (1996) 沒取得全文（OpenAlex、Semantic Scholar 標 closed，ScienceDirect 403，Wayback 沒有快照），定義照 Chen & Zimmermann 的程式（讀了全文）與 `SignalDoc.csv`；Lee & Swaminathan (2000)、McLean & Pontiff (2016) 讀了出版版全文；Jacobs & Müller 讀了 2017 年工作論文全文（Online Appendix 沒取得）；Gervais, Kaniel & Mingelgrin (2001)、Hanna & Ready (2005) 只讀摘要；Merton (1987)、Brennan, Chordia & Subrahmanyam (1998) 只核對書目；Hou, Xue & Zhang 只讀 global-q.org 的 testing portfolios 頁；台股的文獻只讀摘要（期刊兩篇、碩士論文一篇）
+
+    - 存活者偏差（BW1）：`market_bars` 與 `shares_outstanding_daily` 含之後下市、轉板的公司；上櫃轉上市的公司是兩個標的，各自的日線各算、不接起來（第 12 點）；依年的下市、轉板股缺值檔次在 `BW1/summary.md` 的「依年的下市、轉板股」
+
+    另列（只列出、不判定）：
+    - 每個事件日：母體檔數、子集檔數（母體裡 `vt_60` 有值的）、名單檔數、各缺值原因的檔數（窗口有月份沒有日線、有月份不足 10 天、平均 ≤ 0）。只列出、不判定
+    - 名單的集中度：名單在子集裡三個名次分位的中位數，每檔是在子集裡的名次（小者為 1，同值取平均名次）÷ 子集檔數（最小的是 1／n、最大的是 1）：近 12 個月平均日週轉率（窗口最後 12 個 TO(m) 的算術平均）、窗口內發行股數最大 ÷ 最小（窗口內有 to(d) 的日子的 `shares_issued`）、上市月數（第一根日 K 的月份到 T 的月份；第一根日 K 落在研究 DB 起始月（上市 2004-02、上櫃 2007-12）的照算，另列名單裡這種檔的檔數）。只列出、不判定
+    - 名單在母體「60 日平均成交金額」（`explore_research.turnover_60`）的名次分位中位數，算法同上；`turnover_60` 缺值的不算。只列出、不判定
+    - 名單的產業分布：每個事件日，名單依官方產業的逐月成員表（T 日取 `snapshot_date` ≤ T 的最新一份，`mainstream_research.group_members`）分的檔數，列檔數最多的 3 個產業（同數依產業代碼）與「未知」（成員表沒有這一檔）的檔數；一檔有幾個產業碼時每個碼各算一次，產業檔數加總可以大於名單檔數；成員表涵蓋 2013-01～2024-09，之後的事件日用最後一份；2012-12-03 早於第一份快照，名單都記「未知」。只列出、不改排序
+    - 和 Z1（`round8_research`）、Y2（`round7_research`）、W1、W2（`round6_research`）、J4（`round12_research`）、AN1（`round30_research`）各第 1 版前 20 名、X5（`explore_research` 第 2 版的 `HYPOTHESES["X5"]`）的 50 檔的重疊比例，各輪用各自工具現行版本在同一個 T 算；AF1（`round23_research` 第 1 版，`round24_research.af_names`）用 T 當天或之前最近一個季事件日（`round14_research.quarter_events`）的前 20 名，2013-05-15 以前沒有名單：|BW1 的名單 ∩ 對方的名單| ÷ BW1 當天的名單檔數；BW1 或對方當天沒有名單的事件日不計入平均，天數另列。只列出、不判定
+    - 子集 ∩ 對方變數有值的公司裡，`vt_60` 和 `turnover_cv_240`（Y2）、`amihud_60`（W1）、`reversal_720_240`（W2）的 Spearman 排序相關（兩邊同值取平均名次）；不到 2 檔或一邊全部同值時不算。只列出、不判定
+    - 不限母體的 `vt_60` 有值（照登記段「依事件日的檔數」的「60 個月版有值」另列）：數讀進來的全部 `stock`／`ipo` 標的，不只母體
+    - 依年（T 的年）列母體裡 `status` 是 `delisted`／`transferred` 的檔次（每個事件日數一次）與其中 `vt_60` 缺值的檔次（依原因），另列其他檔次（現存股）的缺值比例對照。只列出、不判定
+    - 對子母體的超額：子母體是 T 日在母體內、`vt_60` 有值的全部股票，同一帳戶規則（X7 的事件日帳戶）等權買進、持有到下一個事件日。只列出、不判定
+    - 平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數）。只列出、不判定
+  - 名單與成交：`picks.csv`、`trades.csv` 有公司代號，只留在本機的輸出目錄（研究 volume 或 `stock-lab-data/evidence/<單號>/`），不推 `pr-assets`、不貼 Issue／PR；公開的只有 `explore.md`、`explore.json`、`summary.md`、`tables.json`、`equity.csv`、`coverage.md`、`coverage.json`、`ledger-entries.json` 這類只含日期、假設代號與計數的檔，不寫股票代號與公司名稱。
+  - 限制與反面證據（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：
+    - BW1：① 原文沒讀全文：量用股數還是週轉率、Table 1 的內容、原文的解釋，都靠 CZ 的程式與二手轉述（決定第 1 點）。原文沒有自己的理論；② 和 CZ／文獻的差別：週轉率（CZ 是成交股數）、60 個月都要有值（CZ 至少 30）、不 trim（CZ 刪上下 1%）、窗口不含 T 所在月、每月換倉取 20 檔只做多（CZ 是五分位、每年 6 月換、持有 12 個月）；③ 做多那一邊的機制只是作者的解釋：L&S 的動能生命週期沒有被檢定過；L&S 的 ΔV 也不是本輪的斜率；④ 和低週轉、長期輸家、價值股可能重疊：L&S 說低量股多是價值股與被忽略的股票；看第 17 點的集中度與重疊；⑤ 排除的公司：上市未滿 5 年、窗口內有一個月不足 10 天（停牌超過半個月）、轉板後未滿 5 年的，都不在子集，母體仍含它們。停牌多半是困境，排除的方向和本假設相反；⑥ 每月整批換：慢變數每月換，多半換回同幾檔，成本比每年換多；母體也同樣每月換，超額不受影響，絕對報酬受影響；⑦ 量的口徑：成交股數含零股、盤後定價、鉅額；2020-10-26 起有盤中零股，零股的比例很小，不另處理；⑧ 反面與衰退：MP 的平均衰退、Hanna & Ready、Gervais 等的短期反向、HXZ 是否收錄沒核實、台股沒有直接證據（第 18 點）
+  - 漲跌幅依日期：`exit_research.daily_limit`（2015-06-01 起 ±10%，2015-05-29 以前 ±7%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.481（登記段的 3.481；t < 3.481 判「前瞻觀察」，沒有 t 下限），寫死、算進 `definitions_sha256`；本輪 1 個、累計 100 個。
+- **探索**：`python tools/research/round57_research.py --db /research/stock.db --segment exploration --hypotheses BW1 --out <目錄> [--min-free-gb 2] [--members <成員表>]`。讀 DB 時只讀 2019-12-31（含）以前的日線、發行股數列、當沖與估值，日線從頭讀（同 `explore_research`）。第一個事件日是 2012-12-03，之前不買。成員表預設是 DB 旁的 `research/industry_members/`。
+- **驗證**：`python tools/research/round57_research.py --db /research/stock.db --segment validation --exploration-report <探索的 explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out <目錄> [--min-free-gb 2]`。拒絕條件同 `explore_research` 的驗證；報告要是本工具的探索段報告（`design` 是 `1592`），`definitions_sha256` 和現在的程式相同。讀到 2024-09-27；第一個事件日是 2020-01-02。判「通過」的另跑已用段（2024-09-30～2026-11-13，只列出，成員表用最後一份），寫在 `BW1/used/`。載入已用段之前先放掉驗證段的資料（PR #905 review [7053124013](https://github.com/YiCheng0608/stock-lab/pull/905#issuecomment-7053124013)），同一時間只留一份。
+- **`--coverage-only`**（`--segment exploration`，不接受 `--hypotheses`）：只寫 `coverage.md`／`coverage.json`，不跑模擬、不算報酬、不記紀錄檔，跑幾次都可以。探索段與驗證段各自載入到各自的段末（先探索段、放掉它的 panel 再載入驗證段，同一時間只留一份）；已用段不讀。
+  - 只數檔數、日期與計數；`vt_60` 是訊號的輸入，照算；不跑模擬、不算持有期間的報酬，對子母體的超額不列
+  - 第 17 點的另列（不含報酬）與探索段的 `tables.json` 用同一套算法，測試鎖住兩邊相同。
+  - 平均投入比例是不讀價格的估計：每個有名單的事件日，名單裡 T+1 買得到（有日線、沒停牌、不是漲停鎖死）的檔數 ÷ 20 的平均，不計順延；期末未賣的比例由探索段、驗證段的報告列模擬的實數
+  - 資料的檢查：`stock`／`ipo` 的日線（`trading_date` ≤ 段末）`volume` 是 NULL、是 0、`is_suspended` 的列數；`shares_outstanding_daily`（`trading_date` ≤ 段末）上櫃兩個來源同一檔、同一天都有列的筆數；載入的非停牌日線裡沒有本交易所發行股數列的日數（只列出）
+  - 和登記段第 16 點的段落表對照：段內交易日數研究 DB 的 TAIEX `trading_date`（同登記段），探索段從第一個訊號日 2012-12-03、驗證段從 2020-01-02 數到段末；日線的交易日（`Panel.sessions`）並列、不比；本工具有淨值的交易日從第一個事件日的下一個交易日起，和登記段從第一個訊號日（驗證段從段首）算的日數差是口徑差；事件日以 `Panel.sessions` 數，另以 TAIEX 的 `trading_date` 照同一個取法數、列出兩邊不同的日子
+  - 和登記段「依事件日的檔數」對照（每年 1 月、6 月的抽樣）：工具的子集（共同口徑母體 ∩ `vt_60` 有值）對登記段的「∩ 母體（BW1）」，工具的母體對登記段的「近似母體」，不限母體的 `vt_60` 有值對「60 個月版有值」；口徑差：登記段的母體是近似（T 日有日線、往前 20 根均量、`stock`／`ipo`），提問的腳本的「60 個月版有值」不要求 T 日有日線，發行股數取當天各來源的最大值、不分交易所；「30 個月版」與它的三欄是提問時的比較，不對照
+  - 耗時：總耗時、峰值記憶體，每段的載入耗時（另列 panel、發行股數、NULL 成交量、月表、當沖、估值、成員表）與名單（`plan`、`vt_60`）、另列（各重疊名單、產業、Spearman、不限母體）的耗時。
+  - 探索段前先提問的情況（#1592 範圍第 5 項），出現任一種先在工具單提問、不跑探索段：段內交易日數或事件日（數目、第一個與最後一個）和第 16 點的表不同，或以 `Panel.sessions` 數的事件日和以 TAIEX 數的不同；「依事件日的檔數」落在段內的日期有一個不是本工具的事件日；表上任一列的子集檔數和「∩ 母體（BW1）」差超過 10%，任一個事件日的子集不足 20 檔，或子集檔數落在第 16 點的範圍（探索段 267～537、驗證段 401～798 檔）之外；資料的檢查裡 `volume` 是 NULL、是 0、`is_suspended` 的列數，或上櫃兩個來源同一天都有列的筆數，有一項不是 0；重疊用的模組或版本（含 X5、AF1 的名單經過的 `round26_research`、`round24_research`）和 Issue「統籌已定」列的不同
+- **紀錄檔**：和其他工具共用 DB 旁的 `explore-ledger.json` 與 repo 的 `tools/research/explore_ledger.json`，每一筆另有 `"tool": "round57_research"`、`"round": 57`。代號不重疊，各工具互不擋；同一代號、同一工具版本的探索段只跑一次，驗證段只跑一次。
+- **輸出**（檔名、雜湊與公開方式同 `explore_research`）：
+  - `explore.md`：第一行是「explore.json 的 sha256：`<雜湊>`」，接著是文獻讀到哪裡、BW1 的存活者偏差、本輪 1 個、累計 100 個、探索段與驗證段的門檻、分段、引擎、BW1 的限制；驗證段另寫前瞻觀察的條件（t < 3.481（沒有 t 下限））；總表列方向、日數（有淨值的交易日）、對加權指數的超額與 t、對母體的超額與 t、絕對報酬與判定；總表下另列事件日與有訊號的事件日、對子母體的超額、平均投入比例與期末未賣的比例；判「通過」時另列已用段（只列出）。
+  - `explore.json`：同上的總表（另有 `engine` 與第 17 點的另列），另有 `tool`、`design`（`1592`）、`validation_min_t`、`definitions_sha256`、工具 commit、副本資訊與先決條件。
+  - `BW1/summary.md`（開頭先寫文獻讀到哪裡與存活者偏差，再列判定、分段、退化的判準與限制；另有「平均投入比例與期末未賣」與第 17 點的各段另列）、`tables.json`、`equity.csv`（日期與 BW1、母體、子母體的淨值與加權指數）；`picks.csv`（每個事件日的名單：名次、交易所與代號、`vt_60`、60 個 TO 的平均、近 12 個月平均、發行股數最大 ÷ 最小、上市月數、雜湊前 12 碼）、`trades.csv` 與旁邊的 `README.md`（寫明兩檔只留本機）。
+  - `ledger-entries.json`：本次寫進紀錄檔的那一筆。
+- **耗時與記憶體**：照上面的跑法 `--memory 4g --memory-swap 4g`（探索段與 `--coverage-only` 加 `--oom-score-adj 1000`，驗證段不加）。`--coverage-only` 在研究 DB（副本最新交易日 2026-11-13，alembic `0079_commodity_prices`）以 head `2b7e72d5` 的 image 實跑 1,005 秒（容器 1,009 秒）、峰值 2.45 GB（`docker stats` 每 5 秒取樣最高 2.44 GiB；2026-12-18，起跑時容器內 MemAvailable 5,274,284 kB，沒有放寬）：探索段載入 330 秒（panel 207 秒、發行股數 30 秒、`volume` 是 NULL 的列 21 秒、季事件日的估值 45 秒；資料的檢查 39.6 秒）、名單與另列 38.7 秒（`j4_order` 7.2 秒、`an1_order` 5.8 秒、不限母體的 `vt_60` 9.9 秒），驗證段載入 482 秒（panel 295 秒、發行股數 51 秒、`volume` 是 NULL 的列 48 秒；資料的檢查 63.7 秒）、名單與另列 41.4 秒。和登記段第 16 點的段落表（探索段 1,738 日、85 個事件日 2012-12-03～2019-12-02，驗證段 1,153 日、57 個事件日 2020-01-02～2024-09-02）逐項相同，以 `Panel.sessions` 與 TAIEX 數的事件日相同；「依事件日的檔數」24 列的子集對「∩ 母體（BW1）」、母體對「近似母體」逐列相同，不限母體的 `vt_60` 有值對「60 個月版有值」23 列相同、2018-01-02 少 1 檔（1,288 對 1,289，口徑差見上面 `--coverage-only` 的說明）；資料的檢查四項都是 0，還原的減資停止買賣沒有不給因子的列；「探索段前先提問的情況」全部沒有。探索段估約 7 分鐘：載入 330 秒＋名單與另列約 39 秒＋3 份模擬約 25 秒（照 `round50_research` 那一段量的 `simulate_events` 秒數依交易日與檔數換算：1,737 日、85 個事件日、母體 326～655 檔、子集 267～537 檔，以最多的檔數算，是上限），峰值約 2.5 GB。
+- 文件與程式用同一套說法：BW1 的退化判準、另列、存活者偏差、限制與文獻讀到哪裡的說明是 `round57_research` 的 `DEGENERATE`、`OVERLAP_NOTE`、`LIMITS`（`coverage.md` 的說明句 `COVERAGE_NOTES` 引用同一份 `DEGENERATE` 與 `OVERLAP_NOTE`），本段逐字照抄，`backend/tests/test_round57_research.py` 比對本段，改了一邊沒改另一邊就紅。
+
+**`round57_research` 的版本**：`round57_research.VERSION` 寫在報告標題、`explore.json`／`tables.json` 與紀錄檔，也算進 `definitions_sha256`（BW1 的定義；事件日；`shares_outstanding_daily` 與讀的欄、各交易所的來源、`model_features` 的版本、定義雜湊與 `load_shares` 的程式雜湊；`market_bars.volume`、NULL 與 0 的規則、不篩量；月的歸法、10 天、60 個月、窗口不含 T 所在月、30.5、17,995、平均的下限、缺值的原因與順序；排序與 sha256 排序鍵、N 20、每檔 1／20、不足與買不到的留現金、賣出、基準、子母體；帳戶、母體、載入與判定（`explore_research` 的版本與雜湊）、`reduction_adjusted`（`round42_research` 的版本與雜湊）；重疊的 8 個名單（`round8_research`、`round7_research`、`round6_research`、`round12_research`、`round30_research`（含當沖的表）、`round26_research`、`round23_research`、`round24_research` 的版本與雜湊與各自的 `HYPOTHESES`、各名單用的 `Context`、AF1 取 E 的規則與 `round14_research` 的版本與雜湊）、名次分位與集中度的規則（平均名次、`round29_research`、近 12 個月、研究 DB 的起始月）、`round55_research` 的版本與雜湊（import 的 helper）、X5／AF1 名單經過的模組與版本（`LIST_TOOLS`）、產業分布（`round50_research`）、下市與轉板（`round23_research`）、標的狀態（`round15_research`）；起日（第一個 T 2012-12-03）、驗證段第一個事件日與日線排除清單（`bar_exclusions.json` 的 sha256）；分段與段的邊界；還原（`CAPITAL_REDUCTION`、`ADJUST_RULE` 與 `portfolio_research` 的還原規則）；另列的規則：成員表（`mainstream_research` 的版本、雜湊、`MEMBERS_SHA256`）、產業的檔數 3、重疊（`round10_research` 的版本與雜湊）、還原的摘要（`round37_research` 的版本與雜湊）、Spearman 的變數與規則、下市與轉板的狀態；報告的列（`round5_research` 的版本與雜湊）；名單檔只留本機的規則（`OVERLAP_NOTE["private"]`）、`picks.csv` 的欄與缺值原因、集中度、資料檢查的名稱；`--coverage-only` 對照用的登記段數字（段內交易日數、事件日、子集範圍、依事件日的檔數 24 列）、段內交易日的數法（`DAYS_RULE`，TAIEX 的 `trading_date`）、資料檢查的規則、10%、20 檔；漲跌幅、成本、門檻）。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1592 | 第一版 |
+
+**純量化基線**（不是假設、不登記、不寫紀錄檔，不計入[多重比較](#多重比較)的累計數）：`tools/research/backtest_baseline.py`（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）照現行短線池與候選池的規則，用歷史重建每天的名單（只留有歷史的來源），以 `portfolio_research.load_market(capital_reduction=True)` 讀 panel、`portfolio_research.simulate` 進出場，輸出滾動 60、120 交易日與分行情的超額、勝率、淨期望與尾損，來源標 `historical_sim`。輸出照[分段](#分段)切開、滾動窗不跨段；**驗證段預設不跑、不輸出**（`--include-validation` 只在第二批的驗證步驟用，[#1604 決定 7817584670](https://github.com/YiCheng0608/stock-lab/issues/1604#issuecomment-7817584670)），基線的結果也不得用來挑驗證段要測的假設。規則、資料盤點與三種來源的定義見 [backtest_data](backtest_data.md)。
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
@@ -2845,6 +2917,9 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 舊表每一段的單位，都是新表單位的整數倍，所以照新表取出的漲停價 ≥ 真實漲停價、跌停價 ≤ 真實跌停價。方向和上面相同：只會把鎖死的根判成買得到或賣得掉。
   - 規模：同一份唯讀計數，漲跌幅 ±7%、2004-02-11～2005-02-28 共 176,048 根（只有上市）。「舊表判成鎖死、新表沒判成」的根數，漲停是 2004 年 137 根、2005-01～02 24 根，跌停是 2004 年 450 根、2005-01～02 10 根；反方向是 0（[#922 回報 7056390811](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056390811)）。
   - 上櫃日線 2007 年起才有，不受影響。
+  - **2027-07-05 起**（[#927](https://github.com/YiCheng0608/stock-lab/issues/927)，統籌決定 [7830822305](https://github.com/YiCheng0608/stock-lab/issues/927#issuecomment-7830822305)）：上市（證交所營業細則第 62 條）與上櫃（櫃買中心業務規則第 55 條，證櫃交字第11500810061號）的股票同一天改成 500 元以上 1 元。`exit_research.price_limits(..., on=<交易日>)` 以 `exchange="TWSE", session=on` 呼叫 `tick_ceil`／`tick_floor`，和產品的 [strategy_levels](strategy_levels.md) 同一張表；兩市場同一天換同一張表（`app.strategies.levels.STOCK_LADDER_2027_EXCHANGES`，測試釘住同一天、同一價位兩市場取整相同），所以不必傳各標的的市場別。`portfolio_research.Market.limits` 經它取整，跟著換。
+    - 2027-07-04 以前的取整不變：那段日期的表就是 `TICK_LADDERS`，和不給日期時一樣（`backend/tests/test_exit_research.py` 對 2015-05-29、2015-06-01、2027-07-02 與各價格帶逐一比對）。研究 DB 的資料都在 2027-07-05 以前，已發表的報告、驗證與帳本的數字都不變。
+    - 各研究入口的 `VERSION` 與 `definitions_sha256` 不變：升降單位表本來就不在任何研究入口的 `definitions()` 裡，這是交易所規則的事實，不是研究定義的選擇；把日期寫進去會讓 `forward_watch` 拒絕 F2、P2、A1 等前瞻。2027-07-05 以後前瞻監測照真實的 1 元判鎖死。PR 附全部研究入口與 `forward_watch` 各條的雜湊和 master `15c509ff` 逐一比對，全部相同。
 
 **限制：第三十六輪以前的工具不還原減資停止買賣與面額變更的跳動**（[#1340](https://github.com/YiCheng0608/stock-lab/issues/1340)，發現於 [#1339 提問 7471963643](https://github.com/YiCheng0608/stock-lab/issues/1339#issuecomment-7471963643)，統籌決定 [7472424423](https://github.com/YiCheng0608/stock-lab/issues/1340#issuecomment-7472424423)）
 
@@ -2978,6 +3053,8 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | BL1 | 49 | 沒有通過（探索段） | 2026-12-12 | −0.87 | [#1527 7637404838](https://github.com/YiCheng0608/stock-lab/issues/1527#issuecomment-7637404838) |
 | BM1 | 50 | 沒有通過（探索段） | 2026-12-12 | 0.35 | [#1543 7643529378](https://github.com/YiCheng0608/stock-lab/issues/1543#issuecomment-7643529378) |
 | BU1 | 55 | 驗證段反轉 | 2026-12-13 | 2.15／−1.41 | [探索 #1578 7672054572](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672054572)、[驗證 #1578 7672249194](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672249194) |
+| BV1 | 56 | 沒有通過（探索段） | 2026-12-18 | 0.37 | [#1622 7835147424](https://github.com/YiCheng0608/stock-lab/issues/1622#issuecomment-7835147424) |
+| BW1 | 57 | 沒有通過（探索段） | 2026-12-18 | 0.21 | [#1625 7835500591](https://github.com/YiCheng0608/stock-lab/issues/1625#issuecomment-7835500591) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
 - S1～S3、X3、X4、X7、H1 用到月營收或 EPS。研究 DB 多數下市公司沒有月營收，偏差有利於假設，處理照 [#867 決定 7032683717](https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7032683717)。
@@ -3021,7 +3098,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 | X1 | 持有較久、低換手 | `momentum_120`（120 日報酬）大者先 | 20／60 | 日線 | 上櫃日行情 2007-04-23 起第 120 個交易日 |
 | X2 | 持有較久、低換手 | `high_gap_240`（收盤 ÷ 240 日最高價 − 1）大者先，越接近高點越前 | 20／60 | 日線 | 2007-04-23 起第 240 個交易日 |
 | X3 | 籌碼＋基本面 | 只取 `revenue_yoy` > 0，依 `institutional_flow_20`（三大法人 20 日淨買超 ÷ 前 20 日均量）大者先 | 10／20 | 日線、三大法人、月營收（含去年同月） | 上櫃三大法人 2014-12-01 起第 20 個交易日 |
-| X4 | 籌碼＋基本面 | 只取 `revenue_yoy` > 0 且 `eps_growth_yield` > 0，依「最新一季 EPS × 4 ÷ T 日**未還原**收盤」大者先（同 `eps_yield`，只把股價換成 `market_bars.close`） | 20／60 | 日線、月營收、季報 EPS | 2014Q2 的法定申報期限（2014-08-14；單季年增要 2013Q1、Q2 與 2014Q1、Q2） |
+| X4 | 籌碼＋基本面 | 只取 `revenue_yoy` > 0 且 `eps_growth_yield` > 0，依「最新一季 EPS × 4 ÷ T 日**未還原**收盤」大者先（同 `eps_yield`，只把股價換成 `market_bars.close`；`feature_evidence` 第 4 版起 `eps_yield` 也除以未還原收盤，[#1636](https://github.com/YiCheng0608/stock-lab/issues/1636)） | 20／60 | 日線、月營收、季報 EPS | 2014Q2 的法定申報期限（2014-08-14；單季年增要 2013Q1、Q2 與 2014Q1、Q2） |
 | X5 | 大型股傾向 | 母體中「60 日平均成交金額」前 50 名，全部等權買進、不排序 | 50／60 | 日線、成交金額 | 2007-04-23 起第 60 個交易日 |
 | X6 | 大型股傾向 | 母體中「60 日平均成交金額」前 150 名，依 `institutional_flow_20` 大者先 | 10／20 | 日線、成交金額、三大法人 | 2014-12-01 起第 60 個交易日 |
 | X7 | 事件：月營收公布 | 事件日調倉（見下） | 20／到下一個事件日 | 日線、月營收 | 2014-01-10（2013-01 起滿 12 個月） |
@@ -12231,12 +12308,14 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **重疊比例只列出**：分母是 BW1 當天的名單檔數；BW1 或對方當天沒有名單的日子不計入平均，同第十五～五十六輪。各輪的名單用各自工具現行版本的定義在同一個 T 算，不另寫一份。Spearman 排序相關在「子集 ∩ 對方變數有值」的公司裡算，兩邊同值取平均名次。
 - **產業分布的取法**：同[第五十輪實作釋義](#第五十輪實作釋義)：一檔在成員表同一份快照有幾個產業碼時，每個碼各算一次；成員表沒有這一檔的記「未知」；成員表 2024-09 以後的事件日用最後一份，報告註明。成員表從 2013-01 起，第一個事件日 2012-12-03 早於第一份快照，照第五十輪的取法那一天沒有快照，名單都記「未知」。只影響只列出的那一欄，不影響名單。
 
-### 文獻異象清單對照（Chen & Zimmermann）
+### 文獻異象清單對照
 
-research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
+research-loop 找候選的第 4 處（#1 [決定 7683141385](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683141385)、[7683328359](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7683328359)）。
 
-- **清單**：Chen & Zimmermann `OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分兩張單，不重疊。
-- **對照到第五十五輪**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種狀態。只依定義判斷，不看各輪報告的數字。
+- **清單**：A、B 用 Chen & Zimmermann（CZ），C 用 Jensen, Kelly & Pedersen（JKP）。
+  - CZ：`OpenSourceAP/CrossSection` 的 `SignalDoc.csv`，commit `9f053398c499`（2026-10-27，GPL-2.0）。`Cat.Signal` 是 `Predictor` 的 212 個依 `Cat.Data` 分 A、B 兩張單，不重疊。
+  - JKP：153 個因子，先和 CZ 的 212 個配對，配上的不重做，見 C 段。
+- **對照的狀態**：已登記、已評估不登記、同機制、缺資料、資料晚於 2017 年底、不適用、候選七種；C 另加「CZ 已對照」。A、B 對照到第五十五輪，C 對照到第五十七輪。只依定義判斷，不看各輪報告的數字。
 - **不算登記次數**：對照與候選排序都不是登記，不進[多重比較](#多重比較)的累計；候選要由之後的登記單照本檔的規則登記。
 
 #### A：價格、交易、選擇權、事件、其他（#1580）
@@ -12272,6 +12351,27 @@ research-loop 找候選的第 5 處（#1 [決定 7683141385](https://github.com/
 - **對照表**：[`pr-assets/1581` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1581/catalog)。每列寫狀態、對應的代號或理由，以及依據的本檔段落。
 - **候選**：ChAssetTurnover（資產週轉率的變化大者先，Soliman 2008）。排進研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 87 項（[決定 7683670845](https://github.com/YiCheng0608/stock-lab/issues/1581#issuecomment-7683670845)）。
 - **存證**：`stock-lab-data/evidence/1581/`。內容有下載的原檔、對照腳本與研究 DB 的唯讀計數，以及外部請求紀錄。
+
+#### C：Jensen, Kelly & Pedersen (2023)（#1637）
+
+- **版本**：作者 repo `bkelly-lab/ReplicationCrisis`，commit `67174c7f170bf8b952b3c86876f187fd9970b5ba`（2026-05-29）。repo 沒有授權條款，原檔不進 repo、不推 `pr-assets`。
+  - `GlobalFactors/Factor Details.xlsx`：sha256 `4c579e4dcb93eed0897941d8f5f84e9cc784a2d3fc696be68a29a24e68206141`。
+  - `GlobalFactors/Cluster Labels.csv`：sha256 `22c7fdd214218d1210ab9922efed59bf607538098cc06b6f2c5f326d2e6cf64b`。
+  - 只讀定義（這兩個檔，加上算特徵的 `.sas` 程式）。jkpfactors.com 與 repo 外的因子報酬都沒有下載或打開：那些含台灣 2020 年以後的報酬，看了就等於看到驗證段（[研究規則](#研究規則)第 3 條）。
+- **因子數**：153。
+- **和 CZ 配對**：配上 100 個，狀態記「CZ 已對照」，照 A、B 的對照表，不重做。
+  - 規則：同一個排序量才算配上；窗口、頻率、連續值或 0/1、分母時點不同的照樣算，差在哪裡寫在對照表的「配對依據」欄。CZ 那邊只認 212 個 predictor，一個 acronym 只配一個因子。
+  - 結果：同一篇文獻、同一個量 91 個；同一個量、JKP 引的文獻不同 9 個。
+  - 沒配上的 53 個：36 個在 CZ 是 `Placebo`（A、B 只計數、沒對照），17 個 CZ 沒有同一個量；這 53 個逐一對照本檔。
+- **對照到**：[第五十七輪](#第五十七輪bw1) BW1（master `80549a63`），加上當時還沒合併的第五十八輪 BX（PR #1627）、第五十九輪 BZ（PR #1629）的登記段。
+- **各狀態計數**：CZ 已對照 100、已登記 3、已評估不登記 3、同機制 46、缺資料 1、資料晚於 2017 年底 0、不適用 0、候選 0。
+- **對照表**：[`pr-assets/1637` 的 `catalog.csv`、`catalog.md`](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1637/catalog)。每列寫狀態、對應的代號或理由、依據的本檔段落、`CZ acronym` 與配對依據；只寫清單、代號與計數，不寫個股。
+- **候選**：沒有，不加 #1314 的列（[決定 7837075454](https://github.com/YiCheng0608/stock-lab/issues/1637#issuecomment-7837075454)）。最接近的三個都歸同機制：
+  - `sale_bev`（資產週轉率的水準，Soliman 2008）：和 BV1 同一篇、同一個量的水準，BV1 的狀態已知，緊接著登記同族變形就是挑結果。
+  - `ocf_at_chg1`（營業現金流對資產的年變化）：X4 的盈餘年差換現金口徑，[第十五輪](#第十五輪p1p3) P4 不登記的理由同樣適用。
+  - `kz_index`（Kaplan-Zingales 指數）：AG4、AF1、AH1、V3、AG2 的固定權重合成，同 AM4 與 B 段 tang 的前例。
+- **HXZ 不另開對照單**：CZ 的 `Comparison_to_MetaReplications.csv` 已對過 Hou, Xue & Zhang 的清單，HXZ 的因子多數和 CZ、JKP 重疊，期望值低。research-loop 第 2 步的「文獻異象清單對照」這次算用完，下次輪到時照第 5 處（從沒列過的資料）。
+- **存證**：`stock-lab-data/evidence/1637/`。內容有下載的定義檔與 tree 清單、對照腳本、本檔與 PR diff 的 grep 輸出，以及外部請求紀錄（GitHub `gh api` 13 個，非 GitHub 0 個）。沒有查研究 DB。
 
 ## 隔夜美股條件研究
 

@@ -52,6 +52,8 @@ BACKEND_READ_FILES: frozenset[str] = frozenset(
         # backend/tests/test_round8_research.py and test_round9_research.py compare the
         # round8_research (#918) and round9_research (#926) sections.
         "docs/spec/evidence.md",
+        # backend/tests/test_backtest_baseline.py checks the inventory items and sources (#1604).
+        "docs/spec/backtest_data.md",
         # backend/tests/test_ai_list_score.py pins the 對答案 section (#1147).
         "docs/spec/ai_list.md",
         # backend/tests/test_ai_short_score.py pins the 對答案 section (#1233).

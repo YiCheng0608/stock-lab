@@ -27,7 +27,7 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 - `--wait-timeout`：`compose up --wait` 等服務 healthy 的秒數，預設 300。`--no-comment` 不在 #1 留言，只用於臨時 checkout 與 project 的演練（[`tools/compose/deploy_smoke.sh`](../tools/compose/deploy_smoke.sh)，CI `compose` job）。演練成功後也會跑真的[主機清理](ops/LOCAL.md#主機清理)，在主機上演練時先設 `STOCK_SWEEP=off`。
 - `WEB_PORT`、`API_PORT`、`STOCK_ENV_FILE`（[Docker compose](ops/SETUP.md#docker-compose)）：呼叫端 shell 裡的這三個變數一律丟掉，避免剛跑過 smoke 的 shell 把正式 project 換到別的埠或 env file。compose 改從發佈 checkout 的 `.env`、再來是 compose 檔的預設取得；要指定時用 `--web-port`、`--api-port`、`--env-file`（演練用）。
 
-下列任一情況拒絕並 exit 1，發佈 checkout 的 HEAD、工作樹與 tag，以及 image、容器、volume 都不變（在 fetch 之後才發現的拒絕，會刪掉 fetch 新建的 tag ref；部署前就有的同名 tag 保留；DB revision 一項在 build 之後，只多出新 build 的 image）：
+下列任一情況拒絕並 exit 1，發佈 checkout 的 HEAD、工作樹與 tag，以及 image、容器、volume 都不變（在 fetch 之後才發現的拒絕，會刪掉 fetch 新建的 tag ref；部署前就有的同名 tag 保留；DB revision 一項與 build 後再查的早上時段在 build 之後，只多出新 build 的 image）：
 
 | 檢查 | 拒絕條件 |
 | --- | --- |
@@ -35,10 +35,11 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 | tag | `git ls-remote origin` 沒有這個 tag |
 | CI | tag 所在 commit **自己的** CI（`gh run list --commit <sha> --workflow CI`）最新一次（run id 最大的，同時建立的 run 列出順序不定）不是 success：紅、執行中或沒有都拒絕。不要求是 master 的祖先（`release/v1` 的 commit 有自己的 CI） |
 | 排程 | volume 的 `locks/` 的 daily、news、watchdog 鎖（[daily／news 工作的註冊與管理](ops/platform/windows.md#dailynews-工作的註冊與管理)，與 job 同一套檔案鎖）有任一被持有。三把鎖由 `docker exec` 在該 project 一個執行中、掛著 volume 的容器內以 `worker.job lock --keep-stdin` 取得：scheduler 優先，沒有時用 api 或 `compose run` 的臨時容器（手動跑的 job 也在這裡被擋下）。鎖持有到新容器起來、讀回完成（`deploy.sh` 關閉 stdin 或中途結束就釋放）；job 在這段時間起跑會記 `already_running`。舊容器被 `up` 換掉時鎖隨它釋放，新 scheduler 只在下一個觸發時間才跑 job。api、scheduler 都沒在執行時沒有 job 能持有鎖，不取鎖（輸出 `"locks": "none"`） |
+| 早上時段（#1618） | 台北交易日 08:15:00～08:50:00（兩端都拒絕；08:14:59、08:50:01 照常）：早上的名單與通知在這段跑（night 08:15、preopen 08:20、premarket-ai／ai-list／ai-short 08:21、notify 08:45，[排程](ops/SCHEDULING.md)），這些 job 各拿自己的鎖（night、preopen、premarket_ai、ai_list、ai_short、notify），都不是上一列的 daily、news、watchdog，鎖的檢查看不到它們，部署重建 scheduler 會把跑到一半的殺掉（12/16 08:45 的通知第一輪，#1603）。訊息寫出時段與下一個可部署時間（當天 08:50:01）。時間是主機時鐘換成台北時間；週一到週五落在時段內時，才在上一列拿鎖的同一個容器以 [`morning_window.py`](../tools/ops/morning_window.py) 讀 volume 裡 DB 的休市表（`trading_calendar_days`，判讀與 notify 相同：`worker.notify.is_trading_day`，沒標休市的平日是交易日），讀不到或 `DEPLOY_LOCK_WAIT`（預設 120）秒內沒有回答都當交易日；api、scheduler 都沒在執行時沒有 job 會被殺，不查。build 要幾分鐘，所以寫部署記錄、換任何容器之前再查一次（像 DB revision 一樣退回發佈 checkout、留下新 image；這一次讀不到時間或讀不懂檢查結果也一樣走這條，不 exit 2）。時段寫死在 `morning_window.py`，不跟排程連動；早上的 job 改時刻、移出時段時 `test_deploy_window.py` 會紅，要同步改這裡與該檔。沒有旁路選項：要部署就等 08:50:01。`DEPLOY_NOW`（含時區的 ISO 時間）只是測試時鐘（測試與 `deploy_smoke.sh` 用），有設時 stderr 印出它，正式部署不設 |
 | 版本 | tag 早於 #340（tag 的 `docker-compose.yml` 沒有 `STOCK_RELEASE_TAG`）：那一版的 image 不帶 tag，部署後無法核對跑的版本。早於 #314 的 tag 也屬於這種 |
 | DB revision（#456） | build 之後、換任何容器之前，新 backend image 的臨時容器（`docker run --rm --network none`，volume 以 `:ro` 唯讀掛載，[`db_revision.py`](../tools/ops/db_revision.py) 經 stdin 傳入）以 `mode=ro` 讀 volume 裡 DB 的 `alembic_version`，與該 image 的 alembic head（`app/migration_revisions.py` 最後一個）比對，不相同就拒絕。**落後**（DB 的 revision 在 tag 的 chain 裡但較舊）：訊息寫出兩個 revision，stderr 印出開維護模式（scheduler 是 #468 以前的 image 時改為停 scheduler）、備份、換 tag 與 `init-db` 的命令，照[含 migration 的版本](#含-migration-的版本)做完再以同一個 tag 重跑。**超前**（DB 的 revision 不在 tag 的 chain 裡，例如部署回舊 tag）：照[版本回退](#版本回退)。沒有 `<project>_stock-data` volume（先查，`docker run -v` 會建出空的）、volume 裡沒有 `stock.db`、`alembic_version` 不是恰好一列也拒絕。輸出的 JSON 多 `db_revision`、`head` 兩欄。腳本不跑 `init-db`、不寫 DB。這一項拒絕時剛 build 的 image 留著（之後的 build 走快取），發佈 checkout 退回部署前的 HEAD（原本在 branch 上就回到該 branch），fetch 新建的 tag ref 刪掉 |
 
-全部通過後依序：fetch 該 tag（本機已有同名但指向別處的 tag 時 fetch 失敗，拒絕）→ `git checkout <tag>`（detached HEAD）並讀回 HEAD → `docker compose build`（`STOCK_RELEASE_TAG=<tag>`、`STOCK_GIT_HEAD=<該 commit>`，image 內的 `STOCK_IMAGE_TAG`／`STOCK_GIT_HEAD` 就是這兩個）→ 以新 image 唯讀比對 DB revision（上表最後一列）→ 在新 image 的臨時容器把部署記錄寫進 volume → `docker compose up -d --no-build --wait` → 讀回三個服務跑的都是該 tag 的 image、新 scheduler 自己的版本核對（`watchdog_helper.py deploy-image`）是 ok → 在新 scheduler 跑 `maintenance off --only-manual`，關掉手動開的維護模式，結果補寫進部署記錄的 `maintenance`（#468）→ 釋放鎖 → 刪舊版 image（下段）→ 主機清理（[`sweep.sh`](../tools/ops/sweep.sh)，[本機路徑「主機清理」](ops/LOCAL.md#主機清理)）→ 在 #1 留言。macOS 主機裝了事件 monitor 的主機 runner 時（[MONITOR「主機 runner」](ops/MONITOR.md)，#1509），它跑的是發佈 checkout 的 `tools/ops`：checkout 換 tag 後，常駐的 monitor 在下一輪之前記 `code_changed` 結束，launchd 一兩分鐘內重起成新版，部署不必另外操作；`bash tools/ops/monitor_runner.sh status` 可確認。
+全部通過後依序：fetch 該 tag（本機已有同名但指向別處的 tag 時 fetch 失敗，拒絕）→ `git checkout <tag>`（detached HEAD）並讀回 HEAD → `docker compose build`（`STOCK_RELEASE_TAG=<tag>`、`STOCK_GIT_HEAD=<該 commit>`，image 內的 `STOCK_IMAGE_TAG`／`STOCK_GIT_HEAD` 就是這兩個）→ 以新 image 唯讀比對 DB revision（上表最後一列）→ 再查一次早上時段 → 在新 image 的臨時容器把部署記錄寫進 volume → `docker compose up -d --no-build --wait` → 讀回三個服務跑的都是該 tag 的 image、新 scheduler 自己的版本核對（`watchdog_helper.py deploy-image`）是 ok → 在新 scheduler 跑 `maintenance off --only-manual`，關掉手動開的維護模式，結果補寫進部署記錄的 `maintenance`（#468）→ 釋放鎖 → 刪舊版 image（下段）→ 主機清理（[`sweep.sh`](../tools/ops/sweep.sh)，[本機路徑「主機清理」](ops/LOCAL.md#主機清理)）→ 在 #1 留言。macOS 主機裝了事件 monitor 的主機 runner 時（[MONITOR「主機 runner」](ops/MONITOR.md)，#1509），它跑的是發佈 checkout 的 `tools/ops`：checkout 換 tag 後，常駐的 monitor 在下一輪之前記 `code_changed` 結束，launchd 一兩分鐘內重起成新版，部署不必另外操作；`bash tools/ops/monitor_runner.sh status` 可確認。
 
 **舊版 image**（#941）：部署核對通過後，`<project>-backend`／`<project>-web` 只留這次部署的 tag 與上一版（回退用：部署前 scheduler 跑的 tag，沒有 scheduler 時看 api；不知道或跟這次同一個 tag 時，留其餘 tag 裡最新 build 的那個），其餘 tag 以 `repository:tag` 刪除、不加 `-f`；任何容器（含已停止的）在用的、名稱是任務的 tag（`t<issue>`、`task-<issue>`，由結案與主機清理處理）、其他 repository 與 base image 都不動。結果在輸出 JSON 的 `release_images`（`release_image_removed`／`release_image_kept`／`release_image_failed`），主機清理的 JSON 在 `sweep`；刪不掉或清理失敗只記在這兩欄，部署照樣成立（exit 0）。拒絕或失敗（exit 1、3）的部署不刪 image、不跑主機清理。
 
@@ -71,10 +72,10 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 | exit | 意義與處置 |
 | --- | --- |
 | 0 | 已部署並留言 |
-| 1 | 拒絕，容器、volume 與發佈 checkout 都沒變（DB revision 拒絕時多了新 build 的 image）；依訊息處理後再跑 |
+| 1 | 拒絕，容器、volume 與發佈 checkout 都沒變（DB revision 或 build 後的早上時段拒絕時多了新 build 的 image）；依訊息處理後再跑 |
 | 3 | checkout 已開始後某一步失敗。寫記錄之前（checkout、build）：容器仍跑前一版，記錄也是前一版的；寫記錄之後（`up`、讀回）：看門狗會回報 scheduler 的 image 與記錄不符。修好原因後以同一個 tag 再跑 |
 | 4 | 已部署、記錄已寫，只有 #1 留言失敗：手動補留言 |
-| 2、64 | 環境或參數錯誤，沒有動作：找不到 docker、Docker Desktop（macOS 是 OrbStack）沒開；拿鎖的容器 120 秒內沒有回應；拿鎖的容器是 #340 之前的 image，它的 `worker.job` 不認得 `--keep-stdin`：先 `docker compose -p <project> stop` 停掉舊容器再部署（#342 切換時若已有舊的 scheduler 或 api 在跑也一樣） |
+| 2、64 | 環境或參數錯誤，沒有動作：找不到 docker、Docker Desktop（macOS 是 OrbStack）沒開；拿鎖的容器 120 秒內沒有回應；拿鎖的容器是 #340 之前的 image，它的 `worker.job` 不認得 `--keep-stdin`：先 `docker compose -p <project> stop` 停掉舊容器再部署（#342 切換時若已有舊的 scheduler 或 api 在跑也一樣）；`DEPLOY_NOW` 不是含時區的 ISO 時間（64） |
 
 ## 含 migration 的版本
 

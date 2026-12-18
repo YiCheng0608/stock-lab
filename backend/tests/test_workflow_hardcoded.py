@@ -109,6 +109,7 @@ PROJECT_FILES = {
     "tools/ops/deploy.sh": "stock-lab 的部署（發佈 checkout、compose）",
     "tools/ops/copy_db.py": "取 stock-lab 正式 DB 的唯讀副本",
     "tools/ops/db_revision.py": "stock-lab DB 的 Alembic 版本",
+    "tools/ops/morning_window.py": "stock-lab 早上排程時段與休市表（deploy.sh 用，#1618）",
     "tools/ops/raw_compress.py": "壓縮 stock-lab 的 raw 抓取檔（#1439）",
     "tools/ops/convert_json.py": "stock-lab SQLite JSON 欄位的分批壓縮與還原（匯入 backend/app/json_storage，#1595）",
     "tools/ops/screenshot.cjs": "stock-lab 前端頁面的 PR 截圖",

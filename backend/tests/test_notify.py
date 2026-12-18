@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -1148,6 +1148,37 @@ def test_the_dry_run_prints_the_message_and_sends_and_writes_nothing(run_env, ca
     assert not run_env.logs.exists()
     # No card unless asked for.
     assert run_env.renders == []
+
+
+def test_the_dry_run_of_a_past_day_shows_its_us_night_not_a_later_close(
+    run_env, db, capsys
+):
+    """#1626: replaying Monday 09/07 after Tuesday's 09-08 SOX close is stored
+    shows Friday's close, as Monday 08:45 sent it."""
+
+    sox = db.scalar(
+        select(Instrument).where(
+            Instrument.exchange == US_INDEX_EXCHANGE, Instrument.symbol == "SOX"
+        )
+    )
+    db.add(
+        MarketBar(
+            instrument_id=sox.id,
+            trading_date=date(2026, 9, 8),
+            open=110.0,
+            high=110.0,
+            low=110.0,
+            close=110.0,
+            adj_close=110.0,
+            source="finmind_us_index",
+        )
+    )
+    db.commit()
+    run_env.telegram()
+    assert notify.run(_args("--dry-run", "--date", MONDAY.isoformat())) == 0
+    out = capsys.readouterr().out
+    assert "🔴 費半　103.00　+3.00%" in out.splitlines()
+    assert "110.00" not in out and "09/08" not in out
 
 
 def test_the_dry_run_draws_the_card_with_image_out(run_env, tmp_path, capsys):

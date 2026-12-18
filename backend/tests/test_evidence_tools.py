@@ -596,11 +596,74 @@ def test_a_continuous_feature_keeps_its_five_groups(evidence_result):
 
 
 def test_the_report_names_its_version(evidence_result):
-    assert evidence.VERSION == 3 and evidence_result["version"] == 3
+    assert evidence.VERSION == 4 and evidence_result["version"] == 4
     title, _blank, version = evidence.markdown(evidence_result, "x").splitlines()[:3]
-    assert title == "# 特徵證據（feature_evidence 第 3 版）"
+    assert title == "# 特徵證據（feature_evidence 第 4 版）"
     assert "看完第一輪（#619）結果後提出" in version
     assert "第 3 版（#1089）只改兩個特徵的輸入" in version
+    assert "第 4 版（#1636）只改兩個特徵的分母" in version
+    assert "未還原收盤" in version
+    # #1636 changed no borrowed piece: the rounds' definitions_sha256 stay.
+    assert evidence.SHARED_VERSION == 2
+
+
+# --- the EPS features over T's unadjusted close (Issue #1636) -------------------
+
+DIVIDEND_AT, DIVIDEND_FACTOR = 60, 0.9
+
+
+@pytest.fixture(scope="module")
+def dividend_panel(copy_db, tmp_path_factory):
+    """``copy_db`` plus an ex-dividend of stock 2 on session 60 (factor 0.9):
+    the bars before it are adjusted, those of session 55 too."""
+
+    path = tmp_path_factory.mktemp("dividend") / "stock.db"
+    path.write_bytes(copy_db.read_bytes())
+    engine = create_engine(f"sqlite:///{path}")
+    with Session(engine) as db:
+        db.add(
+            CorporateAction(
+                instrument_id=2,
+                action_date=sessions()[DIVIDEND_AT],
+                action_type="ex_dividend",
+                details_json={"price_factor": DIVIDEND_FACTOR},
+                source="test",
+            )
+        )
+        db.commit()
+    engine.dispose()
+    return lib.load_panel(path, START, tmp_path_factory.mktemp("raw"))
+
+
+def test_eps_features_divide_by_the_unadjusted_close(panel, dividend_panel):
+    item, raw = dividend_panel.series[2], closes(2)
+    at = 55  # the third quarter is known; the dividend comes after T
+    assert item.scale[at] == pytest.approx(DIVIDEND_FACTOR)
+    adjusted = item.close[at]
+    assert adjusted == pytest.approx(raw[at] * DIVIDEND_FACTOR)
+    eps_yield = feature("eps_yield")(item, at)
+    growth = feature("eps_growth_yield")(item, at)
+    assert eps_yield == pytest.approx(1.6 * 4 / raw[at])
+    assert growth == pytest.approx(0.6 / raw[at])
+    # The old denominator (the adjusted close) gives another value ...
+    assert eps_yield != pytest.approx(1.6 * 4 / adjusted)
+    assert growth != pytest.approx(0.6 / adjusted)
+    # ... and the action after T no longer changes the value at T.
+    assert eps_yield == pytest.approx(feature("eps_yield")(panel.series[2], at))
+    assert growth == pytest.approx(feature("eps_growth_yield")(panel.series[2], at))
+    # On and after the dividend the scale is 1: nothing changes there.
+    assert item.scale[DIVIDEND_AT] == 1.0
+
+
+def test_a_missing_close_is_no_eps_feature(dividend_panel):
+    item = dividend_panel.series[2]
+    keep = item.close[55]
+    try:
+        item.close[55] = float("nan")
+        assert feature("eps_yield")(item, 55) is None
+        assert feature("eps_growth_yield")(item, 55) is None
+    finally:
+        item.close[55] = keep
 
 
 # --- securities lending and day trades (Issue #1089) ---------------------------
@@ -756,7 +819,7 @@ def test_coverage_only_counts_bars_per_year_and_no_return(
     )
     assert code == 0
     result = json.loads((out / "coverage.json").read_text(encoding="utf-8"))
-    assert result["version"] == 3 and not (out / "tables.json").exists()
+    assert result["version"] == 4 and not (out / "tables.json").exists()
     years = result["years"]
     assert set(years) == {"2025", "2026"}
     total = sum(row["features"]["borrowed_sell_surge"] for row in years.values())
@@ -893,6 +956,8 @@ def test_commands_write_reports_and_not_the_database(
     assert not list(copy_db.parent.glob("stock.db-*"))
     tables = json.loads((out / "tables.json").read_text(encoding="utf-8"))
     assert tables["command"].startswith(f"python tools/research/{tool.__name__}.py")
+    if tool is evidence:
+        assert tables["version"] == 4  # #1636
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "## T+5" in summary and "## 樣本限制" in summary
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["out"]

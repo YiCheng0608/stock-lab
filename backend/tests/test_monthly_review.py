@@ -900,6 +900,28 @@ def test_another_feature_evidence_version_is_not_compared():
     )
 
 
+def test_the_eps_denominator_version_is_not_compared_and_says_why():
+    # #1636: version 3 → 4 changed eps_yield's and eps_growth_yield's denominator;
+    # the month it changes compares nothing and names what changed.
+    assert fe.VERSION == 4
+    previous = {"features": {**verdicts(), "version": 3}}
+    review = made_review()
+    why = (
+        "判定規則改版（第 3 版→第 4 版），不比。"
+        "第 4 版（#1636）只改兩個特徵的分母：EPS 殖利率與 EPS 年增額 ÷ 股價改除以 T 當天的未還原收盤；"
+        "之前除以還原收盤，還原係數含 T 之後的除權息與減資，等於偷看了未來。"
+    )
+    assert [i["text"] for i in mr.worse(review, previous)] == [f"特徵與條件降級：{why}"]
+    assert [i["text"] for i in mr.better(review, previous, {})] == [f"特徵升級：{why}"]
+    assert mr.feature_changes(review["features"], previous) == []
+    # two versions apart: both changes are named
+    older = {"features": {**verdicts(), "version": 2}}
+    text = mr.worse(review, older)[0]["text"]
+    assert "第 2 版→第 4 版" in text
+    assert fe.VERSION_CHANGES[3] in text and fe.VERSION_CHANGES[4] in text
+    assert fe.VERSION_CHANGES[2] not in text
+
+
 def test_a_failed_entry_is_listed_as_not_judged():
     review = made_review(failed=["H2", "candidate_scorecard"], scorecard=None)
     items = mr.worse(review, None)
