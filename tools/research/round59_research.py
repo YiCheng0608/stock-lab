@@ -13,7 +13,9 @@ the names with a value ranked high first, score = 1 − (rank − 1) ÷ (names w
 a value), ties sharing their mean rank; a missing value scores 0.  Equal scores
 keep the pool's order (the baseline's).
 
-- BZ1 營收獲利: the mean of the ``revenue_yoy`` and ``eps_growth_yield`` scores.
+- BZ1 營收獲利: the mean of the ``revenue_yoy`` and ``eps_growth_yield_raw``
+  scores (the latest quarter's EPS less the same quarter's a year before,
+  over T's unadjusted close; #1607 決定 7833455536).
 - BZ2 估值: the ``eps_yield_raw`` score (X4's: the latest quarter's EPS × 4
   over T's unadjusted close).
 - BZ3 趨勢: the ``momentum_60`` score.
@@ -41,10 +43,12 @@ import argparse
 import csv
 import gc
 import hashlib
+import inspect
 import json
 import statistics
 import sys
 import time
+from types import SimpleNamespace
 from bisect import bisect_left
 from collections import Counter
 from datetime import date, timedelta
@@ -89,17 +93,19 @@ MAIN_HOLD = 20
 # as the first (explore_research.start_index, as X2).
 START = ("session", date(2014, 12, 1), 20)
 LOAD_DAYS = bb.LOAD_DAYS  # calendar days of bars before a segment's first T
+FUNDAMENTALS = True  # the panel reads the monthly revenues and the EPS
+CAPITAL_REDUCTION = True  # evidence.md 開頭「還原」(#1343), as #1604
 
 FACTORS = (
     "revenue_yoy",
-    "eps_growth_yield",
+    "eps_growth_yield_raw",
     "eps_yield_raw",
     "momentum_60",
     "institutional_flow_20",
 )
 FACTOR_LABELS = {
     "revenue_yoy": "最新已公布月營收年增率",
-    "eps_growth_yield": "最新一季單季 EPS 減去年同季 ÷ T 收盤",
+    "eps_growth_yield_raw": "最新一季單季 EPS 減去年同季 ÷ T 未還原收盤",
     "eps_yield_raw": "最新一季 EPS × 4 ÷ T 未還原收盤",
     "momentum_60": "60 日報酬",
     "institutional_flow_20": "三大法人 20 日淨買超 ÷ 20 日均量",
@@ -109,8 +115,11 @@ FACTOR_LABELS = {
 HYPOTHESES: dict[str, dict[str, Any]] = {
     "BZ1": {
         "name": "營收獲利",
-        "label": "`revenue_yoy` 與 `eps_growth_yield` 兩個池內百分位分數的平均，大者先",
-        "factors": ("revenue_yoy", "eps_growth_yield"),
+        "label": (
+            "`revenue_yoy` 與 `eps_growth_yield_raw`（單季 EPS 年增額 ÷ T 未還原收盤）"
+            "兩個池內百分位分數的平均，大者先"
+        ),
+        "factors": ("revenue_yoy", "eps_growth_yield_raw"),
     },
     "BZ2": {
         "name": "估值",
@@ -136,10 +145,11 @@ HYPOTHESES: dict[str, dict[str, Any]] = {
 BASELINE = "baseline"  # #1604's top 5: the pool's own order (listed only)
 POOL = "pool"  # the whole pool, equal weight: the judged benchmark
 NEW, HELD = "new", "held"
-TAG_NAMES = {NEW: "新進", HELD: "續抱"}
 # AC-3's three classes (#1607 decision 7832186252), from the validation.
 REPLACE, ALONGSIDE, KEEP = "替換", "並列觀察", "不換"
-VOLATILE_KEYS = ex.VOLATILE_KEYS
+# Values equal to TIE_DIGITS decimals are a tie: a quarter's own EPS is a
+# difference of cumulative figures and may differ in the last bit only.
+TIE_DIGITS = 10
 
 
 # --- the scores ---------------------------------------------------------------------
@@ -156,17 +166,28 @@ def factor_values(market, instrument_id: int, day: date) -> dict[str, float | No
     if at is None:
         return out
     out["revenue_yoy"] = features.revenue_yoy(item, at)
-    out["eps_growth_yield"] = features.eps_growth_yield(item, at)
-    eps = features._quarter_eps(item, at)
-    raw = market.raw.get(instrument_id)
-    close = raw[2][at] if raw is not None else None
-    out["eps_yield_raw"] = eps[0] * 4.0 / close if eps and close and close > 0 else None
+    out["eps_growth_yield_raw"] = eps_growth_yield_raw(market, item, at)
+    out["eps_yield_raw"] = ex.eps_yield_raw(SimpleNamespace(market=market), item, at)
     out["momentum_60"] = FEATURE_FUNCTIONS["momentum_60"](item, at)
     out["institutional_flow_20"] = FEATURE_FUNCTIONS["institutional_flow_20"](item, at)
     return out
 
 
 FEATURE_FUNCTIONS = {key: function for key, _l, _g, function in features.FEATURES}
+
+
+def eps_growth_yield_raw(market, item: lib.Series, at: int) -> float | None:
+    """``feature_evidence.eps_growth_yield`` over T's unadjusted close
+    (``market_bars.close``), as X4's ``eps_yield_raw``: the adjusted close
+    carries the actions after T up to the panel's end, a look-ahead in a
+    ranking (#1607 決定 7833455536, PR #1629 review 必修 1)."""
+
+    eps = features._quarter_eps(item, at)
+    if not eps or eps[1] is None:
+        return None
+    raw = market.raw.get(item.instrument_id)
+    close = raw[2][at] if raw is not None else None
+    return (eps[0] - eps[1]) / close if close and close > 0 else None
 
 
 def _finite(value: float | None) -> bool:
@@ -177,7 +198,9 @@ def percentile_scores(values: Mapping[int, float | None]) -> dict[int, float]:
     """1 − (rank − 1) ÷ n over the names with a value, high first, a tie
     sharing its mean rank; a missing value scores 0."""
 
-    present = [(iid, float(v)) for iid, v in values.items() if _finite(v)]
+    present = [
+        (iid, round(float(v), TIE_DIGITS)) for iid, v in values.items() if _finite(v)
+    ]
     n = len(present)
     out = {iid: 0.0 for iid in values}
     present.sort(key=lambda pair: -pair[1])
@@ -489,9 +512,43 @@ def ac3_class(verdict: str | None, vs_baseline_mean: float | None) -> str:
 # --- definitions and runs -------------------------------------------------------------
 
 
+def _source_sha256(function: Callable) -> str:
+    return hashlib.sha256(inspect.getsource(function).encode("utf-8")).hexdigest()
+
+
+def _exclusions_sha256() -> str:
+    path = lib.research_report().EXCLUSIONS_PATH
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def imported_functions() -> list[Callable]:
+    """The code the pool, the factors, the engine and the verdicts run, by
+    source: ``backtest_baseline.VERSION`` and ``candidate_pool`` do not step
+    with their edits (PR #1629 review 必修 2)."""
+
+    from app import candidate_pool as cp
+
+    return [
+        bb.rebuild_day, bb.slim, bb.liquid_of, bb.ratios_of, bb.bars_of,
+        bb._merge, bb._with_themes, bb.regime_of, bb.regimes_by_day,
+        bb.last_bars, bb.exit_quote, bb.tradable_picks, bb.trade_return,
+        bb.variant_span, bb.evaluate_block, bb.excess_block, bb.trade_block,
+        bb.rolling, bb.by_regime, bb.window_ends,
+        cp.PoolConfig, cp.Entry, cp.Context, cp.stock_features, cp.select_entries,
+        cp.mops_hits, cp.revenue_hits, cp.chips_hits, cp.price_hits,
+        cp.theme_memberships, cp._bar_hit, cp._month_before, cp._percentiles,
+        cp._mean, cp._clean, cp._pair,
+        features._quarter_eps, features._revenues_known, features._latest_revenue,
+        features._yoy, features.revenue_yoy, features._momentum, features._flow,
+        ex.eps_yield_raw, ex.explore_judge, ex.start_index,
+        pr.simulate, pr.daily_returns, pr.load_market,
+    ]  # fmt: skip
+
+
 def definitions() -> dict[str, Any]:
     from app import candidate_pool as cp
 
+    er = lib._load("exit_research")
     return {
         "version": VERSION,
         "design": DESIGN,
@@ -506,16 +563,30 @@ def definitions() -> dict[str, Any]:
         "benchmarks": [BASELINE, POOL],
         "regimes": bb.REGIMES,
         "source_kind": bb.HISTORICAL_SIM,
-        "min_free_gb": bb.MIN_FREE_GB,
         "report": [GROUP_NAMES, ROLLING_FIELDS],
         "score": "1 - (rank - 1) / n over the names with a value, high first, "
         "ties at their mean rank; missing 0; equal scores keep the pool's order",
+        "tie_digits": TIE_DIGITS,
         "tags": "held when in the same group's top on the list date before",
         "top": TOP,
         "holds": HOLDS,
         "main_hold": MAIN_HOLD,
         "start": START,
         "load_days": LOAD_DAYS,
+        "load": {"fundamentals": FUNDAMENTALS, "capital_reduction": CAPITAL_REDUCTION},
+        # evidence.md 開頭「還原」
+        "adjust": {
+            "factor": pr.REDUCTION_RULE,
+            "table": pr.REDUCTION_TABLE,
+            "reasons": list(pr.REDUCTION_REASONS),
+            "fields": [list(names) for names in pr.REDUCTION_FIELDS],
+        },
+        "limit": [
+            str(er.LIMIT_BEFORE_WIDENING),
+            str(er.LIMIT_WIDENED_ON),
+            str(er.LIMIT),
+        ],  # exit_research.daily_limit by the bar's date (#922)
+        "bar_exclusions": _exclusions_sha256(),
         "segments": SEGMENTS,
         "min_segment_days": MIN_SEGMENT_DAYS,
         "min_t": MIN_T,
@@ -529,9 +600,20 @@ def definitions() -> dict[str, Any]:
             "explore_research": ex.VERSION,
             "portfolio_research": pr.VERSION,
         },
-        "pool_config": repr(cp.DEFAULT_CONFIG),
-        "pool_sources": bb.CANDIDATE_KEPT,
-        "theme_table_date": bb.THEME_TABLE_DATE,
+        "pool": {
+            "config": cp.DEFAULT_CONFIG.as_json(),
+            "version": cp.CANDIDATE_POOL_VERSION,
+            "tiers": cp.SOURCE_TIERS,
+            "orderless_tier": cp.ORDERLESS_TIER,
+            "theme_cap_exempt": sorted(cp.THEME_CAP_EXEMPT_TIERS),
+            "sources": bb.CANDIDATE_KEPT,
+            "theme_table_date": bb.THEME_TABLE_DATE,
+            "history_days": bb.LOAD_DAYS,
+        },
+        "code": {
+            f"{function.__module__}.{function.__qualname__}": _source_sha256(function)
+            for function in imported_functions()
+        },
     }
 
 
@@ -550,9 +632,9 @@ def load(db: Path, segment: str, raw_dir: Path):
         db,
         anchor - timedelta(days=LOAD_DAYS),
         raw_dir,
-        fundamentals=True,
+        fundamentals=FUNDAMENTALS,
         end=last_day,
-        capital_reduction=True,
+        capital_reduction=CAPITAL_REDUCTION,
     )
 
 
@@ -647,11 +729,14 @@ def run_segment(
 def picks_rows(segment, days, sims, panel) -> list[dict[str, Any]]:
     order = orderings(days)
     rows = []
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    ats = [position[item["day"]] for item in days]
     for name in (*HYPOTHESES, BASELINE):
         if name not in sims:
             continue
-        tags = sims[name][str(MAIN_HOLD)].get("_tags", {})
-        position = {day: k for k, day in enumerate(panel.sessions)}
+        # The tags of the list written here, every list date (PR #1629 review
+        # 建議 2); the split's are of the names bought, list dates of K=20.
+        tags = tags_of({at + 1: order[name][k] for k, at in enumerate(ats)}, ats)
         for k, item in enumerate(days):
             s = position[item["day"]] + 1
             for rank, iid in enumerate(order[name][k][:TOP], start=1):
@@ -840,8 +925,15 @@ def segment_markdown(part: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def overview_markdown(report: Mapping[str, Any], sha256: str | None) -> str:
+def overview_markdown(
+    report: Mapping[str, Any], sha256: str, name: str = "explore"
+) -> str:
+    """The first line is the report JSON's sha256, as every round's (the
+    public comment quotes it; PR #1629 review 必修 4)."""
+
     lines = [
+        f"{name}.json 的 sha256：`{sha256}`",
+        "",
         f"# 第五十九輪 BZ1～BZ5（round59_research 第 {VERSION} 版，{report['segment']}）",
         "",
         "來源標示：**歷史模擬**（`historical_sim`），#1604 重建的候選池，不呼叫 LLM，不是當時的 AI 決策。",
@@ -852,10 +944,9 @@ def overview_markdown(report: Mapping[str, Any], sha256: str | None) -> str:
         f"- 副本：{json.dumps(report.get('copy'), ensure_ascii=False, default=str)}",
         f"- 命令：`{report.get('command', '')}`",
     ]
-    if sha256:
-        lines.append(
-            f"- 本報告 JSON（`explore.json` 或 `coverage.json`）的 sha256 `{sha256}`"
-        )
+    source = report.get("exploration")
+    if source:
+        lines.append(f"- 探索段報告：{source['url']}（sha256 `{source['sha256']}`）")
     lines += [
         "- 判定只看 K＝20 前 5 名對同池全部的每日超額（`explore_judge`）；對 #1604 前 5 名、對加權指數、"
         "分行情、滾動窗、新進與續抱、K＝5、10 都只列出。重疊持有以組合的每日報酬算，不把每筆當獨立樣本。",
@@ -957,7 +1048,9 @@ def _finish(out: Path, report: dict[str, Any], started: float, name: str) -> str
         encoding="utf-8",
     )
     sha256 = ex.file_sha256(path)
-    (out / f"{name}.md").write_text(overview_markdown(report, sha256), encoding="utf-8")
+    (out / f"{name}.md").write_text(
+        overview_markdown(report, sha256, name), encoding="utf-8"
+    )
     return sha256
 
 
@@ -1061,14 +1154,6 @@ def run_validation(
             entry["finished_at"] = ex._now()
             entry["verdict"] = part["verdicts"][entry["hypothesis"]]
     ex.write_ledger(ledger, entries)
-    passed = [name for name in names if part["verdicts"][name] == ex.PASSED]
-    if passed:  # the used segment only for the passed ones, listed
-        gc.collect()
-        report["segments"][USED] = run_segment(
-            db, out, USED, passed, VALIDATION_MIN_T, progress
-        )
-    write_csvs(out, report)
-    sha256 = _finish(out, report, started, "explore")
     mine = [
         entry
         for entry in entries
@@ -1077,6 +1162,18 @@ def run_validation(
         and entry.get("segment") == VALIDATION
     ]
     ex.write_ledger(out / "ledger-entries.json", mine)
+    # The validation's report first: a failing used segment loses nothing
+    # (PR #1629 review 建議 5); the used one then rewrites it with its part.
+    write_csvs(out, report)
+    sha256 = _finish(out, report, started, "explore")
+    passed = [name for name in names if part["verdicts"][name] == ex.PASSED]
+    if passed:  # the used segment only for the passed ones, listed
+        gc.collect()
+        report["segments"][USED] = run_segment(
+            db, out, USED, passed, VALIDATION_MIN_T, progress
+        )
+        write_csvs(out, report)
+        sha256 = _finish(out, report, started, "explore")
     return {
         "out": str(out.resolve()),
         "segment": VALIDATION,

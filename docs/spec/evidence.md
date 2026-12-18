@@ -2858,10 +2858,10 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 ```
 
 - **輸出**：`explore.json`（`definitions_sha256`、各段的 `groups`：每組、每個 K 的全段與分行情區塊、滾動窗摘要、`split` 的新進與續抱；`verdicts`；驗證段另有 AC-3 的 `classes`）、`explore.md`（判定表、K＝20／5／10 的比較表、新進與續抱、分行情、滾動 60／120 日、各因子有值的比例）、`picks.csv`（每組每天的前 5 名、名次、新進或續抱、`source_kind`）、`rolling.csv`、`ledger-entries.json`；`--coverage-only` 只寫 `coverage.json`、`coverage.md`。名單檔有代號，只留本機與 `pr-assets`，不貼進 Issue。
-- **耗時與記憶體**：重建照 #1604 實測（962 秒／1,755 個名單日），探索段約 1,230 個名單日，約 7 分；載入（含 `fundamentals`，讀到 2019-12-31）約 2～3 分；模擬 7 條（5 組、#1604 前 5 名、同池全部）× 3 個 K，約 3 分。峰值估 1.5 GB（#1604 實測 1.36 GB）。實際數字寫在 `explore.json` 的 `elapsed_seconds`、`peak_memory_gb`。
-- **測試**：`backend/tests/test_round59_research.py`（手算 fixture：百分位分數與同分、5 組的分數與排序、新進與續抱的標記與分開的超額、判定與 AC-3 的三類；在 #1604 的 fixture DB 上跑探索段、`--coverage-only` 與驗證段的閘門，並鎖住 `fundamentals=True` 時池和 #1604 相同）。
+- **耗時與記憶體**：重建照 #1604 實測（962 秒／1,755 個名單日），探索段約 1,230 個名單日，約 7 分；載入（含 `fundamentals`，讀到 2019-12-31）約 2～3 分；模擬 7 條（5 組、#1604 前 5 名、同池全部）× 3 個 K，約 3 分。峰值估 1.5 GB（#1604 實測 1.36 GB）。`--coverage-only`（探索段 1,227 個名單日，只重建、不模擬）實測 690.2 秒、峰值 0.70 GB（[#1607 回報 7833446919](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7833446919)）。實際數字寫在 `explore.json` 的 `elapsed_seconds`、`peak_memory_gb`。
+- **測試**：`backend/tests/test_round59_research.py`（手算 fixture：百分位分數與同分、5 組的分數與排序、新進與續抱的標記與分開的超額、判定與 AC-3 的三類、EPS 兩個因子不讀 T 之後的除權息；`definitions_sha256` 隨每個定義值變；在 #1604 的 fixture DB 上跑探索段、`--coverage-only`、驗證段與已用段，驗證段的閘門與紀錄檔、紀錄檔寫不進時讀資料前就拒絕，並鎖住本工具讀法下 #1604 前 5 名與同池全部的 K＝5 區塊等於 `backtest_baseline.baseline`）。
 
-**`round59_research` 的版本**：`round59_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（5 組的定義、因子的說明、分數與同分的規則、新進與續抱的規則、名額 5、K 5／10／20 與主看 20、起日規則、載入的 400 個日曆日、分段、段長下限、兩個 t 門檻、輪次與累計數、成本、AC-3 的三類、`backtest_baseline`／`feature_evidence`（`VERSION`、`SHARED_VERSION`）／`explore_research`／`portfolio_research` 的版本、候選池的 `PoolConfig` 預設值與保留的來源、題材表版本日）。
+**`round59_research` 的版本**：`round59_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（5 組的定義、因子的說明、分數與同分的規則（同分比到小數 10 位）、新進與續抱的規則、名額 5、K 5／10／20 與主看 20、起日規則、載入的 400 個日曆日與 `fundamentals`／`capital_reduction` 兩個讀法、開頭「還原」的規則、表、原因與欄位、依日期的漲跌幅、`bar_exclusions.json` 的 sha256、分段、段長下限、兩個 t 門檻、輪次與累計數、成本、AC-3 的三類、`backtest_baseline`／`feature_evidence`（`VERSION`、`SHARED_VERSION`）／`explore_research`／`portfolio_research` 的版本、候選池的 `PoolConfig` 預設值、`CANDIDATE_POOL_VERSION`、來源層級、保留的來源、題材表版本日；池的重建、來源命中、因子、引擎與判定各函式原始碼的 sha256，見 `round59_research.imported_functions`）。起跑的可用記憶體門檻不算進去。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
@@ -12334,6 +12334,7 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - 登記日是加入本段的 PR（#1607 的 PR，登記段、工具與測試同一個）合併進 master 那天。登記 commit 就是那個 PR 的 merge commit，要在任何人對研究 DB 跑 BZ1～BZ5 的探索段之前合併（[流程](#流程)第 1 步）。`--coverage-only` 不算報酬、不寫紀錄檔，可以在合併前跑，時點由統籌在 #1607 另留 `決定：`。
 - 本輪 5 個、累計 109 個（第一～五十八輪 104 個：第五十七輪那一段的 100 個，加第五十八輪 [#1606](https://github.com/YiCheng0608/stock-lab/issues/1606) 的 BX1～BX4，[#1606 決定 7832184497](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7832184497)；另有前瞻 H1）。驗證段門檻 t ≥ 3.504（單尾 0.025 ÷ 109 的常態分位數 3.5038）。
 - 狀態是「登記」。
+- **更正（合併前）**：BZ1 的 EPS 年增改除以 T 的**未還原**收盤（`eps_growth_yield_raw`）。原本的 `feature_evidence.eps_growth_yield` 除以還原後的收盤，還原係數含 T 之後到讀取終點的除權息與減資，等於排序偷看了 T 之後的事件（[#1607 決定 7833455536](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7833455536)，PR #1629 review 必修 1）。更正在任何報酬數字之前（只跑過不算報酬的 `--coverage-only`）。
 - 代號：**BZ1～BZ5**，用[多重比較](#多重比較)的兩個字母寫法，本輪是 `BZ`，**跳過 `BY`**：不帶數字的 `BY` 在 repo 有 119 筆，都是 SQL 的 `ORDER BY`／`GROUP BY`，核對時會被淹沒（[#1607 決定 7832186252](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7832186252) 第 2 點）。
   - 統籌在 `715f74de` 查過；本段 PR 的 base `9f61663a` 重跑：
     - `git grep -n -w -E 'BZ[1-8]' -- . | wc -l` 是 0 筆；
@@ -12355,7 +12356,7 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 **共同的規則**（5 組相同）
 
 1. **池**：名單日 T 的候選池＝`backtest_baseline.rebuild_day` 重建的晚上那輪（`candidate_pool_v2` 規則、`historical_sim`，40 檔，保留來源 `mops_event`、`revenue`、`chips`、`volume`、`near_high_240`、`limit`、`gap`）。5 組每天讀同一份 40 檔，只換順序。
-2. **分數**：每個因子在當天池內算百分位分數：有值的依值大者先排名，分數＝1 − (名次 − 1) ÷ 有值檔數，同值取平均名次；缺值（含 NaN）的分數是 0。組的分數大者先；同分照池的名次（#1604 基線的順序）。
+2. **分數**：每個因子在當天池內算百分位分數：有值的依值大者先排名，分數＝1 − (名次 − 1) ÷ 有值檔數，同值取平均名次（值比到小數 10 位：單季 EPS 是累計數相減，同值可能只差最後一位）；缺值（含 NaN）的分數是 0。組的分數大者先；同分照池的名次（#1604 基線的順序）。
 3. **名額與持有**：每天取前 5 名，T+1 開盤買、第 K 根收盤賣（`portfolio_research.simulate`，K 份子帳戶，每檔是子帳戶現金的 1／5）；成本、漲跌停、停牌順延、下市與轉板的出場照 #1604（`exit_quote`、`tradable_picks`）。名單日 T 是收盤後，用的都是 T 晚上已知的資料。
 4. **K**：判定只看 K＝20；K＝5、10 只列出（診斷）。
 5. **基準**：判定比**同池全部**（當天 40 檔等權，同一引擎、同 K）。#1604 的前 5 名（池的名次）、加權指數都只列出，報告第一個列對加權指數的超額（[報告的順序](#新策略探索)）。
@@ -12367,8 +12368,8 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 
 | 代號 | 名稱 | 理由 | 排序（組的分數，大者先） | 讀的函式 |
 | --- | --- | --- | --- | --- |
-| BZ1 | 營收獲利 | 營收與獲利剛加速的公司，20 日內還在被市場重估 | `revenue_yoy` 與 `eps_growth_yield` 兩個分數的平均 | `feature_evidence.revenue_yoy`（最新已公布月的年增率，超過 `REVENUE_STALE_DAYS` 缺值）、`feature_evidence.eps_growth_yield`（最新一季單季 EPS 減去年同季 ÷ T 收盤） |
-| BZ2 | 估值 | 同一池裡盈餘相對股價便宜的，回落的空間小 | `eps_yield_raw` 的分數（最新一季 EPS × 4 ÷ T 未還原收盤，X4 的排序鍵） | `feature_evidence._quarter_eps` ＋ `Market.raw` 的收盤 |
+| BZ1 | 營收獲利 | 營收與獲利剛加速的公司，20 日內還在被市場重估 | `revenue_yoy` 與 `eps_growth_yield_raw` 兩個分數的平均 | `feature_evidence.revenue_yoy`（最新已公布月的年增率，超過 `REVENUE_STALE_DAYS` 缺值）、`eps_growth_yield_raw`（`feature_evidence._quarter_eps` 的最新一季單季 EPS 減去年同季 ÷ T 未還原收盤，`Market.raw` 的收盤；去年同季缺時缺值） |
+| BZ2 | 估值 | 同一池裡盈餘相對股價便宜的，回落的空間小 | `eps_yield_raw` 的分數（最新一季 EPS × 4 ÷ T 未還原收盤，X4 的排序鍵） | `explore_research.eps_yield_raw` |
 | BZ3 | 趨勢 | 中期動能在 1 個月的尺度上延續 | `momentum_60` 的分數（T 收盤 ÷ 60 根前收盤 − 1，還原價） | `feature_evidence.FEATURES` 的 `momentum_60` |
 | BZ4 | 法人 | 法人持續買超的股票，買盤還沒結束 | `institutional_flow_20` 的分數（三大法人 20 日淨買超 ÷ 20 日均量） | `feature_evidence.FEATURES` 的 `institutional_flow_20` |
 | BZ5 | 綜合 | 四個面向一起看，單一面向的雜訊互相抵銷 | BZ1～BZ4 四個分數的平均（BZ1 用它自己的分數，不拆兩個） | 同上 |
@@ -12376,7 +12377,7 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **兩兩組合（6 種）不做**：組數翻倍，碰巧通過的機會跟著加（[多重比較](#多重比較)），不改 #1607 的 AC。
 - **和 #1604 的關係**：同一份重建的池、同一個引擎與成本。panel 以 `load_market(capital_reduction=True, fundamentals=True)` 讀（#1604 不讀 `fundamentals`），池的重建不受影響，`backend/tests/test_round59_research.py` 在 #1604 的 fixture 上鎖住兩種讀法的池相同。`backtest_baseline` 的 `VERSION` 與輸出不改。
 - **來源**：一律 `historical_sim`；研究 DB 沒有真實推送（`live_push`），也不跑新模型（`model_rerun`）。
-- **限制**：同 [#1604 的限制](backtest_data.md#輸出與指標)（重建的池只有層級 5 的來源、法人是 23:00 重抓後的值、月營收與季報的可用日是法定期限、月營收略偏向存活的公司）；`eps_growth_yield` 與 `eps_yield_raw` 都用最新一季，季報公告前後名次會跳；BZ2 的盈餘殖利率對虧損公司是負的，照值排最後一群，不是缺值。
+- **限制**：同 [#1604 的限制](backtest_data.md#輸出與指標)（重建的池只有層級 5 的來源、法人是 23:00 重抓後的值、月營收與季報的可用日是法定期限、月營收略偏向存活的公司）；`eps_growth_yield_raw` 與 `eps_yield_raw` 都用最新一季，季報公告前後名次會跳；BZ2 的盈餘殖利率對虧損公司是負的，照值排最後一群，不是缺值。
 
 #### 第五十九輪實作釋義
 
