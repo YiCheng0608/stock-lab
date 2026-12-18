@@ -1376,6 +1376,24 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 最後期限（金控 5/30、8/31、11/29）前 98.8%～99.9%；
     - 最早的 10% 在期限前 8～9 天。
   - A 在申報後下一次交易日的 daily 寫入；申報到 OpenAPI 出表的延遲還沒實測，由 [#1643](https://github.com/YiCheng0608/stock-lab/issues/1643) 記下。AI 名單讀可得日 ≤ T 的最新一季。
+- **正式 DB 的收法**（[#1643](https://github.com/YiCheng0608/stock-lab/issues/1643)，[決定 7839459258](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839459258)）：
+  - **A**：每天 collect 的 `quarterly_statements` 步驟（[`quarterly_statements_collect.py`](../backend/worker/quarterly_statements_collect.py)），快照 collect 才跑，回補日期不跑。12 份來源（6 格式 × 2 市場）各問資產負債與綜合損益兩表，上市、上櫃輪流，同 host 間隔 3.5 秒，共 24 個請求。每份來源每天一筆 `ingestion_runs`（`run_type=quarterly_statements_collect`，`source` 是 `twse-ci` 這類來源名），23:00 重跑只問當天沒成功的來源；一個 host 失敗後，這次 run 不再問它。失敗不讓 collect 失敗，只記在 collect run 的 `metadata_json.quarterly_statements`。
+    - 列的 `source` 是 `twse_t187ap06_07`／`tpex_t187ap06_07`，`raw_payload_id` 指資產負債表那份，綜合損益那份在 `data_json.income_raw_payload_id`。
+    - 金額是千元，`"-"`、`"--"`、空白存 NULL，0 照存 0。讀不懂的格子、少了必要科目（資產總計、權益總計、本期淨利）、同一家兩列，整份來源不寫。
+    - 個體報表兩個母公司科目空白，照 `FALLBACKS` 退回權益總計與本期淨利，記在 `data_json.fallbacks`。
+    - 只出現在一張表的公司不寫，記 `unpaired`。主檔沒有的代號記 `unmatched_symbols`。
+    - 出表日期每天都換（2026-12-18 四份全是 1151218），所以 `announcement_date` 取第一次看到的出表日期，之後只會改早、不改晚，`data_json.announcement_basis` 記 `first_seen_release_date`。值沒變的列不寫；值變了就原地改，改動記 `revisions`，`data_json` 裡 B 寫的 `cash_flow` 保留。
+  - **B**：serve 的 `statements` job，每天台北 09:10 跑 `worker.cli quarterly-statements season`（[`quarterly_statements_season.py`](../backend/worker/quarterly_statements_season.py)，讀頁在 [`quarterly_statements_pages.py`](../backend/worker/quarterly_statements_pages.py)）。
+    - 只在最後期限隔天起 30 天內動作：Q1 6/1、Q2 9/1、Q3 12/1、Q4（年報）隔年 4/1。窗口外記 `skipped`（`outside_window`），0 個請求。
+    - 對象是上市櫃普通股（`stock`、`ipo`，active）。已有該季列、還沒有 `data_json.cash_flow` 的，問 `t164sb05`。
+    - 晚申報要等 A 換季：該季有列的公司不到 90% 時，沒有列的公司一頁都不問，只記 `deferred` 家數。到 90% 以上才算晚申報，問 `t164sb03`、`t164sb04` 寫新列，再問 `t164sb05`。`t164sb03` 回 406「查無相符資料」就不問另兩頁，隔天再問。
+    - 一次一個請求，間隔 3.6 秒。20:30～23:30、08:00～09:00 與偶數整點的 :58～:10 不發請求，等過去再發。連續 3 個請求失敗就停；150 分鐘停（job 上限 160 分鐘）。沒做完的隔天 09:10 接著做；上一筆停在 `running` 的 run（主機睡眠、容器重建）由下一輪記 `abandoned`，不擋。
+    - 每個回應存一筆 raw（`source=mops`，endpoint 帶 `companyId`、`year`、`season`），每家寫完就 commit。一天一筆 `ingestion_runs`（`run_type=quarterly_statements_season`），記請求數、`deferred`、`no_data`、`failed`、`late_written` 與各結果家數。
+    - 現金流量寫 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`，`data_json.cash_flow` 記 `source=mops_t164sb05`、raw id 與合併／個別，列的其他欄不動。
+    - 晚申報的列 `source=mops_t164sb03_04`，`announcement_date` 是第一次讀到的台北日期（`first_seen_fetch_date`）。
+    - 三頁的科目名：資產總額／資產總計、負債總額／負債總計、流動資產合計、流動負債合計、股本合計／股本、歸屬於母公司業主之權益合計；歸屬母公司淨利取損益歸屬段第一個「母公司業主」列（後面那個是綜合損益的）；季底欄與 YTD 欄由欄名（`115年09月30日`、`115年01月01日至115年09月30日`）找。認不得的回應（別家、別季、缺欄）記失敗。
+  - **2026Q2 的歷史**：`quarterly-statements pages --quarter 2026Q2 --pages balance,income` 同一套程式，問該季還沒有列的公司的兩頁，不補現金流量（決定第 3 點），沒有窗口與 90% 的限制，約 3,900 個請求、約 4 小時。
+  - **看門狗**：`invariant_quarterly_statements_coverage`（[WATCHDOG](ops/WATCHDOG.md)）。
 
 ### 月營收
 

@@ -478,3 +478,32 @@ def test_pages_writes_the_quarters_missing_companies_without_cash_flow(db):
     }
     again = season.run_pages(db, Q3, ("balance", "income"), DAY, fetch=site)
     assert again["status"] == "already_complete"
+
+
+def test_a_pages_run_by_hand_waits_for_no_statements_job(tmp_path, monkeypatch):
+    """Both commands hold the job's lock: never two askers of the MOPS site at once."""
+
+    import argparse
+
+    from worker import cli, job
+
+    monkeypatch.setattr(cli, "DB_PATH", tmp_path / "stock.db")
+    monkeypatch.delenv(job.JOB_LOCK_ENV, raising=False)
+    held = job.FileLock(tmp_path / "locks" / "statements.lock")
+    assert held.acquire()
+    try:
+        for command, extra in (
+            ("pages", {"quarter": "2026Q2", "pages": "balance,income", "plan": False}),
+            ("season", {"date": "2026-12-01"}),
+        ):
+            args = argparse.Namespace(
+                quarterly_statements_command=command, max_requests=None, **extra
+            )
+            result = cli.run_quarterly_statements(args, argparse.ArgumentParser())
+            assert result == {
+                "status": "already_running",
+                "lock": str(tmp_path / "locks" / "statements.lock"),
+            }
+        assert not (tmp_path / "stock.db").exists()
+    finally:
+        held.release()

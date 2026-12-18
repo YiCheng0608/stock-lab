@@ -2269,22 +2269,23 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
 def run_quarterly_statements(
     args: argparse.Namespace, parser: argparse.ArgumentParser
 ) -> dict:
-    """``quarterly-statements season|pages`` (Issue #1643, B)."""
+    """``quarterly-statements season|pages`` (Issue #1643, B).
+
+    Both ask the new MOPS site one request at a time, so both hold the statements
+    job's lock (``<data>/locks/statements.lock`` beside the database): a 2026Q2
+    ``pages`` run by hand and the 09:10 job never ask it side by side.  Under the
+    job (``STOCK_JOB_LOCK`` set) the job holds it already.
+    """
+
+    from pathlib import Path
 
     from app.db import SessionLocal
 
-    from .quarterly_fundamentals import Quarter
     from . import quarterly_statements_season as season
+    from .quarterly_fundamentals import Quarter
 
-    init_db()
-    with SessionLocal() as db:
-        if args.quarterly_statements_command == "season":
-            today = (
-                date.fromisoformat(args.date)
-                if args.date
-                else datetime.now(season.TAIPEI).date()
-            )
-            return season.run_season(db, today, max_requests=args.max_requests)
+    command = args.quarterly_statements_command
+    if command == "pages":
         wanted = tuple(name.strip() for name in args.pages.split(",") if name.strip())
         if not {"balance", "income"} <= set(wanted) or not set(wanted) <= {
             "balance",
@@ -2296,15 +2297,37 @@ def run_quarterly_statements(
             quarter = Quarter.parse(args.quarter)
         except ValueError as exc:
             parser.error(str(exc))
-        result = season.run_pages(
-            db,
-            quarter,
-            wanted,
-            datetime.now(season.TAIPEI).date(),
-            max_requests=args.max_requests,
-            plan_only=args.plan,
+    lock = None
+    if not os.environ.get(scheduled_job.JOB_LOCK_ENV) and not getattr(
+        args, "plan", False
+    ):
+        lock = scheduled_job.FileLock(
+            Path(DB_PATH).parent / "locks" / "statements.lock"
         )
-        return {**result, "rows": season.row_counts(db, quarter)}
+        if not lock.acquire():
+            return {"status": "already_running", "lock": str(lock.path)}
+    try:
+        init_db()
+        with SessionLocal() as db:
+            if command == "season":
+                today = (
+                    date.fromisoformat(args.date)
+                    if args.date
+                    else datetime.now(season.TAIPEI).date()
+                )
+                return season.run_season(db, today, max_requests=args.max_requests)
+            result = season.run_pages(
+                db,
+                quarter,
+                wanted,
+                datetime.now(season.TAIPEI).date(),
+                max_requests=args.max_requests,
+                plan_only=args.plan,
+            )
+            return {**result, "rows": season.row_counts(db, quarter)}
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:

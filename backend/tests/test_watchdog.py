@@ -3210,3 +3210,160 @@ def test_preflight_login_refusal_without_batches_is_reported(wd):
         )
     wd.run()
     assert "最近一次 run：news_llm run 1。" in wd.text("gh_bodies.txt")
+
+
+# quarterly_statements_coverage (#1643) -------------------------------------------------
+
+
+def _statements_db(
+    path: Path,
+    companies: int,
+    rows: int,
+    cash_flows: int,
+    feeds: list[tuple[str, str]] = (),
+    period_end: str = "2026-09-30",
+) -> None:
+    """COMPANIES listed and OTC stocks, the first ROWS with PERIOD_END's row and the
+    first CASH_FLOWS of those with a cash flow; FEEDS (source, status) are A's runs."""
+
+    with sqlite3.connect(path) as conn:
+        conn.executescript(
+            "DROP TABLE IF EXISTS instruments; DROP TABLE IF EXISTS quarterly_statements;"
+            " DROP TABLE IF EXISTS ingestion_runs;"
+            " CREATE TABLE instruments (id INTEGER PRIMARY KEY, exchange TEXT,"
+            " instrument_type TEXT, status TEXT);"
+            " CREATE TABLE quarterly_statements (id INTEGER PRIMARY KEY,"
+            " instrument_id INTEGER, period_end DATE, data_json TEXT);"
+            " CREATE TABLE ingestion_runs (id INTEGER PRIMARY KEY, run_type TEXT,"
+            " source TEXT, status TEXT, started_at TEXT, metadata_json TEXT);"
+        )
+        for index in range(companies):
+            conn.execute(
+                "INSERT INTO instruments VALUES (?, ?, 'stock', 'active')",
+                (index + 1, "TWSE" if index % 2 else "TPEx"),
+            )
+            if index < rows:
+                data = (
+                    {"cash_flow": {"source": "mops_t164sb05"}}
+                    if index < cash_flows
+                    else {}
+                )
+                conn.execute(
+                    "INSERT INTO quarterly_statements (instrument_id, period_end, data_json)"
+                    " VALUES (?, ?, ?)",
+                    (index + 1, period_end, json.dumps(data)),
+                )
+        # Neither an ETF nor a delisted stock counts.
+        conn.execute("INSERT INTO instruments VALUES (900, 'TWSE', 'etf', 'active')")
+        conn.execute(
+            "INSERT INTO instruments VALUES (901, 'TWSE', 'stock', 'delisted')"
+        )
+        conn.executemany(
+            "INSERT INTO ingestion_runs (run_type, source, status) VALUES"
+            " ('quarterly_statements_collect', ?, ?)",
+            feeds,
+        )
+    conn.close()
+
+
+@pytest.mark.parametrize(
+    ("today", "companies", "rows", "flows", "line"),
+    [
+        pytest.param(
+            "2026-12-01",
+            100,
+            50,
+            0,
+            "violation quarter=2026Q2 since=2026-09-02 companies=100 rows=0"
+            " share=0.000 cash_flows=0 window_over=true reason=rows_cash_flow",
+            id="before_the_third_day_the_last_quarter_is_judged",
+        ),
+        pytest.param(
+            "2026-12-02",
+            100,
+            97,
+            0,
+            "violation quarter=2026Q3 since=2026-12-02 companies=100 rows=97"
+            " share=0.970 cash_flows=0 window_over=false reason=rows",
+            id="rows_under_98",
+        ),
+        pytest.param(
+            "2026-12-02",
+            100,
+            98,
+            0,
+            "ok quarter=2026Q3 since=2026-12-02 companies=100 rows=98 share=0.980"
+            " cash_flows=0 window_over=false reason=none",
+            id="rows_at_98_cash_flows_still_in_the_window",
+        ),
+        pytest.param(
+            "2026-12-31",
+            100,
+            100,
+            97,
+            "violation quarter=2026Q3 since=2026-12-02 companies=100 rows=100"
+            " share=1.000 cash_flows=97 window_over=true reason=cash_flow",
+            id="cash_flows_under_98_after_the_window",
+        ),
+        pytest.param(
+            "2027-04-01",
+            100,
+            100,
+            100,
+            "ok quarter=2026Q3 since=2026-12-02",
+            id="the_annual_report_from_april_2nd",
+        ),
+    ],
+)
+def test_quarterly_statements_coverage_lines(
+    tmp_path, today, companies, rows, flows, line
+):
+    helper = _helper_module()
+    db = tmp_path / "stock.db"
+    _statements_db(db, companies, rows, flows)
+    # The rows are 2026Q3's: the first case judges 2026Q2 and finds none.
+    got = helper._quarterly_statements_coverage(helper._connect(str(db)), today)
+    assert got.startswith(f"quarterly_statements_coverage {line}"), got
+
+
+def test_quarterly_statements_coverage_names_the_failed_feeds(tmp_path):
+    helper = _helper_module()
+    db = tmp_path / "stock.db"
+    feeds = [
+        ("twse-ci", "failed"),
+        ("twse-ci", "success"),
+        ("tpex-ci", "success"),
+        ("tpex-ci", "partial"),
+        ("twse-fh", "failed"),
+    ]
+    _statements_db(db, 10, 10, 0, feeds)
+    got = helper._quarterly_statements_coverage(helper._connect(str(db)), "2026-12-05")
+    assert got.endswith(" failed_feeds=tpex-ci:partial,twse-fh:failed"), got
+    empty = tmp_path / "empty.db"
+    sqlite3.connect(empty).close()
+    assert helper._quarterly_statements_coverage(
+        helper._connect(str(empty)), "2026-12-05"
+    ) == ("quarterly_statements_coverage skip reason=no_quarterly_statements")
+
+
+def test_quarterly_statements_coverage_is_commented_once_per_quarter_and_reason(wd):
+    db = wd.data / "stock.db"
+    _invariant_db(db, HEALTHY_BARS, HEALTHY_LLM)
+    _daily_log_done(wd)
+    _statements_db(db, 100, 90, 0, [("twse-ci", "failed")])
+    december = int(datetime(2026, 12, 2, 15, 15, tzinfo=timezone.utc).timestamp())
+    result = wd.run(now=december)
+    assert (
+        "invariant quarterly_statements_coverage violation quarter=2026Q3"
+        " since=2026-12-02 companies=100 rows=90 share=0.900"
+    ) in result.stdout
+    bodies = wd.text("gh_bodies.txt")
+    assert "資料不變量：2026Q3 的 `quarterly_statements`" in bodies
+    assert "有列的 90 家（0.900）" in bodies and "twse-ci:failed" in bodies
+    assert bodies.count("同一季同一原因只留這一則。") == 1
+    wd.run(now=december + 86400)
+    assert wd.text("gh_bodies.txt").count("同一季同一原因只留這一則。") == 1
+    assert (
+        " anomaly_already_commented"
+        " key=invariant_quarterly_statements_coverage_2026Q3_rows "
+    ) in wd.log()
