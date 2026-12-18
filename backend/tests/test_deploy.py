@@ -40,6 +40,8 @@ SCRIPTS = (
     "coordinator_lib.sh",
     "coordinator_json.py",
     "db_revision.py",
+    # #1618: the morning window, on the host and piped into the lock holder
+    "morning_window.py",
     "comment.sh",
     # #834, #1465: comment.sh runs the outbound checks (outbound.py) on the body first
     "outbound.py",
@@ -47,6 +49,9 @@ SCRIPTS = (
     "quote_patterns.json",
 )
 PROJECT = "stock-lab"
+# #1618: the harness's clock, a Wednesday (a trading day: the volume's DB lists no closure)
+# past the morning window; the window's tests set their own.
+OUTSIDE_WINDOW = "2026-12-16T10:00:00+08:00"
 # docker-compose.yml before and after #340: only the second tags the images.
 COMPOSE_BEFORE = "x-backend: &backend\n  image: ${COMPOSE_PROJECT_NAME}-backend\n"
 COMPOSE = (
@@ -212,6 +217,16 @@ case "$1" in
     for ref in "$@"; do grep -qxF "$ref" "$d/images" 2>/dev/null || exit 1; done
     exit 0 ;;
   exec)
+    # #1618: the morning window's calendar, piped to `python - calendar <day> /data/stock.db`
+    # in the lock holder: run on this Python against the volume's stock.db (calendar_fails:
+    # the exec fails; calendar_hangs: it never answers).
+    if [ "$8" = calendar ]; then
+      [ -f "$d/calendar_fails" ] && exit 1
+      [ -f "$d/calendar_hangs" ] && exec sleep 60
+      script="$FAKE_DIR/calendar_stdin.py"
+      cat >"$script"
+      PYTHONPATH="$FAKE_BACKEND" exec "$FAKE_PYTHON" -X utf8 "$script" calendar "$9" "$d/volume/stock.db"
+    fi
     [ -f "$d/on_lock" ] && bash "$d/on_lock"
     if [ -f "$d/locks_held" ]; then echo "locked: /data/locks/daily.lock" >&2; exit 75; fi
     if [ -f "$d/old_image" ]; then echo "error: unrecognized arguments: --keep-stdin" >&2; exit 2; fi
@@ -409,8 +424,26 @@ class Harness:
         path = self.docker / "volume" / "deploy.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
+    def calendar(self, *rows: tuple[str, str]) -> None:
+        """trading_calendar_days in the volume's stock.db: (date, kind) rows of TWSE."""
+        path = self.docker / "volume" / "stock.db"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS trading_calendar_days (id INTEGER PRIMARY KEY, "
+                "exchange TEXT, calendar_date DATE, year INTEGER, kind TEXT, name TEXT, "
+                "description TEXT, source TEXT, collected_at DATETIME, "
+                "raw_payload_id INTEGER)"
+            )
+            connection.executemany(
+                "INSERT INTO trading_calendar_days (exchange, calendar_date, year, kind, "
+                "name, description, source, collected_at, raw_payload_id) VALUES ('TWSE', "
+                "?, 2026, ?, 'x', '', 'twse_holiday_schedule', '2026-01-01 00:00:00', 1)",
+                rows,
+            )
+            connection.commit()
+
     def deploy(
-        self, tag: str, *args: str, extra_env: dict[str, str] | None = None
+        self, tag: str, *args: str, extra_env: dict[str, str | None] | None = None
     ) -> SimpleNamespace:
         env = {
             k: v
@@ -430,8 +463,14 @@ class Harness:
             COMPOSE_PROJECT_NAME="task-340",
             # The host sweep (#941) has its own test, with a stand-in sweep.sh.
             STOCK_SWEEP="off",
+            # #1618: a Wednesday morning past the window, so no test meets it by the clock.
+            DEPLOY_NOW=OUTSIDE_WINDOW,
         )
-        env.update(extra_env or {})
+        for key, value in (extra_env or {}).items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
         # Git for Windows' bin/bash.exe puts /mingw64/bin (the real git) in front of
         # PATH, so the fake bin directory is put first again inside bash.
         completed = subprocess.run(
@@ -1520,3 +1559,186 @@ def test_codex_login_refused_before_switch(harness, tmp_path):
     assert result.code == 1 and "ChatGPT" in result.out
     assert not any(" up -d " in c for c in harness.calls("docker"))
     assert not (harness.docker / "volume/deploy.json").exists()
+
+
+# The morning window (#1618) --------------------------------------------------------------
+# A trading day 08:15:00-08:50:00 Taipei, both ends included, is refused before the locks,
+# the fetch and the build; the day is asked of the lock holder (morning_window.py calendar).
+
+
+def calendar_calls(h: Harness) -> list[str]:
+    return [c for c in h.calls("docker") if c.startswith("exec ") and " calendar " in c]
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        "2026-12-16T08:15:00+08:00",
+        "2026-12-16T08:21:00+08:00",
+        "2026-12-16T08:45:16+08:00",
+        "2026-12-16T08:50:00+08:00",
+        # 12/16's deploy as deploy.json records it.
+        "2026-12-16T00:45:16Z",
+    ],
+)
+def test_a_trading_day_morning_refuses_the_deploy_and_changes_nothing(harness, now):
+    harness.calendar(("2026-12-25", "closed"))
+    before = harness.state()
+    result = harness.deploy("v1", extra_env={"DEPLOY_NOW": now})
+    assert_refused_unchanged(
+        harness, before, result, "台北交易日 2026-12-16 08:15～08:50"
+    )
+    assert "下一個可部署時間：台北 2026-12-16 08:50:01 起" in result.out
+    assert "讀不到休市表" not in result.out
+    # Before the locks and the fetch: nothing but the version, ps and the calendar.
+    assert not [c for c in harness.calls("git") if c.split()[2:3] == ["fetch"]]
+    assert [c.split()[0] for c in harness.calls("docker")] == ["compose", "ps", "exec"]
+    assert calendar_calls(harness) == [
+        "exec -i c0ffee5c4ed01e7 python -X utf8 - calendar 2026-12-16 /data/stock.db"
+    ]
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        "2026-12-16T08:14:59+08:00",
+        "2026-12-16T08:50:01+08:00",
+        # Saturday and Sunday mornings.
+        "2026-12-19T08:30:00+08:00",
+        "2026-12-20T08:30:00+08:00",
+    ],
+)
+def test_outside_the_window_or_on_a_weekend_the_deploy_runs(harness, now):
+    result = harness.deploy("v1", "--no-comment", extra_env={"DEPLOY_NOW": now})
+    assert result.code == 0, result.out
+    assert harness.record["tag"] == "v1"
+    # Nothing to ask: not inside the window on a Monday to Friday.
+    assert calendar_calls(harness) == []
+
+
+def test_a_holiday_morning_deploys(harness):
+    # 2026-12-16 marked closed in the stored calendar, as a typhoon day would not be.
+    harness.calendar(("2026-12-16", "closed"))
+    result = harness.deploy(
+        "v1", "--no-comment", extra_env={"DEPLOY_NOW": "2026-12-16T08:30:00+08:00"}
+    )
+    assert result.code == 0, result.out
+    assert harness.record["tag"] == "v1"
+    # Asked once: the check after the build reuses the day's answer.
+    assert len(calendar_calls(harness)) == 1
+
+
+@pytest.mark.parametrize(
+    "setup,unreadable",
+    [
+        # notify's rule: a weekday not marked closed is a session.
+        (lambda h: h.calendar(("2026-12-17", "closed")), False),
+        (lambda h: h.calendar(("2026-12-16", "unknown")), False),
+        # No calendar table, or the exec fails: counted as a trading day.
+        (lambda h: None, True),
+        (lambda h: (h.docker / "calendar_fails").touch(), True),
+    ],
+    ids=["other-day-closed", "unknown", "no-table", "exec-fails"],
+)
+def test_a_day_not_marked_closed_or_unreadable_is_a_trading_day(
+    harness, setup, unreadable
+):
+    setup(harness)
+    before = harness.state()
+    result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:30:00+08:00"})
+    assert_refused_unchanged(harness, before, result, "08:15～08:50")
+    assert ("讀不到休市表，當交易日" in result.out) is unreadable
+
+
+def test_with_no_api_or_scheduler_running_the_window_is_not_asked(harness):
+    """Nothing runs, so nothing can be killed, and there is no container to ask."""
+    harness.containers()
+    result = harness.deploy(
+        "v1", "--no-comment", extra_env={"DEPLOY_NOW": "2026-12-16T08:30:00+08:00"}
+    )
+    assert result.code == 0, result.out
+    assert calendar_calls(harness) == []
+
+
+def test_a_build_that_ends_inside_the_window_is_refused_before_any_container_changes(
+    harness,
+):
+    """Started at 08:14:59, the build ends at 08:16: refused after it, as the DB revision
+    check refuses, so the night job at 08:15 is not killed."""
+    delay_after(
+        harness,
+        "compose build >&2 ||",
+        'now_args=("2026-12-16T08:16:00+08:00")',
+    )
+    before = harness.state()
+    result = harness.deploy("v1", extra_env={"DEPLOY_NOW": "2026-12-16T08:14:59+08:00"})
+    assert_refused_after_build(harness, before, result, "08:15～08:50")
+    assert len(calendar_calls(harness)) == 1
+
+
+@pytest.mark.parametrize(
+    "line,text",
+    [
+        # The host Python fails the second time: the checkout is on the tag by then.
+        ('now_args=("2026-12-16T08:30:00")', "讀不到台北時間"),
+        # Its answer is not one the script knows: not taken for outside (odd_python
+        # answers the window check so and runs the real Python for the rest).
+        ('python="$FAKE_BIN/odd_python"', "讀不懂早上時段的檢查結果"),
+    ],
+    ids=["window-fails", "unknown-answer"],
+)
+def test_a_window_check_that_fails_after_the_build_puts_the_checkout_back(
+    harness, line, text
+):
+    """#1618 review: after the build any failure of the check goes through refuse_built,
+    never exit 2 with the checkout left on the tag."""
+    odd = harness.bin / "odd_python"
+    odd.write_text(
+        "#!/usr/bin/env bash\n"
+        '[ "$4" = window ] && { echo "maybe 2026-12-16"; exit 0; }\n'
+        'exec "$FAKE_PYTHON" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    odd.chmod(0o755)
+    delay_after(harness, "compose build >&2 ||", line)
+    before = harness.state()
+    result = harness.deploy("v1")
+    assert_refused_after_build(harness, before, result, text)
+
+
+def test_a_holder_that_never_answers_the_calendar_counts_as_a_trading_day(harness):
+    (harness.docker / "calendar_hangs").touch()
+    before = harness.state()
+    started = time.monotonic()
+    result = harness.deploy(
+        "v1",
+        extra_env={
+            "DEPLOY_NOW": "2026-12-16T08:30:00+08:00",
+            "DEPLOY_LOCK_WAIT": "2",
+        },
+    )
+    assert time.monotonic() - started < 30
+    assert_refused_unchanged(harness, before, result, "2 秒內沒有回答休市表，當交易日")
+
+
+def test_the_test_clock_is_printed_and_a_bad_one_exits_64(harness):
+    result = harness.deploy("v1", "--no-comment")
+    assert result.code == 0, result.out
+    assert f"測試時鐘 DEPLOY_NOW={OUTSIDE_WINDOW}" in result.out
+    before = harness.state()
+    for bad in ("2026-12-16T08:30:00", "tomorrow"):
+        result = harness.deploy("v1", extra_env={"DEPLOY_NOW": bad})
+        assert result.code == 64, result.out
+        assert "DEPLOY_NOW 要是含時區的 ISO 時間" in result.out
+    assert harness.state() == before
+
+
+def test_without_the_test_clock_the_real_one_is_read(harness):
+    result = harness.deploy("v1", "--no-comment", extra_env={"DEPLOY_NOW": None})
+    assert "測試時鐘" not in result.out
+    # The real clock may be inside the window on a trading day: refused for that alone.
+    if result.code:
+        assert result.code == 1 and "08:15～08:50" in result.out, result.out
+    else:
+        assert harness.record["tag"] == "v1"

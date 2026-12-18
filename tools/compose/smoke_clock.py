@@ -14,6 +14,10 @@ starts: the smoke's seed marks QUIET_DAY's daily done, as it did today's before.
 
     python tools/compose/smoke_clock.py rewrite <docker-compose.yml>   # in place
     python tools/compose/smoke_clock.py day                            # QUIET_DAY
+    python tools/compose/smoke_clock.py now                            # QUIET_NOW
+
+deploy.sh runs on the host clock; the smoke gives it QUIET_NOW too (DEPLOY_NOW, #1618), so a
+CI run in the morning window of a trading day is not refused for that.
 """
 
 from __future__ import annotations
@@ -49,6 +53,9 @@ def main(argv: list[str]) -> int:
     if argv == ["day"]:
         print(QUIET_DAY)
         return 0
+    if argv == ["now"]:
+        print(QUIET_NOW)
+        return 0
     if len(argv) == 2 and argv[0] == "rewrite":
         path = Path(argv[1])
         try:
@@ -58,7 +65,10 @@ def main(argv: list[str]) -> int:
             return 1
         path.write_text(text, encoding="utf-8", newline="")
         return 0
-    print("usage: smoke_clock.py rewrite <docker-compose.yml> | day", file=sys.stderr)
+    print(
+        "usage: smoke_clock.py rewrite <docker-compose.yml> | day | now",
+        file=sys.stderr,
+    )
     return 64
 
 

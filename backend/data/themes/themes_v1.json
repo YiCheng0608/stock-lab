@@ -1,7 +1,7 @@
 {
   "schema_version": "theme-table/v1",
   "table": "themes_v1",
-  "version": "2026.11.24",
+  "version": "2026.12.18",
   "themes": [
     {
       "id": "ai-server",
@@ -2266,6 +2266,60 @@
               "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8099",
               "title": "公開資訊觀測站 公司基本資料：大世科（8099）主要經營業務",
               "quote": "資訊 , 通訊 , 網路 , 資安 , 軟體產品 , 專業服務"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "industrial-computer",
+      "name": "工業電腦",
+      "description": "工業電腦、嵌入式電腦與工業用主機板的廠商。",
+      "keywords": [
+        "工業電腦",
+        "嵌入式電腦",
+        "工業用主機板",
+        "工業觸控電腦"
+      ],
+      "valid_from": "2026-12-18",
+      "valid_to": null,
+      "members": [
+        {
+          "instrument": "TWSE:6166",
+          "name": "凌華",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6166",
+              "title": "公開資訊觀測站 公司基本資料：凌華（6166）主要經營業務",
+              "quote": "嵌入式電腦及電腦週邊產品量測及自動化產品邊緣運算解決方案"
+            }
+          ]
+        },
+        {
+          "instrument": "TPEx:8050",
+          "name": "廣積",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8050",
+              "title": "公開資訊觀測站 公司基本資料：廣積（8050）主要經營業務",
+              "quote": "工業用主機板嵌入式電腦系統工業觸控電腦"
+            }
+          ]
+        },
+        {
+          "instrument": "TWSE:3022",
+          "name": "威強電",
+          "relation": "core_business",
+          "relevance": "high",
+          "evidence": [
+            {
+              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3022",
+              "title": "公開資訊觀測站 公司基本資料：威強電（3022）主要經營業務",
+              "quote": "本公司為全球工業電腦之供應廠商"
             }
           ]
         }
