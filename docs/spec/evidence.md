@@ -2843,25 +2843,26 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 
 **純量化基線**（不是假設、不登記、不寫紀錄檔，不計入[多重比較](#多重比較)的累計數）：`tools/research/backtest_baseline.py`（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）照現行短線池與候選池的規則，用歷史重建每天的名單（只留有歷史的來源），以 `portfolio_research.load_market(capital_reduction=True)` 讀 panel、`portfolio_research.simulate` 進出場，輸出滾動 60、120 交易日與分行情的超額、勝率、淨期望與尾損，來源標 `historical_sim`。輸出照[分段](#分段)切開、滾動窗不跨段；**驗證段預設不跑、不輸出**（`--include-validation` 只在第二批的驗證步驟用，[#1604 決定 7817584670](https://github.com/YiCheng0608/stock-lab/issues/1604#issuecomment-7817584670)），基線的結果也不得用來挑驗證段要測的假設。規則、資料盤點與三種來源的定義見 [backtest_data](backtest_data.md)。
 
-**第五十八輪 BX1～BX4 的假設**（[第五十八輪：BX1～BX4](#第五十八輪bx1bx4)）：`tools/research/short_pool_compare.py`（[#1606](https://github.com/YiCheng0608/stock-lab/issues/1606)）。BX1～BX4 寫在 `short_pool_compare.HYPOTHESES`，命令列沒有改參數、起日、門檻或 cutoff 的旗標。對照 S0 的重建與交易照上面的**純量化基線**：名單用 `backtest_baseline.short_entries`（`rebuild_day` 自己用的同一個函式）、`liquid_of`、`bars_of`，交易用 `variant_span`、`last_bars`、`exit_quote`、`tradable_picks`、`portfolio_research.simulate`，滾動與分行情用 `rolling`、`by_regime`；成員表與它的拒絕條件同 `mainstream_research`；判定、紀錄檔、紀錄檔可寫的檢查、驗證段的公開檢查都 import 自 `explore_research`。新加的只有 BX1、BX2 的母體（`turnover_universe`、`mean_amplitude`、`amplitude_universe`）與 BX3、BX4 的產業值（`group_momentum`、`group_concentration`、`reorder`）。跑法（研究 volume 掛在 `/research`、不加 `:ro`）、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進、成員表不對）、段長與先決條件都和上面的 `explore_research` 相同：
+**第五十八輪 BX1～BX4 的假設**（[第五十八輪：BX1～BX4](#第五十八輪bx1bx4)）：`tools/research/round58_research.py`（[#1606](https://github.com/YiCheng0608/stock-lab/issues/1606)）。BX1～BX4 寫在 `round58_research.HYPOTHESES`，命令列沒有改參數、起日、門檻或 cutoff 的旗標。對照 S0 的重建與交易照上面的**純量化基線**：名單用 `backtest_baseline.short_entries`（`rebuild_day` 自己用的同一個函式）、`liquid_of`、`bars_of`，交易用 `variant_span`、`last_bars`、`exit_quote`、`tradable_picks`、`portfolio_research.simulate`，滾動與分行情用 `rolling`、`by_regime`；成員表與它的拒絕條件同 `mainstream_research`；判定、紀錄檔、紀錄檔可寫的檢查、驗證段的公開檢查都 import 自 `explore_research`。新加的只有 BX1、BX2 的母體（`turnover_universe`、`mean_amplitude`、`amplitude_universe`）與 BX3、BX4 的產業值（`group_momentum`、`group_concentration`、`reorder`）。跑法（研究 volume 掛在 `/research`、不加 `:ro`）、拒絕的情況（正式 DB、台北 21:30～23:30、可用記憶體不足、紀錄檔寫不進、成員表不對）、段長與先決條件都和上面的 `explore_research` 相同：
 
 ```bash
 # 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）。成員表預設讀 DB 旁的
 # research/industry_members/industry_members_v1.json（同 mainstream_research）
 # 覆蓋（不算報酬、不寫紀錄檔）
-"${RERUN[@]}" python -B tools/research/short_pool_compare.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+"${RERUN[@]}" python -B tools/research/round58_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
 # 探索段（登記 PR 合併之後，一次跑四個）
-"${RERUN[@]}" python -B tools/research/short_pool_compare.py --db /research/stock.db --segment exploration --hypotheses BX1,BX2,BX3,BX4 --out /out/explore
+"${RERUN[@]}" python -B tools/research/round58_research.py --db /research/stock.db --segment exploration --hypotheses BX1,BX2,BX3,BX4 --out /out/explore
 # 驗證段（只跑探索通過的，另等決定）
-"${R[@]}" python -B tools/research/short_pool_compare.py --db /research/stock.db --segment validation --exploration-report /out/explore/explore.json --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out /out/validation
+"${R[@]}" python -B tools/research/round58_research.py --db /research/stock.db --segment validation --exploration-report /out/explore/explore.json --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結> --out /out/validation
 ```
 
 - **`--min-free-gb`** 預設同 `backtest_baseline`（4,928,307 kB，[macOS 的起跑門檻](../ops/platform/macos.md)），不要調低。
 - **讀什麼**：`portfolio_research.load_market(capital_reduction=True, end=段末)`，從段的第一個名單日往前 400 個日曆日讀到段末；`market_bars` 的 `turnover`、`turnover_status`（同一段日期）；#779 成員表到段末的快照；`instruments.status`（下市、轉板股的出場）；名單日在 2026-10-17 以後才另讀題材成員（同 #1604）。重大訊息、月營收、AI 名單都不讀。
-- **輸出**：`summary.md`（第一行是 explore.json 的 sha256；判定表先列對加權指數的超額，再列對 S0 的超額與 t、絕對報酬、對母體的超額與判定；各 K 各組的勝率、淨期望、尾損、最大回撤、滾動窗對 S0 > 0 的比例與分行情；和 S0 前 5 名的重疊）、`explore.json`（`hypotheses` 的判定與數字、`holds` 的各 K、各組、`coverage` 的各年檔數，驗證段用它的雜湊做公開檢查）、`rolling.csv`、`equity.csv`（每日報酬，S0、BX1～BX4、S0 同池、母體與加權指數）、`picks.csv`（每天各組的前 5 名、來源與行情，`source_kind` 都是 `historical_sim`）、`ledger-entries.json`。驗證段有「通過」或「前瞻觀察」時，另在 `<out>/used/` 寫已用段（只列出）。`--coverage-only` 只寫 `coverage.json`／`coverage.md`：各年的名單日、1,000 張母體、S0、BX1、BX2 的母體與池的平均檔數、BX2 補充的檔數、S0 空池的日數、BX3、BX4 缺值的比例，不寫股票代號、不算報酬。
-- **測試**：`backend/tests/test_short_pool_compare.py`（手算 fixture：S0 和 `rebuild_day` 的短線池相同；BX1 的 2 億與缺一天；BX2 的 4% 振幅與補充範圍；BX3、BX4 的值與「不足 3 檔缺值」；排序；登記的數字；探索段只跑一次、判定讀對 S0 的超額；`--coverage-only` 不寫紀錄檔；沒有成員表、沒給 `--hypotheses`、驗證段沒給公開檢查就拒絕）。
+- **輸出**：`summary.md`（第一行是 explore.json 的 sha256；判定表先列對加權指數的超額，再列對 S0 的超額與 t、絕對報酬、對母體的超額與判定；各 K 各組的勝率、淨期望、尾損、最大回撤、滾動窗對 S0 > 0 的比例與分行情；和 S0 前 5 名的重疊）、`explore.json`（`hypotheses` 的判定與數字、`holds` 的各 K、各組、`coverage` 的各年檔數，驗證段用它的雜湊做公開檢查）、`rolling.csv`、`equity.csv`（每日報酬，S0、BX1～BX4、S0 同池、母體與加權指數）、`picks.csv`（每天各組的前 5 名、來源與行情，`source_kind` 都是 `historical_sim`）、`ledger-entries.json`。驗證段有「通過」或「前瞻觀察」時，另在 `<out>/used/` 寫已用段（只列出）。`--coverage-only` 只寫 `coverage.json`／`coverage.md`：各年的名單日、1,000 張母體、S0、BX1、BX2 的母體與池的平均檔數、BX2 補充的檔數、S0 空池的日數、BX3、BX4 缺值的比例、BX4 成員缺金額的根數占比與全市場缺金額的根數，不寫股票代號、不算報酬。
+- **測試**：`backend/tests/test_round58_research.py`（手算 fixture：S0 和 `rebuild_day` 的短線池相同；BX1 的 2 億與缺一天；BX2 的 4% 振幅與補充範圍，剛好 4%、剛好 1,000 張算進；BX3、BX4 的值與「不足 3 檔缺值」；BX4 缺金額的根數；排序；登記的數字；候選池設定改了雜湊就變；探索段只跑一次、判定讀對 S0 的超額、summary.md 第一行是雜湊；驗證段只跑探索通過的、門檻 3.491、紀錄檔從 `started` 到 `finished`、第二次拒絕；有「通過／前瞻觀察」才寫已用段；別支工具的 explore.json 拒絕；紀錄檔寫不進時兩段都在讀資料前 exit 2；`--coverage-only` 不寫紀錄檔；沒有成員表、沒給 `--hypotheses`、驗證段沒給公開檢查就拒絕）。
+- **實測**：`--coverage-only` 356.7 秒、峰值 0.80 GB（2026-12-18，head `1bffd324`，研究 DB 日線到 2026-11-13，名單日 1,242 個，[回報 7833039247](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7833039247)、[RESEARCH_DB](../ops/RESEARCH_DB.md#研究工具的耗時與記憶體)）；探索段的數字等跑完再補。
 
-**`short_pool_compare` 的版本**：`short_pool_compare.VERSION` 寫在報告標題、`explore.json` 與紀錄檔，也算進 `definitions_sha256`（四個假設、S0 的來源與 `backtest_baseline.VERSION`、`ShortPoolConfig` 的值、分段、門檻、成本、成員表的雜湊與規則）。
+**`round58_research` 的版本**：`round58_research.VERSION` 寫在報告標題、`explore.json` 與紀錄檔，也算進 `definitions_sha256`（四個假設、S0 的來源與 `backtest_baseline.VERSION`、`ShortPoolConfig` 的值、整份候選池設定 `PoolConfig`（1,000 張、特徵與回看長度）、振幅的進位、分段、門檻、成本、成員表的雜湊與規則、滾動窗）。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
@@ -12387,7 +12388,9 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 
 - **BX1 的母體可以低於 1,000 張**：股價高、成交金額 ≥ 2 億但均量不到 1,000 張的股票照樣進 BX1 的母體；它的特徵（量比、紅 K、5 日報酬、突破）照同一個函式算（理由：母體是 BX1 唯一改的地方，特徵不能只算 1,000 張以上的）。
 - **BX2 的振幅**：用還原價的高、低與前一個交易日的收盤；近 20 個交易日任一天沒有日線、高或低缺值或 ≤ 0、前一根收盤缺值或 ≤ 0，就不算（同 5,000 張的「缺一天」）。均量照 `backtest_baseline.liquid_of`（20 天每天都有量）。
-- **BX4 的成交金額**：某一根 `turnover_status` 不是 `available` 時，那一根算 0（集中度是比例，缺一根不讓整個產業缺值）；全市場是當天全部 `stock`／`ipo` 的和。成員只要 T 日有日線就算（不設 1,000 張；集中度看的是整個產業的金額）。
+- **BX4 的成交金額**：合計只加有可用值的根（`turnover_status` 是 `available`），缺的不計入、不補值（集中度是比例，缺一根不讓整個產業缺值；用語照 #1627 review 建議 1 改寫，算法和登記時相同）；全市場是當天全部 `stock`／`ipo` 有可用值的根的和。成員只要 T 日有日線就算（不設 1,000 張；集中度看的是整個產業的金額）。缺金額的根數只列出：`coverage` 與 `--coverage-only` 列 BX4 算到的成員在 65 日窗內缺金額的根數占比、同一窗內全市場缺金額的根數。
+  - **已知限制**：前 60 日窗內下市的成員已不在 T 的成員表，它的金額算進全市場、沒算進產業，前 60 日的產業占比偏低，比值偏高。照登記的定義不修正，只寫在這裡。
+- **剛好 4%、剛好 1,000 張**都算進補充（≥）。20 個振幅相加是浮點累加，剛好 4% 的可能差一點點，所以平均振幅先 `round` 到小數 10 位（`AMPLITUDE_DIGITS`）再和 4% 比（#1627 review 必修 4；`--coverage-only` 跑在這之前，可能少算剛好 4% 的檔，探索段的 `coverage` 照新程式再列一次）。
 - **成員表沒有的股票**（新上市、在第一份快照前）沒有產業，BX3、BX4 排最後；名單本身照 S0。
 - **題材的同題材上限**：照 #1604，只在題材表版本日（2026-10-17）起作用，本輪的探索段、驗證段都在之前。
 - **段的邊界**：同 #1604，名單日 T 在段內、T+1 也在段內：驗證段第一個名單日是 2020-01-02（第一筆 2020-01-03 開盤買），不是 X1～X8 的「段首的前一個交易日」；回看的 240 個交易日與 MA60 讀前一段的日線，只當輸入。載入從段的第一個名單日往前 400 個日曆日起（`backtest_baseline.LOAD_DAYS`），不讀段末以後的任何日線、成交金額或成員表快照。

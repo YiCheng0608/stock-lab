@@ -1,4 +1,4 @@
-"""short_pool_compare (#1606, 第五十八輪 BX1～BX4): the control is #1604's
+"""round58_research (#1606, 第五十八輪 BX1～BX4): the control is #1604's
 short pool, the four groups change one thing each, and the exploration runs
 once through explore_research's gate and ledger.
 
@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import shutil
 import importlib.util
 import json
+import os
 import math
 import statistics
 import sys
@@ -42,7 +44,7 @@ portfolio = _tool("portfolio_research")
 bt = _tool("backtest_baseline")
 ex = _tool("explore_research")
 ms = _tool("mainstream_research")
-tool = _tool("short_pool_compare")
+tool = _tool("round58_research")
 
 DAY0 = date(2025, 3, 3)
 
@@ -421,11 +423,12 @@ def fixture_segments(monkeypatch, tmp_path):
         "SEGMENTS",
         {
             tool.EXPLORATION: (days[240], days[250]),
-            tool.VALIDATION: (days[251], days[255]),
-            tool.USED: (days[256], days[261]),
+            tool.VALIDATION: (days[251], days[258]),
+            tool.USED: (days[259], days[261]),
         },
     )
     monkeypatch.setitem(ex.MIN_SEGMENT_DAYS, ex.EXPLORATION, 1)
+    monkeypatch.setitem(ex.MIN_SEGMENT_DAYS, ex.VALIDATION, 1)
     monkeypatch.setattr(ex, "delisted_count", lambda db, a, b: 1)
     monkeypatch.setattr(ms, "members_problems", lambda path: [])
     snapshot = [member("9001", "g1"), member("9002", "g1"), member("9004", "g1")]
@@ -467,25 +470,31 @@ def test_the_exploration_runs_once_and_judges_against_s0(
 
     with (out / "equity.csv").open(encoding="utf-8") as handle:
         rows = [r for r in csv.DictReader(handle) if r["hold"] == "5"]
+    differs = []
     for name in tool.HYPOTHESES:
         diffs = [float(r[name]) - float(r["S0"]) for r in rows]
+        differs.append(any(d != 0 for d in diffs))
         row = report["hypotheses"][name]
-        if any(d != 0 for d in diffs):
-            assert row["excess_s0"]["mean"] == pytest.approx(statistics.fmean(diffs))
+        assert row["excess_s0"]["mean"] == pytest.approx(statistics.fmean(diffs))
         absolute = statistics.fmean(float(r[name]) for r in rows)
         assert row["absolute"] == pytest.approx(absolute)
         assert row["verdict"] == ex.explore_judge(
             "exploration", row["days"], True, row["excess_s0"], row["absolute"], 2.0
         )
     entries = ex.read_ledger(copy_db.parent / ex.LEDGER_NAME)
-    assert [e["hypothesis"] for e in entries if e["tool"] == "short_pool_compare"] == [
+    assert [e["hypothesis"] for e in entries if e["tool"] == "round58_research"] == [
         "BX1",
         "BX2",
         "BX3",
         "BX4",
     ]
+    # The fixture is not degenerate: some group's curve is not S0's.
+    assert any(differs)
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "第五十八輪" in summary and "3.491" in summary
+    # The first line is the hash the public comment quotes.
+    sha = digest(out / "explore.json")
+    assert summary.splitlines()[0] == f"explore.json 的 sha256：`{sha}`"
     capsys.readouterr()
     # Once per tool version.
     assert tool.main(argv[:3] + [str(tmp_path / "again")] + argv[4:]) == 2
@@ -555,3 +564,204 @@ def test_the_registration_section_states_the_tools_numbers():
     assert (tool.CONCENTRATION_RECENT, tool.CONCENTRATION_PRIOR) == (5, 60)
     assert "不足 3 檔" in section and tool.MIN_GROUP_MEMBERS == 3
     assert "第五十八輪起累計 104 個，驗證段門檻 t ≥ 3.491" in text
+
+
+def test_the_boundaries_of_the_decision_are_in():
+    """Exactly 4% (20 float additions of 0.04, rounded first) and exactly
+    1,000 lots are in the supplement (#1627 review 4)."""
+
+    closes = [100.0] * 21
+    item = series(10, closes, highs=[104.0] * 21, lows=[100.0] * 21)
+    sessions = list(item.dates)
+    raw = tool.mean_amplitude(item, sessions)
+    assert raw == pytest.approx(0.04)
+    assert round(raw, tool.AMPLITUDE_DIGITS) == 0.04
+    inputs = inputs_of([item])
+    _universe, supplement = tool.amplitude_universe(inputs, sessions, {10: 1000.0}, {})
+    assert supplement == {10}
+    _universe, supplement = tool.amplitude_universe(inputs, sessions, {10: 999.0}, {})
+    assert supplement == set()
+
+
+def test_the_candidate_pools_settings_are_in_the_hash(monkeypatch):
+    from dataclasses import replace
+
+    from app import candidate_pool as cp
+
+    before = tool.definitions_sha256()
+    monkeypatch.setattr(
+        cp, "DEFAULT_CONFIG", replace(cp.DEFAULT_CONFIG, min_average_lots=800.0)
+    )
+    assert tool.definitions_sha256() != before
+
+
+def test_bx4_lists_the_bars_without_a_turnover():
+    n = 65
+    flows = {i: [1.0] * n for i in (1, 2, 3)}
+    flows[3][-1] = math.nan
+    items = [series(i, [10.0] * n) for i in flows]
+    inputs = inputs_of(items, turnover=flows)
+    assert tool.concentration_gaps(inputs, [1, 2, 3], n - 1) == (195, 1)
+    # left out of the sums: (1 + 1 + 0 + ...) over the market's same bars
+    assert tool.group_concentration(inputs, [1, 2, 3], n - 1) == pytest.approx(1.0)
+
+
+# --- the validation: once, after a published exploration report -----------------------
+
+URL = "https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-1"
+
+
+def fresh(copy_db, tmp_path, name="db"):
+    folder = tmp_path / name
+    folder.mkdir()
+    shutil.copy(copy_db, folder / "stock.db")
+    shutil.copy(copy_db.parent / ex.MARKER_NAME, folder / ex.MARKER_NAME)
+    return folder / "stock.db"
+
+
+APP_PATHS = ("STOCK_DB_PATH", "STOCK_DATA_DIR", "STOCK_RAW_DIR")
+
+
+def one_process(run):
+    """``main`` points the app's paths at the copy (``load_actions``); a second
+    call in the same process must start from the test's paths."""
+
+    saved = {key: os.environ.get(key) for key in APP_PATHS}
+    try:
+        return run()
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def explore_first_only(db, out, monkeypatch):
+    """The exploration with only BX1 passed (the first call of the judge)."""
+
+    real = ex.explore_judge
+    calls = []
+
+    def judge(stage, *args, **kwargs):
+        calls.append(stage)
+        verdict = real(stage, *args, **kwargs)
+        if stage == ex.EXPLORATION:
+            return ex.EXPLORATION_PASSED if len(calls) == 1 else ex.EXPLORATION_FAILED
+        return verdict
+
+    monkeypatch.setattr(ex, "explore_judge", judge)
+    argv = ["--db", str(db), "--out", str(out), "--segment", "exploration",
+            "--hypotheses", "BX1,BX2,BX3,BX4", "--min-free-gb", "0"]  # fmt: skip
+    assert one_process(lambda: tool.main(argv)) == 0
+    monkeypatch.setattr(ex, "explore_judge", real)
+    report = json.loads((out / "explore.json").read_text(encoding="utf-8"))
+    assert [
+        n
+        for n, r in report["hypotheses"].items()
+        if r["verdict"] == ex.EXPLORATION_PASSED
+    ] == ["BX1"]
+    return out / "explore.json"
+
+
+def validate(db, out, report, sha=None, url=URL):
+    return one_process(lambda: tool.main(["--db", str(db), "--out", str(out), "--segment", "validation",
+                      "--exploration-report", str(report),
+                      "--exploration-sha256", sha or digest(report),
+                      "--exploration-url", url, "--min-free-gb", "0"]))  # fmt: skip
+
+
+def test_the_validation_runs_the_passed_ones_once_with_3_491(
+    copy_db, tmp_path, fixture_segments, monkeypatch, capsys
+):
+    db = fresh(copy_db, tmp_path)
+    report = explore_first_only(db, tmp_path / "explore", monkeypatch)
+    started = []
+    real_write = ex.write_ledger
+
+    def spy(path, entries):
+        started.append(
+            [e["status"] for e in entries if e.get("segment") == "validation"]
+        )
+        real_write(path, entries)
+
+    monkeypatch.setattr(ex, "write_ledger", spy)
+    assert validate(db, tmp_path / "validation", report) == 0
+    assert started[0] == ["started"]  # written before the data
+    entries = [
+        (e["hypothesis"], e["tool"], e["status"])
+        for e in ex.read_ledger(db.parent / ex.LEDGER_NAME)
+        if e["segment"] == "validation"
+    ]
+    assert entries == [("BX1", "round58_research", "finished")]
+    result = json.loads(
+        (tmp_path / "validation" / "explore.json").read_text(encoding="utf-8")
+    )
+    assert list(result["hypotheses"]) == ["BX1"]
+    assert result["min_t"] == 3.491 and result["hypotheses"]["BX1"]["min_t"] == 3.491
+    assert result["read_until"] == fixture_segments[258].isoformat()
+    capsys.readouterr()
+    assert validate(db, tmp_path / "validation-2", report) == 2
+    assert "the validation runs once" in capsys.readouterr().out
+    assert not (tmp_path / "validation-2").exists()
+
+
+@pytest.mark.parametrize(
+    "verdict,used",
+    [(ex.PASSED, True), (ex.FORWARD_WATCH, True), (ex.VALIDATION_FAILED, False)],
+)
+def test_the_used_segment_is_listed_only_after_a_pass_or_a_forward_watch(
+    copy_db, tmp_path, fixture_segments, monkeypatch, verdict, used
+):
+    db = fresh(copy_db, tmp_path)
+    report = explore_first_only(db, tmp_path / "explore", monkeypatch)
+    real = ex.explore_judge
+    monkeypatch.setattr(
+        ex, "explore_judge",
+        lambda stage, *a, **k: verdict if stage == ex.VALIDATION else real(stage, *a, **k),
+    )  # fmt: skip
+    out = tmp_path / "validation"
+    assert validate(db, out, report) == 0
+    assert (out / "used" / "explore.json").exists() is used
+    if used:
+        listed = json.loads((out / "used" / "explore.json").read_text(encoding="utf-8"))
+        assert (
+            listed["segment"] == "used"
+            and listed["hypotheses"]["BX1"]["verdict"] is None
+        )
+
+
+def test_another_tools_exploration_report_is_refused(
+    copy_db, tmp_path, fixture_segments, monkeypatch, capsys
+):
+    db = fresh(copy_db, tmp_path)
+    report = explore_first_only(db, tmp_path / "explore", monkeypatch)
+    other = json.loads(report.read_text(encoding="utf-8"))
+    other["design"] = "1592"
+    forged = tmp_path / "other.json"
+    forged.write_text(json.dumps(other), encoding="utf-8")
+    capsys.readouterr()
+    assert validate(db, tmp_path / "v", forged) == 2
+    assert "not an exploration report of this tool" in capsys.readouterr().out
+    assert not (tmp_path / "v").exists()
+
+
+def test_an_unwritable_ledger_refuses_both_segments_before_anything_is_read(
+    copy_db, tmp_path, fixture_segments, monkeypatch, capsys
+):
+    db = fresh(copy_db, tmp_path)
+    report = explore_first_only(db, tmp_path / "explore", monkeypatch)
+    problem = "x/explore-ledger.json is not writable"
+    monkeypatch.setattr(ex, "ledger_write_problem", lambda db: problem)
+
+    def no_load(*args, **kwargs):
+        raise AssertionError("read before the refusal")
+
+    monkeypatch.setattr(tool, "load", no_load)
+    capsys.readouterr()
+    out = tmp_path / "again"
+    assert tool.main(["--db", str(db), "--out", str(out), "--segment", "exploration",
+                      "--hypotheses", "BX2", "--min-free-gb", "0"]) == 2  # fmt: skip
+    assert problem in capsys.readouterr().out and not out.exists()
+    assert validate(db, tmp_path / "v", report) == 2
+    assert problem in capsys.readouterr().out and not (tmp_path / "v").exists()

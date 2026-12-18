@@ -75,7 +75,7 @@ import portfolio_research as pr  # noqa: E402
 
 VERSION = 1
 DESIGN = "1606"
-TOOL = "short_pool_compare"
+TOOL = "round58_research"
 # Registered and written in one PR (#1606 decision 7832184497 第 5 點): the
 # registration commit is that PR's merge commit.
 REGISTRATION = "#1606 的 PR 的 merge commit（登記段與工具同一個 PR）"
@@ -116,6 +116,9 @@ MIN_TURNOVER = 200_000_000.0
 SUPPLEMENT_LOTS = (1000.0, 5000.0)  # [low, high)
 AMPLITUDE_DAYS = 20
 MIN_AMPLITUDE = 0.04
+# The mean amplitude is rounded before the 4% test: 20 float additions of an
+# exact 4% must not fall a hair under it (#1627 review 4).
+AMPLITUDE_DIGITS = 10
 MOMENTUM_SESSIONS = 5
 MOMENTUM_MIN_LOTS = 1000.0
 MIN_GROUP_MEMBERS = 3
@@ -180,7 +183,9 @@ def definitions() -> dict[str, Any]:
         "hypotheses": HYPOTHESES,
         "control": [CONTROL, bt.VERSION, bt.SHORT_KEPT],
         "short_config": sp.DEFAULT_SHORT_CONFIG.as_json(),
-        "candidate_history": cp.DEFAULT_CONFIG.history_sessions,
+        # the 1,000-lot liquid set, the features and the history (#1627 review 3)
+        "candidate_config": cp.DEFAULT_CONFIG.as_json(),
+        "amplitude_digits": AMPLITUDE_DIGITS,
         "segments": SEGMENTS,
         "load_days": LOAD_DAYS,
         "min_segment_days": MIN_SEGMENT_DAYS,
@@ -193,6 +198,8 @@ def definitions() -> dict[str, Any]:
         "turnover": TURNOVER_AVAILABLE,
         "members": [ms.MEMBERS_SHA256, ms.SOURCE_EXCHANGES, ms.RETROACTIVE],
         "theme_table_date": bt.THEME_TABLE_DATE,
+        # listed only, but numbers: the rolling windows (#1627 review 1)
+        "rolling": [bt.WINDOWS, bt.STEP, bt.TAIL],
     }
 
 
@@ -218,6 +225,9 @@ class Inputs:
     cumulative: dict[int, array] = field(default_factory=dict)
     # the whole market's cumulative turnover over the panel's sessions
     market_cumulative: array = field(default_factory=lambda: array("d"))
+    # the same running counts of the bars without a turnover (listed only)
+    missing_cumulative: dict[int, array] = field(default_factory=dict)
+    market_missing_cumulative: array = field(default_factory=lambda: array("d"))
     taiex_days: list[date] = field(default_factory=list)
 
     @property
@@ -254,28 +264,39 @@ def load_turnover(db: Path, inputs: Inputs, start: date, end: date) -> None:
 
 def accumulate(inputs: Inputs) -> None:
     """The running sums ``group_concentration`` reads: per instrument over its
-    own bars, and the whole market's over the panel's sessions (a missing
-    turnover counts 0)."""
+    own bars, and the whole market's over the panel's sessions.  A sum adds
+    the bars with a usable turnover only; the ones without are left out (and
+    counted apart, listed only)."""
 
     series = inputs.panel.series
     index = {day: k for k, day in enumerate(inputs.panel.sessions)}
     daily = [0.0] * len(inputs.panel.sessions)
+    gaps = [0.0] * len(inputs.panel.sessions)
     for instrument_id, values in inputs.turnover.items():
         item = series[instrument_id]
-        running = array("d", [0.0])
-        total = 0.0
+        running, holes = array("d", [0.0]), array("d", [0.0])
+        total = missing = 0.0
         for at, value in enumerate(values):
             if value == value:
                 total += value
                 daily[index[item.dates[at]]] += value
+            else:
+                missing += 1
+                gaps[index[item.dates[at]]] += 1
             running.append(total)
+            holes.append(missing)
         inputs.cumulative[instrument_id] = running
-    running = array("d", [0.0])
-    total = 0.0
-    for value in daily:
-        total += value
-        running.append(total)
-    inputs.market_cumulative = running
+        inputs.missing_cumulative[instrument_id] = holes
+
+    def prefix(values):
+        out, total = array("d", [0.0]), 0.0
+        for value in values:
+            total += value
+            out.append(total)
+        return out
+
+    inputs.market_cumulative = prefix(daily)
+    inputs.market_missing_cumulative = prefix(gaps)
 
 
 def load(db: Path, members: Path, start: date, end: date, raw_dir: Path) -> Inputs:
@@ -372,7 +393,7 @@ def amplitude_universe(
         if not (low <= lots < high):
             continue
         value = mean_amplitude(inputs.panel.series[instrument_id], sessions)
-        if value is not None and value >= MIN_AMPLITUDE:
+        if value is not None and round(value, AMPLITUDE_DIGITS) >= MIN_AMPLITUDE:
             supplement.add(instrument_id)
     universe = dict(s0)
     for instrument_id in supplement:
@@ -420,6 +441,26 @@ def _sum_between(inputs: Inputs, instrument_id: int, first: date, last: date) ->
     a = bisect.bisect_left(item.dates, first)
     b = bisect.bisect_right(item.dates, last)
     return running[b] - running[a]
+
+
+def concentration_gaps(
+    inputs: Inputs, members: Sequence[int], at: int
+) -> tuple[int, int]:
+    """(the members' bars, those without a turnover) in BX4's 65 sessions to
+    ``panel.sessions[at]``; listed only."""
+
+    sessions = inputs.panel.sessions
+    start = max(0, at - CONCENTRATION_RECENT - CONCENTRATION_PRIOR + 1)
+    bars = missing = 0
+    for instrument_id in members:
+        item = inputs.panel.series[instrument_id]
+        holes = inputs.missing_cumulative.get(instrument_id)
+        a = bisect.bisect_left(item.dates, sessions[start])
+        b = bisect.bisect_right(item.dates, sessions[at])
+        bars += b - a
+        if holes is not None:
+            missing += int(holes[b] - holes[a])
+    return bars, missing
 
 
 def group_concentration(
@@ -479,6 +520,9 @@ class DayPicks:
     missing: dict[str, int] = field(
         default_factory=dict
     )  # BX3, BX4 entries without a value
+    # BX4's window: the members' bars, those without a turnover, and the
+    # market's bars without one (listed only)
+    gaps: dict[str, int] = field(default_factory=dict)
 
 
 def selected(entries) -> list[int]:
@@ -543,12 +587,20 @@ def rebuild(inputs: Inputs, at: int, db=None, population: bool = True) -> DayPic
     s_at = bisect.bisect_left(panel.sessions, day)
     momentum: dict[str, float | None] = {}
     concentration: dict[str, float | None] = {}
+    gaps = {"member_bars": 0, "member_missing": 0, "market_missing": 0}
     for instrument_id in base:
         for group_id in of.get(instrument_id, ()):
             if group_id not in momentum:
                 members = sorted(groups[group_id])
                 momentum[group_id] = group_momentum(inputs, members, sessions, liquid)
                 concentration[group_id] = group_concentration(inputs, members, s_at)
+                bars_, missing_ = concentration_gaps(inputs, members, s_at)
+                gaps["member_bars"] += bars_
+                gaps["member_missing"] += missing_
+    first = max(0, s_at - CONCENTRATION_RECENT - CONCENTRATION_PRIOR + 1)
+    holes = inputs.market_missing_cumulative
+    if len(holes) > s_at + 1:
+        gaps["market_missing"] = int(holes[s_at + 1] - holes[first])
 
     def best(table, instrument_id):
         values = [
@@ -591,6 +643,7 @@ def rebuild(inputs: Inputs, at: int, db=None, population: bool = True) -> DayPic
             "BX3": sum(1 for v in bx3_values.values() if v is None),
             "BX4": sum(1 for v in bx4_values.values() if v is None),
         },
+        gaps,
     )
 
 
@@ -874,6 +927,8 @@ def coverage(days: Sequence[DayPicks]) -> dict[str, Any]:
         for name, value in d.missing.items():
             year[f"missing_{name}"] += value
         year["empty_S0_days"] += 1 if not d.picks[CONTROL] else 0
+        for key, value in d.gaps.items():
+            year[f"gaps_{key}"] += value
     out = {}
     for year, raw in sorted(by_year.items()):
         n = raw["list_dates"]
@@ -898,6 +953,11 @@ def coverage(days: Sequence[DayPicks]) -> dict[str, Any]:
                 if raw["s0_entries"]
                 else None
             )
+        bars = raw["gaps_member_bars"]
+        row["bx4_member_missing_share"] = (
+            raw["gaps_member_missing"] / bars if bars else None
+        )
+        row["bx4_market_missing_bars"] = raw["gaps_market_missing"] / n if n else None
         out[year] = row
     return out
 
@@ -931,6 +991,8 @@ SEGMENT_NAMES = ex.SEGMENT_NAMES
 def markdown(report: Mapping[str, Any], sha256: str) -> str:
     segment = report["segment"]
     lines = [
+        f"explore.json 的 sha256：`{sha256}`",
+        "",
         f"# 第五十八輪 BX1～BX4 短線池比較，{SEGMENT_NAMES[segment]}（{TOOL} 第 {VERSION} 版）",
         "",
         f"- 來源：`historical_sim`（歷史模擬，純量化，不是 AI 決策）；對照 S0＝#1604 重建的現行短線池前 {TOP} 名。",
@@ -940,7 +1002,6 @@ def markdown(report: Mapping[str, Any], sha256: str) -> str:
         f"- 讀到 {report['read_until']}；登記：{REGISTRATION}；決定 {DECISION}",
         "",
     ]
-    lines.insert(2, f"- explore.json 的 sha256：`{sha256}`")
     lines += [
         "## 判定（K＝5）",
         "",
@@ -1340,8 +1401,8 @@ def coverage_markdown(body: Mapping[str, Any]) -> str:
         f"- 名單日 {body['list_dates']} 個：{body['first_list_date']}～{body['last_list_date']}",
         f"- definitions_sha256 `{body['definitions_sha256']}`；資料：{json.dumps(body.get('copy'), ensure_ascii=False, default=str)}",
         "",
-        "| 年 | 名單日 | 1,000 張 | S0 母體 | BX1 母體 | BX2 母體 | BX2 補充 | S0 池 | BX1 池 | BX2 池 | S0 空池日 | BX3 缺值 | BX4 缺值 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| 年 | 名單日 | 1,000 張 | S0 母體 | BX1 母體 | BX2 母體 | BX2 補充 | S0 池 | BX1 池 | BX2 池 | S0 空池日 | BX3 缺值 | BX4 缺值 | BX4 成員缺金額 | 全市場缺金額根數 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
     def n(value):
@@ -1352,14 +1413,21 @@ def coverage_markdown(body: Mapping[str, Any]) -> str:
             f"| {year} | {row['list_dates']} | {n(row['mean_liquid'])} | {n(row['mean_S0'])} "
             f"| {n(row['mean_BX1'])} | {n(row['mean_BX2'])} | {n(row['mean_supplement'])} "
             f"| {n(row['mean_pool_S0'])} | {n(row['mean_pool_BX1'])} | {n(row['mean_pool_BX2'])} "
-            f"| {row['empty_S0_days']} | {_pct(row['missing_share_BX3'], 1)} | {_pct(row['missing_share_BX4'], 1)} |"
+            f"| {row['empty_S0_days']} | {_pct(row['missing_share_BX3'], 1)} | {_pct(row['missing_share_BX4'], 1)} "
+            f"| {_pct(row.get('bx4_member_missing_share'), 2)} | {n(row.get('bx4_market_missing_bars'))} |"
         )
-    lines += ["", "檔數是每個名單日的平均；缺值是 S0 入選檔裡族群值缺的比例。", ""]
+    lines += [
+        "",
+        "檔數是每個名單日的平均；缺值是 S0 入選檔裡族群值缺的比例。"
+        "BX4 成員缺金額：BX4 算到的產業成員在 65 日窗內沒有可用成交金額的根數占比；"
+        "全市場缺金額根數：同一窗內全市場沒有可用成交金額的根數，每個名單日的平均。缺的根不計入合計（只列出）。",
+        "",
+    ]
     return "\n".join(lines)
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="short_pool_compare.py", description=__doc__)
+    parser = argparse.ArgumentParser(prog="round58_research.py", description=__doc__)
     parser.add_argument(
         "--db", required=True, help="the research DB (/research/stock.db)"
     )
@@ -1423,7 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
     if problems:
         print(json.dumps({"refused": problems}, ensure_ascii=False))
         return 2
-    command = "python tools/research/short_pool_compare.py " + " ".join(argv)
+    command = "python tools/research/round58_research.py " + " ".join(argv)
     progress = lambda text: print(text, file=sys.stderr, flush=True)  # noqa: E731
     if args.segment == EXPLORATION:
         line = run_exploration(
