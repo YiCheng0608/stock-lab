@@ -1,0 +1,2469 @@
+{
+  "tool": "round56_research",
+  "version": 1,
+  "design": "1588",
+  "definitions_sha256": "9611b9f60d3a779b8906281ec39ba2808d667fa5184d74b19fceaf07d4237e34",
+  "label": "每季法定期限的事件日，`d_ato`（近 12 個月營收 ÷ 本季與去年同季淨營運資產的平均，減去年同季的同一個值）大者先取 20 檔",
+  "direction": "基本面：營運效率的改善（不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "quarterly",
+    "keys": [
+      [
+        "d_ato",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2015-05-15"
+    ]
+  },
+  "hypothesis": "BV1",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2015-05-15",
+    "first_session": "2015-05-18",
+    "last_session": "2019-12-31",
+    "days": 1138,
+    "signal_days": 19,
+    "event_days": 19
+  },
+  "prerequisites": {
+    "days": 1138,
+    "min_days": 500,
+    "delisted": 69,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2015-05-15",
+      "quarter": "2015-03-31",
+      "members": 466,
+      "arrived": 450,
+      "stale": 16,
+      "financial": 21,
+      "rows": 11,
+      "fields": 0,
+      "noa": 3,
+      "months": 36,
+      "revenue": 0,
+      "rows_q4": 5,
+      "rows_q8": 6,
+      "noa_recent": 3,
+      "noa_q8": 0,
+      "valued": 379,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.12401055408970976,
+        "ato_back": 0.8984168865435356,
+        "revenue_growth": 0.8759894459102902,
+        "noa_growth": 0.22823218997361477
+      },
+      "turnover_median": 0.6414686825053996,
+      "fillable": 20,
+      "delisted": 47,
+      "delisted_missing": 43,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 7,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 34,
+        "revenue": 0
+      },
+      "reference_excluded": 34,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2015-04-30",
+        "top": [
+          [
+            "official-industry-2e3a61ca7ba10648",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AF2": 0.1,
+        "P2": 0.0,
+        "AB1": 0.0,
+        "AG2": 0.15,
+        "AH1": 0.0,
+        "BM1": 0.05,
+        "X7": 0.0,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": -0.05130870189564247,
+      "spearman_n": 377,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1586,
+        "stale": 432,
+        "financial": 30,
+        "rows": 119,
+        "fields": 0,
+        "noa": 25,
+        "months": 113,
+        "revenue": 1,
+        "rows_q4": 69,
+        "rows_q8": 50,
+        "noa_recent": 21,
+        "noa_q8": 4,
+        "valued": 1298
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2015-08-14",
+      "quarter": "2015-06-30",
+      "members": 372,
+      "arrived": 341,
+      "stale": 31,
+      "financial": 0,
+      "rows": 4,
+      "fields": 0,
+      "noa": 5,
+      "months": 32,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 3,
+      "noa_recent": 4,
+      "noa_q8": 1,
+      "valued": 300,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.135,
+        "ato_back": 0.8233333333333333,
+        "revenue_growth": 0.9016666666666666,
+        "noa_growth": 0.21000000000000002
+      },
+      "turnover_median": 0.6486486486486487,
+      "fillable": 20,
+      "delisted": 45,
+      "delisted_missing": 41,
+      "delisted_reasons": {
+        "stale": 10,
+        "financial": 0,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 31,
+        "revenue": 0
+      },
+      "reference_excluded": 31,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2015-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 6
+      },
+      "overlap": {
+        "AF2": 0.05,
+        "P2": 0.05,
+        "AB1": 0.2,
+        "AG2": 0.3,
+        "AH1": 0.1,
+        "BM1": 0.1,
+        "X7": 0.05,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": 0.012157443438447232,
+      "spearman_n": 298,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1655,
+        "stale": 363,
+        "financial": 0,
+        "rows": 133,
+        "fields": 0,
+        "noa": 45,
+        "months": 117,
+        "revenue": 3,
+        "rows_q4": 84,
+        "rows_q8": 49,
+        "noa_recent": 40,
+        "noa_q8": 5,
+        "valued": 1357
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2015-11-16",
+      "quarter": "2015-09-30",
+      "members": 452,
+      "arrived": 436,
+      "stale": 16,
+      "financial": 12,
+      "rows": 17,
+      "fields": 0,
+      "noa": 4,
+      "months": 37,
+      "revenue": 0,
+      "rows_q4": 6,
+      "rows_q8": 11,
+      "noa_recent": 4,
+      "noa_q8": 0,
+      "valued": 366,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.13797814207650272,
+        "ato_back": 0.8579234972677596,
+        "revenue_growth": 0.9494535519125683,
+        "noa_growth": 0.31557377049180324
+      },
+      "turnover_median": 0.6383928571428572,
+      "fillable": 20,
+      "delisted": 49,
+      "delisted_missing": 45,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 6,
+        "rows": 2,
+        "fields": 0,
+        "noa": 0,
+        "months": 35,
+        "revenue": 0
+      },
+      "reference_excluded": 35,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2015-10-30",
+        "top": [
+          [
+            "official-industry-657bfca32dacb091",
+            5
+          ],
+          [
+            "official-industry-2e3a61ca7ba10648",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.05,
+        "P2": 0.1,
+        "AB1": 0.15,
+        "AG2": 0.1,
+        "AH1": 0.1,
+        "BM1": 0.05,
+        "X7": 0.05,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": -0.038102476907776704,
+      "spearman_n": 365,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1602,
+        "stale": 416,
+        "financial": 30,
+        "rows": 108,
+        "fields": 0,
+        "noa": 28,
+        "months": 113,
+        "revenue": 0,
+        "rows_q4": 57,
+        "rows_q8": 51,
+        "noa_recent": 26,
+        "noa_q8": 2,
+        "valued": 1323
+      },
+      "invested": 0.9999999999999998
+    },
+    {
+      "signal_date": "2016-03-31",
+      "quarter": "2015-12-31",
+      "members": 479,
+      "arrived": 477,
+      "stale": 2,
+      "financial": 25,
+      "rows": 3,
+      "fields": 0,
+      "noa": 5,
+      "months": 33,
+      "revenue": 1,
+      "rows_q4": 0,
+      "rows_q8": 3,
+      "noa_recent": 5,
+      "noa_q8": 0,
+      "valued": 410,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.1,
+        "ato_back": 0.8670731707317073,
+        "revenue_growth": 0.9207317073170732,
+        "noa_growth": 0.10121951219512196
+      },
+      "turnover_median": 0.6325678496868476,
+      "fillable": 20,
+      "delisted": 39,
+      "delisted_missing": 37,
+      "delisted_reasons": {
+        "stale": 0,
+        "financial": 5,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 32,
+        "revenue": 0
+      },
+      "reference_excluded": 32,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2016-03-31",
+        "top": [
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AF2": 0.0,
+        "P2": 0.05,
+        "AB1": 0.1,
+        "AG2": 0.15,
+        "AH1": 0.05,
+        "BM1": 0.05,
+        "X7": 0.0,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": -0.013706840002385354,
+      "spearman_n": 409,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1744,
+        "stale": 274,
+        "financial": 47,
+        "rows": 138,
+        "fields": 0,
+        "noa": 36,
+        "months": 122,
+        "revenue": 3,
+        "rows_q4": 74,
+        "rows_q8": 64,
+        "noa_recent": 30,
+        "noa_q8": 6,
+        "valued": 1398
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2016-05-16",
+      "quarter": "2016-03-31",
+      "members": 361,
+      "arrived": 346,
+      "stale": 15,
+      "financial": 8,
+      "rows": 14,
+      "fields": 0,
+      "noa": 3,
+      "months": 22,
+      "revenue": 0,
+      "rows_q4": 2,
+      "rows_q8": 12,
+      "noa_recent": 2,
+      "noa_q8": 1,
+      "valued": 299,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.15551839464882944,
+        "ato_back": 0.7157190635451505,
+        "revenue_growth": 0.9046822742474916,
+        "noa_growth": 0.16722408026755853
+      },
+      "turnover_median": 0.5958333333333333,
+      "fillable": 20,
+      "delisted": 31,
+      "delisted_missing": 27,
+      "delisted_reasons": {
+        "stale": 1,
+        "financial": 3,
+        "rows": 1,
+        "fields": 0,
+        "noa": 0,
+        "months": 22,
+        "revenue": 0
+      },
+      "reference_excluded": 22,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2016-04-29",
+        "top": [
+          [
+            "official-industry-657bfca32dacb091",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AF2": 0.0,
+        "P2": 0.1,
+        "AB1": 0.0,
+        "AG2": 0.15,
+        "AH1": 0.0,
+        "BM1": 0.15,
+        "X7": 0.05,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": -0.024800767432807118,
+      "spearman_n": 298,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1625,
+        "stale": 393,
+        "financial": 28,
+        "rows": 126,
+        "fields": 0,
+        "noa": 28,
+        "months": 100,
+        "revenue": 0,
+        "rows_q4": 58,
+        "rows_q8": 68,
+        "noa_recent": 24,
+        "noa_q8": 4,
+        "valued": 1343
+      },
+      "invested": 0.9999999999999998
+    },
+    {
+      "signal_date": "2016-08-15",
+      "quarter": "2016-06-30",
+      "members": 461,
+      "arrived": 435,
+      "stale": 26,
+      "financial": 0,
+      "rows": 5,
+      "fields": 0,
+      "noa": 6,
+      "months": 31,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 4,
+      "noa_recent": 6,
+      "noa_q8": 0,
+      "valued": 393,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.1450381679389313,
+        "ato_back": 0.8536895674300254,
+        "revenue_growth": 0.9033078880407124,
+        "noa_growth": 0.14122137404580154
+      },
+      "turnover_median": 0.6967391304347825,
+      "fillable": 20,
+      "delisted": 39,
+      "delisted_missing": 36,
+      "delisted_reasons": {
+        "stale": 5,
+        "financial": 0,
+        "rows": 1,
+        "fields": 0,
+        "noa": 0,
+        "months": 30,
+        "revenue": 0
+      },
+      "reference_excluded": 30,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2016-07-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            7
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.1,
+        "P2": 0.05,
+        "AB1": 0.15,
+        "AG2": 0.15,
+        "AH1": 0.0,
+        "BM1": 0.15,
+        "X7": 0.05,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": 0.027372980390297508,
+      "spearman_n": 392,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1675,
+        "stale": 343,
+        "financial": 0,
+        "rows": 118,
+        "fields": 0,
+        "noa": 47,
+        "months": 108,
+        "revenue": 3,
+        "rows_q4": 34,
+        "rows_q8": 84,
+        "noa_recent": 39,
+        "noa_q8": 8,
+        "valued": 1399
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2016-11-14",
+      "quarter": "2016-09-30",
+      "members": 336,
+      "arrived": 322,
+      "stale": 14,
+      "financial": 9,
+      "rows": 7,
+      "fields": 0,
+      "noa": 1,
+      "months": 24,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 6,
+      "noa_recent": 1,
+      "noa_q8": 0,
+      "valued": 281,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.12277580071174377,
+        "ato_back": 0.8647686832740213,
+        "revenue_growth": 0.8896797153024911,
+        "noa_growth": 0.19395017793594305
+      },
+      "turnover_median": 0.6537313432835821,
+      "fillable": 20,
+      "delisted": 30,
+      "delisted_missing": 28,
+      "delisted_reasons": {
+        "stale": 1,
+        "financial": 3,
+        "rows": 1,
+        "fields": 0,
+        "noa": 0,
+        "months": 23,
+        "revenue": 0
+      },
+      "reference_excluded": 23,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2016-10-31",
+        "top": [
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.1,
+        "P2": 0.0,
+        "AB1": 0.1,
+        "AG2": 0.25,
+        "AH1": 0.1,
+        "BM1": 0.15,
+        "X7": 0.1,
+        "A2": null,
+        "AV1": null
+      },
+      "spearman": 0.037257014664765886,
+      "spearman_n": 279,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1639,
+        "stale": 379,
+        "financial": 29,
+        "rows": 113,
+        "fields": 0,
+        "noa": 28,
+        "months": 98,
+        "revenue": 2,
+        "rows_q4": 57,
+        "rows_q8": 56,
+        "noa_recent": 20,
+        "noa_q8": 8,
+        "valued": 1369
+      },
+      "invested": 0.9999999999999996
+    },
+    {
+      "signal_date": "2017-03-31",
+      "quarter": "2016-12-31",
+      "members": 502,
+      "arrived": 500,
+      "stale": 2,
+      "financial": 28,
+      "rows": 1,
+      "fields": 0,
+      "noa": 5,
+      "months": 31,
+      "revenue": 2,
+      "rows_q4": 0,
+      "rows_q8": 1,
+      "noa_recent": 4,
+      "noa_q8": 1,
+      "valued": 433,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.08660508083140878,
+        "ato_back": 0.9006928406466512,
+        "revenue_growth": 0.8822170900692841,
+        "noa_growth": 0.16397228637413397
+      },
+      "turnover_median": 0.7260956175298805,
+      "fillable": 20,
+      "delisted": 39,
+      "delisted_missing": 35,
+      "delisted_reasons": {
+        "stale": 0,
+        "financial": 7,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 28,
+        "revenue": 0
+      },
+      "reference_excluded": 28,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2017-03-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AF2": 0.15,
+        "P2": 0.0,
+        "AB1": 0.05,
+        "AG2": 0.2,
+        "AH1": 0.0,
+        "BM1": 0.05,
+        "X7": 0.0,
+        "A2": 0.0,
+        "AV1": 0.0
+      },
+      "spearman": -0.12269525231269147,
+      "spearman_n": 431,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1751,
+        "stale": 267,
+        "financial": 46,
+        "rows": 102,
+        "fields": 0,
+        "noa": 37,
+        "months": 118,
+        "revenue": 3,
+        "rows_q4": 28,
+        "rows_q8": 74,
+        "noa_recent": 29,
+        "noa_q8": 8,
+        "valued": 1445
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2017-05-15",
+      "quarter": "2017-03-31",
+      "members": 427,
+      "arrived": 411,
+      "stale": 16,
+      "financial": 9,
+      "rows": 6,
+      "fields": 0,
+      "noa": 2,
+      "months": 31,
+      "revenue": 0,
+      "rows_q4": 0,
+      "rows_q8": 6,
+      "noa_recent": 2,
+      "noa_q8": 0,
+      "valued": 363,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.048209366391184574,
+        "ato_back": 0.8484848484848485,
+        "revenue_growth": 0.8553719008264462,
+        "noa_growth": 0.10192837465564739
+      },
+      "turnover_median": 0.5995316159250585,
+      "fillable": 20,
+      "delisted": 41,
+      "delisted_missing": 37,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 4,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 31,
+        "revenue": 0
+      },
+      "reference_excluded": 31,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2017-04-28",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            5
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.05,
+        "P2": 0.0,
+        "AB1": 0.1,
+        "AG2": 0.3,
+        "AH1": 0.05,
+        "BM1": 0.15,
+        "X7": 0.0,
+        "A2": 0.1,
+        "AV1": 0.0
+      },
+      "spearman": -0.03553044859004781,
+      "spearman_n": 362,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1649,
+        "stale": 369,
+        "financial": 29,
+        "rows": 98,
+        "fields": 0,
+        "noa": 28,
+        "months": 94,
+        "revenue": 1,
+        "rows_q4": 40,
+        "rows_q8": 58,
+        "noa_recent": 24,
+        "noa_q8": 4,
+        "valued": 1399
+      },
+      "invested": 1.0000000000000007
+    },
+    {
+      "signal_date": "2017-08-14",
+      "quarter": "2017-06-30",
+      "members": 471,
+      "arrived": 442,
+      "stale": 29,
+      "financial": 0,
+      "rows": 2,
+      "fields": 0,
+      "noa": 3,
+      "months": 36,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 1,
+      "noa_recent": 3,
+      "noa_q8": 0,
+      "valued": 401,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.05361596009975063,
+        "ato_back": 0.9214463840399002,
+        "revenue_growth": 0.8316708229426434,
+        "noa_growth": 0.08104738154613467
+      },
+      "turnover_median": 0.6613588110403397,
+      "fillable": 20,
+      "delisted": 47,
+      "delisted_missing": 41,
+      "delisted_reasons": {
+        "stale": 6,
+        "financial": 0,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 35,
+        "revenue": 0
+      },
+      "reference_excluded": 35,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2017-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            5
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.05,
+        "P2": 0.15,
+        "AB1": 0.1,
+        "AG2": 0.15,
+        "AH1": 0.0,
+        "BM1": 0.1,
+        "X7": 0.1,
+        "A2": 0.05,
+        "AV1": 0.0
+      },
+      "spearman": 0.032787055578645107,
+      "spearman_n": 399,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1690,
+        "stale": 328,
+        "financial": 0,
+        "rows": 64,
+        "fields": 0,
+        "noa": 56,
+        "months": 111,
+        "revenue": 4,
+        "rows_q4": 30,
+        "rows_q8": 34,
+        "noa_recent": 48,
+        "noa_q8": 8,
+        "valued": 1455
+      },
+      "invested": 0.9999999999999998
+    },
+    {
+      "signal_date": "2017-11-14",
+      "quarter": "2017-09-30",
+      "members": 512,
+      "arrived": 495,
+      "stale": 17,
+      "financial": 8,
+      "rows": 7,
+      "fields": 0,
+      "noa": 4,
+      "months": 31,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 6,
+      "noa_recent": 4,
+      "noa_q8": 0,
+      "valued": 445,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.04719101123595505,
+        "ato_back": 0.7797752808988764,
+        "revenue_growth": 0.8258426966292135,
+        "noa_growth": 0.03932584269662921
+      },
+      "turnover_median": 0.40098039215686276,
+      "fillable": 20,
+      "delisted": 44,
+      "delisted_missing": 38,
+      "delisted_reasons": {
+        "stale": 3,
+        "financial": 2,
+        "rows": 1,
+        "fields": 0,
+        "noa": 1,
+        "months": 31,
+        "revenue": 0
+      },
+      "reference_excluded": 31,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2017-10-31",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            6
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AF2": 0.1,
+        "P2": 0.05,
+        "AB1": 0.1,
+        "AG2": 0.2,
+        "AH1": 0.05,
+        "BM1": 0.1,
+        "X7": 0.0,
+        "A2": 0.1,
+        "AV1": 0.05
+      },
+      "spearman": 0.030267824385471445,
+      "spearman_n": 443,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1666,
+        "stale": 352,
+        "financial": 29,
+        "rows": 103,
+        "fields": 0,
+        "noa": 28,
+        "months": 86,
+        "revenue": 0,
+        "rows_q4": 47,
+        "rows_q8": 56,
+        "noa_recent": 22,
+        "noa_q8": 6,
+        "valued": 1420
+      },
+      "invested": 0.9999999999999998
+    },
+    {
+      "signal_date": "2018-04-02",
+      "quarter": "2017-12-31",
+      "members": 500,
+      "arrived": 499,
+      "stale": 1,
+      "financial": 26,
+      "rows": 2,
+      "fields": 0,
+      "noa": 6,
+      "months": 34,
+      "revenue": 0,
+      "rows_q4": 0,
+      "rows_q8": 2,
+      "noa_recent": 6,
+      "noa_q8": 0,
+      "valued": 431,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.06612529002320186,
+        "ato_back": 0.9048723897911832,
+        "revenue_growth": 0.7888631090487239,
+        "noa_growth": 0.06844547563805103
+      },
+      "turnover_median": 0.7955911823647295,
+      "fillable": 20,
+      "delisted": 47,
+      "delisted_missing": 40,
+      "delisted_reasons": {
+        "stale": 0,
+        "financial": 6,
+        "rows": 0,
+        "fields": 0,
+        "noa": 1,
+        "months": 33,
+        "revenue": 0
+      },
+      "reference_excluded": 33,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2018-03-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            7
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "overlap": {
+        "AF2": 0.15,
+        "P2": 0.1,
+        "AB1": 0.0,
+        "AG2": 0.1,
+        "AH1": 0.0,
+        "BM1": 0.15,
+        "X7": 0.0,
+        "A2": 0.1,
+        "AV1": 0.0
+      },
+      "spearman": 0.0389468046891059,
+      "spearman_n": 428,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1748,
+        "stale": 270,
+        "financial": 44,
+        "rows": 41,
+        "fields": 0,
+        "noa": 43,
+        "months": 123,
+        "revenue": 3,
+        "rows_q4": 13,
+        "rows_q8": 28,
+        "noa_recent": 35,
+        "noa_q8": 8,
+        "valued": 1494
+      },
+      "invested": 0.9999999999999998
+    },
+    {
+      "signal_date": "2018-05-15",
+      "quarter": "2018-03-31",
+      "members": 442,
+      "arrived": 426,
+      "stale": 16,
+      "financial": 11,
+      "rows": 5,
+      "fields": 0,
+      "noa": 5,
+      "months": 26,
+      "revenue": 0,
+      "rows_q4": 3,
+      "rows_q8": 2,
+      "noa_recent": 5,
+      "noa_q8": 0,
+      "valued": 379,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.12005277044854881,
+        "ato_back": 0.8047493403693932,
+        "revenue_growth": 0.8298153034300791,
+        "noa_growth": 0.0870712401055409
+      },
+      "turnover_median": 0.8306818181818182,
+      "fillable": 20,
+      "delisted": 38,
+      "delisted_missing": 34,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 4,
+        "rows": 0,
+        "fields": 0,
+        "noa": 2,
+        "months": 26,
+        "revenue": 0
+      },
+      "reference_excluded": 26,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2018-04-30",
+        "top": [
+          [
+            "official-industry-d60be8febbae1cd6",
+            5
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "overlap": {
+        "AF2": 0.15,
+        "P2": 0.05,
+        "AB1": 0.05,
+        "AG2": 0.1,
+        "AH1": 0.0,
+        "BM1": null,
+        "X7": 0.15,
+        "A2": 0.1,
+        "AV1": 0.1
+      },
+      "spearman": 0.0426900278330946,
+      "spearman_n": 377,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1689,
+        "stale": 329,
+        "financial": 29,
+        "rows": 92,
+        "fields": 0,
+        "noa": 33,
+        "months": 86,
+        "revenue": 0,
+        "rows_q4": 52,
+        "rows_q8": 40,
+        "noa_recent": 29,
+        "noa_q8": 4,
+        "valued": 1449
+      },
+      "invested": 0.9999999999999994
+    },
+    {
+      "signal_date": "2018-08-14",
+      "quarter": "2018-06-30",
+      "members": 416,
+      "arrived": 390,
+      "stale": 26,
+      "financial": 0,
+      "rows": 2,
+      "fields": 0,
+      "noa": 6,
+      "months": 23,
+      "revenue": 0,
+      "rows_q4": 1,
+      "rows_q8": 1,
+      "noa_recent": 6,
+      "noa_q8": 0,
+      "valued": 359,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.0988857938718663,
+        "ato_back": 0.8286908077994428,
+        "revenue_growth": 0.8119777158774373,
+        "noa_growth": 0.09192200557103064
+      },
+      "turnover_median": 0.6876513317191283,
+      "fillable": 20,
+      "delisted": 33,
+      "delisted_missing": 30,
+      "delisted_reasons": {
+        "stale": 5,
+        "financial": 0,
+        "rows": 0,
+        "fields": 0,
+        "noa": 2,
+        "months": 23,
+        "revenue": 0
+      },
+      "reference_excluded": 23,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2018-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            7
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AF2": 0.2,
+        "P2": 0.15,
+        "AB1": 0.05,
+        "AG2": 0.25,
+        "AH1": 0.0,
+        "BM1": null,
+        "X7": 0.05,
+        "A2": 0.05,
+        "AV1": 0.05
+      },
+      "spearman": -0.07739706264779467,
+      "spearman_n": 357,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1695,
+        "stale": 323,
+        "financial": 0,
+        "rows": 50,
+        "fields": 0,
+        "noa": 63,
+        "months": 96,
+        "revenue": 2,
+        "rows_q4": 20,
+        "rows_q8": 30,
+        "noa_recent": 54,
+        "noa_q8": 9,
+        "valued": 1484
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2018-11-14",
+      "quarter": "2018-09-30",
+      "members": 342,
+      "arrived": 327,
+      "stale": 15,
+      "financial": 11,
+      "rows": 3,
+      "fields": 0,
+      "noa": 3,
+      "months": 14,
+      "revenue": 0,
+      "rows_q4": 2,
+      "rows_q8": 1,
+      "noa_recent": 3,
+      "noa_q8": 0,
+      "valued": 296,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.16385135135135134,
+        "ato_back": 0.6824324324324325,
+        "revenue_growth": 0.8614864864864865,
+        "noa_growth": 0.09966216216216217
+      },
+      "turnover_median": 0.7302052785923754,
+      "fillable": 20,
+      "delisted": 24,
+      "delisted_missing": 20,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 3,
+        "rows": 0,
+        "fields": 0,
+        "noa": 1,
+        "months": 14,
+        "revenue": 0
+      },
+      "reference_excluded": 14,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2018-10-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "AF2": 0.25,
+        "P2": 0.0,
+        "AB1": 0.15,
+        "AG2": 0.25,
+        "AH1": 0.0,
+        "BM1": null,
+        "X7": 0.1,
+        "A2": 0.05,
+        "AV1": 0.05
+      },
+      "spearman": -0.08721736163661971,
+      "spearman_n": 294,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1703,
+        "stale": 315,
+        "financial": 28,
+        "rows": 100,
+        "fields": 0,
+        "noa": 34,
+        "months": 75,
+        "revenue": 0,
+        "rows_q4": 53,
+        "rows_q8": 47,
+        "noa_recent": 31,
+        "noa_q8": 3,
+        "valued": 1466
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2019-04-01",
+      "quarter": "2018-12-31",
+      "members": 449,
+      "arrived": 449,
+      "stale": 0,
+      "financial": 26,
+      "rows": 2,
+      "fields": 0,
+      "noa": 4,
+      "months": 16,
+      "revenue": 0,
+      "rows_q4": 2,
+      "rows_q8": 0,
+      "noa_recent": 3,
+      "noa_q8": 1,
+      "valued": 401,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.19825436408977556,
+        "ato_back": 0.7917705735660847,
+        "revenue_growth": 0.7992518703241895,
+        "noa_growth": 0.1059850374064838
+      },
+      "turnover_median": 0.734966592427617,
+      "fillable": 20,
+      "delisted": 26,
+      "delisted_missing": 21,
+      "delisted_reasons": {
+        "stale": 0,
+        "financial": 5,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 16,
+        "revenue": 0
+      },
+      "reference_excluded": 16,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2019-03-29",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-2e3a61ca7ba10648",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "overlap": {
+        "AF2": 0.2,
+        "P2": 0.05,
+        "AB1": 0.15,
+        "AG2": 0.05,
+        "AH1": 0.0,
+        "BM1": null,
+        "X7": 0.0,
+        "A2": 0.0,
+        "AV1": 0.0
+      },
+      "spearman": -0.177772539141228,
+      "spearman_n": 398,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1731,
+        "stale": 287,
+        "financial": 43,
+        "rows": 15,
+        "fields": 0,
+        "noa": 42,
+        "months": 102,
+        "revenue": 2,
+        "rows_q4": 2,
+        "rows_q8": 13,
+        "noa_recent": 35,
+        "noa_q8": 7,
+        "valued": 1527
+      },
+      "invested": 1.0000000000000004
+    },
+    {
+      "signal_date": "2019-05-15",
+      "quarter": "2019-03-31",
+      "members": 451,
+      "arrived": 435,
+      "stale": 16,
+      "financial": 11,
+      "rows": 12,
+      "fields": 0,
+      "noa": 4,
+      "months": 14,
+      "revenue": 0,
+      "rows_q4": 6,
+      "rows_q8": 6,
+      "noa_recent": 3,
+      "noa_q8": 1,
+      "valued": 394,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.06725888324873097,
+        "ato_back": 0.8959390862944162,
+        "revenue_growth": 0.7614213197969544,
+        "noa_growth": 0.08121827411167512
+      },
+      "turnover_median": 0.6897321428571428,
+      "fillable": 20,
+      "delisted": 23,
+      "delisted_missing": 20,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 2,
+        "rows": 1,
+        "fields": 0,
+        "noa": 1,
+        "months": 14,
+        "revenue": 0
+      },
+      "reference_excluded": 14,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2019-04-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-2e3a61ca7ba10648",
+            3
+          ],
+          [
+            "official-industry-d60be8febbae1cd6",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.3,
+        "P2": 0.05,
+        "AB1": 0.1,
+        "AG2": 0.2,
+        "AH1": 0.0,
+        "BM1": 0.2,
+        "X7": 0.2,
+        "A2": 0.0,
+        "AV1": 0.05
+      },
+      "spearman": -0.07615459061155162,
+      "spearman_n": 392,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1706,
+        "stale": 312,
+        "financial": 28,
+        "rows": 92,
+        "fields": 0,
+        "noa": 44,
+        "months": 66,
+        "revenue": 1,
+        "rows_q4": 40,
+        "rows_q8": 52,
+        "noa_recent": 35,
+        "noa_q8": 9,
+        "valued": 1475
+      },
+      "invested": 0.9999999999999996
+    },
+    {
+      "signal_date": "2019-08-14",
+      "quarter": "2019-06-30",
+      "members": 435,
+      "arrived": 407,
+      "stale": 28,
+      "financial": 0,
+      "rows": 2,
+      "fields": 0,
+      "noa": 5,
+      "months": 12,
+      "revenue": 0,
+      "rows_q4": 0,
+      "rows_q8": 2,
+      "noa_recent": 5,
+      "noa_q8": 0,
+      "valued": 388,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.06314432989690721,
+        "ato_back": 0.8608247422680413,
+        "revenue_growth": 0.8801546391752577,
+        "noa_growth": 0.12628865979381443
+      },
+      "turnover_median": 0.7678160919540229,
+      "fillable": 20,
+      "delisted": 22,
+      "delisted_missing": 16,
+      "delisted_reasons": {
+        "stale": 5,
+        "financial": 0,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 11,
+        "revenue": 0
+      },
+      "reference_excluded": 11,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2019-07-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            6
+          ],
+          [
+            "official-industry-2e3a61ca7ba10648",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.15,
+        "P2": 0.0,
+        "AB1": 0.1,
+        "AG2": 0.25,
+        "AH1": 0.05,
+        "BM1": 0.15,
+        "X7": 0.05,
+        "A2": 0.0,
+        "AV1": 0.05
+      },
+      "spearman": -0.04819284021597554,
+      "spearman_n": 386,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1679,
+        "stale": 339,
+        "financial": 0,
+        "rows": 25,
+        "fields": 0,
+        "noa": 67,
+        "months": 73,
+        "revenue": 2,
+        "rows_q4": 5,
+        "rows_q8": 20,
+        "noa_recent": 55,
+        "noa_q8": 12,
+        "valued": 1512
+      },
+      "invested": 1.0000000000000002
+    },
+    {
+      "signal_date": "2019-11-14",
+      "quarter": "2019-09-30",
+      "members": 439,
+      "arrived": 424,
+      "stale": 15,
+      "financial": 10,
+      "rows": 9,
+      "fields": 0,
+      "noa": 5,
+      "months": 12,
+      "revenue": 0,
+      "rows_q4": 0,
+      "rows_q8": 9,
+      "noa_recent": 5,
+      "noa_q8": 0,
+      "valued": 388,
+      "names": 20,
+      "nonpositive_names": 0,
+      "concentration": {
+        "noa_assets": 0.09278350515463918,
+        "ato_back": 0.8762886597938144,
+        "revenue_growth": 0.875,
+        "noa_growth": 0.21649484536082475
+      },
+      "turnover_median": 0.744874715261959,
+      "fillable": 20,
+      "delisted": 22,
+      "delisted_missing": 16,
+      "delisted_reasons": {
+        "stale": 2,
+        "financial": 2,
+        "rows": 0,
+        "fields": 0,
+        "noa": 0,
+        "months": 12,
+        "revenue": 0
+      },
+      "reference_excluded": 12,
+      "foreign_stale": 0,
+      "industries": {
+        "snapshot": "2019-10-31",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            5
+          ],
+          [
+            "official-industry-2e3a61ca7ba10648",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "AF2": 0.1,
+        "P2": 0.05,
+        "AB1": 0.1,
+        "AG2": 0.25,
+        "AH1": 0.0,
+        "BM1": 0.05,
+        "X7": 0.05,
+        "A2": 0.0,
+        "AV1": 0.0
+      },
+      "spearman": 0.04278771395291458,
+      "spearman_n": 386,
+      "unrestricted": {
+        "instruments": 2018,
+        "latest": 1704,
+        "stale": 314,
+        "financial": 28,
+        "rows": 70,
+        "fields": 0,
+        "noa": 42,
+        "months": 63,
+        "revenue": 2,
+        "rows_q4": 17,
+        "rows_q8": 53,
+        "noa_recent": 37,
+        "noa_q8": 5,
+        "valued": 1499
+      },
+      "invested": 0.9999999999999998
+    }
+  ],
+  "coverage": {
+    "2015": {
+      "days": 3,
+      "members": 1290,
+      "valued": 1045,
+      "delisted": 141,
+      "delisted_missing": 129
+    },
+    "2016": {
+      "days": 4,
+      "members": 1637,
+      "valued": 1383,
+      "delisted": 139,
+      "delisted_missing": 128
+    },
+    "2017": {
+      "days": 4,
+      "members": 1912,
+      "valued": 1642,
+      "delisted": 171,
+      "delisted_missing": 151
+    },
+    "2018": {
+      "days": 4,
+      "members": 1700,
+      "valued": 1465,
+      "delisted": 142,
+      "delisted_missing": 124
+    },
+    "2019": {
+      "days": 4,
+      "members": 1774,
+      "valued": 1571,
+      "delisted": 93,
+      "delisted_missing": 73
+    }
+  },
+  "delisted": {
+    "2015": {
+      "events": 3,
+      "members": 1290,
+      "missing": 245,
+      "delisted": 141,
+      "delisted_missing": 129,
+      "delisted_share": 0.9148936170212766,
+      "others_share": 0.10095735422106179
+    },
+    "2016": {
+      "events": 4,
+      "members": 1637,
+      "missing": 254,
+      "delisted": 139,
+      "delisted_missing": 128,
+      "delisted_share": 0.920863309352518,
+      "others_share": 0.08411214953271028
+    },
+    "2017": {
+      "events": 4,
+      "members": 1912,
+      "missing": 270,
+      "delisted": 171,
+      "delisted_missing": 151,
+      "delisted_share": 0.8830409356725146,
+      "others_share": 0.06835152211372775
+    },
+    "2018": {
+      "events": 4,
+      "members": 1700,
+      "missing": 235,
+      "delisted": 142,
+      "delisted_missing": 124,
+      "delisted_share": 0.8732394366197183,
+      "others_share": 0.07124518613607189
+    },
+    "2019": {
+      "events": 4,
+      "members": 1774,
+      "missing": 203,
+      "delisted": 93,
+      "delisted_missing": 73,
+      "delisted_share": 0.7849462365591398,
+      "others_share": 0.07733491969066032
+    }
+  },
+  "delisted_reasons": {
+    "2015": {
+      "stale": 14,
+      "financial": 13,
+      "rows": 2,
+      "fields": 0,
+      "noa": 0,
+      "months": 100,
+      "revenue": 0
+    },
+    "2016": {
+      "stale": 7,
+      "financial": 11,
+      "rows": 3,
+      "fields": 0,
+      "noa": 0,
+      "months": 107,
+      "revenue": 0
+    },
+    "2017": {
+      "stale": 11,
+      "financial": 13,
+      "rows": 1,
+      "fields": 0,
+      "noa": 1,
+      "months": 125,
+      "revenue": 0
+    },
+    "2018": {
+      "stale": 9,
+      "financial": 13,
+      "rows": 0,
+      "fields": 0,
+      "noa": 6,
+      "months": 96,
+      "revenue": 0
+    },
+    "2019": {
+      "stale": 9,
+      "financial": 9,
+      "rows": 1,
+      "fields": 0,
+      "noa": 1,
+      "months": 53,
+      "revenue": 0
+    }
+  },
+  "overlap": {
+    "AF2": {
+      "days": 19,
+      "mean": 0.11842105263157894,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.06666666666666667
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.0875
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.1875
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.1875
+        }
+      },
+      "apart": 0
+    },
+    "P2": {
+      "days": 19,
+      "mean": 0.05263157894736842,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.05000000000000001
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.05
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.075
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.037500000000000006
+        }
+      },
+      "apart": 0
+    },
+    "AB1": {
+      "days": 19,
+      "mean": 0.09210526315789473,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.11666666666666665
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.0875
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.08750000000000001
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.0625
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.1125
+        }
+      },
+      "apart": 0
+    },
+    "AG2": {
+      "days": 19,
+      "mean": 0.1868421052631579,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.18333333333333335
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.175
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.2125
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.175
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.1875
+        }
+      },
+      "apart": 0
+    },
+    "AH1": {
+      "days": 19,
+      "mean": 0.02631578947368421,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.06666666666666667
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.037500000000000006
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.025
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.0125
+        }
+      },
+      "apart": 0
+    },
+    "BM1": {
+      "days": 15,
+      "mean": 0.11,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.06666666666666667
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.125
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.1
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.15
+        },
+        "2019": {
+          "days": 3,
+          "mean": 0.13333333333333333
+        }
+      },
+      "apart": 4
+    },
+    "X7": {
+      "days": 19,
+      "mean": 0.05263157894736842,
+      "years": {
+        "2015": {
+          "days": 3,
+          "mean": 0.03333333333333333
+        },
+        "2016": {
+          "days": 4,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 4,
+          "mean": 0.025
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.075
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.07500000000000001
+        }
+      },
+      "apart": 0
+    },
+    "A2": {
+      "days": 12,
+      "mean": 0.04583333333333334,
+      "years": {
+        "2017": {
+          "days": 4,
+          "mean": 0.0625
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.07500000000000001
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.0
+        }
+      },
+      "apart": 7
+    },
+    "AV1": {
+      "days": 12,
+      "mean": 0.02916666666666667,
+      "years": {
+        "2017": {
+          "days": 4,
+          "mean": 0.0125
+        },
+        "2018": {
+          "days": 4,
+          "mean": 0.05
+        },
+        "2019": {
+          "days": 4,
+          "mean": 0.025
+        }
+      },
+      "apart": 7
+    }
+  },
+  "spearman": {
+    "days": 19,
+    "mean": -0.025716421919040958,
+    "years": {
+      "2015": {
+        "days": 3,
+        "mean": -0.025751245121657315
+      },
+      "2016": {
+        "days": 4,
+        "mean": 0.006530596904967731
+      },
+      "2017": {
+        "days": 4,
+        "mean": -0.02379270523465568
+      },
+      "2018": {
+        "days": 4,
+        "mean": -0.02074439794055347
+      },
+      "2019": {
+        "days": 4,
+        "mean": -0.06483306400396015
+      }
+    }
+  },
+  "concentration": {
+    "noa_assets": {
+      "names": 380,
+      "median": 0.09590703158939987,
+      "low": 276,
+      "low_share": 0.7263157894736842,
+      "years": {
+        "2015": {
+          "names": 60,
+          "median": 0.13294981040125725,
+          "low": 39,
+          "low_share": 0.65
+        },
+        "2016": {
+          "names": 80,
+          "median": 0.12447270202239388,
+          "low": 56,
+          "low_share": 0.7
+        },
+        "2017": {
+          "names": 80,
+          "median": 0.054260686538521063,
+          "low": 72,
+          "low_share": 0.9
+        },
+        "2018": {
+          "names": 80,
+          "median": 0.09932850338333474,
+          "low": 55,
+          "low_share": 0.6875
+        },
+        "2019": {
+          "names": 80,
+          "median": 0.0880571414104333,
+          "low": 54,
+          "low_share": 0.675
+        }
+      }
+    },
+    "ato_back": {
+      "names": 380,
+      "median": 0.8549414665361741,
+      "low": 11,
+      "low_share": 0.02894736842105263,
+      "years": {
+        "2015": {
+          "names": 60,
+          "median": 0.835,
+          "low": 2,
+          "low_share": 0.03333333333333333
+        },
+        "2016": {
+          "names": 80,
+          "median": 0.8453723071907853,
+          "low": 1,
+          "low_share": 0.0125
+        },
+        "2017": {
+          "names": 80,
+          "median": 0.8775981524249423,
+          "low": 4,
+          "low_share": 0.05
+        },
+        "2018": {
+          "names": 80,
+          "median": 0.8083594808528846,
+          "low": 2,
+          "low_share": 0.025
+        },
+        "2019": {
+          "names": 80,
+          "median": 0.8698453608247423,
+          "low": 2,
+          "low_share": 0.025
+        }
+      }
+    },
+    "revenue_growth": {
+      "names": 380,
+      "median": 0.8657400213264175,
+      "low": 13,
+      "low_share": 0.034210526315789476,
+      "years": {
+        "2015": {
+          "names": 60,
+          "median": 0.9263940193491644,
+          "low": 2,
+          "low_share": 0.03333333333333333
+        },
+        "2016": {
+          "names": 80,
+          "median": 0.9033078880407124,
+          "low": 2,
+          "low_share": 0.025
+        },
+        "2017": {
+          "names": 80,
+          "median": 0.8611152917974934,
+          "low": 7,
+          "low_share": 0.0875
+        },
+        "2018": {
+          "names": 80,
+          "median": 0.8236016137227653,
+          "low": 2,
+          "low_share": 0.025
+        },
+        "2019": {
+          "names": 80,
+          "median": 0.8580577214924905,
+          "low": 0,
+          "low_share": 0.0
+        }
+      }
+    },
+    "noa_growth": {
+      "names": 380,
+      "median": 0.12118423647170395,
+      "low": 223,
+      "low_share": 0.5868421052631579,
+      "years": {
+        "2015": {
+          "names": 60,
+          "median": 0.22823218997361477,
+          "low": 27,
+          "low_share": 0.45
+        },
+        "2016": {
+          "names": 80,
+          "median": 0.15106897394800467,
+          "low": 42,
+          "low_share": 0.525
+        },
+        "2017": {
+          "names": 80,
+          "median": 0.10277136258660508,
+          "low": 57,
+          "low_share": 0.7125
+        },
+        "2018": {
+          "names": 80,
+          "median": 0.09047278476247836,
+          "low": 52,
+          "low_share": 0.65
+        },
+        "2019": {
+          "names": 80,
+          "median": 0.12628865979381443,
+          "low": 45,
+          "low_share": 0.5625
+        }
+      }
+    }
+  },
+  "turnover": {
+    "names": 380,
+    "median": 0.6799482854152559,
+    "low": 38,
+    "low_share": 0.1,
+    "years": {
+      "2015": {
+        "names": 60,
+        "median": 0.6486486486486487,
+        "low": 9,
+        "low_share": 0.15
+      },
+      "2016": {
+        "names": 80,
+        "median": 0.6430352586406867,
+        "low": 5,
+        "low_share": 0.0625
+      },
+      "2017": {
+        "names": 80,
+        "median": 0.5719207479216624,
+        "low": 9,
+        "low_share": 0.1125
+      },
+      "2018": {
+        "names": 80,
+        "median": 0.7602272727272728,
+        "low": 5,
+        "low_share": 0.0625
+      },
+      "2019": {
+        "names": 80,
+        "median": 0.7639880952380952,
+        "low": 10,
+        "low_share": 0.125
+      }
+    }
+  },
+  "seconds": {
+    "plan": 560.8225009579983,
+    "d_ato": 5.440581435999775,
+    "listed": 1.0739676590055751,
+    "af2_order": 0.4156013330029964,
+    "p2_order": 2.803913576015475,
+    "ab1_order": 1.9081176169856917,
+    "ag2_order": 1.030031220998353,
+    "ah1_order": 0.24611321901466,
+    "bm1_order": 0.8914175200079626,
+    "x7_order": 1.7778197949992318,
+    "a2_order": 1.448693057991477,
+    "av1_order": 534.8871112450033,
+    "accruals": 0.2438662989952718,
+    "spearman": 0.024936763005825924,
+    "foreign": 0.032633722985337954,
+    "industries": 0.15393640498950845
+  },
+  "excess": {
+    "population": {
+      "days": 1138,
+      "mean": 7.493404622460503e-05,
+      "annual": 0.018883379648600467,
+      "t": 0.3738933228648934
+    },
+    "valued_population": {
+      "days": 1138,
+      "mean": 1.2502104788268338e-05,
+      "annual": 0.0031505304066436215,
+      "t": 0.06407153218578364
+    },
+    "reference": {
+      "days": 1138,
+      "mean": 2.900918183437169e-05,
+      "annual": 0.007310313822261666,
+      "t": 0.1457971400580937
+    },
+    "taiex": {
+      "days": 1138,
+      "mean": 4.079213141820321e-05,
+      "annual": 0.010279617117387209,
+      "t": 0.13914452401828797
+    }
+  },
+  "absolute": {
+    "days": 1138,
+    "mean": 0.0002732234335850839
+  },
+  "curves": {
+    "BV1": {
+      "days": 1138,
+      "total": 0.22759909979375736,
+      "annual": 0.046455548650103484,
+      "volatility": 0.21570721644441235,
+      "max_drawdown": -0.3531609053760191,
+      "invested": 0.9827900067099438,
+      "turnover": 4.188606086868035
+    },
+    "population": {
+      "days": 1138,
+      "total": 0.1786440091844934,
+      "annual": 0.037067573065693304,
+      "volatility": 0.163964614957647,
+      "max_drawdown": -0.2900244380005791,
+      "invested": 0.9838243670583092,
+      "turnover": 4.088112566223544
+    },
+    "valued_population": {
+      "days": 1138,
+      "total": 0.2567854740273334,
+      "annual": 0.051914644392071496,
+      "volatility": 0.17282522018614135,
+      "max_drawdown": -0.2902733272678194,
+      "invested": 0.9833080862977053,
+      "turnover": 4.1964938504444
+    },
+    "reference": {
+      "days": 1138,
+      "total": 0.24032903367389258,
+      "annual": 0.048848879348923235,
+      "volatility": 0.16560277600198597,
+      "max_drawdown": -0.28264284207250756,
+      "invested": 0.98356262975544,
+      "turnover": 4.155600043656349
+    },
+    "taiex": {
+      "days": 1138,
+      "total": 0.2523790435388973,
+      "annual": 0.05109682363293655,
+      "volatility": 0.13192415262565851,
+      "max_drawdown": -0.2373659148050229,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 380,
+    "won": 184,
+    "rate": 0.4842105263157895,
+    "unsold": 20
+  },
+  "counts": {
+    "BV1": {
+      "bought": 380,
+      "limit_down": 1,
+      "unsold": 20
+    },
+    "population": {
+      "bought": 8309,
+      "sale_held": 30,
+      "limit_down": 3,
+      "not_tradable": 3,
+      "limit_up": 1,
+      "unsold": 464
+    },
+    "valued_population": {
+      "bought": 7102,
+      "sale_held": 4,
+      "limit_down": 1,
+      "not_tradable": 3,
+      "limit_up": 1,
+      "unsold": 389
+    },
+    "reference": {
+      "bought": 7828,
+      "sale_held": 12,
+      "limit_down": 1,
+      "not_tradable": 3,
+      "limit_up": 1,
+      "unsold": 435
+    }
+  },
+  "unsold_share": 0.05263157894736842,
+  "invested": 0.9827900067099438,
+  "min_t": 2.0
+}

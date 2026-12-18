@@ -1,0 +1,130 @@
+{
+  "tool": "round56_research",
+  "version": 1,
+  "design": "1588",
+  "registration_commit": "d3bcc94c",
+  "segment": "exploration",
+  "round": 56,
+  "round_size": 1,
+  "cumulative": 99,
+  "validation_min_t": 3.478,
+  "definitions_sha256": "9611b9f60d3a779b8906281ec39ba2808d667fa5184d74b19fceaf07d4237e34",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "788b2c7bf77bc183dc1b3c24ec7e1ef1480bd271",
+  "command": "python tools/research/round56_research.py --db /research/stock.db --segment exploration --hypotheses BV1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0079_commodity_prices",
+    "mtime": "2026-12-13T07:55:02.323336+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "BV1"
+  ],
+  "hypotheses": {
+    "BV1": {
+      "engine": "events",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1138,
+      "taiex_excess": {
+        "days": 1138,
+        "mean": 4.079213141820321e-05,
+        "annual": 0.010279617117387209,
+        "t": 0.13914452401828797
+      },
+      "excess": {
+        "days": 1138,
+        "mean": 7.493404622460503e-05,
+        "annual": 0.018883379648600467,
+        "t": 0.3738933228648934
+      },
+      "absolute_mean": 0.0002732234335850839,
+      "prerequisites": {
+        "days": 1138,
+        "min_days": 500,
+        "delisted": 69,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2015-05-15",
+        "first_session": "2015-05-18",
+        "last_session": "2019-12-31",
+        "days": 1138,
+        "signal_days": 19,
+        "event_days": 19
+      },
+      "subset_excess": {
+        "days": 1138,
+        "mean": 1.2502104788268338e-05,
+        "annual": 0.0031505304066436215,
+        "t": 0.06407153218578364
+      },
+      "reference_excess": {
+        "days": 1138,
+        "mean": 2.900918183437169e-05,
+        "annual": 0.007310313822261666,
+        "t": 0.1457971400580937
+      },
+      "invested": 0.9827900067099438,
+      "unsold_share": 0.05263157894736842,
+      "overlaps": {
+        "AF2": {
+          "days": 19,
+          "mean": 0.11842105263157894,
+          "apart": 0
+        },
+        "P2": {
+          "days": 19,
+          "mean": 0.05263157894736842,
+          "apart": 0
+        },
+        "AB1": {
+          "days": 19,
+          "mean": 0.09210526315789473,
+          "apart": 0
+        },
+        "AG2": {
+          "days": 19,
+          "mean": 0.1868421052631579,
+          "apart": 0
+        },
+        "AH1": {
+          "days": 19,
+          "mean": 0.02631578947368421,
+          "apart": 0
+        },
+        "BM1": {
+          "days": 15,
+          "mean": 0.11,
+          "apart": 4
+        },
+        "X7": {
+          "days": 19,
+          "mean": 0.05263157894736842,
+          "apart": 0
+        },
+        "A2": {
+          "days": 12,
+          "mean": 0.04583333333333334,
+          "apart": 7
+        },
+        "AV1": {
+          "days": 12,
+          "mean": 0.02916666666666667,
+          "apart": 7
+        }
+      },
+      "spearman": {
+        "days": 19,
+        "mean": -0.025716421919040958
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 1115.0729710990017,
+  "peak_memory_gb": 1.6777839660644531
+}
