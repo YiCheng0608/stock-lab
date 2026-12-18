@@ -93,7 +93,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 - 成交與不進場照 `tracking_v2`（[tracking](tracking.md#口徑版本)），視窗是訊號日後 20 根。
 - 一字鎖漲停（當根最低 ≥ 漲停價）買不到，下一根再判斷。
 - 漲跌停價：前一根收盤換到當根的價格基準後，乘上當根交易日的漲跌幅（2015-05-29 以前 ±7%，2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），照升降單位取整。漲停往下取、跌停往上取，同 [strategy_levels](strategy_levels.md)。ETF 不判斷漲跌停。
-  - 研究工具取整不帶日期與市場別，一律用 2027-07-05 以前的表（`TICK_LADDERS`，千元以上 5 元）。上市股千元以上 2027-07-05 起改 1 元（[#925](https://github.com/YiCheng0608/stock-lab/issues/925)），研究工具在這天以後的上市千元以上取整會比實際粗；連同上櫃的換表，留給 [#927](https://github.com/YiCheng0608/stock-lab/issues/927)。
+  - 研究工具依那一根的交易日取整，和產品用同一張表：2027-07-04 以前是 `TICK_LADDERS`（千元以上 5 元），2027-07-05 起上市、上櫃的股票都是 500 元以上 1 元（[#925](https://github.com/YiCheng0608/stock-lab/issues/925)、[#927](https://github.com/YiCheng0608/stock-lab/issues/927)，見[狀態紀錄](#狀態紀錄)「升降單位」的「2027-07-05 起」）。
 
 **出場慣例**：所有規則都一樣，現行 E0 也套用。
 - 停損與目標：開盤已越過價位就用開盤價，否則用價位，賣出扣 5 bps。
@@ -818,7 +818,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - B2 的全市場措施日（`round9_research.market_wide`，[第九輪實作釋義](#第九輪實作釋義)）：某交易所某天整份名單新增 `X` 的檔數 ≥ 該天名單檔數的 80% 時，那天那個交易所不產生訊號，日子另列。分子是那天整份名單上 `x_start` 成立的檔數（不限母體，`round9_research.new_x`），分母是那天名單的檔數；80% 是 `MARKET_WIDE_SHARE`，以分數比較、算進 `definitions_sha256`。另一個交易所同一天不受影響。
   - B2 的成交與出場：`round9_research.enter_next_open`，T+1 開盤成交、期限 1 日；T+1 停牌、沒有日線（`TradeBars` 的不可成交）記放棄 `not_tradable`，漲停鎖死記放棄 `limit_up`，兩類分開列。出場是 `trade_research.settle`，停損給一個沒有任何一根碰得到的值（−∞）、目標給 None，所以只剩持有到期（成交日算第 1 天，第 5 個交易日收盤）、跌停與停牌順延、下市、轉板與段末結算；`trades.csv` 沒有停損與目標欄。超額、t（`overlap=20`）與判定同[逐筆評估](#逐筆評估)，另加「有成交的訊號日 < 60」記無法判定。
   - B3：`round9_research.limit_up_close`，T 或前一根停牌、收盤缺值或 ≤ 0，或算不出漲停價時不符合；收盤 ≥ 漲停價 − 1e-9 就成立。漲停價是 `portfolio_research.Market.limits` 的上限：前一根收盤換到 T 的未還原基準（除權息日用還原係數換），經 `exit_research.price_limits` 依日期乘 (1 ＋ 漲跌幅)、`tick_floor` 往下取升降單位；1e-9 是 `exit_research.EPS`，同引擎判斷鎖死的容差。符合的不排序，依 `sha256("<T>:<instrument_id>")` 取前 20 名；不足 20 檔時只買那幾檔，每檔仍是子帳戶現金的 1／20，餘額留現金。
-  - 升降單位：#922 已查過，2005-03-01 起到現在沒有改過，下一次是 2027-07-05（[#922 提問 7056180205](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056180205)、#925），B3 的期間都用現行的 `tick_floor`。
+  - 升降單位：#922 已查過，2005-03-01 起到現在沒有改過，下一次是 2027-07-05（[#922 提問 7056180205](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056180205)、#925、#927），B3 的期間都在那之前，用的是 2027-07-05 以前的表。
   - 漲跌幅依日期：`exit_research.daily_limit`（2015-05-29 以前 ±7%、2015-06-01 起 ±10%，[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），表算進 `definitions_sha256`。B3 從 2015-06-01 起，兩段都是 ±10%；B2 的 T+1 漲停鎖死與出場的跌停鎖死也依當根的日期（2008～2015-05 是 ±7%）。
   - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.205（t < 3.205 判「前瞻觀察」，沒有 t 下限），寫死、不在執行時重算，算進 `definitions_sha256`。B2 用逐筆的訊號日序列代入同一個判定。
 - **探索**：`python tools/research/round9_research.py --db /research/stock.db --segment exploration --hypotheses <B1,B2,B3 或其中幾個> --out <目錄> [--min-free-gb 2]`。讀 DB 時只讀 2019-12-31（含）以前的列，從頭讀（同 `explore_research`）；`margin_lists` 也只讀到那天。
@@ -2913,6 +2913,9 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 舊表每一段的單位，都是新表單位的整數倍，所以照新表取出的漲停價 ≥ 真實漲停價、跌停價 ≤ 真實跌停價。方向和上面相同：只會把鎖死的根判成買得到或賣得掉。
   - 規模：同一份唯讀計數，漲跌幅 ±7%、2004-02-11～2005-02-28 共 176,048 根（只有上市）。「舊表判成鎖死、新表沒判成」的根數，漲停是 2004 年 137 根、2005-01～02 24 根，跌停是 2004 年 450 根、2005-01～02 10 根；反方向是 0（[#922 回報 7056390811](https://github.com/YiCheng0608/stock-lab/issues/922#issuecomment-7056390811)）。
   - 上櫃日線 2007 年起才有，不受影響。
+  - **2027-07-05 起**（[#927](https://github.com/YiCheng0608/stock-lab/issues/927)，統籌決定 [7830822305](https://github.com/YiCheng0608/stock-lab/issues/927#issuecomment-7830822305)）：上市（證交所營業細則第 62 條）與上櫃（櫃買中心業務規則第 55 條，證櫃交字第11500810061號）的股票同一天改成 500 元以上 1 元。`exit_research.price_limits(..., on=<交易日>)` 以 `exchange="TWSE", session=on` 呼叫 `tick_ceil`／`tick_floor`，和產品的 [strategy_levels](strategy_levels.md) 同一張表；兩市場同一天換同一張表（`app.strategies.levels.STOCK_LADDER_2027_EXCHANGES`，測試釘住同一天、同一價位兩市場取整相同），所以不必傳各標的的市場別。`portfolio_research.Market.limits` 經它取整，跟著換。
+    - 2027-07-04 以前的取整不變：那段日期的表就是 `TICK_LADDERS`，和不給日期時一樣（`backend/tests/test_exit_research.py` 對 2015-05-29、2015-06-01、2027-07-02 與各價格帶逐一比對）。研究 DB 的資料都在 2027-07-05 以前，已發表的報告、驗證與帳本的數字都不變。
+    - 各研究入口的 `VERSION` 與 `definitions_sha256` 不變：升降單位表本來就不在任何研究入口的 `definitions()` 裡，這是交易所規則的事實，不是研究定義的選擇；把日期寫進去會讓 `forward_watch` 拒絕 F2、P2、A1 等前瞻。2027-07-05 以後前瞻監測照真實的 1 元判鎖死。PR 附全部研究入口與 `forward_watch` 各條的雜湊和 master `15c509ff` 逐一比對，全部相同。
 
 **限制：第三十六輪以前的工具不還原減資停止買賣與面額變更的跳動**（[#1340](https://github.com/YiCheng0608/stock-lab/issues/1340)，發現於 [#1339 提問 7471963643](https://github.com/YiCheng0608/stock-lab/issues/1339#issuecomment-7471963643)，統籌決定 [7472424423](https://github.com/YiCheng0608/stock-lab/issues/1340#issuecomment-7472424423)）
 

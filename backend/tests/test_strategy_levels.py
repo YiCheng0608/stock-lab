@@ -42,17 +42,19 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 def test_the_levels_version_and_tick_ladder_are_pinned():
     # Changing either is a formula change: it needs a new STRATEGY_LEVELS_VERSION.
-    assert STRATEGY_LEVELS_VERSION == "strategy_levels_v2"
-    # TWSE Operating Rules art. 62, amended 2026-11-18, in force 2027-07-05 (#925).
-    assert levels.TWSE_STOCK_LADDER_FROM == date(2027, 7, 5)
-    assert levels.TWSE_STOCK_LADDER_2027 == (
+    assert STRATEGY_LEVELS_VERSION == "strategy_levels_v3"
+    # TWSE Operating Rules art. 62 (#925) and TPEx Rules art. 55 (證櫃交字第
+    # 11500810061號, #927), both in force 2027-07-05 with the same ladder.
+    assert levels.STOCK_LADDER_2027_FROM == date(2027, 7, 5)
+    assert levels.STOCK_LADDER_2027_EXCHANGES == ("TWSE", "TPEx")
+    assert levels.STOCK_LADDER_2027 == (
         ("10", "0.01"),
         ("50", "0.05"),
         ("100", "0.1"),
         ("500", "0.5"),
         (None, "1"),
     )
-    # The ladder before that date, and of TPEx and ETFs (#927): unchanged.
+    # The ladder before that date, and of ETFs: unchanged.
     assert levels.TICK_LADDERS == {
         "stock": (
             ("10", "0.01"),
@@ -114,8 +116,8 @@ def test_tick_floor_takes_the_legal_price_at_or_below(kind, value, expected):
 
 # ---- the ladder follows the next session's date and exchange (#925) ----
 
-FRIDAY = date(2027, 7, 2)  # the last session of the old TWSE ladder
-MONDAY = date(2027, 7, 5)  # TWSE_STOCK_LADDER_FROM
+FRIDAY = date(2027, 7, 2)  # the last session of the old ladder
+MONDAY = date(2027, 7, 5)  # STOCK_LADDER_2027_FROM
 
 
 @pytest.mark.parametrize(
@@ -125,14 +127,20 @@ MONDAY = date(2027, 7, 5)  # TWSE_STOCK_LADDER_FROM
         ("stock", "TWSE", FRIDAY, (1015.0, 1010.0)),
         ("stock", "TWSE", MONDAY, (1013.0, 1012.0)),
         ("ipo", "TWSE", MONDAY, (1013.0, 1012.0)),
-        # TPEx (#927), no exchange, no date: the old ladder on both days.
+        # TPEx (#927): the same, from the same date.
         ("stock", "TPEx", FRIDAY, (1015.0, 1010.0)),
-        ("stock", "TPEx", MONDAY, (1015.0, 1010.0)),
+        ("stock", "TPEx", MONDAY, (1013.0, 1012.0)),
+        ("ipo", "TPEx", FRIDAY, (1015.0, 1010.0)),
+        ("ipo", "TPEx", MONDAY, (1013.0, 1012.0)),
+        # No exchange, no date, another exchange: the old ladder.
         ("stock", None, MONDAY, (1015.0, 1010.0)),
+        ("stock", "TAIFEX", MONDAY, (1015.0, 1010.0)),
         ("stock", "TWSE", None, (1015.0, 1010.0)),
         # ETF: 0.05 above 50 on both days.
         ("etf", "TWSE", FRIDAY, (1012.35, 1012.3)),
         ("etf", "TWSE", MONDAY, (1012.35, 1012.3)),
+        ("etf", "TPEx", FRIDAY, (1012.35, 1012.3)),
+        ("etf", "TPEx", MONDAY, (1012.35, 1012.3)),
     ],
 )
 def test_the_tick_of_1000_and_above_follows_the_session(
@@ -171,6 +179,27 @@ def test_a_limit_down_above_1000_rounds_up_on_the_session_ladder():
 
 
 @pytest.mark.parametrize("session", [FRIDAY, MONDAY])
+def test_a_stock_rounds_the_same_on_both_exchanges_on_any_day(session):
+    # A transfer from TPEx to TWSE (#927 決定 7056908455): T's row of the old
+    # TPEx instrument rounds for T+1 on TPEx's ladder, and T+1 trades on TWSE.
+    # Both moved on the same date, so the two ladders never differ.
+    for day in (FRIDAY - timedelta(days=1), session, MONDAY + timedelta(days=3)):
+        for kind in ("stock", "ipo"):
+            for value in (9.996, 49.97, 99.93, 499.7, 812.4, 999.4, 1012.3, 5003.0):
+                for strict in (False, True):
+                    twse = levels.tick_ceil(
+                        value, kind, strict=strict, exchange="TWSE", session=day
+                    )
+                    tpex = levels.tick_ceil(
+                        value, kind, strict=strict, exchange="TPEx", session=day
+                    )
+                    assert twse == tpex
+                assert levels.tick_floor(
+                    value, kind, exchange="TWSE", session=day
+                ) == levels.tick_floor(value, kind, exchange="TPEx", session=day)
+
+
+@pytest.mark.parametrize("session", [FRIDAY, MONDAY])
 def test_below_1000_the_tick_is_the_same_on_both_days(session):
     for value, ceil, floor in [(812.4, 813.0, 812.0), (499.7, 500.0, 499.5)]:
         assert (
@@ -204,7 +233,7 @@ def ladder_inputs(
         ("TWSE", FRIDAY, 1015.0, (911.0, 1110.0)),
         ("TWSE", MONDAY, 1013.0, (911.0, 1113.0)),
         ("TPEx", FRIDAY, 1015.0, (911.0, 1110.0)),
-        ("TPEx", MONDAY, 1015.0, (911.0, 1110.0)),
+        ("TPEx", MONDAY, 1013.0, (911.0, 1113.0)),
     ],
 )
 def test_a_1000_stock_trigger_and_limits_follow_the_next_session(
@@ -820,10 +849,12 @@ for _key in ("breakout_v2", "pullback_v2", "breakout_v3", "pullback_v3", "pullba
     PINNED_CONDITION_DEFAULTS["strategy_levels_v1"][_key] = PINNED_CONDITION_DEFAULTS[
         "strategy_levels_v1"
     ][_key.rsplit("_", 1)[0] + "_v1"]
-# strategy_levels_v2 (#925) changes only the tick ladder: the same defaults.
-PINNED_CONDITION_DEFAULTS["strategy_levels_v2"] = PINNED_CONDITION_DEFAULTS[
-    "strategy_levels_v1"
-]
+# strategy_levels_v2 (#925) and v3 (#927) change only the tick ladder: the
+# same defaults.
+for _version in ("strategy_levels_v2", "strategy_levels_v3"):
+    PINNED_CONDITION_DEFAULTS[_version] = PINNED_CONDITION_DEFAULTS[
+        "strategy_levels_v1"
+    ]
 
 
 def test_the_condition_defaults_are_pinned_to_the_levels_version():
@@ -1196,8 +1227,9 @@ def level_of_version(db, signal, version: str) -> StrategyLevel | None:
         ("TWSE", date(2027, 7, 1), FRIDAY, 1015.0),
         # 07-02 (Fri) -> 07-05: TWSE moves by 1 from 1,000, so 1013.
         ("TWSE", FRIDAY, MONDAY, 1013.0),
-        # TPEx keeps the old ladder (#927).
-        ("TPEx", FRIDAY, MONDAY, 1015.0),
+        # TPEx (#927): the same dates, the same ticks.
+        ("TPEx", date(2027, 7, 1), FRIDAY, 1015.0),
+        ("TPEx", FRIDAY, MONDAY, 1013.0),
     ],
 )
 def test_the_worker_rounds_on_the_next_session_ladder(
@@ -1212,12 +1244,20 @@ def test_the_worker_rounds_on_the_next_session_ladder(
     assert row.reachable_next_session is True
 
 
-def test_a_row_of_the_old_levels_version_stays_as_it_is(db):
-    signals = seed_listed_1000(db, "TWSE", FRIDAY)
+@pytest.mark.parametrize(
+    "exchange, old_version",
+    [
+        ("TWSE", "strategy_levels_v1"),
+        # v2's TPEx row still took 5 above 1,000 on 07-05 (#927).
+        ("TPEx", "strategy_levels_v2"),
+    ],
+)
+def test_a_row_of_the_old_levels_version_stays_as_it_is(db, exchange, old_version):
+    signals = seed_listed_1000(db, exchange, FRIDAY)
     stamp = datetime(2027, 7, 2, 22, 0)
     old = StrategyLevel(
         signal_id=signals["breakout"].id,
-        levels_version="strategy_levels_v1",
+        levels_version=old_version,
         availability="levels",
         next_session_date=MONDAY,
         trigger_price=1015.0,
@@ -1230,10 +1270,10 @@ def test_a_row_of_the_old_levels_version_stays_as_it_is(db):
     db.add(old)
     db.flush()
     result = compute_strategy_levels(db, FRIDAY, now=stamp + timedelta(hours=1))
-    assert result["levels_version"] == "strategy_levels_v2"
+    assert result["levels_version"] == "strategy_levels_v3"
     db.refresh(old)
     assert (old.trigger_price, old.computed_at) == (1015.0, stamp)
-    new = level_of_version(db, signals["breakout"], "strategy_levels_v2")
+    new = level_of_version(db, signals["breakout"], "strategy_levels_v3")
     assert new.trigger_price == 1013.0
 
 
