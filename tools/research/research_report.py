@@ -778,30 +778,30 @@ def benchmark_universe(
     the bars of ``bar_exclusions.json`` are not read.
 
     ``join_transfers`` (#1648; None, the default, joins nothing): each joined
-    transfer's old bars are read under its new id, in date order."""
+    transfer's old bars are read under its new id, in date order.  Joined, the
+    instruments and each day's ids come in ``benchmark_bars``' order (it is
+    the read), so ``load_panel`` and ``load_market`` build the same panel."""
 
     instruments: dict[int, Instrument] = defaultdict(Instrument)
     listed: dict[date, list[int]] = defaultdict(list)
+    if join_transfers is not None and join_transfers.joined:
+        for instrument_id, bars in benchmark_bars(
+            con, start, end, None, join_transfers
+        ):
+            instruments[instrument_id].bars.extend(bars)
+            for bar in bars:
+                listed[bar.trading_date].append(instrument_id)
+        return instruments, listed
     excluded = excluded_ranges(con)
-    to_new = (
-        {}
-        if join_transfers is None
-        else {item.old_id: item.new_id for item in join_transfers.joined}
-    )
     for row in con.execute(*_benchmark_bars(start, end)):
         instrument_id, day, *prices, volume, suspended = row
         if _is_excluded(excluded.get(instrument_id), day):
             continue
         day = date.fromisoformat(day)
-        if to_new:
-            instrument_id = to_new.get(instrument_id, instrument_id)
         instruments[instrument_id].bars.append(
             Bar(day, *prices, volume or 0, bool(suspended))
         )
         listed[day].append(instrument_id)
-    if to_new:
-        for new_id in set(to_new.values()) & set(instruments):
-            instruments[new_id].bars.sort(key=lambda bar: bar.trading_date)
     return instruments, listed
 
 

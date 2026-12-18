@@ -67,7 +67,8 @@ INDEX = 900
 # (id, exchange, symbol, name, status, days, first open over the last close)
 # 1→2 joined; 3→4 two sessions apart; 5→6 names in the links; 7→8 names not
 # in them; 9→10 a 15 % gap; 11→12 an 8 % gap in 2014 (over 7 %); 13→14 the
-# same 8 % in 2016 (within 10 %); 15 a stock of its own.
+# same 8 % in 2016 (within 10 %); 21→16 joined, the old id after the new one
+# with 17 between (the read's order); 15 and 17 stocks of their own.
 PAIRS = (
     (1, "TPEx", "1111", "甲", 2, "甲*", DAYS[:JUNCTION], DAYS[JUNCTION:], 1.05),
     (3, "TPEx", "2222", "乙", 4, "乙", DAYS[:JUNCTION], DAYS[JUNCTION + 2 :], 1.0),
@@ -76,8 +77,9 @@ PAIRS = (
     (9, "TPEx", "5555", "己", 10, "己", DAYS[:JUNCTION], DAYS[JUNCTION:], 1.15),
     (11, "TPEx", "6666", "庚", 12, "庚", EARLY[:5], EARLY[5:], 1.08),
     (13, "TPEx", "7777", "辛", 14, "辛", DAYS[:JUNCTION], DAYS[JUNCTION:], 1.08),
+    (21, "TPEx", "9191", "癸", 16, "癸", DAYS[:JUNCTION], DAYS[JUNCTION:], 1.0),
 )
-SOLO = 15
+SOLO, SOLO_BETWEEN = 15, 17
 LINKED = {("TPEx", "3333"): ("丙", "丙控股", DAYS[JUNCTION])}
 OLD_CLOSE = 10.0
 ADJUST_OLD_AT, ADJUST_NEW_AT = 5, 20  # the factor 0.8 of 1's, 0.5 of 2's
@@ -144,17 +146,18 @@ def build(path: Path, conflict: bool = False) -> Path:
                 )
             add_bars(session, old, old_days)
             add_bars(session, new, new_days, ratio)
-        session.add(
-            Instrument(
-                id=SOLO,
-                exchange="TWSE",
-                symbol="8888",
-                name="壬",
-                instrument_type="stock",
-                status="active",
+        for instrument_id, symbol in ((SOLO, "8888"), (SOLO_BETWEEN, "8889")):
+            session.add(
+                Instrument(
+                    id=instrument_id,
+                    exchange="TWSE",
+                    symbol=symbol,
+                    name=f"壬{symbol}",
+                    instrument_type="stock",
+                    status="active",
+                )
             )
-        )
-        add_bars(session, SOLO, DAYS)
+            add_bars(session, instrument_id, DAYS)
         # 1's own action before the junction, 2's after it, and 1's copy of
         # 2's (after 1's last bar: the new stock's row is the one applied).
         for instrument_id, at, factor in (
@@ -212,16 +215,18 @@ def build(path: Path, conflict: bool = False) -> Path:
                     data_as_of="x",
                 )
             )
-        # a quarter on both, its announcement days apart: the new stock's kept
-        for instrument_id, announced in (
-            (1, date(2015, 11, 14)),
-            (2, date(2015, 11, 10)),
+        # a quarter on both, its announcement days apart: the new stock's kept;
+        # 2 holds a second row of that period end (another fiscal_period): kept too
+        for instrument_id, announced, fiscal in (
+            (1, date(2015, 11, 14), "Q3"),
+            (2, date(2015, 11, 10), "Q3"),
+            (2, date(2015, 11, 20), "Q3R"),
         ):
             session.add(
                 FundamentalSnapshot(
                     instrument_id=instrument_id,
                     period_end=date(2015, 9, 30),
-                    fiscal_period="Q3",
+                    fiscal_period=fiscal,
                     announcement_date=announced,
                     eps=1.5,
                     source="test",
@@ -352,6 +357,7 @@ def test_the_pairs_joined_and_why_the_others_are_not(db):
         (1, 2),  # adjacent, 5 %, one name after NFKC and the trailing *
         (5, 6),  # names differ, in the links
         (13, 14),  # 8 % in 2016: within 10 %
+        (21, 16),  # the old id after the new one
     ]
     first = joins.joined[0]
     assert (first.old_exchange, first.new_exchange, first.symbol) == (
@@ -367,7 +373,7 @@ def test_the_pairs_joined_and_why_the_others_are_not(db):
         11: "price_gap",  # 8 % in 2014: over 7 %
     }
     summary = joins.summary()
-    assert summary["joined"] == 3
+    assert summary["joined"] == 4
     assert summary["pairs"][0]["new_first"] == DAYS[JUNCTION].isoformat()
 
 
@@ -375,7 +381,7 @@ def test_a_link_of_another_day_or_name_does_not_join(db, links):
     data = json.loads(links.read_text(encoding="utf-8"))
     data["entries"][0]["new_first"] = DAYS[JUNCTION + 1].isoformat()
     links.write_text(json.dumps(data), encoding="utf-8")
-    assert [item.old_id for item in pairs_of(db).joined] == [1, 13]
+    assert [item.old_id for item in pairs_of(db).joined] == [1, 13, 21]
 
 
 def test_benchmark_reads_are_unchanged_off_and_joined_on(db):
@@ -403,6 +409,46 @@ def test_benchmark_reads_are_unchanged_off_and_joined_on(db):
     assert streamed == {
         key: [bar.trading_date for bar in item.bars] for key, item in on.items()
     }
+    # one order (review 7841646310): 16 is given when 21, read after 17, is
+    assert list(streamed) == list(on)
+    assert list(on).index(SOLO_BETWEEN) < list(on).index(16)
+    with_stream = report.connect_read_only(db)
+    try:
+        by_day: dict = {}
+        for instrument_id, bars in report.benchmark_bars(
+            with_stream, DAYS[0], None, None, joins
+        ):
+            for item in bars:
+                by_day.setdefault(item.trading_date, []).append(instrument_id)
+    finally:
+        with_stream.close()
+    assert by_day == dict(listed_on)
+
+
+def test_load_panel_and_load_market_read_one_joined_panel(db, tmp_path):
+    """Joined, the two loaders give the same panel, its orders included (as
+    test_research_load_identical for the unjoined one)."""
+
+    pr = _tool("portfolio_research")
+    a = lib.load_panel(db, DAYS[0], tmp_path / "a", join_transfers=True)
+    b = pr.load_market(
+        db, DAYS[0], tmp_path / "b", fundamentals=True, join_transfers=True
+    ).panel
+    assert list(a.series) == list(b.series)
+    assert {day: list(ids) for day, ids in a.listed.items()} == {
+        day: list(ids) for day, ids in b.listed.items()
+    }
+    for key, item in a.series.items():
+        other = b.series[key]
+        assert item.dates == other.dates
+        for name in ("open", "close", "volume", "scale"):
+            assert list(getattr(item, name)) == list(getattr(other, name)), (key, name)
+        # NaN where no chip row: compared as text
+        assert [repr(v) for v in item.chips["margin_balance"]] == [
+            repr(v) for v in other.chips["margin_balance"]
+        ]
+        assert item.revenues == other.revenues and item.quarters == other.quarters
+    assert a.transfers.summary() == b.transfers.summary()
 
 
 @pytest.fixture
@@ -424,7 +470,7 @@ def test_the_factors_cross_the_junction(panels):
     assert list(item.scale[ADJUST_NEW_AT:]) == pytest.approx([1.0] * 10)
     # off: 1 takes its own action and its copy of 2's, as before
     assert off.series[1].scale[0] == pytest.approx(0.8 * 0.5)
-    assert off.transfers is None and on.transfers.summary()["joined"] == 3
+    assert off.transfers is None and on.transfers.summary()["joined"] == 4
 
 
 def test_the_new_stock_is_in_the_universe_from_its_first_day(panels):
@@ -466,7 +512,12 @@ def test_revenues_and_quarters_keep_one_row_a_period_the_new_stocks(panels):
         ("2015-12-01", 60.0),
         ("2016-01-01", 70.0),
     ]
-    assert on.series[2].quarters == [(date(2015, 11, 10), date(2015, 9, 30), 1.5)]
+    # both of the new stock's rows of 2015-09-30, the old stock's copy left out
+    assert on.series[2].quarters == [
+        (date(2015, 11, 10), date(2015, 9, 30), 1.5),
+        (date(2015, 11, 20), date(2015, 9, 30), 1.5),
+    ]
+    assert on.series[2].quarters == off.series[2].quarters
     assert len(off.series[1].revenues) == 2 and len(off.series[2].revenues) == 2
     assert off.series[1].quarters == [(date(2015, 11, 14), date(2015, 9, 30), 1.5)]
 
@@ -489,7 +540,7 @@ def test_trade_research_ends_only_the_transfers_not_joined(db, tmp_path):
     assert 1 in off.last_bar and 1 not in on.last_bar
     assert on.last_bar[3] == DAYS[JUNCTION - 1]
     header = tool._header(db, tool.EXPLORATION, "", DAYS[-1], on)
-    assert header["transfers"]["joined"] == 3
+    assert header["transfers"]["joined"] == 4
     assert "transfers" not in tool._header(db, tool.EXPLORATION, "", DAYS[-1], off)
     assert tool.JOIN_TRANSFERS is False
 

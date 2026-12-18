@@ -347,41 +347,54 @@ class TransferConflict(ValueError):
 
 def _joined_periods(transfers, series: dict[int, Series], kind: str, rows) -> None:
     """``rows`` (instrument_id, announcement, period, *values) of both ids of
-    every joined transfer into the new id's series: one row a period, the new
-    stock's (#1645: both hold the #782 copies); the same period with other
-    values stops the read, every such period listed.  ``kind`` is
+    every joined transfer into the new id's series: a period both stocks hold
+    keeps the new stock's rows (#1645: both hold the #782 copies), every one of
+    them (``fundamental_snapshots`` may hold two rows of one period end, other
+    ``fiscal_period``s, as an unjoined stock keeps both); a period only one
+    stock holds keeps its rows.  An old row whose values none of the new rows
+    of its period has stops the read, every such period listed.  ``kind`` is
     ``revenues`` or ``quarters``."""
 
     by_old, by_new = transfers.by_old, transfers.by_new
-    chosen: dict[int, dict[str, tuple]] = defaultdict(dict)
-    conflicts: list[str] = []
+    # new id -> period -> ([new stock's rows], [old stock's rows]), in read order
+    held: dict[int, dict[str, tuple[list, list]]] = defaultdict(dict)
+    pairs: dict[int, Any] = {}
     for instrument_id, announced, period, *values in rows:
         joined = by_old.get(instrument_id) or by_new.get(instrument_id)
         if joined is None or joined.new_id not in series:
             continue
-        mine = chosen[joined.new_id]
-        is_new = instrument_id == joined.new_id
-        held = mine.get(period)
-        if held is not None and held[0] != is_new:
-            if list(held[3:]) != values:
-                conflicts.append(
-                    f"{joined.old_exchange}→{joined.new_exchange} {joined.symbol} "
-                    f"{period}: {held[3:] if held[0] else tuple(values)} (new) "
-                    f"!= {tuple(values) if held[0] else held[3:]} (old)"
-                )
-            if held[0]:
+        pairs[joined.new_id] = joined
+        sides = held[joined.new_id].setdefault(period, ([], []))
+        sides[0 if instrument_id == joined.new_id else 1].append(
+            (announced, period, *values)
+        )
+    conflicts: list[str] = []
+    for new_id, periods in held.items():
+        joined = pairs[new_id]
+        for period, (new_rows, old_rows) in periods.items():
+            if not new_rows:
                 continue
-        mine[period] = (is_new, announced, period, *values)
+            values = {tuple(row[2:]) for row in new_rows}
+            for row in old_rows:
+                if tuple(row[2:]) not in values:
+                    conflicts.append(
+                        f"{joined.old_exchange}→{joined.new_exchange} {joined.symbol} "
+                        f"{period}: {sorted(values)} (new) != {tuple(row[2:])} (old)"
+                    )
     if conflicts:
         raise TransferConflict(
             f"{len(conflicts)} {kind} differ between the two stocks of a joined "
             "transfer: " + "; ".join(conflicts)
         )
-    for new_id, periods in chosen.items():
-        rows_ = sorted(periods.values(), key=lambda row: (row[1], row[2]))
+    for new_id, periods in held.items():
+        kept = [
+            row
+            for new_rows, old_rows in periods.values()
+            for row in (new_rows or old_rows)
+        ]
+        kept.sort(key=lambda row: (row[0], row[1]))  # stable: read order on ties
         target = getattr(series[new_id], kind)
-        target.clear()
-        for _new, announced, period, *values in rows_:
+        for announced, period, *values in kept:
             target.append(
                 (date.fromisoformat(announced), date.fromisoformat(period), *values)
             )
