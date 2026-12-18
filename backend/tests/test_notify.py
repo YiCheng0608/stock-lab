@@ -313,7 +313,7 @@ def test_the_session_before_skips_the_closed_days(db):
 # The two messages of MONDAY as the 08:45 run sends them, word for word (#1605 AC-4:
 # the 「盤前資金流向」 preview adds an entry only; the messages stay as they were).
 GOLDEN_SHORT = (
-    "今天的 AI 短線名單沒有產出（沒有產出紀錄）\n"
+    "AI 短線名單 今日未產出：沒有產出紀錄\n"
     "\n"
     "🌎 <b>隔夜美股</b>（09/04 收盤）\n"
     "S&amp;P 500　無資料（未取得）\n"
@@ -326,6 +326,7 @@ REASON = "　根據收盤 233 創 20 日新高、量比 1.39，推論突破格�
 GOLDEN_HOLD = "\n".join(
     [
         TITLE,
+        "AI 持有名單 今日新單・生成 08:22・基準日 09/04",
         "模型 claude-sonnet-5-5・提示 ai_hold_v1",
         "<b>大盤</b> 中性（把握低）：根據台指期夜盤與結算價持平，推論開盤缺乏方向訊號",
         "<b>族群</b>：PCB 可能正向",
@@ -348,7 +349,7 @@ def test_the_messages_are_locked_word_for_word(db):
     _ai_reading(db)
     assert notify.messages(db, MONDAY) == [GOLDEN_SHORT, GOLDEN_HOLD]
     assert [notify.caption(card) for card in notify.read(db, MONDAY)] == [
-        "<b>AI 短線名單 09/07（一）</b>・今天的 AI 短線名單沒有產出（沒有產出紀錄）",
+        "<b>AI 短線名單 09/07（一）</b>・今日未產出",
         CAPTION,
     ]
 

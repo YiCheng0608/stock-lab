@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base, enable_sqlite_foreign_keys
+from app.domain import US_INDEX_EXCHANGE
 from app.models import (
     AiListPick,
     AiListReading,
@@ -359,7 +360,7 @@ def test_each_reason_is_read_from_the_stored_rows(db):
     assert hold["X1"] == (flow.NO_DATA, "沒入選但沒有記原因")
     # The short list failed: every stock is 無資料 with the reason.
     short = _statuses(section, "short")
-    assert set(short.values()) == {(flow.NO_DATA, "今天名單未產出（rate_limited）")}
+    assert set(short.values()) == {(flow.NO_DATA, "今天名單未產出（訂閱用量已達上限）")}
 
 
 def test_a_day_without_lists_or_pools_says_no_data(db):
@@ -423,9 +424,13 @@ def test_the_text_names_sources_and_dates_and_splits_short_from_hold(db):
     short = lines.index(next(x for x in lines if x.startswith("<b>熱門股在短線名單")))
     hold = lines.index(next(x for x in lines if x.startswith("<b>熱門股在波段名單")))
     assert short < hold
+    # The list's state is #1603's (app.ai_list.briefing), with its generated time.
+    assert "今日新單・生成 08:15" in lines[hold]
+    assert "今日失敗：" in lines[short]
+    assert "待接" not in body
     assert "A1 A1名：入選（第 1 名）" in lines[hold:]
     assert "B2 B2名：限額（theme_cap）" in lines[hold:]
-    assert "A1 A1名：無資料（今天名單未產出（rate_limited））" in lines[short:hold]
+    assert "A1 A1名：無資料（今天名單未產出（訂閱用量已達上限））" in lines[short:hold]
 
 
 def test_the_preview_prints_the_section_beside_the_unchanged_messages(
@@ -489,3 +494,48 @@ def test_the_card_draft_has_a_page_for_each_part(db):
     assert all("盤前資金流向" in document for document, _height in pages)
     assert "甲產業" in pages[0][0] and "跨業題材" in pages[1][0]
     assert "熱門股在短線名單" in pages[2][0] and "熱門股在波段名單" in pages[2][0]
+
+
+def test_a_replayed_day_shows_no_us_close_after_its_morning(db):
+    # D is Thursday 12/17: its 08:45 reads Wednesday 12/16's US close. The copy taken
+    # later also has Thursday's; the section must not show it (foreign_indices reads
+    # the latest bar).
+    index = Instrument(
+        exchange=US_INDEX_EXCHANGE,
+        symbol="SOX",
+        name="費城半導體指數",
+        instrument_type="index",
+        status="active",
+    )
+    db.add(index)
+    db.flush()
+    for day, close in (
+        (date(2026, 12, 15), 100.0),
+        (date(2026, 12, 16), 110.0),
+        (date(2026, 12, 17), 200.0),
+    ):
+        db.add(
+            MarketBar(
+                instrument_id=index.id,
+                trading_date=day,
+                open=close,
+                high=close,
+                low=close,
+                close=close,
+                adj_close=close,
+                source="finmind_us_index",
+            )
+        )
+    db.commit()
+    sox = next(i for i in flow.us_indexes(db, D) if i["symbol"] == "SOX")
+    assert sox["trading_date"] == "2026-12-16"
+    assert sox["close"] == 110.0
+    assert sox["change_pct"] == pytest.approx(0.1)
+    assert sox["freshness"] == "latest"
+    assert sox["source"]["data_as_of"] == "2026-12-16"
+    # The day after reads Thursday's close as it is.
+    later = next(
+        i for i in flow.us_indexes(db, date(2026, 12, 18)) if i["symbol"] == "SOX"
+    )
+    assert later["close"] == 200.0
+    assert "capped_at" not in later

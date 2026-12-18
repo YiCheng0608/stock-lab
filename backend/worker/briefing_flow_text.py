@@ -184,14 +184,23 @@ def stocks_of(section: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return out
 
 
+def state_text(brief: dict[str, Any] | None) -> str:
+    """The list's state on the day (#1603 ``app.ai_list.briefing``)."""
+
+    if not brief:
+        return "狀態無資料"
+    text = esc(brief["text"])
+    if brief.get("generated_text"):
+        text += f"・生成 {esc(brief['generated_text'])}"
+    return text
+
+
 def list_head(section: dict[str, Any], kind: str) -> str:
     data = section["lists"][kind]
     label = flow.KIND_LABELS[kind]
     name = "AI 短線名單" if kind == flow.SHORT else "AI 持有名單"
     pool = flow.POOL_LABELS[kind]
-    state = f"狀態 {data['status']}（{flow.STATE_PENDING}）"
-    if data["status"] != "done":
-        state = f"狀態 {data['status']}・{esc(data.get('reason'))}（{flow.STATE_PENDING}）"
+    state = state_text(data.get("briefing"))
     return (
         f"{bold(f'熱門股在{label}名單')}（{name} {short_day(section['session_date'])}、"
         f"{pool} {short_day(data.get('list_date'))}；{state}）"
@@ -251,28 +260,60 @@ def _strip(line: str) -> str:
     return html.unescape(line.replace("<b>", "").replace("</b>", ""))
 
 
+def _card_lines(lines: list[str]) -> list[str]:
+    """The text's lines for the card: without the emoji marks (the card's font has
+    none), a group's figures one part per line and the movers' 流入／流出 apart, so
+    no line is cut at the card's width."""
+
+    out: list[str] = []
+    for line in lines:
+        plain = "".join(ch for ch in _strip(line) if ord(ch) <= 0xFFFF).lstrip(" ")
+        if plain.startswith("占比變化最大：") and "；" in plain:
+            head, rest = plain.split("：", 1)
+            out += [head] + [flow_indent() + part for part in rest.split("；")]
+        elif "｜" in plain:
+            first, *parts = plain.strip().split("｜")
+            lead = flow_indent() if plain.startswith(flow_indent()) else ""
+            out += [lead + first] + [flow_indent() + part for part in parts]
+        else:
+            out.append(plain)
+    return out
+
+
 def _section_html(title: str, lines: list[str]) -> tuple[str, int]:
     from .notify_card import esc as card_esc
 
+    lines = _card_lines(lines)
     rows = []
     for line in lines:
-        plain = _strip(line)
+        plain = line
         sub = plain.startswith(flow_indent())
         css = "line sub" if sub else "line"
         if plain.startswith("來源"):
             css += " src"
         rows.append(f'<div class="{css}">{card_esc(plain.strip())}</div>')
     body = (
-        f'<section class="flow"><h2>{card_esc(title)}</h2>' + "".join(rows) + "</section>"
+        f'<section class="flow"><h2>{card_esc(title)}</h2>'
+        + "".join(rows)
+        + "</section>"
     )
     return body, 16 + TITLE_H + 2 + LINE_H * len(lines)
+
+
+def _list_block(section: dict[str, Any], kind: str) -> tuple[str, list[str]]:
+    """A list's card section: the head's title alone (a long one would wrap over the
+    first row), its note (list, pool, state) as the first line."""
+
+    lines = status_lines(section, kind)
+    title, _, note = _strip(lines[0]).partition("（")
+    return title, ([note.removesuffix("）")] if note else []) + lines[1:]
 
 
 def card_pages(section: dict[str, Any]) -> list[tuple[str, int]]:
     """The draft's pages, each (HTML, height in CSS px): the overview with the market
     and the industries, the themes, then the two lists' statuses."""
 
-    from .notify_card import PAD, STYLE, _document
+    from .notify_card import PAD, _document
 
     head_lines = text(section).splitlines()[:2]
     head = (
@@ -297,10 +338,7 @@ def card_pages(section: dict[str, Any]) -> list[tuple[str, int]]:
                 board_lines(section, flow.THEME)[1:],
             )
         ],
-        [
-            (_strip(status_lines(section, kind)[0]), status_lines(section, kind)[1:])
-            for kind in flow.KINDS
-        ],
+        [_list_block(section, kind) for kind in flow.KINDS],
     ]
     pages = []
     for page in blocks:
@@ -373,9 +411,10 @@ def preview(args: argparse.Namespace, out=None) -> int:
 
     out = out or sys.stdout
     today = notify._today(args)
+    as_of = notify._clock(args) if getattr(args, "now", None) else None
     with notify._session() as db:
-        section = flow.compute(db, today)
-        cards = notify.read(db, today)
+        section = flow.compute(db, today, notify._utc_naive(as_of) if as_of else None)
+        cards = notify.read(db, today, (), as_of)
     print(f"===== flow session_date={today.isoformat()} {DRAFT}", file=out)
     print(text(section), file=out)
     code = 0

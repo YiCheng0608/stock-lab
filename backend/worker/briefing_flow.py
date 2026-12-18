@@ -30,10 +30,10 @@ before D (the data date of the evening's pools and of the AI lists' list date):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Iterable, Mapping, Sequence
 
-from sqlalchemy import desc, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 VERSION = "briefing_flow_v1"
@@ -82,9 +82,8 @@ COOLING = "cooling"
 MIXED = "mixed"
 TREND_LABELS = {WARMING: "升溫", COOLING: "退潮", MIXED: "分歧", NO_DATA: "無資料"}
 
-# The 「狀態」 column (新單、無推薦、失敗、補跑) is #1602-A's; until it is merged the
-# lists' own ``status`` is shown and marked as waiting for it.
-STATE_PENDING = "待接 #1602-A"
+# The lists' 「狀態」 (今日新單、今日無推薦、補跑、今日失敗、今日未產出) is #1603's
+# ``app.ai_list.briefing`` of D, as the 08:45 message's state line reads it.
 
 
 # --- the pure parts --------------------------------------------------------------------
@@ -186,9 +185,7 @@ def group_flow(
     rs_1d = None if ret_1d is None or index_1d is None else ret_1d - index_1d
     rs_5d = None if ret_5d is None or index_5d is None else ret_5d - index_5d
     missing = sum(
-        1
-        for i in members
-        if (turnover.get(i) or [None])[-1] is None and closes.get(i)
+        1 for i in members if (turnover.get(i) or [None])[-1] is None and closes.get(i)
     )
     return GroupFlow(
         group_id=group_id,
@@ -234,6 +231,7 @@ class ListContext:
     kind: str
     status: str  # done | failed | rejected | missing | error
     reason: str | None = None
+    reason_text: str | None = None  # #1603's wording of REASON, when read
     reading_id: int | None = None
     list_date: date | None = None
     prompt_version: str | None = None
@@ -261,7 +259,7 @@ def status_of(
     from the stored rows only; whatever is not stored is 無資料, never a guess."""
 
     if context.status != "done":
-        why = context.reason or context.status
+        why = context.reason_text or context.reason or context.status
         return Status(NO_DATA, f"今天名單未產出（{why}）")
     pick = context.picks.get(instrument_id)
     if pick is not None:
@@ -273,7 +271,9 @@ def status_of(
         problems = ",".join(pick.problems) or "unknown"
         return Status(LEVELS, f"第 {pick.rank} 名，價位未通過核對（{problems}）")
     if context.pool is None:
-        return Status(NO_DATA, f"{context.list_date} 沒有{POOL_LABELS[context.kind]}紀錄")
+        return Status(
+            NO_DATA, f"{context.list_date} 沒有{POOL_LABELS[context.kind]}紀錄"
+        )
     items = context.pool.get(instrument_id)
     if not items:
         return Status(OUTSIDE, f"{POOL_LABELS[context.kind]}沒有收它")
@@ -420,7 +420,9 @@ def _pool_run_ids(payload: Mapping[str, Any] | None) -> tuple[int, ...]:
     return tuple(i for i in ids if isinstance(i, int) and not isinstance(i, bool))
 
 
-def list_context(db: Session, day: date, kind: str) -> ListContext:
+def list_context(
+    db: Session, day: date, kind: str, as_of: datetime | None = None
+) -> ListContext:
     """KIND's list of DAY as stored (``app.ai_list.day_reading``: the day's done
     reading, else its latest row), its picks and the pool of its list date."""
 
@@ -431,7 +433,7 @@ def list_context(db: Session, day: date, kind: str) -> ListContext:
 
     versions = SHORT_POOL_VERSIONS if kind == SHORT else CANDIDATE_POOL_VERSIONS
     try:
-        reading = day_reading(db, day, kind)
+        reading = day_reading(db, day, kind, as_of)
     except Exception as exc:  # the preview shows the others without it
         db.rollback()
         return ListContext(kind, "error", type(exc).__name__, pool_versions=versions)
@@ -482,6 +484,76 @@ def list_context(db: Session, day: date, kind: str) -> ListContext:
     return context
 
 
+def us_indexes(db: Session, day: date) -> list[dict[str, Any]]:
+    """The message's 隔夜美股 of DAY (``app.market_overview.foreign_indices``), without
+    a close after the US session DAY expects: replaying an earlier day must not show
+    a close that came later (``foreign_indices`` reads the latest bar)."""
+
+    from app.market_overview import expected_us_session, foreign_indices
+
+    expected = expected_us_session(day)
+    return [
+        _us_until(db, index, expected)
+        if index.get("status") == "available"
+        and index.get("trading_date", "") > expected.isoformat()
+        else index
+        for index in foreign_indices(db, day.isoformat())
+    ]
+
+
+def _us_until(db: Session, index: dict[str, Any], expected: date) -> dict[str, Any]:
+    from app.domain import US_INDEXES
+    from app.market_overview import _closed_dates, _freshness, _quality_rows
+    from app.models import Instrument, MarketBar
+
+    bars = list(
+        db.scalars(
+            select(MarketBar)
+            .join(Instrument, Instrument.id == MarketBar.instrument_id)
+            .where(
+                Instrument.exchange == index["exchange"],
+                Instrument.symbol == index["symbol"],
+                MarketBar.trading_date <= expected,
+            )
+            .order_by(MarketBar.trading_date.desc())
+            .limit(2)
+        )
+    )
+    base = {key: index[key] for key in ("exchange", "symbol", "name", "series_id")}
+    if not bars:
+        return {
+            **base,
+            "status": "unavailable",
+            "reason": "not_collected",
+            "expected_date": expected.isoformat(),
+        }
+    latest, previous = bars[0], (bars[1] if len(bars) > 1 else None)
+    series = next(s for s in US_INDEXES if s.symbol == index["symbol"])
+    change = change_pct = None
+    if previous is not None and previous.close:
+        change = round(latest.close - previous.close, 4)
+        change_pct = round(change / previous.close, 6)
+    closed = _closed_dates(_quality_rows(db, series))
+    return {
+        **index,
+        "trading_date": latest.trading_date.isoformat(),
+        "freshness": _freshness(latest.trading_date, expected, closed),
+        "close": latest.close,
+        "change": change,
+        "change_pct": change_pct,
+        "previous_trading_date": previous.trading_date.isoformat()
+        if previous
+        else None,
+        "source": {
+            **(index.get("source") or {}),
+            "data_as_of": latest.trading_date.isoformat(),
+            "raw_payload_id": latest.raw_payload_id,
+            "collected_at": None,
+        },
+        "capped_at": expected.isoformat(),
+    }
+
+
 def _instruments(db: Session, ids: Iterable[int]) -> dict[int, Any]:
     from app.models import Instrument
 
@@ -489,7 +561,8 @@ def _instruments(db: Session, ids: Iterable[int]) -> dict[int, Any]:
     if not ids:
         return {}
     return {
-        row.id: row for row in db.scalars(select(Instrument).where(Instrument.id.in_(ids)))
+        row.id: row
+        for row in db.scalars(select(Instrument).where(Instrument.id.in_(ids)))
     }
 
 
@@ -512,14 +585,16 @@ def _flow_dict(flow: GroupFlow) -> dict[str, Any]:
     }
 
 
-def compute(db: Session, day: date) -> dict[str, Any]:
-    """The section of session date DAY (docs/spec/briefing_flow.md)."""
+def compute(db: Session, day: date, as_of: datetime | None = None) -> dict[str, Any]:
+    """The section of session date DAY (docs/spec/briefing_flow.md). AS_OF (naive
+    UTC, the preview's --now) reads only the lists finished by then, as the
+    message's replay (#1603)."""
 
     from app.candidate_pool import load_bars
-    from app.market_overview import foreign_indices, market_overview
+    from app.market_overview import market_overview
 
     sessions_close = taiex_sessions(db, day, PRIOR_SESSIONS + 1)
-    lists = {kind: list_context(db, day, kind) for kind in KINDS}
+    lists = {kind: list_context(db, day, kind, as_of) for kind in KINDS}
     out: dict[str, Any] = {
         "version": VERSION,
         "spec": SPEC,
@@ -527,12 +602,16 @@ def compute(db: Session, day: date) -> dict[str, Any]:
         "data_date": None,
         "sessions": [],
         "market": None,
-        "us": foreign_indices(db, day.isoformat()),
+        "us": us_indexes(db, day),
         "boards": {},
-        "lists": {kind: _list_dict(context) for kind, context in lists.items()},
-        "state": STATE_PENDING,
+        "lists": {},
         "empty_reason": None,
     }
+    for kind, context in lists.items():
+        brief = _briefing(db, kind, day, as_of)
+        if brief is not None and context.status != "done":
+            context.reason_text = brief.get("reason_text")
+        out["lists"][kind] = {**_list_dict(context), "briefing": brief}
     if len(sessions_close) < PRIOR_SESSIONS + 1:
         out["empty_reason"] = "taiex_history_short"
         return out
@@ -576,6 +655,20 @@ def compute(db: Session, day: date) -> dict[str, Any]:
             lists,
         )
     return out
+
+
+def _briefing(
+    db: Session, kind: str, day: date, as_of: datetime | None
+) -> dict[str, Any] | None:
+    """KIND's state on DAY (#1603 ``app.ai_list.briefing``); None when unreadable."""
+
+    from app.ai_list import briefing
+
+    try:
+        return briefing(db, kind, day, None, as_of)
+    except Exception:  # the preview shows the rest without it: 「狀態無資料」
+        db.rollback()
+        return None
 
 
 def _list_dict(context: ListContext) -> dict[str, Any]:
@@ -665,22 +758,8 @@ def _board(
         "groups": len(flows),
         "hot": hot,
         "empty_reason": None if ranks else f"no_{RANK_SOURCES[board]}",
-        "inflow": [
-            _flow_dict(f) for f in inflow[:MOVERS] if (f.share_change or 0) > 0
-        ],
+        "inflow": [_flow_dict(f) for f in inflow[:MOVERS] if (f.share_change or 0) > 0],
         "outflow": [
             _flow_dict(f) for f in outflow[:MOVERS] if (f.share_change or 0) < 0
         ],
     }
-
-
-def latest_flow_date(db: Session) -> date | None:
-    """The last session date with an AI list row (for a preview without --date)."""
-
-    from app.models import AiListReading
-
-    return db.scalar(
-        select(AiListReading.session_date)
-        .order_by(desc(AiListReading.session_date))
-        .limit(1)
-    )
