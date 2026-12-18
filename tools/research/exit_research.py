@@ -596,15 +596,22 @@ def price_limits(
     reference: float | None, instrument_type: str, levels_module, *, on: date
 ):
     """(limit down, limit up) of the bar on ``on`` around ``reference`` on its
-    own basis; None for an ETF."""
+    own basis; None for an ETF.
+
+    Rounded on the tick ladder of ``on`` (#927): the product's ladder, which
+    moves 1,000 and above from 5 to 1 on 2027-07-05.  TWSE and TPEx stocks
+    change on the same date to the same ladder (``STOCK_LADDER_2027_EXCHANGES``),
+    so "TWSE" stands for either and an instrument's exchange is not needed.
+    Before that date the ladder is ``TICK_LADDERS``, as without a date."""
 
     if instrument_type == "etf" or not reference or reference <= 0:
         return None
     base = Fraction(str(round(reference, 6)))
     limit = daily_limit(on)
+    ladder = {"exchange": "TWSE", "session": on}
     return (
-        levels_module.tick_ceil(float(base * (1 - limit)), instrument_type),
-        levels_module.tick_floor(float(base * (1 + limit)), instrument_type),
+        levels_module.tick_ceil(float(base * (1 - limit)), instrument_type, **ladder),
+        levels_module.tick_floor(float(base * (1 + limit)), instrument_type, **ladder),
     )
 
 
