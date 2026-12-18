@@ -490,7 +490,7 @@ def columns_2013(db: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     try:
         rows = con.execute(
-            "select period_end, data_json from fundamental_snapshots "
+            "select period_end, sl_json(data_json) from fundamental_snapshots "
             "where period_end between '2013-01-01' and '2013-12-31' "
             "order by period_end"
         )

@@ -747,7 +747,7 @@ if [ -n "$python" ] && [ -f "$data_dir/stock.db" ]; then
     && failed_runs="$(helper news-llm-failed "$data_dir/stock.db" 3 "$now" 2>>"$work/helper.err")" \
     || pending=error
   case "$pending" in
-    3) anomaly news_llm_pending "news_llm：最近連續 3 批判讀都是 pending（可能未登入 Claude Code 或額度用盡），請查 \`/api/ingestion-runs?q=news_llm&include_metadata=true\`（每批的 pending 記在 metadata）。" ;;
+    3) anomaly news_llm_pending "news_llm：最近連續 3 批判讀都是 pending（可能未登入 LLM CLI 或額度用盡），請查 \`/api/ingestion-runs?q=news_llm&include_metadata=true\`（每批的 pending 記在 metadata）。" ;;
     error) found=1; log news_llm_check_failed "" "讀取 stock.db 失敗：$(tail -n 1 "$work/helper.err" 2>/dev/null)" ;;
   esac
   [ "$pending" != error ] && [ "$failed_runs" = 3 ] \
@@ -772,14 +772,18 @@ if [ -n "$python" ] && [ -f "$data_dir/stock.db" ]; then
   if auth="$(helper llm-auth "$data_dir/stock.db" "$now" 2>>"$work/helper.err")"; then
     case "$auth" in
       ""|skip) ;;
-      *) anomaly llm_auth "Claude Code 認證：\`claude -p\` 回 auth error（未登入，或 \`CLAUDE_CODE_OAUTH_TOKEN\` 過期或被撤銷），最近一次 run：$(printf '%s\n' "$auth" | awk '{ sub(/ run_id=/, " run "); printf "%s%s", (NR > 1 ? "、" : ""), $0 }')。該批新聞判讀與候選說明是 \`pending\`，其餘批次跳過，下次執行重試。請在有瀏覽器的本機跑 \`claude setup-token\`，把印出的 token 填進 \`.env\` 的 \`CLAUDE_CODE_OAUTH_TOKEN\`，再重啟 scheduler 容器。" ;;
+      *) if [ "${STOCK_AGENT_PROVIDER:-claude}" = codex ]; then
+           anomaly llm_auth "Codex 認證失敗，請檢查 scheduler 的 CODEX_HOME 與 ChatGPT 登入。最近一次 run：$auth"
+         else
+           anomaly llm_auth "Claude Code 認證：\`claude -p\` 回 auth error（未登入，或 \`CLAUDE_CODE_OAUTH_TOKEN\` 過期或被撤銷），最近一次 run：$(printf '%s\n' "$auth" | awk '{ sub(/ run_id=/, " run "); printf "%s%s", (NR > 1 ? "、" : ""), $0 }')。該批新聞判讀與候選說明是 \`pending\`，其餘批次跳過，下次執行重試。請在有瀏覽器的本機跑 \`claude setup-token\`，把印出的 token 填進 \`.env\` 的 \`CLAUDE_CODE_OAUTH_TOKEN\`，再重啟 scheduler 容器。"
+         fi ;;
     esac
   else
     found=1
     log llm_auth_check_failed "" "讀取 stock.db 的 LLM run 失敗：$(tail -n 1 "$work/helper.err" 2>/dev/null)"
   fi
 fi
-[ -n "$llm_failed" ] && anomaly news_llm_failed "news_llm：$llm_failed（可能找不到 claude、環境有 API 金鑰、表未建立或被排程逾時終止），請查 news 日誌的 news-llm 段落與 \`/api/ingestion-runs?q=news_llm\`。"
+[ -n "$llm_failed" ] && anomaly news_llm_failed "news_llm：$llm_failed（可能找不到 LLM CLI、環境有 API 金鑰、表未建立或被排程逾時終止），請查 news 日誌的 news-llm 段落與 \`/api/ingestion-runs?q=news_llm\`。"
 
 # The coordinator's event monitor (tools/ops/monitor.sh, docs/ops/MONITOR.md) writes
 # its heartbeat every poll; ten minutes without one means nobody wakes the
@@ -813,7 +817,7 @@ if [ -n "$python" ] && [ -f "$data_dir/stock.db" ]; then
         instrument_status_sync) anomaly invariant_status_sync "資料不變量：最近一次標的狀態同步被防呆略過（$(value skipped)；absent 為官方清單缺席、dormant 為 60 個交易日沒有行情列）：兩者合計超過該交易所現行標的的 5%，標的狀態沒有更新。請依 docs/ops/WATCHDOG.md 查該日 collect run 的 \`instrument_status_sync\`。" ;;
         execution_calendar) anomaly invariant_execution_calendar "資料不變量：最新訊號日 $(value signal_date) 的 $(value signals) 筆 analysis 訊號中，$(value without_date) 筆沒有規則最早執行日（\`earliest_execution_date\` 為空）：官方休市表缺該年度，或 daily 的 trading_calendar 步驟失敗。請依 docs/ops/SCHEDULING.md 日誌與 run 記錄 查該日 analyze 步驟的 \`execution_calendar\` 與 trading_calendar 步驟，必要時跑 \`python -m worker.cli trading-calendar\`。" ;;
         strategy_levels) anomaly invariant_strategy_levels "資料不變量：daily run $(value run_id)（目標日 $(value target_date)）的 strategy_levels 步驟是 \`$(value status)\`：這一步不影響 run 狀態，個股頁策略總表的觀察價位不會更新。請依 docs/ops/SCHEDULING.md 日誌與 run 記錄 查該 run 的 \`schedule_run_steps\` 錯誤，修正後跑 \`python -m worker.cli strategy-levels --date $(value target_date)\`。" ;;
-        candidate_notes) anomaly invariant_candidate_notes "資料不變量：最新候選日 $(value trading_date) 的候選清單（candidate run $(value candidate_run_id)）有 $(value candidates) 檔候選，已產生 $(value minutes) 分鐘，但完成的 AI 說明是 0 檔（首頁與候選頁只會顯示「此檔尚未產生 AI 說明」）：可能是手動重產候選時加了 \`--skip-notes\`、在其他指令重算了候選，或 \`claude -p\` 失敗（額度或每日呼叫上限；登入被拒時由「Claude Code 認證」那則留言處理，這則不重複）。請查 \`/api/ingestion-runs?q=candidate_notes&include_metadata=true\`，再跑 \`python -m worker.cli candidate-notes --date $(value trading_date)\` 補上（docs/ops/CLI.md）。" ;;
+        candidate_notes) anomaly invariant_candidate_notes "資料不變量：最新候選日 $(value trading_date) 的候選清單（candidate run $(value candidate_run_id)）有 $(value candidates) 檔候選，已產生 $(value minutes) 分鐘，但完成的 AI 說明是 0 檔（首頁與候選頁只會顯示「此檔尚未產生 AI 說明」）：可能是手動重產候選時加了 \`--skip-notes\`、在其他指令重算了候選，或 LLM CLI 失敗（額度或每日呼叫上限；登入被拒時由登入失敗的留言處理，這則不重複）。請查 \`/api/ingestion-runs?q=candidate_notes&include_metadata=true\`，再跑 \`python -m worker.cli candidate-notes --date $(value trading_date)\` 補上（docs/ops/CLI.md）。" ;;
         period_backfill)
           # Once per window (#539), not once a day: the step runs every day of
           # the window, and a fix waits for the next window's first days anyway.

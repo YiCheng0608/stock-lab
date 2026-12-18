@@ -168,7 +168,7 @@ Baseline（2026-09-14）之前匯入的 1984 筆一般產業 membership 用了�
 
 每週一次，表的所有修改都走同一條路：
 
-1. **提案**：AI（本機 `claude -p`）提出新題材與成員，每筆成員附 B 類證據的 `url`、`title`、`quote`。提案的 Issue 或 PR 本文記模型與提示版本。新題材的 AI 提案由 daily 自動寫成候選題材（[7.3](#73-候選題材)），統籌每週從候選題材挑；既有題材的新成員仍由工程師或統籌照同樣格式手動提案。
+1. **提案**：AI（本機 [LLM CLI](ops/AGENT_PROVIDERS.md)）提出新題材與成員，每筆成員附 B 類證據的 `url`、`title`、`quote`。提案的 Issue 或 PR 本文記模型與提示版本。新題材的 AI 提案由 daily 自動寫成候選題材（[7.3](#73-候選題材)），統籌每週從候選題材挑；既有題材的新成員仍由工程師或統籌照同樣格式手動提案。
 2. **改表**：在任務 branch 改 `themes_v1.json`，`version` 改成當天（同一天第二次改用 `YYYY.MM.DD.N`）。
 3. **核對**：跑 `themes verify --since <當天> --save-dir <目錄>`（避開上面的 daily 時段），不過的成員刪掉不收，不改寫 `quote` 去湊頁面；存下來的頁面放 evidence 目錄並寫 `SHA256SUMS`。
 4. **review 與合併**：PR 附核對結果；統籌看 `relation`／`relevance`、`keywords` 的異動與證據來源後合併。合併後統籌在正式 DB 跑 `themes sync`（驗證失敗 exit 1 且不寫入），題材榜由下一次 analyze／daily 計分。
@@ -187,7 +187,7 @@ Baseline（2026-09-14）之前匯入的 1984 筆一般產業 membership 用了�
 **產生方式**
 
 1. 量價共振分群存進 `theme_cluster_runs`／`theme_cluster_members`。
-2. 至少 3 檔、而且沒有一個現有題材或候選題材佔超過一半的群，交本機 `claude -p` 判斷是不是同一個題材；是的話回 `id`、`name`、`description`、`keywords` 與成員（只能從群內挑），每個成員附 `relation`、`relevance`，以及從程式附上的 MOPS「主要經營業務」逐字摘錄的 `quote`。`keywords` 是 AI 自己給的（1～8 個，每個 2～10 字，一個字的詞擋掉），程式保證的是 `quote` 逐字出現在那一格而且含其中一個詞，`relation`／`relevance` 與詞選得合不合理留給統籌核對。模型與提示版本（`theme_discovery_v1`）記在 run 與每一列的 `source`。
+2. 至少 3 檔、而且沒有一個現有題材或候選題材佔超過一半的群，交本機 [LLM CLI](ops/AGENT_PROVIDERS.md) 判斷是不是同一個題材；是的話回 `id`、`name`、`description`、`keywords` 與成員（只能從群內挑），每個成員附 `relation`、`relevance`，以及從程式附上的 MOPS「主要經營業務」逐字摘錄的 `quote`。`keywords` 是 AI 自己給的（1～8 個，每個 2～10 字，一個字的詞擋掉），程式保證的是 `quote` 逐字出現在那一格而且含其中一個詞，`relation`／`relevance` 與詞選得合不合理留給統籌核對。模型與提示版本（`theme_discovery_v1`）記在 run 與每一列的 `source`。
 3. 每個成員以 [7.1 證據核對](#71-證據核對)的 `check_member` 核對：證據網址是該檔的 MOPS 公司基本資料，`quote` 要逐字出現在「主要經營業務」那一格、含 `keywords` 裡的詞，代號要是股票。沒過的成員不寫入；過的不到 3 檔、名稱或 id 和現有題材相同、或回應格式不對時，整個提案不寫入。
 4. 寫入 `theme_groups`：`id="candidate-<id>"`、`group_type="theme_candidate"`、`active=false`、`name_status="pending_verification"`、`display_category="候選題材"`、`definition_version` 與 `name_source` 記提示版本，`source` 是精簡 JSON（`kind="theme_discovery"`、`keywords`、`model`、`prompt_version`、分群 run 與群號）。成員 `role="candidate"`，`valid_from` 是那天（不回溯），`source` 記 `evidence="mops_t05st03"`（網址由代號重建，不存，`source` 才不會超過 500 字）、`quote`、`relation`、`relevance` 與同樣的模型、提示版本、分群日期與群號（`cluster_run_id` 在同一天重跑分群後會指到已換掉的 run，以日期與群號為準）。任何一個成員的 `source` 超過 500 字時整個提案不寫入，那次呼叫的 raw 照樣保存。同一個 id 之後再出現時，只補上還沒有開放期間的成員。
 

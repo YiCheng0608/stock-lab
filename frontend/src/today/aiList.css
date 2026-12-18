@@ -1,5 +1,7 @@
 /* AI 名單 on the today page (#1146, UI_COPY_SPEC §10 AI 名單, DESIGN_SYSTEM §7 LLM 推論): the shared .ai-inference block,
-   the 「MM/DD 的名單」 badge and the corporate-action note in the warning token, prices mono and tabular. */
+   the day's state badge (#1603: 今日新單 success, 今日無推薦／今日未產出 default, 補跑 warning, 今日失敗 error) with
+   「生成 HH:MM · 基準日 MM/DD」 muted, the 「舊單，非今日訊號（MM/DD）」 badge and the corporate-action note in the warning
+   token, prices mono and tabular. */
 .ai-list { margin-top: var(--space-block); padding: var(--space-4) var(--space-5); }
 .ai-list-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-1); }
 .ai-list-head h2 { margin: 0; font-size: var(--text-2xl); font-weight: 700; }

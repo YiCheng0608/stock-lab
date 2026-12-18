@@ -22,3 +22,6 @@ data
 .coordination
 .codebase-memory
 **/*.log
+
+# Never include CLI login state.
+**/auth.json

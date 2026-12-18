@@ -814,3 +814,31 @@ def test_a_run_is_abandoned_once_the_clock_is_past_its_limit(db, frozen_utcnow):
     db.refresh(active)
     assert (killed.status, killed.finished_at) == ("failed", first)
     assert (active.status, active.finished_at) == ("running", None)
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_codex_login_refused_before_exec_leaves_pending_without_a_call(
+    db, monkeypatch, late
+):
+    monkeypatch.setattr(candidate_notes.agent, "PROVIDER", "codex")
+    refusal = (["codex"], None) if late else (None, "not_logged_in")
+    monkeypatch.setattr(candidate_notes, "preflight", lambda: refusal)
+    _candidates(db, BATCH_SIZE + 1)
+
+    def runner(*_):
+        if not late:
+            pytest.fail("unexpected exec")
+        return candidate_notes.LOGIN_REFUSED
+
+    result = _run(db, runner=runner)
+    assert result["status"] == "failed" and result["pending"] == BATCH_SIZE
+    assert result["batches"][0]["reason"] == "not_logged_in"
+    assert result["skipped_batches"][0]["reason"] == "stopped_after_not_logged_in"
+    metadata = db.get(IngestionRun, result["run_id"]).metadata_json
+    assert metadata["calls"] == result["calls"] == 0
+    assert metadata["batches"] == result["batches"]
+    rows = _notes(db)
+    assert len(rows) == BATCH_SIZE
+    assert all(
+        row.llm_status == "pending" and row.raw_payload_id is None for row in rows
+    )

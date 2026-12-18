@@ -12,7 +12,8 @@
 #   monitor_runner.sh uninstall   bootout and remove the plist; the log stays
 #   monitor_runner.sh status      the plist, launchd's state of the agent, the runner log's
 #                                 last lines and the monitor heartbeat; exit 0 running,
-#                                 1 not installed, 3 installed but not running
+#                                 1 not installed, 3 installed but not running. A plist of
+#                                 another ProcessType than install writes says so: install again
 #   monitor_runner.sh trial       one poll as the agent would run it (its PATH, its token),
 #                                 --once --record-only --waker none, into a temporary queue
 #                                 directory that is removed after: says whether gh, orca
@@ -41,6 +42,13 @@
 # asked. Nothing is written into the release checkout: deploy.sh refuses a checkout with
 # files git does not ignore.
 #
+# ProcessType Interactive (#1613): launchd throttles the CPU and the disk of a Background
+# job (and, less, of one with none; man launchd.plist), and every orca call of the monitor
+# starts Orca's Electron CLI anew. On 12-17, with the host short of memory and swapping, the
+# Background agent's orca and docker calls ran into their timeouts while the same calls took
+# seconds in a terminal (the agent ran at priority 4, a terminal at 31). The monitor sleeps
+# most of the minute; nothing it does is heavy.
+#
 # Test hooks: MONITOR_RUNNER_TOKEN_FILE (the env file), MONITOR_RUNNER_PASS (names of
 #   variables trial keeps besides HOME and PATH, for the tests' fakes),
 #   MONITOR_RUNNER_RETRY_S (run's wait before it exits without a token, default 300),
@@ -55,6 +63,7 @@ plist="${HOME:?}/Library/LaunchAgents/$label.plist"
 log_dir="$HOME/Library/Logs/$wf_github_repo"
 log_file="$log_dir/monitor-runner.log"
 domain="gui/$(id -u)"
+process_type=Interactive
 queue="$data_dir/logs"
 
 usage() { die "usage: monitor_runner.sh install | uninstall | status | trial | run [--data-dir D] [--python P] [--orca O]" 64; }
@@ -172,13 +181,13 @@ install_agent() {
   read_token "$(token_file "$release")" ||
     echo "注意：發佈 checkout 的認證檔沒有 GH_TOKEN 列，agent 會記原因、不啟動 monitor（docs/ops/MONITOR.md 主機 runner）" >&2
   mkdir -p "$(dirname "$plist")" "$log_dir" || die "建不了 $(dirname "$plist") 或 $log_dir" 1
-  "$python" -X utf8 - "$plist.tmp" "$label" "$log_file" "$agent_path" \
+  "$python" -X utf8 - "$plist.tmp" "$label" "$log_file" "$agent_path" "$process_type" \
     "$agent_bash" "$release/tools/ops/monitor_runner.sh" run \
     --data-dir "$data_dir" --python "$agent_python" --orca "$agent_orca" <<'PY' || die "寫不了 $plist" 1
 import plistlib
 import sys
 
-out, label, log, path, *program = sys.argv[1:]
+out, label, log, path, process_type, *program = sys.argv[1:]
 doc = {
     "Label": label,
     "ProgramArguments": program,
@@ -187,7 +196,8 @@ doc = {
     # Started again whenever it ends: a deploy (code_changed), a lock held elsewhere.
     "KeepAlive": True,
     "ThrottleInterval": 60,
-    "ProcessType": "Background",
+    # Not Background: see this script's head (#1613).
+    "ProcessType": process_type,
     "StandardOutPath": log,
     "StandardErrorPath": log,
 }
@@ -210,7 +220,7 @@ uninstall_agent() {
 }
 
 status_agent() {
-  local out state rc=0
+  local out state rc=0 installed
   if [ ! -f "$plist" ]; then
     echo "主機 runner：沒有安裝（$plist 不存在）"
     rc=1
@@ -226,6 +236,14 @@ status_agent() {
     tail -n 5 "$log_file" | sed 's/^/  /'
   fi
   find_python
+  # After launchd's state and the log (#1613 review): without a Python, those are printed.
+  if [ -f "$plist" ]; then
+    installed="$("$python" -X utf8 -c 'import plistlib, sys
+print(plistlib.load(open(sys.argv[1], "rb")).get("ProcessType", ""))' "$plist" 2>/dev/null)"
+    if [ "${installed:-}" != "$process_type" ]; then
+      echo "主機 runner 的 ProcessType=${installed:-未設}，這版 install 寫 $process_type（#1613）：重跑 bash tools/ops/monitor_runner.sh install"
+    fi
+  fi
   "$python" -X utf8 "$script_dir/event_queue.py" status "$queue" "$(date -u +%s)" | head -n 1
   return "$rc"
 }
@@ -266,6 +284,8 @@ trial() {
     esac
     case "$poll" in *worktrees=failed*) echo "orca worktree：不通"; rc=1 ;; *) echo "orca worktree：通" ;; esac
     case "$poll" in *terminals=failed*) echo "orca terminal：不通"; rc=1 ;; *) echo "orca terminal：通" ;; esac
+    # What each call took (#1613; docs/ops/MONITOR.md 每輪的呼叫耗時).
+    grep ' calls ' "$tmp/queue/monitor.log" 2>/dev/null | tail -n 1 | sed 's/.* calls mode=[^ ]* /耗時：/'
     failed="$(grep ' source_failed ' "$tmp/queue/monitor.log" | sed 's/.* source_failed mode=[^ ]* //')"
     if [ -n "$failed" ]; then
       printf '%s\n' "$failed" | sed 's/^\([^ ]*\) /事件來源 \1：不通（/; s/$/）/'

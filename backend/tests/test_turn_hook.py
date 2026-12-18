@@ -505,3 +505,30 @@ def test_a_failure_without_details_records_an_empty_string(tmp_path) -> None:
     assert h.state()["error_details"] == ""
     h.run("StopFailure", error="unknown", error_details={"code": 529})
     assert h.state()["error_details"] == '{"code":529}'
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_codex_comment(tmp_path, code):
+    h = Hook(tmp_path)
+    h.lines(
+        {"type": "event_msg", "payload": {"type": "user_message"}},
+        {
+            "type": "response_item",
+            "payload": {
+                "type": "function_call",
+                "name": "exec_command",
+                "call_id": "a",
+                "arguments": json.dumps({"cmd": COMMENT}),
+            },
+        },
+        {
+            "type": "response_item",
+            "timestamp": _ts(1),
+            "payload": {
+                "type": "function_call_output",
+                "call_id": "a",
+                "output": f"Process exited with code {code}\nOutput:\n",
+            },
+        },
+    )
+    assert _blocked(h.run()) == bool(code)

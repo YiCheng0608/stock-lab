@@ -935,7 +935,7 @@ def schedule_of(starts: dict[TableKey, date | None], first: date, last: date) ->
 def _manifest(con) -> dict[TableKey, dict[str, Any]]:
     out = {}
     for key, status, metadata in con.execute(
-        f"select request_key, status, metadata_json from {MANIFEST_TABLE} "
+        f"select request_key, status, sl_json(metadata_json) from {MANIFEST_TABLE} "
         "where run_type = ? and request_key like ?",
         (MANIFEST_TYPE, MANIFEST_KEY.format(edition=EDITION, year="%", kind="%")),
     ):

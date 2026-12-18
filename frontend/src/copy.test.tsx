@@ -194,7 +194,7 @@ check(atLimit === '9223372036854775807', '我的庫存: the limit itself is stil
 // ---- 資料品質頁擷取狀態: news feed and LLM run codes show their names, unknown codes stay 待核實 (UI_COPY_SPEC §2, #452) ----
 const IngestionRunTable = component('IngestionRunTable')
 const runRow = (id: number, source: string) => ({ id, run_type: 'news', updated_at: '2026-11-04T10:00:00+00:00', source, run_date: '2026-11-04', status: 'success', records: 3, data_as_of: '2026-11-04', error: null })
-const SOURCE_NAMES: Record<string, string> = { cna: '中央社', yahoo_tw: 'Yahoo奇摩股市', 'claude-cli': 'Claude Code（AI 推論）', 'derived:corporate_actions': '除權息調整（系統計算）', 'derived:trading_halts': '減資與面額變更還原（系統計算）', some_new_feed: '來源待核實' }
+const SOURCE_NAMES: Record<string, string> = { cna: '中央社', yahoo_tw: 'Yahoo奇摩股市', 'codex-cli': 'Codex（AI 推論）', 'claude-cli': 'Claude Code（AI 推論）', 'derived:corporate_actions': '除權息調整（系統計算）', 'derived:trading_halts': '減資與面額變更還原（系統計算）', some_new_feed: '來源待核實' }
 const runCells = (source: string) => {
   const markup = render(`IngestionRunTable ${source}`, () => <IngestionRunTable rows={[runRow(1, source)]} />)
   return (markup.match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? []).map(text)
@@ -205,7 +205,7 @@ for (const [source, name] of Object.entries(SOURCE_NAMES)) {
 }
 // 原始來源: raw payloads carry 「news_<feed id>」 and the LLM jobs' own codes.
 const RawTable = component('RawTable')
-const RAW_NAMES: Record<string, string> = { news_cna: '中央社', news_yahoo_tw: 'Yahoo奇摩股市', news_llm: 'Claude Code 新聞判讀（AI 推論）', candidate_notes: 'Claude Code 候選說明（AI 推論）', twse: '臺灣證券交易所', news_unknown_feed: '來源待核實' }
+const RAW_NAMES: Record<string, string> = { news_cna: '中央社', news_yahoo_tw: 'Yahoo奇摩股市', news_llm: '新聞判讀（AI 推論）', candidate_notes: '候選說明（AI 推論）', twse: '臺灣證券交易所', news_unknown_feed: '來源待核實' }
 for (const [source, name] of Object.entries(RAW_NAMES)) {
   const markup = render(`RawTable ${source}`, () => <RawTable rows={[{ id: 1, collected_at: '2026-11-04T10:00:00', ingestion_run_id: 2, source, data_as_of: '2026-11-04', endpoint: 'feed', sha256: 'abc' }]} />)
   const cells = (markup.match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? []).map(text)

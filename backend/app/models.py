@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    DDL,
     JSON,
     Boolean,
     Date,
@@ -15,12 +16,14 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .clock import utcnow
 from .db import Base
+from .packed_json import PackedJSON
 
 
 class Instrument(Base):
@@ -2122,7 +2125,7 @@ class TechnicalFeature(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
     trading_date: Mapped[date] = mapped_column(Date, index=True)
-    features_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    features_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="derived")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -2192,7 +2195,7 @@ class GroupDailyScore(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eligible_members: Mapped[int] = mapped_column(Integer, default=0)
     data_quality: Mapped[str] = mapped_column(String(30), default="complete")
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
 
 
 class GroupDailyScoreArchive(Base):
@@ -2229,7 +2232,7 @@ class GroupDailyScoreArchive(Base):
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
     eligible_members: Mapped[int] = mapped_column(Integer)
     data_quality: Mapped[str] = mapped_column(String(30))
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1))
     hot_group_version: Mapped[str] = mapped_column(String(30))
     archive_reason: Mapped[str] = mapped_column(String(80))
     archived_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -2296,7 +2299,9 @@ class Signal(Base):
     data_quality: Mapped[str] = mapped_column(
         String(30), default="complete", server_default="complete"
     )
-    rule_evidence_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    rule_evidence_json: Mapped[dict[str, Any]] = mapped_column(
+        PackedJSON(2), default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -2330,7 +2335,7 @@ class SignalEvaluation(Base):
     execution_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     execution_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     adjusted_ohlc_json: Mapped[dict[str, Any] | None] = mapped_column(
-        JSON, nullable=True
+        PackedJSON(2), nullable=True
     )
     corporate_action_applied: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True
@@ -2421,7 +2426,7 @@ class IngestionRun(Base):
         String(180), nullable=True, unique=True, index=True
     )
     data_as_of: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -2488,7 +2493,7 @@ class FundamentalSnapshot(Base):
     revenue: Mapped[float | None] = mapped_column(Float, nullable=True)
     eps: Mapped[float | None] = mapped_column(Float, nullable=True)
     roe: Mapped[float | None] = mapped_column(Float, nullable=True)
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     raw_payload_id: Mapped[int | None] = mapped_column(
         ForeignKey("raw_payloads.id"), nullable=True, index=True
@@ -2610,7 +2615,7 @@ class QuarterlyStatement(Base):
     )
     data_as_of: Mapped[date] = mapped_column(Date)
     collected_at: Mapped[datetime] = mapped_column(DateTime)
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
 
 
 class _XbrlNoteRow:
@@ -2845,7 +2850,7 @@ class MonthlyRevenue(Base):
     raw_payload_id: Mapped[int] = mapped_column(
         ForeignKey("raw_payloads.id"), index=True
     )
-    data_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    data_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     data_as_of: Mapped[str] = mapped_column(String(40))
     collected_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -2870,7 +2875,7 @@ class Event(Base):
     event_type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    details_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     endpoint: Mapped[str | None] = mapped_column(String(500), nullable=True)
     raw_payload_id: Mapped[int | None] = mapped_column(
@@ -3381,7 +3386,9 @@ class StrategyLevel(Base):
     target_2: Mapped[float | None] = mapped_column(Float, nullable=True)
     risk_reward: Mapped[float | None] = mapped_column(Float, nullable=True)
     reachable_next_session: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    conditions_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    conditions_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        PackedJSON(2), default=list
+    )
     missing_inputs_json: Mapped[list[str]] = mapped_column(JSON, default=list)
     price_basis: Mapped[str] = mapped_column(String(40))
     computed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -4059,3 +4066,75 @@ class AiListOpenCheck(Base):
     bar_source: Mapped[str | None] = mapped_column(String(120), nullable=True)
     corporate_action: Mapped[bool] = mapped_column(Boolean, default=False)
     computed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class NotifySend(Base):
+    """One message of one ``notify --send`` run (Issue #1603, docs/ops/SETUP.md
+    每日 Telegram 通知): what went (or failed) to the chat, with the AI list it
+    showed, that list's prompt version and input snapshot, each pick's reasons and
+    the morning's gaps, so the message can be read again as sent.
+
+    Append only: a row is never changed or deleted (``NOTIFY_SEND_GUARDS``, the
+    table's triggers, refuse an UPDATE or a DELETE); a run sending again the same
+    day adds rows, with its own ``run_id``.
+    """
+
+    __tablename__ = "notify_sends"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # One uuid4 hex a run: its messages share it.
+    run_id: Mapped[str] = mapped_column(String(32), index=True)
+    session_date: Mapped[date] = mapped_column(Date, index=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    trigger: Mapped[str] = mapped_column(String(20))
+    # sent | failed
+    outcome: Mapped[str] = mapped_column(String(20))
+    # album | photo | text; null when nothing went
+    mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The log line's summary: attempts, Telegram's message ids or the reasons.
+    detail: Mapped[str] = mapped_column(Text)
+    # UTC-naive: when the message went (or the run gave up on it).
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    message_text: Mapped[str] = mapped_column(Text)
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    caption: Mapped[str] = mapped_column(Text)
+    # sha256 of the card's PNG pages in order (each page's digest joined by
+    # commas, hashed again); null when no card was drawn.
+    card_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    card_pages: Mapped[int] = mapped_column(Integer, default=0)
+    # The day's state (app.ai_list.briefing: new, empty, rerun, failed,
+    # missing) and the date of the list shown when it is not the day's.
+    briefing_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    stale_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The list the message showed (null: none) and the day's own row.
+    reading_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_readings.id"), nullable=True
+    )
+    day_reading_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ai_list_readings.id"), nullable=True
+    )
+    prompt_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    llm_model: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # The input snapshot: ai_list_readings.input_hash and where it is
+    # (「ai_list_readings:<id>.input_json」).
+    input_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    input_location: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Each pick shown: rank, symbol, name, its reasons' texts.
+    picks_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    # The 缺漏 line's items (preopen's model and source checks).
+    gaps_json: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+# The append-only guard of notify_sends (#1603): on create_all and in migration
+# 0080 alike.
+NOTIFY_SEND_GUARDS = (
+    "CREATE TRIGGER IF NOT EXISTS notify_sends_no_update BEFORE UPDATE ON notify_sends"
+    " BEGIN SELECT RAISE(ABORT, 'notify_sends is append-only'); END",
+    "CREATE TRIGGER IF NOT EXISTS notify_sends_no_delete BEFORE DELETE ON notify_sends"
+    " BEGIN SELECT RAISE(ABORT, 'notify_sends is append-only'); END",
+)
+for _guard in NOTIFY_SEND_GUARDS:
+    event.listen(
+        NotifySend.__table__, "after_create", DDL(_guard).execute_if(dialect="sqlite")
+    )

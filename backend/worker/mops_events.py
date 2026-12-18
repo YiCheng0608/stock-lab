@@ -29,7 +29,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Iterable
 
-from sqlalchemy import JSON, String, case, literal, null, select
+from sqlalchemy import JSON, String, case, func, literal, null, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -322,7 +322,9 @@ def _metadata_value(path: str) -> Any:
 
     # The path is bound as text; bound against the JSON column it would be
     # JSON-encoded (quoted) and no longer read as a path.
-    return IngestionRun.metadata_json.op("->", return_type=JSON)(literal(path, String))
+    return func.sl_json(IngestionRun.metadata_json).op("->", return_type=JSON)(
+        literal(path, String)
+    )
 
 
 def _manifest_rows(db: Session) -> list[Any]:

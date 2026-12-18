@@ -765,6 +765,9 @@ def test_a_hung_gh_call_does_not_hold_up_the_poll(mon: Harness) -> None:
     assert _ids(mon) == ["comment:9"]
     beat = json.loads((mon.data / "logs" / "monitor-heartbeat.json").read_text("utf-8"))
     assert beat["written_at"] == "2026-10-25T12:00:00Z" and beat["gh_failed_polls"] == 1
+    # The calls line says so too (#1613).
+    seconds, outcome = _calls(mon)["gh_pr_list"]
+    assert outcome == "timeout" and 2 <= seconds < 15, (seconds, outcome)
 
 
 def test_gh_failures_in_a_row_are_counted_in_the_heartbeat(mon: Harness) -> None:
@@ -844,7 +847,8 @@ def test_a_monitor_taken_over_mid_poll_does_not_comment_again(mon: Harness) -> N
     assert "stale=commented" in b_out
     assert [r["key"] for r in _records(mon, "stale")] == ["heartbeat:none"]
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    events = [line.split()[1] for line in log.splitlines()]
+    # The calls line after each poll (#1613) is not what this test is about.
+    events = [w for line in log.splitlines() if (w := line.split()[1]) != "calls"]
     # B: takes over, polls; A: stops before its comment.
     assert events[-4:] == ["lock_stale_removed", "start", "poll", "lock_lost"]
 
@@ -868,7 +872,7 @@ def test_a_monitor_taken_over_between_polls_leaves_the_new_one_alone(
     result = mon.run("monitor.sh", MONITOR_CALL_TIMEOUT="30")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    assert [line.split()[1] for line in log.splitlines()] == [
+    assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
         "start",
         "poll",
         "lock_lost",
@@ -1037,7 +1041,7 @@ def test_a_stop_file_ends_the_loop_after_its_poll(mon: Harness) -> None:
     result = mon.run("monitor.sh")
     assert result.returncode == 0, result.stdout + result.stderr
     log = (logs / "monitor.log").read_text(encoding="utf-8")
-    assert [line.split()[1] for line in log.splitlines()] == [
+    assert [w for line in log.splitlines() if (w := line.split()[1]) != "calls"] == [
         "stop_file_removed",
         "start",
         "poll",
@@ -3092,7 +3096,7 @@ def test_a_verdict_older_than_a_day_is_stale(mon: Harness) -> None:
     assert _slot_events(mon) == []
     assert "slots_verdict=stale" in out
     log = (mon.data / "logs" / "monitor.log").read_text(encoding="utf-8")
-    assert "slots_verdict=stale" in log.splitlines()[-1]
+    assert "slots_verdict=stale" in log.splitlines()[-2]  # the poll, then calls
 
 
 @pytest.mark.parametrize(
@@ -3224,3 +3228,113 @@ def test_a_verdict_not_read_for_more_than_a_day_is_stale(mon: Harness) -> None:
     out = _monitor(mon).stdout
     assert _slot_events(mon) == []
     assert "slots_verdict=stale" in out
+
+
+# --- what each call of a poll took (#1613) -------------------------------------------
+# 12-17: polls 5 to 15 minutes apart, worktrees=failed / terminals=failed with no reason.
+def _calls(h: Harness) -> dict[str, tuple[float, str]]:
+    """The last calls line of monitor.log: {name: (seconds, result)}, poll_s among them."""
+    [*_, line] = _log_lines(h, "calls")
+    fields = dict(f.split("=", 1) for f in line.split()[3:])
+    out = {"poll_s": (float(fields.pop("poll_s")), "")}
+    for name, value in fields.items():
+        seconds, result = value.split(":", 1)
+        out[name] = (float(seconds), result)
+    return out
+
+
+@needs_exec_orca
+def test_each_poll_logs_what_each_call_took(mon: Harness) -> None:
+    """AC-1: a calls line after the poll line, each outside call's seconds and result: gh,
+    the Orca listings (and wake_listener's own orca calls), event_queue.py, the waker. A
+    slow call shows its time."""
+    _engineer(mon, wait=None)
+    mon.write("gh_pr_list.sleep", "1")
+    _monitor(mon)
+    lines = (mon.data / "logs" / "monitor.log").read_text("utf-8").splitlines()
+    assert lines[-1].split()[1:3] == ["calls", "mode=wake"], lines[-2:]
+    assert lines[-2].split()[1] == "poll"
+    calls = _calls(mon)
+    for name in (
+        "gh_pr_list",
+        "gh_api",
+        "worktrees",
+        "terminals",
+        "terminal_list",
+        "terminal_show",
+        "eq_stale",
+        "eq_since",
+        "eq_record",
+        "eq_note-wake",
+        "eq_beat",
+        "waker",
+    ):
+        assert calls[name][1] == "ok", (name, calls)
+    assert 1.0 <= calls["gh_pr_list"][0] < 10
+    assert calls["poll_s"][0] >= calls["gh_pr_list"][0]
+    assert "source_stock_lab_events" in calls
+
+
+def test_a_failed_listing_says_why(mon: Harness) -> None:
+    """AC-1: worktrees=failed carries orca's exit code and its last stderr line."""
+    mon.write("orca_worktree_list.hook", "echo 'Orca is not running' >&2; exit 0\n")
+    mon.answer("orca_worktree_list", {"ok": False, "error": {"code": "x"}})
+    out = _monitor(mon).stdout
+    assert "worktrees=failed(exit 1: Orca is not running)" in out, out
+    assert _calls(mon)["worktrees"][1] == "exit1"
+
+
+@needs_exec_orca
+@pytest.mark.parametrize("listing", ["worktree_list", "terminal_list"])
+def test_a_hung_listing_holds_up_neither_the_events_nor_the_wake(
+    mon: Harness, listing: str
+) -> None:
+    """AC-3: orca worktree list or terminal list hangs. It ends at MONITOR_LIST_TIMEOUT,
+    beside the gh calls, not at the gh timeout after them (before #1613: 120 s each, 12-17
+    polls 5 to 15 minutes apart): the GitHub events are recorded and the wake is sent
+    within the poll."""
+    _engineer(mon, wait=None)
+    mon.write(f"orca_{listing}.hook", "sleep 40\n")
+    started = time.monotonic()
+    result = mon.run(
+        "monitor.sh",
+        "--once",
+        MONITOR_NOW=str(NOW),
+        MONITOR_CALL_TIMEOUT="30",
+        MONITOR_LIST_TIMEOUT="2",
+    )
+    took = time.monotonic() - started
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert took < 14, took
+    name = "worktrees" if listing == "worktree_list" else "terminals"
+    assert f"{name}=failed(timeout 2s)" in result.stdout, result.stdout
+    assert "wake=sent terminal=term_coord" in result.stdout
+    assert {"pr:324", "comment:9"} <= set(_ids(mon))
+    seconds, outcome = _calls(mon)[name]
+    assert outcome == "timeout" and 2 <= seconds < 9, (seconds, outcome)
+
+
+def test_a_bad_list_timeout_is_refused(mon: Harness) -> None:
+    result = mon.run("monitor.sh", "--once", MONITOR_LIST_TIMEOUT="0")
+    assert result.returncode == 64 and "MONITOR_LIST_TIMEOUT" in result.stderr
+
+
+@needs_exec_orca
+def test_the_terminal_calls_done_before_the_listing_is_killed_are_kept(
+    mon: Harness,
+) -> None:
+    """#1613 review: terminal show hangs and monitor.sh's MONITOR_LIST_TIMEOUT kills
+    wake_listener.py --terminals before its own budget: the terminal_list it finished is
+    still on the calls line (each call line is written as it ends), so the slow step can
+    be told."""
+    _engineer(mon, wait=None)
+    mon.write("orca_terminal_show.hook", "sleep 40\n")
+    result = mon.run(
+        "monitor.sh", "--once", MONITOR_NOW=str(NOW), MONITOR_LIST_TIMEOUT="4"
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "terminals=failed(timeout 4s)" in result.stdout, result.stdout
+    calls = _calls(mon)
+    assert calls["terminals"][1] == "timeout"
+    assert calls["terminal_list"][1] == "ok", calls
+    assert "terminal_show" not in calls

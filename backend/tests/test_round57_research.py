@@ -375,7 +375,8 @@ def test_the_command_has_no_parameter_flags():
 
 
 # AC-1: the values on master 075e1639 (#1592's start): test_round55_research's
-# FROZEN with round55_research 第 1 版's own.  forward_watch's F2, P2 and A1
+# FROZEN with round55_research 第 1 版's own, and round56_research 第 1 版
+# (#1588, merged at 5c255a49 after this one was cut).  forward_watch's F2, P2 and A1
 # rows read round10, round15 and round17; BW1 reads explore_research,
 # round42 (reduction_adjusted), model_features (load_shares), round6, round7,
 # round8, round12, round30, round26, round24, round23 and round14 (the
@@ -427,6 +428,7 @@ FROZEN = {
     "round49_research": (1, "ad84afcb0eea513719fa11921d26cc7cc929d3f0aa35d2ce4527e7b881ef3d23"),
     "round50_research": (1, "9c3ea29207559533218bfb9883feb75b6d69051d4c19a5fd427b390d09fced7e"),
     "round55_research": (1, "6ef336b9460037a72a285301d88d9db2bbc60d52cb799c65fd7f8f681b0cde0b"),
+    "round56_research": (1, "9611b9f60d3a779b8906281ec39ba2808d667fa5184d74b19fceaf07d4237e34"),
     "model_research": (1, "8491925d223f5c1f5fcf997c07b6605964033fdebb97b7ce22c75417264270b2"),
 }  # fmt: skip
 
@@ -457,14 +459,8 @@ def unfrozen(folder: Path, frozen, own: str, own_round: int) -> list[str]:
 
 
 def test_every_other_research_tool_is_frozen():
-    """round56_research (#1588) is merged after this one is cut: it is round
-    56, below 57, so it is to be added to FROZEN when it lands."""
-
     folder = ROOT / "tools" / "research"
-    problems = unfrozen(folder, FROZEN, "round57_research", tool.ROUND)
-    assert problems in ([], ["round56_research is not frozen"])
-    if problems:
-        pytest.fail("add round56_research to FROZEN (AC-1: the tools merged since)")
+    assert unfrozen(folder, FROZEN, "round57_research", tool.ROUND) == []
 
 
 @pytest.mark.parametrize(

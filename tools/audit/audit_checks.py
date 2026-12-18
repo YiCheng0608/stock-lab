@@ -1067,7 +1067,7 @@ def derived_checks(ctx: Context, stop: Callable[[], str | None]) -> list[Check]:
                 t2,
                 evidence,
             ) in ctx.con.execute(
-                "select s.instrument_id, sv.name, s.status, s.entry_type, s.reference_entry, s.breakout_price, s.invalid_price, s.target_1, s.target_2, s.rule_evidence_json"
+                "select s.instrument_id, sv.name, s.status, s.entry_type, s.reference_entry, s.breakout_price, s.invalid_price, s.target_1, s.target_2, sl_json(s.rule_evidence_json)"
                 f" from signals s join strategy_versions sv on sv.id=s.strategy_version_id where s.signal_date=? and s.signal_key like ? and sv.name in ({marks}) and sv.active=1",
                 (day, f"{namespace}-%", *strategies),
             ):
@@ -1118,7 +1118,7 @@ def derived_checks(ctx: Context, stop: Callable[[], str | None]) -> list[Check]:
 
     group_rows = []
     for gid, day, details, *stored in ctx.con.execute(
-        "select group_id, trading_date, details_json, relative_return_1d, relative_return_5d, relative_return_20d, breadth, volume_strength, institutional_flow, catalyst, score, rank, eligible_members, data_quality"
+        "select group_id, trading_date, sl_json(details_json), relative_return_1d, relative_return_5d, relative_return_20d, breadth, volume_strength, institutional_flow, catalyst, score, rank, eligible_members, data_quality"
         " from group_daily_scores order by trading_date, group_id"
     ):
         try:
@@ -1203,7 +1203,7 @@ def _compare_indicators(ctx: Context, series: Series, computed, check: Check) ->
 
 def _compare_signal_ratios(ctx: Context, series: Series, check: Check) -> None:
     for day, key, evidence, created in ctx.con.execute(
-        "select signal_date, signal_key, rule_evidence_json, created_at from signals where instrument_id=? and signal_key not like 'backtest-%' order by signal_date, id",
+        "select signal_date, signal_key, sl_json(rule_evidence_json), created_at from signals where instrument_id=? and signal_key not like 'backtest-%' order by signal_date, id",
         (series.instrument_id,),
     ):
         try:

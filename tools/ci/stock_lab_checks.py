@@ -42,6 +42,7 @@ BACKEND_READ_DIRS: tuple[str, ...] = ()
 BACKEND_READ_FILES: frozenset[str] = frozenset(
     {
         ".claude/settings.json",
+        ".codex/hooks.json",
         "docs/COORDINATOR.md",
         "docs/WORKFLOW.md",
         "docs/ops/COORDINATOR_REFERENCE.md",
@@ -74,7 +75,7 @@ BACKEND_IMAGE_FILES: frozenset[str] = frozenset({".dockerignore"})
 # The compose files at the root (#335): the compose job runs with the python or the frontend
 # flag, so a change to them alone sets python.
 COMPOSE_FILES: frozenset[str] = frozenset(
-    {"docker-compose.yml", "docker-compose.dev.yml"}
+    {"docker-compose.yml", "docker-compose.dev.yml", "docker-compose.codex.yml"}
 )
 # Markdown inside backend/ that the worker reads at run time: the LLM prompts, each pinned by
 # SHA-256 in a backend test (test_premarket_ai, test_ai_list, …). Editing a prompt without a
@@ -187,6 +188,7 @@ RUNTIME_PATHS: tuple[str, ...] = (
     "frontend/docker/nginx.conf.template",
     "docker-compose.yml",
     "docker-compose.dev.yml",
+    "docker-compose.codex.yml",
     "tools/ops/watchdog.sh",
     "tools/ops/watchdog_helper.py",
     # watchdog_helper.py imports it for the daily data check (#390).

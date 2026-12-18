@@ -30,6 +30,7 @@
 # --base the checkout is left as it is and the index matches master only.
 #
 # Usage: dispatch.sh <issue> <slug> --task-file <path> [options]
+#   --provider P      claude (default) or codex, inherits STOCK_AGENT_PROVIDER
 #   --model M         default claude-opus-5-5
 #   --effort E        default medium
 #   --base REF        origin/<branch> to start from, default origin/master; fetched first,
@@ -57,17 +58,19 @@ set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
-issue="" slug="" task_file="" model="claude-opus-5-5" effort="medium" repo_id=""
+provider="${STOCK_AGENT_PROVIDER-claude}"
+issue="" slug="" task_file="" model="" effort="" repo_id=""
 base_ref="origin/master"
 wait_ms=60000 submit_wait=30 set_board=1
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --no-board) set_board=0 ;;
-    --task-file | --model | --effort | --base | --repo-id | --wait-ms | --submit-wait | --python)
+    --provider | --task-file | --model | --effort | --base | --repo-id | --wait-ms | --submit-wait | --python)
       [ $# -ge 2 ] || die "$1 needs a value" 64
       case "$1" in
         --task-file) task_file="$2" ;;
+        --provider) provider="$2" ;;
         --model) model="$2" ;;
         --effort) effort="$2" ;;
         --base) base_ref="$2" ;;
@@ -101,22 +104,36 @@ case "$base_branch" in -* | /* | */ | *..* | *[!A-Za-z0-9._/-]*) die "--base: ba
 [ -n "$task_file" ] || die "--task-file is required" 64
 case "$task_file" in *$'\n'* | *$'\r'*) die "任務檔路徑不能有換行" 64 ;; esac
 find_python
+case "$provider" in
+  claude) model="${model:-claude-opus-5-5}"; effort="${effort:-medium}" ;;
+  codex)
+    mapped="$("$python" "$script_dir/../../backend/worker/agent_provider.py" "${model:-opus}" "$effort")" || die "Codex model/effort 無效" 64
+    read -r model effort <<< "$mapped"
+    ;;
+  *) die "--provider must be claude or codex" 64 ;;
+esac
 cj utf8 "$task_file" || die "任務檔不存在、是空的或不是 UTF-8：$task_file" 64
 # The engineer session opens the file itself: an absolute path in the spelling a Windows
 # program opens (C:/…, not /c/…).
 task_path="$(cd "$(dirname -- "$task_file")" && pwd)/$(basename -- "$task_file")" \
   && task_path="$(native "$task_path")" || die "任務檔路徑無法轉成絕對路徑：$task_file" 64
-task_dir="${task_path%/*}"
-case "$task_dir" in '' | *:) task_dir="$task_dir/" ;; esac
-# --command is typed into the terminal's shell (cmd, PowerShell or bash); none of them
-# expands a path free of these characters, and the settings JSON is in single quotes.
-case "$task_dir" in *['"$`%!'\']*) die "任務檔目錄不能含 \" \$ \` % ! '（會進 claude 的 --settings）：$task_dir" 64 ;; esac
-# The task directory as claude's settings (#835): ASCII-only JSON (\u escapes), so nothing
-# but ASCII is typed into the terminal for it.
-settings="$(printf '%s' "$task_dir" | "$python" -X utf8 -c 'import json,sys; sys.stdout.write(json.dumps({"permissions": {"additionalDirectories": [sys.stdin.read()]}}, separators=(",", ":")))')" \
-  || die "任務檔目錄無法寫成 claude 的設定：$task_dir" 64
+settings=""
+if [ "$provider" = claude ]; then
+  task_dir="${task_path%/*}"
+  case "$task_dir" in '' | *:) task_dir="$task_dir/" ;; esac
+  # --command is typed into the terminal's shell (cmd, PowerShell or bash); none of them
+  # expands a path free of these characters, and the settings JSON is in single quotes.
+  case "$task_dir" in *['"$`%!'\']*) die "任務檔目錄不能含 \" \$ \` % ! '（會進 claude 的 --settings）：$task_dir" 64 ;; esac
+  # The task directory as claude's settings (#835): ASCII-only JSON (\u escapes), so nothing
+  # but ASCII is typed into the terminal for it.
+  settings="$(printf '%s' "$task_dir" | "$python" -X utf8 -c 'import json,sys; sys.stdout.write(json.dumps({"permissions": {"additionalDirectories": [sys.stdin.read()]}}, separators=(",", ":")))')" \
+    || die "任務檔目錄無法寫成 claude 的設定：$task_dir" 64
+fi
 notice="請用 Read 工具讀取任務檔 $task_path（UTF-8），依其內容開工；開工留言回貼任務檔裡的 Issue 連結與 AC 數。"
 
+if [ "$provider" = codex ]; then
+  notice="${notice/用 Read 工具/}"
+fi
 branch="task/$issue-$slug"
 name="task-$issue-$slug"
 path="" head="" base="" handle="" sent=false started=false board="" index=""
@@ -177,10 +194,16 @@ fi
 # Windows the terminal's shell is pinned to Git Bash (#339 review S3); Orca refuses the create
 # on a host that cannot give it, and nothing is sent. macOS has no --shell: Orca refuses it
 # there and spawns the login shell (zsh or bash), where the prefix is the same syntax.
+launch="CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 claude --model $model --effort $effort --settings '$settings'"
+if [ "$provider" = codex ]; then
+  launch="STOCK_AGENT_PROVIDER=codex codex --model $model -c model_reasoning_effort=$effort"
+elif [ "${STOCK_AGENT_PROVIDER-claude}" != claude ]; then
+  launch="STOCK_AGENT_PROVIDER=claude $launch"
+fi
 shell_args=()
 is_windows && shell_args=(--shell git-bash)
 out="$(orca terminal create --worktree "id:$repo_id::$path" --title "#$issue $slug" ${shell_args[@]+"${shell_args[@]}"} \
-  --command "COMPOSE_PROJECT_NAME=task-$issue CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 claude --model $model --effort $effort --settings '$settings'" --json)" \
+  --command "COMPOSE_PROJECT_NAME=task-$issue $launch" --json)" \
   || report 1 "orca terminal create 失敗"
 handle="$(printf '%s' "$out" | cj get result.terminal.handle)" || report 1 "orca terminal create 沒有回傳 handle"
 
@@ -195,12 +218,13 @@ printf '%s' "$out" | cj satisfied || report 1 "terminal 未就緒（wait 沒有 
 # AC-1: "Adding a new directory … Is this a directory you created or one you trust? ❯ No,
 # exit / Yes, add it / Enter to confirm · Esc to cancel", and "Do you want to proceed? …
 # Esc to cancel · Tab to amend"). trust_marks name the trust menu, menu_marks any other.
-trust_marks=("Adding a new directory" "Yes, add it" "one you trust" "Do you trust")
-menu_marks=("Do you want to proceed?" "Enter to confirm" "Esc to cancel")
+trust_marks=("trust the contents" "Trust this" "trust this" "Adding a new directory" "Yes, add it" "one you trust" "Do you trust")
+menu_marks=("Would you like" "Sign in" "Review hooks" "Do you want to proceed?" "Enter to confirm" "Esc to cancel")
 blocked() { # blocked WHAT CHOICE: exit 5, nothing sent
   report 5 "terminal $handle（標題「#$issue $slug」）$1，任務未送出、也沒送 Enter。請使用者到這個 terminal 自己選：$2。選完回到輸入框後，統籌照 docs/WORKFLOW.md 任務流程第 2 步手動送那一句；不要重跑 dispatch.sh（branch 已建）"
 }
 trust_choice="信任框（Adding a new directory）要讓 session 讀任務檔目錄就選「Yes, add it」（先按 ↓ 再 Enter；預設的「No, exit」會讓 claude 退出）"
+[ "$provider" != codex ] || trust_choice="確認工作區及 hooks 來源後，依 Codex 畫面選擇"
 menu_choice="照畫面的選項選（讀檔權限框「Do you want to proceed?」是 1 允許這一次、2 這個 session 都允許讀該目錄、3 不允許）"
 # Only the rendered screen counts (#835 review 6934849677): Orca falls back to the
 # accumulated output when it cannot render one (source "screen-unavailable"; an older

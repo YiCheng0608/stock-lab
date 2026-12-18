@@ -212,9 +212,10 @@ function sourceLabel(source: string | null | undefined | readonly string[]): str
     mops_t187ap05: '公開資訊觀測站 月營收',
     mops_t21sc03: '公開資訊觀測站 營業收入統計表',
     // UI_COPY_SPEC §2 擷取來源代碼 (#452): ingestion runs and raw payloads of the news, LLM and derived jobs.
+    'codex-cli': 'Codex（AI 推論）',
     'claude-cli': 'Claude Code（AI 推論）',
-    news_llm: 'Claude Code 新聞判讀（AI 推論）',
-    candidate_notes: 'Claude Code 候選說明（AI 推論）',
+    news_llm: '新聞判讀（AI 推論）',
+    candidate_notes: '候選說明（AI 推論）',
     technical_backtest: '技術回測（系統計算）',
     'derived:corporate_actions': '除權息調整（系統計算）',
     // The capital reduction and par value change factors from trading_halts (#1347, #1357).

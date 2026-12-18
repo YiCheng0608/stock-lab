@@ -3198,3 +3198,15 @@ def test_an_ai_short_the_schedule_missed_is_reported(wd):
     result = wd.run("--dry-run", now=MORNING)
     assert "anomaly_planned key=ai_short_missed " in result.stdout
     assert "08:21～08:45 scheduler 沒有跑到（`too_late at=08:50`" in result.stdout
+
+
+def test_preflight_login_refusal_without_batches_is_reported(wd):
+    db = wd.data / "stock.db"
+    _llm_runs(db, [("news_llm", 1800, [])])
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE ingestion_runs SET metadata_json=?",
+            (json.dumps({"reason": "not_logged_in", "calls": 0}),),
+        )
+    wd.run()
+    assert "最近一次 run：news_llm run 1。" in wd.text("gh_bodies.txt")

@@ -44,6 +44,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
 
+from . import agent_provider as agent
 from . import job, notify
 
 # premarket-ai's clock (--now, else now; another --date at its 08:21) and token
@@ -102,7 +103,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="組輸入並真的呼叫一次 claude -p、核對，只印出結果，不寫 DB、raw 與日誌",
+        help="組輸入並真的呼叫一次 LLM CLI、核對，只印出結果，不寫 DB、raw 與日誌",
     )
     parser.add_argument("--dump", help="只給 --dry-run：把輸入與 AI 回應寫進這個目錄")
     parser.add_argument(
@@ -128,9 +129,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         default=MIN_FREE_MEMORY_GB,
         help=f"可用記憶體低於此值就記 skipped reason=low_memory（預設 {MIN_FREE_MEMORY_GB:g}）",
     )
-    parser.add_argument(
-        "--claude-cli", help="Claude Code CLI，以 STOCK_CLAUDE_CLI 傳給呼叫層"
-    )
+    agent.add_cli_argument(parser)
 
 
 def argument_problem(args: argparse.Namespace) -> str | None:
@@ -267,8 +266,8 @@ class _Run:
         skip, list_date = self._skip()
         if skip:
             return 0, skip
-        if self.args.claude_cli:
-            os.environ["STOCK_CLAUDE_CLI"] = self.args.claude_cli
+        if self.args.llm_cli:
+            os.environ[agent.cli_env()] = self.args.llm_cli
         from app.models import IngestionRun
 
         from . import ai_list_input, ai_list_reading
@@ -332,7 +331,7 @@ class _Run:
                     return 0, f"status={SKIPPED} reason=maintenance after_calls=yes"
                 run = IngestionRun(
                     run_type=ai_list_reading.RUN_TYPE,
-                    source="claude_cli",
+                    source=f"{agent.PROVIDER}_cli",
                     run_date=self.today,
                     status="running",
                     started_at=self.started_at,

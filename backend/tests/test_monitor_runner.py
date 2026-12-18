@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -125,6 +126,9 @@ def test_install_writes_a_resident_agent_of_the_release_checkout(h: Harness) -> 
     assert program[program.index("--data-dir") + 1] == h.data.as_posix()
     assert program[program.index("--orca") + 1] == (h.bin / "orca").as_posix()
     assert doc["KeepAlive"] is True and doc["RunAtLoad"] is True
+    # #1613: not Background, whose throttled CPU and disk ran the orca calls into their
+    # timeouts on a host short of memory.
+    assert doc["ProcessType"] == "Interactive"
     path = doc["EnvironmentVariables"]["PATH"].split(":")
     for tool in ("gh", "orca", "docker"):
         assert h.bin.as_posix() in path, tool
@@ -211,6 +215,25 @@ def test_status_says_how_the_agent_is(h: Harness) -> None:
     assert result.returncode == 0, result.stdout
     assert "state=running" in result.stdout and "pid = 4321" in result.stdout
     assert "monitor：沒有心跳" in result.stdout
+    assert "ProcessType" not in result.stdout
+
+
+def test_status_says_an_agent_of_another_process_type_is_installed_again(
+    h: Harness,
+) -> None:
+    """#1613: a plist written before (ProcessType Background) is named, with what to do;
+    a deploy alone does not change the plist."""
+    assert _runner(h, "install").returncode == 0
+    path = h.home / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+    doc = _plist(h)
+    doc["ProcessType"] = "Background"
+    with open(path, "wb") as f:
+        plistlib.dump(doc, f)
+    out = _runner(h, "status").stdout
+    assert (
+        "主機 runner 的 ProcessType=Background，這版 install 寫 Interactive" in out
+    ), out
+    assert "monitor_runner.sh install" in out
 
 
 def test_run_without_the_token_line_starts_no_monitor(h: Harness) -> None:
@@ -260,6 +283,10 @@ def test_trial_polls_into_a_temporary_queue(h: Harness) -> None:
     assert result.returncode == 1, result.stdout + result.stderr
     out = result.stdout
     assert "gh：通" in out and "orca worktree：通" in out and "orca terminal：通" in out
+    # What each call took (#1613).
+    assert re.search(
+        r"^耗時：poll_s=\d+\.\d\d .*\bgh_pr_list=\d+\.\d\d:ok\b", out, re.M
+    ), out
     assert "事件來源 stock_lab_events：不通（RuntimeError: 容器不在" in out
     assert (h.fake / "gh_token_seen.txt").read_text("utf-8").split() == [TOKEN]
     after = {p: p.read_bytes() for p in logs.rglob("*") if p.is_file()}

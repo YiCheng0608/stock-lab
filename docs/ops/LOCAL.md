@@ -1,6 +1,8 @@
 <!-- owns: 本機路徑、取正式 DB 唯讀副本的標準命令、session 起始 context 的專案設定、磁碟占用 -->
 # 本機路徑
 
+CLI、主機登入與容器排程可選 Claude 或 Codex，見[代理切換](AGENT_PROVIDERS.md)。下文的 Claude 指令、模型與 token 僅適用 Claude。
+
 主機上的路徑只寫在本文；其他文件與 skill 以名稱（例如「正式資料目錄」「發佈 checkout」）引用這裡。路徑一律寫成相對於家目錄（`~`，Git Bash 與 macOS 都一樣展開）或相對於 checkout，不綁某一台機器；兩種主機（Windows＋Git Bash、macOS Intel，[macOS 主機](platform/macos.md)）做法不同的才分欄。正式環境在哪一台主機見 [macOS 主機](platform/macos.md#正式環境所在主機)。
 
 ## 正式位置（使用者決定）

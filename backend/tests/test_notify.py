@@ -49,7 +49,9 @@ MONDAY = date(2026, 9, 7)
 
 
 TITLE = "📋 <b>AI 持有名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證"
-CAPTION = "<b>AI 持有名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+CAPTION = "<b>AI 持有名單 09/07（一）</b>・今日新單・3 檔・AI 推論，未經驗證"
+# The day's state line under the title (#1603).
+STATE = "AI 持有名單 今日新單・生成 08:22・基準日 09/04"
 
 
 def _us(symbol, close, pct, day="2026-09-04", freshness="latest", series=None):
@@ -274,11 +276,11 @@ def test_the_message_reads_the_ai_list_the_rule_count_of_the_session_before_and_
     _list_of_t(db)
     _ai_reading(db)
     short, hold = (text.splitlines() for text in notify.messages(db, MONDAY))
-    assert hold[0] == TITLE
+    assert hold[:2] == [TITLE, STATE]
     assert "<b>1. 1477 聚陽</b>｜突破｜把握中" in hold
     assert "（規則名單 1 檔見今日名單頁）" in hold
     # The US block is in the first message, the short list's (none yet).
-    assert short[0] == "今天的 AI 短線名單沒有產出（沒有產出紀錄）"
+    assert short[0] == "AI 短線名單 今日未產出：沒有產出紀錄"
     assert "🌎 <b>隔夜美股</b>" not in "\n".join(hold)
     # Only SOX is stored: the others say so; SOX is Friday's, the night before Monday.
     assert "🔴 費半　103.00　+3.00%" in short
@@ -292,7 +294,7 @@ def test_a_day_without_its_ai_list_sends_the_one_before_with_the_reason(db):
     # Tuesday has no row: Monday's list, with the reason.
     lines = notify.messages(db, date(2026, 9, 8))[1].splitlines()
     assert lines[:2] == [
-        "今天的 AI 持有名單沒有產出（沒有產出紀錄）；以下是 09/07 的名單",
+        "AI 持有名單 今日未產出：沒有產出紀錄；以下是舊單，非今日訊號（09/07）",
         TITLE,
     ]
     # Tuesday wants Monday's rule list: Friday's is not counted instead.
@@ -1205,7 +1207,7 @@ def test_a_run_with_an_unreadable_ai_list_is_sent(run_env, monkeypatch):
 # --- two lists, two messages (#1232, #1223 決定 7386772231 Q12 A) ----------------------
 
 SHORT_TITLE = "📋 <b>AI 短線名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證"
-SHORT_CAPTION = "<b>AI 短線名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+SHORT_CAPTION = "<b>AI 短線名單 09/07（一）</b>・今日新單・3 檔・AI 推論，未經驗證"
 
 
 def _short_reading(db, **kwargs):
@@ -1243,12 +1245,13 @@ def test_each_message_has_its_own_first_line_and_the_us_block_is_in_the_first(db
     _ai_reading(db)
     _short_reading(db)
     short, hold = (text.splitlines() for text in notify.messages(db, MONDAY))
-    assert short[:3] == [
+    assert short[:4] == [
         SHORT_TITLE,
         "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示",
+        "AI 短線名單 今日新單・生成 08:22・基準日 09/04",
         "模型 claude-sonnet-5-5・提示 ai_short_v1・短線到期 09/11",
     ]
-    assert hold[:2] == [TITLE, "模型 claude-sonnet-5-5・提示 ai_hold_v1"]
+    assert hold[:3] == [TITLE, STATE, "模型 claude-sonnet-5-5・提示 ai_hold_v1"]
     assert "🌎 <b>隔夜美股</b>（09/04 收盤）" in short
     assert not any("隔夜美股" in line for line in hold)
     assert "（規則名單 1 檔見今日名單頁）" in hold
@@ -1316,11 +1319,9 @@ def test_one_list_missing_or_unreadable_the_other_still_goes(db, monkeypatch):
     short, hold = notify.read(db, MONDAY)
     assert short.ai.status == "missing" and hold.ai.done
     assert notify.text(short).splitlines()[0] == (
-        "今天的 AI 短線名單沒有產出（沒有產出紀錄）"
+        "AI 短線名單 今日未產出：沒有產出紀錄"
     )
-    assert notify.caption(short) == (
-        "<b>AI 短線名單 09/07（一）</b>・今天的 AI 短線名單沒有產出（沒有產出紀錄）"
-    )
+    assert notify.caption(short) == ("<b>AI 短線名單 09/07（一）</b>・今日未產出")
     import app.ai_list
 
     view = app.ai_list.view
@@ -1417,10 +1418,10 @@ def test_a_run_with_the_short_list_raising_inside_the_hold_view_sends_the_hold_l
 
     shown = app.ai_list._shown
 
-    def short_broken(db, kind, session_date, today):
+    def short_broken(db, kind, session_date, today, as_of=None):
         if kind == "short":
             raise KeyError("output_json of another shape")
-        return shown(db, kind, session_date, today)
+        return shown(db, kind, session_date, today, as_of)
 
     monkeypatch.setattr(app.ai_list, "_shown", short_broken)
     two_lists.telegram()

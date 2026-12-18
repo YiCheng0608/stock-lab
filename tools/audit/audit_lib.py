@@ -22,6 +22,7 @@ from typing import Any, Iterable
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
+from app.json_storage import json_reader  # noqa: E402
 from app.raw_paths import (  # noqa: E402
     legacy_relative,
     payload_file,
@@ -116,7 +117,7 @@ def connect(db: Path) -> sqlite3.Connection:
     uri = Path(db).resolve().as_uri() + "?mode=ro"
     con = sqlite3.connect(uri, uri=True)
     con.execute("PRAGMA query_only = 1")
-    return con
+    return json_reader(con)
 
 
 def columns(con: sqlite3.Connection, table: str) -> set[str]:
