@@ -588,8 +588,9 @@ class ValuationDaily(Base):
     TWSE ``BWIBBU_d`` and TPEx ``peQryDate`` (個股日本益比、殖利率及股價淨值比), as
     published that day: the exchanges compute them with the latest statement filed
     then and do not recompute them later.  A value the source leaves blank, ``-`` or
-    ``N/A`` is NULL, never 0.  Only the research database is written
-    (``worker.valuation_backfill``); the production one has the empty table.
+    ``N/A`` is NULL, never 0.  The research database is written by
+    ``worker.valuation_backfill``, the production one by collect's
+    ``worker.valuation_sbl_collect`` each session (Issue #1616).
     """
 
     __tablename__ = "valuation_daily"
@@ -653,8 +654,9 @@ class SecuritiesLendingDaily(Base):
 
     TWSE ``TWT93U`` and TPEx ``margin/sbl`` (信用額度總量管制餘額表), in shares.  A
     code the table does not list has no row (no data, never 0); a blank or ``-``
-    cell is NULL.  Only the research database is written
-    (``worker.sbl_daytrade_backfill``); the production one has the empty table.
+    cell is NULL.  The research database is written by
+    ``worker.sbl_daytrade_backfill``, the production one by collect's
+    ``worker.valuation_sbl_collect`` each session (Issue #1616).
     """
 
     __tablename__ = "securities_lending_daily"
@@ -694,7 +696,9 @@ class DayTradeDaily(Base):
     TWSE ``TWTB4U`` and TPEx ``intraday/stat`` (當日沖銷交易標的及成交量值): shares
     and values (元).  Only that day's day-trade securities are listed; any other
     code has no row (no data, never 0).  The exchanges revise a day until T+2; a
-    backfill reads the final values.  Only the research database is written.
+    backfill reads the final values; collect's ``worker.valuation_sbl_collect``
+    writes the production database each session and asks T-1 and T-2 again
+    (Issue #1616).
     """
 
     __tablename__ = "day_trade_daily"

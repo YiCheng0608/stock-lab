@@ -6161,6 +6161,20 @@ def collect(
                 and run.status != "skipped"
                 and score_date not in verified_no_data_dates,
             )
+            # Valuation, securities lending and day trades (Issue #1616): after
+            # the collect is committed, non-core, its own runs.  It imports
+            # this module.
+            from worker.valuation_sbl_collect import collect_step
+
+            valuation_sbl = collect_step(
+                db,
+                run,
+                getattr(active_adapter, "valuation_sbl_fetch", None),
+                score_date,
+                enabled=bool(batch.snapshot_feeds)
+                and run.status != "skipped"
+                and score_date not in verified_no_data_dates,
+            )
             return {
                 "status": run.status,
                 "date": score_date.isoformat(),
@@ -6168,6 +6182,7 @@ def collect(
                 "data_as_of": run.data_as_of,
                 "requested_data_as_of": batch.data_as_of or score_date.isoformat(),
                 "futures_gap_fill": futures_gap_fill,
+                "valuation_sbl": valuation_sbl,
                 "records": normalized_bars,
                 "taiex_records": normalized_index_bars,
                 "chips": normalized_chips,
