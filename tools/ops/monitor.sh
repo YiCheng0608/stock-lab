@@ -27,7 +27,11 @@
 # To stop it, create <queue>/monitor.stop: the monitor removes it and exits after
 # the poll it is in.
 # Each poll appends a line to <queue>/monitor.log and rewrites
-# <queue>/monitor-heartbeat.json, which the watchdog reads.
+# <queue>/monitor-heartbeat.json, which the watchdog reads. After it, a calls line says what
+# each outside call of the poll took and how it ended (#1613; docs/ops/MONITOR.md
+# 每輪的呼叫耗時). The two Orca listings (task worktrees, engineer terminals) are not what
+# the wake waits on: they run beside the gh calls, each within MONITOR_LIST_TIMEOUT (45),
+# so one that hangs costs the poll that much at most, not the gh timeout on top of it.
 #
 # The queue directory holds the monitor's files and the coordinator's (heartbeat,
 # events-done.jsonl, written by patrol.sh); the project's event sources read
@@ -59,6 +63,7 @@
 #                     the event sources (#1509). Left out, the heartbeat has neither and
 #                     MONITOR_RUNNER is unset
 # Test hooks: MONITOR_NOW (epoch seconds, with --once), MONITOR_CALL_TIMEOUT,
+#   MONITOR_LIST_TIMEOUT (seconds for each Orca listing, 45, #1613),
 #   MONITOR_SLEEP (seconds between resident polls in place of --interval, #1509),
 #   MONITOR_LOCK_RETRY (seconds a resident monitor waits to try a held lock again, 7).
 set -u
@@ -115,6 +120,50 @@ call_timeout="${MONITOR_CALL_TIMEOUT:-120}"
 # The coordinator terminal must be idle within this long, or the wake waits.
 wake_wait_ms=15000
 call() { alive; timeout -k 10 "$call_timeout" "$@"; }
+# The Orca listings (#1613): wake_listener.py --terminals spends 35 seconds at most on its
+# own orca calls (TERMINALS_BUDGET), and writes each one's calls line as it ends; the other
+# 10 are Python's start and imports on a host short of memory (#1613 review).
+list_timeout="${MONITOR_LIST_TIMEOUT:-45}"
+case "$list_timeout" in '' | *[!0-9]* | 0) die "MONITOR_LIST_TIMEOUT 要是正整數：$list_timeout" 64 ;; esac
+list_call() { alive; timeout -k 5 "$list_timeout" "$@"; }
+
+# --- what each outside call of a poll took (#1613): "name seconds result" lines in
+# <work>/calls (the listings' subshells append theirs too), logged as the poll's calls line.
+# Result: ok, timeout (timeout's 124, or 137 when its -k had to kill), exit<N>, or what a
+# Python step reports for its own calls (event_queue.py record, wake_listener.py --terminals).
+now_ms() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    local t="${EPOCHREALTIME/[.,]/}"
+    echo $((10#$t / 1000))
+  else
+    echo $(($(date +%s) * 1000))
+  fi
+}
+call_result() { case "$1" in 0) echo ok ;; 124 | 137) echo timeout ;; *) echo "exit$1" ;; esac; }
+note_call() { # note_call NAME START_MS STATUS
+  local ms
+  [ -n "${work:-}" ] && [ -d "$work" ] || return 0
+  ms=$(($(now_ms) - $2))
+  printf '%s %d.%02d %s\n' "$1" $((ms / 1000)) $((ms % 1000 / 10)) "$(call_result "$3")" >>"$work/calls"
+}
+timed() { # timed NAME CMD...: CMD's exit code, its time noted as NAME
+  local name="$1" start status
+  shift
+  start="$(now_ms)"
+  "$@"
+  status=$?
+  note_call "$name" "$start" "$status"
+  return "$status"
+}
+# The calls lines a Python step printed (call NAME SECONDS RESULT) into <work>/calls.
+# A Windows Python ends its lines with \r (#1613 review).
+take_calls() { tr -d '\r' | sed -n 's/^call \([^ ]* [0-9.]* [^ ]*\)$/\1/p' >>"$work/calls"; }
+log_calls() { # log_calls POLL_START_MS: the calls line of this poll
+  local ms list=""
+  ms=$(($(now_ms) - $1))
+  [ -f "$work/calls" ] && list="$(awk '{ printf " %s=%s:%s", $1, $2, $3 }' "$work/calls")"
+  log calls "$(printf 'poll_s=%d.%02d' $((ms / 1000)) $((ms % 1000 / 10)))$list" >/dev/null
+}
 
 source_logs="$data_dir/logs"
 logs="${queue:-$source_logs}"
@@ -123,7 +172,7 @@ log_file="$logs/monitor.log"
 lock_dir="$logs/monitor.lock"
 mode=wake
 [ "$record_only" = 1 ] && mode=record-only
-eq() { "$python" -X utf8 "$script_dir/event_queue.py" "$@"; }
+eq() { timed "eq_$1" "$python" -X utf8 "$script_dir/event_queue.py" "$@"; }
 clock() { if [ "$once" = 1 ] && [ -n "${MONITOR_NOW:-}" ]; then echo "$MONITOR_NOW"; else date -u +%s; fi; }
 iso() { epoch_fmt "$1"; }
 log() { # log EVENT TEXT
@@ -219,13 +268,15 @@ trap 'owns_lock && rm -rf "$lock_dir"' EXIT
 trap 'exit 143' INT TERM
 
 gh_call() { # gh_call OUT ARGS...: one gh call of this poll, within the timeout
-  local out="$1" err label status
+  local out="$1" err label status name
   shift
   gh_calls=$((gh_calls + 1))
   err="$work/gh-$gh_calls.err"
   label="gh $1"
   [ "$1" = api ] || label="$label $2"
-  call gh "$@" >"$out" 2>"$err"
+  name="gh_$1"
+  [ "$1" = api ] || name="gh_$1_$2"
+  timed "$name" call gh "$@" >"$out" 2>"$err"
   status=$?
   [ "$status" = 0 ] && return 0
   gh_failed=1
@@ -248,17 +299,53 @@ run_waker() { # run_waker TERMINAL TEXT: the waker's exit code (124 when it hung
   # Its orca calls end within the call timeout each, two at most: a wait, then a send
   # (idle) or a show (not idle, to tell a permission or trust menu, #720).
   WAKE_WAIT_MS="$wake_wait_ms" MONITOR_CALL_TIMEOUT="$call_timeout" STOCK_PYTHON="$python" \
-    timeout -k 10 $((2 * call_timeout + 30)) ${runner[@]+"${runner[@]}"} "$waker" "$@" >/dev/null 2>&1
+    timed waker timeout -k 10 $((2 * call_timeout + 30)) ${runner[@]+"${runner[@]}"} "$waker" "$@" >/dev/null 2>&1
+}
+
+# list_failed NAME: why the listing NAME failed, for the poll line: its timeout, else the
+# last line of its stderr that is not a calls line, else its exit code.
+list_failed() {
+  local rc why
+  rc="$(cat "$work/$1.rc" 2>/dev/null)"
+  case "$rc" in
+    124 | 137) echo "timeout ${list_timeout}s"; return ;;
+    '') echo "no exit code"; return ;;
+  esac
+  why="$(tr -d '\r' <"$work/$1.err" 2>/dev/null | grep -v '^call ' | grep -v '^[[:space:]]*$' | tail -n 1 | cut -c1-100)"
+  echo "exit $rc${why:+: $why}"
 }
 
 poll() {
   local now gh_calls=0 gh_failed=0 gh_refused=0 gh_error="" since summary new pending wake
   local terminal stale_line key body url args=() ro=() work notes="" text out status
-  local terminals=()
+  local terminals=() poll_start lists=() name
+  poll_start="$(now_ms)"
   keep_lock
   now="$(clock)"
   work="$lock_dir/work.$$"
   rm -rf "$work" && mkdir -p "$work"
+
+  # 0. the task worktrees and the engineer terminals (Orca, no gh), beside the gh calls
+  # (#1613): each in the background within list_timeout, waited for before the queue.
+  # The engineer terminals and their menus (#873): where Orca is not, the listener's
+  # POST /terminals (http_orca.sh); on the host the same code run here
+  # (wake_listener.py --terminals) with the real orca.
+  if [ "$orca_exe" != none ]; then
+    terminals=("$python" -X utf8 "$script_dir/wake_listener.py" --terminals --orca "$orca_exe")
+    [ ${#orca_runner[@]} = 0 ] || terminals=("${orca_runner[@]}" "$orca_exe" terminal list --json)
+    (
+      timed worktrees list_call ${orca_runner[@]+"${orca_runner[@]}"} "$orca_exe" worktree list --json \
+        >"$work/worktrees.json" 2>"$work/worktrees.err"
+      echo $? >"$work/worktrees.rc"
+    ) &
+    lists+=($!)
+    (
+      timed terminals list_call "${terminals[@]}" >"$work/terminals.json" 2>"$work/terminals.err"
+      echo $? >"$work/terminals.rc"
+      take_calls <"$work/terminals.err"
+    ) &
+    lists+=($!)
+  fi
 
   # 1. the #1 comment, when due, takes the comments' gh call this poll
   [ "$record_only" = 1 ] && ro=(--record-only)
@@ -302,32 +389,30 @@ poll() {
     fi
   fi
 
-  # 4. task worktrees (Orca, no gh)
+  # 4. the listings started at 0: each ends within list_timeout (+5 s for its kill)
   if [ "$orca_exe" = none ]; then
     notes="$notes worktrees=skipped"
-  elif call ${orca_runner[@]+"${orca_runner[@]}"} "$orca_exe" worktree list --json >"$work/worktrees.json" 2>/dev/null; then
-    args+=(--worktrees "$work/worktrees.json")
   else
-    notes="$notes worktrees=failed"
-  fi
-  # 4b. the engineer terminals and their menus (#873): where Orca is not, the listener's
-  # POST /terminals (http_orca.sh); on the host the same code run here
-  # (wake_listener.py --terminals) with the real orca.
-  terminals=("$python" -X utf8 "$script_dir/wake_listener.py" --terminals --orca "$orca_exe")
-  [ ${#orca_runner[@]} = 0 ] || terminals=("${orca_runner[@]}" "$orca_exe" terminal list --json)
-  if [ "$orca_exe" = none ]; then
-    :
-  elif call "${terminals[@]}" >"$work/terminals.json" 2>/dev/null; then
-    args+=(--terminals "$work/terminals.json")
-  else
-    notes="$notes terminals=failed"
+    wait "${lists[@]}"
+    for name in worktrees terminals; do
+      if [ "$(cat "$work/$name.rc" 2>/dev/null)" = 0 ]; then
+        args+=(--"$name" "$work/$name.json")
+      else
+        notes="$notes $name=failed($(list_failed "$name"))"
+      fi
+    done
   fi
 
   # 5. queue, then wake; not if another monitor took the lock over meanwhile
   args+=(--source-logs "$source_logs")
   [ "$gh_refused" = 1 ] && args+=(--gh-refused "$gh_error")
   keep_lock
-  out="$(eq record "$logs" "$now" "${args[@]}")" || { log poll_failed "gh_calls=$gh_calls$notes"; return; }
+  out="$(eq record "$logs" "$now" "${args[@]}")" || {
+    log poll_failed "gh_calls=$gh_calls$notes"
+    log_calls "$poll_start"
+    return
+  }
+  printf '%s\n' "$out" | take_calls
   summary="$(printf '%s\n' "$out" | tail -n 1)"
   printf '%s\n' "$out" | grep '^event ' | sed 's/^/  /'
   # A turn hook state file record could not use (#595 review): skipped alone, logged.
@@ -384,6 +469,7 @@ poll() {
   eq beat "$logs" "$now" "$mode" "$gh_calls" "$$" "$gh_failed" "$gh_error" "$runner" "$host"
   [ "$gh_failed" = 1 ] && notes="$notes gh_error=$(printf '%s' "$gh_error" | cut -c1-120)"
   log poll "gh_calls=$gh_calls $summary$notes$who" >/dev/null
+  log_calls "$poll_start"
   echo "poll $(iso "$now") gh_calls=$gh_calls ${summary}${notes}"
 }
 

@@ -667,7 +667,7 @@ def load_q4(db: Path, end: date) -> dict[int, dict[date, Q4Row]]:
     con = lib.connect_read_only(db)
     try:
         rows = con.execute(
-            f"select instrument_id, announcement_date, period_end, {RD}, data_json "
+            f"select instrument_id, announcement_date, period_end, {RD}, sl_json(data_json) "
             f"from {STATEMENT_TABLE} where source = ? and {FISCAL} = ? "
             "and announcement_date is not null and announcement_date <= ?",
             (STATEMENT_SOURCE, Q4, end.isoformat()),

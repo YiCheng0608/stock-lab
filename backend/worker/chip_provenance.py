@@ -144,9 +144,9 @@ def _fill_runs(db: Session) -> dict[tuple[str, str, str], list[int]]:
     runs: dict[tuple[str, str, str], list[int]] = defaultdict(list)
     for (metadata,) in db.execute(
         select(IngestionRun.metadata_json).where(
-            func.json_extract(IngestionRun.metadata_json, "$.value_fill_groups").is_not(
-                None
-            )
+            func.json_extract(
+                func.sl_json(IngestionRun.metadata_json), "$.value_fill_groups"
+            ).is_not(None)
         )
     ):
         for fill in (metadata or {}).get("value_fill_groups") or []:

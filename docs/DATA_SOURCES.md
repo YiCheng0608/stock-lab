@@ -794,7 +794,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
 - **一次涵蓋**：一個請求回區間全部的列。2019-01-01～2026-12-31 實測上市 10 列（1,485 bytes）、上櫃 14 列（8,025 bytes）。
 - **最早可得**：上市 2019 年、上櫃 2019-09-09（[各來源最早可得](#各來源最早可得)）。
 - **公式與核對**（[#1346 AC-2](https://github.com/YiCheng0608/stock-lab/issues/1346#issuecomment-7477472555)）：恢復買賣參考價＝停止買賣前收盤 ÷ 換股率，換股率＝變更前面額 ÷ 變更後面額（兩邊 `notes` 的公式），不含息值或退還。#1340 的 24 次 24／24 對到官方列，官方沒有多出的列；參考價和「收盤 ÷ 換股率」差都在 0.01 以內，只有 3093、8937 四捨五入差 0.005。開盤競價基準／開始交易基準價是參考價再取到升降單位，不是因子。
-- **公布時點**：換股率在預告表上停止買賣以前就公布（6870 提早 10 天）；參考價表到停止買賣開始以後才列（2026-12-07 查到 12-31，沒有預告表上 12-28 恢復的 6870），確切哪一天開始列待實測（#1349）。研究用保守的 `halt_start`（停止買賣第一天）起才知道，同[減資條件](#減資條件)。
+- **公布時點**：換股率在預告表上停止買賣以前就公布（6870 提早 10 天）。上櫃參考價表 `pvChgRslt` 在最後交易日收盤後、停止買賣第一天之前就列，目前只有一例：6870 最後交易日 12-16 的 daily（21:30）抓到的原檔已有這一列，12-15 21:31 的還沒有，停止買賣從 12-17 開始（[#1346 決定](https://github.com/YiCheng0608/stock-lab/issues/1346#issuecomment-7811465042)）。上市 `TWTB8U` 沒實測。研究仍用保守的 `halt_start`（停止買賣第一天）起才知道，同[減資條件](#減資條件)。
 - **條款**：網站報表，不是 OpenAPI，和 `TWTAUU`／`revivt` 同一個網站、同一套條款與限流；不用登入、沒有驗證碼。
 - **收法**（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)，`worker.sources.parse_twse_par_value_payload`／`parse_tpex_par_value_payload`，寫入同[減資停止買賣](#減資停止買賣)的寫入器 `worker.trading_halts`）：
   - `trading_halts` 一次停止買賣一列，`reason=par_value_change`，`source` 上市 `twse_twtb8u`、上櫃 `tpex_pvchgrslt`，`endpoint` 含查詢區間，`details_json` 存官方原列。重建以 `source` 為範圍，不刪減資的列（`uq_trading_halt` 含 `source`，同一檔同一恢復日兩種都有也不衝突）。
@@ -805,7 +805,7 @@ TWSE 的年度市場開休市日期，上市與上櫃共用（同 [TAIEX 交易�
   - 整份不採用（非核心 warning `… trading halts (par value change) unavailable: …`，不寫、不刪）：`stat` 不是 OK（上市 `OK`、上櫃 `ok`）、回應的區間和請求的不同（上市讀 `params`，上櫃讀 `date`）、缺欄、沒有 `data` 陣列、上櫃不是一張表或 `totalCount` 和列數不同、有列的恢復日在區間外。區間內沒有停止買賣時兩邊都回 `stat` OK 與 0 列（2010～2018 實測），這是正常的空區間；它和減資的空回應一樣，已有存列時不刪（`kept_on_empty`）。
   - 略過一列並記 warning：「詳細資料」的代號或恢復日和該列不同、讀不到停止買賣日、停止買賣日不早於恢復日；同一 (代號, 恢復日) 列了兩列、內容不同時略過這一檔，已存的列保留。
   - 請求：collect 每天各 1 個（恢復日 D−10～D+60），在減資的表之後；區間結束在最早可得之前（2019 年以前的歷史 collect）不問。`trading-halts` 回補每個交易所 1 個請求，起日夾到上市 2019-01-01、上櫃 2019-09-09，更早的輸出 `not_published_before`（鍵是 `twse_twtb8u`／`tpex_pvchgrslt`）；`--reason par_value_change` 只問這兩張表、不動減資的列。
-  - 預告表（`TWTB7U`／`pvChgAnn`）與 `TWTB7UDetail` 不收：參考價表已有因子，上櫃也已有換股率；代價是停止買賣第一天可能還沒列出（公布時點待實測）。
+  - 預告表（`TWTB7U`／`pvChgAnn`）與 `TWTB7UDetail` 不收：參考價表已有因子，上櫃也已有換股率；代價是要等參考價表列出才知道，上櫃一例是最後交易日收盤後就列（上面「公布時點」），上市沒實測。
   - 正式產品的因子（[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)，[#1346 決定](https://github.com/YiCheng0608/stock-lab/issues/1346#issuecomment-7477646656)第 5 點）：[減資停止買賣](#減資停止買賣)的因子步驟（`worker.reduction_factors`）也讀 `reason='par_value_change'` 的列，寫成 `action_type=par_value_change` 的 `corporate_actions`（和減資的 `capital_reduction` 分開），`price_factor`＝恢復買賣參考價 ÷ 停止買賣前收盤（TPEx 是「恢復買賣開始參考價」÷「最後交易日之收盤價格」；8070 是 0.1、3093 是 0.250046），`details_json.version` 是 `par_value_change_factors_v1`。X4 的 `eps_factor` 是 1 ÷ 換股率（上櫃 `change_ratio`；上市的表沒有換股率，用 `price_factor`，2019～2026 的上市列兩價都整除，誤差 0）。指標價格基準因此升 `as_of_date_raw_basis/v4`（[還原因子](spec/indicators.md)）。`tools/ops/data_check.py` 與研究工具的 `research_report.load_actions` 都不讀這種列。研究工具以 `portfolio_research.load_market(capital_reduction=True)` 讀它（[策略證據「減資停止買賣的還原」](spec/evidence.md#第-2-步的工具)）。
 - **限制**：
   - 含不含下市股無法驗證：24 次的標的到 2026-12-07 都沒有下市。兩張表依日期查、不是依現有清單。

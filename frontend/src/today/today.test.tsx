@@ -8,7 +8,7 @@ import * as ActionModule from '../actions/ActionViews'
 import * as CandidateModule from '../candidates/CandidateViews'
 import { NOTE_DISCLAIMER, NOTE_MISSING_TEXT, NOTE_PENDING_TEXT, NOT_COMPUTED_TEXT, candidateChange, candidateSourceText } from '../candidates/candidates'
 import { completeItem, listResponse, longList, notComputedResponse, partialItem, zeroResponse } from '../candidates/candidates.fixtures'
-import type { ActionSummary, AiListPick } from '../types'
+import type { ActionSummary, AiListPick, AiListResponse } from '../types'
 import * as TodayModule from './TodayViews'
 import { AI_OVERLAP_TEXT, AI_SIZING_BASIS, AI_SIZING_UNSET, aiListDone, aiNoOverlap, aiOverlap, aiPick, aiShortDone, aiSized, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
 import * as AiListModule from './AiListSection'
@@ -282,6 +282,21 @@ const stale = render('AiListView stale', () => <AiListView data={aiListDone({ is
 check(stale.includes('badge-warning') && text(slice(stale, 'ai-list-stale', '</span>')).includes('11/27 的名單'), `AI 名單 (AC-1): a warning badge 「11/27 的名單」 on a list of another day, got ${stale.slice(0, 400)}`)
 const fallback = render('AiListView failed day', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-30', failure: { session_date: '2026-11-30', status: 'failed', reason: 'timeout', reason_text: '呼叫逾時', text: '今天的 AI 持有名單沒有產出：呼叫逾時' } })} />)
 check(text(fallback).includes('今天的 AI 持有名單沒有產出：呼叫逾時') && text(fallback).includes('11/27 的名單') && text(fallback).includes('1477 聚陽'), `AI 名單 (AC-2): the failure line over the list before, with its date badge, got ${text(fallback).slice(0, 300)}`)
+// Issue 1603: the day's state (今日新單, 今日無推薦, 補跑, 今日失敗, 今日未產出) beside the title, and a list of another day
+// 「舊單，非今日訊號」 beside it, never as today's.
+const briefing = (state: string, stateText: string, extra: Partial<NonNullable<AiListResponse['briefing']>> = {}): AiListResponse['briefing'] => ({ day: '2026-11-27', state, state_text: stateText, text: stateText, reason: null, reason_text: null, reading_id: 1, status: 'done', trigger: 'scheduler', pick_count: 3, generated_at: '2026-11-27T00:22:00+00:00', generated_text: '08:22', list_date: '2026-11-26', stale: null, ...extra })
+const newDay = render('AiListView new', () => <AiListView data={aiListDone({ briefing: briefing('new', '今日新單') })} />)
+check(newDay.includes('data-ai-list-briefing="new"') && newDay.includes('badge-success') && text(newDay).includes('今日新單') && text(newDay).includes('生成 08:22 · 基準日 11/26') && !newDay.includes('ai-list-stale'), `AI 名單 (Issue 1603): today's own list is 今日新單 with its time and basis, got ${text(newDay).slice(0, 200)}`)
+const emptyDay = render('AiListView empty day', () => <AiListView data={aiListDone({ picks: [], empty_text: '今天 AI 沒有列股票：大盤偏空', briefing: briefing('empty', '今日無推薦', { pick_count: 0 }) })} />)
+check(emptyDay.includes('data-ai-list-briefing="empty"') && text(emptyDay).includes('今日無推薦') && text(emptyDay).includes('今天 AI 沒有列股票：大盤偏空'), `AI 名單 (Issue 1603): done with 0 picks is 今日無推薦, got ${text(emptyDay).slice(0, 200)}`)
+const rerunDay = render('AiListView rerun', () => <AiListView data={aiListDone({ briefing: briefing('rerun', '補跑', { trigger: 'manual', generated_text: '08:50' }) })} />)
+check(rerunDay.includes('data-ai-list-briefing="rerun"') && rerunDay.includes('badge-warning') && text(rerunDay).includes('補跑') && text(rerunDay).includes('生成 08:50'), `AI 名單 (Issue 1603): a list by hand or after 08:45 is 補跑, got ${text(rerunDay).slice(0, 200)}`)
+const failedDay = render('AiListView failed with stale', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-30', session_date: '2026-11-27', failure: { session_date: '2026-11-30', status: 'failed', reason: 'cli_error', reason_text: '呼叫出錯', text: '今天的 AI 持有名單沒有產出：呼叫出錯' }, briefing: briefing('failed', '今日失敗', { day: '2026-11-30', status: 'failed', text: '今日失敗：呼叫出錯', reason: 'cli_error', reason_text: '呼叫出錯', pick_count: null, generated_at: null, generated_text: null, list_date: null, stale: { session_date: '2026-11-27', text: '舊單，非今日訊號（11/27）' } }) })} />)
+check(failedDay.includes('data-ai-list-briefing="failed"') && failedDay.includes('badge-error') && text(slice(failedDay, 'ai-list-stale', '</span>')).includes('舊單，非今日訊號（11/27）') && !text(failedDay).includes('11/27 的名單') && failedDay.indexOf('ai-list-stale') < failedDay.indexOf('聚陽'), `AI 名單 (Issue 1603): a failed day marks the list before 舊單 with its date beside the title, got ${text(failedDay).slice(0, 300)}`)
+check(!newDay.includes('ai-list-stale') && !rerunDay.includes('ai-list-stale'), 'AI 名單 (Issue 1603): no old-list mark on today\'s own list')
+const missingDay = render('AiListView missing day', () => <AiListView data={aiListDone({ is_today: false, today: '2026-11-28', briefing: briefing('missing', '今日未產出', { day: '2026-11-28', status: 'missing', text: '今日未產出：沒有產出紀錄', reading_id: null, trigger: null, pick_count: null, generated_at: null, generated_text: null, list_date: null, stale: { session_date: '2026-11-27', text: '舊單，非今日訊號（11/27）' } }) })} />)
+const missingBadge = slice(missingDay, 'data-ai-list-briefing="missing"', '</span>')
+check(missingBadge.includes('今日未產出') && !/badge-(warning|error)[^"]*" data-ai-list-briefing="missing"/.test(missingDay) && /class="badge badge-compact ai-list-state"/.test(missingDay), `AI 名單 (Issue 1603): 今日未產出 (before 08:21, a day off) in the neutral tone, not warning, got ${missingDay.slice(0, 600)}`)
 const expired = render('AiListView expired', () => <AiListView data={aiListDone({ picks: [aiPick(1, { levels: null, expired: true, expired_text: '價位已過有效期（3 個交易日，至 12/02）' })] })} />)
 check(expired.includes('<p class="ai-list-no-levels ai-list-expired">價位已過有效期（3 個交易日，至 12/02）</p>') && !/站上 \d/.test(text(expired)), 'AI 名單: a pick past its validity says so without levels')
 const empty = text(render('AiListView empty', () => <AiListView data={aiListDone({ picks: [], empty_reason: '大盤偏空', empty_text: '今天 AI 沒有列股票：大盤偏空' })} />))

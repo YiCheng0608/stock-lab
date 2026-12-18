@@ -49,6 +49,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "backend") not in sys.path:
+    sys.path.insert(0, str(ROOT / "backend"))
+from app.json_storage import json_reader  # noqa: E402
+
 HORIZONS = (5, 20)
 NOT_ACTIONABLE = ("observation", "data_incomplete", "invalid_levels")
 # Tracking statuses the report names (``conditional``: not filled by the run's
@@ -95,7 +99,7 @@ def _parser() -> argparse.ArgumentParser:
 def connect_read_only(db: Path) -> sqlite3.Connection:
     con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
     con.execute("PRAGMA query_only=1")
-    return con
+    return json_reader(con)
 
 
 def quantile(values: Sequence[float], q: float) -> float:
@@ -329,7 +333,7 @@ def build(db: Path, run_id: int) -> dict[str, Any]:
     regime = _regime_module()
     con = connect_read_only(db)
     run = con.execute(
-        "select id, status, request_key, metadata_json from ingestion_runs "
+        "select id, status, request_key, sl_json(metadata_json) from ingestion_runs "
         "where id = ? and run_type = 'backtest'",
         (run_id,),
     ).fetchone()

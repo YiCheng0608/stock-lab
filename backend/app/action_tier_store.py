@@ -35,6 +35,7 @@ from .decision import (
 )
 from .domain import CANDIDATE_SCORE_VERSION, ETF_CATEGORIES, STRATEGY_LEVELS_VERSION
 from .fingerprints import aggregate, digest, taxonomy_digest
+from .json_storage import json_length_sql
 from .models import ActionTierSnapshot
 from .strategies import NEWER_VERSIONS, REGISTRY
 
@@ -71,7 +72,7 @@ _STRATEGY_VERSIONS = (
 )
 _LEVELS = (
     "SELECT count(*), max(levels.id), max(levels.computed_at), "
-    "total(length(levels.availability)), total(length(levels.conditions_json)), "
+    f"total(length(levels.availability)), total({json_length_sql('levels.conditions_json')}), "
     "total(levels.reachable_next_session) "
     "FROM strategy_levels AS levels JOIN signals ON signals.id = levels.signal_id "
     "WHERE signals.signal_date = :day AND levels.levels_version = :version"
@@ -85,7 +86,7 @@ _GROUP_SCORES = (
     "total(length(data_quality)) FROM group_daily_scores WHERE trading_date <= :day"
 )
 _GROUP_DETAILS = (
-    "SELECT total(length(details_json)), total(score) FROM group_daily_scores "
+    f"SELECT total({json_length_sql('details_json')}), total(score) FROM group_daily_scores "
     "WHERE trading_date BETWEEN :start AND :day"
 )
 _EVENTS = (

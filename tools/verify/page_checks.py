@@ -2953,7 +2953,8 @@ def ai_levels_text(levels: dict) -> str:
 @check("today", "T30")
 def t30(run: Run) -> str:
     """#1146: the AI list (/ai-list) opens the 今日名單 tab in one §7 block before the folded rule
-    list: its date and 「AI 推論，未經驗證」 (AC-1), the 「MM/DD 的名單」 badge on a list of another day,
+    list: its date and 「AI 推論，未經驗證」 (AC-1), the day's state badge and the
+    「舊單，非今日訊號（MM/DD）」 badge on a list of another day (#1603),
     the failure line of a day without its own list (AC-2), each pick's rank, name and method in API
     order, its levels or the sentence in their place (no price on a pick that failed its check), and
     the corporate-action warning. #1232: both lists, the short tab (`/`, the default) and the hold
@@ -3013,11 +3014,22 @@ def t30_list(run: Run, kind: str, shot: Shot, path: str, file: str) -> str:
     expect(second == head, f"標題 `{title}` 的下一行是 {second!r}，預期 `{head}`")
     meta = f"模型 {data.get('llm_model') or '未記錄'} · 提示 {data.get('prompt_version')} · {AI_LIST_MARK}"
     expect(meta in lines, f"段內缺 `{meta}`")
-    badge = (
-        None if data.get("is_today") else f"{_mmdd(data.get('session_date'))} 的名單"
-    )
+    # #1603: the day's state badge (briefing.state_text) and the old list's
+    # 「舊單，非今日訊號（MM/DD）」 (aiListStaleBadge); an API without briefing keeps
+    # 「MM/DD 的名單」 when the list is not today's.
+    briefing = data.get("briefing")
+    if briefing:
+        state = briefing.get("state_text")
+        expect(state in lines[:4], f"標題旁缺今日狀態 badge `{state}`")
+        badge = (briefing.get("stale") or {}).get("text")
+    else:
+        badge = (
+            None
+            if data.get("is_today")
+            else f"{_mmdd(data.get('session_date'))} 的名單"
+        )
     if badge:
-        expect(badge in lines[:4], f"名單日不是今天，標題旁缺 badge `{badge}`")
+        expect(badge in lines[:6], f"名單日不是今天，標題旁缺 badge `{badge}`")
     # #1504: the 同族群 line (group_overlap.text, AiListSection) is in the block when the API has
     # one, and no such line when it has none.
     overlap = (data.get("group_overlap") or {}).get("text")

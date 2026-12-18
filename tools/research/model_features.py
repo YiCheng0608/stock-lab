@@ -398,7 +398,7 @@ def load_extras(
             return {}
         rows = con.execute(
             f"select instrument_id, announcement_date, period_end, {NET}, {ASSETS}, "
-            f"{', '.join(DEBTS)}, data_json from {r23.STATEMENT_TABLE} "
+            f"{', '.join(DEBTS)}, sl_json(data_json) from {r23.STATEMENT_TABLE} "
             "where source = ? and announcement_date is not null "
             "and announcement_date <= ? order by announcement_date, period_end",
             (r23.STATEMENT_SOURCE, end.isoformat()),

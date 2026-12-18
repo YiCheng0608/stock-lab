@@ -441,7 +441,7 @@ def load_quarter_statements(
     try:
         rows = con.execute(
             f"select instrument_id, announcement_date, period_end, {OPERATING}, "
-            f"{CFO}, {ASSETS}, data_json from {STATEMENT_TABLE} "
+            f"{CFO}, {ASSETS}, sl_json(data_json) from {STATEMENT_TABLE} "
             "where source = ? and announcement_date is not null "
             "and announcement_date <= ? order by announcement_date, period_end",
             (STATEMENT_SOURCE, end.isoformat()),
@@ -477,7 +477,7 @@ def load_formats(
     try:
         rows = con.execute(
             "select instrument_id, announcement_date, period_end, "
-            "json_extract(data_json, '$.report_format') from fundamental_snapshots "
+            "json_extract(sl_json(data_json), '$.report_format') from fundamental_snapshots "
             "where source = ? and announcement_date is not null "
             "and announcement_date <= ? order by announcement_date, period_end",
             (FORMAT_SOURCE, end.isoformat()),

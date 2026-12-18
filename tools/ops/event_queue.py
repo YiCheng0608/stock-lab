@@ -108,6 +108,7 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -915,6 +916,13 @@ def wake_due(
 #   HOST_PROGRAMS               ("name", ...): the programs a host runner needs on its PATH
 #                               to read this source (stock-lab's docker); monitor_runner.sh
 #                               install and trial ask for them (host-programs below)
+# and (#1613)
+#   calls()                     ((name, seconds, result), ...): the outside calls (docker
+#                               and the like) this poll's events() and status() made;
+#                               record prints them, with the source's own time, as `call`
+#                               lines for monitor.sh's calls line (docs/ops/MONITOR.md
+#                               每輪的呼叫耗時). Left out, or not of that shape: the
+#                               source's own time alone
 # A source learns who runs the monitor from MONITOR_RUNNER (monitor.sh --runner; unset
 # without it): a host runner may have to read its files elsewhere (stock-lab's are in a
 # container).
@@ -1015,17 +1023,46 @@ def _event_error(item) -> str | None:
     return None
 
 
-def source_results(logs: Path, origin: float, now: float):
+CALL_NAME = re.compile(r"[A-Za-z0-9_.-]{1,40}")
+CALL_RESULT = re.compile(r"ok|timeout|missing|exit-?\d{1,3}")
+
+
+def _source_calls(module) -> list[tuple[str, float, str]]:
+    """The source's calls() (#1613), the ones of the right shape; none without it."""
+    try:
+        made = list(module.calls()) if callable(getattr(module, "calls", None)) else []
+    except SOURCE_ERRORS:
+        return []
+    out = []
+    for item in made:
+        if not (isinstance(item, (list, tuple)) and len(item) == 3):
+            continue
+        name, seconds, result = item
+        if not (isinstance(name, str) and CALL_NAME.fullmatch(name)):
+            continue
+        if not (isinstance(result, str) and CALL_RESULT.fullmatch(result)):
+            continue
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            continue
+        out.append((name, max(float(seconds), 0.0), result))
+    return out
+
+
+def source_results(logs: Path, origin: float, now: float, calls: list | None = None):
     """(events, jobs, errors) of every configured source: errors is {name: reason}. A
-    source whose events or status lines cannot be used gives neither this poll."""
+    source whose events or status lines cannot be used gives neither this poll. CALLS,
+    when given, gets (name, seconds, result) of each source (source_<name>, ok or
+    failed) and of the calls it made (_source_calls), #1613."""
     events: list[dict] = []
     jobs: dict = {}
     errors: dict = {}
+    calls = [] if calls is None else calls
     for name in source_names():
         module, reason = load_source(name)
         if module is None:
             errors[name] = reason
             continue
+        started = time.monotonic()
         try:
             found = list(module.events(logs, origin, now))
             for item in found:
@@ -1040,6 +1077,10 @@ def source_results(logs: Path, origin: float, now: float):
         except SOURCE_ERRORS as e:  # the poll goes on without this source
             errors[name] = _reason(e)
             continue
+        finally:
+            took = time.monotonic() - started
+            calls += _source_calls(module)
+            calls.append((f"source_{name}", took, "failed" if name in errors else "ok"))
         events += found
         jobs.update(lines)
     return events, jobs, errors
@@ -1098,8 +1139,9 @@ def record(
     source_logs = source_logs or logs
     origin = q.origin(now)
     found: list[dict] = []
+    calls: list = []
     source_found, jobs, source_errors = source_results(
-        source_logs, epoch(origin) or 0, now
+        source_logs, epoch(origin) or 0, now, calls
     )
     errors_before = q.state.get("source_errors")
     errors_before = errors_before if isinstance(errors_before, dict) else {}
@@ -1198,6 +1240,9 @@ def record(
     for name, reason in source_errors.items():
         if errors_before.get(name) != reason:
             print(f"source_failed {name} {reason}")
+    # monitor.sh puts them on its calls line (#1613).
+    for name, seconds, result in calls:
+        print(f"call {name} {seconds:.2f} {result}")
     q.save_state(sessions_skipped=sorted(skipped))
     if slot_note:
         print(f"note {slot_note}")  # monitor.sh puts it on the poll line (#1582)

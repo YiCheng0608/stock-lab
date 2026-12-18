@@ -16,7 +16,11 @@ host.docker.internal there), and answers two requests, each with
   worktrees and whether each is at a permission or trust menu (``engineer_terminals``),
   for the monitor's engineer_prompt_blocked events; 502 when orca gives no list.
   ``wake_listener.py --terminals`` prints the same answer and exits: monitor.sh on the
-  host (with the real orca) reads it that way.
+  host (with the real orca) reads it that way. On stderr it writes a line
+  ``call <name> <seconds> <result>`` for each orca call it made (#1613): name
+  terminal_list, terminal_show or terminal_read, result ok, timeout, exit<N> (orca's
+  exit code), bad (exit 0 without an ok answer) or missing (orca could not be run);
+  monitor.sh puts them on its calls line (docs/ops/MONITOR.md 每輪的呼叫耗時).
 
 Text sent into the coordinator terminal is an instruction to Claude, so the request
 carries nothing that reaches the terminal: the terminal is the one the coordinator
@@ -90,9 +94,11 @@ TEXT = "有 {n} 個事件，請處理佇列：bash tools/ops/patrol.sh（處理�
 RESULTS = {0: "sent", 3: "not_idle", 4: "prompt_blocked"}
 KINDS = {"/wake": "wake", "/worktrees": "worktrees", "/terminals": "terminals"}
 # engineer_terminals: each orca call within this many seconds, all of them within
-# TERMINALS_BUDGET (listener_post gives a request 60 seconds).
+# TERMINALS_BUDGET (listener_post gives a request 60 seconds). monitor.sh gives
+# --terminals 45 seconds (MONITOR_LIST_TIMEOUT): 10 of them are Python's start and
+# imports on a host short of memory (#1613 review).
 TERMINAL_CALL_TIMEOUT = 15
-TERMINALS_BUDGET = 40
+TERMINALS_BUDGET = 35
 # Rows of the rendered screen read for the menu's command.
 MENU_ROWS = 60
 # Box drawing, stripped from both ends of a screen row before it is read.
@@ -125,21 +131,43 @@ def read_token(path: Path) -> str:
     raise SystemExit(f"{path}: 沒有 {TOKEN_KEY}=（至少 {MIN_TOKEN} 個字元、不含空白）")
 
 
-def _orca_json(orca: str, *args: str, timeout: float):
-    """The answer of `orca ARGS --json` when it says ok, else None."""
+def _orca_json(orca: str, *args: str, timeout: float, calls: list | None = None):
+    """The answer of `orca ARGS --json` when it says ok, else None. CALLS, when given,
+    gets (name, seconds, result) of the call (#1613): name <ARGS[0]>_<ARGS[1]>, result
+    ok, timeout, exit<N>, bad or missing (the module docstring)."""
+    started = time.monotonic()
+    result = "bad"
     try:
-        done = subprocess.run(
-            [orca, *args, "--json"],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=max(timeout, 1),
-        )
-        doc = json.loads(done.stdout.decode("utf-8"))
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return None
-    if done.returncode != 0 or not isinstance(doc, dict) or doc.get("ok") is not True:
-        return None
-    return doc
+        try:
+            done = subprocess.run(
+                [orca, *args, "--json"],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=max(timeout, 1),
+            )
+        except subprocess.TimeoutExpired:
+            result = "timeout"
+            return None
+        except (OSError, ValueError):
+            result = "missing"
+            return None
+        if done.returncode != 0:
+            result = f"exit{done.returncode}"
+        try:
+            doc = json.loads(done.stdout.decode("utf-8"))
+        except ValueError:
+            return None
+        if (
+            done.returncode != 0
+            or not isinstance(doc, dict)
+            or doc.get("ok") is not True
+        ):
+            return None
+        result = "ok"
+        return doc
+    finally:
+        if calls is not None:
+            calls.append(("_".join(args[:2]), time.monotonic() - started, result))
 
 
 def menu_command(rows) -> str:
@@ -165,7 +193,7 @@ def menu_command(rows) -> str:
     return lines[question][:COMMAND_CHARS]
 
 
-def engineer_terminals(orca: str) -> list[dict] | None:
+def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | None:
     """The engineer terminals of the task worktrees (#873), each {"handle", "branch",
     "title", "agentWait", "command"}: the terminals `orca terminal list` puts on a
     refs/heads/task/* branch with an agentIdentity (Claude Code runs in it; the bare
@@ -173,7 +201,8 @@ def engineer_terminals(orca: str) -> list[dict] | None:
     read as orca_wake.sh reads the coordinator's (#720): an object at a permission or
     trust menu, null at none, left out when Orca cannot tell or the show failed. At a
     menu, command is its first line (menu_command of `orca terminal read --screen`).
-    None when the list cannot be read."""
+    None when the list cannot be read. CALLS, when given, gets each orca call's (name,
+    seconds, result), as _orca_json gives it (#1613)."""
     started = time.monotonic()
 
     def left() -> float:
@@ -181,7 +210,7 @@ def engineer_terminals(orca: str) -> list[dict] | None:
             TERMINAL_CALL_TIMEOUT, TERMINALS_BUDGET - (time.monotonic() - started)
         )
 
-    doc = _orca_json(orca, "terminal", "list", timeout=left())
+    doc = _orca_json(orca, "terminal", "list", timeout=left(), calls=calls)
     rows = ((doc or {}).get("result") or {}).get("terminals")
     if not isinstance(rows, list):
         return None
@@ -199,7 +228,12 @@ def engineer_terminals(orca: str) -> list[dict] | None:
         if left() <= 0:
             continue  # out of time: Orca cannot tell, as with no agentWait
         shown = _orca_json(
-            orca, "terminal", "show", f"--terminal={handle}", timeout=left()
+            orca,
+            "terminal",
+            "show",
+            f"--terminal={handle}",
+            timeout=left(),
+            calls=calls,
         )
         terminal = ((shown or {}).get("result") or {}).get("terminal")
         if not isinstance(terminal, dict) or "agentWait" not in terminal:
@@ -217,10 +251,22 @@ def engineer_terminals(orca: str) -> list[dict] | None:
             "--limit",
             str(MENU_ROWS),
             timeout=left(),
+            calls=calls,
         )
         tail = (((screen or {}).get("result") or {}).get("terminal") or {}).get("tail")
         entry["command"] = menu_command(tail) if isinstance(tail, list) else ""
     return out
+
+
+class _StderrCalls(list):
+    """engineer_terminals' calls for --terminals: each orca call's line written to stderr
+    as soon as it ends (#1613 review), so the calls done before monitor.sh's timeout
+    kills this process stay in what it reads."""
+
+    def append(self, item) -> None:
+        super().append(item)
+        name, seconds, result = item
+        print(f"call {name} {seconds:.2f} {result}", file=sys.stderr, flush=True)
 
 
 def terminals_answer(rows: list[dict]) -> str:
@@ -441,7 +487,7 @@ def main(argv: list[str]) -> int:
         )
     if args.terminals:
         # A command name (orca) as the program to run: orca.cmd on Windows.
-        rows = engineer_terminals(shutil.which(args.orca) or args.orca)
+        rows = engineer_terminals(shutil.which(args.orca) or args.orca, _StderrCalls())
         if rows is None:
             print("orca terminal list 讀不到", file=sys.stderr)
             return 1

@@ -1760,6 +1760,22 @@ def test_the_synthetic_copy_reads_the_registered_switches(fixture_db, copied):
 
 PUBLIC = ("explore.md", "explore.json", "BL1/summary.md", "BL1/tables.json",
           "BL1/equity.csv", "ledger-entries.json")  # fmt: skip
+# What the run measures about itself: timings and memory take any digits, so one
+# can hold a w_dn's six decimals by chance (master 5c255a49, run 50221701000:
+# '0.019148' inside coverage.json).  They come from the clock, not from IO.
+RUNTIME_KEYS = frozenset({"seconds", "elapsed_seconds", "peak_memory_gb"})
+
+
+def without_runtime(value: object) -> object:
+    """``value`` without the RUNTIME_KEYS at any depth."""
+
+    if isinstance(value, dict):
+        return {
+            k: without_runtime(v) for k, v in value.items() if k not in RUNTIME_KEYS
+        }
+    if isinstance(value, list):
+        return [without_runtime(v) for v in value]
+    return value
 
 
 def io_strings(db: Path) -> list[str]:
@@ -1848,6 +1864,8 @@ def test_no_io_amount_nor_weight_in_the_public_files(explored, tmp_path):
     assert len(strings) > 10
     for name in (*PUBLIC, "../coverage/coverage.md", "../coverage/coverage.json"):
         text_ = (out / name).read_text(encoding="utf-8")
+        if name.endswith(".json"):
+            text_ = json.dumps(without_runtime(json.loads(text_)), ensure_ascii=False)
         for value in strings:
             assert value not in text_, (name, value)
     assert (out / "BL1" / "README.md").is_file()
