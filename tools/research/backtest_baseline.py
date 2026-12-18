@@ -1052,30 +1052,28 @@ def rebuild_day(
     known = db is not None and day >= THEME_TABLE_DATE
     themes = cp.theme_memberships(db, day) if known else {}
 
-    def context(config, members):
-        ctx = cp.Context(
-            day=day,
-            sessions=sessions,
-            index_close=index_close,
-            liquid=members,
-            features=features,
-            bar_ids={},
-            themes=themes,
-            config=config,
-            bars=bars,
-        )
-        ctx.ratios = ratios_of(panel, members, sessions, bars, config)
-        return ctx
-
-    short_ctx = context(short_config, universe)
-    pairs = []
-    pairs += sp.volume_up_hits(short_ctx)
-    pairs += sp.breakout_hits(short_ctx)
-    pairs += sp._renamed(cp.chips_hits(short_ctx, short_ctx.ratios), "chips_top20")
-    short = _with_themes(_merge(pairs, sp.SHORT_SOURCE_TIERS, features), themes)
-    short = cp.select_entries(short, short_config.evening_cap, short_config.theme_cap)
-
-    cand_ctx = context(candidate_config, liquid)
+    short = short_entries(
+        panel,
+        day,
+        sessions,
+        index_close,
+        universe,
+        features,
+        bars,
+        themes,
+        short_config,
+    )
+    cand_ctx = pool_context(
+        panel,
+        day,
+        sessions,
+        index_close,
+        liquid,
+        features,
+        bars,
+        themes,
+        candidate_config,
+    )
     pairs = []
     if db is not None:
         pairs += cp.mops_hits(db, cand_ctx)
@@ -1098,6 +1096,77 @@ def rebuild_day(
         {"liquid": len(liquid), "short_universe": len(universe)},
         regime_of(closes),
     )
+
+
+def pool_context(
+    panel: lib.Panel,
+    day: date,
+    sessions: Sequence[date],
+    index_close: Sequence[float],
+    members: Mapping[int, float],
+    features: Mapping[int, Any],
+    bars: Mapping[int, Any],
+    themes: Mapping[int, list[str]],
+    config,
+):
+    """``candidate_pool.Context`` on the panel: ``members`` is the pool's
+    "liquid" (its universe), the chips ratios read from the panel."""
+
+    from app import candidate_pool as cp
+
+    ctx = cp.Context(
+        day=day,
+        sessions=sessions,
+        index_close=index_close,
+        liquid=members,
+        features=features,
+        bar_ids={},
+        themes=themes,
+        config=config,
+        bars=bars,
+    )
+    ctx.ratios = ratios_of(panel, members, sessions, bars, config)
+    return ctx
+
+
+def short_entries(
+    panel: lib.Panel,
+    day: date,
+    sessions: Sequence[date],
+    index_close: Sequence[float],
+    universe: Mapping[int, float],
+    features: Mapping[int, Any],
+    bars: Mapping[int, Any],
+    themes: Mapping[int, list[str]],
+    short_config=None,
+) -> list[Any]:
+    """The evening short pool on ``universe``: the product's ``volume_up``,
+    ``breakout20`` and ``chips_top20`` merged, ranked and capped by
+    ``select_entries`` (every entry, the selected first).  ``rebuild_day``
+    passes the 5,000-lot universe; #1606 passes others (``bars`` and
+    ``features`` must cover the universe)."""
+
+    from app import candidate_pool as cp
+    from app import short_pool as sp
+
+    short_config = short_config or sp.DEFAULT_SHORT_CONFIG
+    ctx = pool_context(
+        panel,
+        day,
+        sessions,
+        index_close,
+        universe,
+        features,
+        bars,
+        themes,
+        short_config,
+    )
+    pairs = []
+    pairs += sp.volume_up_hits(ctx)
+    pairs += sp.breakout_hits(ctx)
+    pairs += sp._renamed(cp.chips_hits(ctx, ctx.ratios), "chips_top20")
+    entries = _with_themes(_merge(pairs, sp.SHORT_SOURCE_TIERS, features), themes)
+    return cp.select_entries(entries, short_config.evening_cap, short_config.theme_cap)
 
 
 def _with_themes(entries, themes):
