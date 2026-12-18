@@ -29,6 +29,7 @@ from test_premarket_ai import (
     TIMEOUT,
     FakeCli,
     linux_only,
+    pool_run,
     tpe,
 )
 
@@ -252,6 +253,78 @@ def test_all_three_tables_of_the_list_date(db, world):
         "status": "not_listed",
         "date": "2026-11-23",
     }
+
+
+def test_a_tpex_stock_reads_the_tpex_rows(db, world):
+    """Review 7838271775 suggestion 3: an OTC stock reads its exchange's sources
+    and session, apart from the listed ones."""
+
+    otc = world.listed[1]
+    otc.exchange = "TPEx"
+    before = DAYS[DAYS.index(L) - 1]
+    collected = tpe(before, 21, 40)
+    db.add(
+        ValuationDaily(
+            instrument_id=otc.id,
+            trading_date=before,
+            pe_ratio=30.0,
+            pb_ratio=4.0,
+            dividend_yield=1.0,
+            report_period="2026Q3",
+            source="tpex_pe_qry_date",
+            data_as_of=before,
+            raw_payload_id=_raw(db).id,
+            collected_at=collected,
+        )
+    )
+    db.add(
+        SecuritiesLendingDaily(
+            instrument_id=otc.id,
+            trading_date=L,
+            sbl_sell_shares=1_000,
+            sbl_return_shares=0,
+            sbl_balance_shares=5_000,
+            note="X",
+            source="tpex_sbl",
+            data_as_of=L,
+            raw_payload_id=_raw(db).id,
+            collected_at=tpe(L, 21, 40),
+        )
+    )
+    db.add(
+        DayTradeDaily(
+            instrument_id=otc.id,
+            trading_date=L,
+            day_trade_shares=3_000,
+            day_trade_buy_value=1.0e5,
+            day_trade_sell_value=1.0e5,
+            sell_first_suspended="Y",
+            source="tpex_intraday_stat",
+            data_as_of=L,
+            raw_payload_id=_raw(db).id,
+            collected_at=tpe(L, 21, 40),
+        )
+    )
+    all_three(db, [world.listed[0]])
+    shot = ai_list_input.with_activity(db, hold_base(db))
+    item = _item(shot, "2412")
+    assert item["valuation"]["date"] == before.isoformat()
+    assert item["valuation"]["source"] == "tpex_pe_qry_date"
+    assert (
+        item["securities_lending"]["note"],
+        item["securities_lending"]["source"],
+    ) == (
+        "X",
+        "tpex_sbl",
+    )
+    assert item["day_trade"]["sell_first_suspended"] == "Y"
+    # The listed stock reads only the TWSE rows, of L.
+    assert _item(shot, "2330")["valuation"]["source"] == "twse_bwibbu_d"
+    lists = shot.payload["activity_lists"]
+    assert lists["valuation"]["TPEx"]["date"] == before.isoformat()
+    assert lists["day_trade"]["TPEx"]["date"] == "2026-11-23"
+    gaps = [gap for gap in _gap_items(shot) if gap[1]]
+    assert gaps == [("valuation", "TPEx")]
 
 
 def test_only_what_was_there_by_0815(db, world):
@@ -529,6 +602,8 @@ def test_a_rerun_after_the_champion_is_done_reads_only_the_challenger(hold_env):
     assert [_prompt_version(prompt) for prompt in cli.prompts] == [HOLD_V2]
     log = _log(hold_env)
     assert "--- result status=skipped reason=already_done" in log
+    # The rerun adds no champion row (decision 7837074020 point 2).
+    assert len(_readings(hold_env.db, "champion")) == 1
     challengers = _readings(hold_env.db, "challenger")
     assert [(row.sequence, row.status) for row in challengers] == [
         (1, "failed"),
@@ -542,6 +617,35 @@ def test_a_rerun_after_the_champion_is_done_reads_only_the_challenger(hold_env):
     hold_job(hold_env, cli, at="08:40")
     assert cli.prompts == []
     assert "--- challenger status=skipped reason=already_done" in _log(hold_env)
+
+
+@linux_only
+def test_a_rerun_on_another_pool_round_makes_no_challenger_call(hold_env):
+    """Review 7838271775 point 3: the champion read 08:21's pool; at 08:30 an
+    evening candidate pool run computed at 08:25 is read instead, so the input made
+    again is not the champion's: the challenger is skipped, no call, no row."""
+
+    code, _ = hold_job(hold_env, FakeCli(ok, RATE_LIMITED))
+    assert code == 0
+    world = hold_env.world
+    pool_run(
+        hold_env.db,
+        "evening",
+        [(world.listed[0], True, ["volume_up"]), (world.busy, True, ["volume_up"])],
+        computed=tpe(D, 8, 25),
+    )
+    hold_env.db.commit()
+    champion = _readings(hold_env.db, "champion")[0]
+    before = [_frozen(row) for row in _readings(hold_env.db)]
+    cli = FakeCli()
+    code, _ = hold_job(hold_env, cli, at="08:30")
+    assert code == 0 and cli.prompts == []
+    log = _log(hold_env)
+    assert (
+        "--- challenger status=skipped reason=input_changed prompt_version=ai_hold_v2"
+        f" champion_input_hash={champion.input_hash[:12]}" in log
+    )
+    assert [_frozen(row) for row in _readings(hold_env.db)] == before
 
 
 @linux_only
@@ -605,6 +709,51 @@ def test_a_failed_short_challenger_leaves_the_champion(short_env):
 
 
 @linux_only
+def test_a_short_rerun_reads_only_the_challenger(short_env):
+    code, _ = short_job(short_env, FakeCli(ok, RATE_LIMITED))
+    assert code == 0
+    cli = FakeCli(ok)
+    code, _ = short_job(short_env, cli, at="08:30")
+    assert code == 0 and len(cli.prompts) == 1
+    assert len(_readings(short_env.db, "champion")) == 1
+    assert [(row.sequence, row.status) for row in _readings(short_env.db)] == [
+        (1, "done"),
+        (1, "failed"),
+        (2, "done"),
+    ]
+    assert "--- result status=skipped reason=already_done" in _log(
+        short_env, "ai-short"
+    )
+
+
+@linux_only
+def test_a_short_rerun_on_the_morning_pool_makes_no_challenger_call(short_env):
+    """At 08:21 only the evening short pool; the morning one computed at 08:25 is
+    read at 08:30: another pool, so the challenger is skipped."""
+
+    code, _ = short_job(short_env, FakeCli(ok, RATE_LIMITED))
+    assert code == 0
+    world = short_env.world
+    pool_run(
+        short_env.db,
+        "morning",
+        [(world.busy, True, ["news"])],
+        computed=tpe(D, 8, 25),
+        base=world.short_run,
+        version="short_pool_v1",
+    )
+    short_env.db.commit()
+    before = [_frozen(row) for row in _readings(short_env.db)]
+    cli = FakeCli()
+    code, _ = short_job(short_env, cli, at="08:30")
+    assert code == 0 and cli.prompts == []
+    assert "--- challenger status=skipped reason=input_changed" in _log(
+        short_env, "ai-short"
+    )
+    assert [_frozen(row) for row in _readings(short_env.db)] == before
+
+
+@linux_only
 def test_no_short_pool_fails_both_without_a_call(short_env):
     # Computed after 08:21 (a late daily): not read.
     short_env.world.short_run.computed_at = tpe(D, 9, 0)
@@ -612,10 +761,12 @@ def test_no_short_pool_fails_both_without_a_call(short_env):
     cli = FakeCli()
     code, _ = short_job(short_env, cli)
     assert code == 1 and cli.prompts == []
-    assert [(row.role, row.reason) for row in _readings(short_env.db)] == [
+    champion, challenger = _readings(short_env.db)
+    assert [(row.role, row.reason) for row in (champion, challenger)] == [
         ("champion", "no_short_pool"),
         ("challenger", "no_short_pool"),
     ]
+    assert challenger.error == champion.error
 
 
 def test_the_day_after_is_not_used(db, world):

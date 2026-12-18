@@ -188,7 +188,7 @@ class _Run(ai_list._Run):
                 self._keep(db, base, outcome)
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed (#1619 AC-2).
-            self._challenger(db, list_date, base)
+            self._challenger(db, list_date, base, stored)
         return code, line
 
     def _reading(self):

@@ -329,7 +329,7 @@ class _Run:
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed: nothing here changes them,
             # the exit or the result line (#1619 AC-2).
-            self._challenger(db, list_date, base)
+            self._challenger(db, list_date, base, stored)
         return code, line
 
     def _reading(self):
@@ -370,7 +370,7 @@ class _Run:
             hold_inputs=profile.hold_inputs,
         )
 
-    def _read(self, snapshot, version, role, command, problem):
+    def _read(self, snapshot, version, role, command, problem, no_call=None):
         """VERSION's outcome under ROLE: no call when the CLI preflight failed.  No
         database write until the call is over (as premarket-ai, #1051 review
         7194545794): the raw files are written as they come, their rows with the
@@ -381,7 +381,8 @@ class _Run:
         from .premarket_reading import Outcome
 
         self.capture = None if self.args.dry_run else self._new_capture()
-        if problem:
+        if no_call is not None or problem:
+            reason, error = no_call or (problem.split(":", 1)[0], problem)
             return Outcome(
                 role=role,
                 prompt_version=version,
@@ -389,8 +390,8 @@ class _Run:
                     ai_list_reading.prompt_text(version)
                 ),
                 status=FAILED,
-                reason=problem.split(":", 1)[0],
-                error=problem,
+                reason=reason,
+                error=error,
                 output=None,
                 checks={},
             )
@@ -457,11 +458,14 @@ class _Run:
         run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
         db.commit()
 
-    def _challenger(self, db, list_date, base) -> None:
-        """The challenger version (#1619) on BASE, the champion's input of this run
-        (made again when the champion was done earlier), with valuation, securities
-        lending and day trading.  Its outcome is logged as ``--- challenger`` lines
-        only; any error is caught here."""
+    def _challenger(self, db, list_date, base, champion) -> None:
+        """The challenger version (#1619) on BASE, the champion's input of this run,
+        with valuation, securities lending and day trading.  When the champion was
+        done earlier (CHAMPION, its row) the input is made again and must be the one
+        it read (``input_hash``): a later moment can pick another pool round, so a
+        different one is ``skipped reason=input_changed`` with no call and no row.
+        Its outcome is logged as ``--- challenger`` lines only; any error is caught
+        here."""
 
         from . import ai_list_input, ai_list_reading
         from .news_llm import preflight
@@ -479,16 +483,33 @@ class _Run:
                 )
                 return
             if base is None:
-                champion = ai_list_reading.PROFILES[module.PROMPT_VERSION]
-                base = self._build(db, list_date, champion)
-            snapshot = ai_list_input.with_activity(db, base)
+                profile = ai_list_reading.PROFILES[module.PROMPT_VERSION]
+                base = self._build(db, list_date, profile)
+                if base.hash != champion.input_hash:
+                    db.rollback()
+                    self.log(
+                        f"--- {CHALLENGER} status={SKIPPED} reason=input_changed"
+                        f" prompt_version={version}"
+                        f" champion_input_hash={champion.input_hash[:12]}"
+                        f" input_hash={base.hash[:12]}"
+                    )
+                    return
+            snapshot = (
+                ai_list_input.with_activity(db, base)
+                if ai_list_reading.PROFILES[version].activity_inputs
+                else base
+            )
             self.log(challenger_input_line(snapshot, base))
             command, problem = preflight()
             db.rollback()
-            no_call = self._no_call(snapshot)
-            if no_call is not None:
-                problem = f"{no_call[0]}: {no_call[1]}"
-            outcome = self._read(snapshot, version, CHALLENGER, command, problem)
+            outcome = self._read(
+                snapshot,
+                version,
+                CHALLENGER,
+                command,
+                problem,
+                no_call=self._no_call(snapshot),
+            )
             self.log(f"--- {CHALLENGER} {self._outcome_line(outcome, snapshot)}")
             if not self.args.dry_run and job.maintenance_state(self.data_dir):
                 db.rollback()
