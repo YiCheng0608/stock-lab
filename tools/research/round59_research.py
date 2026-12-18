@@ -853,7 +853,9 @@ def overview_markdown(report: Mapping[str, Any], sha256: str | None) -> str:
         f"- 命令：`{report.get('command', '')}`",
     ]
     if sha256:
-        lines.append(f"- `explore.json` 的 sha256 `{sha256}`")
+        lines.append(
+            f"- 本報告 JSON（`explore.json` 或 `coverage.json`）的 sha256 `{sha256}`"
+        )
     lines += [
         "- 判定只看 K＝20 前 5 名對同池全部的每日超額（`explore_judge`）；對 #1604 前 5 名、對加權指數、"
         "分行情、滾動窗、新進與續抱、K＝5、10 都只列出。重疊持有以組合的每日報酬算，不把每筆當獨立樣本。",
