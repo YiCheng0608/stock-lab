@@ -660,7 +660,7 @@ S&P 500、NASDAQ 綜合指數、道瓊工業指數與費城半導體指數的日
   - 四檔都已存到 D 前一個平日時（較早那次已抓到），不發請求，run 記 `already_complete`；`--force` 照樣請求。
   - 先讀完區間並結束讀取交易才發請求，FinMind 慢或卡住時不握著 SQLite 寫鎖。每檔寫入各是一個 savepoint，其中的資料庫錯誤只撤回該檔。
 - **回應**：JSON `{"msg": "success", "status": 200, "data": [...]}`，每列 `date, stock_id, Open, High, Low, Close, Adj_Close, Volume`；`date` 是美股交易日（美東日期），價格是指數點數。休市日不回列。
-- **休市日**：請求區間內、比回傳的最新一列早、卻沒有列的平日，記為休市，寫進該檔的 `data_quality`（`entity_type=us_index_series`、`entity_key=US:<代號>`、`as_of_date`＝D）的 `checks_json.closed_dates`。最新那一天之後缺的平日不算休市，因為可能只是 FinMind 還沒更新（決定 [6729065016](https://github.com/YiCheng0608/stock-lab/issues/568#issuecomment-6729065016)）。所以美股休市的隔天今日名單的隔夜美股寫「美股尚未更新」；下一個交易日的列進來時，那天同時被記為休市，畫面直接變最新。用這個來源時，畫面實際上不會出現「美股休市」（#568 review 第 4 點）。2023-09-01～2026-11-06 實測缺的 32 個平日都是 NYSE 休市日。
+- **休市日**：請求區間內、比回傳的最新一列早、卻沒有列的平日，記為休市，寫進該檔的 `data_quality`（`entity_type=us_index_series`、`entity_key=US:<代號>`、`as_of_date`＝D）的 `checks_json.closed_dates`。最新那一天之後缺的平日不算休市，因為可能只是 FinMind 還沒更新（決定 [6729065016](https://github.com/YiCheng0608/stock-lab/issues/568#issuecomment-6729065016)）。所以美股休市的隔天今日名單的隔夜美股寫「美股尚未更新」；下一個交易日的列進來時，那天同時被記為休市，畫面直接變最新。用這個來源時，最新名單實際上不會出現「美股休市」（#568 review 第 4 點）；看過去日期的名單時，因為只讀預期交易日（含）以前的收盤（[#1626](https://github.com/YiCheng0608/stock-lab/issues/1626)，[美股指數 API 契約](#美股指數-api-契約)），事後記下的休市日會顯示成「美股休市」。2023-09-01～2026-11-06 實測缺的 32 個平日都是 NYSE 休市日。
 - **拒收**：回應不是 JSON 物件、`status` 不是 200、某列的 `stock_id` 不是該檔、日期不在 `start_date`～`end_date`、同一天兩列、開高低收讀不出或不是正數、高低不包住開收、量不是 0 以上的整數，或整份沒有任何一列時，該檔整份不寫。`warnings` 記 `us index bars unavailable for US <代號> (<data_id>): …`，`data_quality` 記 `failed` 與原因；raw 照存（`source=finmind`），其他檔照常。
 - **成交量**：指數本身不交易，指數的量是資料商把成分股的量加總後發布的值，不同指數之間不能比較（決定 [6729139244](https://github.com/YiCheng0608/stock-lab/issues/568#issuecomment-6729139244)）。FinMind 的 0 是「沒有發布」，不是量為 0：
   - 整段回應的量都是 0：該檔存 null，`data_quality` 的 `missing_fields_json` 記 `volume`、`checks_json.volume=not_published`。SOX 目前就是這樣（實測 799 列全是 0），K 線的量欄與成交量均線因此不顯示。
@@ -694,9 +694,10 @@ S&P 500、NASDAQ 綜合指數、道瓊工業指數與費城半導體指數的日
 - `reference_date` 是開盤前看這份名單的台北日：沒帶 `date`（最新名單）時是台北今天；帶 `date` 時是那天的下一個平日（週五的名單是下週一）。名單不存在（`not_computed`）也照樣回。
 - `series_id` 是 FinMind 的 `data_id`。`source.label` 依最新一列的來源：FinMind 的列是 `FinMind USStockPrice <data_id>`，FRED 的列（#547）是 `FRED`。
 - `expected_date` 是預期的美股交易日：`reference_date` 往前推到最近的平日，週一推到上週五（#547 決定）。
-- `freshness`：`latest`（`trading_date` 不早於 `expected_date`）、`us_market_closed`（`expected_date` 已記為休市日，而 `trading_date` 是它之前最近一個美股交易日）、`stale`（其他較舊的情況）。休市日讀自該檔最近 5 列 `data_quality` 的 `closed_dates`。
+- 每檔只讀日期在 `expected_date`（含）以前的收盤（[#1626](https://github.com/YiCheng0608/stock-lab/issues/1626)）：最新的那一列與它前一列算出 `trading_date`、漲跌與 `freshness`。帶過去的 `date` 時，之後才收盤的列不讀，所以畫面與那天開盤前看到的一樣；`expected_date` 沒有收盤時讀它之前最近一列，照下一條判斷。最新名單的 `expected_date` 是台北昨天以前的平日，不會有更晚的收盤，輸出不受影響。08:45 通知（`worker.notify`）的隔夜美股讀同一個函式，`--dry-run --date` 重播過去的日子也一樣。
+- `freshness`：`latest`（`trading_date` 不早於 `expected_date`）、`us_market_closed`（`expected_date` 已記為休市日，而 `trading_date` 是它之前最近一個美股交易日）、`stale`（其他較舊的情況）。休市日讀自該檔最近 5 列 `data_quality` 的 `closed_dates`，不依 `reference_date` 截：休市日要等之後的交易日進來才會被記下（[美股指數](#美股指數)的「休市日」），截掉就永遠判不出「美股休市」。
 - `change` 是收盤減去前一筆已存收盤，`change_pct` 是比例，`change_pct_method` 固定 `derived`（來源沒有漲跌欄）。
-- `unavailable` 的 `reason`：`not_collected`（沒有任何列）、`fetch_failed`（沒有任何列，且最近一次 `data_quality` 是 `failed`；附 `last_attempt_date`）。
+- `unavailable` 的 `reason`：`not_collected`（`expected_date`（含）以前沒有任何列）、`fetch_failed`（`expected_date`（含）以前沒有任何列，且最近一次 `data_quality` 是 `failed`；附 `last_attempt_date`）。
 - **費半對應表**（#681 決定 [6869771833](https://github.com/YiCheng0608/stock-lab/issues/681#issuecomment-6869771833)，`app.domain.US_INDEX_GROUP_LINKS`）：`SOX` 對官方產業「半導體」（`official-industry-1858340d045a575f`，即 `canonical_group_id("industry", "Semiconductor")`）與題材「半導體設備」（`theme-semiconductor-equipment`）、「CoWoS 先進封裝」（`theme-cowos`）、「記憶體」（`theme-memory`）。電子零組件、光電、矽光子／光通訊、ABF 載板、AI 伺服器、散熱不對應。其他三檔不對應任何族群。
 - 畫面見 [UI_COPY_SPEC §10](UI_COPY_SPEC.md#10-每日候選) 的「隔夜美股」。日 K 走既有的 `GET /api/stocks/US/<代號>/bars`。
 
