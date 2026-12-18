@@ -214,6 +214,222 @@ def last_kept_bars(
     return out
 
 
+# --- transfers joined (#1648) ---------------------------------------------
+#
+# docs/ops/RESEARCH_DB.md 轉板標的的銜接 (#1645 AC-2, decision 7839936901):
+# with ``join_transfers`` on, a ``transferred`` stock and the one stock of the
+# same symbol on the other exchange are one series under the new stock's id.
+# Off (the default) nothing of this runs and every output is the one before.
+TRANSFER_LINKS_PATH = ROOT / "tools" / "research" / "transfer_links.json"
+# The daily price limit of the new stock's first day: ±7 % before 2015-06-01.
+LIMIT_CHANGE = date(2015, 6, 1)
+LIMIT_BEFORE, LIMIT_AFTER = 0.07, 0.10
+
+
+@dataclass(frozen=True)
+class Transfer:
+    """One joined transfer: ``old_id``'s bars to ``old_last``, then ``new_id``'s
+    from ``new_first``, the next market session."""
+
+    old_id: int
+    new_id: int
+    old_exchange: str
+    new_exchange: str
+    symbol: str
+    old_last: date
+    new_first: date
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "old_exchange": self.old_exchange,
+            "new_exchange": self.new_exchange,
+            "old_id": self.old_id,
+            "new_id": self.new_id,
+            "old_last": self.old_last.isoformat(),
+            "new_first": self.new_first.isoformat(),
+        }
+
+
+def transfer_name(name: str | None) -> str:
+    """NFKC, no whitespace, no trailing ``*``: two names compared (#1645)."""
+
+    import unicodedata
+
+    return "".join(unicodedata.normalize("NFKC", name or "").split()).rstrip("*")
+
+
+def load_transfer_links(
+    path: Path | None = None,
+) -> dict[tuple[str, str], tuple[str, str, date]]:
+    """The pairs joined although their names differ: (old exchange, symbol) ->
+    (old name, new name, the new stock's first day), as #1645 judged them."""
+
+    path = TRANSFER_LINKS_PATH if path is None else path
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("version") != 1:
+        raise ValueError(f"{path}: version {data.get('version')!r}, expected 1")
+    out: dict[tuple[str, str], tuple[str, str, date]] = {}
+    for entry in data["entries"]:
+        key = (entry["old_exchange"], entry["symbol"])
+        if key in out:
+            raise ValueError(f"{path}: {key} listed twice")
+        if transfer_name(entry["old_name"]) == transfer_name(entry["new_name"]):
+            raise ValueError(f"{path}: {key} has one name; it needs no entry")
+        out[key] = (
+            entry["old_name"],
+            entry["new_name"],
+            date.fromisoformat(entry["new_first"]),
+        )
+    return out
+
+
+def transfer_pairs(
+    con: sqlite3.Connection,
+    links: dict[tuple[str, str], tuple[str, str, date]] | None = None,
+) -> tuple[list[Transfer], list[dict[str, Any]]]:
+    """Every ``transferred`` stock／ipo and its stock on the other exchange:
+    the joined ``Transfer``s, and the pairs not joined with their reason.
+
+    Joined when (#1645 AC-2): exactly one stock／ipo of the symbol on the other
+    exchange; no market session (an index bar's day) between the old stock's
+    last bar and the new one's first; the new first open over the old last
+    close within that day's price limit; one name, or the pair in
+    ``transfer_links.json`` with both names as listed.  Every bar of both is
+    read, whatever window a tool reads, so a pair is the same in every tool.
+    """
+
+    links = load_transfer_links() if links is None else links
+    marks = ",".join("?" * len(BENCHMARK_TYPES))
+    stocks: dict[str, list[tuple]] = defaultdict(list)
+    for row in con.execute(
+        "select id, exchange, symbol, name, status from instruments "
+        f"where instrument_type in ({marks}) order by id",
+        BENCHMARK_TYPES,
+    ):
+        stocks[row[2]].append(row)
+    sessions = [
+        row[0]
+        for row in con.execute(
+            "select distinct mb.trading_date from market_bars mb "
+            "join instruments i on i.id = mb.instrument_id "
+            "where i.instrument_type = 'index' order by 1"
+        )
+    ]
+
+    def edge(instrument_id: int, last: bool) -> tuple | None:
+        order = "desc" if last else "asc"
+        return con.execute(
+            "select trading_date, open, close from market_bars where instrument_id = ? "
+            f"order by trading_date {order} limit 1",
+            (instrument_id,),
+        ).fetchone()
+
+    joined: list[Transfer] = []
+    skipped: list[dict[str, Any]] = []
+    for symbol in sorted(stocks):
+        for old_id, exchange, _s, old_name, status in stocks[symbol]:
+            if status != "transferred":
+                continue
+            others = [row for row in stocks[symbol] if row[1] != exchange]
+            facts = {"symbol": symbol, "old_exchange": exchange, "old_id": old_id}
+            if len(others) != 1:
+                skipped.append({**facts, "reason": f"{len(others)}_on_other_exchange"})
+                continue
+            new_id, new_exchange, _s, new_name, _status = others[0]
+            facts.update(new_exchange=new_exchange, new_id=new_id)
+            last, first = edge(old_id, True), edge(new_id, False)
+            if last is None or first is None:
+                skipped.append({**facts, "reason": "no_bars"})
+                continue
+            facts.update(old_last=last[0], new_first=first[0])
+            between = bisect.bisect_left(sessions, first[0]) - bisect.bisect_right(
+                sessions, last[0]
+            )
+            if first[0] <= last[0] or between != 0:
+                skipped.append({**facts, "reason": "not_adjacent"})
+                continue
+            new_first = date.fromisoformat(first[0])
+            limit = LIMIT_BEFORE if new_first < LIMIT_CHANGE else LIMIT_AFTER
+            if not (last[2] and last[2] > 0 and first[1] and first[1] > 0) or (
+                abs(first[1] / last[2] - 1.0) > limit
+            ):
+                skipped.append({**facts, "reason": "price_gap"})
+                continue
+            if transfer_name(old_name) != transfer_name(new_name):
+                link = links.get((exchange, symbol))
+                if link != (old_name, new_name, new_first):
+                    skipped.append({**facts, "reason": "names_differ"})
+                    continue
+            joined.append(
+                Transfer(
+                    old_id,
+                    new_id,
+                    exchange,
+                    new_exchange,
+                    symbol,
+                    date.fromisoformat(last[0]),
+                    new_first,
+                )
+            )
+    return joined, skipped
+
+
+@dataclass(frozen=True)
+class Transfers:
+    """The joined transfers of a read and where a row of either id goes."""
+
+    joined: tuple[Transfer, ...] = ()
+    skipped: tuple[dict[str, Any], ...] = ()
+
+    @property
+    def by_old(self) -> dict[int, Transfer]:
+        return {item.old_id: item for item in self.joined}
+
+    @property
+    def by_new(self) -> dict[int, Transfer]:
+        return {item.new_id: item for item in self.joined}
+
+    def owner_map(self) -> dict[int, tuple[int, str, str]]:
+        """id -> (the panel id, first ISO day, last ISO day) of the rows a dated
+        source (chips, lending, shares, turnover) keeps of it: the old stock's
+        to its last bar, the new one's from its first.  An id not in it keeps
+        every row under its own id."""
+
+        out: dict[int, tuple[int, str, str]] = {}
+        for item in self.joined:
+            out[item.old_id] = (item.new_id, "", item.old_last.isoformat())
+            out[item.new_id] = (item.new_id, item.new_first.isoformat(), "9999-12-31")
+        return out
+
+    def summary(self) -> dict[str, Any]:
+        """What a tool lists of the join: how many, which, on which days."""
+
+        return {
+            "joined": len(self.joined),
+            "pairs": [item.as_dict() for item in self.joined],
+            "not_joined": [dict(item) for item in self.skipped],
+        }
+
+
+def transfers(con: sqlite3.Connection) -> Transfers:
+    joined, skipped = transfer_pairs(con)
+    return Transfers(tuple(joined), tuple(skipped))
+
+
+def dated_owner(
+    owners: dict[int, tuple[int, str, str]], instrument_id: int, day: str
+) -> int | None:
+    """The panel id a dated row of ``instrument_id`` on ISO ``day`` goes to; None:
+    the row is the other stock's side of a joined transfer, not kept."""
+
+    owner = owners.get(instrument_id)
+    if owner is None:
+        return instrument_id
+    target, first, last = owner
+    return target if first <= day <= last else None
+
+
 def _research_module():
     spec = importlib.util.spec_from_file_location(
         "backtest_research", ROOT / "tools" / "research" / "backtest_research.py"
@@ -553,23 +769,39 @@ def index_closes(
 
 
 def benchmark_universe(
-    con: sqlite3.Connection, start: date, end: date | None = None
+    con: sqlite3.Connection,
+    start: date,
+    end: date | None = None,
+    join_transfers: Transfers | None = None,
 ) -> tuple[dict[int, Instrument], dict[date, list[int]]]:
     """Bars and actions of stock／ipo instruments from ``start`` (to ``end``), by id;
-    the bars of ``bar_exclusions.json`` are not read."""
+    the bars of ``bar_exclusions.json`` are not read.
+
+    ``join_transfers`` (#1648; None, the default, joins nothing): each joined
+    transfer's old bars are read under its new id, in date order."""
 
     instruments: dict[int, Instrument] = defaultdict(Instrument)
     listed: dict[date, list[int]] = defaultdict(list)
     excluded = excluded_ranges(con)
+    to_new = (
+        {}
+        if join_transfers is None
+        else {item.old_id: item.new_id for item in join_transfers.joined}
+    )
     for row in con.execute(*_benchmark_bars(start, end)):
         instrument_id, day, *prices, volume, suspended = row
         if _is_excluded(excluded.get(instrument_id), day):
             continue
         day = date.fromisoformat(day)
+        if to_new:
+            instrument_id = to_new.get(instrument_id, instrument_id)
         instruments[instrument_id].bars.append(
             Bar(day, *prices, volume or 0, bool(suspended))
         )
         listed[day].append(instrument_id)
+    if to_new:
+        for new_id in set(to_new.values()) & set(instruments):
+            instruments[new_id].bars.sort(key=lambda bar: bar.trading_date)
     return instruments, listed
 
 
@@ -593,6 +825,7 @@ def benchmark_bars(
     start: date,
     end: date | None = None,
     days: dict[str, date] | None = None,
+    join_transfers: Transfers | None = None,
 ) -> Iterable[tuple[int, list[Bar]]]:
     """``benchmark_universe``'s rows one instrument at a time (#752): the same
     query, its adjacent rows of one id grouped, so only one instrument's
@@ -601,8 +834,15 @@ def benchmark_bars(
     ``days`` maps an ISO date to the ``date`` object to use (the sessions'), so
     every bar of a day shares one object; other days are parsed.  The bars of
     ``bar_exclusions.json`` are not read, as in ``benchmark_universe``.
+
+    ``join_transfers`` (#1648): a joined transfer's two ids are held until the
+    later of the two in the read is done, then given once under the new id,
+    the old bars first; one without bars in the window is given at the end.
     """
 
+    if join_transfers is not None and join_transfers.joined:
+        yield from _joined_bars(benchmark_bars(con, start, end, days), join_transfers)
+        return
     days = {} if days is None else days
     excluded = excluded_ranges(con)
     current, bars = None, []
@@ -627,14 +867,42 @@ def benchmark_bars(
         yield current, bars
 
 
+def _joined_bars(
+    bars: Iterable[tuple[int, list[Bar]]], join_transfers: Transfers
+) -> Iterable[tuple[int, list[Bar]]]:
+    pair_of: dict[int, Transfer] = {}
+    for item in join_transfers.joined:
+        pair_of[item.old_id] = pair_of[item.new_id] = item
+    held: dict[int, dict[int, list[Bar]]] = {}
+    for instrument_id, group in bars:
+        item = pair_of.get(instrument_id)
+        if item is None:
+            yield instrument_id, group
+            continue
+        parts = held.setdefault(item.new_id, {})
+        parts[instrument_id] = group
+        if len(parts) == 2:
+            del held[item.new_id]
+            yield item.new_id, [*parts[item.old_id], *parts[item.new_id]]
+    for new_id, parts in held.items():
+        yield new_id, [bar for part in parts.values() for bar in part]
+
+
 def load_actions(
     db: Path,
     instruments: dict[int, Instrument],
     start: date,
     raw_dir: Path,
     end: date | None = None,
+    join_transfers: Transfers | None = None,
 ):
     """CorporateAction rows after ``start`` (to ``end``) and the product's factor function.
+
+    ``join_transfers`` (#1648): a joined transfer's old actions to its last bar
+    go to the new id, so the factors cross the junction both ways (the old
+    bars take the new stock's later actions as any earlier bar does); an old
+    action after its last bar is left out, the new stock's own row of that day
+    (both ids hold one, #1645) is the one applied.
 
     The production DB's ``capital_reduction`` and ``par_value_change`` rows
     (#1347, #1357) are left out (``PRODUCT_FACTOR_ACTIONS``), so a copy of the
@@ -666,11 +934,18 @@ def load_actions(
         )
         if end is not None:
             query = query.where(CorporateAction.action_date <= end)
+        by_old = {} if join_transfers is None else join_transfers.by_old
         for action in session.scalars(query):
-            if action.instrument_id not in instruments:
+            holder_id = action.instrument_id
+            joined = by_old.get(holder_id) if by_old else None
+            if joined is not None:
+                if action.action_date > joined.old_last:
+                    continue
+                holder_id = joined.new_id
+            if holder_id not in instruments:
                 continue
             session.expunge(action)
-            instruments[action.instrument_id].actions.append(action)
+            instruments[holder_id].actions.append(action)
             if action.reference_price is None:
                 previous = session.scalar(
                     select(MarketBar.close)
