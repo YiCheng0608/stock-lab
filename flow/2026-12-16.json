@@ -1,0 +1,1353 @@
+{
+ "version": "briefing_flow_v1",
+ "spec": "docs/spec/briefing_flow.md",
+ "session_date": "2026-12-16",
+ "data_date": "2026-12-15",
+ "sessions": [
+  "2026-12-08",
+  "2026-12-09",
+  "2026-12-10",
+  "2026-12-11",
+  "2026-12-14",
+  "2026-12-15"
+ ],
+ "market": [
+  {
+   "exchange": "TWSE",
+   "status": "available",
+   "index": {
+    "name": "加權指數",
+    "close": 36102.06,
+    "change": -926.11,
+    "change_pct": -0.025,
+    "change_pct_method": "official"
+   },
+   "turnover": {
+    "value": 628025862366,
+    "scope": "twse_all_securities",
+    "scope_label": "集中市場總計（含 ETF、權證等）"
+   },
+   "breadth": {
+    "advancers": 199,
+    "decliners": 797,
+    "unchanged": 76,
+    "limit_up": 12,
+    "limit_down": 3,
+    "unmatched": 10,
+    "not_comparable": 4,
+    "scope": "twse_stocks"
+   },
+   "source": {
+    "label": "臺灣證券交易所",
+    "collected_at": "2026-12-15T13:30:13.107900+00:00",
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 17885
+   }
+  },
+  {
+   "exchange": "TPEx",
+   "status": "available",
+   "index": {
+    "name": "櫃買指數",
+    "close": 280.77,
+    "change": -6.21,
+    "change_pct": -0.021639,
+    "change_pct_method": "derived"
+   },
+   "turnover": {
+    "value": 124573000000,
+    "scope": "tpex_stocks",
+    "scope_label": "上櫃股票"
+   },
+   "breadth": {
+    "advancers": 207,
+    "decliners": 602,
+    "unchanged": 60,
+    "limit_up": 21,
+    "limit_down": 8,
+    "unmatched": 31,
+    "not_comparable": null,
+    "scope": "tpex_stocks"
+   },
+   "source": {
+    "label": "證券櫃檯買賣中心",
+    "collected_at": "2026-12-15T13:31:19.547659+00:00",
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 17903
+   }
+  }
+ ],
+ "us": [
+  {
+   "exchange": "US",
+   "symbol": "SPX",
+   "name": "S&P 500",
+   "series_id": "^GSPC",
+   "status": "available",
+   "trading_date": "2026-12-15",
+   "expected_date": "2026-12-15",
+   "freshness": "latest",
+   "close": 6893.46,
+   "change": -91.12,
+   "change_pct": -0.013046,
+   "change_pct_method": "derived",
+   "previous_trading_date": "2026-12-14",
+   "source": {
+    "label": "FinMind USStockPrice ^GSPC",
+    "copyright": "Copyright © 2016, S&P Dow Jones Indices LLC. All rights reserved.",
+    "collected_at": null,
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 18219
+   },
+   "capped_at": "2026-12-15"
+  },
+  {
+   "exchange": "US",
+   "symbol": "IXIC",
+   "name": "NASDAQ 綜合指數",
+   "series_id": "^IXIC",
+   "status": "available",
+   "trading_date": "2026-12-15",
+   "expected_date": "2026-12-15",
+   "freshness": "latest",
+   "close": 23106.43,
+   "change": -202.32,
+   "change_pct": -0.00868,
+   "change_pct_method": "derived",
+   "previous_trading_date": "2026-12-14",
+   "source": {
+    "label": "FinMind USStockPrice ^IXIC",
+    "copyright": "Copyright © 2016, NASDAQ OMX Group, Inc.",
+    "collected_at": null,
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 18220
+   },
+   "capped_at": "2026-12-15"
+  },
+  {
+   "exchange": "US",
+   "symbol": "DJI",
+   "name": "道瓊工業指數",
+   "series_id": "^DJI",
+   "status": "available",
+   "trading_date": "2026-12-15",
+   "expected_date": "2026-12-15",
+   "freshness": "latest",
+   "close": 47713.51,
+   "change": -786.04,
+   "change_pct": -0.016207,
+   "change_pct_method": "derived",
+   "previous_trading_date": "2026-12-14",
+   "source": {
+    "label": "FinMind USStockPrice ^DJI",
+    "copyright": "Copyright © 2016, S&P Dow Jones Indices LLC. All rights reserved.",
+    "collected_at": null,
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 18221
+   },
+   "capped_at": "2026-12-15"
+  },
+  {
+   "exchange": "US",
+   "symbol": "SOX",
+   "name": "費城半導體指數",
+   "series_id": "^SOX",
+   "status": "available",
+   "trading_date": "2026-12-15",
+   "expected_date": "2026-12-15",
+   "freshness": "latest",
+   "close": 8840.19,
+   "change": -45.89,
+   "change_pct": -0.005164,
+   "change_pct_method": "derived",
+   "previous_trading_date": "2026-12-14",
+   "source": {
+    "label": "FinMind USStockPrice ^SOX",
+    "copyright": "Copyright © 2025, NASDAQ, Inc.",
+    "collected_at": null,
+    "data_as_of": "2026-12-15",
+    "raw_payload_id": 17997
+   },
+   "capped_at": "2026-12-15"
+  }
+ ],
+ "boards": {
+  "industry": {
+   "board": "industry",
+   "label": "產業（官方產業別）",
+   "rank_source": "hot_group_v1",
+   "rank_date": "2026-12-15",
+   "prior_rank_date": "2026-12-08",
+   "groups": 34,
+   "hot": [
+    {
+     "group_id": "official-industry-622a959665312ecd",
+     "name": "數位雲端",
+     "members": 40,
+     "with_return": 37,
+     "share": 0.024629909650268407,
+     "prior_share": 0.013274206838636088,
+     "share_change_pp": 1.135570281163232,
+     "return_1d": 0.003903050002543909,
+     "return_5d": 0.018046388276073893,
+     "rs_1d": 0.028914007875968352,
+     "rs_5d": 0.0918017828299124,
+     "breadth": {
+      "up": 18,
+      "down": 17,
+      "flat": 2
+     },
+     "trend": "warming",
+     "turnover_missing": 1,
+     "rank": 1,
+     "prior_rank": 2,
+     "representatives": [
+      {
+       "instrument_id": 973,
+       "exchange": "TWSE",
+       "symbol": "7765",
+       "name": "中華資安",
+       "turnover": 11131284680.0,
+       "return_1d": 0.014207650273224015,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 2135,
+       "exchange": "TPEx",
+       "symbol": "7714",
+       "name": "創泓科技",
+       "turnover": 1353443823.0,
+       "return_1d": 0.03791469194312791,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 872,
+       "exchange": "TWSE",
+       "symbol": "6614",
+       "name": "資拓宏宇",
+       "turnover": 1151579762.0,
+       "return_1d": 0.09934853420195444,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "official-industry-206d1b19286222a7",
+     "name": "食品",
+     "members": 35,
+     "with_return": 33,
+     "share": 0.0012201796459019696,
+     "prior_share": 0.0014806524063794182,
+     "share_change_pp": -0.026047276047744868,
+     "return_1d": -0.0033060606276760856,
+     "return_5d": -0.010296806704922784,
+     "rs_1d": 0.02170489724574836,
+     "rs_5d": 0.06345858784891573,
+     "breadth": {
+      "up": 9,
+      "down": 21,
+      "flat": 3
+     },
+     "trend": "mixed",
+     "turnover_missing": 2,
+     "rank": 2,
+     "prior_rank": 13,
+     "representatives": [
+      {
+       "instrument_id": 13,
+       "exchange": "TWSE",
+       "symbol": "1216",
+       "name": "統一",
+       "turnover": 479183842.0,
+       "return_1d": -0.00127388535031836,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 12,
+       "exchange": "TWSE",
+       "symbol": "1215",
+       "name": "卜蜂",
+       "turnover": 76974880.0,
+       "return_1d": 0.029126213592232997,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 20,
+       "exchange": "TWSE",
+       "symbol": "1229",
+       "name": "聯華",
+       "turnover": 71796727.0,
+       "return_1d": 0.004914004914004844,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "official-industry-3dc064dd4f87e891",
+     "name": "資訊服務",
+     "members": 47,
+     "with_return": 46,
+     "share": 0.03097854629355749,
+     "prior_share": 0.01886265452483687,
+     "share_change_pp": 1.211589176872062,
+     "return_1d": 0.017006680809161484,
+     "return_5d": 0.06272780079611061,
+     "rs_1d": 0.04201763868258593,
+     "rs_5d": 0.13648319534994913,
+     "breadth": {
+      "up": 21,
+      "down": 24,
+      "flat": 1
+     },
+     "trend": "warming",
+     "turnover_missing": 0,
+     "rank": 3,
+     "prior_rank": 3,
+     "representatives": [
+      {
+       "instrument_id": 378,
+       "exchange": "TWSE",
+       "symbol": "2468",
+       "name": "華經",
+       "turnover": 5768411375.0,
+       "return_1d": 0.009681881051175845,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 379,
+       "exchange": "TWSE",
+       "symbol": "2471",
+       "name": "資通",
+       "turnover": 2501819699.0,
+       "return_1d": 0.09928229665071786,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 533,
+       "exchange": "TWSE",
+       "symbol": "3029",
+       "name": "零壹",
+       "turnover": 1454317716.0,
+       "return_1d": -0.016666666666666607,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "official-industry-17661791d0d765c5",
+     "name": "生技醫療",
+     "members": 160,
+     "with_return": 154,
+     "share": 0.010604288741268343,
+     "prior_share": 0.013157805144589977,
+     "share_change_pp": -0.25535164033216334,
+     "return_1d": -0.006244479758626228,
+     "return_5d": 0.0026913393294752327,
+     "rs_1d": 0.018766478114798216,
+     "rs_5d": 0.07644673388331374,
+     "breadth": {
+      "up": 40,
+      "down": 97,
+      "flat": 17
+     },
+     "trend": "mixed",
+     "turnover_missing": 3,
+     "rank": 4,
+     "prior_rank": 10,
+     "representatives": [
+      {
+       "instrument_id": 841,
+       "exchange": "TWSE",
+       "symbol": "6446",
+       "name": "藥華藥",
+       "turnover": 2283355885.0,
+       "return_1d": 0.0,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 190,
+       "exchange": "TWSE",
+       "symbol": "1795",
+       "name": "美時",
+       "turnover": 1512856907.0,
+       "return_1d": 0.007194244604316502,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 936,
+       "exchange": "TWSE",
+       "symbol": "6919",
+       "name": "康霈*",
+       "turnover": 489321780.0,
+       "return_1d": -0.03295310519645134,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "official-industry-657bfca32dacb091",
+     "name": "通信網路",
+     "members": 92,
+     "with_return": 92,
+     "share": 0.06631116276580738,
+     "prior_share": 0.06828033184273438,
+     "share_change_pp": -0.19691690769269993,
+     "return_1d": -0.005522329370954565,
+     "return_5d": -0.03627722147198693,
+     "rs_1d": 0.01948862850246988,
+     "rs_5d": 0.03747817308185158,
+     "breadth": {
+      "up": 29,
+      "down": 54,
+      "flat": 9
+     },
+     "trend": "mixed",
+     "turnover_missing": 0,
+     "rank": 5,
+     "prior_rank": 4,
+     "representatives": [
+      {
+       "instrument_id": 289,
+       "exchange": "TWSE",
+       "symbol": "2345",
+       "name": "智邦",
+       "turnover": 6526561465.0,
+       "return_1d": -0.04229607250755285,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 1466,
+       "exchange": "TPEx",
+       "symbol": "3081",
+       "name": "聯亞",
+       "turnover": 5752641550.0,
+       "return_1d": -0.03873239436619713,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 829,
+       "exchange": "TWSE",
+       "symbol": "6285",
+       "name": "啟碁",
+       "turnover": 4873125323.0,
+       "return_1d": 0.03422982885085557,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "empty_reason": null,
+   "inflow": [
+    {
+     "group_id": "official-industry-3dc064dd4f87e891",
+     "name": "資訊服務",
+     "members": 47,
+     "with_return": 46,
+     "share": 0.03097854629355749,
+     "prior_share": 0.01886265452483687,
+     "share_change_pp": 1.211589176872062,
+     "return_1d": 0.017006680809161484,
+     "return_5d": 0.06272780079611061,
+     "rs_1d": 0.04201763868258593,
+     "rs_5d": 0.13648319534994913,
+     "breadth": {
+      "up": 21,
+      "down": 24,
+      "flat": 1
+     },
+     "trend": "warming",
+     "turnover_missing": 0
+    },
+    {
+     "group_id": "official-industry-622a959665312ecd",
+     "name": "數位雲端",
+     "members": 40,
+     "with_return": 37,
+     "share": 0.024629909650268407,
+     "prior_share": 0.013274206838636088,
+     "share_change_pp": 1.135570281163232,
+     "return_1d": 0.003903050002543909,
+     "return_5d": 0.018046388276073893,
+     "rs_1d": 0.028914007875968352,
+     "rs_5d": 0.0918017828299124,
+     "breadth": {
+      "up": 18,
+      "down": 17,
+      "flat": 2
+     },
+     "trend": "warming",
+     "turnover_missing": 1
+    },
+    {
+     "group_id": "official-industry-0435ae1f54a7615d",
+     "name": "航運",
+     "members": 34,
+     "with_return": 34,
+     "share": 0.015314132175939417,
+     "prior_share": 0.01142501720702102,
+     "share_change_pp": 0.3889114968918398,
+     "return_1d": -0.013197269871776237,
+     "return_5d": -0.01986597990502107,
+     "rs_1d": 0.011813688001648207,
+     "rs_5d": 0.053889414648817434,
+     "breadth": {
+      "up": 6,
+      "down": 27,
+      "flat": 1
+     },
+     "trend": "warming",
+     "turnover_missing": 0
+    }
+   ],
+   "outflow": [
+    {
+     "group_id": "official-industry-619f4b496b333d8f",
+     "name": "電子零組件",
+     "members": 210,
+     "with_return": 204,
+     "share": 0.21800672169273436,
+     "prior_share": 0.2261978449509198,
+     "share_change_pp": -0.819112325818544,
+     "return_1d": -0.015427694703737886,
+     "return_5d": -0.08571582847808977,
+     "rs_1d": 0.009583263169686558,
+     "rs_5d": -0.011960433924251265,
+     "breadth": {
+      "up": 37,
+      "down": 157,
+      "flat": 10
+     },
+     "trend": "cooling",
+     "turnover_missing": 6
+    },
+    {
+     "group_id": "official-industry-d60be8febbae1cd6",
+     "name": "電腦及週邊",
+     "members": 111,
+     "with_return": 110,
+     "share": 0.05387635958127665,
+     "prior_share": 0.060407525791219295,
+     "share_change_pp": -0.6531166209942645,
+     "return_1d": -0.010614627869923482,
+     "return_5d": -0.052947133608429585,
+     "rs_1d": 0.014396330003500962,
+     "rs_5d": 0.02080826094540892,
+     "breadth": {
+      "up": 25,
+      "down": 78,
+      "flat": 7
+     },
+     "trend": "mixed",
+     "turnover_missing": 1
+    },
+    {
+     "group_id": "official-industry-1858340d045a575f",
+     "name": "半導體",
+     "members": 207,
+     "with_return": 206,
+     "share": 0.3793145963556795,
+     "prior_share": 0.3857652520271751,
+     "share_change_pp": -0.6450655671495609,
+     "return_1d": -0.02084124818801019,
+     "return_5d": -0.08983780127885467,
+     "rs_1d": 0.004169709685414254,
+     "rs_5d": -0.016082406725016166,
+     "breadth": {
+      "up": 27,
+      "down": 173,
+      "flat": 6
+     },
+     "trend": "cooling",
+     "turnover_missing": 0
+    }
+   ]
+  },
+  "theme": {
+   "board": "theme",
+   "label": "跨業題材（題材表）",
+   "rank_source": "theme_heat_v1",
+   "rank_date": "2026-12-15",
+   "prior_rank_date": "2026-12-08",
+   "groups": 23,
+   "hot": [
+    {
+     "group_id": "theme-cybersecurity",
+     "name": "資安",
+     "members": 3,
+     "with_return": 3,
+     "share": 0.0184434991915171,
+     "prior_share": 0.010926609945845402,
+     "share_change_pp": 0.7516889245671697,
+     "return_1d": 0.05511463806744277,
+     "return_5d": 0.1299565140435319,
+     "rs_1d": 0.08012559594086721,
+     "rs_5d": 0.2037119085973704,
+     "breadth": {
+      "up": 3,
+      "down": 0,
+      "flat": 0
+     },
+     "trend": "warming",
+     "turnover_missing": 0,
+     "rank": 1,
+     "prior_rank": 1,
+     "representatives": [
+      {
+       "instrument_id": 973,
+       "exchange": "TWSE",
+       "symbol": "7765",
+       "name": "中華資安",
+       "turnover": 11131284680.0,
+       "return_1d": 0.014207650273224015,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 2203,
+       "exchange": "TPEx",
+       "symbol": "8099",
+       "name": "大世科",
+       "turnover": 789535492.0,
+       "return_1d": 0.09770114942528751,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 2052,
+       "exchange": "TPEx",
+       "symbol": "6690",
+       "name": "安碁資訊",
+       "turnover": 476915191.0,
+       "return_1d": 0.05343511450381677,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "theme-biotech-pharma",
+     "name": "生技製藥",
+     "members": 6,
+     "with_return": 6,
+     "share": 0.006318496913818503,
+     "prior_share": 0.007184145072744122,
+     "share_change_pp": -0.08656481589256185,
+     "return_1d": -0.007422280283687188,
+     "return_5d": 0.05727242562279352,
+     "rs_1d": 0.017588677589737256,
+     "rs_5d": 0.13102782017663203,
+     "breadth": {
+      "up": 2,
+      "down": 3,
+      "flat": 1
+     },
+     "trend": "mixed",
+     "turnover_missing": 0,
+     "rank": 2,
+     "prior_rank": 9,
+     "representatives": [
+      {
+       "instrument_id": 841,
+       "exchange": "TWSE",
+       "symbol": "6446",
+       "name": "藥華藥",
+       "turnover": 2283355885.0,
+       "return_1d": 0.0,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 190,
+       "exchange": "TWSE",
+       "symbol": "1795",
+       "name": "美時",
+       "turnover": 1512856907.0,
+       "return_1d": 0.007194244604316502,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 846,
+       "exchange": "TWSE",
+       "symbol": "6472",
+       "name": "保瑞",
+       "turnover": 339386918.0,
+       "return_1d": -0.025682182985553692,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "theme-defense-drone",
+     "name": "軍工／無人機",
+     "members": 5,
+     "with_return": 5,
+     "share": 0.0031266681123126075,
+     "prior_share": 0.001100614610866405,
+     "share_change_pp": 0.20260535014462025,
+     "return_1d": 0.02421767831543531,
+     "return_5d": 0.038615134435309215,
+     "rs_1d": 0.04922863618885975,
+     "rs_5d": 0.11237052898914772,
+     "breadth": {
+      "up": 4,
+      "down": 1,
+      "flat": 0
+     },
+     "trend": "warming",
+     "turnover_missing": 0,
+     "rank": 3,
+     "prior_rank": 10,
+     "representatives": [
+      {
+       "instrument_id": 447,
+       "exchange": "TWSE",
+       "symbol": "2634",
+       "name": "漢翔",
+       "turnover": 1493543151.0,
+       "return_1d": 0.005769230769230749,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 994,
+       "exchange": "TWSE",
+       "symbol": "8033",
+       "name": "雷虎",
+       "turnover": 353929923.0,
+       "return_1d": 0.09913793103448287,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 451,
+       "exchange": "TWSE",
+       "symbol": "2645",
+       "name": "長榮航太",
+       "turnover": 227798923.0,
+       "return_1d": 0.01941747572815533,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "theme-robot",
+     "name": "機器人",
+     "members": 4,
+     "with_return": 4,
+     "share": 0.0063969237441337985,
+     "prior_share": 0.006014018779473989,
+     "share_change_pp": 0.03829049646598094,
+     "return_1d": 0.004136478866757581,
+     "return_5d": -0.02293720773804725,
+     "rs_1d": 0.029147436740182026,
+     "rs_5d": 0.050818186815791255,
+     "breadth": {
+      "up": 2,
+      "down": 2,
+      "flat": 0
+     },
+     "trend": "warming",
+     "turnover_missing": 0,
+     "rank": 4,
+     "prior_rank": 3,
+     "representatives": [
+      {
+       "instrument_id": 300,
+       "exchange": "TWSE",
+       "symbol": "2359",
+       "name": "所羅門",
+       "turnover": 1843198793.0,
+       "return_1d": 0.021739130434782705,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 688,
+       "exchange": "TWSE",
+       "symbol": "4576",
+       "name": "大銀微系統",
+       "turnover": 1771987750.0,
+       "return_1d": -0.03340757238307357,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 139,
+       "exchange": "TWSE",
+       "symbol": "1590",
+       "name": "亞德客-KY",
+       "turnover": 600211163.0,
+       "return_1d": -0.031512605042016806,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "group_id": "theme-asic-ip",
+     "name": "ASIC／矽智財",
+     "members": 6,
+     "with_return": 6,
+     "share": 0.05648917941281308,
+     "prior_share": 0.05380545349313319,
+     "share_change_pp": 0.26837259196798924,
+     "return_1d": -0.030418855202995105,
+     "return_5d": -0.054923943276042,
+     "rs_1d": -0.005407897329570661,
+     "rs_5d": 0.018831451277796507,
+     "breadth": {
+      "up": 2,
+      "down": 4,
+      "flat": 0
+     },
+     "trend": "warming",
+     "turnover_missing": 0,
+     "rank": 5,
+     "prior_rank": 4,
+     "representatives": [
+      {
+       "instrument_id": 631,
+       "exchange": "TWSE",
+       "symbol": "3661",
+       "name": "世芯-KY",
+       "turnover": 18642105120.0,
+       "return_1d": 0.012376237623762387,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 598,
+       "exchange": "TWSE",
+       "symbol": "3443",
+       "name": "創意",
+       "turnover": 15761937415.0,
+       "return_1d": 0.003341687552213868,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      },
+      {
+       "instrument_id": 1579,
+       "exchange": "TPEx",
+       "symbol": "3529",
+       "name": "力旺",
+       "turnover": 2521260345.0,
+       "return_1d": -0.05441176470588238,
+       "status": {
+        "short": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        },
+        "hold": {
+         "code": "no_data",
+         "label": "無資料",
+         "detail": "今天名單未產出（呼叫出錯）"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "empty_reason": null,
+   "inflow": [
+    {
+     "group_id": "theme-abf-substrate",
+     "name": "ABF 載板",
+     "members": 3,
+     "with_return": 3,
+     "share": 0.0610867451913873,
+     "prior_share": 0.05076405816941816,
+     "share_change_pp": 1.032268702196914,
+     "return_1d": -0.0667103605319918,
+     "return_5d": -0.21988397188970651,
+     "rs_1d": -0.04169940265856735,
+     "rs_5d": -0.146128577335868,
+     "breadth": {
+      "up": 0,
+      "down": 3,
+      "flat": 0
+     },
+     "trend": "mixed",
+     "turnover_missing": 0
+    },
+    {
+     "group_id": "theme-leo-satellite",
+     "name": "低軌衛星",
+     "members": 7,
+     "with_return": 7,
+     "share": 0.0265521139200746,
+     "prior_share": 0.017195383046400836,
+     "share_change_pp": 0.9356730873673762,
+     "return_1d": -0.01638555514540631,
+     "return_5d": -0.08460357329553957,
+     "rs_1d": 0.008625402728018133,
+     "rs_5d": -0.010848178741701062,
+     "breadth": {
+      "up": 2,
+      "down": 5,
+      "flat": 0
+     },
+     "trend": "mixed",
+     "turnover_missing": 0
+    },
+    {
+     "group_id": "theme-cybersecurity",
+     "name": "資安",
+     "members": 3,
+     "with_return": 3,
+     "share": 0.0184434991915171,
+     "prior_share": 0.010926609945845402,
+     "share_change_pp": 0.7516889245671697,
+     "return_1d": 0.05511463806744277,
+     "return_5d": 0.1299565140435319,
+     "rs_1d": 0.08012559594086721,
+     "rs_5d": 0.2037119085973704,
+     "breadth": {
+      "up": 3,
+      "down": 0,
+      "flat": 0
+     },
+     "trend": "warming",
+     "turnover_missing": 0
+    }
+   ],
+   "outflow": [
+    {
+     "group_id": "theme-copper-foil",
+     "name": "銅箔／銅箔基板",
+     "members": 7,
+     "with_return": 7,
+     "share": 0.05349483336670385,
+     "prior_share": 0.06282658066697282,
+     "share_change_pp": -0.9331747300268964,
+     "return_1d": -0.02409678703408042,
+     "return_5d": -0.11537224501076886,
+     "rs_1d": 0.0009141708393440237,
+     "rs_5d": -0.04161685045693035,
+     "breadth": {
+      "up": 0,
+      "down": 7,
+      "flat": 0
+     },
+     "trend": "cooling",
+     "turnover_missing": 0
+    },
+    {
+     "group_id": "theme-memory",
+     "name": "記憶體",
+     "members": 6,
+     "with_return": 6,
+     "share": 0.029879407451290137,
+     "prior_share": 0.037358723657431814,
+     "share_change_pp": -0.7479316206141676,
+     "return_1d": -0.01057394381067911,
+     "return_5d": -0.12495205076695419,
+     "rs_1d": 0.014437014062745335,
+     "rs_5d": -0.051196656213115685,
+     "breadth": {
+      "up": 1,
+      "down": 5,
+      "flat": 0
+     },
+     "trend": "cooling",
+     "turnover_missing": 0
+    },
+    {
+     "group_id": "theme-silicon-photonics",
+     "name": "矽光子／光通訊",
+     "members": 8,
+     "with_return": 8,
+     "share": 0.020267416969261605,
+     "prior_share": 0.02448915354489672,
+     "share_change_pp": -0.4221736575635116,
+     "return_1d": -0.05140247449595081,
+     "return_5d": -0.17326702919327738,
+     "rs_1d": -0.026391516622526368,
+     "rs_5d": -0.09951163463943888,
+     "breadth": {
+      "up": 0,
+      "down": 8,
+      "flat": 0
+     },
+     "trend": "cooling",
+     "turnover_missing": 0
+    }
+   ]
+  }
+ },
+ "lists": {
+  "short": {
+   "kind": "short",
+   "label": "短線",
+   "status": "failed",
+   "reason": "cli_error",
+   "reading_id": 21,
+   "list_date": "2026-12-15",
+   "prompt_version": "ai_short_v1",
+   "picks": 0,
+   "pool_versions": [
+    "short_pool_v1"
+   ],
+   "pool_run_ids": [],
+   "pool_read": false,
+   "briefing": {
+    "day": "2026-12-16",
+    "state": "failed",
+    "state_text": "今日失敗",
+    "text": "今日失敗：呼叫出錯",
+    "reason": "cli_error",
+    "reason_text": "呼叫出錯",
+    "reading_id": 21,
+    "status": "failed",
+    "trigger": "scheduler",
+    "pick_count": null,
+    "generated_at": null,
+    "generated_text": null,
+    "list_date": null,
+    "stale": null
+   }
+  },
+  "hold": {
+   "kind": "hold",
+   "label": "波段",
+   "status": "failed",
+   "reason": "cli_error",
+   "reading_id": 22,
+   "list_date": "2026-12-15",
+   "prompt_version": "ai_hold_v1",
+   "picks": 0,
+   "pool_versions": [
+    "candidate_pool_v2",
+    "candidate_pool_v1"
+   ],
+   "pool_run_ids": [],
+   "pool_read": false,
+   "briefing": {
+    "day": "2026-12-16",
+    "state": "failed",
+    "state_text": "今日失敗",
+    "text": "今日失敗：呼叫出錯",
+    "reason": "cli_error",
+    "reason_text": "呼叫出錯",
+    "reading_id": 22,
+    "status": "failed",
+    "trigger": "scheduler",
+    "pick_count": null,
+    "generated_at": null,
+    "generated_text": null,
+    "list_date": null,
+    "stale": null
+   }
+  }
+ },
+ "empty_reason": null,
+ "total_turnover": 672200824489.0
+}
