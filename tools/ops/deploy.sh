@@ -20,6 +20,17 @@
 #     kept until the new containers are up, so no job starts meanwhile; a held one refuses the
 #     deploy. With none of them running no job can hold a lock, and none is taken. A scheduler
 #     of an image before #340 does not know --keep-stdin: exit 2, stop it first;
+#   - a Taipei trading day between 08:15:00 and 08:50:00, both included (#1618): the morning
+#     list and its message run then (night 08:15, preopen 08:20, premarket-ai, ai-list and
+#     ai-short 08:21, notify 08:45) and most take no lock the check above sees; recreating
+#     the scheduler kills them (12/16, #1603). The clock is the host's in Taipei (DEPLOY_NOW,
+#     an ISO time with an offset, is a test clock for the tests and the deploy smoke, as
+#     DEPLOY_LOCK_WAIT is: not a bypass, and printed on stderr whenever it is set); a Monday to
+#     Friday inside the window asks the container that would hold the locks whether the
+#     stored calendar marks the day closed (morning_window.py, worker.notify.is_trading_day);
+#     one it cannot read counts as a trading day. With no api or scheduler running no job can
+#     be killed, and nothing is asked. Asked again after the build, before any container
+#     changes, as the DB revision check below. The refusal names when to deploy again;
 #   - the tag predates #340: its docker-compose.yml does not tag the images with
 #     STOCK_RELEASE_TAG, so what runs could not be told from the image;
 #   - after the build, before any container changes (#456): the alembic_version of the
@@ -106,6 +117,14 @@ for port in "$web_port" "$api_port"; do
 done
 [[ "$lock_wait" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_LOCK_WAIT 要是正整數秒：$lock_wait" 64
 find_python
+# The Taipei clock for the morning window (#1618): DEPLOY_NOW, else the real one.
+now_args=()
+if [ -n "${DEPLOY_NOW:-}" ]; then
+  now_args=("$DEPLOY_NOW")
+  printf '%s: 測試時鐘 DEPLOY_NOW=%s（不是旁路；正式部署不設）\n' "$(basename "$0")" "$DEPLOY_NOW" >&2
+fi
+"$python" -X utf8 - window ${now_args[@]+"${now_args[@]}"} <"$script_dir/morning_window.py" >/dev/null \
+  || die "DEPLOY_NOW 要是含時區的 ISO 時間：${DEPLOY_NOW:-}" 64
 
 # extra: more JSON members for the refusal line (the DB revision check's).
 extra=""
@@ -191,6 +210,28 @@ holder="$scheduler"
 [ -n "$holder" ] || holder="$(service api False)"
 [ -n "$holder" ] || holder="$(service api "")"
 [ -n "$holder" ] || holder="$(service scheduler "")"
+
+# --- the morning window (#1618), before the locks and the build -----------------------------
+# morning REFUSE: on a Taipei trading day between 08:15 and 08:50 refuse with REFUSE (refuse,
+# or refuse_built after the build). The holder's answer is kept for the day.
+calendar_day="" calendar_kind=""
+morning() {
+  local line word day reopen note=""
+  line="$("$python" -X utf8 - window ${now_args[@]+"${now_args[@]}"} <"$script_dir/morning_window.py")" \
+    || die "讀不到台北時間（morning_window.py）" 2
+  read -r word day reopen <<<"${line//$'\r'/}"
+  [ "$word" = inside ] && [ -n "$holder" ] || return 0
+  if [ "$day" != "$calendar_day" ]; then
+    calendar_kind="$(dk exec -i "$holder" python -X utf8 - calendar "$day" /data/stock.db \
+      <"$script_dir/morning_window.py")" || calendar_kind=unreadable
+    calendar_kind="${calendar_kind//$'\r'/}" calendar_day="$day"
+  fi
+  [ "$calendar_kind" = closed ] && return 0
+  [ "$calendar_kind" = trading ] || note="（容器 ${holder:0:12} 讀不到休市表，當交易日）"
+  "$1" "台北交易日 $day 08:15～08:50 是早上的名單與通知時段（night 08:15、AI 判讀與名單 08:21、notify 08:45），部署會殺掉跑到一半的 job$note；下一個可部署時間：台北 ${reopen/T/ } 起"
+}
+morning refuse
+
 locks=none previous=""
 if [ -n "$holder" ]; then
   # Each lock runs the next as its child; the innermost says so and reads stdin until this
@@ -340,6 +381,9 @@ sys.exit(0 if agent_provider.PROVIDER == "codex" and home == "/home/app/stock-co
          and news_llm.preflight()[0] else 1)
 ' </dev/null || refuse_built "scheduler 無法確認 Codex 專用掛載、寫入權限或 ChatGPT 登入"
 fi
+
+# The build took minutes: the window again, before the record and any container changes.
+morning refuse_built
 
 [ -n "$operator" ] || operator="$(git -C "$repo_root" config user.name)" || operator="${USERNAME:-${USER:-unknown}}"
 deployed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"

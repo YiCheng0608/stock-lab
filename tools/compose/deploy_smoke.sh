@@ -74,6 +74,9 @@ git -C "$repo" ls-files -z | tar -C "$repo" --null -T - -cf - | tar -xf - -C "$w
 "$python" "$repo/tools/compose/smoke_clock.py" rewrite "$work/src/docker-compose.yml" \
     || fail "could not put the scheduler on the quiet clock"
 quiet_day="$("$python" "$repo/tools/compose/smoke_clock.py" day | tr -d '\r')"
+# deploy.sh's own clock for its morning window (#1618): the same quiet moment, never inside it
+# (backend/tests/test_deploy_window.py).
+quiet_now="$("$python" "$repo/tools/compose/smoke_clock.py" now | tr -d '\r')"
 git_q -C "$work/src" init --quiet
 git_q -C "$work/src" add -A
 git_q -C "$work/src" commit --quiet -m "deploy smoke"
@@ -99,7 +102,7 @@ chmod +x "$work/bin/gh"
 bin="$work/bin"
 command -v cygpath > /dev/null && bin="$(cygpath -u "$bin")"
 deploy() {
-    PATH="$bin:$PATH" STOCK_PYTHON="$python" bash "$repo/tools/ops/deploy.sh" "$1" \
+    PATH="$bin:$PATH" STOCK_PYTHON="$python" DEPLOY_NOW="$quiet_now" bash "$repo/tools/ops/deploy.sh" "$1" \
         --checkout "$release" --project "$project" --operator deploy-smoke --no-comment \
         --web-port "$WEB_PORT" --api-port "$API_PORT" --env-file "$STOCK_ENV_FILE"
 }
