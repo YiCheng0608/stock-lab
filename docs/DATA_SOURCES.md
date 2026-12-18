@@ -1348,7 +1348,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 正式 DB 的季報大項與現金流量
 
-正式 DB 的 `quarterly_statements`（0042）原本只建空表，AI 持有名單的輸入因此每天列「季報的資產負債與現金流：正式資料庫無資料」與「季度 ROE：候選池各檔都無資料」（[#1603](https://github.com/YiCheng0608/stock-lab/issues/1603#issuecomment-7812574155)）。[#1617](https://github.com/YiCheng0608/stock-lab/issues/1617) 比較了三種做法，選定 **A＋B，不用 C**（[決定 7838517134](https://github.com/YiCheng0608/stock-lab/issues/1617#issuecomment-7838517134)）。A、B 都算現有官方來源的新端點，比照 [#1 7205627029](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7205627029)。正式 DB 怎麼收、排程與看門狗，見 #1617 決定第 4 點另開的收資料單（單號待統籌建單後補上）。比較與實測見 [#1617 回報 7837924888](https://github.com/YiCheng0608/stock-lab/issues/1617#issuecomment-7837924888)：2026-12-18 送出 17 個官方請求，MOPS 舊站 0 個。
+正式 DB 的 `quarterly_statements`（0042）原本只建空表，AI 持有名單的輸入因此每天列「季報的資產負債與現金流：正式資料庫無資料」與「季度 ROE：候選池各檔都無資料」（[#1603](https://github.com/YiCheng0608/stock-lab/issues/1603#issuecomment-7812574155)）。[#1617](https://github.com/YiCheng0608/stock-lab/issues/1617) 比較了三種做法，選定 **A＋B，不用 C**（[決定 7838517134](https://github.com/YiCheng0608/stock-lab/issues/1617#issuecomment-7838517134)）。A、B 都算現有官方來源的新端點，比照 [#1 7205627029](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7205627029)。正式 DB 怎麼收、排程與看門狗，見 [#1643](https://github.com/YiCheng0608/stock-lab/issues/1643)。比較與實測見 [#1617 回報 7837924888](https://github.com/YiCheng0608/stock-lab/issues/1617#issuecomment-7837924888)：2026-12-18 送出 17 個官方請求，MOPS 舊站 0 個。
 
 | 做法 | 端點 | 欄位 | 期別 | 請求量與耗時 | 限制 |
 | --- | --- | --- | --- | --- | --- |
