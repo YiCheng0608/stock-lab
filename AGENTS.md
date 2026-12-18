@@ -31,7 +31,7 @@
 ## 任務生命週期
 
 1. **建 Issue**：目標、範圍與不做事項、3～5 條可驗收的 AC、依賴、對應里程碑與依據；套對應的 milestone。要不要建 Issue 依工作手冊的[分流](docs/WORKFLOW.md#分流)。
-2. **開 worktree**：以 Orca 從最新 `origin/master` 建 `task/<issue>-<slug>`，啟動工程師 session 並送任務全文。
+2. **開 worktree**：一律用 [`dispatch.sh`](tools/ops/dispatch.sh)（Claude、Codex 都一樣；provider 見[代理切換](docs/ops/AGENT_PROVIDERS.md)）從最新 `origin/master` 建 `task/<issue>-<slug>`，啟動工程師 session 並送任務全文；它帶 `--no-parent`，Orca 不會把新 worktree 掛在 master 底下。沒帶 `--no-parent` 的 `orca worktree create` 與指定 parent 的 create／set 由 hook 擋（#1600，[GUARDRAILS](docs/GUARDRAILS.md#規則與強制手段)）；已掛上 parent 的用 `orca worktree set --worktree <選擇器> --no-parent` 修。
 3. **實作與自測**：工程師在 worktree 完成程式、測試與文件；跑改動相關的後端測試檔與 `ruff`（全套後端 `pytest` 由 PR CI 跑）、前端測試與 build（見[工作手冊](docs/WORKFLOW.md#本機檢查)）。
 4. **PR**：描述做了什麼、怎麼驗、未做什麼；`Closes #<issue>`。CI 必須綠。
 5. **Review 與合併**：統籌 review（必要時獨立 review），以 merge commit 合併；不 squash／rebase、不直接 push master。

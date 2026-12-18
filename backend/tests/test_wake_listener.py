@@ -678,3 +678,67 @@ def test_a_shell_that_exported_msys_no_pathconv_still_starts_and_patrols(h) -> N
         assert f"wake listener：執行中（127.0.0.1:{one.port}）" in patrol.stdout
     finally:
         _end(_listener_pids(h))
+
+
+def _terminals_direct(h: Harness, **env: str) -> subprocess.CompletedProcess:
+    """wake_listener.py --terminals with the fake orca, as monitor.sh runs it."""
+    return h.run_bash(
+        'exec "$STOCK_PYTHON" -X utf8 "$1" --terminals --orca orca',
+        (h.ops / "wake_listener.py").as_posix(),
+        **env,
+    )
+
+
+def _call_lines(stderr: str) -> list[tuple[str, float, str]]:
+    out = []
+    for line in stderr.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[0] == "call":
+            out.append((parts[1], float(parts[2]), parts[3]))
+    return out
+
+
+@needs_exec_orca
+def test_terminals_writes_each_orca_call_it_made(h) -> None:
+    """#1613 AC-1: --terminals writes `call <name> <seconds> <result>` on stderr for each
+    orca call (list, show, and read at a menu); a slow one shows its time; stdout is the
+    answer as before."""
+    from test_event_monitor import ENGINEER, _engineer
+
+    _engineer(h, wait={"source": "hook"})
+    h.write("orca_terminal_show.hook", "sleep 1\n")
+    result = _terminals_direct(h)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["result"]["terminals"][0]["handle"] == ENGINEER
+    calls = _call_lines(result.stderr)
+    assert [(n, r) for n, _, r in calls] == [
+        ("terminal_list", "ok"),
+        ("terminal_show", "ok"),
+        ("terminal_read", "ok"),
+    ], result.stderr
+    assert 1.0 <= calls[1][1] < 10
+
+
+@needs_exec_orca
+def test_terminals_writes_a_timed_out_and_a_failed_call(h, monkeypatch) -> None:
+    """#1613 AC-1: an orca call past its time is timeout, one that fails exit<N>; no list
+    is still exit 1 with the reason after the call lines."""
+    from test_event_monitor import _engineer, _listener_module
+
+    _engineer(h, wait=None)
+    h.write("orca_terminal_list.hook", "sleep 5\n")
+    module = _listener_module()
+    monkeypatch.setattr(module, "TERMINAL_CALL_TIMEOUT", 1)
+    monkeypatch.setenv("FAKE_DIR", h.fake.as_posix())
+    calls: list = []
+    assert module.engineer_terminals((h.bin / "orca").as_posix(), calls) is None
+    [(name, seconds, result)] = calls
+    assert (name, result) == ("terminal_list", "timeout") and 1 <= seconds < 4
+    (h.fake / "orca_terminal_list.hook").unlink()
+    h.answer("orca_terminal_list", {"ok": False, "error": {"code": "x"}})
+    result = _terminals_direct(h)
+    assert result.returncode == 1
+    assert _call_lines(result.stderr) == [
+        ("terminal_list", _call_lines(result.stderr)[0][1], "exit1")
+    ]
+    assert result.stderr.strip().splitlines()[-1] == "orca terminal list 讀不到"

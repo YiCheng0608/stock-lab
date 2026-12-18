@@ -175,6 +175,7 @@ def _reading(
     minute=22,
     checks=None,
     payload=None,
+    trigger="scheduler",
 ):
     at = datetime(day.year, day.month, day.day, 0, minute)
     reading = AiListReading(
@@ -183,7 +184,7 @@ def _reading(
         list_date=list_date,
         role="champion",
         sequence=sequence,
-        trigger="scheduler",
+        trigger=trigger,
         prompt_version=version,
         prompt_sha256="0" * 64,
         schema_sha256="0" * 64,
@@ -703,10 +704,10 @@ def test_the_other_list_unreadable_leaves_only_the_badges_out(db, monkeypatch):
     )
     shown = ai_list._shown
 
-    def broken(db, kind, session_date, today):
+    def broken(db, kind, session_date, today, as_of=None):
         if kind == "short":
             raise RuntimeError("bad row")
-        return shown(db, kind, session_date, today)
+        return shown(db, kind, session_date, today, as_of)
 
     monkeypatch.setattr(ai_list, "_shown", broken)
     # The logger itself, not caplog: other tests of the suite reconfigure logging.
@@ -1312,8 +1313,9 @@ def test_the_text_is_the_ai_list_with_its_date_and_mark(db):
     message = notify.text(_card(db))
     _well_formed(message)
     lines = message.splitlines()
-    assert lines[:10] == [
+    assert lines[:11] == [
         "📋 <b>AI 持有名單 2026/09/07（一）開盤前</b> · AI 推論，未經驗證",
+        "AI 持有名單 今日新單・生成 08:22・基準日 09/04",
         f"模型 {MODEL}・提示 {PROMPT_VERSION}",
         f"<b>大盤</b> 中性（把握低）：{MARKET_REASON}",
         "<b>族群</b>：PCB 可能正向",
@@ -1325,7 +1327,7 @@ def test_the_text_is_the_ai_list_with_its_date_and_mark(db):
         "　進場區 44.40～46.05｜停損 42.00｜目標 48.95｜RR 1.20",
         f"　{PICK_REASON}",
     ]
-    assert lines[10:13] == [
+    assert lines[11:14] == [
         "<b>3. 9999 範例</b>｜突破｜把握中",
         "　價位未通過核對，未顯示",
         f"　{PICK_REASON}",
@@ -1344,23 +1346,26 @@ def test_a_failed_day_sends_the_list_before_with_its_first_line(db):
     _reading(db, status="failed", reason="timeout")
     card = _card(db)
     lines = notify.text(card).splitlines()
+    # #1603: today's failure first, the list before marked as not today's signal.
+    first = "AI 持有名單 今日失敗：呼叫逾時；以下是舊單，非今日訊號（09/04）"
     assert lines[:2] == [
-        "今天的 AI 持有名單沒有產出（呼叫逾時）；以下是 09/04 的名單",
+        first,
         "📋 <b>AI 持有名單 2026/09/04（五）開盤前</b> · AI 推論，未經驗證",
     ]
     assert notify.caption(card) == (
-        "<b>AI 持有名單 09/04（五）</b>・09/04 的名單・3 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/07（一）</b>・今日失敗・舊單，非今日訊號（09/04）"
+        "・3 檔・AI 推論，未經驗證"
     )
     html = notify_card.card_html(card)
-    assert '<span class="stale">09/04 的名單</span>' in html
-    assert "今天的 AI 持有名單沒有產出（呼叫逾時）；以下是 09/04 的名單" in html
+    assert '<span class="stale">舊單</span>' in html
+    assert first in html
 
 
 def test_no_list_at_all_sends_one_line_and_the_us_block(db):
     _reading(db, status="failed", reason="timeout")
     card = _card(db, rules={"status": "not_computed"})
     lines = notify.text(card).splitlines()
-    assert lines[0] == "今天的 AI 持有名單沒有產出（呼叫逾時）"
+    assert lines[0] == "AI 持有名單 今日失敗：呼叫逾時"
     assert (
         "（規則名單：無資料）" in lines and "🌎 <b>隔夜美股</b>（09/04 收盤）" in lines
     )
@@ -1447,7 +1452,7 @@ def test_the_card_has_the_picks_levels_and_the_rule_line(db):
     assert "（規則名單 3 檔見今日名單頁）" in html
     assert 'class="stale"' not in html  # today's list
     assert notify.caption(card) == (
-        "<b>AI 持有名單 09/07（一）</b>・3 檔・AI 推論，未經驗證"
+        "<b>AI 持有名單 09/07（一）</b>・今日新單・3 檔・AI 推論，未經驗證"
     )
     # Three picks, one with the note: the height adds each fixed part.
     base = notify_card.card_height(
@@ -1466,7 +1471,7 @@ def test_an_empty_list_sends_its_reason(db):
     assert '<div class="reason">今天 AI 沒有列股票：大盤偏空、信心不低</div>' in html
     assert (
         notify.caption(card)
-        == "<b>AI 持有名單 09/07（一）</b>・0 檔・AI 推論，未經驗證"
+        == "<b>AI 持有名單 09/07（一）</b>・今日無推薦・0 檔・AI 推論，未經驗證"
     )
     p = notify_card
     without = notify.Content(

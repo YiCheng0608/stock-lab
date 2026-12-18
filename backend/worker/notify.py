@@ -20,11 +20,18 @@ the picture and the text have the same picks, levels and US lines, word for word
   first reason), 族群 (the first five with their direction), then each pick in rank order: its
   code and name with 判讀方式 and 把握, its levels (「進場 站上 233.00（不追 236.50）｜停損
   226.00｜目標 243.50／254.50｜RR 1.50」, a pullback's 「進場區 X～Y」) and its first reason.
+  The day's state (#1603, ``app.ai_list.briefing``) is one line: under the title (and
+  the short list's line) for today's own list, 「AI 短線名單 今日新單・生成 08:23・基準日
+  12/16」 (今日無推薦 with no pick, 補跑 for a list by hand or done after 08:45); first,
+  before the old list's title, when the list is not today's: 「AI 短線名單 今日失敗：呼叫出錯；
+  以下是舊單，非今日訊號（12/14）」 (今日未產出 without a row). Under it 「⚠️ 缺漏：…」, the
+  items 08:20's check found wanting (``worker.preopen.day_gaps``).
   A pick whose levels failed a check reads 「價位未通過核對，未顯示」, one past its validity
   「價位已過有效期（…）」; one with a corporate action after the list date keeps its levels
   with 「（除權息，價位以 MM/DD 為基準）」. Today without a list of its own (failed,
-  rejected, no row): the line 「今天的 AI 短線名單沒有產出（<reason>）；以下是 MM/DD 的名單」
-  before the latest list of that kind before it (#1142 1/4 Q1-5 A); none at all is 「尚無
+  rejected, no row): the state line above, before the latest list of that kind before it
+  (#1142 1/4 Q1-5 A); a view without its ``briefing`` falls back to #1146's line 「今天的
+  AI 短線名單沒有產出（<reason>）；以下是 MM/DD 的名單」 (``_failure``). None at all is 「尚無
   AI 短線名單」. An empty list reads 「今天 AI 沒有列股票：<reason>」. A reading that cannot
   be read or shaped (an exception in ``view`` or ``ai_list``) is the line 「AI 短線名單無法
   讀取」 and a ``--- ai_list unreadable kind=<kind> error=<type>`` log line; its message
@@ -61,7 +68,10 @@ licences, #1 decision 6717084453); a group or channel id is refused. The token n
 a log line, an error or the output: the URL that holds it is built here and never printed,
 and every line is masked first.
 
-The record is the day's log ``<logs>/notify-YYYYMMDD.log`` (the target day; no table): a
+The send record (#1603) is ``notify_sends``, one row a message of each ``--send`` run,
+append only (``send_row``, ``write_send``; none in maintenance mode, a failure to write
+only logged). The run's record is also the day's log ``<logs>/notify-YYYYMMDD.log`` (the
+target day): a
 ``===== start`` line; for each message its text, caption and picture's size and one
 ``--- sent kind=<kind> …`` or ``--- failed kind=<kind> …`` line; then one ``--- result
 status=…`` line and a ``===== end exit=N`` line. A message is ``sent mode=album
@@ -83,8 +93,9 @@ not (a 400
 ``can't parse entities`` is ``parse_error``). A failure is ``failed`` with exit 1, which the
 watchdog reports (``notify_failed``; ``notify_missing`` when the day has no end line;
 ``notify_missed`` when a trading day has only ``too_late``). ``--dry-run`` prints each
-message's caption and text (after a ``message kind=<kind>`` line when there are two) and
-sends nothing; ``--image-out <path>`` draws the pictures there too, each message's apart
+message's caption, text and ``--- state`` line (after a ``message kind=<kind>`` line
+when there are two; with ``--now``, the message as it was then: only the lists finished
+by then) and sends nothing; ``--image-out <path>`` draws the pictures there too, each message's apart
 (#1232): ``<stem>-short.png`` and ``<stem>-hold.png`` beside the path for one page each,
 ``<stem>-short-1.png``… for more, or ``card-short-1.png``… and ``card-hold-1.png``… in a
 directory; with each page's size.
@@ -106,6 +117,7 @@ Only the standard library at the top: serve imports the log reading here
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import http.client
 import json
@@ -117,7 +129,7 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -130,6 +142,8 @@ LOCK = "notify"
 LOG_PREFIX = "notify"
 # serve's trigger (Monday to Friday) and the end of its catch-up: a message after the close
 # is of no use for the day.
+# app.ai_list.SEND_CUTOFF (a list done after it is 補跑, #1603) is this time;
+# test_briefing locks the two together.
 SEND_TIME = (8, 45)
 CATCH_UP_END = (13, 30)
 TIMEOUT_SECONDS = 20.0
@@ -198,6 +212,9 @@ AI_UNREADABLE = {kind: f"{title}無法讀取" for kind, title in AI_LIST_TITLES.
 AI_ERROR = "error"
 RULE_LIST_MISSING = "（規則名單：無資料）"
 AI_MAX_SECTORS = 5
+GAPS_HEAD = "缺漏："
+# The send record waits this long for another writer (#1603), not the engine's 30 s.
+RECORD_BUSY_TIMEOUT_MS = 5000
 # Telegram's 400 for a text its HTML parser refuses.
 PARSE_ERROR_TEXT = "can't parse entities"
 
@@ -363,8 +380,9 @@ class AiList:
     status: str  # done, missing, error
     session_date: date | None = None
     kind: str = HOLD  # short, hold (#1232)
-    # The day had no list of its own (failed, rejected, no row): the line before the
-    # title, 「今天的 AI 名單沒有產出（呼叫逾時）；以下是 11/27 的名單」.
+    # The day's state line (#1603, ``headline``): before the title when the list is not
+    # the day's, 「AI 持有名單 今日失敗：呼叫逾時；以下是舊單，非今日訊號（11/27）」; without a
+    # briefing, #1146's 「今天的 AI 名單沒有產出（呼叫逾時）；以下是 11/27 的名單」.
     failure: str | None = None
     line: str | None = None  # missing, error: the one line instead of the list
     error: str | None = None  # error: the exception's type, for the log
@@ -375,6 +393,13 @@ class AiList:
     sector_items: tuple[str, ...] = ()  # each 「PCB 可能正向」: the card's lines
     picks: tuple[Pick, ...] = ()
     empty: str | None = None  # 「今天 AI 沒有列股票：…」
+    # The day's state (#1603, app.ai_list.briefing): 今日新單, 今日無推薦, 補跑,
+    # 今日失敗, 今日未產出; None from a reading without it.
+    state: str | None = None
+    # 「舊單，非今日訊號（12/14）」 when the list shown is not today's.
+    stale: str | None = None
+    # What the send record keeps of the list (``record_fields``).
+    record: dict[str, Any] | None = None
 
     @property
     def done(self) -> bool:
@@ -488,6 +513,61 @@ def _failure(
     return f"{head}；以下是 {shown:%m/%d} 的名單" if shown else head
 
 
+def headline(brief: dict[str, Any], kind: str = HOLD) -> str:
+    """The message's first line from the day's state (#1603, ``app.ai_list.briefing``):
+    「AI 短線名單 今日新單・生成 08:23・基準日 12/16」, 「AI 短線名單 今日失敗：呼叫出錯；以下是舊單，
+    非今日訊號（12/14）」."""
+
+    parts = [f"{AI_LIST_TITLES[kind]} {brief.get('text') or brief.get('state_text')}"]
+    if brief.get("generated_text"):
+        parts.append(f"生成 {brief['generated_text']}")
+    if brief.get("list_date"):
+        parts.append(f"基準日 {date.fromisoformat(brief['list_date']):%m/%d}")
+    line = "・".join(parts)
+    stale = brief.get("stale") or {}
+    if stale.get("text"):
+        line += f"；以下是{stale['text']}"
+    return line
+
+
+def _reason_texts(reasons: Any) -> list[str]:
+    return [
+        text
+        for reason in reasons or []
+        if isinstance(reason, dict) and (text := (reason.get("text") or "").strip())
+    ]
+
+
+def record_fields(reading: dict[str, Any]) -> dict[str, Any]:
+    """What the send record keeps of a list (#1603): the reading shown and the day's
+    own, its prompt version, model and input snapshot, each pick's reasons."""
+
+    brief = reading.get("briefing") or {}
+    stale = brief.get("stale") or {}
+    reading_id = reading.get("reading_id")
+    return {
+        "briefing_state": brief.get("state"),
+        "stale_date": stale.get("session_date"),
+        "reading_id": reading_id,
+        "day_reading_id": brief.get("reading_id"),
+        "prompt_version": reading.get("prompt_version") if reading_id else None,
+        "llm_model": reading.get("llm_model"),
+        "input_hash": reading.get("input_hash"),
+        "input_location": f"ai_list_readings:{reading_id}.input_json"
+        if reading_id
+        else None,
+        "picks": [
+            {
+                "rank": pick.get("rank"),
+                "symbol": pick.get("symbol"),
+                "name": pick.get("name"),
+                "reasons": _reason_texts(pick.get("reasons")),
+            }
+            for pick in reading.get("picks") or []
+        ],
+    }
+
+
 def _ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
     if reading is None:
         return AiList("missing", kind=kind, line=AI_LIST_MISSING[kind])
@@ -497,13 +577,23 @@ def _ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
             AI_ERROR, kind=kind, line=AI_UNREADABLE[kind], error=reading.get("error")
         )
     today = date.fromisoformat(reading["today"])
+    brief = reading.get("briefing")
+    state = brief.get("state_text") if brief else None
+    stale = ((brief or {}).get("stale") or {}).get("text")
+    record = record_fields(reading)
     if status != "done":
-        failure = _failure(reading.get("failure"), None, today, kind)
+        failure = (
+            headline(brief, kind)
+            if brief
+            else _failure(reading.get("failure"), None, today, kind)
+        )
         return AiList(
             "missing",
             kind=kind,
             failure=failure,
             line=None if failure else AI_LIST_MISSING[kind],
+            state=state,
+            record=record,
         )
     session = date.fromisoformat(reading["session_date"])
     list_date = date.fromisoformat(reading["list_date"])
@@ -522,7 +612,9 @@ def _ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
         "done",
         session_date=session,
         kind=kind,
-        failure=_failure(reading.get("failure"), session, today, kind),
+        failure=headline(brief, kind)
+        if brief
+        else _failure(reading.get("failure"), session, today, kind),
         meta=meta,
         market=f"{stance}（{confidence}）" if confidence else stance,
         market_reason=_first(market.get("reasons")),
@@ -530,6 +622,9 @@ def _ai_list(reading: dict[str, Any] | None, kind: str = HOLD) -> AiList:
         sector_items=items,
         picks=tuple(_pick(pick, list_date) for pick in reading.get("picks") or []),
         empty=reading.get("empty_text"),
+        state=state,
+        stale=stale,
+        record=record,
     )
 
 
@@ -544,13 +639,23 @@ def pick_lines(pick: Pick, reason: bool = True) -> list[str]:
     return lines
 
 
-def ai_list_lines(ai: AiList, shown: int, reasons: int) -> list[str]:
+def ai_list_lines(
+    ai: AiList, shown: int, reasons: int, gaps: str | None = None
+) -> list[str]:
     """The text's AI list: its title with the date and the mark, the model line, 大盤
-    and 族群, then the first SHOWN picks, the first REASONS of them with a reason."""
+    and 族群, then the first SHOWN picks, the first REASONS of them with a reason.
+    The day's state line (#1603) is under the title (and the short list's line) for
+    today's own list, and first
+    (before the old list's title) when the list is not today's; GAPS, the 缺漏 line,
+    right under it."""
 
     lines = []
-    if ai.failure:
-        lines.append(esc(ai.failure))
+    head = [esc(ai.failure)] if ai.failure else []
+    if gaps:
+        head.append(f"⚠️ {esc(gaps)}")
+    if not ai.done or ai.stale or not ai.state:
+        lines += head
+        head = []
     if not ai.done:
         if ai.line:
             lines.append(esc(ai.line))
@@ -559,6 +664,7 @@ def ai_list_lines(ai: AiList, shown: int, reasons: int) -> list[str]:
     if ai.note:
         # The short list's second line (#1223 Q13 A).
         lines.append(esc(ai.note))
+    lines += head
     lines.append(esc(ai.meta))
     market = f"{bold('大盤')} {esc(ai.market)}"
     if ai.market_reason:
@@ -588,6 +694,15 @@ class Content:
     # None when it was not computed.
     rule_count: int | None = None
     show_rule: bool = True
+    # The morning's gaps (#1603, ``worker.preopen.day_gaps``): the model and the
+    # sources 08:20 found wanting, each one item of the 缺漏 line.
+    gaps: tuple[str, ...] = ()
+
+    @property
+    def gaps_line(self) -> str | None:
+        """「缺漏：模型 未登入；日 K 12/15（應為 12/16）」; None without gaps."""
+
+        return f"{GAPS_HEAD}{'；'.join(self.gaps)}" if self.gaps else None
 
     @property
     def rule_line(self) -> str:
@@ -714,9 +829,11 @@ def content(
     kind: str = HOLD,
     us: bool = True,
     show_rule: bool = True,
+    gaps: tuple[str, ...] = (),
 ) -> Content:
     """One message from the API's shapes (``app.ai_list.view`` of KIND,
-    ``foreign_indices`` when US, ``candidate_list`` for the rule list's count)."""
+    ``foreign_indices`` when US, ``candidate_list`` for the rule list's count) and
+    the morning's GAPS."""
 
     return Content(
         today=today,
@@ -724,6 +841,7 @@ def content(
         us=us_view(indexes) if us else None,
         rule_count=_rule_count(rule_listing),
         show_rule=show_rule,
+        gaps=tuple(gaps),
     )
 
 
@@ -732,9 +850,10 @@ def contents(
     readings: dict[str, dict[str, Any] | None],
     indexes: list[dict[str, Any]],
     rule_listing: dict[str, Any] | None = None,
+    gaps: tuple[str, ...] = (),
 ) -> tuple[Content, ...]:
     """The day's messages in the order of KINDS (#1232): the US block in the first,
-    the rule list's line in the hold list's."""
+    the rule list's line in the hold list's, the gaps in each."""
 
     return tuple(
         content(
@@ -745,6 +864,7 @@ def contents(
             kind=kind,
             us=index == 0,
             show_rule=kind == HOLD,
+            gaps=gaps,
         )
         for index, kind in enumerate(KINDS)
     )
@@ -760,7 +880,7 @@ def text(card: Content) -> str:
     if card.us is not None:
         bottom += ["", *us_lines(card.us)]
     while True:
-        lines = ai_list_lines(card.ai, shown, reasons)
+        lines = ai_list_lines(card.ai, shown, reasons, card.gaps_line)
         message_text = "\n".join([*lines, *bottom])
         if length(message_text) <= MAX_CHARS or shown == 0:
             return message_text[:MAX_CHARS]
@@ -774,6 +894,15 @@ def caption(card: Content) -> str:
     """The photo's one line (Telegram HTML): 「AI 短線名單 11/27（五）・3 檔・AI 推論，未經驗證」."""
 
     ai = card.ai
+    if ai.state:
+        # The day's state first (#1603): today's date, never the old list's.
+        title = bold(f"{ai.name} {day_label(card.today)}")
+        parts = [title, esc(ai.state)]
+        if ai.stale:
+            parts.append(esc(ai.stale))
+        if ai.done:
+            parts += [f"{len(ai.picks)} 檔", AI_LIST_MARK]
+        return "・".join(parts)
     day = ai.session_date or card.today
     title = bold(f"{ai.name} {day_label(day)}")
     if not ai.done:
@@ -832,11 +961,15 @@ def previous_session(db, day: date) -> date:
     return cursor
 
 
-def read(db, today: date) -> tuple[Content, ...]:
+def read(
+    db, today: date, gaps: tuple[str, ...] = (), as_of: datetime | None = None
+) -> tuple[Content, ...]:
     """Today's messages from the database (each AI list of today, or the list of
     that kind before it with the reason today has none, the overnight US indexes and
-    the count of the rule list of D - 1), read once for the cards and the texts. A
-    list that cannot be read is its message's one line; the others are read."""
+    the count of the rule list of D - 1), read once for the cards and the texts, with
+    the morning's GAPS. A list that cannot be read is its message's one line; the
+    others are read. AS_OF (an aware time: the dry run's --now, a replay #1603)
+    reads only the lists finished by then."""
 
     from app.ai_list import view as ai_list_view
     from app.candidate_view import candidate_list
@@ -853,14 +986,30 @@ def read(db, today: date) -> tuple[Content, ...]:
     for kind in KINDS:
         try:
             readings[kind] = ai_list_view(
-                db, session_date=today, today=today, kind=kind
+                db,
+                session_date=today,
+                today=today,
+                kind=kind,
+                as_of=_utc_naive(as_of) if as_of else None,
             )
         except Exception as exc:
             # The other list and the US indexes go without it (as #1042 review
             # 7198038610, 1).
             db.rollback()
             readings[kind] = {"status": AI_ERROR, "error": type(exc).__name__}
-    return contents(today, readings, indexes, listing)
+    return contents(today, readings, indexes, listing, gaps)
+
+
+def _utc_naive(moment: datetime) -> datetime:
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def day_gaps(log_dir: Path, day: date) -> tuple[str, ...]:
+    """The 缺漏 line's items from 08:20's check of DAY (``worker.preopen.day_gaps``)."""
+
+    from .preopen import day_gaps as preopen_gaps
+
+    return preopen_gaps(log_dir, day)
 
 
 def messages(db, today: date) -> list[str]:
@@ -1294,9 +1443,12 @@ def dry_run(args: argparse.Namespace, out=None) -> int:
 
     out = out or sys.stdout
     today = _today(args)
+    gaps = day_gaps(_log_dir(args), today)
+    # --now replays the message as it was then (#1603): the lists finished by then.
+    as_of = _clock(args) if getattr(args, "now", None) else None
     with _session() as db:
         trading = is_trading_day(db, today)
-        cards = read(db, today)
+        cards = read(db, today, gaps, as_of)
     print(f"configured={'yes' if configured() else 'no'}", file=out)
     if not trading:
         print(f"non_trading_day={today.isoformat()}（排程這天不送）", file=out)
@@ -1335,8 +1487,107 @@ def _dry_card(args: argparse.Namespace, card: Content, named: bool, out) -> int:
             if count > 1:
                 print(f"images={count} seconds={drawn.seconds}", file=out)
     print(f"caption={caption(card)}", file=out)
-    print(text(card), file=out, flush=True)
+    print(text(card), file=out)
+    print(state_line(card), file=out, flush=True)
     return code
+
+
+def _log_dir(args: argparse.Namespace) -> Path:
+    return Path(
+        os.path.abspath(
+            getattr(args, "log_dir", None) or job.resolve_data_dir(None) / "logs"
+        )
+    )
+
+
+def state_line(card: Content) -> str:
+    """「--- state kind=short state=failed stale=2026-12-14 reading_id=41
+    day_reading_id=45 picks=4 gaps=1」: what the message showed, for the log and the
+    dry run (#1603)."""
+
+    record = card.ai.record or {}
+    fields = {
+        "kind": card.ai.kind,
+        "state": record.get("briefing_state") or card.ai.status,
+        "stale": record.get("stale_date"),
+        "reading_id": record.get("reading_id"),
+        "day_reading_id": record.get("day_reading_id"),
+        "prompt": record.get("prompt_version"),
+        "input_hash": (record.get("input_hash") or "")[:12] or None,
+        "picks": len(card.ai.picks),
+        "gaps": len(card.gaps),
+    }
+    return "--- state " + " ".join(
+        f"{key}={'none' if value is None else value}" for key, value in fields.items()
+    )
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def card_digest(pages: list[bytes]) -> str | None:
+    """The card's hash (#1603): each page's sha256 joined by commas, hashed again;
+    None without a page."""
+
+    if not pages:
+        return None
+    return digest(",".join(digest(page) for page in pages).encode("ascii"))
+
+
+def send_row(
+    run_id: str,
+    card: Content,
+    trigger: str,
+    sent_at: datetime,
+    *,
+    ok: bool,
+    summary: str,
+    body: str,
+    line: str,
+    pages: list[bytes],
+) -> dict[str, Any]:
+    """The ``notify_sends`` row of one message (#1603)."""
+
+    record = card.ai.record or {}
+    mode = re.search(r"\bmode=(\S+)", summary) if ok else None
+    stale = record.get("stale_date")
+    return {
+        "run_id": run_id,
+        "session_date": card.today,
+        "kind": card.ai.kind,
+        "trigger": trigger,
+        "outcome": SENT if ok else FAILED,
+        "mode": mode.group(1) if mode else None,
+        "detail": summary,
+        "sent_at": sent_at,
+        "message_text": body,
+        "text_sha256": digest(body.encode("utf-8")),
+        "caption": line,
+        "card_sha256": card_digest(pages),
+        "card_pages": len(pages),
+        "briefing_state": record.get("briefing_state") or card.ai.status,
+        "stale_date": date.fromisoformat(stale) if stale else None,
+        "reading_id": record.get("reading_id"),
+        "day_reading_id": record.get("day_reading_id"),
+        "prompt_version": record.get("prompt_version"),
+        "llm_model": record.get("llm_model"),
+        "input_hash": record.get("input_hash"),
+        "input_location": record.get("input_location"),
+        "picks_json": record.get("picks") or [],
+        "gaps_json": list(card.gaps),
+    }
+
+
+def write_send(db, row: dict[str, Any]) -> int:
+    """Add one ``notify_sends`` row (never an update) and commit; its id."""
+
+    from app.models import NotifySend
+
+    record = NotifySend(**row)
+    db.add(record)
+    db.commit()
+    return record.id
 
 
 class _Run:
@@ -1345,6 +1596,11 @@ class _Run:
         self.today = _today(args)
         self.data_dir = job.resolve_data_dir(None)
         self.log_dir = Path(os.path.abspath(args.log_dir or self.data_dir / "logs"))
+        self.run_id = uuid.uuid4().hex
+        # The text, caption and card pages of the message being sent
+        # (``_send_card``), for its record.
+        self.body, self.line = "", ""
+        self.pages: list[bytes] = []
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.path = log_path(self.log_dir, self.today)
         self.token = os.environ.get(TOKEN_ENV, "").strip()
@@ -1411,7 +1667,7 @@ class _Run:
             chat_id = private_chat_id(os.environ[CHAT_ENV])
             if chat_id is None:
                 return 1, f"status={FAILED} reason=chat_not_private"
-            cards = read(db, self.today)
+            cards = read(db, self.today, day_gaps(self.log_dir, self.today))
         already_kinds = day_sent_kinds(self.log_dir, self.today)
         start = seconds()
         budget = TIME_LIMIT_MINUTES * 60 - TIME_MARGIN_SECONDS
@@ -1427,6 +1683,7 @@ class _Run:
             deadline = start + budget - later * MESSAGE_RESERVE_SECONDS
             ok, summary, codes = self._send_card(card, chat_id, deadline)
             self.log(f"--- {SENT if ok else FAILED} kind={kind} {summary}")
+            self._record(card, ok, summary)
             (sent if ok else failed).append(kind if ok else f"{kind}:{codes}")
         if failed:
             return 1, (
@@ -1447,6 +1704,8 @@ class _Run:
 
         kind = card.ai.kind
         body, line = text(card), caption(card)
+        self.body, self.line, self.pages = body, line, []
+        self.log(state_line(card))
         if card.ai.status == AI_ERROR:
             self.log(f"--- ai_list unreadable kind={kind} error={card.ai.error}")
         self.log(
@@ -1459,6 +1718,8 @@ class _Run:
             drawn, why = None, NO_TIME
         else:
             drawn, why = draw(card)
+        if drawn is not None:
+            self.pages = [page.png for page in drawn.pages]
         if drawn is None:
             fallback = f"render_failed:{why}"
         elif len(drawn.pages) == 1:
@@ -1519,6 +1780,57 @@ class _Run:
             f"reason={codes} attempts={outcome['attempts']} photo={fallback}"
             f" detail={detail}",
             codes,
+        )
+
+    def _record(self, card: Content, ok: bool, summary: str) -> None:
+        """The message's ``notify_sends`` row (#1603), never in the way of the next
+        message: any failure (shaping the row, reading the maintenance mark, writing)
+        is one ``--- record failed`` line; maintenance mode writes no row (``--- record
+        skipped``), as serve writes no database then.  The write waits at most
+        RECORD_BUSY_TIMEOUT_MS for another writer, not the engine's 30 s, so a busy
+        database costs the run's 280 s budget little."""
+
+        kind = card.ai.kind
+        try:
+            row = send_row(
+                self.run_id,
+                card,
+                self.args.trigger,
+                datetime.now(timezone.utc).replace(tzinfo=None),
+                ok=ok,
+                summary=summary,
+                body=self.body,
+                line=self.line,
+                pages=self.pages,
+            )
+            if job.maintenance_state(self.data_dir):
+                self.log(
+                    f"--- record skipped kind={kind} reason=maintenance"
+                    f" text_sha256={row['text_sha256']} card_sha256={row['card_sha256']}"
+                )
+                return
+            from sqlalchemy import text
+
+            from app.db import SQLITE_BUSY_TIMEOUT_MS
+
+            with _session() as db:
+                db.execute(text(f"PRAGMA busy_timeout={RECORD_BUSY_TIMEOUT_MS}"))
+                try:
+                    record_id = write_send(db, row)
+                except Exception:
+                    # A failed flush leaves the session wanting a rollback: without it
+                    # the PRAGMA below would raise over the write's own error and the
+                    # connection would go back to the pool waiting 5 s (review 7818849106).
+                    db.rollback()
+                    raise
+                finally:
+                    db.execute(text(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}"))
+        except Exception as exc:  # noqa: BLE001 - the message went all the same
+            self.log(f"--- record failed kind={kind} error={type(exc).__name__}")
+            return
+        self.log(
+            f"--- record kind={kind} id={record_id} run_id={self.run_id}"
+            f" text_sha256={row['text_sha256']} card_sha256={row['card_sha256']}"
         )
 
     def _remove_old_logs(self) -> None:

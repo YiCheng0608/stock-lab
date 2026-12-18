@@ -20,7 +20,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sqlalchemy import String, and_, case, cast, desc, func, or_, select
+from sqlalchemy import JSON, String, and_, case, cast, desc, func, or_, select
 from sqlalchemy.orm import Session, defer
 
 from .action_tier_store import read_action_tier_rows
@@ -2210,7 +2210,10 @@ def _board_ranking(
             },
         }
 
-    board_filter = GroupDailyScore.details_json["board"].as_string() == board
+    board_filter = (
+        func.sl_json(GroupDailyScore.details_json, type_=JSON)["board"].as_string()
+        == board
+    )
     if run is None or run.status != "success" or as_of is None:
         return empty("no_official_run")
     if requested_date is not None:

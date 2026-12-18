@@ -13,6 +13,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -227,6 +228,55 @@ def test_a_source_that_raises_while_polling(mon: Harness) -> None:
     assert "某來源（monitor 2026-10-25T12:03:00Z）：fine" in out
     assert "讀不到" not in out
     assert len(_log(mon, "source_failed")) == 1
+
+
+TIMED = """
+STATUS = (("x", "某來源"),)
+
+
+def events(logs, origin, now):
+    return []
+
+
+def status(logs):
+    return {"x": "fine"}
+
+
+def calls():
+    return [
+        ("fetch_a", 1.5, "ok"),
+        ("fetch b", 1, "ok"),
+        ("fetch_c", "1", "ok"),
+        ("fetch_d", 2, "slow"),
+        ("fetch_e", 0.25, "timeout"),
+        "fetch_f",
+    ]
+"""
+
+
+def test_a_source_reports_its_calls_and_bad_ones_are_dropped(mon: Harness) -> None:
+    """#1613: a source's calls() go on monitor.sh's calls line with its own time; an
+    entry of another shape is left out, the source's events and status as always. A
+    calls() that raises costs only its entries."""
+    _module(mon, "timed_source", TIMED)
+    _sources(mon, ["timed_source"])
+    _poll(mon)
+    calls = _log(mon, "calls")[0]
+    assert " fetch_a=1.50:ok " in calls and " fetch_e=0.25:timeout " in calls, calls
+    assert re.search(r" source_timed_source=\d+\.\d\d:ok\b", calls), calls
+    assert not re.search(r"fetch_[bcdf]|fetch b", calls), calls
+    assert _log(mon, "source_failed") == []
+    _module(
+        mon,
+        "timed_source",
+        TIMED.replace(
+            "    return [\n        (", "    raise OSError\n    return [\n        (", 1
+        ),
+    )
+    _poll(mon, NOW + 60)
+    calls = _log(mon, "calls")[-1]
+    assert "fetch_" not in calls and " source_timed_source=" in calls, calls
+    assert _log(mon, "source_failed") == []
 
 
 def test_a_source_with_a_bad_event_is_dropped_alone(mon: Harness) -> None:
@@ -643,6 +693,20 @@ def test_a_container_that_cannot_answer_costs_this_source_alone(
     assert len(failed) == 1 and f"stock_lab_events RuntimeError: {reason}" in failed[0]
     assert "wake=sent" in _log(mon, "poll")[0]
     assert f"事件來源 stock_lab_events 讀不到：RuntimeError: {reason}" in _patrol(mon)
+    # What the docker calls took and how they ended (#1613).
+    calls = _log(mon, "calls")[0]
+    assert " source_stock_lab_events=" in calls and calls.count(":failed") == 1
+    if mode in CALL_RESULTS:
+        name, result = CALL_RESULTS[mode]
+        assert re.search(rf" {name}=\d+\.\d\d:{result}\b", calls), calls
+
+
+CALL_RESULTS = {
+    "missing": ("docker_ps", "missing"),
+    "down": ("docker_ps", "exit1"),
+    "hang": ("docker_ps", "timeout"),
+    "old": ("docker_exec", "ok"),
+}
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the fake docker is a bash script")
@@ -664,6 +728,9 @@ def test_the_host_runner_records_the_container_logs(mon: Harness) -> None:
     # The host's own <data>/logs daily log (the fixture's exit=1) is not read.
     assert "job:daily-20261025.log:2026-10-25T11:30:00Z" not in ids
     assert _log(mon, "source_failed") == []
+    calls = _log(mon, "calls")[0]
+    for name in ("docker_ps", "docker_exec", "source_stock_lab_events"):
+        assert re.search(rf" {name}=\d+\.\d\d:ok\b", calls), calls
     assert "排程 daily（monitor 2026-10-25T12:00:00Z）：daily-20261025.log ===== " in (
         _patrol(mon)
     )
