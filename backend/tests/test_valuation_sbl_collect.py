@@ -337,22 +337,24 @@ def test_a_day_without_data_creates_no_row_and_is_recorded(seeded):
 
 
 def test_a_failed_request_is_recorded_and_the_others_still_run(seeded):
+    # The last TWSE request of the run, so no other TWSE feed is held back.
     result, fetch, _ = run_step(
         seeded,
-        fetch=Fetch({"twse-pb": OfficialDataError("HTTP 503")}),
+        fetch=Fetch({("twse-daytrade", D1): OfficialDataError("HTTP 503")}),
     )
 
     assert result["status"] == "partial"
-    assert [line["status"] for line in result["feeds"]["twse-pb"]] == [
-        "failed",
-        "failed",
-    ]
-    assert "HTTP 503" in result["feeds"]["twse-pb"][0]["error"]
+    assert result["requests"] == 14
+    line = result["feeds"]["twse-daytrade"][-1]
+    assert (line["date"], line["status"]) == (D1.isoformat(), "failed")
+    assert "HTTP 503" in line["error"]
     with seeded() as db:
-        run = run_of(db, "twse-pb")
+        run = run_of(db, "twse-daytrade", D1)
         assert run.status == "failed" and "HTTP 503" in run.error
-        assert set(rows(db, ValuationDaily)) == {("1240", "tpex_pe_qry_date")}
+        assert len(rows(db, ValuationDaily)) == 3
         assert len(rows(db, DayTradeDaily)) == 4
+        # D1: TPEx only.
+        assert {key[1] for key in rows(db, DayTradeDaily, D1)} == {"tpex_intraday_stat"}
 
 
 def test_an_answer_that_does_not_read_writes_nothing_of_the_day(seeded):
@@ -381,7 +383,7 @@ def test_a_day_trade_refetch_updates_in_place_and_lists_the_change(seeded):
     run_step(seeded, day=D2)
     with seeded() as db:
         before = {
-            key: (row.id, row.raw_payload_id)
+            key: (row.id, row.raw_payload_id, row.collected_at)
             for key, row in rows(db, DayTradeDaily, D2).items()
         }
     revised = redate(ANSWERS["twse-daytrade"], D2)
@@ -401,6 +403,18 @@ def test_a_day_trade_refetch_updates_in_place_and_lists_the_change(seeded):
         assert tsmc.id == before[("2330", "twse_twtb4u")][0]
         assert tsmc.day_trade_shares == 13_700_000
         run = run_of(db, "twse-daytrade", D2)
+        # Row by row: 2330 points to the new capture, 1101 (same values) keeps
+        # its capture and the time it was first seen.
+        assert tsmc.raw_payload_id != before[("2330", "twse_twtb4u")][1]
+        assert (
+            tsmc.raw_payload_id == run.metadata_json["attempts"][-1]["raw_payload_id"]
+        )
+        cement = after[("1101", "twse_twtb4u")]
+        assert (cement.raw_payload_id, cement.collected_at) == before[
+            ("1101", "twse_twtb4u")
+        ][1:]
+        last = run.metadata_json["attempts"][-1]
+        assert (last["updated"], last["unchanged"], last["inserted"]) == (1, 1, 0)
         assert run.metadata_json["value_revisions"] == 1
         assert run.metadata_json["value_revision_rows"] == [
             {
@@ -416,6 +430,31 @@ def test_a_day_trade_refetch_updates_in_place_and_lists_the_change(seeded):
         tpex = run_of(db, "tpex-daytrade", D2)
         assert tpex.metadata_json["value_revisions"] == 0
         assert len(tpex.metadata_json["attempts"]) == 2
+
+
+def test_a_host_that_failed_is_not_asked_again_in_the_run(seeded):
+    def twse_down(name, day):
+        if name.startswith("twse-"):
+            raise OfficialDataError("HTTP 503")
+        return Fetch()(name, day)
+
+    result, fetch, _ = run_step(seeded, fetch=twse_down)
+
+    # One TWSE request; the other TWSE feeds and sessions are failed, not sent.
+    twse = [
+        line
+        for name, lines in result["feeds"].items()
+        if name.startswith("twse-")
+        for line in lines
+    ]
+    assert len(twse) == 7 and all(line["status"] == "failed" for line in twse)
+    assert "HTTP 503" in result["feeds"]["twse-pb"][0]["error"]
+    assert all(
+        "not sent" in line["error"] for line in twse if "HTTP 503" not in line["error"]
+    )
+    assert result["requests"] == 1 + 7  # the TPEx ones all go
+    with seeded() as db:
+        assert len(rows(db, DayTradeDaily)) == 2  # TPEx only
 
 
 def test_a_failed_refetch_keeps_the_rows_it_had(seeded):
@@ -468,7 +507,7 @@ def adapter(fetch, *, snapshot=True):
 
 
 def test_a_snapshot_collect_writes_the_three_tables(collect_db, monkeypatch):
-    monkeypatch.setattr(vc.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(vc, "REQUEST_INTERVAL_SECONDS", 0)
     fetch = Fetch()
 
     result = pipeline.collect(COLLECT_DAY, adapter=adapter(fetch))
@@ -492,7 +531,7 @@ def test_a_snapshot_collect_writes_the_three_tables(collect_db, monkeypatch):
 
 
 def test_a_failing_step_never_changes_the_collect(collect_db, monkeypatch):
-    monkeypatch.setattr(vc.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(vc, "REQUEST_INTERVAL_SECONDS", 0)
 
     def down(name, day):
         raise OfficialDataError("fixture outage")
@@ -504,6 +543,24 @@ def test_a_failing_step_never_changes_the_collect(collect_db, monkeypatch):
     assert "fixture outage" not in " ".join(result["warnings"])
     with collect_db() as db:
         assert db.scalar(select(func.count(ValuationDaily.id))) == 0
+
+
+def test_an_exception_of_the_step_is_kept_in_the_collect_run(collect_db, monkeypatch):
+    def broken(db, score_date, *, fetch):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(vc, "collect_valuation_sbl", broken)
+
+    result = pipeline.collect(COLLECT_DAY, adapter=adapter(Fetch()))
+
+    assert result["status"] == "success", result
+    assert result["valuation_sbl"] == {
+        "status": "failed",
+        "error": "RuntimeError: database is locked",
+    }
+    with collect_db() as db:
+        stored = db.get(IngestionRun, result["run_id"]).metadata_json
+        assert stored["valuation_sbl"] == result["valuation_sbl"]
 
 
 def test_only_a_snapshot_collect_asks(collect_db):

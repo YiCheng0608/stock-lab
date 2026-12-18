@@ -31,8 +31,10 @@ the days with a bar of the exchange up to the collect day:
 Each feed and session is one ``ingestion_runs`` row (``RUN_TYPE``, request key
 ``valuation_sbl_collect:<feed>:<date>``) that keeps every attempt: its time, URL,
 outcome and raw payload.  A refetch that differs updates the rows in place (the
-unique key is instrument, date and source, never a second row) and lists each
-changed value (``value_revision_rows``); one that does not leaves them as they are.
+unique key is instrument, date and source, never a second row), row by row: a row
+whose values changed points to the new capture and each changed value is listed
+(``value_revision_rows``, with the codes added or removed); a row whose values did
+not change keeps its capture and ``collected_at``.
 A failed request, an answer that does not read (``LayoutError``) or one without
 data (``no_data``: the exchange has nothing for the day yet) writes nothing and is
 the run's status; rows an earlier attempt wrote stay (status ``partial``).  Nothing
@@ -40,7 +42,9 @@ here fails the collect: its status and warnings are decided before this runs.
 
 Requests go one at a time, at least ``REQUEST_INTERVAL_SECONDS`` apart on a host
 (on top of ``sources.fetch_json``'s own spacing): 12 a day, 14 while T-1 has no
-valuation.
+valuation.  After a failed request a host is not asked again in the run (its other
+feeds are ``failed``, not sent): ``fetch_json`` already retried it, and a host down
+after the collect would hold the daily for minutes.
 """
 
 from __future__ import annotations
@@ -307,30 +311,26 @@ def _ask(
             parsed = step.parse(payload, day)
             barred = sbl._barred(db, step.exchange, day)
             before = _values(db, step, day)
-            incoming = {
-                barred[code]: values
-                for code, values in parsed.items()
-                if code in barred
+            captures = _captures(db, step, day)
+            written = step.write(db, day, parsed, raw)
+            db.flush()
+            after = _values(db, step, day)
+            # Row by row, as the chips refetch does (SCHEDULING 三大法人): a row
+            # whose values did not change keeps the capture it had, so its
+            # collected_at stays the time it was first seen.
+            kept = [
+                instrument_id
+                for instrument_id in after
+                if instrument_id in before
+                and after[instrument_id] == before[instrument_id]
+            ]
+            _restore_captures(db, step, day, {i: captures[i] for i in kept})
+            db.flush()
+            written = {
+                **written,
+                "updated": len(after) - len(kept) - written["inserted"],
+                "unchanged": len(kept),
             }
-            if before and incoming == before:
-                # A refetch with the same values: the rows keep their capture,
-                # as a later capture of the same chips values does (SCHEDULING).
-                written = {
-                    "rows": len(parsed),
-                    "written": len(incoming),
-                    "inserted": 0,
-                    "updated": 0,
-                    "removed": 0,
-                    "unchanged": len(incoming),
-                    "unmatched": len(parsed) - len(incoming),
-                    "no_row": len(set(barred) - set(parsed)),
-                    "kept_capture": True,
-                }
-                after = before
-            else:
-                written = step.write(db, day, parsed, raw)
-                db.flush()
-                after = _values(db, step, day)
     except Exception as exc:
         return {**attempt, "status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     symbols = {instrument_id: code for code, instrument_id in barred.items()}
@@ -340,6 +340,32 @@ def _ask(
         "written": written,
         "revisions": _revisions(before, after, symbols) if before else [],
     }
+
+
+def _captures(db: Session, step: Step, day: date) -> dict[int, tuple[int, Any]]:
+    model = step.table
+    return {
+        row.instrument_id: (row.raw_payload_id, row.collected_at)
+        for row in db.scalars(
+            select(model).where(model.trading_date == day, model.source == step.source)
+        )
+    }
+
+
+def _restore_captures(
+    db: Session, step: Step, day: date, captures: dict[int, tuple[int, Any]]
+) -> None:
+    if not captures:
+        return
+    model = step.table
+    for row in db.scalars(
+        select(model).where(
+            model.trading_date == day,
+            model.source == step.source,
+            model.instrument_id.in_(list(captures)),
+        )
+    ):
+        row.raw_payload_id, row.collected_at = captures[row.instrument_id]
 
 
 def _record(
@@ -358,13 +384,14 @@ def _record(
         revisions = [
             change for change in attempt["revisions"] if change["change"] == "revised"
         ]
-        metadata.update(
-            {key: value for key, value in written.items() if key != "kept_capture"}
-        )
-        if not written.get("kept_capture"):
+        metadata.update(written)
+        if written["inserted"] or written["updated"] or not had_rows:
+            # The latest capture that wrote a row of the day.
             metadata["raw_payload_id"] = attempt["raw_payload_id"]
+        # Revised values only; value_revision_rows also lists the codes added to
+        # or removed from the day.
         metadata["value_revisions"] = int(metadata.get("value_revisions", 0)) + len(
-            attempt["revisions"]
+            revisions
         )
         metadata["value_revision_rows"] = (
             [*metadata.get("value_revision_rows", []), *attempt["revisions"]]
@@ -438,10 +465,24 @@ def collect_valuation_sbl(
     last: dict[str, float] = {}
     feeds: dict[str, list[dict[str, Any]]] = {name: [] for name in steps}
     requests = 0
+    # A host whose request failed (after fetch_json's own retries) is not asked
+    # again in this run: the next day's refetch of T-1 and T-2 asks again.
+    failed_hosts: set[str] = set()
     for day, step in pairs:
         run = _run(db, step.name, day)
         db.commit()  # the run outlives an attempt rolled back
         host = urlsplit(step.request(day)[1]).hostname or ""
+        if host in failed_hosts:
+            method, url, _form = step.request(day)
+            attempt = {
+                "at": utcnow().isoformat(timespec="seconds"),
+                "method": method,
+                "url": url,
+                "status": "failed",
+                "error": f"not sent: a request to {host} failed earlier in this run",
+            }
+            feeds[step.name].append(_record(db, run, step, attempt))
+            continue
         if host in last:
             wait = REQUEST_INTERVAL_SECONDS - (monotonic() - last[host])
             if wait > 0:
@@ -451,6 +492,8 @@ def collect_valuation_sbl(
             attempt = _ask(db, step, day, run, fetch)
         finally:
             last[host] = monotonic()
+        if str(attempt.get("error", "")).startswith("request failed"):
+            failed_hosts.add(host)
         feeds[step.name].append(_record(db, run, step, attempt))
     lines = [line for items in feeds.values() for line in items]
     if not lines:

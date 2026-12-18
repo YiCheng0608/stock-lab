@@ -844,7 +844,7 @@ python -B tools/research/feature_evidence.py --db /data/stock.db --out /data/out
 
 ## 股價淨值比與發行股數（#1075）
 
-研究 DB 每天的股價淨值比、本益比、殖利率（`valuation_daily`）與發行股數（`shares_outstanding_daily`），價值與規模兩類特徵的資料；市值由研究工具以當天收盤 × 發行股數算，不另存。端點、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#股價淨值比與發行股數)，來源歸類見 [#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)。正式 DB 只有 0041 建的空表，不寫入。
+研究 DB 每天的股價淨值比、本益比、殖利率（`valuation_daily`）與發行股數（`shares_outstanding_daily`），價值與規模兩類特徵的資料；市值由研究工具以當天收盤 × 發行股數算，不另存。端點、欄位與可得時點見 [DATA_SOURCES](../DATA_SOURCES.md#股價淨值比與發行股數)，來源歸類見 [#1074 決定](https://github.com/YiCheng0608/stock-lab/issues/1074#issuecomment-7205622705)。正式 DB 的 `valuation_daily` 從 [#1616](https://github.com/YiCheng0608/stock-lab/issues/1616) 起由 daily 每天寫（同端點、同 `source`，見 [DATA_SOURCES 官方來源](../DATA_SOURCES.md#官方來源)），`shares_outstanding_daily` 仍是 0041 建的空表。
 
 **四個 feed**（[`worker.valuation_backfill`](../../backend/worker/valuation_backfill.py)，`--feed` 可只跑其中幾個；#1121 起同一個命令另有外資持股的兩個 feed，見[外資持股](#外資持股1121)，#1134 再加第七個 `tpex50-daily`，見[富櫃50 每日成分股](#富櫃50-每日成分股1134)，不加 `--feed` 是七個都跑）：
 
@@ -928,7 +928,7 @@ docker run -d --name research-valuation "${R[@]}" -v stock-lab_stock-data:/prod:
 
 ## 借券賣出與當沖（#1089）
 
-研究 DB 的兩張表，正式 DB 只有空表、daily 不收（[#1085 決定](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208519530)）。來源事實（欄位、單位、口徑、最早可得）在 [DATA_SOURCES「借券賣出與當沖」](../DATA_SOURCES.md#借券賣出與當沖)。
+研究 DB 的兩張表（[#1085 決定](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208519530)）；正式 DB 從 [#1616](https://github.com/YiCheng0608/stock-lab/issues/1616) 起也由 daily 每天寫（同端點、同 `source`，見 [DATA_SOURCES 官方來源](../DATA_SOURCES.md#官方來源)）。來源事實（欄位、單位、口徑、最早可得）在 [DATA_SOURCES「借券賣出與當沖」](../DATA_SOURCES.md#借券賣出與當沖)。
 
 | 表 | 欄位 | 來源（`source`） | 起日 |
 | --- | --- | --- | --- |
