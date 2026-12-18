@@ -10,6 +10,7 @@
 | SQLite JSON 壓縮 | 正式與研究資料庫可各自啟用兩階段自動壓縮，支援舊資料分批轉換與還原 | [#1595](https://github.com/YiCheng0608/stock-lab/issues/1595) | [轉換與回退](ops/CLI.md#sqlite-json-分階段壓縮) |
 | 官方日資料 | TWSE／TPEx 整批日行情、法人、融資、官方事件的收集與回補 | — | — |
 | 融券餘額 | 每日從同一份融資融券官方檔收融券今日餘額（張，`short_balance`），缺欄或非數字留空；2024-09-30 起的歷史以 `chips short-balance` 從已存 raw 補寫；不進策略、評分與候選，畫面不顯示 | [#662](https://github.com/YiCheng0608/stock-lab/issues/662) | [籌碼來源](DATA_SOURCES.md#籌碼來源) |
+| 估值、借券賣出、當沖 | 正式 DB 每個交易日由 collect 收上市、上櫃的本益比、殖利率、淨值比（`valuation_daily`）、借券賣出（`securities_lending_daily`）與當沖量值（`day_trade_daily`），每列有來源與資料日，缺資料留空；借券重抓 T−1、當沖重抓 T−1 與 T−2，值變了原地更新並記錄；失敗只記在各自的 run，不擋 daily；部署後才開始收，不回補歷史，還沒有畫面或規則讀它（AI 名單改讀見 [#1619](https://github.com/YiCheng0608/stock-lab/issues/1619)） | [#1616](https://github.com/YiCheng0608/stock-lab/issues/1616) | [官方來源](DATA_SOURCES.md#官方來源)、[排程](ops/SCHEDULING.md#日誌與-run-記錄) |
 | 重大訊息 | 以 MOPS 日期查詢記每日已核實查詢日與空日，可單獨回補事件 | [#464](https://github.com/YiCheng0608/stock-lab/issues/464) | [重大訊息日期查詢](DATA_SOURCES.md#重大訊息日期查詢) |
 | 季度財報 | 季度累計營收與基本 EPS 可用 MOPS 彙總報表回補近 8 季，可得日用各產業的法定申報期限，基本面快照保留首見出表日 | [#529](https://github.com/YiCheng0608/stock-lab/issues/529) | [季度財報回補](DATA_SOURCES.md#季度財報回補) |
 | 月營收 | 每日收集官方快照、可回補近 24 個月（上市、上櫃的國內與國外公司），以可得日篩選；不納入訊號策略與評分，X4 名單讀它（[#1016](https://github.com/YiCheng0608/stock-lab/issues/1016)） | [#530](https://github.com/YiCheng0608/stock-lab/issues/530) | [月營收](DATA_SOURCES.md#月營收) |
