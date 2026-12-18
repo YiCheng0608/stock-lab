@@ -72,15 +72,22 @@ import evidence_lib as lib  # noqa: E402
 # to the rule or the grouping, and say why in the report (evidence.md rule 3).
 # Version 3 (#1089) changes the inputs of two features only: borrowed_sell_surge
 # reads securities_lending_daily and day_trade_ratio is day_trade_daily's shares
-# over the bar's volume; chip_snapshots never had either value.
-VERSION = 3
-VERSION_NOTE = (
-    "第 2 版是看完第一輪（#619）結果後提出（#643）：最高或最低一組因同值整段為空時（離散值特徵）"
+# over the bar's volume; chip_snapshots never had either value.  Version 4
+# (#1636) divides eps_yield and eps_growth_yield by T's unadjusted close: the
+# adjusted one carries the factors of the actions after T (look-ahead).
+VERSION = 4
+# What each version changed (``monthly_review`` names the ones between two
+# months it does not compare); the report prints them all as ``VERSION_NOTE``.
+VERSION_CHANGES = {
+    2: "第 2 版是看完第一輪（#619）結果後提出（#643）：最高或最低一組因同值整段為空時（離散值特徵）"
     "改用高低兩組算五分位差；"
-    "判定表補上五分位差缺值與異號。"
-    "第 3 版（#1089）只改兩個特徵的輸入：借券賣出速度改讀官方借券賣出表，"
-    "當沖比改為官方當沖成交股數 ÷ 日線成交股數（兩者在 chip_snapshots 從來沒有值）"
-)
+    "判定表補上五分位差缺值與異號。",
+    3: "第 3 版（#1089）只改兩個特徵的輸入：借券賣出速度改讀官方借券賣出表，"
+    "當沖比改為官方當沖成交股數 ÷ 日線成交股數（兩者在 chip_snapshots 從來沒有值）。",
+    4: "第 4 版（#1636）只改兩個特徵的分母：EPS 殖利率與 EPS 年增額 ÷ 股價改除以 T 當天的未還原收盤；"
+    "之前除以還原收盤，還原係數含 T 之後的除權息與減資，等於偷看了未來。",
+}
+VERSION_NOTE = "".join(VERSION_CHANGES[version] for version in sorted(VERSION_CHANGES))
 # The version of the pieces other tools borrow: ``INSTITUTIONS``, ``_flow`` (and
 # its ``_total``), ``_mean_volume``, ``_quarter_eps``, ``_revenues_known`` and the
 # ``revenue_yoy`` feature (round11～20 put it in their ``definitions()``, #1089
@@ -295,24 +302,36 @@ def _quarter_eps(item: lib.Series, at: int) -> tuple[float, float | None] | None
     return now, own(date(latest.year - 1, latest.month, latest.day))
 
 
-def eps_yield(item: lib.Series, at: int) -> float | None:
-    """The latest quarter's EPS, annualised, over T's close."""
+def _raw_close(item: lib.Series, at: int) -> float:
+    """T's unadjusted close (adjusted ÷ ``scale``; #1636).  The adjusted close
+    carries the factors of the actions after T, a look-ahead in a ranking."""
 
-    eps, close = _quarter_eps(item, at), item.close[at]
-    return eps[0] * 4.0 / close if eps and close > 0 else None
+    return item.close[at] / item.scale[at]
+
+
+def eps_yield(item: lib.Series, at: int) -> float | None:
+    """The latest quarter's EPS, annualised, over T's unadjusted close."""
+
+    eps = _quarter_eps(item, at)
+    if not eps:
+        return None
+    close = _raw_close(item, at)
+    return eps[0] * 4.0 / close if close > 0 else None
 
 
 def eps_growth_yield(item: lib.Series, at: int) -> float | None:
-    """The quarter's EPS less the same quarter's a year before, over T's close.
+    """The quarter's EPS less the same quarter's a year before, over T's
+    unadjusted close.
 
     Over the price, not over last year's EPS: a ratio of EPS breaks down
     when last year's was near zero or negative.
     """
 
-    eps, close = _quarter_eps(item, at), item.close[at]
-    if not eps or eps[1] is None or not close > 0:
+    eps = _quarter_eps(item, at)
+    if not eps or eps[1] is None:
         return None
-    return (eps[0] - eps[1]) / close
+    close = _raw_close(item, at)
+    return (eps[0] - eps[1]) / close if close > 0 else None
 
 
 # (key, label, group, function).  Adding one adds a comparison: say so in the report.

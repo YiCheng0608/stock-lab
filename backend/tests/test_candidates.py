@@ -1140,6 +1140,68 @@ def test_the_list_carries_overnight_us_and_the_sox_link_of_semiconductor_rows(
     assert missing["overnight_us"]["expected_date"] == "2026-09-03"
 
 
+def _spx_closes(db, closes):
+    index = Instrument(
+        exchange="US",
+        symbol="SPX",
+        name="S&P 500",
+        instrument_type="index",
+        status="active",
+    )
+    db.add(index)
+    db.flush()
+    for day, close in closes:
+        db.add(
+            MarketBar(
+                instrument_id=index.id,
+                trading_date=day,
+                open=close,
+                high=close,
+                low=close,
+                close=close,
+                adj_close=close,
+                source="finmind_us_index",
+            )
+        )
+    db.commit()
+
+
+def test_an_asked_list_never_shows_a_later_us_close(db, client, frozen_utcnow):
+    """#1626: the 隔夜美股 of a past list is its expected session's, not a close
+    stored after it; the latest list (no date) still reads the newest close."""
+
+    signal(db, stock(db, "1101"))
+    db.commit()
+    compute_daily_candidates(db, T)
+    _spx_closes(
+        db,
+        ((date(2026, 9, 3), 100.0), (T, 103.0), (date(2026, 9, 8), 110.0)),
+    )
+    # Taipei Wednesday 09/09 06:00: the latest list expects Tuesday 09-08.
+    frozen_utcnow.at = datetime(2026, 9, 8, 22, 0)
+
+    asked = client.get("/api/candidates", params={"date": T.isoformat()}).json()
+    latest = client.get("/api/candidates").json()
+
+    spx = asked["overnight_us"]["indexes"][0]
+    assert (spx["symbol"], spx["trading_date"], spx["freshness"]) == (
+        "SPX",
+        T.isoformat(),
+        "latest",
+    )
+    assert (spx["close"], spx["previous_trading_date"]) == (103.0, "2026-09-03")
+    assert spx["change_pct"] == pytest.approx(0.03)
+    assert latest["overnight_us"]["expected_date"] == "2026-09-08"
+    newest = latest["overnight_us"]["indexes"][0]
+    assert (newest["trading_date"], newest["freshness"], newest["close"]) == (
+        "2026-09-08",
+        "latest",
+        110.0,
+    )
+    assert newest["previous_trading_date"] == T.isoformat()
+    assert newest["change_pct"] == pytest.approx(7.0 / 103.0, abs=1e-6)
+
+
 def _weekdays_before(day: date, count: int) -> list[date]:
     return _weekdays(day - timedelta(days=1), count)
 

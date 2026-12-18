@@ -261,11 +261,12 @@ def test_the_eps_factors_do_not_read_the_actions_after_t():
         # (2.0 − 1.0) ÷ 50 and 2.0 × 4 ÷ 50, on the unadjusted close.
         assert values["eps_growth_yield_raw"] == pytest.approx(0.02)
         assert values["eps_yield_raw"] == pytest.approx(0.16)
-    # The adjusted close (feature_evidence.eps_growth_yield) moves with the
-    # action after T: what BZ1 read before the correction.
+    # Over the adjusted close the value moves with the action after T: what
+    # BZ1 read before the correction.  feature_evidence 第 4 版 (#1636) made
+    # the same correction, so its value is BZ1's.
+    assert (2.0 - 1.0) / item.close[0] == pytest.approx(1.0 / 45.0)
     features = _tool("feature_evidence")
-    assert features.eps_growth_yield(item, 0) == pytest.approx(1.0 / 45.0)
-    assert features.eps_growth_yield(item, 0) != pytest.approx(0.02)
+    assert features.eps_growth_yield(item, 0) == pytest.approx(0.02)
 
 
 def test_bz2_is_x4s_eps_yield_raw():
