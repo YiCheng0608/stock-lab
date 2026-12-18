@@ -208,7 +208,7 @@ daily 在 H2 名單之後，另算一份「X4 名單」（頁面分頁名「盈�
     - `eps_factor`：官方詳細資料有換股比例（TPEx「每壹仟股換發新股票」）時用股數比 1000 ÷ 新股數；沒有（TWSE 的列、正式 DB 的 `capital_reduction_terms` 是空表）時用價格因子 f＝恢復買賣參考價 ÷ 停止買賣前收盤。
     - 彌補虧損沒有退還現金，f 就是股數比。退還股款與現金減資的 f 含退還的現金，比股數比小，誤差約是「每股退還金額 ÷ 停止買賣前收盤」（4207 2026-11-09：f＝19.74 ÷ 19.25＝1.0255，股數比 1000 ÷ 950＝1.0526，差 0.5 ÷ 19.25＝2.6%）。
     - 和研究定義（`explore_research.eps_yield_raw`）的差別只在這一季：研究不換算。去年同季與 `eps_growth_yield` 不換算，和研究相同。
-  - `eps_growth_yield`：（最新一季單季 EPS − 去年同季）÷ T 的收盤，只用正負。研究工具除的是還原收盤；公司行動的因子都 > 0，所以正負和除以未還原收盤相同，產品用未還原收盤（金樣有一筆除息確認）。
+  - `eps_growth_yield`：（最新一季單季 EPS − 去年同季）÷ T 的收盤，只用正負。產品用未還原收盤（金樣有一筆除息確認）；研究工具自 feature_evidence 第 4 版（[#1636](https://github.com/YiCheng0608/stock-lab/issues/1636)）起也除以未還原收盤，和產品相同；之前除以還原收盤，公司行動的因子都 > 0，正負相同。
 - **存放**：通用的策略名單表（`app.strategy_lists`，同 [H2 名單](#h2-名單)的「存放」），`strategy` 是 `x4`，`definitions_sha256` 是 `600dc942…ebec63`（和 H2 同一版研究定義）。`values_json` 是 `eps_yield_raw`、`revenue_yoy`、`revenue_month`（該月 1 日）、`quarter_end`（最新一季的期末）、`quarter_eps`、`quarter_eps_year_before`、`quarter_eps_factor` 與 `quarter_before_eps_factor`（減資與面額變更的 EPS 換算，#1347、#1357）。`universe_count` 是母體檔數，`item_count` 是名單檔數；同一天重算時整份換掉，算失敗時不寫入，T 不是交易日時算失敗。
 - **誰寫**：daily 的 x4_list 步驟（`worker.x4_list.run_x4_list`），只算 daily 的目標日；catchup 補抓的日子沒有 X4 名單，要補時照下面的「重算」逐日跑。
 - **讀取**：`GET /api/strategy-lists/x4?date=`，沒給日期時取最新一份。
