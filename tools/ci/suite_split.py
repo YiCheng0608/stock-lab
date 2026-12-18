@@ -139,6 +139,7 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round7_research.py",
         "tests/test_round8_research.py",
         "tests/test_round9_research.py",
+        "tests/test_short_pool_compare.py",
         "tests/test_strategy_ablation.py",
         "tests/test_strategy_board.py",
         "tests/test_strategy_formula_migration.py",

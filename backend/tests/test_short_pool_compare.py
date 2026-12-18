@@ -536,3 +536,22 @@ def test_the_command_refuses_without_the_member_table_or_the_gate(
     assert "--hypotheses" in capsys.readouterr().out
     assert tool.main([*base, "--segment", "validation"]) == 2
     assert "--exploration-report" in capsys.readouterr().out
+
+
+def test_the_registration_section_states_the_tools_numbers():
+    text = (ROOT / "docs" / "spec" / "evidence.md").read_text(encoding="utf-8")
+    start = text.index("### 第五十八輪：BX1～BX4")
+    section = text[start : text.index("### 文獻異象清單對照", start)]
+    assert "本輪 4 個、累計 104 個" in section
+    assert f"t ≥ {tool.VALIDATION_MIN_T}" in section
+    assert "平均 ≥ **2 億元**" in section and tool.MIN_TURNOVER == 2e8
+    assert "1,000～未滿 5,000 張" in section and tool.SUPPLEMENT_LOTS == (
+        1000.0,
+        5000.0,
+    )
+    assert "≥ **4%**" in section and tool.MIN_AMPLITUDE == 0.04
+    assert "5 日等權報酬" in section and tool.MOMENTUM_SESSIONS == 5
+    assert "近 5 個交易日 ÷ 再往前 60 個交易日" in section
+    assert (tool.CONCENTRATION_RECENT, tool.CONCENTRATION_PRIOR) == (5, 60)
+    assert "不足 3 檔" in section and tool.MIN_GROUP_MEMBERS == 3
+    assert "第五十八輪起累計 104 個，驗證段門檻 t ≥ 3.491" in text
