@@ -4,7 +4,7 @@ Pure calculation.  Each strategy solves its own conditions for the next
 session's close and volume (``Strategy.observation_levels``); this module
 holds what they share: the tick ladder, the daily price limit, the reasons a
 strategy gives no levels, and the confirmation conditions that cannot be
-solved for a price.  The formulas, TICK_LADDERS and the dated TWSE ladder are
+solved for a price.  The formulas, TICK_LADDERS and the dated stock ladder are
 pinned by tests under STRATEGY_LEVELS_VERSION.
 """
 
@@ -48,14 +48,19 @@ TICK_LADDERS: dict[str, tuple[tuple[str | None, str], ...]] = {
     ),
     "etf": (("50", "0.01"), (None, "0.05")),
 }
-# TWSE Operating Rules art. 62 as amended 2026-11-18, in force from 2027-07-05
-# (#925): a listed stock of 500 and above moves by 1, so the 5 tick of 1,000
-# and above is gone.
-# https://twse-regulation.twse.com.tw/TW/law/DOC01_print.aspx?FLCODE=FL007304&FLNO=62
-# TPEx has not announced its date (#927): TPEx stocks keep TICK_LADDERS.  ETFs
-# are not in art. 62(1) and keep theirs.
-TWSE_STOCK_LADDER_FROM = date(2027, 7, 5)
-TWSE_STOCK_LADDER_2027: tuple[tuple[str | None, str], ...] = (
+# From 2027-07-05 a stock of 500 and above moves by 1 on both exchanges, so
+# the 5 tick of 1,000 and above is gone:
+# - TWSE Operating Rules art. 62 as amended 2026-11-18 (#925)
+#   https://twse-regulation.twse.com.tw/TW/law/DOC01_print.aspx?FLCODE=FL007304&FLNO=62
+# - TPEx Rules Governing Securities Trading art. 55 as amended 2026-11-20,
+#   證櫃交字第11500810061號 (#927)
+#   https://www.tpex.org.tw/storage/eb_data/11511/11500810061.html
+# One date and one ladder for both, so a stock's ladder on a day does not
+# depend on its exchange: the last TPEx session before a transfer to TWSE
+# rounds as TWSE does the next day.  ETFs are in neither article and keep theirs.
+STOCK_LADDER_2027_FROM = date(2027, 7, 5)
+STOCK_LADDER_2027_EXCHANGES = ("TWSE", "TPEx")
+STOCK_LADDER_2027: tuple[tuple[str | None, str], ...] = (
     ("10", "0.01"),
     ("50", "0.05"),
     ("100", "0.1"),
@@ -77,8 +82,12 @@ def _ladder(
 
     if instrument_type == "etf":
         return TICK_LADDERS["etf"]
-    if exchange == "TWSE" and session is not None and session >= TWSE_STOCK_LADDER_FROM:
-        return TWSE_STOCK_LADDER_2027
+    if (
+        exchange in STOCK_LADDER_2027_EXCHANGES
+        and session is not None
+        and session >= STOCK_LADDER_2027_FROM
+    ):
+        return STOCK_LADDER_2027
     return TICK_LADDERS["stock"]
 
 
@@ -109,7 +118,7 @@ def tick_ceil(
 
     ``exchange`` and ``session`` (the trading date the price is for) pick the
     dated ladder; without them it is TICK_LADDERS, the ladder in force before
-    TWSE_STOCK_LADDER_FROM.
+    STOCK_LADDER_2027_FROM.
     """
 
     price = _price(value)
