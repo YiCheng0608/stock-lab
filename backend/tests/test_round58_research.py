@@ -324,6 +324,37 @@ def test_a_changed_definition_changes_the_hash(monkeypatch):
     assert tool.definitions_sha256() != before
 
 
+@pytest.mark.parametrize(
+    "module,name,value",
+    [
+        ("tool", "CAPITAL_REDUCTION", False),
+        ("tool", "ADJUST_RULE", "another rule"),
+        ("er", "LIMIT", 0.2),
+        ("er", "LIMIT_BEFORE_WIDENING", 0.05),
+        ("er", "LIMIT_WIDENED_ON", "2015-06-02"),
+        ("pr", "REDUCTION_RULE", "another factor"),
+    ],
+)
+def test_the_adjustment_and_the_limits_are_in_the_hash(
+    monkeypatch, module, name, value
+):
+    """#1627 review 6: what tradable_picks, exit_quote and load_market read."""
+
+    owner = {"tool": tool, "er": tool.er, "pr": tool.pr}[module]
+    before = tool.definitions_sha256()
+    monkeypatch.setattr(owner, name, value)
+    assert tool.definitions_sha256() != before
+
+
+def test_the_bar_exclusions_are_in_the_hash(monkeypatch, tmp_path):
+    research = lib.research_report()
+    before = tool.definitions_sha256()
+    other = tmp_path / research.EXCLUSIONS_PATH.name
+    other.write_bytes(research.EXCLUSIONS_PATH.read_bytes() + b"\n")
+    monkeypatch.setattr(research, "EXCLUSIONS_PATH", other)
+    assert tool.definitions_sha256() != before
+
+
 # --- the command on a database ----------------------------------------------------------
 
 

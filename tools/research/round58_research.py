@@ -69,6 +69,7 @@ from typing import Any, Callable, Mapping, Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backtest_baseline as bt  # noqa: E402
 import evidence_lib as lib  # noqa: E402
+import exit_research as er  # noqa: E402
 import explore_research as ex  # noqa: E402
 import mainstream_research as ms  # noqa: E402
 import portfolio_research as pr  # noqa: E402
@@ -115,6 +116,14 @@ TURNOVER_DAYS = 20
 MIN_TURNOVER = 200_000_000.0
 SUPPLEMENT_LOTS = (1000.0, 5000.0)  # [low, high)
 AMPLITUDE_DAYS = 20
+# evidence.md 開頭「還原」 (#1343): the panel is #1604's, with the capital
+# reductions (#1627 review 6)
+CAPITAL_REDUCTION = True
+ADJUST_RULE = (
+    "the panel of backtest_baseline, read by portfolio_research.load_market "
+    "with capital_reduction=CAPITAL_REDUCTION from the segment's first list "
+    "date less LOAD_DAYS to the segment's end; the volumes are the stored ones"
+)
 MIN_AMPLITUDE = 0.04
 # The mean amplitude is rounded before the 4% test: 20 float additions of an
 # exact 4% must not fall a hair under it (#1627 review 4).
@@ -174,6 +183,11 @@ ALL_KEYS = (*TOP_KEYS, POOL, POPULATION)
 VOLATILE_KEYS = ex.VOLATILE_KEYS
 
 
+def _exclusions_sha256() -> str:
+    path = lib.research_report().EXCLUSIONS_PATH
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def definitions() -> dict[str, Any]:
     from app import candidate_pool as cp
     from app import short_pool as sp
@@ -198,6 +212,24 @@ def definitions() -> dict[str, Any]:
         "turnover": TURNOVER_AVAILABLE,
         "members": [ms.MEMBERS_SHA256, ms.SOURCE_EXCHANGES, ms.RETROACTIVE],
         "theme_table_date": bt.THEME_TABLE_DATE,
+        # the daily limit of tradable_picks and exit_quote, by the bar's date
+        # (exit_research.daily_limit, #922; #1627 review 6)
+        "limit": [
+            str(er.LIMIT_BEFORE_WIDENING),
+            str(er.LIMIT_WIDENED_ON),
+            str(er.LIMIT),
+        ],
+        # evidence.md 開頭「還原」
+        "adjust": {
+            "capital_reduction": CAPITAL_REDUCTION,
+            "rule": ADJUST_RULE,
+            "factor": pr.REDUCTION_RULE,
+            "table": pr.REDUCTION_TABLE,
+            "reasons": list(pr.REDUCTION_REASONS),
+            "fields": [list(names) for names in pr.REDUCTION_FIELDS],
+        },
+        # the bars load_market leaves out (bar_exclusions.json)
+        "exclusions": _exclusions_sha256(),
         # listed only, but numbers: the rolling windows (#1627 review 1)
         "rolling": [bt.WINDOWS, bt.STEP, bt.TAIL],
     }
@@ -302,7 +334,9 @@ def accumulate(inputs: Inputs) -> None:
 def load(db: Path, members: Path, start: date, end: date, raw_dir: Path) -> Inputs:
     """The panel from ``start`` to ``end``, nothing after ``end`` read."""
 
-    market = pr.load_market(db, start, raw_dir, end=end, capital_reduction=True)
+    market = pr.load_market(
+        db, start, raw_dir, end=end, capital_reduction=CAPITAL_REDUCTION
+    )
     con = lib.connect_read_only(db)
     try:
         statuses = dict(con.execute("select id, status from instruments"))

@@ -2862,7 +2862,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 - **測試**：`backend/tests/test_round58_research.py`（手算 fixture：S0 和 `rebuild_day` 的短線池相同；BX1 的 2 億與缺一天；BX2 的 4% 振幅與補充範圍，剛好 4%、剛好 1,000 張算進；BX3、BX4 的值與「不足 3 檔缺值」；BX4 缺金額的根數；排序；登記的數字；候選池設定改了雜湊就變；探索段只跑一次、判定讀對 S0 的超額、summary.md 第一行是雜湊；驗證段只跑探索通過的、門檻 3.491、紀錄檔從 `started` 到 `finished`、第二次拒絕；有「通過／前瞻觀察」才寫已用段；別支工具的 explore.json 拒絕；紀錄檔寫不進時兩段都在讀資料前 exit 2；`--coverage-only` 不寫紀錄檔；沒有成員表、沒給 `--hypotheses`、驗證段沒給公開檢查就拒絕）。
 - **實測**：`--coverage-only` 356.7 秒、峰值 0.80 GB（2026-12-18，head `1bffd324`，研究 DB 日線到 2026-11-13，名單日 1,242 個，[回報 7833039247](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7833039247)、[RESEARCH_DB](../ops/RESEARCH_DB.md#研究工具的耗時與記憶體)）；探索段的數字等跑完再補。
 
-**`round58_research` 的版本**：`round58_research.VERSION` 寫在報告標題、`explore.json` 與紀錄檔，也算進 `definitions_sha256`（四個假設、S0 的來源與 `backtest_baseline.VERSION`、`ShortPoolConfig` 的值、整份候選池設定 `PoolConfig`（1,000 張、特徵與回看長度）、振幅的進位、分段、門檻、成本、成員表的雜湊與規則、滾動窗）。
+**`round58_research` 的版本**：`round58_research.VERSION` 寫在報告標題、`explore.json` 與紀錄檔，也算進 `definitions_sha256`（四個假設、S0 的來源與 `backtest_baseline.VERSION`、`ShortPoolConfig` 的值、整份候選池設定 `PoolConfig`（1,000 張、特徵與回看長度）、振幅的進位、分段、門檻、成本、成員表的雜湊與規則、滾動窗；`tradable_picks`／`exit_quote` 用的漲跌幅 `exit_research.LIMIT`、`LIMIT_BEFORE_WIDENING`、`LIMIT_WIDENED_ON`；開頭「還原」的 `CAPITAL_REDUCTION`、`ADJUST_RULE` 與 `portfolio_research` 的還原規則；日線排除清單 `bar_exclusions.json` 的 sha256）。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
