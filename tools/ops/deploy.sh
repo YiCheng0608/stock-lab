@@ -13,7 +13,7 @@
 #   - origin has no such tag;
 #   - the latest CI run of the tag's own commit (`gh run list --commit`, highest run id)
 #     is not success; the commit need not be on master (a release/v1 commit has its own CI);
-#   - a job is running: the daily, news and watchdog locks of the data volume
+#   - a job is running: the daily, news, watchdog and statements (#1643) locks of the data volume
 #     (backend/worker/job.py) are taken inside a running container of the project that mounts
 #     it, the scheduler, else the api or a one-off `compose run` of either (a job run by hand),
 #     with `worker.job lock --keep-stdin`, held until this script closes its stdin or dies, and
@@ -23,7 +23,7 @@
 #   - a Taipei trading day between 08:15:00 and 08:50:00, both included (#1618): the morning
 #     list and its message run then (night 08:15, preopen 08:20, premarket-ai, ai-list and
 #     ai-short 08:21, notify 08:45); each takes a lock of its own, none of them the daily,
-#     news or watchdog lock checked above, so that check does not see them, and recreating
+#     news, watchdog or statements lock checked above, so that check does not see them, and recreating
 #     the scheduler kills them (12/16, #1603). The clock is the host's in Taipei (DEPLOY_NOW,
 #     an ISO time with an offset, is a test clock for the tests and the deploy smoke, as
 #     DEPLOY_LOCK_WAIT is: not a bypass, and printed on stderr whenever it is set); a Monday to
@@ -264,9 +264,9 @@ morning refuse
 locks=none previous=""
 if [ -n "$holder" ]; then
   # Each lock runs the next as its child; the innermost says so and reads stdin until this
-  # script closes it, or dies, which releases all three.
+  # script closes it, or dies, which releases all four.
   hold=()
-  for name in daily news watchdog; do
+  for name in daily news watchdog statements; do
     hold+=(python -X utf8 -m worker.job lock --keep-stdin "/data/locks/$name.lock" --)
   done
   hold+=(sh -c 'echo held; exec cat >/dev/null')
@@ -296,7 +296,7 @@ if [ -n "$holder" ]; then
     fi
     wait "$lock_pid"
     code=$?
-    [ "$code" = 75 ] && refuse "排程執行中（容器 ${holder:0:12} 的 daily、news 或 watchdog 鎖被持有）"
+    [ "$code" = 75 ] && refuse "排程執行中（容器 ${holder:0:12} 的 daily、news、watchdog 或 statements 鎖被持有）"
     [ "$code" = 2 ] && die "容器 ${holder:0:12} 的 worker.job 不認得 --keep-stdin（image 早於 #340）：先以 docker compose -p $project stop 停掉它再部署" 2
     die "在容器 ${holder:0:12} 拿不到排程鎖（exit $code）" 2
   fi

@@ -2518,8 +2518,16 @@ class QuarterlyStatement(Base):
     0; ``data_json.not_applicable`` names the latter (a bank's, a holding's and an
     insurer's current investments and debts, #1140).  Revenue and EPS stay in
     ``fundamental_snapshots``.  ``announcement_date`` is the statutory deadline as
-    for the archive's EPS.  Only the research database is written; the production
-    one has the empty table.
+    for the archive's EPS.
+
+    The production database gets the latest quarter's headline lines every day
+    from the OpenAPI summaries (``worker.quarterly_statements_collect``,
+    ``source=twse_t187ap06_07``/``tpex_t187ap06_07``, ``announcement_date`` the
+    first-seen release date) and, from the statements job
+    (``worker.quarterly_statements_season``, Issue #1643), the cash flow columns
+    with ``data_json.cash_flow`` and the late filers' rows
+    (``source=mops_t164sb03_04``, ``announcement_date`` the day first read).  Its
+    other detail columns stay NULL, named in ``data_json.not_read``.
     """
 
     __tablename__ = "quarterly_statements"

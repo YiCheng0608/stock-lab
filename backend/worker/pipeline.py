@@ -6175,6 +6175,20 @@ def collect(
                 and run.status != "skipped"
                 and score_date not in verified_no_data_dates,
             )
+            # The quarterly statements summaries (Issue #1643): the same rule.
+            from worker.quarterly_statements_collect import (
+                collect_step as statements_step,
+            )
+
+            quarterly_statements = statements_step(
+                db,
+                run,
+                getattr(active_adapter, "quarterly_statements_fetch", None),
+                score_date,
+                enabled=bool(batch.snapshot_feeds)
+                and run.status != "skipped"
+                and score_date not in verified_no_data_dates,
+            )
             return {
                 "status": run.status,
                 "date": score_date.isoformat(),
@@ -6183,6 +6197,7 @@ def collect(
                 "requested_data_as_of": batch.data_as_of or score_date.isoformat(),
                 "futures_gap_fill": futures_gap_fill,
                 "valuation_sbl": valuation_sbl,
+                "quarterly_statements": quarterly_statements,
                 "records": normalized_bars,
                 "taiex_records": normalized_index_bars,
                 "chips": normalized_chips,
