@@ -1,13 +1,17 @@
 """Shared response cache and cache headers of the product API (#1666; rules: docs/spec/api_cache.md).
 
 Installed on the API router as its ``route_class`` (``CachedRoute``), so it needs no middleware and no change in
-``app.main``. Every route falls in one of three classes, decided on its route template (``/api/stocks``, never the path):
+``app.main``. Every route falls in one of three classes, decided on its route template (``/api/stocks/{exchange}/{symbol}``):
 
 * **shared** (``SHARED_ROUTES``): market data that is the same for whoever asks. A GET's 200 JSON body is kept in this
-  process under a key of the route template, the sorted query, the data date, the program version, the write stamp, the
-  Taipei calendar day and the database; any one of them changing is a miss. The answer carries ``ETag`` (the key's hash),
-  ``X-Data-Date``, ``X-Data-Version`` and ``Cache-Control: no-cache``; an ``If-None-Match`` naming the current tag is a
-  304 without computing anything. A shared route asked with a personal filter (``PERSONAL_QUERY``) is answered as personal.
+  process under a key of the request's own path (path parameters included), the sorted query, the data date, the
+  program version, the write stamp, the Taipei calendar day and the database; any one of them changing is a miss. The
+  answer carries ``ETag`` (the key's hash), ``X-Data-Date``, ``X-Data-Version`` and ``Cache-Control: private, no-cache``
+  (the browser revalidates, no proxy keeps it); an ``If-None-Match`` naming the current tag, weak (``W/``, as nginx's gzip
+  rewrites it) or strong, is a 304 without computing anything. A shared route asked with a personal filter
+  (``PERSONAL_QUERY``) is answered as personal. A few shared answers carry fields derived from holdings, plans or the
+  watchlist (``PERSONAL_FIELD_ROUTES``): the write stamp moves on every such save, and the front end marks them stale
+  after its own writes.
 * **personal** (``PERSONAL_ROUTES``): holdings, tracking plans, the risk setting and anything built from them. Never
   kept; ``Cache-Control: private, no-store`` so no proxy or browser cache keeps it either.
 * everything else: unchanged.
@@ -19,7 +23,8 @@ per stamp. The program version is ``STOCK_GIT_HEAD``, else ``STOCK_IMAGE_TAG``, 
 
 Off (``STOCK_API_CACHE=0``) every request is computed again and no shared header is sent (the rollback of #1666);
 personal routes still say ``no-store``. ``STOCK_API_CACHE_TTL_SECONDS`` (default 300) bounds how long an entry lives even
-when nothing changed, for the few views that read the clock; ``STOCK_API_CACHE_MAX_ENTRIES`` (default 512) bounds memory.
+when nothing changed, for the few views that read the clock; ``STOCK_API_CACHE_MAX_ENTRIES`` (default 512) and
+``STOCK_API_CACHE_MAX_BYTES`` (default 64 MiB of bodies) bound memory.
 Both are read on every request, so a test or an operator can turn the cache off without a restart of the module.
 """
 
@@ -50,8 +55,11 @@ from .clock import utcnow
 ENABLED_ENV = "STOCK_API_CACHE"
 TTL_ENV = "STOCK_API_CACHE_TTL_SECONDS"
 MAX_ENTRIES_ENV = "STOCK_API_CACHE_MAX_ENTRIES"
+MAX_BYTES_ENV = "STOCK_API_CACHE_MAX_BYTES"
 DEFAULT_TTL_SECONDS = 300.0
 DEFAULT_MAX_ENTRIES = 512
+# The api container has mem_limit 1g; a 1,500-bar answer is a few hundred KB.
+DEFAULT_MAX_BYTES = 64 * 1024 * 1024
 VERSION_ENVS = ("STOCK_GIT_HEAD", "STOCK_IMAGE_TAG")
 
 DATA_DATE_HEADER = "X-Data-Date"
@@ -59,7 +67,8 @@ DATA_VERSION_HEADER = "X-Data-Version"
 CACHE_STATUS_HEADER = "X-Cache"
 # Read by the front end across origins (configure_cors exposes them).
 EXPOSED_HEADERS = ("ETag", DATA_DATE_HEADER, DATA_VERSION_HEADER, CACHE_STATUS_HEADER)
-SHARED_CACHE_CONTROL = "no-cache"
+# private: the browser may keep and revalidate it, no proxy stores it (PERSONAL_FIELD_ROUTES carry personal fields).
+SHARED_CACHE_CONTROL = "private, no-cache"
 PERSONAL_CACHE_CONTROL = "private, no-store"
 PERSONAL_VARY = "Authorization, Cookie"
 
@@ -79,6 +88,11 @@ SHARED_ROUTES = frozenset(
         "/api/glossary",
     }
 )
+# Shared routes whose answer also carries fields derived from holdings, tracking plans or the watchlist
+# (instrument_dict's is_watchlisted, decision's hold_observe / reduce_exit, candidate_view's open_plan_id). Kept shared:
+# the write stamp changes the key on every save, and the front end marks these stale after its own writes
+# (docs/spec/api_cache.md 欄位).
+PERSONAL_FIELD_ROUTES = frozenset({"/api/stocks", "/api/candidates"})
 # Route templates whose answer is built from holdings, tracking plans, the risk setting or the watchlist.
 PERSONAL_ROUTES = frozenset(
     {
@@ -227,6 +241,7 @@ class ResponseCache:
 
     def __init__(self) -> None:
         self._entries: OrderedDict[str, Entry] = OrderedDict()
+        self._bytes = 0
         self._lock = threading.Lock()
         # (engine token, file signature, writes) -> data date, so the date costs one query per write.
         self._dates: OrderedDict[tuple, str | None] = OrderedDict()
@@ -237,17 +252,31 @@ class ResponseCache:
             if entry is None:
                 return None
             if time.monotonic() - entry.stored > ttl:
-                del self._entries[key]
+                self._bytes -= len(self._entries.pop(key).body)
                 return None
             self._entries.move_to_end(key)
             return entry
 
-    def put(self, key: str, entry: Entry, max_entries: int) -> None:
+    def put(
+        self, key: str, entry: Entry, max_entries: int, max_bytes: int | None = None
+    ) -> None:
+        limit = DEFAULT_MAX_BYTES if max_bytes is None else max_bytes
         with self._lock:
+            if len(entry.body) > limit:
+                return
+            old = self._entries.pop(key, None)
+            if old is not None:
+                self._bytes -= len(old.body)
             self._entries[key] = entry
-            self._entries.move_to_end(key)
-            while len(self._entries) > max_entries:
-                self._entries.popitem(last=False)
+            self._bytes += len(entry.body)
+            while len(self._entries) > max_entries or self._bytes > limit:
+                _, dropped = self._entries.popitem(last=False)
+                self._bytes -= len(dropped.body)
+
+    def size(self) -> int:
+        """Bytes of the kept bodies."""
+        with self._lock:
+            return self._bytes
 
     def data_date(self, stamp: tuple, read: Callable[[], str | None]) -> str | None:
         with self._lock:
@@ -267,6 +296,7 @@ class ResponseCache:
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
+            self._bytes = 0
             self._dates.clear()
 
 
@@ -309,8 +339,9 @@ def cache_key(
 def _etag_matches(header: str | None, etag: str) -> bool:
     if not header:
         return False
+    # Weak comparison (RFC 9110 8.8.3.2): nginx's gzip turns the strong tag into W/"…", which the browser sends back.
     tags = [tag.strip() for tag in header.split(",")]
-    return "*" in tags or etag in tags or etag.removeprefix("W/") in tags
+    return any(tag == "*" or tag.removeprefix("W/") == etag for tag in tags)
 
 
 def _personal(response: Response) -> Response:
@@ -417,6 +448,7 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                         time.monotonic(),
                     ),
                     int(_number(MAX_ENTRIES_ENV, DEFAULT_MAX_ENTRIES)),
+                    int(_number(MAX_BYTES_ENV, DEFAULT_MAX_BYTES)),
                 )
                 return _shared_headers(response, etag, data_date, data_version, "miss")
 

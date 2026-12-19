@@ -85,6 +85,14 @@ export function onDataVersion(listener: DataVersionListener | null) {
   dataVersionListener = listener
 }
 
+// Told after every successful write (POST, DELETE): holdings, tracking plans, the risk setting (Issue 1666 PR review:
+// shared answers carry fields derived from them, docs/spec/api_cache.md 欄位).
+type WriteListener = () => void
+let writeListener: WriteListener | null = null
+export function onPersonalWrite(listener: WriteListener | null) {
+  writeListener = listener
+}
+
 async function get<T>(path: string, { signal }: RequestOptions = {}): Promise<T> {
   const response = await fetch(API_BASE + path, signal ? { signal } : undefined)
   if (!response.ok) {
@@ -104,7 +112,9 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
   if (!response.ok) {
     throw new ApiError(response.status, await response.text())
   }
-  return response.json() as Promise<T>
+  const body = await (response.json() as Promise<T>)
+  writeListener?.()
+  return body
 }
 
 async function del<T>(path: string): Promise<T> {
@@ -112,7 +122,9 @@ async function del<T>(path: string): Promise<T> {
   if (!response.ok) {
     throw new Error(`API ${response.status}: ${await response.text()}`)
   }
-  return response.json() as Promise<T>
+  const body = await (response.json() as Promise<T>)
+  writeListener?.()
+  return body
 }
 
 type PageParams = { q?: string; page?: number; page_size?: number }

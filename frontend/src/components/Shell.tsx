@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useLocation } from 'react-router-dom'
 
 import { getDataDate } from '../api'
+import { probeDataVersion } from '../dataCache'
 import type { DataDate } from '../types'
 import { Navbar } from './Navbar'
 import { PageDateContext } from './pageDate'
@@ -10,6 +11,7 @@ import { PageDateContext } from './pageDate'
 export function Shell({ children }: { children: ReactNode }) {
   // The data date alone (Issue 601): every page shows it, so it must not cost the whole dashboard.
   const dataDate = useQuery<DataDate>({ queryKey: ['data-date'], queryFn: ({ signal }) => getDataDate({ signal }) })
+  useVersionProbe()
   const day = dataDate.data?.as_of?.slice(0, 10) ?? null
   // The page date the cards compare with (#661): only a loaded date; loading, failed or none leaves every date shown.
   const pageDate = !dataDate.isLoading && !dataDate.isError ? day : null
@@ -27,4 +29,17 @@ export function Shell({ children }: { children: ReactNode }) {
       </footer>
     </div>
   )
+}
+
+// Issue 1666: on every page change ask the data date again, so a page opened from the cache learns of a new data version
+// (dataCache.ts). Not on the first render: the query is asked then anyway.
+function useVersionProbe() {
+  const client = useQueryClient()
+  const { pathname } = useLocation()
+  const shown = useRef(pathname)
+  useEffect(() => {
+    if (shown.current === pathname) return
+    shown.current = pathname
+    void probeDataVersion(client)
+  }, [client, pathname])
 }

@@ -2,9 +2,9 @@ import { QueryObserver, type QueryClient } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { ErrorBox, stockDirectoryQuery, type StockDirectoryState } from './App'
-import { getHomeSummary } from './api'
-import { CODE_FAILED_TITLE, deferredComponent } from './components/Deferred'
-import { DEFAULT_STALE_MS, REFETCH_INTERVAL_MS, SHARED_STALE_MS, createAppQueryClient, createQueryClient, noteDataVersion, staleTimeFor } from './dataCache'
+import { deletePortfolio, getDataDate, getHomeSummary } from './api'
+import { CODE_FAILED_TITLE, FailedDeferred, RELOAD_PAGE_LABEL, RENDER_FAILED_TITLE, deferredComponent } from './components/Deferred'
+import { DEFAULT_STALE_MS, REFETCH_INTERVAL_MS, SHARED_STALE_MS, createAppQueryClient, createQueryClient, noteDataVersion, probeDataVersion, staleTimeFor } from './dataCache'
 
 // Issue 1666 AC-2 on a fake API: a filter or page left before its answer is aborted and its late answer never lands on
 // the new screen; a revisit asks nothing again while the data version stays; a new version refreshes what is on screen;
@@ -129,6 +129,68 @@ async function revisit() {
   }
 }
 
+// PR #1683 review 1: the daily wrote while the tab stayed open; the user goes back to a page still in the cache. No shared
+// request goes out, so only the page change's probe (Shell asks the data date again) can learn of the new version.
+async function pageChangeProbe() {
+  const api = fakeApi()
+  const client = testClient()
+  const summary = { queryKey: ['home-summary'], queryFn: ({ signal }: { signal?: AbortSignal }) => getHomeSummary({ signal }) }
+  try {
+    const navbar = new QueryObserver(client, { queryKey: ['data-date'], queryFn: ({ signal }) => getDataDate({ signal }) })
+    const leaveNavbar = navbar.subscribe(() => undefined)
+    await settle()
+    api.calls[0].resolve({ as_of: '2026-12-18' }, 'v1')
+    const home = new QueryObserver(client, summary)
+    const leaveHome = home.subscribe(() => undefined)
+    await settle()
+    api.calls[1].resolve({ header: 'old' }, 'v1')
+    await settle()
+    leaveHome()
+    // Another page, then back to the home page: the probe goes out, the cached summary is still fresh.
+    void probeDataVersion(client)
+    const back = new QueryObserver(client, summary)
+    const leaveBack = back.subscribe(() => undefined)
+    await settle()
+    check(api.calls.length === 3 && api.calls[2].url.endsWith('/data-date'), `a page change asks the data date again, nothing else yet: ${api.calls.map((call) => call.url).join(', ')}`)
+    api.calls[2]?.resolve({ as_of: '2026-12-19' }, 'v2')
+    await settle()
+    check(api.calls.length === 4 && api.calls[3].url.endsWith('/home/summary'), `a new version from the probe refetches the cached page on screen: ${api.calls.map((call) => call.url).join(', ')}`)
+    leaveBack()
+    leaveNavbar()
+  } finally {
+    api.restore()
+    client.clear()
+  }
+}
+
+// PR #1683 review 2: the directory carries fields derived from holdings; after a holding is saved or deleted, going back
+// to the directory asks again although its version-fresh copy is cached.
+async function personalWrite() {
+  const api = fakeApi()
+  const client = testClient()
+  try {
+    const first = new QueryObserver(client, stockDirectoryQuery(state()))
+    const leave = first.subscribe(() => undefined)
+    await settle()
+    api.calls[0].resolve(page('2330'), 'v1')
+    await settle()
+    leave()
+    const removed = deletePortfolio(7)
+    await settle()
+    check(api.calls.length === 2 && api.calls[1].url.endsWith('/portfolio/7'), `the delete goes out: ${api.calls.map((call) => call.url).join(', ')}`)
+    api.calls[1]?.resolve({ status: 'deleted', id: 7 })
+    await removed
+    const back = new QueryObserver(client, stockDirectoryQuery(state()))
+    const leaveBack = back.subscribe(() => undefined)
+    await settle()
+    check(api.calls.length === 3 && api.calls[2].url.endsWith('/stocks?page=1&page_size=30'), `after a holding is written the directory asks again: ${api.calls.map((call) => call.url).join(', ')}`)
+    leaveBack()
+  } finally {
+    api.restore()
+    client.clear()
+  }
+}
+
 async function failureAndRetry() {
   const api = fakeApi()
   const client = testClient()
@@ -160,6 +222,14 @@ async function codeLoadRetry() {
   check(first === 'failed' && second === 'loaded' && attempts === 2, `a failed script load is tried again on retry: ${first}, ${second}, ${attempts}`)
   check(renderToStaticMarkup(<Deferred />) === '<p>page</p>', 'once loaded the page renders at once')
   check(CODE_FAILED_TITLE.length > 0, 'the failed-script title is set')
+  // PR #1683 review: a second failure (a release removed the old file) offers a reload of the whole page; code that loaded
+  // and threw says the area could not be drawn, not that its code failed.
+  const code = renderToStaticMarkup(<FailedDeferred failure="code" label="個股頁" onRetry={() => undefined} />)
+  const reload = renderToStaticMarkup(<FailedDeferred failure="reload" label="個股頁" onRetry={() => undefined} onReload={() => undefined} />)
+  const render = renderToStaticMarkup(<FailedDeferred failure="render" label="個股頁" onRetry={() => undefined} />)
+  check(code.includes(CODE_FAILED_TITLE) && code.includes('重試載入個股頁') && !code.includes(RELOAD_PAGE_LABEL), `a first failure retries the script: ${code}`)
+  check(reload.includes(CODE_FAILED_TITLE) && reload.includes(RELOAD_PAGE_LABEL), `a second failure reloads the page: ${reload}`)
+  check(render.includes(RENDER_FAILED_TITLE) && !render.includes(CODE_FAILED_TITLE) && render.includes('重試顯示個股頁'), `a drawing error is not a load failure: ${render}`)
 }
 
 // While the daily writes, every answer may carry another version: the screen refetches at most once per interval.
@@ -181,6 +251,7 @@ function staleRules() {
   check(staleTimeFor(known)(query('stocks')) === SHARED_STALE_MS, 'shared pages stay fresh while the version stays')
   check(staleTimeFor(known)(query('home-holdings')) === DEFAULT_STALE_MS && staleTimeFor(known)(query('portfolio-subsection')) === DEFAULT_STALE_MS, 'personal pages keep 30 seconds')
   check(staleTimeFor(known)(query('data-date')) === DEFAULT_STALE_MS, 'the data-date probe keeps 30 seconds')
+  check(['news', 'theme', 'theme-members', 'strategies', 'coverage'].every((root) => staleTimeFor(known)(query(root)) === DEFAULT_STALE_MS), 'routes that send no version keep 30 seconds')
   check(staleTimeFor(unknown)(query('stocks')) === DEFAULT_STALE_MS, 'without a version header (cache off) every page keeps 30 seconds')
 }
 
@@ -191,6 +262,8 @@ void (async () => {
   await filterChange(true)
   await pageChange()
   await revisit()
+  await pageChangeProbe()
+  await personalWrite()
   await failureAndRetry()
   await codeLoadRetry()
   if (failures.length) throw new Error(`${failures.length} of ${checks} data cache checks failed:\n- ${failures.join('\n- ')}`)

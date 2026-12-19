@@ -8,7 +8,9 @@ request with another identity always gets its own data. Rules: docs/spec/api_cac
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -109,7 +111,7 @@ def test_same_data_date_and_version_is_a_hit(client, summary_calls):
     assert first.headers["etag"] == second.headers["etag"]
     assert first.headers["x-data-date"] == DAYS[-2].isoformat()
     assert first.headers["x-data-version"] == second.headers["x-data-version"]
-    assert first.headers["cache-control"] == "no-cache"
+    assert first.headers["cache-control"] == "private, no-cache"
 
 
 def test_the_query_is_part_of_the_key_in_any_order(client):
@@ -152,6 +154,39 @@ def test_if_none_match_with_the_current_tag_is_a_304(client, summary_calls):
 
 
 # ---- shared: miss when the data date, the version or a write changes ----
+
+
+def test_a_weak_tag_from_nginx_gzip_is_a_304(client, summary_calls):
+    # PR #1683 review 3: nginx's gzip rewrites the strong tag as W/"…"; the browser sends that back.
+    etag = client.get("/api/home/summary").headers["etag"]
+    again = client.get(
+        "/api/home/summary", headers={"If-None-Match": f'"other", W/{etag}'}
+    )
+    assert again.status_code == 304
+    assert again.headers["x-cache"] == "revalidated"
+    other = client.get("/api/home/summary", headers={"If-None-Match": 'W/"other"'})
+    assert other.status_code == 200
+    assert len(summary_calls) == 1
+
+
+def test_the_kept_bodies_stay_under_the_byte_limit():
+    cache = response_cache.ResponseCache()
+
+    def entry(size: int) -> response_cache.Entry:
+        return response_cache.Entry(
+            b"x" * size, "application/json", '"t"', None, "v", 0.0
+        )
+
+    cache.put("a", entry(40), max_entries=10, max_bytes=100)
+    cache.put("b", entry(40), max_entries=10, max_bytes=100)
+    cache.put("c", entry(40), max_entries=10, max_bytes=100)
+    assert cache.keys() == ["b", "c"]
+    assert cache.size() == 80
+    cache.put("c", entry(10), max_entries=10, max_bytes=100)
+    assert cache.size() == 50
+    cache.put("huge", entry(101), max_entries=10, max_bytes=100)
+    assert "huge" not in cache.keys()
+    assert cache.size() == 50
 
 
 def test_a_newer_data_date_is_a_miss(client, db, summary_calls):
@@ -325,7 +360,7 @@ def test_another_identity_gets_its_own_holdings(client, db):
 def test_the_watchlist_filter_is_personal_but_false_is_shared(client):
     assert (
         client.get("/api/stocks?watchlist_only=false").headers["cache-control"]
-        == "no-cache"
+        == "private, no-cache"
     )
     assert (
         client.get("/api/stocks?watchlist_only=1").headers["cache-control"]
@@ -371,3 +406,37 @@ def test_cors_exposes_the_cache_headers():
         for name in response.headers["access-control-expose-headers"].split(",")
     }
     assert {"etag", "x-data-date", "x-data-version", "x-cache"} <= exposed
+
+
+def test_shared_routes_with_personal_fields_are_the_ones_the_spec_marks():
+    """PR #1683 review 2: a shared answer with fields derived from holdings, plans or the watchlist is listed and marked."""
+
+    assert response_cache.PERSONAL_FIELD_ROUTES == {"/api/stocks", "/api/candidates"}
+    assert response_cache.PERSONAL_FIELD_ROUTES <= response_cache.SHARED_ROUTES
+    spec = (Path(__file__).resolve().parents[2] / "docs/spec/api_cache.md").read_text(
+        encoding="utf-8"
+    )
+    marked = set(re.findall(r"`(/api/[^`]+)`（含個人推導欄位）", spec))
+    section = spec.split("### 欄位", 1)[1].split("\n## ", 1)[0]
+    listed = set(re.findall(r"^\| `(/api/[^`]+)` \|", section, flags=re.M))
+    assert marked == listed == set(response_cache.PERSONAL_FIELD_ROUTES)
+
+
+def test_saving_a_holding_changes_the_directory_answer(client):
+    """The write stamp moves with the save, so the directory's derived fields are computed again."""
+
+    before = client.get("/api/stocks")
+    saved = client.post(
+        "/api/portfolio",
+        json={
+            "exchange": "TWSE",
+            "symbol": "9101",
+            "quantity": 1,
+            "unit": "lot",
+            "average_cost": 99,
+        },
+    )
+    assert saved.status_code in (200, 201), saved.text
+    after = client.get("/api/stocks")
+    assert (before.headers["x-cache"], after.headers["x-cache"]) == ("miss", "miss")
+    assert before.headers["etag"] != after.headers["etag"]

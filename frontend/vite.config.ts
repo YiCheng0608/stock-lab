@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Issue 1666: pages and charts load per route (src/routes.tsx); ECharts and zrender go into one named chunk that only the
+// Issue 1666: pages and charts load per route (MarketRoute, StockRoute and DeferredChart in src/App.tsx); ECharts and zrender go into one named chunk that only the
 // chart scripts import, so the home page's first scripts never include it and a report can name it. React and the
 // router get their own chunk: a manual chunk takes in the dependencies no other chunk claims, so without it React (a
 // dependency of echarts-for-react) would land in the ECharts chunk and the home page would load that chunk after all.
