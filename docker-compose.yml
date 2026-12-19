@@ -51,6 +51,8 @@ services:
       # The Host a browser sends through the web container's /api (localhost:WEB_PORT) and
       # straight to the published API port (docs/ops/SETUP.md 跨站請求防護).
       STOCK_API_PUBLIC_HOSTS: localhost:${WEB_PORT:-8080},127.0.0.1:${WEB_PORT:-8080},localhost:${API_PORT:-8000},127.0.0.1:${API_PORT:-8000}
+      # Per-request timing lines on the api's stdout (#1662, docs/ops/PERF_TIMING.md); off is the API without them.
+      STOCK_PERF_TIMING: ${STOCK_PERF_TIMING:-on}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     mem_limit: 1g
