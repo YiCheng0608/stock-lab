@@ -73,7 +73,7 @@ from .quarterly_fundamentals import (
     run_fundamental_backfill,
 )
 from .quarterly_xbrl import research_refusal as xbrl_research_refusal
-from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
+from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch, run_xbrl_revenue
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
@@ -230,6 +230,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB; a research batch holding maintenance mode refuses it.
         return "fundamentals xbrl-apply"
+    if (
+        args.command == "fundamentals"
+        and args.fundamentals_command == "xbrl-revenue"
+        and not args.dry_run
+    ):
+        return "fundamentals xbrl-revenue"
     if (
         args.command == "fundamentals"
         and args.fundamentals_command == "statements-apply"
@@ -945,6 +951,10 @@ def main() -> None:
         "xbrl-apply",
         help="把目錄裡的季度 XBRL 整包寫進下市、轉板標的缺的季報 EPS（先和 t163sb04 核對，不同就停；重跑冪等，#781）",
     )
+    xbrl_revenue_parser = fundamentals_subparsers.add_parser(
+        "xbrl-revenue",
+        help="從目錄裡的季度 XBRL 整包補下市、轉板標的整包季報列（mops_tifrs_zip）空著的營收（先和 t163sb04 營收核對，不同就停；只填空欄、不新增列；0 個請求、只在研究 DB；重跑冪等，#1647）",
+    )
     statements_check_parser = fundamentals_subparsers.add_parser(
         "statements-check-fetch",
         help="下載核對用的 MOPS t163sb05 資產負債表彙總頁（一季一個市場 1 個請求、間隔 5 秒，存進 DIR/t163sb05，不碰 DB；已有的不重抓，#1083）",
@@ -966,6 +976,7 @@ def main() -> None:
     for xbrl_parser in (
         xbrl_fetch_parser,
         xbrl_apply_parser,
+        xbrl_revenue_parser,
         statements_check_parser,
         statements_apply_parser,
         notes_apply_parser,
@@ -983,6 +994,9 @@ def main() -> None:
             "--exclude-file",
             help="JSON 陣列：不寫入的 instrument id（代號重用的舊公司）",
         )
+    xbrl_revenue_parser.add_argument(
+        "--dry-run", action="store_true", help="不寫入，只印每季的核對與計數"
+    )
     foreign_deadlines_parser = fundamentals_subparsers.add_parser(
         "foreign-deadlines",
         help="把已存的外國發行人 2021 年起 Q2 列的可得日改成它們的法定期限 8/31（只動 statutory_deadline 的列，0 個請求，重跑冪等，#1101）",
@@ -2146,8 +2160,8 @@ RESEARCH_REVENUE_COMMANDS = {"transfers", "company-classify", "company-backfill"
 def research_command_refusal(args: argparse.Namespace) -> str | None:
     """Why a research-database-only command may not run here; None otherwise.
 
-    ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083),
-    ``xbrl-notes-apply`` (#1466), the revenue
+    ``fundamentals xbrl-apply`` (#781), ``xbrl-revenue`` (#1647),
+    ``statements-apply`` (#1083), ``xbrl-notes-apply`` (#1466), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
@@ -2164,6 +2178,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
 
     if args.command == "fundamentals" and args.fundamentals_command in {
         "xbrl-apply",
+        "xbrl-revenue",
         "statements-apply",
         "xbrl-notes-apply",
     }:
@@ -2503,6 +2518,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             dry_run=args.dry_run,
             exclude_file=args.exclude_file,
         )
+    elif args.command == "fundamentals" and args.fundamentals_command == "xbrl-revenue":
+        result = run_xbrl_revenue(args.dir, args.start, args.end, dry_run=args.dry_run)
     elif (
         args.command == "fundamentals"
         and args.fundamentals_command == "statements-check-fetch"

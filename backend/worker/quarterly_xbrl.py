@@ -30,6 +30,11 @@ Two commands, so the download never touches a database:
   every research backfill batch that creates older instruments: rows already written
   are ``unchanged``.  The command runs only on the research DB (``research_refusal``)
   and holds maintenance mode (``worker.cli.maintenance_guarded``).
+- ``fill_revenue`` (#1647) reads the year-to-date revenue of the same members into
+  the ``revenue`` of the rows ``apply_archives`` wrote, only where it is empty: no
+  row is added, EPS, availability and ``raw_payload_id`` stay.  Each quarter is
+  first compared with ``t163sb04``'s revenue (``REVENUE_ELEMENTS``); a rerun of
+  ``apply_archives`` keeps a filled revenue.
 
 The zip is an outside file: it is read in memory member by member (never extracted
 to a path), with limits on the members, each member's size and the total, and a
@@ -157,6 +162,32 @@ def report_format_of(industry: str, quarter: Quarter) -> str | None:
 # (2014Q2: the 7 companies with ``cr`` and ``er`` have the same EPS in both).
 REPORT_KINDS = ("cr", "ir", "er")
 EPS_CONCEPT = "BasicEarningsLossPerShare"
+
+# --- revenue (#1647; #1645 7839797989 section 3) ------------------------------------
+REVENUE_RUN_TYPE = "fundamental_xbrl_revenue"
+IFRS_FULL = "ifrs-full"
+# 2013–2017 filings use the TIFRS names, 2018 on the IASB's (the 2018 ``.xml`` names
+# its namespace ``ifrs``): (taxonomy, element) of the year-to-date revenue that
+# equals t163sb04's (``quarterly_fundamentals.REVENUE_FIELDS``) on every company of
+# 2014Q2, 2018Q2 and 2024Q2.  A bank's ``NetIncome`` and a holding's ``NetIncomeLoss``
+# are 淨收益, not profit.  ``SalesRevenue``, ``RevenueFromSaleOfGoods`` and the like
+# are lines of it, equal to it for some companies only.
+IFRS_FULL_FROM = Quarter(2018, 1)
+REVENUE_ELEMENTS: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
+    "ci": (("tifrs-bsci-ci", "OperatingRevenue"), (IFRS_FULL, "Revenue")),
+    "mim": ((IFRS_FULL, "Revenue"), (IFRS_FULL, "Revenue")),
+    "bd": (("tifrs-bsci-bd", "TotalRevenue"), (IFRS_FULL, "Revenue")),
+    "basi": (("tifrs-bsci-basi", "NetIncome"), ("tifrs-bsci-basi", "NetIncome")),
+    "fh": (("tifrs-bsci-fh", "NetIncomeLoss"), ("tifrs-bsci-fh", "NetIncomeLoss")),
+    "ins": (
+        ("tifrs-bsci-ins", "OperatingRevenue"),
+        ("tifrs-bsci-ins", "OperatingRevenue"),
+    ),
+}
+# data_json keys of a filled revenue; ``apply_archives`` carries them over.
+REVENUE_KEYS = ("revenue_element", "revenue_context")
+# t163sb04 is in thousand NTD, rounded; the archive in NTD.
+REVENUE_TOLERANCE = 1.0
 # The check against t163sb04 stops a quarter when more than this share of the companies
 # t163sb04 has cannot be compared (no member, no EPS, unreadable): 2014Q2 had 1 of
 # 1,518 (6026, not in the archive; #781 6894525486).  A new layout no member can be
@@ -522,6 +553,103 @@ def eps_of(
     if not known:
         return None, context
     return float(known.pop()), context
+
+
+_TIFRS_NAMESPACE = re.compile(
+    r"https?://www\.xbrl\.org/tifrs/(?P<path>[a-z]+(?:/[a-z]+)*)/\d{4}-\d{2}-\d{2}/?"
+)
+_IASB_HOSTS = ("xbrl.ifrs.org", "xbrl.iasb.org")
+
+
+def taxonomy_of(where: str) -> str | None:
+    """A fact's taxonomy from its inline prefix or its ``.xml`` namespace.
+
+    ``ifrs-full`` for the IASB's (``ifrs:``／``ifrs-full:``, or a namespace on
+    ``xbrl.ifrs.org``／``xbrl.iasb.org`` ending ``/ifrs``／``/ifrs-full``); else the
+    TIFRS name, ``tifrs-bsci-ci`` for ``http://www.xbrl.org/tifrs/bsci/ci/2014-03-31``,
+    so a note's or the annual report's (``tifrs-notes``, ``…-ar``) is another one.
+    """
+
+    text = where.strip().lower()
+    if "/" in text:
+        if any(host in text for host in _IASB_HOSTS):
+            last = text.rstrip("/").rsplit("/", 1)[-1]
+            return IFRS_FULL if last in ("ifrs", IFRS_FULL) else None
+        match = _TIFRS_NAMESPACE.fullmatch(text)
+        return "tifrs-" + match["path"].replace("/", "-") if match else None
+    if text in ("ifrs", IFRS_FULL):
+        return IFRS_FULL
+    return text or None
+
+
+def revenue_element(industry: str, quarter: Quarter) -> tuple[str, str] | None:
+    """(taxonomy, element) of the industry's revenue in QUARTER.
+
+    None for the IFRS 17 insurance format (2026Q1 on), which has no revenue, and for
+    an unknown industry code.
+    """
+
+    if report_format_of(industry, quarter) in (None, "insurance"):
+        return None
+    elements = REVENUE_ELEMENTS.get(industry)
+    if elements is None:
+        return None
+    return elements[1] if quarter >= IFRS_FULL_FROM else elements[0]
+
+
+@dataclass(frozen=True)
+class RevenueFact:
+    """One instance's year-to-date revenue in thousand NTD (None: not filed)."""
+
+    thousands: float | None
+    element: str
+    context: str | None
+
+
+def revenue_of(
+    root: ElementTree.Element, quarter: Quarter, industry: str
+) -> RevenueFact | None:
+    """The year-to-date revenue of a tree ``parse_instance`` returned.
+
+    None when the format has none (``revenue_element``).  Only the element of
+    ``REVENUE_ELEMENTS`` in its own taxonomy, in a context without dimensions; every
+    such fact must agree (as ``eps_of``), else MemberError.
+    """
+
+    wanted = revenue_element(industry, quarter)
+    if wanted is None:
+        return None
+    taxonomy, concept = wanted
+    label = f"{taxonomy}:{concept}"
+    contexts = _year_to_date(root, quarter)
+    values: set[Decimal | None] = set()
+    used: set[str] = set()
+    for element in root.iter():
+        local = _local(element.tag)
+        if local == "nonFraction":
+            where, _, local = (element.get("name") or "").rpartition(":")
+            reader = _inline_value
+        elif local == concept and element.get("contextRef") is not None:
+            tag = element.tag
+            where = tag[1:].split("}", 1)[0] if tag.startswith("{") else ""
+            reader = _plain_value
+        else:
+            continue
+        if local != concept or taxonomy_of(where) != taxonomy:
+            continue
+        context = element.get("contextRef") or ""
+        if context in contexts:
+            values.add(reader(element))
+            used.add(context)
+    if not used:
+        return RevenueFact(None, label, None)
+    context = ",".join(sorted(used))
+    known = {value for value in values if value is not None}
+    if len(known) > 1:
+        raise MemberError(f"year-to-date {label} facts ({context}) disagree")
+    if not known:
+        return RevenueFact(None, label, context)
+    return RevenueFact(float(known.pop() / 1000), label, context)
 
 
 # --- download -------------------------------------------------------------------------
@@ -1021,11 +1149,17 @@ def apply_quarter(
                     )
                 deadline, calendar = deadlines[key]
                 available, basis = availability(deadline, first_seen)
+                revenue, revenue_details = (
+                    _filled_revenue(db, instrument.id, quarter, member_sha)
+                    if instrument.id in own_ids
+                    else (None, {})
+                )
                 record = FundamentalRecord(
                     symbol=symbol,
                     period_end=quarter.period_end,
                     fiscal_period=f"Q{quarter.quarter}",
                     announcement_date=available,
+                    revenue=revenue,
                     eps=eps,
                     details={
                         "member": member.name,
@@ -1040,6 +1174,7 @@ def apply_quarter(
                         "statutory_deadline": deadline.isoformat(),
                         "deadline_calendar": calendar,
                         **deadline_details(quarter, foreign_basis),
+                        **revenue_details,
                     },
                     exchange=instrument.exchange,
                     source=SOURCE,
@@ -1051,12 +1186,238 @@ def apply_quarter(
     return counts
 
 
+def _own_row(
+    db: Session, instrument_id: int, quarter: Quarter
+) -> FundamentalSnapshot | None:
+    return db.scalar(
+        select(FundamentalSnapshot).where(
+            FundamentalSnapshot.instrument_id == instrument_id,
+            FundamentalSnapshot.period_end == quarter.period_end,
+            FundamentalSnapshot.fiscal_period == f"Q{quarter.quarter}",
+            FundamentalSnapshot.source == SOURCE,
+        )
+    )
+
+
+def _filled_revenue(
+    db: Session, instrument_id: int, quarter: Quarter, member_sha: str
+) -> tuple[float | None, dict[str, Any]]:
+    """The revenue ``fill_revenue`` wrote on this row, kept by a rerun of the EPS.
+
+    ``apply_record`` compares the whole row, so without it a rerun would empty the
+    revenue.  Only while the member is the one it was read from.
+    """
+
+    row = _own_row(db, instrument_id, quarter)
+    details = (row.data_json or {}) if row is not None else {}
+    if row is None or row.revenue is None or details.get("member_sha256") != member_sha:
+        return None, {}
+    return row.revenue, {key: details[key] for key in REVENUE_KEYS if key in details}
+
+
+@dataclass
+class RevenueCounts:
+    members: int = 0
+    companies: int = 0
+    rows: int = 0
+    updated: int = 0
+    would_update: int = 0
+    already_filled: int = 0
+    no_member: int = 0
+    member_changed: int = 0
+    unreadable: int = 0
+    no_revenue: int = 0
+    # IFRS 17 insurers (2026Q1 on) file no revenue (``revenue_element``).
+    not_applicable: int = 0
+    unknown_format: int = 0
+    check_same: int = 0
+    check_different: int = 0
+    check_missing: int = 0
+    check_format_mismatch: int = 0
+    errors: list[str] = field(default_factory=list)
+    # Symbols of the rows left empty, by reason (for the report; a few a quarter).
+    left_empty: dict[str, list[str]] = field(default_factory=dict)
+    differences: list[str] = field(default_factory=list)
+
+
+def fill_revenue_quarter(
+    db: Session, run: IngestionRun | None, quarter: Quarter, data: bytes
+) -> RevenueCounts:
+    """Check one quarter's revenue against t163sb04, then fill this source's empty rows.
+
+    ``run`` None is a dry run.  Raises ArchiveError when the archive cannot be trusted
+    and ``MismatchError`` when the check fails; nothing of the quarter is written then.
+    """
+
+    counts = RevenueCounts()
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise ArchiveError(f"{quarter.label} is not a whole zip: {exc}") from exc
+    with archive:
+        members = archive_members(archive, quarter)
+        counts.members = len(members)
+        chosen = best_members(members)
+        counts.companies = len(chosen)
+        budget = ReadBudget()
+        parsed: dict[str, tuple[Member, RevenueFact | None, str] | None] = {}
+
+        def read(symbol: str) -> tuple[Member, RevenueFact | None, str] | None:
+            """(member, its revenue, its sha256); None when absent or unreadable."""
+
+            if symbol in parsed:
+                return parsed[symbol]
+            member = chosen.get(symbol)
+            if member is None:
+                return None
+            content = budget.read(archive, member)
+            try:
+                fact = revenue_of(parse_instance(content), quarter, member.industry)
+            except MemberError as exc:
+                counts.unreadable += 1
+                counts.errors.append(f"{member.name}: {exc}")
+                parsed[symbol] = None
+                return None
+            parsed[symbol] = (member, fact, hashlib.sha256(content).hexdigest())
+            return parsed[symbol]
+
+        # 1. The check: every company t163sb04 has a revenue for in the quarter.
+        checked = db.execute(
+            select(
+                Instrument.symbol,
+                FundamentalSnapshot.revenue,
+                FundamentalSnapshot.data_json,
+            )
+            .join(Instrument, Instrument.id == FundamentalSnapshot.instrument_id)
+            .where(
+                FundamentalSnapshot.source == T163SB04_SOURCE,
+                FundamentalSnapshot.period_end == quarter.period_end,
+                FundamentalSnapshot.fiscal_period == f"Q{quarter.quarter}",
+                FundamentalSnapshot.revenue.is_not(None),
+            )
+            .order_by(Instrument.symbol)
+        ).all()
+        for symbol, stored, details in checked:
+            found = read(symbol)
+            fact = found[1] if found is not None else None
+            if fact is None or fact.thousands is None:
+                counts.check_missing += 1
+                continue
+            if abs(fact.thousands - stored) <= REVENUE_TOLERANCE:
+                counts.check_same += 1
+            else:
+                counts.check_different += 1
+                counts.differences.append(
+                    f"{symbol} {fact.element} {fact.thousands} != {stored}"
+                )
+            stored_format = (details or {}).get("report_format")
+            if (
+                stored_format
+                and report_format_of(found[0].industry, quarter) != stored_format
+            ):
+                counts.check_format_mismatch += 1
+        compared = len(checked)
+        if (
+            not compared
+            or counts.check_different
+            or counts.check_format_mismatch
+            or counts.check_same == 0
+            or counts.check_missing > compared * CHECK_MISSING_LIMIT
+        ):
+            raise MismatchError(quarter, counts, " revenue")
+
+        # 2. The rows apply_archives wrote for the quarter.
+        rows = db.execute(
+            select(Instrument.symbol, FundamentalSnapshot)
+            .join(Instrument, Instrument.id == FundamentalSnapshot.instrument_id)
+            .where(
+                FundamentalSnapshot.source == SOURCE,
+                FundamentalSnapshot.period_end == quarter.period_end,
+                FundamentalSnapshot.fiscal_period == f"Q{quarter.quarter}",
+            )
+            .order_by(Instrument.symbol, FundamentalSnapshot.id)
+        ).all()
+        counts.rows = len(rows)
+
+        def leave(reason: str, symbol: str) -> None:
+            setattr(counts, reason, getattr(counts, reason) + 1)
+            counts.left_empty.setdefault(reason, []).append(symbol)
+
+        for symbol, row in rows:
+            if row.revenue is not None:
+                counts.already_filled += 1
+                continue
+            member = chosen.get(symbol)
+            if member is None:
+                leave("no_member", symbol)
+                continue
+            if report_format_of(member.industry, quarter) is None:
+                leave("unknown_format", symbol)
+                continue
+            found = read(symbol)
+            if found is None:
+                counts.left_empty.setdefault("unreadable", []).append(symbol)
+                continue
+            member, fact, member_sha = found
+            details = row.data_json or {}
+            if (details.get("member"), details.get("member_sha256")) != (
+                member.name,
+                member_sha,
+            ):
+                leave("member_changed", symbol)
+                continue
+            if fact is None:
+                leave("not_applicable", symbol)
+                continue
+            if fact.thousands is None:
+                leave("no_revenue", symbol)
+                continue
+            if run is None:
+                counts.would_update += 1
+                continue
+            row.revenue = fact.thousands
+            row.data_json = {
+                **details,
+                "revenue_element": fact.element,
+                "revenue_context": fact.context,
+            }
+            flag_modified(row, "data_json")
+            counts.updated += 1
+    return counts
+
+
+def fill_revenue(
+    db: Session,
+    directory: Path,
+    start: Quarter,
+    end: Quarter,
+    *,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Fill the quarters' empty revenue of this source's rows; stops at the first failed check."""
+
+    return _run_archives(
+        db,
+        directory,
+        start,
+        end,
+        dry_run=dry_run,
+        run_type=REVENUE_RUN_TYPE,
+        metadata={},
+        apply_one=lambda run, quarter, data, _digest, _entry: fill_revenue_quarter(
+            db, run, quarter, data
+        ),
+    )
+
+
 class MismatchError(ArchiveError):
     """The archive and t163sb04 differ on a company both have."""
 
-    def __init__(self, quarter: Quarter, counts: QuarterCounts) -> None:
+    def __init__(
+        self, quarter: Quarter, counts: QuarterCounts | RevenueCounts, what: str = ""
+    ) -> None:
         super().__init__(
-            f"{quarter.label}: archive and {T163SB04_SOURCE} differ "
+            f"{quarter.label}: archive and {T163SB04_SOURCE}{what} differ "
             f"(same {counts.check_same}, different {counts.check_different}, "
             f"format mismatch {counts.check_format_mismatch}, "
             f"missing {counts.check_missing}); 停下來問"
@@ -1064,15 +1425,22 @@ class MismatchError(ArchiveError):
         self.counts = counts
 
 
-def _summary(counts: QuarterCounts) -> dict[str, Any]:
-    return {
-        name: value
-        for name, value in vars(counts).items()
-        if name not in {"errors", "used_members"}
-    } | {
-        "errors": counts.errors[:20],
-        "used_members": dict(sorted(counts.used_members.items())),
-    }
+def _summary(counts: QuarterCounts | RevenueCounts) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name, value in vars(counts).items():
+        if name == "errors":
+            value = value[:20]
+        elif isinstance(value, dict):
+            value = dict(sorted(value.items()))
+        result[name] = value
+    return result
+
+
+# One quarter of a run: (run, quarter, archive bytes, its sha256, its manifest entry).
+ApplyOne = Callable[
+    [IngestionRun | None, Quarter, bytes, str, dict[str, Any]],
+    "QuarterCounts | RevenueCounts",
+]
 
 
 def apply_archives(
@@ -1085,6 +1453,48 @@ def apply_archives(
     excluded: frozenset[int] = frozenset(),
 ) -> dict[str, Any]:
     """Write the quarters of DIRECTORY's archives; stops at the first untrusted quarter."""
+
+    foreign: dict[int, str] | None = None
+
+    def apply_one(run, quarter, data, digest, entry):
+        nonlocal foreign
+        if foreign is None:
+            foreign = foreign_issuers(db)
+        return apply_quarter(
+            db,
+            run,
+            quarter,
+            data,
+            digest,
+            datetime.fromisoformat(entry["fetched_at"]),
+            excluded=excluded,
+            foreign=foreign,
+        )
+
+    return _run_archives(
+        db,
+        directory,
+        start,
+        end,
+        dry_run=dry_run,
+        run_type=RUN_TYPE,
+        metadata={"excluded_instruments": sorted(excluded)},
+        apply_one=apply_one,
+    )
+
+
+def _run_archives(
+    db: Session,
+    directory: Path,
+    start: Quarter,
+    end: Quarter,
+    *,
+    dry_run: bool,
+    run_type: str,
+    metadata: dict[str, Any],
+    apply_one: ApplyOne,
+) -> dict[str, Any]:
+    """One run over DIRECTORY's quarters, oldest first, one commit a quarter."""
 
     targets = quarters_between(start, end)
     manifest = read_manifest(directory)
@@ -1100,7 +1510,7 @@ def apply_archives(
     if not dry_run:
         now = utcnow()
         run = IngestionRun(
-            run_type=RUN_TYPE,
+            run_type=run_type,
             source="official",
             run_date=_taipei_day(now),
             status="running",
@@ -1110,14 +1520,16 @@ def apply_archives(
                 "start_quarter": targets[0].label,
                 "end_quarter": targets[-1].label,
                 "directory": str(directory),
-                "excluded_instruments": sorted(excluded),
+                **metadata,
             },
         )
         db.add(run)
         db.commit()
     coverage: dict[str, Any] = {}
     try:
-        aborted = _apply_each(db, run, directory, targets, manifest, coverage, excluded)
+        aborted = _apply_each(
+            db, run, directory, targets, manifest, coverage, apply_one
+        )
     except Exception as exc:
         # Anything unexpected still ends the run as failed (as monthly_revenue does).
         db.rollback()
@@ -1165,12 +1577,11 @@ def _apply_each(
     targets: list[Quarter],
     manifest: dict[str, Any],
     coverage: dict[str, Any],
-    excluded: frozenset[int],
+    apply_one: ApplyOne,
 ) -> str | None:
     """Apply the quarters oldest first; the reason of the first that stopped, or None."""
 
     aborted: str | None = None
-    foreign = foreign_issuers(db)
     for quarter in targets:
         entry = manifest["quarters"][quarter.label]
         path = directory / archive_name(quarter)
@@ -1181,16 +1592,7 @@ def _apply_each(
                 raise ArchiveError(
                     f"{quarter.label}: {path.name} sha256 {digest} is not the manifest's"
                 )
-            counts = apply_quarter(
-                db,
-                run,
-                quarter,
-                data,
-                digest,
-                datetime.fromisoformat(entry["fetched_at"]),
-                excluded=excluded,
-                foreign=foreign,
-            )
+            counts = apply_one(run, quarter, data, digest, entry)
         except MismatchError as exc:
             db.rollback()
             coverage[quarter.label] = {"status": "failed", **_summary(exc.counts)}
@@ -1282,6 +1684,21 @@ def run_xbrl_apply(
             return apply_archives(
                 db, Path(directory), *targets, dry_run=dry_run, excluded=excluded
             )
+        except ValueError as exc:
+            db.rollback()
+            return {"status": "failed", "error": str(exc)}
+
+
+def run_xbrl_revenue(
+    directory: str, start: str, end: str, *, dry_run: bool = False
+) -> dict[str, Any]:
+    try:
+        targets = (Quarter.parse(start), Quarter.parse(end))
+    except ValueError as exc:
+        return {"status": "failed", "error": str(exc)}
+    with SessionLocal() as db:
+        try:
+            return fill_revenue(db, Path(directory), *targets, dry_run=dry_run)
         except ValueError as exc:
             db.rollback()
             return {"status": "failed", "error": str(exc)}
