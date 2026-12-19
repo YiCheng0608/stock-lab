@@ -346,6 +346,7 @@ def test_every_allowed_news_interval_makes_a_job(tmp_path, hours):
         "ai-short",
         "notify",
         "intraday",
+        "statements",
         "watchdog",
         # #468: serve's own read of the maintenance marker, not a job it starts.
         "maintenance-watch",
@@ -2945,3 +2946,68 @@ def test_codex_serve_cli_override(tmp_path, monkeypatch, name):
     assert "--claude-cli" not in argv
     with pytest.raises(SystemExit):
         serve_args("--claude-cli", "/opt/claude")
+
+
+# statements (#1643 decision 7839459258) ------------------------------------------------
+
+
+def test_the_statements_trigger_fires_every_day_at_0910():
+    triggers = serve.triggers(serve_args())
+    monday = datetime(2026, 11, 30, tzinfo=TAIPEI)
+    fired = fire_times(triggers["statements"], monday, monday + timedelta(days=7))
+
+    # Weekends too: the MOPS pages answer on any day.
+    assert [moment.strftime("%a %H:%M") for moment in fired] == [
+        f"{day} 09:10" for day in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    ]
+    moved = serve.triggers(serve_args("--statements-time", "13:20"))["statements"]
+    assert [
+        t.strftime("%H:%M")
+        for t in fire_times(moved, monday, monday + timedelta(days=1))
+    ] == ["13:20"]
+
+
+@pytest.mark.parametrize("value", ["09:10,13:10", "9", "25:00"])
+def test_the_statements_time_is_one_time_of_day(value):
+    assert "--statements-time" in serve.argument_problem(
+        serve_args("--statements-time", value)
+    )
+
+
+def test_the_statements_command_is_job_statements(tmp_path):
+    data = tmp_path / "data"
+    runner = serve.Serve(serve_args("--data-dir", str(data)))
+    command, _ = runner.command("statements", runner.now())
+    assert command == [
+        sys.executable,
+        "-X",
+        "utf8",
+        "-m",
+        "worker.cli",
+        "job",
+        "statements",
+        "--trigger",
+        "scheduler",
+        "--data-dir",
+        str(data),
+        "--log-dir",
+        str(data / "logs"),
+        "--min-free-memory-gb",
+        f"{serve.NEWS_MIN_FREE_MEMORY_GB:g}",
+    ]
+    switched = serve.Serve(
+        serve_args(
+            "--data-dir",
+            str(data),
+            "--statements-time-limit-minutes",
+            "30",
+            "--now",
+            "2026-12-01T09:10:00",
+        )
+    )
+    argv = switched.command("statements", switched.now())[0]
+    assert argv[-4:] == ["--time-limit-minutes", "30", "--date", "2026-12-01"]
+    assert (
+        runner.backstop("statements") == (job.TIME_LIMIT_MINUTES["statements"] + 5) * 60
+    )
+    assert job.JOB_COMMANDS["statements"] == ["quarterly-statements", "season"]

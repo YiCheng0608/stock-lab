@@ -17,6 +17,13 @@ and the message.
   reads again and adds the next ``sequence``.  A row is never changed.
 - **Limit**: 12 minutes (``TIME_LIMIT_MINUTES``); no call starts with less than
   the CLI's 300 seconds left.  Serve's backstop adds 5 minutes.
+- **Challenger** (#1619): after the champion's rows are committed (or its
+  ``already_done``), ``ai_list_reading.CHALLENGER_VERSION`` (``ai_hold_v2``) reads
+  the champion's input with valuation, securities lending and day trading
+  (``ai_list_input.with_activity``) under the same deadline, once a day as the
+  champion, and adds its own run, raw and ``role=challenger`` row.  It is logged
+  as ``--- challenger`` lines only: whatever it does, the ``--- result`` line and
+  the exit are the champion's; an error in it is caught and logged.
 - **Skips**: a closed day ``non_trading_day``; maintenance mode ``maintenance``
   (read at the start and again right before writing); less free memory than
   ``--min-free-memory-gb`` ``low_memory``; the lock busy ``already_running``.
@@ -61,6 +68,9 @@ MIN_FREE_MEMORY_GB = 1.0
 DONE = "done"
 FAILED = "failed"
 SKIPPED = "skipped"
+# ai_list_reading's roles, here as serve imports this module (standard library only).
+CHAMPION = "champion"
+CHALLENGER = "challenger"
 DONE_RESULTS = (
     DONE,
     "skipped reason=already_done",
@@ -182,6 +192,27 @@ def outcome_line(outcome, snapshot) -> str:
     return " ".join(parts)
 
 
+def challenger_input_line(snapshot, base) -> str:
+    """The challenger's ``--- challenger input`` line: its hash, the champion
+    input's it was made from and each table's latest session per exchange."""
+
+    lists = snapshot.payload["activity_lists"]
+    dates = " ".join(
+        f"{table}="
+        + ",".join(
+            f"{exchange}:{entry['date'] or 'none'}"
+            for exchange, entry in sorted(lists[table].items())
+        )
+        for table in sorted(lists)
+    )
+    gaps = sum(1 for gap in snapshot.payload["input_gaps"] if "exchange" in gap)
+    return (
+        f"--- {CHALLENGER} input session_date={snapshot.session_date.isoformat()}"
+        f" list_date={snapshot.list_date.isoformat()} {dates} activity_gaps={gaps}"
+        f" base_input_hash={base.hash} input_hash={snapshot.hash}"
+    )
+
+
 class _Run:
     def __init__(
         self,
@@ -268,109 +299,229 @@ class _Run:
             return 0, skip
         if self.args.llm_cli:
             os.environ[agent.cli_env()] = self.args.llm_cli
-        from app.models import IngestionRun
-
-        from . import ai_list_input, ai_list_reading
-        from .news_llm import preflight, run_claude_cli
-        from .premarket_reading import Outcome
+        from . import ai_list_reading
+        from .news_llm import preflight
 
         with _session() as db:
             stored = ai_list_reading.done_reading(db, self.today)
+            base = None
             if stored is not None:
-                return 0, (
-                    f"status={SKIPPED} reason=already_done"
-                    f" session_date={self.today.isoformat()} reading_id={stored.id}"
-                )
-            profile = ai_list_reading.PROFILES[ai_list_reading.PROMPT_VERSION]
-            snapshot = ai_list_input.build(
-                db,
-                self.today,
-                list_date,
-                _utc_naive(self.moment),
-                fact_version=profile.fact_version,
-                hold_inputs=profile.hold_inputs,
-            )
-            self._log_input(snapshot)
-            command, problem = preflight()
-            # No database write until the call is over (as premarket-ai, #1051
-            # review 7194545794): the raw files are written as they come, their
-            # rows with the reading.
-            capture = None if self.args.dry_run else ai_list_reading.AiListCapture()
-            db.rollback()
-            version = profile.version
-            if problem:
-                outcome = Outcome(
-                    role=ai_list_reading.CHAMPION,
-                    prompt_version=version,
-                    prompt_sha256=ai_list_reading._sha256(
-                        ai_list_reading.prompt_text(version)
+                code, line = (
+                    0,
+                    (
+                        f"status={SKIPPED} reason=already_done"
+                        f" session_date={self.today.isoformat()} reading_id={stored.id}"
                     ),
-                    status=FAILED,
-                    reason=problem.split(":", 1)[0],
-                    error=problem,
-                    output=None,
-                    checks={},
                 )
             else:
-                outcome = ai_list_reading.read(
-                    snapshot,
-                    command,
-                    self.runner or run_claude_cli,
-                    deadline=self.deadline,
-                    clock=self.clock,
-                    capture=capture,
-                )
-            line = outcome_line(outcome, snapshot)
-            self.log(f"--- {outcome.role} {line}")
-            if self.args.dry_run:
-                self._log_picks(outcome)
-                self._dump(snapshot, outcome)
-            else:
-                if job.maintenance_state(self.data_dir):
+                profile = ai_list_reading.PROFILES[ai_list_reading.PROMPT_VERSION]
+                base = self._build(db, list_date, profile)
+                self._log_input(base)
+                command, problem = preflight()
+                db.rollback()
+                outcome = self._read(base, profile.version, CHAMPION, command, problem)
+                line = outcome_line(outcome, base)
+                self.log(f"--- {outcome.role} {line}")
+                if not self.args.dry_run and job.maintenance_state(self.data_dir):
                     db.rollback()
                     return 0, f"status={SKIPPED} reason=maintenance after_calls=yes"
-                run = IngestionRun(
-                    run_type=ai_list_reading.RUN_TYPE,
-                    source=f"{agent.PROVIDER}_cli",
-                    run_date=self.today,
-                    status="running",
-                    started_at=self.started_at,
-                    data_as_of=snapshot.cutoff_at.isoformat(),
-                    metadata_json={},
-                )
-                db.add(run)
-                db.flush()
-                capture.store_rows(db, run)
-                reading = ai_list_reading.store(
-                    db,
-                    snapshot,
-                    outcome,
-                    trigger=self.args.trigger,
-                    ingestion_run_id=run.id,
-                )
+                self._keep(db, base, outcome)
+                code = 0 if outcome.status == DONE else 1
+            # After the champion's rows are committed: nothing here changes them,
+            # the exit or the result line (#1619 AC-2).
+            self._challenger(db, list_date, base, stored)
+        return code, line
+
+    def _reading(self):
+        """The reading module of this job's list (worker.ai_short overrides it)."""
+
+        from . import ai_list_reading
+
+        return ai_list_reading
+
+    def _new_capture(self):
+        from . import ai_list_reading
+
+        return ai_list_reading.AiListCapture()
+
+    def _outcome_line(self, outcome, snapshot) -> str:
+        return outcome_line(outcome, snapshot)
+
+    def _stored_line(self, reading) -> str:
+        return (
+            f"stored reading_id={reading.id} sequence={reading.sequence}"
+            f" input_hash={reading.input_hash}"
+        )
+
+    def _no_call(self, snapshot) -> tuple[str, str] | None:
+        """(reason, error) of an input no call is made on (the short list's)."""
+
+        return None
+
+    def _build(self, db, list_date, profile):
+        from . import ai_list_input
+
+        return ai_list_input.build(
+            db,
+            self.today,
+            list_date,
+            _utc_naive(self.moment),
+            fact_version=profile.fact_version,
+            hold_inputs=profile.hold_inputs,
+        )
+
+    def _read(self, snapshot, version, role, command, problem, no_call=None):
+        """VERSION's outcome under ROLE: no call when the CLI preflight failed.  No
+        database write until the call is over (as premarket-ai, #1051 review
+        7194545794): the raw files are written as they come, their rows with the
+        reading."""
+
+        from . import ai_list_reading
+        from .news_llm import run_claude_cli
+        from .premarket_reading import Outcome
+
+        self.capture = None if self.args.dry_run else self._new_capture()
+        if no_call is not None or problem:
+            reason, error = no_call or (problem.split(":", 1)[0], problem)
+            return Outcome(
+                role=role,
+                prompt_version=version,
+                prompt_sha256=ai_list_reading._sha256(
+                    ai_list_reading.prompt_text(version)
+                ),
+                status=FAILED,
+                reason=reason,
+                error=error,
+                output=None,
+                checks={},
+            )
+        return self._reading().read(
+            snapshot,
+            command,
+            self.runner or run_claude_cli,
+            version=version,
+            role=role,
+            deadline=self.deadline,
+            clock=self.clock,
+            capture=self.capture,
+        )
+
+    def _keep(self, db, snapshot, outcome) -> None:
+        """Print a dry run's outcome; else add its run, raw and rows and commit."""
+
+        from app.models import IngestionRun
+
+        module = self._reading()
+        if self.args.dry_run:
+            self._log_picks(outcome)
+            self._dump(snapshot, outcome)
+            return
+        run = IngestionRun(
+            run_type=module.RUN_TYPE,
+            source=f"{agent.PROVIDER}_cli",
+            run_date=self.today,
+            status="running",
+            started_at=self.started_at,
+            data_as_of=snapshot.cutoff_at.isoformat(),
+            metadata_json={},
+        )
+        db.add(run)
+        db.flush()
+        self.capture.store_rows(db, run)
+        reading = module.store(
+            db,
+            snapshot,
+            outcome,
+            trigger=self.args.trigger,
+            ingestion_run_id=run.id,
+        )
+        prefix = "" if outcome.role == CHAMPION else f"{outcome.role} "
+        self.log(f"--- {prefix}{self._stored_line(reading)}")
+        self._log_picks(outcome)
+        run.status = "success" if outcome.status == DONE else "failed"
+        run.records = 1
+        run.error = outcome.error if outcome.status != DONE else None
+        run.metadata_json = {
+            "reading": {
+                "prompt_version": outcome.prompt_version,
+                "role": outcome.role,
+                "list_kind": reading.list_kind,
+                "status": outcome.status,
+                "reason": outcome.reason,
+                "attempts": len(outcome.attempts),
+                "duration_ms": outcome.duration_ms,
+                "usage": outcome.usage,
+                "model": outcome.llm_model,
+                "picks_passed": outcome.checks.get("picks_passed"),
+            }
+        }
+        run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
+        db.commit()
+
+    def _challenger(self, db, list_date, base, champion) -> None:
+        """The challenger version (#1619) on BASE, the champion's input of this run,
+        with valuation, securities lending and day trading.  When the champion was
+        done earlier (CHAMPION, its row) the input is made again and must be the one
+        it read (``input_hash``): a later moment can pick another pool round, so a
+        different one is ``skipped reason=input_changed`` with no call and no row.
+        Its outcome is logged as ``--- challenger`` lines only; any error is caught
+        here."""
+
+        from . import ai_list_input, ai_list_reading
+        from .news_llm import preflight
+
+        module = self._reading()
+        version = module.CHALLENGER_VERSION
+        if version is None:
+            return
+        try:
+            stored = ai_list_reading.done_reading(db, self.today, version, CHALLENGER)
+            if stored is not None:
                 self.log(
-                    f"--- stored reading_id={reading.id} sequence={reading.sequence}"
-                    f" input_hash={reading.input_hash}"
+                    f"--- {CHALLENGER} status={SKIPPED} reason=already_done"
+                    f" prompt_version={version} reading_id={stored.id}"
                 )
-                self._log_picks(outcome)
-                run.status = "success" if outcome.status == DONE else "failed"
-                run.records = 1
-                run.error = outcome.error if outcome.status != DONE else None
-                run.metadata_json = {
-                    "reading": {
-                        "prompt_version": outcome.prompt_version,
-                        "status": outcome.status,
-                        "reason": outcome.reason,
-                        "attempts": len(outcome.attempts),
-                        "duration_ms": outcome.duration_ms,
-                        "usage": outcome.usage,
-                        "model": outcome.llm_model,
-                        "picks_passed": outcome.checks.get("picks_passed"),
-                    }
-                }
-                run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
-                db.commit()
-        return (0 if outcome.status == DONE else 1), line
+                return
+            if base is None:
+                profile = ai_list_reading.PROFILES[module.PROMPT_VERSION]
+                base = self._build(db, list_date, profile)
+                if base.hash != champion.input_hash:
+                    db.rollback()
+                    self.log(
+                        f"--- {CHALLENGER} status={SKIPPED} reason=input_changed"
+                        f" prompt_version={version}"
+                        f" champion_input_hash={champion.input_hash[:12]}"
+                        f" input_hash={base.hash[:12]}"
+                    )
+                    return
+            snapshot = (
+                ai_list_input.with_activity(db, base)
+                if ai_list_reading.PROFILES[version].activity_inputs
+                else base
+            )
+            self.log(challenger_input_line(snapshot, base))
+            command, problem = preflight()
+            db.rollback()
+            outcome = self._read(
+                snapshot,
+                version,
+                CHALLENGER,
+                command,
+                problem,
+                no_call=self._no_call(snapshot),
+            )
+            self.log(f"--- {CHALLENGER} {self._outcome_line(outcome, snapshot)}")
+            if not self.args.dry_run and job.maintenance_state(self.data_dir):
+                db.rollback()
+                self.log(f"--- {CHALLENGER} not_stored reason=maintenance")
+                return
+            self._keep(db, snapshot, outcome)
+        except Exception as exc:  # the champion's outcome stands
+            db.rollback()
+            self.log(
+                f"--- {CHALLENGER} status={FAILED} reason=error:{type(exc).__name__}"
+                f" detail={json.dumps(str(exc)[:200], ensure_ascii=False)}"
+            )
 
     def _log_input(self, snapshot) -> None:
         payload = snapshot.payload
@@ -409,7 +560,10 @@ class _Run:
             return
         folder = Path(self.args.dump)
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "input.json").write_text(
+        name = (
+            "input.json" if outcome.role == CHAMPION else f"input-{outcome.role}.json"
+        )
+        (folder / name).write_text(
             json.dumps(snapshot.payload, ensure_ascii=False, indent=1), encoding="utf-8"
         )
         (folder / f"{outcome.role}-{outcome.prompt_version}.json").write_text(

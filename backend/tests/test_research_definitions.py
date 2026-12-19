@@ -86,10 +86,6 @@ REPORT_ONLY = {
 # By qualified name: "<module>.<NAME>" -> why it cannot change a verdict, or
 # the question it is waiting on.
 EXEMPT = {
-    # round59_research (#1607, PR #1629 review 必修 2): the start's memory
-    # floor, docs/ops/platform/macos.md's; a changed floor must not refuse a
-    # validation by the hash
-    "backtest_baseline.MIN_FREE_GB": "the start's free-memory floor, not a definition",
     # round37_research 第 2 版 (#1343): what a stop leaves in the adjusted
     # panel, listed in --coverage-only only (#1339 決定 7472004318)
     "round37_research.LEFT_TOLERANCE": "listed only: when a stop's left jump counts as 0",
@@ -98,6 +94,15 @@ EXEMPT = {
     # through, listed in --coverage-only only (#1339 決定 7472004318)
     "round37_research.HELD_REASONS": "listed only: the reasons the held stops are grouped by",
     "round37_research.PAR_VALUE_GROUP": "listed only: the group of the par value change stops",
+    # round58_research (#1606): labels, keys and the start gate
+    "round58_research.DESIGN": "written in the report; the hash has VERSION and the definitions",
+    "round58_research.REGISTRATION": "the registration's words, written in the report",
+    "round58_research.NAMES": "the groups' names in the report",
+    "round58_research.POOL": "the key of S0's whole pool in the result rows",
+    "round58_research.ROLLING_FIELDS": "columns of the rolling CSV",
+    "backtest_baseline.HISTORICAL_SIM": "the source_kind label written on every row",
+    "backtest_baseline.REGIMES": "the regimes' names in the report; regime_of decides",
+    "backtest_baseline.MIN_FREE_GB": "the start gate's default free memory, not a number of a verdict",
     # explore_research: shared by the rounds (read as ``ex.NAME``)
     "explore_research.PASSED": "a verdict's label, the result and not an input",
     "explore_research.UNDECIDED": "a verdict's label, the result and not an input",

@@ -855,6 +855,7 @@ def load_market(
     fundamentals: bool = False,
     end: date | None = None,
     capital_reduction: bool = False,
+    join_transfers: bool = False,
 ) -> Market:
     """The panel from ``start``; with ``end`` nothing after it is read (#703).
 
@@ -872,11 +873,16 @@ def load_market(
     row read in ``Market.reductions``.  As the corporate actions, it is the
     prices looked back at from the last session read, not an input of a
     signal on T: a stop resumed after the last session gives no factor.
+
+    ``join_transfers`` (#1648, off by default: then nothing of it is read and
+    the panel is the same, bit for bit) is ``evidence_lib.load_panel``'s: each
+    joined transfer one series under its new id, ``Panel.transfers`` the pairs.
     """
 
     report = lib.research_report()
     con = lib.connect_read_only(db)
     try:
+        joins = report.transfers(con) if join_transfers else None
         sessions = report.market_sessions(con, start, end)
         index_close = report.index_closes(con, start, end)
         types = report.BENCHMARK_TYPES
@@ -890,22 +896,23 @@ def load_market(
                 types,
             )
         }
-        factor_of = report.load_actions(db, holders, start, raw_dir, end)
+        factor_of = report.load_actions(db, holders, start, raw_dir, end, joins)
         reductions = None
         stops: dict[int, list[tuple[date, float]]] = {}
         if capital_reduction:
             reductions = load_reductions(con, start, sessions[-1]) if sessions else []
             for row in reductions:
                 if row.instrument_id is not None and row.factor is not None:
-                    stops.setdefault(row.instrument_id, []).append(
-                        (row.halt_start, row.factor)
-                    )
+                    holder_id = row.instrument_id
+                    if joins is not None and holder_id in joins.by_old:
+                        holder_id = joins.by_old[holder_id].new_id
+                    stops.setdefault(holder_id, []).append((row.halt_start, row.factor))
         session_index = {day: index for index, day in enumerate(sessions)}
         days = {day.isoformat(): day for day in sessions}
         series: dict[int, lib.Series] = {}
         raw = {}
         listed: dict[date, list[int]] = defaultdict(list)
-        for instrument_id, bars in report.benchmark_bars(con, start, end, days):
+        for instrument_id, bars in report.benchmark_bars(con, start, end, days, joins):
             holder = holders.get(instrument_id)
             instrument = report.Instrument(
                 bars, [] if holder is None else holder.actions
@@ -932,10 +939,10 @@ def load_market(
             for bar in bars:
                 listed[bar.trading_date].append(instrument_id)
             del bars, instrument, kept
-        lib._load_chips(con, series, start, end)
+        lib._load_chips(con, series, start, end, joins)
         if fundamentals:  # the rankings of #689 read revenues and EPS
-            lib._load_revenues(con, series, end)
-            lib._load_quarters(con, series, end)
+            lib._load_revenues(con, series, end, joins)
+            lib._load_quarters(con, series, end, joins)
         symbols, kinds, listings = {}, {}, {}
         for instrument_id, exchange, symbol, name, kind in con.execute(
             "select id, exchange, symbol, name, instrument_type from instruments"
@@ -949,7 +956,7 @@ def load_market(
     from app.strategies import levels
 
     return Market(
-        lib.Panel(sessions, series, dict(listed), index_close, symbols),
+        lib.Panel(sessions, series, dict(listed), index_close, symbols, joins),
         raw,
         kinds,
         levels,

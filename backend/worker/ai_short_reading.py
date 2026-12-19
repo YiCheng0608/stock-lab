@@ -15,6 +15,10 @@ stocks (``not_in_pool``), rows in ``ai_list_readings``/``ai_list_picks`` with
   ``ai_short_input.HORIZON_SESSIONS``-th trading day, as in the input's
   ``horizon``.  The time the list is scored at, not an exit instruction.
 - **Raw files** under the source ``ai_short`` and an ``ai_short`` ingestion run.
+- **Challenger** (#1619): CHALLENGER_VERSION ``ai_short_v2`` is read after the
+  champion in the same run on the champion's input with valuation, securities
+  lending and day trading (``ai_list_input.with_activity``), stored as
+  ``role=challenger``; None reads none.
 """
 
 from __future__ import annotations
@@ -36,6 +40,8 @@ from .premarket_reading import Outcome
 
 PROMPT_VERSION = alr.SHORT_V1
 PROFILE = alr.PROFILES[PROMPT_VERSION]
+# None runs no challenger.
+CHALLENGER_VERSION: str | None = alr.SHORT_V2
 RUN_TYPE = "ai_short"
 RAW_SOURCE = "ai_short"
 THEME_LIMIT = 2
@@ -91,17 +97,21 @@ def read(
     command: list[str],
     runner: Runner,
     *,
+    version: str = PROMPT_VERSION,
+    role: str = alr.CHAMPION,
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
     capture: Callable[[dict[str, Any], datetime, dict[str, Any]], None] | None = None,
 ) -> Outcome:
-    """``ai_list_reading.read`` under ``ai_short_v1``, then the same-theme record."""
+    """``ai_list_reading.read`` under VERSION (``ai_short_v1``), then the
+    same-theme record."""
 
     outcome = alr.read(
         snapshot,
         command,
         runner,
-        version=PROMPT_VERSION,
+        version=version,
+        role=role,
         deadline=deadline,
         clock=clock,
         capture=capture,
@@ -113,13 +123,18 @@ def read(
     return outcome
 
 
-def failed(reason: str, error: str) -> Outcome:
+def failed(
+    reason: str,
+    error: str,
+    version: str = PROMPT_VERSION,
+    role: str = alr.CHAMPION,
+) -> Outcome:
     """A run that made no call (no CLI, no short pool)."""
 
     return Outcome(
-        role=alr.CHAMPION,
-        prompt_version=PROMPT_VERSION,
-        prompt_sha256=alr._sha256(alr.prompt_text(PROMPT_VERSION)),
+        role=role,
+        prompt_version=version,
+        prompt_sha256=alr._sha256(alr.prompt_text(version)),
         status=alr.FAILED,
         reason=reason,
         error=error,
@@ -128,8 +143,13 @@ def failed(reason: str, error: str) -> Outcome:
     )
 
 
-def done_reading(db: Session, session_date: date) -> AiListReading | None:
-    return alr.done_reading(db, session_date, PROMPT_VERSION)
+def done_reading(
+    db: Session,
+    session_date: date,
+    version: str = PROMPT_VERSION,
+    role: str = alr.CHAMPION,
+) -> AiListReading | None:
+    return alr.done_reading(db, session_date, version, role)
 
 
 def store(

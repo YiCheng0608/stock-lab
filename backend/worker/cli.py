@@ -17,7 +17,7 @@ from . import premarket_ai as premarket_job
 os.environ.update(scheduled_job.cli_environment(sys.argv[1:]))
 
 from app.config import DATA_DIR, DB_PATH
-from app.db import init_db
+from app.db import ensure_schema, init_db
 
 from .action_tiers import run_action_tiers
 from .backfill import BACKFILL_SCOPES, chunked_backfill
@@ -73,7 +73,7 @@ from .quarterly_fundamentals import (
     run_fundamental_backfill,
 )
 from .quarterly_xbrl import research_refusal as xbrl_research_refusal
-from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch
+from .quarterly_xbrl import run_xbrl_apply, run_xbrl_fetch, run_xbrl_revenue
 from .board_decisions import run_decisions_backfill
 from .capital_reduction_terms import run_reduction_terms_backfill
 from .management_changes import run_management_changes_backfill
@@ -162,6 +162,15 @@ US_COLLECT_EXIT_CODES = {
     "skipped": 0,
     "partial": 2,
 }
+# quarterly-statements season／pages (#1643): nothing to ask is no failure.
+QUARTERLY_STATEMENTS_EXIT_CODES = {
+    "success": 0,
+    "already_complete": 0,
+    "deferred": 0,
+    "skipped": 0,
+    "plan": 0,
+    "partial": 2,
+}
 # index-bars futures-night (#1040): a closed day, a night already stored and a
 # job's skip are no failure; a night not listed yet is partial.
 FUTURES_NIGHT_EXIT_CODES = {
@@ -221,6 +230,12 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB; a research batch holding maintenance mode refuses it.
         return "fundamentals xbrl-apply"
+    if (
+        args.command == "fundamentals"
+        and args.fundamentals_command == "xbrl-revenue"
+        and not args.dry_run
+    ):
+        return "fundamentals xbrl-revenue"
     if (
         args.command == "fundamentals"
         and args.fundamentals_command == "statements-apply"
@@ -936,6 +951,10 @@ def main() -> None:
         "xbrl-apply",
         help="把目錄裡的季度 XBRL 整包寫進下市、轉板標的缺的季報 EPS（先和 t163sb04 核對，不同就停；重跑冪等，#781）",
     )
+    xbrl_revenue_parser = fundamentals_subparsers.add_parser(
+        "xbrl-revenue",
+        help="從目錄裡的季度 XBRL 整包補下市、轉板標的整包季報列（mops_tifrs_zip）空著的營收（先和 t163sb04 營收核對，不同就停；只填空欄、不新增列；0 個請求、只在研究 DB；重跑冪等，#1647）",
+    )
     statements_check_parser = fundamentals_subparsers.add_parser(
         "statements-check-fetch",
         help="下載核對用的 MOPS t163sb05 資產負債表彙總頁（一季一個市場 1 個請求、間隔 5 秒，存進 DIR/t163sb05，不碰 DB；已有的不重抓，#1083）",
@@ -957,6 +976,7 @@ def main() -> None:
     for xbrl_parser in (
         xbrl_fetch_parser,
         xbrl_apply_parser,
+        xbrl_revenue_parser,
         statements_check_parser,
         statements_apply_parser,
         notes_apply_parser,
@@ -974,6 +994,9 @@ def main() -> None:
             "--exclude-file",
             help="JSON 陣列：不寫入的 instrument id（代號重用的舊公司）",
         )
+    xbrl_revenue_parser.add_argument(
+        "--dry-run", action="store_true", help="不寫入，只印每季的核對與計數"
+    )
     foreign_deadlines_parser = fundamentals_subparsers.add_parser(
         "foreign-deadlines",
         help="把已存的外國發行人 2021 年起 Q2 列的可得日改成它們的法定期限 8/31（只動 statutory_deadline 的列，0 個請求，重跑冪等，#1101）",
@@ -1790,6 +1813,43 @@ def main() -> None:
         "--fallback-raw-dir",
         help="本 volume 沒有的 raw 檔改從這裡讀（唯讀掛的正式 volume，例如 /prod/raw）",
     )
+    quarterly_statements_parser = subparsers.add_parser(
+        "quarterly-statements",
+        help="季報大項與現金流量：MOPS 新站單一公司頁 t164sb03／04／05（#1643）",
+    )
+    quarterly_statements_subparsers = quarterly_statements_parser.add_subparsers(
+        dest="quarterly_statements_command", required=True
+    )
+    season_parser = quarterly_statements_subparsers.add_parser(
+        "season",
+        help=(
+            "最後期限隔天起 30 天內的那一季：已有列的問現金流量（t164sb05），"
+            "該季有列的公司 ≥ 90% 後，沒有列的晚申報公司問三頁；間隔 3.6 秒，"
+            "避開 20:30～23:30、08:00～09:00 與偶數整點的 :58～:10，上限 150 分鐘"
+        ),
+    )
+    season_parser.add_argument("--date", help="台北日期 YYYY-MM-DD；預設今天")
+    season_parser.add_argument("--max-requests", type=int, help="這次最多發幾個請求")
+    season_parser.add_argument(
+        "--trigger", choices=("scheduler", "manual"), default="manual"
+    )
+    pages_parser = quarterly_statements_subparsers.add_parser(
+        "pages",
+        help=(
+            "指定一季、還沒有列的上市櫃普通股：問資產負債與綜合損益（加 cash_flow 時再問現金流量），"
+            "寫新列；間隔 3.6 秒，避開同上的時段；--plan 只印家數與請求數"
+        ),
+    )
+    pages_parser.add_argument("--quarter", required=True, help="YYYYQn，例如 2026Q2")
+    pages_parser.add_argument(
+        "--pages",
+        default="balance,income",
+        help="逗號分隔：balance,income 必填，可加 cash_flow（預設 balance,income）",
+    )
+    pages_parser.add_argument("--max-requests", type=int, help="這次最多發幾個請求")
+    pages_parser.add_argument(
+        "--plan", action="store_true", help="只印對象家數、請求數與預估時數，不發請求"
+    )
     index_bars_parser = subparsers.add_parser(
         "index-bars",
         help="加權、櫃買指數的日 K（#552）與指數、台指期、美股的歷史回補（#563）",
@@ -2100,8 +2160,8 @@ RESEARCH_REVENUE_COMMANDS = {"transfers", "company-classify", "company-backfill"
 def research_command_refusal(args: argparse.Namespace) -> str | None:
     """Why a research-database-only command may not run here; None otherwise.
 
-    ``fundamentals xbrl-apply`` (#781), ``statements-apply`` (#1083),
-    ``xbrl-notes-apply`` (#1466), the revenue
+    ``fundamentals xbrl-apply`` (#781), ``xbrl-revenue`` (#1647),
+    ``statements-apply`` (#1083), ``xbrl-notes-apply`` (#1466), the revenue
     commands of #782, ``valuation backfill`` (#1075), ``sbl-daytrade backfill``
     (#1089), ``trading-notices backfill`` (#1090), ``trade-count reread``
     (#1094), ``insider backfill`` (#1133), ``decisions backfill`` (#1273),
@@ -2118,6 +2178,7 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
 
     if args.command == "fundamentals" and args.fundamentals_command in {
         "xbrl-apply",
+        "xbrl-revenue",
         "statements-apply",
         "xbrl-notes-apply",
     }:
@@ -2218,6 +2279,72 @@ def run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> No
         _run_command(args, parser)
     finally:
         set_minimum_host_interval(previous)
+
+
+def run_quarterly_statements(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> dict:
+    """``quarterly-statements season|pages`` (Issue #1643, B).
+
+    Both ask the new MOPS site one request at a time, so both hold the statements
+    job's lock (``<data>/locks/statements.lock`` beside the database): a 2026Q2
+    ``pages`` run by hand and the 09:10 job never ask it side by side.  Under the
+    job (``STOCK_JOB_LOCK`` set) the job holds it already.
+    """
+
+    from pathlib import Path
+
+    from app.db import SessionLocal
+
+    from . import quarterly_statements_season as season
+    from .quarterly_fundamentals import Quarter
+
+    command = args.quarterly_statements_command
+    if command == "pages":
+        wanted = tuple(name.strip() for name in args.pages.split(",") if name.strip())
+        if not {"balance", "income"} <= set(wanted) or not set(wanted) <= {
+            "balance",
+            "income",
+            "cash_flow",
+        }:
+            parser.error("--pages must hold balance and income, and may add cash_flow")
+        try:
+            quarter = Quarter.parse(args.quarter)
+        except ValueError as exc:
+            parser.error(str(exc))
+    lock = None
+    if not os.environ.get(scheduled_job.JOB_LOCK_ENV) and not getattr(
+        args, "plan", False
+    ):
+        lock = scheduled_job.FileLock(
+            Path(DB_PATH).parent / "locks" / "statements.lock"
+        )
+        if not lock.acquire():
+            return {"status": "already_running", "lock": str(lock.path)}
+    try:
+        # A database at the code head skips init_db's whole-database integrity
+        # check (minutes a day on the production database, #1643 decision 7858305177).
+        ensure_schema(session_factory=SessionLocal, migrate=init_db)
+        with SessionLocal() as db:
+            if command == "season":
+                today = (
+                    date.fromisoformat(args.date)
+                    if args.date
+                    else datetime.now(season.TAIPEI).date()
+                )
+                return season.run_season(db, today, max_requests=args.max_requests)
+            result = season.run_pages(
+                db,
+                quarter,
+                wanted,
+                datetime.now(season.TAIPEI).date(),
+                max_requests=args.max_requests,
+                plan_only=args.plan,
+            )
+            return {**result, "rows": season.row_counts(db, quarter)}
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
@@ -2391,6 +2518,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             dry_run=args.dry_run,
             exclude_file=args.exclude_file,
         )
+    elif args.command == "fundamentals" and args.fundamentals_command == "xbrl-revenue":
+        result = run_xbrl_revenue(args.dir, args.start, args.end, dry_run=args.dry_run)
     elif (
         args.command == "fundamentals"
         and args.fundamentals_command == "statements-check-fetch"
@@ -2641,6 +2770,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             fallback_raw_dir=args.fallback_raw_dir,
             db_path=DB_PATH,
         )
+    elif args.command == "quarterly-statements":
+        result = run_quarterly_statements(args, parser)
     elif args.command == "index-bars" and args.index_bars_command == "backfill":
         result = run_index_bar_backfill(
             args.from_month, args.to_month, force=args.force
@@ -2768,6 +2899,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         raise SystemExit(2 if result.get("status") == "partial" else 1)
     if args.command == "index-bars" and args.index_bars_command == "us-collect":
         sys.exit(US_COLLECT_EXIT_CODES.get(str(result.get("status")), 1))
+    if args.command == "quarterly-statements":
+        sys.exit(QUARTERLY_STATEMENTS_EXIT_CODES.get(str(result.get("status")), 1))
     if args.command == "index-bars" and args.index_bars_command == "futures-night":
         sys.exit(FUTURES_NIGHT_EXIT_CODES.get(str(result.get("status")), 1))
     if (

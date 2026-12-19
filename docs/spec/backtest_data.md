@@ -101,10 +101,10 @@ docker run --rm --network none --memory 2g -v stock-lab-research:/research:ro \
 - `candidate_pool`：`select t.trading_date, count(*) from candidate_pool_runs t where t.version like 'candidate_pool_%' and t.phase = 'evening' group by 1`
 - `short_pool`：`select t.trading_date, count(*) from candidate_pool_runs t where t.version like 'short_pool_%' and t.phase = 'evening' group by 1`
 - `premarket_ai`：`select t.session_date, count(*) from premarket_ai_readings t where t.status = 'done' group by 1`
-- `ai_hold`：`select t.session_date, count(*) from ai_list_readings t where t.list_kind = 'hold' and t.status = 'done' group by 1`
-- `ai_short`：`select t.session_date, count(*) from ai_list_readings t where t.list_kind = 'short' and t.status = 'done' group by 1`
-- `ai_failed`：`select t.session_date, count(*) from ai_list_readings t where t.status in ('failed', 'rejected') group by 1`
-- `ai_scores`：`select t.session_date, count(*) from ai_list_scores t where 1 = 1 group by 1`
+- `ai_hold`：`select t.session_date, count(*) from ai_list_readings t where t.role = 'champion' and t.list_kind = 'hold' and t.status = 'done' group by 1`
+- `ai_short`：`select t.session_date, count(*) from ai_list_readings t where t.role = 'champion' and t.list_kind = 'short' and t.status = 'done' group by 1`
+- `ai_failed`：`select t.session_date, count(*) from ai_list_readings t where t.role = 'champion' and t.status in ('failed', 'rejected') group by 1`
+- `ai_scores`：`select t.session_date, count(*) from ai_list_scores t where t.role = 'champion' group by 1`
 
 ### 可重建的範圍
 

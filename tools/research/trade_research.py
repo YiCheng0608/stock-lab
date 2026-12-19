@@ -93,6 +93,10 @@ EPS = er.EPS
 GROUP_PLACEHOLDER = 0.0
 RAW_DIR_NAME = ex.RAW_DIR_NAME
 LEDGER_NAME = ex.LEDGER_NAME
+# #1648: read each joined transfer as one series (``load``'s join_transfers).
+# Off: the registration of round 2 did not join them (「轉板不接」), and with it
+# off the definitions, the header and every output are the ones before.
+JOIN_TRANSFERS = False
 
 UNDECIDED = ex.UNDECIDED
 EXPLORATION_PASSED = ex.EXPLORATION_PASSED
@@ -225,6 +229,8 @@ def definitions_sha256() -> str:
         "group_placeholder": GROUP_PLACEHOLDER,
         "warmup": WARMUP_CALENDAR_DAYS,
     }
+    if JOIN_TRANSFERS:
+        payload["join_transfers"] = True
     text = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -283,11 +289,28 @@ class Context:
         return self.margin_codes[list_id]
 
 
-def load(db: Path, start: date, end: date, raw_dir: Path) -> Context:
+def load(
+    db: Path, start: date, end: date, raw_dir: Path, join_transfers: bool = False
+) -> Context:
     """The panel from ``start`` to ``end``; nothing after ``end`` is read
-    except the date of a delisted or transferred stock's last bar (no price)."""
+    except the date of a delisted or transferred stock's last bar (no price).
 
-    market = pr.load_market(db, start, raw_dir, fundamentals=True, end=end)
+    ``join_transfers`` (#1648, off by default: the context is the one before)
+    reads each joined transfer as one series under its new id
+    (``pr.load_market``): its bars before ``start`` are counted together, and
+    its old stock, never in the panel, never ends with 「轉板」; a transfer not
+    joined still does (``ENDED``).  ``panel.transfers.summary()`` lists the
+    pairs and their days."""
+
+    market = pr.load_market(
+        db,
+        start,
+        raw_dir,
+        fundamentals=True,
+        end=end,
+        # passed only when on: off, the call is the one before (#1648)
+        **({"join_transfers": True} if join_transfers else {}),
+    )
     ctx = Context(market, db, end)
     report = lib.research_report()
     types = report.BENCHMARK_TYPES
@@ -308,6 +331,14 @@ def load(db: Path, start: date, end: date, raw_dir: Path) -> Context:
                 (*types, start.isoformat()),
             )
         }
+        joins = market.panel.transfers
+        if joins is not None:
+            for item in joins.joined:
+                old = ctx.bars_before.pop(item.old_id, 0)
+                if old:
+                    ctx.bars_before[item.new_id] = (
+                        ctx.bars_before.get(item.new_id, 0) + old
+                    )
         ctx.statuses = dict(con.execute("select id, status from instruments"))
         ctx.last_bar = {
             instrument_id: date.fromisoformat(day)
@@ -326,6 +357,9 @@ def load(db: Path, start: date, end: date, raw_dir: Path) -> Context:
                 del ctx.last_bar[instrument_id]
             else:
                 ctx.last_bar[instrument_id] = day
+        if joins is not None:
+            for item in joins.joined:
+                ctx.last_bar.pop(item.old_id, None)
         ctx.margin_lists = {
             (exchange, date.fromisoformat(day)): list_id
             for list_id, exchange, day in con.execute(
@@ -421,9 +455,17 @@ def margin_state(ctx: Context, item: lib.Series, at: int) -> Margin:
     elif not six or six[-1] != at:
         financing = margin_lists.MISSING
     else:
-        financing = margin_lists.margin_financing_state(
-            symbol, ratio, [ctx.codes(exchange, item.dates[k]) for k in six]
-        )
+        if getattr(ctx.panel, "transfers", None) is None:
+            lists = [ctx.codes(exchange, item.dates[k]) for k in six]
+        else:  # a joined transfer: the list of the exchange it traded on (#1648)
+            lists = [
+                ctx.codes(
+                    ctx.panel.exchange_on(item.instrument_id, item.dates[k]),
+                    item.dates[k],
+                )
+                for k in six
+            ]
+        financing = margin_lists.margin_financing_state(symbol, ratio, lists)
     return Margin(ratio, financing, zero_base)
 
 
@@ -1647,7 +1689,14 @@ def _overview_line(name: str, row: dict[str, Any], judged: bool) -> str:
 # --- the runs -------------------------------------------------------------------
 
 
-def _header(db: Path, segment: str, command: str, read_until: date) -> dict[str, Any]:
+def _header(
+    db: Path, segment: str, command: str, read_until: date, ctx: Context | None = None
+) -> dict[str, Any]:
+    """The report's header; with a joined panel (#1648) also the pairs joined,
+    their days and the ones not joined (``transfers``)."""
+
+    joins = None if ctx is None else ctx.panel.transfers
+    extra = {} if joins is None else {"transfers": joins.summary()}
     return {
         "tool": TOOL,
         "version": VERSION,
@@ -1662,6 +1711,7 @@ def _header(db: Path, segment: str, command: str, read_until: date) -> dict[str,
         "command": command,
         "copy": pr.copy_facts(db),
         "read_until": read_until.isoformat(),
+        **extra,
     }
 
 
@@ -1676,6 +1726,13 @@ def _finish(out: Path, report: dict[str, Any], started: float) -> str:
     sha256 = ex.file_sha256(path)
     (out / "explore.md").write_text(overview_markdown(report, sha256), encoding="utf-8")
     return sha256
+
+
+def _join() -> dict[str, bool]:
+    """``load``'s join_transfers when ``JOIN_TRANSFERS`` is on; off, nothing,
+    so the call is the one before (#1648)."""
+
+    return {"join_transfers": True} if JOIN_TRANSFERS else {}
 
 
 def load_from(segment: str) -> date:
@@ -1700,8 +1757,8 @@ def run_exploration(
     started = time.monotonic()
     out.mkdir(parents=True, exist_ok=True)
     end = SEGMENTS[EXPLORATION][1]
-    ctx = load(db, load_from(EXPLORATION), end, out / RAW_DIR_NAME)
-    header = _header(db, EXPLORATION, command, end)
+    ctx = load(db, load_from(EXPLORATION), end, out / RAW_DIR_NAME, **_join())
+    header = _header(db, EXPLORATION, command, end, ctx)
     report = {**header, "min_t": MIN_T, "selected": list(names), "hypotheses": {}}
     results = run_segment(ctx, db, list(names), EXPLORATION, progress=progress)
     for name in names:
@@ -1773,8 +1830,8 @@ def run_validation(
         )
     ex.write_ledger(ledger, entries)  # before any validation data is read
     end = SEGMENTS[VALIDATION][1]
-    ctx = load(db, load_from(VALIDATION), end, out / RAW_DIR_NAME)
-    header = _header(db, VALIDATION, command, end)
+    ctx = load(db, load_from(VALIDATION), end, out / RAW_DIR_NAME, **_join())
+    header = _header(db, VALIDATION, command, end, ctx)
     min_t = ex.validation_min_t(CUMULATIVE)
     report = {**header, "min_t": min_t, "exploration": source, "hypotheses": {}}
     results = run_segment(ctx, db, names, VALIDATION, min_t=min_t, progress=progress)
@@ -1795,7 +1852,7 @@ def run_validation(
     passed = [name for name in names if report["hypotheses"][name]["verdict"] == PASSED]
     if passed:  # the used segment only for the passed ones
         used_end = SEGMENTS[USED][1]
-        used_ctx = load(db, load_from(USED), used_end, out / RAW_DIR_NAME)
+        used_ctx = load(db, load_from(USED), used_end, out / RAW_DIR_NAME, **_join())
         used = run_segment(used_ctx, db, passed, USED, progress=progress)
         report["used"] = {}
         for name in passed:

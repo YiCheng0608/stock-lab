@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "doc": "docs/ops/RESEARCH_DB.md 轉板標的的銜接 (#1645, #1648): the transfers joined although the two names differ",
+  "judged": "https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839843653",
+  "decision": "https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839936901",
+  "entries": [
+    {
+      "old_exchange": "TPEx",
+      "symbol": "4104",
+      "old_name": "東貿",
+      "new_name": "佳醫",
+      "new_first": "2007-12-31",
+      "note": "更名；隔天就接，開盤÷最後收盤 1.0238"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "6230",
+      "old_name": "超眾",
+      "new_name": "尼得科超眾",
+      "new_first": "2010-09-16",
+      "note": "更名；隔天就接，開盤÷最後收盤 1.0111"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "9946",
+      "old_name": "三發",
+      "new_name": "三發地產",
+      "new_first": "2013-09-17",
+      "note": "更名；隔天就接，開盤÷最後收盤 1.0222"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "4912",
+      "old_name": "F-聯德",
+      "new_name": "聯德控股-KY",
+      "new_first": "2015-05-21",
+      "note": "改控股公司（F- 改 -KY），法人可能不同，#1645 沒查；隔天就接，開盤÷最後收盤 1.0000"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "4927",
+      "old_name": "F-泰鼎",
+      "new_name": "泰鼎-KY",
+      "new_first": "2015-09-08",
+      "note": "F- 改 -KY；隔天就接，開盤÷最後收盤 1.0372"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "1256",
+      "old_name": "F-鮮活",
+      "new_name": "鮮活果汁-KY",
+      "new_first": "2016-03-17",
+      "note": "F- 改 -KY；隔天就接，開盤÷最後收盤 1.0074"
+    },
+    {
+      "old_exchange": "TPEx",
+      "symbol": "2636",
+      "old_name": "台驊",
+      "new_name": "台驊控股",
+      "new_first": "2016-12-22",
+      "note": "改控股公司，法人可能不同，#1645 沒查；隔天就接，開盤÷最後收盤 1.0251"
+    },
+    {
+      "old_exchange": "TWSE",
+      "symbol": "6423",
+      "old_name": "億而得-創",
+      "new_name": "億而得",
+      "new_first": "2026-01-22",
+      "note": "創新板轉上櫃，去「-創」；隔天就接，開盤÷最後收盤 1.0675"
+    }
+  ]
+}

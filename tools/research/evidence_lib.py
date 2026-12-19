@@ -140,37 +140,67 @@ class Panel:
     listed: dict[date, list[int]]
     index_close: dict[date, float]
     symbols: dict[int, tuple[str, str, str]]  # id -> exchange, symbol, name
+    # research_report.Transfers of a panel read with join_transfers (#1648);
+    # None: no transfer joined, every id its own.
+    transfers: Any = None
+
+    def exchange_on(self, instrument_id: int, day: date) -> str:
+        """The exchange ``instrument_id`` traded on on ``day``: a joined
+        transfer's old exchange before its new stock's first day (#1648)."""
+
+        exchange = self.symbols.get(instrument_id, ("", "", ""))[0]
+        if self.transfers is None:
+            return exchange
+        joined = self.transfers.by_new.get(instrument_id)
+        if joined is not None and day < joined.new_first:
+            return joined.old_exchange
+        return exchange
 
 
 def connect_read_only(db: Path) -> sqlite3.Connection:
     return research_report().connect_read_only(db)
 
 
-def load_panel(db: Path, start: date, raw_dir: Path, end: date | None = None) -> Panel:
+def load_panel(
+    db: Path,
+    start: date,
+    raw_dir: Path,
+    end: date | None = None,
+    join_transfers: bool = False,
+) -> Panel:
     """Every stock／ipo bar from ``start`` on (to ``end``), adjusted, with chips
     and revenues.
 
     With ``end`` nothing after it is read: bars, sessions, the index, the
     actions (so prices are on ``end``'s basis, not the latest), chips, lending,
     revenues and quarters.  ``end=None`` reads to the last row, as before.
+
+    ``join_transfers`` (#1648, off by default: then nothing of it is read and
+    the panel is the one before) reads each joined transfer
+    (``research_report.transfer_pairs``) as one series under the new id: the
+    bars, the actions, the dated sources each on its side of the junction
+    (``research_report.Transfers.owner_map``), the revenues and quarters of
+    both ids with one row a period (``_joined_periods``).  ``Panel.transfers``
+    lists the pairs.
     """
 
     report = research_report()
     con = connect_read_only(db)
     try:
-        instruments, listed = report.benchmark_universe(con, start, end)
+        joins = report.transfers(con) if join_transfers else None
+        instruments, listed = report.benchmark_universe(con, start, end, joins)
         sessions = report.market_sessions(con, start, end)
         index_close = report.index_closes(con, start, end)
-        factor_of = report.load_actions(db, instruments, start, raw_dir, end)
+        factor_of = report.load_actions(db, instruments, start, raw_dir, end, joins)
         session_index = {day: index for index, day in enumerate(sessions)}
         series = {
             instrument_id: _series(instrument_id, instrument, factor_of, session_index)
             for instrument_id, instrument in instruments.items()
         }
-        _load_chips(con, series, start, end)
-        _load_lending_day_trade(con, series, start, end)
-        _load_revenues(con, series, end)
-        _load_quarters(con, series, end)
+        _load_chips(con, series, start, end, joins)
+        _load_lending_day_trade(con, series, start, end, joins)
+        _load_revenues(con, series, end, joins)
+        _load_quarters(con, series, end, joins)
         symbols = {
             row[0]: (row[1], row[2], row[3])
             for row in con.execute("select id, exchange, symbol, name from instruments")
@@ -178,7 +208,7 @@ def load_panel(db: Path, start: date, raw_dir: Path, end: date | None = None) ->
         }
     finally:
         con.close()
-    return Panel(sessions, series, dict(listed), index_close, symbols)
+    return Panel(sessions, series, dict(listed), index_close, symbols, joins)
 
 
 def _series(
@@ -235,11 +265,26 @@ def _until(column: str, end: date | None) -> tuple[str, tuple[str, ...]]:
     return research_report()._until(column, end)
 
 
+def owners(transfers) -> dict[int, tuple[int, str, str]]:
+    """``research_report.Transfers.owner_map`` of a join, {} without one."""
+
+    return {} if transfers is None else transfers.owner_map()
+
+
+def owner(owners_: dict[int, tuple[int, str, str]], instrument_id: int, day: str):
+    """The panel id of a dated row (#1648); the id itself without a join."""
+
+    if not owners_:
+        return instrument_id
+    return research_report().dated_owner(owners_, instrument_id, day)
+
+
 def _load_chips(
     con: sqlite3.Connection,
     series: dict[int, Series],
     start: date,
     end: date | None = None,
+    transfers=None,
 ) -> None:
     for item in series.values():
         item.chips = {name: array("d", [NAN]) * len(item.dates) for name in CHIP_FIELDS}
@@ -249,8 +294,9 @@ def _load_chips(
         f"from chip_snapshots where trading_date >= ?{until}",
         (start.isoformat(), *extra),
     )
+    held = owners(transfers)
     for instrument_id, day, *values in rows:
-        item = series.get(instrument_id)
+        item = series.get(owner(held, instrument_id, day))
         if item is None:
             continue
         at = item.position.get(date.fromisoformat(day))
@@ -266,6 +312,7 @@ def _load_lending_day_trade(
     series: dict[int, Series],
     start: date,
     end: date | None = None,
+    transfers=None,
 ) -> None:
     """``LENDING_DAY_TRADE_FIELDS`` into ``chips``; NaN where no row or no table."""
 
@@ -284,8 +331,9 @@ def _load_lending_day_trade(
             f"where trading_date >= ?{until}",
             (start.isoformat(), *extra),
         )
+        held = owners(transfers)
         for instrument_id, day, value in rows:
-            item = series.get(instrument_id)
+            item = series.get(owner(held, instrument_id, day))
             if item is None or value is None:
                 continue
             at = item.position.get(date.fromisoformat(day))
@@ -293,8 +341,70 @@ def _load_lending_day_trade(
                 item.chips[name][at] = float(value)
 
 
+class TransferConflict(ValueError):
+    """A period both stocks of a joined transfer hold with different values."""
+
+
+def _joined_periods(transfers, series: dict[int, Series], kind: str, rows) -> None:
+    """``rows`` (instrument_id, announcement, period, *values) of both ids of
+    every joined transfer into the new id's series: a period both stocks hold
+    keeps the new stock's rows (#1645: both hold the #782 copies), every one of
+    them (``fundamental_snapshots`` may hold two rows of one period end, other
+    ``fiscal_period``s, as an unjoined stock keeps both); a period only one
+    stock holds keeps its rows.  An old row whose values none of the new rows
+    of its period has stops the read, every such period listed.  ``kind`` is
+    ``revenues`` or ``quarters``."""
+
+    by_old, by_new = transfers.by_old, transfers.by_new
+    # new id -> period -> ([new stock's rows], [old stock's rows]), in read order
+    held: dict[int, dict[str, tuple[list, list]]] = defaultdict(dict)
+    pairs: dict[int, Any] = {}
+    for instrument_id, announced, period, *values in rows:
+        joined = by_old.get(instrument_id) or by_new.get(instrument_id)
+        if joined is None or joined.new_id not in series:
+            continue
+        pairs[joined.new_id] = joined
+        sides = held[joined.new_id].setdefault(period, ([], []))
+        sides[0 if instrument_id == joined.new_id else 1].append(
+            (announced, period, *values)
+        )
+    conflicts: list[str] = []
+    for new_id, periods in held.items():
+        joined = pairs[new_id]
+        for period, (new_rows, old_rows) in periods.items():
+            if not new_rows:
+                continue
+            values = {tuple(row[2:]) for row in new_rows}
+            for row in old_rows:
+                if tuple(row[2:]) not in values:
+                    conflicts.append(
+                        f"{joined.old_exchange}→{joined.new_exchange} {joined.symbol} "
+                        f"{period}: {sorted(values)} (new) != {tuple(row[2:])} (old)"
+                    )
+    if conflicts:
+        raise TransferConflict(
+            f"{len(conflicts)} {kind} differ between the two stocks of a joined "
+            "transfer: " + "; ".join(conflicts)
+        )
+    for new_id, periods in held.items():
+        kept = [
+            row
+            for new_rows, old_rows in periods.values()
+            for row in (new_rows or old_rows)
+        ]
+        kept.sort(key=lambda row: (row[0], row[1]))  # stable: read order on ties
+        target = getattr(series[new_id], kind)
+        for announced, period, *values in kept:
+            target.append(
+                (date.fromisoformat(announced), date.fromisoformat(period), *values)
+            )
+
+
 def _load_revenues(
-    con: sqlite3.Connection, series: dict[int, Series], end: date | None = None
+    con: sqlite3.Connection,
+    series: dict[int, Series],
+    end: date | None = None,
+    transfers=None,
 ) -> None:
     until, extra = _until("announcement_date", end)
     rows = con.execute(
@@ -303,7 +413,12 @@ def _load_revenues(
         "order by announcement_date, revenue_month",
         extra,
     )
+    joined: list[tuple] = []
+    pair_ids = set() if transfers is None else {*transfers.by_old, *transfers.by_new}
     for instrument_id, announced, month, revenue, prior in rows:
+        if instrument_id in pair_ids:
+            joined.append((instrument_id, announced, month, revenue, prior))
+            continue
         item = series.get(instrument_id)
         if item is not None:
             item.revenues.append(
@@ -314,10 +429,15 @@ def _load_revenues(
                     prior,
                 )
             )
+    if pair_ids:
+        _joined_periods(transfers, series, "revenues", joined)
 
 
 def _load_quarters(
-    con: sqlite3.Connection, series: dict[int, Series], end: date | None = None
+    con: sqlite3.Connection,
+    series: dict[int, Series],
+    end: date | None = None,
+    transfers=None,
 ) -> None:
     """Quarterly statements with a known availability date and an EPS.
 
@@ -333,12 +453,19 @@ def _load_quarters(
         f"and eps is not null{until} order by announcement_date, period_end",
         extra,
     )
+    joined: list[tuple] = []
+    pair_ids = set() if transfers is None else {*transfers.by_old, *transfers.by_new}
     for instrument_id, announced, period_end, eps in rows:
+        if instrument_id in pair_ids:
+            joined.append((instrument_id, announced, period_end, eps))
+            continue
         item = series.get(instrument_id)
         if item is not None:
             item.quarters.append(
                 (date.fromisoformat(announced), date.fromisoformat(period_end), eps)
             )
+    if pair_ids:
+        _joined_periods(transfers, series, "quarters", joined)
 
 
 # --- returns and the universe ---------------------------------------------

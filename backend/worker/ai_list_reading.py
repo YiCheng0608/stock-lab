@@ -46,6 +46,12 @@ empty directory; the model is ``sonnet``.  docs/spec/ai_list.md is the contract.
   ``ai_short_v1`` (#1231) is the short list (``list_kind=short``, from the
   short pool, run by ``worker.ai_short``): ``ai_list_v1``'s codes, facts and
   level checks, at most SHORT_MAX_PICKS picks.
+  ``ai_hold_v2`` and ``ai_short_v2`` (#1619) are the challengers
+  (``role=challenger``): their v1's codes, facts and checks, the input with
+  valuation, securities lending and day trading (``activity_inputs``,
+  ``ai_list_input.with_activity``).  CHALLENGER_VERSION (and
+  ``ai_short_reading.CHALLENGER_VERSION``) is read after the champion in the same
+  run; None reads none.
 """
 
 from __future__ import annotations
@@ -98,18 +104,28 @@ V1 = "ai_list_v1"
 HOLD_V1 = "ai_hold_v1"
 # The short list's version (#1231); its job is worker.ai_short, not this one's.
 SHORT_V1 = "ai_short_v1"
+# The challengers (#1619): v1 with valuation, securities lending and day trading
+# (``ai_list_input.with_activity``), read after the champion of the same run and
+# stored as ``role=challenger``; never shown, scored beside the champion.
+HOLD_V2 = "ai_hold_v2"
+SHORT_V2 = "ai_short_v2"
 PROMPT_VERSION = HOLD_V1
+# None runs no challenger.
+CHALLENGER_VERSION: str | None = HOLD_V2
 PROMPT_DIR = Path(__file__).with_name("prompts")
 # Pinned hashes of the prompt texts (LF line endings).
 PROMPTS = {
     V1: "e95bb837aefcaa49be8980c99ccba98577f69e385b3939eec98ef8d99195e27a",
     HOLD_V1: "56b7102b36b9b51b711881ac9b110046ad3689d276902d2ecc07667dc22e5c60",
     SHORT_V1: "9fccd758e5388a5c82c0f619bfaa030c3e9cadb9e05af6f0af6e72d957048dc7",
+    HOLD_V2: "505ecbc7c3b9f60404d09f5e909d3f07007220504b11d19ba3a282ef491ec7df",
+    SHORT_V2: "c61ebb7f8f6a6491c045b23750755e5c1f3bacf0b523e27c12a9fd0868b7e0fb",
 }
 HOLD = "hold"
 SHORT = "short"
 LIST_KINDS = (SHORT, HOLD)
 CHAMPION = "champion"
+CHALLENGER = "challenger"
 MODEL = "sonnet"
 MAX_ATTEMPTS = 2
 RETRY_REASONS = frozenset({"timeout", "invalid_json", "cli_error", "schema"})
@@ -320,6 +336,8 @@ class Profile:
     # always must).
     targets_in_limits: bool
     hold_inputs: bool
+    # Valuation, securities lending and day trading (#1619).
+    activity_inputs: bool = False
 
     @property
     def schema_sha256(self) -> str:
@@ -358,6 +376,27 @@ PROFILES = {
         ATR_MULTIPLES,
         targets_in_limits=True,
         hold_inputs=False,
+    ),
+    # The challengers (#1619): their champion's checks, the input with_activity.
+    HOLD_V2: Profile(
+        HOLD_V2,
+        HOLD,
+        FACT_VERSION_V2,
+        HOLD_OUTPUT_SCHEMA,
+        HOLD_ATR_MULTIPLES,
+        targets_in_limits=False,
+        hold_inputs=True,
+        activity_inputs=True,
+    ),
+    SHORT_V2: Profile(
+        SHORT_V2,
+        SHORT,
+        FACT_VERSION,
+        SHORT_OUTPUT_SCHEMA,
+        ATR_MULTIPLES,
+        targets_in_limits=True,
+        hold_inputs=False,
+        activity_inputs=True,
     ),
 }
 
