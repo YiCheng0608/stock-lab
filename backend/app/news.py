@@ -418,7 +418,8 @@ def sync_news_from_events(db: Session, events: Iterable[Event] | None = None) ->
 
 def _project_events(db: Session, events: list[Event]) -> int:
     event_rows = [event for event in events if _is_official_event(event)]
-    # Projection is called by the dashboard and news feed.  Batch-load the
+    # Projection is called by the writers and the news GETs (#1665: not the
+    # dashboard).  Batch-load the
     # small relational context once so a market-sized event set cannot turn
     # into an N+1 query storm.
     # Each IN list goes in batches of _IN_BATCH_SIZE values: a full projection

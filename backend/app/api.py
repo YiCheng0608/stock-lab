@@ -1825,10 +1825,15 @@ def data_date(db: Session = Depends(get_db)) -> dict[str, Any]:
 DASHBOARD_INCLUDES = frozenset({"groups", "signals"})
 
 
-def _home_header(db: Session, groups_count: int) -> dict[str, Any]:
+def _home_header(
+    db: Session,
+    groups_count: int,
+    dashboard_run: tuple[Any, date | None, Any, str | None] | None = None,
+) -> dict[str, Any]:
     """The home header's fields, shared by /dashboard and /home/summary (#1665).
 
     Every key here is a top-level key of both responses, with the same value.
+    ``dashboard_run`` is ``_dashboard_run(db)`` when the caller has it already.
     """
 
     # Current instruments only: a delisted or moved one keeps its history but
@@ -1845,7 +1850,9 @@ def _home_header(db: Session, groups_count: int) -> dict[str, Any]:
     # The daily's stored count plus the bars added since (#1665): the whole
     # table count took 0.3 to 0.8 seconds on the production copy.
     bars_count, bars_source = market_bars_count(db)
-    _official_run, _official_as_of, run, verified_as_of = _dashboard_run(db)
+    _official_run, _official_as_of, run, verified_as_of = (
+        dashboard_run or _dashboard_run(db)
+    )
     if run:
         mode = "official" if run.status == "success" else "official_partial"
         source_label = "TWSE/TPEx official feeds"
@@ -1937,7 +1944,9 @@ def dashboard(
     # A read only (#1665): no section reads the news projection, and the
     # writers project before their own commit (#476), so the GET writes nothing.
     groups = db.scalars(select(ThemeGroup).where(ThemeGroup.active.is_(True))).all()
-    header = _home_header(db, len(groups))
+    dashboard_run = _dashboard_run(db)
+    official_run, official_as_of, _run, _verified_as_of = dashboard_run
+    header = _home_header(db, len(groups), dashboard_run)
     status_rows = db.execute(
         select(Signal.status, func.count(Signal.id))
         # The ids from the signal_key index, then the status index alone: a
@@ -1945,7 +1954,6 @@ def dashboard(
         .where(Signal.id.in_(product_signal_ids()))
         .group_by(Signal.status)
     ).all()
-    official_run, official_as_of, _run, _verified_as_of = _dashboard_run(db)
 
     product_scores = (
         scores_as_of(db, official_as_of)

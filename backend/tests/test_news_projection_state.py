@@ -33,7 +33,14 @@ import worker.pipeline as pipeline
 import worker.sources as sources
 import worker.themes as themes
 from app.main import app
-from app.models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
+from app.models import (
+    Event,
+    GroupMembership,
+    Instrument,
+    NewsItem,
+    PortfolioPosition,
+    ThemeGroup,
+)
 from test_mops_event_list import (
     DAY,
     NOW,
@@ -305,11 +312,26 @@ def test_the_dashboard_and_home_gets_write_nothing(
     _seeded(database)
     with database() as db:
         _event(db, title="second", description="more")
+        # A holding: /home/holdings then builds its summary under the listener.
+        db.add(
+            PortfolioPosition(
+                instrument_id=db.scalar(
+                    select(Instrument.id).where(Instrument.symbol == "1101")
+                ),
+                shares=1000,
+                average_cost=10,
+            )
+        )
         db.commit()
     projections.clear()
     statements.clear()
-    assert client.get(path).status_code == 200
+    response = client.get(path)
+    assert response.status_code == 200
     assert statements, "the listener saw no statement"
+    if path == "/api/home/holdings":
+        assert [
+            item["instrument"]["symbol"] for item in response.json()["holding_actions"]
+        ] == ["1101"]
     assert _writes(statements) == [], path
     assert projections == []
     assert _summaries(database) == {"first": "text"}

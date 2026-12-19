@@ -69,7 +69,7 @@ ai_short_score 步驟呼叫 `worker.ai_short_score.run_ai_short_score(目標日)
 
 fund_holdings 步驟呼叫 `worker.fund_holdings.run_fund_holdings_step(目標日)`（[#1312](https://github.com/YiCheng0608/stock-lab/issues/1312)），排在 ai_short_score 之後、market_counts 之前，寫[投信基金持股](#投信基金持股)：每次看一次 SITCA 兩張表的年月下拉（2 個 GET），**有新期才抓**；沒有要抓的期時記 `no_data`；每次請求與整步各有時限（見該節「時限」），時間到了沒抓的留給下一次。只要 collect 成功就跑；不阻擋 daily：失敗或部分失敗時 step 列記 `failed`／`partial`，**不改變 run 狀態與 exit code**，沒抓完的期下一次 daily 再抓（網站還列著就行）。手動補抓：`python -m worker.cli fund-holdings collect`（[CLI](CLI.md#現有-worker-cli)）。
 
-market_counts 步驟（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)）排在最後一步：以一句 SQL 數 `market_bars` 的列數與最大 id，記在自己這一列 `schedule_run_steps.details_json` 的 `count`、`max_id`（`records` 也是列數），不寫別的表。首頁頁首「資料說明」的日行情筆數讀它（[首頁的預算與只讀](#首頁的預算與只讀)）。只要 collect 成功就跑；不阻擋 daily：失敗時 step 列記 `failed`，**不改變 run 狀態與 exit code**，頁面改為即時計數，結果相同，只是比較慢。
+market_counts 步驟（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)）排在最後一步：以一句 SQL 數 `market_bars` 的列數與最大 id，記在自己這一列 `schedule_run_steps.details_json` 的 `count`、`max_id`（`records` 也是列數），不寫別的表。首頁頁首「資料說明」的日行情筆數讀它（[首頁的預算與只讀](#首頁的預算與只讀)）。只要 collect 成功就跑；不阻擋 daily：失敗時 step 列記 `failed`，**不改變 run 狀態與 exit code**；頁面改用前一筆成功的步驟列加上之後的列數，結果相同。從來沒有成功的步驟列、或最大 id 變小時才即時計數（結果相同，只是比較慢）。
 
 x4_list 步驟呼叫 `worker.x4_list.run_x4_list(目標日)`（[#1016](https://github.com/YiCheng0608/stock-lab/issues/1016)），排在 h2_list 與 period_backfill 之後（period_backfill 在窗口內補寫的月營收、季報，法定期限前的可得日就是抓取當天，研究工具之後算同一天會讀到，所以 x4_list 要在它之後算），寫 [X4 名單](#x4-名單)。只讀日線、月營收與季報 EPS，所以只要 collect 成功就跑：analyze 或 candidates 失敗也照算，`today_list` 那天就全是 null。步驟列的 `records` 是寫入的檔數。它不阻擋 daily，任何狀態（`failed`、例外）都只記在該步驟列與 `summary_json.steps`，另在 stderr 寫一行 `warning: explore_research_v2_X4 <日期> failed: <原因>`（進 daily 日誌），**不改變 run 狀態與 exit code**，今日名單、主流族群前 20 與 H2 名單也不受影響。
 
@@ -148,7 +148,7 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - 第一頁行動摘要：1.6、2.0、0.7 秒；族群：0.8、0.3、0.8 秒。首頁不顯示這兩項，兩支新端點不算。
   - `count(market_bars)`：0.8、0.8、0.3 秒。頁首「資料說明」的日行情筆數用到它，所以預算（下一點）。
   - `market_overview` 0.2～0.4 秒，run 與標的數不到 0.2 秒。它們照舊即時讀：`market_overview` 依台北今天的日期判斷資料是否最新，不能預算。
-- **預算 `market_bars` 筆數**：daily 的 market_counts 步驟記下筆數與最大 id。GET 讀最新一筆成功的步驟列，回「該筆數＋最大 id 之後的列數」（主鍵範圍，不掃全表），所以 daily 之後 us、night 的 index-bars 或手動 collect 寫的 bar 也會算進去。目前的程式沒有刪 bar 的路徑；最大 id 比記下的小（刪了最新的列）時改為即時計數。沒有步驟列、步驟沒成功也即時計數。回應以 `market_bars_source` 標示 `source`（`precomputed`／`live`）、`reason`（`missing`／`stale`）與 `computed_at`。
+- **預算 `market_bars` 筆數**：daily 的 market_counts 步驟記下筆數與最大 id。GET 讀最新一筆成功的步驟列，回「該筆數＋最大 id 之後的列數」（主鍵範圍，不掃全表），所以 daily 之後 us、night 的 index-bars 或手動 collect 寫的 bar 也會算進去。某天的步驟失敗時，讀的是前一筆成功的步驟列（加上之後的列數，結果相同，`computed_at` 是那一筆的時間）。目前的程式沒有刪 bar 的路徑；最大 id 比記下的小（刪了最新的列）、或從來沒有成功的步驟列時才即時計數。回應以 `market_bars_source` 標示 `source`（`precomputed`／`live`）、`reason`（`missing`／`stale`）與 `computed_at`。
 - **相容**：`/api/dashboard` 的欄位不變，多一個 `market_bars_source`；它和 `/api/home/summary` 共用同一段程式，同名欄位的值相同，`holding_actions` 與 `/api/home/holdings` 相同（契約測試）。大盤頁仍讀 `/api/dashboard` 的 `market_overview`。
 - **回復**：預算讀不到時回到即時計數，也就是修改前的行為；舊端點保留；必要時 revert 單一 PR。
 
