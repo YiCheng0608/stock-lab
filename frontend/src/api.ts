@@ -6,6 +6,8 @@ import type {
   AiListResponse,
   CoverageReport,
   Dashboard,
+  HomeHoldings,
+  HomeSummary,
   MainstreamResponse,
   H2Response,
   X4Response,
@@ -110,6 +112,9 @@ function queryString(params: Record<string, string | number | boolean | undefine
 }
 
 export const getDashboard = () => get<Dashboard>('/dashboard')
+// The home page's header and market line, and its holding-risk alert, each alone (Issue 1665): neither waits for the dashboard.
+export const getHomeSummary = () => get<HomeSummary>('/home/summary')
+export const getHomeHoldings = () => get<HomeHoldings>('/home/holdings')
 // The navbar's data date alone, the same as_of as /dashboard (Issue 601): pages other than home no longer load the dashboard for it.
 export const getDataDate = () => get<DataDate>('/data-date')
 // Without a date the API returns the latest candidate run; limit is 1–20 (default 20).

@@ -168,6 +168,13 @@ class Steps:
             schedule_runs, "_ai_short_score_step", make("ai_short_score")
         )
         monkeypatch.setattr(schedule_runs, "_fund_holdings_step", make("fund_holdings"))
+        # Issue #1665; the real step has its own tests (test_home_endpoints).
+        # Not in ``calls``: the other tests' ``calls[-n:]`` end at fund_holdings.
+        monkeypatch.setattr(
+            schedule_runs,
+            "_market_counts_step",
+            lambda target: {"status": "success", "records": 9, "count": 9, "max_id": 9},
+        )
         monkeypatch.setattr(
             schedule_runs, "_period_backfill_step", make("period_backfill")
         )
@@ -261,6 +268,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "ai_list_open_check": ("success", 3),
         "ai_short_score": ("success", 2),
         "fund_holdings": ("no_data", 0),
+        "market_counts": ("success", 9),
         "period_backfill": ("skipped", 0),
     }
     assert all(step.started_at and step.finished_at for step in logged.values())
@@ -346,6 +354,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "ai_list_open_check": "skipped",
         "ai_short_score": "skipped",
         "fund_holdings": "skipped",
+        "market_counts": "skipped",
         "period_backfill": "skipped",
     }
     # A partial day is retried by the next trigger instead of being reused.
@@ -1041,6 +1050,7 @@ def test_list_schedule_runs_reports_steps(database, monkeypatch):
         "ai_list_open_check",
         "ai_short_score",
         "fund_holdings",
+        "market_counts",
     ]
 
 
@@ -2425,7 +2435,7 @@ def test_a_daily_run_and_its_steps_are_stamped_with_the_clock(
     rows, by_run = runs(database)
     assert (rows[0].started_at, rows[0].finished_at) == (first, first)
     logged = by_run[rows[0].id]
-    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 24
+    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 25
     assert {(step.started_at, step.finished_at) for step in logged.values()} == {
         (first, first)
     }
