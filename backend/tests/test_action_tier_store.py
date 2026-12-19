@@ -16,14 +16,17 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, update
+from sqlalchemy import create_engine, delete, select, update
 from sqlalchemy.orm import sessionmaker
 
 import app.api as api_module
 import app.decision as decision
 import app.main as main_module
 from app.db import enable_sqlite_foreign_keys
+import worker.futures_bars as futures_bars
+import worker.index_bars as index_bars
 import worker.pipeline as pipeline
+import worker.us_index_bars as us_index_bars
 from app.domain import STRATEGY_LEVELS_VERSION
 from app.main import app
 from app.migrations import upgrade_database
@@ -281,11 +284,11 @@ def a_new_event(db):
     )
 
 
-def a_backfilled_bar(db):
+def _bar(db, instrument_id, day):
     db.add(
         MarketBar(
-            instrument_id=_id(db, "B1"),
-            trading_date=AS_OF - timedelta(days=59),
+            instrument_id=instrument_id,
+            trading_date=day,
             open=10,
             high=10,
             low=10,
@@ -296,6 +299,15 @@ def a_backfilled_bar(db):
             source="official-fixture",
         )
     )
+
+
+def a_backfilled_bar(db):
+    _bar(db, _id(db, "B1"), AS_OF - timedelta(days=59))
+
+
+def a_benchmark_session_bar(db):
+    # verified_taiex_sessions reads every benchmark row up to the day (#1677).
+    _bar(db, _id(db, "TAIEX"), AS_OF - timedelta(days=60))
 
 
 CHANGES = [
@@ -310,6 +322,7 @@ CHANGES = [
     instrument_change,
     a_new_event,
     a_backfilled_bar,
+    a_benchmark_session_bar,
 ]
 
 
@@ -330,6 +343,91 @@ def test_a_changed_input_makes_the_stored_day_stale(factory, change):
     with factory() as db:
         rows, source = read(db)
         assert source["source"] == "precomputed"
+        assert rows == live(db)
+
+
+def test_a_late_bar_of_the_day_makes_the_stored_day_stale(factory):
+    # K1's bar of the day arrives after the daily stored it as short of bars.
+    with factory() as db:
+        build_market(db)
+        db.execute(
+            delete(MarketBar).where(
+                MarketBar.instrument_id == _id(db, "K1"),
+                MarketBar.trading_date == AS_OF,
+            )
+        )
+        db.commit()
+    write(factory)
+    with factory() as db:
+        stored = {row["symbol"]: row["tier"] for row in read(db)[0]}
+        _bar(db, _id(db, "K1"), AS_OF)
+        db.commit()
+    with factory() as db:
+        rows, source = read(db)
+        assert (source["source"], source["reason"]) == ("live", "stale")
+        assert rows == live(db)
+        # The late bar changes the answer: K1 is no longer short of bars.
+        assert (stored["K1"], {row["symbol"]: row["tier"] for row in rows}["K1"]) == (
+            5,
+            2,
+        )
+
+
+# Bars daily_action_tiers never reads (#1677): written after the daily
+# (index-bars at night, the US indices and the night futures in the morning),
+# they leave the stored day current.  Their instruments exist before the
+# daily, as in production: a new instrument changes the taxonomy hash.
+def other_instruments(db):
+    index_bars.tpex_index_instrument(db)
+    us_index_bars.us_index_instrument(db, us_index_bars.SERIES[0])
+    futures_bars.futures_instrument(db)
+
+
+def a_tpex_index_bar(db):
+    _bar(db, index_bars.tpex_index_instrument(db).id, AS_OF)
+
+
+def a_us_index_bar(db):
+    series = us_index_bars.SERIES[0]
+    _bar(db, us_index_bars.us_index_instrument(db, series).id, AS_OF)
+
+
+def a_night_futures_bar(db):
+    _bar(db, futures_bars.futures_instrument(db).id, AS_OF + timedelta(days=1))
+
+
+def a_stock_bar_after_the_day(db):
+    _bar(db, _id(db, "B1"), AS_OF + timedelta(days=1))
+
+
+def a_benchmark_bar_after_the_day(db):
+    _bar(db, _id(db, "TAIEX"), AS_OF + timedelta(days=1))
+
+
+UNREAD_BARS = [
+    a_tpex_index_bar,
+    a_us_index_bar,
+    a_night_futures_bar,
+    a_stock_bar_after_the_day,
+    a_benchmark_bar_after_the_day,
+]
+
+
+@pytest.mark.parametrize(
+    "change", UNREAD_BARS, ids=[item.__name__ for item in UNREAD_BARS]
+)
+def test_a_bar_the_tiers_do_not_read_keeps_the_stored_day(factory, change):
+    with factory() as db:
+        build_market(db)
+        other_instruments(db)
+        db.commit()
+    write(factory)
+    with factory() as db:
+        change(db)
+        db.commit()
+    with factory() as db:
+        rows, source = read(db)
+        assert (source["source"], source["reason"]) == ("precomputed", None)
         assert rows == live(db)
 
 
