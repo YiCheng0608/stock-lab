@@ -16,7 +16,7 @@ import { HoldingAlert } from './today/TodayViews'
 import { overviewBoth, riskActions } from './today/today.fixtures'
 import { removedCopyIn } from './removedCopy.fixtures'
 import { planLink } from './tracking/tracking'
-import type { Dashboard } from './types'
+import type { HomeSummary } from './types'
 
 // The frontend ships no Node typings; scripts/ci-test.cjs runs this module under Node, so declare what it uses.
 declare const require: (id: string) => unknown
@@ -150,15 +150,16 @@ const alert = render('/', <HoldingAlert actions={riskActions()} />)
 check(alert.includes('href="/watch"') && text(alert).includes('查看我的追蹤 →'), `持倉風險提示列連到 /watch: ${text(alert)}`)
 
 // ---- 今日名單 home: the list first, no 關注標的, hot groups and news as two equal cards ----
-const dashboard = {
+const homeSummary = {
   as_of: '2026-10-16', mode: 'official', scan_scope: 'official',
   market: { instruments: 1900, bars: 1900, groups: 40, source: 'twse', source_label: 'TWSE／TPEx 官方資料' },
   data_quality: { latest_run: 'success', latest_run_source: 'twse', latest_run_date: '2026-10-16', latest_run_records: 1900, data_as_of: '2026-10-16', error: null, updated_at: null },
-  groups: [], signals: [], signal_status_counts: {},
-  candidates: [], actions: [], holding_actions: [], market_overview: overviewBoth(),
-} as unknown as Dashboard
+  market_overview: overviewBoth(),
+} as unknown as HomeSummary
 const homeClient = new QueryClient()
-homeClient.setQueryData(['dashboard'], dashboard)
+// Issue 1665: the home page reads /home/summary and /home/holdings, not the dashboard.
+homeClient.setQueryData(['home-summary'], homeSummary)
+homeClient.setQueryData(['home-holdings'], { as_of: '2026-10-16', holding_actions: [] })
 homeClient.setQueryData(['theme-board', 'industry', TODAY_BOARD_LIMIT], industryBoard())
 homeClient.setQueryData(['candidates', 'latest'], listResponse())
 const TodayPage = AppModule.TodayPage as () => ReactElement

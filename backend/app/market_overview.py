@@ -31,7 +31,7 @@ import math
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
 from .clock import utcnow
@@ -49,6 +49,7 @@ from .models import (
     Instrument,
     MarketBar,
     MarketSummary,
+    ScheduleRunStep,
     TechnicalIndicator,
 )
 
@@ -732,3 +733,69 @@ def index_rows(db: Session, as_of: str | None) -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
+# --- The bar count of the home header (Issue #1665) ---------------------------
+
+# The daily step that counts market_bars; its schedule_run_steps.details_json
+# keeps ``count`` and ``max_id`` (worker.schedule_runs).
+MARKET_COUNTS_STEP = "market_counts"
+
+
+def count_market_bars(db: Session) -> dict[str, int]:
+    """``count(market_bars)`` and ``max(id)`` in one statement: one snapshot."""
+
+    count, max_id = db.execute(
+        select(func.count(MarketBar.id), func.max(MarketBar.id))
+    ).one()
+    return {"count": int(count or 0), "max_id": int(max_id or 0)}
+
+
+def market_bars_count(db: Session) -> tuple[int, dict[str, Any]]:
+    """``count(market_bars)``, from the daily's stored count when it still holds.
+
+    The newest successful ``market_counts`` step stored the count and the
+    largest id at the time.  Bars are only ever added (no writer deletes
+    one), so the count now is that count plus the rows with a larger id: an
+    index range on the primary key, not a scan of the table.  A newest id
+    below the stored one means rows were deleted since: the count is then
+    computed live, as it is without a stored count.  ``source`` says which
+    (``precomputed`` with the step's ``computed_at``, or ``live`` with
+    ``reason`` ``missing`` or ``stale``), as ``action_tier_source`` does.
+    """
+
+    stored = db.execute(
+        select(ScheduleRunStep.details_json, ScheduleRunStep.finished_at)
+        .where(
+            ScheduleRunStep.step == MARKET_COUNTS_STEP,
+            ScheduleRunStep.status == "success",
+        )
+        .order_by(desc(ScheduleRunStep.id))
+        .limit(1)
+    ).first()
+    details = stored.details_json if stored is not None else None
+    base = details.get("count") if isinstance(details, dict) else None
+    base_max = details.get("max_id") if isinstance(details, dict) else None
+    reason = "missing"
+    if (
+        isinstance(base, int)
+        and isinstance(base_max, int)
+        and not isinstance(base, bool)
+        and not isinstance(base_max, bool)
+    ):
+        newest = int(db.scalar(select(func.max(MarketBar.id))) or 0)
+        if newest >= base_max:
+            added = db.scalar(
+                select(func.count(MarketBar.id)).where(MarketBar.id > base_max)
+            )
+            return base + int(added or 0), {
+                "source": "precomputed",
+                "reason": None,
+                "computed_at": _iso_utc(stored.finished_at),
+            }
+        reason = "stale"
+    return count_market_bars(db)["count"], {
+        "source": "live",
+        "reason": reason,
+        "computed_at": _iso_utc(stored.finished_at) if stored is not None else None,
+    }

@@ -10,7 +10,8 @@ import {
   getBackfillRuns,
   getBacktestSummary,
   getCoverage,
-  getDashboard,
+  getHomeHoldings,
+  getHomeSummary,
   getDataQuality,
   getGlossary,
   getGroup,
@@ -43,7 +44,8 @@ import type {
   ActionsResponse,
   BackfillRun,
   BacktestSummary,
-  Dashboard,
+  HomeHoldings,
+  HomeSummary,
   DataQualityRow,
   GapReason,
   GlossaryTerm,
@@ -467,37 +469,35 @@ function NewsDetailPage() {
 }
 
 export function TodayPage() {
-  const query = useQuery<Dashboard>({ queryKey: ['dashboard'], queryFn: getDashboard })
+  // Issue 1665: the header line and the market line read /home/summary, the holding-risk alert /home/holdings; the
+  // home page no longer loads the dashboard, whose themes, actions and signal counts it never showed.
+  const summary = useQuery<HomeSummary>({ queryKey: ['home-summary'], queryFn: getHomeSummary })
+  const holdings = useQuery<HomeHoldings>({ queryKey: ['home-holdings'], queryFn: getHomeHoldings })
   const [board, setBoard] = useState<ThemeBoard>('industry')
   // The chart beside the list from 1280px; below that a row opens its own card (#665, DESIGN_SYSTEM §5 候選列表).
   const wide = useMinWidth(TERMINAL_MIN_WIDTH)
   const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: () => getThemeBoard(board, TODAY_BOARD_LIMIT) })
   const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: () => getCandidates() })
-  const data = query.data
-  const dashboardLoading = query.isLoading
-  const homeActions = Array.from(new Map(
-    [...(data?.actions ?? []), ...(data?.candidates ?? [])]
-      .filter((action) => action.action_state !== 'data_insufficient' || action.held === true || action.position_quantity_status === 'unknown')
-      .map((action) => [`${action.instrument.exchange}:${action.instrument.symbol}:${action.as_of ?? ''}`, action] as const),
-  ).values())
+  const data = summary.data
+  const summaryLoading = summary.isLoading
   const modeLabel = !data ? '' : data.mode === 'official' ? '官方單日快照' : data.mode === 'official_partial' ? '官方單日快照（資料仍待補）' : '尚無官方快照'
   // PRODUCT_SPEC §2 (#493, Issue 549): header line → one-line market summary (the overview is on /market) → holding-risk alert → 今日名單 → hot groups (the news card left the home page,
   // Issue 625; news is in each candidate's reasons and on /news). The watched stocks moved to 我的追蹤 (/watch).
-  // Issue 1663: the lists, the hot groups and the holding alert each load and retry on their own; only the header line,
-  // the market line and the alert wait for the dashboard, so a slow or failed dashboard never holds the lists.
+  // Issue 1663: the lists, the hot groups and the holding alert each load and retry on their own; Issue 1665: the header
+  // and market lines wait for the summary alone, the alert for the holdings alone.
   return (
     <div className="page home-page">
       <TodayHeader
-        loading={dashboardLoading}
+        loading={summaryLoading}
         asOf={data?.as_of}
         sourceLabel={data ? data.market.source_label ?? sourceLabel(data.market.source) : ''}
         modeLabel={modeLabel}
         badge={data && <QualityBadge kind="market" status={data.data_quality.latest_run} />}
-        scopeText={data && `${data.scan_scope_label ?? '官方標的範圍；只有研究資料足夠的項目可進入行動摘要'} · ${data.market.instruments.toLocaleString()} 檔標的 · ${data.market.bars.toLocaleString()} 筆日行情 · ${homeActions.length.toLocaleString()} 筆行動摘要`}
+        scopeText={data && `${data.scan_scope_label ?? '官方標的範圍；只有研究資料足夠的項目可進入行動摘要'} · ${data.market.instruments.toLocaleString()} 檔標的 · ${data.market.bars.toLocaleString()} 筆日行情`}
       />
-      {/* Not while the dashboard loads (it would read 未取得); failed, the line says 未取得 and the alert below has the retry. */}
-      {!dashboardLoading && <MarketSummaryLine overview={data?.market_overview} />}
-      <HoldingAlertState actions={data ? data.holding_actions ?? data.actions ?? [] : undefined} loading={dashboardLoading} error={query.error} onRetry={() => void query.refetch()} />
+      {/* Not while the summary loads (it would read 未取得); failed, the line says 未取得. */}
+      {!summaryLoading && <MarketSummaryLine overview={data?.market_overview} />}
+      <HoldingAlertState actions={holdings.data?.holding_actions} loading={holdings.isLoading} error={holdings.error} onRetry={() => void holdings.refetch()} />
       <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <CandidateChart item={item} />} renderMainstreamChart={(item) => <MainstreamChart item={item} />} wide={wide}
         aiList={<AiListSection renderChart={(pick) => <AiPickChart pick={pick} />} wide={wide} />} />
       <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />

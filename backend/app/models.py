@@ -2906,8 +2906,9 @@ class NewsProjectionState(Base):
     """The fingerprint the official-event news projection last ran against (#476).
 
     One row (``key`` = ``official_events``).  ``app.news.project_news`` writes
-    it after a full projection; the news and dashboard GETs recompute the
-    fingerprint and project again only when it differs.
+    it after a full projection; the news GETs recompute the fingerprint and
+    project again only when it differs (the dashboard and home GETs never
+    project, #1665).
     """
 
     __tablename__ = "news_projection_state"
