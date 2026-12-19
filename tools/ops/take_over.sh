@@ -17,7 +17,12 @@
 #               tui-idle starts in the background, then one short fixed text is sent so
 #               a turn ends (#806), and only satisfied:true runs orca terminal close; a
 #               read, send or wait that fails closes nothing
-#               (skipped with --no-old-terminal)
+#               (skipped with --no-old-terminal). Then, with the old terminal closed or
+#               --no-old-terminal, the old session (the heartbeat's when the run began) is
+#               appended to <data>/logs/retired-coordinators.jsonl, unless it is there
+#               already (#1676): agent_guard.cjs refuses its every tool call and
+#               coordinator_agent.sh its resume, when Orca restores the closed terminal.
+#               A close that fails writes nothing; a list that cannot be written fails close
 #   relisten    wake_listener_start.sh again, then --status: a listener that ran before the
 #               take-over must stop answering within TAKE_OVER_LISTENER_WAIT seconds first
 #               (on Windows it ends with the old terminal, docs/ops/MONITOR.md); one that
@@ -213,29 +218,62 @@ handle_re='^[A-Za-z0-9_][A-Za-z0-9_-]*$'
 # engineer's waiting for a review) is closed (PR #535 review 2). The heartbeat is
 # overwritten by the first step, so what it named is kept in the run's record, which a
 # run going on with --from reads instead; the record goes when every step is done.
+# The old session id is kept there too (#1676): the close step retires it.
 record="$logs/take-over-$session_id.json"
-rec_old="" rec_listener=""
+rec_old="" rec_listener="" rec_old_session=""
 if [ -f "$record" ]; then
   rec_old="$(cj get old_handle <"$record" 2>/dev/null)" || rec_old=""
   rec_listener="$(cj get listener <"$record" 2>/dev/null)" || rec_listener=""
+  rec_old_session="$(cj get old_session <"$record" 2>/dev/null)" || rec_old_session=""
 elif [ "$start" = 0 ]; then
-  if [ -f "$heartbeat" ] && [ "$(cj get session_id <"$heartbeat" 2>/dev/null)" != "$session_id" ]; then
+  hb_session=""
+  [ -f "$heartbeat" ] && { hb_session="$(cj get session_id <"$heartbeat" 2>/dev/null)" || hb_session=""; }
+  if [ -n "$hb_session" ] && [ "$hb_session" != "$session_id" ]; then
     rec_old="$(cj get terminal_handle <"$heartbeat" 2>/dev/null)" || rec_old=""
+    rec_old_session="$hb_session"
   fi
 elif [ -n "$old" ]; then
   die "續跑（--from $from）要有前一次記下的舊 handle，找不到 $record；未做任何步驟" 64
 fi
 [[ "$rec_old" =~ $handle_re ]] || rec_old=""
+[[ "$rec_old_session" =~ $handle_re ]] && [ "$rec_old_session" != "$session_id" ] || rec_old_session=""
 case "$rec_listener" in running | started) ;; *) rec_listener="" ;; esac
 if [ -n "$old" ] && [ "$old" != "$rec_old" ]; then
   die "給的舊 handle $old 不是心跳記的舊統籌 terminal（${rec_old:-心跳沒有記別的 session 的 terminal}），未做任何步驟；照心跳給，舊 terminal 已不存在時用 --no-old-terminal" 64
 fi
 write_record() {
   local tmp="$record.tmp.$$"
-  printf '{"session_id":"%s","old_handle":"%s","listener":"%s","written_at":"%s"}\n' \
-    "$session_id" "$rec_old" "$rec_listener" "$(epoch_fmt "$now")" >"$tmp" \
+  printf '{"session_id":"%s","old_handle":"%s","old_session":"%s","listener":"%s","written_at":"%s"}\n' \
+    "$session_id" "$rec_old" "$rec_old_session" "$rec_listener" "$(epoch_fmt "$now")" >"$tmp" \
     && mv -f "$tmp" "$record" && [ "$(cj get old_handle <"$record" 2>/dev/null)" = "$rec_old" ] \
     || { rm -f "$tmp"; return 1; }
+}
+
+# retire: the old session appended to the retired list (#1676; the format is in
+# docs/ops/COORDINATOR_REFERENCE.md 退役清單), one line written with one append and read
+# back; a session the list has already is not written again. No old session known (no
+# other session's heartbeat when the run began, or a record of a run before #1676): one
+# line says so and nothing is written. Returns 1 when the list cannot be written.
+# retired_at is the time of the write (PATROL_NOW in the tests), not the run's start: the
+# close waits up to TAKE_OVER_CLOSE_WAIT seconds first (PR #1681 review 4). A list whose
+# last byte is not a newline (a row added by hand without one) gets one first, so the new
+# row is a line of its own that agent_guard.cjs can read (review 3).
+retired="$logs/retired-coordinators.jsonl"
+retire() {
+  local line lead=""
+  if [ -z "$rec_old_session" ]; then
+    echo "退役清單：未寫（不知道前任的 session id：接手開始時心跳沒有記別的 session）"
+    return 0
+  fi
+  if [ -f "$retired" ] && grep -q -E "(^|[{,])[[:space:]]*\"session_id\"[[:space:]]*:[[:space:]]*\"$rec_old_session\"" "$retired" 2>/dev/null; then
+    echo "退役清單：$rec_old_session 已在 $retired"
+    return 0
+  fi
+  line="$(printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","successor_terminal_handle":"%s","retired_at":"%s"}' \
+    "$rec_old_session" "$rec_old" "$session_id" "$handle" "$(epoch_fmt "${PATROL_NOW:-$(date -u +%s)}")")"
+  [ -s "$retired" ] && [ -n "$(tail -c 1 "$retired" 2>/dev/null)" ] && lead=$'\n'
+  printf '%s%s\n' "$lead" "$line" >>"$retired" 2>/dev/null && grep -q -F -x -- "$line" "$retired" 2>/dev/null || return 1
+  echo "退役清單：$rec_old_session（${rec_old:-terminal 未記}）由 $handle 接手（$retired）"
 }
 
 work="$(mktemp -d)" || die "建不了暫存目錄" 2
@@ -427,6 +465,9 @@ for step in "${steps_all[@]:$start}"; do
       ;;
     close)
       if [ -z "$old" ]; then
+        # done keeps close:skipped: no terminal was closed; the list line above says
+        # whether the old session was retired (PR #1681 review 5).
+        retire || fail close "寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url"
         done_steps+=("close:skipped")
         continue
       fi
@@ -474,6 +515,8 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
       orca terminal close --terminal "$old" --json 2>/dev/null | cj ok >/dev/null 2>&1 \
         || fail close "orca terminal close $old 失敗"
       echo "已關舊 terminal：$old"
+      # The terminal is gone now: going on from here is --no-old-terminal (the read fails).
+      retire || fail close "已關舊 terminal $old，但寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url（relisten 會記 skipped），之後再跑 bash tools/ops/wake_listener_start.sh：舊 terminal 的 listener 在 Windows 隨它結束"
       ;;
     relisten)
       if [ -z "$old" ]; then
