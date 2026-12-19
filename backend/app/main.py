@@ -6,8 +6,9 @@ from fastapi import FastAPI
 
 from .api import configure_cors, router
 from .browser_gate import BrowserGate
-from .config import allowed_origins, public_hosts
+from .config import allowed_origins, perf_timing_enabled, public_hosts
 from .database_readiness import check_database_readiness
+from .perf_timing import PerfTiming
 
 
 @asynccontextmanager
@@ -29,4 +30,8 @@ app.add_middleware(
     BrowserGate, allowed_origins=ALLOWED_ORIGINS, public_hosts=PUBLIC_HOSTS
 )
 configure_cors(app, ALLOWED_ORIGINS)
+# Outermost when on, so a request's time includes CORS and the gate (#1662, docs/ops/PERF_TIMING.md); off adds nothing.
+PERF_TIMING = perf_timing_enabled()
+if PERF_TIMING:
+    app.add_middleware(PerfTiming)
 app.include_router(router)
