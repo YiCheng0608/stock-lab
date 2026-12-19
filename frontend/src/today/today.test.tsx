@@ -491,9 +491,11 @@ async function homeUnder(scenario: HomeScenario, locations: readonly string[]): 
   }
 }
 const TodayPageView = AppModule.TodayPage as () => ReactElement
-void (async () => {
+// Driven (and awaited) by scripts/ci-test.cjs: its fake fetch runs for seconds, so no later suite may swap fetch meanwhile.
+export async function runHomeLoadingChecks(): Promise<number> {
+  let count = 0
   const errors: string[] = []
-  const expect = (condition: boolean, message: string) => { if (!condition) errors.push(message) }
+  const expect = (condition: boolean, message: string) => { count++; if (!condition) errors.push(message) }
   for (const dashboard of ['delay', 'error'] as const) {
     const label = dashboard === 'delay' ? '首頁兩個端點延遲 40 秒' : '首頁兩個端點回 500'
     const { pages: [short, hold], elapsed, requested } = await homeUnder({ summary: dashboard, holdings: dashboard }, ['/', '/?list=hold'])
@@ -545,7 +547,8 @@ void (async () => {
     expect(!page.includes('data-holding-alert=') && text(page).includes('持倉風險 ') && text(page).includes('2330 台積電') && text(page).includes('資料截至 載入中'), `摘要端點延遲：持倉風險照常顯示，頁首載入中: ${text(page).slice(0, 300)}`)
   }
   if (errors.length) throw new Error(`Issue 1663 home loading, ${errors.length} failed (the runner prints the first lines):\n- ${errors.join('\n- ')}`)
-})()
+  return count
+}
 
 // The alert's own state (Issue 1663): pending reads 待確認 with a retry that calls back; data shows the usual alert or nothing.
 {

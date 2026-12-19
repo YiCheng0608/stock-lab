@@ -31,7 +31,7 @@ const SUITES = [
   { file: 'stock/strategyBoard.test.tsx' },
   { file: 'stock/stockSummary.test.tsx' },
   { file: 'stock/stockFundamentals.test.tsx' },
-  { file: 'today/today.test.tsx' },
+  { file: 'today/today.test.tsx', runners: ['runHomeLoadingChecks'] },
   { file: 'market/market.test.tsx' },
   { file: 'actions/actions.test.tsx' },
   { file: 'tables.test.tsx' },
