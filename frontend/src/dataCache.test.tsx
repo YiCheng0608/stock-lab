@@ -255,7 +255,8 @@ function staleRules() {
   check(staleTimeFor(unknown)(query('stocks')) === DEFAULT_STALE_MS, 'without a version header (cache off) every page keeps 30 seconds')
 }
 
-void (async () => {
+// Driven (and awaited) by scripts/ci-test.cjs, so the next suite's fake fetch never runs while these wait on theirs.
+export async function runDataCacheChecks(): Promise<number> {
   staleRules()
   writeStorm()
   await filterChange(false)
@@ -268,4 +269,5 @@ void (async () => {
   await codeLoadRetry()
   if (failures.length) throw new Error(`${failures.length} of ${checks} data cache checks failed:\n- ${failures.join('\n- ')}`)
   console.log(`data cache ${checks} checks passed`)
-})()
+  return checks
+}

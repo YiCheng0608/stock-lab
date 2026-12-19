@@ -42,7 +42,7 @@ const SUITES = [
   { file: 'coverage/coverage.test.tsx' },
   { file: 'stock/researchGap.test.tsx' },
   { file: 'stock/gapWording.test.tsx' },
-  { file: 'dataCache.test.tsx' },
+  { file: 'dataCache.test.tsx', runners: ['runDataCacheChecks'] },
 ]
 
 // Test files that cannot run here: path relative to src -> why (needs a browser/DOM or a guarded environment) and
