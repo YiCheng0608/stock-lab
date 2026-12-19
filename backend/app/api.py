@@ -107,11 +107,12 @@ from .decision import (
     action_view_hidden_reason,
     build_action_summaries,
     build_decision_summary,
+    compose_action_tier_rows,
     latest_official_as_of,
     position_holding_ids,
 )
 from .glossary import GLOSSARY_VERSION, glossary_terms
-from .market_overview import market_overview
+from .market_overview import market_bars_count, market_overview
 from .theme_member_view import member_columns, member_context, sort_members
 from .theme_table import THEME_CANDIDATE_GROUP_TYPE, parse_membership_source
 from .news import (
@@ -1824,16 +1825,11 @@ def data_date(db: Session = Depends(get_db)) -> dict[str, Any]:
 DASHBOARD_INCLUDES = frozenset({"groups", "signals"})
 
 
-@router.get("/dashboard")
-def dashboard(
-    db: Session = Depends(get_db), include: IncludeQuery = None
-) -> dict[str, Any]:
-    sections = _include_set(include or [], DASHBOARD_INCLUDES)
-    # Keep the read model current for existing official Events.  This is an
-    # idempotent projection only; it does not introduce any non-official feed.
-    if ensure_news_projection(db):
-        db.commit()
-    groups = db.scalars(select(ThemeGroup).where(ThemeGroup.active.is_(True))).all()
+def _home_header(db: Session, groups_count: int) -> dict[str, Any]:
+    """The home header's fields, shared by /dashboard and /home/summary (#1665).
+
+    Every key here is a top-level key of both responses, with the same value.
+    """
 
     # Current instruments only: a delisted or moved one keeps its history but
     # is not part of today's market (Issue #212).
@@ -1846,15 +1842,10 @@ def dashboard(
         )
         or 0
     )
-    bars_count = db.scalar(select(func.count(MarketBar.id))) or 0
-    status_rows = db.execute(
-        select(Signal.status, func.count(Signal.id))
-        # The ids from the signal_key index, then the status index alone: a
-        # filter on the key itself makes SQLite read every row (#484 review).
-        .where(Signal.id.in_(product_signal_ids()))
-        .group_by(Signal.status)
-    ).all()
-    official_run, official_as_of, run, verified_as_of = _dashboard_run(db)
+    # The daily's stored count plus the bars added since (#1665): the whole
+    # table count took 0.3 to 0.8 seconds on the production copy.
+    bars_count, bars_source = market_bars_count(db)
+    _official_run, _official_as_of, run, verified_as_of = _dashboard_run(db)
     if run:
         mode = "official" if run.status == "success" else "official_partial"
         source_label = "TWSE/TPEx official feeds"
@@ -1869,6 +1860,92 @@ def dashboard(
         scan_scope = "no market scan has completed"
         source_label_zh = "尚無已驗證的官方資料"
         scan_scope_label = "尚無已完成的官方市場資料擷取"
+    return {
+        # An older row with a newer date must not make an official run
+        # appear current.  Prefer the run's verified data_as_of when present.
+        "as_of": verified_as_of,
+        "mode": mode,
+        "scan_scope": scan_scope,
+        "scan_scope_label": scan_scope_label,
+        "market": {
+            "instruments": instruments_count,
+            "bars": bars_count,
+            "groups": groups_count,
+            "source": source_label,
+            "source_label": source_label_zh,
+        },
+        "data_quality": {
+            "latest_run": run.status if run else "not_started",
+            "latest_run_source": run.source if run else None,
+            "latest_run_date": as_date(run.run_date) if run else None,
+            "latest_run_records": run.records if run else 0,
+            "data_as_of": run.data_as_of if run else None,
+            "error": run.error if run else None,
+            "updated_at": as_utc_datetime(run.updated_at) if run else None,
+        },
+        "market_overview": market_overview(db, verified_as_of),
+        # Stored daily count or a live one, and why (#1665).
+        "market_bars_source": bars_source,
+    }
+
+
+def _active_groups_count(db: Session) -> int:
+    return int(
+        db.scalar(select(func.count(ThemeGroup.id)).where(ThemeGroup.active.is_(True)))
+        or 0
+    )
+
+
+@router.get("/home/summary")
+def home_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The home header and market line alone (#1665): what /dashboard gives
+    them, without its themes, actions and signal counts.  Read only."""
+
+    return _home_header(db, _active_groups_count(db))
+
+
+def home_holding_actions(db: Session, as_of: date | None) -> list[dict[str, Any]]:
+    """Every holding's compact summary in tier-0 order (/dashboard's
+    ``holding_actions``).  Holdings are tier 0 whatever the day's tiers say
+    (``compose_action_tier_rows``), so the day's tiers are not read."""
+
+    rows = [row for row in compose_action_tier_rows(db, {}) if row.tier == 0]
+    holdings = order_holdings(db, as_of, rows)
+    return [
+        compact_action_summary(holdings[row.instrument_id])
+        for row in rows
+        if row.instrument_id in holdings
+    ]
+
+
+@router.get("/home/holdings")
+def home_holdings(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """The holding-risk alert's data alone (#1665).  Read only."""
+
+    _official_run, official_as_of, _run, verified_as_of = _dashboard_run(db)
+    return {
+        "as_of": verified_as_of,
+        "holding_actions": home_holding_actions(db, official_as_of),
+    }
+
+
+@router.get("/dashboard")
+def dashboard(
+    db: Session = Depends(get_db), include: IncludeQuery = None
+) -> dict[str, Any]:
+    sections = _include_set(include or [], DASHBOARD_INCLUDES)
+    # A read only (#1665): no section reads the news projection, and the
+    # writers project before their own commit (#476), so the GET writes nothing.
+    groups = db.scalars(select(ThemeGroup).where(ThemeGroup.active.is_(True))).all()
+    header = _home_header(db, len(groups))
+    status_rows = db.execute(
+        select(Signal.status, func.count(Signal.id))
+        # The ids from the signal_key index, then the status index alone: a
+        # filter on the key itself makes SQLite read every row (#484 review).
+        .where(Signal.id.in_(product_signal_ids()))
+        .group_by(Signal.status)
+    ).all()
+    official_run, official_as_of, _run, _verified_as_of = _dashboard_run(db)
 
     product_scores = (
         scores_as_of(db, official_as_of)
@@ -1911,29 +1988,9 @@ def dashboard(
         or item.get("position_quantity_status") == "unknown"
     ]
     payload: dict[str, Any] = {
-        # An older row with a newer date must not make an official run
-        # appear current.  Prefer the run's verified data_as_of when present.
-        "as_of": verified_as_of,
-        "mode": mode,
-        "scan_scope": scan_scope,
-        "scan_scope_label": scan_scope_label,
-        "market": {
-            "instruments": instruments_count,
-            "bars": bars_count,
-            "groups": len(groups),
-            "source": source_label,
-            "source_label": source_label_zh,
-        },
-        "data_quality": {
-            "latest_run": run.status if run else "not_started",
-            "latest_run_source": run.source if run else None,
-            "latest_run_date": as_date(run.run_date) if run else None,
-            "latest_run_records": run.records if run else 0,
-            "data_as_of": run.data_as_of if run else None,
-            "error": run.error if run else None,
-            "updated_at": as_utc_datetime(run.updated_at) if run else None,
-        },
-        "market_overview": market_overview(db, verified_as_of),
+        # as_of, mode, scan_scope(_label), market, data_quality,
+        # market_overview and market_bars_source: /home/summary's (#1665).
+        **header,
         "signal_status_counts": {status: count for status, count in status_rows},
         # Product IA read model.  Legacy fields above remain for compatibility
         # with the Phase 1 research surface.

@@ -72,6 +72,7 @@ from app.clock import utcnow
 from app.coverage import DAILY_JOB, collect_states
 from app.db import ensure_schema, schema_is_current, schema_revisions
 from app.migration_revisions import REVISIONS
+from app.market_overview import count_market_bars
 from app.models import ScheduleRun, ScheduleRunStep
 from worker import (
     institutional_refetch,
@@ -105,6 +106,7 @@ DAILY_STEPS = (
     "ai_list_open_check",
     "ai_short_score",
     "fund_holdings",
+    "market_counts",
 )
 # Steps after collect and the earlier steps each needs to have succeeded.
 STEP_REQUIRES = {
@@ -130,6 +132,7 @@ STEP_REQUIRES = {
     "ai_short_score": (),
     "period_backfill": (),
     "fund_holdings": (),
+    "market_counts": (),
 }
 # Steps whose failure is kept on the step row only: the run stays success, so
 # the run's success definition does not depend on them.  The LLM notes
@@ -157,6 +160,8 @@ STEP_REQUIRES = {
 # The SITCA fund holdings (#1312): research input nothing in the run reads; a
 # period the step misses is asked again by the next daily (or worker.cli
 # fund-holdings collect) while the site lists it.
+# The home header's bar count (#1665): only the count the page reads; without
+# it the page adds the bars since an older count, or counts them all.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -176,6 +181,7 @@ NON_BLOCKING_STEPS = frozenset(
         "x4_list",
         "period_backfill",
         "fund_holdings",
+        "market_counts",
     }
 )
 # A run still marked running after this long has lost its process (killed,
@@ -397,6 +403,14 @@ def _x4_list_step(target: date) -> dict[str, Any]:
 def _fund_holdings_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(FUND_HOLDINGS_MODULE)
     return getattr(module, FUND_HOLDINGS_FUNCTION)(target)
+
+
+def _market_counts_step(_target: date) -> dict[str, Any]:
+    # count(market_bars) and max(id) go to this step's details_json, where
+    # app.market_overview.market_bars_count reads them (#1665).
+    with pipeline.SessionLocal() as db:
+        counts = count_market_bars(db)
+    return {"status": "success", "records": counts["count"], **counts}
 
 
 def _trading_calendar_step(target: date) -> dict[str, Any]:
@@ -1009,6 +1023,9 @@ def run_daily_job(
         # The SITCA fund holdings (#1312): one look at the site's dropdowns, the
         # requests only when a new period is listed; last, as nothing reads it.
         ("fund_holdings", 23, lambda: _fund_holdings_step(target)),
+        # The bar count of the home header (#1665): last, after every bar
+        # this run writes; a bar added later is counted by the page.
+        ("market_counts", 24, lambda: _market_counts_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

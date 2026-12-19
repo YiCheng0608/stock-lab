@@ -8,7 +8,7 @@ import * as ActionModule from '../actions/ActionViews'
 import * as CandidateModule from '../candidates/CandidateViews'
 import { NOTE_DISCLAIMER, NOTE_MISSING_TEXT, NOTE_PENDING_TEXT, NOT_COMPUTED_TEXT, candidateChange, candidateSourceText } from '../candidates/candidates'
 import { completeItem, listResponse, longList, notComputedResponse, partialItem, zeroResponse } from '../candidates/candidates.fixtures'
-import type { ActionSummary, AiListPick, AiListResponse, Dashboard } from '../types'
+import type { ActionSummary, AiListPick, AiListResponse, HomeSummary } from '../types'
 import { industryBoard } from '../themes/themeBoards.fixtures'
 import * as TodayModule from './TodayViews'
 import { AI_OVERLAP_TEXT, AI_SIZING_BASIS, AI_SIZING_UNSET, aiListDone, aiNoOverlap, aiOverlap, aiPick, aiShortDone, aiSized, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
@@ -428,17 +428,21 @@ void (async () => {
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
 
 // ---- Issue 1663: the lists, hot groups and holding alert load and retry on their own ----
-// A fake API answers every request at once except /dashboard, which waits 40 s or answers 500. The page is rendered on
-// the server (no DOM here): a first render registers its queries, each runs against the fake API, and the page is rendered
-// again from the cache after the others settled (2 s at most). The lists must read by then; the alert says 待確認 with a retry.
+// Issue 1665: the header and market lines read /home/summary, the alert /home/holdings; the page never asks for /dashboard.
+// A fake API answers every request at once except the two home endpoints, each of which can wait 40 s or answer 500. The
+// page is rendered on the server (no DOM here): a first render registers its queries, each runs against the fake API, and
+// the page is rendered again from the cache after the others settled (2 s at most). The lists must read by then; the alert
+// says 待確認 with a retry.
 const HOME_BUDGET_MS = 2000
-const homeDashboard = {
+const homeSummary: HomeSummary = {
   as_of: '2026-11-27', mode: 'official', scan_scope: 'official', scan_scope_label: '官方標的範圍',
   market: { instruments: 1900, bars: 1900, groups: 40, source: 'twse', source_label: 'TWSE／TPEx 官方資料' },
   data_quality: { latest_run: 'success', latest_run_source: 'twse', latest_run_date: '2026-11-27', latest_run_records: 1900, data_as_of: '2026-11-27', error: null, updated_at: null },
-  signal_status_counts: {}, themes: [], candidates: [], actions: [], holding_actions: [], market_overview: overviewBoth(),
-} as unknown as Dashboard
-type HomeScenario = { dashboard: 'delay' | 'error' | 'ok'; failing?: readonly string[] }
+  market_overview: overviewBoth(),
+}
+type Answer = 'delay' | 'error' | 'ok'
+type HomeScenario = { summary: Answer; holdings: Answer; holdingActions?: ActionSummary[]; failing?: readonly string[] }
+const HOME_QUERIES: Record<string, 'summary' | 'holdings'> = { 'home-summary': 'summary', 'home-holdings': 'holdings' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 async function homeUnder(scenario: HomeScenario, locations: readonly string[]): Promise<{ pages: string[]; elapsed: number; requested: string[] }> {
   // main.tsx's staleTime and one retry. Each server render is a fresh mount, and a mount refetches a failed query (it would
@@ -452,14 +456,15 @@ async function homeUnder(scenario: HomeScenario, locations: readonly string[]): 
   globalThis.fetch = ((input: RequestInfo | URL) => {
     const url = String(input)
     requested.push(url)
-    if (url.includes('/dashboard')) {
-      if (scenario.dashboard === 'error') return Promise.resolve(json({ detail: 'boom' }, 500))
-      if (scenario.dashboard === 'delay') return new Promise<Response>((resolve) => {
-        const timer = setTimeout(() => resolve(json(homeDashboard)), 40_000)
+    for (const [part, key, body] of [['/home/summary', 'summary', homeSummary], ['/home/holdings', 'holdings', { as_of: '2026-11-27', holding_actions: scenario.holdingActions ?? [] }]] as const) {
+      if (!url.includes(part)) continue
+      if (scenario[key] === 'error') return Promise.resolve(json({ detail: 'boom' }, 500))
+      if (scenario[key] === 'delay') return new Promise<Response>((resolve) => {
+        const timer = setTimeout(() => resolve(json(body)), 40_000)
         ;(timer as unknown as { unref?: () => void }).unref?.()
         timers.push(timer)
       })
-      return Promise.resolve(json(homeDashboard))
+      return Promise.resolve(json(body))
     }
     if (scenario.failing?.some((part) => url.includes(part))) return Promise.resolve(json({ detail: 'boom' }, 500))
     if (url.includes('/ai-list')) return Promise.resolve(json(url.includes('kind=hold') ? aiListDone() : aiShortDone()))
@@ -471,7 +476,8 @@ async function homeUnder(scenario: HomeScenario, locations: readonly string[]): 
   try {
     const others = client.getQueryCache().getAll().filter((query) => (query.options as { enabled?: unknown }).enabled !== false).map((query) => {
       const run = client.prefetchQuery({ queryKey: query.queryKey, queryFn: query.options.queryFn })
-      return query.queryKey[0] === 'dashboard' && scenario.dashboard === 'delay' ? null : run
+      const home = HOME_QUERIES[String(query.queryKey[0])]
+      return home && scenario[home] === 'delay' ? null : run
     })
     let budget: ReturnType<typeof setTimeout> | undefined
     await Promise.race([Promise.all(others), new Promise((resolve) => { budget = setTimeout(resolve, HOME_BUDGET_MS) })])
@@ -489,9 +495,10 @@ void (async () => {
   const errors: string[] = []
   const expect = (condition: boolean, message: string) => { if (!condition) errors.push(message) }
   for (const dashboard of ['delay', 'error'] as const) {
-    const label = dashboard === 'delay' ? 'dashboard 延遲 40 秒' : 'dashboard 回 500'
-    const { pages: [short, hold], elapsed, requested } = await homeUnder({ dashboard }, ['/', '/?list=hold'])
-    expect(requested.some((url) => url.includes('/dashboard')), `${label}: the page still asks for the dashboard`)
+    const label = dashboard === 'delay' ? '首頁兩個端點延遲 40 秒' : '首頁兩個端點回 500'
+    const { pages: [short, hold], elapsed, requested } = await homeUnder({ summary: dashboard, holdings: dashboard }, ['/', '/?list=hold'])
+    expect(requested.some((url) => url.includes('/home/summary')) && requested.some((url) => url.includes('/home/holdings')), `${label}: the page asks for /home/summary and /home/holdings: ${JSON.stringify(requested)}`)
+    expect(!requested.some((url) => url.includes('/dashboard')), `${label}: 首頁不再請求 /dashboard (Issue 1665): ${JSON.stringify(requested)}`)
     expect(elapsed < HOME_BUDGET_MS, `${label}: the lists settled in ${elapsed} ms, over ${HOME_BUDGET_MS} ms`)
     // The short list reads: title, its date, its picks; the 短線／持有 tabs switch to the hold list with its own date.
     expect(short.includes('<h2 id="ai-list-title">AI 短線名單</h2>') && short.includes('data-ai-rank="1"'), `${label}: 名單在 2 秒內可讀（短線）: ${text(short).slice(0, 300)}`)
@@ -499,7 +506,7 @@ void (async () => {
     expect(short.includes('aria-label="AI 名單份別"') && text(slice(short, 'aria-label="AI 名單份別"', '</div>')).includes('持有'), `${label}: 名單可切換短線／持有`)
     expect(hold.includes('<h2 id="ai-list-title">AI 持有名單</h2>') && hold.includes('data-ai-rank="1"') && text(hold).includes('2026/11/27 開盤前產出'), `${label}: 切到持有，名單與日期可讀: ${text(hold).slice(0, 300)}`)
     // The rule list (folded) and the hot groups read too.
-    expect(short.includes('data-candidate-rank="1"') && short.includes('class="hot-group-list"'), `${label}: 規則名單與熱門族群不等 dashboard`)
+    expect(short.includes('data-candidate-rank="1"') && short.includes('class="hot-group-list"'), `${label}: 規則名單與熱門族群不等首頁的兩個端點`)
     // The alert says 待確認 (not nothing, which reads as 「沒有警示」) with its own retry.
     const alert = slice(short, 'data-holding-alert=', '</div>')
     // Failed: 待確認 with a retry. Still loading: 待確認 without one (a refetch joins the request in flight, so it would do nothing).
@@ -511,19 +518,31 @@ void (async () => {
   }
   // Each block failing alone: its own message and retry, the other two and the alert as usual.
   {
-    const { pages: [page] } = await homeUnder({ dashboard: 'ok', failing: ['/ai-list', '/candidates', '/theme'] }, ['/'])
+    const { pages: [page], requested } = await homeUnder({ summary: 'ok', holdings: 'ok', failing: ['/ai-list', '/candidates', '/theme'] }, ['/'])
+    expect(!requested.some((url) => url.includes('/dashboard')), `兩個端點成功：首頁不請求 /dashboard: ${JSON.stringify(requested)}`)
     const aiBlock = slice(page, 'data-ai-list-state=', '</section>')
     expect(text(aiBlock).includes(AI_LIST_ERROR) && aiBlock.includes('aria-label="重試載入 AI 名單"'), `AI 名單失敗：自己的重試: ${text(aiBlock).slice(0, 200)}`)
     const ruleBlock = slice(page, 'id="candidates-title"', '</section>')
     expect(ruleBlock.includes('aria-label="重試載入規則名單"'), `規則名單失敗：自己的重試: ${text(ruleBlock).slice(0, 200)}`)
     const hotBlock = slice(page, 'id="hot-groups-title"', '</section>')
     expect(hotBlock.includes('aria-label="重試載入熱門族群"'), `熱門族群失敗：自己的重試: ${text(hotBlock).slice(0, 200)}`)
-    expect(!page.includes('data-holding-alert=') && page.includes('class="market-summary"'), 'dashboard 成功、沒有持倉風險：不畫待確認列，大盤摘要照常')
+    expect(!page.includes('data-holding-alert=') && page.includes('class="market-summary"'), '兩個端點成功、沒有持倉風險：不畫待確認列，大盤摘要照常')
+    expect(text(page).includes('1,900 檔標的 · 1,900 筆日行情') && !text(page).includes('筆行動摘要'), `資料說明讀 /home/summary 的標的與日行情，不再寫行動摘要筆數: ${text(slice(page, 'class="data-explanation"', '</details>'))}`)
   }
   {
-    const { pages: [page] } = await homeUnder({ dashboard: 'error', failing: [] }, ['/'])
-    expect(page.includes('class="hot-group-list"') && page.includes('data-ai-rank="1"'), 'dashboard 失敗時名單與熱門族群照常')
-    expect(text(page).includes('資料截至 未提供'), `dashboard 失敗：頁首資料列寫未提供: ${text(slice(page, 'class="home-dataline-text"', '</span>'))}`)
+    const { pages: [page] } = await homeUnder({ summary: 'error', holdings: 'ok', failing: [] }, ['/'])
+    expect(page.includes('class="hot-group-list"') && page.includes('data-ai-rank="1"'), '摘要失敗時名單與熱門族群照常')
+    expect(text(page).includes('資料截至 未提供'), `摘要失敗：頁首資料列寫未提供: ${text(slice(page, 'class="home-dataline-text"', '</span>'))}`)
+    expect(!page.includes('data-holding-alert='), '摘要失敗、持倉端點成功且沒有風險：持倉風險不畫待確認列')
+  }
+  // Each endpoint alone slow: the other's blocks read; the alert waits on /home/holdings alone.
+  {
+    const { pages: [page] } = await homeUnder({ summary: 'ok', holdings: 'delay', failing: [] }, ['/'])
+    expect(text(slice(page, 'data-holding-alert=', '</div>')).includes('持倉風險待確認') && page.includes('class="market-summary"') && text(page).includes('TWSE／TPEx 官方資料'), `持倉端點延遲：警示待確認，頁首與大盤摘要照常: ${text(page).slice(0, 300)}`)
+  }
+  {
+    const { pages: [page] } = await homeUnder({ summary: 'delay', holdings: 'ok', holdingActions: riskActions(), failing: [] }, ['/'])
+    expect(!page.includes('data-holding-alert=') && text(page).includes('持倉風險 ') && text(page).includes('2330 台積電') && text(page).includes('資料截至 載入中'), `摘要端點延遲：持倉風險照常顯示，頁首載入中: ${text(page).slice(0, 300)}`)
   }
   if (errors.length) throw new Error(`Issue 1663 home loading, ${errors.length} failed (the runner prints the first lines):\n- ${errors.join('\n- ')}`)
 })()

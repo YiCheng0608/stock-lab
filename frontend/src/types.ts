@@ -290,6 +290,17 @@ export type MarketOverview = {
 // GET /api/data-date: the navbar's data date, the same as_of as the dashboard (Issue 601).
 export type DataDate = { as_of: string | null }
 
+// Where the header's bar count came from (Issue 1665): the daily's stored count plus the bars since, or a live count.
+export type StoreSource = { source: 'precomputed' | 'live'; reason: string | null; computed_at: string | null }
+
+// GET /api/home/summary (Issue 1665): the home header and market line, the same values as these dashboard fields.
+export type HomeSummary = Pick<Dashboard, 'as_of' | 'mode' | 'scan_scope' | 'scan_scope_label' | 'market' | 'data_quality' | 'market_overview'> & {
+  market_bars_source?: StoreSource
+}
+
+// GET /api/home/holdings (Issue 1665): every holding's summary ordered by risk, as dashboard.holding_actions.
+export type HomeHoldings = { as_of: string | null; holding_actions: ActionSummary[] }
+
 export type Dashboard = {
   as_of: string | null
   mode: string

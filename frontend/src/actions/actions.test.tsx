@@ -4,7 +4,7 @@ import { StaticRouter } from 'react-router-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import * as AppModule from '../App'
-import type { ActionNearness, ActionNearnessItem, ActionSummary, ActionTierSummary, ActionsResponse, Dashboard, Position } from '../types'
+import type { ActionNearness, ActionNearnessItem, ActionSummary, ActionTierSummary, ActionsResponse, HomeHoldings, HomeSummary, Position } from '../types'
 import { action } from '../today/today.fixtures'
 import { parseStockTab, stockTabSearch } from '../stock/stockTabs'
 import { PageDateContext } from '../components/pageDate'
@@ -255,9 +255,11 @@ check(stockTabSearch(new URLSearchParams('tab=news'), 'chart').toString() === ''
 // ---- today: the holding line counts every holding, not the first 8 actions (#297 review L1) ----
 const quiet = Array.from({ length: 8 }, (_, index) => action(String(1101 + index), `持倉${index}`, 'hold_observe', { held: true }))
 const ninth = action('9999', '第九檔', 'reduce_exit', { held: true })
-const dashboard = { as_of: '2026-10-22', mode: 'official', scan_scope: '', market: { instruments: 1, bars: 1, groups: 0, source: 'official' }, data_quality: { latest_run: 'success', latest_run_source: null, latest_run_date: null, latest_run_records: 0, data_as_of: null, error: null, updated_at: null }, groups: [], signals: [], signal_status_counts: {}, actions: quiet, holding_actions: [ninth, ...quiet], candidates: [] } as unknown as Dashboard
+// Issue 1665: the alert reads /home/holdings (every holding, ordered by risk), the header /home/summary.
+const homeSummary = { as_of: '2026-10-22', mode: 'official', scan_scope: '', market: { instruments: 1, bars: 1, groups: 0, source: 'official' }, data_quality: { latest_run: 'success', latest_run_source: null, latest_run_date: null, latest_run_records: 0, data_as_of: null, error: null, updated_at: null } } as unknown as HomeSummary
+const homeHoldings: HomeHoldings = { as_of: '2026-10-22', holding_actions: [ninth, ...quiet] }
 const TodayPage = appComponent('TodayPage')
-const today = render('TodayPage', () => <TodayPage />, [[['dashboard'], dashboard]])
+const today = render('TodayPage', () => <TodayPage />, [[['home-summary'], homeSummary], [['home-holdings'], homeHoldings]])
 check(text(today).includes('持倉風險 1 檔：9999 第九檔：減碼／退場條件'), `今日持倉提示列: reads holding_actions, got ${text(today).slice(0, 400)}`)
 
 // #475: no close on the previous session reads the candidate page's words on the action list (the home compact card left with 關注標的, Issue 493).

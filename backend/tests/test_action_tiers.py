@@ -717,6 +717,7 @@ def test_the_dashboard_returns_every_holding(factory, stub_summaries):
         patch.setattr(decision, "build_decision_summary", risk)
         with TestClient(app) as client:
             body = client.get("/api/dashboard").json()
+            home = client.get("/api/home/holdings").json()
     assert len(body["actions"]) == 8
     holdings = body["holding_actions"]
     assert len(holdings) == 10
@@ -724,6 +725,34 @@ def test_the_dashboard_returns_every_holding(factory, stub_summaries):
     assert holdings[0]["instrument"]["symbol"] == "P09"
     assert holdings[0]["action_state"] == "reduce_exit"
     assert {item["instrument"]["symbol"] for item in holdings} == set(ids)
+    # The home alert's own endpoint (#1665): the same list in the same order.
+    assert home == {"as_of": body["as_of"], "holding_actions": holdings}
+
+
+def test_the_home_holdings_are_the_dashboards_on_every_tier(factory, stub_summaries):
+    """#1665: holdings are tier 0 whatever the day's tiers; the endpoint
+    builds them without the tiers and gives the dashboard's list."""
+
+    with factory() as db:
+        build_market(db)
+    with TestClient(app) as client:
+        body = client.get("/api/dashboard").json()
+        with pytest.MonkeyPatch.context() as patch:
+
+            def fail(*args, **kwargs):
+                raise AssertionError("/home/holdings read the day's tiers")
+
+            patch.setattr(api_module, "read_action_tier_rows", fail)
+            patch.setattr(decision, "daily_action_tiers", fail)
+            home = client.get("/api/home/holdings").json()
+    assert [item["instrument"]["symbol"] for item in home["holding_actions"]] == [
+        "H4",
+        "H3",
+        "H2",
+        "H1",
+        "HE",
+    ]
+    assert home == {"as_of": body["as_of"], "holding_actions": body["holding_actions"]}
 
 
 # --- Tier 3 接近成立 (#277-B) -------------------------------------------------

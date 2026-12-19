@@ -2,11 +2,12 @@
 
 The worker projects before committing what it writes (collect, the MOPS event
 backfill, the theme table, the industry repair, ``news-project``) and stores
-the fingerprint it ran against; ``/api/dashboard``, ``/api/news`` and
-``/api/news/{id}`` compare it with the database and project only on a
-difference: a new event, an event corrected in place (through the ORM, or by
-Core or raw SQL without ``updated_at``), a membership change, or a bump of
-``NEWS_PROJECTION_VERSION``.
+the fingerprint it ran against; ``/api/news`` and ``/api/news/{id}`` compare
+it with the database and project only on a difference: a new event, an event
+corrected in place (through the ORM, or by Core or raw SQL without
+``updated_at``), a membership change, or a bump of ``NEWS_PROJECTION_VERSION``.
+``/api/dashboard`` and the home endpoints read no news and write nothing,
+whatever the fingerprint says (#1665).
 
 ``app.news`` is reached through ``news()`` so that, on code without the
 fingerprint, every test fails on its own.
@@ -18,7 +19,7 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, text, update
+from sqlalchemy import create_engine, event, select, text, update
 from sqlalchemy.orm import sessionmaker
 
 import app.api as api_module
@@ -70,6 +71,8 @@ def database(tmp_path, monkeypatch):
 
 
 GETS = ["/api/dashboard", "/api/news"]
+# The GETs that never write (#1665): the dashboard and the home endpoints.
+READ_ONLY_GETS = ["/api/dashboard", "/api/home/summary", "/api/home/holdings"]
 
 
 def news():
@@ -161,13 +164,17 @@ def test_without_a_stored_fingerprint_the_first_get_projects_once(
     assert _summaries(database) == {"first": "text"}
 
 
-def test_a_new_event_is_projected_by_the_next_get(database, client, projections):
+def test_a_new_event_is_projected_by_the_next_news_get(database, client, projections):
     _seeded(database)
     with database() as db:
         _event(db, title="second", description="more")
         db.commit()
     projections.clear()
+    # The dashboard leaves it to the writers and the news GETs (#1665).
     assert client.get("/api/dashboard").status_code == 200
+    assert projections == []
+    assert _summaries(database) == {"first": "text"}
+    client.get("/api/news")
     assert projections == [1]
     assert _summaries(database) == {"first": "text", "second": "more"}
     client.get("/api/news")
@@ -211,7 +218,7 @@ def test_a_non_orm_correction_is_projected(database, client, projections, statem
         db.execute(statement())
         db.commit()
     projections.clear()
-    client.get("/api/dashboard")
+    client.get("/api/news")
     assert projections == [1]
     with database() as db:
         event = db.scalar(select(Event))
@@ -256,6 +263,87 @@ def test_a_rule_version_bump_is_projected_once(
     projections.clear()
     client.get("/api/dashboard")
     client.get("/api/news")
+    assert projections == [1]
+
+
+@pytest.fixture
+def statements(database):
+    """Every SQL statement the test's engine runs, and every commit."""
+
+    engine = database.kw["bind"]
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    def committed(conn):
+        seen.append("COMMIT")
+
+    event.listen(engine, "before_cursor_execute", record)
+    event.listen(engine, "commit", committed)
+    yield seen
+    event.remove(engine, "before_cursor_execute", record)
+    event.remove(engine, "commit", committed)
+
+
+WRITES = ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER", "COMMIT")
+
+
+def _writes(seen):
+    return [
+        statement for statement in seen if statement.lstrip().upper().startswith(WRITES)
+    ]
+
+
+@pytest.mark.parametrize("path", READ_ONLY_GETS)
+def test_the_dashboard_and_home_gets_write_nothing(
+    database, client, projections, statements, path
+):
+    """AC-1 (#1665): with the news projection stale (an event no writer has
+    projected yet), the GET still reads only; it used to project and commit."""
+
+    _seeded(database)
+    with database() as db:
+        _event(db, title="second", description="more")
+        db.commit()
+    projections.clear()
+    statements.clear()
+    assert client.get(path).status_code == 200
+    assert statements, "the listener saw no statement"
+    assert _writes(statements) == [], path
+    assert projections == []
+    assert _summaries(database) == {"first": "text"}
+    with database() as db:
+        # Still stale: the next writer (or a news GET) projects it.
+        assert news().ensure_news_projection(db) is True
+        db.rollback()
+
+
+def test_a_writer_projects_and_the_next_gets_read_it(
+    database, client, projections, statements
+):
+    """AC-1 (#1665): an event change is visible on the next GET once its
+    writer is done, and neither the news GET nor the dashboard writes."""
+
+    _seeded(database)
+    with database() as db:
+        event_row = db.scalar(select(Event))
+        event_row.description = "corrected"
+        _event(db, title="second", description="more")
+        db.commit()
+    worker = importlib.import_module("worker.news_projection")
+    projections.clear()
+    assert worker.run_news_project()["changed"] == 2
+    assert projections == [1]
+    statements.clear()
+    titles = {
+        item["title"]: item["summary"]
+        for item in client.get("/api/news").json()["items"]
+    }
+    assert titles == {"first": "corrected", "second": "more"}
+    for path in READ_ONLY_GETS:
+        assert client.get(path).status_code == 200
+    assert _writes(statements) == []
     assert projections == [1]
 
 
