@@ -24,7 +24,7 @@ import './aiList.css'
 export function AiListSection({ renderChart, wide = false }: { renderChart?: (pick: AiListPick) => ReactNode; wide?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const kind = aiListKind(searchParams)
-  const query = useQuery({ queryKey: ['ai-list', kind, 'latest'], queryFn: () => getAiList(kind) })
+  const query = useQuery({ queryKey: ['ai-list', kind, 'latest'], queryFn: ({ signal }) => getAiList(kind, undefined, { signal }) })
   const onKindChange = (next: AiListKind) => setSearchParams(aiListSearch(searchParams, next), { replace: true })
   // Its own request and retry (Issue 1663): a slow or failed dashboard never holds the list; a retry reads 載入中 again
   // (a refetch with no data puts the query back to pending).

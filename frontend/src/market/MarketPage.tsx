@@ -16,7 +16,7 @@ const notFound = (error: unknown) => error instanceof ApiError && error.status =
 function MarketChart({ spec, overview, interval, onIntervalChange }: { spec: IndexSpec; overview: MarketOverview | undefined; interval: StockBarsInterval; onIntervalChange: (interval: StockBarsInterval) => void }) {
   const bars = useQuery({
     queryKey: ['stock-bars', spec.exchange, spec.symbol, interval],
-    queryFn: () => getStockBars(spec.exchange, spec.symbol, interval),
+    queryFn: ({ signal }) => getStockBars(spec.exchange, spec.symbol, interval, undefined, { signal }),
     retry: (count, error) => !notFound(error) && count < 3,
   })
   const missing = notFound(bars.error)
@@ -27,7 +27,7 @@ function MarketChart({ spec, overview, interval, onIntervalChange }: { spec: Ind
 // shared daily K chart of the selected row (?index=, 加權指數 by default) → 大盤狀態 (Issue 546). Blocks without a source
 // yet are not rendered (no placeholders or made-up data). The overview shares the dashboard query with the today page.
 export function MarketPage() {
-  const dashboard = useQuery<Dashboard>({ queryKey: ['dashboard'], queryFn: getDashboard })
+  const dashboard = useQuery<Dashboard>({ queryKey: ['dashboard'], queryFn: ({ signal }) => getDashboard({ signal }) })
   const [searchParams, setSearchParams] = useSearchParams()
   const [interval, setBarsInterval] = useState<StockBarsInterval>('day')
   const spec = selectedIndex(searchParams)

@@ -72,11 +72,26 @@ export class ApiError extends Error {
   }
 }
 
-async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+// A read's options (Issue 1666): `signal` is react-query's, so a request the page no longer needs (another page, another
+// filter) is aborted instead of landing on the new screen.
+export type RequestOptions = { signal?: AbortSignal }
+
+// The API's data version (Issue 1666, docs/spec/api_cache.md): every shared answer carries X-Data-Version, which changes
+// with the data date, the program version or any write. dataCache.ts listens and refreshes the cached pages when it moves.
+export const DATA_VERSION_HEADER = 'X-Data-Version'
+type DataVersionListener = (version: string) => void
+let dataVersionListener: DataVersionListener | null = null
+export function onDataVersion(listener: DataVersionListener | null) {
+  dataVersionListener = listener
+}
+
+async function get<T>(path: string, { signal }: RequestOptions = {}): Promise<T> {
   const response = await fetch(API_BASE + path, signal ? { signal } : undefined)
   if (!response.ok) {
     throw new ApiError(response.status, await response.text())
   }
+  const version = typeof response.headers?.get === 'function' ? response.headers.get(DATA_VERSION_HEADER) : null
+  if (version && dataVersionListener) dataVersionListener(version)
   return response.json() as Promise<T>
 }
 
@@ -111,27 +126,27 @@ function queryString(params: Record<string, string | number | boolean | undefine
   return encoded ? `?${encoded}` : ''
 }
 
-export const getDashboard = () => get<Dashboard>('/dashboard')
+export const getDashboard = (options?: RequestOptions) => get<Dashboard>('/dashboard', options)
 // The home page's header and market line, and its holding-risk alert, each alone (Issue 1665): neither waits for the dashboard.
-export const getHomeSummary = () => get<HomeSummary>('/home/summary')
-export const getHomeHoldings = () => get<HomeHoldings>('/home/holdings')
+export const getHomeSummary = (options?: RequestOptions) => get<HomeSummary>('/home/summary', options)
+export const getHomeHoldings = (options?: RequestOptions) => get<HomeHoldings>('/home/holdings', options)
 // The navbar's data date alone, the same as_of as /dashboard (Issue 601): pages other than home no longer load the dashboard for it.
-export const getDataDate = () => get<DataDate>('/data-date')
+export const getDataDate = (options?: RequestOptions) => get<DataDate>('/data-date', options)
 // Without a date the API returns the latest candidate run; limit is 1–20 (default 20).
-export const getCandidates = (date?: string, limit?: number) => get<CandidatesResponse>(candidatesPath(date, limit))
+export const getCandidates = (date?: string, limit?: number, options?: RequestOptions) => get<CandidatesResponse>(candidatesPath(date, limit), options)
 // The AI list (#1146): the latest session's, or the one before it with the reason the latest has none; status=missing without any.
 // kind: the short or the hold list (#1232); the API's default is hold.
-export const getAiList = (kind?: AiListKind, date?: string) => get<AiListResponse>(`/ai-list${queryString({ kind, date })}`)
+export const getAiList = (kind?: AiListKind, date?: string, options?: RequestOptions) => get<AiListResponse>(`/ai-list${queryString({ kind, date })}`, options)
 // 每筆風險額度 (Issue 1508): a whole number of yuan; /ai-list reads it back as sizing.
 export const saveRiskSetting = (perTradeRisk: number) => post<{ per_trade_risk: number }>('/settings/risk', { per_trade_risk: perTradeRisk })
 export const clearRiskSetting = () => del<{ per_trade_risk: null }>('/settings/risk')
 // 主流族群前 20 (#768): the latest stored list without a date.
-export const getMainstream = (date?: string) => get<MainstreamResponse>(`/mainstream${queryString({ date })}`)
+export const getMainstream = (date?: string, options?: RequestOptions) => get<MainstreamResponse>(`/mainstream${queryString({ date })}`, options)
 // 接近年高前 20 (#881/#882): the latest stored H2 list without a date; /api/strategy-lists/h2 is /api/h2 with the
 // recent_picks of 「近 60 日入選過」 (#1021).
-export const getH2 = (date?: string) => get<H2Response>(`/strategy-lists/h2${queryString({ date })}`)
+export const getH2 = (date?: string, options?: RequestOptions) => get<H2Response>(`/strategy-lists/h2${queryString({ date })}`, options)
 // 盈餘殖利率前 20 (#1016/#1019): the latest stored X4 list without a date.
-export const getX4 = (date?: string) => get<X4Response>(`/strategy-lists/x4${queryString({ date })}`)
+export const getX4 = (date?: string, options?: RequestOptions) => get<X4Response>(`/strategy-lists/x4${queryString({ date })}`, options)
 export const getGroups = (params: PageParams = {}) =>
   get<Paginated<GroupRow>>(`/groups${queryString(params)}`)
 export const getGroup = (id: string) => get<GroupDetail>(`/groups/${encodeURIComponent(id)}`)
@@ -139,7 +154,7 @@ export const getInstruments = (params: PageParams = {}) =>
   get<Paginated<Instrument>>(`/instruments${queryString(params)}`)
 // Navbar suggestions (Issue 599): path from search.ts suggestionPath, the only request made while typing.
 export const getInstrumentSuggestions = (path: string, signal: AbortSignal) =>
-  get<Paginated<Instrument>>(path, signal).then((page) => page.items)
+  get<Paginated<Instrument>>(path, { signal }).then((page) => page.items)
 export const getInstrument = (symbol: string, exchange?: string) =>
   get<InstrumentDetail>(
     `/instruments/${encodeURIComponent(symbol)}${exchange ? `?exchange=${encodeURIComponent(exchange)}` : ''}`,
@@ -165,8 +180,8 @@ export const getEvents = (params: PageParams & { event_type?: string; exchange?:
       exchange: params.exchange,
     })}`,
   )
-export const getTrackingPlans = (params: { status?: 'open' | 'closed' | 'all'; page?: number; page_size?: number } = {}) =>
-  get<TrackingPlansResponse>(`/tracking${queryString(params)}`)
+export const getTrackingPlans = (params: { status?: 'open' | 'closed' | 'all'; page?: number; page_size?: number } = {}, options?: RequestOptions) =>
+  get<TrackingPlansResponse>(`/tracking${queryString(params)}`, options)
 export const getTrackingPlan = (planId: number) => get<TrackingPlanDetail>(`/tracking/plans/${planId}`)
 export const addTrackingPlan = (payload: AddPlanPayload) =>
   post<AddPlanResponse>('/tracking', payload)
@@ -174,8 +189,8 @@ export const cancelTrackingPlan = (planId: number) =>
   post<{ plan: AddPlanResponse['plan'] }>(`/tracking/plans/${planId}/cancel`, {})
 export const getTrackingSignal = (signalKey: string) =>
   get<SignalTrackingResponse>(`/tracking/${encodeURIComponent(signalKey)}`)
-export const getPortfolio = (params: PageParams = {}) =>
-  get<Paginated<Position>>(`/portfolio${queryString(params)}`)
+export const getPortfolio = (params: PageParams = {}, options?: RequestOptions) =>
+  get<Paginated<Position>>(`/portfolio${queryString(params)}`, options)
 export const upsertPortfolio = (payload: PositionInput) => {
   assertPortfolioValue(payload.average_cost, '平均成本')
   assertPortfolioValue(payload.stop_price, '停損價')
@@ -245,38 +260,39 @@ export type CursorParams = {
   tier?: number
 }
 
-export const getNews = (params: CursorParams = {}) =>
-  get<CursorPage<NewsItem>>(`/news${queryString(params)}`)
-export const getNewsDetail = (newsId: string) =>
-  get<NewsItem>(`/news/${encodeURIComponent(newsId)}`)
+export const getNews = (params: CursorParams = {}, options?: RequestOptions) =>
+  get<CursorPage<NewsItem>>(`/news${queryString(params)}`, options)
+export const getNewsDetail = (newsId: string, options?: RequestOptions) =>
+  get<NewsItem>(`/news/${encodeURIComponent(newsId)}`, options)
 
-export const getThemeBoard = (board: ThemeBoard, limit = THEME_BOARD_LIMIT) =>
-  get<ThemeBoardResponse>(themeBoardPath(board, limit))
+export const getThemeBoard = (board: ThemeBoard, limit = THEME_BOARD_LIMIT, options?: RequestOptions) =>
+  get<ThemeBoardResponse>(themeBoardPath(board, limit), options)
 
 
-export const getThemeHeat = () => get<ThemeHeatResponse>('/theme-heat')
+export const getThemeHeat = (options?: RequestOptions) => get<ThemeHeatResponse>('/theme-heat', options)
 
-export const getTheme = (id: string) => get<ThemeDetail>(`/themes/${encodeURIComponent(id)}`)
-export const getThemeMembers = (id: string, params: PageParams & { sort?: string } = {}) =>
-  get<ThemeMembersResponse>(`/themes/${encodeURIComponent(id)}/members${queryString(params)}`)
+export const getTheme = (id: string, options?: RequestOptions) => get<ThemeDetail>(`/themes/${encodeURIComponent(id)}`, options)
+export const getThemeMembers = (id: string, params: PageParams & { sort?: string } = {}, options?: RequestOptions) =>
+  get<ThemeMembersResponse>(`/themes/${encodeURIComponent(id)}/members${queryString(params)}`, options)
 
 // The q of /stocks, /instruments and /signals is at most this long; longer is a 422 (Issue 602).
 export const SEARCH_MAX_LENGTH = 100
 // /api/stocks sort values (Issue 602); the API answers any other value with a 422.
 export type StockSort = 'type' | 'symbol' | 'name' | 'close_desc' | 'close_asc'
-export const getStocks = (params: PageParams & { exchange?: string; instrument_type?: string; theme_id?: string; watchlist_only?: boolean; sort?: StockSort } = {}) =>
-  get<{ items: StockDirectoryRow[]; meta: Record<string, unknown> }>(`/stocks${queryString(params)}`)
+export const getStocks = (params: PageParams & { exchange?: string; instrument_type?: string; theme_id?: string; watchlist_only?: boolean; sort?: StockSort } = {}, options?: RequestOptions) =>
+  get<{ items: StockDirectoryRow[]; meta: Record<string, unknown> }>(`/stocks${queryString(params)}`, options)
 
-export const getStock = (exchange: string, symbol: string, asOf?: string) =>
+export const getStock = (exchange: string, symbol: string, asOf?: string, options?: RequestOptions) =>
   get<InstrumentDetail & { decision_summary: ActionSummary | null; news?: NewsItem[] }>(
     `/stocks/${encodeURIComponent(exchange)}/${encodeURIComponent(symbol)}${queryString({ as_of: asOf })}`,
+    options,
   )
 
-export const getStockBars = (exchange: string, symbol: string, interval: StockBarsInterval, limit = STOCK_BARS_LIMIT) =>
-  get<StockBarsResponse>(stockBarsPath(exchange, symbol, interval, limit))
+export const getStockBars = (exchange: string, symbol: string, interval: StockBarsInterval, limit = STOCK_BARS_LIMIT, options?: RequestOptions) =>
+  get<StockBarsResponse>(stockBarsPath(exchange, symbol, interval, limit), options)
 
-export const getActions = (params: CursorParams = {}) =>
-  get<ActionsResponse>(`/actions${queryString(params)}`)
+export const getActions = (params: CursorParams = {}, options?: RequestOptions) =>
+  get<ActionsResponse>(`/actions${queryString(params)}`, options)
 
 export const getAction = (exchange: string, symbol: string) =>
   get<{ decision_summary: ActionSummary }>(

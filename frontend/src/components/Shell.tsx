@@ -9,7 +9,7 @@ import { PageDateContext } from './pageDate'
 
 export function Shell({ children }: { children: ReactNode }) {
   // The data date alone (Issue 601): every page shows it, so it must not cost the whole dashboard.
-  const dataDate = useQuery<DataDate>({ queryKey: ['data-date'], queryFn: getDataDate })
+  const dataDate = useQuery<DataDate>({ queryKey: ['data-date'], queryFn: ({ signal }) => getDataDate({ signal }) })
   const day = dataDate.data?.as_of?.slice(0, 10) ?? null
   // The page date the cards compare with (#661): only a loaded date; loading, failed or none leaves every date shown.
   const pageDate = !dataDate.isLoading && !dataDate.isError ? day : null
