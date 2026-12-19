@@ -1695,7 +1695,7 @@ def _tick(body: str, *numbers: int) -> str:
 BODY_1043_TICKED = _tick(BODY_1043, 1, 2, 3)
 
 
-def _add(cid: str, issue: int, comment: int, due: str, text: str) -> dict:
+def _add(cid: str, issue: int, comment: int, due: str | None, text: str) -> dict:
     return {
         "type": "add",
         "id": cid,
@@ -1724,12 +1724,48 @@ C128 = _add(
     "#1147 AC-4：T4 合併部署後，正式 DB 唯讀讀回 ai_list_score 步驟列，貼 #1147",
 )
 C128_DONE = {"type": "done", "id": "c128", "at": "2026-12-05T02:30:21Z", "url": None}
+# #1675: two commitments that held their AC as a range, read as naming the two ends only
+# (AC-2, AC-3 reported as promised by nothing, #1487 7620925389, #1607 7871219928).
+# Their AC lines (shortened) and the texts as the commitments file has them (shortened).
+BODY_1487 = (
+    "## 驗收條件\n\n"
+    "- [ ] AC-1：99～114 年每年存 raw；各大行業的「總計」列與報告表 1 一致。\n"
+    "- [ ] AC-2：`…`、`—` 都是空值加狀態，不補零。\n"
+    "- [ ] AC-3：對照表涵蓋研究 DB 全部一般產業碼。\n"
+    "- [ ] AC-4：重跑冪等：第二次跑 changed 0、寫入 0 列。\n"
+    "- [x] AC-5：範圍第 9 項的文件已改。\n"
+)
+BODY_1607 = (
+    "## 驗收條件\n\n"
+    "- [ ] AC-1：比較組與判準先登記，再實跑。\n"
+    "- [ ] AC-2：工具有手算 fixture 測試（新進與續抱分開）；研究 DB 實跑一次。\n"
+    "- [ ] AC-3：結論分成「替換」「並列觀察」「不換」，交給使用者決定。\n"
+)
+C434 = _add(
+    "c434",
+    1487,
+    7609004061,
+    None,
+    "#1487：master d451fd00 CI 綠後勾 AC-5；回報後逐條核對 AC-1～AC-4（113 年 "
+    "details 正好更正 7608543921 兩處）對了才勾；close_task.sh 1487",
+)
+C552 = _add(
+    "c552",
+    1607,
+    7831448729,
+    None,
+    "#1607（派工 term_81e6b62d，715f74de）：PR CI 綠後 review；master CI 綠勾 "
+    "AC-1～3、輸出搬 evidence/1607、close_task.sh 1607；結果貼 #1602",
+)
 # case: (Issue, body, commitments file lines, the AC the rule must name).
 PRECEDENTS = {
     "1043-as-closed": (1043, BODY_1043, [C53], [1, 2, 3]),
     "1147-as-closed": (1147, BODY_1147, [C128], [1, 2, 3, 5]),
     "1043-ticked": (1043, BODY_1043_TICKED, [C53], []),
     "1147-ticked": (1147, _tick(BODY_1147, 1, 2, 3, 4, 5), [C128, C128_DONE], []),
+    # #1675 AC-1: a range names every AC between its ends.
+    "1487-range": (1487, BODY_1487, [C434], []),
+    "1607-range": (1607, BODY_1607, [C552], []),
 }
 
 
@@ -1737,7 +1773,7 @@ PRECEDENTS = {
 def test_close_task_on_the_precedents(close: Harness, case: str) -> None:
     """AC-1, AC-3 (#1275): #1043 and #1147 as their PRs closed them (here as #282, the
     commitments moved with it) are refused with the AC no commitment names; ticked by
-    hand they close."""
+    hand they close. #1675 AC-1: #1487 and #1607, their AC held by a range, close."""
     number, body, records, left = PRECEDENTS[case]
     _ac_body(close, body)
     with (close.data / "logs" / "commitments.jsonl").open("a", encoding="utf-8") as out:
@@ -1795,7 +1831,7 @@ def test_close_task_refuses_an_ac_not_ticked_without_a_commitment(
     # PR #1279 review 2: where the commitment goes and how it names each AC.
     assert "照 PR #290 的證據在 #282 本文勾掉" in error
     assert "在 #282（不是 PR 頁）留統籌承諾" in error
-    assert "（寫「AC-1～3」只算 AC-1）" in error and "commit.sh add" in error
+    assert "（逐條或寫範圍「AC-1～3」）" in error and "commit.sh add" in error
     assert "AC-5" not in error and "AC-4" not in error
     # The body was read once, the commitments file not written.
     assert [c for c in close.calls("gh") if c.startswith("issue view")] == [

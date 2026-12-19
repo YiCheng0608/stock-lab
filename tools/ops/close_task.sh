@@ -460,8 +460,9 @@ fi
   || refuse "PR #$pr 的 head 是 $head_ref，不是 ${branch:-$prefix$slug*}（確定要借用這個 PR 才加 --allow-pr-head-mismatch）"
 
 # The Issue's AC lines (#1275; the rule is commitments.py's uncovered_ac): each one not
-# ticked needs a commitment not kept yet of this Issue that names AC-<n>. Exit 5 names the
-# ones that have none; a body or commitments file that cannot be read is no pass.
+# ticked needs a commitment not kept yet of this Issue that names AC-<n> (or a range
+# holding it, AC-1～3, #1675). Exit 5 names the ones that have none; a body or
+# commitments file that cannot be read is no pass.
 body="$(gh issue view "$issue" --repo "$GH_REPO" --json body)" || refuse "讀不到 #$issue 的本文（AC 沒有核對）"
 logs_native="$(native "$data_dir/logs")" || refuse "資料目錄路徑轉不過來：$data_dir/logs"
 rc=0
@@ -473,8 +474,8 @@ case "$rc" in
   5)
     case "$open_ac" in *、*) them=它們 ;; *) them=它 ;; esac
     # Where the commitment goes and how it names the AC (PR #1279 review 2): one left on
-    # the PR's page has the PR's number as its issue, and "AC-1～3" names AC-1 only.
-    report 5 "#$issue 的 $open_ac 沒勾，也沒有提到${them}的未兌現承諾（未刪除任何東西）。修法二選一：照 PR #$pr 的證據在 #$issue 本文勾掉；或在 #$issue（不是 PR 頁）留統籌承諾，文字逐條寫出 AC-<n>（寫「AC-1～3」只算 AC-1），再以 bash tools/ops/commit.sh add --url <那則留言> 寫進承諾檔。改好後重跑"
+    # the PR's page has the PR's number as its issue; a range counts (AC-1～3, #1675).
+    report 5 "#$issue 的 $open_ac 沒勾，也沒有提到${them}的未兌現承諾（未刪除任何東西）。修法二選一：照 PR #$pr 的證據在 #$issue 本文勾掉；或在 #$issue（不是 PR 頁）留統籌承諾，文字寫出 AC-<n>（逐條或寫範圍「AC-1～3」），再以 bash tools/ops/commit.sh add --url <那則留言> 寫進承諾檔。改好後重跑"
     ;;
   2)
     # Python exits 2 too when it cannot open commitments.py itself (review suggestion 2).
