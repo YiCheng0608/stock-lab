@@ -180,7 +180,7 @@
   | 2024 | 13／1,044（1.2%） | 14／844（1.7%） |
 
   上市每年含 8 檔 `-DR`（active，沒有月營收也沒有季報）。上一節[#781 的「上市約 4～6%、上櫃約 8～11%」](#月營收與季報的下市股缺口781)是日線從 2017-08 起時量的，分母不同。
-- **季營收**：`fundamental_snapshots` 在下市、轉板標的上只有整包的 EPS 列（`mops_tifrs_zip`，4,841 列），`revenue` 全部是空的。
+- **季營收**：`fundamental_snapshots` 在下市、轉板標的上只有整包的 EPS 列（`mops_tifrs_zip`，4,841 列），#1645 量時 `revenue` 全部是空的；已由 #1647 補上（見下面「回補」）。
 - **整包補得到的**：「窗口季」是季底起 670 天內有日線的季（同 EPS 回補的規則）。2013～2024 年下市、轉板的窗口季 4,732 個，整包讀得到營收的 4,662 個；有日線而沒有月營收的 1,019 個公司年，983 個至少有一季。讀不到的是整包裡沒有這家（下市前沒有申報當季、部分 KY 公司），TPEx 6497 的 5 季成員裡沒有營收這一行，IFRS 17 的保險（2026 年起）沒有營收。
 - **營收的 element**（YTD、沒有維度，比對前綴，不取 `-notes`、`-ar`）。2014Q2、2018Q2、2024Q2 active 每一家都和 `t163sb04` 的營收相同：
 
@@ -194,7 +194,13 @@
   | 保險 `ins`（舊格式） | `tifrs-bsci-ins:OperatingRevenue` | 同左；2026Q1 起沒有 |
 
 - **季營收不能當月營收用**：單季（Q2～Q4 用同年前一季 YTD 相減）和同季三個月的月營收加總比，active 一般業 4 季（2014Q2、2018Q4、2021Q3、2024Q2）差 ≤ 3 千元的 44～67%、差 1% 以內合計 88～95%，差超過 1% 的 5～13%。所以整包只補季頻率的營收，不拆成月、不補進 `monthly_revenues`。
-- **回補**：下市、轉板股的季營收補進 `fundamental_snapshots.revenue`，見 [#1647](https://github.com/YiCheng0608/stock-lab/issues/1647)。
+- **回補**（[#1647](https://github.com/YiCheng0608/stock-lab/issues/1647)，`fundamentals xbrl-revenue`，[規則](../DATA_SOURCES.md#下市股的季度-epsxbrl-整包)）：2026-12-19 寫入研究 DB（run 90224，2013Q1～2026Q3，台北 14:15～14:58；冪等重跑 run 90225 `updated 0`；日線到 2026-11-13）。0 個請求。
+  - **補完後**：`mops_tifrs_zip` 4,841 列中 `revenue` 有值 **4,832**（delisted 4,096／4,105、transferred 736／736），和 `--dry-run` 相同。各年：2013 657、2014 641、2015 612、2016 565、2017 510、2018 444、2019 374、2020 311、2021 249、2022 178、2023 136、2024 87、2025 57、2026 11。
+  - **留空 9 列**：TPEx 6497 的 7 季（2015Q4、2016Q1、2017Q1、2018Q1～Q4）成員裡沒有營收這一行；2867 的 2026Q1、Q2 是 IFRS 17，沒有營收。值 ≤ 0 的 16 列是申報值（6131 2018～2020 的 `ifrs-full:Revenue` 是負數；4712、6497、8082 有申報 0），照存，active 的 `t163sb04` 也有 102 列 ≤ 0。
+  - **和上面 4,662 的差**：2013～2024 補了 4,764 列。上面的 4,662 是依「那一年有日線」算的窗口季；本命令填所有空著的 `mops_tifrs_zip` 列。其中 104 列的公司在該季所屬年份沒有日線（例如 Q4 的列，公司隔年才有日線），4,771 − 104 = 4,667 就是上面已有 EPS 的家季數。
+  - **核對**：55 季和 `t163sb04` 的營收相同 90,988、不同 0、比不到 5（6026 不在 2013Q2、2013Q4、2014Q2 的整包；1519 2021Q2、6243 2023Q3 的成員讀不了）。2026Q2 只比到 1 家：研究 DB 的 `t163sb04` 那季只有 1 列，其他公司是快照來源；相鄰的 2026Q1（相同 1,977）、2026Q3（相同 444）不同都是 0，所以照寫（這季寫 2 列，[決定 7862082811](https://github.com/YiCheng0608/stock-lab/issues/1647#issuecomment-7862082811)）。
+  - **現在沒有工具讀這一欄**：研究工具沒有共用的載入會讀 `fundamental_snapshots.revenue`。`evidence_lib._load_quarters` 只讀 EPS；第十五、十六輪的工具讀的是 `data_json` 裡 `t163sb04` 的欄，下市列的 `data_json` 沒有那些欄。之後要用季營收的假設，要讀 `revenue` 欄才會含下市、轉板股；共用載入由用到它的那一輪的工具單加。
+  - **回退**（只清這次填的，用 `revenue_element` 認列；不要在 `xbrl-apply` 或本命令跑的時候執行）：`UPDATE fundamental_snapshots SET revenue = NULL, data_json = json_remove(data_json, '$.revenue_element', '$.revenue_context') WHERE source = 'mops_tifrs_zip' AND json_extract(data_json, '$.revenue_element') IS NOT NULL;`
 
 **第五十六輪的四個 NOA 科目**：目前沒有假設要用，不回補；之後要用時照 [#1645 提問 7839886506](https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839886506) 的草案開單。整包都有（季底 instant、沒有維度；帶 `Others` 與連字號的是明細，不取）：
 

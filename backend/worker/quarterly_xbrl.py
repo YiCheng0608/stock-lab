@@ -1236,6 +1236,10 @@ class RevenueCounts:
     check_different: int = 0
     check_missing: int = 0
     check_format_mismatch: int = 0
+    # t163sb04's report format: [companies with a revenue, of them the same].
+    check_by_format: dict[str, list[int]] = field(default_factory=dict)
+    # Formats with companies but none the same: the quarter stops.
+    check_unmatched_formats: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     # Symbols of the rows left empty, by reason (for the report; a few a quarter).
     left_empty: dict[str, list[str]] = field(default_factory=dict)
@@ -1300,6 +1304,11 @@ def fill_revenue_quarter(
             .order_by(Instrument.symbol)
         ).all()
         for symbol, stored, details in checked:
+            # Each format on its own too: a bank's or a holding's few companies are
+            # under 1% of the quarter, so a wrong element for one format would pass
+            # as "missing" and leave its delisted rows empty (review of PR #1658).
+            kind = (details or {}).get("report_format") or "unknown"
+            counts.check_by_format.setdefault(kind, [0, 0])[0] += 1
             found = read(symbol)
             fact = found[1] if found is not None else None
             if fact is None or fact.thousands is None:
@@ -1307,6 +1316,7 @@ def fill_revenue_quarter(
                 continue
             if abs(fact.thousands - stored) <= REVENUE_TOLERANCE:
                 counts.check_same += 1
+                counts.check_by_format[kind][1] += 1
             else:
                 counts.check_different += 1
                 counts.differences.append(
@@ -1319,12 +1329,16 @@ def fill_revenue_quarter(
             ):
                 counts.check_format_mismatch += 1
         compared = len(checked)
+        counts.check_unmatched_formats = sorted(
+            kind for kind, (rows, same) in counts.check_by_format.items() if not same
+        )
         if (
             not compared
             or counts.check_different
             or counts.check_format_mismatch
             or counts.check_same == 0
             or counts.check_missing > compared * CHECK_MISSING_LIMIT
+            or counts.check_unmatched_formats
         ):
             raise MismatchError(quarter, counts, " revenue")
 
@@ -1422,7 +1436,13 @@ class MismatchError(ArchiveError):
             f"{quarter.label}: archive and {T163SB04_SOURCE}{what} differ "
             f"(same {counts.check_same}, different {counts.check_different}, "
             f"format mismatch {counts.check_format_mismatch}, "
-            f"missing {counts.check_missing}); 停下來問"
+            f"missing {counts.check_missing}"
+            + (
+                f", formats with none the same {unmatched}"
+                if (unmatched := getattr(counts, "check_unmatched_formats", None))
+                else ""
+            )
+            + "); 停下來問"
         )
         self.counts = counts
 

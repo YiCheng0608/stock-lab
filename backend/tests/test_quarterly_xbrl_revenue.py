@@ -749,3 +749,83 @@ def test_a_failed_fill_exits_1(monkeypatch, tmp_path):
 
 def test_a_bad_quarter_is_a_failed_result():
     assert qx.run_xbrl_revenue("/x", "2013Q5", "2014Q1")["status"] == "failed"
+
+
+# --- review of PR #1658 -------------------------------------------------------------------
+
+
+def test_a_format_none_of_whose_companies_is_the_same_stops(factory, tmp_path):
+    """101 general companies the same and one bank read nowhere: under 1% missing."""
+
+    members = {}
+    with factory() as db:
+        for number in range(101):
+            symbol = f"{1100 + number}"
+            add_t163(db, add_company(db, symbol, status="active"), Q, 5000.0)
+            members.update([old_member(symbol, "5000000")])
+        bank = add_company(db, "2801", status="active")
+        add_t163(db, bank, Q, 900.0, report_format="bank")
+        add_zip_row(db, add_company(db, "2475"), Q, DELISTED)
+        db.commit()
+    # The bank's revenue only in a note's taxonomy: not read.
+    members[name_of("2801", Q, industry="basi")] = xml_instance(
+        Q, [("tifrs-notes", NOTES, "NetIncome", "YTD", "900000")]
+    )
+    members.update([DELISTED])
+    directory = tmp_path / "xbrl"
+    store(directory, Q, archive(members))
+    result = fill(factory, directory)
+    assert result["status"] == "failed", result
+    assert "formats with none the same ['bank']" in result["aborted"]
+    counts = result["quarters"]["2014Q2"]
+    assert counts["check_by_format"] == {"bank": [1, 0], "general": [101, 101]}
+    assert counts["check_missing"] == 1 and counts["check_unmatched_formats"] == [
+        "bank"
+    ]
+    with factory() as db:
+        assert zip_rows(db)["2475"].revenue is None
+
+
+def test_the_counts_by_format_are_in_the_output(factory, tmp_path):
+    directory = seed_old(factory, tmp_path)
+    counts = fill(factory, directory)["quarters"]["2014Q2"]
+    assert counts["check_by_format"] == {"general": [1, 1]}
+    assert counts["check_unmatched_formats"] == []
+
+
+def test_a_revenue_already_there_is_never_overwritten(factory, tmp_path):
+    directory = seed_old(factory, tmp_path)
+    with factory() as db:
+        row = zip_rows(db)["2475"]
+        row.revenue = 42.0  # differs from the archive's 1,234,567.89
+        details = dict(row.data_json)
+        db.commit()
+    counts = fill(factory, directory)["quarters"]["2014Q2"]
+    assert (counts["already_filled"], counts["updated"]) == (1, 0)
+    with factory() as db:
+        row = zip_rows(db)["2475"]
+        assert row.revenue == 42.0 and row.data_json == details
+
+
+def test_a_row_of_another_source_is_left_alone(factory, tmp_path):
+    """A delisted company's t163sb04 row with no revenue, its member in the archive."""
+
+    other_member = old_member("2476", "777000")
+    with factory() as db:
+        survivor = add_company(db, "2330", status="active")
+        add_t163(db, survivor, Q, 5000.0, eps=4.0)
+        add_zip_row(db, add_company(db, "2475"), Q, DELISTED)
+        add_t163(db, add_company(db, "2476"), Q, None)
+        db.commit()
+    directory = tmp_path / "xbrl"
+    store(directory, Q, archive(dict([SURVIVOR, DELISTED, other_member])))
+    result = fill(factory, directory)
+    assert result["totals"]["updated"] == 1 and result["totals"]["rows"] == 1
+    with factory() as db:
+        kept = db.scalar(
+            select(FundamentalSnapshot)
+            .join(Instrument, Instrument.id == FundamentalSnapshot.instrument_id)
+            .where(Instrument.symbol == "2476")
+        )
+        assert kept.source == qx.T163SB04_SOURCE and kept.revenue is None
+        assert kept.data_json == {"report_format": "general"}
