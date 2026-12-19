@@ -56,8 +56,9 @@ INCOME: dict[str, tuple[str, ...]] = {
     "operating_income_ytd": ("營業利益（損失）", "營業利益"),
 }
 # The profit's attribution to the parent: 母公司業主（淨利／損）, a holding's
-# 母公司業主（淨利／淨損）, a bank's bare 母公司業主 under 本期稅後淨利（淨損）歸屬於：.
-PARENT_PROFIT = re.compile(r"母公司業主(（淨利／(淨)?損）)?")
+# 母公司業主（淨利／淨損）, a bank's bare 母公司業主 under 本期稅後淨利（淨損）歸屬於：;
+# the annual report (Q4) writes the slash as ∕ (U+2215, decision 7860465794).
+PARENT_PROFIT = re.compile(r"母公司業主(（淨利[／∕](淨)?損）)?")
 CASH_FLOW: dict[str, tuple[str, ...]] = {
     "cfo_ytd": ("營業活動之淨現金流入（流出）",),
     "capex_ytd": ("取得不動產、廠房及設備", "取得不動產及設備"),
@@ -172,6 +173,10 @@ def read_page(payload: Any, page: str, quarter: Quarter, symbol: str) -> Page:
         wanted = [_date_title(quarter, year_to_date=True)]
         if page == "income" and quarter.quarter == 1:
             wanted.append(f"{quarter.year - 1911}年第1季")
+        if quarter.quarter == 4:
+            # The annual report titles its year 「114年度」 (2025Q4, #1643
+            # decision 7860465794); only the quarter's own year.
+            wanted.append(f"{quarter.year - 1911}年度")
         column = _column(titles, tuple(wanted))
     lines = _lines(result.get("reportList"), column)
     columns = {"balance": BALANCE, "income": INCOME, "cash_flow": CASH_FLOW}[page]

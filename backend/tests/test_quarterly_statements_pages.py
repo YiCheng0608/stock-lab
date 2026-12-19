@@ -107,6 +107,40 @@ def test_the_cash_flow_items():
     assert holding.values["capex_ytd"] == -4966321.0
 
 
+def test_the_annual_report_titles_its_year_and_slashes_its_own_way():
+    """2330's 2025Q4 (asked 2026-12-19, decision 7860465794): the income statement
+    and the cash flow title the year 「114年度」, the parent's line is 母公司業主
+    （淨利∕損） with U+2215; the values are the research table's 2025-12-31."""
+
+    q4 = Quarter(2025, 4)
+    income = read_page(load("sb04-2330-114q4"), "income", q4, "2330")
+    flow = read_page(load("sb05-2330-114q4"), "cash_flow", q4, "2330")
+
+    assert income.values["net_income_ytd"] == 1715396780.0
+    assert income.values["net_income_parent_ytd"] == 1717882627.0
+    assert flow.values == {
+        "cfo_ytd": 2274975625.0,
+        "capex_ytd": -1272410529.0,
+        "depreciation_ytd": 679683958.0,
+        "amortisation_ytd": 8412412.0,
+    }
+
+
+def test_a_year_title_is_read_only_in_the_fourth_quarter():
+    answer = load("sb05-1240-115q3")
+    for title in answer["result"]["titles"][1:]:
+        if title["main"] == "115年01月01日至115年09月30日":
+            title["main"] = "115年度"
+    with pytest.raises(PageError, match="no column"):
+        read_page(answer, "cash_flow", Q3, "1240")
+    # Nor the year before in the fourth quarter.
+    previous = load("sb05-2330-114q4")
+    for title in previous["result"]["titles"][1:]:
+        title["main"] = {"114年度": "115年度"}.get(title["main"], title["main"])
+    with pytest.raises(PageError, match="no column"):
+        read_page(previous, "cash_flow", Quarter(2025, 4), "2330")
+
+
 def test_a_quarter_not_filed_is_no_data():
     page = read_page(load("sb03-2330-115q4"), "balance", Quarter(2026, 4), "2330")
 
