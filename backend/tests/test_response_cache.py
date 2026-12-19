@@ -17,6 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app import api, response_cache
+from app.clock import utcnow
 from app.api import get_db, router
 from app.db import Base
 from app.models import IngestionRun, Instrument, PortfolioPosition
@@ -223,7 +224,7 @@ def test_an_entry_older_than_the_ttl_is_a_miss(client, monkeypatch):
 
 def test_a_new_taipei_day_is_a_miss(client, monkeypatch):
     client.get("/api/stocks")
-    later = response_cache.utcnow() + timedelta(days=1)
+    later = utcnow() + timedelta(days=1)
     monkeypatch.setattr(response_cache, "utcnow", lambda: later)
     assert client.get("/api/stocks").headers["x-cache"] == "miss"
 

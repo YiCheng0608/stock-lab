@@ -12,7 +12,7 @@ import { removedCopyIn } from '../removedCopy.fixtures'
 import { CLOSE_ONLY_NOTE, STOCK_BARS_LIMIT, axisDigits, buildBarsChartOption, chartLayout, isCloseOnlySeries, priceDigits, readChartTheme } from '../stock/stockBars'
 import { IndexTablePanel, IndexTableView, MarketChartView, MarketOverviewPanel, MarketOverviewView } from './MarketViews'
 import { MarketPage } from './MarketPage'
-import { MarketRoute } from '../routes'
+import { MarketRoute } from '../App'
 import { indexRows, overviewWithIndexes } from './market.fixtures'
 import {
   INDEX_SOURCE_NOTE, INDEX_SPECS, TAIEX, TAIFEX_ATTRIBUTION,
@@ -105,7 +105,7 @@ const chart = (key: string, data: StockBarsResponse | undefined, extra: { loadin
 const nav = MAIN_NAV.map((item) => `${item.to} ${item.label}`)
 check(nav[0] === '/ 今日名單' && nav[1] === '/market 大盤' && nav.length === 6, `MAIN_NAV: 大盤 is second of six, got ${JSON.stringify(nav)}`)
 const routes = (AppModule as Record<string, unknown>).APP_ROUTES as ReadonlyArray<{ path: string; element: ReactElement }> | undefined
-// Issue 1666: /market is its own script (routes.tsx MarketRoute); the route table holds the loader, whose module is MarketPage.
+// Issue 1666: /market is its own script (App.tsx MarketRoute); the route table holds the loader, whose module is MarketPage.
 check(routes?.find((route) => route.path === '/market')?.element.type === MarketRoute, '/market route loads MarketPage on demand (MarketRoute)')
 const App = (AppModule as Record<string, unknown>).default as () => ReactElement
 // Before its script arrives the route draws the page skeleton, not a 404.

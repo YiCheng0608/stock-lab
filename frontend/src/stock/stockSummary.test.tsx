@@ -26,7 +26,7 @@ import {
 import { StrategyBoardPanel } from './StrategyBoardPanel'
 import { closestStrategy, stockVerdict } from './stockSummary'
 import { removedCopyIn } from '../removedCopy.fixtures'
-import { StockRoute } from '../routes'
+import { StockRoute } from '../App'
 
 // Standalone regression module for the stock page layout of Issue 519 (DESIGN_SYSTEM §4 個股頁頁首與摘要卡, §5 個股摘要卡
 // and 策略總表, UI_COPY_SPEC §8.2 摘要卡): the verdict and its reason, the strategy closest to passing with its levels,
@@ -160,7 +160,7 @@ const STOP = '2,364.00'
 // Issue 729: every tab of the stock page, without the copy that left the pages (research status, how-to-read, notes for
 // developers, the disclaimer and the footer's flow note). The 資料來源 tab is where sources and versions are listed, so
 // its indicator formula version stays there.
-// Issue 1666: the stock page is its own script (routes.tsx StockRoute); load it first, then render the routes.
+// Issue 1666: the stock page is its own script (App.tsx StockRoute); load it first, then render the routes.
 void (async () => {
   await StockRoute.preload()
   for (const tab of ['chart', 'chips', 'financials', 'news', 'research', 'data']) {
