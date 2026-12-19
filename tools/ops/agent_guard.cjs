@@ -23,6 +23,9 @@
 //   that ends in a newline (#1552; trailingNewlineDenial below).
 // - Bash/PowerShell/Monitor and Edit/Write/NotebookEdit: the Claude Code memory directory from a
 //   task/* session (#705, #873; memoryDenial, memoryCommandDenial below).
+// - Every tool call of a session in <data>/logs/retired-coordinators.jsonl, a coordinator that
+//   take_over.sh closed and Orca restored (#1676; retiredDenial below). Run as the SessionStart
+//   hook (resume), it only tells such a session and the user, and never blocks (sessionStart).
 // This file is the core any project of this workflow uses: the values and rules of one project
 // come from tools/ops/workflow.json and the module its guard_rules names (#1499,
 // docs/ops/WORKFLOW_CONFIG.md「hook 的專案規則」), loaded only for a command that needs them.
@@ -1836,21 +1839,108 @@ function denial(input) {
   }
 }
 
+// RETIRED COORDINATORS (#1676). Orca's relay restores coordinator terminals take_over.sh closed
+// (`claude --resume`, 2026-12-19 nine of them, 2026-12-20 two); a notification injected there
+// could start a turn that patrols, overwrites the heartbeat and opens yet another coordinator.
+// take_over.sh appends each old session to <data>/logs/retired-coordinators.jsonl (one JSON object
+// a line: session_id, terminal_handle, successor_session_id, successor_terminal_handle,
+// retired_at; docs/ops/COORDINATOR_REFERENCE.md 退役清單), and every tool call of a session
+// there is refused, by the hook input's session_id alone: never by the heartbeat, which names the
+// old coordinator until the new one's take_over.sh runs. The rule never blocks on its own failure:
+// no session_id, a data directory that cannot be named, a list that does not exist or cannot be
+// read, and rows that cannot be read refuse nothing, and stderr gets one line (notes).
+const RETIRED_FILE = 'retired-coordinators.jsonl';
+const RETIRED_ID = /^[A-Za-z0-9_-]+$/;
+
+function retiredDenial(input, notes) {
+  const id = input && typeof input === 'object' && !Array.isArray(input) ? input.session_id : undefined;
+  if (typeof id !== 'string' || !id) return null;
+  let file;
+  try {
+    file = path.join(require(path.join(__dirname, 'workflow_config.cjs')).dataDir(os.homedir()), 'logs', RETIRED_FILE);
+  } catch (error) {
+    notes.push(`退役清單的資料目錄定不出來，不擋：${error.message}`);
+    return null;
+  }
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    notes.push(error.code === 'ENOENT' ? `退役清單不存在，不擋：${file}` : `退役清單讀不到，不擋：${file}（${error.code || error.message}）`);
+    return null;
+  }
+  let bad = 0;
+  let found = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      bad += 1;
+      continue;
+    }
+    if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.session_id !== 'string' || !RETIRED_ID.test(row.session_id)) {
+      bad += 1;
+      continue;
+    }
+    if (row.session_id === id && !found) found = row;
+  }
+  if (bad) notes.push(`退役清單有 ${bad} 列讀不懂，略過：${file}`);
+  if (!found) return null;
+  const text_ = (v) => (typeof v === 'string' && v ? v : '（未記）');
+  return (
+    `這個 session（${id}）是已換手退役的舊統籌：${text_(found.retired_at)} 由 terminal ${text_(found.successor_terminal_handle)}` +
+    `（session ${text_(found.successor_session_id)}）接手（${file}）。任何工具呼叫都擋下：不要再巡邏、寫心跳或開統籌；` +
+    `這多半是 Orca 自動還原的分頁，請關掉這個分頁，有事到 terminal ${text_(found.successor_terminal_handle)} 講（#1676）`
+  );
+}
+
+// SessionStart (matcher resume, .claude/settings.json; #1676 範圍 4): a retired session that is
+// resumed gets the reason as a systemMessage, which the terminal shows at once, and as context for
+// the model. The hook cannot end the session (tested on Claude Code 2.1.353: `continue: false` is
+// not honoured at SessionStart, the resumed session takes turns as before), so the PreToolUse rule
+// above is what refuses. Never blocks and never fails: exit 0 whatever happens.
+function sessionStart(input, notes) {
+  let reason = null;
+  try {
+    reason = retiredDenial(input, notes);
+  } catch (error) {
+    notes.push(`SessionStart 檢查失敗，不提示：${error.message}`);
+  }
+  if (reason) {
+    process.stdout.write(
+      `${JSON.stringify({
+        systemMessage: `${reason}。`,
+        hookSpecificOutput: {
+          hookEventName: 'SessionStart',
+          additionalContext: `${reason}。不要呼叫任何工具，只回覆使用者請關掉這個分頁。`,
+        },
+      })}\n`,
+    );
+  }
+  for (const note of notes) process.stderr.write(`agent_guard: ${note}\n`);
+  process.exit(0);
+}
+
 function main() {
   let reason;
+  const notes = [];
   try {
-    reason = denial(JSON.parse(fs.readFileSync(0, 'utf8')));
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (input && input.hook_event_name === 'SessionStart') return sessionStart(input, notes);
+    reason = retiredDenial(input, notes) || denial(input);
   } catch (error) {
     // Only exit 2 blocks: any other exit lets the call run unchecked, so an error blocks too.
     process.stderr.write(`agent_guard: hook error, call blocked: ${error.message}\n`);
     process.exit(2);
   }
-  if (reason) {
-    process.stderr.write(`agent_guard: ${reason}。\n`);
-    process.exit(2);
-  }
+  // The reason first: what the agent reads starts with it; the notes come after.
+  if (reason) process.stderr.write(`agent_guard: ${reason}。\n`);
+  for (const note of notes) process.stderr.write(`agent_guard: ${note}\n`);
+  if (reason) process.exit(2);
 }
 
 if (require.main === module) main();
 
-module.exports = { ALLOW, commandDenial, denial, envFilesUnder, envMention, normalizeTarget, segments };
+module.exports = { ALLOW, commandDenial, denial, retiredDenial, envFilesUnder, envMention, normalizeTarget, segments };

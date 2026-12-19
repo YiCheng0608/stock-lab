@@ -67,6 +67,8 @@ SCRIPTS = (
     "commit.sh",
     "comment.sh",
     "take_over.sh",
+    # #1676: the coordinator's start, refused for a retired or a second coordinator
+    "coordinator_agent.sh",
     # #710: the context of the coordinator's last call, and the cost report
     "session_cost.py",
     # #705: the Claude Code memory directory, checked by take_over.sh and close_task.sh

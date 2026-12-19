@@ -123,10 +123,14 @@ def test_coordinator(provider, flags, tmp_path):
     fake.write_text('#!/bin/sh\necho "$*"\n')
     fake.chmod(0o755)
     script = Path(__file__).resolve().parents[2] / "tools/ops/coordinator_agent.sh"
+    # coordinator_agent.sh reads the heartbeat and the retired list (#1676): a sandbox data
+    # directory, never the real one.
+    (tmp_path / "data" / "logs").mkdir(parents=True)
     result = subprocess.run(
         ["bash", str(script), "abc"],
         env={
             **os.environ,
+            "STOCK_DATA_DIR": str(tmp_path / "data"),
             "STOCK_AGENT_PROVIDER": provider,
             "STOCK_PYTHON": sys.executable,
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
