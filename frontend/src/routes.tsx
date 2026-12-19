@@ -15,14 +15,26 @@ export const StockRoute = deferredComponent(() => import('./stock/StockPage').th
 
 export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
 
-// Where a chart card will be: the height of the chart it stands for (StockBarsChart's chartLayout), so the list does not
-// jump when the chart arrives.
-export function ChartPlaceholder() {
+// The height of the chart a placeholder stands for (StockBarsChart's chartLayout), so the list does not jump when the
+// chart arrives.
+function useChartHeight(): number {
   const narrow = !useMinWidth(641)
-  return <Skeleton height={chartLayout(narrow ? 220 : 320).height} label={CHART_PLACEHOLDER_LABEL} className="chart-skeleton" />
+  return chartLayout(narrow ? 220 : 320).height
+}
+
+// While its code loads (the chart is on screen): the chart skeleton, marked busy.
+export function ChartPlaceholder() {
+  return <Skeleton height={useChartHeight()} label={CHART_PLACEHOLDER_LABEL} className="chart-skeleton" />
+}
+
+// Before its place comes on screen: an empty card of the same height, not marked busy — nothing is loading yet, and a
+// page whose chart sits below the fold is ready (verify's screenshot waits for no skeleton and no aria-busy).
+export function ChartSlot() {
+  return <div className="card chart-slot" style={{ height: useChartHeight() }} aria-hidden="true" />
 }
 
 const chartFallback = <ChartPlaceholder />
+const chartSlot = <ChartSlot />
 const CandidateChart = deferredComponent(() => import('./today/CandidateChart').then((module) => module.CandidateChart), chartFallback, '走勢圖')
 const AiPickChart = deferredComponent(() => import('./today/CandidateChart').then((module) => module.AiPickChart), chartFallback, '走勢圖')
 const MainstreamChart = deferredComponent(() => import('./candidates/MainstreamChart').then((module) => module.MainstreamChart), chartFallback, '走勢圖')
@@ -39,7 +51,7 @@ export function DeferredChart(props: DeferredChartProps) {
     : props.kind === 'mainstream'
       ? <MainstreamChart item={props.item} />
       : <AiPickChart pick={props.pick} />
-  return <WhenVisible placeholder={chartFallback}>{chart}</WhenVisible>
+  return <WhenVisible placeholder={chartSlot}>{chart}</WhenVisible>
 }
 
 // Loads every deferred script now (the tests, before a server render of a route).
