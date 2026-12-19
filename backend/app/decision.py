@@ -2769,6 +2769,24 @@ def action_view_hidden_reason(
     return None
 
 
+def build_decision_summaries(
+    db: Session, instruments: Iterable[Instrument], as_of: date | None = None
+) -> list[dict[str, Any]]:
+    """``build_decision_summary`` of each instrument, in order, from one batch (#1664).
+
+    The page's bars, chips, signals, groups, quality rows, positions, events
+    and halts are read once for every instrument together; each summary then
+    reads that context, so it equals the one built on its own.
+    """
+
+    if as_of is None:
+        _run, as_of = latest_official_as_of(db)
+    rows = list(instruments)
+    if rows:
+        _prepare_decision_context(db, as_of, [row.id for row in rows])
+    return [build_decision_summary(db, row, as_of) for row in rows]
+
+
 def prioritized_instrument_ids(db: Session, as_of: date | None) -> list[int]:
     """The action-center order (action_tier_v1) with tier 0 in code order."""
 
