@@ -1,0 +1,52 @@
+ Container task-1663-web-run-226c59725263 Creating 
+ Container task-1663-web-run-226c59725263 Created 
+
+> taiwan-stock-research-ui@0.1.0 test:ci /app/frontend
+> node scripts/ci-test.cjs
+
+units exact volume cases passed
+units exact position and raw input boundaries passed
+units canonical lots 55 checks passed
+PASS units.test.ts
+PASS search.test.ts
+PASS presentation.test.ts
+PASS noHardcodedColors.test.ts
+PASS stock/stockBars.test.tsx
+PASS components/StrategyVersionCard.test.tsx
+PASS components/ui/ui.test.tsx
+PASS themes/themeBoards.test.tsx
+PASS news/news.test.tsx
+PASS candidates/candidates.test.tsx
+PASS candidates/entryPlan.test.tsx
+PASS stock/strategyBoard.test.tsx
+PASS stock/stockSummary.test.tsx
+PASS stock/stockFundamentals.test.tsx
+FAIL today/today.test.tsx: Error: does not export HoldingAlertState
+    at /app/frontend/src/today/today.test.tsx:10578:9
+    at Object.<anonymous> (/app/frontend/src/today/today.test.tsx:11092:13)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at loadModule (/app/frontend/scripts/ci-test.cjs:69:14)
+    at runSuite (/app/frontend/scripts/ci-test.cjs:93:20)
+PASS market/market.test.tsx
+PASS actions/actions.test.tsx
+tables 394 checks passed
+PASS tables.test.tsx
+copy 79 checks passed
+PASS copy.test.tsx
+PASS tracking/tracking.test.tsx
+label spacing 28 checks passed
+PASS labelSpacing.test.ts
+<Navigate> must not be used on the initial render in a <StaticRouter>. This is a no-op, but you should modify your code so the <Navigate> is only ever rendered in response to some user interaction or state change.
+PASS navigation.test.tsx
+PASS coverage/coverage.test.tsx
+PASS stock/researchGap.test.tsx
+FAIL today/today.test.tsx: Error: Issue 1663 home loading, 20 failed (the runner prints the first lines):
+- dashboard 延遲 40 秒: 名單在 2 秒內可讀（短線）: 今日資料截至 載入中…資料說明紅色為上漲、綠色為下跌（台股慣例）資料載入中…
+- dashboard 延遲 40 秒: 名單的資料日期照常顯示: 
+- dashboard 延遲 40 秒: 名單可切換短線／持有
+- dashboard 延遲 40 秒: 切到持有，名單與日期可讀: 今日資料截至 載入中…資料說明紅色為上漲、綠色為下跌（台股慣例）資料載入中…
+- dashboard 延遲 40 秒: 規則名單與熱門族群不等 dashboard
+PASS stock/gapWording.test.tsx
+Failed 2: today/today.test.tsx
+ ELIFECYCLE  Command failed with exit code 1.
+

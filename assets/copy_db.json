@@ -1,0 +1,10 @@
+{
+  "copy": "/out/stock.db",
+  "source": "/data/stock.db",
+  "source_latest_trading_date": "2026-12-18",
+  "alembic_version": "0080_notify_sends",
+  "source_open": "ro",
+  "quick_check": "ok",
+  "bytes": 5933477888,
+  "seconds": 791.9
+}
