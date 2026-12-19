@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "BZ1",
+  "kind": "前瞻觀察",
+  "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+  "entry": {
+    "kind": "前瞻觀察",
+    "source": "round59_research",
+    "source_version": 1,
+    "code": "BZ1",
+    "definitions_sha256": "7f37e0db23ce5101a15ca47f52aaf8de5096436ac86ab54c1c37c56722cad87e",
+    "since": "2026-12-20",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883"
+  },
+  "definition": {
+    "name": "營收獲利",
+    "label": "`revenue_yoy` 與 `eps_growth_yield_raw`（單季 EPS 年增額 ÷ T 未還原收盤）兩個池內百分位分數的平均，大者先",
+    "factors": [
+      "revenue_yoy",
+      "eps_growth_yield_raw"
+    ]
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch BZ1 --out /out/BZ1 --min-free-gb 0",
+  "tool_commit": "a19d875b583dac4584cdbbc5fe1a8d1d4439995a",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0080_notify_sends",
+    "mtime": "2026-12-19T23:03:23.081701+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-20",
+  "cutoff": "2026-12-18",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "BZ1": {
+      "days": 0
+    },
+    "population": {
+      "days": 0
+    }
+  },
+  "win": null,
+  "counts": {},
+  "coverage": {},
+  "sizing": {
+    "top": 5,
+    "hold": 20
+  },
+  "pool": {
+    "list_dates": 0,
+    "no_pool": [],
+    "mean_size": null
+  },
+  "elapsed_seconds": 20.943862033978803,
+  "peak_memory_gb": 0.21072006225585938
+}
