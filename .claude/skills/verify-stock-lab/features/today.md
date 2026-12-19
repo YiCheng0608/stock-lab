@@ -8,9 +8,7 @@
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
 | --- | --- |
-| `dashboard.json` | `/dashboard`（#1665 起首頁不讀，大盤頁仍讀 `market_overview`；`as_of`、`market`、`mode`、`market_overview` 與 `home-summary.json` 同值，`holding_actions` 與 `home-holdings.json` 同值，所以下面的檢查照舊讀它） |
-| `home-summary.json` | `/home/summary`（今日名單頁的頁首資料列與大盤摘要列，#1665） |
-| `home-holdings.json` | `/home/holdings`（今日名單頁的持倉風險提示列，#1665） |
+| `dashboard.json` | `/dashboard`（#1665 起首頁改讀 `/home/summary`（頁首資料列、大盤摘要列）與 `/home/holdings`（持倉風險提示列），大盤頁仍讀這支；兩支新端點的同名欄位與這支同值（後端契約測試 `test_home_endpoints.py`），所以下面的檢查照舊讀它，不另抓） |
 | `dashboard-groups.json` | `/dashboard?include=groups`（首頁不讀 `groups`，預設不帶，#601；只供 T5 的旁證） |
 | `data-date.json` | `/data-date`（導覽列的資料日期，#601；CI 假資料庫核對它等於 `D`） |
 | `today-board.json` | `/themes?board=industry&limit=5` |
