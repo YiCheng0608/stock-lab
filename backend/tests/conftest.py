@@ -34,6 +34,9 @@ os.environ["STOCK_RAW_DIR"] = str(_TEST_RAW_DIR)
 # The api container sets these (Issue 343); tests of app.main expect the defaults, so they never leak in.
 os.environ.pop("STOCK_API_PUBLIC_HOSTS", None)
 os.environ.pop("STOCK_API_ALLOWED_ORIGINS", None)
+# The shared response cache (#1666) is off: tests that change the database or patch a view between two requests expect
+# a fresh answer; test_response_cache.py turns it on for its own requests.
+os.environ["STOCK_API_CACHE"] = "0"
 # Set by worker.job for the worker it runs (Issue 336); never inherited by a test.
 os.environ.pop("STOCK_JOB_LOCK", None)
 # compose hands the env file's tokens to the api container (Issue 337), where the local checks
