@@ -525,7 +525,10 @@ def uncovered_ac(body: str, issue: int, adds) -> list[int]:
     if callable(adds):
         adds = adds()
     spans = [
-        span for c in adds if _of_issue(c, issue) for span in named_ac(c.get("text") or "")
+        span
+        for c in adds
+        if _of_issue(c, issue)
+        for span in named_ac(c.get("text") or "")
     ]
     return [n for n in numbers if not any(a <= n <= b for a, b in spans)]
 
