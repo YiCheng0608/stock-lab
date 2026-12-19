@@ -15,11 +15,11 @@ from datetime import date, timedelta
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, desc, event, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import api, config
+from app import api, config, decision
 from app.api import get_db, router
 from app.db import Base, enable_sqlite_foreign_keys
 from app.models import (
@@ -32,8 +32,12 @@ from app.models import (
     Instrument,
     MarketBar,
     PortfolioPosition,
+    Signal,
+    StrategyVersion,
     ThemeGroup,
 )
+from app.signal_versions import readable_signal
+from app.strategies import registry_key
 from test_plan_tracking import signal as add_signal
 from worker import pipeline
 
@@ -300,3 +304,144 @@ def test_the_batch_setting(raw, expected):
 def test_an_unknown_batch_setting_stops_the_api():
     with pytest.raises(ValueError, match=config.STOCKS_BATCH_ENV):
         config.stocks_batch_enabled({config.STOCKS_BATCH_ENV: "maybe"})
+
+
+# ---- the context's signals: each strategy's newest readable one ----
+
+
+def _reference_signals(db, ids, as_of):
+    """The context's signal read before #1664: every signal, newest kept."""
+
+    query = (
+        select(Signal, StrategyVersion)
+        .join(StrategyVersion, StrategyVersion.id == Signal.strategy_version_id)
+        .where(Signal.instrument_id.in_(ids), readable_signal())
+    )
+    if as_of:
+        query = query.where(Signal.signal_date <= as_of)
+    result: dict[int, dict[str, int]] = {}
+    for signal, version in db.execute(
+        query.order_by(desc(Signal.signal_date), desc(Signal.id))
+    ).all():
+        key = registry_key(version.name)
+        if key is not None:
+            result.setdefault(signal.instrument_id, {}).setdefault(key, signal.id)
+    return result
+
+
+def test_the_context_keeps_each_strategys_newest_readable_signal(engine):
+    days = _sessions(END, SESSIONS)
+    with Session(engine, autoflush=False, expire_on_commit=False) as db:
+        stocks = db.scalars(
+            select(Instrument)
+            .where(Instrument.instrument_type != "index")
+            .order_by(Instrument.symbol)
+            .limit(3)
+        ).all()
+        current = db.scalars(
+            select(StrategyVersion).where(StrategyVersion.name == "breakout_v3")
+        ).all()
+        older = StrategyVersion(
+            name="breakout_v1", version="1", formula_version="f1", kind="breakout"
+        )
+        # A second row of the registered strategy (another formula version).
+        other_formula = StrategyVersion(
+            name="breakout_v3",
+            version=current[0].version,
+            formula_version="f-other",
+            kind="breakout",
+        )
+        db.add_all([older, other_formula])
+        db.flush()
+        rows = [
+            # stock 0: the superseded version is newest on a day without v3.
+            (stocks[0], current[0], days[-10]),
+            (stocks[0], older, days[-4]),
+            # stock 1: same day, v3 hides v1; an older other-formula row.
+            (stocks[1], older, days[-2]),
+            (stocks[1], current[0], days[-2]),
+            (stocks[1], other_formula, days[-8]),
+            # stock 2: a newer other-formula row, and one after the cutoff.
+            (stocks[2], current[0], days[-9]),
+            (stocks[2], other_formula, days[-6]),
+            (stocks[2], current[0], days[-1]),
+        ]
+        for number, (stock, version, day) in enumerate(rows):
+            db.add(
+                Signal(
+                    signal_key=f"analysis-test-{number}",
+                    signal_date=day,
+                    instrument_id=stock.id,
+                    strategy_version_id=version.id,
+                    status="observation",
+                    entry_type="breakout",
+                    source_report="fixture-bars",
+                )
+            )
+        db.flush()
+        ids = [stock.id for stock in stocks]
+        as_of = days[-2]
+        context = decision._prepare_decision_context(db, as_of, ids)
+        got = {
+            item_id: {key: signal.id for key, signal in by_key.items()}
+            for item_id, by_key in context["signals_by_instrument"].items()
+            if by_key
+        }
+        assert got == _reference_signals(db, ids, as_of)
+        versions = {
+            item_id: {key: version.id for key, version in by_key.items()}
+            for item_id, by_key in context["strategy_versions_by_instrument"].items()
+            if by_key
+        }
+        assert versions == {
+            item_id: {
+                key: db.get(Signal, signal_id).strategy_version_id
+                for key, signal_id in by_key.items()
+            }
+            for item_id, by_key in got.items()
+        }
+        db.rollback()
+
+
+# ---- a bar older than the cutoff: its change from the cutoff's sessions ----
+
+
+def test_an_older_bar_reads_its_change_without_reading_the_sessions_again(
+    engine, monkeypatch
+):
+    calls = []
+    original = decision.verified_taiex_sessions
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs.get("end_date"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(decision, "verified_taiex_sessions", counted)
+    days = _sessions(END, SESSIONS)
+    with Session(engine, autoflush=False, expire_on_commit=False) as db:
+        stale = db.scalar(select(Instrument).where(Instrument.symbol == "9102"))
+        summary = decision.build_decision_summary(db, stale)
+    # 9102 misses the newest five sessions (the fixture's every third stock).
+    assert summary["price_as_of"] == days[-6].isoformat()
+    assert summary["price_change_status"] == "known"
+    assert summary["previous_close"] is not None
+    assert calls == [days[-1]]
+
+    # The same change as the sessions read up to the bar's own day.
+    monkeypatch.setattr(decision, "verified_taiex_sessions", original)
+    with Session(engine, autoflush=False, expire_on_commit=False) as db:
+        db.info["_decision_taiex_dates"] = {
+            days[-6].isoformat(): original(
+                db, end_date=days[-6], require_provenance=True, limit=120
+            )
+        }
+        stale = db.scalar(select(Instrument).where(Instrument.symbol == "9102"))
+        bar = decision._latest_bar(db, stale.id, days[-1])
+        bars = decision._bars(db, stale.id, days[-1])
+        alone = decision._verified_adjacent_change(db, stale, bar, bars, days[-1])
+    assert alone == (
+        summary["previous_close"],
+        summary["price_change"],
+        summary["price_change_pct"],
+        summary["price_change_status"],
+    )

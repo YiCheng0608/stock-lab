@@ -163,14 +163,21 @@ def _verified_adjacent_change(
         return None, None, None, "missing"
     session_cache = db.info.setdefault("_decision_taiex_dates", {})
     session_key = bar.trading_date.isoformat()
-    if session_key not in session_cache:
-        session_cache[session_key] = verified_taiex_sessions(
-            db,
-            end_date=bar.trading_date,
-            require_provenance=True,
-            limit=120,
-        )
-    sessions = session_cache[session_key]
+    cutoff_sessions = session_cache.get(as_of.isoformat(), [])
+    if session_key not in session_cache and bar.trading_date in cutoff_sessions[1:]:
+        # A bar older than the cutoff (#1664): the cutoff's sessions hold the
+        # bar's day and the session before it, which is all that is read
+        # below, so the verified sessions are not read again for its day.
+        sessions = cutoff_sessions
+    else:
+        if session_key not in session_cache:
+            session_cache[session_key] = verified_taiex_sessions(
+                db,
+                end_date=bar.trading_date,
+                require_provenance=True,
+                limit=120,
+            )
+        sessions = session_cache[session_key]
     try:
         index = sessions.index(bar.trading_date)
     except ValueError:
@@ -322,15 +329,34 @@ def _prepare_decision_context(
         defaultdict(dict)
     )
     if ids:
+        signal_filter: tuple[Any, ...] = (
+            StrategyVersion.id == Signal.strategy_version_id,
+            Signal.instrument_id.in_(ids),
+            readable_signal(),
+        )
+        if as_of:
+            signal_filter += (Signal.signal_date <= as_of,)
+        signal_order = (desc(Signal.signal_date), desc(Signal.id))
+        # Only each (instrument, version)'s newest readable signal is loaded:
+        # the newest per strategy below is the newest of those.  Loading every
+        # signal of the page was about 2,700 rows and 0.9 s of a 30-stock
+        # directory page on the production copy (#1664).
         signal_query = (
             select(Signal, StrategyVersion)
             .join(StrategyVersion, StrategyVersion.id == Signal.strategy_version_id)
-            .where(Signal.instrument_id.in_(ids), readable_signal())
+            .where(
+                Signal.id.in_(
+                    ranked_ids(
+                        Signal.id,
+                        partition_by=(Signal.instrument_id, Signal.strategy_version_id),
+                        order_by=signal_order,
+                        where=signal_filter,
+                    )
+                )
+            )
         )
-        if as_of:
-            signal_query = signal_query.where(Signal.signal_date <= as_of)
         for signal, strategy_version in db.execute(
-            signal_query.order_by(desc(Signal.signal_date), desc(Signal.id))
+            signal_query.order_by(*signal_order)
         ).all():
             # A superseded version's signal is read as its successor (#392).
             strategy_key = registry_key(strategy_version.name)
