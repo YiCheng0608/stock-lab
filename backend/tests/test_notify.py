@@ -310,6 +310,50 @@ def test_the_session_before_skips_the_closed_days(db):
     assert "（規則名單 1 檔見今日名單頁）" in notify.messages(db, date(2026, 9, 8))[1]
 
 
+# The two messages of MONDAY as the 08:45 run sends them, word for word (#1605 AC-4:
+# the 「盤前資金流向」 preview adds an entry only; the messages stay as they were).
+GOLDEN_SHORT = (
+    "AI 短線名單 今日未產出：沒有產出紀錄\n"
+    "\n"
+    "🌎 <b>隔夜美股</b>（09/04 收盤）\n"
+    "S&amp;P 500　無資料（未取得）\n"
+    "NASDAQ　無資料（未取得）\n"
+    "道瓊　無資料（未取得）\n"
+    "🔴 費半　103.00　+3.00%\n"
+    "來源 FinMind"
+)
+REASON = "　根據收盤 233 創 20 日新高、量比 1.39，推論突破格局成形"
+GOLDEN_HOLD = "\n".join(
+    [
+        TITLE,
+        "AI 持有名單 今日新單・生成 08:22・基準日 09/04",
+        "模型 claude-sonnet-5-5・提示 ai_hold_v1",
+        "<b>大盤</b> 中性（把握低）：根據台指期夜盤與結算價持平，推論開盤缺乏方向訊號",
+        "<b>族群</b>：PCB 可能正向",
+        "<b>1. 1477 聚陽</b>｜突破｜把握中",
+        "　進場 站上 233.00（不追 236.50）｜停損 226.00｜目標 243.50／254.50｜RR 1.50",
+        REASON,
+        "<b>2. 2618 長榮航</b>｜回檔到支撐｜把握中",
+        "　進場區 44.40～46.05｜停損 42.00｜目標 48.95｜RR 1.20",
+        REASON,
+        "<b>3. 9999 範例</b>｜突破｜把握中",
+        "　價位未通過核對，未顯示",
+        REASON,
+        "（規則名單 1 檔見今日名單頁）",
+    ]
+)
+
+
+def test_the_messages_are_locked_word_for_word(db):
+    _list_of_t(db)
+    _ai_reading(db)
+    assert notify.messages(db, MONDAY) == [GOLDEN_SHORT, GOLDEN_HOLD]
+    assert [notify.caption(card) for card in notify.read(db, MONDAY)] == [
+        "<b>AI 短線名單 09/07（一）</b>・今日未產出",
+        CAPTION,
+    ]
+
+
 # --- the runs --------------------------------------------------------------------------
 
 
@@ -558,6 +602,22 @@ def test_a_closed_day_sends_nothing(run_env, db):
     # A Saturday too (a manual run).
     assert _send(run_env, date(2026, 9, 5), "manual") == 0
     assert server.requests == []
+
+
+@linux_only
+def test_the_send_does_not_read_the_flow_preview(run_env, monkeypatch):
+    """#1605 AC-4: the 08:45 run neither computes nor sends the preview's section."""
+
+    from worker import briefing_flow
+
+    def broken(*_args, **_kwargs):
+        raise AssertionError("the send read the flow preview")
+
+    monkeypatch.setattr(briefing_flow, "compute", broken)
+    server = run_env.telegram()
+    assert _send(run_env) == 0
+    assert len(server.requests) == 1
+    assert "盤前資金流向" not in _log(run_env)
 
 
 def _methods(server):
