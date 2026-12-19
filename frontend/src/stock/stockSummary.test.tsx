@@ -26,6 +26,7 @@ import {
 import { StrategyBoardPanel } from './StrategyBoardPanel'
 import { closestStrategy, stockVerdict } from './stockSummary'
 import { removedCopyIn } from '../removedCopy.fixtures'
+import { StockRoute } from '../routes'
 
 // Standalone regression module for the stock page layout of Issue 519 (DESIGN_SYSTEM §4 個股頁頁首與摘要卡, §5 個股摘要卡
 // and 策略總表, UI_COPY_SPEC §8.2 摘要卡): the verdict and its reason, the strategy closest to passing with its levels,
@@ -159,41 +160,45 @@ const STOP = '2,364.00'
 // Issue 729: every tab of the stock page, without the copy that left the pages (research status, how-to-read, notes for
 // developers, the disclaimer and the footer's flow note). The 資料來源 tab is where sources and versions are listed, so
 // its indicator formula version stays there.
-for (const tab of ['chart', 'chips', 'financials', 'news', 'research', 'data']) {
-  const page = renderAt(`/stocks/TWSE/2884?tab=${tab}`, <App />, stockClient())
-  if (tab === 'chips') check(page.includes('法人：') && page.includes('融資：'), 'chips: the rows and their source lines are drawn')
-  if (tab === 'financials') check(page.includes('2026 年第 2 季') && page.includes('2026 年 9 月'), 'financials: the quarterly and monthly rows are drawn')
-  const back = removedCopyIn(page).filter((phrase) => !(tab === 'data' && phrase === 'indicators/v1'))
-  check(page.includes('class="stock-tab-content"') && !back.length, `${tab}: removed copy is back on the stock page: ${back.join('、')}`)
-}
-for (const [tab, location] of [['走勢', '/stocks/TWSE/2884'], ['進出場', '/stocks/TWSE/2884?tab=research']] as const) {
-  const page = renderAt(location, <App />, stockClient())
-  const at = (needle: string) => page.indexOf(needle)
-  check(at('class="card stock-header"') >= 0 && at('class="card stock-header"') < at('stock-chart-card') && at('stock-chart-card') < at('class="card stock-summary"') && at('class="card stock-summary"') < at('stock-tabs'),
-    `${tab}: header → chart card → summary card → tabs (${[at('class="card stock-header"'), at('stock-chart-card'), at('class="card stock-summary"'), at('stock-tabs')].join(', ')})`)
-  check(count(page, 'id="stock-chart-title"') === 1 && count(page, 'stock-chart-card') === 1, `${tab}: the daily chart is drawn once on the page`)
-  check(at('stock-chart-card') < at('class="stock-tab-content"') && !page.slice(at('class="stock-tab-content"')).includes('stock-chart-card'), `${tab}: no chart inside the tab content`)
-  // #656: the K-line card above draws price and volume only; the indicator panels and the data table are in 走勢.
-  const chartCard = page.slice(at('stock-chart-card'), at('class="card stock-summary"'))
-  check(chartCard.includes('>K 線</h') && !chartCard.includes('indicator-tab-') && !chartCard.includes('查看圖表資料表') && chartCard.includes('chart-ma-row'), `${tab}: the K-line card has no indicator panel or data table`)
-  const indicatorCards = count(page, 'stock-indicator-card')
-  if (tab === '走勢') {
-    const content = page.slice(at('class="stock-tab-content"'))
-    check(indicatorCards === 1 && content.includes('stock-indicator-card') && ['MACD', 'RSI', 'KD', '布林'].every((label) => content.includes(`>${label}</button>`)) && content.includes('查看圖表資料表（最近 30 根）'), `走勢: the tab holds the indicator panels and the data table (${indicatorCards})`)
-    const windows = [...page.matchAll(/data-bars-window="([^"]+)"/g)].map((match) => match[1])
-    check(windows.length === 2 && windows[0] === windows[1], `走勢: the K-line card and the indicator chart show the same bars: ${windows.join(' / ')}`)
-  } else check(indicatorCards === 0, `${tab}: the indicator card is only in 走勢`)
-  if (tab === '進出場') {
-    const content = page.slice(at('class="stock-tab-content"'))
-    // The phone cards repeat the board's table for 640px and below (display:none on a desktop), so they are left out.
-    const cards = content.indexOf('<div class="strategy-cards">')
-    const shown = content.slice(0, cards) + content.slice(content.indexOf('<section class="panel stock-action-detail"'))
-    // Above the tabs: the summary card's levels and, since #647, the chart note in the same format (decision 6820250353).
-    check(count(page.slice(at('class="card stock-summary"'), at('stock-tabs')), STOP) === 1, '進出場: the summary card keeps its levels above the tabs')
-    check(count(shown, STOP) === 1 && count(shown, '2,458.00') === 1, `進出場: one complete set of levels in the tab, the board's (stop ${count(shown, STOP)}, target ${count(shown, '2,458.00')})`)
-    check(content.includes(candidateLevelsInBoardText('突破條件')) && content.includes(LEVELS_IN_BOARD_TEXT), '進出場: the candidate row and the research action point to the board')
+// Issue 1666: the stock page is its own script (routes.tsx StockRoute); load it first, then render the routes.
+void (async () => {
+  await StockRoute.preload()
+  for (const tab of ['chart', 'chips', 'financials', 'news', 'research', 'data']) {
+    const page = renderAt(`/stocks/TWSE/2884?tab=${tab}`, <App />, stockClient())
+    if (tab === 'chips') check(page.includes('法人：') && page.includes('融資：'), 'chips: the rows and their source lines are drawn')
+    if (tab === 'financials') check(page.includes('2026 年第 2 季') && page.includes('2026 年 9 月'), 'financials: the quarterly and monthly rows are drawn')
+    const back = removedCopyIn(page).filter((phrase) => !(tab === 'data' && phrase === 'indicators/v1'))
+    check(page.includes('class="stock-tab-content"') && !back.length, `${tab}: removed copy is back on the stock page: ${back.join('、')}`)
   }
-}
+  for (const [tab, location] of [['走勢', '/stocks/TWSE/2884'], ['進出場', '/stocks/TWSE/2884?tab=research']] as const) {
+    const page = renderAt(location, <App />, stockClient())
+    const at = (needle: string) => page.indexOf(needle)
+    check(at('class="card stock-header"') >= 0 && at('class="card stock-header"') < at('stock-chart-card') && at('stock-chart-card') < at('class="card stock-summary"') && at('class="card stock-summary"') < at('stock-tabs'),
+      `${tab}: header → chart card → summary card → tabs (${[at('class="card stock-header"'), at('stock-chart-card'), at('class="card stock-summary"'), at('stock-tabs')].join(', ')})`)
+    check(count(page, 'id="stock-chart-title"') === 1 && count(page, 'stock-chart-card') === 1, `${tab}: the daily chart is drawn once on the page`)
+    check(at('stock-chart-card') < at('class="stock-tab-content"') && !page.slice(at('class="stock-tab-content"')).includes('stock-chart-card'), `${tab}: no chart inside the tab content`)
+    // #656: the K-line card above draws price and volume only; the indicator panels and the data table are in 走勢.
+    const chartCard = page.slice(at('stock-chart-card'), at('class="card stock-summary"'))
+    check(chartCard.includes('>K 線</h') && !chartCard.includes('indicator-tab-') && !chartCard.includes('查看圖表資料表') && chartCard.includes('chart-ma-row'), `${tab}: the K-line card has no indicator panel or data table`)
+    const indicatorCards = count(page, 'stock-indicator-card')
+    if (tab === '走勢') {
+      const content = page.slice(at('class="stock-tab-content"'))
+      check(indicatorCards === 1 && content.includes('stock-indicator-card') && ['MACD', 'RSI', 'KD', '布林'].every((label) => content.includes(`>${label}</button>`)) && content.includes('查看圖表資料表（最近 30 根）'), `走勢: the tab holds the indicator panels and the data table (${indicatorCards})`)
+      const windows = [...page.matchAll(/data-bars-window="([^"]+)"/g)].map((match) => match[1])
+      check(windows.length === 2 && windows[0] === windows[1], `走勢: the K-line card and the indicator chart show the same bars: ${windows.join(' / ')}`)
+    } else check(indicatorCards === 0, `${tab}: the indicator card is only in 走勢`)
+    if (tab === '進出場') {
+      const content = page.slice(at('class="stock-tab-content"'))
+      // The phone cards repeat the board's table for 640px and below (display:none on a desktop), so they are left out.
+      const cards = content.indexOf('<div class="strategy-cards">')
+      const shown = content.slice(0, cards) + content.slice(content.indexOf('<section class="panel stock-action-detail"'))
+      // Above the tabs: the summary card's levels and, since #647, the chart note in the same format (decision 6820250353).
+      check(count(page.slice(at('class="card stock-summary"'), at('stock-tabs')), STOP) === 1, '進出場: the summary card keeps its levels above the tabs')
+      check(count(shown, STOP) === 1 && count(shown, '2,458.00') === 1, `進出場: one complete set of levels in the tab, the board's (stop ${count(shown, STOP)}, target ${count(shown, '2,458.00')})`)
+      check(content.includes(candidateLevelsInBoardText('突破條件')) && content.includes(LEVELS_IN_BOARD_TEXT), '進出場: the candidate row and the research action point to the board')
+    }
+  }
+})()
 // The candidate row keeps its entry sentence when the board has no row with the same levels.
 const lone = render(<StrategyBoardPanel board={board([observationBreakout(), observationPullback()], { ...candidateSummary, strategy: 'breakout_v1' })} candidate={breakoutCandidate()} />)
 check(!lone.includes('data-entry-plan="levels-in-board"') && lone.includes(STOP),`candidate row without the same board levels keeps its sentence: ${text(lone).slice(0, 300)}`)
