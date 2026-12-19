@@ -95,7 +95,7 @@ import { MainstreamChart, TodayListsSection } from './candidates/MainstreamViews
 import { StockPlanPanel, TrackingClientProvider, TrackingSection, type TrackingClient } from './tracking/TrackingViews'
 import { DEFAULT_MEMBER_SORT, THEME_BOARD_LIMIT, THEME_NEWS_LIMIT, TODAY_BOARD_LIMIT, memberQuery, parseThemeTab, type ThemeTab } from './themes/themeBoards'
 import { NewsDetailView, NewsListView, StockNewsTimeline } from './news/NewsViews'
-import { HoldingAlert, MarketSummaryLine, TodayHeader } from './today/TodayViews'
+import { HoldingAlertState, MarketSummaryLine, TodayHeader } from './today/TodayViews'
 import { AiListSection } from './today/AiListSection'
 import { MarketPage } from './market/MarketPage'
 import { newsFiltersFromSearch, newsListParams, newsPageSearch, stockNewsParams, type NewsFilters } from './news/newsView'
@@ -474,6 +474,7 @@ export function TodayPage() {
   const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: () => getThemeBoard(board, TODAY_BOARD_LIMIT) })
   const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: () => getCandidates() })
   const data = query.data
+  const dashboardLoading = query.isLoading
   const homeActions = Array.from(new Map(
     [...(data?.actions ?? []), ...(data?.candidates ?? [])]
       .filter((action) => action.action_state !== 'data_insufficient' || action.held === true || action.position_quantity_status === 'unknown')
@@ -482,28 +483,25 @@ export function TodayPage() {
   const modeLabel = !data ? '' : data.mode === 'official' ? '官方單日快照' : data.mode === 'official_partial' ? '官方單日快照（資料仍待補）' : '尚無官方快照'
   // PRODUCT_SPEC §2 (#493, Issue 549): header line → one-line market summary (the overview is on /market) → holding-risk alert → 今日名單 → hot groups (the news card left the home page,
   // Issue 625; news is in each candidate's reasons and on /news). The watched stocks moved to 我的追蹤 (/watch).
+  // Issue 1663: the lists, the hot groups and the holding alert each load and retry on their own; only the header line,
+  // the market line and the alert wait for the dashboard, so a slow or failed dashboard never holds the lists.
   return (
     <div className="page home-page">
       <TodayHeader
-        loading={query.isLoading}
+        loading={dashboardLoading}
         asOf={data?.as_of}
         sourceLabel={data ? data.market.source_label ?? sourceLabel(data.market.source) : ''}
         modeLabel={modeLabel}
         badge={data && <QualityBadge kind="market" status={data.data_quality.latest_run} />}
         scopeText={data && `${data.scan_scope_label ?? '官方標的範圍；只有研究資料足夠的項目可進入行動摘要'} · ${data.market.instruments.toLocaleString()} 檔標的 · ${data.market.bars.toLocaleString()} 筆日行情 · ${homeActions.length.toLocaleString()} 筆行動摘要`}
       />
-    <QueryState loading={query.isLoading} error={query.error}>
-      {data && (
-        <>
-          <MarketSummaryLine overview={data.market_overview} />
-          <HoldingAlert actions={data.holding_actions ?? data.actions ?? []} />
-          <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error }} renderChart={(item) => <CandidateChart item={item} />} renderMainstreamChart={(item) => <MainstreamChart item={item} />} wide={wide}
-            aiList={<AiListSection renderChart={(pick) => <AiPickChart pick={pick} />} wide={wide} />} />
-          <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} />
-          {data.data_quality.error && <div className="warning-box">官方擷取警告：{data.data_quality.error}</div>}
-        </>
-      )}
-    </QueryState>
+      {/* Not while the dashboard loads (it would read 未取得); failed, the line says 未取得 and the alert below has the retry. */}
+      {!dashboardLoading && <MarketSummaryLine overview={data?.market_overview} />}
+      <HoldingAlertState actions={data ? data.holding_actions ?? data.actions ?? [] : undefined} loading={dashboardLoading} error={query.error} onRetry={() => void query.refetch()} />
+      <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <CandidateChart item={item} />} renderMainstreamChart={(item) => <MainstreamChart item={item} />} wide={wide}
+        aiList={<AiListSection renderChart={(pick) => <AiPickChart pick={pick} />} wide={wide} />} />
+      <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />
+      {data?.data_quality.error && <div className="warning-box">官方擷取警告：{data.data_quality.error}</div>}
     </div>
   )
 }

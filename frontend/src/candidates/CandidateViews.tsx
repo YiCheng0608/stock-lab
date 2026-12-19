@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 
 import { Term } from '../components/Term'
 import { useSameAsPage } from '../components/pageDate'
-import { Badge, Card, DataTable, DateBadge, EmptyState, ScoreBar, Skeleton, cx, type Column } from '../components/ui'
+import { Badge, Card, DataTable, DateBadge, EmptyState, RetryButton, ScoreBar, Skeleton, cx, type Column } from '../components/ui'
 import { AiBadge } from '../news/NewsViews'
 import { STRATEGY_LINK_LABEL } from '../strategy/strategyName'
 import { AddPlanButton } from '../tracking/TrackingViews'
@@ -525,8 +525,9 @@ export function TodayCandidateList({ items, renderChart, wide = false, initialCh
   )
 }
 
-// title: 「今日名單」, or 「規則名單」 when it is the background list folded under the AI list (#1146).
-export function CandidatesSection({ data, loading, error, renderChart, wide = false, pick = null, title = '今日名單' }: { data: CandidatesResponse | undefined; loading: boolean; error: unknown; renderChart?: (item: CandidateItem) => ReactNode; wide?: boolean; pick?: string | null; title?: string }) {
+// title: 「今日名單」, or 「規則名單」 when it is the background list folded under the AI list (#1146). onRetry: a failed load
+// gets its own retry (Issue 1663).
+export function CandidatesSection({ data, loading, error, renderChart, wide = false, pick = null, title = '今日名單', onRetry }: { data: CandidatesResponse | undefined; loading: boolean; error: unknown; renderChart?: (item: CandidateItem) => ReactNode; wide?: boolean; pick?: string | null; title?: string; onRetry?: () => void }) {
   const state = data ? candidatesState(data) : null
   const t1 = state?.kind === 'list' ? candidateT1Text(data?.trading_date) : null
   const overnight = overnightUsView(data?.overnight_us)
@@ -549,7 +550,7 @@ export function CandidatesSection({ data, loading, error, renderChart, wide = fa
       {loading
         ? <Skeleton lines={4} label="今日名單載入中…" />
         : error
-          ? <Card><EmptyState title="資料暫時無法載入" reason={errorReason(error)} /></Card>
+          ? <Card><EmptyState title="資料暫時無法載入" reason={errorReason(error)} action={onRetry && <RetryButton onRetry={onRetry} label={`重試載入${title}`} />} /></Card>
           : !state
             ? null
             : state.kind === 'list'
