@@ -33,6 +33,10 @@ const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } });
 // The compose project rule reads COMPOSE_PROJECT_NAME of the session (#976), which an engineer's
 // session has (dispatch.sh): every test sets it itself, so the results do not depend on who runs them.
 delete process.env.COMPOSE_PROJECT_NAME;
+// A hook input with a session_id reads <data>/logs/retired-coordinators.jsonl (#1676): every run
+// gets a data directory that does not exist, never the real one (the tests of that rule make
+// their own).
+process.env.STOCK_DATA_DIR = path.join(os.tmpdir(), `agent-guard-test-no-data-${process.pid}`);
 
 describe('Bash rules', () => {
   const blocked = {
@@ -2258,5 +2262,132 @@ describe('orca worktree parent (#1600)', () => {
   }
   test('Claude PowerShell input is blocked too', () => {
     assert.equal(hook(claude(NO_PARENT[0], 'PowerShell')).code, 2);
+  });
+});
+
+// Retired coordinators (#1676): Orca restores a coordinator terminal that take_over.sh closed
+// (`claude --resume`), and the session could patrol, overwrite the heartbeat and open another
+// coordinator. take_over.sh appends the old session to <data>/logs/retired-coordinators.jsonl;
+// every tool call of a session in it is refused, by session_id alone. The data directory is a
+// temporary one (STOCK_DATA_DIR), never the real one.
+describe('retired coordinator sessions', () => {
+  let data;
+  let logs;
+  let env;
+  const OLD = 'e1761e70-0000-4000-8000-000000000001';
+  const NOW_ID = '50e127a4-0000-4000-8000-000000000002';
+  const row = (old, next, handle = 'term_new') =>
+    JSON.stringify({
+      session_id: old,
+      terminal_handle: 'term_old',
+      successor_session_id: next,
+      successor_terminal_handle: handle,
+      retired_at: '2026-12-19T10:36:00Z',
+    });
+  const call = (sessionId, tool = bash('git status')) => (sessionId === undefined ? tool : { ...tool, session_id: sessionId });
+  before(() => {
+    data = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-retired-'));
+    logs = path.join(data, 'logs');
+    fs.mkdirSync(logs);
+    env = { ...process.env, STOCK_DATA_DIR: data };
+  });
+  after(() => fs.rmSync(data, { recursive: true, force: true }));
+  const list = (text) => fs.writeFileSync(path.join(logs, 'retired-coordinators.jsonl'), text);
+  const unlist = () => fs.rmSync(path.join(logs, 'retired-coordinators.jsonl'), { recursive: true, force: true });
+
+  test('refuses every tool call of a retired session, naming the successor and the tab', () => {
+    list(`${row(OLD, NOW_ID)}\n`);
+    for (const tool of [
+      bash('bash tools/ops/patrol.sh'),
+      bash('git status'),
+      { tool_name: 'Read', tool_input: { file_path: 'README.md' } },
+      { tool_name: 'Monitor', tool_input: { command: 'true' } },
+      { tool_name: 'mcp__codebase-memory-mcp__search_code', tool_input: { pattern: 'x' } },
+    ]) {
+      const result = hook(call(OLD, tool), env);
+      assert.equal(result.code, 2, tool.tool_name);
+      assert.match(result.stderr, /已換手退役.*term_new.*請關掉這個分頁/, tool.tool_name);
+    }
+  });
+
+  test('the current coordinator (the successor in the list) is not refused', () => {
+    list(`${row(OLD, NOW_ID)}\n`);
+    assert.equal(hook(call(NOW_ID), env).code, 0);
+  });
+
+  test('a new coordinator that has not run take_over.sh yet is not refused', () => {
+    // The heartbeat still names the old coordinator; only the list decides.
+    fs.writeFileSync(
+      path.join(logs, 'coordinator-heartbeat.json'),
+      JSON.stringify({ session_id: NOW_ID, terminal_handle: 'term_now', written_at: '2026-12-19T10:00:00Z' }),
+    );
+    list(`${row(OLD, NOW_ID)}\n`);
+    assert.equal(hook(call('9adde082-0000-4000-8000-000000000003', bash('bash tools/ops/take_over.sh term_now')), env).code, 0);
+  });
+
+  test('an engineer session, and input without a session id, are not refused', () => {
+    list(`${row(OLD, NOW_ID)}\n`);
+    assert.equal(hook(call('616e62d7-0000-4000-8000-000000000004'), env).code, 0);
+    assert.equal(hook(call(undefined), env).code, 0);
+    assert.equal(hook(call(''), env).code, 0);
+    // The other rules still apply to it.
+    assert.equal(hook(call('616e62d7-0000-4000-8000-000000000004', bash('git stash clear')), env).code, 2);
+  });
+
+  test('a list that does not exist or cannot be read refuses nothing and says so on one line', () => {
+    unlist();
+    let result = hook(call(OLD), env);
+    assert.equal(result.code, 0);
+    assert.match(result.stderr, /^agent_guard: 退役清單不存在，不擋：.*retired-coordinators\.jsonl\n$/);
+    fs.mkdirSync(path.join(logs, 'retired-coordinators.jsonl'));
+    result = hook(call(OLD), env);
+    assert.equal(result.code, 0);
+    assert.match(result.stderr, /^agent_guard: 退役清單讀不到，不擋：.*retired-coordinators\.jsonl/);
+    assert.equal(result.stderr.trim().split('\n').length, 1);
+    unlist();
+  });
+
+  // SessionStart (resume): the hook cannot end the session (Claude Code 2.1.353 runs the turn
+  // after `continue: false`), so it only tells the user and the model; it never blocks.
+  const start = (sessionId) => {
+    const result = spawnSync(process.execPath, [SCRIPT], {
+      input: JSON.stringify({ session_id: sessionId, hook_event_name: 'SessionStart', source: 'resume', cwd: ROOT }),
+      encoding: 'utf8',
+      env,
+    });
+    return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+  };
+  test('SessionStart tells a resumed retired session and the user to close the tab, exit 0', () => {
+    list(`${row(OLD, NOW_ID)}\n`);
+    const result = start(OLD);
+    assert.equal(result.code, 0);
+    const out = JSON.parse(result.stdout);
+    assert.match(out.systemMessage, /已換手退役.*term_new.*請關掉這個分頁/);
+    assert.equal(out.hookSpecificOutput.hookEventName, 'SessionStart');
+    assert.match(out.hookSpecificOutput.additionalContext, /不要呼叫任何工具/);
+    for (const id of [NOW_ID, '616e62d7-0000-4000-8000-000000000004']) {
+      const other = start(id);
+      assert.equal(other.code, 0);
+      assert.equal(other.stdout, '');
+    }
+    unlist();
+    assert.deepEqual([start(OLD).code, start(OLD).stdout], [0, '']);
+  });
+
+  test('settings run the guard on SessionStart resume', () => {
+    const settings = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude', 'settings.json'), 'utf8'));
+    const [entry] = settings.hooks.SessionStart;
+    assert.equal(entry.matcher, 'resume');
+    assert.equal(entry.hooks[0].command, 'node "$CLAUDE_PROJECT_DIR/tools/ops/agent_guard.cjs"');
+  });
+
+  test('a broken row refuses nothing by itself; the rows that can be read still count', () => {
+    list(`{"session_id":\n[]\n{"session_id":7}\n${row(OLD, NOW_ID)}\n`);
+    const old = hook(call(OLD), env);
+    assert.equal(old.code, 2);
+    const other = hook(call('616e62d7-0000-4000-8000-000000000004'), env);
+    assert.equal(other.code, 0);
+    assert.match(other.stderr, /^agent_guard: 退役清單有 3 列讀不懂，略過：/);
+    unlist();
   });
 });

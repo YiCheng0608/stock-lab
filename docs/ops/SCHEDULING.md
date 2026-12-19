@@ -115,9 +115,9 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - 當日 candidate run 與它的候選列。
   - 族群分數：筆數、最大 id、rank 總和，以及近 14 天的 `details_json` 長度。
   - 近 7 天事件：筆數與最大 id。
-  - bars 的最大 id。
+  - 分級會讀的 bars 的最大 id（[#1677](https://github.com/YiCheng0608/stock-lab/issues/1677)）：交易日不晚於當日，且不是指數或期貨，TWSE 加權指數（`TAIEX`／`TWII`）除外。分級只讀到當日為止的加權指數交易日（`verified_taiex_sessions`），以及有訊號的標的（analyze 只對個股、ETF、新股寫訊號）最近 60 個交易日的 bar（`_short_of_bars`）。所以 daily 之後才寫的櫃買指數與加權指數升級（index-bars）、美股指數、台指期夜盤，以及當日之後的 bar，都不會讓預算過期。
   - `group_memberships`、`theme_groups`、`instruments`（投影讀的欄位）的 hash。
-- **何時回退即時計算**：沒有當日的列（`missing`），或指紋不同（`stale`）。指紋不同的例子：daily 重跑、手動 analyze、candidates、strategy-levels、族群或成員變動、版本升級。回應以 `action_tier_source`（dashboard）、`summary.tier_source`（actions）標示 `source`（`precomputed`／`live`）、`reason` 與 `computed_at`。
+- **何時回退即時計算**：沒有當日的列（`missing`），或指紋不同（`stale`）。指紋不同的例子：daily 重跑、手動 analyze、candidates、strategy-levels、族群或成員變動、版本升級、補進當日（含）以前的個股、ETF 或加權指數 bar。指數與期貨的 bar 和當日之後的 bar 不算（見上一點）。回應以 `action_tier_source`（dashboard）、`summary.tier_source`（actions）標示 `source`（`precomputed`／`live`）、`reason` 與 `computed_at`。
 - **重算**：手動重跑上述步驟之後，跑 `action-tiers --date <該日>` 補回預算；不跑也不會錯，只是頁面在下一次 daily 之前都走即時計算。
 - **指紋看不到的變動**：bar 被刪除、TAIEX 的 raw provenance 被原地改寫。目前的程式沒有刪 bar 的路徑。以後若新增，或真的遇到這兩種情況，跑一次 `action-tiers`。
 - **規則變更**：改了 `daily_action_tiers` 讀的內容、而指紋不會跟著變時（例如新增一個輸入表），要升 `ACTION_TIER_STORE_VERSION`。

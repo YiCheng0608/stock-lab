@@ -23,7 +23,7 @@
 1. 偵測：由 `patrol.sh` 做，達下面「統籌換手」的條件時表頭與最後一行印「已達換手條件」、exit 10。壓縮次數與 context 怎麼數、讀不到時印什麼，以及量接手加了多少 context（`session_cost.py takeover`）時讀[參考「換手偵測」](ops/COORDINATOR_REFERENCE.md#換手偵測)。
 2. 執行（含換手空窗）：要換手時讀[參考「執行換手」](ops/COORDINATOR_REFERENCE.md#執行換手)。
 3. 接回：新 session 沒接上時，同上。
-4. 收尾：由新統籌的 [`take_over.sh`](../tools/ops/take_over.sh) 做。`close` 步驟對舊 terminal 送短訊之前，腳本會印出舊 terminal 的畫面與 `draft`（輸入框裡還沒送出的字，短訊送出後就沒了；有字時多印一行提示），新統籌照印出的內容看最後一個回合與 `draft`：有使用者交代、而舊統籌沒照第 2 點（換手空窗）留到 #1 的事，由新統籌在 #1 補一則 `決定：` 並照常處理；只是問進度就在回覆使用者時一併回答。讀舊 terminal 那一步就失敗、沒有印出畫面時，讀[參考「接手腳本的步驟」](ops/COORDINATOR_REFERENCE.md#接手腳本的步驟)。
+4. 收尾：由新統籌的 [`take_over.sh`](../tools/ops/take_over.sh) 做，舊統籌記入[退役清單](ops/COORDINATOR_REFERENCE.md#退役清單)。`close` 步驟對舊 terminal 送短訊之前，腳本會印出舊 terminal 的畫面與 `draft`（輸入框裡沒送出的字，短訊送出後就沒了），新統籌看最後一個回合與 `draft`：有使用者交代、而舊統籌沒照第 2 點（換手空窗）留到 #1 的事，由新統籌在 #1 補一則 `決定：` 並照常處理；只是問進度就在回覆使用者時一併回答。讀舊 terminal 就失敗時，讀[參考「接手腳本的步驟」](ops/COORDINATOR_REFERENCE.md#接手腳本的步驟)。
 5. 換手不通知工程師（細節同第 2 點）。新統籌之後給工程師的留言仍照[開工](WORKFLOW.md#任務流程)的反方向規則通知 terminal。
 
 ## 無人值守運作

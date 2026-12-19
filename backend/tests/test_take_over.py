@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import subprocess
+import time
 
 import pytest
 
@@ -1670,3 +1671,237 @@ def test_replace_coordinator_row_takes_one_line_only() -> None:
         _cj().replace_coordinator_row("## 現任統籌\n- old\n", "- a\n- b")
     with pytest.raises(ValueError):
         _cj().replace_coordinator_row("## 現任統籌\n- old\n", "no dash")
+
+
+# --- retired coordinators (#1676) ------------------------------------------------------
+# Orca restores coordinator terminals take_over.sh closed (2026-12-19 18:36, 9 of them;
+# 2026-12-20 01:54, 2): each `claude --resume`s the old session. The close step appends
+# the old session to <data>/logs/retired-coordinators.jsonl, which agent_guard.cjs and
+# coordinator_agent.sh read.
+
+RETIRED = "retired-coordinators.jsonl"
+
+
+def _retired(h: Harness) -> list[dict]:
+    path = h.data / "logs" / RETIRED
+    if not path.exists():
+        return []
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _row(old="sess-old", handle="term_old") -> dict:
+    return {
+        "session_id": old,
+        "terminal_handle": handle,
+        "successor_session_id": "sess-new",
+        "successor_terminal_handle": "term_new",
+        "retired_at": "2026-10-25T12:00:00Z",
+    }
+
+
+def test_close_retires_the_old_session(to: Harness) -> None:
+    """AC-1: a close that closed the old terminal appends one row, and the record keeps
+    the old session id for a run going on with --from."""
+    (to.data / "logs" / RETIRED).write_text(
+        json.dumps({"session_id": "sess-older"}) + "\n", encoding="utf-8"
+    )
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [{"session_id": "sess-older"}, _row()]
+    assert (
+        f"退役清單：sess-old（term_old）由 term_new 接手（{to.data.as_posix()}/logs/{RETIRED}）"
+        in _out(result)
+    )
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        lambda h: h.write("wait_never", ""),
+        lambda h: h.answer("orca_terminal_send", {"ok": False, "error": "x"}),
+        lambda h: h.answer("orca_terminal_close", {"ok": False, "error": "x"}),
+        lambda h: h.answer("orca_terminal_read", {"ok": False, "error": "gone"}),
+        lambda h: h.write("fail_patch", ""),
+    ],
+    ids=["never-idle", "send-fails", "close-fails", "gone", "before-close"],
+)
+def test_a_close_that_fails_retires_nothing(to: Harness, setup) -> None:
+    setup(to)
+    result = _take_over(to, "term_old")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert not (to.data / "logs" / RETIRED).exists()
+
+
+def test_going_on_from_close_retires_the_old_session(to: Harness) -> None:
+    to.write("wait_never", "")
+    assert _take_over(to, "term_old").returncode == 1
+    assert _retired(to) == []
+    (to.fake / "wait_never").unlink()
+    result = _take_over(to, "term_old", "--from", "close", "--comment-url", COMMENT_URL)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [_row()]
+
+
+def test_going_on_without_the_old_terminal_retires_the_old_session(to: Harness) -> None:
+    """The old terminal went away after a failed close: --no-old-terminal --from close
+    (the command the failure prints) still retires the session the heartbeat named."""
+    to.answer("orca_terminal_read", {"ok": False, "error": "gone"})
+    assert _take_over(to, "term_old").returncode == 1
+    result = _take_over(
+        to, "--no-old-terminal", "--from", "close", "--comment-url", COMMENT_URL
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [_row()]
+
+
+def test_no_old_terminal_retires_the_heartbeats_session(to: Harness) -> None:
+    result = _take_over(to, "--no-old-terminal")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [_row()]
+
+
+def test_no_old_session_retires_nothing_and_says_so(to: Harness) -> None:
+    (to.data / "logs" / "coordinator-heartbeat.json").unlink()
+    result = _take_over(to, "--no-old-terminal")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == []
+    assert any(ln.startswith("退役清單：未寫") for ln in _out(result))
+
+
+def test_a_session_already_retired_is_not_written_twice(to: Harness) -> None:
+    (to.data / "logs" / RETIRED).write_text(json.dumps(_row()) + "\n", encoding="utf-8")
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [_row()]
+
+
+def test_a_list_that_cannot_be_written_fails_close(to: Harness) -> None:
+    (to.data / "logs" / RETIRED).mkdir()
+    result = _take_over(to, "term_old")
+    assert result.returncode == 1, result.stdout + result.stderr
+    line = _last(result)
+    assert line["failed"] == "close"
+    assert "退役清單" in line["reason"]
+    assert "--no-old-terminal --from close" in line["reason"]
+    # The old terminal is closed: relisten is skipped on going on, so the listener is
+    # started by hand after it (PR #1681 review 2).
+    assert "bash tools/ops/wake_listener_start.sh" in line["reason"]
+
+
+def test_a_row_without_a_newline_before_it_gets_one(to: Harness) -> None:
+    """PR #1681 review 3: a row added by hand without its newline; the new row goes on a
+    line of its own, and each line is one JSON object agent_guard.cjs can read."""
+    (to.data / "logs" / RETIRED).write_text(
+        json.dumps({"session_id": "sess-older"}), encoding="utf-8"
+    )
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [{"session_id": "sess-older"}, _row()]
+
+
+# --- coordinator_agent.sh (#1676) -------------------------------------------------------
+
+FAKE_CLAUDE = (
+    '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >>"$FAKE_DIR/claude_calls.log"\n'
+)
+FLAGS = "--model claude-opus-5-5 --effort xhigh --autocompact 400k"
+
+
+@pytest.fixture
+def agent(tmp_path) -> Harness:
+    h = Harness(tmp_path)
+    path = h.bin / "claude"
+    path.write_text(FAKE_CLAUDE, encoding="utf-8", newline="\n")
+    path.chmod(0o755)
+    return h
+
+
+def _heartbeat(h: Harness, session="sess-now", minutes=5) -> None:
+    from test_coordinator_scripts import NOW
+
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(NOW - minutes * 60))
+    (h.data / "logs" / "coordinator-heartbeat.json").write_text(
+        json.dumps(
+            {"session_id": session, "terminal_handle": "term_now", "written_at": at},
+            separators=(",", ":"),
+        ),
+        encoding="utf-8",
+    )
+
+
+def _start(h: Harness, *args: str) -> subprocess.CompletedProcess:
+    return h.run("coordinator_agent.sh", *args, STOCK_AGENT_PROVIDER="claude")
+
+
+def test_agent_refuses_to_resume_a_retired_session(agent: Harness) -> None:
+    """AC-1: the restored old coordinator's resume (2026-12-19, 2026-12-20)."""
+    (agent.data / "logs" / RETIRED).write_text(
+        json.dumps(_row("e1761e70-aaaa", "term_old")) + "\n", encoding="utf-8"
+    )
+    result = _start(agent, "e1761e70-aaaa")
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "已換手退役" in result.stderr and "term_new" in result.stderr
+    assert "請關掉這個分頁" in result.stderr
+    assert agent.calls("claude") == []
+
+
+def test_agent_refuses_a_second_coordinator_while_the_heartbeat_is_fresh(
+    agent: Harness,
+) -> None:
+    """AC-1: a heartbeat of another session under 60 minutes old without its handoff
+    marker: neither a new session nor the resume of another one starts."""
+    _heartbeat(agent, minutes=59)
+    for args in ((), ("sess-other",)):
+        result = _start(agent, *args)
+        assert result.returncode == 3, result.stdout + result.stderr
+        assert "term_now" in result.stderr and "sess-now" in result.stderr
+    assert agent.calls("claude") == []
+
+
+@pytest.mark.parametrize(
+    ("setup", "args"),
+    [
+        # The current coordinator opens its successor: its handoff marker is there.
+        (
+            lambda h: (
+                _heartbeat(h),
+                (h.data / "logs" / "handoff-sess-now.json").write_text(
+                    "{}", encoding="utf-8"
+                ),
+            ),
+            (),
+        ),
+        # The current coordinator itself is resumed (after a reboot).
+        (lambda h: _heartbeat(h), ("sess-now",)),
+        # The heartbeat is an hour old, or there is none.
+        (lambda h: _heartbeat(h, minutes=60), ()),
+        (lambda h: None, ()),
+        # A heartbeat that cannot be read is no live coordinator: a line, then the start.
+        (
+            lambda h: (h.data / "logs" / "coordinator-heartbeat.json").write_text(
+                "{", encoding="utf-8"
+            ),
+            (),
+        ),
+        # The list does not exist (no take-over yet), or cannot be read.
+        (lambda h: None, ("sess-any",)),
+        (lambda h: (h.data / "logs" / RETIRED).mkdir(), ("sess-any",)),
+    ],
+    ids=[
+        "handoff",
+        "resume-current",
+        "stale",
+        "no-heartbeat",
+        "bad-heartbeat",
+        "no-list",
+        "list-unreadable",
+    ],
+)
+def test_agent_starts_otherwise(agent: Harness, setup, args: tuple) -> None:
+    """AC-2: the hand-over itself, the current coordinator's resume and a start with no
+    live coordinator go on as before."""
+    setup(agent)
+    result = _start(agent, *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    want = FLAGS + (f" --resume {args[0]}" if args else "")
+    assert agent.calls("claude") == [want]

@@ -6,6 +6,7 @@
   {"name": "home-holdings", "path": "/api/home/holdings"},
   {"name": "candidates-latest", "path": "/api/candidates"},
   {"name": "themes-industry-5", "path": "/api/themes?board=industry&limit=5"},
+  {"name": "actions", "path": "/api/actions"},
   {"name": "stocks-30", "path": "/api/stocks?page=1&page_size=30"},
   {"name": "ai-list-hold", "path": "/api/ai-list"},
   {"name": "ai-list-short", "path": "/api/ai-list?kind=short"},

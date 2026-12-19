@@ -42,7 +42,7 @@ from .strategies import NEWER_VERSIONS, REGISTRY
 # Bump when daily_action_tiers (or what it reads) changes in a way the basis
 # below does not show, e.g. a new input table: stored days then stop matching
 # and the pages compute live until ``worker.cli action-tiers`` rewrites them.
-ACTION_TIER_STORE_VERSION = "action_tier_store_v1"
+ACTION_TIER_STORE_VERSION = "action_tier_store_v2"
 # DailyTier fields in rows_json order, after the instrument id.
 _FIELDS = (
     "tier",
@@ -93,7 +93,23 @@ _EVENTS = (
     "SELECT count(*), max(id), total(instrument_id) FROM events "
     "WHERE instrument_id IS NOT NULL AND event_date BETWEEN :start AND :day"
 )
-_BARS = "SELECT max(id) FROM market_bars"
+# The bars daily_action_tiers reads (#1677): rows on or before the day, of
+# any instrument but an index or futures contract other than the TWSE
+# benchmark.  The tiers read the benchmark's sessions up to the day
+# (coverage.verified_taiex_sessions) and the 60-session window of the
+# instruments with a signal (decision._short_of_bars; analyze writes signals
+# of stocks, ETFs and IPOs only).  So the TPEx index and the TAIEX upgrade of
+# index-bars, the US indices and the night futures, and every bar dated after
+# the day, leave the stored day current.  The newest such id, by a walk down
+# the rowids (``+`` keeps the planner off the trading_date index): the rows
+# written after the day's bars are few, so the walk stops early.
+_BARS = (
+    "SELECT (SELECT bars.id FROM market_bars AS bars "
+    "WHERE +bars.trading_date <= :day AND bars.instrument_id NOT IN ("
+    "SELECT id FROM instruments WHERE instrument_type IN ('index', 'futures') "
+    "AND NOT (exchange = 'TWSE' AND symbol IN ('TAIEX', 'TWII'))) "
+    "ORDER BY bars.id DESC LIMIT 1)"
+)
 
 
 def action_tier_basis(db: Session, as_of: date) -> dict[str, Any]:
@@ -148,7 +164,7 @@ def action_tier_basis(db: Session, as_of: date) -> dict[str, Any]:
             _EVENTS,
             {"start": (as_of - timedelta(days=7)).isoformat(), "day": day},
         ),
-        "bars": aggregate(db, _BARS),
+        "bars": aggregate(db, _BARS, {"day": day}),
         "taxonomy": taxonomy_digest(db),
     }
 
