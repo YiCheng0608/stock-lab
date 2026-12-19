@@ -3105,6 +3105,10 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 | BU1 | 55 | 驗證段反轉 | 2026-12-13 | 2.15／−1.41 | [探索 #1578 7672054572](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672054572)、[驗證 #1578 7672249194](https://github.com/YiCheng0608/stock-lab/issues/1578#issuecomment-7672249194) |
 | BV1 | 56 | 沒有通過（探索段） | 2026-12-18 | 0.37 | [#1622 7835147424](https://github.com/YiCheng0608/stock-lab/issues/1622#issuecomment-7835147424) |
 | BW1 | 57 | 沒有通過（探索段） | 2026-12-18 | 0.21 | [#1625 7835500591](https://github.com/YiCheng0608/stock-lab/issues/1625#issuecomment-7835500591) |
+| BX1 | 58 | 沒有通過（探索段） | 2026-12-19 | −2.02 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
+| BX2 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.91 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
+| BX3 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.45 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
+| BX4 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.65 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
 - S1～S3、X3、X4、X7、H1 用到月營收或 EPS。研究 DB 多數下市公司沒有月營收，偏差有利於假設，處理照 [#867 決定 7032683717](https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7032683717)。
@@ -12486,6 +12490,32 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **已下市公司**：`explore_research.delisted_count`，名單日的第一天到段的最後一個交易日之間至少 1 檔。
 - **漲跌幅依日期**：探索段在 2015-05-29 以前的部分照 ±7% 判漲跌停（[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），之後 ±10%。
 - **下一名遞補**：買不到的（漲停一字鎖、名單日已在最後一根日線之後）照 #1604：`tradable_picks` 先去掉最後一根日線之後的，`simulate` 再取前 5 名；漲停一字鎖的那一份留現金。
+
+#### 第五十八輪探索段結果
+
+2026-12-19 在研究 DB 跑一次（統籌[決定 7866012148](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866012148)、[7866128926](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866128926)，[回報 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186)，結論[決定 7866629965](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866629965)）：
+
+```bash
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 --name research-1606-explore \
+  -v stock-lab-research:/research -v "$PWD":/app:ro -v <輸出目錄>:/out \
+  stock-lab-backend:v1.2.126 python -B tools/research/round58_research.py --db /research/stock.db \
+  --segment exploration --hypotheses BX1,BX2,BX3,BX4 --out /out
+```
+
+- `tool_commit` `2b6a6e53`（容器沒掛 `.git`，DB 旁紀錄檔記 `unknown`，repo 的 `tools/research/explore_ledger.json` 寫這個 commit），image `stock-lab-backend:v1.2.126`；研究 DB 日線到 2026-11-13、`alembic_version` `0079_commodity_prices`。
+- `definitions_sha256` `1f024230b3674d2a741aabb94711b2e03160af514d8e10232fa080e50332b173`；explore.json 的 sha256 `213202243a17d4635cb0441dd8cae5745e9523229e077c5ccfef82327950c780`。
+- 名單日 1,242 個（2014-12-05～2019-12-30），K＝5 的報酬日 2014-12-08～2019-12-31；1,311 秒，峰值 0.92 GB。
+
+| 組 | 對加權指數超額日均（bps） | t | 對 S0 超額日均（bps） | t | 絕對報酬日均（bps） | 對母體超額日均（bps） | 判定 | 結論（AC-3） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BX1 成交額門檻 | −19.13 | −5.66 | −4.30 | −2.02 | −16.66 | −0.60 | 沒有通過（探索段） | 不換 |
+| BX2 價差補充池 | −16.99 | −4.28 | −2.16 | −0.91 | −14.52 | 1.55 | 沒有通過（探索段） | 不換 |
+| BX3 族群動能 | −15.93 | −4.87 | −1.10 | −0.45 | −13.46 | 2.61 | 沒有通過（探索段） | 不換 |
+| BX4 族群集中度 | −16.57 | −5.16 | −1.74 | −0.65 | −14.10 | 1.97 | 沒有通過（探索段） | 不換 |
+
+- 四組對 S0 的超額與絕對報酬都是負的；探索段沒過，照登記不跑驗證段，沒有樣本外的數字，也沒有替換提案。
+- S0 本身對加權指數 t −4.31（K＝5），基線的判讀歸 [#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)。
+- 只列出、不判定：K＝1、3 沒有一組對 S0 t ≥ 2；風險、分行情、滾動窗與重疊見回報。覆蓋和 `--coverage-only` 那次逐年相同，BX4 缺金額的兩欄每年都是 0。
 
 ### 文獻異象清單對照
 

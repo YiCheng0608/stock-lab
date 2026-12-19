@@ -448,6 +448,8 @@ def fixture_segments(monkeypatch, tmp_path):
     research = lib._load("backtest_research")
     monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
     monkeypatch.setenv("STOCK_DATA_DIR", str(tmp_path / "production"))
+    # the public ledger has the real BX1～BX4 (#1606); the tests use their own
+    monkeypatch.setattr(ex, "REPO_LEDGER", tmp_path / "repo-ledger.json")
     days = trading_days(SESSIONS)
     monkeypatch.setattr(
         tool,
