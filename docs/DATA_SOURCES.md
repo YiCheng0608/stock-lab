@@ -1422,7 +1422,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 每個回應存一筆 raw（`source=mops`，endpoint 帶 `companyId`、`year`、`season`），每家寫完就 commit。一天一筆 `ingestion_runs`（`run_type=quarterly_statements_season`），記請求數、`deferred`、`no_data`、`failed`、`late_written` 與各結果家數。
     - 現金流量寫 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`，`data_json.cash_flow` 記 `source=mops_t164sb05`、raw id 與合併／個別，列的其他欄不動。
     - 晚申報的列 `source=mops_t164sb03_04`，`announcement_date` 是第一次讀到的台北日期（`first_seen_fetch_date`）。
-    - 三頁的科目名：資產總額／資產總計、負債總額／負債總計、流動資產合計、流動負債合計、股本合計／股本、歸屬於母公司業主之權益合計；歸屬母公司淨利取損益歸屬段第一個「母公司業主」列（後面那個是綜合損益的）；季底欄與 YTD 欄由欄名（`115年09月30日`、`115年01月01日至115年09月30日`）找。Q4（年報）的損益表與現金流量表 YTD 欄名是 `114年度`（2025Q4），只在第 4 季、只收該季那一年的「年度」欄；年報的母公司業主列寫成 `母公司業主（淨利∕損）`（U+2215），和全形 `／` 都認（[決定 7860465794](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7860465794)）。認不得的回應（別家、別季、缺欄）記失敗。
+    - 三頁的科目名：資產總額／資產總計、負債總額／負債總計、流動資產合計、流動負債合計、股本合計／股本、歸屬於母公司業主之權益合計；歸屬母公司淨利取損益歸屬段第一個「母公司業主」列（後面那個是綜合損益的）；季底欄與 YTD 欄由欄名（`115年09月30日`、`115年01月01日至115年09月30日`）找。Q4（年報）的損益表與現金流量表 YTD 欄名是 `114年度`（2025Q4），只在第 4 季、只收該季那一年的「年度」欄；年報的母公司業主列寫成 `母公司業主（淨利∕損）`（U+2215），和全形 `／` 都認（[決定 7860465794](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7860465794)）。部分半年報（2026Q2 的 6825、7869）損益表的 YTD 欄名是 `115年上半年度`，只在第 2 季、只收該季那一年的「上半年度」欄；同季的現金流量表仍是日期欄名（6825 的 2026Q2 `t164sb05`，2026-12-19 實測），不認上半年度（[#1659](https://github.com/YiCheng0608/stock-lab/issues/1659)）。認不得的回應（別家、別季、缺欄）記失敗。
   - **2026Q2 的歷史**：`quarterly-statements pages --quarter 2026Q2 --pages balance,income` 同一套程式，問該季還沒有列的公司的兩頁，不補現金流量（決定第 3 點），沒有窗口與 90% 的限制；2026-12-19 副本上是 4,002 個請求，以 AC-3 實測每個 4.17 秒算約 4.6 小時。
   - **看門狗**：`invariant_quarterly_statements_coverage`（[WATCHDOG](ops/WATCHDOG.md)）。
 

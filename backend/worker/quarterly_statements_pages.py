@@ -14,7 +14,8 @@ This module reads one answer into the table's columns (thousand NTD, as filed):
 
 - the balance sheet's quarter-end column (titled ``115年09月30日``);
 - the income statement's and cash flow's year-to-date column (``115年01月01日至115年
-  09月30日``; a first quarter's income statement may title it ``115年第1季``);
+  09月30日``; a first quarter's income statement may title it ``115年第1季``, a
+  second quarter's ``115年上半年度``, an annual report ``114年度``);
 - each column's line names in order (``BALANCE``, ``INCOME``, ``CASH_FLOW``): the
   first one with an amount wins, the formats name a line their own way (#1643 提問:
   資產總額／資產總計, 股本合計 or a holding's 股本…).  The parent's net income is
@@ -173,6 +174,11 @@ def read_page(payload: Any, page: str, quarter: Quarter, symbol: str) -> Page:
         wanted = [_date_title(quarter, year_to_date=True)]
         if page == "income" and quarter.quarter == 1:
             wanted.append(f"{quarter.year - 1911}年第1季")
+        if page == "income" and quarter.quarter == 2:
+            # A half-year report may title its income statement's year-to-date
+            # 「115年上半年度」 (6825, 7869 of 2026Q2, #1659; their cash flow is
+            # titled by date); only the quarter's own year.
+            wanted.append(f"{quarter.year - 1911}年上半年度")
         if quarter.quarter == 4:
             # The annual report titles its year 「114年度」 (2025Q4, #1643
             # decision 7860465794); only the quarter's own year.
