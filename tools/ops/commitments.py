@@ -38,8 +38,9 @@ Exit 2 for add and done when the lock stays held past 5 seconds (nothing written
   ac LOGS ISSUE
       The AC rule of a closed Issue (#1275; uncovered_ac below), stdin the Issue as
       `gh issue view --json body` prints it: nothing and exit 0 when every AC line is
-      ticked or has a commitment not kept yet that names it; else exit 5 and the AC not
-      covered on one line ("AC-1、AC-3"). Exit 2 when the commitments file cannot be read
+      ticked or has a commitment not kept yet that names it (AC-2, or a range such as
+      AC-1～3, AC-1～AC-4, AC-1~3 that holds it; named_ac, #1675); else exit 5 and the
+      AC not covered on one line ("AC-1、AC-3"). Exit 2 when the commitments file cannot be read
       (the reason on stderr; read only when an AC line is not ticked), 1 when stdin has no
       body. Nothing is written.
 """
@@ -451,10 +452,15 @@ def done(logs: str, now: int, session: str, args: list[str]) -> int:
 # by close_task.sh (before it deletes anything) and take_over.sh's closed step
 # (coordinator_json.closed_check): every `- [ ] AC-<n>` line of the body (spaces before
 # it allowed) needs a commitment not kept yet of that Issue (its issue field or its link)
-# whose text names AC-<n> (no digit after it: AC-1 is not AC-10). A ticked line
-# (`- [x]`, `- [X]`) and a struck one (`- [ ] ~~AC-3：…~~`, moved or dropped by a 決定：)
-# are not open.
+# whose text names AC-<n> (no digit after it: AC-1 is not AC-10), one by one or in a
+# range (named_ac). A ticked line (`- [x]`, `- [X]`) and a struck one
+# (`- [ ] ~~AC-3：…~~`, moved or dropped by a 決定：) are not open.
 AC_OPEN = re.compile(r"^[ \t]*- \[ \] AC-(\d+)(?!\d)", re.M)
+# AC-<a>, or a range AC-<a>～<b> / AC-<a>～AC-<b> (`～` or `~`, spaces around it
+# allowed): the commitments c434 (#1487, "AC-1～AC-4") and c552 (#1607, "勾 AC-1～3")
+# were read as naming their two ends only, and the AC between them were reported as
+# promised by nothing (#1675).
+AC_NAMED = re.compile(r"AC-(\d+)(?!\d)(?:[ \t]*[~～][ \t]*(AC-)?(\d+)(?!\d))?")
 
 
 class Unreadable(Exception):
@@ -491,6 +497,24 @@ def _of_issue(commitment: dict, issue: int) -> bool:
     return bool(m) and int(m.group(1)) == issue
 
 
+def named_ac(text: str) -> list[tuple[int, int]]:
+    """The AC TEXT names, as (first, last) spans: AC-2 is (2, 2), AC-1～3 and AC-1～AC-3
+    are (1, 3). A range whose ends are reversed (AC-3～1) is no range, as it may be a
+    slip either way: only what it writes out counts, AC-3 there and AC-3 and AC-1 in
+    AC-3～AC-1, so the AC between them are still reported, never taken as promised."""
+    spans = []
+    for first, prefix, last in AC_NAMED.findall(text):
+        a = int(first)
+        b = int(last) if last else a
+        if a <= b:
+            spans.append((a, b))
+        else:
+            spans.append((a, a))
+            if prefix:
+                spans.append((b, b))
+    return spans
+
+
 def uncovered_ac(body: str, issue: int, adds) -> list[int]:
     """The AC lines of BODY not ticked that no commitment in ADDS (not kept yet) of ISSUE
     names. ADDS is a list, or a callable returning one (open_adds of the logs), called
@@ -500,12 +524,10 @@ def uncovered_ac(body: str, issue: int, adds) -> list[int]:
         return []
     if callable(adds):
         adds = adds()
-    texts = [c.get("text") or "" for c in adds if _of_issue(c, issue)]
-    return [
-        n
-        for n in numbers
-        if not any(re.search(rf"AC-{n}(?!\d)", text) for text in texts)
+    spans = [
+        span for c in adds if _of_issue(c, issue) for span in named_ac(c.get("text") or "")
     ]
+    return [n for n in numbers if not any(a <= n <= b for a, b in spans)]
 
 
 def ac_names(numbers: list[int]) -> str:

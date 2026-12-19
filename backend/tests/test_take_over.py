@@ -1511,6 +1511,43 @@ def test_closed_check_ac_rule_in_process() -> None:
     )
 
 
+# #1675 AC-2: what a commitment's text names. Open: AC-1 to AC-4 and AC-10.
+RANGE_BODY = "".join(f"- [ ] AC-{n}：留著。\n" for n in (1, 2, 3, 4, 10))
+
+
+@pytest.mark.parametrize(
+    ("text", "left"),
+    [
+        ("勾 AC-1～3", [4, 10]),
+        ("勾 AC-1～AC-4", [10]),
+        ("勾 AC-1～4", [10]),
+        ("勾 AC-1~3", [4, 10]),
+        ("勾 AC-1 ～ AC-3", [4, 10]),
+        ("勾 AC-2～2", [1, 3, 4, 10]),
+        # AC-1 is not AC-10, nor is a range to 4 one to 10.
+        ("勾 AC-1", [2, 3, 4, 10]),
+        ("勾 AC-1～4、AC-10", []),
+        ("勾 AC-10", [1, 2, 3, 4]),
+        ("勾 AC-100～AC-102", [1, 2, 3, 4, 10]),
+        # Reversed ends are no range: only what is written out counts.
+        ("勾 AC-3～1", [1, 2, 4, 10]),
+        ("勾 AC-3～AC-1", [2, 4, 10]),
+        # A struck AC or a `~~` after one is no range.
+        ("~~AC-1~~ AC-3", [2, 4, 10]),
+        ("AC-1~~3", [2, 3, 4, 10]),
+    ],
+)
+def test_uncovered_ac_takes_a_range(text: str, left: list[int]) -> None:
+    """#1675 AC-1, AC-2: a range (～ or ~, AC-<b> or <b> at its end) names every AC
+    between its ends; AC-1 never covers AC-10; reversed ends name only what they write."""
+    commitments = _cj()._commitments()
+    adds = [{**C53, "text": text}]
+    assert commitments.uncovered_ac(RANGE_BODY, 1043, adds) == left
+    # A range in a commitment of another Issue names nothing here.
+    other = [{**C53, "issue": 1044, "url": None, "text": text}]
+    assert commitments.uncovered_ac(RANGE_BODY, 1043, other) == [1, 2, 3, 4, 10]
+
+
 def test_closed_check_without_git_listings_says_so() -> None:
     doc = {"data": {"search": {"issueCount": 1, "nodes": [_issue(900)]}}}
     lines = _cj().closed_check(doc, None, None, "T")

@@ -826,8 +826,9 @@ def closed_check(
     An Issue not dropped (not planned, duplicate) is checked by its AC lines too (#1275,
     commitments.uncovered_ac): ADDS is the commitments not kept yet (open_adds), or why
     they could not be read (None: not given). An AC line not ticked that none of them
-    names is a problem; an Issue whose body was not read, or one with an AC line not
-    ticked while ADDS was not read, is listed as "AC 未查完", never counted as fine.
+    names (one by one or in a range such as AC-1～3, #1675) is a problem; an Issue whose
+    body was not read, or one with an AC line not ticked while ADDS was not read, is
+    listed as "AC 未查完", never counted as fine.
     """
     search = get(doc, "data.search") or {}
     nodes = [n for n in search.get("nodes") or [] if isinstance(n, dict)]
