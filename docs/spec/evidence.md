@@ -18,6 +18,7 @@
 - **可比較**：T 之後的 N 個交易日每天都有日線、沒有停牌才算；其餘不計，不補值。T+N 還沒到的記「未到期」。
 - **還原**：除權息與分割以產品自己的價格因子換算到同一基準。減資停止買賣與面額變更的跳動，第三十六輪以前的工具不還原、照原樣留在價格裡，規模見 [#1340](https://github.com/YiCheng0608/stock-lab/issues/1340)。第三十七輪起的工具以官方恢復買賣參考價還原減資停止買賣（`trading_halts`，`portfolio_research.load_market(capital_reduction=True)`，[#1343](https://github.com/YiCheng0608/stock-lab/issues/1343)，做法見[第 2 步的工具](#第-2-步的工具)）；2011 年以前上市、2013 年以前上櫃沒有 `trading_halts`，不還原；`round37_research` 第 3 版起面額變更的停止買賣也以同一個參數還原（[#1349](https://github.com/YiCheng0608/stock-lab/issues/1349)），官方表上市 2019 年、上櫃 2019-09-09 起才有。正式 DB 的 `capital_reduction` 與 `par_value_change` 因子列（[#1347](https://github.com/YiCheng0608/stock-lab/issues/1347)、[#1357](https://github.com/YiCheng0608/stock-lab/issues/1357)）研究工具不讀（`research_report.load_actions`），在正式 DB 副本上跑的前瞻照原口徑。
 - **母體**：當日有成交、沒有停牌、20 日均量達 1,000 張的股票與 IPO（與候選池的流動性門檻相同）。依 `instrument_type` 取，不看現在的 `status`，所以之後下市的股票在它有交易的日子仍在母體裡。
+- **轉板**：上櫃轉上市（與上市轉上櫃）的公司在研究 DB 是兩個標的，研究工具預設各算各的（轉板不接）：新標的前 19 個交易日湊不滿 20 日均量、不在母體，日線回看在新標的上重新起算，舊標的在最後一根之後離開。載入時可以選擇把相接的兩個標的接成一個序列（`join_transfers`，預設關，[#1648](https://github.com/YiCheng0608/stock-lab/issues/1648)）；新登記的假設要開，在登記的實作釋義寫明，沒寫就是不接。配對規則、白名單與各資料怎麼接見 [RESEARCH_DB 研究工具的轉板銜接](../ops/RESEARCH_DB.md#研究工具的轉板銜接1648)。
 - **超額報酬**：減去同日母體的等權平均。它不受成本假設影響。
 - **成本**：成績單另列扣成本的報酬，預設來回 58.5 bps（兩次手續費 0.1425% 加證交稅 0.3%，未折讓）。
 - **切分**：探索段 2024-09-30～2025-12-31，驗證段 2026-01-01 起，與 #567 相同，在看任何結果前固定。
