@@ -74,6 +74,7 @@ def test_x4_is_the_frozen_entry():
         "A1",
         "X4-product",
         "C1",  # #1316
+        "BZ1",  # #1685
     }
     entry = tool.WATCHES["X4"]
     assert entry == {
@@ -203,6 +204,7 @@ def test_h2_product_is_x2_frozen_in_the_product():
         "A1",
         "X4",
         "C1",
+        "BZ1",
     ]
     # 已進產品 on 輸給基準: the coordinator proposes delisting in #1
     note = tool.KIND_NOTES["已進產品"]
