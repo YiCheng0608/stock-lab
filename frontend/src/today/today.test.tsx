@@ -469,7 +469,7 @@ async function homeUnder(scenario: HomeScenario, locations: readonly string[]): 
   }) as typeof fetch
   const started = Date.now()
   try {
-    const others = client.getQueryCache().getAll().filter((query) => query.options.enabled !== false).map((query) => {
+    const others = client.getQueryCache().getAll().filter((query) => (query.options as { enabled?: unknown }).enabled !== false).map((query) => {
       const run = client.prefetchQuery({ queryKey: query.queryKey, queryFn: query.options.queryFn })
       return query.queryKey[0] === 'dashboard' && scenario.dashboard === 'delay' ? null : run
     })
