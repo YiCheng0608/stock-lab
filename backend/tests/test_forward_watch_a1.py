@@ -93,6 +93,7 @@ def test_a1_is_round17s_a1_frozen_as_forward_watch():
         "A1",
         "X4-product",
         "C1",
+        "BZ1",
     ]
     entry = tool.WATCHES["A1"]
     assert entry == {
