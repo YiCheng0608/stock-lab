@@ -105,7 +105,12 @@ WRITE_VERBS = ("INSERT", "UPDATE", "DELETE", "REPLACE", "CREATE", "DROP", "ALTER
 
 
 def enabled() -> bool:
-    return os.environ.get(ENABLED_ENV, "1").strip().lower() not in {"0", "false", "no", "off"}
+    return os.environ.get(ENABLED_ENV, "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
 
 
 def _number(env: str, default: float) -> float:
@@ -146,7 +151,9 @@ def _engine_state(engine: Engine) -> list[int]:
 
 
 def _after_cursor_execute(conn, _cursor, statement, _parameters, _context, _many):
-    if isinstance(statement, str) and statement.lstrip()[:7].upper().startswith(WRITE_VERBS):
+    if isinstance(statement, str) and statement.lstrip()[:7].upper().startswith(
+        WRITE_VERBS
+    ):
         conn.info[_WROTE] = True
 
 
@@ -178,7 +185,12 @@ def install_write_listeners() -> None:
 def _file_signature(engine: Engine) -> tuple[int, ...]:
     url = engine.url
     database = url.database or ""
-    if url.get_backend_name() != "sqlite" or not database or database == ":memory:" or "mode=memory" in str(url):
+    if (
+        url.get_backend_name() != "sqlite"
+        or not database
+        or database == ":memory:"
+        or "mode=memory" in str(url)
+    ):
         return ()
     signature: list[int] = []
     for path in (database, database + "-wal"):
@@ -266,7 +278,10 @@ def route_class(path: str, query: Iterable[tuple[str, str]] = ()) -> str:
     if path in PERSONAL_ROUTES:
         return "personal"
     if path in SHARED_ROUTES:
-        if any(name in PERSONAL_QUERY and value not in FALSE_VALUES for name, value in query):
+        if any(
+            name in PERSONAL_QUERY and value not in FALSE_VALUES
+            for name, value in query
+        ):
             return "personal"
         return "shared"
     return "other"
@@ -276,7 +291,9 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def cache_key(path: str, query: Iterable[tuple[str, str]], data_date: str | None, stamp: tuple) -> str:
+def cache_key(
+    path: str, query: Iterable[tuple[str, str]], data_date: str | None, stamp: tuple
+) -> str:
     """Every input a shared answer depends on; ``query`` is sorted so its order does not matter."""
     parts = [
         path,
@@ -302,7 +319,13 @@ def _personal(response: Response) -> Response:
     return response
 
 
-def _shared_headers(response: Response, entry_etag: str, data_date: str | None, data_version: str, status: str) -> Response:
+def _shared_headers(
+    response: Response,
+    entry_etag: str,
+    data_date: str | None,
+    data_version: str,
+    status: str,
+) -> Response:
     response.headers["Cache-Control"] = SHARED_CACHE_CONTROL
     response.headers["ETag"] = entry_etag
     response.headers[DATA_DATE_HEADER] = data_date or ""
@@ -314,7 +337,11 @@ def _shared_headers(response: Response, entry_etag: str, data_date: str | None, 
 class CacheContext:
     """What a shared request needs from the database: its engine and its data date (one session, opened in a thread)."""
 
-    def __init__(self, session_provider: Callable[[Request], Any], read_data_date: Callable[[Any], str | None]):
+    def __init__(
+        self,
+        session_provider: Callable[[Request], Any],
+        read_data_date: Callable[[Any], str | None],
+    ):
         self.session_provider = session_provider
         self.read_data_date = read_data_date
 
@@ -353,15 +380,25 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                 key = cache_key(path, query, data_date, stamp)
                 digest = _hash(key)
                 etag = f'"{digest[:32]}"'
-                data_version = _hash(f"{program_version()}\n{data_date}\n{stamp!r}\n{taipei_day()}")[:16]
+                data_version = _hash(
+                    f"{program_version()}\n{data_date}\n{stamp!r}\n{taipei_day()}"
+                )[:16]
                 if _etag_matches(request.headers.get("if-none-match"), etag):
                     perf_timing.mark_cache(True)
-                    return _shared_headers(Response(status_code=304), etag, data_date, data_version, "revalidated")
+                    return _shared_headers(
+                        Response(status_code=304),
+                        etag,
+                        data_date,
+                        data_version,
+                        "revalidated",
+                    )
                 entry = CACHE.get(key, _number(TTL_ENV, DEFAULT_TTL_SECONDS))
                 if entry is not None:
                     perf_timing.mark_cache(True)
                     response = Response(content=entry.body, media_type=entry.media_type)
-                    return _shared_headers(response, entry.etag, entry.data_date, entry.data_version, "hit")
+                    return _shared_headers(
+                        response, entry.etag, entry.data_date, entry.data_version, "hit"
+                    )
                 perf_timing.mark_cache(False)
                 response = await handler(request)
                 body = getattr(response, "body", None)
@@ -370,7 +407,14 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                 media_type = response.media_type or "application/json"
                 CACHE.put(
                     key,
-                    Entry(body, media_type, etag, data_date, data_version, time.monotonic()),
+                    Entry(
+                        body,
+                        media_type,
+                        etag,
+                        data_date,
+                        data_version,
+                        time.monotonic(),
+                    ),
                     int(_number(MAX_ENTRIES_ENV, DEFAULT_MAX_ENTRIES)),
                 )
                 return _shared_headers(response, etag, data_date, data_version, "miss")

@@ -115,7 +115,11 @@ def test_the_query_is_part_of_the_key_in_any_order(client):
     a = client.get("/api/stocks?page=1&page_size=5")
     b = client.get("/api/stocks?page_size=5&page=1")
     c = client.get("/api/stocks?page=1&page_size=6")
-    assert (a.headers["x-cache"], b.headers["x-cache"], c.headers["x-cache"]) == ("miss", "hit", "miss")
+    assert (a.headers["x-cache"], b.headers["x-cache"], c.headers["x-cache"]) == (
+        "miss",
+        "hit",
+        "miss",
+    )
 
 
 def test_if_none_match_with_the_current_tag_is_a_304(client, summary_calls):
@@ -145,7 +149,12 @@ def test_a_newer_data_date_is_a_miss(client, db, summary_calls):
     assert old.headers["etag"] != new.headers["etag"]
     assert old.headers["x-data-version"] != new.headers["x-data-version"]
     # The old tag no longer revalidates.
-    assert client.get("/api/home/summary", headers={"If-None-Match": old.headers["etag"]}).status_code == 200
+    assert (
+        client.get(
+            "/api/home/summary", headers={"If-None-Match": old.headers["etag"]}
+        ).status_code
+        == 200
+    )
 
 
 def test_another_program_version_is_a_miss(client, monkeypatch, summary_calls):
@@ -175,14 +184,20 @@ def test_a_write_by_another_process_on_the_file_is_a_miss(tmp_path):
     scheduler_engine = create_engine(url)
     Base.metadata.create_all(api_engine)
     with Session(scheduler_engine) as writer:
-        writer.add(Instrument(exchange="TWSE", symbol="9101", name="名9101", status="active"))
+        writer.add(
+            Instrument(exchange="TWSE", symbol="9101", name="名9101", status="active")
+        )
         _run(writer, DAYS[-2])
         writer.commit()
     with _client(api_engine) as client:
         first = client.get("/api/stocks")
         assert client.get("/api/stocks").headers["x-cache"] == "hit"
         with Session(scheduler_engine) as writer:
-            writer.add(Instrument(exchange="TWSE", symbol="9102", name="名9102", status="active"))
+            writer.add(
+                Instrument(
+                    exchange="TWSE", symbol="9102", name="名9102", status="active"
+                )
+            )
             writer.commit()
         after = client.get("/api/stocks")
     assert after.headers["x-cache"] == "miss"
@@ -232,10 +247,19 @@ def test_errors_are_not_kept(client):
 
 
 def _position(db, symbol: str) -> None:
-    instrument = Instrument(exchange="TWSE", symbol=symbol, name=f"名{symbol}", status="active")
+    instrument = Instrument(
+        exchange="TWSE", symbol=symbol, name=f"名{symbol}", status="active"
+    )
     db.add(instrument)
     db.flush()
-    db.add(PortfolioPosition(instrument_id=instrument.id, shares=1000, shares_integer=1000, average_cost=50.0))
+    db.add(
+        PortfolioPosition(
+            instrument_id=instrument.id,
+            shares=1000,
+            shares_integer=1000,
+            average_cost=50.0,
+        )
+    )
     db.commit()
 
 
@@ -264,25 +288,37 @@ def test_personal_answers_are_no_store_and_never_kept(client, path):
 
 def test_another_identity_gets_its_own_holdings(client, db):
     _position(db, "2330")
-    mine = client.get("/api/portfolio", headers={"Authorization": "Bearer A", "Cookie": "who=A"}).json()
+    mine = client.get(
+        "/api/portfolio", headers={"Authorization": "Bearer A", "Cookie": "who=A"}
+    ).json()
     # The other identity's data: A's position gone, B's in its place (one database, as on this single-user host).
     db.query(PortfolioPosition).delete()
     db.commit()
     _position(db, "2317")
-    theirs = client.get("/api/portfolio", headers={"Authorization": "Bearer B", "Cookie": "who=B"}).json()
+    theirs = client.get(
+        "/api/portfolio", headers={"Authorization": "Bearer B", "Cookie": "who=B"}
+    ).json()
     assert [row["instrument"]["symbol"] for row in mine["items"]] == ["2330"]
     assert [row["instrument"]["symbol"] for row in theirs["items"]] == ["2317"]
 
 
 def test_the_watchlist_filter_is_personal_but_false_is_shared(client):
-    assert client.get("/api/stocks?watchlist_only=false").headers["cache-control"] == "no-cache"
-    assert client.get("/api/stocks?watchlist_only=1").headers["cache-control"] == "private, no-store"
+    assert (
+        client.get("/api/stocks?watchlist_only=false").headers["cache-control"]
+        == "no-cache"
+    )
+    assert (
+        client.get("/api/stocks?watchlist_only=1").headers["cache-control"]
+        == "private, no-store"
+    )
 
 
 # ---- off: every request computed again ----
 
 
-def test_off_computes_every_request_and_sends_no_shared_header(client, monkeypatch, summary_calls):
+def test_off_computes_every_request_and_sends_no_shared_header(
+    client, monkeypatch, summary_calls
+):
     monkeypatch.setenv(response_cache.ENABLED_ENV, "0")
     first = client.get("/api/home/summary")
     second = client.get("/api/home/summary")
@@ -290,7 +326,9 @@ def test_off_computes_every_request_and_sends_no_shared_header(client, monkeypat
     assert "etag" not in first.headers and "x-cache" not in second.headers
     assert response_cache.CACHE.keys() == []
     # Personal answers still say no-store.
-    assert client.get("/api/home/holdings").headers["cache-control"] == "private, no-store"
+    assert (
+        client.get("/api/home/holdings").headers["cache-control"] == "private, no-store"
+    )
 
 
 def test_every_listed_route_exists():
@@ -305,6 +343,11 @@ def test_cors_exposes_the_cache_headers():
     api.configure_cors(app, ["http://localhost:5173"])
     app.include_router(router)
     with TestClient(app) as client:
-        response = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
-    exposed = {name.strip().lower() for name in response.headers["access-control-expose-headers"].split(",")}
+        response = client.get(
+            "/api/health", headers={"Origin": "http://localhost:5173"}
+        )
+    exposed = {
+        name.strip().lower()
+        for name in response.headers["access-control-expose-headers"].split(",")
+    }
     assert {"etag", "x-data-date", "x-data-version", "x-cache"} <= exposed
