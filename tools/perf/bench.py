@@ -407,7 +407,7 @@ def main(argv=None):
     p.add_argument(
         "--timeout",
         type=float,
-        default=60.0,
+        default=300.0,
         help="seconds; past it a sample is cancelled",
     )
     p.add_argument("--note", default="", help="data date, STOCK_GIT_HEAD, version")

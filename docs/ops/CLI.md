@@ -156,6 +156,7 @@ collect 只因**核心**來源的 warning 變 `partial`：日行情、`MI_INDEX`
 | `python tools/research/premarket_errors.py --db <副本 stock.db> --month YYYY-MM --out <目錄> [--min-free-gb 2]` | 早盤 AI 判錯清單（#1069）：champion 現行版本該月結果出來的判錯案例（最多 30 筆）與同樣筆數的判對對照，每筆附當時的輸入、AI 的動作與理由、之後的結果；寫 `cases.json`（含提案門檻 `proposal_gate`）與 `cases.md`。只讀已寫的 `premarket_score_v1` 列，不重算。每月檢討的子入口；規則見 [premarket_ai 判錯清單與改版提案](../spec/premarket_ai.md#判錯清單與改版提案)。 |
 | `python tools/research/prompt_proposal.py --cases <目錄>/premarket_errors/cases.json --out <新的空目錄> [--attempt 2]` | AI 提出早盤提示詞的修改（#1069）：讀 `cases.json` 與目前的提示詞，呼叫一次 LLM CLI（opus，`worker.news_llm` 的呼叫層；設了 API 金鑰或找不到 CLI 就不呼叫），核對後寫 `proposal.json` 與 `proposal.md`，全文標「AI 推論」。不讀寫 DB、不改 repo 的檔；`proposal_gate` 不是 `ok` 記 `skipped`。由統籌在 scheduler 容器跑（[evidence 每月流程](../spec/evidence.md#前瞻驗證-h1)第 4 步）。exit 0 是 `done`／`skipped`，1 是 `failed`／`rejected`，2 是拒絕（`--out` 不是空的、`--cases` 讀不了）。 |
 | `python tools/verify/freeze_candidates.py [--check]` | 以現行 `worker.candidates` 重算假資料的每日候選並寫回 `tools/verify/fixture_candidates.json`；`--check` 只比對（後端測試會跑），改訊號、族群或候選評分後要重跑 |
+| `python3.12 tools/perf/bench.py run --base-url <任務 project 的 web> --out <目錄> [--rounds 30] [--cold-command …] [--overlap-command …]`、`bench.py summarize --api-log <檔> [--proxy-log <檔>] [--samples <samples.jsonl>]` | 效能基準與計時彙總（#1662）：在任務 project（正式 DB 副本）串行重放 `tools/perf/requests.json`，分首次／回訪 × 排程重疊與否輸出樣本數、中位數、P95、錯誤與取消率；`summarize` 讀 api 與代理的計時紀錄（自然流量也用它）。只用標準函式庫，在主機跑，不對正式站發請求。欄位與用法見 [PERF_TIMING](PERF_TIMING.md) |
 
 ## SQLite JSON 分階段壓縮
 

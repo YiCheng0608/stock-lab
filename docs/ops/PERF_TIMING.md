@@ -1,0 +1,109 @@
+<!-- owns: API 與代理的分段計時欄位、計時開關、效能基準工具與自然流量彙總 -->
+# 效能計時與基準
+
+[#1662](https://github.com/YiCheng0608/stock-lab/issues/1662)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661)）：API、反向代理與 SQL 各段的耗時寫成一行一筆的 JSON，基準工具在正式 DB 的副本上串行重放固定請求，之後每張效能單都用同一個命令量修改前後。量測規則（不在正式站壓測、每情境至少 30 次串行、列中位數與 P95）照母單的共通規則 1。
+
+## 開關
+
+| 設定 | 值 | 效果 |
+| --- | --- | --- |
+| `STOCK_PERF_TIMING`（api 容器的環境變數，[`config.perf_timing_enabled`](../../backend/app/config.py)） | `on`、`1`、`true`（大小寫不拘） | api 掛上計時中介層 [`app.perf_timing.PerfTiming`](../../backend/app/perf_timing.py)（最外層，含 CORS 與跨站防護的時間）與 SQLAlchemy 的計數 listener |
+| | 不設、空白、`off`、`0`、`false` | 不掛中介層也不掛 listener，api 與沒有本功能時相同 |
+| | 其他值 | api 在 import 時停下並寫出這個值 |
+
+`docker-compose.yml` 的 api 預設 `${STOCK_PERF_TIMING:-on}`：正式站與任務 project 預設開；要關，在啟動 compose 的 shell 或 project 目錄的 env file 設 `STOCK_PERF_TIMING=off` 再 `up -d api`（只重建 api 容器）。程式本身（測試、`uvicorn` 直接跑）不設就是關。
+
+代理（web 容器的 nginx，[`nginx.conf.template`](../../frontend/docker/nginx.conf.template)）沒有開關：`/api/` 的 access log 一律是下面的 `proxy_timing` 格式，並把 nginx 自己產生的 `$request_id` 以 `X-Request-Id` 送給 api。
+
+## 欄位
+
+兩種紀錄都寫在容器的 stdout，用 `docker compose -p <project> logs --no-log-prefix api`（或 `web`）讀；一行一筆 JSON，前面若有其他字（docker 的前綴）讀的工具會略過。
+
+### api：`"kind": "api_timing"`
+
+| 欄位 | 內容 |
+| --- | --- |
+| `v` | 格式版本，目前 1 |
+| `ts` | 回應結束的時間（UTC，毫秒） |
+| `rid` | 關聯 id：代理送來的 `X-Request-Id`（32 個小寫十六進位字，nginx 的隨機 `$request_id`），沒有或格式不符就由 api 隨機產生；api 也在回應標頭 `X-Request-Id` 帶回 |
+| `method` | HTTP 方法 |
+| `route` | 路由**模板**，例如 `/api/stocks/{exchange}/{symbol}`；沒有對到路由是 `(unmatched)`。不記實際路徑 |
+| `status` | 回應狀態碼；例外穿過中介層時記 500（外層的 Starlette 回 500） |
+| `outcome` | `ok`；`error`（5xx 或例外）；`cancelled`（api 在回應送完前看到用戶端斷線，或請求被取消）。同步 handler 算完才送回應，期間不讀斷線通知，用戶端中途放棄的請求在 api 這邊仍記 `ok`；取消率以基準工具（用戶端）與代理的 `status` 499 為準 |
+| `ttfb_ms` | 從進中介層到送出回應標頭（首位元組）的毫秒數；沒送出就是 null |
+| `total_ms` | 到回應最後一個位元組送出（或中斷）的毫秒數 |
+| `sql_count` | 這個請求送出的 SQL 敘述數（`before_cursor_execute`，只算這個請求自己的 context，不含排程或其他請求） |
+| `sql_ms` | 上述敘述在 cursor 執行的總毫秒數（不含取回 ORM 物件的時間） |
+| `cache` | 快取命中：`true`／`false`；沒有快取的端點是 null。之後的效能單以 `app.perf_timing.mark_cache(hit)` 填 |
+
+### 代理：`"kind": "proxy_timing"`
+
+| 欄位 | 內容 |
+| --- | --- |
+| `v`、`ts`、`rid`、`method` | 同上；`ts` 是台北時間，秒 |
+| `status` | 回給瀏覽器的狀態碼（字串） |
+| `request_s` | nginx 的 `$request_time`：從讀到請求第一個位元組到送完回應（秒，字串） |
+| `upstream_connect_s`、`upstream_header_s`、`upstream_s` | 連上 api、收到 api 回應標頭、收完 api 回應的秒數；重試時是逗號分隔的多段，沒有上游是 `-` |
+| `upstream_status`、`bytes` | api 的狀態碼、送給瀏覽器的 body 位元組數 |
+
+同一個請求的兩行以 `rid` 對起來：`request_s − upstream_s` 約是代理與網路本身的時間，`upstream_s − total_ms` 是 api 中介層以外（uvicorn、連線）的時間。
+
+### 隱私
+
+兩種紀錄只有上面的欄位，由 `app.perf_timing.record_line` 與 nginx 的 `log_format stock_lab_proxy` 固定：不記路徑的值、查詢字串、標頭、body、帳戶、持股與個人設定，也不記用戶端位址；`rid` 是每個請求重新隨機產生，不能回推是誰。`backend/tests/test_perf_timing.py` 以帶持股、代號與查詢值的請求檢查紀錄裡沒有它們。uvicorn 自己的 access log（`"GET /api/...?... HTTP/1.1" 200`）不屬於本功能，照舊。
+
+## 基準工具 `tools/perf/bench.py`
+
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`dashboard`、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）與 `stock-bars`（個股 K 線 250 根））；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。
+
+### 四種情境
+
+| | 不重疊 | 排程重疊 |
+| --- | --- | --- |
+| **首次** | 每輪先跑 `--cold-command`（重啟 api 容器），等 `/api/health` 回 200，再依序對每個請求發第一次 | 同左，期間另一個容器在同一個副本上跑讀取負載 |
+| **回訪** | 同一輪、緊接著對同一個請求再發一次（第一次有 `ETag` 時帶 `If-None-Match`） | 同左 |
+
+- 每輪請求的順序輪替（第 k 輪從第 k 個開始），平均攤掉「前面的請求已把 SQLite 頁快取暖好」的影響；「首次」是 api 程序剛起來、這一輪第一次碰這個端點，不是主機剛開機。
+- 「排程重疊」用 [`tools/perf/read_load.py`](../../tools/perf/read_load.py) 模擬：以 `mode=ro` 開副本，反覆全表掃 `market_bars`、`news_items`、`chip_snapshots`、`signals`。它只讀不寫，所以模擬的是磁碟與 CPU 的競爭，不含 daily／news 寫入時的鎖等待；而且全表掃描會把副本留在頁快取裡，2026-12-19 的基準中「重疊」反而比先跑的「不重疊」快（[#1662 基準](https://github.com/YiCheng0608/stock-lab/issues/1662#issuecomment-7867355816)）。所以修改前後要用同一個命令、同樣的情境順序比，結果要連同這兩點一起寫；排程真正的影響看自然流量的 daily 時段。不碰正式 project 的排程。
+- 逾時（`--timeout`，預設 300 秒）算取消；api 的同步 handler 在用戶端斷線後仍會算完，若下一個請求緊接著送出就與它並行、不再是串行量測，所以預設放寬到 300 秒（2026-12-19 冷快取的 dashboard 單次超過 120 秒）；非 2xx／3xx 與連線失敗算錯誤。中位數與 P95 只用成功的樣本，P95 是 nearest-rank（30 筆取第 29 小）。
+
+### 用法
+
+先照 [LOCAL「取正式 DB 的唯讀副本」](LOCAL.md#取正式-db-的唯讀副本)把副本放進任務 project 的 volume（`task-<n>_stock-data`，新 volume 先 `chown 1000`，輸出的 `source_latest_trading_date` 是要貼的資料日期），再起任務 project 的 api 與 web：
+
+```bash
+# 換值：<n>＝Issue 號；埠自選、不與別的 project 撞
+export STOCK_GIT_HEAD="$(git rev-parse HEAD)" WEB_PORT=18662 API_PORT=18663
+docker compose -p task-<n> up -d --build api web
+
+python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --rounds 30 \
+  --cold-command "docker restart task-<n>-api-1 >/dev/null" \
+  --overlap-command "docker run --rm --name task-<n>-read-load --network none --memory 512m -v task-<n>_stock-data:/data -v $PWD/tools/perf/read_load.py:/t/read_load.py:ro task-<n>-backend:latest python /t/read_load.py --seconds 3600" \
+  --overlap-stop-command "docker rm -f task-<n>-read-load >/dev/null 2>&1" --overlap-warmup 10 \
+  --note "副本資料日期 …；STOCK_GIT_HEAD …；版本 …" --out ~/t<n>/bench/before
+```
+
+- 輸出 `--out` 下的 `samples.jsonl`（每個樣本一行：情境、輪次、狀態、首位元組、總耗時、位元組數、`rid`）、`summary.json` 與 `summary.md`（貼 Issue 的表：樣本數、總耗時與首位元組的中位數與 P95、錯誤率、取消率），同時印出 `summary.md`。
+- 同一個命令可重跑；修改後的量測換 `--out`。`--only dashboard,stocks-30` 只跑部分請求，`--overlap no`、`--visits revisit` 只跑部分情境。
+- 2026-12-19 實測：7 個請求一輪約 25 秒（不重疊），四種情境各 30 輪約 30～40 分鐘。台北 21:30～23:30 是 daily 時段，不跑。
+
+### 分段彙總與自然流量：`summarize`
+
+```bash
+docker compose -p task-<n> logs --no-log-prefix api > ~/t<n>/bench/api.log
+docker compose -p task-<n> logs --no-log-prefix web > ~/t<n>/bench/web.log
+python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-log ~/t<n>/bench/web.log \
+  --samples ~/t<n>/bench/before/samples.jsonl
+```
+
+- 帶 `--samples` 時只取該次基準的請求（以 `rid` 對），依「重疊／造訪／請求」分組；不帶時依「方法 路由模板」分組，用在**正式站的自然流量**：統籌在部署後把正式 project 的 `logs api`、`logs web` 存成檔再跑同一個命令（只讀 log，不對正式站發請求）。
+- 每組列樣本數、api 總耗時中位數與 P95、首位元組、SQL 數與 SQL 時間的中位數、代理上游與代理總耗時的中位數、錯誤、取消與快取命中；總筆數少於 30 時表下註明只當單次數值看。
+- 容器重建（部署）後 `docker logs` 從新容器開始，自然流量彙總的區間是這次部署之後。
+
+## 開啟的額外耗時
+
+2026-12-19 在同一副本、不重啟 api（`--overlap no`、`--only health,ai-list-short,ai-list-hold,stock-bars,stock-page`、30 輪），開、關、開、關各跑一次：`health`、兩份 AI 名單的中位數開比關多 −0.1～+0.8 ms；SQL 較多的個股頁與 K 線差在 −13～+10 ms 之間正負都有，是量測本身的起伏，不是計時造成的。數字在 #1662 的 PR。
+
+## 已知限制
+
+- 代理的 `proxy_read_timeout` 是 nginx 預設 60 秒：api 超過 60 秒的請求，代理記 504、api 仍記 `ok`（2026-12-19 基準中 dashboard 兩次）。
