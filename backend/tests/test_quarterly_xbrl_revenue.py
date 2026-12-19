@@ -322,6 +322,9 @@ def test_a_first_quarters_three_months_are_its_year_to_date():
         (IASB_2017, "ifrs-full"),
         ("http://xbrl.ifrs.org/taxonomy/2017-03-09/ifrs-smes", None),
         ("http://www.xbrl.org/tifrs/bsci/bd/2013-03-31", "tifrs-bsci-bd"),
+        # 2013Q1: 119 instances name the date of the taxonomy so
+        ("http://www.xbrl.org/tifrs/bsci/ci/****_**_**", "tifrs-bsci-ci"),
+        ("http://www.xbrl.org/tifrs/bsci/ci", None),
         (NOTES, "tifrs-notes"),
         ("http://example.com/tifrs/bsci/ci/2014-03-31", None),
         ("", None),

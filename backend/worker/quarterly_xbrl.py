@@ -555,8 +555,10 @@ def eps_of(
     return float(known.pop()), context
 
 
+# The last segment is the taxonomy's date; 119 of 2013Q1's instances write it
+# ``****_**_**`` (#1647).
 _TIFRS_NAMESPACE = re.compile(
-    r"https?://www\.xbrl\.org/tifrs/(?P<path>[a-z]+(?:/[a-z]+)*)/\d{4}-\d{2}-\d{2}/?"
+    r"https?://www\.xbrl\.org/tifrs/(?P<path>[a-z]+(?:/[a-z]+)*)/[0-9*][0-9*_-]*/?"
 )
 _IASB_HOSTS = ("xbrl.ifrs.org", "xbrl.iasb.org")
 
