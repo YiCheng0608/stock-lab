@@ -511,17 +511,33 @@ def simulate_events(
 # --- reading ----------------------------------------------------------------
 
 
-def load_context(db: Path, start: date, end: date, raw_dir: Path) -> Context:
+def load_context(
+    db: Path, start: date, end: date, raw_dir: Path, join_transfers: bool = False
+) -> Context:
     """The panel from ``start`` to ``end`` with turnovers and the MOPS list;
-    nothing after ``end`` is read."""
+    nothing after ``end`` is read.
 
-    market = pr.load_market(db, start, raw_dir, fundamentals=True, end=end)
+    ``join_transfers`` (#1648, off by default) is ``pr.load_market``'s; a joined
+    transfer's turnovers and announcements are each stock's on its side of
+    the junction, under the new id (#1277 wrote the old side's announcements
+    on both ids: one copy is kept)."""
+
+    market = pr.load_market(
+        db,
+        start,
+        raw_dir,
+        fundamentals=True,
+        end=end,
+        # passed only when on: off, the call is the one before (#1648)
+        **({"join_transfers": True} if join_transfers else {}),
+    )
     ctx = Context(market)
     series = market.panel.series
     for instrument_id, item in series.items():
         ctx.turnover[instrument_id] = array("d", [lib.NAN]) * len(item.dates)
     report = lib.research_report()
     types = report.BENCHMARK_TYPES
+    held = lib.owners(getattr(market.panel, "transfers", None))
     con = lib.connect_read_only(db)
     try:
         for instrument_id, day, turnover, status in con.execute(
@@ -531,6 +547,8 @@ def load_context(db: Path, start: date, end: date, raw_dir: Path) -> Context:
             "and mb.trading_date >= ? and mb.trading_date <= ?",
             (*types, start.isoformat(), end.isoformat()),
         ):
+            if held:
+                instrument_id = lib.owner(held, instrument_id, day)
             item = series.get(instrument_id)
             at = None if item is None else item.position.get(date.fromisoformat(day))
             if at is None or status != TURNOVER_AVAILABLE or turnover is None:
@@ -546,6 +564,10 @@ def load_context(db: Path, start: date, end: date, raw_dir: Path) -> Context:
         ):
             listed = date.fromisoformat(day)
             at = bisect_left(sessions, listed)  # not a session: the next one
+            if held:
+                instrument_id = lib.owner(held, instrument_id, day)
+                if instrument_id is None:
+                    continue
             if at < len(sessions):
                 ctx.announcements.append((at, instrument_id, title or "", listed))
     finally:

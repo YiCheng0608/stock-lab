@@ -69,6 +69,15 @@ commands those tasks ran.
   database). Caught up at start between 08:59 and 13:30 when the day's
   ``logs/intraday-YYYYMMDD.log`` has no result that ends the day; the run reads the day's
   jsonl first and sends nothing twice.
+- statements: every day 09:10 (#1643 decision 7839459258), ``worker.cli job statements
+  --trigger scheduler --min-free-memory-gb 1``, which runs ``worker.cli
+  quarterly-statements season``: inside the 30 days after a quarter's last filing
+  deadline, the cash flows and the late filers from the new MOPS site (about 1,950
+  requests, two hours); outside them it asks nothing. Its own lock
+  ``statements.lock`` (tools/ops/deploy.sh waits for it as for daily and news); the
+  worker sends nothing in the daily's, the morning's and the news runs' windows and
+  stops at 150 minutes, inside the job's 160, and the next morning goes on. Not
+  caught up at start: the next 09:10 does it.
 - watchdog: at :15 and :45, ``tools/ops/watchdog.sh``.
 - monitor: every minute, one poll of the coordinator's event monitor
   ``tools/ops/monitor.sh --once`` (#338), only with ``--monitor`` (or
@@ -162,6 +171,7 @@ JOBS = (
     "ai-short",
     "notify",
     "intraday",
+    "statements",
     "watchdog",
     "monitor",
 )
@@ -192,6 +202,9 @@ AI_LIST_DAYS = "mon-fri"
 # ai-short (#1231): Monday to Friday 08:21 with premarket-ai and ai-list.
 AI_SHORT_DAYS = "mon-fri"
 DAILY_TIMES = "21:30,23:00"
+# statements (#1643 decision 7839459258): every day, after the 08:15-08:50 morning jobs
+# and the 09:00 open's intraday start, away from the even-hour news.
+STATEMENTS_TIME = "09:10"
 # us (#568 decision 6729065016, #681 decision 6869771833): Taipei Tuesday to
 # Saturday, after the US close (04:00 Taipei in US summer time, 05:00 in winter).
 # FinMind had D - 1 by 09:30 but never at 06:30 (#681 AC-1), so the first two are
@@ -262,6 +275,11 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         help=f"美股 us job 的台北時間 HH:MM，逗號分隔（預設 {US_TIMES}，週二至週六）",
     )
     parser.add_argument(
+        "--statements-time",
+        default=STATEMENTS_TIME,
+        help=f"季報 statements job 的台北時間 HH:MM（預設 {STATEMENTS_TIME}，每天）",
+    )
+    parser.add_argument(
         "--news-interval-hours",
         type=int,
         default=NEWS_INTERVAL_HOURS,
@@ -330,6 +348,17 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--night-time-limit-minutes", type=float, help="交給 job night（預設 5）"
     )
     parser.add_argument(
+        "--statements-min-free-memory-gb",
+        type=float,
+        default=NEWS_MIN_FREE_MEMORY_GB,
+        help=f"交給 job statements（預設同 news 的 {NEWS_MIN_FREE_MEMORY_GB:g}）",
+    )
+    parser.add_argument(
+        "--statements-time-limit-minutes",
+        type=float,
+        help="交給 job statements（預設 160）",
+    )
+    parser.add_argument(
         "--daily-time-limit-minutes",
         type=float,
         default=DAILY_TIME_LIMIT_MINUTES,
@@ -363,6 +392,13 @@ def _us_times(value: str) -> list[tuple[int, int]]:
     return _daily_times(value, "--us-times")
 
 
+def _statements_time(value: str) -> tuple[int, int]:
+    times = _daily_times(value, "--statements-time")
+    if len(times) != 1:
+        raise ValueError(f"--statements-time: one HH:MM, not {value!r}")
+    return times[0]
+
+
 def _injected(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -391,6 +427,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
     try:
         _daily_times(args.daily_times)
         _us_times(args.us_times)
+        _statements_time(args.statements_time)
         _injected(args.now)
         skip_news_llm(args)
     except ValueError as exc:
@@ -405,6 +442,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
         "news_time_limit_minutes",
         "us_time_limit_minutes",
         "night_time_limit_minutes",
+        "statements_time_limit_minutes",
     ):
         value = getattr(args, name)
         if value is not None and value <= 0:
@@ -414,6 +452,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
         "news_min_free_memory_gb",
         "us_min_free_memory_gb",
         "night_min_free_memory_gb",
+        "statements_min_free_memory_gb",
     ):
         if not 0 <= getattr(args, name) <= 1024:
             return f"--{name.replace('_', '-')} must be between 0 and 1024"
@@ -495,6 +534,11 @@ def triggers(args: argparse.Namespace) -> dict[str, object]:
             day_of_week=INTRADAY_DAYS,
             hour=intraday.START_TIME[0],
             minute=intraday.START_TIME[1],
+            timezone=TAIPEI,
+        ),
+        "statements": CronTrigger(
+            hour=_statements_time(args.statements_time)[0],
+            minute=_statements_time(args.statements_time)[1],
             timezone=TAIPEI,
         ),
         "watchdog": CronTrigger(minute=args.watchdog_minutes, timezone=TAIPEI),
@@ -668,7 +712,7 @@ class Serve:
         limit = getattr(args, f"{name}_time_limit_minutes")
         if limit is not None:
             argv += ["--time-limit-minutes", f"{limit:g}"]
-        if self.offset and name in ("daily", "us", "night"):
+        if self.offset and name in ("daily", "us", "night", "statements"):
             argv += ["--date", at.date().isoformat()]
         return argv, environment
 

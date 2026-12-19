@@ -828,6 +828,16 @@ if [ -n "$python" ] && [ -f "$data_dir/stock.db" ]; then
           else
             anomaly "$pb_key" "資料不變量：daily 最近 $(value failures) 次的 period_backfill（MOPS 季報與月營收在法定期限前後的窗口回補，期別到 $(value window)）都不是 \`success\`／\`skipped\`，最近一次是 run $(value run_id)（目標日 $(value target_date)）的 \`$(value status)\`：窗口內換期後才上市的新股、晚申報與更正沒有補進來。這一步不影響 run 狀態。請以 \`python -m worker.cli schedule-runs --date $(value target_date)\` 看 \`summary_json.period_backfill\` 的 \`error\`，修正後手動跑 \`python -m worker.cli fundamentals backfill --quarters 2\`／\`revenue backfill --months 2\`（docs/ops/SCHEDULING.md）。同一窗口只留這一則。"
           fi ;;
+        quarterly_statements_coverage)
+          # Once per quarter and reason (#1643): the rows and the cash flows fill
+          # over days, a daily comment would repeat the same gap.
+          qs_key="invariant_quarterly_statements_coverage_$(value quarter)_$(value reason)"
+          if grep -qF " anomaly_commented key=$qs_key date=" "$log_file" 2>/dev/null; then
+            found=1
+            log anomaly_already_commented "key=$qs_key" "此季已就季報大項覆蓋留言，不再留"
+          else
+            anomaly "$qs_key" "資料不變量：$(value quarter) 的 \`quarterly_statements\` 在最後申報期限後（$(value since) 起判定），上市櫃普通股 $(value companies) 家中有列的 $(value rows) 家（$(value share)）、有現金流量的 $(value cash_flows) 家，低於 98%（不足的是 \`$(value reason)\`：rows 是大項列，cash_flow 是 30 天窗口結束後的現金流量）。大項列每天由 daily 的 collect 從 OpenAPI t187ap06／07 寫入，晚申報與現金流量由每天 09:10 的 \`statements\` job 從 MOPS 新站補；最新一次不是 success 的 OpenAPI 來源：$(value failed_feeds)。請查 \`/api/ingestion-runs?q=quarterly_statements&include_metadata=true\` 與 \`logs/statements-*.log\`，修正後手動跑 \`python -m worker.cli quarterly-statements season --date <該季窗口內的日期>\`（$(value since) 前一天起 30 天內，窗口外的日期不發請求；給了窗口內的日期就會照常發請求，約 1,950 個、2 小時），或 \`quarterly-statements pages --quarter $(value quarter)\` 補缺列（docs/ops/CLI.md）。同一季同一原因只留這一則。"
+          fi ;;
         llm_done_provenance) anomaly invariant_llm_provenance "資料不變量：\`news_llm_results\` 的 $(value done) 列 \`llm_status=done\` 中，$(value missing_model) 列沒有 \`llm_model\`、$(value empty_prompt_version) 列 \`prompt_version\` 為空，請查 news 日誌的 news-llm 段落。" ;;
       esac
     done <<<"$checks"

@@ -49,7 +49,13 @@ The result goes to stdout without a trailing newline.
                                    PERIOD_BACKFILL_FAILURES daily
                                    period_backfill steps were neither success
                                    nor skipped; not judged when the latest is
-                                   outside its windows)
+                                   outside its windows),
+                                   quarterly_statements_coverage (from the
+                                   third day after a quarter's last filing
+                                   deadline, its quarterly_statements rows
+                                   cover under 98% of the listed and OTC
+                                   common stocks, or after its 30-day window
+                                   their cash flows do, #1643)
   deploy-image <deploy.json>       "deploy_image ok|violation|skip key=value ...":
                                    the image this process runs in
                                    (STOCK_IMAGE_TAG, STOCK_GIT_HEAD: the
@@ -129,6 +135,14 @@ CANDIDATE_SCORE_VERSION = "candidate_score_v7"
 # and its 23:00 rerun both run the step, so three can span two days.
 PERIOD_BACKFILL_FAILURES = 3
 PERIOD_BACKFILL_OK = ("success", "skipped")
+# quarterly_statements (#1643): a quarter is judged from the third day after its
+# last filing deadline (金控 5/30, 8/31, 11/29; the annual report 3/31), the day
+# after which worker.quarterly_statements_season's window opens, until the next
+# quarter's day; its cash flows from the window's end (WINDOW_DAYS later).
+STATEMENTS_JUDGED_FROM = {1: (6, 2), 2: (9, 2), 3: (12, 2), 4: (4, 2)}
+STATEMENTS_WINDOW_DAYS = 30
+STATEMENTS_COVERAGE = 0.98
+STATEMENTS_FEEDS_RUN_TYPE = "quarterly_statements_collect"
 # Skipped rows that only point at another run of the same date.
 REFERENCE_SKIPS = ("already_complete", "already_running")
 
@@ -381,6 +395,7 @@ def invariants(db: str, today: str, now: str | None = None) -> str:
         lines.append(_strategy_levels(conn))
         lines.append(_candidate_notes(conn, now))
         lines.append(_period_backfill(conn))
+        lines.append(_quarterly_statements_coverage(conn, today))
     return "\n".join(lines)
 
 
@@ -429,6 +444,88 @@ def _period_backfill(conn: sqlite3.Connection) -> str:
         f"period_backfill {_state(failures >= PERIOD_BACKFILL_FAILURES)} {facts}"
         f" status={status} failures={failures}"
         f" window={'_'.join(periods) or 'none'}"
+    )
+
+
+def _statements_quarter(today: str) -> tuple[str, str, str] | None:
+    """The quarter judged on TODAY: its label, period end and first judged day."""
+
+    day = datetime.strptime(today[:10], "%Y-%m-%d").date()
+    best = None
+    for year in (day.year - 1, day.year):
+        for number, (month, mday) in STATEMENTS_JUDGED_FROM.items():
+            start = day.replace(
+                year=year + (1 if number == 4 else 0), month=month, day=mday
+            )
+            if start <= day and (best is None or start > best[2]):
+                end = ("03-31", "06-30", "09-30", "12-31")[number - 1]
+                best = (f"{year}Q{number}", f"{year}-{end}", start)
+    if best is None:
+        return None
+    return best[0], best[1], best[2].isoformat()
+
+
+def _quarterly_statements_coverage(conn: sqlite3.Connection, today: str) -> str:
+    """The judged quarter's rows (and, past its window, cash flows) against the
+    listed and OTC common stocks (Issue #1643).
+
+    The rows come from the daily's OpenAPI summaries and the statements job's late
+    filers; the cash flows from the statements job.  ``failed_feeds`` names the
+    summary feeds whose latest run is not ``success``.  The watchdog comments once
+    per quarter and reason."""
+
+    if not all(
+        _has_table(conn, name)
+        for name in ("quarterly_statements", "instruments", "ingestion_runs")
+    ):
+        return "quarterly_statements_coverage skip reason=no_quarterly_statements"
+    judged = _statements_quarter(today)
+    if judged is None:
+        return "quarterly_statements_coverage skip reason=no_quarter"
+    label, period_end, since = judged
+    if not conn.execute(
+        "SELECT 1 FROM ingestion_runs WHERE run_type = ? LIMIT 1",
+        (STATEMENTS_FEEDS_RUN_TYPE,),
+    ).fetchone():
+        # Deployed, the daily has not collected yet: the empty table is no gap, and
+        # a comment now would use up the quarter's key (#1643 review 7841115041).
+        return "quarterly_statements_coverage skip reason=not_collected_yet"
+    population, rows, flows = conn.execute(
+        "SELECT count(*), count(q.id),"
+        " coalesce(sum(CASE WHEN json_valid(sl_json(q.data_json)) THEN"
+        " json_extract(sl_json(q.data_json), '$.cash_flow') IS NOT NULL END), 0)"
+        " FROM instruments i LEFT JOIN quarterly_statements q"
+        " ON q.instrument_id = i.id AND q.period_end = ?"
+        " WHERE i.exchange IN ('TWSE', 'TPEx') AND i.instrument_type IN ('stock', 'ipo')"
+        " AND i.status = 'active'",
+        (period_end,),
+    ).fetchone()
+    failed = [
+        f"{feed}:{status}"
+        for feed, status in conn.execute(
+            "SELECT source, status FROM ingestion_runs r WHERE run_type = ? AND id = ("
+            "SELECT max(id) FROM ingestion_runs s"
+            " WHERE s.run_type = r.run_type AND s.source = r.source)"
+            " ORDER BY source",
+            (STATEMENTS_FEEDS_RUN_TYPE,),
+        )
+        if status != "success"
+    ]
+    window_over = datetime.strptime(today[:10], "%Y-%m-%d").date() >= datetime.strptime(
+        since, "%Y-%m-%d"
+    ).date() + timedelta(days=STATEMENTS_WINDOW_DAYS - 1)
+    reasons = []
+    if population and rows < STATEMENTS_COVERAGE * population:
+        reasons.append("rows")
+    if window_over and population and flows < STATEMENTS_COVERAGE * population:
+        reasons.append("cash_flow")
+    share = f"{rows / population:.3f}" if population else "none"
+    return (
+        f"quarterly_statements_coverage {_state(len(reasons))} quarter={label}"
+        f" since={since} companies={population} rows={rows} share={share}"
+        f" cash_flows={flows} window_over={str(window_over).lower()}"
+        f" reason={'_'.join(reasons) or 'none'}"
+        f" failed_feeds={','.join(failed) or 'none'}"
     )
 
 

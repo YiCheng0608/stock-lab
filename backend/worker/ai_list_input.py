@@ -40,12 +40,13 @@ The previous AI list is not given (#1142 2/4 Q2-1 A): each day is read on its ow
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from datetime import date, datetime
 from types import SimpleNamespace
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -601,6 +602,183 @@ def build(
     if hold_inputs:
         add_hold_inputs(db, snapshot, list_date)
     return snapshot
+
+
+# --- the challengers' inputs (#1619) ---------------------------------------------
+# Each table's rows by exchange (the instrument's): the source the collect writes
+# (worker.valuation_backfill.SOURCES, worker.sbl_daytrade_backfill.FEEDS; a test
+# keeps them equal).
+ACTIVITY_SOURCES = {
+    "valuation": {"TWSE": "twse_bwibbu_d", "TPEx": "tpex_pe_qry_date"},
+    "securities_lending": {"TWSE": "twse_twt93u", "TPEx": "tpex_sbl"},
+    "day_trade": {"TWSE": "twse_twtb4u", "TPEx": "tpex_intraday_stat"},
+}
+ACTIVITY_TEXT = {
+    "valuation": "本益比、淨值比、殖利率",
+    "securities_lending": "借券賣出",
+    "day_trade": "當沖",
+}
+EXCHANGE_TEXT = {"TWSE": "上市", "TPEx": "上櫃"}
+# The NOT_GIVEN items the three tables answer (hold: valuation and securities
+# lending; short: securities lending and day trading).
+ACTIVITY_GAP_ITEMS = {"valuation", "securities_lending", "day_trading"}
+
+
+def _activity_model(table: str):
+    from app.models import DayTradeDaily, SecuritiesLendingDaily, ValuationDaily
+
+    return {
+        "valuation": ValuationDaily,
+        "securities_lending": SecuritiesLendingDaily,
+        "day_trade": DayTradeDaily,
+    }[table]
+
+
+def _activity_day(
+    db: Session, model, source: str, list_date: date, cutoff_at: datetime
+) -> date | None:
+    """The latest session of SOURCE in MODEL on or before LIST_DATE whose rows were
+    captured by CUTOFF_AT (UTC-naive): what the run could read at 08:15."""
+
+    return db.scalar(
+        select(func.max(model.trading_date)).where(
+            model.source == source,
+            model.trading_date <= list_date,
+            model.collected_at <= cutoff_at,
+        )
+    )
+
+
+def _shares_ratio(part: int | None, whole: int | None) -> float | None:
+    if part is None or not whole:
+        return None
+    return round(part / whole * 100, 1)
+
+
+def _activity_object(
+    db: Session, table: str, row, instrument_id: int
+) -> dict[str, Any]:
+    day = row.trading_date
+    if table == "valuation":
+        return {
+            "date": day.isoformat(),
+            "pe_ratio": row.pe_ratio,
+            "pb_ratio": row.pb_ratio,
+            "dividend_yield_pct": row.dividend_yield,
+            "report_period": row.report_period,
+            "source": row.source,
+        }
+    volume = db.scalar(
+        select(MarketBar.volume).where(
+            MarketBar.instrument_id == instrument_id, MarketBar.trading_date == day
+        )
+    )
+    if table == "securities_lending":
+        return {
+            "date": day.isoformat(),
+            "sbl_sell_shares": row.sbl_sell_shares,
+            "sbl_return_shares": row.sbl_return_shares,
+            "sbl_balance_shares": row.sbl_balance_shares,
+            "sbl_sell_pct_of_volume": _shares_ratio(row.sbl_sell_shares, volume),
+            "note": row.note,
+            "source": row.source,
+        }
+    return {
+        "date": day.isoformat(),
+        "day_trade_shares": row.day_trade_shares,
+        "day_trade_pct_of_volume": _shares_ratio(row.day_trade_shares, volume),
+        "day_trade_buy_value": row.day_trade_buy_value,
+        "day_trade_sell_value": row.day_trade_sell_value,
+        "sell_first_suspended": row.sell_first_suspended,
+        "source": row.source,
+    }
+
+
+def with_activity(db: Session, snapshot: Snapshot) -> Snapshot:
+    """A copy of SNAPSHOT (the champion's input, not changed) with the challengers'
+    inputs (#1619): each candidate's ``valuation``, ``securities_lending`` and
+    ``day_trade`` of the latest session of its exchange's rows on or before the list
+    date T captured by the cutoff (D 08:15), ``activity_lists`` of those sessions,
+    and ``input_gaps`` without the items they answer, plus one for each table and
+    exchange without rows of T.  A stock its exchange's session has no row of is
+    ``{"status": "not_listed", "date": …}`` (no 0 is filled in); an exchange
+    without any session ``{"status": "missing"}``; a row a later refetch rewrote
+    after the cutoff ``{"status": "not_by_cutoff", …}``."""
+
+    payload = copy.deepcopy(snapshot.payload)
+    list_date = snapshot.list_date
+    exchanges = {
+        meta.symbol: (
+            meta.instrument_id,
+            db.get(Instrument, meta.instrument_id).exchange,
+        )
+        for meta in snapshot.stocks
+    }
+    lists: dict[str, dict[str, Any]] = {}
+    gaps = [
+        gap
+        for gap in payload.get("input_gaps", [])
+        if gap.get("item") not in ACTIVITY_GAP_ITEMS
+    ]
+    for table, sources_of in ACTIVITY_SOURCES.items():
+        model = _activity_model(table)
+        days = {
+            exchange: _activity_day(db, model, source, list_date, snapshot.cutoff_at)
+            for exchange, source in sources_of.items()
+        }
+        lists[table] = {
+            exchange: {
+                "status": "available" if day is not None else "missing",
+                "date": day.isoformat() if day is not None else None,
+                "source": sources_of[exchange],
+            }
+            for exchange, day in days.items()
+        }
+        for exchange, day in days.items():
+            if day == list_date:
+                continue
+            where = f"{ACTIVITY_TEXT[table]}（{EXCHANGE_TEXT[exchange]}）"
+            gaps.append(
+                {
+                    "item": table,
+                    "exchange": exchange,
+                    "text": f"{where}：名單日 {list_date.isoformat()} 以前無資料"
+                    if day is None
+                    else f"{where}：名單日 {list_date.isoformat()} 無資料，"
+                    f"最新是 {day.isoformat()}",
+                }
+            )
+        for item in payload["candidates"]:
+            instrument_id, exchange = exchanges[item["symbol"]]
+            day = days.get(exchange)
+            if day is None:
+                item[table] = {"status": "missing"}
+                continue
+            row = db.scalar(
+                select(model).where(
+                    model.instrument_id == instrument_id,
+                    model.trading_date == day,
+                    model.source == sources_of[exchange],
+                )
+            )
+            if row is None:
+                item[table] = {"status": "not_listed", "date": day.isoformat()}
+            elif row.collected_at > snapshot.cutoff_at:
+                # Rewritten in place by a later refetch: its value at 08:15 is gone.
+                item[table] = {"status": "not_by_cutoff", "date": day.isoformat()}
+            else:
+                item[table] = _activity_object(db, table, row, instrument_id)
+    payload["activity_lists"] = lists
+    payload["input_gaps"] = gaps
+    return Snapshot(
+        session_date=snapshot.session_date,
+        list_date=snapshot.list_date,
+        cutoff_at=snapshot.cutoff_at,
+        pool_phase=snapshot.pool_phase,
+        payload=payload,
+        stocks=list(snapshot.stocks),
+        news_ids=set(snapshot.news_ids),
+    )
 
 
 def facts_value(
