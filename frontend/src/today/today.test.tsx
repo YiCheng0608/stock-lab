@@ -523,7 +523,7 @@ void (async () => {
     expect(page.includes('class="hot-group-list"') && page.includes('data-ai-rank="1"'), 'dashboard 失敗時名單與熱門族群照常')
     expect(text(page).includes('資料截至 未提供'), `dashboard 失敗：頁首資料列寫未提供: ${text(slice(page, 'class="home-dataline-text"', '</span>'))}`)
   }
-  if (errors.length) throw new Error(`Issue 1663 home loading:\n- ${errors.join('\n- ')}`)
+  if (errors.length) throw new Error(`Issue 1663 home loading, ${errors.length} failed (the runner prints the first lines):\n- ${errors.join('\n- ')}`)
 })()
 
 // The alert's own state (Issue 1663): pending reads 待確認 with a retry that calls back; data shows the usual alert or nothing.
