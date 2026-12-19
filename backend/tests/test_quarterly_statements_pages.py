@@ -141,6 +141,52 @@ def test_a_year_title_is_read_only_in_the_fourth_quarter():
         read_page(previous, "cash_flow", Quarter(2025, 4), "2330")
 
 
+def test_a_half_year_report_titles_its_income_statement_by_half_year():
+    """6825's 2026Q2 income statement (asked 2026-12-19, raw 21936, #1659): the
+    columns are 「115年上半年度」 and 「114年上半年度」, no dated or quarter column;
+    the values are the raw's 115年上半年度 (its 營業收入合計 is 346,278)."""
+
+    answer = load("sb04-6825-115q2")
+    assert answer["result"]["reportList"][0][:2] == ["營業收入合計", "346,278"]
+    income = read_page(answer, "income", Q2, "6825")
+
+    assert (income.report_type, income.fallbacks) == ("合併", [])
+    assert income.values == {
+        "net_income_ytd": 26089.0,
+        "gross_profit_ytd": 100965.0,
+        "operating_income_ytd": 27546.0,
+        "net_income_parent_ytd": 26089.0,
+    }
+
+
+def test_a_half_year_title_is_read_only_in_its_own_second_quarter():
+    # The year before alone is no column.
+    previous = load("sb04-6825-115q2")
+    previous["result"]["titles"] = [
+        title
+        for title in previous["result"]["titles"]
+        if title["main"] != "115年上半年度"
+    ]
+    for row in previous["result"]["reportList"]:
+        del row[1:3]
+    with pytest.raises(PageError, match="no column"):
+        read_page(previous, "income", Q2, "6825")
+    # Nor in the first, third or fourth quarter's answer.
+    for quarter in (Quarter(2026, 1), Q3, Quarter(2026, 4)):
+        answer = load("sb04-6825-115q2")
+        answer["result"]["season"] = str(quarter.quarter)
+        with pytest.raises(PageError, match="no column"):
+            read_page(answer, "income", quarter, "6825")
+    # Nor on the cash flow, whose half year is titled by date (asked 2026-12-19).
+    flow = load("sb05-1240-115q3")
+    for title in flow["result"]["titles"][1:]:
+        if title["main"] == "115年01月01日至115年09月30日":
+            title["main"] = "115年上半年度"
+    flow["result"]["season"] = "2"
+    with pytest.raises(PageError, match="no column"):
+        read_page(flow, "cash_flow", Q2, "1240")
+
+
 def test_a_quarter_not_filed_is_no_data():
     page = read_page(load("sb03-2330-115q4"), "balance", Quarter(2026, 4), "2330")
 
