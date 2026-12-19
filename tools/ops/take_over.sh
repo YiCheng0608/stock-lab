@@ -34,8 +34,9 @@
 #               merge commit has green CI (the CI workflow's push run) and no worktree or
 #               local branch is left (an Issue's task/<n>-* too, and a worktree directory
 #               task-<n>-*, detached or not); an Issue closed as completed has every
-#               AC line of its body ticked or named by a commitment not kept yet
-#               (#1275, commitments.py uncovered_ac); one line per Issue or PR with something
+#               AC line of its body ticked or named by a commitment not kept yet, one
+#               by one or in a range such as AC-1～3 (#1275, #1675, commitments.py
+#               uncovered_ac); one line per Issue or PR with something
 #               wrong or not read, one for the rest (closed_check in
 #               coordinator_json.py). One gh call per page of 100, at most 3 (#787):
 #               one report for all; more than 300, a page that cannot be read, or
