@@ -12571,7 +12571,16 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
   - 登記草案：[提問 7876225315](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876225315)。
   - 統籌決定：[7876371620](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876371620)，Q1～Q4 照建議，另有 5 點補充；第 5 點後來由 [7876374732](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876374732) 更正。
   - 母單 #1602 的共通規則。
-- **凍結點**：加入本段的 PR 的 merge commit。登記、工具 `tools/research/same_pool_compare.py` 與測試在同一個 PR。定義寫在程式的常數裡，命令列不能改；`definitions_sha256`（`097bd5e762da93aaa9578cd92541663cfe00556c7afcb4cff669ab496019de2d`）由 `backend/tests/test_same_pool_compare.py` 釘住，改了定義就要換 `VERSION`。
+- **凍結點**：加入本段的 PR 的 merge commit。登記、工具 `tools/research/same_pool_compare.py` 與測試在同一個 PR。定義寫在程式的常數裡，命令列不能改；`definitions_sha256`（`9fbfbc77e5308bbce2fbb03a4cb063f040ec798cf6ecfd938ff4fbee4d34c510`）由 `backend/tests/test_same_pool_compare.py` 釘住，改了定義就要換 `VERSION`。雜湊照 `round59_research` 的做法（PR #1629 review 必修 2；PR #1688 review 必修 1），除了本段的常數，還含：
+  - 載入：`LOAD_DAYS`、`capital_reduction=True`。
+  - 還原：`portfolio_research.REDUCTION_*`。
+  - 漲跌停：`exit_research` 的 `LIMIT*`。
+  - `bar_exclusions.json` 的 sha256。
+  - 存下的池的 SQL 字面與同日兩版、基準、純量化的取法。
+  - B 的 `tracking_v2`、`TRACKING_WINDOW_SESSIONS`、`EXECUTION_SLIPPAGE_BPS`。
+  - 匯入函式與本工具函式的原始碼 sha256（`same_pool_compare.imported_functions`）：引擎、還原、漲跌停、讀紀錄、`tracking`、`ai_list_score`、`evidence_lib.t_stat`、`worker.pipeline._tracking_inputs`。
+
+  所以別的 PR 改到這些，雜湊就會變，月報不會寫成「同一份凍結的定義」。
 - **實跑在合併之後**（決定 7876374732）：統籌以 `決定：` 排時點；結果另開 PR，寫在本段的「結果」。
 - **不計入[多重比較](#多重比較)的累計**：
   - 本段比的是產品的現行做法（原 AI 名單），不是新策略假設，不登記代號。
@@ -12633,9 +12642,9 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 
   | 結論 | 條件 |
   | --- | --- |
-  | 樣本不足、繼續累積 | 配對曲線 < 60 個交易日，或成熟的配對名單日 < 60（[前瞻監測與下架](#前瞻監測與下架)的 60 日）；沒有任何配對名單日也是這一類 |
+  | 樣本不足、繼續累積 | 配對曲線 < 60 個交易日，或成熟的配對名單日 < 60（[前瞻監測與下架](#前瞻監測與下架)的 60 日）；沒有任何配對名單日也是這一類；主看的 K 還沒有成熟名單日時，兩個配對照樣各寫一筆（成熟名單日 0），`summary.md` 印「尚無成熟名單日：樣本不足、繼續累積」 |
   | 不換 | 對原 AI 的每日報酬差日均 ≤ 0，或候選的絕對報酬日均 ≤ 0 |
-  | 替換（提案） | 每日報酬差的 t ≥ 2.50，而且候選的最大回撤不比原 AI 深 5 個百分點以上 |
+  | 替換（提案） | 每日報酬差的 t ≥ 2.50，而且候選的最大回撤不比原 AI 深 5 個百分點以上（剛好深 5 點也不算） |
   | 並列觀察 | 其餘 |
 
 - 「替換」只是提案：統籌在 #1 提出，由使用者決定（#1602 共通規則第 5 點）。證據不夠就先並列觀察；本段不改線上名單，所以不需要回復方案。
@@ -12649,10 +12658,13 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
   - 沒有 `ai_list_readings`、`ai_list_picks`、`candidate_pool_runs` 的 DB，例如研究 DB。
   - 可用記憶體不足：`--min-free-gb` 預設同 `backtest_baseline`。
 - 日線從第一個存下的池往前 400 個日曆日讀起（`backtest_baseline.LOAD_DAYS`，重建池對照要 241 根）。
+- 比較算完就先寫出輸出，再算重建池對照，算完再寫一次；重建那段出錯時，`tables.json` 的 `rebuilt_overlap` 記 `failed` 與錯誤，比較照樣保留。
 - 輸出：
   - `summary.md`、`tables.json`：含 `definitions_sha256`、副本的最新交易日與 alembic、成本、命令、耗時與峰值記憶體。
   - `picks.csv`：每組每天的名單、`source_kind`、空白的 `model_rerun` 與狀態。
-  - `trades.csv`：B 的每一對。
+  - `trades.csv`：`part` 欄分兩種。
+    - `A`：照實際那條曲線的每一筆，含三組、每個 K，有買賣日與扣成本報酬。配對看法只是它的子集，不另列。
+    - `B`：進出場的每一對。
   - `counts.csv`：計數。
 - import 既有函式，不另寫引擎：`backtest_baseline`（`live_push_days`、`reading_status`、`variant_span`、`tradable_picks`、`exit_quote`、`last_bars`、`evaluate_block`、`by_regime`、`regimes_by_day`、`rebuild_day`、`orm_session`）、`portfolio_research`（`load_market`、`simulate`、`copy_facts`）、`app.tracking`、`app.ai_list_score`、`worker.pipeline._tracking_inputs`。既有工具不改。
 

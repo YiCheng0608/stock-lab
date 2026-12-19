@@ -62,7 +62,7 @@ SELL = 0.9995 * (1 - 0.001425 - 0.003)  # slippage, fee and tax off the sale
 def test_the_definitions_are_locked():
     # A change of any definition is a new VERSION and a new hash (AC-1).
     assert tool.definitions_sha256() == (
-        "097bd5e762da93aaa9578cd92541663cfe00556c7afcb4cff669ab496019de2d"
+        "9fbfbc77e5308bbce2fbb03a4cb063f040ec798cf6ecfd938ff4fbee4d34c510"
     )
     defs = tool.definitions()
     assert defs["top"] == 5 and defs["review_candidates"] == 10
@@ -77,6 +77,62 @@ def test_the_definitions_are_locked():
     assert defs["groups"]["review"]["source_kind"] == "live_push"
     assert defs["kinds"]["short"]["main"] == 5 and defs["kinds"]["hold"]["main"] == 20
     assert defs["deadlines_utc"] == {"ai": "00:45:00", "review": "01:00:00"}
+
+
+def test_the_definitions_hash_holds_what_the_numbers_depend_on(monkeypatch, tmp_path):
+    """PR #1688 review 必修 1: the loading, the adjustment, the limits, the
+    exclusions, the stored pool's SQL and the imported code are in it."""
+
+    from app import tracking
+
+    before = tool.definitions_sha256()
+    er = lib._load("exit_research")
+    research = lib.research_report()
+    other = tmp_path / research.EXCLUSIONS_PATH.name
+    other.write_text("[]\n", encoding="utf-8")
+    for module, name, value in (
+        (tool, "FORWARD_FIRST", date(2027, 1, 4)),
+        (tool, "REVIEW_CANDIDATES", 8),
+        (tool, "LOAD_DAYS", 300),
+        (tool, "CAPITAL_REDUCTION", False),
+        (tool, "RUNS_SQL", tool.RUNS_SQL.replace("evening", "morning")),
+        (tool, "ITEMS_SQL", tool.ITEMS_SQL.replace("selected = 1", "1 = 1")),
+        (tool, "POOL_RULES", {**tool.POOL_RULES, "same_day": "the first"}),
+        (portfolio, "REDUCTION_RULE", "no reduction"),
+        (portfolio, "SLIPPAGE", 0.001),
+        (portfolio, "VERSION", 2),
+        (er, "LIMIT_WIDENED_ON", date(2015, 6, 2)),
+        (research, "EXCLUSIONS_PATH", other),
+        (bb, "VERSION", 2),
+        (bb, "PUSH_UTC", "00:50:00"),
+        (tracking, "TRACKING_WINDOW_SESSIONS", 10),
+        (tracking, "EXECUTION_SLIPPAGE_BPS", 10.0),
+    ):  # fmt: skip
+        with monkeypatch.context() as m:
+            m.setattr(module, name, value)
+            assert tool.definitions_sha256() != before, name
+    assert tool.definitions_sha256() == before
+    # The code by source: an edit of any imported function changes the hash.
+    names = [f"{f.__module__}.{f.__qualname__}" for f in tool.imported_functions()]
+    for wanted in (
+        "portfolio_research.simulate", "backtest_baseline.reading_status",
+        "backtest_baseline.live_push_days", "app.tracking.track_path",
+        "app.tracking.settle", "app.ai_list_score.ai_track_levels",
+        "evidence_lib.t_stat", "worker.pipeline._tracking_inputs",
+        "same_pool_compare.verdict",
+    ):  # fmt: skip
+        assert wanted in names, wanted
+    for function in tool.imported_functions():
+        with monkeypatch.context() as m:
+            real = tool._source_sha256
+            m.setattr(
+                tool, "_source_sha256", lambda f, g=function: "x" if f is g else real(f)
+            )
+            assert tool.definitions_sha256() != before, function.__qualname__
+    # The start's memory floor is not a definition.
+    with monkeypatch.context() as m:
+        m.setattr(bb, "MIN_FREE_GB", 1.0)
+        assert tool.definitions_sha256() == before
 
 
 def test_the_t_threshold_is_the_bonferroni_of_four_comparisons():
@@ -259,9 +315,7 @@ def test_an_entry_never_reached_is_unfilled_and_returns_zero():
     assert tool.level_trade(BREAKOUT, tracked, 5) == ("unfilled", 0.0)
     assert tool.level_trade(BREAKOUT, [], 5) == ("missing_bar", None)
     # fewer stored sessions than K (a suspension without bars): not comparable
-    assert tool.level_trade(BREAKOUT, tracked[:3], 5)[0] in {
-        "unfilled", "incomparable"
-    }  # fmt: skip
+    assert tool.level_trade(BREAKOUT, tracked[:3], 5) == ("incomparable", None)
 
 
 def test_the_entry_exit_effect_is_per_list_date_with_the_unfilled_as_cash():
@@ -298,8 +352,9 @@ def test_the_verdicts():
     assert tool.verdict(judged(), ai, 60) == tool.REPLACE
     # t under 2.50, or a drawdown more than 5 points deeper: side by side
     assert tool.verdict(judged(t=2.49), ai, 60) == tool.SIDE_BY_SIDE
-    assert tool.verdict(judged(drawdown=-0.131), ai, 60) == tool.SIDE_BY_SIDE
-    assert tool.verdict(judged(drawdown=-0.13), ai, 60) == tool.REPLACE
+    # 6 points deeper than the AI's −8%: side by side; 4 points: replace
+    assert tool.verdict(judged(drawdown=-0.14), ai, 60) == tool.SIDE_BY_SIDE
+    assert tool.verdict(judged(drawdown=-0.12), ai, 60) == tool.REPLACE
     # behind the AI, or a negative return net of costs: keep the AI
     assert tool.verdict(judged(mean=-0.0001), ai, 60) == tool.KEEP
     assert tool.verdict(judged(absolute=-0.0001), ai, 60) == tool.KEEP
@@ -318,7 +373,8 @@ def weekdays(first: date, last: date) -> list[date]:
     return out
 
 
-SESSIONS = weekdays(date(2026, 6, 1), date(2027, 1, 29))
+# From 2025-10: the list dates have the rebuilt pool's 241 sessions behind them.
+SESSIONS = weekdays(date(2025, 10, 1), date(2027, 1, 29))
 LIST_DATES = [d for d in SESSIONS if date(2026, 12, 14) <= d <= date(2027, 1, 15)]
 NO_POOL = date(2026, 12, 21)
 AI_FAILED = date(2026, 12, 22)
@@ -513,7 +569,16 @@ def test_the_command_writes_the_comparison_and_not_the_database(
     assert all(row["model_rerun"] == "" for row in picks)
     with (out / "trades.csv").open(encoding="utf-8") as handle:
         trades = list(csv.DictReader(handle))
-    assert trades and {row["state"] for row in trades} <= {"filled", "unfilled"}
+    assert {row["part"] for row in trades} == {"A", "B"}
+    levels = [row for row in trades if row["part"] == "B"]
+    assert levels and {row["state"] for row in levels} <= {"filled", "unfilled"}
+    opened = [row for row in trades if row["part"] == "A"]
+    assert {row["group"] for row in opened} == {"ai", "quant", "review"}
+    assert all(row["buy_date"] > row["list_date"] for row in opened)
+    # the rebuilt pools are listed: every list date with a stored pool
+    overlap = tables["rebuilt_overlap"]
+    assert overlap["short"]["list_dates"] == len(LIST_DATES) - 1
+    assert overlap["hold"]["list_dates"] == len(LIST_DATES) - 1
     summary = (out / "summary.md").read_text(encoding="utf-8")
     assert "樣本不足、繼續累積" in summary and "68.5" in summary
     assert (
@@ -562,3 +627,48 @@ def test_a_copy_without_the_ai_lists_is_refused(tmp_path):
     con.close()
     assert tool.copy_problem(path) is None
     assert "ai_list_readings" in tool.table_problem(path)
+
+
+def run_tool(db: Path, out: Path, monkeypatch) -> dict:
+    research = lib._load("backtest_research")
+    monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
+    monkeypatch.setenv("STOCK_DATA_DIR", str(out.parent / "production"))
+    assert tool.main(["--db", str(db), "--out", str(out), "--min-free-gb", "0"]) == 0
+    return json.loads((out / "tables.json").read_text(encoding="utf-8"))
+
+
+def test_the_forward_main_k_without_a_matured_date_is_still_insufficient(
+    copy_db, tmp_path, monkeypatch
+):
+    """PR #1688 review 必修 2: a copy whose last session is before
+    FORWARD_FIRST + K still writes both judged pairs, 樣本不足."""
+
+    short = tmp_path / "short" / "stock.db"
+    short.parent.mkdir()
+    short.write_bytes(copy_db.read_bytes())
+    con = sqlite3.connect(short)
+    con.execute("delete from market_bars where trading_date > '2026-12-31'")
+    con.commit()
+    con.close()
+    tables = run_tool(short, tmp_path / "out", monkeypatch)
+    for kind, main in (("short", "5"), ("hold", "20")):
+        entry = tables["kinds"][kind]["periods"]["forward"]["holds"][main]
+        assert entry["matured"] is False
+        assert set(entry["pairs"]) == {"quant_vs_ai", "review_vs_ai"}
+        for pair in entry["pairs"].values():
+            assert pair["matured_list_dates"] == 0
+            assert pair["verdict"] == tool.INSUFFICIENT
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    assert "尚無成熟名單日：樣本不足、繼續累積" in summary
+
+
+def test_a_failed_rebuild_check_keeps_the_comparison(copy_db, tmp_path, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("rebuild")
+
+    monkeypatch.setattr(tool, "rebuilt_overlap", broken)
+    tables = run_tool(copy_db, tmp_path / "out", monkeypatch)
+    assert tables["rebuilt_overlap"]["status"] == "failed"
+    assert "rebuild" in tables["rebuilt_overlap"]["error"]
+    assert tables["kinds"]["short"]["periods"]["forward"]["holds"]
+    assert (tmp_path / "out" / "trades.csv").exists()

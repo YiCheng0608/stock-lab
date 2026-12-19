@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import inspect
 import json
 import statistics
 import sys
@@ -122,10 +123,87 @@ VERDICTS = (INSUFFICIENT, REPLACE, SIDE_BY_SIDE, KEEP)
 
 UNFILLED_REASONS = ("not_filled_by_horizon", "gap_above_target", "gap_below_invalid")
 
+# The panel: the bars from LOAD_DAYS before the first stored pool (the rebuilt
+# pool's 241 sessions), adjusted with the capital reduction stops (#1604's).
+LOAD_DAYS = bb.LOAD_DAYS
+CAPITAL_REDUCTION = True
+
+# The stored pool, word for word (PR #1688 review 必修 1): the evening run of
+# the list kind's versions, the latest id when two were stored on one day,
+# its selected items in the pool's order.
+RUNS_SQL = (
+    "select id, trading_date, version, status from candidate_pool_runs "
+    "where version like ? and phase = 'evening' order by trading_date, id"
+)
+ITEMS_SQL = (
+    "select instrument_id, rank, tier from candidate_pool_items "
+    "where run_id = ? and selected = 1 order by rank, instrument_id"
+)
+POOL_RULES = {
+    "same_day": "the latest run id of the day wins",
+    "benchmark": "the champion reading's input candidates by (exchange, symbol); "
+    "on a day without one, the stored evening run's selected items",
+    "quant": "the selected items of MARKET_TIER, by rank (no rank last), first TOP",
+    "review_candidates": "the same order, first REVIEW_CANDIDATES",
+    "ai_picks": "ai_list_picks of the reading, rank 1..TOP",
+}
+
+
+def _source_sha256(function: Callable) -> str:
+    return hashlib.sha256(inspect.getsource(function).encode("utf-8")).hexdigest()
+
+
+def _exclusions_sha256() -> str:
+    path = lib.research_report().EXCLUSIONS_PATH
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def imported_functions() -> list[Callable]:
+    """The code the groups, the engine, the level trades and the verdicts
+    run, by source: the imported tools' versions do not step with their
+    edits (as ``round59_research``, PR #1629 review 必修 2; PR #1688 review
+    必修 1).  This tool's own functions are in too."""
+
+    from app import ai_list_score as score
+    from app import candidate_pool as cp
+    from app import tracking
+    from worker import pipeline
+
+    er = lib._load("exit_research")
+    report = lib.research_report()
+    return [
+        bb._tables, bb.reading_status, bb.live_push_days, bb.variant_span,
+        bb.tradable_picks, bb.exit_quote, bb.last_bars, bb.trade_return,
+        bb.evaluate_block, bb.excess_block, bb.trade_block, bb.by_regime,
+        bb.regimes_by_day, bb.regime_of, bb.rebuild_day, bb.slim,
+        bb.selected_ids, bb.short_entries, bb.pool_context, bb.liquid_of,
+        bb.ratios_of, bb.bars_of, bb._merge, bb._with_themes,
+        cp.select_entries, cp.stock_features,
+        pr.simulate, pr.daily_returns, pr.max_drawdown, pr.buy_units,
+        pr.sale_proceeds, pr._sell, pr.load_market, pr.load_reductions,
+        pr.Market,
+        er.daily_limit, er.price_limits,
+        report.benchmark_bars, report.load_actions, report.load_exclusions,
+        lib._series, lib._load_chips, lib.t_stat,
+        tracking.track_path, tracking.settle, tracking.buy_fill_with_slippage,
+        tracking.sell_fill_with_slippage, tracking._gap_skip,
+        score.ai_track_levels, score.levels_passed,
+        pipeline._tracking_inputs, pipeline._corporate_action_factor,
+        pipeline._suspension_events, pipeline._suspension_gap_in,
+        pipeline._track_bar,
+        stored_pools, quant_names, review_status, review_days, _instrument_ids,
+        reading_picks, reading_pool, list_days, decided, curves, block_of,
+        verdict, duplicate_holds, levels_return, level_trade, entry_exit,
+        effect_block, day_counts, _hold_part, run,
+    ]  # fmt: skip
+
 
 def definitions() -> dict[str, Any]:
     """Everything the comparison is defined by (``definitions_sha256``)."""
 
+    from app import tracking
+
+    er = lib._load("exit_research")
     return {
         "version": VERSION,
         "design": DESIGN,
@@ -162,11 +240,37 @@ def definitions() -> dict[str, Any]:
         "tax": pr.TAX,
         "tracking_rules": "tracking_v2",
         "unfilled_reasons": list(UNFILLED_REASONS),
+        "tracking": {
+            "rules": tracking.TRACKING_RULES_V2,
+            "window_sessions": tracking.TRACKING_WINDOW_SESSIONS,
+            "slippage_bps": tracking.EXECUTION_SLIPPAGE_BPS,
+        },
+        "load": {"days": LOAD_DAYS, "capital_reduction": CAPITAL_REDUCTION},
+        # evidence.md 開頭「還原」
+        "adjust": {
+            "factor": pr.REDUCTION_RULE,
+            "table": pr.REDUCTION_TABLE,
+            "reasons": list(pr.REDUCTION_REASONS),
+            "fields": [list(names) for names in pr.REDUCTION_FIELDS],
+        },
+        "limit": [
+            str(er.LIMIT_BEFORE_WIDENING),
+            str(er.LIMIT_WIDENED_ON),
+            str(er.LIMIT),
+        ],  # exit_research.daily_limit by the bar's date (#922)
+        "bar_exclusions": _exclusions_sha256(),
+        "regimes": bb.REGIMES,
+        "tools": {"backtest_baseline": bb.VERSION, "portfolio_research": pr.VERSION},
+        "pool": {"runs": RUNS_SQL, "items": ITEMS_SQL, "rules": POOL_RULES},
+        "code": {
+            f"{function.__module__}.{function.__qualname__}": _source_sha256(function)
+            for function in imported_functions()
+        },
     }
 
 
 def definitions_sha256() -> str:
-    text = json.dumps(definitions(), ensure_ascii=False, sort_keys=True)
+    text = json.dumps(definitions(), ensure_ascii=False, sort_keys=True, default=str)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -245,17 +349,9 @@ def stored_pools(con, kind: str) -> dict[date, StoredPool]:
     the latest run when two versions were stored the same day."""
 
     out: dict[date, StoredPool] = {}
-    rows = con.execute(
-        "select id, trading_date, version, status from candidate_pool_runs "
-        "where version like ? and phase = 'evening' order by trading_date, id",
-        (KINDS[kind].versions,),
-    ).fetchall()
+    rows = con.execute(RUNS_SQL, (KINDS[kind].versions,)).fetchall()
     for run_id, day, version, status in rows:
-        items = con.execute(
-            "select instrument_id, rank, tier from candidate_pool_items "
-            "where run_id = ? and selected = 1 order by rank, instrument_id",
-            (run_id,),
-        ).fetchall()
+        items = con.execute(ITEMS_SQL, (run_id,)).fetchall()
         out[date.fromisoformat(str(day)[:10])] = StoredPool(
             run_id, version, status, [(int(i), r, int(t)) for i, r, t in items]
         )
@@ -562,8 +658,9 @@ def verdict(
     if mean is None or absolute is None or mean <= 0 or absolute <= 0:
         return KEEP
     mine, theirs = candidate.get("max_drawdown"), current.get("max_drawdown")
+    # "not 5 points deeper or more": exactly 5 points deeper fails
     shallow = (
-        mine is not None and theirs is not None and mine >= theirs - DRAWDOWN_MARGIN
+        mine is not None and theirs is not None and mine > theirs - DRAWDOWN_MARGIN
     )
     if t is not None and t >= T_MIN and shallow:
         return REPLACE
@@ -824,7 +921,10 @@ def run(
         raise SystemExit("no stored pool in the copy")
     start = min(date.fromisoformat(str(first_pool)[:10]), RESERVE_FIRST)
     market = pr.load_market(
-        db, start - timedelta(days=bb.LOAD_DAYS), out / "raw", capital_reduction=True
+        db,
+        start - timedelta(days=LOAD_DAYS),
+        out / "raw",
+        capital_reduction=CAPITAL_REDUCTION,
     )
     panel = market.panel
     sessions = list(panel.sessions)
@@ -873,6 +973,8 @@ def run(
                     )  # fmt: skip
                     if entry is not None:
                         part["holds"][str(hold)] = entry
+                if period == "forward" and str(spec.main) not in part["holds"]:
+                    part["holds"][str(spec.main)] = unmatured(spec.main)
                 periods[period] = part
                 for group in GROUPS:
                     for key, value in part["groups"][group].items():
@@ -942,9 +1044,6 @@ def run(
     finally:
         session.close()
         engine.dispose()
-    tick = time.monotonic()
-    overlap = rebuilt_overlap(panel, taiex_days, days_by_kind, db)
-    progress(f"rebuilt overlap: {time.monotonic() - tick:.1f}s")
     result = {
         "version": VERSION,
         "design": DESIGN,
@@ -956,14 +1055,49 @@ def run(
         "definitions_sha256": definitions_sha256(),
         "costs": round_trip_bps(),
         "forward_first": FORWARD_FIRST.isoformat(),
-        "rebuilt_overlap": overlap,
+        "rebuilt_overlap": {"status": "pending"},
         "kinds": kinds_out,
     }
-    result["elapsed_seconds"] = round(time.monotonic() - started, 1)
-    peak = lib._load("backtest_research").peak_memory_gb()
-    result["peak_memory_gb"] = None if peak is None else round(peak, 2)
-    write_outputs(out, result, pick_rows, trade_rows, count_rows)
+
+    def finish() -> None:
+        result["elapsed_seconds"] = round(time.monotonic() - started, 1)
+        peak = lib._load("backtest_research").peak_memory_gb()
+        result["peak_memory_gb"] = None if peak is None else round(peak, 2)
+        write_outputs(out, result, pick_rows, trade_rows, count_rows)
+
+    # The comparison is written first: the rebuilt pools are a listed check
+    # only, and a failure there must not lose it (PR #1688 review 建議 2).
+    finish()
+    tick = time.monotonic()
+    try:
+        result["rebuilt_overlap"] = rebuilt_overlap(panel, taiex_days, days_by_kind, db)
+    except Exception as error:  # noqa: BLE001 - listed only, recorded
+        result["rebuilt_overlap"] = {"status": "failed", "error": repr(error)}
+    progress(f"rebuilt overlap: {time.monotonic() - tick:.1f}s")
+    finish()
     return result
+
+
+def unmatured(hold: int) -> dict[str, Any]:
+    """The forward test's main K before its first matured list date: no
+    curve, and both judged pairs 樣本不足 (PR #1688 review 必修 2)."""
+
+    return {
+        "matured": False,
+        "sessions": 0,
+        "pairs": {
+            f"{candidate}_vs_{current}": {
+                "candidate": candidate,
+                "current": current,
+                "judged": True,
+                "matured_list_dates": 0,
+                "first_list_date": None,
+                "last_list_date": None,
+                "verdict": INSUFFICIENT,
+            }
+            for candidate, current in PAIRS
+        },
+    }
 
 
 def _hold_part(
@@ -999,6 +1133,25 @@ def _hold_part(
             for group in groups
         },
     }
+    # A: every trade of the actual view (the paired views trade a subset)
+    for group in groups:
+        for p in actual.positions[group]:
+            trade_rows.append(
+                {
+                    "part": "A",
+                    "kind": kind,
+                    "period": period,
+                    "view": "actual",
+                    "group": group,
+                    "hold": hold,
+                    "list_date": sessions[p.bought - 1].isoformat(),
+                    "instrument_id": p.instrument_id,
+                    "state": p.how or "unsold",
+                    "buy_date": sessions[p.bought].isoformat(),
+                    "sell_date": "" if p.sold is None else sessions[p.sold].isoformat(),
+                    "return": bb.trade_return(p),
+                }
+            )
     for group in groups:
         entry["counts"][group] = {
             **{
@@ -1067,8 +1220,10 @@ def _hold_part(
             for row in rows:
                 trade_rows.append(
                     {
+                        "part": "B",
                         "kind": kind,
                         "period": period,
+                        "view": "actual",
                         "group": group,
                         "hold": hold,
                         "list_date": row["list_date"].isoformat(),
@@ -1160,6 +1315,19 @@ def markdown(result: Mapping[str, Any]) -> str:
                 "",
             ]
             for hold, entry in (data.get("holds") or {}).items():
+                if entry.get("matured") is False:
+                    lines += [
+                        f"#### K＝{hold}：尚無成熟名單日：{INSUFFICIENT}",
+                        "",
+                    ]
+                    for pair in entry["pairs"].values():
+                        lines.append(
+                            f"- {GROUPS[pair['candidate']]} 對 "
+                            f"{GROUPS[pair['current']]}（配對、判定）：成熟名單日 0，"
+                            f"**{pair['verdict']}**"
+                        )
+                    lines.append("")
+                    continue
                 lines += [
                     f"#### K＝{hold}（{entry['first_session']}～{entry['last_session']}，"
                     f"{entry['sessions']} 個交易日）",
@@ -1237,7 +1405,10 @@ def markdown(result: Mapping[str, Any]) -> str:
             "",
         ]
     lines += ["## 重建池前 5 名落在存下的池裡（只列出）", ""]
-    for kind, data in result["rebuilt_overlap"].items():
+    overlap = result["rebuilt_overlap"]
+    if "status" in overlap:
+        lines.append(f"- {overlap['status']}：{overlap.get('error', '')}")
+    for kind, data in (overlap if "status" not in overlap else {}).items():
         lines.append(
             f"- {KIND_NAMES[kind]}：{data['list_dates']} 個名單日、{data['rebuilt_names']} 檔，"
             f"在存下的池 {_pct(data['in_stored_pool_share'], 1)}，"
@@ -1252,7 +1423,8 @@ PICK_FIELDS = [
     "reading_id", "rank", "exchange", "symbol", "status",
 ]  # fmt: skip
 TRADE_FIELDS = [
-    "kind", "period", "group", "hold", "list_date", "instrument_id", "state",
+    "part", "kind", "period", "view", "group", "hold", "list_date",
+    "instrument_id", "state", "buy_date", "sell_date", "return",
     "levels_return", "unified_return", "effect",
 ]  # fmt: skip
 COUNT_FIELDS = ["kind", "period", "group", "key", "value"]
