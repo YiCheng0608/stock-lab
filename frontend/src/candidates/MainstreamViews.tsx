@@ -37,7 +37,8 @@ const LISTS_ID = 'today-list'
 export { MainstreamChart } from './MainstreamChart'
 
 export type TodayListsProps = {
-  today: { data: CandidatesResponse | undefined; loading: boolean; error: unknown }
+  // onRetry: the rule list's own retry when it failed to load (Issue 1663).
+  today: { data: CandidatesResponse | undefined; loading: boolean; error: unknown; onRetry?: () => void }
   renderChart?: (item: CandidateItem) => ReactNode
   // The K-line card of 主流族群前 20, 接近年高前 20 and 盈餘殖利率前 20 (no rule level lines): it reads the stock only.
   renderMainstreamChart?: (item: ScreenItem) => ReactNode
@@ -109,11 +110,11 @@ export function TodayListsSection({ today, renderChart, renderMainstreamChart, w
                 {aiList}
                 <details className="rule-list-fold" open={Boolean(search.get(PICK_PARAM)) || undefined}>
                   <summary>{RULE_LIST_FOLD}{today.data?.status !== 'not_computed' && typeof today.data?.candidate_count === 'number' ? ` ${today.data.candidate_count} 檔` : ''}</summary>
-                  <CandidatesSection data={today.data} loading={today.loading} error={today.error} renderChart={renderChart} wide={wide} pick={search.get(PICK_PARAM)} title={RULE_LIST_TITLE} />
+                  <CandidatesSection data={today.data} loading={today.loading} error={today.error} renderChart={renderChart} wide={wide} pick={search.get(PICK_PARAM)} title={RULE_LIST_TITLE} onRetry={today.onRetry} />
                 </details>
               </>
             )
-            : <CandidatesSection data={today.data} loading={today.loading} error={today.error} renderChart={renderChart} wide={wide} pick={search.get(PICK_PARAM)} />)
+            : <CandidatesSection data={today.data} loading={today.loading} error={today.error} renderChart={renderChart} wide={wide} pick={search.get(PICK_PARAM)} onRetry={today.onRetry} />)
           : kind === 'mainstream'
             ? <MainstreamSection data={mainstream.data} loading={mainstream.isLoading} error={mainstream.error} renderChart={renderMainstreamChart} wide={wide} todayDate={todayDate} />
             : kind === 'h2'
