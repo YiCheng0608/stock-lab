@@ -31,6 +31,7 @@ from .config import (
     DEFAULT_CORS_ORIGINS,
     MAX_GROUP_CANDIDATES,
     OFFICIAL_MAX_BACKFILL_DAYS,
+    stocks_batch_enabled,
 )
 from .candidate_view import (
     DEFAULT_LIMIT as CANDIDATES_DEFAULT_LIMIT,
@@ -106,6 +107,7 @@ from .decision import (
     action_tier_sort_key,
     action_view_hidden_reason,
     build_action_summaries,
+    build_decision_summaries,
     build_decision_summary,
     compose_action_tier_rows,
     latest_official_as_of,
@@ -2550,6 +2552,10 @@ def theme_members(
     }
 
 
+# GET /stocks reads the page's decision data in one batch (#1664); STOCK_STOCKS_BATCH=off
+# goes back to one read per row (docs/ops/SETUP.md).
+STOCKS_BATCH = stocks_batch_enabled()
+
 # Directory order (#602): ordinary stocks first, then ETFs and new listings.
 STOCK_TYPE_ORDER = ("stock", "etf", "ipo")
 StockSort = Literal["type", "symbol", "name", "close_desc", "close_asc"]
@@ -2658,9 +2664,13 @@ def stocks(
         page_size=page_size,
         order_by=_stock_order(sort, as_of),
     )
+    summaries = (
+        build_decision_summaries(db, rows, as_of)
+        if STOCKS_BATCH
+        else [build_decision_summary(db, instrument, as_of) for instrument in rows]
+    )
     items = []
-    for instrument in rows:
-        summary = build_decision_summary(db, instrument, as_of)
+    for instrument, summary in zip(rows, summaries, strict=True):
         items.append(
             {
                 "instrument": instrument_dict(instrument),

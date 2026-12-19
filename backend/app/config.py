@@ -52,6 +52,24 @@ def perf_timing_enabled(environ=os.environ):
     )
 
 
+# GET /api/stocks reads a page's decision data in one batch (#1664, docs/ops/SETUP.md). On when unset or blank; off goes
+# back to one decision read per row, with the same response. Read when app.api is imported; a value other than the
+# ones below stops the API there, naming it.
+STOCKS_BATCH_ENV = "STOCK_STOCKS_BATCH"
+
+
+def stocks_batch_enabled(environ=os.environ):
+    raw = environ.get(STOCKS_BATCH_ENV, "").strip().lower()
+    if raw in ("", *PERF_TIMING_ON):
+        return True
+    if raw in PERF_TIMING_OFF:
+        return False
+    raise ValueError(
+        "%s: %r is not one of on, off, 1, 0, true, false, yes, no"
+        % (STOCKS_BATCH_ENV, environ.get(STOCKS_BATCH_ENV))
+    )
+
+
 def _local_hosts(name, environ, prefix=""):
     raw = environ.get(name, "")
     if not raw.strip():
