@@ -1,5 +1,16 @@
 # nginx in the frontend image (frontend/Dockerfile, #334). The entrypoint fills ${API_UPSTREAM}
 # and ${NGINX_LOCAL_RESOLVERS}; every other $name is nginx's own.
+
+# One JSON line per /api request (#1662, docs/ops/PERF_TIMING.md): the random $request_id that
+# the api's timing line also carries, and the proxy's own times. No path, query string or
+# client address: the api's line has the route template.
+log_format stock_lab_proxy escape=json
+    '{"kind":"proxy_timing","v":1,"ts":"$time_iso8601","rid":"$request_id",'
+    '"method":"$request_method","status":"$status","request_s":"$request_time",'
+    '"upstream_connect_s":"$upstream_connect_time","upstream_header_s":"$upstream_header_time",'
+    '"upstream_s":"$upstream_response_time","upstream_status":"$upstream_status",'
+    '"bytes":"$body_bytes_sent"}';
+
 server {
     listen 8080;
     server_name _;
@@ -23,6 +34,9 @@ server {
         proxy_pass $api_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
+        # Correlation id for the api's timing line; replaces any X-Request-Id the browser sent.
+        proxy_set_header X-Request-Id $request_id;
+        access_log /var/log/nginx/access.log stock_lab_proxy;
     }
 
     # Hashed build files; a missing one is a 404, not the page.

@@ -33,6 +33,25 @@ ALLOWED_ORIGINS_ENV = "STOCK_API_ALLOWED_ORIGINS"
 LOCAL_HOST = re.compile(r"(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})")
 
 
+# Per-request API timing (#1662, docs/ops/PERF_TIMING.md), read when app.main is imported. Off when unset or blank, so
+# the API is what it was without it; a value other than the ones below stops the API at import, naming it.
+PERF_TIMING_ENV = "STOCK_PERF_TIMING"
+PERF_TIMING_ON = ("on", "1", "true")
+PERF_TIMING_OFF = ("", "off", "0", "false")
+
+
+def perf_timing_enabled(environ=os.environ):
+    raw = environ.get(PERF_TIMING_ENV, "").strip().lower()
+    if raw in PERF_TIMING_ON:
+        return True
+    if raw in PERF_TIMING_OFF:
+        return False
+    raise ValueError(
+        "%s: %r is not one of on, off, 1, 0, true, false"
+        % (PERF_TIMING_ENV, environ.get(PERF_TIMING_ENV))
+    )
+
+
 def _local_hosts(name, environ, prefix=""):
     raw = environ.get(name, "")
     if not raw.strip():
