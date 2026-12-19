@@ -1787,7 +1787,9 @@ def test_a_list_that_cannot_be_written_fails_close(to: Harness) -> None:
 
 # --- coordinator_agent.sh (#1676) -------------------------------------------------------
 
-FAKE_CLAUDE = '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >>"$FAKE_DIR/claude_calls.log"\n'
+FAKE_CLAUDE = (
+    '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >>"$FAKE_DIR/claude_calls.log"\n'
+)
 FLAGS = "--model claude-opus-5-5 --effort xhigh --autocompact 400k"
 
 
