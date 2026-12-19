@@ -1,8 +1,11 @@
 [
   {"name": "health", "path": "/api/health"},
+  {"name": "data-date", "path": "/api/data-date"},
   {"name": "dashboard", "path": "/api/dashboard"},
   {"name": "home-summary", "path": "/api/home/summary"},
   {"name": "home-holdings", "path": "/api/home/holdings"},
+  {"name": "candidates-latest", "path": "/api/candidates"},
+  {"name": "themes-industry-5", "path": "/api/themes?board=industry&limit=5"},
   {"name": "stocks-30", "path": "/api/stocks?page=1&page_size=30"},
   {"name": "ai-list-hold", "path": "/api/ai-list"},
   {"name": "ai-list-short", "path": "/api/ai-list?kind=short"},

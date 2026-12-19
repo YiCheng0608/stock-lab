@@ -34,7 +34,7 @@
 | `total_ms` | 到回應最後一個位元組送出（或中斷）的毫秒數 |
 | `sql_count` | 這個請求送出的 SQL 敘述數（`before_cursor_execute`，只算這個請求自己的 context，不含排程或其他請求） |
 | `sql_ms` | 上述敘述從送出到 cursor 執行回來（SQLite 只走到第一列）的總毫秒數。SQLite 其餘的列要等取回時才在 SQLite 裡執行，不含在內，所以這是 SQL 時間的**下限**：回傳多列、不必排序的查詢，大部分 SQL 時間會落在 `total_ms − sql_ms` 裡，不能把那段都當成 Python 組資料的時間 |
-| `cache` | 快取命中：`true`／`false`；沒有快取的端點是 null。之後的效能單以 `app.perf_timing.mark_cache(hit)` 填 |
+| `cache` | 快取命中：`true`（hit 或 304）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
 
 ### 代理：`"kind": "proxy_timing"`
 
@@ -54,7 +54,7 @@
 
 ## 基準工具 `tools/perf/bench.py`
 
-只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）與 `stock-bars`（個股 K 線 250 根））；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）與 `stock-bars`（個股 K 線 250 根））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。
 
 ### 四種情境
 
