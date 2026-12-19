@@ -1005,6 +1005,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     `SalesRevenue`、`RevenueFromSaleOfGoods` 等是營收的分項，只有部分公司等於營收，不取（[#1645 AC-1 回報](https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839797989)第 3 節）。
   - **口徑核對**：每季先比 `t163sb04` 有營收的全部公司，差 ≤ 1 千元算相同。一家不同、格式不同、一家都沒比到，或比不到的（沒有成員、沒有營收、讀不了）超過 1%（`CHECK_MISSING_LIMIT`）就停在那一季，不寫；不同的列在輸出的 `differences`。
   - **留空的列**依原因計數，代號列在 `left_empty`：`no_member`（整包沒有這家）、`no_revenue`（成員裡沒有營收這一行）、`not_applicable`、`member_changed`、`unreadable`、`unknown_format`。
+  - **實測**（2026-12-19，研究 DB 唯讀 `--dry-run`，日線到 2026-11-13，55 包 2013Q1～2026Q3，43 分鐘）：核對相同 90,988、不同 0、比不到 5（3 家不在整包、2 份讀不了的成員）；`mops_tifrs_zip` 4,841 列中會填 4,832，留空的是 6497 的 7 季 `no_revenue` 與 2867 的 2026Q1、Q2 `not_applicable`（[回報 7862055439](https://github.com/YiCheng0608/stock-lab/issues/1647#issuecomment-7862055439)）。2013Q1 有 119 份 instance 的 namespace 日期寫成 `****_**_**`，照樣認。
   - **和 `xbrl-apply` 的關係**：`xbrl-apply` 新寫的列營收是空的，跑完再跑一次 `xbrl-revenue`；`xbrl-apply` 重跑時沿用已填的營收（成員 sha256 相同時），仍是 `unchanged`。
 - **外部檔案的防護**：成員只在記憶體內讀，不解壓到路徑。上限：成員數 5,000、單一成員 32 MB、一季解壓總量 8 GB、下載 1 GB，讀取時邊讀邊算。含 `<!DOCTYPE` 或 `<!ENTITY`、NUL 或 UTF-16 BOM 的成員不解析。CRC 錯、不支援的壓縮法、加密或資料流壞掉的成員讓整季失敗；同一家同一種報表（`cr`／`ir`／`er`）有兩份也是。
 - **實測**（2026-11-15，研究 DB 唯讀、2014Q2 探測檔、`--dry-run` 等價）：核對相同 1,517、不同 0、缺值 1（6026 不在整包）。下市股都在窗口外，因為當時研究 DB 的日線從 2017-08 起。
