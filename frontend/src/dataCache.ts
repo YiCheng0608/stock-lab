@@ -24,7 +24,11 @@ export function queryRoot(query: Pick<Query, 'queryKey'>): string {
   return typeof root === 'string' ? root : ''
 }
 
-export type DataVersionState = { version: string | null }
+// invalidatedAt: when a version change last refetched the screen (Date.now()).
+export type DataVersionState = { version: string | null; invalidatedAt?: number }
+// While the daily writes, the version moves with every commit. A change within this long of the last refetch only marks
+// pages stale (the next mount or focus reads them), so refetches never chase the writes in a loop.
+export const REFETCH_INTERVAL_MS = 30_000
 
 export function staleTimeFor(state: DataVersionState) {
   return (query: Query): number => {
@@ -34,13 +38,16 @@ export function staleTimeFor(state: DataVersionState) {
   }
 }
 
-// A version change marks every page stale; the ones on screen refetch, except the request that brought the new version.
-export function noteDataVersion(client: QueryClient, state: DataVersionState, version: string): boolean {
+// A version change marks every page stale; the ones on screen refetch (at most once per REFETCH_INTERVAL_MS), except
+// the requests in flight, which bring the new data already. Returns whether the screen was refetched.
+export function noteDataVersion(client: QueryClient, state: DataVersionState, version: string, now = Date.now()): boolean {
   const previous = state.version
   state.version = version
   if (previous === null || previous === version) return false
-  void client.invalidateQueries({ predicate: (query) => query.state.fetchStatus !== 'fetching' })
-  return true
+  const refetch = state.invalidatedAt === undefined || now - state.invalidatedAt >= REFETCH_INTERVAL_MS
+  if (refetch) state.invalidatedAt = now
+  void client.invalidateQueries({ predicate: (query) => query.state.fetchStatus !== 'fetching', refetchType: refetch ? 'active' : 'none' })
+  return refetch
 }
 
 export function createQueryClient(state: DataVersionState = { version: null }): QueryClient {

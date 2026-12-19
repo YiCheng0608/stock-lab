@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ErrorBox, stockDirectoryQuery, type StockDirectoryState } from './App'
 import { getHomeSummary } from './api'
 import { CODE_FAILED_TITLE, deferredComponent } from './components/Deferred'
-import { DEFAULT_STALE_MS, SHARED_STALE_MS, createAppQueryClient, staleTimeFor } from './dataCache'
+import { DEFAULT_STALE_MS, REFETCH_INTERVAL_MS, SHARED_STALE_MS, createAppQueryClient, createQueryClient, noteDataVersion, staleTimeFor } from './dataCache'
 
 // Issue 1666 AC-2 on a fake API: a filter or page left before its answer is aborted and its late answer never lands on
 // the new screen; a revisit asks nothing again while the data version stays; a new version refreshes what is on screen;
@@ -162,6 +162,18 @@ async function codeLoadRetry() {
   check(CODE_FAILED_TITLE.length > 0, 'the failed-script title is set')
 }
 
+// While the daily writes, every answer may carry another version: the screen refetches at most once per interval.
+function writeStorm() {
+  const client = createQueryClient()
+  const state = { version: null as string | null, invalidatedAt: undefined as number | undefined }
+  const start = 1_000_000
+  const refetched = ['v1', 'v2', 'v3', 'v4'].map((version, index) => noteDataVersion(client, state, version, start + index * 1000))
+  check(JSON.stringify(refetched) === '[false,true,false,false]', `versions 1 s apart refetch once: ${JSON.stringify(refetched)}`)
+  check(noteDataVersion(client, state, 'v5', start + 1000 + REFETCH_INTERVAL_MS) === true, 'a change after the interval refetches again')
+  check(noteDataVersion(client, state, 'v5', start + 1000 + 2 * REFETCH_INTERVAL_MS) === false, 'the same version refetches nothing')
+  client.clear()
+}
+
 function staleRules() {
   const known = { version: 'v1' }
   const unknown = { version: null }
@@ -174,6 +186,7 @@ function staleRules() {
 
 void (async () => {
   staleRules()
+  writeStorm()
   await filterChange(false)
   await filterChange(true)
   await pageChange()
