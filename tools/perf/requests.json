@@ -1,6 +1,7 @@
 [
   {"name": "health", "path": "/api/health"},
   {"name": "dashboard", "path": "/api/dashboard"},
+  {"name": "actions", "path": "/api/actions"},
   {"name": "stocks-30", "path": "/api/stocks?page=1&page_size=30"},
   {"name": "ai-list-hold", "path": "/api/ai-list"},
   {"name": "ai-list-short", "path": "/api/ai-list?kind=short"},
