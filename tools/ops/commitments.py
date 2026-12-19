@@ -459,8 +459,15 @@ AC_OPEN = re.compile(r"^[ \t]*- \[ \] AC-(\d+)(?!\d)", re.M)
 # AC-<a>, or a range AC-<a>～<b> / AC-<a>～AC-<b> (`～` or `~`, spaces around it
 # allowed): the commitments c434 (#1487, "AC-1～AC-4") and c552 (#1607, "勾 AC-1～3")
 # were read as naming their two ends only, and the AC between them were reported as
-# promised by nothing (#1675).
-AC_NAMED = re.compile(r"AC-(\d+)(?!\d)(?:[ \t]*[~～][ \t]*(AC-)?(\d+)(?!\d))?")
+# promised by nothing (#1675). A bare end (no AC- before it) followed by `/`, `:`, or
+# `-` / `.` and a digit is a date or a time, not an AC ("AC-2 ~ 12/24 讀回"): no range.
+AC_NAMED = re.compile(
+    r"AC-(\d+)(?!\d)"
+    r"(?:[ \t]*[~～][ \t]*(?:(AC-)(\d+)(?!\d)|(\d+)(?![\d/:]|[-.]\d)))?"
+)
+# Every AC line of the body, ticked, not ticked or struck: the highest number is the
+# last AC, past which a bare end is no AC ("AC-2 ~30 分鐘", PR #1678 review).
+AC_ANY = re.compile(r"^[ \t]*- \[[ xX]\] (?:~~)?AC-(\d+)(?!\d)", re.M)
 
 
 class Unreadable(Exception):
@@ -497,15 +504,19 @@ def _of_issue(commitment: dict, issue: int) -> bool:
     return bool(m) and int(m.group(1)) == issue
 
 
-def named_ac(text: str) -> list[tuple[int, int]]:
+def named_ac(text: str, last_ac: int | None = None) -> list[tuple[int, int]]:
     """The AC TEXT names, as (first, last) spans: AC-2 is (2, 2), AC-1～3 and AC-1～AC-3
     are (1, 3). A range whose ends are reversed (AC-3～1) is no range, as it may be a
     slip either way: only what it writes out counts, AC-3 there and AC-3 and AC-1 in
-    AC-3～AC-1, so the AC between them are still reported, never taken as promised."""
+    AC-3～AC-1, so the AC between them are still reported, never taken as promised.
+    A bare end past LAST_AC (the body's highest AC) is no AC either: AC-2 ~30 is (2, 2)
+    when the body ends at AC-10 (PR #1678 review). An end written AC-<b> is kept."""
     spans = []
-    for first, prefix, last in AC_NAMED.findall(text):
+    for first, prefix, written, bare in AC_NAMED.findall(text):
         a = int(first)
-        b = int(last) if last else a
+        b = int(written or bare or first)
+        if bare and last_ac is not None and b > last_ac:
+            b = a
         if a <= b:
             spans.append((a, b))
         else:
@@ -524,11 +535,12 @@ def uncovered_ac(body: str, issue: int, adds) -> list[int]:
         return []
     if callable(adds):
         adds = adds()
+    last_ac = max(int(n) for n in AC_ANY.findall(body))
     spans = [
         span
         for c in adds
         if _of_issue(c, issue)
-        for span in named_ac(c.get("text") or "")
+        for span in named_ac(c.get("text") or "", last_ac)
     ]
     return [n for n in numbers if not any(a <= n <= b for a, b in spans)]
 

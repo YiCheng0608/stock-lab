@@ -1532,9 +1532,17 @@ RANGE_BODY = "".join(f"- [ ] AC-{n}：留著。\n" for n in (1, 2, 3, 4, 10))
         # Reversed ends are no range: only what is written out counts.
         ("勾 AC-3～1", [1, 2, 4, 10]),
         ("勾 AC-3～AC-1", [2, 4, 10]),
-        # A struck AC or a `~~` after one is no range.
+        # `~~` is no range sign: a struck AC-1 still names AC-1 (as before #1675), and
+        # AC-1~~3 names AC-1 only.
         ("~~AC-1~~ AC-3", [2, 4, 10]),
         ("AC-1~~3", [2, 3, 4, 10]),
+        # PR #1678 review: a date, a time or an amount after `~` is no end of a range;
+        # a bare end past the body's last AC (10) is none either, one written AC-<b> is.
+        ("勾 AC-2 ~ 12/24", [1, 3, 4, 10]),
+        ("勾 AC-2 ~30 分鐘", [1, 3, 4, 10]),
+        ("AC-4 ~ 2026-12-25 前", [1, 2, 3, 10]),
+        ("勾 AC-2～3:00 讀回", [1, 3, 4, 10]),
+        ("勾 AC-1～AC-12", []),
     ],
 )
 def test_uncovered_ac_takes_a_range(text: str, left: list[int]) -> None:
