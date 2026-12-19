@@ -98,3 +98,35 @@ def test_summarize_joins_api_and_proxy_lines(tmp_path, capsys):
         in out
     )
     assert "樣本少於 30" in out
+
+
+def test_run_refuses_production_ports(tmp_path, capsys):
+    ports = {8080, 8000, 18080}
+    for url in ("http://127.0.0.1:8080", "http://localhost:18080", "http://127.0.0.1"):
+        args = bench.argparse.Namespace(base_url=url)
+        try:
+            bench.run(args, ports=ports | {80})
+        except SystemExit as exc:
+            assert exc.code == 2
+        else:
+            raise AssertionError("not refused: " + url)
+        assert "production port" in capsys.readouterr().err
+    assert bench.production_refusal("http://127.0.0.1:18662", ports) is None
+    assert "not http" in bench.production_refusal("127.0.0.1:18662", ports)
+
+
+def test_production_ports_read_docker_and_keep_the_defaults():
+    calls = []
+
+    class Done:
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    def runner(argv, **_kw):
+        calls.append(argv)
+        if argv[2] == "stock-lab-web-1":
+            return Done("127.0.0.1:18080\n[::1]:18080\n")
+        raise OSError("docker not running")
+
+    assert bench.production_ports(runner) == {8080, 8000, 18080}
+    assert [c[2] for c in calls] == ["stock-lab-web-1", "stock-lab-api-1"]

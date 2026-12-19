@@ -34,6 +34,7 @@ REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 UNMATCHED_ROUTE = "(unmatched)"
 LOG_KIND = "api_timing"
 LOG_VERSION = 1
+TIMED_SCOPE_KEY = "stock_lab.perf_timed"
 
 logger = logging.getLogger("stock_lab.perf")
 
@@ -63,31 +64,44 @@ def mark_cache(hit: bool) -> None:
         timing.cache = bool(hit)
 
 
-_STARTED = "stock_lab_perf_started"
+_STARTED = "_stock_lab_perf_started"
 
 
-def _before_cursor_execute(conn, _cursor, _statement, _parameters, _context, _many):
-    if _current.get() is not None:
-        conn.info.setdefault(_STARTED, []).append(time.perf_counter())
+def _before_cursor_execute(conn, _cursor, _statement, _parameters, context, _many):
+    if _current.get() is None:
+        return
+    now = time.perf_counter()
+    if context is not None:
+        # On the statement's own execution context, so two threads sharing a connection cannot swap start times.
+        setattr(context, _STARTED, now)
+    else:
+        conn.info.setdefault(_STARTED, []).append(now)
 
 
-def _after_cursor_execute(conn, _cursor, _statement, _parameters, _context, _many):
-    _finish(conn)
+def _after_cursor_execute(conn, _cursor, _statement, _parameters, context, _many):
+    _finish(conn, context)
 
 
 def _handle_error(exception_context):
-    conn = exception_context.connection
-    if conn is not None:
-        _finish(conn)
+    _finish(exception_context.connection, exception_context.execution_context)
 
 
-def _finish(conn) -> None:
+def _finish(conn, context) -> None:
     timing = _current.get()
-    started = conn.info.get(_STARTED)
-    if timing is None or not started:
+    if timing is None:
         return
+    if context is not None:
+        started = getattr(context, _STARTED, None)
+        if started is None:
+            return
+        setattr(context, _STARTED, None)
+    else:
+        stack = conn.info.get(_STARTED) if conn is not None else None
+        if not stack:
+            return
+        started = stack.pop()
     timing.sql_count += 1
-    timing.sql_seconds += time.perf_counter() - started.pop()
+    timing.sql_seconds += time.perf_counter() - started
 
 
 _listening = False
@@ -186,10 +200,12 @@ class PerfTiming:
         install_sql_listeners()
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or _current.get() is not None:
-            # Not HTTP, or already timed by an outer PerfTiming (one line per request).
+        if scope["type"] != "http" or scope.get(TIMED_SCOPE_KEY):
+            # Not HTTP, or this request is already timed by an outer PerfTiming (one line per request). The mark is on
+            # the request's own scope, not the context, so a pipelined next request on the same connection gets its own.
             await self.app(scope, receive, send)
             return
+        scope[TIMED_SCOPE_KEY] = True
         started = time.perf_counter()
         rid = request_id(scope.get("headers") or ())
         timing = RequestTiming()

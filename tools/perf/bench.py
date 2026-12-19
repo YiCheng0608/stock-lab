@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Serial API benchmark and timing-log summary (#1662). Usage and fields: docs/ops/PERF_TIMING.md.
 
-Standard library only; runs on the host against a test project's web port (never the production one).
+Standard library only; runs on the host against a test project's web port. `run` refuses the production ports (the compose
+defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, read with `docker port`).
 
   run        Replays a fixed request list (requests.json) serially in rounds. Each round runs --cold-command
              (e.g. restart the test project's api), waits for --ready-path, then sends every request twice in a row:
@@ -33,6 +34,10 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_REQUESTS = HERE / "requests.json"
 VISITS = ("first", "revisit")
 OVERLAPS = ("no", "yes")
+# The production project's published ports (docker-compose.yml defaults) and the containers they are read from:
+# ``run`` refuses a --base-url on any of them (母單 #1661 共通規則 1: no benchmark against production).
+PRODUCTION_DEFAULT_PORTS = (8080, 8000)
+PRODUCTION_CONTAINERS = (("stock-lab-web-1", 8080), ("stock-lab-api-1", 8000))
 
 
 def percentile(values, fraction):
@@ -168,7 +173,51 @@ def markdown(rows, header_lines):
     return "\n".join(out) + "\n"
 
 
-def run(args):
+def production_ports(runner=subprocess.run):
+    """The compose defaults plus the host ports the production containers publish (``docker port``) when readable."""
+    ports = set(PRODUCTION_DEFAULT_PORTS)
+    for container, port in PRODUCTION_CONTAINERS:
+        try:
+            out = runner(
+                ["docker", "port", container, str(port)],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in (out or "").splitlines():
+            tail = line.rsplit(":", 1)[-1].strip()
+            if tail.isdigit():
+                ports.add(int(tail))
+    return ports
+
+
+def production_refusal(base_url, ports):
+    """Why --base-url must not be benchmarked, or None."""
+    url = urllib.parse.urlsplit(base_url)
+    if url.scheme not in ("http", "https") or not url.hostname:
+        return "--base-url %r is not http(s)://host:port" % base_url
+    try:
+        port = url.port or (443 if url.scheme == "https" else 80)
+    except ValueError:
+        return "--base-url %r has no valid port" % base_url
+    if port in ports:
+        return (
+            "--base-url %s uses port %d, a production port (%s); benchmark a task project's copy instead"
+            % (base_url, port, ", ".join(str(p) for p in sorted(ports)))
+        )
+    return None
+
+
+def run(args, ports=None):
+    refusal = production_refusal(
+        args.base_url, production_ports() if ports is None else ports
+    )
+    if refusal:
+        print("bench.py: refused: " + refusal, file=sys.stderr)
+        raise SystemExit(2)
     requests = load_requests(args.requests)
     if args.only:
         wanted = set(args.only.split(","))

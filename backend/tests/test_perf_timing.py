@@ -9,11 +9,13 @@ and no holding, symbol, query value or note reaches a line. ``app.main`` wires t
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -104,6 +106,24 @@ def timed():
     perf_timing.remove_sql_listeners()
 
 
+# Random or measured fields: a 32-hex id, a timestamp and numbers, so a private value could only show up in them by chance
+# (a rid holding "4321", a total of 98.76x ms). They are checked for their shape; the rest of the line for private values.
+VARYING = ("rid", "ts", "ttfb_ms", "total_ms", "sql_ms")
+
+
+def _assert_private_free(line):
+    record = json.loads(line)
+    assert re.fullmatch(r"[0-9a-f]{32}", record["rid"])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+\+00:00", record["ts"])
+    for key in ("ttfb_ms", "total_ms", "sql_ms"):
+        assert record[key] is None or isinstance(record[key], (int, float))
+    fixed = json.dumps(
+        {k: v for k, v in record.items() if k not in VARYING}, ensure_ascii=False
+    )
+    for value in PRIVATE:
+        assert value not in fixed
+
+
 def _one(lines):
     assert len(lines) == 1, lines
     record = json.loads(lines[0])
@@ -133,8 +153,7 @@ def test_stock_page_line_has_every_field_and_the_route_template(memory_db, timed
     assert record["cache"] is None
     assert re.fullmatch(r"[0-9a-f]{32}", record["rid"])
     assert response.headers["x-request-id"] == record["rid"]
-    for value in PRIVATE:
-        assert value not in lines[0]
+    _assert_private_free(lines[0])
 
 
 def test_portfolio_line_holds_no_holding_or_query_value(memory_db, timed):
@@ -149,8 +168,7 @@ def test_portfolio_line_holds_no_holding_or_query_value(memory_db, timed):
     record = _one(lines)
     assert record["route"] == "/api/portfolio"
     assert record["sql_count"] == len(seen) > 0
-    for value in PRIVATE:
-        assert value not in lines[0]
+    _assert_private_free(lines[0])
 
 
 def test_each_request_counts_only_its_own_sql(memory_db, timed):
@@ -174,7 +192,7 @@ def test_unmatched_path_is_not_logged_by_value(memory_db, timed):
     record = _one(lines)
     assert record["route"] == "(unmatched)"
     assert record["status"] == 404 and record["outcome"] == "ok"
-    assert "PRIV7" not in lines[0]
+    _assert_private_free(lines[0])
 
 
 def test_proxy_id_is_kept_only_when_it_is_ours(memory_db, timed):
@@ -225,6 +243,109 @@ def test_cache_mark_and_errors():
     perf_timing.remove_sql_listeners()
 
 
+def _drive(app, lines, receive_messages=None, scope_extra=None):
+    """One request through PerfTiming(app) without a server; returns what was sent."""
+    queue = list(receive_messages or [{"type": "http.request", "body": b""}])
+    sent = []
+
+    async def receive():
+        return queue.pop(0) if queue else {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": "/x", "headers": []}
+    scope.update(scope_extra or {})
+    asyncio.run(PerfTiming(app, emit=lines.append)(scope, receive, send))
+    return sent
+
+
+def test_client_gone_before_the_response_is_cancelled():
+    lines = []
+
+    async def waits_for_body(scope, receive, send):
+        message = await receive()
+        assert message["type"] == "http.disconnect"
+        # Gives up without a response, as Starlette does on a disconnect while reading the body.
+
+    _drive(waits_for_body, lines, [{"type": "http.disconnect"}])
+    (record,) = (json.loads(line) for line in lines)
+    assert (record["status"], record["outcome"], record["ttfb_ms"]) == (
+        None,
+        "cancelled",
+        None,
+    )
+    perf_timing.remove_sql_listeners()
+
+
+def test_pipelined_requests_each_get_their_own_line():
+    """The already-timed mark is on the request's scope: a context carried over from the previous request does not hide
+    the next one (HTTP/1.1 pipelining on one connection runs both in one task)."""
+    lines = []
+
+    async def ok(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"{}"})
+
+    token = perf_timing._current.set(perf_timing.RequestTiming())  # left over
+    try:
+        _drive(ok, lines)
+    finally:
+        perf_timing._current.reset(token)
+    assert len(lines) == 1
+    _drive(ok, lines, scope_extra={perf_timing.TIMED_SCOPE_KEY: True})
+    assert len(lines) == 1  # an outer PerfTiming already times this scope
+    perf_timing.remove_sql_listeners()
+
+
+def test_failed_statement_is_counted_and_leaves_no_start_behind(memory_db):
+    perf_timing.install_sql_listeners()
+    timing = perf_timing.RequestTiming()
+    token = perf_timing._current.set(timing)
+    try:
+        with memory_db.connect() as conn:
+            with pytest.raises(Exception, match="no_such_table"):
+                conn.execute(text("SELECT * FROM no_such_table"))
+            conn.exec_driver_sql("SELECT 1")
+            conn.execute(text("SELECT 2"))
+            assert not conn.connection.info.get(perf_timing._STARTED)
+    finally:
+        perf_timing._current.reset(token)
+    assert timing.sql_count == 3
+    assert timing.sql_seconds >= 0
+
+
+def test_concurrent_requests_count_only_their_own_statements(tmp_path):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'two.db').as_posix()}")
+    perf_timing.install_sql_listeners()
+    barrier = threading.Barrier(2)
+    timings = {}
+
+    def work(name, statements):
+        timing = perf_timing.RequestTiming()
+        timings[name] = timing
+        perf_timing._current.set(timing)
+        with engine.connect() as conn:
+            for _ in range(statements):
+                barrier.wait(timeout=10)
+                conn.execute(text("SELECT 1"))
+
+    def run(name, statements):
+        contextvars.copy_context().run(work, name, statements)
+
+    one = threading.Thread(target=run, args=("a", 3))
+    two = threading.Thread(target=run, args=("b", 3))
+    one.start()
+    two.start()
+    one.join()
+    two.join()
+    with engine.connect() as conn:  # this thread has no timing: counted nowhere
+        conn.execute(text("SELECT 1"))
+    assert (timings["a"].sql_count, timings["b"].sql_count) == (3, 3)
+    engine.dispose()
+    perf_timing.remove_sql_listeners()
+
+
 def test_nested_timing_writes_one_line(memory_db):
     outer, inner = [], []
     client = TestClient(
@@ -247,6 +368,8 @@ def test_nested_timing_writes_one_line(memory_db):
         ("ON", True),
         ("1", True),
         ("true", True),
+        ("yes", True),
+        ("no", False),
     ],
 )
 def test_switch_values(value, expected):
