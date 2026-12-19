@@ -542,6 +542,34 @@ TWSE_PAR_VALUE_ENDPOINT = "https://www.twse.com.tw/rwd/zh/change/TWTB8U"
 TPEX_PAR_VALUE_ENDPOINT = "https://www.tpex.org.tw/www/zh-tw/bulletin/pvChgRslt"
 TPEX_EVENT_ENDPOINT = f"{TPEX_API}/mopsfin_t187ap04_O"
 TPEX_FUNDAMENTAL_ENDPOINT = f"{TPEX_API}/mopsfin_t187ap14_O"
+# The latest quarter's balance sheet (t187ap07) and comprehensive income (t187ap06)
+# summaries, one endpoint per report format (worker.quarterly_statements_collect,
+# Issue #1643): 一般業 ci, 銀行 basi, 證券 bd, 金控 fh, 保險 ins, 異業 mim.
+STATEMENT_FORMATS = ("ci", "basi", "bd", "fh", "ins", "mim")
+STATEMENT_TABLES = {"balance": "t187ap07", "income": "t187ap06"}
+
+
+def statement_endpoint(exchange: str, table: str, report_format: str) -> str:
+    """The OpenAPI summary of TABLE (``balance``／``income``) in REPORT_FORMAT."""
+
+    code = STATEMENT_TABLES[table]
+    if report_format not in STATEMENT_FORMATS:
+        raise ValueError(f"unknown report format {report_format!r}")
+    if exchange == "TWSE":
+        return f"{TWSE_API}/opendata/{code}_L_{report_format}"
+    if exchange == "TPEx":
+        return f"{TPEX_API}/mopsfin_{code}_O_{report_format}"
+    raise ValueError(f"unknown exchange {exchange!r}")
+
+
+# The new MOPS site's one-company statements of a quarter (Issue #1643): POST JSON
+# ``{"companyId","dataType":"2","year":<ROC>,"season","subsidiaryCompanyId":""}``.
+MOPS_STATEMENT_API = "https://mops.twse.com.tw/mops/api"
+MOPS_STATEMENT_PAGES = {
+    "balance": "t164sb03",
+    "income": "t164sb04",
+    "cash_flow": "t164sb05",
+}
 # 上櫃公司每月營業收入彙總表, same fields as t187ap05_L (Issue #530).
 TPEX_MONTHLY_REVENUE_ENDPOINT = f"{TPEX_API}/mopsfin_t187ap05_O"
 # 上櫃股票市場現況: the latest session only.  The official path is spelled
@@ -6012,6 +6040,7 @@ class OfficialMarketDataAdapter:
         mops_fetcher: Callable[..., Any] | None = None,
         futures_history_get: Callable[..., Any] | None = None,
         valuation_sbl_fetch: Callable[..., Any] | None = None,
+        quarterly_statements_fetch: Callable[..., Any] | None = None,
     ) -> None:
         # The TX gap fill after a snapshot collect (worker.futures_history,
         # Issue #586) asks the TAIFEX website.  An adapter built on given
@@ -6030,6 +6059,13 @@ class OfficialMarketDataAdapter:
 
             valuation_sbl_fetch = fetch_official
         self.valuation_sbl_fetch = valuation_sbl_fetch
+        # The quarterly statements summaries (worker.quarterly_statements_collect,
+        # Issue #1643): the same rule.
+        if quarterly_statements_fetch is None and twse is None and snapshot_feeds:
+            from .quarterly_statements_collect import fetch_official as statements
+
+            quarterly_statements_fetch = statements
+        self.quarterly_statements_fetch = quarterly_statements_fetch
         # No US index step: index-bars us-collect asks FinMind on its own (#568).
         self.twse = twse or TwseAdapter(snapshot_feeds=snapshot_feeds)
         self.tpex = tpex or TpexAdapter(snapshot_feeds=snapshot_feeds)

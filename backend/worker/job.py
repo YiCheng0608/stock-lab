@@ -1,4 +1,4 @@
-"""Scheduled worker jobs: ``python -m worker.cli job daily|news|us|night`` (#313).
+"""Scheduled worker jobs: ``python -m worker.cli job daily|news|us|night|statements`` (#313).
 
 What tools/Invoke-WorkerJob.ps1 did, together with what the Task Scheduler task
 settings did (a run time limit, one instance at a time), so that any scheduler
@@ -87,7 +87,7 @@ from . import agent_provider as agent
 
 ROOT = Path(__file__).resolve().parents[2]
 TAIPEI = timezone(timedelta(hours=8))
-JOBS = ("daily", "news", "us", "night")
+JOBS = ("daily", "news", "us", "night", "statements")
 # The locks of the scheduled runs that write stock.db (``running_jobs``): the jobs here,
 # worker.preopen's (#755), worker.premarket_ai's (#1041), worker.ai_list's (#1145) and
 # worker.ai_short's (#1231), which are not worker.job jobs.
@@ -98,13 +98,22 @@ TRIGGERS = ("scheduler", "manual", "simulation")
 # (#466). news: well inside its 2-hour interval. us: four FinMind requests and the
 # four indexes' indicators, well inside the hour between two us times (#568, #681).
 # night: one futDataDown request (#1040), inside the 08:15 to 08:21 window.
-TIME_LIMIT_MINUTES = {"daily": 150.0, "news": 90.0, "us": 20.0, "night": 5.0}
+# statements: a quarter's cash flows, about 1,950 requests 3.6 seconds apart (#1643);
+# the worker stops itself at 150 minutes and the next morning's run goes on.
+TIME_LIMIT_MINUTES = {
+    "daily": 150.0,
+    "news": 90.0,
+    "us": 20.0,
+    "night": 5.0,
+    "statements": 160.0,
+}
 # The worker command of each job (us is ``index-bars us-collect``, #568).
 JOB_COMMANDS = {
     "daily": ["daily"],
     "news": ["news"],
     "us": ["index-bars", "us-collect"],
     "night": ["index-bars", "futures-night"],
+    "statements": ["quarterly-statements", "season"],
 }
 # Jobs that record a skip (low_memory, git_busy, already_running) in the database:
 # daily in schedule_runs, us as a skipped us_index_collect run (#568 AC-3), night as a
@@ -799,7 +808,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--time-limit-minutes",
         type=float,
-        help="單次上限；預設 daily 150、news 90（news 與 news-llm 合計）、us 20、night 5",
+        help=(
+            "單次上限；預設 daily 150、news 90（news 與 news-llm 合計）、us 20、night 5、"
+            "statements 160"
+        ),
     )
 
 

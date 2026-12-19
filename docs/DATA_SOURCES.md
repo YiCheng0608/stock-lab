@@ -989,6 +989,24 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - **可得日**：照上一節，各格式的法定申報期限；外國發行人 2021 年起的 Q2 也照上一節。
   - **寫給誰**：只寫 `stock`／`ipo` 的 `delisted`、`transferred` 標的，而且要在季底到季底後 670 天內有日線。670 天是研究工具讀到這一季的最晚日子：5 季 × 92 天＋`QUARTER_STALE_DAYS` 200 天＋10 天餘裕。已有的列（任何來源）不動。active 標的一律不寫：它們在 `t163sb04` 上，同一代號的舊公司也不會寫到現在的公司上。
   - **口徑核對**：每季先比兩邊都有的公司。EPS 或格式有一家不同、`t163sb04` 有列卻一家都沒比到，或比不到的（沒有成員、沒有 EPS、讀不了）超過核對家數的 1%（`CHECK_MISSING_LIMIT`；2014Q2 是 1／1,518），那一季就不寫，命令也停下。`source=mops_tifrs_zip`，`data_json` 記成員名稱、成員 sha256、產業碼、格式、context 與可得日的依據。
+- **營收**（[#1647](https://github.com/YiCheng0608/stock-lab/issues/1647)）：`fundamentals xbrl-revenue --start --end --dir [--dry-run]`，`run_type=fundamental_xbrl_revenue`，一季一個 commit；研究 DB 限定與維護模式同 `xbrl-apply`。
+  - **寫什麼**：只填 `source=mops_tifrs_zip` 而且 `revenue` 是空的列，不新增列，EPS、可得日、`raw_payload_id`、`collected_at` 不動。值是 YTD 千元（元 ÷ 1,000，不四捨五入），和 `t163sb04` 同口徑；`data_json` 加 `revenue_element`（例 `ifrs-full:Revenue`）與 `revenue_context`。成員要是那一列 `data_json` 記的同一份（名稱與 sha256），不同就留空、計 `member_changed`。
+  - **element**：context 同 EPS（1/1～季底、沒有維度），比對 taxonomy：inline 的前綴或 `.xml` 的 namespace（`http://www.xbrl.org/tifrs/bsci/ci/<日期>` 是 `tifrs-bsci-ci`；`xbrl.ifrs.org`、`xbrl.iasb.org` 上以 `/ifrs` 或 `/ifrs-full` 結尾的是 `ifrs-full`），`tifrs-notes`、`-ar` 這類其他 taxonomy 的同名元素不取。同一 context 的多個 fact 要相同。
+
+    | 格式 | 2013Q1～2017Q4 | 2018Q1 起 | `t163sb04` 那一欄 |
+    | --- | --- | --- | --- |
+    | 一般 `ci` | `tifrs-bsci-ci:OperatingRevenue` | `ifrs-full:Revenue` | 營業收入 |
+    | 其他 `mim` | `ifrs:Revenue`（IASB 的，視同 `ifrs-full`） | `ifrs-full:Revenue` | 收入 |
+    | 證券 `bd` | `tifrs-bsci-bd:TotalRevenue` | `ifrs-full:Revenue` | 收益 |
+    | 銀行 `basi` | `tifrs-bsci-basi:NetIncome`（淨收益，不是淨利） | 同左 | 利息淨收益＋利息以外淨損益 |
+    | 金控 `fh` | `tifrs-bsci-fh:NetIncomeLoss`（淨收益） | 同左 | 淨收益 |
+    | 保險 `ins`（舊格式） | `tifrs-bsci-ins:OperatingRevenue` | 同左；2026Q1 起 IFRS 17 沒有營收，留空、計 `not_applicable` | 營業收入 |
+
+    `SalesRevenue`、`RevenueFromSaleOfGoods` 等是營收的分項，只有部分公司等於營收，不取（[#1645 AC-1 回報](https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839797989)第 3 節）。
+  - **口徑核對**：每季先比 `t163sb04` 有營收的全部公司，差 ≤ 1 千元算相同。一家不同、格式不同、一家都沒比到，或比不到的（沒有成員、沒有營收、讀不了）超過 1%（`CHECK_MISSING_LIMIT`）就停在那一季，不寫；不同的列在輸出的 `differences`。各格式也要各自比到：`t163sb04` 有某格式的公司、卻一家都不相同（`check_unmatched_formats`）也停，因為銀行、金控、保險每季只有 4～13 家，合起來不到 1%，那一格式的 element 錯了不會被 1% 擋下。各格式的家數與相同數在 `check_by_format`。
+  - **留空的列**依原因計數，代號列在 `left_empty`：`no_member`（整包沒有這家）、`no_revenue`（成員裡沒有營收這一行）、`not_applicable`、`member_changed`、`unreadable`、`unknown_format`。
+  - **實測**（研究 DB 已寫入，2026-12-19 run 90224，結果見 [RESEARCH_DB](ops/RESEARCH_DB.md#季營收與整包補得到的1645)；以下是寫入前的唯讀 `--dry-run`，日線到 2026-11-13，55 包 2013Q1～2026Q3，43 分鐘）：核對相同 90,988、不同 0、比不到 5（3 家不在整包、2 份讀不了的成員）；`mops_tifrs_zip` 4,841 列中會填 4,832，留空的是 6497 的 7 季 `no_revenue` 與 2867 的 2026Q1、Q2 `not_applicable`（[回報 7862055439](https://github.com/YiCheng0608/stock-lab/issues/1647#issuecomment-7862055439)）。2013Q1 有 119 份 instance 的 namespace 日期寫成 `****_**_**`，照樣認。
+  - **和 `xbrl-apply` 的關係**：`xbrl-apply` 新寫的列營收是空的，跑完再跑一次 `xbrl-revenue`；`xbrl-apply` 重跑時沿用已填的營收（成員 sha256 相同時），仍是 `unchanged`。
 - **外部檔案的防護**：成員只在記憶體內讀，不解壓到路徑。上限：成員數 5,000、單一成員 32 MB、一季解壓總量 8 GB、下載 1 GB，讀取時邊讀邊算。含 `<!DOCTYPE` 或 `<!ENTITY`、NUL 或 UTF-16 BOM 的成員不解析。CRC 錯、不支援的壓縮法、加密或資料流壞掉的成員讓整季失敗；同一家同一種報表（`cr`／`ir`／`er`）有兩份也是。
 - **實測**（2026-11-15，研究 DB 唯讀、2014Q2 探測檔、`--dry-run` 等價）：核對相同 1,517、不同 0、缺值 1（6026 不在整包）。下市股都在窗口外，因為當時研究 DB 的日線從 2017-08 起。
 
@@ -1376,7 +1394,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 寫進 `quarterly_statements`，不加 migration。A 填資產負債、損益大項與兩種權益、淨利；B 填 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`。其餘明細欄留 NULL，`data_json` 記來源與沒讀的欄。
   - 可得日用首見出表日，和 `fundamental_snapshots` 同一個口徑；研究 DB 的這張表用法定期限，兩邊不同。
   - 換季後漏收的晚申報公司，由每季 job 改問新站單一公司的資產負債、綜合損益頁補上。
-  - 2026Q2 一季的歷史也用這兩頁補，讓單季 ROE 從 2026Q3 起算得出來。這兩頁還沒實測，實測不可行就不補，記在收資料單。
+  - 2026Q2 一季的歷史也用這兩頁補，讓單季 ROE 從 2026Q3 起算得出來。兩頁在 2026-12-18 實測可用（[提問 7839188952](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839188952)：10 個請求，值與研究 DB 相同），決定只補資產負債與損益、不補現金流量（[決定 7839459258](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839459258) 第 3 點），命令見下面的「2026Q2 的歷史」。
 - **季度 ROE**：不存，讀的時候算。
   - 分子是單季歸屬母公司淨利：Q1 用 YTD，其餘用本季 YTD 減同年前一季 YTD，Q4 用年度減 Q3 YTD。前一季缺時留空，不用年化補。
   - 分母是本季底與上季底歸屬母公司權益的平均。個體報表退回本期淨利與權益合計。
@@ -1389,6 +1407,24 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - 最後期限（金控 5/30、8/31、11/29）前 98.8%～99.9%；
     - 最早的 10% 在期限前 8～9 天。
   - A 在申報後下一次交易日的 daily 寫入；申報到 OpenAPI 出表的延遲還沒實測，由 [#1643](https://github.com/YiCheng0608/stock-lab/issues/1643) 記下。AI 名單讀可得日 ≤ T 的最新一季。
+- **正式 DB 的收法**（[#1643](https://github.com/YiCheng0608/stock-lab/issues/1643)，[決定 7839459258](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839459258)）：
+  - **A**：每天 collect 的 `quarterly_statements` 步驟（[`quarterly_statements_collect.py`](../backend/worker/quarterly_statements_collect.py)），快照 collect 才跑，回補日期不跑。12 份來源（6 格式 × 2 市場）各問資產負債與綜合損益兩表，上市、上櫃輪流，同 host 間隔 3.5 秒，共 24 個請求。每份來源每天一筆 `ingestion_runs`（`run_type=quarterly_statements_collect`，`source` 是 `twse-ci` 這類來源名），23:00 重跑只問當天沒成功的來源；一個 host 失敗後，這次 run 不再問它。失敗不讓 collect 失敗，只記在 collect run 的 `metadata_json.quarterly_statements`。
+    - 列的 `source` 是 `twse_t187ap06_07`／`tpex_t187ap06_07`，`raw_payload_id` 指資產負債表那份，綜合損益那份在 `data_json.income_raw_payload_id`。
+    - 金額是千元，`"-"`、`"--"`、空白存 NULL，0 照存 0。讀不懂的格子、少了必要科目（資產總計、權益總計、本期淨利）、同一家兩列，整份來源不寫。市場沒有該格式的公司時，官方回的不是 `[]`，而是一列除 `出表日期`／`Date` 外每一欄都是空字串的佔位列（2026-12-19 上櫃 basi、fh、ins、mim 都是這樣）：佔位列跳過不寫，來源照記 `success`，metadata 記 `placeholder_rows`；只有代號、年度、季別空、其他欄有值的列不算佔位列，整份照樣不寫（[決定 7858279755](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7858279755)）。
+    - 個體報表兩個母公司科目空白，照 `FALLBACKS` 退回權益總計與本期淨利，記在 `data_json.fallbacks`。
+    - 只出現在一張表的公司不寫，記 `unpaired`。主檔沒有的代號記 `unmatched_symbols`。
+    - 出表日期每天都換（2026-12-18 四份全是 1151218），所以 `announcement_date` 取第一次看到的出表日期，之後只會改早、不改晚，`data_json.announcement_basis` 記 `first_seen_release_date`。值沒變的列不寫；值變了就原地改，改動記 `revisions`，`data_json` 裡 B 寫的 `cash_flow` 保留。
+  - **B**：serve 的 `statements` job，每天台北 09:10 跑 `worker.cli quarterly-statements season`（[`quarterly_statements_season.py`](../backend/worker/quarterly_statements_season.py)，讀頁在 [`quarterly_statements_pages.py`](../backend/worker/quarterly_statements_pages.py)）。
+    - 只在最後期限隔天起 30 天內動作：Q1 6/1、Q2 9/1、Q3 12/1、Q4（年報）隔年 4/1。窗口外記 `skipped`（`outside_window`），0 個請求。
+    - 對象是上市櫃普通股（`stock`、`ipo`，active）。已有該季列、還沒有 `data_json.cash_flow` 的，問 `t164sb05`。
+    - 晚申報要等 A 換季：該季有列的公司不到 90% 時，沒有列的公司一頁都不問，只記 `deferred` 家數；只剩這種公司時也寫一筆 `status=deferred`、0 個請求的 run。到 90% 以上才算晚申報，問 `t164sb03`、`t164sb04` 寫新列，再問 `t164sb05`。`t164sb03` 回 406「查無相符資料」就不問另兩頁，隔天再問。
+    - 一次一個請求，間隔 3.6 秒。20:30～23:30、08:00～09:00 與偶數整點的 :58～:10 不發請求，等過去再發。連續 3 個請求失敗就停；150 分鐘停（job 上限 160 分鐘）。沒做完的隔天 09:10 接著做：這一季之前的 run 失敗過的公司（`metadata_json.errors` 的 `symbol`）排到最後，先問其他公司與晚申報，每天都讀不懂的頁不會一開跑就連續失敗停掉（run 記 `retried_last` 家數）。上一筆停在 `running` 的 run（主機睡眠、容器重建）由下一輪記 `abandoned`，不擋。
+    - 每個回應存一筆 raw（`source=mops`，endpoint 帶 `companyId`、`year`、`season`），每家寫完就 commit。一天一筆 `ingestion_runs`（`run_type=quarterly_statements_season`），記請求數、`deferred`、`no_data`、`failed`、`late_written` 與各結果家數。
+    - 現金流量寫 `cfo_ytd`、`capex_ytd`、`depreciation_ytd`、`amortisation_ytd`，`data_json.cash_flow` 記 `source=mops_t164sb05`、raw id 與合併／個別，列的其他欄不動。
+    - 晚申報的列 `source=mops_t164sb03_04`，`announcement_date` 是第一次讀到的台北日期（`first_seen_fetch_date`）。
+    - 三頁的科目名：資產總額／資產總計、負債總額／負債總計、流動資產合計、流動負債合計、股本合計／股本、歸屬於母公司業主之權益合計；歸屬母公司淨利取損益歸屬段第一個「母公司業主」列（後面那個是綜合損益的）；季底欄與 YTD 欄由欄名（`115年09月30日`、`115年01月01日至115年09月30日`）找。Q4（年報）的損益表與現金流量表 YTD 欄名是 `114年度`（2025Q4），只在第 4 季、只收該季那一年的「年度」欄；年報的母公司業主列寫成 `母公司業主（淨利∕損）`（U+2215），和全形 `／` 都認（[決定 7860465794](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7860465794)）。部分半年報（2026Q2 的 6825、7869）損益表的 YTD 欄名是 `115年上半年度`，只在第 2 季、只收該季那一年的「上半年度」欄；同季的現金流量表仍是日期欄名（6825 的 2026Q2 `t164sb05`，2026-12-19 實測），不認上半年度（[#1659](https://github.com/YiCheng0608/stock-lab/issues/1659)）。認不得的回應（別家、別季、缺欄）記失敗。
+  - **2026Q2 的歷史**：`quarterly-statements pages --quarter 2026Q2 --pages balance,income` 同一套程式，問該季還沒有列的公司的兩頁，不補現金流量（決定第 3 點），沒有窗口與 90% 的限制；2026-12-19 副本上是 4,002 個請求，以 AC-3 實測每個 4.17 秒算約 4.6 小時。
+  - **看門狗**：`invariant_quarterly_statements_coverage`（[WATCHDOG](ops/WATCHDOG.md)）。
 
 ### 月營收
 
@@ -2211,7 +2247,7 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
 - **來源**：獎項名單都是 data.gov.tw 的開放檔，授權是「政府資料開放授權條款-第1版」，免費，robots.txt 沒有限制；一個檔就是全部歷史，4 個合計約 700 KB。2026-12-10 共送 29 個請求，沒有被擋。
 - **新機構**：經濟部產業發展署（`www.ida.gov.tw`）、國際貿易署（`www.trade.gov.tw`）、中小及新創企業署（`www.sme.gov.tw`）是新機構，要收得先請使用者決定（[AGENTS](../AGENTS.md)「角色」）。
 - **都沒有公布日或頒獎日欄**：公布日要人工查新聞。
-- **名稱對照**：用今天的上市櫃主檔（`t187ap03_L`、`mopsfin_t187ap03_O`）對，有統編的用統編，沒有的用全名。下市公司不在今天的主檔裡，要另補統編（MOPS `t05st03` 一檔一頁，研究 DB 不在市的約 375 檔）或人工對照。
+- **名稱對照**：用今天的上市櫃主檔（`t187ap03_L`、`mopsfin_t187ap03_O`）對，有統編的用統編，沒有的用全名。下市公司不在今天的主檔裡，要另補統編（研究 DB 不在市的約 375 檔）或人工對照。MOPS 新站 `t05st03` 對下市股不給資料（[#1653](https://github.com/YiCheng0608/stock-lab/issues/1653) 實測 25／25 回「已下市」或「不繼續公開發行」）；統編可以改由商工登記依全名＋狀態碼查（[評估過暫不收的來源](#評估過暫不收的來源)的 #1653 列，只記做法、不收）。
 - **共同的不收理由**：換來的假設現在都登記不了。
   - 有做多文獻的只有國家品質獎（Hendricks & Singhal 2001），樣本太少。
   - 樣本夠的台灣精品獎是產品獎，做多那一邊沒有找到文獻。
@@ -2288,6 +2324,34 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
 | 台電歷年售電量與平均單價（年） | data.gov.tw [6064](https://data.gov.tw/dataset/6064)：`GET https://service.taipower.com.tw/data/opendata/apply/file/d003001/001.csv`（政府資料開放授權條款第 1 版、免費、每年更新）。欄位：電燈、電力售電量與用戶數、電燈、電力與合計平均單價（元／度） | **1951～2025** | 1 個請求、9.6 KB | 年平均，沒有費率與生效日，年內的調整分不出；台電是新機構。歷次調整的費率與生效日沒有官方一覽（[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)）。同機構的「電價調整近況」（17081，`…/d007010/001.odt`）只有最近一次、「各類電價表」（17060，`…/d007008/001.json`）只有現行、「電價及單位成本結構比較」（30242）只有 3 年。`service.taipower.com.tw/robots.txt` 404；`www.taipower.com.tw/robots.txt` 回 202、0 位元組（判斷不了），沒有請求那個 host |
 | 全市場整戶擔保維持率（日） | 證交所「台股儀表板」（2026-09-23 上線，新聞轉述：全市場擔保維持率、追繳處分戶數與金額，每日更新；網址沒查、沒有請求） | 2026-09 起（歷史深度沒查） | — | 太新；之前官方沒有每日公布，民間的「大盤融資維持率」是以總量推估、口徑不同。門檻沿革見[融資成數](#融資成數) |
 | 使用權資產（季底） | 研究 raw 已存的季度 XBRL 整包（[下市股的季度 EPS](#下市股的季度-epsxbrl-整包)），合計元素 `RightofuseAssets`（小寫 `of`；分項 `RightOfUseAssets…Net` 等只有 2～6% 的公司有標，銀行另有 `RightOfUseAssets`） | **2019Q1**（IFRS 16）；2018Q4 以前 0 家。一般業 2019Q1 1,558／1,674、2021Q4 2,231／2,339、2024Q4 2,420／2,519 家；證券、銀行、金控、其他格式都有；**保險業三季都沒有這個元素**（只有 `LeaseLiabilities`）。含之後下市的公司 | 0 個請求；加欄是 `statements-apply` 的小改 | 探索段只有 3 個事件日（2019-05-15～2019-11-14）；[策略證據](spec/evidence.md)第五十一輪的主要理由（Tuzel 等權不顯著、反面證據）不是資料。租賃負債已在 `quarterly_statements`（上面的 0050 17 欄） |
+
+[#1653](https://github.com/YiCheng0608/stock-lab/issues/1653) 實測過、決定暫不收的公司所在地（[回報 7849427337](https://github.com/YiCheng0608/stock-lab/issues/1653#issuecomment-7849427337)、[提問 7849441426](https://github.com/YiCheng0608/stock-lab/issues/1653#issuecomment-7849441426)、[決定 7849460138](https://github.com/YiCheng0608/stock-lab/issues/1653#issuecomment-7849460138)；2026-12-19 公開端點 85 個請求、約 1.3 MB，`t187ap03_L`、XBRL 整包與 `events` 讀研究 raw 與研究 DB、0 個請求）。資料能做到在市公司的縣市，但做不到時點：沒有地址的變更歷史，下市股大多查不到。不收的主要理由不是資料：
+- Parsons, Sabbatucci & Titman (2020), "Geographic Lead-Lag Effects", *Review of Financial Studies* 33(10), 4721–4770（同城、不同產業的報酬領先落後）是長短組合，做多那一邊沒有核到；台股與其他亞洲市場沒有找到複製。
+- 排序鍵（同縣市其他產業的上月報酬）每天只有約 13 個值，台北＋新北占成員約一半；新竹市半導體占 46～49%、新竹縣 39～42%、桃園電子零組件約三分之一，地理和產業重疊。
+- Hong, Kubik & Stein (2008) 講的是評價水準，Pirinsky & Wang (2006) 講的是同期共動，都不是報酬預測。
+
+腳本、輸出與抽樣原始檔在 `evidence/1653/`：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 公司所在地（今天的地址） | 上市 `t187ap03_L` 的 `住址`（研究 raw 已存）；上櫃的 OpenAPI `mopsfin_t187ap03_O` 的 `Address` **只有英文**，中文讀 MOPS 開放資料 `GET https://mopsfin.twse.com.tw/opendata/t187ap03_O.csv`（欄位同 `_L`，557 KB，`mopsfin` 的 robots.txt 404）。兩邊都有統編（`營利事業統一編號`）與 `外國企業註冊地國` | 只有抓取當天的現況，只有在市公司。研究 raw 現存 5～7 份快照（`出表日期` 1151113～1151119），沒有一家改過地址 | 0～1 個請求 | 本國公司 1,865 家：縣市 99.0% 能解析，例外是開頭郵遞區號、異體字「巿」、園區前綴、只寫區名；只寫「新竹科學園區」分不出市縣的 17 家，「北市」2 家。鄉鎮市區：上市 82.8%、上櫃 89.5%。`住址` 不一定是登記地（1301 台塑寫台北，登記地在高雄）。-KY 131 家中 49 家是國外地址（開曼註冊處或海外營運地）。縣市改制的舊名（台北縣、桃園縣等）一對一對到今天的縣市 |
+| 商工登記公司基本資料（登記地址） | 經濟部商業發展署 `GET https://data.gcis.nat.gov.tw/od/data/api/5F64D864-61CB-4D0D-8AD9-492047CC1EA6?$format=json&$filter=Business_Accounting_NO eq <統編>`（應用一）；依名稱 `…/6BBA2268-1367-4B42-9CCA-BC17499EBE8C?$filter=Company_Name like <全名> and Company_Status eq <狀態碼>`（**狀態碼必填**，01 核准設立、04 解散、07 合併解散等 33 種，名稱用「臺」）。欄位：`Company_Location`（能分出新竹市、縣）、`Company_Status_Desc`、`Company_Setup_Date`、`Change_Of_Approval_Data`（最後一次變更登記日，不分是不是地址） | **只有現況**：存續的下市公司給今天的登記地址，不是下市當時的；**合併解散的地址是空的**（2822 中國農民銀行、2343 精業）。下市股抽 13 檔，查到 10 檔 | 一家 1 個請求，下市股要猜狀態碼 | 時點問題解不了；在市公司的縣市用 `t187ap03` 已夠。[規範頁](https://data.gcis.nat.gov.tw/od/rule)寫系統介接要填告知書、登記 IP 白名單，而且有每日最大介接次數與同時連線數（本次沒有申請，小量請求都回 200）；用在研究 DB 是新用途。robots.txt 404 |
+| XBRL 公司沿革的註冊地址（季） | 研究 raw 已存的季度 XBRL 整包（[下市股的季度 EPS](#下市股的季度-epsxbrl-整包)），附註 `tifrs-notes:HistoryAndOrganization` 的文字（例「註冊地址為新北市中和區…」）；沒有地址的 element（`tifrs-notes:Location` 是被投資公司的所在地區） | **2013Q1**，含之後下市的公司；可得日同季報的法定期限。地址帶縣市的報表：2014Q4 501／2,123、2018Q4 539／2,449、2024Q4 759／2,722（約 23～28%） | 0 個請求 | 只有約四分之一的公司寫。同一定義兩季都有寫的公司，縣市不同：2014Q4→2018Q4 2.5%、2018Q4→2024Q4 3.4%、2014Q4→2024Q4 5.2%（約每年 0.5%）。少數寫了變更年月（2103 台橡「民國一○五年六月變更為高雄市…」）。有能登記的假設時再開 0 個請求的解析單 |
+
+[#1655](https://github.com/YiCheng0608/stock-lab/issues/1655) 實測過、決定暫不收的人口年齡結構與各年齡層的消費（[回報 7850656507](https://github.com/YiCheng0608/stock-lab/issues/1655#issuecomment-7850656507)、[提問 7850659216](https://github.com/YiCheng0608/stock-lab/issues/1655#issuecomment-7850659216)、[決定 7850692324](https://github.com/YiCheng0608/stock-lab/issues/1655#issuecomment-7850692324)；2026-12-19 公開端點 73 個請求、約 11.2 MB，[產業關聯表](#產業關聯表)與官方產業的成員表讀研究 DB 與研究 volume、0 個請求）。資料、時點與段長都夠，不收的理由在假設本身（DellaVigna & Pollet 2007 的做法：當年的單齡人口乘存活率推 5～10 年後各年齡組的戶數，再乘各年齡組的每戶消費，得各消費類的需求成長）：
+- **名次幾乎不動**：照上面的做法試算 2010～2025 年，只用每年年初可得的資料，第 1、2 名每年都是醫療保健與住宅；名次只在換一份家庭收支或生命表時才動。各類的年化成長差距只有 0.6～1.1 個百分點。
+- **類別太粗**：家庭收支只有 7 個戶長年齡組、11～13 個消費大類，對得到的官方產業約 10 個。所以訊號實際上是固定押 22 生技醫療、14 建材營造（＋23 油電燃氣）一個產業籃子，同[策略證據](spec/evidence.md)第五十四輪 BS1 的「部門太少」，而且更嚴重。住宅類約四成是自用住宅設算租金，對不到公司。
+- **對到產業關聯表**：用 2023 年表的「民間消費 ÷ 總需要」與 [`io_sector_map.json`](../tools/research/io_sector_map.json) 算各產業碼的占比。30 個產業碼裡 ≥ 50% 的 2 個、30～50% 的 3 個，那 5 個產業碼的成員 2013-12 有 114 家、2024-09 有 197 家，約占成員的 8～10%。63 部門的使用表最早 2020-02-03 才可得，探索段拿不到。照使用條件只記計數。
+- **文獻**：DellaVigna & Pollet (2007), "Demographics and Industry Returns", *American Economic Review* 97(5), 1667–1702（doi:10.1257/aer.97.5.1667）。作者版全文對做多那一邊只有一句 "depends more heavily on the long portfolio than on the short portfolio (results not shown)"，沒有數字；台股與其他亞洲市場沒有找到複製。
+
+腳本、輸出與抽樣原始檔在 `evidence/1655/`；產業關聯表的逐部門值只在 `out/q3_io_members.private.*`，只存本機：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| 單一年齡人口（內政部戶政司、統計處） | 內政部公務統計 `GET https://statis.moi.gov.tw/micst/webMain.aspx?sys=220&kind=21&type=1&funid=c0110203&cycle=41&outmode=12&utf=1&compmode=0&outkind=3&fldspc=0,103,&codspc0=0,2,3,2,6,1,9,1,12,1,15,16,&codlst1=111&ym=<民國年月>&ymt=<民國年月>`（data.gov.tw [14226](https://data.gov.tw/dataset/14226) 備註的網址），回 CSV。一次最多 3 年，3 年約 1.45 MB。欄位：`人口數`（年／區域／性別）、`總計`、`0歲`～`99歲`、`100歲以上`、`不詳`。`license` 1；`statis.moi.gov.tw` 的 robots.txt 404 | **1992 年**（81 年）底起，2001 年起逐月；年資料就是年底數（2009～2025 年的年列都和 12 月列相同）。月底後 **10 日**公布，預告發布表寫沒有修正 | 全歷史約 12 個請求、約 17 MB | 上面的理由。內政部是新機構。之後有能登記的假設再補，不用先寫進研究 volume |
+| 簡易生命表（內政部統計處） | [歷年簡易生命表—臺灣地區單一年齡](https://www.moi.gov.tw/cl.aspx?n=2982)，每年一個 `https://ws.moi.gov.tw/Download.ashx?u=…`：2009 年以前是 Big5 的 htm，2010～2016 年是 ods，2017 年起有 xlsx、ods、pdf。欄位：年齡、`qx`、`lx`、`dx`、`Lx`、`Tx`、`ex`，依兩性、男、女分。`www.moi.gov.tw`、`ws.moi.gov.tw` 的 robots.txt 都 404；內政部網站的資料開放宣告沒有讀 | 1951～1969、1981 年起；**單齡只到 84 歲，85 歲以上是開放組**。資料年後約 **9 個月**公布，預告發布表寫沒有修正 | 一年 1 個請求 | 只是推算人口的輔助，理由同上一列 |
+| 人口推估（國發會，最新一版） | data.gov.tw [6101](https://data.gov.tw/dataset/6101)：`GET https://pop-proj.ndc.gov.tw/Common/Custom/Custom_GetOpenDatas.ashx/464/CsvClick/1AF8BC963E1CB6F5?sYear=<年>&eYear=<年>`（另有 `JsonClick`）。欄位：`推估情境`（高、中、低）、`西元年`、`民國年`、`性別`、`總計(人)`、`0歲`～。`license` 1。`pop-proj.ndc.gov.tw/robots.txt` 回 **403**（Cloudflare 挑戰頁），讀不到；之後沒有再請求這個 host | **只有最新一版**，沒有版本欄（2026-12-19 取得 2025～2070 年）。每 2 年在 8 月發布一版，新版取代舊版 | 1 個請求、289 KB | 做不到當時那一版（見[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)的 #1655 點）。DellaVigna & Pollet 的做法用當年的單齡人口加存活率自己推，不需要它；用家庭收支的戶長年齡組時，戶長 ≥ 20 歲，10 年內也不需要出生率 |
+| 家庭收支按經濟戶長年齡組別分（主計總處，未刊印結果表附表 3） | [未刊印報告之結果表—平均每戶](https://www.stat.gov.tw/News.aspx?n=3911&sms=11531)，每年一頁 `News_Content.aspx?n=3911&s=<id>`，檔案 `https://ws.dgbas.gov.tw/001/Upload/463/relfile/11531/<id>/159-164.ods`（也有 xls）。7 個戶長年齡組（未滿 30、30～34、35～39、40～44、45～54、55～64、65 歲以上），列是家庭戶數、所得、非消費支出與各消費大類的每戶金額（元）。政府資料開放授權條款第 1 版；`www.stat.gov.tw` 的 robots.txt 只擋 `*Create=1*`、`*state=1327FD6AD8DCDA52*` | **2006 年**（95 年）起可機讀，更早的「個人所得分配調查報告」只有 PDF 或掃描檔（沒有測）。新聞稿在調查年的**隔年 8 月中**（2011～2025 年的調查都在 8 月 12～20 日）；完整報告封面較晚（114 年報告寫 115 年 10 月） | 一年 1～2 個請求，一檔 16～37 KB | 上面的理由。**分類有斷點**：2006 年是舊的 12 類（外食在食品費裡）；2012～2021 年是 12 類（另有餐廳及旅館、教育）；2025 年是 13 類（改「資通訊」、分出「保險及金融服務」），兩次換分類的年分別在 2007～2011、2022～2025 年之間（沒有逐年核對）。統計表與未刊印結果表頁都附註「115 年 2 月 13 日更新相關統計表金額（影響科目為兼業薪資、本業薪資，其餘數據未受影響）重新上載」，現有的檔是修正後的版本。data.gov.tw [108265](https://data.gov.tw/dataset/108265) 只有最新一年的**消費總額**（依五等分位 × 年齡組），沒有消費大類，不能用。主計總處是現有機構，這是新用途 |
 
 ### 評估過沒有免費來源的資料
 
@@ -2376,6 +2440,28 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
 - **歷次產業電價調整的費率與生效日**：台電開放資料（data.gov.tw 搜「電價」7 筆都是台電）只有最近一次調整的說明與現行費率表，歷年只有年平均單價（[評估過暫不收的來源](#評估過暫不收的來源)）；經濟部電價費率審議會的決議散在新聞稿，2016 年以前的調整只有新聞轉述。經濟部、能源署網站沒有送請求。
 - **公司層級的能源成本占比**：季度 XBRL 整包（2017Q4、2018Q4、2019Q1、2021Q4、2024Q4 掃全部元素名稱）沒有能源、電力、燃料成本的科目，只有 `UtilitiesExpense`（水電費，在管理、推銷費用裡，每季 17～22 份有標）與存貨的 `CurrentFuel`（2～6 份）；ESG 的能源使用量 2021 年度起（[評估過暫不收的來源](#評估過暫不收的來源)的 #1430 列）。產業層級有[產業關聯表](#產業關聯表)的電力列，那是部門、不是公司。
 - **各帳戶的融資擔保維持率與實際被追繳的部位**：券商後台的個人資料，不公開。全市場的值見[評估過暫不收的來源](#評估過暫不收的來源)；data.gov.tw 搜「維持率」1 筆（無關）、「融資融券」17 筆都是餘額、標借、調整成數與券商別月均餘額。
+
+[#1653](https://github.com/YiCheng0608/stock-lab/issues/1653) 查過、沒有免費可自動取得歷史的資料（[回報 7849427337](https://github.com/YiCheng0608/stock-lab/issues/1653#issuecomment-7849427337)AC-1 第 2、3 節），之後不用重查：
+
+- **公司地址的變更歷史（舊地址與遷址日）**：
+  - 查過的地方都沒有：
+    - 商工登記（規範頁列的 60 個 API）只有現況與最後一次變更登記日；
+    - MOPS 新站 `t05st03` 只有 `changeApprovedDate`；
+    - `t187ap03` 每天只有現況；
+    - XBRL 公司沿革只有約四分之一的公司寫註冊地址（[評估過暫不收的來源](#評估過暫不收的來源)的 #1653 列）。
+  - 研究 DB `events` 有遷址的重大訊息主旨，只能當遷址日：
+    - 公司本身遷址、同公司同主旨去重後 812 則、589 家；同一家 12 個月內併成一次是 753 次，2010 年起每年約 1.5～2.9% 的公司發過；
+    - 主旨看得出跨縣市的只有 5～6 次，其餘讀不出舊、新縣市。
+
+[#1655](https://github.com/YiCheng0608/stock-lab/issues/1655) 查過、沒有免費可自動取得歷史的資料（[回報 7850656507](https://github.com/YiCheng0608/stock-lab/issues/1655#issuecomment-7850656507)AC-1 第 3 節），之後不用重查：
+
+- **國發會人口推估的歷次版本（當時那一版的單齡推估）**：
+  - 查過的地方都沒有可機讀的舊版：
+    - data.gov.tw 6101 只有最新一版，沒有版本欄；
+    - 舊版只有報告，例如 2014 年 8 月發布的「中華民國人口推計（103 至 150 年）」，從新聞報導查到；
+    - 網頁搜尋沒有找到舊版的單齡資料檔；
+    - `pop-proj.ndc.gov.tw` 的 robots.txt 回 403（Cloudflare 挑戰頁），網站頁沒有請求。
+  - 要當時可得的推估，改用當年的單齡人口加簡易生命表自己推（[評估過暫不收的來源](#評估過暫不收的來源)的 #1655 列）。
 
 ## FinMind 補缺口規則
 

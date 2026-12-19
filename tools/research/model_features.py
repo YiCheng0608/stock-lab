@@ -384,6 +384,58 @@ def load_shares(db: Path, panel: lib.Panel, end: date) -> dict[int, array]:
     return out
 
 
+def load_shares_joined(db: Path, panel: lib.Panel, end: date) -> dict[int, array]:
+    """``load_shares`` of a panel read with ``join_transfers`` (#1648,
+    ``Panel.transfers``): a joined transfer's rows of each stock on its side
+    of the junction (``research_report.Transfers.owner_map``), each from the
+    source of the exchange it traded on that day (``Panel.exchange_on``).
+
+    ``load_shares`` itself is not changed: round 57 hashes its source
+    (``definitions_sha256``).  A panel without a join gives ``load_shares``'s
+    result."""
+
+    owners_ = lib.owners(panel.transfers)
+    if not owners_:
+        return load_shares(db, panel, end)
+    out: dict[int, array] = {}
+    chosen: dict[int, bytearray] = {}  # the source's place in SHARES_SOURCES + 1
+    days = {day.isoformat(): day for day in panel.sessions}
+    con = lib.connect_read_only(db)
+    try:
+        if not _has_table(con, SHARES_TABLE):
+            return {}
+        rows = con.execute(
+            f"select instrument_id, trading_date, shares_issued, source from {SHARES_TABLE} "
+            "where trading_date >= ? and trading_date <= ?",
+            (LOAD_FROM.isoformat(), end.isoformat()),
+        )
+        for row_id, day, shares, source in rows:
+            instrument_id = lib.owner(owners_, row_id, day)
+            when = days.get(day)
+            item = None if instrument_id is None else panel.series.get(instrument_id)
+            if item is None or when is None:
+                continue
+            sources = SHARES_SOURCES.get(panel.exchange_on(instrument_id, when), ())
+            if source not in sources:
+                continue  # another exchange's source: not mixed
+            at = item.position.get(when)
+            if at is None:
+                continue
+            values = out.get(instrument_id)
+            if values is None:
+                values = out[instrument_id] = array("d", [lib.NAN]) * len(item.dates)
+                chosen[instrument_id] = bytearray(len(item.dates))
+            place = sources.index(source) + 1
+            held = chosen[instrument_id]
+            if held[at] and held[at] < place:
+                continue  # the day's first source is kept
+            held[at] = place
+            values[at] = float(shares) if shares and shares > 0 else lib.NAN
+    finally:
+        con.close()
+    return out
+
+
 def load_extras(
     db: Path, series: dict[int, lib.Series], end: date
 ) -> dict[int, list[Statement]]:
