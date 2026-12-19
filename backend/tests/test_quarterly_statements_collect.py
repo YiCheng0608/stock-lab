@@ -740,6 +740,64 @@ def test_layouts_that_do_not_read(seeded, answer):
     assert result["feeds"]["twse-ci"]["status"] == "failed"
 
 
+# TPEx's answers of 2026-12-19 for a format no OTC company files in: one row, every
+# column but 出表日期／Date an empty string (#1643 decision 7858279755).
+PLACEHOLDER = {
+    "balance": "tpex_mopsfin_t187ap07_O_basi.json",
+    "income": "tpex_mopsfin_t187ap06_O_basi.json",
+}
+
+
+def basi(rows_of):
+    return {url("TPEx", table, "basi"): rows_of(table) for table in PLACEHOLDER}
+
+
+def test_an_answer_of_only_placeholder_rows_is_a_success_of_no_row(seeded):
+    result, _, _ = run_step(
+        seeded, fetch=Fetch(override=basi(lambda table: load(PLACEHOLDER[table])))
+    )
+
+    line = result["feeds"]["tpex-basi"]
+    assert line["status"] == "success", line
+    assert (line["written"], line["placeholder_rows"]) == (0, 2)
+    with seeded() as db:
+        assert ("TPEx", "5864") not in stored(db)
+        run = run_of(db, "tpex-basi")
+        assert run.status == "success" and run.metadata_json["placeholder_rows"] == 2
+
+
+def test_placeholder_rows_beside_companies_are_skipped(seeded):
+    result, _, _ = run_step(
+        seeded,
+        fetch=Fetch(
+            override=basi(
+                lambda table: [
+                    *load(PLACEHOLDER[table]),
+                    *MADE[("TPEx", table, "basi")],
+                ]
+            )
+        ),
+    )
+
+    line = result["feeds"]["tpex-basi"]
+    assert line["status"] == "success", line
+    assert (line["written"], line["placeholder_rows"]) == (1, 2)
+    with seeded() as db:
+        assert stored(db)[("TPEx", "5864")].total_assets == 800000.0
+
+
+def test_a_blank_code_and_quarter_with_another_value_set_does_not_read(seeded):
+    balance = load(PLACEHOLDER["balance"])
+    balance[0]["資產總額"] = "800000.00"
+    result, _, _ = run_step(
+        seeded,
+        fetch=Fetch(override={url("TPEx", "balance", "basi"): balance}),
+    )
+
+    line = result["feeds"]["tpex-basi"]
+    assert line["status"] == "failed" and "LayoutError" in line["error"], line
+
+
 def test_a_failed_refetch_keeps_the_rows_it_had(seeded):
     run_step(seeded)
     down = OfficialDataError("fixture outage")

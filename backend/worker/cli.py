@@ -17,7 +17,7 @@ from . import premarket_ai as premarket_job
 os.environ.update(scheduled_job.cli_environment(sys.argv[1:]))
 
 from app.config import DATA_DIR, DB_PATH
-from app.db import init_db
+from app.db import ensure_schema, init_db
 
 from .action_tiers import run_action_tiers
 from .backfill import BACKFILL_SCOPES, chunked_backfill
@@ -2307,7 +2307,9 @@ def run_quarterly_statements(
         if not lock.acquire():
             return {"status": "already_running", "lock": str(lock.path)}
     try:
-        init_db()
+        # A database at the code head skips init_db's whole-database integrity
+        # check (minutes a day on the production database, #1643 decision 7858305177).
+        ensure_schema(session_factory=SessionLocal, migrate=init_db)
         with SessionLocal() as db:
             if command == "season":
                 today = (

@@ -186,8 +186,25 @@ class Line:
     blank_minorities: frozenset[str]
 
 
+def is_placeholder(row: Any) -> bool:
+    """A format no company of the market files in answers one row, not ``[]``: every
+    column but 出表日期 an empty string (TPEx basi/fh/ins/mim, 2026-12-19).  Only that
+    exact shape; a row with any other value set is read (and fails) as a company."""
+
+    if not isinstance(row, dict):
+        return False
+    rest = [value for name, value in row.items() if name not in RELEASED]
+    return bool(rest) and all(value == "" for value in rest)
+
+
+def placeholder_rows(payload: Any) -> int:
+    return sum(map(is_placeholder, payload)) if isinstance(payload, list) else 0
+
+
 def read_table(payload: Any, table: str) -> dict[tuple[str, Quarter], Line]:
-    """The companies of one summary by code and quarter; LayoutError if it does not read."""
+    """The companies of one summary by code and quarter; LayoutError if it does not read.
+
+    Placeholder rows (``is_placeholder``) are skipped."""
 
     if not isinstance(payload, list):
         raise LayoutError(f"{table}: the answer is not a list of rows")
@@ -196,6 +213,8 @@ def read_table(payload: Any, table: str) -> dict[tuple[str, Quarter], Line]:
     for row in payload:
         if not isinstance(row, dict):
             raise LayoutError(f"{table}: a row is not an object")
+        if is_placeholder(row):
+            continue
         _, code = _cell(row, CODE)
         _, year = _cell(row, YEAR)
         _, season = _cell(row, SEASON)
@@ -504,6 +523,7 @@ def _ask_feed(
         "status": "success",
         "written": written,
         "unpaired": unpaired,
+        "placeholder_rows": sum(placeholder_rows(payloads[table]) for table in TABLES),
     }, sent
 
 
@@ -525,7 +545,9 @@ def _record(db: Session, run: IngestionRun, attempt: dict[str, Any]) -> dict[str
         }
         line.update(counts)
         line["revised"] = len(written["revisions"])
+        line["placeholder_rows"] = attempt["placeholder_rows"]
         metadata.update(counts)
+        metadata["placeholder_rows"] = attempt["placeholder_rows"]
         metadata["quarters"] = written["quarters"]
         metadata["release_dates"] = written["release_dates"]
         metadata["unmatched_symbols"] = written["unmatched_symbols"]

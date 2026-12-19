@@ -514,6 +514,41 @@ def test_a_pages_run_by_hand_waits_for_no_statements_job(tmp_path, monkeypatch):
         held.release()
 
 
+@pytest.mark.parametrize("at_head", [True, False])
+def test_the_command_migrates_only_a_database_not_at_the_head(
+    tmp_path, monkeypatch, at_head
+):
+    """Decision 7858305177: init_db's two whole-database integrity checks took
+    minutes before the first request on the production copy; at the head, none."""
+
+    import argparse
+
+    import app.db
+    from worker import cli, job
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'stock.db'}")
+    if at_head:
+        upgrade_database(engine)
+    monkeypatch.setattr(app.db, "SessionLocal", sessionmaker(bind=engine))
+    monkeypatch.setattr(cli, "DB_PATH", tmp_path / "stock.db")
+    monkeypatch.delenv(job.JOB_LOCK_ENV, raising=False)
+    migrated: list[bool] = []
+    monkeypatch.setattr(cli, "init_db", lambda: migrated.append(True))
+    monkeypatch.setattr(
+        season, "run_season", lambda db, today, **kw: {"status": "success"}
+    )
+    args = argparse.Namespace(
+        quarterly_statements_command="season", date="2026-12-19", max_requests=None
+    )
+    try:
+        assert cli.run_quarterly_statements(args, argparse.ArgumentParser()) == {
+            "status": "success"
+        }
+    finally:
+        engine.dispose()
+    assert migrated == ([] if at_head else [True])
+
+
 def test_companies_read_wrong_every_day_do_not_stop_the_next_morning(db):
     """#1643 review 7841115041 必修 1: three pages read wrong every day, first in the
     list on the second day, would stop it before the rest and the late filers."""

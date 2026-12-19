@@ -1392,7 +1392,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **正式 DB 的收法**（[#1643](https://github.com/YiCheng0608/stock-lab/issues/1643)，[決定 7839459258](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7839459258)）：
   - **A**：每天 collect 的 `quarterly_statements` 步驟（[`quarterly_statements_collect.py`](../backend/worker/quarterly_statements_collect.py)），快照 collect 才跑，回補日期不跑。12 份來源（6 格式 × 2 市場）各問資產負債與綜合損益兩表，上市、上櫃輪流，同 host 間隔 3.5 秒，共 24 個請求。每份來源每天一筆 `ingestion_runs`（`run_type=quarterly_statements_collect`，`source` 是 `twse-ci` 這類來源名），23:00 重跑只問當天沒成功的來源；一個 host 失敗後，這次 run 不再問它。失敗不讓 collect 失敗，只記在 collect run 的 `metadata_json.quarterly_statements`。
     - 列的 `source` 是 `twse_t187ap06_07`／`tpex_t187ap06_07`，`raw_payload_id` 指資產負債表那份，綜合損益那份在 `data_json.income_raw_payload_id`。
-    - 金額是千元，`"-"`、`"--"`、空白存 NULL，0 照存 0。讀不懂的格子、少了必要科目（資產總計、權益總計、本期淨利）、同一家兩列，整份來源不寫。
+    - 金額是千元，`"-"`、`"--"`、空白存 NULL，0 照存 0。讀不懂的格子、少了必要科目（資產總計、權益總計、本期淨利）、同一家兩列，整份來源不寫。市場沒有該格式的公司時，官方回的不是 `[]`，而是一列除 `出表日期`／`Date` 外每一欄都是空字串的佔位列（2026-12-19 上櫃 basi、fh、ins、mim 都是這樣）：佔位列跳過不寫，來源照記 `success`，metadata 記 `placeholder_rows`；只有代號、年度、季別空、其他欄有值的列不算佔位列，整份照樣不寫（[決定 7858279755](https://github.com/YiCheng0608/stock-lab/issues/1643#issuecomment-7858279755)）。
     - 個體報表兩個母公司科目空白，照 `FALLBACKS` 退回權益總計與本期淨利，記在 `data_json.fallbacks`。
     - 只出現在一張表的公司不寫，記 `unpaired`。主檔沒有的代號記 `unmatched_symbols`。
     - 出表日期每天都換（2026-12-18 四份全是 1151218），所以 `announcement_date` 取第一次看到的出表日期，之後只會改早、不改晚，`data_json.announcement_basis` 記 `first_seen_release_date`。值沒變的列不寫；值變了就原地改，改動記 `revisions`，`data_json` 裡 B 寫的 `cash_flow` 保留。
