@@ -3109,6 +3109,11 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 | BX2 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.91 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
 | BX3 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.45 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
 | BX4 | 58 | 沒有通過（探索段） | 2026-12-19 | −0.65 | [#1606 7866611186](https://github.com/YiCheng0608/stock-lab/issues/1606#issuecomment-7866611186) |
+| BZ1 | 59 | 前瞻觀察 | 2026-12-20 | 2.55／0.48 | [探索 #1607 7874911366](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366)、[驗證 #1607 7875307883](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883) |
+| BZ2 | 59 | 沒有通過（探索段） | 2026-12-20 | −0.45 | [#1607 7874911366](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366) |
+| BZ3 | 59 | 沒有通過（探索段） | 2026-12-20 | 0.89 | 同上 |
+| BZ4 | 59 | 沒有通過（探索段） | 2026-12-20 | −0.20 | 同上 |
+| BZ5 | 59 | 驗證段反轉 | 2026-12-20 | 2.93／−0.33 | [探索 #1607 7874911366](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366)、[驗證 #1607 7875307883](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
 - S1～S3、X3、X4、X7、H1 用到月營收或 EPS。研究 DB 多數下市公司沒有月營收，偏差有利於假設，處理照 [#867 決定 7032683717](https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7032683717)。
@@ -12490,6 +12495,45 @@ BW1 用[假設登記表](#假設登記表)（買前 N 名、持有到下一個�
 - **已下市公司**：`explore_research.delisted_count`，名單日的第一天到段的最後一個交易日之間至少 1 檔。
 - **漲跌幅依日期**：探索段在 2015-05-29 以前的部分照 ±7% 判漲跌停（[#922](https://github.com/YiCheng0608/stock-lab/issues/922)），之後 ±10%。
 - **下一名遞補**：買不到的（漲停一字鎖、名單日已在最後一根日線之後）照 #1604：`tradable_picks` 先去掉最後一根日線之後的，`simulate` 再取前 5 名；漲停一字鎖的那一份留現金。
+
+#### 第五十九輪探索段與驗證段結果
+
+2026-12-20 在研究 DB 各跑一次（統籌[決定 7866607111](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7866607111)、[7874633938](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874633938)、[7875039959](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875039959)；探索段[回報 7874911366](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366)、驗證段[回報 7875307883](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883)）：
+
+```bash
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 --name research-1607-explore \
+  -v stock-lab-research:/research <git 唯讀掛載> -v "$PWD":/app:ro -v <探索輸出>:/out \
+  research-1607:v1.2.130 python -B tools/research/round59_research.py --db /research/stock.db \
+  --out /out --segment exploration --hypotheses BZ1,BZ2,BZ3,BZ4,BZ5
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 --name research-1607-validation \
+  -v stock-lab-research:/research <git 唯讀掛載> -v "$PWD":/app:ro -v <驗證輸出>:/out -v <探索輸出>:/explore:ro \
+  research-1607:v1.2.130 python -B tools/research/round59_research.py --db /research/stock.db \
+  --out /out --segment validation --exploration-report /explore/explore.json \
+  --exploration-sha256 4aa2a688c09fc421a9ac469ffae5ce14535ef129ed72badef9dfd700740d1aba \
+  --exploration-url https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366
+```
+
+- `tool_commit` `7223f60c`（PR #1629 的 head，容器唯讀掛了 `.git`，DB 旁紀錄檔記的就是它）；image `research-1607:v1.2.130`（`stock-lab-backend:v1.2.130` 另打的標籤，跑完已刪）；研究 DB 日線到 2026-11-13、`alembic_version` `0079_commodity_prices`。
+- `definitions_sha256` `7f37e0db23ce5101a15ca47f52aaf8de5096436ac86ab54c1c37c56722cad87e`（兩段相同）；探索段 explore.json 的 sha256 `4aa2a688c09fc421a9ac469ffae5ce14535ef129ed72badef9dfd700740d1aba`，驗證段 `471f99323ac38a127bb0d5f491c7decfa3e69d48014e9839fdb7b68c8d65bdd4`。
+- 探索段：名單日 1,227 個（2014-12-26～2019-12-30），K＝20 的報酬日 2014-12-27～2019-12-31，1,042 秒、峰值 0.71 GB。驗證段：名單日 1,153 個（2019-12-31～2024-09-26），報酬日 2020-01-02～2024-09-27，921 秒、峰值 0.78 GB。兩段都有已下市公司。
+
+K＝20，判定比同池全部（日均以 bps 計）：
+
+| 組 | 段 | 對加權指數超額日均 | t | 對同池超額日均 | t | 對 #1604 前 5 名超額日均 | t | 絕對報酬日均 | 淨期望 | 最大回撤 | 判定 | 結論（AC-3） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BZ1 營收獲利 | 探索 | 3.14 | 0.95 | 4.87 | 2.55 | 1.84 | 0.86 | 5.63 | 1.04% | −31.33% | 探索通過 | |
+| BZ1 營收獲利 | 驗證 | 1.10 | 0.24 | 1.16 | 0.48 | −2.99 | −1.01 | 7.38 | 1.69% | −48.40% | 前瞻觀察 | 並列觀察 |
+| BZ2 估值 | 探索 | −2.44 | −1.15 | −0.71 | −0.45 | −3.73 | −1.49 | 0.05 | 0.02% | −33.88% | 沒有通過（探索段） | 不換 |
+| BZ3 趨勢 | 探索 | 1.08 | 0.23 | 2.81 | 0.89 | −0.21 | −0.08 | 3.57 | 0.81% | −55.83% | 沒有通過（探索段） | 不換 |
+| BZ4 法人 | 探索 | −2.12 | −1.16 | −0.39 | −0.20 | −3.42 | −1.16 | 0.37 | 0.04% | −23.15% | 沒有通過（探索段） | 不換 |
+| BZ5 綜合 | 探索 | 3.49 | 1.29 | 5.22 | 2.93 | 2.20 | 0.92 | 5.98 | 1.13% | −23.75% | 探索通過 | |
+| BZ5 綜合 | 驗證 | −0.85 | −0.21 | −0.79 | −0.33 | −4.94 | −1.59 | 5.44 | 1.08% | −46.31% | 驗證段反轉 | 不換 |
+| #1604 前 5 名（只列出） | 探索 | 1.29 | 0.41 | 3.03 | 2.03 | — | — | 3.78 | 0.87% | −34.26% | — | |
+| #1604 前 5 名（只列出） | 驗證 | 4.09 | 0.89 | 4.15 | 2.15 | — | — | 10.37 | 2.33% | −29.80% | — | |
+
+- 沒有一組是「替換」。BZ1 驗證段對同池仍正但 t 0.48，遠不到 3.504，且輸給 #1604 前 5 名；BZ5 對同池的方向和探索段相反。兩段都通過的組沒有，已用段沒有跑。
+- 樣本外（驗證段）#1604 前 5 名的淨期望、超額都比 BZ1、BZ5 高，回撤較淺：照名次取前 5 名的現行做法不換。
+- 只列出、不判定：新進與續抱分開後，各組兩段的 t 都不到 2；K＝5、10，分行情、滾動 60／120 日、尾損與因子覆蓋見兩則回報。
 
 #### 第五十八輪探索段結果
 
