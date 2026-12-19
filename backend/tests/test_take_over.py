@@ -1783,6 +1783,20 @@ def test_a_list_that_cannot_be_written_fails_close(to: Harness) -> None:
     assert line["failed"] == "close"
     assert "退役清單" in line["reason"]
     assert "--no-old-terminal --from close" in line["reason"]
+    # The old terminal is closed: relisten is skipped on going on, so the listener is
+    # started by hand after it (PR #1681 review 2).
+    assert "bash tools/ops/wake_listener_start.sh" in line["reason"]
+
+
+def test_a_row_without_a_newline_before_it_gets_one(to: Harness) -> None:
+    """PR #1681 review 3: a row added by hand without its newline; the new row goes on a
+    line of its own, and each line is one JSON object agent_guard.cjs can read."""
+    (to.data / "logs" / RETIRED).write_text(
+        json.dumps({"session_id": "sess-older"}), encoding="utf-8"
+    )
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _retired(to) == [{"session_id": "sess-older"}, _row()]
 
 
 # --- coordinator_agent.sh (#1676) -------------------------------------------------------

@@ -254,9 +254,13 @@ write_record() {
 # back; a session the list has already is not written again. No old session known (no
 # other session's heartbeat when the run began, or a record of a run before #1676): one
 # line says so and nothing is written. Returns 1 when the list cannot be written.
+# retired_at is the time of the write (PATROL_NOW in the tests), not the run's start: the
+# close waits up to TAKE_OVER_CLOSE_WAIT seconds first (PR #1681 review 4). A list whose
+# last byte is not a newline (a row added by hand without one) gets one first, so the new
+# row is a line of its own that agent_guard.cjs can read (review 3).
 retired="$logs/retired-coordinators.jsonl"
 retire() {
-  local line
+  local line lead=""
   if [ -z "$rec_old_session" ]; then
     echo "退役清單：未寫（不知道前任的 session id：接手開始時心跳沒有記別的 session）"
     return 0
@@ -266,8 +270,9 @@ retire() {
     return 0
   fi
   line="$(printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","successor_terminal_handle":"%s","retired_at":"%s"}' \
-    "$rec_old_session" "$rec_old" "$session_id" "$handle" "$(epoch_fmt "$now")")"
-  printf '%s\n' "$line" >>"$retired" 2>/dev/null && grep -q -F -x -- "$line" "$retired" 2>/dev/null || return 1
+    "$rec_old_session" "$rec_old" "$session_id" "$handle" "$(epoch_fmt "${PATROL_NOW:-$(date -u +%s)}")")"
+  [ -s "$retired" ] && [ -n "$(tail -c 1 "$retired" 2>/dev/null)" ] && lead=$'\n'
+  printf '%s%s\n' "$lead" "$line" >>"$retired" 2>/dev/null && grep -q -F -x -- "$line" "$retired" 2>/dev/null || return 1
   echo "退役清單：$rec_old_session（${rec_old:-terminal 未記}）由 $handle 接手（$retired）"
 }
 
@@ -460,6 +465,8 @@ for step in "${steps_all[@]:$start}"; do
       ;;
     close)
       if [ -z "$old" ]; then
+        # done keeps close:skipped: no terminal was closed; the list line above says
+        # whether the old session was retired (PR #1681 review 5).
         retire || fail close "寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url"
         done_steps+=("close:skipped")
         continue
@@ -509,7 +516,7 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
         || fail close "orca terminal close $old 失敗"
       echo "已關舊 terminal：$old"
       # The terminal is gone now: going on from here is --no-old-terminal (the read fails).
-      retire || fail close "已關舊 terminal $old，但寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url"
+      retire || fail close "已關舊 terminal $old，但寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url（relisten 會記 skipped），之後再跑 bash tools/ops/wake_listener_start.sh：舊 terminal 的 listener 在 Windows 隨它結束"
       ;;
     relisten)
       if [ -z "$old" ]; then
