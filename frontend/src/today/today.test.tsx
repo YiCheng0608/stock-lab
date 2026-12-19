@@ -8,7 +8,8 @@ import * as ActionModule from '../actions/ActionViews'
 import * as CandidateModule from '../candidates/CandidateViews'
 import { NOTE_DISCLAIMER, NOTE_MISSING_TEXT, NOTE_PENDING_TEXT, NOT_COMPUTED_TEXT, candidateChange, candidateSourceText } from '../candidates/candidates'
 import { completeItem, listResponse, longList, notComputedResponse, partialItem, zeroResponse } from '../candidates/candidates.fixtures'
-import type { ActionSummary, AiListPick, AiListResponse } from '../types'
+import type { ActionSummary, AiListPick, AiListResponse, Dashboard } from '../types'
+import { industryBoard } from '../themes/themeBoards.fixtures'
 import * as TodayModule from './TodayViews'
 import { AI_OVERLAP_TEXT, AI_SIZING_BASIS, AI_SIZING_UNSET, aiListDone, aiNoOverlap, aiOverlap, aiPick, aiShortDone, aiSized, overviewBoth, overviewNone, overviewTwseOnly, riskActions } from './today.fixtures'
 import * as AiListModule from './AiListSection'
@@ -425,5 +426,130 @@ void (async () => {
   if (errors.length) throw new Error(`每筆風險額度 (Issue 1508) form:\n- ${errors.join('\n- ')}`)
 })()
 check(ORDER.test('建議買進') && ORDER.test('下單'), 'the order pattern catches an order')
+
+// ---- Issue 1663: the lists, hot groups and holding alert load and retry on their own ----
+// A fake API answers every request at once except /dashboard, which waits 40 s or answers 500. The page is rendered on
+// the server (no DOM here): a first render registers its queries, each runs against the fake API, and the page is rendered
+// again from the cache after the others settled (2 s at most). The lists must read by then; the alert says 待確認 with a retry.
+const HOME_BUDGET_MS = 2000
+const homeDashboard = {
+  as_of: '2026-11-27', mode: 'official', scan_scope: 'official', scan_scope_label: '官方標的範圍',
+  market: { instruments: 1900, bars: 1900, groups: 40, source: 'twse', source_label: 'TWSE／TPEx 官方資料' },
+  data_quality: { latest_run: 'success', latest_run_source: 'twse', latest_run_date: '2026-11-27', latest_run_records: 1900, data_as_of: '2026-11-27', error: null, updated_at: null },
+  signal_status_counts: {}, themes: [], candidates: [], actions: [], holding_actions: [], market_overview: overviewBoth(),
+} as unknown as Dashboard
+type HomeScenario = { dashboard: 'delay' | 'error' | 'ok'; failing?: readonly string[] }
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+async function homeUnder(scenario: HomeScenario, locations: readonly string[]): Promise<{ pages: string[]; elapsed: number; requested: string[] }> {
+  // main.tsx's staleTime and one retry. Each server render is a fresh mount, and a mount refetches a failed query (it would
+  // read 載入中 again); retryOnMount: false shows what the mounted page shows once the request failed.
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1, retryDelay: 300, retryOnMount: false } } })
+  const markup = (location: string) => renderToStaticMarkup(<QueryClientProvider client={client}><StaticRouter location={location}><TodayPageView /></StaticRouter></QueryClientProvider>)
+  for (const location of locations) markup(location)
+  const requested: string[] = []
+  const timers: Array<ReturnType<typeof setTimeout>> = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL) => {
+    const url = String(input)
+    requested.push(url)
+    if (url.includes('/dashboard')) {
+      if (scenario.dashboard === 'error') return Promise.resolve(json({ detail: 'boom' }, 500))
+      if (scenario.dashboard === 'delay') return new Promise<Response>((resolve) => {
+        const timer = setTimeout(() => resolve(json(homeDashboard)), 40_000)
+        ;(timer as unknown as { unref?: () => void }).unref?.()
+        timers.push(timer)
+      })
+      return Promise.resolve(json(homeDashboard))
+    }
+    if (scenario.failing?.some((part) => url.includes(part))) return Promise.resolve(json({ detail: 'boom' }, 500))
+    if (url.includes('/ai-list')) return Promise.resolve(json(url.includes('kind=hold') ? aiListDone() : aiShortDone()))
+    if (url.includes('/candidates')) return Promise.resolve(json(listResponse()))
+    if (url.includes('/theme')) return Promise.resolve(json(industryBoard()))
+    return Promise.resolve(json({ detail: 'not in the fake API' }, 404))
+  }) as typeof fetch
+  const started = Date.now()
+  try {
+    const others = client.getQueryCache().getAll().filter((query) => (query.options as { enabled?: unknown }).enabled !== false).map((query) => {
+      const run = client.prefetchQuery({ queryKey: query.queryKey, queryFn: query.options.queryFn })
+      return query.queryKey[0] === 'dashboard' && scenario.dashboard === 'delay' ? null : run
+    })
+    let budget: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([Promise.all(others), new Promise((resolve) => { budget = setTimeout(resolve, HOME_BUDGET_MS) })])
+    clearTimeout(budget)
+    const elapsed = Date.now() - started
+    return { pages: locations.map(markup), elapsed, requested }
+  } finally {
+    globalThis.fetch = realFetch
+    timers.forEach(clearTimeout)
+    client.clear()
+  }
+}
+const TodayPageView = AppModule.TodayPage as () => ReactElement
+void (async () => {
+  const errors: string[] = []
+  const expect = (condition: boolean, message: string) => { if (!condition) errors.push(message) }
+  for (const dashboard of ['delay', 'error'] as const) {
+    const label = dashboard === 'delay' ? 'dashboard 延遲 40 秒' : 'dashboard 回 500'
+    const { pages: [short, hold], elapsed, requested } = await homeUnder({ dashboard }, ['/', '/?list=hold'])
+    expect(requested.some((url) => url.includes('/dashboard')), `${label}: the page still asks for the dashboard`)
+    expect(elapsed < HOME_BUDGET_MS, `${label}: the lists settled in ${elapsed} ms, over ${HOME_BUDGET_MS} ms`)
+    // The short list reads: title, its date, its picks; the 短線／持有 tabs switch to the hold list with its own date.
+    expect(short.includes('<h2 id="ai-list-title">AI 短線名單</h2>') && short.includes('data-ai-rank="1"'), `${label}: 名單在 2 秒內可讀（短線）: ${text(short).slice(0, 300)}`)
+    expect(text(short).includes('2026/11/27 開盤前產出'), `${label}: 名單的資料日期照常顯示: ${text(slice(short, 'class="ai-list-head"', '</div>'))}`)
+    expect(short.includes('aria-label="AI 名單份別"') && text(slice(short, 'aria-label="AI 名單份別"', '</div>')).includes('持有'), `${label}: 名單可切換短線／持有`)
+    expect(hold.includes('<h2 id="ai-list-title">AI 持有名單</h2>') && hold.includes('data-ai-rank="1"') && text(hold).includes('2026/11/27 開盤前產出'), `${label}: 切到持有，名單與日期可讀: ${text(hold).slice(0, 300)}`)
+    // The rule list (folded) and the hot groups read too.
+    expect(short.includes('data-candidate-rank="1"') && short.includes('class="hot-group-list"'), `${label}: 規則名單與熱門族群不等 dashboard`)
+    // The alert says 待確認 (not nothing, which reads as 「沒有警示」) with its own retry.
+    const alert = slice(short, 'data-holding-alert=', '</div>')
+    // Failed: 待確認 with a retry. Still loading: 待確認 without one (a refetch joins the request in flight, so it would do nothing).
+    const retry = alert.includes('class="btn btn-secondary btn-sm retry-button"') && text(alert).includes('重試')
+    expect(text(alert).includes('持倉風險待確認') && (dashboard === 'error' ? retry : !retry), `${label}: 警示區標「待確認」${dashboard === 'error' ? '並可重試' : '，載入中不放重試'}: ${text(alert)}`)
+    expect(text(alert).includes(dashboard === 'delay' ? '資料載入中' : '資料暫時無法載入'), `${label}: 待確認的原因: ${text(alert)}`)
+    expect(short.indexOf('data-holding-alert=') < short.indexOf('id="ai-list-title"'), `${label}: 警示列仍在名單之前`)
+    expect(!text(short).includes('持倉風險 0 檔'), `${label}: 沒有拿到警示時不寫成沒有警示`)
+  }
+  // Each block failing alone: its own message and retry, the other two and the alert as usual.
+  {
+    const { pages: [page] } = await homeUnder({ dashboard: 'ok', failing: ['/ai-list', '/candidates', '/theme'] }, ['/'])
+    const aiBlock = slice(page, 'data-ai-list-state=', '</section>')
+    expect(text(aiBlock).includes(AI_LIST_ERROR) && aiBlock.includes('aria-label="重試載入 AI 名單"'), `AI 名單失敗：自己的重試: ${text(aiBlock).slice(0, 200)}`)
+    const ruleBlock = slice(page, 'id="candidates-title"', '</section>')
+    expect(ruleBlock.includes('aria-label="重試載入規則名單"'), `規則名單失敗：自己的重試: ${text(ruleBlock).slice(0, 200)}`)
+    const hotBlock = slice(page, 'id="hot-groups-title"', '</section>')
+    expect(hotBlock.includes('aria-label="重試載入熱門族群"'), `熱門族群失敗：自己的重試: ${text(hotBlock).slice(0, 200)}`)
+    expect(!page.includes('data-holding-alert=') && page.includes('class="market-summary"'), 'dashboard 成功、沒有持倉風險：不畫待確認列，大盤摘要照常')
+  }
+  {
+    const { pages: [page] } = await homeUnder({ dashboard: 'error', failing: [] }, ['/'])
+    expect(page.includes('class="hot-group-list"') && page.includes('data-ai-rank="1"'), 'dashboard 失敗時名單與熱門族群照常')
+    expect(text(page).includes('資料截至 未提供'), `dashboard 失敗：頁首資料列寫未提供: ${text(slice(page, 'class="home-dataline-text"', '</span>'))}`)
+  }
+  if (errors.length) throw new Error(`Issue 1663 home loading, ${errors.length} failed (the runner prints the first lines):\n- ${errors.join('\n- ')}`)
+})()
+
+// The alert's own state (Issue 1663): pending reads 待確認 with a retry that calls back; data shows the usual alert or nothing.
+{
+  const HoldingAlertState = component(TodayModule, 'HoldingAlertState')
+  let retried = 0
+  const onRetry = () => { retried++ }
+  const pending = render('HoldingAlertState loading', () => <HoldingAlertState actions={undefined} loading error={null} onRetry={onRetry} />)
+  check(text(pending).includes('持倉風險待確認：資料載入中…') && pending.includes('data-holding-alert="loading"') && pending.includes('href="/watch"') && !text(pending).includes('重試'), `持倉風險載入中：待確認，不放重試: ${text(pending)}`)
+  const failed = render('HoldingAlertState error', () => <HoldingAlertState actions={undefined} loading={false} error={new Error('API 500')} onRetry={onRetry} />)
+  check(text(failed).includes('持倉風險待確認：資料暫時無法載入') && failed.includes('data-holding-alert="error"') && text(failed).includes('重試'), `持倉風險失敗：待確認並可重試: ${text(failed)}`)
+  check(render('HoldingAlertState none', () => <HoldingAlertState actions={[]} loading={false} error={null} onRetry={onRetry} />) === '', '拿到資料、沒有風險：不畫提示列')
+  check(text(render('HoldingAlertState risk', () => <HoldingAlertState actions={riskActions()} loading={false} error={null} onRetry={onRetry} />)).startsWith('持倉風險 '), '拿到資料、有風險：照舊的提示列')
+  // The retry button calls the page's refetch.
+  const findRetry = (node: unknown): (() => void) | null => {
+    if (!node || typeof node !== 'object') return null
+    if (Array.isArray(node)) { for (const child of node) { const found = findRetry(child); if (found) return found } return null }
+    const props = (node as { props?: Record<string, unknown> }).props
+    if (!props) return null
+    if (typeof props.onRetry === 'function') return props.onRetry as () => void
+    return findRetry(props.children)
+  }
+  findRetry(HoldingAlertState({ actions: undefined, loading: false, error: new Error('x'), onRetry }))?.()
+  check(retried === 1, `重試按鈕呼叫重新取得: ${retried}`)
+}
 
 if (failures.length) throw new Error(`${failures.length} of ${checks} today checks failed:\n- ${failures.join('\n- ')}`)

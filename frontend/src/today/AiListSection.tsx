@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { clearRiskSetting, getAiList, saveRiskSetting } from '../api'
 import { chartToggleLabel, nextChartRank } from '../candidates/candidates'
-import { Badge, Tabs, cx, tabId, tabPanelId } from '../components/ui'
+import { Badge, RetryButton, Tabs, cx, tabId, tabPanelId } from '../components/ui'
 import { AddPlanButton } from '../tracking/TrackingViews'
 import type { AiListKind, AiListPick, AiListReason, AiListResponse, AiListSizing } from '../types'
 import {
@@ -26,7 +26,9 @@ export function AiListSection({ renderChart, wide = false }: { renderChart?: (pi
   const kind = aiListKind(searchParams)
   const query = useQuery({ queryKey: ['ai-list', kind, 'latest'], queryFn: () => getAiList(kind) })
   const onKindChange = (next: AiListKind) => setSearchParams(aiListSearch(searchParams, next), { replace: true })
-  return <AiListView key={kind} kind={kind} onKindChange={onKindChange} data={query.data} loading={query.isLoading} error={query.error} renderChart={renderChart} wide={wide} />
+  // Its own request and retry (Issue 1663): a slow or failed dashboard never holds the list; a retry reads 載入中 again
+  // (a refetch with no data puts the query back to pending).
+  return <AiListView key={kind} kind={kind} onKindChange={onKindChange} data={query.data} loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()} renderChart={renderChart} wide={wide} />
 }
 
 function AiBadge() {
@@ -200,8 +202,9 @@ export function AiPickList({ picks, renderChart, wide = false, initialChartRank 
   )
 }
 
-// KIND is the tab (the short list unless given; data of another kind says its own); ONKINDCHANGE switches the tab.
-export function AiListView({ data, loading = false, error = null, renderChart, wide = false, initialChartRank = null, kind: shownKind, onKindChange }: { data: AiListResponse | undefined; loading?: boolean; error?: unknown; renderChart?: (pick: AiListPick) => ReactNode; wide?: boolean; initialChartRank?: number | null; kind?: AiListKind; onKindChange?: (kind: AiListKind) => void }) {
+// KIND is the tab (the short list unless given; data of another kind says its own); ONKINDCHANGE switches the tab;
+// ONRETRY refetches a list that failed to load (Issue 1663).
+export function AiListView({ data, loading = false, error = null, renderChart, wide = false, initialChartRank = null, kind: shownKind, onKindChange, onRetry }: { data: AiListResponse | undefined; loading?: boolean; error?: unknown; renderChart?: (pick: AiListPick) => ReactNode; wide?: boolean; initialChartRank?: number | null; kind?: AiListKind; onKindChange?: (kind: AiListKind) => void; onRetry?: () => void }) {
   const kind: AiListKind = shownKind ?? data?.kind ?? 'short'
   const done = data?.status === 'done'
   const stale = data ? aiListStaleBadge(data) : null
@@ -225,7 +228,12 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
       {kind === 'short' && <p className="ai-list-note">{data?.note ?? AI_SHORT_NOTE}</p>}
       {data?.failure && <p className="ai-list-failure" role="status">{data.failure.text}</p>}
       {!data
-        ? <p className="ai-list-empty">{loading ? AI_LIST_LOADING : error ? AI_LIST_ERROR : AI_LIST_LOADING}</p>
+        ? (
+          <p className="ai-list-empty">
+            {loading ? AI_LIST_LOADING : error ? AI_LIST_ERROR : AI_LIST_LOADING}
+            {!loading && Boolean(error) && onRetry && <>{' '}<RetryButton onRetry={onRetry} label="重試載入 AI 名單" /></>}
+          </p>
+        )
         : !done
           ? (!data.failure && <p className="ai-list-empty">{data.missing_text ?? aiListMissing(kind)}</p>)
           : (
