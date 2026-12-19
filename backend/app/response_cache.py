@@ -377,7 +377,8 @@ def build_route_class(context: CacheContext) -> type[APIRoute]:
                 if not enabled():
                     return await handler(request)
                 data_date, stamp = await run_in_threadpool(context.prepare, request)
-                key = cache_key(path, query, data_date, stamp)
+                # The request's own path, not the route template: /strategy-lists/h2 and /x4 are two answers.
+                key = cache_key(request.url.path, query, data_date, stamp)
                 digest = _hash(key)
                 etag = f'"{digest[:32]}"'
                 data_version = _hash(

@@ -123,6 +123,25 @@ def test_the_query_is_part_of_the_key_in_any_order(client):
     )
 
 
+def test_each_path_parameter_is_its_own_answer(db, client):
+    # PR #1683 CI: the key held the route template, so /strategy-lists/x4 answered with h2's list.
+    other = add_stock(db, "9102")
+    add_bars(db, other, [(day, (50.0, 50.5, 49.5, 50.0)) for day in DAYS])
+    db.commit()
+    response_cache.CACHE.clear()
+    h2 = client.get("/api/strategy-lists/h2")
+    x4 = client.get("/api/strategy-lists/x4")
+    assert (h2.headers["x-cache"], x4.headers["x-cache"]) == ("miss", "miss")
+    assert h2.json() != x4.json()
+    a = client.get("/api/stocks/TWSE/9101/bars?interval=day&limit=5")
+    b = client.get("/api/stocks/TWSE/9102/bars?interval=day&limit=5")
+    assert (a.headers["x-cache"], b.headers["x-cache"]) == ("miss", "miss")
+    assert a.json() != b.json()
+    assert (
+        client.get("/api/stocks/TWSE/9102/bars?interval=day&limit=5").json() == b.json()
+    )
+
+
 def test_if_none_match_with_the_current_tag_is_a_304(client, summary_calls):
     etag = client.get("/api/home/summary").headers["etag"]
     again = client.get("/api/home/summary", headers={"If-None-Match": etag})
