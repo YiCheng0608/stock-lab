@@ -5,7 +5,7 @@ import ReactEChartsModule from 'echarts-for-react'
 
 import { Term } from '../components/Term'
 import { UnlessPageDate } from '../components/pageDate'
-import { Badge, Card, CardList, DataTable, DateBadge, EmptyState, ScoreBar, Skeleton, Stat, StrengthChip, Tabs, cx, tabId, tabPanelId, type Column } from '../components/ui'
+import { Badge, Card, CardList, DataTable, DateBadge, EmptyState, RetryButton, ScoreBar, Skeleton, Stat, StrengthChip, Tabs, cx, tabId, tabPanelId, type Column } from '../components/ui'
 import { newsSourceName, newsTime } from '../news/newsView'
 import { officialEventDisplayTitle } from '../presentation'
 import { isFiniteNumber, readChartTheme, type ChartTheme } from '../stock/stockBars'
@@ -396,6 +396,7 @@ export function HotGroupsSection({
   loading,
   error,
   className,
+  onRetry,
 }: {
   title?: ReactNode
   board: ThemeBoard
@@ -404,6 +405,8 @@ export function HotGroupsSection({
   loading: boolean
   error: unknown
   className?: string
+  // A failed load gets its own retry (Issue 1663).
+  onRetry?: () => void
 }) {
   // One head line (#510): title, the board tabs and 完整排行; the date and what the returns are relative to under it.
   return (
@@ -418,7 +421,7 @@ export function HotGroupsSection({
         {loading
           ? <Skeleton lines={4} label="熱門族群載入中…" />
           : error
-            ? <Card><EmptyState title="資料暫時無法載入" reason={errorReason(error)} /></Card>
+            ? <Card><EmptyState title="資料暫時無法載入" reason={errorReason(error)} action={onRetry && <RetryButton onRetry={onRetry} label="重試載入熱門族群" />} /></Card>
             : !data
               ? null
               : data.items.length === 0

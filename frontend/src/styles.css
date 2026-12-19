@@ -140,6 +140,7 @@ th.num { font-family: var(--font-body); }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-height: 96px; padding: var(--space-6); color: var(--color-text-muted); text-align: center; }
 .empty-state-title { color: var(--color-text-muted); font-size: 16px; font-weight: 600; }
 .empty-state-reason { font-size: 14px; }
+.empty-state-action { margin-top: var(--space-2); }
 .empty, .loading { padding: var(--space-6); color: var(--color-text-muted); font-size: 14px; text-align: center; }
 
 .skeleton { display: grid; gap: var(--space-3); }
@@ -548,6 +549,8 @@ a.symbol-link:hover { color: var(--color-primary); }
 .market-index-source { color: var(--color-text-muted); }
 .market-index-note { margin: var(--space-2) 0 0; }
 .alert-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-left: 4px solid var(--color-warning); border-radius: var(--radius-lg); background: var(--color-bg-card); color: var(--color-text); font-size: 14px; }
+/* Issue 1663: the alert's data not here yet or failed: 「持倉風險待確認」 with its own retry beside 查看我的追蹤. */
+.alert-row-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 /* Hot groups on the home page (#493, DESIGN_SYSTEM §5 熱門族群): one card under the list (the news card left with Issue 625).
    #510: one head line, at most five items of two lines. */
 .home-panel { margin-top: var(--space-block); display: flex; flex-direction: column; min-width: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-xl); background: var(--color-bg-card); }
