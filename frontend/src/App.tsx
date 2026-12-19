@@ -489,8 +489,8 @@ export function TodayPage() {
       {/* Not while the summary loads (it would read 未取得); failed, the line says 未取得. */}
       {!summaryLoading && <MarketSummaryLine overview={data?.market_overview} />}
       <HoldingAlertState actions={holdings.data?.holding_actions} loading={holdings.isLoading} error={holdings.error} onRetry={() => void holdings.refetch()} />
-      <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <DeferredChart kind="candidate" item={item} />} renderMainstreamChart={(item) => <DeferredChart kind="mainstream" item={item} />} wide={wide}
-        aiList={<AiListSection renderChart={(pick) => <DeferredChart kind="ai" pick={pick} />} wide={wide} />} />
+      <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <DeferredChart kind="candidate" item={item} eager={!wide} />} renderMainstreamChart={(item) => <DeferredChart kind="mainstream" item={item} eager={!wide} />} wide={wide}
+        aiList={<AiListSection renderChart={(pick) => <DeferredChart kind="ai" pick={pick} eager={!wide} />} wide={wide} />} />
       <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />
       {data?.data_quality.error && <div className="warning-box">官方擷取警告：{data.data_quality.error}</div>}
     </div>
@@ -1155,19 +1155,21 @@ const CandidateChart = deferredComponent(() => import('./today/CandidateChart').
 const AiPickChart = deferredComponent(() => import('./today/CandidateChart').then((module) => module.AiPickChart), chartFallback, '走勢圖')
 const MainstreamChart = deferredComponent(() => import('./candidates/MainstreamChart').then((module) => module.MainstreamChart), chartFallback, '走勢圖')
 
-export type DeferredChartProps =
+export type DeferredChartProps = (
   | { kind: 'candidate'; item: CandidateItem }
   | { kind: 'mainstream'; item: Pick<MainstreamItem, 'instrument'> }
   | { kind: 'ai'; pick: AiListPick }
+) & { eager?: boolean }
 
-// The home lists' K-line card (today/CandidateChart, candidates/MainstreamChart), drawn once its place is on screen.
+// The home lists' K-line card (today/CandidateChart, candidates/MainstreamChart). On a wide page the side card is drawn
+// once its place is on screen; eager (a narrow row the user opened) draws it now — the tap asked for it.
 export function DeferredChart(props: DeferredChartProps) {
   const chart = props.kind === 'candidate'
     ? <CandidateChart item={props.item} />
     : props.kind === 'mainstream'
       ? <MainstreamChart item={props.item} />
       : <AiPickChart pick={props.pick} />
-  return <WhenVisible placeholder={chartSlot}>{chart}</WhenVisible>
+  return props.eager ? chart : <WhenVisible placeholder={chartSlot}>{chart}</WhenVisible>
 }
 
 // Loads every deferred script now (the tests, before a server render of a route).

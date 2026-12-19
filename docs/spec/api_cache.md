@@ -45,7 +45,7 @@
 - **取消**：每個 `queryFn` 把 react-query 的 `signal` 傳給 `fetch`；換篩選（新的查詢鍵）或離開頁面（沒有人看這個查詢）時，還沒回來的請求被中止，晚到的回應不寫進快取，也不蓋掉新畫面。
 - **漸進顯示**：各區塊各自載入（#1663）；個股清單的標題與篩選先畫，只有清單等資料（骨架），失敗時在原處寫「資料暫時無法載入。」與一顆「重試」（[UI_COPY_SPEC](../UI_COPY_SPEC.md)）。
 - **分頁載入**：`/market` 與 `/stocks/:exchange/:symbol` 的頁面是各自的腳本（`App.tsx` 的 `MarketRoute`、`StockRoute`），ECharts 是獨立的 `echarts` chunk，React 與路由在 `vendor` chunk（`frontend/vite.config.ts`）。首頁一開只載 `index` 與 `vendor` 兩支，不含個股頁與 ECharts。
-- **延後的圖表**：首頁名單的 K 線卡（`today/CandidateChart`、`candidates/MainstreamChart`）與族群頁的熱度走勢（`themes/TrendChart`）在位置進入視窗（前後 200px）才載入程式與 K 線資料：之前是同高的空白卡片（不標載入中，所以圖在畫面下方的頁面照樣算載入完成），進入視窗、程式還沒到時是同高的骨架。熱度走勢不等進入視窗，只是程式另外載。腳本載入失敗時寫「頁面程式暫時無法載入」與「重試」，按了只重載該段腳本。
+- **延後的圖表**：首頁名單的 K 線卡（`today/CandidateChart`、`candidates/MainstreamChart`）與族群頁的熱度走勢（`themes/TrendChart`）寬版右側的 K 線卡在位置進入視窗（前後 200px）才載入程式與 K 線資料（窄版是使用者點開某列才掛上，點開就載入）：之前是同高的空白卡片（不標載入中，所以圖在畫面下方的頁面照樣算載入完成），進入視窗、程式還沒到時是同高的骨架。熱度走勢不等進入視窗，只是程式另外載。腳本載入失敗時寫「頁面程式暫時無法載入」與「重試」，按了只重載該段腳本。
 
 ## 回復
 
