@@ -92,7 +92,8 @@ export const HOLDING_PENDING_LOADING = '資料載入中…'
 export const HOLDING_PENDING_ERROR = '資料暫時無法載入，可能有未列出的風險'
 
 // The holding-risk alert's own state (Issue 1663): its data comes with the dashboard, which can be slow or fail. Until it
-// arrives the row says 「持倉風險待確認」 with its own retry, never nothing (which would read as 「沒有警示」); once it has
+// arrives the row says 「持倉風險待確認」, never nothing (which would read as 「沒有警示」); failed, it adds its own retry (not
+// while loading: query-core joins a refetch to the request in flight when there is no data yet, so it would do nothing). Once it has
 // arrived, the alert shows only when a holding is at risk, as before. The lists and hot groups load on their own.
 export function HoldingAlertState({ actions, loading, error, onRetry }: {
   actions: readonly ActionSummary[] | undefined
@@ -106,7 +107,7 @@ export function HoldingAlertState({ actions, loading, error, onRetry }: {
     <div className="alert-row alert-warning alert-pending" role="status" data-holding-alert={failed ? 'error' : 'loading'}>
       <span><b>{HOLDING_PENDING}</b>：{failed ? HOLDING_PENDING_ERROR : HOLDING_PENDING_LOADING}</span>
       <span className="alert-row-actions">
-        {onRetry && <RetryButton onRetry={onRetry} label="重試載入持倉風險" />}
+        {failed && onRetry && <RetryButton onRetry={onRetry} label="重試載入持倉風險" />}
         <Link className="text-link" to="/watch">查看我的追蹤 →</Link>
       </span>
     </div>

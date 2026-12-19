@@ -502,7 +502,9 @@ void (async () => {
     expect(short.includes('data-candidate-rank="1"') && short.includes('class="hot-group-list"'), `${label}: 規則名單與熱門族群不等 dashboard`)
     // The alert says 待確認 (not nothing, which reads as 「沒有警示」) with its own retry.
     const alert = slice(short, 'data-holding-alert=', '</div>')
-    expect(text(alert).includes('持倉風險待確認') && alert.includes('class="btn btn-secondary btn-sm retry-button"') && text(alert).includes('重試'), `${label}: 警示區標「待確認」並可重試: ${text(alert)}`)
+    // Failed: 待確認 with a retry. Still loading: 待確認 without one (a refetch joins the request in flight, so it would do nothing).
+    const retry = alert.includes('class="btn btn-secondary btn-sm retry-button"') && text(alert).includes('重試')
+    expect(text(alert).includes('持倉風險待確認') && (dashboard === 'error' ? retry : !retry), `${label}: 警示區標「待確認」${dashboard === 'error' ? '並可重試' : '，載入中不放重試'}: ${text(alert)}`)
     expect(text(alert).includes(dashboard === 'delay' ? '資料載入中' : '資料暫時無法載入'), `${label}: 待確認的原因: ${text(alert)}`)
     expect(short.indexOf('data-holding-alert=') < short.indexOf('id="ai-list-title"'), `${label}: 警示列仍在名單之前`)
     expect(!text(short).includes('持倉風險 0 檔'), `${label}: 沒有拿到警示時不寫成沒有警示`)
@@ -532,7 +534,7 @@ void (async () => {
   let retried = 0
   const onRetry = () => { retried++ }
   const pending = render('HoldingAlertState loading', () => <HoldingAlertState actions={undefined} loading error={null} onRetry={onRetry} />)
-  check(text(pending).includes('持倉風險待確認：資料載入中…') && pending.includes('data-holding-alert="loading"') && pending.includes('href="/watch"'), `持倉風險載入中：待確認: ${text(pending)}`)
+  check(text(pending).includes('持倉風險待確認：資料載入中…') && pending.includes('data-holding-alert="loading"') && pending.includes('href="/watch"') && !text(pending).includes('重試'), `持倉風險載入中：待確認，不放重試: ${text(pending)}`)
   const failed = render('HoldingAlertState error', () => <HoldingAlertState actions={undefined} loading={false} error={new Error('API 500')} onRetry={onRetry} />)
   check(text(failed).includes('持倉風險待確認：資料暫時無法載入') && failed.includes('data-holding-alert="error"') && text(failed).includes('重試'), `持倉風險失敗：待確認並可重試: ${text(failed)}`)
   check(render('HoldingAlertState none', () => <HoldingAlertState actions={[]} loading={false} error={null} onRetry={onRetry} />) === '', '拿到資料、沒有風險：不畫提示列')
