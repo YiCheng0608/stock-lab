@@ -130,3 +130,159 @@ def test_production_ports_read_docker_and_keep_the_defaults():
 
     assert bench.production_ports(runner) == {8080, 8000, 18080}
     assert [c[2] for c in calls] == ["stock-lab-web-1", "stock-lab-api-1"]
+
+
+# --- #1668: pages, compare, regress ------------------------------------------------------------------------------------
+
+
+def test_pages_name_requests_of_the_list():
+    pages = bench.load_pages(bench.DEFAULT_REQUESTS)
+    assert pages["home"] == [
+        "data-date",
+        "home-summary",
+        "home-holdings",
+        "ai-list-short",
+        "candidates-latest",
+        "themes-industry-5",
+    ]
+    assert pages["stocks"] == ["data-date", "stocks-30"]
+
+
+def test_a_bare_list_still_loads_without_pages(tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text('[{"name": "a", "path": "/api/a"}]')
+    assert bench.load_requests(path) == [{"name": "a", "path": "/api/a"}]
+    assert bench.load_pages(path) == {}
+
+
+def test_a_page_naming_an_unknown_request_is_refused(tmp_path):
+    path = tmp_path / "r.json"
+    path.write_text(
+        '{"requests": [{"name": "a", "path": "/api/a"}], "pages": {"p": ["a", "b"]}}'
+    )
+    try:
+        bench.load_pages(path)
+    except SystemExit as exc:
+        assert "page p" in str(exc)
+    else:
+        raise AssertionError("not refused")
+
+
+def _sample(round_no, name, total, outcome="ok", visit="first"):
+    return {
+        "overlap": "no",
+        "visit": visit,
+        "round": round_no,
+        "name": name,
+        "outcome": outcome,
+        "total_ms": total,
+        "ttfb_ms": total,
+    }
+
+
+def test_a_pages_readable_time_is_its_slowest_request_in_the_round():
+    pages = {"stocks": ["data-date", "stocks-30"]}
+    samples = [
+        _sample(1, "data-date", 5.0),
+        _sample(1, "stocks-30", 800.0),
+        _sample(2, "data-date", 900.0),
+        _sample(2, "stocks-30", 100.0),
+        # round 3: one request failed, the round is an error, not a readable time
+        _sample(3, "data-date", 5.0),
+        _sample(3, "stocks-30", 50.0, outcome="error"),
+        # round 4: incomplete (only one request ran): not counted
+        _sample(4, "data-date", 1.0),
+        # another visit is its own row
+        _sample(1, "data-date", 2.0, visit="revisit"),
+        _sample(1, "stocks-30", 3.0, visit="revisit"),
+    ]
+    rows = bench.summarize_pages(samples, pages)
+    first = next(r for r in rows if r["visit"] == "first")
+    assert (first["n"], first["errors"], first["cancelled"]) == (3, 1, 0)
+    assert first["total_ms"]["median"] == 850.0
+    revisit = next(r for r in rows if r["visit"] == "revisit")
+    assert revisit["n"] == 1 and revisit["total_ms"]["median"] == 3.0
+
+
+def _summary(p95_by_name, n=30, errors=0, page_p95=None):
+    rows = [
+        {
+            "overlap": "no",
+            "visit": "first",
+            "name": name,
+            "n": n,
+            "total_ms": {"median": p95, "p95": p95},
+            "ttfb_ms": {"median": p95, "p95": p95},
+            "errors": errors,
+            "cancelled": 0,
+        }
+        for name, p95 in p95_by_name.items()
+    ]
+    pages = (
+        []
+        if page_p95 is None
+        else [
+            {
+                "overlap": "no",
+                "visit": "first",
+                "page": "home",
+                "requests": 6,
+                "n": n,
+                "total_ms": {"median": page_p95, "p95": page_p95},
+                "errors": errors,
+                "cancelled": 0,
+            }
+        ]
+    )
+    return {"rows": rows, "pages": pages}
+
+
+def test_compare_flags_a_slowed_request_and_its_page():
+    base = _summary({"data-date": 20.0, "stocks-30": 1000.0}, page_p95=600.0)
+    slow = _summary({"data-date": 320.0, "stocks-30": 1010.0}, page_p95=900.0)
+    result = bench.compare_summaries(base, slow)
+    assert result["verdict"] == "regressed"
+    verdicts = {r["name"]: r["verdict"] for r in result["requests"]}
+    assert verdicts == {"data-date": "regressed", "stocks-30": "ok"}
+    assert result["pages"][0]["verdict"] == "regressed"
+    assert bench.compare_summaries(base, base)["verdict"] == "ok"
+    few = _summary({"data-date": 20.0}, n=10)
+    assert bench.compare_summaries(few, few)["verdict"] == "insufficient"
+
+
+def test_compare_cli_exit_codes_and_result_file(tmp_path, capsys):
+    base = tmp_path / "base.json"
+    slow = tmp_path / "slow.json"
+    base.write_text(json.dumps(_summary({"data-date": 20.0})))
+    slow.write_text(json.dumps(_summary({"data-date": 400.0})))
+    out = tmp_path / "regress-v2.json"
+    argv = ["compare", "--baseline", str(base), "--candidate", str(slow)]
+    for candidate, code in ((slow, 1), (base, 0)):
+        try:
+            bench.main(argv[:3] + ["--candidate", str(candidate), "--out", str(out),
+                                   "--baseline-label", "v1", "--candidate-label", "v2"])  # fmt: skip
+        except SystemExit as exc:
+            assert exc.code == code
+        body = json.loads(out.read_text())
+        assert body["baseline"] == "v1" and body["candidate"] == "v2"
+        assert body["verdict"] == ("regressed" if code else "ok")
+    assert "退化檢查" in capsys.readouterr().out
+
+
+def test_regress_refuses_production_and_non_test_projects(tmp_path, capsys):
+    for project in ("stock-lab", "prod", "lab-1668"):
+        assert bench.project_refusal(project)
+    for project in ("task-1668", "t1668"):
+        assert bench.project_refusal(project) is None
+    args = bench.argparse.Namespace(project="stock-lab", web_port=18668)
+    try:
+        bench.regress(args, ports={8080, 8000})
+    except SystemExit as exc:
+        assert exc.code == 2
+    assert "not a test project" in capsys.readouterr().err
+    args = bench.argparse.Namespace(project="task-1668", web_port=8080)
+    try:
+        bench.regress(args, ports={8080, 8000})
+    except SystemExit as exc:
+        assert exc.code == 2
+    assert "production port" in capsys.readouterr().err

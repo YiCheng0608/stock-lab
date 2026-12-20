@@ -45,6 +45,8 @@ import type {
   TrackingPlanDetail,
   TrackingPlansResponse,
 } from './types'
+// Issue 1668: a line of its own, so a parallel edit of the list above does not conflict with it.
+import type { SystemPerf } from './types'
 
 import { candidatesPath } from './candidates/candidates'
 import { assertPortfolioValue } from './portfolioValues'
@@ -313,3 +315,6 @@ export const getAction = (exchange: string, symbol: string) =>
 
 export const getGlossary = (params: { q?: string; category?: string } = {}) =>
   get<{ items: GlossaryTerm[]; meta: { version: string; total: number } }>(`/glossary${queryString(params)}`)
+
+// 效能趨勢 (Issue 1668): the daily rollups of the API's timing and the pre-deploy check's results; reads only.
+export const getSystemPerf = (options?: RequestOptions) => get<SystemPerf>('/system/perf', options)

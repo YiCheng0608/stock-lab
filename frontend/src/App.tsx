@@ -96,6 +96,7 @@ import { ACTIONS_PAGE_LIMIT, ACTION_STATE_LABELS, ACTION_TIER_PREVIEW, DEFAULT_A
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
+import { PerfPage } from './system/PerfPage'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
 function formatNumber(value: unknown, digits = 2): string {
@@ -1195,6 +1196,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/strategy', element: <StrategyPage /> },
   { path: '/system', element: <SystemPage /> },
   { path: '/system/data-quality', element: <SystemDataPage /> },
+  { path: '/system/perf', element: <PerfPage /> },
   { path: '/research/backtest', element: <ResearchBacktestPage /> },
   { path: '/research/coverage', element: <BackfillCoveragePage /> },
   { path: '/research/strategies', element: <ResearchStrategiesPage /> },

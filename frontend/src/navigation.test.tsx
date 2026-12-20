@@ -46,7 +46,7 @@ function render(location: string, element: ReactElement, client = new QueryClien
 const nav = MAIN_NAV.map((item) => `${item.to} ${item.label}`)
 const expectedNav = ['/ 今日名單', '/market 大盤', '/watch 我的追蹤', '/themes 族群', '/stocks 個股', '/strategy 策略說明']
 check(JSON.stringify(nav) === JSON.stringify(expectedNav), `MAIN_NAV: ${JSON.stringify(nav)}，預期 ${JSON.stringify(expectedNav)}`)
-// Issue 631: 新聞 left the main navigation; the footer has one entry, 系統, and /system lists the six pages.
+// Issue 631: 新聞 left the main navigation; the footer has one entry, 系統, and /system lists the pages (seven since Issue 1668).
 {
   const shell = render('/', <Shell><p>page</p></Shell>)
   const footer = shell.slice(shell.indexOf('<footer'))
@@ -59,8 +59,8 @@ check(JSON.stringify(nav) === JSON.stringify(expectedNav), `MAIN_NAV: ${JSON.str
   const system = render('/system', <SystemPage />)
   check(system.includes('<h1>系統</h1>'), '/system 的頁面標題是「系統」')
   const listed = [...system.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => `${match[1]} ${match[2]}`)
-  const expectedSystem = ['/news 新聞', '/research/backtest 技術回測', '/research/coverage 資料覆蓋度', '/research/strategies 策略版本', '/system/data-quality 資料品質', '/glossary 用語表']
-  check(JSON.stringify(listed) === JSON.stringify(expectedSystem), `/system 列出六個連結: ${JSON.stringify(listed)}`)
+  const expectedSystem = ['/news 新聞', '/research/backtest 技術回測', '/research/coverage 資料覆蓋度', '/research/strategies 策略版本', '/system/data-quality 資料品質', '/system/perf 效能', '/glossary 用語表']
+  check(JSON.stringify(listed) === JSON.stringify(expectedSystem), `/system 列出七個連結: ${JSON.stringify(listed)}`)
   check(SYSTEM_LINKS.every((item) => item.description.length > 5), '/system 每個連結都有一行說明')
   // Issue 732 (3-16): the lead sentence left; each link keeps its one line.
   check(!removedCopyIn(system).length, `/system 出現已拿掉的字: ${removedCopyIn(system).join('、')}`)

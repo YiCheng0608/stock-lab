@@ -47,6 +47,7 @@ from .candidate_view import (
     liquidity_exclusions,
 )
 from .coverage import has_backfill_manifest
+from . import perf_timing, perf_trend
 from .db import SessionLocal
 from .domain import (
     CANDIDATE_SCORE,
@@ -3285,6 +3286,17 @@ def action_detail(
         "product_time": decision.get("product_time"),
         "response_generated_at": decision.get("response_generated_at"),
     }
+
+
+@router.get("/system/perf")
+def system_perf(
+    days: int = Query(default=14, ge=1, le=perf_trend.ROLLUP_KEEP_DAYS),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """The performance trend (#1668, docs/ops/PERF_TIMING.md 效能趨勢): reads perf_rollups and the
+    pre-deploy check's result files only; never writes."""
+    today = utcnow().replace(tzinfo=timezone.utc).astimezone(perf_timing.TAIPEI).date()
+    return perf_trend.trend_view(db, perf_timing.perf_log_dir(), today, days)
 
 
 @router.get("/system/data-quality")
