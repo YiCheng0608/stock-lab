@@ -24,8 +24,9 @@ export function StockSummaryCard({
   const verdict = stockVerdict(board, action)
   const row = closestStrategy(board)
   const date = board?.as_of ?? action?.data_cutoff ?? null
-  // 完整條件 → ends the label row of the last column (DESIGN_SYSTEM §5 個股摘要卡).
-  const link = <Link className="text-link stock-summary-link" to={researchHref} onClick={onResearch}>{SUMMARY_LINK}</Link>
+  // 完整條件 → ends the label row of the last column (DESIGN_SYSTEM §5 個股摘要卡). Another tab of the same page: replace,
+  // like the tabs, so the back button and 「← 回到{列表}」 still lead to the list (Issue 1667 review).
+  const link = <Link className="text-link stock-summary-link" to={researchHref} replace onClick={onResearch}>{SUMMARY_LINK}</Link>
   return (
     <section className="card stock-summary" aria-label="目前判斷摘要">
       <div className="stock-summary-col" data-summary-part="verdict">

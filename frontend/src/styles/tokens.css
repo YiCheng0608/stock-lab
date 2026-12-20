@@ -68,6 +68,7 @@
   /* 版面 */
   --content-max: 1280px;
   --nav-height: 64px;
+  --touch-target: 44px; /* 640px 以下主要觸控區的最小寬高（DESIGN_SYSTEM §8） */
 
   /* 動效 */
   --transition: all 0.3s ease;

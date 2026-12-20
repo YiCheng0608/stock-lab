@@ -611,6 +611,8 @@ def test_today_shots_include_the_market_page():
     # The shared chart of another row is selected through ?index= (Issue 564), at 1280 only.
     assert [(shot.name, shot.path, shot.widths) for shot in shots] == [
         ("today", "/", (1280, 390)),
+        # The other phone widths for the touch targets (T31, #1667).
+        ("today-touch", "/", (360, 430)),
         # The AI list's hold tab (#1232); the page opens on the short tab.
         ("today-ai-hold", "/?list=hold", (1280, 390)),
         # The page's second list (Issue 769), selected through ?list=.
@@ -4553,3 +4555,115 @@ def test_t30_mirrors_the_frontends_levels_line():
         )
         == "進場區 1,234.50～1,300.00｜停損 1,200.00｜目標一 1,400.00／二 1,450.50｜RR 1.25 倍｜有效至 12/03"
     )
+
+
+# ---- Issue 1667: touch targets on phones (T31, S18, A20) ----
+
+
+def _touch(checked=30, small=()):
+    return {
+        "width": 390,
+        "checked": checked,
+        "small": list(small),
+        "smallCount": len(small),
+    }
+
+
+def _touch_metas(name, touch, ready=True, extra=None):
+    metas = {
+        name: {
+            1280: {"width": 1280, "ready": ready, "touchTargets": _touch(0)},
+            390: {"width": 390, "ready": ready, "touchTargets": touch},
+        },
+        f"{name}-touch": {
+            360: {"width": 360, "ready": ready, "touchTargets": _touch()},
+            430: {"width": 430, "ready": ready, "touchTargets": _touch()},
+        },
+    }
+    metas.update(extra or {})
+    return metas
+
+
+SMALL_BRAND = {
+    "tag": "a",
+    "className": "navbar-brand",
+    "text": "台股研究台",
+    "width": 120,
+    "height": 32,
+}
+
+
+def test_touch_checks_pass_when_every_control_is_large_enough(tmp_path):
+    run = FakeRun(tmp_path, {}, {}, metas=_touch_metas("today", _touch()))
+    assert (
+        page_checks.t31(run)
+        == "3 張手機截圖（360／390／430）量 90 個觸控區，全部 ≥ 44×44"
+    )
+    run = FakeRun(tmp_path, {}, {}, metas=_touch_metas("actions", _touch()))
+    assert page_checks.a20(run).startswith("3 張手機截圖")
+
+
+def test_touch_checks_list_each_small_control(tmp_path):
+    touch = {**_touch(small=[SMALL_BRAND]), "smallCount": 3}
+    with pytest.raises(page_checks.Fail) as error:
+        page_checks.t31(FakeRun(tmp_path, {}, {}, metas=_touch_metas("today", touch)))
+    assert (
+        "today-390 3 個小於 44×44：a.navbar-brand「台股研究台」120×32（另 2 個未列）"
+        in str(error.value)
+    )
+
+
+def test_touch_checks_are_undetermined_without_a_measurement(tmp_path):
+    # The probe threw (null) or the page never became ready: 無法判定, which --fixture counts as a failure.
+    with pytest.raises(
+        page_checks.Undetermined, match="today-390 沒有 touchTargets 量測"
+    ):
+        page_checks.t31(FakeRun(tmp_path, {}, {}, metas=_touch_metas("today", None)))
+    with pytest.raises(page_checks.Undetermined, match="today-390 未 ready"):
+        page_checks.t31(
+            FakeRun(
+                tmp_path, {}, {}, metas=_touch_metas("today", _touch(), ready=False)
+            )
+        )
+    with pytest.raises(page_checks.Fail, match="today-390 沒有量到任何觸控區"):
+        page_checks.t31(
+            FakeRun(tmp_path, {}, {}, metas=_touch_metas("today", _touch(0)))
+        )
+    # Real data: a page not ready on an /api/ 5xx that a direct GET answers 200 is the
+    # host, not the page (同 Run.text, #609).
+    metas = _touch_metas("today", _touch(), ready=False)
+    metas["today"][390]["httpErrors"] = ["503 http://web/api/dashboard"]
+    run = FakeRun(tmp_path, {}, {}, metas=metas)
+    run.rechecked = {"dashboard": 200}
+    with pytest.raises(page_checks.Environment, match="today-390 未 ready，截圖時 API"):
+        page_checks.t31(run)
+    run.env_checks = False  # --fixture: no excuse
+    with pytest.raises(page_checks.Undetermined) as error:
+        page_checks.t31(run)
+    assert not isinstance(error.value, page_checks.Environment)
+
+
+def test_s18_measures_the_directory_the_search_and_the_stock_page(tmp_path):
+    payloads = {
+        "stocks?page=1&page_size=30": {"items": [{"instrument": {"symbol": "9101"}}]}
+    }
+    search = {
+        width: {"width": width, "ready": True, "touchTargets": _touch()}
+        for width in (360, 390, 430)
+    }
+    stock = page_checks.Stock("TWSE", "9101")
+    metas = _touch_metas(
+        "stocks", _touch(), extra={"search": search, **_touch_metas("stock", _touch())}
+    )
+    announced = "個股\n8 檔符合，按上下鍵選取。\n"
+    run = FakeRun(tmp_path, payloads, {"search-390": announced}, metas=metas)
+    assert page_checks.search_shot(run).types == (".navbar-search input=9101",)
+    assert (
+        page_checks.s18(run, stock)
+        == "9 張手機截圖（360／390／430）量 270 個觸控區，全部 ≥ 44×44"
+    )
+    assert page_checks.s18(run, None).startswith("6 張手機截圖")
+    # The suggestions never showed: the search was not measured.
+    run = FakeRun(tmp_path, payloads, {"search-390": "個股\n"}, metas=metas)
+    with pytest.raises(page_checks.Fail, match="search-390 沒有搜尋建議"):
+        page_checks.s18(run, None)
