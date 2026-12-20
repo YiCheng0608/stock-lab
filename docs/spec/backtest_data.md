@@ -329,7 +329,7 @@ python tools/research/hold_grid.py --db <研究 DB> --out <目錄> [--first YYYY
 - 使用者決定：#1 [7885324625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885324625)；
 - 統籌決定：#1 [7893786699](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699)、#1707 [決定 7893891822](https://github.com/YiCheng0608/stock-lab/issues/1707#issuecomment-7893891822)。
 
-格式與去重規則凍結之後，才開始期 4 的向前紀錄。
+格式與去重規則凍結之後，才開始期 4 的[向前紀錄](#向前紀錄)。
 
 ### 跑法
 
@@ -434,6 +434,43 @@ python tools/research/three_zone_preview.py --db <正式 DB 的唯讀副本> --o
   - 短線對波段 15.2%，只列出。
   - 25 天都算入。
 - 全部輸出：[summary.md](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/summary.md)、[tables.json](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/tables.json)、[picks.csv](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/picks.csv)、[days.csv](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/days.csv)、[definitions.json](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/definitions.json)、[run.log](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/run.log)。
+
+### 向前紀錄
+
+**研究預覽，未經驗證；只當紀錄，不推送、不上頁面、不改名單。** 凍結之後每月記三區各自扣成本的結果、相鄰區的重疊與空缺，寫進 #699 月報；滿 60 個交易日後產出 #1695 決策條件的判定表，給統籌在 #1 提案。提案只能寫併區、留在研究預覽或不做（#1 [決定 7893786699](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699) 第 4 點）。定案：[#1712](https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365)。
+
+- **入口**：[`forward_watch`](evidence.md#前瞻監測與下架) 的來源 `three_zone_preview`，三區各一列：`TZS`（短線）、`TZT`（趨勢）、`TZW`（波段），類別「研究預覽」。`monthly_review` 從 `WATCHES` 讀，加列就跑到，不另開入口。
+- **凍結檢查**：以下任一項和登記的不同就拒絕（exit 2）。要改就是新版本，重新凍結，向前紀錄重新起算。
+  - `three_zone_preview.VERSION` 不是 1；
+  - `definitions_sha256()` 不是 `3948584e…c0b7dc`；
+  - `three_zone_preview.source_problems()` 不是空的，它檢查 `backtest_baseline`、`round60_research` 的版本、`round60_research` 的雜湊與 `FROZEN_SHA256`。
+- **起日**：2026-12-21（PR #1708 合併日，凍結 commit `ab89a58c`）。訊號日從起日（含）以後的第一個交易日起，到 cutoff 的前一個交易日；T+1 起有淨值。[保留段的結果](#保留段的結果)那 25 天（2026-11-16～12-18）是凍結前的，不算。暖機讀起日前 `LOAD_DAYS`（400 個日曆日），含減資停止買賣。
+- **每區怎麼算**：
+  - 名單：每個訊號日用 `three_zone_preview` 自己的函式（`rebuild_one`、`zone_lists`、`dedupe`、`day_rows`）重建三區，取這一區**去重後**的名單；被移到持有期較長的區的不算，不遞補，當天沒有就是現金。
+  - 進出場與成本照[進出場、成本與下市](#進出場成本與下市)：T+1 開盤買、第 K 根收盤賣（K 是 5／10／20），來回 68.5 bps，下市、轉出照最後收盤出場。
+  - 基準：同池全部（等權、同引擎、同 K）。短線區是短線池，趨勢區、波段區是候選池。
+  - 去重前的名單只列出（`summary.md`「數字」表的「對照基準」、`tables.json` 的 `excess.reference`、`zone.before`）：短線區是 S0，趨勢區是 CC3（數字和 `forward_watch` 的 `CC3` 那列相同，測試鎖住）。波段區是持有期最長的一區，去重前與去重後相同，不另算。
+- **決策條件表**（每列 `summary.md`「決策條件」段、`tables.json` 的 `decision`）：
+
+  | 點 | 怎麼算 | 判定 |
+  | --- | --- | --- |
+  | 1 探索段與驗證段都通過 | 不重算，寫死。短線：S0 不是登記的假設，驗證段沒有跑，探索段對加權指數 t −4.31。趨勢：CC3 驗證段對同池 t 1.41 < 3.511（[第六十輪](evidence.md#第六十輪探索段與驗證段結果)）。波段：候選池前 5 名 K＝20 不是登記的假設，驗證段對同池 t 2.15 < 3.504（[第五十九輪](evidence.md#第五十九輪探索段與驗證段結果)） | 三區都不成立 |
+  | 2 最大回撤 | 本區淨值的最大回撤減同池全部的（同 K） | 差 ≤ −5 個百分點不成立（剛好深 5 點也不成立，同 #1608） |
+  | 3 相鄰區重疊率 | 去重前、名單日平均，`round60_research.share(短的區, 長的區)`，同[輸出](#輸出)的重疊率；短線看短線對趨勢，趨勢看兩組，波段看趨勢對波段；短線對波段只列出 | 任一組 > 50% 不成立（該併區） |
+  | 4 向前紀錄 | 向前交易日數（有淨值的日子）；淨期望＝已賣出每筆扣全部成本的報酬平均，期末未賣不算；方向＝向前對同池超額日均的正負和驗證段的比（趨勢 +3.88 bps、波段 +4.15 bps，都是正） | 滿 60 日、淨期望 > 0 且方向一致才成立；短線沒有驗證段，方向寫「無法判定（驗證段沒有跑）」 |
+
+  未滿 60 個交易日時，第 2～4 點寫「樣本不足」，只列數字。`forward_judge` 的判定（對同池全部、M＝60）照常算、照常進變差／變強清單，類別的說明（`KIND_NOTES`）寫明只當紀錄。
+- **另列**：對同池全部與加權指數的超額、空缺天數、不足 5 檔天數（去重後、有池的訊號日）、每天平均檔數（去重前、去重後）、三組重疊率。
+- **月報**：`monthly_review` 的 `summary.md` 有「三區預覽（研究預覽，未經驗證）」一段，三區各一行、重疊一行，#699 每月三區合一則（寫法見 [evidence.md 每月流程](evidence.md#前瞻驗證-h1)第 6 步）。三區都滿 60 日時，那段多一張三區 × 四點的決策條件表。
+- **測試**：`backend/tests/test_forward_watch_tz.py`。在 #1604 的 fixture 上：
+  - 三列的五個輸出檔以金樣鎖住；
+  - 起日以前的名單日不進紀錄；資料尾端多加日子，原有日子的數字不變；
+  - 版本或雜湊不符就拒絕；
+  - 名單和 `three_zone_preview` 自己跑的相同，趨勢區去重前和 `CC3` 那列相同；
+  - 每筆報酬照開盤價、收盤價與成本手算；
+  - 決策條件的邊界（剛好 −5 點、剛好 50%）。
+
+  fixture 的候選池最多 4 檔，波段區會拿走短線、趨勢的每一檔，所以凍結定義下這兩區天天是空的（現金）。要驗買進的名單，測試另把波段區截成前 1 名、趨勢區去掉短線區的名字再跑一次。
 
 ### 限制
 

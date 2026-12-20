@@ -857,6 +857,78 @@ def _failed_lines(status: dict[str, Any]) -> list[str]:
     return [f"- **失敗**：{status['reason']}", f"- 命令：`{status['command']}`", ""]
 
 
+ZONE_TITLE = "三區預覽（研究預覽，未經驗證）"
+
+
+def zone_lines(status: dict[str, Any], out: Path) -> list[str]:
+    """三區預覽's section (#1712): the #699 comment of the three zones, a line
+    each and one of the overlaps, read from the zones' ``tables.json``; the
+    merged decision table once every zone has its ``min_days`` sessions."""
+
+    keys = [k for k, e in fw.WATCHES.items() if e["source"] == fw.TZ_SOURCE]
+    if not keys:
+        return []
+    lines = [
+        f"## {ZONE_TITLE}",
+        "",
+        f"- {ZONE_TITLE}：`three_zone_preview` 第 1 版去重後的三區，基準是各區的同池全部；"
+        f"{fw.KIND_NOTES[fw.PREVIEW]}",
+    ]
+    tables: dict[str, dict[str, Any]] = {}
+    for key in keys:
+        if status[key]["status"] != OK:
+            lines.append(f"- {key}：**失敗**，見上面 `{key}` 那段")
+            continue
+        t = tables[key] = _read(out / key / "tables.json")
+        z = t["zone"]
+        e, c = t["excess"], z["counts"]
+        curves = t["curves"]
+        verdict = (
+            f"樣本不足（累積 {t['days']}／{t['min_days']} 日）"
+            if t["days"] < t["min_days"]
+            else f"滿 {t['min_days']} 日（三區都滿 {t['min_days']} 日才列決策條件表）"
+        )
+        lines.append(
+            f"- {z['name']}（`{key}`，K＝{z['hold']}）：向前 {t['days']}／{t['min_days']} 日；"
+            f"淨期望 {lib.pct(z['net_expectancy']['mean'], 2)}"
+            f"（{z['net_expectancy']['trades']} 筆）；對同池全部超額日均 "
+            f"{lib.pct(e[POPULATION]['mean'], 3)}，t {lib.num(e[POPULATION]['t'], 2)}；"
+            f"對加權指數超額日均 {lib.pct(e[TAIEX]['mean'], 3)}；最大回撤 "
+            f"{lib.pct(curves[fw.display(key)].get('max_drawdown'), 2)}（同池全部 "
+            f"{lib.pct(curves[POPULATION].get('max_drawdown'), 2)}）；空缺 "
+            f"{c['empty_days']} 天、不足 5 檔 {c['under_top_days']} 天；{verdict}"
+        )
+    if tables:
+        overlaps = next(iter(tables.values()))["zone"]["overlaps"]
+        parts = [
+            f"{fw.OVERLAP_NAMES[name]} {lib.pct(o['mean'], 1)}（{o['days']} 天）"
+            for name, o in overlaps.items()
+        ]
+        lines.append(f"- 重疊（去重前、名單日平均）：{'；'.join(parts)}")
+    if len(tables) == len(keys) and all(
+        t["days"] >= t["min_days"] for t in tables.values()
+    ):
+        lines += [
+            "",
+            "| 區 | 1 探索與驗證 | 2 回撤 | 3 重疊 | 4 向前紀錄 |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for key, t in tables.items():
+            points = t["decision"]["points"]
+            lines.append(
+                f"| {t['zone']['name']}（`{key}`） | "
+                + " | ".join(points[n]["status"] for n in ("1", "2", "3", "4"))
+                + " |"
+            )
+        lines += ["", f"{fw.TZ_PROPOSAL}。", ""]
+    lines += [
+        f"- 原始輸出：{'、'.join(f'`{key}/`' for key in keys)}"
+        "（`pr-assets/699` 的 `run-<YYYYMMDD>/`）",
+        "",
+    ]
+    return lines
+
+
 def markdown(review: dict[str, Any], out: Path) -> str:
     status = review["steps"]
     failed = review["failed"]
@@ -931,6 +1003,7 @@ def markdown(review: dict[str, Any], out: Path) -> str:
             f"- 原始輸出：`{key}/`（`pr-assets/699` 的 `run-<YYYYMMDD>/{key}/`）",
             "",
         ]
+    lines += zone_lines(status, out)
     lines += ["## 候選成績單", ""]
     card = review["scorecard"]
     if card is None:

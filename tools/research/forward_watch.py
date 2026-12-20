@@ -107,6 +107,7 @@ import round15_research as r15  # noqa: E402
 import round17_research as r17  # noqa: E402
 import round59_research as r59  # noqa: E402
 import round60_research as r60  # noqa: E402
+import three_zone_preview as tzp  # noqa: E402
 
 VERSION = 1
 DESIGN = "868"
@@ -121,6 +122,7 @@ WATCH = "前瞻觀察"
 PRODUCT = "已進產品"
 PASSED = "通過驗證"  # #875 決定 7044311598: passed, the user not yet decided
 COMBO = "前瞻觀察（組合）"  # #1316 決定 7451814057
+PREVIEW = "研究預覽"  # #1712 決定 7894941365: the three zones of #1707
 KIND_NOTES = {
     WATCH: "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
     "不改成「通過」；放上頁面另由使用者決定",
@@ -130,6 +132,8 @@ KIND_NOTES = {
     "在 #1 的進產品提案補一則（是事實，不是下架提案），其餘判定只記錄",
     COMBO: "組合的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；"
     "要不要進產品由使用者決定，不在 #1 提案",
+    PREVIEW: "研究預覽（三區早報預覽）：只當紀錄，不判下架；滿 60 個交易日由統籌照 #1695 "
+    "決策條件在 #1 提案，只能寫併區、留在研究預覽或不做",
 }
 
 # The frozen entries (#868).  ``definitions_sha256`` is the source tool's at the
@@ -318,8 +322,32 @@ WATCHES: dict[str, dict[str, Any]] = {
             "https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012"
         ),
     },
+    # The three zones of three_zone_preview 第 1 版 (#1707, frozen by the merge
+    # commit ab89a58c of PR #1708 on 2026-12-21), one row a zone, each the
+    # zone's names after the de-duplication (#1712 決定 7894941365): followed
+    # from the day of the freeze.  Judged against the zone's pool, all of it.
+    **{
+        key: {
+            "kind": PREVIEW,
+            "source": "three_zone_preview",
+            "source_version": 1,
+            "code": key,
+            "definitions_sha256": (
+                "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc"
+            ),
+            "since": date(2026, 12, 21),
+            "min_days": MIN_DAYS,
+            "registered": (
+                "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
+            ),
+        }
+        for key in ("TZS", "TZT", "TZW")
+    },
 }
 COMBO_SOURCE = "forward_watch"
+TZ_SOURCE = "three_zone_preview"
+# A three-zone row's zone (three_zone_preview's ``ORDER``)
+TZ_ZONES = {"TZS": tzp.SHORT, "TZT": tzp.TREND_ZONE, "TZW": tzp.SWING}
 # The combinations' rules (#1316 決定 7451814057); a component's own
 # definition, hash, engine and start are its ``WATCHES`` row's
 COMBOS: dict[str, dict[str, Any]] = {
@@ -353,6 +381,7 @@ SOURCES = {
     "round17_research": r17,
     "round59_research": r59,
     "round60_research": r60,
+    TZ_SOURCE: tzp,
 }
 # The lists an event-day object's list is overlapped with (P2 第 6 點, A1 第 7
 # 點), listed only: the keys of its source's ``OVERLAP_NOTE``
@@ -372,7 +401,29 @@ def definition(name: str) -> dict[str, Any]:
     entry = WATCHES[name]
     if entry["source"] == COMBO_SOURCE:
         return combo_definition(entry["code"])
+    if entry["source"] == TZ_SOURCE:
+        return zone_definition(entry["code"])
     return SOURCES[entry["source"]].HYPOTHESES[entry["code"]]
+
+
+def zone_definition(code: str) -> dict[str, Any]:
+    """A three-zone row's definition, read from ``tzp.definitions()`` (the
+    text its hash covers): the zone, the de-duplication and the overlaps."""
+
+    frozen = tzp.definitions()
+    zone = TZ_ZONES[code]
+    spec = frozen["zones"][zone]
+    return {
+        "zone": zone,
+        **spec,
+        "label": f"{spec['name']}區（{spec['span']}）：{spec['definition']}，去重後",
+        "top": frozen["top"],
+        "total": frozen["total"],
+        "order": frozen["order"],
+        "dedupe": frozen["dedupe"],
+        "overlaps": frozen["overlaps"],
+        "overlap_rule": frozen["overlap_rule"],
+    }
 
 
 def combo_definition(code: str) -> dict[str, Any]:
@@ -432,6 +483,8 @@ def source_problems(name: str) -> list[str]:
         problems.append(
             f"{entry['source']}'s definitions_sha256 is not the one {name} was judged by"
         )
+    if entry["source"] == TZ_SOURCE:  # its own sources (backtest_baseline, round60)
+        problems += tzp.source_problems()
     return problems
 
 
@@ -982,6 +1035,340 @@ def round60_pool(
     return run
 
 
+def zone_sizing(code: str) -> dict[str, int]:
+    return {"top": tzp.TOP, "hold": tzp.ZONES[TZ_ZONES[code]]["hold"]}
+
+
+def zone_days(
+    market: Any, db: Path, signals: list[int], code: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """three_zone_preview's own day on each signal date (``rebuild_one``,
+    ``zone_lists``, ``dedupe``, ``day_rows``): the zone's names before and
+    after the de-duplication, its pool, all of it, the day's counts (with
+    the overlaps before the de-duplication) and its picks.csv rows.  A
+    signal date that is no TAIEX session or has fewer than the pools' 241
+    sessions of history (``tzp.list_positions``' rule) has no pool:
+    returned apart, its buy session is cash."""
+
+    from app import candidate_pool as cp
+
+    zone = TZ_ZONES[code]
+    panel = market.panel
+    taiex_days = [day for day in panel.sessions if day in panel.index_close]
+    taiex_at = {day: k for k, day in enumerate(taiex_days)}
+    history = cp.DEFAULT_CONFIG.history_sessions
+    days: list[dict[str, Any]] = []
+    short: list[str] = []
+    session, engine = tzp.bb.orm_session(db)
+    try:
+        for at in signals:
+            day = panel.sessions[at]
+            k = taiex_at.get(day)
+            if k is None or k + 1 < history:
+                short.append(day.isoformat())
+                continue
+            item, met = tzp.rebuild_one(panel, taiex_days, k, session)
+            lists = tzp.zone_lists(item, met)
+            rows = tzp.dedupe(lists)[zone]
+            _picks, counts = tzp.day_rows(panel, item, met)
+            pool = item.short if zone == tzp.SHORT else item.candidate
+            days.append(
+                {
+                    "day": item.day,
+                    "pool": [pick.instrument_id for pick in pool],
+                    "before": [pick.instrument_id for pick in lists[zone]],
+                    "after": [
+                        row["pick"].instrument_id
+                        for row in rows
+                        if row["status"] == tzp.PICK
+                    ],
+                    "rows": rows,
+                    "met": met,
+                    "counts": counts,
+                }
+            )
+    finally:
+        session.close()
+        engine.dispose()
+    return days, short
+
+
+def zone_rows(panel: Any, zone: str, days: list[dict[str, Any]]) -> list[dict]:
+    """picks.csv: each signal date's zone list before the de-duplication,
+    each name ``pick`` (bought) or ``also_meets`` (kept in a longer zone,
+    not bought), its rank in the zone and in the pool."""
+
+    out = []
+    for item in days:
+        for row in item["rows"]:
+            pick = row["pick"]
+            exchange, symbol, _ = panel.symbols.get(pick.instrument_id, ("", "", ""))
+            trend = zone == tzp.TREND_ZONE
+            out.append(
+                {
+                    "signal_date": item["day"].isoformat(),
+                    "rank": row["zone_rank"],
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "status": row["status"],
+                    "kept_zone": row["kept_zone"],
+                    "also_meets": "+".join(row["also"]),
+                    "trend_met": (
+                        ("1" if pick.instrument_id in item["met"] else "0")
+                        if trend
+                        else ""
+                    ),
+                    "pool_size": len(item["pool"]),
+                    "tie": pick.rank,
+                }
+            )
+    return out
+
+
+def three_zone_pool(
+    db: Path, entry: dict[str, Any], since: date, cutoff: date | None, out: Path
+) -> dict[str, Any]:
+    """A zone of three_zone_preview 第 1 版 forward (#1712): the copy read as
+    that tool reads it (``LOAD_DAYS`` before the start, the capital
+    reduction stops), each signal date's zones (``zone_days``), the
+    delisting exits (``last_bars``, ``exit_quote``, ``tradable_picks``) and
+    ``simulate`` at the zone's K for its names after the de-duplication
+    (not refilled: a day left empty is cash), for its pool, all of it (the
+    benchmark), and, listed only, for its names before (the short pool's
+    top 5, CC3's top 5; the swing zone's are the same)."""
+
+    code = entry["code"]
+    zone = TZ_ZONES[code]
+    sizing = zone_sizing(code)
+    market = pr.load_market(
+        db,
+        since - timedelta(days=tzp.LOAD_DAYS),
+        out / RAW_DIR_NAME,
+        end=_end(db, since, cutoff),
+        capital_reduction=tzp.CAPITAL_REDUCTION,
+    )
+    panel = market.panel
+    last, signals = _signal_window(panel.sessions, since, cutoff)
+    run = _empty_run(panel, last, signals)
+    run["sizing"] = sizing
+    run["pool"] = {"list_dates": 0, "no_pool": [], "mean_size": None}
+    run["zone_days"] = []
+    if zone != tzp.SWING:
+        run["reference_returns"] = []
+    if not signals:
+        return run
+    days, short = zone_days(market, db, signals, code)
+    sizes = [len(item["pool"]) for item in days]
+    run["pool"] = {
+        "list_dates": len(days),
+        "no_pool": short,
+        "mean_size": statistics.fmean(sizes) if sizes else None,
+    }
+    run["zone_days"] = [item["counts"] for item in days]
+    first = signals[0] + 1
+    ended = tzp.bb.last_bars(panel, r60.statuses_of(db))
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    buys = [position[item["day"]] + 1 for item in days]
+    gone = {code: Counter(), POPULATION: Counter(), REFERENCE: Counter()}
+
+    def tradable(key: str, part: str) -> dict[int, list[int]]:
+        lists = dict(zip(buys, (item[part] for item in days)))
+        return tzp.bb.tradable_picks(lists, ended, gone[key])
+
+    planned = SimpleNamespace(
+        picks=tradable(code, "after"),
+        population=tradable(POPULATION, "pool"),
+        rows=zone_rows(panel, zone, days),
+        coverage={},
+    )
+    quote = tzp.bb.exit_quote(market, ended)
+    run = _simulated(run, code, sizing, planned, quote, first, last)
+    if zone != tzp.SWING:
+        reference = pr.simulate(
+            tradable(REFERENCE, "before"),
+            quote,
+            first,
+            last,
+            sizing["hold"],
+            sizing["top"],
+        )
+        run["reference_returns"] = pr.daily_returns(reference.equity)
+        run["reference_invested"] = reference.invested
+        run["reference_turnover"] = er._turnover(reference)
+    for key, counts in gone.items():
+        if key in run["counts"]:
+            run["counts"][key].update(counts)
+    return run
+
+
+# --- the three zones' decision table (#1695 決策條件, #1712 決定 7894941365) -----
+
+# 第 1 點 as it stands, not run again (#1 決定 7893786699 第 4 點)
+TZ_CONDITION_1 = {
+    "TZS": (
+        "短線池前 5（#1604 基線 S0）不是登記的假設，驗證段沒有跑；探索段對加權指數 t −4.31"
+        "（backtest_data.md「三區預覽」）"
+    ),
+    "TZT": (
+        "CC3 驗證段對同池 t 1.41 < 3.511（evidence.md「第六十輪探索段與驗證段結果」，"
+        "#1703 驗證段 7892795012）"
+    ),
+    "TZW": (
+        "候選池前 5 名（K＝20）不是登記的假設；驗證段對同池 t 2.15 < 3.504"
+        "（evidence.md「第五十九輪探索段與驗證段結果」，#1607）"
+    ),
+}
+TZ_CONDITION_1_SOURCE = (
+    "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699"
+)
+# 第 4 點's direction: the validation segment's excess over the same pool
+# (daily mean in bps), None where no validation was run
+TZ_VALIDATION = {
+    "TZS": None,
+    "TZT": {
+        "mean_bps": 3.88,
+        "t": 1.41,
+        "source": "evidence.md 第六十輪探索段與驗證段結果（#1703 驗證段 7892795012）",
+    },
+    "TZW": {
+        "mean_bps": 4.15,
+        "t": 2.15,
+        "source": "evidence.md 第五十九輪探索段與驗證段結果（#1607，#1604 前 5 名的驗證段）",
+    },
+}
+TZ_DRAWDOWN_LIMIT = -0.05  # 第 2 點: 5 points deeper or more fails (#1608)
+TZ_OVERLAP_LIMIT = 0.5  # 第 3 點: above 50% is merged
+# 第 3 點's adjacent pairs of each zone (three_zone_preview.OVERLAPS)
+TZ_ADJACENT = {
+    zone: [f"{a}_{b}" for a, b, adjacent in tzp.OVERLAPS if adjacent and zone in (a, b)]
+    for zone in tzp.ORDER
+}
+HOLDS = "成立"
+FAILS = "不成立"
+SHORT_SAMPLE = "樣本不足"
+CANNOT = "無法判定"
+TZ_PROPOSAL = "提案只能寫併區、留在研究預覽或不做（#1 決定 7893786699 第 4 點）"
+
+
+def net_expectancy(positions: list[Any]) -> dict[str, Any]:
+    """Each sold buy's return net of every cost (``trade_return``), averaged;
+    the unsold are not counted (backtest_data.md 輸出與指標)."""
+
+    values = [
+        value
+        for value in (tzp.bb.trade_return(p) for p in positions)
+        if value is not None
+    ]
+    return {"trades": len(values), "mean": statistics.fmean(values) if values else None}
+
+
+SAME_BEFORE = "去重前與去重後相同（波段是持有期最長的一區，名單不會被移走）"
+
+
+def zone_facts(run: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """The zone's counts and overlaps (``tzp.stats`` over the signal dates'
+    ``day_rows`` counts), its net expectancy and its names before the
+    de-duplication (listed only)."""
+
+    code = result["entry"]["code"]
+    zone = TZ_ZONES[code]
+    counted = tzp.stats(run["zone_days"])
+    if zone == tzp.SWING:
+        before: dict[str, Any] = {"same": True, "note": SAME_BEFORE}
+    else:
+        returns = run["reference_returns"]
+        before = {
+            "same": False,
+            "note": "去重前的名單（{}）：只列出".format(
+                "短線池照池的名次前 5，S0" if zone == tzp.SHORT else "CC3 的前 5"
+            ),
+            "absolute_mean": statistics.fmean(returns) if returns else None,
+            "curve": pr.curve_metrics(
+                returns,
+                run.get("reference_invested", [0.0]),
+                run.get("reference_turnover", [0.0]),
+            ),
+        }
+    return {
+        "zone": zone,
+        "name": tzp.ZONES[zone]["name"],
+        "span": tzp.ZONES[zone]["span"],
+        "hold": tzp.ZONES[zone]["hold"],
+        "label": tzp.LABEL,
+        "counts": counted["zones"][zone],
+        "overlaps": counted["overlaps"],
+        "net_expectancy": net_expectancy(run["positions"]),
+        "before": before,
+    }
+
+
+def zone_decision(code: str, result: dict[str, Any]) -> dict[str, Any]:
+    """#1695 決策條件 for one zone: each point's status and numbers; before
+    ``min_days`` sessions, points 2～4 are 樣本不足 and only listed."""
+
+    days, enough = result["days"], result["days"] >= result["min_days"]
+    zone = TZ_ZONES[code]
+    curves = result["curves"]
+    mine = curves[display(result["watch"])].get("max_drawdown")
+    pool = curves[POPULATION].get("max_drawdown")
+    gap = None if mine is None or pool is None else mine - pool
+    if not enough:
+        drawdown = SHORT_SAMPLE
+    elif gap is None:
+        drawdown = CANNOT
+    else:
+        drawdown = FAILS if round(gap, 12) <= TZ_DRAWDOWN_LIMIT else HOLDS
+    shares = {key: result["zone"]["overlaps"][key]["mean"] for key in TZ_ADJACENT[zone]}
+    if not enough:
+        overlap = SHORT_SAMPLE
+    elif any(value is None for value in shares.values()):
+        overlap = CANNOT
+    else:
+        overlap = FAILS if any(v > TZ_OVERLAP_LIMIT for v in shares.values()) else HOLDS
+    net = result["zone"]["net_expectancy"]["mean"]
+    excess = result["excess"][POPULATION]["mean"]
+    validation = TZ_VALIDATION[code]
+    if validation is None:
+        direction = "無法判定（驗證段沒有跑）"
+    elif excess is None:
+        direction = CANNOT
+    else:
+        direction = "一致" if (excess > 0) == (validation["mean_bps"] > 0) else "不一致"
+    if not enough:
+        forward = SHORT_SAMPLE
+    elif net is None or validation is None or excess is None:
+        forward = CANNOT
+    else:
+        forward = HOLDS if net > 0 and direction == "一致" else FAILS
+    return {
+        "days": days,
+        "min_days": result["min_days"],
+        "points": {
+            "1": {
+                "status": FAILS,
+                "text": TZ_CONDITION_1[code],
+                "source": TZ_CONDITION_1_SOURCE,
+            },
+            "2": {
+                "status": drawdown,
+                "max_drawdown": mine,
+                "pool_max_drawdown": pool,
+                "gap": gap,
+            },
+            "3": {"status": overlap, "overlaps": shares},
+            "4": {
+                "status": forward,
+                "days": days,
+                "net_expectancy": net,
+                "excess_mean": excess,
+                "direction": direction,
+                "validation": validation,
+            },
+        },
+        "proposal": TZ_PROPOSAL,
+    }
+
+
 ENGINES: dict[str, Callable[..., dict[str, Any]]] = {
     "explore_research": explore_daily,
     "round10_research": round10_portfolio,
@@ -989,6 +1376,7 @@ ENGINES: dict[str, Callable[..., dict[str, Any]]] = {
     "round17_research": round17_events,
     "round59_research": round59_pool,
     "round60_research": round60_pool,
+    TZ_SOURCE: three_zone_pool,
 }
 # The source's columns of picks.csv and lines of 資料覆蓋 (each its own tool's)
 PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
@@ -998,6 +1386,13 @@ PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
     "round17_research": lambda code, spec: r17.PICK_FIELDS[code],
     "round59_research": lambda code, spec: (*spec["factors"], "score", "pool_size"),
     "round60_research": lambda code, spec: ("met", "pool_size"),
+    TZ_SOURCE: lambda code, spec: (
+        "status",
+        "kept_zone",
+        "also_meets",
+        "trend_met",
+        "pool_size",
+    ),
 }
 COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "explore_research": er.coverage_lines,
@@ -1006,6 +1401,7 @@ COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "round17_research": r17.coverage_lines,
     "round59_research": lambda code, cov: r59.coverage_table(cov),
     "round60_research": lambda code, cov: r60.coverage_table(cov),
+    TZ_SOURCE: lambda code, cov: [],  # its counts are 三區預覽's own section
 }
 
 
@@ -1661,6 +2057,9 @@ def run_watch(
     if "pool" in run:  # an ordering of the pool (BZ1, CC3): its N, K and pools
         result["sizing"] = dict(run["sizing"])
         result["pool"] = run["pool"]
+    if entry["source"] == TZ_SOURCE:  # a zone of the three (#1712)
+        result["zone"] = zone_facts(run, result)
+        result["decision"] = zone_decision(name, result)
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
     write_outputs(out, result, run)
@@ -1700,6 +2099,10 @@ POOL_RULES = {
     "round60_research": (
         "名單是每個訊號日 #1604 重建的候選池（`backtest_baseline.rebuild_day`）裡符合條件的先、"
         "其餘照池的名次（`round60_research.ordered`）的前 N 名，"
+    ),
+    TZ_SOURCE: (
+        "名單是每個訊號日 `three_zone_preview` 第 1 版這一區去重後的名單（被移到持有期較長的區"
+        "的不算、不遞補，當天沒有就是現金），"
     ),
 }
 POOL_BENCHMARK = (
@@ -1847,7 +2250,10 @@ def markdown(result: dict[str, Any]) -> str:
         p = result["pool"]
         no_pool = "、".join(p["no_pool"]) or "無"
         lines += [
-            "## 候選池（只列出）",
+            # the short zone's pool is the short pool (#1712)
+            "## 短線池（只列出）"
+            if result.get("zone", {}).get("zone") == tzp.SHORT
+            else "## 候選池（只列出）",
             "",
             f"有池的訊號日 {p['list_dates']:,} 個，平均每日 {lib.num(p['mean_size'], 1)} 檔；"
             f"沒有池（不是加權指數交易日，或池回看不足 241 根）的訊號日：{no_pool}，"
@@ -1882,7 +2288,99 @@ def markdown(result: dict[str, Any]) -> str:
     if result["coverage"]:
         coverage = COVERAGE_LINES[entry["source"]](entry["code"], result["coverage"])
         lines += ["## 資料覆蓋", "", *coverage, ""]
+    if "zone" in result:  # a zone of the three (#1712)
+        lines += zone_markdown(result)
     return "\n".join(lines)
+
+
+OVERLAP_NAMES = {
+    f"{a}_{b}": f"{tzp.ZONES[a]['name']}對{tzp.ZONES[b]['name']}"
+    + ("" if adjacent else "（不相鄰，只列出）")
+    for a, b, adjacent in tzp.OVERLAPS
+}
+
+
+def _bps(value: float | None) -> str:
+    return "—" if value is None else f"{value * 10_000:+.2f} bps"
+
+
+def zone_markdown(result: dict[str, Any]) -> list[str]:
+    """三區預覽's section of a zone's summary.md: its counts, the overlaps
+    before the de-duplication, the names before and #1695's decision table."""
+
+    z, d = result["zone"], result["decision"]
+    c, net = z["counts"], z["net_expectancy"]
+    lines = [
+        f"## 三區預覽（{z['label']}）",
+        "",
+        f"- 區：{z['name']}（{z['span']}，K＝{z['hold']}），名單是去重後的；"
+        f"{z['before']['note']}",
+        f"- 訊號日（有池）{result['pool']['list_dates']:,} 個：每天平均 "
+        f"{lib.num(c['mean_after'], 2)} 檔（去重前 {lib.num(c['mean_before'], 2)}），"
+        f"空缺 {c['empty_days']:,} 天，不足 {tzp.TOP} 檔 {c['under_top_days']:,} 天",
+        f"- 淨期望（每筆扣全部成本，已賣出 {net['trades']:,} 筆，期末未賣不算）："
+        f"{_pct(net['mean'])}",
+    ]
+    if not z["before"]["same"]:
+        ref = result["excess"].get(REFERENCE, {})
+        curve = z["before"]["curve"]
+        lines.append(
+            f"- 去重後對去重前超額（上面「對照基準」那列，只列出）：日均 "
+            f"{_pct(ref.get('mean'), 3)}，t {_t(ref.get('t'))}；去重前絕對報酬日均 "
+            f"{_pct(z['before']['absolute_mean'], 3)}，最大回撤 "
+            f"{_pct(curve.get('max_drawdown'))}"
+        )
+    lines += [
+        "",
+        "重疊率（去重前、訊號日平均，`round60_research.share(短的區, 長的區)`；"
+        "任一區當天空的不算）：",
+        "",
+        "| 兩區 | 平均 | 算入天數 | 不算的天數 |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for key, o in z["overlaps"].items():
+        lines.append(
+            f"| {OVERLAP_NAMES[key]} | {_pct(o['mean'], 1)} | {o['days']:,} "
+            f"| {o['skipped_days']:,} |"
+        )
+    p = d["points"]
+    gap = p["2"]["gap"]
+    shares = "、".join(
+        f"{OVERLAP_NAMES[key]} {_pct(value, 1)}"
+        for key, value in p["3"]["overlaps"].items()
+    )
+    forward = p["4"]
+    validation = forward["validation"]
+    seen = (
+        ""
+        if validation is None
+        else f"（驗證段對同池 {validation['mean_bps']:+.2f} bps、t {validation['t']:.2f}，"
+        f"{validation['source']}）"
+    )
+    head = (
+        f"樣本不足（累積 {d['days']}／{d['min_days']} 日）：只列數字，不判"
+        if d["days"] < d["min_days"]
+        else f"累積 {d['days']} 日"
+    )
+    lines += [
+        "",
+        f"## 決策條件（#1695，{head}）",
+        "",
+        "| 點 | 判定 | 數字 |",
+        "| --- | --- | --- |",
+        f"| 1 探索段與驗證段都通過 | {p['1']['status']} | {p['1']['text']}；{p['1']['source']} |",
+        f"| 2 最大回撤不比同池全部深 5 個百分點以上 | {p['2']['status']} | 本區 "
+        f"{_pct(p['2']['max_drawdown'])}，同池全部 {_pct(p['2']['pool_max_drawdown'])}，"
+        f"差 {_pct(gap)}（≤ −5.00% 不成立） |",
+        f"| 3 和相鄰區的重疊率 ≤ 50% | {p['3']['status']} | {shares} |",
+        f"| 4 向前 ≥ {d['min_days']} 日、淨期望 > 0、方向和驗證段一致 | {forward['status']} "
+        f"| {forward['days']} 日；淨期望 {_pct(forward['net_expectancy'])}；對同池超額日均 "
+        f"{_bps(forward['excess_mean'])}，方向{forward['direction']}{seen} |",
+        "",
+        f"{d['proposal']}。",
+        "",
+    ]
+    return lines
 
 
 def write_outputs(out: Path, result: dict[str, Any], run: dict[str, Any]) -> None:
