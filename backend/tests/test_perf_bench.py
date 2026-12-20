@@ -6,6 +6,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
     "perf_bench", ROOT / "tools/perf/bench.py"
@@ -256,17 +258,29 @@ def test_compare_cli_exit_codes_and_result_file(tmp_path, capsys):
     base.write_text(json.dumps(_summary({"data-date": 20.0})))
     slow.write_text(json.dumps(_summary({"data-date": 400.0})))
     out = tmp_path / "regress-v2.json"
-    argv = ["compare", "--baseline", str(base), "--candidate", str(slow)]
     for candidate, code in ((slow, 1), (base, 0)):
-        try:
-            bench.main(argv[:3] + ["--candidate", str(candidate), "--out", str(out),
-                                   "--baseline-label", "v1", "--candidate-label", "v2"])  # fmt: skip
-        except SystemExit as exc:
-            assert exc.code == code
+        with pytest.raises(SystemExit) as exc:
+            bench.main(["compare", "--baseline", str(base), "--candidate", str(candidate), "--out", str(out),
+                        "--baseline-label", "v1", "--candidate-label", "v2"])  # fmt: skip
+        assert exc.value.code == code
         body = json.loads(out.read_text())
         assert body["baseline"] == "v1" and body["candidate"] == "v2"
         assert body["verdict"] == ("regressed" if code else "ok")
     assert "退化檢查" in capsys.readouterr().out
+
+
+def test_a_compare_that_cannot_read_its_input_is_a_tool_failure_not_a_regression(
+    tmp_path, capsys
+):
+    base = tmp_path / "base.json"
+    base.write_text(json.dumps(_summary({"data-date": 20.0})))
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json")
+    for candidate in (tmp_path / "missing.json", broken):
+        with pytest.raises(SystemExit) as exc:
+            bench.main(["compare", "--baseline", str(base), "--candidate", str(candidate)])  # fmt: skip
+        assert exc.value.code == bench.EXIT_TOOL_FAILED == 4
+        assert "no verdict" in capsys.readouterr().err
 
 
 def test_regress_refuses_production_and_non_test_projects(tmp_path, capsys):
@@ -274,15 +288,101 @@ def test_regress_refuses_production_and_non_test_projects(tmp_path, capsys):
         assert bench.project_refusal(project)
     for project in ("task-1668", "t1668"):
         assert bench.project_refusal(project) is None
-    args = bench.argparse.Namespace(project="stock-lab", web_port=18668)
-    try:
-        bench.regress(args, ports={8080, 8000})
-    except SystemExit as exc:
-        assert exc.code == 2
-    assert "not a test project" in capsys.readouterr().err
-    args = bench.argparse.Namespace(project="task-1668", web_port=8080)
-    try:
-        bench.regress(args, ports={8080, 8000})
-    except SystemExit as exc:
-        assert exc.code == 2
-    assert "production port" in capsys.readouterr().err
+    cases = (
+        ("stock-lab", 18668, 18669, "not a test project"),
+        ("task-1668", 8080, 18669, "production port"),
+        ("task-1668", 18668, 8000, "production port"),
+    )
+    for project, web, api, message in cases:
+        args = bench.argparse.Namespace(project=project, web_port=web, api_port=api)
+        with pytest.raises(SystemExit) as exc:
+            bench.regress(args, ports={8080, 8000})
+        assert exc.value.code == 2
+        assert message in capsys.readouterr().err
+
+
+def _regress_args(tmp_path, **extra):
+    values = dict(
+        project="task-1668", baseline="v1", candidate="v2", baseline_label=None, candidate_label=None,
+        web_port=18668, api_port=18669, requests=str(bench.DEFAULT_REQUESTS), only="data-date", rounds=30,
+        ready_timeout=1.0, timeout=1.0, data_date="2026-12-18", init_db="candidate", out=str(tmp_path / "out"),
+    )  # fmt: skip
+    values.update(extra)
+    return bench.argparse.Namespace(**values)
+
+
+def _fake_regress(monkeypatch, tmp_path, fail_run=None):
+    calls = []
+
+    def extract(ref, directory):
+        directory.mkdir(parents=True)
+        (directory / "docker-compose.yml").write_text("")
+        return {"v1": "a" * 40, "v2": "b" * 40}[ref]
+
+    def runner(project, source, env, *argv):
+        calls.append(
+            (
+                source.name,
+                env["STOCK_RELEASE_TAG"],
+                env["STOCK_GIT_HEAD"][:1],
+                argv[0],
+                argv[-1],
+            )
+        )
+
+    def run(args, ports=None):
+        side = Path(args.out).name
+        calls.append((side, "run"))
+        if side == fail_run:
+            raise SystemExit("http://127.0.0.1:18668/api/health not ready within 1s")
+        return _summary({"data-date": 20.0 if side == "baseline" else 400.0})
+
+    monkeypatch.setattr(bench, "extract", extract)
+    monkeypatch.setattr(bench, "run", run)
+    return calls, runner
+
+
+def test_regress_runs_the_baseline_then_the_candidate_and_removes_the_sources(
+    monkeypatch, tmp_path, capsys
+):
+    calls, runner = _fake_regress(monkeypatch, tmp_path)
+    args = _regress_args(tmp_path)
+    assert bench.regress(args, ports={8080, 8000}, runner=runner) == 1
+    assert calls == [
+        ("baseline", "regress-baseline", "a", "build", "web"),
+        ("baseline", "regress-baseline", "a", "up", "web"),
+        ("baseline", "run"),
+        ("baseline", "regress-baseline", "a", "stop", "web"),
+        ("candidate", "regress-candidate", "b", "build", "web"),
+        # only the candidate's migrations run on the copy
+        ("candidate", "regress-candidate", "b", "run", "init-db"),
+        ("candidate", "regress-candidate", "b", "up", "web"),
+        ("candidate", "run"),
+        ("candidate", "regress-candidate", "b", "stop", "web"),
+    ]
+    out = Path(args.out)
+    body = json.loads((out / "regress-v2.json").read_text())
+    assert (body["baseline"], body["candidate"], body["verdict"]) == (
+        "v1@" + "a" * 12,
+        "v2@" + "b" * 12,
+        "regressed",
+    )
+    # the extracted sources (regress-* temp dir) are removed
+    assert [p.name for p in out.iterdir() if p.is_dir()] == []
+    capsys.readouterr()
+
+
+def test_a_regress_whose_api_never_gets_ready_stops_it_and_exits_4_not_1(
+    monkeypatch, tmp_path, capsys
+):
+    calls, runner = _fake_regress(monkeypatch, tmp_path, fail_run="baseline")
+    args = _regress_args(tmp_path)
+    code = bench._verdict_command(
+        lambda a: bench.regress(a, ports={8080, 8000}, runner=runner),
+        bench.argparse.Namespace(command="regress", **vars(args)),
+    )
+    assert code == bench.EXIT_TOOL_FAILED
+    assert calls[-1] == ("baseline", "regress-baseline", "a", "stop", "web")
+    assert not any(side == "candidate" for side, *_ in calls)
+    assert "not ready" in capsys.readouterr().err
+    assert [p for p in Path(args.out).iterdir() if p.name.startswith("regress-")] == []

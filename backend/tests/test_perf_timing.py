@@ -462,14 +462,20 @@ def test_the_perf_log_gets_each_line_in_the_taipei_days_file(tmp_path):
     ).read_text() == '{"kind":"api_timing","n":2}\n'
 
 
-def test_a_perf_log_that_cannot_be_written_never_breaks_the_request(tmp_path, caplog):
+def test_a_perf_log_that_cannot_be_written_never_breaks_the_request(
+    tmp_path, monkeypatch
+):
     blocker = tmp_path / "perf"
     blocker.write_text("a file where the directory should be")
+    warnings = []
+    # the perf logger does not propagate to the root (caplog), so count its calls
+    monkeypatch.setattr(
+        perf_timing.logger, "warning", lambda message, *a, **k: warnings.append(message)
+    )
     sink = perf_timing.PerfLogFile(blocker)
     sink("line one")
     sink("line two")
-    warnings = [r for r in caplog.records if "perf log" in r.getMessage()]
-    assert len(warnings) <= 1  # warned once, not per request
+    assert warnings == ["perf timing line not written to the perf log"]  # once
 
 
 def test_the_default_emit_writes_stdout_and_the_perf_log(tmp_path, monkeypatch, capsys):

@@ -6,8 +6,8 @@ rows), then deletes the files older than 14 days and the rows older than 400 (``
 those files and the run tables (``schedule_runs``, ``ingestion_runs``) and writes only ``perf_rollups``.
 
 Its own lock (``locks/perf-rollup.lock``: a second run records ``already_running``), no log file of its own: one JSON line on
-stdout, which serve's container log keeps. Maintenance mode skips it (it writes the database); the next day's run covers
-the day. Exit 0 also for ``skipped``; 1 when the rollup failed (nothing is committed then).
+stdout, which serve's container log keeps. Maintenance mode skips it (it writes the database; read at the start and again right before the commit); the
+next day's run covers the day. Exit 0 also for ``skipped``; 1 when the rollup failed (nothing is committed then).
 """
 
 from __future__ import annotations
@@ -64,6 +64,16 @@ def run(args: argparse.Namespace) -> int:
         session = SessionLocal()
         try:
             result = perf_trend.run_rollup(session, log_dir, today, now)
+            if job.maintenance_state(data_dir):
+                # Turned on while the rollup ran (a deploy, an init-db): the database may be mid-change, write nothing.
+                session.rollback()
+                _say(
+                    job=LOCK,
+                    status="skipped",
+                    reason="maintenance",
+                    today=today.isoformat(),
+                )
+                return 0
             session.commit()
         except Exception as exc:  # noqa: BLE001 - one line for the container log, exit 1
             session.rollback()

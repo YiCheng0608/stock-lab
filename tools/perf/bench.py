@@ -31,6 +31,7 @@ import http.client
 import json
 import os
 import statistics
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -550,6 +551,11 @@ COMPARE_EXIT = {
     perf_compare.INSUFFICIENT: 3,
     perf_compare.OK: 0,
 }
+# compare / regress could not reach a verdict (a ref, build, api or file failed): never 1, which means 退化.
+EXIT_TOOL_FAILED = 4
+# regress builds each side under its own image tag, so the two never leave an untagged image; docs/ops/PERF_TIMING.md
+# 版本退化檢查 says how to remove them.
+REGRESS_TAGS = {"baseline": "regress-baseline", "candidate": "regress-candidate"}
 VERDICT_LABEL = {
     perf_compare.REGRESSED: "退化",
     perf_compare.INSUFFICIENT: "樣本不足",
@@ -619,7 +625,7 @@ def compare_summaries(baseline, candidate):
 
 def compare_markdown(result, baseline_label, candidate_label):
     out = [
-        "- 退化檢查：%s 對 %s，結論 **%s**（P95 超過前一版 %.2f 倍且多 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
+        "- 退化檢查：%s 對 %s，結論 **%s**（P95 超過前一版 %.2f 倍且多超過 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
         % (
             candidate_label,
             baseline_label,
@@ -743,18 +749,26 @@ def _compose(project, source, env, *argv):
 
 def regress(args, ports=None, runner=None):
     """Bench the baseline ref, then the candidate ref, on the same test project and DB copy; compare them."""
-    refusal = project_refusal(args.project) or production_refusal(
-        "http://127.0.0.1:%d" % args.web_port,
-        production_ports() if ports is None else ports,
-    )
+    ports = production_ports() if ports is None else ports
+    refusal = project_refusal(args.project)
+    for port in (args.web_port, args.api_port):
+        refusal = refusal or production_refusal("http://127.0.0.1:%d" % port, ports)
     if refusal:
         print("bench.py: refused: " + refusal, file=sys.stderr)
         raise SystemExit(2)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="regress-", dir=out))
+    try:
+        summaries, labels = _regress_sides(args, work, out, ports, runner)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return _regress_result(args, out, summaries, labels)
+
+
+def _regress_sides(args, work, out, ports, runner):
     summaries = {}
     labels = {}
-    work = Path(tempfile.mkdtemp(prefix="regress-", dir=out))
     for side, ref in (("baseline", args.baseline), ("candidate", args.candidate)):
         source = work / side
         sha = extract(ref, source)
@@ -766,7 +780,7 @@ def regress(args, ports=None, runner=None):
             WEB_PORT=str(args.web_port),
             API_PORT=str(args.api_port),
         )
-        env.pop("STOCK_RELEASE_TAG", None)
+        env["STOCK_RELEASE_TAG"] = REGRESS_TAGS[side]
         compose = runner or _compose
         compose(args.project, source, env, "build", "api", "web")
         if args.init_db in (side, "both"):
@@ -810,6 +824,10 @@ def regress(args, ports=None, runner=None):
             )
         finally:
             (runner or _compose)(args.project, source, env, "stop", "api", "web")
+    return summaries, labels
+
+
+def _regress_result(args, out, summaries, labels):
     result = compare_summaries(summaries["baseline"], summaries["candidate"])
     body = {
         "baseline": labels["baseline"],
@@ -830,6 +848,24 @@ def regress(args, ports=None, runner=None):
     sys.stdout.write(md)
     print("bench.py: wrote %s" % path, file=sys.stderr)
     return COMPARE_EXIT[result["verdict"]]
+
+
+def _verdict_command(command, args):
+    """COMMAND's exit code; a failure before a verdict is EXIT_TOOL_FAILED, not Python's 1 (= 退化)."""
+    try:
+        return command(args)
+    except SystemExit as stop:
+        if stop.code is None or isinstance(stop.code, int):
+            return stop.code or 0  # a refusal's 2
+        message = str(stop.code)
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+        message = "%s: %s" % (type(error).__name__, error)
+    print(
+        "bench.py: %s failed, no verdict (exit %d): %s"
+        % (args.command, EXIT_TOOL_FAILED, message),
+        file=sys.stderr,
+    )
+    return EXIT_TOOL_FAILED
 
 
 def main(argv=None):
@@ -914,10 +950,10 @@ def main(argv=None):
         parser.error("--rounds must be at least 1")
     if args.command == "run":
         run(args)
-    elif args.command == "compare":
-        sys.exit(compare(args))
-    elif args.command == "regress":
-        sys.exit(regress(args))
+    elif args.command in ("compare", "regress"):
+        sys.exit(
+            _verdict_command(compare if args.command == "compare" else regress, args)
+        )
     else:
         summarize(args)
 

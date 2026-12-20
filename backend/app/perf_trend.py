@@ -37,6 +37,9 @@ REGRESS_PREFIX = "regress-"
 # Result files the page lists, newest first.
 REGRESS_SHOWN = 10
 UNKNOWN_VERSION = "unknown"
+# How long a run without an end can still be running: its job's limit (worker.job.TIME_LIMIT_MINUTES daily / news,
+# which ends news-llm too). The app layer does not import the worker; a test keeps the two equal.
+OPEN_RUN_LIMIT = {DAILY: timedelta(minutes=150), NEWS: timedelta(minutes=90)}
 
 
 @dataclass(frozen=True)
@@ -85,24 +88,27 @@ def _utc_naive(value: str) -> datetime | None:
 
 
 def schedule_windows(session: Session, day: date, now: datetime) -> list[Window]:
-    """The daily and news runs that overlap the Taipei DAY; a run without an end runs to NOW (UTC-naive)."""
+    """The daily and news runs that overlap the Taipei DAY (UTC-naive NOW).
+
+    A run without an end (still running, or killed and never closed) counts until NOW but no longer than its job's
+    limit (``OPEN_RUN_LIMIT``), so a left-over ``running`` row does not mark every later day as daily or news.
+    """
     start, end = taipei_day_bounds(day)
     windows = []
-    daily = session.execute(
-        select(ScheduleRun.started_at, ScheduleRun.finished_at).where(
-            ScheduleRun.started_at < end,
-            (ScheduleRun.finished_at.is_(None)) | (ScheduleRun.finished_at >= start),
-        )
-    ).all()
-    windows += [Window(DAILY, s, f or now) for s, f in daily]
-    news = session.execute(
-        select(IngestionRun.started_at, IngestionRun.finished_at).where(
-            IngestionRun.run_type.in_(NEWS_RUN_TYPES),
-            IngestionRun.started_at < end,
-            (IngestionRun.finished_at.is_(None)) | (IngestionRun.finished_at >= start),
-        )
-    ).all()
-    windows += [Window(NEWS, s, f or now) for s, f in news]
+    for kind, model, extra in (
+        (DAILY, ScheduleRun, ()),
+        (NEWS, IngestionRun, (IngestionRun.run_type.in_(NEWS_RUN_TYPES),)),
+    ):
+        limit = OPEN_RUN_LIMIT[kind]
+        rows = session.execute(
+            select(model.started_at, model.finished_at).where(
+                *extra,
+                model.started_at < end,
+                (model.finished_at.is_(None) & (model.started_at >= start - limit))
+                | (model.finished_at >= start),
+            )
+        ).all()
+        windows += [Window(kind, s, f or min(now, s + limit)) for s, f in rows]
     return windows
 
 
@@ -243,14 +249,16 @@ def _row_view(row: PerfRollup) -> dict:
 def version_comparison(rows: list[PerfRollup]) -> dict:
     """Each route's latest version against the version before it, on the ``normal`` overlap only.
 
-    A version's side is its latest day with a P95 (MIN_SAMPLES ok lines); versions are ordered by their first day.
+    A version's side is its latest day with a P95 (MIN_SAMPLES ok lines). The current version is the one seen last (a
+    rollback's older version too); on a deploy day both are seen, and the one seen first later is the newer.
     """
     normal = [r for r in rows if r.overlap == NORMAL]
     first_day: dict[str, date] = {}
+    last_day: dict[str, date] = {}
     for row in normal:
-        if row.version not in first_day or row.day < first_day[row.version]:
-            first_day[row.version] = row.day
-    order = sorted(first_day, key=lambda v: (first_day[v], v))
+        first_day[row.version] = min(row.day, first_day.get(row.version, row.day))
+        last_day[row.version] = max(row.day, last_day.get(row.version, row.day))
+    order = sorted(first_day, key=lambda v: (last_day[v], first_day[v], v))
     if len(order) < 2:
         return {"current": order[-1] if order else None, "previous": None, "routes": []}
     current, previous = order[-1], order[-2]
@@ -299,7 +307,16 @@ def version_comparison(rows: list[PerfRollup]) -> dict:
 def regress_results(log_dir: Path, shown: int = REGRESS_SHOWN) -> list[dict]:
     """The pre-deploy check's result files (``regress-<version>.json``), newest first; unreadable ones are skipped."""
     results = []
-    for path in log_dir.glob(f"{REGRESS_PREFIX}*.json"):
+    try:
+        paths = sorted(
+            log_dir.glob(f"{REGRESS_PREFIX}*.json"),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+    except OSError:
+        paths = []
+    # Only the newest files are read: the directory keeps every check's result.
+    for path in paths[: shown * 2]:
         try:
             body = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):

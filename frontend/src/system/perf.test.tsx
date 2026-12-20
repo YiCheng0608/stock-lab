@@ -53,7 +53,7 @@ const perf: SystemPerf = {
     current: 'v1.2.126',
     previous: 'v1.2.125',
     routes: [
-      { method: 'GET', route: '/api/stocks', previous: { ok: 35, p95: 1100, errors: 0 }, current: { ok: 40, p95: 1430.5, errors: 0 }, verdict: 'regressed', reasons: ['p95'] },
+      { method: 'GET', route: '/api/stocks', previous: { ok: 35, p95: 1100, errors: 0, samples: 36 }, current: { ok: 40, p95: 1430.5, errors: 2, samples: 42 }, verdict: 'regressed', reasons: ['p95'] },
       { method: 'GET', route: '/api/home/summary', previous: null, current: { ok: 12, p95: null, errors: 0 }, verdict: 'insufficient', reasons: [] },
       { method: 'GET', route: '/api/health', previous: { ok: 99, p95: 3, errors: 0 }, current: { ok: 99, p95: 3, errors: 0 }, verdict: 'ok', reasons: [] },
     ],
@@ -84,6 +84,7 @@ for (const title of ['版本比較', '頁面可讀時間', 'API 端點', '排程
 check(!shown.includes('/api/health'), '健康檢查不列')
 check(shown.includes('v1.2.126 對 v1.2.125'), '版本比較寫出新版對前一版')
 check(shown.includes('GET /api/stocks') && shown.includes('1,100.0') && shown.includes('1,430.5'), `版本比較列出兩邊的 P95: ${shown}`)
+check(shown.includes('36／0') && shown.includes('42／2'), '版本比較列出兩邊的樣本與錯誤數')
 check(shown.includes('退化') && shown.includes('樣本不足') && shown.includes('通過'), '結論用退化、樣本不足、通過')
 check(html.includes('badge badge-error'), '退化是 error 色的 badge')
 check(shown.includes('首頁') && shown.includes('個股目錄') && shown.includes('首次') && shown.includes('回訪'), '頁面可讀時間寫頁面名與造訪')

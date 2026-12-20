@@ -126,9 +126,9 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 - **計時檔**：`STOCK_PERF_TIMING` 開時，api 把每個請求的 `api_timing` 行（欄位同上，不多也不少）附加到 `<data>/logs/perf/api-YYYYMMDD.jsonl`（台北日；[`PerfLogFile`](../../backend/app/perf_timing.py)，每行一次 `O_APPEND` 寫入）。寫不進去只記一次 warning、不影響回應；stdout 那一行照舊。一天約 1 萬行（healthcheck 每 10 秒一行），約 2 MB。
 - **彙總**：scheduler 的 `perf-rollup`（每天台北 05:10，[排程](SCHEDULING.md#scheduler-容器的排程serve)，[`worker/perf_rollup.py`](../../backend/worker/perf_rollup.py)）把每個已結束、還有計時檔的台北日整天重算寫進 `perf_rollups`（重跑結果相同，錯過的日子下一次補），再刪 14 天前的計時檔與 400 天前的列。只讀計時檔與 run 表，只寫這張表；維護模式中跳過。手動：`docker compose -p <project> exec api python -m worker.cli perf-rollup [--today YYYY-MM-DD]`。
 - **`perf_rollups`**（migration `0081_perf_rollups`，[`PerfRollup`](../../backend/app/models.py)）：一列＝（台北日 `day`、版本 `version`、`method`、路由模板 `route`、排程時段 `overlap`），唯一鍵是這五欄。`samples`（全部行）、`ok`、`errors`、`cancelled`、`cache_known`（`cache` 有值的行）、`cache_hits`；`ok` 行的 `total_median_ms`、`total_p95_ms`、`ttfb_median_ms`、`ttfb_p95_ms`、`sql_count_median`；`computed_at`。**`ok` 少於 30 行時兩個 P95 是 null（樣本不足），不算 P95**，中位數照算。降級（down）只刪這張表；升回後下一次 job 從還在的 14 天計時檔重建。
-- **排程時段**：照實際執行時間判，不照時鐘：該行的時間落在某次 daily（`schedule_runs` 的開始到結束）裡是 `daily`，落在 news 或 news-llm（`ingestion_runs` 的 `news`、`news_llm`）裡是 `news`，兩者都是時記 `daily`，其餘 `normal`；還沒結束的 run 算到彙總當下。
-- **版本比較**：自然流量用[版本退化檢查](#版本退化檢查)同一個判斷（[`perf_compare.judge`](../../backend/app/perf_compare.py)），只比 `normal`：版本依第一次出現的日期排序，最新的與前一個逐端點比，每邊取該版本最近一天有 P95 的那列。單一使用者的自然流量多數端點一天不到 30 行，會是「樣本不足」，這時看[版本退化檢查](#版本退化檢查)。
-- **API**：`GET /api/system/perf?days=14`（1～400）：`rows`（最近 `days` 天的列，`insufficient` 為 P95 是 null）、`versions`（上一點）、`regress`（`<data>/logs/perf/regress-*.json`，新到舊最多 10 份，只列頁面與退化的請求）、`min_samples` 與 `rule`。只讀，不寫 DB、不寫檔。
+- **排程時段**：照實際執行時間判，不照時鐘：該行的時間落在某次 daily（`schedule_runs` 的開始到結束）裡是 `daily`，落在 news 或 news-llm（`ingestion_runs` 的 `news`、`news_llm`）裡是 `news`，兩者都是時記 `daily`，其餘 `normal`；沒有結束時間的 run（還在跑，或被殺後沒收尾的列）算到彙總當下，但最多算到該 job 的上限（daily 150 分、news 90 分，同 `job.TIME_LIMIT_MINUTES`），殘留的 `running` 列不會讓之後每一天都被歸到 daily 或 news。
+- **版本比較**：自然流量用[版本退化檢查](#版本退化檢查)同一個判斷（[`perf_compare.judge`](../../backend/app/perf_compare.py)），只比 `normal`：目前版本是最後出現的那個（回退部署的舊版也算），部署當天兩版都出現時以較晚第一次出現的為新；目前版本與前一個逐端點比，每邊取該版本最近一天有 P95 的那列。單一使用者的自然流量多數端點一天不到 30 行，會是「樣本不足」，這時看[版本退化檢查](#版本退化檢查)。
+- **API**：`GET /api/system/perf?days=14`（1～400）：`rows`（最近 `days` 天的列，`insufficient` 為 P95 是 null）、`versions`（上一點）、`regress`（`<data>/logs/perf/regress-*.json`，依檔案修改時間只讀最新的 20 份、列新到舊最多 10 份，只列頁面與退化的請求）、`min_samples` 與 `rule`。只讀，不寫 DB、不寫檔。
 - **畫面**（`/system/perf`，[`system/PerfPage.tsx`](../../frontend/src/system/PerfPage.tsx)，文案 [UI_COPY_SPEC](../UI_COPY_SPEC.md)）：「版本比較」「頁面可讀時間」（最近幾次退化檢查）、「API 端點」（`normal`）、「排程時段」（`daily`、`news`）四區，不列 `/api/health`。
 - **回復**：`STOCK_PERF_TIMING=off` 後重建 api 就不寫計時檔，job 之後只刪舊檔；要整個拿掉就 revert #1668 的 PR（migration 降級刪表）。
 
@@ -136,7 +136,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 
 部署前在隔離資料上比新舊兩版，只報告、不擋發版（[RELEASE](../RELEASE.md#流程)第 3 步：只在版本改到 `backend/app/` 或 `frontend/` 時跑）。
 
-- **規則**（[`backend/app/perf_compare.py`](../../backend/app/perf_compare.py)，API 的版本比較與本工具共用）：同一請求或頁面、同一情境，新版 P95 **大於**前一版 × 1.20 **且**多出 50 ms 以上，或錯誤比前一版多 1 個以上，就是「退化」；任一邊成功樣本少於 30 是「樣本不足」，不判。50 ms 的下限避免回訪 304（約 3 ms）的雜訊被當成退化。
+- **規則**（[`backend/app/perf_compare.py`](../../backend/app/perf_compare.py)，API 的版本比較與本工具共用）：同一請求或頁面、同一情境，新版 P95 **大於**前一版 × 1.20 **且**多出超過 50 ms，或錯誤比前一版多 1 個以上，就是「退化」；任一邊成功樣本少於 30 是「樣本不足」，不判。50 ms 的下限避免回訪 304（約 3 ms）的雜訊被當成退化。
 - **跑法**：先照[用法](#用法)把正式 DB 的唯讀副本放進任務 project 的 volume（`task-<n>_stock-data`），再跑：
 
   ```bash
@@ -146,10 +146,21 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
     --out ~/t<n>/regress
   ```
 
-  依序對兩個 ref：`git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build、`docker compose up -d api web`（兩版共用同一個 volume，也就是同一份副本；`--init-db candidate`（預設）在新版起來前先對副本跑新版的 `init-db`，讓有 migration 的新版開得起來，舊版的 api 不收較新的 DB，所以先跑舊版；跑過之後副本已是新版的 head，重跑要換一份新副本，兩版 head 相同時用 `--init-db both`），跑不重疊的首次與回訪各 `--rounds` 輪（每輪前重啟 api），再 `stop api web`；最後比對。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web 埠是正式埠就以 2 拒絕。
-- **輸出**：`--out` 下 `baseline/`、`candidate/` 兩次基準（同 `run`），以及 `regress-<新版>.json`、`regress-<新版>.md`（版本標成 `<ref>@<commit 前 12 碼>`）；結束碼 1＝有退化、3＝沒有一列能判（全部樣本不足）、0＝其餘。只比兩份既有的 `summary.json` 時用 `bench.py compare --baseline <a> --candidate <b> [--out regress-<版本>.json]`，規則與結束碼相同。
+  依序對兩個 ref：`git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image）、`docker compose up -d api web`（兩版共用同一個 volume，也就是同一份副本；`--init-db candidate`（預設）在新版起來前先對副本跑新版的 `init-db`，讓有 migration 的新版開得起來，舊版的 api 不收較新的 DB，所以先跑舊版；跑過之後副本已是新版的 head，重跑要換一份新副本，兩版 head 相同時用 `--init-db both`），跑不重疊的首次與回訪各 `--rounds` 輪（每輪前重啟 api），再 `stop api web`；最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
+- **輸出**：`--out` 下 `baseline/`、`candidate/` 兩次基準（同 `run`），以及 `regress-<新版>.json`、`regress-<新版>.md`（版本標成 `<ref>@<commit 前 12 碼>`）；結束碼 1＝有退化、3＝沒有一列能判（全部樣本不足）、0＝其餘、**4＝工具失敗、沒有結論**（ref 解不出、build 或 `docker` 命令失敗、api 沒在時限內起來、`summary.json` 讀不了；stderr 寫原因，不寫 `regress-*.json`）。4 不是退化：修好環境重跑。只比兩份既有的 `summary.json` 時用 `bench.py compare --baseline <a> --candidate <b> [--out regress-<版本>.json]`，規則與結束碼相同。
 - **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
-- **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘；台北 21:30～23:30 與有 `research-*` 容器在跑時不跑；跑完 `docker compose -p task-<n> stop`。
+- **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘；台北 21:30～23:30 與有 `research-*` 容器在跑時不跑。
+  - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。
+  - **事前空間**：主機可用空間至少 12 GiB 才跑：副本約 6 GB（2026-12-18 是 5.9 GB）、兩次 build 的新層與 build cache 約 3 GB（backend image 2.9 GB，多數層與正式 image 共用），另留 3 GB 給正式站當天的 daily。不夠就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」。
+  - **跑完清掉**（兩個 tag 的 image 與副本 volume 都只給這次檢查用）：
+
+    ```bash
+    docker compose -p task-<n> down --volumes
+    docker image rm task-<n>-backend:regress-baseline task-<n>-backend:regress-candidate \
+      task-<n>-web:regress-baseline task-<n>-web:regress-candidate
+    ```
+
+    `--out` 只剩兩次基準與結果檔（數 MB）。build cache 不由這一步清。
 
 ## 已知限制
 

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { getSystemPerf } from '../api'
 import { Badge, type BadgeTone, Card, DataTable, EmptyState, RetryButton, Skeleton, type Column } from '../components/ui'
-import type { PerfRegressResult, PerfRegressRow, PerfRollupRow, PerfVerdict, PerfVersionRoute, SystemPerf } from '../types'
+import type { PerfRegressResult, PerfRegressRow, PerfRollupRow, PerfSide, PerfVerdict, PerfVersionRoute, SystemPerf } from '../types'
 import { formatDay } from '../dates'
 import { formatTableNumber } from '../units'
 
@@ -35,6 +35,7 @@ export function rollupRows(perf: SystemPerf, scheduled: boolean): PerfRollupRow[
 }
 
 const endpoint = (row: { method: string; route: string }) => `${row.method} ${row.route}`
+const sideCounts = (side: PerfSide | null) => (side ? `${formatTableNumber(side.samples ?? side.ok, 0)}／${formatTableNumber(side.errors, 0)}` : '')
 
 const ROLLUP_COLUMNS: ReadonlyArray<Column<PerfRollupRow>> = [
   { key: 'day', header: '日期', cell: (row) => formatDay(row.day) },
@@ -57,6 +58,9 @@ const VERSION_COLUMNS: ReadonlyArray<Column<PerfVersionRoute>> = [
   { key: 'route', header: '端點', wrap: true, cell: endpoint },
   { key: 'previous', header: '前一版 P95 ms', num: true, cell: (row) => ms(row.previous?.p95) },
   { key: 'current', header: '新版 P95 ms', num: true, cell: (row) => ms(row.current?.p95) },
+  // Errors are judged as counts, so both sides' samples and errors are shown (#1668 review 7879326291).
+  { key: 'previousSamples', header: '前一版樣本／錯誤', num: true, wideOnly: true, cell: (row) => sideCounts(row.previous) },
+  { key: 'currentSamples', header: '新版樣本／錯誤', num: true, wideOnly: true, cell: (row) => sideCounts(row.current) },
   { key: 'verdict', header: '結論', cell: (row) => <VerdictBadge verdict={row.verdict} /> },
 ]
 

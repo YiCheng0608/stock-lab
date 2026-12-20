@@ -203,6 +203,57 @@ def test_a_run_still_going_counts_until_now_and_one_from_the_night_before_reache
     assert perf_trend.overlap_of(utc(DAY, 0, 30), windows) == "normal"
 
 
+def test_a_left_over_running_row_counts_only_for_its_jobs_limit(session):
+    # a daily and a news killed three days ago never closed their rows
+    session.add(
+        ScheduleRun(
+            job="daily",
+            target_date=DAY - timedelta(days=3),
+            trigger="scheduler",
+            status="running",
+            started_at=utc(DAY - timedelta(days=3), 21, 30),
+            finished_at=None,
+        )
+    )
+    session.add(
+        IngestionRun(
+            run_type="news",
+            source="news",
+            run_date=DAY - timedelta(days=3),
+            status="running",
+            started_at=utc(DAY - timedelta(days=3), 20, 0),
+            finished_at=None,
+        )
+    )
+    session.flush()
+    now = utc(DAY + timedelta(days=1), 5, 10)
+    windows = perf_trend.schedule_windows(session, DAY, now)
+    assert windows == []
+    records = [line(utc(DAY, 9, 0)), line(utc(DAY, 21, 40))]
+    keyed = by_key(perf_trend.rollup_rows(records, windows, DAY))
+    assert {k[2] for k in keyed} == {"normal"}
+
+    # on its own day the rows count until the job's limit, not until now
+    windows = perf_trend.schedule_windows(session, DAY - timedelta(days=3), now)
+    day3 = DAY - timedelta(days=3)
+    assert perf_trend.overlap_of(utc(day3, 23, 59), windows) == "daily"
+    assert perf_trend.overlap_of(utc(day3, 21, 20), windows) == "news"
+    assert (
+        perf_trend.overlap_of(utc(day3 + timedelta(days=1), 0, 1), windows) == "normal"
+    )
+    later = perf_trend.schedule_windows(session, day3 + timedelta(days=1), now)
+    assert [w.kind for w in later] == ["daily"]
+
+
+def test_the_open_run_limits_are_the_jobs_limits():
+    from worker import job
+
+    assert perf_trend.OPEN_RUN_LIMIT == {
+        "daily": timedelta(minutes=job.TIME_LIMIT_MINUTES["daily"]),
+        "news": timedelta(minutes=job.TIME_LIMIT_MINUTES["news"]),
+    }
+
+
 def test_below_thirty_ok_lines_the_p95_is_insufficient_and_not_computed():
     few = [line(utc(DAY, 9, 0, i), total=float(i + 1)) for i in range(29)]
     # an error and a cancel are counted but are no sample for the percentiles
@@ -374,6 +425,21 @@ def test_the_versions_compare_the_latest_two_on_the_normal_overlap_only():
     assert routes["/api/home/summary"]["verdict"] == "insufficient"  # no v2 side
 
 
+def test_the_current_version_is_the_one_seen_last_even_a_rollback():
+    # deploy day: both versions seen; the one first seen later is the newer, whatever the names sort as
+    deploy = [
+        rollup(DAY - timedelta(days=2), "v1.2.99", 900.0),
+        rollup(DAY - timedelta(days=1), "v1.2.99", 900.0),
+        rollup(DAY - timedelta(days=1), "v1.2.100", 950.0),
+    ]
+    result = perf_trend.version_comparison(deploy)
+    assert (result["current"], result["previous"]) == ("v1.2.100", "v1.2.99")
+    # rolled back the next day: the older version runs again and is current
+    rollback = deploy + [rollup(DAY, "v1.2.99", 900.0)]
+    result = perf_trend.version_comparison(rollback)
+    assert (result["current"], result["previous"]) == ("v1.2.99", "v1.2.100")
+
+
 # --- the admin endpoint -----------------------------------------------------------------------------------------------
 
 
@@ -479,6 +545,15 @@ def test_the_worker_rolls_up_and_skips_in_maintenance(
     assert json.loads(capsys.readouterr().out)["reason"] == "maintenance"
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(PerfRollup)) == 0
+
+    # turned on while the rollup ran: read again before the commit, nothing written
+    seen = iter([None, {"reason": "deploy"}])
+    monkeypatch.setattr(job, "maintenance_state", lambda _d: next(seen))
+    assert perf_rollup.run(args) == 0
+    assert json.loads(capsys.readouterr().out)["reason"] == "maintenance"
+    with factory() as db:
+        assert db.scalar(select(func.count()).select_from(PerfRollup)) == 0
+    assert "perf-rollup" in job.WRITER_LOCKS
 
     monkeypatch.setattr(job, "maintenance_state", lambda _d: None)
     assert perf_rollup.run(args) == 0
