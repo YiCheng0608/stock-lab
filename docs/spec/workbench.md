@@ -3,7 +3,7 @@
 
 [#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v1`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
 
-本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。
+本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。
 
 ## 實作單
 
@@ -52,6 +52,22 @@
 | `GET /api/workbench/flow?date=YYYY-MM-DD` | 共用 | 不給 `date` 時取最新資料日。產業、題材兩榜每個 active 群組的名次、5 日前名次、成員數、`share`、`Δ_5/10/20`、`RS_1/5/10/20`、廣度、`trend_5/10/20`、`turnover_missing`、代表股；`inflow[]`／`outflow[]`；整榜無資料時 `empty_reason` |
 | `GET /api/workbench/hot-stocks?session_date=YYYY-MM-DD` | 共用 | 不給時取最新一個有 champion 判讀（完成或失敗）的名單日 D；T 是 D 之前最後一個交易日。兩榜熱門前 5 的代表股各帶短線、波段的狀態（`code`、`label`、`detail`），兩份名單的今日狀態與名單日 |
 | `GET /api/workbench/mine` | 個人（`no-store`） | 我的股票：持股（`shares > 0`）、進行中（`pending`／`triggered`，[追蹤計畫狀態](tracking.md#使用者追蹤計畫)）的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
+
+### `flow` 的欄位
+
+T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用導覽列的資料日（`/api/data-date`），沒有時取最新一個 TAIEX 交易日。數值都是比例（`share`、`rs_*`、`return_1d`），只有 `share_change_pp_*` 是百分點；無資料一律 `null`，不補 0。
+
+| 欄位 | 內容 |
+| --- | --- |
+| `version`、`spec` | `workbench_flow_v1`、本文路徑 |
+| `requested_date` | 計算用的日期（`date`，或預設的資料日）；`data_date` 是 T |
+| `sessions`、`windows` | T 與它之前最多 20 個 TAIEX 交易日（舊到新）；`[5, 10, 20]`。歷史不足 N＋1 天的窗口無資料 |
+| `total_turnover` | T 全部 stock／ipo 的可用成交金額 |
+| `empty_reason` | 找不到任何 TAIEX 交易日時 `no_taiex_session`，此時 `boards` 是空的 |
+| `boards.<industry\|theme>` | `board`、`label`、`rank_source`（`hot_group_v1`／`theme_heat_v1`）、`rank_date`（T，名次來源當天沒有列時 `null`）、`prior_rank_date`（T−5，那天沒有名次時 `null`）、`empty_reason`（名次來源當天沒有列時 `no_hot_group_v1`／`no_theme_heat_v1`，頁面整榜寫無資料；其餘欄照算、名次全為 `null`）、`groups[]`、`inflow[]`、`outflow[]` |
+| `groups[]` | 該榜每個 active 群組，依名次排（沒名次的排後面，同名次依 `group_id`）：`group_id`、`name`、`rank`、`prior_rank`（T−5 的名次）、`members`（T 有效成員數）、`with_return`（有 1 日報酬的成員數）、`share`、`share_change_pp_5／10／20`、`rs_1d／5d／10d／20d`、`breadth`（`up`／`down`／`flat`）、`trend_5／10／20`（`warming`／`cooling`／`mixed`／`no_data`）、`turnover_missing`、`representatives[]` |
+| `representatives[]` | T 可用成交金額最大的 3 檔成員：`instrument_id`、`exchange`、`symbol`、`name`、`turnover`、`return_1d`；不含名單狀態（在 `hot-stocks`） |
+| `inflow[]`／`outflow[]` | 同 briefing_flow「占比變化最大」：`share_change_pp_5` 有值且至少 3 檔有報酬的群組中，流入（> 0）、流出（< 0）各前 3：`group_id`、`name`、`share_change_pp_5` |
 
 - 三支都只讀、不寫 DB。名單狀態的判定沿用 briefing_flow 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
 - **個人資料隔離**（#1666）：兩支共用端點的回應不含持股、追蹤、自選推導的欄位，也不收個人參數；個人資料只由 `mine` 提供，前端把兩邊合併來標「我的 N 檔」與排序。計時紀錄照 #1661 共通規則 2，不記持股與查詢值。
