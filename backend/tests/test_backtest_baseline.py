@@ -984,3 +984,39 @@ def test_the_doc_lists_every_inventory_item_and_source():
         sp.SHORT_SOURCES
     )
     assert set(tool.CANDIDATE_KEPT) | set(tool.NOT_REBUILT) == set(cp.SOURCES)
+
+
+# #1697: the hold grid reuses this tool; without the grid its outputs stay as
+# #1604 wrote them (perf_panel --baseline reads tables.json).  The digests
+# were taken on the fixture before the grid's refactor.
+VOLATILE = ("timings", "elapsed_seconds", "peak_memory_gb", "command", "copy")
+OUTPUT_DIGESTS = {
+    "tables.json": "01efd6d37d6deccc7c89da56a6fc2408513f8e064da2f15038a1f7c51c21d40f",
+    "summary.md": "50ae1589acae7a5eaa9876f205478b4704f8031fc88d4eff4f77c5ed281f203e",
+    "rolling.csv": "958d9a56ea7e84624ac3d0d0f8bd5cfb4b793506608eeb8d76121413745a995e",
+    "equity.csv": "aa4e58670b3985317d5467d0b4827f1f2d002d7aa0613725b88fb976ff8f7eed",
+    "picks.csv": "e42d16a1c6f469026ecf4ae5696d4582a20d1869ad425f5cba82ad69752ebf13",
+    "sources.csv": "1021b5e36aaba2a040eeb884b18b5ecd5d51647d20553fea119bc69908fd1285",
+}
+
+
+def _stable(out: Path, name: str) -> bytes:
+    raw = (out / name).read_bytes()
+    if name == "tables.json":
+        tables = json.loads(raw)
+        for key in VOLATILE:
+            tables.pop(key, None)
+        return json.dumps(tables, ensure_ascii=False, sort_keys=True).encode()
+    if name == "summary.md":
+        # the last line carries the timings and the peak memory
+        lines = raw.decode("utf-8").splitlines()
+        return "\n".join(x for x in lines if not x.startswith("耗時 ")).encode()
+    return raw
+
+
+def test_the_outputs_are_unchanged_without_the_grid(copy_db, tmp_path, monkeypatch):
+    *_, out = run_segments(copy_db, tmp_path, monkeypatch, [])
+    found = {
+        name: hashlib.sha256(_stable(out, name)).hexdigest() for name in OUTPUT_DIGESTS
+    }
+    assert found == OUTPUT_DIGESTS
