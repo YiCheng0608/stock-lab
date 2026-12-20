@@ -17,6 +17,7 @@
 - **推送後的補跑不算**：排程那次失敗、之後手動補跑完成的，或排程那次在 08:45 之後才完成的，標 `done_after_push`，不是當天早上的 AI 決策。例：2026-12-15、12-16 排程那次 `failed`（`cli_error`），08:50～08:52 的 `manual` 才 `done`，08:45 送出的是前一天的單（#1603 [7812574155](https://github.com/YiCheng0608/stock-lab/issues/1603#issuecomment-7812574155)）。`shadow` 版本沒有顯示、也沒有推送，不讀（`backtest_baseline.reading_status`）。
 - 判讀那一列可以重試（`sequence`）：同一名單日取第一個符合的那列。
 - `sources.csv` 逐日、逐名單（`short`、`hold`）列三種來源各有什麼：`historical_sim` 是有沒有重建的池，`live_push` 是判讀 id（沒有就空白，`live_push_status` 依序寫各次的 `failed`、`rejected`、`done_without_snapshot`、`done_after_push`，沒有任何一列是 `no_reading`），`model_rerun` 本工具一律空白。
+- 三種來源分欄的績效面板（成熟日、樣本、勝率、淨期望、超額、尾損、回撤、族群覆蓋、漏選原因）見 [perf_panel](perf_panel.md)（[#1609](https://github.com/YiCheng0608/stock-lab/issues/1609)）。
 - 第二批的「原 AI 組」只讀 `live_push`；「純量化」讀 `historical_sim`；新模型的重跑要另標 `model_rerun`，不進判定。「量化加 AI 複核」組（`role = quant_review`，[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）也是 `live_push`，期限是 D 的 09:00 開盤，不是 08:45 推送，見 [evidence 同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608)。
 - **`quant_review` 怎麼算 `live_push`**（[ai_list 量化加 AI 複核](ai_list.md#量化加-ai-複核quant_review)）：它沒有推送，「當天的決策」的意思是開盤前已經做好、事後沒改過。條件同 champion，只把角色與期限換掉：`ai_list_readings` 裡 `role = 'quant_review'`、排程那次（`trigger = 'scheduler'`）、`done`、有輸入快照，而且在 D 的 09:00 開盤前完成（`finished_at` 早於 `session_date` 的 01:00 UTC）的那一列與它的 `ai_list_picks`（`same_pool_compare.review_status`、`review_days`）。
   - **不是當天的決策**：程式在開盤後才完成的直接存成 `done_after_open`、不寫 `ai_list_picks`；手動補跑的 `done` 由比較工具標 `done_after_open`；`failed`（含 `no_evening_pool`、`no_candidates`、`candidate_not_in_input`、`no_time`）與 `rejected` 那天這組沒有決策，不拿別天、別組或重跑頂替。
@@ -200,6 +201,8 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 ### 輸出與指標
 
 `summary.md`、`tables.json`、`rolling.csv`、`equity.csv`、`picks.csv`、`sources.csv`；每一列帶 `source_kind`，`rolling.csv`、`equity.csv`、`picks.csv` 另帶段（`segment`）。
+
+本節是 #1604 自己的輸出；之後的比較與 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的持有期網格照 [perf_panel 指標](perf_panel.md#指標)（例如重疊持有只算第一筆，本節的每筆統計沒有去掉）。
 
 - **比較對象**：前 5 名對同池全部（排序本身的貢獻）與對加權指數（價格指數、不含股利、不扣成本）；同池全部對加權指數。
 - **滾動窗**：60、120 個交易日，每 20 個交易日一個窗終點（最後一天也是）；每個窗列報酬、對同池與對加權指數的超額（窗內複利報酬相減）與每日超額的 t、筆數、勝率、淨期望、尾損與最大回撤。`summary.md` 列各窗超額 > 0 的比例、中位數與最小值。窗互相重疊（60 日窗每天最多落在 3 個窗、120 日窗最多 6 個），這個比例不是獨立樣本，不能當成勝率的檢定。
