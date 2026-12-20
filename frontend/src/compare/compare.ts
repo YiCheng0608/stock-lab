@@ -90,6 +90,7 @@ const SOURCE_NAMES: Record<string, string> = {
   twse: '臺灣證券交易所',
   tpex: '證券櫃檯買賣中心',
   twse_index: '臺灣證券交易所 加權指數',
+  twse_index_ohlcv: '臺灣證券交易所 加權指數',
   twse_t86: '臺灣證券交易所 三大法人',
   tpex_3insti: '證券櫃檯買賣中心 三大法人',
   mops_t187ap05: '公開資訊觀測站 月營收',
@@ -99,11 +100,16 @@ const SOURCE_NAMES: Record<string, string> = {
   group_daily_scores: '族群分數（系統計算）',
 }
 
-// One stored source key ("twse", "twse_t86", "twse + twse_index") by name; an unknown key is shown as stored.
+// One stored source key ("twse", "twse_t86", "twse + twse_index_ohlcv") by name; an unlisted twse_… / tpex_… key by its
+// exchange, any other as stored.
 export function compareSourceLabel(source: string): string {
   return source
     .split(' + ')
-    .map((part) => SOURCE_NAMES[part.trim().toLowerCase()] ?? part.trim())
+    .map((part) => {
+      const key = part.trim().toLowerCase()
+      // An unlisted official feed by its exchange (twse_…, tpex_…); anything else as stored.
+      return SOURCE_NAMES[key] ?? SOURCE_NAMES[key.split('_')[0]] ?? part.trim()
+    })
     .join('、')
 }
 

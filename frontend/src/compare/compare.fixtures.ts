@@ -16,7 +16,7 @@ export const missing = (reason: CompareMetric['reason'], detail: CompareMetric['
 
 export function fullMetrics(seed = 1): Record<CompareMetricId, CompareMetric> {
   return {
-    rs_market_20d: value(0.0321 * seed, 'twse + twse_index'),
+    rs_market_20d: value(0.0321 * seed, 'twse + twse_index_ohlcv'),
     rs_group_20d: value(-0.0105 * seed, 'group_daily_scores', { detail: { group_id: 'IND24', group_name: '半導體業' } }),
     change_1d: value(0.0142 * seed, 'twse'),
     return_20d: value(0.0815 * seed, 'twse'),
