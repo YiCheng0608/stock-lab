@@ -135,6 +135,19 @@ def test_the_definitions_hash_holds_what_the_numbers_depend_on(monkeypatch, tmp_
         assert tool.definitions_sha256() == before
 
 
+def test_the_hash_is_the_same_run_as_a_command(monkeypatch):
+    """Run as ``python tools/research/same_pool_compare.py`` the tool's own
+    functions are ``__main__``'s; the hash must not change with that (the
+    #1608 real run wrote 91bde19f… before this was fixed)."""
+
+    before = tool.definitions_sha256()
+    own = [f for f in tool.imported_functions() if f.__module__ == tool.__name__]
+    assert own
+    for function in own:
+        monkeypatch.setattr(function, "__module__", "__main__")
+    assert tool.definitions_sha256() == before
+
+
 def test_the_t_threshold_is_the_bonferroni_of_four_comparisons():
     from statistics import NormalDist
 
