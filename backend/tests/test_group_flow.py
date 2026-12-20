@@ -268,6 +268,31 @@ def test_a_day_without_a_total_in_the_window_is_no_share_change(db):
     assert a["trend_20"] == gf.NO_DATA
 
 
+@pytest.mark.parametrize(
+    ("missing", "expected"),
+    [
+        # Each window's base is the N sessions before T: S19..S15 for 5, S19..S10 for
+        # 10, S19..S0 for 20. A day just outside a base leaves that window alone.
+        (9, {5: 7.5, 10: 11.25, 20: None}),
+        (10, {5: 7.5, 10: None, 20: None}),
+        (14, {5: 7.5, 10: None, 20: None}),
+        (15, {5: None, 10: None, 20: None}),
+    ],
+)
+def test_a_missing_total_at_each_base_edge(db, missing, expected):
+    _market(db)
+    for bar in db.query(MarketBar).filter(MarketBar.trading_date == SESSIONS[missing]):
+        bar.turnover_status = "unknown"
+    db.commit()
+    a = _groups(gf.workbench_flow(db, T), gf.INDUSTRY)["ind_a"]
+    for n, value in expected.items():
+        if value is None:
+            assert a[f"share_change_pp_{n}"] is None, n
+            assert a[f"trend_{n}"] == gf.NO_DATA, n
+        else:
+            assert a[f"share_change_pp_{n}"] == pytest.approx(value), n
+
+
 def test_a_member_missing_one_day_counts_nothing_that_day_and_no_zero(db):
     """One member's turnover is not available on S12: the day's share and total omit
     it (no 0 was measured); the base still has every day."""
@@ -302,6 +327,20 @@ def test_a_rank_source_without_rows_is_a_board_without_data(db):
     assert theme["rank_date"] is None
     assert theme["prior_rank_date"] is None
     assert [g["rank"] for g in theme["groups"]] == [None]
+
+
+def test_an_industry_board_without_hot_group_rows_is_without_data(db):
+    _market(db)
+    db.query(GroupDailyScore).filter(GroupDailyScore.trading_date == T).delete()
+    db.commit()
+    section = gf.workbench_flow(db, T)
+    industry = section["boards"][gf.INDUSTRY]
+    assert industry["empty_reason"] == "no_hot_group_v1"
+    assert industry["rank_date"] is None
+    assert [g["rank"] for g in industry["groups"]] == [None, None, None]
+    # T−5's rank is still read; the theme board is untouched.
+    assert industry["prior_rank_date"] == SESSIONS[-6].isoformat()
+    assert section["boards"][gf.THEME]["empty_reason"] is None
 
 
 def test_a_short_history_leaves_the_longer_windows_without_data(db):
@@ -347,7 +386,15 @@ def _fixed_collected_at(db):
 def test_the_briefing_section_is_the_same_json_as_before_the_extraction():
     """``compute`` of test_briefing_flow's fixtures, as the code before #1709 printed it
     (``compute_before_1709.json``, written by that code): with the lists; with A1's
-    turnover missing on a prior day and B2's on T; without any history."""
+    turnover missing on a prior day and B2's on T; without any history.
+
+    The file was printed by the code before the extraction, not by this one: the
+    pre-#1709 module mounted over the image's (``git show
+    55010795:backend/worker/briefing_flow.py > old.py``, then ``docker compose run -v
+    old.py:/app/backend/worker/briefing_flow.py:ro api python -B dump.py``, where
+    dump.py builds the same three databases and prints ``json.dumps`` as below); the
+    current code printed the same bytes. Print it again from the current ``compute``
+    only when the briefing's output is meant to change."""
 
     import test_briefing_flow as before
     from worker import briefing_flow as flow

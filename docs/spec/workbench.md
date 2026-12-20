@@ -49,7 +49,7 @@
 
 | 端點 | 類別（[API 快取](api_cache.md#端點分類)） | 內容 |
 | --- | --- | --- |
-| `GET /api/workbench/flow?date=YYYY-MM-DD` | 共用 | 不給 `date` 時取最新資料日。產業、題材兩榜每個 active 群組的名次、5 日前名次、成員數、`share`、`Δ_5/10/20`、`RS_1/5/10/20`、廣度、`trend_5/10/20`、`turnover_missing`、代表股；`inflow[]`／`outflow[]`；整榜無資料時 `empty_reason` |
+| `GET /api/workbench/flow?date=YYYY-MM-DD` | 共用 | 不給 `date` 時取最新資料日。產業、題材兩榜每個 T 有有效成員（stock／ipo，`member`）的 active 群組的名次、5 日前名次、成員數、`share`、`Δ_5/10/20`、`RS_1/5/10/20`、廣度、`trend_5/10/20`、`turnover_missing`、代表股；`inflow[]`／`outflow[]`；整榜無資料時 `empty_reason` |
 | `GET /api/workbench/hot-stocks?session_date=YYYY-MM-DD` | 共用 | 不給時取最新一個有 champion 判讀（完成或失敗）的名單日 D；T 是 D 之前最後一個交易日。兩榜熱門前 5 的代表股各帶短線、波段的狀態（`code`、`label`、`detail`），兩份名單的今日狀態與名單日 |
 | `GET /api/workbench/mine` | 個人（`no-store`） | 我的股票：持股（`shares > 0`）、進行中（`pending`／`triggered`，[追蹤計畫狀態](tracking.md#使用者追蹤計畫)）的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
 
@@ -65,7 +65,7 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 | `total_turnover` | T 全部 stock／ipo 的可用成交金額 |
 | `empty_reason` | 找不到任何 TAIEX 交易日時 `no_taiex_session`，此時 `boards` 是空的 |
 | `boards.<industry\|theme>` | `board`、`label`、`rank_source`（`hot_group_v1`／`theme_heat_v1`）、`rank_date`（T，名次來源當天沒有列時 `null`）、`prior_rank_date`（T−5，那天沒有名次時 `null`）、`empty_reason`（名次來源當天沒有列時 `no_hot_group_v1`／`no_theme_heat_v1`，頁面整榜寫無資料；其餘欄照算、名次全為 `null`）、`groups[]`、`inflow[]`、`outflow[]` |
-| `groups[]` | 該榜每個 active 群組，依名次排（沒名次的排後面，同名次依 `group_id`）：`group_id`、`name`、`rank`、`prior_rank`（T−5 的名次）、`members`（T 有效成員數）、`with_return`（有 1 日報酬的成員數）、`share`、`share_change_pp_5／10／20`、`rs_1d／5d／10d／20d`、`breadth`（`up`／`down`／`flat`）、`trend_5／10／20`（`warming`／`cooling`／`mixed`／`no_data`）、`turnover_missing`、`representatives[]` |
+| `groups[]` | 該榜每個 T 有有效成員（stock／ipo，`member`）的 active 群組（沒有有效成員的群組不列），依名次排（沒名次的排後面，同名次依 `group_id`）：`group_id`、`name`、`rank`、`prior_rank`（T−5 的名次）、`members`（T 有效成員數）、`with_return`（有 1 日報酬的成員數）、`share`、`share_change_pp_5／10／20`、`rs_1d／5d／10d／20d`、`breadth`（`up`／`down`／`flat`）、`trend_5／10／20`（`warming`／`cooling`／`mixed`／`no_data`）、`turnover_missing`、`representatives[]` |
 | `representatives[]` | T 可用成交金額最大的 3 檔成員：`instrument_id`、`exchange`、`symbol`、`name`、`turnover`、`return_1d`；不含名單狀態（在 `hot-stocks`） |
 | `inflow[]`／`outflow[]` | 同 briefing_flow「占比變化最大」：`share_change_pp_5` 有值且至少 3 檔有報酬的群組中，流入（> 0）、流出（< 0）各前 3：`group_id`、`name`、`share_change_pp_5` |
 

@@ -101,6 +101,7 @@ CI `verify` job 先跑 [`tools/verify/verify_plan.py`](../../../../tools/verify/
 | `GET /system/perf` | 系統頁「效能」（#1668），不在主導航；只讀 `perf_rollups` 與退化檢查結果檔，由 `backend/tests/test_perf_trend.py` 與前端 `system/perf.test.tsx` 涵蓋 |
 | `GET /glossary` | 名詞頁，不在主導航（頁內名詞說明用前端 `glossary.ts`） |
 | `GET /groups` | 舊族群 API，前端未使用 |
+| `GET /workbench/flow` | 選股工作台（#1711）還沒有頁面讀它；由 `backend/tests/test_group_flow.py` 涵蓋，#1711 做頁面時移到該頁的 features 檔 |
 | `GET /groups/{group_id}` | 舊族群 API，前端未使用 |
 | `GET /instruments` | 只給導覽列搜尋建議（`securities_only=true`，#599）：清單只在輸入時出現、不在截圖的頁面文字裡，由前端測試與 `backend/tests/test_api.py` 涵蓋 |
 | `GET /instruments/{symbol}` | 舊標的 API，前端未使用 |
