@@ -58,6 +58,8 @@
 | API route | `GET /strategy-lists/{strategy}` |
 | API route | `GET /ai-list` |
 | API route | `GET /stocks/{exchange}/{symbol}/bars` |
+| 前端檔 | `frontend/src/compare/AddToCompare.tsx` |
+| 前端檔 | `frontend/src/compare/compare.ts` |
 
 ## 截圖
 

@@ -115,7 +115,7 @@ export function ComparePage() {
         : query.isLoading
           ? <Skeleton lines={8} label={COMPARE_LOADING_LABEL} />
           : query.error && !data
-            ? <EmptyState title={COMPARE_ERROR_TEXT} action={<RetryButton onRetry={() => void query.refetch()} label="重試比較資料" />} />
+            ? <EmptyState title={COMPARE_ERROR_TEXT} action={<RetryButton onRetry={() => void query.refetch()} label="重試載入這頁的資料" />} />
             : data && <CompareTable data={data} onRemove={(key) => navigate(removeFromComparePath(key, keys, asOf || null))} />}
     </Card>
   </div>
