@@ -1,0 +1,669 @@
+"""tools/research/forward_watch.py: the three zones of three_zone_preview 第 1
+版 forward (#1712, #1695 期 4; 決定 7894941365).
+
+Each zone is one ``WATCHES`` row (``TZS``, ``TZT``, ``TZW``, kind 研究預覽)
+whose definition is the preview's, frozen by ``FROZEN_SHA256`` 3948584e…
+(the merge commit ab89a58c of PR #1708, 2026-12-21).  The engine calls the
+preview's own pieces (``rebuild_one``, ``zone_lists``, ``dedupe``,
+``day_rows``, ``stats``) and runs the zone's names after the
+de-duplication (not refilled: an empty day is cash) and the zone's pool, all
+of it, in ``simulate`` at the zone's K; the names before are listed only.
+
+The copy is #1604's fixture (four stocks over 262 sessions, 2024); it ends
+before the frozen start, so the runs on it pass a ``since`` (``run_watch``'s,
+for the tests only) and the command's run is the frozen one with no session
+yet.  The five output files of each zone are locked by ``DIGESTS``.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import sqlite3
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+_BASE = Path(__file__).resolve().parent / "test_backtest_baseline.py"
+_spec = importlib.util.spec_from_file_location("_forward_tz_base", _BASE)
+base = importlib.util.module_from_spec(_spec)
+sys.modules["_forward_tz_base"] = base
+_spec.loader.exec_module(base)
+copy_db = base.copy_db  # #1604's fixture database, reused as is
+SESSIONS, _tool, trading_days = base.SESSIONS, base._tool, base.trading_days
+
+# forward_watch imports round60_research and three_zone_preview, which import
+# hold_grid and with it same_pool_compare and perf_panel.  Other files reload
+# portfolio_research, so leave none of those behind: a later file would get
+# them bound to an older portfolio_research (as test_three_zone_preview).
+_OWN = {"same_pool_compare", "perf_panel", "hold_grid"} - set(sys.modules)
+lib = _tool("evidence_lib")
+pr = _tool("portfolio_research")
+r60 = _tool("round60_research")
+tzp = _tool("three_zone_preview")
+tool = _tool("forward_watch")
+for _name in _OWN:
+    sys.modules.pop(_name, None)
+
+TZ_SHA256 = "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc"
+DECISION = (
+    "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
+)
+ZONES = {"TZS": "short", "TZT": "trend", "TZW": "swing"}
+HOLDS = {"TZS": 5, "TZT": 10, "TZW": 20}
+DAYS = trading_days(SESSIONS)
+START = 244  # the tests' start: the pools have their history from session 240
+SINCE = DAYS[START]
+
+
+# --- the frozen entries ---------------------------------------------------------
+
+
+def test_the_three_zones_are_the_frozen_entries():
+    assert list(tool.WATCHES)[-3:] == ["TZS", "TZT", "TZW"]
+    for key, zone in ZONES.items():
+        assert tool.WATCHES[key] == {
+            "kind": "研究預覽",
+            "source": "three_zone_preview",
+            "source_version": 1,
+            "code": key,
+            "definitions_sha256": TZ_SHA256,
+            "since": date(2026, 12, 21),
+            "min_days": 60,
+            "registered": DECISION,
+        }
+        assert tool.TZ_ZONES[key] == zone
+        assert tool.source_problems(key) == []
+        assert tool.display(key) == key
+        assert tool.zone_sizing(key) == {"top": 5, "hold": HOLDS[key]}
+        spec = tool.definition(key)
+        frozen = tzp.definitions()
+        # read from the preview's definitions (the hash's text), not copied
+        assert {k: spec[k] for k in frozen["zones"][zone]} == frozen["zones"][zone]
+        assert spec["zone"] == zone and spec["dedupe"] == frozen["dedupe"]
+        assert spec["overlaps"] == frozen["overlaps"]
+        assert spec["hold"] == HOLDS[key]
+    assert tool.SOURCES["three_zone_preview"] is tzp
+    assert tzp.VERSION == 1 and tzp.FROZEN_SHA256 == TZ_SHA256
+    assert tzp.definitions_sha256() == TZ_SHA256
+    assert tool.ENGINES["three_zone_preview"] is tool.three_zone_pool
+    note = tool.KIND_NOTES["研究預覽"]
+    assert "不判下架" in note and "只能寫併區、留在研究預覽或不做" in note
+
+
+def test_every_other_entry_is_unchanged():
+    """The rows before the three zones and their sources as registered."""
+
+    assert list(tool.WATCHES)[:-3] == [
+        "X4",
+        "H2",
+        "H2-product",
+        "F2",
+        "P2",
+        "A1",
+        "X4-product",
+        "C1",
+        "BZ1",
+        "CC3",
+    ]
+    for name in tool.WATCHES:
+        assert tool.source_problems(name) == [], name
+
+
+def test_the_command_takes_the_zones_and_no_parameter(tmp_path):
+    choices = next(a for a in tool._parser()._actions if "--watch" in a.option_strings)
+    assert {"TZS", "TZT", "TZW"} <= set(choices.choices)
+    base_argv = ["--db", "x", "--out", str(tmp_path), "--watch", "TZS"]
+    for extra in (["--since", "2024-12-02"], ["--top", "10"], ["--hold", "5"]):
+        with pytest.raises(SystemExit) as stopped:
+            tool.main([*base_argv, *extra])
+        assert stopped.value.code == 2
+
+
+# --- the decision table (by hand) -------------------------------------------------
+
+
+def fake_result(key: str, days: int, **numbers) -> dict:
+    """A run's result with the numbers the decision reads."""
+
+    overlaps = {
+        name: {"mean": numbers.get(name, 0.2), "days": days, "skipped_days": 0}
+        for name in ("short_trend", "trend_swing", "short_swing")
+    }
+    return {
+        "watch": key,
+        "days": days,
+        "min_days": 60,
+        "curves": {
+            key: {"max_drawdown": numbers.get("drawdown", -0.10)},
+            "population": {"max_drawdown": numbers.get("pool_drawdown", -0.10)},
+        },
+        "excess": {"population": {"mean": numbers.get("excess", 0.0002)}},
+        "zone": {
+            "overlaps": overlaps,
+            "net_expectancy": {"trades": 9, "mean": numbers.get("net", 0.01)},
+        },
+    }
+
+
+def statuses(key: str, days: int = 60, **numbers) -> list[str]:
+    points = tool.zone_decision(key, fake_result(key, days, **numbers))["points"]
+    return [points[n]["status"] for n in ("1", "2", "3", "4")]
+
+
+def test_before_60_sessions_points_2_to_4_are_short_of_sample():
+    assert statuses("TZT", 59) == ["不成立", "樣本不足", "樣本不足", "樣本不足"]
+    assert statuses("TZT", 60) == ["不成立", "成立", "成立", "成立"]
+
+
+def test_point_2_fails_at_5_points_deeper_exactly():
+    # -0.15 - -0.10 = -0.05: 剛好深 5 點也不算 (#1608)
+    assert statuses("TZW", drawdown=-0.15, pool_drawdown=-0.10)[1] == "不成立"
+    assert statuses("TZW", drawdown=-0.1499, pool_drawdown=-0.10)[1] == "成立"
+    assert statuses("TZW", drawdown=-0.05, pool_drawdown=-0.20)[1] == "成立"
+
+
+def test_point_3_reads_the_adjacent_zones_only():
+    assert statuses("TZS", short_trend=0.5)[2] == "成立"  # ≤ 50%
+    assert statuses("TZS", short_trend=0.51)[2] == "不成立"
+    assert statuses("TZS", trend_swing=0.9, short_swing=0.9)[2] == "成立"
+    assert statuses("TZT", trend_swing=0.6)[2] == "不成立"  # both of its pairs
+    assert statuses("TZT", short_trend=0.6)[2] == "不成立"
+    assert statuses("TZW", short_trend=0.9, short_swing=0.9)[2] == "成立"
+    assert statuses("TZW", trend_swing=0.464)[2] == "成立"
+    assert statuses("TZW", trend_swing=None)[2] == "無法判定"
+
+
+def test_point_4_needs_a_net_gain_and_the_validations_direction():
+    assert statuses("TZW", net=-0.001)[3] == "不成立"
+    assert statuses("TZW", excess=-0.0001)[3] == "不成立"  # validation +4.15 bps
+    points = tool.zone_decision("TZT", fake_result("TZT", 60, excess=-0.0001))["points"]
+    assert points["4"]["direction"] == "不一致"
+    # the short pool's top 5 had no validation run
+    points = tool.zone_decision("TZS", fake_result("TZS", 60))["points"]
+    assert points["4"]["direction"] == "無法判定（驗證段沒有跑）"
+    assert points["4"]["status"] == "無法判定"
+    assert tool.TZ_VALIDATION["TZT"]["mean_bps"] == 3.88
+    assert tool.TZ_VALIDATION["TZW"]["t"] == 2.15
+
+
+# --- on the fixture copy ----------------------------------------------------------
+
+
+def no_window(monkeypatch):
+    research = lib._load("backtest_research")
+    monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
+
+
+APP_PATHS = ("STOCK_DB_PATH", "STOCK_DATA_DIR", "STOCK_RAW_DIR")
+
+
+def one_process(run):
+    """The command is one process per run; restore the app's paths."""
+
+    saved = {key: os.environ.get(key) for key in APP_PATHS}
+    try:
+        return run()
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def forward(db: Path, key: str, out: Path, since=SINCE, cutoff=None):
+    return one_process(lambda: tool.run_watch(db, key, out, cutoff=cutoff, since=since))
+
+
+def watch(db: Path, key: str, out: Path) -> int:
+    argv = ["--db", str(db), "--watch", key, "--out", str(out), "--min-free-gb", "0"]
+    return one_process(lambda: tool.main(argv))
+
+
+def edited(db: Path, tmp_path: Path, name: str, *statements: tuple) -> Path:
+    path = tmp_path / name / "stock.db"
+    path.parent.mkdir()
+    shutil.copy(db, path)
+    con = sqlite3.connect(path)
+    try:
+        for statement in statements:
+            con.execute(*statement)
+        con.commit()
+    finally:
+        con.close()
+    return path
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_csv(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+VOLATILE_LINES = ("- 副本：", "- 耗時 ", "- 重現：")
+
+
+def normalized(out: Path, copy: bool = True) -> dict[str, str]:
+    tables = read_json(out / "tables.json")
+    for key in tool.VOLATILE_KEYS:
+        tables.pop(key)
+    tables["copy"].pop("mtime")
+    if not copy:
+        tables.pop("copy")
+    summary = [
+        line
+        for line in (out / "summary.md").read_text(encoding="utf-8").splitlines()
+        if not line.startswith(VOLATILE_LINES)
+    ]
+    texts = {
+        "tables.json": json.dumps(tables, ensure_ascii=False, indent=2, default=str),
+        "summary.md": "\n".join(summary),
+    }
+    for name in ("equity.csv", "picks.csv", "trades.csv"):
+        texts[name] = (out / name).read_text(encoding="utf-8")
+    return texts
+
+
+def digests(out: Path) -> dict[str, str]:
+    return {
+        name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+        for name, text in normalized(out).items()
+    }
+
+
+@pytest.fixture(scope="module")
+def runs(copy_db, tmp_path_factory):  # noqa: F811
+    """Each zone and CC3 from ``SINCE`` to the copy's last session."""
+
+    root = tmp_path_factory.mktemp("tz")
+    for key in (*ZONES, "CC3"):
+        forward(copy_db, key, root / key)
+    return root
+
+
+def narrow_swing(item, met):
+    """The preview's zones cut for the tests: on the fixture the candidate
+    pool has at most 4 names, so the frozen swing zone takes every name of
+    the other two and they are always empty (cash).  Here the swing zone is
+    its top 1 and the trend zone leaves out the short zone's names, so each
+    zone keeps names (and some are still moved), to check what is bought."""
+
+    lists = ZONE_LISTS(item, met)
+    short = {pick.instrument_id for pick in lists["short"]}
+    trend = [pick for pick in lists["trend"] if pick.instrument_id not in short]
+    return {**lists, "trend": trend, "swing": lists["swing"][:1]}
+
+
+ZONE_LISTS = tzp.zone_lists
+
+
+@pytest.fixture(scope="module")
+def narrow(copy_db, tmp_path_factory):  # noqa: F811
+    root = tmp_path_factory.mktemp("tz-narrow")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(tzp, "zone_lists", narrow_swing)
+        for key in ZONES:
+            forward(copy_db, key, root / key)
+    return root
+
+
+# The zones' forward outputs on ``copy_db`` from ``SINCE`` (written by the
+# commit that added them, #1712): a change of the preview, the engine, the
+# costs or the report fails here and is a new entry, not an edit.
+DIGESTS = {
+    "TZS": {
+        "summary.md": "025c2cbc3afa853dcae4a7a951f23f73dfa11a64d86e401711a6589b52e234b3",
+        "tables.json": "5a863742f54c05600fb0a3dae5e4595e74330e6fd6a379d27a5200c1cd54031b",
+        "equity.csv": "3e2b2f8ebb695590b8f4fc9aed70d8f847ff4c5be095feb39c7d45bc4c9e5139",
+        "picks.csv": "9cd2d2ad92f40be91df3fdc2eab9d2f19e45229327b86b33fb5c1e7286982d03",
+        "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
+    },
+    "TZT": {
+        "summary.md": "b1e0b63f9c30303c1c6d835a2332b377ba25a5227a72400d319e0657bd9ca87c",
+        "tables.json": "9cb10cec75d976c9f33d73b60030a2896710a208e76a40a33cfbb36bfc60ee6e",
+        "equity.csv": "579b787ec220408e56fc33d2c13d491054ff27d4f7c0a5f039fa202d15d97a2b",
+        "picks.csv": "7b69eb9aebc72c84b1654689794cea219c9bb1099f5b69913a171bb2414158c1",
+        "trades.csv": "863e02da67002ef30f7fb8e6ba75746f78a7ae57773d51bbd71f68dc0e5201b9",
+    },
+    "TZW": {
+        "summary.md": "d92daf4db51a66a11659e2dbfbb6781ddd553dc9497cf71bb563fe0a658e3db2",
+        "tables.json": "f9beb419f9c08658c2e9387629ccc55517744d5f7ce84adc97194cfcec96077a",
+        "equity.csv": "748990a4bd0cdd56cb19ff07550f92ffa732ed1f322e428371f836191fe96652",
+        "picks.csv": "71b40d8efa75a12f8c09d1b28fd4aa9d1e4ff91495c0aaeb9ed3438d658aa51e",
+        "trades.csv": "a68c3dd8cc06156d1e7b08ae482e566577921e2841f5c0d6aef12061194c6799",
+    },
+}
+
+
+@pytest.mark.parametrize("key", list(ZONES))
+def test_the_zones_output_is_frozen(runs, key):
+    assert digests(runs / key) == DIGESTS[key]
+
+
+@pytest.mark.parametrize("key", list(ZONES))
+def test_a_zone_reports_its_kind_counts_and_decision(runs, key):
+    tables = read_json(runs / key / "tables.json")
+    assert (tables["watch"], tables["kind"], tables["min_days"]) == (
+        key,
+        "研究預覽",
+        60,
+    )
+    assert tables["sizing"] == {"top": 5, "hold": HOLDS[key]}
+    assert tables["days"] == SESSIONS - 1 - START < 60
+    assert tables["verdict"] == "樣本不足"
+    zone = tables["zone"]
+    assert zone["zone"] == ZONES[key] and zone["label"] == "研究預覽，未經驗證"
+    assert tables["pool"]["list_dates"] == tables["signal_days"] == SESSIONS - 1 - START
+    decision = tables["decision"]
+    assert [decision["points"][n]["status"] for n in "1234"] == [
+        "不成立",
+        "樣本不足",
+        "樣本不足",
+        "樣本不足",
+    ]
+    summary = (runs / key / "summary.md").read_text(encoding="utf-8")
+    lines = summary.splitlines()
+    assert lines[0] == f"# {key} 研究預覽的前瞻紀錄（forward_watch 第 1 版，#868）"
+    first = [line for line in lines if line.startswith("- ")][:3]
+    assert first[0].startswith("- 對加權指數超額（只列出）")
+    assert first[1].startswith("- 對同池全部超額")
+    assert first[2].startswith("- 判定：**樣本不足（累積 17／60 日）**")
+    assert "## 三區預覽（研究預覽，未經驗證）" in summary
+    assert "## 決策條件（#1695，樣本不足（累積 17／60 日）：只列數字，不判）" in summary
+    assert "提案只能寫併區、留在研究預覽或不做" in summary
+    assert f"第 {HOLDS[key]} 根收盤賣" in summary
+
+
+def test_the_zones_are_the_previews_de_duplicated_names(copy_db, runs, tmp_path):
+    """The preview's own run from ``SINCE`` gives the same lists: each
+    zone's names before (``picks.csv``, both statuses) and after the
+    de-duplication (``pick``); the last list date (no T+1) is not bought."""
+
+    one_process(lambda: tzp.run(copy_db, tmp_path / "preview", first=SINCE))
+    preview = read_csv(tmp_path / "preview" / "picks.csv")
+    signals = {d.isoformat() for d in DAYS[START:-1]}
+    for key, zone in ZONES.items():
+        expected = [
+            (row["list_date"], row["symbol"], row["status"], row["zone_rank"])
+            for row in preview
+            if row["zone"] == zone and row["list_date"] in signals
+        ]
+        got = [
+            (row["signal_date"], row["symbol"], row["status"], row["rank"])
+            for row in read_csv(runs / key / "picks.csv")
+        ]
+        assert got == expected, key
+    # the counts and the overlaps are the preview's ``stats`` on those days
+    days = [
+        r
+        for r in read_csv(tmp_path / "preview" / "days.csv")
+        if r["list_date"] in signals
+    ]
+    for key, zone in ZONES.items():
+        counts = read_json(runs / key / "tables.json")["zone"]["counts"]
+        after = [int(r[f"{zone}_after"]) for r in days]
+        assert counts["empty_days"] == sum(v == 0 for v in after)
+        assert counts["under_top_days"] == sum(v < 5 for v in after)
+
+
+def test_on_the_fixture_the_swing_zone_takes_every_name(runs):
+    """The frozen definition on the fixture: every short and trend name is
+    also in the swing zone, kept there, so those two zones buy nothing and
+    their equity is cash (not refilled); the swing zone is its pool."""
+
+    for key in ("TZS", "TZT"):
+        picks = read_csv(runs / key / "picks.csv")
+        assert picks and {(r["status"], r["kept_zone"]) for r in picks} == {
+            ("also_meets", "swing")
+        }
+        assert read_csv(runs / key / "trades.csv") == []
+        equity = read_csv(runs / key / "equity.csv")
+        assert {row[key] for row in equity} == {"1.00000000"}
+        counts = read_json(runs / key / "tables.json")["zone"]["counts"]
+        assert counts["empty_days"] == counts["under_top_days"] == SESSIONS - 1 - START
+        assert counts["mean_after"] == 0.0 and counts["mean_before"] > 0
+    swing = read_json(runs / "TZW" / "tables.json")
+    assert swing["counts"]["TZW"] == swing["counts"]["population"]
+    assert swing["zone"]["overlaps"]["trend_swing"]["mean"] == 1.0
+
+
+def test_only_the_names_after_the_de_duplication_are_bought(narrow):
+    runs = narrow
+    for key in ZONES:
+        picks = read_csv(runs / key / "picks.csv")
+        bought = {
+            (r["signal_date"], r["symbol"]) for r in picks if r["status"] == "pick"
+        }
+        moved = {
+            (r["signal_date"], r["symbol"]) for r in picks if r["status"] != "pick"
+        }
+        assert not bought & moved
+        trades = read_csv(runs / key / "trades.csv")
+        by_buy = {
+            DAYS[DAYS.index(date.fromisoformat(d)) + 1].isoformat(): d
+            for d, _ in bought | moved
+        }
+        for trade in trades:
+            assert (by_buy[trade["bought"]], trade["symbol"]) in bought, key
+        tables = read_json(runs / key / "tables.json")
+        assert tables["counts"][key]["bought"] == len(trades) > 0, key
+        assert len(bought) > 0 and len(moved) > 0 or key == "TZW"
+    # the swing zone is the longest: nothing of it is moved
+    assert all(r["status"] == "pick" for r in read_csv(runs / "TZW" / "picks.csv"))
+
+
+def test_the_net_expectancy_is_the_sold_trades_mean_by_hand(narrow):
+    runs = narrow
+    for key in ZONES:
+        trades = read_csv(runs / key / "trades.csv")
+        sold = [
+            float(t["proceeds"]) / float(t["cost"]) - 1 for t in trades if t["proceeds"]
+        ]
+        net = read_json(runs / key / "tables.json")["zone"]["net_expectancy"]
+        assert net["trades"] == len(sold)
+        if sold:
+            assert net["mean"] == pytest.approx(sum(sold) / len(sold), abs=1e-9)
+        else:
+            assert net["mean"] is None
+
+
+def test_a_short_zone_trade_by_hand(copy_db, narrow):
+    """The short zone's sold trades by hand: T+1's open plus 5 bps and the
+    fee, the 5th session's close less 5 bps, the fee and the tax (68.5 bps
+    the round trip), on the copy's adjusted bars."""
+
+    market = one_process(
+        lambda: pr.load_market(
+            copy_db, DAYS[0], narrow.parent / "raw-hand", capital_reduction=True
+        )
+    )
+    panel = market.panel
+    by_symbol = {symbol: iid for iid, (_, symbol, _) in panel.symbols.items()}
+    sessions = panel.sessions
+    checked = 0
+    for trade in read_csv(narrow / "TZS" / "trades.csv"):
+        if trade["how"] != "close":
+            continue
+        iid = by_symbol[trade["symbol"]]
+        bought = sessions.index(date.fromisoformat(trade["bought"]))
+        sold = sessions.index(date.fromisoformat(trade["sold"]))
+        assert sold - bought == 4  # the 5th session, the buy's the 1st
+        if market.quote(iid, sold) is None:  # after its last bar: its last close
+            continue
+        buy = market.quote(iid, bought).open * 1.0005 * 1.001425
+        sell = market.quote(iid, sold).close * 0.9995 * (1 - 0.001425 - 0.003)
+        expected = sell / buy - 1
+        got = float(trade["proceeds"]) / float(trade["cost"]) - 1
+        assert got == pytest.approx(expected, abs=1e-9), trade
+        checked += 1
+    assert checked > 0
+
+
+def test_the_trend_zones_names_before_are_cc3s(runs):
+    """The trend zone before the de-duplication is CC3's top 5: its listed
+    curve is CC3's row, number for number."""
+
+    zone = read_json(runs / "TZT" / "tables.json")
+    cc3 = read_json(runs / "CC3" / "tables.json")
+    before = zone["zone"]["before"]
+    assert before["same"] is False
+    assert before["absolute_mean"] == pytest.approx(cc3["absolute"]["mean"], abs=1e-15)
+    for name in ("total", "max_drawdown", "volatility"):
+        assert before["curve"][name] == pytest.approx(
+            cc3["curves"]["CC3"][name], abs=1e-12
+        )
+    # the same pool, all of it: the same benchmark
+    assert zone["curves"]["population"] == cc3["curves"]["population"]
+    # and the list before is CC3's picks
+    cc3_picks = [
+        (r["signal_date"], r["symbol"]) for r in read_csv(runs / "CC3" / "picks.csv")
+    ]
+    tz_picks = [
+        (r["signal_date"], r["symbol"]) for r in read_csv(runs / "TZT" / "picks.csv")
+    ]
+    assert tz_picks == cc3_picks
+
+
+def test_the_swing_zone_says_its_names_before_are_the_same(runs):
+    tables = read_json(runs / "TZW" / "tables.json")
+    assert tables["zone"]["before"]["same"] is True
+    assert "reference" not in tables["excess"]
+    summary = (runs / "TZW" / "summary.md").read_text(encoding="utf-8")
+    assert "去重前與去重後相同" in summary
+    short = read_json(runs / "TZS" / "tables.json")
+    assert short["zone"]["before"]["same"] is False and "reference" in short["excess"]
+
+
+def test_the_decision_numbers_by_hand(runs):
+    for key, zone in ZONES.items():
+        t = read_json(runs / key / "tables.json")
+        p = t["decision"]["points"]
+        mine, pool = (
+            t["curves"][key]["max_drawdown"],
+            t["curves"]["population"]["max_drawdown"],
+        )
+        assert p["2"]["gap"] == pytest.approx(mine - pool)
+        adjacent = {"short": ["short_trend"], "trend": ["short_trend", "trend_swing"],
+                    "swing": ["trend_swing"]}[zone]  # fmt: skip
+        assert list(p["3"]["overlaps"]) == adjacent
+        for name in adjacent:
+            assert p["3"]["overlaps"][name] == t["zone"]["overlaps"][name]["mean"]
+        assert p["4"]["days"] == t["days"]
+        assert p["4"]["excess_mean"] == t["excess"]["population"]["mean"]
+
+
+# --- causality and the start ------------------------------------------------------
+
+
+def test_only_signal_dates_from_the_start_count(narrow):
+    runs = narrow
+    for key in ZONES:
+        tables = read_json(runs / key / "tables.json")
+        assert tables["since"] == tables["first_signal"] == SINCE.isoformat()
+        picks = read_csv(runs / key / "picks.csv")
+        assert min(row["signal_date"] for row in picks) == SINCE.isoformat()
+        equity = read_csv(runs / key / "equity.csv")
+        assert equity[0]["date"] == DAYS[START + 1].isoformat()
+        trades = read_csv(runs / key / "trades.csv")
+        assert min(row["bought"] for row in trades) == DAYS[START + 1].isoformat()
+
+
+def test_a_later_start_drops_the_earlier_list_dates(copy_db, runs, tmp_path):
+    later = DAYS[START + 3]
+    out = tmp_path / "later"
+    forward(copy_db, "TZS", out, since=later)
+    picks = read_csv(out / "picks.csv")
+    assert min(row["signal_date"] for row in picks) == later.isoformat()
+    earlier = [
+        r
+        for r in read_csv(runs / "TZS" / "picks.csv")
+        if r["signal_date"] >= later.isoformat()
+    ]
+    assert picks == earlier
+
+
+def test_more_days_at_the_end_change_no_earlier_number(copy_db, tmp_path):
+    """The copy cut at a session and the longer copy with that cutoff give the
+    same files; without the cutoff, the earlier days' rows are the same."""
+
+    cut = DAYS[SESSIONS - 4]
+    short = edited(
+        copy_db,
+        tmp_path,
+        "short",
+        ("delete from market_bars where trading_date > ?", (cut.isoformat(),)),
+        ("delete from chip_snapshots where trading_date > ?", (cut.isoformat(),)),
+    )
+    for key in ZONES:
+        first, again, longer = (
+            tmp_path / f"{key}-{n}" for n in ("first", "again", "longer")
+        )
+        forward(short, key, first)
+        forward(copy_db, key, again, cutoff=cut)
+        forward(copy_db, key, longer)
+        assert normalized(again, copy=False) == normalized(first, copy=False), key
+        assert read_json(first / "tables.json")["days"] == SESSIONS - 4 - START
+        for name in ("equity.csv", "picks.csv"):
+            rows, more = read_csv(first / name), read_csv(longer / name)
+            assert len(more) > len(rows) and more[: len(rows)] == rows, (key, name)
+
+
+def test_the_frozen_command_before_any_session_after_the_start(
+    copy_db, tmp_path, monkeypatch, capsys
+):
+    """The command as frozen on a copy that ends before 2026-12-21: 0 days,
+    no simulation, 樣本不足, exit 0."""
+
+    no_window(monkeypatch)
+    for key in ZONES:
+        out = tmp_path / key
+        assert watch(copy_db, key, out) == 0
+        line = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+        assert (line["verdict"], line["days"], line["watch"]) == ("樣本不足", 0, key)
+        summary = (out / "summary.md").read_text(encoding="utf-8")
+        assert (
+            "樣本不足（累積 0／60 日）" in summary and "前瞻起日 2026-12-21" in summary
+        )
+        tables = read_json(out / "tables.json")
+        assert tables["pool"] == {"list_dates": 0, "no_pool": [], "mean_size": None}
+        assert tables["zone"]["counts"]["empty_days"] == 0
+        assert tables["zone"]["net_expectancy"] == {"trades": 0, "mean": None}
+
+
+def _changed_zones(monkeypatch):
+    zones = {**tzp.ZONES, "short": {**tzp.ZONES["short"], "hold": 3}}
+    monkeypatch.setattr(tzp, "ZONES", zones)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda mp: mp.setattr(tzp, "VERSION", 2), "version 2"),
+        (lambda mp: mp.setattr(tzp, "FROZEN_SHA256", "0" * 64), "not the frozen one"),
+        (_changed_zones, "definitions_sha256"),
+        (lambda mp: mp.setattr(r60, "VERSION", 2), "round60_research is version 2"),
+    ],
+)
+def test_a_changed_preview_is_refused(
+    copy_db, tmp_path, monkeypatch, capsys, change, message
+):
+    no_window(monkeypatch)
+    change(monkeypatch)
+    for key in ZONES:
+        out = tmp_path / key
+        assert watch(copy_db, key, out) == 2
+        refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])[
+            "refused"
+        ]
+        assert any(message in problem for problem in refused), refused
+        assert not out.exists()
