@@ -518,6 +518,54 @@ def test_the_endpoint_reads_the_rollups_and_the_check_results_and_writes_nothing
         assert db.scalar(select(func.count()).select_from(PerfRollup)) == 3
 
 
+def test_check_results_before_and_after_1699_read_alike(tmp_path):
+    """v1.2.134 / v1.2.135 files (no format, order, load) still read, the two new fields null (#1699 AC-3)."""
+    old = {
+        "baseline": "v1.2.133@4430fc56c461", "candidate": "v1.2.134@b0f26cbabe72",
+        "finished_at": "2026-12-20T12:12:00+00:00", "data_date": "2026-12-18", "project": "task-1668",
+        "rounds": 30, "verdict": "regressed",
+        "rule": {"ratio": 1.2, "min_delta_ms": 50.0, "min_extra_errors": 1, "min_samples": 30},
+        "pages": [{"overlap": "no", "visit": "first", "page": "home", "verdict": "ok", "reasons": [],
+                   "baseline": {"n": 30, "ok": 30, "p95": 634.2, "median": 600.0, "errors": 0},
+                   "candidate": {"n": 30, "ok": 30, "p95": 686.7, "median": 650.0, "errors": 0}}],
+        "requests": [{"overlap": "no", "visit": "first", "name": "stock-page", "verdict": "regressed",
+                      "reasons": ["p95"], "baseline": None, "candidate": None}],
+    }  # fmt: skip
+    new = dict(
+        old,
+        candidate="v1.2.136@cafe00000000",
+        finished_at="2026-12-22T12:12:00+00:00",
+        format=2,
+        order={
+            "mode": "sequential",
+            "reason": "migration",
+            "block_rounds": None,
+            "sequence": [],
+        },
+        load={"wait_limit_min": 30.0, "waited_s": 90.0, "waits": [], "loadavg": []},
+    )
+    odd = dict(
+        old,
+        candidate="odd",
+        finished_at="2026-12-21T12:12:00+00:00",
+        order="x",
+        load={"waited_s": True},
+    )
+    for name, body in (("v1.2.134", old), ("v1.2.136", new), ("odd", odd)):
+        (tmp_path / f"regress-{name}.json").write_text(json.dumps(body))
+    results = perf_trend.regress_results(tmp_path)
+    assert [
+        (r["candidate"], r["order_mode"], r["order_reason"], r["load_waited_s"])
+        for r in results
+    ] == [
+        ("v1.2.136@cafe00000000", "sequential", "migration", 90.0),
+        ("odd", None, None, None),
+        ("v1.2.134@b0f26cbabe72", None, None, None),
+    ]
+    assert [r["name"] for r in results[-1]["requests"]] == ["stock-page"]
+    assert results[-1]["pages"][0]["baseline"]["p95"] == 634.2
+
+
 def test_the_endpoint_without_rows_or_files(client):
     http, _ = client
     body = http.get("/api/system/perf").json()

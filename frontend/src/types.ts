@@ -2085,6 +2085,11 @@ export type PerfRegressResult = {
   finished_at: string | null
   verdict: PerfVerdict | null
   data_date: string | null
+  // #1699: 'interleaved' (ABBA) or 'sequential' (new migration) and the seconds the check waited for other
+  // containers; null for files before it.
+  order_mode?: 'interleaved' | 'sequential' | null
+  order_reason?: 'migration' | 'head_unknown' | null
+  load_waited_s?: number | null
   pages: PerfRegressRow[]
   requests: PerfRegressRow[]
 }

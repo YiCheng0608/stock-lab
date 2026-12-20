@@ -304,6 +304,13 @@ def version_comparison(rows: list[PerfRollup]) -> dict:
     return {"current": current, "previous": previous, "routes": routes}
 
 
+def _field(body: dict, section: str, key: str, kind):
+    """``body[section][key]`` when it is a KIND (bool is not a number), else None."""
+    value = body.get(section)
+    value = value.get(key) if isinstance(value, dict) else None
+    return value if isinstance(value, kind) and not isinstance(value, bool) else None
+
+
 def regress_results(log_dir: Path, shown: int = REGRESS_SHOWN) -> list[dict]:
     """The pre-deploy check's result files (``regress-<version>.json``), newest first; unreadable ones are skipped."""
     results = []
@@ -330,6 +337,11 @@ def regress_results(log_dir: Path, shown: int = REGRESS_SHOWN) -> list[dict]:
                 "finished_at": body.get("finished_at"),
                 "verdict": body.get("verdict"),
                 "data_date": body.get("data_date"),
+                # #1699: how the two versions were measured and how long the check waited for other containers;
+                # files before it (no ``format``) have neither, so both are null.
+                "order_mode": _field(body, "order", "mode", str),
+                "order_reason": _field(body, "order", "reason", str),
+                "load_waited_s": _field(body, "load", "waited_s", (int, float)),
                 "pages": body.get("pages") or [],
                 "requests": [
                     r
