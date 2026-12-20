@@ -3939,7 +3939,7 @@ class AiListReading(Base):
     cutoff_at: Mapped[datetime] = mapped_column(DateTime)
     input_hash: Mapped[str] = mapped_column(String(64))
     input_json: Mapped[dict[str, Any]] = mapped_column(JSON)
-    # done | failed | rejected
+    # done | failed | rejected | done_after_open (role=quant_review, #1686)
     status: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str | None] = mapped_column(String(60), nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)

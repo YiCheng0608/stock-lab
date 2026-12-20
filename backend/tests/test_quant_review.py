@@ -750,3 +750,89 @@ def test_a_failed_short_review_leaves_the_champion(short_env, alone):
     _without_reviews(short_env.db)
     assert _seen(short_env.db, "short") == seen
     assert "--- result status=done" in _log(short_env, "ai-short")
+
+
+def test_a_tie_in_rank_goes_by_instrument_id(tmp_path):
+    """Same rank: the lower instrument id first, as the tool's (rank, id) sort,
+    whatever order the rows were stored in."""
+
+    path = tmp_path / "ties.db"
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        for iid in range(1, 6):
+            db.add(
+                Instrument(
+                    id=iid,
+                    exchange="TWSE",
+                    symbol=f"{1000 + iid}",
+                    name=f"N{iid}",
+                    instrument_type="stock",
+                    status="active",
+                )
+            )
+        db.flush()
+        _pool(db, T1, "candidate_pool_v2", "evening",
+              [(4, 2, 5, True), (3, 2, 5, True), (5, 1, 5, True),
+               (2, None, 5, True), (1, None, 5, True)])  # fmt: skip
+        db.commit()
+        con = sqlite3.connect(path)
+        try:
+            pool = tool.stored_pools(con, "hold")[T1]
+            expected = tool.quant_names(pool, tool.REVIEW_CANDIDATES)
+        finally:
+            con.close()
+        got = quant_review.selection(db, "hold", T1).instrument_ids
+    engine.dispose()
+    assert got == expected == [5, 3, 4, 1, 2]
+
+
+@linux_only
+def test_maintenance_during_the_review_stores_no_review(hold_env, alone):
+    """Maintenance turned on during the review's call: the champion is stored and
+    done, the review is logged ``not_stored`` and leaves no row."""
+
+    from worker import job as worker_job
+
+    _hold_pool(hold_env)
+
+    def deploy_starts(payload):
+        worker_job.maintenance_on(hold_env.data, "deploy")
+        return _two(payload)
+
+    try:
+        code, _ = hold_job(hold_env, FakeCli(ok, deploy_starts))
+    finally:
+        worker_job.maintenance_off(hold_env.data, "deploy")
+    assert code == 0
+    log = _log(hold_env)
+    assert f"--- {ROLE} not_stored reason=maintenance" in log
+    assert "--- result status=done" in log
+    hold_env.db.rollback()
+    assert [row.role for row in _readings(hold_env.db)] == ["champion"]
+    assert not [
+        run
+        for run in hold_env.db.scalars(select(IngestionRun))
+        if ((run.metadata_json or {}).get("reading") or {}).get("role") == ROLE
+    ]
+
+
+@linux_only
+def test_an_error_before_the_review_starts_is_caught(hold_env, alone, monkeypatch):
+    """The review's own setup (its profile) failing is the review's failure: the
+    champion's result and exit stand."""
+
+    _hold_pool(hold_env)
+
+    def no_profiles_after_the_champion(self, *args):
+        # The challenger's slot: the champion's outcome is final by now.
+        monkeypatch.setattr(ai_list_reading, "PROFILES", {})
+
+    monkeypatch.setattr(ai_list._Run, "_challenger", no_profiles_after_the_champion)
+    cli = FakeCli(ok)
+    code, out = hold_job(hold_env, cli)
+    assert code == 0 and "ai-list status=done" in out and len(cli.prompts) == 1
+    assert [row.role for row in _readings(hold_env.db)] == ["champion"]
+    log = _log(hold_env)
+    assert f"--- {ROLE} status=failed reason=error:KeyError" in log
+    assert "--- result status=done" in log

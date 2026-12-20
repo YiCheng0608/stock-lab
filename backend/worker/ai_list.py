@@ -536,16 +536,17 @@ class _Run:
         quant order as its candidates (``worker.quant_review``).  Logged as
         ``--- quant_review`` lines only; any error is caught here."""
 
-        from . import ai_list_reading, quant_review
-        from .news_llm import preflight
+        from . import quant_review
 
         if not quant_review.ENABLED:
             return
         role = quant_review.ROLE
-        module = self._reading()
-        version = module.PROMPT_VERSION
-        profile = ai_list_reading.PROFILES[version]
         try:
+            from . import ai_list_reading
+            from .news_llm import preflight
+
+            version = self._reading().PROMPT_VERSION
+            profile = ai_list_reading.PROFILES[version]
             stored = quant_review.done_reading(db, self.today, version)
             if stored is not None:
                 self.log(

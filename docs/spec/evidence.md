@@ -12604,6 +12604,8 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 | 純量化 | `historical_sim` | 池裡入選的層級 5（市場訊號）股票，照池的名次取前 5 名（`same_pool_compare.quant_names`）。短線就是 S0，持有就是「#1604 前 5 名」；#1606、#1607 都沒有替換，BZ1 不放進來。 |
 | 量化加 AI 複核 | `live_push` | `role = quant_review` 的判讀（[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）：純量化那份名次的前 10 名（`REVIEW_CANDIDATES`）交給 AI，AI 挑最多 5 檔、排名次並給價位。要由排程（`trigger = scheduler`）在 D 的 09:00 開盤前（`finished_at` 早於 D 的 01:00 UTC）完成，才算當天的決策；之後才完成的記 `done_after_open`。#1686 上線之前這一組沒有紀錄，報告寫「尚無紀錄」。 |
 
+登記後的釐清（[#1686 決定 7885566179](https://github.com/YiCheng0608/stock-lab/issues/1686#issuecomment-7885566179)）：上表「AI 挑最多 5 檔」是短線版；持有版的複核照 `ai_hold_v1` 的提示詞與 schema 最多 10 檔，比較時照 `reading_picks` 只取 AI 名次 1～5（`TOP`），同原 AI 組的取法，兩組只差候選來源。不改定義與程式，`definitions_sha256` 不變。
+
 - **同池全部**（基準）：
   - 有原 AI 判讀的日子，用判讀輸入裡的全部候選股（`input_json` 的 `candidates`，依交易所＋代號對到標的，同 `ai_short_score_v1` 的 `short_pool`）。
   - 沒有原 AI 判讀的日子，用存下的晚上那輪入選股。
