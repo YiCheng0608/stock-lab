@@ -1,0 +1,233 @@
+{
+  "baseline": "branch@9531c7a85ff0",
+  "candidate": "slowed@e98f7c12de70",
+  "finished_at": "2026-12-20T04:23:57+00:00",
+  "data_date": "2026-12-18",
+  "project": "task-1668",
+  "rounds": 30,
+  "verdict": "regressed",
+  "rule": {
+    "ratio": 1.2,
+    "min_delta_ms": 50.0,
+    "min_extra_errors": 1,
+    "min_samples": 30
+  },
+  "pages": [
+    {
+      "overlap": "no",
+      "visit": "first",
+      "page": "stocks",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 1234.4,
+        "median": 869.9,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 1412.2,
+        "median": 833.8,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "revisit",
+      "page": "stocks",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 16.6,
+        "median": 12.0,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 14.1,
+        "median": 11.1,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    }
+  ],
+  "requests": [
+    {
+      "overlap": "no",
+      "visit": "first",
+      "name": "data-date",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 267.4,
+        "median": 9.4,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 196.0,
+        "median": 8.6,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "first",
+      "name": "home-summary",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 585.3,
+        "median": 375.4,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 577.1,
+        "median": 369.0,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "first",
+      "name": "home-holdings",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 199.0,
+        "median": 14.8,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 507.6,
+        "median": 320.0,
+        "errors": 0
+      },
+      "verdict": "regressed",
+      "reasons": [
+        "p95"
+      ]
+    },
+    {
+      "overlap": "no",
+      "visit": "first",
+      "name": "stocks-30",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 1234.4,
+        "median": 869.9,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 1412.2,
+        "median": 833.8,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "revisit",
+      "name": "data-date",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 6.1,
+        "median": 3.8,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 4.5,
+        "median": 3.8,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "revisit",
+      "name": "home-summary",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 5.2,
+        "median": 4.2,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 5.3,
+        "median": 3.9,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    },
+    {
+      "overlap": "no",
+      "visit": "revisit",
+      "name": "home-holdings",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 15.7,
+        "median": 11.3,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 318.5,
+        "median": 316.1,
+        "errors": 0
+      },
+      "verdict": "regressed",
+      "reasons": [
+        "p95"
+      ]
+    },
+    {
+      "overlap": "no",
+      "visit": "revisit",
+      "name": "stocks-30",
+      "baseline": {
+        "n": 30,
+        "ok": 30,
+        "p95": 16.6,
+        "median": 12.0,
+        "errors": 0
+      },
+      "candidate": {
+        "n": 30,
+        "ok": 30,
+        "p95": 14.1,
+        "median": 11.1,
+        "errors": 0
+      },
+      "verdict": "ok",
+      "reasons": []
+    }
+  ]
+}
