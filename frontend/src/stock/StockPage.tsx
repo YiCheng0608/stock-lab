@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { getNews, getStock, getStockBars } from '../api'
 import {
@@ -20,6 +20,8 @@ import {
   sourceLabel,
 } from '../App'
 import { Card, EmptyState, Tabs, tabId, tabPanelId } from '../components/ui'
+import { useReturnTarget } from '../components/useReturnMemory'
+import { returnLinkText } from '../returnMemory'
 import { StockNewsTimeline } from '../news/NewsViews'
 import { stockNewsParams } from '../news/newsView'
 import { StockPlanPanel } from '../tracking/TrackingViews'
@@ -36,6 +38,18 @@ import { STOCK_TABS, parseStockTab, stockTabSearch, type StockTab } from './stoc
 
 // The stock page (/stocks/:exchange/:symbol), its own script (Issue 1666): it and its charts (ECharts) load when the
 // route is opened, so the home page and the directory never download them. App.tsx's route table loads it.
+// 「← 回到{列表}」(Issue 1667, DESIGN_SYSTEM §4 返回保留): opened from a list, it is the browser's back, so the list comes
+// back from the cache at its scroll with the focus on the link used; otherwise the stock directory as before.
+export function ReturnLink() {
+  const target = useReturnTarget()
+  const navigate = useNavigate()
+  return <Link to={target.path} className="back-link" onClick={(event) => {
+    if (!target.back || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    navigate(-1)
+  }}>{returnLinkText(target.label)}</Link>
+}
+
 export function StockPage() {
   const { exchange = '', symbol = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -78,7 +92,7 @@ export function StockPage() {
     instrument: data.instrument.exchange + ':' + data.instrument.symbol,
   }
   return <div className="page stock-page">
-    <Link to="/stocks" className="back-link">← 回到個股</Link>
+    <ReturnLink />
     <StockHeader symbol={data.instrument.symbol} name={data.instrument.name} exchange={data.instrument.exchange} typeLabel={instrumentTypeLabel(data.instrument.instrument_type)} instrumentType={data.instrument.instrument_type} dailyBars={dayBars.data?.bars} latestChange={dayBars.data?.latest_change} halt={data.trading_halt} loading={dayBars.isLoading}>
       <StockCutoffControl asOf={asOf} effectiveDate={asOf ? null : data.news_cutoff?.as_of ?? data.decision_summary?.data_cutoff ?? null} onApply={(submitted) => { const next = new URLSearchParams(searchParams); if (submitted) next.set('as_of', submitted); else next.delete('as_of'); setSearchParams(next) }} />
     </StockHeader>

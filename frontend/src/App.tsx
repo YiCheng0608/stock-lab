@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import {
   deletePortfolio,
@@ -86,13 +86,14 @@ import { CoverageSummaryMetrics, backfillSessionsLabel, coverageReasonLabels } f
 import { HotGroupsSection, ThemeDetailView, ThemesBoardView } from './themes/ThemeViews'
 import { TodayListsSection } from './candidates/MainstreamViews'
 import { StockPlanPanel, TrackingClientProvider, TrackingSection, type TrackingClient } from './tracking/TrackingViews'
-import { DEFAULT_MEMBER_SORT, THEME_BOARD_LIMIT, THEME_NEWS_LIMIT, TODAY_BOARD_LIMIT, memberQuery, parseThemeTab, type ThemeTab } from './themes/themeBoards'
+import { DEFAULT_MEMBER_SORT, THEME_BOARD_LIMIT, THEME_NEWS_LIMIT, TODAY_BOARD_LIMIT, memberQuery, parseBoard, parseThemeTab, type ThemeTab } from './themes/themeBoards'
 import { NewsDetailView, NewsListView } from './news/NewsViews'
 import { HoldingAlertState, MarketSummaryLine, TodayHeader } from './today/TodayViews'
 import { AiListSection } from './today/AiListSection'
 import { WhenVisible, deferredComponent } from './components/Deferred'
 import { newsFiltersFromSearch, newsListParams, newsPageSearch, type NewsFilters } from './news/newsView'
-import { ACTIONS_PAGE_LIMIT, ACTION_STATE_LABELS, ACTION_TIER_PREVIEW, DEFAULT_ACTION_VIEW, previewTiers, stockResearchPath, tierSections } from './actions/actionTiers'
+import { ACTIONS_PAGE_LIMIT, ACTION_STATE_LABELS, ACTION_TIER_PREVIEW, actionFiltersFromSearch, actionFiltersSearch, previewTiers, stockResearchPath, tierSections } from './actions/actionTiers'
+import type { ActionFilterParams } from './actions/actionTiers'
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
@@ -459,12 +460,25 @@ function NewsDetailPage() {
   return <QueryState loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}>{query.data && <NewsDetailView item={query.data} />}</QueryState>
 }
 
+export const HOME_GROUPS_PARAM = 'groups'
+// The home page's address with another hot-groups board; the other parameters (the list tabs) stay.
+export function homeGroupsSearch(params: URLSearchParams, board: ThemeBoard): URLSearchParams {
+  const next = new URLSearchParams(params)
+  if (board === 'industry') next.delete(HOME_GROUPS_PARAM)
+  else next.set(HOME_GROUPS_PARAM, board)
+  return next
+}
+
 export function TodayPage() {
   // Issue 1665: the header line and the market line read /home/summary, the holding-risk alert /home/holdings; the
   // home page no longer loads the dashboard, whose themes, actions and signal counts it never showed.
   const summary = useQuery<HomeSummary>({ queryKey: ['home-summary'], queryFn: ({ signal }) => getHomeSummary({ signal }) })
   const holdings = useQuery<HomeHoldings>({ queryKey: ['home-holdings'], queryFn: ({ signal }) => getHomeHoldings({ signal }) })
-  const [board, setBoard] = useState<ThemeBoard>('industry')
+  // Issue 1667: the hot-groups tab is in the URL (?groups=theme; the industry board writes nothing), so back from a group
+  // or a stock it is the same; the list tabs already are (?list=).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const board = parseBoard(searchParams.get(HOME_GROUPS_PARAM))
+  const setBoard = (next: ThemeBoard) => setSearchParams(homeGroupsSearch(searchParams, next), { replace: true })
   // The chart beside the list from 1280px; below that a row opens its own card (#665, DESIGN_SYSTEM §5 候選列表).
   const wide = useMinWidth(TERMINAL_MIN_WIDTH)
   const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: ({ signal }) => getThemeBoard(board, TODAY_BOARD_LIMIT, { signal }) })
@@ -687,17 +701,45 @@ export function stockDirectoryQuery(state: StockDirectoryState) {
   }
 }
 
+// The directory's filters, sort and page in its URL (Issue 1667, DESIGN_SYSTEM §4 返回保留): the back button brings the
+// same state, hence the same query key and the cached rows. Defaults write nothing; unknown values read as defaults.
+const STOCK_TYPES: ReadonlySet<string> = new Set(['stock', 'etf', 'ipo'])
+export function stockDirectoryFromSearch(params: URLSearchParams): StockDirectoryState {
+  const sort = params.get('sort') ?? ''
+  const page = Number(params.get('page'))
+  const type = params.get('type') ?? ''
+  return {
+    // A hand-typed URL can be longer than the API takes (Issue 602).
+    search: (params.get('q') ?? '').trim().slice(0, SEARCH_MAX_LENGTH),
+    page: Number.isInteger(page) && page > 1 ? page : 1,
+    type: STOCK_TYPES.has(type) ? type : '',
+    watchlist: params.get('watchlist') === '1',
+    sort: STOCK_SORTS.some((option) => option.id === sort) ? sort as StockSort : DEFAULT_STOCK_SORT,
+  }
+}
+
+export function stockDirectorySearch(state: StockDirectoryState): string {
+  const params = new URLSearchParams()
+  if (state.search) params.set('q', state.search)
+  if (state.type) params.set('type', state.type)
+  if (state.watchlist) params.set('watchlist', '1')
+  if (state.sort !== DEFAULT_STOCK_SORT) params.set('sort', state.sort)
+  if (state.page > 1) params.set('page', String(state.page))
+  const text = params.toString()
+  return text ? '?' + text : ''
+}
+
 function StocksPage() {
-  // The navbar search lands here as /stocks?q=...
-  const [searchParams] = useSearchParams()
-  // A hand-typed URL can be longer than the API takes (Issue 602).
-  const navQuery = (searchParams.get('q') ?? '').slice(0, SEARCH_MAX_LENGTH)
-  const [draft, setDraft] = useState(navQuery)
-  const [state, setState] = useState<StockDirectoryState>({ search: navQuery, page: 1, type: '', watchlist: false, sort: DEFAULT_STOCK_SORT })
-  const change = (next: Partial<Omit<StockDirectoryState, 'page'>>) => setState((current) => changeStockDirectory(current, next))
-  useEffect(() => { setDraft(navQuery); change({ search: navQuery }) }, [navQuery])
+  // The navbar search lands here as /stocks?q=...; every filter is in the URL (stockDirectoryFromSearch).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const state = stockDirectoryFromSearch(searchParams)
+  const [draft, setDraft] = useState(state.search)
+  useEffect(() => { setDraft(state.search) }, [state.search])
+  // A filter change replaces the entry: the back button leaves the directory instead of stepping through filters.
+  const show = (next: StockDirectoryState) => setSearchParams(stockDirectorySearch(next), { replace: true })
+  const change = (next: Partial<Omit<StockDirectoryState, 'page'>>) => show(changeStockDirectory(state, next))
   const { search, type, watchlist, sort } = state
-  const setPage = (page: number) => setState((current) => ({ ...current, page }))
+  const setPage = (page: number) => show({ ...state, page })
   const query = useQuery(stockDirectoryQuery(state))
   const submit = (value = draft.trim()) => change({ search: value })
   const clear = () => { setDraft(''); change({ search: '' }) }
@@ -895,18 +937,52 @@ export function WatchRedirect() {
 
 type ActionFilterState = { q?: string; view: ActionView; include_etf?: boolean }
 
+export const actionRequestFilters = ({ search, view, includeEtf }: ActionFilterParams): ActionFilterState => ({ q: search || undefined, view, include_etf: includeEtf || undefined })
+
+// 我的追蹤's first-page request (one query key per filter state; Issue 1667 counts its requests on a return).
+export function actionsFirstPageQuery(filters: ActionFilterState) {
+  return {
+    queryKey: ['actions', filters] as const,
+    queryFn: ({ signal }: { signal?: AbortSignal }) => getActions({ ...filters, limit: ACTIONS_PAGE_LIMIT }, { signal }),
+  }
+}
+
+
+type TierCursors = Record<number, Array<string | null>>
+
+// The tiers' requested pages kept in the history entry (a back or a reload of the entry brings them); anything else reads
+// as none.
+export function tierCursorsFromState(state: unknown): TierCursors {
+  const value = (state as { tierCursors?: unknown } | null)?.tierCursors
+  if (!value || typeof value !== 'object') return {}
+  const cursors: TierCursors = {}
+  for (const [tier, list] of Object.entries(value)) {
+    if (/^[0-9]+$/.test(tier) && Array.isArray(list) && list.every((cursor) => cursor === null || typeof cursor === 'string')) cursors[Number(tier)] = list
+  }
+  return cursors
+}
 
 // 我的追蹤 (/watch, formerly the action centre; action_tier_v1, UI_COPY_SPEC §5): one first-page request for the counts
 // and the top rows; each tier's 顯示更多 pages that tier only.
 export function ActionsPage() {
-  const [draft, setDraft] = useState('')
-  const [search, setSearch] = useState('')
-  const [view, setView] = useState<ActionView>(DEFAULT_ACTION_VIEW)
-  const [includeEtf, setIncludeEtf] = useState(false)
+  // Issue 1667: the search and filters are in the URL, the tiers' 顯示更多 pages in the history entry's state, so the
+  // back button from a stock page shows the same rows from the cache.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { search, view, includeEtf } = actionFiltersFromSearch(searchParams, SEARCH_MAX_LENGTH)
+  const [draft, setDraft] = useState(search)
+  useEffect(() => { setDraft(search) }, [search])
   // Requested tier pages: per tier, the cursor of each page (null for the tier's first page).
-  const [tierCursors, setTierCursors] = useState<Record<number, Array<string | null>>>({})
-  const filters: ActionFilterState = { q: search || undefined, view, include_etf: includeEtf || undefined }
-  const query = useQuery({ queryKey: ['actions', filters], queryFn: ({ signal }) => getActions({ ...filters, limit: ACTIONS_PAGE_LIMIT }, { signal }) })
+  const tierCursors = tierCursorsFromState(location.state)
+  const setTierCursors = (update: (current: TierCursors) => TierCursors) => {
+    const next = update(tierCursors)
+    if (next !== tierCursors) navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: { tierCursors: next } })
+  }
+  // A filter change replaces the entry and starts every tier again from its first rows (the state is not carried).
+  const showFilters = (next: Partial<ActionFilterParams>) => setSearchParams(actionFiltersSearch({ search, view, includeEtf, ...next }), { replace: true })
+  const filters = actionRequestFilters({ search, view, includeEtf })
+  const query = useQuery(actionsFirstPageQuery(filters))
   // A tier with rows but none on the first page shows its first rows on load (#301 review M2); 顯示更多 continues after them.
   const previews = query.data ? previewTiers(query.data) : []
   const requested = [
@@ -926,9 +1002,8 @@ export function ActionsPage() {
     if (result?.data) (tierPages[tier] ??= []).push(result.data)
     if (result?.isLoading) loadingTiers.add(tier)
   })
-  const resetTiers = () => setTierCursors({})
-  const submit = (value = draft.trim()) => { setSearch(value); resetTiers() }
-  const clear = () => { setDraft(''); setSearch(''); resetTiers() }
+  const submit = (value = draft.trim()) => showFilters({ search: value })
+  const clear = () => { setDraft(''); showFilters({ search: '' }) }
   const lastPage = (tier: number) => tierPages[tier]?.[tierPages[tier].length - 1]
   const canLoadMore = (tier: number) => (!tierCursors[tier] && !previews.includes(tier)) || loadingTiers.has(tier) || Boolean(lastPage(tier)?.meta.next_cursor)
   const loadMore = (tier: number) => setTierCursors((current) => {
@@ -946,7 +1021,7 @@ export function ActionsPage() {
         <h1>我的追蹤</h1>
       </div>
       <div className="filter-row"><SearchBox draft={draft} query={search} placeholder="搜尋代號或名稱" onDraftChange={setDraft} onSubmit={submit} onClear={clear} /></div>
-      {query.data && <ActionFilters summary={query.data.summary} view={view} includeEtf={includeEtf} searching={Boolean(search)} onViewChange={(next) => { setView(next); resetTiers() }} onIncludeEtfChange={(next) => { setIncludeEtf(next); resetTiers() }} />}
+      {query.data && <ActionFilters summary={query.data.summary} view={view} includeEtf={includeEtf} searching={Boolean(search)} onViewChange={(next) => showFilters({ view: next })} onIncludeEtfChange={(next) => showFilters({ includeEtf: next })} />}
     </section>
     <PortfolioSubsection />
     <TrackingSection part="open" />
