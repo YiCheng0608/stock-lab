@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { getH2 } from '../api'
+import { getH2, type RequestOptions } from '../api'
 import { Badge, Card, DateBadge, EmptyState, Skeleton } from '../components/ui'
 import type { H2Item, H2Response } from '../types'
 import { formatDate } from './candidates'
@@ -14,8 +14,8 @@ import { ScreenList, errorReason } from './ScreenList'
 // 主流族群前 20 (ScreenList). The first line has no group part; the second is 「距一年高點」 and 「今日名單 #n」.
 
 // /api/h2 only once the third list is open (as /api/mainstream, decision 6893166683).
-export function h2QueryOptions(kind: TodayListKind, fetch: () => Promise<H2Response> = () => getH2()) {
-  return { queryKey: ['h2', 'latest'] as const, queryFn: fetch, enabled: kind === 'h2' }
+export function h2QueryOptions(kind: TodayListKind, fetch: (options?: RequestOptions) => Promise<H2Response> = (options) => getH2(undefined, options)) {
+  return { queryKey: ['h2', 'latest'] as const, queryFn: ({ signal }: { signal?: AbortSignal }) => fetch({ signal }), enabled: kind === 'h2' }
 }
 
 // 「距一年高點 -3.21%」 in the list's number type, no tone: it is a distance, not a change.

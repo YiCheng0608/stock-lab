@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import ReactEChartsModule from 'echarts-for-react'
 
+import { deferredComponent } from '../components/Deferred'
 import { Term } from '../components/Term'
 import { UnlessPageDate } from '../components/pageDate'
 import { Badge, Card, CardList, DataTable, DateBadge, EmptyState, RetryButton, ScoreBar, Skeleton, Stat, StrengthChip, Tabs, cx, tabId, tabPanelId, type Column } from '../components/ui'
@@ -67,8 +67,8 @@ import {
 } from './themeBoards'
 import './themeHeat.css'
 
-// Vite resolves the ESM default export; under plain Node (scripts/ci-test.cjs) the CJS build arrives as its module object.
-const ReactECharts = (ReactEChartsModule as unknown as { default?: typeof ReactEChartsModule }).default ?? ReactEChartsModule
+// The heat line's ECharts code loads with the theme page's trend card, not with the home page's hot groups (Issue 1666).
+const TrendChart = deferredComponent(() => import('./TrendChart').then((module) => module.TrendChart), <Skeleton height={240} label="走勢圖載入中…" className="chart-skeleton" />, '走勢圖')
 
 function documentTheme(): ChartTheme {
   const style = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
@@ -451,7 +451,7 @@ function TrendCard({ trend, dataDate }: { trend: readonly ThemeTrendPoint[]; dat
       {option ? (
         <>
           <div className="trend-stage">
-            <ReactECharts option={option} notMerge lazyUpdate autoResize opts={{ renderer: 'canvas' }} style={{ width: '100%', height: 240 }} role="img" aria-label="族群熱度分數走勢圖；數值見下方資料表" />
+            <TrendChart option={option} />
           </div>
           <details className="details chart-data-table">
             <summary>查看走勢資料表</summary>

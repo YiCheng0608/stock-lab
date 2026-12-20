@@ -10,7 +10,7 @@ import type { MainstreamItem, StockBarsInterval } from '../types'
 export function MainstreamChart({ item }: { item: Pick<MainstreamItem, 'instrument'> }) {
   const [interval, setInterval] = useState<StockBarsInterval>('day')
   const { exchange, symbol, name } = item.instrument
-  const bars = useQuery({ queryKey: ['stock-bars', exchange, symbol, interval], queryFn: () => getStockBars(exchange, symbol, interval) })
+  const bars = useQuery({ queryKey: ['stock-bars', exchange, symbol, interval], queryFn: ({ signal }) => getStockBars(exchange, symbol, interval, undefined, { signal }) })
   return (
     <StockBarsChart
       interval={interval}

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 
-import { getMainstream } from '../api'
+import { getMainstream, type RequestOptions } from '../api'
 import { Badge, Card, DateBadge, EmptyState, Skeleton, Tabs, cx, tabId, tabPanelId } from '../components/ui'
 import type { CandidateItem, CandidatesResponse, MainstreamItem, MainstreamResponse } from '../types'
 import '../styles/mainstream.css'
@@ -33,8 +33,6 @@ import { ScreenList, errorReason, type ScreenItem } from './ScreenList'
 
 const LISTS_ID = 'today-list'
 
-// The page imports the chart from here too, so App.tsx needs one import line (decision 6893166683).
-export { MainstreamChart } from './MainstreamChart'
 
 export type TodayListsProps = {
   // onRetry: the rule list's own retry when it failed to load (Issue 1663).
@@ -48,8 +46,8 @@ export type TodayListsProps = {
 }
 
 // /api/mainstream only once the second list is open (decision 6893166683): the today list's page requests nothing more.
-export function mainstreamQueryOptions(kind: TodayListKind, fetch: () => Promise<MainstreamResponse> = () => getMainstream()) {
-  return { queryKey: ['mainstream', 'latest'] as const, queryFn: fetch, enabled: kind === 'mainstream' }
+export function mainstreamQueryOptions(kind: TodayListKind, fetch: (options?: RequestOptions) => Promise<MainstreamResponse> = (options) => getMainstream(undefined, options)) {
+  return { queryKey: ['mainstream', 'latest'] as const, queryFn: ({ signal }: { signal?: AbortSignal }) => fetch({ signal }), enabled: kind === 'mainstream' }
 }
 
 // The tabs scroll sideways when they do not fit (390px, #1019): the selected one, also when opened from the address

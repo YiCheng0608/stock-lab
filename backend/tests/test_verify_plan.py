@@ -52,6 +52,7 @@ TREE = {
         "import { MarketPage } from './market/MarketPage'\n"
         "import { MainstreamChart } from './candidates/MainstreamChart'\n"
         "import { TodayListsSection } from './candidates/MainstreamViews'\n"
+        "const StockPage = () => import('./stock/StockPage')\n"
     ),
     "styles.css": "body {}\n",
     "components/ui/index.ts": (
@@ -79,6 +80,11 @@ TREE = {
     ),
     "stock/stockSummary.ts": "import { unmetText } from './strategyBoard'\n",
     "stock/StockCutoffControl.tsx": "export const StockCutoffControl = 1\n",
+    # Issue 1666: the stock page, out of App.tsx and loaded with its route.
+    "stock/StockPage.tsx": (
+        "import { StockHeader } from './StockHeader'\n"
+        "import { StockSummaryCard } from './StockSummaryCard'\n"
+    ),
     "news/NewsViews.tsx": "export const AiBadge = 1\n",
     "candidates/CandidateViews.tsx": (
         "import { AiBadge } from '../news/NewsViews'\n"

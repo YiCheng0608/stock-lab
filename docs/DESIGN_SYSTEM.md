@@ -201,7 +201,7 @@
 | 輸入框 | 底 `--color-bg-alt`、1px 邊、圓角 8px、padding 12px 16px；focus 邊線轉主色，無外框光暈。 |
 | 分頁籤（tabs） | 文字 tabs，選中者主文字色加 2px 主色底線；用於指標面板（MACD／RSI／KD／布林）、新聞國內／國際／官方公告、族群產業／題材。 |
 | 空狀態 | 卡片內置中 muted 文字「無資料」加一行原因（如「日線不足 60 根」），不用插圖。載入失敗時，原因下面可放一顆小的 secondary「重試」（`btn-sm`，與原因間距 `--space-2`），只重新取得該區塊（[#1663](https://github.com/YiCheng0608/stock-lab/issues/1663)）。 |
-| 載入 | 卡片骨架（`--color-bg-elevated` 條塊，淡入淡出），不用旋轉圖示。 |
+| 載入 | 卡片骨架（`--color-bg-elevated` 條塊，淡入淡出），不用旋轉圖示。延後載入的圖表（[#1666](https://github.com/YiCheng0608/stock-lab/issues/1666)，[API 快取與前端載入](spec/api_cache.md#前端)）：圖表的位置還沒進入視窗時是同高的空 card，不標忙碌；進入視窗、程式載入中才換骨架。 |
 | Toast／錯誤 | 右上角 card 樣式，左側 4px 色條（success／warning／error）。 |
 
 ### 5.1 窄版與手機的表格呈現

@@ -31,7 +31,7 @@ const SUITES = [
   { file: 'stock/strategyBoard.test.tsx' },
   { file: 'stock/stockSummary.test.tsx' },
   { file: 'stock/stockFundamentals.test.tsx' },
-  { file: 'today/today.test.tsx' },
+  { file: 'today/today.test.tsx', runners: ['runHomeLoadingChecks'] },
   { file: 'market/market.test.tsx' },
   { file: 'actions/actions.test.tsx' },
   { file: 'tables.test.tsx' },
@@ -42,6 +42,7 @@ const SUITES = [
   { file: 'coverage/coverage.test.tsx' },
   { file: 'stock/researchGap.test.tsx' },
   { file: 'stock/gapWording.test.tsx' },
+  { file: 'dataCache.test.tsx', runners: ['runDataCacheChecks'] },
 ]
 
 // Test files that cannot run here: path relative to src -> why (needs a browser/DOM or a guarded environment) and

@@ -12,7 +12,7 @@ import { aiChartLevels, aiPickName } from './aiList'
 export function CandidateChart({ item }: { item: CandidateItem }) {
   const [interval, setInterval] = useState<StockBarsInterval>('day')
   const { exchange, symbol, name } = item.instrument
-  const bars = useQuery({ queryKey: ['stock-bars', exchange, symbol, interval], queryFn: () => getStockBars(exchange, symbol, interval) })
+  const bars = useQuery({ queryKey: ['stock-bars', exchange, symbol, interval], queryFn: ({ signal }) => getStockBars(exchange, symbol, interval, undefined, { signal }) })
   return (
     <StockBarsChart
       interval={interval}
@@ -33,7 +33,7 @@ export function CandidateChart({ item }: { item: CandidateItem }) {
 export function AiPickChart({ pick }: { pick: AiListPick }) {
   const [interval, setInterval] = useState<StockBarsInterval>('day')
   const exchange = pick.exchange ?? 'TWSE'
-  const bars = useQuery({ queryKey: ['stock-bars', exchange, pick.symbol, interval], queryFn: () => getStockBars(exchange, pick.symbol, interval) })
+  const bars = useQuery({ queryKey: ['stock-bars', exchange, pick.symbol, interval], queryFn: ({ signal }) => getStockBars(exchange, pick.symbol, interval, undefined, { signal }) })
   return (
     <StockBarsChart
       interval={interval}
