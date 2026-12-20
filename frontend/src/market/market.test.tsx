@@ -12,6 +12,7 @@ import { removedCopyIn } from '../removedCopy.fixtures'
 import { CLOSE_ONLY_NOTE, STOCK_BARS_LIMIT, axisDigits, buildBarsChartOption, chartLayout, isCloseOnlySeries, priceDigits, readChartTheme } from '../stock/stockBars'
 import { IndexTablePanel, IndexTableView, MarketChartView, MarketOverviewPanel, MarketOverviewView } from './MarketViews'
 import { MarketPage } from './MarketPage'
+import { MarketRoute } from '../App'
 import { indexRows, overviewWithIndexes } from './market.fixtures'
 import {
   INDEX_SOURCE_NOTE, INDEX_SPECS, TAIEX, TAIFEX_ATTRIBUTION,
@@ -104,11 +105,18 @@ const chart = (key: string, data: StockBarsResponse | undefined, extra: { loadin
 const nav = MAIN_NAV.map((item) => `${item.to} ${item.label}`)
 check(nav[0] === '/ 今日名單' && nav[1] === '/market 大盤' && nav.length === 6, `MAIN_NAV: 大盤 is second of six, got ${JSON.stringify(nav)}`)
 const routes = (AppModule as Record<string, unknown>).APP_ROUTES as ReadonlyArray<{ path: string; element: ReactElement }> | undefined
-check(routes?.find((route) => route.path === '/market')?.element.type === MarketPage, '/market route renders MarketPage')
+// Issue 1666: /market is its own script (App.tsx MarketRoute); the route table holds the loader, whose module is MarketPage.
+check(routes?.find((route) => route.path === '/market')?.element.type === MarketRoute, '/market route loads MarketPage on demand (MarketRoute)')
 const App = (AppModule as Record<string, unknown>).default as () => ReactElement
-const shell = render('/market', <App />)
-check(!shell.includes('找不到此頁') && shell.includes('<h1>大盤</h1>'), `/market is not a 404 and its title is 大盤: ${text(shell).slice(0, 200)}`)
-check(/<a[^>]*class="active"[^>]*href="\/market"[^>]*>大盤<\/a>|<a[^>]*href="\/market"[^>]*class="active"[^>]*>大盤<\/a>|aria-current="page"[^>]*href="\/market"|href="\/market"[^>]*aria-current="page"/.test(shell), '/market: the navbar marks 大盤 as the current page')
+// Before its script arrives the route draws the page skeleton, not a 404.
+const loadingShell = render('/market', <App />)
+check(!loadingShell.includes('找不到此頁') && loadingShell.includes('aria-busy="true"'), `/market before its script loads: a skeleton, not a 404: ${text(loadingShell).slice(0, 200)}`)
+const routeChecks = (async () => {
+  check(await MarketRoute.preload() === MarketPage, '/market route loads MarketPage')
+  const shell = render('/market', <App />)
+  check(!shell.includes('找不到此頁') && shell.includes('<h1>大盤</h1>'), `/market is not a 404 and its title is 大盤: ${text(shell).slice(0, 200)}`)
+  check(/<a[^>]*class="active"[^>]*href="\/market"[^>]*>大盤<\/a>|<a[^>]*href="\/market"[^>]*class="active"[^>]*>大盤<\/a>|aria-current="page"[^>]*href="\/market"|href="\/market"[^>]*aria-current="page"/.test(shell), '/market: the navbar marks 大盤 as the current page')
+})()
 
 // ---- the page with data: 大盤概況 → 指數總表 → the shared chart (加權指數 by default) ----
 const dashboard = { as_of: '2026-10-22', market_overview: overviewWithIndexes() } as unknown as Dashboard
@@ -363,4 +371,6 @@ check(/\.market-index-row\.is-selected \{[^}]*var\(--color-primary-soft\)/.test(
 const phone = css.slice(css.indexOf('/* 指數總表 on phones'))
 check(/\.market-index-table tr \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto auto auto/.test(phone) && /\.market-index-table \.market-index-ma60 \{[^}]*grid-row: 2/.test(phone) && !css.includes('market-index-date'), '指數總表 on phones: each row two lines (the name with its 資料 line and the numbers, then MA60), no horizontal scroll')
 
-if (failures.length) throw new Error(`${failures.length} of ${checks} market checks failed:\n- ${failures.join('\n- ')}`)
+void routeChecks.then(() => {
+  if (failures.length) throw new Error(`${failures.length} of ${checks} market checks failed:\n- ${failures.join('\n- ')}`)
+})

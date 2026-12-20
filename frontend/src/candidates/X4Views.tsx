@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 
-import { getX4 } from '../api'
+import { getX4, type RequestOptions } from '../api'
 import { Badge, Card, DateBadge, EmptyState, Skeleton } from '../components/ui'
 import type { X4Item, X4Response } from '../types'
 import { formatDate } from './candidates'
@@ -15,8 +15,8 @@ import { X4_WATCH_BADGE, x4Definition, x4LineParts, x4State } from './x4'
 // (not on its tab); the second line is the yield, the revenue growth and the quarter's EPS, then 「今日名單 #n」.
 
 // /api/strategy-lists/x4 only once the fourth list is open (as /api/h2, decision 6893166683).
-export function x4QueryOptions(kind: TodayListKind, fetch: () => Promise<X4Response> = () => getX4()) {
-  return { queryKey: ['x4', 'latest'] as const, queryFn: fetch, enabled: kind === 'x4' }
+export function x4QueryOptions(kind: TodayListKind, fetch: (options?: RequestOptions) => Promise<X4Response> = (options) => getX4(undefined, options)) {
+  return { queryKey: ['x4', 'latest'] as const, queryFn: ({ signal }: { signal?: AbortSignal }) => fetch({ signal }), enabled: kind === 'x4' }
 }
 
 // 「盈餘殖利率 12.34% · 營收年增（10 月）+25.10% · 2026Q3 EPS 3.21（去年同季 2.10）」 in the list's number type, no tone:

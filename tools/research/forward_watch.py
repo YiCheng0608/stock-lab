@@ -56,6 +56,16 @@ mean of the components' population returns.  It is judged as the others,
 and lists the components' pairwise excess correlations, drawdowns and
 longest days under water.
 
+The ninth object is round 59's BZ1 (round59_research 第 1 版, #1607
+validation 7875307883, kind ``前瞻觀察`` from 2026-12-20, #1685): an
+ordering of #1604's rebuilt candidate pool, not of the whole market.  Its
+engine (``round59_pool``) reads the copy as that tool reads a later segment
+(``LOAD_DAYS`` before the start, the revenues and EPS, the capital reduction
+stops), rebuilds each signal date's pool (``backtest_baseline.rebuild_day``)
+and orders it with the tool's own ``orderings``; its top 5 and the same pool,
+all of it (the registered benchmark, so the verdict's population), run in
+``simulate`` at K 20 with the tool's delisting exits.
+
 A next object registers its entry in ``WATCHES`` (its source tool, code,
 definition hash, since and kind), adds an engine to ``ENGINES`` if its tool's
 rule is not one of them, and gets a golden test; the command and the report
@@ -71,8 +81,10 @@ import json
 import statistics
 import sys
 import time
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -83,6 +95,7 @@ import round10_research as r10  # noqa: E402
 import round14_research as r14  # noqa: E402
 import round15_research as r15  # noqa: E402
 import round17_research as r17  # noqa: E402
+import round59_research as r59  # noqa: E402
 
 VERSION = 1
 DESIGN = "868"
@@ -255,6 +268,25 @@ WATCHES: dict[str, dict[str, Any]] = {
             "https://github.com/YiCheng0608/stock-lab/issues/1316#issuecomment-7451814057"
         ),
     },
+    # Round 59's BZ1 was judged 前瞻觀察 on its validation (#1607 7875307883):
+    # round59_research 第 1 版's definition (the pool, the two scores, top 5,
+    # K 20), followed from the day the validation was written to the ledger:
+    # finished_at 2026-12-19T21:48:24Z, 2026-12-20 05:48 in Taipei (#1685).
+    # Judged against the same pool, all of it, as registered.
+    "BZ1": {
+        "kind": WATCH,
+        "source": "round59_research",
+        "source_version": 1,
+        "code": "BZ1",
+        "definitions_sha256": (
+            "7f37e0db23ce5101a15ca47f52aaf8de5096436ac86ab54c1c37c56722cad87e"
+        ),
+        "since": date(2026, 12, 20),
+        "min_days": MIN_DAYS,
+        "registered": (
+            "https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883"
+        ),
+    },
 }
 COMBO_SOURCE = "forward_watch"
 # The combinations' rules (#1316 決定 7451814057); a component's own
@@ -288,6 +320,7 @@ SOURCES = {
     "round10_research": r10,
     "round15_research": r15,
     "round17_research": r17,
+    "round59_research": r59,
 }
 # The lists an event-day object's list is overlapped with (P2 第 6 點, A1 第 7
 # 點), listed only: the keys of its source's ``OVERLAP_NOTE``
@@ -612,11 +645,146 @@ def round17_events(
     return _events(r17, ctx, entry["code"], since, cutoff)
 
 
+# round59_research's top and K (the judged one) for an ordering of the pool:
+# its ``HYPOTHESES`` rows hold neither, the tool's constants do (in its hash)
+POOL_SIZING = {"top": r59.TOP, "hold": r59.MAIN_HOLD}
+
+
+def pool_days(
+    market: Any, db: Path, signals: list[int]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """round59_research's ``rebuild`` on the signal dates: each one's pool
+    (``backtest_baseline.rebuild_day``, in the pool's order) and the five
+    factors.  A signal date that is no TAIEX session or has fewer than the
+    pool's 241 sessions of history (``list_positions``' rule) has no pool:
+    returned apart, its buy session is cash."""
+
+    from app import candidate_pool as cp
+
+    panel = market.panel
+    taiex_days = [day for day in panel.sessions if day in panel.index_close]
+    taiex_at = {day: k for k, day in enumerate(taiex_days)}
+    history = cp.DEFAULT_CONFIG.history_sessions
+    days: list[dict[str, Any]] = []
+    short: list[str] = []
+    session, engine = r59.bb.orm_session(db)
+    try:
+        for at in signals:
+            day = panel.sessions[at]
+            k = taiex_at.get(day)
+            if k is None or k + 1 < history:
+                short.append(day.isoformat())
+                continue
+            item = r59.bb.slim(r59.bb.rebuild_day(panel, taiex_days, k, session))
+            pool = [pick.instrument_id for pick in item.candidate]
+            days.append(
+                {
+                    "day": item.day,
+                    "regime": item.regime,
+                    "pool": pool,
+                    "values": {
+                        iid: r59.factor_values(market, iid, item.day) for iid in pool
+                    },
+                }
+            )
+    finally:
+        session.close()
+        engine.dispose()
+    return days, short
+
+
+def pool_rows(
+    panel: Any, code: str, days: list[dict[str, Any]], order: dict[str, list]
+) -> list[dict[str, Any]]:
+    """picks.csv: each signal date's top N of the ordering, its two factors,
+    its score and its place in the pool's own order (the tie-break)."""
+
+    spec = r59.HYPOTHESES[code]
+    rows = []
+    for k, item in enumerate(days):
+        scores = r59.group_scores(item["values"])[code]
+        place = {iid: n for n, iid in enumerate(item["pool"], start=1)}
+        for rank, iid in enumerate(order[code][k][: r59.TOP], start=1):
+            exchange, symbol, _ = panel.symbols.get(iid, ("", "", ""))
+            values = item["values"][iid]
+            rows.append(
+                {
+                    "signal_date": item["day"].isoformat(),
+                    "rank": rank,
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    **{key: values.get(key) for key in spec["factors"]},
+                    "score": scores[iid],
+                    "pool_size": len(item["pool"]),
+                    "tie": place[iid],
+                }
+            )
+    return rows
+
+
+def round59_pool(
+    db: Path, entry: dict[str, Any], since: date, cutoff: date | None, out: Path
+) -> dict[str, Any]:
+    """A round59_research ordering of the pool (BZ1) forward: the copy read
+    as its ``load`` reads a later segment (``LOAD_DAYS`` before the first
+    signal date, the revenues and EPS, the capital reduction stops), each
+    signal date's pool and factors (``pool_days``), its ``orderings``, the
+    delisting exits (``last_bars``, ``exit_quote``, ``tradable_picks``) and
+    ``simulate`` for its top 5 and for the same pool, all of it, at K 20:
+    the benchmark judged is the pool, as registered (#1607)."""
+
+    code = entry["code"]
+    spec = r59.HYPOTHESES[code]
+    if "factors" not in spec:
+        raise SystemExit(f"{code} is not an ordering of the pool by factors")
+    market = pr.load_market(
+        db,
+        since - timedelta(days=r59.LOAD_DAYS),
+        out / RAW_DIR_NAME,
+        fundamentals=r59.FUNDAMENTALS,
+        end=_end(db, since, cutoff),
+        capital_reduction=r59.CAPITAL_REDUCTION,
+    )
+    panel = market.panel
+    last, signals = _signal_window(panel.sessions, since, cutoff)
+    run = _empty_run(panel, last, signals)
+    run["pool"] = {"list_dates": 0, "no_pool": [], "mean_size": None}
+    if not signals:
+        return run
+    days, short = pool_days(market, db, signals)
+    sizes = [len(item["pool"]) for item in days]
+    run["pool"] = {
+        "list_dates": len(days),
+        "no_pool": short,
+        "mean_size": statistics.fmean(sizes) if sizes else None,
+    }
+    first = signals[0] + 1
+    order = r59.orderings(days)
+    ended = r59.bb.last_bars(panel, r59.statuses_of(db))
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    buys = [position[item["day"]] + 1 for item in days]
+    gone = {code: Counter(), POPULATION: Counter()}
+    planned = SimpleNamespace(
+        picks=r59.bb.tradable_picks(dict(zip(buys, order[code])), ended, gone[code]),
+        population=r59.bb.tradable_picks(
+            dict(zip(buys, order[r59.POOL])), ended, gone[POPULATION]
+        ),
+        rows=pool_rows(panel, code, days, order),
+        coverage=r59.coverage(days),
+    )
+    quote = r59.bb.exit_quote(market, ended)
+    run = _simulated(run, code, POOL_SIZING, planned, quote, first, last)
+    for key, counts in gone.items():
+        run["counts"][key].update(counts)
+    return run
+
+
 ENGINES: dict[str, Callable[..., dict[str, Any]]] = {
     "explore_research": explore_daily,
     "round10_research": round10_portfolio,
     "round15_research": round15_events,
     "round17_research": round17_events,
+    "round59_research": round59_pool,
 }
 # The source's columns of picks.csv and lines of 資料覆蓋 (each its own tool's)
 PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
@@ -624,12 +792,14 @@ PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
     "round10_research": lambda code, spec: r10.PICK_FIELDS[code],
     "round15_research": lambda code, spec: r15.PICK_FIELDS[code],
     "round17_research": lambda code, spec: r17.PICK_FIELDS[code],
+    "round59_research": lambda code, spec: (*spec["factors"], "score", "pool_size"),
 }
 COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "explore_research": er.coverage_lines,
     "round10_research": r10.portfolio_coverage_lines,
     "round15_research": r15.coverage_lines,
     "round17_research": r17.coverage_lines,
+    "round59_research": lambda code, cov: r59.coverage_table(cov),
 }
 
 
@@ -1282,6 +1452,9 @@ def run_watch(
         # P2 第 6 點 (K2's and X4's), A1 第 7 點 (X8's): listed only
         result["overlaps"] = run["overlaps"]
         result["rebalances"] = run["rebalances"]
+    if "pool" in run:  # an ordering of the pool (BZ1): its N, K and pools
+        result["sizing"] = dict(POOL_SIZING)
+        result["pool"] = run["pool"]
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
     write_outputs(out, result, run)
@@ -1317,6 +1490,11 @@ def markdown(result: dict[str, Any]) -> str:
     days, threshold = result["days"], result["min_days"]
     e, a = result["excess"], result["absolute"]
     events = "next_deadline" in result  # the event-day engine (P2, A1)
+    pooled = "pool" in result  # an ordering of the pool (BZ1)
+    # BZ1's population is the same pool, all of it (#1607's judged benchmark)
+    population = "同池全部" if pooled else "母體"
+    # N and K: round59_research's constants for an ordering of the pool
+    size = result["sizing"] if pooled else spec
     if events and not result["signal_days"]:
         verdict = (
             f"**樣本不足（起日後還沒有事件日）**：累積 {days}／{threshold} 日，下一個事件日 "
@@ -1345,11 +1523,17 @@ def markdown(result: dict[str, Any]) -> str:
             f"cutoff {result['cutoff'] or '—'}"
         )
     else:
-        hold = f"、K＝{spec['hold']}"
+        hold = f"、K＝{size['hold']}"
         trading = (
             "- 進出與成本同「前瞻驗證 H1」：T+1 開盤買（+5 bps、手續費 0.1425%），成交那根算第 1 根、"
-            f"第 {spec['hold']} 根收盤賣（−5 bps、手續費、證交稅 0.3%），{spec['hold']} 份子帳戶輪替；"
-            "基準是同一引擎的每日全部母體"
+            f"第 {size['hold']} 根收盤賣（−5 bps、手續費、證交稅 0.3%），{size['hold']} 份子帳戶輪替；"
+            + (
+                "名單是每個訊號日 #1604 重建的候選池（`backtest_baseline.rebuild_day`）照分數重排的"
+                "前 N 名，下市、轉出的照最後收盤出場（`exit_quote`）；基準是同一引擎、同一天的同池全部"
+                "（等權，登記的判定基準）"
+                if pooled
+                else "基準是同一引擎的每日全部母體"
+            )
         )
         window = (
             f"- 窗口：前瞻起日 {result['since']}（之前的資料只當暖機），第一個訊號日 "
@@ -1363,11 +1547,11 @@ def markdown(result: dict[str, Any]) -> str:
         # the TAIEX excess first, then the population's (前瞻監測與下架「每月」)
         f"- 對加權指數超額（只列出）：日均 {_pct(e[TAIEX]['mean'], 3)}，t {_t(e[TAIEX]['t'])}，"
         f"{e[TAIEX]['days']} 日",
-        f"- 對母體超額：日均 {_pct(e[POPULATION]['mean'], 3)}，t {_t(e[POPULATION]['t'])}，"
-        f"累積 {days} 日",
+        f"- 對{population}超額：日均 {_pct(e[POPULATION]['mean'], 3)}，"
+        f"t {_t(e[POPULATION]['t'])}，累積 {days} 日",
         f"- 判定：{verdict}；{result['note']}",
         f"- 定義：{entry['source']} 第 {entry['source_version']} 版的 {entry['code']}"
-        f"（{spec['label']}；N＝{spec['top']}{hold}），定義雜湊 "
+        f"（{spec['label']}；N＝{size['top']}{hold}），定義雜湊 "
         f"`{entry['definitions_sha256']}`；登記 {entry['registered']}",
         window,
         f"- 副本：最新交易日 {result['copy']['latest']}，alembic `{result['copy']['alembic']}`，"
@@ -1385,7 +1569,7 @@ def markdown(result: dict[str, Any]) -> str:
         "| --- | ---: | ---: | ---: | ---: |",
         f"| 超額（對加權指數，只列出） | {e[TAIEX]['days']} | {_pct(e[TAIEX]['mean'], 3)} "
         f"| {_pct(e[TAIEX]['annual'])} | {_t(e[TAIEX]['t'])} |",
-        f"| 超額（對母體） | {e[POPULATION]['days']} | {_pct(e[POPULATION]['mean'], 3)} "
+        f"| 超額（對{population}） | {e[POPULATION]['days']} | {_pct(e[POPULATION]['mean'], 3)} "
         f"| {_pct(e[POPULATION]['annual'])} | {_t(e[POPULATION]['t'])} |",
         *(
             [
@@ -1404,7 +1588,11 @@ def markdown(result: dict[str, Any]) -> str:
         "| 組合 | 日數 | 年化報酬 | 年化波動 | 最大回撤 | 平均投入 | 年化換手 |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    labels = {TAIEX: "加權指數（價格指數）", name: name, POPULATION: "母體（基準）"}
+    labels = {
+        TAIEX: "加權指數（價格指數）",
+        name: name,
+        POPULATION: f"{population}（基準）",
+    }
     for key in (TAIEX, name, POPULATION):
         c = result["curves"][key]
         held = (
@@ -1425,9 +1613,25 @@ def markdown(result: dict[str, Any]) -> str:
         f"成交計數：買進 {counts.get('bought', 0):,}、漲停買不到 "
         f"{counts.get('limit_up', 0):,}、不可交易 {counts.get('not_tradable', 0):,}、"
         f"跌停順延 {counts.get('limit_down', 0):,}、停牌／缺日線順延 "
-        f"{counts.get('sale_held', 0):,}、期末未賣 {counts.get('unsold', 0):,}。",
+        f"{counts.get('sale_held', 0):,}、期末未賣 {counts.get('unsold', 0):,}"
+        + (
+            f"、買進日前已下市、轉出不買 {counts.get('gone_before_buy', 0):,}。"
+            if pooled
+            else "。"
+        ),
         "",
     ]
+    if pooled:
+        p = result["pool"]
+        no_pool = "、".join(p["no_pool"]) or "無"
+        lines += [
+            "## 候選池（只列出）",
+            "",
+            f"有池的訊號日 {p['list_dates']:,} 個，平均每日 {lib.num(p['mean_size'], 1)} 檔；"
+            f"沒有池（不是加權指數交易日，或池回看不足 241 根）的訊號日：{no_pool}，"
+            "那天的買進日兩邊都留現金。",
+            "",
+        ]
     if "overlap" in result:
         o = result["overlap"]
         lines += [

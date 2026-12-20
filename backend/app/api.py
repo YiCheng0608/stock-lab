@@ -145,6 +145,7 @@ from .units import (
 )
 from .strategies import REGISTRY
 from .signal_versions import product_signal, product_signal_ids
+from .response_cache import EXPOSED_HEADERS, CacheContext, build_route_class
 from .strategy_board import strategy_board
 from .strategy_lists import UnknownStrategy, read_list
 from .stock_bars import (
@@ -170,7 +171,16 @@ from .tracking_plans import (
 
 
 LOGGER = logging.getLogger(__name__)
-router = APIRouter(prefix=API_PREFIX)
+# Shared answers are cached and personal ones marked no-store per route (#1666, app.response_cache,
+# docs/spec/api_cache.md); the session and the data date are looked up when a request comes, so tests'
+# get_db overrides apply.
+CACHE_CONTEXT = CacheContext(
+    session_provider=lambda request: request.app.dependency_overrides.get(
+        get_db, get_db
+    ),
+    read_data_date=lambda db: _dashboard_run(db)[3],
+)
+router = APIRouter(prefix=API_PREFIX, route_class=build_route_class(CACHE_CONTEXT))
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
@@ -4641,4 +4651,6 @@ def configure_cors(app, origins=DEFAULT_CORS_ORIGINS) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # The data date and version the front end keys its own cache on (#1666).
+        expose_headers=list(EXPOSED_HEADERS),
     )

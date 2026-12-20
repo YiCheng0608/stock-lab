@@ -238,13 +238,15 @@ const offBoard = render(<ThemeDetailView detail={industryDetail} board={loaded(i
 check(offBoard.includes('未列入本日榜單') && offBoard.includes('不在本日產業榜') && !offBoard.includes('<th>證據</th>'), 'a group off the board: no rank, no evidence column for industries')
 // #463: rank and components come from the board request; while it loads or after it fails the page never says the
 // group is off the board (UI_COPY_SPEC §8.5 族群詳情的名次與五分項).
+// The heat line's own script still loading (Issue 1666) is the chart's skeleton, not the board's.
+const busyOutsideCharts = (html: string) => (html.match(/<[^>]+aria-busy="true"[^>]*>/g) ?? []).filter((tag) => !tag.includes('chart-skeleton')).length
 const boardPending = render(<ThemeDetailView detail={themeDetail()} board={waiting} members={loaded(membersPage())} onMemberPageChange={noop} news={loaded({ items: [] })} />)
 check(!boardPending.includes('不在本日') && !boardPending.includes('未列入本日榜單'), 'a loading board is not 「不在本日榜」')
-check(count(boardPending, 'aria-busy="true"') >= 2 && boardPending.includes('榜單載入中'), `the rank cell and the components card are busy while the board loads: ${count(boardPending, 'aria-busy="true"')}`)
+check(busyOutsideCharts(boardPending) >= 2 && boardPending.includes('榜單載入中'), `the rank cell and the components card are busy while the board loads: ${busyOutsideCharts(boardPending)}`)
 const boardFailed = render(<ThemeDetailView detail={themeDetail()} board={{ data: undefined, loading: false, error: new Error('API 503') }} members={loaded(membersPage())} onMemberPageChange={noop} news={loaded({ items: [] })} />)
-check(!boardFailed.includes('不在本日') && !boardFailed.includes('未列入本日榜單') && !boardFailed.includes('aria-busy="true"'), 'a failed board is not 「不在本日榜」 and not busy')
+check(!boardFailed.includes('不在本日') && !boardFailed.includes('未列入本日榜單') && busyOutsideCharts(boardFailed) === 0, 'a failed board is not 「不在本日榜」 and not busy')
 check(boardFailed.includes('榜單暫時無法載入') && boardFailed.includes('榜單暫時無法載入：API 503'), 'a failed board says it could not load, with the reason in the components card')
-check(detailMarkup.includes('題材榜共 2 個族群') && !detailMarkup.includes('不在本日') && !detailMarkup.includes('aria-busy="true"'), 'a loaded board on which the group ranks shows the board size')
+check(detailMarkup.includes('題材榜共 2 個族群') && !detailMarkup.includes('不在本日') && busyOutsideCharts(detailMarkup) === 0, 'a loaded board on which the group ranks shows the board size')
 check(!offBoard.includes('待重新核實') && !offBoard.includes('class="data-gap"') && !offBoard.includes('題材表版本'), 'industry detail shows no temporary verification notice and no theme table version')
 // ---- #280 member table: columns, sort, stale day, blanks and phone cards (UI_COPY_SPEC §8.5) ----
 const strip = (markup: string) => markup.replace(/<[^>]+>/g, '')

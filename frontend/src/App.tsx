@@ -20,8 +20,6 @@ import {
   getNews,
   getNewsDetail,
   getRawPayloads,
-  getStock,
-  getStockBars,
   getStocks,
   SEARCH_MAX_LENGTH,
   getStrategies,
@@ -67,6 +65,7 @@ import type {
   ThemeMemberSort,
   ProductTime,
 } from './types'
+import type { AiListPick, CandidateItem, MainstreamItem } from './types'
 import { commitSearchOnEnter } from './search'
 import { GLOSSARY } from './glossary'
 import { formatDay, formatTaipeiDay, formatTaipeiMinute } from './dates'
@@ -79,33 +78,24 @@ import { Term } from './components/Term'
 import { UnlessPageDate } from './components/pageDate'
 import { useMinWidth } from './components/useMinWidth'
 import { TERMINAL_MIN_WIDTH } from './candidates/candidates'
-import { Card, CardList, DataTable, EmptyState, Skeleton, Tabs, cx, tabId, tabPanelId, type Column } from './components/ui'
-import { StockBarsChart, StockIndicatorCard, useBarsView } from './stock/StockBarsChart'
-import { AiPickChart, CandidateChart } from './today/CandidateChart'
-import { PRICE_BASIS, chartLevels, priceDigits } from './stock/stockBars'
-import { closestStrategy } from './stock/stockSummary'
+import { Card, CardList, DataTable, EmptyState, RetryButton, Skeleton, Tabs, cx, tabId, tabPanelId, type Column } from './components/ui'
+import { PRICE_BASIS, chartLayout, priceDigits } from './stock/stockBars'
 import { LEVELS_IN_BOARD_TEXT, boardLevelsRow } from './stock/strategyBoard'
-import { StockCutoffControl } from './stock/StockCutoffControl'
-import { StockHeader, headerSourceLabel } from './stock/StockHeader'
-import { StockFundamentalsPanel } from './stock/StockFundamentalsPanel'
-import { StockSummaryCard } from './stock/StockSummaryCard'
-import { StrategyBoardPanel } from './stock/StrategyBoardPanel'
 import { StrategyVersionList, backtestGroupKey } from './components/StrategyVersionCard'
 import { CoverageSummaryMetrics, backfillSessionsLabel, coverageReasonLabels } from './coverage/CoverageSummary'
 import { HotGroupsSection, ThemeDetailView, ThemesBoardView } from './themes/ThemeViews'
-import { MainstreamChart, TodayListsSection } from './candidates/MainstreamViews'
+import { TodayListsSection } from './candidates/MainstreamViews'
 import { StockPlanPanel, TrackingClientProvider, TrackingSection, type TrackingClient } from './tracking/TrackingViews'
 import { DEFAULT_MEMBER_SORT, THEME_BOARD_LIMIT, THEME_NEWS_LIMIT, TODAY_BOARD_LIMIT, memberQuery, parseThemeTab, type ThemeTab } from './themes/themeBoards'
-import { NewsDetailView, NewsListView, StockNewsTimeline } from './news/NewsViews'
+import { NewsDetailView, NewsListView } from './news/NewsViews'
 import { HoldingAlertState, MarketSummaryLine, TodayHeader } from './today/TodayViews'
 import { AiListSection } from './today/AiListSection'
-import { MarketPage } from './market/MarketPage'
-import { newsFiltersFromSearch, newsListParams, newsPageSearch, stockNewsParams, type NewsFilters } from './news/newsView'
+import { WhenVisible, deferredComponent } from './components/Deferred'
+import { newsFiltersFromSearch, newsListParams, newsPageSearch, type NewsFilters } from './news/newsView'
 import { ACTIONS_PAGE_LIMIT, ACTION_STATE_LABELS, ACTION_TIER_PREVIEW, DEFAULT_ACTION_VIEW, previewTiers, stockResearchPath, tierSections } from './actions/actionTiers'
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
-import { STOCK_TABS, parseStockTab, stockTabSearch, type StockTab } from './stock/stockTabs'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
 function formatNumber(value: unknown, digits = 2): string {
@@ -127,7 +117,7 @@ function compactText(value: string | null | undefined, maxLength = 120): string 
   return cleaned.length <= maxLength ? cleaned : cleaned.slice(0, maxLength - 1).trimEnd() + '…'
 }
 
-function formatTaiwanDateTime(value: string | null | undefined, dateOnly = false): string {
+export function formatTaiwanDateTime(value: string | null | undefined, dateOnly = false): string {
   if (!value) return '未提供'
   // A plain trading date is a calendar day, not an instant.
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDay(value) ?? value
@@ -184,7 +174,7 @@ const NEWS_FEED_NAMES: Record<string, string> = {
   fed: 'Federal Reserve',
 }
 
-function sourceLabel(source: string | null | undefined | readonly string[]): string {
+export function sourceLabel(source: string | null | undefined | readonly string[]): string {
   if (Array.isArray(source)) {
     const sources = [...new Set((source as readonly unknown[]).map((value) => typeof value === 'string' ? value.trim() : '').filter(Boolean))]
     if (sources.length === 0) return '來源未提供'
@@ -228,7 +218,7 @@ function sourceLabel(source: string | null | undefined | readonly string[]): str
   return names[normalized] ?? feed ?? (/^[\x00-\x7F]*$/.test(source) ? '來源待核實' : source)
 }
 
-function instrumentTypeLabel(type: string): string {
+export function instrumentTypeLabel(type: string): string {
   return ({ stock: '股票', equity: '股票', etf: 'ETF', ipo: '新上市', index: '指數' }[type.toLowerCase()] ?? '其他標的')
 }
 
@@ -343,18 +333,19 @@ function QualityBadge({ status, kind = 'technical', notApplicable = false }: { s
   return <span className={'pill ' + value.replace(/[^a-zA-Z0-9]+/g, '_')}>{label}</span>
 }
 
-function Loading() {
+export function Loading() {
   return <div className="page"><Skeleton lines={4} /></div>
 }
 
-function ErrorBox({ error }: { error: unknown }) {
+// With onRetry (Issue 1666) the failed block asks for its data again in place, not with a reload of the whole page.
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const detail = error instanceof Error ? error.message : '未知錯誤'
-  return <div className="error-box"><div>資料暫時無法載入，請稍後重新整理。</div><details className="technical-details"><summary>錯誤詳細資訊</summary><div>{detail}</div></details></div>
+  return <div className="error-box"><div>{onRetry ? '資料暫時無法載入。' : '資料暫時無法載入，請稍後重新整理。'}{onRetry && <>{' '}<RetryButton onRetry={onRetry} label="重試載入這頁的資料" /></>}</div><details className="technical-details"><summary>錯誤詳細資訊</summary><div>{detail}</div></details></div>
 }
 
-function QueryState({ loading, error, children }: { loading: boolean; error: unknown; children: ReactNode }) {
+function QueryState({ loading, error, onRetry, children }: { loading: boolean; error: unknown; onRetry?: () => void; children: ReactNode }) {
   if (loading) return <Loading />
-  if (error) return <ErrorBox error={error} />
+  if (error) return <ErrorBox error={error} onRetry={onRetry} />
   return <>{children}</>
 }
 
@@ -464,20 +455,20 @@ function ProductTimeSummary({
 
 function NewsDetailPage() {
   const { newsId = '' } = useParams()
-  const query = useQuery({ queryKey: ['news-detail', newsId], queryFn: () => getNewsDetail(newsId), enabled: Boolean(newsId) })
-  return <QueryState loading={query.isLoading} error={query.error}>{query.data && <NewsDetailView item={query.data} />}</QueryState>
+  const query = useQuery({ queryKey: ['news-detail', newsId], queryFn: ({ signal }) => getNewsDetail(newsId, { signal }), enabled: Boolean(newsId) })
+  return <QueryState loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}>{query.data && <NewsDetailView item={query.data} />}</QueryState>
 }
 
 export function TodayPage() {
   // Issue 1665: the header line and the market line read /home/summary, the holding-risk alert /home/holdings; the
   // home page no longer loads the dashboard, whose themes, actions and signal counts it never showed.
-  const summary = useQuery<HomeSummary>({ queryKey: ['home-summary'], queryFn: getHomeSummary })
-  const holdings = useQuery<HomeHoldings>({ queryKey: ['home-holdings'], queryFn: getHomeHoldings })
+  const summary = useQuery<HomeSummary>({ queryKey: ['home-summary'], queryFn: ({ signal }) => getHomeSummary({ signal }) })
+  const holdings = useQuery<HomeHoldings>({ queryKey: ['home-holdings'], queryFn: ({ signal }) => getHomeHoldings({ signal }) })
   const [board, setBoard] = useState<ThemeBoard>('industry')
   // The chart beside the list from 1280px; below that a row opens its own card (#665, DESIGN_SYSTEM §5 候選列表).
   const wide = useMinWidth(TERMINAL_MIN_WIDTH)
-  const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: () => getThemeBoard(board, TODAY_BOARD_LIMIT) })
-  const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: () => getCandidates() })
+  const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: ({ signal }) => getThemeBoard(board, TODAY_BOARD_LIMIT, { signal }) })
+  const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: ({ signal }) => getCandidates(undefined, undefined, { signal }) })
   const data = summary.data
   const summaryLoading = summary.isLoading
   const modeLabel = !data ? '' : data.mode === 'official' ? '官方單日快照' : data.mode === 'official_partial' ? '官方單日快照（資料仍待補）' : '尚無官方快照'
@@ -498,8 +489,8 @@ export function TodayPage() {
       {/* Not while the summary loads (it would read 未取得); failed, the line says 未取得. */}
       {!summaryLoading && <MarketSummaryLine overview={data?.market_overview} />}
       <HoldingAlertState actions={holdings.data?.holding_actions} loading={holdings.isLoading} error={holdings.error} onRetry={() => void holdings.refetch()} />
-      <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <CandidateChart item={item} />} renderMainstreamChart={(item) => <MainstreamChart item={item} />} wide={wide}
-        aiList={<AiListSection renderChart={(pick) => <AiPickChart pick={pick} />} wide={wide} />} />
+      <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <DeferredChart kind="candidate" item={item} eager={!wide} />} renderMainstreamChart={(item) => <DeferredChart kind="mainstream" item={item} eager={!wide} />} wide={wide}
+        aiList={<AiListSection renderChart={(pick) => <DeferredChart kind="ai" pick={pick} eager={!wide} />} wide={wide} />} />
       <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />
       {data?.data_quality.error && <div className="warning-box">官方擷取警告：{data.data_quality.error}</div>}
     </div>
@@ -517,7 +508,7 @@ function NewsPage() {
   const [pageCursors, setPageCursors] = useState<Array<string | undefined>>([undefined])
   const cursor = pageCursors[page - 1]
   const params = newsListParams(filters, cursor)
-  const query = useQuery({ queryKey: ['news', params], queryFn: () => getNews(params) })
+  const query = useQuery({ queryKey: ['news', params], queryFn: ({ signal }) => getNews(params, { signal }) })
   const resetPage = () => { setPage(1); setPageCursors([undefined]) }
   const changeFilters = (next: NewsFilters) => { setSearchParams(newsPageSearch(next), { replace: true }); resetPage() }
   const nextPage = (nextCursor: string) => { setPageCursors((current) => [...current.slice(0, page), nextCursor]); setPage(page + 1) }
@@ -530,11 +521,11 @@ function ThemesPage() {
   const tab = parseThemeTab(searchParams.get('board'))
   const board: ThemeBoard = tab === 'heat' ? 'theme' : tab
   const [search, setSearch] = useState('')
-  const query = useQuery({ queryKey: ['theme-board', board, THEME_BOARD_LIMIT], queryFn: () => getThemeBoard(board), enabled: tab !== 'heat' })
+  const query = useQuery({ queryKey: ['theme-board', board, THEME_BOARD_LIMIT], queryFn: ({ signal }) => getThemeBoard(board, THEME_BOARD_LIMIT, { signal }), enabled: tab !== 'heat' })
   // 今日名單 N 檔 on each row (Issue 522): the same latest list (and cache) as the today page.
-  const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: () => getCandidates() })
+  const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: ({ signal }) => getCandidates(undefined, undefined, { signal }) })
   // The 熱度 tab (theme_heat_v1, #1017).
-  const heat = useQuery({ queryKey: ['theme-heat'], queryFn: getThemeHeat, enabled: tab === 'heat' })
+  const heat = useQuery({ queryKey: ['theme-heat'], queryFn: ({ signal }) => getThemeHeat({ signal }), enabled: tab === 'heat' })
   const changeBoard = (next: ThemeTab) => setSearchParams(next === 'industry' ? {} : { board: next }, { replace: true })
   return <ThemesBoardView board={tab} onBoardChange={changeBoard} search={search} onSearchChange={setSearch} data={query.data} loading={query.isLoading} error={query.error} candidates={candidates.data} heat={{ data: heat.data, loading: heat.isLoading, error: heat.error }} />
 }
@@ -544,15 +535,15 @@ function ThemePage() {
   const [memberPage, setMemberPage] = useState(1)
   const [memberSort, setMemberSort] = useState<ThemeMemberSort>(DEFAULT_MEMBER_SORT)
   useEffect(() => setMemberPage(1), [themeId])
-  const detail = useQuery({ queryKey: ['theme', themeId], queryFn: () => getTheme(themeId), enabled: Boolean(themeId) })
+  const detail = useQuery({ queryKey: ['theme', themeId], queryFn: ({ signal }) => getTheme(themeId, { signal }), enabled: Boolean(themeId) })
   const detailBoard = detail.data?.board
   const board: ThemeBoard | null = detailBoard === 'industry' || detailBoard === 'theme' ? detailBoard : null
   // Rank, quality and the same-board percentiles come from the board itself (shared cache with /themes).
-  const boardQuery = useQuery({ queryKey: ['theme-board', board, THEME_BOARD_LIMIT], queryFn: () => getThemeBoard(board as ThemeBoard), enabled: board !== null })
-  const members = useQuery({ queryKey: ['theme-members', themeId, memberSort, memberPage], queryFn: () => getThemeMembers(themeId, memberQuery(memberPage, memberSort)), enabled: Boolean(themeId) })
-  const news = useQuery({ queryKey: ['theme-news', themeId], queryFn: () => getNews({ theme_id: themeId, limit: THEME_NEWS_LIMIT }), enabled: Boolean(themeId) })
+  const boardQuery = useQuery({ queryKey: ['theme-board', board, THEME_BOARD_LIMIT], queryFn: ({ signal }) => getThemeBoard(board as ThemeBoard, THEME_BOARD_LIMIT, { signal }), enabled: board !== null })
+  const members = useQuery({ queryKey: ['theme-members', themeId, memberSort, memberPage], queryFn: ({ signal }) => getThemeMembers(themeId, memberQuery(memberPage, memberSort), { signal }), enabled: Boolean(themeId) })
+  const news = useQuery({ queryKey: ['theme-news', themeId], queryFn: ({ signal }) => getNews({ theme_id: themeId, limit: THEME_NEWS_LIMIT }, { signal }), enabled: Boolean(themeId) })
   if (detail.isLoading) return <Loading />
-  if (detail.error) return <ErrorBox error={detail.error} />
+  if (detail.error) return <ErrorBox error={detail.error} onRetry={() => void detail.refetch()} />
   if (!detail.data) return null
   return <ThemeDetailView
     detail={detail.data}
@@ -687,6 +678,15 @@ export function stockDirectoryCountText(meta: Record<string, unknown>): string {
   return `共 ${Number(meta.total ?? 0).toLocaleString()} 筆`
 }
 
+// The directory's request (Issue 1666): one cache entry per filter state, and react-query's signal so a filter or page
+// left before its answer came is aborted (its late answer cannot land on the new filter's screen).
+export function stockDirectoryQuery(state: StockDirectoryState) {
+  return {
+    queryKey: ['stocks', state] as const,
+    queryFn: ({ signal }: { signal?: AbortSignal }) => getStocks(stockDirectoryParams(state), { signal }),
+  }
+}
+
 function StocksPage() {
   // The navbar search lands here as /stocks?q=...
   const [searchParams] = useSearchParams()
@@ -698,85 +698,29 @@ function StocksPage() {
   useEffect(() => { setDraft(navQuery); change({ search: navQuery }) }, [navQuery])
   const { search, type, watchlist, sort } = state
   const setPage = (page: number) => setState((current) => ({ ...current, page }))
-  const query = useQuery({ queryKey: ['stocks', state], queryFn: () => getStocks(stockDirectoryParams(state)) })
+  const query = useQuery(stockDirectoryQuery(state))
   const submit = (value = draft.trim()) => change({ search: value })
   const clear = () => { setDraft(''); change({ search: '' }) }
-  return <QueryState loading={query.isLoading} error={query.error}>{query.data && <div className="page">
+  // Issue 1666: the title and the filters draw at once and stay while a filter's rows load; only the list waits.
+  return <div className="page">
     {/* #666: the eyebrow, the lead and the unit note fold into 說明 on the title line; the filters end with a short count. */}
     <section className="page-title stocks-title">
       <div className="page-title-row">
         <h1>個股</h1>
         <StockDirectoryHelp />
       </div>
-      <div className="filter-row stocks-filter-row"><SearchBox draft={draft} query={search} placeholder="搜尋代號或名稱" onDraftChange={setDraft} onSubmit={submit} onClear={clear} /><div className="stocks-filter-tools"><select className="filter-select" value={type} onChange={(event) => change({ type: event.target.value })}><option value="">全部類型</option><option value="stock">股票</option><option value="etf">ETF</option><option value="ipo">新上市</option></select><label className="check-label"><input type="checkbox" checked={watchlist} onChange={(event) => change({ watchlist: event.target.checked })} /> 我的自選</label><StockSortSelect value={sort} onChange={(next) => change({ sort: next })} /><span className="small-note stocks-count">{stockDirectoryCountText(query.data.meta)}</span></div></div>
+      <div className="filter-row stocks-filter-row"><SearchBox draft={draft} query={search} placeholder="搜尋代號或名稱" onDraftChange={setDraft} onSubmit={submit} onClear={clear} /><div className="stocks-filter-tools"><select className="filter-select" value={type} onChange={(event) => change({ type: event.target.value })}><option value="">全部類型</option><option value="stock">股票</option><option value="etf">ETF</option><option value="ipo">新上市</option></select><label className="check-label"><input type="checkbox" checked={watchlist} onChange={(event) => change({ watchlist: event.target.checked })} /> 我的自選</label><StockSortSelect value={sort} onChange={(next) => change({ sort: next })} />{query.data && <span className="small-note stocks-count">{stockDirectoryCountText(query.data.meta)}</span>}</div></div>
     </section>
-    {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} /> : <div className="empty panel">沒有符合條件的標的。</div>}
-    <DirectoryPagination meta={query.data.meta} onPageChange={setPage} />
-  </div>}</QueryState>
-}
-
-function StockPage() {
-  const { exchange = '', symbol = '' } = useParams()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const asOf = searchParams.get('as_of') ?? ''
-  const enabled = Boolean(exchange && symbol)
-  const query = useQuery({ queryKey: ['stock', exchange, symbol, asOf], queryFn: () => getStock(exchange, symbol, asOf || undefined), enabled })
-  const [barsInterval, setBarsInterval] = useState<StockBarsInterval>('day')
-  // The header always reads the daily series; the chart reads the selected interval (same cache entry for 'day').
-  const dayBars = useQuery({ queryKey: ['stock-bars', exchange, symbol, 'day'], queryFn: () => getStockBars(exchange, symbol, 'day'), enabled })
-  const chartBars = useQuery({ queryKey: ['stock-bars', exchange, symbol, barsInterval], queryFn: () => getStockBars(exchange, symbol, barsInterval), enabled })
-  // #656: one window (range or zoom) for the K-line card and the 走勢 tab's indicator chart; it outlives the tab.
-  const barsView = useBarsView(chartBars.data)
-  const tab = parseStockTab(searchParams.get('tab'))
-  const setTab = (next: StockTab) => setSearchParams(stockTabSearch(searchParams, next), { replace: true })
-  const stockNews = useQuery({ queryKey: ['stock-news', exchange, symbol], queryFn: () => getNews(stockNewsParams(symbol)), enabled: enabled && tab === 'news' })
-  if (query.isLoading) return <Loading />
-  if (query.error) return <ErrorBox error={query.error} />
-  if (!query.data) return null
-  const data = query.data
-  const candidate = data.bars[data.bars.length - 1]
-  const latestBar = candidate && typeof candidate.close === 'number' && Number.isFinite(candidate.close) && candidate.close > 0 && typeof candidate.date === 'string' ? candidate : undefined
-  const fallbackMarketComplete = Boolean(latestBar && typeof latestBar.source === 'string' && !latestBar.source.toLowerCase().includes('fixture'))
-  const fallbackResearchStatus = data.decision_summary?.data_quality ?? 'missing'
-  const fallbackResearchIncomplete = data.decision_summary?.action_state === 'data_insufficient' || fallbackResearchStatus !== 'complete'
-  const qualitySummary = data.quality_summary ?? {
-    market: {
-      status: fallbackMarketComplete ? 'complete' : latestBar ? 'partial' : 'missing',
-      label: fallbackMarketComplete ? '當日行情來源完整' : '當日行情來源尚未完整',
-      as_of: latestBar?.date ?? null,
-      missing_fields: latestBar ? [] : ['market_bar'],
-      source: latestBar?.source ?? null,
-    },
-    research: {
-      status: fallbackResearchStatus,
-      label: fallbackResearchIncomplete ? '策略判斷資料不足' : '策略判斷資料完整',
-      as_of: data.decision_summary?.data_cutoff ?? null,
-      missing_fields: data.decision_summary?.blocking_reasons ?? [],
-      action_state: data.decision_summary?.action_state ?? null,
-    },
-    instrument: data.instrument.exchange + ':' + data.instrument.symbol,
-  }
-  return <div className="page stock-page">
-    <Link to="/stocks" className="back-link">← 回到個股</Link>
-    <StockHeader symbol={data.instrument.symbol} name={data.instrument.name} exchange={data.instrument.exchange} typeLabel={instrumentTypeLabel(data.instrument.instrument_type)} instrumentType={data.instrument.instrument_type} dailyBars={dayBars.data?.bars} latestChange={dayBars.data?.latest_change} halt={data.trading_halt} loading={dayBars.isLoading}>
-      <StockCutoffControl asOf={asOf} effectiveDate={asOf ? null : data.news_cutoff?.as_of ?? data.decision_summary?.data_cutoff ?? null} onApply={(submitted) => { const next = new URLSearchParams(searchParams); if (submitted) next.set('as_of', submitted); else next.delete('as_of'); setSearchParams(next) }} />
-    </StockHeader>
-    {/* #648 圖優先: the chart card sits above the summary card and the tabs, on every tab, and is drawn only here.
-        #656: price and volume only; the indicator panels and the data table are in the 走勢 tab, same window. */}
-    <StockBarsChart split bars={barsView} title="K 線" pageSource={dayBars.isLoading ? null : headerSourceLabel(dayBars.data?.bars, data.instrument.instrument_type, dayBars.data?.latest_change)} interval={barsInterval} onIntervalChange={setBarsInterval} data={chartBars.data} loading={chartBars.isLoading} error={chartBars.error} instrumentType={data.instrument.instrument_type} levels={chartLevels(closestStrategy(data.strategy_board))} />
-    <StockSummaryCard board={data.strategy_board} action={data.decision_summary ?? null} researchHref={`?${stockTabSearch(searchParams, 'research').toString()}`} onResearch={() => document.getElementById(tabId('stock', 'research'))?.scrollIntoView({ block: 'start' })} />
-    <Tabs items={STOCK_TABS} value={tab} onChange={setTab} label="個股詳情分頁" idPrefix="stock" className="stock-tabs" />
-    <div className="stock-tab-content" id={tabPanelId('stock', tab)} role="tabpanel" aria-labelledby={tabId('stock', tab)}>
-      {tab === 'chart' && <StockIndicatorCard bars={barsView} interval={barsInterval} loading={chartBars.isLoading} error={chartBars.error} instrumentType={data.instrument.instrument_type} />}
-      {tab === 'chips' && <Card eyebrow="籌碼資料" title="法人與融資">{data.chips.length ? <ChipTable rows={data.chips.slice(-30).reverse()} /> : <EmptyState reason="尚無可核實的籌碼資料。" />}<BrokerBranchEntry exchange={data.instrument.exchange} /></Card>}
-      {tab === 'financials' && <StockFundamentalsPanel rows={data.fundamentals} monthlyRows={data.monthly_revenues ?? []} instrumentType={data.instrument.instrument_type} asOf={asOf || null} sourceLabel={sourceLabel} />}
-      {tab === 'news' && <><StockNewsTimeline exchange={data.instrument.exchange} symbol={data.instrument.symbol} query={{ data: stockNews.data, loading: stockNews.isLoading, error: stockNews.error }} /><StockEventList events={data.events} /></>}
-      {tab === 'research' && <><StrategyBoardPanel board={data.strategy_board} candidate={data.candidate} gapReasons={data.decision_summary?.gap_reasons} /><ActionDetailPanel action={data.decision_summary ?? null} board={data.strategy_board} gap={fallbackResearchIncomplete ? { reasons: data.decision_summary?.gap_reasons, missingFields: qualitySummary.research.missing_fields } : null}><StockPlanPanel strategies={data.decision_summary?.strategies} embedded /></ActionDetailPanel><GroupPanel groups={data.groups} /></>}
-      {tab === 'data' && <><CoveragePanel coverage={data.coverage} /><QualityPanel summary={qualitySummary} rows={data.data_quality} /><Card className="stock-source-panel" eyebrow="資料來源" title="原始時間、來源與技術指標"><div className="metric-row"><span>行情來源</span><b>{sourceLabel([...new Set(data.bars.map((bar) => bar.source).filter((source): source is string => typeof source === 'string'))])}</b></div><div className="metric-row"><span>回應產生時間</span><b>{formatTaiwanDateTime(data.response_generated_at)}</b></div><IndicatorMetaRows bars={dayBars.data} /><details className="technical-details"><summary>查看原始行情表</summary><BarTable rows={data.bars.slice(-30).reverse()} instrumentType={data.instrument.instrument_type} /></details></Card></>}
-    </div>
+    {query.isLoading
+      ? <Skeleton lines={8} label="個股清單載入中…" />
+      : query.error
+        ? <ErrorBox error={query.error} onRetry={() => void query.refetch()} />
+        : query.data && <>
+          {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} /> : <div className="empty panel">沒有符合條件的標的。</div>}
+          <DirectoryPagination meta={query.data.meta} onPageChange={setPage} />
+        </>}
   </div>
 }
-
 
 // Indicator provenance from the daily bars API (docs/spec/indicators.md): version, price basis and batch time.
 export function IndicatorMetaRows({ bars }: { bars: StockBarsResponse | undefined }) {
@@ -791,7 +735,7 @@ export function IndicatorMetaRows({ bars }: { bars: StockBarsResponse | undefine
 }
 
 // #519: one row — the title, the names joined by 、, and each group's validity folded behind 有效期間 (UI_COPY_SPEC §8.2).
-function GroupPanel({ groups }: { groups: InstrumentDetail['groups'] }) {
+export function GroupPanel({ groups }: { groups: InstrumentDetail['groups'] }) {
   return <section className="panel stock-groups" aria-labelledby="stock-groups-title"><div className="panel-head">
     <h2 id="stock-groups-title">所屬族群</h2>
     {groups.length ? <>
@@ -804,7 +748,7 @@ function GroupPanel({ groups }: { groups: InstrumentDetail['groups'] }) {
   </div></section>
 }
 
-function BrokerBranchEntry({ exchange }: { exchange: string }) {
+export function BrokerBranchEntry({ exchange }: { exchange: string }) {
   const url = exchange === 'TWSE' ? 'https://bsr.twse.com.tw/bshtm/bsMenu.aspx' : exchange === 'TPEx' ? 'https://www.tpex.org.tw/web/stock/aftertrading/broker_trading/brokerBS.php' : null
   return <section className="broker-branch-entry" aria-labelledby="broker-branch-title">
     <h3 id="broker-branch-title">券商／分點</h3>
@@ -854,7 +798,7 @@ export function ChipTable({ rows }: { rows: InstrumentDetail['chips'] }) {
   </>
 }
 
-function QualityPanel({ summary, rows }: { summary: InstrumentDetail['quality_summary']; rows: DataQualityRow[] }) {
+export function QualityPanel({ summary, rows }: { summary: InstrumentDetail['quality_summary']; rows: DataQualityRow[] }) {
   if (!summary) return <div className="panel"><h2>資料品質</h2><div className="empty">尚無依用途分開的資料品質摘要。</div></div>
   const researchDescription = productResearchDescription(summary.research.status, summary.research.missing_fields.map(fieldLabel))
   return <div className="panel"><h2><Term id="data_quality">資料品質</Term>（依用途）</h2><div className="quality-line"><strong>當日行情來源</strong><QualityBadge kind="market" status={summary.market.status} /><span>{productQualityLabel(summary.market.status, 'market')} · 資料日 {formatTaiwanDateTime(summary.market.as_of, true)}</span></div><div className="quality-line"><strong>策略判斷資料</strong><QualityBadge kind="research" status={summary.research.status} />{researchDescription && <span>{researchDescription}</span>}</div>{rows.length > 0 && <details className="technical-details"><summary>查看狀態變化紀錄</summary>{rows.slice(0, 5).map((row) => <div className="quality-line" key={row.entity_key + row.as_of_date}><span>{formatTaiwanDateTime(row.as_of_date, true)}</span><QualityBadge kind="generic" status={row.status} /><span>{row.missing_fields.map(fieldLabel).join('、') || '檢查完成'}</span></div>)}</details>}</div>
@@ -870,7 +814,7 @@ export const stockCoverageReasonLabels: Record<string, string> = {
   capital_reduction_halt: '減資或變更面額換發新股停止買賣（依規則仍算缺一日）',
 }
 
-function CoveragePanel({ coverage }: { coverage: InstrumentDetail['coverage'] }) {
+export function CoveragePanel({ coverage }: { coverage: InstrumentDetail['coverage'] }) {
   if (!coverage) return <section className="panel"><h2>有效資料日數</h2><div className="empty">尚無可核實的交易日基準。</div></section>
   const labels = coverage.coverage_reasons.map((reason) => stockCoverageReasonLabels[reason] ?? '資料覆蓋仍待核實')
   const baselineLabel = coverage.verified_taiex_sessions == null ? '尚無可核實基準' : `${formatNumber(coverage.verified_taiex_sessions, 0)} 日`
@@ -923,7 +867,7 @@ export function ActionDetailPanel({ action, board, gap, children }: { action: Ac
   </section>
 }
 
-function StockEventList({ events }: { events: InstrumentDetail['events'] }) {
+export function StockEventList({ events }: { events: InstrumentDetail['events'] }) {
   return <>
     {events.length > 0 && <section className="panel stock-event-list"><h2>官方事件紀錄</h2><div className="event-list">{events.map((item, index) => { const displayTitle = officialEventDisplayTitle(item.title, item.type); return <article className="event-item" key={`${item.date}-${item.type}-${index}`}><div className="small-note">事件日 {formatTaiwanDateTime(item.date, true)} · 來源 {sourceLabel(item.source)}</div><strong>{displayTitle}</strong>{item.description && <p>{item.description}</p>}{displayTitle !== (item.title || item.type || '官方事件') && <details className="technical-details"><summary>資料來源</summary><div>原始標題：{item.title || '—'} · 原始類型：{item.type || '—'}</div><div>資料截至：{formatTaiwanDateTime(item.data_as_of, true)}</div></details>}</article> })}</div></section>}
   </>
@@ -962,7 +906,7 @@ export function ActionsPage() {
   // Requested tier pages: per tier, the cursor of each page (null for the tier's first page).
   const [tierCursors, setTierCursors] = useState<Record<number, Array<string | null>>>({})
   const filters: ActionFilterState = { q: search || undefined, view, include_etf: includeEtf || undefined }
-  const query = useQuery({ queryKey: ['actions', filters], queryFn: () => getActions({ ...filters, limit: ACTIONS_PAGE_LIMIT }) })
+  const query = useQuery({ queryKey: ['actions', filters], queryFn: ({ signal }) => getActions({ ...filters, limit: ACTIONS_PAGE_LIMIT }, { signal }) })
   // A tier with rows but none on the first page shows its first rows on load (#301 review M2); 顯示更多 continues after them.
   const previews = query.data ? previewTiers(query.data) : []
   const requested = [
@@ -972,7 +916,7 @@ export function ActionsPage() {
   const tierQueries = useQueries({
     queries: requested.map(({ tier, cursor, limit, preview }) => ({
       queryKey: ['actions', filters, 'tier', tier, preview ? 'preview' : cursor],
-      queryFn: () => getActions({ ...filters, tier, cursor: cursor ?? undefined, limit }),
+      queryFn: ({ signal }) => getActions({ ...filters, tier, cursor: cursor ?? undefined, limit }, { signal }),
     })),
   })
   const tierPages: Record<number, ActionsResponse[]> = {}
@@ -1006,7 +950,7 @@ export function ActionsPage() {
     </section>
     <PortfolioSubsection />
     <TrackingSection part="open" />
-    <QueryState loading={query.isLoading} error={query.error}>{query.data && <>
+    <QueryState loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}>{query.data && <>
       {(query.data.summary.held_unknown ?? 0) > 0 && <p className="small-note">庫存數量待核實 {query.data.summary.held_unknown?.toLocaleString()} 筆；這些記錄尚未計入已核實持倉。</p>}
       <ActionTierList sections={tierSections(query.data, tierPages)} loadingTiers={loadingTiers} canLoadMore={canLoadMore} onMore={loadMore} />
     </>}</QueryState>
@@ -1019,7 +963,7 @@ type PortfolioDraft = { symbol: string; exchange: string; unit: ShareUnit; quant
 const emptyPortfolioDraft: PortfolioDraft = { symbol: '', exchange: '', unit: 'lot', quantity: '', average_cost: '', stop_price: '' }
 
 export function PortfolioSubsection() {
-  const query = useQuery({ queryKey: ['portfolio-subsection'], queryFn: () => getPortfolio({ page: 1, page_size: 20 }) })
+  const query = useQuery({ queryKey: ['portfolio-subsection'], queryFn: ({ signal }) => getPortfolio({ page: 1, page_size: 20 }, { signal }) })
   const [draft, setDraft] = useState<PortfolioDraft>(emptyPortfolioDraft)
   const [busy, setBusy] = useState<number | 'save' | null>(null)
   const [message, setMessage] = useState('')
@@ -1056,7 +1000,7 @@ export function PortfolioSubsection() {
 
 function ResearchBacktestPage() {
   const query = useQuery<BacktestSummary>({ queryKey: ['backtest-summary'], queryFn: () => getBacktestSummary() })
-  return <QueryState loading={query.isLoading} error={query.error}>{query.data && <div className="page"><PageTitle eyebrow="研究詳細" title="技術回測" description="此頁只呈現固定規則的技術驗證；樣本不足時不輸出勝率或採用結論。" />{query.data.run ? <><div className="source-banner"><strong>{statusLabel(query.data.run.status)}</strong>{backtestStartedText(query.data.run) && <span>{backtestStartedText(query.data.run)}</span>}<span>資料截至 {formatTaiwanDateTime(query.data.run.data_as_of, true)}</span><QualityBadge status={query.data.run.assessment} /><span>可行動樣本 {query.data.run.zero_actionable_count}</span><span>{backtestTrackingLabel(query.data.run.tracking_version)}</span></div><BacktestTable groups={query.data.groups} /></> : <div className="empty panel">尚無回測紀錄。</div>}</div>}</QueryState>
+  return <QueryState loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}>{query.data && <div className="page"><PageTitle eyebrow="研究詳細" title="技術回測" description="此頁只呈現固定規則的技術驗證；樣本不足時不輸出勝率或採用結論。" />{query.data.run ? <><div className="source-banner"><strong>{statusLabel(query.data.run.status)}</strong>{backtestStartedText(query.data.run) && <span>{backtestStartedText(query.data.run)}</span>}<span>資料截至 {formatTaiwanDateTime(query.data.run.data_as_of, true)}</span><QualityBadge status={query.data.run.assessment} /><span>可行動樣本 {query.data.run.zero_actionable_count}</span><span>{backtestTrackingLabel(query.data.run.tracking_version)}</span></div><BacktestTable groups={query.data.groups} /></> : <div className="empty panel">尚無回測紀錄。</div>}</div>}</QueryState>
 }
 
 function readMetadataRecord(value: unknown): Record<string, unknown> {
@@ -1163,7 +1107,7 @@ function QualityTable({ rows }: { rows: DataQualityRow[] }) {
 
 function ResearchStrategiesPage() {
   const query = useQuery({ queryKey: ['strategies'], queryFn: () => getStrategies({ page: 1, page_size: 50 }) })
-  return <QueryState loading={query.isLoading} error={query.error}>{query.data && <div className="page"><PageTitle eyebrow="研究詳細" title="策略版本" description="固定規則設定快照是稽核證據；產品行動摘要不改寫研究規則。" /><StrategyVersionList items={query.data.items} variant="panel" labelFor={strategyLabel} /></div>}</QueryState>
+  return <QueryState loading={query.isLoading} error={query.error} onRetry={() => void query.refetch()}>{query.data && <div className="page"><PageTitle eyebrow="研究詳細" title="策略版本" description="固定規則設定快照是稽核證據；產品行動摘要不改寫研究規則。" /><StrategyVersionList items={query.data.items} variant="panel" labelFor={strategyLabel} /></div>}</QueryState>
 }
 
 function GlossaryPage() {
@@ -1176,18 +1120,75 @@ function NotFound() {
   return <div className="page"><div className="empty panel">找不到此頁。<Link className="text-link" to="/">回到今日名單</Link></div></div>
 }
 
+// Scripts loaded per route and per chart, kept in App.tsx so verify's scope rules read them as the shell's (Issue 1666; docs/spec/api_cache.md 前端). The home page's script holds neither
+// the stock page nor ECharts: /market and /stocks/:exchange/:symbol load their page when opened, and the home lists'
+// K-line card loads its code and its bars once its place is on screen.
+
+const pageFallback = <div className="page"><Skeleton lines={4} /></div>
+
+export const MarketRoute = deferredComponent(() => import('./market/MarketPage').then((module) => module.MarketPage), pageFallback, '大盤頁')
+export const StockRoute = deferredComponent(() => import('./stock/StockPage').then((module) => module.StockPage), pageFallback, '個股頁')
+
+export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
+
+// The height of the chart a placeholder stands for (StockBarsChart's chartLayout), so the list does not jump when the
+// chart arrives.
+function useChartHeight(): number {
+  const narrow = !useMinWidth(641)
+  return chartLayout(narrow ? 220 : 320).height
+}
+
+// While its code loads (the chart is on screen): the chart skeleton, marked busy.
+export function ChartPlaceholder() {
+  return <Skeleton height={useChartHeight()} label={CHART_PLACEHOLDER_LABEL} className="chart-skeleton" />
+}
+
+// Before its place comes on screen: an empty card of the same height, not marked busy — nothing is loading yet, and a
+// page whose chart sits below the fold is ready (verify's screenshot waits for no skeleton and no aria-busy).
+export function ChartSlot() {
+  return <div className="card chart-slot" style={{ height: useChartHeight() }} aria-hidden="true" />
+}
+
+const chartFallback = <ChartPlaceholder />
+const chartSlot = <ChartSlot />
+const CandidateChart = deferredComponent(() => import('./today/CandidateChart').then((module) => module.CandidateChart), chartFallback, '走勢圖')
+const AiPickChart = deferredComponent(() => import('./today/CandidateChart').then((module) => module.AiPickChart), chartFallback, '走勢圖')
+const MainstreamChart = deferredComponent(() => import('./candidates/MainstreamChart').then((module) => module.MainstreamChart), chartFallback, '走勢圖')
+
+export type DeferredChartProps = (
+  | { kind: 'candidate'; item: CandidateItem }
+  | { kind: 'mainstream'; item: Pick<MainstreamItem, 'instrument'> }
+  | { kind: 'ai'; pick: AiListPick }
+) & { eager?: boolean }
+
+// The home lists' K-line card (today/CandidateChart, candidates/MainstreamChart). On a wide page the side card is drawn
+// once its place is on screen; eager (a narrow row the user opened) draws it now — the tap asked for it.
+export function DeferredChart(props: DeferredChartProps) {
+  const chart = props.kind === 'candidate'
+    ? <CandidateChart item={props.item} />
+    : props.kind === 'mainstream'
+      ? <MainstreamChart item={props.item} />
+      : <AiPickChart pick={props.pick} />
+  return props.eager ? chart : <WhenVisible placeholder={chartSlot}>{chart}</WhenVisible>
+}
+
+// Loads every deferred script now (the tests, before a server render of a route).
+export function preloadRoutes() {
+  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
+}
+
 const trackingClient: TrackingClient = { plans: getTrackingPlans, plan: getTrackingPlan, add: addTrackingPlan, cancel: cancelTrackingPlan }
 
 // Every route in one table, so a test can tell a redirect (/actions) from a page rendered in place (#493 review).
 export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> = [
   { path: '/', element: <TodayPage /> },
-  { path: '/market', element: <MarketPage /> },
+  { path: '/market', element: <MarketRoute /> },
   { path: '/news/:newsId', element: <NewsDetailPage /> },
   { path: '/news', element: <NewsPage /> },
   { path: '/themes', element: <ThemesPage /> },
   { path: '/themes/:themeId', element: <ThemePage /> },
   { path: '/stocks', element: <StocksPage /> },
-  { path: '/stocks/:exchange/:symbol', element: <StockPage /> },
+  { path: '/stocks/:exchange/:symbol', element: <StockRoute /> },
   { path: '/watch', element: <ActionsPage /> },
   { path: '/actions', element: <WatchRedirect /> },
   { path: '/actions/:exchange/:symbol', element: <ActionDetailRedirect /> },

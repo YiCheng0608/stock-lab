@@ -1,6 +1,6 @@
 # 個股 `/stocks`
 
-入口：主導航「個股」，`StocksPage`（目錄）與 `StockPage`（`/stocks/:exchange/:symbol`，`frontend/src/App.tsx`、`frontend/src/stock/`；六個分頁 `chart`、`chips`、`financials`、`news`、`research`、`data`，按鈕 id 為 `stock-tab-<分頁>`）。路徑：族群詳情第一個成員 → 個股頁（族群榜空時改用明日候選 #1、再改用市場列表第一筆，見 [README 選股](README.md#選股)）。
+入口：主導航「個股」，`StocksPage`（目錄，`frontend/src/App.tsx`）與 `StockPage`（`/stocks/:exchange/:symbol`，`frontend/src/stock/StockPage.tsx`，#1666 起是路由各自載入的腳本，見 [API 快取與前端載入](../../../../docs/spec/api_cache.md#前端)；`frontend/src/stock/`；六個分頁 `chart`、`chips`、`financials`、`news`、`research`、`data`，按鈕 id 為 `stock-tab-<分頁>`）。路徑：族群詳情第一個成員 → 個股頁（族群榜空時改用明日候選 #1、再改用市場列表第一筆，見 [README 選股](README.md#選股)）。
 
 導覽列搜尋的即時建議（`frontend/src/components/NavSearch.tsx`，#599）不在本頁檢查：建議清單只在輸入時出現，截圖頁面文字不含它，`page_checks.py` 不需更新；建議的請求、鍵盤與滑鼠操作、Esc、Enter 導到 `/stocks?q=` 由前端測試（`search.test.ts`、`components/ui/ui.test.tsx`）涵蓋，`securities_only` 與排序由 `backend/tests/test_api.py` 涵蓋。
 
@@ -24,6 +24,7 @@
 | 前端檔 | `frontend/src/candidates/CandidateViews.tsx` |
 | 前端檔 | `frontend/src/news/NewsViews.tsx` |
 | 前端檔 | `frontend/src/stock/StockBarsChart.tsx` |
+| 前端檔 | `frontend/src/stock/StockPage.tsx` |
 | 前端檔 | `frontend/src/stock/StockHeader.tsx` |
 | 前端檔 | `frontend/src/stock/StockSummaryCard.tsx` |
 | 前端檔 | `frontend/src/stock/stockSummary.ts` |
