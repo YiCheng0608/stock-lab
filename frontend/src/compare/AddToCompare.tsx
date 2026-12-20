@@ -6,9 +6,15 @@ import { ADD_LABEL, COMPARE_MAX, addToComparePath, comparePath, parseStockKeys, 
 // The comparison a page was opened for: the compare page's 「從個股目錄挑選」 opens the directory as /stocks?compare=…,
 // so each row's entry adds to it. Only the URL holds it (Issue 1670: no server-side selection).
 export const COMPARE_CARRY_PARAM = 'compare'
+// The comparison's base date, carried with it so the way back keeps it.
+export const COMPARE_CARRY_AS_OF_PARAM = 'compare_as_of'
 
 export function carriedCompareKeys(search: string): ReturnType<typeof parseStockKeys> {
   return parseStockKeys(new URLSearchParams(search).get(COMPARE_CARRY_PARAM))
+}
+
+export function carriedCompareAsOf(search: string): string | null {
+  return new URLSearchParams(search).get(COMPARE_CARRY_AS_OF_PARAM) || null
 }
 
 // 「加入比較」 on a stock (list row, stock page header, and the directory while picking; Issue 1670): opens /compare
@@ -20,9 +26,11 @@ export function AddToCompareLink({ exchange, symbol, pickOnly = false, className
   if (pickOnly && !keys.length) return null
   const stock = { exchange, symbol }
   const added = keys.some((key) => stockKeyText(key) === stockKeyText(stock))
+  // A full comparison takes no sixth stock: said, not a link that changes nothing.
+  if (!added && keys.length >= COMPARE_MAX) return <span className={['compare-entry', 'compare-entry-full', className].filter(Boolean).join(' ')} data-compare-entry={stockKeyText(stock)}>{`已滿 ${COMPARE_MAX} 檔`}</span>
   return <Link
     className={['compare-entry', className].filter(Boolean).join(' ')}
-    to={addToComparePath(stock, keys)}
+    to={addToComparePath(stock, keys, carriedCompareAsOf(location.search))}
     data-compare-entry={stockKeyText(stock)}
     aria-label={`${ADD_LABEL} ${symbol}`}
   >{added ? '已在比較' : ADD_LABEL}</Link>
@@ -51,6 +59,6 @@ export function ComparePickBanner() {
   if (!keys.length) return null
   return <p className="small-note compare-pick-banner" role="status">
     挑選要比較的股票：已選 {keys.length} 檔（最多 {COMPARE_MAX} 檔）{' '}
-    <Link className="text-link" to={comparePath(keys)}>回到比較</Link>
+    <Link className="text-link" to={comparePath(keys, carriedCompareAsOf(location.search))}>回到比較</Link>
   </p>
 }

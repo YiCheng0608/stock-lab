@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
-import { getCompare, getInstrumentSuggestions } from '../api'
+import { ApiError, getCompare, getInstrumentSuggestions } from '../api'
 import { Card, EmptyState, RetryButton, Skeleton } from '../components/ui'
 import { suggestionPath } from '../search'
 import {
@@ -26,16 +26,28 @@ import {
   type StockKey,
 } from './compare'
 import { CompareTable } from './CompareTable'
-import { COMPARE_CARRY_PARAM } from './AddToCompare'
+import { COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM } from './AddToCompare'
 import '../styles/compare.css'
 
-// The directory with this comparison carried, so each row's 「加入比較」 adds to it.
-export function directoryPickPath(keys: readonly StockKey[]): string {
-  return keys.length ? `/stocks?${COMPARE_CARRY_PARAM}=${keys.map(stockKeyText).join(',')}` : '/stocks'
+// The directory with this comparison (and its base date) carried, so each row's 「加入比較」 adds to it and the way
+// back keeps the base date.
+export function directoryPickPath(keys: readonly StockKey[], asOf?: string | null): string {
+  if (!keys.length) return '/stocks'
+  const base = asOf ? `&${COMPARE_CARRY_AS_OF_PARAM}=${encodeURIComponent(asOf)}` : ''
+  return `/stocks?${COMPARE_CARRY_PARAM}=${keys.map(stockKeyText).join(',')}${base}`
 }
 
 export const COMPARE_LOADING_LABEL = '比較資料載入中…'
 export const COMPARE_ERROR_TEXT = '資料暫時無法載入。'
+export const COMPARE_BAD_REQUEST_TEXT = '網址裡的股票或基準日格式不對，無法比較。'
+export const LATEST_LINK_TEXT = '改看最新資料'
+
+// ?as_of= is a calendar day (YYYY-MM-DD that exists); anything else is not asked for.
+export function validAsOf(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
 
 // A typed code: the suggestion whose symbol is the code (the first, when both exchanges list it), else the only one.
 export function pickSuggestion<T extends StockKey>(code: string, items: readonly T[]): T | null {
@@ -83,7 +95,8 @@ export function ComparePage() {
   const navigate = useNavigate()
   const keys = parseStockKeys(params.get('stocks'))
   const asOf = params.get('as_of') ?? ''
-  const ready = keys.length >= COMPARE_MIN
+  const badAsOf = asOf !== '' && !validAsOf(asOf)
+  const ready = keys.length >= COMPARE_MIN && !badAsOf
   const query = useQuery({
     queryKey: ['compare', keys.map(stockKeyText).join(','), asOf],
     queryFn: ({ signal }) => getCompare(keys.map(stockKeyText), asOf || undefined, { signal }),
@@ -100,7 +113,7 @@ export function ComparePage() {
     <Card className="compare-card" eyebrow={COMPARE_EYEBROW} title={COMPARE_TITLE}>
       <div className="filter-row compare-controls">
         <AddStockForm keys={keys} asOf={asOf} />
-        {keys.length < COMPARE_MAX && <Link className="text-link compare-browse" to={directoryPickPath(keys)}>從個股目錄挑選</Link>}
+        {keys.length < COMPARE_MAX && <Link className="text-link compare-browse" to={directoryPickPath(keys, asOf || null)}>從個股目錄挑選</Link>}
         {data && ready && <label className="compare-base-date">
           <span>{BASE_DATE_LABEL}</span>
           <select className="filter-select" aria-label={BASE_DATE_LABEL} value={selectedBaseDate(data)} onChange={(event) => navigate(comparePath(keys, event.target.value || null))}>
@@ -110,7 +123,13 @@ export function ComparePage() {
         <span className="small-note compare-count">{compareCountText(keys.length)}</span>
       </div>
       {shift && <p className="small-note compare-shift">{shift}</p>}
-      {!ready
+      {badAsOf || (query.error instanceof ApiError && query.error.status === 422 && !data)
+        ? <EmptyState
+            title={COMPARE_BAD_REQUEST_TEXT}
+            reason={badAsOf ? `基準日「${asOf}」不是日期。` : undefined}
+            action={<Link className="text-link" to={comparePath(keys)}>{LATEST_LINK_TEXT}</Link>}
+          />
+        : !ready
         ? keys.length > 0 && <ul className="compare-pending">{keys.map((key) => <li key={stockKeyText(key)}>{key.symbol}<button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(removeFromComparePath(key, keys, asOf || null))}>移除</button></li>)}</ul>
         : query.isLoading
           ? <Skeleton lines={8} label={COMPARE_LOADING_LABEL} />

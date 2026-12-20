@@ -18,7 +18,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any, Iterable, Sequence
+from typing import Any, Sequence
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -88,27 +88,26 @@ REASONS = frozenset(
 )
 
 
-def parse_stock_keys(raw: Iterable[str]) -> list[tuple[str, str]]:
-    """``TWSE:2330,TPEx:6488`` (repeated or comma-joined) as (exchange, symbol) pairs.
+def parse_stock_keys(raw: str) -> list[tuple[str, str]]:
+    """``TWSE:2330,TPEx:6488`` (comma-joined) as (exchange, symbol) pairs.
 
     Order kept, repeats dropped.  Raises ``ValueError`` on a malformed key or more
     than ``MAX_STOCKS``.
     """
 
     keys: list[tuple[str, str]] = []
-    for value in raw:
-        for part in value.split(","):
-            part = part.strip()
-            if not part:
-                continue
-            exchange, sep, symbol = part.partition(":")
-            exchange, symbol = exchange.strip(), symbol.strip()
-            if not sep or not exchange or not symbol:
-                raise ValueError(f"stock {part!r} is not EXCHANGE:SYMBOL")
-            if len(exchange) > 20 or len(symbol) > 30:
-                raise ValueError(f"stock {part!r} is too long")
-            if (exchange, symbol) not in keys:
-                keys.append((exchange, symbol))
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        exchange, sep, symbol = part.partition(":")
+        exchange, symbol = exchange.strip(), symbol.strip()
+        if not sep or not exchange or not symbol:
+            raise ValueError(f"stock {part!r} is not EXCHANGE:SYMBOL")
+        if len(exchange) > 20 or len(symbol) > 30:
+            raise ValueError(f"stock {part!r} is too long")
+        if (exchange, symbol) not in keys:
+            keys.append((exchange, symbol))
     if not keys:
         raise ValueError("no stock given")
     if len(keys) > MAX_STOCKS:
@@ -247,12 +246,26 @@ def _window_closes(
     return [value for value in values if value is not None], 0
 
 
+def _recently_listed(
+    listed_on: date | None, first_bar: date | None, since: date, base: date
+) -> bool:
+    """Listed after ``since``: the instrument's listing date when the directory has
+    one; otherwise its first bar, within ``NEW_LISTING_DAYS`` of the base date."""
+
+    if listed_on is not None:
+        return listed_on > since
+    return first_bar is not None and first_bar >= base - timedelta(
+        days=NEW_LISTING_DAYS
+    )
+
+
 def _history_reason(
     first_bar: date | None,
     sessions: Sequence[date],
     count: int,
     missing: int,
     base: date,
+    listed_on: date | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Why a ``count``-session window of a stock with a bar on the base date is incomplete."""
 
@@ -261,7 +274,7 @@ def _history_reason(
         return "taiex_missing", {"need": count + 1, "have": len(window)}
     if first_bar is not None and first_bar > window[0]:
         have = sum(day >= first_bar for day in window)
-        if first_bar >= base - timedelta(days=NEW_LISTING_DAYS):
+        if _recently_listed(listed_on, first_bar, window[0], base):
             return "new_listing", {"need": count + 1, "have": have}
         return "short_history", {"need": count + 1, "have": have}
     return "window_gap", {"missing": missing, "sessions": count + 1}
@@ -541,7 +554,9 @@ def _stock_metrics(
         values, missing = _window_closes(closes, sessions, count)
         if values is not None:
             return values, None, None
-        reason, detail = _history_reason(first_bar, sessions, count, missing, base)
+        reason, detail = _history_reason(
+            first_bar, sessions, count, missing, base, instrument.listing_date
+        )
         return None, reason, detail
 
     def price_metric(name: str, count: int, compute) -> None:
@@ -613,7 +628,12 @@ def _stock_metrics(
         elif len(before) < VOLUME_SESSIONS or any(v is None for v in prior):
             missing = sum(v is None for v in prior)
             reason, detail = _history_reason(
-                first_bar, sessions, VOLUME_SESSIONS, missing, base
+                first_bar,
+                sessions,
+                VOLUME_SESSIONS,
+                missing,
+                base,
+                instrument.listing_date,
             )
             out["volume_ratio_20d"] = _metric(reason=reason, detail=detail)
         else:
@@ -689,6 +709,7 @@ def _stock_metrics(
             and first_bar is not None
             and chip_days
             and first_bar > chip_days[0]
+            and _recently_listed(instrument.listing_date, first_bar, chip_days[0], base)
         ):
             reason = "new_listing"
         blank = chips.get(missing_day) if reason == "source_blank" else None
@@ -706,7 +727,12 @@ def _stock_metrics(
         out["revenue_yoy"] = _metric(
             reason="new_listing"
             if first_bar is not None
-            and first_bar >= base - timedelta(days=NEW_LISTING_DAYS)
+            and _recently_listed(
+                instrument.listing_date,
+                first_bar,
+                base - timedelta(days=NEW_LISTING_DAYS),
+                base,
+            )
             else "not_listed"
             if first_bar is None
             else "not_published"

@@ -74,7 +74,7 @@ export function CompareTable({ data, onRemove }: { data: CompareResponse; onRemo
       const sources = sectionSources(data.items, row.section.metrics)
       return <span className="compare-section" data-section={row.section.id}>
         <b>{SECTION_LABELS[row.section.id]}</b>
-        {sources.length > 0 && <span className="compare-section-source">來源：{sources.join('、')}</span>}
+        {sources.length > 0 && <span className="compare-section-source">來源：{sources.join('；')}</span>}
       </span>
     }}
   />

@@ -2888,8 +2888,10 @@ def stock_detail(
 
 
 # 2～5 stocks side by side on one base date (#1670, docs/spec/compare.md):
-# ``stocks=TWSE:2330,TPEx:6488`` (or repeated); ``as_of`` an earlier day, the latest
-# TAIEX session on or before it is the base date.  Every stock is read together.
+# ``stocks=TWSE:2330,TPEx:6488`` given once (a repeated ``stocks`` is a 422: the shared
+# cache key sorts the query, so repeated values would lose their order); ``as_of`` an
+# earlier day, the latest TAIEX session on or before it is the base date.  Every stock
+# is read together.
 @router.get("/compare")
 def compare(
     stocks: IncludeQuery = None,
@@ -2897,7 +2899,9 @@ def compare(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     try:
-        keys = parse_stock_keys(stocks or [])
+        if stocks is not None and len(stocks) > 1:
+            raise ValueError("give stocks once, comma-joined")
+        keys = parse_stock_keys(stocks[0] if stocks else "")
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return build_comparison(db, keys, as_of)

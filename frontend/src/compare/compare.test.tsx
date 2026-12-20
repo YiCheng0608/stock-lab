@@ -6,7 +6,7 @@ import { APP_ROUTES } from '../App'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import type { CompareMetricId, CompareResponse } from '../types'
 import { BASE, FIVE, TWO, fullMetrics, missing, response, stock, value } from './compare.fixtures'
-import { ComparePage, directoryPickPath, pickSuggestion } from './ComparePage'
+import { COMPARE_BAD_REQUEST_TEXT, ComparePage, directoryPickPath, pickSuggestion, validAsOf } from './ComparePage'
 import { AddToCompareLink, ComparePickBanner, carriedCompareKeys, withCompareColumn } from './AddToCompare'
 import { CompareTable } from './CompareTable'
 import {
@@ -81,7 +81,10 @@ const reasons: Array<[CompareMetricId, Parameters<typeof missing>, string]> = [
   ['return_20d', ['halted'], '停牌：基準日暫停交易'],
   ['return_20d', ['not_listed'], '基準日尚未上市'],
   ['return_20d', ['no_bar'], '基準日無成交資料'],
-  ['return_20d', ['new_listing', { need: 21, have: 4 }], '新上市：上市未滿 20 個交易日（現有 4 日）'],
+  ['return_20d', ['new_listing', { need: 21, have: 4 }], '新上市：需要 21 個交易日，上市以來 4 日'],
+  // Listed on the base date: one session, two needed for a change; no 「未滿 1 日（現有 1 日）」.
+  ['change_1d', ['new_listing', { need: 2, have: 1 }], '新上市：需要 2 個交易日，上市以來 1 日'],
+  ['return_20d', ['no_base_date'], '基準日（含）以前沒有加權指數日線'],
   ['institutional_net_5d', ['new_listing'], '新上市：上市未滿 5 個交易日'],
   ['revenue_yoy', ['new_listing'], '新上市：尚未有已公布的月營收'],
   ['volatility_20d', ['short_history', { need: 21, have: 15 }], '日線不足：需要 21 根，現有 15 根'],
@@ -129,13 +132,14 @@ check(!/>0(?:\.0+)?</.test(two), 'no missing value is drawn as 0')
 check(two.includes('compare-value tone-up">+3.21') && two.includes('compare-value tone-down">-1.05'), 'changes are red up, green down')
 check(twoText.includes('「—」表示無資料'), 'the note says what 「—」 is')
 check(twoText.includes('來源：公開資訊觀測站 月營收'), 'the revenue source in its section title')
+check(twoText.includes('來源：臺灣證券交易所；臺灣證券交易所 加權指數；族群分數（系統計算）'), 'sources apart by 「；」, so a name with 「、」 reads whole')
 check(two.includes('從比較移除 2330'), 'each column can be removed')
 
 // ---- five stocks: new listing, halted ----
 const five = table(FIVE)
 const fiveText = text(five)
 check((five.match(/data-stock="/g) ?? []).length === 5, 'five columns')
-check(fiveText.includes('新上市：上市未滿 20 個交易日（現有 4 日）') && fiveText.includes('其他業基準日未計分'), 'the new listing says why')
+check(fiveText.includes('新上市：需要 21 個交易日，上市以來 4 日') && fiveText.includes('其他業基準日未計分'), 'the new listing says why')
 check((five.match(/data-reason="halted"/g) ?? []).length === 12, `the halted stock: 12 values say 停牌, its revenue stays: ${(five.match(/data-reason="halted"/g) ?? []).length}`)
 
 // ---- the page, from a cached answer ----
@@ -146,6 +150,10 @@ const fivePage = page('/compare?stocks=TWSE:2330,TWSE:2317,TWSE:0050,TPEx:6999,T
 check(fivePage.includes('上限 5 檔') && fivePage.includes('disabled'), 'five stocks: the add box is closed')
 const onePage = page('/compare?stocks=TWSE:2330')
 check(text(onePage).includes('再加 1 檔就能比較') && !onePage.includes('compare-table') && !onePage.includes('aria-busy'), 'one stock: no request, the hint')
+// A base date that is not a day is not asked for: the page says so and links to the latest (PR 1689 review 6).
+check(validAsOf('2026-12-01') && !validAsOf('2026-02-30') && !validAsOf('20261201') && !validAsOf('x'), 'a base date is a calendar day')
+const badDate = page('/compare?stocks=TWSE:2330,TWSE:0050&as_of=2026-02-30')
+check(text(badDate).includes(COMPARE_BAD_REQUEST_TEXT) && text(badDate).includes('基準日「2026-02-30」不是日期') && badDate.includes('href="/compare?stocks=TWSE:2330,TWSE:0050"') && !badDate.includes('aria-busy') && !text(badDate).includes('重試'), 'a bad base date: why, and the latest, not a retry')
 const loading = page('/compare?stocks=TWSE:2330,TWSE:2317')
 check(loading.includes('比較資料載入中') && loading.includes('同基準日比較'), 'loading: the card and the add box draw, the table waits')
 const shifted = page('/compare?stocks=TWSE:2330,TWSE:0050&as_of=2026-12-13', [[['compare', 'TWSE:2330,TWSE:0050', '2026-12-13'], response(TWO.items, { as_of: '2026-12-12', requested_as_of: '2026-12-13' })]])
@@ -156,12 +164,23 @@ check(APP_ROUTES.some((route) => route.path === '/compare'), 'the /compare route
 check(VERSIONED_QUERY_ROOTS.has('compare'), 'the compare answer is a shared, versioned one (docs/spec/api_cache.md)')
 
 // ---- the entries: one link, adding to the comparison the page carries ----
+const banner = (location: string) => text(renderToStaticMarkup(<StaticRouter location={location}><ComparePickBanner /></StaticRouter>))
 const entry = (location: string) => renderToStaticMarkup(<StaticRouter location={location}><AddToCompareLink exchange="TWSE" symbol="2317" /></StaticRouter>)
 check(entry('/stocks').includes('href="/compare?stocks=TWSE:2317"') && text(entry('/stocks')) === '加入比較', 'from a page without a comparison: a new one')
 check(entry('/stocks?compare=TWSE:2330').includes('href="/compare?stocks=TWSE:2330,TWSE:2317"'), 'from the directory opened by the compare page: added to it')
 check(text(entry('/stocks?compare=TWSE:2330,TWSE:2317')) === '已在比較', 'a stock already in it says so')
 check(carriedCompareKeys('?compare=TWSE:2330,bad').length === 1, 'the carried keys are parsed like ?stocks=')
 check(directoryPickPath([{ exchange: 'TWSE', symbol: '2330' }]) === '/stocks?compare=TWSE:2330' && directoryPickPath([]) === '/stocks', 'the compare page opens the directory with its stocks')
+// The base date goes to the directory and back (PR 1689 review 3): 加入比較 and 回到比較 keep it.
+check(directoryPickPath([{ exchange: 'TWSE', symbol: '2330' }], '2026-12-01') === '/stocks?compare=TWSE:2330&compare_as_of=2026-12-01', 'the directory link carries the base date')
+const datedPage = page('/compare?stocks=TWSE:2330,TWSE:0050&as_of=2026-12-01')
+check(datedPage.includes('href="/stocks?compare=TWSE:2330,TWSE:0050&amp;compare_as_of=2026-12-01"'), 'an earlier base date goes with the directory link')
+check(entry('/stocks?compare=TWSE:2330&compare_as_of=2026-12-01').includes('href="/compare?stocks=TWSE:2330,TWSE:2317&amp;as_of=2026-12-01"'), '加入比較 from the directory keeps the base date')
+check(banner('/stocks?compare=TWSE:2330&compare_as_of=2026-12-01').length > 0 && renderToStaticMarkup(<StaticRouter location="/stocks?compare=TWSE:2330&compare_as_of=2026-12-01"><ComparePickBanner /></StaticRouter>).includes('href="/compare?stocks=TWSE:2330&amp;as_of=2026-12-01"'), '回到比較 keeps the base date')
+// A full comparison takes no sixth stock: the entry says so instead of a link that changes nothing.
+const full5 = '/stocks?compare=TWSE:1,TWSE:2,TWSE:3,TWSE:4,TWSE:5'
+check(text(entry(full5)) === '已滿 5 檔' && !entry(full5).includes('href='), 'five chosen: 已滿 5 檔, not a link')
+check(text(renderToStaticMarkup(<StaticRouter location={full5}><AddToCompareLink exchange="TWSE" symbol="1" /></StaticRouter>)) === '已在比較', 'a chosen stock still says 已在比較')
 check(twoPage.includes('href="/stocks?compare=TWSE:2330,TWSE:0050"') && !fivePage.includes('從個股目錄挑選'), 'the directory link, not at five stocks')
 
 // The directory changes only while picking (?compare=…): one more column and a line back to the comparison.
@@ -169,7 +188,6 @@ type DirRow = { instrument: { exchange: string; symbol: string } }
 const base: Array<{ key: string; header: string; cell: (row: DirRow) => string }> = [{ key: 'symbol', header: '代號', cell: (row) => row.instrument.symbol }]
 check(withCompareColumn(base, null) === base && withCompareColumn(base, '') === base, 'no comparison carried: the directory columns as they are')
 check(withCompareColumn(base, 'TWSE:2330').map((column) => column.header).join('|') === '代號|比較', 'picking: a 比較 column')
-const banner = (location: string) => text(renderToStaticMarkup(<StaticRouter location={location}><ComparePickBanner /></StaticRouter>))
 check(banner('/stocks') === '' && banner('/stocks?compare=TWSE:2330').includes('已選 1 檔') && banner('/stocks?compare=TWSE:2330').includes('回到比較'), 'the picking line')
 check(renderToStaticMarkup(<StaticRouter location="/stocks"><AddToCompareLink exchange="TWSE" symbol="2330" pickOnly /></StaticRouter>) === '', 'a directory card draws no entry unless picking')
 

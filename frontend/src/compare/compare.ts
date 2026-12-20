@@ -185,10 +185,9 @@ function detailText(metric: CompareMetric | undefined, key: string): string | nu
 export function missingReasonText(id: CompareMetricId, metric: CompareMetric | undefined): string {
   const need = detailNumber(metric, 'need')
   const have = detailNumber(metric, 'have')
-  const sessions = need == null ? '' : `${need - 1} 個交易日`
   switch (metric?.reason) {
     case 'not_found': return '查無此股票'
-    case 'no_base_date': return '沒有可用的基準日（加權指數日線未收集）'
+    case 'no_base_date': return '基準日（含）以前沒有加權指數日線'
     case 'not_listed': return '基準日尚未上市'
     case 'halted': return '停牌：基準日暫停交易'
     case 'no_bar': return '基準日無成交資料'
@@ -197,7 +196,7 @@ export function missingReasonText(id: CompareMetricId, metric: CompareMetric | u
         ? '新上市：尚未有已公布的月營收'
         : id === 'institutional_net_5d'
           ? '新上市：上市未滿 5 個交易日'
-          : `新上市：上市未滿 ${sessions || '區間'}${have == null ? '' : `（現有 ${have} 日）`}`
+          : need == null || have == null ? '新上市：上市日數不足' : `新上市：需要 ${need} 個交易日，上市以來 ${have} 日`
     case 'short_history': return `日線不足：需要 ${need ?? '—'} 根，現有 ${have ?? '—'} 根`
     case 'window_gap': return `區間內有 ${detailNumber(metric, 'missing') ?? '部分'} 個交易日無日線`
     case 'taiex_missing': return '加權指數區間日線不足'

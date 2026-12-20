@@ -260,6 +260,19 @@ def _seed(db: Session) -> None:
         )
     )
 
+    # Stopped for 4 sessions mid-window and trading again: a gap, not a new listing.
+    resumed = _stock(db, "2700", "復牌股")
+    for offset, day in enumerate(DAYS):
+        if day not in DAYS[-12:-8]:
+            _bar(db, resumed, day, 60.0 + offset % 5)
+
+    # Listed long ago (the directory's listing date) but with bars only from 10
+    # sessions back: short history, not a new listing, though the first bar is recent.
+    late = _stock(db, "2800", "日線晚收")
+    late.listing_date = date(2001, 1, 2)
+    for offset, day in enumerate(DAYS[-10:]):
+        _bar(db, late, day, 70.0 + offset)
+
     db.add(
         IngestionRun(
             run_type="collect",
@@ -532,12 +545,36 @@ def test_a_bad_request_is_a_422(client, stocks):
     assert response.status_code == 422, response.text
 
 
-def test_the_repeated_parameter_form(client):
+def test_a_repeated_parameter_is_a_422(client):
+    # The shared cache key sorts the query: a repeated ``stocks`` would come back in
+    # another request's order, so only the one comma-joined parameter is taken.
     response = client.get(
-        "/api/compare", params=[("stocks", "TWSE:2301"), ("stocks", "TWSE:2302")]
+        "/api/compare", params=[("stocks", "TWSE:2302"), ("stocks", "TWSE:2301")]
     )
-    assert response.status_code == 200
-    assert [item["key"] for item in response.json()["items"]] == [
-        "TWSE:2301",
-        "TWSE:2302",
-    ]
+    assert response.status_code == 422, response.text
+    assert client.get("/api/compare").status_code == 422
+
+
+def test_a_stop_mid_window_is_a_gap_and_an_old_listing_is_short_history(client):
+    body = _compare(client, "TWSE:2700", "TWSE:2800")
+    resumed = _metrics(body, "TWSE:2700")
+    assert resumed["change_1d"]["value"] is not None
+    for name in ("return_20d", "volatility_20d", "max_drawdown_60d", "rs_market_20d"):
+        assert resumed[name]["value"] is None, name
+        assert resumed[name]["reason"] == "window_gap", name
+    assert resumed["return_20d"]["detail"] == {"missing": 4, "sessions": 21}
+    assert resumed["volume_ratio_20d"]["reason"] == "window_gap"
+
+    late = _metrics(body, "TWSE:2800")
+    assert late["change_1d"]["value"] is not None
+    for name in ("return_20d", "volume_ratio_20d", "max_drawdown_60d"):
+        assert late[name]["reason"] == "short_history", name
+    assert late["return_20d"]["detail"] == {"need": 21, "have": 10}
+
+
+def test_a_base_date_before_every_bar_has_no_base_date(client):
+    body = _compare(client, "TWSE:2300", "TWSE:2301", as_of="2020-01-06")
+    assert body["as_of"] is None
+    for item in body["items"]:
+        assert {m["reason"] for m in item["metrics"].values()} == {"no_base_date"}
+        assert all(m["value"] is None for m in item["metrics"].values())
