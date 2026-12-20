@@ -209,55 +209,62 @@ def test_the_source_kinds_are_apart():
 # --- push states, miss reasons, coverage -------------------------------------------
 
 
-def send_db(rows):
-    con = sqlite3.connect(":memory:")
-    con.execute(
-        "create table notify_sends (id integer primary key, reading_id int, "
-        "session_date text, kind text, outcome text)"
-    )
-    con.executemany(
-        "insert into notify_sends (reading_id, session_date, kind, outcome) "
-        "values (?, ?, ?, ?)",
-        rows,
-    )
-    return con
+def push_world(path: Path, build) -> dict:
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        build(db)
+        db.commit()
+    engine.dispose()
+    con = lib.connect_read_only(path)
+    try:
+        found = bb.live_push_days(con)
+    finally:
+        con.close()
+    return tool.push_states(path, found)
 
 
-def live(reading_id, kind, list_date, session_date):
-    return {
-        (kind, list_date): {
-            "statuses": ["done"],
-            "reading": {"id": reading_id, "session_date": session_date},
-        }
-    }
+def test_the_push_states_are_1671s(tmp_path):
+    """The live_push lists by app.ai_list_trace.push_of: the messages of the
+    list's own session date and kind only."""
+
+    days = [date(2026, 12, 14), date(2026, 12, 16), date(2026, 12, 17)]
+
+    def build(db):
+        early, _ = reading(db, days[0], "champion", "short", [1])
+        assert early.session_date < next_session(days[1])  # before the record
+        short, _ = reading(db, days[1], "champion", "short", [1])
+        send(db, short, "short", "sent")
+        hold, _ = reading(db, days[1], "champion", "hold", [1])
+        send(db, hold, "hold", "failed")
+        later, _ = reading(db, days[2], "champion", "hold", [1])
+        db.add(NotifySend(
+            run_id="s" * 32, session_date=next_session(later.session_date),
+            kind="hold", trigger="scheduler", outcome="sent", mode="photo",
+            detail="", sent_at=utc(later.session_date, "23:45"), message_text="",
+            text_sha256="x", caption="", card_pages=0, reading_id=later.id,
+            stale_date=later.session_date,
+        ))  # a later day's 舊單: not its push  # fmt: skip
+        other, _ = reading(db, days[2], "champion", "short", [1])
+        send(db, other, "hold", "sent")  # the other kind's message
+
+    found = push_world(tmp_path / "push.db", build)
+    assert found[("short", days[1].isoformat())] == tool.PUSHED
+    assert found[("hold", days[1].isoformat())] == tool.NOT_PUSHED  # 送出失敗
+    assert found[("hold", days[2].isoformat())] == tool.NOT_PUSHED
+    assert found[("short", days[2].isoformat())] == tool.NOT_PUSHED
+    assert found[("short", days[0].isoformat())] == tool.NO_RECORD
+    assert tool.PUSH_TEXT == {
+        "pushed": "實際推送", "not_pushed": "未推送", "no_record": "無發送紀錄",
+    }  # fmt: skip
 
 
-def test_the_push_states_follow_1671():
-    con = send_db(
-        [
-            (1, "2026-12-18", "short", "sent"),
-            (2, "2026-12-18", "hold", "failed"),
-            (3, "2026-12-19", "hold", "sent"),  # a later day's: 舊單, not its push
-            (4, "2026-12-18", "hold", "sent"),  # another kind showing it
-        ]
-    )
-    found = {}
-    for reading_id, kind, day, session in (
-        (1, "short", "2026-12-17", "2026-12-18"),
-        (2, "hold", "2026-12-17", "2026-12-18"),
-        (3, "hold", "2026-12-18", "2026-12-18"),
-        (4, "short", "2026-12-17b", "2026-12-18"),
-        (5, "short", "2026-12-15", "2026-12-16"),  # before the record began
-    ):
-        found.update(tool.push_states(con, live(reading_id, kind, day, session)))
-    assert found[("short", "2026-12-17")] == tool.PUSHED
-    assert found[("hold", "2026-12-17")] == tool.NOT_PUSHED  # 送出失敗
-    assert found[("hold", "2026-12-18")] == tool.NOT_PUSHED
-    assert found[("short", "2026-12-17b")] == tool.NOT_PUSHED
-    assert found[("short", "2026-12-15")] == tool.NO_RECORD
-    empty = send_db([])
-    assert tool.push_states(empty, live(1, "short", "d", "2026-12-18")) == {
-        ("short", "d"): tool.NO_RECORD
+def test_without_any_send_every_list_is_no_record(tmp_path):
+    def build(db):
+        reading(db, date(2026, 12, 16), "champion", "short", [1])
+
+    assert push_world(tmp_path / "none.db", build) == {
+        ("short", "2026-12-16"): tool.NO_RECORD
     }
 
 

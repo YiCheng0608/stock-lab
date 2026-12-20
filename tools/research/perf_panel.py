@@ -54,6 +54,7 @@ import backtest_baseline as bb  # noqa: E402
 import evidence_lib as lib  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 import same_pool_compare as sp  # noqa: E402
+from app import ai_list_trace as trace  # noqa: E402
 
 VERSION = 1
 DESIGN = "1609"
@@ -76,10 +77,10 @@ KINDS = sp.KINDS
 KIND_NAMES = sp.KIND_NAMES
 TOP = sp.TOP
 
-# The push of a live_push list (#1671, app.ai_list_trace.push_of; a live_push
-# list is never a rerun, those are done_after_push and not traded).
-PUSHED, NOT_PUSHED, NO_RECORD = "pushed", "not_pushed", "no_record"
-PUSH_TEXT = {PUSHED: "實際推送", NOT_PUSHED: "未推送", NO_RECORD: "無發送紀錄"}
+# The push of a live_push list: #1671's states and words (app.ai_list_trace);
+# a live_push list is never its 補跑, those are done_after_push and not traded.
+PUSHED, NOT_PUSHED, NO_RECORD = trace.PUSHED, trace.NOT_PUSHED, trace.NO_RECORD
+PUSH_TEXT = {state: trace.PUSH_TEXT[state] for state in (PUSHED, NOT_PUSHED, NO_RECORD)}
 RERUN = "done_after_push"
 
 # 族群覆蓋 (listed, never judged): the official industries, the best
@@ -204,43 +205,50 @@ def maturity(
 # --- the push of the AI's lists ----------------------------------------------------------
 
 
-def push_states(con, live: Mapping[tuple[str, str], Mapping[str, Any]]):
-    """{(kind, list date): push state} of every live_push list: #1671's rule
-    (``app.ai_list_trace.push_of``) on ``notify_sends``: a sent message of
-    that kind on its own session date showing the reading is 實際推送; with no
-    record yet, or before the record began and nothing failed, 無發送紀錄;
-    else 未推送 (送出失敗 or 沒有發送紀錄)."""
+def push_states(db: Path, live: Mapping[tuple[str, str], Mapping[str, Any]]):
+    """{(kind, list date): push state} of every live_push list, by #1671's
+    ``app.ai_list_trace.push_of`` on ``notify_sends``: 實際推送, 未推送 or
+    無發送紀錄 (a live_push list is the scheduler's run by 08:45, never 補跑).
+    The messages of a list are those ``trace`` gives it: its own session date
+    and kind (a later day's showing it is a stale list, not its push)."""
 
-    sends: dict[int, list[tuple[str, str, str]]] = {}
-    since = None
-    if "notify_sends" in bb._tables(con):
-        for reading_id, session_date, kind, outcome in con.execute(
-            "select reading_id, session_date, kind, outcome from notify_sends "
-            "where reading_id is not null order by id"
+    from sqlalchemy import func, select
+
+    from app.ai_list_trace import push_of
+    from app.models import AiListReading, NotifySend
+
+    ids = {
+        int(entry["reading"]["id"]): key
+        for key, entry in live.items()
+        if entry.get("reading") is not None
+    }
+    out: dict[tuple[str, str], str] = {}
+    if not ids:
+        return out
+    session, engine = bb.orm_session(db)
+    try:
+        readings = session.scalars(
+            select(AiListReading).where(AiListReading.id.in_(ids))
+        ).all()
+        sends: dict[int, list[Any]] = {}
+        for row in session.scalars(
+            select(NotifySend)
+            .where(NotifySend.reading_id.in_(ids))
+            .order_by(NotifySend.id)
         ):
-            sends.setdefault(int(reading_id), []).append(
-                (str(session_date)[:10], kind, outcome)
-            )
-        since = con.execute("select min(session_date) from notify_sends").fetchone()[0]
-    since = None if since is None else str(since)[:10]
-    out = {}
-    for key, entry in live.items():
-        reading = entry.get("reading")
-        if reading is None:
-            continue
-        kind, session_date = key[0], str(reading["session_date"])[:10]
-        own = [
-            outcome
-            for day, sent_kind, outcome in sends.get(int(reading["id"]), [])
-            if day == session_date and sent_kind == kind
-        ]
-        if "sent" in own:
-            state = PUSHED
-        elif since is None or (session_date < since and "failed" not in own):
-            state = NO_RECORD
-        else:
-            state = NOT_PUSHED
-        out[key] = state
+            sends.setdefault(row.reading_id, []).append(row)
+        since = session.scalar(select(func.min(NotifySend.session_date)))
+        for reading in readings:
+            own = [
+                row
+                for row in sends.get(reading.id, [])
+                if row.session_date == reading.session_date
+                and row.kind == reading.list_kind
+            ]
+            out[ids[reading.id]] = push_of(reading, own, since)["state"]
+    finally:
+        session.close()
+        engine.dispose()
     return out
 
 
@@ -655,7 +663,7 @@ def run(
     try:
         statuses = dict(con.execute("select id, status from instruments"))
         live = bb.live_push_days(con)
-        states = push_states(con, live)
+        states = push_states(db, live)
         members = memberships(con)
         days_by_kind = {
             kind: sp.list_days(con, kind, taiex_days, sessions[-1])[0] for kind in KINDS
