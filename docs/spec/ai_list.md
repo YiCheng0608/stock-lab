@@ -58,6 +58,18 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **核對、紀錄、對答案**：同各自的 v1；每次呼叫記模型與提示版本。對答案與月報本來就依 `prompt_version`＋`role` 各算一套（[對哪些判讀](#對答案)、[月報](#月報)），挑戰者自動算到、在月報與現行版本並列；短線「同題材超過 2 檔」那段只列現行版本（挑戰者的看它自己 `checks_json.theme_over_limit`）。
 - **日誌**：見 [SCHEDULING ai-list](../ops/SCHEDULING.md#scheduler-容器的排程serve)：`--- challenger input …`、`--- challenger status=…`、寫入後 `--- challenger stored …` 與 `done` 時的每檔列。
 
+## 量化加 AI 複核（quant_review）
+
+[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)：[#1608 同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608)第三組的向前真實紀錄。把純量化的前 10 名交給 AI，AI 照現行版本的規則挑、排名次、給價位，存成 `role=quant_review`（`worker.quant_review.ROLE`）；只存檔，不顯示、不推送、不替換現行名單（換不換由使用者決定，#1 [7817393242](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7817393242)）。持有與短線各一次，程式在 `worker.quant_review`，`ENABLED` 設 False 就不跑。
+
+- **候選**：照 #1608 凍結的定義（`same_pool_compare.stored_pools`、`quant_names`）：名單日 T 存下的晚上那輪池（`candidate_pool_runs` 的 `phase=evening`，持有讀 `candidate_pool_%`、短線讀 `short_pool_%`，同一天存了兩版時取 id 最大的那輪），其中入選（`selected`）、層級 5（市場訊號）的股票，照池的名次（沒有名次的排最後，同名次照標的 id）取前 10 名。`test_quant_review.py` 用同一份 fixture 跑本程式與 #1608 工具，兩邊要一樣；常數（10、層級 5、版本樣式、09:00 開盤）也逐一比對。
+- **輸入**：現行版本這次 run 組的那份輸入（現行版本稍早已 `done` 時以這次的時點重組），深拷貝後只把 `candidates` 換成這 10 檔、照上面的順序，每檔的內容（價量、籌碼、新聞、`level_facts` 等）就是現行版本那份裡的同一項，不另算；其餘欄位不動。
+- **提示詞、schema、核對**：都是現行版本的（持有 `ai_hold_v1`、短線 `ai_short_v1`），`prompt_version` 也記它，不另開版本。持有版的提示詞與 schema 允許最多 10 檔，照舊不改；#1608 比較時只取名次 1～5，同原 AI 持有版的取法。核對、價位、重試與 `checks_json` 同現行版本，`checks_json.quant_review` 另記 `pool_run_id`、`pool_version`、`pool_status`、`market_tier` 與交出去的 `candidates`（`instrument_id`、`symbol`）。
+- **不呼叫的情況**（都寫一列 `failed`、`attempts=0`，那天這一組沒有決策）：T 沒有晚上那輪 `no_evening_pool`（空手）；那輪沒有層級 5 的入選股 `no_candidates`；前 10 名有現行版本輸入裡沒有的股票（例如晚上那輪另存了現行版本不讀的版本）`candidate_not_in_input`；時間不夠 `no_time`。
+- **開盤前才算**：`done` 而且 `finished_at` 早於 D 的 01:00 UTC（台北 09:00 開盤）才是當天的決策；之後才完成的存成 `status=done_after_open`，保留 `output_json`，不寫 `ai_list_picks`。#1608 的讀法另要求 `trigger=scheduler`（[三種來源](backtest_data.md#三種來源)）。
+- **何時跑**：同一次 ai-list／ai-short run 裡，挑戰者之後（現行版本 → 挑戰者 → 複核），共用同一把鎖與 12 分鐘上限，剩不到 CLI 的 300 秒就記 `failed reason=no_time`、不呼叫：現行版本的時程優先，挑戰者照舊。一天一次：同一天同版本已有 `done` 或 `done_after_open` 的複核就記 `skipped reason=already_done`、不呼叫；`failed`／`rejected` 之後再跑另加下一個 `sequence`。
+- **不影響現行版本**：同挑戰者：結果、失敗、逾時或例外只寫 `--- quant_review …` 日誌列與它自己的 `ingestion_runs`（`metadata_json.reading.role=quant_review`）、raw 與判讀列；`--- result` 列與 exit code 只代表現行版本；頁面、API、08:45 通知、盤中通知與加入追蹤只讀 `role=champion`。讀 `ai_list_readings`／`ai_list_picks` 的程式要以 `role` 分開，`quant_review` 的列不是實際推送的名單。對答案與月報依 `prompt_version`＋`role` 各算一套，複核的 `done` 列也會算到、和現行版本分開列。
+
 ## 輸出
 
 提示詞 `ai_hold_v1`，schema `ai_list_reading.HOLD_OUTPUT_SCHEMA`（`ai_list_v1` 是 `OUTPUT_SCHEMA`；以 `--json-schema` 傳給 CLI，程式再驗一次）。兩版只差 `picks[].method` 的代碼表：
@@ -113,7 +125,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 
 - **`list_kind`**（0055，[#1230](https://github.com/YiCheng0608/stock-lab/issues/1230)，#1223 Q9 A）：兩張表都有，`short` 或 `hold`、NOT NULL，寫入時由版本定（`ai_list_reading.PROFILES`：`ai_list_v1`、`ai_hold_v1` 是 `hold`，[`ai_short_v1`](ai_short.md) 是 `short`）；`ai_list_picks` 的和它所屬判讀那列相同。0055 之前存的列都是 `ai_list_v1`，升級時補 `hold`（欄位在 SQLite 留著 `DEFAULT 'hold'`，程式不靠它）。降級在有 `short` 的列時拒絕。
 
-- **`ai_list_readings`**：每次執行一列，欄位同 `premarket_ai_readings`（`session_date`、`list_date`、`role`（`champion`；挑戰者是 `challenger`，[#1619](https://github.com/YiCheng0608/stock-lab/issues/1619)）、`sequence`、`trigger`、`prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`、`llm_model`、`pool_phase`、`cutoff_at`、`input_hash`、`input_json`、`status`、`reason`、`error`、`output_json`、`checks_json`、`attempts`、`attempts_json`、`duration_ms`、`usage_json`、`ingestion_run_id`、`started_at`、`finished_at`），另加 `market_method_json`（`done` 時大盤的 `basis`，依序）。`checks_json.picks` 是每檔的價位核對，`picks_passed` 是全過的檔數。
+- **`ai_list_readings`**：每次執行一列，欄位同 `premarket_ai_readings`（`session_date`、`list_date`、`role`（`champion`；挑戰者是 `challenger`，[#1619](https://github.com/YiCheng0608/stock-lab/issues/1619)；量化加 AI 複核是 `quant_review`，[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）、`sequence`、`trigger`、`prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`、`llm_model`、`pool_phase`、`cutoff_at`、`input_hash`、`input_json`、`status`、`reason`、`error`、`output_json`、`checks_json`、`attempts`、`attempts_json`、`duration_ms`、`usage_json`、`ingestion_run_id`、`started_at`、`finished_at`），另加 `market_method_json`（`done` 時大盤的 `basis`，依序）。`checks_json.picks` 是每檔的價位核對，`picks_passed` 是全過的檔數。
 - **`ai_list_picks`**：`done` 的每檔一列：`reading_id`、`rank`、`instrument_id`、`symbol`、`pool_item_id`、`pool_sources_json`、`on_rule_list`（背景規則名單有沒有它）、`setup`、`basis_json`（依序）、`basis_primary`、`confidence`、`levels_json`（AI 原樣）、`levels_check_json`（逐項的基準、預期值、容許值、取整與不過的項目）、`display_levels_json`（全過才有：取整後的進場區、停損、目標、RR、`valid_sessions`、`valid_until`）、`risk_reward`、`valid_sessions`、`valid_until`（D 算第 1 個交易日，依存的交易日曆往後數，沒標休市的平日算交易日）、`exit_conditions_json`、`reasons_json`、`rule_levels_json`（輸入裡該檔的規則價位，沒有是 null）。
 - **重跑**：同一天、同版本、同 `role` 已有 `done` 就不呼叫，記 `skipped reason=already_done`；`failed`／`rejected` 之後再跑才另加下一個 `sequence`。呼叫期間不寫 DB：每次呼叫的提示與回應先寫 raw 檔，呼叫結束、再查一次維護模式後，才在同一個交易裡寫 `ingestion_runs`（`run_type=ai_list`）、`raw_payloads`（`source=ai_list`）、判讀與每檔列。
 - **模型與提示版本**：每次呼叫記 `prompt_version`、`prompt_sha256`、`schema_sha256`、`model_alias`（`sonnet`）與 CLI 回報的 `llm_model`。
