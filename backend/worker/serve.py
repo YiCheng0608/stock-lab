@@ -78,6 +78,11 @@ commands those tasks ran.
   worker sends nothing in the daily's, the morning's and the news runs' windows and
   stops at 150 minutes, inside the job's 160, and the next morning goes on. Not
   caught up at start: the next 09:10 does it.
+- perf-rollup: every day 05:10 (#1668), ``worker.cli perf-rollup --trigger scheduler``:
+  the API's timing lines of every closed day into ``perf_rollups`` (worker.perf_rollup),
+  then the files past 14 days go. Not a worker.job job: its own lock, no log of its own
+  (one JSON line on serve's output), at most 10 minutes; skipped in maintenance mode (it
+  writes the database). Not caught up at start: each run covers every day still on file.
 - watchdog: at :15 and :45, ``tools/ops/watchdog.sh``.
 - monitor: every minute, one poll of the coordinator's event monitor
   ``tools/ops/monitor.sh --once`` (#338), only with ``--monitor`` (or
@@ -156,7 +161,16 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import agent_provider as agent
-from . import ai_list, ai_short, intraday, job, notify, preopen, premarket_ai
+from . import (
+    ai_list,
+    ai_short,
+    intraday,
+    job,
+    notify,
+    perf_rollup,
+    preopen,
+    premarket_ai,
+)
 
 ROOT = job.ROOT
 TAIPEI = job.TAIPEI
@@ -172,6 +186,7 @@ JOBS = (
     "notify",
     "intraday",
     "statements",
+    "perf-rollup",
     "watchdog",
     "monitor",
 )
@@ -205,6 +220,9 @@ DAILY_TIMES = "21:30,23:00"
 # statements (#1643 decision 7839459258): every day, after the 08:15-08:50 morning jobs
 # and the 09:00 open's intraday start, away from the even-hour news.
 STATEMENTS_TIME = "09:10"
+# perf-rollup (#1668 decision 7877527075): every day, after the 04:00 news and away from the
+# 07:30 us and the morning jobs; the day before is closed by then.
+PERF_ROLLUP_TIME = (5, 10)
 # us (#568 decision 6729065016, #681 decision 6869771833): Taipei Tuesday to
 # Saturday, after the US close (04:00 Taipei in US summer time, 05:00 in winter).
 # FinMind had D - 1 by 09:30 but never at 06:30 (#681 AC-1), so the first two are
@@ -541,6 +559,9 @@ def triggers(args: argparse.Namespace) -> dict[str, object]:
             minute=_statements_time(args.statements_time)[1],
             timezone=TAIPEI,
         ),
+        "perf-rollup": CronTrigger(
+            hour=PERF_ROLLUP_TIME[0], minute=PERF_ROLLUP_TIME[1], timezone=TAIPEI
+        ),
         "watchdog": CronTrigger(minute=args.watchdog_minutes, timezone=TAIPEI),
     }
     if args.monitor != "off":
@@ -680,6 +701,11 @@ class Serve:
             if self.offset:
                 # The injected time, not only its day: the job checks 08:45 to 13:30.
                 argv += ["--now", at.isoformat()]
+            return argv, environment
+        if name == "perf-rollup":
+            argv = [*job.worker_command(["perf-rollup"]), "--trigger", "scheduler"]
+            if self.offset:
+                argv += ["--today", at.date().isoformat()]
             return argv, environment
         if name == "intraday":
             # FUGLE_API_KEY and the Telegram variables come with os.environ (env_file).
@@ -1020,6 +1046,8 @@ class Serve:
             return (ai_short.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
         if name == "intraday":
             return (intraday.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
+        if name == "perf-rollup":
+            return (perf_rollup.TIME_LIMIT_MINUTES + BACKSTOP_MINUTES) * 60
         limit = getattr(self.args, f"{name}_time_limit_minutes")
         minutes = limit or job.TIME_LIMIT_MINUTES[name]
         return (minutes + BACKSTOP_MINUTES) * 60

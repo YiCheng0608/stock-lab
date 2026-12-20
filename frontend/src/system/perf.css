@@ -1,0 +1,8 @@
+/* 系統頁「效能」(#1668): spacing between the regression checks and heads that wrap on phones; tokens only. */
+.perf-regress-list { display: grid; gap: var(--space-6); }
+.perf-regress-list > * { min-width: 0; }
+.perf-regress-head > strong { min-width: 0; overflow-wrap: anywhere; }
+.perf-regress-head { flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.perf-regress-head > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.perf-versions .card-head { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.perf-versions .card-title { white-space: nowrap; }
