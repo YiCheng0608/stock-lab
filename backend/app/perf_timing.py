@@ -4,9 +4,11 @@ Installed by ``app.main`` only when ``STOCK_PERF_TIMING`` is on (``config.perf_t
 middleware nor the SQLAlchemy listeners exist and the API is what it was before. Fields and the benchmark that reads
 them: docs/ops/PERF_TIMING.md.
 
-One JSON line per request on stdout (``docker compose logs api``), ``"kind": "api_timing"``. What a line holds is fixed by
-``record_line``: the route template (``/api/stocks/{exchange}/{symbol}``, never the path or its values), the method, the
-status, the outcome, the times, the SQL count and time, the cache field and a correlation id. The id is the proxy's
+One JSON line per request on stdout (``docker compose logs api``), ``"kind": "api_timing"``, and the same line appended to
+``<data>/logs/perf/api-YYYYMMDD.jsonl`` (Taipei day; #1668), which the scheduler's perf-rollup job sums into
+``perf_rollups`` and deletes after 14 days (``app.perf_trend``). What a line holds is fixed by ``record_line``: the route
+template (``/api/stocks/{exchange}/{symbol}``, never the path or its values), the method, the status, the outcome, the
+times, the SQL count and time, the cache field, the program version and a correlation id. The id is the proxy's
 ``X-Request-Id`` (nginx's random ``$request_id``) when it is 32 lowercase hex digits, else a fresh random one; it says
 nothing about who asked. No query string, header, body, account, holding or setting is read into a line.
 
@@ -18,13 +20,15 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import secrets
 import sys
 import time
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -33,7 +37,12 @@ REQUEST_ID_HEADER = b"x-request-id"
 REQUEST_ID = re.compile(r"[0-9a-f]{32}")
 UNMATCHED_ROUTE = "(unmatched)"
 LOG_KIND = "api_timing"
-LOG_VERSION = 1
+# 2 (#1668): ``ver``, the program version.
+LOG_VERSION = 2
+# Where the lines are kept for the trend: <data>/logs/perf (app.perf_trend reads, the perf-rollup job deletes).
+PERF_LOG_SUBDIR = ("logs", "perf")
+API_LOG_PREFIX = "api-"
+TAIPEI = timezone(timedelta(hours=8))
 TIMED_SCOPE_KEY = "stock_lab.perf_timed"
 
 logger = logging.getLogger("stock_lab.perf")
@@ -128,9 +137,71 @@ def remove_sql_listeners() -> None:
     _listening = False
 
 
+def program_version(environ=os.environ) -> str:
+    """The release tag of the image (``STOCK_IMAGE_TAG`` ``<project>-backend:<tag>``, not ``latest``), else the first 12
+    characters of ``STOCK_GIT_HEAD``, else ``dev``: what a deploy sets (tools/ops/deploy.sh) and a task project lacks."""
+    image = (environ.get("STOCK_IMAGE_TAG") or "").strip()
+    tag = image.rsplit(":", 1)[-1] if ":" in image else ""
+    if tag and tag != "latest":
+        return tag[:40]
+    head = (environ.get("STOCK_GIT_HEAD") or "").strip()
+    return head[:12] if head else "dev"
+
+
+def perf_log_dir() -> Path:
+    from .config import DATA_DIR
+
+    return DATA_DIR.joinpath(*PERF_LOG_SUBDIR)
+
+
+def api_log_path(directory: Path, day) -> Path:
+    return directory / f"{API_LOG_PREFIX}{day:%Y%m%d}.jsonl"
+
+
+class PerfLogFile:
+    """Appends each line to the Taipei day's ``api-YYYYMMDD.jsonl`` under DIRECTORY.
+
+    One ``write`` of one line on an ``O_APPEND`` descriptor opened for it: the api is one process, a line is far below
+    ``PIPE_BUF``, and a file the rollup job deleted is simply made again. A failure is one warning, never the request's.
+    """
+
+    def __init__(self, directory: Path | None = None, clock=None):
+        self._directory = directory
+        self._clock = clock or (lambda: datetime.now(TAIPEI))
+        self._warned = False
+
+    @property
+    def directory(self) -> Path:
+        if self._directory is None:
+            self._directory = perf_log_dir()
+        return self._directory
+
+    def __call__(self, line: str) -> None:
+        try:
+            directory = self.directory
+            directory.mkdir(parents=True, exist_ok=True)
+            path = api_log_path(directory, self._clock().astimezone(TAIPEI).date())
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+            try:
+                os.write(fd, (line + "\n").encode("utf-8"))
+            finally:
+                os.close(fd)
+            self._warned = False
+        except Exception:  # noqa: BLE001 - the file is for the trend; stdout still has the line
+            if not self._warned:
+                logger.warning(
+                    "perf timing line not written to the perf log", exc_info=True
+                )
+                self._warned = True
+
+
+_file = PerfLogFile()
+
+
 def _default_emit(line: str) -> None:
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
+    _file(line)
 
 
 def request_id(raw_headers) -> str:
@@ -166,6 +237,7 @@ def record_line(
     total,
     timing: RequestTiming,
     now=None,
+    version: str = "dev",
 ) -> str:
     """The one JSON line of a request; every field it may hold is named here."""
     return json.dumps(
@@ -185,6 +257,7 @@ def record_line(
             "sql_count": timing.sql_count,
             "sql_ms": _ms(timing.sql_seconds),
             "cache": timing.cache,
+            "ver": version,
         },
         ensure_ascii=False,
         separators=(",", ":"),
@@ -197,6 +270,7 @@ class PerfTiming:
     def __init__(self, app, emit=None):
         self.app = app
         self.emit = emit or _default_emit
+        self.version = program_version()
         install_sql_listeners()
 
     async def __call__(self, scope, receive, send):
@@ -263,6 +337,7 @@ class PerfTiming:
                         ttfb=state["ttfb"],
                         total=total,
                         timing=timing,
+                        version=self.version,
                     )
                 )
             except Exception:  # noqa: BLE001 - timing never breaks a request

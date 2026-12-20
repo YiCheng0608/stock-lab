@@ -11,6 +11,7 @@ from . import intraday as intraday_alerts, preopen as preopen_check
 from . import ai_list as ai_list_job
 from . import ai_short as ai_short_job
 from . import premarket_ai as premarket_job
+from . import perf_rollup as perf_rollup_job
 
 # Before app.config is imported: it reads STOCK_DATA_DIR and creates that
 # directory, and a scheduled `job` (or `serve`) has only --data-dir.
@@ -455,6 +456,11 @@ def main() -> None:
         help="每日 Telegram 通知（#728）：今日名單與隔夜美股；--dry-run 只印出、--send 送出",
     )
     daily_notify.add_arguments(notify_parser)
+    perf_rollup_parser = subparsers.add_parser(
+        "perf-rollup",
+        help="效能趨勢（#1668）：把 API 計時檔彙總進 perf_rollups，刪 14 天前的計時檔",
+    )
+    perf_rollup_job.add_arguments(perf_rollup_parser)
     preopen_parser = subparsers.add_parser(
         "preopen",
         help="開盤前檢查（#755）：今日名單每檔在名單產生之後才收到的新聞與 AI 判讀，存進 preopen_news_checks",
@@ -2056,6 +2062,8 @@ def main() -> None:
         if problem:
             parser.error(problem)
         sys.exit(daily_notify.run(args))
+    if args.command == "perf-rollup":
+        sys.exit(perf_rollup_job.run(args))
     if args.command == "preopen":
         problem = preopen_check.argument_problem(args)
         if problem:

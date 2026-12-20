@@ -98,6 +98,7 @@ CI `verify` job 先跑 [`tools/verify/verify_plan.py`](../../../../tools/verify/
 | --- | --- |
 | `GET /health` | 不屬於頁面；verify 啟動時就呼叫，後端測試涵蓋 |
 | `GET /system/data-quality` | 系統資料頁，不在主導航 |
+| `GET /system/perf` | 系統頁「效能」（#1668），不在主導航；只讀 `perf_rollups` 與退化檢查結果檔，由 `backend/tests/test_perf_trend.py` 與前端 `system/perf.test.tsx` 涵蓋 |
 | `GET /glossary` | 名詞頁，不在主導航（頁內名詞說明用前端 `glossary.ts`） |
 | `GET /groups` | 舊族群 API，前端未使用 |
 | `GET /groups/{group_id}` | 舊族群 API，前端未使用 |
