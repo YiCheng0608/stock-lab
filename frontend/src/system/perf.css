@@ -3,6 +3,8 @@
 .perf-regress-list > * { min-width: 0; }
 .perf-regress-head > strong { min-width: 0; overflow-wrap: anywhere; }
 .perf-regress-head { flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
-.perf-regress-head > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.perf-regress-head > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* the data date, the notes (#1699) and the badge each wrap whole, never inside */
+.perf-regress-head > span > * { white-space: nowrap; }
 .perf-versions .card-head { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .perf-versions .card-title { white-space: nowrap; }
