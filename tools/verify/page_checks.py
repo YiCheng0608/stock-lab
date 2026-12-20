@@ -405,6 +405,9 @@ class Shot:
     path: str  # under the preview origin, e.g. "/stocks/TWSE/9101"
     widths: tuple[int, ...] = (1280, 390)
     clicks: tuple[str, ...] = ()
+    types: tuple[
+        str, ...
+    ] = ()  # "<css>=<text>", typed after the clicks (screenshot.cjs --type, Issue 1667)
 
 
 @dataclass
@@ -536,6 +539,8 @@ class Run:
         ]
         for selector in shot.clicks:
             command += ["--click", selector]
+        for typed in shot.types:
+            command += ["--type", typed]
         if self.browser:
             command += ["--browser", self.browser]
         results: dict[int, dict] = {}
@@ -797,6 +802,7 @@ def today_shots(run: Run) -> list[Shot]:
     # (?list=hold, #1232) is one more; the page opens on the short tab.
     return [
         TODAY,
+        touch_shot(TODAY),
         TODAY_AI_HOLD,
         TODAY_MAINSTREAM,
         TODAY_H2,
@@ -844,9 +850,14 @@ def stock_shots(stock: Stock) -> dict[str, Shot]:
 
 
 def stocks_shots(run: Run, stocks: list[Stock]) -> list[Shot]:
-    shots = [Shot("stocks", "/stocks")]
+    shots = [Shot("stocks", "/stocks"), touch_shot(STOCKS)]
+    try:
+        shots.append(search_shot(run))
+    except CheckError:
+        pass  # S18 reports the missing directory row
     for stock in stocks:
         shots += stock_shots(stock).values()
+        shots.append(touch_shot(stock_shots(stock)["main"]))
     return shots
 
 
@@ -857,12 +868,92 @@ def action_detail_shot(stock: Stock) -> Shot:
 
 
 def actions_shots(run: Run) -> list[Shot]:
-    shots = [ACTIONS, ACTIONS_LEGACY]
+    shots = [ACTIONS, touch_shot(ACTIONS), ACTIONS_LEGACY]
     try:
         shots.append(action_detail_shot(run.stock()))
     except CheckError:
         pass
     return shots
+
+
+# ---- touch targets (Issue 1667, DESIGN_SYSTEM §8 觸控區) ----
+
+TOUCH_WIDTHS = (360, 390, 430)
+TOUCH_MIN_PX = 44  # TOUCH_MIN_PX in tools/ops/screenshot.cjs, --touch-target in frontend/src/styles/tokens.css
+
+
+def touch_shot(base: Shot) -> Shot:
+    """The page of a 1280/390 shot at the other two phone widths (360, 430)."""
+
+    return Shot(f"{base.name}-touch", base.path, (360, 430), base.clicks, base.types)
+
+
+SEARCH_ANNOUNCED = "檔符合，按上下鍵選取。"  # SUGGEST_COPY.count in frontend/src/components/NavSearch.tsx
+
+
+def search_shot(run: Run) -> Shot:
+    """The phone menu open with the navbar search's suggestions for the directory's first symbol."""
+
+    payload = run.get("stocks?page=1&page_size=30", "stocks.json")
+    items = payload.get("items") or []
+    if not items:
+        raise Undetermined("stocks.json 沒有列，無法替導覽列搜尋選代號")
+    first = items[0].get("instrument") or items[0]
+    return Shot(
+        "search",
+        "/stocks",
+        TOUCH_WIDTHS,
+        (".navbar-toggle",),
+        (f".navbar-search input={first['symbol']}",),
+    )
+
+
+def touch_targets(run: Run, shots: list[Shot]) -> str:
+    """Every main control at least 44 x 44 px at 360, 390 and 430 (screenshot.cjs touchTargets).
+
+    A width not ready, or without the measurement (the probe threw: null), is 無法判定; --fixture counts that as a
+    failure too. A width where nothing was measured fails (the probe saw no page).
+    """
+
+    problems = []
+    measured = 0
+    count = 0
+    for shot in shots:
+        for width, meta in sorted(run.shoot(shot).items()):
+            if width not in TOUCH_WIDTHS:
+                continue
+            where = f"{shot.name}-{width}"
+            if not meta.get("ready") or meta.get("missingClicks"):
+                reason = run.env_reason(meta)
+                if reason:
+                    raise Environment(
+                        f"{where} 未 ready，{reason}" + pending_note(meta)
+                    )
+                raise Undetermined(
+                    f"{where} 未 ready {meta.get('missingClicks') or ''}".strip()
+                    + pending_note(meta)
+                )
+            touch = meta.get("touchTargets")
+            if touch is None:
+                raise Undetermined(f"{where} 沒有 touchTargets 量測（探針失敗）")
+            expect(touch.get("checked", 0) > 0, f"{where} 沒有量到任何觸控區")
+            count += 1
+            measured += touch["checked"]
+            if touch["smallCount"]:
+                shown = "、".join(
+                    f"{item['tag']}.{item['className']}「{item['text']}」{item['width']}×{item['height']}"
+                    for item in touch["small"]
+                )
+                more = (
+                    f"（另 {touch['smallCount'] - len(touch['small'])} 個未列）"
+                    if touch["smallCount"] > len(touch["small"])
+                    else ""
+                )
+                problems.append(
+                    f"{where} {touch['smallCount']} 個小於 {TOUCH_MIN_PX}×{TOUCH_MIN_PX}：{shown}{more}"
+                )
+    expect(not problems, "；".join(problems))
+    return f"{count} 張手機截圖（360／390／430）量 {measured} 個觸控區，全部 ≥ {TOUCH_MIN_PX}×{TOUCH_MIN_PX}"
 
 
 def pending_note(meta: dict) -> str:
@@ -5722,6 +5813,37 @@ def run_page(run: Run, page: str, stocks: list[Stock]) -> list[Result]:
             results.append(judge(run, page, code, stock, label))
     order = list(CHECKS[page])
     return sorted(results, key=lambda r: order.index(r.code))
+
+
+# ---- Issue 1667: touch targets on phones (DESIGN_SYSTEM §8 觸控區) ----
+
+
+@check("today", "T31")
+def t31(run: Run) -> str:
+    return touch_targets(run, [TODAY, touch_shot(TODAY)])
+
+
+@check("stocks", "S18", per_stock=True, needs_stock=False)
+def s18(run: Run, stock: Stock | None) -> str:
+    """The directory and the navbar search with its suggestions; with E/S also the stock page."""
+
+    shots: list[Shot] = []
+    if stock is None or stock.prefix == "stock":
+        shots += [STOCKS, touch_shot(STOCKS), search_shot(run)]
+        text = run.text(shots[-1], 390)
+        expect(
+            any(line.endswith(SEARCH_ANNOUNCED) for line in text.lines),
+            f"search-390 沒有搜尋建議（找不到「{SEARCH_ANNOUNCED}」）",
+        )
+    if stock is not None:
+        main = stock_shots(stock)["main"]
+        shots += [main, touch_shot(main)]
+    return touch_targets(run, shots)
+
+
+@check("actions", "A20")
+def a20(run: Run) -> str:
+    return touch_targets(run, [ACTIONS, touch_shot(ACTIONS)])
 
 
 def stocks_for(run: Run, fixture) -> list[Stock]:

@@ -9,7 +9,7 @@
 
 | 類別 | 端點 | 處理 |
 | --- | --- | --- |
-| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary` | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
+| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary`、`/api/compare`（[個股比較](compare.md)，不含個人推導欄位） | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
 | 個人 | `/api/home/holdings`、`/api/dashboard`（含持倉）、`/api/ai-list`（含每筆風險額度換算）、`/api/settings/risk`、`/api/actions`、`/api/actions/{exchange}/{symbol}`、`/api/stocks/{exchange}/{symbol}`（含持倉與追蹤）、`/api/portfolio`、`/api/portfolio/{position_id}`、`/api/tracking` 與 `/api/tracking/...` | 從不存；`Cache-Control: private, no-store`、`Vary: Authorization, Cookie` |
 | 其他 | 其餘端點 | 不變 |
 
@@ -50,12 +50,13 @@
 
 ## 前端
 
-- **資料快取**（`dataCache.ts`）：`api.ts` 的每個讀取把 `X-Data-Version` 交給 `dataCache`。看過版本之後，會帶版本的共用端點（`VERSIONED_QUERY_ROOTS`：頁首摘要、個股目錄、K 線、族群榜與熱度、各份名單、用語）10 分鐘內回訪、按上一頁都不再發請求；其餘查詢（個人頁面、新聞、族群詳情與成員、系統頁）與導覽列的資料日期維持 30 秒。每次換頁（網址路徑變了）導覽列重新取資料日期當探測，所以沒有其他共用請求時也會察覺版本換了。任何回應帶來不同的版本時，所有快取標為過期，畫面上的重新取一次（進行中的請求除外：它們若在寫入前算好，帶回的仍是舊資料，要等下一次換頁探測或回到視窗）；距上次因版本重新取不到 30 秒時只標過期、不重新取（daily 寫入期間版本隨每次 commit 變，避免重新取一直追著寫入跑），下次掛載或回到視窗時才讀。後端關掉快取（沒有版本標頭）時一律 30 秒，與 #1666 前相同。個人資料寫入（`api.ts` 的 POST／DELETE 成功：持倉存檔與刪除、追蹤計畫加入與取消、風險額度）後，含個人推導欄位的查詢（`PERSONAL_FIELD_QUERY_ROOTS`：`stocks`、`candidates`）標為過期，畫面上的重新取。前端目前沒有切換自選的寫入；之後加上時走同一個 `post`／`del` 就涵蓋。
+- **資料快取**（`dataCache.ts`）：`api.ts` 的每個讀取把 `X-Data-Version` 交給 `dataCache`。看過版本之後，會帶版本的共用端點（`VERSIONED_QUERY_ROOTS`：頁首摘要、個股目錄、K 線、族群榜與熱度、各份名單、用語、個股比較）10 分鐘內回訪、按上一頁都不再發請求；其餘查詢（個人頁面、新聞、族群詳情與成員、系統頁）與導覽列的資料日期維持 30 秒。每次換頁（網址路徑變了）導覽列重新取資料日期當探測，所以沒有其他共用請求時也會察覺版本換了。任何回應帶來不同的版本時，所有快取標為過期，畫面上的重新取一次（進行中的請求除外：它們若在寫入前算好，帶回的仍是舊資料，要等下一次換頁探測或回到視窗）；距上次因版本重新取不到 30 秒時只標過期、不重新取（daily 寫入期間版本隨每次 commit 變，避免重新取一直追著寫入跑），下次掛載或回到視窗時才讀。後端關掉快取（沒有版本標頭）時一律 30 秒，與 #1666 前相同。個人資料寫入（`api.ts` 的 POST／DELETE 成功：持倉存檔與刪除、追蹤計畫加入與取消、風險額度）後，含個人推導欄位的查詢（`PERSONAL_FIELD_QUERY_ROOTS`：`stocks`、`candidates`）標為過期，畫面上的重新取。前端目前沒有切換自選的寫入；之後加上時走同一個 `post`／`del` 就涵蓋。
 - **取消**：每個 `queryFn` 把 react-query 的 `signal` 傳給 `fetch`；換篩選（新的查詢鍵）或離開頁面（沒有人看這個查詢）時，還沒回來的請求被中止，晚到的回應不寫進快取，也不蓋掉新畫面。
 - **漸進顯示**：各區塊各自載入（#1663）；個股清單的標題與篩選先畫，只有清單等資料（骨架），失敗時在原處寫「資料暫時無法載入。」與一顆「重試」（[UI_COPY_SPEC](../UI_COPY_SPEC.md)）。
 - **分頁載入**：`/market` 與 `/stocks/:exchange/:symbol` 的頁面是各自的腳本（`App.tsx` 的 `MarketRoute`、`StockRoute`），ECharts 是獨立的 `echarts` chunk，React 與路由在 `vendor` chunk（`frontend/vite.config.ts`）。首頁一開只載 `index` 與 `vendor` 兩支，不含個股頁與 ECharts。
 - **延後的圖表**：首頁名單的 K 線卡（`today/CandidateChart`、`candidates/MainstreamChart`）在寬版是名單右側的卡，位置進入視窗（前後 200px）才載入程式與 K 線資料：之前是同高的空白卡片（不標載入中，所以圖在畫面下方的頁面照樣算載入完成），進入視窗、程式還沒到時是同高的骨架。窄版的 K 線卡是使用者點開某列才掛上，點開就載入。
 - **族群熱度走勢**（`themes/TrendChart`）：不等進入視窗，只是程式另外載（不進首頁的 `index`）。
+- **返回保留**（[#1667](https://github.com/YiCheng0608/stock-lab/issues/1667)，使用者看到的行為見 [DESIGN_SYSTEM §4](../DESIGN_SYSTEM.md#4-版面與導航)）：列表的狀態放在網址查詢字串，預設值不寫、認不得的值當預設：個股清單 `?q=&type=stock|etf|ipo&watchlist=1&sort=<STOCK_SORTS>&page=<n>`（`App.tsx` 的 `stockDirectoryFromSearch`／`stockDirectorySearch`；為比較挑選時的 `compare`、`compare_as_of`（[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)）改篩選時照帶）、我的追蹤 `?q=&view=with_observation|all&etf=1`（`actions/actionTiers.ts` 的 `actionFiltersFromSearch`）、今日名單的熱門族群 `?groups=theme`（名單分頁籤原本就是 `?list=`）。改篩選用 `replace`，不新增瀏覽紀錄。我的追蹤各級「顯示更多」已載入的頁（cursor）放在該筆瀏覽紀錄的 `history.state`，改篩選時清空。返回時網址相同 → 查詢鍵相同 → 讀上面的資料快取，共用端點 10 分鐘內、個人頁面 30 秒內不重發請求。捲動與焦點由 `components/useReturnMemory.ts`（邏輯在 `returnMemory.ts`）依路由的 `location.key` 記：捲動時記下目前那筆的位置，點連結（滑鼠、觸控或 Enter）記下連結的 `href`；上一頁／下一頁（`POP`）回到記過的那筆時捲回原位（列表還在載入就每格重試，最多 3 秒，使用者先捲動或按鍵就停），再把焦點放回同一個 `href` 的可見連結（焦點已在別處時不動）；點連結（`PUSH`）捲到頂端、有 `#` 錨點時交給錨點；同路徑的導覽（改篩選、個股頁換分頁或研究截止日期，都用 `replace`）不動位置。程式執行時把 `history.scrollRestoration` 設為 `manual`（瀏覽器把它記在每一筆瀏覽紀錄上）；記憶只在這個分頁的記憶體內（最多 200 筆），所以重新整理，或從別的網站按上一頁回到本站時，頁面停在頂端，不還原捲動與焦點。導覽列搜尋送出（沒選建議按 Enter）是新的一次搜尋：以 `PUSH` 開 `/stocks?q=`，個股清單原本的類型、自選、排序與頁碼不帶過去（按上一頁可回到原本篩選的清單）。個股頁的「← 回到{列表}」讀同一份記憶：上一筆是列表時按下等於上一頁。
 - **腳本載入失敗**：寫「頁面程式暫時無法載入」與「重試」，按了重載該段腳本；同一段第二次仍失敗（多半是部署後舊檔名已不存在）就整頁重新載入。程式已載入、只是畫面出錯時寫「這一區暫時無法顯示」，重試只重畫該段。
 
 ## 回復

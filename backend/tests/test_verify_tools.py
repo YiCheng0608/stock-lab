@@ -824,6 +824,72 @@ console.log(JSON.stringify({
 
 
 @needs_node
+def test_screenshot_touch_targets_probe() -> None:
+    # Issue 1667: at 640px and below every shown control under 44 x 44 is listed; a check box counts with its label,
+    # inline text links are left out, a hidden one is not measured; above 640px nothing; a throw is null.
+    out = _node_eval(
+        """
+const box = (width, height) => ({ width, height })
+const el = (tag, className, text, rect, { exempt = false, checkbox = false, label = null } = {}) => ({
+  tagName: tag.toUpperCase(), className, innerText: text, value: '', getAttribute: () => null,
+  matches: (selector) => (selector.includes('checkbox') ? checkbox : exempt),
+  getBoundingClientRect: () => rect, closest: () => label,
+})
+const page = [
+  el('a', 'navbar-brand', '台股研究台', box(120, 32)),
+  el('button', 'btn', '搜尋', box(44, 44)),
+  el('button', 'tab', '日K', box(43.6, 44)),
+  el('input', '', '', box(13, 13), { checkbox: true, label: { getBoundingClientRect: () => box(84, 44) } }),
+  el('input', '', '', box(13, 13), { checkbox: true, label: { getBoundingClientRect: () => box(84, 36) } }),
+  el('a', 'text-link', '看大盤', box(60, 22), { exempt: true }),
+  el('a', 'symbol-link', '', box(0, 0)),
+]
+const run = (width, elements) => {
+  globalThis.window = { innerWidth: width }
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' })
+  globalThis.document = { querySelectorAll: () => { if (!elements) throw new Error('probe broke'); return elements } }
+  return eval(m.TOUCH_TARGETS_PROBE)
+}
+console.log(JSON.stringify({ phone: run(390, page), wide: run(1280, page), thrown: run(390, null), min: m.TOUCH_MIN_PX }))
+"""
+    )
+    assert out["min"] == 44
+    assert out["wide"] == {"width": 1280, "checked": 0, "small": [], "smallCount": 0}
+    assert out["thrown"] is None
+    phone = out["phone"]
+    assert phone["width"] == 390 and phone["checked"] == 5 and phone["smallCount"] == 2
+    assert phone["small"] == [
+        {
+            "tag": "a",
+            "className": "navbar-brand",
+            "text": "台股研究台",
+            "width": 120,
+            "height": 32,
+        },
+        {"tag": "input", "className": "", "text": "", "width": 84, "height": 36},
+    ]
+
+
+@needs_node
+def test_screenshot_type_option() -> None:
+    out = _node_eval(
+        """
+const parsed = m.parseArgs(['--url', 'http://h:1/stocks', '--out', 'o', '--click', '.navbar-toggle',
+  '--type', '.navbar-search input=示範', '--type', '#q=a=b'])
+let bad = null
+try { m.parseArgs(['--url', 'http://h:1/', '--out', 'o', '--type', 'no-text=']) } catch (error) { bad = error.message }
+console.log(JSON.stringify({ types: parsed.types, clicks: parsed.clicks, bad }))
+"""
+    )
+    assert out["types"] == [
+        {"selector": ".navbar-search input", "text": "示範"},
+        {"selector": "#q", "text": "a=b"},
+    ]
+    assert out["clicks"] == [".navbar-toggle"]
+    assert out["bad"] == "--type must be <css>=<text>"
+
+
+@needs_node
 def test_screenshot_reports_a_browser_that_exits_before_listening(
     tmp_path: Path,
 ) -> None:

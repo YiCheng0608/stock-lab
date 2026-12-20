@@ -20,6 +20,28 @@ export const ACTION_VIEWS: ReadonlyArray<{ id: ActionView; label: string }> = [
 ]
 export const DEFAULT_ACTION_VIEW: ActionView = 'focus'
 
+// 我的追蹤's search and filters in its URL (Issue 1667, DESIGN_SYSTEM §4 返回保留): ?q=, ?view= (not the default),
+// ?etf=1. Back from a stock page they are the same, so the same query keys read the cache.
+export type ActionFilterParams = { search: string; view: ActionView; includeEtf: boolean }
+
+export function actionFiltersFromSearch(params: URLSearchParams, maxLength = 100): ActionFilterParams {
+  const view = params.get('view') ?? ''
+  return {
+    search: (params.get('q') ?? '').trim().slice(0, maxLength),
+    view: ACTION_VIEWS.some((item) => item.id === view) ? view as ActionView : DEFAULT_ACTION_VIEW,
+    includeEtf: params.get('etf') === '1',
+  }
+}
+
+export function actionFiltersSearch(filters: ActionFilterParams): string {
+  const params = new URLSearchParams()
+  if (filters.search) params.set('q', filters.search)
+  if (filters.view !== DEFAULT_ACTION_VIEW) params.set('view', filters.view)
+  if (filters.includeEtf) params.set('etf', '1')
+  const text = params.toString()
+  return text ? '?' + text : ''
+}
+
 export const SEARCH_NOTE = '搜尋不受篩選限制，結果依級別列出。'
 export const EMPTY_TEXT = '目前沒有符合篩選的標的。'
 export const LEVELS_NOTE = '單位：價格為各標的報價幣別的元。空白表示沒有成立的價位。'
