@@ -6,7 +6,8 @@ import { APP_ROUTES } from '../App'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import type { CompareMetricId, CompareResponse } from '../types'
 import { BASE, FIVE, TWO, fullMetrics, missing, response, stock, value } from './compare.fixtures'
-import { ComparePage, pickSuggestion } from './ComparePage'
+import { ComparePage, directoryPickPath, pickSuggestion } from './ComparePage'
+import { AddToCompareLink, ComparePickBanner, carriedCompareKeys, withCompareColumn } from './AddToCompare'
 import { CompareTable } from './CompareTable'
 import {
   COMPARE_MAX,
@@ -150,6 +151,24 @@ check(text(shifted).includes('以前一個交易日 2026/12/12 為基準日'), '
 // ---- wiring ----
 check(APP_ROUTES.some((route) => route.path === '/compare'), 'the /compare route')
 check(VERSIONED_QUERY_ROOTS.has('compare'), 'the compare answer is a shared, versioned one (docs/spec/api_cache.md)')
+
+// ---- the entries: one link, adding to the comparison the page carries ----
+const entry = (location: string) => renderToStaticMarkup(<StaticRouter location={location}><AddToCompareLink exchange="TWSE" symbol="2317" /></StaticRouter>)
+check(entry('/stocks').includes('href="/compare?stocks=TWSE:2317"') && text(entry('/stocks')) === '加入比較', 'from a page without a comparison: a new one')
+check(entry('/stocks?compare=TWSE:2330').includes('href="/compare?stocks=TWSE:2330,TWSE:2317"'), 'from the directory opened by the compare page: added to it')
+check(text(entry('/stocks?compare=TWSE:2330,TWSE:2317')) === '已在比較', 'a stock already in it says so')
+check(carriedCompareKeys('?compare=TWSE:2330,bad').length === 1, 'the carried keys are parsed like ?stocks=')
+check(directoryPickPath([{ exchange: 'TWSE', symbol: '2330' }]) === '/stocks?compare=TWSE:2330' && directoryPickPath([]) === '/stocks', 'the compare page opens the directory with its stocks')
+check(twoPage.includes('href="/stocks?compare=TWSE:2330,TWSE:0050"') && !fivePage.includes('從個股目錄挑選'), 'the directory link, not at five stocks')
+
+// The directory changes only while picking (?compare=…): one more column and a line back to the comparison.
+type DirRow = { instrument: { exchange: string; symbol: string } }
+const base: Array<{ key: string; header: string; cell: (row: DirRow) => string }> = [{ key: 'symbol', header: '代號', cell: (row) => row.instrument.symbol }]
+check(withCompareColumn(base, null) === base && withCompareColumn(base, '') === base, 'no comparison carried: the directory columns as they are')
+check(withCompareColumn(base, 'TWSE:2330').map((column) => column.header).join('|') === '代號|比較', 'picking: a 比較 column')
+const banner = (location: string) => text(renderToStaticMarkup(<StaticRouter location={location}><ComparePickBanner /></StaticRouter>))
+check(banner('/stocks') === '' && banner('/stocks?compare=TWSE:2330').includes('已選 1 檔') && banner('/stocks?compare=TWSE:2330').includes('回到比較'), 'the picking line')
+check(renderToStaticMarkup(<StaticRouter location="/stocks"><AddToCompareLink exchange="TWSE" symbol="2330" pickOnly /></StaticRouter>) === '', 'a directory card draws no entry unless picking')
 
 if (failures.length) throw new Error(`compare: ${failures.length}/${checks} checks failed\n${failures.join('\n')}`)
 console.log(`compare ${checks} checks passed`)

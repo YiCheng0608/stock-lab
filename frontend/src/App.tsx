@@ -96,6 +96,7 @@ import { ACTIONS_PAGE_LIMIT, ACTION_STATE_LABELS, ACTION_TIER_PREVIEW, DEFAULT_A
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
+import { AddToCompareLink, ComparePickBanner, withCompareColumn } from './compare/AddToCompare'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
 function formatNumber(value: unknown, digits = 2): string {
@@ -643,18 +644,19 @@ function StockDirectoryCard({ row, dataAsOf }: { row: StockDirectoryRow; dataAsO
       <div className="stock-card-foot">
         <div className="stock-card-action"><StockDirectoryAction row={row} /></div>
         <div className="stock-card-meta">{marketDisplayLabel(instrument.exchange)} · {instrumentTypeLabel(instrument.instrument_type)}</div>
+        <AddToCompareLink exchange={instrument.exchange} symbol={instrument.symbol} pickOnly />
       </div>
     </div>
   )
 }
 
-export function StockTable({ rows, dataAsOf }: { rows: StockDirectoryRow[]; dataAsOf: string | null }) {
+export function StockTable({ rows, dataAsOf, comparing }: { rows: StockDirectoryRow[]; dataAsOf: string | null; comparing?: string | null }) {
   if (!rows.length) return <div className="empty panel">沒有符合條件的股票。</div>
   return <>
     {/* The unit note is in the page title's 說明 (#666). */}
     <DataTable
       wrapClassName="stock-table-wrap"
-      columns={stockDirectoryColumns(dataAsOf)}
+      columns={withCompareColumn(stockDirectoryColumns(dataAsOf), comparing)}
       rows={rows}
       rowKey={stockDirectoryKey}
     />
@@ -709,6 +711,7 @@ function StocksPage() {
         <h1>個股</h1>
         <StockDirectoryHelp />
       </div>
+      <ComparePickBanner />
       <div className="filter-row stocks-filter-row"><SearchBox draft={draft} query={search} placeholder="搜尋代號或名稱" onDraftChange={setDraft} onSubmit={submit} onClear={clear} /><div className="stocks-filter-tools"><select className="filter-select" value={type} onChange={(event) => change({ type: event.target.value })}><option value="">全部類型</option><option value="stock">股票</option><option value="etf">ETF</option><option value="ipo">新上市</option></select><label className="check-label"><input type="checkbox" checked={watchlist} onChange={(event) => change({ watchlist: event.target.checked })} /> 我的自選</label><StockSortSelect value={sort} onChange={(next) => change({ sort: next })} />{query.data && <span className="small-note stocks-count">{stockDirectoryCountText(query.data.meta)}</span>}</div></div>
     </section>
     {query.isLoading
@@ -716,7 +719,7 @@ function StocksPage() {
       : query.error
         ? <ErrorBox error={query.error} onRetry={() => void query.refetch()} />
         : query.data && <>
-          {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} /> : <div className="empty panel">沒有符合條件的標的。</div>}
+          {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} comparing={searchParams.get('compare')} /> : <div className="empty panel">沒有符合條件的標的。</div>}
           <DirectoryPagination meta={query.data.meta} onPageChange={setPage} />
         </>}
   </div>

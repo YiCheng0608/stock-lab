@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { getCompare, getInstrumentSuggestions } from '../api'
 import { Card, EmptyState, RetryButton, Skeleton } from '../components/ui'
@@ -26,7 +26,13 @@ import {
   type StockKey,
 } from './compare'
 import { CompareTable } from './CompareTable'
+import { COMPARE_CARRY_PARAM } from './AddToCompare'
 import '../styles/compare.css'
+
+// The directory with this comparison carried, so each row's 「加入比較」 adds to it.
+export function directoryPickPath(keys: readonly StockKey[]): string {
+  return keys.length ? `/stocks?${COMPARE_CARRY_PARAM}=${keys.map(stockKeyText).join(',')}` : '/stocks'
+}
 
 export const COMPARE_LOADING_LABEL = '比較資料載入中…'
 export const COMPARE_ERROR_TEXT = '資料暫時無法載入。'
@@ -94,6 +100,7 @@ export function ComparePage() {
     <Card className="compare-card" eyebrow={COMPARE_EYEBROW} title={COMPARE_TITLE}>
       <div className="filter-row compare-controls">
         <AddStockForm keys={keys} asOf={asOf} />
+        {keys.length < COMPARE_MAX && <Link className="text-link compare-browse" to={directoryPickPath(keys)}>從個股目錄挑選</Link>}
         {data && ready && <label className="compare-base-date">
           <span>{BASE_DATE_LABEL}</span>
           <select className="filter-select" aria-label={BASE_DATE_LABEL} value={selectedBaseDate(data)} onChange={(event) => navigate(comparePath(keys, event.target.value || null))}>

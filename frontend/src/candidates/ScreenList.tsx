@@ -15,6 +15,7 @@ import {
 } from './candidates'
 import { Sparkline } from './CandidateViews'
 import { todayListMark } from './mainstream'
+import { AddToCompareLink } from '../compare/AddToCompare'
 
 // The rows of the today page's lists without price levels (主流族群前 20 #769, 接近年高前 20 #882, 盈餘殖利率前 20 #1019; DESIGN_SYSTEM §5
 // 候選列表): each the rank, the stock and its market, a list's own line with 「今日名單 #n」, the sparkline and the close
@@ -66,6 +67,7 @@ function ScreenRow({ kind, item, parts, listDate, todayDate, selected, onSelect,
             {parts.line}
             {mark?.link && <Link className="badge badge-compact mainstream-today-mark" to={mark.link} data-today-rank={item.today_list?.rank}>{mark.text}</Link>}
             {mark && !mark.link && <span className="badge badge-compact mainstream-today-mark mainstream-today-mark-other" data-today-rank={item.today_list?.rank}>{mark.text}</span>}
+            <AddToCompareLink exchange={instrument.exchange} symbol={instrument.symbol} />
           </div>
           <div className="candidate-row-figures mainstream-row-figures"><Sparkline item={item} /></div>
         </div>
