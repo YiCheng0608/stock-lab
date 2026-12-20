@@ -612,7 +612,10 @@ def test_regress_without_a_readable_head_is_sequential(monkeypatch, tmp_path, ca
         "head_unknown",
     )
     assert _rounds(calls) == [("baseline", 2), ("candidate", 2)]
-    assert "- 量法：先後量（讀不到 migration 版本" in (Path(args.out) / "regress-v2.md").read_text()
+    assert (
+        "- 量法：先後量（讀不到 migration 版本"
+        in (Path(args.out) / "regress-v2.md").read_text()
+    )
     capsys.readouterr()
 
 
@@ -702,7 +705,10 @@ def test_a_discarded_round_keeps_its_containers_and_counts_its_time(capsys):
     """Review 7891099996 suggestions 1 and 2: the load seen after a round is recorded even when it is gone by the
     next check, and the discarded round's time counts against the limit, so a load coming back mid-round is bounded."""
     loaded = PRODUCTION_PS + [("task-1609-api-run-9f", "task-1609", "True")]
-    gate, clock = _gate([PRODUCTION_PS, loaded, PRODUCTION_PS, loaded, PRODUCTION_PS, loaded], limit_s=120.0)
+    gate, clock = _gate(
+        [PRODUCTION_PS, loaded, PRODUCTION_PS, loaded, PRODUCTION_PS, loaded],
+        limit_s=120.0,
+    )
     gate.before("baseline", 1)
     clock.now += 50  # the round
     assert not gate.after("baseline", 1)
@@ -728,7 +734,9 @@ def test_a_discarded_round_keeps_its_containers_and_counts_its_time(capsys):
 
 def test_a_sequential_sides_span_is_its_own(monkeypatch, tmp_path, capsys):
     """Review 7891099996 suggestion 4: the baseline's finished_at is when its own rounds ended."""
-    calls, runner = _fake_regress(monkeypatch, heads=("0080_notify_sends", "0081_perf_rollups"))
+    calls, runner = _fake_regress(
+        monkeypatch, heads=("0080_notify_sends", "0081_perf_rollups")
+    )
     stamps = iter("2026-12-21T01:%02d:00+00:00" % m for m in range(60))
 
     class Stamp:
@@ -748,7 +756,12 @@ def test_a_sequential_sides_span_is_its_own(monkeypatch, tmp_path, capsys):
     out = Path(args.out)
     base = json.loads((out / "baseline" / "summary.json").read_text())["meta"]
     cand = json.loads((out / "candidate" / "summary.json").read_text())["meta"]
-    assert base["started_at"] < base["finished_at"] < cand["started_at"] < cand["finished_at"]
+    assert (
+        base["started_at"]
+        < base["finished_at"]
+        < cand["started_at"]
+        < cand["finished_at"]
+    )
     capsys.readouterr()
 
 

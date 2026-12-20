@@ -913,7 +913,9 @@ class LoadGate:
                     "side": side,
                     "round": round_no,
                     "containers": sorted(seen),
-                    "seconds": round(seconds + (pending["seconds"] if pending else 0.0), 1),
+                    "seconds": round(
+                        seconds + (pending["seconds"] if pending else 0.0), 1
+                    ),
                     "discarded": discarded,
                 }
             )
