@@ -2132,3 +2132,93 @@ export type CompareResponse = {
   sections: Array<{ id: CompareSectionId; metrics: CompareMetricId[] }>
   items: CompareItem[]
 }
+
+// AI 推薦逐筆 (Issue 1671, GET /api/ai-list/trace): each champion list with its push and each pick with its result.
+export type AiTracePushState = 'pushed' | 'rerun' | 'not_pushed' | 'no_record'
+export type AiTracePush = { state: AiTracePushState | string; text: string; detail: string; sent_at: string | null; send_ids: number[]; failed_ids: number[] }
+// One scored horizon (ai_list_scores, the kind's own score version): its result and the D-open hold beside it.
+export type AiTraceResult = {
+  score_id: number
+  horizon: string
+  horizon_text: string
+  score_version: string
+  state: string
+  return: number | null
+  text: string
+  end_date: string | null
+  execution_date: string | null
+  execution_price: number | null
+  first_trigger?: string | null
+  reason: string | null
+  open_hold_return: number | null
+  open_hold_excess: number | null
+}
+// Where a pick stands now (its levels walked over the stored bars), until its horizon is scored.
+export type AiTraceCurrent = {
+  state: string
+  text: string
+  return: number | null
+  price_date: string | null
+  price_source: string | null
+  sessions: number
+  execution_date: string | null
+  execution_price: number | null
+}
+export type AiTracePick = {
+  pick_id: number
+  rank: number
+  symbol: string
+  exchange: string | null
+  name: string | null
+  setup: string
+  setup_text: string
+  basis_text: string
+  confidence_text: string
+  method_text: string
+  reasons: AiListReason[]
+  exit_conditions: AiListReason[]
+  levels_status: string
+  levels: AiListLevels | null
+  levels_text: string | null
+  entry_condition: string | null
+  risk_reward: number | null
+  valid_sessions: number
+  valid_until: string | null
+  results: AiTraceResult[]
+  result: AiTraceResult | null
+  primary_horizon: string
+  primary_horizon_text: string
+  current: AiTraceCurrent | null
+  plan: { id: number; status: string } | null
+}
+export type AiTraceReading = {
+  reading_id: number
+  kind: AiListKind
+  kind_text: string
+  title: string
+  session_date: string
+  list_date: string
+  sequence: number
+  trigger: string
+  prompt_version: string
+  prompt_sha256: string
+  model_alias: string | null
+  llm_model: string | null
+  finished_at: string | null
+  finished_text: string | null
+  push: AiTracePush
+  pick_count: number
+  empty_reason: string | null
+  picks: AiTracePick[]
+}
+export type AiTraceResponse = {
+  kind: AiListKind | null
+  today: string
+  mark: string
+  inference: string
+  note: string
+  records_since: string | null
+  days: string[]
+  next_before: string | null
+  readings: AiTraceReading[]
+}

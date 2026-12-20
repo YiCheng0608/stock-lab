@@ -39,6 +39,9 @@ from .candidate_view import (
 )
 from .candidate_pool import candidate_pool as stored_candidate_pool
 from .ai_list import view as ai_list_view
+from .ai_list_trace import DEFAULT_DAYS as AI_LIST_TRACE_DAYS
+from .ai_list_trace import MAX_DAYS as AI_LIST_TRACE_MAX_DAYS
+from .ai_list_trace import trace as ai_list_trace_view
 from .premarket_ai import view as premarket_ai_view
 from .candidate_runs import read_run as read_candidate_run
 from .candidate_view import (
@@ -3008,6 +3011,22 @@ def ai_list(
     pick with levels has its lots (#1508).  Not an order
     (docs/spec/ai_list.md#顯示)."""
     return ai_list_view(db, date_, kind=kind, per_trade_risk=read_per_trade_risk(db))
+
+
+@router.get("/ai-list/trace")
+def ai_list_trace(
+    kind: Literal["short", "hold"] | None = None,
+    before: date | None = None,
+    days: int = Query(default=AI_LIST_TRACE_DAYS, ge=1, le=AI_LIST_TRACE_MAX_DAYS),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Each AI pick, one by one (#1671, docs/spec/ai_list_trace.md): the
+    champion's done lists of the latest ``days`` session dates before
+    ``before`` (``kind``, or both), each with its push (實際推送／補跑／未推送),
+    model and prompt version, and each pick's reasons, levels, where it stands
+    now (with the price date) and its scored result.  Read only; inference,
+    not verified."""
+    return ai_list_trace_view(db, kind=kind, before=before, days=days)
 
 
 # 每筆風險額度 (#1508, docs/spec/ai_list.md 顯示): the one user setting so far, a

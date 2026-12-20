@@ -1,0 +1,3 @@
+/* The entries of AI 推薦逐筆 (Issue 1671): on the today page's AI list and an AI tracking plan card. Imported by
+   AiTraceLink.tsx itself, so they look the same before and after /ai-picks' chunk loads. */
+.ai-trace-entry { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
