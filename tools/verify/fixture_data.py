@@ -3148,6 +3148,10 @@ OMITTED_TABLES: dict[str, str] = {
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "notify_sends": "08:45 通知的發送紀錄（#1603）：只由 notify --send 寫，五頁 API 不讀",
+    "perf_rollups": (
+        "API 計時的每日彙總（#1668）：只由 perf-rollup job 寫，只有系統頁「效能」讀，"
+        "五頁 API 不讀；由後端 test_perf_trend 驗"
+    ),
     "quarterly_statements": (
         "季度資產負債表與現金流量表（#1083）：正式 DB 只建空表、只有研究 DB 寫入，"
         "五頁 API 不讀"

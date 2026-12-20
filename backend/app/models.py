@@ -4151,3 +4151,47 @@ for _guard in NOTIFY_SEND_GUARDS:
     event.listen(
         NotifySend.__table__, "after_create", DDL(_guard).execute_if(dialect="sqlite")
     )
+
+
+class PerfRollup(Base):
+    """One day's natural-traffic timing of one route under one program version and one
+    schedule overlap (Issue #1668, docs/ops/PERF_TIMING.md 效能趨勢).
+
+    Written only by the scheduler's perf-rollup job (``app.perf_trend.rollup_day``), from the
+    api's ``<data>/logs/perf/api-YYYYMMDD.jsonl``: a day's rows are replaced as a whole, so a
+    rerun writes the same rows. Holds no path value, query, account or holding: the route is
+    its template. Kept ``app.perf_trend.ROLLUP_KEEP_DAYS``; the admin page reads it.
+    """
+
+    __tablename__ = "perf_rollups"
+    __table_args__ = (
+        UniqueConstraint(
+            "day", "version", "method", "route", "overlap", name="uq_perf_rollup"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The Taipei day of the lines (their ts, UTC, moved to Taipei).
+    day: Mapped[date] = mapped_column(Date)
+    # app.perf_timing.program_version: release tag, else head, else dev.
+    version: Mapped[str] = mapped_column(String(40))
+    method: Mapped[str] = mapped_column(String(10))
+    route: Mapped[str] = mapped_column(String(200))
+    # normal | daily | news: inside a daily (schedule_runs) or a news / news_llm
+    # (ingestion_runs) run's start and end; daily wins when both.
+    overlap: Mapped[str] = mapped_column(String(10))
+    samples: Mapped[int] = mapped_column(Integer)
+    ok: Mapped[int] = mapped_column(Integer)
+    errors: Mapped[int] = mapped_column(Integer)
+    cancelled: Mapped[int] = mapped_column(Integer)
+    # Lines whose cache field is set, and those of them that hit.
+    cache_known: Mapped[int] = mapped_column(Integer)
+    cache_hits: Mapped[int] = mapped_column(Integer)
+    # Of the ok lines (ms); the P95 columns are null below 30 ok lines (樣本不足).
+    total_median_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    total_p95_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ttfb_median_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    ttfb_p95_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    sql_count_median: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # UTC-naive; set by the job (no column default).
+    computed_at: Mapped[datetime] = mapped_column(DateTime)

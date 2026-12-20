@@ -163,6 +163,8 @@ class ServeTree(Tree):
             "ai_short.py",
             "intraday.py",
             "fugle.py",
+            # perf-rollup (#1668): serve reads its time limit; standard library and job only at the top.
+            "perf_rollup.py",
         ):
             shutil.copyfile(ROOT / "backend" / "worker" / name, worker / name)
         (worker / "cli.py").write_text(SERVE_CLI, encoding="utf-8")
@@ -347,6 +349,7 @@ def test_every_allowed_news_interval_makes_a_job(tmp_path, hours):
         "notify",
         "intraday",
         "statements",
+        "perf-rollup",
         "watchdog",
         # #468: serve's own read of the maintenance marker, not a job it starts.
         "maintenance-watch",
@@ -3011,3 +3014,28 @@ def test_the_statements_command_is_job_statements(tmp_path):
         runner.backstop("statements") == (job.TIME_LIMIT_MINUTES["statements"] + 5) * 60
     )
     assert job.JOB_COMMANDS["statements"] == ["quarterly-statements", "season"]
+
+
+def test_perf_rollup_fires_every_day_at_0510_with_its_own_command(tmp_path):
+    """#1668: the rollup of the API's timing lines, every day (weekends have traffic too)."""
+
+    args = serve_args("--data-dir", str(tmp_path / "data"))
+    monday = datetime(2026, 10, 19, tzinfo=TAIPEI)
+    fired = fire_times(
+        serve.triggers(args)["perf-rollup"], monday, monday + timedelta(days=7)
+    )
+    assert [moment.strftime("%a %H:%M") for moment in fired] == [
+        f"{day} 05:10" for day in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    ]
+    runner = serve.Serve(args)
+    argv, environment = runner.command("perf-rollup", monday)
+    assert argv[-4:] == ["worker.cli", "perf-rollup", "--trigger", "scheduler"]
+    assert environment["STOCK_DATA_DIR"] == str(tmp_path / "data")
+    assert runner.backstop("perf-rollup") == (10 + serve.BACKSTOP_MINUTES) * 60
+    injected = serve.Serve(
+        serve_args("--data-dir", str(tmp_path / "data"), "--now", "2026-10-21T05:10")
+    )
+    argv, _ = injected.command(
+        "perf-rollup", datetime(2026, 10, 21, 5, 10, tzinfo=TAIPEI)
+    )
+    assert argv[-2:] == ["--today", "2026-10-21"]

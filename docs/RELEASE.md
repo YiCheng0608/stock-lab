@@ -16,6 +16,8 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
    ```
 
 3. **部署**：排程閒置時（避開台北 21:30～23:30 的 daily：21:30 與 23:00 兩次，#466），在 master 管理 checkout 執行 `bash tools/ops/deploy.sh v1.1.0 --operator "<誰，依據的 #1 留言>"`，見下節。tag 比正式 DB 多了 migration 時，先照[含 migration 的版本](#含-migration-的版本)用新 tag 的程式升級 DB，再跑 `deploy.sh`；沒升級就跑，`deploy.sh` 在 build 之後、換容器之前拒絕（下節的「DB revision」）。
+
+   **版本退化檢查**（[#1668](https://github.com/YiCheng0608/stock-lab/issues/1668) 決定 [7877527075](https://github.com/YiCheng0608/stock-lab/issues/1668#issuecomment-7877527075)，只報告、不擋發版）：這次的 tag 和上一個部署的 tag 之間改到 `backend/app/` 或 `frontend/` 時（`git diff --name-only <上一版> <新 tag> -- backend/app frontend` 有輸出），部署前在該版主 Issue 的任務 project（`task-<n>`）、正式 DB 唯讀副本上跑一次 `bench.py regress`（命令見 [PERF_TIMING「版本退化檢查」](ops/PERF_TIMING.md#版本退化檢查)，約 40～60 分鐘，避開台北 21:30～23:30）。主機可用空間不到 12 GiB（副本加兩次 build）就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」；跑完照該節「跑完清掉」刪副本 volume 與兩個 `regress-*` tag 的 image。只改研究工具、文件或 `tools/` 的版本不跑。結果 `regress-<新 tag>.json` 複製到正式 volume 的 `/data/logs/perf/`（管理端「效能」頁讀），結論與退化表貼該版的主要 Issue。結論是退化（exit 1）時，統籌在該 Issue 留言判斷要不要回退或開修正單；不因此停止部署。exit 4 是工具失敗、沒有結論（不是退化）：留言寫原因，修好環境能重跑就重跑，不能就照沒跑處理。
 4. **讀回**：`deploy.sh` 輸出的 JSON 與 #1 留言；`docker compose -p stock-lab ps` 的 image 欄是 `stock-lab-backend:v1.1.0`／`stock-lab-web:v1.1.0`；下一次 daily 的 `schedule_runs.summary_json.runtime` 的 `image`／`head` 是該 tag 的 image 與 commit（[日誌與 run 記錄](ops/SCHEDULING.md#日誌與-run-記錄)）；看門狗的 `invariant_deploy_image` 不留言（[排程看門狗](ops/WATCHDOG.md)）。
 
 ## 部署

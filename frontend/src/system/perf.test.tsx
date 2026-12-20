@@ -1,0 +1,111 @@
+import type { ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { StaticRouter } from 'react-router-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+import * as AppModule from '../App'
+import { PerfPage, PerfView, regressRows, rollupRows } from './PerfPage'
+import type { PerfRollupRow, SystemPerf } from '../types'
+
+// 效能 (/system/perf, Issue 1668; docs/ops/PERF_TIMING.md 效能趨勢, UI_COPY_SPEC 系統頁「效能」): the numbers only, the
+// healthcheck left out, the schedule's times in their own table, 樣本不足 instead of a P95, the version and check verdicts.
+const failures: string[] = []
+let checks = 0
+const check = (condition: boolean, message: string) => { checks++; if (!condition) failures.push(message) }
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+
+function render(element: ReactElement, client = new QueryClient()): string {
+  return renderToStaticMarkup(<QueryClientProvider client={client}><StaticRouter location="/system/perf">{element}</StaticRouter></QueryClientProvider>)
+}
+
+const row = (over: Partial<PerfRollupRow>): PerfRollupRow => ({
+  day: '2026-12-19',
+  version: 'v1.2.126',
+  method: 'GET',
+  route: '/api/stocks',
+  overlap: 'normal',
+  samples: 40,
+  ok: 40,
+  errors: 0,
+  cancelled: 0,
+  cache_known: 40,
+  cache_hits: 31,
+  total_median_ms: 812.4,
+  total_p95_ms: 1430.5,
+  ttfb_median_ms: 800,
+  sql_count_median: 4,
+  insufficient: false,
+  ...over,
+})
+
+const perf: SystemPerf = {
+  days: 14,
+  min_samples: 30,
+  rule: { ratio: 1.2, min_delta_ms: 50, min_extra_errors: 1 },
+  rows: [
+    row({}),
+    row({ route: '/api/health', samples: 8640, ok: 8640 }),
+    row({ route: '/api/home/summary', samples: 12, ok: 12, total_p95_ms: null, insufficient: true, cache_known: 0, cache_hits: 0 }),
+    row({ overlap: 'daily', samples: 3, ok: 3, total_p95_ms: null, insufficient: true }),
+    row({ overlap: 'news', route: '/api/ai-list', samples: 2, ok: 2, total_p95_ms: null, insufficient: true }),
+  ],
+  versions: {
+    current: 'v1.2.126',
+    previous: 'v1.2.125',
+    routes: [
+      { method: 'GET', route: '/api/stocks', previous: { ok: 35, p95: 1100, errors: 0, samples: 36 }, current: { ok: 40, p95: 1430.5, errors: 2, samples: 42 }, verdict: 'regressed', reasons: ['p95'] },
+      { method: 'GET', route: '/api/home/summary', previous: null, current: { ok: 12, p95: null, errors: 0 }, verdict: 'insufficient', reasons: [] },
+      { method: 'GET', route: '/api/health', previous: { ok: 99, p95: 3, errors: 0 }, current: { ok: 99, p95: 3, errors: 0 }, verdict: 'ok', reasons: [] },
+    ],
+  },
+  regress: [{
+    baseline: 'v1.2.125@c1084a504082',
+    candidate: 'v1.2.126@0123456789ab',
+    finished_at: '2026-12-20T02:00:00+00:00',
+    verdict: 'ok',
+    data_date: '2026-12-19',
+    pages: [
+      { overlap: 'no', visit: 'first', page: 'home', baseline: { ok: 30, p95: 603, errors: 0 }, candidate: { ok: 30, p95: 610.2, errors: 0 }, verdict: 'ok', reasons: [] },
+      { overlap: 'no', visit: 'revisit', page: 'stocks', baseline: { ok: 30, p95: 13.6, errors: 0 }, candidate: { ok: 30, p95: 14, errors: 0 }, verdict: 'ok', reasons: [] },
+    ],
+    requests: [],
+  }],
+}
+
+// ---- which rows go where ----
+check(rollupRows(perf, false).map((r) => r.route).join() === '/api/stocks,/api/home/summary', `一般時段不含 /api/health 與排程時段: ${rollupRows(perf, false).map((r) => r.route).join()}`)
+check(rollupRows(perf, true).map((r) => r.overlap).join() === 'daily,news', '排程時段的表只有 daily 與新聞')
+check(regressRows(perf.regress[0]).length === 2, '退化檢查的列：頁面在前，只有退化的請求')
+
+// ---- the page ----
+const html = render(<PerfView perf={perf} />)
+const shown = text(html)
+for (const title of ['版本比較', '頁面可讀時間', 'API 端點', '排程時段']) check(shown.includes(title), `有「${title}」一區`)
+check(!shown.includes('/api/health'), '健康檢查不列')
+check(shown.includes('v1.2.126 對 v1.2.125'), '版本比較寫出新版對前一版')
+check(shown.includes('GET /api/stocks') && shown.includes('1,100.0') && shown.includes('1,430.5'), `版本比較列出兩邊的 P95: ${shown}`)
+check(shown.includes('36／0') && shown.includes('42／2'), '版本比較列出兩邊的樣本與錯誤數')
+check(shown.includes('退化') && shown.includes('樣本不足') && shown.includes('通過'), '結論用退化、樣本不足、通過')
+check(html.includes('badge badge-error'), '退化是 error 色的 badge')
+check(shown.includes('首頁') && shown.includes('個股目錄') && shown.includes('首次') && shown.includes('回訪'), '頁面可讀時間寫頁面名與造訪')
+check(shown.includes('資料 2026/12/19') && shown.includes('2026/12/19 v1.2.126'), '日期寫 YYYY/MM/DD（UI_COPY_SPEC §1）')
+check(shown.includes('daily 排程') && shown.includes('新聞排程'), '排程時段寫時段名')
+check(shown.includes('31/40'), '快取命中寫命中數／有快取欄的樣本數')
+// no explanation sentences on the page (PRODUCT_SPEC 頁面原則): every text is a title, a header, a value or a badge
+check(!/。/.test(shown), `頁面不放說明文字（沒有句號）: ${shown}`)
+
+const empty: SystemPerf = { ...perf, rows: [], versions: { current: null, previous: null, routes: [] }, regress: [] }
+const emptyText = text(render(<PerfView perf={empty} />))
+for (const title of ['尚無前一版可比', '尚無退化檢查紀錄', '尚無計時紀錄', '尚無排程時段的紀錄']) check(emptyText.includes(title), `沒有資料時寫「${title}」`)
+
+// ---- route and loading ----
+const routes = (AppModule as Record<string, unknown>).APP_ROUTES as ReadonlyArray<{ path: string; element: ReactElement }>
+const route = routes.find((item) => item.path === '/system/perf')
+check(Boolean(route && route.element.type === PerfPage), '/system/perf 的 Route 是 PerfPage')
+const loading = text(render(<PerfPage />))
+check(loading.includes('效能') && loading.includes('資料載入中'), `載入中先畫標題與骨架: ${loading}`)
+const cached = new QueryClient()
+cached.setQueryData(['system-perf'], perf)
+check(text(render(<PerfPage />, cached)).includes('版本比較'), '有資料時畫四區')
+
+if (failures.length) throw new Error(`${failures.length} of ${checks} perf page checks failed:\n- ${failures.join('\n- ')}`)
