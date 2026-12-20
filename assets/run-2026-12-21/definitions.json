@@ -1,0 +1,166 @@
+{
+  "capital_reduction": true,
+  "code": {
+    "backtest_baseline.orm_session": "2eefbcf4b5d753ac1cb1991927fd3a56b05a261a84227263f87f68c22f2e69d0",
+    "three_zone_preview._parser": "10baa0dd5efaa848c401ad91cf8ef472594306466a7473de5bc469ba0ffcb8a4",
+    "three_zone_preview._write_csv": "a937d5f2236aa32e9338c1ad8ae351b8c8bee5d7801cd9b73d77e0770b014ddf",
+    "three_zone_preview.day_rows": "d6833f6a8dbadc4d6e63fb9f43ef9abb340e009c663d4ef96b7ad3cc8c84d38f",
+    "three_zone_preview.dedupe": "2b3c45208bfe53bd35947a340a5713b359974b2c3836c59e937ac22b0a3e5d22",
+    "three_zone_preview.list_positions": "df43a0e5722c8506c2bc78fbda5d85ae0ed26419a38d293f31110e50ae5ded8a",
+    "three_zone_preview.main": "d8d7dedb9af52862dacb0b35555dabbfb0f3efc2e5e0b93aa77257b333199824",
+    "three_zone_preview.markdown": "c97173a1a87ae54d62f855d49280413b582f06d169d1fad3b5ade7ea26320c7a",
+    "three_zone_preview.overlaps": "e47567ba979a2d2a3b7b1bd45f807e96c82251bfbd5c510d475039cc50fb40c3",
+    "three_zone_preview.rebuild_one": "71ac949714c15fd38db44de879db8611f24bfde246682f120769c4f12902ccb1",
+    "three_zone_preview.ref_close": "0bd9c3c4afada7bd7c4d9c9b4511823c87f66a3e0cfeb11ca773812a53c00695",
+    "three_zone_preview.run": "a9e0491006d9670eff6ccf3d2538665c267410ad97324c60c7837913cefcc9a3",
+    "three_zone_preview.stats": "ed2f8c0f67233d240e006f682ec635b47897b56293b08b5b91602ea4f69e1d7c",
+    "three_zone_preview.write_outputs": "540eb902172d5a7a31a5bb1e943a38552d15916c03550c3710bb441f143b1614",
+    "three_zone_preview.zone_lists": "a4871c6907d2aeafdf58e0a4c17c8f58184d2a887ad61136127ead3322493eba"
+  },
+  "day_fields": [
+    "list_date",
+    "short_pool",
+    "candidate_pool",
+    "trend_met",
+    "short_before",
+    "short_after",
+    "short_empty",
+    "trend_before",
+    "trend_after",
+    "trend_empty",
+    "swing_before",
+    "swing_after",
+    "swing_empty",
+    "overlap_short_trend",
+    "overlap_trend_swing",
+    "overlap_short_swing"
+  ],
+  "dedupe": {
+    "compare": "the lists before the de-duplication",
+    "keep": "the zone of the longest hold (the last of order)",
+    "refill": false
+  },
+  "design": "1707",
+  "files": [
+    "picks.csv",
+    "days.csv",
+    "summary.md",
+    "tables.json",
+    "definitions.json"
+  ],
+  "first_day": "2026-11-14",
+  "list_dates": "every TAIEX session from the first on or after first_day to the copy's last, 241 sessions behind",
+  "list_kinds": {
+    "hold": "candidate_pool",
+    "short": "short_pool"
+  },
+  "load_days": 400,
+  "main_hold": {
+    "candidate_pool": 20,
+    "short_pool": 5
+  },
+  "order": [
+    "short",
+    "trend",
+    "swing"
+  ],
+  "overlap_rule": "share(shorter, longer) before the de-duplication; a day with either zone empty is not counted",
+  "overlaps": [
+    [
+      "short",
+      "trend",
+      true
+    ],
+    [
+      "trend",
+      "swing",
+      true
+    ],
+    [
+      "short",
+      "swing",
+      false
+    ]
+  ],
+  "pick_fields": [
+    "list_date",
+    "zone",
+    "zone_name",
+    "status",
+    "zone_rank",
+    "exchange",
+    "symbol",
+    "name",
+    "pool",
+    "pool_rank",
+    "sources",
+    "trend_met",
+    "trend_note",
+    "entry",
+    "exit",
+    "stop",
+    "target",
+    "ref_close",
+    "data_date",
+    "evidence",
+    "also_meets",
+    "kept_zone",
+    "source_kind"
+  ],
+  "source_kind": "historical_sim",
+  "sources": {
+    "backtest_baseline": 1,
+    "round60_research": [
+      1,
+      "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54"
+    ]
+  },
+  "texts": {
+    "also": "也符合（列在{zone}區）",
+    "empty": "今天沒有",
+    "entry": "T+1 開盤買；買進那根一字鎖漲停不買",
+    "exit": "第 {hold} 根收盤賣；賣出那根一字鎖跌停、停牌或沒有日線就順延到下一根的開盤",
+    "label": "研究預覽，未經驗證",
+    "stop_target": "停損與目標：無（引擎不設，第 K 根收盤出場）",
+    "trend_not_met": "未符合趨勢條件，照池名次排入（CC3 的定義）"
+  },
+  "top": 5,
+  "total": 15,
+  "trend": [
+    "CC3",
+    {
+      "condition": "trend",
+      "hold": 10,
+      "label": "候選池裡 T 收盤 > MA20 > MA60 且 MA20 高於 5 個交易日前的 MA20 的先，其餘照池的名次；取前 5 名、K＝10",
+      "name": "趨勢延續",
+      "pool": "candidate_pool"
+    }
+  ],
+  "version": 1,
+  "zones": {
+    "short": {
+      "definition": "短線池照池的名次前 5（#1604 基線 S0）",
+      "evidence": "短線池照池的名次前 5（#1604 基線 S0，不是登記的假設）：探索段對加權指數 t −4.31",
+      "hold": 5,
+      "name": "短線",
+      "pool": "short_pool",
+      "span": "1～5 日"
+    },
+    "swing": {
+      "definition": "候選池照池的名次前 5（#1604 基線）",
+      "evidence": "候選池照名次前 5（第五十九輪留下的現行做法），驗證段對同池 t 2.15，不是通過驗證的假設",
+      "hold": 20,
+      "name": "波段",
+      "pool": "candidate_pool",
+      "span": "10～20 日"
+    },
+    "trend": {
+      "definition": "CC3 趨勢延續：候選池裡 T 收盤 > MA20 > MA60 且 MA20 高於 5 個交易日前的 MA20 的先，其餘照池的名次；取前 5 名、K＝10（round60_research 第 1 版）",
+      "evidence": "CC3 趨勢延續，前瞻觀察（未通過驗證）",
+      "hold": 10,
+      "name": "趨勢",
+      "pool": "candidate_pool",
+      "span": "5～10 日"
+    }
+  }
+}
