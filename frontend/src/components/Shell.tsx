@@ -7,11 +7,14 @@ import { probeDataVersion } from '../dataCache'
 import type { DataDate } from '../types'
 import { Navbar } from './Navbar'
 import { PageDateContext } from './pageDate'
+import { useReturnMemory } from './useReturnMemory'
 
 export function Shell({ children }: { children: ReactNode }) {
   // The data date alone (Issue 601): every page shows it, so it must not cost the whole dashboard.
   const dataDate = useQuery<DataDate>({ queryKey: ['data-date'], queryFn: ({ signal }) => getDataDate({ signal }) })
   useVersionProbe()
+  // Issue 1667: back to a list puts its scroll and focus back; a link opens at the top.
+  useReturnMemory()
   const day = dataDate.data?.as_of?.slice(0, 10) ?? null
   // The page date the cards compare with (#661): only a loaded date; loading, failed or none leaves every date shown.
   const pageDate = !dataDate.isLoading && !dataDate.isError ? day : null

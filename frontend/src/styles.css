@@ -1215,3 +1215,44 @@ details.strategy-observation:not([open]) { display: block; padding: var(--space-
 .compare-entry-full:hover { text-decoration: none; }
 /* The AI list row's entry: its own line, so the title line ends with the method (page_checks T30). */
 .ai-list-compare { margin: var(--space-1) 0 0; }
+
+/* Touch targets (Issue 1667, DESIGN_SYSTEM §8 觸控區): on phones every main control is at least --touch-target high and
+   wide. Controls grow to it; links and small inline toggles keep their place and only their hit box grows (a negative
+   margin takes back what the min-height or padding adds), so the pages' first screens (§4 手機第一屏) do not move. 641px up: unchanged. */
+@media (max-width: 860px) {
+  .navbar-brand { min-height: var(--touch-target); }
+  .navbar .navbar-toggle { justify-content: center; min-width: var(--touch-target); min-height: var(--touch-target); }
+  .navbar-search .input { min-height: var(--touch-target); }
+  .nav-suggest-option { align-items: center; min-height: var(--touch-target); }
+}
+@media (max-width: 640px) {
+  .btn, .secondary-button, .delete-button, .tab, .tabs-compact .tab, .filter-chip, .candidate-ai-toggle, .filter-select, .search-input,
+  .check-label, .stocks-filter-row .check-label { min-height: var(--touch-target); }
+  .btn, .secondary-button, .delete-button, .tab, .filter-chip, .candidate-ai-toggle { justify-content: center; min-width: var(--touch-target); }
+  .secondary-nav a { justify-content: center; min-width: var(--touch-target); }
+  .secondary-nav a, .ma-toggle {
+    display: inline-flex; align-items: center; min-height: var(--touch-target);
+    margin-block: calc((1lh - var(--touch-target)) / 2);
+  }
+  /* The cutoff switch is a .btn (1px border) with var(--space-1) padding above and below: its own height is taken back,
+     not one line's (Issue 1667 review). */
+  .cutoff-toggle { margin-block: calc((1lh + 2 * var(--space-1) + 2px - var(--touch-target)) / 2); }
+  /* Links in text keep their display (an inline-flex link would drop the space between its code and name): padding grows
+     the hit box (an inline box's padding moves nothing; a blockified one's is taken back by the margin). */
+  a.symbol-link, a.back-link {
+    padding-block: calc((var(--touch-target) - 1em) / 2);
+    margin-block: calc((1em - var(--touch-target)) / 2);
+  }
+  /* The back link keeps its var(--space-4) gap to the card below (.back-link) on top of the taken-back padding. */
+  a.back-link { margin-bottom: calc((1em - var(--touch-target)) / 2 + var(--space-4)); }
+  /* 「加入比較」 (.compare-entry, 32px high) keeps its place: the hit box grows to --touch-target, the margin takes it back. */
+  .compare-entry { min-height: var(--touch-target); margin-block: calc((32px - var(--touch-target)) / 2); }
+  /* The rank buttons keep their box and their place: a transparent border (outside the painted padding box) makes the hit
+     box 24px larger each way, and the same negative margin takes it back. */
+  .candidate-rank.candidate-rank-button {
+    border: var(--space-3) solid transparent; border-radius: calc(var(--radius-sm) + var(--space-3)); background-clip: padding-box;
+    margin: calc(-1 * var(--space-3));
+  }
+  /* The rule lists' rank column is 34px wide with an 8px gap (above): the border comes on top of both. */
+  .candidate-row-title .candidate-rank.candidate-rank-button { width: calc(34px + 2 * var(--space-3)); margin-right: calc(var(--space-2) - var(--space-3)); }
+}

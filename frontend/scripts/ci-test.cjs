@@ -44,6 +44,7 @@ const SUITES = [
   { file: 'stock/gapWording.test.tsx' },
   { file: 'dataCache.test.tsx', runners: ['runDataCacheChecks'] },
   { file: 'system/perf.test.tsx' },
+  { file: 'mobileNav.test.tsx', runners: ['runMobileNavChecks'] },
   { file: 'compare/compare.test.tsx' },
 ]
 
