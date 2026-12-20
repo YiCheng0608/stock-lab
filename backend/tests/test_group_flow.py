@@ -36,6 +36,7 @@ from app import response_cache
 from app.api import get_db, router
 from app.db import Base, enable_sqlite_foreign_keys
 from app.models import (
+    CorporateAction,
     GroupDailyScore,
     GroupMembership,
     IngestionRun,
@@ -364,6 +365,79 @@ def test_a_date_between_sessions_reads_the_last_one_before_it(db):
     saturday = SESSIONS[-1] + timedelta(days=5 - SESSIONS[-1].weekday())
     assert gf.workbench_flow(db, saturday)["data_date"] == T.isoformat()
     assert gf.workbench_flow(db, SESSIONS[-2])["data_date"] == SESSIONS[-2].isoformat()
+
+
+# --- AC-4: the corporate actions read in one query, the same bars --------------------
+
+
+def _actions(db, ids) -> None:
+    """One action of each kind the factor reads, and two the query must leave out."""
+
+    def add(symbol, day, kind, **fields):
+        db.add(
+            CorporateAction(
+                instrument_id=ids[symbol],
+                action_date=day,
+                action_type=kind,
+                source="fixture",
+                **fields,
+            )
+        )
+
+    add("A1", SESSIONS[12], "split", details_json={"price_factor": 0.5})
+    add("A2", SESSIONS[15], "dividend", cash_dividend=1.0)  # no reference: fallback
+    add("B1", SESSIONS[5], "dividend", cash_dividend=0.5, reference_price=9.5)
+    add("B1", date(2026, 10, 1), "dividend", cash_dividend=0.3)  # before the window
+    add("B2", T + timedelta(days=3), "split", details_json={"price_factor": 0.5})
+    # C1 has no bar on T: its action on T is after its last bar, so not applied.
+    add("C1", T, "split", details_json={"price_factor": 0.5})
+    db.query(MarketBar).filter(
+        MarketBar.instrument_id == ids["C1"], MarketBar.trading_date == T
+    ).delete()
+    db.commit()
+
+
+def test_batched_actions_give_the_same_bars_as_one_query_per_stock(db):
+    """``load_bars(batch_actions=True)`` (the workbench's) against the per-stock
+    ``_action_factor_by_bar`` path: every adjusted value equal, in far fewer queries."""
+
+    from dataclasses import asdict
+
+    from app.candidate_pool import load_bars
+
+    ids = _market(db)
+    _actions(db, ids)
+    members = set(ids.values())
+    statements: list[str] = []
+
+    def seen(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    bind = db.get_bind()
+    event.listen(bind, "after_cursor_execute", seen)
+    try:
+        one_by_one = load_bars(db, members, SESSIONS)
+        per_stock = sum("corporate_actions" in s for s in statements)
+        statements.clear()
+        batched = load_bars(db, members, SESSIONS, batch_actions=True)
+        in_batch = sum("corporate_actions" in s for s in statements)
+    finally:
+        event.remove(bind, "after_cursor_execute", seen)
+    assert {i: asdict(b) for i, b in batched.items()} == {
+        i: asdict(b) for i, b in one_by_one.items()
+    }
+    assert (per_stock, in_batch) == (len(members), 1)
+
+    # The actions did move some prices (the comparison is not of raw closes), and
+    # those the query leaves out did not.
+    def raw(symbol):
+        closes = STOCKS[symbol][1]
+        return [closes[_phase(k)] for k in range(len(SESSIONS))]
+
+    for symbol in ("A1", "A2", "B1"):
+        assert one_by_one[ids[symbol]].close != pytest.approx(raw(symbol)), symbol
+    assert one_by_one[ids["B2"]].close == pytest.approx(raw("B2"))
+    assert one_by_one[ids["C1"]].close == pytest.approx(raw("C1")[:-1] + [None])
 
 
 # --- AC-2: the briefing is unchanged ---------------------------------------------------

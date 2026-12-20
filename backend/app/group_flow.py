@@ -414,7 +414,7 @@ def workbench_flow(db: Session, day: date | None) -> dict[str, Any]:
     turnover, totals = turnover_by_session(db, sessions)
     out["total_turnover"] = totals[-1]
     ids = set().union(*(g["members"] for g in groups.values())) if groups else set()
-    bars = load_bars(db, ids, sessions)
+    bars = load_bars(db, ids, sessions, batch_actions=True)
     closes = {i: bar.close for i, bar in bars.items()}
     prior_day = (
         sessions[-1 - PRIOR_SESSIONS] if len(sessions) > PRIOR_SESSIONS else None
