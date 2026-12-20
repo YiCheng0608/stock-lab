@@ -101,7 +101,7 @@ def test_research_modules_do_not_cross_test_files(tmp_path):
         (inner / f"test_{name}.py").write_text(text, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("STOCK_")}
     env.update(
-        PYTHONPATH=os.pathsep.join([str(TESTS), str(inner)]),
+        PYTHONPATH=os.pathsep.join([str(TESTS), str(TESTS.parent), str(inner)]),
         PYTEST_RUNS_DIR=str(tmp_path / "runs"),
         PYTHONIOENCODING="utf-8",
     )
