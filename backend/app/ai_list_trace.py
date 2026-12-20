@@ -86,7 +86,14 @@ FAILED = "failed"
 PUSHED = "pushed"
 RERUN = "rerun"
 NOT_PUSHED = "not_pushed"
-PUSH_TEXT = {PUSHED: "實際推送", RERUN: "補跑", NOT_PUSHED: "未推送"}
+# Before #1603's record began (or none yet): whether it was sent is not known.
+NO_RECORD = "no_record"
+PUSH_TEXT = {
+    PUSHED: "實際推送",
+    RERUN: "補跑",
+    NOT_PUSHED: "未推送",
+    NO_RECORD: "無發送紀錄",
+}
 TRIGGER_TEXT = {SCHEDULER: "排程", "manual": "手動", "simulation": "模擬"}
 
 # Each kind's score (its own version and horizons) and the horizon of its
@@ -119,13 +126,19 @@ RESULT_TEXT = {
     LEVELS_FAILED: "價位未通過核對",
     OPEN_HOLD: "開盤買進持有",
 }
+# A horizon before the primary one (the hold list's T+5 of its T+20): still on
+# the way, not 到期 or 未成交.
+MIDWAY = "midway"
+MIDWAY_WAITING = "midway_waiting"
+MIDWAY_TEXT = {EXPIRED: "途中", NOT_FILLED: "尚未成交"}
+MIDWAY_STATE = {EXPIRED: MIDWAY, NOT_FILLED: MIDWAY_WAITING}
 # Where a pick stands now (before its horizon is scored).
 WAITING = "waiting"
 HOLDING = "holding"
 NO_BARS = "no_bars"
 FLOAT_TEXT = {
     WAITING: "未成交",
-    HOLDING: "浮盈虧",
+    HOLDING: "模擬浮盈虧",
     TARGET_HIT: "已達標",
     STOPPED: "已停損",
     NOT_ENTERED: "未進場（開盤跳過目標或停損）",
@@ -192,16 +205,16 @@ def push_of(
     elif first is not None:
         state = PUSHED
         detail = f"{sent_text} 送出"
+    elif records_since is None:
+        state = NO_RECORD
+        detail = "尚無發送紀錄"
+    elif reading.session_date < records_since and not failed:
+        # Lists before the record began may well have been sent (#1671 review).
+        state = NO_RECORD
+        detail = f"發送紀錄自 {short_day(records_since)} 起才有"
     else:
         state = NOT_PUSHED
-        if failed:
-            detail = "送出失敗"
-        elif records_since is None:
-            detail = "尚無發送紀錄"
-        elif reading.session_date < records_since:
-            detail = f"發送紀錄自 {short_day(records_since)} 起才有"
-        else:
-            detail = "沒有發送紀錄"
+        detail = "送出失敗" if failed else "沒有發送紀錄"
     return {
         "state": state,
         "text": PUSH_TEXT[state],
@@ -243,13 +256,16 @@ def result_of(outcome: dict[str, Any]) -> tuple[str, float | None]:
     return INCOMPARABLE, None
 
 
-def _score(row: AiListScore) -> dict[str, Any]:
+def _score(row: AiListScore, primary: bool = True) -> dict[str, Any]:
     outcome = row.outcome_json or {}
     state, value = result_of(outcome)
     levels = outcome.get("ai_levels") or {}
     hold = outcome.get("open_hold") or {}
     end = levels.get("settlement_date") or hold.get("exit_date")
     text = RESULT_TEXT[state]
+    if not primary and state in MIDWAY_STATE:
+        text = MIDWAY_TEXT[state]
+        state = MIDWAY_STATE[state]
     if value is not None:
         text += f" {_pct(value)}"
     return {
@@ -349,8 +365,8 @@ def _pick(
     display = pick.display_levels_json
     entry = (pick.levels_json or {}).get("entry") or {}
     kind = reading.list_kind
-    by_horizon = {row.horizon: _score(row) for row in scores}
     primary = PRIMARY_HORIZON[kind]
+    by_horizon = {row.horizon: _score(row, row.horizon == primary) for row in scores}
     final = by_horizon.get(primary)
     current = None
     if final is None and levels_passed(display):

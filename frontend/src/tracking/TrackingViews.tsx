@@ -210,7 +210,7 @@ export function PlanCard({ plan }: { plan: TrackingPlan }) {
       </dl>
       <div className="plan-lines">
         {plan.ai_list && <div className="small-note plan-ai-mark">{planAiMarkText(plan)}</div>}
-        <PlanTraceLink pick={plan.ai_list} />
+        <PlanTraceLink pick={plan.ai_list} className="plan-wide-only" />
         <div className="small-note plan-wide-only">{planDateLine(plan)}</div>
         <div className="small-note">{planProgressLine(plan)}</div>
         <div className="small-note plan-wide-only">{planExecutionLine(plan)}</div>
@@ -230,6 +230,7 @@ export function PlanCard({ plan }: { plan: TrackingPlan }) {
           <div className="small-note">{planDateLine(plan)}</div>
           <div className="small-note">{planExecutionLine(plan)}</div>
           {exit && <div className="small-note">{exit}</div>}
+          <PlanTraceLink pick={plan.ai_list} />
         </div>
         {plan.open && <CancelPlan plan={plan} />}
         <PlanHistory plan={plan} anchor={false} />

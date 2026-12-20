@@ -9,7 +9,7 @@ import { PlanCard } from '../tracking/TrackingViews'
 import { aiListPlan } from '../tracking/tracking.fixtures'
 import { AiTracePage, AiTraceView, ReadingCard } from './AiTracePage'
 import { AiTraceLink, PlanTraceLink } from './AiTraceLink'
-import { NOT_PUSHED, PUSHED, RERUN, TRACE } from './aiTrace.fixtures'
+import { NO_RECORD, NOT_PUSHED, PUSHED, RERUN, TRACE } from './aiTrace.fixtures'
 import { dayAfter, otherResults, pickTracePath, readingMeta, readingTitle, traceBefore, traceKind, tracePath } from './aiTrace'
 
 // AI 推薦逐筆 (Issue 1671; UI_COPY_SPEC §10 AI 推薦逐筆, DESIGN_SYSTEM §7): the push of each list apart (實際推送、補跑、未推送),
@@ -40,7 +40,10 @@ const rerun = card(RERUN)
 const notPushed = card(NOT_PUSHED)
 check(pushed.includes('data-push="pushed"') && text(pushed).includes('實際推送 08:45 送出'), 'pushed: 實際推送 and when')
 check(rerun.includes('data-push="rerun"') && text(rerun).includes('補跑 手動執行，08:50 完成，不在 08:45 的通知裡'), 'rerun: 補跑 and why')
-check(notPushed.includes('data-push="not_pushed"') && text(notPushed).includes('未推送 發送紀錄自 12/18 起才有'), 'not pushed: 未推送 and why')
+check(notPushed.includes('data-push="not_pushed"') && text(notPushed).includes('未推送 沒有發送紀錄'), 'not pushed: 未推送 and why')
+const noRecord = card(NO_RECORD)
+check(noRecord.includes('data-push="no_record"') && text(noRecord).includes('無發送紀錄 發送紀錄自 11/30 起才有') && !text(noRecord).includes('未推送'), 'before the records began: 無發送紀錄, not 未推送')
+check(!noRecord.includes('badge-warning') && !noRecord.includes('badge-error') && !noRecord.includes('badge-success'), '無發送紀錄 default tone')
 check(pushed.includes('badge-success') && rerun.includes('badge-warning') && !notPushed.includes('badge-success') && !notPushed.includes('badge-warning'), 'push tones: success, warning, default')
 
 // ---- AC-2: model, prompt version, the list date and the marks ----
@@ -59,12 +62,12 @@ check(text(pushed).includes('價位未通過核對，未顯示'), 'a pick whose 
 check(text(rerun).includes('進場區 44.40～46.05'), 'a pullback zone')
 
 // ---- AC-2: now (with the price date) and the result ----
-check(text(rerun).includes('目前 浮盈虧 +2.15%（12/18 收盤） T+5 結算前'), 'a float with its price date before its horizon')
+check(text(rerun).includes('目前 模擬浮盈虧 +2.15%（12/18 收盤） T+5 結算前'), 'a float with its price date before its horizon')
 check(text(notPushed).includes('目前 未成交（12/18 收盤）'), 'not filled yet, with the price date')
-check(text(pushed).includes('結果 T+20 達標 +4.12%'), 'the result of its horizon')
+check(text(pushed).includes('模擬結果 T+20 達標 +4.12%'), 'the result of its horizon, said simulated')
 check(pushed.includes('data-trace-result="target_hit"') && pushed.includes('badge-success'), '達標 success')
 check(text(pushed).includes('同期開盤買進持有 +2.33%'), 'the D-open hold beside it')
-check(otherResults(PUSHED.picks[0]) === 'T+5 到期 +0.36%', 'the other horizon on its own line')
+check(otherResults(PUSHED.picks[0]) === 'T+5 途中 +0.36%', 'the other horizon on its own line (T+5 of a hold list is on the way)')
 check(text(rerun).includes('T+1 開盤買進持有 +0.51%'), 'a short list: its T+1 open hold')
 check(text(pushed).includes('已在追蹤 達標') && pushed.includes('href="/watch#plan-5"'), 'the user plan of the pick')
 check(pushed.includes('id="ai-pick-11"'), 'each pick has its anchor')
@@ -81,6 +84,7 @@ check(older.includes('href="/ai-picks?kind=hold"') && text(older).includes('回�
 check(older.includes('aria-selected="true"') && /aria-selected="true"[^>]*>持有|持有<\/button>/.test(older), 'the kind tab')
 check(text(page('/ai-picks')).includes('AI 推薦逐筆載入中…'), 'loading')
 check(APP_ROUTES.some((route) => route.path === '/ai-picks'), 'the route')
+check(text(full).includes('以日 K 模擬') && full.includes('ai-trace-note'), 'the page says the returns are simulated')
 
 // ---- the entries: one line each in the AI list and the AI tracking plan ----
 const link = renderToStaticMarkup(<StaticRouter location="/"><AiTraceLink kind="hold" /></StaticRouter>)
@@ -90,6 +94,11 @@ const list = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()
 check(list.includes('href="/ai-picks?kind=short"'), 'the today page AI list links to its trace')
 const plan = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StaticRouter location="/watch"><PlanCard plan={aiListPlan()} /></StaticRouter></QueryClientProvider>)
 check(plan.includes('href="/ai-picks?kind=hold&amp;before=2026-11-28#ai-pick-101"'), 'an AI plan card links to its pick')
+check(/class="small-note ai-trace-entry plan-wide-only"/.test(plan), 'the plan card entry is wide-only (§7: 640px and below keeps the main lines)')
+const more = plan.slice(plan.indexOf('plan-card-more'))
+check(more.includes('href="/ai-picks?kind=hold&amp;before=2026-11-28#ai-pick-101"'), 'its phone copy is in the card\'s 更多 fold')
+const missing = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><StaticRouter location="/"><AiListView data={aiShortDone({ status: 'missing', picks: [], missing_text: '今日 AI 短線名單未產出' })} kind="short" /></StaticRouter></QueryClientProvider>)
+check(missing.includes('href="/ai-picks?kind=short"'), 'a day without its list still links to the trace')
 
 if (failures.length) throw new Error(`aiTrace: ${failures.length}/${checks} checks failed\n${failures.join('\n')}`)
 console.log(`aiTrace ${checks} checks passed`)

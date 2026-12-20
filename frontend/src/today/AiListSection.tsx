@@ -271,6 +271,7 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
               <AiTraceLink kind={kind} />
             </>
           )}
+      {data && !done && data.session_date && <AiTraceLink kind={kind} />}
       </div>
     </section>
   )

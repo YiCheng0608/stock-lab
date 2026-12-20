@@ -2,7 +2,7 @@
 
 ``app.ai_list_trace.trace`` and ``GET /api/ai-list/trace``: the push of each
 list (實際推送 from ``notify_sends``, 補跑 by the briefing's rule, 未推送
-without a send record), the model and prompt version of the stored row, where
+without a send record once the records began, 無發送紀錄 before), the model and prompt version of the stored row, where
 a pick stands now with its price date, and the result as ``ai_list_scores``
 wrote it.  The world is test_ai_list_score's: list date L (2026-12-01), session
 D (2026-12-02), 20 weekday sessions of bars.
@@ -104,15 +104,34 @@ def test_a_rerun_is_apart_from_a_push_even_when_sent_later(db, world):
     assert _only(_trace(db), row.id)["push"]["state"] == "rerun"
 
 
-def test_without_a_send_record_it_is_not_pushed(db, world):
+def test_before_any_send_record_the_push_is_unknown(db, world):
+    """No notify_sends row at all (before #1603 sent its first): 無發送紀錄,
+    not 未推送; the list may well have been sent (#1671 review)."""
+
     row = reading(db, world)
+    push = _only(_trace(db), row.id)["push"]
+    assert (push["state"], push["text"], push["detail"]) == (
+        "no_record",
+        "無發送紀錄",
+        "尚無發送紀錄",
+    )
+    assert push["sent_at"] is None and push["send_ids"] == []
+
+
+def test_without_its_send_once_records_began_it_is_not_pushed(db, world):
+    row = reading(db, world)
+    other = reading(db, world, with_rule_list=False)
+    other.session_date = SESSIONS[1]
+    db.flush()
+    _send(db, other, day=SESSIONS[1])
+    # A record on its own day (the other kind's message) began the records.
+    _send(db, row, kind="short")
     push = _only(_trace(db), row.id)["push"]
     assert (push["state"], push["text"], push["detail"]) == (
         "not_pushed",
         "未推送",
-        "尚無發送紀錄",
+        "沒有發送紀錄",
     )
-    assert push["sent_at"] is None and push["send_ids"] == []
 
 
 def test_a_later_days_message_showing_it_as_old_is_not_its_push(db, world):
@@ -123,8 +142,7 @@ def test_a_later_days_message_showing_it_as_old_is_not_its_push(db, world):
     _send(db, row, day=SESSIONS[1])
     _send(db, row, kind="short")
     push = _only(_trace(db), row.id)["push"]
-    assert push["state"] == "not_pushed"
-    assert push["detail"] == "沒有發送紀錄"
+    assert (push["state"], push["detail"]) == ("not_pushed", "沒有發送紀錄")
     later = reading(db, world, with_rule_list=False)
     later.session_date = SESSIONS[2]
     db.flush()
@@ -140,10 +158,33 @@ def test_records_since_and_a_failed_send(db, world):
     _send(db, other)
     result = _trace(db)
     assert result["records_since"] == SESSIONS[3].isoformat()
-    assert _only(result, row.id)["push"]["detail"] == "發送紀錄自 12/07 起才有"
+    push = _only(result, row.id)["push"]
+    assert (push["state"], push["text"], push["detail"]) == (
+        "no_record",
+        "無發送紀錄",
+        "發送紀錄自 12/07 起才有",
+    )
     _send(db, row, outcome="failed")
     push = _only(_trace(db), row.id)["push"]
     assert (push["state"], push["detail"]) == ("not_pushed", "送出失敗")
+
+
+def test_a_failed_send_then_a_sent_one_is_pushed(db, world):
+    row = reading(db, world)
+    _send(db, row, outcome="failed", minute=45)
+    sent = _send(db, row, minute=47)
+    push = _only(_trace(db), row.id)["push"]
+    assert (push["state"], push["detail"]) == ("pushed", "08:47 送出")
+    assert push["send_ids"] == [sent.id] and len(push["failed_ids"]) == 1
+
+
+def test_a_simulated_run_is_a_rerun(db, world):
+    row = reading(db, world)
+    row.trigger = "simulation"
+    db.flush()
+    push = _only(_trace(db), row.id)["push"]
+    assert push["state"] == "rerun"
+    assert push["detail"].startswith("模擬執行，")
 
 
 # --- AC-1: the model and prompt version are the row's ------------------------------------
@@ -171,6 +212,30 @@ def test_challengers_and_lists_not_done_are_not_traced(db, world):
     assert challenger.id not in ids and failed.id not in ids
 
 
+def test_two_champion_lists_of_a_day_each_keep_their_prompt(db, world):
+    """Both kinds without ?kind=, and two done champion lists of one kind and day
+    (a rerun with another prompt): each its own row and prompt version."""
+
+    first = reading(db, world, version="ai_hold_v1")
+    second = reading(db, world, version="ai_hold_v2", with_rule_list=False)
+    second.sequence = first.sequence + 1
+    short = reading(
+        db, world, list_kind="short", version="ai_short_v1", with_rule_list=False
+    )
+    db.flush()
+    result = _trace(db)
+    assert result["kind"] is None
+    versions = {
+        item["reading_id"]: item["prompt_version"] for item in result["readings"]
+    }
+    assert versions == {
+        first.id: "ai_hold_v1",
+        second.id: "ai_hold_v2",
+        short.id: "ai_short_v1",
+    }
+    assert result["days"] == [D.isoformat()]
+
+
 # --- AC-1: where it stands now, with the price date ---------------------------------------
 
 
@@ -184,7 +249,7 @@ def test_before_its_horizon_a_pick_stands_where_its_levels_walk(db, world):
     a = picks["A"]["current"]
     assert (a["state"], a["price_date"], a["sessions"]) == ("holding", "2026-12-04", 3)
     assert a["return"] == approx(tracked(101, 102))
-    assert a["text"] == f"浮盈虧 {tracked(101, 102) * 100:+.2f}%（12/04 收盤）"
+    assert a["text"] == f"模擬浮盈虧 {tracked(101, 102) * 100:+.2f}%（12/04 收盤）"
     assert a["execution_date"] == "2026-12-02"
     assert picks["C"]["current"]["return"] == approx(tracked(30.5, 29))
     assert picks["F"]["current"]["state"] == "waiting"
@@ -264,6 +329,13 @@ def test_the_result_is_the_scored_rows(db, world):
     )
     assert by["F"]["state"] == "not_filled"
     assert by["E"]["state"] == "levels_failed"
+    # T+5 of the hold list is on the way to T+20: not 到期 or 未成交 (#1671 review).
+    t5 = {p["symbol"]: p["results"][0] for p in item["picks"]}
+    assert (t5["A"]["state"], t5["A"]["text"]) == (
+        "midway",
+        f"T+5 途中 {t5['A']['return'] * 100:+.2f}%",
+    )
+    assert (t5["F"]["state"], t5["F"]["text"]) == ("midway_waiting", "T+5 尚未成交")
 
 
 def test_result_states_from_the_stored_outcome():

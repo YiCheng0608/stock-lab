@@ -16,7 +16,8 @@ export const AI_TRACE_OLDER = '更早的名單'
 export const AI_TRACE_LATEST = '回到最新'
 export const AI_TRACE_REASONS = '理由（推論）'
 export const AI_TRACE_NOW = '目前'
-export const AI_TRACE_RESULT = '結果'
+// The returns are tracking_v2's simulation (slippage and costs), as the plan card's 模擬報酬 (DESIGN_SYSTEM §7).
+export const AI_TRACE_RESULT = '模擬結果'
 export const AI_TRACE_PLAN = '已在追蹤'
 export const AI_TRACE_KINDS: ReadonlyArray<{ id: AiListKind | 'all'; label: string }> = [
   { id: 'all', label: '全部' },
@@ -84,15 +85,15 @@ export function readingMeta(reading: AiTraceReading): string {
   ].filter(Boolean).join(' · ')
 }
 
-// 實際推送 success, 補跑 warning, 未推送 default.
-const PUSH_TONES: Record<string, BadgeTone> = { pushed: 'success', rerun: 'warning', not_pushed: 'default' }
+// 實際推送 success, 補跑 warning, 未推送 and 無發送紀錄 (before the send records began) default.
+const PUSH_TONES: Record<string, BadgeTone> = { pushed: 'success', rerun: 'warning', not_pushed: 'default', no_record: 'default' }
 export const pushTone = (state: string): BadgeTone => PUSH_TONES[state] ?? 'default'
 
 // As the tracking plan's badges (DESIGN_SYSTEM §7 追蹤計畫卡): 達標 success, 停損 error, 無法比較 warning, the rest default.
 const RESULT_TONES: Record<string, BadgeTone> = { target_hit: 'success', stopped: 'error', incomparable: 'warning' }
 export const resultTone = (state: string): BadgeTone => RESULT_TONES[state] ?? 'default'
 
-// The other scored horizons, one muted line: 「T+5 到期 +0.36% · 開盤買進持有 T+5 +0.51%」.
+// The other scored horizons, one muted line: 「T+5 途中 +0.36%」.
 export function otherResults(pick: AiTracePick): string | null {
   const others = pick.results.filter((result) => result !== pick.result && result.horizon !== pick.result?.horizon)
   return others.length ? others.map((result) => result.text).join(' · ') : null

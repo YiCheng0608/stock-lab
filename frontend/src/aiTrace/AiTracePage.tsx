@@ -147,6 +147,7 @@ export function AiTracePage() {
     <div className="page ai-trace-page">
       <section className="page-title ai-trace-title">
         <div className="page-title-row"><h1>{AI_TRACE_TITLE}</h1></div>
+        {data?.note && <p className="small-note ai-trace-note">{data.note}</p>}
         <Tabs items={AI_TRACE_KINDS} value={kind ?? 'all'} onChange={(next) => navigate(tracePath(next === 'all' ? undefined : next))} label="AI 名單份別" idPrefix="ai-trace" className="tabs-compact" />
       </section>
       <div id={`ai-trace-panel-${kind ?? 'all'}`} role="tabpanel" aria-labelledby={`ai-trace-tab-${kind ?? 'all'}`}>

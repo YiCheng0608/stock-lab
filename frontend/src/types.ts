@@ -2134,7 +2134,7 @@ export type CompareResponse = {
 }
 
 // AI 推薦逐筆 (Issue 1671, GET /api/ai-list/trace): each champion list with its push and each pick with its result.
-export type AiTracePushState = 'pushed' | 'rerun' | 'not_pushed'
+export type AiTracePushState = 'pushed' | 'rerun' | 'not_pushed' | 'no_record'
 export type AiTracePush = { state: AiTracePushState | string; text: string; detail: string; sent_at: string | null; send_ids: number[]; failed_ids: number[] }
 // One scored horizon (ai_list_scores, the kind's own score version): its result and the D-open hold beside it.
 export type AiTraceResult = {

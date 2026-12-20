@@ -3,6 +3,7 @@
    accent rule on its left, the facts (now, result, plan) none. Simulated returns mono 600 without a rise/fall colour. */
 .ai-trace-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
 .ai-trace-title .page-title-row h1 { margin: 0; }
+.ai-trace-note { flex-basis: 100%; order: 3; margin: 0; }
 .ai-trace-list { display: grid; gap: var(--space-block); }
 .ai-trace-reading { padding: var(--space-4) var(--space-5); }
 .ai-trace-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
@@ -29,7 +30,6 @@
 .ai-trace-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
 .ai-trace-others { margin: 0 0 var(--space-1); }
 .ai-trace-pager { display: flex; gap: var(--space-4); margin: var(--space-4) 0 0; }
-.ai-trace-entry { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
 
 @media (max-width: 640px) {
   .ai-trace-reading { padding: var(--space-3); }

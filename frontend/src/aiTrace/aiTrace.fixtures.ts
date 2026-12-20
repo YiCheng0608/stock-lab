@@ -98,7 +98,7 @@ function reading(overrides: Partial<AiTraceReading> = {}): AiTraceReading {
   }
 }
 
-const t5 = result({ score_id: 2, horizon: 't5', horizon_text: 'T+5', state: 'expired', return: 0.0036, text: 'T+5 到期 +0.36%', first_trigger: null })
+const t5 = result({ score_id: 2, horizon: 't5', horizon_text: 'T+5', state: 'midway', return: 0.0036, text: 'T+5 途中 +0.36%', first_trigger: null })
 const t20 = result()
 
 export const PUSHED = reading({
@@ -145,7 +145,7 @@ export const RERUN = reading({
       primary_horizon: 't5',
       primary_horizon_text: 'T+5',
       results: [result({ score_id: 4, horizon: 't1', horizon_text: 'T+1', state: 'open_hold', return: 0.0051, text: 'T+1 開盤買進持有 +0.51%', score_version: 'ai_short_score_v1' })],
-      current: { state: 'holding', text: '浮盈虧 +2.15%（12/18 收盤）', return: 0.0215, price_date: '2026-12-18', price_source: 'twse_mi_index', sessions: 3, execution_date: '2026-12-16', execution_price: 45.02 },
+      current: { state: 'holding', text: '模擬浮盈虧 +2.15%（12/18 收盤）', return: 0.0215, price_date: '2026-12-18', price_source: 'twse_mi_index', sessions: 3, execution_date: '2026-12-16', execution_price: 45.02 },
     }),
   ],
 })
@@ -155,7 +155,7 @@ export const NOT_PUSHED = reading({
   session_date: '2026-11-30',
   list_date: '2026-11-27',
   prompt_version: 'ai_list_v1',
-  push: { state: 'not_pushed', text: '未推送', detail: '發送紀錄自 12/18 起才有', sent_at: null, send_ids: [], failed_ids: [] },
+  push: { state: 'not_pushed', text: '未推送', detail: '沒有發送紀錄', sent_at: null, send_ids: [], failed_ids: [] },
   pick_count: 1,
   picks: [
     pick({
@@ -167,13 +167,22 @@ export const NOT_PUSHED = reading({
   ],
 })
 
+// Before the send records began (#1671 review 2): 無發送紀錄, not 未推送.
+export const NO_RECORD = reading({
+  ...NOT_PUSHED,
+  reading_id: 104,
+  session_date: '2026-11-27',
+  list_date: '2026-11-26',
+  push: { state: 'no_record', text: '無發送紀錄', detail: '發送紀錄自 11/30 起才有', sent_at: null, send_ids: [], failed_ids: [] },
+})
+
 export const TRACE: AiTraceResponse = {
   kind: null,
   today: '2026-12-18',
   mark: 'AI 推論，未經驗證',
   inference: '推論',
-  note: '',
-  records_since: '2026-12-18',
+  note: '浮盈虧與結果照 tracking_v2 以日 K 模擬：買賣各 5 bps 滑價、扣 58.5 bps 來回成本；不是實際成交',
+  records_since: '2026-11-30',
   days: ['2026-12-16', '2026-12-02', '2026-11-30'],
   next_before: '2026-11-30',
   readings: [RERUN, PUSHED, NOT_PUSHED],
