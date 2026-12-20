@@ -285,6 +285,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 1. 每月第一個交易日之後的白天（不在台北 21:30～23:30），以 `copy_db.py` 複製唯讀副本到任務 volume（空閒記憶體 ≥ 5 GB）。
 2. 取回上個月的 `review.json`：`git show origin/pr-assets/699:run-<上次的 YYYYMMDD>/review.json > <上月目錄>/review.json`（第一次，也就是 2026-11 那一次沒有，不給 `--previous`）。
 3. 跑 `python tools/research/monthly_review.py --db <副本> --month <上個月 YYYY-MM> --out <目錄> --previous <上月目錄> --min-free-gb 0`。它依序跑 H1（`--window forward`）、`forward_watch.WATCHES` 的每個鍵、候選成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單與早盤 AI 判讀月報，cutoff 是副本裡該月的最後一個交易日。剛複製完時，容器看到的可用記憶體會被頁面快取吃掉（2026-11-14 試跑讀到 0.1 GB，被 `--min-free-gb 2` 擋下）：先在主機確認空閒 ≥ 5 GB，再加 `--min-free-gb 0`，與 #689 相同。耗時與峰值記憶體見[每月檢討](#每月檢討)。exit 1 是有子入口失敗，那段的失敗原因在 `summary.md`，其餘照常貼。
+   - 同一份副本另跑 #1608 的同池比較：`python tools/research/same_pool_compare.py --db <副本> --out <目錄>/same_pool --min-free-gb 0`，不是 `monthly_review` 的子入口（[同池比較](#同池比較原-ai純量化量化加-ai-複核1608)的「每月累積」）。
 4. 提案（[#1069](https://github.com/YiCheng0608/stock-lab/issues/1069)，[判錯清單與改版提案](premarket_ai.md#判錯清單與改版提案)）：`<目錄>/premarket_errors/cases.json` 的 `proposal_gate.status` 是 `ok` 才跑，否則 `summary.md`「早盤 AI 判錯清單」段已寫原因（樣本不足、已有 shadow），這一步跳過。在 scheduler 容器跑（容器裡有 `claude` 的登入；agent 不讀、不建、不印認證檔，見 [SETUP](../ops/SETUP.md#容器內的-claude-與-gh-認證env)），避開台北 21:30～23:30、08:00～08:50 與偶數整點前後 10 分鐘（news 與 news_llm）：
    ```bash
    docker exec -i stock-lab-scheduler-1 sh -c 'cat > /tmp/cases-<YYYYMMDD>.json' < <目錄>/premarket_errors/cases.json
@@ -12563,6 +12564,122 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 - 四組對 S0 的超額與絕對報酬都是負的；探索段沒過，照登記不跑驗證段，沒有樣本外的數字，也沒有替換提案。
 - S0 本身對加權指數 t −4.31（K＝5），基線的判讀歸 [#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)。
 - 只列出、不判定：K＝1、3 沒有一組對 S0 t ≥ 2；風險、分行情、滾動窗與重疊見回報。覆蓋和 `--coverage-only` 那次逐年相同，BX4 缺金額的兩欄每年都是 0。
+
+### 同池比較：原 AI、純量化、量化加 AI 複核（#1608）
+
+同一份池、同一個名額、同一套成本與引擎，比較三組；選股與進出場的效果分開算。規則凍結後，用保留段的資料按時間向前驗證（[#1608](https://github.com/YiCheng0608/stock-lab/issues/1608)，母單 [#1602](https://github.com/YiCheng0608/stock-lab/issues/1602) 第二批 F）。只產報告，不改產品，也不改線上名單。
+
+**登記**
+- 依據：
+  - 登記草案：[提問 7876225315](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876225315)。
+  - 統籌決定：[7876371620](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876371620)，Q1～Q4 照建議，另有 5 點補充；第 5 點後來由 [7876374732](https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876374732) 更正。
+  - 母單 #1602 的共通規則。
+- **凍結點**：加入本段的 PR 的 merge commit。登記、工具 `tools/research/same_pool_compare.py` 與測試在同一個 PR。定義寫在程式的常數裡，命令列不能改；`definitions_sha256`（`9fbfbc77e5308bbce2fbb03a4cb063f040ec798cf6ecfd938ff4fbee4d34c510`）由 `backend/tests/test_same_pool_compare.py` 釘住，改了定義就要換 `VERSION`。雜湊照 `round59_research` 的做法（PR #1629 review 必修 2；PR #1688 review 必修 1），除了本段的常數，還含：
+  - 載入：`LOAD_DAYS`、`capital_reduction=True`。
+  - 還原：`portfolio_research.REDUCTION_*`。
+  - 漲跌停：`exit_research` 的 `LIMIT*`。
+  - `bar_exclusions.json` 的 sha256。
+  - 存下的池的 SQL 字面與同日兩版、基準、純量化的取法。
+  - B 的 `tracking_v2`、`TRACKING_WINDOW_SESSIONS`、`EXECUTION_SLIPPAGE_BPS`。
+  - 匯入函式與本工具函式的原始碼 sha256（`same_pool_compare.imported_functions`）：引擎、還原、漲跌停、讀紀錄、`tracking`、`ai_list_score`、`evidence_lib.t_stat`、`worker.pipeline._tracking_inputs`。
+
+  所以別的 PR 改到這些，雜湊就會變，月報不會寫成「同一份凍結的定義」。
+- **實跑在合併之後**（決定 7876374732）：統籌以 `決定：` 排時點；結果另開 PR，寫在本段的「結果」。
+- **不計入[多重比較](#多重比較)的累計**：
+  - 本段比的是產品的現行做法（原 AI 名單），不是新策略假設，不登記代號。
+  - 用的是保留段的向前資料，不用探索段、驗證段。
+  - 兩個候選 × 兩份名單共 4 次比較，本段自己用 Bonferroni 門檻 t ≥ 2.50（單尾 0.025 ÷ 4 的常態分位數 2.498）；第五十九輪起的累計 109 個不變。
+- **揭露**（草案第 6 節）：
+  - 寫草案前看過的結果：#1604 基線主看的那列、#1606 BX1～BX4 與 #1607 BZ1～BZ5 的結果、#1602 起點「波段五日按出單日等權，落後同池 1.88 個百分點」。
+  - 沒有看過：`ai_list_scores` 的任何列、月報與正式 DB 副本。
+  - 三組與判法都不是看這些數字訂的。
+
+**池與三組**（每組每天最多 5 檔，`TOP`）
+
+名單日 T 的池，是 AI 那天讀的、存下的晚上那輪：`candidate_pool_runs` 的 `phase = evening`，短線讀 `short_pool_%`，持有讀 `candidate_pool_%`。這份池寫了不改，三組都從它選。不在副本上另外重建池（Q1）。
+
+| 組 | `source_kind` | 每天選什麼 |
+| --- | --- | --- |
+| 原 AI | `live_push` | 08:45 實際推送的 champion 判讀（`backtest_baseline.live_push_days`／`ai_decision`）的名次 1～5。持有版一天最多 10 檔，只取前 5 名。 |
+| 純量化 | `historical_sim` | 池裡入選的層級 5（市場訊號）股票，照池的名次取前 5 名（`same_pool_compare.quant_names`）。短線就是 S0，持有就是「#1604 前 5 名」；#1606、#1607 都沒有替換，BZ1 不放進來。 |
+| 量化加 AI 複核 | `live_push` | `role = quant_review` 的判讀（[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）：純量化那份名次的前 10 名（`REVIEW_CANDIDATES`）交給 AI，AI 挑最多 5 檔、排名次並給價位。要由排程（`trigger = scheduler`）在 D 的 09:00 開盤前（`finished_at` 早於 D 的 01:00 UTC）完成，才算當天的決策；之後才完成的記 `done_after_open`。#1686 上線之前這一組沒有紀錄，報告寫「尚無紀錄」。 |
+
+- **同池全部**（基準）：
+  - 有原 AI 判讀的日子，用判讀輸入裡的全部候選股（`input_json` 的 `candidates`，依交易所＋代號對到標的，同 `ai_short_score_v1` 的 `short_pool`）。
+  - 沒有原 AI 判讀的日子，用存下的晚上那輪入選股。
+- **沒有決策**：
+  - 原 AI 的 `failed`、`rejected`、沒有快照、08:45 之後才完成，以及複核的 `done_after_open`、`failed`：那天那組沒有決策，不拿別天、別組或重跑頂替。
+  - 池沒有晚上那輪的那天，純量化沒有決策。
+- **`model_rerun`**：不跑（Q3）；輸出的欄位保留，一律空白。
+
+**A. 選股**（同一個引擎）
+- 引擎是 `portfolio_research.simulate`，同 #1604：T+1 開盤買、第 K 根收盤賣，K 份子帳戶，每檔是子帳戶現金的 1／5；漲跌停、停牌順延、下市與轉板的出場用 `exit_quote`、`tradable_picks`；用還原價。
+- 成本照引擎常數 `SLIPPAGE`、`FEE`、`TAX`：手續費兩次加證交稅 58.5 bps，加上兩邊各 5 bps 滑價，來回 68.5 bps（報告寫實際值，`round_trip_bps`）。
+- K：短線 1、3、5（主看 5），持有 5、10、20（主看 20）。
+- 每個候選（純量化、複核）**各自和原 AI 兩兩比**，不要求三組同一天都有（決定補充 1）：
+  - **配對**（主看）：只用兩組當天都有決策的名單日，其餘日子兩組都不進場。純量化對原 AI 從向前測試期第一天就開始累積，不必等 #1686。
+  - **照實際**：每組照自己的日子買，沒有決策的日子留現金。
+  - 「複核對純量化」與「三組都有決策的名單日」各列一張表，只列出、不判定。
+- 列出：對加權指數（列在最前）、對同池全部、對原 AI 的每日報酬差（日均與一般 t，用組合的每日報酬，不把重疊部位當成獨立樣本）；絕對報酬日均、淨期望、勝率、尾損 p05、最大回撤；分行情（`backtest_baseline.by_regime`，每日報酬歸前一個交易日的行情）。
+
+**B. 進出場**（只列出、不判定）
+- 只對有價位的組（原 AI、複核），主看的 K。對象是核對過的檔（`ai_list_score.levels_passed`），同一檔、同一個名單日配成一對。
+- **AI 價位**：`app.tracking.track_path`（`tracking_v2`，`ai_list_score` 用的同一個），讀 `worker.pipeline._tracking_inputs` 的日線與因子。D 是第 1 根，短線最多 5 根、持有最多 20 根，碰到停損或目標一就出場，否則在第 K 根收盤賣。成交價與出場價扣掉 tracking 的滑價，換回 T 的基準，再照 A 的成本算報酬（`levels_return`），不用 `ai_list_scores` 的 30 bps。
+- **統一進出場**：A 照實際那條曲線裡，同一檔、同一個名單日的那筆（T+1 開盤買、第 K 根收盤賣）。
+- **進出場效果**＝AI 價位報酬 − 統一進出場報酬。先依名單日平均，再列平均與 `evidence_lib.t_stat(overlap=K)`；另列只算有成交那幾筆的版本。
+- **未成交**：K 根內沒碰到進場區（`not_filled_by_horizon`、`gap_above_target`、`gap_below_invalid`）的那筆報酬記 0，等於那份錢留現金，照樣算進配對，另列筆數與比例。
+- **缺漏**：停牌、同一根兩邊都碰到（`ambiguous`）、日線不夠，以及統一進出場那筆不存在（漲停買不到等），都不進配對，只計數。
+
+**計數**（每組、每個時段）
+- **空手**：沒有決策的名單日依原因分（`no_decision`），另列空名單的天數、不足 5 檔的天數與缺的名額；`simulate` 的 `limit_up`、`not_tradable`，以及 `gone_before_buy`。
+- **重複持有**：買進時同一檔已在別的子帳戶持有中的筆數（`duplicate_holds`）。照名單照買、不剔除，只列出。
+- **未成交**：見 B。
+- **缺漏**：順延賣出（`delayed_sales`）、價位核對沒過（`levels_check_failed`）、組的名單股不在同池全部裡（`not_in_pool`）、B 的缺漏原因；保留段裡沒有存下晚上那輪池的名單日，列出日期與張數（決定 Q1）。
+- **重建池對照**（決定 Q1，只列出）：`backtest_baseline.rebuild_day` 重建池的前 5 名，有幾成落在存下的池裡、有幾成在純量化前 5 名裡。
+
+**時段與判定**
+- **向前測試期**：名單日 ≥ 2026-12-28（`FORWARD_FIRST`，凍結後的第一個交易日；本段的 PR 要在這天以前合併，否則合併前先把這個日期往後改）。
+- **凍結前**：2026-11-14 起到向前測試期之前，只列出、不判定（這段的 AI 成績已部分公開）。
+- 每個時段各畫一條曲線，曲線到那個時段最後一個成熟名單日的第 K 根。
+- **判定**只在向前測試期、主看的 K、配對的名單日做；由上往下取第一個符合的（`same_pool_compare.verdict`）：
+
+  | 結論 | 條件 |
+  | --- | --- |
+  | 樣本不足、繼續累積 | 配對曲線 < 60 個交易日，或成熟的配對名單日 < 60（[前瞻監測與下架](#前瞻監測與下架)的 60 日）；沒有任何配對名單日也是這一類；主看的 K 還沒有成熟名單日時，兩個配對照樣各寫一筆（成熟名單日 0），`summary.md` 印「尚無成熟名單日：樣本不足、繼續累積」 |
+  | 不換 | 對原 AI 的每日報酬差日均 ≤ 0，或候選的絕對報酬日均 ≤ 0 |
+  | 替換（提案） | 每日報酬差的 t ≥ 2.50，而且候選的最大回撤不比原 AI 深 5 個百分點以上（剛好深 5 點也不算） |
+  | 並列觀察 | 其餘 |
+
+- 「替換」只是提案：統籌在 #1 提出，由使用者決定（#1602 共通規則第 5 點）。證據不夠就先並列觀察；本段不改線上名單，所以不需要回復方案。
+- 複核組的天數只算 `quant_review` 的真實紀錄（沒有 `model_rerun`）。
+
+**工具與跑法**
+- 命令：`python tools/research/same_pool_compare.py --db <copy_db.py 的副本> --out <目錄> [--min-free-gb <GiB>]`。命令列沒有起日、K 或門檻的旗標。
+- 只讀（`mode=ro`＋`query_only`），拒絕的情況：
+  - 正式 DB 與台北 21:30～23:30：照 `exit_research.refusals`，其中路徑在 `stock-lab-data` 或 `STOCK_DATA_DIR` 底下的都拒絕，image 的 `STOCK_DATA_DIR` 是 `/data`。
+  - WAL 模式的檔：`copy_db.py` 的副本是 rollback journal，正式 DB 是 WAL。
+  - 沒有 `ai_list_readings`、`ai_list_picks`、`candidate_pool_runs` 的 DB，例如研究 DB。
+  - 可用記憶體不足：`--min-free-gb` 預設同 `backtest_baseline`。
+- 日線從第一個存下的池往前 400 個日曆日讀起（`backtest_baseline.LOAD_DAYS`，重建池對照要 241 根）。
+- 比較算完就先寫出輸出，再算重建池對照，算完再寫一次；重建那段出錯時，`tables.json` 的 `rebuilt_overlap` 記 `failed` 與錯誤，比較照樣保留。
+- 輸出：
+  - `summary.md`、`tables.json`：含 `definitions_sha256`、副本的最新交易日與 alembic、成本、命令、耗時與峰值記憶體。
+  - `picks.csv`：每組每天的名單、`source_kind`、空白的 `model_rerun` 與狀態。
+  - `trades.csv`：`part` 欄分兩種。
+    - `A`：照實際那條曲線的每一筆，含三組、每個 K，有買賣日與扣成本報酬。配對看法只是它的子集，不另列。
+    - `B`：進出場的每一對。
+  - `counts.csv`：計數。
+- import 既有函式，不另寫引擎：`backtest_baseline`（`live_push_days`、`reading_status`、`variant_span`、`tradable_picks`、`exit_quote`、`last_bars`、`evaluate_block`、`by_regime`、`regimes_by_day`、`rebuild_day`、`orm_session`）、`portfolio_research`（`load_market`、`simulate`、`copy_facts`）、`app.tracking`、`app.ai_list_score`、`worker.pipeline._tracking_inputs`。既有工具不改。
+
+**每月累積**（決定 Q4）
+- 本單 AC-3 交第一次向前報告：凍結前那段，加上凍結後到實跑日已成熟的部分。
+- 之後由統籌在每月檢討時，用同一份副本另跑一次：`python tools/research/same_pool_compare.py --db <副本> --out <目錄>/same_pool --min-free-gb 0`（[每月流程](#前瞻驗證-h1)第 3 步）。輸出放進同一個 `run-<YYYYMMDD>/`，在 #699 留一則「同池比較（到門檻才判）」，照 `summary.md` 貼兩份名單主看 K 的配對判定。
+- 到門檻時，統籌在 #1 提出替換、並列或不換。
+- `monthly_review.py` 不改。
+
+#### 同池比較的結果
+
+實跑在本段 PR 合併之後，結果另開 PR 寫在這裡。
 
 ### 文獻異象清單對照
 
