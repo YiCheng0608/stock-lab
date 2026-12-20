@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "TZS",
+  "kind": "研究預覽",
+  "note": "研究預覽（三區早報預覽）：只當紀錄，不判下架；滿 60 個交易日由統籌照 #1695 決策條件在 #1 提案，只能寫併區、留在研究預覽或不做",
+  "entry": {
+    "kind": "研究預覽",
+    "source": "three_zone_preview",
+    "source_version": 1,
+    "code": "TZS",
+    "definitions_sha256": "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc",
+    "since": "2026-12-21",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
+  },
+  "definition": {
+    "zone": "short",
+    "name": "短線",
+    "span": "1～5 日",
+    "pool": "short_pool",
+    "hold": 5,
+    "definition": "短線池照池的名次前 5（#1604 基線 S0）",
+    "evidence": "短線池照池的名次前 5（#1604 基線 S0，不是登記的假設）：探索段對加權指數 t −4.31",
+    "label": "短線區（1～5 日）：短線池照池的名次前 5（#1604 基線 S0），去重後",
+    "top": 5,
+    "total": 15,
+    "order": [
+      "short",
+      "trend",
+      "swing"
+    ],
+    "dedupe": {
+      "keep": "the zone of the longest hold (the last of order)",
+      "compare": "the lists before the de-duplication",
+      "refill": false
+    },
+    "overlaps": [
+      [
+        "short",
+        "trend",
+        true
+      ],
+      [
+        "trend",
+        "swing",
+        true
+      ],
+      [
+        "short",
+        "swing",
+        false
+      ]
+    ],
+    "overlap_rule": "share(shorter, longer) before the de-duplication; a day with either zone empty is not counted"
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch TZS --out /out",
+  "tool_commit": "41524478b034841d51206cb20f5065c70b549f2e",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0081_perf_rollups",
+    "mtime": "2026-12-20T22:34:10.541526+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-21",
+  "cutoff": "2026-12-18",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "reference": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "TZS": {
+      "days": 0
+    },
+    "population": {
+      "days": 0
+    }
+  },
+  "win": null,
+  "counts": {},
+  "coverage": {},
+  "sizing": {
+    "top": 5,
+    "hold": 5
+  },
+  "pool": {
+    "list_dates": 0,
+    "no_pool": [],
+    "mean_size": null
+  },
+  "zone": {
+    "zone": "short",
+    "name": "短線",
+    "span": "1～5 日",
+    "hold": 5,
+    "label": "研究預覽，未經驗證",
+    "counts": {
+      "mean_after": null,
+      "mean_before": null,
+      "empty_days": 0,
+      "under_top_days": 0
+    },
+    "overlaps": {
+      "short_trend": {
+        "adjacent": true,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      },
+      "trend_swing": {
+        "adjacent": true,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      },
+      "short_swing": {
+        "adjacent": false,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      }
+    },
+    "net_expectancy": {
+      "trades": 0,
+      "mean": null
+    },
+    "before": {
+      "same": false,
+      "note": "去重前的名單（短線池照池的名次前 5，S0）：只列出",
+      "absolute_mean": null,
+      "curve": {
+        "days": 0
+      }
+    }
+  },
+  "decision": {
+    "days": 0,
+    "min_days": 60,
+    "points": {
+      "1": {
+        "status": "不成立",
+        "text": "短線池前 5（#1604 基線 S0）不是登記的假設，驗證段沒有跑；探索段對加權指數 t −4.31（backtest_data.md「三區預覽」）",
+        "source": "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699"
+      },
+      "2": {
+        "status": "樣本不足",
+        "max_drawdown": null,
+        "pool_max_drawdown": null,
+        "gap": null
+      },
+      "3": {
+        "status": "樣本不足",
+        "overlaps": {
+          "short_trend": null
+        }
+      },
+      "4": {
+        "status": "樣本不足",
+        "days": 0,
+        "net_expectancy": null,
+        "excess_mean": null,
+        "direction": "無法判定（驗證段沒有跑）",
+        "validation": null
+      }
+    },
+    "proposal": "提案只能寫併區、留在研究預覽或不做（#1 決定 7893786699 第 4 點）"
+  },
+  "elapsed_seconds": 24.98901194098289,
+  "peak_memory_gb": 0.19123458862304688
+}

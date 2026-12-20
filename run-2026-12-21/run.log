@@ -1,0 +1,26 @@
+== df before
+/dev/disk1s1   113Gi    82Gi    14Gi    86%    571k  149M    0%   /System/Volumes/Data
+== start 2026-12-21 06:29:48
+{
+  "copy": "/out/stock.db",
+  "source": "/data/stock.db",
+  "source_latest_trading_date": "2026-12-18",
+  "alembic_version": "0081_perf_rollups",
+  "source_open": "ro",
+  "quick_check": "ok",
+  "bytes": 5935312896,
+  "seconds": 728.5
+}
+== copy 732 s
+{"out": "/out", "watch": "TZS", "days": 0, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 25.0}
+== TZS exit 0 wall 34 s
+{"out": "/out", "watch": "TZT", "days": 0, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 18.2}
+== TZT exit 0 wall 30 s
+{"out": "/out", "watch": "TZW", "days": 0, "min_days": 60, "verdict": "樣本不足", "elapsed_seconds": 12.8}
+== TZW exit 0 wall 24 s
+task-1712_copy
+== volumes after
+local     task-1712_stock-data
+== df after
+/dev/disk1s1   113Gi    89Gi   7.3Gi    93%    575k   77M    1%   /System/Volumes/Data
+== end 2026-12-21 06:43:30

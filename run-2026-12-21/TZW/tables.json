@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "TZW",
+  "kind": "研究預覽",
+  "note": "研究預覽（三區早報預覽）：只當紀錄，不判下架；滿 60 個交易日由統籌照 #1695 決策條件在 #1 提案，只能寫併區、留在研究預覽或不做",
+  "entry": {
+    "kind": "研究預覽",
+    "source": "three_zone_preview",
+    "source_version": 1,
+    "code": "TZW",
+    "definitions_sha256": "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc",
+    "since": "2026-12-21",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7894941365"
+  },
+  "definition": {
+    "zone": "swing",
+    "name": "波段",
+    "span": "10～20 日",
+    "pool": "candidate_pool",
+    "hold": 20,
+    "definition": "候選池照池的名次前 5（#1604 基線）",
+    "evidence": "候選池照名次前 5（第五十九輪留下的現行做法），驗證段對同池 t 2.15，不是通過驗證的假設",
+    "label": "波段區（10～20 日）：候選池照池的名次前 5（#1604 基線），去重後",
+    "top": 5,
+    "total": 15,
+    "order": [
+      "short",
+      "trend",
+      "swing"
+    ],
+    "dedupe": {
+      "keep": "the zone of the longest hold (the last of order)",
+      "compare": "the lists before the de-duplication",
+      "refill": false
+    },
+    "overlaps": [
+      [
+        "short",
+        "trend",
+        true
+      ],
+      [
+        "trend",
+        "swing",
+        true
+      ],
+      [
+        "short",
+        "swing",
+        false
+      ]
+    ],
+    "overlap_rule": "share(shorter, longer) before the de-duplication; a day with either zone empty is not counted"
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch TZW --out /out",
+  "tool_commit": "41524478b034841d51206cb20f5065c70b549f2e",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0081_perf_rollups",
+    "mtime": "2026-12-20T22:34:10.541526+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-21",
+  "cutoff": "2026-12-18",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "TZW": {
+      "days": 0
+    },
+    "population": {
+      "days": 0
+    }
+  },
+  "win": null,
+  "counts": {},
+  "coverage": {},
+  "sizing": {
+    "top": 5,
+    "hold": 20
+  },
+  "pool": {
+    "list_dates": 0,
+    "no_pool": [],
+    "mean_size": null
+  },
+  "zone": {
+    "zone": "swing",
+    "name": "波段",
+    "span": "10～20 日",
+    "hold": 20,
+    "label": "研究預覽，未經驗證",
+    "counts": {
+      "mean_after": null,
+      "mean_before": null,
+      "empty_days": 0,
+      "under_top_days": 0
+    },
+    "overlaps": {
+      "short_trend": {
+        "adjacent": true,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      },
+      "trend_swing": {
+        "adjacent": true,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      },
+      "short_swing": {
+        "adjacent": false,
+        "mean": null,
+        "days": 0,
+        "skipped_days": 0
+      }
+    },
+    "net_expectancy": {
+      "trades": 0,
+      "mean": null
+    },
+    "before": {
+      "same": true,
+      "note": "去重前與去重後相同（波段是持有期最長的一區，名單不會被移走）"
+    }
+  },
+  "decision": {
+    "days": 0,
+    "min_days": 60,
+    "points": {
+      "1": {
+        "status": "不成立",
+        "text": "候選池前 5 名（K＝20）不是登記的假設；驗證段對同池 t 2.15 < 3.504（evidence.md「第五十九輪探索段與驗證段結果」，#1607）",
+        "source": "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7893786699"
+      },
+      "2": {
+        "status": "樣本不足",
+        "max_drawdown": null,
+        "pool_max_drawdown": null,
+        "gap": null
+      },
+      "3": {
+        "status": "樣本不足",
+        "overlaps": {
+          "trend_swing": null
+        }
+      },
+      "4": {
+        "status": "樣本不足",
+        "days": 0,
+        "net_expectancy": null,
+        "excess_mean": null,
+        "direction": "無法判定",
+        "validation": {
+          "mean_bps": 4.15,
+          "t": 2.15,
+          "source": "evidence.md 第五十九輪探索段與驗證段結果（#1607，#1604 前 5 名的驗證段）"
+        }
+      }
+    },
+    "proposal": "提案只能寫併區、留在研究預覽或不做（#1 決定 7893786699 第 4 點）"
+  },
+  "elapsed_seconds": 12.766139754006872,
+  "peak_memory_gb": 0.1935577392578125
+}
