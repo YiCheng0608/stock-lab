@@ -625,7 +625,11 @@ def load_bars(
             .order_by(MarketBar.instrument_id, MarketBar.trading_date)
         ).all():
             rows.setdefault(row.instrument_id, []).append(row)
-    actions = actions_by_instrument(db, rows, sessions[-1]) if batch_actions else None
+    actions = (
+        actions_by_instrument(db, rows, sessions[-1])
+        if batch_actions and rows
+        else None
+    )
     out: dict[int, Bars] = {}
     for instrument_id, bars in rows.items():
         if actions is None:

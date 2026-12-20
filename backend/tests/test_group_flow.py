@@ -388,6 +388,10 @@ def _actions(db, ids) -> None:
     add("A2", SESSIONS[15], "dividend", cash_dividend=1.0)  # no reference: fallback
     add("B1", SESSIONS[5], "dividend", cash_dividend=0.5, reference_price=9.5)
     add("B1", date(2026, 10, 1), "dividend", cash_dividend=0.3)  # before the window
+    # Before the window with a factor of its own: every bar of X1 moves alike.
+    add("X1", date(2026, 10, 2), "split", details_json={"price_factor": 0.8})
+    # On T, where A3 has a bar: applied (the query's ``<=``).
+    add("A3", T, "split", details_json={"price_factor": 0.5})
     add("B2", T + timedelta(days=3), "split", details_json={"price_factor": 0.5})
     # C1 has no bar on T: its action on T is after its last bar, so not applied.
     add("C1", T, "split", details_json={"price_factor": 0.5})
@@ -397,13 +401,20 @@ def _actions(db, ids) -> None:
     db.commit()
 
 
-def test_batched_actions_give_the_same_bars_as_one_query_per_stock(db):
+@pytest.mark.parametrize("chunk", [500, 3])
+def test_batched_actions_give_the_same_bars_as_one_query_per_stock(
+    db, monkeypatch, chunk
+):
     """``load_bars(batch_actions=True)`` (the workbench's) against the per-stock
-    ``_action_factor_by_bar`` path: every adjusted value equal, in far fewer queries."""
+    ``_action_factor_by_bar`` path: every adjusted value equal, in far fewer queries;
+    also when the ids are split into several chunks (3: 10 stocks in 4)."""
 
     from dataclasses import asdict
 
     from app.candidate_pool import load_bars
+    from worker import pipeline
+
+    monkeypatch.setattr(pipeline, "_ACTION_QUERY_BATCH", chunk)
 
     ids = _market(db)
     _actions(db, ids)
@@ -426,7 +437,7 @@ def test_batched_actions_give_the_same_bars_as_one_query_per_stock(db):
     assert {i: asdict(b) for i, b in batched.items()} == {
         i: asdict(b) for i, b in one_by_one.items()
     }
-    assert (per_stock, in_batch) == (len(members), 1)
+    assert (per_stock, in_batch) == (len(members), -(-len(members) // chunk))
 
     # The actions did move some prices (the comparison is not of raw closes), and
     # those the query leaves out did not.
@@ -434,10 +445,30 @@ def test_batched_actions_give_the_same_bars_as_one_query_per_stock(db):
         closes = STOCKS[symbol][1]
         return [closes[_phase(k)] for k in range(len(SESSIONS))]
 
-    for symbol in ("A1", "A2", "B1"):
+    for symbol in ("A1", "A2", "A3", "B1", "X1"):
         assert one_by_one[ids[symbol]].close != pytest.approx(raw(symbol)), symbol
     assert one_by_one[ids["B2"]].close == pytest.approx(raw("B2"))
     assert one_by_one[ids["C1"]].close == pytest.approx(raw("C1")[:-1] + [None])
+
+
+def test_the_workbench_reads_the_actions_in_one_query(db):
+    """``workbench_flow`` takes the batched path: one corporate_actions query for all
+    its members, not one per member."""
+
+    ids = _market(db)
+    _actions(db, ids)
+    statements: list[str] = []
+
+    def seen(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    bind = db.get_bind()
+    event.listen(bind, "after_cursor_execute", seen)
+    try:
+        gf.workbench_flow(db, T)
+    finally:
+        event.remove(bind, "after_cursor_execute", seen)
+    assert sum("corporate_actions" in s for s in statements) == 1
 
 
 # --- AC-2: the briefing is unchanged ---------------------------------------------------
