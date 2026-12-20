@@ -1,4 +1,4 @@
-<!-- owns: 回測資料盤點、三種來源（真實推送、歷史模擬、新模型重跑）、純量化基線 backtest_baseline -->
+<!-- owns: 回測資料盤點、三種來源（真實推送、歷史模擬、新模型重跑）、純量化基線 backtest_baseline、持有期網格 hold_grid -->
 # 回測資料盤點與純量化基線
 
 先弄清楚現有歷史能重建哪一段的盤前名單，再用現有歷史跑滾動 60、120 交易日的純量化基線（短線、波段分開），之後的策略比較（[#1602](https://github.com/YiCheng0608/stock-lab/issues/1602) 第二批 D～G）都從這裡起算（[#1604](https://github.com/YiCheng0608/stock-lab/issues/1604)）。程式是 `tools/research/backtest_baseline.py`，只讀、不改產品。
@@ -202,7 +202,7 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 
 `summary.md`、`tables.json`、`rolling.csv`、`equity.csv`、`picks.csv`、`sources.csv`；每一列帶 `source_kind`，`rolling.csv`、`equity.csv`、`picks.csv` 另帶段（`segment`）。
 
-本節是 #1604 自己的輸出；之後的比較與 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的持有期網格照 [perf_panel 指標](perf_panel.md#指標)（例如重疊持有只算第一筆，本節的每筆統計沒有去掉）。
+本節是 #1604 自己的輸出；之後的比較與 [#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 的[持有期網格](#持有期網格)照 [perf_panel 指標](perf_panel.md#指標)（例如重疊持有只算第一筆，本節的每筆統計沒有去掉）。
 
 - **比較對象**：前 5 名對同池全部（排序本身的貢獻）與對加權指數（價格指數、不含股利、不扣成本）；同池全部對加權指數。
 - **滾動窗**：60、120 個交易日，每 20 個交易日一個窗終點（最後一天也是）；每個窗列報酬、對同池與對加權指數的超額（窗內複利報酬相減）與每日超額的 t、筆數、勝率、淨期望、尾損與最大回撤。`summary.md` 列各窗超額 > 0 的比例、中位數與最小值。窗互相重疊（60 日窗每天最多落在 3 個窗、120 日窗最多 6 個），這個比例不是獨立樣本，不能當成勝率的檢定。
@@ -216,3 +216,47 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
   - 2014-12-05～2015-05-29 漲跌幅是 ±7%，候選池的 `limit`（1 日漲幅 ≥ 9.5%）這段不可能命中。
   - `dormant`（休眠）的股票不算下市：日線提早結束的話，部位一直持有到期末，不以最後收盤賣出。
   - 價格在副本最後一天的基準上，比率類的特徵與產品在 T 的基準上相同。
+
+## 持有期網格
+
+**只列不判，不計入多重比較累計，不得用來挑參數。** 短線池與候選池都持有 1、2、3、5、7、10、15、20 個交易日，同成本、同引擎，選股與進出場分開列（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)，[#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 期 1；做法照 [決定 7889606875](https://github.com/YiCheng0608/stock-lab/issues/1697#issuecomment-7889606875)）。它只用來讓期 2 選要登記的持有期；不登記假設、不算 Bonferroni、不跑驗證段（#1695 修正 1、2）。
+
+### 跑法
+
+```bash
+python tools/research/hold_grid.py --db <研究 DB> --out <目錄> [--first YYYY-MM-DD] [--last YYYY-MM-DD] [--min-free-gb <GiB>]
+```
+
+- 只讀，拒絕的情況同[純量化基線](#純量化基線)（正式 DB、台北 21:30～23:30、可用記憶體不足，`--min-free-gb` 預設同 `backtest_baseline`）。一次一個 `research-*` 容器、`--memory 4g --memory-swap 4g --oom-score-adj 1000`，起跑前量 MemAvailable（同 [AC-4 的跑法](#ac-4-的跑法研究-db)）。
+- K 寫死在 `hold_grid.GRID`，命令列不能改；沒有 `--include-validation`：驗證段的名單日不重建、不輸出。
+- 重建、分段、進出場、成本與下市都 import [純量化基線](#純量化基線)（`backtest_baseline.rebuild_range`、`baseline(holds=…)`），不另寫：每個 K 只收第 K 根落在段內的名單日，探索段與已用段各自算，滾動窗不跨段。
+- 輸出：
+  - `summary.md`：第一行是上面那句標示；命令、`tool_commit`、`definitions_sha256`、研究 DB 的最新交易日與 alembic、成本、耗時與峰值記憶體；每段每池一張選股表、一張進出場與每筆表、一張滾動與分行情表（前 5 名）。
+  - `tables.json`：全部數字，`segments → pools → K → {top5, pool}`。
+  - `grid.csv`：一列一個段 × 池 × K × 前 5 名／同池全部。
+  - `rolling.csv`：欄同基線的 `rolling.csv`，`hold` 是 8 個 K。
+  - 不寫逐筆交易與名單：名單就是基線的重建規則，逐筆太大。
+- `definitions_sha256` 涵蓋 `GRID`、`TOP`、分段、成本常數、新指標的寫法，以及 import 的函式與本工具函式的原始碼 sha256（同 `same_pool_compare.definitions` 的做法），由 `backend/tests/test_hold_grid.py` 釘住；改了就換 `VERSION`。
+
+### 口徑
+
+- **選股**（每個池 × 每個 K）：前 5 名對同池全部（排序本身的貢獻）、同池全部對加權指數（池本身的貢獻），另列前 5 名對加權指數；都是組合每日報酬差的日均、t 與窗內複利超額（`backtest_baseline.excess_block`）。
+- **進出場**：T+1 開盤買、第 K 根收盤賣；列應買、買進、成交率、沒買到的原因（一字鎖漲停 `limit_up`、停牌或沒有日線 `not_tradable`、名單日已過最後一根 `gone_before_buy`）、順延賣出與重複持有。持有期本身就是網格的軸。不加停損、目標、移動停利等變形：在網格裡擺參數又不判，違反 #1695 修正 1；要做就是期 2 登記的假設。
+- **已定義、直接 import 的指標**照 [perf_panel 指標](perf_panel.md#指標)：樣本（名單日、成熟名單日、成熟檔數、獨立樣本＝成熟名單日 ÷ K，`perf_panel.maturity`）、勝率、淨期望、尾損、超額、組合報酬與最大回撤、絕對報酬日均；60／120 日滾動與分行情照[輸出與指標](#輸出與指標)。
+- **重疊持有**：前 5 名的每筆統計（勝率、淨期望、盈虧比、尾損，含滾動窗與分行情裡的）只算同一檔的第一筆（`perf_panel.duplicate_flags`，依標的分組呼叫，結果相同）；組合每日報酬、超額與回撤照實際。同池全部不剔除，同 `perf_panel` 的 `pool` 欄。
+- **新的指標**（只在本節定義）：
+  - **成交率**＝買進筆數 ÷ 應買筆數；應買＝買進＋鎖漲停＋不能買＋`gone_before_buy`。前 5 名的 `gone_before_buy` 只算引擎會看到的：已下市的名字先被拿掉、後面的遞補，所以排在第 5 個可買名字之前的才算應買（`hold_grid.due_names`）；同池全部全算，等於基線的計數。
+  - **盈虧比**（平均賺賠比）＝獲利筆（扣成本報酬 > 0）的平均 ÷ 虧損筆（< 0）平均的絕對值；報酬剛好 0 的兩邊都不算；一邊沒有就寫「無」，不給無限大。
+  - **每日成本門檻**＝引擎的來回成本（`same_pool_compare.round_trip_bps`，68.5 bps）÷ K：持有 1 日 68.5 bps、2 日 34.3、3 日 22.8、5 日 13.7、7 日 9.8、10 日 6.9、15 日 4.6、20 日 3.4（#1695 修正 3）。只當對照，不當判定線。
+
+### 結果
+
+研究 DB 實跑後補上（AC-2，時點由統籌放行）。
+
+### 限制
+
+- 重建池的限制全部沿用[輸出與指標](#輸出與指標)的「限制」（沒有歷史的來源是 0 檔、法人是重抓後的值、月營收用法定期限、同題材上限只在題材表版本日起作用）。
+- **存活偏誤**：研究 DB 含之後下市、轉板的股票，但月營收補不到下市股，`revenue` 來源略偏存活公司。
+- **短持有期的成本門檻**：持有 1～3 日每天要先贏 22.8～68.5 bps 才打平，報酬幾乎都被成本吃掉；短 K 的負數多半是成本，不是選股。
+- **樣本**：K 越長獨立樣本越少（探索段約 1,240 個名單日，K＝20 只剩約 60 個不重疊的持有期）；滾動窗互相重疊、分行情是同一段裡的描述，都不是另一次樣本外。
+- 同一份名單乘 8 個 K、2 個池、2 段，表上一定有好看的格子；照 #1695 修正 1，這些格子不能直接拿來判定或挑參數，要判定的組合在期 2 事先登記。
