@@ -66,6 +66,16 @@ and orders it with the tool's own ``orderings``; its top 5 and the same pool,
 all of it (the registered benchmark, so the verdict's population), run in
 ``simulate`` at K 20 with the tool's delisting exits.
 
+The tenth object is round 60's CC3 (round60_research 第 1 版, #1703
+validation 7892795012, kind ``前瞻觀察`` from 2026-12-21, #1705): the same
+rebuilt candidate pool with the names meeting its trend condition (close >
+MA20 > MA60, MA20 rising over 5 sessions) first, then the pool's order.  Its
+engine (``round60_pool``) reads the copy as that tool reads a later segment
+(``LOAD_DAYS`` before the start, the capital reduction stops, no member
+table: CC3 needs none), rebuilds each signal date's pool, takes the tool's
+own ``trend_ids`` and ``ordered``, and runs its top 5 and the same pool, all
+of it, in ``simulate`` at K 10.
+
 A next object registers its entry in ``WATCHES`` (its source tool, code,
 definition hash, since and kind), adds an engine to ``ENGINES`` if its tool's
 rule is not one of them, and gets a golden test; the command and the report
@@ -96,6 +106,7 @@ import round14_research as r14  # noqa: E402
 import round15_research as r15  # noqa: E402
 import round17_research as r17  # noqa: E402
 import round59_research as r59  # noqa: E402
+import round60_research as r60  # noqa: E402
 
 VERSION = 1
 DESIGN = "868"
@@ -287,6 +298,26 @@ WATCHES: dict[str, dict[str, Any]] = {
             "https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883"
         ),
     },
+    # Round 60's CC3 was judged 前瞻觀察 on its validation (#1703 7892795012):
+    # round60_research 第 1 版's definition (the candidate pool, close > MA20
+    # > MA60 with MA20 rising put first, top 5, K 10), followed from the day
+    # the validation was written to the ledger: finished_at
+    # 2026-12-20T19:09:34Z, 2026-12-21 03:09 in Taipei (#1705).  Judged
+    # against the same pool, all of it, as registered.
+    "CC3": {
+        "kind": WATCH,
+        "source": "round60_research",
+        "source_version": 1,
+        "code": "CC3",
+        "definitions_sha256": (
+            "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54"
+        ),
+        "since": date(2026, 12, 21),
+        "min_days": MIN_DAYS,
+        "registered": (
+            "https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012"
+        ),
+    },
 }
 COMBO_SOURCE = "forward_watch"
 # The combinations' rules (#1316 決定 7451814057); a component's own
@@ -321,6 +352,7 @@ SOURCES = {
     "round15_research": r15,
     "round17_research": r17,
     "round59_research": r59,
+    "round60_research": r60,
 }
 # The lists an event-day object's list is overlapped with (P2 第 6 點, A1 第 7
 # 點), listed only: the keys of its source's ``OVERLAP_NOTE``
@@ -748,6 +780,7 @@ def round59_pool(
     panel = market.panel
     last, signals = _signal_window(panel.sessions, since, cutoff)
     run = _empty_run(panel, last, signals)
+    run["sizing"] = dict(POOL_SIZING)
     run["pool"] = {"list_dates": 0, "no_pool": [], "mean_size": None}
     if not signals:
         return run
@@ -779,12 +812,183 @@ def round59_pool(
     return run
 
 
+# round60_research's top (the tool's ``TOP``, in its hash) and the
+# hypothesis's K for a condition put first in the pool
+def round60_sizing(code: str) -> dict[str, int]:
+    return {"top": r60.TOP, "hold": r60.HYPOTHESES[code]["hold"]}
+
+
+def trend_days(
+    market: Any, db: Path, signals: list[int], code: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """round60_research's ``rebuild_one`` on the signal dates, for CC3 only:
+    each one's candidate pool (``backtest_baseline.rebuild_day``, in the
+    pool's order), its 241 sessions' bars (``window_sessions``, ``bars_of``)
+    and the names meeting the condition (``trend_ids``).  A signal date that
+    is no TAIEX session or has fewer than the pool's 241 sessions of history
+    (``list_positions``' rule) has no pool: returned apart, its buy session
+    is cash.  CC1's, CC2's and X2's lists are not rebuilt (CC2 would need the
+    member table, which the monthly copy does not have)."""
+
+    from app import candidate_pool as cp
+
+    spec = r60.HYPOTHESES[code]
+    if (spec["pool"], spec["condition"]) != (r60.CANDIDATE, "trend"):
+        raise SystemExit(f"{code} is not the trend condition on the candidate pool")
+    panel = market.panel
+    taiex_days = [day for day in panel.sessions if day in panel.index_close]
+    taiex_at = {day: k for k, day in enumerate(taiex_days)}
+    history = cp.DEFAULT_CONFIG.history_sessions
+    days: list[dict[str, Any]] = []
+    short: list[str] = []
+    session, engine = r60.bb.orm_session(db)
+    try:
+        for at in signals:
+            day = panel.sessions[at]
+            k = taiex_at.get(day)
+            if k is None or k + 1 < history:
+                short.append(day.isoformat())
+                continue
+            item = r60.bb.slim(r60.bb.rebuild_day(panel, taiex_days, k, session))
+            sessions = r60.bb.window_sessions(taiex_days, k, history)
+            pool = [pick.instrument_id for pick in item.candidate]
+            bars = {iid: r60.bb.bars_of(panel.series[iid], sessions) for iid in pool}
+            days.append(
+                {"day": item.day, "pool": pool, "met": r60.trend_ids(pool, bars)}
+            )
+    finally:
+        session.close()
+        engine.dispose()
+    return days, short
+
+
+def trend_rows(
+    panel: Any, days: list[dict[str, Any]], order: list[list[int]]
+) -> list[dict[str, Any]]:
+    """picks.csv: each signal date's top N of the ordering, whether it meets
+    the condition and its place in the pool's own order."""
+
+    rows = []
+    for item, ranked in zip(days, order):
+        place = {iid: n for n, iid in enumerate(item["pool"], start=1)}
+        for rank, iid in enumerate(ranked[: r60.TOP], start=1):
+            exchange, symbol, _ = panel.symbols.get(iid, ("", "", ""))
+            rows.append(
+                {
+                    "signal_date": item["day"].isoformat(),
+                    "rank": rank,
+                    "exchange": exchange,
+                    "symbol": symbol,
+                    "met": int(iid in item["met"]),
+                    "pool_size": len(item["pool"]),
+                    "tie": place[iid],
+                }
+            )
+    return rows
+
+
+def trend_coverage(
+    code: str, days: list[dict[str, Any]], order: list[list[int]]
+) -> dict[str, Any]:
+    """round60_research's ``coverage`` fields for one hypothesis, per year:
+    list dates, the mean pool size, the names meeting the condition (mean
+    per day, days with 0, days with ≥ TOP) and the overlap of the top 5 with
+    the pool's own top 5 (``share``); written by ``coverage_table``."""
+
+    years: dict[str, Counter] = {}
+    overlaps: dict[str, list[float]] = {}
+    for item, ranked in zip(days, order):
+        year = str(item["day"].year)
+        c = years.setdefault(year, Counter())
+        met = len(item["met"])
+        c["days"] += 1
+        c["pool"] += len(item["pool"])
+        c["met"] += met
+        c["zero"] += met == 0
+        c["full"] += met >= r60.TOP
+        value = r60.share(ranked[: r60.TOP], item["pool"][: r60.TOP])
+        if value is not None:
+            overlaps.setdefault(year, []).append(value)
+    out: dict[str, Any] = {}
+    for year in sorted(years):
+        c = years[year]
+        values = overlaps.get(year, [])
+        out[year] = {
+            code: {
+                "days": c["days"],
+                "mean_pool": c["pool"] / c["days"],
+                "mean_met": c["met"] / c["days"],
+                "zero_days": c["zero"],
+                "full_days": c["full"],
+                "overlap_top5": statistics.fmean(values) if values else None,
+            }
+        }
+    return out
+
+
+def round60_pool(
+    db: Path, entry: dict[str, Any], since: date, cutoff: date | None, out: Path
+) -> dict[str, Any]:
+    """A round60_research condition put first in the pool (CC3) forward: the
+    copy read as its ``load`` reads a later segment (``LOAD_DAYS`` before
+    the first signal date, the capital reduction stops; no member table),
+    each signal date's pool and the names meeting the condition
+    (``trend_days``), its ``ordered``, the delisting exits (``last_bars``,
+    ``exit_quote``, ``tradable_picks``) and ``simulate`` for its top 5 and
+    for the same pool, all of it, at the hypothesis's K: the benchmark
+    judged is the pool, as registered (#1701)."""
+
+    code = entry["code"]
+    sizing = round60_sizing(code)
+    market = pr.load_market(
+        db,
+        since - timedelta(days=r60.LOAD_DAYS),
+        out / RAW_DIR_NAME,
+        end=_end(db, since, cutoff),
+        capital_reduction=r60.CAPITAL_REDUCTION,
+    )
+    panel = market.panel
+    last, signals = _signal_window(panel.sessions, since, cutoff)
+    run = _empty_run(panel, last, signals)
+    run["sizing"] = sizing
+    run["pool"] = {"list_dates": 0, "no_pool": [], "mean_size": None}
+    if not signals:
+        return run
+    days, short = trend_days(market, db, signals, code)
+    sizes = [len(item["pool"]) for item in days]
+    run["pool"] = {
+        "list_dates": len(days),
+        "no_pool": short,
+        "mean_size": statistics.fmean(sizes) if sizes else None,
+    }
+    first = signals[0] + 1
+    order = [r60.ordered(item["pool"], item["met"]) for item in days]
+    ended = r60.bb.last_bars(panel, r60.statuses_of(db))
+    position = {day: k for k, day in enumerate(panel.sessions)}
+    buys = [position[item["day"]] + 1 for item in days]
+    gone = {code: Counter(), POPULATION: Counter()}
+    planned = SimpleNamespace(
+        picks=r60.bb.tradable_picks(dict(zip(buys, order)), ended, gone[code]),
+        population=r60.bb.tradable_picks(
+            dict(zip(buys, (item["pool"] for item in days))), ended, gone[POPULATION]
+        ),
+        rows=trend_rows(panel, days, order),
+        coverage=trend_coverage(code, days, order),
+    )
+    quote = r60.bb.exit_quote(market, ended)
+    run = _simulated(run, code, sizing, planned, quote, first, last)
+    for key, counts in gone.items():
+        run["counts"][key].update(counts)
+    return run
+
+
 ENGINES: dict[str, Callable[..., dict[str, Any]]] = {
     "explore_research": explore_daily,
     "round10_research": round10_portfolio,
     "round15_research": round15_events,
     "round17_research": round17_events,
     "round59_research": round59_pool,
+    "round60_research": round60_pool,
 }
 # The source's columns of picks.csv and lines of 資料覆蓋 (each its own tool's)
 PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
@@ -793,6 +997,7 @@ PICK_FIELDS: dict[str, Callable[[str, dict[str, Any]], tuple[str, ...]]] = {
     "round15_research": lambda code, spec: r15.PICK_FIELDS[code],
     "round17_research": lambda code, spec: r17.PICK_FIELDS[code],
     "round59_research": lambda code, spec: (*spec["factors"], "score", "pool_size"),
+    "round60_research": lambda code, spec: ("met", "pool_size"),
 }
 COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "explore_research": er.coverage_lines,
@@ -800,6 +1005,7 @@ COVERAGE_LINES: dict[str, Callable[[str, dict[str, Any]], list[str]]] = {
     "round15_research": r15.coverage_lines,
     "round17_research": r17.coverage_lines,
     "round59_research": lambda code, cov: r59.coverage_table(cov),
+    "round60_research": lambda code, cov: r60.coverage_table(cov),
 }
 
 
@@ -1452,8 +1658,8 @@ def run_watch(
         # P2 第 6 點 (K2's and X4's), A1 第 7 點 (X8's): listed only
         result["overlaps"] = run["overlaps"]
         result["rebalances"] = run["rebalances"]
-    if "pool" in run:  # an ordering of the pool (BZ1): its N, K and pools
-        result["sizing"] = dict(POOL_SIZING)
+    if "pool" in run:  # an ordering of the pool (BZ1, CC3): its N, K and pools
+        result["sizing"] = dict(run["sizing"])
         result["pool"] = run["pool"]
     result["elapsed_seconds"] = time.monotonic() - started
     result["peak_memory_gb"] = lib._load("backtest_research").peak_memory_gb()
@@ -1485,15 +1691,33 @@ def _t(value: float | None) -> str:
     return lib.num(value, 2)
 
 
+# How an ordering of the pool picks its list (BZ1, CC3), then its benchmark
+POOL_RULES = {
+    "round59_research": (
+        "名單是每個訊號日 #1604 重建的候選池（`backtest_baseline.rebuild_day`）照分數重排的"
+        "前 N 名，"
+    ),
+    "round60_research": (
+        "名單是每個訊號日 #1604 重建的候選池（`backtest_baseline.rebuild_day`）裡符合條件的先、"
+        "其餘照池的名次（`round60_research.ordered`）的前 N 名，"
+    ),
+}
+POOL_BENCHMARK = (
+    "下市、轉出的照最後收盤出場（`exit_quote`）；基準是同一引擎、同一天的同池全部"
+    "（等權，登記的判定基準）"
+)
+
+
 def markdown(result: dict[str, Any]) -> str:
     name, entry, spec = display(result["watch"]), result["entry"], result["definition"]
     days, threshold = result["days"], result["min_days"]
     e, a = result["excess"], result["absolute"]
     events = "next_deadline" in result  # the event-day engine (P2, A1)
-    pooled = "pool" in result  # an ordering of the pool (BZ1)
-    # BZ1's population is the same pool, all of it (#1607's judged benchmark)
+    pooled = "pool" in result  # an ordering of the pool (BZ1, CC3)
+    # BZ1's and CC3's population is the same pool, all of it (#1607's and
+    # #1701's judged benchmark)
     population = "同池全部" if pooled else "母體"
-    # N and K: round59_research's constants for an ordering of the pool
+    # N and K: the source tool's for an ordering of the pool
     size = result["sizing"] if pooled else spec
     if events and not result["signal_days"]:
         verdict = (
@@ -1528,9 +1752,7 @@ def markdown(result: dict[str, Any]) -> str:
             "- 進出與成本同「前瞻驗證 H1」：T+1 開盤買（+5 bps、手續費 0.1425%），成交那根算第 1 根、"
             f"第 {size['hold']} 根收盤賣（−5 bps、手續費、證交稅 0.3%），{size['hold']} 份子帳戶輪替；"
             + (
-                "名單是每個訊號日 #1604 重建的候選池（`backtest_baseline.rebuild_day`）照分數重排的"
-                "前 N 名，下市、轉出的照最後收盤出場（`exit_quote`）；基準是同一引擎、同一天的同池全部"
-                "（等權，登記的判定基準）"
+                POOL_RULES[entry["source"]] + POOL_BENCHMARK
                 if pooled
                 else "基準是同一引擎的每日全部母體"
             )
