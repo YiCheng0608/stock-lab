@@ -554,10 +554,13 @@ def test_check_results_before_and_after_1699_read_alike(tmp_path):
     for name, body in (("v1.2.134", old), ("v1.2.136", new), ("odd", odd)):
         (tmp_path / f"regress-{name}.json").write_text(json.dumps(body))
     results = perf_trend.regress_results(tmp_path)
-    assert [(r["candidate"], r["order_mode"], r["load_waited_s"]) for r in results] == [
-        ("v1.2.136@cafe00000000", "sequential", 90.0),
-        ("odd", None, None),
-        ("v1.2.134@b0f26cbabe72", None, None),
+    assert [
+        (r["candidate"], r["order_mode"], r["order_reason"], r["load_waited_s"])
+        for r in results
+    ] == [
+        ("v1.2.136@cafe00000000", "sequential", "migration", 90.0),
+        ("odd", None, None, None),
+        ("v1.2.134@b0f26cbabe72", None, None, None),
     ]
     assert [r["name"] for r in results[-1]["requests"]] == ["stock-page"]
     assert results[-1]["pages"][0]["baseline"]["p95"] == 634.2

@@ -858,29 +858,46 @@ class LoadGate:
         self.waited_s = 0.0
         self.waits = []
         self.loadavgs = []
+        self._pending = None
+        self._round_started = clock()
 
     def _foreign(self):
         return foreign_containers(self.ps(), self.project)
 
+    def _give_up(self, spent, load):
+        self.waited_s = spent
+        print(
+            "bench.py: host loaded, no verdict (exit %d): waited %.0f s (limit %.0f s); load: %s"
+            % (EXIT_HOST_LOADED, spent, self.limit_s, ", ".join(load) or "-"),
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(EXIT_HOST_LOADED)
+
     def before(self, side, round_no, discarded=False):
-        """Returns when no other container runs; records the wait (and the discarded round) when there was one."""
-        started = self.clock()
-        seen = set()
+        """Returns when no other container runs; records the wait (and the discarded round) when there was one.
+
+        Only time spent with load counts as waiting (review 7891099996): the polls while other containers run, and
+        a discarded round's own time (``after``), so a load that keeps coming back mid-round is bounded too. A clear
+        host costs nothing but the ``docker ps``, which is not counted. ROUND_NO 0 is the check before the builds:
+        no loadavg is recorded for it.
+        """
+        pending = self._pending if discarded else None
+        self._pending = None
+        seen = set(pending["containers"]) if pending else set()
+        if pending and self.waited_s >= self.limit_s:
+            self._give_up(self.waited_s, sorted(seen))
+        started = None
         while True:
             load = self._foreign()
             if not load:
                 break
+            if started is None:
+                started = self.clock()
             seen.update(load)
             spent = self.waited_s + (self.clock() - started)
             if spent >= self.limit_s:
-                self.waited_s = spent
-                print(
-                    "bench.py: host loaded, no verdict (exit %d): waited %.0f s (limit %.0f s); still running: %s"
-                    % (EXIT_HOST_LOADED, spent, self.limit_s, ", ".join(load)),
-                    file=sys.stderr,
-                    flush=True,
-                )
-                raise SystemExit(EXIT_HOST_LOADED)
+                self._give_up(spent, load)
             print(
                 "bench.py: %s round %d waits for other containers: %s"
                 % (side, round_no, ", ".join(load)),
@@ -888,7 +905,7 @@ class LoadGate:
                 flush=True,
             )
             self.sleep(LOAD_POLL_S)
-        seconds = self.clock() - started
+        seconds = 0.0 if started is None else self.clock() - started
         self.waited_s += seconds
         if seen or discarded:
             self.waits.append(
@@ -896,18 +913,27 @@ class LoadGate:
                     "side": side,
                     "round": round_no,
                     "containers": sorted(seen),
-                    "seconds": round(seconds, 1),
+                    "seconds": round(seconds + (pending["seconds"] if pending else 0.0), 1),
                     "discarded": discarded,
                 }
             )
-        self.loadavgs.append(
-            {"side": side, "round": round_no, "loadavg_1m": self.loadavg()}
-        )
+        if round_no:
+            self.loadavgs.append(
+                {"side": side, "round": round_no, "loadavg_1m": self.loadavg()}
+            )
+        self._round_started = self.clock()
 
     def after(self, side, round_no):
-        """False (the round is to be discarded) when another container ran by the round's end."""
+        """False (the round is to be discarded) when another container ran by the round's end.
+
+        The containers and the round's time are kept for the next ``before(..., discarded=True)``; the time counts
+        against the limit at once.
+        """
         load = self._foreign()
         if load:
+            seconds = self.clock() - self._round_started
+            self.waited_s += seconds
+            self._pending = {"containers": load, "seconds": seconds}
             print(
                 "bench.py: %s round %d discarded, other containers ran: %s"
                 % (side, round_no, ", ".join(load)),
@@ -972,7 +998,7 @@ def interleaved_plan(rounds, block=BLOCK_ROUNDS):
 ORDER_TEXT = {
     "interleaved": "交錯（ABBA，每段 %d 輪）" % BLOCK_ROUNDS,
     "migration": "先後量（新版有 migration，結果可能受量測時段的主機條件影響）",
-    "head_unknown": "先後量（讀不到兩版的 migration head，結果可能受量測時段的主機條件影響）",
+    "head_unknown": "先後量（讀不到 migration 版本，結果可能受量測時段的主機條件影響）",
 }
 
 
@@ -1039,6 +1065,7 @@ class _Side:
         self.samples = []
         self.rounds = 0
         self.started_at = None
+        self.finished_at = None
 
 
 def _regress_sides(args, work, out, ports, runner, gate):
@@ -1092,6 +1119,7 @@ def _regress_sides(args, work, out, ports, runner, gate):
                     break
                 discarded = True
             side.samples.extend(samples)
+            side.finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             print("%s round %d/%d done" % (side.name, side.rounds, args.rounds),
                   file=sys.stderr, flush=True)  # fmt: skip
 
@@ -1102,6 +1130,9 @@ def _regress_sides(args, work, out, ports, runner, gate):
             args.project, side.source, side.env, "up", "-d", "--no-build", "api", "web"
         )
 
+    # The host is checked before anything is built (review 7891099996): a build and init-db under load are what the
+    # wait is for too. Same limit; past it, exit 5 without building.
+    gate.before("start", 0)
     if order["mode"] == "interleaved":
         # Both images first, then the copy's migrations (the heads are equal), then the blocks swap the containers.
         for side in sides.values():
@@ -1135,7 +1166,8 @@ def _regress_sides(args, work, out, ports, runner, gate):
         with (side_out / "samples.jsonl").open("w", encoding="utf-8") as sink:
             for sample in side.samples:
                 sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
-        finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        # Each side's own span (review 7891099996): sequential, the baseline's ends before the candidate's starts.
+        finished_at = side.finished_at
         note = "%s %s; data date %s; order %s" % (
             name,
             side.label,

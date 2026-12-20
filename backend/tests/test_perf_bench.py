@@ -337,13 +337,18 @@ class FakeClock:
         self.now += seconds
 
 
-def _gate(ps_outputs, limit_s=1800.0, project="task-1668"):
-    """A LoadGate whose docker ps returns PS_OUTPUTS in turn (the last one from then on)."""
+def _gate(ps_outputs, limit_s=1800.0, project="task-1668", tick=0.0, log=None):
+    """A LoadGate whose docker ps returns PS_OUTPUTS in turn (the last one from then on); each docker ps takes TICK
+    seconds of the fake clock and, with LOG, appends ``("ps", foreign container names)`` there."""
     clock = FakeClock()
     outputs = list(ps_outputs)
 
     def ps():
-        return outputs.pop(0) if len(outputs) > 1 else outputs[0]
+        clock.now += tick
+        rows = outputs.pop(0) if len(outputs) > 1 else outputs[0]
+        if log is not None:
+            log.append(("ps", bench.foreign_containers(rows, project)))
+        return rows
 
     gate = bench.LoadGate(
         project, limit_s, ps=ps, sleep=clock.sleep, clock=clock, loadavg=lambda: 1.5
@@ -607,6 +612,7 @@ def test_regress_without_a_readable_head_is_sequential(monkeypatch, tmp_path, ca
         "head_unknown",
     )
     assert _rounds(calls) == [("baseline", 2), ("candidate", 2)]
+    assert "- 量法：先後量（讀不到 migration 版本" in (Path(args.out) / "regress-v2.md").read_text()
     capsys.readouterr()
 
 
@@ -616,8 +622,8 @@ def test_a_round_that_ends_under_load_is_discarded_and_measured_again(
     calls, runner = _fake_regress(monkeypatch, slow=None)
     args = _regress_args(tmp_path, rounds=2)
     loaded = PRODUCTION_PS + [("task-1609-api-run-9f", "task-1609", "True")]
-    # round 1: clear before, loaded after (discarded); then one poll loaded, then clear for good
-    gate, clock = _gate([PRODUCTION_PS, loaded, loaded, PRODUCTION_PS])
+    # before the builds clear; round 1: clear before, loaded after (discarded); then one poll loaded, then clear
+    gate, clock = _gate([PRODUCTION_PS, PRODUCTION_PS, loaded, loaded, PRODUCTION_PS])
     assert (
         bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate) == 3
     )  # 2 rounds: insufficient
@@ -653,10 +659,97 @@ def test_a_regress_that_waits_past_the_limit_exits_5_stops_and_writes_no_result(
         bench.argparse.Namespace(command="regress", **vars(args)),
     )
     assert code == bench.EXIT_HOST_LOADED
-    assert _rounds(calls) == []
-    assert calls[-1] == ("baseline", "regress-baseline", "a", "stop", "web")
+    assert calls == []  # loaded from the start: not even a build
     assert "research-1697-grid" in capsys.readouterr().err
     assert [p for p in Path(args.out).iterdir() if p.name.startswith("regress-")] == []
+
+
+def test_a_clear_host_never_counts_as_waiting_even_though_docker_ps_takes_time(
+    monkeypatch, tmp_path, capsys
+):
+    """Review 7891099996 must-fix 1: each docker ps takes 0.2 s and nothing else runs: no wait at all."""
+    calls, runner = _fake_regress(monkeypatch)
+    args = _regress_args(tmp_path)
+    gate, clock = _gate([PRODUCTION_PS], tick=0.2)
+    bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate)
+    assert clock.now > 20  # 121 docker ps
+    body = json.loads((Path(args.out) / "regress-v2.json").read_text())
+    assert body["load"]["waited_s"] == 0 and body["load"]["waits"] == []
+    assert "- 負載：沒等過" in (Path(args.out) / "regress-v2.md").read_text()
+    capsys.readouterr()
+
+
+def test_nothing_is_built_while_other_containers_run_at_the_start(
+    monkeypatch, tmp_path, capsys
+):
+    """Review 7891099996 must-fix 2: the host is checked before the first build, with the same limit."""
+    calls, runner = _fake_regress(monkeypatch, slow=None)
+    args = _regress_args(tmp_path, rounds=1)
+    gate, _ = _gate([PRODUCTION_PS + [RESEARCH]] * 3 + [PRODUCTION_PS], log=calls)
+    bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate)
+    first_build = next(i for i, c in enumerate(calls) if c[3:4] == ("build",))
+    last_loaded = max(i for i, c in enumerate(calls) if c[0] == "ps" and c[1])
+    assert last_loaded < first_build
+    body = json.loads((Path(args.out) / "regress-v2.json").read_text())
+    assert body["load"]["waits"] == [
+        {"side": "start", "round": 0, "containers": ["research-1697-grid"], "seconds": 90.0, "discarded": False}
+    ]  # fmt: skip
+    assert [a["side"] for a in body["load"]["loadavg"]] == ["baseline", "candidate"]
+    capsys.readouterr()
+
+
+def test_a_discarded_round_keeps_its_containers_and_counts_its_time(capsys):
+    """Review 7891099996 suggestions 1 and 2: the load seen after a round is recorded even when it is gone by the
+    next check, and the discarded round's time counts against the limit, so a load coming back mid-round is bounded."""
+    loaded = PRODUCTION_PS + [("task-1609-api-run-9f", "task-1609", "True")]
+    gate, clock = _gate([PRODUCTION_PS, loaded, PRODUCTION_PS, loaded, PRODUCTION_PS, loaded], limit_s=120.0)
+    gate.before("baseline", 1)
+    clock.now += 50  # the round
+    assert not gate.after("baseline", 1)
+    gate.before("baseline", 1, discarded=True)  # the load is already gone
+    assert gate.record()["waits"] == [
+        {"side": "baseline", "round": 1, "containers": ["task-1609-api-run-9f"], "seconds": 50.0, "discarded": True}
+    ]  # fmt: skip
+    assert gate.waited_s == 50.0
+    clock.now += 50
+    assert not gate.after("baseline", 1)  # 100 s
+    gate.before("baseline", 1, discarded=True)
+    clock.now += 50
+    assert not gate.after("baseline", 1)  # 150 s, past the 120 s limit
+    with pytest.raises(SystemExit) as exc:
+        gate.before("baseline", 1, discarded=True)
+    assert exc.value.code == bench.EXIT_HOST_LOADED
+    capsys.readouterr()
+    # --load-wait 0 on a clear host measures
+    gate, _ = _gate([PRODUCTION_PS], limit_s=0.0)
+    gate.before("baseline", 1)
+    assert gate.after("baseline", 1)
+
+
+def test_a_sequential_sides_span_is_its_own(monkeypatch, tmp_path, capsys):
+    """Review 7891099996 suggestion 4: the baseline's finished_at is when its own rounds ended."""
+    calls, runner = _fake_regress(monkeypatch, heads=("0080_notify_sends", "0081_perf_rollups"))
+    stamps = iter("2026-12-21T01:%02d:00+00:00" % m for m in range(60))
+
+    class Stamp:
+        @staticmethod
+        def isoformat(timespec=None):
+            return next(stamps)
+
+    class Clock:
+        @staticmethod
+        def now(tz=None):
+            return Stamp
+
+    monkeypatch.setattr(bench, "datetime", Clock)
+    args = _regress_args(tmp_path, rounds=2)
+    gate, _ = _gate([PRODUCTION_PS])
+    bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate)
+    out = Path(args.out)
+    base = json.loads((out / "baseline" / "summary.json").read_text())["meta"]
+    cand = json.loads((out / "candidate" / "summary.json").read_text())["meta"]
+    assert base["started_at"] < base["finished_at"] < cand["started_at"] < cand["finished_at"]
+    capsys.readouterr()
 
 
 def test_a_regress_whose_api_never_gets_ready_stops_it_and_exits_4_not_1(

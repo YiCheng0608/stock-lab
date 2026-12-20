@@ -340,6 +340,7 @@ def regress_results(log_dir: Path, shown: int = REGRESS_SHOWN) -> list[dict]:
                 # #1699: how the two versions were measured and how long the check waited for other containers;
                 # files before it (no ``format``) have neither, so both are null.
                 "order_mode": _field(body, "order", "mode", str),
+                "order_reason": _field(body, "order", "reason", str),
                 "load_waited_s": _field(body, "load", "waited_s", (int, float)),
                 "pages": body.get("pages") or [],
                 "requests": [

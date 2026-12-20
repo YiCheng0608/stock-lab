@@ -83,7 +83,7 @@ export function regressRows(result: PerfRegressResult): PerfRegressRow[] {
 // How the check measured (#1699): only the exceptions are shown; files before it have neither field.
 export function regressNotes(result: PerfRegressResult): string[] {
   const notes: string[] = []
-  if (result.order_mode === 'sequential') notes.push('先後量（有 migration）')
+  if (result.order_mode === 'sequential') notes.push(result.order_reason === 'migration' ? '先後量（有 migration）' : '先後量')
   if (result.load_waited_s && result.load_waited_s > 0) notes.push(`等負載 ${Math.max(1, Math.round(result.load_waited_s / 60))} 分`)
   return notes
 }

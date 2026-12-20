@@ -98,9 +98,11 @@ check(!/。/.test(shown), `頁面不放說明文字（沒有句號）: ${shown}`
 const old = perf.regress[0]
 check(regressNotes(old).length === 0 && !shown.includes('先後量') && !shown.includes('等負載'), '舊檔（沒有量法與負載欄位）不顯示註記')
 check(regressNotes({ ...old, order_mode: 'interleaved', load_waited_s: 0 }).length === 0, '交錯量且沒等過時不顯示註記')
-check(regressNotes({ ...old, order_mode: 'sequential', load_waited_s: 90 }).join() === '先後量（有 migration）,等負載 2 分', `先後量與等過負載時寫註記: ${regressNotes({ ...old, order_mode: 'sequential', load_waited_s: 90 }).join()}`)
+const sequential = { ...old, order_mode: 'sequential' as const, order_reason: 'migration' as const, load_waited_s: 90 }
+check(regressNotes(sequential).join() === '先後量（有 migration）,等負載 2 分', `先後量與等過負載時寫註記: ${regressNotes(sequential).join()}`)
+check(regressNotes({ ...old, order_mode: 'sequential', order_reason: 'head_unknown' }).join() === '先後量', '讀不到 migration 版本的先後量只寫「先後量」')
 check(regressNotes({ ...old, load_waited_s: 10 }).join() === '等負載 1 分', '等不到一分鐘也寫 1 分')
-const noted = text(render(<PerfView perf={{ ...perf, regress: [{ ...old, order_mode: 'sequential', load_waited_s: 600 }] }} />))
+const noted = text(render(<PerfView perf={{ ...perf, regress: [{ ...old, order_mode: 'sequential', order_reason: 'migration', load_waited_s: 600 }] }} />))
 check(noted.includes('先後量（有 migration）') && noted.includes('等負載 10 分'), `卡頭寫出註記: ${noted}`)
 
 const empty: SystemPerf = { ...perf, rows: [], versions: { current: null, previous: null, routes: [] }, regress: [] }
