@@ -46,6 +46,7 @@ FIELDS = {
     "sql_count",
     "sql_ms",
     "cache",
+    "ver",
 }
 PRIVATE = ("PRIV7", "私房股", "4321", "98.76", "secret-note", "2026-09-04", "q=")
 BACKEND = Path(__file__).resolve().parents[1]
@@ -142,7 +143,8 @@ def test_stock_page_line_has_every_field_and_the_route_template(memory_db, timed
     seen = _count_statements(memory_db)
     response = client.get("/api/stocks/TWSE/PRIV7", params={"as_of": "2026-09-04"})
     record = _one(lines)
-    assert record["kind"] == "api_timing" and record["v"] == 1
+    assert record["kind"] == "api_timing" and record["v"] == 2
+    assert record["ver"] == perf_timing.program_version()
     assert record["method"] == "GET"
     assert record["route"] == "/api/stocks/{exchange}/{symbol}"
     assert record["status"] == response.status_code
@@ -412,3 +414,74 @@ def test_app_main_adds_timing_only_when_on():
     on = _middleware_of_app_main("on")
     assert on[0].startswith("['PerfTiming', ")  # outermost
     assert on[0].replace("'PerfTiming', ", "") == unset[0]
+
+
+@pytest.mark.parametrize(
+    ("environ", "expected"),
+    [
+        (
+            {
+                "STOCK_IMAGE_TAG": "stock-lab-backend:v1.2.126",
+                "STOCK_GIT_HEAD": "a" * 40,
+            },
+            "v1.2.126",
+        ),
+        (
+            {
+                "STOCK_IMAGE_TAG": "task-1668-backend:latest",
+                "STOCK_GIT_HEAD": "c1084a504082ea48",
+            },
+            "c1084a504082",
+        ),
+        ({"STOCK_IMAGE_TAG": "", "STOCK_GIT_HEAD": " "}, "dev"),
+        ({}, "dev"),
+    ],
+)
+def test_the_version_is_the_release_tag_else_the_head(environ, expected):
+    """#1668: the trend groups by the version a deploy names (tools/ops/deploy.sh sets both)."""
+    assert perf_timing.program_version(environ) == expected
+
+
+def test_the_perf_log_gets_each_line_in_the_taipei_days_file(tmp_path):
+    from datetime import datetime, timezone
+
+    moments = iter(
+        [
+            datetime(2026, 12, 20, 15, 59, tzinfo=timezone.utc),  # 23:59 Taipei
+            datetime(2026, 12, 20, 16, 1, tzinfo=timezone.utc),  # 00:01 Taipei next day
+        ]
+    )
+    sink = perf_timing.PerfLogFile(tmp_path / "perf", clock=lambda: next(moments))
+    sink('{"kind":"api_timing","n":1}')
+    sink('{"kind":"api_timing","n":2}')
+    assert (
+        tmp_path / "perf" / "api-20261220.jsonl"
+    ).read_text() == '{"kind":"api_timing","n":1}\n'
+    assert (
+        tmp_path / "perf" / "api-20261221.jsonl"
+    ).read_text() == '{"kind":"api_timing","n":2}\n'
+
+
+def test_a_perf_log_that_cannot_be_written_never_breaks_the_request(
+    tmp_path, monkeypatch
+):
+    blocker = tmp_path / "perf"
+    blocker.write_text("a file where the directory should be")
+    warnings = []
+    # the perf logger does not propagate to the root (caplog), so count its calls
+    monkeypatch.setattr(
+        perf_timing.logger, "warning", lambda message, *a, **k: warnings.append(message)
+    )
+    sink = perf_timing.PerfLogFile(blocker)
+    sink("line one")
+    sink("line two")
+    assert warnings == ["perf timing line not written to the perf log"]  # once
+
+
+def test_the_default_emit_writes_stdout_and_the_perf_log(tmp_path, monkeypatch, capsys):
+    sink = perf_timing.PerfLogFile(tmp_path)
+    monkeypatch.setattr(perf_timing, "_file", sink)
+    perf_timing._default_emit('{"kind":"api_timing"}')
+    assert capsys.readouterr().out == '{"kind":"api_timing"}\n'
+    written = list(tmp_path.glob("api-*.jsonl"))
+    assert len(written) == 1 and written[0].read_text() == '{"kind":"api_timing"}\n'

@@ -97,6 +97,7 @@ import type { ActionFilterParams } from './actions/actionTiers'
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
+import { PerfPage } from './system/PerfPage'
 import { AddToCompareLink, COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM, ComparePickBanner, withCompareColumn } from './compare/AddToCompare'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
@@ -1285,6 +1286,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/strategy', element: <StrategyPage /> },
   { path: '/system', element: <SystemPage /> },
   { path: '/system/data-quality', element: <SystemDataPage /> },
+  { path: '/system/perf', element: <PerfPage /> },
   { path: '/research/backtest', element: <ResearchBacktestPage /> },
   { path: '/research/coverage', element: <BackfillCoveragePage /> },
   { path: '/research/strategies', element: <ResearchStrategiesPage /> },

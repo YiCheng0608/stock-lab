@@ -2046,6 +2046,57 @@ export type AiListResponse = {
   input_gaps: string[]
 }
 
+// 效能趨勢 (Issue 1668, GET /api/system/perf; docs/ops/PERF_TIMING.md 效能趨勢).
+export type PerfOverlap = 'normal' | 'daily' | 'news'
+export type PerfVerdict = 'ok' | 'regressed' | 'insufficient'
+export type PerfRollupRow = {
+  day: string
+  version: string
+  method: string
+  route: string
+  overlap: PerfOverlap
+  samples: number
+  ok: number
+  errors: number
+  cancelled: number
+  cache_known: number
+  cache_hits: number
+  total_median_ms: number | null
+  total_p95_ms: number | null
+  ttfb_median_ms: number | null
+  sql_count_median: number | null
+  insufficient: boolean
+}
+export type PerfSide = { day?: string; n?: number; ok: number; p95: number | null; errors: number; samples?: number; median?: number | null }
+export type PerfVersionRoute = { method: string; route: string; previous: PerfSide | null; current: PerfSide | null; verdict: PerfVerdict; reasons: string[] }
+export type PerfRegressRow = {
+  overlap: string
+  visit: 'first' | 'revisit'
+  page?: string
+  name?: string
+  baseline: PerfSide | null
+  candidate: PerfSide | null
+  verdict: PerfVerdict
+  reasons: string[]
+}
+export type PerfRegressResult = {
+  baseline: string | null
+  candidate: string | null
+  finished_at: string | null
+  verdict: PerfVerdict | null
+  data_date: string | null
+  pages: PerfRegressRow[]
+  requests: PerfRegressRow[]
+}
+export type SystemPerf = {
+  days: number
+  min_samples: number
+  rule: { ratio: number; min_delta_ms: number; min_extra_errors: number }
+  rows: PerfRollupRow[]
+  versions: { current: string | null; previous: string | null; routes: PerfVersionRoute[] }
+  regress: PerfRegressResult[]
+}
+
 // GET /api/compare (Issue 1670, docs/spec/compare.md): 2～5 stocks on one base date.
 export type CompareSectionId = 'relative_strength' | 'price_volume' | 'chips' | 'revenue' | 'valuation' | 'risk'
 export type CompareMetricId =

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serial API benchmark and timing-log summary (#1662). Usage and fields: docs/ops/PERF_TIMING.md.
+"""Serial API benchmark, timing-log summary and version regression check (#1662, #1668). Usage: docs/ops/PERF_TIMING.md.
 
 Standard library only; runs on the host against a test project's web port. `run` refuses the production ports (the compose
 defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, read with `docker port`).
@@ -8,10 +8,18 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              (e.g. restart the test project's api), waits for --ready-path, then sends every request twice in a row:
              the first is the "first" visit, the second the "revisit" (with If-None-Match when the first had an
              ETag). With --overlap-command the same rounds are repeated while that command (a read load on the
-             same DB copy) runs. Writes samples.jsonl, summary.json and summary.md to --out.
+             same DB copy) runs. Writes samples.jsonl, summary.json and summary.md to --out; besides each request,
+             each page of requests.json's ``pages`` gets its readable time (#1666 AC-4: the slowest of the page's
+             requests in the same round and visit).
   summarize  Reads the api's ``api_timing`` lines and the web container's ``proxy_timing`` lines (docker compose
              logs; any prefix before the JSON is skipped) and tabulates them by route, or by bench scenario and
              request with --samples. The same table serves natural traffic (docs/ops/PERF_TIMING.md).
+  compare    Judges a candidate's summary.json against a baseline's with the trend's rule (backend/app/perf_compare.py:
+             P95 above 1.20x and by more than 50 ms, or one more error; under 30 successful samples not judged).
+             Exit 1 regressed, 3 nothing could be judged, 0 otherwise. Report only: it never stops a deploy.
+  regress    The pre-deploy check (#1668): for the baseline and the candidate git ref in turn, extracts the ref
+             (git archive), builds and starts its api and web in a test project on the project's DB copy, runs the
+             first and revisit rounds without overlap, then `compare`. Writes regress-<candidate>.json.
 
 Percentiles are nearest-rank: P95 of 30 samples is the 29th smallest.
 """
@@ -21,16 +29,23 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import math
+import os
 import statistics
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+# The trend's percentile and regression rule, one definition for the API and this tool (standard library only).
+sys.path.insert(0, str(REPO / "backend"))
+from app import perf_compare  # noqa: E402
+
 DEFAULT_REQUESTS = HERE / "requests.json"
 VISITS = ("first", "revisit")
 OVERLAPS = ("no", "yes")
@@ -40,11 +55,7 @@ PRODUCTION_DEFAULT_PORTS = (8080, 8000)
 PRODUCTION_CONTAINERS = (("stock-lab-web-1", 8080), ("stock-lab-api-1", 8000))
 
 
-def percentile(values, fraction):
-    if not values:
-        return None
-    ordered = sorted(values)
-    return ordered[max(1, math.ceil(fraction * len(ordered))) - 1]
+percentile = perf_compare.percentile
 
 
 def _round(value, digits=1):
@@ -58,14 +69,32 @@ def stats(values):
     }
 
 
+def _request_file(path):
+    body = json.loads(Path(path).read_text(encoding="utf-8"))
+    # A bare list is the #1662 shape: requests only, no pages.
+    return body if isinstance(body, dict) else {"requests": body, "pages": {}}
+
+
 def load_requests(path):
-    items = json.loads(Path(path).read_text(encoding="utf-8"))
+    items = _request_file(path)["requests"]
     names = [item["name"] for item in items]
     if len(set(names)) != len(names) or not all(
         item["path"].startswith("/api/") for item in items
     ):
         raise SystemExit("%s: names must be unique and paths start with /api/" % path)
     return items
+
+
+def load_pages(path):
+    """``{page: [request name, ...]}``: the requests a page sends when it opens (#1666 AC-4)."""
+    pages = _request_file(path).get("pages") or {}
+    names = {item["name"] for item in load_requests(path)}
+    for page, members in pages.items():
+        if not members or not set(members) <= names:
+            raise SystemExit(
+                "%s: page %s must name requests of the list" % (path, page)
+            )
+    return pages
 
 
 def fetch(base, path, timeout, headers=None):
@@ -146,6 +175,82 @@ def summarize_samples(samples, requests):
     return rows
 
 
+def summarize_pages(samples, pages):
+    """Each page's readable time per round: the slowest of its requests' totals (#1666 AC-4).
+
+    A round counts only when every request of the page has its sample there (``--only`` may leave some out); the
+    round is an error when one of them is, else cancelled when one is, and only ok rounds give the median and P95.
+    """
+    rows = []
+    for overlap in OVERLAPS:
+        for visit in VISITS:
+            for page, members in pages.items():
+                rounds = {}
+                for s in samples:
+                    if (
+                        s["overlap"] == overlap
+                        and s["visit"] == visit
+                        and s["name"] in members
+                    ):
+                        rounds.setdefault(s["round"], {})[s["name"]] = s
+                complete = [r for r in rounds.values() if set(r) == set(members)]
+                if not complete:
+                    continue
+                outcomes = []
+                readable = []
+                for group in complete:
+                    kinds = {s["outcome"] for s in group.values()}
+                    outcome = (
+                        "error"
+                        if "error" in kinds
+                        else "cancelled"
+                        if "cancelled" in kinds
+                        else "ok"
+                    )
+                    outcomes.append(outcome)
+                    if outcome == "ok":
+                        readable.append(max(s["total_ms"] for s in group.values()))
+                rows.append(
+                    {
+                        "overlap": overlap,
+                        "visit": visit,
+                        "page": page,
+                        "requests": len(members),
+                        "n": len(complete),
+                        "total_ms": stats(readable),
+                        "errors": outcomes.count("error"),
+                        "cancelled": outcomes.count("cancelled"),
+                    }
+                )
+    return rows
+
+
+def page_markdown(rows):
+    out = [
+        "",
+        "| 排程重疊 | 造訪 | 頁面 | 請求數 | 樣本 | 可讀時間中位數 ms | 可讀時間 P95 ms | 錯誤率 | 取消率 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for r in rows:
+        out.append(
+            "| %s | %s | %s | %d | %d | %s | %s | %d/%d | %d/%d |"
+            % (
+                "重疊" if r["overlap"] == "yes" else "不重疊",
+                "首次" if r["visit"] == "first" else "回訪",
+                r["page"],
+                r["requests"],
+                r["n"],
+                r["total_ms"]["median"],
+                r["total_ms"]["p95"],
+                r["errors"],
+                r["n"],
+                r["cancelled"],
+                r["n"],
+            )
+        )
+    return "\n".join(out) + "\n"
+
+
 def markdown(rows, header_lines):
     out = list(header_lines) + [
         "",
@@ -219,6 +324,7 @@ def run(args, ports=None):
         print("bench.py: refused: " + refusal, file=sys.stderr)
         raise SystemExit(2)
     requests = load_requests(args.requests)
+    pages = load_pages(args.requests)
     if args.only:
         wanted = set(args.only.split(","))
         requests = [item for item in requests if item["name"] in wanted]
@@ -290,6 +396,7 @@ def run(args, ports=None):
                             args.overlap_stop_command, shell=True, check=False
                         )
     rows = summarize_samples(samples, requests)
+    page_rows = summarize_pages(samples, pages)
     finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta = {
         "base_url": args.base_url,
@@ -300,9 +407,15 @@ def run(args, ports=None):
         "started_at": started_at,
         "finished_at": finished_at,
         "requests": requests,
+        "pages": pages,
     }
     (out / "summary.json").write_text(
-        json.dumps({"meta": meta, "rows": rows}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(
+            {"meta": meta, "rows": rows, "pages": page_rows},
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     header = [
@@ -313,9 +426,10 @@ def run(args, ports=None):
     ]
     if args.note:
         header.append("- 備註：%s" % args.note)
-    md = markdown(rows, header)
+    md = markdown(rows, header) + (page_markdown(page_rows) if page_rows else "")
     (out / "summary.md").write_text(md, encoding="utf-8")
     sys.stdout.write(md)
+    return {"meta": meta, "rows": rows, "pages": page_rows}
 
 
 def _stop(process):
@@ -432,6 +546,328 @@ def summarize(args):
     sys.stdout.write("\n".join(lines) + "\n")
 
 
+COMPARE_EXIT = {
+    perf_compare.REGRESSED: 1,
+    perf_compare.INSUFFICIENT: 3,
+    perf_compare.OK: 0,
+}
+# compare / regress could not reach a verdict (a ref, build, api or file failed): never 1, which means 退化.
+EXIT_TOOL_FAILED = 4
+# regress builds each side under its own image tag, so the two never leave an untagged image; docs/ops/PERF_TIMING.md
+# 版本退化檢查 says how to remove them.
+REGRESS_TAGS = {"baseline": "regress-baseline", "candidate": "regress-candidate"}
+VERDICT_LABEL = {
+    perf_compare.REGRESSED: "退化",
+    perf_compare.INSUFFICIENT: "樣本不足",
+    perf_compare.OK: "通過",
+}
+
+
+def _side(row):
+    if row is None:
+        return None
+    n = row["n"]
+    return {
+        "n": n,
+        "ok": n - row["errors"] - row["cancelled"],
+        "p95": row["total_ms"]["p95"],
+        "median": row["total_ms"]["median"],
+        "errors": row["errors"],
+    }
+
+
+def _judged(baseline_rows, candidate_rows, label):
+    before = {(r["overlap"], r["visit"], r[label]): r for r in baseline_rows}
+    out = []
+    for row in candidate_rows:
+        key = (row["overlap"], row["visit"], row[label])
+        previous, current = _side(before.get(key)), _side(row)
+        result = perf_compare.judge(previous, current)
+        out.append(
+            {
+                "overlap": row["overlap"],
+                "visit": row["visit"],
+                label: row[label],
+                "baseline": previous,
+                "candidate": current,
+                **result,
+            }
+        )
+    return out
+
+
+def compare_summaries(baseline, candidate):
+    """The verdict of CANDIDATE's summary.json against BASELINE's: every request and page row, then the whole.
+
+    The whole is ``regressed`` when one row is, ``insufficient`` when no row could be judged, else ``ok``.
+    """
+    requests = _judged(baseline.get("rows") or [], candidate.get("rows") or [], "name")
+    pages = _judged(baseline.get("pages") or [], candidate.get("pages") or [], "page")
+    verdicts = {r["verdict"] for r in requests + pages}
+    if perf_compare.REGRESSED in verdicts:
+        verdict = perf_compare.REGRESSED
+    elif perf_compare.OK in verdicts:
+        verdict = perf_compare.OK
+    else:
+        verdict = perf_compare.INSUFFICIENT
+    return {
+        "verdict": verdict,
+        "rule": {
+            "ratio": perf_compare.RATIO,
+            "min_delta_ms": perf_compare.MIN_DELTA_MS,
+            "min_extra_errors": perf_compare.MIN_EXTRA_ERRORS,
+            "min_samples": perf_compare.MIN_SAMPLES,
+        },
+        "pages": pages,
+        "requests": requests,
+    }
+
+
+def compare_markdown(result, baseline_label, candidate_label):
+    out = [
+        "- 退化檢查：%s 對 %s，結論 **%s**（P95 超過前一版 %.2f 倍且多超過 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
+        % (
+            candidate_label,
+            baseline_label,
+            VERDICT_LABEL[result["verdict"]],
+            perf_compare.RATIO,
+            perf_compare.MIN_DELTA_MS,
+            perf_compare.MIN_EXTRA_ERRORS,
+            perf_compare.MIN_SAMPLES,
+        ),
+        "",
+        "| 類別 | 排程重疊 | 造訪 | 名稱 | 前一版 P95 ms | 新版 P95 ms | 前一版錯誤 | 新版錯誤 | 結論 |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for kind, label, rows in (
+        ("頁面", "page", result["pages"]),
+        ("請求", "name", result["requests"]),
+    ):
+        for r in rows:
+            before, after = r["baseline"] or {}, r["candidate"] or {}
+            out.append(
+                "| %s | %s | %s | %s | %s | %s | %s | %s | %s |"
+                % (
+                    kind,
+                    "重疊" if r["overlap"] == "yes" else "不重疊",
+                    "首次" if r["visit"] == "first" else "回訪",
+                    r[label],
+                    before.get("p95", "-"),
+                    after.get("p95", "-"),
+                    before.get("errors", "-"),
+                    after.get("errors", "-"),
+                    VERDICT_LABEL[r["verdict"]],
+                )
+            )
+    return "\n".join(out) + "\n"
+
+
+def _read_summary(path):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def compare(args):
+    result = compare_summaries(
+        _read_summary(args.baseline), _read_summary(args.candidate)
+    )
+    body = {
+        "baseline": args.baseline_label or str(args.baseline),
+        "candidate": args.candidate_label or str(args.candidate),
+        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "data_date": args.data_date,
+        **result,
+    }
+    if args.out:
+        Path(args.out).write_text(
+            json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+    sys.stdout.write(compare_markdown(result, body["baseline"], body["candidate"]))
+    return COMPARE_EXIT[result["verdict"]]
+
+
+# --- regress: the pre-deploy check ------------------------------------------------------------------------------------
+
+PRODUCTION_PROJECT = "stock-lab"
+
+
+def project_refusal(project):
+    """Why PROJECT must not be used for the check, or None: only a test project (``t<n>``/``task-<n>``...)."""
+    if project == PRODUCTION_PROJECT or not (
+        project.startswith("t")
+        and project[1:2].isdigit()
+        or project.startswith("task-")
+    ):
+        return (
+            "--project %r is not a test project (t<n> or task-<n>); the check never runs on production"
+            % project
+        )
+    return None
+
+
+def _git(*argv):
+    return subprocess.run(
+        ["git", "-C", str(REPO), *argv],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def extract(ref, directory):
+    """The tree of REF in DIRECTORY (git archive; no worktree, no checkout); returns its commit."""
+    sha = _git("rev-parse", "--verify", ref + "^{commit}")
+    directory.mkdir(parents=True, exist_ok=False)
+    archive = subprocess.Popen(
+        ["git", "-C", str(REPO), "archive", "--format=tar", sha], stdout=subprocess.PIPE
+    )
+    subprocess.run(
+        ["tar", "-x", "-C", str(directory)], stdin=archive.stdout, check=True
+    )
+    archive.stdout.close()
+    if archive.wait() != 0:
+        raise SystemExit("git archive %s failed" % ref)
+    return sha
+
+
+def _compose(project, source, env, *argv):
+    return subprocess.run(
+        [
+            "docker",
+            "compose",
+            "-p",
+            project,
+            "--project-directory",
+            str(source),
+            "-f",
+            str(source / "docker-compose.yml"),
+            *argv,
+        ],
+        check=True,
+        env=env,
+    )
+
+
+def regress(args, ports=None, runner=None):
+    """Bench the baseline ref, then the candidate ref, on the same test project and DB copy; compare them."""
+    ports = production_ports() if ports is None else ports
+    refusal = project_refusal(args.project)
+    for port in (args.web_port, args.api_port):
+        refusal = refusal or production_refusal("http://127.0.0.1:%d" % port, ports)
+    if refusal:
+        print("bench.py: refused: " + refusal, file=sys.stderr)
+        raise SystemExit(2)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="regress-", dir=out))
+    try:
+        summaries, labels = _regress_sides(args, work, out, ports, runner)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return _regress_result(args, out, summaries, labels)
+
+
+def _regress_sides(args, work, out, ports, runner):
+    summaries = {}
+    labels = {}
+    for side, ref in (("baseline", args.baseline), ("candidate", args.candidate)):
+        source = work / side
+        sha = extract(ref, source)
+        labels[side] = (getattr(args, side + "_label") or ref) + "@" + sha[:12]
+        env = dict(
+            os.environ,
+            STOCK_GIT_HEAD=sha,
+            STOCK_PERF_TIMING="on",
+            WEB_PORT=str(args.web_port),
+            API_PORT=str(args.api_port),
+        )
+        env["STOCK_RELEASE_TAG"] = REGRESS_TAGS[side]
+        compose = runner or _compose
+        compose(args.project, source, env, "build", "api", "web")
+        if args.init_db in (side, "both"):
+            # The candidate's migrations on the copy (it is then that head: a rerun needs a fresh copy, or --init-db both
+            # when both refs have the same head). An older head's api refuses a newer DB, so the baseline goes first.
+            compose(
+                args.project,
+                source,
+                env,
+                "run",
+                "--rm",
+                "--no-deps",
+                "api",
+                "python",
+                "-m",
+                "worker.cli",
+                "init-db",
+            )
+        compose(args.project, source, env, "up", "-d", "api", "web")
+        try:
+            summaries[side] = run(
+                argparse.Namespace(
+                    base_url="http://127.0.0.1:%d" % args.web_port,
+                    requests=args.requests,
+                    only=args.only,
+                    rounds=args.rounds,
+                    visits="first,revisit",
+                    overlap="no",
+                    cold_command="docker restart %s-api-1 >/dev/null" % args.project,
+                    overlap_command=None,
+                    overlap_stop_command=None,
+                    overlap_warmup=0.0,
+                    ready_path="/api/health",
+                    ready_timeout=args.ready_timeout,
+                    timeout=args.timeout,
+                    note="%s %s; data date %s"
+                    % (side, labels[side], args.data_date or "-"),
+                    out=str(out / side),
+                ),
+                ports=ports,
+            )
+        finally:
+            (runner or _compose)(args.project, source, env, "stop", "api", "web")
+    return summaries, labels
+
+
+def _regress_result(args, out, summaries, labels):
+    result = compare_summaries(summaries["baseline"], summaries["candidate"])
+    body = {
+        "baseline": labels["baseline"],
+        "candidate": labels["candidate"],
+        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "data_date": args.data_date,
+        "project": args.project,
+        "rounds": args.rounds,
+        **result,
+    }
+    name = (args.candidate_label or args.candidate).replace("/", "-")
+    path = out / ("regress-%s.json" % name)
+    path.write_text(
+        json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    md = compare_markdown(result, labels["baseline"], labels["candidate"])
+    (out / ("regress-%s.md" % name)).write_text(md, encoding="utf-8")
+    sys.stdout.write(md)
+    print("bench.py: wrote %s" % path, file=sys.stderr)
+    return COMPARE_EXIT[result["verdict"]]
+
+
+def _verdict_command(command, args):
+    """COMMAND's exit code; a failure before a verdict is EXIT_TOOL_FAILED, not Python's 1 (= 退化)."""
+    try:
+        return command(args)
+    except SystemExit as stop:
+        if stop.code is None or isinstance(stop.code, int):
+            return stop.code or 0  # a refusal's 2
+        message = str(stop.code)
+    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+        message = "%s: %s" % (type(error).__name__, error)
+    print(
+        "bench.py: %s failed, no verdict (exit %d): %s"
+        % (args.command, EXIT_TOOL_FAILED, message),
+        file=sys.stderr,
+    )
+    return EXIT_TOOL_FAILED
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -465,11 +901,59 @@ def main(argv=None):
     s.add_argument("--api-log", action="append", required=True)
     s.add_argument("--proxy-log", action="append")
     s.add_argument("--samples", help="a run's samples.jsonl: group by its scenarios")
+    c = sub.add_parser(
+        "compare", help="judge a candidate summary.json against a baseline"
+    )
+    c.add_argument(
+        "--baseline", required=True, help="the previous version's summary.json"
+    )
+    c.add_argument("--candidate", required=True, help="the new version's summary.json")
+    c.add_argument("--baseline-label")
+    c.add_argument("--candidate-label")
+    c.add_argument("--data-date", help="the DB copy's source_latest_trading_date")
+    c.add_argument("--out", help="write the result JSON here (regress-<version>.json)")
+    r = sub.add_parser(
+        "regress",
+        help="pre-deploy check: bench two git refs on a test project, compare",
+    )
+    r.add_argument(
+        "--project",
+        required=True,
+        help="test compose project (task-<n>), with the DB copy in its volume",
+    )
+    r.add_argument(
+        "--baseline", required=True, help="git ref of the previous version (its tag)"
+    )
+    r.add_argument("--candidate", required=True, help="git ref of the new version")
+    r.add_argument("--baseline-label")
+    r.add_argument(
+        "--candidate-label",
+        help="the version name in regress-<name>.json (default the ref)",
+    )
+    r.add_argument("--web-port", type=int, required=True)
+    r.add_argument("--api-port", type=int, required=True)
+    r.add_argument("--requests", default=str(DEFAULT_REQUESTS))
+    r.add_argument("--only", help="comma-separated request names")
+    r.add_argument("--rounds", type=int, default=30)
+    r.add_argument("--ready-timeout", type=float, default=180.0)
+    r.add_argument("--timeout", type=float, default=300.0)
+    r.add_argument("--data-date", help="the DB copy's source_latest_trading_date")
+    r.add_argument(
+        "--init-db",
+        choices=("candidate", "both", "none"),
+        default="candidate",
+        help="run init-db on the copy before that side's rounds (default: the candidate's, for its migrations)",
+    )
+    r.add_argument("--out", required=True)
     args = parser.parse_args(argv)
+    if args.command in ("run", "regress") and args.rounds < 1:
+        parser.error("--rounds must be at least 1")
     if args.command == "run":
-        if args.rounds < 1:
-            parser.error("--rounds must be at least 1")
         run(args)
+    elif args.command in ("compare", "regress"):
+        sys.exit(
+            _verdict_command(compare if args.command == "compare" else regress, args)
+        )
     else:
         summarize(args)
 

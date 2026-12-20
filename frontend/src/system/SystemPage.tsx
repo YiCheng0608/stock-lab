@@ -10,6 +10,7 @@ export const SYSTEM_LINKS: ReadonlyArray<{ to: string; label: string; descriptio
   { to: '/research/coverage', label: '資料覆蓋度', description: '各類資料收集到哪一天、哪些日子缺資料。' },
   { to: '/research/strategies', label: '策略版本', description: '規則與評分的版本和設定快照。' },
   { to: '/system/data-quality', label: '資料品質', description: '每日排程的執行紀錄、來源檢查與原始資料。' },
+  { to: '/system/perf', label: '效能', description: '各端點與頁面的回應時間、版本比較與排程時段。' },
   { to: '/glossary', label: '用語表', description: '頁面上用到的名詞解釋。' },
 ]
 

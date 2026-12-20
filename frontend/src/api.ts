@@ -47,6 +47,8 @@ import type {
   TrackingPlanDetail,
   TrackingPlansResponse,
 } from './types'
+// Issue 1668: a line of its own, so a parallel edit of the list above does not conflict with it.
+import type { SystemPerf } from './types'
 
 import { candidatesPath } from './candidates/candidates'
 import { assertPortfolioValue } from './portfolioValues'
@@ -317,6 +319,9 @@ export const getAction = (exchange: string, symbol: string) =>
 
 export const getGlossary = (params: { q?: string; category?: string } = {}) =>
   get<{ items: GlossaryTerm[]; meta: { version: string; total: number } }>(`/glossary${queryString(params)}`)
+
+// 效能趨勢 (Issue 1668): the daily rollups of the API's timing and the pre-deploy check's results; reads only.
+export const getSystemPerf = (options?: RequestOptions) => get<SystemPerf>('/system/perf', options)
 
 // 個股比較 (Issue 1670): 2～5 stocks on one base date; keys as EXCHANGE:SYMBOL, asOf an earlier day (the API reads the
 // session on or before it). The selection is the page URL's, never stored by the API.

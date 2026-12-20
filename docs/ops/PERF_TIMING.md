@@ -1,4 +1,4 @@
-<!-- owns: API 與代理的分段計時欄位、計時開關、效能基準工具與自然流量彙總 -->
+<!-- owns: API 與代理的分段計時欄位、計時開關、效能基準工具與自然流量彙總、效能趨勢（perf_rollups）、版本退化檢查 -->
 # 效能計時與基準
 
 [#1662](https://github.com/YiCheng0608/stock-lab/issues/1662)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661)）：API、反向代理與 SQL 各段的耗時寫成一行一筆的 JSON，基準工具在正式 DB 的副本上串行重放固定請求，之後每張效能單都用同一個命令量修改前後。量測規則（不在正式站壓測、每情境至少 30 次串行、列中位數與 P95）照母單的共通規則 1。
@@ -17,13 +17,13 @@
 
 ## 欄位
 
-兩種紀錄都寫在容器的 stdout，一行一筆 JSON。同一個 stdout 還有 uvicorn 的 access log（含完整路徑與查詢字串），所以存檔前先篩出計時的行（[分段彙總與自然流量](#分段彙總與自然流量summarize)），不整份存；行首若有 docker 的前綴，讀的工具會略過。
+兩種紀錄都寫在容器的 stdout，一行一筆 JSON；api 的那一行另外附加到 `<data>/logs/perf/api-YYYYMMDD.jsonl`（[效能趨勢](#效能趨勢)，#1668）。同一個 stdout 還有 uvicorn 的 access log（含完整路徑與查詢字串），所以存檔前先篩出計時的行（[分段彙總與自然流量](#分段彙總與自然流量summarize)），不整份存；行首若有 docker 的前綴，讀的工具會略過。
 
 ### api：`"kind": "api_timing"`
 
 | 欄位 | 內容 |
 | --- | --- |
-| `v` | 格式版本，目前 1 |
+| `v` | 格式版本，目前 2（#1668 加 `ver`；1 的行沒有 `ver`，趨勢記成 `unknown`） |
 | `ts` | 回應結束的時間（UTC，毫秒） |
 | `rid` | 關聯 id：代理送來的 `X-Request-Id`（32 個小寫十六進位字，nginx 的隨機 `$request_id`），沒有或格式不符就由 api 隨機產生；api 也在回應標頭 `X-Request-Id` 帶回 |
 | `method` | HTTP 方法 |
@@ -34,6 +34,7 @@
 | `total_ms` | 到回應最後一個位元組送出（或中斷）的毫秒數 |
 | `sql_count` | 這個請求送出的 SQL 敘述數（`before_cursor_execute`，只算這個請求自己的 context，不含排程或其他請求） |
 | `sql_ms` | 上述敘述從送出到 cursor 執行回來（SQLite 只走到第一列）的總毫秒數。SQLite 其餘的列要等取回時才在 SQLite 裡執行，不含在內，所以這是 SQL 時間的**下限**：回傳多列、不必排序的查詢，大部分 SQL 時間會落在 `total_ms − sql_ms` 裡，不能把那段都當成 Python 組資料的時間 |
+| `ver` | 程式版本（[`program_version`](../../backend/app/perf_timing.py)）：image tag（`STOCK_IMAGE_TAG` 冒號後，不是 `latest`；正式站是部署的 tag，例如 `v1.2.126`），沒有時 `STOCK_GIT_HEAD` 前 12 碼，都沒有是 `dev`；趨勢依它分版本 |
 | `cache` | 快取命中：`true`（hit 或 304）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
 
 ### 代理：`"kind": "proxy_timing"`
@@ -54,7 +55,7 @@
 
 ## 基準工具 `tools/perf/bench.py`
 
-只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`stocks`，#1668），每個名稱都要在請求清單裡；舊的純陣列格式（沒有 `pages`）照讀。
 
 ### 四種情境
 
@@ -84,6 +85,7 @@ python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --rounds 30
 ```
 
 - 輸出 `--out` 下的 `samples.jsonl`（每個樣本一行：情境、輪次、狀態、首位元組、總耗時、位元組數、`rid`）、`summary.json` 與 `summary.md`（貼 Issue 的表：樣本數、總耗時與首位元組的中位數與 P95、錯誤率、取消率），同時印出 `summary.md`。
+- **頁面可讀時間**（#1668，定義沿用 [#1666 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1666)）：`pages` 的每一頁，同一輪、同一種造訪裡該頁所有請求總耗時的最大值；這一輪該頁有請求錯誤就算錯誤、有取消就算取消，只有都成功的輪次進中位數與 P95；`--only` 漏掉該頁某個請求的輪次不算。`summary.json` 的 `pages`、`summary.md` 的第二張表。
 - 同一個命令可重跑；修改後的量測換 `--out`。`--only dashboard,stocks-30` 只跑部分請求，`--overlap no`、`--visits revisit` 只跑部分情境。
 - 2026-12-19 實測：7 個請求一輪約 25 秒（不重疊），四種情境各 30 輪約 30～40 分鐘。台北 21:30～23:30 是 daily 時段，不跑。
 
@@ -116,6 +118,49 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 - 同一程序內逐筆交替 40 對（ABBA）：每對差的中位數 12.4 ms，但平均 −3.5 ms，標準差 156 ms。
 
 數字與命令在 #1674 的回報留言。
+
+## 效能趨勢
+
+[#1668](https://github.com/YiCheng0608/stock-lab/issues/1668)（決定 [7877527075](https://github.com/YiCheng0608/stock-lab/issues/1668#issuecomment-7877527075)）：自然流量依日期、版本與排程時段彙總，管理端 `/system/perf`（系統頁「效能」）只讀結果。
+
+- **計時檔**：`STOCK_PERF_TIMING` 開時，api 把每個請求的 `api_timing` 行（欄位同上，不多也不少）附加到 `<data>/logs/perf/api-YYYYMMDD.jsonl`（台北日；[`PerfLogFile`](../../backend/app/perf_timing.py)，每行一次 `O_APPEND` 寫入）。寫不進去只記一次 warning、不影響回應；stdout 那一行照舊。一天約 1 萬行（healthcheck 每 10 秒一行），約 2 MB。
+- **彙總**：scheduler 的 `perf-rollup`（每天台北 05:10，[排程](SCHEDULING.md#scheduler-容器的排程serve)，[`worker/perf_rollup.py`](../../backend/worker/perf_rollup.py)）把每個已結束、還有計時檔的台北日整天重算寫進 `perf_rollups`（重跑結果相同，錯過的日子下一次補），再刪 14 天前的計時檔與 400 天前的列。只讀計時檔與 run 表，只寫這張表；維護模式中跳過。手動：`docker compose -p <project> exec api python -m worker.cli perf-rollup [--today YYYY-MM-DD]`。
+- **`perf_rollups`**（migration `0081_perf_rollups`，[`PerfRollup`](../../backend/app/models.py)）：一列＝（台北日 `day`、版本 `version`、`method`、路由模板 `route`、排程時段 `overlap`），唯一鍵是這五欄。`samples`（全部行）、`ok`、`errors`、`cancelled`、`cache_known`（`cache` 有值的行）、`cache_hits`；`ok` 行的 `total_median_ms`、`total_p95_ms`、`ttfb_median_ms`、`ttfb_p95_ms`、`sql_count_median`；`computed_at`。**`ok` 少於 30 行時兩個 P95 是 null（樣本不足），不算 P95**，中位數照算。降級（down）只刪這張表；升回後下一次 job 從還在的 14 天計時檔重建。
+- **排程時段**：照實際執行時間判，不照時鐘：該行的時間落在某次 daily（`schedule_runs` 的開始到結束）裡是 `daily`，落在 news 或 news-llm（`ingestion_runs` 的 `news`、`news_llm`）裡是 `news`，兩者都是時記 `daily`，其餘 `normal`；沒有結束時間的 run（還在跑，或被殺後沒收尾的列）算到彙總當下，但最多算到該 job 的上限（daily 150 分、news 90 分，同 `job.TIME_LIMIT_MINUTES`），殘留的 `running` 列不會讓之後每一天都被歸到 daily 或 news。
+- **版本比較**：自然流量用[版本退化檢查](#版本退化檢查)同一個判斷（[`perf_compare.judge`](../../backend/app/perf_compare.py)），只比 `normal`：目前版本是最後出現的那個（回退部署的舊版也算），部署當天兩版都出現時以較晚第一次出現的為新；目前版本與前一個逐端點比，每邊取該版本最近一天有 P95 的那列。單一使用者的自然流量多數端點一天不到 30 行，會是「樣本不足」，這時看[版本退化檢查](#版本退化檢查)。
+- **API**：`GET /api/system/perf?days=14`（1～400）：`rows`（最近 `days` 天的列，`insufficient` 為 P95 是 null）、`versions`（上一點）、`regress`（`<data>/logs/perf/regress-*.json`，依檔案修改時間只讀最新的 20 份、列新到舊最多 10 份，只列頁面與退化的請求）、`min_samples` 與 `rule`。只讀，不寫 DB、不寫檔。
+- **畫面**（`/system/perf`，[`system/PerfPage.tsx`](../../frontend/src/system/PerfPage.tsx)，文案 [UI_COPY_SPEC](../UI_COPY_SPEC.md)）：「版本比較」「頁面可讀時間」（最近幾次退化檢查）、「API 端點」（`normal`）、「排程時段」（`daily`、`news`）四區，不列 `/api/health`。
+- **回復**：`STOCK_PERF_TIMING=off` 後重建 api 就不寫計時檔，job 之後只刪舊檔；要整個拿掉就 revert #1668 的 PR（migration 降級刪表）。
+
+## 版本退化檢查
+
+部署前在隔離資料上比新舊兩版，只報告、不擋發版（[RELEASE](../RELEASE.md#流程)第 3 步：只在版本改到 `backend/app/` 或 `frontend/` 時跑）。
+
+- **規則**（[`backend/app/perf_compare.py`](../../backend/app/perf_compare.py)，API 的版本比較與本工具共用）：同一請求或頁面、同一情境，新版 P95 **大於**前一版 × 1.20 **且**多出超過 50 ms，或錯誤比前一版多 1 個以上，就是「退化」；任一邊成功樣本少於 30 是「樣本不足」，不判。50 ms 的下限避免回訪 304（約 3 ms）的雜訊被當成退化。
+- **跑法**：先照[用法](#用法)把正式 DB 的唯讀副本放進任務 project 的 volume（`task-<n>_stock-data`），再跑：
+
+  ```bash
+  # 換值：<n>＝Issue 號；<上一版>、<新版>＝git ref（tag 或 commit）；埠自選、不與別的 project 撞
+  python3.12 tools/perf/bench.py regress --project task-<n> --baseline <上一版> --candidate <新版> \
+    --web-port 18668 --api-port 18669 --rounds 30 --data-date <副本的 source_latest_trading_date> \
+    --out ~/t<n>/regress
+  ```
+
+  依序對兩個 ref：`git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image）、`docker compose up -d api web`（兩版共用同一個 volume，也就是同一份副本；`--init-db candidate`（預設）在新版起來前先對副本跑新版的 `init-db`，讓有 migration 的新版開得起來，舊版的 api 不收較新的 DB，所以先跑舊版；跑過之後副本已是新版的 head，重跑要換一份新副本，兩版 head 相同時用 `--init-db both`），跑不重疊的首次與回訪各 `--rounds` 輪（每輪前重啟 api），再 `stop api web`；最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
+- **輸出**：`--out` 下 `baseline/`、`candidate/` 兩次基準（同 `run`），以及 `regress-<新版>.json`、`regress-<新版>.md`（版本標成 `<ref>@<commit 前 12 碼>`）；結束碼 1＝有退化、3＝沒有一列能判（全部樣本不足）、0＝其餘、**4＝工具失敗、沒有結論**（ref 解不出、build 或 `docker` 命令失敗、api 沒在時限內起來、`summary.json` 讀不了；stderr 寫原因，不寫 `regress-*.json`）。4 不是退化：修好環境重跑。只比兩份既有的 `summary.json` 時用 `bench.py compare --baseline <a> --candidate <b> [--out regress-<版本>.json]`，規則與結束碼相同。
+- **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
+- **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘；台北 21:30～23:30 與有 `research-*` 容器在跑時不跑。
+  - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。
+  - **事前空間**：主機可用空間至少 12 GiB 才跑：副本約 6 GB（2026-12-18 是 5.9 GB）、兩次 build 的新層與 build cache 約 3 GB（backend image 2.9 GB，多數層與正式 image 共用），另留 3 GB 給正式站當天的 daily。不夠就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」。
+  - **跑完清掉**（兩個 tag 的 image 與副本 volume 都只給這次檢查用）：
+
+    ```bash
+    docker compose -p task-<n> down --volumes
+    docker image rm task-<n>-backend:regress-baseline task-<n>-backend:regress-candidate \
+      task-<n>-web:regress-baseline task-<n>-web:regress-candidate
+    ```
+
+    `--out` 只剩兩次基準與結果檔（數 MB）。build cache 不由這一步清。
 
 ## 已知限制
 
