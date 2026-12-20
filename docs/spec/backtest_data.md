@@ -18,6 +18,10 @@
 - 判讀那一列可以重試（`sequence`）：同一名單日取第一個符合的那列。
 - `sources.csv` 逐日、逐名單（`short`、`hold`）列三種來源各有什麼：`historical_sim` 是有沒有重建的池，`live_push` 是判讀 id（沒有就空白，`live_push_status` 依序寫各次的 `failed`、`rejected`、`done_without_snapshot`、`done_after_push`，沒有任何一列是 `no_reading`），`model_rerun` 本工具一律空白。
 - 第二批的「原 AI 組」只讀 `live_push`；「純量化」讀 `historical_sim`；新模型的重跑要另標 `model_rerun`，不進判定。「量化加 AI 複核」組（`role = quant_review`，[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）也是 `live_push`，期限是 D 的 09:00 開盤，不是 08:45 推送，見 [evidence 同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608)。
+- **`quant_review` 怎麼算 `live_push`**（[ai_list 量化加 AI 複核](ai_list.md#量化加-ai-複核quant_review)）：它沒有推送，「當天的決策」的意思是開盤前已經做好、事後沒改過。條件同 champion，只把角色與期限換掉：`ai_list_readings` 裡 `role = 'quant_review'`、排程那次（`trigger = 'scheduler'`）、`done`、有輸入快照，而且在 D 的 09:00 開盤前完成（`finished_at` 早於 `session_date` 的 01:00 UTC）的那一列與它的 `ai_list_picks`（`same_pool_compare.review_status`、`review_days`）。
+  - **不是當天的決策**：程式在開盤後才完成的直接存成 `done_after_open`、不寫 `ai_list_picks`；手動補跑的 `done` 由比較工具標 `done_after_open`；`failed`（含 `no_evening_pool`、`no_candidates`、`candidate_not_in_input`、`no_time`）與 `rejected` 那天這組沒有決策，不拿別天、別組或重跑頂替。
+  - 它的 `prompt_version` 是現行版本的（`ai_hold_v1`、`ai_short_v1`），和 champion 只能用 `role` 分開；讀 champion 的程式（`backtest_baseline.live_push_days` 等）本來就只讀 `role = 'champion'`，不會把複核當成推送。
+  - #1686 上線前沒有這一組的列：不用 `model_rerun` 補過去的日子。
 
 ## 資料盤點
 

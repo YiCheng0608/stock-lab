@@ -158,6 +158,15 @@ def _exclusions_sha256() -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _module_name(function: Callable) -> str:
+    """The function's module, ``TOOL`` for this file's own: run as a
+    command it is ``__main__``, imported (the tests) ``same_pool_compare``,
+    and the hash must be the same both ways (#1608 實跑)."""
+
+    module = function.__module__
+    return TOOL if module == "__main__" else module
+
+
 def imported_functions() -> list[Callable]:
     """The code the groups, the engine, the level trades and the verdicts
     run, by source: the imported tools' versions do not step with their
@@ -263,7 +272,9 @@ def definitions() -> dict[str, Any]:
         "tools": {"backtest_baseline": bb.VERSION, "portfolio_research": pr.VERSION},
         "pool": {"runs": RUNS_SQL, "items": ITEMS_SQL, "rules": POOL_RULES},
         "code": {
-            f"{function.__module__}.{function.__qualname__}": _source_sha256(function)
+            f"{_module_name(function)}.{function.__qualname__}": _source_sha256(
+                function
+            )
             for function in imported_functions()
         },
     }

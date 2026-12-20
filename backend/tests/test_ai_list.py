@@ -75,6 +75,7 @@ from worker import (
     ai_list_reading,
     ai_short_reading,
     premarket_ai,
+    quant_review,
 )
 from worker.news_llm import LlmBatchError
 from worker.premarket_score import score_readings
@@ -91,6 +92,8 @@ def no_challenger(monkeypatch):
 
     monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSION", None)
     monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSION", None)
+    # Nor the quant plus AI review (#1686): test_quant_review's.
+    monkeypatch.setattr(quant_review, "ENABLED", False)
 
 
 @pytest.fixture

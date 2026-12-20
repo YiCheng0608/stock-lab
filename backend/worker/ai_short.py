@@ -17,7 +17,9 @@ writing), ``low_memory`` and ``already_running``, and ``--dry-run``/``--dump``.
 A day without a short pool evening run is ``failed reason=no_short_pool`` with
 no call.  The challenger ``ai_short_reading.CHALLENGER_VERSION`` (``ai_short_v2``,
 #1619) follows the champion as in ``ai-list``: the champion's input with
-valuation, securities lending and day trading, ``--- challenger`` lines only.
+valuation, securities lending and day trading, ``--- challenger`` lines only;
+then the quant plus AI review (#1686, ``worker.quant_review``) on the short
+pool's tier-5 names, ``--- quant_review`` lines only.
 
 The record is the day's log ``<logs>/ai-short-YYYYMMDD.log`` (the lines of
 ``ai-list``'s, kept 90 days); exit 0 for done and skipped, 1 for failed and
@@ -189,6 +191,7 @@ class _Run(ai_list._Run):
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed (#1619 AC-2).
             self._challenger(db, list_date, base, stored)
+            self._quant_review(db, list_date, base)
         return code, line
 
     def _reading(self):

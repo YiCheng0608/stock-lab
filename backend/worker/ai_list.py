@@ -24,6 +24,11 @@ and the message.
   champion, and adds its own run, raw and ``role=challenger`` row.  It is logged
   as ``--- challenger`` lines only: whatever it does, the ``--- result`` line and
   the exit are the champion's; an error in it is caught and logged.
+- **Quant plus AI review** (#1686, ``worker.quant_review``): after the
+  challenger, under the same deadline, the champion's version reads the
+  champion's input with only the first ten tier-5 names of T's stored evening
+  pool as its candidates and adds a ``role=quant_review`` row; never shown nor
+  pushed, logged as ``--- quant_review`` lines only, as the challenger.
 - **Skips**: a closed day ``non_trading_day``; maintenance mode ``maintenance``
   (read at the start and again right before writing); less free memory than
   ``--min-free-memory-gb`` ``low_memory``; the lock busy ``already_running``.
@@ -328,8 +333,9 @@ class _Run:
                 self._keep(db, base, outcome)
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed: nothing here changes them,
-            # the exit or the result line (#1619 AC-2).
+            # the exit or the result line (#1619 AC-2, #1686 AC-2).
             self._challenger(db, list_date, base, stored)
+            self._quant_review(db, list_date, base)
         return code, line
 
     def _reading(self):
@@ -520,6 +526,59 @@ class _Run:
             db.rollback()
             self.log(
                 f"--- {CHALLENGER} status={FAILED} reason=error:{type(exc).__name__}"
+                f" detail={json.dumps(str(exc)[:200], ensure_ascii=False)}"
+            )
+
+    def _quant_review(self, db, list_date, base) -> None:
+        """The quant plus AI review (#1686) after the challenger, under the same
+        deadline: the champion's version on the champion's input BASE (made again
+        when the champion was done earlier) with only the first ten of the pure
+        quant order as its candidates (``worker.quant_review``).  Logged as
+        ``--- quant_review`` lines only; any error is caught here."""
+
+        from . import quant_review
+
+        if not quant_review.ENABLED:
+            return
+        role = quant_review.ROLE
+        try:
+            from . import ai_list_reading
+            from .news_llm import preflight
+
+            version = self._reading().PROMPT_VERSION
+            profile = ai_list_reading.PROFILES[version]
+            stored = quant_review.done_reading(db, self.today, version)
+            if stored is not None:
+                self.log(
+                    f"--- {role} status={SKIPPED} reason=already_done"
+                    f" prompt_version={version} reading_id={stored.id}"
+                )
+                return
+            if base is None:
+                base = self._build(db, list_date, profile)
+            chosen = quant_review.selection(db, profile.list_kind, list_date)
+            snapshot, no_call = quant_review.review_input(base, chosen)
+            self.log(quant_review.input_line(snapshot, chosen, base))
+            command, problem = preflight()
+            db.rollback()
+            outcome = self._read(
+                snapshot, version, role, command, problem, no_call=no_call
+            )
+            quant_review.settle(outcome, snapshot.session_date)
+            outcome.checks = {
+                **outcome.checks,
+                role: quant_review.record(chosen, base),
+            }
+            self.log(f"--- {role} {self._outcome_line(outcome, snapshot)}")
+            if not self.args.dry_run and job.maintenance_state(self.data_dir):
+                db.rollback()
+                self.log(f"--- {role} not_stored reason=maintenance")
+                return
+            self._keep(db, snapshot, outcome)
+        except Exception as exc:  # the champion's outcome stands
+            db.rollback()
+            self.log(
+                f"--- {role} status={FAILED} reason=error:{type(exc).__name__}"
                 f" detail={json.dumps(str(exc)[:200], ensure_ascii=False)}"
             )
 

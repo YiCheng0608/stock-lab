@@ -56,6 +56,7 @@ from worker import (
     ai_list_reading,
     ai_short_input,
     ai_short_reading,
+    quant_review,
 )
 from worker import sbl_daytrade_backfill, valuation_backfill
 
@@ -70,6 +71,13 @@ SHORT_HASH = "eecf58050e811b199317135552ad78093d1104d6e33cb74cb0b55b3a1f7c4856"
 @pytest.fixture(autouse=True)
 def no_network(request):
     return request.getfixturevalue("premarket_no_network")
+
+
+@pytest.fixture(autouse=True)
+def no_quant_review(monkeypatch):
+    """The champion and the challenger: the review (#1686) is test_quant_review's."""
+
+    monkeypatch.setattr(quant_review, "ENABLED", False)
 
 
 @pytest.fixture
