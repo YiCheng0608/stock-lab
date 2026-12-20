@@ -409,6 +409,32 @@ python tools/research/three_zone_preview.py --db <正式 DB 的唯讀副本> --o
   - 本工具函式的原始碼 sha256。
 - 合併後，統籌把凍結的 commit 寫進 #1695（AC-3）。
 
+### 保留段的結果
+
+**只看檔數與重疊，不算報酬。** 在正式 DB 唯讀副本上實跑一次：
+- 放行：[#1707 決定 7894056402](https://github.com/YiCheng0608/stock-lab/issues/1707#issuecomment-7894056402)；時間 2026-12-21 04:41～04:42。
+- 副本：`copy_db.py`，5.94 GB，444 秒；最新日線 2026-12-18，alembic `0081_perf_rollups`；跑完已刪。
+- 命令：`python tools/research/three_zone_preview.py --db /db/stock.db --out /out`。
+  - 容器 `research-1707-preview`，`--memory 4g`，副本唯讀掛載；
+  - `tool_commit` `82c754eb60c1310c2517371c23be18dacacd4a49`；
+  - `definitions_sha256` 同上。
+- 名單日 2026-11-16～2026-12-18，共 25 天。
+- 耗時 28.7 秒，峰值記憶體 0.22 GB。
+
+| 區 | 每天平均（去重後） | 去重前 | 空缺天數 | 不足 5 檔天數 |
+| --- | --- | --- | --- | --- |
+| 短線 | 3.80 | 5.00 | 0 | 19 |
+| 趨勢 | 2.68 | 5.00 | 2 | 25 |
+| 波段 | 5.00 | 5.00 | 0 | 0 |
+
+- 三區合計每天平均 11.48 檔，最多 13 檔。
+- 去重前的重疊率（名單日平均）：
+  - 短線對趨勢 17.6%；
+  - 趨勢對波段 46.4%；
+  - 短線對波段 15.2%，只列出。
+  - 25 天都算入。
+- 全部輸出：[summary.md](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/summary.md)、[tables.json](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/tables.json)、[picks.csv](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/picks.csv)、[days.csv](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/days.csv)、[definitions.json](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/definitions.json)、[run.log](https://github.com/YiCheng0608/stock-lab/blob/pr-assets/1707/assets/run-2026-12-21/run.log)。
+
 ### 限制
 
 - 重建池的限制全部沿用[輸出與指標](#輸出與指標)的「限制」：
@@ -416,5 +442,5 @@ python tools/research/three_zone_preview.py --db <正式 DB 的唯讀副本> --o
   - 法人是 23:00 重抓之後的值；
   - 月營收用法定期限。
 - 名單只讀到 T，資料尾端多加日子不會改變以前的名單（測試鎖住）。只有特徵讀的還原價在副本最後一天的基準上；比率與均線的比較不受影響。
-- CC3 與候選池前 5 名大多重疊，趨勢區去重後常是空的或不足 5 檔，照實寫。這正是期 4「併區或不做」要看的事實。
+- CC3 與候選池前 5 名重疊多，趨勢區去重後常不足 5 檔，有時是空的，照實寫。保留段 25 天都不足 5 檔，其中 2 天是空的。這正是期 4「併區或不做」要看的事實。
 - 三區目前都沒有通過 #1695 的決策條件第 1 點，期 4 只能提「併區、留在研究預覽或不做」（決定 7893786699 第 4 點）。
