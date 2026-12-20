@@ -97,10 +97,13 @@ MISS_TOP = 10
 MISS_REASONS = {
     "no_decision": "那天這組沒有決策",
     "limit_up_at_buy": "在名單裡，買進那根一字鎖漲停",
-    "not_tradable": "在名單裡，買進那根停牌、沒有日線或已下市",
+    # 0 in practice: the top 10 are tradable at D's open, and a listed name
+    # tradable and not locked up is always bought; not 0 means the data and
+    # the engine disagree (決定 7887136927).
+    "not_tradable": "在名單裡，買進那根卻不能買（正常為 0，非 0 要查）",
     "not_liquid": "不在池的流動母體",
     "not_in_pool": "流動，但池沒選",
-    "cut_by_rank": "在池裡，沒進名單（名次 5 以外或 AI 沒選）",
+    "cut_by_rank": "在池裡，沒進名單（層級不是 5、名次 5 以外或 AI 沒選）",
 }
 
 # ai_list_scores, listed beside the AI column only: the scoring's own costs.
@@ -225,6 +228,14 @@ def push_states(db: Path, live: Mapping[tuple[str, str], Mapping[str, Any]]):
     out: dict[tuple[str, str], str] = {}
     if not ids:
         return out
+    con = lib.connect_read_only(db)
+    try:
+        has_sends = "notify_sends" in bb._tables(con)
+    finally:
+        con.close()
+    if not has_sends:
+        # a copy from before alembic 0080: no record of any send (無資料)
+        return dict.fromkeys(ids.values(), NO_RECORD)
     session, engine = bb.orm_session(db)
     try:
         readings = session.scalars(
@@ -258,7 +269,11 @@ def push_counts(
     live: Mapping[tuple[str, str], Mapping[str, Any]],
     states: Mapping[tuple[str, str], str],
 ) -> dict[str, Any]:
-    """The AI column's list dates by push state, and the reruns (not traded)."""
+    """The AI column's list dates by push state, and the reruns (not traded).
+
+    Every state ``push_of`` gave is a key: one beyond ``PUSH_TEXT`` (a
+    ``rerun`` there would mean the two 08:45 rules disagree) is kept, never
+    dropped, so the states add up to the list dates the AI decided."""
 
     counts = Counter()
     reruns = 0
@@ -272,6 +287,7 @@ def push_counts(
             reruns += 1
     return {
         **{state: counts.get(state, 0) for state in PUSH_TEXT},
+        **{state: n for state, n in counts.items() if state not in PUSH_TEXT},
         "rerun_not_traded": reruns,
     }
 
@@ -428,10 +444,14 @@ def coverage_and_misses(
     bought: Mapping[date, set[int]],
     members,
     kind: str,
-    liquid_cache: dict[tuple[date, str], set[int]],
+    cache: dict[tuple, Any],
     miss_rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """族群覆蓋率 and 漏選原因 of one group and K on the matured list dates."""
+    """族群覆蓋率 and 漏選原因 of one group and K on the matured list dates.
+
+    ``cache`` keeps what the groups share: the pool's liquid universe of a
+    list date (``(day, kind)``) and the window returns of a list date and K
+    (``("returns", day, hold)``), the whole market once, not once a group."""
 
     panel = market.panel
     position = {day: k for k, day in enumerate(panel.sessions)}
@@ -443,8 +463,11 @@ def coverage_and_misses(
         if at is None or at + hold > end:
             continue
         names = item.names.get(group)
-        universe = panel.listed.get(panel.sessions[at + 1]) or list(panel.series)
-        returns = window_returns(market.quote, universe, at + 1, at + hold)
+        returned = ("returns", item.day, hold)
+        if returned not in cache:
+            universe = panel.listed.get(panel.sessions[at + 1]) or list(panel.series)
+            cache[returned] = window_returns(market.quote, universe, at + 1, at + hold)
+        returns = cache[returned]
         if names is not None:
             member_of = groups_on(members, item.day)
             tops = top_groups(returns, member_of)
@@ -456,15 +479,15 @@ def coverage_and_misses(
                 shares.append(hit / len(tops))
                 any_days += 1 if hit else 0
         key = (item.day, kind)
-        if key not in liquid_cache:
-            liquid_cache[key] = liquid_universe(panel, at, kind)
+        if key not in cache:
+            cache[key] = liquid_universe(panel, at, kind)
         held = bought.get(item.day, set())
         best = sorted(returns.items(), key=lambda pair: (-pair[1], pair[0]))
         for rank, (iid, value) in enumerate(best[:MISS_TOP], start=1):
             if iid in held:
                 continue
             reason = miss_reason(
-                iid, names, item.pool, liquid_cache[key], market.quote(iid, at + 1)
+                iid, names, item.pool, cache[key], market.quote(iid, at + 1)
             )
             reasons[reason] += 1
             exchange, symbol, _name = panel.symbols.get(iid, ("", "", ""))
@@ -517,15 +540,26 @@ def column(
     regimes_at: Mapping[date, str],
     kind: str,
     members,
-    liquid_cache,
+    cache,
     trade_rows: list[dict[str, Any]],
     miss_rows: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """One group's column of one list kind and K."""
+    """One group's column of one list kind and K.
 
+    The curve starts on the group's first list date with a decision (#1686's
+    review began later than the stored pools): the days before it are not
+    its cash.  After it, a day without a decision holds cash, as it happened
+    (#1608 照實際), and its misses are ``no_decision``."""
+
+    first = next(
+        (k for k, item in enumerate(days) if item.names.get(group) is not None),
+        len(days),
+    )
+    days = list(days[first:])
     sessions = list(market.panel.sessions)
     out: dict[str, Any] = {
         "source_kind": COLUMNS[group]["source_kind"],
+        "first_decided_list_date": days[0].day.isoformat() if days else None,
         "samples": maturity(days, group, sessions, end, hold),
     }
     curve = sp.curves(
@@ -581,7 +615,7 @@ def column(
         )
     out.update(
         coverage_and_misses(
-            market, days, group, hold, end, bought, members, kind, liquid_cache,
+            market, days, group, hold, end, bought, members, kind, cache,
             miss_rows,
         )
     )  # fmt: skip
@@ -589,6 +623,20 @@ def column(
 
 
 # --- #1604's long run, copied --------------------------------------------------------------
+
+
+def baseline_problem(path: Path) -> str | None:
+    """Why ``--baseline`` cannot be read, checked before the long run."""
+
+    if not path.is_file():
+        return f"{path} is not a file"
+    try:
+        tables = json.loads(path.read_bytes())
+    except (OSError, ValueError) as error:
+        return f"{path} is not #1604's tables.json: {error}"
+    if not isinstance(tables, dict) or not isinstance(tables.get("segments"), dict):
+        return f"{path} is not #1604's tables.json: no segments"
+    return None
 
 
 def baseline_columns(path: Path) -> dict[str, Any]:
@@ -672,7 +720,7 @@ def run(
         ended = bb.last_bars(panel, statuses)
         quote = bb.exit_quote(market, ended)
         regimes_at = bb.regimes_by_day(panel)
-        liquid_cache: dict[tuple[date, str], set[int]] = {}
+        cache: dict[tuple, Any] = {}
         trade_rows: list[dict[str, Any]] = []
         miss_rows: list[dict[str, Any]] = []
         kinds_out: dict[str, Any] = {}
@@ -693,7 +741,7 @@ def run(
                 for group in GROUPS:
                     columns[group] = column(
                         market, quote, ended, days, group, hold, end, regimes_at,
-                        kind, members, liquid_cache, trade_rows, miss_rows,
+                        kind, members, cache, trade_rows, miss_rows,
                     )  # fmt: skip
                 columns[MODEL_RERUN] = {
                     "source_kind": MODEL_RERUN,
@@ -793,8 +841,11 @@ def _column_rows(columns: Mapping[str, Any]) -> list[str]:
     row("勝率", lambda d: _pct(d["block"].get("win_rate"), 1))
     row("淨期望（每筆）", lambda d: _pct(d["block"].get("expectancy")))
     row(
-        "尾損 p05／最差",
-        lambda d: f"{_pct(d['block'].get('tail_p05'))}／{_pct(d['block'].get('worst'))}",
+        "尾損 p05／最差 5% 平均／最差",
+        lambda d: (
+            f"{_pct(d['block'].get('tail_p05'))}／{_pct(d['block'].get('tail_mean'))}"
+            f"／{_pct(d['block'].get('worst'))}"
+        ),
     )
     row("對加權指數", lambda d: _versus(d["block"], "taiex"))
     row("對同池全部", lambda d: _versus(d["block"], "pool"))
@@ -864,7 +915,27 @@ def markdown(result: Mapping[str, Any]) -> str:
             f"真實推送的名單日：{PUSH_TEXT[PUSHED]} {push.get(PUSHED, 0)}、"
             f"{PUSH_TEXT[NOT_PUSHED]} {push.get(NOT_PUSHED, 0)}、"
             f"{PUSH_TEXT[NO_RECORD]} {push.get(NO_RECORD, 0)}；"
-            f"補跑（推送後才完成，不算）{push.get('rerun_not_traded', 0)}。",
+            f"補跑（推送後才完成，不算）{push.get('rerun_not_traded', 0)}"
+            + "".join(
+                f"、{state} {n}"
+                for state, n in push.items()
+                if state not in PUSH_TEXT and state != "rerun_not_traded"
+            )
+            + "。",
+            "",
+            "沒有決策的名單日（依原因）："
+            + "；".join(
+                f"{COLUMNS[group]['name']} "
+                + (
+                    "、".join(
+                        f"`{reason}` {n}"
+                        for reason, n in (data.get("no_decision") or {}).items()
+                    )
+                    or "無"
+                )
+                for group, data in (entry.get("decisions") or {}).items()
+            )
+            + "。",
             "",
         ]
         holds = entry.get("holds") or {}
@@ -954,8 +1025,10 @@ def main(argv: list[str] | None = None) -> int:
     db = Path(args.db)
     problems = sp.refusals(db, args.min_free_gb)
     baseline = None if args.baseline is None else Path(args.baseline)
-    if baseline is not None and not baseline.is_file():
-        problems.append(f"{baseline} is not a file")
+    if baseline is not None:
+        problem = baseline_problem(baseline)
+        if problem:
+            problems.append(problem)
     if problems:
         print(json.dumps({"refused": problems}))
         return 2

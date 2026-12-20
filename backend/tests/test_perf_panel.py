@@ -209,13 +209,71 @@ def test_the_source_kinds_are_apart():
 # --- push states, miss reasons, coverage -------------------------------------------
 
 
-def push_world(path: Path, build) -> dict:
+def test_a_group_starts_on_its_first_decision():
+    """PR #1696 review 必修 1: a group that decided from the third list date
+    on (the review after #1686) is not cash on the days before it."""
+
+    days = [date(2027, 1, 4) + timedelta(days=k) for k in range(10)]
+    market = small_market(days, flat_table([1], range(10)))
+    list_days = [
+        sp.ListDay(days[k], [1], {"review": names}, {})
+        for k, names in enumerate([None, None, [1], None, [1]])
+    ]
+    out, _, _ = one_column(market, list_days, "review", 1, 9)
+    assert out["first_decided_list_date"] == days[2].isoformat()
+    assert out["first_session"] == days[3].isoformat()
+    # sessions 3..5: the list date between (no decision) is cash, as it happened
+    assert out["block"]["vs_taiex"]["days"] == 3
+    assert out["samples"]["decided"] == 2
+    nothing, _, _ = one_column(market, list_days[:2], "review", 1, 9)
+    assert nothing["first_decided_list_date"] is None
+    assert nothing["matured"] is False
+
+
+def test_a_list_date_matured_on_the_copys_last_session_counts():
+    days = [date(2027, 1, 4) + timedelta(days=k) for k in range(8)]
+    market = small_market(days, flat_table([1, 2], range(8)))
+    list_days = [sp.ListDay(days[k], [1, 2], {"ai": [1 + k % 2]}, {}) for k in range(5)]
+    out, _, _ = one_column(market, list_days, "ai", 3, 7)
+    # list date 4: its 3rd session is 7, the copy's last: matured
+    assert out["samples"]["matured"] == 5 and out["samples"]["immature"] == 0
+    assert out["samples"]["last_matured_date"] == days[7].isoformat()
+    assert out["samples"]["independent"] == 1
+    assert out["last_session"] == days[7].isoformat()
+
+
+def test_the_duplicate_flags_are_same_pool_compares_count():
+    P = portfolio.Position
+    hows = ("close", "delayed", None)
+    for first in range(1, 4):
+        for gap in range(0, 4):
+            for length in range(0, 3):
+                for how in hows:
+                    sold = None if how is None else first + length
+                    a = P(0, 7, 1.0, first, first + length, 0.2, 100,
+                          sold=sold, how=how)  # fmt: skip
+                    b = P(1, 7, 1.0, first + gap, first + gap + 1, 0.2, 100,
+                          sold=first + gap + 1, how="close")  # fmt: skip
+                    c = P(2, 8, 1.0, first + gap, first + gap, 0.2, 100,
+                          sold=first + gap, how="close")  # fmt: skip
+                    positions = [a, b, c]
+                    assert sum(tool.duplicate_flags(positions)) == (
+                        sp.duplicate_holds(positions)
+                    ), (first, gap, length, how)
+
+
+def push_world(path: Path, build, drop_sends: bool = False) -> dict:
     engine = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         build(db)
         db.commit()
     engine.dispose()
+    if drop_sends:  # a copy from before alembic 0080_notify_sends
+        raw = sqlite3.connect(path)
+        raw.execute("drop table notify_sends")
+        raw.commit()
+        raw.close()
     con = lib.connect_read_only(path)
     try:
         found = bb.live_push_days(con)
@@ -259,6 +317,29 @@ def test_the_push_states_are_1671s(tmp_path):
     }  # fmt: skip
 
 
+def test_a_failed_send_on_the_records_first_day_is_not_pushed(tmp_path):
+    day = date(2026, 12, 16)
+
+    def build(db):
+        row, _ = reading(db, day, "champion", "short", [1])
+        send(db, row, "short", "failed")
+
+    assert push_world(tmp_path / "failed.db", build) == {
+        ("short", day.isoformat()): tool.NOT_PUSHED
+    }
+
+
+def test_a_copy_without_notify_sends_has_no_record(tmp_path):
+    """PR #1696 review 必修 3: 無資料, not an error."""
+
+    def build(db):
+        reading(db, date(2026, 12, 16), "champion", "short", [1])
+
+    assert push_world(tmp_path / "old.db", build, drop_sends=True) == {
+        ("short", "2026-12-16"): tool.NO_RECORD
+    }
+
+
 def test_without_any_send_every_list_is_no_record(tmp_path):
     def build(db):
         reading(db, date(2026, 12, 16), "champion", "short", [1])
@@ -288,6 +369,15 @@ def test_the_push_counts_leave_the_reruns_out():
         "no_record": 0,
         "rerun_not_traded": 1,
     }
+    # a state beyond the three is kept: the states add up to the decided dates
+    days[1].names["ai"] = [1]
+    counts = tool.push_counts(
+        days, "short", found,
+        {("short", "2026-12-15"): tool.PUSHED, ("short", "2026-12-16"): "rerun"},
+    )  # fmt: skip
+    assert counts["rerun"] == 1
+    decided = sum(1 for item in days if item.names["ai"] is not None)
+    assert sum(v for k, v in counts.items() if k != "rerun_not_traded") == decided
 
 
 def test_the_miss_reasons_take_the_first_that_holds():
@@ -504,7 +594,17 @@ def test_the_command_writes_the_panel_and_not_the_copy(copy_db, tmp_path, monkey
         }}},
     }), encoding="utf-8")  # fmt: skip
     out = tmp_path / "out"
+    windows = []
+    real_windows = tool.window_returns
+
+    def counted(quote, universe, buy, sell):
+        windows.append((buy, sell))
+        return real_windows(quote, universe, buy, sell)
+
+    monkeypatch.setattr(tool, "window_returns", counted)
     tables = run_tool(copy_db, out, monkeypatch, "--baseline", str(baseline))
+    # the whole market's window once a list date and K, not once a group
+    assert windows and len(windows) == len(set(windows))
     assert digest(copy_db) == before
     assert tables["costs"]["total_bps"] == 68.5
     short = tables["kinds"]["short"]
@@ -516,6 +616,10 @@ def test_the_command_writes_the_panel_and_not_the_copy(copy_db, tmp_path, monkey
     assert short["decisions"]["quant"]["no_decision"] == {"no_pool": 2}
     # the rerun after the push is counted, never traded; sends from the third
     push = short["push"]
+    assert (
+        sum(v for k, v in push.items() if k != "rerun_not_traded")
+        == (short["decisions"]["ai"]["decided"])
+    )
     assert push["rerun_not_traded"] == 1
     assert push["no_record"] == 1  # the first list date, before the record
     assert push["pushed"] == len(LIST_DATES) - 2
@@ -613,3 +717,24 @@ def test_a_missing_baseline_is_refused(copy_db, tmp_path, monkeypatch, capsys):
     )  # fmt: skip
     assert code == 2
     assert "none.json" in json.loads(capsys.readouterr().out)["refused"][0]
+
+
+def test_a_baseline_that_is_not_1604s_is_refused(
+    copy_db, tmp_path, monkeypatch, capsys
+):
+    research = lib._load("backtest_research")
+    monkeypatch.setattr(research, "daily_window_problem", lambda now: None)
+    monkeypatch.setenv("STOCK_DATA_DIR", str(tmp_path / "production"))
+    for text in ("{not json", "[]", '{"segments": []}'):
+        bad = tmp_path / "bad.json"
+        bad.write_text(text, encoding="utf-8")
+        code = tool.main(
+            ["--db", str(copy_db), "--out", str(tmp_path / "o"), "--min-free-gb", "0",
+             "--baseline", str(bad)]
+        )  # fmt: skip
+        assert code == 2, text
+        assert (
+            "not #1604's tables.json"
+            in json.loads(capsys.readouterr().out)["refused"][0]
+        )
+    assert not (tmp_path / "o").exists()
