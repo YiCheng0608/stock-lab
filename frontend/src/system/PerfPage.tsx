@@ -5,6 +5,7 @@ import { Badge, type BadgeTone, Card, DataTable, EmptyState, RetryButton, Skelet
 import type { PerfRegressResult, PerfRegressRow, PerfRollupRow, PerfSide, PerfVerdict, PerfVersionRoute, SystemPerf } from '../types'
 import { formatDay } from '../dates'
 import { formatTableNumber } from '../units'
+import './perf.css'
 
 // 效能 (/system/perf, Issue 1668): the numbers only (PRODUCT_SPEC 頁面原則), no explanation text. Rules, fields and the
 // pre-deploy check: docs/ops/PERF_TIMING.md 效能趨勢; copy: docs/UI_COPY_SPEC.md 系統頁「效能」.
@@ -83,7 +84,7 @@ function RegressCard({ result }: { result: PerfRegressResult }) {
   const title = `${result.candidate ?? '—'} 對 ${result.baseline ?? '—'}`
   return (
     <div>
-      <div className="card-head"><strong>{title}</strong><span>{result.data_date && <span className="muted">資料 {formatDay(result.data_date)} </span>}<VerdictBadge verdict={result.verdict} /></span></div>
+      <div className="card-head perf-regress-head"><strong>{title}</strong><span>{result.data_date && <span className="muted">資料 {formatDay(result.data_date)}</span>}<VerdictBadge verdict={result.verdict} /></span></div>
       <DataTable columns={REGRESS_COLUMNS} rows={regressRows(result)} rowKey={(row, index) => `${row.page ?? row.name}-${row.visit}-${index}`} />
     </div>
   )
@@ -95,11 +96,11 @@ export function PerfView({ perf }: { perf: SystemPerf }) {
   const versions = perf.versions.routes.filter((row) => !HIDDEN_ROUTES.has(row.route))
   return (
     <>
-      <Card title="版本比較" aside={perf.versions.previous ? <span className="muted">{perf.versions.current} 對 {perf.versions.previous}</span> : undefined}>
+      <Card className="perf-versions" title="版本比較" aside={perf.versions.previous ? <span className="muted">{perf.versions.current} 對 {perf.versions.previous}</span> : undefined}>
         {versions.length ? <DataTable columns={VERSION_COLUMNS} rows={versions} rowKey={(row) => endpoint(row)} /> : <EmptyState title="尚無前一版可比" />}
       </Card>
       <Card title="頁面可讀時間">
-        {perf.regress.length ? perf.regress.map((result, index) => <RegressCard key={`${result.candidate}-${index}`} result={result} />) : <EmptyState title="尚無退化檢查紀錄" />}
+        {perf.regress.length ? <div className="perf-regress-list">{perf.regress.map((result, index) => <RegressCard key={`${result.candidate}-${index}`} result={result} />)}</div> : <EmptyState title="尚無退化檢查紀錄" />}
       </Card>
       <Card title="API 端點">
         {normal.length ? <DataTable columns={ROLLUP_COLUMNS} rows={normal} rowKey={(row) => `${row.day}-${row.version}-${endpoint(row)}`} /> : <EmptyState title="尚無計時紀錄" />}
