@@ -652,23 +652,25 @@ def _stock_metrics(
         return float(sum(parts))  # type: ignore[arg-type]
 
     def chip_reason(chip: ChipSnapshot | None) -> str:
-        if chip is not None:
+        # A stop or no listing explains every gap; a row without the institutional
+        # file (margin only) is the same as no row; a row of that file with a blank
+        # value is the source's blank.
+        if price_reason in {"not_listed", "halted"}:
+            return price_reason
+        if chip is not None and chip.institutional_source:
             return "source_blank"
-        return (
-            price_reason
-            if price_reason in {"not_listed", "halted"}
-            else "not_published"
-        )
+        return "not_published"
 
     base_chip = chips.get(base)
-    chip_source = (
-        (base_chip.institutional_source or base_chip.source) if base_chip else None
-    )
+    chip_source = base_chip.institutional_source if base_chip else None
     value = net(base_chip)
-    out["institutional_net_1d"] = (
-        _metric(value, as_of=base, source=chip_source)
-        if value is not None
-        else _metric(reason=chip_reason(base_chip))
+    reason = None if value is not None else chip_reason(base_chip)
+    named = value is not None or reason == "source_blank"
+    out["institutional_net_1d"] = _metric(
+        value,
+        as_of=base if named else None,
+        source=chip_source if named else None,
+        reason=reason,
     )
     chip_days = sessions[-CHIP_SESSIONS:]
     nets = [net(chips.get(day)) for day in chip_days]
@@ -689,8 +691,11 @@ def _stock_metrics(
             and first_bar > chip_days[0]
         ):
             reason = "new_listing"
+        blank = chips.get(missing_day) if reason == "source_blank" else None
         out["institutional_net_5d"] = _metric(
             reason=reason,
+            as_of=missing_day if blank else None,
+            source=blank.institutional_source if blank else None,
             detail={"missing": sum(v is None for v in nets), "sessions": CHIP_SESSIONS},
         )
 

@@ -61,7 +61,7 @@
 | `not_applicable` | ETF 的產業相對強弱、月營收與估值 |
 | `no_group` | 基準日不屬於任何有效的官方產業 |
 | `group_not_scored` | 所屬產業基準日沒有族群分數 |
-| `not_published` | 來源在基準日（或區間內某一天）沒有列：還沒公布或還沒收集 |
+| `not_published` | 來源在基準日（或區間內某一天）沒有列：還沒公布或還沒收集。籌碼列只有融資、沒有法人檔（`institutional_source` 空）時同沒有列 |
 | `source_blank` | 來源的列存在、該值留空（例：虧損時交易所不計算本益比） |
 
 ## 批次讀取

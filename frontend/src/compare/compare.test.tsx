@@ -105,7 +105,8 @@ for (const [id, args, expected] of reasons) {
 
 // ---- the sources: each section names its own, once ----
 check(sectionSources(TWO.items, ['rs_market_20d', 'rs_group_20d']).join('、') === '臺灣證券交易所、臺灣證券交易所 加權指數、族群分數（系統計算）', `relative strength sources: ${sectionSources(TWO.items, ['rs_market_20d', 'rs_group_20d']).join('、')}`)
-check(sectionSources(TWO.items, ['pe_ratio', 'pb_ratio', 'dividend_yield']).join('、') === '臺灣證券交易所 本益比、殖利率及股價淨值比', 'valuation source once')
+check(sectionSources(TWO.items, ['pe_ratio', 'pb_ratio', 'dividend_yield']).join('|') === '臺灣證券交易所 本益比、殖利率及股價淨值比', 'valuation source once, its name kept whole')
+check(sectionSources([stock('TWSE', '1', 'x', { pe_ratio: value(1, 'twse_bwibbu_d') }), stock('TPEx', '2', 'y', { pe_ratio: value(1, 'tpex_pe_qry_date') })], ['pe_ratio']).join('|') === '臺灣證券交易所 本益比、殖利率及股價淨值比|證券櫃檯買賣中心 本益比、殖利率及股價淨值比', 'two exchanges: two names, neither cut at its 、')
 check(compareSourceLabel('tpex_index_ohlcv') === '證券櫃檯買賣中心' && compareSourceLabel('mystery') === 'mystery', 'an unlisted exchange feed by its exchange')
 check(sectionSources([stock('TWSE', '1', 'x', { pe_ratio: missing('not_published') })], ['pe_ratio']).length === 0, 'a missing value names no source')
 

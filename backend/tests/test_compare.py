@@ -211,6 +211,17 @@ def _seed(db: Session) -> None:
         )
     )
 
+    # A margin-only chip row on the stop's day: the stop explains it.
+    db.add(
+        ChipSnapshot(
+            instrument_id=halted.id,
+            trading_date=BASE,
+            margin_balance=10.0,
+            source="twse_margin",
+            margin_source="twse_margin",
+        )
+    )
+
     # Listed 4 sessions before the base date: no 20-session window, no revenue yet.
     new = _stock(db, "6999", "新上市", exchange="TPEx")
     for offset, day in enumerate(DAYS[-4:]):
@@ -223,6 +234,15 @@ def _seed(db: Session) -> None:
     sparse = _stock(db, "2500", "缺值股")
     for offset, day in enumerate(DAYS):
         _bar(db, sparse, day, 40.0 + offset % 4)
+    # The institutional file names the stock but leaves its values blank.
+    db.add(
+        ChipSnapshot(
+            instrument_id=sparse.id,
+            trading_date=BASE,
+            source="twse_t86",
+            institutional_source="twse_t86",
+        )
+    )
     loss = _stock(db, "2600", "虧損股")
     for offset, day in enumerate(DAYS):
         _bar(db, loss, day, 20.0)
@@ -454,6 +474,7 @@ def test_missing_values_say_why_and_are_never_zero(client):
     ):
         assert halted[name]["reason"] == "halted", name
     assert halted["rs_group_20d"]["reason"] == "no_group"
+    assert halted["institutional_net_5d"]["reason"] == "halted"
 
     new = _metrics(body, "TPEx:6999")
     assert new["change_1d"]["value"] is not None
@@ -467,7 +488,9 @@ def test_missing_values_say_why_and_are_never_zero(client):
     assert new["rs_group_20d"]["detail"]["group_name"] == "其他業"
 
     sparse = _metrics(body, "TWSE:2500")
-    assert sparse["institutional_net_1d"]["reason"] == "not_published"
+    assert sparse["institutional_net_1d"]["reason"] == "source_blank"
+    assert sparse["institutional_net_1d"]["source"] == "twse_t86"
+    assert sparse["institutional_net_5d"]["reason"] == "not_published"
     assert sparse["pe_ratio"]["reason"] == "not_published"
     assert sparse["revenue_yoy"]["reason"] == "not_published"
     assert sparse["rs_group_20d"]["reason"] == "no_group"

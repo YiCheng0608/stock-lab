@@ -100,17 +100,17 @@ const SOURCE_NAMES: Record<string, string> = {
   group_daily_scores: '族群分數（系統計算）',
 }
 
-// One stored source key ("twse", "twse_t86", "twse + twse_index_ohlcv") by name; an unlisted twse_… / tpex_… key by its
-// exchange, any other as stored.
+// A stored source ("twse", "twse_t86", "twse + twse_index_ohlcv") as names, one per feed; an unlisted twse_… / tpex_…
+// feed by its exchange, any other as stored.
+export function compareSourceNames(source: string): string[] {
+  return source.split(' + ').map((part) => {
+    const key = part.trim().toLowerCase()
+    return SOURCE_NAMES[key] ?? SOURCE_NAMES[key.split('_')[0]] ?? part.trim()
+  })
+}
+
 export function compareSourceLabel(source: string): string {
-  return source
-    .split(' + ')
-    .map((part) => {
-      const key = part.trim().toLowerCase()
-      // An unlisted official feed by its exchange (twse_…, tpex_…); anything else as stored.
-      return SOURCE_NAMES[key] ?? SOURCE_NAMES[key.split('_')[0]] ?? part.trim()
-    })
-    .join('、')
+  return compareSourceNames(source).join('、')
 }
 
 // The sources of a section's values across the stocks, each named once.
@@ -120,7 +120,7 @@ export function sectionSources(items: readonly CompareItem[], metrics: readonly 
     for (const item of items) {
       const source = item.metrics[metric]?.source
       if (!source || item.metrics[metric]?.value == null) continue
-      for (const name of compareSourceLabel(source).split('、')) if (!names.includes(name)) names.push(name)
+      for (const name of compareSourceNames(source)) if (!names.includes(name)) names.push(name)
     }
   }
   return names

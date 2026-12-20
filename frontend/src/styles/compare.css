@@ -2,7 +2,7 @@
 .compare-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
 .compare-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .compare-add .input { width: 12em; }
-.compare-base-date { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); }
+.compare-base-date { display: inline-flex; white-space: nowrap; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); }
 .compare-shift { margin: 0 0 var(--space-3); }
 .compare-pending { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .compare-pending li { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); }
@@ -21,6 +21,8 @@
 
 @media (max-width: 640px) {
   .compare-add .input { width: 9em; }
-  .compare-table .compare-metric { max-width: 7.5em; white-space: normal; }
+  /* The item column keeps about seven characters a line; the section title stays on screen while the stocks scroll. */
+  .compare-table .compare-metric { min-width: 7.5em; max-width: 7.5em; white-space: normal; }
+  .compare-section { position: sticky; left: var(--space-2); max-width: calc(100vw - 80px); }
   .compare-reason, .compare-note { max-width: 8em; }
 }
