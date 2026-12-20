@@ -924,6 +924,11 @@ def touch_targets(run: Run, shots: list[Shot]) -> str:
                 continue
             where = f"{shot.name}-{width}"
             if not meta.get("ready") or meta.get("missingClicks"):
+                reason = run.env_reason(meta)
+                if reason:
+                    raise Environment(
+                        f"{where} 未 ready，{reason}" + pending_note(meta)
+                    )
                 raise Undetermined(
                     f"{where} 未 ready {meta.get('missingClicks') or ''}".strip()
                     + pending_note(meta)

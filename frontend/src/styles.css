@@ -1222,16 +1222,21 @@ details.strategy-observation:not([open]) { display: block; padding: var(--space-
   .check-label, .stocks-filter-row .check-label { min-height: var(--touch-target); }
   .btn, .secondary-button, .delete-button, .tab, .filter-chip, .candidate-ai-toggle { justify-content: center; min-width: var(--touch-target); }
   .secondary-nav a { justify-content: center; min-width: var(--touch-target); }
-  .secondary-nav a, .ma-toggle, .cutoff-toggle {
+  .secondary-nav a, .ma-toggle {
     display: inline-flex; align-items: center; min-height: var(--touch-target);
     margin-block: calc((1lh - var(--touch-target)) / 2);
   }
+  /* The cutoff switch is a .btn (1px border) with var(--space-1) padding above and below: its own height is taken back,
+     not one line's (Issue 1667 review). */
+  .cutoff-toggle { margin-block: calc((1lh + 2 * var(--space-1) + 2px - var(--touch-target)) / 2); }
   /* Links in text keep their display (an inline-flex link would drop the space between its code and name): padding grows
      the hit box (an inline box's padding moves nothing; a blockified one's is taken back by the margin). */
   a.symbol-link, a.back-link {
     padding-block: calc((var(--touch-target) - 1em) / 2);
     margin-block: calc((1em - var(--touch-target)) / 2);
   }
+  /* The back link keeps its var(--space-4) gap to the card below (.back-link) on top of the taken-back padding. */
+  a.back-link { margin-bottom: calc((1em - var(--touch-target)) / 2 + var(--space-4)); }
   /* The rank buttons keep their box and their place: a transparent border (outside the painted padding box) makes the hit
      box 24px larger each way, and the same negative margin takes it back. */
   .candidate-rank.candidate-rank-button {

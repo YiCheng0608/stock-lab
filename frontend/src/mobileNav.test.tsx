@@ -8,7 +8,8 @@ import { actionFiltersFromSearch, actionFiltersSearch } from './actions/actionTi
 import { Navbar, menuEscape } from './components/Navbar'
 import { appReturnMemory } from './components/useReturnMemory'
 import { createAppQueryClient } from './dataCache'
-import { createReturnMemory, returnLinkText, returnTarget } from './returnMemory'
+import { applyReturn, createReturnMemory, RESTORE_MS, returnLinkText, returnTarget } from './returnMemory'
+import type { ReturnAction } from './returnMemory'
 import { createSuggestController, stockSearchPath } from './search'
 import type { SuggestTimer, Suggestion } from './search'
 import { ReturnLink } from './stock/StockPage'
@@ -80,6 +81,26 @@ function memory() {
   const forward = m.visit(at('c', '/stocks/TWSE/9101'), 'POP')
   check(forward.kind === 'restore' && forward.y === 500, `forward again restores that page too: ${JSON.stringify(forward)}`)
   check(m.visit(at('x', '/stocks'), 'POP').kind === 'keep', 'an entry from before a reload is the browser\'s')
+  // Another tab or 資料截止 of the same stock page, pushed or replaced, keeps the place and the list it came from
+  // (完整條件 → scrolls to the tabs itself; Issue 1667 review).
+  const tabs = createReturnMemory()
+  tabs.visit(at('l', '/stocks', '?type=etf'), 'PUSH')
+  tabs.visit(at('s', '/stocks/TWSE/9101'), 'PUSH')
+  tabs.scrolled(700)
+  // 完整條件 → and the tabs replace the entry (a push would put the stock page itself before it, so the browser's back
+  // would not reach the list).
+  // The stock page renders (and asks for its back link) before the Shell records the new entry.
+  check(returnTarget(tabs.previous('t', 'REPLACE')).path === '/stocks?type=etf' && returnTarget(tabs.previous('t2', 'PUSH')).path === '/stocks', 'before the visit, a replace already knows the list; a push is opened from the shown page')
+  const tab = tabs.visit(at('t', '/stocks/TWSE/9101', '?tab=research'), 'REPLACE')
+  check(tab.kind === 'keep' && tabs.entry('t')?.y === 700, `完整條件 → (replace) keeps the place: ${JSON.stringify(tab)}`)
+  check(returnTarget(tabs.previous('t')).path === '/stocks?type=etf' && returnTarget(tabs.previous('t')).back, `and its back link still returns to the list: ${JSON.stringify(tabs.previous('t'))}`)
+  const pushed = createReturnMemory()
+  pushed.visit(at('s', '/stocks/TWSE/9101'), 'PUSH')
+  pushed.scrolled(700)
+  check(pushed.visit(at('t', '/stocks/TWSE/9101', '?tab=research'), 'PUSH').kind === 'keep', 'a pushed query change of the same page still keeps its place')
+  const asOf = tabs.visit(at('u', '/stocks/TWSE/9101', '?tab=research&as_of=2026-10-01'), 'REPLACE')
+  check(asOf.kind === 'keep' && returnTarget(tabs.previous('u')).path === '/stocks?type=etf', `a 資料截止 change keeps it too: ${JSON.stringify(tabs.previous('u'))}`)
+  check(tabs.visit(at('v', '/stocks/TWSE/2330'), 'PUSH').kind === 'top' && tabs.previous('v')?.path === '/stocks/TWSE/9101?tab=research&as_of=2026-10-01', 'another stock opens at the top and returns to the one before')
   const small = createReturnMemory(3)
   for (const key of ['1', '2', '3', '4']) small.visit(at(key, '/'), 'PUSH')
   check(small.entry('1') === null && small.entry('4') !== null, 'the memory keeps a bounded number of entries')
@@ -87,6 +108,62 @@ function memory() {
   const label = (path: string | null) => returnLinkText(returnTarget(path === null ? null : { path }).label)
   check(label('/watch?view=all') === '← 回到我的追蹤' && label('/') === '← 回到今日名單' && label('/themes/12') === '← 回到族群' && label('/stocks') === '← 回到個股', 'the back link names the list it returns to')
   check(label('/stocks/TWSE/2330') === '← 回到個股' && label(null) === '← 回到個股' && !returnTarget(null).back, 'from another stock page or a fresh tab it goes to the directory')
+}
+
+// ---- the restore itself: frame by frame until the page is tall enough, then the focus; the user's input wins ----
+function fakeWindow(heights: number[]) {
+  // heights[i]: how far the page can scroll at frame i (a list still loading grows).
+  const log: string[] = []
+  let frame = 0
+  let y = 0
+  let time = 0
+  let pending: (() => void) | null = null
+  let listener: (() => void) | null = null
+  const win = {
+    scrollTo: (to: number) => { y = Math.min(to, heights[Math.min(frame, heights.length - 1)]) },
+    scrollY: () => y,
+    now: () => time,
+    frame: (callback: () => void) => { pending = callback; return frame + 1 },
+    cancelFrame: () => { pending = null },
+    onUserInput: (next: () => void) => { listener = next; log.push('listen'); return () => { listener = null; log.push('unlisten') } },
+    focusLink: (href: string) => { log.push(`focus ${href}`) },
+  }
+  const tick = (ms = 16) => { frame += 1; time += ms; const next = pending; pending = null; next?.() }
+  return { win, log, tick, y: () => y, waiting: () => pending !== null, input: () => listener?.() }
+}
+
+function restore() {
+  const action: ReturnAction = { kind: 'restore', y: 900, focusHref: '/stocks/TWSE/0056' }
+  const grows = fakeWindow([300, 600, 900])
+  applyReturn(action, grows.win)
+  check(grows.y() === 300 && grows.waiting() && !grows.log.some((line) => line.startsWith('focus')), `a short page is scrolled as far as it goes, then tried again: y=${grows.y()}`)
+  grows.tick()
+  grows.tick()
+  check(grows.y() === 900 && !grows.waiting() && JSON.stringify(grows.log) === '["listen","unlisten","focus /stocks/TWSE/0056"]', `once tall enough: the old place, then the focus: ${JSON.stringify(grows.log)}`)
+  const never = fakeWindow([400])
+  applyReturn(action, never.win)
+  never.tick(RESTORE_MS / 2)
+  check(never.waiting(), 'it keeps trying within the time limit')
+  never.tick(RESTORE_MS / 2 + 1)
+  check(!never.waiting() && never.y() === 400 && never.log.includes('focus /stocks/TWSE/0056'), `past ${RESTORE_MS} ms it stops where it got and still focuses: ${JSON.stringify(never.log)}`)
+  const user = fakeWindow([300, 600, 900])
+  applyReturn(action, user.win)
+  user.input()
+  user.tick()
+  check(user.y() === 300 && !user.waiting() && JSON.stringify(user.log) === '["listen","unlisten"]', `the user scrolling or typing first stops it, without taking the focus: ${JSON.stringify(user.log)}`)
+  const cancelled = fakeWindow([300, 900])
+  applyReturn(action, cancelled.win)()
+  cancelled.tick()
+  check(cancelled.y() === 300 && !cancelled.log.some((line) => line.startsWith('focus')), 'leaving the page meanwhile cancels it')
+  const top = fakeWindow([2000])
+  top.win.scrollTo(800)
+  applyReturn({ kind: 'top' }, top.win)
+  check(top.y() === 0 && JSON.stringify(top.log) === '[]', 'a new page goes to the top at once')
+  const keep = fakeWindow([2000])
+  keep.win.scrollTo(800)
+  applyReturn({ kind: 'keep' }, keep.win)
+  applyReturn({ kind: 'anchor' }, keep.win)
+  check(keep.y() === 800, 'keep and anchor leave the place alone')
 }
 
 // ---- AC-2: the keyboard path, navbar search → stock page → back to the list ----
@@ -233,10 +310,15 @@ async function backKeepsList() {
 urlState()
 memory()
 touchRules()
+restore()
 
 // Driven (and awaited) by scripts/ci-test.cjs, so the next suite's fake fetch never runs while these wait on theirs.
 export async function runMobileNavChecks(): Promise<number> {
-  await keyboardPath()
+  try {
+    await keyboardPath()
+  } finally {
+    appReturnMemory.reset() // keyboardPath walks the app's own memory: leave it as the app starts
+  }
   await backKeepsList()
   if (failures.length) throw new Error(`${failures.length} of ${checks} mobile navigation checks failed:\n- ${failures.join('\n- ')}`)
   console.log(`mobile navigation ${checks} checks passed`)

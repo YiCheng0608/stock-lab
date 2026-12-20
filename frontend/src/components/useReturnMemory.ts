@@ -1,14 +1,11 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router-dom'
 
-import { createReturnMemory, returnTarget } from '../returnMemory'
-import type { ReturnAction } from '../returnMemory'
+import { applyReturn, createReturnMemory, returnTarget } from '../returnMemory'
+import type { ReturnWindow } from '../returnMemory'
 
 // The app's one memory (Issue 1667): the Shell feeds it, the stock page's back link reads it.
 export const appReturnMemory = createReturnMemory()
-
-// How long a restore keeps trying while the page still grows to its old height (a list not in the cache loads first).
-const RESTORE_MS = 3000
 
 const canUseDom = () => typeof window !== 'undefined' && typeof document !== 'undefined'
 // A server render (the tests) has no layout; useLayoutEffect would only warn there.
@@ -22,33 +19,19 @@ function focusLink(href: string) {
   if (link && (document.activeElement === null || document.activeElement === document.body)) link.focus({ preventScroll: true })
 }
 
-function apply(action: ReturnAction) {
-  if (action.kind === 'top') window.scrollTo(0, 0)
-  if (action.kind !== 'restore') return () => undefined
-  const { y, focusHref } = action
-  const started = Date.now()
-  let frame = 0
-  let stopped = false
-  const stop = () => {
-    stopped = true
-    window.cancelAnimationFrame(frame)
-    for (const name of ['wheel', 'touchstart', 'keydown'] as const) window.removeEventListener(name, stop)
-  }
-  // The user scrolling or typing first wins over the restore.
-  for (const name of ['wheel', 'touchstart', 'keydown'] as const) window.addEventListener(name, stop, { passive: true })
-  const attempt = () => {
-    if (stopped) return
-    window.scrollTo(0, y)
-    if (Math.abs(window.scrollY - y) <= 1 || Date.now() - started > RESTORE_MS) {
-      stop()
-      if (focusHref) focusLink(focusHref)
-      return
-    }
-    frame = window.requestAnimationFrame(attempt)
-  }
-  attempt()
-  return stop
-}
+const USER_INPUT = ['wheel', 'touchstart', 'keydown'] as const
+const browserWindow = (): ReturnWindow => ({
+  scrollTo: (y) => window.scrollTo(0, y),
+  scrollY: () => window.scrollY,
+  now: () => Date.now(),
+  frame: (callback) => window.requestAnimationFrame(callback),
+  cancelFrame: (id) => window.cancelAnimationFrame(id),
+  onUserInput: (listener) => {
+    for (const name of USER_INPUT) window.addEventListener(name, listener, { passive: true })
+    return () => { for (const name of USER_INPUT) window.removeEventListener(name, listener) }
+  },
+  focusLink,
+})
 
 // Shell: scroll and focus per history entry (returnMemory.ts). The browser's own restore is off while the app runs,
 // since it fires before a list has drawn.
@@ -84,12 +67,13 @@ export function useReturnMemory() {
   useBeforePaint(() => {
     const action = appReturnMemory.visit(location, type)
     if (!canUseDom()) return undefined
-    return apply(action)
+    return applyReturn(action, browserWindow())
   }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // The stock page's 「← 回到{列表}」: the list it was opened from, by the browser's back, else /stocks.
 export function useReturnTarget() {
   const location = useLocation()
-  return returnTarget(appReturnMemory.previous(location.key))
+  const type = useNavigationType()
+  return returnTarget(appReturnMemory.previous(location.key, type))
 }

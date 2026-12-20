@@ -22,7 +22,8 @@ const USAGE = `usage: node tools/ops/screenshot.cjs --url <page> --out <dir> [op
   --click <css>        after the page is ready, click this element and wait again;
                        repeatable, in order (e.g. --click '#stock-tab-research')
   --type <css>=<text>  after the clicks, focus this element, type the text and wait again;
-                       repeatable, in order (e.g. --type '.navbar-search input=示範')
+                       repeatable, in order (e.g. --type '.navbar-search input=示範'); split at the
+                       first "=", so the selector cannot contain "=" (the text can)
   --timeout-ms <n>     per-width ready timeout; default 60000
   --browser <path>     browser executable; default $SCREENSHOT_BROWSER, then Edge, then Chrome
   -h, --help           show this help

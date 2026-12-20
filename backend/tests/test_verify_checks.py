@@ -4629,6 +4629,18 @@ def test_touch_checks_are_undetermined_without_a_measurement(tmp_path):
         page_checks.t31(
             FakeRun(tmp_path, {}, {}, metas=_touch_metas("today", _touch(0)))
         )
+    # Real data: a page not ready on an /api/ 5xx that a direct GET answers 200 is the
+    # host, not the page (同 Run.text, #609).
+    metas = _touch_metas("today", _touch(), ready=False)
+    metas["today"][390]["httpErrors"] = ["503 http://web/api/dashboard"]
+    run = FakeRun(tmp_path, {}, {}, metas=metas)
+    run.rechecked = {"dashboard": 200}
+    with pytest.raises(page_checks.Environment, match="today-390 未 ready，截圖時 API"):
+        page_checks.t31(run)
+    run.env_checks = False  # --fixture: no excuse
+    with pytest.raises(page_checks.Undetermined) as error:
+        page_checks.t31(run)
+    assert not isinstance(error.value, page_checks.Environment)
 
 
 def test_s18_measures_the_directory_the_search_and_the_stock_page(tmp_path):
