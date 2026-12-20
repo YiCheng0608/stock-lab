@@ -84,6 +84,7 @@
 | A17 | CI | 回看明細 | 在 A14 之後。逐日明細列（`^YYYY/MM/DD\t第 n 日\t`）的行數 = 兩份 `items` 的 `sessions_observed` 總和；`tracking-plan.json` 的每個 `sessions[]` 有一列 `<session_date 斜線>\t第 <session_no> 日\t<狀態>`（`not_triggered` 未觸發、`active` 已模擬成交、`target_1_hit` 達標、`invalidated` 失效、`ambiguous` 順序不明、`suspended` 停牌），最後一列日期等於該計畫的 `last_session_date` |
 | A18 | CI | 我的追蹤與舊網址轉址 | `actions`（`/watch`）與 `actions-legacy`（`/actions?from=legacy#plan-0`）兩份 1280 文字都沒有 `找不到此頁。`，而且整行 `追蹤與提醒` 的下一行是 `我的追蹤`（頁面標題；導覽列也有 `我的追蹤`，所以以眉標定位）；`actions-legacy` 截圖結果的 `finalUrl`（`screenshot.cjs` 回報瀏覽器最後停在的網址）的路徑、查詢與錨點是 `/watch?from=legacy#plan-0`：只看文字分不出轉址與在 `/actions` 直接渲染（#493 review） |
 | A19 | CI | 我的追蹤不出現已拿掉的說明文字（#732） | 讀 `actions-1280.txt`、`actions-390.txt` 與 `actions-legacy-1280.txt`。`REMOVED_COPY`（同今日 T23）任何一句出現就失敗，列出截圖、句子與所在行。#732 前頁首「說明」有用途句與「自選標的一律顯示…」、我的庫存有「持倉風險列在行動列表最上方」「來源稽核原股數」「記錄資料時間 … .000000」與算式標籤、計畫區有「計畫價位來自建立當日…」、每筆展開標題是「版本、來源與逐日明細」且來源行有 `plan_tracking_v2` 等版本、逐日表有「價格為當日原始日線…」，所以改前失敗。展開標題改為 `來源與逐日明細`，A14 以它切每張卡的範圍 |
+| A20 | CI | 手機觸控區（#1667） | 判法同 today T31，量 `actions-390`、`actions-touch-360`、`actions-touch-430` |
 
 ## 陷阱
 
