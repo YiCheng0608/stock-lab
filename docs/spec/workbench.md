@@ -51,7 +51,7 @@
 | --- | --- | --- |
 | `GET /api/workbench/flow?date=YYYY-MM-DD` | 共用 | 不給 `date` 時取最新資料日。產業、題材兩榜每個 active 群組的名次、5 日前名次、成員數、`share`、`Δ_5/10/20`、`RS_1/5/10/20`、廣度、`trend_5/10/20`、`turnover_missing`、代表股；`inflow[]`／`outflow[]`；整榜無資料時 `empty_reason` |
 | `GET /api/workbench/hot-stocks?session_date=YYYY-MM-DD` | 共用 | 不給時取最新一個有 champion 判讀（完成或失敗）的名單日 D；T 是 D 之前最後一個交易日。兩榜熱門前 5 的代表股各帶短線、波段的狀態（`code`、`label`、`detail`），兩份名單的今日狀態與名單日 |
-| `GET /api/workbench/mine` | 個人（`no-store`） | 我的股票：持股（`shares > 0`）、未取消的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
+| `GET /api/workbench/mine` | 個人（`no-store`） | 我的股票：持股（`shares > 0`）、進行中（`pending`／`triggered`，[追蹤計畫狀態](tracking.md#使用者追蹤計畫)）的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
 
 - 三支都只讀、不寫 DB。名單狀態的判定沿用 briefing_flow 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
 - **個人資料隔離**（#1666）：兩支共用端點的回應不含持股、追蹤、自選推導的欄位，也不收個人參數；個人資料只由 `mine` 提供，前端把兩邊合併來標「我的 N 檔」與排序。計時紀錄照 #1661 共通規則 2，不記持股與查詢值。
