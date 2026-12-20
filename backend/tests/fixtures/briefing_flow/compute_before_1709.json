@@ -1,0 +1,1119 @@
+{
+ "lists": {
+  "boards": {
+   "industry": {
+    "board": "industry",
+    "empty_reason": null,
+    "groups": 2,
+    "hot": [
+     {
+      "breadth": {
+       "down": 0,
+       "flat": 0,
+       "up": 3
+      },
+      "group_id": "ind_a",
+      "members": 3,
+      "name": "甲產業",
+      "prior_rank": 2,
+      "prior_share": 0.375,
+      "rank": 1,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 2,
+        "name": "A1名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "selected",
+          "detail": "第 1 名",
+          "label": "入選"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A1",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 3,
+        "name": "A2名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "risk",
+          "detail": "第 2 名，價位未顯示（risk_reward_below_min）",
+          "label": "風險"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A2",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 4,
+        "name": "A3名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "levels",
+          "detail": "第 3 名，價位未通過核對（order）",
+          "label": "價位失效"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A3",
+        "turnover": 200.0
+       }
+      ],
+      "return_1d": 0.10000000000000009,
+      "return_5d": 0.10000000000000009,
+      "rs_1d": 0.09000000000000008,
+      "rs_5d": 0.09000000000000008,
+      "share": 0.6,
+      "share_change_pp": 22.499999999999996,
+      "trend": "warming",
+      "turnover_missing": 0,
+      "with_return": 3
+     },
+     {
+      "breadth": {
+       "down": 3,
+       "flat": 0,
+       "up": 0
+      },
+      "group_id": "ind_b",
+      "members": 3,
+      "name": "乙產業",
+      "prior_rank": null,
+      "prior_share": 0.375,
+      "rank": 2,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 5,
+        "name": "B1名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "ranked",
+          "detail": "池內第 4 名，AI 未挑",
+          "label": "排序"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B1",
+        "turnover": 50.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 6,
+        "name": "B2名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "cap",
+          "detail": "theme_cap",
+          "label": "限額"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B2",
+        "turnover": 50.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 7,
+        "name": "B3名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "outside_pool",
+          "detail": "候選池沒有收它",
+          "label": "候選池外"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B3",
+        "turnover": 50.0
+       }
+      ],
+      "return_1d": -0.09999999999999998,
+      "return_5d": -0.09999999999999998,
+      "rs_1d": -0.10999999999999999,
+      "rs_5d": -0.10999999999999999,
+      "share": 0.15,
+      "share_change_pp": -22.5,
+      "trend": "cooling",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "inflow": [
+     {
+      "breadth": {
+       "down": 0,
+       "flat": 0,
+       "up": 3
+      },
+      "group_id": "ind_a",
+      "members": 3,
+      "name": "甲產業",
+      "prior_share": 0.375,
+      "return_1d": 0.10000000000000009,
+      "return_5d": 0.10000000000000009,
+      "rs_1d": 0.09000000000000008,
+      "rs_5d": 0.09000000000000008,
+      "share": 0.6,
+      "share_change_pp": 22.499999999999996,
+      "trend": "warming",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "label": "產業（官方產業別）",
+    "outflow": [
+     {
+      "breadth": {
+       "down": 3,
+       "flat": 0,
+       "up": 0
+      },
+      "group_id": "ind_b",
+      "members": 3,
+      "name": "乙產業",
+      "prior_share": 0.375,
+      "return_1d": -0.09999999999999998,
+      "return_5d": -0.09999999999999998,
+      "rs_1d": -0.10999999999999999,
+      "rs_5d": -0.10999999999999999,
+      "share": 0.15,
+      "share_change_pp": -22.5,
+      "trend": "cooling",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "prior_rank_date": "2026-12-09",
+    "rank_date": "2026-12-16",
+    "rank_source": "hot_group_v1"
+   },
+   "theme": {
+    "board": "theme",
+    "empty_reason": null,
+    "groups": 1,
+    "hot": [
+     {
+      "breadth": {
+       "down": 1,
+       "flat": 1,
+       "up": 1
+      },
+      "group_id": "th_x",
+      "members": 3,
+      "name": "跨業題材",
+      "prior_rank": null,
+      "prior_share": 0.375,
+      "rank": 1,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 2,
+        "name": "A1名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "selected",
+          "detail": "第 1 名",
+          "label": "入選"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A1",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 8,
+        "name": "X1名",
+        "return_1d": 0.0,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "沒入選但沒有記原因",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "X1",
+        "turnover": 100.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 5,
+        "name": "B1名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "ranked",
+          "detail": "池內第 4 名，AI 未挑",
+          "label": "排序"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（訂閱用量已達上限）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B1",
+        "turnover": 50.0
+       }
+      ],
+      "return_1d": 3.700743415417188e-17,
+      "return_5d": 3.700743415417188e-17,
+      "rs_1d": -0.009999999999999972,
+      "rs_5d": -0.009999999999999972,
+      "share": 0.35,
+      "share_change_pp": -2.500000000000002,
+      "trend": "cooling",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "inflow": [],
+    "label": "跨業題材（題材表）",
+    "outflow": [
+     {
+      "breadth": {
+       "down": 1,
+       "flat": 1,
+       "up": 1
+      },
+      "group_id": "th_x",
+      "members": 3,
+      "name": "跨業題材",
+      "prior_share": 0.375,
+      "return_1d": 3.700743415417188e-17,
+      "return_5d": 3.700743415417188e-17,
+      "rs_1d": -0.009999999999999972,
+      "rs_5d": -0.009999999999999972,
+      "share": 0.35,
+      "share_change_pp": -2.500000000000002,
+      "trend": "cooling",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "prior_rank_date": null,
+    "rank_date": "2026-12-16",
+    "rank_source": "theme_heat_v1"
+   }
+  },
+  "data_date": "2026-12-16",
+  "empty_reason": null,
+  "lists": {
+   "hold": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": "2026-12-17T00:15:00+00:00",
+     "generated_text": "08:15",
+     "list_date": "2026-12-16",
+     "pick_count": 3,
+     "reading_id": 1,
+     "reason": null,
+     "reason_text": null,
+     "stale": null,
+     "state": "new",
+     "state_text": "今日新單",
+     "status": "done",
+     "text": "今日新單",
+     "trigger": "scheduler"
+    },
+    "kind": "hold",
+    "label": "波段",
+    "list_date": "2026-12-16",
+    "picks": 3,
+    "pool_note": null,
+    "pool_read": true,
+    "pool_run_ids": [
+     1
+    ],
+    "pool_versions": [
+     "candidate_pool_v2",
+     "candidate_pool_v1"
+    ],
+    "prompt_version": "ai_hold_v1",
+    "reading_id": 1,
+    "reason": null,
+    "status": "done"
+   },
+   "short": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": null,
+     "generated_text": null,
+     "list_date": null,
+     "pick_count": null,
+     "reading_id": 2,
+     "reason": "rate_limited",
+     "reason_text": "訂閱用量已達上限",
+     "stale": null,
+     "state": "failed",
+     "state_text": "今日失敗",
+     "status": "failed",
+     "text": "今日失敗：訂閱用量已達上限",
+     "trigger": "scheduler"
+    },
+    "kind": "short",
+    "label": "短線",
+    "list_date": "2026-12-16",
+    "picks": 0,
+    "pool_note": "判讀時還沒有池的紀錄（池是之後才算的）",
+    "pool_read": false,
+    "pool_run_ids": [],
+    "pool_versions": [
+     "short_pool_v1"
+    ],
+    "prompt_version": "ai_short_v1",
+    "reading_id": 2,
+    "reason": "rate_limited",
+    "status": "failed"
+   }
+  },
+  "market": [
+   {
+    "breadth": {
+     "advancers": 500,
+     "decliners": 400,
+     "limit_down": null,
+     "limit_up": null,
+     "not_comparable": null,
+     "scope": "fixture",
+     "unchanged": 100,
+     "unmatched": null
+    },
+    "exchange": "TWSE",
+    "index": {
+     "change": 1.0,
+     "change_pct": 0.01,
+     "change_pct_method": "official",
+     "close": 101.0,
+     "name": "加權指數"
+    },
+    "source": {
+     "collected_at": "2026-12-16T08:00:00+00:00",
+     "data_as_of": null,
+     "label": "臺灣證券交易所",
+     "raw_payload_id": null
+    },
+    "status": "available",
+    "turnover": {
+     "scope": "twse_all_securities",
+     "scope_label": "集中市場總計（含 ETF、權證等）",
+     "value": 400000000000
+    }
+   },
+   {
+    "exchange": "TPEx",
+    "latest_trading_date": null,
+    "reason": "not_collected",
+    "status": "unavailable"
+   }
+  ],
+  "session_date": "2026-12-17",
+  "sessions": [
+   "2026-12-09",
+   "2026-12-10",
+   "2026-12-11",
+   "2026-12-14",
+   "2026-12-15",
+   "2026-12-16"
+  ],
+  "spec": "docs/spec/briefing_flow.md",
+  "total_turnover": 1000.0,
+  "us": [
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "S&P 500",
+    "reason": "not_collected",
+    "series_id": "^GSPC",
+    "status": "unavailable",
+    "symbol": "SPX"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "NASDAQ 綜合指數",
+    "reason": "not_collected",
+    "series_id": "^IXIC",
+    "status": "unavailable",
+    "symbol": "IXIC"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "道瓊工業指數",
+    "reason": "not_collected",
+    "series_id": "^DJI",
+    "status": "unavailable",
+    "symbol": "DJI"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "費城半導體指數",
+    "reason": "not_collected",
+    "series_id": "^SOX",
+    "status": "unavailable",
+    "symbol": "SOX"
+   }
+  ],
+  "version": "briefing_flow_v1"
+ },
+ "missing": {
+  "boards": {
+   "industry": {
+    "board": "industry",
+    "empty_reason": null,
+    "groups": 2,
+    "hot": [
+     {
+      "breadth": {
+       "down": 0,
+       "flat": 0,
+       "up": 3
+      },
+      "group_id": "ind_a",
+      "members": 3,
+      "name": "甲產業",
+      "prior_rank": 2,
+      "prior_share": 0.3571428571428571,
+      "rank": 1,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 2,
+        "name": "A1名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A1",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 3,
+        "name": "A2名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A2",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 4,
+        "name": "A3名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A3",
+        "turnover": 200.0
+       }
+      ],
+      "return_1d": 0.10000000000000009,
+      "return_5d": 0.10000000000000009,
+      "rs_1d": 0.09000000000000008,
+      "rs_5d": 0.09000000000000008,
+      "share": 0.631578947368421,
+      "share_change_pp": 27.44360902255639,
+      "trend": "warming",
+      "turnover_missing": 0,
+      "with_return": 3
+     },
+     {
+      "breadth": {
+       "down": 3,
+       "flat": 0,
+       "up": 0
+      },
+      "group_id": "ind_b",
+      "members": 3,
+      "name": "乙產業",
+      "prior_rank": null,
+      "prior_share": 0.38571428571428573,
+      "rank": 2,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 5,
+        "name": "B1名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B1",
+        "turnover": 50.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 7,
+        "name": "B3名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B3",
+        "turnover": 50.0
+       }
+      ],
+      "return_1d": -0.09999999999999998,
+      "return_5d": -0.09999999999999998,
+      "rs_1d": -0.10999999999999999,
+      "rs_5d": -0.10999999999999999,
+      "share": 0.10526315789473684,
+      "share_change_pp": -28.045112781954888,
+      "trend": "cooling",
+      "turnover_missing": 1,
+      "with_return": 3
+     }
+    ],
+    "inflow": [
+     {
+      "breadth": {
+       "down": 0,
+       "flat": 0,
+       "up": 3
+      },
+      "group_id": "ind_a",
+      "members": 3,
+      "name": "甲產業",
+      "prior_share": 0.3571428571428571,
+      "return_1d": 0.10000000000000009,
+      "return_5d": 0.10000000000000009,
+      "rs_1d": 0.09000000000000008,
+      "rs_5d": 0.09000000000000008,
+      "share": 0.631578947368421,
+      "share_change_pp": 27.44360902255639,
+      "trend": "warming",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "label": "產業（官方產業別）",
+    "outflow": [
+     {
+      "breadth": {
+       "down": 3,
+       "flat": 0,
+       "up": 0
+      },
+      "group_id": "ind_b",
+      "members": 3,
+      "name": "乙產業",
+      "prior_share": 0.38571428571428573,
+      "return_1d": -0.09999999999999998,
+      "return_5d": -0.09999999999999998,
+      "rs_1d": -0.10999999999999999,
+      "rs_5d": -0.10999999999999999,
+      "share": 0.10526315789473684,
+      "share_change_pp": -28.045112781954888,
+      "trend": "cooling",
+      "turnover_missing": 1,
+      "with_return": 3
+     }
+    ],
+    "prior_rank_date": "2026-12-09",
+    "rank_date": "2026-12-16",
+    "rank_source": "hot_group_v1"
+   },
+   "theme": {
+    "board": "theme",
+    "empty_reason": null,
+    "groups": 1,
+    "hot": [
+     {
+      "breadth": {
+       "down": 1,
+       "flat": 1,
+       "up": 1
+      },
+      "group_id": "th_x",
+      "members": 3,
+      "name": "跨業題材",
+      "prior_rank": null,
+      "prior_share": 0.3571428571428571,
+      "rank": 1,
+      "representatives": [
+       {
+        "exchange": "TWSE",
+        "instrument_id": 2,
+        "name": "A1名",
+        "return_1d": 0.10000000000000009,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "A1",
+        "turnover": 200.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 8,
+        "name": "X1名",
+        "return_1d": 0.0,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "X1",
+        "turnover": 100.0
+       },
+       {
+        "exchange": "TWSE",
+        "instrument_id": 5,
+        "name": "B1名",
+        "return_1d": -0.09999999999999998,
+        "status": {
+         "hold": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         },
+         "short": {
+          "code": "no_data",
+          "detail": "今天名單未產出（沒有產出紀錄）",
+          "label": "無資料"
+         }
+        },
+        "symbol": "B1",
+        "turnover": 50.0
+       }
+      ],
+      "return_1d": 3.700743415417188e-17,
+      "return_5d": 3.700743415417188e-17,
+      "rs_1d": -0.009999999999999972,
+      "rs_5d": -0.009999999999999972,
+      "share": 0.3684210526315789,
+      "share_change_pp": 1.1278195488721832,
+      "trend": "mixed",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "inflow": [
+     {
+      "breadth": {
+       "down": 1,
+       "flat": 1,
+       "up": 1
+      },
+      "group_id": "th_x",
+      "members": 3,
+      "name": "跨業題材",
+      "prior_share": 0.3571428571428571,
+      "return_1d": 3.700743415417188e-17,
+      "return_5d": 3.700743415417188e-17,
+      "rs_1d": -0.009999999999999972,
+      "rs_5d": -0.009999999999999972,
+      "share": 0.3684210526315789,
+      "share_change_pp": 1.1278195488721832,
+      "trend": "mixed",
+      "turnover_missing": 0,
+      "with_return": 3
+     }
+    ],
+    "label": "跨業題材（題材表）",
+    "outflow": [],
+    "prior_rank_date": null,
+    "rank_date": "2026-12-16",
+    "rank_source": "theme_heat_v1"
+   }
+  },
+  "data_date": "2026-12-16",
+  "empty_reason": null,
+  "lists": {
+   "hold": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": null,
+     "generated_text": null,
+     "list_date": null,
+     "pick_count": null,
+     "reading_id": null,
+     "reason": "missing",
+     "reason_text": "沒有產出紀錄",
+     "stale": null,
+     "state": "missing",
+     "state_text": "今日未產出",
+     "status": "missing",
+     "text": "今日未產出：沒有產出紀錄",
+     "trigger": null
+    },
+    "kind": "hold",
+    "label": "波段",
+    "list_date": null,
+    "picks": 0,
+    "pool_note": null,
+    "pool_read": false,
+    "pool_run_ids": [],
+    "pool_versions": [
+     "candidate_pool_v2",
+     "candidate_pool_v1"
+    ],
+    "prompt_version": null,
+    "reading_id": null,
+    "reason": "no_reading",
+    "status": "missing"
+   },
+   "short": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": null,
+     "generated_text": null,
+     "list_date": null,
+     "pick_count": null,
+     "reading_id": null,
+     "reason": "missing",
+     "reason_text": "沒有產出紀錄",
+     "stale": null,
+     "state": "missing",
+     "state_text": "今日未產出",
+     "status": "missing",
+     "text": "今日未產出：沒有產出紀錄",
+     "trigger": null
+    },
+    "kind": "short",
+    "label": "短線",
+    "list_date": null,
+    "picks": 0,
+    "pool_note": null,
+    "pool_read": false,
+    "pool_run_ids": [],
+    "pool_versions": [
+     "short_pool_v1"
+    ],
+    "prompt_version": null,
+    "reading_id": null,
+    "reason": "no_reading",
+    "status": "missing"
+   }
+  },
+  "market": [
+   {
+    "breadth": {
+     "advancers": 500,
+     "decliners": 400,
+     "limit_down": null,
+     "limit_up": null,
+     "not_comparable": null,
+     "scope": "fixture",
+     "unchanged": 100,
+     "unmatched": null
+    },
+    "exchange": "TWSE",
+    "index": {
+     "change": 1.0,
+     "change_pct": 0.01,
+     "change_pct_method": "official",
+     "close": 101.0,
+     "name": "加權指數"
+    },
+    "source": {
+     "collected_at": "2026-12-16T08:00:00+00:00",
+     "data_as_of": null,
+     "label": "臺灣證券交易所",
+     "raw_payload_id": null
+    },
+    "status": "available",
+    "turnover": {
+     "scope": "twse_all_securities",
+     "scope_label": "集中市場總計（含 ETF、權證等）",
+     "value": 400000000000
+    }
+   },
+   {
+    "exchange": "TPEx",
+    "latest_trading_date": null,
+    "reason": "not_collected",
+    "status": "unavailable"
+   }
+  ],
+  "session_date": "2026-12-17",
+  "sessions": [
+   "2026-12-09",
+   "2026-12-10",
+   "2026-12-11",
+   "2026-12-14",
+   "2026-12-15",
+   "2026-12-16"
+  ],
+  "spec": "docs/spec/briefing_flow.md",
+  "total_turnover": 950.0,
+  "us": [
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "S&P 500",
+    "reason": "not_collected",
+    "series_id": "^GSPC",
+    "status": "unavailable",
+    "symbol": "SPX"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "NASDAQ 綜合指數",
+    "reason": "not_collected",
+    "series_id": "^IXIC",
+    "status": "unavailable",
+    "symbol": "IXIC"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "道瓊工業指數",
+    "reason": "not_collected",
+    "series_id": "^DJI",
+    "status": "unavailable",
+    "symbol": "DJI"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "費城半導體指數",
+    "reason": "not_collected",
+    "series_id": "^SOX",
+    "status": "unavailable",
+    "symbol": "SOX"
+   }
+  ],
+  "version": "briefing_flow_v1"
+ },
+ "short": {
+  "boards": {},
+  "data_date": null,
+  "empty_reason": "taiex_history_short",
+  "lists": {
+   "hold": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": null,
+     "generated_text": null,
+     "list_date": null,
+     "pick_count": null,
+     "reading_id": null,
+     "reason": "missing",
+     "reason_text": "沒有產出紀錄",
+     "stale": null,
+     "state": "missing",
+     "state_text": "今日未產出",
+     "status": "missing",
+     "text": "今日未產出：沒有產出紀錄",
+     "trigger": null
+    },
+    "kind": "hold",
+    "label": "波段",
+    "list_date": null,
+    "picks": 0,
+    "pool_note": null,
+    "pool_read": false,
+    "pool_run_ids": [],
+    "pool_versions": [
+     "candidate_pool_v2",
+     "candidate_pool_v1"
+    ],
+    "prompt_version": null,
+    "reading_id": null,
+    "reason": "no_reading",
+    "status": "missing"
+   },
+   "short": {
+    "briefing": {
+     "day": "2026-12-17",
+     "generated_at": null,
+     "generated_text": null,
+     "list_date": null,
+     "pick_count": null,
+     "reading_id": null,
+     "reason": "missing",
+     "reason_text": "沒有產出紀錄",
+     "stale": null,
+     "state": "missing",
+     "state_text": "今日未產出",
+     "status": "missing",
+     "text": "今日未產出：沒有產出紀錄",
+     "trigger": null
+    },
+    "kind": "short",
+    "label": "短線",
+    "list_date": null,
+    "picks": 0,
+    "pool_note": null,
+    "pool_read": false,
+    "pool_run_ids": [],
+    "pool_versions": [
+     "short_pool_v1"
+    ],
+    "prompt_version": null,
+    "reading_id": null,
+    "reason": "no_reading",
+    "status": "missing"
+   }
+  },
+  "market": null,
+  "session_date": "2026-12-17",
+  "sessions": [],
+  "spec": "docs/spec/briefing_flow.md",
+  "us": [
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "S&P 500",
+    "reason": "not_collected",
+    "series_id": "^GSPC",
+    "status": "unavailable",
+    "symbol": "SPX"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "NASDAQ 綜合指數",
+    "reason": "not_collected",
+    "series_id": "^IXIC",
+    "status": "unavailable",
+    "symbol": "IXIC"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "道瓊工業指數",
+    "reason": "not_collected",
+    "series_id": "^DJI",
+    "status": "unavailable",
+    "symbol": "DJI"
+   },
+   {
+    "exchange": "US",
+    "expected_date": "2026-12-16",
+    "last_attempt_date": null,
+    "name": "費城半導體指數",
+    "reason": "not_collected",
+    "series_id": "^SOX",
+    "status": "unavailable",
+    "symbol": "SOX"
+   }
+  ],
+  "version": "briefing_flow_v1"
+ }
+}

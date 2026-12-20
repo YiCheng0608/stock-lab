@@ -119,6 +119,7 @@ from .decision import (
     position_holding_ids,
 )
 from .glossary import GLOSSARY_VERSION, glossary_terms
+from .group_flow import workbench_flow as group_flow_view
 from .market_overview import market_bars_count, market_overview
 from .theme_member_view import member_columns, member_context, sort_members
 from .theme_table import THEME_CANDIDATE_GROUP_TYPE, parse_membership_source
@@ -2982,6 +2983,21 @@ def theme_heat(
     Not a buy or sell signal (docs/spec/theme_heat.md).
     """
     return stored_theme_heat(db, date_)
+
+
+@router.get("/workbench/flow")
+def workbench_flow(
+    date_: date | None = Query(default=None, alias="date"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """選股工作台的族群資金流與 5／10／20 日輪動 (#1709): both boards' groups on the
+    last TAIEX session on or before ``date`` (the navbar's data date when absent).
+    Shared: no holdings, plans or watchlist in it. A description, not a buy or sell
+    signal (docs/spec/workbench.md)."""
+    if date_ is None:
+        as_of = _dashboard_run(db)[3]
+        date_ = date.fromisoformat(as_of) if as_of else None
+    return group_flow_view(db, date_)
 
 
 @router.get("/premarket-ai")

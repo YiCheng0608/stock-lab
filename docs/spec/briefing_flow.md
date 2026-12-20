@@ -1,7 +1,7 @@
 <!-- owns: briefing_flow_v1 -->
 # briefing_flow_v1
 
-早報「盤前資金流向」資訊區的計算與樣張（[#1605](https://github.com/YiCheng0608/stock-lab/issues/1605)）。目前只有樣張：由 `worker.cli notify --preview-flow` 印出，08:45 的通知不讀它、內容不變（`test_notify.py` 逐字鎖住兩則訊息，並確認 `--send` 不呼叫本計算）。程式在 `backend/worker/briefing_flow.py`（計算，只讀 DB、不寫入）與 `backend/worker/briefing_flow_text.py`（文字、卡片草稿與預覽）。
+早報「盤前資金流向」資訊區的計算與樣張（[#1605](https://github.com/YiCheng0608/stock-lab/issues/1605)）。目前只有樣張：由 `worker.cli notify --preview-flow` 印出，08:45 的通知不讀它、內容不變（`test_notify.py` 逐字鎖住兩則訊息，並確認 `--send` 不呼叫本計算）。程式在 `backend/worker/briefing_flow.py`（計算，只讀 DB、不寫入；群組的占比、占比變化、相對強度、廣度、升溫退潮與群組、成交額、名次的讀取在 `backend/app/group_flow.py`，和[選股工作台](workbench.md#51020-日輪動)共用，#1709）與 `backend/worker/briefing_flow_text.py`（文字、卡片草稿與預覽）。
 
 ## 日期
 

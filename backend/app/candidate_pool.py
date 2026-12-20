@@ -581,12 +581,25 @@ def liquid_ids(
 
 
 def load_bars(
-    db: Session, ids: Iterable[int], sessions: Sequence[date]
+    db: Session,
+    ids: Iterable[int],
+    sessions: Sequence[date],
+    *,
+    batch_actions: bool = False,
 ) -> dict[int, Bars]:
     """Bars of ``ids`` on ``sessions``, on the last session's price basis
-    (``worker.pipeline._action_factor_by_bar``, the basis theme_heat uses)."""
+    (``worker.pipeline._action_factor_by_bar``, the basis theme_heat uses).
 
-    from worker.pipeline import _action_factor_by_bar
+    ``batch_actions`` reads every instrument's corporate actions in one query per
+    chunk (``worker.pipeline.actions_by_instrument``) instead of one per instrument;
+    the factors and so the bars are the same (#1709: the workbench's flow reads
+    nearly the whole market)."""
+
+    from worker.pipeline import (
+        _action_factor_by_bar,
+        action_factors_by_bar_batched,
+        actions_by_instrument,
+    )
 
     position = {day: k for k, day in enumerate(sessions)}
     size = len(sessions)
@@ -612,9 +625,19 @@ def load_bars(
             .order_by(MarketBar.instrument_id, MarketBar.trading_date)
         ).all():
             rows.setdefault(row.instrument_id, []).append(row)
+    actions = (
+        actions_by_instrument(db, rows, sessions[-1])
+        if batch_actions and rows
+        else None
+    )
     out: dict[int, Bars] = {}
     for instrument_id, bars in rows.items():
-        factors = _action_factor_by_bar(db, instrument_id, bars)
+        if actions is None:
+            factors = _action_factor_by_bar(db, instrument_id, bars)
+        else:
+            factors = action_factors_by_bar_batched(
+                actions.get(instrument_id, []), bars
+            )
         item = Bars(instrument_id, *([None] * size for _ in range(6)))  # type: ignore[arg-type]
         for bar, factor in zip(bars, factors):
             k = position.get(bar.trading_date)

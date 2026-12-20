@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, replace as replace_record
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from types import SimpleNamespace
-from typing import Any, Callable, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.orm import Session, aliased
@@ -345,6 +345,59 @@ def _action_factor_by_bar(
         )
         .order_by(CorporateAction.action_date, CorporateAction.id)
     ).all()
+    return _action_factors_from(list(actions), bars)
+
+
+def actions_by_instrument(
+    db: Session, instrument_ids: Iterable[int], until: date
+) -> dict[int, list[CorporateAction]]:
+    """The corporate actions of every one of INSTRUMENT_IDS dated on or before UNTIL,
+    each list in ``_action_factor_by_bar``'s order (date, then id): one query per
+    chunk instead of one per instrument (#1709)."""
+
+    ids = sorted(set(instrument_ids))
+    out: dict[int, list[CorporateAction]] = {}
+    for start in range(0, len(ids), _ACTION_QUERY_BATCH):
+        for action in db.scalars(
+            select(CorporateAction)
+            .where(
+                CorporateAction.instrument_id.in_(
+                    ids[start : start + _ACTION_QUERY_BATCH]
+                ),
+                CorporateAction.action_date <= until,
+            )
+            .order_by(
+                CorporateAction.instrument_id,
+                CorporateAction.action_date,
+                CorporateAction.id,
+            )
+        ):
+            out.setdefault(action.instrument_id, []).append(action)
+    return out
+
+
+def action_factors_by_bar_batched(
+    actions: Sequence[CorporateAction], bars: Sequence[Any]
+) -> list[float]:
+    """``_action_factor_by_bar`` of one instrument from ACTIONS read beforehand
+    (``actions_by_instrument``, which may reach past the instrument's last bar):
+    the same factors, the actions after ``bars[-1]`` left out as that query does."""
+
+    if not bars:
+        return []
+    last = bars[-1].trading_date
+    return _action_factors_from([a for a in actions if a.action_date <= last], bars)
+
+
+_ACTION_QUERY_BATCH = 500
+
+
+def _action_factors_from(
+    actions: list[CorporateAction], bars: Sequence[Any]
+) -> list[float]:
+    """The body of ``_action_factor_by_bar`` after its query: ACTIONS are the
+    instrument's actions up to the last bar, ordered by date then id."""
+
     fallback_reference_prices: dict[date, float] = {}
     for action in actions:
         if action.reference_price is not None:
