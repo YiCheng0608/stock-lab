@@ -2919,7 +2919,7 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 - **輸出**：`explore.json`（`definitions_sha256`、各段的 `groups`：3 個假設、兩個池的前 5 名（網格那一格）與同池全部，各自的全段與分行情區塊、滾動窗摘要、`fills`；`verdicts`；驗證段另有 `attribution`；`coverage` 見下）、`explore.md`（第一行是 explore.json 的 sha256；判定與歸因、比較表、分行情、滾動 60／120 日、符合條件的檔數與重疊）、`picks.csv`（每個假設與每個池的網格那一格每天的前 5 名、名次、是否符合條件、`source_kind`）、`rolling.csv`、`ledger-entries.json`；`--coverage-only` 只寫 `coverage.json`、`coverage.md`：每年、每個假設的名單日、池的平均檔數、符合條件的檔數（每天平均、0 檔的天數、≥ 5 檔的天數）、和網格那一格前 5 名的重疊，CC1 另有和 H2 的重疊，CC2 另有 TAIEX 不足與沒有主流族群的天數；不寫股票代號、不算報酬。名單檔有代號，只留本機與 `pr-assets`，不貼進 Issue。
 - **測試**：`backend/tests/test_round60_research.py`（手算 fixture：CC1 的 240 日高點（剛好相等不算、缺最高價讀收盤、兩個都缺不算、回看不足不算）、CC3 的均線（MA20 下彎、收盤在 MA20 下、最近 60 根缺值都不算）、CC2 取主流族群的成員、排序「符合的先」、歸因的兩句、登記的數字與門檻；`definitions_sha256` 釘住、隨每個定義值變；在 #1604 的 fixture DB 上鎖住兩個池等於 `rebuild_day` 的、前 5 名與同池全部的區塊等於 `hold_grid.grid_segment` 同池同 K 的那一格；跑探索段、`--coverage-only`、驗證段與已用段，探索段不讀段末以後的日線，驗證段的閘門與紀錄檔、第二次拒絕、沒有成員表拒絕）。
 
-**`round60_research` 的版本**：`round60_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（3 個假設的定義（池、K、條件）、名額 5、240 根、MA20／MA60／5 根、X2 的定義與 `explore_research` 的版本、1,000 張、兩個基準、歸因的兩句、載入的 400 個日曆日與 `capital_reduction`、開頭「還原」的規則、依日期的漲跌幅、`bar_exclusions.json` 的 sha256、分段、段長下限、兩個 t 門檻、輪次與累計數、成本、成員表的雜湊與 M1 的族群參數、`backtest_baseline`／`hold_grid`／`mainstream_research`／`explore_research`／`portfolio_research` 的版本、兩個池的設定、版本、層級與保留的來源、題材表版本日、報告的欄；池的重建、條件、引擎、指標與判定各函式原始碼的 sha256，見 `round60_research.imported_functions`）。起跑的可用記憶體門檻不算進去。
+**`round60_research` 的版本**：`round60_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（3 個假設的定義（池、K、條件）、名額 5、240 根、MA20／MA60／5 根、X2 的定義與 `explore_research` 的版本、1,000 張、兩個基準、歸因的兩句、載入的 400 個日曆日與 `capital_reduction`、開頭「還原」的規則、依日期的漲跌幅、`bar_exclusions.json` 的 sha256、分段、段長下限、兩個 t 門檻、輪次與累計數、成本、成員表的雜湊、M1 的族群參數與 `mainstream_research.definitions_sha256()`（含 ⌈n/3⌉、至少 3 檔、`REMAP_2023`、1,000 張與成員表的定義）、`backtest_baseline`／`hold_grid`／`mainstream_research`／`explore_research`／`portfolio_research` 的版本、兩個池的設定、版本、層級與保留的來源、題材表版本日、報告的欄；池的重建、條件、引擎、指標與判定各函式原始碼的 sha256，見 `round60_research.imported_functions`）。起跑的可用記憶體門檻不算進去。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
@@ -12603,10 +12603,10 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
     - `git grep -n -w -E 'CC[1-8]' -- . | wc -l` 是 0 筆；
     - `git grep -n -w -E 'CC'` 是 10 筆，都不是假設代號、不是變數：第五十九輪查到的 7 筆（第四十九輪的部門代碼 `CC`：`round49_research.py` 2 筆、`io_sector_map.json` 2 筆、`test_round49_research.py` 1 筆、本檔第四十九輪那一段 1 筆；DATA_SOURCES World Bank 那一列的授權名「CC BY 4.0」1 筆），加上之後新增的 3 筆：DATA_SOURCES PatentsView 那一列的授權名「CC BY 4.0」、本檔第五十九輪「下一輪備用是 `CC`」那兩行。
   - 本段 PR 的 head 與合併後的 base 重跑的結果寫在 PR 本文。
-  - **下一輪備用是 `CE`**（`CD` 帶數字有 9 筆，是期貨代號 `CD1`，第五十九輪已寫明不能用）。同一個 base 核對：`CE[1-8]` 0 筆；不帶數字的 `CE` 3 筆，都是第四十九輪的部門代碼 `CE`（皮革：`round49_research.py` 2 筆、`io_sector_map.json` 1 筆），不是假設代號、不是變數。
+  - **下一輪備用是 `CE`**（`CD` 帶數字在 base `ee810ed6` 有 10 筆：第五十九輪查到的 9 筆是程式、測試與文件裡的期貨代號 `CD1`，第 10 筆是第五十九輪那一段自己寫的 `CD1`；第五十九輪已寫明不能用）。同一個 base 核對：`CE[1-8]` 0 筆；不帶數字的 `CE` 3 筆，都是第四十九輪的部門代碼 `CE`（皮革：`round49_research.py` 2 筆、`io_sector_map.json` 1 筆），不是假設代號、不是變數。
 
 **依據**
-- 計畫單 #1695「分期與依賴」期 2、「決策條件」第 1 點（比同池等權，另要扣成本後淨期望 > 0）、「討論結論」修正 1～4；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 104 項；#1 決定 [7885245078](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885245078)、[7885324625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885324625)。
+- 計畫單 #1695「分期與依賴」期 2、「決策條件」第 1 點（比同池等權，另要扣成本後淨期望 > 0；本輪的判定把後者寫成 `explore_judge` 的「絕對報酬日均 > 0」，見共同的規則第 5 點，每筆的淨期望只列出；#1695 的四點決策條件是期 4 向前紀錄後才用的）、「討論結論」修正 1～4；研究候選清單 [#1314](https://github.com/YiCheng0608/stock-lab/issues/1314) 第 104 項；#1 決定 [7885245078](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885245078)、[7885324625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885324625)。
 - #1701 [提問 7891270960](https://github.com/YiCheng0608/stock-lab/issues/1701#issuecomment-7891270960)（草案），[決定 7891302386](https://github.com/YiCheng0608/stock-lab/issues/1701#issuecomment-7891302386)：照草案登記 CC1～CC3；符合的先、其餘照池的名次補滿 5 檔（不留現金）；補 X2／H2 的揭露、對照與重疊；寫明歸因規則；`--coverage-only` 附條件放行。
 - 起點：期 1 的持有期網格（[#1697](https://github.com/YiCheng0608/stock-lab/issues/1697)，PR #1698，`ee810ed6`），只列不判。
 - 資料（都已在研究 DB，本輪不回補）：日線、三大法人（上櫃 2014-12-01 起）、重大訊息與月營收（候選池的來源），讀法與限制見 [backtest_data 資料盤點](backtest_data.md#資料盤點)；產業是研究 volume 的 #779 官方產業逐月成員表（[RESEARCH_DB「官方產業的成員」](../ops/RESEARCH_DB.md)，2013-01～2024-09）。
@@ -12680,7 +12680,7 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 - **段長**：「探索 ≥ 500、驗證 ≥ 250」以各假設那個 K 的淨值的交易日數計。
 - **已下市公司**：`explore_research.delisted_count`，名單日的第一天到段的最後一個交易日之間至少 1 檔。
 - **CC1、CC3 的回看**：用池的 241 根回看窗（TAIEX 交易日，`backtest_baseline.window_sessions`、`bars_of`），某個交易日個股沒有日線就是最高價與收盤都缺：CC1 前 240 根有這種日子就不符合（`breakout_hits` 的規則），CC3 最近 60 根有這種日子就不符合。
-- **CC2 的 panel**：M1 的族群強弱照用 `mainstream_research` 的函式，但 240 日報酬讀本輪的 panel（`load_market(capital_reduction=True)`，同 #1604），不是 M1 當時的讀法（不含減資的還原）；差別只在減資停止買賣前後的還原。
+- **CC2 的 panel**：M1 的族群強弱照用 `mainstream_research` 的函式，但 240 日報酬讀本輪的 panel（`load_market(capital_reduction=True)`，同 #1604），不是 M1 當時的讀法（不含減資的還原）；差別只在減資停止買賣前後的還原。另外本工具從段首往前 400 個日曆日載入（約 270 根），M1 是從副本起點載入：各段開頭約 30 個交易日內，回看窗裡日線有缺的股票可能湊不到 241 根、沒有 240 日報酬，那幾天的族群強弱可能和 M1 當時算的不同。
 - **H2 的名單**：`explore_research._rank` 照 `HYPOTHESES["X2"]`，母體是同一個 panel 的 `evidence_lib.universe(T, 1000)`，同樣只讀 T 以前的資料；只算重疊，不交易。
 - **重疊**：和網格那一格、和 H2 的重疊都用每天名單的前 5 名（買進前已下市的不先剔除），名單日平均。
 - **下一名遞補**：買不到的（漲停一字鎖、名單日已在最後一根日線之後）照 #1604：`tradable_picks` 先去掉最後一根日線之後的，`simulate` 再取前 5 名；漲停一字鎖的那一份留現金。

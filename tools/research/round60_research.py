@@ -57,6 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backtest_baseline as bb  # noqa: E402
 import evidence_lib as lib  # noqa: E402
 import explore_research as ex  # noqa: E402
+import feature_evidence as features  # noqa: E402
 import hold_grid as hg  # noqa: E402
 import mainstream_research as ms  # noqa: E402
 import portfolio_research as pr  # noqa: E402
@@ -453,7 +454,11 @@ def simulate_segment(
             regimes_at.get(panel.sessions[s - 1], "unknown")
             for s in range(first, last + 1)
         ]
-        mine = [n for n in names if HYPOTHESES[n]["pool"] == pool]
+        mine = [
+            n
+            for n in names
+            if HYPOTHESES[n]["pool"] == pool and HYPOTHESES[n]["hold"] == hold
+        ]
         returns: dict[str, list[float]] = {}
         for key in (bench(pool, POOL), bench(pool, BASELINE), *mine):
             top = None if key == bench(pool, POOL) else TOP
@@ -578,6 +583,7 @@ def imported_functions() -> list[Callable]:
         pr.simulate, pr.daily_returns, pr.max_drawdown, pr.load_market,
         er.daily_limit, er.price_limits,
         report.load_actions, report.load_exclusions, lib.universe, lib.t_stat,
+        lib.average_lots, features._momentum,
         *OWN_CODE,
     ]  # fmt: skip
 
@@ -630,6 +636,10 @@ def definitions() -> dict[str, Any]:
             ms.GROUP_COUNT,
             ms.MIN_MEMBERS,
             ms.DEDUP_OVERLAP,
+            # every constant M1's group strength reads (TOP_SHARE_DIVISOR,
+            # MIN_TOP_MEMBERS, REMAP_2023, MIN_LOTS, the member table's
+            # definitions): its own hash (PR #1702 review 必修 1)
+            ms.definitions_sha256(),
         ],
         "tools": {
             "backtest_baseline": bb.VERSION,
@@ -648,7 +658,7 @@ def definitions() -> dict[str, Any]:
             "short_sources": bb.SHORT_KEPT,
             "theme_table_date": bb.THEME_TABLE_DATE,
         },
-        "report": [ROLLING_FIELDS, PICK_FIELDS],
+        "report": [ROLLING_FIELDS, PICK_FIELDS, POOL_LABELS],
         "code": {
             f"{_module_name(function)}.{function.__qualname__}": _source_sha256(
                 function
@@ -1271,6 +1281,7 @@ def main(argv: list[str] | None = None) -> int:
 OWN_CODE = (
     new_high_ids, trend_ids, mainstream_ids, x2_names, ordered, share,
     rebuild_one, orderings, coverage, simulate_segment, judge, attribution,
+    list_positions, load, run_segment,
 )  # fmt: skip
 
 

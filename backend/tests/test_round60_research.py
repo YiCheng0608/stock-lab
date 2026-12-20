@@ -39,7 +39,7 @@ tool = _tool("round60_research")
 ROOT = Path(__file__).resolve().parents[2]
 # The registered definitions (docs 第六十輪): a change of any of them, or of
 # the code they run, is a new version and a new code.
-DEFINITIONS_SHA256 = "b00bfe45af3368a9b49f1a24272039db2be7fc3733ac2b64897a3e54cec0e814"
+DEFINITIONS_SHA256 = "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54"
 
 
 # --- the conditions -------------------------------------------------------------------
@@ -107,6 +107,17 @@ def test_cc3_is_close_over_a_rising_ma20_over_ma60():
     closes = falling[-60:]
     assert sum(closes[-20:]) / 20 == pytest.approx(115.95)
     assert sum(closes) / 60 == pytest.approx(6419 / 60)
+
+
+def test_cc3_is_strict_when_the_values_are_equal():
+    # MA20 = (5 × 130 + 15 × 120) ÷ 20 = 122.5, the same 5 sessions back:
+    # close 130 > 122.5 > MA60 = 110, but MA20 does not rise.
+    level = [100.0] * 216 + [130.0] * 5 + [120.0] * 15 + [130.0] * 5
+    # Close 120 equals MA20 (the last 20 all 120); MA20 rose from 115.
+    touch = [100.0] * 221 + [120.0] * 20
+    held = {1: bars(1, level), 2: bars(2, touch)}
+    assert tool.trend_ids(list(held), held) == set()
+    assert sum(level[-20:]) / 20 == sum(level[-25:-5]) / 20 == 122.5
 
 
 def test_cc2_takes_the_members_of_the_days_mainstream_groups(monkeypatch):
@@ -187,6 +198,9 @@ def test_the_definitions_hash_is_pinned_and_holds_every_value(monkeypatch):
         (tool, "SEGMENTS", {**tool.SEGMENTS, "exploration": (date(2015, 1, 5), date(2019, 12, 31))}),
         (portfolio, "SLIPPAGE", 0.001),
         (ms, "GROUP_COUNT", 3),
+        (ms, "TOP_SHARE_DIVISOR", 2),
+        (ms, "REMAP_2023", {}),
+        (ms, "MIN_LOTS", 500),
         (ms, "MEMBERS_SHA256", "0" * 64),
         (bb, "VERSION", 2),
         (hg, "VERSION", 2),
@@ -556,6 +570,21 @@ def test_the_command_refuses_without_the_member_table(
             "--segment", "exploration", "--hypotheses", "CC2"]  # fmt: skip
     assert tool.main(argv) == 2
     assert "member table" in capsys.readouterr().out
+    assert not (tmp_path / "o").exists()
+
+
+def test_the_command_refuses_coverage_with_validation_or_hypotheses(
+    copy_db, tmp_path, capsys
+):
+    base = ["--db", str(copy_db), "--out", str(tmp_path / "o"), "--min-free-gb", "0"]
+    for extra in (
+        ["--segment", "validation", "--coverage-only"],
+        ["--segment", "exploration", "--coverage-only", "--hypotheses", "CC1"],
+    ):
+        with pytest.raises(SystemExit) as stop:
+            tool.main([*base, *extra])
+        assert stop.value.code == 2
+        assert "--coverage-only" in capsys.readouterr().err
     assert not (tmp_path / "o").exists()
 
 
