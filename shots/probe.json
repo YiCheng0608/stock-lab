@@ -1,0 +1,32 @@
+[
+ {
+  "name": "stock-r2-360",
+  "log": [],
+  "probe": {
+   "overflow": false,
+   "small": [
+    "1× strong>button.term-button 68x27",
+    "1× div.stock-summary-label>a.text-link.stock-summary-link 68x21",
+    "1× dt>button.term-button 28x20",
+    "1× dt>button.term-button 88x20",
+    "1× dt>button.term-button 19x20",
+    "1× details.details>summary 294x22"
+   ]
+  }
+ },
+ {
+  "name": "stock-r2-390",
+  "log": [],
+  "probe": {
+   "overflow": false,
+   "small": [
+    "1× strong>button.term-button 68x27",
+    "1× div.stock-summary-label>a.text-link.stock-summary-link 68x21",
+    "1× dt>button.term-button 28x20",
+    "1× dt>button.term-button 88x20",
+    "1× dt>button.term-button 19x20",
+    "1× details.details>summary 324x22"
+   ]
+  }
+ }
+]
