@@ -4,6 +4,7 @@ import type {
   CandidatesResponse,
   AiListKind,
   AiListResponse,
+  CompareResponse,
   CoverageReport,
   Dashboard,
   HomeHoldings,
@@ -313,3 +314,8 @@ export const getAction = (exchange: string, symbol: string) =>
 
 export const getGlossary = (params: { q?: string; category?: string } = {}) =>
   get<{ items: GlossaryTerm[]; meta: { version: string; total: number } }>(`/glossary${queryString(params)}`)
+
+// 個股比較 (Issue 1670): 2～5 stocks on one base date; keys as EXCHANGE:SYMBOL, asOf an earlier day (the API reads the
+// session on or before it). The selection is the page URL's, never stored by the API.
+export const getCompare = (keys: readonly string[], asOf?: string, options?: RequestOptions) =>
+  get<CompareResponse>(`/compare${queryString({ stocks: keys.join(','), as_of: asOf })}`, options)

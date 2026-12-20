@@ -1128,6 +1128,8 @@ const pageFallback = <div className="page"><Skeleton lines={4} /></div>
 
 export const MarketRoute = deferredComponent(() => import('./market/MarketPage').then((module) => module.MarketPage), pageFallback, '大盤頁')
 export const StockRoute = deferredComponent(() => import('./stock/StockPage').then((module) => module.StockPage), pageFallback, '個股頁')
+// 個股比較 (Issue 1670): its own script, opened from the entries or a shared URL.
+export const CompareRoute = deferredComponent(() => import('./compare/ComparePage').then((module) => module.ComparePage), pageFallback, '比較頁')
 
 export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
 
@@ -1174,7 +1176,7 @@ export function DeferredChart(props: DeferredChartProps) {
 
 // Loads every deferred script now (the tests, before a server render of a route).
 export function preloadRoutes() {
-  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
+  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
 }
 
 const trackingClient: TrackingClient = { plans: getTrackingPlans, plan: getTrackingPlan, add: addTrackingPlan, cancel: cancelTrackingPlan }
@@ -1189,6 +1191,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/themes/:themeId', element: <ThemePage /> },
   { path: '/stocks', element: <StocksPage /> },
   { path: '/stocks/:exchange/:symbol', element: <StockRoute /> },
+  { path: '/compare', element: <CompareRoute /> },
   { path: '/watch', element: <ActionsPage /> },
   { path: '/actions', element: <WatchRedirect /> },
   { path: '/actions/:exchange/:symbol', element: <ActionDetailRedirect /> },
