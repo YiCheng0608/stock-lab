@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 
+import { PlanTraceLink } from '../aiTrace/AiTraceLink'
 import { UnlessPageDate } from '../components/pageDate'
 import { Badge, Button, Card, DataTable, DateBadge, EmptyState, Skeleton, type Column } from '../components/ui'
 import { candidateStrategyLabel, exchangeLabel, formatDate, formatEntryZone, formatPrice, formatRiskReward } from '../candidates/candidates'
@@ -209,6 +210,7 @@ export function PlanCard({ plan }: { plan: TrackingPlan }) {
       </dl>
       <div className="plan-lines">
         {plan.ai_list && <div className="small-note plan-ai-mark">{planAiMarkText(plan)}</div>}
+        <PlanTraceLink pick={plan.ai_list} />
         <div className="small-note plan-wide-only">{planDateLine(plan)}</div>
         <div className="small-note">{planProgressLine(plan)}</div>
         <div className="small-note plan-wide-only">{planExecutionLine(plan)}</div>

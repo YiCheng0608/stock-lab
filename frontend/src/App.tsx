@@ -1133,6 +1133,8 @@ export const MarketRoute = deferredComponent(() => import('./market/MarketPage')
 export const StockRoute = deferredComponent(() => import('./stock/StockPage').then((module) => module.StockPage), pageFallback, '個股頁')
 // 個股比較 (Issue 1670): its own script, opened from the entries or a shared URL.
 export const CompareRoute = deferredComponent(() => import('./compare/ComparePage').then((module) => module.ComparePage), pageFallback, '比較頁')
+// AI 推薦逐筆 (Issue 1671): its own script, opened from the AI list and the AI tracking plans.
+export const AiTraceRoute = deferredComponent(() => import('./aiTrace/AiTracePage').then((module) => module.AiTracePage), pageFallback, 'AI 推薦逐筆頁')
 
 export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
 
@@ -1179,7 +1181,7 @@ export function DeferredChart(props: DeferredChartProps) {
 
 // Loads every deferred script now (the tests, before a server render of a route).
 export function preloadRoutes() {
-  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
+  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), AiTraceRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
 }
 
 const trackingClient: TrackingClient = { plans: getTrackingPlans, plan: getTrackingPlan, add: addTrackingPlan, cancel: cancelTrackingPlan }
@@ -1195,6 +1197,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/stocks', element: <StocksPage /> },
   { path: '/stocks/:exchange/:symbol', element: <StockRoute /> },
   { path: '/compare', element: <CompareRoute /> },
+  { path: '/ai-picks', element: <AiTraceRoute /> },
   { path: '/watch', element: <ActionsPage /> },
   { path: '/actions', element: <WatchRedirect /> },
   { path: '/actions/:exchange/:symbol', element: <ActionDetailRedirect /> },

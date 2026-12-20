@@ -1,0 +1,37 @@
+/* AI 推薦逐筆 (Issue 1671; DESIGN_SYSTEM §7 LLM 推論, 進出點, 追蹤計畫卡): one card a list, its push badge (實際推送 success,
+   補跑 warning, 未推送 default) and the one 「AI 推論，未經驗證」 badge in its head; in each pick the AI's part has the
+   accent rule on its left, the facts (now, result, plan) none. Simulated returns mono 600 without a rise/fall colour. */
+.ai-trace-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
+.ai-trace-title .page-title-row h1 { margin: 0; }
+.ai-trace-list { display: grid; gap: var(--space-block); }
+.ai-trace-reading { padding: var(--space-4) var(--space-5); }
+.ai-trace-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.ai-trace-head h2 { margin: 0; font-size: var(--text-xl); font-weight: 700; }
+.ai-trace-head .ai-trace-mark { margin-left: auto; }
+.ai-trace-meta { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
+.ai-trace-muted { color: var(--color-text-muted); font-size: var(--text-sm); }
+.ai-trace-picks { display: grid; gap: 0; margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.ai-trace-pick { padding: var(--space-3) 0; border-top: 1px solid var(--color-border); min-width: 0; scroll-margin-top: var(--space-block); }
+.ai-trace-pick:target { box-shadow: inset 2px 0 0 var(--color-primary); padding-left: var(--space-2); }
+.ai-trace-pick-title { margin: 0; font-size: var(--text-md); overflow-wrap: anywhere; }
+.ai-trace-method { color: var(--color-text-muted); font-size: var(--text-sm); }
+.ai-trace-inference { margin: var(--space-2) 0 0; padding-left: var(--space-3); border-left: 2px solid var(--color-accent); }
+.ai-trace-levels, .ai-trace-no-levels, .ai-trace-condition { margin: 0 0 var(--space-1); font-size: var(--text-md); }
+.ai-trace-no-levels { color: var(--color-text-muted); }
+.ai-trace-level { white-space: nowrap; }
+.ai-trace-price { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+.ai-trace-reasons { font-size: var(--text-md); }
+.ai-trace-reasons ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.ai-trace-label { margin-right: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; }
+.ai-trace-facts { margin: var(--space-2) 0 0; }
+.ai-trace-fact { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-1); font-size: var(--text-md); }
+.ai-trace-fact .ai-trace-label { margin-right: 0; }
+.ai-trace-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+.ai-trace-others { margin: 0 0 var(--space-1); }
+.ai-trace-pager { display: flex; gap: var(--space-4); margin: var(--space-4) 0 0; }
+.ai-trace-entry { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+
+@media (max-width: 640px) {
+  .ai-trace-reading { padding: var(--space-3); }
+  .ai-trace-head .ai-trace-mark { margin-left: 0; }
+}

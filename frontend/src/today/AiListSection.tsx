@@ -8,6 +8,7 @@ import { chartToggleLabel, nextChartRank } from '../candidates/candidates'
 import { Badge, RetryButton, Tabs, cx, tabId, tabPanelId } from '../components/ui'
 import { AddPlanButton } from '../tracking/TrackingViews'
 import { AddToCompareLink } from '../compare/AddToCompare'
+import { AiTraceLink } from '../aiTrace/AiTraceLink'
 import type { AiListKind, AiListPick, AiListReason, AiListResponse, AiListSizing } from '../types'
 import {
   AI_LIST_ENTRY_CONDITION, AI_LIST_ERROR, AI_LIST_EXIT, AI_LIST_GAPS, AI_LIST_INPUT_GAPS, AI_LIST_KINDS, AI_LIST_LEVEL_REFS, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MORE,
@@ -267,6 +268,7 @@ export function AiListView({ data, loading = false, error = null, renderChart, w
               {/* 每筆風險額度 (Issue 1508): after the list, before the rule list's fold; both tabs share the one amount. A tab
                   without a list has no lots to make, so no row. */}
               {data.sizing && <RiskSettingRow sizing={data.sizing} />}
+              <AiTraceLink kind={kind} />
             </>
           )}
       </div>

@@ -44,6 +44,7 @@ const SUITES = [
   { file: 'stock/gapWording.test.tsx' },
   { file: 'dataCache.test.tsx', runners: ['runDataCacheChecks'] },
   { file: 'compare/compare.test.tsx' },
+  { file: 'aiTrace/aiTrace.test.tsx' },
 ]
 
 // Test files that cannot run here: path relative to src -> why (needs a browser/DOM or a guarded environment) and

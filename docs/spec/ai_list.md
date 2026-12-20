@@ -175,6 +175,7 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
 - **Telegram**：同一次 notify 送兩則，短線先、持有後（#1223 Q12 A），各自有第一行、4096 字元預算、刪減順序與退路。第一行「📋 AI 短線名單 {YYYY/MM/DD}（{星期}）開盤前 · AI 推論，未經驗證」（持有是「AI 持有名單」），短線那則第二行是上面的標示句、模型那行接「・短線到期 {MM/DD}」。每則有一行今日狀態（`briefing`，#1603，`worker.notify.headline`）：今天自己的名單在標題（與短線的標示句）之後寫「AI 短線名單 {state_text}・生成 {HH:MM}・基準日 {MM/DD}」；沿用上一份（舊單）時這一行在第一行之前，寫「AI 短線名單 {text}；以下是舊單，非今日訊號（{MM/DD}）」（例如「今日失敗：呼叫出錯」「今日未產出：沒有產出紀錄」），說明文字接「・{state_text}・舊單，非今日訊號（{MM/DD}）」。其下一行是缺漏（[每日 Telegram 通知](../ops/SETUP.md#每日-telegram-通知)）。`briefing` 讀不到的退路（舊的 `view` 回應）仍是 #1146 的那一行「今天的 AI 短線名單沒有產出（{原因}）；以下是 {MM/DD} 的名單」（`_failure`）。一份都沒有時只有那一行（或「尚無 AI 短線名單」），讀名單時出錯寫「AI 短線名單無法讀取」、日誌記 `--- ai_list unreadable kind=<份別> error=<例外型別>`，那一則與另一則照送。美股四檔只在第一則，規則名單那一行在持有那則。圖片卡片放不下一頁時分頁、以相簿送出，第 2 頁起每頁都有名單日期、「AI 推論，未經驗證」與「第 k／n 頁」（#1178）。notify 不等名單、不拿名單的鎖。
 - **每筆風險額度的畫面**：AI 名單區塊最後（名單之後、規則名單收合區之前）一行預設收合的 `<details>`，摘要是 `sizing.text`，展開是「每筆風險額度（元）」輸入框與「儲存」「清除」及 `basis_text`；每檔 `sizing` 非 null 時 `sizing.text` 接在「加入追蹤／已在追蹤」旁。追蹤計畫不記張數。文案見 UI_COPY_SPEC §10，版面見 DESIGN_SYSTEM §4。
 - **K 線卡**：今日名單頁選中有價位的檔時畫 AI 價位線（標「AI」）；個股頁照舊畫規則價位線。
+- **逐筆追蹤**：AI 名單區塊最後一行「AI 推薦逐筆追蹤」連到 `/ai-picks`，見 [AI 推薦逐筆](ai_list_trace.md)（[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）。
 - **verify**：today T30（[features/today.md](../../.claude/skills/verify-stock-lab/features/today.md)）。
 
 ## 開盤後檢查

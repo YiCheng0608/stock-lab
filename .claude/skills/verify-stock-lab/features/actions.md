@@ -2,6 +2,8 @@
 
 入口：主導航「我的追蹤」，`ActionsPage`（原行動中心，#493 起在 `/watch`，`frontend/src/App.tsx`；列表在 `frontend/src/actions/`）。舊網址 `/actions` 轉到 `/watch`（保留查詢與 `#plan-<id>`）。列表依 `action_tier_v1` 分級（[UI_COPY_SPEC §5](../../../../docs/UI_COPY_SPEC.md#5-行動中心的分級與預設篩選)）。`/actions/:exchange/:symbol` 轉到 `/stocks/:exchange/:symbol?tab=research`。路徑：個股檔的 `E`、`S`（[README 選股](README.md#選股)）→ 行動詳情（轉址後的個股進出場分頁）。
 
+AI 計畫卡的「AI 推薦逐筆追蹤」連結（`aiTrace/AiTraceLink.tsx` 的 `PlanTraceLink`，[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）：從 AI 名單加入的計畫卡在「價位是 AI 推論…」那行之下多一行，連到 `/ai-picks` 的那一檔；A14～A17 比對的字串不變，`page_checks.py` 不數這個連結，由前端測試（`aiTrace/aiTrace.test.tsx`）涵蓋。
+
 ## API
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
