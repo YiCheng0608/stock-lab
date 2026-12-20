@@ -1,7 +1,7 @@
 <!-- owns: 績效面板指標口徑（成熟日、樣本、勝率、淨期望、超額、尾損、組合回撤、族群覆蓋、漏選原因） -->
 # 績效面板（#1609）
 
-把真實推送、歷史模擬、新模型重跑三種來源的成績放在同一張表上比，各自分欄、不混成一個平均（[#1609](https://github.com/YiCheng0608/stock-lab/issues/1609)，母單 [#1602](https://github.com/YiCheng0608/stock-lab/issues/1602) 第二批 G）。形式是研究報表，不是頁面；畫面等 [#1669](https://github.com/YiCheng0608/stock-lab/issues/1669) 規劃（[決定 7886326985](https://github.com/YiCheng0608/stock-lab/issues/1609#issuecomment-7886326985) Q1，依據 #1 [決定 7885324625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885324625)；第 1、8 點照[更正 7887136927](https://github.com/YiCheng0608/stock-lab/issues/1609#issuecomment-7887136927)）。只讀、只列不判，不改產品、名單或 08:45 通知。
+把真實推送、歷史模擬、新模型重跑三種來源的成績放在同一張表上比，各自分欄、不混成一個平均（[#1609](https://github.com/YiCheng0608/stock-lab/issues/1609)，母單 [#1602](https://github.com/YiCheng0608/stock-lab/issues/1602) 第二批 G）。形式是研究報表，不是頁面（[決定 7886326985](https://github.com/YiCheng0608/stock-lab/issues/1609#issuecomment-7886326985) Q1，依據 #1 [決定 7885324625](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7885324625)；第 1、8 點照[更正 7887136927](https://github.com/YiCheng0608/stock-lab/issues/1609#issuecomment-7887136927)）；第一版[選股工作台](workbench.md)不放它（#1 [決定 7894744626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7894744626)），要有畫面另開單。只讀、只列不判，不改產品、名單或 08:45 通知。
 
 本文是指標口徑的唯一來源：[#1695](https://github.com/YiCheng0608/stock-lab/issues/1695) 期 1 的持有期網格和之後的比較都照這裡；三種來源的定義在 [backtest_data 三種來源](backtest_data.md#三種來源)，本文不重寫。
 
