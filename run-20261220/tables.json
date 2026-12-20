@@ -1,0 +1,2711 @@
+{
+  "version": 1,
+  "design": "1608",
+  "tool": "same_pool_compare",
+  "decision": "https://github.com/YiCheng0608/stock-lab/issues/1608#issuecomment-7876371620",
+  "command": "python tools/research/same_pool_compare.py --db /copy/stock.db --out /out",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0080_notify_sends",
+    "mtime": "2026-12-20T03:32:58.715196+00:00"
+  },
+  "definitions": {
+    "version": 1,
+    "design": "1608",
+    "groups": {
+      "ai": {
+        "name": "原 AI",
+        "source_kind": "live_push"
+      },
+      "quant": {
+        "name": "純量化",
+        "source_kind": "historical_sim"
+      },
+      "review": {
+        "name": "量化加 AI 複核",
+        "source_kind": "live_push"
+      }
+    },
+    "roles": {
+      "ai": "champion",
+      "review": "quant_review"
+    },
+    "deadlines_utc": {
+      "ai": "00:45:00",
+      "review": "01:00:00"
+    },
+    "top": 5,
+    "review_candidates": 10,
+    "market_tier": 5,
+    "kinds": {
+      "short": {
+        "pool": "short_pool",
+        "versions": "short_pool_%",
+        "holds": [
+          1,
+          3,
+          5
+        ],
+        "main": 5
+      },
+      "hold": {
+        "pool": "candidate_pool",
+        "versions": "candidate_pool_%",
+        "holds": [
+          5,
+          10,
+          20
+        ],
+        "main": 20
+      }
+    },
+    "reserve_first": "2026-11-14",
+    "forward_first": "2026-12-28",
+    "pairs": [
+      [
+        "quant",
+        "ai"
+      ],
+      [
+        "review",
+        "ai"
+      ]
+    ],
+    "listed_pairs": [
+      [
+        "review",
+        "quant"
+      ]
+    ],
+    "comparisons": 4,
+    "t_min": 2.5,
+    "drawdown_margin": 0.05,
+    "min_sessions": 60,
+    "min_matured": 60,
+    "verdicts": [
+      "樣本不足、繼續累積",
+      "替換",
+      "並列觀察",
+      "不換"
+    ],
+    "slippage": 0.0005,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "tracking_rules": "tracking_v2",
+    "unfilled_reasons": [
+      "not_filled_by_horizon",
+      "gap_above_target",
+      "gap_below_invalid"
+    ],
+    "tracking": {
+      "rules": "tracking_v2",
+      "window_sessions": 20,
+      "slippage_bps": 5.0
+    },
+    "load": {
+      "days": 400,
+      "capital_reduction": true
+    },
+    "adjust": {
+      "factor": "factor = the official reference price on resume_date ÷ the official close before the stop, on every bar before halt_start (the last bar before the stop included), as a corporate action dated halt_start; only rows whose reason is in REDUCTION_REASONS (capital reductions and par value changes, the official reference price as published, not 1 ÷ the exchange ratio) with resume_date in (start, the last session read]; no factor when either price is missing or not positive (listed); capital_reduction_terms not used; volumes not divided",
+      "table": "trading_halts",
+      "reasons": [
+        "capital_reduction",
+        "par_value_change"
+      ],
+      "fields": [
+        [
+          "停止買賣前收盤價格",
+          "最後交易日之收盤價格"
+        ],
+        [
+          "恢復買賣參考價",
+          "減資恢復買賣開始日參考價格",
+          "恢復買賣開始參考價"
+        ]
+      ]
+    },
+    "limit": [
+      "7/100",
+      "2015-06-01",
+      "1/10"
+    ],
+    "bar_exclusions": "50ca8e0e62b25eb7d0b4bca1316c229554d93726b89831a8bb7b9e2fac2ee54c",
+    "regimes": {
+      "bull": "多頭",
+      "bear": "空頭",
+      "range": "盤整",
+      "unknown": "資料不足"
+    },
+    "tools": {
+      "backtest_baseline": 1,
+      "portfolio_research": 1
+    },
+    "pool": {
+      "runs": "select id, trading_date, version, status from candidate_pool_runs where version like ? and phase = 'evening' order by trading_date, id",
+      "items": "select instrument_id, rank, tier from candidate_pool_items where run_id = ? and selected = 1 order by rank, instrument_id",
+      "rules": {
+        "same_day": "the latest run id of the day wins",
+        "benchmark": "the champion reading's input candidates by (exchange, symbol); on a day without one, the stored evening run's selected items",
+        "quant": "the selected items of MARKET_TIER, by rank (no rank last), first TOP",
+        "review_candidates": "the same order, first REVIEW_CANDIDATES",
+        "ai_picks": "ai_list_picks of the reading, rank 1..TOP"
+      }
+    },
+    "code": {
+      "backtest_baseline._tables": "5fa589fcbe2c05737edca36f6cf4e1059e71071c61a4d80bd9f9be316c7205b3",
+      "backtest_baseline.reading_status": "36da9086594c2895cc1804504c9108479cb7938fea593294cde7241c9e9e116e",
+      "backtest_baseline.live_push_days": "b92afe497c1f44435e91041894668c0fa49a99dcbddebf773c8ea23c98678461",
+      "backtest_baseline.variant_span": "0ca47492e0bc96f6c49ce03825362630922f5155c43cb6517a6a0004a083ab55",
+      "backtest_baseline.tradable_picks": "9895e7930bb338bcb2ff4aa3e14a40e6378ef01ce618d8d02942659f002dd0bf",
+      "backtest_baseline.exit_quote": "3325c6c834bec0aa4da7fa8aa5261311a4778fdfac7765b2ba57848761ba50f0",
+      "backtest_baseline.last_bars": "80c087a478fa11d274b73394ca3b7ed60179b8210bbe6487ee336be768c259c3",
+      "backtest_baseline.trade_return": "54d282c6fc1b0cb91fddc6c99767d40b9ca8bbd3f5b01a0608effdcd5217b9b5",
+      "backtest_baseline.evaluate_block": "d33238e1233e4b9a6b97b922a2c7d991a7ece4f672e4b5918b175320f75e3c96",
+      "backtest_baseline.excess_block": "4b6e688346b314af4092b9111fa5fbac75dbfde299b0480c514f7c6fae60cb15",
+      "backtest_baseline.trade_block": "8fef6ee9c68ead3f2e27faed6ccbbb5b0a532b7c5d91af36bf9e7a6c7d4d56d8",
+      "backtest_baseline.by_regime": "e2825a0157e0b6825ad3db5dc00f5515b2002f2684a27478bab330a1ec1de9b6",
+      "backtest_baseline.regimes_by_day": "5c341fb5300b612d614613153b0b143cfafe3124971e528f95af60e02e3dace7",
+      "backtest_baseline.regime_of": "153410562664dfafa80bfd0ae67ae6a55e4c7de24cedbbd9bb967625e8bee097",
+      "backtest_baseline.rebuild_day": "22555dba8628c1f28e9c6598ab75bf4ce644e7ff99cc88ba0cacd2511cacb7c2",
+      "backtest_baseline.slim": "e39d1c98b291f6554b19c46e0afda0346f028b3b28e637b1517f9a446c0bbda0",
+      "backtest_baseline.selected_ids": "76b91a51c8edc9da554c14a0a385c86ce625c85d3a17e1d04a95fb66da0ec16b",
+      "backtest_baseline.short_entries": "072e3abc15489de3985f9b0aac14677244c5cb135addd870b1c4a368270408ab",
+      "backtest_baseline.pool_context": "ad4ba1d7fa624083c51762b9d6cecad0cba1e9bcedd26f15b962dd228a9f3166",
+      "backtest_baseline.liquid_of": "20d0157c09a3b99728fd83da5e2b4c4bf037491a89d9e3232623a2d2ad3b54d9",
+      "backtest_baseline.ratios_of": "c8cd8b6297a0e74c2d7dd50380fb8b4732ce8bad7f42a3177fef6504bc82b14d",
+      "backtest_baseline.bars_of": "e09ad0dbd1fdb645b4602b521e113b6d076b2c9b04b7531a68b6e7ada5c2f9f9",
+      "backtest_baseline._merge": "3ac71f7328515f8954db388d23aebdec9d3b5f5e58304d9c04e3c8168424e402",
+      "backtest_baseline._with_themes": "0271fd8c75adef68eb1b2b80b3fdc2b4a3d72e7ff8c02400e8fc442d1452eff1",
+      "app.candidate_pool.select_entries": "b92a90ef46ae56dec08fb908bc70bc926eb85ca3733399633d63a3efdd572bef",
+      "app.candidate_pool.stock_features": "5a2113117181edbae9664a8c29e917b9d91a3f8939dc39b3dd757b763db06677",
+      "portfolio_research.simulate": "8ec62b80ca3191e010ee9afb636a5b85bf13ec7c9bde46786b66a47f9b6ba91d",
+      "portfolio_research.daily_returns": "6caf94a1fdcfceee751e76ce8f3b38de654fd3eeae69e6c69103829ab33fb89a",
+      "portfolio_research.max_drawdown": "66aa968479015e11f501d3a1fa90f0e515fa4fd5771927bac7fd49d8691bb389",
+      "portfolio_research.buy_units": "ebab013e81ddb6afd879dc8d17ebeffcaf7eda90e55da2d0786909740eda3e45",
+      "portfolio_research.sale_proceeds": "9b3808aacea1c063d9220f69a19bc15bc59047b9398c6f02e25a41fe68acf7b9",
+      "portfolio_research._sell": "e495d4ed5f34a9841802c82a3381412e645d3a98be833ef9df5fb5ca614126b4",
+      "portfolio_research.load_market": "f14eec851c38e4acc6101c502e2d3045c70b7ab3324696f7cece939ae520b176",
+      "portfolio_research.load_reductions": "130d4136d12390591e8ed0bf688efcfefb7ff90b51f0189d3959011ed27af0af",
+      "portfolio_research.Market": "e54313c90b3ef449e1381490945a9fd48f1fde6bcd72fc4e18a929306b6c7bae",
+      "exit_research.daily_limit": "efb31fa5cdd8a21b32d8e25d9cf5a8cb600c247dab7561ce36c949127c9b3eeb",
+      "exit_research.price_limits": "e921d1f9804ae764075ebb751964fa8b6658aae29cff3d9087c068efa07122b6",
+      "research_report.benchmark_bars": "85128e4231d1ff2bfc88c387343e9961e8869cbf2ed940de6f87b9000362478f",
+      "research_report.load_actions": "db56ca5106793e1796ab32cbf98769db1960a2c66936f72dd00b9bb747108bd0",
+      "research_report.load_exclusions": "f0869a9886e81c6007ded0995042223d55d8785e0564af5275e15ac7efc9032c",
+      "evidence_lib._series": "913f8f46127d371be7f8190cde342665449905c9d0fedbef7d051629322c6718",
+      "evidence_lib._load_chips": "e20a964fef6bd3f924b888e53f18a4d8e52c0b4790418473b5784dfbc83e64a7",
+      "evidence_lib.t_stat": "cf999150a04526475880700b0b015b4c482faa2044d731905745ecf4937e7938",
+      "app.tracking.track_path": "b9a4820cce7969472339f4a718481c2e703c0df40f723355ee4433e0c874824a",
+      "app.tracking.settle": "51712b8e7b3c78a21083cd74f5155f6a35e03591867e8e9592473ef5dd2c9ef7",
+      "app.tracking.buy_fill_with_slippage": "cdb5f55812c830f342196839d0bdbc0fa61234c97b95897d84f8ab81c74ca95f",
+      "app.tracking.sell_fill_with_slippage": "f948f600bca331cf420e521c3f9baf01d7f266b06df07006f063de1f4e88f944",
+      "app.tracking._gap_skip": "acc922722c95101dd1cb9d828de7c7b2b5386e4319d92172bdccc08c0f7aeed0",
+      "app.ai_list_score.ai_track_levels": "6c8fdce484a8249a03204729dc4fcd9d0e0ceedf9ff86396c9b771f27296309c",
+      "app.ai_list_score.levels_passed": "d36cf55922b575cd89b3c36b9e59f77a96668fbc3c5fb8b824455eea6ff84dfe",
+      "worker.pipeline._tracking_inputs": "e23ee2cad283f2d5115dfbcefa89be944d0180cef99f75deb58b09520e11b5c9",
+      "worker.pipeline._corporate_action_factor": "b3085431a76ed1440543e07995ddd34d9c51bb2331a7835653a3f070f9147b84",
+      "worker.pipeline._suspension_events": "f29acc21661fb83224d9b4eaa28c3dc6a0bc4d240dcd5db664d01980d2e3cb8d",
+      "worker.pipeline._suspension_gap_in": "fc3b91f196403ad0137fce1c13b899bd768192d29764cb9d29bae6ececaebc71",
+      "worker.pipeline._track_bar": "dceeb40e67ca088fd71b68ffb796810b220ff06df6f2c44e002918ef8b08a3bd",
+      "same_pool_compare.stored_pools": "15eba845096bd480ec674447173c23841276e9e62326833917e5c954d4c809ca",
+      "same_pool_compare.quant_names": "dc0848860e9ae82d4416a7e4795bcf69e2df277d3af1e9064b28475acd0fdb62",
+      "same_pool_compare.review_status": "a76f4174c9f0b8a41affc0731e0bf8cf934d6a08f5aeaa17ad386b255a01ef43",
+      "same_pool_compare.review_days": "682efccc73150c5ac82ccb5e4bdd90f1dd34bc5b8060dfa5e62cf058cb29b954",
+      "same_pool_compare._instrument_ids": "2f7082ee7084d27c8009936fcac7eedcbbfc6fa145a2ae6376d90dbd6d8cff04",
+      "same_pool_compare.reading_picks": "e41894b2adc5fb6c256742cb507bc6b2842b91be8b11fa7ba49fc24bc74053f8",
+      "same_pool_compare.reading_pool": "ef54124bc0a1f485a1d704d74acb35119bc96b1f5ca5cba2e0c56440d6032ae5",
+      "same_pool_compare.list_days": "9c1c4ca83622fc19b92764f4981f005be04c5b2bae6b558d8e0cde9165df382d",
+      "same_pool_compare.decided": "fcebf0547795aa18cf334e4eaac79e263ce5687d6cd46dfe0566ca4ebf87b98c",
+      "same_pool_compare.curves": "0d9ebb6032120d4ceba12763be0311200f681e7518a08728636d41c89ab0a215",
+      "same_pool_compare.block_of": "6b63e2cec02c36125b543791d8bd2d6873c620c93a5a5708f5548f776c05bb4e",
+      "same_pool_compare.verdict": "4293dbc5f944f1e7eb2026b9e6c98e15ca0e4fa865aa23d69413a20de7036280",
+      "same_pool_compare.duplicate_holds": "87f50d2c7ad5b430d54c83c3ed3c555f59be1fb891e8ed6ff5649b5a98a18695",
+      "same_pool_compare.levels_return": "661f6ae66689c2202e13b6f90e11a19b9c68b0c14e2cc224a41d0ce1c5b35226",
+      "same_pool_compare.level_trade": "a4ca59633d9d4f7f8aff62e9351f2dbe86ae51f652c3c2e9ca0e4f39b110004e",
+      "same_pool_compare.entry_exit": "b3c8345e13a46d6293839e6c05605c230935b16992ea535fa65a9f51feb0cb57",
+      "same_pool_compare.effect_block": "2bf3fde467f3dc8b709a6986796fa934112c927dccce00818fd59bd28b4dda13",
+      "same_pool_compare.day_counts": "5b4ac8efee4cb6987e362432aa5107e8dc2524a360c95ceeb6c42fe5a76456c8",
+      "same_pool_compare._hold_part": "88067f454adc4cc3b813a35f32f9aa868024cf045c715dc94563d76d48e8a24d",
+      "same_pool_compare.run": "c3139ace5332e79e8b4241dc230cdecc4300d302d34066e9677fff6d67c12350"
+    }
+  },
+  "definitions_sha256": "9fbfbc77e5308bbce2fbb03a4cb063f040ec798cf6ecfd938ff4fbee4d34c510",
+  "costs": {
+    "fee_and_tax_bps": 58.5,
+    "slippage_bps": 10.0,
+    "total_bps": 68.5
+  },
+  "forward_first": "2026-12-28",
+  "rebuilt_overlap": {
+    "short": {
+      "list_dates": 10,
+      "rebuilt_names": 50,
+      "in_stored_pool": 50,
+      "in_stored_pool_share": 1.0,
+      "in_quant_top": 44,
+      "in_quant_top_share": 0.88
+    },
+    "hold": {
+      "list_dates": 15,
+      "rebuilt_names": 75,
+      "in_stored_pool": 59,
+      "in_stored_pool_share": 0.7866666666666666,
+      "in_quant_top": 17,
+      "in_quant_top_share": 0.22666666666666666
+    }
+  },
+  "kinds": {
+    "short": {
+      "name": "短線",
+      "pool": "short_pool",
+      "main": 5,
+      "no_stored_pool": [
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03"
+      ],
+      "periods": {
+        "before": {
+          "list_dates": 10,
+          "first_list_date": "2026-12-04",
+          "last_list_date": "2026-12-17",
+          "groups": {
+            "ai": {
+              "list_dates": 10,
+              "decided": 8,
+              "no_decision": {
+                "failed/done_after_push": 2
+              },
+              "empty_days": 3,
+              "short_days": 2,
+              "missing_slots": 3,
+              "not_in_pool": 0
+            },
+            "quant": {
+              "list_dates": 10,
+              "decided": 10,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "review": {
+              "list_dates": 10,
+              "decided": 0,
+              "no_decision": {
+                "no_reading": 10
+              },
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            }
+          },
+          "holds": {
+            "1": {
+              "first_session": "2026-12-07",
+              "last_session": "2026-12-18",
+              "sessions": 10,
+              "actual": {
+                "ai": {
+                  "days": 10,
+                  "return": -0.054202336849754285,
+                  "max_drawdown": -0.0649138877126797,
+                  "trades": 22,
+                  "win_rate": 0.22727272727272727,
+                  "expectancy": -0.012274908448080334,
+                  "tail_p05": -0.08760238715153208,
+                  "tail_mean": -0.09300614190531059,
+                  "worst": -0.09740695730692839,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.00746432900317906,
+                    "daily_mean": 0.0005514163298160236,
+                    "t": 0.04941353949850606
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.03482169261589185,
+                    "daily_mean": 0.0036504427020669695,
+                    "t": 0.5660544428764243
+                  },
+                  "daily_mean": -0.005400959717155374,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.054202336849754285,
+                      "max_drawdown": -0.0649138877126797,
+                      "trades": 22,
+                      "win_rate": 0.22727272727272727,
+                      "expectancy": -0.012274908448080334,
+                      "tail_p05": -0.08760238715153208,
+                      "tail_mean": -0.09300614190531059,
+                      "worst": -0.09740695730692839,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.00746432900317906,
+                        "daily_mean": 0.0005514163298160236,
+                        "t": 0.04941353949850606
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.03482169261589185,
+                        "daily_mean": 0.0036504427020669695,
+                        "t": 0.5660544428764243
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 22
+                  }
+                },
+                "quant": {
+                  "days": 10,
+                  "return": -0.11262691218203935,
+                  "max_drawdown": -0.11262691218203935,
+                  "trades": 50,
+                  "win_rate": 0.34,
+                  "expectancy": -0.011439769790796354,
+                  "tail_p05": -0.08802204872605901,
+                  "tail_mean": -0.10889430703680714,
+                  "worst": -0.14000968963033034,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": -0.05096024632910601,
+                    "daily_mean": -0.005487393743824976,
+                    "t": -0.4936361903554417
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": -0.023602882716393214,
+                    "daily_mean": -0.0023883673715740295,
+                    "t": -0.44238049557851145
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": -0.05842457533228507,
+                    "daily_mean": -0.006038810073640999,
+                    "t": -0.9123690074834802
+                  },
+                  "daily_mean": -0.011439769790796372,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.11262691218203935,
+                      "max_drawdown": -0.11262691218203935,
+                      "trades": 50,
+                      "win_rate": 0.34,
+                      "expectancy": -0.011439769790796354,
+                      "tail_p05": -0.08802204872605901,
+                      "tail_mean": -0.10889430703680714,
+                      "worst": -0.14000968963033034,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": -0.05096024632910601,
+                        "daily_mean": -0.005487393743824976,
+                        "t": -0.4936361903554417
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": -0.023602882716393214,
+                        "daily_mean": -0.0023883673715740295,
+                        "t": -0.44238049557851145
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": -0.05842457533228507,
+                        "daily_mean": -0.006038810073640999,
+                        "t": -0.9123690074834802
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 50
+                  }
+                },
+                "review": {
+                  "days": 10,
+                  "return": 0.0,
+                  "max_drawdown": 0.0,
+                  "trades": 0,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.061666665852933344,
+                    "daily_mean": 0.005952376046971397,
+                    "t": 0.6420782466427276
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.08902402946564614,
+                    "daily_mean": 0.009051402419222343,
+                    "t": 1.2715652739758534
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": 0.054202336849754285,
+                    "daily_mean": 0.005400959717155374,
+                    "t": 0.92213816348286
+                  },
+                  "daily_mean": 0.0,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": 0.0,
+                      "max_drawdown": 0.0,
+                      "trades": 0,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.061666665852933344,
+                        "daily_mean": 0.005952376046971397,
+                        "t": 0.6420782466427276
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.08902402946564614,
+                        "daily_mean": 0.009051402419222343,
+                        "t": 1.2715652739758534
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": 0.054202336849754285,
+                        "daily_mean": 0.005400959717155374,
+                        "t": 0.92213816348286
+                      }
+                    }
+                  },
+                  "counts": {}
+                },
+                "pool": {
+                  "days": 10,
+                  "return": -0.08902402946564614,
+                  "max_drawdown": -0.09665311513278618,
+                  "trades": 426,
+                  "win_rate": 0.352112676056338,
+                  "expectancy": -0.008862777250188785,
+                  "tail_p05": -0.07379982318860592,
+                  "tail_mean": -0.08877852180532232,
+                  "worst": -0.14000968963033034,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": -0.027357363612712793,
+                    "daily_mean": -0.0030990263722509457,
+                    "t": -0.42028434414124405
+                  },
+                  "daily_mean": -0.009051402419222343,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.08902402946564614,
+                      "max_drawdown": -0.09665311513278618,
+                      "trades": 426,
+                      "win_rate": 0.352112676056338,
+                      "expectancy": -0.008862777250188785,
+                      "tail_p05": -0.07379982318860592,
+                      "tail_mean": -0.08877852180532232,
+                      "worst": -0.14000968963033034,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": -0.027357363612712793,
+                        "daily_mean": -0.0030990263722509457,
+                        "t": -0.42028434414124405
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 426,
+                    "limit_down": 1
+                  }
+                }
+              },
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 8,
+                  "first_list_date": "2026-12-04",
+                  "last_list_date": "2026-12-17",
+                  "candidate_block": {
+                    "days": 10,
+                    "return": -0.13768493995838582,
+                    "max_drawdown": -0.13768493995838582,
+                    "trades": 40,
+                    "win_rate": 0.325,
+                    "expectancy": -0.01799253376386226,
+                    "tail_p05": -0.08907845542732798,
+                    "tail_mean": -0.11903879730336447,
+                    "worst": -0.14000968963033034,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": -0.07601827410545248,
+                      "daily_mean": -0.008441650964118396,
+                      "t": -0.7566023871293425
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": -0.03774466348497407,
+                      "daily_mean": -0.004089679779130728,
+                      "t": -0.8076359559470981
+                    },
+                    "vs_ai": {
+                      "days": 10,
+                      "excess": -0.08348260310863154,
+                      "daily_mean": -0.00899306729393442,
+                      "t": -2.0947240296760183
+                    },
+                    "daily_mean": -0.014394027011089794,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.13768493995838582,
+                        "max_drawdown": -0.13768493995838582,
+                        "trades": 40,
+                        "win_rate": 0.325,
+                        "expectancy": -0.01799253376386226,
+                        "tail_p05": -0.08907845542732798,
+                        "tail_mean": -0.11903879730336447,
+                        "worst": -0.14000968963033034,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": -0.07601827410545248,
+                          "daily_mean": -0.008441650964118396,
+                          "t": -0.7566023871293425
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": -0.03774466348497407,
+                          "daily_mean": -0.004089679779130728,
+                          "t": -0.8076359559470981
+                        },
+                        "vs_ai": {
+                          "days": 10,
+                          "excess": -0.08348260310863154,
+                          "daily_mean": -0.00899306729393442,
+                          "t": -2.0947240296760183
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 40
+                    }
+                  },
+                  "current_block": {
+                    "days": 10,
+                    "return": -0.054202336849754285,
+                    "max_drawdown": -0.0649138877126797,
+                    "trades": 22,
+                    "win_rate": 0.22727272727272727,
+                    "expectancy": -0.012274908448080334,
+                    "tail_p05": -0.08760238715153208,
+                    "tail_mean": -0.09300614190531059,
+                    "worst": -0.09740695730692839,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.00746432900317906,
+                      "daily_mean": 0.0005514163298160236,
+                      "t": 0.04941353949850606
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": 0.045737939623657464,
+                      "daily_mean": 0.004903387514803692,
+                      "t": 0.8991306638685839
+                    },
+                    "daily_mean": -0.005400959717155374,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.054202336849754285,
+                        "max_drawdown": -0.0649138877126797,
+                        "trades": 22,
+                        "win_rate": 0.22727272727272727,
+                        "expectancy": -0.012274908448080334,
+                        "tail_p05": -0.08760238715153208,
+                        "tail_mean": -0.09300614190531059,
+                        "worst": -0.09740695730692839,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.00746432900317906,
+                          "daily_mean": 0.0005514163298160236,
+                          "t": 0.04941353949850606
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": 0.045737939623657464,
+                          "daily_mean": 0.004903387514803692,
+                          "t": 0.8991306638685839
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 22
+                    }
+                  },
+                  "pool_block": {
+                    "days": 10,
+                    "return": -0.09994027647341175,
+                    "max_drawdown": -0.09994027647341175,
+                    "trades": 364,
+                    "win_rate": 0.34615384615384615,
+                    "expectancy": -0.011554737329376725,
+                    "tail_p05": -0.07444189058809121,
+                    "tail_mean": -0.09106569147327825,
+                    "worst": -0.14000968963033034,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": -0.038273610620478404,
+                      "daily_mean": -0.004351971184987669,
+                      "t": -0.5453654700642772
+                    },
+                    "daily_mean": -0.010304347231959065,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.09994027647341175,
+                        "max_drawdown": -0.09994027647341175,
+                        "trades": 364,
+                        "win_rate": 0.34615384615384615,
+                        "expectancy": -0.011554737329376725,
+                        "tail_p05": -0.07444189058809121,
+                        "tail_mean": -0.09106569147327825,
+                        "worst": -0.14000968963033034,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": -0.038273610620478404,
+                          "daily_mean": -0.004351971184987669,
+                          "t": -0.5453654700642772
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 364,
+                      "limit_down": 1
+                    }
+                  },
+                  "verdict": null
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": null
+                },
+                "review_vs_quant": {
+                  "candidate": "review",
+                  "current": "quant",
+                  "judged": false,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null
+                }
+              },
+              "counts": {
+                "ai": {
+                  "bought": 22,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                },
+                "quant": {
+                  "bought": 50,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                },
+                "review": {
+                  "bought": 0,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                }
+              },
+              "decided": {
+                "ai": 8,
+                "quant": 10,
+                "review": 0
+              }
+            },
+            "3": {
+              "first_session": "2026-12-07",
+              "last_session": "2026-12-18",
+              "sessions": 10,
+              "actual": {
+                "ai": {
+                  "days": 10,
+                  "return": -0.004062515881538498,
+                  "max_drawdown": -0.015718638212927294,
+                  "trades": 12,
+                  "win_rate": 0.4166666666666667,
+                  "expectancy": -0.005251358856934091,
+                  "tail_p05": -0.07262061606254525,
+                  "tail_mean": -0.09712303373263009,
+                  "worst": -0.09712303373263009,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.05760414997139485,
+                    "daily_mean": 0.005566561816832349,
+                    "t": 0.6695241749255337
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.004938374023425562,
+                    "daily_mean": 0.00031645268432336506,
+                    "t": 0.057322161440520804
+                  },
+                  "daily_mean": -0.0003858142301390477,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.004062515881538498,
+                      "max_drawdown": -0.015718638212927294,
+                      "trades": 12,
+                      "win_rate": 0.4166666666666667,
+                      "expectancy": -0.005251358856934091,
+                      "tail_p05": -0.07262061606254525,
+                      "tail_mean": -0.09712303373263009,
+                      "worst": -0.09712303373263009,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.05760414997139485,
+                        "daily_mean": 0.005566561816832349,
+                        "t": 0.6695241749255337
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.004938374023425562,
+                        "daily_mean": 0.00031645268432336506,
+                        "t": 0.057322161440520804
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 12
+                  }
+                },
+                "quant": {
+                  "days": 10,
+                  "return": 0.0024490471880451725,
+                  "max_drawdown": -0.052062788498069335,
+                  "trades": 40,
+                  "win_rate": 0.425,
+                  "expectancy": 0.0013238699199719622,
+                  "tail_p05": -0.13519767785618464,
+                  "tail_mean": -0.1986539727271474,
+                  "worst": -0.2463218515626283,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.06411571304097852,
+                    "daily_mean": 0.006441031747452963,
+                    "t": 1.0430323472394156
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.011449937093009233,
+                    "daily_mean": 0.0011909226149439788,
+                    "t": 0.3596443535864163
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": 0.00651156306958367,
+                    "daily_mean": 0.0008744699306206139,
+                    "t": 0.13988841947709355
+                  },
+                  "daily_mean": 0.0004886557004815661,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": 0.0024490471880451725,
+                      "max_drawdown": -0.052062788498069335,
+                      "trades": 40,
+                      "win_rate": 0.425,
+                      "expectancy": 0.0013238699199719622,
+                      "tail_p05": -0.13519767785618464,
+                      "tail_mean": -0.1986539727271474,
+                      "worst": -0.2463218515626283,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.06411571304097852,
+                        "daily_mean": 0.006441031747452963,
+                        "t": 1.0430323472394156
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.011449937093009233,
+                        "daily_mean": 0.0011909226149439788,
+                        "t": 0.3596443535864163
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": 0.00651156306958367,
+                        "daily_mean": 0.0008744699306206139,
+                        "t": 0.13988841947709355
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 40
+                  }
+                },
+                "review": {
+                  "days": 10,
+                  "return": 0.0,
+                  "max_drawdown": 0.0,
+                  "trades": 0,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.061666665852933344,
+                    "daily_mean": 0.005952376046971397,
+                    "t": 0.6420782466427276
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.00900088990496406,
+                    "daily_mean": 0.0007022669144624127,
+                    "t": 0.10501477844408295
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": 0.004062515881538498,
+                    "daily_mean": 0.0003858142301390477,
+                    "t": 0.1779748250678636
+                  },
+                  "daily_mean": 0.0,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": 0.0,
+                      "max_drawdown": 0.0,
+                      "trades": 0,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.061666665852933344,
+                        "daily_mean": 0.005952376046971397,
+                        "t": 0.6420782466427276
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.00900088990496406,
+                        "daily_mean": 0.0007022669144624127,
+                        "t": 0.10501477844408295
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": 0.004062515881538498,
+                        "daily_mean": 0.0003858142301390477,
+                        "t": 0.1779748250678636
+                      }
+                    }
+                  },
+                  "counts": {}
+                },
+                "pool": {
+                  "days": 10,
+                  "return": -0.00900088990496406,
+                  "max_drawdown": -0.0636714934558773,
+                  "trades": 316,
+                  "win_rate": 0.3987341772151899,
+                  "expectancy": -0.008199877084124651,
+                  "tail_p05": -0.11180661095041847,
+                  "tail_mean": -0.15098633796809968,
+                  "worst": -0.24632185156262842,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.052665775947969284,
+                    "daily_mean": 0.005250109132508984,
+                    "t": 1.0512982627635516
+                  },
+                  "daily_mean": -0.0007022669144624127,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.00900088990496406,
+                      "max_drawdown": -0.0636714934558773,
+                      "trades": 316,
+                      "win_rate": 0.3987341772151899,
+                      "expectancy": -0.008199877084124651,
+                      "tail_p05": -0.11180661095041847,
+                      "tail_mean": -0.15098633796809968,
+                      "worst": -0.24632185156262842,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.052665775947969284,
+                        "daily_mean": 0.005250109132508984,
+                        "t": 1.0512982627635516
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 316
+                  }
+                }
+              },
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 6,
+                  "first_list_date": "2026-12-04",
+                  "last_list_date": "2026-12-11",
+                  "candidate_block": {
+                    "days": 10,
+                    "return": -0.047398038232821293,
+                    "max_drawdown": -0.04996044854719173,
+                    "trades": 30,
+                    "win_rate": 0.3,
+                    "expectancy": -0.02408493828408364,
+                    "tail_p05": -0.14350737050643825,
+                    "tail_mean": -0.1986539727271474,
+                    "worst": -0.2463218515626283,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.014268627620112051,
+                      "daily_mean": 0.0012086054665876756,
+                      "t": 0.15653694820396888
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": 0.004309592061916723,
+                      "daily_mean": 0.0004499382261804019,
+                      "t": 0.15539936689767506
+                    },
+                    "vs_ai": {
+                      "days": 10,
+                      "excess": -0.043335522351282796,
+                      "daily_mean": -0.004357956350244674,
+                      "t": -1.5245665265121966
+                    },
+                    "daily_mean": -0.004743770580383722,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.047398038232821293,
+                        "max_drawdown": -0.04996044854719173,
+                        "trades": 30,
+                        "win_rate": 0.3,
+                        "expectancy": -0.02408493828408364,
+                        "tail_p05": -0.14350737050643825,
+                        "tail_mean": -0.1986539727271474,
+                        "worst": -0.2463218515626283,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.014268627620112051,
+                          "daily_mean": 0.0012086054665876756,
+                          "t": 0.15653694820396888
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": 0.004309592061916723,
+                          "daily_mean": 0.0004499382261804019,
+                          "t": 0.15539936689767506
+                        },
+                        "vs_ai": {
+                          "days": 10,
+                          "excess": -0.043335522351282796,
+                          "daily_mean": -0.004357956350244674,
+                          "t": -1.5245665265121966
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 30
+                    }
+                  },
+                  "current_block": {
+                    "days": 10,
+                    "return": -0.004062515881538498,
+                    "max_drawdown": -0.015718638212927294,
+                    "trades": 12,
+                    "win_rate": 0.4166666666666667,
+                    "expectancy": -0.005251358856934091,
+                    "tail_p05": -0.07262061606254525,
+                    "tail_mean": -0.09712303373263009,
+                    "worst": -0.09712303373263009,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.05760414997139485,
+                      "daily_mean": 0.005566561816832349,
+                      "t": 0.6695241749255337
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": 0.04764511441319952,
+                      "daily_mean": 0.004807894576425076,
+                      "t": 1.568820567956874
+                    },
+                    "daily_mean": -0.0003858142301390477,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.004062515881538498,
+                        "max_drawdown": -0.015718638212927294,
+                        "trades": 12,
+                        "win_rate": 0.4166666666666667,
+                        "expectancy": -0.005251358856934091,
+                        "tail_p05": -0.07262061606254525,
+                        "tail_mean": -0.09712303373263009,
+                        "worst": -0.09712303373263009,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.05760414997139485,
+                          "daily_mean": 0.005566561816832349,
+                          "t": 0.6695241749255337
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": 0.04764511441319952,
+                          "daily_mean": 0.004807894576425076,
+                          "t": 1.568820567956874
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 12
+                    }
+                  },
+                  "pool_block": {
+                    "days": 10,
+                    "return": -0.051707630294738016,
+                    "max_drawdown": -0.06068674205364233,
+                    "trades": 254,
+                    "win_rate": 0.3031496062992126,
+                    "expectancy": -0.026640262566371677,
+                    "tail_p05": -0.12991338655957316,
+                    "tail_mean": -0.15749600361781196,
+                    "worst": -0.24632185156262842,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.009959035558195328,
+                      "daily_mean": 0.0007586672404072736,
+                      "t": 0.11366723206421829
+                    },
+                    "daily_mean": -0.005193708806564124,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.051707630294738016,
+                        "max_drawdown": -0.06068674205364233,
+                        "trades": 254,
+                        "win_rate": 0.3031496062992126,
+                        "expectancy": -0.026640262566371677,
+                        "tail_p05": -0.12991338655957316,
+                        "tail_mean": -0.15749600361781196,
+                        "worst": -0.24632185156262842,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.009959035558195328,
+                          "daily_mean": 0.0007586672404072736,
+                          "t": 0.11366723206421829
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 254
+                    }
+                  },
+                  "verdict": null
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": null
+                },
+                "review_vs_quant": {
+                  "candidate": "review",
+                  "current": "quant",
+                  "judged": false,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null
+                }
+              },
+              "counts": {
+                "ai": {
+                  "bought": 12,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                },
+                "quant": {
+                  "bought": 40,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 15
+                },
+                "review": {
+                  "bought": 0,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                }
+              },
+              "decided": {
+                "ai": 6,
+                "quant": 8,
+                "review": 0
+              }
+            },
+            "5": {
+              "first_session": "2026-12-07",
+              "last_session": "2026-12-18",
+              "sessions": 10,
+              "actual": {
+                "ai": {
+                  "days": 10,
+                  "return": 0.00985336593982944,
+                  "max_drawdown": -0.008898580205758067,
+                  "trades": 12,
+                  "win_rate": 0.5833333333333334,
+                  "expectancy": 0.02052784570797772,
+                  "tail_p05": -0.04527361382235893,
+                  "tail_mean": -0.056316850559692266,
+                  "worst": -0.056316850559692266,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.07152003179276278,
+                    "daily_mean": 0.0069437974162564805,
+                    "t": 0.84215331227587
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.04418005180029416,
+                    "daily_mean": 0.004322166927777493,
+                    "t": 0.9262780287922183
+                  },
+                  "daily_mean": 0.0009914213692850838,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": 0.00985336593982944,
+                      "max_drawdown": -0.008898580205758067,
+                      "trades": 12,
+                      "win_rate": 0.5833333333333334,
+                      "expectancy": 0.02052784570797772,
+                      "tail_p05": -0.04527361382235893,
+                      "tail_mean": -0.056316850559692266,
+                      "worst": -0.056316850559692266,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.07152003179276278,
+                        "daily_mean": 0.0069437974162564805,
+                        "t": 0.84215331227587
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.04418005180029416,
+                        "daily_mean": 0.004322166927777493,
+                        "t": 0.9262780287922183
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 12
+                  }
+                },
+                "quant": {
+                  "days": 10,
+                  "return": -0.01962688972085147,
+                  "max_drawdown": -0.049535749453164524,
+                  "trades": 30,
+                  "win_rate": 0.4,
+                  "expectancy": -0.015855320772903657,
+                  "tail_p05": -0.1335208923275737,
+                  "tail_mean": -0.2298797942255566,
+                  "worst": -0.32239403850770876,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.042039776132081874,
+                    "daily_mean": 0.004132109963407382,
+                    "t": 0.6975042690913806
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.014699796139613253,
+                    "daily_mean": 0.0015104794749283945,
+                    "t": 0.5542679749070257
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": -0.02948025566068091,
+                    "daily_mean": -0.0028116874528490987,
+                    "t": -0.6162320762005822
+                  },
+                  "daily_mean": -0.001820266083564015,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.01962688972085147,
+                      "max_drawdown": -0.049535749453164524,
+                      "trades": 30,
+                      "win_rate": 0.4,
+                      "expectancy": -0.015855320772903657,
+                      "tail_p05": -0.1335208923275737,
+                      "tail_mean": -0.2298797942255566,
+                      "worst": -0.32239403850770876,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.042039776132081874,
+                        "daily_mean": 0.004132109963407382,
+                        "t": 0.6975042690913806
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.014699796139613253,
+                        "daily_mean": 0.0015104794749283945,
+                        "t": 0.5542679749070257
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": -0.02948025566068091,
+                        "daily_mean": -0.0028116874528490987,
+                        "t": -0.6162320762005822
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 30
+                  }
+                },
+                "review": {
+                  "days": 10,
+                  "return": 0.0,
+                  "max_drawdown": 0.0,
+                  "trades": 0,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.061666665852933344,
+                    "daily_mean": 0.005952376046971397,
+                    "t": 0.6420782466427276
+                  },
+                  "vs_pool": {
+                    "days": 10,
+                    "excess": 0.03432668586046472,
+                    "daily_mean": 0.0033307455584924094,
+                    "t": 0.5704934131357038
+                  },
+                  "vs_ai": {
+                    "days": 10,
+                    "excess": -0.00985336593982944,
+                    "daily_mean": -0.0009914213692850838,
+                    "t": -0.6514440379831808
+                  },
+                  "daily_mean": 0.0,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": 0.0,
+                      "max_drawdown": 0.0,
+                      "trades": 0,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.061666665852933344,
+                        "daily_mean": 0.005952376046971397,
+                        "t": 0.6420782466427276
+                      },
+                      "vs_pool": {
+                        "days": 10,
+                        "excess": 0.03432668586046472,
+                        "daily_mean": 0.0033307455584924094,
+                        "t": 0.5704934131357038
+                      },
+                      "vs_ai": {
+                        "days": 10,
+                        "excess": -0.00985336593982944,
+                        "daily_mean": -0.0009914213692850838,
+                        "t": -0.6514440379831808
+                      }
+                    }
+                  },
+                  "counts": {}
+                },
+                "pool": {
+                  "days": 10,
+                  "return": -0.03432668586046472,
+                  "max_drawdown": -0.06898422657890868,
+                  "trades": 254,
+                  "win_rate": 0.32677165354330706,
+                  "expectancy": -0.029067784351383602,
+                  "tail_p05": -0.14300613905499904,
+                  "tail_mean": -0.18695938459940925,
+                  "worst": -0.32239403850770876,
+                  "vs_taiex": {
+                    "days": 10,
+                    "excess": 0.02733997999246862,
+                    "daily_mean": 0.0026216304884789875,
+                    "t": 0.45831755056349965
+                  },
+                  "daily_mean": -0.0033307455584924094,
+                  "regimes": {
+                    "bear": {
+                      "days": 10,
+                      "return": -0.03432668586046472,
+                      "max_drawdown": -0.06898422657890868,
+                      "trades": 254,
+                      "win_rate": 0.32677165354330706,
+                      "expectancy": -0.029067784351383602,
+                      "tail_p05": -0.14300613905499904,
+                      "tail_mean": -0.18695938459940925,
+                      "worst": -0.32239403850770876,
+                      "vs_taiex": {
+                        "days": 10,
+                        "excess": 0.02733997999246862,
+                        "daily_mean": 0.0026216304884789875,
+                        "t": 0.45831755056349965
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 254,
+                    "limit_down": 1
+                  }
+                }
+              },
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 6,
+                  "first_list_date": "2026-12-04",
+                  "last_list_date": "2026-12-11",
+                  "candidate_block": {
+                    "days": 10,
+                    "return": -0.01962688972085147,
+                    "max_drawdown": -0.049535749453164524,
+                    "trades": 30,
+                    "win_rate": 0.4,
+                    "expectancy": -0.015855320772903657,
+                    "tail_p05": -0.1335208923275737,
+                    "tail_mean": -0.2298797942255566,
+                    "worst": -0.32239403850770876,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.042039776132081874,
+                      "daily_mean": 0.004132109963407382,
+                      "t": 0.6975042690913806
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": 0.014699796139613253,
+                      "daily_mean": 0.0015104794749283945,
+                      "t": 0.5542679749070257
+                    },
+                    "vs_ai": {
+                      "days": 10,
+                      "excess": -0.02948025566068091,
+                      "daily_mean": -0.0028116874528490987,
+                      "t": -0.6162320762005822
+                    },
+                    "daily_mean": -0.001820266083564015,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.01962688972085147,
+                        "max_drawdown": -0.049535749453164524,
+                        "trades": 30,
+                        "win_rate": 0.4,
+                        "expectancy": -0.015855320772903657,
+                        "tail_p05": -0.1335208923275737,
+                        "tail_mean": -0.2298797942255566,
+                        "worst": -0.32239403850770876,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.042039776132081874,
+                          "daily_mean": 0.004132109963407382,
+                          "t": 0.6975042690913806
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": 0.014699796139613253,
+                          "daily_mean": 0.0015104794749283945,
+                          "t": 0.5542679749070257
+                        },
+                        "vs_ai": {
+                          "days": 10,
+                          "excess": -0.02948025566068091,
+                          "daily_mean": -0.0028116874528490987,
+                          "t": -0.6162320762005822
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 30
+                    }
+                  },
+                  "current_block": {
+                    "days": 10,
+                    "return": 0.00985336593982944,
+                    "max_drawdown": -0.008898580205758067,
+                    "trades": 12,
+                    "win_rate": 0.5833333333333334,
+                    "expectancy": 0.02052784570797772,
+                    "tail_p05": -0.04527361382235893,
+                    "tail_mean": -0.056316850559692266,
+                    "worst": -0.056316850559692266,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.07152003179276278,
+                      "daily_mean": 0.0069437974162564805,
+                      "t": 0.84215331227587
+                    },
+                    "vs_pool": {
+                      "days": 10,
+                      "excess": 0.04418005180029416,
+                      "daily_mean": 0.004322166927777493,
+                      "t": 0.9262780287922183
+                    },
+                    "daily_mean": 0.0009914213692850838,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": 0.00985336593982944,
+                        "max_drawdown": -0.008898580205758067,
+                        "trades": 12,
+                        "win_rate": 0.5833333333333334,
+                        "expectancy": 0.02052784570797772,
+                        "tail_p05": -0.04527361382235893,
+                        "tail_mean": -0.056316850559692266,
+                        "worst": -0.056316850559692266,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.07152003179276278,
+                          "daily_mean": 0.0069437974162564805,
+                          "t": 0.84215331227587
+                        },
+                        "vs_pool": {
+                          "days": 10,
+                          "excess": 0.04418005180029416,
+                          "daily_mean": 0.004322166927777493,
+                          "t": 0.9262780287922183
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 12
+                    }
+                  },
+                  "pool_block": {
+                    "days": 10,
+                    "return": -0.03432668586046472,
+                    "max_drawdown": -0.06898422657890868,
+                    "trades": 254,
+                    "win_rate": 0.32677165354330706,
+                    "expectancy": -0.029067784351383602,
+                    "tail_p05": -0.14300613905499904,
+                    "tail_mean": -0.18695938459940925,
+                    "worst": -0.32239403850770876,
+                    "vs_taiex": {
+                      "days": 10,
+                      "excess": 0.02733997999246862,
+                      "daily_mean": 0.0026216304884789875,
+                      "t": 0.45831755056349965
+                    },
+                    "daily_mean": -0.0033307455584924094,
+                    "regimes": {
+                      "bear": {
+                        "days": 10,
+                        "return": -0.03432668586046472,
+                        "max_drawdown": -0.06898422657890868,
+                        "trades": 254,
+                        "win_rate": 0.32677165354330706,
+                        "expectancy": -0.029067784351383602,
+                        "tail_p05": -0.14300613905499904,
+                        "tail_mean": -0.18695938459940925,
+                        "worst": -0.32239403850770876,
+                        "vs_taiex": {
+                          "days": 10,
+                          "excess": 0.02733997999246862,
+                          "daily_mean": 0.0026216304884789875,
+                          "t": 0.45831755056349965
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 254,
+                      "limit_down": 1
+                    }
+                  },
+                  "verdict": null
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": null
+                },
+                "review_vs_quant": {
+                  "candidate": "review",
+                  "current": "quant",
+                  "judged": false,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null
+                }
+              },
+              "counts": {
+                "ai": {
+                  "bought": 12,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                },
+                "quant": {
+                  "bought": 30,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 11
+                },
+                "review": {
+                  "bought": 0,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                }
+              },
+              "decided": {
+                "ai": 6,
+                "quant": 6,
+                "review": 0
+              },
+              "entry_exit": {
+                "ai": {
+                  "all": {
+                    "pairs": 12,
+                    "list_dates": 3,
+                    "mean": -0.027530619711508813,
+                    "t": null,
+                    "levels_mean": -0.008903766373006263,
+                    "unified_mean": 0.02052784570797772
+                  },
+                  "filled_only": {
+                    "pairs": 12,
+                    "list_dates": 3,
+                    "mean": -0.027530619711508813,
+                    "t": null,
+                    "levels_mean": -0.008903766373006263,
+                    "unified_mean": 0.02052784570797772
+                  },
+                  "unfilled": 0,
+                  "unfilled_share": 0.0,
+                  "counts": {
+                    "filled": 12,
+                    "immature": 10
+                  }
+                },
+                "review": {
+                  "all": {
+                    "pairs": 0,
+                    "list_dates": 0,
+                    "mean": null,
+                    "t": null,
+                    "levels_mean": null,
+                    "unified_mean": null
+                  },
+                  "filled_only": {
+                    "pairs": 0,
+                    "list_dates": 0,
+                    "mean": null,
+                    "t": null,
+                    "levels_mean": null,
+                    "unified_mean": null
+                  },
+                  "unfilled": 0,
+                  "unfilled_share": null,
+                  "counts": {}
+                }
+              }
+            }
+          }
+        },
+        "forward": {
+          "list_dates": 0,
+          "first_list_date": null,
+          "last_list_date": null,
+          "groups": {
+            "ai": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "quant": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "review": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            }
+          },
+          "holds": {
+            "5": {
+              "matured": false,
+              "sessions": 0,
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": "樣本不足、繼續累積"
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": "樣本不足、繼續累積"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "hold": {
+      "name": "持有",
+      "pool": "candidate_pool",
+      "main": 20,
+      "no_stored_pool": [
+        "2026-11-16",
+        "2026-11-17",
+        "2026-11-18",
+        "2026-11-19",
+        "2026-11-20",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-26"
+      ],
+      "periods": {
+        "before": {
+          "list_dates": 15,
+          "first_list_date": "2026-11-27",
+          "last_list_date": "2026-12-17",
+          "groups": {
+            "ai": {
+              "list_dates": 15,
+              "decided": 12,
+              "no_decision": {
+                "rejected/done_after_push": 1,
+                "failed/done_after_push": 2
+              },
+              "empty_days": 0,
+              "short_days": 3,
+              "missing_slots": 5,
+              "not_in_pool": 0
+            },
+            "quant": {
+              "list_dates": 15,
+              "decided": 15,
+              "no_decision": {},
+              "empty_days": 5,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "review": {
+              "list_dates": 15,
+              "decided": 0,
+              "no_decision": {
+                "no_reading": 15
+              },
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            }
+          },
+          "holds": {
+            "5": {
+              "first_session": "2026-11-30",
+              "last_session": "2026-12-18",
+              "sessions": 15,
+              "actual": {
+                "ai": {
+                  "days": 15,
+                  "return": -0.06344580457022708,
+                  "max_drawdown": -0.092755549501229,
+                  "trades": 45,
+                  "win_rate": 0.3333333333333333,
+                  "expectancy": -0.034898466450138374,
+                  "tail_p05": -0.1420282361518314,
+                  "tail_mean": -0.15917203590371817,
+                  "worst": -0.17685517501260883,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": -0.041295142416287844,
+                    "daily_mean": -0.0030926546087097994,
+                    "t": -0.6719759038293294
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": -0.01818651478752842,
+                    "daily_mean": -0.0013498206227547048,
+                    "t": -0.561089930803388
+                  },
+                  "daily_mean": -0.0042026529505888735,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": -0.06344580457022708,
+                      "max_drawdown": -0.092755549501229,
+                      "trades": 45,
+                      "win_rate": 0.3333333333333333,
+                      "expectancy": -0.034898466450138374,
+                      "tail_p05": -0.1420282361518314,
+                      "tail_mean": -0.15917203590371817,
+                      "worst": -0.17685517501260883,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": -0.041295142416287844,
+                        "daily_mean": -0.0030926546087097994,
+                        "t": -0.6719759038293294
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": -0.01818651478752842,
+                        "daily_mean": -0.0013498206227547048,
+                        "t": -0.561089930803388
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 45
+                  }
+                },
+                "quant": {
+                  "days": 15,
+                  "return": 0.012918754162395185,
+                  "max_drawdown": -0.05003204627661051,
+                  "trades": 30,
+                  "win_rate": 0.4666666666666667,
+                  "expectancy": 0.01084516276593405,
+                  "tail_p05": -0.16029207648283525,
+                  "tail_mean": -0.1947168676131944,
+                  "worst": -0.21560610966927396,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": 0.03506941631633442,
+                    "daily_mean": 0.002104014270345041,
+                    "t": 0.37532272215115997
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": 0.05817804394509385,
+                    "daily_mean": 0.0038468482563001356,
+                    "t": 0.9284008228693875
+                  },
+                  "vs_ai": {
+                    "days": 15,
+                    "excess": 0.07636455873262227,
+                    "daily_mean": 0.005196668879054841,
+                    "t": 1.725224322556241
+                  },
+                  "daily_mean": 0.000994015928465967,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": 0.012918754162395185,
+                      "max_drawdown": -0.05003204627661051,
+                      "trades": 30,
+                      "win_rate": 0.4666666666666667,
+                      "expectancy": 0.01084516276593405,
+                      "tail_p05": -0.16029207648283525,
+                      "tail_mean": -0.1947168676131944,
+                      "worst": -0.21560610966927396,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": 0.03506941631633442,
+                        "daily_mean": 0.002104014270345041,
+                        "t": 0.37532272215115997
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": 0.05817804394509385,
+                        "daily_mean": 0.0038468482563001356,
+                        "t": 0.9284008228693875
+                      },
+                      "vs_ai": {
+                        "days": 15,
+                        "excess": 0.07636455873262227,
+                        "daily_mean": 0.005196668879054841,
+                        "t": 1.725224322556241
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 30
+                  }
+                },
+                "review": {
+                  "days": 15,
+                  "return": 0.0,
+                  "max_drawdown": 0.0,
+                  "trades": 0,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": 0.022150662153939238,
+                    "daily_mean": 0.0011099983418790742,
+                    "t": 0.15082479859660938
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": 0.045259289782698664,
+                    "daily_mean": 0.0028528323278341687,
+                    "t": 0.5011678057805184
+                  },
+                  "vs_ai": {
+                    "days": 15,
+                    "excess": 0.06344580457022708,
+                    "daily_mean": 0.0042026529505888735,
+                    "t": 0.8953718731321507
+                  },
+                  "daily_mean": 0.0,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": 0.0,
+                      "max_drawdown": 0.0,
+                      "trades": 0,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": 0.022150662153939238,
+                        "daily_mean": 0.0011099983418790742,
+                        "t": 0.15082479859660938
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": 0.045259289782698664,
+                        "daily_mean": 0.0028528323278341687,
+                        "t": 0.5011678057805184
+                      },
+                      "vs_ai": {
+                        "days": 15,
+                        "excess": 0.06344580457022708,
+                        "daily_mean": 0.0042026529505888735,
+                        "t": 0.8953718731321507
+                      }
+                    }
+                  },
+                  "counts": {}
+                },
+                "pool": {
+                  "days": 15,
+                  "return": -0.045259289782698664,
+                  "max_drawdown": -0.09701759520833786,
+                  "trades": 534,
+                  "win_rate": 0.36891385767790263,
+                  "expectancy": -0.01981668470877945,
+                  "tail_p05": -0.1653516605804366,
+                  "tail_mean": -0.2023904170168141,
+                  "worst": -0.29237017768794926,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": -0.023108627628759426,
+                    "daily_mean": -0.0017428339859550945,
+                    "t": -0.4706856513823562
+                  },
+                  "daily_mean": -0.0028528323278341687,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": -0.045259289782698664,
+                      "max_drawdown": -0.09701759520833786,
+                      "trades": 534,
+                      "win_rate": 0.36891385767790263,
+                      "expectancy": -0.01981668470877945,
+                      "tail_p05": -0.1653516605804366,
+                      "tail_mean": -0.2023904170168141,
+                      "worst": -0.29237017768794926,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": -0.023108627628759426,
+                        "daily_mean": -0.0017428339859550945,
+                        "t": -0.4706856513823562
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 534,
+                    "limit_up": 6,
+                    "limit_down": 3
+                  }
+                }
+              },
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 10,
+                  "first_list_date": "2026-11-27",
+                  "last_list_date": "2026-12-11",
+                  "candidate_block": {
+                    "days": 15,
+                    "return": 0.012918754162395185,
+                    "max_drawdown": -0.05003204627661051,
+                    "trades": 30,
+                    "win_rate": 0.4666666666666667,
+                    "expectancy": 0.01084516276593405,
+                    "tail_p05": -0.16029207648283525,
+                    "tail_mean": -0.1947168676131944,
+                    "worst": -0.21560610966927396,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": 0.03506941631633442,
+                      "daily_mean": 0.002104014270345041,
+                      "t": 0.37532272215115997
+                    },
+                    "vs_pool": {
+                      "days": 15,
+                      "excess": 0.048822945754338654,
+                      "daily_mean": 0.003242873769267744,
+                      "t": 0.9588372849750525
+                    },
+                    "vs_ai": {
+                      "days": 15,
+                      "excess": 0.07636455873262227,
+                      "daily_mean": 0.005196668879054841,
+                      "t": 1.725224322556241
+                    },
+                    "daily_mean": 0.000994015928465967,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": 0.012918754162395185,
+                        "max_drawdown": -0.05003204627661051,
+                        "trades": 30,
+                        "win_rate": 0.4666666666666667,
+                        "expectancy": 0.01084516276593405,
+                        "tail_p05": -0.16029207648283525,
+                        "tail_mean": -0.1947168676131944,
+                        "worst": -0.21560610966927396,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": 0.03506941631633442,
+                          "daily_mean": 0.002104014270345041,
+                          "t": 0.37532272215115997
+                        },
+                        "vs_pool": {
+                          "days": 15,
+                          "excess": 0.048822945754338654,
+                          "daily_mean": 0.003242873769267744,
+                          "t": 0.9588372849750525
+                        },
+                        "vs_ai": {
+                          "days": 15,
+                          "excess": 0.07636455873262227,
+                          "daily_mean": 0.005196668879054841,
+                          "t": 1.725224322556241
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 30
+                    }
+                  },
+                  "current_block": {
+                    "days": 15,
+                    "return": -0.06344580457022708,
+                    "max_drawdown": -0.092755549501229,
+                    "trades": 45,
+                    "win_rate": 0.3333333333333333,
+                    "expectancy": -0.034898466450138374,
+                    "tail_p05": -0.1420282361518314,
+                    "tail_mean": -0.15917203590371817,
+                    "worst": -0.17685517501260883,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": -0.041295142416287844,
+                      "daily_mean": -0.0030926546087097994,
+                      "t": -0.6719759038293294
+                    },
+                    "vs_pool": {
+                      "days": 15,
+                      "excess": -0.027541612978283614,
+                      "daily_mean": -0.001953795109787097,
+                      "t": -1.1388582288201754
+                    },
+                    "daily_mean": -0.0042026529505888735,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": -0.06344580457022708,
+                        "max_drawdown": -0.092755549501229,
+                        "trades": 45,
+                        "win_rate": 0.3333333333333333,
+                        "expectancy": -0.034898466450138374,
+                        "tail_p05": -0.1420282361518314,
+                        "tail_mean": -0.15917203590371817,
+                        "worst": -0.17685517501260883,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": -0.041295142416287844,
+                          "daily_mean": -0.0030926546087097994,
+                          "t": -0.6719759038293294
+                        },
+                        "vs_pool": {
+                          "days": 15,
+                          "excess": -0.027541612978283614,
+                          "daily_mean": -0.001953795109787097,
+                          "t": -1.1388582288201754
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 45
+                    }
+                  },
+                  "pool_block": {
+                    "days": 15,
+                    "return": -0.03590419159194347,
+                    "max_drawdown": -0.08809029600994445,
+                    "trades": 494,
+                    "win_rate": 0.37449392712550605,
+                    "expectancy": -0.017485477972601703,
+                    "tail_p05": -0.1653516605804366,
+                    "tail_mean": -0.20203209561330887,
+                    "worst": -0.29237017768794926,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": -0.01375352943800423,
+                      "daily_mean": -0.0011388594989227027,
+                      "t": -0.3029011591002188
+                    },
+                    "daily_mean": -0.0022488578408017767,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": -0.03590419159194347,
+                        "max_drawdown": -0.08809029600994445,
+                        "trades": 494,
+                        "win_rate": 0.37449392712550605,
+                        "expectancy": -0.017485477972601703,
+                        "tail_p05": -0.1653516605804366,
+                        "tail_mean": -0.20203209561330887,
+                        "worst": -0.29237017768794926,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": -0.01375352943800423,
+                          "daily_mean": -0.0011388594989227027,
+                          "t": -0.3029011591002188
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 494,
+                      "limit_up": 6,
+                      "limit_down": 3
+                    }
+                  },
+                  "verdict": null
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": null
+                },
+                "review_vs_quant": {
+                  "candidate": "review",
+                  "current": "quant",
+                  "judged": false,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null
+                }
+              },
+              "counts": {
+                "ai": {
+                  "bought": 45,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 21
+                },
+                "quant": {
+                  "bought": 30,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 4
+                },
+                "review": {
+                  "bought": 0,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                }
+              },
+              "decided": {
+                "ai": 10,
+                "quant": 11,
+                "review": 0
+              }
+            },
+            "10": {
+              "first_session": "2026-11-30",
+              "last_session": "2026-12-18",
+              "sessions": 15,
+              "actual": {
+                "ai": {
+                  "days": 15,
+                  "return": -0.023971814304256656,
+                  "max_drawdown": -0.041183099812116986,
+                  "trades": 22,
+                  "win_rate": 0.2727272727272727,
+                  "expectancy": -0.05448139614603822,
+                  "tail_p05": -0.16822220926950116,
+                  "tail_mean": -0.20145297363100295,
+                  "worst": -0.23434442287899282,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": -0.0018211521503174177,
+                    "daily_mean": -0.0004698156092895367,
+                    "t": -0.08368220739103906
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": 0.01109594348169296,
+                    "daily_mean": 0.0007104710420732092,
+                    "t": 0.47002057169022865
+                  },
+                  "daily_mean": -0.001579813951168611,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": -0.023971814304256656,
+                      "max_drawdown": -0.041183099812116986,
+                      "trades": 22,
+                      "win_rate": 0.2727272727272727,
+                      "expectancy": -0.05448139614603822,
+                      "tail_p05": -0.16822220926950116,
+                      "tail_mean": -0.20145297363100295,
+                      "worst": -0.23434442287899282,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": -0.0018211521503174177,
+                        "daily_mean": -0.0004698156092895367,
+                        "t": -0.08368220739103906
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": 0.01109594348169296,
+                        "daily_mean": 0.0007104710420732092,
+                        "t": 0.47002057169022865
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 22
+                  }
+                },
+                "quant": {
+                  "days": 15,
+                  "return": 0.01303073017870826,
+                  "max_drawdown": -0.005275494624618848,
+                  "trades": 5,
+                  "win_rate": 0.6,
+                  "expectancy": 0.13030730178708333,
+                  "tail_p05": -0.2046991357391549,
+                  "tail_mean": -0.2482533909754816,
+                  "worst": -0.2482533909754816,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": 0.0351813923326475,
+                    "daily_mean": 0.0019769450104152246,
+                    "t": 0.28641902564336674
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": 0.04809848796465788,
+                    "daily_mean": 0.0031572316617779705,
+                    "t": 1.0322665529087252
+                  },
+                  "vs_ai": {
+                    "days": 15,
+                    "excess": 0.037002544482964916,
+                    "daily_mean": 0.002446760619704761,
+                    "t": 1.3769627552698267
+                  },
+                  "daily_mean": 0.0008669466685361504,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": 0.01303073017870826,
+                      "max_drawdown": -0.005275494624618848,
+                      "trades": 5,
+                      "win_rate": 0.6,
+                      "expectancy": 0.13030730178708333,
+                      "tail_p05": -0.2046991357391549,
+                      "tail_mean": -0.2482533909754816,
+                      "worst": -0.2482533909754816,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": 0.0351813923326475,
+                        "daily_mean": 0.0019769450104152246,
+                        "t": 0.28641902564336674
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": 0.04809848796465788,
+                        "daily_mean": 0.0031572316617779705,
+                        "t": 1.0322665529087252
+                      },
+                      "vs_ai": {
+                        "days": 15,
+                        "excess": 0.037002544482964916,
+                        "daily_mean": 0.002446760619704761,
+                        "t": 1.3769627552698267
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 5
+                  }
+                },
+                "review": {
+                  "days": 15,
+                  "return": 0.0,
+                  "max_drawdown": 0.0,
+                  "trades": 0,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": 0.022150662153939238,
+                    "daily_mean": 0.0011099983418790742,
+                    "t": 0.15082479859660938
+                  },
+                  "vs_pool": {
+                    "days": 15,
+                    "excess": 0.035067757785949616,
+                    "daily_mean": 0.00229028499324182,
+                    "t": 0.6546852769994841
+                  },
+                  "vs_ai": {
+                    "days": 15,
+                    "excess": 0.023971814304256656,
+                    "daily_mean": 0.001579813951168611,
+                    "t": 0.6945235439708234
+                  },
+                  "daily_mean": 0.0,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": 0.0,
+                      "max_drawdown": 0.0,
+                      "trades": 0,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": 0.022150662153939238,
+                        "daily_mean": 0.0011099983418790742,
+                        "t": 0.15082479859660938
+                      },
+                      "vs_pool": {
+                        "days": 15,
+                        "excess": 0.035067757785949616,
+                        "daily_mean": 0.00229028499324182,
+                        "t": 0.6546852769994841
+                      },
+                      "vs_ai": {
+                        "days": 15,
+                        "excess": 0.023971814304256656,
+                        "daily_mean": 0.001579813951168611,
+                        "t": 0.6945235439708234
+                      }
+                    }
+                  },
+                  "counts": {}
+                },
+                "pool": {
+                  "days": 15,
+                  "return": -0.035067757785949616,
+                  "max_drawdown": -0.06249513615608393,
+                  "trades": 284,
+                  "win_rate": 0.23943661971830985,
+                  "expectancy": -0.05797419211236101,
+                  "tail_p05": -0.24921268921897735,
+                  "tail_mean": -0.3056798418171397,
+                  "worst": -0.39339060295781525,
+                  "vs_taiex": {
+                    "days": 15,
+                    "excess": -0.012917095632010378,
+                    "daily_mean": -0.001180286651362746,
+                    "t": -0.24970598560460147
+                  },
+                  "daily_mean": -0.00229028499324182,
+                  "regimes": {
+                    "bear": {
+                      "days": 15,
+                      "return": -0.035067757785949616,
+                      "max_drawdown": -0.06249513615608393,
+                      "trades": 284,
+                      "win_rate": 0.23943661971830985,
+                      "expectancy": -0.05797419211236101,
+                      "tail_p05": -0.24921268921897735,
+                      "tail_mean": -0.3056798418171397,
+                      "worst": -0.39339060295781525,
+                      "vs_taiex": {
+                        "days": 15,
+                        "excess": -0.012917095632010378,
+                        "daily_mean": -0.001180286651362746,
+                        "t": -0.24970598560460147
+                      }
+                    }
+                  },
+                  "counts": {
+                    "bought": 284,
+                    "limit_up": 6
+                  }
+                }
+              },
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 5,
+                  "first_list_date": "2026-11-27",
+                  "last_list_date": "2026-12-04",
+                  "candidate_block": {
+                    "days": 15,
+                    "return": 0.01303073017870826,
+                    "max_drawdown": -0.005275494624618848,
+                    "trades": 5,
+                    "win_rate": 0.6,
+                    "expectancy": 0.13030730178708333,
+                    "tail_p05": -0.2046991357391549,
+                    "tail_mean": -0.2482533909754816,
+                    "worst": -0.2482533909754816,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": 0.0351813923326475,
+                      "daily_mean": 0.0019769450104152246,
+                      "t": 0.28641902564336674
+                    },
+                    "vs_pool": {
+                      "days": 15,
+                      "excess": 0.037406404634017565,
+                      "daily_mean": 0.00244971515160027,
+                      "t": 0.9829772711185476
+                    },
+                    "vs_ai": {
+                      "days": 15,
+                      "excess": 0.037002544482964916,
+                      "daily_mean": 0.002446760619704761,
+                      "t": 1.3769627552698267
+                    },
+                    "daily_mean": 0.0008669466685361504,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": 0.01303073017870826,
+                        "max_drawdown": -0.005275494624618848,
+                        "trades": 5,
+                        "win_rate": 0.6,
+                        "expectancy": 0.13030730178708333,
+                        "tail_p05": -0.2046991357391549,
+                        "tail_mean": -0.2482533909754816,
+                        "worst": -0.2482533909754816,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": 0.0351813923326475,
+                          "daily_mean": 0.0019769450104152246,
+                          "t": 0.28641902564336674
+                        },
+                        "vs_pool": {
+                          "days": 15,
+                          "excess": 0.037406404634017565,
+                          "daily_mean": 0.00244971515160027,
+                          "t": 0.9829772711185476
+                        },
+                        "vs_ai": {
+                          "days": 15,
+                          "excess": 0.037002544482964916,
+                          "daily_mean": 0.002446760619704761,
+                          "t": 1.3769627552698267
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 5
+                    }
+                  },
+                  "current_block": {
+                    "days": 15,
+                    "return": -0.023971814304256656,
+                    "max_drawdown": -0.041183099812116986,
+                    "trades": 22,
+                    "win_rate": 0.2727272727272727,
+                    "expectancy": -0.05448139614603822,
+                    "tail_p05": -0.16822220926950116,
+                    "tail_mean": -0.20145297363100295,
+                    "worst": -0.23434442287899282,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": -0.0018211521503174177,
+                      "daily_mean": -0.0004698156092895367,
+                      "t": -0.08368220739103906
+                    },
+                    "vs_pool": {
+                      "days": 15,
+                      "excess": 0.0004038601510526485,
+                      "daily_mean": 2.9545318955085755e-06,
+                      "t": 0.0030786416222851522
+                    },
+                    "daily_mean": -0.001579813951168611,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": -0.023971814304256656,
+                        "max_drawdown": -0.041183099812116986,
+                        "trades": 22,
+                        "win_rate": 0.2727272727272727,
+                        "expectancy": -0.05448139614603822,
+                        "tail_p05": -0.16822220926950116,
+                        "tail_mean": -0.20145297363100295,
+                        "worst": -0.23434442287899282,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": -0.0018211521503174177,
+                          "daily_mean": -0.0004698156092895367,
+                          "t": -0.08368220739103906
+                        },
+                        "vs_pool": {
+                          "days": 15,
+                          "excess": 0.0004038601510526485,
+                          "daily_mean": 2.9545318955085755e-06,
+                          "t": 0.0030786416222851522
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 22
+                    }
+                  },
+                  "pool_block": {
+                    "days": 15,
+                    "return": -0.024375674455309304,
+                    "max_drawdown": -0.05203974601936412,
+                    "trades": 244,
+                    "win_rate": 0.2540983606557377,
+                    "expectancy": -0.049950152572354065,
+                    "tail_p05": -0.23398565855142753,
+                    "tail_mean": -0.28246938143600187,
+                    "worst": -0.37683785857624685,
+                    "vs_taiex": {
+                      "days": 15,
+                      "excess": -0.0022250123013700662,
+                      "daily_mean": -0.0004727701411850453,
+                      "t": -0.09378319355600012
+                    },
+                    "daily_mean": -0.0015827684830641193,
+                    "regimes": {
+                      "bear": {
+                        "days": 15,
+                        "return": -0.024375674455309304,
+                        "max_drawdown": -0.05203974601936412,
+                        "trades": 244,
+                        "win_rate": 0.2540983606557377,
+                        "expectancy": -0.049950152572354065,
+                        "tail_p05": -0.23398565855142753,
+                        "tail_mean": -0.28246938143600187,
+                        "worst": -0.37683785857624685,
+                        "vs_taiex": {
+                          "days": 15,
+                          "excess": -0.0022250123013700662,
+                          "daily_mean": -0.0004727701411850453,
+                          "t": -0.09378319355600012
+                        }
+                      }
+                    },
+                    "counts": {
+                      "bought": 244,
+                      "limit_up": 6
+                    }
+                  },
+                  "verdict": null
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": null
+                },
+                "review_vs_quant": {
+                  "candidate": "review",
+                  "current": "quant",
+                  "judged": false,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null
+                }
+              },
+              "counts": {
+                "ai": {
+                  "bought": 22,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 6
+                },
+                "quant": {
+                  "bought": 5,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                },
+                "review": {
+                  "bought": 0,
+                  "limit_up": 0,
+                  "not_tradable": 0,
+                  "gone_before_buy": 0,
+                  "delayed_sales": 0,
+                  "duplicate_holds": 0
+                }
+              },
+              "decided": {
+                "ai": 5,
+                "quant": 6,
+                "review": 0
+              }
+            }
+          }
+        },
+        "forward": {
+          "list_dates": 0,
+          "first_list_date": null,
+          "last_list_date": null,
+          "groups": {
+            "ai": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "quant": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            },
+            "review": {
+              "list_dates": 0,
+              "decided": 0,
+              "no_decision": {},
+              "empty_days": 0,
+              "short_days": 0,
+              "missing_slots": 0,
+              "not_in_pool": 0
+            }
+          },
+          "holds": {
+            "20": {
+              "matured": false,
+              "sessions": 0,
+              "pairs": {
+                "quant_vs_ai": {
+                  "candidate": "quant",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": "樣本不足、繼續累積"
+                },
+                "review_vs_ai": {
+                  "candidate": "review",
+                  "current": "ai",
+                  "judged": true,
+                  "matured_list_dates": 0,
+                  "first_list_date": null,
+                  "last_list_date": null,
+                  "verdict": "樣本不足、繼續累積"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 49.0,
+  "peak_memory_gb": 0.23
+}
