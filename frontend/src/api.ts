@@ -4,6 +4,7 @@ import type {
   CandidatesResponse,
   AiListKind,
   AiListResponse,
+  CompareResponse,
   CoverageReport,
   Dashboard,
   HomeHoldings,
@@ -318,3 +319,8 @@ export const getGlossary = (params: { q?: string; category?: string } = {}) =>
 
 // 效能趨勢 (Issue 1668): the daily rollups of the API's timing and the pre-deploy check's results; reads only.
 export const getSystemPerf = (options?: RequestOptions) => get<SystemPerf>('/system/perf', options)
+
+// 個股比較 (Issue 1670): 2～5 stocks on one base date; keys as EXCHANGE:SYMBOL, asOf an earlier day (the API reads the
+// session on or before it). The selection is the page URL's, never stored by the API.
+export const getCompare = (keys: readonly string[], asOf?: string, options?: RequestOptions) =>
+  get<CompareResponse>(`/compare${queryString({ stocks: keys.join(','), as_of: asOf })}`, options)

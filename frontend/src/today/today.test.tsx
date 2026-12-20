@@ -330,6 +330,8 @@ check(aiShort.includes(`<p class="ai-list-note">${AI_SHORT_NOTE}</p>`) && slice(
 check(count(aiShort, '<span class="ai-list-horizon">短線到期 12/03</span>') === 2, `AI 名單 (Issue 1232): 短線到期 on each short pick, got ${count(aiShort, 'ai-list-horizon')}`)
 const shortFirst = slice(aiShort, 'data-ai-rank="1"', '</li><li')
 check(/<span class="badge badge-compact ai-list-also">也在持有 #1<\/span>/.test(shortFirst) && count(aiShort, 'ai-list-also') === 1, `AI 名單 (Issue 1232): a neutral badge 「也在持有 #1」 on the pick in both lists, got ${text(shortFirst)}`)
+// Issue 1670: 加入比較 on every pick of both lists, its own line so the title line ends with the method (page_checks T30).
+check(count(ai, '<p class="ai-list-compare">') === 3 && count(aiShort, '<p class="ai-list-compare">') === 2 && /<p class="ai-list-compare"><a[^>]*href="\/compare\?stocks=[^"]+"[^>]*>加入比較<\/a><\/p>/.test(aiShort), `AI 名單 (Issue 1670): one 加入比較 line per pick, got ${count(ai, 'ai-list-compare')}／${count(aiShort, 'ai-list-compare')}`)
 // Issue 1234: both lists have 加入追蹤, on the picks with levels only, and 「已在追蹤」 once tracked.
 check(count(aiShort, '>加入追蹤</button>') === 1 && !text(slice(aiShort, 'data-ai-rank="2"', '</li>')).includes('加入追蹤'), `AI 名單 (Issue 1234): 加入追蹤 on the short pick with levels only, got ${count(aiShort, '>加入追蹤</button>')}`)
 const shortTracked = render('AiListView short tracked', () => <AiListView kind="short" data={aiShortDone({ picks: [aiPick(1, { open_plan_id: 9 })] })} />)

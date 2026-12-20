@@ -2096,3 +2096,39 @@ export type SystemPerf = {
   versions: { current: string | null; previous: string | null; routes: PerfVersionRoute[] }
   regress: PerfRegressResult[]
 }
+
+// GET /api/compare (Issue 1670, docs/spec/compare.md): 2～5 stocks on one base date.
+export type CompareSectionId = 'relative_strength' | 'price_volume' | 'chips' | 'revenue' | 'valuation' | 'risk'
+export type CompareMetricId =
+  | 'rs_market_20d' | 'rs_group_20d'
+  | 'change_1d' | 'return_20d' | 'volume_ratio_20d'
+  | 'institutional_net_1d' | 'institutional_net_5d'
+  | 'revenue_yoy'
+  | 'pe_ratio' | 'pb_ratio' | 'dividend_yield'
+  | 'volatility_20d' | 'max_drawdown_60d'
+export type CompareReason =
+  | 'not_found' | 'no_base_date' | 'not_listed' | 'halted' | 'no_bar' | 'new_listing' | 'short_history' | 'window_gap'
+  | 'taiex_missing' | 'not_applicable' | 'no_group' | 'group_not_scored' | 'not_published' | 'source_blank'
+// value null always has a reason; fractions for returns, yields and rates, shares for the institutional nets.
+export type CompareMetric = {
+  value: number | null
+  as_of: string | null
+  source: string | null
+  reason: CompareReason | null
+  detail: Record<string, string | number | null> | null
+}
+export type CompareItem = {
+  key: string
+  instrument: { exchange: string; symbol: string; name: string; instrument_type: string; industry: string | null } | null
+  metrics: Partial<Record<CompareMetricId, CompareMetric>>
+}
+export type CompareResponse = {
+  as_of: string | null
+  requested_as_of: string | null
+  latest_as_of: string | null
+  data_as_of: string | null
+  // The base date picker's sessions, newest first.
+  sessions: string[]
+  sections: Array<{ id: CompareSectionId; metrics: CompareMetricId[] }>
+  items: CompareItem[]
+}

@@ -1207,3 +1207,11 @@ details.strategy-observation:not([open]) { display: block; padding: var(--space-
 @media (max-width: 860px) {
   .strategy-grid-2 { grid-template-columns: 1fr; }
 }
+
+/* 「加入比較」 (Issue 1670, compare/AddToCompare.tsx): a small text link on the directory, the lists and the stock header. */
+.compare-entry { display: inline-flex; align-items: center; min-height: 32px; color: var(--color-primary); font-size: var(--text-xs); white-space: nowrap; }
+.compare-entry:hover { text-decoration: underline; }
+.compare-entry-full { color: var(--color-text-muted); }
+.compare-entry-full:hover { text-decoration: none; }
+/* The AI list row's entry: its own line, so the title line ends with the method (page_checks T30). */
+.ai-list-compare { margin: var(--space-1) 0 0; }

@@ -55,7 +55,7 @@
 
 ## 基準工具 `tools/perf/bench.py`
 
-只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）與 `stock-bars`（個股 K 線 250 根））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`stocks`，#1668），每個名稱都要在請求清單裡；舊的純陣列格式（沒有 `pages`）照讀。
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`stocks`，#1668），每個名稱都要在請求清單裡；舊的純陣列格式（沒有 `pages`）照讀。
 
 ### 四種情境
 
