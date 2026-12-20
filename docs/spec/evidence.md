@@ -3142,6 +3142,9 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 | BZ3 | 59 | 沒有通過（探索段） | 2026-12-20 | 0.89 | 同上 |
 | BZ4 | 59 | 沒有通過（探索段） | 2026-12-20 | −0.20 | 同上 |
 | BZ5 | 59 | 驗證段反轉 | 2026-12-20 | 2.93／−0.33 | [探索 #1607 7874911366](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7874911366)、[驗證 #1607 7875307883](https://github.com/YiCheng0608/stock-lab/issues/1607#issuecomment-7875307883) |
+| CC1 | 60 | 沒有通過（探索段） | 2026-12-21 | 0.57 | [#1703 7892471969](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892471969) |
+| CC2 | 60 | 沒有通過（探索段） | 2026-12-21 | 1.12 | 同上 |
+| CC3 | 60 | 前瞻觀察 | 2026-12-21 | 4.19／1.41 | [探索 #1703 7892471969](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892471969)、[驗證 #1703 7892795012](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012) |
 
 - X6 有一個已知缺口：TWSE 週六補班日，官方三大法人表只列當天有法人進出的證券，沒列的照登記規則缺值排最後。估計影響約 0.3% 的選股檔次（[#864 7043539560](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043539560)、[決定 7043686420](https://github.com/YiCheng0608/stock-lab/issues/864#issuecomment-7043686420)）。
 - S1～S3、X3、X4、X7、H1 用到月營收或 EPS。研究 DB 多數下市公司沒有月營收，偏差有利於假設，處理照 [#867 決定 7032683717](https://github.com/YiCheng0608/stock-lab/issues/867#issuecomment-7032683717)。
@@ -12684,6 +12687,44 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 - **H2 的名單**：`explore_research._rank` 照 `HYPOTHESES["X2"]`，母體是同一個 panel 的 `evidence_lib.universe(T, 1000)`，同樣只讀 T 以前的資料；只算重疊，不交易。
 - **重疊**：和網格那一格、和 H2 的重疊都用每天名單的前 5 名（買進前已下市的不先剔除），名單日平均。
 - **下一名遞補**：買不到的（漲停一字鎖、名單日已在最後一根日線之後）照 #1604：`tradable_picks` 先去掉最後一根日線之後的，`simulate` 再取前 5 名；漲停一字鎖的那一份留現金。
+
+#### 第六十輪探索段與驗證段結果
+
+2026-12-21 在研究 DB 各跑一次（#1701 統籌[決定 7891976396](https://github.com/YiCheng0608/stock-lab/issues/1701#issuecomment-7891976396)：三個照登記跑；[#1703](https://github.com/YiCheng0608/stock-lab/issues/1703) 驗證段[決定 7892513292](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892513292)；開跑條件[回報 7892258312](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892258312)、[7892564707](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892564707)，探索段[回報 7892471969](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892471969)、驗證段[回報 7892795012](https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012)）：
+
+```bash
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 --name research-1703-explore \
+  -v stock-lab-research:/research <git 唯讀掛載> -v "$PWD":/app:ro -v <探索輸出>:/out \
+  stock-lab-backend:v1.2.135 python -B tools/research/round60_research.py --db /research/stock.db \
+  --out /out --segment exploration --hypotheses CC1,CC2,CC3
+docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000 --name research-1703-validation \
+  -v stock-lab-research:/research <git 唯讀掛載> -v "$PWD":/app:ro -v <驗證輸出>:/out -v <探索輸出>:/explore:ro \
+  stock-lab-backend:v1.2.135 python -B tools/research/round60_research.py --db /research/stock.db \
+  --out /out --segment validation --exploration-report /explore/explore.json \
+  --exploration-sha256 170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da \
+  --exploration-url https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892471969
+```
+
+- `tool_commit` `1419e836`（登記 commit，兩段相同，容器唯讀掛了 `.git`）；image `stock-lab-backend:v1.2.135`；研究 DB 日線到 2026-11-13、`alembic_version` `0079_commodity_prices`。
+- `definitions_sha256` `77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54`（兩段相同）；探索段 explore.json 的 sha256 `170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da`，驗證段 `ada0977c5899c1435ccd174ea7a22483fb156256b6855a28e34595b1751c09f8`。
+- 探索段：名單日 1,242 個（2014-12-05～2019-12-30），淨值 1,242 個交易日（2014-12-08～2019-12-31），771.9 秒、峰值 0.80 GB。驗證段（只有 CC3）：名單日 1,152 個（2020-01-02～2024-09-26），淨值 1,152 個交易日（2020-01-03～2024-09-27），867.1 秒、峰值 0.83 GB。兩段都有已下市公司。
+- 驗證段第一次下命令多帶了 `--hypotheses CC3`，工具在讀資料、寫紀錄檔之前就拒絕（exit 2，驗證段只收三個參數，跑報告裡探索通過的），不算跑過；實跑是上面第二個命令。
+
+判定比同池全部，另要絕對報酬日均 > 0；日均以 bps 計，其餘只列出：
+
+| 組 | 段 | 對加權指數超額日均 | t | 對同池超額日均 | t | 對網格那一格超額日均 | t | 絕對報酬日均 | 淨期望 | 最大回撤 | 和網格那一格的重疊 | 判定 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CC1 強勢突破（短線池，K＝5） | 探索 | −13.93 | −3.90 | 1.30 | 0.57 | 0.90 | 0.83 | −11.46 | −0.55% | −79.41% | 83.2% | 沒有通過（探索段） |
+| CC2 主流動能（候選池，K＝10） | 探索 | −1.95 | −0.53 | 2.56 | 1.12 | −3.10 | −1.53 | 0.52 | −0.25% | −43.37% | 40.8% | 沒有通過（探索段） |
+| CC3 趨勢延續（候選池，K＝10） | 探索 | 4.46 | 1.22 | 8.97 | 4.19 | 3.31 | 2.77 | 6.93 | 0.21% | −35.08% | 78.8% | 探索通過 |
+| 短線池前 5 名（網格那一格） | 探索 | −14.83 | −4.31 | 0.41 | 0.19 | — | — | −12.36 | −0.59% | −81.69% | — | — |
+| 候選池前 5 名（網格那一格） | 探索 | 1.15 | 0.34 | 5.66 | 3.08 | — | — | 3.62 | 0.02% | −38.13% | — | — |
+| CC3 趨勢延續（候選池，K＝10） | 驗證 | −0.59 | −0.11 | 3.88 | 1.41 | 0.53 | 0.37 | 5.62 | 0.21% | −35.99% | 81.2% | 前瞻觀察 |
+| 候選池前 5 名（網格那一格） | 驗證 | −1.12 | −0.22 | 3.35 | 1.37 | — | — | 5.09 | 0.32% | −30.99% | — | — |
+
+- 沒有一個「通過」。CC1、CC2 沒過探索段，照登記不跑驗證段。CC3 探索段對同池 t 4.19，驗證段降到 1.41（< 3.511），超額與絕對報酬仍是正的，判「前瞻觀察」：不算通過、不跑已用段、不進產品；要不要登記進前瞻監測由統籌另定（[流程](#流程)第 5 步）。歸因只在「通過」時寫，這次沒有（`attribution` 是 null）。
+- CC3 和網格那一格的重疊探索段 78.8%、驗證段 81.2%，是登記段揭露 3 說的繼承；對那一格的超額 t 從 2.77 降到 0.37，樣本外看條件的額外貢獻很小。
+- 只列出、不判定：CC1 和 H2（X2 前 20 名）的重疊 45.2%；重疊是逐年值依名單日加權的全段平均。勝率、盈虧比、尾損、成交率、分行情、滾動 60／120 日與每年符合條件的檔數見兩則回報；符合條件的檔數和 `--coverage-only` 那次逐年相同。
 
 ### 同池比較：原 AI、純量化、量化加 AI 複核（#1608）
 

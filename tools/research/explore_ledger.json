@@ -1571,6 +1571,60 @@
       "definitions_sha256": "7f37e0db23ce5101a15ca47f52aaf8de5096436ac86ab54c1c37c56722cad87e",
       "finished_at": "2026-12-19T21:48:24+00:00",
       "verdict": "驗證段反轉"
+    },
+    {
+      "hypothesis": "CC1",
+      "tool": "round60_research",
+      "round": 60,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-20T18:48:06+00:00",
+      "report_sha256": "170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da",
+      "tool_commit": "1419e836dd5353c33559ac1ffd074064cf17db9a",
+      "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "CC2",
+      "tool": "round60_research",
+      "round": 60,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-20T18:48:06+00:00",
+      "report_sha256": "170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da",
+      "tool_commit": "1419e836dd5353c33559ac1ffd074064cf17db9a",
+      "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+      "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "CC3",
+      "tool": "round60_research",
+      "round": 60,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-20T18:48:06+00:00",
+      "report_sha256": "170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da",
+      "tool_commit": "1419e836dd5353c33559ac1ffd074064cf17db9a",
+      "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+      "verdict": "探索通過"
+    },
+    {
+      "hypothesis": "CC3",
+      "tool": "round60_research",
+      "round": 60,
+      "segment": "validation",
+      "version": 1,
+      "status": "finished",
+      "started_at": "2026-12-20T18:55:07+00:00",
+      "report_sha256": "170d8449b0f952a1b60b8555e75cbc8437a5b2a844215d13aafa4b37d22348da",
+      "url": "https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892471969",
+      "tool_commit": "1419e836dd5353c33559ac1ffd074064cf17db9a",
+      "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+      "finished_at": "2026-12-20T19:09:34+00:00",
+      "verdict": "前瞻觀察"
     }
   ]
 }
