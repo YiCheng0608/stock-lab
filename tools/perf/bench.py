@@ -17,9 +17,12 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
   compare    Judges a candidate's summary.json against a baseline's with the trend's rule (backend/app/perf_compare.py:
              P95 above 1.20x and by more than 50 ms, or one more error; under 30 successful samples not judged).
              Exit 1 regressed, 3 nothing could be judged, 0 otherwise. Report only: it never stops a deploy.
-  regress    The pre-deploy check (#1668): for the baseline and the candidate git ref in turn, extracts the ref
-             (git archive), builds and starts its api and web in a test project on the project's DB copy, runs the
-             first and revisit rounds without overlap, then `compare`. Writes regress-<candidate>.json.
+  regress    The pre-deploy check (#1668): extracts the baseline and the candidate git ref (git archive), builds their
+             api and web in a test project on the project's DB copy and runs the first and revisit rounds without
+             overlap, then `compare`. When both refs have the same migration head the two versions take turns in
+             blocks of 5 rounds (ABBA, #1699), else the baseline's rounds come first. Before and after every round
+             it checks that no other container runs (production's services and its own project aside), waits up to
+             --load-wait minutes, else exits 5. Writes regress-<candidate>.json.
 
 Percentiles are nearest-rank: P95 of 30 samples is the 29th smallest.
 """
@@ -316,6 +319,55 @@ def production_refusal(base_url, ports):
     return None
 
 
+def measure_round(base_url, requests, round_no, overlap, visits, opts):
+    """One round: --cold-command, wait for the ready path, then every request twice (first visit, revisit).
+
+    OPTS carries ``cold_command``, ``ready_path``, ``ready_timeout`` and ``timeout``. The request order rotates with
+    the round number. Returns the samples of the wanted VISITS.
+    """
+    if opts.cold_command:
+        shell(opts.cold_command)
+    wait_ready(base_url, opts.ready_path, opts.ready_timeout)
+    samples = []
+    shift = (round_no - 1) % len(requests)
+    for item in requests[shift:] + requests[:shift]:
+        etag = None
+        for visit in VISITS:
+            headers = {"If-None-Match": etag} if etag else {}
+            sample = fetch(base_url, item["path"], opts.timeout, headers)
+            etag = sample.pop("etag", None) or etag
+            if visit not in visits:
+                continue
+            sample.update(overlap=overlap, visit=visit, round=round_no, name=item["name"])
+            samples.append(sample)
+    return samples
+
+
+def write_run_files(out, samples, requests, pages, meta, header):
+    """summary.json and summary.md of one benchmark (samples.jsonl is the caller's); returns the summary."""
+    rows = summarize_samples(samples, requests)
+    page_rows = summarize_pages(samples, pages)
+    summary = {"meta": meta, "rows": rows, "pages": page_rows}
+    (out / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    md = markdown(rows, header) + (page_markdown(page_rows) if page_rows else "")
+    (out / "summary.md").write_text(md, encoding="utf-8")
+    return summary, md
+
+
+def run_header(base_url, rounds, cold_command, overlap_command, started_at, finished_at, note):
+    header = [
+        "- 基準：`%s`，每情境 %d 輪串行，%s～%s（UTC）"
+        % (base_url, rounds, started_at, finished_at),
+        "- 每輪前：`%s`" % (cold_command or "（無）"),
+        "- 排程重疊的負載：`%s`" % (overlap_command or "（無）"),
+    ]
+    if note:
+        header.append("- 備註：%s" % note)
+    return header
+
+
 def run(args, ports=None):
     refusal = production_refusal(
         args.base_url, production_ports() if ports is None else ports
@@ -359,29 +411,12 @@ def run(args, ports=None):
                     )
             try:
                 for round_no in range(1, args.rounds + 1):
-                    if args.cold_command:
-                        shell(args.cold_command)
-                    wait_ready(args.base_url, args.ready_path, args.ready_timeout)
-                    shift = (round_no - 1) % len(requests)
-                    for item in requests[shift:] + requests[:shift]:
-                        etag = None
-                        for visit in VISITS:
-                            headers = {"If-None-Match": etag} if etag else {}
-                            sample = fetch(
-                                args.base_url, item["path"], args.timeout, headers
-                            )
-                            etag = sample.pop("etag", None) or etag
-                            if visit not in visits:
-                                continue
-                            sample.update(
-                                overlap=overlap,
-                                visit=visit,
-                                round=round_no,
-                                name=item["name"],
-                            )
-                            samples.append(sample)
-                            sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
-                            sink.flush()
+                    for sample in measure_round(
+                        args.base_url, requests, round_no, overlap, visits, args
+                    ):
+                        samples.append(sample)
+                        sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
+                    sink.flush()
                     print(
                         "overlap=%s round %d/%d done"
                         % (overlap, round_no, args.rounds),
@@ -395,8 +430,6 @@ def run(args, ports=None):
                         subprocess.run(
                             args.overlap_stop_command, shell=True, check=False
                         )
-    rows = summarize_samples(samples, requests)
-    page_rows = summarize_pages(samples, pages)
     finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta = {
         "base_url": args.base_url,
@@ -409,27 +442,13 @@ def run(args, ports=None):
         "requests": requests,
         "pages": pages,
     }
-    (out / "summary.json").write_text(
-        json.dumps(
-            {"meta": meta, "rows": rows, "pages": page_rows},
-            ensure_ascii=False,
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    header = [
-        "- 基準：`%s`，每情境 %d 輪串行，%s～%s（UTC）"
-        % (args.base_url, args.rounds, started_at, finished_at),
-        "- 每輪前：`%s`" % (args.cold_command or "（無）"),
-        "- 排程重疊的負載：`%s`" % (args.overlap_command or "（無）"),
-    ]
-    if args.note:
-        header.append("- 備註：%s" % args.note)
-    md = markdown(rows, header) + (page_markdown(page_rows) if page_rows else "")
-    (out / "summary.md").write_text(md, encoding="utf-8")
+    header = run_header(
+        args.base_url, args.rounds, args.cold_command, args.overlap_command,
+        started_at, finished_at, args.note,
+    )  # fmt: skip
+    summary, md = write_run_files(out, samples, requests, pages, meta, header)
     sys.stdout.write(md)
-    return {"meta": meta, "rows": rows, "pages": page_rows}
+    return summary
 
 
 def _stop(process):
@@ -556,6 +575,8 @@ EXIT_TOOL_FAILED = 4
 # regress builds each side under its own image tag, so the two never leave an untagged image; docs/ops/PERF_TIMING.md
 # 版本退化檢查 says how to remove them.
 REGRESS_TAGS = {"baseline": "regress-baseline", "candidate": "regress-candidate"}
+# regress-<version>.json: 2 adds ``format``, ``order`` and ``load`` (#1699); a file without ``format`` is 1.
+REGRESS_FORMAT = 2
 VERDICT_LABEL = {
     perf_compare.REGRESSED: "退化",
     perf_compare.INSUFFICIENT: "樣本不足",
@@ -623,7 +644,7 @@ def compare_summaries(baseline, candidate):
     }
 
 
-def compare_markdown(result, baseline_label, candidate_label):
+def compare_markdown(result, baseline_label, candidate_label, header_lines=()):
     out = [
         "- 退化檢查：%s 對 %s，結論 **%s**（P95 超過前一版 %.2f 倍且多超過 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
         % (
@@ -635,6 +656,7 @@ def compare_markdown(result, baseline_label, candidate_label):
             perf_compare.MIN_EXTRA_ERRORS,
             perf_compare.MIN_SAMPLES,
         ),
+        *header_lines,
         "",
         "| 類別 | 排程重疊 | 造訪 | 名稱 | 前一版 P95 ms | 新版 P95 ms | 前一版錯誤 | 新版錯誤 | 結論 |",
         "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
@@ -747,8 +769,221 @@ def _compose(project, source, env, *argv):
     )
 
 
-def regress(args, ports=None, runner=None):
-    """Bench the baseline ref, then the candidate ref, on the same test project and DB copy; compare them."""
+# --- #1699: host load and the interleaved order ------------------------------------------------------------------------
+
+# Exit code of a regress that measured nothing because other containers kept running past --load-wait (not 1 = 退化,
+# not 4 = tool failed): docs/ops/PERF_TIMING.md 版本退化檢查.
+EXIT_HOST_LOADED = 5
+LOAD_POLL_S = 30.0
+# The interleaved order: blocks of this many rounds, baseline candidate candidate baseline (ABBA) repeated.
+BLOCK_ROUNDS = 5
+ABBA = ("baseline", "candidate", "candidate", "baseline")
+_PS_FORMAT = '{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.oneoff"}}'
+
+
+def docker_ps(runner=subprocess.run):
+    """``(name, compose project, oneoff)`` of every running container; a failing ``docker ps`` raises SystemExit."""
+    try:
+        done = runner(
+            ["docker", "ps", "--format", _PS_FORMAT],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SystemExit("docker ps failed, host load unknown: %s" % error)
+    if done.returncode != 0:
+        raise SystemExit(
+            "docker ps failed (%s), host load unknown: %s"
+            % (done.returncode, (done.stderr or "").strip())
+        )
+    rows = []
+    for line in (done.stdout or "").splitlines():
+        if line.strip():
+            name, project, oneoff = (line.split("\t") + ["", ""])[:3]
+            rows.append((name.strip(), project.strip(), oneoff.strip()))
+    return rows
+
+
+def foreign_containers(rows, project):
+    """The running containers that are load for the check: all but production's services and PROJECT's own.
+
+    Production's api, web and scheduler run through both versions alike, so they are left out, but only when all
+    three marks hold (compose project ``stock-lab``, ``oneoff`` exactly ``False``, name ``stock-lab-…``): a research
+    container run from the backend image inherits the image's ``stock-lab`` project label without ``oneoff=False``,
+    and production's own ``compose run`` containers are ``oneoff=True``; both are load.
+    """
+    load = []
+    for name, label_project, oneoff in rows:
+        production = (
+            label_project == PRODUCTION_PROJECT
+            and oneoff == "False"
+            and name.startswith(PRODUCTION_PROJECT + "-")
+        )
+        own = label_project == project and name.startswith((project + "-", project + "_"))
+        if not (production or own):
+            load.append(name)
+    return sorted(load)
+
+
+class LoadGate:
+    """Checks the host before and after every round of a regress; waits while other containers run (#1699).
+
+    Waiting counts against ``limit_s`` over the whole check; past it, exit EXIT_HOST_LOADED. A round after which load
+    was found is discarded by the caller and measured again once the host is clear.
+    """
+
+    def __init__(self, project, limit_s, ps=None, sleep=time.sleep, clock=time.monotonic, loadavg=None):
+        self.project = project
+        self.limit_s = limit_s
+        self.ps = ps or docker_ps
+        self.sleep = sleep
+        self.clock = clock
+        self.loadavg = loadavg or _loadavg_1m
+        self.waited_s = 0.0
+        self.waits = []
+        self.loadavgs = []
+
+    def _foreign(self):
+        return foreign_containers(self.ps(), self.project)
+
+    def before(self, side, round_no, discarded=False):
+        """Returns when no other container runs; records the wait (and the discarded round) when there was one."""
+        started = self.clock()
+        seen = set()
+        while True:
+            load = self._foreign()
+            if not load:
+                break
+            seen.update(load)
+            spent = self.waited_s + (self.clock() - started)
+            if spent >= self.limit_s:
+                self.waited_s = spent
+                print(
+                    "bench.py: host loaded, no verdict (exit %d): waited %.0f s (limit %.0f s); still running: %s"
+                    % (EXIT_HOST_LOADED, spent, self.limit_s, ", ".join(load)),
+                    file=sys.stderr,
+                    flush=True,
+                )
+                raise SystemExit(EXIT_HOST_LOADED)
+            print(
+                "bench.py: %s round %d waits for other containers: %s"
+                % (side, round_no, ", ".join(load)),
+                file=sys.stderr,
+                flush=True,
+            )
+            self.sleep(LOAD_POLL_S)
+        seconds = self.clock() - started
+        self.waited_s += seconds
+        if seen or discarded:
+            self.waits.append(
+                {
+                    "side": side,
+                    "round": round_no,
+                    "containers": sorted(seen),
+                    "seconds": round(seconds, 1),
+                    "discarded": discarded,
+                }
+            )
+        self.loadavgs.append({"side": side, "round": round_no, "loadavg_1m": self.loadavg()})
+
+    def after(self, side, round_no):
+        """False (the round is to be discarded) when another container ran by the round's end."""
+        load = self._foreign()
+        if load:
+            print(
+                "bench.py: %s round %d discarded, other containers ran: %s"
+                % (side, round_no, ", ".join(load)),
+                file=sys.stderr,
+                flush=True,
+            )
+        return not load
+
+    def record(self):
+        return {
+            "wait_limit_min": round(self.limit_s / 60.0, 1),
+            "waited_s": round(self.waited_s, 1),
+            "waits": self.waits,
+            "loadavg": self.loadavgs,
+        }
+
+
+def _loadavg_1m():
+    try:
+        return round(os.getloadavg()[0], 2)
+    except (AttributeError, OSError):
+        return None
+
+
+def migration_head(source):
+    """The last of ``REVISIONS`` in SOURCE's backend/app/migration_revisions.py, or None when it cannot be read."""
+    import ast
+
+    try:
+        tree = ast.parse(
+            (source / "backend/app/migration_revisions.py").read_text(encoding="utf-8")
+        )
+    except (OSError, SyntaxError, ValueError):
+        return None
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "REVISIONS" for t in node.targets)
+        ):
+            try:
+                revisions = ast.literal_eval(node.value)
+            except ValueError:
+                return None
+            return revisions[-1] if revisions else None
+    return None
+
+
+def interleaved_plan(rounds, block=BLOCK_ROUNDS):
+    """ABBA blocks of BLOCK rounds until each side has ROUNDS: ``[{"side", "rounds"}, ...]``."""
+    left = {"baseline": rounds, "candidate": rounds}
+    plan = []
+    index = 0
+    while any(left.values()):
+        side = ABBA[index % len(ABBA)]
+        index += 1
+        take = min(block, left[side])
+        if take:
+            plan.append({"side": side, "rounds": take})
+            left[side] -= take
+    return plan
+
+
+ORDER_TEXT = {
+    "interleaved": "交錯（ABBA，每段 %d 輪）" % BLOCK_ROUNDS,
+    "migration": "先後量（新版有 migration，結果可能受量測時段的主機條件影響）",
+    "head_unknown": "先後量（讀不到兩版的 migration head，結果可能受量測時段的主機條件影響）",
+}
+
+
+def order_line(order):
+    return "- 量法：" + ORDER_TEXT[
+        "interleaved" if order["mode"] == "interleaved" else order["reason"]
+    ]
+
+
+def load_line(load):
+    if not load["waited_s"] and not load["waits"]:
+        return "- 負載：沒等過"
+    names = sorted({name for wait in load["waits"] for name in wait["containers"]})
+    discarded = sum(1 for wait in load["waits"] if wait["discarded"])
+    return "- 負載：等過 %.1f 分鐘（容器 %s%s）" % (
+        load["waited_s"] / 60.0,
+        "、".join(names) or "-",
+        "；丟掉重量 %d 輪" % discarded if discarded else "",
+    )
+
+
+# --- regress ---------------------------------------------------------------------------------------------------------
+
+
+def regress(args, ports=None, runner=None, gate=None):
+    """Bench the baseline and the candidate ref on the same test project and DB copy, interleaved; compare them."""
     ports = production_ports() if ports is None else ports
     refusal = project_refusal(args.project)
     for port in (args.web_port, args.api_port):
@@ -756,86 +991,151 @@ def regress(args, ports=None, runner=None):
     if refusal:
         print("bench.py: refused: " + refusal, file=sys.stderr)
         raise SystemExit(2)
+    gate = gate or LoadGate(args.project, args.load_wait * 60.0)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="regress-", dir=out))
     try:
-        summaries, labels = _regress_sides(args, work, out, ports, runner)
+        summaries, labels, order = _regress_sides(args, work, out, ports, runner, gate)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    return _regress_result(args, out, summaries, labels)
+    return _regress_result(args, out, summaries, labels, order, gate.record())
 
 
-def _regress_sides(args, work, out, ports, runner):
-    summaries = {}
-    labels = {}
-    for side, ref in (("baseline", args.baseline), ("candidate", args.candidate)):
-        source = work / side
-        sha = extract(ref, source)
-        labels[side] = (getattr(args, side + "_label") or ref) + "@" + sha[:12]
-        env = dict(
+class _Side:
+    """One ref of the check: its extracted source, compose env and samples."""
+
+    def __init__(self, name, ref, args, work):
+        self.name = name
+        self.source = work / name
+        self.sha = extract(ref, self.source)
+        self.label = (getattr(args, name + "_label") or ref) + "@" + self.sha[:12]
+        self.env = dict(
             os.environ,
-            STOCK_GIT_HEAD=sha,
+            STOCK_GIT_HEAD=self.sha,
             STOCK_PERF_TIMING="on",
             WEB_PORT=str(args.web_port),
             API_PORT=str(args.api_port),
+            STOCK_RELEASE_TAG=REGRESS_TAGS[name],
         )
-        env["STOCK_RELEASE_TAG"] = REGRESS_TAGS[side]
-        compose = runner or _compose
-        compose(args.project, source, env, "build", "api", "web")
-        if args.init_db in (side, "both"):
-            # The candidate's migrations on the copy (it is then that head: a rerun needs a fresh copy, or --init-db both
-            # when both refs have the same head). An older head's api refuses a newer DB, so the baseline goes first.
-            compose(
-                args.project,
-                source,
-                env,
-                "run",
-                "--rm",
-                "--no-deps",
-                "api",
-                "python",
-                "-m",
-                "worker.cli",
-                "init-db",
-            )
-        compose(args.project, source, env, "up", "-d", "api", "web")
+        self.samples = []
+        self.rounds = 0
+        self.started_at = None
+
+
+def _regress_sides(args, work, out, ports, runner, gate):
+    compose = runner or _compose
+    requests = load_requests(args.requests)
+    pages = load_pages(args.requests)
+    if args.only:
+        wanted = set(args.only.split(","))
+        requests = [item for item in requests if item["name"] in wanted]
+        if not requests:
+            raise SystemExit("--only matched no request name")
+    sides = {
+        name: _Side(name, getattr(args, name), args, work)
+        for name in ("baseline", "candidate")
+    }
+    heads = {name: migration_head(side.source) for name, side in sides.items()}
+    if heads["baseline"] and heads["baseline"] == heads["candidate"]:
+        order = {"mode": "interleaved", "reason": None, "block_rounds": BLOCK_ROUNDS,
+                 "sequence": interleaved_plan(args.rounds)}  # fmt: skip
+    else:
+        # An older head's api refuses a newer DB: the candidate's init-db comes after all the baseline's rounds.
+        reason = "migration" if heads["baseline"] and heads["candidate"] else "head_unknown"
+        order = {"mode": "sequential", "reason": reason, "block_rounds": None,
+                 "sequence": [{"side": "baseline", "rounds": args.rounds},
+                              {"side": "candidate", "rounds": args.rounds}]}  # fmt: skip
+    base_url = "http://127.0.0.1:%d" % args.web_port
+    opts = argparse.Namespace(
+        cold_command="docker restart %s-api-1 >/dev/null" % args.project,
+        ready_path="/api/health",
+        ready_timeout=args.ready_timeout,
+        timeout=args.timeout,
+    )
+
+    def init_db(side):
+        if args.init_db in (side.name, "both"):
+            compose(args.project, side.source, side.env, "run", "--rm", "--no-deps",
+                    "api", "python", "-m", "worker.cli", "init-db")  # fmt: skip
+
+    def measure(side, count):
+        for _ in range(count):
+            side.rounds += 1
+            discarded = False
+            while True:
+                gate.before(side.name, side.rounds, discarded)
+                samples = measure_round(base_url, requests, side.rounds, "no", VISITS, opts)
+                if gate.after(side.name, side.rounds):
+                    break
+                discarded = True
+            side.samples.extend(samples)
+            print("%s round %d/%d done" % (side.name, side.rounds, args.rounds),
+                  file=sys.stderr, flush=True)  # fmt: skip
+
+    def up(side):
+        if side.started_at is None:
+            side.started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        compose(args.project, side.source, side.env, "up", "-d", "--no-build", "api", "web")
+
+    if order["mode"] == "interleaved":
+        # Both images first, then the copy's migrations (the heads are equal), then the blocks swap the containers.
+        for side in sides.values():
+            compose(args.project, side.source, side.env, "build", "api", "web")
+        for side in sides.values():
+            init_db(side)
+        current = None
         try:
-            summaries[side] = run(
-                argparse.Namespace(
-                    base_url="http://127.0.0.1:%d" % args.web_port,
-                    requests=args.requests,
-                    only=args.only,
-                    rounds=args.rounds,
-                    visits="first,revisit",
-                    overlap="no",
-                    cold_command="docker restart %s-api-1 >/dev/null" % args.project,
-                    overlap_command=None,
-                    overlap_stop_command=None,
-                    overlap_warmup=0.0,
-                    ready_path="/api/health",
-                    ready_timeout=args.ready_timeout,
-                    timeout=args.timeout,
-                    note="%s %s; data date %s"
-                    % (side, labels[side], args.data_date or "-"),
-                    out=str(out / side),
-                ),
-                ports=ports,
-            )
+            for block in order["sequence"]:
+                side = sides[block["side"]]
+                if side is not current:
+                    up(side)
+                    current = side
+                measure(side, block["rounds"])
         finally:
-            (runner or _compose)(args.project, source, env, "stop", "api", "web")
-    return summaries, labels
+            if current is not None:
+                compose(args.project, current.source, current.env, "stop", "api", "web")
+    else:
+        for side in sides.values():
+            compose(args.project, side.source, side.env, "build", "api", "web")
+            init_db(side)
+            up(side)
+            try:
+                measure(side, args.rounds)
+            finally:
+                compose(args.project, side.source, side.env, "stop", "api", "web")
+    summaries = {}
+    for name, side in sides.items():
+        side_out = out / name
+        side_out.mkdir(parents=True, exist_ok=True)
+        with (side_out / "samples.jsonl").open("w", encoding="utf-8") as sink:
+            for sample in side.samples:
+                sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
+        finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        note = "%s %s; data date %s; order %s" % (name, side.label, args.data_date or "-", order["mode"])
+        meta = {
+            "base_url": base_url, "rounds": args.rounds, "cold_command": opts.cold_command,
+            "overlap_command": None, "note": note, "started_at": side.started_at,
+            "finished_at": finished_at, "requests": requests, "pages": pages,
+        }  # fmt: skip
+        header = run_header(base_url, args.rounds, opts.cold_command, None,
+                            side.started_at, finished_at, note)  # fmt: skip
+        summaries[name], _ = write_run_files(side_out, side.samples, requests, pages, meta, header)
+    return summaries, {name: side.label for name, side in sides.items()}, order
 
 
-def _regress_result(args, out, summaries, labels):
+def _regress_result(args, out, summaries, labels, order, load):
     result = compare_summaries(summaries["baseline"], summaries["candidate"])
     body = {
+        "format": REGRESS_FORMAT,
         "baseline": labels["baseline"],
         "candidate": labels["candidate"],
         "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "data_date": args.data_date,
         "project": args.project,
         "rounds": args.rounds,
+        "order": order,
+        "load": load,
         **result,
     }
     name = (args.candidate_label or args.candidate).replace("/", "-")
@@ -843,7 +1143,9 @@ def _regress_result(args, out, summaries, labels):
     path.write_text(
         json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    md = compare_markdown(result, labels["baseline"], labels["candidate"])
+    md = compare_markdown(
+        result, labels["baseline"], labels["candidate"], [order_line(order), load_line(load)]
+    )
     (out / ("regress-%s.md" % name)).write_text(md, encoding="utf-8")
     sys.stdout.write(md)
     print("bench.py: wrote %s" % path, file=sys.stderr)
@@ -944,10 +1246,18 @@ def main(argv=None):
         default="candidate",
         help="run init-db on the copy before that side's rounds (default: the candidate's, for its migrations)",
     )
+    r.add_argument(
+        "--load-wait",
+        type=float,
+        default=30.0,
+        help="minutes to wait in all while other containers run before giving up with exit 5 (0: give up at once)",
+    )
     r.add_argument("--out", required=True)
     args = parser.parse_args(argv)
     if args.command in ("run", "regress") and args.rounds < 1:
         parser.error("--rounds must be at least 1")
+    if args.command == "regress" and args.load_wait < 0:
+        parser.error("--load-wait must not be negative")
     if args.command == "run":
         run(args)
     elif args.command in ("compare", "regress"):

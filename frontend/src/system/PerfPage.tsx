@@ -80,11 +80,19 @@ export function regressRows(result: PerfRegressResult): PerfRegressRow[] {
   return [...result.pages, ...result.requests]
 }
 
+// How the check measured (#1699): only the exceptions are shown; files before it have neither field.
+export function regressNotes(result: PerfRegressResult): string[] {
+  const notes: string[] = []
+  if (result.order_mode === 'sequential') notes.push('先後量（有 migration）')
+  if (result.load_waited_s && result.load_waited_s > 0) notes.push(`等負載 ${Math.max(1, Math.round(result.load_waited_s / 60))} 分`)
+  return notes
+}
+
 function RegressCard({ result }: { result: PerfRegressResult }) {
   const title = `${result.candidate ?? '—'} 對 ${result.baseline ?? '—'}`
   return (
     <div>
-      <div className="card-head perf-regress-head"><strong>{title}</strong><span>{result.data_date && <span className="muted">資料 {formatDay(result.data_date)}</span>}<VerdictBadge verdict={result.verdict} /></span></div>
+      <div className="card-head perf-regress-head"><strong>{title}</strong><span>{result.data_date && <span className="muted">資料 {formatDay(result.data_date)}</span>}{regressNotes(result).map((note) => <span key={note} className="muted">{note}</span>)}<VerdictBadge verdict={result.verdict} /></span></div>
       <DataTable columns={REGRESS_COLUMNS} rows={regressRows(result)} rowKey={(row, index) => `${row.page ?? row.name}-${row.visit}-${index}`} />
     </div>
   )

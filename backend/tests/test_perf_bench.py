@@ -305,80 +305,298 @@ def _regress_args(tmp_path, **extra):
     values = dict(
         project="task-1668", baseline="v1", candidate="v2", baseline_label=None, candidate_label=None,
         web_port=18668, api_port=18669, requests=str(bench.DEFAULT_REQUESTS), only="data-date", rounds=30,
-        ready_timeout=1.0, timeout=1.0, data_date="2026-12-18", init_db="candidate", out=str(tmp_path / "out"),
+        ready_timeout=1.0, timeout=1.0, data_date="2026-12-18", init_db="candidate", load_wait=30.0,
+        out=str(tmp_path / "out"),
     )  # fmt: skip
     values.update(extra)
     return bench.argparse.Namespace(**values)
 
 
-def _fake_regress(monkeypatch, tmp_path, fail_run=None):
+# --- #1699: host load, interleaved order -------------------------------------------------------------------------------
+
+PRODUCTION_PS = [
+    ("stock-lab-api-1", "stock-lab", "False"),
+    ("stock-lab-web-1", "stock-lab", "False"),
+    ("stock-lab-scheduler-1", "stock-lab", "False"),
+]
+RESEARCH = ("research-1697-grid", "stock-lab", "")  # docker run of the backend image: its labels, no oneoff
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def _gate(ps_outputs, limit_s=1800.0, project="task-1668"):
+    """A LoadGate whose docker ps returns PS_OUTPUTS in turn (the last one from then on)."""
+    clock = FakeClock()
+    outputs = list(ps_outputs)
+
+    def ps():
+        return outputs.pop(0) if len(outputs) > 1 else outputs[0]
+
+    gate = bench.LoadGate(project, limit_s, ps=ps, sleep=clock.sleep, clock=clock, loadavg=lambda: 1.5)
+    return gate, clock
+
+
+def test_load_is_every_container_but_productions_services_and_the_own_project():
+    rows = PRODUCTION_PS + [
+        RESEARCH,
+        ("stock-lab-api-run-1a2b", "stock-lab", "True"),  # production's compose run
+        ("task-1609-api-run-9f", "task-1609", "True"),  # another task's tests
+        ("task-1668-api-1", "task-1668", "False"),
+        ("task-1668-api-run-init", "task-1668", "True"),
+        ("impostor", "stock-lab", "False"),
+        ("task-16689-api-1", "task-16689", "False"),
+    ]
+    assert bench.foreign_containers(rows, "task-1668") == [
+        "impostor",
+        "research-1697-grid",
+        "stock-lab-api-run-1a2b",
+        "task-1609-api-run-9f",
+        "task-16689-api-1",
+    ]
+    assert bench.foreign_containers(PRODUCTION_PS, "task-1668") == []
+
+
+def test_docker_ps_reads_names_and_labels_and_a_failure_is_no_verdict():
+    def runner(argv, **_kw):
+        assert argv[:3] == ["docker", "ps", "--format"]
+        return bench.subprocess.CompletedProcess(
+            argv, 0, "stock-lab-api-1\tstock-lab\tFalse\nresearch-1697-grid\tstock-lab\t\n\n", ""
+        )
+
+    assert bench.docker_ps(runner) == [
+        ("stock-lab-api-1", "stock-lab", "False"),
+        ("research-1697-grid", "stock-lab", ""),
+    ]
+
+    def broken(argv, **_kw):
+        return bench.subprocess.CompletedProcess(argv, 1, "", "Cannot connect to the Docker daemon")
+
+    with pytest.raises(SystemExit) as exc:
+        bench.docker_ps(broken)
+    assert "host load unknown" in str(exc.value.code)
+
+
+def test_the_gate_waits_while_other_containers_run_and_records_it(capsys):
+    loaded = PRODUCTION_PS + [RESEARCH]
+    gate, clock = _gate([loaded, loaded, PRODUCTION_PS])
+    gate.before("baseline", 1)
+    assert clock.now == 2 * bench.LOAD_POLL_S
+    assert gate.after("baseline", 1)
+    gate.before("baseline", 2)
+    record = gate.record()
+    assert record["waited_s"] == 60.0 and record["wait_limit_min"] == 30.0
+    assert record["waits"] == [
+        {"side": "baseline", "round": 1, "containers": ["research-1697-grid"], "seconds": 60.0, "discarded": False}
+    ]  # fmt: skip
+    assert [a["round"] for a in record["loadavg"]] == [1, 2]
+    assert "research-1697-grid" in capsys.readouterr().err
+
+
+def test_the_gate_gives_up_past_the_limit_with_exit_5(capsys):
+    gate, clock = _gate([PRODUCTION_PS + [RESEARCH]], limit_s=90.0)
+    with pytest.raises(SystemExit) as exc:
+        gate.before("candidate", 3)
+    assert exc.value.code == bench.EXIT_HOST_LOADED == 5
+    assert clock.now == 90.0
+    err = capsys.readouterr().err
+    assert "research-1697-grid" in err and "exit 5" in err
+    # --load-wait 0 refuses at once
+    gate, clock = _gate([PRODUCTION_PS + [RESEARCH]], limit_s=0.0)
+    with pytest.raises(SystemExit):
+        gate.before("baseline", 1)
+    assert clock.now == 0.0
+
+
+def test_the_interleaved_plan_is_abba_blocks_of_5():
+    plan = bench.interleaved_plan(30)
+    assert [b["side"][0] for b in plan] == list("bccbbccbbccb")
+    assert {b["rounds"] for b in plan} == {5}
+    for rounds in (1, 7, 12, 30):
+        plan = bench.interleaved_plan(rounds)
+        for side in ("baseline", "candidate"):
+            assert sum(b["rounds"] for b in plan if b["side"] == side) == rounds
+    assert bench.interleaved_plan(7) == [
+        {"side": "baseline", "rounds": 5},
+        {"side": "candidate", "rounds": 5},
+        {"side": "candidate", "rounds": 2},
+        {"side": "baseline", "rounds": 2},
+    ]
+
+
+def _fake_regress(monkeypatch, heads=("0081_perf_rollups", "0081_perf_rollups"), fail_side=None, slow="candidate"):
+    """extract writes each ref's migration head; the runner records compose calls; measure_round answers for the side
+    that was last brought up (data-date 20 ms, or 400 ms on SLOW)."""
     calls = []
+    state = {"up": None}
 
     def extract(ref, directory):
-        directory.mkdir(parents=True)
+        (directory / "backend/app").mkdir(parents=True)
         (directory / "docker-compose.yml").write_text("")
+        head = heads[0 if ref == "v1" else 1]
+        if head is not None:
+            (directory / "backend/app/migration_revisions.py").write_text(
+                'REVISIONS = (\n    "0001_schema_v1",\n    # a comment\n    "%s",\n)\n' % head
+            )
         return {"v1": "a" * 40, "v2": "b" * 40}[ref]
 
     def runner(project, source, env, *argv):
-        calls.append(
-            (
-                source.name,
-                env["STOCK_RELEASE_TAG"],
-                env["STOCK_GIT_HEAD"][:1],
-                argv[0],
-                argv[-1],
-            )
-        )
+        calls.append((source.name, env["STOCK_RELEASE_TAG"], env["STOCK_GIT_HEAD"][:1], argv[0], argv[-1]))
+        if argv[0] == "up":
+            state["up"] = source.name
 
-    def run(args, ports=None):
-        side = Path(args.out).name
-        calls.append((side, "run"))
-        if side == fail_run:
+    def measure_round(base_url, requests, round_no, overlap, visits, opts):
+        side = state["up"]
+        calls.append((side, "round", round_no))
+        if side == fail_side:
             raise SystemExit("http://127.0.0.1:18668/api/health not ready within 1s")
-        return _summary({"data-date": 20.0 if side == "baseline" else 400.0})
+        total = 400.0 if side == slow else 20.0
+        return [_sample(round_no, "data-date", total, visit=v) for v in visits]
 
     monkeypatch.setattr(bench, "extract", extract)
-    monkeypatch.setattr(bench, "run", run)
+    monkeypatch.setattr(bench, "measure_round", measure_round)
     return calls, runner
 
 
-def test_regress_runs_the_baseline_then_the_candidate_and_removes_the_sources(
-    monkeypatch, tmp_path, capsys
-):
-    calls, runner = _fake_regress(monkeypatch, tmp_path)
+def _compose_calls(calls):
+    return [c for c in calls if c[1] != "round"]
+
+
+def _rounds(calls):
+    """``[(side, rounds in a row), ...]``."""
+    out = []
+    for side, kind, *_ in calls:
+        if kind != "round":
+            continue
+        if out and out[-1][0] == side:
+            out[-1][1] += 1
+        else:
+            out.append([side, 1])
+    return [tuple(x) for x in out]
+
+
+def test_regress_with_the_same_head_interleaves_the_versions(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch)
     args = _regress_args(tmp_path)
-    assert bench.regress(args, ports={8080, 8000}, runner=runner) == 1
-    assert calls == [
+    gate, _ = _gate([PRODUCTION_PS])
+    assert bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate) == 1
+    compose = _compose_calls(calls)
+    assert compose[:3] == [
         ("baseline", "regress-baseline", "a", "build", "web"),
-        ("baseline", "regress-baseline", "a", "up", "web"),
-        ("baseline", "run"),
-        ("baseline", "regress-baseline", "a", "stop", "web"),
         ("candidate", "regress-candidate", "b", "build", "web"),
-        # only the candidate's migrations run on the copy
         ("candidate", "regress-candidate", "b", "run", "init-db"),
-        ("candidate", "regress-candidate", "b", "up", "web"),
-        ("candidate", "run"),
-        ("candidate", "regress-candidate", "b", "stop", "web"),
     ]
+    ups = [c[0] for c in compose if c[3] == "up"]
+    assert ups == ["baseline", "candidate", "baseline", "candidate", "baseline", "candidate", "baseline"]
+    assert compose[-1] == ("baseline", "regress-baseline", "a", "stop", "web")
+    assert _rounds(calls) == [("baseline", 5), ("candidate", 10), ("baseline", 10), ("candidate", 10),
+                              ("baseline", 10), ("candidate", 5), ("baseline", 5)]  # fmt: skip
     out = Path(args.out)
     body = json.loads((out / "regress-v2.json").read_text())
-    assert (body["baseline"], body["candidate"], body["verdict"]) == (
-        "v1@" + "a" * 12,
-        "v2@" + "b" * 12,
-        "regressed",
-    )
+    assert body["format"] == 2 and body["verdict"] == "regressed"
+    assert body["order"]["mode"] == "interleaved" and body["order"]["reason"] is None
+    assert body["order"]["block_rounds"] == 5 and len(body["order"]["sequence"]) == 12
+    assert body["load"]["waited_s"] == 0 and body["load"]["waits"] == []
+    assert len(body["load"]["loadavg"]) == 60
+    for side in ("baseline", "candidate"):
+        summary = json.loads((out / side / "summary.json").read_text())
+        assert {r["n"] for r in summary["rows"]} == {30}
+        rounds = [json.loads(line)["round"] for line in (out / side / "samples.jsonl").read_text().splitlines()]
+        assert sorted(set(rounds)) == list(range(1, 31))
+    md = (out / "regress-v2.md").read_text()
+    assert "- 量法：交錯（ABBA，每段 5 輪）" in md and "- 負載：沒等過" in md
     # the extracted sources (regress-* temp dir) are removed
-    assert [p.name for p in out.iterdir() if p.is_dir()] == []
+    assert sorted(p.name for p in out.iterdir() if p.is_dir()) == ["baseline", "candidate"]
     capsys.readouterr()
 
 
-def test_a_regress_whose_api_never_gets_ready_stops_it_and_exits_4_not_1(
-    monkeypatch, tmp_path, capsys
-):
-    calls, runner = _fake_regress(monkeypatch, tmp_path, fail_run="baseline")
+def test_regress_with_a_new_migration_runs_the_baseline_first_and_says_so(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch, heads=("0080_notify_sends", "0081_perf_rollups"))
     args = _regress_args(tmp_path)
+    gate, _ = _gate([PRODUCTION_PS])
+    assert bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate) == 1
+    assert _compose_calls(calls) == [
+        ("baseline", "regress-baseline", "a", "build", "web"),
+        ("baseline", "regress-baseline", "a", "up", "web"),
+        ("baseline", "regress-baseline", "a", "stop", "web"),
+        ("candidate", "regress-candidate", "b", "build", "web"),
+        # only the candidate's migrations run on the copy, after all the baseline's rounds
+        ("candidate", "regress-candidate", "b", "run", "init-db"),
+        ("candidate", "regress-candidate", "b", "up", "web"),
+        ("candidate", "regress-candidate", "b", "stop", "web"),
+    ]
+    assert _rounds(calls) == [("baseline", 30), ("candidate", 30)]
+    out = Path(args.out)
+    body = json.loads((out / "regress-v2.json").read_text())
+    assert (body["baseline"], body["candidate"], body["verdict"]) == ("v1@" + "a" * 12, "v2@" + "b" * 12, "regressed")
+    assert body["order"] == {
+        "mode": "sequential", "reason": "migration", "block_rounds": None,
+        "sequence": [{"side": "baseline", "rounds": 30}, {"side": "candidate", "rounds": 30}],
+    }  # fmt: skip
+    assert "- 量法：先後量（新版有 migration" in (out / "regress-v2.md").read_text()
+    capsys.readouterr()
+
+
+def test_regress_without_a_readable_head_is_sequential(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch, heads=(None, "0081_perf_rollups"), slow=None)
+    args = _regress_args(tmp_path, rounds=2)
+    gate, _ = _gate([PRODUCTION_PS])
+    bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate)
+    body = json.loads((Path(args.out) / "regress-v2.json").read_text())
+    assert (body["order"]["mode"], body["order"]["reason"]) == ("sequential", "head_unknown")
+    assert _rounds(calls) == [("baseline", 2), ("candidate", 2)]
+    capsys.readouterr()
+
+
+def test_a_round_that_ends_under_load_is_discarded_and_measured_again(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch, slow=None)
+    args = _regress_args(tmp_path, rounds=2)
+    loaded = PRODUCTION_PS + [("task-1609-api-run-9f", "task-1609", "True")]
+    # round 1: clear before, loaded after (discarded); then one poll loaded, then clear for good
+    gate, clock = _gate([PRODUCTION_PS, loaded, loaded, PRODUCTION_PS])
+    assert bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate) == 3  # 2 rounds: insufficient
+    assert [c[2] for c in calls if c[1] == "round"][:2] == [1, 1]  # baseline round 1 twice
+    out = Path(args.out)
+    body = json.loads((out / "regress-v2.json").read_text())
+    assert body["load"]["waits"] == [
+        {"side": "baseline", "round": 1, "containers": ["task-1609-api-run-9f"], "seconds": 30.0, "discarded": True}
+    ]  # fmt: skip
+    assert body["load"]["waited_s"] == 30.0
+    baseline = json.loads((out / "baseline" / "summary.json").read_text())
+    assert {r["n"] for r in baseline["rows"]} == {2}  # the discarded round's samples are not kept
+    assert "- 負載：等過 0.5 分鐘（容器 task-1609-api-run-9f；丟掉重量 1 輪）" in (out / "regress-v2.md").read_text()
+    capsys.readouterr()
+
+
+def test_a_regress_that_waits_past_the_limit_exits_5_stops_and_writes_no_result(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch)
+    args = _regress_args(tmp_path)
+    gate, _ = _gate([PRODUCTION_PS + [RESEARCH]], limit_s=600.0)
     code = bench._verdict_command(
-        lambda a: bench.regress(a, ports={8080, 8000}, runner=runner),
+        lambda a: bench.regress(a, ports={8080, 8000}, runner=runner, gate=gate),
+        bench.argparse.Namespace(command="regress", **vars(args)),
+    )
+    assert code == bench.EXIT_HOST_LOADED
+    assert _rounds(calls) == []
+    assert calls[-1] == ("baseline", "regress-baseline", "a", "stop", "web")
+    assert "research-1697-grid" in capsys.readouterr().err
+    assert [p for p in Path(args.out).iterdir() if p.name.startswith("regress-")] == []
+
+
+def test_a_regress_whose_api_never_gets_ready_stops_it_and_exits_4_not_1(monkeypatch, tmp_path, capsys):
+    calls, runner = _fake_regress(monkeypatch, heads=("0080_notify_sends", "0081_perf_rollups"), fail_side="baseline")
+    args = _regress_args(tmp_path)
+    gate, _ = _gate([PRODUCTION_PS])
+    code = bench._verdict_command(
+        lambda a: bench.regress(a, ports={8080, 8000}, runner=runner, gate=gate),
         bench.argparse.Namespace(command="regress", **vars(args)),
     )
     assert code == bench.EXIT_TOOL_FAILED
@@ -386,3 +604,11 @@ def test_a_regress_whose_api_never_gets_ready_stops_it_and_exits_4_not_1(
     assert not any(side == "candidate" for side, *_ in calls)
     assert "not ready" in capsys.readouterr().err
     assert [p for p in Path(args.out).iterdir() if p.name.startswith("regress-")] == []
+
+
+def test_load_wait_must_not_be_negative(capsys):
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["regress", "--project", "task-1668", "--baseline", "v1", "--candidate", "v2", "--web-port", "1",
+                    "--api-port", "2", "--out", "x", "--load-wait", "-1"])  # fmt: skip
+    assert exc.value.code == 2
+    assert "--load-wait" in capsys.readouterr().err

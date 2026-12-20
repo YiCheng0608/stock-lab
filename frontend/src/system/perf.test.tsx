@@ -4,7 +4,7 @@ import { StaticRouter } from 'react-router-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import * as AppModule from '../App'
-import { PerfPage, PerfView, regressRows, rollupRows } from './PerfPage'
+import { PerfPage, PerfView, regressNotes, regressRows, rollupRows } from './PerfPage'
 import type { PerfRollupRow, SystemPerf } from '../types'
 
 // 效能 (/system/perf, Issue 1668; docs/ops/PERF_TIMING.md 效能趨勢, UI_COPY_SPEC 系統頁「效能」): the numbers only, the
@@ -93,6 +93,15 @@ check(shown.includes('daily 排程') && shown.includes('新聞排程'), '排程�
 check(shown.includes('31/40'), '快取命中寫命中數／有快取欄的樣本數')
 // no explanation sentences on the page (PRODUCT_SPEC 頁面原則): every text is a title, a header, a value or a badge
 check(!/。/.test(shown), `頁面不放說明文字（沒有句號）: ${shown}`)
+
+// ---- how the check measured (#1699): only the exceptions, nothing for files before it ----
+const old = perf.regress[0]
+check(regressNotes(old).length === 0 && !shown.includes('先後量') && !shown.includes('等負載'), '舊檔（沒有量法與負載欄位）不顯示註記')
+check(regressNotes({ ...old, order_mode: 'interleaved', load_waited_s: 0 }).length === 0, '交錯量且沒等過時不顯示註記')
+check(regressNotes({ ...old, order_mode: 'sequential', load_waited_s: 90 }).join() === '先後量（有 migration）,等負載 2 分', `先後量與等過負載時寫註記: ${regressNotes({ ...old, order_mode: 'sequential', load_waited_s: 90 }).join()}`)
+check(regressNotes({ ...old, load_waited_s: 10 }).join() === '等負載 1 分', '等不到一分鐘也寫 1 分')
+const noted = text(render(<PerfView perf={{ ...perf, regress: [{ ...old, order_mode: 'sequential', load_waited_s: 600 }] }} />))
+check(noted.includes('先後量（有 migration）') && noted.includes('等負載 10 分'), `卡頭寫出註記: ${noted}`)
 
 const empty: SystemPerf = { ...perf, rows: [], versions: { current: null, previous: null, routes: [] }, regress: [] }
 const emptyText = text(render(<PerfView perf={empty} />))
