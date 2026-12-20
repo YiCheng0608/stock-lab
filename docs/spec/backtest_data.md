@@ -17,7 +17,7 @@
 - **推送後的補跑不算**：排程那次失敗、之後手動補跑完成的，或排程那次在 08:45 之後才完成的，標 `done_after_push`，不是當天早上的 AI 決策。例：2026-12-15、12-16 排程那次 `failed`（`cli_error`），08:50～08:52 的 `manual` 才 `done`，08:45 送出的是前一天的單（#1603 [7812574155](https://github.com/YiCheng0608/stock-lab/issues/1603#issuecomment-7812574155)）。`shadow` 版本沒有顯示、也沒有推送，不讀（`backtest_baseline.reading_status`）。
 - 判讀那一列可以重試（`sequence`）：同一名單日取第一個符合的那列。
 - `sources.csv` 逐日、逐名單（`short`、`hold`）列三種來源各有什麼：`historical_sim` 是有沒有重建的池，`live_push` 是判讀 id（沒有就空白，`live_push_status` 依序寫各次的 `failed`、`rejected`、`done_without_snapshot`、`done_after_push`，沒有任何一列是 `no_reading`），`model_rerun` 本工具一律空白。
-- 第二批的「原 AI 組」只讀 `live_push`；「純量化」讀 `historical_sim`；新模型的重跑要另標 `model_rerun`，不進判定。
+- 第二批的「原 AI 組」只讀 `live_push`；「純量化」讀 `historical_sim`；新模型的重跑要另標 `model_rerun`，不進判定。「量化加 AI 複核」組（`role = quant_review`，[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）也是 `live_push`，期限是 D 的 09:00 開盤，不是 08:45 推送，見 [evidence 同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608)。
 
 ## 資料盤點
 
