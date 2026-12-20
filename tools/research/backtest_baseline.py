@@ -1441,12 +1441,15 @@ def baseline(
     end: int,
     regimes_at: Mapping[date, str],
     progress: Callable[[str], None] = lambda text: None,
+    holds: Mapping[str, Sequence[int]] = HOLDS,
 ) -> dict[str, Any]:
     """Trade one segment's rebuilt pools: the top ``TOP`` and the whole
     selected pool, each held K sessions, against the pool and TAIEX.
 
     ``end`` is the segment's last session (index of ``market.panel.sessions``):
     no trade is sold after it, so a segment's curve never reads the next one.
+    ``holds`` is the K of each pool (#1697's grid passes its own); each
+    variant keeps its positions in ``_positions``, never written.
     """
 
     portfolio = lib._load("portfolio_research")
@@ -1456,8 +1459,8 @@ def baseline(
     quote = exit_quote(market, ended)
     by_position = {position[item.day]: item for item in days}
     out: dict[str, Any] = {"variants": {}}
-    for pool in HOLDS:
-        for hold in HOLDS[pool]:
+    for pool in holds:
+        for hold in holds[pool]:
             span = variant_span(sorted(by_position), end, hold)
             if span is None:
                 continue
@@ -1485,9 +1488,11 @@ def baseline(
                 for s in range(first, last + 1)
             ]
             simulated = {}
+            positions = {}
             for key, top in (("top5", TOP), ("pool", None)):
                 started = time.monotonic()
                 simulation = portfolio.simulate(picks, quote, first, last, hold, top)
+                positions[key] = simulation.positions
                 simulated[key] = Variant(
                     pool,
                     hold,
@@ -1520,6 +1525,7 @@ def baseline(
                     "_dates": dates,
                     "_taiex": taiex,
                     "_regimes": regimes,
+                    "_positions": positions[key],
                 }
     return out
 
@@ -1554,18 +1560,32 @@ def segment_end(sessions: Sequence[date], segment: Segment) -> int:
     return bisect.bisect_right(list(sessions), segment.last) - 1
 
 
-def run(
+@dataclass
+class Rebuilt:
+    """The loaded market and every list date's rebuilt pools."""
+
+    market: Any
+    statuses: dict[int, str]
+    live: dict[tuple[str, str], dict[str, Any]]
+    days: list[Day]
+    ends: dict[str, int]
+    timings: dict[str, float]
+
+
+def rebuild_range(
     db: Path,
     out: Path,
     first_t: date = FIRST_T,
     last_t: date | None = None,
-    command: str = "",
     progress: Callable[[str], None] = lambda text: None,
     include_validation: bool = False,
-) -> dict[str, Any]:
-    started = time.monotonic()
+) -> Rebuilt:
+    """Load the market and rebuild both pools on every list date of the
+    range (the validation segment's only with ``include_validation``); a
+    list date is kept when its buy session is still in its segment.  The
+    baseline and #1697's hold grid share it."""
+
     portfolio = lib._load("portfolio_research")
-    out.mkdir(parents=True, exist_ok=True)
     timings: dict[str, float] = {}
     tick = time.monotonic()
     market = portfolio.load_market(
@@ -1614,6 +1634,25 @@ def run(
         session.close()
         engine.dispose()
     timings["rebuild"] = time.monotonic() - tick
+    return Rebuilt(market, statuses, live, days, ends, timings)
+
+
+def run(
+    db: Path,
+    out: Path,
+    first_t: date = FIRST_T,
+    last_t: date | None = None,
+    command: str = "",
+    progress: Callable[[str], None] = lambda text: None,
+    include_validation: bool = False,
+) -> dict[str, Any]:
+    started = time.monotonic()
+    portfolio = lib._load("portfolio_research")
+    out.mkdir(parents=True, exist_ok=True)
+    rebuilt = rebuild_range(db, out, first_t, last_t, progress, include_validation)
+    market, statuses, live = rebuilt.market, rebuilt.statuses, rebuilt.live
+    days, ends, timings = rebuilt.days, rebuilt.ends, dict(rebuilt.timings)
+    panel = market.panel
     tick = time.monotonic()
     regimes_at = regimes_by_day(panel)
     segments: dict[str, Any] = {}
@@ -1925,7 +1964,14 @@ def write_outputs(
         for name, variant in part["variants"].items():
             private[(segment, name)] = {
                 key: variant.pop(key)
-                for key in ("_windows", "_returns", "_dates", "_taiex", "_regimes")
+                for key in (
+                    "_windows",
+                    "_returns",
+                    "_dates",
+                    "_taiex",
+                    "_regimes",
+                    "_positions",
+                )
             }
     (out / "tables.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
