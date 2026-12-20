@@ -53,6 +53,8 @@ TREE = {
         "import { MainstreamChart } from './candidates/MainstreamChart'\n"
         "import { TodayListsSection } from './candidates/MainstreamViews'\n"
         "const StockPage = () => import('./stock/StockPage')\n"
+        "const ComparePage = () => import('./compare/ComparePage')\n"
+        "import { AddToCompareLink } from './compare/AddToCompare'\n"
     ),
     "styles.css": "body {}\n",
     "components/ui/index.ts": (
@@ -67,7 +69,10 @@ TREE = {
     "today/CandidateChart.tsx": (
         "import { StockBarsChart } from '../stock/StockBarsChart'\n"
     ),
-    "stock/StockHeader.tsx": "import { quote } from './stockBars'\n",
+    "stock/StockHeader.tsx": (
+        "import { quote } from './stockBars'\n"
+        "import { AddToCompareLink } from '../compare/AddToCompare'\n"
+    ),
     "stock/stockBars.ts": "export const bars = 1\n",
     "stock/StrategyBoardPanel.tsx": (
         "import { ScoreDetails } from '../candidates/CandidateViews'\n"
@@ -114,7 +119,10 @@ TREE = {
     # #1021: 近 60 日入選過 of the third and fourth lists.
     "candidates/RecentPicksViews.tsx": "import { recentPickRows } from './recentPicks'\n",
     "candidates/recentPicks.ts": "export const recentPickRows = 1\n",
-    "candidates/ScreenList.tsx": "import { Sparkline } from './CandidateViews'\n",
+    "candidates/ScreenList.tsx": (
+        "import { Sparkline } from './CandidateViews'\n"
+        "import { AddToCompareLink } from '../compare/AddToCompare'\n"
+    ),
     "candidates/MainstreamChart.tsx": (
         "import { StockBarsChart } from '../stock/StockBarsChart'\n"
     ),
@@ -145,6 +153,15 @@ TREE = {
         "import { revenueText } from './stockFundamentals'\n"
     ),
     "stock/stockFundamentals.ts": "export const revenueText = 1\n",
+    # #1670: the compare page, loaded with its route, and the entry the lists and the
+    # stock header share.
+    "compare/ComparePage.tsx": (
+        "import { CompareTable } from './CompareTable'\n"
+        "import { comparePath } from './compare'\n"
+    ),
+    "compare/CompareTable.tsx": "import { metricValueText } from './compare'\n",
+    "compare/AddToCompare.tsx": "import { addToComparePath } from './compare'\n",
+    "compare/compare.ts": "export const comparePath = 1\n",
 }
 
 

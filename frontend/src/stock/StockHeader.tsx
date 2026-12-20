@@ -5,6 +5,7 @@ import { formatDay } from '../dates'
 import { exchangeLabel } from '../presentation'
 import type { CandidateMarket, StockBarRow, TradingHalt } from '../types'
 import { formatPrice, formatSignedPercent, formatSignedPrice, sourcesLabel, stockQuote } from './stockBars'
+import { AddToCompareLink } from '../compare/AddToCompare'
 
 // An official stop of trading on the page's day (Issue 582, UI_COPY_SPEC §8.2): why the close is older than the market.
 export function tradingHaltLabel(halt: TradingHalt | null | undefined): string | null {
@@ -48,6 +49,7 @@ export function StockHeader({
         <h1 className="stock-header-name">{name}</h1>
         <Badge>{exchangeLabel(exchange)}</Badge>
         <Badge>{typeLabel}</Badge>
+        <AddToCompareLink exchange={exchange} symbol={symbol} />
       </div>
       {loading ? <Skeleton lines={2} className="stock-header-skeleton" label="最近收盤載入中…" /> : <StockQuoteLine bars={dailyBars ?? []} instrumentType={instrumentType} latestChange={latestChange} halt={halt} />}
       {children}

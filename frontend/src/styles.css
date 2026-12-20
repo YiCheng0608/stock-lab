@@ -1208,6 +1208,14 @@ details.strategy-observation:not([open]) { display: block; padding: var(--space-
   .strategy-grid-2 { grid-template-columns: 1fr; }
 }
 
+/* 「加入比較」 (Issue 1670, compare/AddToCompare.tsx): a small text link on the directory, the lists and the stock header. */
+.compare-entry { display: inline-flex; align-items: center; min-height: 32px; color: var(--color-primary); font-size: var(--text-xs); white-space: nowrap; }
+.compare-entry:hover { text-decoration: underline; }
+.compare-entry-full { color: var(--color-text-muted); }
+.compare-entry-full:hover { text-decoration: none; }
+/* The AI list row's entry: its own line, so the title line ends with the method (page_checks T30). */
+.ai-list-compare { margin: var(--space-1) 0 0; }
+
 /* Touch targets (Issue 1667, DESIGN_SYSTEM §8 觸控區): on phones every main control is at least --touch-target high and
    wide. Controls grow to it; links and small inline toggles keep their place and only their hit box grows (a negative
    margin takes back what the min-height or padding adds), so the pages' first screens (§4 手機第一屏) do not move. 641px up: unchanged. */
@@ -1237,6 +1245,8 @@ details.strategy-observation:not([open]) { display: block; padding: var(--space-
   }
   /* The back link keeps its var(--space-4) gap to the card below (.back-link) on top of the taken-back padding. */
   a.back-link { margin-bottom: calc((1em - var(--touch-target)) / 2 + var(--space-4)); }
+  /* 「加入比較」 (.compare-entry, 32px high) keeps its place: the hit box grows to --touch-target, the margin takes it back. */
+  .compare-entry { min-height: var(--touch-target); margin-block: calc((32px - var(--touch-target)) / 2); }
   /* The rank buttons keep their box and their place: a transparent border (outside the painted padding box) makes the hit
      box 24px larger each way, and the same negative margin takes it back. */
   .candidate-rank.candidate-rank-button {

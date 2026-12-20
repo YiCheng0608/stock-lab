@@ -97,6 +97,7 @@ import type { ActionFilterParams } from './actions/actionTiers'
 import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
+import { AddToCompareLink, COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM, ComparePickBanner, withCompareColumn } from './compare/AddToCompare'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
 function formatNumber(value: unknown, digits = 2): string {
@@ -657,18 +658,19 @@ function StockDirectoryCard({ row, dataAsOf }: { row: StockDirectoryRow; dataAsO
       <div className="stock-card-foot">
         <div className="stock-card-action"><StockDirectoryAction row={row} /></div>
         <div className="stock-card-meta">{marketDisplayLabel(instrument.exchange)} · {instrumentTypeLabel(instrument.instrument_type)}</div>
+        <AddToCompareLink exchange={instrument.exchange} symbol={instrument.symbol} pickOnly />
       </div>
     </div>
   )
 }
 
-export function StockTable({ rows, dataAsOf }: { rows: StockDirectoryRow[]; dataAsOf: string | null }) {
+export function StockTable({ rows, dataAsOf, comparing }: { rows: StockDirectoryRow[]; dataAsOf: string | null; comparing?: string | null }) {
   if (!rows.length) return <div className="empty panel">沒有符合條件的股票。</div>
   return <>
     {/* The unit note is in the page title's 說明 (#666). */}
     <DataTable
       wrapClassName="stock-table-wrap"
-      columns={stockDirectoryColumns(dataAsOf)}
+      columns={withCompareColumn(stockDirectoryColumns(dataAsOf), comparing)}
       rows={rows}
       rowKey={stockDirectoryKey}
     />
@@ -718,13 +720,19 @@ export function stockDirectoryFromSearch(params: URLSearchParams): StockDirector
   }
 }
 
-export function stockDirectorySearch(state: StockDirectoryState): string {
+// carry: the parameters the directory keeps as they are while its filters change (the comparison being picked for,
+// Issue 1670's ?compare=…&compare_as_of=…), written after its own.
+export function stockDirectorySearch(state: StockDirectoryState, carry?: URLSearchParams): string {
   const params = new URLSearchParams()
   if (state.search) params.set('q', state.search)
   if (state.type) params.set('type', state.type)
   if (state.watchlist) params.set('watchlist', '1')
   if (state.sort !== DEFAULT_STOCK_SORT) params.set('sort', state.sort)
   if (state.page > 1) params.set('page', String(state.page))
+  for (const key of [COMPARE_CARRY_PARAM, COMPARE_CARRY_AS_OF_PARAM]) {
+    const value = carry?.get(key)
+    if (value) params.set(key, value)
+  }
   const text = params.toString()
   return text ? '?' + text : ''
 }
@@ -736,7 +744,7 @@ function StocksPage() {
   const [draft, setDraft] = useState(state.search)
   useEffect(() => { setDraft(state.search) }, [state.search])
   // A filter change replaces the entry: the back button leaves the directory instead of stepping through filters.
-  const show = (next: StockDirectoryState) => setSearchParams(stockDirectorySearch(next), { replace: true })
+  const show = (next: StockDirectoryState) => setSearchParams(stockDirectorySearch(next, searchParams), { replace: true })
   const change = (next: Partial<Omit<StockDirectoryState, 'page'>>) => show(changeStockDirectory(state, next))
   const { search, type, watchlist, sort } = state
   const setPage = (page: number) => show({ ...state, page })
@@ -751,6 +759,7 @@ function StocksPage() {
         <h1>個股</h1>
         <StockDirectoryHelp />
       </div>
+      <ComparePickBanner />
       <div className="filter-row stocks-filter-row"><SearchBox draft={draft} query={search} placeholder="搜尋代號或名稱" onDraftChange={setDraft} onSubmit={submit} onClear={clear} /><div className="stocks-filter-tools"><select className="filter-select" value={type} onChange={(event) => change({ type: event.target.value })}><option value="">全部類型</option><option value="stock">股票</option><option value="etf">ETF</option><option value="ipo">新上市</option></select><label className="check-label"><input type="checkbox" checked={watchlist} onChange={(event) => change({ watchlist: event.target.checked })} /> 我的自選</label><StockSortSelect value={sort} onChange={(next) => change({ sort: next })} />{query.data && <span className="small-note stocks-count">{stockDirectoryCountText(query.data.meta)}</span>}</div></div>
     </section>
     {query.isLoading
@@ -758,7 +767,7 @@ function StocksPage() {
       : query.error
         ? <ErrorBox error={query.error} onRetry={() => void query.refetch()} />
         : query.data && <>
-          {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} /> : <div className="empty panel">沒有符合條件的標的。</div>}
+          {query.data.items.length ? <StockTable rows={query.data.items} dataAsOf={typeof query.data.meta.data_as_of === 'string' ? query.data.meta.data_as_of : null} comparing={searchParams.get('compare')} /> : <div className="empty panel">沒有符合條件的標的。</div>}
           <DirectoryPagination meta={query.data.meta} onPageChange={setPage} />
         </>}
   </div>
@@ -1203,6 +1212,8 @@ const pageFallback = <div className="page"><Skeleton lines={4} /></div>
 
 export const MarketRoute = deferredComponent(() => import('./market/MarketPage').then((module) => module.MarketPage), pageFallback, '大盤頁')
 export const StockRoute = deferredComponent(() => import('./stock/StockPage').then((module) => module.StockPage), pageFallback, '個股頁')
+// 個股比較 (Issue 1670): its own script, opened from the entries or a shared URL.
+export const CompareRoute = deferredComponent(() => import('./compare/ComparePage').then((module) => module.ComparePage), pageFallback, '比較頁')
 
 export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
 
@@ -1249,7 +1260,7 @@ export function DeferredChart(props: DeferredChartProps) {
 
 // Loads every deferred script now (the tests, before a server render of a route).
 export function preloadRoutes() {
-  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
+  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
 }
 
 const trackingClient: TrackingClient = { plans: getTrackingPlans, plan: getTrackingPlan, add: addTrackingPlan, cancel: cancelTrackingPlan }
@@ -1264,6 +1275,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/themes/:themeId', element: <ThemePage /> },
   { path: '/stocks', element: <StocksPage /> },
   { path: '/stocks/:exchange/:symbol', element: <StockRoute /> },
+  { path: '/compare', element: <CompareRoute /> },
   { path: '/watch', element: <ActionsPage /> },
   { path: '/actions', element: <WatchRedirect /> },
   { path: '/actions/:exchange/:symbol', element: <ActionDetailRedirect /> },

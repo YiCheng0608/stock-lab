@@ -44,6 +44,7 @@ const SUITES = [
   { file: 'stock/gapWording.test.tsx' },
   { file: 'dataCache.test.tsx', runners: ['runDataCacheChecks'] },
   { file: 'mobileNav.test.tsx', runners: ['runMobileNavChecks'] },
+  { file: 'compare/compare.test.tsx' },
 ]
 
 // Test files that cannot run here: path relative to src -> why (needs a browser/DOM or a guarded environment) and

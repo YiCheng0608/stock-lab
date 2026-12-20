@@ -11,5 +11,6 @@
   {"name": "ai-list-hold", "path": "/api/ai-list"},
   {"name": "ai-list-short", "path": "/api/ai-list?kind=short"},
   {"name": "stock-page", "path": "/api/stocks/TWSE/2330"},
-  {"name": "stock-bars", "path": "/api/stocks/TWSE/2330/bars?interval=day&limit=250"}
+  {"name": "stock-bars", "path": "/api/stocks/TWSE/2330/bars?interval=day&limit=250"},
+  {"name": "compare-5", "path": "/api/compare?stocks=TWSE:2330,TWSE:2317,TWSE:2454,TPEx:6488,TWSE:0050"}
 ]

@@ -4,6 +4,8 @@
 
 導覽列搜尋的即時建議（`frontend/src/components/NavSearch.tsx`，#599）不在本頁檢查：建議清單只在輸入時出現，截圖頁面文字不含它，`page_checks.py` 不需更新；建議的請求、鍵盤與滑鼠操作、Esc、Enter 導到 `/stocks?q=` 由前端測試（`search.test.ts`、`components/ui/ui.test.tsx`）涵蓋，`securities_only` 與排序由 `backend/tests/test_api.py` 涵蓋。
 
+個股比較（`/compare`，`frontend/src/compare/`，[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)，[個股比較](../../../../docs/spec/compare.md)）從個股頁頁首、名單列與挑選中的個股清單進入，歸在本頁的驗證範圍：改到比較頁、入口或 `GET /compare` 時 CI 驗本頁（入口元件同時驗今日與我的追蹤）。`page_checks.py` 目前不截比較頁、也沒有它的檢查；表格內容、缺值原因與網址選擇由前端測試（`compare/compare.test.tsx`）涵蓋，`GET /compare` 的同一基準日、缺值原因與 SQL 句數由 `backend/tests/test_compare.py` 涵蓋。一般打開的 `/stocks` 不因比較而改變（「比較」欄只在 `?compare=…` 時出現）。
+
 ## API
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
@@ -41,6 +43,11 @@
 | API route | `GET /stocks/{exchange}/{symbol}` |
 | API route | `GET /stocks/{exchange}/{symbol}/bars` |
 | API route | `GET /news` |
+| 前端檔 | `frontend/src/compare/ComparePage.tsx` |
+| 前端檔 | `frontend/src/compare/CompareTable.tsx` |
+| 前端檔 | `frontend/src/compare/AddToCompare.tsx` |
+| 前端檔 | `frontend/src/compare/compare.ts` |
+| API route | `GET /compare` |
 
 ## 截圖
 

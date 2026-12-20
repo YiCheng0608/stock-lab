@@ -53,6 +53,10 @@ function urlState() {
   check(stockDirectorySearch(state) === '?q=%E5%8F%B0%E7%A9%8D&type=etf&watchlist=1&sort=close_desc&page=3', `and writes them back the same: ${stockDirectorySearch(state)}`)
   const defaults = stockDirectoryFromSearch(params(''))
   check(stockDirectorySearch(defaults) === '', `the default directory has a bare URL: ${stockDirectorySearch(defaults)}`)
+  // Picking for a comparison (Issue 1670) survives a filter, sort or page change; nothing else is carried.
+  const picking = params('?q=91&compare=TWSE:2330,TPEx:9204&compare_as_of=2026-10-01&type=stock&utm=x')
+  const carried = stockDirectorySearch({ ...stockDirectoryFromSearch(picking), sort: 'close_desc', page: 2 }, picking)
+  check(carried === '?q=91&type=stock&sort=close_desc&page=2&compare=TWSE%3A2330%2CTPEx%3A9204&compare_as_of=2026-10-01', `the comparison being picked for stays in the URL: ${carried}`)
   const odd = stockDirectoryFromSearch(params(`?type=bond&sort=price&page=-2&watchlist=yes&q=${'9'.repeat(150)}`))
   check(odd.type === '' && odd.sort === 'type' && odd.page === 1 && !odd.watchlist && odd.search.length === 100, `unknown values read as defaults, a long query is cut: ${JSON.stringify({ ...odd, search: odd.search.length })}`)
   // The navbar's Enter lands on /stocks?q= and the directory reads the same query (Issue 602's path).
