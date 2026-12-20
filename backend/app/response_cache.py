@@ -86,6 +86,7 @@ SHARED_ROUTES = frozenset(
         "/api/h2",
         "/api/strategy-lists/{strategy}",
         "/api/glossary",
+        "/api/compare",
     }
 )
 # Shared routes whose answer also carries fields derived from holdings, tracking plans or the watchlist

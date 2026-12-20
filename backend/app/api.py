@@ -46,6 +46,7 @@ from .candidate_view import (
     candidate_list,
     liquidity_exclusions,
 )
+from .compare import build_comparison, parse_stock_keys
 from .coverage import has_backfill_manifest
 from .db import SessionLocal
 from .domain import (
@@ -2884,6 +2885,22 @@ def stock_detail(
         db, instrument_row, cutoff, payload["candidate"]
     )
     return payload
+
+
+# 2～5 stocks side by side on one base date (#1670, docs/spec/compare.md):
+# ``stocks=TWSE:2330,TPEx:6488`` (or repeated); ``as_of`` an earlier day, the latest
+# TAIEX session on or before it is the base date.  Every stock is read together.
+@router.get("/compare")
+def compare(
+    stocks: IncludeQuery = None,
+    as_of: date | None = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        keys = parse_stock_keys(stocks or [])
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return build_comparison(db, keys, as_of)
 
 
 @router.get("/candidates")
