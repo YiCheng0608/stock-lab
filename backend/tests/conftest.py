@@ -328,6 +328,58 @@ def pytest_sessionfinish(session, exitstatus):
         _unlink(run.record)
 
 
+# Each test file gets its own tools/research modules (#1713). Files load them by file
+# path into sys.modules (``_tool``), and a file that reloads portfolio_research replaces
+# it there while a same_pool_compare another file left behind stays bound to the old
+# one: test_same_pool_compare failed by collection order in PR #1706. A file is
+# collected and its tests run with none of another file's research modules in
+# sys.modules; what it loaded, at import or in its tests, is put back for each of its
+# tests and taken out after.
+_RESEARCH_DIR = Path(__file__).resolve().parents[2] / "tools" / "research"
+_RESEARCH_PREFIX = str(_RESEARCH_DIR) + os.sep
+_FILE_MODULES = pytest.StashKey[dict]()
+
+
+def _take_research_modules() -> dict:
+    """Remove the tools/research modules from sys.modules and return them."""
+
+    taken = {
+        name: module
+        for name, module in list(sys.modules.items())
+        if (getattr(module, "__file__", None) or "").startswith(_RESEARCH_PREFIX)
+    }
+    for name in taken:
+        del sys.modules[name]
+    return taken
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_make_collect_report(collector):
+    if not isinstance(collector, pytest.Module):
+        return (yield)
+    others = _take_research_modules()
+    try:
+        return (yield)
+    finally:
+        collector.stash[_FILE_MODULES] = _take_research_modules()
+        sys.modules.update(others)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    module = item.getparent(pytest.Module)
+    if module is None or _FILE_MODULES not in module.stash:
+        return (yield)
+    own = module.stash[_FILE_MODULES]
+    others = _take_research_modules()
+    sys.modules.update(own)
+    try:
+        return (yield)
+    finally:
+        module.stash[_FILE_MODULES] = _take_research_modules()
+        sys.modules.update(others)
+
+
 @pytest.fixture(autouse=True)
 def isolate_runtime_paths(tmp_path, monkeypatch):
     """Give every test its own raw/data paths after module import as well.
