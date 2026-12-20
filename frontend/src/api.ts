@@ -4,6 +4,7 @@ import type {
   CandidatesResponse,
   AiListKind,
   AiListResponse,
+  AiTraceResponse,
   CompareResponse,
   CoverageReport,
   Dashboard,
@@ -152,6 +153,8 @@ export const getCandidates = (date?: string, limit?: number, options?: RequestOp
 // The AI list (#1146): the latest session's, or the one before it with the reason the latest has none; status=missing without any.
 // kind: the short or the hold list (#1232); the API's default is hold.
 export const getAiList = (kind?: AiListKind, date?: string, options?: RequestOptions) => get<AiListResponse>(`/ai-list${queryString({ kind, date })}`, options)
+// AI 推薦逐筆 (Issue 1671): the latest days of lists before BEFORE (KIND, or both).
+export const getAiTrace = (kind?: AiListKind, before?: string, options?: RequestOptions) => get<AiTraceResponse>(`/ai-list/trace${queryString({ kind, before })}`, options)
 // 每筆風險額度 (Issue 1508): a whole number of yuan; /ai-list reads it back as sizing.
 export const saveRiskSetting = (perTradeRisk: number) => post<{ per_trade_risk: number }>('/settings/risk', { per_trade_risk: perTradeRisk })
 export const clearRiskSetting = () => del<{ per_trade_risk: null }>('/settings/risk')

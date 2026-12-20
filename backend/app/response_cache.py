@@ -100,6 +100,7 @@ PERSONAL_ROUTES = frozenset(
         "/api/home/holdings",
         "/api/dashboard",
         "/api/ai-list",
+        "/api/ai-list/trace",
         "/api/settings/risk",
         "/api/actions",
         "/api/actions/{exchange}/{symbol}",

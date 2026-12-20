@@ -6,6 +6,8 @@
 
 「加入比較」入口（`compare/AddToCompare.tsx`，[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)）：AI 短線、持有名單每檔在「加入追蹤」那行之後自成一行（名次那行仍以判讀方式、「也在…」與「短線到期」結尾，T30 照舊），三份前 20 名單每列在第二行；連到 `/compare?stocks=…`。比較頁本身歸 [stocks.md](stocks.md)，`page_checks.py` 不數這個連結，由前端測試（`today/today.test.tsx`、`compare/compare.test.tsx`）涵蓋。
 
+「AI 推薦逐筆追蹤」入口（`aiTrace/AiTraceLink.tsx`，[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）：AI 短線、持有名單區塊最後一行（每筆風險額度那行之後），連到 `/ai-picks?kind=…`；名次與價位那幾行不變，T30 照舊。逐筆頁本身（[AI 推薦逐筆](../../../../docs/spec/ai_list_trace.md)）不在五個導覽裡，`page_checks.py` 不數這個連結、不驗那頁，由前端測試（`aiTrace/aiTrace.test.tsx`）與後端測試（`test_ai_list_trace.py`）涵蓋。
+
 ## API
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
@@ -35,6 +37,9 @@
 | 前端檔 | `frontend/src/today/CandidateChart.tsx` |
 | 前端檔 | `frontend/src/today/AiListSection.tsx` |
 | 前端檔 | `frontend/src/today/aiList.ts` |
+| 前端檔 | `frontend/src/aiTrace/AiTracePage.tsx` |
+| 前端檔 | `frontend/src/aiTrace/AiTraceLink.tsx` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 | 前端檔 | `frontend/src/candidates/MainstreamViews.tsx` |
 | 前端檔 | `frontend/src/candidates/MainstreamChart.tsx` |
 | 前端檔 | `frontend/src/candidates/H2Views.tsx` |
@@ -51,6 +56,7 @@
 | 前端檔 | `frontend/src/stock/strategyBoard.ts` |
 | API route | `GET /dashboard` |
 | API route | `GET /home/summary` |
+| API route | `GET /ai-list/trace` |
 | API route | `GET /home/holdings` |
 | API route | `GET /data-date` |
 | API route | `GET /themes` |
