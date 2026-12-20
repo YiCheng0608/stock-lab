@@ -37,6 +37,9 @@
 | 前端檔 | `frontend/src/today/CandidateChart.tsx` |
 | 前端檔 | `frontend/src/today/AiListSection.tsx` |
 | 前端檔 | `frontend/src/today/aiList.ts` |
+| 前端檔 | `frontend/src/aiTrace/AiTracePage.tsx` |
+| 前端檔 | `frontend/src/aiTrace/AiTraceLink.tsx` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 | 前端檔 | `frontend/src/candidates/MainstreamViews.tsx` |
 | 前端檔 | `frontend/src/candidates/MainstreamChart.tsx` |
 | 前端檔 | `frontend/src/candidates/H2Views.tsx` |
@@ -53,6 +56,7 @@
 | 前端檔 | `frontend/src/stock/strategyBoard.ts` |
 | API route | `GET /dashboard` |
 | API route | `GET /home/summary` |
+| API route | `GET /ai-list/trace` |
 | API route | `GET /home/holdings` |
 | API route | `GET /data-date` |
 | API route | `GET /themes` |

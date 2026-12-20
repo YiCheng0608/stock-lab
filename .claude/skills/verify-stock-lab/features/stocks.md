@@ -47,6 +47,8 @@
 | 前端檔 | `frontend/src/compare/CompareTable.tsx` |
 | 前端檔 | `frontend/src/compare/AddToCompare.tsx` |
 | 前端檔 | `frontend/src/compare/compare.ts` |
+| 前端檔 | `frontend/src/aiTrace/AiTraceLink.tsx` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 | API route | `GET /compare` |
 
 ## 截圖

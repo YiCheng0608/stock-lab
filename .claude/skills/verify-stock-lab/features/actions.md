@@ -45,6 +45,8 @@ AI 計畫卡的「AI 推薦逐筆追蹤」連結（`aiTrace/AiTraceLink.tsx` 的
 | API route | `GET /tracking/plans/{plan_id}` |
 | 前端檔 | `frontend/src/compare/AddToCompare.tsx` |
 | 前端檔 | `frontend/src/compare/compare.ts` |
+| 前端檔 | `frontend/src/aiTrace/AiTraceLink.tsx` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 
 ## 截圖
 
