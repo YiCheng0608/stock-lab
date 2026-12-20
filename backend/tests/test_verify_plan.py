@@ -55,6 +55,7 @@ TREE = {
         "const StockPage = () => import('./stock/StockPage')\n"
         "const ComparePage = () => import('./compare/ComparePage')\n"
         "import { AddToCompareLink } from './compare/AddToCompare'\n"
+        "const AiTracePage = () => import('./aiTrace/AiTracePage')\n"
     ),
     "styles.css": "body {}\n",
     "components/ui/index.ts": (
@@ -126,7 +127,10 @@ TREE = {
     "candidates/MainstreamChart.tsx": (
         "import { StockBarsChart } from '../stock/StockBarsChart'\n"
     ),
-    "tracking/TrackingViews.tsx": "import { planStatus } from './tracking'\n",
+    "tracking/TrackingViews.tsx": (
+        "import { planStatus } from './tracking'\n"
+        "import { PlanTraceLink } from '../aiTrace/AiTraceLink'\n"
+    ),
     "tracking/tracking.ts": "export const planStatus = 1\n",
     "today/TodayViews.tsx": (
         "import { Card } from '../components/ui'\n"
@@ -136,6 +140,7 @@ TREE = {
     "today/AiListSection.tsx": (
         "import { Card } from '../components/ui'\n"
         "import { aiListHead } from './aiList'\n"
+        "import { AiTraceLink } from '../aiTrace/AiTraceLink'\n"
     ),
     "today/aiList.ts": "export const aiListHead = 1\n",
     # Issue 549: the market page belongs to the today page's features file.
@@ -162,6 +167,15 @@ TREE = {
     "compare/CompareTable.tsx": "import { metricValueText } from './compare'\n",
     "compare/AddToCompare.tsx": "import { addToComparePath } from './compare'\n",
     "compare/compare.ts": "export const comparePath = 1\n",
+    # #1671: the AI pick trace page, loaded with its route, and its entry in the AI
+    # list and the AI tracking plan card.
+    "aiTrace/AiTracePage.tsx": (
+        "import { tracePath } from './aiTrace'\n"
+        "import { aiLevelParts } from '../today/aiList'\n"
+        "import { planStatus } from '../tracking/tracking'\n"
+    ),
+    "aiTrace/AiTraceLink.tsx": "import { tracePath } from './aiTrace'\n",
+    "aiTrace/aiTrace.ts": "export const tracePath = 1\n",
 }
 
 
