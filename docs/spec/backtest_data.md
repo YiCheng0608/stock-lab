@@ -462,6 +462,13 @@ python tools/research/three_zone_preview.py --db <正式 DB 的唯讀副本> --o
   未滿 60 個交易日時，第 2～4 點寫「樣本不足」，只列數字。`forward_judge` 的判定（對同池全部、M＝60）照常算、照常進變差／變強清單，類別的說明（`KIND_NOTES`）寫明只當紀錄。
 - **另列**：對同池全部與加權指數的超額、空缺天數、不足 5 檔天數（去重後、有池的訊號日）、每天平均檔數（去重前、去重後）、三組重疊率。
 - **月報**：`monthly_review` 的 `summary.md` 有「三區預覽（研究預覽，未經驗證）」一段，三區各一行、重疊一行，#699 每月三區合一則（寫法見 [evidence.md 每月流程](evidence.md#前瞻驗證-h1)第 6 步）。三區都滿 60 日時，那段多一張三區 × 四點的決策條件表。
+- **試跑**（AC-3）：在正式 DB 唯讀副本上跑一次。
+  - 放行：[#1712 決定 7895487868](https://github.com/YiCheng0608/stock-lab/issues/1712#issuecomment-7895487868)；時間 2026-12-21 06:29～06:43。
+  - 副本：`copy_db.py` 到 volume `task-1712_copy`，5.94 GB，729 秒；最新日線 2026-12-18，alembic `0081_perf_rollups`；跑完已刪。
+  - 命令：`python tools/research/forward_watch.py --db /db/stock.db --watch <TZS｜TZT｜TZW> --out /out`，容器 `research-1712-tz`，`--memory 4g`，副本唯讀掛載；`tool_commit` `41524478`。
+  - 結果：副本的最後交易日 2026-12-18 早於起日 2026-12-21，三列都是 0 個名單日、0 日，「樣本不足（累積 0／60 日）」。第一個名單日要等 2026-12-21 晚上的 daily 收完。
+  - 耗時：TZS 25.0 秒、TZT 18.2 秒、TZW 12.8 秒。峰值記憶體各 0.19 GB。
+  - 輸出：[pr-assets/1712 的 run-2026-12-21](https://github.com/YiCheng0608/stock-lab/tree/pr-assets/1712/run-2026-12-21)。
 - **測試**：`backend/tests/test_forward_watch_tz.py`。在 #1604 的 fixture 上：
   - 三列的五個輸出檔以金樣鎖住；
   - 起日以前的名單日不進紀錄；資料尾端多加日子，原有日子的數字不變；
