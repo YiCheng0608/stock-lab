@@ -50,6 +50,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 - **日誌的記憶體**：呼叫前與呼叫後各記一次容器的可用記憶體 `free_mb`（[SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve) 的 ai-short 一節），給上線後的實測（#1223 Q8）。
 - **ingestion run 與 raw**：`ingestion_runs.run_type=ai_short`（`metadata_json.reading` 另記 `list_kind`），每次呼叫的提示與回應存 raw `source=ai_short`。
 - **重跑**：同一天 `ai_short_v1` 已有 `done` 就不呼叫（`already_done`）；持有版的 `done` 不算，挑戰者 `ai_short_v2` 的 `done` 也只算它自己。
+- **量化加 AI 複核**（[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）：挑戰者之後，以 `ai_short_v1` 的提示詞、schema 與核對（最多 5 檔）讀一次，候選換成 T 存下的晚上那輪短線池（`short_pool_%`）裡入選、層級 5 的股票照池的名次取前 10 名，存成 `role=quant_review`、`list_kind=short`，`checks_json` 也有 `horizon_end`；不顯示、不推送。規則同持有版的 [量化加 AI 複核](ai_list.md#量化加-ai-複核quant_review)；短線池沒有晚上那輪時記 `failed reason=no_evening_pool`、不呼叫。
 - `pool_item_id` 指向短線池的 `candidate_pool_items` 列；`rule_levels_json` 是 null。
 
 ## 對答案

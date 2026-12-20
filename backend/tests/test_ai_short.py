@@ -60,6 +60,7 @@ from worker import (
     ai_short_input,
     ai_short_reading,
     premarket_ai,
+    quant_review,
 )
 from worker import job as worker_job
 from worker.news_llm import LlmBatchError
@@ -79,6 +80,8 @@ def no_challenger(monkeypatch):
 
     monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSION", None)
     monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSION", None)
+    # Nor the quant plus AI review (#1686): test_quant_review's.
+    monkeypatch.setattr(quant_review, "ENABLED", False)
 
 
 @pytest.fixture
