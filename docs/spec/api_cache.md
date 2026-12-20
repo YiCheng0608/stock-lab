@@ -9,7 +9,7 @@
 
 | 類別 | 端點 | 處理 |
 | --- | --- | --- |
-| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary` | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
+| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary`、`/api/compare`（[個股比較](compare.md)，不含個人推導欄位） | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
 | 個人 | `/api/home/holdings`、`/api/dashboard`（含持倉）、`/api/ai-list`（含每筆風險額度換算）、`/api/settings/risk`、`/api/actions`、`/api/actions/{exchange}/{symbol}`、`/api/stocks/{exchange}/{symbol}`（含持倉與追蹤）、`/api/portfolio`、`/api/portfolio/{position_id}`、`/api/tracking` 與 `/api/tracking/...` | 從不存；`Cache-Control: private, no-store`、`Vary: Authorization, Cookie` |
 | 其他 | 其餘端點 | 不變 |
 
@@ -50,7 +50,7 @@
 
 ## 前端
 
-- **資料快取**（`dataCache.ts`）：`api.ts` 的每個讀取把 `X-Data-Version` 交給 `dataCache`。看過版本之後，會帶版本的共用端點（`VERSIONED_QUERY_ROOTS`：頁首摘要、個股目錄、K 線、族群榜與熱度、各份名單、用語）10 分鐘內回訪、按上一頁都不再發請求；其餘查詢（個人頁面、新聞、族群詳情與成員、系統頁）與導覽列的資料日期維持 30 秒。每次換頁（網址路徑變了）導覽列重新取資料日期當探測，所以沒有其他共用請求時也會察覺版本換了。任何回應帶來不同的版本時，所有快取標為過期，畫面上的重新取一次（進行中的請求除外：它們若在寫入前算好，帶回的仍是舊資料，要等下一次換頁探測或回到視窗）；距上次因版本重新取不到 30 秒時只標過期、不重新取（daily 寫入期間版本隨每次 commit 變，避免重新取一直追著寫入跑），下次掛載或回到視窗時才讀。後端關掉快取（沒有版本標頭）時一律 30 秒，與 #1666 前相同。個人資料寫入（`api.ts` 的 POST／DELETE 成功：持倉存檔與刪除、追蹤計畫加入與取消、風險額度）後，含個人推導欄位的查詢（`PERSONAL_FIELD_QUERY_ROOTS`：`stocks`、`candidates`）標為過期，畫面上的重新取。前端目前沒有切換自選的寫入；之後加上時走同一個 `post`／`del` 就涵蓋。
+- **資料快取**（`dataCache.ts`）：`api.ts` 的每個讀取把 `X-Data-Version` 交給 `dataCache`。看過版本之後，會帶版本的共用端點（`VERSIONED_QUERY_ROOTS`：頁首摘要、個股目錄、K 線、族群榜與熱度、各份名單、用語、個股比較）10 分鐘內回訪、按上一頁都不再發請求；其餘查詢（個人頁面、新聞、族群詳情與成員、系統頁）與導覽列的資料日期維持 30 秒。每次換頁（網址路徑變了）導覽列重新取資料日期當探測，所以沒有其他共用請求時也會察覺版本換了。任何回應帶來不同的版本時，所有快取標為過期，畫面上的重新取一次（進行中的請求除外：它們若在寫入前算好，帶回的仍是舊資料，要等下一次換頁探測或回到視窗）；距上次因版本重新取不到 30 秒時只標過期、不重新取（daily 寫入期間版本隨每次 commit 變，避免重新取一直追著寫入跑），下次掛載或回到視窗時才讀。後端關掉快取（沒有版本標頭）時一律 30 秒，與 #1666 前相同。個人資料寫入（`api.ts` 的 POST／DELETE 成功：持倉存檔與刪除、追蹤計畫加入與取消、風險額度）後，含個人推導欄位的查詢（`PERSONAL_FIELD_QUERY_ROOTS`：`stocks`、`candidates`）標為過期，畫面上的重新取。前端目前沒有切換自選的寫入；之後加上時走同一個 `post`／`del` 就涵蓋。
 - **取消**：每個 `queryFn` 把 react-query 的 `signal` 傳給 `fetch`；換篩選（新的查詢鍵）或離開頁面（沒有人看這個查詢）時，還沒回來的請求被中止，晚到的回應不寫進快取，也不蓋掉新畫面。
 - **漸進顯示**：各區塊各自載入（#1663）；個股清單的標題與篩選先畫，只有清單等資料（骨架），失敗時在原處寫「資料暫時無法載入。」與一顆「重試」（[UI_COPY_SPEC](../UI_COPY_SPEC.md)）。
 - **分頁載入**：`/market` 與 `/stocks/:exchange/:symbol` 的頁面是各自的腳本（`App.tsx` 的 `MarketRoute`、`StockRoute`），ECharts 是獨立的 `echarts` chunk，React 與路由在 `vendor` chunk（`frontend/vite.config.ts`）。首頁一開只載 `index` 與 `vendor` 兩支，不含個股頁與 ECharts。

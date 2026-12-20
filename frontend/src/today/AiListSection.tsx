@@ -7,6 +7,7 @@ import { clearRiskSetting, getAiList, saveRiskSetting } from '../api'
 import { chartToggleLabel, nextChartRank } from '../candidates/candidates'
 import { Badge, RetryButton, Tabs, cx, tabId, tabPanelId } from '../components/ui'
 import { AddPlanButton } from '../tracking/TrackingViews'
+import { AddToCompareLink } from '../compare/AddToCompare'
 import type { AiListKind, AiListPick, AiListReason, AiListResponse, AiListSizing } from '../types'
 import {
   AI_LIST_ENTRY_CONDITION, AI_LIST_ERROR, AI_LIST_EXIT, AI_LIST_GAPS, AI_LIST_INPUT_GAPS, AI_LIST_KINDS, AI_LIST_LEVEL_REFS, AI_LIST_LOADING, AI_LIST_MARK, AI_LIST_MORE,
@@ -148,6 +149,7 @@ function PickRow({ pick, selected, onSelect, chart, horizon }: { pick: AiListPic
           {pick.sizing && <SizingLine value={pick.sizing.text} />}
         </div>
       )}
+      <p className="ai-list-compare"><AddToCompareLink exchange={pick.exchange ?? 'TWSE'} symbol={pick.symbol} /></p>
       {/* The conditions and the levels' basis folded (PR #1153 review 3: two picks on the first screen at 1280×800). */}
       {((pick.levels && pick.entry_condition) || pick.exit_conditions.length > 0 || pick.level_refs.length > 0) && (
         <details className="ai-list-more">

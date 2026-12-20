@@ -41,6 +41,8 @@
 | API route | `GET /news` |
 | API route | `GET /tracking` |
 | API route | `GET /tracking/plans/{plan_id}` |
+| 前端檔 | `frontend/src/compare/AddToCompare.tsx` |
+| 前端檔 | `frontend/src/compare/compare.ts` |
 
 ## 截圖
 
