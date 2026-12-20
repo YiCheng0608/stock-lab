@@ -21,19 +21,23 @@ const USAGE = `usage: node tools/ops/screenshot.cjs --url <page> --out <dir> [op
   --wait-for <css>     also wait until this selector exists
   --click <css>        after the page is ready, click this element and wait again;
                        repeatable, in order (e.g. --click '#stock-tab-research')
+  --type <css>=<text>  after the clicks, focus this element, type the text and wait again;
+                       repeatable, in order (e.g. --type '.navbar-search input=示範'); split at the
+                       first "=", so the selector cannot contain "=" (the text can)
   --timeout-ms <n>     per-width ready timeout; default 60000
   --browser <path>     browser executable; default $SCREENSHOT_BROWSER, then Edge, then Chrome
   -h, --help           show this help
 
 Writes <out>/<name>-<width>.png and <out>/<name>-<width>.txt and prints one JSON line per
 width: {"url","finalUrl","width","ready","png","txt","scrollWidth","clientWidth","overflow",
-"candidateRows","graphics","consoleErrors","httpErrors","httpErrorCount","missingClicks","pendingRequests"}
+"candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","missingClicks","pendingRequests"}
 (pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
 {"url","method","seconds"} with seconds since it was sent, the first 20; [] when ready. candidateRows: per
 shown today-list row, its rank, the number block's scroll and client width, and the number cells the
 AI button covers or the row's edge cuts; null when that probe throws. httpErrors lists the first 50
 failed responses, httpErrorCount counts all of them; graphics: every score bar and strength block with its
-label, value, fill share and colour, Issue 654). Exit 0 when every width became ready, 1 otherwise, 2 on usage.`
+label, value, fill share and colour, Issue 654; touchTargets: at 640px and below, the shown controls under 44 x 44 px,
+{"width","checked","small","smallCount"}, null when that probe throws, Issue 1667). Exit 0 when every width became ready, 1 otherwise, 2 on usage.`
 
 // Phone widths use mobile emulation; heights are the viewport before the full-page capture.
 const MOBILE_MAX_WIDTH = 600
@@ -51,10 +55,10 @@ const HTTP_ERRORS_SHOWN = 50
 const PENDING_SHOWN = 20
 
 function parseArgs(argv) {
-  const options = { widths: [1280, 390], timeoutMs: 60000, clicks: [] }
+  const options = { widths: [1280, 390], timeoutMs: 60000, clicks: [], types: [] }
   const names = {
     '--url': 'url', '--out': 'out', '--name': 'name', '--widths': 'widths',
-    '--wait-for': 'waitFor', '--timeout-ms': 'timeoutMs', '--browser': 'browser', '--click': 'clicks',
+    '--wait-for': 'waitFor', '--timeout-ms': 'timeoutMs', '--browser': 'browser', '--click': 'clicks', '--type': 'types',
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -71,6 +75,10 @@ function parseArgs(argv) {
       }
     } else if (key === 'clicks') {
       options.clicks.push(value)
+    } else if (key === 'types') {
+      const split = value.indexOf('=')
+      if (split < 1 || split === value.length - 1) throw new Error('--type must be <css>=<text>')
+      options.types.push({ selector: value.slice(0, split), text: value.slice(split + 1) })
     } else if (key === 'timeoutMs') {
       options.timeoutMs = Number(value)
       if (!Number.isInteger(options.timeoutMs) || options.timeoutMs <= 0) throw new Error('--timeout-ms must be a positive integer')
@@ -280,6 +288,41 @@ const GRAPHICS_PROBE = `(() => { try {
 // the first part's <dd>, or the empty-state line), the side block's box, and the AI badge's box with the detail's
 // leaf elements it intersects (not its own text). Empty when the page has no open detail; null when the probe throws
 // (Issue 609): T21 judges a missing measurement as undetermined.
+// Issue 1667 (DESIGN_SYSTEM §8 觸控區): at 640px and below every main control is at least 44 x 44 px. Every shown link,
+// button, form control, suggestion option and tab, after every <details> is open, except the inline ones the rule leaves
+// out (a text link or a term in a sentence); a check box or radio counts with its whole label. Returns the width, how
+// many were measured and the first TOUCH_SHOWN too small (tag, class, text, size) with their count; above 640px nothing
+// is measured (checked 0). null when the probe throws, which page_checks.py judges undetermined.
+const TOUCH_MIN_PX = 44
+const TOUCH_MAX_WIDTH = 640
+const TOUCH_SHOWN = 30
+const TOUCH_SELECTOR = 'a[href], button, select, textarea, input:not([type="hidden"]), [role="option"], [role="tab"]'
+const TOUCH_EXEMPT = '.text-link, .term-button, .sr-only, .sr-only *'
+const TOUCH_TARGETS_PROBE = `(() => { try {
+  const width = window.innerWidth
+  if (width > ${TOUCH_MAX_WIDTH}) return { width, checked: 0, small: [], smallCount: 0 }
+  const round = (value) => Math.round(value * 10) / 10
+  const small = []
+  let checked = 0
+  for (const el of Array.from(document.querySelectorAll(${JSON.stringify(TOUCH_SELECTOR)}))) {
+    if (el.matches(${JSON.stringify(TOUCH_EXEMPT)})) continue
+    const own = el.getBoundingClientRect()
+    if (!own.width || !own.height || getComputedStyle(el).visibility === 'hidden') continue
+    const label = el.matches('input[type="checkbox"], input[type="radio"]') ? el.closest('label') : null
+    const box = label ? label.getBoundingClientRect() : own
+    checked += 1
+    if (box.width + 0.5 >= ${TOUCH_MIN_PX} && box.height + 0.5 >= ${TOUCH_MIN_PX}) continue
+    small.push({
+      tag: el.tagName.toLowerCase(),
+      className: typeof el.className === 'string' ? el.className : '',
+      text: (el.innerText || el.value || el.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 20),
+      width: round(box.width),
+      height: round(box.height),
+    })
+  }
+  return { width, checked, small: small.slice(0, ${TOUCH_SHOWN}), smallCount: small.length }
+} catch (error) { return null } })()`
+
 const CANDIDATE_DETAILS_PROBE = `(() => { try {
   const rect = (el) => { const b = el.getBoundingClientRect(); return { left: Math.round(b.left * 10) / 10, right: Math.round(b.right * 10) / 10, top: Math.round(b.top * 10) / 10, bottom: Math.round(b.bottom * 10) / 10, width: Math.round(b.width * 10) / 10 } }
   const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
@@ -348,6 +391,13 @@ async function captureWidth(cdp, options, width, watch) {
     await sleep(POLL_MS)
     ready = (await waitReady(cdp, watch, options.waitFor, options.timeoutMs)) && ready
   }
+  for (const { selector, text } of options.types) {
+    const focused = await cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.focus(); return document.activeElement === el })()`)
+    if (!focused) { missingClicks.push(selector); continue }
+    await cdp.send('Input.insertText', { text })
+    await sleep(POLL_MS)
+    ready = (await waitReady(cdp, watch, options.waitFor, options.timeoutMs)) && ready
+  }
   if (missingClicks.length) ready = false
   await cdp.evaluate("document.querySelectorAll('details').forEach((d) => { d.open = true }); true")
   // Opening <details> can mount more content; give it one more settle.
@@ -361,6 +411,7 @@ async function captureWidth(cdp, options, width, watch) {
     candidateRows: ${CANDIDATE_ROWS_PROBE},
     graphics: ${GRAPHICS_PROBE},
     candidateDetails: ${CANDIDATE_DETAILS_PROBE},
+    touchTargets: ${TOUCH_TARGETS_PROBE},
   })`)
   const shot = await cdp.send('Page.captureScreenshot', {
     format: 'png',
@@ -385,6 +436,7 @@ async function captureWidth(cdp, options, width, watch) {
     candidateRows: metrics.candidateRows,
     graphics: metrics.graphics,
     candidateDetails: metrics.candidateDetails,
+    touchTargets: metrics.touchTargets,
     consoleErrors: watch.consoleErrors.slice(0, 10),
     // The list is capped; the count tells page_checks.py whether it saw every failed response (Issue 609).
     httpErrors: watch.httpErrors.slice(0, HTTP_ERRORS_SHOWN),
@@ -494,4 +546,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code })
 }
 
-module.exports = { pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, USAGE }
+module.exports = { pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, TOUCH_TARGETS_PROBE, TOUCH_MIN_PX, USAGE }

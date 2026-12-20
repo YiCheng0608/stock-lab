@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
 import { NavSearch } from './NavSearch'
@@ -39,15 +40,29 @@ function MenuIcon({ open }: { open: boolean }) {
   )
 }
 
+// Whether a key closes the phone menu: Esc while it is open, unless the search's suggestions took that Esc.
+export function menuEscape(open: boolean, key: string, handled: boolean): boolean {
+  return open && key === 'Escape' && !handled
+}
+
 export function Navbar({ dataDate, dataDateLoading = false, dataDateError = false }: { dataDate: string | null; dataDateLoading?: boolean; dataDateError?: boolean }) {
   const [open, setOpen] = useState(false)
   const location = useLocation()
+  const toggle = useRef<HTMLButtonElement>(null)
   useEffect(() => setOpen(false), [location.pathname, location.search])
+  // DESIGN_SYSTEM §8 鍵盤 (Issue 1667): Esc closes the open menu and gives the focus back to its button; an Esc the
+  // search's suggestions used (they close first) does not.
+  const keyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!menuEscape(open, event.key, event.defaultPrevented)) return
+    event.preventDefault()
+    setOpen(false)
+    toggle.current?.focus()
+  }
   return (
-    <header className="navbar">
+    <header className="navbar" onKeyDown={keyDown}>
       <div className="navbar-inner">
         <Link to="/" className="navbar-brand"><Logo /><span>台股研究台</span></Link>
-        <button type="button" className="btn btn-ghost navbar-toggle" aria-expanded={open} aria-controls="navbar-menu" aria-label={open ? '關閉選單' : '開啟選單'} onClick={() => setOpen((value) => !value)}>
+        <button ref={toggle} type="button" className="btn btn-ghost navbar-toggle" aria-expanded={open} aria-controls="navbar-menu" aria-label={open ? '關閉選單' : '開啟選單'} onClick={() => setOpen((value) => !value)}>
           <MenuIcon open={open} />
         </button>
         <div id="navbar-menu" className={open ? 'navbar-menu navbar-menu-open' : 'navbar-menu'}>
