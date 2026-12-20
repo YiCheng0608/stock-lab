@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "CC3",
+  "kind": "前瞻觀察",
+  "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+  "entry": {
+    "kind": "前瞻觀察",
+    "source": "round60_research",
+    "source_version": 1,
+    "code": "CC3",
+    "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+    "since": "2026-12-21",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012"
+  },
+  "definition": {
+    "name": "趨勢延續",
+    "pool": "candidate_pool",
+    "hold": 10,
+    "condition": "trend",
+    "label": "候選池裡 T 收盤 > MA20 > MA60 且 MA20 高於 5 個交易日前的 MA20 的先，其餘照池的名次；取前 5 名、K＝10"
+  },
+  "command": "python tools/research/forward_watch.py --db /db/stock.db --watch CC3 --out /out/CC3 --min-free-gb 0",
+  "tool_commit": "29171494833fd2e4f4dab2c9982ba37d6569c3c1",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0081_perf_rollups",
+    "mtime": "2026-12-20T20:01:17.671385+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-21",
+  "cutoff": "2026-12-18",
+  "first_signal": null,
+  "first_session": null,
+  "last_session": null,
+  "signal_days": 0,
+  "days": 0,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    },
+    "population": {
+      "days": 0,
+      "mean": null,
+      "annual": null,
+      "t": null
+    }
+  },
+  "absolute": {
+    "days": 0,
+    "mean": null
+  },
+  "curves": {
+    "taiex": {
+      "days": 0
+    },
+    "CC3": {
+      "days": 0
+    },
+    "population": {
+      "days": 0
+    }
+  },
+  "win": null,
+  "counts": {},
+  "coverage": {},
+  "sizing": {
+    "top": 5,
+    "hold": 10
+  },
+  "pool": {
+    "list_dates": 0,
+    "no_pool": [],
+    "mean_size": null
+  },
+  "elapsed_seconds": 16.857978436979465,
+  "peak_memory_gb": 0.19202041625976562
+}

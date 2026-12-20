@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "design": "868",
+  "watch": "CC3",
+  "kind": "前瞻觀察",
+  "note": "前瞻觀察的對象：只當紀錄，不判下架，判到「輸給基準」也只記錄；不改成「通過」；放上頁面另由使用者決定",
+  "entry": {
+    "kind": "前瞻觀察",
+    "source": "round60_research",
+    "source_version": 1,
+    "code": "CC3",
+    "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
+    "since": "2026-12-21",
+    "min_days": 60,
+    "registered": "https://github.com/YiCheng0608/stock-lab/issues/1703#issuecomment-7892795012"
+  },
+  "definition": {
+    "name": "趨勢延續",
+    "pool": "candidate_pool",
+    "hold": 10,
+    "condition": "trend",
+    "label": "候選池裡 T 收盤 > MA20 > MA60 且 MA20 高於 5 個交易日前的 MA20 的先，其餘照池的名次；取前 5 名、K＝10"
+  },
+  "command": "diagnostic: run_watch(since=2026-12-01)",
+  "tool_commit": "29171494833fd2e4f4dab2c9982ba37d6569c3c1",
+  "copy": {
+    "latest": "2026-12-18",
+    "alembic": "0081_perf_rollups",
+    "mtime": "2026-12-20T20:01:17.671385+00:00"
+  },
+  "rule": {
+    "slippage_bps": 5.0,
+    "fee": 0.001425,
+    "tax": 0.003,
+    "min_t": 2.0
+  },
+  "since": "2026-12-01",
+  "cutoff": "2026-12-18",
+  "first_signal": "2026-12-01",
+  "first_session": "2026-12-02",
+  "last_session": "2026-12-18",
+  "signal_days": 13,
+  "days": 13,
+  "min_days": 60,
+  "verdict": "樣本不足",
+  "excess": {
+    "taiex": {
+      "days": 13,
+      "mean": 0.012281613673018686,
+      "annual": 3.0949666456007088,
+      "t": 2.475905439691927
+    },
+    "population": {
+      "days": 13,
+      "mean": 0.007152735497188491,
+      "annual": 1.8024893452914998,
+      "t": 2.1107732325713577
+    }
+  },
+  "absolute": {
+    "days": 13,
+    "mean": 0.006669312086243098
+  },
+  "curves": {
+    "taiex": {
+      "days": 13,
+      "total": -0.07469082841518715,
+      "annual": -0.7779330738908017,
+      "volatility": 0.42877940613881904,
+      "max_drawdown": -0.14130811983610148,
+      "invested": 1.0,
+      "turnover": 0.0
+    },
+    "CC3": {
+      "days": 13,
+      "total": 0.08773918806729553,
+      "annual": 4.1052700406206135,
+      "volatility": 0.3161418888265283,
+      "max_drawdown": -0.019220192689105353,
+      "invested": 0.6076177526124826,
+      "turnover": 24.63333095846752
+    },
+    "population": {
+      "days": 13,
+      "total": -0.009746876387017989,
+      "annual": -0.17293026276763557,
+      "volatility": 0.38497376240812003,
+      "max_drawdown": -0.07962599995550246,
+      "invested": 0.6101387054013854,
+      "turnover": 24.995440376921856
+    }
+  },
+  "win": {
+    "bought": 64,
+    "won": 38,
+    "rate": 0.59375,
+    "unsold": 45
+  },
+  "counts": {
+    "CC3": {
+      "bought": 64,
+      "limit_up": 1,
+      "unsold": 45
+    },
+    "population": {
+      "bought": 515,
+      "limit_up": 5,
+      "unsold": 360
+    }
+  },
+  "coverage": {
+    "2026": {
+      "CC3": {
+        "days": 13,
+        "mean_pool": 40.0,
+        "mean_met": 7.769230769230769,
+        "zero_days": 0,
+        "full_days": 11,
+        "overlap_top5": 0.35384615384615387
+      }
+    }
+  },
+  "sizing": {
+    "top": 5,
+    "hold": 10
+  },
+  "pool": {
+    "list_dates": 13,
+    "no_pool": [],
+    "mean_size": 40.0
+  },
+  "elapsed_seconds": 17.512354257982224,
+  "peak_memory_gb": 0.22412872314453125
+}
