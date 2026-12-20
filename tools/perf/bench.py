@@ -338,7 +338,9 @@ def measure_round(base_url, requests, round_no, overlap, visits, opts):
             etag = sample.pop("etag", None) or etag
             if visit not in visits:
                 continue
-            sample.update(overlap=overlap, visit=visit, round=round_no, name=item["name"])
+            sample.update(
+                overlap=overlap, visit=visit, round=round_no, name=item["name"]
+            )
             samples.append(sample)
     return samples
 
@@ -356,7 +358,9 @@ def write_run_files(out, samples, requests, pages, meta, header):
     return summary, md
 
 
-def run_header(base_url, rounds, cold_command, overlap_command, started_at, finished_at, note):
+def run_header(
+    base_url, rounds, cold_command, overlap_command, started_at, finished_at, note
+):
     header = [
         "- 基準：`%s`，每情境 %d 輪串行，%s～%s（UTC）"
         % (base_url, rounds, started_at, finished_at),
@@ -821,7 +825,9 @@ def foreign_containers(rows, project):
             and oneoff == "False"
             and name.startswith(PRODUCTION_PROJECT + "-")
         )
-        own = label_project == project and name.startswith((project + "-", project + "_"))
+        own = label_project == project and name.startswith(
+            (project + "-", project + "_")
+        )
         if not (production or own):
             load.append(name)
     return sorted(load)
@@ -834,7 +840,15 @@ class LoadGate:
     was found is discarded by the caller and measured again once the host is clear.
     """
 
-    def __init__(self, project, limit_s, ps=None, sleep=time.sleep, clock=time.monotonic, loadavg=None):
+    def __init__(
+        self,
+        project,
+        limit_s,
+        ps=None,
+        sleep=time.sleep,
+        clock=time.monotonic,
+        loadavg=None,
+    ):
         self.project = project
         self.limit_s = limit_s
         self.ps = ps or docker_ps
@@ -886,7 +900,9 @@ class LoadGate:
                     "discarded": discarded,
                 }
             )
-        self.loadavgs.append({"side": side, "round": round_no, "loadavg_1m": self.loadavg()})
+        self.loadavgs.append(
+            {"side": side, "round": round_no, "loadavg_1m": self.loadavg()}
+        )
 
     def after(self, side, round_no):
         """False (the round is to be discarded) when another container ran by the round's end."""
@@ -927,9 +943,8 @@ def migration_head(source):
     except (OSError, SyntaxError, ValueError):
         return None
     for node in tree.body:
-        if (
-            isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "REVISIONS" for t in node.targets)
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "REVISIONS" for t in node.targets
         ):
             try:
                 revisions = ast.literal_eval(node.value)
@@ -962,9 +977,12 @@ ORDER_TEXT = {
 
 
 def order_line(order):
-    return "- 量法：" + ORDER_TEXT[
-        "interleaved" if order["mode"] == "interleaved" else order["reason"]
-    ]
+    return (
+        "- 量法："
+        + ORDER_TEXT[
+            "interleaved" if order["mode"] == "interleaved" else order["reason"]
+        ]
+    )
 
 
 def load_line(load):
@@ -1042,7 +1060,9 @@ def _regress_sides(args, work, out, ports, runner, gate):
                  "sequence": interleaved_plan(args.rounds)}  # fmt: skip
     else:
         # An older head's api refuses a newer DB: the candidate's init-db comes after all the baseline's rounds.
-        reason = "migration" if heads["baseline"] and heads["candidate"] else "head_unknown"
+        reason = (
+            "migration" if heads["baseline"] and heads["candidate"] else "head_unknown"
+        )
         order = {"mode": "sequential", "reason": reason, "block_rounds": None,
                  "sequence": [{"side": "baseline", "rounds": args.rounds},
                               {"side": "candidate", "rounds": args.rounds}]}  # fmt: skip
@@ -1065,7 +1085,9 @@ def _regress_sides(args, work, out, ports, runner, gate):
             discarded = False
             while True:
                 gate.before(side.name, side.rounds, discarded)
-                samples = measure_round(base_url, requests, side.rounds, "no", VISITS, opts)
+                samples = measure_round(
+                    base_url, requests, side.rounds, "no", VISITS, opts
+                )
                 if gate.after(side.name, side.rounds):
                     break
                 discarded = True
@@ -1076,7 +1098,9 @@ def _regress_sides(args, work, out, ports, runner, gate):
     def up(side):
         if side.started_at is None:
             side.started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        compose(args.project, side.source, side.env, "up", "-d", "--no-build", "api", "web")
+        compose(
+            args.project, side.source, side.env, "up", "-d", "--no-build", "api", "web"
+        )
 
     if order["mode"] == "interleaved":
         # Both images first, then the copy's migrations (the heads are equal), then the blocks swap the containers.
@@ -1112,7 +1136,12 @@ def _regress_sides(args, work, out, ports, runner, gate):
             for sample in side.samples:
                 sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
         finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        note = "%s %s; data date %s; order %s" % (name, side.label, args.data_date or "-", order["mode"])
+        note = "%s %s; data date %s; order %s" % (
+            name,
+            side.label,
+            args.data_date or "-",
+            order["mode"],
+        )
         meta = {
             "base_url": base_url, "rounds": args.rounds, "cold_command": opts.cold_command,
             "overlap_command": None, "note": note, "started_at": side.started_at,
@@ -1120,7 +1149,9 @@ def _regress_sides(args, work, out, ports, runner, gate):
         }  # fmt: skip
         header = run_header(base_url, args.rounds, opts.cold_command, None,
                             side.started_at, finished_at, note)  # fmt: skip
-        summaries[name], _ = write_run_files(side_out, side.samples, requests, pages, meta, header)
+        summaries[name], _ = write_run_files(
+            side_out, side.samples, requests, pages, meta, header
+        )
     return summaries, {name: side.label for name, side in sides.items()}, order
 
 
@@ -1144,7 +1175,10 @@ def _regress_result(args, out, summaries, labels, order, load):
         json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     md = compare_markdown(
-        result, labels["baseline"], labels["candidate"], [order_line(order), load_line(load)]
+        result,
+        labels["baseline"],
+        labels["candidate"],
+        [order_line(order), load_line(load)],
     )
     (out / ("regress-%s.md" % name)).write_text(md, encoding="utf-8")
     sys.stdout.write(md)

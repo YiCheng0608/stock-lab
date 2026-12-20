@@ -536,10 +536,21 @@ def test_check_results_before_and_after_1699_read_alike(tmp_path):
         candidate="v1.2.136@cafe00000000",
         finished_at="2026-12-22T12:12:00+00:00",
         format=2,
-        order={"mode": "sequential", "reason": "migration", "block_rounds": None, "sequence": []},
+        order={
+            "mode": "sequential",
+            "reason": "migration",
+            "block_rounds": None,
+            "sequence": [],
+        },
         load={"wait_limit_min": 30.0, "waited_s": 90.0, "waits": [], "loadavg": []},
     )
-    odd = dict(old, candidate="odd", finished_at="2026-12-21T12:12:00+00:00", order="x", load={"waited_s": True})
+    odd = dict(
+        old,
+        candidate="odd",
+        finished_at="2026-12-21T12:12:00+00:00",
+        order="x",
+        load={"waited_s": True},
+    )
     for name, body in (("v1.2.134", old), ("v1.2.136", new), ("odd", odd)):
         (tmp_path / f"regress-{name}.json").write_text(json.dumps(body))
     results = perf_trend.regress_results(tmp_path)
