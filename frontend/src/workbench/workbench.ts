@@ -210,6 +210,17 @@ export function groupsOf(ids: readonly string[] | null, board: WorkbenchFlowBoar
 
 // ---- the lists' statuses (docs/spec/briefing_flow.md 名單狀態; the text is the API's) ----
 
+// The API's detail keeps a few pool and check codes as they are stored (限額 「cap／theme_cap」, 風險 「…（risk_reward_below_min）」);
+// the page writes them in words (UI_COPY_SPEC §2: no internal code on screen). Other text is the API's.
+export const STATUS_CODE_WORDS: Record<string, string> = {
+  cap: '候選池名額已滿',
+  theme_cap: '同題材名額已滿',
+  risk_reward_below_min: '風險報酬比未達門檻',
+}
+export function statusDetailText(status: WorkbenchStatus): string {
+  return status.detail.replace(/\b(theme_cap|cap|risk_reward_below_min)\b/g, (code) => STATUS_CODE_WORDS[code] ?? code)
+}
+
 export const isSelected = (status: WorkbenchStatus | undefined) => status?.code === 'selected'
 export const isNoData = (status: WorkbenchStatus | undefined) => !status || status.code === 'no_data'
 

@@ -233,7 +233,7 @@ check(orderWords.length === 0, `選股工作台: no order wording, found ${order
 // The only fold is the shared header's 資料說明 (PRODUCT_SPEC §1, #729: lists, numbers, sources and dates only).
 const workbenchFolds = (workbench.match(/<summary>[\s\S]*?<\/summary>/g) ?? []).map(text)
 check(workbenchFolds.join('|') === '資料說明', `選股工作台: no explanation fold of its own, found ${workbenchFolds.join('、')}`)
-check(!/hot_group_v1|theme_heat_v1|workbench_|no_taiex_session|no_ai_list_reading|outside_pool/.test(workbenchText), '選股工作台: no internal codes on screen (UI_COPY_SPEC §2)')
+check(!/hot_group_v1|theme_heat_v1|workbench_|no_taiex_session|no_ai_list_reading|outside_pool|theme_cap|risk_reward_below_min/.test(workbenchText), '選股工作台: no internal codes on screen (UI_COPY_SPEC §2)')
 
 // The runner keeps only the first lines of an error, so the full list goes to stderr first.
 if (failures.length) {

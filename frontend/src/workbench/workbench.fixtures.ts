@@ -17,6 +17,7 @@ export const status = (code: string, label: string, detail: string): WorkbenchSt
 export const SELECTED = status('selected', '入選', '第 2 名')
 export const RANKED = status('ranked', '排序', '池內第 12 名，AI 未挑')
 export const OUTSIDE = status('outside_pool', '候選池外', '候選池沒有收它')
+export const CAPPED = status('cap', '限額', 'cap／theme_cap')
 export const UNMADE = status('no_data', '無資料', '今天名單未產出（AI 判讀逾時）')
 
 export function group(id: string, name: string, rank: number | null, overrides: Partial<WorkbenchFlowGroup> = {}): WorkbenchFlowGroup {
@@ -103,7 +104,7 @@ export function hotResponse(overrides: Partial<WorkbenchHotStocksResponse> = {})
         groups: [
           { group_id: 'ind-semi', name: '半導體業', rank: 1, representatives: [
             { instrument_id: 1, exchange: 'TWSE', symbol: '2330', name: '台積電', turnover: 3.2e10, status: { short: SELECTED, hold: UNMADE } },
-            { instrument_id: 2, exchange: 'TWSE', symbol: '2454', name: '聯發科', turnover: 1.1e10, status: { short: RANKED, hold: UNMADE } },
+            { instrument_id: 2, exchange: 'TWSE', symbol: '2454', name: '聯發科', turnover: 1.1e10, status: { short: RANKED, hold: CAPPED } },
           ] },
           { group_id: 'ind-pc', name: '電腦及週邊設備業', rank: 2, representatives: [
             { instrument_id: 3, exchange: 'TWSE', symbol: '2382', name: '廣達', turnover: 9e9, status: { short: OUTSIDE, hold: UNMADE } },

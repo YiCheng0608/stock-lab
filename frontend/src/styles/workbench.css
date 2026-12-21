@@ -40,6 +40,9 @@
 .workbench-card-main { display: inline-flex; flex-direction: column; align-items: flex-end; font: 600 16px var(--font-mono); font-variant-numeric: tabular-nums; }
 .workbench-card-grid { margin-top: var(--space-2); }
 .workbench-card-grid dd { white-space: normal; }
+/* 短線／波段: two statuses of a sentence each, two columns instead of the three number cells. */
+.workbench-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workbench-status-grid dd { font-family: var(--font-body); }
 .workbench-card-line { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
 .workbench-hot-block { display: grid; gap: var(--space-2); }
 .workbench-hot-title { margin: var(--space-2) 0 0; }
@@ -48,6 +51,8 @@
   .workbench-table-wrap { display: none; }
   .workbench-cards { display: grid; }
   .workbench-section { padding: var(--space-4); }
-  /* Touch targets (DESIGN_SYSTEM §8): every link here is a.symbol-link and every control a .tab or .filter-select, all
-     under the shared selectors in styles.css. */
+  /* Touch targets (DESIGN_SYSTEM §8): the links are a.symbol-link and the controls .tab or .filter-select, under the
+     shared selectors in styles.css (height). A group name of two or three characters is narrower than the target, so
+     the link is at least --touch-target wide (inline-block keeps the shared padding's negative margin). */
+  a.workbench-group-link { display: inline-block; min-width: var(--touch-target); }
 }

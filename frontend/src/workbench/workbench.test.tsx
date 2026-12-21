@@ -7,7 +7,7 @@ import { MAIN_NAV } from '../components/Navbar'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import { returnTarget } from '../returnMemory'
 import { ThemesBoardView } from '../themes/ThemeViews'
-import { D, flowResponse, group, hotResponse, mineResponse } from './workbench.fixtures'
+import { D, RANKED as RANKED_STATUS, flowResponse, group, hotResponse, mineResponse } from './workbench.fixtures'
 import { WorkbenchLink } from './WorkbenchLink'
 import { WorkbenchPage } from './WorkbenchPage'
 import {
@@ -24,6 +24,7 @@ import {
   parseView,
   shareText,
   sortGroups,
+  statusDetailText,
   topGroups,
   viewSearch,
 } from './workbench'
@@ -124,9 +125,14 @@ check(text(hot).includes('短線：今日新單') && text(hot).includes('波段�
 check(hot.includes('href="/ai-picks?kind=short"') && text(hot).includes('入選 第 2 名'), 'a selected row links to /ai-picks')
 check(text(hot).includes('今天名單未產出（AI 判讀逾時）') && text(hot).includes('池內第 12 名，AI 未挑'), 'the statuses as the API wrote them')
 check(text(hot).includes('2382 廣達 我的'), 'my stock among the representatives is marked')
+check(text(hot).includes('限額 候選池名額已滿／同題材名額已滿') && !/theme_cap|\bcap\b/.test(text(hot)), 'a capped status in words, no code')
 check(!/進場|停損|目標價|價位/.test(text(hot)), 'no prices in the hot block')
 const hotEmpty = section(page('/workbench', [[WORKBENCH_QUERY_KEYS.hotStocks, hotResponse({ empty_reason: 'no_ai_list_reading', session_date: null, data_date: null, boards: {} })]]).markup, SECTIONS.hot.id)
 check(text(hotEmpty).includes('無資料（還沒有任何一天的名單判讀）') && text(hotEmpty).includes('名單日 未提供'), 'no list day at all')
+
+check(statusDetailText({ code: 'cap', label: '限額', detail: 'cap／theme_cap' }) === '候選池名額已滿／同題材名額已滿', 'pool codes in words')
+check(statusDetailText({ code: 'risk', label: '風險', detail: '第 3 名，價位未顯示（risk_reward_below_min）' }) === '第 3 名，價位未顯示（風險報酬比未達門檻）', 'the risk check in words')
+check(statusDetailText(RANKED_STATUS) === RANKED_STATUS.detail, 'other details as the API wrote them')
 
 // ---- no order wording, no explanation paragraph (AC-2) ----
 check(!/買進|買入|賣出|下單|掛單|建議|加碼|減碼/.test(text(full)), 'no order wording on the page')

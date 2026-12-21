@@ -63,6 +63,7 @@ import {
   parseView,
   shareText,
   sortGroups,
+  statusDetailText,
   strengthOfWindow,
   topGroups,
   trendLabel,
@@ -118,7 +119,7 @@ function GroupLink({ group }: { group: { group_id: string; name: string } }) {
 // A stock's place in one AI list: 入選 links to /ai-picks; no data is 「—」 and why.
 function StatusCell({ kind, status }: { kind: WorkbenchListKind; status: WorkbenchStatus | undefined }) {
   if (!status || isNoData(status)) return <Missing reason={status?.detail || '無資料'} />
-  const body = <><b>{status.label}</b> <span className="workbench-detail">{status.detail}</span></>
+  const body = <><b>{status.label}</b> <span className="workbench-detail">{statusDetailText(status)}</span></>
   return isSelected(status)
     ? <Link className="symbol-link workbench-status workbench-selected" to={tracePath(kind)} data-status={status.code}>{body}</Link>
     : <span className="workbench-status" data-status={status.code}>{body}</span>
@@ -188,7 +189,7 @@ function MineSection({ mine, flow }: { mine: Query<WorkbenchMineResponse>; flow:
           <CardList className="workbench-cards" items={data.stocks} itemKey={(stock) => stock.instrument_id} renderCard={(stock) => (
             <div className="workbench-card" data-instrument={stock.instrument_id}>
               <div className="workbench-card-head"><StockLink stock={stock} /><SourceBadges stock={stock} /></div>
-              <dl className="board-card-grid workbench-card-grid">
+              <dl className="board-card-grid workbench-card-grid workbench-status-grid">
                 {LIST_KINDS.map((kind) => <div key={kind}><dt>{LIST_LABELS[kind]}</dt><dd><StatusCell kind={kind} status={stock.status[kind]} /></dd></div>)}
               </dl>
               <p className="workbench-card-line"><span className="workbench-label">產業</span> <GroupTrends groups={groupsOf(stock.industry_ids, industry)} /></p>
@@ -361,7 +362,7 @@ function HotSection({ hot, view, mine }: { hot: Query<WorkbenchHotStocksResponse
                   {group.representatives.map((stock) => (
                     <div key={stock.instrument_id} className="workbench-card" data-instrument={stock.instrument_id}>
                       <div className="workbench-card-head"><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge>}</div>
-                      <dl className="board-card-grid workbench-card-grid">
+                      <dl className="board-card-grid workbench-card-grid workbench-status-grid">
                         {LIST_KINDS.map((kind) => <div key={kind}><dt>{LIST_LABELS[kind]}</dt><dd><StatusCell kind={kind} status={stock.status[kind]} /></dd></div>)}
                       </dl>
                     </div>
