@@ -656,9 +656,9 @@ def test_a_group_without_turnover_on_t_is_no_data_and_not_outflow(db):
     assert (b["share"], b["share_change_pp"], b["trend"]) == (None, None, flow.NO_DATA)
     assert b["prior_share"] == pytest.approx(0.375)
     assert b["turnover_missing"] == 3
-    # Some members missing: the others count (A1 200 + X1 100 of 750).
+    # Some members missing: the others count (A1 200 + X1 100 of T's 850).
     x = _board(section, flow.THEME)["th_x"]
-    assert x["share"] == pytest.approx(0.4)
+    assert x["share"] == pytest.approx(300 / 850)
     assert x["turnover_missing"] == 1
     assert flow_text._flow_line(b).startswith("占比 無資料（前 5 日均 37.50%，無資料）")
 
