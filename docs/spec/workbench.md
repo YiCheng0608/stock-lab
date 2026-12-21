@@ -3,7 +3,7 @@
 
 [#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v1`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
 
-本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。
+本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。`hot-stocks`、`mine` 已由 #1710 做出（`backend/app/list_status.py`，名單狀態的判定與早報同一份）。
 
 ## 實作單
 
@@ -51,7 +51,7 @@
 | --- | --- | --- |
 | `GET /api/workbench/flow?date=YYYY-MM-DD` | 共用 | 不給 `date` 時取最新資料日。產業、題材兩榜每個 T 有有效成員（stock／ipo，`member`）的 active 群組的名次、5 日前名次、成員數、`share`、`Δ_5/10/20`、`RS_1/5/10/20`、廣度、`trend_5/10/20`、`turnover_missing`、代表股；`inflow[]`／`outflow[]`；整榜無資料時 `empty_reason` |
 | `GET /api/workbench/hot-stocks?session_date=YYYY-MM-DD` | 共用 | 不給時取最新一個有 champion 判讀（完成或失敗）的名單日 D；T 是 D 之前最後一個交易日。兩榜熱門前 5 的代表股各帶短線、波段的狀態（`code`、`label`、`detail`），兩份名單的今日狀態與名單日 |
-| `GET /api/workbench/mine` | 個人（`no-store`） | 我的股票：持股（`shares > 0`）、進行中（`pending`／`triggered`，[追蹤計畫狀態](tracking.md#使用者追蹤計畫)）的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
+| `GET /api/workbench/mine?session_date=YYYY-MM-DD` | 個人（`no-store`） | 名單日同 `hot-stocks`。我的股票：持股（`shares > 0`）、進行中（`pending`／`triggered`，[追蹤計畫狀態](tracking.md#使用者追蹤計畫)）的追蹤計畫、自選；每檔來源標籤、T 有效的產業與題材 id、兩份名單的狀態 |
 
 ### `flow` 的欄位
 
@@ -68,6 +68,20 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 | `groups[]` | 該榜每個 T 有有效成員（stock／ipo，`member`）的 active 群組（沒有有效成員的群組不列），依名次排（沒名次的排後面，同名次依 `group_id`）：`group_id`、`name`、`rank`、`prior_rank`（T−5 的名次）、`members`（T 有效成員數）、`with_return`（有 1 日報酬的成員數）、`share`、`share_change_pp_5／10／20`、`rs_1d／5d／10d／20d`、`breadth`（`up`／`down`／`flat`）、`trend_5／10／20`（`warming`／`cooling`／`mixed`／`no_data`）、`turnover_missing`、`representatives[]` |
 | `representatives[]` | T 可用成交金額最大的 3 檔成員：`instrument_id`、`exchange`、`symbol`、`name`、`turnover`、`return_1d`；不含名單狀態（在 `hot-stocks`） |
 | `inflow[]`／`outflow[]` | 同 briefing_flow「占比變化最大」：`share_change_pp_5` 有值且至少 3 檔有報酬的群組中，流入（> 0）、流出（< 0）各前 3：`group_id`、`name`、`share_change_pp_5` |
+
+### `hot-stocks`、`mine` 的欄位
+
+名單日 D 是 `session_date`；不給時取最新一個有兩份名單任一份 champion 判讀已結束（`done`／`failed`／`rejected`）的 D，都沒有時 `session_date` 為 `null`、`empty_reason=no_ai_list_reading`。T 是 D 之前最後一個 TAIEX 交易日，沒有時 `data_date` 為 `null`、`empty_reason=no_taiex_session`（`hot-stocks` 的 `boards` 是空的，`mine` 的產業、題材 id 為 `null`）。
+
+| 欄位 | 內容 |
+| --- | --- |
+| `version`、`spec` | `workbench_hot_stocks_v1`／`workbench_mine_v1`、本文路徑 |
+| `requested_session_date`、`session_date`、`data_date` | 請求的名單日、用的名單日 D、資料日 T |
+| `inference` | `推論`：狀態是 AI 名單的結果，頁面在區塊標題列標一次 |
+| `lists.<short\|hold>` | `kind`、`label`（短線／波段）、`status`（判讀列的狀態：`done`／`failed`／`rejected`／`missing`／`error`）、`reason`、`reason_text`（未完成時 #1603 的原因文字）、`list_date`、`pool_versions`（短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`）、`pool_read`、`pool_note`、`briefing`（`app.ai_list.briefing` 的今日狀態：`state`、`text`「今日新單／補跑／今日失敗：原因…」等；讀不到時 `null`） |
+| `status.<short\|hold>` | 每檔在該名單的狀態：`code`、`label`、`detail`，判定同 [briefing_flow 名單狀態](briefing_flow.md#名單狀態)。`code`：`selected` 入選（「第 N 名」）、`ranked` 排序（「池內第 N 名，AI 未挑」）、`cap` 限額、`outside_pool` 候選池外、`risk` 風險、`levels` 價位失效、`no_data` 無資料（`detail` 寫原因；名單未產出是「今天名單未產出（原因）」） |
+| `boards.<industry\|theme>`（`hot-stocks`） | `board`、`label`、`rank_source`、`rank_date`、`empty_reason`（同 `flow`）、`groups[]`：熱門前 5（T 的名次，同 briefing_flow 熱門族群）的 `group_id`、`name`、`rank`、`representatives[]`（T 可用成交金額最大的 3 檔：`instrument_id`、`exchange`、`symbol`、`name`、`turnover`、`status`） |
+| `stocks[]`（`mine`） | `instrument_id`、`exchange`、`symbol`、`name`、`sources`（`holding`／`plan`／`watchlist`，可多個）、`industry_ids`、`theme_ids`（T 有效的 `member`、active 群組）、`status`；依持股 → 追蹤 → 自選、同類依代號排 |
 
 - 三支都只讀、不寫 DB。名單狀態的判定沿用 briefing_flow 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
 - **個人資料隔離**（#1666）：兩支共用端點的回應不含持股、追蹤、自選推導的欄位，也不收個人參數；個人資料只由 `mine` 提供，前端把兩邊合併來標「我的 N 檔」與排序。計時紀錄照 #1661 共通規則 2，不記持股與查詢值。
