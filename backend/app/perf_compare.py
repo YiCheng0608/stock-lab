@@ -6,8 +6,10 @@ docs/ops/PERF_TIMING.md「版本退化檢查」.
 
 - P95 is nearest-rank: of 30 samples the 29th smallest.
 - Fewer than ``MIN_SAMPLES`` successful samples: no P95 (``None``), the group is "insufficient".
-- A group regressed when the new P95 is above the previous one times ``RATIO`` **and** by more than ``MIN_DELTA_MS``,
-  or when it has ``MIN_EXTRA_ERRORS`` or more errors than the previous one. Either side insufficient: not judged.
+- A group regressed when its new P95 **and** its new median are each above the previous one times ``RATIO`` **and** by
+  more than ``MIN_DELTA_MS`` (#1726: of 30 samples the P95 is the second largest, so one outlier alone moved it past
+  the rule; the median moves only when half the samples do), or when it has ``MIN_EXTRA_ERRORS`` or more errors than
+  the previous one. Either side insufficient: not judged.
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ MIN_SAMPLES = 30
 RATIO = 1.20
 MIN_DELTA_MS = 50.0
 MIN_EXTRA_ERRORS = 1
+# The statistics that must all cross RATIO and MIN_DELTA_MS for the latency reason (``p95``), recorded in each result.
+STATISTICS = ("p95", "median")
 
 OK = "ok"
 REGRESSED = "regressed"
@@ -47,24 +51,29 @@ def summary(values):
     }
 
 
+def _crossed(before, after):
+    return after > before * RATIO and after - before > MIN_DELTA_MS
+
+
 def judge(previous, current):
     """The verdict of CURRENT against PREVIOUS and why.
 
-    Each side is a mapping with ``ok`` (successful samples), ``p95`` (ms or None) and ``errors``. Returns
-    ``{"verdict": ok|regressed|insufficient, "reasons": [...]}``; the reasons name the rule that fired.
+    Each side is a mapping with ``ok`` (successful samples), ``p95`` and ``median`` (ms or None) and ``errors``.
+    Returns ``{"verdict": ok|regressed|insufficient, "reasons": [...]}``; the reasons name the rule that fired:
+    ``p95`` when every one of STATISTICS crossed, ``errors`` for the error count.
     """
     if (
         previous is None
         or current is None
         or (previous.get("ok") or 0) < MIN_SAMPLES
         or (current.get("ok") or 0) < MIN_SAMPLES
-        or previous.get("p95") is None
-        or current.get("p95") is None
+        or any(
+            side.get(name) is None for side in (previous, current) for name in STATISTICS
+        )
     ):
         return {"verdict": INSUFFICIENT, "reasons": []}
     reasons = []
-    before, after = float(previous["p95"]), float(current["p95"])
-    if after > before * RATIO and after - before > MIN_DELTA_MS:
+    if all(_crossed(float(previous[name]), float(current[name])) for name in STATISTICS):
         reasons.append("p95")
     if (current.get("errors") or 0) - (previous.get("errors") or 0) >= MIN_EXTRA_ERRORS:
         reasons.append("errors")

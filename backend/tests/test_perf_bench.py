@@ -794,3 +794,104 @@ def test_load_wait_must_not_be_negative(capsys):
                     "--api-port", "2", "--out", "x", "--load-wait", "-1"])  # fmt: skip
     assert exc.value.code == 2
     assert "--load-wait" in capsys.readouterr().err
+
+
+# --- #1726: the P95 and the median both have to cross -----------------------------------------------------------------
+
+FIXTURE_2026_12_21 = (
+    Path(__file__).resolve().parent / "fixtures/perf_regress/samples_2026-12-21.json"
+)
+
+
+def _judged_side(values, errors=0):
+    stats = bench.perf_compare.summary(values)
+    return {"ok": stats["n"], "p95": stats["p95"], "median": stats["median"], "errors": errors}  # fmt: skip
+
+
+def _old_rule(before, after):
+    """The rule before #1726: the P95 alone (kept here to show the fixture's flagged rows are the ones it fired on)."""
+    return after["p95"] > before["p95"] * 1.2 and after["p95"] - before["p95"] > 50
+
+
+def test_the_2026_12_21_outliers_no_longer_regress():
+    rows = json.loads(FIXTURE_2026_12_21.read_text(encoding="utf-8"))["rows"]
+    flagged = [r for r in rows if r["stored"] == "flagged"]
+    assert len(flagged) == 7 and len(rows) > len(flagged)
+    for row in rows:
+        before, after = _judged_side(row["baseline"]), _judged_side(row["candidate"])
+        assert _old_rule(before, after) == (row["stored"] == "flagged"), row["name"]
+        result = bench.perf_compare.judge(before, after)
+        assert result == {"verdict": "ok", "reasons": []}, (row["run"], row["name"])
+
+
+def test_a_whole_slowdown_still_regresses_and_errors_are_judged_as_before():
+    rows = json.loads(FIXTURE_2026_12_21.read_text(encoding="utf-8"))["rows"]
+    for row in rows:
+        before = _judged_side(row["baseline"])
+        slower = _judged_side([v * 1.3 + 60 for v in row["baseline"]])
+        assert bench.perf_compare.judge(before, slower) == {"verdict": "regressed", "reasons": ["p95"]}  # fmt: skip
+        erring = _judged_side(row["baseline"], errors=1)
+        assert bench.perf_compare.judge(before, erring) == {"verdict": "regressed", "reasons": ["errors"]}  # fmt: skip
+
+
+def test_a_median_that_crosses_without_the_p95_is_not_a_regression():
+    base = [100.0] * 15 + [900.0] * 15  # median 500, P95 900
+    after = [100.0] * 10 + [900.0] * 20  # median 900 (+400 ms, 1.8x), P95 still 900
+    before, now = _judged_side(base), _judged_side(after)
+    assert now["median"] > before["median"] * 1.2 and now["p95"] == before["p95"]
+    assert bench.perf_compare.judge(before, now)["verdict"] == "ok"
+
+
+def _write_regress_dir(directory, candidate_ms, stored_verdict="regressed"):
+    requests = [{"name": "data-date", "path": "/api/data-date"}]
+    for side, values in (("baseline", [100.0 + i for i in range(30)]), ("candidate", candidate_ms)):
+        (directory / side).mkdir(parents=True)
+        lines = [
+            json.dumps({"status": 200, "ttfb_ms": v, "total_ms": v, "outcome": "ok", "overlap": "no",
+                        "visit": "first", "round": i + 1, "name": "data-date"})
+            for i, v in enumerate(values)
+        ]  # fmt: skip
+        (directory / side / "samples.jsonl").write_text("\n".join(lines) + "\n")
+        (directory / side / "summary.json").write_text(json.dumps({"meta": {"requests": requests, "pages": {}}}))
+    order = {"mode": "sequential", "reason": "migration", "block_rounds": None, "sequence": []}
+    load = {"wait_limit_min": 30.0, "waited_s": 0.0, "waits": [], "loadavg": []}
+    stored = {"format": 2, "baseline": "v1@aaa", "candidate": "v2@bbb", "finished_at": "2026-12-21T04:00:00+00:00",
+              "data_date": "2026-12-18", "project": "task-1", "rounds": 30, "order": order, "load": load,
+              "verdict": stored_verdict, "rule": {"ratio": 1.2}, "pages": [], "requests": []}  # fmt: skip
+    (directory / "regress-v2.json").write_text(json.dumps(stored))
+    return stored
+
+
+def test_rejudge_writes_a_new_verdict_from_the_stored_samples(tmp_path, capsys):
+    run = tmp_path / "run"
+    # one outlier: the stored verdict was 退化, the samples say otherwise
+    stored = _write_regress_dir(run, [100.0 + i for i in range(28)] + [400.0, 900.0])
+    before = (run / "regress-v2.json").read_text()
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["rejudge", "--dir", str(run), "--out", str(tmp_path / "again")])
+    assert exc.value.code == 0
+    assert (run / "regress-v2.json").read_text() == before  # --out leaves the run alone
+    body = json.loads((tmp_path / "again/regress-v2.json").read_text())
+    assert body["verdict"] == "ok" and body["rejudged_at"]
+    for key in ("format", "baseline", "candidate", "finished_at", "data_date", "project", "order", "load"):
+        assert body[key] == stored[key]
+    assert body["rule"]["statistics"] == ["p95", "median"]
+    row = body["requests"][0]
+    assert row["candidate"]["p95"] == 400.0 and row["candidate"]["median"] == 114.5
+    md = (tmp_path / "again/regress-v2.md").read_text()
+    assert "先後量（新版有 migration" in md and "| 前一版中位數 ms | 新版中位數 ms |" in md
+    capsys.readouterr()
+
+
+def test_rejudge_rewrites_in_place_and_keeps_the_exit_codes(tmp_path, capsys):
+    run = tmp_path / "run"
+    _write_regress_dir(run, [(100.0 + i) * 1.3 + 60 for i in range(30)], stored_verdict="ok")
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["rejudge", "--dir", str(run)])
+    assert exc.value.code == 1
+    assert json.loads((run / "regress-v2.json").read_text())["verdict"] == "regressed"
+    assert "**退化**" in (run / "regress-v2.md").read_text()
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["rejudge", "--dir", str(tmp_path / "missing")])
+    assert exc.value.code == bench.EXIT_TOOL_FAILED
+    assert "expected one regress-*.json" in capsys.readouterr().err
