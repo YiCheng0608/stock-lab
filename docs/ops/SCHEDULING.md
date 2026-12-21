@@ -151,7 +151,7 @@ period_backfill 步驟呼叫 [`worker.period_backfill.run_period_backfill(目標
   - `count(market_bars)`：0.8、0.8、0.3 秒。頁首「資料說明」的日行情筆數用到它，所以預算（下一點）。
   - `market_overview` 0.2～0.4 秒，run 與標的數不到 0.2 秒。它們照舊即時讀：`market_overview` 依台北今天的日期判斷資料是否最新，不能預算。
 - **預算 `market_bars` 筆數**：daily 的 market_counts 步驟記下筆數與最大 id。GET 讀最新一筆成功的步驟列，回「該筆數＋最大 id 之後的列數」（主鍵範圍，不掃全表），所以 daily 之後 us、night 的 index-bars 或手動 collect 寫的 bar 也會算進去。某天的步驟失敗時，讀的是前一筆成功的步驟列（加上之後的列數，結果相同，`computed_at` 是那一筆的時間）。目前的程式沒有刪 bar 的路徑；最大 id 比記下的小（刪了最新的列）、或從來沒有成功的步驟列時才即時計數。回應以 `market_bars_source` 標示 `source`（`precomputed`／`live`）、`reason`（`missing`／`stale`）與 `computed_at`。
-- **相容**：`/api/dashboard` 的欄位不變，多一個 `market_bars_source`；它和 `/api/home/summary` 共用同一段程式，同名欄位的值相同，`holding_actions` 與 `/api/home/holdings` 相同（契約測試）。大盤頁仍讀 `/api/dashboard` 的 `market_overview`。
+- **相容**：`/api/dashboard` 的欄位不變，多一個 `market_bars_source`；它和 `/api/home/summary` 共用同一段程式，同名欄位的值相同，`holding_actions` 與 `/api/home/holdings` 相同（契約測試）。大盤頁的大盤概況與指數總表讀 `/api/home/summary` 的 `market_overview`（[#1723](https://github.com/YiCheng0608/stock-lab/issues/1723)）。
 - **回復**：預算讀不到時回到即時計數，也就是修改前的行為；舊端點保留；必要時 revert 單一 PR。
 
 ## 主流族群前 20

@@ -7,7 +7,6 @@ import type {
   AiTraceResponse,
   CompareResponse,
   CoverageReport,
-  Dashboard,
   HomeHoldings,
   HomeSummary,
   MainstreamResponse,
@@ -142,8 +141,8 @@ function queryString(params: Record<string, string | number | boolean | undefine
   return encoded ? `?${encoded}` : ''
 }
 
-export const getDashboard = (options?: RequestOptions) => get<Dashboard>('/dashboard', options)
 // The home page's header and market line, and its holding-risk alert, each alone (Issue 1665): neither waits for the dashboard.
+// The market page's overview and index table read the same summary (Issue 1723); no page reads /dashboard any more.
 export const getHomeSummary = (options?: RequestOptions) => get<HomeSummary>('/home/summary', options)
 export const getHomeHoldings = (options?: RequestOptions) => get<HomeHoldings>('/home/holdings', options)
 // The navbar's data date alone, the same as_of as /dashboard (Issue 601): pages other than home no longer load the dashboard for it.
