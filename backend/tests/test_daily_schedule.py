@@ -175,6 +175,13 @@ class Steps:
             "_market_counts_step",
             lambda target: {"status": "success", "records": 9, "count": 9, "max_id": 9},
         )
+        # Issue #1717; the real step has its own tests (test_workbench_flow_store).
+        # Not in ``calls`` either, for the same reason.
+        monkeypatch.setattr(
+            schedule_runs,
+            "_workbench_flow_step",
+            lambda target: {"status": "success", "records": 1},
+        )
         monkeypatch.setattr(
             schedule_runs, "_period_backfill_step", make("period_backfill")
         )
@@ -269,6 +276,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "ai_short_score": ("success", 2),
         "fund_holdings": ("no_data", 0),
         "market_counts": ("success", 9),
+        "workbench_flow": ("success", 1),
         "period_backfill": ("skipped", 0),
     }
     assert all(step.started_at and step.finished_at for step in logged.values())
@@ -355,6 +363,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "ai_short_score": "skipped",
         "fund_holdings": "skipped",
         "market_counts": "skipped",
+        "workbench_flow": "skipped",
         "period_backfill": "skipped",
     }
     # A partial day is retried by the next trigger instead of being reused.
@@ -1051,6 +1060,7 @@ def test_list_schedule_runs_reports_steps(database, monkeypatch):
         "ai_short_score",
         "fund_holdings",
         "market_counts",
+        "workbench_flow",
     ]
 
 
@@ -2435,7 +2445,7 @@ def test_a_daily_run_and_its_steps_are_stamped_with_the_clock(
     rows, by_run = runs(database)
     assert (rows[0].started_at, rows[0].finished_at) == (first, first)
     logged = by_run[rows[0].id]
-    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 25
+    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 26
     assert {(step.started_at, step.finished_at) for step in logged.values()} == {
         (first, first)
     }

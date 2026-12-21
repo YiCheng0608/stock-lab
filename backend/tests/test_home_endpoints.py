@@ -264,6 +264,8 @@ def test_the_daily_step_stores_the_count(db, monkeypatch):
         "count": _live(db),
         "max_id": newest,
     }
-    assert schedule_runs.DAILY_STEPS[-1] == MARKET_COUNTS_STEP
+    # Only the workbench's stored flow (#1717) comes after it.
+    assert schedule_runs.DAILY_STEPS[-2] == MARKET_COUNTS_STEP
+    assert schedule_runs.DAILY_STEPS[-1] == "workbench_flow"
     assert MARKET_COUNTS_STEP in schedule_runs.NON_BLOCKING_STEPS
     assert schedule_runs.STEP_REQUIRES[MARKET_COUNTS_STEP] == ()

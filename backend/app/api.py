@@ -119,7 +119,7 @@ from .decision import (
     position_holding_ids,
 )
 from .glossary import GLOSSARY_VERSION, glossary_terms
-from .group_flow import workbench_flow as group_flow_view
+from .group_flow import stored_workbench_flow as group_flow_view
 from .list_status import hot_stocks as hot_stocks_view
 from .list_status import mine as mine_view
 from .market_overview import market_bars_count, market_overview
@@ -2994,8 +2994,9 @@ def workbench_flow(
 ) -> dict[str, Any]:
     """選股工作台的族群資金流與 5／10／20 日輪動 (#1709): both boards' groups on the
     last TAIEX session on or before ``date`` (the navbar's data date when absent).
-    Shared: no holdings, plans or watchlist in it. A description, not a buy or sell
-    signal (docs/spec/workbench.md)."""
+    Shared: no holdings, plans or watchlist in it. Read from the daily's
+    ``workbench_flows`` (``source=stored``), else computed (``source=computed``, not
+    written, #1717). A description, not a buy or sell signal (docs/spec/workbench.md)."""
     if date_ is None:
         as_of = _dashboard_run(db)[3]
         date_ = date.fromisoformat(as_of) if as_of else None

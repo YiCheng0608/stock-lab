@@ -745,8 +745,10 @@ def test_a_failed_period_is_asked_again_by_the_next_collect(factory):
 def test_the_daily_step_is_before_the_bar_count_does_not_block_and_runs_the_collect(
     monkeypatch,
 ):
-    # Only the bar count of the home header (#1665) comes after it.
-    assert schedule_runs.DAILY_STEPS[-2:] == ("fund_holdings", "market_counts")
+    # Only the bar count of the home header (#1665) and the workbench's stored flow
+    # (#1717) come after it.
+    assert schedule_runs.DAILY_STEPS[-3:-1] == ("fund_holdings", "market_counts")
+    assert schedule_runs.DAILY_STEPS[-1] == "workbench_flow"
     assert "fund_holdings" in schedule_runs.NON_BLOCKING_STEPS
     assert schedule_runs.STEP_REQUIRES["fund_holdings"] == ()
     seen = {}

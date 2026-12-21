@@ -4,7 +4,10 @@ The group figures of the briefing's 族群資金流 (``worker.briefing_flow``,
 docs/spec/briefing_flow.md) and of the workbench's 5／10／20 日輪動
 (``GET /api/workbench/flow``, docs/spec/workbench.md), one calculation for both:
 the window N = 5 is the briefing's 占比變化, the same number on the site and in the
-message. Read only: nothing here writes to the database.
+message. Read only: nothing here writes to the database. The daily's ``workbench_flow``
+step (``worker.workbench_flow``, #1717) stores ``workbench_flow`` of each day in
+``workbench_flows``; ``stored_workbench_flow`` reads it back, or computes a day the
+table lacks.
 
 - 占比 ``share(d)``: the members' available turnover (``market_bars.turnover`` with
   ``turnover_status=available``) over the day's total of every stock / ipo; None
@@ -547,4 +550,53 @@ def hot_representatives(
                 }
                 for i in reps[group["group_id"]]
             ]
+    return out
+
+
+# --- the stored flow (workbench_flows, #1717) ------------------------------------------
+
+STORED = "stored"
+COMPUTED = "computed"
+
+
+def flow_day(db: Session, day: date | None) -> date | None:
+    """T of ``workbench_flow(db, day)``: the last TAIEX session on or before DAY (the
+    latest without DAY); None without any."""
+
+    from app.theme_heat import index_sessions
+
+    history = index_sessions(db, day or date.max)
+    return history[-1][0] if history else None
+
+
+def stored_flow(db: Session, t: date) -> dict[str, Any] | None:
+    """The stored answer of T under the current ``WORKBENCH_VERSION`` (none: not
+    stored, or only under another version)."""
+
+    from app.models import WorkbenchFlow
+
+    return db.scalar(
+        select(WorkbenchFlow.payload_json).where(
+            WorkbenchFlow.trading_date == t,
+            WorkbenchFlow.version == WORKBENCH_VERSION,
+        )
+    )
+
+
+def stored_workbench_flow(db: Session, day: date | None) -> dict[str, Any]:
+    """``GET /api/workbench/flow``: the stored answer of T with this request's
+    ``requested_date`` and ``source=stored``; a day the table lacks is
+    ``workbench_flow`` computed now, ``source=computed``, and is not written (a GET
+    writes nothing). The two are the same but for ``source`` (docs/spec/workbench.md
+    「存表」)."""
+
+    t = flow_day(db, day)
+    payload = stored_flow(db, t) if t else None
+    if payload is not None:
+        out = dict(payload)
+        out["requested_date"] = day.isoformat() if day else None
+        out["source"] = STORED
+        return out
+    out = workbench_flow(db, day)
+    out["source"] = COMPUTED
     return out

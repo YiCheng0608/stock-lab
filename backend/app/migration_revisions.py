@@ -120,6 +120,8 @@ REVISIONS = (
     "0080_notify_sends",
     # 0081 (#1668): perf_rollups.
     "0081_perf_rollups",
+    # 0082 (#1717): workbench_flows.
+    "0082_workbench_flows",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]
