@@ -87,7 +87,10 @@ check(!section(failed, SECTIONS.flow.id).includes('重試') && text(section(fail
 const flow = section(full, SECTIONS.flow.id)
 const rotation = section(full, SECTIONS.rotation.id)
 check(shareText(0.0821) === '8.21' && shareText(null) === null && changeText(0.42) === '+0.42' && changeText(-0.8) === '-0.80' && changeText(0.001) === '0.00', 'number text')
-check(text(rotation).includes(SHARE_MISSING) && text(rotation).includes(changeMissing(5)) && text(rotation).includes(STRENGTH_MISSING), `missing values say why: ${text(rotation).slice(0, 400)}`)
+check(text(rotation).includes(changeMissing(5)) && text(rotation).includes(STRENGTH_MISSING), `missing values say why: ${text(rotation).slice(0, 400)}`)
+// A null share is the day's missing total only when the day has none (otherwise no member had a turnover, review 3).
+const noTotal = section(page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, flowResponse({ total_turnover: null })]]).markup, SECTIONS.rotation.id)
+check(text(noTotal).includes(SHARE_MISSING) && !text(noTotal).includes(TURNOVER_ALL_MISSING), `no total on T: 當天沒有成交總額: ${text(noTotal).slice(0, 400)}`)
 check(text(flow).includes('流入') && text(flow).includes('電腦及週邊設備業 +1.20') && text(flow).includes('流出') && text(flow).includes('生技醫療業 -0.80'), 'inflow and outflow')
 check(text(flow).includes('名次：熱門族群分數') && !/hot_group_v1|theme_heat_v1|workbench_flow_v1/.test(text(full)), 'the source line is in Chinese, no version code')
 const flowRows = [...flow.matchAll(/<tr data-group="([^"]+)"/g)].map((match) => match[1])
@@ -160,18 +163,28 @@ const deadGroup = group('ind-dead', '全缺業', 1, {
   share: null, share_change_pp_5: null, share_change_pp_10: null, share_change_pp_20: null,
   trend_5: 'no_data', trend_10: 'no_data', trend_20: 'no_data', members: 4, turnover_missing: 4,
 })
-noTurnover.boards.industry!.groups = [deadGroup, group('ind-half', '半缺業', 2, { members: 12, turnover_missing: 2 })]
+// turnover_missing counts members with T's close only: one halted on T and one without a turnover is 1 of 2, a lone
+// halted member 0 of 1; the share is null all the same (PR 1735 review 7909103375 必修 1).
+const halted = { share: null, share_change_pp_5: null, share_change_pp_10: null, share_change_pp_20: null, trend_5: 'no_data', trend_10: 'no_data', trend_20: 'no_data' } as const
+noTurnover.boards.industry!.groups = [
+  deadGroup,
+  group('ind-half', '半缺業', 2, { members: 12, turnover_missing: 2 }),
+  group('ind-halt', '停牌業', 3, { ...halted, members: 2, turnover_missing: 1 }),
+  group('ind-halt1', '單檔停牌業', 4, { ...halted, members: 1, turnover_missing: 0 }),
+]
 const deadFlow = page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup
-const deadRow = (block: string) => { const at = block.indexOf('data-group="ind-dead"'); return at < 0 ? '' : block.slice(at, block.indexOf('</tr>', at)) }
-for (const id of [SECTIONS.flow.id, SECTIONS.rotation.id]) {
-  const row = deadRow(section(deadFlow, id))
-  check(text(row).includes(TURNOVER_ALL_MISSING) && text(row).includes('—') && !text(row).includes(SHARE_MISSING) && !/>0\.00</.test(row), `${id}: a group with no turnover at all shows 「—」 and why, not 0.00: ${text(row)}`)
+const rowOf = (block: string, id: string) => { const at = block.indexOf(`data-group="${id}"`); return at < 0 ? '' : block.slice(at, block.indexOf('</tr>', at)) }
+for (const id of ['ind-dead', 'ind-halt', 'ind-halt1']) {
+  for (const sectionId of [SECTIONS.flow.id, SECTIONS.rotation.id]) {
+    const row = rowOf(section(deadFlow, sectionId), id)
+    check(text(row).includes(TURNOVER_ALL_MISSING) && text(row).includes('—') && !text(row).includes(SHARE_MISSING) && !text(row).includes(changeMissing(5)) && !text(row).includes('檔無成交金額') && !/>0\.00</.test(row), `${sectionId} ${id}: a group with no member turnover on T shows 「—」 and why, not 0.00 or another reason: ${text(row)}`)
+  }
+  for (const window of [10, 20] as const) {
+    const row = rowOf(section(page(`/workbench?window=${window}`, [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup, SECTIONS.rotation.id), id)
+    check(text(row).includes(TURNOVER_ALL_MISSING) && !text(row).includes(changeMissing(window)) && !/>0\.00</.test(row), `window ${window} ${id}: the null Δ of a group with no member turnover says why: ${text(row)}`)
+  }
 }
-for (const window of [10, 20] as const) {
-  const row = deadRow(section(page(`/workbench?window=${window}`, [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup, SECTIONS.rotation.id))
-  check(text(row).includes(TURNOVER_ALL_MISSING) && !text(row).includes(changeMissing(window)) && !/>0\.00</.test(row), `window ${window}: the null Δ of a group with no turnover says why: ${text(row)}`)
-}
-check(sortGroups(noTurnover.boards.industry!.groups, { sort: 'change', window: 5 }, mineIndex(mineResponse())).map((item) => item.group_id).join(',') === 'ind-half,ind-dead', 'by change: a group with no turnover is no data, last')
+check(sortGroups(noTurnover.boards.industry!.groups, { sort: 'change', window: 5 }, mineIndex(mineResponse())).map((item) => item.group_id).join(',') === 'ind-half,ind-dead,ind-halt,ind-halt1', 'by change: groups with no member turnover are no data, last')
 check(text(section(deadFlow, SECTIONS.rotation.id)).includes('半缺業') && text(section(deadFlow, SECTIONS.rotation.id)).includes('2 檔無成交金額'), 'some members without a turnover: said on the row')
 check(text(section(page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, flowResponse({ sessions: ['2026-12-17', '2026-12-18'] })]]).markup, SECTIONS.rotation.id)).includes(historyMissing(5)), 'a short TAIEX history says so instead of 「成員不足」')
 

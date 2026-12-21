@@ -107,22 +107,25 @@ export function strengthMissing(window: number, sessions: number): string {
 }
 export const PRIOR_RANK_MISSING = '5 日前沒有名次'
 export const NO_REPRESENTATIVES = '無可用成交金額的成員'
-// turnover_missing: members without a usable turnover on T. All of them: the API's share and Δ are null
+// No member with a usable turnover on T while the day has a total: the API's share and Δ are null
 // (workbench_flow_v2, #1734), and the reason is this one, not the day's missing total (docs/spec/workbench.md 空資料).
+// Read from share, not turnover_missing: that counts only members with T's close, so a member halted on T is in
+// neither and a group of one halted and one without a turnover has turnover_missing 1 of 2 members.
 export const TURNOVER_ALL_MISSING = '成員都沒有成交金額'
 export const turnoverMissingText = (count: number) => `${count} 檔無成交金額`
-export const allTurnoverMissing = (group: Pick<WorkbenchFlowGroup, 'members' | 'turnover_missing'>) => group.members > 0 && group.turnover_missing >= group.members
-export function shareCell(group: WorkbenchFlowGroup): { text: string | null; reason: string } {
-  if (allTurnoverMissing(group)) return { text: null, reason: TURNOVER_ALL_MISSING }
+export const noMemberTurnover = (group: Pick<WorkbenchFlowGroup, 'share'>, dayTotal: number | null | undefined) =>
+  !isNumber(group.share) && isNumber(dayTotal) && dayTotal > 0
+export function shareCell(group: WorkbenchFlowGroup, dayTotal: number | null | undefined): { text: string | null; reason: string } {
+  if (noMemberTurnover(group, dayTotal)) return { text: null, reason: TURNOVER_ALL_MISSING }
   return { text: shareText(group.share), reason: SHARE_MISSING }
 }
-export function changeCell(group: WorkbenchFlowGroup, window: WorkbenchWindow): { text: string | null; reason: string } {
-  if (allTurnoverMissing(group)) return { text: null, reason: TURNOVER_ALL_MISSING }
+export function changeCell(group: WorkbenchFlowGroup, window: WorkbenchWindow, dayTotal: number | null | undefined): { text: string | null; reason: string } {
+  if (noMemberTurnover(group, dayTotal)) return { text: null, reason: TURNOVER_ALL_MISSING }
   return { text: changeText(changeOf(group, window)), reason: changeMissing(window) }
 }
-// Some members without a turnover: said on the row (the share counts the others only).
-export const partialTurnoverText = (group: Pick<WorkbenchFlowGroup, 'members' | 'turnover_missing'>) =>
-  group.turnover_missing > 0 && !allTurnoverMissing(group) ? turnoverMissingText(group.turnover_missing) : null
+// Some members without a turnover: said on the row (the share counts the others only); none with one is the cells' reason.
+export const partialTurnoverText = (group: Pick<WorkbenchFlowGroup, 'share' | 'turnover_missing'>, dayTotal: number | null | undefined) =>
+  group.turnover_missing > 0 && !noMemberTurnover(group, dayTotal) ? turnoverMissingText(group.turnover_missing) : null
 export const PP = '百分點'
 export const NOT_RANKED = '未排名'
 export const BREADTH_MISSING = '沒有 1 日報酬'
