@@ -41,7 +41,7 @@ const row = (over: Partial<PerfRollupRow>): PerfRollupRow => ({
 const perf: SystemPerf = {
   days: 14,
   min_samples: 30,
-  rule: { ratio: 1.2, min_delta_ms: 50, min_extra_errors: 1 },
+  rule: { ratio: 1.2, min_delta_ms: 50, min_extra_errors: 1, statistics: ['p95', 'median'] },
   rows: [
     row({}),
     row({ route: '/api/health', samples: 8640, ok: 8640 }),
@@ -53,7 +53,7 @@ const perf: SystemPerf = {
     current: 'v1.2.126',
     previous: 'v1.2.125',
     routes: [
-      { method: 'GET', route: '/api/stocks', previous: { ok: 35, p95: 1100, errors: 0, samples: 36 }, current: { ok: 40, p95: 1430.5, errors: 2, samples: 42 }, verdict: 'regressed', reasons: ['p95'] },
+      { method: 'GET', route: '/api/stocks', previous: { ok: 35, p95: 1100, median: 980.2, errors: 0, samples: 36 }, current: { ok: 40, p95: 1430.5, median: 1102.7, errors: 2, samples: 42 }, verdict: 'regressed', reasons: ['p95'] },
       { method: 'GET', route: '/api/home/summary', previous: null, current: { ok: 12, p95: null, errors: 0 }, verdict: 'insufficient', reasons: [] },
       { method: 'GET', route: '/api/health', previous: { ok: 99, p95: 3, errors: 0 }, current: { ok: 99, p95: 3, errors: 0 }, verdict: 'ok', reasons: [] },
     ],
@@ -65,7 +65,7 @@ const perf: SystemPerf = {
     verdict: 'ok',
     data_date: '2026-12-19',
     pages: [
-      { overlap: 'no', visit: 'first', page: 'home', baseline: { ok: 30, p95: 603, errors: 0 }, candidate: { ok: 30, p95: 610.2, errors: 0 }, verdict: 'ok', reasons: [] },
+      { overlap: 'no', visit: 'first', page: 'home', baseline: { ok: 30, p95: 603, median: 350.7, errors: 0 }, candidate: { ok: 30, p95: 610.2, median: 349.6, errors: 0 }, verdict: 'ok', reasons: [] },
       { overlap: 'no', visit: 'revisit', page: 'stocks', baseline: { ok: 30, p95: 13.6, errors: 0 }, candidate: { ok: 30, p95: 14, errors: 0 }, verdict: 'ok', reasons: [] },
     ],
     requests: [],
@@ -85,6 +85,13 @@ check(!shown.includes('/api/health'), '健康檢查不列')
 check(shown.includes('v1.2.126 對 v1.2.125'), '版本比較寫出新版對前一版')
 check(shown.includes('GET /api/stocks') && shown.includes('1,100.0') && shown.includes('1,430.5'), `版本比較列出兩邊的 P95: ${shown}`)
 check(shown.includes('36／0') && shown.includes('42／2'), '版本比較列出兩邊的樣本與錯誤數')
+// #1726: a regression needs the median and the P95 to cross, so both tables show both sides' medians
+check(shown.includes('980.2') && shown.includes('1,102.7'), `版本比較列出兩邊的中位數: ${shown}`)
+check(shown.includes('350.7') && shown.includes('349.6'), `退化檢查列出兩邊的中位數: ${shown}`)
+check(['前一版中位數 ms', '新版中位數 ms', '前一版 P95 ms', '新版 P95 ms'].every((header) => shown.includes(header)), '兩張表都有中位數與 P95 欄')
+// the cells in header order: previous then new median, previous then new P95 (a swap would still pass the checks above)
+check(shown.includes('GET /api/stocks 980.2 1,102.7 1,100.0 1,430.5'), `版本比較的儲存格依序是前一版、新版中位數，再前一版、新版 P95: ${shown}`)
+check(shown.includes('首頁 首次 350.7 349.6 603.0 610.2'), `退化檢查的儲存格依序是前一版、新版中位數，再前一版、新版 P95: ${shown}`)
 check(shown.includes('退化') && shown.includes('樣本不足') && shown.includes('通過'), '結論用退化、樣本不足、通過')
 check(html.includes('badge badge-error'), '退化是 error 色的 badge')
 check(shown.includes('首頁') && shown.includes('個股目錄') && shown.includes('首次') && shown.includes('回訪'), '頁面可讀時間寫頁面名與造訪')
