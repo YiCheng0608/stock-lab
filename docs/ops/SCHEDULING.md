@@ -264,6 +264,8 @@ daily 最後一步把當天的選股工作台族群資金流與 5／10／20 日�
 - **讀取**：`GET /api/workbench/flow`。表裡有那個 T 就回 `source=stored`；沒有就現算、回 `source=computed`，GET 不寫表。
 - **回補**：`python -m worker.cli workbench-flow --date <日>` 存一天；`--since <起日> [--until <迄日>]` 逐個 TAIEX 交易日存（不給 `--until` 存到最新交易日），每天各自 commit，一天失敗不擋其他天，有失敗時 exit 1（[CLI](CLI.md#現有-worker-cli)）。migration 0082 降級後再升回、升版本號之後，都用它補。
 - **快照**：存的是 T 當晚的結果，上游之後改了不會自動更新。重算上游（`theme-heat --since`、補公司行動、改題材成員）後，要跑 `workbench-flow --since <最早受影響日>`。
+  - 這一步不等 analyze（hot_group）與 theme_heat 成功（`STEP_REQUIRES` 是 `()`）：它們當晚失敗時存的是沒有名次的快照，之後手動重跑時存的是舊名次。重跑名次後要同樣回補。
+  - catchup 補抓的日子只 collect，不存表，端點照現算；要存就用 `workbench-flow --since` 補。
 
 ## 候選池
 

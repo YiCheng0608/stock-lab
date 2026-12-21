@@ -127,6 +127,114 @@ def test_the_stored_keys_are_the_computed_keys(engine):
     assert stored == {**computed, "requested_date": T.isoformat()}
 
 
+# The key paths of workbench_flow_v1 (``[]`` a list's items, ``<board>`` either board;
+# the fixture has rows in every list but the theme board's outflow, which the industry
+# board's covers). Frozen with the version: a stored day keeps the shape it was written
+# with, so changing a field without a new WORKBENCH_VERSION would serve two shapes.
+V1_KEY_PATHS = frozenset(
+    {
+        ".version",
+        ".spec",
+        ".requested_date",
+        ".data_date",
+        ".sessions",
+        ".windows",
+        ".total_turnover",
+        ".empty_reason",
+        ".boards",
+        ".boards.<board>",
+        *(
+            ".boards.<board>." + key
+            for key in (
+                "board",
+                "label",
+                "rank_source",
+                "rank_date",
+                "prior_rank_date",
+                "empty_reason",
+                "groups",
+                "inflow",
+                "outflow",
+            )
+        ),
+        *(
+            ".boards.<board>.groups[]." + key
+            for key in (
+                "group_id",
+                "name",
+                "rank",
+                "prior_rank",
+                "members",
+                "with_return",
+                "share",
+                "share_change_pp_5",
+                "share_change_pp_10",
+                "share_change_pp_20",
+                "rs_1d",
+                "rs_5d",
+                "rs_10d",
+                "rs_20d",
+                "breadth",
+                "breadth.up",
+                "breadth.down",
+                "breadth.flat",
+                "trend_5",
+                "trend_10",
+                "trend_20",
+                "turnover_missing",
+                "representatives",
+            )
+        ),
+        *(
+            ".boards.<board>.groups[].representatives[]." + key
+            for key in (
+                "instrument_id",
+                "exchange",
+                "symbol",
+                "name",
+                "turnover",
+                "return_1d",
+            )
+        ),
+        *(
+            f".boards.<board>.{side}[].{key}"
+            for side in ("inflow", "outflow")
+            for key in ("group_id", "name", "share_change_pp_5")
+        ),
+    }
+)
+
+
+def _shape(payload) -> frozenset[str]:
+    """``_keys`` with each board's name as ``<board>``."""
+
+    assert set(payload["boards"]) == set(gf.BOARDS)
+    out = set()
+    for path in _keys(payload):
+        for board in gf.BOARDS:
+            prefix = f".boards.{board}"
+            if path == prefix or path.startswith(prefix + "."):
+                path = ".boards.<board>" + path[len(prefix) :]
+                break
+        out.add(path)
+    return frozenset(out)
+
+
+def test_a_field_change_needs_a_new_version(db_flow):
+    """Red when workbench_flow gains, loses or renames a field and WORKBENCH_VERSION
+    stays: change the version and this set together (docs/spec/workbench.md 存表)."""
+
+    assert (gf.WORKBENCH_VERSION, _shape(db_flow)) == ("workbench_flow_v1", V1_KEY_PATHS), (
+        "欄位改了要升 WORKBENCH_VERSION 並換這份集合"
+    )
+
+
+@pytest.fixture
+def db_flow(engine):
+    with Session(engine) as db:
+        return gf.workbench_flow(db, T)
+
+
 # --- AC-2: a rerun of the same day writes the same payload ----------------------------
 
 

@@ -97,6 +97,8 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 - **讀**：端點先求 T，表裡有 `(T, 目前版本)` 就回存的那份，`requested_date` 換成這次請求的值，加上 `source=stored`。沒有就照上面的定義現算，加上 `source=computed`，不寫表。兩者其餘欄位逐字相同；`computed_at` 不進回應。
 - **版本**：讀表只認目前的 `version`（`app.group_flow.WORKBENCH_VERSION`）。改公式、欄位或口徑時要升版（例如 `workbench_flow_v2`），舊列就不再讀，端點改回現算；部署後用 `workbench-flow --since` 補新版。舊版的列留著不刪。
 - **快照**：存的是 T 當晚的結果，之後上游改了不會跟著變。重算上游（`theme-heat --since`、補公司行動、改題材成員）後，要跑 `workbench-flow --since <最早受影響日>`。
+  - 名次：存表步驟不等 analyze（hot_group）與 theme_heat 成功（`STEP_REQUIRES` 是空的）。當晚它們失敗時，存的是沒有名次的快照（整榜 `empty_reason`）；之後手動重跑時，存的是舊名次。重跑名次後同樣要跑 `workbench-flow --since`。
+  - catchup：catchup 補抓的日子只 collect，不存表，端點照現算；要存就用 `workbench-flow --since` 補。
 
 ## 不放在工作台的
 
