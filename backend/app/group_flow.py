@@ -501,6 +501,58 @@ def _workbench_board(
     }
 
 
+# --- the workbench's hot stocks (GET /api/workbench/hot-stocks, #1710) -------------------
+
+TOP_GROUPS = 5  # the briefing's 熱門族群
+
+
+def hot_representatives(
+    db: Session, day: date, top: int = TOP_GROUPS, count: int = REPRESENTATIVES
+) -> dict[str, dict[str, Any]]:
+    """Each board's first TOP groups by the stored rank of DAY (T) among the groups with
+    members valid on T, each with its COUNT members of the largest available turnover
+    on T: the briefing's 熱門族群 and 代表股 (``worker.briefing_flow``), read without
+    the shares and returns. Shared data only, no list status (``app.list_status``)."""
+
+    groups = group_rows(db, day)
+    turnover, _ = turnover_by_session(db, [day])
+    reps: dict[str, list[int]] = {}
+    out: dict[str, dict[str, Any]] = {}
+    for board in BOARDS:
+        today = ranks(db, board, day)
+        hot = sorted(
+            (gid for gid in today if gid in groups and groups[gid]["board"] == board),
+            key=lambda gid: (today[gid], gid),
+        )[:top]
+        for gid in hot:
+            reps[gid] = representatives(groups[gid]["members"], turnover, count)
+        out[board] = {
+            "board": board,
+            "label": BOARD_LABELS[board],
+            "rank_source": RANK_SOURCES[board],
+            "rank_date": day.isoformat() if today else None,
+            "empty_reason": None if today else f"no_{RANK_SOURCES[board]}",
+            "groups": [
+                {"group_id": gid, "name": groups[gid]["name"], "rank": today[gid]}
+                for gid in hot
+            ],
+        }
+    names = instruments(db, (i for chosen in reps.values() for i in chosen))
+    for hot in out.values():
+        for group in hot["groups"]:
+            group["representatives"] = [
+                {
+                    "instrument_id": i,
+                    "exchange": names[i].exchange if i in names else "",
+                    "symbol": names[i].symbol if i in names else str(i),
+                    "name": names[i].name if i in names else "",
+                    "turnover": turnover[i][-1],
+                }
+                for i in reps[group["group_id"]]
+            ]
+    return out
+
+
 # --- the stored flow (workbench_flows, #1717) ------------------------------------------
 
 STORED = "stored"

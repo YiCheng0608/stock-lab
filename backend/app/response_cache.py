@@ -88,6 +88,7 @@ SHARED_ROUTES = frozenset(
         "/api/glossary",
         "/api/compare",
         "/api/workbench/flow",
+        "/api/workbench/hot-stocks",
     }
 )
 # Shared routes whose answer also carries fields derived from holdings, tracking plans or the watchlist
@@ -112,6 +113,7 @@ PERSONAL_ROUTES = frozenset(
         "/api/tracking/plans/{plan_id}",
         "/api/tracking/plans/{plan_id}/cancel",
         "/api/tracking/{signal_key}",
+        "/api/workbench/mine",
     }
 )
 # A shared route asked with one of these (any value but false) answers for this user's watchlist: personal.
