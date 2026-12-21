@@ -803,11 +803,9 @@ OTHER_TASK = (
     "task-1724",
     "True",
 )  # another task's tests (#1723 AC-3, run2-load.log)
-READ_LOAD = (
-    "task-1730-read-load",
-    "",
-    "",
-)  # run's own --overlap-command: docker run, no compose labels
+# run's own --overlap-command: a docker run of the project's backend image, which carries the project's compose label
+# (review 7906732172: docker image inspect task-1726-backend:latest), so by its label and name it is the project's own
+READ_LOAD = ("task-1730-read-load", "task-1730", "")
 
 
 def _run_args(tmp_path, **extra):
@@ -902,7 +900,7 @@ def test_run_does_not_wait_for_its_own_read_load_in_the_overlap_rounds(
     ]  # fmt: skip
     summary = json.loads((Path(args.out) / "summary.json").read_text())
     assert summary["load"]["waits"] == [] and summary["load"]["waited_s"] == 0
-    assert gate.allowed == ()  # only for the overlap rounds
+    assert gate.allowed == () and gate.denied == ("task-1730-read-load",)
     # --overlap-container names another container
     gate, _ = _gate(
         [PRODUCTION_PS, PRODUCTION_PS + [("bench-reader", "", "")]], project="task-1730"
@@ -918,7 +916,9 @@ def test_run_does_not_wait_for_its_own_read_load_in_the_overlap_rounds(
 def test_a_read_load_left_running_outside_the_overlap_rounds_is_load(
     monkeypatch, tmp_path, capsys
 ):
-    """A read load still running in the non-overlap rounds (an earlier run's) loads them like any other container."""
+    """A read load still running outside the overlap rounds (an earlier run's) loads them like any other container,
+    though its label and name are the project's (review 7906732172): at the start, and mid-round in the non-overlap
+    rounds, where the round is discarded and measured again."""
     log = []
     _fake_rounds(monkeypatch, log)
     gate, _ = _gate([PRODUCTION_PS + [READ_LOAD]], project="task-1730", limit_s=60.0)
@@ -927,6 +927,45 @@ def test_a_read_load_left_running_outside_the_overlap_rounds_is_load(
     assert exc.value.code == bench.EXIT_HOST_LOADED
     assert log == []
     assert "task-1730-read-load" in capsys.readouterr().err
+    # start and round 1 clear, then it shows up by the end of round 1 and is gone by the next check
+    log = []
+    _fake_rounds(monkeypatch, log)
+    gate, _ = _gate(
+        [PRODUCTION_PS, PRODUCTION_PS, PRODUCTION_PS + [READ_LOAD], PRODUCTION_PS],
+        project="task-1730",
+    )
+    args = _run_args(tmp_path, rounds=1)
+    bench.run(args, ports={8080, 8000}, gate=gate)
+    assert [c[2] for c in log] == [1, 1]
+    summary = json.loads((Path(args.out) / "summary.json").read_text())
+    assert summary["load"]["waits"] == [
+        {"side": "no", "round": 1, "containers": ["task-1730-read-load"], "seconds": 0.0, "discarded": True}
+    ]  # fmt: skip
+    capsys.readouterr()
+
+
+def test_run_fails_in_one_line_when_a_command_fails(monkeypatch, tmp_path, capsys):
+    """Review 7906732172 suggestion 1: a failing --cold-command is one line and exit 1, not a traceback."""
+
+    def run(args):
+        raise bench.subprocess.CalledProcessError(1, "docker restart task-1730-api-1")
+
+    monkeypatch.setattr(bench, "run", run)
+    with pytest.raises(SystemExit) as exc:
+        bench.main(
+            [
+                "run",
+                "--base-url",
+                "http://127.0.0.1:18730",
+                "--project",
+                "task-1730",
+                "--out",
+                "x",
+            ]
+        )
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "bench.py: run failed: CalledProcessError" in err and "Traceback" not in err
 
 
 def test_a_run_that_waits_past_the_limit_exits_5_and_writes_no_summary(

@@ -411,7 +411,9 @@ def run(args, ports=None, gate=None):
     samples_path = out / "samples.jsonl"
     started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     samples = []
-    # Before anything runs, the read load included: same limit; past it, exit 5 without a summary (#1730).
+    # Before anything runs, the read load included (one left from an earlier run is load, though it carries the
+    # project's label): same limit; past it, exit 5 without a summary (#1730).
+    gate.denied = (read_load,)
     gate.before("start", 0)
     with samples_path.open("w", encoding="utf-8") as sink:
         for overlap in overlaps:
@@ -430,7 +432,9 @@ def run(args, ports=None, gate=None):
                         % load.returncode
                     )
             # The read load is the overlap rounds' own load, not another task's; in the other rounds it is load.
-            gate.allowed = (read_load,) if overlap == "yes" else ()
+            gate.allowed, gate.denied = (
+                ((read_load,), ()) if overlap == "yes" else ((), (read_load,))
+            )
             try:
                 for round_no in range(1, args.rounds + 1):
                     discarded = False
@@ -453,7 +457,7 @@ def run(args, ports=None, gate=None):
                         flush=True,
                     )
             finally:
-                gate.allowed = ()
+                gate.allowed, gate.denied = (), (read_load,)
                 if load is not None:
                     _stop(load)
                     if args.overlap_stop_command:
@@ -844,14 +848,16 @@ def docker_ps(runner=subprocess.run):
     return rows
 
 
-def foreign_containers(rows, project, allowed=()):
+def foreign_containers(rows, project, allowed=(), denied=()):
     """The running containers that are load for the check: all but production's services, PROJECT's own and ALLOWED.
 
     Production's api, web and scheduler run through both versions alike, so they are left out, but only when all
     three marks hold (compose project ``stock-lab``, ``oneoff`` exactly ``False``, name ``stock-lab-…``): a research
     container run from the backend image inherits the image's ``stock-lab`` project label without ``oneoff=False``,
     and production's own ``compose run`` containers are ``oneoff=True``; both are load. ALLOWED are names that are
-    not load whatever their labels: ``run``'s own read load in its overlap rounds (#1730), a ``docker run`` container.
+    not load whatever their labels, DENIED names that are load whatever their labels, ahead of the own-project rule:
+    ``run``'s read load (#1730) is a ``docker run`` of PROJECT's backend image, so it carries PROJECT's label and its
+    name starts with ``<project>-``; it is allowed in the overlap rounds and denied in all the others.
     """
     load = []
     for name, label_project, oneoff in rows:
@@ -863,7 +869,7 @@ def foreign_containers(rows, project, allowed=()):
         own = label_project == project and name.startswith(
             (project + "-", project + "_")
         )
-        if not (production or own or name in allowed):
+        if name in denied or not (production or own or name in allowed):
             load.append(name)
     return sorted(load)
 
@@ -872,8 +878,9 @@ class LoadGate:
     """Checks the host before and after every round of a regress or run; waits while other containers run (#1699).
 
     Waiting counts against ``limit_s`` over the whole check; past it, exit EXIT_HOST_LOADED. A round after which load
-    was found is discarded by the caller and measured again once the host is clear. ``allowed`` (names) can be set
-    between rounds: ``run`` sets its read-load container for the overlap rounds only (#1730).
+    was found is discarded by the caller and measured again once the host is clear. ``allowed`` and ``denied`` (names,
+    see foreign_containers) can be set between rounds: ``run`` allows its read-load container in the overlap rounds and
+    denies it in the others (#1730).
     """
 
     def __init__(
@@ -892,6 +899,7 @@ class LoadGate:
         self.clock = clock
         self.loadavg = loadavg or _loadavg_1m
         self.allowed = ()
+        self.denied = ()
         self.waited_s = 0.0
         self.waits = []
         self.loadavgs = []
@@ -899,7 +907,7 @@ class LoadGate:
         self._round_started = clock()
 
     def _foreign(self):
-        return foreign_containers(self.ps(), self.project, self.allowed)
+        return foreign_containers(self.ps(), self.project, self.allowed, self.denied)
 
     def _give_up(self, spent, load):
         self.waited_s = spent
@@ -1448,7 +1456,15 @@ def main(argv=None):
     if args.command in ("run", "regress") and args.load_wait < 0:
         parser.error("--load-wait must not be negative")
     if args.command == "run":
-        run(args)
+        try:
+            run(args)
+        except (subprocess.CalledProcessError, OSError) as error:
+            # e.g. --cold-command failing: one line like regress's, not a traceback (#1730 review 7906732172)
+            print(
+                "bench.py: run failed: %s: %s" % (type(error).__name__, error),
+                file=sys.stderr,
+            )
+            sys.exit(1)
     elif args.command in COMMANDS:
         sys.exit(_verdict_command(COMMANDS[args.command], args))
     else:
