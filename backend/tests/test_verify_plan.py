@@ -56,6 +56,8 @@ TREE = {
         "const ComparePage = () => import('./compare/ComparePage')\n"
         "import { AddToCompareLink } from './compare/AddToCompare'\n"
         "const AiTracePage = () => import('./aiTrace/AiTracePage')\n"
+        "const WorkbenchPage = () => import('./workbench/WorkbenchPage')\n"
+        "import { WorkbenchLink } from './workbench/WorkbenchLink'\n"
     ),
     "styles.css": "body {}\n",
     "components/ui/index.ts": (
@@ -64,7 +66,10 @@ TREE = {
     "components/ui/Card.tsx": "export const Card = 1\n",
     # Issue 654: the score bar and strength block, used by the today, themes and stocks pages.
     "components/ui/ScoreBar.tsx": "export const ScoreBar = 1\n",
-    "themes/ThemeViews.tsx": "import { readChartTheme } from '../stock/stockBars'\n",
+    "themes/ThemeViews.tsx": (
+        "import { readChartTheme } from '../stock/stockBars'\n"
+        "import { WorkbenchLink } from '../workbench/WorkbenchLink'\n"
+    ),
     "themes/themeBoards.test.tsx": "import { X } from './ThemeViews'\n",
     "stock/StockBarsChart.tsx": "import { bars } from './stockBars'\n",
     "today/CandidateChart.tsx": (
@@ -176,6 +181,15 @@ TREE = {
     ),
     "aiTrace/AiTraceLink.tsx": "import { tracePath } from './aiTrace'\n",
     "aiTrace/aiTrace.ts": "export const tracePath = 1\n",
+    # #1711: the workbench page, loaded with its route, and its entry on the today
+    # page's hot groups and the theme page's header.
+    "workbench/WorkbenchPage.tsx": (
+        "import { parseView } from './workbench'\n"
+        "import { tracePath } from '../aiTrace/aiTrace'\n"
+    ),
+    "workbench/workbench.ts": "import { WORKBENCH_PATH } from './workbenchPath'\n",
+    "workbench/WorkbenchLink.tsx": "import { workbenchPath } from './workbenchPath'\n",
+    "workbench/workbenchPath.ts": "export const WORKBENCH_PATH = 1\n",
 }
 
 

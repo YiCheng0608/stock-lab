@@ -148,6 +148,8 @@ def test_pages_name_requests_of_the_list():
         "themes-industry-5",
     ]
     assert pages["stocks"] == ["data-date", "stocks-30"]
+    # #1723: the market page reads the home summary, not the dashboard, and the TAIEX daily K.
+    assert pages["market"] == ["data-date", "home-summary", "taiex-bars"]
 
 
 def test_a_bare_list_still_loads_without_pages(tmp_path):

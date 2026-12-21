@@ -7,7 +7,6 @@ import type {
   AiTraceResponse,
   CompareResponse,
   CoverageReport,
-  Dashboard,
   HomeHoldings,
   HomeSummary,
   MainstreamResponse,
@@ -49,6 +48,8 @@ import type {
 } from './types'
 // Issue 1668: a line of its own, so a parallel edit of the list above does not conflict with it.
 import type { SystemPerf } from './types'
+// Issue 1711: a line of its own, as above.
+import type { WorkbenchFlowResponse, WorkbenchHotStocksResponse, WorkbenchMineResponse } from './types'
 
 import { candidatesPath } from './candidates/candidates'
 import { assertPortfolioValue } from './portfolioValues'
@@ -142,8 +143,8 @@ function queryString(params: Record<string, string | number | boolean | undefine
   return encoded ? `?${encoded}` : ''
 }
 
-export const getDashboard = (options?: RequestOptions) => get<Dashboard>('/dashboard', options)
 // The home page's header and market line, and its holding-risk alert, each alone (Issue 1665): neither waits for the dashboard.
+// The market page's overview and index table read the same summary (Issue 1723); no page reads /dashboard any more.
 export const getHomeSummary = (options?: RequestOptions) => get<HomeSummary>('/home/summary', options)
 export const getHomeHoldings = (options?: RequestOptions) => get<HomeHoldings>('/home/holdings', options)
 // The navbar's data date alone, the same as_of as /dashboard (Issue 601): pages other than home no longer load the dashboard for it.
@@ -327,3 +328,9 @@ export const getSystemPerf = (options?: RequestOptions) => get<SystemPerf>('/sys
 // session on or before it). The selection is the page URL's, never stored by the API.
 export const getCompare = (keys: readonly string[], asOf?: string, options?: RequestOptions) =>
   get<CompareResponse>(`/compare${queryString({ stocks: keys.join(','), as_of: asOf })}`, options)
+
+// 選股工作台 (Issue 1711, docs/spec/workbench.md): flow and hot-stocks are shared answers (no personal parameter or
+// field); mine is the personal one (no-store). Without a date each reads its latest day.
+export const getWorkbenchFlow = (options?: RequestOptions) => get<WorkbenchFlowResponse>('/workbench/flow', options)
+export const getWorkbenchHotStocks = (options?: RequestOptions) => get<WorkbenchHotStocksResponse>('/workbench/hot-stocks', options)
+export const getWorkbenchMine = (options?: RequestOptions) => get<WorkbenchMineResponse>('/workbench/mine', options)

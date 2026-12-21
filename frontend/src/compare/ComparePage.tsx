@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { ApiError, getCompare, getInstrumentSuggestions } from '../api'
 import { Card, EmptyState, RetryButton, Skeleton } from '../components/ui'
@@ -9,6 +9,7 @@ import { suggestionPath } from '../search'
 import {
   ADD_LABEL,
   BASE_DATE_LABEL,
+  CLEAR_COMPARE_LABEL,
   COMPARE_EYEBROW,
   COMPARE_MAX,
   COMPARE_MIN,
@@ -17,16 +18,19 @@ import {
   addToComparePath,
   baseDateOptions,
   baseDateShiftText,
+  clearRecentCompare,
   compareCountText,
   comparePath,
   parseStockKeys,
+  rememberOpenedCompare,
   removeFromComparePath,
   selectedBaseDate,
   stockKeyText,
+  validAsOf,
   type StockKey,
 } from './compare'
 import { CompareTable } from './CompareTable'
-import { COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM } from './AddToCompare'
+import { COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM, useRecentCompare } from './AddToCompare'
 import '../styles/compare.css'
 
 // The directory with this comparison (and its base date) carried, so each row's 「加入比較」 adds to it and the way
@@ -41,13 +45,6 @@ export const COMPARE_LOADING_LABEL = '比較資料載入中…'
 export const COMPARE_ERROR_TEXT = '資料暫時無法載入。'
 export const COMPARE_BAD_REQUEST_TEXT = '網址裡的股票或基準日格式不對，無法比較。'
 export const LATEST_LINK_TEXT = '改看最新資料'
-
-// ?as_of= is a calendar day (YYYY-MM-DD that exists); anything else is not asked for.
-export function validAsOf(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const day = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
-}
 
 // A typed code: the suggestion whose symbol is the code (the first, when both exchanges list it), else the only one.
 export function pickSuggestion<T extends StockKey>(code: string, items: readonly T[]): T | null {
@@ -89,10 +86,13 @@ function AddStockForm({ keys, asOf }: { keys: readonly StockKey[]; asOf: string 
 }
 
 // /compare (Issue 1670): 2～5 stocks on one base date. The stocks and the base date are the URL's (?stocks=…&as_of=…);
-// nothing is stored on the server.
+// opening it makes it the comparison this browser remembers for 「加入比較」 (Issue 1725); nothing is stored on the server.
 export function ComparePage() {
   const [params] = useSearchParams()
+  const location = useLocation()
   const navigate = useNavigate()
+  const recent = useRecentCompare()
+  useEffect(() => rememberOpenedCompare(location.search), [location.search])
   const keys = parseStockKeys(params.get('stocks'))
   const asOf = params.get('as_of') ?? ''
   const badAsOf = asOf !== '' && !validAsOf(asOf)
@@ -105,6 +105,16 @@ export function ComparePage() {
   })
   const data = query.data
   const shift = data ? baseDateShiftText(data) : null
+  // Removing the last stock ends the comparison: nothing is left to add to.
+  const remove = (key: StockKey) => {
+    const path = removeFromComparePath(key, keys, asOf || null)
+    if (keys.length <= 1) clearRecentCompare()
+    navigate(path)
+  }
+  const clear = () => {
+    clearRecentCompare()
+    navigate(comparePath([]))
+  }
   return <div className="page compare-page">
     <section className="page-title">
       <div className="page-title-row"><h1>比較</h1></div>
@@ -121,6 +131,7 @@ export function ComparePage() {
           </select>
         </label>}
         <span className="small-note compare-count">{compareCountText(keys.length)}</span>
+        {(keys.length > 0 || recent) && <button type="button" className="btn btn-ghost btn-sm compare-clear" onClick={clear}>{CLEAR_COMPARE_LABEL}</button>}
       </div>
       {shift && <p className="small-note compare-shift">{shift}</p>}
       {badAsOf || (query.error instanceof ApiError && query.error.status === 422 && !data)
@@ -130,12 +141,12 @@ export function ComparePage() {
             action={<Link className="text-link" to={comparePath(keys)}>{LATEST_LINK_TEXT}</Link>}
           />
         : !ready
-        ? keys.length > 0 && <ul className="compare-pending">{keys.map((key) => <li key={stockKeyText(key)}>{key.symbol}<button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate(removeFromComparePath(key, keys, asOf || null))}>移除</button></li>)}</ul>
+        ? keys.length > 0 && <ul className="compare-pending">{keys.map((key) => <li key={stockKeyText(key)}>{key.symbol}<button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(key)}>移除</button></li>)}</ul>
         : query.isLoading
           ? <Skeleton lines={8} label={COMPARE_LOADING_LABEL} />
           : query.error && !data
             ? <EmptyState title={COMPARE_ERROR_TEXT} action={<RetryButton onRetry={() => void query.refetch()} label="重試載入這頁的資料" />} />
-            : data && <CompareTable data={data} onRemove={(key) => navigate(removeFromComparePath(key, keys, asOf || null))} />}
+            : data && <CompareTable data={data} onRemove={remove} />}
     </Card>
   </div>
 }

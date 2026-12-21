@@ -20,8 +20,9 @@
 | `/watch` | 我的追蹤 | 加入追蹤的候選之後怎麼走（模擬）、庫存有沒有風險、還有哪些快成立：持倉風險（我的庫存）、追蹤計畫（待觸發／已觸發），之後是行動列表：持倉風險、今日候選與其他成立條件、接近成立的標的；頁尾是追蹤回看（已結束的模擬結果，預設收合、標題列寫筆數，#649）；其他觀察與資料不足預設不列（[UI_COPY_SPEC §5](UI_COPY_SPEC.md#5-行動中心的分級與預設篩選)）。舊網址 `/actions` 轉到這裡（保留查詢與 `#plan-<id>`）。 |
 | `/themes`、`/themes/:id` | 族群 | 官方產業與題材、熱度、廣度、集中度及資料限制。 |
 | `/stocks`、`/stocks/:exchange/:symbol` | 個股 | 四個判斷面向、條件計畫與完整證據。 |
-| `/compare` | 個股比較（由個股頁、名單與個股目錄的「加入比較」進入，不在主導航） | 2～5 檔在同一個基準日並排：相對強弱、量價、籌碼、營收、估值與風險，每欄標來源與資料日期，缺值寫「—」與原因、不補 0；只陳述、不排名（[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)，[個股比較](spec/compare.md)）。選擇與基準日只在網址（`?stocks=…&as_of=…`），伺服端不存。 |
+| `/compare` | 個股比較（由個股頁、名單與個股目錄的「加入比較」進入，不在主導航） | 2～5 檔在同一個基準日並排：相對強弱、量價、籌碼、營收、估值與風險，每欄標來源與資料日期，缺值寫「—」與原因、不補 0；只陳述、不排名（[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)，[個股比較](spec/compare.md)）。選擇與基準日在網址（`?stocks=…&as_of=…`）；瀏覽器另記住最近一次打開的比較，網址沒帶比較的頁按「加入比較」就加進它（最多 5 檔、沿用基準日），比較頁可清除（[#1725](https://github.com/YiCheng0608/stock-lab/issues/1725)）。伺服端不存。 |
 | `/ai-picks` | AI 推薦逐筆（由今日名單的 AI 名單與我的追蹤的 AI 計畫卡進入，不在主導航） | AI 名單每一筆的推送狀態（實際推送／補跑／未推送／無發送紀錄）、模型與提示版本、理由、進場區與停損目標、目前模擬浮盈虧（標價格日期）與模擬結果；只讀既有紀錄（[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)，[AI 推薦逐筆](spec/ai_list_trace.md)）。 |
+| `/workbench` | 選股工作台（由今日名單「熱門族群」標題列與族群頁頁首進入，不在主導航） | 我的股票與族群資金現在怎麼走：依序我的關注（持股、追蹤、自選與其族群的升溫退潮、在兩份 AI 名單的狀態）→ 族群資金流（熱門前 5、流入流出）→ 5／10／20 日輪動 → 熱門股在短線、波段名單的狀態；各區自己載入、標來源與資料日，缺值寫「—」與原因；只描述、不是選股規則，不放價位與報酬（[#1711](https://github.com/YiCheng0608/stock-lab/issues/1711)，[選股工作台](spec/workbench.md)）。分頁、窗口與排序在網址（`?board=&window=&sort=`）。 |
 | `/strategy` | 策略說明 | 目前策略的規則本身：策略名稱（順勢籌碼型）、突破型與回踩型的成立條件、三個確認條件的門檻與評分四分項的權重（[UI_COPY_SPEC §13](UI_COPY_SPEC.md#13-策略說明)）；名單怎麼讀、研究結論與「不做的事」不放頁面（#729）。 |
 | `/system` | 系統（頁尾入口，不在主導航） | 新聞清單、技術回測、資料覆蓋度、策略版本、資料品質與用語表的連結，各一行用途（#631）。 |
 | `/news`、`/news/:id` | 新聞（由系統頁進入，不在主導航） | 新資訊、來源、相關標的與已知／推論／未知的影響。 |
@@ -83,7 +84,7 @@ DecisionSummary 是聚合層，不是新策略。計畫、預測、模擬成交�
 ## 7. API、搜尋與資訊層級
 
 - 目錄採 `page/page_size`；新聞與行動等列表依端點採 `cursor/limit`。列表回傳 items 與 meta，明示排序、分頁和資料截止；標的以 `exchange + symbol` 識別。
-- 首頁的頁首資料列與大盤摘要讀 `GET /api/home/summary`，持倉風險提示讀 `GET /api/home/holdings`，兩支都只讀、不寫 DB，同名欄位與 `GET /api/dashboard` 同值；`/api/dashboard` 保留給大盤頁與舊用戶端（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)，預算與拆法見 [SCHEDULING](ops/SCHEDULING.md#首頁的預算與只讀)）。
+- 首頁的頁首資料列與大盤摘要讀 `GET /api/home/summary`，持倉風險提示讀 `GET /api/home/holdings`，兩支都只讀、不寫 DB，同名欄位與 `GET /api/dashboard` 同值；大盤頁的大盤概況與指數總表也讀 `/api/home/summary`，和首頁共用前端快取（[#1723](https://github.com/YiCheng0608/stock-lab/issues/1723)）；`/api/dashboard` 保留給舊用戶端（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)，預算與拆法見 [SCHEDULING](ops/SCHEDULING.md#首頁的預算與只讀)）。
 - 搜尋只在 Enter／按鈕提交，draft 不呼叫 API；清除後回預設列表。
 - 持倉保留新增／更新／刪除、精確股數與每股成本；刪除需明確操作及結果／錯誤回饋。
 - enum、raw 與規則版本只在研究／診斷層顯示；日常頁使用 [UI_COPY_SPEC](UI_COPY_SPEC.md) 的中文與單位。
