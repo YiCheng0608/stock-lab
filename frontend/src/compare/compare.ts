@@ -97,8 +97,8 @@ export function parseRecentCompare(raw: string | null | undefined): RecentCompar
   if (typeof stocks !== 'string') return null
   const keys = parseStockKeys(stocks)
   if (!keys.length || keys.map(stockKeyText).join(',') !== stocks) return null
-  if (asOf !== null && (typeof asOf !== 'string' || !validAsOf(asOf))) return null
-  return { keys, asOf }
+  if (asOf === null) return { keys, asOf: null }
+  return typeof asOf === 'string' && validAsOf(asOf) ? { keys, asOf } : null
 }
 
 export function readRecentCompare(storage: CompareStorage | null = browserCompareStorage()): RecentCompare | null {
