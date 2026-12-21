@@ -11,7 +11,7 @@ table lacks.
 
 - 占比 ``share(d)``: the members' available turnover (``market_bars.turnover`` with
   ``turnover_status=available``) over the day's total of every stock / ipo; None
-  when the day has no total. A member without an available turnover adds nothing
+  when the day has no total or no member has an available turnover. A member without an available turnover adds nothing
   (no 0 was measured) and is counted in ``turnover_missing``.
 - 占比變化 ``Δ_N = share(T) − mean(share(T−N … T−1))`` in percentage points; None
   when any of the N days before T has no share.
@@ -77,7 +77,8 @@ def shares(
 ) -> list[float | None]:
     """The members' share of the day's total turnover, per session. A member without
     an available turnover that day adds nothing (it is no 0 that was measured: the
-    count of such members is ``turnover_missing``); a day without a total is None."""
+    count of such members is ``turnover_missing``); a day without a total, or with
+    no member having an available turnover, is None."""
 
     ids = list(members)
     out: list[float | None] = []
@@ -86,7 +87,10 @@ def shares(
             out.append(None)
             continue
         values = [turnover.get(i, [None] * len(totals))[k] for i in ids]
-        out.append(sum(value for value in values if value is not None) / total)
+        kept = [value for value in values if value is not None]
+        # No member with an available turnover: nothing was measured, so no share
+        # (a 0 here would read as a group the money left, #1734).
+        out.append(sum(kept) / total if kept else None)
     return out
 
 
@@ -375,7 +379,7 @@ def instruments(db: Session, ids: Iterable[int]) -> dict[int, Any]:
 
 # --- the workbench's flow (GET /api/workbench/flow) --------------------------------------
 
-WORKBENCH_VERSION = "workbench_flow_v1"
+WORKBENCH_VERSION = "workbench_flow_v2"
 WORKBENCH_SPEC = "docs/spec/workbench.md"
 REPRESENTATIVES = 3
 MOVERS = 3

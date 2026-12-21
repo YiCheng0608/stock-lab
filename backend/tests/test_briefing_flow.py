@@ -635,6 +635,34 @@ def test_a_failed_list_still_reads_outside_and_capped_from_its_pool(db):
     )
 
 
+def test_a_group_without_turnover_on_t_is_no_data_and_not_outflow(db):
+    """ind_b's members have T's close but no available turnover on T (#1734): the
+    share is no data, not 0, so ind_b is in neither inflow nor outflow (with 0 it was
+    outflow's first, −37.5 pp) and its hot row says 無資料. th_x keeps A1 and X1."""
+
+    ids = _market(db)
+    for symbol in ("B1", "B2", "B3"):
+        for bar in db.query(MarketBar).filter(
+            MarketBar.instrument_id == ids[symbol], MarketBar.trading_date == T
+        ):
+            bar.turnover_status = "unknown"
+    db.commit()
+    section = flow.compute(db, D)
+    assert section["version"] == "briefing_flow_v2"
+    industry = section["boards"][flow.INDUSTRY]
+    assert [g["group_id"] for g in industry["outflow"]] == []
+    assert [g["group_id"] for g in industry["inflow"]] == ["ind_a"]
+    b = _board(section, flow.INDUSTRY)["ind_b"]
+    assert (b["share"], b["share_change_pp"], b["trend"]) == (None, None, flow.NO_DATA)
+    assert b["prior_share"] == pytest.approx(0.375)
+    assert b["turnover_missing"] == 3
+    # Some members missing: the others count (A1 200 + X1 100 of T's 850).
+    x = _board(section, flow.THEME)["th_x"]
+    assert x["share"] == pytest.approx(300 / 850)
+    assert x["turnover_missing"] == 1
+    assert flow_text._flow_line(b).startswith("占比 無資料（前 5 日均 37.50%，無資料）")
+
+
 def test_a_member_halted_on_t_is_not_a_missing_turnover():
     # H has closes before T but none on T (halted): not counted; M has T's close and
     # no available turnover: counted.

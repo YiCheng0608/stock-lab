@@ -311,6 +311,93 @@ def test_a_member_missing_one_day_counts_nothing_that_day_and_no_zero(db):
     assert a["share_change_pp_5"] == pytest.approx(7.5)
 
 
+# --- #1734: members without any available turnover are no share, not 0 ---------------
+
+# Six sessions (T last) of three members that fall 10 % on T while TAIEX is flat: with
+# a share of 0 on T the group would read 退潮 (a negative change and strength).
+_CLOSES = {1: [10.0] * 5 + [9.0], 2: [10.0] * 5 + [9.0], 3: [10.0] * 5 + [9.0]}
+_TOTALS = [1000.0] * 6
+_INDEX = [100.0] * 6
+
+
+def test_shares_all_members_missing_is_none_not_zero():
+    turnover = {1: [100.0] * 5 + [None], 2: [100.0] * 5 + [None], 3: [None] * 6}
+    assert gf.shares(turnover, [1, 2, 3], _TOTALS) == [0.2] * 5 + [None]
+    # A member that has no row at all counts as missing too.
+    assert gf.shares({}, [1, 2], [1000.0, None]) == [None, None]
+
+
+def test_a_group_with_no_member_turnover_on_t_is_no_share_change_or_trend():
+    turnover = {i: [100.0] * 5 + [None] for i in (1, 2, 3)}
+    flow = gf.group_flow(
+        "g", gf.INDUSTRY, "g", [1, 2, 3], _CLOSES, turnover, _TOTALS, _INDEX
+    )
+    assert flow.share is None
+    assert flow.prior_share == pytest.approx(0.3)
+    assert flow.share_change is None
+    assert flow.rs_n == pytest.approx(-0.1)  # the strength is still measured
+    assert flow.trend == gf.NO_DATA
+    assert flow.turnover_missing == 3
+    figures = gf.rotation([1, 2, 3], _CLOSES, turnover, _TOTALS, _INDEX, (5,))
+    assert (figures["share"], figures["share_change_pp_5"]) == (None, None)
+    assert figures["trend_5"] == gf.NO_DATA
+
+
+def test_a_day_with_no_member_turnover_in_the_base_is_no_base():
+    turnover = {i: [100.0, None, 100.0, 100.0, 100.0, 100.0] for i in (1, 2, 3)}
+    flow = gf.group_flow(
+        "g", gf.INDUSTRY, "g", [1, 2, 3], _CLOSES, turnover, _TOTALS, _INDEX
+    )
+    assert flow.share == pytest.approx(0.3)
+    assert (flow.prior_share, flow.share_change, flow.trend) == (None, None, gf.NO_DATA)
+
+
+def test_some_members_missing_count_the_others_and_are_turnover_missing():
+    turnover = {1: [100.0] * 6, 2: [100.0] * 5 + [50.0], 3: [100.0] * 5 + [None]}
+    flow = gf.group_flow(
+        "g", gf.INDUSTRY, "g", [1, 2, 3], _CLOSES, turnover, _TOTALS, _INDEX
+    )
+    assert flow.share == pytest.approx(0.15)  # 150 of 1,000, member 3 adds nothing
+    assert flow.share_change == pytest.approx(-15.0)
+    assert flow.turnover_missing == 1
+    assert flow.trend == gf.COOLING
+
+
+def test_a_day_without_a_total_is_none_whatever_the_members():
+    turnover = {1: [100.0] * 6}
+    assert gf.shares(turnover, [1], [1000.0, 0.0, None, 1000.0, 1000.0, 1000.0]) == [
+        0.1,
+        None,
+        None,
+        0.1,
+        0.1,
+        0.1,
+    ]
+
+
+def test_a_group_without_turnover_on_t_in_the_db_is_neither_inflow_nor_outflow(db):
+    """ind_b's three members have T's close but no available turnover on T: no share,
+    no change, 無資料, and not in outflow (with a share of 0 it led outflow)."""
+
+    ids = _market(db)
+    for symbol in ("B1", "B2", "B3"):
+        for bar in db.query(MarketBar).filter(
+            MarketBar.instrument_id == ids[symbol], MarketBar.trading_date == T
+        ):
+            bar.turnover_status = "unknown"
+    db.commit()
+    section = gf.workbench_flow(db, T)
+    b = _groups(section, gf.INDUSTRY)["ind_b"]
+    assert b["share"] is None
+    for n in gf.WINDOWS:
+        assert b[f"share_change_pp_{n}"] is None, n
+        assert b[f"trend_{n}"] == gf.NO_DATA, n
+    assert b["turnover_missing"] == 3
+    board = section["boards"][gf.INDUSTRY]
+    assert "ind_b" not in [g["group_id"] for g in board["outflow"]]
+    assert "ind_b" not in [g["group_id"] for g in board["inflow"]]
+
+
 def test_fewer_than_three_members_with_a_return_is_no_strength(db):
     _market(db)
     c = _groups(gf.workbench_flow(db, T), gf.INDUSTRY)["ind_c"]
@@ -522,7 +609,11 @@ def test_the_briefing_section_is_the_same_json_as_before_the_extraction():
     out["missing"] = flow.compute(db, before.D)
     out["short"] = flow.compute(_briefing_db(), before.D)
     printed = json.dumps(out, ensure_ascii=False, sort_keys=True, indent=1, default=str)
-    assert printed + "\n" == GOLDEN.read_text(encoding="utf-8")
+    # #1734 raised the version only (none of these groups lacks every member's
+    # turnover), so the file stays as the pre-#1709 code printed it.
+    assert flow.VERSION == "briefing_flow_v2"
+    golden = GOLDEN.read_text(encoding="utf-8")
+    assert printed + "\n" == golden.replace('"briefing_flow_v1"', '"briefing_flow_v2"')
 
 
 def test_the_5_session_change_is_the_briefings_number():

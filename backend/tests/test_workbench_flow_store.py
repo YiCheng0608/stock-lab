@@ -127,11 +127,12 @@ def test_the_stored_keys_are_the_computed_keys(engine):
     assert stored == {**computed, "requested_date": T.isoformat()}
 
 
-# The key paths of workbench_flow_v1 (``[]`` a list's items, ``<board>`` either board;
-# the fixture has rows in every list but the theme board's outflow, which the industry
-# board's covers). Frozen with the version: a stored day keeps the shape it was written
+# The key paths of workbench_flow_v2, the same as v1's (#1734 changed a value, the
+# share of a group whose members have no turnover, not a field). ``[]`` is a list's
+# items, ``<board>`` either board; the fixture has rows in every list but the theme
+# board's outflow, which the industry board's covers. Frozen with the version: a stored day keeps the shape it was written
 # with, so changing a field without a new WORKBENCH_VERSION would serve two shapes.
-V1_KEY_PATHS = frozenset(
+KEY_PATHS = frozenset(
     {
         ".version",
         ".spec",
@@ -225,8 +226,8 @@ def test_a_field_change_needs_a_new_version(db_flow):
     stays: change the version and this set together (docs/spec/workbench.md 存表)."""
 
     assert (gf.WORKBENCH_VERSION, _shape(db_flow)) == (
-        "workbench_flow_v1",
-        V1_KEY_PATHS,
+        "workbench_flow_v2",
+        KEY_PATHS,
     ), "欄位改了要升 WORKBENCH_VERSION 並換這份集合"
 
 
@@ -264,14 +265,14 @@ def test_a_rerun_of_the_same_day_replaces_the_row_with_the_same_payload(
 # --- AC-2: a day the table lacks is computed ------------------------------------------
 
 
-def test_a_day_without_a_row_or_with_another_version_is_computed(engine, client):
+def test_a_day_without_a_row_or_with_an_older_version_is_computed(engine, client):
     _store(SESSIONS[-2])
     assert client.get(ROUTE).json()["source"] == "computed"  # T has no row
     earlier = client.get(ROUTE, params={"date": SESSIONS[-2].isoformat()}).json()
     assert earlier["source"] == "stored"
     with Session(engine) as db:
         row = db.scalars(select(WorkbenchFlow)).one()
-        row.version = "workbench_flow_v0"
+        row.version = "workbench_flow_v1"  # the version before #1734: not read
         db.commit()
     again = client.get(ROUTE, params={"date": SESSIONS[-2].isoformat()}).json()
     assert again["source"] == "computed"
