@@ -35,6 +35,7 @@ import app.api as api_module
 import app.main as main_module
 from app import decision, decision_market_reads, migration_revisions, migrations
 from app.db import Base, enable_sqlite_foreign_keys
+from app.latest_rows import ranked_ids
 from app.decision_market_reads import (
     _project,
     load_decision_market_reads,
@@ -238,6 +239,104 @@ def test_decision_context_loads_the_newest_chips_and_quality_row_only(db):
     assert context["quality_by_key"][key].as_of_date == days[50]
     assert loads["ChipSnapshot"] == 120 + 1
     assert loads["DataQuality"] == 1
+
+
+def reference_chip_ids(db, ids, as_of, limit):
+    """The chip ids _prepare_decision_context kept before #1724: a ROW_NUMBER() window."""
+
+    where = (ChipSnapshot.instrument_id.in_(ids),)
+    if as_of:
+        where += (ChipSnapshot.trading_date <= as_of,)
+    return set(
+        db.scalars(
+            ranked_ids(
+                ChipSnapshot.id,
+                partition_by=ChipSnapshot.instrument_id,
+                order_by=(desc(ChipSnapshot.trading_date), desc(ChipSnapshot.id)),
+                where=where,
+                limit=limit,
+            )
+        )
+    )
+
+
+@pytest.fixture
+def chips(db):
+    """Many rows, fewer rows than the window, one row, none, ids out of date order."""
+
+    full = instrument(db, "2330")
+    short = instrument(db, "2317")
+    single = instrument(db, "2454")
+    empty = instrument(db, "6488")
+    # Written newest first, so the ids do not follow the dates.
+    for offset in range(200):
+        chip(db, full, D0 - timedelta(days=offset))
+    for offset in range(0, 60, 2):
+        chip(db, short, D0 - timedelta(days=offset))
+    chip(db, single, D0 - timedelta(days=500))
+    db.commit()
+    return full, short, single, empty
+
+
+@pytest.mark.parametrize(
+    "as_of",
+    [None, D0, D0 - timedelta(days=50), D0 - timedelta(days=499), date(1999, 1, 1)],
+)
+@pytest.mark.parametrize("limit", [0, 1, 20, 120, 500])
+def test_newest_chip_ids_keep_the_rows_of_the_window(db, chips, as_of, limit):
+    ids = [item.id for item in chips] + [999]
+    assert set(
+        db.scalars(decision.newest_chip_ids(ids, as_of, limit))
+    ) == reference_chip_ids(db, ids, as_of, limit)
+
+
+def _context_statements(engine, db, as_of, ids):
+    seen = []
+
+    def record(_conn, _cursor, statement, parameters, *_args):
+        seen.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        decision._prepare_decision_context(db, as_of, ids)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return seen
+
+
+def _plan(db, statement, parameters):
+    return " | ".join(
+        str(row[-1])
+        for row in db.connection().exec_driver_sql(
+            f"EXPLAIN QUERY PLAN {statement}", parameters
+        )
+    )
+
+
+@pytest.mark.parametrize("table", ["chip_snapshots", "market_bars"])
+def test_decision_context_finds_the_kept_rows_on_the_index(engine, db, chips, table):
+    """The page's chip and bar rows are picked on the (instrument, date) index, not ranked (#1724).
+
+    A ROW_NUMBER() window reads every row of the instruments from the table
+    (a CO-ROUTINE over a table search); the kept ids come from covering-index
+    searches, and only the kept rows are read.
+    """
+
+    full, short, single, empty = chips
+    for offset in range(130):
+        bar(db, full, D0 - timedelta(days=offset))
+    db.commit()
+    ids = [full.id, short.id, single.id, empty.id]
+    statements = [
+        item
+        for item in _context_statements(engine, db, D0, ids)
+        if f"FROM {table}" in item[0] and "SELECT" in item[0].upper()
+    ]
+    assert len(statements) == 1
+    plan = _plan(db, *statements[0])
+    assert "CO-ROUTINE" not in plan, plan
+    assert "COVERING INDEX sqlite_autoindex_" + table in plan, plan
+    assert "SCAN" not in plan.replace("SCAN CONSTANT ROW", ""), plan
 
 
 # ---- decision market reads: the same rows as the Python window ----
