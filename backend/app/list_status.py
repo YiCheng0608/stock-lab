@@ -486,12 +486,14 @@ def _group_ids(
             (GroupMembership.valid_to.is_(None)) | (GroupMembership.valid_to >= day),
         )
     )
+    # Two spans of one membership may both cover DAY (the key has valid_from): once.
+    found: dict[int, dict[str, set]] = {i: {b: set() for b in BOARDS} for i in out}
     for instrument_id, group_type, group_id in rows:
-        out[instrument_id][board_of[group_type]].append(group_id)
-    for boards in out.values():
-        for groups in boards.values():
-            groups.sort()
-    return out
+        found[instrument_id][board_of[group_type]].add(group_id)
+    return {
+        i: {board: sorted(groups) for board, groups in boards.items()}
+        for i, boards in found.items()
+    }
 
 
 def mine(db: Session, session_date: date | None) -> dict[str, Any]:

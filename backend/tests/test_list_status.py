@@ -28,12 +28,14 @@ from test_perf_timing import (  # noqa: F401  (fixtures)
     timed,
 )
 
+from app import group_flow as gf
 from app import list_status as ls
 from app import response_cache
 from app.api import get_db, router
 from app.db import Base, enable_sqlite_foreign_keys
 from app.models import (
     AiListReading,
+    GroupMembership,
     Instrument,
     PortfolioPosition,
     TrackingPlan,
@@ -317,6 +319,31 @@ def test_mine_lists_holdings_open_plans_and_the_watchlist(db):
             assert stock["status"][kind] == expected.as_dict()
     assert by_symbol["A1"]["status"][ls.HOLD]["code"] == ls.SELECTED
     assert by_symbol["O1"]["status"][ls.HOLD]["code"] == ls.OUTSIDE
+
+
+def test_a_membership_with_two_spans_over_t_is_one_group_id(db):
+    """The membership key has valid_from: two spans of one group and stock may both
+    cover T (PR #1718 review 2); the group is listed once."""
+
+    ids = before._market(db)
+    db.add(
+        GroupMembership(
+            group_id="ind_a", instrument_id=ids["A1"], valid_from=date(2026, 6, 1)
+        )
+    )
+    db.add(PortfolioPosition(instrument_id=ids["A1"], shares=1000))
+    db.commit()
+    (stock,) = ls.mine(db, D)["stocks"]
+    assert stock["industry_ids"] == ["ind_a"]
+    assert stock["theme_ids"] == ["th_x"]
+
+
+def test_the_hot_groups_and_representatives_count_as_the_briefings():
+    """The AC-1 fixture has fewer than 5 groups a board: the counts are locked here
+    (PR #1718 review 1)."""
+
+    assert gf.TOP_GROUPS == flow.TOP_GROUPS == 5
+    assert gf.REPRESENTATIVES == flow.REPRESENTATIVES == 3
 
 
 def test_mine_without_any_stock_or_list(db):

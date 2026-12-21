@@ -83,7 +83,7 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 | `boards.<industry\|theme>`（`hot-stocks`） | `board`、`label`、`rank_source`、`rank_date`、`empty_reason`（同 `flow`）、`groups[]`：熱門前 5（T 的名次，同 briefing_flow 熱門族群）的 `group_id`、`name`、`rank`、`representatives[]`（T 可用成交金額最大的 3 檔：`instrument_id`、`exchange`、`symbol`、`name`、`turnover`、`status`） |
 | `stocks[]`（`mine`） | `instrument_id`、`exchange`、`symbol`、`name`、`sources`（`holding`／`plan`／`watchlist`，可多個）、`industry_ids`、`theme_ids`（T 有效的 `member`、active 群組）、`status`；依持股 → 追蹤 → 自選、同類依代號排 |
 
-- 三支都只讀、不寫 DB。名單狀態的判定沿用 briefing_flow 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
+- 三支都只讀、不寫 DB。名單狀態的判定與早報同一份 `app.list_status` 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
 - **個人資料隔離**（#1666）：兩支共用端點的回應不含持股、追蹤、自選推導的欄位，也不收個人參數；個人資料只由 `mine` 提供，前端把兩邊合併來標「我的 N 檔」與排序。計時紀錄照 #1661 共通規則 2，不記持股與查詢值。
 - 效能目標：正式 DB 唯讀副本、關快取，30 次串行請求 P95 ≤ 1.5 秒（#1661 共通規則 1）。
 
