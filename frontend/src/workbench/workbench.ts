@@ -100,6 +100,30 @@ export const trendLabel = (trend: WorkbenchTrend | string | null | undefined): s
 export const SHARE_MISSING = '當天沒有成交總額'
 export const changeMissing = (window: number) => `前 ${window} 日占比不全`
 export const STRENGTH_MISSING = '有報酬的成員不足 3 檔'
+// The answer's sessions are T and up to 20 before it: a window of N needs N + 1 of them.
+export const historyMissing = (window: number) => `加權指數歷史不足 ${window + 1} 天`
+export function strengthMissing(window: number, sessions: number): string {
+  return sessions < window + 1 ? historyMissing(window) : STRENGTH_MISSING
+}
+export const PRIOR_RANK_MISSING = '5 日前沒有名次'
+export const NO_REPRESENTATIVES = '無可用成交金額的成員'
+// turnover_missing: members without a usable turnover on T. All of them: the group's share is the API's 0.0, which is
+// not a value (docs/spec/workbench.md 空資料; the backend's 0.0 is left to a later version), so the page writes 「—」.
+export const TURNOVER_ALL_MISSING = '成員都沒有成交金額'
+export const turnoverMissingText = (count: number) => `${count} 檔無成交金額`
+export const allTurnoverMissing = (group: Pick<WorkbenchFlowGroup, 'members' | 'turnover_missing'>) => group.members > 0 && group.turnover_missing >= group.members
+export function shareCell(group: WorkbenchFlowGroup): { text: string | null; reason: string } {
+  if (allTurnoverMissing(group)) return { text: null, reason: TURNOVER_ALL_MISSING }
+  return { text: shareText(group.share), reason: SHARE_MISSING }
+}
+export function changeCell(group: WorkbenchFlowGroup, window: WorkbenchWindow): { text: string | null; reason: string } {
+  if (allTurnoverMissing(group)) return { text: null, reason: TURNOVER_ALL_MISSING }
+  return { text: changeText(changeOf(group, window)), reason: changeMissing(window) }
+}
+// Some members without a turnover: said on the row (the share counts the others only).
+export const partialTurnoverText = (group: Pick<WorkbenchFlowGroup, 'members' | 'turnover_missing'>) =>
+  group.turnover_missing > 0 && !allTurnoverMissing(group) ? turnoverMissingText(group.turnover_missing) : null
+export const PP = '百分點'
 export const NOT_RANKED = '未排名'
 export const BREADTH_MISSING = '沒有 1 日報酬'
 
@@ -117,17 +141,22 @@ const ANSWER_EMPTY: Record<string, string> = {
   no_taiex_session: '沒有加權指數的交易日',
   no_ai_list_reading: '還沒有任何一天的名單判讀',
 }
-export function answerEmptyText(reason: string | null | undefined): string | null {
+// The reason alone (an EmptyState already says 無資料) and the sentence of a line.
+export function answerEmptyReason(reason: string | null | undefined): string | null {
   if (!reason) return null
-  return `無資料（${ANSWER_EMPTY[reason] ?? '原因未提供'}）`
+  return ANSWER_EMPTY[reason] ?? '原因未提供'
+}
+export function answerEmptyText(reason: string | null | undefined): string | null {
+  const why = answerEmptyReason(reason)
+  return why === null ? null : `無資料（${why}）`
 }
 
 // ---- sources and dates (DESIGN_SYSTEM §7: a source line per block, Chinese names, no version codes) ----
 
 export const FLOW_SOURCE = '證交所、櫃買中心日成交與加權指數（規則計算）'
 export const flowRankSource = (board: Pick<WorkbenchFlowBoard, 'rank_source'>) => `名次：${rankSourceName(board.rank_source)}`
-export const HOT_SOURCE = 'AI 短線名單、AI 持有名單'
-export const MINE_SOURCE = '我的持股、追蹤計畫與自選'
+export const HOT_SOURCE = 'AI 短線名單、AI 波段名單'
+export const MINE_SOURCE = '我的持股、追蹤計畫與自選；短線、波段：AI 短線名單、AI 波段名單'
 export const LIST_DATE_LABEL = '名單日'
 export const AI_MARK = 'AI 推論'
 
@@ -201,6 +230,22 @@ export function hotGroups(data: WorkbenchHotStocksResponse, board: WorkbenchBoar
   return sort === 'mine' ? mineFirst(groups, mine) : [...groups]
 }
 
+// A stock's industry or theme cell (#1711 review 1): why it has none, apart from the flow answer still loading or failed.
+export const GROUPS_LOADING = '族群資料載入中…'
+export const GROUPS_FAILED = '族群資料暫時無法載入（重試在族群資金流）'
+export const GROUPS_NO_DATE = '名單日之前沒有資料日'
+export const GROUPS_NONE = '當天不屬於任何有效族群'
+export const GROUPS_UNKNOWN = '族群資料沒有這幾個族群'
+export type GroupsCell = { groups: WorkbenchFlowGroup[]; reason: string | null; loading: boolean }
+export function groupsCell(ids: readonly string[] | null, board: WorkbenchFlowBoard | undefined, flow: { loading: boolean; failed: boolean }): GroupsCell {
+  if (ids === null) return { groups: [], reason: GROUPS_NO_DATE, loading: false }
+  if (ids.length === 0) return { groups: [], reason: GROUPS_NONE, loading: false }
+  if (flow.loading) return { groups: [], reason: GROUPS_LOADING, loading: true }
+  if (flow.failed || !board) return { groups: [], reason: GROUPS_FAILED, loading: false }
+  const groups = groupsOf(ids, board)
+  return { groups, reason: groups.length ? null : GROUPS_UNKNOWN, loading: false }
+}
+
 // A stock's groups by board, by name from the flow answer (in its rank order); ids it does not know are left out.
 export function groupsOf(ids: readonly string[] | null, board: WorkbenchFlowBoard | undefined): WorkbenchFlowGroup[] {
   if (!ids || !board) return []
@@ -224,11 +269,14 @@ export function statusDetailText(status: WorkbenchStatus): string {
 export const isSelected = (status: WorkbenchStatus | undefined) => status?.code === 'selected'
 export const isNoData = (status: WorkbenchStatus | undefined) => !status || status.code === 'no_data'
 
+// The reading row's status when neither the day's state nor a reason was read (never the code on screen).
+const LIST_STATUS_WORDS: Record<string, string> = { done: '已完成', failed: '失敗', rejected: '未通過核對', missing: '未產出', error: '讀取錯誤' }
+
 // 「短線：今日新單」, from #1603's briefing; without one, the list head's reason.
 export function listStateText(data: Pick<WorkbenchHotStocksResponse, 'lists'>, kind: WorkbenchListKind): string {
   const head = data.lists[kind]
-  const text = head?.briefing?.text ?? head?.reason_text ?? (head ? head.status : null)
-  return `${LIST_LABELS[kind]}：${text ?? '無資料'}`
+  const text = head?.briefing?.text ?? head?.reason_text ?? (head ? LIST_STATUS_WORDS[head.status] ?? null : null)
+  return `${LIST_LABELS[kind]}：${text ?? '—'}`
 }
 
 // The flow answer's T; the hot-stocks answer's D.

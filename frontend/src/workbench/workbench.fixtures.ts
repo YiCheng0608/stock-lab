@@ -63,7 +63,8 @@ export function flowResponse(overrides: Partial<WorkbenchFlowResponse> = {}): Wo
     source: 'stored',
     requested_date: T,
     data_date: T,
-    sessions: [T],
+    // T and the 20 sessions before it (the dates only count here).
+    sessions: Array.from({ length: 21 }, (_, index) => (index === 20 ? T : `2026-11-${String(index + 1).padStart(2, '0')}`)),
     windows: [5, 10, 20],
     total_turnover: 4.5e11,
     empty_reason: null,

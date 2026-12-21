@@ -44,8 +44,8 @@
 .workbench-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .workbench-status-grid dd { font-family: var(--font-body); }
 .workbench-card-line { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
-.workbench-hot-block { display: grid; gap: var(--space-2); }
-.workbench-hot-title { margin: var(--space-2) 0 0; }
+.workbench-card-class { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.workbench-turnover-note { white-space: nowrap; }
 
 @media (max-width: 640px) {
   .workbench-table-wrap { display: none; }

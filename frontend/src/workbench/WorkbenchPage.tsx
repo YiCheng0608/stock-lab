@@ -25,6 +25,9 @@ import type {
 import {
   AI_MARK,
   BREADTH_MISSING,
+  NO_REPRESENTATIVES,
+  PP,
+  PRIOR_RANK_MISSING,
   FLOW_SOURCE,
   HOT_SOURCE,
   INFLOW,
@@ -38,21 +41,19 @@ import {
   NO_MOVERS,
   OUTFLOW,
   SECTIONS,
-  SHARE_MISSING,
   SOURCE_LABELS,
-  STRENGTH_MISSING,
   WORKBENCH_BOARDS,
   WORKBENCH_QUERY_KEYS,
   WORKBENCH_SORTS,
   WORKBENCH_TITLE,
   WORKBENCH_WINDOWS,
+  answerEmptyReason,
   answerEmptyText,
   boardEmptyText,
-  changeMissing,
-  changeOf,
+  changeCell,
   changeText,
   flowRankSource,
-  groupsOf,
+  groupsCell,
   hotGroups,
   isNoData,
   isSelected,
@@ -61,14 +62,17 @@ import {
   mineCountText,
   mineIndex,
   parseView,
-  shareText,
+  shareCell,
   sortGroups,
   statusDetailText,
+  strengthMissing,
   strengthOfWindow,
   topGroups,
   trendLabel,
+  partialTurnoverText,
   trendOf,
   viewSearch,
+  type GroupsCell,
   type MineIndex,
   type WorkbenchSort,
   type WorkbenchView,
@@ -87,7 +91,17 @@ function Value({ text, reason }: { text: string | null; reason: string }) {
   return text === null ? <Missing reason={reason} /> : <span className="workbench-value">{text}</span>
 }
 
-function Strength({ value, reason = STRENGTH_MISSING }: { value: number | null; reason?: string }) {
+function Cell({ cell }: { cell: { text: string | null; reason: string } }) {
+  return <Value text={cell.text} reason={cell.reason} />
+}
+
+// 「N 檔無成交金額」 under a group's name when some members have none (the share counts the others).
+function TurnoverNote({ group }: { group: WorkbenchFlowGroup }) {
+  const note = partialTurnoverText(group)
+  return note ? <span className="workbench-detail workbench-turnover-note"> {note}</span> : null
+}
+
+function Strength({ value, reason }: { value: number | null; reason: string }) {
   if (value === null) return <Missing reason={reason} />
   const { text, tone } = relativeReturn(value)
   return <span className={`workbench-value tone-${tone}`}>{text}</span>
@@ -152,34 +166,44 @@ function Section({ section, badges, source, loading, error, onRetry, children }:
   )
 }
 
-type Query<T> = { data: T | undefined; isLoading: boolean; error: unknown; refetch: () => unknown }
+type Query<T> = { data: T | undefined; isLoading: boolean; isFetching: boolean; error: unknown; refetch: () => unknown }
+// Loading, also while a retry of a failed block is under way (the retry shows it is working).
+const loadingOf = (query: Query<unknown>) => query.isLoading || (Boolean(query.error) && !query.data && query.isFetching)
+type FlowState = { loading: boolean; failed: boolean }
 
 // ---- 我的關注 ----
 
-function GroupTrends({ groups }: { groups: readonly WorkbenchFlowGroup[] }) {
-  if (groups.length === 0) return <span className="workbench-reason">—</span>
-  return <span className="workbench-groups">{groups.map((group) => <span key={group.group_id} className="workbench-group"><GroupLink group={group} /> <Trends group={group} /></span>)}</span>
+function GroupTrends({ cell }: { cell: GroupsCell }) {
+  if (cell.loading) return <span className="workbench-reason">{cell.reason}</span>
+  if (cell.groups.length === 0) return <Missing reason={cell.reason ?? '—'} />
+  return <span className="workbench-groups">{cell.groups.map((group) => <span key={group.group_id} className="workbench-group"><GroupLink group={group} /> <Trends group={group} /></span>)}</span>
 }
 
 function SourceBadges({ stock }: { stock: WorkbenchMineStock }) {
   return <span className="workbench-sources">{stock.sources.map((source) => <Badge key={source} className="badge-compact">{SOURCE_LABELS[source]}</Badge>)}</span>
 }
 
-function MineSection({ mine, flow }: { mine: Query<WorkbenchMineResponse>; flow: WorkbenchFlowResponse | undefined }) {
+function MineSection({ mine, flow, flowState }: { mine: Query<WorkbenchMineResponse>; flow: WorkbenchFlowResponse | undefined; flowState: FlowState }) {
   const data = mine.data
   const industry = flow?.boards.industry
   const theme = flow?.boards.theme
+  const industryOf = (stock: WorkbenchMineStock) => groupsCell(stock.industry_ids, industry, flowState)
+  const themeOf = (stock: WorkbenchMineStock) => groupsCell(stock.theme_ids, theme, flowState)
   const columns: Array<Column<WorkbenchMineStock>> = [
     { key: 'stock', header: '股票', cell: (stock) => <StockLink stock={stock} /> },
     { key: 'sources', header: '來源', cell: (stock) => <SourceBadges stock={stock} /> },
-    { key: 'industry', header: '產業（5／10／20 日）', wrap: true, cell: (stock) => <GroupTrends groups={groupsOf(stock.industry_ids, industry)} /> },
-    { key: 'theme', header: '題材（5／10／20 日）', wrap: true, cell: (stock) => <GroupTrends groups={groupsOf(stock.theme_ids, theme)} /> },
+    { key: 'industry', header: '產業（5／10／20 日）', wrap: true, cell: (stock) => <GroupTrends cell={industryOf(stock)} /> },
+    { key: 'theme', header: '題材（5／10／20 日）', wrap: true, cell: (stock) => <GroupTrends cell={themeOf(stock)} /> },
     ...LIST_KINDS.map((kind): Column<WorkbenchMineStock> => ({ key: kind, header: LIST_LABELS[kind], wrap: true, cell: (stock) => <StatusCell kind={kind} status={stock.status[kind]} /> })),
   ]
   const empty = data ? answerEmptyText(data.empty_reason === 'no_ai_list_reading' ? null : data.empty_reason) : null
   return (
-    <Section section={SECTIONS.mine} loading={mine.isLoading} error={mine.error} onRetry={() => void mine.refetch()}
-      badges={data && data.stocks.length > 0 && <span className="workbench-badges"><span className="small-note">{listDateText(data.session_date)}</span></span>}
+    <Section section={SECTIONS.mine} loading={loadingOf(mine)} error={mine.error} onRetry={() => void mine.refetch()}
+      badges={data && data.stocks.length > 0 && <span className="workbench-badges">
+        {/* 短線、波段 are the AI lists' results (#1711 review 2): marked once in this block's head too. */}
+        <Badge tone="accent" className="badge-compact workbench-ai-mark">{AI_MARK}</Badge>
+        <span className="small-note workbench-list-date">{listDateText(data.session_date)}</span>
+      </span>}
       source={`來源：${MINE_SOURCE}`}>
       {data && (data.stocks.length === 0
         ? <p className="small-note workbench-empty-line">{MINE_EMPTY}</p>
@@ -192,8 +216,8 @@ function MineSection({ mine, flow }: { mine: Query<WorkbenchMineResponse>; flow:
               <dl className="board-card-grid workbench-card-grid workbench-status-grid">
                 {LIST_KINDS.map((kind) => <div key={kind}><dt>{LIST_LABELS[kind]}</dt><dd><StatusCell kind={kind} status={stock.status[kind]} /></dd></div>)}
               </dl>
-              <p className="workbench-card-line"><span className="workbench-label">產業</span> <GroupTrends groups={groupsOf(stock.industry_ids, industry)} /></p>
-              <p className="workbench-card-line"><span className="workbench-label">題材</span> <GroupTrends groups={groupsOf(stock.theme_ids, theme)} /></p>
+              <p className="workbench-card-line"><span className="workbench-label">產業</span> <GroupTrends cell={industryOf(stock)} /></p>
+              <p className="workbench-card-line"><span className="workbench-label">題材</span> <GroupTrends cell={themeOf(stock)} /></p>
             </div>
           )} />
         </>)}
@@ -204,14 +228,14 @@ function MineSection({ mine, flow }: { mine: Query<WorkbenchMineResponse>; flow:
 // ---- 族群資金流 ----
 
 function Representatives({ stocks, mine }: { stocks: ReadonlyArray<Pick<WorkbenchFlowStock, 'instrument_id' | 'exchange' | 'symbol' | 'name'>>; mine: MineIndex }) {
-  if (stocks.length === 0) return <span className="workbench-reason">—</span>
+  if (stocks.length === 0) return <Missing reason={NO_REPRESENTATIVES} />
   return <span className="workbench-reps">{stocks.map((stock) => <span key={stock.instrument_id} className="workbench-rep"><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge>}</span>)}</span>
 }
 
 function Rank({ group }: { group: WorkbenchFlowGroup }) {
   return <span className="workbench-rank">
     <b>{group.rank === null ? '—' : `#${group.rank}`}</b>
-    <span className="workbench-detail">5 日前 {group.prior_rank === null ? '—' : `#${group.prior_rank}`}</span>
+    <span className="workbench-detail">5 日前 {group.prior_rank === null ? `—（${PRIOR_RANK_MISSING}）` : `#${group.prior_rank}`}</span>
   </span>
 }
 
@@ -226,7 +250,7 @@ function Movers({ label, items }: { label: string; items: WorkbenchFlowBoard['in
     <span className="workbench-label">{label}</span>{' '}
     {items.length === 0
       ? <span className="workbench-reason">{NO_MOVERS}</span>
-      : items.map((item, index) => <span key={item.group_id}>{index > 0 && '、'}<GroupLink group={item} /> <span className="workbench-value">{changeText(item.share_change_pp_5)}</span></span>)}
+      : items.map((item, index) => <span key={item.group_id}>{index > 0 && '、'}<GroupLink group={item} /> <span className="workbench-value">{changeText(item.share_change_pp_5)}</span> {PP}</span>)}
   </p>
 }
 
@@ -234,24 +258,25 @@ function FlowSection({ flow, view, mine }: { flow: Query<WorkbenchFlowResponse>;
   const data = flow.data
   const board = data?.boards[view.board]
   const top = board ? topGroups(board, view.sort, mine) : []
+  const sessions = data?.sessions.length ?? 0
   const columns: Array<Column<WorkbenchFlowGroup>> = [
     { key: 'rank', header: '名次', cell: (group) => <Rank group={group} /> },
-    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /></> },
-    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Value text={shareText(group.share)} reason={SHARE_MISSING} /> },
-    { key: 'change', header: '占比變化 5 日（百分點）', num: true, cell: (group) => <Value text={changeText(group.share_change_pp_5)} reason={changeMissing(5)} /> },
-    { key: 'rs1', header: '1 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_1d} /> },
-    { key: 'rs5', header: '5 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_5d} /> },
+    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></> },
+    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group)} /> },
+    { key: 'change', header: '占比變化 5 日（百分點）', num: true, cell: (group) => <Cell cell={changeCell(group, 5)} /> },
+    { key: 'rs1', header: '1 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_1d} reason={strengthMissing(1, sessions)} /> },
+    { key: 'rs5', header: '5 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_5d} reason={strengthMissing(5, sessions)} /> },
     { key: 'breadth', header: '漲／跌／平（檔）', num: true, cell: (group) => <Breadth group={group} /> },
     { key: 'trend', header: '5 日', cell: (group) => <Trend trend={group.trend_5} /> },
     { key: 'reps', header: '代表股', wrap: true, cell: (group) => <Representatives stocks={group.representatives} mine={mine} /> },
   ]
   const boardEmpty = board ? boardEmptyText(board, data?.data_date ?? null) : null
   return (
-    <Section section={SECTIONS.flow} loading={flow.isLoading} error={flow.error} onRetry={() => void flow.refetch()}
+    <Section section={SECTIONS.flow} loading={loadingOf(flow)} error={flow.error} onRetry={() => void flow.refetch()}
       badges={data && <span className="workbench-badges"><DateBadge date={data.data_date} /></span>}
       source={board ? `來源：${FLOW_SOURCE}；${flowRankSource(board)}` : `來源：${FLOW_SOURCE}`}>
       {data && (data.empty_reason || !board
-        ? <EmptyState reason={answerEmptyText(data.empty_reason) ?? answerEmptyText('missing')} />
+        ? <EmptyState reason={answerEmptyReason(data.empty_reason) ?? answerEmptyReason('missing')} />
         : <>
           {boardEmpty || top.length === 0
             ? <p className="workbench-board-empty"><span aria-hidden="true">—</span> <span className="workbench-reason">{boardEmpty ?? `無資料（${board.label}沒有名次）`}</span></p>
@@ -259,13 +284,13 @@ function FlowSection({ flow, view, mine }: { flow: Query<WorkbenchFlowResponse>;
               <DataTable wrapClassName="workbench-table-wrap" className="workbench-table" columns={columns} rows={top} rowKey={(group) => group.group_id} rowProps={(group) => ({ 'data-group': group.group_id })} />
               <CardList className="workbench-cards" items={top} itemKey={(group) => group.group_id} renderCard={(group) => (
                 <div className="workbench-card" data-group={group.group_id}>
-                  <div className="workbench-card-head"><span><b className="workbench-card-rank">{group.rank === null ? '—' : `#${group.rank}`}</b> <GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /></span><Trend trend={group.trend_5} /></div>
+                  <div className="workbench-card-head"><span><b className="workbench-card-rank">{group.rank === null ? '—' : `#${group.rank}`}</b> <GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></span><Trend trend={group.trend_5} /></div>
                   <dl className="board-card-grid workbench-card-grid">
-                    <div><dt>占比（%）</dt><dd><Value text={shareText(group.share)} reason={SHARE_MISSING} /></dd></div>
-                    <div><dt>占比變化 5 日</dt><dd><Value text={changeText(group.share_change_pp_5)} reason={changeMissing(5)} /></dd></div>
-                    <div><dt>5 日前名次</dt><dd>{group.prior_rank === null ? '—' : `#${group.prior_rank}`}</dd></div>
-                    <div><dt>1 日相對（%）</dt><dd><Strength value={group.rs_1d} /></dd></div>
-                    <div><dt>5 日相對（%）</dt><dd><Strength value={group.rs_5d} /></dd></div>
+                    <div><dt>占比（%）</dt><dd><Cell cell={shareCell(group)} /></dd></div>
+                    <div><dt>占比變化 5 日</dt><dd><Cell cell={changeCell(group, 5)} /></dd></div>
+                    <div><dt>5 日前名次</dt><dd>{group.prior_rank === null ? <Missing reason={PRIOR_RANK_MISSING} /> : `#${group.prior_rank}`}</dd></div>
+                    <div><dt>1 日相對（%）</dt><dd><Strength value={group.rs_1d} reason={strengthMissing(1, sessions)} /></dd></div>
+                    <div><dt>5 日相對（%）</dt><dd><Strength value={group.rs_5d} reason={strengthMissing(5, sessions)} /></dd></div>
                     <div><dt>漲／跌／平</dt><dd><Breadth group={group} /></dd></div>
                   </dl>
                   <p className="workbench-card-line"><span className="workbench-label">代表股</span> <Representatives stocks={group.representatives} mine={mine} /></p>
@@ -286,31 +311,32 @@ function RotationSection({ flow, view, mine }: { flow: Query<WorkbenchFlowRespon
   const board = data?.boards[view.board]
   const rows = board ? sortGroups(board.groups, view, mine) : []
   const window: WorkbenchWindow = view.window
+  const sessions = data?.sessions.length ?? 0
   const columns: Array<Column<WorkbenchFlowGroup>> = [
-    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} />{group.rank === null ? <span className="workbench-detail"> {NOT_RANKED}</span> : <span className="workbench-detail"> #{group.rank}</span>}</> },
-    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Value text={shareText(group.share)} reason={SHARE_MISSING} /> },
-    { key: 'change', header: `占比變化 ${window} 日（百分點）`, num: true, cell: (group) => <Value text={changeText(changeOf(group, window))} reason={changeMissing(window)} /> },
-    { key: 'rs', header: `${window} 日相對（%）`, num: true, cell: (group) => <Strength value={strengthOfWindow(group, window)} /> },
+    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} />{group.rank === null ? <span className="workbench-detail"> {NOT_RANKED}</span> : <span className="workbench-detail"> #{group.rank}</span>}<TurnoverNote group={group} /></> },
+    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group)} /> },
+    { key: 'change', header: `占比變化 ${window} 日（百分點）`, num: true, cell: (group) => <Cell cell={changeCell(group, window)} /> },
+    { key: 'rs', header: `${window} 日相對（%）`, num: true, cell: (group) => <Strength value={strengthOfWindow(group, window)} reason={strengthMissing(window, sessions)} /> },
     { key: 'trend5', header: '5 日', cell: (group) => <Trend trend={group.trend_5} /> },
     { key: 'trend10', header: '10 日', cell: (group) => <Trend trend={group.trend_10} /> },
     { key: 'trend20', header: '20 日', cell: (group) => <Trend trend={group.trend_20} /> },
   ]
   return (
-    <Section section={SECTIONS.rotation} loading={flow.isLoading} error={flow.error} onRetry={() => void flow.refetch()}
+    <Section section={SECTIONS.rotation} loading={loadingOf(flow)} error={flow.error} onRetry={() => void flow.refetch()}
       badges={data && <span className="workbench-badges"><DateBadge date={data.data_date} /></span>}
       source={`來源：${FLOW_SOURCE}`}>
       {data && (data.empty_reason || !board
-        ? <EmptyState reason={answerEmptyText(data.empty_reason) ?? answerEmptyText('missing')} />
+        ? <EmptyState reason={answerEmptyReason(data.empty_reason) ?? answerEmptyReason('missing')} />
         : rows.length === 0
-          ? <EmptyState reason={`無資料（${board.label}沒有有效成員的族群）`} />
+          ? <EmptyState reason={`${board.label}沒有有效成員的族群`} />
           : <>
             <DataTable wrapClassName="workbench-table-wrap" className="workbench-table workbench-rotation" columns={columns} rows={rows} rowKey={(group) => group.group_id} rowProps={(group) => ({ 'data-group': group.group_id })} />
             <CardList className="workbench-cards" items={rows} itemKey={(group) => group.group_id} restLabel={(count) => `顯示其餘 ${count} 個族群`} renderCard={(group) => (
               <div className="workbench-card" data-group={group.group_id}>
-                <div className="workbench-card-head"><span><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /></span><span className="workbench-card-main"><Value text={shareText(group.share)} reason={SHARE_MISSING} /><span className="workbench-detail">占比（%）</span></span></div>
+                <div className="workbench-card-head"><span><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></span><span className="workbench-card-main"><Cell cell={shareCell(group)} /><span className="workbench-detail">占比（%）</span></span></div>
                 <dl className="board-card-grid workbench-card-grid">
-                  <div><dt>占比變化 {window} 日</dt><dd><Value text={changeText(changeOf(group, window))} reason={changeMissing(window)} /></dd></div>
-                  <div><dt>{window} 日相對（%）</dt><dd><Strength value={strengthOfWindow(group, window)} /></dd></div>
+                  <div><dt>占比變化 {window} 日</dt><dd><Cell cell={changeCell(group, window)} /></dd></div>
+                  <div><dt>{window} 日相對（%）</dt><dd><Strength value={strengthOfWindow(group, window)} reason={strengthMissing(window, sessions)} /></dd></div>
                   <div><dt>5／10／20 日</dt><dd><Trends group={group} /></dd></div>
                 </dl>
               </div>
@@ -322,25 +348,35 @@ function RotationSection({ flow, view, mine }: { flow: Query<WorkbenchFlowRespon
 
 // ---- 熱門股名單狀態 ----
 
-type HotRow = { group: WorkbenchHotGroup; stock: WorkbenchHotStock; first: boolean }
+// One row per representative; a hot group without one still has a row (#1711 review 4), its stock null.
+type HotRow = { group: WorkbenchHotGroup; stock: WorkbenchHotStock | null; first: boolean }
 
 function HotGroupTitle({ group, mine }: { group: WorkbenchHotGroup; mine: MineIndex }) {
   return <span className="workbench-hot-group" data-group={group.group_id}><b>#{group.rank}</b> <GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /></span>
 }
 
+function HotStock({ stock, mine }: { stock: WorkbenchHotStock | null; mine: MineIndex }) {
+  if (!stock) return <Missing reason={NO_REPRESENTATIVES} />
+  return <><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <> <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge></>}</>
+}
+
+const hotRowKey = ({ group, stock }: HotRow) => `${group.group_id}-${stock ? stock.instrument_id : 'none'}`
+
 function HotSection({ hot, view, mine }: { hot: Query<WorkbenchHotStocksResponse>; view: WorkbenchView; mine: MineIndex }) {
   const data = hot.data
   const board = data?.boards[view.board]
   const groups = data ? hotGroups(data, view.board, view.sort, mine) : []
-  const rows: HotRow[] = groups.flatMap((group) => group.representatives.map((stock, index) => ({ group, stock, first: index === 0 })))
+  const rows: HotRow[] = groups.flatMap((group): HotRow[] => group.representatives.length
+    ? group.representatives.map((stock, index) => ({ group, stock, first: index === 0 }))
+    : [{ group, stock: null, first: true }])
   const columns: Array<Column<HotRow>> = [
-    { key: 'stock', header: '代表股', cell: ({ stock }) => <><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <> <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge></>}</> },
-    ...LIST_KINDS.map((kind): Column<HotRow> => ({ key: kind, header: LIST_LABELS[kind], wrap: true, cell: ({ stock }) => <StatusCell kind={kind} status={stock.status[kind]} /> })),
+    { key: 'stock', header: '代表股', cell: ({ stock }) => <HotStock stock={stock} mine={mine} /> },
+    ...LIST_KINDS.map((kind): Column<HotRow> => ({ key: kind, header: LIST_LABELS[kind], wrap: true, cell: ({ stock }) => stock ? <StatusCell kind={kind} status={stock.status[kind]} /> : null })),
   ]
-  const answerEmpty = data ? answerEmptyText(data.empty_reason) : null
+  const answerEmpty = data ? answerEmptyReason(data.empty_reason) : null
   const boardEmpty = board ? boardEmptyText(board, data?.data_date ?? null) : null
   return (
-    <Section section={SECTIONS.hot} loading={hot.isLoading} error={hot.error} onRetry={() => void hot.refetch()}
+    <Section section={SECTIONS.hot} loading={loadingOf(hot)} error={hot.error} onRetry={() => void hot.refetch()}
       badges={<span className="workbench-badges">
         <Badge tone="accent" className="badge-compact workbench-ai-mark">{AI_MARK}</Badge>
         {data && <span className="small-note workbench-list-date">{listDateText(data.session_date)}</span>}
@@ -352,24 +388,20 @@ function HotSection({ hot, view, mine }: { hot: Query<WorkbenchHotStocksResponse
         : !board || boardEmpty || rows.length === 0
           ? <p className="workbench-board-empty"><span aria-hidden="true">—</span> <span className="workbench-reason">{boardEmpty ?? '無資料（沒有熱門族群）'}</span></p>
           : <>
-            <DataTable wrapClassName="workbench-table-wrap" className="workbench-table" columns={columns} rows={rows} rowKey={({ group, stock }) => `${group.group_id}-${stock.instrument_id}`}
-              rowProps={({ stock }) => ({ 'data-instrument': stock.instrument_id })}
+            <DataTable wrapClassName="workbench-table-wrap" className="workbench-table" columns={columns} rows={rows} rowKey={hotRowKey}
+              rowProps={({ group, stock }) => ({ 'data-instrument': stock ? stock.instrument_id : undefined, 'data-group-row': group.group_id })}
               groupTitle={({ group, first }) => first ? <HotGroupTitle group={group} mine={mine} /> : null} />
-            <div className="workbench-cards workbench-hot-cards">
-              {groups.map((group) => (
-                <div key={group.group_id} className="workbench-hot-block">
-                  <p className="workbench-hot-title"><HotGroupTitle group={group} mine={mine} /></p>
-                  {group.representatives.map((stock) => (
-                    <div key={stock.instrument_id} className="workbench-card" data-instrument={stock.instrument_id}>
-                      <div className="workbench-card-head"><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge>}</div>
-                      <dl className="board-card-grid workbench-card-grid workbench-status-grid">
-                        {LIST_KINDS.map((kind) => <div key={kind}><dt>{LIST_LABELS[kind]}</dt><dd><StatusCell kind={kind} status={stock.status[kind]} /></dd></div>)}
-                      </dl>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+            {/* 640px and below: one card per representative, the group as the card's class line; past 10 cards the rest
+                fold (DESIGN_SYSTEM §5.1). A group without a representative is a card of its own. */}
+            <CardList className="workbench-cards workbench-hot-cards" items={rows} itemKey={hotRowKey} renderCard={({ group, stock }) => (
+              <div className="workbench-card" data-instrument={stock ? stock.instrument_id : undefined} data-group-row={group.group_id}>
+                <div className="workbench-card-head"><HotStock stock={stock} mine={mine} /></div>
+                <p className="workbench-card-class"><HotGroupTitle group={group} mine={mine} /></p>
+                {stock && <dl className="board-card-grid workbench-card-grid workbench-status-grid">
+                  {LIST_KINDS.map((kind) => <div key={kind}><dt>{LIST_LABELS[kind]}</dt><dd><StatusCell kind={kind} status={stock.status[kind]} /></dd></div>)}
+                </dl>}
+              </div>
+            )} />
           </>)}
     </Section>
   )
@@ -412,7 +444,7 @@ export function WorkbenchPage() {
       </section>
       <HomeSummaryHeader data={summary.data} loading={summary.isLoading} heading={null} />
       <Controls view={view} onChange={setView} />
-      <MineSection mine={mine} flow={flow.data} />
+      <MineSection mine={mine} flow={flow.data} flowState={{ loading: loadingOf(flow), failed: !loadingOf(flow) && Boolean(flow.error) && !flow.data }} />
       <div id={tabPanelId('workbench-board', view.board)} role="tabpanel" aria-labelledby={tabId('workbench-board', view.board)} className="workbench-board-panel">
         <FlowSection flow={flow} view={view} mine={index} />
         <div id={tabPanelId('workbench-window', `${view.window}`)} role="tabpanel" aria-labelledby={tabId('workbench-window', `${view.window}`)}>

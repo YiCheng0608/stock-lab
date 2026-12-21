@@ -7,11 +7,19 @@ import { MAIN_NAV } from '../components/Navbar'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import { returnTarget } from '../returnMemory'
 import { ThemesBoardView } from '../themes/ThemeViews'
-import { D, RANKED as RANKED_STATUS, flowResponse, group, hotResponse, mineResponse } from './workbench.fixtures'
+import { D, RANKED as RANKED_STATUS, SELECTED, flowResponse, group, hotResponse, mineResponse, mineStock } from './workbench.fixtures'
 import { WorkbenchLink } from './WorkbenchLink'
 import { WorkbenchPage } from './WorkbenchPage'
 import {
   AI_MARK,
+  GROUPS_FAILED,
+  GROUPS_LOADING,
+  GROUPS_NO_DATE,
+  GROUPS_NONE,
+  NO_REPRESENTATIVES,
+  TURNOVER_ALL_MISSING,
+  historyMissing,
+  listStateText,
   MINE_EMPTY,
   SECTIONS,
   SHARE_MISSING,
@@ -89,7 +97,7 @@ check(text(section(themeFlow, SECTIONS.flow.id)).includes('無資料（2026/12/1
 check(text(section(themeFlow, SECTIONS.rotation.id)).includes('矽光子') && text(section(themeFlow, SECTIONS.rotation.id)).includes('未排名'), 'the theme board still lists its groups, unranked')
 check(boardEmptyText({ empty_reason: 'no_hot_group_v1', rank_source: 'hot_group_v1' }, null) === '無資料（沒有熱門族群分數名次）', 'no date, no date in the sentence')
 const empty = page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, flowResponse({ empty_reason: 'no_taiex_session', data_date: null, boards: {} })]]).markup
-check(text(section(empty, SECTIONS.flow.id)).includes('無資料（沒有加權指數的交易日）'), 'no TAIEX session at all')
+check(text(section(empty, SECTIONS.flow.id)).includes('無資料 沒有加權指數的交易日') && !text(section(empty, SECTIONS.flow.id)).includes('無資料（'), 'no TAIEX session at all, 無資料 said once')
 const window20 = section(page('/workbench?window=20', ALL).markup, SECTIONS.rotation.id)
 check(text(window20).includes('占比變化 20 日（百分點）') && text(window20).includes('+1.05') && text(window20).includes('20 日相對（%）'), 'the window picks Δ and RS')
 
@@ -119,7 +127,9 @@ check(text(noMine).includes(MINE_EMPTY) && !noMine.includes('<table') && !noMine
 
 // ---- 熱門股名單狀態 (AC-2: one AI mark, the list date, selected links to /ai-picks, no prices) ----
 const hot = section(full, SECTIONS.hot.id)
-check(count(text(full), AI_MARK) === 1 && count(text(hot), AI_MARK) === 1, `one 「AI 推論」 on the page, in the hot block's head: ${count(text(full), AI_MARK)}`)
+check(count(text(section(full, SECTIONS.mine.id)), AI_MARK) === 1 && count(text(hot), AI_MARK) === 1 && count(text(full), AI_MARK) === 2, `「AI 推論」 once in each block reading the AI lists (我的關注, 熱門股): ${count(text(full), AI_MARK)}`)
+check(count(text(section(full, SECTIONS.flow.id)) + text(section(full, SECTIONS.rotation.id)), AI_MARK) === 0, 'the rule-computed blocks carry no inference mark')
+check(text(section(full, SECTIONS.mine.id)).includes('AI 短線名單、AI 波段名單') && text(section(full, SECTIONS.mine.id)).includes(`名單日 ${D.replace(/-/g, '/')}`), 'mine: the AI lists in the source line and the list date')
 check(text(hot).includes(`名單日 ${D.replace(/-/g, '/')}`), 'the list date')
 check(text(hot).includes('短線：今日新單') && text(hot).includes('波段：今日失敗：AI 判讀逾時'), 'the lists\' states of the day')
 check(hot.includes('href="/ai-picks?kind=short"') && text(hot).includes('入選 第 2 名'), 'a selected row links to /ai-picks')
@@ -128,11 +138,46 @@ check(text(hot).includes('2382 廣達 我的'), 'my stock among the representati
 check(text(hot).includes('限額 候選池名額已滿／同題材名額已滿') && !/theme_cap|\bcap\b/.test(text(hot)), 'a capped status in words, no code')
 check(!/進場|停損|目標價|價位/.test(text(hot)), 'no prices in the hot block')
 const hotEmpty = section(page('/workbench', [[WORKBENCH_QUERY_KEYS.hotStocks, hotResponse({ empty_reason: 'no_ai_list_reading', session_date: null, data_date: null, boards: {} })]]).markup, SECTIONS.hot.id)
-check(text(hotEmpty).includes('無資料（還沒有任何一天的名單判讀）') && text(hotEmpty).includes('名單日 未提供'), 'no list day at all')
+check(text(hotEmpty).includes('無資料 還沒有任何一天的名單判讀') && text(hotEmpty).includes('名單日 未提供'), 'no list day at all')
 
 check(statusDetailText({ code: 'cap', label: '限額', detail: 'cap／theme_cap' }) === '候選池名額已滿／同題材名額已滿', 'pool codes in words')
 check(statusDetailText({ code: 'risk', label: '風險', detail: '第 3 名，價位未顯示（risk_reward_below_min）' }) === '第 3 名，價位未顯示（風險報酬比未達門檻）', 'the risk check in words')
 check(statusDetailText(RANKED_STATUS) === RANKED_STATUS.detail, 'other details as the API wrote them')
+
+// ---- review 1: mine's industry and theme say why they are empty ----
+const MINE_ODD: Seed = [[WORKBENCH_QUERY_KEYS.mine, mineResponse([mineStock(), mineStock({ instrument_id: 7, symbol: '9999', name: '無族群', industry_ids: [], theme_ids: null, status: { short: SELECTED, hold: SELECTED } })])]]
+const flowFailed = section(page('/workbench', [...MINE_ODD, [WORKBENCH_QUERY_KEYS.hotStocks, hotResponse()]], [WORKBENCH_QUERY_KEYS.flow]).markup, SECTIONS.mine.id)
+check(text(flowFailed).includes(GROUPS_FAILED) && !text(flowFailed).includes(GROUPS_LOADING), `flow failed, mine fine: the group cells say the groups could not load: ${text(flowFailed).slice(0, 300)}`)
+check(text(flowFailed).includes(GROUPS_NONE) && text(flowFailed).includes(GROUPS_NO_DATE), 'an empty id list and a null one say their own reason, whatever flow does')
+const flowLoading = section(page('/workbench', MINE_ODD).markup, SECTIONS.mine.id)
+check(text(flowLoading).includes(GROUPS_LOADING) && !text(flowLoading).includes(GROUPS_FAILED), 'flow still loading: 族群資料載入中…')
+const flowFine = section(page('/workbench', [...MINE_ODD, [WORKBENCH_QUERY_KEYS.flow, flowResponse()]]).markup, SECTIONS.mine.id)
+check(text(flowFine).includes('電腦及週邊設備業') && !text(flowFine).includes(GROUPS_FAILED) && !text(flowFine).includes(GROUPS_LOADING), 'flow there: the names')
+
+// ---- review 3: all members without a turnover is no share, not 0 ----
+const noTurnover = flowResponse()
+noTurnover.boards.industry!.groups = [
+  group('ind-dead', '全缺業', 1, { share: 0, share_change_pp_5: 0, share_change_pp_10: 0, share_change_pp_20: 0, members: 4, turnover_missing: 4 }),
+  group('ind-half', '半缺業', 2, { members: 12, turnover_missing: 2 }),
+]
+const deadFlow = page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup
+const deadRow = (block: string) => { const at = block.indexOf('data-group="ind-dead"'); return at < 0 ? '' : block.slice(at, block.indexOf('</tr>', at)) }
+for (const id of [SECTIONS.flow.id, SECTIONS.rotation.id]) {
+  const row = deadRow(section(deadFlow, id))
+  check(text(row).includes(TURNOVER_ALL_MISSING) && !/>0\.00</.test(row), `${id}: a group with no turnover at all shows 「—」 and why, not 0.00: ${text(row)}`)
+}
+check(text(section(deadFlow, SECTIONS.rotation.id)).includes('半缺業') && text(section(deadFlow, SECTIONS.rotation.id)).includes('2 檔無成交金額'), 'some members without a turnover: said on the row')
+check(text(section(page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, flowResponse({ sessions: ['2026-12-17', '2026-12-18'] })]]).markup, SECTIONS.rotation.id)).includes(historyMissing(5)), 'a short TAIEX history says so instead of 「成員不足」')
+
+// ---- review 4: hot stocks as cards (folded past 10), a group without a representative still listed ----
+const manyHot = hotResponse()
+const baseGroup = manyHot.boards.industry!.groups[0]
+manyHot.boards.industry!.groups = [1, 2, 3, 4].map((rank) => ({ ...baseGroup, group_id: `g${rank}`, name: `族群${rank}`, rank, representatives: [1, 2, 3].map((n) => ({ ...baseGroup.representatives[0], instrument_id: rank * 10 + n, symbol: `${rank}${n}00` })) }))
+manyHot.boards.industry!.groups.push({ group_id: 'g5', name: '空族群', rank: 5, representatives: [] })
+const many = section(page('/workbench', [[WORKBENCH_QUERY_KEYS.hotStocks, manyHot]]).markup, SECTIONS.hot.id)
+check(many.includes('card-list workbench-cards workbench-hot-cards') && text(many).includes('顯示其餘 3 檔'), `narrow: a CardList, 13 cards fold after 10: ${(text(many).match(/顯示其餘 \d+ 檔/) ?? ['none'])[0]}`)
+check(count(many, 'data-group-row="g5"') === 2 && text(many).includes('空族群') && text(many).includes(NO_REPRESENTATIVES), 'a group without representatives keeps its row and card with why')
+check(listStateText({ lists: { short: { ...hotResponse().lists.short!, briefing: null, reason_text: null, status: 'failed' } } }, 'short') === '短線：失敗' && listStateText({ lists: {} }, 'hold') === '波段：—', 'the list state falls back to words, never a code')
 
 // ---- no order wording, no explanation paragraph (AC-2) ----
 check(!/買進|買入|賣出|下單|掛單|建議|加碼|減碼/.test(text(full)), 'no order wording on the page')
