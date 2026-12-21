@@ -27,19 +27,12 @@ _spec.loader.exec_module(base)
 copy_db = base.copy_db
 SESSIONS, _tool, trading_days = base.SESSIONS, base._tool, base.trading_days
 
-# round60_research imports hold_grid, which brings same_pool_compare and
-# perf_panel bound to this file's portfolio_research, so leave none of those
-# behind: a later file would get them bound to an older portfolio_research
-# (as test_hold_grid, test_perf_panel, PR #1706).
-_OWN = {"same_pool_compare", "perf_panel", "hold_grid"} - set(sys.modules)
 lib = _tool("evidence_lib")
 portfolio = _tool("portfolio_research")
 bb = _tool("backtest_baseline")
 r60 = _tool("round60_research")
 ms = r60.ms  # the module round60_research reads
 tool = _tool("three_zone_preview")
-for _name in _OWN:
-    sys.modules.pop(_name, None)
 
 DAYS = trading_days(SESSIONS)
 FIRST = DAYS[240]  # the pools' 241 sessions of history
