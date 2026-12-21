@@ -1,0 +1,64 @@
+[
+  {
+    "width": 1280,
+    "step": "compare opened",
+    "stored": "{\"stocks\":\"TWSE:9101,TPEx:9201\",\"as_of\":\"2026-10-09\"}",
+    "clear": "清除比較，重新開始"
+  },
+  {
+    "width": 1280,
+    "step": "stock page",
+    "entry": "加入比較",
+    "href": "/compare?stocks=TWSE:9101,TPEx:9201,TWSE:9102&as_of=2026-10-09"
+  },
+  {
+    "width": 1280,
+    "step": "after add",
+    "url": "/compare?stocks=TWSE:9101,TPEx:9201,TWSE:9102&as_of=2026-10-09",
+    "stocks": "TWSE:9101,TPEx:9201,TWSE:9102",
+    "baseDate": "2026-10-09"
+  },
+  {
+    "width": 1280,
+    "step": "cleared",
+    "url": "/compare",
+    "stored": null
+  },
+  {
+    "width": 1280,
+    "step": "stock page after clear",
+    "href": "/compare?stocks=TWSE:9102",
+    "overflow": false
+  },
+  {
+    "width": 390,
+    "step": "compare opened",
+    "stored": "{\"stocks\":\"TWSE:9101,TPEx:9201\",\"as_of\":\"2026-10-09\"}",
+    "clear": "清除比較，重新開始"
+  },
+  {
+    "width": 390,
+    "step": "stock page",
+    "entry": "加入比較",
+    "href": "/compare?stocks=TWSE:9101,TPEx:9201,TWSE:9102&as_of=2026-10-09"
+  },
+  {
+    "width": 390,
+    "step": "after add",
+    "url": "/compare?stocks=TWSE:9101,TPEx:9201,TWSE:9102&as_of=2026-10-09",
+    "stocks": "TWSE:9101,TPEx:9201,TWSE:9102",
+    "baseDate": "2026-10-09"
+  },
+  {
+    "width": 390,
+    "step": "cleared",
+    "url": "/compare",
+    "stored": null
+  },
+  {
+    "width": 390,
+    "step": "stock page after clear",
+    "href": "/compare?stocks=TWSE:9102",
+    "overflow": false
+  }
+]
