@@ -2353,6 +2353,20 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
 | 人口推估（國發會，最新一版） | data.gov.tw [6101](https://data.gov.tw/dataset/6101)：`GET https://pop-proj.ndc.gov.tw/Common/Custom/Custom_GetOpenDatas.ashx/464/CsvClick/1AF8BC963E1CB6F5?sYear=<年>&eYear=<年>`（另有 `JsonClick`）。欄位：`推估情境`（高、中、低）、`西元年`、`民國年`、`性別`、`總計(人)`、`0歲`～。`license` 1。`pop-proj.ndc.gov.tw/robots.txt` 回 **403**（Cloudflare 挑戰頁），讀不到；之後沒有再請求這個 host | **只有最新一版**，沒有版本欄（2026-12-19 取得 2025～2070 年）。每 2 年在 8 月發布一版，新版取代舊版 | 1 個請求、289 KB | 做不到當時那一版（見[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)的 #1655 點）。DellaVigna & Pollet 的做法用當年的單齡人口加存活率自己推，不需要它；用家庭收支的戶長年齡組時，戶長 ≥ 20 歲，10 年內也不需要出生率 |
 | 家庭收支按經濟戶長年齡組別分（主計總處，未刊印結果表附表 3） | [未刊印報告之結果表—平均每戶](https://www.stat.gov.tw/News.aspx?n=3911&sms=11531)，每年一頁 `News_Content.aspx?n=3911&s=<id>`，檔案 `https://ws.dgbas.gov.tw/001/Upload/463/relfile/11531/<id>/159-164.ods`（也有 xls）。7 個戶長年齡組（未滿 30、30～34、35～39、40～44、45～54、55～64、65 歲以上），列是家庭戶數、所得、非消費支出與各消費大類的每戶金額（元）。政府資料開放授權條款第 1 版；`www.stat.gov.tw` 的 robots.txt 只擋 `*Create=1*`、`*state=1327FD6AD8DCDA52*` | **2006 年**（95 年）起可機讀，更早的「個人所得分配調查報告」只有 PDF 或掃描檔（沒有測）。新聞稿在調查年的**隔年 8 月中**（2011～2025 年的調查都在 8 月 12～20 日）；完整報告封面較晚（114 年報告寫 115 年 10 月） | 一年 1～2 個請求，一檔 16～37 KB | 上面的理由。**分類有斷點**：2006 年是舊的 12 類（外食在食品費裡）；2012～2021 年是 12 類（另有餐廳及旅館、教育）；2025 年是 13 類（改「資通訊」、分出「保險及金融服務」），兩次換分類的年分別在 2007～2011、2022～2025 年之間（沒有逐年核對）。統計表與未刊印結果表頁都附註「115 年 2 月 13 日更新相關統計表金額（影響科目為兼業薪資、本業薪資，其餘數據未受影響）重新上載」，現有的檔是修正後的版本。data.gov.tw [108265](https://data.gov.tw/dataset/108265) 只有最新一年的**消費總額**（依五等分位 × 年齡組），沒有消費大類，不能用。主計總處是現有機構，這是新用途 |
 
+[#1720](https://github.com/YiCheng0608/stock-lab/issues/1720) 實測過、決定暫不收的創辦人經營（[回報 7899432719](https://github.com/YiCheng0608/stock-lab/issues/1720#issuecomment-7899432719)、[提問 7899433903](https://github.com/YiCheng0608/stock-lab/issues/1720#issuecomment-7899433903)、[決定 7899590874](https://github.com/YiCheng0608/stock-lab/issues/1720#issuecomment-7899590874)；2026-12-21 公開端點 36 個請求：Wikimedia 4 個、約 0.49 MB，文獻核對 32 個；XBRL 整包、`management_changes`、`events`、`insider_transfer_declarations` 讀研究 raw 與研究 DB、0 個請求）。要的是「創辦人是誰」與「每個時點創辦人是否仍任董事長或總經理」，兩關都過不了：創辦人名單沒有免費來源，當時的經營者只有今天的現任者，下市股兩樣都沒有（見[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)的 #1720 點）。資料最早可得不到 2017 年底，照[策略證據](spec/evidence.md)「分段」一定無法判定。文獻：
+- Fahlenbrach (2009), "Founder-CEOs, Investment Decisions, and Stock Market Performance", *Journal of Financial and Quantitative Analysis* 44(2), 439–466（doi:10.1017/S0022109009090139）：做多創辦人任 CEO 的公司，美國 1993～2002 年等權組合有異常報酬，管道是研發與資本支出較多。做多那一邊有文獻，但只有這一篇、10 年樣本；發表後 Gao & Jain (2011), *Journal of Banking & Finance* 35(7), 1669–1682 只有弱證據（只有高科技 IPO 顯著）。
+- Adams, Almeida & Ferreira (2009, *Journal of Empirical Finance* 16(1))、Anderson & Reeb (2003, *Journal of Finance* 58(3)) 講的是績效，不是之後的報酬；Claessens, Djankov, Fan & Lang (2002, *Journal of Finance* 57(6)) 是東亞控制權偏離的評價折價（反面）。
+- 台灣與其他亞洲市場沒有找到以創辦人經營預測報酬的研究，只有績效研究。
+
+腳本、輸出與抽樣原始檔在 `evidence/1720/`（含姓名的中間檔只存本機，不搬）：
+
+| 資料 | 端點 | 最早可得 | 成本 | 為什麼暫不收 |
+| --- | --- | --- | --- | --- |
+| Wikidata 的創辦人（P112）、執行長（P169）、董事長（P488）（Wikimedia，新機構） | SPARQL `https://query.wikidata.org/sparql`；API `https://www.wikidata.org/w/api.php`（`wbgetentities`）；`/wiki/Special:EntityData/<QID>.json`；條目頁 `/wiki/<QID>`（HTML） | 量不了 | 能用的只有一頁一個請求的條目頁，列舉 QID 要靠被擋的路徑；全量 JSON dump 是百 GB 等級 | **robots.txt 擋了所有能批次取資料的路徑**（2026-12-21）：`query.wikidata.org` 對所有 user-agent `Disallow: /sparql`、`/bigdata`；`www.wikidata.org` `Disallow: /w/`（只允許 `action=mobileview`）、`/api/`、`/wiki/Special:`。所以上市櫃有條目的家數、P112 的比例、P169／P488 帶起訖時間的比例、下市股都沒有量。樣本只有台積電 1 頁：P414 帶代號與上市起日、創辦人 2 位，執行長、董事長各只有現任 1 筆（有起日、沒有前任），不是 point-in-time。授權：結構化資料 CC0（`Wikidata:Licensing`），其他命名空間的文字 CC BY-SA 4.0 |
+| XBRL 公司沿革的創辦人（季） | 研究 raw 已存的季度 XBRL 整包（[下市股的季度 EPS](#下市股的季度-epsxbrl-整包)），附註 `tifrs-notes:HistoryAndOrganization` 的文字 | **2013Q1**，含之後下市的公司；可得日同季報的法定期限 | 0 個請求 | 2013～2025 每年 Q4 都掃過：沒有一份寫「創辦人」「創始人」；「創立」幾乎都是「創立於民國 X 年」的日期。寫出「某自然人創立、設立」的每年只有 3～4 家（約 0.15%），研究 DB 有日線的只有 2 家，都是 1940～50 年代創立、都還在市。另有每年 95～116 份（4～5%）寫母公司分割或投資設立（法人創辦），只能排除、不能判定自然人創辦人 |
+| XBRL 關係人附註的董事長、總經理（季） | 同上，附註 `tifrs-notes:NameOfRelatedParty`＋`RelatedPartyRelationship`（2018 年起才有；之前在 `OtherTransactionWithRelatedParties` 等的表格與文字裡） | 2013Q1（關係欄 element 2018 起） | 0 個請求 | 只有和公司有交易（替公司借款作保、租房給公司）的董事長、總經理才列，是選樣、不是覆蓋：關係欄寫「本公司董事長」本人的公司 2018Q4 28 家、2024Q4 310 家（約 12%），總經理、執行長本人 4、41 家；2014Q4 的表格規則對不上。有姓名，對人有同名問題；沒有創辦人 |
+| 現任董事長、總經理＋經理人異動回推 | 上市 `t187ap03_L` 的「董事長」「總經理」、上櫃 `mopsfin_t187ap03_O` 的 `Chairman`、`GeneralManager`（正式 raw 每天一份）；研究 DB `management_changes`（[經理人異動](#經理人異動)） | 現任者只有 2026-09-08 起的快照、只有在市公司；異動公告 2004-02 起 | 0 個請求 | 2026-12-18 那份兩欄 100% 有填，董事長與總經理同名的 TWSE 213、TPEx 231 家，法人董事長 23、19 家；沒有創辦人欄。`management_changes` 沒有人名，而且不收選任、當選、推選：「董事會選任董事長」這類主旨 2013～2025 每年 365～575 則，分不出連任和換人。以今天的現任者加「之後沒有異動公告」往回推，2013 年底的日線母體能推回董事長的，當成都是連任是 52%、當成都可能換人只剩 8%（2023 年底 82%／19%）；總經理 20%（2023 年底 62%）。下市股沒有現任者，回推不適用；回推本身是用今天的人名決定過去，不是 point-in-time |
+
 ### 評估過沒有免費來源的資料
 
 [#1319](https://github.com/YiCheng0608/stock-lab/issues/1319) 查過、沒有免費可自動取得歷史的資料（[回報](https://github.com/YiCheng0608/stock-lab/issues/1319#issuecomment-7452957149)），之後不用重查：
@@ -2462,6 +2476,19 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
     - 網頁搜尋沒有找到舊版的單齡資料檔；
     - `pop-proj.ndc.gov.tw` 的 robots.txt 回 403（Cloudflare 挑戰頁），網站頁沒有請求。
   - 要當時可得的推估，改用當年的單齡人口加簡易生命表自己推（[評估過暫不收的來源](#評估過暫不收的來源)的 #1655 列）。
+
+[#1720](https://github.com/YiCheng0608/stock-lab/issues/1720) 查過、沒有免費可自動取得歷史的資料（[回報 7899432719](https://github.com/YiCheng0608/stock-lab/issues/1720#issuecomment-7899432719)AC-1），之後不用重查：
+
+- **創辦人身分與歷任董事長、總經理（含下市股）**：
+  - 查過的地方都沒有：
+    - XBRL 公司沿革（2013～2025 每年 Q4）只有每年 3～4 家寫出自然人創立者；
+    - XBRL 關係人附註只列和公司有交易的董事長、總經理；
+    - `t187ap03` 只有現任、只有在市公司；MOPS 新站 `t05st03` 對下市股不給資料（#1653）；
+    - 研究 DB `management_changes` 只有異動日、沒有人名，選任類主旨不收；
+    - 研究 DB `insider_transfer_declarations` 的申報人身分原文（59 種）沒有「董事長」「總經理」「執行長」，只到「董事本人」「經理人本人」「法人董事代表人本人」；
+    - Wikidata 的 SPARQL、API、`Special:EntityData` 都被 robots.txt 擋（[評估過暫不收的來源](#評估過暫不收的來源)的 #1720 列）。
+  - 沒有請求的：年報（`doc.twse.com.tw`，創辦人與歷任經營者最可能寫在這裡）與 MOPS 舊站等 [#1 7591289860](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591289860)；商工登記只有現任董監（同上段 #1653 列的暫不收）。
+  - 只有姓名時的限制：同名、自然人與法人改名、母公司分割或投資設立的子公司（創辦人是法人）、多位創辦人、法人董事長（代表人才是自然人），都沒有統一的人物代碼可以對。
 
 ## FinMind 補缺口規則
 
