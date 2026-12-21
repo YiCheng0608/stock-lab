@@ -91,35 +91,42 @@ def _project(row: Any) -> DecisionMarketRead:
 
 # The rows load_decision_market_reads keeps, chosen in SQL instead of iterating
 # every bar of the instruments in Python (a 25-row action page read about 12,600
-# rows to keep 3,000, #462). ``well_formed`` is read_market_date's test in SQL:
+# rows to keep 3,000, #462). ``WELL_FORMED`` is read_market_date's test in SQL:
 # text, NNNN-NN-NN, a real date and year 0001 or later (Python has no year 0).
 # A real date is one SQLite's date() returns unchanged with a modifier: plain
 # date('2026-02-30') returns it as given, date(x, '+0 days') rolls it over to
-# 03-02, and month 13 or day 32 gives NULL. Only well-formed rows
-# after the cutoff are dropped before ranking, the rows the loop below skipped;
-# the first LIMIT rows per instrument in the loop's order are kept, plus every
-# malformed row, since the first of them is ``unlocated`` even outside that
-# window. The loop then sees the rows it kept before, in the same order.
+# 03-02, and month 13 or day 32 gives NULL. Only well-formed rows after the
+# cutoff are dropped, the rows the loop below skips; the first LIMIT rows per
+# instrument in the loop's order are kept, plus every malformed row, since the
+# first of them is ``unlocated`` even outside that window. The loop then sees
+# the rows it kept before, in the same order.
+#
+# #1724: both sets of ids are found on the (instrument_id, trading_date) index
+# alone (``uq_market_bar_day``, whose rowid is the id), per asked instrument for
+# the first LIMIT rows, and only the kept rows are read from the table. Before,
+# a window ranked every bar of the instruments (30 x ~560 rows of the table for
+# a directory page). ``instruments`` only lists the asked ids: a bar always
+# names an instrument (foreign key), so an id without one has no bars either.
+WELL_FORMED = (
+    "(typeof(m.trading_date) = 'text'"
+    " AND m.trading_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
+    " AND m.trading_date >= '0001-01-01'"
+    " AND date(m.trading_date, '+0 days') IS m.trading_date)"
+)
 BOUNDED_BARS = text(
-    # Nested subqueries rather than WITH: every statement of the read paths
-    # starts with SELECT (test_twse_action_classification checks it).
+    # Every statement of the read paths starts with SELECT
+    # (test_twse_action_classification checks it).
     "SELECT id, instrument_id, trading_date, close, adj_close, source, is_suspended,"
-    " raw_payload_id FROM ("
-    " SELECT *, ROW_NUMBER() OVER ("
-    " PARTITION BY instrument_id ORDER BY trading_date DESC, id DESC"
-    " ) AS row_rank FROM ("
-    " SELECT id, instrument_id, trading_date, close, adj_close, source,"
-    " is_suspended, raw_payload_id,"
-    " CASE WHEN typeof(trading_date) = 'text'"
-    " AND trading_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'"
-    " AND trading_date >= '0001-01-01'"
-    " AND date(trading_date, '+0 days') IS trading_date THEN 1 ELSE 0 END"
-    " AS well_formed"
-    " FROM market_bars WHERE instrument_id IN :ids"
-    " ) AS scoped"
-    " WHERE :as_of IS NULL OR well_formed = 0 OR trading_date <= :as_of"
-    " ) AS ranked WHERE row_rank <= :limit OR well_formed = 0 "
-    "ORDER BY instrument_id, trading_date DESC, id DESC"
+    " raw_payload_id FROM market_bars WHERE id IN ("
+    " SELECT k.id FROM instruments AS i JOIN market_bars AS k ON k.id IN ("
+    " SELECT m.id FROM market_bars AS m WHERE m.instrument_id = i.id"
+    " AND (:as_of IS NULL OR NOT " + WELL_FORMED + " OR m.trading_date <= :as_of)"
+    " ORDER BY m.trading_date DESC, m.id DESC LIMIT :limit"
+    " ) WHERE i.id IN :ids"
+    " UNION"
+    " SELECT m.id FROM market_bars AS m WHERE m.instrument_id IN :ids"
+    " AND NOT " + WELL_FORMED +
+    " ) ORDER BY instrument_id, trading_date DESC, id DESC"
 ).bindparams(bindparam("ids", expanding=True))
 
 
