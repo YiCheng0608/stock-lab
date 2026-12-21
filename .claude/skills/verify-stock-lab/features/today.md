@@ -4,7 +4,7 @@
 
 大盤頁 `/market`（主導航「大盤」，`MAIN_NAV` 第二項，`MarketPage`，`frontend/src/market/MarketPage.tsx`）也歸這個檔（#549）：它是從今日名單頁拆出的大盤概況，讀 `/api/home/summary` 的 `market_overview`（#1723 起；與首頁共用，之前讀 `/api/dashboard` 的同一欄）（#564 起含指數總表的 `indexes`；美股指數 #547 起在 `foreign_indices`，#681 起移到 `/api/candidates` 的 `overnight_us`，由今日名單頁的「隔夜美股」一行顯示），今日名單頁只留一行摘要連過去，兩頁一起驗。#564 起大盤頁只有一張共用的日 K（總表選中的指數，網址 `?index=`），所以另拍 `?index=tpex`、`?index=tx` 兩張 1280 截圖驗另外兩檔台股的圖與網址選擇。
 
-「加入比較」入口（`compare/AddToCompare.tsx`，[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)）：AI 短線、持有名單每檔在「加入追蹤」那行之後自成一行（名次那行仍以判讀方式、「也在…」與「短線到期」結尾，T30 照舊），三份前 20 名單每列在第二行；連到 `/compare?stocks=…`。比較頁本身歸 [stocks.md](stocks.md)，`page_checks.py` 不數這個連結，由前端測試（`today/today.test.tsx`、`compare/compare.test.tsx`）涵蓋。
+「加入比較」入口（`compare/AddToCompare.tsx`，[#1670](https://github.com/YiCheng0608/stock-lab/issues/1670)）：AI 短線、持有名單每檔在「加入追蹤」那行之後自成一行（名次那行仍以判讀方式、「也在…」與「短線到期」結尾，T30 照舊），三份前 20 名單每列在第二行；連到 `/compare?stocks=…`，加進瀏覽器記住的最近一次比較（[#1725](https://github.com/YiCheng0608/stock-lab/issues/1725)）。比較頁本身歸 [stocks.md](stocks.md)，`page_checks.py` 不數這個連結，由前端測試（`today/today.test.tsx`、`compare/compare.test.tsx`）涵蓋。
 
 「AI 推薦逐筆追蹤」入口（`aiTrace/AiTraceLink.tsx`，[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）：AI 短線、持有名單區塊最後一行（每筆風險額度那行之後），連到 `/ai-picks?kind=…`；名次與價位那幾行不變，T30 照舊。逐筆頁本身（[AI 推薦逐筆](../../../../docs/spec/ai_list_trace.md)）不在五個導覽裡，`page_checks.py` 不數這個連結、不驗那頁，由前端測試（`aiTrace/aiTrace.test.tsx`）與後端測試（`test_ai_list_trace.py`）涵蓋。
 

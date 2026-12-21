@@ -6,9 +6,12 @@ import { APP_ROUTES } from '../App'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import type { CompareMetricId, CompareResponse } from '../types'
 import { BASE, FIVE, TWO, fullMetrics, missing, response, stock, value } from './compare.fixtures'
-import { COMPARE_BAD_REQUEST_TEXT, ComparePage, directoryPickPath, pickSuggestion, validAsOf } from './ComparePage'
+import { COMPARE_BAD_REQUEST_TEXT, ComparePage, directoryPickPath, pickSuggestion } from './ComparePage'
 import { AddToCompareLink, ComparePickBanner, carriedCompareKeys, withCompareColumn } from './AddToCompare'
 import { CompareTable } from './CompareTable'
+import { StockHeader } from '../stock/StockHeader'
+import { AiPickList } from '../today/AiListSection'
+import { aiPick } from '../today/today.fixtures'
 import {
   COMPARE_MAX,
   METRIC_LABELS,
@@ -26,7 +29,19 @@ import {
   compareSourceLabel,
   sectionSources,
   selectedBaseDate,
+  validAsOf,
+  CLEAR_COMPARE_LABEL,
+  RECENT_COMPARE_STORAGE_KEY,
+  clearRecentCompare,
+  parseRecentCompare,
+  readRecentCompare,
+  rememberCompare,
+  rememberOpenedCompare,
 } from './compare'
+
+// The frontend ships no Node typings; scripts/ci-test.cjs runs this module under Node, so declare what it uses.
+declare const require: (id: string) => unknown
+declare const __dirname: string
 
 // 個股比較 (Issue 1670; UI_COPY_SPEC 個股比較, DESIGN_SYSTEM §5.1 橫捲, §7 無資料): the URL selection, every value's text,
 // each missing value's reason instead of 0, the section sources, and the page from a cached answer of 2 and 5 stocks.
@@ -190,6 +205,93 @@ check(withCompareColumn(base, null) === base && withCompareColumn(base, '') === 
 check(withCompareColumn(base, 'TWSE:2330').map((column) => column.header).join('|') === '代號|比較', 'picking: a 比較 column')
 check(banner('/stocks') === '' && banner('/stocks?compare=TWSE:2330').includes('已選 1 檔') && banner('/stocks?compare=TWSE:2330').includes('回到比較'), 'the picking line')
 check(renderToStaticMarkup(<StaticRouter location="/stocks"><AddToCompareLink exchange="TWSE" symbol="2330" pickOnly /></StaticRouter>) === '', 'a directory card draws no entry unless picking')
+
+// ---- 最近一次的比較 (Issue 1725): 「加入比較」 adds to the comparison this browser remembers ----
+// The browser's localStorage, faked: Node has none, so the entries read this one while the block runs.
+const stored = new Map<string, string>()
+const fakeStorage = {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => { stored.set(key, String(value)) },
+  removeItem: (key: string) => { stored.delete(key) },
+}
+const globalStore = globalThis as { localStorage?: unknown }
+const hadStorage = Object.prototype.hasOwnProperty.call(globalStore, 'localStorage')
+const previousStorage = globalStore.localStorage
+globalStore.localStorage = fakeStorage
+try {
+  const client = () => new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+  const stockPage = (symbol: string) => renderToStaticMarkup(<StaticRouter location={`/stocks/TWSE/${symbol}`}><StockHeader symbol={symbol} name="鴻海" exchange="TWSE" typeLabel="股票" dailyBars={[]} /></StaticRouter>)
+  const aiList = (symbol: string) => renderToStaticMarkup(<QueryClientProvider client={client()}><StaticRouter location="/"><AiPickList picks={[aiPick(1, { symbol, exchange: 'TWSE' })]} /></StaticRouter></QueryClientProvider>)
+  const href = (markup: string) => /class="compare-entry[^"]*"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*class="compare-entry/.exec(markup)?.slice(1).find(Boolean)?.replace(/&amp;/g, '&') ?? null
+  const entryText = (markup: string) => text(/<(?:a|span)[^>]*data-compare-entry="[^"]*"[^>]*>[^<]*<\/(?:a|span)>/.exec(markup)?.[0] ?? '')
+
+  // AC-1: a comparison of 2 on an earlier base date, then 加入比較 on a stock page: 3 stocks, the same base date.
+  rememberOpenedCompare('?stocks=TWSE:2330,TWSE:0050&as_of=2026-12-01')
+  check(readRecentCompare()?.keys.length === 2 && readRecentCompare()?.asOf === '2026-12-01', `opening /compare?stocks=… remembers it: ${stored.get(RECENT_COMPARE_STORAGE_KEY)}`)
+  check(href(stockPage('2317')) === '/compare?stocks=TWSE:2330,TWSE:0050,TWSE:2317&as_of=2026-12-01', `the stock page adds to the remembered comparison: ${href(stockPage('2317'))}`)
+  check(href(aiList('2317')) === '/compare?stocks=TWSE:2330,TWSE:0050,TWSE:2317&as_of=2026-12-01', `the AI list adds to it too: ${href(aiList('2317'))}`)
+  check(entryText(stockPage('2330')) === '已在比較' && entryText(aiList('0050')) === '已在比較', 'a stock already in it says 已在比較')
+  rememberOpenedCompare('?stocks=TWSE:1,TWSE:2,TWSE:3,TWSE:4,TWSE:5')
+  check(entryText(stockPage('2317')) === '已滿 5 檔' && href(stockPage('2317')) === null && !stockPage('2317').includes('href="/compare'), 'five remembered: 已滿 5 檔, not a link')
+  check(entryText(aiList('2317')) === '已滿 5 檔' && !aiList('2317').includes('href="/compare'), 'the AI list: 已滿 5 檔, not a link')
+  check(entryText(stockPage('3')) === '已在比較', 'a remembered stock among five still says 已在比較')
+  check(readRecentCompare()?.asOf === null, 'a comparison without a base date remembers none')
+
+  // AC-2: the URL's comparison wins over the remembered one (a shared link opens its own stocks).
+  rememberOpenedCompare('?stocks=TWSE:2330,TWSE:0050&as_of=2026-12-01')
+  check(entry('/stocks?compare=TWSE:2412&compare_as_of=2026-11-20').includes('href="/compare?stocks=TWSE:2412,TWSE:2317&amp;as_of=2026-11-20"'), 'the carried comparison, not the remembered one')
+  const shared = page('/compare?stocks=TWSE:2330,TWSE:0050', [[['compare', 'TWSE:2330,TWSE:0050', ''], TWO]])
+  rememberOpenedCompare('?stocks=TWSE:1,TWSE:2,TWSE:3&as_of=2026-11-02')
+  const sharedAgain = page('/compare?stocks=TWSE:2330,TWSE:0050', [[['compare', 'TWSE:2330,TWSE:0050', ''], TWO]])
+  check(sharedAgain === shared && sharedAgain.includes('data-stock="TWSE:2330"') && !sharedAgain.includes('data-stock="TWSE:1"'), 'a shared link draws the link\'s stocks, whatever is remembered')
+  rememberOpenedCompare('?stocks=TWSE:2330,TWSE:0050')
+  check(readRecentCompare()?.keys.map((key) => key.symbol).join(',') === '2330,0050', 'opening the shared link makes it the remembered one')
+  rememberOpenedCompare('')
+  check(readRecentCompare()?.keys.length === 2, '/compare without stocks leaves the remembered one alone')
+
+  // AC-2: cleared, 加入比較 starts a comparison of that one stock; the compare page offers the clear.
+  check(text(sharedAgain).includes(CLEAR_COMPARE_LABEL) && sharedAgain.includes('compare-clear'), 'the compare page has the clear button')
+  check(text(page('/compare')).includes(CLEAR_COMPARE_LABEL), 'a remembered comparison can be cleared from /compare too')
+  clearRecentCompare()
+  check(!stored.has(RECENT_COMPARE_STORAGE_KEY) && readRecentCompare() === null, 'cleared: nothing remembered')
+  check(href(stockPage('2317')) === '/compare?stocks=TWSE:2317' && entryText(stockPage('2317')) === '加入比較', 'after clearing, 加入比較 opens only that stock')
+  check(!text(page('/compare')).includes(CLEAR_COMPARE_LABEL), 'nothing chosen or remembered: no clear button')
+  rememberOpenedCompare('?stocks=TWSE:2317')
+  check(href(stockPage('2330')) === '/compare?stocks=TWSE:2317,TWSE:2330', 'a comparison of one is remembered, so the next 加入比較 makes two')
+
+  // AC-2: an unreadable entry counts as none, the pages draw.
+  const bad = ['not json', '[]', 'null', '42', '{}', '{"stocks":5}', '{"stocks":""}', '{"stocks":"TWSE:2330,bad"}', '{"stocks":"TWSE:2330","as_of":"2026-02-30"}', '{"stocks":"TWSE:2330","as_of":7}', '{"stocks":"TWSE:1,TWSE:2,TWSE:3,TWSE:4,TWSE:5,TWSE:6"}']
+  for (const raw of bad) {
+    check(parseRecentCompare(raw) === null, `unreadable as none: ${raw}`)
+    stored.set(RECENT_COMPARE_STORAGE_KEY, raw)
+    let drawn = ''
+    try { drawn = stockPage('2317') + aiList('2317') + page('/compare') } catch (error) { failures.push(`${raw}: ${String(error)}`) }
+    check(href(drawn) === '/compare?stocks=TWSE:2317', `${raw}: the entry starts a new comparison`)
+  }
+  check(parseRecentCompare('{"stocks":"TWSE:2330,TPEx:6488","as_of":null}')?.keys.length === 2, 'what rememberCompare writes reads back')
+  // A storage that throws (a private window, storage turned off) is none too.
+  const throwing = { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('denied') }, removeItem: () => { throw new Error('denied') } }
+  check(readRecentCompare(throwing) === null, 'a refusing storage reads as none')
+  rememberCompare([{ exchange: 'TWSE', symbol: '2330' }], null, throwing)
+  clearRecentCompare(throwing)
+  globalStore.localStorage = throwing
+  let refused = ''
+  try { refused = stockPage('2317') } catch (error) { failures.push(`refusing storage: ${String(error)}`) }
+  check(href(refused) === '/compare?stocks=TWSE:2317', 'a refusing storage: the entry still works, a new comparison')
+  globalStore.localStorage = fakeStorage
+  clearRecentCompare()
+
+  // AC-3: only this browser holds it: the request is the URL's stocks, and nothing that talks to the server reads it.
+  const fs = require('node:fs') as { readFileSync(file: string, encoding: 'utf8'): string }
+  const path = require('node:path') as { join(...parts: string[]): string }
+  const apiSource = fs.readFileSync(path.join(__dirname, '..', 'api.ts'), 'utf8')
+  check(!apiSource.includes('localStorage') && !apiSource.includes(RECENT_COMPARE_STORAGE_KEY), 'api.ts never reads the remembered comparison')
+  const pageSource = fs.readFileSync(path.join(__dirname, 'ComparePage.tsx'), 'utf8')
+  check(/getCompare\(keys\.map\(stockKeyText\), asOf \|\| undefined/.test(pageSource), 'the compare request is the URL\'s stocks and base date')
+} finally {
+  if (hadStorage) globalStore.localStorage = previousStorage
+  else delete globalStore.localStorage
+}
 
 if (failures.length) throw new Error(`compare: ${failures.length}/${checks} checks failed\n${failures.join('\n')}`)
 console.log(`compare ${checks} checks passed`)
