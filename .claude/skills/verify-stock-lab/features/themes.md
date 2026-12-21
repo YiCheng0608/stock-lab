@@ -25,6 +25,7 @@
 | 前端檔 | `frontend/src/workbench/workbench.ts` |
 | 前端檔 | `frontend/src/workbench/WorkbenchLink.tsx` |
 | 前端檔 | `frontend/src/workbench/workbenchPath.ts` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 | API route | `GET /dashboard` |
 | API route | `GET /data-date` |
 | API route | `GET /themes` |
