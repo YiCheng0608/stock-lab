@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable
 
-from sqlalchemy import and_, desc, exists, func, select
-from sqlalchemy.orm import Session, defer
+from sqlalchemy import Select, and_, desc, exists, func, select
+from sqlalchemy.orm import Session, aliased, defer
 
 from .coverage import verified_taiex_sessions
 from .market_change import no_close_status
@@ -275,6 +275,37 @@ def latest_official_as_of(db: Session) -> tuple[IngestionRun | None, date | None
     return value
 
 
+def newest_chip_ids(ids: Iterable[int], as_of: date | None, limit: int) -> Select[Any]:
+    """``SELECT id`` of each instrument's newest LIMIT chip rows on or before AS_OF.
+
+    The rows a ``ROW_NUMBER()`` over ``trading_date DESC, id DESC`` per
+    instrument keeps (``latest_rows.ranked_ids``, #462), found per asked
+    instrument on the (instrument_id, trading_date) index alone
+    (``uq_chip_snapshot_day``, whose rowid is the id): the window read every
+    chip row of the page's instruments from the table, about 30 x 560 rows of
+    a directory page (#1724). ``instruments`` only lists the asked ids; a chip
+    row always names an instrument (foreign key).
+    """
+
+    newest = aliased(ChipSnapshot)
+    kept = aliased(ChipSnapshot)
+    per_instrument = (
+        select(newest.id)
+        .where(newest.instrument_id == Instrument.id)
+        .order_by(desc(newest.trading_date), desc(newest.id))
+        .limit(limit)
+        .correlate(Instrument)
+    )
+    if as_of:
+        per_instrument = per_instrument.where(newest.trading_date <= as_of)
+    return (
+        select(kept.id)
+        .select_from(Instrument)
+        .join(kept, kept.id.in_(per_instrument))
+        .where(Instrument.id.in_(list(ids)))
+    )
+
+
 def _prepare_decision_context(
     db: Session,
     as_of: date | None,
@@ -303,23 +334,10 @@ def _prepare_decision_context(
     if ids:
         # Each instrument's newest 120 chip rows only; loading the whole history
         # and keeping 120 hydrated about 12,000 rows per action page (#462).
-        chip_filter: tuple[Any, ...] = (ChipSnapshot.instrument_id.in_(ids),)
-        if as_of:
-            chip_filter += (ChipSnapshot.trading_date <= as_of,)
         chip_order = (desc(ChipSnapshot.trading_date), desc(ChipSnapshot.id))
         for row in db.scalars(
             select(ChipSnapshot)
-            .where(
-                ChipSnapshot.id.in_(
-                    ranked_ids(
-                        ChipSnapshot.id,
-                        partition_by=ChipSnapshot.instrument_id,
-                        order_by=chip_order,
-                        where=chip_filter,
-                        limit=CONTEXT_CHIP_ROWS,
-                    )
-                )
-            )
+            .where(ChipSnapshot.id.in_(newest_chip_ids(ids, as_of, CONTEXT_CHIP_ROWS)))
             .order_by(ChipSnapshot.instrument_id, *chip_order)
         ).all():
             chips_by_instrument[row.instrument_id].append(row)
