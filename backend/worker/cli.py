@@ -662,7 +662,7 @@ def main() -> None:
     )
     workbench_parser = subparsers.add_parser(
         "workbench-flow",
-        help="存選股工作台族群資金流 workbench_flow_v1（daily 的 workbench_flow 步驟；同日重跑改寫，#1717）",
+        help="存選股工作台族群資金流（版本見 app.group_flow.WORKBENCH_VERSION；daily 的 workbench_flow 步驟；同日重跑改寫，#1717）",
     )
     workbench_parser.add_argument(
         "--date",
