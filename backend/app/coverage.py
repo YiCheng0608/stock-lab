@@ -17,12 +17,15 @@ becomes a verified TAIEX session.
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+import os
+import threading
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Iterable
 
-from sqlalchemy import literal_column, select
+from sqlalchemy import func, literal_column, or_, select
+from sqlalchemy.engine import Row
 from sqlalchemy.orm import Session
 
 from .history_settings import session_basis_start
@@ -214,7 +217,7 @@ def _official_run_ids(db: Session) -> set[int]:
 
 
 def _raw_is_date_verified(
-    raw: RawPayload,
+    raw: RawPayload | Row,
     *,
     run_ids: set[int],
     trading_date: date,
@@ -228,6 +231,7 @@ def _raw_is_date_verified(
     if source != "twse":
         return False
     reported = _as_date(raw.data_as_of)
+    # Keep in step with RAW_ENDPOINT_MARKERS, the raw query's SQL pre-filter.
     if "mi_5mins_hist" in endpoint:
         # The monthly TAIEX history report a real index bar points at (Issue
         # #552): its data_as_of is the report's latest row, so the row must be
@@ -246,6 +250,7 @@ def _raw_is_date_verified(
         return False
     # MI_INDEX is the date-scoped TWSE report that contains the benchmark
     # summary table.  Other TWSE feeds must not be promoted to a TAIEX basis.
+    # The endpoints accepted here are RAW_ENDPOINT_MARKERS; a new one goes there too.
     return "mi_index" in endpoint or "taiex" in endpoint
 
 
@@ -258,6 +263,96 @@ def _fixture_bar_is_explicit_test_data(row: MarketBar) -> bool:
     """
 
     return "fixture" in (row.source or "").casefold()
+
+
+# The substrings of a TWSE endpoint _raw_is_date_verified accepts (casefolded):
+# the raw-only query drops other rows in SQL first (#1724). A new endpoint
+# accepted there is added here too, or its raw-only sessions are lost.
+RAW_ENDPOINT_MARKERS = ("mi_index", "taiex", "mi_5mins_hist")
+# The raw columns the checks read; RawPayload rows are not built (#1724).
+RAW_COLUMNS = (
+    RawPayload.id,
+    RawPayload.ingestion_run_id,
+    RawPayload.source,
+    RawPayload.endpoint,
+    RawPayload.payload_path,
+    RawPayload.sha256,
+    RawPayload.data_as_of,
+)
+ISO_DATE_GLOB = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
+
+# The API's per-process copy of the verified sessions (#1724,
+# docs/spec/api_cache.md). Only a session whose ``info`` carries
+# SESSION_CACHE_OPT_IN uses it (app.api.get_db sets it; workers never do).
+SESSION_CACHE_ENV = "STOCK_SESSION_CACHE"
+SESSION_CACHE_OPT_IN = "stock_lab_taiex_session_cache"
+SESSION_CACHE_MAX_ENGINES = 8
+_session_cache: OrderedDict[tuple[int, bool], tuple[tuple, tuple[date, ...]]] = (
+    OrderedDict()
+)
+_session_cache_lock = threading.Lock()
+
+
+def session_cache_enabled() -> bool:
+    return os.environ.get(SESSION_CACHE_ENV, "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
+
+
+def clear_session_cache() -> None:
+    with _session_cache_lock:
+        _session_cache.clear()
+
+
+def _session_cache_usable(db: Session) -> bool:
+    """Opted in, switched on, and nothing of this session's own is uncommitted."""
+
+    if not db.info.get(SESSION_CACHE_OPT_IN) or not session_cache_enabled():
+        return False
+    if db.new or db.dirty or db.deleted:
+        return False
+    if db.in_transaction():
+        from .response_cache import _WROTE
+
+        if db.connection().info.get(_WROTE):
+            return False
+    return True
+
+
+def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
+    """Every verified session of the database, read again once anything commits.
+
+    The key is response_cache.write_stamp (the database file and WAL size and
+    mtime plus this process's committed writes, #1666), taken before reading:
+    pysqlite reads each SELECT at its own snapshot when no write has begun a
+    transaction, so a stored list is never older than its stamp.
+    """
+
+    from .response_cache import install_write_listeners, write_stamp
+
+    install_write_listeners()
+    stamp = write_stamp(db.get_bind())
+    key = (stamp[0], require_provenance)
+    with _session_cache_lock:
+        hit = _session_cache.get(key)
+        if hit is not None and hit[0] == stamp:
+            _session_cache.move_to_end(key)
+            return hit[1]
+    read, complete = _read_verified_sessions(db, None, None, require_provenance)
+    sessions = tuple(read)
+    if not complete:
+        # A raw file that could not be read or parsed may be there next time
+        # (a move, a disk hiccup): answer without it, keep nothing (#1724).
+        return sessions
+    with _session_cache_lock:
+        _session_cache[key] = (stamp, sessions)
+        _session_cache.move_to_end(key)
+        while len(_session_cache) > SESSION_CACHE_MAX_ENGINES:
+            _session_cache.popitem(last=False)
+    return sessions
 
 
 def verified_taiex_sessions(
@@ -275,18 +370,75 @@ def verified_taiex_sessions(
     conservative default, which accepts only official raw-linked rows (plus
     explicitly named test fixtures) and a date-validated persisted MI_INDEX
     payload when the index row was not normalized into ``market_bars``.
+
+    Whether a day is a session depends on that day's rows only, so the range
+    is a slice of every session: an opted-in API session reads the whole list
+    once per write stamp (``_cached_sessions``) and slices it (#1724).
     """
 
     if start_date and end_date and start_date > end_date:
         return []
+    if _session_cache_usable(db):
+        sessions: Iterable[date] = _cached_sessions(db, require_provenance)
+    else:
+        sessions, _complete = _read_verified_sessions(
+            db, start_date, end_date, require_provenance
+        )
+    result = [
+        day
+        for day in sessions
+        if (not start_date or day >= start_date) and (not end_date or day <= end_date)
+    ]
+    if limit is not None and limit >= 0:
+        result = result[-limit:]
+    return result
+
+
+def raw_endpoint_may_pass():
+    """False only for an endpoint _raw_is_date_verified always rejects.
+
+    It takes ``endpoint.casefold()``; SQLite's lower() folds ASCII only, so an
+    endpoint with any character outside printable ASCII is kept for Python.
+    """
+
+    endpoint = func.lower(RawPayload.endpoint)
+    return or_(
+        *(func.instr(endpoint, marker) > 0 for marker in RAW_ENDPOINT_MARKERS),
+        RawPayload.endpoint.op("GLOB")("*[^ -~]*"),
+    )
+
+
+def _raw_date_bound(column, operator: str, bound: date):
+    """``column`` passes unless it is a well-formed date beyond ``bound``.
+
+    Python takes the date from ``str(value)[:10]`` (``_as_date``); a value whose
+    first ten characters are not NNNN-NN-NN is left for it to judge, so SQL
+    never drops a row Python would keep.
+    """
+
+    head = func.substr(column, 1, 10)
+    beyond = head < bound.isoformat() if operator == "<" else head > bound.isoformat()
+    return or_(~head.op("GLOB")(ISO_DATE_GLOB), ~beyond)
+
+
+def _read_verified_sessions(
+    db: Session,
+    start_date: date | None,
+    end_date: date | None,
+    require_provenance: bool,
+) -> tuple[list[date], bool]:
+    """The sorted sessions, and False when a raw-only day's file failed to read or parse."""
+
+    complete = True
     run_ids = _official_run_ids(db) if require_provenance else set()
     query = (
         # Untyped necessary columns avoid unrelated MarketBar DateTime/price
-        # processors. RawPayload and its official file gate remain unchanged.
+        # processors; the raw's checks read its columns, not a RawPayload.
         select(
-            literal_column("market_bars.trading_date"),
-            literal_column("market_bars.source"),
-            RawPayload,
+            # Labelled apart from the raw's own ``source`` (the checks read it).
+            literal_column("market_bars.trading_date").label("bar_date"),
+            literal_column("market_bars.source").label("bar_source"),
+            *RAW_COLUMNS,
         )
         .select_from(MarketBar)
         .join(Instrument, Instrument.id == MarketBar.instrument_id)
@@ -302,9 +454,9 @@ def verified_taiex_sessions(
         query = query.where(MarketBar.trading_date >= start_date)
     if end_date:
         query = query.where(MarketBar.trading_date <= end_date)
-    rows = db.execute(query).all()
     sessions: set[date] = set()
-    for stored_date, stored_source, raw in rows:
+    for row in db.execute(query).all():
+        stored_date, stored_source = row.bar_date, row.bar_source
         trading_date = read_market_date(stored_date)
         if trading_date is None:
             continue
@@ -318,8 +470,8 @@ def verified_taiex_sessions(
         source = read_market_source(stored_source)
         if source is not None and "fixture" in source.casefold():
             sessions.add(trading_date)
-        elif raw is not None and _raw_is_date_verified(
-            raw,
+        elif row.id is not None and _raw_is_date_verified(
+            row,
             run_ids=run_ids,
             trading_date=trading_date,
         ):
@@ -329,11 +481,22 @@ def verified_taiex_sessions(
     # TAIEX normalization (as happened for the existing one-day DB).  The raw
     # payload is still safe evidence when its run/source/data date all agree.
     if require_provenance and run_ids:
-        raw_query = select(RawPayload).where(
+        # SQL drops only rows the checks below reject: endpoints without any
+        # RAW_ENDPOINT_MARKERS and well-formed dates outside the range.
+        raw_query = select(*RAW_COLUMNS).where(
             RawPayload.ingestion_run_id.in_(run_ids),
             RawPayload.source == "twse",
+            raw_endpoint_may_pass(),
         )
-        for raw in db.scalars(raw_query).all():
+        if start_date:
+            raw_query = raw_query.where(
+                _raw_date_bound(RawPayload.data_as_of, "<", start_date)
+            )
+        if end_date:
+            raw_query = raw_query.where(
+                _raw_date_bound(RawPayload.data_as_of, ">", end_date)
+            )
+        for raw in db.execute(raw_query).all():
             candidate = _as_date(raw.data_as_of)
             if candidate is None:
                 continue
@@ -358,6 +521,7 @@ def verified_taiex_sessions(
             try:
                 payload = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
             except (OSError, UnicodeError, TypeError, ValueError):
+                complete = False
                 continue
             try:
                 parsed = parse_twse_taiex_from_all_daily_payload(
@@ -367,14 +531,12 @@ def verified_taiex_sessions(
                     payload_sha256=raw.sha256,
                 )
             except (TypeError, ValueError, KeyError):
+                complete = False
                 parsed = []
             if any(item.trading_date == candidate for item in parsed):
                 sessions.add(candidate)
 
-    result = sorted(sessions)
-    if limit is not None and limit >= 0:
-        result = result[-limit:]
-    return result
+    return sorted(sessions), complete
 
 
 def official_snapshot_status(

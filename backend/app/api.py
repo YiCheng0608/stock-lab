@@ -50,7 +50,7 @@ from .candidate_view import (
     liquidity_exclusions,
 )
 from .compare import build_comparison, parse_stock_keys
-from .coverage import has_backfill_manifest
+from .coverage import SESSION_CACHE_OPT_IN, has_backfill_manifest
 from . import perf_timing, perf_trend
 from .db import SessionLocal
 from .domain import (
@@ -254,6 +254,8 @@ def _page_response(
 
 def get_db():
     db = SessionLocal()
+    # The API's reads share the verified TAIEX sessions per write stamp (#1724).
+    db.info[SESSION_CACHE_OPT_IN] = True
     try:
         yield db
     finally:
