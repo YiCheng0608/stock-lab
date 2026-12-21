@@ -84,7 +84,7 @@ DecisionSummary 是聚合層，不是新策略。計畫、預測、模擬成交�
 ## 7. API、搜尋與資訊層級
 
 - 目錄採 `page/page_size`；新聞與行動等列表依端點採 `cursor/limit`。列表回傳 items 與 meta，明示排序、分頁和資料截止；標的以 `exchange + symbol` 識別。
-- 首頁的頁首資料列與大盤摘要讀 `GET /api/home/summary`，持倉風險提示讀 `GET /api/home/holdings`，兩支都只讀、不寫 DB，同名欄位與 `GET /api/dashboard` 同值；`/api/dashboard` 保留給大盤頁與舊用戶端（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)，預算與拆法見 [SCHEDULING](ops/SCHEDULING.md#首頁的預算與只讀)）。
+- 首頁的頁首資料列與大盤摘要讀 `GET /api/home/summary`，持倉風險提示讀 `GET /api/home/holdings`，兩支都只讀、不寫 DB，同名欄位與 `GET /api/dashboard` 同值；大盤頁的大盤概況與指數總表也讀 `/api/home/summary`，和首頁共用前端快取（[#1723](https://github.com/YiCheng0608/stock-lab/issues/1723)）；`/api/dashboard` 保留給舊用戶端（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)，預算與拆法見 [SCHEDULING](ops/SCHEDULING.md#首頁的預算與只讀)）。
 - 搜尋只在 Enter／按鈕提交，draft 不呼叫 API；清除後回預設列表。
 - 持倉保留新增／更新／刪除、精確股數與每股成本；刪除需明確操作及結果／錯誤回饋。
 - enum、raw 與規則版本只在研究／診斷層顯示；日常頁使用 [UI_COPY_SPEC](UI_COPY_SPEC.md) 的中文與單位。

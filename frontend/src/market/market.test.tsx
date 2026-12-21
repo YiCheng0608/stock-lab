@@ -1,18 +1,19 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom/server'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver, type Query } from '@tanstack/react-query'
 
 import * as AppModule from '../App'
 import { MAIN_NAV } from '../components/Navbar'
 import { PageDateContext } from '../components/pageDate'
-import type { Dashboard, IndexRow, MarketOverview, StockBarRow, StockBarsResponse, TaiexMa60 } from '../types'
+import type { HomeSummary, IndexRow, MarketOverview, StockBarRow, StockBarsResponse, TaiexMa60 } from '../types'
 import { overviewBoth, overviewNone, overviewTwseOnly } from '../today/today.fixtures'
 import { removedCopyIn } from '../removedCopy.fixtures'
 import { CLOSE_ONLY_NOTE, STOCK_BARS_LIMIT, axisDigits, buildBarsChartOption, chartLayout, isCloseOnlySeries, priceDigits, readChartTheme } from '../stock/stockBars'
 import { IndexTablePanel, IndexTableView, MarketChartView, MarketOverviewPanel, MarketOverviewView } from './MarketViews'
 import { MarketPage } from './MarketPage'
 import { MarketRoute } from '../App'
+import { createQueryClient } from '../dataCache'
 import { indexRows, overviewWithIndexes } from './market.fixtures'
 import {
   INDEX_SOURCE_NOTE, INDEX_SPECS, TAIEX, TAIFEX_ATTRIBUTION,
@@ -119,9 +120,17 @@ const routeChecks = (async () => {
 })()
 
 // ---- the page with data: 大盤概況 → 指數總表 → the shared chart (加權指數 by default) ----
-const dashboard = { as_of: '2026-10-22', market_overview: overviewWithIndexes() } as unknown as Dashboard
+// Issue 1723: the overview and the table read /home/summary on the home page's query key (the old page read ['dashboard']
+// and drew a skeleton from this cache).
+// The whole summary (the home page reads its header fields too, in the fake-API checks below).
+const summary: HomeSummary = {
+  as_of: '2026-10-22', mode: 'official', scan_scope: 'official', scan_scope_label: '官方標的範圍',
+  market: { instruments: 1900, bars: 1900, groups: 40, source: 'twse', source_label: 'TWSE／TPEx 官方資料' },
+  data_quality: { latest_run: 'success', latest_run_source: 'twse', latest_run_date: '2026-10-22', latest_run_records: 1900, data_as_of: '2026-10-22', error: null, updated_at: null },
+  market_overview: overviewWithIndexes(),
+}
 const client = new QueryClient()
-client.setQueryData(['dashboard'], dashboard)
+client.setQueryData(['home-summary'], summary)
 // The stock page's query key: /stocks/TWSE/TAIEX and /market share one cache entry.
 client.setQueryData(['stock-bars', 'TWSE', 'TAIEX', 'day'], fullBars)
 client.setQueryData(['stock-bars', 'TPEx', 'TPEX', 'day'], tpexBars)
@@ -226,7 +235,7 @@ check(page.includes('id="market-index-chart"'), 'the chart has the id the button
 
 // ---- AC-3: the MA60 shown is the row's indicators/v1 ma60; TAIEX is the 季線 strip's (#561) ----
 const taiexRow = indexRows()[0]
-const strip = { ...(dashboard.market_overview as MarketOverview), taiex_ma60: { trading_date: '2026-10-22', required_closes: 60, status: 'available', close: 46041.43, ma60: 44012.5, above: true, position: 'above', close_count: 250, segments: [], segment_window: { start: '2025-10-28', end: '2026-10-22', sessions: 250, max_segments: 3 } } as TaiexMa60 }
+const strip = { ...(summary.market_overview as MarketOverview), taiex_ma60: { trading_date: '2026-10-22', required_closes: 60, status: 'available', close: 46041.43, ma60: 44012.5, above: true, position: 'above', close_count: 250, segments: [], segment_window: { start: '2025-10-28', end: '2026-10-22', sessions: 250, max_segments: 3 } } as TaiexMa60 }
 const withStrip = render('/market strip', <><MarketOverviewPanel overview={strip} /><IndexTablePanel overview={strip} selected="taiex" onSelect={() => {}} /></>)
 check(text(slice(withStrip, 'class="market-ma60"', '</section>')).includes('在季線之上 （季線 44,012.50）') && text(slice(withStrip, 'data-index="taiex"', '</tr>')).includes('之上 季線 44,012.50'), 'TAIEX: the table and the 季線 strip show the same position and MA60')
 const cell = indexMa60Cell(taiexRow, 2)
@@ -370,6 +379,118 @@ check(/\.market-summary-item \{[^}]*white-space:\s*nowrap/.test(css), 'summary: 
 check(/\.market-index-row\.is-selected \{[^}]*var\(--color-primary-soft\)/.test(css) && /\.market-index-row\.is-selected td:first-child \{[^}]*inset 3px 0 0 var\(--color-primary\)/.test(css), '指數總表: the selected row has the selection background and a primary bar')
 const phone = css.slice(css.indexOf('/* 指數總表 on phones'))
 check(/\.market-index-table tr \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\) auto auto auto/.test(phone) && /\.market-index-table \.market-index-ma60 \{[^}]*grid-row: 2/.test(phone) && !css.includes('market-index-date'), '指數總表 on phones: each row two lines (the name with its 資料 line and the numbers, then MA60), no horizontal scroll')
+
+// ---- Issue 1723 on a fake API: the page asks for /home/summary and the daily K bars, never /dashboard ----
+// No DOM here: a server render registers the page's queries, each is then mounted with a QueryObserver (what a mounted
+// useQuery subscribes) against a fake fetch, and the page is rendered again from the cache once the answered requests
+// settled. A delayed answer never comes within the run; a failed one answers 500. The client is the app's
+// (createQueryClient) with retryOnMount: false, so the second render shows what the mounted page shows after a failure.
+type MarketAnswer = 'ok' | 'delay' | 'error'
+const SUMMARY_URL = '/home/summary'
+const TAIEX_BARS_URL = '/stocks/TWSE/TAIEX/bars?interval=day&limit=250'
+const answerJson = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+function marketClient(): QueryClient {
+  const client = createQueryClient()
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, gcTime: Infinity, retryDelay: 5, retryOnMount: false } })
+  return client
+}
+async function mountAll(client: QueryClient, element: ReactElement, location: string, answers: { summary: MarketAnswer; bars: MarketAnswer }) {
+  // The queries this page uses: the ones its render builds or finds in the cache (another page's stay unmounted).
+  const cache = client.getQueryCache()
+  const build = cache.build.bind(cache)
+  const used = new Set<Query>()
+  cache.build = ((...args: Parameters<typeof build>) => { const query = build(...args); used.add(query as Query); return query }) as typeof cache.build
+  try {
+    renderToStaticMarkup(<QueryClientProvider client={client}><StaticRouter location={location}>{element}</StaticRouter></QueryClientProvider>)
+  } finally {
+    cache.build = build
+  }
+  const requested: string[] = []
+  const timers: Array<ReturnType<typeof setTimeout>> = []
+  const realFetch = globalThis.fetch
+  globalThis.fetch = ((input: RequestInfo | URL) => {
+    const url = String(input)
+    requested.push(url)
+    const answer = url.includes(SUMMARY_URL) ? answers.summary : url.includes(TAIEX_BARS_URL) ? answers.bars : null
+    const body = url.includes(SUMMARY_URL) ? summary : url.includes('/dashboard') ? summary : url.includes(TAIEX_BARS_URL) ? fullBars : null
+    if (answer === 'error') return Promise.resolve(answerJson({ detail: 'boom' }, 500))
+    if (answer === 'delay') return new Promise<Response>((resolve) => {
+      const timer = setTimeout(() => resolve(answerJson(body)), 40_000)
+      ;(timer as unknown as { unref?: () => void }).unref?.()
+      timers.push(timer)
+    })
+    return Promise.resolve(body ? answerJson(body) : answerJson({ detail: 'not in the fake API' }, 404))
+  }) as typeof fetch
+  const delayed = (query: Query) => (String(query.queryKey[0]) === 'home-summary' && answers.summary === 'delay') || (String(query.queryKey[0]) === 'stock-bars' && answers.bars === 'delay')
+  const leave: Array<() => void> = []
+  try {
+    for (const query of used) {
+      if ((query.options as { enabled?: unknown }).enabled === false) continue
+      leave.push(new QueryObserver(client, { queryKey: query.queryKey, queryFn: query.options.queryFn, retry: query.options.retry }).subscribe(() => undefined))
+    }
+    const started = Date.now()
+    while (Date.now() - started < 2000) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      if ([...used].every((query) => delayed(query) || query.state.fetchStatus === 'idle')) break
+    }
+    const markup = renderToStaticMarkup(<QueryClientProvider client={client}><StaticRouter location={location}>{element}</StaticRouter></QueryClientProvider>)
+    return { markup, requested }
+  } finally {
+    leave.forEach((stop) => stop())
+    globalThis.fetch = realFetch
+    timers.forEach(clearTimeout)
+  }
+}
+const overviewPart = (markup: string) => slice(markup, '</h1>', 'id="market-chart-title"')
+const chartPart = (markup: string) => markup.slice(Math.max(0, markup.indexOf('id="market-chart-title"')))
+const chartReads = (markup: string) => chartPart(markup).includes('class="chart-stage"') && text(chartPart(markup)).includes('2026/10/22 46,021.43 46,076.93 45,981.18 46,041.43') && !chartPart(markup).includes('aria-busy="true"')
+const TodayPageView = AppModule.TodayPage as () => ReactElement
+// Driven (and awaited) by scripts/ci-test.cjs: it swaps fetch, so no other suite may run meanwhile.
+export async function runMarketLoadingChecks(): Promise<number> {
+  let count = 0
+  const errors: string[] = []
+  const expect = (condition: boolean, message: string) => { count++; if (!condition) errors.push(message) }
+  const asked = (requested: string[]) => JSON.stringify(requested.map((url) => url.replace(/^.*\/api/, '')))
+  // AC-1: a fresh visit asks for the summary and the chart only; with the same fixture the page is the cached page above.
+  {
+    const client = marketClient()
+    const { markup, requested } = await mountAll(client, <MarketPage />, '/market', { summary: 'ok', bars: 'ok' })
+    expect(!requested.some((url) => url.includes('/dashboard')), `大盤頁不請求 /dashboard: ${asked(requested)}`)
+    expect(requested.length === 2 && requested.some((url) => url.endsWith(SUMMARY_URL)) && requested.some((url) => url.endsWith(TAIEX_BARS_URL)), `大盤頁只請求 /home/summary 與加權指數日 K: ${asked(requested)}`)
+    expect(markup === page, `大盤頁: the fetched page is the page drawn from the same fixture: ${text(markup).slice(0, 300)}`)
+    client.clear()
+  }
+  // AC-1: from the home page the summary is in the cache already; the market page asks for the chart alone.
+  {
+    const client = marketClient()
+    const home = await mountAll(client, <TodayPageView />, '/', { summary: 'ok', bars: 'ok' })
+    expect(home.requested.filter((url) => url.endsWith(SUMMARY_URL)).length === 1, `首頁 asks for /home/summary once: ${asked(home.requested)}`)
+    const { markup, requested } = await mountAll(client, <MarketPage />, '/market', { summary: 'ok', bars: 'ok' })
+    expect(!requested.some((url) => url.includes(SUMMARY_URL) || url.includes('/dashboard')), `先開首頁再進大盤: 不再請求 /home/summary（也不請求 /dashboard）: ${asked(requested)}`)
+    expect(requested.length === 1 && requested[0].endsWith(TAIEX_BARS_URL), `先開首頁再進大盤: only the daily K bars go out: ${asked(requested)}`)
+    expect(overviewPart(markup) === overviewPart(page) && chartReads(markup), `先開首頁再進大盤: 概況與指數總表 from the home page's summary: ${text(overviewPart(markup)).slice(0, 200)}`)
+    client.clear()
+  }
+  // AC-2: the summary slow or failing leaves the overview's loading and failure copy; the chart reads anyway. The chart
+  // failing leaves the overview as it is.
+  for (const [label, answers] of [
+    ['/home/summary 延遲 40 秒', { summary: 'delay', bars: 'ok' }],
+    ['/home/summary 回 500', { summary: 'error', bars: 'ok' }],
+    ['日 K 回 500', { summary: 'ok', bars: 'error' }],
+  ] as const) {
+    const client = marketClient()
+    const { markup } = await mountAll(client, <MarketPage />, '/market', answers)
+    const overview = overviewPart(markup)
+    if (answers.summary === 'delay') expect(overview.includes('aria-busy="true"') && overview.includes('大盤概況載入中…') && !overview.includes('id="market-overview-title"'), `${label}: 概況顯示載入中: ${text(overview)}`)
+    if (answers.summary === 'error') expect(text(overview).includes('資料暫時無法載入') && text(overview).includes('API 500') && !overview.includes('id="market-overview-title"'), `${label}: 概況顯示「資料暫時無法載入」: ${text(overview)}`)
+    if (answers.summary === 'ok') expect(overview === overviewPart(page), `${label}: 概況與指數總表照常顯示: ${text(overview).slice(0, 200)}`)
+    if (answers.bars === 'ok') expect(chartReads(markup), `${label}: 日 K 照常顯示: ${text(chartPart(markup)).slice(0, 200)}`)
+    else expect(text(chartPart(markup)).includes('資料暫時無法載入'), `${label}: 日 K 顯示「資料暫時無法載入」: ${text(chartPart(markup)).slice(0, 200)}`)
+    client.clear()
+  }
+  if (errors.length) throw new Error(`${errors.length} of ${count} market loading checks failed:\n- ${errors.join('\n- ')}`)
+  return count
+}
 
 void routeChecks.then(() => {
   if (failures.length) throw new Error(`${failures.length} of ${checks} market checks failed:\n- ${failures.join('\n- ')}`)
