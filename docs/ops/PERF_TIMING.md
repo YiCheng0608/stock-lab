@@ -77,7 +77,7 @@
 export STOCK_GIT_HEAD="$(git rev-parse HEAD)" WEB_PORT=18662 API_PORT=18663
 docker compose -p task-<n> up -d --build api web
 
-python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --rounds 30 \
+python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --project task-<n> --rounds 30 \
   --cold-command "docker restart task-<n>-api-1 >/dev/null" \
   --overlap-command "docker run --rm --name task-<n>-read-load --network none --memory 512m -v task-<n>_stock-data:/data -v $PWD/tools/perf/read_load.py:/t/read_load.py:ro task-<n>-backend:latest python /t/read_load.py --seconds 3600" \
   --overlap-stop-command "docker rm -f task-<n>-read-load >/dev/null 2>&1" --overlap-warmup 10 \
@@ -85,6 +85,9 @@ python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --rounds 30
 ```
 
 - 輸出 `--out` 下的 `samples.jsonl`（每個樣本一行：情境、輪次、狀態、首位元組、總耗時、位元組數、`rid`）、`summary.json` 與 `summary.md`（貼 Issue 的表：樣本數、總耗時與首位元組的中位數與 P95、錯誤率、取消率），同時印出 `summary.md`。
+- **主機負載**（#1730）：`--project` 是 `--base-url` 背後的任務 project（必帶；不是 `t<n>`、`task-<n>` 就以 2 拒絕）。開始前查一次，之後每一輪開始前與結束後各查一次，認法、等待、丟掉重量與 `--load-wait`（預設 30 分鐘）都同[版本退化檢查的「主機負載」](#版本退化檢查)：不算負載的是正式站的服務容器與 `--project` 自己的容器，一輪結束後才發現有負載就丟掉該輪、等負載結束重量同一輪（`samples.jsonl` 只留保住的輪）。超過 `--load-wait` 以 **5** 結束，不寫 `summary.json`、`summary.md`（`samples.jsonl` 留到前一輪為止，不拿來比）。`docker ps` 本身失敗時印出原因、以 1 結束（看不出有沒有負載，也不量）。
+  - **讀取負載容器**：`--overlap-command` 起的容器是重疊輪刻意加的負載，以名稱認：`--overlap-container`（預設 `<project>-read-load`，也就是上面命令的 `--name task-<n>-read-load`）只在重疊輪不算負載。它用 `docker run` 起、不一定有 compose 標籤，所以不靠標籤認；名稱要和 `--overlap-command` 的 `--name` 一致。不重疊的輪次與開始前那次查到它（上一次沒收掉的）照樣算負載，所以讀取負載要在 `--overlap-stop-command` 收掉。
+  - `summary.json` 多一項 `load`，欄位同 `regress-*.json` 的 `load`；`waits` 與 `loadavg` 的 `side` 是 `start`（開始前那次，`round` 是 0）、`no`（不重疊）或 `yes`（重疊）。`meta` 多 `project`。`summary.md` 的表頭多一行「負載：沒等過」或「負載：等過 N 分鐘（容器 …；丟掉重量 N 輪）」。
 - **頁面可讀時間**（#1668，定義沿用 [#1666 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1666)）：`pages` 的每一頁，同一輪、同一種造訪裡該頁所有請求總耗時的最大值；這一輪該頁有請求錯誤就算錯誤、有取消就算取消，只有都成功的輪次進中位數與 P95；`--only` 漏掉該頁某個請求的輪次不算。`summary.json` 的 `pages`、`summary.md` 的第二張表。
 - 同一個命令可重跑；修改後的量測換 `--out`。`--only dashboard,stocks-30` 只跑部分請求，`--overlap no`、`--visits revisit` 只跑部分情境。
 - 2026-12-19 實測：7 個請求一輪約 25 秒（不重疊），四種情境各 30 輪約 30～40 分鐘。台北 21:30～23:30 是 daily 時段，不跑。

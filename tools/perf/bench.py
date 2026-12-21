@@ -10,7 +10,10 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              ETag). With --overlap-command the same rounds are repeated while that command (a read load on the
              same DB copy) runs. Writes samples.jsonl, summary.json and summary.md to --out; besides each request,
              each page of requests.json's ``pages`` gets its readable time (#1666 AC-4: the slowest of the page's
-             requests in the same round and visit).
+             requests in the same round and visit). Like regress, it checks the host before and after every round
+             (#1730): other containers running (production's services, --project's own and, in the overlap rounds,
+             --overlap-container aside) are waited for, a round that ends under load is measured again, and past
+             --load-wait minutes it exits 5 without a summary.
   summarize  Reads the api's ``api_timing`` lines and the web container's ``proxy_timing`` lines (docker compose
              logs; any prefix before the JSON is skipped) and tabulates them by route, or by bench scenario and
              request with --samples. The same table serves natural traffic (docs/ops/PERF_TIMING.md).
@@ -349,11 +352,16 @@ def measure_round(base_url, requests, round_no, overlap, visits, opts):
     return samples
 
 
-def write_run_files(out, samples, requests, pages, meta, header):
-    """summary.json and summary.md of one benchmark (samples.jsonl is the caller's); returns the summary."""
+def write_run_files(out, samples, requests, pages, meta, header, load=None):
+    """summary.json and summary.md of one benchmark (samples.jsonl is the caller's); returns the summary.
+
+    LOAD (a LoadGate record) is ``run``'s (#1730); a regress side has none, its load is in regress-<name>.json.
+    """
     rows = summarize_samples(samples, requests)
     page_rows = summarize_pages(samples, pages)
     summary = {"meta": meta, "rows": rows, "pages": page_rows}
+    if load is not None:
+        summary["load"] = load
     (out / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -376,8 +384,8 @@ def run_header(
     return header
 
 
-def run(args, ports=None):
-    refusal = production_refusal(
+def run(args, ports=None, gate=None):
+    refusal = project_refusal(args.project) or production_refusal(
         args.base_url, production_ports() if ports is None else ports
     )
     if refusal:
@@ -396,11 +404,15 @@ def run(args, ports=None):
         raise SystemExit("--overlap takes no,yes; --visits takes first,revisit")
     if "yes" in overlaps and not args.overlap_command:
         raise SystemExit("--overlap yes needs --overlap-command")
+    gate = gate or LoadGate(args.project, args.load_wait * 60.0)
+    read_load = args.overlap_container or args.project + "-read-load"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     samples_path = out / "samples.jsonl"
     started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     samples = []
+    # Before anything runs, the read load included: same limit; past it, exit 5 without a summary (#1730).
+    gate.before("start", 0)
     with samples_path.open("w", encoding="utf-8") as sink:
         for overlap in overlaps:
             load = None
@@ -417,11 +429,20 @@ def run(args, ports=None):
                         "--overlap-command exited (%s) before the rounds"
                         % load.returncode
                     )
+            # The read load is the overlap rounds' own load, not another task's; in the other rounds it is load.
+            gate.allowed = (read_load,) if overlap == "yes" else ()
             try:
                 for round_no in range(1, args.rounds + 1):
-                    for sample in measure_round(
-                        args.base_url, requests, round_no, overlap, visits, args
-                    ):
+                    discarded = False
+                    while True:
+                        gate.before(overlap, round_no, discarded)
+                        kept = measure_round(
+                            args.base_url, requests, round_no, overlap, visits, args
+                        )
+                        if gate.after(overlap, round_no):
+                            break
+                        discarded = True
+                    for sample in kept:
                         samples.append(sample)
                         sink.write(json.dumps(sample, ensure_ascii=False) + "\n")
                     sink.flush()
@@ -432,6 +453,7 @@ def run(args, ports=None):
                         flush=True,
                     )
             finally:
+                gate.allowed = ()
                 if load is not None:
                     _stop(load)
                     if args.overlap_stop_command:
@@ -441,6 +463,7 @@ def run(args, ports=None):
     finished_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta = {
         "base_url": args.base_url,
+        "project": args.project,
         "rounds": args.rounds,
         "cold_command": args.cold_command,
         "overlap_command": args.overlap_command,
@@ -454,7 +477,11 @@ def run(args, ports=None):
         args.base_url, args.rounds, args.cold_command, args.overlap_command,
         started_at, finished_at, args.note,
     )  # fmt: skip
-    summary, md = write_run_files(out, samples, requests, pages, meta, header)
+    load = gate.record()
+    header.append(load_line(load))
+    summary, md = write_run_files(
+        out, samples, requests, pages, meta, header, load=load
+    )
     sys.stdout.write(md)
     return summary
 
@@ -817,13 +844,14 @@ def docker_ps(runner=subprocess.run):
     return rows
 
 
-def foreign_containers(rows, project):
-    """The running containers that are load for the check: all but production's services and PROJECT's own.
+def foreign_containers(rows, project, allowed=()):
+    """The running containers that are load for the check: all but production's services, PROJECT's own and ALLOWED.
 
     Production's api, web and scheduler run through both versions alike, so they are left out, but only when all
     three marks hold (compose project ``stock-lab``, ``oneoff`` exactly ``False``, name ``stock-lab-…``): a research
     container run from the backend image inherits the image's ``stock-lab`` project label without ``oneoff=False``,
-    and production's own ``compose run`` containers are ``oneoff=True``; both are load.
+    and production's own ``compose run`` containers are ``oneoff=True``; both are load. ALLOWED are names that are
+    not load whatever their labels: ``run``'s own read load in its overlap rounds (#1730), a ``docker run`` container.
     """
     load = []
     for name, label_project, oneoff in rows:
@@ -835,16 +863,17 @@ def foreign_containers(rows, project):
         own = label_project == project and name.startswith(
             (project + "-", project + "_")
         )
-        if not (production or own):
+        if not (production or own or name in allowed):
             load.append(name)
     return sorted(load)
 
 
 class LoadGate:
-    """Checks the host before and after every round of a regress; waits while other containers run (#1699).
+    """Checks the host before and after every round of a regress or run; waits while other containers run (#1699).
 
     Waiting counts against ``limit_s`` over the whole check; past it, exit EXIT_HOST_LOADED. A round after which load
-    was found is discarded by the caller and measured again once the host is clear.
+    was found is discarded by the caller and measured again once the host is clear. ``allowed`` (names) can be set
+    between rounds: ``run`` sets its read-load container for the overlap rounds only (#1730).
     """
 
     def __init__(
@@ -862,6 +891,7 @@ class LoadGate:
         self.sleep = sleep
         self.clock = clock
         self.loadavg = loadavg or _loadavg_1m
+        self.allowed = ()
         self.waited_s = 0.0
         self.waits = []
         self.loadavgs = []
@@ -869,7 +899,7 @@ class LoadGate:
         self._round_started = clock()
 
     def _foreign(self):
-        return foreign_containers(self.ps(), self.project)
+        return foreign_containers(self.ps(), self.project, self.allowed)
 
     def _give_up(self, spent, load):
         self.waited_s = spent
@@ -1312,6 +1342,11 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run", help="serial benchmark against a test project")
     p.add_argument("--base-url", required=True, help="e.g. http://127.0.0.1:18080")
+    p.add_argument(
+        "--project",
+        required=True,
+        help="the test compose project (task-<n>) behind --base-url: its own containers are not load",
+    )
     p.add_argument("--requests", default=str(DEFAULT_REQUESTS))
     p.add_argument("--only", help="comma-separated request names")
     p.add_argument("--rounds", type=int, default=30)
@@ -1326,6 +1361,10 @@ def main(argv=None):
         help="shell command after the overlap rounds (e.g. remove the load container)",
     )
     p.add_argument("--overlap-warmup", type=float, default=5.0)
+    p.add_argument(
+        "--overlap-container",
+        help="the container --overlap-command runs, not load in the overlap rounds (default <project>-read-load)",
+    )
     p.add_argument("--ready-path", default="/api/health")
     p.add_argument("--ready-timeout", type=float, default=180.0)
     p.add_argument(
@@ -1383,12 +1422,13 @@ def main(argv=None):
         default="candidate",
         help="run init-db on the copy before that side's rounds (default: the candidate's, for its migrations)",
     )
-    r.add_argument(
-        "--load-wait",
-        type=float,
-        default=30.0,
-        help="minutes to wait in all while other containers run before giving up with exit 5 (0: give up at once)",
-    )
+    for parser_ in (p, r):
+        parser_.add_argument(
+            "--load-wait",
+            type=float,
+            default=30.0,
+            help="minutes to wait in all while other containers run before giving up with exit 5 (0: give up at once)",
+        )
     r.add_argument("--out", required=True)
     j = sub.add_parser(
         "rejudge",
@@ -1405,7 +1445,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command in ("run", "regress") and args.rounds < 1:
         parser.error("--rounds must be at least 1")
-    if args.command == "regress" and args.load_wait < 0:
+    if args.command in ("run", "regress") and args.load_wait < 0:
         parser.error("--load-wait must not be negative")
     if args.command == "run":
         run(args)
