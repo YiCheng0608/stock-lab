@@ -145,6 +145,7 @@ export const RETURN_LISTS: ReadonlyArray<{ match: (pathname: string) => boolean;
   { match: (pathname) => pathname === '/themes' || pathname.startsWith('/themes/'), label: '族群' },
   { match: (pathname) => pathname === '/market', label: '大盤' },
   { match: (pathname) => pathname === '/news', label: '新聞' },
+  { match: (pathname) => pathname === '/workbench', label: '選股工作台' },
 ]
 
 export const DEFAULT_RETURN = { path: '/stocks', label: '個股', back: false } as const

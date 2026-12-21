@@ -17,6 +17,9 @@ import { ThemeBoardPanel, ThemeDetailView } from './themes/ThemeViews'
 import { industryBoard, membersPage, themeBoard, themeDetail } from './themes/themeBoards.fixtures'
 import type { ActionSummary } from './types'
 import { positionQuantityFromText } from './units'
+import { WorkbenchPage } from './workbench/WorkbenchPage'
+import { WORKBENCH_QUERY_KEYS } from './workbench/workbench'
+import { flowResponse, hotResponse, mineResponse } from './workbench/workbench.fixtures'
 
 // The frontend ships no Node typings; scripts/ci-test.cjs runs this module under Node, so declare what it uses.
 declare const require: (id: string) => unknown
@@ -211,6 +214,26 @@ for (const [source, name] of Object.entries(RAW_NAMES)) {
   const cells = (markup.match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? []).map(text)
   check(cells[2] === name, `原始來源: source ${source} reads 「${name}」, got 「${cells[2] ?? '(no row)'}」`)
 }
+
+// ---- 選股工作台 (Issue 1711, UI_COPY_SPEC §19): a description, not an instruction; no explanation paragraph ----
+const workbenchClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+workbenchClient.setQueryData([...WORKBENCH_QUERY_KEYS.flow], flowResponse())
+workbenchClient.setQueryData([...WORKBENCH_QUERY_KEYS.hotStocks], hotResponse())
+workbenchClient.setQueryData([...WORKBENCH_QUERY_KEYS.mine], mineResponse())
+let workbench = ''
+try {
+  workbench = renderToStaticMarkup(<QueryClientProvider client={workbenchClient}><StaticRouter location="/workbench"><WorkbenchPage /></StaticRouter></QueryClientProvider>)
+} catch (error) {
+  failures.push(`WorkbenchPage: render failed (${error instanceof Error ? error.message.split('\n')[0] : String(error)})`)
+}
+const workbenchText = text(workbench)
+check(workbenchText.includes('選股工作台') && workbenchText.includes('熱門股名單狀態'), '選股工作台: the page rendered')
+const orderWords = workbenchText.match(/買進|買入|賣出|下單|掛單|建議|加碼|減碼|可買/g) ?? []
+check(orderWords.length === 0, `選股工作台: no order wording, found ${orderWords.join('、') || 'none'}`)
+// The only fold is the shared header's 資料說明 (PRODUCT_SPEC §1, #729: lists, numbers, sources and dates only).
+const workbenchFolds = (workbench.match(/<summary>[\s\S]*?<\/summary>/g) ?? []).map(text)
+check(workbenchFolds.join('|') === '資料說明', `選股工作台: no explanation fold of its own, found ${workbenchFolds.join('、')}`)
+check(!/hot_group_v1|theme_heat_v1|workbench_|no_taiex_session|no_ai_list_reading|outside_pool|theme_cap|risk_reward_below_min/.test(workbenchText), '選股工作台: no internal codes on screen (UI_COPY_SPEC §2)')
 
 // The runner keeps only the first lines of an error, so the full list goes to stderr first.
 if (failures.length) {

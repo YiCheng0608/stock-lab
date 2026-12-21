@@ -2,6 +2,8 @@
 
 入口：主導航「族群」，`ThemesPage` → `ThemesBoardView`（`frontend/src/themes/ThemeViews.tsx`）；詳情 `/themes/:id` → `ThemeDetailView`。路徑：今日熱門族群 #1 → 族群詳情。
 
+選股工作台（`/workbench`，`frontend/src/workbench/`，[#1711](https://github.com/YiCheng0608/stock-lab/issues/1711)，[選股工作台](../../../../docs/spec/workbench.md)）從族群頁 h1 旁與今日名單「熱門族群」標題列的「選股工作台 →」進入，不在主導航，歸在本頁的驗證範圍：改到工作台、入口或 `GET /workbench/*` 時 CI 驗本頁（入口元件同時驗今日）。`page_checks.py` 不截工作台、也沒有它的檢查；四區的順序、各自載入與重試、網址的分頁窗口排序、缺值原因、「AI 推論」只標一次與「我的 N 檔」由前端測試（`workbench/workbench.test.tsx`、`copy.test.tsx`）涵蓋，三支端點由 `backend/tests/test_group_flow.py`、`test_workbench_flow_store.py`、`test_list_status.py` 涵蓋。族群頁本身只多 h1 旁一個連結，G1～G9 照舊。
+
 ## API
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
@@ -19,6 +21,11 @@
 | 種類 | 對象 |
 | --- | --- |
 | 前端檔 | `frontend/src/themes/ThemeViews.tsx` |
+| 前端檔 | `frontend/src/workbench/WorkbenchPage.tsx` |
+| 前端檔 | `frontend/src/workbench/workbench.ts` |
+| 前端檔 | `frontend/src/workbench/WorkbenchLink.tsx` |
+| 前端檔 | `frontend/src/workbench/workbenchPath.ts` |
+| 前端檔 | `frontend/src/aiTrace/aiTrace.ts` |
 | API route | `GET /dashboard` |
 | API route | `GET /data-date` |
 | API route | `GET /themes` |
@@ -26,6 +33,9 @@
 | API route | `GET /themes/{theme_id}/members` |
 | API route | `GET /theme-heat` |
 | API route | `GET /news` |
+| API route | `GET /workbench/flow` |
+| API route | `GET /workbench/hot-stocks` |
+| API route | `GET /workbench/mine` |
 
 ## 截圖
 

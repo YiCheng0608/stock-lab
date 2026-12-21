@@ -8,6 +8,8 @@
 
 「AI 推薦逐筆追蹤」入口（`aiTrace/AiTraceLink.tsx`，[#1671](https://github.com/YiCheng0608/stock-lab/issues/1671)）：AI 短線、持有名單區塊最後一行（每筆風險額度那行之後），連到 `/ai-picks?kind=…`；名次與價位那幾行不變，T30 照舊。逐筆頁本身（[AI 推薦逐筆](../../../../docs/spec/ai_list_trace.md)）不在五個導覽裡，`page_checks.py` 不數這個連結、不驗那頁，由前端測試（`aiTrace/aiTrace.test.tsx`）與後端測試（`test_ai_list_trace.py`）涵蓋。
 
+「選股工作台 →」入口（`workbench/WorkbenchLink.tsx`，[#1711](https://github.com/YiCheng0608/stock-lab/issues/1711)）：熱門族群標題列「完整排行 →」之後，帶目前分頁（題材時 `?board=theme`）。工作台本身歸 [themes.md](themes.md)，`page_checks.py` 不數這個連結，由前端測試（`workbench/workbench.test.tsx`）涵蓋。
+
 ## API
 
 | 檔名 | URL（前綴 `<API>/api`，`<API>` 為 API 的 origin） |
@@ -51,6 +53,8 @@
 | 前端檔 | `frontend/src/stock/StockBarsChart.tsx` |
 | 前端檔 | `frontend/src/news/NewsViews.tsx` |
 | 前端檔 | `frontend/src/themes/ThemeViews.tsx` |
+| 前端檔 | `frontend/src/workbench/WorkbenchLink.tsx` |
+| 前端檔 | `frontend/src/workbench/workbenchPath.ts` |
 | 前端檔 | `frontend/src/tracking/TrackingViews.tsx` |
 | 前端檔 | `frontend/src/actions/actionTiers.ts` |
 | 前端檔 | `frontend/src/stock/strategyBoard.ts` |
