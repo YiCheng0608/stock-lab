@@ -440,3 +440,21 @@ def test_saving_a_holding_changes_the_directory_answer(client):
     after = client.get("/api/stocks")
     assert (before.headers["x-cache"], after.headers["x-cache"]) == ("miss", "miss")
     assert before.headers["etag"] != after.headers["etag"]
+
+
+def test_the_workbench_routes_keep_personal_data_apart():
+    """#1710 AC-2: ``mine`` is personal (no-store); the shared workbench routes take no personal filter, so no request
+    can turn them personal or key them by a holding."""
+
+    assert "/api/workbench/mine" in response_cache.PERSONAL_ROUTES
+    shared = {
+        path
+        for path in response_cache.SHARED_ROUTES
+        if path.startswith("/api/workbench/")
+    }
+    assert {"/api/workbench/flow", "/api/workbench/hot-stocks"} <= shared
+    assert not shared & response_cache.PERSONAL_FIELD_ROUTES
+    for route in router.routes:
+        if route.path in shared:
+            names = {param.alias for param in route.dependant.query_params}
+            assert not names & response_cache.PERSONAL_QUERY, route.path
