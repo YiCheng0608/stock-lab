@@ -1,0 +1,10 @@
+{
+  "copy": "/out/stock.db",
+  "source": "/data/stock.db",
+  "source_latest_trading_date": "2026-12-21",
+  "alembic_version": "0082_workbench_flows",
+  "source_open": "ro",
+  "quick_check": "ok",
+  "bytes": 6020071424,
+  "seconds": 482.9
+}

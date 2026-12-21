@@ -1,0 +1,11 @@
+list dates: {'short': 11, 'hold': 16}
+short K=1: 24.9s
+short K=3: 27.1s
+short K=5: 28.5s
+hold K=5: 30.0s
+hold K=10: 31.7s
+hold K=20: 31.7s
+{"out": "/out", "elapsed_seconds": 31.7, "peak_memory_gb": 0.2}
+real 36.10
+user 0.05
+sys 0.04

@@ -1,0 +1,1743 @@
+{
+  "version": 1,
+  "design": "1609",
+  "tool": "perf_panel",
+  "decision": "https://github.com/YiCheng0608/stock-lab/issues/1609#issuecomment-7886326985",
+  "command": "python tools/research/perf_panel.py --db /copy/stock.db --out /out --baseline /evidence/1604/ac4/tables.json",
+  "copy": {
+    "latest": "2026-12-21",
+    "alembic": "0082_workbench_flows",
+    "mtime": "2026-12-21T15:40:16.078079+00:00"
+  },
+  "costs": {
+    "fee_and_tax_bps": 58.5,
+    "slippage_bps": 10.0,
+    "total_bps": 68.5
+  },
+  "definitions": {
+    "version": 1,
+    "engine": "portfolio_research.simulate via same_pool_compare.curves, each group paired with the same pool on the days it decided",
+    "top": 5,
+    "holds": {
+      "short": [
+        1,
+        3,
+        5
+      ],
+      "hold": [
+        5,
+        10,
+        20
+      ]
+    },
+    "main": {
+      "short": 5,
+      "hold": 20
+    },
+    "matured": "the K-th session after T (D = T+1 is the 1st) is in the copy",
+    "independent": "matured list dates // K",
+    "duplicate": "same_pool_compare.duplicate_holds: traded, not a new sample",
+    "coverage": [
+      "official_industry",
+      3,
+      3
+    ],
+    "misses": [
+      10,
+      [
+        "no_decision",
+        "limit_up_at_buy",
+        "not_tradable",
+        "not_liquid",
+        "not_in_pool",
+        "cut_by_rank"
+      ]
+    ],
+    "score_reference": {
+      "short": [
+        "ai_short_score_v1",
+        "t5"
+      ],
+      "hold": [
+        "ai_list_score_v1",
+        "t20"
+      ]
+    }
+  },
+  "columns": {
+    "ai": {
+      "source_kind": "live_push",
+      "name": "真實推送"
+    },
+    "quant": {
+      "source_kind": "historical_sim",
+      "name": "歷史模擬"
+    },
+    "model_rerun": {
+      "source_kind": "model_rerun",
+      "name": "新模型重跑"
+    },
+    "review": {
+      "source_kind": "live_push",
+      "name": "量化加 AI 複核（只存檔、未推送）"
+    }
+  },
+  "kinds": {
+    "short": {
+      "name": "短線",
+      "main": 5,
+      "list_dates": 11,
+      "first_list_date": "2026-12-04",
+      "last_list_date": "2026-12-18",
+      "decisions": {
+        "ai": {
+          "list_dates": 11,
+          "decided": 9,
+          "no_decision": {
+            "failed/done_after_push": 2
+          },
+          "empty_days": 3,
+          "short_days": 2,
+          "missing_slots": 3,
+          "not_in_pool": 0
+        },
+        "quant": {
+          "list_dates": 11,
+          "decided": 11,
+          "no_decision": {},
+          "empty_days": 0,
+          "short_days": 0,
+          "missing_slots": 0,
+          "not_in_pool": 0
+        },
+        "review": {
+          "list_dates": 11,
+          "decided": 1,
+          "no_decision": {
+            "no_reading": 10
+          },
+          "empty_days": 0,
+          "short_days": 1,
+          "missing_slots": 1,
+          "not_in_pool": 0
+        }
+      },
+      "push": {
+        "pushed": 1,
+        "not_pushed": 0,
+        "no_record": 8,
+        "rerun_not_traded": 2
+      },
+      "holds": {
+        "1": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 9,
+              "matured": 9,
+              "matured_picks": 27,
+              "independent": 9,
+              "immature": 0,
+              "immature_picks": 0,
+              "first_matured_date": "2026-12-07",
+              "last_matured_date": "2026-12-21"
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": -0.021928082457166043,
+              "max_drawdown": -0.0649138877126797,
+              "trades": 27,
+              "win_rate": 0.3333333333333333,
+              "expectancy": -0.0036825463981039926,
+              "tail_p05": -0.08258769039072854,
+              "tail_mean": -0.09300614190531059,
+              "worst": -0.09740695730692839,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.013292819292832436,
+                "daily_mean": 0.00104129519407922,
+                "t": 0.1030396631155685
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": 0.0742540345777879,
+                "daily_mean": 0.007180206012860946,
+                "t": 1.3216032847922425
+              },
+              "daily_mean": -0.0018077955045238024
+            },
+            "pool": {
+              "days": 11,
+              "return": -0.09618211703495394,
+              "max_drawdown": -0.09994027647341175,
+              "trades": 407,
+              "win_rate": 0.37346437346437344,
+              "expectancy": -0.009882565946548731,
+              "tail_p05": -0.0743326716002363,
+              "tail_mean": -0.09189949910754827,
+              "worst": -0.14000968963033034,
+              "vs_taiex": {
+                "days": 11,
+                "excess": -0.06096121528495546,
+                "daily_mean": -0.0061389108187817265,
+                "t": -0.8255653873473102
+              }
+            },
+            "counts": {
+              "bought": 27,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 9,
+              "mean_share": 0.037037037037037035,
+              "any_share": 0.1111111111111111
+            },
+            "misses": {
+              "top": 10,
+              "total": 109,
+              "reasons": {
+                "no_decision": 20,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 83,
+                "not_in_pool": 5,
+                "cut_by_rank": 1
+              },
+              "shares": {
+                "no_decision": 0.1834862385321101,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.7614678899082569,
+                "not_in_pool": 0.045871559633027525,
+                "cut_by_rank": 0.009174311926605505
+              }
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 11,
+              "matured": 11,
+              "matured_picks": 55,
+              "independent": 11,
+              "immature": 0,
+              "immature_picks": 0,
+              "first_matured_date": "2026-12-07",
+              "last_matured_date": "2026-12-21"
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": -0.0860169663191761,
+              "max_drawdown": -0.11262691218203935,
+              "trades": 55,
+              "win_rate": 0.36363636363636365,
+              "expectancy": -0.007673670194469374,
+              "tail_p05": -0.08769800551626253,
+              "tail_mean": -0.10889430703680714,
+              "worst": -0.14000968963033034,
+              "vs_taiex": {
+                "days": 11,
+                "excess": -0.050796064569177624,
+                "daily_mean": -0.004824579495866394,
+                "t": -0.4787776911850883
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": -0.0007966765969983358,
+                "daily_mean": 0.0001752905840636254,
+                "t": 0.031781422755639076
+              },
+              "daily_mean": -0.007673670194469417
+            },
+            "pool": {
+              "days": 11,
+              "return": -0.08522028972217777,
+              "max_drawdown": -0.09665311513278618,
+              "trades": 469,
+              "win_rate": 0.3752665245202559,
+              "expectancy": -0.007658471345272125,
+              "tail_p05": -0.07379791019086032,
+              "tail_mean": -0.08969870095763825,
+              "worst": -0.14000968963033034,
+              "vs_taiex": {
+                "days": 11,
+                "excess": -0.04999938797217929,
+                "daily_mean": -0.004999870079930019,
+                "t": -0.7209316892026767
+              }
+            },
+            "counts": {
+              "bought": 55,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 11,
+              "mean_share": 0.303030303030303,
+              "any_share": 0.5454545454545454
+            },
+            "misses": {
+              "top": 10,
+              "total": 110,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 99,
+                "not_in_pool": 9,
+                "cut_by_rank": 2
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.9,
+                "not_in_pool": 0.08181818181818182,
+                "cut_by_rank": 0.01818181818181818
+              }
+            }
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 1,
+              "matured_picks": 4,
+              "independent": 1,
+              "immature": 0,
+              "immature_picks": 0,
+              "first_matured_date": "2026-12-21",
+              "last_matured_date": "2026-12-21"
+            },
+            "matured": true,
+            "first_session": "2026-12-21",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 1,
+              "return": 0.037423582859540394,
+              "max_drawdown": 0.0,
+              "trades": 4,
+              "win_rate": 1.0,
+              "expectancy": 0.04677947857442544,
+              "tail_p05": 0.011686600945862203,
+              "tail_mean": 0.009069435075684584,
+              "worst": 0.009069435075684584,
+              "vs_taiex": {
+                "days": 1,
+                "excess": 0.00923982007445967,
+                "daily_mean": 0.00923982007445967,
+                "t": null
+              },
+              "vs_pool": {
+                "days": 1,
+                "excess": 0.033248127231180424,
+                "daily_mean": 0.033248127231180424,
+                "t": null
+              },
+              "daily_mean": 0.037423582859540394
+            },
+            "pool": {
+              "days": 1,
+              "return": 0.00417545562835997,
+              "max_drawdown": 0.0,
+              "trades": 43,
+              "win_rate": 0.6046511627906976,
+              "expectancy": 0.004272559247623161,
+              "tail_p05": -0.06649024293778251,
+              "tail_mean": -0.0897784011133671,
+              "worst": -0.12225332518971355,
+              "vs_taiex": {
+                "days": 1,
+                "excess": -0.024008307156720754,
+                "daily_mean": -0.024008307156720754,
+                "t": null
+              }
+            },
+            "counts": {
+              "bought": 4,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 1,
+              "mean_share": 0.3333333333333333,
+              "any_share": 1.0
+            },
+            "misses": {
+              "top": 10,
+              "total": 10,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 10,
+                "not_in_pool": 0,
+                "cut_by_rank": 0
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 1.0,
+                "not_in_pool": 0.0,
+                "cut_by_rank": 0.0
+              }
+            }
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        },
+        "3": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 9,
+              "matured": 7,
+              "matured_picks": 17,
+              "independent": 2,
+              "immature": 2,
+              "immature_picks": 10,
+              "first_matured_date": "2026-12-09",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-17",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": 0.014692054668485666,
+              "max_drawdown": -0.015718638212927294,
+              "trades": 17,
+              "win_rate": 0.5882352941176471,
+              "expectancy": 0.013570793252333816,
+              "tail_p05": -0.06148315348523394,
+              "tail_mean": -0.09712303373263009,
+              "worst": -0.09712303373263009,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.049912956418484145,
+                "daily_mean": 0.00420207519972382,
+                "t": 0.5543374282176678
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": 0.055261494228216024,
+                "daily_mean": 0.005008110998400958,
+                "t": 1.7913574400466457
+              },
+              "daily_mean": 0.0013529845011207979
+            },
+            "pool": {
+              "days": 11,
+              "return": -0.04056943955973036,
+              "max_drawdown": -0.06068674205364233,
+              "trades": 316,
+              "win_rate": 0.37658227848101267,
+              "expectancy": -0.01446793363821656,
+              "tail_p05": -0.11180661095041847,
+              "tail_mean": -0.15098633796809968,
+              "worst": -0.24632185156262842,
+              "vs_taiex": {
+                "days": 11,
+                "excess": -0.005348537809731879,
+                "daily_mean": -0.0008060357986771374,
+                "t": -0.13358332171718812
+              }
+            },
+            "counts": {
+              "bought": 17,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 7,
+              "mean_share": 0.14285714285714285,
+              "any_share": 0.2857142857142857
+            },
+            "misses": {
+              "top": 10,
+              "total": 90,
+              "reasons": {
+                "no_decision": 20,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 64,
+                "not_in_pool": 6,
+                "cut_by_rank": 0
+              },
+              "shares": {
+                "no_decision": 0.2222222222222222,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.7111111111111111,
+                "not_in_pool": 0.06666666666666667,
+                "cut_by_rank": 0.0
+              }
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 11,
+              "matured": 9,
+              "matured_picks": 45,
+              "independent": 3,
+              "immature": 2,
+              "immature_picks": 10,
+              "first_matured_date": "2026-12-09",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-17",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": 0.013016413293422513,
+              "max_drawdown": -0.052062788498069335,
+              "trades": 28,
+              "win_rate": 0.42857142857142855,
+              "expectancy": -0.006871325354920933,
+              "tail_p05": -0.14516930903648897,
+              "tail_mean": -0.1986539727271474,
+              "worst": -0.2463218515626283,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.04823731504342099,
+                "daily_mean": 0.004290238179711303,
+                "t": 0.6863439613181656
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": 0.010879112463379137,
+                "daily_mean": 0.0010423996522364637,
+                "t": 0.3219294741888741
+              },
+              "daily_mean": 0.0014411474811082806
+            },
+            "pool": {
+              "days": 11,
+              "return": 0.002137300830043376,
+              "max_drawdown": -0.0636714934558773,
+              "trades": 378,
+              "win_rate": 0.4444444444444444,
+              "expectancy": -0.0010486812074111567,
+              "tail_p05": -0.10802530958229202,
+              "tail_mean": -0.14447298489343183,
+              "worst": -0.24632185156262842,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.037358202580041855,
+                "daily_mean": 0.0032478385274748393,
+                "t": 0.6440609601095509
+              }
+            },
+            "counts": {
+              "bought": 45,
+              "duplicate_holds": 17,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 9,
+              "mean_share": 0.4074074074074074,
+              "any_share": 0.7777777777777778
+            },
+            "misses": {
+              "top": 10,
+              "total": 90,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 78,
+                "not_in_pool": 11,
+                "cut_by_rank": 1
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.8666666666666667,
+                "not_in_pool": 0.12222222222222222,
+                "cut_by_rank": 0.011111111111111112
+              }
+            }
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 1,
+              "immature_picks": 4,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-12-18",
+              "sessions_to_mature": 2
+            },
+            "matured": false
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        },
+        "5": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 9,
+              "matured": 6,
+              "matured_picks": 12,
+              "independent": 1,
+              "immature": 3,
+              "immature_picks": 15,
+              "first_matured_date": "2026-12-11",
+              "last_matured_date": "2026-12-18",
+              "first_immature_list_date": "2026-12-16",
+              "sessions_to_mature": 2
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": 0.00985336593982944,
+              "max_drawdown": -0.008898580205758067,
+              "trades": 12,
+              "win_rate": 0.5833333333333334,
+              "expectancy": 0.02052784570797772,
+              "tail_p05": -0.04527361382235893,
+              "tail_mean": -0.056316850559692266,
+              "worst": -0.056316850559692266,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.04507426768982792,
+                "daily_mean": 0.003750382852498553,
+                "t": 0.4622646406483841
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": 0.04418005180029416,
+                "daily_mean": 0.003929242661615903,
+                "t": 0.9269364292611771
+              },
+              "daily_mean": 0.0009012921538955307
+            },
+            "pool": {
+              "days": 11,
+              "return": -0.03432668586046472,
+              "max_drawdown": -0.06898422657890868,
+              "trades": 254,
+              "win_rate": 0.32677165354330706,
+              "expectancy": -0.029067784351383602,
+              "tail_p05": -0.14300613905499904,
+              "tail_mean": -0.18695938459940925,
+              "worst": -0.32239403850770876,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.000894215889533756,
+                "daily_mean": -0.0001788598091173498,
+                "t": -0.03040117111751232
+              }
+            },
+            "counts": {
+              "bought": 12,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 6,
+              "mean_share": 0.16666666666666666,
+              "any_share": 0.5
+            },
+            "misses": {
+              "top": 10,
+              "total": 70,
+              "reasons": {
+                "no_decision": 10,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 57,
+                "not_in_pool": 3,
+                "cut_by_rank": 0
+              },
+              "shares": {
+                "no_decision": 0.14285714285714285,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.8142857142857143,
+                "not_in_pool": 0.04285714285714286,
+                "cut_by_rank": 0.0
+              }
+            },
+            "score_reference": {
+              "score_version": "ai_short_score_v1",
+              "horizon": "t5",
+              "costs": "買賣價各 5 bps 滑價，再扣 30 bps 來回成本（共 40 bps）；D 開盤買、T+N 收盤賣",
+              "scored": 12,
+              "comparable": 12,
+              "mean": 0.023524467499999997,
+              "win_rate": 0.5833333333333334
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-12-04",
+            "samples": {
+              "decided": 11,
+              "matured": 7,
+              "matured_picks": 35,
+              "independent": 1,
+              "immature": 4,
+              "immature_picks": 20,
+              "first_matured_date": "2026-12-11",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-15",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-12-07",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 11,
+              "return": 0.0013491270825072288,
+              "max_drawdown": -0.050875806690895864,
+              "trades": 21,
+              "win_rate": 0.38095238095238093,
+              "expectancy": -0.03583904609559067,
+              "tail_p05": -0.13736554994340444,
+              "tail_mean": -0.2298797942255566,
+              "worst": -0.32239403850770876,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.03657002883250571,
+                "daily_mean": 0.0031638370465907543,
+                "t": 0.5811868000486996
+              },
+              "vs_pool": {
+                "days": 11,
+                "excess": 0.016457818402385138,
+                "daily_mean": 0.001520354149533796,
+                "t": 0.55372401135806
+              },
+              "daily_mean": 0.00031474634798773165
+            },
+            "pool": {
+              "days": 11,
+              "return": -0.01510869131987791,
+              "max_drawdown": -0.07086695548843724,
+              "trades": 284,
+              "win_rate": 0.38380281690140844,
+              "expectancy": -0.01545994673802451,
+              "tail_p05": -0.14270014138607987,
+              "tail_mean": -0.18108588843544948,
+              "worst": -0.32239403850770876,
+              "vs_taiex": {
+                "days": 11,
+                "excess": 0.02011221043012057,
+                "daily_mean": 0.0016434828970569582,
+                "t": 0.3115737413271017
+              }
+            },
+            "counts": {
+              "bought": 35,
+              "duplicate_holds": 14,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 7,
+              "mean_share": 0.38095238095238093,
+              "any_share": 0.8571428571428571
+            },
+            "misses": {
+              "top": 10,
+              "total": 70,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 65,
+                "not_in_pool": 5,
+                "cut_by_rank": 0
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.9285714285714286,
+                "not_in_pool": 0.07142857142857142,
+                "cut_by_rank": 0.0
+              }
+            }
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 1,
+              "immature_picks": 4,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-12-18",
+              "sessions_to_mature": 4
+            },
+            "matured": false
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        }
+      }
+    },
+    "hold": {
+      "name": "持有",
+      "main": 20,
+      "list_dates": 16,
+      "first_list_date": "2026-11-27",
+      "last_list_date": "2026-12-18",
+      "decisions": {
+        "ai": {
+          "list_dates": 16,
+          "decided": 13,
+          "no_decision": {
+            "rejected/done_after_push": 1,
+            "failed/done_after_push": 2
+          },
+          "empty_days": 0,
+          "short_days": 3,
+          "missing_slots": 5,
+          "not_in_pool": 0
+        },
+        "quant": {
+          "list_dates": 16,
+          "decided": 16,
+          "no_decision": {},
+          "empty_days": 5,
+          "short_days": 0,
+          "missing_slots": 0,
+          "not_in_pool": 0
+        },
+        "review": {
+          "list_dates": 16,
+          "decided": 1,
+          "no_decision": {
+            "no_reading": 15
+          },
+          "empty_days": 0,
+          "short_days": 1,
+          "missing_slots": 1,
+          "not_in_pool": 0
+        }
+      },
+      "push": {
+        "pushed": 1,
+        "not_pushed": 0,
+        "no_record": 12,
+        "rerun_not_traded": 3
+      },
+      "holds": {
+        "5": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 13,
+              "matured": 10,
+              "matured_picks": 45,
+              "independent": 2,
+              "immature": 3,
+              "immature_picks": 15,
+              "first_matured_date": "2026-12-04",
+              "last_matured_date": "2026-12-18",
+              "first_immature_list_date": "2026-12-16",
+              "sessions_to_mature": 2
+            },
+            "matured": true,
+            "first_session": "2026-11-30",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 16,
+              "return": -0.06344580457022708,
+              "max_drawdown": -0.092755549501229,
+              "trades": 24,
+              "win_rate": 0.375,
+              "expectancy": -0.04202133458832563,
+              "tail_p05": -0.1424110639403919,
+              "tail_mean": -0.16020736115934114,
+              "worst": -0.17685517501260883,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.06885461619368938,
+                "daily_mean": -0.004660848869732982,
+                "t": -1.0172503697702031
+              },
+              "vs_pool": {
+                "days": 16,
+                "excess": -0.027541612978283614,
+                "daily_mean": -0.0018316829154254033,
+                "t": -1.1381073305880447
+              },
+              "daily_mean": -0.003939987141177069
+            },
+            "pool": {
+              "days": 16,
+              "return": -0.03590419159194347,
+              "max_drawdown": -0.08809029600994445,
+              "trades": 494,
+              "win_rate": 0.37449392712550605,
+              "expectancy": -0.017485477972601703,
+              "tail_p05": -0.1653516605804366,
+              "tail_mean": -0.20203209561330887,
+              "worst": -0.29237017768794926,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.041313003215405764,
+                "daily_mean": -0.002829165954307579,
+                "t": -0.7250346171980036
+              }
+            },
+            "counts": {
+              "bought": 45,
+              "duplicate_holds": 21,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 10,
+              "mean_share": 0.13333333333333333,
+              "any_share": 0.4
+            },
+            "misses": {
+              "top": 10,
+              "total": 120,
+              "reasons": {
+                "no_decision": 20,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 67,
+                "not_in_pool": 23,
+                "cut_by_rank": 10
+              },
+              "shares": {
+                "no_decision": 0.16666666666666666,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.5583333333333333,
+                "not_in_pool": 0.19166666666666668,
+                "cut_by_rank": 0.08333333333333333
+              }
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 16,
+              "matured": 12,
+              "matured_picks": 35,
+              "independent": 2,
+              "immature": 4,
+              "immature_picks": 20,
+              "first_matured_date": "2026-12-04",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-15",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-11-30",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 16,
+              "return": 0.04333864851316194,
+              "max_drawdown": -0.04773901340208564,
+              "trades": 30,
+              "win_rate": 0.43333333333333335,
+              "expectancy": 0.012964377672251096,
+              "tail_p05": -0.16029207648283525,
+              "tail_mean": -0.1947168676131944,
+              "worst": -0.21560610966927396,
+              "vs_taiex": {
+                "days": 16,
+                "excess": 0.03792983688969964,
+                "daily_mean": 0.0021115175503670716,
+                "t": 0.38323610094440513
+              },
+              "vs_pool": {
+                "days": 16,
+                "excess": 0.07005446834727302,
+                "daily_mean": 0.004288804853402627,
+                "t": 1.0539053309953346
+              },
+              "daily_mean": 0.002832379278922985
+            },
+            "pool": {
+              "days": 16,
+              "return": -0.026715819834111088,
+              "max_drawdown": -0.0966676034405356,
+              "trades": 574,
+              "win_rate": 0.4059233449477352,
+              "expectancy": -0.011557233047805635,
+              "tail_p05": -0.16083867201647645,
+              "tail_mean": -0.19962777539663826,
+              "worst": -0.29237017768794926,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.03212463145757338,
+                "daily_mean": -0.002177287303035555,
+                "t": -0.6112567305369193
+              }
+            },
+            "counts": {
+              "bought": 35,
+              "duplicate_holds": 5,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 12,
+              "mean_share": 0.13888888888888887,
+              "any_share": 0.3333333333333333
+            },
+            "misses": {
+              "top": 10,
+              "total": 118,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 79,
+                "not_in_pool": 30,
+                "cut_by_rank": 9
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.6694915254237288,
+                "not_in_pool": 0.2542372881355932,
+                "cut_by_rank": 0.07627118644067797
+              }
+            }
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 1,
+              "immature_picks": 4,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-12-18",
+              "sessions_to_mature": 4
+            },
+            "matured": false
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        },
+        "10": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 13,
+              "matured": 6,
+              "matured_picks": 27,
+              "independent": 0,
+              "immature": 7,
+              "immature_picks": 33,
+              "first_matured_date": "2026-12-11",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-08",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-11-30",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 16,
+              "return": -0.019804918277902872,
+              "max_drawdown": -0.042168827917457574,
+              "trades": 18,
+              "win_rate": 0.3888888888888889,
+              "expectancy": -0.03673086592460441,
+              "tail_p05": -0.17842895915741003,
+              "tail_mean": -0.23434442287899282,
+              "worst": -0.23434442287899282,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.025213729901365167,
+                "daily_mean": -0.001922478912061036,
+                "t": -0.35891462128719387
+              },
+              "vs_pool": {
+                "days": 16,
+                "excess": -0.002925193527018588,
+                "daily_mean": -0.00021858223818523037,
+                "t": -0.23207532696013636
+              },
+              "daily_mean": -0.0012016171835051229
+            },
+            "pool": {
+              "days": 16,
+              "return": -0.016879724750884284,
+              "max_drawdown": -0.05538529718588037,
+              "trades": 294,
+              "win_rate": 0.3197278911564626,
+              "expectancy": -0.02870701488245535,
+              "tail_p05": -0.22962526755102652,
+              "tail_mean": -0.2756591528915966,
+              "worst": -0.37683785857624685,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.02228853637434658,
+                "daily_mean": -0.0017038966738758057,
+                "t": -0.36227397623566515
+              }
+            },
+            "counts": {
+              "bought": 27,
+              "duplicate_holds": 9,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 6,
+              "mean_share": 0.05555555555555555,
+              "any_share": 0.16666666666666666
+            },
+            "misses": {
+              "top": 10,
+              "total": 70,
+              "reasons": {
+                "no_decision": 10,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 44,
+                "not_in_pool": 11,
+                "cut_by_rank": 5
+              },
+              "shares": {
+                "no_decision": 0.14285714285714285,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.6285714285714286,
+                "not_in_pool": 0.15714285714285714,
+                "cut_by_rank": 0.07142857142857142
+              }
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 16,
+              "matured": 7,
+              "matured_picks": 10,
+              "independent": 0,
+              "immature": 9,
+              "immature_picks": 45,
+              "first_matured_date": "2026-12-11",
+              "last_matured_date": "2026-12-21",
+              "first_immature_list_date": "2026-12-08",
+              "sessions_to_mature": 1
+            },
+            "matured": true,
+            "first_session": "2026-11-30",
+            "last_session": "2026-12-21",
+            "block": {
+              "days": 16,
+              "return": 0.016315349025648462,
+              "max_drawdown": -0.013260368357755792,
+              "trades": 10,
+              "win_rate": 0.7,
+              "expectancy": 0.08157674512824216,
+              "tail_p05": -0.18961016586629392,
+              "tail_mean": -0.2482533909754816,
+              "worst": -0.2482533909754816,
+              "vs_taiex": {
+                "days": 16,
+                "excess": 0.010906537402186167,
+                "daily_mean": 0.0003074059513094238,
+                "t": 0.04871703303991191
+              },
+              "vs_pool": {
+                "days": 16,
+                "excess": 0.04388715710717295,
+                "daily_mean": 0.002666060652194241,
+                "t": 0.9476761205170063
+              },
+              "daily_mean": 0.001028267679865337
+            },
+            "pool": {
+              "days": 16,
+              "return": -0.027571808081524485,
+              "max_drawdown": -0.06584106783170396,
+              "trades": 334,
+              "win_rate": 0.2994011976047904,
+              "expectancy": -0.03807393924460482,
+              "tail_p05": -0.23592880900263727,
+              "tail_mean": -0.29837189756515864,
+              "worst": -0.39339060295781525,
+              "vs_taiex": {
+                "days": 16,
+                "excess": -0.03298061970498678,
+                "daily_mean": -0.002358654700884817,
+                "t": -0.5312716157211771
+              }
+            },
+            "counts": {
+              "bought": 10,
+              "duplicate_holds": 0,
+              "limit_up": 0,
+              "not_tradable": 0,
+              "gone_before_buy": 0,
+              "delayed_sales": 0
+            },
+            "coverage": {
+              "group_type": "official_industry",
+              "top": 3,
+              "list_dates": 7,
+              "mean_share": 0.09523809523809523,
+              "any_share": 0.2857142857142857
+            },
+            "misses": {
+              "top": 10,
+              "total": 69,
+              "reasons": {
+                "no_decision": 0,
+                "limit_up_at_buy": 0,
+                "not_tradable": 0,
+                "not_liquid": 52,
+                "not_in_pool": 13,
+                "cut_by_rank": 4
+              },
+              "shares": {
+                "no_decision": 0.0,
+                "limit_up_at_buy": 0.0,
+                "not_tradable": 0.0,
+                "not_liquid": 0.7536231884057971,
+                "not_in_pool": 0.18840579710144928,
+                "cut_by_rank": 0.057971014492753624
+              }
+            }
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 1,
+              "immature_picks": 4,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-12-18",
+              "sessions_to_mature": 9
+            },
+            "matured": false
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        },
+        "20": {
+          "ai": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 13,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 13,
+              "immature_picks": 60,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-11-27",
+              "sessions_to_mature": 4
+            },
+            "matured": false,
+            "score_reference": {
+              "score_version": "ai_list_score_v1",
+              "horizon": "t20",
+              "costs": "買賣價各 5 bps 滑價，再扣 30 bps 來回成本（共 40 bps）；D 開盤買、T+N 收盤賣",
+              "scored": 0,
+              "comparable": 0,
+              "mean": null,
+              "win_rate": null
+            }
+          },
+          "quant": {
+            "source_kind": "historical_sim",
+            "first_decided_list_date": "2026-11-27",
+            "samples": {
+              "decided": 16,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 16,
+              "immature_picks": 55,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-11-27",
+              "sessions_to_mature": 4
+            },
+            "matured": false
+          },
+          "review": {
+            "source_kind": "live_push",
+            "first_decided_list_date": "2026-12-18",
+            "samples": {
+              "decided": 1,
+              "matured": 0,
+              "matured_picks": 0,
+              "independent": 0,
+              "immature": 1,
+              "immature_picks": 4,
+              "first_matured_date": null,
+              "last_matured_date": null,
+              "first_immature_list_date": "2026-12-18",
+              "sessions_to_mature": 19
+            },
+            "matured": false
+          },
+          "model_rerun": {
+            "source_kind": "model_rerun",
+            "status": "not_run",
+            "text": "不跑：模型可能已知道之後的走勢（#1608 Q3、#1695 修正第 5 點）"
+          }
+        }
+      }
+    }
+  },
+  "baseline_1604": {
+    "file": "/evidence/1604/ac4/tables.json",
+    "sha256": "d3466b90511ae87d8c5aebe500c84daaca2578c5688c27facf43ac680ba133fd",
+    "design": "1604",
+    "copy": {
+      "latest": "2026-11-13",
+      "alembic": "0079_commodity_prices",
+      "mtime": "2026-12-13T07:55:02.323336+00:00"
+    },
+    "note": "#1604 的每筆含重複持有（它的口徑），本面板只抄、不重算",
+    "segments": {
+      "explore": {
+        "name": "探索段",
+        "first_list_date": "2014-12-05",
+        "last_list_date": "2019-12-30",
+        "variants": {
+          "short:K1": {
+            "list_dates": 1242,
+            "block": {
+              "days": 1242,
+              "return": -0.9999939456882424,
+              "max_drawdown": -0.9999939456882424,
+              "trades": 6193,
+              "win_rate": 0.2895204262877442,
+              "expectancy": -0.00951800609550587,
+              "tail_p05": -0.054128892481803345,
+              "tail_mean": -0.07548352913889972,
+              "worst": -0.2551265028294202,
+              "vs_pool": {
+                "days": 1242,
+                "excess": -1.2123872982550132e-05,
+                "daily_mean": -0.0007742794197911904,
+                "t": -2.371296025511268
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": -1.3031003142924038,
+                "daily_mean": -0.00972519060705559,
+                "t": -20.464257300233047
+              }
+            }
+          },
+          "short:K3": {
+            "list_dates": 1240,
+            "block": {
+              "days": 1242,
+              "return": -0.9458201953076852,
+              "max_drawdown": -0.9481548281935801,
+              "trades": 6183,
+              "win_rate": 0.37764839074882744,
+              "expectancy": -0.006655746135126401,
+              "tail_p05": -0.08267424539611946,
+              "tail_mean": -0.11734793843959312,
+              "worst": -0.4163877754127414,
+              "vs_pool": {
+                "days": 1242,
+                "excess": 0.011518819074826658,
+                "daily_mean": 0.00026289764241554936,
+                "t": 1.0728258832661786
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": -1.2489265639118468,
+                "daily_mean": -0.0024737808750491994,
+                "t": -6.592588415170833
+              }
+            }
+          },
+          "short:K5": {
+            "list_dates": 1238,
+            "block": {
+              "days": 1242,
+              "return": -0.8118808435085303,
+              "max_drawdown": -0.8169040304740613,
+              "trades": 6173,
+              "win_rate": 0.3931637777417787,
+              "expectancy": -0.006150640159957196,
+              "tail_p05": -0.10306054734616414,
+              "tail_mean": -0.14155591075382182,
+              "worst": -0.4163877754127414,
+              "vs_pool": {
+                "days": 1242,
+                "excess": -0.004709445599847983,
+                "daily_mean": 4.0845187988883486e-05,
+                "t": 0.18977416172644096
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": -1.1149872121126918,
+                "daily_mean": -0.0014828971600193278,
+                "t": -4.311799360868105
+              }
+            }
+          },
+          "hold:K5": {
+            "list_dates": 1238,
+            "block": {
+              "days": 1242,
+              "return": -0.753230393173269,
+              "max_drawdown": -0.7993407748523131,
+              "trades": 6103,
+              "win_rate": 0.4132393904637064,
+              "expectancy": -0.005064564346936922,
+              "tail_p05": -0.1256849401505959,
+              "tail_mean": -0.18053556616573768,
+              "worst": -0.7285086657098615,
+              "vs_pool": {
+                "days": 1242,
+                "excess": 0.06220353708603388,
+                "daily_mean": 0.00029787861374917454,
+                "t": 1.2307067970054641
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": -1.0563367617774304,
+                "daily_mean": -0.0012493353034780195,
+                "t": -3.1262856800481473
+              }
+            }
+          },
+          "hold:K10": {
+            "list_dates": 1233,
+            "block": {
+              "days": 1242,
+              "return": 0.3707883776298755,
+              "max_drawdown": -0.38073641498189714,
+              "trades": 6078,
+              "win_rate": 0.44866732477788746,
+              "expectancy": 0.003497326269337562,
+              "tail_p05": -0.15869605635318992,
+              "tail_mean": -0.2214798917417539,
+              "worst": -0.7295838789149709,
+              "vs_pool": {
+                "days": 1242,
+                "excess": 0.6510234906538492,
+                "daily_mean": 0.0005636546200271745,
+                "t": 3.06568692131453
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": 0.06768200902571397,
+                "daily_mean": 0.00011136279552236991,
+                "t": 0.3248703971875624
+              }
+            }
+          },
+          "hold:K20": {
+            "list_dates": 1223,
+            "block": {
+              "days": 1242,
+              "return": 0.4433940193161803,
+              "max_drawdown": -0.34382957347903165,
+              "trades": 6029,
+              "win_rate": 0.45413833139824183,
+              "expectancy": 0.009039211675104691,
+              "tail_p05": -0.21236892363276233,
+              "tail_mean": -0.2981481225922784,
+              "worst": -0.733444871787864,
+              "vs_pool": {
+                "days": 1242,
+                "excess": 0.40789525120187475,
+                "daily_mean": 0.00030362838372239887,
+                "t": 2.0514335005897126
+              },
+              "vs_taiex": {
+                "days": 1242,
+                "excess": 0.14028765071201876,
+                "daily_mean": 0.0001443526993110648,
+                "t": 0.46109748793171534
+              }
+            }
+          }
+        }
+      },
+      "used": {
+        "name": "已用段",
+        "first_list_date": "2024-09-30",
+        "last_list_date": "2026-11-12",
+        "variants": {
+          "short:K1": {
+            "list_dates": 513,
+            "block": {
+              "days": 513,
+              "return": -0.997898403746324,
+              "max_drawdown": -0.9979108628414084,
+              "trades": 2550,
+              "win_rate": 0.3509803921568627,
+              "expectancy": -0.011752194261885196,
+              "tail_p05": -0.08014266634382146,
+              "tail_mean": -0.10583509677466793,
+              "worst": -0.32021825564661965,
+              "vs_pool": {
+                "days": 513,
+                "excess": -0.003322798655109427,
+                "daily_mean": -0.0016442915820692862,
+                "t": -2.317489239823525
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -1.9630738359487374,
+                "daily_mean": -0.013124385299299747,
+                "t": -11.33007879455178
+              }
+            }
+          },
+          "short:K3": {
+            "list_dates": 511,
+            "block": {
+              "days": 513,
+              "return": -0.7389079063037096,
+              "max_drawdown": -0.7645765335917223,
+              "trades": 2540,
+              "win_rate": 0.4047244094488189,
+              "expectancy": -0.007229618468910087,
+              "tail_p05": -0.12467107825106095,
+              "tail_mean": -0.1614907447558387,
+              "worst": -0.3266086833256173,
+              "vs_pool": {
+                "days": 513,
+                "excess": 0.01187871728967127,
+                "daily_mean": 0.0001913377721925329,
+                "t": 0.37946358383428436
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -1.7040833385061231,
+                "daily_mean": -0.0038747435249920667,
+                "t": -4.76059463689774
+              }
+            }
+          },
+          "short:K5": {
+            "list_dates": 509,
+            "block": {
+              "days": 513,
+              "return": -0.1956808699307384,
+              "max_drawdown": -0.4372124439085182,
+              "trades": 2530,
+              "win_rate": 0.42213438735177866,
+              "expectancy": -0.0014445034010032672,
+              "tail_p05": -0.14606855232321944,
+              "tail_mean": -0.18869239003053936,
+              "worst": -0.37606355174048167,
+              "vs_pool": {
+                "days": 513,
+                "excess": 0.24613259364939022,
+                "daily_mean": 0.0007956997530167111,
+                "t": 1.8555724618744915
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -1.160856302133152,
+                "daily_mean": -0.0016905160653436049,
+                "t": -2.3133432828781255
+              }
+            }
+          },
+          "hold:K5": {
+            "list_dates": 509,
+            "block": {
+              "days": 513,
+              "return": -0.2871312275543203,
+              "max_drawdown": -0.5274793588905117,
+              "trades": 2479,
+              "win_rate": 0.4288019362646228,
+              "expectancy": -0.0016847260048994572,
+              "tail_p05": -0.1601890253971762,
+              "tail_mean": -0.21023933647084178,
+              "worst": -0.6119301039432288,
+              "vs_pool": {
+                "days": 513,
+                "excess": 0.19639258428904605,
+                "daily_mean": 0.000729158359487489,
+                "t": 1.533589271887957
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -1.2523066597567338,
+                "daily_mean": -0.001865596326210067,
+                "t": -2.178956628743232
+              }
+            }
+          },
+          "hold:K10": {
+            "list_dates": 504,
+            "block": {
+              "days": 513,
+              "return": 0.7649602617385058,
+              "max_drawdown": -0.4031046808144808,
+              "trades": 2454,
+              "win_rate": 0.4470252648736756,
+              "expectancy": 0.0134123765453997,
+              "tail_p05": -0.20970480402640876,
+              "tail_mean": -0.27556076066834145,
+              "worst": -0.6064125224827059,
+              "vs_pool": {
+                "days": 513,
+                "excess": 0.7323944329771421,
+                "daily_mean": 0.001134055714849852,
+                "t": 3.0171657968579644
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -0.2002151704639077,
+                "daily_mean": -0.00010098637004084192,
+                "t": -0.13086185014277693
+              }
+            }
+          },
+          "hold:K20": {
+            "list_dates": 494,
+            "block": {
+              "days": 513,
+              "return": 0.5732789910902809,
+              "max_drawdown": -0.42962240861516754,
+              "trades": 2404,
+              "win_rate": 0.45465890183028285,
+              "expectancy": 0.026504278703936957,
+              "tail_p05": -0.27167924721098863,
+              "tail_mean": -0.33910185638771045,
+              "worst": -0.5576738862480877,
+              "vs_pool": {
+                "days": 513,
+                "excess": 0.23303160781453025,
+                "daily_mean": 0.0003787717081969229,
+                "t": 1.3631675356131043
+              },
+              "vs_taiex": {
+                "days": 513,
+                "excess": -0.3918964411121326,
+                "daily_mean": -0.0003425925601816444,
+                "t": -0.4927593538275565
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 31.7,
+  "peak_memory_gb": 0.2
+}
