@@ -27,13 +27,15 @@ export function MarketSummaryLine({ overview }: { overview: MarketOverview | und
 }
 
 // One line instead of the old hero: data date · source · snapshot mode, then the quality badge and 資料說明.
-export function TodayHeader({ loading = false, asOf, sourceLabel, modeLabel, badge, scopeText }: {
+export function TodayHeader({ loading = false, asOf, sourceLabel, modeLabel, badge, scopeText, heading = '今日' }: {
   loading?: boolean
   asOf: string | null | undefined
   sourceLabel: string
   modeLabel: string
   badge?: ReactNode
   scopeText?: string
+  // The hidden page title; null on a page with its own visible h1 (選股工作台, Issue 1711).
+  heading?: string | null
 }) {
   // A plain trading date is a calendar day; an instant is read in Taipei time (as the navbar badge).
   const day = !asOf ? null : /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? formatDay(asOf) : formatTaipeiDay(asOf) ?? formatDay(asOf)
@@ -42,7 +44,7 @@ export function TodayHeader({ loading = false, asOf, sourceLabel, modeLabel, bad
   return (
     <section className="home-header" aria-label="資料狀態">
       {/* No visible page title (DESIGN_SYSTEM §3); assistive tech still gets one. */}
-      <h1 className="sr-only">今日</h1>
+      {heading != null && <h1 className="sr-only">{heading}</h1>}
       <div className="home-dataline">
         {/* A failed load has no source or mode: the line is only 「資料截至 未提供」. */}
         <span className="home-dataline-text">{loading ? '資料截至 載入中…' : [sameDate ? '' : `資料截至 ${day ?? '未提供'}`, sourceLabel, modeLabel].filter(Boolean).join(' · ')}</span>

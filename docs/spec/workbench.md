@@ -3,7 +3,7 @@
 
 [#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v1`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
 
-本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。`hot-stocks`、`mine` 已由 #1710 做出（`backend/app/list_status.py`，名單狀態的判定與早報同一份）。#1717 讓 daily 存表、`flow` 端點先讀表（[存表](#存表)）。
+本文是契約，由下列實作單做出來，四張都已完成（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。`hot-stocks`、`mine` 已由 #1710 做出（`backend/app/list_status.py`，名單狀態的判定與早報同一份）。#1717 讓 daily 存表、`flow` 端點先讀表（[存表](#存表)）。頁面 `/workbench` 由 #1711 做出（`frontend/src/workbench/`，文案見 [UI_COPY_SPEC §19](../UI_COPY_SPEC.md#19-選股工作台)）。
 
 ## 實作單
 
@@ -34,7 +34,7 @@
 - **資料日期**：每區一個來源行與資料日。資金流、輪動寫資料日 T；熱門股名單狀態另寫名單日 D。與頁面日期同一天不重畫日期 badge（[DESIGN_SYSTEM §7](../DESIGN_SYSTEM.md#7-資料與狀態的視覺語言)）。來源行用中文名，不寫版本代碼。
 - **空資料**：讀不到一律「—」加 muted 原因，不補 0，規則同 briefing_flow：前 N 日任一天占比無資料 → 占比變化無資料；有報酬的成員不足 3 檔 → 相對強度無資料；任一項無資料 → 升溫退潮「無資料」；名次來源當天沒有列 → 整榜「無資料（原因）」；名單未產出 → 「今天名單未產出（原因）」。
 - **推論**：資金流與輪動是規則計算，不標推論。熱門股名單狀態的「入選第 N 名」「池內第 N 名，AI 未挑」是 AI 名單的結果：區塊標題列一個「AI 推論」badge 與名單日，區塊內不逐列重複。不顯示 AI 價位，價位與「AI 推論，未經驗證」在 `/ai-picks`。
-- **個人化**：含我的股票的群組與代表股標「我的 N 檔」，可切「我的先」排序。分頁、窗口與排序都在網址，返回保留同 [#1667](api_cache.md#前端)。
+- **個人化**：含我的股票的群組標「我的 N 檔」（N 是 `mine` 裡 `industry_ids`／`theme_ids` 含該群組的股票數），代表股是我的股票時標「我的」；「我的先」把含我的股票的群組排前面（多的先），其餘照名次。分頁、窗口與排序都在網址（`?board=industry|theme`、`?window=5|10|20`、`?sort=rank|change|mine`，預設值不寫），返回保留同 [#1667](api_cache.md#前端)。前端的查詢鍵是 `workbench-flow`、`workbench-hot-stocks`（共用、隨 `X-Data-Version`）與 `workbench-mine`（個人），三者都不帶分頁、窗口、排序或個人參數；分頁、窗口與排序只在前端切換，不另發請求。
 
 ## 5／10／20 日輪動
 

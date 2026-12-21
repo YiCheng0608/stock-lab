@@ -1,0 +1,10 @@
+/* The workbench entries (Issue 1711): a text link whose hit box grows to --touch-target on phones without moving the
+   head line (DESIGN_SYSTEM §8 觸控區; the negative margin takes back the padding). */
+.workbench-entry { white-space: nowrap; }
+@media (max-width: 640px) {
+  .workbench-entry {
+    display: inline-block;
+    padding-block: calc((var(--touch-target) - 1lh) / 2);
+    margin-block: calc((1lh - var(--touch-target)) / 2);
+  }
+}

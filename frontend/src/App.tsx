@@ -98,6 +98,7 @@ import { ActionFilters, ActionTierList } from './actions/ActionViews'
 import { StrategyPage } from './strategy/StrategyPage'
 import { SystemPage } from './system/SystemPage'
 import { PerfPage } from './system/PerfPage'
+import { WorkbenchLink } from './workbench/WorkbenchLink'
 import { AddToCompareLink, COMPARE_CARRY_AS_OF_PARAM, COMPARE_CARRY_PARAM, ComparePickBanner, withCompareColumn } from './compare/AddToCompare'
 
 // Fixed decimals (DESIGN_SYSTEM §3): rule levels and ratios 2, counts 0, a stock's own price by its tick.
@@ -471,6 +472,25 @@ export function homeGroupsSearch(params: URLSearchParams, board: ThemeBoard): UR
   return next
 }
 
+// The home page's header line and market line from /home/summary (Issue 1665); 選股工作台 (Issue 1711) has the same two
+// under its own visible title (heading null).
+export function HomeSummaryHeader({ data, loading, heading }: { data: HomeSummary | undefined; loading: boolean; heading?: string | null }) {
+  const modeLabel = !data ? '' : data.mode === 'official' ? '官方單日快照' : data.mode === 'official_partial' ? '官方單日快照（資料仍待補）' : '尚無官方快照'
+  return <>
+    <TodayHeader
+      loading={loading}
+      asOf={data?.as_of}
+      sourceLabel={data ? data.market.source_label ?? sourceLabel(data.market.source) : ''}
+      modeLabel={modeLabel}
+      badge={data && <QualityBadge kind="market" status={data.data_quality.latest_run} />}
+      scopeText={data && `${data.scan_scope_label ?? '官方標的範圍；只有研究資料足夠的項目可進入行動摘要'} · ${data.market.instruments.toLocaleString()} 檔標的 · ${data.market.bars.toLocaleString()} 筆日行情`}
+      heading={heading}
+    />
+    {/* Not while the summary loads (it would read 未取得); failed, the line says 未取得. */}
+    {!loading && <MarketSummaryLine overview={data?.market_overview} />}
+  </>
+}
+
 export function TodayPage() {
   // Issue 1665: the header line and the market line read /home/summary, the holding-risk alert /home/holdings; the
   // home page no longer loads the dashboard, whose themes, actions and signal counts it never showed.
@@ -486,28 +506,17 @@ export function TodayPage() {
   const hotGroups = useQuery({ queryKey: ['theme-board', board, TODAY_BOARD_LIMIT], queryFn: ({ signal }) => getThemeBoard(board, TODAY_BOARD_LIMIT, { signal }) })
   const candidates = useQuery({ queryKey: ['candidates', 'latest'], queryFn: ({ signal }) => getCandidates(undefined, undefined, { signal }) })
   const data = summary.data
-  const summaryLoading = summary.isLoading
-  const modeLabel = !data ? '' : data.mode === 'official' ? '官方單日快照' : data.mode === 'official_partial' ? '官方單日快照（資料仍待補）' : '尚無官方快照'
   // PRODUCT_SPEC §2 (#493, Issue 549): header line → one-line market summary (the overview is on /market) → holding-risk alert → 今日名單 → hot groups (the news card left the home page,
   // Issue 625; news is in each candidate's reasons and on /news). The watched stocks moved to 我的追蹤 (/watch).
   // Issue 1663: the lists, the hot groups and the holding alert each load and retry on their own; Issue 1665: the header
   // and market lines wait for the summary alone, the alert for the holdings alone.
   return (
     <div className="page home-page">
-      <TodayHeader
-        loading={summaryLoading}
-        asOf={data?.as_of}
-        sourceLabel={data ? data.market.source_label ?? sourceLabel(data.market.source) : ''}
-        modeLabel={modeLabel}
-        badge={data && <QualityBadge kind="market" status={data.data_quality.latest_run} />}
-        scopeText={data && `${data.scan_scope_label ?? '官方標的範圍；只有研究資料足夠的項目可進入行動摘要'} · ${data.market.instruments.toLocaleString()} 檔標的 · ${data.market.bars.toLocaleString()} 筆日行情`}
-      />
-      {/* Not while the summary loads (it would read 未取得); failed, the line says 未取得. */}
-      {!summaryLoading && <MarketSummaryLine overview={data?.market_overview} />}
+      <HomeSummaryHeader data={data} loading={summary.isLoading} />
       <HoldingAlertState actions={holdings.data?.holding_actions} loading={holdings.isLoading} error={holdings.error} onRetry={() => void holdings.refetch()} />
       <TodayListsSection today={{ data: candidates.data, loading: candidates.isLoading, error: candidates.error, onRetry: () => void candidates.refetch() }} renderChart={(item) => <DeferredChart kind="candidate" item={item} eager={!wide} />} renderMainstreamChart={(item) => <DeferredChart kind="mainstream" item={item} eager={!wide} />} wide={wide}
         aiList={<AiListSection renderChart={(pick) => <DeferredChart kind="ai" pick={pick} eager={!wide} />} wide={wide} />} />
-      <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />
+      <HotGroupsSection className="home-panel" title={<Term id="hot_group">熱門族群</Term>} aside={<WorkbenchLink board={board} />} board={board} onBoardChange={setBoard} data={hotGroups.data} loading={hotGroups.isLoading} error={hotGroups.error} onRetry={() => void hotGroups.refetch()} />
       {data?.data_quality.error && <div className="warning-box">官方擷取警告：{data.data_quality.error}</div>}
     </div>
   )
@@ -1217,6 +1226,8 @@ export const StockRoute = deferredComponent(() => import('./stock/StockPage').th
 export const CompareRoute = deferredComponent(() => import('./compare/ComparePage').then((module) => module.ComparePage), pageFallback, '比較頁')
 // AI 推薦逐筆 (Issue 1671): its own script, opened from the AI list and the AI tracking plans.
 export const AiTraceRoute = deferredComponent(() => import('./aiTrace/AiTracePage').then((module) => module.AiTracePage), pageFallback, 'AI 推薦逐筆頁')
+// 選股工作台 (Issue 1711): its own script, opened from the today page's 熱門族群 and the theme page; not in the navbar.
+export const WorkbenchRoute = deferredComponent(() => import('./workbench/WorkbenchPage').then((module) => module.WorkbenchPage), pageFallback, '選股工作台')
 
 export const CHART_PLACEHOLDER_LABEL = '走勢圖載入中…'
 
@@ -1263,7 +1274,7 @@ export function DeferredChart(props: DeferredChartProps) {
 
 // Loads every deferred script now (the tests, before a server render of a route).
 export function preloadRoutes() {
-  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), AiTraceRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
+  return Promise.all([MarketRoute.preload(), StockRoute.preload(), CompareRoute.preload(), AiTraceRoute.preload(), WorkbenchRoute.preload(), CandidateChart.preload(), AiPickChart.preload(), MainstreamChart.preload()])
 }
 
 const trackingClient: TrackingClient = { plans: getTrackingPlans, plan: getTrackingPlan, add: addTrackingPlan, cancel: cancelTrackingPlan }
@@ -1280,6 +1291,7 @@ export const APP_ROUTES: ReadonlyArray<{ path: string; element: ReactElement }> 
   { path: '/stocks/:exchange/:symbol', element: <StockRoute /> },
   { path: '/compare', element: <CompareRoute /> },
   { path: '/ai-picks', element: <AiTraceRoute /> },
+  { path: '/workbench', element: <WorkbenchRoute /> },
   { path: '/watch', element: <ActionsPage /> },
   { path: '/actions', element: <WatchRedirect /> },
   { path: '/actions/:exchange/:symbol', element: <ActionDetailRedirect /> },
