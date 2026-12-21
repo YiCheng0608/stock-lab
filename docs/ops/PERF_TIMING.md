@@ -127,8 +127,8 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 - **彙總**：scheduler 的 `perf-rollup`（每天台北 05:10，[排程](SCHEDULING.md#scheduler-容器的排程serve)，[`worker/perf_rollup.py`](../../backend/worker/perf_rollup.py)）把每個已結束、還有計時檔的台北日整天重算寫進 `perf_rollups`（重跑結果相同，錯過的日子下一次補），再刪 14 天前的計時檔與 400 天前的列。只讀計時檔與 run 表，只寫這張表；維護模式中跳過。手動：`docker compose -p <project> exec api python -m worker.cli perf-rollup [--today YYYY-MM-DD]`。
 - **`perf_rollups`**（migration `0081_perf_rollups`，[`PerfRollup`](../../backend/app/models.py)）：一列＝（台北日 `day`、版本 `version`、`method`、路由模板 `route`、排程時段 `overlap`），唯一鍵是這五欄。`samples`（全部行）、`ok`、`errors`、`cancelled`、`cache_known`（`cache` 有值的行）、`cache_hits`；`ok` 行的 `total_median_ms`、`total_p95_ms`、`ttfb_median_ms`、`ttfb_p95_ms`、`sql_count_median`；`computed_at`。**`ok` 少於 30 行時兩個 P95 是 null（樣本不足），不算 P95**，中位數照算。降級（down）只刪這張表；升回後下一次 job 從還在的 14 天計時檔重建。
 - **排程時段**：照實際執行時間判，不照時鐘：該行的時間落在某次 daily（`schedule_runs` 的開始到結束）裡是 `daily`，落在 news 或 news-llm（`ingestion_runs` 的 `news`、`news_llm`）裡是 `news`，兩者都是時記 `daily`，其餘 `normal`；沒有結束時間的 run（還在跑，或被殺後沒收尾的列）算到彙總當下，但最多算到該 job 的上限（daily 150 分、news 90 分，同 `job.TIME_LIMIT_MINUTES`），殘留的 `running` 列不會讓之後每一天都被歸到 daily 或 news。
-- **版本比較**：自然流量用[版本退化檢查](#版本退化檢查)同一個判斷（[`perf_compare.judge`](../../backend/app/perf_compare.py)），只比 `normal`：目前版本是最後出現的那個（回退部署的舊版也算），部署當天兩版都出現時以較晚第一次出現的為新；目前版本與前一個逐端點比，每邊取該版本最近一天有 P95 的那列。單一使用者的自然流量多數端點一天不到 30 行，會是「樣本不足」，這時看[版本退化檢查](#版本退化檢查)。
-- **API**：`GET /api/system/perf?days=14`（1～400）：`rows`（最近 `days` 天的列，`insufficient` 為 P95 是 null）、`versions`（上一點）、`regress`（`<data>/logs/perf/regress-*.json`，依檔案修改時間只讀最新的 20 份、列新到舊最多 10 份，只列頁面與退化的請求；每份另帶 `order_mode`（`interleaved`／`sequential`）、`order_reason`（`migration`／`head_unknown`，交錯時 null）與 `load_waited_s`，#1699 以前的檔三個都是 null）、`min_samples` 與 `rule`。只讀，不寫 DB、不寫檔。
+- **版本比較**：自然流量用[版本退化檢查](#版本退化檢查)同一個判斷（[`perf_compare.judge`](../../backend/app/perf_compare.py)），只比 `normal`：目前版本是最後出現的那個（回退部署的舊版也算），部署當天兩版都出現時以較晚第一次出現的為新；目前版本與前一個逐端點比，每邊取該版本最近一天有 P95 的那列（帶該列的 P95、中位數、樣本與錯誤數）。單一使用者的自然流量多數端點一天不到 30 行，會是「樣本不足」，這時看[版本退化檢查](#版本退化檢查)。
+- **API**：`GET /api/system/perf?days=14`（1～400）：`rows`（最近 `days` 天的列，`insufficient` 為 P95 是 null）、`versions`（上一點）、`regress`（`<data>/logs/perf/regress-*.json`，依檔案修改時間只讀最新的 20 份、列新到舊最多 10 份，只列頁面與退化的請求；每份另帶 `order_mode`（`interleaved`／`sequential`）、`order_reason`（`migration`／`head_unknown`，交錯時 null）與 `load_waited_s`，#1699 以前的檔三個都是 null）、`min_samples` 與 `rule`（`ratio`、`min_delta_ms`、`min_extra_errors`、`statistics`）。只讀，不寫 DB、不寫檔。
 - **畫面**（`/system/perf`，[`system/PerfPage.tsx`](../../frontend/src/system/PerfPage.tsx)，文案 [UI_COPY_SPEC](../UI_COPY_SPEC.md)）：「版本比較」「頁面可讀時間」（最近幾次退化檢查）、「API 端點」（`normal`）、「排程時段」（`daily`、`news`）四區，不列 `/api/health`。
 - **回復**：`STOCK_PERF_TIMING=off` 後重建 api 就不寫計時檔，job 之後只刪舊檔；要整個拿掉就 revert #1668 的 PR（migration 降級刪表）。
 
@@ -136,7 +136,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 
 部署前在隔離資料上比新舊兩版，只報告、不擋發版（[RELEASE](../RELEASE.md#流程)第 3 步：只在版本改到 `backend/app/` 或 `frontend/` 時跑）。
 
-- **規則**（[`backend/app/perf_compare.py`](../../backend/app/perf_compare.py)，API 的版本比較與本工具共用）：同一請求或頁面、同一情境，新版 P95 **大於**前一版 × 1.20 **且**多出超過 50 ms，或錯誤比前一版多 1 個以上，就是「退化」；任一邊成功樣本少於 30 是「樣本不足」，不判。50 ms 的下限避免回訪 304（約 3 ms）的雜訊被當成退化。
+- **規則**（[`backend/app/perf_compare.py`](../../backend/app/perf_compare.py)，API 的版本比較與本工具共用）：同一請求或頁面、同一情境，新版 P95 與新版中位數**都大於**前一版的同一個值 × 1.20 **且**多出超過 50 ms，或錯誤比前一版多 1 個以上，就是「退化」；任一邊成功樣本少於 30（或沒有 P95、中位數）是「樣本不足」，不判。50 ms 的下限避免回訪 304（約 3 ms）的雜訊被當成退化。中位數的條件是 #1726 加的：30 個樣本的 P95 是第二大的值，一兩個離群樣本就推過門檻（2026-12-21 兩次共 7 列這樣誤判，中位數差都在 1 ms 或 7% 以內，`home-summary` 1.18 倍）；整體變慢時兩個都會過。代價是只有最慢的幾成變慢、中位數不動的退化判「通過」，表上的 P95 仍看得到。結果檔的 `rule.statistics` 是 `["p95", "median"]`，理由 `reasons` 的 `p95` 指這兩個都過了。
 - **跑法**：先照[用法](#用法)把正式 DB 的唯讀副本放進任務 project 的 volume（`task-<n>_stock-data`），再跑：
 
   ```bash
@@ -157,7 +157,15 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
   - 等待累計超過 `--load-wait` 分鐘（預設 30；`0` 是一看到就放棄）：以 **5** 結束，stderr 寫出還在跑的容器與累計等待時間，不寫 `regress-*.json`、`.md`。沒有略過負載檢查的選項。`docker ps` 本身失敗是 4（看不出有沒有負載，也不量）。`compare` 只讀既有的 `summary.json`，不查負載。
 - **輸出**：`--out` 下 `baseline/`、`candidate/` 兩次基準（`samples.jsonl`、`summary.json`、`summary.md`，格式同 `run`；交錯時每版的輪號仍是 1～`--rounds`），以及 `regress-<新版>.json`、`regress-<新版>.md`（版本標成 `<ref>@<commit 前 12 碼>`）；結束碼 1＝有退化、3＝沒有一列能判（全部樣本不足）、0＝其餘、**4＝工具失敗、沒有結論**（ref 解不出、build 或 `docker` 命令失敗、api 沒在時限內起來、`summary.json` 讀不了、`docker ps` 失敗；stderr 寫原因，不寫 `regress-*.json`）、**5＝主機有別的負載、沒有結論**（見上一點）。4、5 都不是退化：4 修好環境重跑，5 等負載結束再跑。
   - `regress-*.json` 的欄位（`format: 2`，#1699；沒有 `format` 的舊檔是 1，沒有下面兩項）：`order`＝`{"mode": "interleaved"|"sequential", "reason": null|"migration"|"head_unknown", "block_rounds": 5|null, "sequence": [{"side", "rounds"}, ...]}`；`load.waits` 的 `side` 是 `start`（build 前那次，`round` 是 0）、`baseline` 或 `candidate`；`load`＝`{"wait_limit_min", "waited_s", "waits": [{"side", "round", "containers", "seconds", "discarded"}], "loadavg": [{"side", "round", "loadavg_1m"}]}`，`waits` 只列等過或丟掉重量的輪，`loadavg` 是每輪開始時主機的 1 分鐘負載，只當參考、不拿來判斷。其餘欄位（`verdict`、`pages`、`requests` 等）與判斷照舊。
+  - `regress-*.md` 的表格依序列前一版與新版的中位數、P95、錯誤與結論（#1726 起有中位數兩欄）。
   - `regress-*.md` 的結論行下多兩行：「量法：交錯（ABBA，每段 5 輪）」或「量法：先後量（新版有 migration，…）」或「量法：先後量（讀不到 migration 版本，…）」，以及「負載：沒等過」或「負載：等過 N 分鐘（容器 …；丟掉重量 N 輪）」。只比兩份既有的 `summary.json` 時用 `bench.py compare --baseline <a> --candidate <b> [--out regress-<版本>.json]`，規則與結束碼相同。
+- **重判已存的結果**（#1726）：規則改了、要看舊結果在新規則下的結論時，不必重跑 docker：
+
+  ```bash
+  python3.12 tools/perf/bench.py rejudge --dir ~/t<n>/regress [--out <另一個目錄>]
+  ```
+
+  讀 `--dir` 下 `baseline/`、`candidate/` 的 `samples.jsonl`（分組用各自 `summary.json` 的請求與頁面清單），以目前的規則重算，沿用原 `regress-*.json` 的版本、資料日、`order`、`load` 等欄位，另加 `rejudged_at`，寫 `regress-<新版>.json` 與 `.md`；沒給 `--out` 就原地覆寫，要留原檔就給 `--out`。`--dir` 下要正好一個 `regress-*.json`，否則 4。結束碼同 `compare`。
 - **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
 - **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
   - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。

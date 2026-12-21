@@ -57,6 +57,9 @@ const SCHEDULED_COLUMNS: ReadonlyArray<Column<PerfRollupRow>> = [
 
 const VERSION_COLUMNS: ReadonlyArray<Column<PerfVersionRoute>> = [
   { key: 'route', header: '端點', wrap: true, cell: endpoint },
+  // #1726: a regression needs the median and the P95 to cross, so both are shown.
+  { key: 'previousMedian', header: '前一版中位數 ms', num: true, cell: (row) => ms(row.previous?.median) },
+  { key: 'currentMedian', header: '新版中位數 ms', num: true, cell: (row) => ms(row.current?.median) },
   { key: 'previous', header: '前一版 P95 ms', num: true, cell: (row) => ms(row.previous?.p95) },
   { key: 'current', header: '新版 P95 ms', num: true, cell: (row) => ms(row.current?.p95) },
   // Errors are judged as counts, so both sides' samples and errors are shown (#1668 review 7879326291).
@@ -70,6 +73,8 @@ const regressName = (row: PerfRegressRow) => (row.page ? PAGE_TEXT[row.page] ?? 
 const REGRESS_COLUMNS: ReadonlyArray<Column<PerfRegressRow>> = [
   { key: 'name', header: '頁面', cell: regressName },
   { key: 'visit', header: '造訪', cell: (row) => VISIT_TEXT[row.visit] ?? row.visit },
+  { key: 'baselineMedian', header: '前一版中位數 ms', num: true, cell: (row) => ms(row.baseline?.median) },
+  { key: 'candidateMedian', header: '新版中位數 ms', num: true, cell: (row) => ms(row.candidate?.median) },
   { key: 'baseline', header: '前一版 P95 ms', num: true, cell: (row) => ms(row.baseline?.p95) },
   { key: 'candidate', header: '新版 P95 ms', num: true, cell: (row) => ms(row.candidate?.p95) },
   { key: 'verdict', header: '結論', cell: (row) => <VerdictBadge verdict={row.verdict} /> },

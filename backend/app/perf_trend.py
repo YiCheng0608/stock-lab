@@ -282,6 +282,7 @@ def version_comparison(rows: list[PerfRollup]) -> dict:
             "day": best.day.isoformat(),
             "ok": best.ok,
             "p95": best.total_p95_ms,
+            "median": best.total_median_ms,
             "errors": best.errors,
             "samples": best.samples,
         }
@@ -385,6 +386,7 @@ def trend_view(session: Session, log_dir: Path, today: date, days: int = 14) -> 
             "ratio": perf_compare.RATIO,
             "min_delta_ms": perf_compare.MIN_DELTA_MS,
             "min_extra_errors": perf_compare.MIN_EXTRA_ERRORS,
+            "statistics": list(perf_compare.STATISTICS),
         },
         "rows": [_row_view(r) for r in rows],
         "versions": version_comparison(normal),

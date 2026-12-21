@@ -15,7 +15,8 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              logs; any prefix before the JSON is skipped) and tabulates them by route, or by bench scenario and
              request with --samples. The same table serves natural traffic (docs/ops/PERF_TIMING.md).
   compare    Judges a candidate's summary.json against a baseline's with the trend's rule (backend/app/perf_compare.py:
-             P95 above 1.20x and by more than 50 ms, or one more error; under 30 successful samples not judged).
+             P95 and median both above 1.20x and by more than 50 ms, or one more error; under 30 successful
+             samples not judged).
              Exit 1 regressed, 3 nothing could be judged, 0 otherwise. Report only: it never stops a deploy.
   regress    The pre-deploy check (#1668): extracts the baseline and the candidate git ref (git archive), builds their
              api and web in a test project on the project's DB copy and runs the first and revisit rounds without
@@ -23,6 +24,9 @@ defaults 8080 and 8000 and whatever stock-lab-web-1 / stock-lab-api-1 publish, r
              blocks of 5 rounds (ABBA, #1699), else the baseline's rounds come first. Before and after every round
              it checks that no other container runs (production's services and its own project aside), waits up to
              --load-wait minutes, else exits 5. Writes regress-<candidate>.json.
+  rejudge    Judges a regress output directory's stored samples.jsonl again with the current rule and rewrites its
+             regress-<candidate>.json and .md (or writes them to --out), keeping the run's labels, order and load
+             (#1726). No docker. Same exit codes as compare.
 
 Percentiles are nearest-rank: P95 of 30 samples is the 29th smallest.
 """
@@ -642,6 +646,7 @@ def compare_summaries(baseline, candidate):
             "min_delta_ms": perf_compare.MIN_DELTA_MS,
             "min_extra_errors": perf_compare.MIN_EXTRA_ERRORS,
             "min_samples": perf_compare.MIN_SAMPLES,
+            "statistics": list(perf_compare.STATISTICS),
         },
         "pages": pages,
         "requests": requests,
@@ -650,7 +655,7 @@ def compare_summaries(baseline, candidate):
 
 def compare_markdown(result, baseline_label, candidate_label, header_lines=()):
     out = [
-        "- 退化檢查：%s 對 %s，結論 **%s**（P95 超過前一版 %.2f 倍且多超過 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
+        "- 退化檢查：%s 對 %s，結論 **%s**（P95 與中位數都超過前一版 %.2f 倍且多超過 %g ms，或錯誤多 %d 個以上；成功樣本少於 %d 不判）"
         % (
             candidate_label,
             baseline_label,
@@ -662,8 +667,8 @@ def compare_markdown(result, baseline_label, candidate_label, header_lines=()):
         ),
         *header_lines,
         "",
-        "| 類別 | 排程重疊 | 造訪 | 名稱 | 前一版 P95 ms | 新版 P95 ms | 前一版錯誤 | 新版錯誤 | 結論 |",
-        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
+        "| 類別 | 排程重疊 | 造訪 | 名稱 | 前一版中位數 ms | 新版中位數 ms | 前一版 P95 ms | 新版 P95 ms | 前一版錯誤 | 新版錯誤 | 結論 |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for kind, label, rows in (
         ("頁面", "page", result["pages"]),
@@ -672,12 +677,14 @@ def compare_markdown(result, baseline_label, candidate_label, header_lines=()):
         for r in rows:
             before, after = r["baseline"] or {}, r["candidate"] or {}
             out.append(
-                "| %s | %s | %s | %s | %s | %s | %s | %s | %s |"
+                "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |"
                 % (
                     kind,
                     "重疊" if r["overlap"] == "yes" else "不重疊",
                     "首次" if r["visit"] == "first" else "回訪",
                     r[label],
+                    before.get("median", "-"),
+                    after.get("median", "-"),
                     before.get("p95", "-"),
                     after.get("p95", "-"),
                     before.get("errors", "-"),
@@ -1204,20 +1211,70 @@ def _regress_result(args, out, summaries, labels, order, load):
         **result,
     }
     name = (args.candidate_label or args.candidate).replace("/", "-")
-    path = out / ("regress-%s.json" % name)
+    return write_regress_files(out, name, body)
+
+
+def write_regress_files(out, name, body):
+    """regress-<name>.json and .md in OUT from BODY (a result of compare_summaries plus the run's fields); the exit."""
+    path = Path(out) / ("regress-%s.json" % name)
     path.write_text(
         json.dumps(body, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    md = compare_markdown(
-        result,
-        labels["baseline"],
-        labels["candidate"],
-        [order_line(order), load_line(load)],
-    )
-    (out / ("regress-%s.md" % name)).write_text(md, encoding="utf-8")
+    # A format-1 file (before #1699) has neither order nor load.
+    header = []
+    if isinstance(body.get("order"), dict):
+        header.append(order_line(body["order"]))
+    if isinstance(body.get("load"), dict):
+        header.append(load_line(body["load"]))
+    md = compare_markdown(body, body["baseline"], body["candidate"], header)
+    (Path(out) / ("regress-%s.md" % name)).write_text(md, encoding="utf-8")
     sys.stdout.write(md)
     print("bench.py: wrote %s" % path, file=sys.stderr)
-    return COMPARE_EXIT[result["verdict"]]
+    return COMPARE_EXIT[body["verdict"]]
+
+
+def _stored_summary(side_dir):
+    """A regress side's summary recomputed from its samples.jsonl, with the request list and pages of its summary.json."""
+    meta = _read_summary(side_dir / "summary.json")["meta"]
+    samples = read_samples(side_dir / "samples.jsonl")
+    return {
+        "rows": summarize_samples(samples, meta["requests"]),
+        "pages": summarize_pages(samples, meta.get("pages") or {}),
+    }
+
+
+def read_samples(path):
+    with Path(path).open(encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def rejudge(args):
+    """Judge a regress directory's stored samples again with today's rule (#1726): no docker, no new samples.
+
+    Reads DIR/baseline and DIR/candidate (samples.jsonl and summary.json) and DIR's regress-<name>.json, keeps that
+    file's labels, data date, order and load, and writes regress-<name>.json and .md to --out (default DIR).
+    """
+    directory = Path(args.dir)
+    found = sorted(directory.glob("regress-*.json"))
+    if len(found) != 1:
+        raise SystemExit(
+            "%s: expected one regress-*.json, found %d" % (directory, len(found))
+        )
+    previous = json.loads(found[0].read_text(encoding="utf-8"))
+    result = compare_summaries(
+        _stored_summary(directory / "baseline"),
+        _stored_summary(directory / "candidate"),
+    )
+    body = {
+        key: value
+        for key, value in previous.items()
+        if key not in ("verdict", "rule", "pages", "requests")
+    }
+    body["rejudged_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    body.update(result)
+    out = Path(args.out) if args.out else directory
+    out.mkdir(parents=True, exist_ok=True)
+    return write_regress_files(out, found[0].stem[len("regress-") :], body)
 
 
 def _verdict_command(command, args):
@@ -1228,7 +1285,16 @@ def _verdict_command(command, args):
         if stop.code is None or isinstance(stop.code, int):
             return stop.code or 0  # a refusal's 2
         message = str(stop.code)
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+    # TypeError / AttributeError: a stored file of the wrong shape (rejudge reads old ones, #1726 review 7905751827),
+    # e.g. a regress-*.json that is a list, a null meta or a null total_ms.
+    except (
+        subprocess.CalledProcessError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as error:
         message = "%s: %s" % (type(error).__name__, error)
     print(
         "bench.py: %s failed, no verdict (exit %d): %s"
@@ -1236,6 +1302,9 @@ def _verdict_command(command, args):
         file=sys.stderr,
     )
     return EXIT_TOOL_FAILED
+
+
+COMMANDS = {"compare": compare, "regress": regress, "rejudge": rejudge}
 
 
 def main(argv=None):
@@ -1321,6 +1390,18 @@ def main(argv=None):
         help="minutes to wait in all while other containers run before giving up with exit 5 (0: give up at once)",
     )
     r.add_argument("--out", required=True)
+    j = sub.add_parser(
+        "rejudge",
+        help="judge a regress output directory's stored samples again (no docker)",
+    )
+    j.add_argument(
+        "--dir",
+        required=True,
+        help="a regress --out: baseline/, candidate/ and one regress-<name>.json",
+    )
+    j.add_argument(
+        "--out", help="write regress-<name>.json and .md here (default --dir)"
+    )
     args = parser.parse_args(argv)
     if args.command in ("run", "regress") and args.rounds < 1:
         parser.error("--rounds must be at least 1")
@@ -1328,10 +1409,8 @@ def main(argv=None):
         parser.error("--load-wait must not be negative")
     if args.command == "run":
         run(args)
-    elif args.command in ("compare", "regress"):
-        sys.exit(
-            _verdict_command(compare if args.command == "compare" else regress, args)
-        )
+    elif args.command in COMMANDS:
+        sys.exit(_verdict_command(COMMANDS[args.command], args))
     else:
         summarize(args)
 
