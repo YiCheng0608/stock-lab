@@ -9,6 +9,7 @@ to their own ``tmp_path`` when they need to inspect a capture.
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import shutil
@@ -332,12 +333,27 @@ def pytest_sessionfinish(session, exitstatus):
 # path into sys.modules (``_tool``), and a file that reloads portfolio_research replaces
 # it there while a same_pool_compare another file left behind stays bound to the old
 # one: test_same_pool_compare failed by collection order in PR #1706. A file is
-# collected and its tests run with none of another file's research modules in
-# sys.modules; what it loaded, at import or in its tests, is put back for each of its
-# tests and taken out after.
-_RESEARCH_DIR = Path(__file__).resolve().parents[2] / "tools" / "research"
-_RESEARCH_PREFIX = str(_RESEARCH_DIR) + os.sep
-_FILE_MODULES = pytest.StashKey[dict]()
+# collected with none of another file's research modules in sys.modules; what it
+# loaded, at import or in its tests, is put back for each of its tests and taken out
+# after. A test file imported by another one (``from test_same_pool_compare import
+# tool`` in test_quant_review) is loaded in the importer's collection, so the two share
+# one set; a file that takes objects from a test file collected before it gets that
+# file's set under its own when its tests run (inspect.getsource looks a class's module
+# up by name in sys.modules).
+_RESEARCH_PREFIX = (
+    str(Path(__file__).resolve().parents[2] / "tools" / "research") + os.sep
+)
+_FILE_MODULES = pytest.StashKey[tuple]()
+# Test module name -> the live set of research modules it was loaded with.
+_SETS: dict[str, dict] = {}
+
+
+def _file(module) -> str:
+    return getattr(module, "__file__", None) or ""
+
+
+def _is_test_file(module) -> bool:
+    return os.path.basename(_file(module)).startswith("test_")
 
 
 def _take_research_modules() -> dict:
@@ -346,23 +362,79 @@ def _take_research_modules() -> dict:
     taken = {
         name: module
         for name, module in list(sys.modules.items())
-        if (getattr(module, "__file__", None) or "").startswith(_RESEARCH_PREFIX)
+        if _file(module).startswith(_RESEARCH_PREFIX)
     }
     for name in taken:
         del sys.modules[name]
     return taken
 
 
+def _modules_of(path: Path) -> list[str]:
+    """The names PATH is loaded under in sys.modules (pytest's and any import of it)."""
+
+    real, tail = os.path.realpath(path), os.sep + path.name
+    return [
+        name
+        for name, module in list(sys.modules.items())
+        if _file(module).endswith(tail) and os.path.realpath(_file(module)) == real
+    ]
+
+
+def _sets_used(module, own: dict) -> list[dict]:
+    """The other files' sets that hold what MODULE's globals took from them.
+
+    A global is found by the test file it was defined in (``from test_x import
+    fixture``, ``import test_x``) or, when it is a research module or comes from one
+    (``from test_x import sp``), by the set that holds that module.
+    """
+
+    sets = {id(found): found for found in _SETS.values() if found is not own}
+    used: dict[int, dict] = {}
+    for value in list(vars(module).values()):
+        try:
+            is_module = inspect.ismodule(value)
+            name = value.__name__ if is_module else value.__module__
+        except Exception:
+            continue
+        if not isinstance(name, str):
+            continue
+        found = _SETS.get(name)
+        if found is not None and found is not own:
+            used[id(found)] = found
+            continue
+        for key, held in sets.items():
+            source = held.get(name)
+            if source is not None and (
+                source is value
+                or vars(source).get(getattr(value, "__name__", None)) is value
+            ):
+                used[key] = held
+    return list(used.values())
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_make_collect_report(collector):
     if not isinstance(collector, pytest.Module):
         return (yield)
+    before = set(sys.modules)
     others = _take_research_modules()
     try:
         return (yield)
     finally:
-        collector.stash[_FILE_MODULES] = _take_research_modules()
+        loaded = _take_research_modules()
         sys.modules.update(others)
+        mine = _modules_of(collector.path)
+        own = next((_SETS[n] for n in mine if n in _SETS), None)
+        if own is None:
+            own = {}
+            for name, module in list(sys.modules.items()):
+                if name not in before and _is_test_file(module):
+                    _SETS.setdefault(name, own)
+            for name in mine:
+                _SETS.setdefault(name, own)
+        own.update(loaded)
+        used = [found for m in mine for found in _sets_used(sys.modules[m], own)]
+        collector.stash[_FILE_MODULES] = (own, used)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -370,13 +442,20 @@ def pytest_runtest_protocol(item, nextitem):
     module = item.getparent(pytest.Module)
     if module is None or _FILE_MODULES not in module.stash:
         return (yield)
-    own = module.stash[_FILE_MODULES]
+    own, used = module.stash[_FILE_MODULES]
     others = _take_research_modules()
-    sys.modules.update(own)
+    put = {}
+    for found in used:
+        put.update(found)
+    put.update(own)
+    sys.modules.update(put)
     try:
         return (yield)
     finally:
-        module.stash[_FILE_MODULES] = _take_research_modules()
+        after = _take_research_modules()
+        for name in [n for n in own if n not in after]:
+            del own[name]
+        own.update({n: m for n, m in after.items() if put.get(n) is not m})
         sys.modules.update(others)
 
 

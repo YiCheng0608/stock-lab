@@ -5,7 +5,9 @@ which left same_pool_compare in sys.modules, and test_same_pool_compare, which r
 portfolio_research, then got that same_pool_compare bound to the older one. Until
 conftest's pytest_make_collect_report and pytest_runtest_protocol took them in, every
 such file popped its modules by hand. Here an inner pytest runs that order on the real
-tools: three files, with this directory's conftest.py as its plugin.
+tools, with this directory's conftest.py as its plugin: that order (a, b, c), and
+test files that import from one another (q, s, z; test_quant_review imports
+test_same_pool_compare).
 """
 
 from __future__ import annotations
@@ -92,12 +94,57 @@ def test_c_sees_no_research_module():
     assert research_names() == []
 """
 
+# Collected before test_s and imports from it (as test_quant_review from
+# test_same_pool_compare): test_s is loaded here, and the two share its modules.
+FILE_Q = """
+import sys
+
+from test_s import pr, sp
+
+
+def test_q_runs_with_the_modules_of_the_file_it_imports():
+    assert sys.modules["same_pool_compare"] is sp
+    assert sys.modules["portfolio_research"] is pr
+"""
+
+# Loads its own; inspect.getsource finds a class's file through sys.modules.
+FILE_S = """
+import inspect
+import sys
+
+from _loader import _tool
+
+pr = _tool("portfolio_research")
+sp = _tool("same_pool_compare")
+
+
+def test_s_runs_with_its_own_modules_after_another_file_imported_it():
+    assert sys.modules["portfolio_research"] is pr
+    assert sp.pr is pr
+    assert "class Market" in inspect.getsource(pr.Market)
+"""
+
+# Collected after test_s and takes its objects without loading any of its own.
+FILE_Z = """
+import inspect
+import sys
+
+from test_s import sp
+
+
+def test_z_runs_with_the_modules_of_a_file_collected_before_it():
+    assert sys.modules["portfolio_research"] is sp.pr
+    assert "class Market" in inspect.getsource(sp.pr.Market)
+"""
+
+FILES = {"a": FILE_A, "b": FILE_B, "c": FILE_C, "q": FILE_Q, "s": FILE_S, "z": FILE_Z}
+
 
 def test_research_modules_do_not_cross_test_files(tmp_path):
     inner = tmp_path / "inner"
     inner.mkdir()
     (inner / "_loader.py").write_text(LOADER, encoding="utf-8")
-    for name, text in (("a", FILE_A), ("b", FILE_B), ("c", FILE_C)):
+    for name, text in FILES.items():
         (inner / f"test_{name}.py").write_text(text, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("STOCK_")}
     env.update(
@@ -109,7 +156,7 @@ def test_research_modules_do_not_cross_test_files(tmp_path):
     command = [sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider", "-p"]
     command += ["conftest", "-q", "--rootdir", str(inner), "--confcutdir", str(inner)]
     command += ["--basetemp", str(tmp_path / "b")]
-    command += [str(inner / f"test_{name}.py") for name in "abc"]
+    command += [str(inner / f"test_{name}.py") for name in FILES]
     result = subprocess.run(
         command,
         cwd=inner,
@@ -126,4 +173,4 @@ def test_research_modules_do_not_cross_test_files(tmp_path):
         + result.stdout
         + result.stderr
     )
-    assert "4 passed" in result.stdout, result.stdout
+    assert "7 passed" in result.stdout, result.stdout
