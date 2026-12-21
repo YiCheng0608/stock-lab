@@ -16,6 +16,7 @@ export const GC_MS = 30 * 60_000
 // Query key roots answered by the API's SHARED_ROUTES (they carry X-Data-Version): only these stay fresh while it stays.
 export const VERSIONED_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'home-summary', 'stocks', 'stock-bars', 'theme-board', 'theme-heat', 'candidates', 'mainstream', 'h2', 'x4', 'glossary', 'compare',
+  'workbench-flow', 'workbench-hot-stocks',
 ])
 // Of those, the ones whose answer carries fields derived from holdings, plans or the watchlist (the API's
 // PERSONAL_FIELD_ROUTES): marked stale after every write of ours.
