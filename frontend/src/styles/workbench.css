@@ -1,0 +1,58 @@
+/* 選股工作台 (Issue 1711; DESIGN_SYSTEM §5 卡片與表格, §5.1 窄版卡片, §7 無資料與推論): loaded with the workbench's own
+   script. Tokens only. */
+.workbench-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-4) 0; }
+.workbench-sort { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-sm); white-space: nowrap; }
+.workbench-sort .filter-select { width: auto; padding: var(--space-2) var(--space-3); }
+.workbench-section { margin-bottom: var(--space-4); }
+.workbench-section-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
+.workbench-section-head h2 { margin: 0; font-size: var(--text-xl); }
+.workbench-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.workbench-source { margin: 0 0 var(--space-3); }
+.workbench-list-state { margin-left: var(--space-3); }
+.workbench-empty-line { margin: 0; }
+/* 推論: the hot-stock block has the accent bar beside it (DESIGN_SYSTEM §7 LLM 推論內容); the badge is in its head once. */
+.workbench-section[data-section="workbench-hot"] { border-left: 2px solid var(--color-accent); }
+
+.workbench-table td, .workbench-table th { vertical-align: top; }
+.workbench-table td { height: auto; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.workbench-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.workbench-missing { display: inline-flex; flex-direction: column; gap: 2px; }
+.workbench-missing > span[aria-hidden] { color: var(--color-text-muted); }
+.num .workbench-missing { align-items: flex-end; }
+.workbench-reason, .workbench-detail { color: var(--color-text-muted); font-family: var(--font-body); font-size: var(--text-xs); line-height: 1.4; white-space: normal; }
+.num .workbench-reason { max-width: 9em; text-align: right; }
+.workbench-rank { display: inline-flex; flex-direction: column; gap: 2px; font-family: var(--font-mono); white-space: nowrap; }
+.workbench-trends { white-space: nowrap; }
+.workbench-sep { color: var(--color-text-muted); }
+.workbench-groups, .workbench-reps { display: inline-flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.workbench-group, .workbench-rep { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); }
+.workbench-sources { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.workbench-status b { font-weight: 600; }
+.workbench-label { color: var(--color-text-muted); font-size: var(--text-sm); }
+.workbench-movers { margin: var(--space-3) 0 0; font-size: var(--text-sm); }
+.workbench-board-empty { margin: 0; }
+.workbench-hot-group { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+
+/* 640px and below: cards, no table (DESIGN_SYSTEM §5.1 卡片). */
+.workbench-cards { display: none; gap: var(--space-3); }
+.workbench-card { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-bg-card); }
+.workbench-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-1) var(--space-3); font-weight: 600; }
+.workbench-card-main { display: inline-flex; flex-direction: column; align-items: flex-end; font: 600 16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.workbench-card-grid { margin-top: var(--space-2); }
+.workbench-card-grid dd { white-space: normal; }
+/* 短線／波段: two statuses of a sentence each, two columns instead of the three number cells. */
+.workbench-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workbench-status-grid dd { font-family: var(--font-body); }
+.workbench-card-line { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
+.workbench-card-class { margin: var(--space-1) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); }
+.workbench-turnover-note { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .workbench-table-wrap { display: none; }
+  .workbench-cards { display: grid; }
+  .workbench-section { padding: var(--space-4); }
+  /* Touch targets (DESIGN_SYSTEM §8): the links are a.symbol-link and the controls .tab or .filter-select, under the
+     shared selectors in styles.css (height). A group name of two or three characters is narrower than the target, so
+     the link is at least --touch-target wide (inline-block keeps the shared padding's negative margin). */
+  a.workbench-group-link { display: inline-block; min-width: var(--touch-target); }
+}

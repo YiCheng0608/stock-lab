@@ -65,6 +65,7 @@ import {
   trendHasEnoughPoints,
   type ThemeTab,
 } from './themeBoards'
+import { WorkbenchLink } from '../workbench/WorkbenchLink'
 import './themeHeat.css'
 
 // The heat line's ECharts code loads with the theme page's trend card, not with the home page's hot groups (Issue 1666).
@@ -340,7 +341,8 @@ export function ThemesBoardView({
     <div className="page themes-page">
       <section className="page-title">
         <div className="eyebrow">族群排行</div>
-        <h1>族群</h1>
+        {/* 選股工作台's entry (Issue 1711) beside the heading, with the board the page is on. */}
+        <div className="page-title-row"><h1>族群</h1><WorkbenchLink board={board} /></div>
       </section>
       <div className="board-controls">
         <Tabs items={THEME_TABS} value={board} onChange={onBoardChange} label="族群榜別" idPrefix="board" />
@@ -397,8 +399,11 @@ export function HotGroupsSection({
   error,
   className,
   onRetry,
+  aside,
 }: {
   title?: ReactNode
+  // After 完整排行 in the head line: 選股工作台's entry on the today page (Issue 1711).
+  aside?: ReactNode
   board: ThemeBoard
   onBoardChange: (board: ThemeBoard) => void
   data: ThemeBoardResponse | undefined
@@ -415,6 +420,7 @@ export function HotGroupsSection({
         <h2 id="hot-groups-title">{title}</h2>
         <Tabs items={THEME_BOARDS} value={board} onChange={onBoardChange} label="熱門族群榜別" idPrefix="today-board" className="tabs-compact" />
         <Link to={boardPagePath(board)} className="text-link">完整排行 →</Link>
+        {aside}
       </div>
       {data && <div className="hot-groups-dates"><BoardDateBadges meta={data.meta} /><span className="small-note">{HOT_GROUP_RETURNS_NOTE}</span></div>}
       <div id={tabPanelId('today-board', board)} role="tabpanel" aria-labelledby={tabId('today-board', board)}>

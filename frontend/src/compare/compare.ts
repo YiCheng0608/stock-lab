@@ -1,6 +1,6 @@
 // 個股比較 (Issue 1670; docs/spec/compare.md, UI_COPY_SPEC 個股比較): 2～5 stocks on one base date. The selection lives in
-// the page URL only (?stocks=TWSE:2330,TPEx:6488&as_of=YYYY-MM-DD), never on the server. Kept free of React so the
-// regression modules drive it under Node.
+// the page URL (?stocks=TWSE:2330,TPEx:6488&as_of=YYYY-MM-DD) and, as the latest comparison, in this browser only
+// (Issue 1725), never on the server. Kept free of React so the regression modules drive it under Node.
 
 import { formatDay } from '../dates'
 import { formatCanonicalShareLots, formatFixed, isVerifiedChipFlowSource } from '../units'
@@ -47,11 +47,119 @@ export function removeFromComparePath(stock: StockKey, keys: readonly StockKey[]
   return comparePath(keys.filter((key) => stockKeyText(key) !== stockKeyText(stock)), asOf)
 }
 
+// ?as_of= is a calendar day (YYYY-MM-DD that exists); anything else is not asked for.
+export function validAsOf(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+
+// ---- 最近一次的比較 (Issue 1725) ----
+// The browser keeps the latest comparison opened (its stocks and base date), so 「加入比較」 on a page whose URL carries
+// none adds to it instead of starting a comparison of one. It stays in this browser's localStorage: never sent to the
+// server, no endpoint or field holds it.
+export const RECENT_COMPARE_STORAGE_KEY = 'stock-lab.compare.recent'
+export type RecentCompare = { keys: StockKey[]; asOf: string | null }
+export type CompareStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+// The browser's localStorage, or null where there is none or it refuses (a private window, storage turned off, Node).
+export function browserCompareStorage(): CompareStorage | null {
+  try {
+    const storage = (globalThis as { localStorage?: Partial<CompareStorage> }).localStorage
+    return storage && typeof storage.getItem === 'function' && typeof storage.setItem === 'function' && typeof storage.removeItem === 'function'
+      ? storage as CompareStorage
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function readRecentCompareRaw(storage: CompareStorage | null = browserCompareStorage()): string | null {
+  try {
+    return storage?.getItem(RECENT_COMPARE_STORAGE_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+// What was stored, or null when there is nothing, it is not JSON, or it is not exactly what rememberCompare writes:
+// an unreadable entry counts as none, never an error on the page.
+export function parseRecentCompare(raw: string | null | undefined): RecentCompare | null {
+  if (!raw) return null
+  let value: unknown
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const { stocks, as_of: asOf } = value as Record<string, unknown>
+  if (typeof stocks !== 'string') return null
+  const keys = parseStockKeys(stocks)
+  if (!keys.length || keys.map(stockKeyText).join(',') !== stocks) return null
+  if (asOf === null) return { keys, asOf: null }
+  return typeof asOf === 'string' && validAsOf(asOf) ? { keys, asOf } : null
+}
+
+export function readRecentCompare(storage: CompareStorage | null = browserCompareStorage()): RecentCompare | null {
+  return parseRecentCompare(readRecentCompareRaw(storage))
+}
+
+// Same-tab readers (the entries) hear a change at once; other tabs hear it through the browser's storage event.
+const recentListeners = new Set<() => void>()
+
+export function subscribeRecentCompare(listener: () => void): () => void {
+  recentListeners.add(listener)
+  const target = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null
+  const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === RECENT_COMPARE_STORAGE_KEY) listener() }
+  target?.addEventListener('storage', onStorage)
+  return () => {
+    recentListeners.delete(listener)
+    target?.removeEventListener('storage', onStorage)
+  }
+}
+
+function writeRecent(storage: CompareStorage | null, write: (storage: CompareStorage) => void) {
+  if (!storage) return
+  try {
+    write(storage)
+  } catch {
+    return // full or refused: the comparison just is not remembered
+  }
+  for (const listener of [...recentListeners]) listener()
+}
+
+export function rememberCompare(keys: readonly StockKey[], asOf?: string | null, storage: CompareStorage | null = browserCompareStorage()) {
+  if (!keys.length) return
+  const stocks = keys.slice(0, COMPARE_MAX).map(stockKeyText).join(',')
+  const value = JSON.stringify({ stocks, as_of: asOf && validAsOf(asOf) ? asOf : null })
+  if (readRecentCompareRaw(storage) === value) return
+  writeRecent(storage, (target) => target.setItem(RECENT_COMPARE_STORAGE_KEY, value))
+}
+
+export function clearRecentCompare(storage: CompareStorage | null = browserCompareStorage()) {
+  writeRecent(storage, (target) => target.removeItem(RECENT_COMPARE_STORAGE_KEY))
+}
+
+// Opening /compare?stocks=… makes it the latest comparison; /compare without stocks leaves the remembered one alone.
+export function rememberOpenedCompare(search: string, storage: CompareStorage | null = browserCompareStorage()) {
+  const params = new URLSearchParams(search)
+  rememberCompare(parseStockKeys(params.get('stocks')), params.get('as_of'), storage)
+}
+
+// The comparison 「加入比較」 adds to: the one the URL carries (the directory opened from the compare page, a shared
+// link), else the remembered one, else none (a new comparison).
+export function entryCompare(carried: RecentCompare, recent: RecentCompare | null): RecentCompare {
+  if (carried.keys.length) return carried
+  return recent ?? { keys: [], asOf: null }
+}
+
 export const COMPARE_EYEBROW = '個股比較'
 export const COMPARE_TITLE = '同基準日比較'
 export const BASE_DATE_LABEL = '基準日'
 export const ADD_LABEL = '加入比較'
 export const NOT_RECOMMENDATION = '並排列出數值，不排名、不建議哪一檔較好。'
+export const CLEAR_COMPARE_LABEL = '清除比較，重新開始'
 export const MISSING_NOTE = '「—」表示無資料，下方寫原因；不以 0 代替。'
 
 export function compareCountText(count: number): string {

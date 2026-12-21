@@ -2227,3 +2227,119 @@ export type AiTraceResponse = {
   next_before: string | null
   readings: AiTraceReading[]
 }
+
+// ---- 選股工作台 (Issue 1711; docs/spec/workbench.md 端點): /api/workbench/flow, /hot-stocks and /mine ----
+export type WorkbenchBoard = 'industry' | 'theme'
+export type WorkbenchTrend = 'warming' | 'cooling' | 'mixed' | 'no_data'
+export type WorkbenchFlowStock = {
+  instrument_id: number
+  exchange: string
+  symbol: string
+  name: string
+  turnover: number | null
+  return_1d: number | null
+}
+export type WorkbenchFlowGroup = {
+  group_id: string
+  name: string
+  rank: number | null
+  prior_rank: number | null
+  members: number
+  with_return: number
+  share: number | null
+  share_change_pp_5: number | null
+  share_change_pp_10: number | null
+  share_change_pp_20: number | null
+  rs_1d: number | null
+  rs_5d: number | null
+  rs_10d: number | null
+  rs_20d: number | null
+  breadth: { up: number; down: number; flat: number }
+  trend_5: WorkbenchTrend
+  trend_10: WorkbenchTrend
+  trend_20: WorkbenchTrend
+  turnover_missing: number
+  representatives: WorkbenchFlowStock[]
+}
+export type WorkbenchMover = { group_id: string; name: string; share_change_pp_5: number }
+export type WorkbenchFlowBoard = {
+  board: WorkbenchBoard
+  label: string
+  rank_source: string
+  rank_date: string | null
+  prior_rank_date: string | null
+  // no_hot_group_v1 / no_theme_heat_v1: the rank source has no row on T (the other figures are still computed).
+  empty_reason: string | null
+  groups: WorkbenchFlowGroup[]
+  inflow: WorkbenchMover[]
+  outflow: WorkbenchMover[]
+}
+export type WorkbenchFlowResponse = {
+  version: string
+  spec: string
+  source?: 'stored' | 'computed' | string
+  requested_date: string | null
+  data_date: string | null
+  sessions: string[]
+  windows: number[]
+  total_turnover: number | null
+  // no_taiex_session: no TAIEX session at all (boards is empty).
+  empty_reason: string | null
+  boards: Partial<Record<WorkbenchBoard, WorkbenchFlowBoard>>
+}
+export type WorkbenchListKind = 'short' | 'hold'
+export type WorkbenchStatusCode = 'selected' | 'ranked' | 'cap' | 'outside_pool' | 'risk' | 'levels' | 'no_data'
+export type WorkbenchStatus = { code: WorkbenchStatusCode | string; label: string; detail: string }
+export type WorkbenchListHead = {
+  kind: WorkbenchListKind
+  label: string
+  status: string
+  reason: string | null
+  reason_text: string | null
+  list_date: string | null
+  pool_versions: string[]
+  pool_read: boolean
+  pool_note: string | null
+  briefing: AiListBriefing | null
+}
+type WorkbenchListsHead = {
+  version: string
+  spec: string
+  requested_session_date: string | null
+  session_date: string | null
+  data_date: string | null
+  inference: string
+  lists: Partial<Record<WorkbenchListKind, WorkbenchListHead>>
+  // no_ai_list_reading / no_taiex_session
+  empty_reason: string | null
+}
+export type WorkbenchHotStock = {
+  instrument_id: number
+  exchange: string
+  symbol: string
+  name: string
+  turnover: number | null
+  status: Record<WorkbenchListKind, WorkbenchStatus>
+}
+export type WorkbenchHotGroup = { group_id: string; name: string; rank: number; representatives: WorkbenchHotStock[] }
+export type WorkbenchHotBoard = {
+  board: WorkbenchBoard
+  label: string
+  rank_source: string
+  rank_date: string | null
+  empty_reason: string | null
+  groups: WorkbenchHotGroup[]
+}
+export type WorkbenchHotStocksResponse = WorkbenchListsHead & { boards: Partial<Record<WorkbenchBoard, WorkbenchHotBoard>> }
+export type WorkbenchMineSource = 'holding' | 'plan' | 'watchlist'
+export type WorkbenchMineStock = {
+  instrument_id: number
+  exchange: string
+  symbol: string
+  name: string
+  sources: WorkbenchMineSource[]
+  industry_ids: string[] | null
+  theme_ids: string[] | null
+  status: Record<WorkbenchListKind, WorkbenchStatus>
+}
+export type WorkbenchMineResponse = WorkbenchListsHead & { stocks: WorkbenchMineStock[] }

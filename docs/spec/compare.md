@@ -9,7 +9,7 @@
 
 - `stocks`：`交易所:代號`，逗號分隔，只給一次（重複的 `stocks` 參數回 422：共用快取的鍵會把查詢排序，重複參數會拿到別次請求的順序）；照請求順序、重複的只留一次；1～5 檔（頁面至少 2 檔才發請求）。格式不對、沒有或超過 5 檔回 422。查無的代號照列，所有欄位 `not_found`。
 - `as_of`：選填。基準日是加權指數在 `as_of`（沒有時為導覽列的資料日期，同 `/api/data-date`）當天或之前最近一個交易日；晚於最新資料日時用最新資料日。回應的 `requested_as_of` 是請求的值，頁面在兩者不同時寫明用了哪一天。
-- 共用端點（[API 快取](api_cache.md#端點分類)）：回應不含持倉、追蹤或自選推導的欄位（`instrument` 只有交易所、代號、名稱、類型與產業，不用 `instrument_dict`）。選擇只在網址，伺服端不存。
+- 共用端點（[API 快取](api_cache.md#端點分類)）：回應不含持倉、追蹤或自選推導的欄位（`instrument` 只有交易所、代號、名稱、類型與產業，不用 `instrument_dict`）。選擇在網址；瀏覽器的 `localStorage`（鍵 `stock-lab.compare.recent`）另記住最近一次打開的比較，只供「加入比較」接續（[UI_COPY_SPEC §17](../UI_COPY_SPEC.md#17-個股比較) 入口，[#1725](https://github.com/YiCheng0608/stock-lab/issues/1725)），不送到伺服端，伺服端不存。
 
 回應：
 
