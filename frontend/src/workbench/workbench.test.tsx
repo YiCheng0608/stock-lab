@@ -7,7 +7,7 @@ import { MAIN_NAV } from '../components/Navbar'
 import { VERSIONED_QUERY_ROOTS } from '../dataCache'
 import { returnTarget } from '../returnMemory'
 import { ThemesBoardView } from '../themes/ThemeViews'
-import { D, flowResponse, group, hotResponse, mineResponse, mineStock } from './workbench.fixtures'
+import { D, flowResponse, group, hotResponse, mineResponse } from './workbench.fixtures'
 import { WorkbenchLink } from './WorkbenchLink'
 import { WorkbenchPage } from './WorkbenchPage'
 import {
@@ -39,7 +39,8 @@ const count = (haystack: string, needle: string) => haystack.split(needle).lengt
 
 type Seed = Array<[readonly unknown[], unknown]>
 function page(location: string, seed: Seed = [], errors: Array<readonly unknown[]> = []) {
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
+  // retryOnMount false: a seeded failure stays failed on mount instead of turning into a new load.
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, retryOnMount: false } } })
   for (const [key, data] of seed) client.setQueryData([...key], data)
   for (const key of errors) client.getQueryCache().build(client, { queryKey: [...key] }).setState({ status: 'error', error: new Error('API 500'), fetchStatus: 'idle' })
   const markup = renderToStaticMarkup(<QueryClientProvider client={client}><StaticRouter location={location}><WorkbenchPage /></StaticRouter></QueryClientProvider>)

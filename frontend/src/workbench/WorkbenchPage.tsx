@@ -202,7 +202,7 @@ function MineSection({ mine, flow }: { mine: Query<WorkbenchMineResponse>; flow:
 
 // ---- 族群資金流 ----
 
-function Representatives({ stocks, mine }: { stocks: readonly WorkbenchFlowStock[] | readonly WorkbenchHotStock[]; mine: MineIndex }) {
+function Representatives({ stocks, mine }: { stocks: ReadonlyArray<Pick<WorkbenchFlowStock, 'instrument_id' | 'exchange' | 'symbol' | 'name'>>; mine: MineIndex }) {
   if (stocks.length === 0) return <span className="workbench-reason">—</span>
   return <span className="workbench-reps">{stocks.map((stock) => <span key={stock.instrument_id} className="workbench-rep"><StockLink stock={stock} />{mine.stocks.has(stock.instrument_id) && <Badge tone="primary" className="badge-compact">{MINE_STOCK}</Badge>}</span>)}</span>
 }

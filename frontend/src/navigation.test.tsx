@@ -178,6 +178,8 @@ check(home.indexOf('id="candidates-title"') < home.indexOf('id="hot-groups-title
 // Issue 510: the card head is one line (no eyebrow): title, the board tabs and 完整排行 →.
 const hotHead = home.slice(home.indexOf('<div class="panel-head"><h2 id="hot-groups-title"'), home.indexOf('class="hot-groups-dates"'))
 check(hotHead.includes('role="tablist"') && hotHead.includes('>完整排行 →</a>') && !hotHead.includes('eyebrow'), `熱門族群標題列：標題、產業／題材 tab、「完整排行 →」，不放眉標: ${text(hotHead)}`)
+// Issue 1711: 選股工作台's entry after 完整排行 (not in the main navigation).
+check(hotHead.includes('href="/workbench"') && hotHead.indexOf('>完整排行 →</a>') < hotHead.indexOf('href="/workbench"'), `熱門族群標題列在「完整排行 →」之後有「選股工作台 →」: ${text(hotHead)}`)
 
 // ---- 今日名單 (Issue 510): one list at every width, the group on one line, the #491 sentence under the name ----
 const list = render('/', <CandidatesSection data={listResponse()} loading={false} error={null} />)
