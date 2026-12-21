@@ -51,17 +51,11 @@ def _tool(name: str):
     return module
 
 
-_OWN = {"same_pool_compare", "perf_panel"} - set(sys.modules)
 lib = _tool("evidence_lib")
 portfolio = _tool("portfolio_research")
 bb = _tool("backtest_baseline")
 sp = _tool("same_pool_compare")
 tool = _tool("perf_panel")
-# Other test files reload portfolio_research (test_backtest_baseline's _tool
-# always does) and test_same_pool_compare monkeypatches the one it loads: a
-# same_pool_compare left here would be bound to an older one.  Leave none.
-for _name in _OWN:
-    sys.modules.pop(_name, None)
 
 BUY = 1.0005 * 1.001425  # slippage and fee on the cash paid
 SELL = 0.9995 * (1 - 0.001425 - 0.003)  # slippage, fee and tax off the sale
