@@ -4195,3 +4195,32 @@ class PerfRollup(Base):
     sql_count_median: Mapped[float | None] = mapped_column(Float, nullable=True)
     # UTC-naive; set by the job (no column default).
     computed_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class WorkbenchFlow(Base):
+    """One trading day's 選股工作台族群資金流 (``GET /api/workbench/flow``) of one version,
+    stored whole (Issue #1717, docs/spec/workbench.md 存表).
+
+    ``payload_json`` is ``app.group_flow.workbench_flow`` of the day as computed, with
+    ``requested_date`` the day itself; the endpoint returns it with the request's
+    ``requested_date`` and ``source=stored``. Written only by the daily's
+    ``workbench_flow`` step and ``worker.cli workbench-flow`` (a rerun of the same day
+    and version replaces the row); GET requests only read it. No foreign key: the
+    groups and instruments in the payload are a snapshot of that evening.
+    """
+
+    __tablename__ = "workbench_flows"
+    __table_args__ = (
+        UniqueConstraint("trading_date", "version", name="uq_workbench_flow_day"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # T, the payload's data_date.
+    trading_date: Mapped[date] = mapped_column(Date)
+    # app.group_flow.WORKBENCH_VERSION; the endpoint reads only the current one.
+    version: Mapped[str] = mapped_column(String(40))
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # UTC-naive; set by the writer (no column default).
+    computed_at: Mapped[datetime] = mapped_column(DateTime)
+    # STOCK_GIT_HEAD of the writer, for the audit; null without one.
+    code_head: Mapped[str | None] = mapped_column(String(64), nullable=True)

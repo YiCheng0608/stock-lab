@@ -25,6 +25,7 @@ from .backfill import BACKFILL_SCOPES, chunked_backfill
 from .candidate_notes import notes_after_candidates, run_candidate_notes_batch
 from .candidates import run_candidates
 from .theme_heat import run_theme_heat, run_theme_heat_range
+from .workbench_flow import run_workbench_flow, run_workbench_flow_range
 from .h2_list import backfill_h2
 from .x4_list import backfill_x4
 from .chip_provenance import run_fill_provenance
@@ -659,6 +660,19 @@ def main() -> None:
         action="store_true",
         help="輸出每週最後一個交易日的排名（題材 id 與熱度）",
     )
+    workbench_parser = subparsers.add_parser(
+        "workbench-flow",
+        help="存選股工作台族群資金流 workbench_flow_v1（daily 的 workbench_flow 步驟；同日重跑改寫，#1717）",
+    )
+    workbench_parser.add_argument(
+        "--date",
+        dest="run_date",
+        help="YYYY-MM-DD；存這天當天或之前最後一個交易日",
+    )
+    workbench_parser.add_argument(
+        "--since", help="YYYY-MM-DD 起日；逐個交易日存到 --until"
+    )
+    workbench_parser.add_argument("--until", help="YYYY-MM-DD 迄日；未指定為最新交易日")
     lists_parser = subparsers.add_parser(
         "strategy-lists", help="策略名單（接近年高前 20、盈餘殖利率前 20；#1014）"
     )
@@ -2417,6 +2431,18 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             result = run_theme_heat(parse_date(args.run_date))
         else:
             parser.error("theme-heat 要 --date 或 --since")
+    elif args.command == "workbench-flow":
+        since, until = parse_date(args.since), parse_date(args.until)
+        if until is not None and since is None:
+            parser.error("workbench-flow 的 --until 要搭配 --since")
+        if since is not None and args.run_date:
+            parser.error("workbench-flow 的 --date 與 --since 擇一")
+        if since is not None:
+            result = run_workbench_flow_range(since, until)
+        elif args.run_date:
+            result = run_workbench_flow(parse_date(args.run_date))
+        else:
+            parser.error("workbench-flow 要 --date 或 --since")
     elif args.command == "strategy-lists" and args.strategy_lists_command == "backfill":
         if args.sessions < 1:
             parser.error("strategy-lists backfill 的 --sessions 要 ≥ 1")
@@ -2891,6 +2917,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         "action-tiers",
         "news-project",
         "theme-heat",
+        "workbench-flow",
         "theme-discovery",
         "strategy-lists",
         "candidate-pool",

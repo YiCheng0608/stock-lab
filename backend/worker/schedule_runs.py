@@ -6,7 +6,7 @@ analyze -> evaluate -> candidates -> indicators -> mainstream -> h2_list ->
 theme_heat -> period_backfill -> x4_list -> plan_tracking -> strategy_levels ->
 action_tiers -> candidate_notes -> theme_discovery -> candidate_pool ->
 short_pool -> premarket_score -> ai_list_score -> ai_list_open_check ->
-ai_short_score -> fund_holdings -> market_counts).  catchup first collects recent official sessions that
+ai_short_score -> fund_holdings -> market_counts -> workbench_flow).  catchup first collects recent official sessions that
 have no successful collect yet (the machine was off, or every
 trigger of that day failed); its outcome never blocks the target date.
 analyze, evaluate and candidates run only after a
@@ -107,6 +107,7 @@ DAILY_STEPS = (
     "ai_short_score",
     "fund_holdings",
     "market_counts",
+    "workbench_flow",
 )
 # Steps after collect and the earlier steps each needs to have succeeded.
 STEP_REQUIRES = {
@@ -133,6 +134,7 @@ STEP_REQUIRES = {
     "period_backfill": (),
     "fund_holdings": (),
     "market_counts": (),
+    "workbench_flow": (),
 }
 # Steps whose failure is kept on the step row only: the run stays success, so
 # the run's success definition does not depend on them.  The LLM notes
@@ -162,6 +164,8 @@ STEP_REQUIRES = {
 # fund-holdings collect) while the site lists it.
 # The home header's bar count (#1665): only the count the page reads; without
 # it the page adds the bars since an older count, or counts them all.
+# The workbench's stored flow (#1717): without it GET /api/workbench/flow computes the
+# day (the same answer, slower); worker.cli workbench-flow --date writes a missing day.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -182,6 +186,7 @@ NON_BLOCKING_STEPS = frozenset(
         "period_backfill",
         "fund_holdings",
         "market_counts",
+        "workbench_flow",
     }
 )
 # A run still marked running after this long has lost its process (killed,
@@ -239,6 +244,8 @@ AI_SHORT_SCORE_FUNCTION = "run_ai_short_score"
 FUND_HOLDINGS_MODULE = "worker.fund_holdings"
 FUND_HOLDINGS_FUNCTION = "run_fund_holdings_step"
 THEME_HEAT_MODULE = "worker.theme_heat"
+WORKBENCH_FLOW_MODULE = "worker.workbench_flow"
+WORKBENCH_FLOW_FUNCTION = "run_workbench_flow"
 THEME_HEAT_FUNCTION = "run_theme_heat"
 X4_LIST_MODULE = "worker.x4_list"
 X4_LIST_FUNCTION = "run_x4_list"
@@ -403,6 +410,11 @@ def _x4_list_step(target: date) -> dict[str, Any]:
 def _fund_holdings_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(FUND_HOLDINGS_MODULE)
     return getattr(module, FUND_HOLDINGS_FUNCTION)(target)
+
+
+def _workbench_flow_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(WORKBENCH_FLOW_MODULE)
+    return getattr(module, WORKBENCH_FLOW_FUNCTION)(target)
 
 
 def _market_counts_step(_target: date) -> dict[str, Any]:
@@ -1026,6 +1038,9 @@ def run_daily_job(
         # The bar count of the home header (#1665): last, after every bar
         # this run writes; a bar added later is counted by the page.
         ("market_counts", 24, lambda: _market_counts_step(target)),
+        # The workbench's 族群資金流 (#1717): after hot_group (analyze) and theme_heat,
+        # whose ranks it reads, and every bar; last, as nothing in the run reads it.
+        ("workbench_flow", 25, lambda: _workbench_flow_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

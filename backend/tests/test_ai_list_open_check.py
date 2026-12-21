@@ -349,8 +349,9 @@ def test_the_real_daily_step_runs_after_the_scores_and_never_fails_the_run(
     monkeypatch.setattr(schedule_runs, "_ai_list_open_check_step", REAL_STEP)
     assert "ai_list_open_check" in schedule_runs.NON_BLOCKING_STEPS
     # The short list's scores (#1233) come after it, then the fund holdings
-    # (#1312) and the bar count (#1665).
-    assert schedule_runs.DAILY_STEPS[-4:] == (
+    # (#1312), the bar count (#1665) and the workbench's stored flow (#1717).
+    assert schedule_runs.DAILY_STEPS[-1] == "workbench_flow"
+    assert schedule_runs.DAILY_STEPS[-5:-1] == (
         "ai_list_open_check",
         "ai_short_score",
         "fund_holdings",

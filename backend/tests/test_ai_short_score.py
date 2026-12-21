@@ -826,8 +826,10 @@ def test_the_real_daily_step_runs_after_the_open_check_and_never_fails_the_run(
     steps = Steps(monkeypatch)
     monkeypatch.setattr(schedule_runs, "_ai_short_score_step", REAL_STEP)
     assert "ai_short_score" in schedule_runs.NON_BLOCKING_STEPS
-    # Only the fund holdings (#1312) and the bar count (#1665) come after it.
-    assert schedule_runs.DAILY_STEPS[-3:] == (
+    # Only the fund holdings (#1312), the bar count (#1665) and the workbench's
+    # stored flow (#1717) come after it.
+    assert schedule_runs.DAILY_STEPS[-1] == "workbench_flow"
+    assert schedule_runs.DAILY_STEPS[-4:-1] == (
         "ai_short_score",
         "fund_holdings",
         "market_counts",

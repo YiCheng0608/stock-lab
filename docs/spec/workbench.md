@@ -1,9 +1,9 @@
-<!-- owns: 選股工作台的頁面位置與區塊、族群 5／10／20 日輪動的定義、工作台端點的個人資料隔離 -->
+<!-- owns: 選股工作台的頁面位置與區塊、族群 5／10／20 日輪動的定義、工作台端點的個人資料隔離、flow 端點的存表與版本規則 -->
 # 選股工作台
 
 [#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v1`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
 
-本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。
+本文是目標契約，由下列實作單做出來；做完前沒有這個頁面與端點（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）；#1717 讓 daily 存表、端點先讀表（[存表](#存表)）。
 
 ## 實作單
 
@@ -12,6 +12,7 @@
 | 順序 | 單 | 內容 | 依賴 |
 | --- | --- | --- | --- |
 | 1 | [#1709](https://github.com/YiCheng0608/stock-lab/issues/1709) | 族群資金流與 5／10／20 日輪動：計算與共用 API（[端點](#端點) `flow`） | #1669 |
+| 1a | [#1717](https://github.com/YiCheng0608/stock-lab/issues/1717) | `flow` 的 daily 存表，端點先讀表（[存表](#存表)） | #1709 |
 | 2 | [#1710](https://github.com/YiCheng0608/stock-lab/issues/1710) | 熱門股名單狀態與「我的關注」API（`hot-stocks`、`mine`） | #1709 |
 | 3 | [#1711](https://github.com/YiCheng0608/stock-lab/issues/1711) | 選股工作台頁面 `/workbench` | #1709、#1710 |
 
@@ -60,6 +61,7 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 | 欄位 | 內容 |
 | --- | --- |
 | `version`、`spec` | `workbench_flow_v1`、本文路徑 |
+| `source` | `stored`（讀 daily 存的表）或 `computed`（表裡沒有那一天，現算）；兩者其餘欄位逐字相同（[存表](#存表)） |
 | `requested_date` | 計算用的日期（`date`，或預設的資料日）；`data_date` 是 T |
 | `sessions`、`windows` | T 與它之前最多 20 個 TAIEX 交易日（舊到新）；`[5, 10, 20]`。歷史不足 N＋1 天的窗口無資料 |
 | `total_turnover` | T 全部 stock／ipo 的可用成交金額 |
@@ -72,6 +74,15 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 - 三支都只讀、不寫 DB。名單狀態的判定沿用 briefing_flow 的 `list_context`／`status_of`，短線讀 `SHORT_POOL_VERSIONS`、波段讀 `CANDIDATE_POOL_VERSIONS`（[共用表的讀取規則](short_pool.md#存放與讀取)）。
 - **個人資料隔離**（#1666）：兩支共用端點的回應不含持股、追蹤、自選推導的欄位，也不收個人參數；個人資料只由 `mine` 提供，前端把兩邊合併來標「我的 N 檔」與排序。計時紀錄照 #1661 共通規則 2，不記持股與查詢值。
 - 效能目標：正式 DB 唯讀副本、關快取，30 次串行請求 P95 ≤ 1.5 秒（#1661 共通規則 1）。
+
+### 存表
+
+[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)（定案 [7897053224](https://github.com/YiCheng0608/stock-lab/issues/1717#issuecomment-7897053224)）：現算要讀約 2,000 檔 × 21 天的日線與成交金額，關快取 P95 約 2 秒（#1709），所以 daily 先存好。
+
+- **表**：`workbench_flows`，每個 T 與 `version` 一列，`payload_json` 存 `flow` 的整份回應（`requested_date` 存 T），另有 `computed_at`、`code_head`（寫入時的 `STOCK_GIT_HEAD`）。由 daily 最後一步 workbench_flow 與 `worker.cli workbench-flow` 寫（[排程](../ops/SCHEDULING.md#選股工作台族群資金流)）。同一 T 與版本重寫時先刪後寫，內容相同。
+- **讀**：端點先求 T，表裡有 `(T, 目前版本)` 就回存的那份，`requested_date` 換成這次請求的值，加上 `source=stored`。沒有就照上面的定義現算，加上 `source=computed`，不寫表。兩者其餘欄位逐字相同；`computed_at` 不進回應。
+- **版本**：讀表只認目前的 `version`（`app.group_flow.WORKBENCH_VERSION`）。改公式、欄位或口徑時要升版（例如 `workbench_flow_v2`），舊列就不再讀，端點改回現算；部署後用 `workbench-flow --since` 補新版。舊版的列留著不刪。
+- **快照**：存的是 T 當晚的結果，之後上游改了不會跟著變。重算上游（`theme-heat --since`、補公司行動、改題材成員）後，要跑 `workbench-flow --since <最早受影響日>`。
 
 ## 不放在工作台的
 

@@ -596,6 +596,7 @@ TOP_KEYS = {
     "total_turnover",
     "boards",
     "empty_reason",
+    "source",  # stored / computed (#1717)
 }
 
 
