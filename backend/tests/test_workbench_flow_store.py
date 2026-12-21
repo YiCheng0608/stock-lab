@@ -224,9 +224,10 @@ def test_a_field_change_needs_a_new_version(db_flow):
     """Red when workbench_flow gains, loses or renames a field and WORKBENCH_VERSION
     stays: change the version and this set together (docs/spec/workbench.md 存表)."""
 
-    assert (gf.WORKBENCH_VERSION, _shape(db_flow)) == ("workbench_flow_v1", V1_KEY_PATHS), (
-        "欄位改了要升 WORKBENCH_VERSION 並換這份集合"
-    )
+    assert (gf.WORKBENCH_VERSION, _shape(db_flow)) == (
+        "workbench_flow_v1",
+        V1_KEY_PATHS,
+    ), "欄位改了要升 WORKBENCH_VERSION 並換這份集合"
 
 
 @pytest.fixture
