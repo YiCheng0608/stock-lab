@@ -154,18 +154,24 @@ check(text(flowLoading).includes(GROUPS_LOADING) && !text(flowLoading).includes(
 const flowFine = section(page('/workbench', [...MINE_ODD, [WORKBENCH_QUERY_KEYS.flow, flowResponse()]]).markup, SECTIONS.mine.id)
 check(text(flowFine).includes('電腦及週邊設備業') && !text(flowFine).includes(GROUPS_FAILED) && !text(flowFine).includes(GROUPS_LOADING), 'flow there: the names')
 
-// ---- review 3: all members without a turnover is no share, not 0 ----
+// ---- review 3: all members without a turnover is no share, not 0 (the API's null since workbench_flow_v2, #1734) ----
 const noTurnover = flowResponse()
-noTurnover.boards.industry!.groups = [
-  group('ind-dead', '全缺業', 1, { share: 0, share_change_pp_5: 0, share_change_pp_10: 0, share_change_pp_20: 0, members: 4, turnover_missing: 4 }),
-  group('ind-half', '半缺業', 2, { members: 12, turnover_missing: 2 }),
-]
+const deadGroup = group('ind-dead', '全缺業', 1, {
+  share: null, share_change_pp_5: null, share_change_pp_10: null, share_change_pp_20: null,
+  trend_5: 'no_data', trend_10: 'no_data', trend_20: 'no_data', members: 4, turnover_missing: 4,
+})
+noTurnover.boards.industry!.groups = [deadGroup, group('ind-half', '半缺業', 2, { members: 12, turnover_missing: 2 })]
 const deadFlow = page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup
 const deadRow = (block: string) => { const at = block.indexOf('data-group="ind-dead"'); return at < 0 ? '' : block.slice(at, block.indexOf('</tr>', at)) }
 for (const id of [SECTIONS.flow.id, SECTIONS.rotation.id]) {
   const row = deadRow(section(deadFlow, id))
-  check(text(row).includes(TURNOVER_ALL_MISSING) && !/>0\.00</.test(row), `${id}: a group with no turnover at all shows 「—」 and why, not 0.00: ${text(row)}`)
+  check(text(row).includes(TURNOVER_ALL_MISSING) && text(row).includes('—') && !text(row).includes(SHARE_MISSING) && !/>0\.00</.test(row), `${id}: a group with no turnover at all shows 「—」 and why, not 0.00: ${text(row)}`)
 }
+for (const window of [10, 20] as const) {
+  const row = deadRow(section(page(`/workbench?window=${window}`, [[WORKBENCH_QUERY_KEYS.flow, noTurnover]]).markup, SECTIONS.rotation.id))
+  check(text(row).includes(TURNOVER_ALL_MISSING) && !text(row).includes(changeMissing(window)) && !/>0\.00</.test(row), `window ${window}: the null Δ of a group with no turnover says why: ${text(row)}`)
+}
+check(sortGroups(noTurnover.boards.industry!.groups, { sort: 'change', window: 5 }, mineIndex(mineResponse())).map((item) => item.group_id).join(',') === 'ind-half,ind-dead', 'by change: a group with no turnover is no data, last')
 check(text(section(deadFlow, SECTIONS.rotation.id)).includes('半缺業') && text(section(deadFlow, SECTIONS.rotation.id)).includes('2 檔無成交金額'), 'some members without a turnover: said on the row')
 check(text(section(page('/workbench', [[WORKBENCH_QUERY_KEYS.flow, flowResponse({ sessions: ['2026-12-17', '2026-12-18'] })]]).markup, SECTIONS.rotation.id)).includes(historyMissing(5)), 'a short TAIEX history says so instead of 「成員不足」')
 

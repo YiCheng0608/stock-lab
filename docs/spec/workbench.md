@@ -1,7 +1,7 @@
 <!-- owns: 選股工作台的頁面位置與區塊、族群 5／10／20 日輪動的定義、工作台端點的個人資料隔離、flow 端點的存表與版本規則 -->
 # 選股工作台
 
-[#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v1`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
+[#1669](https://github.com/YiCheng0608/stock-lab/issues/1669)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第三批第 8 項）：一頁看我的股票、族群資金流與 5／10／20 日輪動，以及熱門股在短線、波段名單裡的狀態。計算沿用[早報資訊區 `briefing_flow_v2`](briefing_flow.md)（#1605），不另訂口徑。整頁是描述，不是選股規則：不進候選池、名單、分數或通知，頁面沒有「買進」之類的指示。定案見 #1669 [決定 7894753734](https://github.com/YiCheng0608/stock-lab/issues/1669#issuecomment-7894753734)。
 
 本文是契約，由下列實作單做出來，四張都已完成（能力狀態見 [CAPABILITIES](../CAPABILITIES.md)）。`flow` 端點與輪動計算已由 #1709 做出（`backend/app/group_flow.py`，早報 `worker.briefing_flow` 讀同一份）。`hot-stocks`、`mine` 已由 #1710 做出（`backend/app/list_status.py`，名單狀態的判定與早報同一份）。#1717 讓 daily 存表、`flow` 端點先讀表（[存表](#存表)）。頁面 `/workbench` 由 #1711 做出（`frontend/src/workbench/`，文案見 [UI_COPY_SPEC §19](../UI_COPY_SPEC.md#19-選股工作台)）。
 
@@ -32,7 +32,7 @@
 | 熱門股名單狀態 | 短線、波段分開：熱門族群代表股在兩份 AI 名單各一個狀態，判定與文字同 [briefing_flow 名單狀態](briefing_flow.md#名單狀態)；各標名單日與今日狀態（#1603 的「今日新單／補跑／今日失敗：原因…」）。入選的列連到 `/ai-picks`；不顯示價位 | `hot-stocks` |
 
 - **資料日期**：每區一個來源行與資料日。資金流、輪動寫資料日 T；熱門股名單狀態另寫名單日 D。與頁面日期同一天不重畫日期 badge（[DESIGN_SYSTEM §7](../DESIGN_SYSTEM.md#7-資料與狀態的視覺語言)）。來源行用中文名，不寫版本代碼。
-- **空資料**：讀不到一律「—」加 muted 原因，不補 0，規則同 briefing_flow：成員的成交金額全部無資料（`turnover_missing` 等於成員數）時，端點的 `share` 與 `share_change_pp_*` 會是 0（後端待升版處理），頁面把占比與占比變化寫「—」與「成員都沒有成交金額」，部分成員無成交金額時該列標「N 檔無成交金額」；我的關注的產業、題材欄在 `flow` 載入中、失敗、`industry_ids` 為 `null`（沒有資料日）與空陣列（T 當天不屬於任何有效族群）時各寫各的原因；前 N 日任一天占比無資料 → 占比變化無資料；有報酬的成員不足 3 檔 → 相對強度無資料；任一項無資料 → 升溫退潮「無資料」；名次來源當天沒有列 → 整榜「無資料（原因）」；名單未產出 → 「今天名單未產出（原因）」。
+- **空資料**：讀不到一律「—」加 muted 原因，不補 0，規則同 briefing_flow：成員的成交金額全部無資料（`turnover_missing` 等於成員數）時，端點的 `share`、`share_change_pp_*` 是 `null`、`trend_*` 是 `no_data`，也不進流入、流出（`workbench_flow_v2`，[#1734](https://github.com/YiCheng0608/stock-lab/issues/1734)），頁面把占比與占比變化寫「—」與「成員都沒有成交金額」，部分成員無成交金額時該列標「N 檔無成交金額」；我的關注的產業、題材欄在 `flow` 載入中、失敗、`industry_ids` 為 `null`（沒有資料日）與空陣列（T 當天不屬於任何有效族群）時各寫各的原因；前 N 日任一天占比無資料 → 占比變化無資料；有報酬的成員不足 3 檔 → 相對強度無資料；任一項無資料 → 升溫退潮「無資料」；名次來源當天沒有列 → 整榜「無資料（原因）」；名單未產出 → 「今天名單未產出（原因）」。
 - **推論**：資金流與輪動是規則計算，不標推論。熱門股名單狀態與我的關注的短線、波段欄（「入選第 N 名」「池內第 N 名，AI 未挑」）是 AI 名單的結果：這兩區的標題列各一個「AI 推論」badge 與名單日，來源行寫 AI 名單，區塊內不逐列重複（#1711 review 裁定）。不顯示 AI 價位，價位與「AI 推論，未經驗證」在 `/ai-picks`。
 - **個人化**：含我的股票的群組標「我的 N 檔」（N 是 `mine` 裡 `industry_ids`／`theme_ids` 含該群組的股票數），代表股是我的股票時標「我的」；「我的先」把含我的股票的群組排前面（多的先），其餘照名次。分頁、窗口與排序都在網址（`?board=industry|theme`、`?window=5|10|20`、`?sort=rank|change|mine`，預設值不寫），返回保留同 [#1667](api_cache.md#前端)。前端的查詢鍵是 `workbench-flow`、`workbench-hot-stocks`（共用、隨 `X-Data-Version`）與 `workbench-mine`（個人），三者都不帶分頁、窗口、排序或個人參數；分頁、窗口與排序只在前端切換，不另發請求。
 
@@ -40,7 +40,7 @@
 
 描述族群資金的變化，不是選股規則。交易日、群組與成員（T 當天有效的 `member`，`stock`／`ipo`，群組 `active`）、榜別、成交金額可用與否（`turnover_status=available`；缺值不當 0，記 `turnover_missing`）、價格基準（`app.candidate_pool.load_bars`，公司行動調整）都同 [briefing_flow](briefing_flow.md)。
 
-- **占比** `share(d)` ＝ 成員在 d 的可用成交金額合計 ÷ d 當天全部 stock／ipo 的可用成交金額；當天沒有總額時無資料。
+- **占比** `share(d)` ＝ 成員在 d 的可用成交金額合計 ÷ d 當天全部 stock／ipo 的可用成交金額；當天沒有總額，或成員全部沒有可用成交金額時無資料（不是 0）。
 - **占比變化**（百分點）`Δ_N ＝ share(T) − 平均(share(T−N … T−1))`，N＝5、10、20。N＝5 就是 briefing_flow 的「占比變化」，網站與早報同一個數。前 N 日任一天無資料，`Δ_N` 無資料。需要 T 與前 20 個交易日。
 - **相對強度** `RS_N` ＝ 成員 N 日報酬的等權平均 − TAIEX 同期 N 日報酬，N＝1、5、10、20；有 N 日報酬的成員不足 3 檔時無資料。10、20 日也由這個計算產生，不讀 `group_daily_scores.relative_return_*`（只有產業榜）。
 - **升溫／退潮／分歧** `trend_N`：`Δ_N > 0` 且 `RS_N > 0` 升溫；兩者都 < 0 退潮；其他分歧；任一無資料就是無資料。N＝5、10、20。
@@ -60,7 +60,7 @@ T 是 `date` 當天或之前最後一個 TAIEX 交易日；不給 `date` 時用�
 
 | 欄位 | 內容 |
 | --- | --- |
-| `version`、`spec` | `workbench_flow_v1`、本文路徑 |
+| `version`、`spec` | `workbench_flow_v2`（v1 把成員全缺的占比算成 0，#1734 改成無資料）、本文路徑 |
 | `source` | `stored`（讀 daily 存的表）或 `computed`（表裡沒有那一天，現算）；兩者其餘欄位逐字相同（[存表](#存表)） |
 | `requested_date` | 計算用的日期（`date`，或預設的資料日）；`data_date` 是 T |
 | `sessions`、`windows` | T 與它之前最多 20 個 TAIEX 交易日（舊到新）；`[5, 10, 20]`。歷史不足 N＋1 天的窗口無資料 |

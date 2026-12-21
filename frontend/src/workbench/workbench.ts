@@ -107,8 +107,8 @@ export function strengthMissing(window: number, sessions: number): string {
 }
 export const PRIOR_RANK_MISSING = '5 日前沒有名次'
 export const NO_REPRESENTATIVES = '無可用成交金額的成員'
-// turnover_missing: members without a usable turnover on T. All of them: the group's share is the API's 0.0, which is
-// not a value (docs/spec/workbench.md 空資料; the backend's 0.0 is left to a later version), so the page writes 「—」.
+// turnover_missing: members without a usable turnover on T. All of them: the API's share and Δ are null
+// (workbench_flow_v2, #1734), and the reason is this one, not the day's missing total (docs/spec/workbench.md 空資料).
 export const TURNOVER_ALL_MISSING = '成員都沒有成交金額'
 export const turnoverMissingText = (count: number) => `${count} 檔無成交金額`
 export const allTurnoverMissing = (group: Pick<WorkbenchFlowGroup, 'members' | 'turnover_missing'>) => group.members > 0 && group.turnover_missing >= group.members

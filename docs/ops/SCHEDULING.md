@@ -71,7 +71,7 @@ fund_holdings 步驟呼叫 `worker.fund_holdings.run_fund_holdings_step(目標�
 
 market_counts 步驟（[#1665](https://github.com/YiCheng0608/stock-lab/issues/1665)）排在 workbench_flow 之前：以一句 SQL 數 `market_bars` 的列數與最大 id，記在自己這一列 `schedule_run_steps.details_json` 的 `count`、`max_id`（`records` 也是列數），不寫別的表。首頁頁首「資料說明」的日行情筆數讀它（[首頁的預算與只讀](#首頁的預算與只讀)）。只要 collect 成功就跑；不阻擋 daily：失敗時 step 列記 `failed`，**不改變 run 狀態與 exit code**；頁面改用前一筆成功的步驟列加上之後的列數，結果相同。從來沒有成功的步驟列、或最大 id 變小時才即時計數（結果相同，只是比較慢）。
 
-workbench_flow 步驟（[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)）排在最後一步，寫[選股工作台族群資金流](#選股工作台族群資金流)的存表。只要 collect 成功就跑；不阻擋 daily：失敗時 stderr 一行 `warning: workbench_flow_v1 <日期> failed: <原因>`，step 列記 `failed`，**不改變 run 狀態與 exit code**；那天端點照現算（數值相同，只是比較慢）。
+workbench_flow 步驟（[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)）排在最後一步，寫[選股工作台族群資金流](#選股工作台族群資金流)的存表。只要 collect 成功就跑；不阻擋 daily：失敗時 stderr 一行 `warning: workbench_flow_v2 <日期> failed: <原因>`，step 列記 `failed`，**不改變 run 狀態與 exit code**；那天端點照現算（數值相同，只是比較慢）。
 
 x4_list 步驟呼叫 `worker.x4_list.run_x4_list(目標日)`（[#1016](https://github.com/YiCheng0608/stock-lab/issues/1016)），排在 h2_list 與 period_backfill 之後（period_backfill 在窗口內補寫的月營收、季報，法定期限前的可得日就是抓取當天，研究工具之後算同一天會讀到，所以 x4_list 要在它之後算），寫 [X4 名單](#x4-名單)。只讀日線、月營收與季報 EPS，所以只要 collect 成功就跑：analyze 或 candidates 失敗也照算，`today_list` 那天就全是 null。步驟列的 `records` 是寫入的檔數。它不阻擋 daily，任何狀態（`failed`、例外）都只記在該步驟列與 `summary_json.steps`，另在 stderr 寫一行 `warning: explore_research_v2_X4 <日期> failed: <原因>`（進 daily 日誌），**不改變 run 狀態與 exit code**，今日名單、主流族群前 20 與 H2 名單也不受影響。
 
@@ -257,7 +257,7 @@ daily 在 H2 名單之後、X4 名單之前算當天的題材熱度（`theme_hea
 
 ## 選股工作台族群資金流
 
-daily 最後一步把當天的選股工作台族群資金流與 5／10／20 日輪動存成一份（`workbench_flow_v1`，[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)），`GET /api/workbench/flow` 先讀它，不用每次現算。欄位、讀表與現算的切換、版本規則見[規格](../spec/workbench.md#存表)。
+daily 最後一步把當天的選股工作台族群資金流與 5／10／20 日輪動存成一份（`workbench_flow_v2`，[#1717](https://github.com/YiCheng0608/stock-lab/issues/1717)），`GET /api/workbench/flow` 先讀它，不用每次現算。欄位、讀表與現算的切換、版本規則見[規格](../spec/workbench.md#存表)。
 
 - **誰寫**：daily 的 workbench_flow 步驟（`worker.workbench_flow.run_workbench_flow`），算目標日當天或之前最後一個 TAIEX 交易日 T（`app.group_flow.workbench_flow`，和端點現算是同一個函式），只讀已存的日線、成交金額、公司行動、題材成員、hot_group 與 theme_heat 的名次。排在最後，所以 hot_group（analyze）與 theme_heat 都已寫完。步驟列 `details_json` 記 `date`、`version`、兩榜群組數與耗時 `seconds`。
 - **存放**：`workbench_flows`，每個 T 與版本一列（unique `trading_date`＋`version`），`payload_json` 是整份回應。同一天重跑時，在同一個 transaction 裡先刪後寫，內容相同（`computed_at` 除外）。

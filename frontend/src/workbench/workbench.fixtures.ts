@@ -58,7 +58,7 @@ export function flowResponse(overrides: Partial<WorkbenchFlowResponse> = {}): Wo
   ]
   const theme = [group('th-ai', 'AI 伺服器', 1), group('th-cpo', '矽光子', 2)]
   return {
-    version: 'workbench_flow_v1',
+    version: 'workbench_flow_v2',
     spec: 'docs/spec/workbench.md',
     source: 'stored',
     requested_date: T,
