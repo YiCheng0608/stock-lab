@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, event, literal_column, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 import app.api as api_module
 from app import coverage
@@ -184,7 +184,9 @@ RANGES = [
 
 @pytest.mark.parametrize("require_provenance", [True, False])
 @pytest.mark.parametrize("start,end,limit", RANGES)
-def test_every_path_answers_as_before(make, history, start, end, limit, require_provenance):
+def test_every_path_answers_as_before(
+    make, history, start, end, limit, require_provenance
+):
     kwargs = dict(require_provenance=require_provenance, limit=limit)
     with make() as plain, opted_in(make) as cached:
         expected = reference_sessions(plain, start, end, **kwargs)
@@ -238,7 +240,9 @@ def test_unchanged_data_is_not_read_again(engine, make, history):
                 db, start_date=history[10], end_date=history[40], limit=30
             )
         with opted_in(make) as other_request:
-            assert verified_taiex_sessions(other_request, end_date=D0, limit=120) == first
+            assert (
+                verified_taiex_sessions(other_request, end_date=D0, limit=120) == first
+            )
         assert statements.seen == []
     finally:
         statements.close()
@@ -264,7 +268,9 @@ def test_a_new_bar_or_raw_is_read_on_the_next_request(engine, make, history, wri
     write_engine = engine if writer == "same_engine" else create_engine(engine.url)
     try:
         with sessionmaker(bind=write_engine)() as db:
-            good = db.scalar(select(IngestionRun).where(IngestionRun.status == "success"))
+            good = db.scalar(
+                select(IngestionRun).where(IngestionRun.status == "success")
+            )
             index_bar(db, new_bar, raw_row=raw(db, good, new_bar.isoformat()))
             db.commit()
         with opted_in(make) as db, make() as plain:
@@ -273,7 +279,9 @@ def test_a_new_bar_or_raw_is_read_on_the_next_request(engine, make, history, wri
             assert after[-1] == new_bar
 
         with sessionmaker(bind=write_engine)() as db:
-            good = db.scalar(select(IngestionRun).where(IngestionRun.status == "success"))
+            good = db.scalar(
+                select(IngestionRun).where(IngestionRun.status == "success")
+            )
             raw(db, good, raw_only.isoformat())
             db.commit()
         with opted_in(make) as db, make() as plain:
@@ -294,7 +302,9 @@ def test_a_worker_session_reads_its_own_write(make, history):
     with make() as worker:
         assert SESSION_CACHE_OPT_IN not in worker.info
         verified_taiex_sessions(worker)
-        good = worker.scalar(select(IngestionRun).where(IngestionRun.status == "success"))
+        good = worker.scalar(
+            select(IngestionRun).where(IngestionRun.status == "success")
+        )
         index_bar(worker, new_day, raw_row=raw(worker, good, new_day.isoformat()))
         flushed = verified_taiex_sessions(worker)
         assert flushed == reference_sessions(worker)
@@ -399,7 +409,9 @@ def reference_sessions(
         trading_date = coverage.read_market_date(stored_date)
         if trading_date is None:
             continue
-        if coverage.is_index_history(trading_date, coverage.read_market_source(stored_source)):
+        if coverage.is_index_history(
+            trading_date, coverage.read_market_source(stored_source)
+        ):
             # Index history, in both modes: the backfill report's
             # require_provenance=False reads /api/coverage (Issue #563).
             continue
@@ -447,7 +459,9 @@ def reference_sessions(
             if not raw.payload_path:
                 continue
             try:
-                payload = json.loads(coverage.read_raw_bytes(raw.payload_path).decode("utf-8"))
+                payload = json.loads(
+                    coverage.read_raw_bytes(raw.payload_path).decode("utf-8")
+                )
             except (OSError, UnicodeError, TypeError, ValueError):
                 continue
             try:
@@ -466,5 +480,3 @@ def reference_sessions(
     if limit is not None and limit >= 0:
         result = result[-limit:]
     return result
-
-

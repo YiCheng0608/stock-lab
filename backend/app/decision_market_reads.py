@@ -125,8 +125,7 @@ BOUNDED_BARS = text(
     " ) WHERE i.id IN :ids"
     " UNION"
     " SELECT m.id FROM market_bars AS m WHERE m.instrument_id IN :ids"
-    " AND NOT " + WELL_FORMED +
-    " ) ORDER BY instrument_id, trading_date DESC, id DESC"
+    " AND NOT " + WELL_FORMED + " ) ORDER BY instrument_id, trading_date DESC, id DESC"
 ).bindparams(bindparam("ids", expanding=True))
 
 

@@ -376,9 +376,7 @@ def verified_taiex_sessions(
     if _session_cache_usable(db):
         sessions: Iterable[date] = _cached_sessions(db, require_provenance)
     else:
-        sessions = _read_verified_sessions(
-            db, start_date, end_date, require_provenance
-        )
+        sessions = _read_verified_sessions(db, start_date, end_date, require_provenance)
     result = [
         day
         for day in sessions
