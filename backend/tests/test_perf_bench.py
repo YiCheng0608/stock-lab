@@ -843,7 +843,12 @@ def test_a_median_that_crosses_without_the_p95_is_not_a_regression():
 
 
 def _write_regress_dir(directory, candidate_ms, stored_verdict="regressed"):
-    requests = [{"name": "data-date", "path": "/api/data-date"}]
+    # a page of two requests: its readable time is the slower one per round, here data-date's
+    requests = [
+        {"name": "data-date", "path": "/api/data-date"},
+        {"name": "health", "path": "/api/health"},
+    ]
+    pages = {"home": ["data-date", "health"]}
     for side, values in (
         ("baseline", [100.0 + i for i in range(30)]),
         ("candidate", candidate_ms),
@@ -851,12 +856,13 @@ def _write_regress_dir(directory, candidate_ms, stored_verdict="regressed"):
         (directory / side).mkdir(parents=True)
         lines = [
             json.dumps({"status": 200, "ttfb_ms": v, "total_ms": v, "outcome": "ok", "overlap": "no",
-                        "visit": "first", "round": i + 1, "name": "data-date"})
-            for i, v in enumerate(values)
+                        "visit": "first", "round": i + 1, "name": name})
+            for i, value in enumerate(values)
+            for name, v in (("data-date", value), ("health", 5.0))
         ]  # fmt: skip
         (directory / side / "samples.jsonl").write_text("\n".join(lines) + "\n")
         (directory / side / "summary.json").write_text(
-            json.dumps({"meta": {"requests": requests, "pages": {}}})
+            json.dumps({"meta": {"requests": requests, "pages": pages}})
         )
     order = {
         "mode": "sequential",
@@ -895,8 +901,15 @@ def test_rejudge_writes_a_new_verdict_from_the_stored_samples(tmp_path, capsys):
     ):
         assert body[key] == stored[key]
     assert body["rule"]["statistics"] == ["p95", "median"]
-    row = body["requests"][0]
+    rows = {row["name"]: row for row in body["requests"]}
+    assert set(rows) == {"data-date", "health"}
+    row = rows["data-date"]
     assert row["candidate"]["p95"] == 400.0 and row["candidate"]["median"] == 114.5
+    # the page's readable time is judged from the same rounds
+    (page,) = body["pages"]
+    assert page["page"] == "home" and page["candidate"]["n"] == 30
+    assert page["candidate"]["p95"] == 400.0 and page["candidate"]["median"] == 114.5
+    assert page["verdict"] == "ok"
     md = (tmp_path / "again/regress-v2.md").read_text()
     assert (
         "先後量（新版有 migration" in md and "| 前一版中位數 ms | 新版中位數 ms |" in md
@@ -912,9 +925,41 @@ def test_rejudge_rewrites_in_place_and_keeps_the_exit_codes(tmp_path, capsys):
     with pytest.raises(SystemExit) as exc:
         bench.main(["rejudge", "--dir", str(run)])
     assert exc.value.code == 1
-    assert json.loads((run / "regress-v2.json").read_text())["verdict"] == "regressed"
+    body = json.loads((run / "regress-v2.json").read_text())
+    assert body["verdict"] == "regressed" and body["pages"][0]["verdict"] == "regressed"
     assert "**退化**" in (run / "regress-v2.md").read_text()
     with pytest.raises(SystemExit) as exc:
         bench.main(["rejudge", "--dir", str(tmp_path / "missing")])
     assert exc.value.code == bench.EXIT_TOOL_FAILED
     assert "expected one regress-*.json" in capsys.readouterr().err
+
+
+def _broken_regress_file(run):
+    (run / "regress-v2.json").write_text("[]")
+
+
+def _null_meta(run):
+    (run / "candidate/summary.json").write_text(json.dumps({"meta": None}))
+
+
+def _null_total(run):
+    path = run / "candidate/samples.jsonl"
+    first, *rest = path.read_text().splitlines()
+    path.write_text(
+        "\n".join([json.dumps({**json.loads(first), "total_ms": None}), *rest]) + "\n"
+    )
+
+
+@pytest.mark.parametrize("damage", [_broken_regress_file, _null_meta, _null_total])
+def test_rejudge_of_a_broken_file_is_a_tool_failure_not_a_regression(
+    tmp_path, capsys, damage
+):
+    # review 7905751827: AttributeError / TypeError from an old file must not exit 1 (= 退化)
+    run = tmp_path / "run"
+    _write_regress_dir(run, [100.0 + i for i in range(30)])
+    damage(run)
+    with pytest.raises(SystemExit) as exc:
+        bench.main(["rejudge", "--dir", str(run), "--out", str(tmp_path / "again")])
+    assert exc.value.code == bench.EXIT_TOOL_FAILED == 4
+    assert "no verdict" in capsys.readouterr().err
+    assert not (tmp_path / "again").exists()

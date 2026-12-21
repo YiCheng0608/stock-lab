@@ -1285,7 +1285,16 @@ def _verdict_command(command, args):
         if stop.code is None or isinstance(stop.code, int):
             return stop.code or 0  # a refusal's 2
         message = str(stop.code)
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
+    # TypeError / AttributeError: a stored file of the wrong shape (rejudge reads old ones, #1726 review 7905751827),
+    # e.g. a regress-*.json that is a list, a null meta or a null total_ms.
+    except (
+        subprocess.CalledProcessError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as error:
         message = "%s: %s" % (type(error).__name__, error)
     print(
         "bench.py: %s failed, no verdict (exit %d): %s"
