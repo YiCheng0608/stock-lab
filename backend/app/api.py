@@ -119,6 +119,9 @@ from .decision import (
     position_holding_ids,
 )
 from .glossary import GLOSSARY_VERSION, glossary_terms
+from .group_flow import workbench_flow as group_flow_view
+from .list_status import hot_stocks as hot_stocks_view
+from .list_status import mine as mine_view
 from .market_overview import market_bars_count, market_overview
 from .theme_member_view import member_columns, member_context, sort_members
 from .theme_table import THEME_CANDIDATE_GROUP_TYPE, parse_membership_source
@@ -2982,6 +2985,45 @@ def theme_heat(
     Not a buy or sell signal (docs/spec/theme_heat.md).
     """
     return stored_theme_heat(db, date_)
+
+
+@router.get("/workbench/flow")
+def workbench_flow(
+    date_: date | None = Query(default=None, alias="date"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """選股工作台的族群資金流與 5／10／20 日輪動 (#1709): both boards' groups on the
+    last TAIEX session on or before ``date`` (the navbar's data date when absent).
+    Shared: no holdings, plans or watchlist in it. A description, not a buy or sell
+    signal (docs/spec/workbench.md)."""
+    if date_ is None:
+        as_of = _dashboard_run(db)[3]
+        date_ = date.fromisoformat(as_of) if as_of else None
+    return group_flow_view(db, date_)
+
+
+@router.get("/workbench/hot-stocks")
+def workbench_hot_stocks(
+    session_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """選股工作台的熱門股名單狀態 (#1710): both boards' hot groups' representatives
+    with their statuses in the short and hold AI lists of ``session_date`` (the
+    latest with an ended champion reading when absent). Shared: no holdings, plans or
+    watchlist in it. The statuses are the AI lists' (inference), not a buy or sell
+    signal (docs/spec/workbench.md)."""
+    return hot_stocks_view(db, session_date)
+
+
+@router.get("/workbench/mine")
+def workbench_mine(
+    session_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """選股工作台的「我的關注」 (#1710): held stocks, open tracking plans and the
+    watchlist, each with its sources, industry and theme ids and its statuses in the
+    two AI lists of ``session_date`` (as ``hot-stocks``). Personal: no-store."""
+    return mine_view(db, session_date)
 
 
 @router.get("/premarket-ai")

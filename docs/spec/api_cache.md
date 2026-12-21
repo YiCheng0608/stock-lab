@@ -9,8 +9,8 @@
 
 | 類別 | 端點 | 處理 |
 | --- | --- | --- |
-| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary`、`/api/compare`（[個股比較](compare.md)，不含個人推導欄位） | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
-| 個人 | `/api/home/holdings`、`/api/dashboard`（含持倉）、`/api/ai-list`（含每筆風險額度換算）、`/api/ai-list/trace`（[AI 推薦逐筆](ai_list_trace.md)，含追蹤計畫）、`/api/settings/risk`、`/api/actions`、`/api/actions/{exchange}/{symbol}`、`/api/stocks/{exchange}/{symbol}`（含持倉與追蹤）、`/api/portfolio`、`/api/portfolio/{position_id}`、`/api/tracking` 與 `/api/tracking/...` | 從不存；`Cache-Control: private, no-store`、`Vary: Authorization, Cookie` |
+| 共用 | `/api/data-date`、`/api/home/summary`、`/api/stocks`（含個人推導欄位）、`/api/stocks/{exchange}/{symbol}/bars`、`/api/themes`、`/api/theme-heat`、`/api/candidates`（含個人推導欄位）、`/api/mainstream`、`/api/h2`、`/api/strategy-lists/{strategy}`、`/api/glossary`、`/api/compare`（[個股比較](compare.md)，不含個人推導欄位）、`/api/workbench/flow`、`/api/workbench/hot-stocks`（[選股工作台](workbench.md#端點)，不含個人推導欄位） | GET 的 200 JSON 存在 api 程序內（LRU）；回應帶快取標頭 |
+| 個人 | `/api/home/holdings`、`/api/dashboard`（含持倉）、`/api/ai-list`（含每筆風險額度換算）、`/api/ai-list/trace`（[AI 推薦逐筆](ai_list_trace.md)，含追蹤計畫）、`/api/settings/risk`、`/api/actions`、`/api/actions/{exchange}/{symbol}`、`/api/stocks/{exchange}/{symbol}`（含持倉與追蹤）、`/api/portfolio`、`/api/portfolio/{position_id}`、`/api/tracking` 與 `/api/tracking/...`、`/api/workbench/mine`（[選股工作台我的關注](workbench.md#端點)） | 從不存；`Cache-Control: private, no-store`、`Vary: Authorization, Cookie` |
 | 其他 | 其餘端點 | 不變 |
 
 共用端點帶 `watchlist_only` 或 `held_only`（值不是 `false`／`0`／空）時當成個人處理。新增端點預設是「其他」。

@@ -1034,3 +1034,93 @@ def test_the_combination_runs_as_a_watches_key(review_run):
     assert "- C1 前瞻觀察（組合）的前瞻紀錄" in section
     assert "- 組合的第一個交易日：2026-12-07" in section
     assert "第一個有名單的訊號日" not in section
+
+
+# --- 三區預覽 (#1712) --------------------------------------------------------------
+
+
+def test_the_three_zones_run_as_watches_keys(review_run):
+    """#1712: TZS, TZT and TZW are ``WATCHES`` keys, so the review runs them
+    and writes one section of the three for #699, 樣本不足 before 60 days."""
+
+    _code, out = review_run
+    review = read_json(out / "review.json")
+    for key in ("TZS", "TZT", "TZW"):
+        fact = review["forward"][key]
+        assert (fact["kind"], fact["verdict"]) == ("研究預覽", "樣本不足")
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    section = summary[summary.index("\n## 三區預覽（研究預覽，未經驗證）\n") :]
+    section = section[: section.index("\n## ", 1)]
+    lines = [line for line in section.splitlines() if line.startswith("- ")]
+    assert lines[0].startswith("- 三區預覽（研究預覽，未經驗證）：")
+    assert "只能寫併區、留在研究預覽或不做" in lines[0]
+    zones = (("TZS", "短線"), ("TZT", "趨勢"), ("TZW", "波段"))
+    for line, (key, name) in zip(lines[1:4], zones):
+        assert line.startswith(f"- {name}（`{key}`")
+        days = review["forward"][key]["days"]
+        assert 0 < days < 60  # the fixture's sessions from 2026-12-21
+        assert line.endswith(f"樣本不足（累積 {days}／60 日）")
+    assert lines[4].startswith("- 重疊（去重前、名單日平均）：短線對趨勢")
+    assert lines[5].startswith("- 原始輸出：`TZS/`、`TZT/`、`TZW/`")
+    assert "| 區 | 1 探索與驗證" not in section  # the table from 60 days only
+
+
+def zone_tables(key: str, days: int, statuses: list[str]) -> dict:
+    zone = {"TZS": "短線", "TZT": "趨勢", "TZW": "波段"}[key]
+    excess = {"days": days, "mean": 0.0001, "t": 1.0}
+    overlap = {"adjacent": True, "mean": 0.4, "days": days, "skipped_days": 0}
+    return {
+        "days": days,
+        "min_days": 60,
+        "excess": {"taiex": excess, "population": excess},
+        "curves": {key: {"max_drawdown": -0.1}, "population": {"max_drawdown": -0.12}},
+        "zone": {
+            "name": zone,
+            "hold": 5,
+            "counts": {"empty_days": 2, "under_top_days": 9},
+            "net_expectancy": {"trades": 30, "mean": 0.004},
+            "overlaps": {
+                "short_trend": overlap,
+                "trend_swing": overlap,
+                "short_swing": {**overlap, "adjacent": False},
+            },
+        },
+        "decision": {
+            "points": {str(n): {"status": s} for n, s in enumerate(statuses, 1)}
+        },
+    }
+
+
+def write_zone(out: Path, key: str, tables: dict) -> None:
+    (out / key).mkdir(parents=True)
+    (out / key / "tables.json").write_text(json.dumps(tables), encoding="utf-8")
+
+
+def test_the_zones_decision_table_comes_at_60_days(tmp_path):
+    status = {key: {"status": mr.OK} for key in ("TZS", "TZT", "TZW")}
+    points = ["不成立", "成立", "成立", "不成立"]
+    for key in status:
+        write_zone(tmp_path, key, zone_tables(key, 60, points))
+    lines = mr.zone_lines(status, tmp_path)
+    assert "| 區 | 1 探索與驗證 | 2 回撤 | 3 重疊 | 4 向前紀錄 |" in lines
+    assert "| 短線（`TZS`） | 不成立 | 成立 | 成立 | 不成立 |" in lines
+    assert any(line.startswith("提案只能寫併區、留在研究預覽或不做") for line in lines)
+    assert all("樣本不足" not in line for line in lines)
+    # one zone short of 60 days: no table, that zone says 樣本不足
+    (tmp_path / "TZW" / "tables.json").unlink()
+    (tmp_path / "TZW").rmdir()
+    write_zone(tmp_path, "TZW", zone_tables("TZW", 59, points))
+    lines = mr.zone_lines(status, tmp_path)
+    assert not any(line.startswith("| 區 |") for line in lines)
+    assert lines[5].endswith("樣本不足（累積 59／60 日）")
+    assert lines[4].endswith("滿 60 日（三區都滿 60 日才列決策條件表）")
+
+
+def test_a_failed_zone_says_so_in_the_zones_section(tmp_path):
+    status = {key: {"status": mr.OK} for key in ("TZS", "TZT")}
+    status["TZW"] = {"status": mr.FAILED}
+    for key in ("TZS", "TZT"):
+        write_zone(tmp_path, key, zone_tables(key, 60, ["不成立"] * 4))
+    lines = mr.zone_lines(status, tmp_path)
+    assert "- TZW：**失敗**，見上面 `TZW` 那段" in lines
+    assert not any(line.startswith("| 區 |") for line in lines)

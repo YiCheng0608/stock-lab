@@ -59,7 +59,8 @@ SINCE = DAYS[START]
 
 
 def test_bz1_is_the_frozen_entry():
-    assert list(tool.WATCHES)[-2:] == ["BZ1", "CC3"]  # CC3: #1705
+    # CC3: #1705; the three zones: #1712
+    assert list(tool.WATCHES)[-5:] == ["BZ1", "CC3", "TZS", "TZT", "TZW"]
     assert tool.WATCHES["BZ1"] == {
         "kind": "前瞻觀察",
         "source": "round59_research",

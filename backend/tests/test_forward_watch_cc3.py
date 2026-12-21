@@ -86,7 +86,7 @@ SINCE = DAYS[START]
 
 
 def test_cc3_is_the_frozen_entry():
-    assert list(tool.WATCHES)[-1] == "CC3"
+    assert list(tool.WATCHES)[-4:] == ["CC3", "TZS", "TZT", "TZW"]  # TZ*: #1712
     assert tool.WATCHES["CC3"] == {
         "kind": "前瞻觀察",
         "source": "round60_research",
