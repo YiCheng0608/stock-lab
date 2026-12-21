@@ -22,17 +22,12 @@ _spec.loader.exec_module(base)
 copy_db = base.copy_db
 SESSIONS, _tool, trading_days = base.SESSIONS, base._tool, base.trading_days
 
-_OWN = {"same_pool_compare", "perf_panel", "hold_grid"} - set(sys.modules)
 lib = _tool("evidence_lib")
 portfolio = _tool("portfolio_research")
 bb = _tool("backtest_baseline")
 sp = _tool("same_pool_compare")
 pp = _tool("perf_panel")
 tool = _tool("hold_grid")
-# As test_perf_panel: other files reload portfolio_research; leave none of
-# the modules loaded here behind.
-for _name in _OWN:
-    sys.modules.pop(_name, None)
 
 ROOT = Path(__file__).resolve().parents[2]
 # Changing the grid, a metric or any imported function's source changes it:

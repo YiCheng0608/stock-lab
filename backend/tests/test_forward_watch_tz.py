@@ -38,18 +38,11 @@ _spec.loader.exec_module(base)
 copy_db = base.copy_db  # #1604's fixture database, reused as is
 SESSIONS, _tool, trading_days = base.SESSIONS, base._tool, base.trading_days
 
-# forward_watch imports round60_research and three_zone_preview, which import
-# hold_grid and with it same_pool_compare and perf_panel.  Other files reload
-# portfolio_research, so leave none of those behind: a later file would get
-# them bound to an older portfolio_research (as test_three_zone_preview).
-_OWN = {"same_pool_compare", "perf_panel", "hold_grid"} - set(sys.modules)
 lib = _tool("evidence_lib")
 pr = _tool("portfolio_research")
 r60 = _tool("round60_research")
 tzp = _tool("three_zone_preview")
 tool = _tool("forward_watch")
-for _name in _OWN:
-    sys.modules.pop(_name, None)
 
 TZ_SHA256 = "3948584e8672cccbb95c8b9a402b191e394c5cc61331ec6d6086f04a24c0b7dc"
 DECISION = (
