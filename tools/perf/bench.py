@@ -1262,7 +1262,8 @@ def rejudge(args):
         )
     previous = json.loads(found[0].read_text(encoding="utf-8"))
     result = compare_summaries(
-        _stored_summary(directory / "baseline"), _stored_summary(directory / "candidate")
+        _stored_summary(directory / "baseline"),
+        _stored_summary(directory / "candidate"),
     )
     body = {
         key: value

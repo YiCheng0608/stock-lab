@@ -68,12 +68,16 @@ def judge(previous, current):
         or (previous.get("ok") or 0) < MIN_SAMPLES
         or (current.get("ok") or 0) < MIN_SAMPLES
         or any(
-            side.get(name) is None for side in (previous, current) for name in STATISTICS
+            side.get(name) is None
+            for side in (previous, current)
+            for name in STATISTICS
         )
     ):
         return {"verdict": INSUFFICIENT, "reasons": []}
     reasons = []
-    if all(_crossed(float(previous[name]), float(current[name])) for name in STATISTICS):
+    if all(
+        _crossed(float(previous[name]), float(current[name])) for name in STATISTICS
+    ):
         reasons.append("p95")
     if (current.get("errors") or 0) - (previous.get("errors") or 0) >= MIN_EXTRA_ERRORS:
         reasons.append("errors")

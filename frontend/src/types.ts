@@ -2096,7 +2096,7 @@ export type PerfRegressResult = {
 export type SystemPerf = {
   days: number
   min_samples: number
-  rule: { ratio: number; min_delta_ms: number; min_extra_errors: number }
+  rule: { ratio: number; min_delta_ms: number; min_extra_errors: number; statistics?: string[] }
   rows: PerfRollupRow[]
   versions: { current: string | null; previous: string | null; routes: PerfVersionRoute[] }
   regress: PerfRegressResult[]

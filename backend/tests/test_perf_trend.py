@@ -358,7 +358,12 @@ def test_the_job_rolls_up_closed_days_and_prunes_files_and_rows(session, tmp_pat
 
 def side(p95, ok=30, errors=0, median="p95"):
     """A side whose median is its P95 unless given: the cases below move both together."""
-    return {"ok": ok, "p95": p95, "median": p95 if median == "p95" else median, "errors": errors}
+    return {
+        "ok": ok,
+        "p95": p95,
+        "median": p95 if median == "p95" else median,
+        "errors": errors,
+    }
 
 
 @pytest.mark.parametrize(
@@ -376,10 +381,20 @@ def side(p95, ok=30, errors=0, median="p95"):
         (side(100), side(2000, ok=29), "insufficient", []),
         (None, side(2000), "insufficient", []),
         # #1726: the latency reason needs the P95 and the median to cross, not either one
-        (side(1000, median=500), side(1300, median=505), "ok", []),  # one outlier moved the P95
+        (
+            side(1000, median=500),
+            side(1300, median=505),
+            "ok",
+            [],
+        ),  # one outlier moved the P95
         (side(1000, median=500), side(1010, median=700), "ok", []),  # the median alone
         (side(1000, median=500), side(1300, median=700), "regressed", ["p95"]),
-        (side(1000, median=None), side(2000), "insufficient", []),  # a side without a median
+        (
+            side(1000, median=None),
+            side(2000),
+            "insufficient",
+            [],
+        ),  # a side without a median
     ],
 )
 def test_the_regression_rule(before, after, verdict, reasons):
@@ -427,7 +442,9 @@ def test_the_versions_compare_the_latest_two_on_the_normal_overlap_only():
         and stocks["previous"]["day"] == (DAY - timedelta(days=3)).isoformat()
     )
     assert stocks["current"]["p95"] == 1400.0
-    assert stocks["current"]["median"] == 1400.0  # the day's total_median_ms, judged with the P95
+    assert (
+        stocks["current"]["median"] == 1400.0
+    )  # the day's total_median_ms, judged with the P95
     assert stocks["verdict"] == "regressed"  # 1400 > 1320 and +300 ms
     assert routes["/api/home/summary"]["verdict"] == "insufficient"  # no v2 side
 

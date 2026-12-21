@@ -844,7 +844,10 @@ def test_a_median_that_crosses_without_the_p95_is_not_a_regression():
 
 def _write_regress_dir(directory, candidate_ms, stored_verdict="regressed"):
     requests = [{"name": "data-date", "path": "/api/data-date"}]
-    for side, values in (("baseline", [100.0 + i for i in range(30)]), ("candidate", candidate_ms)):
+    for side, values in (
+        ("baseline", [100.0 + i for i in range(30)]),
+        ("candidate", candidate_ms),
+    ):
         (directory / side).mkdir(parents=True)
         lines = [
             json.dumps({"status": 200, "ttfb_ms": v, "total_ms": v, "outcome": "ok", "overlap": "no",
@@ -852,8 +855,15 @@ def _write_regress_dir(directory, candidate_ms, stored_verdict="regressed"):
             for i, v in enumerate(values)
         ]  # fmt: skip
         (directory / side / "samples.jsonl").write_text("\n".join(lines) + "\n")
-        (directory / side / "summary.json").write_text(json.dumps({"meta": {"requests": requests, "pages": {}}}))
-    order = {"mode": "sequential", "reason": "migration", "block_rounds": None, "sequence": []}
+        (directory / side / "summary.json").write_text(
+            json.dumps({"meta": {"requests": requests, "pages": {}}})
+        )
+    order = {
+        "mode": "sequential",
+        "reason": "migration",
+        "block_rounds": None,
+        "sequence": [],
+    }
     load = {"wait_limit_min": 30.0, "waited_s": 0.0, "waits": [], "loadavg": []}
     stored = {"format": 2, "baseline": "v1@aaa", "candidate": "v2@bbb", "finished_at": "2026-12-21T04:00:00+00:00",
               "data_date": "2026-12-18", "project": "task-1", "rounds": 30, "order": order, "load": load,
@@ -873,19 +883,32 @@ def test_rejudge_writes_a_new_verdict_from_the_stored_samples(tmp_path, capsys):
     assert (run / "regress-v2.json").read_text() == before  # --out leaves the run alone
     body = json.loads((tmp_path / "again/regress-v2.json").read_text())
     assert body["verdict"] == "ok" and body["rejudged_at"]
-    for key in ("format", "baseline", "candidate", "finished_at", "data_date", "project", "order", "load"):
+    for key in (
+        "format",
+        "baseline",
+        "candidate",
+        "finished_at",
+        "data_date",
+        "project",
+        "order",
+        "load",
+    ):
         assert body[key] == stored[key]
     assert body["rule"]["statistics"] == ["p95", "median"]
     row = body["requests"][0]
     assert row["candidate"]["p95"] == 400.0 and row["candidate"]["median"] == 114.5
     md = (tmp_path / "again/regress-v2.md").read_text()
-    assert "先後量（新版有 migration" in md and "| 前一版中位數 ms | 新版中位數 ms |" in md
+    assert (
+        "先後量（新版有 migration" in md and "| 前一版中位數 ms | 新版中位數 ms |" in md
+    )
     capsys.readouterr()
 
 
 def test_rejudge_rewrites_in_place_and_keeps_the_exit_codes(tmp_path, capsys):
     run = tmp_path / "run"
-    _write_regress_dir(run, [(100.0 + i) * 1.3 + 60 for i in range(30)], stored_verdict="ok")
+    _write_regress_dir(
+        run, [(100.0 + i) * 1.3 + 60 for i in range(30)], stored_verdict="ok"
+    )
     with pytest.raises(SystemExit) as exc:
         bench.main(["rejudge", "--dir", str(run)])
     assert exc.value.code == 1
