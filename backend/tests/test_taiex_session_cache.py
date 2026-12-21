@@ -324,6 +324,43 @@ def test_an_opted_in_session_with_its_own_write_reads_again(make, history):
         assert new_day not in verified_taiex_sessions(db)
 
 
+@pytest.mark.parametrize("failure", ["read", "parse"])
+def test_a_raw_file_that_failed_is_not_kept(make, history, monkeypatch, failure):
+    """A raw-only day whose file failed is read again next request, not kept missing."""
+
+    raw_only = history[61]
+    target = "twse/" + raw_only.isoformat()
+    broken = {"on": True}
+    read = coverage.read_raw_bytes
+    parse = coverage.parse_twse_taiex_from_all_daily_payload
+
+    def flaky_read(path):
+        if broken["on"] and failure == "read" and path == target:
+            raise OSError("raw file unavailable")
+        return read(path)
+
+    def flaky_parse(payload, **kwargs):
+        if (
+            broken["on"]
+            and failure == "parse"
+            and payload.get("day") == raw_only.isoformat()
+        ):
+            raise ValueError("unexpected layout")
+        return parse(payload, **kwargs)
+
+    monkeypatch.setattr(coverage, "read_raw_bytes", flaky_read)
+    monkeypatch.setattr(
+        coverage, "parse_twse_taiex_from_all_daily_payload", flaky_parse
+    )
+    with opted_in(make) as db:
+        assert raw_only not in verified_taiex_sessions(db)
+    broken["on"] = False
+    with opted_in(make) as db, make() as plain:
+        recovered = verified_taiex_sessions(db)
+        assert raw_only in recovered
+        assert recovered == reference_sessions(plain)
+
+
 def test_switched_off_reads_every_time(engine, make, history, monkeypatch):
     monkeypatch.setenv(coverage.SESSION_CACHE_ENV, "0")
     statements = Statements(engine)

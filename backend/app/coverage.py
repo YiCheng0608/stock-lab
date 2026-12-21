@@ -341,7 +341,12 @@ def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
         if hit is not None and hit[0] == stamp:
             _session_cache.move_to_end(key)
             return hit[1]
-    sessions = tuple(_read_verified_sessions(db, None, None, require_provenance))
+    read, complete = _read_verified_sessions(db, None, None, require_provenance)
+    sessions = tuple(read)
+    if not complete:
+        # A raw file that could not be read or parsed may be there next time
+        # (a move, a disk hiccup): answer without it, keep nothing (#1724).
+        return sessions
     with _session_cache_lock:
         _session_cache[key] = (stamp, sessions)
         _session_cache.move_to_end(key)
@@ -376,7 +381,9 @@ def verified_taiex_sessions(
     if _session_cache_usable(db):
         sessions: Iterable[date] = _cached_sessions(db, require_provenance)
     else:
-        sessions = _read_verified_sessions(db, start_date, end_date, require_provenance)
+        sessions, _complete = _read_verified_sessions(
+            db, start_date, end_date, require_provenance
+        )
     result = [
         day
         for day in sessions
@@ -419,7 +426,10 @@ def _read_verified_sessions(
     start_date: date | None,
     end_date: date | None,
     require_provenance: bool,
-) -> list[date]:
+) -> tuple[list[date], bool]:
+    """The sorted sessions, and False when a raw-only day's file failed to read or parse."""
+
+    complete = True
     run_ids = _official_run_ids(db) if require_provenance else set()
     query = (
         # Untyped necessary columns avoid unrelated MarketBar DateTime/price
@@ -511,6 +521,7 @@ def _read_verified_sessions(
             try:
                 payload = json.loads(read_raw_bytes(raw.payload_path).decode("utf-8"))
             except (OSError, UnicodeError, TypeError, ValueError):
+                complete = False
                 continue
             try:
                 parsed = parse_twse_taiex_from_all_daily_payload(
@@ -520,11 +531,12 @@ def _read_verified_sessions(
                     payload_sha256=raw.sha256,
                 )
             except (TypeError, ValueError, KeyError):
+                complete = False
                 parsed = []
             if any(item.trading_date == candidate for item in parsed):
                 sessions.add(candidate)
 
-    return sorted(sessions)
+    return sorted(sessions), complete
 
 
 def official_snapshot_status(
