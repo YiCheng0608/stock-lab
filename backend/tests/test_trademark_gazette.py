@@ -387,6 +387,11 @@ def test_region_of(address, expected):
         ("某某大學", None, (None, None, True)),
         ("王小明即某某有限公司", None, (None, None, True)),
         ("王小明、甲乙有限公司", None, (None, None, True)),
+        ("王小明，甲乙有限公司", None, (None, None, True)),
+        ("王小明,甲乙有限公司", None, (None, None, True)),
+        ("王小明/甲乙有限公司", None, (None, None, True)),
+        ("王小明／甲乙有限公司", None, (None, None, True)),
+        ("王小明；甲乙有限公司", None, (None, None, True)),
         ("股份有限公司", None, (None, None, True)),
         ("", "", (None, None, False)),
     ],
@@ -429,6 +434,7 @@ def test_parse_issue_by_hand():
         "other_dates": 0,
         "no_address_owners": 1,
         "no_address_companies": 1,
+        "unread_addresses": 0,
         "withheld_company_word": 0,
         "unread_places": {},
         "problems": [],
@@ -458,6 +464,20 @@ def test_a_file_that_does_not_hold_together_is_refused():
     # A file of another issue: its dates are not the 卷期's.
     with pytest.raises(pg.GazetteError, match="2014-06-01, not the issue's 2014-06-16"):
         tg.parse_issue(ISSUE, 41, 12)
+
+
+def test_an_address_of_no_known_form_is_counted():
+    body = issue_xml(
+        [
+            case("01600001", owner("甲乙有限公司", "TAIWAN")),
+            case("01600002", owner("甲乙有限公司", "R.O.C.")),
+            case("01600003", owner("甲乙有限公司", "日本")),
+            case("01600004", owner("甲乙有限公司", "")),
+        ]
+    )
+    counts = tg.issue_counts(tg.parse_issue(body, 41, 11))
+    assert (counts["unread_addresses"], counts["no_address_owners"]) == (2, 1)
+    assert counts["taiwan_cases"] == 0
 
 
 def test_a_record_twice_alike_is_one_and_an_odd_date_is_listed():
@@ -539,6 +559,36 @@ def test_five_failures_in_a_row_stop_the_run(tmp_path, raw_dir):
     files = {f"/ftp/TrademarkRegXMLB_{x}/RegContent.xml": ISSUE for x in labels}
     result = run_fetch(tmp_path / "b", FakeClient(files), lambda: listing_of(*labels))
     assert result["failed_count"] == 5 and "5 failures" in result["aborted"]
+
+
+def test_a_stored_issue_resets_the_failures(tmp_path, raw_dir):
+    labels = [f"0410{n:02d}" for n in range(1, 10)]
+    body = issue_xml(
+        [case("01600001", owner("甲乙有限公司", "臺北市"), start="103.03.01")]
+    )
+    # 期 5 (March 1st) is there, the four before it and the four after are not.
+    client = FakeClient({"/ftp/TrademarkRegXMLB_041005/RegContent.xml": body})
+    result = run_fetch(tmp_path / "dir", client, lambda: listing_of(*labels))
+    assert (result["failed_count"], result["downloaded"]) == (8, 1)
+    assert result["aborted"] is None
+
+
+def test_a_reconnect_after_a_failure_keeps_the_interval(tmp_path, raw_dir):
+    run_fetch(tmp_path / "dir", FakeClient({}), lambda: listing_of(OLD, NEXT))
+    lines = (tmp_path / "dir" / pg.REQUEST_LOG).read_text().splitlines()
+    sent = [json.loads(line) for line in lines]
+    assert [r["command"] for r in sent] == ["GET", "CONNECT", "SIZE", "CONNECT", "SIZE"]
+    at = [datetime.fromisoformat(r["at"]) for r in sent]
+    gaps = [(b - a).total_seconds() for a, b in zip(at, at[1:])]
+    assert min(gaps) >= pg.REQUEST_INTERVAL_SECONDS
+
+
+def test_a_file_over_the_size_limit_is_not_asked_for(tmp_path, raw_dir, monkeypatch):
+    monkeypatch.setattr(tg, "MAX_FILE_BYTES", len(ISSUE) - 1)
+    client = FakeClient({OLD_PATH: ISSUE})
+    result = run_fetch(tmp_path / "dir", client)
+    assert "over" in result["failed"][OLD]
+    assert client.calls == ["CONNECT", f"SIZE {OLD_PATH}"]
 
 
 def test_the_listing_failing_asks_the_ftp_host_nothing(tmp_path, raw_dir):
@@ -738,11 +788,19 @@ def test_rematch_follows_a_changed_map(fetched, factory, tmp_path):
         tg.apply(db, directory, name_map=names)
         write_map(names, 大同有限公司="2222")
         assert tg.apply(db, directory, name_map=names)["changed"] == 0
+        before = db.scalar(select(IngestionRun)).metadata_json
         result = tg.apply(db, directory, name_map=names, rematch=True)
         assert result["rematched"] == 1
         db.expire_all()
         other = db.scalar(select(Instrument.id).where(Instrument.symbol == "2222"))
         assert rows_in(db)[("01600005", 1)].instrument_id == other
+        # The run's counts follow: 大同 is matched now; the rest stays.
+        assert (before["matched"], before["unmatched"]) == (1, 2)
+        assert db.scalar(select(IngestionRun)).metadata_json == {
+            **before,
+            "matched": 2,
+            "unmatched": 1,
+        }
 
 
 def test_an_issue_that_fails_leaves_the_others_written(fetched, factory, tmp_path):
@@ -769,6 +827,50 @@ def test_an_issue_that_fails_leaves_the_others_written(fetched, factory, tmp_pat
         manifest["issues"][OLD]["payload_sha256"] = good
         pg.write_manifest(directory, manifest)
         assert tg.apply(db, directory, name_map=names)["inserted"] == 5
+
+
+def test_the_fallback_upgrade_makes_the_same_table(tmp_path, monkeypatch):
+    from app import migrations
+
+    def table_of(name):
+        engine = create_engine(f"sqlite:///{tmp_path / name}")
+        enable_sqlite_foreign_keys(engine)
+        try:
+            migrations.upgrade_database(engine)
+            found = inspect(engine)
+            table = TrademarkRegistration.__tablename__
+            with engine.connect() as connection:
+                marked = (
+                    connection.exec_driver_sql(
+                        "SELECT count(*) FROM sqlite_master WHERE name='schema_migrations'"
+                    ).scalar()
+                    and connection.exec_driver_sql(
+                        "SELECT count(*) FROM schema_migrations"
+                        f" WHERE version LIKE '%\\_{table}' ESCAPE '\\'"
+                    ).scalar()
+                )
+            return marked, (
+                [
+                    (c["name"], str(c["type"]), c["nullable"])
+                    for c in found.get_columns(table)
+                ],
+                sorted(
+                    (i["name"], i["column_names"]) for i in found.get_indexes(table)
+                ),
+                found.get_unique_constraints(table),
+                sorted(
+                    (f["constrained_columns"], f["referred_table"])
+                    for f in found.get_foreign_keys(table)
+                ),
+            )
+        finally:
+            engine.dispose()
+
+    _marked, by_alembic = table_of("alembic.db")
+    monkeypatch.setattr(migrations, "ALEMBIC_CONFIG_PATH", tmp_path / "absent.ini")
+    marked, by_fallback = table_of("fallback.db")
+    assert marked == 1
+    assert by_fallback == by_alembic
 
 
 def test_apply_needs_the_name_map(fetched, factory, tmp_path):

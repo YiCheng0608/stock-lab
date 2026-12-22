@@ -2783,7 +2783,7 @@ select count(*) from patent_grants where available_date is null;
   - 檔內沒有卷期，用公告日核對：第 1 期是 1 月 1 日、第 2 期是 1 月 16 日，一年 24 期。多數案的 `SDate` 不是這一天，那期算失敗、不存；少數案不同時照存，列在 `problems`、件數在 `other_dates`。`problems` 與錯誤訊息只寫有公司權利人的註冊號，其他的不寫號碼。
   - 件數不等於 `total-count`、同一註冊號兩筆內容不同，也算失敗；內容相同的重複只留一筆（`duplicates`）。
   - 沒有 `--recheck`：檔案重產後的新版不比對，存的是第一次抓到的版本。
-- `trademark-gazette apply`：寫 `trademark_registrations`，每期一列 `ingestion_runs`（`request_key=trademark_gazette:<卷期>`）、一個 commit。對照表直接讀專利的 `patent_gazette/name_map.json`；商標才要的手動項目加進同一份手動檔，重產 `name-map` 後兩邊各跑一次 `apply --rematch`。
+- `trademark-gazette apply`：寫 `trademark_registrations`，每期一列 `ingestion_runs`（`request_key=trademark_gazette:<卷期>`）、一個 commit。對照表直接讀專利的 `patent_gazette/name_map.json`；商標才要的手動項目加進同一份手動檔，重產 `name-map` 後兩邊各跑一次 `apply --rematch`（商標這邊會連同各期 run metadata 的對照計數一起重算）。
 
 **每列**：`volume`、`issue`、`announce_date`（該期公告日）、`register_number`、`application_number`、`filing_date`、`mark_type`（`0` 商標、`1` 團體商標、`2` 證明標章、`3` 團體標章）、`service_mark`、`classes`（尼斯類別，例 `009,035`）、`class_count`、`owner_count`、`owner_seq`（檔內順序）、`owner_name_zh`、`owner_name_en`、`owner_region`（縣市；外國是國別）、`instrument_id`、`parent_instrument_id`、`match_method`、`match_basis`、`available_date`、`available_rule`、`source=tipo_trademark_gazette`、`raw_payload_id`、`data_as_of`、`collected_at`。唯一鍵是（卷、期、註冊號、權利人序號）。缺值留空、不補零。有台灣權利人的案，每一位**公司**權利人是一列，含外國的共同權利人；`owner_count` 是原檔的權利人數，`owner_seq` 是原檔的位置，中間缺號就是還有沒寫列的權利人。算件數時用 `count(distinct register_number)`；全部是個人的案不在表裡，台灣權利人總件數看 run metadata 的 `taiwan_cases`。
 
@@ -2792,13 +2792,13 @@ select count(*) from patent_grants where available_date is null;
 **個人權利人不寫列，只逐期計數**（`withheld`；[決定 7949401421](https://github.com/YiCheng0608/stock-lab/issues/1748#issuecomment-7949401421) 第 3 點：留註冊號就查得到是誰）。解析時就把不是公司的名稱丟掉，之後的列、log、錯誤訊息與 manifest 都拿不到。算公司的規則（中文名優先，沒有中文名才看英文名）：
 - 中文名去空白後以「公司」結尾（有限公司、股份有限公司、分公司等）；只有字尾沒有名字的不算。
 - 整串是英文時，以 `LTD`、`LIMITED`、`INC`、`INCORPORATED`、`INCORPORATION`、`CORP`、`CORPORATION`、`COMPANY`、`LLC`、`LLP`、`PLC`、`GMBH` 結尾（`Co., Ltd.` 屬 `LTD`）。單獨的 `CO` 不算，它也是姓氏。
-- 「某某即某某公司」（「即」前面有兩個字以上）與名稱裡有「、」「；」的一律不算公司，可能含個人姓名；2026-12-22 核對過，對照表的公司名稱沒有一個因此被擋。
+- 「某某即某某公司」（「即」前面有兩個字以上）與名稱裡有「、」「；」「/」（含全形）的一律不算公司；中文名裡有逗號的也不算（英文的 `Co., Ltd.` 不受影響），可能含個人姓名；2026-12-22 核對過，對照表以「公司」結尾的名稱有 12 個因此對不到，都是申報裡的海外子公司寫法，沒有上市櫃公司本身。
 - 公司的英文名另外要自己以上列英文字尾結尾才存。
 - 學校、協會、基金會、機關也不寫列。名稱裡有「公司」卻不算公司的位數在 `withheld_company_word`。
 
 **台灣地址**：地址以台灣縣市（含 2010、2014 年改制前的名稱）或縣轄市開頭；只存縣市，後面的字不存。看不出是縣市也不像國名的地址，`owner_region` 留空。
 
-**每期的計數**（`ingestion_runs.metadata_json`）：`cases`（總件數）、`taiwan_cases`（台灣權利人件數）、`rows`。有台灣權利人的案，每位權利人恰好算一種：寫列的是 `matched`（上市櫃本身）、`subsidiary`、`ambiguous`（同名多家）、`unmatched`、`no_instrument`；不寫列的是 `withheld`（不是公司）、`no_name`（沒有名稱）。另有 `no_address_owners`、`no_address_companies`（地址空白的權利人與其中的公司）、`unread_places`（像地名但不在縣市清單的地址）、`other_dates`、`duplicates`、`problems`。
+**每期的計數**（`ingestion_runs.metadata_json`）：`cases`（總件數）、`taiwan_cases`（台灣權利人件數）、`rows`。有台灣權利人的案，每位權利人恰好算一種：寫列的是 `matched`（上市櫃本身）、`subsidiary`、`ambiguous`（同名多家）、`unmatched`、`no_instrument`；不寫列的是 `withheld`（不是公司）、`no_name`（沒有名稱）。另有 `no_address_owners`、`no_address_companies`（地址空白的權利人與其中的公司）、`unread_addresses`（有寫但看不懂的地址，例 `TAIWAN`，不當台灣）、`unread_places`（像地名但不在縣市清單的地址）、`other_dates`、`duplicates`、`problems`。
 
 **限制**（TM1 登記時要處理）：
 - **對到的數是下限**，原因同專利；2012 年以前沒有 XBRL 整包，之後下市的公司對不到，研究從 2013 年起用。

@@ -201,7 +201,8 @@ _ENGLISH_COMPANY = re.compile(
     re.IGNORECASE,
 )
 # "<a person>即<a business>", or two owners in one name: may hold a person's.
-_MAY_NAME_A_PERSON = re.compile(r"^.{2,}即|[、;]")
+# ``normalize`` has made the full-width forms half-width.
+_MAY_NAME_A_PERSON = re.compile(r"^.{2,}即|[、;/]")
 _BARE_SUFFIX = re.compile(r"(?:股份)?(?:有限)?公司")
 
 
@@ -213,7 +214,12 @@ def is_company(name: str | None) -> bool:
         return False
     if plain.isascii():
         return bool(_ENGLISH_COMPANY.search(unicodedata.normalize("NFKC", name)))
-    return plain.endswith("公司") and not _BARE_SUFFIX.fullmatch(plain)
+    # A comma parts two owners too, but not in "CO., LTD." above.
+    return (
+        plain.endswith("公司")
+        and "," not in plain
+        and not _BARE_SUFFIX.fullmatch(plain)
+    )
 
 
 def company_names(
@@ -394,6 +400,8 @@ def issue_counts(parsed: ParsedIssue) -> dict[str, Any]:
         # Not taken as Taiwan's: a Taiwan company among them is lost.
         "no_address_owners": sum(1 for o in owners if o.no_address),
         "no_address_companies": sum(1 for o in owners if o.no_address and o.company),
+        # An address of no form this code knows ("TAIWAN", a street): not Taiwan's.
+        "unread_addresses": sum(1 for o in owners if not o.no_address and not o.region),
         "withheld_company_word": sum(1 for o in owners if o.withheld_company_word),
         # Places of no county this code knows: Taiwan's perhaps.
         "unread_places": dict(
@@ -668,15 +676,8 @@ def fetch(
 
 # --- apply ---------------------------------------------------------------------------
 
-OUTCOMES = (
-    "matched",
-    "subsidiary",
-    "ambiguous",
-    "unmatched",
-    "no_instrument",
-    "withheld",
-    "no_name",
-)
+ROW_OUTCOMES = ("matched", "subsidiary", "ambiguous", "unmatched", "no_instrument")
+OUTCOMES = (*ROW_OUTCOMES, "withheld", "no_name")  # the last two have no row
 
 
 def rows_of(parsed: ParsedIssue) -> dict[tuple[str, int], tuple[Owner, dict[str, Any]]]:
@@ -844,12 +845,11 @@ def rematch_rows(
     first_year: int | None = None,
     last_year: int | None = None,
 ) -> int:
-    """The map's companies again on the written company rows; how many changed."""
+    """The map's companies again on the written rows, and each issue's counts of
+    them in its run; how many rows changed."""
 
     instruments = pg.Instruments(db)
-    query = select(TrademarkRegistration).where(
-        TrademarkRegistration.owner_name_zh.is_not(None)
-    )
+    query = select(TrademarkRegistration)
     if first_year:
         query = query.where(
             TrademarkRegistration.announce_date >= date(first_year, 1, 1)
@@ -859,11 +859,20 @@ def rematch_rows(
             TrademarkRegistration.announce_date <= date(last_year, 12, 31)
         )
     changed = 0
+    counts: dict[str, Counter[str]] = defaultdict(Counter)
     for row in db.scalars(query.execution_options(yield_per=5000)):
-        values, _outcome = match_values(
+        values, outcome = match_values(
             names, instruments, row.owner_name_zh, row.announce_date
         )
         changed += _set(row, values)
+        counts[pg.label_of(row.volume, row.issue)][outcome] += 1
+    for label, found in counts.items():
+        run = _issue_run(db, label)
+        if run is not None:
+            run.metadata_json = {
+                **(run.metadata_json or {}),
+                **{k: found[k] for k in ROW_OUTCOMES},
+            }
     db.commit()
     return changed
 
