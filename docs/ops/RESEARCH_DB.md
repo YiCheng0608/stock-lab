@@ -2848,7 +2848,9 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 **限制**：
 - 資料凍結在 2024-12-31，之後的版本要 MyUSPTO 帳號，沒有申請。
 - 對到的數是下限。橋從 2013 年開始，2013 年以前下市的公司沒有英文名，有倖存者偏差，研究從 2013 年起用。沒在台灣申請過、英文寫法不同的也對不到。上面那些國別以外的本公司列不計（例如新唐在日本、台積電在美國與日本的權利人列）。
-- 子公司的期間來自年報（2013 年起），更早的子公司專利對不到。
+- 子公司的期間來自年報（2013 年起），所以 2013 年以前的子公司件數是 0：是對照的期間從 2013 年起、對不到，**不是當時沒有專利**。
+- **`cpc_current` 不是核准時的類別**：2015 年起核准的專利，每年 33.6～40.9% 現在的小類集合和核准時不同。`g_cpc_at_issue` 裡，收下的專利從 2013 年核准的才開始有（2013 年 172 件、2014 年 4,366 件，2015 年起才完整），更早的年份量不出重新分類的比例。
+- **被引專利沒有類別的**（1,532,817 筆引用裡 234,899 筆，15.3%）幾乎都是設計專利（173,684）與 1976 年以前的發明（55,911，來源從 1976 年起）；其他類型 4,281、1976 年起的發明 1,023。算原創性前要先定這些怎麼處理，不能當成 0 類。
 - 改名的公司會漏對：`organization` 是 2024-12 消歧後的名稱，期間卻照核准日算。名稱在對照表、核准日不在期間內的，寫入紀錄的 `years` 另計為 `out_of_period`，不算進 `unmatched`。
 - 上市前核准的專利也會對到，研究要自己用上市日篩。
 
@@ -2870,6 +2872,10 @@ docker run -d --name research-1747-apply --network none --memory 2g --memory-swa
 # 核對過才刪 zip
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli us-patents drop-zips
 ```
+
+**研究 DB 的實跑**（台北 2026-12-23，image `t1747-research:f7cec412`；[寫入 7965766620](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7965766620)、[年度計數與抽樣 7965912466](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7965912466)、[引證與 CPC 7965913183](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7965913183)）：
+- `apply` 03:38～04:02，24 分鐘，上限 2 GB 沒有 OOM；寫入 `us_patents` 235,239、`us_patent_assignees` 253,559、`us_patent_classes` 1,340,718、`us_patent_citations` 2,623,046，共 4,452,562 列。第二次 `apply` 0 列、第二次 `fetch` 0 個請求。
+- `stock.db` 只多約 28 MB，其餘用掉原本的空頁。核對後已用 `drop-zips` 刪掉六個 zip（3.5 GB），manifest 留著。
 
 **核對用的 SQL**（DB 以唯讀開）：
 
