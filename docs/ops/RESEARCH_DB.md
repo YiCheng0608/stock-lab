@@ -2824,7 +2824,7 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 
 ## 美國專利（#1747）
 
-研究 DB 的四張表，來源是美國專利商標局 PatentsView 最終版（1976～2024-12-31，Zenodo record 15783125，`source=patentsview_zenodo_20241231`），給專利原創性（#1314 第 94 項）與公司之間的技術相近度（第 95 項）用。來源、授權與使用條件見 [DATA_SOURCES「美國專利（PatentsView）」](../DATA_SOURCES.md#美國專利patentsview)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫年度與計數（驗收要的個別值除外）。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。不和 `patent_grants`（智慧局）混。
+研究 DB 的四張表，來源是美國專利商標局 PatentsView 最終版（1976～2024-12-31，Zenodo record 15783125，`source=patentsview_zenodo_20241231`），給專利原創性（#1314 第 94 項）與公司之間的技術相近度（第 95 項）用。來源、授權與使用條件見 [DATA_SOURCES「美國專利（PatentsView）」](../DATA_SOURCES.md#美國專利patentsview)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫年度與計數（驗收要的個別值除外）。**正式 DB 只有 0084 建的空表**，不寫入、沒有 daily 步驟。不和 `patent_grants`（智慧局）混。
 
 **收哪些專利**：有國別 `TW` 的權利人，或權利人名稱在核准日對到上市櫃公司（本身或子公司）的；撤回（`withdrawn`）的不收。
 
@@ -2843,7 +2843,7 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 
 **哪些是「現在的值」**（2024-12 那版，不是核准當時的）：`assignee_id`、`organization`、`country`（消歧後的歸屬）與 `cpc_current`（重新分類過）。核准日、引用了誰是核准時就固定的。核准當時的 CPC（`g_cpc_at_issue`）不入表，只在寫入紀錄的 `class_years` 記每年小類集合和現在不同的件數。
 
-**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。**公司本身只對國別 `TW`、空白、`CN`、`HK`、`KY`、`VG`、`SG` 的權利人**（`SELF_COUNTRIES`）：其他國家的同名多半是別家公司，不對，筆數記在 `counts` 的 `foreign_names_left_out`；子公司不分國別（[決定 7961656987](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7961656987)）。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
+**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。**公司本身只對國別 `TW`、空白、`CN`、`HK`、`KY`、`VG`、`SG` 的權利人**（`SELF_COUNTRIES`）：其他國家的同名多半是別家公司，不對，筆數記在 `counts` 的 `foreign_names_left_out`；子公司不分國別，與公司本身同名的算本身（[決定 7961656987](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7961656987)）。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
 
 **限制**：
 - 資料凍結在 2024-12-31，之後的版本要 MyUSPTO 帳號，沒有申請。
@@ -2861,7 +2861,8 @@ docker run -d --name research-1747-fetch "${M[@]}" "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli us-patents fetch > /data/logs/1747-fetch.json 2> /data/logs/1747-fetch.err'
 # partial 就看 failed，照原命令再跑一次會從斷點續抓
 docker run --rm --network none "${M[@]}" "${R[@]}" "$IMG" \
-  sh -c 'python -B -m worker.cli us-patents name-map > /data/logs/1747-map.json 2> /data/logs/1747-map.err'
+  sh -c 'python -B -m worker.cli us-patents name-map --manual /data/patent_gazette/name_map_manual.json > /data/logs/1747-map.json 2> /data/logs/1747-map.err'
+# --manual 沒有預設值：漏掉會少手動檔的名稱（鴻海等），也不報錯
 # 統籌 review us_name_review.json 之後
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
 docker run -d --name research-1747-apply --network none --memory 2g --memory-swap 2g "${R[@]}" "$IMG" \

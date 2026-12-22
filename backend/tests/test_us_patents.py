@@ -45,7 +45,7 @@ MORNING = datetime(2026, 12, 23, 1, 0, tzinfo=timezone.utc)
 # 200  2015-06-09  Institute (TW) and B Inc (US)       kept: Taiwan, unmatched
 # 300  2016-01-05  A Tech (CN)                         kept: company 1111 by name
 # 400  2016-01-05  Other Corp (US)                     not kept; cites 100
-# 500  2016-01-12  ABC (US), a short name              not kept
+# 500  2016-01-12  ABC (CN), a short name              not kept
 # 600  2016-01-12  A Tech (TW), withdrawn              not kept
 # D70  1990-05-01  a person (TW)                       kept: before the sessions
 # 800  2014-12-30  Sub Ltd (TW)                        kept: subsidiary of 1111
@@ -84,7 +84,7 @@ ASSIGNEES = [
     ("200", "0", "u-i", "", "The Institute", "3", "L1"),
     ("300", "0", "u-a", "", "A-Tech Corporation", "3", "L3"),
     ("400", "0", "u-o", "", "Other Corp.", "2", "L2"),
-    ("500", "0", "u-c", "", "ABC Inc.", "2", "L2"),
+    ("500", "0", "u-c", "", "ABC Inc.", "2", "L3"),
     ("600", "0", "u-a", "", "A TECH CO., LTD.", "3", "L1"),
     ("D70", "0", "u-p", "Wang", "", "5", "L1"),
     ("800", "0", "u-s", "", "Sub Ltd", "3", "L1"),
@@ -769,7 +769,19 @@ def test_another_map_needs_replace(ready, factory):
     write_map(ready, factory, {"us_patents": [{"name": "A Tech", "exclude": True}]})
     with pytest.raises(pg.Refused, match="--replace"):
         apply(factory, ready)
-    # Without A Tech, 300 (US) is no longer kept; 100 is, unmatched.
+    # Without A Tech, 300 (CN) is no longer kept; 100 is, unmatched.
+    assert apply(factory, ready, replace=True)["rows"]["us_patents"] == 4
+
+
+def test_other_countries_for_a_company_itself_want_a_replace(
+    ready, factory, monkeypatch
+):
+    apply(factory, ready)
+    assert apply(factory, ready)["unchanged"]
+    monkeypatch.setattr(us, "SELF_COUNTRIES", us.SELF_COUNTRIES - {"CN"})
+    with pytest.raises(pg.Refused, match="SELF_COUNTRIES"):
+        apply(factory, ready)
+    # 300 (CN) is no longer kept.
     assert apply(factory, ready, replace=True)["rows"]["us_patents"] == 4
 
 

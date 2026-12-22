@@ -1169,13 +1169,18 @@ def apply(
     require_tables(db)
     manifest = read_manifest(directory)
     data = load_map(directory / NAME_MAP)
-    inputs = {"files": _file_digests(manifest), "name_map": map_digest(data)}
+    inputs = {
+        "files": _file_digests(manifest),
+        "name_map": map_digest(data),
+        "self_countries": sorted(c or "" for c in SELF_COUNTRIES),  # "": none
+    }
     run = _find_run(db)
     if run is not None and run.status == "success" and not replace:
         metadata = run.metadata_json or {}
         if metadata.get("inputs") != inputs:
             raise Refused(
-                "written from other files or another name map: --replace writes again"
+                "written from other files, another name map or other SELF_COUNTRIES:"
+                " --replace writes again"
             )
         if table_counts(db) != metadata["rows"]:
             raise Refused(
