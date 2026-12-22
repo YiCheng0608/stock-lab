@@ -162,7 +162,7 @@ find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results 
 | --- | --- | --- |
 | OrbStack VM（btrfs，上限 64G） | VM 內已用 57G、可用 7.8G；主機上的磁碟檔 agent 量不到（macOS 權限），推算約 68 GB | 約 2.65 GB（正式 DB 約 2 GB、正式 raw 約 0.65 GB） |
 | 研究 volume | 45.7 GB：DB 27.4 GB（索引 9.7 GB）、raw 18.4 GB。2026-12-23 是 30.6 GB：DB 17.1 GB（其中可重用的空頁 0.35 GB）、raw 9.9 GB、`us_patents` 3.5 GB | 隨回補 |
-| 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB | 見上 |
+| 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB。2026-12-23 是 6.9 GB：DB 6.10 GB（其中可重用的空頁 0.49 GB）、raw 0.77 GB、日誌 0.06 GB | 見上 |
 | image＋build cache | 約 2.7 GB＋2.46 GB | |
 | 部署前備份 | 一份，已壓縮（0.64 GiB；原 5.0 GiB，2026-12-10 就地壓縮，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)） | |
 | `stock-lab-data/evidence` | 1.8 GiB | 結案時累積 |
@@ -180,6 +180,7 @@ VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回�
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），[#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) 已做（[主機清理](#主機清理)），待讀回 |
 | 研究 DB 瘦身：刪 53 個重複索引（migration `0071`，正式 DB 也刪）、`data_quality` 的 `instrument` 列只記狀態變化（正式 DB 月增也變小）、研究 DB 刪舊列與衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB；正式 DB 索引約 0.2 GB | [#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)（使用者同意，#1 7574022768）：步驟見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-瘦身1442)；研究 volume 實刪與換檔等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 實轉完、VM 可用 >20 GB |
 | 研究 DB 的 JSON 欄壓縮 | DB 內約 0.35 GB 空頁給新資料用，檔案不變小（JSON 內容縮短 1.02 GB，大多留在原頁內） | [#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)：2026-12-23 已轉換，見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-的-json-壓縮1736) |
+| 正式 DB 的 JSON 欄壓縮第一階段（`ingestion_runs`、`group_daily_scores`、`group_daily_score_archive`） | DB 內約 0.49 GB 空頁（119,803 頁）給新資料用，檔案不變小（JSON 內容從 541 MB 縮成 46 MB） | [#1754](https://github.com/YiCheng0608/stock-lab/issues/1754)：2026-12-23 已轉換；第二階段要做再問使用者（#1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241)） |
 
 **評估過、決定不做的**：
 
@@ -187,7 +188,7 @@ VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回�
 | --- | --- |
 | 刪上一版 backend image（例如 v1.2.108） | 和現行版共用 2.298 GB，獨有只有約 37 MB；留著是回退用 |
 | 刪研究 raw 裡和正式 raw 同雜湊的 sitca 檔（673 檔、約 0.5 GB） | 研究 DB 的 `raw_payloads` 指著研究 volume 的路徑，刪了要靠 `--fallback-raw-dir` 掛正式 raw 才讀得到；raw 壓縮後只剩約 50 MB |
-| 正式 DB `VACUUM` | freelist 是 0，沒有空頁可收 |
+| 正式 DB `VACUUM` | 2026-12-23 JSON 壓縮後有約 0.49 GB 空頁，新資料會先用掉；換檔要另外約 6 GB 空間，還要停排程 |
 | 刪研究 DB 的 `ingestion_runs` | 回補續跑、coverage 與研究報告都讀舊列；刪了會重抓、報缺 |
 | 刪研究 DB 的原始資料表（`market_bars`、`chip_snapshots`、`events` 等） | 研究工具與登記的輪在用，只能從 raw 重讀、沒有一鍵重來 |
 | 重設 OrbStack VM | 會清空所有 volume |
