@@ -23,7 +23,7 @@ import app.db as app_db
 from app.db import Base, enable_sqlite_concurrent_writes, enable_sqlite_foreign_keys
 from app.models import IngestionRun, Instrument, NewsItem, RawPayload, ThemeGroup
 from app.raw_paths import raw_file_exists, read_raw_bytes
-from worker import news_batch, news_llm
+from worker import news_batch, news_llm, news_sources
 from worker.news_batch import RelationMatcher, collect_news
 from worker.news_sources import (
     MAX_RESPONSE_BYTES,
@@ -739,6 +739,134 @@ def test_doctype_after_a_long_prefix_is_still_refused():
     )
     with pytest.raises(NewsSourceError, match="DTD"):
         parse_rss(document, SOURCES_BY_ID["cna"])
+
+
+BARE_AMPERSAND_FEED = FIXTURES / "bare_ampersand.xml"
+CNYES_URL = SOURCES_BY_ID["cnyes"].feeds[0].url
+
+
+def test_bare_ampersands_are_escaped_and_legal_ones_kept():
+    entries, skipped, escaped = parse_rss(
+        BARE_AMPERSAND_FEED.read_bytes(), SOURCES_BY_ID["cnyes"]
+    )
+    # Bare: the caption attribute, title 1, the link query of item 1, and the
+    # undeclared &nbsp; of description 1.
+    assert (skipped, escaped) == (0, 4)
+    assert [entry.title for entry in entries] == [
+        "甲公司收購L&S股權",
+        "A&B <C &D &E",
+        "R&D 與 S&P",
+    ]
+    assert entries[0].url == "https://feed.example/news/1?a=1&b=2"
+    assert entries[0].summary == "前 後".replace(" ", "\u00a0")
+    # The guid is stored as parsed, so an escaped CDATA "&" would show here.
+    assert entries[2].source_item_id == "x&y&amp;z"
+    assert entries[2].url == "https://feed.example/news/3?a=1&b=2"
+
+
+def test_ampersands_in_comments_cdata_and_references_are_not_touched():
+    legal = (
+        b"<?pi a & b?><!-- a & b --><r a='&quot;&apos;&gt;'>&amp;&lt;&#38;&#x26;"
+        b"<![CDATA[a & b &amp; c]]></r>"
+    )
+    assert news_sources._escape_bare_ampersands(legal) == (legal, 0)
+    assert news_sources._escape_bare_ampersands(b"<r>&#xZZ;&foo;&amp &</r>") == (
+        b"<r>&amp;#xZZ;&amp;foo;&amp;amp &amp;</r>",
+        4,
+    )
+    unterminated = b"<r><![CDATA[a & b"
+    assert news_sources._escape_bare_ampersands(unterminated) == (unterminated, 0)
+
+
+RSS_TEXT = (
+    '<?xml version="1.0" encoding="{encoding}"?><rss><channel><item>'
+    "<title>Caf\u00e9 {amp} Bar</title><link>https://feed.example/1</link>"
+    "</item></channel></rss>"
+)
+
+
+def test_bare_ampersand_repair_by_encoding():
+    source = SOURCES_BY_ID["cnbc"]
+    latin = RSS_TEXT.format(encoding="iso-8859-1", amp="&").encode("latin-1")
+    entries, _, escaped = parse_rss(latin, source)
+    assert (entries[0].title, escaped) == ("Caf\u00e9 & Bar", 1)
+
+    # Inserting bytes would corrupt UTF-16: it is not repaired and still fails.
+    utf16 = RSS_TEXT.format(encoding="utf-16", amp="&").encode("utf-16")
+    assert news_sources._escape_bare_ampersands(utf16) == (utf16, 0)
+    with pytest.raises(NewsSourceError, match="format error: not well-formed"):
+        parse_rss(utf16, source)
+    legal = RSS_TEXT.format(encoding="utf-16", amp="&amp;").encode("utf-16")
+    assert parse_rss(legal, source)[0][0].title == "Caf\u00e9 & Bar"
+
+
+@pytest.mark.parametrize(
+    "prolog",
+    [
+        b"<!DOCTYPE rss>",
+        b'<!DOCTYPE rss [<!ENTITY a "b & c">]>',
+        b'<!DOCTYPE rss SYSTEM "https://feed.example/x?a=1&b=2">',
+    ],
+)
+def test_doctype_is_refused_with_bare_ampersands_too(prolog):
+    document = (
+        b'<?xml version="1.0"?>' + prolog + b"<rss><channel><item><title>L&S &a;"
+        b"</title><link>https://feed.example/1</link></item></channel></rss>"
+    )
+    with pytest.raises(NewsSourceError, match="DTD/entity declarations"):
+        parse_rss(document, SOURCES_BY_ID["cnyes"])
+
+
+@pytest.mark.parametrize(
+    ("document", "error"),
+    [
+        # Truncated or unclosed, without a bare "&": same as before.
+        (b"<rss><channel><item>", "no element found: line 1, column 20"),
+        (b"<rss><channel><item></channel></rss>", "mismatched tag: line 1, column 22"),
+        # With one: escaping it is not enough, and the first error is reported.
+        (
+            b"<rss><channel>\n<title>L&S </title>",
+            "not well-formed (invalid token): line 2, column 10",
+        ),
+        (
+            b"<rss><channel>\n<title>L&S </channel></rss>",
+            "not well-formed (invalid token): line 2, column 10",
+        ),
+    ],
+)
+def test_broken_feed_still_fails_with_the_first_error(db, document, error):
+    result = collect_news(
+        db,
+        run_date=RUN_DATE,
+        fetch=FixtureFetcher(overrides={CNYES_URL: _ok(document)}),
+    )
+    assert result["failed_feeds"] == ["cnyes/tw_stock"]
+    run = db.scalar(select(IngestionRun).where(IngestionRun.source == "cnyes"))
+    assert (run.status, run.error) == ("failed", f"tw_stock: format error: {error}")
+    assert "escaped_ampersands" not in run.metadata_json["feeds"][0]
+    assert len(_items(db, source_name="中央社")) == 2
+
+
+def test_repaired_feed_is_stored_and_counted_in_the_run_metadata(db):
+    content = BARE_AMPERSAND_FEED.read_bytes()
+    result = collect_news(
+        db,
+        run_date=RUN_DATE,
+        fetch=FixtureFetcher(overrides={CNYES_URL: _ok(content)}),
+    )
+    assert (result["status"], result["failed_feeds"]) == ("success", [])
+    runs = {run.source: run for run in db.scalars(select(IngestionRun))}
+    feed = runs["cnyes"].metadata_json["feeds"][0]
+    assert (feed["status"], feed["items"], feed["escaped_ampersands"]) == (
+        "success",
+        3,
+        4,
+    )
+    assert "escaped_ampersands" not in runs["cna"].metadata_json["feeds"][0]
+    # The raw capture keeps the document as the source sent it.
+    raw = db.get(RawPayload, _items(db, source_name="鉅亨網")[0].raw_payload_id)
+    payload = json.loads(read_raw_bytes(Path(raw.payload_path)).decode("utf-8"))
+    assert payload["body"] == content.decode("utf-8")
 
 
 def _fetcher(handler):

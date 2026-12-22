@@ -909,7 +909,7 @@ def _collect_source(
 
             # The capture is kept even when the payload does not parse.
             raw_id = _write_unit(db, store_raw)
-            entries, skipped = parse_rss(response.content, source)
+            entries, skipped, escaped = parse_rss(response.content, source)
 
             def store_entries() -> dict[str, Any]:
                 with db.begin_nested():
@@ -923,6 +923,8 @@ def _collect_source(
             result.update(
                 status="success", items=len(entries), skipped=skipped, **counts
             )
+            if escaped:
+                result["escaped_ampersands"] = escaped
         except NewsSourceError as exc:
             db.rollback()
             reset_index()
