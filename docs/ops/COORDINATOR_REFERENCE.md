@@ -46,6 +46,7 @@ Orca relay 重啟時會以 `automatic-restore` 還原已關掉的舊統籌 termi
 - [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs)（PreToolUse）：hook 輸入的 `session_id` 與清單某列的 `session_id` 完全相同，就擋下這個 session 的每個工具呼叫，訊息寫出接手的 terminal 與「請關掉這個分頁」。只比 session id、不看心跳：新統籌跑 `take_over.sh` 之前心跳還記著舊統籌，不受影響；工程師與現任統籌不在清單裡。沒有 `session_id`、資料目錄定不出來、清單不存在或讀不到時不擋，stderr 留一行；讀不懂的列略過（stderr 一行寫列數），其他列照常比對。
 - SessionStart hook（matcher `resume`，同一支 `agent_guard.cjs`）：退役 session 被 resume 時，畫面上立刻印出同一段訊息（`systemMessage`），也放進模型的 context。它結束不了 session：Claude Code 2.1.353 實測 SessionStart 回 `continue: false` 時 session 照常進行回合，所以真正擋下的是上一點。
 - [`coordinator_agent.sh`](../../tools/ops/coordinator_agent.sh)：不 resume 清單裡的 session（exit 3）。
+- 常駐的 monitor（[`retired_tabs.py`](../../tools/ops/retired_tabs.py)，#1761）：清單裡的 session 又在某個 terminal 跑起來時，下一輪關掉那個分頁，記在 `monitor.log`；判定見 [MONITOR](MONITOR.md)「退役統籌的分頁」。
 
 統籌手動補一列（例如清單建立前就被還原過的舊統籌）時，在管理 checkout 跑（`<…>` 換成實際值，時間是 UTC）：
 
