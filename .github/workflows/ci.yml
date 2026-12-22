@@ -110,6 +110,10 @@ jobs:
         run: |
           nproc
           free -g
+      # Many tests start Python processes, and PYTHONDONTWRITEBYTECODE has each of them compile
+      # what it imports again: compiled once here (#1758), nothing is written while they run.
+      - name: Compile once
+        run: python -m compileall -q -j 0 -x 'site-packages|/test/|lib2to3' "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" backend/app backend/worker tools
       # --durations=30 puts the slowest tests in the log (#374). --dist loadgroup runs the
       # tests marked with one xdist_group on one worker, one after another (none is marked in
       # #746's measurement). suite_split.py shard prints the shard's files. The suite_split
@@ -252,6 +256,7 @@ jobs:
         shell: bash
     env:
       IMAGE: stock-lab-backend:ci
+      TEST_IMAGE: stock-lab-backend:ci-compiled
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -293,6 +298,20 @@ jobs:
             ls -l /tmp/shot
             cat /tmp/shot/local-1280.txt
             echo "memory_peak_bytes=$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo unknown)"' | tee -a "$GITHUB_STEP_SUMMARY"
+      # The official Python image has no .pyc of the standard library, so every Python process a
+      # test starts compiled it again: one watchdog test took 22 seconds, 8 with them (#1758).
+      # The tests run in the image plus those files and nothing else (same user, entrypoint,
+      # command and directory); what ships is $IMAGE.
+      - name: Compile once
+        run: |
+          docker build -t "$TEST_IMAGE" - <<EOF
+          FROM $IMAGE
+          USER root
+          RUN python -m compileall -q -j 0 -x 'site-packages|/test/|lib2to3' /usr/local/lib/python3.12 /app/backend/app /app/backend/worker /app/tools
+          USER app
+          EOF
+          same='{{.Config.User}} {{json .Config.Entrypoint}} {{json .Config.Cmd}} {{.Config.WorkingDir}}'
+          test "$(docker image inspect "$TEST_IMAGE" --format "$same")" = "$(docker image inspect "$IMAGE" --format "$same")"
       # The list is tools/ci/docker_suite.json. The whole suite is also collected, not run, so the
       # suite job compares both jobs with the suite as the image sees it. /suite is where the
       # reports go: the container's user (uid 1000) is not the runner's, hence chmod.
@@ -311,7 +330,7 @@ jobs:
           mapfile -t selectors < "$RUNNER_TEMP/suite/selectors.txt"
           test "${#selectors[@]}" -gt 0
           run=(docker run --rm --tmpfs /tmp:exec,mode=1777 -v "$PWD/.git:/app/.git:ro" -v "$RUNNER_TEMP/suite:/suite" -v "$RUNNER_TEMP/xdist:/xdist:ro")
-          pytest=("$IMAGE" python -B -m pytest -p no:cacheprovider -p suite_split)
+          pytest=("$TEST_IMAGE" python -B -m pytest -p no:cacheprovider -p suite_split)
           "${run[@]}" -e PYTHONPATH=/app/backend:/app/tools/ci "${pytest[@]}" -qq --collect-only --suite-report /suite/image-collect.json backend/tests > "$RUNNER_TEMP/collect.log" 2>&1 &
           collect=$!
           status=0

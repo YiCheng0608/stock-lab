@@ -463,7 +463,7 @@ class TheListInTheRepository(unittest.TestCase):
                     env={
                         "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
                         "RUNNER_TEMP": tmp,
-                        "IMAGE": "image",
+                        "TEST_IMAGE": "image",
                         "COLLECT": str(collect),
                         "TESTS": str(tests),
                     },
