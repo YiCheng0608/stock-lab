@@ -31,7 +31,8 @@
 #
 # Usage: dispatch.sh <issue> <slug> --task-file <path> [options]
 #   --provider P      claude (default) or codex, inherits STOCK_AGENT_PROVIDER
-#   --model M         default claude-opus-5-5
+#   --model M         default opus (claude: the CLI's newest opus; codex: the role's
+#                     family, newest in $CODEX_HOME/models_cache.json, #1738)
 #   --effort E        default medium
 #   --base REF        origin/<branch> to start from, default origin/master; fetched first,
 #                     and the new worktree's HEAD must be its tip
@@ -105,7 +106,7 @@ case "$base_branch" in -* | /* | */ | *..* | *[!A-Za-z0-9._/-]*) die "--base: ba
 case "$task_file" in *$'\n'* | *$'\r'*) die "任務檔路徑不能有換行" 64 ;; esac
 find_python
 case "$provider" in
-  claude) model="${model:-claude-opus-5-5}"; effort="${effort:-medium}" ;;
+  claude) model="${model:-opus}"; effort="${effort:-medium}" ;;
   codex)
     mapped="$("$python" "$script_dir/../../backend/worker/agent_provider.py" "${model:-opus}" "$effort")" || die "Codex model/effort 無效" 64
     read -r model effort <<< "$mapped"
@@ -196,7 +197,10 @@ fi
 # there and spawns the login shell (zsh or bash), where the prefix is the same syntax.
 launch="CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 claude --model $model --effort $effort --settings '$settings'"
 if [ "$provider" = codex ]; then
-  launch="STOCK_AGENT_PROVIDER=codex codex --model $model -c model_reasoning_effort=$effort"
+  # "-": no catalog entry for the family, Codex runs its default model (#1738).
+  model_flag=" --model $model"
+  [ "$model" = - ] && model_flag=""
+  launch="STOCK_AGENT_PROVIDER=codex codex$model_flag -c model_reasoning_effort=$effort"
 elif [ "${STOCK_AGENT_PROVIDER-claude}" != claude ]; then
   launch="STOCK_AGENT_PROVIDER=claude $launch"
 fi

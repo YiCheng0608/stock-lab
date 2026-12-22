@@ -11,16 +11,35 @@ import pytest
 from worker import agent_provider as agent, news_llm
 
 
+# A fake catalog (#1738): never the real $CODEX_HOME. Two versions of each family, listed
+# out of priority order, plus a slug of neither family ranked first.
+CATALOG = {
+    "models": [
+        {"slug": "gpt-9-terra", "priority": 0},
+        {"slug": "gpt-6.3-astra", "priority": 4},
+        {"slug": "gpt-6.2-sol", "priority": 5},
+        {"slug": "gpt-7-astra", "priority": 1},
+        {"slug": "gpt-7-sol", "priority": 2, "visibility": "hide"},
+    ]
+}
+
+
+def _catalog(home: Path, catalog: object = CATALOG) -> None:
+    text = catalog if isinstance(catalog, str) else json.dumps(catalog)
+    (home / "models_cache.json").write_text(text, encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     "role,model,effort",
     [
-        ("opus", "gpt-6.3-astra", "medium"),
-        ("sonnet", "gpt-6.3-astra", "low"),
-        ("haiku", "gpt-6.2-sol", "medium"),
+        ("opus", "gpt-7-astra", "medium"),
+        ("sonnet", "gpt-7-astra", "low"),
+        ("haiku", "gpt-7-sol", "medium"),
     ],
 )
 def test_codex_exec(tmp_path, monkeypatch, role, model, effort):
     monkeypatch.setattr(agent, "PROVIDER", "codex")
+    _catalog(tmp_path)
     for key in news_llm.API_KEY_ENV:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("PATH", str(tmp_path))
@@ -51,7 +70,9 @@ print(json.dumps({"type":"turn.completed","usage":{"input_tokens":10,"cached_inp
     prefix, reason = news_llm.preflight()
     assert not reason
     args = news_llm.cli_arguments(role)
-    assert model in args and f'model_reasoning_effort="{effort}"' in args
+    assert args[args.index("--model") + 1] == model
+    assert f'model_reasoning_effort="{effort}"' in args
+    assert agent.model_for(role) == model
     result = news_llm.run_claude_cli("fixture", prefix + args)
     env = news_llm.parse_envelope(result)
     assert env["structured_output"] == {"items": []}
@@ -108,17 +129,29 @@ def test_codex_context(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "provider,flags",
+    "provider,catalog,flags",
     [
         (
             "claude",
-            "--model claude-opus-5-5 --effort xhigh --autocompact 400k --resume abc",
+            CATALOG,
+            "--model opus --effort xhigh --autocompact 400k --resume abc",
         ),
-        ("codex", "--model gpt-6.3-astra -c model_reasoning_effort=medium resume abc"),
+        (
+            "codex",
+            CATALOG,
+            "--model gpt-7-astra -c model_reasoning_effort=medium resume abc",
+        ),
+        ("codex", None, "-c model_reasoning_effort=medium resume abc"),
+        ("codex", {"models": []}, "-c model_reasoning_effort=medium resume abc"),
     ],
 )
 @pytest.mark.skipif(os.name == "nt", reason="POSIX executable fixture")
-def test_coordinator(provider, flags, tmp_path):
+def test_coordinator(provider, catalog, flags, tmp_path):
+    """#1738: Claude by alias; Codex the family's newest slug, none without a catalog."""
+    codex = tmp_path / "codex-home"
+    codex.mkdir()
+    if catalog is not None:
+        _catalog(codex, catalog)
     fake = tmp_path / provider
     fake.write_text('#!/bin/sh\necho "$*"\n')
     fake.chmod(0o755)
@@ -133,6 +166,7 @@ def test_coordinator(provider, flags, tmp_path):
             "STOCK_DATA_DIR": str(tmp_path / "data"),
             "STOCK_AGENT_PROVIDER": provider,
             "STOCK_PYTHON": sys.executable,
+            "CODEX_HOME": str(codex),
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
         },
         capture_output=True,
@@ -207,3 +241,108 @@ def test_codex_no_default_or_unwritable_login(tmp_path, monkeypatch):
     (tmp_path / "auth.json").write_bytes(b"fixture")
     monkeypatch.setattr(os, "access", lambda *a: False)
     assert not news_llm._codex_logged_in(["codex"], {"CODEX_HOME": str(tmp_path)})
+
+
+@pytest.mark.parametrize(
+    "catalog",
+    [
+        None,  # no file
+        "not json",
+        {"etag": "x"},  # no models
+        {"models": "gpt-7-astra"},
+        {"models": [{"slug": "gpt-7-sol", "priority": 1}]},  # no astra
+        {"models": [{"slug": "gpt-7-astra"}]},  # no priority
+        {"models": [{"slug": "gpt-7-astra", "priority": "1"}]},
+        {"models": [{"slug": "gpt-7-astra; rm -rf ~", "priority": 1}]},
+        {"models": [{"slug": "astra-gpt-7", "priority": 1}]},  # family not the suffix
+    ],
+)
+def test_codex_without_catalog_family_runs_default(
+    tmp_path, monkeypatch, capsys, catalog
+):
+    """#1738: no usable catalog entry, no --model; one stderr line names the reason and
+    llm_model falls back to codex-default (exec --json names no model)."""
+    monkeypatch.setattr(agent, "PROVIDER", "codex")
+    monkeypatch.setattr(agent, "_reported", set())
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    if catalog is not None:
+        _catalog(tmp_path, catalog)
+    args = agent.codex_args("sonnet", {"type": "object"})
+    assert "--model" not in args and 'model_reasoning_effort="low"' in args
+    assert agent.model_for("sonnet") == agent.CODEX_DEFAULT
+    err = capsys.readouterr().err.splitlines()
+    assert len(err) == 1 and "running Codex's default model" in err[0]
+    assert str(tmp_path / "models_cache.json") in err[0]
+
+
+def test_codex_home_defaults_to_dot_codex(tmp_path, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".codex").mkdir()
+    _catalog(tmp_path / ".codex")
+    assert agent.codex_model("haiku") == "gpt-7-sol"
+
+
+def _turn(*events: dict) -> str:
+    done = [
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "{}"}},
+        {"type": "turn.completed", "usage": {"input_tokens": 3, "output_tokens": 1}},
+    ]
+    return "\n".join(json.dumps(e) for e in [*events, *done])
+
+
+def test_codex_output_model():
+    """#1738: with --model an event naming another model is refused; without, the model
+    an event names is recorded, else codex-default."""
+
+    def recorded(stdout: str, model: str | None) -> str:
+        return next(iter(json.loads(agent.codex_output(stdout, model))["modelUsage"]))
+
+    assert recorded(_turn(), "gpt-7-astra") == "gpt-7-astra"
+    assert recorded(_turn({"type": "x", "model": "gpt-7-astra"}), "gpt-7-astra")
+    with pytest.raises(ValueError):
+        agent.codex_output(_turn({"type": "x", "model": "gpt-6-astra"}), "gpt-7-astra")
+    assert recorded(_turn(), None) == agent.CODEX_DEFAULT
+    assert recorded(_turn({"type": "x", "model": "gpt-8-astra"}), None) == "gpt-8-astra"
+    with pytest.raises(ValueError):
+        agent.codex_output(
+            _turn({"type": "x", "model": "gpt-8-astra"}, {"type": "y", "model": "z"}),
+            None,
+        )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX executable fixture")
+def test_codex_exec_without_model_records_default(tmp_path, monkeypatch):
+    """#1738: news_llm runs Codex without --model when the catalog is missing and keeps
+    the turn, recording codex-default instead of refusing it."""
+    monkeypatch.setattr(agent, "PROVIDER", "codex")
+    for key in news_llm.API_KEY_ENV:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    (tmp_path / "auth.json").write_bytes(b"fixture")
+    fake = tmp_path / "codex.py"
+    fake.write_text(
+        "import sys, json\n"
+        "if sys.argv[-2:] == ['login', 'status']:\n"
+        "    print('Logged in using ChatGPT', file=sys.stderr); sys.exit(0)\n"
+        "assert '--model' not in sys.argv\n"
+        "sys.stdin.read()\n"
+        "message = {'type': 'agent_message', 'text': json.dumps({'items': []})}\n"
+        "print(json.dumps({'type': 'item.completed', 'item': message}))\n"
+        "usage = {'input_tokens': 4, 'output_tokens': 1}\n"
+        "print(json.dumps({'type': 'turn.completed', 'usage': usage}))\n",
+        encoding="utf8",
+    )
+    prefix = [sys.executable, str(fake)]
+    monkeypatch.setenv("STOCK_CODEX_CLI", json.dumps(prefix))
+    args = news_llm.cli_arguments("sonnet")
+    env = news_llm.parse_envelope(news_llm.run_claude_cli("fixture", prefix + args))
+    assert env["structured_output"] == {"items": []}
+    assert news_llm._usage(env)[0] == agent.CODEX_DEFAULT
+
+
+def test_endpoint_names_the_family(monkeypatch):
+    monkeypatch.setattr(agent, "PROVIDER", "codex")
+    assert agent.endpoint("haiku") == (
+        "codex exec --model <sol newest> -c model_reasoning_effort=medium"
+    )

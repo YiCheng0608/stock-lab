@@ -61,7 +61,7 @@ printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","s
 
 ## resume 統籌
 
-**resume 統籌**（#710）：接回原統籌 session（重開機、terminal 被關）時帶回開啟時的旗標：`claude --resume <session id> --model claude-opus-5-5 --effort xhigh --autocompact 400k`。resume 不保證沿用開啟時的旗標（effort 會重置為預設）；前任 `59660bf2` 11/13 重啟後沒有再壓縮，context 到 793,547、該 session 67% 的成本花在 400K 以上（#708，推測是沒帶 `--autocompact`）。沒帶時還有統籌手冊[「統籌換手」](../COORDINATOR.md#無人值守運作)的 context 門檻（320K）兜底。只接回心跳記的那個 session：[退役清單](#退役清單)裡的 session 已由別人接手，接回後每個工具呼叫都被擋（#1676），也可以用 `bash tools/ops/coordinator_agent.sh <session id>` 接回，它會先查清單與心跳。
+**resume 統籌**（#710）：接回原統籌 session（重開機、terminal 被關）時帶回開啟時的旗標：`claude --resume <session id> --model opus --effort xhigh --autocompact 400k`。resume 不保證沿用開啟時的旗標（effort 會重置為預設）；前任 `59660bf2` 11/13 重啟後沒有再壓縮，context 到 793,547、該 session 67% 的成本花在 400K 以上（#708，推測是沒帶 `--autocompact`）。沒帶時還有統籌手冊[「統籌換手」](../COORDINATOR.md#無人值守運作)的 context 門檻（320K）兜底。只接回心跳記的那個 session：[退役清單](#退役清單)裡的 session 已由別人接手，接回後每個工具呼叫都被擋（#1676），也可以用 `bash tools/ops/coordinator_agent.sh <session id>` 接回，它會先查清單與心跳。
 
 ## 換手偵測
 

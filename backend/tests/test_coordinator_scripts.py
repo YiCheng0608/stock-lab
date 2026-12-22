@@ -799,7 +799,7 @@ def test_dispatch_sends_only_after_tui_idle_is_satisfied(dispatch: Harness) -> N
     assert terminal.endswith(
         f"{ORCA_SHELL}--command COMPOSE_PROJECT_NAME=task-282"
         " CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 claude"
-        " --model claude-opus-5-5 --effort medium"
+        " --model opus --effort medium"
         f" --settings '{_settings(dispatch.root.as_posix())}' --json"
     )
     assert "--add-dir" not in terminal
@@ -843,7 +843,7 @@ def test_dispatch_starts_claude_with_the_task_compose_project(
     assert result.returncode == 0, result.stdout + result.stderr
     ran = (dispatch.fake / "claude.txt").read_text(encoding="utf-8")
     assert ran == (
-        "task-282|1|--model claude-opus-5-5 --effort medium"
+        "task-282|1|--model opus --effort medium"
         f" --settings {_settings(dispatch.task.parent.as_posix())}"
     )
     # The prefix is POSIX syntax: on Windows the terminal's shell is Git Bash whatever Orca's
@@ -8198,12 +8198,25 @@ def test_close_task_goes_on_when_the_sweep_fails(close: Harness, how: str) -> No
     assert line["board"] == "完成"
 
 
-def test_codex_dispatch(dispatch: Harness) -> None:
+@pytest.mark.parametrize("catalog", [True, False])
+def test_codex_dispatch(dispatch: Harness, catalog: bool) -> None:
+    """#1738: the family's newest slug by the catalog's priority; no catalog, no --model."""
     worker = dispatch.repo / "backend" / "worker"
     worker.mkdir(parents=True)
     shutil.copyfile(
         ROOT / "backend/worker/agent_provider.py", worker / "agent_provider.py"
     )
+    if catalog:
+        codex = dispatch.home / ".codex"
+        codex.mkdir()
+        models = [
+            {"slug": "gpt-7-sol", "priority": 1},
+            {"slug": "gpt-6.3-astra", "priority": 3},
+            {"slug": "gpt-7-astra", "priority": 2},
+        ]
+        (codex / "models_cache.json").write_text(
+            json.dumps({"models": models}), encoding="utf-8"
+        )
     result = dispatch.run(
         "dispatch.sh",
         "282",
@@ -8217,8 +8230,9 @@ def test_codex_dispatch(dispatch: Harness) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     command = next(c for c in dispatch.calls("orca") if c.startswith("terminal create"))
+    flags = "--model gpt-7-astra " if catalog else ""
     assert (
-        "STOCK_AGENT_PROVIDER=codex codex --model gpt-6.3-astra -c model_reasoning_effort=low"
+        f"STOCK_AGENT_PROVIDER=codex codex {flags}-c model_reasoning_effort=low"
         in command
     )
     assert "claude" not in command.lower()
