@@ -1569,6 +1569,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0082_workbench_flows', CURRENT_TIMESTAMP)"
         )
     )
+    # 0083 only adds trademark_registrations (#1748), made by create_all with its
+    # indexes; only the research database writes it.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0083_trademark_registrations', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

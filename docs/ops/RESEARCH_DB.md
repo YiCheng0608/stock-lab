@@ -18,6 +18,33 @@
 
 三個變數由 [`app.history_settings`](../../backend/app/history_settings.py) 在程序載入時讀一次。沒設定（或空白）時，就是正式環境的 2024-09-30、2023-09-01 與「不建標的」，由 `backend/tests/test_history_start.py` 驗證。日期只能比預設早，格式不對或比預設晚時，程序起不來。
 
+### 讀壓縮 JSON 欄的 SQL
+
+[JSON 分階段壓縮](CLI.md#sqlite-json-分階段壓縮)啟用後，`json_storage.COLUMNS` 的 11 欄（`ingestion_runs.metadata_json`、季報與月營收的 `data_json`、`events.details_json` 等）可能存成 BLOB。本文的 SQL 一律寫 `sl_json(<欄>)`，例如 `json_extract(sl_json(metadata_json), '$.market')`；階段 0 的一般 JSON 文字經 `sl_json` 原樣回傳，啟用前後同一句都能跑。`sl_json` 由 `app.json_storage.json_reader` 註冊，sqlite3 CLI 沒有這個函式（直接對 BLOB 套 JSON 函式會報 malformed JSON），所以用 backend image 的 Python 跑：
+
+```bash
+# 換值：IMG＝含 #1595 的 backend image；Q＝一或多句 SQL（各句以 ; 結尾，可含 -- 註解）
+Q="$(cat <SQL 檔>)"
+MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v stock-lab-research:/data:ro -e Q="$Q" "$IMG" python -B - <<'PY'
+import os, sqlite3
+from app.json_storage import json_reader
+con = json_reader(sqlite3.connect("file:/data/stock.db?mode=ro", uri=True))
+con.execute("PRAGMA query_only=1")
+sql = ""
+for line in os.environ["Q"].splitlines(keepends=True):
+    sql += line
+    if sqlite3.complete_statement(sql):
+        for row in con.execute(sql):
+            print("|".join("" if v is None else str(v) for v in row))
+        print()
+        sql = ""
+PY
+```
+
+- 研究 volume 以 `:ro` 掛、`mode=ro` 開，不和回補搶寫入；先 `docker ps` 確認沒有 `research-*` 在跑。DB 是 WAL 模式而旁邊沒有 `-shm` 時，`:ro` 掛載下 `mode=ro` 開不了（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)），改成不加 `:ro`、保留 `mode=ro`。
+- 改資料的 SQL（例如季營收的回退）也要用註冊了 `sl_json` 的連線跑（不加 `:ro`、不加 `mode=ro`，照研究庫單一寫入者規則）；`json_remove(sl_json(data_json), …)` 寫回的是一般 JSON 文字，讀取照樣正常，要再壓縮就照 CLI.md 逐表轉換。
+- 程式裡直接讀這 11 欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）；文件裡的 SQL 不在掃描範圍，新寫的照本節。
+
 ## 下市與轉板的標的
 
 研究 DB 由正式 DB 的副本開始，只有現存的標的與 2024 年以來的少數下市股；往前回補時，行情表裡早已下市或轉板的公司都不在 `instruments` 裡。不處理的話，它們的日線會被丟掉，每批還會多一列 `unmatched_bar`，長歷史上的結論就有倖存者偏差。設 `STOCK_HISTORY_CREATE_UNMATCHED=1` 時，collect 對這種代號照 `instruments repair --include-delisted` 的規則建標的（`pipeline.create_history_instrument`）：
@@ -200,7 +227,7 @@
   - **和上面 4,662 的差**：2013～2024 補了 4,764 列。上面的 4,662 是依「那一年有日線」算的窗口季；本命令填所有空著的 `mops_tifrs_zip` 列。其中 104 列的公司在該季所屬年份沒有日線（例如 Q4 的列，公司隔年才有日線），4,771 − 104 = 4,667 就是上面已有 EPS 的家季數。
   - **核對**：55 季和 `t163sb04` 的營收相同 90,988、不同 0、比不到 5（6026 不在 2013Q2、2013Q4、2014Q2 的整包；1519 2021Q2、6243 2023Q3 的成員讀不了）。2026Q2 只比到 1 家：研究 DB 的 `t163sb04` 那季只有 1 列，其他公司是快照來源；相鄰的 2026Q1（相同 1,977）、2026Q3（相同 444）不同都是 0，所以照寫（這季寫 2 列，[決定 7862082811](https://github.com/YiCheng0608/stock-lab/issues/1647#issuecomment-7862082811)）。
   - **現在沒有工具讀這一欄**：研究工具沒有共用的載入會讀 `fundamental_snapshots.revenue`。`evidence_lib._load_quarters` 只讀 EPS；第十五、十六輪的工具讀的是 `data_json` 裡 `t163sb04` 的欄，下市列的 `data_json` 沒有那些欄。之後要用季營收的假設，要讀 `revenue` 欄才會含下市、轉板股；共用載入由用到它的那一輪的工具單加。
-  - **回退**（只清這次填的，用 `revenue_element` 認列；不要在 `xbrl-apply` 或本命令跑的時候執行）：`UPDATE fundamental_snapshots SET revenue = NULL, data_json = json_remove(data_json, '$.revenue_element', '$.revenue_context') WHERE source = 'mops_tifrs_zip' AND json_extract(data_json, '$.revenue_element') IS NOT NULL;`
+  - **回退**（只清這次填的，用 `revenue_element` 認列；不要在 `xbrl-apply` 或本命令跑的時候執行）：`UPDATE fundamental_snapshots SET revenue = NULL, data_json = json_remove(sl_json(data_json), '$.revenue_element', '$.revenue_context') WHERE source = 'mops_tifrs_zip' AND json_extract(sl_json(data_json), '$.revenue_element') IS NOT NULL;`（用註冊 `sl_json` 的連線跑，見[讀壓縮 JSON 欄的 SQL](#讀壓縮-json-欄的-sql)）
 
 **第五十六輪的四個 NOA 科目**：目前沒有假設要用，不回補；之後要用時照 [#1645 提問 7839886506](https://github.com/YiCheng0608/stock-lab/issues/1645#issuecomment-7839886506) 的草案開單。整包都有（季底 instant、沒有維度；帶 `Others` 與連字號的是明細，不取）：
 
@@ -1252,8 +1279,8 @@ from director_shortfall_monthly group by 1, 2, 3;
 select symbol, name, source, market, count(*), min(period_month), max(period_month)
 from director_shortfall_monthly where instrument_id is null group by 1, 3, 4 order by 1;
 -- 每個市場、月、報表的狀態（success 再分有列與 0 家）
-select source, json_extract(metadata_json, '$.market'), status,
-       sum(coalesce(json_extract(metadata_json, '$.empty'), 0)), count(*)
+select source, json_extract(sl_json(metadata_json), '$.market'), status,
+       sum(coalesce(json_extract(sl_json(metadata_json), '$.empty'), 0)), count(*)
 from ingestion_runs where run_type = 'insider_backfill_period' and source in ('irb100', 'irb210')
 group by 1, 2, 3;
 ```
@@ -1840,7 +1867,7 @@ from active group by symbol;
 select source, strftime('%Y', coalesce(start_date, data_as_of)), count(*), count(start_date), count(distinct symbol)
 from margin_ratio_adjustments group by 1, 2;
 -- 上市某一年回應裡的編號數：各季的計數在 ingestion_runs（季查詢會重複列跨季還在的調整，所以 2011 年的編號數不是 2011Q1～Q4 的 entries 加總，要比四季去重後的內容數；月查詢的編號數如 2016-01 的 115 季查詢重現不了）
-select data_as_of, json_extract(metadata_json, '$.entries'), json_extract(metadata_json, '$.reason_rows'), json_extract(metadata_json, '$.inserted')
+select data_as_of, json_extract(sl_json(metadata_json), '$.entries'), json_extract(sl_json(metadata_json), '$.reason_rows'), json_extract(sl_json(metadata_json), '$.inserted')
 from ingestion_runs where run_type = 'margin_ratio_backfill' order by data_as_of;
 -- 上櫃某個月有調整註記的檔數（含讀不出的另列）
 select readable, count(distinct symbol) from margin_ratio_adjustments
@@ -2254,8 +2281,8 @@ docker run -d --name research-1422-events "${R[@]}" "$IMG" \
 ```sql
 -- 每期級別數、基金數、規模合計，對 manifest 記的總計列（AC-2）
 select f.period, count(*) classes, count(distinct f.fund_base_id) funds, sum(f.aum_twd) aum,
-       json_extract(r.metadata_json, '$.aum_twd_total_row') total_row,
-       json_extract(r.metadata_json, '$.raw_sha256') raw_sha256
+       json_extract(sl_json(r.metadata_json), '$.aum_twd_total_row') total_row,
+       json_extract(sl_json(r.metadata_json), '$.raw_sha256') raw_sha256
 from fund_flows_monthly f
 join ingestion_runs r on r.request_key = 'fund_flows:in2201:AA1:' || f.period
 group by f.period order by f.period;
@@ -2352,7 +2379,7 @@ group by 1 order by 1;
 select request_key, status, error from ingestion_runs
 where run_type = 'block_trades_day' and status <> 'success';
 -- 版面的起訖
-select json_extract(metadata_json, '$.layout') layout, min(run_date), max(run_date), count(*)
+select json_extract(sl_json(metadata_json), '$.layout') layout, min(run_date), max(run_date), count(*)
 from ingestion_runs where run_type = 'block_trades_day' and status = 'success' group by 1;
 -- 鉅額股數對同日日線成交股數（日線含鉅額，AC-4）
 select b.trade_date, b.symbol, sum(b.shares) block_shares, m.volume
@@ -2421,9 +2448,9 @@ from y join warrants w on strftime('%Y', w.first_date) <= y.year and strftime('%
 left join instruments i on i.id = w.instrument_id
 group by 1 order by 1;
 -- 某天的權證列數與對到比例（#1428 的抽樣日）
-select run_date, json_extract(metadata_json, '$.warrant_rows') rows_,
-       json_extract(metadata_json, '$.matched_rows_by_method.name_prefix') by_name,
-       json_extract(metadata_json, '$.matched_rows') with_issue_table
+select run_date, json_extract(sl_json(metadata_json), '$.warrant_rows') rows_,
+       json_extract(sl_json(metadata_json), '$.matched_rows_by_method.name_prefix') by_name,
+       json_extract(sl_json(metadata_json), '$.matched_rows') with_issue_table
 from ingestion_runs where run_type = 'tpex_warrants_day'
   and run_date in ('2016-07-15', '2017-01-16', '2023-01-16', '2024-07-15');
 -- 依推法、原因
@@ -2482,9 +2509,9 @@ where g.group_name = 'market' group by 1, 2, 3, 4, 5 order by 1, 2, 3, 4;
 select edition, min(cover_date), min(path_date), min(available_date), max(published_to_pct)
 from governance_evaluations group by 1 order by 1;
 -- 沒完成的頁面與屆、家數不符的級距
-select request_key, status, error, json_extract(metadata_json, '$.mismatches')
+select request_key, status, error, json_extract(sl_json(metadata_json), '$.mismatches')
 from ingestion_runs where run_type = 'governance_evaluations'
-  and (status <> 'success' or json_array_length(json_extract(metadata_json, '$.mismatches')) > 0);
+  and (status <> 'success' or json_array_length(json_extract(sl_json(metadata_json), '$.mismatches')) > 0);
 ```
 
 ## 產業關聯表（#1453）
@@ -2537,9 +2564,9 @@ select f.edition, f.year, f.table_kind, count(*) cells,
        min(f.data_as_of), min(f.available_date), min(f.available_basis)
 from io_flows f group by 1, 2, 3 order by 1, 2, 3;
 -- 合計不符、文字格與沒完成的表
-select request_key, status, error, json_extract(metadata_json, '$.totals.mismatches'),
-       json_extract(metadata_json, '$.totals.beyond_rounding'),
-       json_array_length(json_extract(metadata_json, '$.text_cells'))
+select request_key, status, error, json_extract(sl_json(metadata_json), '$.totals.mismatches'),
+       json_extract(sl_json(metadata_json), '$.totals.beyond_rounding'),
+       json_array_length(json_extract(sl_json(metadata_json), '$.text_cells'))
 from ingestion_runs where run_type = 'io_tables' and request_key not like '%annual-page%';
 ```
 
@@ -2628,11 +2655,11 @@ select survey_year, industry_rev, count(*) rows, count(distinct industry_code) i
        min(available_date), max(available_date)
 from occupation_employment group by 1, 2 order by 1;
 -- 各年的格數（有值／不詳／無／分不出）、表 1 不符、缺的列與失敗
-select request_key, status, error, json_extract(metadata_json, '$.cells'),
-       json_extract(metadata_json, '$.table1.mismatches'),
-       json_extract(metadata_json, '$.repair.lacking'),
-       json_extract(metadata_json, '$.details.sum_mismatches'),
-       json_extract(metadata_json, '$.details.absent_blocks')
+select request_key, status, error, json_extract(sl_json(metadata_json), '$.cells'),
+       json_extract(sl_json(metadata_json), '$.table1.mismatches'),
+       json_extract(sl_json(metadata_json), '$.repair.lacking'),
+       json_extract(sl_json(metadata_json), '$.details.sum_mismatches'),
+       json_extract(sl_json(metadata_json), '$.details.absent_blocks')
 from ingestion_runs where run_type = 'occupation_survey' and request_key like '%:year';
 ```
 
@@ -2728,9 +2755,9 @@ from patent_grants group by 1 order by 1;
 select count(distinct g.instrument_id) from patent_grants g join instruments i on i.id = g.instrument_id
 where i.status != 'active';
 -- 各期的件數、對應計數、失敗與重產
-select request_key, status, error, json_extract(metadata_json, '$.grants'), json_extract(metadata_json, '$.taiwan_grants'),
-       json_extract(metadata_json, '$.matched'), json_extract(metadata_json, '$.subsidiary'),
-       json_extract(metadata_json, '$.ambiguous'), json_extract(metadata_json, '$.mdtm')
+select request_key, status, error, json_extract(sl_json(metadata_json), '$.grants'), json_extract(sl_json(metadata_json), '$.taiwan_grants'),
+       json_extract(sl_json(metadata_json), '$.matched'), json_extract(sl_json(metadata_json), '$.subsidiary'),
+       json_extract(sl_json(metadata_json), '$.ambiguous'), json_extract(sl_json(metadata_json), '$.mdtm')
 from ingestion_runs where run_type = 'patent_gazette' order by request_key;
 -- 每年對到上市櫃的件數裡，公司之後下市的件數與家數（AC-3）
 select strftime('%Y', g.announce_date) year,
@@ -2744,6 +2771,55 @@ from patent_grants where match_method is not null group by 1, 2 order by 1, 2;
 -- 可得日待補的列
 select count(*) from patent_grants where available_date is null;
 ```
+
+## 商標公報（#1748）
+
+研究 DB 的 `trademark_registrations`（一期、一件、一位公司權利人一列，只存權利人有台灣地址的案；個人不寫列），來源是智慧局商標註冊案公報 2011-09（卷 38 第 17 期）起每期的 `RegContent.xml`，給 TM1（近 12 個月新註冊商標數，Hsu 等 2022）用。來源、端點與使用條件見 [DATA_SOURCES「商標公報」](../DATA_SOURCES.md#商標公報)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫期別、年度與計數；含權利人名稱的明細放 `<資料目錄>/evidence/1748/`。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。
+
+**命令**（[`worker.trademark_gazette`](../../backend/worker/trademark_gazette.py)，[CLI](CLI.md#現有-worker-cli)）：抓取與寫入分開，都只在研究 DB 的環境跑。TLS、完整性（位元組數等於 `SIZE`）、間隔、避開的時段、失敗計數、磁碟下限、raw 的存法與名稱對照的規則都和[專利公報](#專利公報1522)相同，這裡只寫不同的地方。
+
+- `trademark-gazette fetch`：不寫 DB、不持有維護模式。
+  - 期別讀 `bulletin/detail`（每次跑 1 個 HTTP 請求，不帶使用者或專案的資訊），清單裡有一筆讀不懂就整次失敗，不會漏期；第一期到最新一期之間清單沒有的期列在 `missing_in_listing`。
+  - 檔內沒有卷期，用公告日核對：第 1 期是 1 月 1 日、第 2 期是 1 月 16 日，一年 24 期。多數案的 `SDate` 不是這一天，那期算失敗、不存；少數案不同時照存，列在 `problems`、件數在 `other_dates`。`problems` 與錯誤訊息只寫有公司權利人的註冊號，其他的不寫號碼。
+  - 件數不等於 `total-count`、同一註冊號兩筆內容不同，也算失敗；內容相同的重複只留一筆（`duplicates`）。
+  - 沒有 `--recheck`：檔案重產後的新版不比對，存的是第一次抓到的版本。
+- `trademark-gazette apply`：寫 `trademark_registrations`，每期一列 `ingestion_runs`（`request_key=trademark_gazette:<卷期>`）、一個 commit。對照表直接讀專利的 `patent_gazette/name_map.json`；商標才要的手動項目加進同一份手動檔，重產 `name-map` 後兩邊各跑一次 `apply --rematch`（商標這邊會連同各期 run metadata 的對照計數一起重算）。
+
+**每列**：`volume`、`issue`、`announce_date`（該期公告日）、`register_number`、`application_number`、`filing_date`、`mark_type`（`0` 商標、`1` 團體商標、`2` 證明標章、`3` 團體標章）、`service_mark`、`classes`（尼斯類別，例 `009,035`）、`class_count`、`owner_count`、`owner_seq`（檔內順序）、`owner_name_zh`、`owner_name_en`、`owner_region`（縣市；外國是國別）、`instrument_id`、`parent_instrument_id`、`match_method`、`match_basis`、`available_date`、`available_rule`、`source=tipo_trademark_gazette`、`raw_payload_id`、`data_as_of`、`collected_at`。唯一鍵是（卷、期、註冊號、權利人序號）。缺值留空、不補零。有台灣權利人的案，每一位**公司**權利人是一列，含外國的共同權利人；`owner_count` 是原檔的權利人數，`owner_seq` 是原檔的位置，中間缺號就是還有沒寫列的權利人。算件數時用 `count(distinct register_number)`；全部是個人的案不在表裡，台灣權利人總件數看 run metadata 的 `taiwan_cases`。
+
+**可得日**：公告日之後第 2 個上市交易日，規則與補法同專利。2011-09～2014-07 的期是 2014-08 事後一次上架，可得日仍照公告日推，是假設。
+
+**個人權利人不寫列，只逐期計數**（`withheld`；[決定 7949401421](https://github.com/YiCheng0608/stock-lab/issues/1748#issuecomment-7949401421) 第 3 點：留註冊號就查得到是誰）。解析時就把不是公司的名稱丟掉，之後的列、log、錯誤訊息與 manifest 都拿不到。算公司的規則（中文名優先，沒有中文名才看英文名）：
+- 中文名去空白後以「公司」結尾（有限公司、股份有限公司、分公司等）；只有字尾沒有名字的不算。
+- 整串是英文時，以 `LTD`、`LIMITED`、`INC`、`INCORPORATED`、`INCORPORATION`、`CORP`、`CORPORATION`、`COMPANY`、`LLC`、`LLP`、`PLC`、`GMBH` 結尾（`Co., Ltd.` 屬 `LTD`）。單獨的 `CO` 不算，它也是姓氏。
+- 「某某即某某公司」（「即」前面有兩個字以上）與名稱裡有「、」「；」「/」（含全形）的一律不算公司；中文名裡有逗號的也不算（英文的 `Co., Ltd.` 不受影響），可能含個人姓名；2026-12-22 核對過，對照表以「公司」結尾的名稱有 12 個因此對不到，都是申報裡的海外子公司寫法，沒有上市櫃公司本身。
+- 公司的英文名另外要自己以上列英文字尾結尾才存。
+- 學校、協會、基金會、機關也不寫列。名稱裡有「公司」卻不算公司的位數在 `withheld_company_word`。
+
+**台灣地址**：地址以台灣縣市（含 2010、2014 年改制前的名稱）或縣轄市開頭；只存縣市，後面的字不存。看不出是縣市也不像國名的地址，`owner_region` 留空。
+
+**每期的計數**（`ingestion_runs.metadata_json`）：`cases`（總件數）、`taiwan_cases`（台灣權利人件數）、`rows`。有台灣權利人的案，每位權利人恰好算一種：寫列的是 `matched`（上市櫃本身）、`subsidiary`、`ambiguous`（同名多家）、`unmatched`、`no_instrument`；不寫列的是 `withheld`（不是公司）、`no_name`（沒有名稱）。另有 `no_address_owners`、`no_address_companies`（地址空白的權利人與其中的公司）、`unread_addresses`（有寫但看不懂的地址，例 `TAIWAN`，不當台灣）、`unread_places`（像地名但不在縣市清單的地址）、`other_dates`、`duplicates`、`problems`。
+
+**限制**（TM1 登記時要處理）：
+- **對到的數是下限**，原因同專利；2012 年以前沒有 XBRL 整包，之後下市的公司對不到，研究從 2013 年起用。
+- **子公司只到最新一份 Q4 之後的 6-30**：2026-12-22 用現有對照表試，2026-12-01 期的子公司是 0 件，要等對照表更新後 `--rematch`。
+- **地址空白的權利人不算台灣**：三期抽樣裡有 4 位對得到上市櫃公司，因此沒有收。
+- **件數集中**：一期裡最多的一家可占對到件數的二到四成，用件數排序前要先定標準化。
+- **檔案會重產**：抓到的是伺服器當時的版本；`MDTM` 記在 manifest 與 run metadata。
+
+**研究 DB 的回補**（由統籌在 #1748 各留一則 `決定：` 起跑；`IMG` 是含 #1748 的 backend image，`R` 同「跑一批」）：
+
+```bash
+# 1. 抓取（要連網，不寫 DB）
+docker run -d --name research-1748-fetch --memory 1g --memory-swap 1g "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette fetch > /data/logs/1748-fetch.json 2> /data/logs/1748-fetch.err'
+# 2. 寫入（研究 volume 同時只有一個寫入者；研究 DB 已在 head 時不跑 init-db）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette apply > /data/logs/1748-apply.json 2> /data/logs/1748-apply.err'
+```
+
+**試跑**（2026-12-22，暫存 DB，0 個請求：讀 #1549 存的三期原檔與研究 volume 的對照表）：2014-06-01、2018-06-01、2026-12-01 三期 9,345 件、台灣權利人 6,843 件，寫入 3,963 列，另有 2,998 位權利人不是公司、只計數；6.9 秒，記憶體峰值 187 MiB；對到本身 141／131／182 件（45／45／38 家）。每列連索引約 295 bytes。全歷史估 raw gzip 約 230 MB、約 49 萬列、DB 約 145 MB。
 
 ## 原物料與能源價格（#1559）
 
@@ -2815,9 +2891,9 @@ select source, series_code, min(period), max(period),
        count(distinct vintage) vintages, min(available_date), max(available_date)
 from commodity_prices group by 1, 2 order by 1, 2;
 -- 每次執行每個檔的寫入計數
-select request_key, status, records, json_extract(metadata_json, '$.inserted'),
-       json_extract(metadata_json, '$.revised'),
-       json_extract(metadata_json, '$.stored')  -- 0：檔案 sha256 和上一份相同，沒有另存 raw
+select request_key, status, records, json_extract(sl_json(metadata_json), '$.inserted'),
+       json_extract(sl_json(metadata_json), '$.revised'),
+       json_extract(sl_json(metadata_json), '$.stored')  -- 0：檔案 sha256 和上一份相同，沒有另存 raw
 from ingestion_runs where run_type = 'commodity_prices' order by id;
 ```
 

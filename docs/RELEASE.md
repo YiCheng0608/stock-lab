@@ -22,18 +22,27 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 
 ## 部署
 
-`deploy.sh <tag> [--checkout DIR] [--project NAME] [--operator NAME] [--wait-timeout SEC] [--web-port N] [--api-port N] [--env-file PATH] [--no-comment] [--python EXE]`。
+`deploy.sh <tag> [--checkout DIR] [--project NAME] [--operator NAME] [--wait-timeout SEC] [--web-port N] [--api-port N] [--env-file PATH] [--claude-code-version X.Y.Z] [--codex-version X.Y.Z] [--no-comment] [--python EXE]`。
 
 - **發佈 checkout**（`--checkout`，預設 `STOCK_RELEASE_DIR`、再來是 `~/stock-lab-release`）是 compose 的 project 目錄：tag 在這裡 checkout，build context 與 `docker-compose.yml` 都是該 tag 的；`.env`（[容器內的 claude 與 gh 認證（.env）](ops/SETUP.md#容器內的-claude-與-gh-認證env)，不進 Git、git 忽略它，不算未 commit 的改動）也放在這裡。要從另一個 checkout 執行：checkout tag 會改寫發佈 checkout 的檔案，腳本在發佈 checkout 裡就拒絕。
 - **compose project**（`--project`，預設 `STOCK_COMPOSE_PROJECT`、再來是 `stock-lab`）：image 是 `<project>-backend:<tag>`（api、scheduler）與 `<project>-web:<tag>`，資料在 volume `<project>_stock-data`。`COMPOSE_PROJECT_NAME` 不採用：任務 session 的它是 `task-<issue>`（[本機檢查](WORKFLOW.md#本機檢查)）。
 - `--wait-timeout`：`compose up --wait` 等服務 healthy 的秒數，預設 300。`--no-comment` 不在 #1 留言，只用於臨時 checkout 與 project 的演練（[`tools/compose/deploy_smoke.sh`](../tools/compose/deploy_smoke.sh)，CI `compose` job）。演練成功後也會跑真的[主機清理](ops/LOCAL.md#主機清理)，在主機上演練時先設 `STOCK_SWEEP=off`。
 - `WEB_PORT`、`API_PORT`、`STOCK_ENV_FILE`（[Docker compose](ops/SETUP.md#docker-compose)）：呼叫端 shell 裡的這三個變數一律丟掉，避免剛跑過 smoke 的 shell 把正式 project 換到別的埠或 env file。compose 改從發佈 checkout 的 `.env`、再來是 compose 檔的預設取得；要指定時用 `--web-port`、`--api-port`、`--env-file`（演練用）。
 
+**CLI 版本**（#1740，使用者 2026-12-22 決定 [7931439366](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7931439366)）：backend image（api、scheduler）裝的 Claude Code 與 Codex 跟主機同一版，因為 `sonnet` 這類別名對到哪個模型由 CLI 版本決定。
+
+- `deploy.sh` 在 build 之前以 [`cli_versions.py`](../tools/ops/cli_versions.py) 讀主機的 `claude --version`、`codex --version`，用 `docker compose build --build-arg` 傳給 `backend/Dockerfile` 的 `CLAUDE_CODE_VERSION`、`CODEX_VERSION`。Dockerfile 裡的值只是 CI 與開發 build 的預設，部署不會退回它。不走 compose 檔的 `args`：compose 檔是該 tag 的，#1740 以前的 tag 沒寫就會不知不覺用預設。
+- 主機更新了 CLI、沒有新 tag 時，以目前的 tag 重跑 `deploy.sh` 就換上新版：版本是 build arg，變了 Docker 就不沿用用到它的快取。Dockerfile 的這兩個 ARG 宣告在 apt、gh、pip 各層之後，所以換版只重跑 npm 安裝與它後面的小層。build 期間 `deploy.sh` 拿著四把鎖，不要把這兩個 ARG 移回前面。
+- **回退或釘版**：`--claude-code-version X.Y.Z`、`--codex-version X.Y.Z`，給了哪個就用哪個、不讀主機的那個 CLI（只收完整版本號，`latest` 會 exit 64）。新版 CLI 出問題時用它；部署上一個 tag 回不到舊 CLI，那次 build 一樣讀主機。選項不會記住，下次部署沒帶就又跟主機。釘版期間 `patrol.sh` 會標出來，重跑 `deploy.sh`（含[含 migration 的版本](#含-migration-的版本)第 6 步）要保留指定版本就再帶同一個選項。呼叫端 shell 的 `CLAUDE_CODE_VERSION`、`CODEX_VERSION` 不採用。主機沒裝 codex（例如 Windows 備援機）時也用 `--codex-version` 指定。
+- 用到的版本與來源（`host` 或 `option`）記在部署記錄與輸出 JSON 的 `cli_versions`，以及 #1 留言。image 實際裝的版本用 `docker compose -p stock-lab exec scheduler claude --version`（`codex --version`）讀回。
+- `patrol.sh` 每次印一行 `CLI 版本：claude 容器 …／主機 …；codex 容器 …／主機 …`，不同時加「不一致」與重新部署的提示；`deploy.json` 記的來源是 `option` 的那個改標「指定版本（部署時用選項）」，不提示重新部署，免得照提示做把回退蓋掉。容器端讀的是兩個套件的 `package.json`，不啟動 CLI。scheduler 不在、讀不到或 docker 5 秒沒有回答時印「讀不到」與原因；只印，不影響名額與 exit 碼，要不要重新部署由統籌決定。換版後讀回下一輪新聞判讀的狀態與 `llm_model`，壞了就用上面的選項回退。
+
 下列任一情況拒絕並 exit 1，發佈 checkout 的 HEAD、工作樹與 tag，以及 image、容器、volume 都不變（在 fetch 之後才發現的拒絕，會刪掉 fetch 新建的 tag ref；部署前就有的同名 tag 保留；DB revision 一項與 build 後再查的早上時段在 build 之後，只多出新 build 的 image）：
 
 | 檢查 | 拒絕條件 |
 | --- | --- |
 | 工作樹 | 有未 commit 的改動（含未追蹤的檔；git 忽略的檔不算），或有 `index.lock`／`MERGE_HEAD` |
+| CLI 版本（#1740） | 主機的 `claude` 或 `codex` 不在 PATH、`--version` 失敗或 30 秒沒有回答、印出的不是 `2.1.354 (Claude Code)`／`codex-cli 0.179.0` 這種格式，而且沒有用選項指定該 CLI 的版本。訊息寫出原因與要加的選項 |
 | tag | `git ls-remote origin` 沒有這個 tag |
 | CI | tag 所在 commit **自己的** CI（`gh run list --commit <sha> --workflow CI`）最新一次（run id 最大的，同時建立的 run 列出順序不定）不是 success：紅、執行中或沒有都拒絕。不要求是 master 的祖先（`release/v1` 的 commit 有自己的 CI） |
 | 排程 | volume 的 `locks/` 的 daily、news、watchdog、statements 鎖（[daily／news 工作的註冊與管理](ops/platform/windows.md#dailynews-工作的註冊與管理)，與 job 同一套檔案鎖）有任一被持有（statements 是每天 09:10 的季報 job，#1643）。四把鎖由 `docker exec` 在該 project 一個執行中、掛著 volume 的容器內以 `worker.job lock --keep-stdin` 取得：scheduler 優先，沒有時用 api 或 `compose run` 的臨時容器（手動跑的 job 也在這裡被擋下）。鎖持有到新容器起來、讀回完成（`deploy.sh` 關閉 stdin 或中途結束就釋放）；job 在這段時間起跑會記 `already_running`。舊容器被 `up` 換掉時鎖隨它釋放，新 scheduler 只在下一個觸發時間才跑 job。api、scheduler 都沒在執行時沒有 job 能持有鎖，不取鎖（輸出 `"locks": "none"`） |
@@ -41,14 +50,14 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 | 版本 | tag 早於 #340（tag 的 `docker-compose.yml` 沒有 `STOCK_RELEASE_TAG`）：那一版的 image 不帶 tag，部署後無法核對跑的版本。早於 #314 的 tag 也屬於這種 |
 | DB revision（#456） | build 之後、換任何容器之前，新 backend image 的臨時容器（`docker run --rm --network none`，volume 以 `:ro` 唯讀掛載，[`db_revision.py`](../tools/ops/db_revision.py) 經 stdin 傳入）以 `mode=ro` 讀 volume 裡 DB 的 `alembic_version`，與該 image 的 alembic head（`app/migration_revisions.py` 最後一個）比對，不相同就拒絕。**落後**（DB 的 revision 在 tag 的 chain 裡但較舊）：訊息寫出兩個 revision，stderr 印出開維護模式（scheduler 是 #468 以前的 image 時改為停 scheduler）、備份、換 tag 與 `init-db` 的命令，照[含 migration 的版本](#含-migration-的版本)做完再以同一個 tag 重跑。**超前**（DB 的 revision 不在 tag 的 chain 裡，例如部署回舊 tag）：照[版本回退](#版本回退)。沒有 `<project>_stock-data` volume（先查，`docker run -v` 會建出空的）、volume 裡沒有 `stock.db`、`alembic_version` 不是恰好一列也拒絕。輸出的 JSON 多 `db_revision`、`head` 兩欄。腳本不跑 `init-db`、不寫 DB。這一項拒絕時剛 build 的 image 留著（之後的 build 走快取），發佈 checkout 退回部署前的 HEAD（原本在 branch 上就回到該 branch），fetch 新建的 tag ref 刪掉 |
 
-全部通過後依序：fetch 該 tag（本機已有同名但指向別處的 tag 時 fetch 失敗，拒絕）→ `git checkout <tag>`（detached HEAD）並讀回 HEAD → `docker compose build`（`STOCK_RELEASE_TAG=<tag>`、`STOCK_GIT_HEAD=<該 commit>`，image 內的 `STOCK_IMAGE_TAG`／`STOCK_GIT_HEAD` 就是這兩個）→ 以新 image 唯讀比對 DB revision（上表最後一列）→ 再查一次早上時段 → 在新 image 的臨時容器把部署記錄寫進 volume → `docker compose up -d --no-build --wait` → 讀回三個服務跑的都是該 tag 的 image、新 scheduler 自己的版本核對（`watchdog_helper.py deploy-image`）是 ok → 在新 scheduler 跑 `maintenance off --only-manual`，關掉手動開的維護模式，結果補寫進部署記錄的 `maintenance`（#468）→ 釋放鎖 → 刪舊版 image（下段）→ 主機清理（[`sweep.sh`](../tools/ops/sweep.sh)，[本機路徑「主機清理」](ops/LOCAL.md#主機清理)）→ 在 #1 留言。macOS 主機裝了事件 monitor 的主機 runner 時（[MONITOR「主機 runner」](ops/MONITOR.md)，#1509），它跑的是發佈 checkout 的 `tools/ops`：checkout 換 tag 後，常駐的 monitor 在下一輪之前記 `code_changed` 結束，launchd 一兩分鐘內重起成新版，部署不必另外操作；`bash tools/ops/monitor_runner.sh status` 可確認。
+全部通過後依序：fetch 該 tag（本機已有同名但指向別處的 tag 時 fetch 失敗，拒絕）→ `git checkout <tag>`（detached HEAD）並讀回 HEAD → `docker compose build`（上面的兩個 CLI 版本、`STOCK_RELEASE_TAG=<tag>`、`STOCK_GIT_HEAD=<該 commit>`，image 內的 `STOCK_IMAGE_TAG`／`STOCK_GIT_HEAD` 就是這兩個）→ 以新 image 唯讀比對 DB revision（上表最後一列）→ 再查一次早上時段 → 在新 image 的臨時容器把部署記錄寫進 volume → `docker compose up -d --no-build --force-recreate --wait`（三個容器都重建：同一個 tag 重 build 後 tag 會指到新的 image，內容沒變的 web 不強制重建就會留在舊的，下一步核對不過，#1740）→ 讀回三個服務跑的都是該 tag 的 image、新 scheduler 自己的版本核對（`watchdog_helper.py deploy-image`）是 ok → 在新 scheduler 跑 `maintenance off --only-manual`，關掉手動開的維護模式，結果補寫進部署記錄的 `maintenance`（#468）→ 釋放鎖 → 刪舊版 image（下段）→ 主機清理（[`sweep.sh`](../tools/ops/sweep.sh)，[本機路徑「主機清理」](ops/LOCAL.md#主機清理)）→ 在 #1 留言。macOS 主機裝了事件 monitor 的主機 runner 時（[MONITOR「主機 runner」](ops/MONITOR.md)，#1509），它跑的是發佈 checkout 的 `tools/ops`：checkout 換 tag 後，常駐的 monitor 在下一輪之前記 `code_changed` 結束，launchd 一兩分鐘內重起成新版，部署不必另外操作；`bash tools/ops/monitor_runner.sh status` 可確認。
 
 **舊版 image**（#941）：部署核對通過後，`<project>-backend`／`<project>-web` 只留這次部署的 tag 與上一版（回退用：部署前 scheduler 跑的 tag，沒有 scheduler 時看 api；不知道或跟這次同一個 tag 時，留其餘 tag 裡最新 build 的那個），其餘 tag 以 `repository:tag` 刪除、不加 `-f`；任何容器（含已停止的）在用的、名稱是任務的 tag（`t<issue>`、`task-<issue>`，由結案與主機清理處理）、其他 repository 與 base image 都不動。結果在輸出 JSON 的 `release_images`（`release_image_removed`／`release_image_kept`／`release_image_failed`），主機清理的 JSON 在 `sweep`；刪不掉或清理失敗只記在這兩欄，部署照樣成立（exit 0）。拒絕或失敗（exit 1、3）的部署不刪 image、不跑主機清理。
 
 **部署記錄**在 volume 的 `/data/logs/deploy.json`（`<project>_stock-data`），每次部署覆寫，歷史在 #1 留言；寫的時候舊 scheduler 的看門狗鎖仍被持有，看門狗不會讀到一半：
 
 ```json
-{"tag": "v1.1.0", "HEAD": "<完整 SHA>", "image": "stock-lab-backend:v1.1.0", "web_image": "stock-lab-web:v1.1.0", "previous_image": "<部署前 scheduler 的 image，沒有為 null>", "deployed_at": "2026-11-03T02:00:00Z", "operator": "<--operator>", "project": "stock-lab", "checkout": "<發佈 checkout>", "maintenance": "none"}
+{"tag": "v1.1.0", "HEAD": "<完整 SHA>", "image": "stock-lab-backend:v1.1.0", "web_image": "stock-lab-web:v1.1.0", "previous_image": "<部署前 scheduler 的 image，沒有為 null>", "deployed_at": "2026-11-03T02:00:00Z", "operator": "<--operator>", "project": "stock-lab", "checkout": "<發佈 checkout>", "cli_versions": {"claude_code": {"version": "2.1.354", "source": "host"}, "codex": {"version": "0.179.0", "source": "host"}}, "maintenance": "none"}
 ```
 
 `maintenance`（#468）是新容器核對通過後，`deploy.sh` 對手動維護模式做了什麼：`turned_off`（[含 migration 的版本](#含-migration-的版本)第 1 步手動開的，已關掉）、`none`（沒開）、`kept_command_held`（回補或回測持有，不動）、`failed`（關不掉；部署照樣成立，看門狗 12 小時後提醒）。這一欄在 `compose up` 之後才補寫，所以 `up` 或讀回失敗的部署記錄沒有它。
@@ -62,6 +71,7 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 
 - HEAD：`<完整 SHA>`
 - image：`stock-lab-backend:v1.1.0`（api、scheduler）、`stock-lab-web:v1.1.0`（web）；前一版 `stock-lab-backend:v1.0.1`
+- Claude Code：`2.1.354`（host）；Codex：`0.179.0`（host）（host＝跟主機；option＝部署時指定）
 - compose project：`stock-lab`；發佈 checkout：`<發佈 checkout>`
 - 操作者：<--operator>；時間：<deployed_at>（UTC）
 - 維護模式：`<maintenance>`（turned_off＝手動開的已在部署後關掉；none＝沒開；kept_command_held＝回補或回測持有，不動；failed＝關不掉，看門狗 12 小時後提醒）
@@ -77,7 +87,7 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
 | 1 | 拒絕，容器、volume 與發佈 checkout 都沒變（DB revision 或 build 後的早上時段拒絕時多了新 build 的 image）；依訊息處理後再跑 |
 | 3 | checkout 已開始後某一步失敗。寫記錄之前（checkout、build）：容器仍跑前一版，記錄也是前一版的；寫記錄之後（`up`、讀回）：看門狗會回報 scheduler 的 image 與記錄不符。修好原因後以同一個 tag 再跑 |
 | 4 | 已部署、記錄已寫，只有 #1 留言失敗：手動補留言 |
-| 2、64 | 環境或參數錯誤，沒有動作：找不到 docker、Docker Desktop（macOS 是 OrbStack）沒開；拿鎖的容器 120 秒內沒有回應；拿鎖的容器是 #340 之前的 image，它的 `worker.job` 不認得 `--keep-stdin`：先 `docker compose -p <project> stop` 停掉舊容器再部署（#342 切換時若已有舊的 scheduler 或 api 在跑也一樣）；`DEPLOY_NOW` 不是含時區的 ISO 時間（64） |
+| 2、64 | 環境或參數錯誤，沒有動作：找不到 docker、Docker Desktop（macOS 是 OrbStack）沒開；拿鎖的容器 120 秒內沒有回應；拿鎖的容器是 #340 之前的 image，它的 `worker.job` 不認得 `--keep-stdin`：先 `docker compose -p <project> stop` 停掉舊容器再部署（#342 切換時若已有舊的 scheduler 或 api 在跑也一樣）；`DEPLOY_NOW` 不是含時區的 ISO 時間（64）；`--claude-code-version`、`--codex-version` 不是完整版本號（64） |
 
 ## 含 migration 的版本
 
@@ -128,7 +138,11 @@ chflags -R nouchg ~/stock-lab-backups/<舊的目錄名> && rm -r ~/stock-lab-bac
 git -C "$R" fetch --quiet --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
 git -C "$R" -c advice.detachedHead=false checkout --quiet "refs/tags/$TAG"
 git -C "$R" show "${TAG}:backend/app/migration_revisions.py" | grep -o '"0[0-9]*_[a-z_]*"' | tail -1   # tag 的 head
-(cd "$R" && STOCK_RELEASE_TAG="$TAG" STOCK_GIT_HEAD="$(git rev-parse HEAD)" docker compose -p "$P" build api)
+#    兩個 CLI 版本要和第 6 步的 deploy.sh 相同，那次 build 才走快取（上節「CLI 版本」；Windows 的
+#    python3.12 寫 python）。釘版時 CV、XV 直接寫指定的版本，第 6 步帶同樣的選項。讀不到版本就停在這裡
+CV="$(python3.12 "$TOOLS/cli_versions.py" host claude)" && XV="$(python3.12 "$TOOLS/cli_versions.py" host codex)" && \
+  (cd "$R" && STOCK_RELEASE_TAG="$TAG" STOCK_GIT_HEAD="$(git rev-parse HEAD)" docker compose -p "$P" build \
+    --build-arg "CLAUDE_CODE_VERSION=$CV" --build-arg "CODEX_VERSION=$XV" api)
 
 # 4. 以新 image 升級正式 DB（臨時容器；正在跑的舊 api 不受影響）
 (cd "$R" && STOCK_RELEASE_TAG="$TAG" docker compose -p "$P" run --rm --no-deps api python -m worker.cli init-db)
@@ -136,7 +150,7 @@ git -C "$R" show "${TAG}:backend/app/migration_revisions.py" | grep -o '"0[0-9]*
 # 5. 驗證：revision 是 tag 的 head，integrity 是 ok，foreign key 沒有違反
 (cd "$R" && STOCK_RELEASE_TAG="$TAG" docker compose -p "$P" run --rm --no-deps api python -c "import sqlite3; c = sqlite3.connect('/data/stock.db'); print(c.execute('select version_num from alembic_version').fetchall(), c.execute('pragma integrity_check').fetchall(), c.execute('pragma foreign_key_check').fetchall())")
 
-# 6. 部署（見上節；build 走快取，up 會連同 scheduler 一起換成新 tag 並啟動）。換完容器、核對都通過後，
+# 6. 部署（見上節；backend 的 build 走第 3 步的快取，主機 CLI 在這之間更新過就只重跑 npm 那幾層；up 會連同 scheduler 一起換成新 tag 並啟動）。換完容器、核對都通過後，
 #    deploy.sh 自己關掉第 1 步手動開的維護模式（部署記錄的 maintenance 是 turned_off；21:30 後部署的，
 #    serve 解除時立即補跑當日 daily）。部署失敗時維護模式留著，看門狗 12 小時後提醒
 bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
@@ -181,7 +195,7 @@ bash tools/ops/deploy.sh "$TAG" --operator "<誰，依據的 #1 留言>"
 
 若啟用過 [SQLite JSON 分階段壓縮](ops/CLI.md#sqlite-json-分階段壓縮)，回退至不支援讀取壓縮列的版本前，先依[停用與回退](ops/CLI.md#停用與回退)還原所有壓縮欄位。即使 Alembic 版本相同也要檢查。
 
-以 `deploy.sh <前一個 tag>` 部署回去，檢查與記錄相同；上一版的 image 部署後會留著（[部署](#部署)的「舊版 image」），build 走快取；更早的版本 image 已刪，要重新 build。資料庫 migration 不會跟著退：升級含 migration 的版本前照 [安全升級與復原順序](ops/SETUP.md#安全升級與復原順序) 先備份，回退時一併處理。DB 升到新 revision 之後，前一個 tag 的 api 會被 readiness 拒絕（它只接受自己的 head），daily 也無法執行（例如 0024 之後退回 `v1.2.0`）。所以要回退到 migration 之前的版本，只能先停 scheduler 與 api，用[含 migration 的版本](#含-migration-的版本)第 2 步的備份換回 volume 裡的 `stock.db`，再部署舊 tag；備份之後寫入的資料會遺失，要回補。
+以 `deploy.sh <前一個 tag>` 部署回去，檢查與記錄相同；上一版的 image 部署後會留著（[部署](#部署)的「舊版 image」），但 `deploy.sh` 照樣讀主機的 CLI 版本：主機在兩次部署之間更新過 CLI，就會用新的 CLI 重 build，不是那個留著的 image。要沿用它（連同當時的 CLI），加上那次部署記的兩個版本：`--claude-code-version <X.Y.Z> --codex-version <X.Y.Z>`，值在該次部署的 #1 留言（`deploy.json` 只有最近一次部署的）；#1740 以前的部署沒有記，版本是那個 tag 的 `backend/Dockerfile` 的預設值。更早的版本 image 已刪，要重新 build。資料庫 migration 不會跟著退：升級含 migration 的版本前照 [安全升級與復原順序](ops/SETUP.md#安全升級與復原順序) 先備份，回退時一併處理。DB 升到新 revision 之後，前一個 tag 的 api 會被 readiness 拒絕（它只接受自己的 head），daily 也無法執行（例如 0024 之後退回 `v1.2.0`）。所以要回退到 migration 之前的版本，只能先停 scheduler 與 api，用[含 migration 的版本](#含-migration-的版本)第 2 步的備份換回 volume 裡的 `stock.db`，再部署舊 tag；備份之後寫入的資料會遺失，要回補。
 
 備份是壓縮存放的（`stock.db.zst`），串流解壓進 volume，主機不必先解出一份 DB 大小的檔；volume 裡要有一份 DB 大小的可用空間：
 
