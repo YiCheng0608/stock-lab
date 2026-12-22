@@ -65,7 +65,12 @@ def _window(value) -> bool:
     )
 
 
-_DISK_GB = ("host_min_gb", "docker_min_gb", "dispatch_host_min_gb", "dispatch_docker_min_gb")
+_DISK_GB = (
+    "host_min_gb",
+    "docker_min_gb",
+    "dispatch_host_min_gb",
+    "dispatch_docker_min_gb",
+)
 _DISK_KEYS = {*_DISK_GB, "daily_at", "quiet"}
 
 
