@@ -588,7 +588,7 @@ def test_a_file_over_the_size_limit_is_not_asked_for(tmp_path, raw_dir, monkeypa
     client = FakeClient({OLD_PATH: ISSUE})
     result = run_fetch(tmp_path / "dir", client)
     assert "over" in result["failed"][OLD]
-    assert client.calls == ["CONNECT", f"SIZE {OLD_PATH}"]
+    assert client.calls == ["CONNECT", "SIZE " + OLD_PATH]
 
 
 def test_the_listing_failing_asks_the_ftp_host_nothing(tmp_path, raw_dir):
@@ -607,7 +607,7 @@ def test_fetch_stops_on_little_free_space_and_at_max_requests(tmp_path, raw_dir)
     assert "free space" in result["aborted"] and client.calls == []
     result = run_fetch(tmp_path / "dir", client, max_requests=3)
     assert result["requests"] == 3 and "--max-requests" in result["aborted"]
-    assert client.calls == ["CONNECT", f"SIZE {OLD_PATH}"]
+    assert client.calls == ["CONNECT", "SIZE " + OLD_PATH]
 
 
 def test_fetch_paces_and_waits_out_the_quiet_times(tmp_path, raw_dir):
