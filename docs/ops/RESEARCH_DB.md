@@ -2273,7 +2273,7 @@ docker run -d --name research-1422-events "${R[@]}" "$IMG" \
 
 - **覆蓋**：`fund_flows_monthly` 12,260 列，2021-09～2026-10 共 62 期、140 支基金（`fund_base_id`）、302 個級別代號；每期 172～257 個級別、134～138 支基金。62 期 × 7 欄（規模、單位數、三種受益人數、申購、買回）的「各列加總 − 總計列」都是 0。`ingestion_runs` 62＋6 筆全部 `success`，`raw_payloads` 68 份和 manifest 逐份相符。
 - **版面**：2021-09～2022-07 是 17 欄，2022-08 起 18 欄（[DATA_SOURCES](../DATA_SOURCES.md#基金規模與申購買回)）。
-- **事件**：各年 827／1,370／592／745／1,313／1,357 筆。2026 年要 2027-02-01 以後重抓才完整（`fund-flows backfill --feed events --from 2026-01 --to 2026-12`，程式會照「隔年 2 月 1 日」的規則重抓）。來源寫的 `基金級別消滅`（21 筆）不在程式的事件清單裡，列在 `unknown_events`、照存。
+- **事件**：各年 827／1,370／592／745／1,313／1,357 筆。2026 年要 2027-02-01 以後重抓才完整（`fund-flows backfill --feed events --from 2026-01 --to 2026-12`，程式會照「隔年 2 月 1 日」的規則重抓）。來源寫的 `基金級別消滅`（21 筆）照存；這次實跑時還不在程式的事件清單裡，所以列在 `unknown_events`，[#1744](https://github.com/YiCheng0608/stock-lab/issues/1744) 起已在清單裡。
 - **和 `fund_holdings` 對照**（AC-3）：2021-10～2026-10 的 61 期，每期 AA1 的基金數相同，照 DATA_SOURCES 的三步名稱比對全部一對一（2021-09 `fund_holdings` 沒有 AA1）。基金層級「申購−買回」對「單位數變化 × 兩期淨值平均」：台幣級別、規模 1 億元以上的 9,497 組，差占規模 p50 0.031%、p95 0.387%，98.94% 在 1% 內。
 - **基金消失**：最後一期前就不在 `IN2201` 的 AA1 基金 2 支，都用統編對到 `IN2104` 的結束事件（清算 1、被併 1）。
 
@@ -2771,6 +2771,132 @@ select match_method, match_basis, count(distinct coalesce(instrument_id, parent_
 from patent_grants where match_method is not null group by 1, 2 order by 1, 2;
 -- 可得日待補的列
 select count(*) from patent_grants where available_date is null;
+```
+
+## 商標公報（#1748）
+
+研究 DB 的 `trademark_registrations`（一期、一件、一位公司權利人一列，只存權利人有台灣地址的案；個人不寫列），來源是智慧局商標註冊案公報 2011-09（卷 38 第 17 期）起每期的 `RegContent.xml`，給 TM1（近 12 個月新註冊商標數，Hsu 等 2022）用。來源、端點與使用條件見 [DATA_SOURCES「商標公報」](../DATA_SOURCES.md#商標公報)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫期別、年度與計數；含權利人名稱的明細放 `<資料目錄>/evidence/1748/`。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。
+
+**命令**（[`worker.trademark_gazette`](../../backend/worker/trademark_gazette.py)，[CLI](CLI.md#現有-worker-cli)）：抓取與寫入分開，都只在研究 DB 的環境跑。TLS、完整性（位元組數等於 `SIZE`）、間隔、避開的時段、失敗計數、磁碟下限、raw 的存法與名稱對照的規則都和[專利公報](#專利公報1522)相同，這裡只寫不同的地方。
+
+- `trademark-gazette fetch`：不寫 DB、不持有維護模式。
+  - 期別讀 `bulletin/detail`（每次跑 1 個 HTTP 請求，不帶使用者或專案的資訊），清單裡有一筆讀不懂就整次失敗，不會漏期；第一期到最新一期之間清單沒有的期列在 `missing_in_listing`。
+  - 檔內沒有卷期，用公告日核對：第 1 期是 1 月 1 日、第 2 期是 1 月 16 日，一年 24 期。多數案的 `SDate` 不是這一天，那期算失敗、不存；少數案不同時照存，列在 `problems`、件數在 `other_dates`。`problems` 與錯誤訊息只寫有公司權利人的註冊號，其他的不寫號碼。
+  - 件數不等於 `total-count`、同一註冊號兩筆內容不同，也算失敗；內容相同的重複只留一筆（`duplicates`）。
+  - 沒有 `--recheck`：檔案重產後的新版不比對，存的是第一次抓到的版本。
+- `trademark-gazette apply`：寫 `trademark_registrations`，每期一列 `ingestion_runs`（`request_key=trademark_gazette:<卷期>`）、一個 commit。對照表直接讀專利的 `patent_gazette/name_map.json`；商標才要的手動項目加進同一份手動檔，重產 `name-map` 後兩邊各跑一次 `apply --rematch`（商標這邊會連同各期 run metadata 的對照計數一起重算）。
+
+**每列**：`volume`、`issue`、`announce_date`（該期公告日）、`register_number`、`application_number`、`filing_date`、`mark_type`（`0` 商標、`1` 團體商標、`2` 證明標章、`3` 團體標章）、`service_mark`、`classes`（尼斯類別，例 `009,035`）、`class_count`、`owner_count`、`owner_seq`（檔內順序）、`owner_name_zh`、`owner_name_en`、`owner_region`（縣市；外國是國別）、`instrument_id`、`parent_instrument_id`、`match_method`、`match_basis`、`available_date`、`available_rule`、`source=tipo_trademark_gazette`、`raw_payload_id`、`data_as_of`、`collected_at`。唯一鍵是（卷、期、註冊號、權利人序號）。缺值留空、不補零。有台灣權利人的案，每一位**公司**權利人是一列，含外國的共同權利人；`owner_count` 是原檔的權利人數，`owner_seq` 是原檔的位置，中間缺號就是還有沒寫列的權利人。算件數時用 `count(distinct register_number)`；全部是個人的案不在表裡，台灣權利人總件數看 run metadata 的 `taiwan_cases`。
+
+**可得日**：公告日之後第 2 個上市交易日，規則與補法同專利。2011-09～2014-07 的期是 2014-08 事後一次上架，可得日仍照公告日推，是假設。
+
+**個人權利人不寫列，只逐期計數**（`withheld`；[決定 7949401421](https://github.com/YiCheng0608/stock-lab/issues/1748#issuecomment-7949401421) 第 3 點：留註冊號就查得到是誰）。解析時就把不是公司的名稱丟掉，之後的列、log、錯誤訊息與 manifest 都拿不到。算公司的規則（中文名優先，沒有中文名才看英文名）：
+- 中文名去空白後以「公司」結尾（有限公司、股份有限公司、分公司等）；只有字尾沒有名字的不算。
+- 整串是英文時，以 `LTD`、`LIMITED`、`INC`、`INCORPORATED`、`INCORPORATION`、`CORP`、`CORPORATION`、`COMPANY`、`LLC`、`LLP`、`PLC`、`GMBH` 結尾（`Co., Ltd.` 屬 `LTD`）。單獨的 `CO` 不算，它也是姓氏。
+- 「某某即某某公司」（「即」前面有兩個字以上）與名稱裡有「、」「；」「/」（含全形）的一律不算公司；中文名裡有逗號的也不算（英文的 `Co., Ltd.` 不受影響），可能含個人姓名；2026-12-22 核對過，對照表以「公司」結尾的名稱有 12 個因此對不到，都是申報裡的海外子公司寫法，沒有上市櫃公司本身。
+- 公司的英文名另外要自己以上列英文字尾結尾才存。
+- 學校、協會、基金會、機關也不寫列。名稱裡有「公司」卻不算公司的位數在 `withheld_company_word`。
+
+**台灣地址**：地址以台灣縣市（含 2010、2014 年改制前的名稱）或縣轄市開頭；只存縣市，後面的字不存。看不出是縣市也不像國名的地址，`owner_region` 留空。
+
+**每期的計數**（`ingestion_runs.metadata_json`）：`cases`（總件數）、`taiwan_cases`（台灣權利人件數）、`rows`。有台灣權利人的案，每位權利人恰好算一種：寫列的是 `matched`（上市櫃本身）、`subsidiary`、`ambiguous`（同名多家）、`unmatched`、`no_instrument`；不寫列的是 `withheld`（不是公司）、`no_name`（沒有名稱）。另有 `no_address_owners`、`no_address_companies`（地址空白的權利人與其中的公司）、`unread_addresses`（有寫但看不懂的地址，例 `TAIWAN`，不當台灣）、`unread_places`（像地名但不在縣市清單的地址）、`other_dates`、`duplicates`、`problems`。
+
+**限制**（TM1 登記時要處理）：
+- **對到的數是下限**，原因同專利；2012 年以前沒有 XBRL 整包，之後下市的公司對不到，研究從 2013 年起用。
+- **子公司只到最新一份 Q4 之後的 6-30**：2026-12-22 用現有對照表試，2026-12-01 期的子公司是 0 件，要等對照表更新後 `--rematch`。
+- **地址空白的權利人不算台灣**：三期抽樣裡有 4 位對得到上市櫃公司，因此沒有收。
+- **件數集中**：一期裡最多的一家可占對到件數的二到四成，用件數排序前要先定標準化。
+- **檔案會重產**：抓到的是伺服器當時的版本；`MDTM` 記在 manifest 與 run metadata。
+
+**研究 DB 的回補**（由統籌在 #1748 各留一則 `決定：` 起跑；`IMG` 是含 #1748 的 backend image，`R` 同「跑一批」）：
+
+```bash
+# 1. 抓取（要連網，不寫 DB）
+docker run -d --name research-1748-fetch --memory 1g --memory-swap 1g "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette fetch > /data/logs/1748-fetch.json 2> /data/logs/1748-fetch.err'
+# 2. 寫入（研究 volume 同時只有一個寫入者；研究 DB 已在 head 時不跑 init-db）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette apply > /data/logs/1748-apply.json 2> /data/logs/1748-apply.err'
+```
+
+**試跑**（2026-12-22，暫存 DB，0 個請求：讀 #1549 存的三期原檔與研究 volume 的對照表）：2014-06-01、2018-06-01、2026-12-01 三期 9,345 件、台灣權利人 6,843 件，寫入 3,963 列，另有 2,998 位權利人不是公司、只計數；6.9 秒，記憶體峰值 187 MiB；對到本身 141／131／182 件（45／45／38 家）。每列連索引約 295 bytes。全歷史估 raw gzip 約 230 MB、約 49 萬列、DB 約 145 MB。
+
+## 美國專利（#1747）
+
+研究 DB 的四張表，來源是美國專利商標局 PatentsView 最終版（1976～2024-12-31，Zenodo record 15783125，`source=patentsview_zenodo_20241231`），給專利原創性（#1314 第 94 項）與公司之間的技術相近度（第 95 項）用。來源、授權與使用條件見 [DATA_SOURCES「美國專利（PatentsView）」](../DATA_SOURCES.md#美國專利patentsview)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫年度與計數（驗收要的個別值除外）。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。不和 `patent_grants`（智慧局）混。
+
+**收哪些專利**：有國別 `TW` 的權利人，或權利人名稱在核准日對到上市櫃公司（本身或子公司）的；撤回（`withdrawn`）的不收。
+
+| 表 | 一列是 | 欄位 |
+| --- | --- | --- |
+| `us_patents` | 一件收下的專利 | `patent_id`、`patent_date`（核准日）、`patent_type`（utility、design、reissue…）、`available_date`、`available_rule`、`source`、`raw_payload_id`、`data_as_of`（2024-12-31） |
+| `us_patent_assignees` | 收下的專利的一位權利人（含外國的共同權利人） | `patent_id`、`assignee_sequence`、`assignee_id`、`organization`、`country`、`assignee_type`、`instrument_id`、`parent_instrument_id`（子公司的母公司，不併入）、`match_method`、`match_basis`（`patent_grants`／`manual`） |
+| `us_patent_classes` | 收下的專利與它們引用的專利的一個 CPC 小類 | `patent_id`、`scheme`（`cpc_current`）、`class_code`（例 `H01L`）、`sequence`（該小類最小的 `cpc_sequence`） |
+| `us_patent_citations` | 一件專利引用另一件，兩件至少一件是收下的 | `patent_id`（引用方）、`cited_patent_id`、`citation_category`、`citing_date`（引用方核准日） |
+
+- 缺值留空、不補零。被引專利沒有類別就沒有列，是「不知道」，不是 0 類。權利人是個人的 `organization` 留空，不存姓名。
+- `raw_payload_id` 指向該檔的下載紀錄（DOI、網址、大小、MD5、SHA-256、時間），不是 zip。
+- 同一對引用重複出現只留第一筆；引用方沒有核准日的（撤回或不在 `g_patent`）不收，兩者的筆數記在寫入紀錄的 `counts`。
+
+**可得日**：`available_date` 是核准日之後第 2 個上市交易日（`second_session_after_grant`；USPTO 週二公告，是台北週二晚上）。核准日早於研究 DB 第一個交易日（2004-02-11）的留空，`available_rule=before_first_session`：這些在任何研究日都已公開。**算 T 日已知的專利或引證時，條件一律寫 `(available_date <= T or available_rule = 'before_first_session')`**；只寫 `available_date <= T` 會把 2004-02-11 以前核准的專利整批漏掉。引證表只有核准日，T 當天看得到的引證是 `citing_date` 不晚於 T 當天看得到的最後一個核准日（下面的 SQL）。
+
+**哪些是「現在的值」**（2024-12 那版，不是核准當時的）：`assignee_id`、`organization`、`country`（消歧後的歸屬）與 `cpc_current`（重新分類過）。核准日、引用了誰是核准時就固定的。核准當時的 CPC（`g_cpc_at_issue`）不入表，只在寫入紀錄的 `class_years` 記每年小類集合和現在不同的件數。
+
+**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
+
+**限制**：
+- 資料凍結在 2024-12-31，之後的版本要 MyUSPTO 帳號，沒有申請。
+- 對到的數是下限。橋從 2013 年開始，2013 年以前下市的公司沒有英文名，有倖存者偏差，研究從 2013 年起用。沒在台灣申請過、英文寫法不同的也對不到。
+- 子公司的期間來自年報（2013 年起），更早的子公司專利對不到。
+- 改名的公司會漏對：`organization` 是 2024-12 消歧後的名稱，期間卻照核准日算。名稱在對照表、核准日不在期間內的，寫入紀錄的 `years` 另計為 `out_of_period`，不算進 `unmatched`。
+- 上市前核准的專利也會對到，研究要自己用上市日篩。
+
+**跑法**（抓取與寫入各等統籌在 #1747 放行；研究 DB 同時只有一個寫入者）：
+
+```bash
+# IMG＝含 #1747 的 backend image；R 同「跑一批」。先看 df -h /（至少 9 GiB）與 docker ps
+M=(--memory 1g --memory-swap 1g)
+docker run -d --name research-1747-fetch "${M[@]}" "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents fetch > /data/logs/1747-fetch.json 2> /data/logs/1747-fetch.err'
+# partial 就看 failed，照原命令再跑一次會從斷點續抓
+docker run --rm --network none "${M[@]}" "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents name-map > /data/logs/1747-map.json 2> /data/logs/1747-map.err'
+# 統籌 review us_name_review.json 之後
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run -d --name research-1747-apply --network none --memory 2g --memory-swap 2g "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents apply > /data/logs/1747-apply.json 2> /data/logs/1747-apply.err'
+# 核對過才刪 zip
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli us-patents drop-zips
+```
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 每年國別 TW 的件數、對到本身、子公司、之後下市的件數與家數
+select strftime('%Y', p.patent_date) year,
+       count(distinct case when a.country = 'TW' then p.patent_id end) taiwan,
+       count(distinct case when a.instrument_id is not null then p.patent_id end) matched,
+       count(distinct a.instrument_id) companies,
+       count(distinct case when a.parent_instrument_id is not null then p.patent_id end) subsidiary,
+       count(distinct case when i.status != 'active' then p.patent_id end) delisted,
+       count(distinct case when i.status != 'active' then i.id end) delisted_companies
+from us_patents p join us_patent_assignees a using (patent_id)
+left join instruments i on i.id = a.instrument_id group by 1 order by 1;
+-- 對不到與同名多家（權利人列數）、重新分類的件數，都在寫入紀錄
+select json_extract(sl_json(metadata_json), '$.years'), json_extract(sl_json(metadata_json), '$.class_years')
+from ingestion_runs where run_type = 'us_patents';
+-- 每年引用的專利裡有 CPC 的比例
+select strftime('%Y', c.citing_date) year, count(*) citations,
+       avg(exists (select 1 from us_patent_classes k where k.patent_id = c.cited_patent_id)) with_class
+from us_patent_citations c join us_patents p on p.patent_id = c.patent_id group by 1 order by 1;
+-- T 當天已知的專利（:t）
+select count(*) from us_patents
+where available_date <= :t or available_rule = 'before_first_session';
+-- T 當天看得到的被引次數（:patent、:t）
+select count(*) from us_patent_citations where cited_patent_id = :patent
+  and citing_date <= (select max(patent_date) from us_patents
+                      where available_date <= :t or available_rule = 'before_first_session');
 ```
 
 ## 原物料與能源價格（#1559）

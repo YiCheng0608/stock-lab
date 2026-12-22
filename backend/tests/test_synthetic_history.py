@@ -127,6 +127,11 @@ def _source(path: Path) -> Path:
             "(1, ?, 'material_information', ?, '{}', 'mops_material_information', ?)",
             (day, title, NOW),
         )
+    con.execute(
+        "insert into user_settings (key, value_json, updated_at) "
+        "values ('per_trade_risk', '20000', ?)",
+        (NOW,),
+    )
     con.commit()
     con.close()
     return path
@@ -329,6 +334,10 @@ def test_the_synthetic_history(tmp_path, source, monkeypatch):
             )[0][0]
             == span[2]
         )
+
+    # The user's own settings stay in the copy (#1744): the table is there, empty.
+    assert _rows(source, "select count(*) from user_settings") == [(1,)]
+    assert _rows(db, "select count(*) from user_settings") == [(0,)]
 
     # The research tools read it as a copy: the panel has every session.
     market = pr.load_market(db, date(1990, 1, 1), tmp_path / "raw", fundamentals=True)

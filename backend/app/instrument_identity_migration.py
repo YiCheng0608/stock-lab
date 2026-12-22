@@ -89,6 +89,8 @@ _CHILDREN = {
     "xbrl_mainland_investees",
     "xbrl_text_blocks",
     "patent_grants",
+    "trademark_registrations",
+    "us_patent_assignees",
 }
 _TOKEN = re.compile(
     r"\s+|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\[[^]]*\]|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[(),;]"

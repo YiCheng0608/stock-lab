@@ -88,6 +88,12 @@ from .occupation_survey import run_occupation_backfill
 from .patent_gazette import run_apply as run_patent_apply
 from .patent_gazette import run_fetch as run_patent_fetch
 from .patent_gazette import run_name_map as run_patent_name_map
+from .trademark_gazette import run_apply as run_trademark_apply
+from .trademark_gazette import run_fetch as run_trademark_fetch
+from .us_patents import run_apply as run_us_patents_apply
+from .us_patents import run_drop_zips as run_us_patents_drop_zips
+from .us_patents import run_fetch as run_us_patents_fetch
+from .us_patents import run_name_map as run_us_patents_name_map
 from .research_slim import DEFAULT_BATCH as RESEARCH_SLIM_BATCH
 from .research_slim import run_research_slim
 from .margin_ratio import FEEDS as MARGIN_RATIO_FEEDS
@@ -345,6 +351,15 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     if args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         # Writes the research DB (#1522); fetch and name-map write files only.
         return "patent-gazette apply"
+    if args.command == "us-patents" and args.us_patents_command == "apply":
+        # Writes the research DB (#1747); the others write or delete files only.
+        return "us-patents apply"
+    if (
+        args.command == "trademark-gazette"
+        and args.trademark_gazette_command == "apply"
+    ):
+        # Writes the research DB (#1748); fetch writes files only.
+        return "trademark-gazette apply"
     if (
         args.command == "commodity-prices"
         and args.commodity_prices_command == "backfill"
@@ -1509,6 +1524,109 @@ def main() -> None:
         action="store_true",
         help="已寫的列依對照表重對公司（不讀 raw、0 個請求）",
     )
+    trademark_parser = subparsers.add_parser(
+        "trademark-gazette",
+        help="研究 DB 的智慧局商標註冊案公報（#1748）：2011-09 起每期 RegContent.xml "
+        "的台灣權利人註冊案",
+    )
+    trademark_subparsers = trademark_parser.add_subparsers(
+        dest="trademark_gazette_command", required=True
+    )
+    trademark_fetch_parser = trademark_subparsers.add_parser(
+        "fetch",
+        help="讀期別清單（1 個 HTTP 請求），ftps://ftp.tipo.gov.tw 逐期抓 "
+        "RegContent.xml，存成 raw（.gz）並寫 DIR 的 manifest.json 與 requests.jsonl，"
+        "不寫 DB（間隔、時段、失敗計數與磁碟下限同 patent-gazette fetch）；"
+        "已存的期不重抓；只在研究 DB 跑",
+    )
+    trademark_fetch_parser.add_argument(
+        "--dir", help="manifest 與請求紀錄的目錄；未指定為 <資料目錄>/trademark_gazette"
+    )
+    trademark_fetch_parser.add_argument(
+        "--first-year", type=int, help="公告年起（西元）；未指定為 2011"
+    )
+    trademark_fetch_parser.add_argument(
+        "--last-year", type=int, help="到公告年（西元）；未指定為清單最新一期"
+    )
+    trademark_fetch_parser.add_argument(
+        "--issue",
+        action="append",
+        help="只抓這一期（卷期六碼，例 041011；可重複）",
+    )
+    trademark_fetch_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
+    trademark_apply_parser = trademark_subparsers.add_parser(
+        "apply",
+        help="讀已存的 raw 寫 trademark_registrations（0 個請求）：已寫的期不重寫，"
+        "可得日未知的期重讀補上；個人權利人只計數、不寫列；只在研究 DB 跑、"
+        "持有維護模式",
+    )
+    trademark_apply_parser.add_argument("--dir", help="同 fetch")
+    trademark_apply_parser.add_argument(
+        "--name-map",
+        help="名稱對照表（預設專利公報那份 <資料目錄>/patent_gazette/name_map.json）",
+    )
+    trademark_apply_parser.add_argument(
+        "--first-year", type=int, help="公告年起（西元）"
+    )
+    trademark_apply_parser.add_argument(
+        "--last-year", type=int, help="到公告年（西元）"
+    )
+    trademark_apply_parser.add_argument(
+        "--rematch",
+        action="store_true",
+        help="已寫的列依對照表重對公司（不讀 raw、0 個請求）",
+    )
+    us_patents_parser = subparsers.add_parser(
+        "us-patents",
+        help="研究 DB 的美國核准專利（#1747）：PatentsView 最終版（1976～2024，Zenodo）裡"
+        "台灣權利人與對到上市櫃公司的專利、CPC 小類與引證",
+    )
+    us_patents_subparsers = us_patents_parser.add_subparsers(
+        dest="us_patents_command", required=True
+    )
+    us_fetch_parser = us_patents_subparsers.add_parser(
+        "fetch",
+        help="從 Zenodo record 15783125 下載 6 個 zip（約 3.4 GB，連檔案清單共 7 個請求），"
+        "不寫 DB：大小與 MD5 等於 record 才算完整，記在 DIR 的 manifest.json；間隔 10 秒、"
+        "失敗就停不重試，截斷的檔下次從斷點續抓；台北 21:15～23:30 與偶數整點前後 "
+        "10 分鐘不送；已有的檔不重抓；只在研究 DB 跑",
+    )
+    us_fetch_parser.add_argument(
+        "--again", action="store_true", help="drop-zips 刪掉的檔也重抓"
+    )
+    us_map_parser = us_patents_subparsers.add_parser(
+        "name-map",
+        help="以 patent_grants 已對到公司的英文申請人名產生 DIR/us_name_map.json；zip 在的話"
+        "另寫 us_name_review.json（對到與對不到的名稱，寫入前核對用）；0 個請求、不寫 DB；"
+        "只在研究 DB 跑",
+    )
+    us_map_parser.add_argument(
+        "--manual", help="手動檔（同 patent-gazette name-map 那一份，讀 us_patents 段）"
+    )
+    us_map_parser.add_argument(
+        "--chinese-map",
+        help="中文名稱對照表（預設 <資料目錄>/patent_gazette/name_map.json）",
+    )
+    us_apply_parser = us_patents_subparsers.add_parser(
+        "apply",
+        help="串流讀 zip 寫 us_patents 等四張表（0 個請求）：同一批檔與對照表已寫過就寫 0 列，"
+        "中斷的重跑從頭寫；只在研究 DB 跑、持有維護模式",
+    )
+    us_apply_parser.add_argument(
+        "--replace", action="store_true", help="清掉四張表重寫（換了對照表時）"
+    )
+    us_drop_parser = us_patents_subparsers.add_parser(
+        "drop-zips",
+        help="寫入成功、四張表的列數和寫入紀錄相同時刪掉 zip（manifest 留著）；只在研究 DB 跑",
+    )
+    for us_parser in (us_fetch_parser, us_map_parser, us_apply_parser, us_drop_parser):
+        us_parser.add_argument(
+            "--dir", help="zip、manifest 與對照表的目錄；未指定為 <資料目錄>/us_patents"
+        )
     commodity_parser = subparsers.add_parser(
         "commodity-prices",
         help="研究 DB 的原物料與能源價格（#1559）：EIA 油氣現貨日價（WTI、Brent、"
@@ -2194,8 +2312,9 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     ``fund-flows`` (#1422), ``block-trades backfill`` (#1436), ``warrants
     backfill`` (#1443), ``governance-evaluations backfill`` (#1447),
     ``research-slim`` (#1442), ``io-tables backfill`` (#1453),
-    ``occupation-survey backfill`` (#1487), ``patent-gazette`` (#1522) and
-    ``commodity-prices backfill`` (#1559).
+    ``occupation-survey backfill`` (#1487), ``patent-gazette`` (#1522),
+    ``commodity-prices backfill`` (#1559), ``trademark-gazette`` (#1748) and
+    ``us-patents`` (#1747).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -2234,7 +2353,9 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         "io-tables",
         "occupation-survey",
         "patent-gazette",
+        "us-patents",
         "commodity-prices",
+        "trademark-gazette",
     }:
         return xbrl_research_refusal(DB_PATH)
     return None
@@ -2693,6 +2814,16 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             max_requests=args.max_requests,
             db_path=DB_PATH,
         )
+    elif args.command == "us-patents" and args.us_patents_command == "fetch":
+        result = run_us_patents_fetch(args.dir, again=args.again, db_path=DB_PATH)
+    elif args.command == "us-patents" and args.us_patents_command == "name-map":
+        result = run_us_patents_name_map(
+            args.dir, manual=args.manual, chinese=args.chinese_map, db_path=DB_PATH
+        )
+    elif args.command == "us-patents" and args.us_patents_command == "apply":
+        result = run_us_patents_apply(args.dir, replace=args.replace, db_path=DB_PATH)
+    elif args.command == "us-patents" and args.us_patents_command == "drop-zips":
+        result = run_us_patents_drop_zips(args.dir, db_path=DB_PATH)
     elif args.command == "patent-gazette" and args.patent_gazette_command == "fetch":
         result = run_patent_fetch(
             args.dir,
@@ -2720,6 +2851,30 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
         )
     elif args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         result = run_patent_apply(
+            args.dir,
+            name_map=args.name_map,
+            first_year=args.first_year,
+            last_year=args.last_year,
+            rematch=args.rematch,
+            db_path=DB_PATH,
+        )
+    elif (
+        args.command == "trademark-gazette"
+        and args.trademark_gazette_command == "fetch"
+    ):
+        result = run_trademark_fetch(
+            args.dir,
+            first_year=args.first_year,
+            last_year=args.last_year,
+            issues=args.issue,
+            max_requests=args.max_requests,
+            db_path=DB_PATH,
+        )
+    elif (
+        args.command == "trademark-gazette"
+        and args.trademark_gazette_command == "apply"
+    ):
+        result = run_trademark_apply(
             args.dir,
             name_map=args.name_map,
             first_year=args.first_year,
@@ -2990,6 +3145,10 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "occupation-survey" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "patent-gazette" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "trademark-gazette" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "us-patents" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "commodity-prices" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)

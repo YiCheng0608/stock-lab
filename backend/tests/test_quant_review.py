@@ -111,8 +111,8 @@ def clock(monkeypatch):
 def alone(monkeypatch):
     """The champion and the review: no challenger."""
 
-    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSION", None)
-    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSION", None)
+    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSIONS", ())
+    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSIONS", ())
 
 
 # --- AC-1: the candidates are #1608's ------------------------------------------------
@@ -302,14 +302,15 @@ def _two(payload):
 
 
 @linux_only
-def test_the_review_follows_the_champion_and_the_challenger(hold_env):
+def test_the_review_follows_the_champion_and_the_challengers(hold_env):
     run = _hold_pool(hold_env)
-    cli = FakeCli(ok, ok, _two)
+    cli = FakeCli(ok, ok, ok, _two)
     code, out = hold_job(hold_env, cli)
     assert code == 0 and "ai-list status=done" in out
-    champion, challenger, review = _readings(hold_env.db)
-    assert [row.role for row in (champion, challenger, review)] == [
+    champion, second, third, review = _readings(hold_env.db)
+    assert [row.role for row in (champion, second, third, review)] == [
         "champion",
+        "challenger",
         "challenger",
         ROLE,
     ]
@@ -319,7 +320,7 @@ def test_the_review_follows_the_champion_and_the_challenger(hold_env):
         "2330",
         "3711",
     ]
-    sent = _payload(cli.prompts[2])
+    sent = _payload(cli.prompts[3])
     assert [item["symbol"] for item in sent["candidates"]] == ["2412", "2330"]
     # Each candidate is the champion's item as it was (facts not made apart).
     by_symbol = {item["symbol"]: item for item in champion.input_json["candidates"]}
@@ -338,7 +339,7 @@ def test_the_review_follows_the_champion_and_the_challenger(hold_env):
     assert review.schema_sha256 == champion.schema_sha256
     assert review.model_alias == champion.model_alias == "sonnet"
     assert review.llm_model == champion.llm_model
-    assert cli.argv[2] == cli.argv[0]
+    assert cli.argv[3] == cli.argv[0]
     assert review.input_json == sent and review.input_hash != champion.input_hash
     assert review.checks_json[ROLE] == {
         "pool_run_id": run.id,
@@ -598,8 +599,9 @@ def test_an_error_in_the_review_is_caught(hold_env, alone, monkeypatch):
 
 
 @linux_only
-def test_no_time_left_after_the_champion_and_the_challenger(hold_env):
-    """The champion and the challenger used the time: no review call."""
+def test_no_time_left_after_the_champion_and_a_challenger(hold_env):
+    """The champion and the first challenger used the time: no call for the second
+    (#1741) nor the review."""
 
     _hold_pool(hold_env)
     now = [0.0]
@@ -622,8 +624,12 @@ def test_no_time_left_after_the_champion_and_the_challenger(hold_env):
     )
     code = ai_list._Run(args, runner=cli, out=io.StringIO(), clock=lambda: now[0]).run()
     assert code == 0 and len(cli.prompts) == 2
-    statuses = {row.role: row.status for row in _readings(hold_env.db)}
-    assert statuses == {"champion": "done", "challenger": "done", ROLE: "failed"}
+    assert [(row.role, row.status) for row in _readings(hold_env.db)] == [
+        ("champion", "done"),
+        ("challenger", "done"),
+        ("challenger", "failed"),
+        (ROLE, "failed"),
+    ]
     review = _readings(hold_env.db, ROLE)[0]
     assert (review.reason, review.attempts) == ("no_time", 0)
     assert "--- result status=done" in _log(hold_env)
@@ -828,7 +834,7 @@ def test_an_error_before_the_review_starts_is_caught(hold_env, alone, monkeypatc
         # The challenger's slot: the champion's outcome is final by now.
         monkeypatch.setattr(ai_list_reading, "PROFILES", {})
 
-    monkeypatch.setattr(ai_list._Run, "_challenger", no_profiles_after_the_champion)
+    monkeypatch.setattr(ai_list._Run, "_challengers", no_profiles_after_the_champion)
     cli = FakeCli(ok)
     code, out = hold_job(hold_env, cli)
     assert code == 0 and "ai-list status=done" in out and len(cli.prompts) == 1

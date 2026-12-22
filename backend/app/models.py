@@ -1221,6 +1221,175 @@ class PatentGrant(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class TrademarkRegistration(Base):
+    """One owner of one registered trademark of one 商標公報 issue (Issue #1748).
+
+    智慧局's 商標註冊案公報 ``RegContent.xml`` (卷 ``volume``, 期 ``issue``), only the
+    registrations with an owner at a Taiwan address; every company among the
+    owners of such a registration is a row (``owner_seq`` its place in the file,
+    ``owner_count`` how many owners the file has, so a gap is an owner with no
+    row).  ``announce_date`` the issue's 公告日 (``data_as_of``);
+    ``mark_type`` 0 商標、1 團體商標、2 證明標章、3 團體標章; ``classes`` the Nice
+    classes in the file's order (``009,035``), ``class_count`` how many;
+    ``owner_region`` the county or city, or the country.  A value the file lacks
+    is NULL, never 0.
+
+    An owner whose name does not end as a company's (a person, a school, an
+    association) has no row, only a count in the issue's ``ingestion_runs`` row:
+    the 註冊號 would lead to the person.
+
+    ``instrument_id``, ``parent_instrument_id``, ``match_method`` and
+    ``match_basis`` as in ``PatentGrant`` (the same name map);
+    ``available_date`` the second TWSE session after the 公告日, NULL until
+    known.  Only the research database is written
+    (``worker.trademark_gazette``); the production one has the empty table.
+    """
+
+    __tablename__ = "trademark_registrations"
+    __table_args__ = (
+        UniqueConstraint(
+            "volume",
+            "issue",
+            "register_number",
+            "owner_seq",
+            name="uq_trademark_registrations",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    volume: Mapped[int] = mapped_column(Integer)
+    issue: Mapped[int] = mapped_column(Integer)
+    announce_date: Mapped[date] = mapped_column(Date, index=True)
+    register_number: Mapped[str] = mapped_column(String(20))
+    application_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    filing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    mark_type: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    service_mark: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    class_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    classes: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    owner_count: Mapped[int] = mapped_column(Integer)
+    owner_seq: Mapped[int] = mapped_column(Integer)
+    owner_name_zh: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    owner_name_en: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    owner_region: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    parent_instrument_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # second_session_after_announce.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class UsPatent(Base):
+    """One granted US patent of PatentsView's final release (Issue #1747).
+
+    Only the patents with an assignee of country ``TW`` or one the US name map
+    gives a listed company (or its subsidiary); 1976 to 2024-12-31, withdrawn
+    ones left out.  ``patent_type`` as the file says it (utility, design,
+    reissue, plant ...).  ``available_date`` is the second TWSE session after
+    ``patent_date`` (``available_rule`` ``second_session_after_grant``); NULL
+    with ``before_first_session`` for a patent granted before the database's
+    first session, which is public on every day a study can ask about.  So the
+    patents known on day T are ``available_date <= T`` OR ``available_rule =
+    'before_first_session'``: the date alone leaves the old ones out.
+    ``data_as_of`` is the release's date.  Never merged with ``patent_grants`` (智慧局's).
+    Only the research database is written (``worker.us_patents``); the
+    production one has the four empty tables.
+    """
+
+    __tablename__ = "us_patents"
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    patent_date: Mapped[date] = mapped_column(Date, index=True)
+    patent_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    data_as_of: Mapped[date] = mapped_column(Date)
+
+
+class UsPatentAssignee(Base):
+    """One assignee of one patent of ``us_patents`` (Issue #1747).
+
+    Every assignee of such a patent, foreign co-assignees too.
+    ``assignee_id``, ``organization`` and ``country`` are the release's
+    disambiguated values: as of 2024-12, not of the grant date.  An assignee
+    who is a person has ``organization`` NULL: no person's name is stored.
+    ``instrument_id`` and ``parent_instrument_id`` as in ``patent_grants``.
+    """
+
+    __tablename__ = "us_patent_assignees"
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    assignee_sequence: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=False
+    )
+    assignee_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    organization: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    assignee_type: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    parent_instrument_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # patent_grants (the bridge of 智慧局's English names) or manual.
+    match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
+class UsPatentClass(Base):
+    """One CPC subclass of one patent of ``us_patents`` or one it cites (#1747).
+
+    ``scheme`` ``cpc_current``: today's classification (2024-12), which
+    reclassifies old patents.  ``sequence`` is the smallest ``cpc_sequence`` of
+    the subclass.  A patent without a class has no row (unknown, not 0).
+    """
+
+    __tablename__ = "us_patent_classes"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    scheme: Mapped[str] = mapped_column(String(20), primary_key=True)
+    class_code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    sequence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
+class UsPatentCitation(Base):
+    """One US patent citing another, either of them in ``us_patents`` (#1747).
+
+    ``patent_id`` cites ``cited_patent_id``; ``citing_date`` is the grant date
+    of ``patent_id``, so the citations a patent had by a day are the rows with
+    ``citing_date`` up to the last grant date visible that day (the latest
+    ``patent_date`` of the ``us_patents`` known that day, see ``UsPatent``).
+    """
+
+    __tablename__ = "us_patent_citations"
+    __table_args__ = (
+        Index("ix_us_patent_citations_cited", "cited_patent_id", "citing_date"),
+        {"sqlite_with_rowid": False},
+    )
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    cited_patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    citation_category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    citing_date: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
 class CommodityPrice(Base):
     """One value of one commodity price series' period as known from one day (#1559).
 
@@ -2045,7 +2214,7 @@ class FundFlowMonthly(Base):
     source's values as written: a 0 is kept (an empty class), a blank is NULL;
     the ``_orig`` columns (the class's own currency) are NULL before 2013-12 (the
     source has none), the ``_twd`` ones in NT$.  ``share_class_note`` is the 類型
-    column (2025 on), NULL before.  A signal day T uses a period only when
+    column (2022-08 on), NULL before.  A signal day T uses a period only when
     ``available_date`` < T (``available_rule``, as ``fund_holdings``);
     ``first_seen_at`` is when a run first saw the period on the site (UTC).
     The production database has the empty table; only the research one is
@@ -2090,7 +2259,7 @@ class FundFlowMonthly(Base):
 class FundEvent(Base):
     """One event of a fund in SITCA's IN2104 (Issue #1422).
 
-    基金成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、級別消滅
+    基金成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、基金級別消滅
     of every company's funds, as written: ``fund_id`` the 統編 with its class
     letters, ``fund_base_id`` without them, ``event_date`` the 基準日, ``event``
     the 事件 (``基金清算``…), ``description`` the 說明 (a rename's old and new
@@ -2430,7 +2599,11 @@ class IngestionRun(Base):
         String(180), nullable=True, unique=True, index=True
     )
     data_as_of: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
+    # Jobs build this up while they run and assign it again; every assignment is
+    # written (#1752). A change in place without assigning it is still not seen.
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        PackedJSON(1, always_write=True), default=dict
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -2887,6 +3060,7 @@ class Event(Base):
     event_type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Not always_write (#1752): an event stored again unchanged must not move updated_at.
     details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     endpoint: Mapped[str | None] = mapped_column(String(500), nullable=True)

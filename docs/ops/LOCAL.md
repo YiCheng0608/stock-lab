@@ -133,7 +133,7 @@ find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results 
 | 部署前備份 | 一份，已壓縮（0.64 GiB；原 5.0 GiB，2026-12-10 就地壓縮，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)） | |
 | `stock-lab-data/evidence` | 1.8 GiB | 結案時累積 |
 
-VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者量 OrbStack 磁碟檔確認之前，VM 內省下的只算 VM 可用。
+VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回來：2026-12-20 01:43 在 VM 內刪掉 `task-1662_stock-data`（5.5 GB）與兩單的容器、image，主機可用 1 分鐘內從 9.13 GiB 變成 15.30 GiB，VM 可用從 7.7G 變成 14.7G（#1 [7871767701](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7871767701)）。
 
 **要做的**（順序照決定）：
 

@@ -68,7 +68,8 @@ DEFAULT_DELISTED = 1000
 MIN_SPAN, MAX_SPAN = 500, 2000  # sessions of a delisted clone (two to eight years)
 TRANSFERRED_EVERY = 33
 MOPS = ("mops_material_information", "material_information")
-# Not read by the research tools: created empty.
+# Not read by the research tools: created empty (user_settings also because it is
+# the user's own: 每筆風險額度).
 EMPTY = (
     "technical_features",
     "technical_indicators",
@@ -94,6 +95,7 @@ EMPTY = (
     "strategy_levels",
     "action_tier_snapshots",
     "portfolio_positions",
+    "user_settings",
 )
 # Dated tables: copied from COPY_FROM on, then tiled.
 DATED = {
