@@ -178,7 +178,7 @@ collect 只因**核心**來源的 warning 變 `partial`：日行情、`MI_INDEX`
 
 ### 啟用與轉換
 
-1. 先備份並在隔離副本驗證還原、API、排程、稽核和回測。確認所有讀取端（含看門狗、另開的研究容器、離線副本工具）都已更新；未更新的程式不能安全讀取壓縮列。直接用 sqlite3 讀時先呼叫 `app.json_storage.json_reader(con)`，查詢用 `sl_json(metadata_json)`，例如 `json_extract(sl_json(metadata_json), '$.status')`。不要對 BLOB 直接套 SQLite JSON 函式。sqlite3 CLI 沒有 `sl_json`：[研究 DB](RESEARCH_DB.md) 的 runbook SQL 直接 `json_extract(metadata_json, …)`，研究庫啟用前要先改寫，否則壓縮列會報 malformed JSON。
+1. 先備份並在隔離副本驗證還原、API、排程、稽核和回測。確認所有讀取端（含看門狗、另開的研究容器、離線副本工具）都已更新；未更新的程式不能安全讀取壓縮列。直接用 sqlite3 讀時先呼叫 `app.json_storage.json_reader(con)`，查詢用 `sl_json(metadata_json)`，例如 `json_extract(sl_json(metadata_json), '$.status')`。不要對 BLOB 直接套 SQLite JSON 函式。sqlite3 CLI 沒有 `sl_json`，改用 backend image 的 Python 跑（[研究 DB 的讀法](RESEARCH_DB.md#讀壓縮-json-欄的-sql)，runbook SQL 已改寫成 `sl_json`，#1615）。程式裡直接讀這些欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋。
 2. 在排程空檔、無其他寫入者時切換設定。在該 DB 所在 volume 的容器內以預設使用者（與 api、scheduler 同一個 uid）執行，不用 `-u root`、不從主機跨 VM 寫 volume。設定原子寫入同目錄的 `stock.db.json-stage`（權限 0644，讓其他 uid 的讀取端也讀得到），連線池下次借出連線套用，已借出的連線仍用原設定。先確認階段 1 的新寫入和讀回，再分批處理舊資料。先在研究副本及正式副本演練，再各自啟用。搬遷或從備份還原時另行核對設定檔，單獨複製 DB 不會帶走設定。
 3. 逐表執行。省略 `--apply` 時以唯讀連線試算。每批預設 100 列，最多 10,000 列，預設一批。多批之間停 0.25 秒，每批重查啟用階段。每批輸出一行 JSON，`after` 是最後掃過的 rowid，下一次以 `--after` 接續，直到 `done` 為真。中斷可從上一批重跑，已壓縮列只驗證不重壓。遇到鎖定、並行修改或校驗錯誤就停，已提交的列保留。每列以原值為更新條件，交易內讀回驗證，失敗回滾該列。接近排程、查詢變慢、WAL 或磁碟壓力上升時停止。
 4. 確認第一階段無異常後才以 `--set-stage 2 --apply` 啟用第二階段，重複逐表驗證。檢查 `PRAGMA quick_check`、各表筆數、主要查詢和排程結果。最後從頭再試算一次確認沒有剩餘可轉換列。`saved_bytes` 只算欄位內容，空頁可供 SQLite 後續使用，DB 檔案不一定立即變小。工具不執行 VACUUM。

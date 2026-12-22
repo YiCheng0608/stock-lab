@@ -70,11 +70,13 @@ import os
 import sqlite3
 import sys
 
+from app.json_storage import json_reader
+
 result = json.load(open("/tmp/news-llm.json", encoding="utf-8"))
 batch = result["batches"][0]
-db = sqlite3.connect("/tmp/no-env/stock.db")
+db = json_reader(sqlite3.connect("/tmp/no-env/stock.db"))
 metadata = json.loads(db.execute(
-    "SELECT metadata_json FROM ingestion_runs WHERE id=?", (result["run_id"],)
+    "SELECT sl_json(metadata_json) FROM ingestion_runs WHERE id=?", (result["run_id"],)
 ).fetchone()[0])
 expected_calls = 0 if os.environ.get("STOCK_AGENT_PROVIDER") == "codex" else 1
 if result["calls"] != expected_calls or metadata["calls"] != expected_calls or metadata["batches"] != result["batches"]:
