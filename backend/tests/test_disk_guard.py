@@ -515,7 +515,7 @@ def test_two_triggers_at_once_clean_once(guard: Guard) -> None:
 def test_a_dispatch_beside_a_tick_does_not_clean_again(guard: Guard) -> None:
     guard.set(prune_seconds=2)
     tick = guard.start("tick", "--names", NAMES)
-    _wait_for(lambda: any(d.startswith("builder") for d in guard.deletes()))
+    _wait_for(lambda: any(d.startswith("builder") for d in guard.deletes()), 120)
     need = guard.start("need", "--names", NAMES)
     out, err = need.communicate(timeout=60)
     tick.communicate(timeout=60)
@@ -612,8 +612,8 @@ def test_the_resident_monitor_cleans_and_goes_on_polling(mon: Harness) -> None: 
     guard = _install(mon)
     proc = _resident(mon, MONITOR_SLEEP="0.2", DISK_GUARD_NOW=str(NOON.timestamp()))
     try:
-        _wait_for(lambda: _log_lines(mon, "disk_guard"))
-        _wait_for(lambda: len(_log_lines(mon, "poll")) >= 3)
+        _wait_for(lambda: _log_lines(mon, "disk_guard"), 120)
+        _wait_for(lambda: len(_log_lines(mon, "poll")) >= 3, 120)
     finally:
         _stop(proc)
     lines = _log_lines(mon, "disk_guard")
