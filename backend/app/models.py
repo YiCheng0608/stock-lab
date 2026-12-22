@@ -2090,7 +2090,7 @@ class FundFlowMonthly(Base):
 class FundEvent(Base):
     """One event of a fund in SITCA's IN2104 (Issue #1422).
 
-    基金成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、級別消滅
+    基金成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、基金級別消滅
     of every company's funds, as written: ``fund_id`` the 統編 with its class
     letters, ``fund_base_id`` without them, ``event_date`` the 基準日, ``event``
     the 事件 (``基金清算``…), ``description`` the 說明 (a rename's old and new
