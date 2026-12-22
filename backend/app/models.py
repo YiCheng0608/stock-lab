@@ -2045,7 +2045,7 @@ class FundFlowMonthly(Base):
     source's values as written: a 0 is kept (an empty class), a blank is NULL;
     the ``_orig`` columns (the class's own currency) are NULL before 2013-12 (the
     source has none), the ``_twd`` ones in NT$.  ``share_class_note`` is the 類型
-    column (2025 on), NULL before.  A signal day T uses a period only when
+    column (2022-08 on), NULL before.  A signal day T uses a period only when
     ``available_date`` < T (``available_rule``, as ``fund_holdings``);
     ``first_seen_at`` is when a run first saw the period on the site (UTC).
     The production database has the empty table; only the research one is

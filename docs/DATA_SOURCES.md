@@ -1912,7 +1912,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | 資料 | 端點 | 欄位 |
 | --- | --- | --- |
 | 基金資料彙總表-明細（月） | `POST https://www.sitca.org.tw/ROC/Industry/IN2201.aspx?pid=IN2221_01`（`ddlQ_YM`＝`YYYYMM`、`ddlQ_COLUMN`＝`1`、`rdo1`＝`rbType`、`ddlQ_CLASS`＝類型代號） | 每列一個級別：類型代號、基金統編（帶級別尾碼）、基金名稱、計價幣別、基金規模、市場占有率、單位淨值、受益權單位數、自然人／法人／總受益人數、本月申購總金額、本月買回總金額（元） |
-| 基金成立、更名、合併、消滅、追加發行 | `POST https://www.sitca.org.tw/ROC/Industry/IN2104.aspx?pid=IN2213_01`（`ddlQ_Comid` 空白、`txtQ_SDate`／`txtQ_EDate`＝`YYYYMMDD`、`ddlQ_Type` 空白或 `1`～`11`；不用先換年月） | 基金統編、公司名稱、基金目前名稱、基準日、事件（成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、級別消滅）、說明 |
+| 基金成立、更名、合併、消滅、追加發行 | `POST https://www.sitca.org.tw/ROC/Industry/IN2104.aspx?pid=IN2213_01`（`ddlQ_Comid` 空白、`txtQ_SDate`／`txtQ_EDate`＝`YYYYMMDD`、`ddlQ_Type` 空白或 `1`～`11`；不用先換年月） | 基金統編、公司名稱、基金目前名稱、基準日、事件（成立、更名、改型、合併、被併、分割、被分、追加發行、移轉、清算、基金級別消滅）、說明 |
 
 - **表單的坑**：同上面的基金投資明細，`IN2201` 換年月後的第一個 POST 回「所有公司、所有類型」（回顯 `rbComid`、類型 `0`），同年月再送一次才是所選類型；下拉沒有的類型回 404。
 - **欄數隨年代增加**：2010-06 13 欄（只有台幣）；2018-06、2021-10 17 欄（加規模、淨值、申購、買回的原幣欄，頁尾註記民國 102 年 12 月起才有）；2022-08 起 18 欄（加級別說明；#1422 實跑逐期確認，2022-07 仍是 17 欄，[回報 7556787210](https://github.com/YiCheng0608/stock-lab/issues/1422#issuecomment-7556787210)）。成立、清算日不在 `IN2201`，在 `IN2104`；配息不在這兩頁，在 `IN2213`（[#1646](https://github.com/YiCheng0608/stock-lab/issues/1646) 已評估、暫不收，見[評估過暫不收的來源](#評估過暫不收的來源)）。
@@ -1955,7 +1955,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | `fund_id`、`fund_base_id` | 基金統編（帶級別尾碼）與去尾碼的基金層級統編 |
 | `company_name`、`fund_name` | 公司名稱、基金目前名稱（查詢當時的名稱，不是事件當時的） |
 | `event_date` | 基準日 |
-| `event` | 事件，照來源去空白：`基金成立`、`基金更名`、`基金改型`、`基金合併`、`基金被併`、`基金分割`、`基金被分`、`基金追加發行`、`基金移轉`、`基金清算`、`級別消滅`（不在這份清單的照存並列在輸出的 `unknown_events`）。實跑時來源寫的是 `基金級別消滅`（2021～2024 共 21 筆），不在清單裡，照存、列在 `unknown_events`；程式的清單下次改 `worker.fund_flows` 時一併改 |
+| `event` | 事件，照來源去空白：`基金成立`、`基金更名`、`基金改型`、`基金合併`、`基金被併`、`基金分割`、`基金被分`、`基金追加發行`、`基金移轉`、`基金清算`、`基金級別消滅`（不在這份清單的照存並列在輸出的 `unknown_events`）。`基金級別消滅` 是來源的寫法（2021～2024 共 21 筆），程式的清單已照它寫（[#1744](https://github.com/YiCheng0608/stock-lab/issues/1744)） |
 | `description` | 說明（更名前後的名稱、併入哪一檔寫在這裡） |
 | `entry_key` | 統編、基準日、事件、說明的 SHA-256；同一則在同一個回應出現兩次只存一列（計 `duplicates`） |
 | `collected_at`、`raw_payload_id`、`source` | 抓到的時間、raw、`sitca_in2104` |
