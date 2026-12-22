@@ -388,12 +388,13 @@ def test_the_clusters_equal_the_evaluation_loop():
 KEYWORD = "矽晶圓"
 
 
-def _page(business: str) -> str:
-    return (
-        "<html><body><table><tr><th>公司名稱</th><td>某公司</td></tr>"
-        f"<tr><th>主要經營業務</th><td>{business}</td></tr>"
-        "<tr><th>公司成立日期</th><td>1990/01/01</td></tr></table></body></html>"
-    )
+def _page(business: str) -> dict:
+    fields = {"companyName": "某公司", "mainBusiness": business}
+    return {
+        "code": 200,
+        "message": "查詢成功",
+        "result": {k: {"isHidden": False, "value": v} for k, v in fields.items()},
+    }
 
 
 BUSINESS = {i: f"1.{KEYWORD}之製造及銷售。2.其他電子零組件{i}。" for i in GROUP_A}
@@ -403,15 +404,10 @@ BUSINESS.update({i: f"1.被動元件之製造{i}。" for i in GROUP_B})
 def _pages(fetched: list[str]) -> PageStore:
     def handler(request: httpx.Request) -> httpx.Response:
         fetched.append(str(request.url))
-        symbol = request.url.params["co_id"]
-        instrument_id = int(symbol) - 1000
+        instrument_id = int(json.loads(request.content)["companyId"]) - 1000
         if instrument_id not in BUSINESS:
             return httpx.Response(404)
-        return httpx.Response(
-            200,
-            content=_page(BUSINESS[instrument_id]).encode("utf-8"),
-            headers={"content-type": "text/html; charset=utf-8"},
-        )
+        return httpx.Response(200, json=_page(BUSINESS[instrument_id]))
 
     return PageStore(
         delay=0, client=httpx.Client(transport=httpx.MockTransport(handler))
@@ -499,6 +495,19 @@ def test_the_prompt_version_is_pinned():
     assert theme_discovery.PROMPT_PATH.name == "theme_discovery_v1.md"
 
 
+def test_main_business_reads_the_mops_answer_or_returns_its_error():
+    pages = Path(__file__).parent / "fixtures" / "theme_evidence"
+    store = PageStore(pages_dir=pages)
+    assert theme_discovery.main_business(store, "2327") == (
+        "被動元件、電阻原料半成品、天線、主動元件、機器設備、零件製造及銷售。",
+        None,
+    )
+    assert theme_discovery.main_business(store, "2475") == (
+        None,
+        "MOPS code 500: 該 2475 公開發行公司不繼續公開發行！",
+    )
+
+
 def test_a_verified_proposal_is_written_as_an_inactive_candidate(make, cli):
     # Member 4's quote is not on its page: it is not written.
     claude = FakeClaude(
@@ -526,7 +535,7 @@ def test_a_verified_proposal_is_written_as_an_inactive_candidate(make, cli):
     assert business[_symbol(1)] == f"1.{KEYWORD}之製造及銷售。2.其他電子零組件1。"
     assert claude.argv[0][claude.argv[0].index("--tools") + 1] == ""
     assert claude.argv[0][claude.argv[0].index("--model") + 1] == theme_discovery.MODEL
-    assert all("t05st03" in url for url in fetched)
+    assert set(fetched) == {"https://mops.twse.com.tw/mops/api/t05st03"}
     groups, members = _candidates(make)
     assert [(g.id, g.active, g.name_status) for g in groups] == [
         ("candidate-silicon-wafer", False, THEME_CANDIDATE_NAME_STATUS)
@@ -544,7 +553,7 @@ def test_a_verified_proposal_is_written_as_an_inactive_candidate(make, cli):
     assert evidence["quote"] == f"{KEYWORD}之製造及銷售"
     # No URL in the 500-character source: it is rebuilt from the symbol.
     assert evidence["evidence"] == "mops_t05st03" and "url" not in evidence
-    assert "co_id=1001" in theme_discovery.mops_profile_url("1001")
+    assert theme_discovery.mops_profile_url("1001").endswith("?companyId=1001")
     assert len(members[0].source) <= 500
     assert evidence["model"] == "claude-sonnet-test"
     assert evidence["prompt_version"] == "theme_discovery_v1"

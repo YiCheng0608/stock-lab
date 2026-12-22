@@ -13,7 +13,7 @@ The daily's ``theme_discovery`` step and ``worker.cli theme-discovery`` call
    ``DAILY_CALL_LIMIT`` calls per Taipei day across runs.
 3. **Input**: per member (at most ``MAX_MEMBERS``, the most correlated
    first) its name, official industry, 20-day excess return, the 主要經營業務
-   cell of its MOPS 公司基本資料 page (fetched with
+   field of its MOPS 公司基本資料 page (fetched with
    ``worker.theme_evidence.PageStore``) and the titles of the news of the last
    7 days that name it; plus the existing theme names.
 4. **Call**: the local ``claude -p`` (``worker.news_llm``: the user's
@@ -23,7 +23,7 @@ The daily's ``theme_discovery`` step and ``worker.cli theme-discovery`` call
    ``theme_discovery`` ingestion run.
 5. **Verify**: every proposed member is checked with
    ``worker.theme_evidence.check_member`` against its MOPS page (the
-   ``quote`` verbatim in 主要經營業務, a theme keyword in the quote, the
+   ``quote`` in 主要經營業務, 「、」 ignored, a theme keyword in the quote, the
    instrument a stock); a member that fails is not written.  A proposal with
    fewer than ``MIN_VERIFIED_MEMBERS`` passing members, an id or name of an
    existing theme, or an invalid answer writes nothing.
@@ -102,8 +102,8 @@ from .pipeline import _upsert_raw_payload
 from .theme_evidence import (
     EvidenceFetchError,
     PageStore,
-    _mops_main_business,
     check_member,
+    mops_profile_url,
 )
 from .themes import THEME_MEMBER_TYPES
 
@@ -125,11 +125,6 @@ MAX_MEMBERS = 20
 MIN_VERIFIED_MEMBERS = 3
 NEWS_DAYS = 7
 NEWS_PER_MEMBER = 3
-MOPS_PROFILE_URL = (
-    "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1"
-    "&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn="
-    "&queryName=co_id&inpuType=co_id&TYPEK=all&co_id={symbol}"
-)
 MOPS_PROFILE_TITLE = "公開資訊觀測站 公司基本資料 主要經營業務"
 MAIN_BUSINESS_MAX_CHARS = 600
 ID_MAX_CHARS = 40
@@ -194,10 +189,6 @@ def prompt_text() -> str:
 
 def prompt_sha256(text: str | None = None) -> str:
     return hashlib.sha256((text or prompt_text()).encode("utf-8")).hexdigest()
-
-
-def mops_profile_url(symbol: str) -> str:
-    return MOPS_PROFILE_URL.format(symbol=symbol)
 
 
 # --- selection --------------------------------------------------------------
@@ -341,16 +332,13 @@ def _existing_theme_names(db: Session) -> list[str]:
 
 
 def main_business(pages: PageStore, symbol: str) -> tuple[str | None, str | None]:
-    """The normalised 主要經營業務 cell of a stock's MOPS page, or an error."""
+    """The normalised 主要經營業務 of a stock's MOPS page, or an error."""
 
     try:
-        text = pages.text(mops_profile_url(symbol))
+        business = pages.text(mops_profile_url(symbol))
     except EvidenceFetchError as error:
         return None, str(error)
-    cell = _mops_main_business(text)
-    if cell is None:
-        return None, "no main business on page"
-    return cell[:MAIN_BUSINESS_MAX_CHARS], None
+    return business[:MAIN_BUSINESS_MAX_CHARS], None
 
 
 def cluster_input(
