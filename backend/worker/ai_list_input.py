@@ -35,14 +35,19 @@ rank on T).  ``hold_lists`` says whether each list of T exists, and
 production database (valuation, quarterly statements) or not collected (ADR,
 securities lending; #1223 Q5 A, Q6 A).  Nothing is filled in for a missing value.
 
+The challengers read a copy with more: ``with_activity`` (#1619: valuation,
+securities lending, day trading) and, for the second ones, ``with_statements`` on
+top of it (#1741: ``quarterly_statements``).
+
 The previous AI list is not given (#1142 2/4 Q2-1 A): each day is read on its own.
 """
 
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
-from datetime import date, datetime
+from collections import Counter
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -58,6 +63,8 @@ from app.models import (
     MainstreamRun,
     MarketBar,
     MonthlyRevenue,
+    QuarterlyStatement,
+    RawPayload,
     StrategyListItem,
     StrategyListRun,
     ThemeHeatRun,
@@ -775,6 +782,190 @@ def with_activity(db: Session, snapshot: Snapshot) -> Snapshot:
         list_date=snapshot.list_date,
         cutoff_at=snapshot.cutoff_at,
         pool_phase=snapshot.pool_phase,
+        payload=payload,
+        stocks=list(snapshot.stocks),
+        news_ids=set(snapshot.news_ids),
+    )
+
+
+# --- the second challengers' inputs (#1741) ---------------------------------------
+# The champion's gap items the statements answer (the hold list's; the short list
+# has neither).
+STATEMENT_GAP_ITEMS = {"quarterly_statements", "roe"}
+STATEMENT_GAP_TEXT = {
+    "quarterly_statements": "季報",
+    "roe": "單季 ROE",
+    "cash_flow": "營業活動現金流量與資本支出（年初至今）",
+}
+STATUS_TEXT = {
+    "missing": "無資料",
+    "not_by_cutoff": "截止點之後才寫入或改寫，截止點當時的值不在資料庫",
+    "no_prior_quarter": "缺前一季，算不出",
+    "missing_value": "缺淨利或權益，算不出",
+    "equity_not_positive": "季底權益 ≤ 0，不算",
+}
+
+
+def _prior_quarter(period_end: date) -> date:
+    """The quarter end before PERIOD_END."""
+
+    first = period_end.replace(day=1, month=period_end.month - 2)
+    return first - timedelta(days=1)
+
+
+def quarter_roe(
+    row: QuarterlyStatement, prior: QuarterlyStatement | None
+) -> tuple[float | None, str]:
+    """ROW's single-quarter return on equity in percent, not annualised, and its
+    status (docs/DATA_SOURCES.md 季度 ROE): the parent's net income of the quarter
+    (Q1 the year to date, else less PRIOR's) over the mean of the two quarter ends'
+    parent equity.  An individual report's equity and income are already in the
+    parent's columns (the writers' fallback)."""
+
+    if prior is None:
+        return None, "no_prior_quarter"
+    income = row.net_income_parent_ytd
+    if row.fiscal_period != "Q1":
+        before = prior.net_income_parent_ytd
+        income = None if income is None or before is None else income - before
+    equities = (row.equity_parent, prior.equity_parent)
+    if income is None or None in equities:
+        return None, "missing_value"
+    if min(equities) <= 0:
+        return None, "equity_not_positive"
+    return round(income / (sum(equities) / 2) * 100, 2), "available"
+
+
+def _cash_flow_object(
+    db: Session, row: QuarterlyStatement, cutoff_at: datetime
+) -> dict[str, Any]:
+    """ROW's year-to-date cash flow.  The statements job adds it to a stored row
+    without changing the row's ``collected_at``, so its own capture is the time."""
+
+    stored = (row.data_json or {}).get("cash_flow") or {}
+    if row.cfo_ytd is None and row.capex_ytd is None:
+        return {"status": "missing"}
+    raw = db.get(RawPayload, stored.get("raw_payload_id") or row.raw_payload_id)
+    if raw is None or raw.collected_at > cutoff_at:
+        return {"status": "not_by_cutoff"}
+    return {
+        "ytd_months": row.period_end.month,
+        "cfo_ytd_thousand_ntd": row.cfo_ytd,
+        "capex_ytd_thousand_ntd": row.capex_ytd,
+        "source": stored.get("source") or row.source,
+    }
+
+
+def statement_object(
+    db: Session, instrument_id: int, list_date: date, cutoff_at: datetime
+) -> dict[str, Any]:
+    """The latest quarter whose first-seen release date is on or before LIST_DATE.
+
+    A row is updated in place, so one written after CUTOFF_AT no longer has what
+    could be read then: ``not_by_cutoff``, never an older quarter in its stead."""
+
+    rows = db.scalars(
+        select(QuarterlyStatement)
+        .where(
+            QuarterlyStatement.instrument_id == instrument_id,
+            QuarterlyStatement.fiscal_period.in_(QUARTER_PERIODS),
+            QuarterlyStatement.announcement_date <= list_date,
+        )
+        .order_by(desc(QuarterlyStatement.period_end))
+        .limit(2)
+    ).all()
+    if not rows:
+        return {"status": "missing"}
+    row = rows[0]
+    quarter = f"{row.period_end.year}{row.fiscal_period}"
+    if row.collected_at > cutoff_at:
+        return {"status": "not_by_cutoff", "quarter": quarter}
+    prior = next(
+        (
+            item
+            for item in rows[1:]
+            if item.period_end == _prior_quarter(row.period_end)
+        ),
+        None,
+    )
+    if prior is not None and prior.collected_at > cutoff_at:
+        roe, roe_status = None, "not_by_cutoff"
+    else:
+        roe, roe_status = quarter_roe(row, prior)
+    return {
+        "quarter": quarter,
+        "period_end": row.period_end.isoformat(),
+        "available_date": row.announcement_date.isoformat(),
+        "roe_quarter_pct": roe,
+        "roe_status": roe_status,
+        "cash_flow": _cash_flow_object(db, row, cutoff_at),
+        "source": row.source,
+    }
+
+
+def _statement_gaps(
+    candidates: list[dict[str, Any]], list_date: date
+) -> list[dict[str, Any]]:
+    """One gap for each item and reason, with the stocks it is about."""
+
+    lacking: dict[tuple[str, str], list[str]] = {}
+    for item in candidates:
+        facts = item["quarterly_statement"]
+        status = facts.get("status")
+        if status is not None:  # no quarter: neither its ROE nor its cash flow
+            reasons = dict.fromkeys(STATEMENT_GAP_TEXT, status)
+        else:
+            reasons = {
+                "roe": facts["roe_status"],
+                "cash_flow": facts["cash_flow"].get("status", "available"),
+            }
+        for name, reason in reasons.items():
+            if reason != "available":
+                lacking.setdefault((name, reason), []).append(item["symbol"])
+    return [
+        {
+            "item": name,
+            "reason": reason,
+            "symbols": lacking[(name, reason)],
+            "text": f"{STATEMENT_GAP_TEXT[name]}：名單日 {list_date.isoformat()} "
+            + (
+                "候選池各檔都"
+                if len(lacking[(name, reason)]) == len(candidates)
+                else f"有 {len(lacking[(name, reason)])} 檔"
+            )
+            + STATUS_TEXT[reason],
+        }
+        for name in STATEMENT_GAP_TEXT
+        for reason in STATUS_TEXT
+        if (name, reason) in lacking
+    ]
+
+
+def with_statements(db: Session, snapshot: Snapshot) -> Snapshot:
+    """A copy of SNAPSHOT (a challenger's ``with_activity`` input, not changed) with
+    each candidate's ``quarterly_statement`` (#1741): the latest quarter available
+    on the list date with its single-quarter ROE and year-to-date cash flow,
+    ``statement_quarters`` (how many stocks read each quarter), and ``input_gaps``
+    naming the stocks without one instead of the champion's not-given items."""
+
+    payload = copy.deepcopy(snapshot.payload)
+    by_symbol = {meta.symbol: meta.instrument_id for meta in snapshot.stocks}
+    quarters: Counter[str] = Counter()
+    for item in payload["candidates"]:
+        facts = statement_object(
+            db, by_symbol[item["symbol"]], snapshot.list_date, snapshot.cutoff_at
+        )
+        item["quarterly_statement"] = facts
+        if "status" not in facts:
+            quarters[facts["quarter"]] += 1
+    payload["statement_quarters"] = dict(sorted(quarters.items(), reverse=True))
+    payload["input_gaps"] = [
+        gap
+        for gap in payload.get("input_gaps", [])
+        if gap.get("item") not in STATEMENT_GAP_ITEMS
+    ] + _statement_gaps(payload["candidates"], snapshot.list_date)
+    return replace(
+        snapshot,
         payload=payload,
         stocks=list(snapshot.stocks),
         news_ids=set(snapshot.news_ids),

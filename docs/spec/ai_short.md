@@ -1,4 +1,4 @@
-<!-- owns: ai_short_v1、ai_short_v2 的短線差異、AI 短線名單的輸入、同題材的記錄、horizon_end -->
+<!-- owns: ai_short_v1、ai_short_v2、ai_short_v3 的短線差異、AI 短線名單的輸入、同題材的記錄、horizon_end -->
 # AI 短線名單（ai_short_v1）
 
 AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_pool.md)挑最多 5 檔、排名次，每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。看 1～5 個交易日（D 是第 1 天），第 5 個交易日收盤到期。名單與價位是 **AI 推論，未經驗證**，不是下單指示；「到期」是對答案的時間出場，不是出場指示。
@@ -7,7 +7,9 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 
 本文只寫和[持有版 AI 名單](ai_list.md)不同的地方；呼叫層、重試、整份與每檔的核對、紀錄表、重跑與存法都照 ai_list.md。
 
-**挑戰者** `ai_short_v2`（`role=challenger`，[#1619](https://github.com/YiCheng0608/stock-lab/issues/1619)）：`ai_short_v1` 的輸入加上估值、借券賣出與當沖，同一次 ai-short run 裡接在 `ai_short_v1` 之後跑，核對、到期與同題材記錄同 `ai_short_v1`，不顯示、不送通知；何時跑、取哪一天的資料、`input_gaps` 與不影響現行版本的規則都和持有版的挑戰者同一套，見 [ai_list 挑戰者](ai_list.md#挑戰者ai_hold_v2ai_short_v2)。提示詞 `backend/worker/prompts/ai_short_v2.md`，設定在 `ai_list_reading.PROFILES["ai_short_v2"]`，`ai_short_reading.CHALLENGER_VERSION`。
+**挑戰者** `ai_short_v2`（`role=challenger`，[#1619](https://github.com/YiCheng0608/stock-lab/issues/1619)）：`ai_short_v1` 的輸入加上估值、借券賣出與當沖，同一次 ai-short run 裡接在 `ai_short_v1` 之後跑，核對、到期與同題材記錄同 `ai_short_v1`，不顯示、不送通知；何時跑、取哪一天的資料、`input_gaps` 與不影響現行版本的規則都和持有版的挑戰者同一套，見 [ai_list 挑戰者](ai_list.md#挑戰者ai_hold_v2ai_short_v2)。提示詞 `backend/worker/prompts/ai_short_v2.md`，設定在 `ai_list_reading.PROFILES["ai_short_v2"]`，`ai_short_reading.CHALLENGER_VERSIONS`。
+
+**第二個挑戰者** `ai_short_v3`（`role=challenger`，[#1741](https://github.com/YiCheng0608/stock-lab/issues/1741)）：`ai_short_v2` 的輸入再加季報的單季 ROE 與年初至今現金流量，接在 `ai_short_v2` 之後跑，其餘同 `ai_short_v2`；輸入與規則見 [ai_list 第二個挑戰者](ai_list.md#第二個挑戰者ai_hold_v3ai_short_v3)。短線的 `input_gaps` 本來沒有季報與 ROE 兩條，缺的照樣列。月報的[兩份重疊](#月報)裡，挑戰者只和同版本的比：`ai_short_v2` 對 `ai_hold_v2`、`ai_short_v3` 對 `ai_hold_v3`。
 
 程式：job `backend/worker/ai_short.py`、輸入 `backend/worker/ai_short_input.py`、同題材與到期的記錄 `backend/worker/ai_short_reading.py`、提示詞 `backend/worker/prompts/ai_short_v1.md`；版本的 schema、代碼表與核對設定在 `ai_list_reading.PROFILES["ai_short_v1"]`。排程與日誌見 [SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve) 的 ai-short 一節，看門狗見 [WATCHDOG](../ops/WATCHDOG.md)。
 
@@ -31,7 +33,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 
 - `horizon`：`{sessions: 5, end}`，`end` 是 D 起第 5 個交易日（D 算第 1 個，依存的交易日曆往後數，沒標休市的平日算交易日，同 `valid_until`）。
 - `heat_lists`：T 與 5 個交易日前的熱度 run 有沒有（`available`、`no_heat_run`，TAIEX 日線不到 6 天時 `history_short`）。
-- `input_gaps`：個股 ADR、借券、當沖（未收集，#1223 Q5 A、Q6 A）一定有（`ai_short_v1` 照舊；借券、當沖由挑戰者 `ai_short_v2` 讀）；T 沒有熱度 run 時加 `theme_heat`，有但 5 個交易日前沒有時加 `theme_heat_prior`。
+- `input_gaps`：個股 ADR、借券、當沖（未收集，#1223 Q5 A、Q6 A）一定有（`ai_short_v1` 照舊；借券、當沖由挑戰者讀）；T 沒有熱度 run 時加 `theme_heat`，有但 5 個交易日前沒有時加 `theme_heat_prior`。
 - 不給上一份名單，每天獨立判讀；不給持有版的月營收、EPS、名次與 20 日法人。
 
 ## 輸出與核對
@@ -49,7 +51,7 @@ AI 短線名單：每個交易日 D 08:21（台北），從[短線池](short_poo
 - **到期** `horizon_end`：存在判讀那列的 `checks_json.horizon_end`（`YYYY-MM-DD`，和輸入的 `horizon.end` 相同），`failed`／`rejected` 的列也有；不加欄位、不用 migration。每檔的 `valid_sessions`／`valid_until` 照舊是進場區的有效期。
 - **日誌的記憶體**：呼叫前與呼叫後各記一次容器的可用記憶體 `free_mb`（[SCHEDULING](../ops/SCHEDULING.md#scheduler-容器的排程serve) 的 ai-short 一節），給上線後的實測（#1223 Q8）。
 - **ingestion run 與 raw**：`ingestion_runs.run_type=ai_short`（`metadata_json.reading` 另記 `list_kind`），每次呼叫的提示與回應存 raw `source=ai_short`。
-- **重跑**：同一天 `ai_short_v1` 已有 `done` 就不呼叫（`already_done`）；持有版的 `done` 不算，挑戰者 `ai_short_v2` 的 `done` 也只算它自己。
+- **重跑**：同一天 `ai_short_v1` 已有 `done` 就不呼叫（`already_done`）；持有版的 `done` 不算，每個挑戰者的 `done` 也只算它自己。
 - **量化加 AI 複核**（[#1686](https://github.com/YiCheng0608/stock-lab/issues/1686)）：挑戰者之後，以 `ai_short_v1` 的提示詞、schema 與核對（最多 5 檔）讀一次，候選換成 T 存下的晚上那輪短線池（`short_pool_%`）裡入選、層級 5 的股票照池的名次取前 10 名，存成 `role=quant_review`、`list_kind=short`，`checks_json` 也有 `horizon_end`；不顯示、不推送。規則同持有版的 [量化加 AI 複核](ai_list.md#量化加-ai-複核quant_review)；短線池沒有晚上那輪時記 `failed reason=no_evening_pool`、不呼叫。
 - `pool_item_id` 指向短線池的 `candidate_pool_items` 列；`rule_levels_json` 是 null。
 

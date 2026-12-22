@@ -878,3 +878,57 @@ def test_the_cli_scores_and_a_dry_run_writes_nothing(
     monkeypatch.setattr(ai_short_score, "score_readings", crash)
     assert cli_main(monkeypatch, "ai-short-score", "--date", day) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "failed"
+
+
+def _overlap_of(db, world, readings):
+    """The report and its cumulative overlap line for READINGS (kind, version, role,
+    picks) of D, scored to T+5."""
+
+    from worker import ai_list_score
+
+    for kind, version, role, picks in readings:
+        reading(db, world, list_kind=kind, version=version, role=role, picks=picks)
+    run(db, SESSIONS[4])
+    db.add_all(ai_list_score.score_readings(db, SESSIONS[4]))
+    db.commit()
+    text = ai_list_score_report.render(db, "2026-12")
+    return text, next(
+        line
+        for line in text[text.index("\n## 兩份重疊\n") :].splitlines()
+        if line.startswith("| 累積 |")
+    )
+
+
+def test_two_challengers_of_a_day_are_compared_each_with_its_own(db, world):
+    """#1741: v2 and v3 share the role.  Both pick A on both lists (two overlaps,
+    neither replaces the other); v2's short B and v3's hold B are none."""
+
+    text, line = _overlap_of(
+        db,
+        world,
+        [
+            ("short", "ai_short_v2", "challenger", PICKS[:2]),
+            ("short", "ai_short_v3", "challenger", PICKS[:1]),
+            ("hold", "ai_hold_v2", "challenger", PICKS[:1]),
+            ("hold", "ai_hold_v3", "challenger", PICKS[:2]),
+        ],
+    )
+    assert line.startswith("| 累積 | 2 | 3 | 3 | 樣本不足（2）")
+    for version in ("ai_short_v2", "ai_short_v3", "ai_hold_v2", "ai_hold_v3"):
+        assert f"### `{version}`／`challenger`" in text
+
+
+def test_the_overlap_of_one_challenger_is_as_before(db, world):
+    """The line master b94b990c gives for a champion and v2 alone."""
+
+    _, line = _overlap_of(
+        db,
+        world,
+        [
+            ("short", "ai_short_v1", "champion", PICKS[:2]),
+            ("short", "ai_short_v2", "challenger", PICKS[:2]),
+            ("hold", "ai_hold_v1", "champion", PICKS[:2]),
+            ("hold", "ai_hold_v2", "challenger", PICKS[:1]),
+        ],
+    )
+    assert line.startswith("| 累積 | 3 | 4 | 3 | 樣本不足（3）")
