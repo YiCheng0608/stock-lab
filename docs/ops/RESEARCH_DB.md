@@ -2789,7 +2789,7 @@ select count(*) from patent_grants where available_date is null;
 - `raw_payload_id` 指向該檔的下載紀錄（DOI、網址、大小、MD5、SHA-256、時間），不是 zip。
 - 同一對引用重複出現只留第一筆；引用方沒有核准日的（撤回或不在 `g_patent`）不收，兩者的筆數記在寫入紀錄的 `counts`。
 
-**可得日**：`available_date` 是核准日之後第 2 個上市交易日（`second_session_after_grant`；USPTO 週二公告，是台北週二晚上）。核准日早於研究 DB 第一個交易日（2004-02-11）的留空，`available_rule=before_first_session`：這些在任何研究日都已公開，**篩選要寫 `available_date <= T or available_rule = 'before_first_session'`**。引證表只有核准日，T 當天看得到的引證是 `citing_date` 不晚於 T 當天看得到的最後一個核准日（下面的 SQL）。
+**可得日**：`available_date` 是核准日之後第 2 個上市交易日（`second_session_after_grant`；USPTO 週二公告，是台北週二晚上）。核准日早於研究 DB 第一個交易日（2004-02-11）的留空，`available_rule=before_first_session`：這些在任何研究日都已公開。**算 T 日已知的專利或引證時，條件一律寫 `(available_date <= T or available_rule = 'before_first_session')`**；只寫 `available_date <= T` 會把 2004-02-11 以前核准的專利整批漏掉。引證表只有核准日，T 當天看得到的引證是 `citing_date` 不晚於 T 當天看得到的最後一個核准日（下面的 SQL）。
 
 **哪些是「現在的值」**（2024-12 那版，不是核准當時的）：`assignee_id`、`organization`、`country`（消歧後的歸屬）與 `cpc_current`（重新分類過）。核准日、引用了誰是核准時就固定的。核准當時的 CPC（`g_cpc_at_issue`）不入表，只在寫入紀錄的 `class_years` 記每年小類集合和現在不同的件數。
 
@@ -2805,7 +2805,7 @@ select count(*) from patent_grants where available_date is null;
 
 ```bash
 # IMG＝含 #1747 的 backend image；R 同「跑一批」。先看 df -h /（至少 9 GiB）與 docker ps
-M=(--memory 2g --memory-swap 2g)
+M=(--memory 1g --memory-swap 1g)
 docker run -d --name research-1747-fetch "${M[@]}" "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli us-patents fetch > /data/logs/1747-fetch.json 2> /data/logs/1747-fetch.err'
 # partial 就看 failed，照原命令再跑一次會從斷點續抓
@@ -2813,7 +2813,7 @@ docker run --rm --network none "${M[@]}" "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli us-patents name-map > /data/logs/1747-map.json 2> /data/logs/1747-map.err'
 # 統籌 review us_name_review.json 之後
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
-docker run -d --name research-1747-apply --network none "${M[@]}" "${R[@]}" "$IMG" \
+docker run -d --name research-1747-apply --network none --memory 2g --memory-swap 2g "${R[@]}" "$IMG" \
   sh -c 'python -B -m worker.cli us-patents apply > /data/logs/1747-apply.json 2> /data/logs/1747-apply.err'
 # 核對過才刪 zip
 docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli us-patents drop-zips
@@ -2839,9 +2839,13 @@ from ingestion_runs where run_type = 'us_patents';
 select strftime('%Y', c.citing_date) year, count(*) citations,
        avg(exists (select 1 from us_patent_classes k where k.patent_id = c.cited_patent_id)) with_class
 from us_patent_citations c join us_patents p on p.patent_id = c.patent_id group by 1 order by 1;
+-- T 當天已知的專利（:t）
+select count(*) from us_patents
+where available_date <= :t or available_rule = 'before_first_session';
 -- T 當天看得到的被引次數（:patent、:t）
 select count(*) from us_patent_citations where cited_patent_id = :patent
-  and citing_date <= (select max(patent_date) from us_patents where available_date <= :t);
+  and citing_date <= (select max(patent_date) from us_patents
+                      where available_date <= :t or available_rule = 'before_first_session');
 ```
 
 ## 原物料與能源價格（#1559）

@@ -1230,8 +1230,10 @@ class UsPatent(Base):
     reissue, plant ...).  ``available_date`` is the second TWSE session after
     ``patent_date`` (``available_rule`` ``second_session_after_grant``); NULL
     with ``before_first_session`` for a patent granted before the database's
-    first session (known on every day a study can ask about).  ``data_as_of``
-    is the release's date.  Never merged with ``patent_grants`` (智慧局's).
+    first session, which is public on every day a study can ask about.  So the
+    patents known on day T are ``available_date <= T`` OR ``available_rule =
+    'before_first_session'``: the date alone leaves the old ones out.
+    ``data_as_of`` is the release's date.  Never merged with ``patent_grants`` (智慧局's).
     Only the research database is written (``worker.us_patents``); the
     production one has the four empty tables.
     """
@@ -1303,7 +1305,8 @@ class UsPatentCitation(Base):
 
     ``patent_id`` cites ``cited_patent_id``; ``citing_date`` is the grant date
     of ``patent_id``, so the citations a patent had by a day are the rows with
-    ``citing_date`` up to the last grant date visible that day.
+    ``citing_date`` up to the last grant date visible that day (the latest
+    ``patent_date`` of the ``us_patents`` known that day, see ``UsPatent``).
     """
 
     __tablename__ = "us_patent_citations"

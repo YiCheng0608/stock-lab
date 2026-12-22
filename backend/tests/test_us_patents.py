@@ -13,9 +13,10 @@ import json
 import zipfile
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import enable_sqlite_foreign_keys
@@ -632,6 +633,47 @@ def test_citations_go_both_ways_and_count_up_to_a_day(ready, factory):
     assert counts["citation_rows_repeated"] == 1
     assert counts["citing_patent_without_date"] == 1
     assert counts["file_withdrawn"] == counts["withdrawn_candidates"] == 1
+
+
+def documented_sql(comment: str) -> str:
+    """The query under COMMENT in RESEARCH_DB's 美國專利: what a study copies."""
+
+    page = (Path(__file__).resolve().parents[2] / "docs/ops/RESEARCH_DB.md").read_text(
+        encoding="utf-8"
+    )
+    section = page.split("## 美國專利（#1747）")[1].split("\n## ")[0]
+    return section.split(f"-- {comment}")[1].split("\n", 1)[1].split(";")[0]
+
+
+def test_patents_from_before_the_first_session_are_known_on_every_day(ready, factory):
+    """D70 (1990) has no available date: the documented queries still see it and
+    what it cites; the date alone leaves both out."""
+
+    # D70 cites 60, in a file of its own.
+    path = ready / us.CITATIONS
+    with zipfile.ZipFile(path, "w") as archive:
+        rows = CITATIONS + [("D70", "0", "60", "1989-01-01", "")]
+        archive.writestr("g_us_patent_citation.tsv", tsv(rows))
+    manifest = us.read_manifest(ready)
+    manifest["files"][us.CITATIONS] |= {
+        "size": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+    us.write_json(ready / us.MANIFEST, manifest)
+    apply(factory, ready)
+    known = text(documented_sql("T 當天已知的專利"))
+    cited = text(documented_sql("T 當天看得到的被引次數"))
+    first, later = "2014-12-29", "2015-06-04"  # the first session; 100 is known
+    with factory() as db:
+        # Before any other patent is known: D70 alone, then with 800 and 100.
+        assert db.scalar(known, {"t": first}) == 1
+        assert db.scalar(known, {"t": later}) == 3
+        assert db.scalar(cited, {"patent": "60", "t": first}) == 1  # by D70
+        assert db.scalar(cited, {"patent": "60", "t": later}) == 2  # and by 100
+        date_alone = select(func.count()).where(
+            UsPatent.available_date <= date.fromisoformat(first)
+        )
+        assert db.scalar(date_alone) == 0
 
 
 def test_classes_are_of_the_kept_and_the_cited_patents(ready, factory):
