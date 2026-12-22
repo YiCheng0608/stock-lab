@@ -50,6 +50,7 @@ from app.theme_table import (
     split_instrument,
 )
 
+from .sources import official_tls_verify
 from .themes import THEME_MEMBER_TYPES
 
 USER_AGENT = "taiwan-stock-research/0.1"
@@ -118,7 +119,7 @@ class PageStore:
         self.delay = delay
         self.client = client
         self.sleep = sleep
-        self._cache: dict[str, str] = {}
+        self._cache: dict[str, str | EvidenceFetchError] = {}
         self._fetched = 0
         self._index: dict[str, Any] = {}
         if pages_dir is not None:
@@ -131,20 +132,36 @@ class PageStore:
                 ) from error
 
     def text(self, url: str) -> str:
-        """The page's normalised text; for a MOPS profile only 主要經營業務."""
+        """The page's normalised text; for a MOPS profile only 主要經營業務.
+
+        A failure is kept too: one run asks for a page once.
+        """
 
         if url not in self._cache:
-            body, content_type = (
-                self._read_saved(url)
-                if self.pages_dir is not None
-                else self._fetch(url)
+            try:
+                self._cache[url] = self._load(url)
+            except EvidenceFetchError as error:
+                self._cache[url] = error
+        found = self._cache[url]
+        if isinstance(found, EvidenceFetchError):
+            raise EvidenceFetchError(str(found))
+        return found
+
+    def _load(self, url: str) -> str:
+        company_id = _mops_profile_company_id(url)
+        if company_id == "":
+            raise EvidenceFetchError(
+                f"old MOPS page: change the URL to {MOPS_PROFILE_PAGE}<symbol> "
+                "and fetch it again"
             )
-            self._cache[url] = normalize_text(
-                page_text(body, content_type)
-                if _mops_profile_company_id(url) is None
-                else _mops_main_business(body)
-            )
-        return self._cache[url]
+        body, content_type = (
+            self._read_saved(url) if self.pages_dir is not None else self._fetch(url)
+        )
+        return normalize_text(
+            page_text(body, content_type)
+            if company_id is None
+            else _mops_main_business(body)
+        )
 
     def _read_saved(self, url: str) -> tuple[bytes, str | None]:
         entry = self._index.get(url)
@@ -160,8 +177,6 @@ class PageStore:
 
     def _fetch(self, url: str) -> tuple[bytes, str | None]:
         company_id = _mops_profile_company_id(url)
-        if company_id == "":
-            raise EvidenceFetchError(f"not a {MOPS_PROFILE_PAGE}<symbol> URL")
         if self._fetched:
             self.sleep(self.delay)
         self._fetched += 1
@@ -169,6 +184,7 @@ class PageStore:
             headers={"User-Agent": USER_AGENT},
             timeout=FETCH_TIMEOUT_SECONDS,
             follow_redirects=True,
+            verify=official_tls_verify(url),
         )
         try:
             response = (
@@ -231,9 +247,15 @@ def check_member(
     for index, item in enumerate(member["evidence"]):
         location = f"evidence[{index}]"
         quote = normalize_text(item["quote"])
-        if not any(word and word in quote.casefold() for word in keywords):
-            errors.append(f"{location}.quote: no theme keyword")
         company_id = _mops_profile_company_id(item["url"])
+        # On a MOPS profile 「、」 is ignored, so a word of nothing else is empty.
+        words = [
+            word
+            for word in keywords
+            if (word if company_id is None else _without_list_marks(word))
+        ]
+        if not any(word in quote.casefold() for word in words):
+            errors.append(f"{location}.quote: no theme keyword")
         if company_id is not None and company_id != symbol:
             errors.append(f"{location}.url: companyId={company_id} is not {symbol}")
         try:
@@ -244,7 +266,8 @@ def check_member(
         if company_id is not None:
             # A MOPS company profile: only 主要經營業務 counts, so a company
             # name or another field cannot carry the theme word.
-            if _without_list_marks(quote) not in _without_list_marks(text):
+            bare = _without_list_marks(quote)
+            if not bare or bare not in _without_list_marks(text):
                 errors.append(f"{location}.quote: not found in {MOPS_MAIN_BUSINESS}")
         elif quote not in text:
             errors.append(f"{location}.quote: not found on page")
@@ -279,6 +302,10 @@ def _mops_main_business(body: bytes) -> str:
     try:
         answer = json.loads(body)
     except ValueError as error:
+        if MOPS_MAIN_BUSINESS.encode() in body:
+            raise EvidenceFetchError(
+                "saved page is the old MOPS site's HTML: fetch it again"
+            ) from error
         raise EvidenceFetchError("MOPS answer is not JSON") from error
     if not isinstance(answer, dict):
         raise EvidenceFetchError("MOPS answer is not an object")

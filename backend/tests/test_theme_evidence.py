@@ -358,9 +358,44 @@ def test_the_old_mops_site_is_never_asked():
     old = "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?co_id=2327"
     assert _errors(store, "2327", "電阻", old) == [
         "evidence[0].url: companyId= is not 2327",
-        "evidence[0].url: not a https://mops.twse.com.tw/mops/#/web/t05st03"
-        "?companyId=<symbol> URL",
+        "evidence[0].url: old MOPS page: change the URL to "
+        "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=<symbol> "
+        "and fetch it again",
     ]
+
+
+def test_an_old_saved_mops_page_says_to_fetch_it_again(tmp_path):
+    entry = {"file": "old.html", "content_type": "text/html"}
+    (tmp_path / "old.html").write_bytes((PAGES / "mops_t05st03_2327.html").read_bytes())
+    (tmp_path / PAGES_INDEX).write_text(json.dumps({URL: entry}), encoding="utf-8")
+    with pytest.raises(EvidenceFetchError, match="old MOPS site's HTML: fetch it"):
+        PageStore(pages_dir=tmp_path).text(URL)
+
+
+def test_a_failed_page_is_asked_once_per_run():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url)
+        return httpx.Response(200, content=_answer("2475"))
+
+    store = PageStore(client=httpx.Client(transport=httpx.MockTransport(handler)))
+    url = evidence_module.mops_profile_url("2475")
+    for _ in range(2):
+        with pytest.raises(EvidenceFetchError, match="MOPS code 500"):
+            store.text(url)
+    assert len(calls) == 1
+
+
+def test_a_mops_word_or_quote_of_only_list_marks_fails(pages):
+    evidence = {"url": URL, "quote": "、"}
+    member = {"instrument": "TWSE:2327", "evidence": [evidence]}
+    assert check_member({"keywords": ["、"]}, member, pages, TYPES) == [
+        "evidence[0].quote: no theme keyword",
+        "evidence[0].quote: not found in 主要經營業務",
+    ]
+    evidence["url"] = OTHER_URL  # other pages: compared as written
+    assert check_member({"keywords": ["、"]}, member, pages, TYPES) == []
 
 
 def test_cli_verify_exits_1_on_failure(tmp_path, monkeypatch, capsys):

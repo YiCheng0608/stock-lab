@@ -138,7 +138,7 @@ def test_the_modules_that_ask_mopsov_directly_send_the_context(monkeypatch, tmp_
     assert all(kwargs["verify"] is context for kwargs in seen)
 
 
-def test_theme_page_store_never_sends_the_mopsov_context(monkeypatch):
+def test_theme_page_store_sends_the_context_its_host_needs(monkeypatch):
     # daily's theme_discovery and `themes verify` read the new MOPS site (#1750).
     seen: list[dict] = []
 
@@ -162,8 +162,15 @@ def test_theme_page_store_never_sends_the_mopsov_context(monkeypatch):
     store = theme_evidence.PageStore(delay=0)
     store.text(theme_discovery.mops_profile_url("2330"))
     store.text("https://www.cna.com.tw/news/x.aspx")
-    assert len(seen) == 2
-    assert all(kwargs.get("verify", True) is True for kwargs in seen)
+    assert [kwargs["verify"] for kwargs in seen] == [True, True]
+    # A host added to the RSA list gets the context here too.
+    monkeypatch.setattr(
+        sources, "RSA_KEY_EXCHANGE_HOSTS", frozenset({"mops.twse.com.tw"})
+    )
+    page = theme_discovery.mops_profile_url("2330")
+    theme_evidence.PageStore(delay=0).text(page)
+    assert seen[2]["verify"] is sources.official_tls_verify(page)
+    assert seen[2]["verify"] is not True
 
 
 @pytest.mark.parametrize("method", ["GET", "POST"])
