@@ -1193,7 +1193,10 @@ def test_dispatch_no_board_leaves_the_board_alone(dispatch: Harness) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert _json_line(result)["board"] == "skipped"
-    assert not dispatch.calls("gh")
+    # The AC are read all the same (#1759); nothing of the board is.
+    assert dispatch.calls("gh") == [
+        "issue view 282 --repo YiCheng0608/stock-lab --json body"
+    ]
 
 
 def test_dispatch_adds_an_issue_missing_from_the_board(dispatch: Harness) -> None:
