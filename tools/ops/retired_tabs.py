@@ -14,7 +14,10 @@ process whose start is not procStart is another one with the same pid, and is le
 A terminal is closed only when all of these hold:
   - every session found in it is in LOGS/retired-coordinators.jsonl, and one is found;
   - none is the session of LOGS/coordinator-heartbeat.json, nor is it that file's terminal;
-  - `orca terminal list` has it.
+  - `orca terminal list` has it;
+  - no deploy.sh, close_task.sh or dispatch.sh runs under its claude (a coordinator retired
+    with --no-old-terminal may still be at work): one that does is only named (busy:), and
+    so is one whose processes cannot be read (unread_children:).
 The heartbeat or the list missing or unreadable, or no answer from Orca or ps: nothing is
 closed. A session of the list whose terminal is not known, and a terminal with an agent whose
 session is not known (Codex, say), are only named. The whole tab is closed (--tab) unless
@@ -42,6 +45,8 @@ STATE = "retired-tabs.json"
 ID = re.compile(r"[A-Za-z0-9_-]+")
 HANDLE = re.compile(r"(?<!\S)ORCA_TERMINAL_HANDLE=(\S+)")
 CALL_TIMEOUT = 20
+# What must not be cut off half way; end_session.py has the same rule.
+KEEP = re.compile(r"(?<![\w.-])(?:deploy|close_task|dispatch)\.sh(?![\w.-])")
 
 
 class Unread(Exception):
@@ -93,13 +98,8 @@ def _call(name: str, argv: list[str], **env: str) -> subprocess.CompletedProcess
         raise Unread(f"{name}({type(error).__name__})") from None
 
 
-def running_sessions(sessions: Path) -> list[tuple[str, str]]:
-    """(session, handle) of each running Claude Code session; handle "" when unknown."""
-    return [(session, handle) for _, session, handle in processes(sessions)]
-
-
 def processes(sessions: Path) -> list[tuple[int, str, str]]:
-    """running_sessions with the pid first."""
+    """(pid, session, handle) of each running Claude Code session; handle "" when unknown."""
     files = {}
     for path in sessions.glob("*.json"):
         try:
@@ -126,6 +126,42 @@ def processes(sessions: Path) -> list[tuple[int, str, str]]:
         handle = handles.pop() if len(handles) == 1 else ""
         found.append((int(pid), session, handle if _is_id(handle) else ""))
     return found
+
+
+def process_table() -> dict[int, tuple[int, str]]:
+    """{pid: (parent, command)} of every process; a failed or empty answer is Unread."""
+    done = _call("ps", ["ps", "-axww", "-o", "pid=,ppid=,command="], LC_ALL="C")
+    rows = {}
+    for line in done.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split(None, 2)
+        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
+            rows[int(parts[0])] = (int(parts[1]), parts[2] if parts[2:] else "")
+    if done.returncode or not rows:
+        raise Unread("ps(table)")
+    return rows
+
+
+def under(pid: int, table: dict[int, tuple[int, str]]) -> list[int]:
+    """The pids of everything that runs under pid."""
+    found, todo = [], [pid]
+    while todo:
+        parent = todo.pop()
+        children = [p for p, (up, _) in table.items() if up == parent and p != parent]
+        found += children
+        todo += children
+    return found
+
+
+def held(pids: list[int], session: str) -> str:
+    """ "" when nothing under these claudes must be kept, else what to name."""
+    try:
+        table = process_table()
+    except Unread:
+        return f"unread_children:{session}"
+    if not pids or any(pid not in table for pid in pids):
+        return f"unread_children:{session}"
+    lines = [table[p][1] for pid in pids for p in under(pid, table)]
+    return f"busy:{session}" if any(map(KEEP.search, lines)) else ""
 
 
 def orca_terminals(orca: str) -> dict[str, dict]:
@@ -188,16 +224,21 @@ def sweep(logs: Path, sessions: Path, orca: str) -> tuple[list[str], list[str]]:
     lines: list[str] = []
     try:
         current, retired = coordinator(logs), retired_sessions(logs)
-        running, terminals = running_sessions(sessions), orca_terminals(orca)
+        found, terminals = processes(sessions), orca_terminals(orca)
+        running = [(session, handle) for _, session, handle in found]
         close, named = judge(current, retired, running, terminals)
         for handle, session in close.items():
             # A take-over may have gone on meanwhile: the heartbeat as it is now.
             if session == coordinator(logs)[0] or handle == coordinator(logs)[1]:
                 continue
+            pids = [pid for pid, _, where in found if where == handle]
+            if why := held(pids, session):
+                named.append(why)
+                continue
             why = close_terminal(orca, handle, terminals)
             what = f"close_failed why={why}" if why else "closed"
             lines.append(f"{what} terminal={handle} session={session}")
-        return lines, named
+        return lines, sorted(named)
     except Unread as error:
         return lines, [f"unread:{error}"]
 

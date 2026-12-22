@@ -36,10 +36,11 @@ Codex 的模型、resume、壓縮與回報依[代理切換](AGENT_PROVIDERS.md)�
 
 1. **看背景工作**：讀舊 claude 底下的程序。有 `deploy.sh`、`close_task.sh`、`dispatch.sh` 就停在 `close`，印出那個命令，不送 `/exit`；等它跑完再照印出的命令續跑。其他的印出來，跟著 claude 結束。讀不到也停下。
 2. **送 `/exit`**：有背景工作時 Claude Code 會先問。畫面同時有「Background work is running」與「Exit and stop tasks」才選，送的是那一項自己的編號。其他畫面一律不選。
-3. **確認結束**：claude 的程序不在了才往下；60 秒（`TAKE_OVER_EXIT_WAIT`）內沒結束就停在 `close`。這時畫面可能停在選單，人看過再處理。
+3. **確認結束**：程序表（`ps`）裡沒有那個 pid 了才往下，不看 session 檔；`ps` 沒有輸出不算結束。60 秒（`TAKE_OVER_EXIT_WAIT`）內沒結束就停在 `close`。這時畫面可能停在選單，先選一項或按 Esc 再續跑：續跑讀到選單還開著就停下，不送短訊（後面的 Enter 會選到游標所在的項目）。
 4. **關分頁**：`orca terminal close --tab`，再讀 `orca terminal list` 確認它不在。`--tab` 只是關整個分頁，不是不再被重開的原因。
 
 - 舊 terminal 裡的 claude 已經結束（前一次停在關分頁之前）時，不送短訊，直接關。剛結束的約 10 秒內 Orca 還會說裡面有 claude，這時會停下，再續跑一次即可。
+- 舊 terminal 裡的 claude 不是舊統籌的 session 時停下，不送字、不關。
 - Codex 統籌沒有這一步，照原來的方式直接關，被重開時也認不出 session（monitor 只列出）。
 - Windows 的 Git Bash 沒有合用的 `ps`，會停在 `close`：手動 `/exit`、關掉分頁，再以 `--no-old-terminal --from close` 續跑。
 - `close_task.sh` 關工程師的分頁也用 `--tab` 並讀回，但不先送 `/exit`：接著就刪掉 worktree，推論沒有 workspace 可以切回去（沒有實測）。
@@ -55,7 +56,7 @@ Codex 的模型、resume、壓縮與回報依[代理切換](AGENT_PROVIDERS.md)�
 | `successor_session_id`、`successor_terminal_handle` | 接手的新統籌 |
 | `retired_at` | 寫入的時間（UTC，`2026-12-20T01:54:24Z`；`take_over.sh` 取寫入當下，不是這次接手開始的時間） |
 
-Orca 會以 `automatic-restore` 還原已關掉的舊統籌 terminal、各自 `claude --resume`（2026-12-19 18:36 九個、2026-12-20 01:54 兩個、2026-12-23 00:14 五個；最後一次是切到 `stock-lab` workspace 時，原因見[先結束再關](#先結束舊統籌再關分頁)）。清單讓它們停在原地：
+Orca 會以 `automatic-restore` 還原已關掉的舊統籌 terminal、各自 `claude --resume`（2026-12-19 18:36 九個、2026-12-20 01:54 兩個、2026-12-23 00:14 五個；最後一次是切到 `stock-lab` workspace 時，原因見[先結束再關](#先結束舊統籌再關分頁)）。清單讓它們停在原地。使用者自己 `--resume` 退役的舊統籌來看紀錄也一樣，分頁約 1 分鐘內會被 monitor 關掉；要看舊紀錄請加 `--fork-session`（新的 session id，不在清單裡）：
 
 - [`agent_guard.cjs`](../../tools/ops/agent_guard.cjs)（PreToolUse）：hook 輸入的 `session_id` 與清單某列的 `session_id` 完全相同，就擋下這個 session 的每個工具呼叫，訊息寫出接手的 terminal 與「請關掉這個分頁」。只比 session id、不看心跳：新統籌跑 `take_over.sh` 之前心跳還記著舊統籌，不受影響；工程師與現任統籌不在清單裡。沒有 `session_id`、資料目錄定不出來、清單不存在或讀不到時不擋，stderr 留一行；讀不懂的列略過（stderr 一行寫列數），其他列照常比對。
 - SessionStart hook（matcher `resume`，同一支 `agent_guard.cjs`）：退役 session 被 resume 時，畫面上立刻印出同一段訊息（`systemMessage`），也放進模型的 context。它結束不了 session：Claude Code 2.1.353 實測 SessionStart 回 `continue: false` 時 session 照常進行回合，所以真正擋下的是上一點。

@@ -5,11 +5,15 @@ A tab closed while its claude still has background work is opened again, the ses
 when someone next goes to that workspace in Orca (measured 2026-12-23, Orca 1.4.315; --tab
 or a TERM to claude makes no difference). A session that ended with /exit first is not.
 
-  end_session.py state HANDLE SESSION   prints claude, codex or none: what runs in HANDLE
+  end_session.py state HANDLE SESSION [--screen FILE]
+                                        prints claude, codex or none: what runs in HANDLE.
+                                        With an agent in it and a menu at the end of FILE (an
+                                        `orca terminal read --json` answer) it is refused: a
+                                        text and Enter would pick what the cursor is on
   end_session.py end HANDLE SESSION [--seconds N]
                                         ends the claude in HANDLE, N seconds (60) at most
 
-SESSION is the old coordinator's, "" when not known. ``end``:
+SESSION is the old coordinator's, "" when not known; another session's claude is refused. ``end``:
   1. reads the commands under that claude (ps). One that names deploy.sh, close_task.sh or
      dispatch.sh stops it here, /exit not sent: ending the session would cut it off half
      way. The others are printed; they stop with the session.
@@ -17,7 +21,8 @@ SESSION is the old coordinator's, "" when not known. ``end``:
      answered: "Background work is running" and an option named "Exit and stop tasks", by
      that option's number, once, after reading the commands again. Any other screen is left
      as it is.
-  3. waits until the process is gone.
+  3. waits until the process table (ps) has the claude's pid no more. A table that cannot be
+     read is no answer; the session file is not asked.
 
 Exit 0; 1 with the reason on stderr: what is not known counts as a refusal, never as "none".
 """
@@ -32,38 +37,19 @@ import sys
 import time
 from pathlib import Path
 
-from retired_tabs import Unread, _call, processes
+from retired_tabs import KEEP, Unread, _call, process_table, processes, under
 
-# What must not be cut off half way.
-KEEP = re.compile(r"(?<![\w.-])(?:deploy|close_task|dispatch)\.sh(?![\w.-])")
 MENU = "Background work is running"
 OPTION = re.compile(r"\s*(?:❯\s*)?(\d)\.\s+Exit and stop tasks\s*")
 CURSOR = re.compile(r"\s*❯\s*\d\.\s")
+# Any menu, known or not, of Claude Code or Codex.
+OPEN_MENU = re.compile(
+    rf"[\s│|]*[❯›]\s*\d+\.\s|.*(?:{MENU}|enter to confirm|esc to cancel)", re.IGNORECASE
+)
 
 
 class Refused(Exception):
     """The session is not ended; the text says why."""
-
-
-def _table() -> dict[int, tuple[int, str]]:
-    """{pid: (parent, command)} of every process."""
-    done = _call("ps", ["ps", "-axww", "-o", "pid=,ppid=,command="], LC_ALL="C")
-    rows = {}
-    for line in done.stdout.decode("utf-8", "replace").splitlines():
-        parts = line.split(None, 2)
-        if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
-            rows[int(parts[0])] = (int(parts[1]), parts[2] if parts[2:] else "")
-    return rows
-
-
-def _under(pid: int, table: dict[int, tuple[int, str]]) -> list[int]:
-    found, todo = [], [pid]
-    while todo:
-        parent = todo.pop()
-        children = [p for p, (up, _) in table.items() if up == parent and p != parent]
-        found += children
-        todo += children
-    return found
 
 
 def _orca(orca: str, *args: str) -> dict:
@@ -80,13 +66,17 @@ def _orca(orca: str, *args: str) -> dict:
 def find(orca: str, sessions: Path, handle: str, session: str) -> tuple[str, int]:
     """("claude", pid), ("codex", 0) or ("none", 0) for the terminal."""
     running = processes(sessions)
-    here = {pid for pid, _, where in running if where == handle}
+    here = {pid: name for pid, name, where in running if where == handle}
     if len(here) > 1:
         # A claude that one of them started has the same handle in its environment.
-        table = _table()
-        here -= {p for pid in here for p in _under(pid, table)}
+        table = process_table()
+        inner = {p for pid in here for p in under(pid, table)}
+        here = {pid: name for pid, name in here.items() if pid not in inner}
     if len(here) == 1:
-        return "claude", here.pop()
+        pid, name = here.popitem()
+        if session and name != session:
+            raise Refused(f"舊 terminal 裡的 claude 是另一個 session（{name}）")
+        return "claude", pid
     if here or session in [s for _, s, _ in running]:
         raise Refused("對不出舊 terminal 裡跑的是哪個 claude 程序")
     try:
@@ -104,11 +94,14 @@ def find(orca: str, sessions: Path, handle: str, session: str) -> tuple[str, int
 
 def commands(pid: int) -> list[str]:
     """What runs under the claude; Refused when one must not be cut off."""
-    table = _table()
+    try:
+        table = process_table()
+    except Unread:
+        table = {}
     if pid not in table:
         raise Refused("讀不到舊 claude 的子程序")
-    under = _under(pid, table)
-    lines = {p: " ".join(table[p][1].split()) for p in under}
+    inside = under(pid, table)
+    lines = {p: " ".join(table[p][1].split()) for p in inside}
     kept = [line for line in lines.values() if KEEP.search(line)]
     if kept:
         raise Refused(
@@ -116,7 +109,7 @@ def commands(pid: int) -> list[str]:
             # Its shell's line has the same words after a long preamble.
             + min(kept, key=len)[:300]
         )
-    parents = {table[p][0] for p in under}
+    parents = {table[p][0] for p in inside}
     return [line for p, line in lines.items() if p not in parents]
 
 
@@ -127,6 +120,17 @@ def menu_number(tail: list[str]) -> str | None:
     if len(options) != 1 or not any(MENU in row for row in rows):
         return None
     return options[0] if any(CURSOR.match(row) for row in rows) else None
+
+
+def no_menu(screen: Path) -> None:
+    """Refused when the screen take_over.sh has read ends in a menu, or is not known."""
+    try:
+        tail = json.loads(screen.read_text("utf-8"))["result"]["terminal"]["tail"]
+        rows = [row for row in tail if row.strip()][-15:]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise Refused("舊 terminal 的畫面讀不懂") from None
+    if any(map(OPEN_MENU.match, rows)):
+        raise Refused("舊 terminal 的選單還開著，要先處理（選一項或按 Esc）再續跑")
 
 
 def _send(orca: str, handle: str, *args: str) -> None:
@@ -145,8 +149,11 @@ def end(orca: str, sessions: Path, handle: str, session: str, seconds: int) -> N
     deadline, answered = time.monotonic() + seconds, False
     while time.monotonic() < deadline:
         time.sleep(0.5)
-        if pid not in [p for p, _, _ in processes(sessions)]:
-            return
+        try:
+            if pid not in process_table():
+                return
+        except Unread:
+            continue
         if answered:
             continue
         screen = _orca(orca, "read", "--terminal", handle, "--screen", "--limit", "40")
@@ -170,6 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("state", "end"))
     parser.add_argument("handle")
     parser.add_argument("session")
+    parser.add_argument("--screen", type=Path)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--orca", default="orca")
     args = parser.parse_args(argv)
@@ -177,7 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     sessions = Path(config) / "sessions"
     try:
         if args.command == "state":
-            print(find(args.orca, sessions, args.handle, args.session)[0])
+            kind = find(args.orca, sessions, args.handle, args.session)[0]
+            if args.screen and kind != "none":
+                no_menu(args.screen)
+            print(kind)
         else:
             end(args.orca, sessions, args.handle, args.session, args.seconds)
         return 0

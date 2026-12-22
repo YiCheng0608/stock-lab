@@ -19,7 +19,7 @@
 #               with /exit (#1761: Orca opens a tab closed over background work again), and
 #               only then the whole tab is closed (orca terminal close --tab) and read back
 #               as gone. A deploy.sh, close_task.sh or dispatch.sh still running under the old
-#               claude, a screen it does not know, or a read, send or wait that fails closes
+#               claude, a menu already open, a screen it does not know, or a read, send or wait that fails closes
 #               nothing. A Codex session is closed as it is; one that has ended already (a run
 #               going on) gets no text
 #               (skipped with --no-old-terminal). Then, with the old terminal closed or
@@ -516,8 +516,9 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
       # 2). The old handle is the one the heartbeat named, never this session's terminal
       # (checked before any step).
       # What runs in it now: with the session ended already (an earlier run stopped after
-      # that), no text would ever bring an idle.
-      runs="$(end_session state)" || fail close "$(end_why)，未送短訊、未關"
+      # that), no text would ever bring an idle. With a menu open on the screen read above (an
+      # earlier run's /exit, say) no text goes either: its Enter would pick an option.
+      runs="$(end_session state --screen "$work/old.json")" || fail close "$(end_why)，未送短訊、未關"
       if [ "$runs" != none ]; then
         orca terminal wait --terminal "$old" --for tui-idle --timeout-ms "$((close_wait * 1000))" \
           --json >"$work/wait.json" 2>/dev/null &

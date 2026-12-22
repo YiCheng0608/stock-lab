@@ -161,13 +161,18 @@ EXIT = "terminal send --terminal term_old --text /exit --enter --json"
 SCREEN_40 = "terminal read --terminal term_old --screen --limit 40 --json"
 # The old coordinator's claude (#1761): <fake>/ps_children holds "PID PPID COMMAND" lines of
 # what runs under it (4300). It ends once /exit is sent, or with <fake>/exit_asks once that
-# file's number is sent too; with <fake>/ps_table_fails its processes cannot be read.
+# file's number is sent too; with <fake>/ps_table_fails its processes cannot be read. After
+# /exit, <fake>/ps_later is what runs under it as well, and with <fake>/ps_fails_later no ps
+# answers at all.
 FAKE_CLAUDE_PS = r"""#!/usr/bin/env bash
 d="$FAKE_DIR"
 gone=""
 grep -q -- '--text /exit' "$d/orca_calls.log" 2>/dev/null && gone=1
 [ -f "$d/exit_asks" ] && ! grep -q -- "--text $(cat "$d/exit_asks") --json" "$d/orca_calls.log" && gone=""
 [ -f "$d/no_claude" ] && gone=1
+asked=""
+grep -q -- '--text /exit' "$d/orca_calls.log" 2>/dev/null && asked=1
+[ -n "$asked" ] && [ -f "$d/ps_fails_later" ] && exit 1
 if [ "$1" = eww ]; then
   [ -n "$gone" ] || echo " 4300 Tue Dec 22 12:15:12 2026 claude A=b ORCA_TERMINAL_HANDLE=term_old"
   exit 0
@@ -176,6 +181,7 @@ fi
 echo "    1     0 /sbin/launchd"
 echo "  900     1 bash tools/ops/deploy.sh --not-under-it"
 [ -n "$gone" ] || { echo " 4300   800 claude --resume"; cat "$d/ps_children" 2>/dev/null; }
+[ -n "$gone" ] || [ -z "$asked" ] || cat "$d/ps_later" 2>/dev/null
 exit 0
 """
 MENU = [
@@ -956,6 +962,18 @@ def _close_refused(h: Harness, *words: str, **env: str) -> list[str]:
     return _orca(h)
 
 
+def _after_exit(h: Harness, tail: list[str]) -> None:
+    """The old terminal shows this once /exit is sent."""
+    h.answer("after_exit", _ok({"terminal": {"tail": tail, "draft": ""}}))
+    h.write(
+        "orca_terminal_send.hook",
+        """tail -n 1 "$FAKE_DIR/orca_calls.log" | grep -q -- '--text /exit' \\
+  && cp "$FAKE_DIR/after_exit.json" "$FAKE_DIR/orca_terminal_read.json"
+exit 0
+""",
+    )
+
+
 @pytest.mark.parametrize("script", ["deploy.sh", "close_task.sh", "dispatch.sh"])
 def test_close_does_not_cut_off_a_deploy_of_the_old_coordinator(
     to: Harness, script: str
@@ -997,7 +1015,7 @@ def test_close_stops_when_the_old_claudes_processes_cannot_be_read(to: Harness) 
 def test_close_picks_exit_and_stop_tasks_by_its_name(to: Harness) -> None:
     """The option's own number, not the one the cursor is on, and without an Enter."""
     to.write("exit_asks", "2")
-    to.answer("orca_terminal_read", _ok({"terminal": {"tail": MENU, "draft": ""}}))
+    _after_exit(to, MENU)
     result = _take_over(to, "term_old")
     assert result.returncode == 0, result.stdout + result.stderr
     pick = "terminal send --terminal term_old --text 2 --json"
@@ -1018,16 +1036,75 @@ def test_close_picks_exit_and_stop_tasks_by_its_name(to: Harness) -> None:
 )
 def test_close_answers_no_menu_it_does_not_know(to: Harness, tail: list) -> None:
     to.write("exit_asks", "2")
-    to.answer("orca_terminal_read", _ok({"terminal": {"tail": tail, "draft": ""}}))
+    _after_exit(to, tail)
     calls = _close_refused(to, "沒有選")
     assert calls[:4] == [READ, WAIT, SEND, EXIT] and set(calls[4:]) == {SCREEN_40}
 
 
 def test_close_stops_when_the_old_claude_does_not_end(to: Harness) -> None:
     to.write("exit_asks", "never")
-    to.answer("orca_terminal_read", _ok({"terminal": {"tail": MENU, "draft": ""}}))
+    _after_exit(to, MENU)
     calls = _close_refused(to, "claude 還沒結束")
     assert len([c for c in calls if c.endswith("--text 2 --json")]) == 1, "picked once"
+
+
+def test_a_session_file_that_is_empty_is_not_the_end(to: Harness) -> None:
+    """The process says whether the claude has ended, not its session file."""
+    to.write("exit_asks", "never")
+    file = to.home / ".claude" / "sessions" / "4300.json"
+    to.write(
+        "orca_terminal_send.hook",
+        f"""grep -q -- '--text /exit' \\
+  "$FAKE_DIR/orca_calls.log" && : >'{file}'
+exit 0
+""",
+    )
+    _close_refused(to, "claude 還沒結束")
+    assert file.read_text() == ""
+
+
+def test_a_ps_that_says_nothing_is_not_the_end(to: Harness) -> None:
+    to.write("ps_fails_later", "")
+    _close_refused(to, "claude 還沒結束")
+
+
+def test_a_deploy_that_starts_after_exit_stops_the_pick(to: Harness) -> None:
+    to.write("exit_asks", "2")
+    to.write("ps_later", " 4301 4300 bash tools/ops/deploy.sh\n")
+    _after_exit(to, MENU)
+    calls = _close_refused(to, "：bash tools/ops/deploy.sh，未關")
+    assert calls == [READ, WAIT, SEND, EXIT, SCREEN_40], "no option is sent"
+
+
+def test_going_on_with_the_menu_open_sends_nothing(to: Harness) -> None:
+    """The Enter after the short text would pick the option the cursor is on."""
+    to.write("exit_asks", "2")
+    _after_exit(to, [row.replace("Exit and stop", "Exit and end") for row in MENU])
+    before = _close_refused(to, "沒有選")
+    again = ("--from", "close", "--comment-url", COMMENT_URL)
+    result = _take_over(to, "term_old", *again, TAKE_OVER_EXIT_WAIT="2")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "選單還開著，要先處理" in _last(result)["reason"]
+    assert _orca(to)[len(before) :] == [READ] and _retired(to) == []
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        ["Do you want to proceed?", "│ ❯ 1. Yes │", "│   2. No │"],
+        ["Trust?", "Esc to cancel"],
+    ],
+    ids=["cursor", "footer"],
+)
+def test_close_sends_no_text_into_an_open_menu(to: Harness, tail: list) -> None:
+    to.answer("orca_terminal_read", _ok({"terminal": {"tail": tail, "draft": ""}}))
+    assert _close_refused(to, "選單還開著，要先處理") == [READ]
+
+
+def test_close_stops_at_another_sessions_claude(to: Harness) -> None:
+    file = to.home / ".claude" / "sessions" / "4300.json"
+    file.write_text(file.read_text().replace("sess-old", "sess-user"))
+    assert _close_refused(to, "另一個 session（sess-user）") == [READ]
 
 
 def _agent(h: Harness, agent: str | None) -> None:

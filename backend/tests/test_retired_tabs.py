@@ -56,6 +56,15 @@ from pathlib import Path
 root = Path({root!r})
 if (root / "ps_fails").exists():
     sys.exit(1)
+if "-axww" in sys.argv:
+    if (root / "table_fails").exists():
+        sys.exit(1)
+    print("    1     0 /sbin/launchd")
+    for row in (root / "ps.txt").read_text().splitlines():
+        print(row.split()[0], 1, "claude")
+    if (root / "children").exists():
+        print((root / "children").read_text())
+    sys.exit(0)
 sys.stdout.write((root / "ps.txt").read_text())
 """
 
@@ -153,6 +162,27 @@ def test_a_retired_session_is_closed_and_nothing_else(host: Host) -> None:
     # Gone: the next round has nothing to do and says nothing.
     (host.sessions / "40.json").unlink()
     assert host.run() == [] and len(host.closes()) == 1
+
+
+@pytest.mark.parametrize("script", ["deploy.sh", "close_task.sh", "dispatch.sh"])
+def test_a_retired_session_with_a_deploy_under_it_is_closed_only_after_it(
+    host: Host, script: str
+) -> None:
+    """--no-old-terminal retires a coordinator that may still be at work."""
+    host.session(40, "s-old", "term_old")
+    children = host.root / "children"
+    children.write_text(f"41 40 /bin/zsh -c eval\n42 41 bash tools/ops/{script} 1")
+    assert host.run() == ["open busy:s-old"]
+    assert host.run() == [] and host.closes() == []
+    # Another session's deploy, and other work under it, keep nothing open.
+    children.write_text(f"21 20 bash tools/ops/{script} 1\n42 40 sleep 9")
+    assert host.run() == ["closed terminal=term_old session=s-old", "open none"]
+
+
+def test_a_retired_session_whose_processes_cannot_be_read_stays(host: Host) -> None:
+    host.session(40, "s-old", "term_old")
+    (host.root / "table_fails").write_text("")
+    assert host.run() == ["open unread_children:s-old"] and host.closes() == []
 
 
 def test_the_coordinator_engineers_and_the_users_sessions_stay(host: Host) -> None:
