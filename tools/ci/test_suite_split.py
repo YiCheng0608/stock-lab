@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -67,9 +68,11 @@ class Verify(unittest.TestCase):
             run({t: backend["outcomes"][t] for t in ids}) for ids in (*firsts, rest)
         ]
 
+    FOUR = ("ops", "monitor", "research", "rest")
+
     def four(self):
-        """A healthy four-shard split (#1165), the shards in BACKEND_SHARDS' order: ops ONE,
-        monitor PARAM_X, research nothing but ENV skipped, rest the others."""
+        """A healthy split over the shards of FOUR (#1165): ops ONE, monitor PARAM_X, research
+        nothing but ENV skipped, rest the others."""
         backend, docker, image = reports()
         return self.shards(backend, {ONE}, {PARAM_X}, {ENV}), docker, image
 
@@ -131,15 +134,15 @@ class Verify(unittest.TestCase):
         self.assertEqual(merged["outcomes"][ONE], FAILED)
 
     def write_reports(self, tmp: str, skip: str | None = None) -> list[str]:
-        """The four shards' reports, the docker and image reports and the manifest in tmp;
-        the verify arguments, without the report of the shard `skip`."""
+        """Every shard's report (those of FOUR, the others with no test of this small suite),
+        the docker and image reports and the manifest in tmp; the verify arguments, without
+        the report of the shard `skip`."""
         shards, docker, image = self.four()
+        named = {name: run({}) for name in suite_split.BACKEND_SHARDS}
+        named.update(zip(self.FOUR, shards, strict=True))
         files = {
             "manifest.json": MANIFEST,
-            **{
-                f"backend-{name}.json": report
-                for name, report in zip(suite_split.BACKEND_SHARDS, shards, strict=True)
-            },
+            **{f"backend-{name}.json": report for name, report in named.items()},
             "docker.json": docker,
             "image.json": image,
         }
@@ -403,6 +406,75 @@ class TheListInTheRepository(unittest.TestCase):
         # required waits for the suite job and holds it to the python flag like backend and docker
         self.assertRegex(workflow, r"needs: \[[^\]]*\bsuite\b[^\]]*\]")
         self.assertIn("('suite', 'python')", workflow)
+
+    def docker_step(self) -> tuple[dict, dict]:
+        """The docker job's pytest step and the backend job's, from ci.yml."""
+        import yaml
+
+        jobs = yaml.load(
+            (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )["jobs"]
+        (docker,) = [
+            s for s in jobs["docker"]["steps"] if "-m pytest" in s.get("run", "")
+        ]
+        (install,) = [
+            s for s in jobs["backend"]["steps"] if "pip install" in s.get("run", "")
+        ]
+        return docker, install
+
+    def test_the_docker_list_runs_on_every_core_with_the_backend_jobs_xdist(self):
+        docker, install = self.docker_step()
+        self.assertIn('-n "$(nproc)" --dist loadgroup', docker["run"])
+        pins = re.findall(r"\b(?:pytest-xdist|execnet)==[\d.]+", install["run"])
+        self.assertEqual(len(pins), 2)
+        for pin in pins:
+            self.assertIn(pin, docker["run"])
+
+    @unittest.skipUnless(
+        shutil.which("bash")
+        and subprocess.run(
+            ["bash", "-c", "type mapfile"], capture_output=True
+        ).returncode
+        == 0,
+        "bash 4 or newer (mapfile) is required",
+    )
+    def test_a_red_run_or_collection_in_the_container_fails_the_step(self):
+        """The two containers run at the same time (#1758): the step waits for both and is red
+        when either is. Run with fake docker, python3 and nproc first on PATH."""
+        docker, _ = self.docker_step()
+        fakes = {
+            "docker": 'case "$*" in\n'
+            '  *--collect-only*) echo collected; exit "$COLLECT" ;;\n'
+            '  *) echo "ran $*"; exit "$TESTS" ;;\nesac\n',
+            "python3": 'case "$*" in *" args "*) echo backend/tests/test_env.py ;; esac\n',
+            "nproc": "echo 4\n",
+        }
+        for collect, tests, red in ((0, 0, False), (3, 0, True), (0, 1, True), (3, 1, True)):  # fmt: skip
+            with (
+                self.subTest(collect=collect, tests=tests),
+                tempfile.TemporaryDirectory() as tmp,
+            ):
+                for name, body in fakes.items():
+                    Path(tmp, name).write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+                    Path(tmp, name).chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", docker["run"]],
+                    env={
+                        "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                        "RUNNER_TEMP": tmp,
+                        "TEST_IMAGE": "image",
+                        "COLLECT": str(collect),
+                        "TESTS": str(tests),
+                    },
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode != 0, red, result.stderr)
+                self.assertIn("collected", result.stdout)
+                self.assertRegex(result.stdout, r"ran .* backend/tests/test_env\.py")
 
     def test_a_job_that_succeeds_has_uploaded_a_new_report(self):
         """Re-running one job uploads its report again under the same name (the run then holds

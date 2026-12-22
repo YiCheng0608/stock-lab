@@ -1577,6 +1577,15 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0083_trademark_registrations', CURRENT_TIMESTAMP)"
         )
     )
+    # 0084 only adds us_patents, us_patent_assignees, us_patent_classes and
+    # us_patent_citations (#1747), made by create_all with their indexes; only the
+    # research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0084_us_patents', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

@@ -981,6 +981,28 @@ def test_a_month_nobody_has_filed_after_its_deadline_fails(factory, isolated):
     )
 
 
+@pytest.mark.parametrize("last", ["failed", "empty"])
+def test_the_last_page_is_on_the_ingestion_run_when_it_adds_no_row(factory, last):
+    """#1744: neither a failed nor an empty page changes the totals."""
+
+    if last == "failed":
+        fetcher = PageFetcher({mr.page_url("otc", SEPTEMBER, 1)})
+        result = backfill(factory, fetcher, months=1, end=SEPTEMBER)
+        key, warnings = "2026-09:otc:1", ["2026-09:otc:1: fixture outage"]
+    else:
+        october = mr.Month(2026, 10)
+        result = backfill(factory, NoDataFetcher({october}), months=2, end=october)
+        key, warnings = "2026-10:otc:1", []
+
+    assert (result["warnings"], result["aborted"]) == (warnings, None)
+    assert result["pages"][key]["status"] == last
+    with factory() as db:
+        stored = db.get(IngestionRun, result["run_id"]).metadata_json
+    assert set(stored["coverage_manifest"]) == set(result["pages"])
+    assert stored["coverage_manifest"][key]["status"] == last
+    assert stored["warnings"] == warnings
+
+
 def test_failed_pages_are_partial_and_three_in_a_row_stop_the_run(factory):
     fail = {
         mr.page_url("sii", mr.Month(2026, 8), 1),

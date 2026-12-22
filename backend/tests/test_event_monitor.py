@@ -211,6 +211,34 @@ def _check(name: str, run: int, status: str, conclusion: str = "") -> dict:
     }
 
 
+def test_a_red_text_check_alone_is_a_ci_event(mon: Harness) -> None:
+    """#1758: the check `pr` has a workflow of its own and the merge needs it, so its red
+    wakes the coordinator though CI is green; its green, or one still running, does not."""
+    pr = _pr()
+
+    def text(run: int, status: str, conclusion: str = "") -> dict:
+        return {**_check("pr", run, status, conclusion), "workflowName": "PR"}
+
+    def poll(minute: int, *checks: dict) -> list[str]:
+        mon.answer(
+            "gh_pr_list",
+            [{**pr, "statusCheckRollup": [*pr["statusCheckRollup"], *checks]}],
+        )
+        _monitor(mon, at=NOW + 60 * minute)
+        return [i for i in _ids(mon) if i.startswith("ci:")]
+
+    green = f"ci:324:{'c' * 12}:1:success"
+    red = f"ci:324:{'c' * 12}:41:failure"
+    first = text(40, "COMPLETED", "SUCCESS")
+    assert poll(0, first) == [green]
+    assert poll(1, first, text(41, "IN_PROGRESS")) == [green]
+    failed = text(41, "COMPLETED", "FAILURE")
+    assert poll(2, first, failed) == [green, red]
+    # Polled again, and once an edit turned it green: nothing new.
+    assert poll(3, first, failed) == [green, red]
+    assert poll(4, first, failed, text(42, "COMPLETED", "SUCCESS")) == [green, red]
+
+
 def test_a_run_cancelled_by_a_newer_one_is_no_ci_result(mon: Harness) -> None:
     """PR #328, 2026-10-28: the push's first run was cancelled by the run of the PR
     edit, leaving required=FAILURE; the newer run lists its required job only once
