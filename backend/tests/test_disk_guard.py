@@ -77,7 +77,8 @@ def docker(args, fake, print):
     if args[:2] == ["ps", "-aq"]:
         print("\n".join(c["Id"] for c in s["containers"]))
     elif args[0] == "ps":
-        print("sched" if s["docker_free"] is not None else "")
+        service = next(a for a in args if "compose.service=" in a).split("=")[-1]
+        print(service if service in s["running"] else "")
     elif args[0] == "exec" and "sh" in args:
         if s["db_sizes"] is None:
             sys.exit("stat: No such file")
@@ -166,7 +167,8 @@ def _volume(name, created=OLD, labels=None):
 def _state() -> dict:
     return {
         "host_free": 100 * GB,
-        "docker_free": 10 * GB,
+        "docker_free": 7 * GB,  # below a dispatch's 8: all of the build cache goes
+        "running": ["scheduler", "api"],
         "prune_frees": 5 * GB,
         "prune_seconds": 0,
         "fail": [],
@@ -482,14 +484,14 @@ def test_a_day_without_docker_is_tried_again(guard: Guard) -> None:
 @pytest.mark.parametrize(
     ("at", "cleans"),
     [
-        ((8, 9), True),
-        ((8, 10), False),  # a run started now could reach 08:15
+        ((7, 59), True),
+        ((8, 0), False),  # a prune started now could reach 08:15
         ((8, 15), False),
         ((8, 50), False),
         ((8, 51), True),
         ((20, 30), False),  # Orca's own daily sweep
-        ((21, 9), True),
-        ((21, 10), False),
+        ((20, 59), True),
+        ((21, 0), False),
         ((23, 30), False),
         ((23, 31), True),
     ],
@@ -508,6 +510,24 @@ def test_two_triggers_at_once_clean_once(guard: Guard) -> None:
     outs = [p.communicate(timeout=60)[0] for p in both]
     assert sorted(bool(o) for o in outs) == [False, True], outs
     assert sum(d.startswith("builder") for d in guard.deletes()) == 1
+
+
+def test_a_dispatch_beside_a_tick_does_not_clean_again(guard: Guard) -> None:
+    guard.set(prune_seconds=2)
+    tick = guard.start("tick", "--names", NAMES)
+    _wait_for(lambda: any(d.startswith("builder") for d in guard.deletes()))
+    need = guard.start("need", "--names", NAMES)
+    out, err = need.communicate(timeout=60)
+    tick.communicate(timeout=60)
+    assert need.returncode == 0, out + err
+    assert sum(d.startswith("builder") for d in guard.deletes()) == 1
+    assert guard.report()["reason"] == "low"
+
+
+def test_between_the_limits_only_the_old_build_cache_goes(guard: Guard) -> None:
+    guard.set(docker_free=10 * GB, prune_frees=0)
+    guard.tick()
+    assert guard.deletes()[-1] == "builder prune -f --all --filter until=24h"
 
 
 def test_below_the_limit_the_next_run_is_three_hours_later(guard: Guard) -> None:
@@ -641,7 +661,7 @@ def test_patrol_marks_a_number_below_its_limit(patrol: Harness) -> None:  # noqa
     guard.tick()
     line, listed = _disk_lines(patrol)
     assert line == (
-        "磁碟：主機可用 11.4 GB（門檻 15，低於門檻）；Docker 可用 10.0 GB（門檻 12，低於門檻）"
+        "磁碟：主機可用 11.4 GB（門檻 15，低於門檻）；Docker 可用 7.0 GB（門檻 12，低於門檻）"
         "；上次清理 台北 12-23 12:00，刪 6 項"
     )
     assert listed == (
@@ -651,10 +671,10 @@ def test_patrol_marks_a_number_below_its_limit(patrol: Harness) -> None:  # noqa
 
 
 def test_patrol_says_what_it_could_not_read(patrol: Harness) -> None:  # noqa: F811
-    _install(patrol).set(host_free=None, docker_free=None)
+    _install(patrol).set(host_free=None, running=[])
     line = _disk_lines(patrol)[0]
     assert "主機讀不到（df -kP 失敗（exit 1）：df: no）" in line
-    assert "Docker 讀不到（stock-lab 的 scheduler 容器沒在跑）" in line
+    assert "Docker 讀不到（stock-lab 的 scheduler 與 api 容器都沒在跑）" in line
     assert "低於門檻" not in line
 
 
@@ -723,12 +743,32 @@ def test_a_copy_without_room_in_a_window_is_refused_uncleaned(guard: Guard) -> N
     assert guard.deletes() == []
 
 
-@pytest.mark.parametrize("change", [{"db_sizes": None}, {"docker_free": None}])
+@pytest.mark.parametrize("change", [{"db_sizes": None}, {"running": []}])
 def test_a_copy_is_refused_when_the_space_cannot_be_read(guard: Guard, change) -> None:
     guard.set(**change)
     code, out = _need(guard, *COPY)
     assert code == 1 and "量不到" in out
     assert guard.deletes() == []
+
+
+def test_the_api_answers_while_the_scheduler_is_stopped(guard: Guard) -> None:
+    guard.set(docker_free=8 * GB, running=["api"])
+    assert _need(guard, *COPY)[0] == 0
+
+
+def test_a_dispatch_between_the_limits_cleans_once_and_goes_on(guard: Guard) -> None:
+    guard.set(host_free=12.9 * GB, docker_free=20 * GB)
+    code, out = _need(guard, "need", "--names", NAMES)
+    assert code == 0 and "已清理" in out and "低於門檻" in out
+    n = len(guard.deletes())
+    assert guard.deletes()[-1].endswith("until=24h")
+    code, out = _need(guard, "need", "--names", NAMES, at=NOON + timedelta(hours=1))
+    assert code == 0 and "已清理" not in out and len(guard.deletes()) == n
+
+
+def test_a_failure_is_not_a_refusal(guard: Guard) -> None:
+    (guard.logs / "disk-guard.lock").mkdir()  # the lock file cannot be opened
+    assert _need(guard, "need", "--names", NAMES)[0] == 2
 
 
 def _dispatched(h: Harness) -> tuple[subprocess.CompletedProcess, list[str]]:  # noqa: F811
@@ -756,7 +796,7 @@ def test_dispatch_without_space_cleans_and_makes_nothing(task: Harness) -> None:
     result, made = _dispatched(task)
     assert result.returncode == 1, result.stdout + result.stderr
     line = json.loads(result.stdout.strip().splitlines()[-1])
-    assert "Docker 可用 10.0 GB，要 12.0 GB，還差 2.0 GB" in line["error"]
+    assert "Docker 可用 7.0 GB，要 8.0 GB，還差 1.0 GB" in line["error"]
     assert "stock-lab-research 28.2 GB" in line["error"]
     _five_and_no_volume(guard)
     assert made == [] and line["worktree"] == ""
@@ -773,11 +813,28 @@ def test_dispatch_goes_on_when_the_cleanup_made_room(task: Harness) -> None:
 
 def test_dispatch_goes_on_when_the_space_cannot_be_read(task: Harness) -> None:
     guard = _install(task)
-    guard.set(host_free=None, docker_free=None)
+    guard.set(host_free=None, running=[])
     result, made = _dispatched(task)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "主機讀不到" in result.stderr and "Docker 讀不到" in result.stderr
     assert made and guard.deletes() == []
+
+
+def test_dispatch_between_the_limits_goes_on(task: Harness) -> None:
+    guard = _install(task)
+    guard.set(docker_free=10 * GB, prune_frees=0)
+    result, made = _dispatched(task)
+    assert result.returncode == 0, result.stdout + result.stderr
+    _five_and_no_volume(guard)
+    assert made
+
+
+def test_dispatch_goes_on_when_the_check_fails(task: Harness) -> None:
+    guard = _install(task)
+    (guard.logs / "disk-guard.lock").mkdir()
+    result, made = _dispatched(task)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "沒有檢查" in result.stderr and made
 
 
 def _copy_tool(monkeypatch, tmp_path: Path, free: list, cleaned: list):

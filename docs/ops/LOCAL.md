@@ -101,18 +101,18 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 
 ### 磁碟不足自動清理
 
-[`tools/ops/disk_guard.py`](../../tools/ops/disk_guard.py)（#1760，入口 [`disk_guard.sh`](../../tools/ops/disk_guard.sh)）看兩個可用空間：主機的（資料目錄的 `df`）與 Docker VM 的（在正式的 scheduler 容器裡跑 `df`，不另起容器）。兩者要分開看：OrbStack 在 VM 裡清出的空間不會馬上還給 Mac。單位是 GB（10^9 位元組）；門檻、每日時間與避開的時段在 `workflow.json` 的 `disk_guard`（[流程工具設定](WORKFLOW_CONFIG.md#鍵)）。
+[`tools/ops/disk_guard.py`](../../tools/ops/disk_guard.py)（#1760，入口 [`disk_guard.sh`](../../tools/ops/disk_guard.sh)）看兩個可用空間：主機的（資料目錄的 `df`）與 Docker VM 的（在正式的 scheduler 容器裡跑 `df`，它停著時改用 api，不另起容器）。兩者要分開看：OrbStack 在 VM 裡清出的空間不會馬上還給 Mac。單位是 GB（10^9 位元組）；門檻、每日時間與避開的時段在 `workflow.json` 的 `disk_guard`（[流程工具設定](WORKFLOW_CONFIG.md#鍵)）。
 
-**什麼時候清**：常駐的主機 monitor 每 10 分鐘看一次，任一個數字低於門檻就清；另外每天 04:30 後固定清一次。台北 08:15～08:50、20:20～20:50（Orca 的每日暫存檔排查）、21:15～23:30 與各段前 5 分鐘不清。清過之後至少隔 3 小時才會再自動清。同時觸發只跑一次（`logs/disk-guard.lock`）。容器裡的備援 monitor（`--once`）不清。
+**什麼時候清**：常駐的主機 monitor 每 10 分鐘看一次，任一個數字低於門檻就清；另外每天 04:30 後固定清一次。台北 08:15～08:50、20:20～20:50（Orca 的每日暫存檔排查）、21:15～23:30 與各段前 15 分鐘不清（單一步驟最久 15 分鐘，不會跨進去）。清過之後至少隔 3 小時才會再自動清。同時觸發只跑一次（`logs/disk-guard.lock`）。容器裡的備援 monitor（`--once`）不清。
 
-**清什麼**（任務還開著也清，一律不加 `-f`）：
+**清什麼**（任務還開著也清，都不強制刪；`builder prune` 的 `-f` 只是不跳詢問）：
 
 | 清什麼 | 條件 |
 | --- | --- |
 | `research-*` 容器 | 已停止超過 24 小時 |
 | 任務的 image（`t<n>`、`task-<n>`，規則同上表） | 沒有任何容器（含已停止的）在用，建立與打 tag 都超過 24 小時 |
 | 匿名 volume（**現在只列不刪**：`disk_guard` 的 `anonymous_volumes` 是 `"delete"` 才刪，其他值或沒有這個鍵都只列） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有容器引用、建立超過 24 小時 |
-| build cache | 沒有 build 在跑（`docker buildx history ls`）。低於門檻時全清；每日那次只清 24 小時沒用到的 |
+| build cache | 沒有 build 在跑（`docker buildx history ls`）。平常只清 24 小時沒用到的；低於派工下限、或派工與副本的空間真的不夠時才全清（之後的 build 要從頭來） |
 
 有名字的 volume 一律不刪：研究 volume 沒有容器掛載時，看起來也像沒人用。清單或時間讀不到的，由它決定的東西都留著。`compose_project`、`task_prefixes` 不能用時什麼都不刪。
 
@@ -129,7 +129,7 @@ bash tools/ops/disk_guard.sh run             # 現在清；避開的時段或另
 
 **動工前先看空間**：不夠就先清，清完仍不夠就以 1 結束，印出還差多少與最大的占用，由統籌排隊。
 
-- **派工**：`dispatch.sh` 在 fetch 與建 worktree 之前跑 `disk_guard.sh need`，兩個門檻都要過。量不到的那個數字不擋派工，只在 stderr 寫「讀不到」：量不到不代表不夠，而且派工本身幾乎不占空間。
+- **派工**：`dispatch.sh` 在 fetch 與建 worktree 之前跑 `disk_guard.sh need`。低於開始清的門檻（15／12 GB）先清，3 小時內清過就不重複；清完仍低於派工下限（`dispatch_host_min_gb`、`dispatch_docker_min_gb`，各 8 GB）才不派。檢查本身失敗也照派並寫明。量不到的那個數字不擋派工，只在 stderr 寫「讀不到」：量不到不代表不夠，而且派工本身幾乎不占空間。
 - **DB 副本**：先跑 `disk_guard.sh need --copy-of /data/stock.db`，要的空間是來源加 `-wal` 再加 2 GB。副本放 Docker volume 用預設，放主機目錄加 `--to host`。大小或空間量不到就不做。要接在 `docker run` 前面（`&&`）：`docker run -v <名稱>:…` 會先建好 volume，之後才輪到 `copy_db.py`。`copy_db.py` 自己在寫任何檔之前也會再量一次目的地，不夠或量不到就 exit 1、什麼都不留；直接在主機跑時它會先清，單獨掛進容器時沒有 docker 可用，清理靠前面那一步。
 
 ### Claude Code 的 session 紀錄（`~/.claude/projects`）

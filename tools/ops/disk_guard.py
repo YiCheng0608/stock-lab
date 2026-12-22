@@ -1,8 +1,8 @@
 """Free disk space, and what is deleted when it runs low (#1760; docs/ops/LOCAL.md 磁碟不足自動清理).
 
 Two numbers, both in GB (10^9 bytes): the host's (``df`` of the data directory) and the
-Docker VM's (``df`` in the production project's running scheduler container, never a new
-container). On macOS they differ: OrbStack gives space freed in its VM back later. The
+Docker VM's (``df`` in the production project's running scheduler container, or its api
+while that is stopped, never a new container). On macOS they differ: OrbStack gives space freed in its VM back later. The
 limits, the daily time and the hours to stay out of are tools/ops/workflow.json
 ``disk_guard`` (docs/ops/WORKFLOW_CONFIG.md).
 
@@ -15,25 +15,30 @@ limits, the daily time and the hours to stay out of are tools/ops/workflow.json
                                             of); prints the report as one JSON line
   disk_guard.py need LOGS --names RE [--copy-of PATH --to volume|host]   before work that
                                             takes space: not enough, it cleans first; exit 1
-                                            with what is missing when it still is not. For a
-                                            dispatch (dispatch.sh) enough is both limits, and
+                                            with what is missing when it still is not. A
+                                            dispatch (dispatch.sh) cleans below the limits
+                                            too (unless that was done under 3 hours ago), but
+                                            is refused only below the dispatch_*_min_gb, and
                                             what cannot be read stops nothing. --copy-of: the
-                                            size of PATH in the scheduler container with its
+                                            size of PATH in that container with its
                                             -wal, and COPY_MARGIN, in the Docker VM or on the
                                             host; what cannot be read is a refusal
 
 --names is coordinator_lib.sh's task_name_re, the one place the task names' rule is written:
 run it through disk_guard.sh. --problem REASON (docker_config_problem) deletes nothing.
 
-Deleted, whether or not the task is open; only what can be made again, never with -f:
+Exit 2 for anything unexpected (a full disk that takes no report): 1 is `need`'s refusal alone.
+
+Deleted, whether or not the task is open; only what can be made again, and never by force (the
+-f of `builder prune` only skips its question):
   - containers named research-* that ended over 24 hours ago;
   - images with a repository or tag named for a task (--names), as repository:tag, that no
     container (stopped ones too) uses and that were neither built nor tagged for 24 hours;
   - only with workflow.json disk_guard.anonymous_volumes "delete" (anything else, or no key,
     lists them: the user decides, #1760): volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
     container refers to and that were created over 24 hours ago;
-  - build cache, with no build running: all of it below a limit, else (the daily run) what
-    was not used for 24 hours.
+  - build cache, with no build running: what was not used for 24 hours; all of it only below
+    a dispatch_*_min_gb or when `need` lacks room, as the next build then starts from nothing.
 Never: a volume with a name (a research volume no container mounts looks unused), any other
 image or container. A listing or a time that cannot be read keeps what it would decide. DB
 copies (<task>_db) over 12 hours old and anything else over 1 GB are listed, not deleted.
@@ -50,6 +55,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -72,12 +78,13 @@ RETRY = 3 * HOUR
 ALERT_EVERY = 12 * HOUR
 COPY_MARGIN = 2 * GB  # left free beside a DB copy
 LOCK_WAIT = 300.0  # `need` waits this long for a cleanup that runs
-LEAD = 5  # minutes before a quiet window in which nothing is started any more
 READ_TIMEOUT = 30.0
 PATROL_TIMEOUT = 5.0
 SIZES_TIMEOUT = 180.0  # docker system df -v walks every volume (24 s on 2026-12-23)
 DELETE_TIMEOUT = 120.0
-PRUNE_TIMEOUT = 900.0
+PRUNE_TIMEOUT = 900.0  # the longest single step
+# Minutes before a quiet window in which nothing is started any more: no step reaches it.
+LEAD = math.ceil(PRUNE_TIMEOUT / 60)
 ANONYMOUS = "com.docker.volume.anonymous"
 RESEARCH = "research-"
 UNITS = {"B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
@@ -137,30 +144,34 @@ def host_free(path: Path, limit: float) -> int:
     return available(call("df", "-kP", str(path), limit=limit))
 
 
-def scheduler(limit: float) -> str:
-    """The id of the production project's running scheduler container."""
+def production(limit: float) -> str:
+    """The id of the production project's running scheduler container, else its api's (a
+    deploy stops the scheduler): both have the data volume."""
     project = os.environ.get("STOCK_COMPOSE_PROJECT") or workflow_config.get(
         "compose_project"
     )
     if not project:
         raise Unread("workflow.json 沒有 compose_project")
-    labels = (f"project={project}", "service=scheduler", "oneoff=False")
-    filters = [x for v in labels for x in ("--filter", f"label=com.docker.compose.{v}")]
-    ids = call("docker", "ps", *filters, "--format", "{{.ID}}", limit=limit).split()
-    if not ids:
-        raise Unread(f"{project} 的 scheduler 容器沒在跑")
-    return ids[0]
+    for service in ("scheduler", "api"):
+        labels = (f"project={project}", f"service={service}", "oneoff=False")
+        filters = [
+            x for v in labels for x in ("--filter", f"label=com.docker.compose.{v}")
+        ]
+        ids = call("docker", "ps", *filters, "--format", "{{.ID}}", limit=limit).split()
+        if ids:
+            return ids[0]
+    raise Unread(f"{project} 的 scheduler 與 api 容器都沒在跑")
 
 
 def docker_free(limit: float) -> int:
     df = ("df", "-kP", "/")
-    return available(call("docker", "exec", scheduler(limit), *df, limit=limit))
+    return available(call("docker", "exec", production(limit), *df, limit=limit))
 
 
 def copy_need(path: str) -> int:
-    """The bytes a copy of the SQLite file PATH in the scheduler container needs."""
+    """The bytes a copy of the SQLite file PATH in the production container needs."""
     script = 'stat -c %s "$1" && { [ ! -e "$1-wal" ] || stat -c %s "$1-wal"; }'
-    container = scheduler(READ_TIMEOUT)
+    container = production(READ_TIMEOUT)
     out = call("docker", "exec", container, "sh", "-c", script, "sh", path).split()
     if not out or not all(x.isdigit() for x in out):
         raise Unread(f"讀不出 {path} 的大小")
@@ -184,6 +195,12 @@ def measure(logs: Path, limit: float = READ_TIMEOUT) -> dict:
 
 def is_low(free: dict) -> bool:
     return any(x["low"] for x in free.values())
+
+
+def floors() -> dict:
+    """The bytes a dispatch needs: {"host": …, "docker": …}."""
+    limits = workflow_config.get("disk_guard")
+    return {k: limits[f"dispatch_{k}_min_gb"] * GB for k in ("host", "docker")}
 
 
 def free_text(free: dict) -> str:
@@ -548,12 +565,20 @@ def largest_text(rows: list[dict]) -> str:
 
 
 def clean(
-    logs: Path, reason: str, names: str, problem: str, before: dict, dry_run: bool
+    logs: Path,
+    reason: str,
+    names: str,
+    problem: str,
+    before: dict,
+    dry_run: bool = False,
+    short: bool = False,
 ) -> dict:
-    """One cleanup; the report, written to <LOGS>/disk-guard.json unless DRY_RUN."""
+    """One cleanup; the report, written to <LOGS>/disk-guard.json unless DRY_RUN. SHORT, or
+    below what a dispatch needs: the whole build cache goes."""
     at = now()
     last = last_report(logs)
-    job = Cleanup(at, names, is_low(before) or reason == "need", dry_run)
+    everything = short or bool(shortage(before, floors()))
+    job = Cleanup(at, names, everything, dry_run)
     if problem or not names:
         job.skip("docker", f"config:{problem or '沒有任務資源名稱的規則'}")
     else:
@@ -641,7 +666,7 @@ def tick(logs: Path, names: str, problem: str) -> None:
         reason = due(now(), is_low(free), last)
         if not reason:
             return
-        report = clean(logs, reason, names, problem, free, False)
+        report = clean(logs, reason, names, problem, free)
     print(
         f"reason={reason} removed={removed(report)} alert={int(bool(report['alert']))} "
         f"{free_text(report['after'])}"
@@ -674,8 +699,16 @@ def need(logs: Path, names: str, problem: str, copy_of: str, to: str) -> int:
             print(f"量不到可用空間，不做：{free[key]['why']}")
             return 1
     else:
-        needs = {k: x["min_gb"] * GB for k, x in free.items()}
-    if not shortage(free, needs):
+        needs = floors()
+
+    def wanted() -> bool:
+        """Clean first: too little, or a dispatch below a limit not cleaned for lately."""
+        if shortage(free, needs):
+            return True
+        last_at = epoch(last_report(logs).get("at")) or 0
+        return not copy_of and is_low(free) and not 0 <= now() - last_at < RETRY
+
+    if not wanted():
         print(f"磁碟：{free_text(free)}")
         return 0
     note, largest = "", []
@@ -686,9 +719,13 @@ def need(logs: Path, names: str, problem: str, copy_of: str, to: str) -> int:
         while True:
             with locked(logs) as mine:
                 if mine:
-                    report = clean(logs, "need", names, problem, free, False)
-                    largest = report["largest"]
-                    note = f"（已清理，刪 {removed(report)} 項）"
+                    # Again: the cleanup waited for may have made the room.
+                    free = measure(logs)
+                    if wanted():
+                        short = bool(shortage(free, needs))
+                        report = clean(logs, "need", names, problem, free, short=short)
+                        largest = report["largest"]
+                        note = f"（已清理，刪 {removed(report)} 項）"
                     break
             if time.monotonic() > until:
                 note = "（另一次清理還沒跑完，沒有清）"
@@ -720,6 +757,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--copy-of", default="")
     parser.add_argument("--to", choices=("volume", "host"), default="volume")
     args = parser.parse_args(argv)
+    try:
+        return run(args)
+    except Exception as e:  # noqa: BLE001 - Python's own exit 1 would read as a refusal
+        print(f"disk_guard.py 失敗：{type(e).__name__}：{e}", file=sys.stderr)
+        return 2
+
+
+def run(args: argparse.Namespace) -> int:
     if args.command == "patrol":
         try:
             patrol(args.logs)
@@ -746,7 +791,7 @@ def main(argv: list[str]) -> int:
                 print("另一次清理正在跑", file=sys.stderr)
                 return 3
             report = clean(
-                args.logs, "manual", args.names, args.problem, measure(args.logs), False
+                args.logs, "manual", args.names, args.problem, measure(args.logs)
             )
     print(json.dumps(report, ensure_ascii=False))
     return 0

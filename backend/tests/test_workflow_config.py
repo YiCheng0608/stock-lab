@@ -185,6 +185,8 @@ DISK = CONFIG["disk_guard"]
         {**DISK, "extra": 1},
         {**DISK, "host_min_gb": 0},
         {**DISK, "docker_min_gb": "12"},
+        {**DISK, "dispatch_host_min_gb": 0},
+        {k: v for k, v in DISK.items() if k != "dispatch_docker_min_gb"},
         {**DISK, "daily_at": "4:30"},
         {**DISK, "quiet": [["08:50", "08:15"]]},
         {**DISK, "quiet": "08:15"},

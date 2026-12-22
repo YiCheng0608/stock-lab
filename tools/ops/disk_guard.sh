@@ -6,16 +6,17 @@
 # Usage: disk_guard.sh run [--dry-run] [options]   clean now; one JSON line. --dry-run
 #                                                  deletes and writes nothing
 #        disk_guard.sh tick [options]              clean if it is due (monitor.sh)
-#        disk_guard.sh need [options]              before a dispatch: exit 1 when a limit is
-#                                                  not met even after a cleanup
-#        disk_guard.sh need --copy-of PATH [--to volume|host]   before a copy of the scheduler
+#        disk_guard.sh need [options]              before a dispatch: exit 1 when less than
+#                                                  dispatch_*_min_gb is free even after a
+#                                                  cleanup
+#        disk_guard.sh need --copy-of PATH [--to volume|host]   before a copy of the production
 #                                                  container's SQLite file PATH (default to a
 #                                                  volume); run it before `docker run -v
 #                                                  <name>:…`, which makes the volume
 #   --logs DIR        default <data>/logs
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 # Exit: 0 (a delete that failed is a step); 1 need: not enough, or a copy whose size or room
-# cannot be read; 2 bad setup; 3 not now (the hours to stay out of,
+# cannot be read; 2 bad setup or an unexpected failure; 3 not now (the hours to stay out of,
 # or another cleanup runs); 64 bad arguments.
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

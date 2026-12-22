@@ -65,7 +65,8 @@ def _window(value) -> bool:
     )
 
 
-_DISK_KEYS = {"host_min_gb", "docker_min_gb", "daily_at", "quiet"}
+_DISK_GB = ("host_min_gb", "docker_min_gb", "dispatch_host_min_gb", "dispatch_docker_min_gb")
+_DISK_KEYS = {*_DISK_GB, "daily_at", "quiet"}
 
 
 def _disk_guard(value) -> bool:
@@ -75,8 +76,7 @@ def _disk_guard(value) -> bool:
     return (
         isinstance(value, dict)
         and set(value) - {"anonymous_volumes"} == _DISK_KEYS
-        and _positive(value["host_min_gb"])
-        and _positive(value["docker_min_gb"])
+        and all(_positive(value[k]) for k in _DISK_GB)
         and isinstance(value["daily_at"], str)
         and bool(_TIME.fullmatch(value["daily_at"]))
         and isinstance(value["quiet"], list)
@@ -128,8 +128,9 @@ KEYS = {
     "ci_rules": (_module_or_none, "模組名（tools/ci 底下的 Python 模組）或 null"),
     "disk_guard": (
         _disk_guard,
-        '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", '
-        '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
+        '{"host_min_gb"、"docker_min_gb"、"dispatch_host_min_gb"、'
+        '"dispatch_docker_min_gb": 正整數, "daily_at": "HH:MM", '
+        '"quiet": [["HH:MM", "HH:MM"], …]}（這些鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
     ),
 }
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")

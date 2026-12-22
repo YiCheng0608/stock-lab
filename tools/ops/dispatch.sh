@@ -43,9 +43,9 @@
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 #   --no-board        leave the board alone (a dry run on a throwaway branch)
 # Before anything is fetched or made, disk_guard.sh need (#1760): with the host or the Docker
-# VM below workflow.json disk_guard's limits it cleans what can be made again; still below,
-# nothing is dispatched (exit 1, what is missing and what takes most). Space that cannot be
-# read stops nothing: a line on stderr says so.
+# VM below workflow.json disk_guard's limits it cleans what can be made again; still below the
+# lower dispatch_*_min_gb, nothing is dispatched (exit 1, what is missing and what takes most).
+# Space that cannot be read, or a check that fails, stops nothing: a line on stderr says so.
 # Prints one JSON line (worktree, branch, head, terminal, task_file, settings: the
 # --settings JSON claude got, to copy into a resume command as it is, index: the index
 # steps comma-separated or "failed", sent, turn_started, board, error).

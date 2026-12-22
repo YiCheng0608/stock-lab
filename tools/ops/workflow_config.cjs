@@ -23,12 +23,13 @@ const isModuleOrNull = (v) => v === null || (typeof v === "string" && MODULE.tes
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
-const DISK_KEYS = ["daily_at", "docker_min_gb", "host_min_gb", "quiet"];
+const DISK_GB = ["host_min_gb", "docker_min_gb", "dispatch_host_min_gb", "dispatch_docker_min_gb"];
+const DISK_KEYS = [...DISK_GB, "daily_at", "quiet"].sort();
 // anonymous_volumes is not checked (workflow_config.py _disk_guard): not "delete" is "list".
 const isDiskGuard = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v) &&
   Object.keys(v).filter((k) => k !== "anonymous_volumes").sort().join() === DISK_KEYS.join() &&
-  isPositive(v.host_min_gb) && isPositive(v.docker_min_gb) &&
+  DISK_GB.every((k) => isPositive(v[k])) &&
   typeof v.daily_at === "string" && TIME.test(v.daily_at) &&
   Array.isArray(v.quiet) && v.quiet.every(isWindow);
 
@@ -58,8 +59,8 @@ const KEYS = {
   ci_rules: [isModuleOrNull, "模組名（tools/ci 底下的 Python 模組）或 null"],
   disk_guard: [
     isDiskGuard,
-    '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", ' +
-      '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
+    '{"host_min_gb"、"docker_min_gb"、"dispatch_host_min_gb"、"dispatch_docker_min_gb": 正整數, "daily_at": "HH:MM", ' +
+      '"quiet": [["HH:MM", "HH:MM"], …]}（這些鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
   ],
 };
 // The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without
