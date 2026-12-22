@@ -71,7 +71,7 @@ jobs:
         run: python -B tools/ci/checks.py lint --base "$BASE_SHA"
 
   # The whole backend/tests directory on every core with pytest-xdist (#442), after a week
-  # beside the serial job with the same results (#379), in ten shards side by side (#746,
+  # beside the serial job with the same results (#379), in eight shards side by side (#746,
   # #1165, #1758); what each runs is in tools/ci/suite_split.py (BACKEND_SHARDS and
   # SHARD_FILES), a file of no list in rest. A failing, erroring or hung pytest fails its shard, and required with
   # it; fail-fast is off so the other shards still report.
@@ -83,13 +83,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ops, close, monitor, takeover, runtime, research, rounds, data, watchdog, rest]
+        shard: [ops, close, monitor, research, early, late, data, rest]
     env:
       SHARD: ${{ matrix.shard }}
     # The whole suite on one runner reached this step's 20 minutes (run 43638579583, #746), and
     # so did the larger of two shards (run 46267382819, #1165). In four the slowest took 900
-    # seconds (run 51057058823); in ten each is estimated at some 290 at the median
-    # of seven runs (#1758), under 500 on a runner 1.6 times slower, half of the 20 minutes; a hang still leaves the
+    # seconds (run 51057058823); in eight each is estimated at some 240, now that the
+    # tests' files are in memory and the modules compiled once (#1758), under 400 on a runner
+    # 1.6 times slower, a third of the 20 minutes; a hang still leaves the
     # Summary step time to run; 10 more for the checkout (5 minutes at its slowest,
     # CheckoutTime), setup and pip (tools/ci/test_checks.py BackendTime).
     timeout-minutes: 30
@@ -379,12 +380,10 @@ jobs:
             --backend "$RUNNER_TEMP/suite/backend-ops.json" \
             --backend "$RUNNER_TEMP/suite/backend-close.json" \
             --backend "$RUNNER_TEMP/suite/backend-monitor.json" \
-            --backend "$RUNNER_TEMP/suite/backend-takeover.json" \
-            --backend "$RUNNER_TEMP/suite/backend-runtime.json" \
             --backend "$RUNNER_TEMP/suite/backend-research.json" \
-            --backend "$RUNNER_TEMP/suite/backend-rounds.json" \
+            --backend "$RUNNER_TEMP/suite/backend-early.json" \
+            --backend "$RUNNER_TEMP/suite/backend-late.json" \
             --backend "$RUNNER_TEMP/suite/backend-data.json" \
-            --backend "$RUNNER_TEMP/suite/backend-watchdog.json" \
             --backend "$RUNNER_TEMP/suite/backend-rest.json" \
             --docker "$RUNNER_TEMP/suite/docker.json" \
             --image "$RUNNER_TEMP/suite/image-collect.json" | tee -a "$GITHUB_STEP_SUMMARY"
