@@ -660,6 +660,22 @@ def test_known_clusters_are_not_sent_and_calls_are_capped_per_day(make, cli):
     ]
 
 
+def test_the_clusters_over_the_limit_are_on_the_ingestion_run(make, cli):
+    """#1744: skipped after the last call, so only the final write has them."""
+
+    result = _discover(make, FakeClaude(_answer([], is_theme=False)), call_limit=1)
+    ai = result["ai"]
+    assert [d["selected"] for d in result["selection"]] == [True, True]
+    assert ai["calls"] == 1
+    assert ai["skipped_clusters"] == [{"cluster_no": 2, "reason": "daily_call_limit"}]
+    with make() as db:
+        stored = db.get(IngestionRun, ai["run_id"]).metadata_json
+    assert stored["skipped_clusters"] == ai["skipped_clusters"]
+    assert stored["calls"] == 1
+    assert [p["cluster_no"] for p in stored["proposals"]] == [1]
+    assert stored["usage_total"] == ai["usage_total"]
+
+
 def test_without_the_cli_the_clusters_are_kept_and_nothing_is_written(
     make, monkeypatch
 ):
