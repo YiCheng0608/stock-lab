@@ -116,10 +116,12 @@ from coordinator_json import (
     WORKFLOW,
     cancelled_run,
     coordinator_comment,
+    latest_checks,
     newest_ci_run,
     one_line,
     pr_line,
     run_gate,
+    run_id,
     without_mark,
 )
 
@@ -346,6 +348,24 @@ def ci_result(rollup) -> tuple[str, str] | None:
     return str(newest), state
 
 
+def text_check_red(rollup) -> tuple[str, str] | None:
+    """(run id, conclusion) of the PR's newest text check when it ended red, else None.
+
+    The merge needs it as well as CI's required (#1758): the job `pr` of the workflow PR
+    (.github/workflows/pr.yml) reads the body and the labels, and can be red on a green
+    suite. Its green is no event: ci_result's or the merge state's says the PR is ready."""
+    checks = [
+        c
+        for c in rollup or []
+        if c.get("workflowName") == "PR" and c.get("name") == "pr"
+    ]
+    newest = next(iter(latest_checks(checks)), None)
+    if newest is None or (newest.get("status") or "").upper() != "COMPLETED":
+        return None
+    state = (newest.get("conclusion") or "unknown").lower()
+    return None if state == "success" else (str(run_id(newest)), state)
+
+
 def pr_events(prs: list, previous: list) -> list[dict]:
     """Open, CI result, merge state, gone. CI is keyed by head commit, workflow run and
     conclusion: one run polled again is not new; a re-run that ends otherwise is."""
@@ -377,6 +397,19 @@ def pr_events(prs: list, previous: list) -> list[dict]:
                     f"CI {state}（{sha[:7]}，run {run}）：{title}",
                     url,
                     tier=NOW if state == "success" else URGENT,
+                )
+            )
+        text = text_check_red(pr.get("statusCheckRollup"))
+        if text:
+            run, state = text
+            out.append(
+                make_event(
+                    f"ci:{n}:{sha}:{run}:{state}",
+                    "ci",
+                    ref,
+                    f"pr 檢查（本文、label）{state}（{sha[:7]}，run {run}）：{title}",
+                    url,
+                    tier=URGENT,
                 )
             )
         merge = pr.get("mergeStateStatus") or ""
