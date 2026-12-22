@@ -7,18 +7,30 @@ and numbers are made up and the expected values are worked out by hand.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import sys
 from datetime import date, datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
-from app.models import Base, ChipSnapshot, IngestionRun, Instrument, MarketBar
-from app.models import RawPayload
+from app.models import (
+    Base,
+    ChipSnapshot,
+    FinmindInstitutionalDaily,
+    IngestionRun,
+    Instrument,
+    MarketBar,
+    RawPayload,
+)
 from worker import cli, finmind_insti as fi, sources
 from worker.sources import OfficialDataError
 
+ROOT = Path(__file__).resolve().parents[2]
 D1, D2, D3 = date(2014, 11, 26), date(2014, 11, 27), date(2014, 11, 28)
 OFFICIAL_DAY = date(2014, 12, 1)
 NOON = datetime(2026, 12, 23, 5, 0, tzinfo=timezone.utc)  # 13:00 Taipei
@@ -32,6 +44,15 @@ def row(day, name, buy, sell, symbol="9901"):
         "buy": buy,
         "sell": sell,
     }
+
+
+def _evidence_lib():
+    path = ROOT / "tools" / "research" / "evidence_lib.py"
+    spec = importlib.util.spec_from_file_location("evidence_lib", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["evidence_lib"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def answer(*rows):
@@ -83,17 +104,19 @@ def store(directory, **answers):
         )
 
 
-def chips(db, instrument_id):
+def written(db, instrument_id):
     return {
-        item.trading_date: item
+        item.trading_date: (
+            item.foreign_net_shares,
+            item.trust_net_shares,
+            item.dealer_net_shares,
+        )
         for item in db.scalars(
-            select(ChipSnapshot).where(ChipSnapshot.instrument_id == instrument_id)
+            select(FinmindInstitutionalDaily).where(
+                FinmindInstitutionalDaily.instrument_id == instrument_id
+            )
         )
     }
-
-
-def values(item):
-    return item.foreign_buy, item.trust_buy, item.dealer_buy
 
 
 FULL = answer(
@@ -146,21 +169,8 @@ def test_parse_refuses_what_it_does_not_know(payload):
         fi.parse(payload, "9901")
 
 
-def test_apply_fills_the_group_keeps_the_margin_and_reruns_to_zero(db, tmp_path):
+def test_apply_writes_the_days_finmind_has_and_reruns_to_zero(db, tmp_path):
     iid = stock(db)
-    margin_at = datetime(2026, 11, 15, 1, 0)
-    db.add(
-        ChipSnapshot(
-            instrument_id=iid,
-            trading_date=D1,
-            margin_balance=77,
-            margin_source="tpex_margin",
-            margin_data_as_of=datetime(2014, 11, 26),
-            margin_collected_at=margin_at,
-            source="tpex_margin",
-        )
-    )
-    db.commit()
     store(tmp_path, _9901=FULL)
 
     out = fi.apply(db, tmp_path)
@@ -175,57 +185,29 @@ def test_apply_fills_the_group_keeps_the_margin_and_reruns_to_zero(db, tmp_path)
         }
     }
     assert out["sessions_without_any_row"] == [D2.isoformat()]
-    got = chips(db, iid)
     # D2 has a bar and no FinMind row: no row, never 0.
-    assert sorted(got) == [D1, D3]
-    assert values(got[D1]) == (3_000, -1_000, 0)
-    assert values(got[D3]) == (-300, None, None)
-    assert got[D1].margin_balance == 77
-    assert got[D1].margin_source == "tpex_margin"
-    assert got[D1].margin_collected_at == margin_at
-    assert got[D1].source == "finmind_insti+tpex_margin"
-    assert got[D3].institutional_source == "finmind_insti"
-    assert got[D3].institutional_data_as_of == datetime(2014, 11, 28)
+    assert written(db, iid) == {D1: (3_000, -1_000, 0), D3: (-300, None, None)}
     raw = db.scalars(select(RawPayload)).one()
-    assert got[D3].institutional_raw_payload_id == raw.id
     assert raw.source == "finmind" and raw.collected_at == NOON.replace(tzinfo=None)
+    for row_ in db.scalars(select(FinmindInstitutionalDaily)):
+        assert row_.source == "finmind" and row_.raw_payload_id == raw.id
+        assert row_.available_date == row_.trading_date
+        assert row_.collected_at == raw.collected_at
 
     again = fi.apply(db, tmp_path)
     assert again["changed"] == 0 and again["total"]["unchanged"] == 2
     assert len(db.scalars(select(IngestionRun)).all()) == 1
 
-
-@pytest.mark.parametrize("source", ["tpex_3insti", None])
-def test_apply_never_changes_another_sources_values(db, tmp_path, source):
-    iid = stock(db)
-    db.add(
-        ChipSnapshot(
-            instrument_id=iid,
-            trading_date=D1,
-            foreign_buy=1,
-            institutional_source=source,
-        )
-    )
-    db.commit()
-    store(tmp_path, _9901=FULL)
-    out = fi.apply(db, tmp_path)
-    assert out["total"]["other_source_kept"] == 1 and out["changed"] == 1
-    assert values(chips(db, iid)[D1]) == (1, None, None)
+    # A later answer with another value corrects the row in place.
+    store(tmp_path, _9901=answer(row(D3, "Foreign_Investor", 100, 300)))
+    assert fi.apply(db, tmp_path)["changed"] == 1
+    assert written(db, iid)[D3] == (-200, None, None)
 
 
 def test_apply_leaves_the_official_period_alone(db, tmp_path, monkeypatch):
     iid = stock(db)
-    db.add(
-        ChipSnapshot(
-            instrument_id=iid,
-            trading_date=OFFICIAL_DAY,
-            foreign_buy=9,
-            institutional_source="tpex_3insti",
-        )
-    )
-    db.commit()
     store(tmp_path, _9901=answer(row(D3, "Dealer", 5, 0)))
-    # Even if an answer went past the last day, 2014-12-01 is not read or written.
+    # Even if an answer went past the last day, 2014-12-01 is not written.
     real = fi.parse
 
     def with_official_day(payload, symbol):
@@ -234,9 +216,51 @@ def test_apply_leaves_the_official_period_alone(db, tmp_path, monkeypatch):
     monkeypatch.setattr(fi, "parse", with_official_day)
     out = fi.apply(db, tmp_path)
     assert out["changed"] == 1 and out["total"]["no_bar_days"] == 1
-    got = chips(db, iid)
-    assert values(got[OFFICIAL_DAY]) == (9, None, None)
-    assert got[OFFICIAL_DAY].institutional_source == "tpex_3insti"
+    assert written(db, iid) == {D3: (None, None, 5)}
+
+
+def test_apply_changes_nothing_a_reader_of_chip_snapshots_sees(tmp_path, monkeypatch):
+    """Every chip row, and what the research panel reads, is the same after."""
+
+    monkeypatch.setattr(sources, "RAW_DIR", tmp_path / "store")
+    path = tmp_path / "research.db"
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    lib = _evidence_lib()
+    with sessionmaker(engine)() as db:
+        iid = stock(db)
+        db.add_all(
+            [
+                ChipSnapshot(instrument_id=iid, trading_date=D1, margin_balance=77),
+                ChipSnapshot(
+                    instrument_id=iid,
+                    trading_date=OFFICIAL_DAY,
+                    foreign_buy=9,
+                    institutional_source="tpex_3insti",
+                ),
+            ]
+        )
+        db.commit()
+        store(tmp_path, _9901=FULL)
+
+        def seen():
+            days = [D1, D2, D3, OFFICIAL_DAY]
+            item = SimpleNamespace(
+                dates=days, position={day: at for at, day in enumerate(days)}
+            )
+            con = lib.connect_read_only(path)
+            try:
+                rows = con.execute("select * from chip_snapshots order by id")
+                lib._load_chips(con, {iid: item}, date(2007, 4, 1))
+                return rows.fetchall(), repr(item.chips)
+            finally:
+                con.close()
+
+        before = seen()
+        assert fi.apply(db, tmp_path)["changed"] == 2
+        assert seen() == before
+        assert len(before[0]) == 2 and "9.0" in before[1]
+    engine.dispose()
 
 
 def test_apply_skips_days_without_a_tpex_bar_and_above_the_volume(db, tmp_path):
@@ -250,8 +274,8 @@ def test_apply_skips_days_without_a_tpex_bar_and_above_the_volume(db, tmp_path):
         _9902=answer(row(D1, "Foreign_Investor", 5_000, 0, symbol="9902")),
     )
     out = fi.apply(db, tmp_path)
-    assert list(chips(db, iid)) == [D1]
-    assert not chips(db, twse) and not chips(db, small)
+    assert list(written(db, iid)) == [D1]
+    assert not written(db, twse) and not written(db, small)
     assert out["total"]["no_bar_days"] == 1
     assert out["over_volume"] == [{"symbol": "9902", "date": D1.isoformat()}]
 
@@ -262,8 +286,17 @@ def test_apply_dry_run_writes_nothing_and_missing_answers_refuse(db, tmp_path):
     (tmp_path / "raw" / "9903.json").unlink()
     out = fi.apply(db, tmp_path, dry_run=True)
     assert out["changed"] == 2 and out["without_answer"] == 1
-    assert not chips(db, iid) and not (tmp_path / "store").exists()
+    assert not written(db, iid) and not (tmp_path / "store").exists()
     with pytest.raises(fi.Refused, match="1 stocks have no answer"):
+        fi.apply(db, tmp_path)
+
+
+def test_a_dry_run_may_come_before_init_db_and_a_write_may_not(db, tmp_path):
+    stock(db)
+    store(tmp_path, _9901=FULL)
+    FinmindInstitutionalDaily.__table__.drop(db.get_bind())
+    assert fi.apply(db, tmp_path, dry_run=True)["changed"] == 2
+    with pytest.raises(fi.Refused, match="init-db"):
         fi.apply(db, tmp_path)
 
 
@@ -272,7 +305,7 @@ def test_apply_lists_a_stock_finmind_has_nothing_for(db, tmp_path):
     store(tmp_path, _9901=answer())
     out = fi.apply(db, tmp_path)
     assert out["empty_answers"] == ["9901"] and out["changed"] == 0
-    assert out["total"]["no_row_days"] == 3 and not chips(db, iid)
+    assert out["total"]["no_row_days"] == 3 and not written(db, iid)
 
 
 def test_plan_lists_tpex_stocks_with_a_bar_in_the_range(db, tmp_path):

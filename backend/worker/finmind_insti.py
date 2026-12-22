@@ -16,12 +16,12 @@ Three steps (``worker.cli finmind-insti``):
   request to ``DIR/requests.jsonl``.  A stock with an answer is not asked again.  No
   retry: 401/402/403/429 stop the run at once, ``ABORT_AFTER_FAILURES`` failures in
   a row stop it, and the next run asks what is missing.
-- ``apply`` writes the institutional group of ``chip_snapshots`` with ``SOURCE``; the
-  margin group of the row keeps its own provenance.  No request.
+- ``apply`` writes ``finmind_institutional_daily``, a table of its own (decision
+  7968712030): ``chip_snapshots`` is never read or written, so what reads the
+  official figures reads the same before and after.  No request.
 
-What ``apply`` never does: write a day from ``OFFICIAL_FIRST_DATE`` on, change a row
-whose institutional group is not FinMind's own, or write a day without a TPEx bar (a
-stock that moved to TWSE goes on in the same answer).  A day FinMind has no row for
+What ``apply`` never does: write a day from ``OFFICIAL_FIRST_DATE`` on, or a day
+without a TPEx bar (a stock that moved to TWSE goes on in the same answer).  A day FinMind has no row for
 stays empty: it can be a day without a trade or a hole in FinMind, so it is
 counted (``no_row_days``) and never 0.
 """
@@ -39,20 +39,22 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
-from app import chip_provenance as groups_of
-from app.chip_provenance import INSTITUTIONAL, GroupProvenance
 from app.clock import utcnow
-from app.models import ChipSnapshot, IngestionRun, Instrument, MarketBar
+from app.models import (
+    FinmindInstitutionalDaily,
+    IngestionRun,
+    Instrument,
+    MarketBar,
+)
 from worker import pipeline, sources
 from worker.quarterly_xbrl import research_refusal
 from worker.sources import OfficialDataError
 from worker.us_index_bars import ENDPOINT
 
-SOURCE = "finmind_insti"
-RAW_SOURCE = "finmind"
+SOURCE = "finmind"
 DATASET = "TaiwanStockInstitutionalInvestorsBuySell"
 EXCHANGE = "TPEx"
 FIRST_DATE = date(2007, 4, 23)  # the first TPEx bar of the research DB
@@ -75,7 +77,7 @@ TRUST = frozenset({"Investment_Trust"})
 DEALER_TOTAL = frozenset({"Dealer"})  # the only dealer row before 2014-12
 DEALER_PARTS = frozenset({"Dealer_self", "Dealer_Hedging"})
 NAMES = FOREIGN | TRUST | DEALER_TOTAL | DEALER_PARTS
-FIELDS = groups_of.GROUP_FIELDS[INSTITUTIONAL]
+FIELDS = ("foreign_net_shares", "trust_net_shares", "dealer_net_shares")
 
 
 class Refused(Exception):
@@ -90,9 +92,9 @@ class RequestStopped(OfficialDataError):
 class Flow:
     """One day of a stock: net shares, None where FinMind has no such row."""
 
-    foreign_buy: int | None
-    trust_buy: int | None
-    dealer_buy: int | None
+    foreign_net_shares: int | None
+    trust_net_shares: int | None
+    dealer_net_shares: int | None
     largest: int  # the largest single buy or sell
 
 
@@ -325,7 +327,7 @@ def _run(db: Session, symbol: str) -> IngestionRun:
     if run is None:
         run = IngestionRun(
             run_type=RUN_TYPE,
-            source=SOURCE,
+            source=DATASET,
             run_date=LAST_DATE,
             status="running",
             request_key=key,
@@ -340,6 +342,12 @@ def _run(db: Session, symbol: str) -> IngestionRun:
 def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, Any]:
     """Write the answers of ``directory``; one commit a stock, so a stopped run resumes."""
 
+    # A dry run may come before init-db adds the table.
+    has_table = inspect(db.get_bind()).has_table(
+        FinmindInstitutionalDaily.__tablename__
+    )
+    if not dry_run and not has_table:
+        raise Refused(f"{FinmindInstitutionalDaily.__tablename__} is missing: init-db")
     symbols = _targets(directory)
     missing = [s for s in symbols if not _raw_path(directory, s).is_file()]
     if missing and not dry_run:
@@ -371,16 +379,18 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
                 )
             ).all()
         )
-        chips = {
-            row.trading_date: row
-            for row in db.scalars(
-                select(ChipSnapshot).where(
-                    ChipSnapshot.instrument_id == instrument_id,
-                    ChipSnapshot.trading_date >= FIRST_DATE,
-                    ChipSnapshot.trading_date < OFFICIAL_FIRST_DATE,
+        kept = (
+            {
+                row.trading_date: row
+                for row in db.scalars(
+                    select(FinmindInstitutionalDaily).where(
+                        FinmindInstitutionalDaily.instrument_id == instrument_id
+                    )
                 )
-            )
-        }
+            }
+            if has_table
+            else {}
+        )
         sessions |= bars.keys()
         answered_days |= flows.keys()
         if not flows:
@@ -398,18 +408,11 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
                 year["over_volume"] += 1
                 over_volume.append({"symbol": symbol, "date": day.isoformat()})
                 continue
-            row = chips.get(day)
+            row = kept.get(day)
             values = {name: getattr(flow, name) for name in FIELDS}
-            if row is not None and row.institutional_source != SOURCE:
-                held = any(getattr(row, name) is not None for name in FIELDS)
-                if row.institutional_source is not None or held:
-                    year["other_source_kept"] += 1
-                    continue
             year["rows"] += 1
-            if (
-                row is not None
-                and row.institutional_source == SOURCE
-                and all(getattr(row, name) == value for name, value in values.items())
+            if row is not None and all(
+                getattr(row, name) == value for name, value in values.items()
             ):
                 year["unchanged"] += 1
                 continue
@@ -426,7 +429,7 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
                 db,
                 run,
                 sources.capture_payload(
-                    RAW_SOURCE,
+                    SOURCE,
                     stored["endpoint"],
                     stored["payload"],
                     LAST_DATE.isoformat(),
@@ -434,20 +437,18 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
                 ),
             )
             for day, values in writes:
-                row = chips.get(day)
+                row = kept.get(day)
                 if row is None:
-                    row = ChipSnapshot(instrument_id=instrument_id, trading_date=day)
+                    row = FinmindInstitutionalDaily(
+                        instrument_id=instrument_id, trading_date=day
+                    )
                     db.add(row)
                 for name, value in values.items():
                     setattr(row, name, value)
-                groups = groups_of.explicit_groups(row)
-                groups[INSTITUTIONAL] = GroupProvenance(
-                    SOURCE,
-                    raw.id,
-                    datetime.combine(day, datetime.min.time()),
-                    raw.collected_at,
-                )
-                groups_of.write_groups(row, groups)
+                row.available_date = day
+                row.source = SOURCE
+                row.raw_payload_id = raw.id
+                row.collected_at = raw.collected_at
             run.status = "success"
             run.records = len(writes)
             run.finished_at = utcnow()

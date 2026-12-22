@@ -1613,9 +1613,9 @@ def main() -> None:
     )
     finmind_apply_parser = finmind_insti_subparsers.add_parser(
         "apply",
-        help="把 DIR/raw 寫進 chip_snapshots 的法人欄（來源 finmind_insti，0 個請求）：不改"
-        "官方列、不寫 2014-12-01 以後，FinMind 沒有列的日子留空；重跑寫 0 列；只在研究 DB "
-        "跑、持有維護模式",
+        help="把 DIR/raw 寫進 finmind_institutional_daily（0 個請求）：不讀也不寫 "
+        "chip_snapshots、不寫 2014-12-01 以後，FinMind 沒有列的日子沒有列；重跑寫 0 列；"
+        "只在研究 DB 跑、持有維護模式",
     )
     finmind_apply_parser.add_argument(
         "--dry-run", action="store_true", help="只算每年檔數、列數與缺口，不寫"

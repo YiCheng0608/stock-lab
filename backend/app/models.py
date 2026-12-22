@@ -1489,6 +1489,48 @@ class ForeignHoldingsDaily(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class FinmindInstitutionalDaily(Base):
+    """One TPEx stock's institutional net buys of one session before 2014-12-01 (#1755).
+
+    FinMind ``TaiwanStockInstitutionalInvestorsBuySell``, 2007-04-23..2014-11-28,
+    the years before the official ``insti/dailyTrade`` starts.  Apart from
+    ``chip_snapshots`` on purpose: no page, list, scheduled job or registered study
+    reads this table, and FinMind's values are never merged with official ones.
+    Net shares (buy less sell), the unit of ``chip_snapshots.foreign_buy``,
+    ``trust_buy`` and ``dealer_buy``.  The foreign figures were compared with the
+    official foreign holdings on a sample; **the investment trust and dealer ones
+    were never checked against an official source** (docs/DATA_SOURCES.md).  A
+    group FinMind has no row for is NULL; a day it has no row for has no row here,
+    which can be a day without a trade or a hole in FinMind, never a known 0.
+    Only the research database is written (``worker.finmind_insti``); the
+    production one has the empty table.
+    """
+
+    __tablename__ = "finmind_institutional_daily"
+    __table_args__ = (
+        UniqueConstraint(
+            "instrument_id", "trading_date", name="uq_finmind_institutional_daily"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    instrument_id: Mapped[int] = mapped_column(ForeignKey("instruments.id"))
+    trading_date: Mapped[date] = mapped_column(Date, index=True)
+    # 外資 (with 外資自營商 where FinMind lists it).
+    foreign_net_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 投信; not checked against an official source.
+    trust_net_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 自營商, one total (no 自行買賣／避險 split); not checked either.
+    dealer_net_shares: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The first day a study may use the row, after that day's close: the session
+    # itself, as the official table (docs/spec/backtest_data.md chips_tpex).
+    available_date: Mapped[date] = mapped_column(Date)
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    # When FinMind was asked (UTC), not when the exchange published.
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class InsiderHoldingsMonthly(Base):
     """One company's insider holdings of one month (Issue #1133).
 
