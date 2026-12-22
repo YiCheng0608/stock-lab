@@ -1586,6 +1586,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0084_us_patents', CURRENT_TIMESTAMP)"
         )
     )
+    # 0085 only adds industry_macro_monthly and country_etf_daily (#1776), made by
+    # create_all with their indexes; only the research database writes them.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0085_industry_macro', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

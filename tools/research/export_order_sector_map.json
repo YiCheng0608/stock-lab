@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "issue": 1776,
+  "description": "外銷訂單 11 類貨品（industry_macro_monthly 的 goods 數列）對主計總處產業關聯年表 63 個產業部門，再經 io_sector_map.json 到 TWSE／TPEx 產業代碼。一個部門可以有幾類貨品（例如 CS 有資訊與通信產品與光學器材）：只記對得到，不給權重，合併的比例由登記那一輪寫死。coverage 是產業代碼的部門權重裡有貨品對到的總和：1 是完全對到（full），0 到 1 之間是部分對到（partial），其餘代碼沒有貨品。worker.industry_macro.load_goods_map 讀取時重算並核對。",
+  "sector_map": "tools/research/io_sector_map.json",
+  "goods": {
+    "資訊與通信產品": {"sectors": ["CS"], "reason": "電腦、通信與視聽產品"},
+    "電子產品": {"sectors": ["CR"], "reason": "積體電路、印刷電路板等電子零組件"},
+    "光學器材": {"sectors": ["CS"], "reason": "光學、照相、量測儀器；面板的訂單也在這一類，但行業分類的面板在 CR，沒有另外拆"},
+    "基本金屬及其製品": {"sectors": ["CP", "CQ"], "reason": "基本金屬及其製品"},
+    "塑膠、橡膠及其製品": {"sectors": ["CJ", "CM", "CN"], "reason": "塑膠原料（化學材料）、塑膠製品與橡膠製品"},
+    "化學品": {"sectors": ["CJ", "CK", "CL"], "reason": "化學材料、其他化學製品與藥品"},
+    "機械": {"sectors": ["CU"], "reason": "機械設備"},
+    "電機產品": {"sectors": ["CT"], "reason": "電力設備及配備"},
+    "紡織品": {"sectors": ["CC"], "reason": "紡織品；是否含成衣（CD）沒有在統計處的說明查到，不對"},
+    "運輸工具及其設備": {"sectors": ["CV", "CW"], "reason": "汽車與其他運輸工具及其零件"},
+    "礦產品": {"sectors": ["B", "CI"], "reason": "礦產與石油煉製品"}
+  },
+  "full": ["03", "05", "06", "10", "11", "12", "21", "24", "25", "26", "27", "28", "31"],
+  "partial": {
+    "04": {"coverage": 0.666667, "missing": ["CD"], "reason": "成衣沒有對到的貨品"},
+    "22": {"coverage": 0.5, "missing": ["CY"], "reason": "醫療器材（其他製造業）沒有對到的貨品"},
+    "23": {"coverage": 0.333333, "missing": ["DA", "DB"], "reason": "電力與燃氣沒有外銷訂單"}
+  }
+}

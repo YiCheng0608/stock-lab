@@ -174,6 +174,7 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_official_membership_collection.py",
         "tests/test_chip_source_groups.py",
         "tests/test_us_patents.py",
+        "tests/test_industry_macro.py",
         "tests/test_news_batch.py",
     ),
     "late": (

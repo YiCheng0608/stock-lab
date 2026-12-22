@@ -1439,6 +1439,87 @@ class CommodityPrice(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class IndustryMacroMonthly(Base):
+    """One value of one monthly industry series as known from one day (#1776).
+
+    ``source`` ``moea_export_orders`` (經濟部統計處's 外銷訂單 and 海外生產比),
+    ``moea_industrial_production`` (工業生產指數 by industry code) or
+    ``mof_trade`` (財政部統計處's 進出口 by goods and HS section), never merged.
+    ``period`` YYYY-MM; ``value`` in ``unit`` as the file prints it; a cell with
+    no number is NULL with ``value_status`` ``blank``, never 0.  ``vintage`` is
+    the Taipei date the file was fetched: the files carry only the latest,
+    revised values, so the history before the first vintage is not
+    point-in-time.  A study on day T reads only the rows with
+    ``available_date`` <= T (``worker.industry_macro.visible_macro``), by
+    ``available_rule``; NULL until the session is known.  Only the research
+    database is written; the production one has the empty table.
+    """
+
+    __tablename__ = "industry_macro_monthly"
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "series_code",
+            "period",
+            "vintage",
+            name="uq_industry_macro_monthly",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(40))
+    series_code: Mapped[str] = mapped_column(String(80))
+    series_name: Mapped[str] = mapped_column(String(160))
+    unit: Mapped[str] = mapped_column(String(40))
+    period: Mapped[str] = mapped_column(String(7))
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # value or blank.
+    value_status: Mapped[str] = mapped_column(String(16))
+    vintage: Mapped[date] = mapped_column(Date)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # worker.industry_macro's *_RULE.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    # The file's key and path; the full URL is the raw payload's.
+    endpoint: Mapped[str] = mapped_column(String(80))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class CountryEtfDaily(Base):
+    """One US session of one US-listed country ETF (FinMind ``USStockPrice``, #1776).
+
+    Apart from ``instruments`` and ``market_bars`` on purpose: no page, briefing,
+    list or scheduled job reads this table.  ``trading_date`` is the US session;
+    ``adj_close`` carries the splits and dividends, so a return is a ratio of two
+    ``adj_close`` of one fetch; a later fetch rewrites the whole history of it.
+    ``available_date`` is the first TWSE session after ``trading_date`` (the US
+    close is early that morning, Taipei).  Only the research database is written
+    (``worker.industry_macro``); the production one has the empty table.
+    """
+
+    __tablename__ = "country_etf_daily"
+    __table_args__ = (
+        UniqueConstraint("symbol", "trading_date", name="uq_country_etf_daily"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(10))
+    trading_date: Mapped[date] = mapped_column(Date)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    adj_close: Mapped[float] = mapped_column(Float)
+    # NULL: the source gives 0, no published volume.
+    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

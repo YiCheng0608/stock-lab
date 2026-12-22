@@ -33,6 +33,17 @@ const isDiskGuard = (v) =>
   typeof v.daily_at === "string" && TIME.test(v.daily_at) &&
   Array.isArray(v.quiet) && v.quiet.every(isWindow);
 
+// process_health.py's checks (#1762), as workflow_config.py _process_health.
+const HEALTH_LIMITS = [
+  "waiting", "coordinators", "restored_tabs", "disk", "ci_minutes", "ci_cancelled", "handoffs", "schedule_overlap",
+].sort();
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isProcessHealth = (v) =>
+  isObject(v) && Object.keys(v).sort().join() === "daily_at,limits,weekly_issues" &&
+  typeof v.daily_at === "string" && TIME.test(v.daily_at) && isPositive(v.weekly_issues) &&
+  isObject(v.limits) && Object.keys(v.limits).sort().join() === HEALTH_LIMITS.join() &&
+  Object.values(v.limits).every((n) => n === null || (Number.isInteger(n) && n >= 0));
+
 const PROJECT = /^[a-z0-9][a-z0-9_-]*$/;
 const PREFIX = /^[A-Za-z][A-Za-z_.-]*$/;
 const isComposeProject = (v) => typeof v === "string" && PROJECT.test(v);
@@ -61,6 +72,10 @@ const KEYS = {
     isDiskGuard,
     '{"host_min_gb"、"docker_min_gb"、"dispatch_host_min_gb"、"dispatch_docker_min_gb": 正整數, "daily_at": "HH:MM", ' +
       '"quiet": [["HH:MM", "HH:MM"], …]}（這些鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
+  ],
+  process_health: [
+    isProcessHealth,
+    '{"daily_at": "HH:MM", "weekly_issues": 正整數, "limits": {每項檢查: 0 以上的整數，或 null 表示不檢查}}（鍵都要，沒有別的鍵）',
   ],
 };
 // The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without

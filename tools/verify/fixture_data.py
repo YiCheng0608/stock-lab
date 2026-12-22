@@ -3150,6 +3150,8 @@ OMITTED_TABLES: dict[str, str] = {
     "us_patent_classes": "同 valuation_daily（#1747 美國專利的 CPC 小類）",
     "us_patent_citations": "同 valuation_daily（#1747 美國專利之間的引證）",
     "commodity_prices": "同 valuation_daily（#1559 EIA 油氣現貨日價與主計總處進口物價指數）",
+    "industry_macro_monthly": "同 valuation_daily（#1776 外銷訂單、工業生產指數與進出口的月數列）",
+    "country_etf_daily": "同 valuation_daily（#1776 國家 ETF 日線；五頁與指數名單都不讀）",
     "fund_holdings": "投信基金持股（#1312）：兩份 DB 都寫，但畫面與五頁 API 都不讀，由後端 test_fund_holdings 驗",
     "premarket_ai_scores": "對答案表（#1043 寫入）；今日名單頁的早盤 AI 判讀不讀它",
     "notify_sends": "08:45 通知的發送紀錄（#1603）：只由 notify --send 寫，五頁 API 不讀",

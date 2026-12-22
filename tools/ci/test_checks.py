@@ -79,9 +79,13 @@ class RoutingTests(unittest.TestCase):
 
     def test_the_llm_prompts_require_python(self):
         # The worker reads them and backend tests pin their SHA-256 (PR #1151 review).
-        prompts = sorted((ROOT / "backend/worker/prompts").glob("*.md"))
-        self.assertTrue(prompts)
-        for path in prompts:
+        # So are the ones of the weekly process check (#1762).
+        for folder in ("backend/worker/prompts", "tools/ops/prompts"):
+            self.assertTrue(list((ROOT / folder).glob("*.md")), folder)
+        for path in [
+            *(ROOT / "backend/worker/prompts").glob("*.md"),
+            *(ROOT / "tools/ops/prompts").glob("*.md"),
+        ]:
             name = path.relative_to(ROOT).as_posix()
             self.assertEqual(
                 change_flags([name]), {"python": True, "frontend": False}, name
