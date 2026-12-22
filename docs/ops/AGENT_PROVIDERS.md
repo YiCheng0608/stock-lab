@@ -15,7 +15,7 @@
 
 ## 主機、統籌與子任務
 
-1. 在 Orca terminal 可見的 PATH 安裝所選 CLI。Codex 用 `npm install -g @openai/codex@0.177.4`，由使用者執行 `codex login` 選 ChatGPT，用 `codex login status` 確認。Claude 依原流程登入。登入和變更帳戶由使用者操作。Git、gh、Node、Bash、Python、Orca 及索引 CLI 仍依 [LOCAL](LOCAL.md)。
+1. 在 Orca terminal 可見的 PATH 安裝所選 CLI。Codex 用 `npm install -g @openai/codex@0.179.0`，由使用者執行 `codex login` 選 ChatGPT，用 `codex login status` 確認。Claude 依原流程登入。登入和變更帳戶由使用者操作。Git、gh、Node、Bash、Python、Orca 及索引 CLI 仍依 [LOCAL](LOCAL.md)。
 2. 統籌遵守[開啟命令](COORDINATOR_REFERENCE.md#開啟命令)的唯一心跳與換手程序。Orca 新開的 shell 未必繼承目前 terminal 的變數，`--command` 要明寫 `STOCK_AGENT_PROVIDER=codex bash tools/ops/coordinator_agent.sh`。恢復同一供應者的對話就在後面加 session id。Windows 使用 Git Bash。不得跨供應者 resume。
 3. `dispatch.sh 123 slug --task-file /path/task.md --provider codex --model opus`。開 worktree 只走 dispatch.sh，Codex 統籌也一樣（[AGENTS「任務生命週期」](../../AGENTS.md#任務生命週期)第 2 步）。省略 provider 繼承統籌設定，省略模型選 opus。Codex 接受表內角色，顯式 effort 必須符合表格。任務檔維持唯讀，無須授予整個任務目錄寫入權。遇到信任、登入、權限選單由使用者判斷。Codex resume 用 `codex --model <解析到的 slug> -c model_reasoning_effort=<強度> resume <id>`（slug 用 `python backend/worker/agent_provider.py opus medium` 印出的第一欄，`-` 表示不帶 `--model`） 並保留原本的 provider 和 COMPOSE_PROJECT_NAME。
 4. 子任務與獨立 review 照同一張表選模型與強度。使用 Codex 時以獨立 Orca terminal 開啟同一 worktree，review 用 `STOCK_AGENT_PROVIDER=codex codex --sandbox read-only --model <解析到的 slug> -c model_reasoning_effort=medium`（slug 同第 3 點，`-` 就不帶 `--model`），送[審查模板](../templates/review-task.md)，用 Orca 回傳結果。沒有 Claude 的 Agent、Read、SendMessage、Monitor 或斜線命令時，以讀檔、Orca 訊息及既有巡邏和事件佇列完成對應工作。專案技能直接讀 `.claude/skills/<名稱>/SKILL.md`，不需 Claude 程式。
