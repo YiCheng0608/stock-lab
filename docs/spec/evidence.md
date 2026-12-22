@@ -2943,6 +2943,7 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 # 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
 MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   python -B tools/research/round61_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+# 驗證段的覆蓋另跑一次（探索段沒有要提問的才跑）：--segment validation --coverage-only --out /out/coverage-validation
 ```
 
 - **讀什麼**：每段從 1990-01-01 讀到該段最後一天，之後的列不讀：一份 panel、核准日在 2008-01-01～段末的美國專利（先接 `us_patents`、`us_patent_assignees`，再讀 `us_patent_classes` 的 `cpc_current`）、BU1 的專利與第 4 季財報、BL1 的產業關聯表、成員表的快照、`instruments.status`。同一個窗口的向量與相似度只算一次，12 個 T 共用。
@@ -2961,7 +2962,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 對子母體的超額：子母體是 T 日母體裡 `tech_ret` 有值的全部股票，同一帳戶規則等權買進。只列出、不判定
   - 平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數）。只列出、不判定
   - `picks.csv`、`trades.csv` 與出錯時的 `error.log` 有公司代號，只留在本機的輸出目錄（研究 volume 或 `stock-lab-data/evidence/<單號>/`），不推 `pr-assets`、不貼 Issue／PR；公開的只有 `explore.md`、`explore.json`、`summary.md`、`tables.json`、`equity.csv`、`coverage.md`、`coverage.json`、`ledger-entries.json`，只含日期、假設代號與計數，不寫股票代號與公司名稱、不寫哪些公司技術相近、不寫專利的個別值
-- **`--coverage-only`**：探索段與驗證段各載入到段末，不寫紀錄檔，已用段不讀；只寫 `coverage.json`、`coverage.md`，另列各項載入與計算的秒數、峰值記憶體、資料的檢查、減資與轉板的列數與原因（不寫是哪幾檔）。
+- **`--coverage-only`**：只跑 `--segment` 那一段（探索段、驗證段各跑一次），載入到段末，不寫紀錄檔、驗證段不用探索報告，已用段不讀；只寫 `coverage.json`、`coverage.md`，另列各項載入與計算的秒數、峰值記憶體、資料的檢查、減資與轉板的列數與原因（不寫是哪幾檔）。
   - 只數檔數、日期與計數；當月報酬是訊號的輸入，照算；不跑模擬、不算 T 之後的報酬
   - 平均投入比例是不模擬的估計：每個 T 的名單裡 T+1 買得到（有日線、沒停牌、不是漲停鎖死）的檔數 ÷ 20 的平均
   - 和登記段對照：段內交易日數研究 DB 的 TAIEX 日期，探索段從 2013-06-28、驗證段從 2020-01-02 數到段末；本工具有淨值的交易日從第一個 T 的下一個交易日起，是口徑差；T 另以日線的交易日（`Panel.sessions`）數一次，列出兩邊不同的日子

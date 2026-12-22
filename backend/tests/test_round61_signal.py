@@ -47,6 +47,8 @@ def _tool(name: str):
 lib = _tool("evidence_lib")
 pr = _tool("portfolio_research")
 ms = _tool("mainstream_research")
+r11 = _tool("round11_research")
+r49 = _tool("round49_research")
 r55 = _tool("round55_research")
 r58 = _tool("round58_research")
 tool = _tool("round61_research")
@@ -462,6 +464,40 @@ def test_the_list_is_large_first_with_ties_by_the_hash(monkeypatch):
     assert (event["one_patent"], event["main_classes"]) == (20, 1)
 
 
+def test_the_month_starts_at_the_month_end_before_not_20_sessions_back(monkeypatch):
+    """July 2013 has 23 sessions here: a jump on July 2nd is in the return
+    from June 28th and before the 20th session back (July 3rd)."""
+
+    returns = {i: 0.0 for i in range(1, 9)}
+    ctx = plan_ctx(one_class(returns), returns)
+    day, jump = date(2013, 7, 31), date(2013, 7, 2)
+    assert SESSIONS.index(day) - SESSIONS.index(JUNE) == 23
+    assert SESSIONS[SESSIONS.index(day) - 20] == date(2013, 7, 3)
+    for iid, item in ctx.panel.series.items():
+        for d in item.dates[item.position[jump] :]:
+            item.close[item.position[d]] = 10.0 * (1 + 0.01 * iid)
+    rows = [r for r in plan(ctx, monkeypatch).rows if r["signal_date"] == str(day)]
+    first = next(r for r in rows if r["symbol"] == "ZX1")
+    assert first["own_ret"] == pytest.approx(0.01)
+    assert first["tech_ret"] == pytest.approx(sum(0.01 * i for i in range(2, 9)) / 7)
+
+
+def test_a_list_without_a_next_month_end_is_held_past_the_end(monkeypatch):
+    """No T after July's in the segment: due after its last session, unsold."""
+
+    returns = {i: 0.0 for i in range(1, 9)}
+    planned = plan(plan_ctx(one_class(returns), returns), monkeypatch)
+    at, last = SESSIONS.index(date(2013, 7, 31)) + 1, len(SESSIONS) - 1
+    assert planned.dues[at] == last + 1
+    mine, _p, _s = tool.engines(
+        SimpleNamespace(quote=lambda i, s: pr.Quote(10.0, 10.0, True)),
+        planned,
+        at,
+        last,
+    )
+    assert mine.counts["unsold"] == 8 and all(p.sold is None for p in mine.positions)
+
+
 def test_the_peers_have_no_liquidity_floor_and_later_delisted_ones_count(monkeypatch):
     """7 is illiquid, 6 delisted later (no bar after T): both are 1's peers;
     only 6 is in the population."""
@@ -609,6 +645,20 @@ def test_a_list_has_no_names_before_its_own_start():
     assert tool.m1_names(ctx, at, day) == set()
     assert tool.bl1_names(ctx, at, day) == set()
     assert tool.l4_names(ctx, day, []) == set()
+
+
+def test_bl1s_and_l4s_lists_are_their_first_20(monkeypatch):
+    days = days_of(date(2012, 1, 2), JUNE)
+    ctx = SimpleNamespace(panel=SimpleNamespace(sessions=days),
+                          io=SimpleNamespace(on=lambda day: None))  # fmt: skip
+    ranked = list(range(30, 0, -1))
+    monkeypatch.setattr(r49, "signal_day", lambda ctx, at: None)
+    monkeypatch.setattr(r49, "values_of", lambda found, table: ({}, {}))
+    monkeypatch.setattr(r49, "ranked", lambda day, values: ranked)
+    rows = SimpleNamespace(rows=[(i, {}, "") for i in ranked])
+    monkeypatch.setattr(r11, "rank_l4", lambda ctx, spec, day, members: rows)
+    assert tool.bl1_names(ctx, len(days) - 1, JUNE) == set(range(11, 31))
+    assert tool.l4_names(ctx, JUNE, []) == set(range(11, 31))
 
 
 def test_the_gone_kinds():

@@ -18,11 +18,14 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import weakref
+from collections import Counter
 from datetime import date, timedelta
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, insert
@@ -141,6 +144,10 @@ def _definitions_sha256(m: pytest.MonkeyPatch) -> str:
     return tool.definitions_sha256()
 
 
+def _another(*args):
+    """Another source in place of a hashed function."""
+
+
 def _swap(key: str, value):
     return {"CE1": {**tool.HYPOTHESES["CE1"], key: value}}
 
@@ -222,6 +229,17 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         # the imported tools
         *((module, "VERSION", 9) for module in (ex, ms, r5, r10, r11, r14, r15, r23, r37,
                                                 r42, r49, r50, r55, r58)),
+        # PR #1786 review 必修 2: the shared constants and the functions
+        (lib, "LIQUIDITY_WINDOW", 19),
+        (lib, "SHARES_PER_LOT", 100),
+        (report_tool, "PRODUCT_FACTOR_ACTIONS", ()),
+        (report_tool, "INDEX_SYMBOL", "TWII"),
+        *((module, name, _another) for module, name in (
+            (lib, "t_stat"), (tool, "technology_on"), (tool, "moved_ids"), (tool, "load"),
+            (tool, "_session_at"), (tool, "_prerequisites"), (ex, "delisted_count"),
+            (report_tool, "excluded_ranges"), (report_tool, "last_kept_bars"),
+        )),
+        (lib.Series, "is_suspended", _another),
         # listed only
         (tool, "SUBSET_RULE", "the first 50"),
         (tool, "BU1_SAME_DAY", False),
@@ -257,6 +275,29 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
             assert _definitions_sha256(m) != before
     with monkeypatch.context() as m:
         assert _definitions_sha256(m) == before
+
+
+def test_the_hash_is_the_same_from_the_command_line_and_an_import():
+    """PR #1786 review 必修 1: the file run as ``__main__`` (--help ends it,
+    -i keeps its names) and imported."""
+
+    path = ROOT / "tools" / "research" / "round61_research.py"
+    done = subprocess.run(
+        [sys.executable, "-B", "-i", str(path), "--help"],
+        input="print('HASH', __name__, definitions_sha256())\n",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={
+            **os.environ,
+            "PYTHONPATH": str(ROOT / "backend"),
+            "PYTHONIOENCODING": "utf-8",
+        },
+        timeout=120,
+    )
+    found = re.search(r"HASH (\S+) (\w+)", done.stdout)
+    assert found, done.stderr[-2000:]
+    assert found.groups() == ("__main__", tool.definitions_sha256())
 
 
 @pytest.mark.parametrize(
@@ -309,6 +350,56 @@ def test_the_verdicts(segment, t, verdict):
     min_t = tool.VALIDATION_MIN_T if segment == "validation" else tool.MIN_T
     excess = {"mean": 0.001, "t": t}
     assert ex.explore_judge(segment, 2000, True, excess, 0.0005, min_t) == verdict
+
+
+def judged(monkeypatch, delisted=1):
+    """``run_portfolio`` on three sessions with the three accounts' equity
+    given; the judge's arguments."""
+
+    def engine(equity):
+        return SimpleNamespace(equity=equity, invested=[0.5] * 3, positions=[],
+                               counts=Counter(), bought=[0.0] * 3)  # fmt: skip
+
+    accounts = (
+        engine([1.02, 1.0098, 1.029996]),  # CE1: .02, -.01, .02
+        engine([1.01, 1.01, 1.01]),  # the population: .01, 0, 0
+        engine([1.0, 1.03, 1.03]),  # the sub-population: 0, .03, 0
+    )
+    days = [date(2013, 6, 28), date(2013, 7, 1), date(2013, 7, 2), date(2013, 7, 3)]
+    panel = lib.Panel(days, {}, {}, {d: 100.0 for d in days}, {})
+    ctx = SimpleNamespace(panel=panel, end=days[-1], seconds=Counter())
+    calls = []
+    monkeypatch.setattr(tool, "segment_window", lambda *a: (1, 3))
+    monkeypatch.setattr(tool, "plan_ce1", lambda *a, **k: tool.Plan())
+    monkeypatch.setattr(tool, "engines", lambda *a: accounts)
+    monkeypatch.setattr(tool, "MIN_SEGMENT_DAYS", {"exploration": 3, "validation": 3})
+    monkeypatch.setattr(ex, "delisted_count", lambda *a: delisted)
+    monkeypatch.setattr(ex, "explore_judge", lambda *a: calls.append(a) or ex.PASSED)
+    result = tool.run_portfolio(ctx, Path("x.db"), "CE1", "validation", min_t=3.513)
+    return result, calls
+
+
+def test_the_judge_gets_the_excess_over_the_population_and_ce1s_own_return(monkeypatch):
+    """By hand: CE1 less the population is .01, -.01, .02: mean .02/3, sample
+    variance (.0006 - 3(.02/3)^2)/2 = 7/30000, t = (.02/3)/sqrt(7/90000) =
+    2/sqrt(7); CE1's own mean .01 (the population's is .01/3); over the
+    sub-population the mean is .0 (.02, -.04, .02)."""
+
+    result, calls = judged(monkeypatch)
+    assert len(calls) == 1
+    segment, days, delisted, excess, absolute, min_t = calls[0]
+    assert (segment, days, delisted, min_t) == ("validation", 3, True, 3.513)
+    assert excess["mean"] == pytest.approx(0.02 / 3)
+    assert excess["t"] == pytest.approx(2 / 7**0.5)
+    assert absolute == pytest.approx(0.01)
+    assert result["excess"][tool.SUBSET]["mean"] == pytest.approx(0.0, abs=1e-12)
+    assert result["verdict"] == ex.PASSED
+
+
+def test_a_segment_without_a_delisted_company_is_not_judged(monkeypatch):
+    result, calls = judged(monkeypatch, delisted=0)
+    assert calls == [] and "excess" not in result
+    assert (result["verdict"], result["reason"]) == (ex.UNDECIDED, "no_delisted")
 
 
 # --- the synthetic copy ---------------------------------------------------------
@@ -767,10 +858,24 @@ def test_the_validation_runs_once_and_the_used_only_when_passed(
         return ex.PASSED
 
     keep_hash(monkeypatch, report)
-    monkeypatch.setattr(tool, "load", spy)
+    order: list = []
+    real_write = ex.write_ledger
+
+    def write(path, entries):
+        order.append([e["status"] for e in entries if e["segment"] == "validation"])
+        real_write(path, entries)
+
+    def loading(*args):
+        order.append("load")
+        return spy(*args)
+
+    monkeypatch.setattr(ex, "write_ledger", write)
+    monkeypatch.setattr(tool, "load", loading)
     monkeypatch.setattr(ex, "explore_judge", judge)
     assert validate(db, tmp_path / "v", report) == 0
     assert thresholds == [3.513]
+    # the one run is in the ledger before any validation data is read
+    assert order[:3] == [["started"], "load", ["finished"]]
     assert [end for end, _r, _a in loads] == [SPANS["validation"][1], LAST_DAY]
     assert loads[1][2] == [False]
     body = read_json(tmp_path / "v" / "explore.json")
@@ -817,7 +922,9 @@ def test_coverage_only_has_no_return_and_the_explorations_counts(
         assert word not in dumped, word
     assert_public(out)
     assert not ex.read_ledger(copied.parent / ex.LEDGER_NAME)
-    assert list(body["segments"]) == ["exploration", "validation"]
+    assert (
+        list(body["segments"]) == ["exploration"] and body["segment"] == "exploration"
+    )
     part = body["segments"]["exploration"]
     row = part["hypotheses"]["CE1"]
     assert set(part["load_seconds_parts"]) == {
@@ -849,10 +956,30 @@ def test_coverage_only_has_no_return_and_the_explorations_counts(
     assert "探索段前先提問的情況" in text and "峰值記憶體" in text
 
 
-def test_coverage_only_takes_no_hypotheses(tmp_path):
+def test_the_validations_coverage_is_its_own_run_without_a_report(copied, tmp_path):
+    """#1783 決定 7972040220: one segment a run; no ledger, no gate."""
+
+    out = tmp_path / "coverage"
+    argv = ["--db", str(copied), "--out", str(out), "--min-free-gb", "0", "--segment",
+            "validation", "--coverage-only"]  # fmt: skip
+    assert one_process(lambda: tool.main(argv)) == 0
+    body = read_json(out / "coverage.json")
+    assert list(body["segments"]) == ["validation"]
+    assert body["read_until"] == "2014-06-27"
+    row = body["segments"]["validation"]["hypotheses"]["CE1"]
+    assert [e["signal_date"] for e in row["events"]] == VALIDATION_T
+    assert not ex.read_ledger(copied.parent / ex.LEDGER_NAME)
+    assert_public(out)
+
+
+@pytest.mark.parametrize(
+    "extra", [["--hypotheses", "CE1"], ["--exploration-url", URL]], ids=lambda e: e[0]
+)
+@pytest.mark.parametrize("segment", ["exploration", "validation"])
+def test_coverage_only_takes_no_hypotheses_nor_report(tmp_path, segment, extra):
     with pytest.raises(SystemExit):
         tool.main(["--db", str(tmp_path / "x.db"), "--out", str(tmp_path), "--segment",
-                   "exploration", "--coverage-only", "--hypotheses", "CE1"])  # fmt: skip
+                   segment, "--coverage-only", *extra])  # fmt: skip
 
 
 def test_data_after_the_exploration_do_not_change_it(

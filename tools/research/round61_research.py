@@ -31,7 +31,7 @@ Each month end T (≥ 2013-06-28, after its close):
 ``explore_judge`` judges with t ≥ 2 on the exploration and the fixed
 Bonferroni t ≥ 3.513 (113 hypotheses) on the validation.  Before the used
 segment is loaded the validation's panel is let go.  ``--coverage-only``
-writes counts of the exploration and the validation, no return after T.
+writes the counts of ``--segment``, no return after T.
 ``picks.csv`` and ``trades.csv`` name companies and stay in the local output
 folder, a README beside them says so.
 """
@@ -443,9 +443,18 @@ CHECK_NAMES = {
 ASKED_CHECKS = ("ties", "null_sequence", "both", "rules", "late")
 
 
+def _module_name(function: Callable) -> str:
+    """The same name from the command line (``__main__``) as from an import:
+    the ledger's hash is compared with an imported tool's (``forward_watch``;
+    PR #1786 review 必修 1)."""
+
+    module = function.__module__
+    return TOOL if module == "__main__" else module.rpartition(".")[2]
+
+
 def _sources(functions: Iterable[Callable]) -> dict[str, str]:
     return {
-        f"{f.__module__.rpartition('.')[2]}.{f.__qualname__}": hashlib.sha256(
+        f"{_module_name(f)}.{f.__qualname__}": hashlib.sha256(
             inspect.getsource(f).encode("utf-8")
         ).hexdigest()
         for f in functions
@@ -476,6 +485,13 @@ def hashed_functions() -> list[Callable]:
         month_ends, previous_end, june_end, window_of, load_patents, Patent.known,
         technology, similarities, main_class, month_return, tech_ret,
         plan_ce1, segment_window, segment_ends, engines, run_portfolio,
+        # PR #1786 review 必修 2, and what a trace of the fixture's run found
+        lib.t_stat, lib.Series.is_suspended, lib._until,
+        ex.delisted_count, r55.taiex_days,
+        report.load_exclusions, report.excluded_ranges, report._is_excluded,
+        report._bar_days, report.last_kept_bars, report._until,
+        report._benchmark_bars, report.transfers, report.Bar.suspended.fget,
+        _day, load, moved_ids, technology_on, _session_at, _prerequisites,
     ]  # fmt: skip
 
 
@@ -571,6 +587,12 @@ def definitions() -> dict[str, Any]:
         "round": [ROUND, ROUND_SIZE, CUMULATIVE],
         "costs": [pr.SLIPPAGE, pr.FEE, pr.TAX],
         "min_lots": MIN_LOTS,
+        # the shared constants the population and the reading use
+        "reading": {
+            "liquidity": [lib.LIQUIDITY_WINDOW, lib.SHARES_PER_LOT],
+            "actions_left_out": list(report.PRODUCT_FACTOR_ACTIONS),
+            "index": report.INDEX_SYMBOL,
+        },
         "load_from": LOAD_FROM,
         "load": LOAD_RULE,
         "adjust": {
@@ -2052,7 +2074,9 @@ def adjust_lines(facts: dict[str, Any]) -> list[str]:
 def coverage_markdown(body: dict[str, Any]) -> str:
     labels = body.get("labels") or {}
     lines = [
-        f"# 新策略探索 第 {body['round']} 輪 CE1 資料覆蓋（探索段與驗證段，不含 T 之後的報酬）",
+        f"# 新策略探索 第 {body['round']} 輪 CE1 資料覆蓋（"
+        + "、".join(SEGMENT_NAMES[segment] for segment in body["segments"])
+        + "，不含 T 之後的報酬）",
         "",
         f"- {TOOL} 第 {VERSION} 版；定義雜湊 `{body['definitions_sha256']}`",
         f"- 副本最新交易日 {body['copy']['latest']}，alembic `{body['copy']['alembic']}`",
@@ -2153,52 +2177,49 @@ def run_coverage(
     db: Path,
     out: Path,
     members: Path,
+    segment: str,
     command: str = "",
     progress: Callable[[str], None] = _silent,
 ) -> dict[str, Any]:
-    """``--coverage-only``: counts of the exploration and the validation; each
-    segment loaded to its own last day, one panel at a time."""
+    """``--coverage-only``: the counts of ``segment``, loaded to its last day
+    (#1783 決定 7972040220: the validation's only when the exploration's ask
+    nothing, so each is a run of its own)."""
 
     started = time.monotonic()
     out.mkdir(parents=True, exist_ok=True)
     segments: dict[str, Any] = {}
     labels: dict[str, str] = {}
-    for segment in (EXPLORATION, VALIDATION):
-        t0 = time.monotonic()
-        end = SEGMENTS[segment][1]
-        ctx = load(db, members, LOAD_FROM, end, out / RAW_DIR_NAME)
-        loaded = time.monotonic() - t0
-        progress(f"{segment} loaded ({loaded:.1f}s)")
-        labels.update(_group_labels(ctx.groups))
-        part = segments[segment] = {
-            "read_until": end.isoformat(),
-            "load_seconds": loaded,
-            "load_seconds_parts": ctx.load_seconds,
-            "bars": sum(len(item.dates) for item in ctx.panel.series.values()),
-            "adjusted": adjust_facts(ctx),
-            "hypotheses": {},
-        }
-        t0 = time.monotonic()
-        checks = {**ctx.checks, **table_checks(db)}
-        part["check_seconds"] = time.monotonic() - t0
-        for name in HYPOTHESES:
-            result = run_portfolio(ctx, db, name, segment, coverage_only=True)
-            events = result.get("events") or []
-            checks["late"] = sum(
-                e["registered"]["late"] for e in events if e["registered"]
-            )
-            result["questions"] = questions(
-                events, segment, taiex_days(ctx), ctx.panel.sessions, checks
-            )
-            part["hypotheses"][name] = {key: result.get(key) for key in COVERAGE_KEYS}
-            seconds = (result.get("seconds") or {}).get("plan", 0.0)
-            progress(f"{name} {segment} coverage ({seconds:.1f}s)")
-        part["checks"] = checks
-        part["peak_memory_gb"] = _peak_memory_gb()
-        del ctx, result, events
-        gc.collect()  # one panel at a time
+    t0 = time.monotonic()
+    end = SEGMENTS[segment][1]
+    ctx = load(db, members, LOAD_FROM, end, out / RAW_DIR_NAME)
+    loaded = time.monotonic() - t0
+    progress(f"{segment} loaded ({loaded:.1f}s)")
+    labels.update(_group_labels(ctx.groups))
+    part = segments[segment] = {
+        "read_until": end.isoformat(),
+        "load_seconds": loaded,
+        "load_seconds_parts": ctx.load_seconds,
+        "bars": sum(len(item.dates) for item in ctx.panel.series.values()),
+        "adjusted": adjust_facts(ctx),
+        "hypotheses": {},
+    }
+    t0 = time.monotonic()
+    checks = {**ctx.checks, **table_checks(db)}
+    part["check_seconds"] = time.monotonic() - t0
+    for name in HYPOTHESES:
+        result = run_portfolio(ctx, db, name, segment, coverage_only=True)
+        events = result.get("events") or []
+        checks["late"] = sum(e["registered"]["late"] for e in events if e["registered"])
+        result["questions"] = questions(
+            events, segment, taiex_days(ctx), ctx.panel.sessions, checks
+        )
+        part["hypotheses"][name] = {key: result.get(key) for key in COVERAGE_KEYS}
+        seconds = (result.get("seconds") or {}).get("plan", 0.0)
+        progress(f"{name} {segment} coverage ({seconds:.1f}s)")
+    part["checks"] = checks
+    part["peak_memory_gb"] = _peak_memory_gb()
     body = {
-        **_header(db, EXPLORATION, command, SEGMENTS[VALIDATION][1]),
+        **_header(db, segment, command, SEGMENTS[segment][1]),
         "coverage_only": True,
         "labels": labels,
         "segments": segments,
@@ -2378,8 +2399,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--coverage-only",
         action="store_true",
-        help="exploration only: counts of dates, names and missing values of the "
-        "exploration and the validation, no return after T",
+        help="counts of dates, names and missing values of --segment, no return "
+        "after T, no ledger",
     )
     parser.add_argument(
         "--hypotheses",
@@ -2429,10 +2450,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     gate = (args.exploration_report, args.exploration_sha256, args.exploration_url)
     exploring = args.segment == EXPLORATION
-    if exploring and any(gate):
-        parser.error("--exploration-* go with --segment validation only")
-    if not exploring and args.coverage_only:
-        parser.error("--coverage-only goes with --segment exploration only")
+    if (exploring or args.coverage_only) and any(gate):
+        parser.error(
+            "--exploration-* go with --segment validation only, not --coverage-only"
+        )
     if args.hypotheses is not None and (not exploring or args.coverage_only):
         parser.error(
             "--hypotheses goes with --segment exploration only, not --coverage-only"
@@ -2446,7 +2467,7 @@ def main(argv: list[str] | None = None) -> int:
             db, args.hypotheses, HYPOTHESES, VERSION
         )
         problems += chosen
-    if not exploring and not problems:
+    if not exploring and not args.coverage_only and not problems:
         problems, names, _report = ex.validation_problems(
             db, *gate, HYPOTHESES, DESIGN, definitions_sha256()
         )
@@ -2460,7 +2481,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def run() -> dict[str, Any]:
         if args.coverage_only:
-            return run_coverage(db, out, members, command, progress)
+            return run_coverage(db, out, members, args.segment, command, progress)
         if exploring:
             return run_exploration(db, out, names, members, command, progress)
         source = {
