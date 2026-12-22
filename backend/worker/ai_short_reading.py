@@ -15,10 +15,11 @@ stocks (``not_in_pool``), rows in ``ai_list_readings``/``ai_list_picks`` with
   ``ai_short_input.HORIZON_SESSIONS``-th trading day, as in the input's
   ``horizon``.  The time the list is scored at, not an exit instruction.
 - **Raw files** under the source ``ai_short`` and an ``ai_short`` ingestion run.
-- **Challenger** (#1619): CHALLENGER_VERSION ``ai_short_v2`` is read after the
-  champion in the same run on the champion's input with valuation, securities
-  lending and day trading (``ai_list_input.with_activity``), stored as
-  ``role=challenger``; None reads none.
+- **Challengers**: CHALLENGER_VERSIONS are read after the champion in the same
+  run, in order, stored as ``role=challenger``; an empty tuple reads none.
+  ``ai_short_v2`` (#1619) reads the champion's input with valuation, securities
+  lending and day trading (``ai_list_input.with_activity``), ``ai_short_v3``
+  (#1741) that with the quarterly statements (``ai_list_input.with_statements``).
 """
 
 from __future__ import annotations
@@ -40,8 +41,8 @@ from .premarket_reading import Outcome
 
 PROMPT_VERSION = alr.SHORT_V1
 PROFILE = alr.PROFILES[PROMPT_VERSION]
-# None runs no challenger.
-CHALLENGER_VERSION: str | None = alr.SHORT_V2
+# In the order they run; empty runs no challenger.
+CHALLENGER_VERSIONS: tuple[str, ...] = (alr.SHORT_V2, alr.SHORT_V3)
 RUN_TYPE = "ai_short"
 RAW_SOURCE = "ai_short"
 THEME_LIMIT = 2
