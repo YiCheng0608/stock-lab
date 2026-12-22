@@ -29,6 +29,7 @@ counted (``no_row_days``) and never 0.
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from collections import Counter, defaultdict
@@ -81,7 +82,11 @@ FIELDS = ("foreign_net_shares", "trust_net_shares", "dealer_net_shares")
 
 
 class Refused(Exception):
-    """The step may not run as asked; nothing was written."""
+    """The step may not run as asked.
+
+    ``apply`` commits stock by stock, so one raised at a later stock leaves the
+    earlier ones written; the next run goes on from there.
+    """
 
 
 class RequestStopped(OfficialDataError):
@@ -110,6 +115,9 @@ def request_url(symbol: str) -> str:
 
 def _count(value: Any, label: str) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise OfficialDataError(f"{label} is not a number: {value!r}")
+    # json reads NaN and Infinity, which int() cannot take.
+    if isinstance(value, float) and not math.isfinite(value):
         raise OfficialDataError(f"{label} is not a number: {value!r}")
     if value < 0 or value != int(value):
         raise OfficialDataError(f"{label} is not a whole number of shares: {value!r}")
@@ -397,6 +405,7 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
             empty.append(symbol)
         total["no_bar_days"] += len(flows.keys() - bars.keys())
         writes: list[tuple[date, dict[str, int | None]]] = []
+        with_rows: set[int] = set()
         for day, volume in sorted(bars.items()):
             year = years[day.year]
             year["bar_days"] += 1
@@ -411,6 +420,7 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
             row = kept.get(day)
             values = {name: getattr(flow, name) for name in FIELDS}
             year["rows"] += 1
+            with_rows.add(day.year)
             if row is not None and all(
                 getattr(row, name) == value for name, value in values.items()
             ):
@@ -418,7 +428,7 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
                 continue
             year["changed"] += 1
             writes.append((day, values))
-        for year_number in {day.year for day in flows.keys() & bars.keys()}:
+        for year_number in with_rows:
             years[year_number]["stocks"] += 1
         if dry_run:
             db.expunge_all()

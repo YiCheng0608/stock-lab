@@ -2096,10 +2096,12 @@ docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
 D=<存回應的主機目錄>
 docker run -d --name research-1755-fetch --memory 2g -v "$D:/fm" "$IMG" \
   sh -c 'python -B -m worker.cli finmind-insti fetch --dir /fm > /fm/fetch.json 2> /fm/fetch.err; echo $? > /fm/fetch.exit'
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑（回補怎麼跑）
 docker run --rm --network none "${R[@]}" -v "$D:/fm" "$IMG" python -B -m worker.cli finmind-insti apply --dir /fm --dry-run
+docker run --rm --network none "${R[@]}" -v "$D:/fm" "$IMG" python -B -m worker.cli finmind-insti apply --dir /fm   # 寫入；再跑一次要是 changed 0
 ```
 
-**輸出怎麼讀**：`years` 每年的 `stocks`（有值的檔數）、`bar_days`（有日線的檔日）、`rows`、`no_row_days`（有日線、FinMind 沒有列）；`empty_answers` 是整段沒有列的代號；`sessions_without_any_row` 是沒有任何一檔有列的交易日。
+**輸出怎麼讀**：`years` 每年的 `stocks`（有寫入或已存在的列的檔數）、`bar_days`（有日線的檔日）、`rows`、`no_row_days`（有日線、FinMind 沒有列）；`empty_answers` 是整段沒有列的代號；`sessions_without_any_row` 是沒有任何一檔有列的交易日。
 
 ## 富櫃50 每日成分股（#1134）
 

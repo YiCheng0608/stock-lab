@@ -162,6 +162,8 @@ def test_parse_adds_the_foreign_dealers_and_the_dealer_parts():
         answer(row(D1, "Dealer", None, 0)),
         answer(row(D1, "Dealer", 1.5, 0)),
         answer(row(D1, "Dealer", -1, 0)),
+        answer(row(D1, "Dealer", float("nan"), 0)),
+        answer(row(D1, "Dealer", 0, float("inf"))),
     ],
 )
 def test_parse_refuses_what_it_does_not_know(payload):
@@ -278,6 +280,8 @@ def test_apply_skips_days_without_a_tpex_bar_and_above_the_volume(db, tmp_path):
     assert not written(db, twse) and not written(db, small)
     assert out["total"]["no_bar_days"] == 1
     assert out["over_volume"] == [{"symbol": "9902", "date": D1.isoformat()}]
+    # 9902 has only a day above the volume, nothing written: not a stock of 2014.
+    assert out["years"][2014]["stocks"] == 1
 
 
 def test_apply_dry_run_writes_nothing_and_missing_answers_refuse(db, tmp_path):
@@ -300,6 +304,22 @@ def test_a_dry_run_may_come_before_init_db_and_a_write_may_not(db, tmp_path):
         fi.apply(db, tmp_path)
 
 
+def test_apply_stopped_at_a_later_stock_goes_on_from_there(db, tmp_path):
+    first = stock(db)
+    other = answer(row(D1, "Dealer", 8, 3, symbol="9902"))
+    store(tmp_path, _9901=FULL, _9902=other)
+    with pytest.raises(fi.Refused, match="9902 is not an instrument"):
+        fi.apply(db, tmp_path)
+    db.rollback()
+    assert len(written(db, first)) == 2
+
+    second = stock(db, "9902")
+    out = fi.apply(db, tmp_path)
+    assert out["changed"] == 1 and out["total"]["unchanged"] == 2
+    assert written(db, second) == {D1: (None, None, 5)}
+    assert out["years"][2014]["stocks"] == 2
+
+
 def test_apply_lists_a_stock_finmind_has_nothing_for(db, tmp_path):
     iid = stock(db)
     store(tmp_path, _9901=answer())
@@ -320,6 +340,35 @@ def test_plan_lists_tpex_stocks_with_a_bar_in_the_range(db, tmp_path):
     }
     assert out["by_status"] == {"active": 1, "delisted": 1}
     assert "start_date=2007-04-23&end_date=2014-11-28" in out["example"]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error", "message"),
+    [
+        (402, "{}", fi.RequestStopped, "HTTP 402"),
+        (429, "{}", fi.RequestStopped, "HTTP 429"),
+        (200, '{"status": 402, "msg": "limit"}', fi.RequestStopped, "402: limit"),
+        (500, "{}", OfficialDataError, "HTTP 500"),
+        (200, "<html>", OfficialDataError, "not JSON"),
+    ],
+)
+def test_request_stops_at_a_limit_and_refuses_what_is_no_answer(
+    monkeypatch, status, body, error, message
+):
+    import httpx
+
+    asked = []
+
+    def get(url, **kwargs):
+        asked.append((url, kwargs))
+        return httpx.Response(status, text=body)
+
+    monkeypatch.setattr(httpx, "get", get)
+    with pytest.raises(OfficialDataError, match=message) as caught:
+        fi.request("https://example.test/")
+    # Only a limit stops the run at once; one request, anonymous, no retry.
+    assert type(caught.value) is error
+    assert asked == [("https://example.test/", {"timeout": 60.0})]
 
 
 def fetch(directory, get, **kw):
