@@ -3096,12 +3096,22 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
 
 ## 研究 DB 的 JSON 壓縮（#1736）
 
-照 [CLI「啟用與轉換」](CLI.md#啟用與轉換)把既有的 11 欄轉成壓縮格式（[#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)）。和 CLI 的一般步驟不同的地方：
+照 [CLI「啟用與轉換」](CLI.md#啟用與轉換)把既有的 11 欄轉成壓縮格式（[#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)），2026-12-23 做完，研究 DB 現在是階段 2。和 CLI 的一般步驟不同的地方：
 
 - **空出來的頁只來自階段 1**：`ingestion_runs`、`group_daily_scores`、`group_daily_score_archive` 的 JSON 大多存在溢位頁，壓縮後整頁空出來，之後任何表都能用。階段 2 的表每列本來就小，變短後的空間留在原頁內，別的表用不到，`freelist_count` 幾乎不增加，要 [`VACUUM INTO`](#vacuum-into-換檔1442) 才拿得回來；好處只在之後寫入的列比較短。所以工具印的 `saved_bytes` 不等於空出的頁。
 - **轉換用 `synchronous=NORMAL`**：原工具每列一次 commit，每次都等 fsync，約慢 10 倍。包裝程式只在連線上加 `PRAGMA synchronous=NORMAL`，逐列比對與讀回仍是原工具做。程序被中斷時已提交的列都在，重跑同一句就接完；斷電可能少掉最後幾筆提交，那些列還是原文，也是重跑即可（斷電沒有實測）。
 - **備份用串流**：[`copy_db.py`](../../tools/ops/copy_db.py) 要先寫一份未壓縮的副本，研究 DB 放不下。沒有寫入者、`-wal` 是 0 bytes 時主檔就是完整的 DB，直接串流給主機的 `zstd`：先確認 `quick_check` 是 `ok`；管線開 `set -o pipefail`；來源與解壓後的 SHA-256 要相同；來源的大小、mtime、`-wal` 前後不變。VM 放不下新舊兩份時，從備份還原要先移走原主檔，所以一般回退走下一點，不用備份。
 - **停用與回退**：照 [CLI「停用與回退」](CLI.md#停用與回退)：`--set-stage 0 --apply` → 11 張表各跑 `--restore --apply` → 從頭跑不帶 `--apply` 的 `--restore`，每張表都要 `changed=0`、`done=true` → `quick_check` 與主要查詢。#1615 在正式 DB 的副本上演練過，內容和轉換前一致（[7948462097](https://github.com/YiCheng0608/stock-lab/issues/1615#issuecomment-7948462097)）。
+
+2026-12-23 的結果（v1.2.141 的工具；`quick_check`、各表筆數與內容、本文的 10 句查詢前後一致）：
+
+| | 轉換前 | 階段 1 後 | 階段 2 後 |
+| --- | ---: | ---: | ---: |
+| 主檔 bytes | 17,074,429,952 | 17,074,450,432 | 17,074,450,432 |
+| `freelist_count`（每頁 4,096 bytes） | 6 | 85,894 | 86,410 |
+| JSON 省下 bytes（累計） | 0 | 385,544,987 | 1,019,983,930 |
+
+轉了 1,830,827 列，轉換本身 466 秒；連同備份與前後檢查共 68 分鐘。
 
 ## 研究工具的耗時與記憶體
 
