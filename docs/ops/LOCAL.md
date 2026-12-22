@@ -186,7 +186,7 @@ VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回�
 
 | 做法 | 理由 |
 | --- | --- |
-| 刪上一版 backend image（例如 v1.2.108） | 和現行版共用 2.298 GB，獨有只有約 37 MB；留著是回退用 |
+| 平常就刪上一版 backend image（例如 v1.2.108） | 和現行版共用 2.298 GB，獨有只有約 37 MB；留著是回退用。空間不夠時統籌可以直接刪，要回退就從 tag 重新 build（#1 [7624117951](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7624117951)） |
 | 刪研究 raw 裡和正式 raw 同雜湊的 sitca 檔（673 檔、約 0.5 GB） | 研究 DB 的 `raw_payloads` 指著研究 volume 的路徑，刪了要靠 `--fallback-raw-dir` 掛正式 raw 才讀得到；raw 壓縮後只剩約 50 MB |
 | 正式 DB `VACUUM` | 2026-12-23 JSON 壓縮後有約 0.49 GB 空頁，新資料會先用掉；換檔要另外約 6 GB 空間，還要停排程 |
 | 刪研究 DB 的 `ingestion_runs` | 回補續跑、coverage 與研究報告都讀舊列；刪了會重抓、報缺 |

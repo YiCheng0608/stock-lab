@@ -37,7 +37,8 @@
 # GitHub acts on `Closes #<issue>` only in a PR into the default branch (#332). An Issue
 # already closed (a rerun) is left as it is; a failed close of an open Issue stops here,
 # nothing deleted.
-# Then: close the terminals, `orca worktree rm --force`, `git worktree prune`, delete the
+# Then: close the terminals (each whole tab, read back as gone, #1761; the agents are not
+# ended first as take_over.sh does: their workspace goes next), `orca worktree rm --force`, `git worktree prune`, delete the
 # local branch (one orca already deleted counts: step branch_already_gone, #290) and the
 # worktree's other branch (worktree_branch_deleted:<name>), then the Issue's other local
 # task/<issue>-* branches no worktree has and origin/<target> holds (other_branch_deleted;
@@ -577,7 +578,7 @@ fi
 
 # --- delete ------------------------------------------------------------------------
 for handle in "${terminals[@]+"${terminals[@]}"}"; do
-  orca terminal close --terminal "$handle" --json | cj ok || report 3 "terminal close 失敗：$handle"
+  close_tab "$handle" || report 3 "terminal close 失敗，或關了以後還在：$handle"
   steps+=("terminal_closed:$handle")
 done
 if [ -n "$wt_path" ]; then
