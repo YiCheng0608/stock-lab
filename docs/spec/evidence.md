@@ -2933,6 +2933,50 @@ docker run --rm --network none --memory 4g --memory-swap 4g --oom-score-adj 1000
 | --- | --- | --- |
 | 1 | #1701 | 第一版 |
 
+**第六十一輪 CE1 的假設**（[第六十一輪：CE1](#第六十一輪ce1)）：`tools/research/round61_research.py`（[#1783](https://github.com/YiCheng0608/stock-lab/issues/1783)）。CE1 寫在 `round61_research.HYPOTHESES`，不在任何既有工具的 `HYPOTHESES` 裡；命令列沒有改參數、起日、門檻或 cutoff 的旗標。引擎（`explore_research.simulate_events`）、母體（`evidence_lib.universe`）、載入（`explore_research.load_context(join_transfers=True)`，包在 `round42_research.reduction_adjusted` 裡，減資與面額變更一起還原）、`explore_judge`、日線排除清單、成員表、重疊用的各輪排序、閘門與紀錄檔都 import；新寫的只有月底 T、讀美國專利、技術向量、相似度、月報酬、`tech_ret` 與另列。拒絕的情況同 `explore_research`，另外在讀日線之前拒絕：
+
+- 成員表不在或 sha256 不是 `mainstream_research.MEMBERS_SHA256`。
+- DB 沒有 `us_patents`、`us_patent_assignees`、`us_patent_classes`、`us_patent_citations` 任一張，或少了讀的欄（`round61_research.PATENT_COLUMNS`；引證那張只查有沒有，不讀內容）。
+- 重疊要讀的表不對：BU1 的 `patent_grants`、`quarterly_statements`（`round55_research.table_problems`），BL1 的產業關聯表與對照檔（`round49_research.io_problems`、`map_problems`）。
+
+```bash
+# 換值同上（探索段與 --coverage-only 加 RERUN；驗證段只用 R）
+MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
+  python -B tools/research/round61_research.py --db /research/stock.db --segment exploration --coverage-only --out /out/coverage
+```
+
+- **讀什麼**：每段從 1990-01-01 讀到該段最後一天，之後的列不讀：一份 panel、核准日在 2008-01-01～段末的美國專利（先接 `us_patents`、`us_patent_assignees`，再讀 `us_patent_classes` 的 `cpc_current`）、BU1 的專利與第 4 季財報、BL1 的產業關聯表、成員表的快照、`instruments.status`。同一個窗口的向量與相似度只算一次，12 個 T 共用。
+- **算法**：照[第六十一輪：CE1](#第六十一輪ce1)與[第六十一輪實作釋義](#第六十一輪實作釋義)。
+  - 退化情況：月底 T 是 TAIEX 每個日曆月的最後一個交易日，週六補班日照用；段末以後不讀，所以一個月要載入範圍內有下個月的交易日、或段末就是該月最後一個日曆日才算；專利只算 `utility`、有 `cpc_current` 類別、6 月的 T 已可得的（`available_date` ≤ T 或 `before_first_session`）；一件只算 `sequence` 最小的一類；`instrument_id` 有值算那一家，沒有時算 `parent_instrument_id`；月報酬的兩端要有非停牌、收盤 > 0 的日線，缺一端就沒有月報酬，不進分子也不進分母；缺值的原因依序判、每檔只算第一個：沒有技術向量、有月報酬的相近公司不到 5 家；`tech_ret` 是 0 或負的照值排序；缺值的不進子母體與名單，留在母體與基準；同值以 `sha256("<T>:<instrument_id>")` 小者先取前 20，每檔是 T+1 開盤帳戶現金的 1／20，不足 20 檔的部分留現金；買不到的那一份（停牌、沒有日線、漲停鎖死）留現金，不遞補。
+  - 判定是 `explore_research.explore_judge`：探索段 t ≥ 2；驗證段 t ≥ `VALIDATION_MIN_T`＝3.513（t < 3.513 判「前瞻觀察」，沒有 t 下限），寫死、算進 `definitions_sha256`；本輪 1 個、累計 113 個。
+  - 限制與反面證據（`LIMITS`，`summary.md` 與 `explore.md` 照寫）：① 類別是 2024-12 的版本：2015 年起核准的專利，每年 33.6～40.9% 和核准時的小類集合不同，這算看到了未來的分類，不是未來的報酬；② 名單可能集中在一兩個技術，也可能和產業動能重疊；③ 每月整批換一次，成本約每年 7.0%，影響主要在絕對報酬那一關；④ 專利資料到 2024-12-31，2026 年 6 月起的向量缺一年，通過後的前瞻監測要先補資料；⑤ 名稱對照是下限，2013 年以前的子公司件數是 0；⑥ 只有 1 件專利的公司向量只有一類，相似度不穩。反面證據很重：用類別算的技術動能在 2000 年以後的美國資料已不顯著（Ali & Hirshleifer 2020），Bekkerman 等 (2023) 說用全文算的才有效，台股沒有找到研究。
+- **另列與輸出**（報告照寫）：
+  - 文獻讀到哪裡：Lee, Sun, Wang & Zhang (2019) 沒取得全文，只讀摘要與作者的介紹文，最高一組自己的 alpha 沒有核實；做多端的數字來自 Qiu, Wang & Zhou 的工作論文（讀了全文）；其餘見登記段
+  - 每個 T：母體、有技術向量、有排序變數（子母體）、名單的檔數與各缺值原因；名單裡只有 1 件專利的檔數、不同主要類別的個數（件數最多的一類，同件數取代碼小的）。只列出、不判定
+  - 名單的產業分布：依官方產業的逐月成員表，列檔數最多的 3 個產業與「未知」的檔數；一檔有幾個產業碼時每個碼各算一次；成員表到 2024-09，之後的 T 用最後一份。只列出、不判定
+  - 同產業占 Σ TECH：名單每一檔，有月報酬的相近公司裡同產業的 TECH ÷ 有產業的 TECH，取名單平均；有任一個共同產業就算同產業；沒有產業的相近公司不在分母，占全部 TECH 的比例另列；自己沒有產業的不算，檔數另列。只列出、不判定
+  - 重疊：|CE1 的名單 ∩ 對方的名單| ÷ CE1 的名單檔數，任一邊沒有名單的 T 不計、另計個數。都在同一個 panel（接轉板、還原減資）、同一份母體上算，和各輪當時的名單會有小差異：M1（`mainstream_research`）、BL1（`round49_research`）、L4（`round11_research`）、BU1（`round55_research`，取 ≤ T 的最近一個 3/31 事件日，2016-03-31 起）各第 1 版的前 20 名；所屬產業 5 日報酬（`round58_research.group_momentum`，BX3 的排序值，一檔多個產業取最大）與自己當月報酬的前 20 名。只列出、不判定
+  - `tech_ret` 和自己當月報酬的 Spearman 排序相關：子母體裡兩個值都有的，不到 3 檔或一邊全部同值時不算，各 T 平均。只列出、不判定
+  - 依年的母體檔次（每個 T 數一次）裡：之後下市、沒接上的轉板、接上的轉板（新標的的 id），與其中缺值的檔次。只列出、不判定
+  - 對子母體的超額：子母體是 T 日母體裡 `tech_ret` 有值的全部股票，同一帳戶規則等權買進。只列出、不判定
+  - 平均投入比例與期末未賣的比例（期末未賣的筆數 ÷ 買進筆數）。只列出、不判定
+  - `picks.csv`、`trades.csv` 與出錯時的 `error.log` 有公司代號，只留在本機的輸出目錄（研究 volume 或 `stock-lab-data/evidence/<單號>/`），不推 `pr-assets`、不貼 Issue／PR；公開的只有 `explore.md`、`explore.json`、`summary.md`、`tables.json`、`equity.csv`、`coverage.md`、`coverage.json`、`ledger-entries.json`，只含日期、假設代號與計數，不寫股票代號與公司名稱、不寫哪些公司技術相近、不寫專利的個別值
+- **`--coverage-only`**：探索段與驗證段各載入到段末，不寫紀錄檔，已用段不讀；只寫 `coverage.json`、`coverage.md`，另列各項載入與計算的秒數、峰值記憶體、資料的檢查、減資與轉板的列數與原因（不寫是哪幾檔）。
+  - 只數檔數、日期與計數；當月報酬是訊號的輸入，照算；不跑模擬、不算 T 之後的報酬
+  - 平均投入比例是不模擬的估計：每個 T 的名單裡 T+1 買得到（有日線、沒停牌、不是漲停鎖死）的檔數 ÷ 20 的平均
+  - 和登記段對照：段內交易日數研究 DB 的 TAIEX 日期，探索段從 2013-06-28、驗證段從 2020-01-02 數到段末；本工具有淨值的交易日從第一個 T 的下一個交易日起，是口徑差；T 另以日線的交易日（`Panel.sessions`）數一次，列出兩邊不同的日子
+  - 每年 6 月那張表的口徑差：登記段的母體是近似（往前 20 個交易日都有列；工具取這一檔自己的最近 20 根）；登記段只在轉板日以後、依代號把兩個標的合併，工具從頭就合併、依 `research_report.transfer_pairs`；工具不讀日線排除清單裡的日線、月報酬另要收盤 > 0
+  - 探索段前先提問的情況，出現任一種就在工具單提問、不跑探索段：段內交易日數或 T（數目、第一個與最後一個）和登記段不同、兩種日曆數的 T 不同；任一列「也在母體」差超過 10%；任一個 T 的子母體不足 20 檔；資料的檢查有非預期的值；重疊用的模組版本不是第 1 版
+- **探索**：`--segment exploration --hypotheses CE1 --out <目錄>`，每個版本只跑一次。**驗證**：`--segment validation --exploration-report <explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結>`，只跑一次；判「通過」才釋放驗證段的 panel、另跑已用段。
+- **出錯時**：終端只印錯誤的類型與時間，訊息與 traceback 寫在輸出目錄的 `error.log`（可能有股票代號，只留本機），exit 1。
+- **測試**：`backend/tests/test_round61_signal.py`（登記段第 1～13 點、另列與提問條件的手算 fixture）、`backend/tests/test_round61_research.py`（登記的數字、雜湊隨每個定義值變、在縮短日曆的 fixture DB 上跑三段與 `--coverage-only`、轉板日之前的族群、只跑一次、各種拒絕、公開檔沒有代號與名稱）。
+
+**`round61_research` 的版本**：`round61_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、月底 T 與分段的規則、專利的欄與可得日條件、公司與類別的歸法、窗口、相似度、月報酬、`tech_ret`、缺值原因與順序、不篩的規則、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round61_research.hashed_functions` 各函式原始碼的 sha256；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
+
+| 版本 | 任務 | 改了什麼 |
+| --- | --- | --- |
+| 1 | #1783 | 第一版 |
+
 #### 實作釋義
 
 文件沒寫、由統籌決定 [6874888073](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874888073)（2026-11-14，回覆設計提問 [6874879471](https://github.com/YiCheng0608/stock-lab/issues/703#issuecomment-6874879471)）補上的釋義；在任何人對回補資料跑工具之前決定。登記表與定義細節的原文不動。
@@ -12872,6 +12916,20 @@ CE1 用[假設登記表](#假設登記表)與[判定](#判定)的組合引擎，
   - **重疊**：每個 T，CE1 名單和同一個 T 算的 M1、BL1、L4 前 20 名、同一個 T 當時有效的 BU1 名單（2016-03-31 起）、所屬產業 5 日報酬（BX3 的排序值）前 20 名、自己當月報酬前 20 名的重疊：|交集| ÷ CE1 名單檔數；任一邊沒有名單的 T 不計，各 T 平均。母體都用第 10 點那一份。
   - `tech_ret` 和自己當月報酬的 Spearman 相關，各 T 平均。
 - 報告與公開檔不寫哪些公司技術相近，也不寫專利的個別值。
+
+#### 第六十一輪實作釋義
+
+登記段沒寫明、工具要選的，由統籌在任何人對研究 DB 跑 CE1 之前定案（[提問 7970293335](https://github.com/YiCheng0608/stock-lab/issues/1783#issuecomment-7970293335)，[決定 7970412031](https://github.com/YiCheng0608/stock-lab/issues/1783#issuecomment-7970412031)）。上面登記段的原文不動。前六點影響名單或淨值，後三點只影響只列出的項目，不影響判定；兩類都算進 `definitions_sha256`。
+
+- **月底 T**：用載入的 TAIEX 日期（`Panel.index_close`）數，週六補班日照用、不跳過。載入範圍有下個月的交易日，或段末就是該月最後一個日曆日，那個月才算走完：2019-12-31 算；2024-09-27、2026-11-13 不算。T 對不到日線的交易日（`Panel.sessions`）時工具停下來，不改用別天。
+- **段的邊界**：T 要落在段內，所以驗證段第一次是 2020-01-31；2019-12-31 那個 T 只列出、不買。淨值與母體都從第一個 T 的下一個交易日起，所以報告同時寫「段內交易日數」（1,601／1,153）與「有淨值的日數」，後者較少是口徑差。
+- **類別同序**：同一件有幾個類別同為最小 `sequence` 時取代碼小的（研究 DB 目前 0 件）；空值排最後。
+- **可得日**：窗口的專利以建向量的那個 6 月 T 判可得，用到隔年 5 月都是同一份。
+- **轉板**：接起來的兩個標的從頭就是同一家（新標的的 id），兩個 id 的專利合併，同一件只算一次。接上的轉板股在轉板日之前的 T，也在母體、產業與 M1、L4、BL1 的族群裡（成員表以代號加當天有沒有日線對標的）。
+- **還原**：月報酬與淨值都用除權息、減資、面額變更還原後的價格（[共同口徑](#共同口徑)「還原」），和 `join_transfers` 一起開。公開檔只寫讀到與接上的列數、沒接的原因，不寫是哪幾檔。
+- **同產業與主要類別**：產業取 `mainstream_research.group_members`，有任一個共同產業就算同產業；分母只加有月報酬、有產業的相近公司；沒有產業的相近公司占多少 TECH、名單裡沒有產業的有幾檔，兩個都列。先算每檔的比例，再取名單平均，再取各 T 平均。公司的主要類別是件數最多的一類，同件數取代碼小的。
+- **重疊**：M1、BL1、L4、BU1、BX3 各用第 1 版的模組，在同一個接了轉板、還原過的 panel 與第 10 點的母體上算，和各輪當時的名單會有小差異。BU1 取 ≤ T 的最近一個 3/31 事件日（兩份名單都在當天收盤後選，同一天的就是當時有效的），轉板的兩個 id 合併，第 4 季財報同期都有時留新標的的。BX3 的排序值一檔有幾個產業時取最大，同值照 sha256。各名單在自己的起日之前算沒有名單。
+- **相關與檔次**：Spearman 用 `evidence_lib.spearman`（不到 3 檔不算）；依年的檔次分「之後下市」「沒接上的轉板」「接上的轉板」三欄。
 
 ### 同池比較：原 AI、純量化、量化加 AI 複核（#1608）
 
