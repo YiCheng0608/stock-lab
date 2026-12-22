@@ -95,6 +95,11 @@ def _call(name: str, argv: list[str], **env: str) -> subprocess.CompletedProcess
 
 def running_sessions(sessions: Path) -> list[tuple[str, str]]:
     """(session, handle) of each running Claude Code session; handle "" when unknown."""
+    return [(session, handle) for _, session, handle in processes(sessions)]
+
+
+def processes(sessions: Path) -> list[tuple[int, str, str]]:
+    """running_sessions with the pid first."""
     files = {}
     for path in sessions.glob("*.json"):
         try:
@@ -119,7 +124,7 @@ def running_sessions(sessions: Path) -> list[tuple[str, str]]:
         # Two different values: one is text in the command line, and which is not known.
         handles = set(HANDLE.findall(rest[5]))
         handle = handles.pop() if len(handles) == 1 else ""
-        found.append((session, handle if _is_id(handle) else ""))
+        found.append((int(pid), session, handle if _is_id(handle) else ""))
     return found
 
 

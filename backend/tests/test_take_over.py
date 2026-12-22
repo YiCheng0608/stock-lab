@@ -21,6 +21,7 @@ from test_coordinator_scripts import (
     BODY_1043,
     BODY_1043_TICKED,
     C53,
+    CLOSE_DROPS_THE_TERMINAL,
     NO_LISTENER_PORT,
     OPS,
     PRECEDENTS,
@@ -135,7 +136,7 @@ exit 0
 LSTART = "Sun Nov 22 09:37:57 2026"
 # Closing the old terminal ends the listener it started (docs/ops/MONITOR.md): the hook of
 # orca terminal close, for the tests where one ran before the take-over.
-CLOSE_ENDS_LISTENER = 'rm -f "$FAKE_DIR/listener_up"\n'
+CLOSE_ENDS_LISTENER = 'rm -f "$FAKE_DIR/listener_up"\n' + CLOSE_DROPS_THE_TERMINAL
 # The old coordinator terminal sat at its prompt before the take-over (#806): tui-idle is
 # satisfied only by the turn of a text sent while the wait runs: a text sent before the
 # wait started ended its turn unseen (PR #831 review 1), so the wait forgets it and
@@ -155,7 +156,38 @@ READ = "terminal read --terminal term_old --screen --limit 20 --json"
 SEND = f"terminal send --terminal term_old --text {CLOSE_TEXT} --enter --json"
 # TAKE_OVER_CLOSE_WAIT is 5 in these runs (default 600, review 2).
 WAIT = "terminal wait --terminal term_old --for tui-idle --timeout-ms 5000 --json"
-CLOSE = "terminal close --terminal term_old --json"
+CLOSE = "terminal close --terminal term_old --tab --json"
+EXIT = "terminal send --terminal term_old --text /exit --enter --json"
+SCREEN_40 = "terminal read --terminal term_old --screen --limit 40 --json"
+# The old coordinator's claude (#1761): <fake>/ps_children holds "PID PPID COMMAND" lines of
+# what runs under it (4300). It ends once /exit is sent, or with <fake>/exit_asks once that
+# file's number is sent too; with <fake>/ps_table_fails its processes cannot be read.
+FAKE_CLAUDE_PS = r"""#!/usr/bin/env bash
+d="$FAKE_DIR"
+gone=""
+grep -q -- '--text /exit' "$d/orca_calls.log" 2>/dev/null && gone=1
+[ -f "$d/exit_asks" ] && ! grep -q -- "--text $(cat "$d/exit_asks") --json" "$d/orca_calls.log" && gone=""
+[ -f "$d/no_claude" ] && gone=1
+if [ "$1" = eww ]; then
+  [ -n "$gone" ] || echo " 4300 Tue Dec 22 12:15:12 2026 claude A=b ORCA_TERMINAL_HANDLE=term_old"
+  exit 0
+fi
+[ -f "$d/ps_table_fails" ] && exit 1
+echo "    1     0 /sbin/launchd"
+echo "  900     1 bash tools/ops/deploy.sh --not-under-it"
+[ -n "$gone" ] || { echo " 4300   800 claude --resume"; cat "$d/ps_children" 2>/dev/null; }
+exit 0
+"""
+MENU = [
+    "● 收到。",
+    "  Background work is running",
+    "  The following will stop when you exit:",
+    "  shell · Run sleep 1500 in background",
+    "  ❯ 1. Move to background and exit",
+    "    2. Exit and stop tasks",
+    "    3. Stay",
+    "  enter to confirm · esc to cancel",
+]
 
 
 @pytest.fixture
@@ -167,6 +199,7 @@ def to(tmp_path) -> Harness:
         (h.bin / "fake-lsof", FAKE_LSOF),
         (h.bin / "fake-ps", FAKE_PS),
         (h.bin / "fake-kill", FAKE_KILL),
+        (h.bin / "ps", FAKE_CLAUDE_PS),
     ):
         path.write_text(body, encoding="utf-8", newline="\n")
         path.chmod(0o755)
@@ -182,6 +215,16 @@ def to(tmp_path) -> Harness:
     h.answer("orca_terminal_send", _ok({"send": {"accepted": True}}))
     h.write("orca_terminal_wait.hook", IDLE_AFTER_SEND)
     h.answer("orca_terminal_close", _ok({"closed": True}))
+    h.write("orca_terminal_close.hook", CLOSE_DROPS_THE_TERMINAL)
+    rows = [{"handle": x, "tabId": f"tab-{x}"} for x in ("term_old", "term_new")]
+    h.answer("orca_terminal_list", _ok({"terminals": rows}))
+    for name in ("end_session.py", "retired_tabs.py"):
+        (h.ops / name).write_bytes((OPS / name).read_bytes())
+    sessions = h.home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "4300.json").write_text(
+        '{"sessionId":"sess-old","procStart":"Tue Dec 22 12:15:12 2026"}'
+    )
     # The old coordinator's heartbeat, 5 minutes old and without a handoff marker.
     (h.data / "logs" / "coordinator-heartbeat.json").write_text(
         '{"session_id":"sess-old","terminal_handle":"term_old",'
@@ -252,7 +295,9 @@ def _body(h: Harness) -> str:
 
 
 def _orca(h: Harness) -> list[str]:
-    return [c for c in h.calls("orca") if c.startswith("terminal ")]
+    """The terminal calls but the listings close_tab reads back (#1761)."""
+    calls = [c for c in h.calls("orca") if c.startswith("terminal ")]
+    return [c for c in calls if c != "terminal list --json"]
 
 
 def _out(result: subprocess.CompletedProcess) -> list[str]:
@@ -326,10 +371,10 @@ def test_take_over_runs_every_step_in_order_and_reads_each_back(to: Harness) -> 
         f"`），session `sess-new`；2026-10-25T12:00Z 接手（[900]({COMMENT_URL})）。"
     )
     assert new.encode("utf-8").replace(row.encode(), OLD_ROW.encode()) == BODY.encode()
-    # The old terminal: read, one short text sent, idle after it, then closed (#806); the
+    # The old terminal: read, one short text sent, idle after it (#806), its claude
+    # ended (#1761), then closed; the
     # listener started before the comment and again after the close.
-    assert _orca(to) == [READ, WAIT, SEND, CLOSE]
-    assert (to.fake / "sent_text.txt").read_text(encoding="utf-8") == CLOSE_TEXT
+    assert _orca(to) == [READ, WAIT, SEND, EXIT, CLOSE]
     assert "  | ● 已回報 #1。" in _out(result)
     assert "舊 terminal term_old 的 draft：（空）" in _out(result)
     assert not [ln for ln in _out(result) if ln.startswith("提示：")]
@@ -618,7 +663,7 @@ def test_take_over_checks_the_listener_it_started(to: Harness) -> None:
             "close",
             lambda h: h.answer("orca_terminal_close", {"ok": False, "error": "x"}),
             4,
-            4,
+            5,
         ),
     ],
     ids=["listener", "comment", "get", "patch", "readback", "busy", "close"],
@@ -804,7 +849,7 @@ def test_take_over_going_on_checks_the_handle_against_its_record(to: Harness) ->
     assert "terminal close" not in " ".join(_orca(to))
     result = _take_over(to, "term_old", *resume)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert _orca(to)[-1] == "terminal close --terminal term_old --json"
+    assert _orca(to)[-1] == CLOSE
 
 
 # --- the close step on an old terminal already at its prompt (#806) --------------------
@@ -820,7 +865,7 @@ def test_close_sends_one_text_so_an_idle_terminal_closes(to: Harness) -> None:
     result = _take_over(to, "term_old")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "close" in _last(result)["done"]
-    assert _orca(to) == [READ, WAIT, SEND, CLOSE]
+    assert _orca(to) == [READ, WAIT, SEND, EXIT, CLOSE]
     assert "已關舊 terminal：term_old" in _out(result)
 
 
@@ -892,6 +937,133 @@ def test_close_fails_and_closes_nothing_when_the_old_terminal_cannot_take_the_te
         f"bash tools/ops/take_over.sh term_old --from close --comment-url {COMMENT_URL}"
         in result.stderr
     )
+
+
+# --- the old claude ends before its tab is closed (#1761) --------------------------------
+
+
+def _close_refused(h: Harness, *words: str, **env: str) -> list[str]:
+    """The run stops at close: nothing closed, nobody retired. Returns the terminal calls."""
+    result = _take_over(h, "term_old", TAKE_OVER_EXIT_WAIT="2", **env)
+    assert result.returncode == 1, result.stdout + result.stderr
+    line = _last(result)
+    assert line["failed"] == "close" and "未關" in line["reason"], line
+    for word in words:
+        assert word in line["reason"], line["reason"]
+    again = f"take_over.sh term_old --from close --comment-url {COMMENT_URL}"
+    assert again in result.stderr
+    assert CLOSE not in _orca(h) and _retired(h) == []
+    return _orca(h)
+
+
+@pytest.mark.parametrize("script", ["deploy.sh", "close_task.sh", "dispatch.sh"])
+def test_close_does_not_cut_off_a_deploy_of_the_old_coordinator(
+    to: Harness, script: str
+) -> None:
+    shell = f"/bin/zsh -c source snapshot && eval 'bash tools/ops/{script} 1'"
+    to.write(
+        "ps_children",
+        f" 4301 4300 {shell}\n 4302 4301 bash tools/ops/{script} 1\n 4303 4300 sleep 9\n",
+    )
+    calls = _close_refused(to, f"：bash tools/ops/{script} 1，未關")
+    assert calls == [READ, WAIT, SEND], "/exit is not sent"
+
+
+def test_close_prints_the_other_background_work_and_ends_it(to: Harness) -> None:
+    to.write(
+        "ps_children",
+        " 4301 4300 /bin/zsh -c eval 'tail -f my-deploy.sh.log'\n"
+        " 4302 4301 tail -f my-deploy.sh.log\n 4303 4300 sleep 9\n",
+    )
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = _out(result)
+    start = out.index("舊統籌的 claude 底下的程序（跟著它結束）：")
+    assert sorted(out[start + 1 : start + 3]) == [
+        "  | sleep 9",
+        "  | tail -f my-deploy.sh.log",
+    ]
+    assert out[start + 3 : start + 5] == [
+        "舊統籌的 claude 已結束",
+        "已關舊 terminal：term_old",
+    ]
+
+
+def test_close_stops_when_the_old_claudes_processes_cannot_be_read(to: Harness) -> None:
+    to.write("ps_table_fails", "")
+    assert _close_refused(to, "讀不到舊 claude 的子程序") == [READ, WAIT, SEND]
+
+
+def test_close_picks_exit_and_stop_tasks_by_its_name(to: Harness) -> None:
+    """The option's own number, not the one the cursor is on, and without an Enter."""
+    to.write("exit_asks", "2")
+    to.answer("orca_terminal_read", _ok({"terminal": {"tail": MENU, "draft": ""}}))
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    pick = "terminal send --terminal term_old --text 2 --json"
+    assert _orca(to) == [READ, WAIT, SEND, EXIT, SCREEN_40, pick, CLOSE]
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        [row.replace("Exit and stop tasks", "Exit and end tasks") for row in MENU],
+        [row.replace("Background work is running", "Leave?") for row in MENU],
+        [row.replace("❯", " ") for row in MENU],
+        [*MENU, "    4. Exit and stop tasks"],
+        [*MENU, *(f"後來的第 {n} 行" for n in range(15))],
+        ["Do you want to proceed?", "❯ 1. Yes", "  2. No"],
+    ],
+    ids=["option", "title", "no-cursor", "twice", "scrolled-by", "permission"],
+)
+def test_close_answers_no_menu_it_does_not_know(to: Harness, tail: list) -> None:
+    to.write("exit_asks", "2")
+    to.answer("orca_terminal_read", _ok({"terminal": {"tail": tail, "draft": ""}}))
+    calls = _close_refused(to, "沒有選")
+    assert calls[:4] == [READ, WAIT, SEND, EXIT] and set(calls[4:]) == {SCREEN_40}
+
+
+def test_close_stops_when_the_old_claude_does_not_end(to: Harness) -> None:
+    to.write("exit_asks", "never")
+    to.answer("orca_terminal_read", _ok({"terminal": {"tail": MENU, "draft": ""}}))
+    calls = _close_refused(to, "claude 還沒結束")
+    assert len([c for c in calls if c.endswith("--text 2 --json")]) == 1, "picked once"
+
+
+def _agent(h: Harness, agent: str | None) -> None:
+    h.write("no_claude", "")
+    row = {"handle": "term_old"} | ({"agentIdentity": agent} if agent else {})
+    h.answer("orca_terminal_show", _ok({"terminal": row}))
+
+
+SHOW = "terminal show --terminal term_old --json"
+
+
+def test_a_codex_coordinator_is_closed_as_before(to: Harness) -> None:
+    _agent(to, "codex")
+    assert _take_over(to, "term_old").returncode == 0
+    assert _orca(to) == [READ, SHOW, WAIT, SEND, CLOSE]
+
+
+def test_a_claude_that_has_ended_already_gets_no_text(to: Harness) -> None:
+    """Going on after a run that stopped between the end and the close: no text would bring
+    an idle from a shell."""
+    _agent(to, None)
+    assert _take_over(to, "term_old").returncode == 0
+    assert _orca(to) == [READ, SHOW, CLOSE]
+
+
+def test_close_stops_when_the_old_claude_is_not_found(to: Harness) -> None:
+    _agent(to, "claude")
+    assert _close_refused(to, "找不到它的程序") == [READ, SHOW]
+
+
+def test_a_tab_still_listed_after_the_close_fails_close(to: Harness) -> None:
+    to.write("close_ignored", "")
+    result = _take_over(to, "term_old")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "orca terminal list 還有它" in _last(result)["reason"]
+    assert _retired(to) == []
 
 
 def test_close_prints_the_old_screen_and_a_draft_with_a_hint(to: Harness) -> None:
