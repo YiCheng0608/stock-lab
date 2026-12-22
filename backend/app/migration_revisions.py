@@ -122,6 +122,9 @@ REVISIONS = (
     "0081_perf_rollups",
     # 0082 (#1717): workbench_flows.
     "0082_workbench_flows",
+    # 0083 (#1747): us_patents, us_patent_assignees, us_patent_classes,
+    # us_patent_citations.
+    "0083_us_patents",
 )
 # The instrument identity gates match 0002 onward and never 0001.
 INSTRUMENT_IDENTITY_REVISIONS = REVISIONS[1:]

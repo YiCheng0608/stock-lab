@@ -1221,6 +1221,104 @@ class PatentGrant(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class UsPatent(Base):
+    """One granted US patent of PatentsView's final release (Issue #1747).
+
+    Only the patents with an assignee of country ``TW`` or one the US name map
+    gives a listed company (or its subsidiary); 1976 to 2024-12-31, withdrawn
+    ones left out.  ``patent_type`` as the file says it (utility, design,
+    reissue, plant ...).  ``available_date`` is the second TWSE session after
+    ``patent_date`` (``available_rule`` ``second_session_after_grant``); NULL
+    with ``before_first_session`` for a patent granted before the database's
+    first session (known on every day a study can ask about).  ``data_as_of``
+    is the release's date.  Never merged with ``patent_grants`` (智慧局's).
+    Only the research database is written (``worker.us_patents``); the
+    production one has the four empty tables.
+    """
+
+    __tablename__ = "us_patents"
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    patent_date: Mapped[date] = mapped_column(Date, index=True)
+    patent_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    data_as_of: Mapped[date] = mapped_column(Date)
+
+
+class UsPatentAssignee(Base):
+    """One assignee of one patent of ``us_patents`` (Issue #1747).
+
+    Every assignee of such a patent, foreign co-assignees too.
+    ``assignee_id``, ``organization`` and ``country`` are the release's
+    disambiguated values: as of 2024-12, not of the grant date.  An assignee
+    who is a person has ``organization`` NULL: no person's name is stored.
+    ``instrument_id`` and ``parent_instrument_id`` as in ``patent_grants``.
+    """
+
+    __tablename__ = "us_patent_assignees"
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    assignee_sequence: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=False
+    )
+    assignee_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    organization: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    assignee_type: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    parent_instrument_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # patent_grants (the bridge of 智慧局's English names) or manual.
+    match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
+class UsPatentClass(Base):
+    """One CPC subclass of one patent of ``us_patents`` or one it cites (#1747).
+
+    ``scheme`` ``cpc_current``: today's classification (2024-12), which
+    reclassifies old patents.  ``sequence`` is the smallest ``cpc_sequence`` of
+    the subclass.  A patent without a class has no row (unknown, not 0).
+    """
+
+    __tablename__ = "us_patent_classes"
+    __table_args__ = {"sqlite_with_rowid": False}
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    scheme: Mapped[str] = mapped_column(String(20), primary_key=True)
+    class_code: Mapped[str] = mapped_column(String(20), primary_key=True)
+    sequence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
+class UsPatentCitation(Base):
+    """One US patent citing another, either of them in ``us_patents`` (#1747).
+
+    ``patent_id`` cites ``cited_patent_id``; ``citing_date`` is the grant date
+    of ``patent_id``, so the citations a patent had by a day are the rows with
+    ``citing_date`` up to the last grant date visible that day.
+    """
+
+    __tablename__ = "us_patent_citations"
+    __table_args__ = (
+        Index("ix_us_patent_citations_cited", "cited_patent_id", "citing_date"),
+        {"sqlite_with_rowid": False},
+    )
+
+    patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    cited_patent_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    citation_category: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    citing_date: Mapped[date] = mapped_column(Date)
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+
+
 class CommodityPrice(Base):
     """One value of one commodity price series' period as known from one day (#1559).
 
