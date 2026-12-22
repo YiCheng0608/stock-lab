@@ -23,6 +23,7 @@
 #    t1, the DB revision as set (#456). Then back at the head.
 # 3. Deploy t2: the locks are taken and let go, every service runs its t2 image, the record
 #    names t2 and the t1 image before it, and the new scheduler's watchdog check is ok.
+# 4. Deploy t2 again: every service runs the image the tag names after the new build.
 #
 # After each deploy the scheduler container's `claude --version` and `codex --version` and the
 # record's cli_versions are the ones asked for (#1740). A CI runner has neither CLI to read, so
@@ -300,5 +301,13 @@ grep -q '^invariant deploy_image ok ' "$work/watchdog.txt" || fail "the schedule
 docker exec "$(STOCK_RELEASE_TAG=t2 compose ps -q scheduler)" python -m worker.job lock /data/locks/daily.lock -- true \
     || fail "the daily lock is still held after the deploy"
 echo "ok the locks are free"
+
+# As after an update of the host's CLIs (#1740). The versions are the same here, so the build is
+# all cache: the case where compose, not told to recreate, leaves a container on the old image.
+echo "== 4. deploy t2 again"
+deploy t2 | tee "$work/t2-again.json"
+grep -q '"deployed": true' "$work/t2-again.json" || fail "t2 not deployed again"
+expect_images t2
+expect_clis t2
 
 echo "deploy smoke passed"

@@ -631,7 +631,7 @@ def test_the_steps_run_in_order_while_the_locks_are_held(harness):
         at("volume inspect -f {{.Name}} stock-lab_stock-data"),
         at("run --rm -i --network none -v stock-lab_stock-data:/data:ro "),
         at(" run --rm --no-deps -T --entrypoint sh scheduler -c "),
-        at(" up -d --no-build --wait --wait-timeout 300"),
+        at(" up -d --no-build --force-recreate --wait --wait-timeout 300"),
         at(" ps --format "),
         at(" exec -T scheduler "),
         # #468: a manual maintenance mode ends once the new scheduler checks out.

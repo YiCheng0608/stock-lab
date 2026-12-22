@@ -50,7 +50,7 @@
 # the ones the options name (#1740: the same tag run again after the host updated builds
 # and starts an image with the new ones), check the DB revision, write /data/logs/deploy.json in the volume
 # (tag, HEAD, images, the image the scheduler ran before, time, operator; the watchdog
-# compares the scheduler's image with it), `docker compose up -d --no-build --wait`, read
+# compares the scheduler's image with it), `docker compose up -d --no-build --force-recreate --wait`, read
 # back that each service runs its
 # tagged image and that the new scheduler's own check (watchdog_helper.py deploy-image) is
 # ok, turn off a maintenance mode turned on by hand (#468; a backfill's own is left alone;
@@ -496,7 +496,10 @@ printf '%s\n' "$record" | compose run --rm --no-deps -T --entrypoint sh schedule
   'mkdir -p /data/logs && cat >/data/logs/deploy.json.tmp && mv /data/logs/deploy.json.tmp /data/logs/deploy.json' >&2 \
   || fail "寫不了 volume 裡的 /data/logs/deploy.json；容器仍跑前一版"
 
-compose up -d --no-build --wait --wait-timeout "$wait_timeout" >&2 \
+# --force-recreate: the same tag built again (#1740) moves the tag to a new image even when all
+# layers came from the cache (its provenance differs); compose leaves the web container, whose
+# content is unchanged, on the old one, and the check below then finds no tag on it.
+compose up -d --no-build --force-recreate --wait --wait-timeout "$wait_timeout" >&2 \
   || fail "docker compose up 失敗；部署記錄已是 $tag，看門狗會回報 scheduler 的 image 不符；修好後以同一個 tag 再跑"
 running="$(compose ps --format '{{.Service}} {{.Image}}')" || fail "docker compose ps 失敗"
 running="${running//$'\r'/}"
