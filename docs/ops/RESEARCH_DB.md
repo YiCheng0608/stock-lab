@@ -2988,7 +2988,7 @@ from ingestion_runs where run_type = 'commodity_prices' order by id;
 
 **兩張表**：
 
-- `industry_macro_monthly`：一個來源、一個數列、一個月、一個版本一列。欄位 `source`、`series_code`、`series_name`、`unit`、`period`（`YYYY-MM`）、`value`、`value_status`（`value`／`blank`）、`vintage`（抓取的台北日）、`available_date`、`available_rule`、`endpoint`、`raw_payload_id`、`collected_at`；唯一鍵（`source`、`series_code`、`period`、`vintage`）。沒有數值的格存空值加 `blank`，不補零；來源寫 0 就存 0。
+- `industry_macro_monthly`：一個來源、一個數列、一個月、一個版本一列。欄位 `source`、`series_code`、`series_name`、`unit`、`period`（`YYYY-MM`）、`value`、`value_status`（`value`／`blank`）、`vintage`（抓取的台北日）、`available_date`、`available_rule`、`endpoint`、`raw_payload_id`、`collected_at`；唯一鍵（`source`、`series_code`、`period`、`vintage`）。沒有數值的格存空值加 `blank`，不補零；來源寫 0 就存 0，只有一個例外：`goods:礦產品`、`overseas:礦產品` 在 2014-04 以前的 0 存空值加 `blank`（見下面的限制）。
 
 | `source` | `series_code` | 內容 | 數列 × 起訖 |
 | --- | --- | --- | --- |
@@ -3009,8 +3009,11 @@ from ingestion_runs where run_type = 'commodity_prices' order by id;
 
 | `available_rule` | 可得日 |
 | --- | --- |
-| `moea_after_23rd_next_month` | 外銷訂單、海外生產比、工業生產：次月 23 日之後的第一個上市交易日 |
-| `mof_after_15th_next_month` | 財政部：次月 15 日之後的第一個上市交易日 |
+| `moea_after_next_month_end` | 外銷訂單、海外生產比、工業生產的 2～11 月資料：次月最後一天之後的第一個上市交易日 |
+| `moea_january_after_10_march` | 同上三種的 1 月資料：3 月 10 日之後的第一個上市交易日 |
+| `moea_december_after_10_february` | 同上三種的 12 月資料：2 月 10 日之後的第一個上市交易日 |
+| `mof_after_15th_next_month` | 財政部 2～12 月資料：次月 15 日之後的第一個上市交易日 |
+| `mof_january_after_february_end` | 財政部 1 月資料：2 月最後一天之後的第一個上市交易日 |
 | `session_after_us_close` | ETF 的 D 日：D 之後的第一個上市交易日（美股收盤是台北隔天清晨，當天開盤前已知） |
 | `first_research_session` | 規則日早於研究 DB 第一個交易日的：記成那個交易日（2004-02-11），所以條件只要寫 `available_date <= T` |
 | `after_revision` | 值改了的新版本，或已有較早版本之後才出現的月份：規則日與「`vintage` 之後的第一個上市交易日」取較晚的 |
@@ -3025,10 +3028,12 @@ from ingestion_runs where run_type = 'commodity_prices' order by id;
 
 **限制**（登記時要處理）：
 
-- **值是修正後的，不是當時公布的**：來源只給最新版，第一個 `vintage` 以前都不是 point-in-time。可得日只保證「那個月已經公布」，不保證「當時公布的就是這個數字」。修正會把公布之後才知道的資訊加進來，用它算的「意外」比當時能算的更準，所以**結果可能偏好**（高估訊號的效果）；工業生產指數換基期與行業重編也會改寫整段歷史。登記時要把它列為限制，結果只在邊緣時不能當成有效。
-- **發布日是保守的規則，不是實際日期**：外銷訂單 20 日就公布的月份，會晚幾天才用到。
+- **值是修正後的，不是當時公布的**：來源只給最新版，第一個 `vintage` 以前都不是 point-in-time。可得日只管「那個月應該已經公布」，不管「當時公布的就是這個數字」。修正會把公布之後才知道的資訊加進來，用它算的「意外」比當時能算的更準，所以**結果可能偏好**（高估訊號的效果）；工業生產指數換基期與行業重編也會改寫整段歷史。登記時要把它列為限制，結果只在邊緣時不能當成有效。
+- **可得日是推定的規則，不是逐月查證的公布日**：寧可晚用，多數月份比實際公布晚約一週，12 月與 1 月資料晚更多。只抽查過 [DATA_SOURCES 那張表](../DATA_SOURCES.md#外銷訂單與工業生產指數)的月份，查到的都早於可得日；其他月份沒有逐一核對，不能當成保證。
 - **EWH 與 FXI 重疊**：在香港的被投資公司很多是轉往大陸的控股或貿易公司，EWH 不等於營運地的市場；兩檔也有相近的成分。第 73 項登記時要先定怎麼處理。
 - 越南（4,826 列）、新加坡（4,733 列）沒有收。投資地點不是營收地點。
+- **礦產品只能從 2014-04 用起**：來源在這之前每個月都寫 0（外銷訂單 1984-01～2014-03 共 363 個月，海外生產比 1999-01～2014-03 共 183 個月），2014-04 直接是 1,378 百萬美元與 1.78％，所以那些 0 是沒有單獨公布，不是沒有訂單。它是產業 23 唯一對到的貨品，產業 23 的年增最早從 2015-04 算起。來源以後補了非 0 的值就照存。
+- **`ip:2649` 在 1982-01～1998-12 有 204 個月是 0**：來源沒有說明是真的沒有生產還是沒有調查，照來源存 0；要用這個數列的研究先查清楚。
 - 紡織品的貨品範圍是否含成衣沒有查到，所以 04 只算部分對到。
 
 **跑法**（研究 DB 同時只有一個寫入者；寫入前由統籌放行）：

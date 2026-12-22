@@ -75,40 +75,78 @@ def weekdays(first: date, last: date, *closed: date) -> list[date]:
 
 
 @pytest.mark.parametrize(
-    ("source", "period", "day"),
+    ("source", "period", "day", "rule"),
     [
-        (im.ORDERS, "2026-01", date(2026, 2, 23)),
-        (im.PRODUCTION, "2025-12", date(2026, 1, 23)),
-        (im.TRADE, "2025-12", date(2026, 1, 15)),
-        (im.TRADE, "2026-08", date(2026, 9, 15)),
+        (im.ORDERS, "2026-01", date(2026, 3, 10), im.MOEA_JANUARY_RULE),
+        (im.ORDERS, "2026-02", date(2026, 3, 31), im.MOEA_RULE),
+        (im.PRODUCTION, "2026-10", date(2026, 11, 30), im.MOEA_RULE),
+        (im.ORDERS, "2026-11", date(2026, 12, 31), im.MOEA_RULE),
+        (im.PRODUCTION, "2025-12", date(2026, 2, 10), im.MOEA_DECEMBER_RULE),
+        (im.TRADE, "2024-01", date(2024, 2, 29), im.MOF_JANUARY_RULE),
+        (im.TRADE, "2026-01", date(2026, 2, 28), im.MOF_JANUARY_RULE),
+        (im.TRADE, "2025-12", date(2026, 1, 15), im.MOF_RULE),
+        (im.TRADE, "2026-08", date(2026, 9, 15), im.MOF_RULE),
     ],
 )
-def test_the_rule_day_is_in_the_month_after(source, period, day):
-    assert im.rule_day(source, period) == day
+def test_the_rule_day_and_name_of_a_month(source, period, day, rule):
+    assert im.rule_of(source, period) == (day, rule)
 
 
-# 2026 by hand.  23 October is a Friday and a session: the next one is Monday the
-# 26th.  23 May is a Saturday: Monday the 25th.  15 September is a Tuesday and a
-# session: Wednesday the 16th.  15 August is a Saturday: Monday the 17th.  23
-# February closed here, a Monday holiday: Tuesday the 24th.
+# 2026 by hand, a rule day that is a session and one that is not of each rule.
+# 30 September is a Wednesday: Thursday the 1st.  31 October is a Saturday:
+# Monday the 2nd.  10 March and 10 February are Tuesdays: the 11th; 10 February
+# 2023 is a Friday: Monday the 13th.  15 September is a Tuesday: the 16th; 15
+# August a Saturday: Monday the 17th.  28 February is a Saturday and Monday 2
+# March closed here: Tuesday the 3rd; 29 February 2024 a Thursday: 1 March.
 @pytest.mark.parametrize(
     ("source", "period", "available"),
     [
-        (im.ORDERS, "2026-09", date(2026, 10, 26)),
-        (im.PRODUCTION, "2026-04", date(2026, 5, 25)),
-        (im.ORDERS, "2026-01", date(2026, 2, 24)),
+        (im.ORDERS, "2026-08", date(2026, 10, 1)),
+        (im.PRODUCTION, "2026-09", date(2026, 11, 2)),
+        (im.ORDERS, "2026-01", date(2026, 3, 11)),
+        (im.PRODUCTION, "2025-12", date(2026, 2, 11)),
+        (im.PRODUCTION, "2022-12", date(2023, 2, 13)),
         (im.TRADE, "2026-08", date(2026, 9, 16)),
         (im.TRADE, "2026-07", date(2026, 8, 17)),
+        (im.TRADE, "2026-01", date(2026, 3, 3)),
+        (im.TRADE, "2024-01", date(2024, 3, 1)),
     ],
 )
 def test_available_is_the_session_after_the_rule_day_never_the_day(
     factory, source, period, available
 ):
     with factory() as db:
-        add_bars(db, weekdays(date(2026, 1, 5), date(2026, 11, 30), date(2026, 2, 23)))
+        days = weekdays(date(2023, 1, 3), date(2023, 2, 28))
+        days += weekdays(date(2024, 2, 1), date(2024, 3, 29))
+        days += weekdays(date(2026, 1, 5), date(2026, 11, 30), date(2026, 3, 2))
+        add_bars(db, days)
         sessions = im.Sessions(db)
-        rule = im.RULES[source][1]
-        assert sessions.dated(im.rule_day(source, period), rule) == (available, rule)
+        day, rule = im.rule_of(source, period)
+        assert sessions.dated(day, rule) == (available, rule)
+
+
+# The days the news gave (PR #1778 review 7968439827, 提問 7968522784): a study may
+# not see the figure on the day it came out, only later.
+@pytest.mark.parametrize(
+    ("source", "period", "published"),
+    [
+        (im.ORDERS, "2010-01", date(2010, 2, 25)),
+        (im.ORDERS, "2015-01", date(2015, 3, 3)),
+        (im.ORDERS, "2016-12", date(2017, 1, 20)),
+        (im.PRODUCTION, "2018-01", date(2018, 3, 5)),
+        (im.ORDERS, "2019-12", date(2020, 1, 20)),
+        (im.PRODUCTION, "2021-01", date(2021, 2, 25)),
+        (im.PRODUCTION, "2022-12", date(2023, 2, 1)),
+        (im.PRODUCTION, "2024-01", date(2024, 2, 29)),
+        (im.PRODUCTION, "2025-11", date(2025, 12, 24)),
+        (im.ORDERS, "2026-01", date(2026, 3, 4)),
+        (im.TRADE, "2016-01", date(2016, 2, 15)),
+    ],
+)
+def test_the_rule_day_is_not_before_the_day_a_figure_came_out(
+    source, period, published
+):
+    assert im.rule_of(source, period)[0] >= published
 
 
 def test_only_twse_bars_are_sessions(factory):
@@ -123,17 +161,17 @@ def test_a_month_public_before_the_first_session_is_dated_that_session(factory):
     with factory() as db:
         add_bars(db, weekdays(date(2004, 2, 11), date(2004, 3, 31)))
         sessions = im.Sessions(db)
-        old = sessions.dated(im.rule_day(im.ORDERS, "1984-01"), im.MOEA_RULE)
+        old = sessions.dated(*im.rule_of(im.ORDERS, "1984-01"))
         assert old == (date(2004, 2, 11), im.FIRST_RULE)
-        # 2004-01's rule day, 23 February (a Monday): the 24th by the rule.
-        new = sessions.dated(im.rule_day(im.ORDERS, "2004-01"), im.MOEA_RULE)
-        assert new == (date(2004, 2, 24), im.MOEA_RULE)
+        # 2004-01's rule day, 10 March (a Wednesday): the 11th by the rule.
+        new = sessions.dated(*im.rule_of(im.ORDERS, "2004-01"))
+        assert new == (date(2004, 3, 11), im.MOEA_JANUARY_RULE)
 
 
 def test_an_unknown_session_leaves_no_date(factory):
     with factory() as db:
         add_bars(db, weekdays(date(2026, 11, 2), date(2026, 11, 13)))
-        assert im.Sessions(db).dated(date(2026, 12, 23), im.MOEA_RULE) == (
+        assert im.Sessions(db).dated(date(2026, 12, 31), im.MOEA_RULE) == (
             None,
             im.MOEA_RULE,
         )
@@ -307,16 +345,65 @@ def test_a_goods_file_that_does_not_read_raises(body, error):
         im.parse_file(spec_of("orders_electronics"), body)
 
 
-def test_a_trade_table_leaves_out_the_year_s_own_row():
-    body = text(
-        "幣別,按美元計算(百萬美元)/ 總計,按美元計算(百萬美元)/ (1)電子零組件",
-        "90年,126608.592,21070.237",
-        "90年 1月,10064.663,2020.548",
-        "115年 (1~11月),900000.5,300000.5",
-        "115年 11月,92731.854,－",
+@pytest.mark.parametrize(
+    ("key", "code", "head", "item"),
+    [
+        ("orders_minerals", "goods:礦產品", GOODS_HEAD, "外銷訂單金額_美元,礦產品"),
+        (
+            "orders_overseas",
+            "overseas:礦產品",
+            "統計項目,貨品代碼,貨品別,資料期(民國年),統計值(比率),計量單位",
+            "海外生產比,11,礦產品",
+        ),
+    ],
+)
+def test_minerals_not_given_apart_before_2014_04_are_blank_not_zero(
+    key, code, head, item
+):
+    cells = (("10301", "0"), ("10302", "2.5"), ("10303", "0"), ("10304", "0"))
+    body = text(head, *(f"{item},{month},{value},單位" for month, value in cells))
+    # Only a 0, and only before April 2014: a figure given later on is kept.
+    assert triples(im.parse_file(spec_of(key), body)) == [
+        (code, "2014-01", None, "blank"),
+        (code, "2014-02", 2.5, "value"),
+        (code, "2014-03", None, "blank"),
+        (code, "2014-04", 0.0, "value"),
+    ]
+
+
+def goods_table(columns: int, *rows: tuple[str, str, str]) -> bytes:
+    """A 財政部 goods table: 總計, (1)電子零組件, then filler columns of 1."""
+
+    names = ["總計", "(1)電子零組件", *(f"貨品{n}" for n in range(columns - 2))]
+    rest = ["1"] * (columns - 2)
+    return text(
+        ",".join(["幣別", *(f"按美元計算(百萬美元)/ {name}" for name in names)]),
+        *(",".join([*row, *rest]) for row in rows),
         "",
     )
-    assert triples(im.parse_file(spec_of("trade_exports"), body)) == [
+
+
+@pytest.mark.parametrize(
+    ("key", "columns"), [("trade_exports", 24), ("trade_imports", 20)]
+)
+def test_a_goods_table_with_a_column_less_or_more_raises(key, columns):
+    row = ("90年 1月", "2", "3")
+    assert len(im.parse_file(spec_of(key), goods_table(columns, row))) == columns
+    for wrong in (columns - 1, columns + 1):
+        with pytest.raises(im.MacroFileError, match=f"{wrong} columns, not {columns}"):
+            im.parse_file(spec_of(key), goods_table(wrong, row))
+
+
+def test_a_trade_table_leaves_out_the_year_s_own_row():
+    body = goods_table(
+        24,
+        ("90年", "126608.592", "21070.237"),
+        ("90年 1月", "10064.663", "2020.548"),
+        ("115年 (1~11月)", "900000.5", "300000.5"),
+        ("115年 11月", "92731.854", "－"),
+    )
+    found = im.parse_file(spec_of("trade_exports"), body)
+    assert [t for t in triples(found) if "貨品" not in t[0]] == [
         ("exports:總計", "2001-01", 10064.663, "value"),
         ("exports:(1)電子零組件", "2001-01", 2020.548, "value"),
         ("exports:總計", "2026-11", 92731.854, "value"),
@@ -356,7 +443,7 @@ def test_the_hs_table_keeps_the_totals_and_the_21_sections_of_both_flows():
 
 
 def test_an_hs_table_without_a_section_raises():
-    with pytest.raises(im.MacroFileError, match="not 2 x 22"):
+    with pytest.raises(im.MacroFileError, match="42 columns, not 44"):
         im.parse_file(spec_of("trade_hs"), hs_csv(tuple(HAN[:-1])))
 
 
@@ -520,9 +607,9 @@ def test_apply_writes_with_provenance_and_a_second_run_writes_nothing(
     first = apply(factory, folder, TWO)
     assert first["status"] == "success" and first["inserted"] == 3
     assert first["requests"] == 0
-    # 2026-09: after Friday 23 October, Monday the 26th.
+    # 2026-09: after Saturday 31 October, Monday the 2nd.
     assert macro_rows(factory) == [
-        ("2026-09", 5.0, DAY, date(2026, 10, 26), im.MOEA_RULE)
+        ("2026-09", 5.0, DAY, date(2026, 11, 2), im.MOEA_RULE)
     ]
     with factory() as db:
         row = db.scalar(select(IndustryMacroMonthly))
@@ -556,9 +643,9 @@ def test_a_revision_is_a_new_row_a_study_sees_only_after_it_came(factory, tmp_pa
     # The new value and the new month: the session after 5 January, a Tuesday.
     came = date(2027, 1, 6)
     assert macro_rows(factory) == [
-        ("2026-09", 5.0, DAY, date(2026, 10, 26), im.MOEA_RULE),
+        ("2026-09", 5.0, DAY, date(2026, 11, 2), im.MOEA_RULE),
         ("2026-09", 6.0, date(2027, 1, 5), came, im.REVISION_RULE),
-        ("2026-10", 7.0, DAY, date(2026, 11, 24), im.MOEA_RULE),
+        ("2026-10", 7.0, DAY, date(2026, 12, 1), im.MOEA_RULE),
         ("2026-11", 8.0, date(2027, 1, 5), came, im.REVISION_RULE),
     ]
     with factory() as db:
@@ -566,13 +653,36 @@ def test_a_revision_is_a_new_row_a_study_sees_only_after_it_came(factory, tmp_pa
         def seen(day):
             return [(r.period, r.value) for r in im.visible_macro(db, day)]
 
-        # The 23rd of October itself and the weekend after it: nothing yet.
-        assert seen(date(2026, 10, 23)) == [] == seen(date(2026, 10, 25))
-        assert seen(date(2026, 10, 26)) == [("2026-09", 5.0)]
+        # Friday, the last day of October and the Sunday after it: nothing yet.
+        assert seen(date(2026, 10, 30)) == [] == seen(date(2026, 11, 1))
+        assert seen(date(2026, 11, 2)) == [("2026-09", 5.0)]
+        # 30 November, the rule day of 2026-10 and a session, does not count.
+        assert seen(date(2026, 11, 30)) == [("2026-09", 5.0)]
         assert seen(date(2027, 1, 5)) == [("2026-09", 5.0), ("2026-10", 7.0)]
         assert seen(came) == [("2026-09", 6.0), ("2026-10", 7.0), ("2026-11", 8.0)]
         assert im.visible_macro(db, came, source=im.TRADE) == []
         assert im.visible_macro(db, came, series_codes=["goods:機械"]) == []
+
+
+def test_a_value_changed_on_the_same_day_is_that_day_s_version(factory, tmp_path):
+    with factory() as db:
+        add_bars(db, weekdays(date(2026, 9, 1), date(2026, 12, 22)))
+    key = "orders_electronics"
+    first, again = ({key: goods_csv(("11509", v))} for v in ("5", "6"))
+    apply(factory, put(tmp_path / "a", first), first)
+    before = macro_rows(factory)
+    result = apply(factory, put(tmp_path / "b", again), again)
+    assert (result["same_day_changed"], result["inserted"], result["revised"]) == (
+        1,
+        0,
+        0,
+    )
+    # One row still, its value the later read's, its dates as they were.
+    assert macro_rows(factory) == [(before[0][0], 6.0, *before[0][2:])]
+    with factory() as db:
+        row = db.scalar(select(IndustryMacroMonthly))
+        raws = db.scalars(select(RawPayload.id).order_by(RawPayload.id)).all()
+        assert len(raws) == 2 and row.raw_payload_id == raws[-1]
 
 
 def test_a_study_sees_an_etf_session_from_the_next_twse_session(factory, tmp_path):
@@ -608,10 +718,11 @@ def test_a_date_that_becomes_known_is_filled_without_a_new_row(factory, tmp_path
     folder = put(tmp_path / "f", one)
     assert apply(factory, folder, one)["pending_available"] == 1
     with factory() as db:
-        add_bars(db, weekdays(date(2026, 12, 1), date(2026, 12, 31)))
+        new_year = date(2027, 1, 1)
+        add_bars(db, weekdays(date(2026, 12, 1), date(2027, 1, 5), new_year))
     result = apply(factory, folder, one)
     assert (result["dated"], result["inserted"]) == (1, 0)
-    assert macro_rows(factory)[0][3] == date(2026, 12, 24)
+    assert macro_rows(factory)[0][3] == date(2027, 1, 4)
 
 
 def test_a_file_that_fails_leaves_nothing_and_the_others_go_on(factory, tmp_path):

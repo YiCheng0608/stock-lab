@@ -18,7 +18,8 @@ Two steps.  ``fetch`` asks each URL of ``FILES`` once and keeps the answers and
 directory, stores each file as raw and writes the rows; it sends no request.
 A file is written whole or not at all: a text that is not a number, a month
 twice or a table that is not the expected one fails it.  A cell with no number
-is NULL with ``value_status`` ``blank``, never 0.
+is NULL with ``value_status`` ``blank``, never 0; so is a 0 of 礦產品 before
+2014-04 (``MINERALS_FROM``), months the source did not give it apart.
 
 Versions (``vintage``): the Taipei date the file was fetched.  A value that has
 not changed adds no row, a changed one adds a row of the new day.  The files
@@ -28,8 +29,13 @@ is **not point-in-time**.
 Dates (``available_date``, the first TWSE session on which a study may use the
 value; ``available_rule`` names the rule).  The rule's own day never counts:
 
-* ``moea_after_23rd_next_month``: the first session after the 23rd of M + 1;
-* ``mof_after_15th_next_month``: the first session after the 15th of M + 1;
+* ``moea_after_next_month_end``: the first session after the last day of M + 1,
+  for M February to November.  經濟部 says the 20th to the 23rd, later over a
+  weekend, and after the Lunar New Year holiday for the two months it can meet:
+* ``moea_january_after_10_march`` (2026-01 came on 4 and 5 March) and
+  ``moea_december_after_10_february`` (2022-12 on 31 January and 1 February);
+* ``mof_after_15th_next_month``: the first session after the 15th of M + 1,
+  but for January ``mof_january_after_february_end``;
 * ``session_after_us_close``: an ETF's day D, the first session after D;
 * ``first_research_session``: the rule's day is before the database's first
   session, so the value was public on every day a study can stand on; dated
@@ -52,7 +58,7 @@ import math
 import re
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -101,12 +107,14 @@ MORNING_QUIET = (8 * 60 + 15, 8 * 60 + 50)
 VALUE = "value"
 BLANK = "blank"
 
-MOEA_RULE = "moea_after_23rd_next_month"
+MOEA_RULE = "moea_after_next_month_end"
+MOEA_JANUARY_RULE = "moea_january_after_10_march"
+MOEA_DECEMBER_RULE = "moea_december_after_10_february"
 MOF_RULE = "mof_after_15th_next_month"
+MOF_JANUARY_RULE = "mof_january_after_february_end"
 ETF_RULE = "session_after_us_close"
 FIRST_RULE = "first_research_session"
 REVISION_RULE = "after_revision"
-RULES = {ORDERS: (23, MOEA_RULE), PRODUCTION: (23, MOEA_RULE), TRADE: (15, MOF_RULE)}
 
 
 class MacroFileError(OfficialDataError):
@@ -120,11 +128,22 @@ class Refused(ValueError):
 # --- dates --------------------------------------------------------------------------
 
 
-def rule_day(source: str, period: str) -> date:
-    """The 23rd (經濟部) or the 15th (財政部) of the month after ``period``."""
+def rule_of(source: str, period: str) -> tuple[date, str]:
+    """The day by which ``period`` is taken as published, and the rule's name
+    (決定 7968711194); a study may use it from the session after that day."""
 
     year, month = int(period[:4]), int(period[5:7])
-    return date(year + month // 12, month % 12 + 1, RULES[source][0])
+    following = date(year + month // 12, month % 12 + 1, 1)
+    month_end = (following + timedelta(days=31)).replace(day=1) - timedelta(days=1)
+    if source == TRADE:
+        if month == 1:
+            return month_end, MOF_JANUARY_RULE
+        return following.replace(day=15), MOF_RULE
+    if month == 1:
+        return date(year, 3, 10), MOEA_JANUARY_RULE
+    if month == 12:
+        return date(year + 1, 2, 10), MOEA_DECEMBER_RULE
+    return month_end, MOEA_RULE
 
 
 class Sessions:
@@ -509,6 +528,16 @@ _MOEA_ITEMS = {
 }
 
 
+# 礦產品 is a 0 in every month before this one, in the orders (from 1984-01) and
+# in 海外生產比 (from 1999-01), and 1,378 and 1.78 in it: not given apart, not none.
+MINERALS = ("goods:礦產品", "overseas:礦產品")
+MINERALS_FROM = "2014-04"
+
+
+def _not_given(obs: Observation) -> bool:
+    return obs.series_code in MINERALS and obs.period < MINERALS_FROM and obs.value == 0
+
+
 def parse_moea(spec: SourceFile, body: bytes) -> list[Observation]:
     """A 經濟部 file.  Codes: ``total:USD``, ``total:TWD``, ``goods:<貨品>``,
     ``area:<地區>``, ``overseas:<貨品>`` and ``ip:<行業代碼>``."""
@@ -550,6 +579,9 @@ def parse_moea(spec: SourceFile, body: bytes) -> list[Observation]:
                 code, label, row[at + 2].strip(), period, *number(row[at + 1], where)
             )
         )
+    out = [
+        replace(o, value=None, value_status=BLANK) if _not_given(o) else o for o in out
+    ]
     return _checked(spec, out)
 
 
@@ -563,6 +595,8 @@ _DIGITS = "一二三四五六七八九"
 SECTIONS = tuple(
     (tens + ones) or "" for tens in ("", "十", "二十") for ones in ("", *_DIGITS)
 )[1:22]
+# Columns kept of each table: the goods, or both flows' total and 21 sections.
+_TRADE_COLUMNS = {"i8121": 24, "i8122": 20, "i8141": 2 * (len(SECTIONS) + 1)}
 HS_TOTAL, HS_REST = "總計", "其他"
 
 
@@ -608,8 +642,8 @@ def parse_mof(spec: SourceFile, body: bytes) -> list[Observation]:
     codes = [column[0] for column in columns if column is not None]
     if len(codes) != len(set(codes)):
         raise MacroFileError(f"{spec.key}: two columns of one name")
-    if spec.title == "i8141" and len(codes) != 2 * (len(SECTIONS) + 1):
-        raise MacroFileError(f"{spec.key}: {len(codes)} columns, not 2 x 22")
+    if len(codes) != (expected := _TRADE_COLUMNS[spec.title]):
+        raise MacroFileError(f"{spec.key}: {len(codes)} columns, not {expected}")
     out: list[Observation] = []
     for row in rows:
         if _YEAR_ROW.fullmatch(row[0].strip()):
@@ -835,7 +869,7 @@ def write_macro(
     for obs in observations:
         counts["observations"] += 1
         counts["blank"] += obs.value_status == BLANK
-        by_rule = rule_day(spec.source, obs.period)
+        by_rule, rule_name = rule_of(spec.source, obs.period)
         old = latest.get((obs.series_code, obs.period))
         if old is not None and (old.value, old.value_status) == (
             obs.value,
@@ -871,7 +905,7 @@ def write_macro(
             continue
         if old is None and (earlier is None or earlier >= vintage):
             counts["inserted"] += 1
-            available, rule = sessions.dated(by_rule, RULES[spec.source][1])
+            available, rule = sessions.dated(by_rule, rule_name)
         else:
             counts["inserted" if old is None else "revised"] += 1
             available, rule = sessions.revised(by_rule, vintage), REVISION_RULE
