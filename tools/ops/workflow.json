@@ -26,5 +26,19 @@
     "daily_at": "04:30",
     "quiet": [["08:15", "08:50"], ["20:20", "20:50"], ["21:15", "23:30"]],
     "anonymous_volumes": "list"
+  },
+  "process_health": {
+    "daily_at": "09:00",
+    "weekly_issues": 2,
+    "limits": {
+      "waiting": 24,
+      "coordinators": 1,
+      "restored_tabs": 1,
+      "disk": 0,
+      "ci_minutes": 12,
+      "ci_cancelled": 20,
+      "handoffs": 15,
+      "schedule_overlap": 0
+    }
   }
 }
