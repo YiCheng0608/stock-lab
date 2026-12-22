@@ -1,5 +1,7 @@
 """Test routing without running product services or writing fixtures."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,7 +10,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
+import pr_live
 from checks import (
     ROOT,
     ac_results,
@@ -710,12 +714,6 @@ class PrRange(unittest.TestCase):
         self.assertEqual((fork, paths), (self.sha["M"], ["docs/x.md"]))
         self.assertEqual(list(commits), [self.sha["P"]])
 
-    def test_ci_passes_the_base_branch_tip_not_the_event_base_sha(self):
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        (run,) = re.findall(r"run: (.*checks\.py pr .*)", workflow)
-        self.assertIn('--base "$(git rev-parse "refs/remotes/origin/$BASE_REF")"', run)
-        self.assertIn("BASE_REF: ${{ github.event.pull_request.base.ref }}", workflow)
-
     def test_base_must_be_a_full_sha(self):
         with self.assertRaises(ValueError):
             pr_changes("master", self.repo)
@@ -845,13 +843,159 @@ class WorkflowTriggers(unittest.TestCase):
         close_task = (ROOT / "tools/ops/close_task.sh").read_text(encoding="utf-8")
         (listed,) = re.findall(r"^integration_branches=\((.*)\)$", close_task, re.M)
         long_lived = ["master", "release/**", *listed.split()]
-        workflow = yaml.load(
-            (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"),
-            Loader=yaml.BaseLoader,
+        # pr.yml's `pr` is a required check too (#1758): a branch it leaves out would wait
+        # for it forever.
+        for name, events in (
+            ("ci.yml", ("pull_request", "push")),
+            ("pr.yml", ("pull_request",)),
+        ):
+            workflow = yaml.load(
+                (ROOT / ".github/workflows" / name).read_text(encoding="utf-8"),
+                Loader=yaml.BaseLoader,
+            )
+            self.assertEqual(
+                [e for e in workflow["on"] if e in ("pull_request", "push")],
+                list(events),
+            )
+            for event in events:
+                with self.subTest(workflow=name, event=event):
+                    self.assertEqual(workflow["on"][event]["branches"], long_lived)
+
+
+class PrWorkflow(unittest.TestCase):
+    """An edited body or a label reruns only the text check, and the two required checks
+    never stand in for each other (#1758).
+
+    With edited, labeled and unlabeled in ci.yml every edit ran the whole suite again and
+    cancelled the run under way: 50 extra runs of 43 heads in the 200 before 2026-12-23.
+    """
+
+    HEAD = "a" * 40
+    TIP = "b" * 40
+
+    def setUp(self):
+        import yaml
+
+        self.workflows = {
+            path.name: yaml.load(
+                path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+            )
+            for path in (ROOT / ".github/workflows").glob("*.yml")
+        }
+
+    def test_an_edit_or_a_label_starts_the_text_check_alone(self):
+        text = {"edited", "labeled", "unlabeled"}
+        code = {"opened", "synchronize", "reopened"}
+        types = {
+            name: set(workflow["on"]["pull_request"]["types"])
+            for name, workflow in self.workflows.items()
+        }
+        self.assertEqual(types, {"ci.yml": code, "pr.yml": code | text})
+
+    def test_each_required_check_comes_from_one_workflow(self):
+        """GitHub takes the newest check of a name on the head: `required` from two workflows
+        would let a green text check hide a red suite."""
+        names = [
+            (job.get("name", key), file)
+            for file, workflow in self.workflows.items()
+            for key, job in workflow["jobs"].items()
+        ]
+        for name, file in (("required", "ci.yml"), ("pr", "pr.yml")):
+            with self.subTest(name):
+                self.assertEqual([f for n, f in names if n == name], [file])
+
+    def test_the_text_check_always_runs_to_its_end(self):
+        """A cancelled or skipped `pr` would block the PR, or pass without reading it."""
+        workflow = self.workflows["pr.yml"]
+        job = workflow["jobs"]["pr"]
+        self.assertNotIn("concurrency", workflow)
+        for key in ("concurrency", "if", "needs", "continue-on-error"):
+            self.assertNotIn(key, job)
+        self.assertEqual(set(workflow["permissions"].values()), {"read"})
+        (step,) = [s for s in job["steps"] if "run" in s]
+        self.assertEqual(step["run"], "python3 -B tools/ci/pr_live.py")
+        self.assertNotIn("continue-on-error", step)
+        # The text itself is read by pr_live.py, never taken from the event.
+        self.assertEqual(
+            set(step["env"]), {"TOKEN", "PR_NUMBER", "HEAD_SHA", "PYTHONUTF8"}
         )
-        for event in ("pull_request", "push"):
-            with self.subTest(event=event):
-                self.assertEqual(workflow["on"][event]["branches"], long_lived)
+
+    def live(self, *, code=0, changed=(), runs=()) -> tuple[int, dict, list]:
+        """pr_live.main() on a PR with two labels; (exit code, checks.py's environment, its
+        command). `changed` are the times its base was changed, `runs` ci.yml's runs."""
+        # A full first page, so the base change is on the second.
+        events = [{"event": "labeled", "created_at": "2026-12-23T00:00:00Z"}] * 100
+        events += [{"event": "base_ref_changed", "created_at": t} for t in changed]
+        pull = {
+            "body": "the body now",
+            "labels": [{"name": "x"}, {"name": "y"}],
+            "base": {"ref": "master"},
+        }
+
+        def get(path):
+            if path == "pulls/7":
+                return pull
+            if path.startswith("issues/7/events?"):
+                page = int(path.rpartition("=")[2])
+                return events[100 * (page - 1) : 100 * page]
+            self.assertIn(f"workflows/ci.yml/runs?event=pull_request&head_sha={self.HEAD}", path)  # fmt: skip
+            return {"workflow_runs": [{"created_at": t} for t in runs]}
+
+        env = {
+            "PR_NUMBER": "7",
+            "HEAD_SHA": self.HEAD,
+            "TOKEN": "t0ken",
+            # What the event said: older than the PR now.
+            "PR_BODY": "the body before",
+        }
+        with (
+            unittest.mock.patch.dict(os.environ, env),
+            unittest.mock.patch.object(pr_live, "get", get),
+            unittest.mock.patch.object(
+                pr_live.subprocess, "check_output", return_value=self.TIP + "\n"
+            ) as tip,
+            unittest.mock.patch.object(
+                pr_live.subprocess,
+                "run",
+                return_value=subprocess.CompletedProcess([], code),
+            ) as run,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            result = pr_live.main()
+        self.assertEqual(tip.call_args.args[0][-1], "refs/remotes/origin/master")
+        return result, run.call_args.kwargs["env"], run.call_args.args[0]
+
+    def test_it_judges_the_text_and_labels_as_they_are_now(self):
+        code, env, command = self.live()
+        self.assertEqual(code, 0)
+        self.assertEqual(env["PR_BODY"], "the body now")
+        self.assertEqual(json.loads(env["PR_LABELS"]), ["x", "y"])
+        self.assertNotIn("TOKEN", env)
+        # The base branch tip as fetched, not the event's base.sha (PrRange).
+        self.assertEqual(command[-3:], ["pr", "--base", self.TIP])
+
+    def test_a_refused_text_is_red(self):
+        self.assertEqual(self.live(code=1)[0], 1)
+
+    def test_a_changed_base_is_red_until_the_suite_ran_again(self):
+        """`required` of the run against the old base stays on the head: only a run created
+        after the change counts."""
+        before, change, after = (f"2026-12-23T0{h}:00:00Z" for h in (1, 2, 3))
+        self.assertEqual(self.live(changed=[change], runs=[before])[0], 1)
+        self.assertEqual(self.live(changed=[change], runs=[after, before])[0], 0)
+        self.assertEqual(self.live(changed=[before, after], runs=[change])[0], 1)
+        # A head no run started on has no `required` either, so nothing stale to refuse.
+        self.assertEqual(self.live(changed=[change])[0], 0)
+
+    def test_an_api_that_does_not_answer_is_red_not_green(self):
+        env = {
+            "GITHUB_API_URL": "http://127.0.0.1:9",
+            "GITHUB_REPOSITORY": "o/r",
+            "TOKEN": "t0ken",
+            "PR_LIVE_RETRY_SECONDS": "0",
+        }
+        with unittest.mock.patch.dict(os.environ, env), self.assertRaises(OSError):
+            pr_live.get("pulls/7")
 
 
 class EnvExample(unittest.TestCase):
@@ -1068,10 +1212,13 @@ class CheckoutTime(unittest.TestCase):
     def test_every_full_checkout_job_has_room_for_a_slow_fetch(self):
         import yaml
 
-        jobs = yaml.load(
-            (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"),
-            Loader=yaml.BaseLoader,
-        )["jobs"]
+        jobs = {
+            name: job
+            for path in (ROOT / ".github/workflows").glob("*.yml")
+            for name, job in yaml.load(
+                path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+            )["jobs"].items()
+        }
         full = [
             name
             for name, job in jobs.items()
@@ -1080,7 +1227,7 @@ class CheckoutTime(unittest.TestCase):
                 for step in job.get("steps", [])
             )
         ]
-        self.assertIn("changes", full)
+        self.assertLessEqual({"changes", "pr"}, set(full))
         for name in full:
             with self.subTest(job=name):
                 self.assertGreaterEqual(
@@ -1101,10 +1248,10 @@ class BackendTime(unittest.TestCase):
 
     By 2026-11-14 the whole suite took 803 to about 1220 seconds on one runner, and PR #741's
     run 43638579583 passed the 20 minutes (#746). Split in two shards, the rest one reached
-    the 20 minutes in run 46267382819 (#1165); it now runs as four side by side
-    (suite_split.py BACKEND_SHARDS), estimated at 316 to 561 seconds a shard over seven runs
-    of 2026-11-29: the 20 minutes stay, with each shard expected at no more than 0.6 of
-    them (12 minutes) on the slowest runner seen.
+    the 20 minutes in run 46267382819 (#1165); in four the slowest took 900 seconds (run
+    51057058823). It now runs as eight side by side (suite_split.py BACKEND_SHARDS, #1758),
+    estimated at some 360 seconds each and 600 on a runner 1.6 times slower than the
+    fastest: the 20 minutes stay, with each shard expected at no more than half of them.
     """
 
     PYTEST_MINIMUM = 20
@@ -1243,8 +1390,8 @@ class BackendParallel(unittest.TestCase):
 class RequiredJob(unittest.TestCase):
     """A run cancelled for another run of the same PR head leaves required green (#421).
 
-    Opening a PR and labeling it start two runs on one head; concurrency cancels the
-    first, and its required, run by always() on needs that are all cancelled, used to be
+    Opening a PR and labeling it started two runs on one head until #1758, as closing and
+    reopening it at once still does; concurrency cancels the first, and its required, run by always() on needs that are all cancelled, used to be
     a failure that kept the PR BLOCKED although the other run passed. The tests run the
     script of required's step from ci.yml against a local stand-in for the Actions API:
     a needs failure is still red, and a cancelled run is green only when a newer run of

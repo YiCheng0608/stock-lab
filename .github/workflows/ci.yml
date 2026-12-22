@@ -6,8 +6,9 @@ on:
   # integration_branches in tools/ops/close_task.sh.
   pull_request:
     branches: [master, 'release/**']
-    # edited and (un)labeled rerun the pr gate when the body or labels change.
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    # Not edited or (un)labeled: the body and the labels are pr.yml's (#1758). Listed here
+    # they would start the whole suite again and cancel the head's run under way.
+    types: [opened, synchronize, reopened]
   push:
     branches: [master, 'release/**']
   # Master's full suite every night (22:40 Taipei) and on demand: changes, backend and
@@ -69,34 +70,10 @@ jobs:
       - name: lint
         run: python -B tools/ci/checks.py lint --base "$BASE_SHA"
 
-  # PR body, labels and commit messages (tools/ci/checks.py pr). The event fields go through
-  # env: so their text is never part of the shell script.
-  pr:
-    name: pr
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    # The whole-history checkout has taken 5 minutes (tools/ci/test_checks.py CheckoutTime).
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # The base branch tip as fetched now, not BASE_SHA: pull_request.base.sha stays at its
-      # old value after master moves, and an edited/labeled rerun checks out a merge ref that
-      # already contains master's newer commits. checks.py diffs from the merge-base.
-      - name: pr
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: python3 -B tools/ci/checks.py pr --base "$(git rev-parse "refs/remotes/origin/$BASE_REF")"
-
   # The whole backend/tests directory on every core with pytest-xdist (#442), after a week
-  # beside the serial job with the same results (#379), in four shards side by side (#746,
-  # #1165): ops and monitor, the tests of the tools/ops scripts, research, the research and
-  # strategy-list tests, and rest, every other file (tools/ci/suite_split.py BACKEND_SHARDS
-  # and SHARD_FILES). A failing, erroring or hung pytest fails its shard, and required with
+  # beside the serial job with the same results (#379), in eight shards side by side (#746,
+  # #1165, #1758); what each runs is in tools/ci/suite_split.py (BACKEND_SHARDS and
+  # SHARD_FILES), a file of no list in rest. A failing, erroring or hung pytest fails its shard, and required with
   # it; fail-fast is off so the other shards still report.
   backend:
     name: backend (${{ matrix.shard }})
@@ -106,19 +83,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ops, monitor, research, rest]
+        shard: [ops, close, monitor, runtime, research, rounds, data, rest]
     env:
       SHARD: ${{ matrix.shard }}
-    # The whole suite on one runner took 462 seconds at the median in #379's week and 803 to
-    # about 1220 by 2026-11-14 (run 43641113253 and Issue #746), one PR (run 43638579583)
-    # past this step's 20 minutes. Split in two, the rest shard reached 1142 seconds (run
-    # 46263970232) and then the 20 minutes (run 46267382819, #1165). In four, a shard's test
-    # time in seven runs of 2026-11-29 was 1104 to 2085 seconds on 4 workers, an estimated
-    # 316 to 561 seconds of step (a quarter of it, 40 more to collect), the most on a runner
-    # 1.6 times slower than the fastest: under 0.6 of the 20 minutes (720 seconds); a hang
-    # still leaves the Summary step time to run;
-    # 10 more for the checkout (5 minutes at its slowest, CheckoutTime), setup and pip
-    # (tools/ci/test_checks.py BackendTime).
+    # The whole suite on one runner reached this step's 20 minutes (run 43638579583, #746), and
+    # so did the larger of two shards (run 46267382819, #1165). In four the slowest took 900
+    # seconds (run 51057058823); in eight each is estimated at some 360 (#1758), about 600 on a
+    # runner 1.6 times slower than the fastest, half of the 20 minutes; a hang still leaves the
+    # Summary step time to run; 10 more for the checkout (5 minutes at its slowest,
+    # CheckoutTime), setup and pip (tools/ci/test_checks.py BackendTime).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -319,17 +292,28 @@ jobs:
       # The list is tools/ci/docker_suite.json. The whole suite is also collected, not run, so the
       # suite job compares both jobs with the suite as the image sees it. /suite is where the
       # reports go: the container's user (uid 1000) is not the runner's, hence chmod.
+      # The list runs on every core (#1758; one process took 590 seconds in run 51057058823).
+      # The image has no pytest-xdist (it comes from the lock, as the backend job says), so the
+      # backend job's pinned versions, pure Python, are mounted beside it. The collection runs
+      # in a second container meanwhile; its output is printed when both are done.
       - name: pytest in the container
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/suite"
           chmod 777 "$RUNNER_TEMP/suite"
+          python3 -m pip install --disable-pip-version-check --no-cache-dir --no-deps --target "$RUNNER_TEMP/xdist" pytest-xdist==3.8.0 execnet==2.1.1
           python3 -B tools/ci/suite_split.py args --prefix backend/ > "$RUNNER_TEMP/suite/selectors.txt"
           mapfile -t selectors < "$RUNNER_TEMP/suite/selectors.txt"
           test "${#selectors[@]}" -gt 0
-          pytest=(docker run --rm -v "$PWD/.git:/app/.git:ro" -v "$RUNNER_TEMP/suite:/suite" -e PYTHONPATH=/app/backend:/app/tools/ci "$IMAGE" python -B -m pytest -p no:cacheprovider -p suite_split)
-          "${pytest[@]}" -qq --collect-only --suite-report /suite/image-collect.json backend/tests
-          "${pytest[@]}" -q -rA --suite-report /suite/docker.json "${selectors[@]}"
+          run=(docker run --rm -v "$PWD/.git:/app/.git:ro" -v "$RUNNER_TEMP/suite:/suite" -v "$RUNNER_TEMP/xdist:/xdist:ro")
+          pytest=("$IMAGE" python -B -m pytest -p no:cacheprovider -p suite_split)
+          "${run[@]}" -e PYTHONPATH=/app/backend:/app/tools/ci "${pytest[@]}" -qq --collect-only --suite-report /suite/image-collect.json backend/tests > "$RUNNER_TEMP/collect.log" 2>&1 &
+          collect=$!
+          status=0
+          "${run[@]}" -e PYTHONPATH=/app/backend:/app/tools/ci:/xdist "${pytest[@]}" -q -rA --durations=30 -n "$(nproc)" --dist loadgroup --suite-report /suite/docker.json "${selectors[@]}" || status=$?
+          wait "$collect" || { status=$?; echo "collect-only failed"; }
+          cat "$RUNNER_TEMP/collect.log"
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -369,8 +353,12 @@ jobs:
         run: |
           python3 -B tools/ci/suite_split.py verify \
             --backend "$RUNNER_TEMP/suite/backend-ops.json" \
+            --backend "$RUNNER_TEMP/suite/backend-close.json" \
             --backend "$RUNNER_TEMP/suite/backend-monitor.json" \
+            --backend "$RUNNER_TEMP/suite/backend-runtime.json" \
             --backend "$RUNNER_TEMP/suite/backend-research.json" \
+            --backend "$RUNNER_TEMP/suite/backend-rounds.json" \
+            --backend "$RUNNER_TEMP/suite/backend-data.json" \
             --backend "$RUNNER_TEMP/suite/backend-rest.json" \
             --docker "$RUNNER_TEMP/suite/docker.json" \
             --image "$RUNNER_TEMP/suite/image-collect.json" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -475,7 +463,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # A pull request diffs from the merge-base with the base branch tip as fetched now (see the pr job).
+      # A pull request diffs from the merge-base with the base branch tip as fetched now (see pr.yml).
       - name: Plan
         id: plan
         env:
@@ -576,7 +564,7 @@ jobs:
   required:
     name: required
     if: always()
-    needs: [changes, repository, pr, backend, docker, suite, frontend, frontend-image, compose, verify]
+    needs: [changes, repository, backend, docker, suite, frontend, frontend-image, compose, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Reads the runs of this workflow to tell a run cancelled for a newer one (#421).
@@ -586,8 +574,9 @@ jobs:
       RESULTS: ${{ toJSON(needs) }}
       EVENT: ${{ github.event_name }}
       TOKEN: ${{ github.token }}
-    # Opening a PR and labeling it start two runs on one head, and concurrency cancels the
-    # first; always() still runs required there. A needs failure is always red. A cancelled
+    # Two events on one head (a PR opened, then closed and reopened) start two runs, and
+    # concurrency cancels the first; always() still runs required there. The PR's text is not
+    # here: pr.yml's `pr` is a required check of its own (#1758). A needs failure is always red. A cancelled
     # run passes only when another run of the same workflow, PR and head, created no
     # earlier and not cancelled, exists, whose own required then decides; otherwise it
     # stays red (tools/ci/test_checks.py RequiredJob).
@@ -629,8 +618,6 @@ jobs:
           assert jobs['changes']['result'] == 'success', jobs
           assert jobs['repository']['result'] == 'success', jobs
           assert jobs['verify']['result'] == 'success', jobs
-          pr = 'success' if os.environ['EVENT'] == 'pull_request' else 'skipped'
-          assert jobs['pr']['result'] == pr, jobs
           for job, flag in [('backend', 'python'), ('docker', 'python'), ('suite', 'python'), ('frontend', 'frontend'), ('frontend-image', 'frontend')]:
               required = jobs['changes']['outputs'].get(flag)
               assert required in ('true', 'false'), jobs

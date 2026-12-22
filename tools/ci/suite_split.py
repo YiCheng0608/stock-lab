@@ -35,31 +35,60 @@ MANIFEST = Path(__file__).with_name("docker_suite.json")
 
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 
-# The backend job is a matrix of shards side by side (#746, #1165). The whole suite on one
-# runner took 13 to 20 minutes against its 20-minute step limit (#746), and split in two the
-# rest shard alone took 1208 seconds in run 46267382819 (#1165). Each listed shard runs the
-# files of its list (SHARD_FILES): "ops" and "monitor" the tests of the tools/ops scripts,
-# which start a Python fake for every orca, gh or docker call, "research" the research and
-# strategy-list tests. REST_SHARD runs every other file, so a new test file lands there
-# without being listed. The suite job checks that the reports together collect the whole
-# suite, that no test is in two shards, and the lists themselves (shard_problems).
-BACKEND_SHARDS = ("ops", "monitor", "research", "rest")
+# The backend job is a matrix of shards side by side (#746, #1165, #1758). The whole suite on
+# one runner took 13 to 20 minutes against its 20-minute step limit (#746), split in two the
+# rest shard alone took 1208 seconds in run 46267382819 (#1165), and split in four the slowest
+# took 900 (run 51057058823, 11466 seconds of tests). In eight each has about 1420 seconds of
+# tests by that run's junit reports, some 360 on 4 workers; two PRs at once then have 18 long
+# jobs (8 shards and docker each) against the 20 GitHub runs at a time. Each listed shard runs
+# the files of its list (SHARD_FILES):
+#   ops       dispatch.sh, patrol.sh, the master index, the memory check, the wake listener
+#   close     close_task.sh, deploy.sh, sweep.sh
+#   monitor   monitor.sh, take_over.sh, the verify tools
+#   runtime   the watchdog, worker.job and serve, the notify card, close_task.sh's cleanup
+#   research  the research and strategy-list tests, rounds 4 to 7
+#   rounds    the later research rounds
+#   data      identity guards, migrations, collection and backfill
+# REST_SHARD runs every other file, so a new test file lands there without being listed. The
+# suite job checks that the reports together collect the whole suite, that no test is in two
+# shards, and the lists themselves (shard_problems). To rebalance, add up the times in the
+# junit-backend-<shard> artifacts of a run.
+BACKEND_SHARDS = (
+    "ops",
+    "close",
+    "monitor",
+    "runtime",
+    "research",
+    "rounds",
+    "data",
+    "rest",
+)
 REST_SHARD = "rest"
 SHARD_FILES: dict[str, tuple[str, ...]] = {
     "ops": (
         "tests/test_coordinator_scripts.py",
-        "tests/test_deploy.py",
         "tests/test_master_index.py",
         "tests/test_memory_check.py",
         "tests/test_wake_listener.py",
     ),
+    "close": (
+        "tests/test_close_task.py",
+        "tests/test_deploy.py",
+        "tests/test_sweep.py",
+    ),
     "monitor": (
+        # Every test starts monitor.sh or patrol.sh (#1514).
         "tests/test_event_monitor.py",
-        # Every test starts monitor.sh or patrol.sh (#1514; it was in rest).
         "tests/test_event_sources.py",
         "tests/test_take_over.py",
         "tests/test_verify_tools.py",
+    ),
+    "runtime": (
+        "tests/test_close_task_cleanup.py",
+        "tests/test_notify_card.py",
         "tests/test_watchdog.py",
+        "tests/test_worker_job.py",
+        "tests/test_worker_serve.py",
     ),
     "research": (
         "tests/test_action_tier_store.py",
@@ -93,10 +122,28 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_reduction_adjust.py",
         "tests/test_regime_report.py",
         "tests/test_research_bar_exclusions.py",
-        "tests/test_research_transfers.py",
         "tests/test_research_definitions.py",
         "tests/test_research_load_identical.py",
         "tests/test_research_report.py",
+        "tests/test_research_transfers.py",
+        "tests/test_strategy_ablation.py",
+        "tests/test_strategy_board.py",
+        "tests/test_strategy_formula_migration.py",
+        "tests/test_strategy_index_conditions.py",
+        "tests/test_strategy_levels.py",
+        "tests/test_strategy_lists.py",
+        "tests/test_strategy_regime.py",
+        "tests/test_strategy_registry.py",
+        "tests/test_trade_research.py",
+        "tests/test_x4_list.py",
+        "tests/test_round4_research.py",
+        "tests/test_round5_research.py",
+        "tests/test_round6_research.py",
+        "tests/test_round7_research.py",
+    ),
+    "rounds": (
+        "tests/test_round8_research.py",
+        "tests/test_round9_research.py",
         "tests/test_round10_research.py",
         "tests/test_round11_research.py",
         "tests/test_round12_research.py",
@@ -137,22 +184,31 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round57_research.py",
         "tests/test_round58_research.py",
         "tests/test_round59_research.py",
-        "tests/test_round4_research.py",
-        "tests/test_round5_research.py",
-        "tests/test_round6_research.py",
-        "tests/test_round7_research.py",
-        "tests/test_round8_research.py",
-        "tests/test_round9_research.py",
-        "tests/test_strategy_ablation.py",
-        "tests/test_strategy_board.py",
-        "tests/test_strategy_formula_migration.py",
-        "tests/test_strategy_index_conditions.py",
-        "tests/test_strategy_levels.py",
-        "tests/test_strategy_lists.py",
-        "tests/test_strategy_regime.py",
-        "tests/test_strategy_registry.py",
-        "tests/test_trade_research.py",
-        "tests/test_x4_list.py",
+    ),
+    "data": (
+        "tests/test_alembic_env_identity_guard.py",
+        "tests/test_database_readiness.py",
+        "tests/test_init_db_special_path.py",
+        "tests/test_instrument_identity_migration.py",
+        "tests/test_maintenance_cli.py",
+        "tests/test_settlement_identity_migration.py",
+        "tests/test_startup_instrument_identity.py",
+        "tests/test_startup_settlement_identity.py",
+        "tests/test_etf_listing_membership_collection.py",
+        "tests/test_official_membership_collection.py",
+        "tests/test_quarterly_statements.py",
+        "tests/test_quarterly_statements_collect.py",
+        "tests/test_backfill.py",
+        "tests/test_daily_schedule.py",
+        "tests/test_audit.py",
+        "tests/test_data_check.py",
+        "tests/test_insider_backfill.py",
+        "tests/test_valuation_backfill.py",
+        "tests/test_monthly_revenue.py",
+        "tests/test_monthly_revenue_company.py",
+        "tests/test_corporate_action_sync.py",
+        "tests/test_institutional_revisions.py",
+        "tests/test_institutional_refetch.py",
     ),
 }
 
