@@ -95,6 +95,9 @@ SCANNED = (
             "process_health.py",
             "process_health.sh",
             "process_health_weekly.py",
+            # #1761: the end of the old coordinator's session, and the tabs Orca opens again
+            "end_session.py",
+            "retired_tabs.py",
         )
     ),
     ROOT / "tools" / "ops" / "prompts" / "process_health_v2.md",

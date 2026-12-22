@@ -187,6 +187,29 @@ grep -q '"ok": *false' "$d/$key.json" 2>/dev/null && exit 1
 exit 0
 """
 
+# Orca lists a terminal no more once it is closed (#1761): the hook of terminal close, for the
+# fixtures whose orca_terminal_list.json the scripts read back. A close that fails, or with
+# <fake>/close_ignored, leaves it.
+CLOSE_DROPS_THE_TERMINAL = r"""d="$FAKE_DIR"
+grep -q '"ok": *false' "$d/orca_terminal_close.json" 2>/dev/null && exit 0
+[ -f "$d/close_ignored" ] && exit 0
+"$STOCK_PYTHON" - "$d" <<'EOF'
+import json, sys
+from pathlib import Path
+fake = Path(sys.argv[1])
+words = (fake / "orca_calls.log").read_text("utf-8").splitlines()[-1].split()
+handle = words[words.index("--terminal") + 1]
+path = fake / "orca_terminal_list.json"
+doc = json.loads(path.read_text("utf-8"))
+rows = doc["result"]["terminals"]
+tabs = [r.get("tabId") for r in rows if r["handle"] == handle and "tabId" in r]
+doc["result"]["terminals"] = [
+    r for r in rows if r["handle"] != handle and r.get("tabId", "") not in tabs
+]
+path.write_text(json.dumps(doc), "utf-8")
+EOF
+"""
+
 # A <fake>/<key>.fail file makes that call exit 1 with the file's text on stderr (key
 # gh_comments for the comments listing, else gh_<sub1>_<sub2>). <key>.sleep holding N
 # makes it hang N seconds, <key>.stderr is written to stderr, <key>.hook is run (bash)
@@ -1374,6 +1397,7 @@ def close(h: Harness):
             }
         ),
     )
+    h.write("orca_terminal_close.hook", CLOSE_DROPS_THE_TERMINAL)
     h.answer("orca_terminal_wait", _ok({"wait": {"satisfied": True}}))
     h.write("branches.txt", "master\ntask/282-dryrun\n")
     # Another task's worktree: --extra-dir must never reach it. (The task's own worktree

@@ -47,6 +47,8 @@
 # Beside the polls, resident and not --record-only, it starts disk_guard.sh tick every 10
 # minutes in the background (#1760): the cleanup when the disk runs low, and once a day.
 # process_health.sh tick goes the same way (#1762): the daily process check.
+# In the same way, with a real orca, it runs retired_tabs.py each poll (#1761): the tab of a
+# retired coordinator that Orca opened again is closed.
 #
 # Usage: monitor.sh [options]
 #   --once            one poll, then exit
@@ -528,6 +530,22 @@ health_tick() {
   health_pid=$!
 }
 
+# The tabs of retired coordinators (#1761), where the project has it: in the background as
+# above, one run at a time. What it closes, and what it leaves alone: retired_tabs.py. Not
+# through a script in place of orca: the sessions are this host's.
+tabs_pid=""
+tabs_tick() {
+  [ "$once" = 0 ] && [ "$record_only" = 0 ] && [ -f "$script_dir/retired_tabs.py" ] || return 0
+  [ "$orca_exe" != none ] && [ ${#orca_runner[@]} = 0 ] || return 0
+  [ -z "$tabs_pid" ] || ! kill -0 "$tabs_pid" 2>/dev/null || return 0
+  (
+    out="$("$python" -X utf8 "$script_dir/retired_tabs.py" "$logs" --orca "$orca_exe" 2>&1)" ||
+      out="failed exit=$? $(printf '%s\n' "$out" | tail -n 1)"
+    [ -z "$out" ] || while IFS= read -r line; do log retired_tabs "$line" >/dev/null; done <<<"$out"
+  ) &
+  tabs_pid=$!
+}
+
 # A stop file left from before this start was meant for an earlier monitor.
 stop_file="$logs/monitor.stop"
 [ -e "$stop_file" ] && rm -f "$stop_file" && log stop_file_removed "" >/dev/null
@@ -538,6 +556,7 @@ log start "interval_s=$interval pid=$$$who" >/dev/null
 while :; do
   disk_tick
   health_tick
+  tabs_tick
   poll
   [ "$once" = 1 ] && break
   # In the background, so a TERM ends the monitor now, not after the sleep.
