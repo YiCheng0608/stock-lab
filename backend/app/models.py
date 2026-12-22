@@ -1221,6 +1221,73 @@ class PatentGrant(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class TrademarkRegistration(Base):
+    """One owner of one registered trademark of one 商標公報 issue (Issue #1748).
+
+    智慧局's 商標註冊案公報 ``RegContent.xml`` (卷 ``volume``, 期 ``issue``), only the
+    registrations with an owner at a Taiwan address; every owner of such a
+    registration is a row (``owner_seq`` its place in the file, ``owner_count``
+    how many).  ``announce_date`` the issue's 公告日 (``data_as_of``);
+    ``mark_type`` 0 商標、1 團體商標、2 證明標章、3 團體標章; ``classes`` the Nice
+    classes in the file's order (``009,035``), ``class_count`` how many;
+    ``owner_region`` the county or city, or the country.  A value the file lacks
+    is NULL, never 0.
+
+    ``owner_name_zh`` and ``owner_name_en`` are a company's only: an owner whose
+    name does not end as a company's (a person, a school, an association) has
+    both NULL, counted in the issue's ``ingestion_runs`` row.
+
+    ``instrument_id``, ``parent_instrument_id``, ``match_method`` and
+    ``match_basis`` as in ``PatentGrant`` (the same name map);
+    ``available_date`` the second TWSE session after the 公告日, NULL until
+    known.  Only the research database is written
+    (``worker.trademark_gazette``); the production one has the empty table.
+    """
+
+    __tablename__ = "trademark_registrations"
+    __table_args__ = (
+        UniqueConstraint(
+            "volume",
+            "issue",
+            "register_number",
+            "owner_seq",
+            name="uq_trademark_registrations",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    volume: Mapped[int] = mapped_column(Integer)
+    issue: Mapped[int] = mapped_column(Integer)
+    announce_date: Mapped[date] = mapped_column(Date, index=True)
+    register_number: Mapped[str] = mapped_column(String(20))
+    application_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    filing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    mark_type: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    service_mark: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    class_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    classes: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    owner_count: Mapped[int] = mapped_column(Integer)
+    owner_seq: Mapped[int] = mapped_column(Integer)
+    owner_name_zh: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    owner_name_en: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    owner_region: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    instrument_id: Mapped[int | None] = mapped_column(
+        ForeignKey("instruments.id"), nullable=True, index=True
+    )
+    parent_instrument_id: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, index=True
+    )
+    match_method: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    match_basis: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    available_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # second_session_after_announce.
+    available_rule: Mapped[str] = mapped_column(String(40))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    data_as_of: Mapped[date] = mapped_column(Date)
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class CommodityPrice(Base):
     """One value of one commodity price series' period as known from one day (#1559).
 
