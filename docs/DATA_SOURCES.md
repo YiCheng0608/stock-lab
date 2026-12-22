@@ -1385,7 +1385,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | --- | --- | --- | --- | --- | --- |
 | **A：每天收大項**（選定） | TWSE OpenAPI `t187ap07_L_<格式>`（資產負債）、`t187ap06_L_<格式>`（綜合損益）；TPEx `mopsfin_t187ap07_O_<格式>`、`mopsfin_t187ap06_O_<格式>`。格式有 `ci`、`basi`、`bd`、`fh`、`ins`、`mim` 六種 | 資產負債只有大項：流動／非流動資產、資產總計、流動／非流動負債、負債總計、股本、歸屬母公司權益、權益總計等。綜合損益從營收到 EPS，含本期淨利與歸屬母公司淨利 | 只有最新一季，沒有年季參數；每天重新出表 | 全市場每天 24 個（6 格式 × 2 表 × 2 市場）；`ci` 每個約 1 MB，其他格式 10～30 KB | 沒有現金流量表，也沒有現金、應收、存貨、借款等明細；換季後沒有上一季，晚申報與更正收不到（同系列 `t187ap14_L` 是這樣，見[季度財報回補](#季度財報回補)「daily 自動回補」，本系列的換季日還沒實測） |
 | **B：每季收現金流量**（選定） | MOPS 新站 `POST https://mops.twse.com.tw/mops/api/t164sb05`，JSON `{"companyId","dataType":"2","year":<民國年>,"season","subsidiaryCompanyId":""}` | 現金流量表全表，有本期 YTD 與去年同期兩欄；`reportType` 標合併或個體 | 可指定年季（113 年第 2 季也查得到） | 一家一季 1 個，全市場每季約 1,950 個；3.5 秒間隔約 2 小時 | 新站沒有 robots.txt（[官方來源共同限制](#官方來源共同限制)）；新站的 `api/t163sb05` 回 302，彙總頁仍只在舊站 |
-| C：XBRL 整包（不用） | 研究 DB 現行的 `tifrs-<年>Q<季>.zip`（[下市股的季度 EPS](#下市股的季度-epsxbrl-整包)） | `quarterly_statements` 全部欄位 | 可指定季，含之後下市的公司 | 一季 1 個；近 8 季每包 79～132 MB，下載 7～25 分鐘，常在中途斷線 | MOPS 舊站，robots.txt 那題還等使用者（[評估過暫不收的來源](#評估過暫不收的來源)「robots.txt」）。當季的包會重建：2026-11-20～28 抓的近 4 季，成員時間戳就是抓取前後幾天 |
+| C：XBRL 整包（不用） | 研究 DB 現行的 `tifrs-<年>Q<季>.zip`（[下市股的季度 EPS](#下市股的季度-epsxbrl-整包)） | `quarterly_statements` 全部欄位 | 可指定季，含之後下市的公司 | 一季 1 個；近 8 季每包 79～132 MB，下載 7～25 分鐘，常在中途斷線 | MOPS 舊站，robots.txt 全站禁止，新用途不加（[MOPS 舊站與電子書的搬移](#mops-舊站與電子書的搬移)）。當季的包會重建：2026-11-20～28 抓的近 4 季，成員時間戳就是抓取前後幾天 |
 
 - **核對**（0 個請求，對研究 DB 的 2026Q3）：
   - A：上市 `ci` 995 家、上櫃 `ci` 838 家、上市 `basi` 9 家，歸屬母公司權益與歸屬母公司淨利全部相同。個體報表的公司（上市 62、上櫃 102、`basi` 3）這兩欄空白，改取「權益總計」「本期淨利（淨損）」就相同。這和整包的 `FALLBACKS` 是同一條規則。
@@ -1464,6 +1464,41 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 - **raw 與續跑**：每個回應存一列 `raw_payloads`（`source=mops`），`endpoint` 是 `…/ajax_t05st10_ifrs?co_id=<代號>&year=<民國年>&month=<月>`，內容是表單與 HTML。發請求前先找同一個鍵的已存回應：檔案的 sha256 要和 `raw_payloads` 那列相同、內容要通過檢查，有就重讀、不重抓；分類結果也是從已存的回應重讀，所以沒有另外的表。中斷後重跑就接著做，失敗的那一個下次再問。
 - **請求規則**：同一 host 每個請求間隔至少 5 秒；台北 20:30～23:30 與 08:00～09:00 不發，下一個請求（等完間隔之後）會落在這兩段時就停，run 標 `partial`，之後重跑接續；不重試；封鎖頁（`查詢過於頻繁` 等）、非 200、空回應、傳輸錯誤或認不得的頁面連續 3 次就停。`--max-requests N` 限制這次最多發幾個（已存的不算）；`--plan` 只印對象與請求數，不發請求、不寫入；`company-classify --plan` 另印已有存檔回應、不再問的檔數與各自的類別（`answered`）。
 - **run**：`run_type` 是 `revenue_transfer_copy`／`revenue_company_classify`／`revenue_company_backfill`，metadata 有每家（每月）的結果、raw id 與中止原因；每個請求之後 commit，跑到一半也讀得到。例外時 run 記 `failed` 與已完成的部分，再把例外拋出。
+
+### MOPS 舊站與電子書的搬移
+
+`mopsov.twse.com.tw`（MOPS 舊站）與 `doc.twse.com.tw`（TWSE 電子書）的 robots.txt 對所有 UA 全站禁止（[評估過暫不收的來源](#評估過暫不收的來源)「robots.txt」）。使用者 2026-12-22 決定（[#1 7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 2 點）：
+
+- **現有的 collect 與回補暫時照舊**，搬完前不中斷每天的資料；
+- **逐步搬走**，一項一張單，搬完就停止存取；搬不了的回來問使用者；
+- **新用途不加**：`stapap1`、年報文字與之後的新回補都不抓這兩個 host。
+
+替代來源由 [#1746](https://github.com/YiCheng0608/stock-lab/issues/1746) 在 2026-12-22 實測（95 個請求，這兩個 host 0 個）。MOPS 新站的頁分兩種：單一公司頁由新站自己的 `api/<頁>` 回 JSON；彙總頁（`t163sb04`、`t163sb05`、`t21sc04_ifrs`、`t56sb21_q3`、`t203sb02`）只向 `api/redirectToOld` 要舊站網址，仍算舊站，不能當替代。
+
+| 現在的端點 | 誰用 | 替代 | 比對與限制 |
+| --- | --- | --- | --- |
+| `ajax_t05st03`（公司基本資料） | daily 的 theme_discovery；手動 `themes verify` | 新站 `POST https://mops.twse.com.tw/mops/api/t05st03`，`{"companyId"}`，取 `result.mainBusiness.value` | 引文抽 7 家：2 家原樣相符，5 家只差新站把換行寫成「、」，核對時要先去掉。不繼續公開發行的公司回 `code` 500 |
+| `ajax_t163sb04`（季報彙總） | daily 的 period_backfill；手動 `fundamentals backfill` | 最新一季用每天已收的 OpenAPI `t187ap14`；換季後的缺漏用新站 `api/t164sb04`；歷史用 `mopsfin` 的 `compare/data`（下面） | 2026Q3 上市 1,088、上櫃 900 家，營收與 EPS 差異 0。申報尖峰時 OpenAPI 比舊站晚 1 個交易日，先不接受：等 `t51sb10` 實測後，和月營收用同一套做法（下面的「順序」） |
+| `t21sc03`（月營收彙總） | daily 的 period_backfill（每月 1～20 日）；手動 `revenue backfill` | 期限後用每天已收的 OpenAPI `t187ap05`；新掛牌、更正與歷史用新站 `api/t05st10_ifrs`（`{"companyId","dataType":"2","year","month","subsidiaryCompanyId":""}`） | 2026-11 上市 1,090、上櫃 900 家差異 0，舊站多 6 家新掛牌的。**期限前**沒有彙總來源：11 月的 OpenAPI 上櫃 12/11、上市 12/14 的 daily 才換月，舊站 12/2 起逐日就有。候選是新站 `api/home_page/t51sb10` 的當日申報清單加單一公司頁，實測當時清單是空的，要在月初申報期再驗 |
+| `ajax_t05st10_ifrs`（單一公司月營收） | 研究 DB 手動 | 新站同名 API（同上） | 2330 從 2014-01 起有值；抽的 4 家在 2013 年只有空的回應。舊站查不到的下市公司與外國發行人查得到（抽 6 家都有） |
+| `ajax_t163sb05`（資產負債彙總） | 研究 DB 每季核對 1 頁 | OpenAPI `t187ap07`（最新一季），歷史用新站 `api/t164sb03` 或 `mopsfin` 的 `compare/report` | 最新一季與單一公司頁的比對見[正式 DB 的季報大項與現金流量](#正式-db-的季報大項與現金流量)；`compare/report` 只比過下市的 2475 2016Q2，資產、負債、母公司權益和研究 DB 相同 |
+| `tifrs` XBRL 整包 | 研究 DB 每季手動 | 只有一部分：季營收與 EPS、三大報表、轉投資與大陸投資表用 `mopsfin` | 整包本身、會計附註與文字段（`xbrl_text_blocks`）沒有找到替代，**等使用者回覆** |
+| `t57sb01`（季報上傳時間） | 研究 DB 手動 | 沒有找到可回補的 | 新站 `api/t57sb01_q1` 只回 `doc.twse.com.tw` 的網址，`api/t163sb01` 沒有上傳日。往後只能每天收 `t51sb10`。**等使用者回覆** |
+| `ajax_t56sb21`（內部人轉讓申報） | 研究 DB 手動 | 往後每天收 OpenAPI `t187ap12_L`、`mopsfin_t187ap12_O` | 只有最新一天，也少了異動情形、申報日期、是否申報持股未完成轉讓三欄；歷史沒有找到替代，**等使用者回覆** |
+
+- **順序**（[#1746 決定 7943424952](https://github.com/YiCheng0608/stock-lab/issues/1746#issuecomment-7943424952)），每項一張單：
+  1. `t05st03`。
+  2. 實測 `t51sb10`：2027-01-04～01-11 每晚問當日申報清單，和舊站的當日新增比。
+  3. `t163sb04` 與 `t21sc03`：期限前用「當天申報名單＋一家一頁」，不讓 EPS 與月營收變晚。實測沒過時，EPS 晚 1 個交易日要不要接受再談，月營收再問使用者；在那之前舊站照抓。
+  4. 研究 DB 的 `ajax_t05st10_ifrs`、`ajax_t163sb05`。
+  5. 研究 DB 的 `tifrs` 整包中，`mopsfin` 有的部分。
+- **搬不了的 3 項**（整包的會計附註與文字段、`t57sb01`、`ajax_t56sb21` 的歷史）等使用者回覆（[#1 7943422349](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7943422349)），回覆前不手動執行。
+- **`mopsfin` 財務比較**：`POST https://mopsfin.twse.com.tw/compare/data`，表單 `compareItem=<Revenue|EPS|…>&quarter=<true 單季|false 累計>&qnumber=<累計的季別 1～4>&ylabel=&ys=0&revenue=true&bcodeAvg=false&companyAvg=false`，`companyId` 可重複。
+  - 一個請求回多家（實測 22 家）2013Q1 起的全部年度，**含之後下市的公司**；營收是千元，各格式取的科目和 `t163sb04` 同口徑。
+  - 22 家（下市 6、金融 3、KY 3）Q3 與 Q4 的累計營收、EPS 共 894 個值，和研究 DB 全部相同。
+  - 完整報表是 `compare/report`（`compareItem=BalanceSheet|IncomeStatement|CashflowStatement`，`ys=<西元年><季>`，HTML）；轉投資與大陸投資是 `compare/xb`（`SubsidiaryInfo`、`InvestmentInMainlandChinaInfo`）。
+  - 每日更新一次，官網寫和 MOPS 有一日時間差；興櫃與公開發行公司只有第 2、4 季。
+- **`siis.twse.com.tw`**（內部人月報的靜態檔）的 robots.txt 也是 `User-agent: *` → `Disallow: /`（2026-12-22 查）。它不在上面的決定裡，等使用者回覆（[#1 7943422349](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7943422349)），回覆前不手動執行。
 
 ### 股價淨值比與發行股數
 
@@ -2267,10 +2302,10 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
 | 海關進出口 HS 11 碼逐月明細 | 關務署關港貿單一窗口 `portal.sw.nat.gov.tw` 的 GA30 查詢頁；GA29 只有當年各月表與 2019～2025 年表 zip；data.gov.tw 6053 只有總額 | 沒有查（查詢頁要驗證碼） | — | **有驗證碼**，不自動抓；頁尾「未經允許請勿任意轉載、複製或做商業用途」，原始資料要付費訂購。GA32 寫逐月發布，有初值與終值，每年 2 月、9 月修正。產品別改用[財政部進出口貿易統計](#財政部進出口貿易統計)（HS 21 類與主要貨品） |
 | 公司董監事名單（商工登記） | 經濟部商業發展署 `GET https://data.gcis.nat.gov.tw/od/data/api/4E5F7653-1B91-4DDC-99D5-468530FAE396?$format=json&$filter=Business_Accounting_NO eq <統編>`：職稱、姓名、所代表的法人、持股 | **只有現況**，沒有日期與歷史 | 一家 1 個請求 | 回測用不上；[規範頁](https://data.gcis.nat.gov.tw/od/rule)寫系統介接要填告知書、登記 IP 白名單，而且有每日上限。姓名沒有遮蔽，也沒有身分證號 |
 | 上市櫃公司赴中國大陸投資事業名錄 | data.gov.tw 7077 | 年度快照，沒有歷史版本 | 1 個檔 | 季報的[赴大陸投資表](#整包的資產負債表與現金流量表)每季都有、含下市股，0 個請求 |
-| 董監事持股餘額明細（月，含法人代表人） | MOPS `POST https://mopsov.twse.com.tw/mops/web/ajax_stapap1`（`co_id`、民國 `year`、`month`）；開放資料 `t187ap11_L/O/P/R.csv`（data.gov.tw 22811、22812、104212、107015）只有最新月 | 2010-12 有（2330，只送過 1 個請求）；更早沒有查 | 每年 12 月一份 × 約 1,900 檔 × 22 年 ≈ 4.2 萬個請求、約 41 小時、raw 約 1 GB | **robots.txt 全站禁止**（見下方），等使用者決定（#1 [7591289860](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591289860)）。一列一個「職稱＋身分」（董事本人、董事之法人代表人、獨立董事本人…），欄位是姓名、選任時持股、目前持股、設質、配偶未成年子女與關係人持股。研究 DB 的[內部人轉讓申報](#內部人持股設質與轉讓申報)只有申報轉讓的人，單一年內同一姓名在 2 檔以上的只有 10～15 個，算不出董事網路中心度 |
+| 董監事持股餘額明細（月，含法人代表人） | MOPS `POST https://mopsov.twse.com.tw/mops/web/ajax_stapap1`（`co_id`、民國 `year`、`month`）；開放資料 `t187ap11_L/O/P/R.csv`（data.gov.tw 22811、22812、104212、107015）只有最新月 | 2010-12 有（2330，只送過 1 個請求）；更早沒有查 | 每年 12 月一份 × 約 1,900 檔 × 22 年 ≈ 4.2 萬個請求、約 41 小時、raw 約 1 GB | **robots.txt 全站禁止**（見下方），新用途不抓（使用者 2026-12-22 決定，見[MOPS 舊站與電子書的搬移](#mops-舊站與電子書的搬移)）。一列一個「職稱＋身分」（董事本人、董事之法人代表人、獨立董事本人…），欄位是姓名、選任時持股、目前持股、設質、配偶未成年子女與關係人持股。研究 DB 的[內部人轉讓申報](#內部人持股設質與轉讓申報)只有申報轉讓的人，單一年內同一姓名在 2 檔以上的只有 10～15 個，算不出董事網路中心度 |
 | 年報全文（風險事項、董事資料、主要商品之銷售地區） | TWSE 電子書 `POST https://doc.twse.com.tw/server-java/t57sb01`（`mtype=F`）；一家一年一份加密 PDF | 沒有查 | 一家一年約 3 個請求 × 約 1,800 檔 × 17 年 ≈ 9 萬個請求；一份約 4～5 MB（#1450 實測），約 3 萬份合計 100 GB 以上 | **robots.txt 全站禁止**（見下方），而且全量 PDF 超過主機磁碟。財報的文字段改用 XBRL（[轉投資、赴大陸投資與文字段](#整包的資產負債表與現金流量表)），但沒有風險事項 |
 
-- **robots.txt**：`mopsov.twse.com.tw`（Last-Modified 2014-04-01）對 `User-Agent: *` 是 `Disallow: /`，只放行 bingbot 的 `/mops/web`；`doc.twse.com.tw`（2010-05-03）對 `User-agent: *` 是 `Disallow: /`；新站 `mops.twse.com.tw` 與 `mopsfin.twse.com.tw` 沒有 robots.txt（404）。現有 collect 與回補對這兩個 host 怎麼處理，等使用者決定（#1 7591289860）。
+- **robots.txt**：`mopsov.twse.com.tw`（Last-Modified 2014-04-01）對 `User-Agent: *` 是 `Disallow: /`，只放行 bingbot 的 `/mops/web`；`doc.twse.com.tw`（2010-05-03）對 `User-agent: *` 是 `Disallow: /`；新站 `mops.twse.com.tw` 與 `mopsfin.twse.com.tw` 沒有 robots.txt（404）。現有 collect 與回補暫時照舊、逐步搬走，新用途不加（使用者 2026-12-22 決定，見[MOPS 舊站與電子書的搬移](#mops-舊站與電子書的搬移)）。
 
 [#1479](https://github.com/YiCheng0608/stock-lab/issues/1479) 實測過、決定暫不收的（[回報 7604046377](https://github.com/YiCheng0608/stock-lab/issues/1479#issuecomment-7604046377)第 1、3-1 節，[決定 7604089316](https://github.com/YiCheng0608/stock-lab/issues/1479#issuecomment-7604089316)第 1、4 項）：
 
@@ -2487,7 +2522,7 @@ EIA 的原油、天然氣現貨價與主計總處的進口物價指數，[#1555]
     - 研究 DB `management_changes` 只有異動日、沒有人名，選任類主旨不收；
     - 研究 DB `insider_transfer_declarations` 的申報人身分原文（59 種）沒有「董事長」「總經理」「執行長」，只到「董事本人」「經理人本人」「法人董事代表人本人」；
     - Wikidata 的 SPARQL、API、`Special:EntityData` 都被 robots.txt 擋（[評估過暫不收的來源](#評估過暫不收的來源)的 #1720 列）。
-  - 沒有請求的：年報（`doc.twse.com.tw`，創辦人與歷任經營者最可能寫在這裡）與 MOPS 舊站等 [#1 7591289860](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591289860)；商工登記只有現任董監（同上段 #1653 列的暫不收）。
+  - 沒有請求的：年報（`doc.twse.com.tw`，創辦人與歷任經營者最可能寫在這裡）與 MOPS 舊站，新用途不抓（[MOPS 舊站與電子書的搬移](#mops-舊站與電子書的搬移)）；商工登記只有現任董監（同上段 #1653 列的暫不收）。
   - 只有姓名時的限制：同名、自然人與法人改名、母公司分割或投資設立的子公司（創辦人是法人）、多位創辦人、法人董事長（代表人才是自然人），都沒有統一的人物代碼可以對。
 
 ## FinMind 補缺口規則
