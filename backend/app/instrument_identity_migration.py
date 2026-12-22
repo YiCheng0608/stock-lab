@@ -89,6 +89,7 @@ _CHILDREN = {
     "xbrl_mainland_investees",
     "xbrl_text_blocks",
     "patent_grants",
+    "trademark_registrations",
     "us_patent_assignees",
 }
 _TOKEN = re.compile(

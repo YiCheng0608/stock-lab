@@ -1,7 +1,7 @@
 """Add the US patent tables of the research database.
 
-Revision ID: 0083_us_patents
-Revises: 0082_workbench_flows
+Revision ID: 0084_us_patents
+Revises: 0083_trademark_registrations
 
 The granted US patents of PatentsView's final release (1976 to 2024-12-31, on
 Zenodo) with an assignee in Taiwan or one the name map gives a listed company
@@ -29,8 +29,8 @@ from __future__ import annotations
 from alembic import op
 from sqlalchemy import Column, Date, ForeignKey, Integer, String, inspect
 
-revision = "0083_us_patents"
-down_revision = "0082_workbench_flows"
+revision = "0084_us_patents"
+down_revision = "0083_trademark_registrations"
 branch_labels = None
 depends_on = None
 

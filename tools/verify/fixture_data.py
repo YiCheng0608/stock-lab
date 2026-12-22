@@ -3144,6 +3144,7 @@ OMITTED_TABLES: dict[str, str] = {
     "xbrl_text_blocks": "同 valuation_daily（#1466 季報 XBRL 13 個文字段的 sha256 與字數）",
     "occupation_employment": "同 valuation_daily（#1487 勞動部職類別薪資調查的中行業 × 職類）",
     "patent_grants": "同 valuation_daily（#1522 智慧局專利公報的台灣申請人核准案）",
+    "trademark_registrations": "同 valuation_daily（#1748 智慧局商標註冊公報的台灣權利人註冊案）",
     "us_patents": "同 valuation_daily（#1747 美國核准專利）",
     "us_patent_assignees": "同 valuation_daily（#1747 美國專利的權利人）",
     "us_patent_classes": "同 valuation_daily（#1747 美國專利的 CPC 小類）",

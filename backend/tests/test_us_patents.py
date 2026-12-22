@@ -908,7 +908,7 @@ def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
 
 # --- the migration ------------------------------------------------------------------
 
-REVISION = "0083_us_patents"
+REVISION = "0084_us_patents"
 
 
 def _objects(engine) -> dict[tuple[str, str], str | None]:
@@ -942,7 +942,7 @@ def test_the_migration_adds_four_tables_like_the_models_and_goes_down_again(tmp_
     tables = [t.__tablename__ for t in us.TABLES]
     try:
         # An empty database gets every model's table from 0001: go down first, so
-        # that 0083 itself makes the four.
+        # that 0084 itself makes the four.
         command.upgrade(config, REVISION)
         command.downgrade(config, previous)
         before = _objects(engine)
