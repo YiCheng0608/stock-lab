@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, inspect, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.db import enable_sqlite_foreign_keys
@@ -771,6 +771,69 @@ def test_apply_reads_only_the_manifests_files(ready, factory):
         us.apply(db, ready, free_bytes=lambda _p: 50 * 1024**3)
 
 
+def test_the_name_map_reads_every_header_first(ready, factory):
+    result = write_map(ready, factory)
+    assert list(result["first_rows"]) == list(us.FILES)
+    assert result["first_rows"][us.CPC_AT_ISSUE] == {
+        "patent_id": "100",
+        "cpc_sequence": "0",
+        "cpc_subclass": "H01L",
+    }
+    # Two files with a column of another name: both named, with their headers.
+    manifest = us.read_manifest(ready)
+    for name, old, new in (
+        (us.CPC_AT_ISSUE, "cpc_subclass", "cpc_subclass_id"),
+        (us.CITATIONS, "citation_category", "category"),
+    ):
+        rows = [tuple(new if v == old else v for v in FILES[name][0])]
+        with zipfile.ZipFile(ready / name, "w") as archive:
+            archive.writestr("t.tsv", tsv(rows + FILES[name][1:]))
+        manifest["files"][name]["size"] = (ready / name).stat().st_size
+    us.write_json(ready / us.MANIFEST, manifest)
+    (ready / us.NAME_MAP).unlink()
+    with pytest.raises(us.UsPatentError) as stopped:
+        write_map(ready, factory)
+    for part in (us.CPC_AT_ISSUE, "cpc_subclass_id", us.CITATIONS, "'category'"):
+        assert part in str(stopped.value)
+    assert not (ready / us.NAME_MAP).exists()
+
+
+def test_apply_stops_on_little_free_space_and_starts_over(ready, factory):
+    # Enough at the start and for the first batch, then under 5 GiB.
+    left = iter([50 * 1024**3, 50 * 1024**3])
+    with factory() as db:
+        result = us.apply(db, ready, free_bytes=lambda _p: next(left, 4 * 1024**3))
+        assert (result["status"], "5 GiB" in result["error"]) == ("failed", True)
+        assert db.scalar(select(IngestionRun)).status == "failed"
+        # The first batch was written, the second was not.
+        counts = us.table_counts(db)
+        assert (counts["us_patents"], counts["us_patent_assignees"]) == (5, 0)
+    assert apply(factory, ready)["rows"]["us_patent_assignees"] == 6
+
+
+def test_at_issue_classes_that_do_not_read_stop_the_run(ready, factory):
+    path = ready / us.CPC_AT_ISSUE
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("t.tsv", tsv([CPC_HEADER, ("100", "0", "H", "01L", "x")]))
+    manifest = us.read_manifest(ready)
+    manifest["files"][us.CPC_AT_ISSUE] |= {
+        "size": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+    us.write_json(ready / us.MANIFEST, manifest)
+    result = apply(factory, ready)
+    assert (result["status"], us.CPC_AT_ISSUE in result["error"]) == ("failed", True)
+
+
+def test_a_name_of_the_map_on_another_day_is_counted_apart(ready, factory):
+    ended = [zh_entry("甲", "1111", None, date(2015, 1, 31)), *CHINESE[1:]]
+    write_map(ready, factory, chinese=ended)
+    year = apply(factory, ready)["years"]["2015"]
+    # 100 (A Tech, 2015-06-02) after its days; 200 (Institute) in no map.
+    assert (year["tw_out_of_period"], year["tw_unmatched"]) == (1, 1)
+    assert "tw_matched" not in year
+
+
 def test_a_table_without_a_column_or_with_a_cut_row_does_not_read(tmp_path):
     def zipped(text):
         with zipfile.ZipFile(tmp_path / "t.zip", "w") as archive:
@@ -800,13 +863,14 @@ def test_patent_values_of_every_kind_of_number():
     assert [values.get(p) for p in ids] == [7, 1, 2, 3, 4, 5, 0, 0, 0]
 
 
-def test_a_subclass_not_read_is_counted(tmp_path):
+def test_a_subclass_not_read_is_counted(tmp_path, monkeypatch):
     with zipfile.ZipFile(tmp_path / "t.zip", "w") as archive:
         archive.writestr(
             "t.tsv",
             tsv([CPC_HEADER, ("1", "0", "H", "H01", ""), ("2", "0", "H", "H01L", "")]),
         )
     counts = Counter()
+    monkeypatch.setitem(us.COLUMNS, "t.zip", us.COLUMNS[us.CPC_CURRENT])
     found = list(us.subclasses(tmp_path, "t.zip", lambda _p: True, counts))
     assert found == [("2", {"H01L": 0})]
     assert counts == {"unread_classes:t.zip": 1}
@@ -840,3 +904,76 @@ def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
         assert json.loads(capsys.readouterr().out)["status"] == "refused"
     for run in (us.run_fetch, us.run_name_map, us.run_apply, us.run_drop_zips):
         assert run(None, db_path=tmp_path / "stock.db")["status"] == "refused"
+
+
+# --- the migration ------------------------------------------------------------------
+
+REVISION = "0083_us_patents"
+
+
+def _objects(engine) -> dict[tuple[str, str], str | None]:
+    with engine.connect() as connection:
+        return {
+            (kind, name): sql
+            for kind, name, sql in connection.exec_driver_sql(
+                "SELECT type, name, sql FROM sqlite_schema"
+                " WHERE tbl_name != 'alembic_version'"
+            )
+        }
+
+
+def test_the_migration_adds_four_tables_like_the_models_and_goes_down_again(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+
+    from app import migrations
+    from app.db import Base
+    from app.migration_revisions import REVISIONS
+
+    previous = REVISIONS[REVISIONS.index(REVISION) - 1]
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    models = create_engine(f"sqlite:///{tmp_path / 'c.db'}")
+    enable_sqlite_foreign_keys(engine)
+    config = Config(str(migrations.ALEMBIC_CONFIG_PATH))
+    config.set_main_option(
+        "script_location", str(Path(migrations.ALEMBIC_CONFIG_PATH).parent / "alembic")
+    )
+    config.attributes["connection"] = engine
+    tables = [t.__tablename__ for t in us.TABLES]
+    try:
+        # An empty database gets every model's table from 0001: go down first, so
+        # that 0083 itself makes the four.
+        command.upgrade(config, REVISION)
+        command.downgrade(config, previous)
+        before = _objects(engine)
+        command.upgrade(config, REVISION)
+        after = _objects(engine)
+        assert {k: v for k, v in after.items() if k in before} == before
+        added = {name for kind, name in set(after) - set(before)}
+        assert {n for n in added if not n.startswith(("ix_", "sqlite_"))} == set(tables)
+        assert {n for n in added if n.startswith("ix_")} == {
+            "ix_us_patents_patent_date",
+            "ix_us_patents_available_date",
+            "ix_us_patent_assignees_instrument_id",
+            "ix_us_patent_assignees_parent_instrument_id",
+            "ix_us_patent_citations_cited",
+        }
+        Base.metadata.create_all(models, tables=[t.__table__ for t in us.TABLES])
+        migrated, made = inspect(engine), inspect(models)
+        for table in tables:
+            for read in ("get_columns", "get_pk_constraint", "get_indexes"):
+                left, right = (getattr(i, read)(table) for i in (migrated, made))
+                assert repr(left) == repr(right), (table, read)
+            foreign = [
+                sorted((f["constrained_columns"], f["referred_table"]) for f in keys)
+                for keys in (i.get_foreign_keys(table) for i in (migrated, made))
+            ]
+            assert foreign[0] == foreign[1]
+            assert ("WITHOUT ROWID" in after[("table", table)]) == (
+                table in ("us_patent_classes", "us_patent_citations")
+            )
+        command.downgrade(config, previous)
+        assert _objects(engine) == before
+    finally:
+        engine.dispose()
+        models.dispose()

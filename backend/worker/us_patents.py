@@ -16,7 +16,7 @@ passed on, the files never in the repo).
 - ``name-map`` writes ``us_name_map.json`` (0 requests): 智慧局's English
   applicant names of the rows of ``patent_grants`` matched to a company, for
   the days ``name_map.json`` gives the Chinese name (``build_us_map``).  With
-  the files there it also writes ``us_name_review.json``, what the map would
+  the files there it first reads each one's header, and also writes ``us_name_review.json``, what the map would
   match, for the review before anything is written.
 - ``apply`` reads the zips as streams (never unpacked to disk) into
   ``us_patents``, ``us_patent_assignees``, ``us_patent_classes`` and
@@ -106,6 +106,23 @@ CPC_CURRENT = "g_cpc_current.tsv.zip"
 CPC_AT_ISSUE = "g_cpc_at_issue.tsv.zip"
 # The smallest first: a wrong path or answer shows before the 2 GB one.
 FILES = (LOCATIONS, PATENTS, CPC_AT_ISSUE, ASSIGNEES, CPC_CURRENT, CITATIONS)
+
+# Every column a file is read for.
+COLUMNS = {
+    LOCATIONS: ("location_id", "disambig_country"),
+    PATENTS: ("patent_id", "patent_type", "patent_date", "withdrawn"),
+    ASSIGNEES: (
+        "patent_id",
+        "assignee_sequence",
+        "assignee_id",
+        "disambig_assignee_organization",
+        "assignee_type",
+        "location_id",
+    ),
+    CITATIONS: ("patent_id", "citation_patent_id", "citation_category"),
+    CPC_CURRENT: ("patent_id", "cpc_sequence", "cpc_subclass"),
+    CPC_AT_ISSUE: ("patent_id", "cpc_sequence", "cpc_subclass"),
+}
 
 # Never this project's name (the host learns nothing of who asks).
 USER_AGENT = "python-httpx"
@@ -648,6 +665,25 @@ def read_rows(
         raise UsPatentError(f"{name} does not read: {exc}") from exc
 
 
+def check_files(directory: Path, names: Iterable[str]) -> dict[str, dict[str, str]]:
+    """{file: its first row's values} of the columns each file is read for;
+    UsPatentError naming every file that lacks one, with its header."""
+
+    first, problems = {}, []
+    for name in names:
+        columns = COLUMNS[name]
+        try:
+            row = next(read_rows(directory, name, columns), None)
+            if row is None:
+                raise UsPatentError(f"{name} has no row")
+            first[name] = dict(zip(columns, row))
+        except UsPatentError as exc:
+            problems.append(str(exc))
+    if problems:
+        raise UsPatentError("; ".join(problems))
+    return first
+
+
 # Up to 19,999,999 (the release ends near 12.2 million): a longer number in the
 # citations is a slip of the source and must not size an array.
 _NUMBER = re.compile(r"([A-Z]*)(1[0-9]{7}|[1-9][0-9]{0,6})")
@@ -728,9 +764,7 @@ def select_patents(
     counts: Counter[str] = Counter()
     countries = {
         location: country or None
-        for location, country in read_rows(
-            directory, LOCATIONS, ("location_id", "disambig_country")
-        )
+        for location, country in read_rows(directory, LOCATIONS, COLUMNS[LOCATIONS])
     }
     log(f"{len(countries)} locations")
     candidates: set[str] = set()
@@ -746,9 +780,7 @@ def select_patents(
     log(f"{counts['file_assignee_rows']} assignee rows, {len(candidates)} candidates")
     dates = PatentValues("H")
     types: dict[str, str | None] = {}
-    for patent, kind, day, withdrawn in read_rows(
-        directory, PATENTS, ("patent_id", "patent_type", "patent_date", "withdrawn")
-    ):
+    for patent, kind, day, withdrawn in read_rows(directory, PATENTS, COLUMNS[PATENTS]):
         counts["file_patents"] += 1
         if withdrawn == "1":  # taken back before it was granted
             counts["file_withdrawn"] += 1
@@ -766,14 +798,7 @@ def select_patents(
     for patent, sequence, identity, organization, kind, location in read_rows(
         directory,
         ASSIGNEES,
-        (
-            "patent_id",
-            "assignee_sequence",
-            "assignee_id",
-            "disambig_assignee_organization",
-            "assignee_type",
-            "location_id",
-        ),
+        COLUMNS[ASSIGNEES],
     ):
         if patent not in types:
             continue
@@ -793,6 +818,8 @@ def select_patents(
             row.match, row.outcome = match_of(
                 names, instruments, organization, _day_of(dates.get(patent))
             )
+            if row.outcome == "unmatched":  # a name of the map, on another day
+                row.outcome = "out_of_period"
         assignees[patent].append(row)
     kept = {
         patent: sorted(rows, key=lambda a: a.sequence)
@@ -878,10 +905,12 @@ def check_zips(directory: Path, manifest: dict[str, Any], log: Log) -> None:
 
 
 class Writer:
-    """Rows of one table in batches; a row whose key is there is left out."""
+    """Rows of one table in batches; a row whose key is there is left out.
+    ROOM is asked before each batch and raises when the disk is too full."""
 
-    def __init__(self, db: Session, model: Any) -> None:
+    def __init__(self, db: Session, model: Any, room: Callable[[], None]) -> None:
         self.db = db
+        self.room = room
         self.statement = insert(model.__table__).on_conflict_do_nothing()
         self.rows: list[dict[str, Any]] = []
         self.given = 0
@@ -893,6 +922,7 @@ class Writer:
 
     def flush(self) -> None:
         if self.rows:
+            self.room()
             self.db.connection().execute(self.statement, self.rows)
             self.db.commit()
             self.given += len(self.rows)
@@ -941,7 +971,9 @@ def raw_ids(db: Session, run: IngestionRun, manifest: dict[str, Any]) -> dict[st
     return ids
 
 
-def write_patents(db: Session, chosen: Selection, raws: dict[str, int]) -> None:
+def write_patents(
+    db: Session, chosen: Selection, raws: dict[str, int], room: Callable[[], None]
+) -> None:
     first_session = db.scalar(
         select(func.min(MarketBar.trading_date))
         .join(Instrument, Instrument.id == MarketBar.instrument_id)
@@ -950,7 +982,8 @@ def write_patents(db: Session, chosen: Selection, raws: dict[str, int]) -> None:
     if first_session is None:
         raise Refused("the database has no TWSE session")
     sessions: dict[date, date | None] = {}
-    patents, assignees = Writer(db, UsPatent), Writer(db, UsPatentAssignee)
+    patents = Writer(db, UsPatent, room)
+    assignees = Writer(db, UsPatentAssignee, room)
     for patent in sorted(chosen.assignees):
         granted = _day_of(chosen.dates.get(patent))
         before = granted < first_session
@@ -983,7 +1016,12 @@ def write_patents(db: Session, chosen: Selection, raws: dict[str, int]) -> None:
 
 
 def write_citations(
-    db: Session, directory: Path, chosen: Selection, raw_id: int, counts: Counter[str]
+    db: Session,
+    directory: Path,
+    chosen: Selection,
+    raw_id: int,
+    counts: Counter[str],
+    room: Callable[[], None],
 ) -> PatentValues:
     """The citations from and to the kept patents; which patents need classes."""
 
@@ -991,10 +1029,8 @@ def write_citations(
     wanted = PatentValues("B")
     for patent in kept:
         wanted.set(patent, 1)
-    writer = Writer(db, UsPatentCitation)
-    for citing, cited, category in read_rows(
-        directory, CITATIONS, ("patent_id", "citation_patent_id", "citation_category")
-    ):
+    writer = Writer(db, UsPatentCitation, room)
+    for citing, cited, category in read_rows(directory, CITATIONS, COLUMNS[CITATIONS]):
         counts["file_citations"] += 1
         backward, forward = citing in kept, cited in kept
         if not cited or not (backward or forward):
@@ -1030,9 +1066,7 @@ def subclasses(
 
     current: str | None = None
     found: dict[str, int] = {}
-    for patent, sequence, code in read_rows(
-        directory, name, ("patent_id", "cpc_sequence", "cpc_subclass")
-    ):
+    for patent, sequence, code in read_rows(directory, name, COLUMNS[name]):
         if patent != current:
             if found:
                 yield current, found
@@ -1056,11 +1090,12 @@ def write_classes(
     wanted: PatentValues,
     raw_id: int,
     counts: Counter[str],
+    room: Callable[[], None],
 ) -> dict[str, dict[str, int]]:
     """The subclasses of the wanted patents; by grant year, of the kept patents
     classified both at issue and now, how many have another set now."""
 
-    writer = Writer(db, UsPatentClass)
+    writer = Writer(db, UsPatentClass, room)
     now: dict[str, set[str]] = defaultdict(set)
     for patent, found in subclasses(directory, CPC_CURRENT, wanted.get, counts):
         for code, sequence in found.items():
@@ -1082,6 +1117,8 @@ def write_classes(
         directory, CPC_AT_ISSUE, chosen.assignees.__contains__, counts
     ):
         then[patent].update(map(sys.intern, found))
+    if not then:
+        raise UsPatentError(f"{CPC_AT_ISSUE} gives no kept patent a subclass")
     years: dict[int, Counter[str]] = defaultdict(Counter)
     for patent in chosen.assignees:
         year = years[_day_of(chosen.dates.get(patent)).year]
@@ -1142,9 +1179,17 @@ def apply(
             "unchanged": True,
             "rows": metadata["rows"],
         }
-    if free_bytes(directory) < MIN_FREE_BYTES:
-        raise Refused("free space under 5 GiB")
+
+    def room() -> None:
+        free = free_bytes(directory)
+        if free < MIN_FREE_BYTES:
+            raise UsPatentError(
+                f"free space {free} bytes, under 5 GiB: run again with more"
+            )
+
+    room()
     check_zips(directory, manifest, log)
+    check_files(directory, FILES)
     if run is None:
         run = IngestionRun(
             run_type=RUN_TYPE,
@@ -1167,13 +1212,13 @@ def apply(
         names = UsNameMap.of(data)
         chosen = select_patents(directory, names, Instruments(db), log)
         raws = raw_ids(db, run, manifest)
-        write_patents(db, chosen, raws)
+        write_patents(db, chosen, raws, room)
         log("patents and assignees written")
         counts = chosen.counts
-        wanted = write_citations(db, directory, chosen, raws[CITATIONS], counts)
+        wanted = write_citations(db, directory, chosen, raws[CITATIONS], counts, room)
         log(f"{counts['file_citations']} citations read, {counts['backward']} backward")
         classes = write_classes(
-            db, directory, chosen, wanted, raws[CPC_CURRENT], counts
+            db, directory, chosen, wanted, raws[CPC_CURRENT], counts, room
         )
         log("classes written")
         rows = table_counts(db)
@@ -1275,6 +1320,9 @@ def _with_db(
         except Refused as exc:
             db.rollback()
             return {"status": "refused", "error": str(exc)}
+        except UsPatentError as exc:
+            db.rollback()
+            return {"status": "failed", "error": str(exc)}
 
 
 def write_name_map(
@@ -1286,6 +1334,12 @@ def write_name_map(
 ) -> dict[str, Any]:
     if not chinese.exists():
         raise Refused(f"{chinese} is missing: run patent-gazette name-map first")
+    files = read_manifest(directory)["files"]
+    here = [n for n in FILES if zip_here(directory, n, files.get(n))]
+    # Before anything else: a column apply would miss shows here, not after
+    # the merge (#1753 review).
+    first_rows = check_files(directory, here)
+    log(f"the headers of {len(here)} files read")
     built = build_us_map(db, NameMap.load(chinese), manual)
     directory.mkdir(parents=True, exist_ok=True)
     write_json(directory / NAME_MAP, built)
@@ -1293,12 +1347,10 @@ def write_name_map(
         "status": "success",
         "requests": 0,
         "map": str(directory / NAME_MAP),
+        "first_rows": first_rows,
         **built["counts"],
     }
-    files = read_manifest(directory)["files"]
-    if all(
-        zip_here(directory, n, files.get(n)) for n in (LOCATIONS, PATENTS, ASSIGNEES)
-    ):
+    if {LOCATIONS, PATENTS, ASSIGNEES} <= set(here):
         chosen = select_patents(directory, UsNameMap.of(built), Instruments(db), log)
         symbols = dict(db.execute(select(Instrument.id, Instrument.symbol)).all())
         review = review_of(chosen, symbols)
