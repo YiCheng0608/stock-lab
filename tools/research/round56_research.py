@@ -729,8 +729,8 @@ def load_statements(
     try:
         rows = con.execute(
             f"select instrument_id, announcement_date, period_end, {columns}, "
-            f"json_extract(data_json, '$.{INDUSTRY_KEY}'), "
-            f"json_extract(data_json, '$.{FOREIGN_KEY}') from {STATEMENT_TABLE} "
+            f"json_extract(sl_json(data_json), '$.{INDUSTRY_KEY}'), "
+            f"json_extract(sl_json(data_json), '$.{FOREIGN_KEY}') from {STATEMENT_TABLE} "
             "where source = ? and announcement_date is not null "
             "and announcement_date <= ? order by announcement_date, period_end",
             (STATEMENT_SOURCE, end.isoformat()),

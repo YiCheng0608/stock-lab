@@ -383,3 +383,100 @@ def test_stage_gates_and_file_mode(tmp_path):
             "select typeof(metadata_json) from ingestion_runs"
         ).fetchone() == ("blob",)
     con.close()
+
+
+# How a job assigns a JSON document again after changing it (#1752). Each returns the
+# value to assign; the first two have already changed the loaded document in place.
+def _shared_list(value):
+    value["items"].append("new")
+    return {**value}
+
+
+def _same_dict(value):
+    value["items"].append("new")
+    return value
+
+
+def _equal_copy(value):
+    return json.loads(json.dumps(value))
+
+
+def _reassign(model, column, reassign, **fields):
+    """Store a row, assign COLUMN again; (UPDATEs sent, value read back, updated_at kept)."""
+    from datetime import datetime
+
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session
+
+    stored_at = datetime(2026, 9, 1)
+    engine = create_engine("sqlite://")
+    model.__table__.create(engine)
+    updates = []
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def _count(_conn, _cursor, statement, *_args):
+        if statement.startswith("UPDATE"):
+            updates.append(statement)
+
+    # As app.db.SessionLocal: the committed value stays the object the job holds.
+    with Session(engine, autoflush=False, expire_on_commit=False) as session:
+        row = model(**fields, **{column: {"items": ["old"]}}, updated_at=stored_at)
+        session.add(row)
+        session.commit()
+        setattr(row, column, reassign(getattr(row, column)))
+        session.commit()
+        key = row.id
+    with Session(engine) as session:
+        row = session.get(model, key)
+        result = len(updates), getattr(row, column), row.updated_at == stored_at
+    engine.dispose()
+    return result
+
+
+@pytest.mark.parametrize(
+    ("reassign", "items"),
+    [
+        (_shared_list, ["old", "new"]),
+        (_same_dict, ["old", "new"]),
+        (_equal_copy, ["old"]),
+    ],
+)
+def test_reassigned_run_metadata_is_always_written(reassign, items):
+    """No flag_modified: assigning ingestion_runs.metadata_json is enough (#1752)."""
+    from datetime import date
+
+    assert _reassign(
+        models.IngestionRun,
+        "metadata_json",
+        reassign,
+        run_type="test",
+        source="fixture",
+        run_date=date(2026, 12, 22),
+    ) == (1, {"items": items}, False)
+
+
+@pytest.mark.parametrize("reassign", [_shared_list, _same_dict, _equal_copy])
+def test_other_packed_columns_still_compare_values(reassign):
+    """An event stored again unchanged is no UPDATE and keeps updated_at (#476, #1752).
+
+    The price: a change in place is lost there, as in any plain JSON column.
+    """
+    from datetime import date
+
+    assert _reassign(
+        models.Event,
+        "details_json",
+        reassign,
+        event_date=date(2026, 12, 22),
+        event_type="test",
+        title="fixture",
+    ) == (0, {"items": ["old"]}, True)
+
+
+def test_only_run_metadata_is_always_written():
+    tables = models.Base.metadata.tables
+    assert {
+        name
+        for name, (key, _) in COLUMNS.items()
+        if tables[name].c[key].type.always_write
+    } == {"ingestion_runs"}

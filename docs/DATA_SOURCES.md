@@ -174,7 +174,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 公司治理評鑑結果（年，含下市股） | 證交所公司治理中心 `cgc.twse.com.tw` 歷屆結果 PDF | 2014 受評年（第 1 屆，2015-04-30 公布，只公布前 20%）；七個級距全部從 2016 受評年（第 3 屆，2017-04-14）起 | 屆別下拉沒有更早的（2014 年起辦理） | **已選定**（#1 [7573363626](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7573363626)）；只回補研究 DB（[#1447](https://github.com/YiCheng0608/stock-lab/issues/1447)，[公司治理評鑑](#公司治理評鑑)） |
 | 產業關聯表（年表 63 部門；基本表 100 年 166、105 年 164、110 年 163 部門與各 52／63 部門） | 主計總處 `www.stat.gov.tw` 統計表的年表（ods）；基本表用主計總處的 XML 網址索引，檔案都在 `ws.dgbas.gov.tw` | 年表 2006（民國 95 年）；基本表 2011、2016、2021 | 年表沒有 95 年以前（延長表 98 年起停編）；105、110 年沒有年表（只連 robots.txt 擋的 `Create=1` 頁），用同年基本表的 63 部門表 | **已選定**（#1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB（[產業關聯表](#產業關聯表)，#1453） |
 | 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml`（`index.xml` 缺公告日、申請日、種類與引證，不用） | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已選定**（使用者同意 #1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#專利公報1522)（[#1522](https://github.com/YiCheng0608/stock-lab/issues/1522)）；TWCA 根憑證 2036-10-31 到期（[專利公報](#專利公報)） |
-| 商標註冊案公報（核准註冊案與商標權人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `RegContent.xml`（期別清單 `cloud.tipo.gov.tw` 的 `bulletin/detail`） | 2011-09（卷 38 第 17 期） | 期別清單沒有更早的；2011-09～2014-07 是 2014-08 事後一次上架 | **已評估、等使用者同意**（同機構的新用途，[#1549 決定 7645027679](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7645027679)第 2 項）；同意後只回補研究 DB，要等 #1522 全量抓取結束（[商標公報](#商標公報)） |
+| 商標註冊案公報（核准註冊案與商標權人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `RegContent.xml`（期別清單 `cloud.tipo.gov.tw` 的 `bulletin/detail`） | 2011-09（卷 38 第 17 期） | 期別清單沒有更早的；2011-09～2014-07 是 2014-08 事後一次上架 | **已選定**（使用者同意 #1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#商標公報1748)（[#1748](https://github.com/YiCheng0608/stock-lab/issues/1748)）（[商標公報](#商標公報)） |
 | 美國核准專利（權利人與國別、CPC、美國專利之間的引證，含台灣上市櫃與下市公司） | Zenodo record 15783125（PatentsView 最終版）`zenodo.org/api/records/15783125/files/<檔名>/content` | 1976-01（核准年），**凍結到 2024-12-31** | 2025 年以後的版本在 USPTO ODP，要 MyUSPTO 帳號，不用 | **已評估、等使用者同意**（新機構，[#1641 決定 7839132690](https://github.com/YiCheng0608/stock-lab/issues/1641#issuecomment-7839132690)第 2 項）；同意後只回補研究 DB（[美國專利（PatentsView）](#美國專利patentsview)） |
 | 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | — | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同意後只回補研究 DB（研究候選清單 #1314 第 50 項，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
 | 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380、8383） | 2001-01（民國 90 年 1 月） | 1981～2000 是另一個資料集（8379，按國別） | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同 #1314 第 50 項（[財政部進出口貿易統計](#財政部進出口貿易統計)） |
@@ -1482,9 +1482,9 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 | `t21sc03`（月營收彙總） | daily 的 period_backfill（每月 1～20 日）；手動 `revenue backfill` | 期限後用每天已收的 OpenAPI `t187ap05`；新掛牌、更正與歷史用新站 `api/t05st10_ifrs`（`{"companyId","dataType":"2","year","month","subsidiaryCompanyId":""}`） | 2026-11 上市 1,090、上櫃 900 家差異 0，舊站多 6 家新掛牌的。**期限前**沒有彙總來源：11 月的 OpenAPI 上櫃 12/11、上市 12/14 的 daily 才換月，舊站 12/2 起逐日就有。候選是新站 `api/home_page/t51sb10` 的當日申報清單加單一公司頁，實測當時清單是空的，要在月初申報期再驗 |
 | `ajax_t05st10_ifrs`（單一公司月營收） | 研究 DB 手動 | 新站同名 API（同上） | 2330 從 2014-01 起有值；抽的 4 家在 2013 年只有空的回應。舊站查不到的下市公司與外國發行人查得到（抽 6 家都有） |
 | `ajax_t163sb05`（資產負債彙總） | 研究 DB 每季核對 1 頁 | OpenAPI `t187ap07`（最新一季），歷史用新站 `api/t164sb03` 或 `mopsfin` 的 `compare/report` | 最新一季與單一公司頁的比對見[正式 DB 的季報大項與現金流量](#正式-db-的季報大項與現金流量)；`compare/report` 只比過下市的 2475 2016Q2，資產、負債、母公司權益和研究 DB 相同 |
-| `tifrs` XBRL 整包 | 研究 DB 每季手動 | 只有一部分：季營收與 EPS、三大報表、轉投資與大陸投資表用 `mopsfin` | 整包本身、會計附註與文字段（`xbrl_text_blocks`）沒有找到替代，**等使用者回覆** |
-| `t57sb01`（季報上傳時間） | 研究 DB 手動 | 沒有找到可回補的 | 新站 `api/t57sb01_q1` 只回 `doc.twse.com.tw` 的網址，`api/t163sb01` 沒有上傳日。往後只能每天收 `t51sb10`。**等使用者回覆** |
-| `ajax_t56sb21`（內部人轉讓申報） | 研究 DB 手動 | 往後每天收 OpenAPI `t187ap12_L`、`mopsfin_t187ap12_O` | 只有最新一天，也少了異動情形、申報日期、是否申報持股未完成轉讓三欄；歷史沒有找到替代，**等使用者回覆** |
+| `tifrs` XBRL 整包 | 研究 DB 每季手動 | 只有一部分：季營收與 EPS、三大報表、轉投資與大陸投資表用 `mopsfin` | 整包本身、會計附註與文字段（`xbrl_text_blocks`）沒有找到替代，**不再抓新的**，已存的留用 |
+| `t57sb01`（季報上傳時間） | 研究 DB 手動 | 沒有找到可回補的 | 新站 `api/t57sb01_q1` 只回 `doc.twse.com.tw` 的網址，`api/t163sb01` 沒有上傳日。往後只能每天收 `t51sb10`。**不再抓新的**，已存的留用 |
+| `ajax_t56sb21`（內部人轉讓申報） | 研究 DB 手動 | 往後每天收 OpenAPI `t187ap12_L`、`mopsfin_t187ap12_O` | 只有最新一天，也少了異動情形、申報日期、是否申報持股未完成轉讓三欄；歷史沒有找到替代，**不再抓新的**，已存的留用 |
 
 - **順序**（[#1746 決定 7943424952](https://github.com/YiCheng0608/stock-lab/issues/1746#issuecomment-7943424952)），每項一張單：
   1. `t05st03`。
@@ -1492,13 +1492,13 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   3. `t163sb04` 與 `t21sc03`：期限前用「當天申報名單＋一家一頁」，不讓 EPS 與月營收變晚。實測沒過時，EPS 晚 1 個交易日要不要接受再談，月營收再問使用者；在那之前舊站照抓。
   4. 研究 DB 的 `ajax_t05st10_ifrs`、`ajax_t163sb05`。
   5. 研究 DB 的 `tifrs` 整包中，`mopsfin` 有的部分。
-- **搬不了的 3 項**（整包的會計附註與文字段、`t57sb01`、`ajax_t56sb21` 的歷史）等使用者回覆（[#1 7943422349](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7943422349)），回覆前不手動執行。
+- **搬不了的 3 項**（整包的會計附註與文字段、`t57sb01`、`ajax_t56sb21` 的歷史）不再向舊站抓新的，已存的歷史留用（使用者 2026-12-22 決定 [#1 7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241)）。之後的新一季沒有附註與實際上傳時間，研究只能用法定期限；有研究真的要用時，再決定要不要每天收替代資料。
 - **`mopsfin` 財務比較**：`POST https://mopsfin.twse.com.tw/compare/data`，表單 `compareItem=<Revenue|EPS|…>&quarter=<true 單季|false 累計>&qnumber=<累計的季別 1～4>&ylabel=&ys=0&revenue=true&bcodeAvg=false&companyAvg=false`，`companyId` 可重複。
   - 一個請求回多家（實測 22 家）2013Q1 起的全部年度，**含之後下市的公司**；營收是千元，各格式取的科目和 `t163sb04` 同口徑。
   - 22 家（下市 6、金融 3、KY 3）Q3 與 Q4 的累計營收、EPS 共 894 個值，和研究 DB 全部相同。
   - 完整報表是 `compare/report`（`compareItem=BalanceSheet|IncomeStatement|CashflowStatement`，`ys=<西元年><季>`，HTML）；轉投資與大陸投資是 `compare/xb`（`SubsidiaryInfo`、`InvestmentInMainlandChinaInfo`）。
   - 每日更新一次，官網寫和 MOPS 有一日時間差；興櫃與公開發行公司只有第 2、4 季。
-- **`siis.twse.com.tw`**（內部人月報的靜態檔）的 robots.txt 也是 `User-agent: *` → `Disallow: /`（2026-12-22 查）。它不在上面的決定裡，等使用者回覆（[#1 7943422349](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7943422349)），回覆前不手動執行。
+- **`siis.twse.com.tw`**（內部人月報的靜態檔）的 robots.txt 也是 `User-agent: *` → `Disallow: /`（2026-12-22 查）。比照 MOPS 舊站（使用者 2026-12-22 決定 [#1 7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241)）：現有的抓取照舊（內部人持股月報每月最多 8 個請求）、找替代，新用途不加。
 
 ### 股價淨值比與發行股數
 
@@ -2085,22 +2085,22 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 商標公報
 
-經濟部智慧財產局（TIPO）的商標註冊案公報開放資料，[#1549](https://github.com/YiCheng0608/stock-lab/issues/1549) 評估後**已評估、等使用者同意**：智慧局已是來源（[專利公報](#專利公報)），但使用者同意的用途是專利公報，商標是同機構的新用途，由統籌到 #1 轉問（[決定 7645027679](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7645027679)第 2 項）。同意後只回補研究 DB（研究候選清單 #1314），migration 兩邊同 schema、正式 DB 只建空表、不進排程（決定第 1、5 項）；回補要等 #1522 的全量抓取結束、專利的 `name-map` 產出之後。實測見 [#1549 回報 7644961006](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7644961006)；FTP 抽樣見[回報 7664938125](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7664938125)（2026-12-13，`ftp.tipo.gov.tw` 同一個連線 15 個命令，間隔 3.6 秒）。
+經濟部智慧財產局（TIPO）的商標註冊案公報開放資料，[#1549](https://github.com/YiCheng0608/stock-lab/issues/1549) 評估後**已選定**：智慧局已是來源（[專利公報](#專利公報)），商標是同機構的新用途，使用者 2026-12-22 同意（#1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點）。只回補研究 DB（[#1748](https://github.com/YiCheng0608/stock-lab/issues/1748)，命令、欄位與限制見 [RESEARCH_DB](ops/RESEARCH_DB.md#商標公報1748)），migration 兩邊同 schema、正式 DB 只建空表、不進排程（[決定 7645027679](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7645027679) 第 1、5 項）。實測見 [#1549 回報 7644961006](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7644961006)；FTP 抽樣見[回報 7664938125](https://github.com/YiCheng0608/stock-lab/issues/1549#issuecomment-7664938125)（2026-12-13，`ftp.tipo.gov.tw` 同一個連線 15 個命令，間隔 3.6 秒）。
 
-- **使用條件**（建議，比照專利）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo；Issue、PR 只寫期別、年度與計數。
+- **使用條件**（使用者的同意）：只寫本機研究 DB；不散布、畫面不顯示；原檔不進 repo；個人權利人只計數、不寫列；Issue、PR 只寫期別、年度與計數。
 - **來源**：只用商標註冊案公報（1 卷期 1 XML，`TrademarkRegXMLB`），每期只抓 `RegContent.xml`，不抓圖檔與聲音（每期目錄 30～800 MB 幾乎都是圖）。
   - 期別清單：`GET https://cloud.tipo.gov.tw/S220/opdata/api/opendata/bulletin/detail?openDataSetDirName=TrademarkRegXMLB`，1 個請求列出全部期的卷期、FTP 路徑、目錄大小與更新日；不用排期數、不用 `NLST`。
   - 歷史：`ftps://ftp.tipo.gov.tw/`（同專利：隱式 TLS、port 990、匿名）。2011～2017（卷 38～44）在 `/ftp/TrademarkRegXMLB_<卷期>/`，2018 起在 `/TrademarkRegXMLB/<民國年>/TrademarkRegXMLB_<卷期>/`；卷期是 6 位數（前 3 位卷、後 3 位期，例 `053023`）。
   - 最新一期：`GET https://cloud.tipo.gov.tw/S220/opdata/api/gazettes/T02`（data.gov.tw [15975](https://data.gov.tw/dataset/15975)），回 `RegContent.xml`，沒有卷期參數。漏一期就補不回，回補與續抓走 FTP。
   - 不用的：1 案 1 XML（`TrademarkRegXMLA`，內容同上）；異動公報（`TrademarkModXMLB`，延展、移轉、授權、質權、撤銷／廢止等 29 種，沒有異議、評定；決定第 6 項，之後有假設要用再開）；`TmarkRights`、`TmarkAppl` 是一案一檔的**現在狀態**快照，不是當時的，申請案查不到何時公開；Web API（`cloud.tipo.gov.tw/S220/opdataapi/api/<名稱>?tk=`）要申請 `tk`，不用（data.gov.tw 30117、41664 下載網址裡的 `tk` 是別人申請的，也不用）。
-- **欄位**（`RegContent.xml`，[DTD 說明](https://cloud.tipo.gov.tw/S220/opdata/api/file/dtd/DTD_Trademark)）：申請案號、註冊號、商標名稱、圖樣描述、申請日、審查人員、優先權日、權利期間起訖（`SDate`＝註冊公告日）、商標種類、是否服務標章、代理人、尼斯類別與商品名稱（可多類）、商標權人中英文名稱與地址（台灣只到縣市、外國只到國別）。**沒有統一編號、沒有國別代碼**：台灣與否看地址是不是台灣的縣市。檔內沒有卷期欄，卷期從目錄名取；根元素的 `total-count` 是件數。
-- **個人權利人**（決定第 3 項）：權利人有不少是自然人。名稱不以公司字尾結尾的只計數、不存名稱；哪些字尾算公司寫在回補單的 AC。
+- **欄位**（`RegContent.xml`，[DTD 說明](https://cloud.tipo.gov.tw/S220/opdata/api/file/dtd/DTD_Trademark)）：申請案號、註冊號、商標名稱、圖樣描述、申請日、審查人員、優先權日、權利期間起訖（`SDate`＝註冊公告日）、商標種類、是否服務標章、代理人、尼斯類別與商品名稱（可多類）、商標權人中英文名稱與地址（台灣只到縣市、外國只到國別）。**沒有統一編號、沒有國別代碼**：台灣與否看地址是不是台灣的縣市（偶爾只寫縣轄市，例「彰化市」；三期抽樣有 4～21 位權利人地址空白，不當台灣）。檔內沒有卷期欄，卷期從目錄名取；根元素的 `total-count` 是件數。
+- **個人權利人**（決定第 3 項）：權利人有不少是自然人。名稱不以公司字尾結尾的只計數、不寫列（註冊號也不存），字尾規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#商標公報1748)。raw 是原檔，含全部名稱，只在研究 volume。
 - **對到上市櫃公司**：只能用名稱，和專利共用 `name_map.json`（內容與比對規則見 [RESEARCH_DB「專利公報」](ops/RESEARCH_DB.md#專利公報1522)），商標才有的手動項目加進同一份手動檔（決定第 4 項）。2026-12-01 期（卷 53 第 23 期）3,282 件、台灣權利人 2,504 件，對到今天的上市櫃全名 182 件／38 家，另 15 件只對到子公司（9 家母公司）；件數集中（1 家占 79 件）。2014-06-01 期（卷 41 第 11 期）3,157 件、台灣權利人 2,226 件，對到 127 件／37 家，另 66 件只對到子公司（20 家母公司）；2018-06-01 期（卷 45 第 11 期）2,906 件、台灣權利人 2,106 件，對到 129 件／44 家，另 43 件只對到子公司（18 家母公司）；兩期件數最多的是同一家（24／127、42／129）。只對今天的全名，改名與下市的公司不算，早年的數字是下限。拿下市代號的舊簡稱比權利人全名的開頭會撞名（2014 期 4 家有 1 家、2018 期 1 家就是），舊公司只用 `name_map.json` 的全名對。
 - **不是倖存者名單**：公報是當期全部核准註冊案，之後撤銷、廢止或移轉的照樣在當期的檔裡。下市公司要用當時的全名，XBRL 整包 2013Q1 起才有，2011-09～2012 的期之後下市的公司對不到，研究從 2013 年起用。
 - **可得時點**：公報每月 1、16 日出刊（一年 24 期）；開放資料「每月 2 日、18 日更新」。2015 年起 287 期的目錄日期減公告日：1～2 天 251 期，其餘多是後來重產（卷 49、50 有 15 期的目錄日期在 2023-07～09）；目錄日期是最後一次重產的日子，抓到的是伺服器當時的版本；`RegContent.xml` 的 `MDTM` 也是如此，2014-06-01 期是 2014-08-08 10:40（事後上架），2018-06-01 期是 2018-06-01 17:15（沒標時區，可能是 UTC）。2011-09～2014-07 的期是 2014-08-08／09 一次上架，2014-08-17 起逐期上架。查不到幾點。可得日取**公告日之後第 2 個交易日**（同專利）。
 - **授權**：data.gov.tw 15975（註冊公報）、15979（異動公報）都是政府資料開放授權條款第1版、免費；FTP 沒有另外的條款（同專利）。robots.txt：`cloud.tipo.gov.tw` 沒有（404）。
 - **TLS 與完整性**：同一個 FTP host，沿用專利的 TWCA 根憑證（`worker.sources.HOST_CA_FILES`）與「收到的位元組數等於 `SIZE` 才算完整」（`426` 不當依據）；2026-12-13 抽樣兩期驗證通過，`RETR` 都回 226、收到的位元組數等於 `SIZE`。
-- **限流與成本**：未公開。全歷史 2011-09 起約 367 期，每期 `SIZE`、`MDTM`、`RETR` 3 個請求，加連線約 1,150 個；`RegContent.xml` 2014、2018、2026 三期 5.51～6.55 MB（DTD 相同），實測 235～240 KB/s、一期傳輸約 24 秒，加間隔一期約 35 秒，全歷史約 3.6 小時、raw 約 2.2 GB，gzip 約 300 MB。之後每月 2 期。存法草案：新表 `trademark_registrations`（一期、一件、一位權利人一列，只存權利人有台灣地址的案）。
+- **限流與成本**：未公開。全歷史 2011-09 起約 367 期，每期 `SIZE`、`MDTM`、`RETR` 3 個請求，加連線約 1,150 個；`RegContent.xml` 2014、2018、2026 三期 5.51～6.55 MB（DTD 相同），實測 235～240 KB/s、一期傳輸約 24 秒，加間隔一期約 35 秒，全歷史約 3.6 小時、raw 約 2.2 GB，gzip 約 300 MB。之後每月 2 期。存在 `trademark_registrations`（一期、一件、一位公司權利人一列，只存權利人有台灣地址的案）。
 - **全國件數**（只拿來核對）：data.gov.tw [6436](https://data.gov.tw/dataset/6436)「商標案件數量統計」`https://tiponet.tipo.gov.tw/datagov/tm/003-102-001.csv`（cp950，2008-01 起每月公告註冊件數，本國人／外國人）；本國人每期約 1,500（2011）～2,500（2024）件。
 
 ### 美國專利（PatentsView）
