@@ -13,6 +13,7 @@ sessions, everything else is the registered one.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.util
 import inspect
@@ -217,6 +218,23 @@ def _swap(key: str, value):
     return {"BW1": {**tool.HYPOTHESES["BW1"], key: value}}
 
 
+def _definitions_sha256(m: pytest.MonkeyPatch) -> str:
+    """``tool.definitions_sha256()`` with each tool it imports hashed once.  A tool's
+    definitions hold the hashes of the tools it imports, theirs again and so on, so one
+    value changed used to hash the same tool many times over (#1758).  The hashes are kept
+    only in ``m``, the context of that one value: the next one hashes every tool anew."""
+
+    for module in list(sys.modules.values()):
+        if (
+            "definitions_sha256" in getattr(module, "__dict__", {})
+            and Path(module.__file__).parent == ROOT / "tools" / "research"
+        ):
+            m.setattr(
+                module, "definitions_sha256", functools.cache(module.definitions_sha256)
+            )
+    return tool.definitions_sha256()
+
+
 def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
     monkeypatch, tmp_path
 ):
@@ -347,19 +365,22 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         try:
             with monkeypatch.context() as m:
                 m.setattr(module, name, value)
-                assert tool.definitions_sha256() != before, (module.__name__, name)
+                assert _definitions_sha256(m) != before, (module.__name__, name)
         finally:
             other_exclusions.unlink(missing_ok=True)
+    # keeping the hashes changes none: with no value changed it is the same
+    with monkeypatch.context() as m:
+        assert _definitions_sha256(m) == before
     # the overlap's lists (their definitions)
     for module, key in ((r8, "Z1"), (r7, "Y2"), (r6, "W1"), (r6, "W2"), (r12, "J4"),
                         (r30, "AN1"), (ex, "X5"), (r23, "AF1")):  # fmt: skip
         with monkeypatch.context() as m:
             m.setitem(module.HYPOTHESES, key, {**module.HYPOTHESES[key], "top": 19})
-            assert tool.definitions_sha256() != before, key
+            assert _definitions_sha256(m) != before, key
     # load_shares' code
     with monkeypatch.context() as m:
         m.setattr(mf, "_source_sha256", lambda function: "changed")
-        assert tool.definitions_sha256() != before
+        assert _definitions_sha256(m) != before
     assert tool.definitions_sha256() == before
 
 

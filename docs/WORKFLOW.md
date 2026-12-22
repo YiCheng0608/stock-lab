@@ -7,7 +7,7 @@
 
 | 資訊 | 位置 |
 | --- | --- |
-| 程式與文件 | [YiCheng0608/stock-lab](https://github.com/YiCheng0608/stock-lab)，正式 branch `master`；[主線規則](https://github.com/YiCheng0608/stock-lab/rules/24769026)要求 PR、只允許 merge commit、禁止強推，required check 為 CI 的 `required` |
+| 程式與文件 | [YiCheng0608/stock-lab](https://github.com/YiCheng0608/stock-lab)，正式 branch `master`；[主線規則](https://github.com/YiCheng0608/stock-lab/rules/24769026)要求 PR、只允許 merge commit、禁止強推，required check 為 `required`（`ci.yml`）與 `pr`（`pr.yml`） |
 | 產品方向、版本範圍 | [ROADMAP](ROADMAP.md) |
 | 已完成能力 | [CAPABILITIES](CAPABILITIES.md) |
 | 前端視覺與互動 | [DESIGN_SYSTEM](DESIGN_SYSTEM.md) |
@@ -128,7 +128,7 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
 
 ## Review 與合併
 
-- PR 必須 CI 全綠（`.github/workflows/ci.yml`）。CI 的 `pr` 檢查（[`tools/ci/checks.py`](../tools/ci/checks.py) `pr` 模式）讀 PR 本文、label 與 commit 訊息；改本文或 label 會自動重跑：
+- PR 必須 CI 全綠。必要檢查有兩個，各只由一個 workflow 產生，互不覆蓋（#1758）：`required`（`.github/workflows/ci.yml`，完整測試；開 PR、推 commit、重開 PR 時跑）與 `pr`（`.github/workflows/pr.yml`，同樣時機，加上改本文與 label）。改本文或 label 只重跑 `pr`，不重跑也不取消完整測試。改 PR 的目標分支後 `pr` 會紅，要關掉再重開 PR（或推 commit）讓完整測試對新的目標分支跑一次。`pr` 檢查（[`tools/ci/checks.py`](../tools/ci/checks.py) `pr` 模式）讀 PR 當下的本文、label 與 commit 訊息：
   - a. 改到[分流](#分流)第 1、2 類路徑，本文要有 `Closes #<issue>`。
   - b. 本文「AC 逐條結果」的每一條 AC 後面要有內容；第 1、2 類 PR 必須有這一區。
   - c. 改到 `frontend/src/` 的非測試檔，本文要有圖片或 `pr-assets` 連結。
@@ -136,7 +136,7 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
   - e. commit 訊息不得有 closing keyword（`Fix #N`、`Closes #N`、`Resolves #N` 等）：commit 一進 master 就會關 Issue，早於結案步驟。
   - f. 改到第 1、2 類路徑，本文「欄位」區要有一行 `- 會過期的記憶：<內容>`，內容不得為空（沒有就寫「無」）；只查有沒有內容，寫得對不對由統籌結案時判斷（#705，[COORDINATOR「記憶」](COORDINATOR.md#記憶)）。
   - g. 本文（含 HTML 註解）不得有沒遮的富果報價（#834）：樣式與 `tools/ops/quote_guard.py` 同一份，錯誤只寫行號與樣式；先用 `quote_guard.py mask` 遮好再貼（[DATA_SOURCES 盤中報價](DATA_SOURCES.md#盤中報價)）。
-- 後端測試在 CI 分兩個 job，不重跑全套（#378）：`backend` 在 runner 上以 pytest-xdist 平行跑 `backend/tests` 全套（#442；本機只跑相關測試檔，#595），分成四片同時跑（#746、#1165）：`ops`、`monitor` 跑 `tools/ops` 腳本的測試檔，`research` 跑研究與策略名單的測試檔，`rest` 跑其餘全部，新增的測試檔自動落在 `rest`。清單只寫在 `suite_split.py` 的 `SHARD_FILES`，清單裡的檔案不存在或同一檔在兩份清單時 `suite` job 與 `tools/ci` 的測試都紅；`docker` 在 image 內建置、import `app`／`worker` 全部模組、截圖，並只跑 [`docker_suite.json`](../tools/ci/docker_suite.json) 的 `docker` 列出的測試——結果會隨 image 的執行環境（tini 當 PID 1、非 root、image 內的 node 與 chromium）改變的那些。`suite` job 以 [`suite_split.py`](../tools/ci/suite_split.py) 比對兩個 job 的報告（`backend` 每片一份）：全套每個測試都要在其中一個 job **實際執行**（不是 skipped），否則 CI 紅並列出 test id；比的是執行而不是收集，因為 `backend` 各片合起來收集全套，只比收集永遠成立。各片收集的聯集不等於全套（有測試哪片都沒跑）、有測試在兩片都收集到、或少了某片的報告，也紅。`docker` 列出的測試在 image 內被 skip 也紅（它們在 runner 上也會通過，不另外檢查就會漏掉 image 退化）。新增只在 runner 上跳過的測試（缺 image 才有的工具、`skipif`）時，把它或它的檔案加進 `docker`；Windows 專屬、CI 哪裡都不會跑的測試寫進同一檔的 `skipped_everywhere` 並附原因，已能執行的項目留在裡面也會紅。本機檢查在容器內只跑相關測試檔（[本機檢查](#本機檢查)）。
+- 後端測試在 CI 分兩個 job，不重跑全套（#378）：`backend` 在 runner 上以 pytest-xdist 平行跑 `backend/tests` 全套（#442；本機只跑相關測試檔，#595），分成八片同時跑（#746、#1165、#1758）：各片跑什麼寫在 `suite_split.py` 的 `BACKEND_SHARDS` 註解，`rest` 跑清單以外的全部，新增的測試檔自動落在 `rest`。清單只寫在 `SHARD_FILES`，清單裡的檔案不存在或同一檔在兩份清單時 `suite` job 與 `tools/ci` 的測試都紅；`docker` 在 image 內建置、import `app`／`worker` 全部模組、截圖，並只跑 [`docker_suite.json`](../tools/ci/docker_suite.json) 的 `docker` 列出的測試——結果會隨 image 的執行環境（tini 當 PID 1、非 root、image 內的 node 與 chromium）改變的那些。`suite` job 以 [`suite_split.py`](../tools/ci/suite_split.py) 比對兩個 job 的報告（`backend` 每片一份）：全套每個測試都要在其中一個 job **實際執行**（不是 skipped），否則 CI 紅並列出 test id；比的是執行而不是收集，因為 `backend` 各片合起來收集全套，只比收集永遠成立。各片收集的聯集不等於全套（有測試哪片都沒跑）、有測試在兩片都收集到、或少了某片的報告，也紅。`docker` 列出的測試在 image 內被 skip 也紅（它們在 runner 上也會通過，不另外檢查就會漏掉 image 退化）。新增只在 runner 上跳過的測試（缺 image 才有的工具、`skipif`）時，把它或它的檔案加進 `docker`；Windows 專屬、CI 哪裡都不會跑的測試寫進同一檔的 `skipped_everywhere` 並附原因，已能執行的項目留在裡面也會紅。本機檢查在容器內只跑相關測試檔（[本機檢查](#本機檢查)）。
 - 統籌 review 重點：AC 是否逐條有驗證、文件是否同步、是否遵守 DESIGN_SYSTEM、有沒有寫死色碼／路徑／金鑰、測試是否覆蓋邊界，以及 [GUARDRAILS](GUARDRAILS.md) 的統籌 review 清單（強制手段以「無（統籌 review」開頭的列，逐條核對）。AC 證據必須是命令與輸出、查詢結果或截圖連結，只寫「通過」不算。
 - **大 PR 交子代理 review**（#714，#708 AC-6）：計數行數 ≥ 1,500，或估計 token ≥ 30,000，任一成立就由子代理 review，統籌不讀整份 diff；其餘 PR 統籌行內 review。過去約 1/3 的 PR 落在門檻以上（量測見 [#714 提問](https://github.com/YiCheng0608/stock-lab/issues/714#issuecomment-6882847893)），比例或統籌 context 不如預期再調。
   - **誰取代誰**：子代理取代統籌的行內 review。過門檻又改到 `HIGH_RISK_PATHS` 的 PR 只派一個子代理，獨立 review（本節後面「改到 `HIGH_RISK_PATHS` 的 PR 加一次獨立 review」那一點）由它一併做，照任務文模板的「高風險」一節，不另開第二個。
@@ -167,15 +167,15 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
 
 多張子單要整批進 master 時，子單的 PR 先進一條長期整合分支。目前沒有；過去有 `feat/docker`（Docker 母單 [#331](https://github.com/YiCheng0608/stock-lab/issues/331)），2026-11-03 由 PR #420 併入 master，#428 把它移出清單。
 
-- **建立與保護**：統籌從最新 `origin/master` 切出、推上 GitHub，再建 ruleset。ruleset 內容與 master 的[主線規則](https://github.com/YiCheng0608/stock-lab/rules/24769026)相同，只換目標分支：禁止刪除、禁止強推、只經 PR 以 merge commit 合併、CI `required` 綠才合併。另有兩項也相同：PR 分支要跟上目標分支，review 討論要全部解決。可用 `gh api repos/YiCheng0608/stock-lab/rulesets/<id>` 對照兩份的 `rules`（過去的 `feat/docker` 從 `5c8deb0` 切出，ruleset 是 26027657）。長期整合分支的清單只寫在 [`close_task.sh`](../tools/ops/close_task.sh) 的 `integration_branches`。CI 對它的 PR 與 push 都要跑，所以每個分支也要列在 `.github/workflows/ci.yml` 的 `pull_request`／`push` branches；`tools/ci/test_checks.py` 的 `WorkflowTriggers` 會核對兩邊一致。清單可以是空的（`integration_branches=()`）。新增長期整合分支時，同一個 PR 改這兩處。
-- **第一次派工之前**：PR 的 CI 讀的是 merge ref 裡的 `ci.yml`。整合分支如果是在 `ci.yml` 列入它之前切出的，從它開的 PR 不會跑 CI，`required` 不會回報，PR 就合不進去；push 也沒有 run，`close_task.sh` 會讀到 `missing`。這種情況要先開一次「master → 整合分支」的同步 PR（做法見下方「跟上 master」），合併後才派子單。`feat/docker` 當時就是這種情況：它從 `5c8deb0` 切出，早於 #332。
+- **建立與保護**：統籌從最新 `origin/master` 切出、推上 GitHub，再建 ruleset。ruleset 內容與 master 的[主線規則](https://github.com/YiCheng0608/stock-lab/rules/24769026)相同，只換目標分支：禁止刪除、禁止強推、只經 PR 以 merge commit 合併、`required` 與 `pr` 都綠才合併。另有兩項也相同：PR 分支要跟上目標分支，review 討論要全部解決。可用 `gh api repos/YiCheng0608/stock-lab/rulesets/<id>` 對照兩份的 `rules`（過去的 `feat/docker` 從 `5c8deb0` 切出，ruleset 是 26027657）。長期整合分支的清單只寫在 [`close_task.sh`](../tools/ops/close_task.sh) 的 `integration_branches`。CI 對它的 PR 與 push 都要跑，所以每個分支也要列在 `.github/workflows/ci.yml` 的 `pull_request`／`push` branches 與 `pr.yml` 的 `pull_request` branches；`tools/ci/test_checks.py` 的 `WorkflowTriggers` 會核對三個檔一致。清單可以是空的（`integration_branches=()`）。新增長期整合分支時，同一個 PR 改這三個檔。
+- **第一次派工之前**：PR 的檢查讀的是 merge ref 裡的 `ci.yml` 與 `pr.yml`。整合分支如果是在這兩個檔列入它之前切出的，從它開的 PR 不會跑 CI，`required` 與 `pr` 不會回報，PR 就合不進去；push 也沒有 run，`close_task.sh` 會讀到 `missing`。這種情況要先開一次「master → 整合分支」的同步 PR（做法見下方「跟上 master」），合併後才派子單。`feat/docker` 當時就是這種情況：它從 `5c8deb0` 切出，早於 #332。
 - **派工**：`dispatch.sh … --base origin/<整合分支>`（[任務流程](#任務流程)第 2 步）。工程師以 `gh pr create --base <整合分支>` 開 PR，跟上目標分支時合併 `origin/<整合分支>`。
 - **結案**：`close_task.sh` 讀 PR 的 `baseRefName`，查的是目標分支的 CI 與歷史（[任務流程](#任務流程)第 6 步）。目標只接受 master 與 `integration_branches`；進 `release/*` 或其他分支的 PR 會被拒絕，什麼都不刪，要結案就用 `--pr` 指定進 master 的那個 PR。
 - **關 Issue**：PR 合併進非預設分支時，GitHub 不會依 `Closes #<issue>` 關 Issue。所以目標不是 master 時，close_task 在全部前提成立後、刪除任何東西之前，執行 `gh issue close <issue>`，並留言 PR 與 merge commit。
   - 關不掉，而且讀回 Issue 仍是開的：停下，不刪任何東西。
   - Issue 已經關了（例如刪除步驟失敗後重跑）：不再呼叫 `gh issue close`，照常清理。
   - 目標是 master 時不呼叫；`--no-board` 的試跑也不關。
-- **跟上 master 與收尾**：master 每週至少合併進整合分支一次。因為整合分支只收 PR，做法是從 `origin/<整合分支>` 開 branch、合併 `origin/master` 後開 PR。全部子單完成後，整合分支開一個 PR 進 master（`feat/docker` 另等了 G7 通過，見 #331）。合併後開一個 PR 把分支從 `integration_branches` 與 `ci.yml` 移除（`feat/docker` 是 #428）；那個 PR 合併、master CI 綠後，統籌刪掉它的 ruleset 與分支。
+- **跟上 master 與收尾**：master 每週至少合併進整合分支一次。因為整合分支只收 PR，做法是從 `origin/<整合分支>` 開 branch、合併 `origin/master` 後開 PR。全部子單完成後，整合分支開一個 PR 進 master（`feat/docker` 另等了 G7 通過，見 #331）。合併後開一個 PR 把分支從 `integration_branches`、`ci.yml` 與 `pr.yml` 移除（`feat/docker` 是 #428）；那個 PR 合併、master CI 綠後，統籌刪掉它的 ruleset 與分支。
 
 ## 失敗處理
 

@@ -92,6 +92,7 @@ SCANNED = (
     ),
     # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
     ROOT / "tools" / "ci" / "checks.py",
+    ROOT / "tools" / "ci" / "pr_live.py",
 )
 # The files of tools/ops and tools/ci that are stock-lab's own, not the workflow's (#1514):
 # what they write is stock-lab's, so they are not scanned; a new project brings its own or
