@@ -2989,6 +2989,82 @@ select request_key, status, records, json_extract(sl_json(metadata_json), '$.ins
 from ingestion_runs where run_type = 'commodity_prices' order by id;
 ```
 
+## 產業月數列與國家 ETF（#1776）
+
+給「產業訂單意外向上」（#1314 第 50 項）與「海外曝險」（第 73 項）兩個假設用。來源、端點與授權見 DATA_SOURCES「[外銷訂單與工業生產指數](../DATA_SOURCES.md#外銷訂單與工業生產指數)」「[財政部進出口貿易統計](../DATA_SOURCES.md#財政部進出口貿易統計)」：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**。**正式 DB 只有 0085 建的兩張空表**，不寫入、不進排程。
+
+**兩張表**：
+
+- `industry_macro_monthly`：一個來源、一個數列、一個月、一個版本一列。欄位 `source`、`series_code`、`series_name`、`unit`、`period`（`YYYY-MM`）、`value`、`value_status`（`value`／`blank`）、`vintage`（抓取的台北日）、`available_date`、`available_rule`、`endpoint`、`raw_payload_id`、`collected_at`；唯一鍵（`source`、`series_code`、`period`、`vintage`）。沒有數值的格存空值加 `blank`，不補零；來源寫 0 就存 0，只有一個例外：`goods:礦產品`、`overseas:礦產品` 在 2014-04 以前的 0 存空值加 `blank`（見下面的限制）。
+
+| `source` | `series_code` | 內容 | 數列 × 起訖 |
+| --- | --- | --- | --- |
+| `moea_export_orders` | `total:USD`、`total:TWD` | 外銷訂單總額（百萬美元、新臺幣億元） | 2，1984-01～2026-11 |
+| 同上 | `goods:<貨品>` | 11 類貨品（百萬美元） | 11，同上 |
+| 同上 | `area:<地區>` | 6 個地區與總計（百萬美元） | 7，同上 |
+| 同上 | `overseas:<貨品>` | 海外生產比（％） | 13，1999-01～2026-11 |
+| `moea_industrial_production` | `ip:<行業代碼>` | 工業生產指數（110 年＝100） | 236，1982-01～2026-10（9 個起點較晚；`ip:2421` 來源缺 1983～1985） |
+| `mof_trade` | `exports:<貨品>`、`imports:<貨品>` | 出口 24 欄、進口 20 欄（百萬美元） | 44，2001-01～2026-11 |
+| 同上 | `exports:hs:01`～`21`、`imports:hs:01`～`21`、`…:hs:total` | HS 21 類與總計（千美元） | 44，同上 |
+
+- `country_etf_daily`：EWY、FXI、EWJ、EWH、SPY 的日線，一檔一個美股交易日一列：`open`、`high`、`low`、`close`、`adj_close`、`volume`（來源給 0 的存空值）、`available_date`、`source=finmind_us_stock`、`raw_payload_id`。
+  - **為什麼另建表**：`instruments`＋`market_bars` 是指數頁、早報、名單與 `us-collect` 都在讀的表，也沒有地方放「只給研究」的標記；另建表後那些程式連表名都沒有，由 `test_industry_macro` 掃 `backend/app`、`backend/worker` 擋。
+  - **算報酬用 `adj_close` 的比值**（含配息與分割），不用 `close`。`adj_close` 在每次配息後整段歷史都會改，所以重抓時原地改寫，不留版本。
+  - **選哪幾檔**：EWY、FXI、EWJ 由 Issue 指定；另兩檔照 `xbrl_investees` 的列數（2013～2025 年第四季，扣掉台灣與租稅天堂代碼）選最高的香港（17,635 列）與美國（14,607 列）（[決定 7967159297](https://github.com/YiCheng0608/stock-lab/issues/1776#issuecomment-7967159297)）。
+
+**可得日**：研究在 T 日只能讀 `available_date <= T` 的列，用 `worker.industry_macro.visible_macro(db, T)`（每個月取其中 `vintage` 最新的）與 `visible_etf(db, T, 代號)`。規則日當天都不算：
+
+| `available_rule` | 可得日 |
+| --- | --- |
+| `moea_after_next_month_end` | 外銷訂單、海外生產比、工業生產的 2～11 月資料：次月最後一天之後的第一個上市交易日 |
+| `moea_january_after_10_march` | 同上三種的 1 月資料：3 月 10 日之後的第一個上市交易日 |
+| `moea_december_after_10_february` | 同上三種的 12 月資料：2 月 10 日之後的第一個上市交易日 |
+| `mof_after_15th_next_month` | 財政部 2～12 月資料：次月 15 日之後的第一個上市交易日 |
+| `mof_january_after_february_end` | 財政部 1 月資料：2 月最後一天之後的第一個上市交易日 |
+| `session_after_us_close` | ETF 的 D 日：D 之後的第一個上市交易日（美股收盤是台北隔天清晨，當天開盤前已知） |
+| `first_research_session` | 規則日早於研究 DB 第一個交易日的：記成那個交易日（2004-02-11），所以條件只要寫 `available_date <= T` |
+| `after_revision` | 值改了的新版本，或已有較早版本之後才出現的月份：規則日與「`vintage` 之後的第一個上市交易日」取較晚的 |
+
+交易日先看研究 DB 的日 K，之後用已存的官方行事曆；都不知道時留空，再跑一次 `apply` 會補上，不加列。
+
+**貨品對產業**：[`export_order_sector_map.json`](../../tools/research/export_order_sector_map.json) 把 11 類貨品對到產業關聯表的部門，再經 `io_sector_map.json` 到產業代碼。`load_goods_map` 重算覆蓋率並和檔案寫的核對。
+
+- 完全對到 13 個：03、05、06、10、11、12、21、24、25、26、27、28、31。
+- 部分對到 3 個：04（0.67，缺成衣）、22（0.5，缺醫療器材所在的其他製造業）、23（0.33，缺電力與燃氣）。
+- 一個部門有兩類貨品時（例如電腦電子有資訊與通信、光學器材）只列出貨品，不給權重；怎麼合併由登記那一輪寫死。
+
+**限制**（登記時要處理）：
+
+- **值是修正後的，不是當時公布的**：來源只給最新版，第一個 `vintage` 以前都不是 point-in-time。可得日只管「那個月應該已經公布」，不管「當時公布的就是這個數字」。修正會把公布之後才知道的資訊加進來，用它算的「意外」比當時能算的更準，所以**結果可能偏好**（高估訊號的效果）；工業生產指數換基期與行業重編也會改寫整段歷史。登記時要把它列為限制，結果只在邊緣時不能當成有效。
+- **可得日是推定的規則，不是逐月查證的公布日**：寧可晚用，多數月份比實際公布晚約一週，12 月與 1 月資料晚更多。只抽查過 [DATA_SOURCES 那張表](../DATA_SOURCES.md#外銷訂單與工業生產指數)的月份，查到的都早於可得日；其他月份沒有逐一核對，不能當成保證。
+- **EWH 與 FXI 重疊**：在香港的被投資公司很多是轉往大陸的控股或貿易公司，EWH 不等於營運地的市場；兩檔也有相近的成分。第 73 項登記時要先定怎麼處理。
+- 越南（4,826 列）、新加坡（4,733 列）沒有收。投資地點不是營收地點。
+- **礦產品只能從 2014-04 用起**：來源在這之前每個月都寫 0（外銷訂單 1984-01～2014-03 共 363 個月，海外生產比 1999-01～2014-03 共 183 個月），2014-04 直接是 1,378 百萬美元與 1.78％，所以那些 0 是沒有單獨公布，不是沒有訂單。它是產業 23 唯一對到的貨品，產業 23 的年增最早從 2015-04 算起。來源以後補了非 0 的值就照存。
+- **`ip:2649` 在 1982-01～1998-12 有 204 個月是 0**：來源沒有說明是真的沒有生產還是沒有調查，照來源存 0；要用這個數列的研究先查清楚。
+- 紡織品的貨品範圍是否含成衣沒有查到，所以 04 只算部分對到。
+
+**跑法**（研究 DB 同時只有一個寫入者；寫入前由統籌放行）：
+
+```bash
+# IMG＝含 #1776 的 backend image；R 同「跑一批」
+docker run --rm --name research-1776-fetch "${R[@]}" "$IMG" python -B -m worker.cli industry-macro fetch
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run --rm --name research-1776-apply --network none --memory 2g "${R[@]}" "$IMG" \
+  python -B -m worker.cli industry-macro apply > industry_macro.json
+```
+
+**抓取與試跑**（台北 2026-12-23 04:51～04:53 抓 23 個檔，都是 200，共 14 MB；試跑寫進暫存 DB，交易日與行事曆唯讀抄自研究 DB）：`apply` 寫入 203,735 列（月數列 167,443、ETF 36,292），15 秒；第二次 0 列。每個數列的列數、起訖與值和 CSV 另寫一支程式逐格比對，全部相同。ETF 五檔互相比對沒有缺日，都到 2026-12-21。
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+select source, series_code, count(*), min(period), max(period), sum(value is null),
+       count(distinct vintage), min(available_date), max(available_date)
+from industry_macro_monthly group by 1, 2 order by 1, 2;
+select symbol, count(*), min(trading_date), max(trading_date), sum(volume is null)
+from country_etf_daily group by 1;
+```
+
 ## 研究 DB 瘦身（#1442）
 
 研究 DB 從約 27.4 GB 降到約 18 GB（[#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)；各表、各索引的大小與誰在用見 [#1434 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691) 第 3 項；使用者同意見 #1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768) 第 5 題）。四件事，前兩件跟著程式走，後兩件在研究 volume 上各做一次：

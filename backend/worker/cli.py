@@ -46,6 +46,8 @@ from .futures_history import (
 )
 from .us_index_bars import run_us_collect
 from .indicator_batch import run_indicator_batch
+from .industry_macro import FILE_KEYS as MACRO_FILE_KEYS
+from .industry_macro import run_macro_apply, run_macro_fetch
 from .industry_repair import run_industry_repair
 from .instrument_repair import run_instrument_repair, run_unmatched_backfill
 from .market_summary import backfill_market_summaries
@@ -366,6 +368,9 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     ):
         # Writes the research DB (#1559); refused elsewhere before the hold.
         return "commodity-prices backfill"
+    if args.command == "industry-macro" and args.industry_macro_command == "apply":
+        # Writes the research DB (#1776); fetch writes files only.
+        return "industry-macro apply"
     if args.command == "revenue" and args.revenue_command == "transfers" and args.apply:
         return "revenue transfers --apply"
     if (
@@ -1662,6 +1667,43 @@ def main() -> None:
         "--request-log",
         help="請求紀錄（附加寫入）；未指定為 <資料目錄>/commodity_prices/requests.log",
     )
+    macro_parser = subparsers.add_parser(
+        "industry-macro",
+        help="研究 DB 的產業月數列與國家 ETF（#1776）：經濟部外銷訂單、海外生產比、"
+        "工業生產指數，財政部進出口，FinMind 國家 ETF 日線",
+    )
+    macro_subparsers = macro_parser.add_subparsers(
+        dest="industry_macro_command", required=True
+    )
+    macro_fetch_parser = macro_subparsers.add_parser(
+        "fetch",
+        help="只抓檔案，不開 DB：每個網址一次，存進目錄並記 manifest.json（同 host 間隔"
+        " 3.6 秒、不重試、連續 3 個失敗就停，台北 08:15～08:50、21:15～23:30 與"
+        "偶數整點前後 10 分鐘等待）；已在目錄裡的檔不重抓",
+    )
+    macro_fetch_parser.add_argument(
+        "--again", action="store_true", help="目錄裡已有的檔也重抓（新的 vintage）"
+    )
+    macro_fetch_parser.add_argument(
+        "--max-requests",
+        type=int,
+        help="送出這麼多個請求後停（下次跑接著做；1 以上）",
+    )
+    macro_apply_parser = macro_subparsers.add_parser(
+        "apply",
+        help="讀目錄裡的檔，存成 raw，寫 industry_macro_monthly 與 country_etf_daily"
+        "（不送請求；值沒變不加列，重跑寫入 0 列）；只在研究 DB 跑",
+    )
+    for macro_step_parser in (macro_fetch_parser, macro_apply_parser):
+        macro_step_parser.add_argument(
+            "--dir", help="檔案的目錄；未指定為 <資料目錄>/industry_macro"
+        )
+        macro_step_parser.add_argument(
+            "--file",
+            action="append",
+            choices=MACRO_FILE_KEYS,
+            help="只做這個檔（可重複）；未指定為全部",
+        )
     taifex_parser = subparsers.add_parser(
         "taifex-daily",
         help="研究 DB 的期交所期貨、選擇權每日行情與契約對標的（#1333）",
@@ -2313,8 +2355,8 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
     backfill`` (#1443), ``governance-evaluations backfill`` (#1447),
     ``research-slim`` (#1442), ``io-tables backfill`` (#1453),
     ``occupation-survey backfill`` (#1487), ``patent-gazette`` (#1522),
-    ``commodity-prices backfill`` (#1559), ``trademark-gazette`` (#1748) and
-    ``us-patents`` (#1747).
+    ``commodity-prices backfill`` (#1559), ``trademark-gazette`` (#1748),
+    ``us-patents`` (#1747) and ``industry-macro apply`` (#1776).
     """
 
     if args.command == "fundamentals" and args.fundamentals_command in {
@@ -2326,6 +2368,9 @@ def research_command_refusal(args: argparse.Namespace) -> str | None:
         return xbrl_research_refusal(DB_PATH)
     if args.command == "filings" and args.filings_command != "fetch":
         # plan and coverage only read, but only the research DB has the history.
+        return xbrl_research_refusal(DB_PATH)
+    if args.command == "industry-macro" and args.industry_macro_command == "apply":
+        # fetch opens no database and may run anywhere.
         return xbrl_research_refusal(DB_PATH)
     if args.command == "revenue" and args.revenue_command in RESEARCH_REVENUE_COMMANDS:
         return monthly_revenue_refusal(DB_PATH)
@@ -2849,6 +2894,15 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             log_path=args.request_log,
             db_path=DB_PATH,
         )
+    elif args.command == "industry-macro" and args.industry_macro_command == "fetch":
+        result = run_macro_fetch(
+            args.dir,
+            files=args.file,
+            again=args.again,
+            max_requests=args.max_requests,
+        )
+    elif args.command == "industry-macro" and args.industry_macro_command == "apply":
+        result = run_macro_apply(args.dir, files=args.file, db_path=DB_PATH)
     elif args.command == "patent-gazette" and args.patent_gazette_command == "apply":
         result = run_patent_apply(
             args.dir,
@@ -3149,6 +3203,8 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
     if args.command == "trademark-gazette" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "us-patents" and result.get("status") != "success":
+        raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
+    if args.command == "industry-macro" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
     if args.command == "commodity-prices" and result.get("status") != "success":
         raise SystemExit(2 if result.get("status") in {"partial", "refused"} else 1)
