@@ -48,7 +48,7 @@ V1 以 ROADMAP V1 基線的七個 gate（V1-G1～G7）承接，每個 gate 由�
 
    Codex 的派工參數、任務檔權限、resume 及獨立 review 依[代理切換](ops/AGENT_PROVIDERS.md)。以下 Claude 啟動命令與 Read 工具只適用 Claude。
 
-   [`dispatch.sh`](../tools/ops/dispatch.sh) 先 fetch 再從最新 `origin/master` 建 worktree；子單的 PR 目標是[長期整合分支](#長期整合分支)時加 `--base origin/<該分支>`，fetch 與「新 worktree 的 HEAD 等於最新 base」的核對都改用它。開 worktree 一律用它，Claude、Codex 都一樣（[AGENTS「任務生命週期」](../AGENTS.md#任務生命週期)第 2 步；沒帶 `--no-parent` 的 `orca worktree create` 由 hook 擋，[GUARDRAILS](GUARDRAILS.md#規則與強制手段)）。下列命令說明它依序做什麼，前兩行不手動下（模型預設 `claude-opus-5-5`／`medium`；`--base-branch` 只在 `--base` 不等於 `origin/master` 時加）：
+   [`dispatch.sh`](../tools/ops/dispatch.sh) 先 fetch 再從最新 `origin/master` 建 worktree；子單的 PR 目標是[長期整合分支](#長期整合分支)時加 `--base origin/<該分支>`，fetch 與「新 worktree 的 HEAD 等於最新 base」的核對都改用它。開 worktree 一律用它，Claude、Codex 都一樣（[AGENTS「任務生命週期」](../AGENTS.md#任務生命週期)第 2 步；沒帶 `--no-parent` 的 `orca worktree create` 由 hook 擋，[GUARDRAILS](GUARDRAILS.md#規則與強制手段)）。下列命令說明它依序做什麼，前兩行不手動下（模型預設 `opus`／`medium`；`--base-branch` 只在 `--base` 不等於 `origin/master` 時加）：
 
    ```text
    orca worktree create --repo id:<repoId> --name task-<issue>-<slug> --no-parent --setup skip [--base-branch origin/<branch>] --json
@@ -153,7 +153,7 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
     ```
 
   - **複核**：修完後只看上次 review 之後的增量，也就是 `<上次 head>..<新 head>` 的 first-parent 非 merge commit（update-branch 帶進來的 master 不算）。增量的行數把上面第三行換成 `git log --numstat --format= --no-merges --first-parent "<上次 head>..$H" "${P[@]}" | awk '$1 != "-" {n += $1 + $2} END {print n+0, "行"}'`，token 把第四行的 `git diff …` 換成 `git log -p --format= --no-merges --first-parent "<上次 head>..$H" "${P[@]}"`。增量沒過門檻就統籌行內複核；過門檻就再派一次，任務文的範圍只給增量。
-  - **怎麼派**：照 [review 任務文模板](templates/review-task.md)填好當 prompt，Codex 依[代理切換](ops/AGENT_PROVIDERS.md)開獨立 review，Claude 用 Agent 工具開，參數照抄：`subagent_type: "general-purpose"`、`model: "opus"`（即 `claude-opus-5-5`）、`effort: "xhigh"`（使用者 2026-11-14 決定 [6875651278](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6875651278)）、`description: "PR #<pr> review"`；背景執行（Agent 工具預設，結果以通知回來）。不用 `fork`：fork 帶著統籌的整個 context，就失去分出去的意義。模板寫明子代理只讀、何時才跑測試、回報格式（必修／不擋合併／AC 逐條／GUARDRAILS 清單／看了哪些檔／哪些沒看）。
+  - **怎麼派**：照 [review 任務文模板](templates/review-task.md)填好當 prompt，Codex 依[代理切換](ops/AGENT_PROVIDERS.md)開獨立 review，Claude 用 Agent 工具開，參數照抄：`subagent_type: "general-purpose"`、`model: "opus"`、`effort: "xhigh"`（使用者 2026-11-14 決定 [6875651278](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6875651278)）、`description: "PR #<pr> review"`；背景執行（Agent 工具預設，結果以通知回來）。不用 `fork`：fork 帶著統籌的整個 context，就失去分出去的意義。模板寫明子代理只讀、何時才跑測試、回報格式（必修／不擋合併／AC 逐條／GUARDRAILS 清單／看了哪些檔／哪些沒看）。
   - **核對**：統籌收到結果後逐項讀程式核對，才寫 `review：` 留言。
     1. 每個必修：只讀它引用的那段（`git show <head>:<path>`），確認問題存在、失敗情境成立；不成立的刪掉或降成建議，留言寫一句為什麼。
     2. 不擋合併：讀過，挑值得的寫進「建議」。

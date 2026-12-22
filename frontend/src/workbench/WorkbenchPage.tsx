@@ -96,8 +96,8 @@ function Cell({ cell }: { cell: { text: string | null; reason: string } }) {
 }
 
 // 「N 檔無成交金額」 under a group's name when some members have none (the share counts the others).
-function TurnoverNote({ group }: { group: WorkbenchFlowGroup }) {
-  const note = partialTurnoverText(group)
+function TurnoverNote({ group, total }: { group: WorkbenchFlowGroup; total: number | null | undefined }) {
+  const note = partialTurnoverText(group, total)
   return note ? <span className="workbench-detail workbench-turnover-note"> {note}</span> : null
 }
 
@@ -261,9 +261,9 @@ function FlowSection({ flow, view, mine }: { flow: Query<WorkbenchFlowResponse>;
   const sessions = data?.sessions.length ?? 0
   const columns: Array<Column<WorkbenchFlowGroup>> = [
     { key: 'rank', header: '名次', cell: (group) => <Rank group={group} /> },
-    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></> },
-    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group)} /> },
-    { key: 'change', header: '占比變化 5 日（百分點）', num: true, cell: (group) => <Cell cell={changeCell(group, 5)} /> },
+    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} total={data?.total_turnover} /></> },
+    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group, data?.total_turnover)} /> },
+    { key: 'change', header: '占比變化 5 日（百分點）', num: true, cell: (group) => <Cell cell={changeCell(group, 5, data?.total_turnover)} /> },
     { key: 'rs1', header: '1 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_1d} reason={strengthMissing(1, sessions)} /> },
     { key: 'rs5', header: '5 日相對（%）', num: true, cell: (group) => <Strength value={group.rs_5d} reason={strengthMissing(5, sessions)} /> },
     { key: 'breadth', header: '漲／跌／平（檔）', num: true, cell: (group) => <Breadth group={group} /> },
@@ -284,10 +284,10 @@ function FlowSection({ flow, view, mine }: { flow: Query<WorkbenchFlowResponse>;
               <DataTable wrapClassName="workbench-table-wrap" className="workbench-table" columns={columns} rows={top} rowKey={(group) => group.group_id} rowProps={(group) => ({ 'data-group': group.group_id })} />
               <CardList className="workbench-cards" items={top} itemKey={(group) => group.group_id} renderCard={(group) => (
                 <div className="workbench-card" data-group={group.group_id}>
-                  <div className="workbench-card-head"><span><b className="workbench-card-rank">{group.rank === null ? '—' : `#${group.rank}`}</b> <GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></span><Trend trend={group.trend_5} /></div>
+                  <div className="workbench-card-head"><span><b className="workbench-card-rank">{group.rank === null ? '—' : `#${group.rank}`}</b> <GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} total={data?.total_turnover} /></span><Trend trend={group.trend_5} /></div>
                   <dl className="board-card-grid workbench-card-grid">
-                    <div><dt>占比（%）</dt><dd><Cell cell={shareCell(group)} /></dd></div>
-                    <div><dt>占比變化 5 日</dt><dd><Cell cell={changeCell(group, 5)} /></dd></div>
+                    <div><dt>占比（%）</dt><dd><Cell cell={shareCell(group, data?.total_turnover)} /></dd></div>
+                    <div><dt>占比變化 5 日</dt><dd><Cell cell={changeCell(group, 5, data?.total_turnover)} /></dd></div>
                     <div><dt>5 日前名次</dt><dd>{group.prior_rank === null ? <Missing reason={PRIOR_RANK_MISSING} /> : `#${group.prior_rank}`}</dd></div>
                     <div><dt>1 日相對（%）</dt><dd><Strength value={group.rs_1d} reason={strengthMissing(1, sessions)} /></dd></div>
                     <div><dt>5 日相對（%）</dt><dd><Strength value={group.rs_5d} reason={strengthMissing(5, sessions)} /></dd></div>
@@ -313,9 +313,9 @@ function RotationSection({ flow, view, mine }: { flow: Query<WorkbenchFlowRespon
   const window: WorkbenchWindow = view.window
   const sessions = data?.sessions.length ?? 0
   const columns: Array<Column<WorkbenchFlowGroup>> = [
-    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} />{group.rank === null ? <span className="workbench-detail"> {NOT_RANKED}</span> : <span className="workbench-detail"> #{group.rank}</span>}<TurnoverNote group={group} /></> },
-    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group)} /> },
-    { key: 'change', header: `占比變化 ${window} 日（百分點）`, num: true, cell: (group) => <Cell cell={changeCell(group, window)} /> },
+    { key: 'name', header: '族群', wrap: true, cell: (group) => <><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} />{group.rank === null ? <span className="workbench-detail"> {NOT_RANKED}</span> : <span className="workbench-detail"> #{group.rank}</span>}<TurnoverNote group={group} total={data?.total_turnover} /></> },
+    { key: 'share', header: '占比（%）', num: true, cell: (group) => <Cell cell={shareCell(group, data?.total_turnover)} /> },
+    { key: 'change', header: `占比變化 ${window} 日（百分點）`, num: true, cell: (group) => <Cell cell={changeCell(group, window, data?.total_turnover)} /> },
     { key: 'rs', header: `${window} 日相對（%）`, num: true, cell: (group) => <Strength value={strengthOfWindow(group, window)} reason={strengthMissing(window, sessions)} /> },
     { key: 'trend5', header: '5 日', cell: (group) => <Trend trend={group.trend_5} /> },
     { key: 'trend10', header: '10 日', cell: (group) => <Trend trend={group.trend_10} /> },
@@ -333,9 +333,9 @@ function RotationSection({ flow, view, mine }: { flow: Query<WorkbenchFlowRespon
             <DataTable wrapClassName="workbench-table-wrap" className="workbench-table workbench-rotation" columns={columns} rows={rows} rowKey={(group) => group.group_id} rowProps={(group) => ({ 'data-group': group.group_id })} />
             <CardList className="workbench-cards" items={rows} itemKey={(group) => group.group_id} restLabel={(count) => `顯示其餘 ${count} 個族群`} renderCard={(group) => (
               <div className="workbench-card" data-group={group.group_id}>
-                <div className="workbench-card-head"><span><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} /></span><span className="workbench-card-main"><Cell cell={shareCell(group)} /><span className="workbench-detail">占比（%）</span></span></div>
+                <div className="workbench-card-head"><span><GroupLink group={group} /> <MineBadge count={mine.groups.get(group.group_id) ?? 0} /><TurnoverNote group={group} total={data?.total_turnover} /></span><span className="workbench-card-main"><Cell cell={shareCell(group, data?.total_turnover)} /><span className="workbench-detail">占比（%）</span></span></div>
                 <dl className="board-card-grid workbench-card-grid">
-                  <div><dt>占比變化 {window} 日</dt><dd><Cell cell={changeCell(group, window)} /></dd></div>
+                  <div><dt>占比變化 {window} 日</dt><dd><Cell cell={changeCell(group, window, data?.total_turnover)} /></dd></div>
                   <div><dt>{window} 日相對（%）</dt><dd><Strength value={strengthOfWindow(group, window)} reason={strengthMissing(window, sessions)} /></dd></div>
                   <div><dt>5／10／20 日</dt><dd><Trends group={group} /></dd></div>
                 </dl>

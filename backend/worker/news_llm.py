@@ -445,10 +445,10 @@ def run_claude_cli(prompt: str, argv: Sequence[str]) -> CliResult:
                 "",
                 agent.codex_error(raw, _decode(completed.stderr)),
             )
+        # The --model codex_args sent, None when Codex chose its default (#1738).
+        model = args[args.index("--model") + 1] if "--model" in args else None
         try:
-            return CliResult(
-                0, agent.codex_output(raw, args[args.index("--model") + 1]), ""
-            )
+            return CliResult(0, agent.codex_output(raw, model), "")
         except (KeyError, ValueError, TypeError, AttributeError):
             return CliResult(0, "", "invalid Codex response")
     return CliResult(

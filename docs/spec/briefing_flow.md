@@ -1,5 +1,5 @@
-<!-- owns: briefing_flow_v1 -->
-# briefing_flow_v1
+<!-- owns: briefing_flow_v2 -->
+# briefing_flow_v2
 
 早報「盤前資金流向」資訊區的計算與樣張（[#1605](https://github.com/YiCheng0608/stock-lab/issues/1605)）。目前只有樣張：由 `worker.cli notify --preview-flow` 印出，08:45 的通知不讀它、內容不變（`test_notify.py` 逐字鎖住兩則訊息，並確認 `--send` 不呼叫本計算）。程式在 `backend/worker/briefing_flow.py`（計算，只讀 DB、不寫入；群組的占比、占比變化、相對強度、廣度、升溫退潮與群組、成交額、名次的讀取在 `backend/app/group_flow.py`，和[選股工作台](workbench.md#51020-日輪動)共用，#1709；名單狀態的判定 `list_context`／`status_of` 在 `backend/app/list_status.py`，和選股工作台的 `hot-stocks`、`mine` 共用，#1710）與 `backend/worker/briefing_flow_text.py`（文字、卡片草稿與預覽）。
 
@@ -25,7 +25,7 @@
 
 成員是 T 當天有效的 `member`（`valid_from ≤ T`，且 `valid_to` 為空或 `≥ T`），只算 `stock`／`ipo`；群組要是 `active`。
 
-- **成交額占比**：成員成交金額合計 ÷ 當天全部 stock／ipo 的成交金額。只計 `market_bars.turnover_status=available` 的值；成員當天沒有可用值時不計入，也不當成 0，只記在 `turnover_missing`（T 有收盤價、卻沒有可用成交金額的成員數）。當天沒有總額時，占比是無資料。
+- **成交額占比**：成員成交金額合計 ÷ 當天全部 stock／ipo 的成交金額。只計 `market_bars.turnover_status=available` 的值；成員當天沒有可用值時不計入，也不當成 0，只記在 `turnover_missing`（T 有收盤價、卻沒有可用成交金額的成員數）。當天沒有總額時，占比是無資料；成員全部沒有可用值時，占比也是無資料（不是 0），占比變化與升溫退潮跟著無資料，不進占比變化最大（[#1734](https://github.com/YiCheng0608/stock-lab/issues/1734)）。
 - **占比變化**：T 的占比減掉前 5 個交易日的平均占比，單位是百分點（pp）。前 5 天只要有一天的占比是無資料，基準就是無資料，變化也是無資料。
 - **相對強度**：成員 1 日、5 日報酬的等權平均減掉 TAIEX 同期報酬。價格以 T 為基準（`app.candidate_pool.load_bars`，依公司行動調整，同 theme_heat_v1）。有報酬的成員不足 3 檔時，相對強度是無資料。
 - **族群廣度**：T 當天成員上漲、下跌、平盤各幾檔（1 日報酬大於、小於、等於 0）。
@@ -63,7 +63,7 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| `version`、`spec` | `briefing_flow_v1`、本文路徑 |
+| `version`、`spec` | `briefing_flow_v2`（v1 把成員全缺的占比算成 0，#1734）、本文路徑 |
 | `session_date`、`data_date`、`sessions` | D、T，以及 6 個交易日（由舊到新） |
 | `market`、`us`、`total_turnover` | 兩個交易所的大盤統計、隔夜美股、T 當天 stock／ipo 成交金額合計 |
 | `boards.<industry\|theme>` | `label`、`rank_source`、`rank_date`、`prior_rank_date`、`groups`、`hot[]`、`inflow[]`、`outflow[]`、`empty_reason` |

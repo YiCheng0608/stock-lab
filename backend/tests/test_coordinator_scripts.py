@@ -54,6 +54,8 @@ SCRIPTS = (
     "event_queue.py",
     # #1460: stock-lab's event source, workflow.json event_sources
     "stock_lab_events.py",
+    # #1740: the CLI versions line of patrol.sh
+    "cli_versions.py",
     "monitor.sh",
     "orca_wake.sh",
     "http_wake.sh",
@@ -367,6 +369,11 @@ drop() {
     END { exit !found }' "$f" >"$f.tmp" 2>/dev/null || { rm -f "$f.tmp"; echo "Error: no such $1: $2" >&2; exit 1; }
   mv "$f.tmp" "$f"
 }
+case "$*" in
+  # #1740: the running scheduler's id, and what the exec in it prints
+  "ps "*"label=com.docker.compose.service=scheduler"*) cat "$d/docker_scheduler.txt" 2>/dev/null ;;
+  "exec "*) cat "$d/docker_exec.txt" 2>/dev/null || exit 1 ;;
+esac
 case "$1 ${2:-}" in
   "ps "*) list container containers ;;
   "images "*) list image images ;;
@@ -378,6 +385,13 @@ case "$1 ${2:-}" in
   "network rm") drop networks "$3" ;;
 esac
 exit 0
+"""
+
+
+# claude and codex on the host (#1740): --version prints <fake>/<name>_version.txt and fails
+# without it, so no test runs the machine's own; any other call fails.
+FAKE_CLI = r"""#!/usr/bin/env bash
+[ "$*" = --version ] && cat "$FAKE_DIR/$(basename "$0")_version.txt" 2>/dev/null
 """
 
 
@@ -547,6 +561,8 @@ class Harness:
             ("git", FAKE_GIT),
             ("docker", FAKE_DOCKER),
             ("cbm", FAKE_CBM),
+            ("claude", FAKE_CLI),
+            ("codex", FAKE_CLI),
         ):
             path = self.bin / name
             path.write_text(body, encoding="utf-8", newline="\n")
@@ -799,7 +815,7 @@ def test_dispatch_sends_only_after_tui_idle_is_satisfied(dispatch: Harness) -> N
     assert terminal.endswith(
         f"{ORCA_SHELL}--command COMPOSE_PROJECT_NAME=task-282"
         " CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1 claude"
-        " --model claude-opus-5-5 --effort medium"
+        " --model opus --effort medium"
         f" --settings '{_settings(dispatch.root.as_posix())}' --json"
     )
     assert "--add-dir" not in terminal
@@ -843,7 +859,7 @@ def test_dispatch_starts_claude_with_the_task_compose_project(
     assert result.returncode == 0, result.stdout + result.stderr
     ran = (dispatch.fake / "claude.txt").read_text(encoding="utf-8")
     assert ran == (
-        "task-282|1|--model claude-opus-5-5 --effort medium"
+        "task-282|1|--model opus --effort medium"
         f" --settings {_settings(dispatch.task.parent.as_posix())}"
     )
     # The prefix is POSIX syntax: on Windows the terminal's shell is Git Bash whatever Orca's
@@ -5223,6 +5239,139 @@ def test_patrol_ends_with_the_handoff_condition_and_exit_10(
     assert piped.stdout.count("\n") == 1
 
 
+# --- #1740: the CLI versions of the scheduler container and the host ------------------
+
+
+def _cli_line(result: subprocess.CompletedProcess) -> str:
+    (line,) = [x for x in result.stdout.splitlines() if x.startswith("CLI 版本：")]
+    return line
+
+
+MODULES = "/usr/local/lib/node_modules"
+
+
+def _clis(
+    h: Harness,
+    container: tuple[str | None, str | None],
+    host: tuple[str, str],
+    record: str = "",
+) -> None:
+    """The container's installed versions (None: no package.json) and deploy.json, as the
+    exec prints them, and what the host's CLIs print."""
+    files = [
+        (f"{MODULES}/@anthropic-ai/claude-code/package.json", container[0]),
+        (f"{MODULES}/@openai/codex/package.json", container[1]),
+    ]
+    texts = [
+        (path, json.dumps({"name": "x", "version": v}, indent=2) if v else "")
+        for path, v in files
+    ] + [("/data/logs/deploy.json", record)]
+    h.write("docker_scheduler.txt", "c0ffee5c4ed0\n")
+    h.write("docker_exec.txt", "".join(f"\n=== {p}\n{t}" for p, t in texts))
+    h.write("claude_version.txt", f"{host[0]} (Claude Code)\n")
+    h.write("codex_version.txt", f"codex-cli {host[1]}\n")
+
+
+def _record(claude: str, codex: str) -> str:
+    """deploy.json with the sources of the two versions."""
+    return json.dumps(
+        {
+            "tag": "v1",
+            "cli_versions": {
+                "claude_code": {"version": "9.1.312", "source": claude},
+                "codex": {"version": "9.177.4", "source": codex},
+            },
+        }
+    )
+
+
+NEW_CLIS = ("9.1.354", "9.179.0")
+OLD_CLIS = ("9.1.312", "9.179.0")
+
+
+def test_patrol_prints_the_same_cli_versions(patrol: Harness) -> None:
+    _clis(patrol, NEW_CLIS, NEW_CLIS)
+    result = _patrol(patrol)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _cli_line(result) == (
+        "CLI 版本：claude 容器 9.1.354／主機 9.1.354；codex 容器 9.179.0／主機 9.179.0"
+    )
+    (ps,) = [c for c in patrol.calls("docker") if c.startswith("ps ")]
+    assert "label=com.docker.compose.project=stock-lab" in ps
+    assert "label=com.docker.compose.oneoff=False" in ps
+    # The container's files are read: no CLI is started beside a running job.
+    (run,) = [c for c in patrol.calls("docker") if c.startswith("exec ")]
+    assert "package.json" in run and "--version" not in run
+
+
+# No record, one from before #1740, a broken one, and one that followed the host.
+@pytest.mark.parametrize("record", ["", '{"tag": "v1"}', "{", _record("host", "host")])
+def test_patrol_marks_cli_versions_that_differ(patrol: Harness, record: str) -> None:
+    _clis(patrol, OLD_CLIS, NEW_CLIS, record)
+    result = _patrol(patrol)
+    # Printed only: the exit code and the slots are what they were.
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _cli_line(result)
+    assert "claude 容器 9.1.312／主機 9.1.354；codex 容器 9.179.0／主機 9.179.0" in line
+    assert "；claude 不一致：" in line and "重跑 deploy.sh" in line
+    assert "指定版本" not in line
+
+
+def test_patrol_does_not_ask_to_deploy_over_a_pinned_cli(patrol: Harness) -> None:
+    """PR #1742 review: a CLI rolled back with deploy.sh's option is not one to redeploy."""
+    _clis(patrol, OLD_CLIS, NEW_CLIS, _record("option", "host"))
+    line = _cli_line(_patrol(patrol))
+    assert line == (
+        "CLI 版本：claude 容器 9.1.312（指定版本，部署時用選項）／主機 9.1.354；"
+        "codex 容器 9.179.0／主機 9.179.0"
+    )
+
+
+def test_patrol_keeps_the_pin_when_the_other_cli_differs(patrol: Harness) -> None:
+    _clis(patrol, ("9.1.312", "9.177.4"), NEW_CLIS, _record("option", "host"))
+    line = _cli_line(_patrol(patrol))
+    assert "；codex 不一致：" in line
+    assert "帶 --claude-code-version 9.1.312 保留指定版本" in line
+
+
+@pytest.mark.parametrize(
+    "why", ["no_scheduler", "docker_down", "docker_missing", "exec_fails", "no_codex"]
+)
+def test_patrol_prints_unreadable_cli_versions_and_goes_on(
+    patrol: Harness, why: str
+) -> None:
+    _clis(patrol, NEW_CLIS, NEW_CLIS)
+    if why == "no_scheduler":
+        patrol.write("docker_scheduler.txt", "")
+    elif why == "exec_fails":
+        (patrol.fake / "docker_exec.txt").unlink()
+    elif why == "no_codex":
+        _clis(patrol, (NEW_CLIS[0], None), NEW_CLIS)
+        (patrol.fake / "codex_version.txt").unlink()
+    else:
+        patrol.write(why, "")
+    result = _patrol(patrol)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _cli_line(result)
+    if why == "no_codex":
+        assert (
+            "claude 容器 9.1.354／主機 9.1.354；codex 容器 讀不到／主機 讀不到" in line
+        )
+        assert "容器的 codex 套件 package.json 讀不出版本" in line
+        # With the path: which codex this is depends on who runs patrol.
+        path = (patrol.bin / "codex").as_posix()
+        assert f"主機：codex --version 失敗（exit 1；{path}）" in line
+    else:
+        assert (
+            "claude 容器 讀不到／主機 9.1.354；codex 容器 讀不到／主機 9.179.0" in line
+        )
+        assert "（容器：" in line
+    # Nothing known to differ, and the rest of patrol is there.
+    assert "不一致" not in line
+    assert "未處理事件：3 個（seq 1～3）" in result.stdout
+    assert "其餘依手冊" in result.stdout
+
+
 # --- #710: the context limit -------------------------------------------------------
 
 
@@ -8198,12 +8347,26 @@ def test_close_task_goes_on_when_the_sweep_fails(close: Harness, how: str) -> No
     assert line["board"] == "完成"
 
 
-def test_codex_dispatch(dispatch: Harness) -> None:
+@pytest.mark.parametrize("catalog", [True, False])
+def test_codex_dispatch(dispatch: Harness, catalog: bool) -> None:
+    """#1738: the family's newest slug by the catalog's priority; no catalog, no --model."""
     worker = dispatch.repo / "backend" / "worker"
     worker.mkdir(parents=True)
     shutil.copyfile(
         ROOT / "backend/worker/agent_provider.py", worker / "agent_provider.py"
     )
+    if catalog:
+        codex = dispatch.home / ".codex"
+        codex.mkdir(exist_ok=True)
+        models = [
+            {"slug": "gpt-7-sol", "priority": 1},
+            {"slug": "gpt-6-astra", "priority": 4},
+            {"slug": "gpt-7-astra", "priority": 2},
+            {"slug": "gpt-8-astra", "priority": 3},
+        ]
+        (codex / "models_cache.json").write_text(
+            json.dumps({"models": models}), encoding="utf-8"
+        )
     result = dispatch.run(
         "dispatch.sh",
         "282",
@@ -8217,8 +8380,9 @@ def test_codex_dispatch(dispatch: Harness) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     command = next(c for c in dispatch.calls("orca") if c.startswith("terminal create"))
+    flags = "--model gpt-7-astra " if catalog else ""
     assert (
-        "STOCK_AGENT_PROVIDER=codex codex --model gpt-6.3-astra -c model_reasoning_effort=low"
+        f"STOCK_AGENT_PROVIDER=codex codex {flags}-c model_reasoning_effort=low"
         in command
     )
     assert "claude" not in command.lower()

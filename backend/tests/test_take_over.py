@@ -1804,7 +1804,7 @@ def test_a_row_without_a_newline_before_it_gets_one(to: Harness) -> None:
 FAKE_CLAUDE = (
     '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >>"$FAKE_DIR/claude_calls.log"\n'
 )
-FLAGS = "--model claude-opus-5-5 --effort xhigh --autocompact 400k"
+FLAGS = "--model opus --effort xhigh --autocompact 400k"
 
 
 @pytest.fixture

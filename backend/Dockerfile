@@ -6,8 +6,9 @@
 #
 # No command of its own: compose (docker-compose.yml, #335) starts the api and the scheduler
 # through backend/docker/entrypoint.sh. Versions are pinned here (base images by tag and
-# digest, gh, Claude Code) and in backend/validation-requirements.lock.txt, which also lists
-# the Linux-only uvloop.
+# digest, gh) and in backend/validation-requirements.lock.txt, which also lists the Linux-only
+# uvloop. Those of Claude Code and Codex are defaults, for CI and local builds: deploy.sh
+# passes the host's versions instead (#1740).
 ARG PYTHON_IMAGE=python:3.12.14-slim-bookworm@sha256:392307d22300de8b5986851a12d9176dfc0fc073e65bf6523ebd7dcbeb23564e
 ARG NODE_IMAGE=node:22.23.4-bookworm-slim@sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da
 
@@ -16,8 +17,6 @@ FROM ${NODE_IMAGE} AS node
 FROM ${PYTHON_IMAGE}
 
 ARG GH_VERSION=2.102.0
-ARG CODEX_VERSION=0.177.4
-ARG CLAUDE_CODE_VERSION=2.1.312
 ARG APP_UID=1000
 
 ENV TZ=Asia/Taipei \
@@ -40,13 +39,6 @@ RUN apt-get update \
         ca-certificates curl git tzdata tini chromium fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-    && npm cache clean --force
-
 # The release host fails now and then (HTTP error, curl exit 22: CI runs 42580184938 and
 # 42582891910 on 2026-11-09); retry before failing the whole build.
 RUN arch="$(dpkg --print-architecture)" \
@@ -64,6 +56,17 @@ RUN pip install --no-cache-dir -r /tmp/requirements/requirements.txt \
 # local checks run in the container (docs/WORKFLOW.md 本機檢查, #339). The same pins as
 # that job installs: tools/ci/test_checks.py holds the two equal.
 RUN pip install --no-cache-dir ruff==0.14.14 PyYAML==6.0.3
+
+# After apt, gh and pip: a build argument is part of the cache key of every RUN below its ARG,
+# and the host's CLIs change almost daily (#1740), so only the layers from here on run again.
+ARG CODEX_VERSION=0.179.0
+ARG CLAUDE_CODE_VERSION=2.1.354
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && npm install --global --no-fund --no-audit "@openai/codex@${CODEX_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+    && npm cache clean --force
 
 # A non-root user. ~/.claude.json marks the CLI's first-run onboarding done, so
 # `claude -p` does not stop at it; the login itself comes from the environment (#337).

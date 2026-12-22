@@ -226,7 +226,9 @@ def test_a_source_that_raises_while_polling(mon: Harness) -> None:
     _poll(mon, NOW + 180)
     out = _patrol(mon, NOW + 240)
     assert "某來源（monitor 2026-10-25T12:03:00Z）：fine" in out
-    assert "讀不到" not in out
+    # But for the CLI versions (#1740): this harness has no scheduler container or CLIs.
+    rest = [x for x in out.splitlines() if not x.startswith("CLI 版本：")]
+    assert "讀不到" not in "\n".join(rest)
     assert len(_log(mon, "source_failed")) == 1
 
 

@@ -1,4 +1,4 @@
-"""早報資訊區「盤前資金流向」的計算（``briefing_flow_v1``，Issue #1605）。
+"""早報資訊區「盤前資金流向」的計算（``briefing_flow_v2``，Issue #1605、#1734）。
 
 Read only: it reads what the daily and the 08:15 AI lists stored and writes nothing.
 The group figures (share, 占比變化, relative strength, breadth, trend, the reads of
@@ -94,7 +94,7 @@ from app.list_status import (  # noqa: F401
     status_of,
 )
 
-VERSION = "briefing_flow_v1"
+VERSION = "briefing_flow_v2"
 SPEC = "docs/spec/briefing_flow.md"
 TOP_GROUPS = 5
 REPRESENTATIVES = 3
