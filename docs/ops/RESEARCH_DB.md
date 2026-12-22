@@ -2842,11 +2842,11 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 
 **哪些是「現在的值」**（2024-12 那版，不是核准當時的）：`assignee_id`、`organization`、`country`（消歧後的歸屬）與 `cpc_current`（重新分類過）。核准日、引用了誰是核准時就固定的。核准當時的 CPC（`g_cpc_at_issue`）不入表，只在寫入紀錄的 `class_years` 記每年小類集合和現在不同的件數。
 
-**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
+**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。**公司本身只對國別 `TW`、空白、`CN`、`HK`、`KY`、`VG`、`SG` 的權利人**（`SELF_COUNTRIES`）：其他國家的同名多半是別家公司，不對，筆數記在 `counts` 的 `foreign_names_left_out`；子公司不分國別（[決定 7961656987](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7961656987)）。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
 
 **限制**：
 - 資料凍結在 2024-12-31，之後的版本要 MyUSPTO 帳號，沒有申請。
-- 對到的數是下限。橋從 2013 年開始，2013 年以前下市的公司沒有英文名，有倖存者偏差，研究從 2013 年起用。沒在台灣申請過、英文寫法不同的也對不到。
+- 對到的數是下限。橋從 2013 年開始，2013 年以前下市的公司沒有英文名，有倖存者偏差，研究從 2013 年起用。沒在台灣申請過、英文寫法不同的也對不到。上面那些國別以外的本公司列不計（例如新唐在日本、台積電在美國與日本的權利人列）。
 - 子公司的期間來自年報（2013 年起），更早的子公司專利對不到。
 - 改名的公司會漏對：`organization` 是 2024-12 消歧後的名稱，期間卻照核准日算。名稱在對照表、核准日不在期間內的，寫入紀錄的 `years` 另計為 `out_of_period`，不算進 `unmatched`。
 - 上市前核准的專利也會對到，研究要自己用上市日篩。
