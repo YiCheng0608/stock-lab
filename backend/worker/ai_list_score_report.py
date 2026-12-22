@@ -13,7 +13,8 @@ one section per prompt version and role.
   the list against the population, AI levels against the rule levels, AI
   picks against the rule list, the not-applicable and failed-levels counts,
   and the method groups.
-* **Overlap**: the picks on both lists (same day, role and symbol), their
+* **Overlap**: the picks on both lists (same day, role and symbol; a challenger
+  with the one of the same version ending only), their
   count and each side's means.
 
 Each part is cumulative through the month's last day and the month alone.  A
@@ -39,7 +40,7 @@ from app.ai_list import HOLD
 from app.models import AiListReading, AiListScore
 from app.premarket_ai import CHAMPION, DONE
 from worker import pipeline
-from worker.ai_list_reading import SHORT
+from worker.ai_list_reading import CHALLENGER, SHORT
 from worker.premarket_score_report import month_bounds, month_problem  # noqa: F401
 
 GROUP_LABELS = {
@@ -468,12 +469,18 @@ def theme_lines(checks: dict[date, list[dict[str, Any]]], start: date) -> list[s
 
 
 def keyed_picks(rows: list[AiListScore]) -> dict[tuple, dict[str, dict[str, Any]]]:
-    """``{(session_date, role, symbol): {horizon: outcome}}`` of the stock rows."""
+    """``{(session_date, role, symbol): {horizon: outcome}}`` of the stock rows.
+
+    Two challengers share a role (#1741): theirs carries the version's ending, so
+    ``ai_short_v3`` meets ``ai_hold_v3`` only."""
 
     out: dict[tuple, dict[str, dict[str, Any]]] = {}
     for row in rows:
         if row.scope == score.STOCK and row.pick_id is not None:
-            key = (row.session_date, row.role, row.subject)
+            role = row.role
+            if role == CHALLENGER:
+                role = f"{role}:{row.prompt_version.rsplit('_', 1)[-1]}"
+            key = (row.session_date, role, row.subject)
             out.setdefault(key, {})[row.horizon] = row.outcome_json
     return out
 
@@ -493,7 +500,7 @@ def overlap_lines(
     lines = [
         "## 兩份重疊",
         "",
-        "同一天、同一角色、同一檔在兩份名單上。open_hold T+5 是同一筆買賣，兩份相同；"
+        "同一天、同一角色、同一檔在兩份名單上（挑戰者只和同版本的比）。open_hold T+5 是同一筆買賣，兩份相同；"
         f"AI 價位各照自己的口徑（短線 T+5、持有 T+20）。可比 < {short.MIN_GROUP_COMPARABLE} "
         "只列筆數。每列依結果出來的月份歸屬：持有的 T+20 比短線的 T+5 晚約三週，"
         "當月那列的持有 AI 價位多半還沒有。",

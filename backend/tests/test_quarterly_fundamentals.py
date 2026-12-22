@@ -422,6 +422,24 @@ def test_a_failed_market_quarter_is_partial_and_the_rest_is_stored(factory):
         assert "5864" not in rows_by_symbol(db)
 
 
+def test_a_failed_last_page_is_on_the_ingestion_run(factory):
+    """#1744: a failed page does not change the totals."""
+
+    result = backfill(
+        factory,
+        PageFetcher(fail={("otc", 2026, 2)}),
+        quarters=1,
+        end=qf.Quarter(2026, 2),
+    )
+    assert result["aborted"] is None
+    assert result["warnings"] == ["2026Q2:otc: fixture outage"]
+    with factory() as db:
+        stored = db.get(IngestionRun, result["run_id"]).metadata_json
+    assert set(stored["coverage_manifest"]) == {"2026Q2:sii", "2026Q2:otc"}
+    assert stored["coverage_manifest"]["2026Q2:otc"]["status"] == "failed"
+    assert stored["warnings"] == result["warnings"]
+
+
 def test_backfill_stops_after_consecutive_failures(factory):
     fail = {
         (m, y, s) for m in ("sii", "otc") for y in (2025, 2026) for s in (1, 2, 3, 4)

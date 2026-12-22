@@ -16,7 +16,7 @@ only, the same terms as 基金投資明細).
   of the rows above them, no 統編 twice, every row of the type, and at least
   ``MIN_CLASSES`` classes; else nothing of the period is written.
 - **Columns** by the header's names (``COLUMNS``): 13 before 2013-12 (NT$ only),
-  17 with the four 原幣 columns, 18 with the 類型 (class note) column (2025 on).
+  17 with the four 原幣 columns, 18 with the 類型 (class note) column (2022-08 on).
   An absent column is NULL; a 0 is kept (an empty class), a blank is NULL.
 - **IN2104** 基金成立、更名、合併、消滅: one POST a calendar year, every company
   and every event (``fund_events``), the answer stored before it is read; the
@@ -268,7 +268,7 @@ ORIGINAL = {
 }
 NT_ONLY = frozenset(set(COLUMNS) - ORIGINAL - {"類型"})  # 13: to 2013-11
 WITH_ORIGINAL = NT_ONLY | ORIGINAL  # 17
-WITH_NOTE = WITH_ORIGINAL | {"類型"}  # 18: 2025 on
+WITH_NOTE = WITH_ORIGINAL | {"類型"}  # 18: 2022-08 on
 LAYOUTS = (NT_ONLY, WITH_ORIGINAL, WITH_NOTE)
 NUMBERS = (
     "aum_twd",
@@ -466,7 +466,7 @@ KNOWN_EVENTS = (
     "基金追加發行",
     "基金移轉",
     "基金清算",
-    "級別消滅",
+    "基金級別消滅",
 )
 
 

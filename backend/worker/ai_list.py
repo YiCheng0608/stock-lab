@@ -17,15 +17,18 @@ and the message.
   reads again and adds the next ``sequence``.  A row is never changed.
 - **Limit**: 12 minutes (``TIME_LIMIT_MINUTES``); no call starts with less than
   the CLI's 300 seconds left.  Serve's backstop adds 5 minutes.
-- **Challenger** (#1619): after the champion's rows are committed (or its
-  ``already_done``), ``ai_list_reading.CHALLENGER_VERSION`` (``ai_hold_v2``) reads
-  the champion's input with valuation, securities lending and day trading
-  (``ai_list_input.with_activity``) under the same deadline, once a day as the
-  champion, and adds its own run, raw and ``role=challenger`` row.  It is logged
-  as ``--- challenger`` lines only: whatever it does, the ``--- result`` line and
-  the exit are the champion's; an error in it is caught and logged.
+- **Challengers**: after the champion's rows are committed (or its
+  ``already_done``), each of ``ai_list_reading.CHALLENGER_VERSIONS`` in turn reads
+  the champion's input with more, under the same deadline, once a day as the
+  champion, and adds its own run, raw and ``role=challenger`` row: ``ai_hold_v2``
+  (#1619) with valuation, securities lending and day trading
+  (``ai_list_input.with_activity``), then ``ai_hold_v3`` (#1741) with those and the
+  quarterly statements (``ai_list_input.with_statements``).  They are logged as
+  ``--- challenger`` lines only: whatever one does, the ``--- result`` line and the
+  exit are the champion's and the next one still runs; an error is caught and
+  logged.
 - **Quant plus AI review** (#1686, ``worker.quant_review``): after the
-  challenger, under the same deadline, the champion's version reads the
+  challengers, under the same deadline, the champion's version reads the
   champion's input with only the first ten tier-5 names of T's stored evening
   pool as its candidates and adds a ``role=quant_review`` row; never shown nor
   pushed, logged as ``--- quant_review`` lines only, as the challenger.
@@ -197,11 +200,13 @@ def outcome_line(outcome, snapshot) -> str:
     return " ".join(parts)
 
 
-def challenger_input_line(snapshot, base) -> str:
-    """The challenger's ``--- challenger input`` line: its hash, the champion
-    input's it was made from and each table's latest session per exchange."""
+def challenger_input_line(snapshot, base, version: str) -> str:
+    """A challenger's ``--- challenger input`` line: its version, its hash, the
+    champion input's it was made from, each table's latest session per exchange
+    and, with the quarterly statements (#1741), the stocks by quarter and those
+    each of its gap items names."""
 
-    lists = snapshot.payload["activity_lists"]
+    lists = snapshot.payload.get("activity_lists", {})
     dates = " ".join(
         f"{table}="
         + ",".join(
@@ -211,9 +216,24 @@ def challenger_input_line(snapshot, base) -> str:
         for table in sorted(lists)
     )
     gaps = sum(1 for gap in snapshot.payload["input_gaps"] if "exchange" in gap)
+    statements = ""
+    quarters = snapshot.payload.get("statement_quarters")
+    if quarters is not None:
+        lacking = {"quarterly_statements": 0, "roe": 0, "cash_flow": 0}
+        for gap in snapshot.payload["input_gaps"]:
+            if gap["item"] in lacking:
+                lacking[gap["item"]] += len(gap["symbols"])
+        statements = (
+            " statements="
+            + (",".join(f"{key}:{count}" for key, count in quarters.items()) or "none")
+            + " statement_gaps="
+            + ",".join(f"{key}:{count}" for key, count in lacking.items())
+        )
     return (
-        f"--- {CHALLENGER} input session_date={snapshot.session_date.isoformat()}"
+        f"--- {CHALLENGER} input prompt_version={version}"
+        f" session_date={snapshot.session_date.isoformat()}"
         f" list_date={snapshot.list_date.isoformat()} {dates} activity_gaps={gaps}"
+        f"{statements}"
         f" base_input_hash={base.hash} input_hash={snapshot.hash}"
     )
 
@@ -235,6 +255,7 @@ class _Run:
         self.out = out or sys.stdout
         self.clock = clock
         self.path = log_path(self.log_dir, self.today)
+        self._made_again = None
 
     def log(self, text: str) -> None:
         if self.args.dry_run:
@@ -334,7 +355,7 @@ class _Run:
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed: nothing here changes them,
             # the exit or the result line (#1619 AC-2, #1686 AC-2).
-            self._challenger(db, list_date, base, stored)
+            self._challengers(db, list_date, base, stored)
             self._quant_review(db, list_date, base)
         return code, line
 
@@ -442,7 +463,13 @@ class _Run:
             ingestion_run_id=run.id,
         )
         prefix = "" if outcome.role == CHAMPION else f"{outcome.role} "
-        self.log(f"--- {prefix}{self._stored_line(reading)}")
+        # Two versions share the challenger's role: its line says which one.
+        suffix = (
+            f" prompt_version={outcome.prompt_version}"
+            if outcome.role == CHALLENGER
+            else ""
+        )
+        self.log(f"--- {prefix}{self._stored_line(reading)}{suffix}")
         self._log_picks(outcome)
         run.status = "success" if outcome.status == DONE else "failed"
         run.records = 1
@@ -464,22 +491,36 @@ class _Run:
         run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
         db.commit()
 
-    def _challenger(self, db, list_date, base, champion) -> None:
-        """The challenger version (#1619) on BASE, the champion's input of this run,
-        with valuation, securities lending and day trading.  When the champion was
-        done earlier (CHAMPION, its row) the input is made again and must be the one
-        it read (``input_hash``): a later moment can pick another pool round, so a
-        different one is ``skipped reason=input_changed`` with no call and no row.
+    def _base_again(self, db, list_date):
+        """The champion's input made again when it was done earlier: once a run, for
+        the challengers and the review."""
+
+        from . import ai_list_reading
+
+        if self._made_again is None:
+            profile = ai_list_reading.PROFILES[self._reading().PROMPT_VERSION]
+            self._made_again = self._build(db, list_date, profile)
+        return self._made_again
+
+    def _challengers(self, db, list_date, base, champion) -> None:
+        """Each challenger version in turn, each on its own (#1741): one's outcome
+        or error does not keep the next from running."""
+
+        for version in self._reading().CHALLENGER_VERSIONS:
+            self._challenger(db, list_date, base, champion, version)
+
+    def _challenger(self, db, list_date, base, champion, version) -> None:
+        """The challenger VERSION (#1619) on BASE, the champion's input of this run,
+        with what its profile adds.  When the champion was done earlier (CHAMPION,
+        its row) the input is made again and must be the one it read
+        (``input_hash``): a later moment can pick another pool round, so a different
+        one is ``skipped reason=input_changed`` with no call and no row.
         Its outcome is logged as ``--- challenger`` lines only; any error is caught
         here."""
 
         from . import ai_list_input, ai_list_reading
         from .news_llm import preflight
 
-        module = self._reading()
-        version = module.CHALLENGER_VERSION
-        if version is None:
-            return
         try:
             stored = ai_list_reading.done_reading(db, self.today, version, CHALLENGER)
             if stored is not None:
@@ -489,8 +530,7 @@ class _Run:
                 )
                 return
             if base is None:
-                profile = ai_list_reading.PROFILES[module.PROMPT_VERSION]
-                base = self._build(db, list_date, profile)
+                base = self._base_again(db, list_date)
                 if base.hash != champion.input_hash:
                     db.rollback()
                     self.log(
@@ -500,12 +540,16 @@ class _Run:
                         f" input_hash={base.hash[:12]}"
                     )
                     return
-            snapshot = (
-                ai_list_input.with_activity(db, base)
-                if ai_list_reading.PROFILES[version].activity_inputs
-                else base
-            )
-            self.log(challenger_input_line(snapshot, base))
+            profile = ai_list_reading.PROFILES[version]
+            snapshot = base
+            if profile.activity_inputs:
+                snapshot = ai_list_input.with_activity(db, snapshot)
+            if profile.statement_inputs:
+                short = profile.list_kind == ai_list_reading.SHORT
+                snapshot = ai_list_input.with_statements(
+                    db, snapshot, "短線池" if short else "候選池"
+                )
+            self.log(challenger_input_line(snapshot, base, version))
             command, problem = preflight()
             db.rollback()
             outcome = self._read(
@@ -519,18 +563,22 @@ class _Run:
             self.log(f"--- {CHALLENGER} {self._outcome_line(outcome, snapshot)}")
             if not self.args.dry_run and job.maintenance_state(self.data_dir):
                 db.rollback()
-                self.log(f"--- {CHALLENGER} not_stored reason=maintenance")
+                self.log(
+                    f"--- {CHALLENGER} not_stored reason=maintenance"
+                    f" prompt_version={version}"
+                )
                 return
             self._keep(db, snapshot, outcome)
         except Exception as exc:  # the champion's outcome stands
             db.rollback()
             self.log(
                 f"--- {CHALLENGER} status={FAILED} reason=error:{type(exc).__name__}"
+                f" prompt_version={version}"
                 f" detail={json.dumps(str(exc)[:200], ensure_ascii=False)}"
             )
 
     def _quant_review(self, db, list_date, base) -> None:
-        """The quant plus AI review (#1686) after the challenger, under the same
+        """The quant plus AI review (#1686) after the challengers, under the same
         deadline: the champion's version on the champion's input BASE (made again
         when the champion was done earlier) with only the first ten of the pure
         quant order as its candidates (``worker.quant_review``).  Logged as
@@ -555,7 +603,7 @@ class _Run:
                 )
                 return
             if base is None:
-                base = self._build(db, list_date, profile)
+                base = self._base_again(db, list_date)
             chosen = quant_review.selection(db, profile.list_kind, list_date)
             snapshot, no_call = quant_review.review_input(base, chosen)
             self.log(quant_review.input_line(snapshot, chosen, base))
@@ -619,9 +667,11 @@ class _Run:
             return
         folder = Path(self.args.dump)
         folder.mkdir(parents=True, exist_ok=True)
-        name = (
-            "input.json" if outcome.role == CHAMPION else f"input-{outcome.role}.json"
-        )
+        name = "input.json"
+        if outcome.role == CHALLENGER:  # more than one version (#1741)
+            name = f"input-{outcome.role}-{outcome.prompt_version}.json"
+        elif outcome.role != CHAMPION:
+            name = f"input-{outcome.role}.json"
         (folder / name).write_text(
             json.dumps(snapshot.payload, ensure_ascii=False, indent=1), encoding="utf-8"
         )
