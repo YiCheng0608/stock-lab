@@ -35,31 +35,64 @@ MANIFEST = Path(__file__).with_name("docker_suite.json")
 
 PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 
-# The backend job is a matrix of shards side by side (#746, #1165). The whole suite on one
-# runner took 13 to 20 minutes against its 20-minute step limit (#746), and split in two the
-# rest shard alone took 1208 seconds in run 46267382819 (#1165). Each listed shard runs the
-# files of its list (SHARD_FILES): "ops" and "monitor" the tests of the tools/ops scripts,
-# which start a Python fake for every orca, gh or docker call, "research" the research and
-# strategy-list tests. REST_SHARD runs every other file, so a new test file lands there
-# without being listed. The suite job checks that the reports together collect the whole
-# suite, that no test is in two shards, and the lists themselves (shard_problems).
-BACKEND_SHARDS = ("ops", "monitor", "research", "rest")
+# The backend job is a matrix of shards side by side (#746, #1165, #1758). The whole suite on
+# one runner took 13 to 20 minutes against its 20-minute step limit (#746), split in two the
+# rest shard alone took 1208 seconds in run 46267382819 (#1165), and split in four the slowest
+# took 900 (run 51057058823). Since the tests' files are in memory and the modules compiled
+# once (#1758, ci.yml) the suite's tests take about 7700 seconds in place of 11450; in eight
+# each has some 960, 240 on 4 workers. Two PRs at once then have 18 long jobs (8 shards and
+# docker each) of the 20 GitHub runs at a time; with ten, jobs waited up to 5 minutes. The
+# runners differ by 1.6 times (test_event_monitor.py took 795 to 1375 seconds in seven runs):
+# to rebalance, take each file's median from the junit-backend-<shard> artifacts of several
+# runs, never one. Each listed shard runs the files of its list (SHARD_FILES):
+#   ops       dispatch.sh, patrol.sh, take_over.sh, the master index, the daily schedule
+#   close     close_task.sh, deploy.sh, sweep.sh, worker serve, the notify card
+#   monitor   monitor.sh and its events, the verify tools, worker.job
+#   research  the research and strategy-list tests other than the numbered rounds
+#   early     research rounds 4 to 29, membership and quarterly collection
+#   late      research rounds from 30 on, the AI lists' scores
+#   data      identity guards, migrations, collection, the watchdog
+# REST_SHARD runs every other file, so a new test file lands there without being listed. The
+# suite job checks that the reports together collect the whole suite, that no test is in two
+# shards, and the lists themselves (shard_problems).
+BACKEND_SHARDS = (
+    "ops",
+    "close",
+    "monitor",
+    "research",
+    "early",
+    "late",
+    "data",
+    "rest",
+)
 REST_SHARD = "rest"
 SHARD_FILES: dict[str, tuple[str, ...]] = {
     "ops": (
+        "tests/test_audit.py",
+        "tests/test_backfill.py",
         "tests/test_coordinator_scripts.py",
-        "tests/test_deploy.py",
+        "tests/test_daily_schedule.py",
         "tests/test_master_index.py",
-        "tests/test_memory_check.py",
+        "tests/test_monitor_runner.py",
+        "tests/test_patrol_research_vacancy.py",
+        "tests/test_take_over.py",
         "tests/test_wake_listener.py",
+    ),
+    "close": (
+        "tests/test_close_task.py",
+        "tests/test_close_task_cleanup.py",
+        "tests/test_deploy.py",
+        "tests/test_memory_check.py",
+        "tests/test_notify_card.py",
+        "tests/test_sweep.py",
+        "tests/test_worker_serve.py",
     ),
     "monitor": (
         "tests/test_event_monitor.py",
-        # Every test starts monitor.sh or patrol.sh (#1514; it was in rest).
         "tests/test_event_sources.py",
-        "tests/test_take_over.py",
+        "tests/test_notify.py",
         "tests/test_verify_tools.py",
-        "tests/test_watchdog.py",
+        "tests/test_worker_job.py",
     ),
     "research": (
         "tests/test_action_tier_store.py",
@@ -93,10 +126,27 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_reduction_adjust.py",
         "tests/test_regime_report.py",
         "tests/test_research_bar_exclusions.py",
-        "tests/test_research_transfers.py",
         "tests/test_research_definitions.py",
         "tests/test_research_load_identical.py",
         "tests/test_research_report.py",
+        "tests/test_research_transfers.py",
+        "tests/test_strategy_board.py",
+        "tests/test_strategy_formula_migration.py",
+        "tests/test_strategy_index_conditions.py",
+        "tests/test_strategy_levels.py",
+        "tests/test_strategy_lists.py",
+        "tests/test_strategy_regime.py",
+        "tests/test_strategy_registry.py",
+        "tests/test_trade_research.py",
+        "tests/test_x4_list.py",
+    ),
+    "early": (
+        "tests/test_round4_research.py",
+        "tests/test_round5_research.py",
+        "tests/test_round6_research.py",
+        "tests/test_round7_research.py",
+        "tests/test_round8_research.py",
+        "tests/test_round9_research.py",
         "tests/test_round10_research.py",
         "tests/test_round11_research.py",
         "tests/test_round12_research.py",
@@ -117,6 +167,15 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round28_al1_research.py",
         "tests/test_round28_al2_research.py",
         "tests/test_round29_research.py",
+        "tests/test_quarterly_statements.py",
+        "tests/test_quarterly_statements_collect.py",
+        "tests/test_etf_listing_membership_collection.py",
+        "tests/test_official_membership_collection.py",
+        "tests/test_chip_source_groups.py",
+        "tests/test_us_patents.py",
+        "tests/test_news_batch.py",
+    ),
+    "late": (
         "tests/test_round30_research.py",
         "tests/test_round32_research.py",
         "tests/test_round33_research.py",
@@ -137,22 +196,37 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round57_research.py",
         "tests/test_round58_research.py",
         "tests/test_round59_research.py",
-        "tests/test_round4_research.py",
-        "tests/test_round5_research.py",
-        "tests/test_round6_research.py",
-        "tests/test_round7_research.py",
-        "tests/test_round8_research.py",
-        "tests/test_round9_research.py",
         "tests/test_strategy_ablation.py",
-        "tests/test_strategy_board.py",
-        "tests/test_strategy_formula_migration.py",
-        "tests/test_strategy_index_conditions.py",
-        "tests/test_strategy_levels.py",
-        "tests/test_strategy_lists.py",
-        "tests/test_strategy_regime.py",
-        "tests/test_strategy_registry.py",
-        "tests/test_trade_research.py",
-        "tests/test_x4_list.py",
+        "tests/test_ai_challenger_v3.py",
+        "tests/test_ai_short.py",
+        "tests/test_ai_short_score.py",
+        "tests/test_ai_list_score.py",
+        "tests/test_quant_review.py",
+        "tests/test_same_pool_compare.py",
+        "tests/test_forward_watch_tz.py",
+        "tests/test_indicator_batch.py",
+    ),
+    "data": (
+        "tests/test_alembic_env_identity_guard.py",
+        "tests/test_corporate_action_sync.py",
+        "tests/test_data_check.py",
+        "tests/test_database_readiness.py",
+        "tests/test_init_db_special_path.py",
+        "tests/test_insider_backfill.py",
+        "tests/test_institutional_refetch.py",
+        "tests/test_institutional_revisions.py",
+        "tests/test_instrument_identity_migration.py",
+        "tests/test_maintenance_cli.py",
+        "tests/test_monthly_revenue.py",
+        "tests/test_monthly_revenue_company.py",
+        "tests/test_news_llm.py",
+        "tests/test_news_projection_batches.py",
+        "tests/test_settlement_identity_migration.py",
+        "tests/test_startup_instrument_identity.py",
+        "tests/test_startup_settlement_identity.py",
+        "tests/test_valuation_backfill.py",
+        "tests/test_verify_fixture.py",
+        "tests/test_watchdog.py",
     ),
 }
 
@@ -264,7 +338,8 @@ class XdistController:
 
 
 def pytest_configure(config) -> None:
-    # The xdist hook is known only with xdist loaded; the docker job runs without it.
+    # The xdist hook is known only with xdist loaded: the backend and docker jobs load it,
+    # a serial local run or the image's collect-only does not.
     if config.pluginmanager.hasplugin("xdist"):
         config.pluginmanager.register(XdistController(), "suite_split_xdist")
 

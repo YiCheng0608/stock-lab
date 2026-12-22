@@ -146,6 +146,11 @@ BASIS = "patent_grants"
 # A key this short is another company's abroad as often as not (MPI, TCI, DFI):
 # it matches an assignee in Taiwan only.
 SHORT_KEY = 4
+# Where a company's own name is taken for the company: Taiwan, no country, and
+# the places its rows are filed from.  Elsewhere (US, JP ...) a name like a
+# listed company's is another company's more often than not, some decades older
+# (#1747 decision 7961656987).  Its subsidiaries match in every country.
+SELF_COUNTRIES = frozenset({TAIWAN, None, "CN", "HK", "KY", "VG", "SG"})
 BATCH = 50_000
 CACHE_KIB = 400_000
 TABLES = (UsPatent, UsPatentAssignee, UsPatentClass, UsPatentCitation)
@@ -759,7 +764,8 @@ def select_patents(
     instruments: Instruments,
     log: Log = _quiet_log,
 ) -> Selection:
-    """The patents with an assignee in Taiwan or matched on the grant date."""
+    """The patents with an assignee in Taiwan or matched on the grant date (a
+    company itself only in ``SELF_COUNTRIES``)."""
 
     counts: Counter[str] = Counter()
     countries = {
@@ -820,6 +826,9 @@ def select_patents(
             )
             if row.outcome == "unmatched":  # a name of the map, on another day
                 row.outcome = "out_of_period"
+            elif row.match.instrument_id and country not in SELF_COUNTRIES:
+                row.match, row.outcome = Match(), "foreign_name"
+                counts["foreign_names_left_out"] += 1
         assignees[patent].append(row)
     kept = {
         patent: sorted(rows, key=lambda a: a.sequence)
@@ -1160,13 +1169,18 @@ def apply(
     require_tables(db)
     manifest = read_manifest(directory)
     data = load_map(directory / NAME_MAP)
-    inputs = {"files": _file_digests(manifest), "name_map": map_digest(data)}
+    inputs = {
+        "files": _file_digests(manifest),
+        "name_map": map_digest(data),
+        "self_countries": sorted(c or "" for c in SELF_COUNTRIES),  # "": none
+    }
     run = _find_run(db)
     if run is not None and run.status == "success" and not replace:
         metadata = run.metadata_json or {}
         if metadata.get("inputs") != inputs:
             raise Refused(
-                "written from other files or another name map: --replace writes again"
+                "written from other files, another name map or other SELF_COUNTRIES:"
+                " --replace writes again"
             )
         if table_counts(db) != metadata["rows"]:
             raise Refused(
