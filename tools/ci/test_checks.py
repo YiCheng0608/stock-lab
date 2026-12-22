@@ -904,6 +904,15 @@ class PrWorkflow(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual([f for n, f in names if n == name], [file])
 
+    def test_the_events_and_the_slots_look_for_this_workflow(self):
+        """event_queue.text_check_red (slots.ci_red reads it too) finds the check by the two
+        names; renamed here alone, a red text check would tell nobody."""
+        source = (ROOT / "tools/ops/event_queue.py").read_text(encoding="utf-8")
+        name = self.workflows["pr.yml"]["name"]
+        self.assertIn(
+            f'c.get("workflowName") == "{name}" and c.get("name") == "pr"', source
+        )
+
     def test_the_text_check_always_runs_to_its_end(self):
         """A cancelled or skipped `pr` would block the PR, or pass without reading it."""
         workflow = self.workflows["pr.yml"]

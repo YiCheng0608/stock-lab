@@ -338,7 +338,8 @@ class XdistController:
 
 
 def pytest_configure(config) -> None:
-    # The xdist hook is known only with xdist loaded; the docker job runs without it.
+    # The xdist hook is known only with xdist loaded: the backend and docker jobs load it,
+    # a serial local run or the image's collect-only does not.
     if config.pluginmanager.hasplugin("xdist"):
         config.pluginmanager.register(XdistController(), "suite_split_xdist")
 

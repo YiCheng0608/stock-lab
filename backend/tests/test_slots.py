@@ -254,6 +254,38 @@ def test_a_red_ci_is_counted() -> None:
     assert (v.counted, v.reason) == (True, "CI 紅（PR #20）")
 
 
+def test_a_red_text_check_is_counted() -> None:
+    """#1758: `pr` has a workflow of its own and the merge needs it, so with a green
+    `required` its red is CI 紅, not 只等合併. The newest `pr` decides; one still running,
+    or a check of that name from another workflow, is not red."""
+
+    def check(name, workflow, run, conclusion) -> dict:
+        return {
+            "__typename": "CheckRun",
+            "name": name,
+            "conclusion": conclusion,
+            "startedAt": f"2026-12-23T01:{run}:00Z",
+            "detailsUrl": f"{REPO}/actions/runs/{run}/job/1",
+            "checkSuite": {"workflowRun": {"workflow": {"name": workflow}}},
+        }
+
+    def verdict(*text):
+        nodes = [check("required", "CI", 10, "SUCCESS"), *(check(*t) for t in text)]
+        review = _review(20, 5, OK_REVIEW)
+        pr = _pr(20, "task/10-x", [_commit(SHA_A)], [review], nodes=nodes)
+        v = _one(_answer([_issue(10)], [pr]), _tasks((10, "x", SHA_A, "clean")))
+        return v.counted, v.reason
+
+    red, green = ("pr", "PR", 11, "FAILURE"), ("pr", "PR", 12, "SUCCESS")
+    counted = (True, "CI 紅（PR #20）")
+    assert verdict(red) == counted
+    assert verdict(("pr", "PR", 11, "CANCELLED")) == counted
+    assert verdict(("pr", "PR", 11, "SUCCESS"), ("pr", "PR", 12, "FAILURE")) == counted
+    for text in ([green], [red, green], [red, ("pr", "PR", 12, None)],
+                 [("pr", "Other", 11, "FAILURE")]):  # fmt: skip
+        assert not verdict(*text)[0], text
+
+
 def test_a_merged_pr_waits_for_close_task() -> None:
     merged = {"number": 20, "url": f"{REPO}/pull/20", "headRefName": "task/10-x"}
     v = _one(_answer(merged=[merged]), _tasks((10, "x", SHA_A, "clean")))

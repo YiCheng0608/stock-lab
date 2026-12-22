@@ -353,7 +353,9 @@ def text_check_red(rollup) -> tuple[str, str] | None:
 
     The merge needs it as well as CI's required (#1758): the job `pr` of the workflow PR
     (.github/workflows/pr.yml) reads the body and the labels, and can be red on a green
-    suite. Its green is no event: ci_result's or the merge state's says the PR is ready."""
+    suite. Its green is no event of its own: the merge state then turns CLEAN, which is one
+    only the first time for a head (pr_events), so after a red on a head already recorded
+    CLEAN nothing says it is green again."""
     checks = [
         c
         for c in rollup or []

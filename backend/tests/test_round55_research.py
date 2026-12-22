@@ -337,6 +337,9 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
                 assert _definitions_sha256(m) != before, (module.__name__, name)
         finally:
             other_exclusions.unlink(missing_ok=True)
+    # keeping the hashes changes none: with no value changed it is the same
+    with monkeypatch.context() as m:
+        assert _definitions_sha256(m) == before
     # the overlap's lists (their definitions)
     for module, key in ((r32, "AQ2"), (r24, "AG2"), (r25, "AH1"), (r20, "AB1"),
                         (r26, "AJ1")):  # fmt: skip
