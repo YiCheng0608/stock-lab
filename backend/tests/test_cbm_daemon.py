@@ -62,10 +62,10 @@ echo MINGW64_NT-10.0-26100
 
 CBM = "/Users/me/.local/bin/codebase-memory-mcp"
 ENGINEER = (
-    "claude --model claude-opus-5-5 --effort medium --settings "
+    "claude --model opus --effort medium --settings "
     '{"permissions":{"additionalDirectories":["/Users/me/t1436/task"]}}'
 )
-COORDINATOR = "claude --model claude-opus-5-5 --effort xhigh --autocompact 400k"
+COORDINATOR = "claude --model opus --effort xhigh --autocompact 400k"
 
 
 def _table(claude: str | None, daemon: bool = True) -> str:
