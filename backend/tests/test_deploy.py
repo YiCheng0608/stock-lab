@@ -1048,6 +1048,10 @@ LOCK_BLOCK = (
 LOCK_BLOCK_IDS = ("after-coproc", "after-pid", "after-fds-read", "after-copies")
 
 
+# The last line of deploy.sh's build command.
+BUILD_END = '  || fail "docker compose build 失敗'
+
+
 def delay_after(h: Harness, start: str, code: str) -> None:
     """Puts a line of code after the one line of the sandbox's deploy.sh starting so."""
     lines = h.script.read_text(encoding="utf-8").split("\n")
@@ -1168,6 +1172,8 @@ def assert_refused_after_build(h: Harness, before: tuple, result, text: str) -> 
     assert len(others) == 1, others
     assert others[0].startswith(f"compose -p {PROJECT} -f ") and others[0].endswith(
         "/docker-compose.yml build"
+        f" --build-arg CLAUDE_CODE_VERSION={HOST_CLIS['claude_code']['version']}"
+        f" --build-arg CODEX_VERSION={HOST_CLIS['codex']['version']}"
     ), others
     assert not [c for c in h.calls("docker") if " up " in f" {c} "]
     assert h.calls("docker")[-1] == "lock released"
@@ -1844,7 +1850,7 @@ def test_a_build_that_ends_inside_the_window_is_refused_before_any_container_cha
     check refuses, so the night job at 08:15 is not killed."""
     delay_after(
         harness,
-        "compose build >&2 ||",
+        BUILD_END,
         'now_args=("2026-12-16T08:16:00+08:00")',
     )
     before = harness.state()
@@ -1878,7 +1884,7 @@ def test_a_window_check_that_fails_after_the_build_puts_the_checkout_back(
         newline="\n",
     )
     odd.chmod(0o755)
-    delay_after(harness, "compose build >&2 ||", line)
+    delay_after(harness, BUILD_END, line)
     before = harness.state()
     result = harness.deploy("v1")
     assert_refused_after_build(harness, before, result, text)

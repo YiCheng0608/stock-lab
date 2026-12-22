@@ -5300,10 +5300,14 @@ def test_patrol_prints_unreadable_cli_versions_and_goes_on(
     assert result.returncode == 0, result.stdout + result.stderr
     line = _cli_line(result)
     if why == "no_codex":
-        assert "claude 容器 9.1.354／主機 9.1.354；codex 容器 讀不到／主機 讀不到" in line
+        assert (
+            "claude 容器 9.1.354／主機 9.1.354；codex 容器 讀不到／主機 讀不到" in line
+        )
         assert "主機：codex --version 失敗" in line
     else:
-        assert "claude 容器 讀不到／主機 9.1.354；codex 容器 讀不到／主機 9.179.0" in line
+        assert (
+            "claude 容器 讀不到／主機 9.1.354；codex 容器 讀不到／主機 9.179.0" in line
+        )
         assert "（容器：" in line
     # Nothing known to differ, and the rest of patrol is there.
     assert "不一致" not in line
