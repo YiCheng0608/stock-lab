@@ -735,12 +735,12 @@ def test_a_table_without_a_column_or_with_a_cut_row_does_not_read(tmp_path):
             archive.writestr("t.tsv", text)
 
     zipped("a\tb\n1\t2\n")
-    assert list(us.read_rows(tmp_path, "t.zip", ("b",))) == [("2",)]
+    assert list(us.read_rows(tmp_path, "t.zip", ("b", "a"))) == [("2", "1")]
     with pytest.raises(us.UsPatentError, match="no column"):
-        list(us.read_rows(tmp_path, "t.zip", ("c",)))
+        list(us.read_rows(tmp_path, "t.zip", ("a", "c")))
     zipped("a\tb\n1\n")
     with pytest.raises(us.UsPatentError, match="1 of 2 columns"):
-        list(us.read_rows(tmp_path, "t.zip", ("a",)))
+        list(us.read_rows(tmp_path, "t.zip", ("a", "b")))
 
 
 def test_patent_values_of_every_kind_of_number():

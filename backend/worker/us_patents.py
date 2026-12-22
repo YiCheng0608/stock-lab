@@ -49,6 +49,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from operator import itemgetter
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -619,7 +620,8 @@ def read_rows(
     directory: Path, name: str, columns: tuple[str, ...]
 ) -> Iterator[tuple[str, ...]]:
     """The COLUMNS of each row of a zip's TSV, read as a stream (the zip's CRC is
-    checked at its end); UsPatentError when a column is missing or a row is cut."""
+    checked at its end), two COLUMNS or more; UsPatentError when a column is
+    missing or a row is cut."""
 
     try:
         with zipfile.ZipFile(directory / name) as archive:
@@ -633,14 +635,15 @@ def read_rows(
                 missing = [c for c in columns if c not in header]
                 if missing:
                     raise UsPatentError(f"{name} has no column {missing}: {header}")
-                at = [header.index(c) for c in columns]
+                # The citations are 150 million rows: itemgetter is the fast way.
+                pick = itemgetter(*(header.index(c) for c in columns))
                 width = len(header)
                 for row in reader:
                     if len(row) != width:
                         raise UsPatentError(
                             f"{name} line {reader.line_num}: {len(row)} of {width} columns"
                         )
-                    yield tuple([row[i] for i in at])
+                    yield pick(row)
     except (OSError, zipfile.BadZipFile, csv.Error, UnicodeDecodeError) as exc:
         raise UsPatentError(f"{name} does not read: {exc}") from exc
 
