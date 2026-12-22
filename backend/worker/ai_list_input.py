@@ -904,9 +904,9 @@ def statement_object(
 
 
 def _statement_gaps(
-    candidates: list[dict[str, Any]], list_date: date
+    candidates: list[dict[str, Any]], list_date: date, pool: str
 ) -> list[dict[str, Any]]:
-    """One gap for each item and reason, with the stocks it is about."""
+    """One gap for each item and reason, with the stocks of POOL it is about."""
 
     lacking: dict[tuple[str, str], list[str]] = {}
     for item in candidates:
@@ -929,7 +929,7 @@ def _statement_gaps(
             "symbols": lacking[(name, reason)],
             "text": f"{STATEMENT_GAP_TEXT[name]}：名單日 {list_date.isoformat()} "
             + (
-                "候選池各檔都"
+                f"{pool}各檔都"
                 if len(lacking[(name, reason)]) == len(candidates)
                 else f"有 {len(lacking[(name, reason)])} 檔"
             )
@@ -941,12 +941,13 @@ def _statement_gaps(
     ]
 
 
-def with_statements(db: Session, snapshot: Snapshot) -> Snapshot:
+def with_statements(db: Session, snapshot: Snapshot, pool: str = "候選池") -> Snapshot:
     """A copy of SNAPSHOT (a challenger's ``with_activity`` input, not changed) with
     each candidate's ``quarterly_statement`` (#1741): the latest quarter available
     on the list date with its single-quarter ROE and year-to-date cash flow,
     ``statement_quarters`` (how many stocks read each quarter), and ``input_gaps``
-    naming the stocks without one instead of the champion's not-given items."""
+    naming the stocks without one instead of the champion's not-given items (POOL is
+    what their text calls the candidates)."""
 
     payload = copy.deepcopy(snapshot.payload)
     by_symbol = {meta.symbol: meta.instrument_id for meta in snapshot.stocks}
@@ -963,7 +964,7 @@ def with_statements(db: Session, snapshot: Snapshot) -> Snapshot:
         gap
         for gap in payload.get("input_gaps", [])
         if gap.get("item") not in STATEMENT_GAP_ITEMS
-    ] + _statement_gaps(payload["candidates"], snapshot.list_date)
+    ] + _statement_gaps(payload["candidates"], snapshot.list_date, pool)
     return replace(
         snapshot,
         payload=payload,

@@ -206,7 +206,7 @@ def challenger_input_line(snapshot, base, version: str) -> str:
     and, with the quarterly statements (#1741), the stocks by quarter and those
     each of its gap items names."""
 
-    lists = snapshot.payload["activity_lists"]
+    lists = snapshot.payload.get("activity_lists", {})
     dates = " ".join(
         f"{table}="
         + ",".join(
@@ -255,6 +255,7 @@ class _Run:
         self.out = out or sys.stdout
         self.clock = clock
         self.path = log_path(self.log_dir, self.today)
+        self._made_again = None
 
     def log(self, text: str) -> None:
         if self.args.dry_run:
@@ -490,6 +491,17 @@ class _Run:
         run.finished_at = _utc_naive(datetime.now(job.TAIPEI))
         db.commit()
 
+    def _base_again(self, db, list_date):
+        """The champion's input made again when it was done earlier: once a run, for
+        the challengers and the review."""
+
+        from . import ai_list_reading
+
+        if self._made_again is None:
+            profile = ai_list_reading.PROFILES[self._reading().PROMPT_VERSION]
+            self._made_again = self._build(db, list_date, profile)
+        return self._made_again
+
     def _challengers(self, db, list_date, base, champion) -> None:
         """Each challenger version in turn, each on its own (#1741): one's outcome
         or error does not keep the next from running."""
@@ -509,7 +521,6 @@ class _Run:
         from . import ai_list_input, ai_list_reading
         from .news_llm import preflight
 
-        module = self._reading()
         try:
             stored = ai_list_reading.done_reading(db, self.today, version, CHALLENGER)
             if stored is not None:
@@ -519,8 +530,7 @@ class _Run:
                 )
                 return
             if base is None:
-                profile = ai_list_reading.PROFILES[module.PROMPT_VERSION]
-                base = self._build(db, list_date, profile)
+                base = self._base_again(db, list_date)
                 if base.hash != champion.input_hash:
                     db.rollback()
                     self.log(
@@ -531,9 +541,14 @@ class _Run:
                     )
                     return
             profile = ai_list_reading.PROFILES[version]
-            snapshot = ai_list_input.with_activity(db, base)
+            snapshot = base
+            if profile.activity_inputs:
+                snapshot = ai_list_input.with_activity(db, snapshot)
             if profile.statement_inputs:
-                snapshot = ai_list_input.with_statements(db, snapshot)
+                short = profile.list_kind == ai_list_reading.SHORT
+                snapshot = ai_list_input.with_statements(
+                    db, snapshot, "短線池" if short else "候選池"
+                )
             self.log(challenger_input_line(snapshot, base, version))
             command, problem = preflight()
             db.rollback()
@@ -588,7 +603,7 @@ class _Run:
                 )
                 return
             if base is None:
-                base = self._build(db, list_date, profile)
+                base = self._base_again(db, list_date)
             chosen = quant_review.selection(db, profile.list_kind, list_date)
             snapshot, no_call = quant_review.review_input(base, chosen)
             self.log(quant_review.input_line(snapshot, chosen, base))

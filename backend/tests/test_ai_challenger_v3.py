@@ -248,6 +248,18 @@ def test_a_quarter_released_after_the_list_date_is_not_read(db, world):
     assert (found["quarter"], found["roe_quarter_pct"]) == ("2026Q2", 3.0)
 
 
+@pytest.mark.parametrize("collected", [tpe(L, 21, 40), tpe(D, 8, 15)])
+def test_a_quarter_first_seen_on_the_list_date_is_read(db, world, collected):
+    """The usual day of a new quarter: T's daily sees it first, the 08:21 run of D
+    reads it; captured at the cutoff itself is still by the cutoff."""
+
+    two_quarters(db, world.listed[0], released=L, collected=collected)
+    found = facts(db, world)
+    assert (found["quarter"], found["available_date"]) == ("2026Q3", L.isoformat())
+    assert found["roe_quarter_pct"] == 5.0
+    assert found["cash_flow"]["cfo_ytd_thousand_ntd"] == 120.0
+
+
 def test_what_was_written_after_the_cutoff_is_not_read(db, world):
     """A row revised in place on D evening has lost its 08:15 values: no older
     quarter stands in.  The cash flow has its own capture time."""
@@ -613,6 +625,33 @@ def test_the_short_list_runs_both_too(short_env):
     item = third.input_json["candidates"][0]
     assert item["quarterly_statement"]["cash_flow"]["cfo_ytd_thousand_ntd"] == 120.0
     assert "quarterly_statement" not in second.input_json["candidates"][0]
+
+
+@linux_only
+def test_the_short_gaps_name_the_short_pool(short_env):
+    short_job(short_env, FakeCli(ok, ok, ok))
+    texts = [gap["text"] for gap in _readings(short_env.db)[2].input_json["input_gaps"]]
+    assert "季報：名單日 2026-11-23 短線池各檔都無資料" in texts
+    assert not any("候選池" in text for text in texts)
+
+
+@linux_only
+def test_a_rerun_makes_the_champions_input_once(hold_env, monkeypatch):
+    """Both challengers and the review share the input made again."""
+
+    monkeypatch.setattr(quant_review, "ENABLED", True)
+    hold_job(hold_env, FakeCli(ok, RATE_LIMITED, RATE_LIMITED, RATE_LIMITED))
+    real, made = ai_list._Run._build, []
+
+    def counted(self, *args):
+        made.append(1)
+        return real(self, *args)
+
+    monkeypatch.setattr(ai_list._Run, "_build", counted)
+    cli = FakeCli(ok, ok, ok)
+    hold_job(hold_env, cli, at="08:30")
+    assert [_version_of(prompt) for prompt in cli.prompts[:2]] == ["v2", "v3"]
+    assert made == [1]
 
 
 @linux_only
