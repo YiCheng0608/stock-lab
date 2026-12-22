@@ -13,6 +13,7 @@ sessions, everything else is the registered one.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.util
 import inspect
@@ -215,6 +216,25 @@ def _swap(key: str, value):
     return {"BV1": {**tool.HYPOTHESES["BV1"], key: value}}
 
 
+def _definitions_sha256(m: pytest.MonkeyPatch) -> str:
+    """``tool.definitions_sha256()`` with each tool it imports hashed once.  A tool's
+    definitions hold the hashes of the tools it imports, theirs again and so on, so one
+    value changed used to hash the same tool many times over (#1758).  The hashes are kept
+    only in ``m``, the context of that one value: the next one hashes every tool anew."""
+
+    for module in list(sys.modules.values()):
+        file = getattr(module, "__file__", None)
+        if (
+            file
+            and Path(file).parent == ROOT / "tools" / "research"
+            and "definitions_sha256" in vars(module)
+        ):
+            m.setattr(
+                module, "definitions_sha256", functools.cache(module.definitions_sha256)
+            )
+    return tool.definitions_sha256()
+
+
 def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
     monkeypatch, tmp_path
 ):
@@ -356,7 +376,7 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         try:
             with monkeypatch.context() as m:
                 m.setattr(module, name, value)
-                assert tool.definitions_sha256() != before, (module.__name__, name)
+                assert _definitions_sha256(m) != before, (module.__name__, name)
         finally:
             other_exclusions.unlink(missing_ok=True)
     # the overlap's lists (their definitions)
@@ -365,7 +385,7 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
                         (mr, "AV1")):  # fmt: skip
         with monkeypatch.context() as m:
             m.setitem(module.HYPOTHESES, key, {**module.HYPOTHESES[key], "top": 19})
-            assert tool.definitions_sha256() != before, key
+            assert _definitions_sha256(m) != before, key
     assert tool.definitions_sha256() == before
 
 
