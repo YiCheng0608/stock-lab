@@ -42,6 +42,7 @@ PY
 ```
 
 - 研究 volume 以 `:ro` 掛、`mode=ro` 開，不和回補搶寫入；先 `docker ps` 確認沒有 `research-*` 在跑。DB 是 WAL 模式而旁邊沒有 `-shm` 時，`:ro` 掛載下 `mode=ro` 開不了（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)），改成不加 `:ro`、保留 `mode=ro`。
+  - 會寫的程式正常結束、又是最後一個關閉的連線時，SQLite 會收掉 `-wal`、`-shm`，之後 `:ro` 就報 `unable to open database file`（JSON 轉換後也會遇到，#1736）。不加 `:ro`、以 `mode=ro` 讀過一次後，這兩個檔會留在旁邊（`-wal` 是 0 bytes），`:ro` 又能開。不要手動刪或建這兩個檔。
 - 改資料的 SQL（例如季營收的回退）也要用註冊了 `sl_json` 的連線跑（不加 `:ro`、不加 `mode=ro`，照研究庫單一寫入者規則）；`json_remove(sl_json(data_json), …)` 寫回的是一般 JSON 文字，讀取照樣正常，要再壓縮就照 CLI.md 逐表轉換。
 - 程式裡直接讀這 11 欄的 SQL 由 `backend/tests/test_json_sql_reads.py` 擋（[GUARDRAILS](../GUARDRAILS.md#規則與強制手段)）；文件裡的 SQL 不在掃描範圍，新寫的照本節。
 
@@ -2821,6 +2822,83 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 
 **試跑**（2026-12-22，暫存 DB，0 個請求：讀 #1549 存的三期原檔與研究 volume 的對照表）：2014-06-01、2018-06-01、2026-12-01 三期 9,345 件、台灣權利人 6,843 件，寫入 3,963 列，另有 2,998 位權利人不是公司、只計數；6.9 秒，記憶體峰值 187 MiB；對到本身 141／131／182 件（45／45／38 家）。每列連索引約 295 bytes。全歷史估 raw gzip 約 230 MB、約 49 萬列、DB 約 145 MB。
 
+## 美國專利（#1747）
+
+研究 DB 的四張表，來源是美國專利商標局 PatentsView 最終版（1976～2024-12-31，Zenodo record 15783125，`source=patentsview_zenodo_20241231`），給專利原創性（#1314 第 94 項）與公司之間的技術相近度（第 95 項）用。來源、授權與使用條件見 [DATA_SOURCES「美國專利（PatentsView）」](../DATA_SOURCES.md#美國專利patentsview)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫年度與計數（驗收要的個別值除外）。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。不和 `patent_grants`（智慧局）混。
+
+**收哪些專利**：有國別 `TW` 的權利人，或權利人名稱在核准日對到上市櫃公司（本身或子公司）的；撤回（`withdrawn`）的不收。
+
+| 表 | 一列是 | 欄位 |
+| --- | --- | --- |
+| `us_patents` | 一件收下的專利 | `patent_id`、`patent_date`（核准日）、`patent_type`（utility、design、reissue…）、`available_date`、`available_rule`、`source`、`raw_payload_id`、`data_as_of`（2024-12-31） |
+| `us_patent_assignees` | 收下的專利的一位權利人（含外國的共同權利人） | `patent_id`、`assignee_sequence`、`assignee_id`、`organization`、`country`、`assignee_type`、`instrument_id`、`parent_instrument_id`（子公司的母公司，不併入）、`match_method`、`match_basis`（`patent_grants`／`manual`） |
+| `us_patent_classes` | 收下的專利與它們引用的專利的一個 CPC 小類 | `patent_id`、`scheme`（`cpc_current`）、`class_code`（例 `H01L`）、`sequence`（該小類最小的 `cpc_sequence`） |
+| `us_patent_citations` | 一件專利引用另一件，兩件至少一件是收下的 | `patent_id`（引用方）、`cited_patent_id`、`citation_category`、`citing_date`（引用方核准日） |
+
+- 缺值留空、不補零。被引專利沒有類別就沒有列，是「不知道」，不是 0 類。權利人是個人的 `organization` 留空，不存姓名。
+- `raw_payload_id` 指向該檔的下載紀錄（DOI、網址、大小、MD5、SHA-256、時間），不是 zip。
+- 同一對引用重複出現只留第一筆；引用方沒有核准日的（撤回或不在 `g_patent`）不收，兩者的筆數記在寫入紀錄的 `counts`。
+
+**可得日**：`available_date` 是核准日之後第 2 個上市交易日（`second_session_after_grant`；USPTO 週二公告，是台北週二晚上）。核准日早於研究 DB 第一個交易日（2004-02-11）的留空，`available_rule=before_first_session`：這些在任何研究日都已公開。**算 T 日已知的專利或引證時，條件一律寫 `(available_date <= T or available_rule = 'before_first_session')`**；只寫 `available_date <= T` 會把 2004-02-11 以前核准的專利整批漏掉。引證表只有核准日，T 當天看得到的引證是 `citing_date` 不晚於 T 當天看得到的最後一個核准日（下面的 SQL）。
+
+**哪些是「現在的值」**（2024-12 那版，不是核准當時的）：`assignee_id`、`organization`、`country`（消歧後的歸屬）與 `cpc_current`（重新分類過）。核准日、引用了誰是核准時就固定的。核准當時的 CPC（`g_cpc_at_issue`）不入表，只在寫入紀錄的 `class_years` 記每年小類集合和現在不同的件數。
+
+**名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
+
+**限制**：
+- 資料凍結在 2024-12-31，之後的版本要 MyUSPTO 帳號，沒有申請。
+- 對到的數是下限。橋從 2013 年開始，2013 年以前下市的公司沒有英文名，有倖存者偏差，研究從 2013 年起用。沒在台灣申請過、英文寫法不同的也對不到。
+- 子公司的期間來自年報（2013 年起），更早的子公司專利對不到。
+- 改名的公司會漏對：`organization` 是 2024-12 消歧後的名稱，期間卻照核准日算。名稱在對照表、核准日不在期間內的，寫入紀錄的 `years` 另計為 `out_of_period`，不算進 `unmatched`。
+- 上市前核准的專利也會對到，研究要自己用上市日篩。
+
+**跑法**（抓取與寫入各等統籌在 #1747 放行；研究 DB 同時只有一個寫入者）：
+
+```bash
+# IMG＝含 #1747 的 backend image；R 同「跑一批」。先看 df -h /（至少 9 GiB）與 docker ps
+M=(--memory 1g --memory-swap 1g)
+docker run -d --name research-1747-fetch "${M[@]}" "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents fetch > /data/logs/1747-fetch.json 2> /data/logs/1747-fetch.err'
+# partial 就看 failed，照原命令再跑一次會從斷點續抓
+docker run --rm --network none "${M[@]}" "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents name-map > /data/logs/1747-map.json 2> /data/logs/1747-map.err'
+# 統籌 review us_name_review.json 之後
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db   # 研究 DB 已在 head 時不跑
+docker run -d --name research-1747-apply --network none --memory 2g --memory-swap 2g "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli us-patents apply > /data/logs/1747-apply.json 2> /data/logs/1747-apply.err'
+# 核對過才刪 zip
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli us-patents drop-zips
+```
+
+**核對用的 SQL**（DB 以唯讀開）：
+
+```sql
+-- 每年國別 TW 的件數、對到本身、子公司、之後下市的件數與家數
+select strftime('%Y', p.patent_date) year,
+       count(distinct case when a.country = 'TW' then p.patent_id end) taiwan,
+       count(distinct case when a.instrument_id is not null then p.patent_id end) matched,
+       count(distinct a.instrument_id) companies,
+       count(distinct case when a.parent_instrument_id is not null then p.patent_id end) subsidiary,
+       count(distinct case when i.status != 'active' then p.patent_id end) delisted,
+       count(distinct case when i.status != 'active' then i.id end) delisted_companies
+from us_patents p join us_patent_assignees a using (patent_id)
+left join instruments i on i.id = a.instrument_id group by 1 order by 1;
+-- 對不到與同名多家（權利人列數）、重新分類的件數，都在寫入紀錄
+select json_extract(sl_json(metadata_json), '$.years'), json_extract(sl_json(metadata_json), '$.class_years')
+from ingestion_runs where run_type = 'us_patents';
+-- 每年引用的專利裡有 CPC 的比例
+select strftime('%Y', c.citing_date) year, count(*) citations,
+       avg(exists (select 1 from us_patent_classes k where k.patent_id = c.cited_patent_id)) with_class
+from us_patent_citations c join us_patents p on p.patent_id = c.patent_id group by 1 order by 1;
+-- T 當天已知的專利（:t）
+select count(*) from us_patents
+where available_date <= :t or available_rule = 'before_first_session';
+-- T 當天看得到的被引次數（:patent、:t）
+select count(*) from us_patent_citations where cited_patent_id = :patent
+  and citing_date <= (select max(patent_date) from us_patents
+                      where available_date <= :t or available_rule = 'before_first_session');
+```
+
 ## 原物料與能源價格（#1559）
 
 研究 DB 的 `commodity_prices`（一個來源、一個序列、一個期間、一個版本一列），來源兩個、**不合併、不混來源**：EIA 的油氣現貨日價（`source=eia_spot`：WTI `RWTC`、Brent `RBRTE`、Henry Hub `RNGWHHD`）與主計總處的進口物價基本分類指數（按 HS，月；`source=dgbas_import_price`，新台幣與美元計價各 66 項）。給 RM1（各產業吃到的能源與原料成本變化，#1555 提問第 1.1 節的暫稱）用。來源、端點、授權與使用條件見 [DATA_SOURCES「原物料與能源價格」](../DATA_SOURCES.md#原物料與能源價格)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，EIA 註明「Source: U.S. Energy Information Administration」；Issue 與 PR 只寫序列代碼、期間與計數（驗收要的個別值除外）。**正式 DB 只有 0079 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
@@ -3015,6 +3093,25 @@ tail -n 3 /data/logs/research-slim.err   # 在 docker exec 或另一個掛同一
 
 6. **冒煙測試**：換檔後用和[先存基準](#一次性刪列research-slim)相同的命令跑 `feature_evidence` 與同一個 round，`--out` 改到 `/data/logs/1442-after/`；報告內容和 `/data/logs/1442-baseline/` 相同（不含產生時間與耗時），才算過（#1442 AC-4）。
 7. **刪舊檔**：第 6 步通過、統籌在 Issue 確認後才 `rm /data/stock.pre-1442.db`，刪完 `df -h /data` 讀回。沒通過就把兩個檔名換回來（舊檔原封不動），在 Issue 回報。
+
+## 研究 DB 的 JSON 壓縮（#1736）
+
+照 [CLI「啟用與轉換」](CLI.md#啟用與轉換)把既有的 11 欄轉成壓縮格式（[#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)），2026-12-23 做完，研究 DB 現在是階段 2。和 CLI 的一般步驟不同的地方：
+
+- **空出來的頁只來自階段 1**：`ingestion_runs`、`group_daily_scores`、`group_daily_score_archive` 的 JSON 大多存在溢位頁，壓縮後整頁空出來，之後任何表都能用。階段 2 的表每列本來就小，變短後的空間留在原頁內，別的表用不到，`freelist_count` 幾乎不增加，要 [`VACUUM INTO`](#vacuum-into-換檔1442) 才拿得回來；好處只在之後寫入的列比較短。所以工具印的 `saved_bytes` 不等於空出的頁。
+- **轉換用 `synchronous=NORMAL`**：原工具每列一次 commit，每次都等 fsync，約慢 10 倍。包裝程式只在連線上加 `PRAGMA synchronous=NORMAL`，逐列比對與讀回仍是原工具做。程序被中斷時已提交的列都在，重跑同一句就接完；斷電可能少掉最後幾筆提交，那些列還是原文，也是重跑即可（斷電沒有實測）。
+- **備份用串流**：[`copy_db.py`](../../tools/ops/copy_db.py) 要先寫一份未壓縮的副本，研究 DB 放不下。沒有寫入者、`-wal` 是 0 bytes 時主檔就是完整的 DB，直接串流給主機的 `zstd`：先確認 `quick_check` 是 `ok`；管線開 `set -o pipefail`；來源與解壓後的 SHA-256 要相同；來源的大小、mtime、`-wal` 前後不變。VM 放不下新舊兩份時，從備份還原要先移走原主檔，所以一般回退走下一點，不用備份。
+- **停用與回退**：照 [CLI「停用與回退」](CLI.md#停用與回退)：`--set-stage 0 --apply` → 11 張表各跑 `--restore --apply` → 從頭跑不帶 `--apply` 的 `--restore`，每張表都要 `changed=0`、`done=true` → `quick_check` 與主要查詢。#1615 在正式 DB 的副本上演練過，內容和轉換前一致（[7948462097](https://github.com/YiCheng0608/stock-lab/issues/1615#issuecomment-7948462097)）。
+
+2026-12-23 的結果（v1.2.141 的工具；`quick_check`、各表筆數與內容、本文的 10 句查詢前後一致）：
+
+| | 轉換前 | 階段 1 後 | 階段 2 後 |
+| --- | ---: | ---: | ---: |
+| 主檔 bytes | 17,074,429,952 | 17,074,450,432 | 17,074,450,432 |
+| `freelist_count`（每頁 4,096 bytes） | 6 | 85,894 | 86,410 |
+| JSON 省下 bytes（累計） | 0 | 385,544,987 | 1,019,983,930 |
+
+轉了 1,830,827 列，轉換本身 466 秒；連同備份與前後檢查共 68 分鐘。
 
 ## 研究工具的耗時與記憶體
 

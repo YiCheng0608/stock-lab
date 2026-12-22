@@ -1166,6 +1166,9 @@ def entry_of(item: dict[str, Any], method: str | None = None) -> NameEntry:
 
 
 class NameMap:
+    # How a name is written as a key of the map (``us_patents`` has its own).
+    key: Callable[[str | None], str] = staticmethod(normalize)
+
     def __init__(self, entries: Iterable[NameEntry]) -> None:
         self.by_name: dict[str, list[NameEntry]] = defaultdict(list)
         for entry in entries:
@@ -1181,7 +1184,7 @@ class NameMap:
         when entries of two companies cover the day.  A company's own name
         wins over a subsidiary's."""
 
-        found = [e for e in self.by_name.get(normalize(name), []) if e.covers(day)]
+        found = [e for e in self.by_name.get(self.key(name), []) if e.covers(day)]
         if not found:
             return None
         own = [e for e in found if e.relation == "self"]
@@ -1503,6 +1506,18 @@ def subsidiary_entries(db: Session, symbols: dict[int, str]) -> list[NameEntry]:
     return entries
 
 
+def manual_items(path: Path, section: str = "patent_grants") -> list[dict[str, Any]]:
+    """The hand entries of the manual file: a JSON list is all ``patent_grants``;
+    an object has a list for each section (``patent_grants``, ``us_patents``)."""
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, list):
+        data = {"patent_grants": data}
+    if not isinstance(data, dict):
+        raise Refused(f"{path} is not a manual file")
+    return list(data.get(section) or [])
+
+
 def build_name_map(
     db: Session,
     manual: Path | None = None,
@@ -1569,7 +1584,7 @@ def build_name_map(
     manual_entries: list[NameEntry] = []
     excluded: set[str] = set()
     if manual is not None:
-        for item in json.loads(manual.read_text(encoding="utf-8")):
+        for item in manual_items(manual):
             if item.get("exclude"):
                 excluded.add(normalize(item.get("name")))
                 continue
