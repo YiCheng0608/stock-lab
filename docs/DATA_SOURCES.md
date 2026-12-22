@@ -2133,7 +2133,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 按地區（[101580](https://data.gov.tw/dataset/101580)）：美國、日本、中國大陸及香港、東協、歐洲、其他；海外生產比（62445，按貨品 11 類加總計與其他，1999-01 起）。
   - 工業生產指數 `d.csv`（[6607](https://data.gov.tw/dataset/6607)，8.5 MB）：236 個行業代碼，細到 4 碼（例 2611 積體電路、2630 印刷電路板），基期 110 年＝100，1982-01（07101）起，各行業起點不同；鍊鋁業（2421）來源沒有 1983～1985 年的列。
   - 欄位：統計項目、貨品別或行業代碼、資料期（民國年月 `YYYMM`）、統計值、計量單位。
-- **授權**：各資料集頁的「政府資料開放授權條款－第 1 版」（[條款](https://data.gov.tw/license)）：免費，可重製、改作、公開傳輸，要註明出處。`service.moea.gov.tw` 沒有 robots.txt（404）；`www.moea.gov.tw` 的 robots.txt 只擋 `/MNS_OLD/`。使用條件：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo。統計處的查詢網頁（`EE520/investigate/`）擋自動請求（2026-12-23 回 Cloudflare 403），不抓。
+- **授權**：各資料集頁的「政府資料開放授權條款－第 1 版」（[條款](https://data.gov.tw/license)）：免費，可重製、改作、公開傳輸，要註明出處。`service.moea.gov.tw` 沒有 robots.txt（404）；`www.moea.gov.tw` 的 robots.txt 只擋 `/MNS_OLD/`。使用條件：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo。統計處的查詢網頁（`EE520/investigate/`）與 `www.moea.gov.tw` 的新聞稿頁擋自動請求（2026-12-23 都回 Cloudflare 403），不抓。
 - **可得日**（決定第 4 項）：統計處的[外銷訂單調查說明](https://www.moea.gov.tw/Mns/dos/content/Content.aspx?menu_id=6805)寫「資料月次月 20～23 日」發布，2015 年的新聞稿是 16:00；發布日曆要 JS，沒有查到每月的日子。所以外銷訂單與工業生產指數一律用**資料月次月 23 日之後的第一個交易日**，23 日當天不算。
 - **只有最新版**：CSV 是修正後的值，沒有當時公布的版本。方向見 RESEARCH_DB 的限制；登記用到這些數列的研究輪要列為限制，並寫明對結果可能偏向哪一邊。每月重抓、存版本要等研究有結果再加。
 - **對到產業**：11 類貨品經 [`export_order_sector_map.json`](../tools/research/export_order_sector_map.json) 與 #1453 的 [`io_sector_map.json`](../tools/research/io_sector_map.json) 對到 TWSE 產業代碼：完全對到 13 個（03、05、06、10、11、12、21、24～28、31），部分對到 3 個（04、22、23）。完全對到的產業成分股 2013-12-31 936 檔（之後下市 95）、2016-12-30 985（77）、2023-12-29 1,061（17）；產業成分表從 2013-01 起。
