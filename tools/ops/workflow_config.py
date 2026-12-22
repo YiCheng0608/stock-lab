@@ -89,6 +89,33 @@ def _disk_guard(value) -> bool:
     )
 
 
+# process_health.py's checks (#1762): each one's limit, or null when it does not run.
+_HEALTH_LIMITS = {
+    "waiting",
+    "coordinators",
+    "restored_tabs",
+    "disk",
+    "ci_minutes",
+    "ci_cancelled",
+    "handoffs",
+    "schedule_overlap",
+}
+
+
+def _process_health(value) -> bool:
+    """The daily check's time and limits, and the weekly check's cap on new Issues."""
+    return (
+        isinstance(value, dict)
+        and set(value) == {"daily_at", "weekly_issues", "limits"}
+        and isinstance(value["daily_at"], str)
+        and bool(_TIME.fullmatch(value["daily_at"]))
+        and _positive(value["weekly_issues"])
+        and isinstance(value["limits"], dict)
+        and set(value["limits"]) == _HEALTH_LIMITS
+        and all(v is None or (_integer(v) and v >= 0) for v in value["limits"].values())
+    )
+
+
 _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -137,6 +164,11 @@ KEYS = {
         '"dispatch_docker_min_gb": 正整數, "daily_at": "HH:MM", '
         '"quiet": [["HH:MM", "HH:MM"], …]}（這些鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
     ),
+    "process_health": (
+        _process_health,
+        '{"daily_at": "HH:MM", "weekly_issues": 正整數, "limits": {每項檢查: '
+        "0 以上的整數，或 null 表示不檢查}}（鍵都要，沒有別的鍵）",
+    ),
 }
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z_.-]*")
@@ -177,9 +209,10 @@ DOCKER = {
 # without it cannot be read, so a lost line never turns the hook's docker rules off (null
 # does). ci_rules (#1514) is required the same way: only tools/ci/checks.py reads it, and a
 # lost line stops every CI mode instead of turning the project's rules off. The shell
-# output leaves these four out, and disk_guard (#1760), which only disk_guard.py reads.
+# output leaves these four out, and disk_guard (#1760) and process_health (#1762), which only
+# Python reads.
 OPTIONAL = {"event_sources": [], "outbound_checks": []}
-NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules", "disk_guard")
+NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules", "disk_guard", "process_health")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",

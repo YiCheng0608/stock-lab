@@ -84,7 +84,10 @@ COMPOSE_FILES: frozenset[str] = frozenset(
 # SHA-256 in a backend test (test_premarket_ai, test_ai_list, …). Editing a prompt without a
 # new version must fail CI, not the next scheduled call (PR #1151 review), so a change to
 # one alone sets python even though it is markdown.
-BACKEND_MARKDOWN_DIRS: tuple[str, ...] = ("backend/worker/prompts/",)
+BACKEND_MARKDOWN_DIRS: tuple[str, ...] = (
+    "backend/worker/prompts/",
+    "tools/ops/prompts/",
+)
 
 
 def change_flags(paths: list[str]) -> dict[str, bool]:

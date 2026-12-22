@@ -15,8 +15,13 @@
 #   close       the old coordinator terminal: orca terminal read prints its last screen and
 #               draft (a line more when the draft has text); orca terminal wait --for
 #               tui-idle starts in the background, then one short fixed text is sent so
-#               a turn ends (#806), and only satisfied:true runs orca terminal close; a
-#               read, send or wait that fails closes nothing
+#               a turn ends (#806). After satisfied:true end_session.py ends the claude in it
+#               with /exit (#1761: Orca opens a tab closed over background work again), and
+#               only then the whole tab is closed (orca terminal close --tab) and read back
+#               as gone. A deploy.sh, close_task.sh or dispatch.sh still running under the old
+#               claude, a menu already open, a screen it does not know, or a read, send or wait that fails closes
+#               nothing. A Codex session is closed as it is; one that has ended already (a run
+#               going on) gets no text
 #               (skipped with --no-old-terminal). Then, with the old terminal closed or
 #               --no-old-terminal, the old session (the heartbeat's when the run began) is
 #               appended to <data>/logs/retired-coordinators.jsonl, unless it is there
@@ -82,7 +87,8 @@
 #   (the closed step's window, default 48), TAKE_OVER_CLOSE_WAIT (seconds the close step
 #   waits for the old terminal to turn idle after its text, default 600: the old session
 #   may compact first), TAKE_OVER_CLOSE_SETTLE (seconds between starting that wait and
-#   sending the text, default 2), TAKE_OVER_LSOF, TAKE_OVER_PS, TAKE_OVER_KILL (the
+#   sending the text, default 2), TAKE_OVER_EXIT_WAIT (seconds the old claude gets to end
+#   after /exit, default 60), TAKE_OVER_LSOF, TAKE_OVER_PS, TAKE_OVER_KILL (the
 #   commands relisten finds and stops the old listener with, default lsof, ps, kill),
 #   TAKE_OVER_REBIND_WAIT (seconds the start after that stop is tried again, default 60),
 #   WAKE_LISTENER_PORT (the listener's port, as wake_listener_start.sh takes it).
@@ -302,13 +308,24 @@ fail() {
   exit 1
 }
 
+# end_session COMMAND [options]: end_session.py on the old terminal; end_why: its reason.
+end_session() {
+  local command="$1"
+  shift
+  "$python" -X utf8 "$script_dir/end_session.py" "$command" "$old" "$rec_old_session" "$@" \
+    2>"$work/end.err" | tr -d '\r'
+  return "${PIPESTATUS[0]}"
+}
+end_why() { tr -d '\r' <"$work/end.err" | tail -n 1; }
+
 listener_up() { bash "$script_dir/wake_listener_start.sh" --status >/dev/null 2>&1; }
 listener_wait="${TAKE_OVER_LISTENER_WAIT:-10}"
 close_wait="${TAKE_OVER_CLOSE_WAIT:-600}" close_settle="${TAKE_OVER_CLOSE_SETTLE:-2}"
+exit_wait="${TAKE_OVER_EXIT_WAIT:-60}"
 # A wait that is not a whole number would make a [ -ge ] test fail as "not yet", and the
 # wait after relisten's kill would go on for ever (PR #999 review): refused before any step.
-for n in "$close_wait" "$close_settle" "$listener_wait"; do
-  case "$n" in '' | *[!0-9]*) die "TAKE_OVER_CLOSE_WAIT、TAKE_OVER_CLOSE_SETTLE、TAKE_OVER_LISTENER_WAIT 要是秒數（整數）：$n" 64 ;; esac
+for n in "$close_wait" "$close_settle" "$listener_wait" "$exit_wait"; do
+  case "$n" in '' | *[!0-9]*) die "TAKE_OVER_CLOSE_WAIT、TAKE_OVER_CLOSE_SETTLE、TAKE_OVER_LISTENER_WAIT、TAKE_OVER_EXIT_WAIT 要是秒數（整數）：$n" 64 ;; esac
 done
 [ "$close_wait" -gt 0 ] || die "TAKE_OVER_CLOSE_WAIT 要大於 0" 64
 # listener_gone: the listener that ran before the take-over (the old terminal's) stops with
@@ -498,22 +515,32 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
       # gets close_wait seconds: the old session may compact or think long first (review
       # 2). The old handle is the one the heartbeat named, never this session's terminal
       # (checked before any step).
-      orca terminal wait --terminal "$old" --for tui-idle --timeout-ms "$((close_wait * 1000))" \
-        --json >"$work/wait.json" 2>/dev/null &
-      wait_pid=$!
-      sleep "$close_settle"
-      out="$(orca terminal send --terminal "$old" --text "新統籌 $handle 已接手，要關閉這個 terminal。只回覆收到，不要呼叫工具。" \
-        --enter --json 2>/dev/null)" && [ "$(printf '%s' "$out" | cj get result.send.accepted 2>/dev/null)" = true ] \
-        || {
-          kill "$wait_pid" 2>/dev/null
-          wait "$wait_pid" 2>/dev/null
-          fail close "對舊 terminal $old 送短訊失敗（orca terminal send 沒有 accepted:true），未關"
-        }
-      wait "$wait_pid"
-      cj satisfied <"$work/wait.json" >/dev/null 2>&1 \
-        || fail close "送短訊後 $close_wait 秒內舊 terminal $old 未回到閒置（orca terminal wait 沒有 satisfied:true），未關"
-      orca terminal close --terminal "$old" --json 2>/dev/null | cj ok >/dev/null 2>&1 \
-        || fail close "orca terminal close $old 失敗"
+      # What runs in it now: with the session ended already (an earlier run stopped after
+      # that), no text would ever bring an idle. With a menu open on the screen read above (an
+      # earlier run's /exit, say) no text goes either: its Enter would pick an option.
+      runs="$(end_session state --screen "$work/old.json")" || fail close "$(end_why)，未送短訊、未關"
+      if [ "$runs" != none ]; then
+        orca terminal wait --terminal "$old" --for tui-idle --timeout-ms "$((close_wait * 1000))" \
+          --json >"$work/wait.json" 2>/dev/null &
+        wait_pid=$!
+        sleep "$close_settle"
+        out="$(orca terminal send --terminal "$old" --text "新統籌 $handle 已接手，要關閉這個 terminal。只回覆收到，不要呼叫工具。" \
+          --enter --json 2>/dev/null)" && [ "$(printf '%s' "$out" | cj get result.send.accepted 2>/dev/null)" = true ] \
+          || {
+            kill "$wait_pid" 2>/dev/null
+            wait "$wait_pid" 2>/dev/null
+            fail close "對舊 terminal $old 送短訊失敗（orca terminal send 沒有 accepted:true），未關"
+          }
+        wait "$wait_pid"
+        cj satisfied <"$work/wait.json" >/dev/null 2>&1 \
+          || fail close "送短訊後 $close_wait 秒內舊 terminal $old 未回到閒置（orca terminal wait 沒有 satisfied:true），未關"
+      fi
+      if [ "$runs" = claude ]; then
+        echo "舊統籌的 claude 底下的程序（跟著它結束）："
+        end_session end --seconds "$exit_wait" || fail close "$(end_why)，未關"
+        echo "舊統籌的 claude 已結束"
+      fi
+      close_tab "$old" || fail close "orca terminal close $old 失敗，或關了以後 orca terminal list 還有它"
       echo "已關舊 terminal：$old"
       # The terminal is gone now: going on from here is --no-old-terminal (the read fails).
       retire || fail close "已關舊 terminal $old，但寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url（relisten 會記 skipped），之後再跑 bash tools/ops/wake_listener_start.sh：舊 terminal 的 listener 在 Windows 隨它結束"
