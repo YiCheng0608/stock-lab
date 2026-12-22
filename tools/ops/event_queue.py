@@ -56,6 +56,8 @@ docs/ops/MONITOR.md), each with a single writer:
   slots-verdict.json      read only; patrol.sh's last slots verdict (slots.verdict_doc,
                           #1582): slot_reminders makes a slots_reminder event of it,
                           one per Taipei hour while it says 11 or 13.
+  disk-guard.json         read only; disk_guard.py's last cleanup (#1760): its alert, still
+                          below a limit after it, is a disk_low event (disk_events).
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
                           stopped (with commented, last_message), failed (an API
@@ -155,6 +157,9 @@ SLOTS = WORKFLOW["slots"]
 # tickets below the limit with nothing to dispatch).
 SLOT_VERDICT = "slots-verdict.json"
 VERDICT_TTL = 86400
+# disk_guard.py's report (#1760); an alert older than a day is not news.
+DISK_REPORT = "disk-guard.json"
+DISK_TTL = 86400
 REMIND_EXITS = (11, 13)
 DAILY_START, DAILY_END = (
     int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
@@ -622,6 +627,21 @@ def slot_reminders(
             tier=NOW,
         )
     ], ""
+
+
+def disk_events(report, now: float) -> list[dict]:
+    """The disk_low event (#1760) of disk_guard.py's last report: below a limit even after
+    a cleanup. The alert's id is kept while it lasts, so it wakes once. One that cannot
+    be read is no alert."""
+    alert = report.get("alert") if isinstance(report, dict) else None
+    if not isinstance(alert, dict):
+        return []
+    id_, summary, at = alert.get("id"), alert.get("summary"), epoch(alert.get("at"))
+    if not isinstance(id_, str) or not isinstance(summary, str) or at is None:
+        return []
+    if now - at > DISK_TTL:
+        return []
+    return [make_event(id_, "disk_low", "磁碟", summary, "", alert["at"], tier=NOW)]
 
 
 def _taipei_hm(at: float) -> str:
@@ -1226,6 +1246,7 @@ def record(
         task_worktree_count(worktrees),
     )
     found += reminders
+    found += disk_events(_read_json(logs / DISK_REPORT), now)
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
     found += sessions
     menu_events, menus = engineer_menu_events(

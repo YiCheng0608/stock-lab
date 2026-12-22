@@ -88,6 +88,9 @@ SCANNED = (
             # lock touch (#1477), whose launchd agent is named after github_repo
             "evidence_pack.py",
             "cbm_lock_touch.sh",
+            # #1760: the disk space line and the automatic cleanup
+            "disk_guard.py",
+            "disk_guard.sh",
         )
     ),
     # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
