@@ -516,8 +516,73 @@ def _reject_doctype(content: bytes) -> None:
         raise NewsSourceError(f"format error: {exc}") from exc
 
 
-def parse_rss(content: bytes, source: NewsSource) -> tuple[list[FeedEntry], int]:
-    """Parse an RSS 2.0 document into entries; return (entries, skipped item count).
+# Everything where "&" is already legal (comments, CDATA, processing
+# instructions, references), then a bare "&".  An unterminated section runs to
+# the end of the document, so nothing in it is touched.
+_AMPERSAND = re.compile(
+    rb"<!--.*?(?:-->|\Z)"
+    rb"|<!\[CDATA\[.*?(?:\]\]>|\Z)"
+    rb"|<\?.*?(?:\?>|\Z)"
+    rb"|&(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9A-Fa-f]+);"
+    rb"|(?P<bare>&)",
+    re.S,
+)
+
+
+def _escape_bare_ampersands(content: bytes) -> tuple[bytes, int]:
+    """Escape each "&" that starts no XML reference; return (content, count).
+
+    Works on bytes, which is right for every encoding expat accepts except
+    UTF-16.  A UTF-16 document always has NUL bytes (its markup is ASCII) and
+    no other XML may contain one, so such content is left alone.
+    """
+
+    if b"\x00" in content:
+        return content, 0
+    count = 0
+
+    def escape(match: re.Match[bytes]) -> bytes:
+        nonlocal count
+        if match["bare"] is None:
+            return match[0]
+        count += 1
+        return b"&amp;"
+
+    return _AMPERSAND.sub(escape, content), count
+
+
+def _parse_xml(content: bytes) -> ET.Element:
+    _reject_doctype(content)
+    try:
+        return ET.fromstring(content)
+    except ET.ParseError as exc:
+        raise NewsSourceError(f"format error: {exc}") from exc
+
+
+def _parse_feed_xml(content: bytes) -> tuple[ET.Element, int]:
+    """Parse the document; only if that fails, retry with bare "&" escaped.
+
+    Returns (root, escaped count).  The retry passes the DOCTYPE check again,
+    and when it fails too the first error is the one reported.
+    """
+
+    try:
+        return _parse_xml(content), 0
+    except NewsSourceError as first_error:
+        repaired, count = _escape_bare_ampersands(content)
+        if not count:
+            raise
+        try:
+            return _parse_xml(repaired), count
+        except NewsSourceError:
+            raise first_error from None
+
+
+def parse_rss(content: bytes, source: NewsSource) -> tuple[list[FeedEntry], int, int]:
+    """Parse an RSS 2.0 document; return (entries, skipped items, escaped "&").
+
+    The last count is 0 unless the document only parsed after its bare "&" were
+    escaped (see _parse_feed_xml).
 
     Raises NewsSourceError when the document is not RSS.  Items without a title
     or an absolute link, links longer than the URL column, and sponsored CNBC
@@ -525,11 +590,7 @@ def parse_rss(content: bytes, source: NewsSource) -> tuple[list[FeedEntry], int]
     lengths.
     """
 
-    _reject_doctype(content)
-    try:
-        root = ET.fromstring(content)
-    except ET.ParseError as exc:
-        raise NewsSourceError(f"format error: {exc}") from exc
+    root, escaped = _parse_feed_xml(content)
     channel = root.find("channel") if root.tag == "rss" else None
     if channel is None:
         raise NewsSourceError(
@@ -573,4 +634,4 @@ def parse_rss(content: bytes, source: NewsSource) -> tuple[list[FeedEntry], int]
                 raw_time=raw_time,
             )
         )
-    return entries, skipped
+    return entries, skipped, escaped

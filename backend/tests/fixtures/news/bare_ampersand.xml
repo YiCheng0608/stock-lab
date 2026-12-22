@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+<title>測試用 feed</title>
+<!-- 註解裡的 & 是合法的 -->
+<item>
+<title>甲公司收購L&S股權</title>
+<link>https://feed.example/news/1?a=1&b=2</link>
+<guid>1</guid>
+<description>前&nbsp;後</description>
+<media:content url="https://feed.example/1.jpg" caption="甲公司 L&S 圖說"/>
+</item>
+<item>
+<title>A&amp;B &lt;C &#38;D &#x26;E</title>
+<link>https://feed.example/news/2</link>
+<guid>2</guid>
+</item>
+<item>
+<title><![CDATA[R&D 與 S&amp;P]]></title>
+<link><![CDATA[https://feed.example/news/3?a=1&b=2]]></link>
+<guid><![CDATA[x&y&amp;z]]></guid>
+</item>
+</channel>
+</rss>

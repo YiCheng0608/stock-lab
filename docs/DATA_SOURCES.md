@@ -203,6 +203,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 
 延遲指來源發布到本系統可收錄的上限：feed 宣告的 ttl 加上排程間隔，不含來源自身發布到 feed 的時間。
 
+沒跳脫的 `&`：feed 解析失敗時，把 CDATA、註解與處理指令以外、不是 XML 合法參照（`&amp;`、`&lt;`、`&gt;`、`&quot;`、`&apos;`、`&#…;`、`&#x…;`）的 `&` 補成 `&amp;` 再解析一次，補了幾處記在該 run `metadata_json.feeds[]` 的 `escaped_ampersands`（沒補就沒有這一欄）。補完仍不能解析就照舊 `failed`，錯誤訊息用第一次的；DTD 與實體宣告一律拒絕；UTF-16 的 feed 不補。raw 照存來源原文，不存補過的（[#1770](https://github.com/YiCheng0608/stock-lab/issues/1770)）。
+
 未啟用：經濟日報 RSS（[robots.txt](https://money.udn.com/robots.txt) 禁止用於 LLM／AI 與商業用途，和新聞的 LLM 摘要衝突）；Yahoo Finance（沒有總表 feed，個股 headline feed 主機 robots.txt 全站禁止）；MarketWatch Market Pulse（2025 年後停更）；Reuters（無公開 RSS）。
 
 - **請求**：固定 User-Agent `stock-lab-news/0.1 (+https://github.com/YiCheng0608/stock-lab)`，請求間隔 2 秒，逾時 20 秒，不重試；每次執行共 9 個請求。回應以串流讀取，超過 2 MB 即視為失敗；轉址只跟隨同一登錄主機，最多 5 次。
