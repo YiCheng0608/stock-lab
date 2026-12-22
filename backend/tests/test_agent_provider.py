@@ -11,15 +11,18 @@ import pytest
 from worker import agent_provider as agent, news_llm
 
 
-# A fake catalog (#1738): never the real $CODEX_HOME. Two versions of each family, listed
-# out of priority order, plus a slug of neither family ranked first.
+# A fake catalog (#1738): never the real $CODEX_HOME. Three versions of each family whose
+# first by priority is neither first nor last in the list nor in slug order (PR #1739
+# review 7931720172 必修 1), plus a slug of neither family ranked first overall.
 CATALOG = {
     "models": [
         {"slug": "gpt-9-terra", "priority": 0},
-        {"slug": "gpt-6.3-astra", "priority": 4},
-        {"slug": "gpt-6.2-sol", "priority": 5},
+        {"slug": "gpt-6-astra", "priority": 4},
+        {"slug": "gpt-6-sol", "priority": 7},
         {"slug": "gpt-7-astra", "priority": 1},
-        {"slug": "gpt-7-sol", "priority": 2, "visibility": "hide"},
+        {"slug": "gpt-7-sol", "priority": 3, "visibility": "hide"},
+        {"slug": "gpt-8-astra", "priority": 2},
+        {"slug": "gpt-8-sol", "priority": 5},
     ]
 }
 
@@ -254,6 +257,12 @@ def test_codex_no_default_or_unwritable_login(tmp_path, monkeypatch):
         {"models": [{"slug": "gpt-7-astra"}]},  # no priority
         {"models": [{"slug": "gpt-7-astra", "priority": "1"}]},
         {"models": [{"slug": "gpt-7-astra; rm -rf ~", "priority": 1}]},
+        # The family suffix with shell text or a space before it: only SLUG refuses
+        # these, the slug that dispatch.sh types into a terminal (review 必修 2).
+        {"models": [{"slug": "x;touch /tmp/p;-astra", "priority": 1}]},
+        {"models": [{"slug": "gpt 7-astra", "priority": 1}]},
+        {"models": [{"slug": "$(id)-astra", "priority": 1}]},
+        {"models": [{"slug": "-astra", "priority": 1}]},
         {"models": [{"slug": "astra-gpt-7", "priority": 1}]},  # family not the suffix
     ],
 )
@@ -278,6 +287,7 @@ def test_codex_without_catalog_family_runs_default(
 def test_codex_home_defaults_to_dot_codex(tmp_path, monkeypatch):
     monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
     (tmp_path / ".codex").mkdir()
     _catalog(tmp_path / ".codex")
     assert agent.codex_model("haiku") == "gpt-7-sol"

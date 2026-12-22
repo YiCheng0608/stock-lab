@@ -8208,11 +8208,12 @@ def test_codex_dispatch(dispatch: Harness, catalog: bool) -> None:
     )
     if catalog:
         codex = dispatch.home / ".codex"
-        codex.mkdir()
+        codex.mkdir(exist_ok=True)
         models = [
             {"slug": "gpt-7-sol", "priority": 1},
-            {"slug": "gpt-6.3-astra", "priority": 3},
+            {"slug": "gpt-6-astra", "priority": 4},
             {"slug": "gpt-7-astra", "priority": 2},
+            {"slug": "gpt-8-astra", "priority": 3},
         ]
         (codex / "models_cache.json").write_text(
             json.dumps({"models": models}), encoding="utf-8"
