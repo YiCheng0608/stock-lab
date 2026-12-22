@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select
 from sqlalchemy.orm import sessionmaker
 
 from app.models import (
@@ -395,3 +395,63 @@ def test_the_cli_guards_only_the_steps_that_open_the_db(tmp_path, monkeypatch):
     assert cli.research_command_refusal(args("fetch")) is None
     for command in ("plan", "apply"):
         assert "research-db.json" in cli.research_command_refusal(args(command))
+
+
+REVISION = "0086_finmind_institutional"
+TABLE = FinmindInstitutionalDaily.__tablename__
+
+
+def _objects(engine):
+    with engine.connect() as connection:
+        return {
+            (kind, name): sql
+            for kind, name, sql in connection.exec_driver_sql(
+                "SELECT type, name, sql FROM sqlite_schema"
+                " WHERE tbl_name != 'alembic_version'"
+            )
+        }
+
+
+def test_the_migration_adds_the_table_like_the_model_and_goes_down_again(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+
+    from app import migrations
+    from app.migration_revisions import REVISIONS
+
+    previous = REVISIONS[REVISIONS.index(REVISION) - 1]
+    engine = create_engine(f"sqlite:///{tmp_path / 'm.db'}")
+    models = create_engine("sqlite://")
+    config = Config(str(migrations.ALEMBIC_CONFIG_PATH))
+    config.set_main_option(
+        "script_location", str(Path(migrations.ALEMBIC_CONFIG_PATH).parent / "alembic")
+    )
+    config.attributes["connection"] = engine
+    try:
+        # 0001 makes every model's table: go down first, so 0086 makes this one.
+        command.upgrade(config, REVISION)
+        command.downgrade(config, previous)
+        before = _objects(engine)
+        assert TABLE not in {name for _kind, name in before}
+        command.upgrade(config, REVISION)
+        after = _objects(engine)
+        assert {key: sql for key, sql in after.items() if key in before} == before
+        assert {
+            name for _kind, name in set(after) - set(before) if "autoindex" not in name
+        } == {TABLE, f"ix_{TABLE}_trading_date"}
+        Base.metadata.create_all(models)
+        migrated, made = inspect(engine), inspect(models)
+        for read in (
+            "get_columns",
+            "get_indexes",
+            "get_unique_constraints",
+            "get_foreign_keys",
+        ):
+            assert repr(getattr(migrated, read)(TABLE)) == repr(
+                getattr(made, read)(TABLE)
+            ), read
+        command.downgrade(config, previous)
+        assert _objects(engine) == before
+    finally:
+        engine.dispose()
+        models.dispose()
