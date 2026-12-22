@@ -915,6 +915,39 @@ def test_an_unreadable_host_version_is_refused_and_changes_nothing(
     result = harness.deploy("v1")
     assert_refused_unchanged(harness, before, result, f"讀不到主機的 {cli} 版本")
     assert option in result.result["reason"]
+    # Which one it is depends on the PATH of whoever deploys.
+    assert (harness.bin / cli).as_posix() in result.result["reason"]
+
+
+def test_a_warning_on_stderr_is_not_taken_for_a_part_of_the_version(harness):
+    """PR #1742 review: the version ends up in a RUN of the Dockerfile."""
+    noisy = harness.bin / "noisy_python"
+    noisy.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *"cli_versions.py host "*) echo "a warning" >&2 ;; esac\n'
+        'exec "$FAKE_PYTHON" "$@"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    noisy.chmod(0o755)
+    result = harness.deploy("v1", "--no-comment", "--python", noisy.as_posix())
+    assert result.code == 0, result.out
+    assert "a warning" in result.out
+    assert harness.built_with() == [("9.1.354", "9.179.0")]
+    assert harness.record["cli_versions"] == HOST_CLIS
+
+
+def test_the_dockerfile_declares_the_cli_versions_after_the_slow_layers():
+    """PR #1742 review: a build argument is in the cache key of every RUN below its ARG;
+    above apt, gh or pip each new CLI version builds them again with the locks held."""
+    text = (ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    slow = max(
+        text.rindex(s) for s in ("apt-get install", "GH_VERSION}", "pip install")
+    )
+    npm = text.index("npm install --global")
+    for name in ("CLAUDE_CODE_VERSION", "CODEX_VERSION"):
+        assert text.count(f"ARG {name}=") == 1
+        assert slow < text.index(f"ARG {name}=") < npm
 
 
 def test_a_host_without_the_cli_is_refused_and_names_the_option(harness):

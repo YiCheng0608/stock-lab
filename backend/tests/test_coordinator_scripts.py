@@ -5247,15 +5247,46 @@ def _cli_line(result: subprocess.CompletedProcess) -> str:
     return line
 
 
-def _clis(h: Harness, container: tuple[str, str], host: tuple[str, str]) -> None:
+MODULES = "/usr/local/lib/node_modules"
+
+
+def _clis(
+    h: Harness,
+    container: tuple[str | None, str | None],
+    host: tuple[str, str],
+    record: str = "",
+) -> None:
+    """The container's installed versions (None: no package.json) and deploy.json, as the
+    exec prints them, and what the host's CLIs print."""
+    files = [
+        (f"{MODULES}/@anthropic-ai/claude-code/package.json", container[0]),
+        (f"{MODULES}/@openai/codex/package.json", container[1]),
+    ]
+    texts = [
+        (path, json.dumps({"name": "x", "version": v}, indent=2) if v else "")
+        for path, v in files
+    ] + [("/data/logs/deploy.json", record)]
     h.write("docker_scheduler.txt", "c0ffee5c4ed0\n")
-    h.write("docker_exec.txt", "\n".join(container) + "\n")
-    h.write("claude_version.txt", host[0] + "\n")
-    h.write("codex_version.txt", host[1] + "\n")
+    h.write("docker_exec.txt", "".join(f"\n=== {p}\n{t}" for p, t in texts))
+    h.write("claude_version.txt", f"{host[0]} (Claude Code)\n")
+    h.write("codex_version.txt", f"codex-cli {host[1]}\n")
 
 
-NEW_CLIS = ("9.1.354 (Claude Code)", "codex-cli 9.179.0")
-OLD_CLIS = ("9.1.312 (Claude Code)", "codex-cli 9.179.0")
+def _record(claude: str, codex: str) -> str:
+    """deploy.json with the sources of the two versions."""
+    return json.dumps(
+        {
+            "tag": "v1",
+            "cli_versions": {
+                "claude_code": {"version": "9.1.312", "source": claude},
+                "codex": {"version": "9.177.4", "source": codex},
+            },
+        }
+    )
+
+
+NEW_CLIS = ("9.1.354", "9.179.0")
+OLD_CLIS = ("9.1.312", "9.179.0")
 
 
 def test_patrol_prints_the_same_cli_versions(patrol: Harness) -> None:
@@ -5268,16 +5299,39 @@ def test_patrol_prints_the_same_cli_versions(patrol: Harness) -> None:
     (ps,) = [c for c in patrol.calls("docker") if c.startswith("ps ")]
     assert "label=com.docker.compose.project=stock-lab" in ps
     assert "label=com.docker.compose.oneoff=False" in ps
+    # The container's files are read: no CLI is started beside a running job.
+    (run,) = [c for c in patrol.calls("docker") if c.startswith("exec ")]
+    assert "package.json" in run and "--version" not in run
 
 
-def test_patrol_marks_cli_versions_that_differ(patrol: Harness) -> None:
-    _clis(patrol, OLD_CLIS, NEW_CLIS)
+# No record, one from before #1740, a broken one, and one that followed the host.
+@pytest.mark.parametrize("record", ["", '{"tag": "v1"}', "{", _record("host", "host")])
+def test_patrol_marks_cli_versions_that_differ(patrol: Harness, record: str) -> None:
+    _clis(patrol, OLD_CLIS, NEW_CLIS, record)
     result = _patrol(patrol)
     # Printed only: the exit code and the slots are what they were.
     assert result.returncode == 0, result.stdout + result.stderr
     line = _cli_line(result)
     assert "claude 容器 9.1.312／主機 9.1.354；codex 容器 9.179.0／主機 9.179.0" in line
-    assert "不一致" in line and "deploy.sh" in line
+    assert "；claude 不一致：" in line and "重跑 deploy.sh" in line
+    assert "指定版本" not in line
+
+
+def test_patrol_does_not_ask_to_deploy_over_a_pinned_cli(patrol: Harness) -> None:
+    """PR #1742 review: a CLI rolled back with deploy.sh's option is not one to redeploy."""
+    _clis(patrol, OLD_CLIS, NEW_CLIS, _record("option", "host"))
+    line = _cli_line(_patrol(patrol))
+    assert line == (
+        "CLI 版本：claude 容器 9.1.312（指定版本，部署時用選項）／主機 9.1.354；"
+        "codex 容器 9.179.0／主機 9.179.0"
+    )
+
+
+def test_patrol_keeps_the_pin_when_the_other_cli_differs(patrol: Harness) -> None:
+    _clis(patrol, ("9.1.312", "9.177.4"), NEW_CLIS, _record("option", "host"))
+    line = _cli_line(_patrol(patrol))
+    assert "；codex 不一致：" in line
+    assert "帶 --claude-code-version 9.1.312 保留指定版本" in line
 
 
 @pytest.mark.parametrize(
@@ -5292,7 +5346,7 @@ def test_patrol_prints_unreadable_cli_versions_and_goes_on(
     elif why == "exec_fails":
         (patrol.fake / "docker_exec.txt").unlink()
     elif why == "no_codex":
-        patrol.write("docker_exec.txt", NEW_CLIS[0] + "\n")
+        _clis(patrol, (NEW_CLIS[0], None), NEW_CLIS)
         (patrol.fake / "codex_version.txt").unlink()
     else:
         patrol.write(why, "")
@@ -5303,7 +5357,10 @@ def test_patrol_prints_unreadable_cli_versions_and_goes_on(
         assert (
             "claude 容器 9.1.354／主機 9.1.354；codex 容器 讀不到／主機 讀不到" in line
         )
-        assert "主機：codex --version 失敗" in line
+        assert "容器的 codex 套件 package.json 讀不出版本" in line
+        # With the path: which codex this is depends on who runs patrol.
+        path = (patrol.bin / "codex").as_posix()
+        assert f"主機：codex --version 失敗（exit 1；{path}）" in line
     else:
         assert (
             "claude 容器 讀不到／主機 9.1.354；codex 容器 讀不到／主機 9.179.0" in line

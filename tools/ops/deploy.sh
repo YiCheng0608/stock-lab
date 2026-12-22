@@ -205,8 +205,17 @@ clean() {
 # cli_version CLI OPTION: the host's version of CLI, or a refusal naming OPTION; in the main
 # shell, so the refusal ends the script. The answer is in $cli_version.
 cli_version() {
-  cli_version="$("$python" -X utf8 "$script_dir/cli_versions.py" host "$1" 2>&1)" \
-    || refuse "讀不到主機的 $1 版本（${cli_version//$'\r'/}）；以 $2 <X.Y.Z> 指定要裝進 image 的版本"
+  local err reason
+  err="$(mktemp)" || die "建不了暫存檔，無法讀主機的 $1 版本" 2
+  # stdout alone is the version (it ends up in a RUN of the Dockerfile): a warning of Python's
+  # on stderr is shown, not taken for a part of it.
+  if ! cli_version="$("$python" -X utf8 "$script_dir/cli_versions.py" host "$1" 2>"$err")"; then
+    reason="$(tr -d '\r' <"$err")"
+    rm -f "$err"
+    refuse "讀不到主機的 $1 版本（$reason）；以 $2 <X.Y.Z> 指定要裝進 image 的版本"
+  fi
+  cat "$err" >&2
+  rm -f "$err"
   cli_version="${cli_version//$'\r'/}"
 }
 claude_code_source=option codex_source=option
