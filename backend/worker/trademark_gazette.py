@@ -203,6 +203,14 @@ _ENGLISH_COMPANY = re.compile(
 # "<a person>即<a business>", or two owners in one name: may hold a person's.
 # ``normalize`` has made the full-width forms half-width.
 _MAY_NAME_A_PERSON = re.compile(r"^.{2,}即|[、;/]")
+# "<a person>和<a company>": 及, 與 and 和 are in many companies' own names, so only
+# after what reads as a person's name, a surname and one or two characters.
+_SURNAMES = (
+    "陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾彭游詹胡施"
+    "沈余趙盧梁顏柯孫魏翁戴范宋方鄧杜傅侯曹溫薛丁馬蔣唐卓藍馮姚石董紀歐程連古汪湯姜"
+    "田康鄒白涂尤巫韓龔嚴袁鐘黎金阮陸倪夏童邵柳錢史安"
+)
+_PERSON_AND = re.compile(rf"^[{_SURNAMES}][\u3400-\u9fff]{{1,2}}[及與和]")
 _BARE_SUFFIX = re.compile(r"(?:股份)?(?:有限)?公司")
 
 
@@ -210,7 +218,7 @@ def is_company(name: str | None) -> bool:
     if not name:
         return False
     plain = pg.normalize(name)
-    if _MAY_NAME_A_PERSON.search(plain):
+    if _MAY_NAME_A_PERSON.search(plain) or _PERSON_AND.match(plain):
         return False
     if plain.isascii():
         return bool(_ENGLISH_COMPANY.search(unicodedata.normalize("NFKC", name)))

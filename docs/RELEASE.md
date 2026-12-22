@@ -15,7 +15,7 @@ V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷
    git push origin v1.1.0
    ```
 
-3. **部署**：排程閒置時（避開台北 21:30～23:30 的 daily：21:30 與 23:00 兩次，#466），在 master 管理 checkout 執行 `bash tools/ops/deploy.sh v1.1.0 --operator "<誰，依據的 #1 留言>"`，見下節。tag 比正式 DB 多了 migration 時，先照[含 migration 的版本](#含-migration-的版本)用新 tag 的程式升級 DB，再跑 `deploy.sh`；沒升級就跑，`deploy.sh` 在 build 之後、換容器之前拒絕（下節的「DB revision」）。
+3. **部署**：daily、news 沒在執行就部署，不另等時段；執行中就等那一輪跑完（#1 [6637402243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)；早上 08:15～08:50 由 `deploy.sh` 拒絕，見下節）。在 master 管理 checkout 執行 `bash tools/ops/deploy.sh v1.1.0 --operator "<誰，依據的 #1 留言>"`，見下節。tag 比正式 DB 多了 migration 時，先照[含 migration 的版本](#含-migration-的版本)用新 tag 的程式升級 DB，再跑 `deploy.sh`；沒升級就跑，`deploy.sh` 在 build 之後、換容器之前拒絕（下節的「DB revision」）。
 
    **版本退化檢查**（[#1668](https://github.com/YiCheng0608/stock-lab/issues/1668) 決定 [7877527075](https://github.com/YiCheng0608/stock-lab/issues/1668#issuecomment-7877527075)，只報告、不擋發版）：這次的 tag 和上一個部署的 tag 之間改到 `backend/app/` 或 `frontend/` 時（`git diff --name-only <上一版> <新 tag> -- backend/app frontend` 有輸出），部署前在該版主 Issue 的任務 project（`task-<n>`）、正式 DB 唯讀副本上跑一次 `bench.py regress`（命令見 [PERF_TIMING「版本退化檢查」](ops/PERF_TIMING.md#版本退化檢查)，約 40～60 分鐘，避開台北 21:30～23:30）。主機可用空間不到 12 GiB（副本加兩次 build）就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」；跑完照該節「跑完清掉」刪副本 volume 與兩個 `regress-*` tag 的 image。只改研究工具、文件或 `tools/` 的版本不跑。結果 `regress-<新 tag>.json` 複製到正式 volume 的 `/data/logs/perf/`（管理端「效能」頁讀），結論與退化表貼該版的主要 Issue。結論是退化（exit 1）時，統籌在該 Issue 留言判斷要不要回退或開修正單；不因此停止部署。exit 4 是工具失敗、沒有結論（不是退化）：留言寫原因，修好環境能重跑就重跑，不能就照沒跑處理。exit 5 是主機有別的容器在跑、等超過 `--load-wait` 沒量（#1699，不是退化）：在部署留言寫「版本退化檢查：沒跑，主機有別的負載」並附 stderr 列的容器名稱；負載結束後時間來得及就重跑。結果是「先後量」（新版有 migration，兩版沒辦法交錯量）時，退化表要對照量測時段的主機狀況判斷。
 4. **讀回**：`deploy.sh` 輸出的 JSON 與 #1 留言；`docker compose -p stock-lab ps` 的 image 欄是 `stock-lab-backend:v1.1.0`／`stock-lab-web:v1.1.0`；下一次 daily 的 `schedule_runs.summary_json.runtime` 的 `image`／`head` 是該 tag 的 image 與 commit（[日誌與 run 記錄](ops/SCHEDULING.md#日誌與-run-記錄)）；看門狗的 `invariant_deploy_image` 不留言（[排程看門狗](ops/WATCHDOG.md)）。
@@ -96,7 +96,7 @@ tag 的 Alembic head（`backend/app/migration_revisions.py` 的最後一個）�
 - api 的 readiness 只接受 current head，DB 落後時新 api 拒絕啟動。`v1.2.0` 第一次部署就是這樣失敗的：`up` 換掉 scheduler 與 web 之後 api 才起不來。現在 `deploy.sh` 在 build 之後、換任何容器之前比對 DB revision 與 tag 的 head，落後就拒絕（[#456](https://github.com/YiCheng0608/stock-lab/issues/456)，上節表格的「DB revision」），所有容器仍跑前一版。
 - 正式環境跑著的舊 image 不認得新 revision，用它跑 `init-db` 只會停在舊 head。
 
-`deploy.sh` 只擋下、不升級：備份與 `init-db` 仍是人工步驟，在 master 管理 checkout 的 bash（Windows 是 Git Bash）依序執行（`deploy.sh` 拒絕時在 stderr 印出第 1～4 步填好 tag、project 與發佈 checkout 的命令）。時段選排程閒置時：避開台北 21:30～23:30 的 daily（#466），也避開 news 每 2 小時的偶數整點，例如奇數點。
+`deploy.sh` 只擋下、不升級：備份與 `init-db` 仍是人工步驟，在 master 管理 checkout 的 bash（Windows 是 Git Bash）依序執行（`deploy.sh` 拒絕時在 stderr 印出第 1～4 步填好 tag、project 與發佈 checkout 的命令）。daily、news 沒在執行就可以開始，不另等時段；但維護模式期間到點的 daily、news 會被跳過，所以估計會跨過 21:30 的 daily 時，等它跑完再開始。
 
 ```bash
 # 換值：TAG＝要部署的 tag；P＝正式 compose project；R＝發佈 checkout；B＝備份目錄（docs/ops/LOCAL.md）
