@@ -14,6 +14,9 @@
 # scheduler container and on this host, marked when they differ (cli_versions.py, #1740); one
 # that cannot be read is printed as 讀不到. No exit code depends on it.
 #
+# Then the free space of the host and the Docker VM, marked below workflow.json disk_guard's
+# limits, with the last cleanup (disk_guard.py, #1760); printed only, like the versions.
+#
 # Then the commitments not kept yet (commit.sh, #534), past-due ones marked. When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
@@ -252,6 +255,10 @@ bash "$script_dir/wake_listener_start.sh" --status 2>&1
 # the script: printed only, whatever it finds or fails at.
 if [ -f "$script_dir/cli_versions.py" ]; then
   "$python" -X utf8 "$script_dir/cli_versions.py" patrol || echo "CLI 版本：讀不到（cli_versions.py 失敗，見上一行）"
+fi
+# The disk space (#1760), printed the same way.
+if [ -f "$script_dir/disk_guard.py" ]; then
+  "$python" -X utf8 "$script_dir/disk_guard.py" patrol "$logs" || echo "磁碟：讀不到（disk_guard.py 失敗，見上一行）"
 fi
 # Questions nobody answered (#401): one GraphQL call reads the open Issues and PRs with
 # their comments; coordinator_json.py decides which 提問 has no 決定 linking to it.

@@ -44,6 +44,9 @@
 # settings) changed on disk since it started; then it logs code_changed and exits, and
 # its runner starts the new version (a deploy changing the release checkout, #1509).
 #
+# Beside the polls, resident and not --record-only, it starts disk_guard.sh tick every 10
+# minutes in the background (#1760): the cleanup when the disk runs low, and once a day.
+#
 # Usage: monitor.sh [options]
 #   --once            one poll, then exit
 #   --interval S      seconds between polls, default 60, at least 60
@@ -489,6 +492,24 @@ code_changed() {
     sort -u | head -n 5 | tr '\n' ' ' | sed 's/ $//'
 }
 
+# The disk cleanup (#1760), where the project has it: in the background, as a cleanup takes
+# minutes; disk_guard.py decides whether one is due and lets one run at a time. Killed with
+# this monitor (launchd ends its whole group), it has written nothing and is due again.
+disk_pid="" disk_next=0
+disk_tick() {
+  [ "$once" = 0 ] && [ "$record_only" = 0 ] && [ -f "$script_dir/disk_guard.sh" ] || return 0
+  [ "$SECONDS" -ge "$disk_next" ] || return 0
+  [ -z "$disk_pid" ] || ! kill -0 "$disk_pid" 2>/dev/null || return 0
+  disk_next=$((SECONDS + 600))
+  (
+    out="$(bash "$script_dir/disk_guard.sh" tick --logs "$logs" --python "$python" 2>&1)"
+    rc=$?
+    [ "$rc" = 0 ] || out="failed exit=$rc $(printf '%s\n' "$out" | tail -n 1)"
+    [ -z "$out" ] || log disk_guard "$out" >/dev/null
+  ) &
+  disk_pid=$!
+}
+
 # A stop file left from before this start was meant for an earlier monitor.
 stop_file="$logs/monitor.stop"
 [ -e "$stop_file" ] && rm -f "$stop_file" && log stop_file_removed "" >/dev/null
@@ -497,6 +518,7 @@ who=" host=$host"
 log start "interval_s=$interval pid=$$$who" >/dev/null
 [ "$once" = 1 ] || code_start="$(code_sums)"
 while :; do
+  disk_tick
   poll
   [ "$once" = 1 ] && break
   # In the background, so a TERM ends the monitor now, not after the sleep.

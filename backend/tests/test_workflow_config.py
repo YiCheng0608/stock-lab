@@ -174,6 +174,35 @@ def test_python_loader_bad_values(tmp_path: Path, key, value, reason) -> None:
         wc.load()
 
 
+DISK = CONFIG["disk_guard"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        {k: v for k, v in DISK.items() if k != "quiet"},
+        {**DISK, "extra": 1},
+        {**DISK, "host_min_gb": 0},
+        {**DISK, "docker_min_gb": "12"},
+        {**DISK, "daily_at": "4:30"},
+        {**DISK, "quiet": [["08:50", "08:15"]]},
+        {**DISK, "quiet": "08:15"},
+    ],
+)
+def test_both_loaders_refuse_a_bad_disk_guard(tmp_path: Path, value) -> None:
+    """#1760: the cleanup's limits and hours, checked alike by Python and Node."""
+    ops = _ops(tmp_path)
+    data = {**CONFIG, "disk_guard": value}
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    wc = _module(ops)
+    with pytest.raises(wc.ConfigError, match="disk_guard 要是"):
+        wc.load()
+    if NODE is not None:
+        run = _node(ops, "wc.load();", _env(tmp_path))
+        assert run.returncode != 0 and "disk_guard 要是" in run.stderr
+
+
 def test_python_loader_takes_a_whole_float_as_node_does(tmp_path: Path) -> None:
     # JSON 3.0 is 3 to JSON.parse; the Python loader takes it too, and gives 3.
     ops = _ops(tmp_path)

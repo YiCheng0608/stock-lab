@@ -23,6 +23,14 @@ const isModuleOrNull = (v) => v === null || (typeof v === "string" && MODULE.tes
 const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
+const DISK_KEYS = ["daily_at", "docker_min_gb", "host_min_gb", "quiet"];
+const isDiskGuard = (v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v) &&
+  Object.keys(v).sort().join() === DISK_KEYS.join() &&
+  isPositive(v.host_min_gb) && isPositive(v.docker_min_gb) &&
+  typeof v.daily_at === "string" && TIME.test(v.daily_at) &&
+  Array.isArray(v.quiet) && v.quiet.every(isWindow);
+
 const PROJECT = /^[a-z0-9][a-z0-9_-]*$/;
 const PREFIX = /^[A-Za-z][A-Za-z_.-]*$/;
 const isComposeProject = (v) => typeof v === "string" && PROJECT.test(v);
@@ -47,6 +55,11 @@ const KEYS = {
   outbound_checks: [isModules, "模組名的陣列（tools/ops 底下的 .py 與 .cjs 模組，不重複，可空）"],
   guard_rules: [isModuleOrNull, "模組名（tools/ops 底下的 .cjs 模組）或 null"],
   ci_rules: [isModuleOrNull, "模組名（tools/ci 底下的 Python 模組）或 null"],
+  disk_guard: [
+    isDiskGuard,
+    '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", ' +
+      '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要，沒有別的鍵）',
+  ],
 };
 // The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without
 // one, or with a bad one, is still read; the key is null and docker_error has the reason.

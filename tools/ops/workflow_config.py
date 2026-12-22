@@ -65,6 +65,23 @@ def _window(value) -> bool:
     )
 
 
+_DISK_KEYS = {"host_min_gb", "docker_min_gb", "daily_at", "quiet"}
+
+
+def _disk_guard(value) -> bool:
+    """disk_guard.py's limits (GB), daily time and windows to stay out of (#1760)."""
+    return (
+        isinstance(value, dict)
+        and set(value) == _DISK_KEYS
+        and _positive(value["host_min_gb"])
+        and _positive(value["docker_min_gb"])
+        and isinstance(value["daily_at"], str)
+        and bool(_TIME.fullmatch(value["daily_at"]))
+        and isinstance(value["quiet"], list)
+        and all(_window(w) for w in value["quiet"])
+    )
+
+
 _MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
@@ -107,6 +124,11 @@ KEYS = {
     ),
     "guard_rules": (_module_or_none, "模組名（tools/ops 底下的 .cjs 模組）或 null"),
     "ci_rules": (_module_or_none, "模組名（tools/ci 底下的 Python 模組）或 null"),
+    "disk_guard": (
+        _disk_guard,
+        '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", '
+        '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要，沒有別的鍵）',
+    ),
 }
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _PREFIX = re.compile(r"[A-Za-z][A-Za-z_.-]*")
@@ -147,9 +169,9 @@ DOCKER = {
 # without it cannot be read, so a lost line never turns the hook's docker rules off (null
 # does). ci_rules (#1514) is required the same way: only tools/ci/checks.py reads it, and a
 # lost line stops every CI mode instead of turning the project's rules off. The shell
-# output leaves these four out.
+# output leaves these four out, and disk_guard (#1760), which only disk_guard.py reads.
 OPTIONAL = {"event_sources": [], "outbound_checks": []}
-NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules")
+NOT_IN_SHELL = (*OPTIONAL, "guard_rules", "ci_rules", "disk_guard")
 # Environment variables that win over a key (the same in workflow_config.sh and .cjs).
 ENV = {
     "wake_listener_port": "WAKE_LISTENER_PORT",
