@@ -223,8 +223,10 @@ def epoch(text) -> float | None:
 
 
 def _lines(path: Path) -> list[dict]:
+    """The objects of a JSON Lines file. A line cut off inside a character (a full disk) is
+    skipped like any other: raised, it would stop every event of every poll (#1762)."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     out = []

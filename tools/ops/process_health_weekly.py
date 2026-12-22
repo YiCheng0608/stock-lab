@@ -12,12 +12,15 @@ no settings; the prompts are prompts/<PROMPT_VERSION>.md):
 The model only answers; this program decides. A conclusion whose quote is not, word for word,
 in the text it names is dropped and counted, and so is a recurrence shown by a comment older
 than the closing. Then:
-  - a contradiction, or a complaint no Issue is for, is one new Issue. At most ``weekly_issues``
-    (workflow.json process_health) in 7 days, however often this runs;
-  - each has a key in a hidden mark of the Issue's body. An open Issue with the key: nothing
-    new. A closed one: it is opened again;
-  - a recurrence opens the original Issue again, with the place it was seen;
-  - an Issue that could be done now is only printed.
+  - the new contradictions of a run are one new Issue. At most ``weekly_issues`` (workflow.json
+    process_health) in 7 days, however often this runs;
+  - each has a key (the two texts and the two sentences) in a hidden mark of the Issue's body.
+    An open Issue with the key: nothing new. A closed one: it is opened again;
+  - a recurrence opens the original Issue again, with the place it was seen, unless an open
+    Issue is for it by now;
+  - a complaint is followed, and one no Issue is for is printed for the coordinator to judge;
+    an Issue that could be done now is only printed.
+What goes to GitHub passes the outbound check first (outbound.py); comments go by comment.sh.
 Nothing else is changed: no rule, no code, no merge. With --dry-run nothing at all.
 
 A complaint is followed in <LOGS>/process-health-tracked.jsonl: {"type": "add", "id", "text",
@@ -28,14 +31,16 @@ named for removal: the coordinator removes it.
 
 A run appends to <LOGS>/process-health-weekly.jsonl {"type": "issue", "key", "number",
 "action", "at"} for each Issue as it is opened, and {"type": "run", "at", "model",
-"prompt_version", "usage", "asked", "found", "dropped"} at its end. One call that fails, or GitHub not
-read: nothing is opened, no run is written, exit 2.
-gh calls: 5 reads and more only for pages, then 2 for each Issue.
+"prompt_version", "usage", "asked", "found", "dropped"} at its end, after the whole result with
+the model's answers is in <LOGS>/process-health-weekly-<date>-<time>.md. One call that fails,
+or GitHub not read: nothing is opened, no run is written, exit 2.
+gh calls: 10 reads and more only for pages, then at most 3 for each Issue.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -45,9 +50,11 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import commitments
+import outbound
 import workflow_config
 from process_health import (
     CHECKS,
@@ -59,14 +66,14 @@ from process_health import (
     epoch,
     history,
     iso,
-    json_lines,
     now,
+    rows_of,
     taipei,
     waited_since,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-PROMPT_VERSION = "process_health_v1"
+PROMPT_VERSION = "process_health_v2"
 PROMPTS = Path(__file__).with_name("prompts") / f"{PROMPT_VERSION}.md"
 ROLE, EFFORT = "opus", "medium"
 CALL_SECONDS = 900
@@ -76,6 +83,7 @@ WEEK = 7 * DAY
 WAITING = 5  # the Issues asked about
 COMMENTS = 12  # the newest of each of them
 BODY_CHARS, COMMENT_CHARS = 5000, 1200
+PAIR = ("first", "second")  # the two places of a contradiction
 QUOTE = 8  # a shorter quote proves nothing
 RULE_DOCS = (
     "AGENTS.md",
@@ -91,6 +99,7 @@ RULE_DOCS = (
     "docs/templates/review-task.md",
     "docs/templates/pull-request.md",
 )
+NO_ISSUE = "沒有對應的單，請統籌判斷"
 MARK = "<!-- process-health:{} -->"
 MARKED = re.compile(r"<!-- process-health:(\S+) -->")
 
@@ -110,6 +119,7 @@ def _list(item: dict) -> dict:
 
 TEXT = {"type": "string"}
 NUMBER = {"type": "integer"}
+MAYBE = {"type": ["integer", "null"]}
 PLACE = _object(source=TEXT, quote=TEXT)
 SCHEMAS = {
     "waiting": _object(
@@ -129,16 +139,18 @@ SCHEMAS = {
         )
     ),
     "recurrences": _object(
-        recurrences=_list(_object(issue=NUMBER, what=TEXT, evidence=PLACE)),
+        recurrences=_list(
+            _object(issue=NUMBER, what=TEXT, handled_by=MAYBE, evidence=PLACE)
+        ),
         complaints=_list(
             _object(
                 text=TEXT,
-                issue={"type": ["integer", "null"]},
+                issue=MAYBE,
                 check={"type": ["string", "null"], "enum": [*CHECKS, None]},
                 evidence=PLACE,
             )
         ),
-        seen=_list(_object(id=TEXT, evidence=PLACE)),
+        seen=_list(_object(id=TEXT, handled_by=MAYBE, evidence=PLACE)),
     ),
 }
 
@@ -146,8 +158,18 @@ SCHEMAS = {
 # --- what the model reads --------------------------------------------------------------
 
 
+def _code(place: dict) -> str:
+    return place["source"].strip().strip("[]")
+
+
+def _plain(quote: str) -> str:
+    return "".join(quote.split())
+
+
 class Sources:
-    """The texts given to the model by their code ("file:…", "issue:…", "comment:…")."""
+    """The texts given to the model in one call, by their code ("file:…", "issue:…",
+    "comment:…"). Each call has its own: the same comment may be whole in one and cut in
+    another."""
 
     def __init__(self) -> None:
         self.texts: dict[str, str] = {}
@@ -162,12 +184,9 @@ class Sources:
 
     def find(self, place: dict) -> str | None:
         """Where PLACE's quote is ("docs/WORKFLOW.md:42" or a link); None when it is not."""
-        code, quote = (
-            place["source"].strip().strip("[]"),
-            "".join(place["quote"].split()),
-        )
+        code, quote = _code(place), _plain(place["quote"])
         text = self.texts.get(code)
-        if text is None or len(quote) < QUOTE or quote not in "".join(text.split()):
+        if text is None or len(quote) < QUOTE or quote not in _plain(text):
             return None
         kind, _, name = code.partition(":")
         if kind == "file":
@@ -181,7 +200,7 @@ class Sources:
 def _before(text: str, quote: str) -> str:
     """TEXT up to where QUOTE (no white space in it) starts."""
     places = [i for i, ch in enumerate(text) if not ch.isspace()]
-    return text[: places["".join(text.split()).index(quote)]]
+    return text[: places[_plain(text).index(quote)]]
 
 
 def gh_json(*args: str):
@@ -219,39 +238,38 @@ def longest_waits(logs: Path, at: float) -> list[int]:
 
 
 def weekly_rows(logs: Path, kind: str) -> list[dict]:
-    path = logs / WEEKLY
-    rows = json_lines(path.read_text("utf-8")) if path.is_file() else []
-    return [r for r in rows if r.get("type") == kind]
+    return [r for r in rows_of(logs / WEEKLY) if r.get("type") == kind]
 
 
 class Material:
     def __init__(self, logs: Path, at: float) -> None:
         self.logs, self.at = logs, at
-        self.sources = Sources()
+        self.sources = {part: Sources() for part in SCHEMAS}
         self.waits = longest_waits(logs, at)
         self.governance = workflow_config.get("governance_issue")
         since = f"{taipei(at - SOLVED_AFTER):%Y-%m-%d}"
+        repo = ("--repo", workflow_config.repo())
+        self.open = {
+            i["number"]: i["title"]
+            for i in gh_json(
+                *("issue", "list", *repo, "--state", "open", "--limit", "500"),
+                *("--json", "number,title"),
+            )
+        }
         self.closed = {
             i["number"]: i
             for i in gh_json(
-                *(
-                    "issue",
-                    "list",
-                    "--repo",
-                    workflow_config.repo(),
-                    "--state",
-                    "closed",
-                ),
+                *("issue", "list", *repo, "--state", "closed"),
                 *("--search", f"closed:>={since}", "--limit", "500"),
                 *("--json", "number,title,closedAt"),
             )
         }
         self.tracked = tracked(logs, at)
 
-    def comment(self, c: dict, issue: int) -> str:
+    def comment(self, part: str, c: dict, issue: int) -> str:
         code = f"comment:{c['id']}"
-        self.sources.issues[code] = issue
-        return self.sources.add(
+        self.sources[part].issues[code] = issue
+        return self.sources[part].add(
             code,
             (c.get("body") or "")[:COMMENT_CHARS],
             f"#{issue} {c['created_at']}",
@@ -266,14 +284,12 @@ class Material:
                 "issue", "view", str(n), "--repo", repo, "--json", "title,body,comments"
             )
             body = (doc.get("body") or "")[:BODY_CHARS]
-            out.append(self.sources.add(f"issue:{n}", f"{doc['title']}\n{body}"))
+            add = self.sources["waiting"].add
+            out.append(add(f"issue:{n}", f"{doc['title']}\n{body}"))
             for c in doc["comments"][-COMMENTS:]:
                 id_ = c["url"].rpartition("-")[2]
-                out.append(
-                    self.comment(
-                        {"id": id_, "body": c["body"], "created_at": c["createdAt"]}, n
-                    )
-                )
+                row = {"id": id_, "body": c["body"], "created_at": c["createdAt"]}
+                out.append(self.comment("waiting", row, n))
         records, _ = commitments.read(str(self.logs))
         for c in commitments.Book(records).open:
             if c.get("issue") in self.waits:
@@ -287,19 +303,20 @@ class Material:
         body = gh_json(
             "issue", "view", str(n), "--repo", workflow_config.repo(), "--json", "body"
         )
-        out = [self.sources.add(f"issue:{n}", body["body"], "使用者決策的索引")]
+        add = self.sources["contradictions"].add
+        out = [add(f"issue:{n}", body["body"], "使用者決策的索引")]
         for name in RULE_DOCS:
-            out.append(
-                self.sources.add(f"file:{name}", (ROOT / name).read_text("utf-8"))
-            )
+            out.append(add(f"file:{name}", (ROOT / name).read_text("utf-8")))
         return "\n".join(out)
 
     def recurrences(self) -> str:
         out = ["## closed"]
         out += [f"#{n} {i['closedAt']} {i['title']}" for n, i in self.closed.items()]
+        out.append("## open")
+        out += [f"#{n} {title}" for n, title in self.open.items()]
         out.append("## tracked")
         out += [
-            f"{t['id']} #{t['issue']} {t['text']}"
+            f"{t['id']} {_issue(t)} {t['text']}"
             for t in self.tracked
             if not t["solved"]
         ]
@@ -307,10 +324,9 @@ class Material:
         for c in recent_comments(self.at):
             # A handover's comment is the list of commitments.
             if not (c.get("body") or "").startswith("回報：統籌 session 更換"):
-                out.append(self.comment(c, self.governance))
+                out.append(self.comment("recurrences", c, self.governance))
         out.append("## 其他單最近一週的提問與決定（只有開頭）")
-        events = self.logs / "events.jsonl"
-        for e in json_lines(events.read_text("utf-8")):
+        for e in rows_of(self.logs / "events.jsonl"):
             m = re.fullmatch(r"comment:(\d+)", str(e.get("id")))
             ref = str(e.get("ref"))[1:]
             told = str(e.get("summary")).startswith(("提問：", "決定："))
@@ -323,14 +339,17 @@ class Material:
             ):
                 if self.at - WEEK <= (epoch(e["at"]) or 0) <= self.at:
                     c = {"id": m[1], "body": e["summary"], "created_at": e["at"]}
-                    out.append(self.comment(c, int(ref)))
+                    out.append(self.comment("recurrences", c, int(ref)))
         return "\n".join(out)
+
+
+def _issue(t: dict) -> str:
+    return f"#{t['issue']}" if t["issue"] else NO_ISSUE
 
 
 def tracked(logs: Path, at: float) -> list[dict]:
     """The complaints, each with ``last`` (when last seen) and ``solved``."""
-    path = logs / TRACKED
-    rows = json_lines(path.read_text("utf-8")) if path.is_file() else []
+    rows = rows_of(logs / TRACKED)
     over: dict[str, float] = {}
     for h in history(logs):
         for r in h.get("results") or []:
@@ -459,45 +478,54 @@ def ask(part: str, material: str) -> tuple[dict, dict]:
 
 def judge(m: Material, answers: dict) -> tuple[dict, list[str]]:
     """The conclusions whose evidence is there, each place as ``where``; and the dropped."""
-    find, dropped = m.sources.find, []
+    dropped: list[str] = []
     good: dict[str, list[dict]] = {}
 
-    def keep(part: str, row: dict, name: str, why: str = "") -> None:
+    def keep(part: str, row: dict, name: str, why: str) -> None:
         if why:
             dropped.append(f"{part}：{name}（{why}）")
         else:
             good.setdefault(part, []).append(row)
 
     lost = "引文對不上"
+    find = m.sources["waiting"].find
     for r in answers["waiting"]["waiting"]:
         r["where"] = find(r["evidence"])
-        why = (
-            "不在問的單裡" if r["issue"] not in m.waits else "" if r["where"] else lost
-        )
+        why = "" if r["where"] else lost
+        if r["issue"] not in m.waits:
+            why = "不在問的單裡"
         keep("waiting", r, f"#{r['issue']}", why)
+    find = m.sources["contradictions"].find
     for r in answers["contradictions"]["contradictions"]:
         r["where"], r["and"] = find(r["first"]), find(r["second"])
-        same = r["where"] == r["and"]
-        why = lost if not (r["where"] and r["and"]) else "兩處是同一句" if same else ""
+        (a, x), (b, y) = ((_code(r[k]), _plain(r[k]["quote"])) for k in PAIR)
+        why = "" if r["where"] and r["and"] else lost
+        if not why and a == b and (x in y or y in x):
+            why = "兩處是同一句"
         keep("contradictions", r, r["topic"], why)
-    rec = answers["recurrences"]
+    s, rec = m.sources["recurrences"], answers["recurrences"]
+    for part in ("recurrences", "complaints", "seen"):
+        for r in rec[part]:
+            r["where"], r["at"] = s.find(r["evidence"]), s.at.get(_code(r["evidence"]))
     for r in rec["recurrences"]:
-        r["where"] = find(r["evidence"])
         closed = m.closed.get(r["issue"])
-        seen = m.sources.at.get(r["evidence"]["source"].strip().strip("[]"))
         why = "" if r["where"] else lost
         if closed is None:
             why = "不是最近關閉的單"
-        elif not why and (seen is None or seen <= (epoch(closed["closedAt"]) or 0)):
+        elif not why and (r["at"] or 0) <= (epoch(closed["closedAt"]) or 0):
             why = "證據不是關閉之後的留言"
         keep("recurrences", r, f"#{r['issue']}", why)
     for r in rec["complaints"]:
-        r["where"] = find(r["evidence"])
+        if r["issue"] not in m.open and r["issue"] not in m.closed:
+            r["issue"] = None  # a number the model made up, or of long ago
         keep("complaints", r, r["text"], "" if r["where"] else lost)
-    known = {t["id"] for t in m.tracked}
+    last = {t["id"]: t["last"] for t in m.tracked}
     for r in rec["seen"]:
-        r["where"] = find(r["evidence"])
-        why = "沒有這個 id" if r["id"] not in known else "" if r["where"] else lost
+        why = "" if r["where"] else lost
+        if r["id"] not in last:
+            why = "沒有這個 id"
+        elif not why and (r["at"] or 0) <= last[r["id"]]:
+            why = "證據不是上次之後的留言"
         keep("seen", r, r["id"], why)
     return good, dropped
 
@@ -543,119 +571,161 @@ class Issues:
         self.opened = len(new)
 
     def state(self, number: int) -> str:
-        return gh_json(
-            "issue", "view", str(number), "--repo", self.repo, "--json", "state"
-        )["state"]
+        return self.view(number)["state"]
+
+    def view(self, number: int) -> dict:
+        fields = ("--json", "state,closedAt")
+        return gh_json("issue", "view", str(number), "--repo", self.repo, *fields)
 
     def write(self, key: str, number: int, action: str) -> None:
-        row = {
-            "type": "issue",
-            "key": key,
-            "number": number,
-            "action": action,
-            "at": iso(self.at),
-        }
-        append(self.logs / WEEKLY, row)
+        row = {"type": "issue", "key": key, "number": number, "action": action}
+        append(self.logs / WEEKLY, {**row, "at": iso(self.at)})
 
-    def body(self, *args: str, body: str) -> str:
-        with tempfile.NamedTemporaryFile(
-            "w", suffix=".md", encoding="utf-8", delete=False
-        ) as f:
-            f.write(body)
-        try:
-            return call("gh", *args, "--repo", self.repo, "--body-file", f.name)
-        finally:
-            os.unlink(f.name)
-
-    def reopen(self, number: int, key: str, text: str) -> str:
-        if self.state(number) == "OPEN":
+    def reopen(
+        self, number: int, key: str, text: str, seen: float | None = None
+    ) -> str:
+        """SEEN: when the problem was seen; not after the closing, it shows nothing."""
+        now_ = self.view(number)
+        if now_["state"] == "OPEN":
             return f"#{number} 還開著，不動"
+        if seen is not None and seen <= (epoch(now_["closedAt"]) or 0):
+            return f"#{number} 是在那之後才關的，不重開"
+        body = quiet(f"回報：流程健檢重開本單\n\n{text}\n")
+        if why := refused(body):
+            return f"沒有重開 #{number}：{why}"
         if self.dry_run:
             return f"會重開 #{number}"
+        # The comment first: an Issue opened again without a word says nothing.
+        script = Path(__file__).with_name("comment.sh")
+        with written(body) as file:
+            args = (str(number), "--body-file", file, "--python", sys.executable)
+            call("bash", script.as_posix(), *args)
         call("gh", "issue", "reopen", str(number), "--repo", self.repo)
         self.write(key, number, "reopened")
-        self.body(
-            "issue", "comment", str(number), body=f"回報：流程健檢重開本單\n\n{text}\n"
-        )
         return f"已重開 #{number}"
 
-    def open(self, key: str, title: str, text: str) -> str:
-        numbers = self.known.get(key, {})
-        still = [n for n, state in numbers.items() if state == "OPEN"]
-        if still:
-            return f"已有 #{still[0]}，不重開"
-        if numbers:
-            return self.reopen(max(numbers), key, text)
+    def open(self, keys: list[str], title: str, text: str) -> str:
+        """One new Issue for KEYS, none of which has one."""
         if self.opened >= self.cap:
             return f"沒開單：7 天內已開 {self.opened} 張，上限 {self.cap}"
+        title = quiet(f"[候選] 流程健檢：{title}")
+        marks = "\n".join(MARK.format(k) for k in keys)
+        note = "由每週流程健檢自動開（#1762），結論由模型判斷，動工前先核對。"
+        body = quiet(f"{text}\n\n{note}\n\n{marks}\n")
+        if why := refused(f"{title}\n{body}"):
+            return f"沒開單：{why}"
         self.opened += 1
         if self.dry_run:
-            self.known[key] = {0: "OPEN"}
             return "會開新單"
-        url = self.body(
-            *("issue", "create", "--title", f"[候選] 流程健檢：{title}"),
-            body=f"{text}\n\n由每週流程健檢自動開（#1762），結論由模型判斷，動工前先核對。\n\n{MARK.format(key)}\n",
-        ).strip()
+        with written(body) as file:
+            args = ("--repo", self.repo, "--title", title, "--body-file", file)
+            url = call("gh", "issue", "create", *args).strip()
         number = int(url.rpartition("/")[2])
-        self.known[key] = {number: "OPEN"}
-        self.write(key, number, "opened")
+        for key in keys:
+            self.write(key, number, "opened")
         return f"已開 #{number}"
 
 
-def docs_key(row: dict) -> str:
-    """The same two texts are the same problem, whatever the model calls it."""
-    names = sorted({row[k]["source"].strip().strip("[]") for k in ("first", "second")})
-    return "docs:" + "+".join(names)
+def quiet(text: str) -> str:
+    """TEXT with every @name apart, so that nobody is notified."""
+    return re.sub(r"@(?=\w)", "@ ", text)
+
+
+def refused(text: str) -> str:
+    """Why TEXT may not go to GitHub, by the check comment.sh runs; "" when it may."""
+    try:
+        found = outbound.scan(text, "comment")
+    except outbound.CheckError as e:
+        raise Unread(f"出站內容檢查跑不了：{e}") from None
+    return (
+        "出站內容檢查擋下，" + "；".join(c.REFUSAL["comment"] for c, _ in found)
+        if found
+        else ""
+    )
+
+
+@contextmanager
+def written(text: str):
+    with tempfile.TemporaryDirectory(prefix="process-health-") as folder:
+        path = Path(folder) / "body.md"
+        path.write_text(text, encoding="utf-8", newline="\n")
+        yield str(path)
+
+
+def pair_key(row: dict) -> str:
+    """The same two sentences are the same problem, whatever the model calls it."""
+    places = sorted((_code(row[k]), _plain(row[k]["quote"])) for k in PAIR)
+    digest = hashlib.sha256("\n".join(q for _, q in places).encode("utf-8"))
+    return f"docs:{'+'.join(code for code, _ in places)}:{digest.hexdigest()[:12]}"
 
 
 def act(m: Material, good: dict, issues: Issues) -> None:
-    """Sets ``did`` of the conclusions; complaints before contradictions, as the cap is
-    for both."""
-    path = m.logs / TRACKED
+    """Sets ``did`` of the conclusions."""
+
+    def again(r: dict, number: int, text: str) -> str:
+        other = r["handled_by"]
+        if other in m.open and other != number:
+            return f"由 #{other} 處理"
+        text += f"\n\n看這裡：{r['where']}"
+        return issues.reopen(number, f"issue:{number}", text, r["at"])
+
     for r in good.get("recurrences", []):
-        key = f"issue:{r['issue']}"
-        r["did"] = issues.reopen(
-            r["issue"], key, f"問題又發生：{r['what']}\n\n看這裡：{r['where']}"
-        )
+        r["did"] = again(r, r["issue"], f"問題又發生：{r['what']}")
     ids = [int(t["id"][1:]) for t in m.tracked]
     for r in good.get("complaints", []):
         ids.append(max(ids, default=0) + 1)
         r["id"] = f"u{ids[-1]}"
-        if r["issue"] is None:
-            # The comment it was made in: one Issue for it, whatever words a rerun uses.
-            key = (
-                "complaint:"
-                + r["evidence"]["source"].strip().strip("[]").partition(":")[2]
-            )
-            r["did"] = issues.open(
-                key, r["text"][:60], f"使用者指出：{r['text']}\n\n出處：{r['where']}"
-            )
-            if found := re.search(r"#(\d+)", r["did"]):
-                r["issue"] = int(found[1])
-        else:
-            r["did"] = f"由 #{r['issue']} 處理"
+        r["did"] = f"由 #{r['issue']} 處理" if r["issue"] else NO_ISSUE
         if not issues.dry_run:
             row = {k: r[k] for k in ("id", "text", "issue", "check")}
-            append(path, {"type": "add", **row, "url": r["where"], "at": iso(m.at)})
+            row = {"type": "add", **row, "url": r["where"], "at": iso(m.at)}
+            append(m.logs / TRACKED, row)
     for r in good.get("seen", []):
         t = next(t for t in m.tracked if t["id"] == r["id"])
-        r["did"] = "記一次又發生"
-        if isinstance(t["issue"], int):
-            key = f"issue:{t['issue']}"
-            r["did"] += "；" + issues.reopen(
-                t["issue"], key, f"又發生：{t['text']}\n\n看這裡：{r['where']}"
-            )
+        text = f"又發生：{t['text']}"
+        r["did"] = again(r, t["issue"], text) if t["issue"] else NO_ISSUE
         if not issues.dry_run:
-            append(
-                path,
-                {"type": "seen", "id": r["id"], "url": r["where"], "at": iso(m.at)},
-            )
-    for r in good.get("contradictions", []):
-        text = (
-            f"兩處規則不能同時遵守：\n\n- `{r['where']}`：「{r['first']['quote']}」\n"
-            f"- `{r['and']}`：「{r['second']['quote']}」\n\n哪句對：{r['right']}\n\n怎麼改：{r['fix']}"
+            row = {"type": "seen", "id": r["id"], "url": r["where"], "at": iso(m.at)}
+            append(m.logs / TRACKED, row)
+    disagree(good.get("contradictions", []), issues)
+
+
+def disagree(rows: list[dict], issues: Issues) -> None:
+    """The contradictions no Issue is for go into one; an Issue closed with some of them
+    still there is opened again, once."""
+    new: dict[str, list[dict]] = {}
+    closed: dict[int, list[dict]] = {}
+    for r in rows:
+        key = pair_key(r)
+        numbers = issues.known.get(key, {})
+        still = [n for n, state in numbers.items() if state == "OPEN"]
+        if still:
+            r["did"] = f"已有 #{still[0]}，不重開"
+        elif numbers:
+            closed.setdefault(max(numbers), []).append(r)
+        else:
+            new.setdefault(key, []).append(r)
+    for number, again in closed.items():
+        did = issues.reopen(number, pair_key(again[0]), _pairs(again))
+        for r in again:
+            r["did"] = did
+    if new:
+        found = [r for same in new.values() for r in same]
+        title = (
+            f"規則互相矛盾 {len(new)} 條" if len(new) > 1 else found[0]["topic"][:60]
         )
-        r["did"] = issues.open(docs_key(r), r["topic"][:60], text)
+        did = issues.open(list(new), title, _pairs(found))
+        for r in found:
+            r["did"] = did
+
+
+def _pairs(rows: list[dict]) -> str:
+    return "以下的規則不能同時遵守：\n\n" + "\n\n".join(
+        f"{n}. {r['topic']}\n   - {r['where']}：「{r['first']['quote']}」\n"
+        f"   - {r['and']}：「{r['second']['quote']}」\n"
+        f"   - 哪句對：{r['right']}\n   - 怎麼改：{r['fix']}"
+        for n, r in enumerate(rows, 1)
+    )
 
 
 # --- the report --------------------------------------------------------------------------
@@ -725,7 +795,7 @@ def report(m: Material, good: dict, dropped: list[str], usage: dict) -> str:
         state = "已解決" if t["solved"] else f"{days} 天沒再發生"
         if t["id"] in seen:
             state = f"又發生：{seen[t['id']]['where']}；{seen[t['id']]['did']}"
-        rows.append(f"- {t['id']} {t['text']}（#{t['issue']}）：{state}")
+        rows.append(f"- {t['id']} {t['text']}（{_issue(t)}）：{state}")
     section("使用者抱怨過的事", rows)
     section(
         "連續 4 週沒抓到東西，可以拿掉的檢查", [f"- {x}" for x in idle(m.logs, m.at)]
@@ -759,11 +829,17 @@ def main(argv: list[str]) -> int:
                 total = usage.setdefault(name, {})
                 for k, v in tokens.items():
                     total[k] = total.get(k, 0) + v
+        said = json.dumps(answers, ensure_ascii=False, indent=1)
         good, dropped = judge(m, answers)
         cap = workflow_config.get("process_health")["weekly_issues"]
         issues = Issues(args.logs, at, cap, args.dry_run)
         act(m, good, issues)
+        text = report(m, good, dropped, usage)
         if not args.dry_run:
+            # The answers too: what was made of them can be done again without the model.
+            name = f"process-health-weekly-{taipei(at):%Y-%m-%d-%H%M}.md"
+            whole = f"{text}\n\n## 模型的回答\n\n```json\n{said}\n```\n"
+            (args.logs / name).write_text(whole, encoding="utf-8")
             found = {
                 "waiting": sum(r["can_do_now"] for r in good.get("waiting", [])),
                 "contradictions": len(good.get("contradictions", [])),
@@ -771,10 +847,11 @@ def main(argv: list[str]) -> int:
                     len(good.get(p, [])) for p in ("recurrences", "complaints", "seen")
                 ),
             }
+            asked = [r["issue"] for r in good.get("waiting", [])]
             row = {"type": "run", "at": iso(at), "model": sorted(usage)}
-            row |= {"prompt_version": PROMPT_VERSION, "usage": usage, "asked": m.waits}
+            row |= {"prompt_version": PROMPT_VERSION, "usage": usage, "asked": asked}
             append(args.logs / WEEKLY, {**row, "found": found, "dropped": len(dropped)})
-        print(report(m, good, dropped, usage))
+        print(text)
     except (Unread, OSError, KeyError, TypeError, ValueError) as e:
         print(f"每週流程健檢沒做完：{type(e).__name__}：{e}", file=sys.stderr)
         return 2

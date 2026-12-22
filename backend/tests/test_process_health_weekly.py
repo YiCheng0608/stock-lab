@@ -8,6 +8,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from test_process_health import AT, OPS, ago
@@ -17,6 +18,7 @@ import process_health as daily  # noqa: E402
 import process_health_weekly as tool  # noqa: E402
 
 DAY = 86400
+CALL = daily.call
 WAY = "合併之後由統籌部署，不必再問使用者"
 ASK = "部署一律先問使用者同意才能動手"
 CAME_BACK = "提問：分頁又一次開出五個，舊統籌都回來了"
@@ -27,7 +29,7 @@ class GitHub:
     def __init__(self) -> None:
         self.issues: dict[int, dict] = {}
         self.writes: list[tuple] = []
-        self.fail = False
+        self.fail = self.comments_fail = False
         self.search_finds = True
 
     def add(
@@ -44,6 +46,15 @@ class GitHub:
         }
 
     def call(self, *args: str, **env: str) -> str:
+        if args[0] == "bash":  # comment.sh NUMBER --body-file FILE --python EXE
+            assert Path(args[1]).name == "comment.sh" and args[3] == "--body-file"
+            if self.comments_fail:
+                raise daily.Unread("bash comment.sh 失敗（exit 1）")
+            self.writes.append(("comment", args[2]))
+            self.issues[int(args[2])]["comments"].append(
+                Path(args[4]).read_text("utf-8")
+            )
+            return "url\n"
         assert args[0] == "gh"
         if self.fail:
             raise daily.Unread("gh issue 失敗（exit 1）")
@@ -51,6 +62,9 @@ class GitHub:
             assert "--slurp" in args
             return json.dumps([self.comments])
         what = args[2]
+        if what == "list" and args[args.index("--state") + 1] == "open":
+            rows = [i for i in self.issues.values() if i["state"] == "OPEN"]
+            return json.dumps(rows)
         if what == "list":
             search = args[args.index("--search") + 1]
             if "closed:>=" in search:
@@ -63,11 +77,8 @@ class GitHub:
         if what == "reopen":
             self.issues[int(args[3])]["state"] = "OPEN"
             return ""
-        body = Path(args[args.index("--body-file") + 1]).read_text("utf-8")
-        if what == "comment":
-            self.issues[int(args[3])]["comments"].append(body)
-            return "url\n"
         assert what == "create"
+        body = Path(args[args.index("--body-file") + 1]).read_text("utf-8")
         number = max(self.issues, default=0) + 1
         self.add(number, "OPEN", body, created=ago(0))
         self.issues[number]["title"] = args[args.index("--title") + 1]
@@ -159,13 +170,29 @@ class Week:
                 }
             )
 
+    def follow(self, issue=60, hours: float = 24 * 27, check=None) -> None:
+        """The complaint u1, written down HOURS ago."""
+        row = {"id": "u1", "text": "分頁太多", "issue": issue, "check": check}
+        self.add(tool.TRACKED, type="add", **row, url="", at=ago(hours))
+
+    def see(self, *ids: str, handled_by=None) -> None:
+        place = {"source": "comment:11", "quote": CAME_BACK}
+        self.answers["recurrences"]["seen"] = [
+            {"id": i, "handled_by": handled_by, "evidence": place} for i in ids
+        ]
+
     def recur(
-        self, issue: int = 60, source: str = "comment:11", quote: str = CAME_BACK
+        self,
+        issue: int = 60,
+        source: str = "comment:11",
+        quote: str = CAME_BACK,
+        handled_by=None,
     ):
         self.answers["recurrences"]["recurrences"].append(
             {
                 "issue": issue,
                 "what": "分頁又開很多",
+                "handled_by": handled_by,
                 "evidence": {"source": source, "quote": quote},
             }
         )
@@ -185,24 +212,68 @@ def week(tmp_path: Path, monkeypatch, capsys) -> Week:
 
 
 def test_at_most_two_new_issues_a_week(week: Week) -> None:
-    week.disagree("docs/WORKFLOW.md", "docs/RELEASE.md", "docs/ROADMAP.md")
-    out = week.run()
+    for day, doc in enumerate(("docs/WORKFLOW.md", "docs/RELEASE.md")):
+        week.disagree(doc)
+        assert "已開 #" in week.run(days=day)
+    week.disagree("docs/ROADMAP.md")
+    assert "沒開單：7 天內已開 2 張，上限 2" in week.run(days=2)
     assert len(week.gh.did("create")) == 2
-    assert "沒開單：7 天內已開 2 張，上限 2" in out
-    week.run(days=1)  # again in the same week: the third still waits
-    assert len(week.gh.did("create")) == 2
-    week.run(days=8)
+    week.run(days=9)
     assert len(week.gh.did("create")) == 3
 
 
 def test_the_cap_holds_when_the_logs_are_lost(week: Week) -> None:
-    week.disagree("docs/WORKFLOW.md", "docs/RELEASE.md")
-    week.run()
+    for day, doc in enumerate(("docs/WORKFLOW.md", "docs/RELEASE.md")):
+        week.disagree(doc)
+        week.run(days=day)
     (week.logs / daily.WEEKLY).unlink()
-    week.answers["contradictions"]["contradictions"] = []
     week.disagree("docs/ROADMAP.md")
-    assert "上限 2" in week.run()
+    assert "上限 2" in week.run(days=2)
     assert len(week.gh.did("create")) == 2
+
+
+def test_the_new_contradictions_of_a_run_are_one_issue(week: Week) -> None:
+    """Seven of them at two Issues a week would take a month."""
+    week.disagree("docs/WORKFLOW.md", "docs/RELEASE.md", "docs/ROADMAP.md")
+    week.run()
+    number = max(week.gh.issues)
+    issue = week.gh.issues[number]
+    assert len(week.gh.did("create")) == 1 and "互相矛盾 3 條" in issue["title"]
+    assert len(set(tool.MARKED.findall(issue["body"]))) == 3
+    assert all(
+        f"{n}. 部署要不要問（{doc}）" in issue["body"]
+        for n, doc in enumerate(("docs/WORKFLOW.md", "docs/RELEASE.md"), 1)
+    )
+    issue["state"] = "CLOSED"  # and all three are still there: again once, not thrice
+    assert week.run(days=8).count(f"已重開 #{number}") == 3
+    assert len(week.gh.did("reopen")) == len(week.gh.did("comment")) == 1
+    assert "3. 部署要不要問" in issue["comments"][0]
+
+
+def test_another_contradiction_of_the_same_two_documents_is_another(week: Week) -> None:
+    """12-22: three of the governance Issue and RELEASE.md."""
+    week.disagree("docs/WORKFLOW.md")
+    week.run()
+    number = max(week.gh.issues)
+    week.gh.issues[number]["state"] = "CLOSED"
+    rules = week.root / "docs/WORKFLOW.md"
+    rules.write_text("每週四的晚上才可以做這一件事\n", encoding="utf-8")
+    row = week.answers["contradictions"]["contradictions"][0]
+    row["second"]["quote"] = "每週四的晚上才可以做這一件事"
+    assert f"已開 #{number + 1}" in week.run(days=8)
+    assert not week.gh.did("reopen")
+
+
+def test_two_sentences_of_one_text_can_disagree(week: Week) -> None:
+    week.gh.issues[1]["body"] = f"{WAY}\n\n{ASK}"
+    week.disagree("docs/WORKFLOW.md")
+    row = week.answers["contradictions"]["contradictions"][0]
+    row["first"], row["second"] = (
+        {"source": "issue:1", "quote": quote} for quote in (WAY, ASK)
+    )
+    assert "會開新單" in week.run("--dry-run")
+    row["second"]["quote"] = WAY[2:]
+    assert "兩處是同一句" in week.run("--dry-run")
 
 
 @pytest.mark.parametrize("search_finds", [True, False])
@@ -246,13 +317,101 @@ def test_a_recurrence_opens_the_original_issue_again(week: Week) -> None:
         ({"issue": 50}, "不是最近關閉的單"),
         ({"quote": "分頁又一次開出九個，都回來了"}, "引文對不上"),
         ({"source": "comment:404"}, "引文對不上"),
-        ({"source": "issue:1", "quote": WAY}, "證據不是關閉之後的留言"),
+        ({"source": "issue:1", "quote": WAY}, "引文對不上"),
     ],
 )
 def test_a_recurrence_without_good_evidence_is_dropped(week: Week, kwargs, why) -> None:
     week.recur(**kwargs)
     assert why in week.run()
     assert week.gh.writes == []
+
+
+@pytest.mark.parametrize(
+    ("other", "did"),
+    [
+        (50, "由 #50 處理"),
+        (999, "已重開 #60"),
+        (60, "已重開 #60"),
+        (None, "已重開 #60"),
+    ],
+)
+def test_a_recurrence_an_open_issue_is_for_opens_nothing(
+    week: Week, other, did
+) -> None:
+    """#1676, whose follow-up #1761 was open. A number that is not there is none."""
+    week.recur(handled_by=other)
+    assert did in week.run()
+    assert len(week.gh.did("reopen")) == len(week.gh.did("comment"))
+    assert len(week.gh.did("reopen")) == (0 if other == 50 else 1)
+
+
+def test_an_issue_is_not_opened_again_without_its_comment(week: Week) -> None:
+    week.recur()
+    week.gh.comments_fail = True
+    week.run(code=2)
+    assert week.gh.issues[60]["state"] == "CLOSED" and not week.gh.did("reopen")
+
+
+def test_what_goes_out_passes_the_outbound_check(week: Week, monkeypatch) -> None:
+    check = SimpleNamespace(REFUSAL={"comment": "有不能送的內容"})
+    seen: list[str] = []
+
+    def scan(text: str, way: str) -> list:
+        seen.append(text)
+        return [(check, [(1, "x")])]
+
+    monkeypatch.setattr(tool.outbound, "scan", scan)
+    week.recur()
+    week.disagree("docs/WORKFLOW.md")
+    out = week.run()
+    assert "沒有重開 #60：出站內容檢查擋下，有不能送的內容" in out
+    assert "沒開單：出站內容檢查擋下，有不能送的內容" in out
+    assert week.gh.writes == []
+    assert CAME_BACK not in seen[0] and "分頁又開很多" in seen[0]
+    assert "流程健檢：部署要不要問" in seen[1] and WAY in seen[1]
+
+
+def test_an_outbound_check_that_cannot_run_sends_nothing(
+    week: Week, monkeypatch
+) -> None:
+    def scan(text: str, way: str) -> list:
+        raise tool.outbound.CheckError("壞了")
+
+    monkeypatch.setattr(tool.outbound, "scan", scan)
+    week.recur()
+    assert "出站內容檢查跑不了" in week.run(code=2)
+    assert week.gh.writes == [] and daily.weekly_due(week.logs, AT)
+
+
+def test_nobody_is_notified(week: Week) -> None:
+    week.disagree("docs/WORKFLOW.md")
+    week.answers["contradictions"]["contradictions"][0]["topic"] = "@someone 決定"
+    week.recur()
+    week.answers["recurrences"]["recurrences"][0]["what"] = "@someone 說的"
+    week.run()
+    new = week.gh.issues[max(week.gh.issues)]
+    sent = new["title"] + new["body"] + week.gh.issues[60]["comments"][0]
+    assert "@someone" not in sent and sent.count("@ someone") == 3
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the fake is a POSIX script")
+def test_the_comment_goes_by_comment_sh(week: Week, monkeypatch) -> None:
+    """The real comment.sh, with a gh that keeps what it is sent."""
+    sent = week.root / "sent.json"
+    gh = week.root / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text(f"#!/bin/sh\ncat > '{sent}'\necho '{{\"html_url\": \"u\"}}'\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{gh.parent}{os.pathsep}{os.environ['PATH']}")
+
+    def call(*args: str, **env: str) -> str:
+        return CALL(*args, **env) if args[0] == "bash" else week.gh.call(*args)
+
+    monkeypatch.setattr(tool, "call", call)
+    week.recur()
+    assert "已重開 #60" in week.run()
+    body = json.loads(sent.read_text("utf-8"))["body"]
+    assert body.startswith("回報：流程健檢重開本單") and "stock-lab:coordinator" in body
 
 
 def test_a_comment_older_than_the_closing_shows_nothing(week: Week) -> None:
@@ -276,59 +435,68 @@ def test_a_dry_run_changes_nothing(week: Week) -> None:
 # --- complaints ---------------------------------------------------------------------------
 
 
-def test_a_complaint_is_followed_until_four_weeks_without_it(week: Week) -> None:
+def test_a_complaint_no_issue_is_for_is_only_told(week: Week) -> None:
+    """Every week until it is solved; it never takes the place of a contradiction."""
     week.complain()
-    week.run()
-    (row,) = week.rows(tool.TRACKED)
-    number = max(week.gh.issues)
-    assert (row["id"], row["issue"]) == ("u1", number)
-    assert "使用者指出：CI 太慢" in week.gh.issues[number]["body"]
+    week.complain(issue=999)  # no such Issue
+    assert week.run().count(tool.NO_ISSUE) == 2
+    assert week.gh.writes == []
+    assert [r["issue"] for r in week.rows(tool.TRACKED)] == [None, None]
     week.answers["recurrences"]["complaints"] = []
-    assert "27 天沒再發生" in week.run(days=27)
+    out = week.run(days=27)
+    assert f"u1 CI 太慢（{tool.NO_ISSUE}）：27 天沒再發生" in out and "None" not in out
+    assert "u1 " in week.asked["recurrences"]
     assert "已解決" in week.run(days=28)
-    assert "u1 #" not in week.asked["recurrences"]
+    assert "u1 " not in week.asked["recurrences"]
 
 
 def test_a_complaint_seen_again_starts_over_and_opens_its_issue(week: Week) -> None:
-    week.add(
-        tool.TRACKED,
-        type="add",
-        id="u1",
-        text="分頁太多",
-        issue=60,
-        check=None,
-        url="",
-        at=ago(24 * 27),
-    )
-    place = {"source": "comment:11", "quote": CAME_BACK}
-    week.answers["recurrences"]["seen"] = [
-        {"id": "u1", "evidence": place},
-        {"id": "u9", "evidence": place},
-    ]
+    week.follow()
+    week.see("u1", "u9")
     out = week.run()
     assert "又發生" in out and "已重開 #60" in out and "沒有這個 id" in out
-    week.answers["recurrences"]["seen"] = []
+    week.see()
     assert "10 天沒再發生" in week.run(days=10)
 
 
+def test_a_complaint_without_an_issue_seen_again_is_told(week: Week) -> None:
+    week.follow(issue=None)
+    week.see("u1")
+    out = week.run()
+    assert "又發生" in out and tool.NO_ISSUE in out and week.gh.writes == []
+
+
+def test_a_complaint_is_not_seen_again_in_an_old_comment(week: Week) -> None:
+    week.follow(hours=2)  # after the comment
+    week.see("u1")
+    assert "證據不是上次之後的留言" in week.run()
+    assert week.gh.writes == [] and len(week.rows(tool.TRACKED)) == 1
+
+
+def test_an_issue_closed_after_the_comment_stays_closed(week: Week) -> None:
+    week.follow()
+    week.gh.issues[60]["closedAt"] = ago(2)
+    week.see("u1")
+    assert "#60 是在那之後才關的，不重開" in week.run()
+    assert week.gh.writes == []
+
+
+def test_a_complaint_seen_again_that_an_open_issue_is_for(week: Week) -> None:
+    week.follow()
+    week.see("u1", handled_by=50)
+    assert "由 #50 處理" in week.run()
+    assert week.gh.writes == []
+
+
 def test_a_daily_check_over_its_limit_counts_as_seen(week: Week) -> None:
-    week.add(
-        tool.TRACKED,
-        type="add",
-        id="u1",
-        text="CI 太慢",
-        issue=60,
-        check="ci_minutes",
-        url="",
-        at=ago(24 * 40),
-    )
+    week.follow(hours=24 * 40, check="ci_minutes")
     for hours, state in ((24 * 9, "over"), (24, "ok")):
         week.add(
             daily.HISTORY,
             at=ago(hours),
             results=[{"check": "ci_minutes", "state": state}],
         )
-    assert "u1 CI 太慢（#60）：9 天沒再發生" in week.run()
+    assert "u1 分頁太多（#60）：9 天沒再發生" in week.run()
 
 
 def test_a_complaint_some_issue_is_for_opens_none(week: Week) -> None:
@@ -349,6 +517,39 @@ def test_what_the_model_is_given(week: Week) -> None:
     text = week.asked["recurrences"]
     assert "#60 " in text and "[comment:11]" in text and "[comment:99] #77" in text
     assert "很長的承諾清單" not in text
+    assert "## open" in text and "#50 第 50 張" in text
+
+
+def test_a_comment_cut_short_in_one_call_is_whole_in_another(week: Week) -> None:
+    """The first line of events.jsonl once took the place of the comment asked about."""
+    whole = "提問：要等一週\n這裡寫等下一次的自然流量才驗收"
+    url = "https://github.com/o/r/issues/50#issuecomment-99"
+    week.gh.issues[50]["comments"] = [{"url": url, "body": whole, "createdAt": ago(4)}]
+    place = {"source": "comment:99", "quote": "等下一次的自然流量才驗收"}
+    row = {"issue": 50, "can_do_now": True, "why": "有", "how": "跑", "evidence": place}
+    week.answers["waiting"]["waiting"] = [row]
+    assert "#50 **現在就能做**" in week.run()
+
+
+def test_a_dropped_wait_is_asked_about_again(week: Week) -> None:
+    place = {"source": "issue:50", "quote": "原文裡沒有的一句話"}
+    row = {"issue": 50, "can_do_now": True, "why": "", "how": "", "evidence": place}
+    week.answers["waiting"]["waiting"] = [row]
+    assert "引文對不上" in week.run()
+    week.run(days=7)
+    assert "[issue:50]" in week.asked["waiting"]
+
+
+@pytest.mark.parametrize(
+    "name", [daily.WEEKLY, tool.TRACKED, daily.HISTORY, "events.jsonl"]
+)
+def test_a_line_cut_inside_a_character_is_left_out(week: Week, name: str) -> None:
+    with open(week.logs / name, "ab") as f:
+        f.write('{"type": "add", "text": "磁碟'.encode()[:-1])
+    week.complain()
+    week.run()
+    assert daily.rows_of(week.logs / daily.WEEKLY)[-1]["type"] == "run"
+    assert daily.rows_of(week.logs / tool.TRACKED)[-1]["text"] == "CI 太慢"
 
 
 def test_a_wait_is_only_printed_and_not_asked_again_for_four_weeks(week: Week) -> None:
@@ -367,6 +568,7 @@ def test_a_wait_is_only_printed_and_not_asked_again_for_four_weeks(week: Week) -
     assert "#50 **現在就能做**" in out and "不在問的單裡" in out
     assert week.gh.writes == []
     week.answers["waiting"]["waiting"] = []
+    assert week.rows(daily.WEEKLY)[-1]["asked"] == [50]
     week.run(days=7)
     assert "[issue:50]" not in week.asked["waiting"]
     week.run(days=28)
@@ -417,24 +619,31 @@ def test_only_a_whole_run_counts_as_the_last_one(week: Week, monkeypatch) -> Non
         week.run(code=2)
     assert daily.weekly_due(week.logs, AT)
 
+    week.recur()
+
     def one_issue_then_down(*args, **env):
-        if args[2] == "create" and week.gh.did("create"):
+        if args[2] == "create":
             raise daily.Unread("gh issue 失敗（exit 1）")
         return week.gh.call(*args, **env)
 
     with monkeypatch.context() as m:
         m.setattr(tool, "call", one_issue_then_down)
         week.run(code=2)
-    assert len(week.gh.did("create")) == 1 and daily.weekly_due(week.logs, AT)
+    assert len(week.gh.did("reopen")) == 1 and daily.weekly_due(week.logs, AT)
     week.run()  # the rest, and the first is not opened twice
-    assert len(week.gh.did("create")) == 2 and not daily.weekly_due(week.logs, AT)
+    assert len(week.gh.did("reopen")) == len(week.gh.did("create")) == 1
+    assert not daily.weekly_due(week.logs, AT)
 
 
 def test_a_run_is_written_down(week: Week) -> None:
-    assert "丟掉的結論：0 件" in week.run()
+    out = week.run()
+    assert "丟掉的結論：0 件" in out
+    (whole,) = week.logs.glob("process-health-weekly-*.md")
+    text = whole.read_text("utf-8")
+    assert text.startswith(out.strip()) and '"contradictions": []' in text
     (row,) = week.rows(daily.WEEKLY)
     assert row["prompt_version"] == tool.PROMPT_VERSION and row["model"] == ["opus-x"]
-    assert row["usage"] == {"opus-x": {"inputTokens": 30}} and row["asked"] == [50]
+    assert row["usage"] == {"opus-x": {"inputTokens": 30}} and row["asked"] == []
     assert not daily.weekly_due(week.logs, AT)
 
 
@@ -462,8 +671,8 @@ def test_the_prompt_is_the_version_it_says() -> None:
     """A changed prompt is a new version: the runs written down say which one they used."""
     digest = hashlib.sha256(tool.PROMPTS.read_bytes()).hexdigest()
     assert (tool.PROMPT_VERSION, digest[:16]) == (
-        "process_health_v1",
-        "3f2359e5af46d17d",
+        "process_health_v2",
+        "de0e6f42cc2fac5c",
     )
     for part in tool.SCHEMAS:
         text = tool.prompt(part, "資料在這")

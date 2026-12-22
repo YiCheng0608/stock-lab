@@ -97,7 +97,7 @@ SCANNED = (
             "process_health_weekly.py",
         )
     ),
-    ROOT / "tools" / "ops" / "prompts" / "process_health_v1.md",
+    ROOT / "tools" / "ops" / "prompts" / "process_health_v2.md",
     # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
     ROOT / "tools" / "ci" / "checks.py",
     ROOT / "tools" / "ci" / "pr_live.py",

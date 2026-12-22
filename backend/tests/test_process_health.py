@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -280,8 +281,10 @@ def test_a_disk_report_that_stopped_is_unread(world: World) -> None:
     assert world.result("disk")["state"] == "unread"
     world.disk(None, 20)
     assert world.result("disk")["state"] == "unread"
-    world.disk(None, 3)  # one number is enough to be low
-    assert world.result("disk")["state"] == "over"
+    world.disk(11, None)  # one number is enough to be low; the other is said too
+    row = world.result("disk")
+    assert row["state"] == "over" and row["value"] == 1
+    assert "主機 11.0 GB" in row["text"] and "Docker 的可用空間讀不到" in row["text"]
 
 
 def test_a_few_ci_runs_are_not_judged(world: World) -> None:
@@ -360,6 +363,38 @@ def test_a_tick_checks_once_a_day_after_its_time(world: World, monkeypatch) -> N
     assert _tick(world, monkeypatch, NINE + timedelta(days=1, hours=3))
 
 
+CUT = '{"text": "磁碟'.encode()[:-1]  # a full disk, inside a character
+
+
+def test_a_history_cut_inside_a_character_still_works(world: World) -> None:
+    for name in (tool.HISTORY, tool.WEEKLY):
+        (world.logs / name).write_bytes(CUT)
+    assert tool.weekly_due(world.logs, AT)
+    assert _next(world, 0)["day"] == "2026-12-23"
+    assert [r["day"] for r in tool.history(world.logs)] == ["2026-12-23"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="RLIMIT_FSIZE is POSIX")
+def test_a_line_that_does_not_fit_is_taken_back(world: World) -> None:
+    path = world.logs / tool.HISTORY
+    tool.append(path, {"n": 1})
+    before = path.read_bytes()
+    code = (
+        "import resource, signal, sys; from pathlib import Path; import process_health\n"
+        "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+        "resource.setrlimit(resource.RLIMIT_FSIZE, (20, 20))\n"
+        "process_health.append(Path(sys.argv[1]), {'text': '磁碟滿了' * 9})\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-B", "-X", "utf8", "-c", code, str(path)],
+        env={**os.environ, "PYTHONPATH": str(OPS)},
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 1 and "OSError" in done.stderr
+    assert path.read_bytes() == before
+
+
 def test_run_writes_nothing(world: World, monkeypatch, capsys) -> None:
     monkeypatch.setenv("PROCESS_HEALTH_NOW", str(AT))
     assert tool.main(["run", str(world.logs)]) == 0
@@ -387,6 +422,14 @@ def test_an_alert_is_one_event(mon: Harness) -> None:  # noqa: F811
     ]
     event = next(r for r in rows if r.get("kind") == "process_health")
     assert event["tier"] == "batch" and event["summary"] == alert["summary"]
+
+
+def test_a_history_cut_inside_a_character_does_not_stop_the_events(
+    mon: Harness,  # noqa: F811
+) -> None:
+    (mon.data / "logs" / tool.HISTORY).write_bytes(CUT)
+    _monitor(mon)
+    assert "comment:9" in _ids(mon)
 
 
 @pytest.mark.parametrize(

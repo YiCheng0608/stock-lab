@@ -121,7 +121,7 @@ def read_text(path: Path) -> str:
 def json_lines(text: str) -> list[dict]:
     """The objects of a JSON Lines text; a line cut off or not an object is left out."""
     out = []
-    for line in text.splitlines():
+    for line in text.split("\n"):
         try:
             item = json.loads(line)
         except ValueError:
@@ -129,6 +129,12 @@ def json_lines(text: str) -> list[dict]:
         if isinstance(item, dict):
             out.append(item)
     return out
+
+
+def rows_of(path: Path) -> list[dict]:
+    """The lines of a file that may not be there yet. One cut off inside a character (a full
+    disk) is left out like any other."""
+    return json_lines(read_text(path)) if path.is_file() else []
 
 
 # --- the checks ------------------------------------------------------------------------
@@ -240,11 +246,9 @@ def running_sessions(folder: Path) -> set[str]:
 
 
 def ids_of(path: Path, required: bool) -> set[str]:
-    if not required and not path.is_file():
-        return set()
     return {
         r["session_id"]
-        for r in json_lines(read_text(path))
+        for r in (json_lines(read_text(path)) if required else rows_of(path))
         if isinstance(r.get("session_id"), str)
     }
 
@@ -308,6 +312,8 @@ def disk(x: Inputs, limit: float):
         text = "清理後仍低於門檻：" + "、".join(
             f"{n} {free:.1f} GB（門檻 {least}）" for n, free, least in low
         )
+        if bad:
+            text += f"；{'、'.join(bad)} 的可用空間讀不到"
     return len(low), text, []
 
 
@@ -419,15 +425,13 @@ def check_all(x: Inputs, limits: dict) -> list[dict]:
 
 
 def history(logs: Path) -> list[dict]:
-    path = logs / HISTORY
-    return json_lines(path.read_text("utf-8")) if path.is_file() else []
+    return rows_of(logs / HISTORY)
 
 
 def weekly_due(logs: Path, at: float) -> bool:
     """No weekly check that finished in the last WEEKLY_EVERY (an hour less: the run asked
     for last week began after that day's check)."""
-    path = logs / WEEKLY
-    rows = json_lines(path.read_text("utf-8")) if path.is_file() else []
+    rows = rows_of(logs / WEEKLY)
     done = [epoch(r.get("at")) for r in rows if r.get("type") == "run"]
     return not any(t is not None and at - t < WEEKLY_EVERY - HOUR for t in done)
 
@@ -472,14 +476,22 @@ def daily(logs: Path, at: float, orca: str, limits: dict) -> dict:
 
 
 def append(path: Path, row: dict) -> None:
-    """One line at the end; a last line cut off by a crash is closed first."""
+    """One line at the end; a last line cut off by a crash is closed first. As
+    commitments.append: a write that fails or stops half way (a full disk) is taken back
+    before OSError is raised."""
     data = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
-    with open(path, "a+b") as f:
-        if f.tell():
+    with open(path, "a+b", buffering=0) as f:
+        size = f.seek(0, os.SEEK_END)
+        if size:
             f.seek(-1, os.SEEK_END)
             if f.read(1) != b"\n":
                 data = b"\n" + data
-        f.write(data)
+        try:
+            if f.write(data) != len(data):
+                raise OSError(f"只寫進一部分：{path}")
+        except OSError:
+            f.truncate(size)
+            raise
 
 
 def due(logs: Path, at: float, daily_at: str) -> bool:
