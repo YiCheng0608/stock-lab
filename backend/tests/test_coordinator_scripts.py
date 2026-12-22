@@ -6312,7 +6312,7 @@ def test_commit_trading_day_message_in_full(patrol: Harness) -> None:
         "（docs/ops/SCHEDULING.md 排程表，週一至週五）：那天沒有這一輪，未寫入。"
         "改到下一個週間日 2026-12-14（一），例如 --due 2026-12-14T23:30+08:00；"
         "確定要排在那天，加 --weekend-ok <理由>（寫進承諾檔）\n"
-        "改成（照抄；< > 要自己選一個填）：\n"
+        "改成（照抄；< > 要自己填）：\n"
         "  bash tools/ops/commit.sh add --due 2026-12-14T23:30+08:00"
         f" --url '{PROMISE}' --text '{DAILY_END}' --wait-reason forward"
     )

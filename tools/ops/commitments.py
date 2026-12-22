@@ -37,7 +37,8 @@ Subcommands:
       Taipei date is a Saturday or Sunday and TEXT names a job that runs on weekdays only
       (TRADING_DAY_JOBS, #1568) without --weekend-ok. Exit 64 as well for what the
       section "What add refuses" below lists (#1759); every reason is printed, then one
-      whole command that passes.
+      whole command that passes once its < > are filled in. On stderr after an add: each
+      commitment it replaced, whole, and those in the same slot that need disk as well.
   done LOGS NOW SESSION ID [--url URL]
       ID and --url in any order. Exit 3 when ID was never added; an ID already kept is
       reported and exits 0.
@@ -394,6 +395,9 @@ def weekend_refusal(due: str, text: str) -> str | None:
 #   - a due more than SOON away, or neither a due nor an --after, without --wait-reason.
 # Each fault is corrected in a copy of what was asked, checked again, and printed as one
 # whole command, so the second try passes. Only the given fields are judged, never the text.
+# A commitment --replaces takes out is seen nowhere again, so where the command adds one its
+# --text starts with a blank for what is left of it (_left), refused as long as it is there.
+# disk:<GB> only gives a notice: how much is free then is not known now.
 SOON = 24 * 3600
 # Two dues less than this apart are the same slot: the longest single run so far, #1748's
 # fetch, took 3.6 hours. A commitment past due and not kept counts as due now.
@@ -412,6 +416,7 @@ WAIT_REASONS = {
     "forward": "前瞻紀錄，要累積的成績本身就是要看的東西",
 }
 REASON_BLANK = "<hardware|source|forward>"
+_LEFT = re.compile(r"<c[1-9]\d* 還沒做的事>")
 # The new commitment in the wait graph, before it has an id.
 NEW = "本則"
 
@@ -546,14 +551,33 @@ class Plan:
 def _clash(a: list[str], b: list[str]) -> str | None:
     """What A and B cannot both have, or None. A quiet Docker has no other container in
     it, and a research DB write and a copy of the production DB each run one."""
-    kinds_a, kinds_b = ({n.split(":")[0] for n in needs} for needs in (a, b))
+    kinds_a, kinds_b = ({n for n in needs if n in NEEDS} for needs in (a, b))
     if both := sorted(kinds_a & kinds_b):
-        return "、".join(NEEDS.get(k, "磁碟空間") for k in both)
+        return "、".join(NEEDS[k] for k in both)
     for quiet, other in ((kinds_a, kinds_b), (kinds_b, kinds_a)):
         if "quiet-docker" in quiet and (runs := other & {"research-db", "prod-copy"}):
             names = "、".join(NEEDS[k] for k in sorted(runs))
             return f"{NEEDS['quiet-docker']}，和{names}"
     return None
+
+
+def _same_slot(plan: Plan, now: int) -> list[dict]:
+    """The commitments due in the slot of PLAN's draft, neither waiting for the other."""
+    if plan.draft["due"] is None:
+        return []
+    at = max(_epoch(plan.draft["due"]), now)
+    return [
+        c
+        for c in plan.rest
+        if c.get("due") is not None
+        and abs(max(_epoch(c["due"]), now) - at) < SLOT
+        and not plan.path(NEW, c["id"])
+        and not plan.path(c["id"], NEW)
+    ]
+
+
+def _left(cid: str) -> str:
+    return f"<{cid} 還沒做的事>"
 
 
 def _short(c: dict) -> str:
@@ -605,11 +629,13 @@ def _adjust(draft: dict, book: Book, now: int, why: list[str]) -> bool:
     same = [c for c in plan.rest if _of_issue(c, draft["issue"])]
     if same:
         why.append(
-            f"#{draft['issue']} 已有未兌現的承諾，一張單最多一則；用 --replaces 取代，"
-            "還要做的事一起寫進 --text：\n"
+            f"#{draft['issue']} 已有未兌現的承諾，一張單最多一則；用 --replaces 取代。"
+            "取代後舊的不再列出，還沒做的事要抄進 --text 的 < >，都做完了就寫已做完：\n"
             + "\n".join(f"    {_short(c)}{book.conditions(c)}" for c in same)
         )
-        draft["replaces"] += dict.fromkeys(c["id"] for c in same)
+        ids = list(dict.fromkeys(c["id"] for c in same))
+        draft["replaces"] += ids
+        draft["text"] = "；".join([*map(_left, ids), draft["text"]])
         return True
     for ref in draft["after"]:
         fault = None
@@ -620,7 +646,7 @@ def _adjust(draft: dict, book: Book, now: int, why: list[str]) -> bool:
                 fault = "就是本則要取代的，不能等它"
             elif book.holds(ref):
                 fault = "已兌現，條件已成立，不必等"
-        if fault is None and (path := plan.path(ref, NEW)):
+        if fault is None and (path := plan.path(book.current(ref), NEW)):
             fault = "等待關係繞成一圈，或和現有的先後順序相反：" + " 等 ".join(
                 [NEW, *path]
             )
@@ -659,16 +685,11 @@ def _adjust(draft: dict, book: Book, now: int, why: list[str]) -> bool:
         )
         draft["due"] = max(c["due"] for c in later)
         return True
-    at = max(_epoch(draft["due"]), now)
-    clashes = []
-    for c in plan.rest:
-        what = _clash(draft["needs"], strings(c, "needs"))
-        if what is None or c.get("due") is None:
-            continue
-        if abs(max(_epoch(c["due"]), now) - at) >= SLOT:
-            continue
-        if not plan.path(NEW, c["id"]) and not plan.path(c["id"], NEW):
-            clashes.append((c, what))
+    clashes = [
+        (c, what)
+        for c in _same_slot(plan, now)
+        if (what := _clash(draft["needs"], strings(c, "needs")))
+    ]
     if clashes:
         why.append(
             f"--due {taipei(draft['due'])}（台北）同一時段（前後 {SLOT // 3600} 小時）"
@@ -699,6 +720,11 @@ def refusal(asked: dict, book: Book, now: int) -> str | None:
         why.append(
             f"{what}：為什麼不能現在做？只有三種可以等，寫 --wait-reason：{kinds}。"
             "都不是就現在做，或排在 24 小時內"
+            + (
+                f"；要等這張單關閉才收尾（派工後的 review、合併、清理）就寫 --after {draft['issue']}"
+                if draft["due"] is None
+                else ""
+            )
         )
     first = ""
     if draft["due"] is not None:
@@ -733,7 +759,7 @@ def refusal(asked: dict, book: Book, now: int) -> str | None:
     return (
         "未寫入：\n"
         + "\n".join(f"- {w}" for w in why)
-        + f"\n改成（照抄；< > 要自己選一個填）：\n{first}  {_command(draft, now)}"
+        + f"\n改成（照抄；< > 要自己填）：\n{first}  {_command(draft, now)}"
     )
 
 
@@ -777,6 +803,24 @@ def _fields(opts: dict[str, str]) -> dict:
     return out
 
 
+def _notes(new: dict, book: Book, now: int) -> list[str]:
+    """What to look over after NEW was added to BOOK: what it replaced, as a mistyped id
+    shows only there, and what else wants disk in its slot."""
+    notes = []
+    for cid in new["replaces"]:
+        for c in book.added[cid]:
+            other = "" if _of_issue(c, new["issue"]) else "（別張單的，確認號碼沒打錯）"
+            notes.append(f"已取代{other}：{_short(c)}")
+    disk = [n for n in new["needs"] if _DISK.fullmatch(n)]
+    for c in _same_slot(Plan(book, new), now) if disk else []:
+        if theirs := [n for n in strings(c, "needs") if _DISK.fullmatch(n)]:
+            notes.append(
+                f"提醒：同一時段另一則也要磁碟，兩則一起做前先看可用空間"
+                f"（本則 {'、'.join(disk)}；它 {'、'.join(theirs)}）：{_short(c)}"
+            )
+    return notes
+
+
 def add(logs: str, now: int, session: str, args: list[str]) -> int:
     flags = {"--due", "--url", "--text", "--weekend-ok"}
     flags |= {"--after", "--needs", "--replaces", "--wait-reason"}
@@ -793,6 +837,13 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
     text = opts["--text"].strip()
     if not text:
         print("--text 是空的", file=sys.stderr)
+        return 64
+    if blanks := _LEFT.findall(text):
+        print(
+            f"--text 還有沒填的空格：{'、'.join(blanks)}。換成那則還沒做的事"
+            "（bash tools/ops/commit.sh list 看全文），都做完了就寫已做完；未寫入",
+            file=sys.stderr,
+        )
         return 64
     m = URL_RE.match(opts["--url"])
     if not m:
@@ -850,6 +901,8 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
         record.update({k: v for k, v in fields.items() if v})
         append(logs, record)
     print(cid)
+    for note in _notes({**record, **fields}, book, now):
+        print(note, file=sys.stderr)
     return 0
 
 
@@ -886,13 +939,13 @@ def patrol(logs: str, now: int, answer: str) -> list[str]:
             continue
         others += 1
         unread += None in states and False not in states
-        bare += c.get("due") is None and not after and not c.get("wait_reason")
+        bare += c.get("due") is None and not after
     if others:
         line = f"  其餘 {others} 則沒到期、條件也還沒成立，不列（完整清單：bash tools/ops/commit.sh list）"
         if unread:
             line += f"；其中 {unread} 則的 --after 沒查到（GitHub 沒讀到或沒讀完）"
         if bare:
-            line += f"；其中 {bare} 則沒寫到期、--after 或等待理由，巡檢不會再提醒，用 --replaces 補上"
+            line += f"；其中 {bare} 則沒寫到期也沒有 --after，巡檢不會再提醒，用 --replaces 補上"
         lines.append(line)
     return lines + _file_problems(logs, bad, book.added)
 
@@ -1053,19 +1106,36 @@ def ac_names(numbers: list[int]) -> str:
 # and its image for days after the work is done (#1668, #1664, #1677, #1686). dispatch.sh
 # stops at one that does not say why nothing done on the day would do (a test, history, a
 # backtest, a copy of the production DB, a run by hand after the deploy; decision
-# 7958303384). 未滿 N 個交易日 describes a sample, not a wait.
+# 7958303384). 未滿／不滿 N 個交易日 describes a sample, not a wait, and so does a 第一個交易日
+# (下一個, 隔一個) with no deploy, merge or 讀回 in its sentence: a calendar rule of a research
+# Issue (PR #1766 review: 25 of the 48 real Issues it stopped).
 _COUNT = r"[0-9０-９一二兩三四五六七八九十百半幾NＮ]+"
 _DAYS = rf"{_COUNT} ?個?(?:交易日|週|周|天|日|月)"
 AC_WAITS = re.compile(
     rf"部署後[^，。；;\n]{{0,8}}?(?:{_DAYS}|第[^，。；;\n]{{1,3}}個?交易日)"
-    rf"|第一個交易日|[下隔次]一?個?交易日|自然流量|(?<!未)滿 ?{_DAYS}"
+    rf"|自然流量|(?<![未不])滿 ?{_DAYS}"
 )
-AC_WAIT_REASON = re.compile(r"等待理由[：:][ \t]*\S")
-_AC_END = re.compile(r"[ \t]*$|- |\* |#|[ \t]*- \[[ xX]\] (?:~~)?AC-\d")
+_NEXT_DAY = re.compile(r"第一個交易日|[下隔次]一?個?交易日")
+_AFTER_RELEASE = re.compile(r"部署後|上線後|合併後|讀回")
+_SENTENCE = re.compile(r"[^。；;\n]+")
+# Bold or not; the <哪一種與說明> of the template left as it is gives none.
+AC_WAIT_REASON = re.compile(r"等待理由\**[：:](?!\**[ \t]*<哪一種)\**[ \t]*[^\s*]")
+# A list item of its own right below the AC still belongs to it when it is the reason.
+_AC_END = re.compile(r"[ \t]*$|[-*] (?!\**等待理由)|#|[ \t]*- \[[ xX]\] (?:~~)?AC-\d")
+
+
+def _waits(text: str) -> str | None:
+    """The words of TEXT that wait for days, or None."""
+    if m := AC_WAITS.search(text):
+        return m.group(0)
+    for sentence in _SENTENCE.findall(text):
+        if (m := _NEXT_DAY.search(sentence)) and _AFTER_RELEASE.search(sentence):
+            return m.group(0)
+    return None
 
 
 def waiting_ac(body: str) -> list[tuple[int, str]]:
-    """The AC of BODY not ticked (nor struck) that name a wait for days (AC_WAITS) and
+    """The AC of BODY not ticked (nor struck) that name a wait for days (_waits) and
     have no 等待理由： with a reason, on the AC's line or the lines that go on from it:
     (number, the words)."""
     out = []
@@ -1078,9 +1148,9 @@ def waiting_ac(body: str) -> list[tuple[int, str]]:
         while end < len(lines) and not _AC_END.match(lines[end]):
             end += 1
         text = "\n".join(lines[i:end])
-        words = AC_WAITS.search(text)
+        words = _waits(text)
         if words and not AC_WAIT_REASON.search(text):
-            out.append((int(m.group(1)), words.group(0)))
+            out.append((int(m.group(1)), words))
     return out
 
 

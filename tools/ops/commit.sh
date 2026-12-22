@@ -16,13 +16,15 @@
 #       URL   the 統籌承諾 comment (…/issues/<n>#issuecomment-<id>); the Issue comes from it
 #       TEXT  what is to be done, one line
 #       REFS  what it waits for, comma-separated: an Issue or PR number (1736: closed or
-#             merged) or a commitment (c712: kept); patrol.sh lists it once all of them hold
+#             merged) or a commitment (c712: kept); patrol.sh lists it once all of them hold.
+#             What is left after a dispatch waits for its own Issue: --due none --after <n>
 #       NEEDS what it takes for itself while it runs, comma-separated: research-db (a write
 #             to the research DB), prod-copy (a copy of the production DB), quiet-docker (no
-#             container but the production ones), disk:<GB>
+#             container but the production ones), disk:<GB> (a notice only, never refused)
 #       IDS   the open commitments this one takes the place of (c712,c713), in one write
 #     refused (exit 64, nothing written, #1759) with every reason and one whole command
-#     that passes: the Issue has an open commitment not in IDS; REFS come back to this one
+#     that passes once its < > are filled in (<c1 還沒做的事>: what is left of a commitment
+#     it replaces; refused as long as it is there): the Issue has an open commitment not in IDS; REFS come back to this one
 #     or are due later; another commitment within 4 hours needs the same thing and neither
 #     waits for the other; DUE is in 08:15-08:50 or 21:15-23:30 Taipei; DUE is more than 24
 #     hours away, or none without REFS, and no --wait-reason (hardware, a source not out
@@ -30,7 +32,7 @@
 #     refused (exit 64) when DUE is a Saturday or Sunday in Taipei and TEXT names a job
 #     that runs on weekdays only (daily, preopen, 盤中…; commitments.py TRADING_DAY_JOBS,
 #     #1568); REASON says why that day is meant anyway and is written with it
-#     prints the new id (c<N>)
+#     prints the new id (c<N>); on stderr, each commitment it replaced, whole
 #   commit.sh done ID [--url URL]   kept; URL is the comment that says so (any order)
 #   commit.sh list                  all that is not kept yet (patrol.sh prints only what is
 #                                   past due, due in 24 hours, or whose REFS hold)

@@ -82,10 +82,15 @@ def _suggested(message: str) -> list[list[str]]:
     return [words[2:] for words in found]
 
 
-def _take_suggestion(h: Harness, message: str) -> list[dict]:  # noqa: F811
-    """Every printed command passes as it is; the lines they wrote."""
+def _take_suggestion(h: Harness, message: str, **left: str) -> list[dict]:  # noqa: F811
+    """Every printed command passes, once what is left of each replaced one is filled in
+    (LEFT: c1="…"); the lines they wrote."""
     before = len(_lines(h))
     for args in _suggested(message):
+        for cid, text in left.items():
+            blank = f"<{cid} 還沒做的事>"
+            assert any(blank in a for a in args), args
+            args = [a.replace(blank, text) for a in args]
         result = _run(h, *args)
         assert result.returncode == 0, (args, result.stderr)
     return _lines(h)[before:]
@@ -106,13 +111,34 @@ def test_a_second_commitment_of_one_issue_is_refused(patrol: Harness) -> None:  
     assert _file(patrol).read_bytes() == before
     # Another Issue's is taken.
     assert _added(patrol, 1747, "2026-12-23T09:30+08:00", "看摘要") == "c2"
-    [line] = _take_suggestion(patrol, message)
+    # Taken as it is printed, it would drop what c1 was for: refused, nothing written.
+    [command] = _suggested(message)
+    assert "<c1 還沒做的事>；轉換後結案" in command
+    before = _file(patrol).read_bytes()
+    blank = _run(patrol, *command)
+    assert blank.returncode == 64 and "沒填的空格：<c1 還沒做的事>" in blank.stderr
+    assert _file(patrol).read_bytes() == before
+    [line] = _take_suggestion(patrol, message, c1="放行備份")
+    assert line["text"] == "放行備份；轉換後結案"
     assert line["id"] == "c3" and line["replaces"] == [first]
     assert _open(patrol) == ["c2", "c3"]
     # The replaced one is not kept a second time.
     again = _run(patrol, "done", "c1")
     assert again.returncode == 0 and "c1 已被 c3 取代" in again.stdout
     assert len(_lines(patrol)) == 3
+
+
+def test_an_add_says_what_it_replaced(patrol: Harness) -> None:  # noqa: F811
+    """A mistyped id takes out another Issue's commitment; only this shows it."""
+    due = "2026-12-23T09:00+08:00"
+    _added(patrol, 1736, due, "放行備份")
+    _added(patrol, 1747, due, "看摘要")
+    result = _add(patrol, 1736, due, "結案", "--replaces", "c1,c2")
+    assert result.returncode == 0 and result.stdout.strip() == "c3"
+    mine, other = result.stderr.splitlines()
+    assert mine == "已取代：[c1] 2026-12-23 09:00（台北） #1736 放行備份"
+    assert other.startswith("已取代（別張單的，確認號碼沒打錯）：[c2]")
+    assert other.endswith("#1747 看摘要")
 
 
 def test_replaces_merges_the_old_ones_of_an_issue(patrol: Harness) -> None:  # noqa: F811
@@ -212,7 +238,6 @@ def test_quiet_docker_on_a_morning_of_research_db_writes(patrol: Harness) -> Non
     [
         ("research-db", "research-db", "2026-12-23T11:00+08:00", True),
         ("prod-copy", "quiet-docker", "2026-12-23T11:00+08:00", True),
-        ("disk:9", "disk:20", "2026-12-23T11:00+08:00", True),
         ("research-db", "prod-copy", "2026-12-23T11:00+08:00", False),
         # Four hours later is another slot.
         ("research-db", "research-db", "2026-12-23T12:50+08:00", False),
@@ -232,6 +257,20 @@ def test_the_same_slot_and_the_same_thing(
         assert line["after"] == ["c1"]
     else:
         assert result.returncode == 0, result.stderr
+
+
+def test_disk_in_the_same_slot_is_a_notice(patrol: Harness) -> None:  # noqa: F811
+    day = "2026-12-23T"
+    _added(patrol, 1, f"{day}09:00+08:00", "一", "--needs", "disk:20")
+    result = _add(patrol, 2, f"{day}11:00+08:00", "二", "--needs", "disk:9")
+    assert result.returncode == 0 and result.stdout.strip() == "c2"
+    assert "本則 disk:9；它 disk:20" in result.stderr and "[c1]" in result.stderr
+    # Another slot, or one after the other: nothing to say.
+    for issue, more in ((3, ("16:00", "disk:9")), (4, ("11:30", "disk:9"))):
+        after = ("--after", "c1,c2") if issue == 4 else ()
+        due = f"{day}{more[0]}+08:00"
+        result = _add(patrol, issue, due, "x", "--needs", more[1], *after)
+        assert result.returncode == 0 and result.stderr == "", result.stderr
 
 
 def test_one_past_due_still_takes_its_thing(patrol: Harness) -> None:  # noqa: F811
@@ -278,6 +317,16 @@ def test_a_wait_follows_the_commitment_that_took_the_place(patrol: Harness) -> N
     assert "〔等 c1〕副本" in listed
     assert _run(patrol, "done", "c3").returncode == 0
     assert "〔等 c1（已成立）〕副本" in _run(patrol, "list").stdout
+
+
+def test_a_wait_for_a_replaced_id_is_a_circle_too(patrol: Harness) -> None:  # noqa: F811
+    """PR #1766 review: c2 took c1's place and waits for #1747; --after c1 is c2."""
+    _added(patrol, 1736, "none", "轉換", "--after", "1741")
+    _added(patrol, 1736, "none", "轉換", "--replaces", "c1", "--after", "1747")
+    for ref in ("c1", "c2"):
+        message = _refused(patrol, _add(patrol, 1747, "none", "x", "--after", ref))
+        assert f"--after {ref}：等待關係繞成一圈" in message
+        assert "本則 等 c2 等 #1747 等 本則" in message
 
 
 def test_due_before_what_it_waits_for(patrol: Harness) -> None:  # noqa: F811
@@ -343,8 +392,8 @@ def test_every_fault_is_said_at_once_and_the_command_passes(patrol: Harness) -> 
     message = _refused(patrol, result)
     for part in ("最多一則", "--after c9：沒有這則承諾", "要避開的時段", "同一時段"):
         assert part in message, message
-    [line] = _take_suggestion(patrol, message)
-    assert line["text"] == "引號 ' \" 和 $HOME、`id`"
+    [line] = _take_suggestion(patrol, message, c2="c2 已做完")
+    assert line["text"] == "c2 已做完；引號 ' \" 和 $HOME、`id`"
     assert line["replaces"] == ["c2"] and line["after"] == ["c1"]
 
 
@@ -426,8 +475,27 @@ def test_dispatch_stops_at_an_ac_that_waits_for_days(
         "- [x] AC-4：部署後一週的自然流量",
         "- [ ] ~~AC-4：部署後一週的自然流量~~",
         "範圍：部署後一週看自然流量\n\n- [ ] AC-1：未滿 60 個交易日標「樣本不足」",
+        "- [ ] AC-1：不滿 20 日的不算；部署後手動跑一次",
+        # Calendar rules of research Issues, #1134 and #1538.
+        "- [ ] AC-3：每年 7 月第一個交易日的名單；正式 DB 副本讀回列數",
+        "- [ ] AC-2：手算 fixture（非交易日取之後第一個交易日、下一個交易日開盤進場）",
+        "- [ ] AC-4：部署後一週的自然流量。**等待理由**：來源還沒公布",
+        "- [ ] AC-4：部署後一週的自然流量\n- **等待理由：** 前瞻紀錄\n- [ ] AC-5：測試",
+        "- [ ] AC-4：部署後一週的自然流量\n  - 等待理由：前瞻紀錄",
     ],
-    ids=["same-line", "next-line", "ticked", "struck", "not-a-wait"],
+    ids=[
+        "same-line",
+        "next-line",
+        "ticked",
+        "struck",
+        "not-a-wait",
+        "under-n-days",
+        "calendar-rule",
+        "calendar-rule-fixture",
+        "bold",
+        "own-item-bold",
+        "own-item-indented",
+    ],
 )
 def test_dispatch_goes_on(dispatch: Harness, body: str) -> None:  # noqa: F811
     dispatch.answer("gh_issue_body", {"body": body})
@@ -440,6 +508,19 @@ def test_a_reason_covers_its_own_ac_only(dispatch: Harness) -> None:  # noqa: F8
     dispatch.answer("gh_issue_body", {"body": body})
     error = _json_line(_dispatch(dispatch))["error"]
     assert "AC-1（「自然流量」）、AC-3（「滿 5 個交易日」）" in error
+
+
+def test_the_templates_reason_left_as_it_is_is_none(dispatch: Harness) -> None:  # noqa: F811
+    body = (
+        "- [ ] AC-1：自然流量。等待理由：<哪一種與說明>\n"
+        "- [ ] AC-2：自然流量\n- **等待理由：** <哪一種與說明>\n"
+        "- [ ] AC-3：自然流量\n- **等待理由：**\n"
+        "- [ ] AC-4：合併後，下一個交易日看一次\n- 等別的：來源"
+    )
+    dispatch.answer("gh_issue_body", {"body": body})
+    error = _json_line(_dispatch(dispatch))["error"]
+    for number in (1, 2, 3, 4):
+        assert f"AC-{number}（" in error, error
 
 
 def test_dispatch_stops_when_the_body_cannot_be_read(dispatch: Harness) -> None:  # noqa: F811
@@ -508,7 +589,7 @@ def test_patrol_lists_due_and_soon_and_counts_the_rest(patrol: Harness) -> None:
     assert [ln.split("]")[0] for ln in lines[1:3]] == ["  [c1", "  [c2"]
     assert "[已到期]" in lines[1]
     assert lines[3].startswith("  其餘 3 則") and "commit.sh list" in lines[3]
-    assert "其中 1 則沒寫到期、--after 或等待理由" in lines[3]
+    assert "其中 1 則沒寫到期也沒有 --after" in lines[3]
     assert len(lines) == 4
     # Everything is in the full list, which take_over.sh prints.
     assert _open(patrol, later) == ["c1", "c2", "c3", "c4", "c5"]
@@ -517,6 +598,25 @@ def test_patrol_lists_due_and_soon_and_counts_the_rest(patrol: Harness) -> None:
     assert "等兩件" not in "\n".join(_patrol_at(patrol, now=later))
     _run(patrol, "done", "c2")
     assert "[c4] [條件成立]" in "\n".join(_patrol_at(patrol, now=later))
+
+
+def test_what_is_left_after_a_dispatch_waits_for_its_own_issue(patrol: Harness) -> None:  # noqa: F811
+    """PR #1766 review: 77 of 346 commitments in 14 days are "answer, review, merge, close
+    task" with no due. They wait for their own Issue to close, which is no circle."""
+    text = "提問以決定回覆、review、合併、close_task"
+    message = _refused(patrol, _add(patrol, 1759, "none", text))
+    assert "--after 1759" in message
+    _added(patrol, 1759, "none", text, "--after", "1759")
+    # Nor with another Issue's commitment that waits for this Issue.
+    _added(patrol, 1766, "none", "接著做", "--after", "1759")
+    assert text not in "\n".join(_patrol_at(patrol, open_issues=(1759, 1766)))
+    closed = "\n".join(_patrol_at(patrol, open_issues=(1766,)))
+    assert f"〔等 #1759（已成立）〕{text}" in closed
+
+
+def test_a_reason_alone_is_never_listed_and_counted_so(patrol: Harness) -> None:  # noqa: F811
+    _added(patrol, 1, "none", "x", "--wait-reason", "source")
+    assert "其中 1 則沒寫到期也沒有 --after" in _patrol_at(patrol)[1]
 
 
 @pytest.mark.parametrize("how", ["no-gh", "more-than-read"])

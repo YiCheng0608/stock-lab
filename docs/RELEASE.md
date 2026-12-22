@@ -8,7 +8,7 @@
 V1 之後的發佈（使用者 2026-10-28 決定，取代 [V1 發佈隔離（歷史）](#v1-發佈隔離歷史)的 `release/*` 雙 PR）：
 
 1. **合併**：改動照[任務流程](WORKFLOW.md#任務流程)以 PR 合併進 master，master 上該 merge commit 的 CI 綠。
-2. **打 tag**：要發佈的版本範圍經使用者同意後，統籌在該 merge commit 打 annotated tag 並推上 GitHub。名稱 `v<主>.<次>.<修>`（tag 也是 image 的 tag，只能有英數字、`_`、`.`、`-`）；推上後不移動、不刪，要修正就打下一個。
+2. **打 tag**：統籌決定要發佈的版本範圍後，在該 merge commit 打 annotated tag 並推上 GitHub。名稱 `v<主>.<次>.<修>`（tag 也是 image 的 tag，只能有英數字、`_`、`.`、`-`）；推上後不移動、不刪，要修正就打下一個。
 
    ```text
    git tag -a v1.1.0 <merge commit> -m "<版本摘要與 Issue>"

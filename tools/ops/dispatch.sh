@@ -23,7 +23,7 @@
 # refuses with agent_prompt_blocked (#720). Only the user answers such a menu.
 # Sets the board to 開發中. Before anything is made, the Issue's AC are read (#1759;
 # commitments.py waiting_ac): one not ticked that waits for days to pass (部署後一週,
-# 第一個交易日, 自然流量, 滿 N 個交易日) and gives no 等待理由： is exit 1, as is a body that
+# 部署後第一個交易日, 自然流量, 滿 N 個交易日) and gives no 等待理由： is exit 1, as is a body that
 # cannot be read. Before the worktree is made, the codebase-memory master index
 # (#704; cbm_ensure in coordinator_lib.sh): from origin/master this checkout is first
 # fast-forwarded to it (on master, no uncommitted change to a tracked file), then the files
