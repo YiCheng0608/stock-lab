@@ -145,6 +145,7 @@ VM 內刪掉的空間要還給 macOS 才算主機省下；這一點等使用者�
 | 清理小項：build cache 加 `until=168h`、job 日誌 7 天後 gzip | VM 約 2.4 GB（一次）＋約 0.35 GB（穩態） | [#1440](https://github.com/YiCheng0608/stock-lab/issues/1440)（已做，待部署讀回） |
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），[#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) 已做（[主機清理](#主機清理)），待讀回 |
 | 研究 DB 瘦身：刪 53 個重複索引（migration `0071`，正式 DB 也刪）、`data_quality` 的 `instrument` 列只記狀態變化（正式 DB 月增也變小）、研究 DB 刪舊列與衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB；正式 DB 索引約 0.2 GB | [#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)（使用者同意，#1 7574022768）：步驟見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-瘦身1442)；研究 volume 實刪與換檔等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 實轉完、VM 可用 >20 GB |
+| 研究 DB 的 JSON 欄壓縮 | 只有階段 1 三張表會空出頁給新資料用，檔案不會變小 | [#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)：見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-的-json-壓縮1736) |
 
 **評估過、決定不做的**：
 
