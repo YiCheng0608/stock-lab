@@ -5992,7 +5992,7 @@ PROMISE = "https://github.com/YiCheng0608/stock-lab/issues/461#issuecomment-6672
 WAIT = ("--wait-reason", "forward")
 
 
-def _promise(issue: int) -> str:
+def _promise_on(issue: int) -> str:
     return PROMISE.replace("/461#", f"/{issue}#")
 
 
@@ -6008,7 +6008,7 @@ def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
         ("2026-10-25T09:00:00Z", "#461 AC-3：seed 20261107，30 筆"),
         ("none", "合併後才清 worktree"),
     ]
-    urls = [_promise(n) for n in (461, 462, 463)]
+    urls = [_promise_on(n) for n in (461, 462, 463)]
     for url, (due, text) in zip(urls, added):
         wait = WAIT if due == "none" else ()
         result = _commit(
@@ -6121,7 +6121,7 @@ DONE_URL = "https://github.com/YiCheng0608/stock-lab/issues/461#issuecomment-7"
 def test_commit_done_takes_the_id_and_url_in_any_order(patrol: Harness) -> None:
     """PR #535 review: `done --url X c1` is c1, not an id "--url"."""
     for n in (461, 462):
-        args = ("--due", "none", "--url", _promise(n), "--text", "x", *WAIT)
+        args = ("--due", "none", "--url", _promise_on(n), "--text", "x", *WAIT)
         assert _commit(patrol, "add", *args).returncode == 0
     result = _commit(patrol, "done", "--url", DONE_URL, "c2")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -6158,7 +6158,7 @@ def test_commitments_list_both_adds_of_one_id(patrol: Harness) -> None:
     assert "未兌現的承諾：2 則（已到期 0 則）" in out
     assert "第一件" in out and "第二件" in out
     assert "承諾檔的 id c1 有 2 筆" in out
-    args = ("--due", "none", "--url", _promise(462), "--text", "y", *WAIT)
+    args = ("--due", "none", "--url", _promise_on(462), "--text", "y", *WAIT)
     assert _commit(patrol, "add", *args).stdout.strip() == "c2"
     assert _commit(patrol, "done", "c1").returncode == 0
     assert "未兌現的承諾：1 則" in _commit(patrol, "list").stdout
