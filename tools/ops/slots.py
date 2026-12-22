@@ -82,7 +82,7 @@ from coordinator_json import (
     one_line,
     run_id,
 )
-from event_queue import SLOTS, in_daily
+from event_queue import SLOTS, in_daily, text_check_red
 
 TAIPEI = timezone(timedelta(hours=8))
 # The daily window in Taipei (workflow.json daily_window): no new work is dispatched in it.
@@ -119,7 +119,7 @@ QUERY = (
     f"commits(last:{COMMITS}){{totalCount nodes{{commit{{oid committer{{name email}} "
     "parents{totalCount}}}}"
     # The head's check runs, read once (not for every commit): CI 紅 is the `required`
-    # run of the newest workflow run (ci_red); detailsUrl and the workflow name are what
+    # run of the newest workflow run, or the newest text check `pr` (ci_red); detailsUrl and the workflow name are what
     # newest_ci_run reads to tell the runs apart (#817).
     f"tip:commits(last:1){{nodes{{commit{{statusCheckRollup{{state contexts(first:{CONTEXTS})"
     "{totalCount nodes{__typename ... on CheckRun{name conclusion startedAt detailsUrl "
@@ -227,8 +227,23 @@ def _check(node: dict) -> dict:
     }
 
 
+def _text_red(checks: list[dict]) -> bool:
+    """The newest text check `pr` ended and is not green (event_queue.text_check_red). QUERY
+    reads no status: a check run has a conclusion once it is COMPLETED."""
+    return (
+        text_check_red(
+            {**c, "status": "COMPLETED" if c["conclusion"] else "IN_PROGRESS"}
+            for c in checks
+        )
+        is not None
+    )
+
+
 def ci_red(pr: dict) -> bool:
-    """The `required` check run of the newest CI run of the PR's head failed. The
+    """One of the two checks the merge needs is red: the text check `pr`, which has a
+    workflow of its own (#1758, _text_red), or `required`, read as follows.
+
+    The `required` check run of the newest CI run of the PR's head failed. The
     rollup's own state is not used: a run cancelled by a newer one of the same head
     (concurrency) makes it FAILURE while `required` decides (docs/GUARDRAILS.md, PR
     #432). The newest run is newest_ci_run's, the run patrol's ci= (check_state) reads:
@@ -248,6 +263,8 @@ def ci_red(pr: dict) -> bool:
     nodes = contexts.get("nodes") or []
     unread = (contexts.get("totalCount") or 0) > len(nodes)
     checks = [_check(n) for n in nodes if n.get("name")]
+    if _text_red(checks):
+        return True
     runs = [c for c in checks if c["name"] == GATE]
     newest = newest_ci_run(checks)
     if newest is not None and cancelled_run(checks, newest[1]):

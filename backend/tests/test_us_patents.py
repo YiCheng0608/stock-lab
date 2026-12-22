@@ -39,13 +39,13 @@ from worker import us_patents as us
 # Taipei 2026-12-23 09:00: outside the quiet times.
 MORNING = datetime(2026, 12, 23, 1, 0, tzinfo=timezone.utc)
 
-# Grant dates are Tuesdays.  L1 is in Taiwan, L2 in the US.
+# Grant dates are Tuesdays.  L1 is in Taiwan, L2 in the US, L3 in China.
 #
 # 100  2015-06-02  A Tech (TW)                         kept: company 1111
 # 200  2015-06-09  Institute (TW) and B Inc (US)       kept: Taiwan, unmatched
-# 300  2016-01-05  A Tech (US)                         kept: company 1111 by name
+# 300  2016-01-05  A Tech (CN)                         kept: company 1111 by name
 # 400  2016-01-05  Other Corp (US)                     not kept; cites 100
-# 500  2016-01-12  ABC (US), a short name              not kept
+# 500  2016-01-12  ABC (CN), a short name              not kept
 # 600  2016-01-12  A Tech (TW), withdrawn              not kept
 # D70  1990-05-01  a person (TW)                       kept: before the sessions
 # 800  2014-12-30  Sub Ltd (TW)                        kept: subsidiary of 1111
@@ -67,6 +67,7 @@ LOCATIONS = [
     ("location_id", "disambig_city", "disambig_country"),
     ("L1", "Hsinchu", "TW"),
     ("L2", "Reno", "US"),
+    ("L3", "Suzhou", "CN"),
 ]
 ASSIGNEES = [
     (
@@ -81,9 +82,9 @@ ASSIGNEES = [
     ("200", "1", "u-b", "", "B Inc.", "2", "L2"),
     ("100", "0", "u-a", "", "A TECH CO., LTD.", "3", "L1"),
     ("200", "0", "u-i", "", "The Institute", "3", "L1"),
-    ("300", "0", "u-a", "", "A-Tech Corporation", "3", "L2"),
+    ("300", "0", "u-a", "", "A-Tech Corporation", "3", "L3"),
     ("400", "0", "u-o", "", "Other Corp.", "2", "L2"),
-    ("500", "0", "u-c", "", "ABC Inc.", "2", "L2"),
+    ("500", "0", "u-c", "", "ABC Inc.", "2", "L3"),
     ("600", "0", "u-a", "", "A TECH CO., LTD.", "3", "L1"),
     ("D70", "0", "u-p", "Wang", "", "5", "L1"),
     ("800", "0", "u-s", "", "Sub Ltd", "3", "L1"),
@@ -502,11 +503,49 @@ def test_the_review_lists_the_names_before_anything_is_written(ready, factory):
         ["Sub Ltd", "TW", "1111", "subsidiary", 1],
     ]
     assert review["matched_outside_taiwan"] == [
-        ["A-Tech Corporation", "US", "1111", "matched", 1]
+        ["A-Tech Corporation", "CN", "1111", "matched", 1]
     ]
     assert review["unmatched_in_taiwan"] == [["The Institute", "unmatched", 1]]
     with factory() as db:
         assert set(us.table_counts(db).values()) == {0}
+
+
+def test_a_company_itself_matches_at_home_its_subsidiary_anywhere(tmp_path, factory):
+    places = ["US", "JP", "BM", "CN", "HK", "KY", "VG", "SG", "", "TW"]
+    head = {
+        us.LOCATIONS: [LOCATIONS[0], *((f"P{c}", "x", c) for c in places)],
+        us.PATENTS: [PATENTS[0]],
+        us.ASSIGNEES: [ASSIGNEES[0]],
+    }
+    # Self as 1 + place, subsidiary as 2 + place; 130 has no location at all.
+    for number, name, location in [
+        *((str(100 + i), "A TECH INC.", f"P{c}") for i, c in enumerate(places)),
+        *((str(200 + i), "SUB WORKS LTD.", f"P{c}") for i, c in enumerate(places)),
+        ("130", "A TECH INC.", ""),
+    ]:
+        head[us.PATENTS].append((number, "utility", "2015-06-02", "t", "0"))
+        head[us.ASSIGNEES].append((number, "0", "u", "", name, "2", location))
+    directory = tmp_path / "us"
+    directory.mkdir()
+    for name, rows in head.items():
+        with zipfile.ZipFile(directory / name, "w") as archive:
+            archive.writestr(name.removesuffix(".zip"), tsv(rows))
+    manual = {
+        "us_patents": [
+            {"name": "Sub Works", "symbol": "1111", "relation": "subsidiary"}
+        ]
+    }
+    write_map(directory, factory, manual)
+    names = us.UsNameMap.of(json.loads((directory / us.NAME_MAP).read_text()))
+    with factory() as db:
+        chosen = us.select_patents(directory, names, pg.Instruments(db))
+    outcomes = {p: rows[0].outcome for p, rows in chosen.assignees.items()}
+    # US, JP and BM (100 to 102) are left out: another company's name.
+    assert outcomes == {
+        **{str(n): "matched" for n in (*range(103, 110), 130)},
+        **{str(n): "subsidiary" for n in range(200, 210)},
+    }
+    assert chosen.counts["foreign_names_left_out"] == 3
 
 
 # --- apply ---------------------------------------------------------------------------
@@ -576,7 +615,7 @@ def test_apply_writes_the_kept_patents_by_hand(ready, factory):
             ("100", 0, "A TECH CO., LTD.", "TW", own, None, "patent_grants"),
             ("200", 0, "The Institute", "TW", None, None, None),
             ("200", 1, "B Inc.", "US", None, None, None),
-            ("300", 0, "A-Tech Corporation", "US", own, None, "patent_grants"),
+            ("300", 0, "A-Tech Corporation", "CN", own, None, "patent_grants"),
             ("800", 0, "Sub Ltd", "TW", None, own, "patent_grants"),
             ("D70", 0, None, "TW", None, None, None),  # a person: no name kept
         ]
@@ -730,7 +769,19 @@ def test_another_map_needs_replace(ready, factory):
     write_map(ready, factory, {"us_patents": [{"name": "A Tech", "exclude": True}]})
     with pytest.raises(pg.Refused, match="--replace"):
         apply(factory, ready)
-    # Without A Tech, 300 (US) is no longer kept; 100 is, unmatched.
+    # Without A Tech, 300 (CN) is no longer kept; 100 is, unmatched.
+    assert apply(factory, ready, replace=True)["rows"]["us_patents"] == 4
+
+
+def test_other_countries_for_a_company_itself_want_a_replace(
+    ready, factory, monkeypatch
+):
+    apply(factory, ready)
+    assert apply(factory, ready)["unchanged"]
+    monkeypatch.setattr(us, "SELF_COUNTRIES", us.SELF_COUNTRIES - {"CN"})
+    with pytest.raises(pg.Refused, match="SELF_COUNTRIES"):
+        apply(factory, ready)
+    # 300 (CN) is no longer kept.
     assert apply(factory, ready, replace=True)["rows"]["us_patents"] == 4
 
 

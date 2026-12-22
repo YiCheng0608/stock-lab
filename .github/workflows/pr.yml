@@ -1,0 +1,44 @@
+name: PR
+
+# The PR's text: body, labels and commit messages (#1758). Apart from ci.yml, so that editing
+# the body or a label reruns this job alone and leaves the head's backend, docker and verify
+# as they are. The ruleset requires both checks: `pr` from here and `required` from ci.yml.
+# GitHub takes the newest check of a name on the head, so each name has one workflow only: a
+# green text check must never stand in for a red suite, or the other way round
+# (tools/ci/test_checks.py PrWorkflow).
+on:
+  pull_request:
+    # The branches of ci.yml (tools/ci/test_checks.py WorkflowTriggers).
+    branches: [master, 'release/**']
+    # opened, synchronize and reopened too: a new head needs its own `pr`.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+  # When ci.yml last ran on this head (pr_live.py, a changed base branch).
+  actions: read
+
+# No concurrency group: a cancelled run would leave a cancelled `pr` on the head. Every run
+# reads the body and labels as they are then, so the order in which two runs end is no matter.
+jobs:
+  pr:
+    name: pr
+    runs-on: ubuntu-24.04
+    # The whole-history checkout has taken 5 minutes (tools/ci/test_checks.py CheckoutTime).
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The base branch tip as fetched now, not pull_request.base.sha, which stays at its old
+      # value after master moves while the merge ref checked out here already contains
+      # master's newer commits. checks.py diffs from the merge-base.
+      - name: pr
+        env:
+          TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYTHONUTF8: '1'
+        run: python3 -B tools/ci/pr_live.py

@@ -120,7 +120,7 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 表頭印「名額：已用 N／3（算：…；不算：…）」，下面每張一行寫判定與依據的留言連結。
 
 - **任務**：本機 `git worktree list` 裡 branch 是 `task/<n>-*` 的 worktree；同一 Issue 有多個 worktree 算一張。
-- **只等合併（不算）**：PR open，PR 上最新一則帶統籌標記的 `review：` 第一行有「可合併，必修 0 項」與 `` head `<sha>` ``，之後 PR 只有 update-branch 的 merge commit（2 個 parent、committer 是 GitHub），PR head 最新一個 `required` check 不是紅（不用 rollup 的總狀態：同 head 被新 run 取消的舊 run 會讓它變 FAILURE），本機 worktree 沒有未 commit 的改動、HEAD 在 PR 的 commit 裡。PR 已合併、還沒結案的也不算（已合併，等結案）。
+- **只等合併（不算）**：PR open，PR 上最新一則帶統籌標記的 `review：` 第一行有「可合併，必修 0 項」與 `` head `<sha>` ``，之後 PR 只有 update-branch 的 merge commit（2 個 parent、committer 是 GitHub），PR head 最新一個 `required` check 不是紅（不用 rollup 的總狀態：同 head 被新 run 取消的舊 run 會讓它變 FAILURE），最新一個本文檢查 `pr`（workflow `PR`）也不是紅（還在跑不算紅，#1758），本機 worktree 沒有未 commit 的改動、HEAD 在 PR 的 commit 裡。PR 已合併、還沒結案的也不算（已合併，等結案）。
 - **等外部（不算）**：宣告的寫法留在手冊。本機 HEAD 不是宣告的 sha、工作樹有改動、之後有 `提問：` 或沒有統籌標記的其他 `回報：`、或已過預計時點，就失效、算進名額。
 - **其餘都算**：開發中（沒有 PR）、review 中、有必修、CI 紅；讀不到的（git status 失敗、留言或 commit 超過一頁）算進名額並印「判定不了（原因）」。GitHub 沒讀到（gh 失敗、`--max-gh 0`）時每張都是判定不了，名額行標「未查完」，不判定空額。
 - **待辦與依賴**：有空額時列看板「待辦」（project 1 的看板位置順序，milestone 只印出；只列 open 的 `[任務]`、還沒有 task worktree 的）前幾張。GitHub blocked-by 有 open 的單，或本文「依賴的任務／資料：」那一行在等 open 的 Issue 或 PR（同一句裡（以「。」「；」「;」切）出現在「後」之前、和「後」之間有「合併」「完成」「結案」「驗收」其一的 `#n`，例如「#725（登記）合併後派」；只是參考的「#721（規格改版）」與「#729 拿掉…標示後的版本」不算），就印「有依賴，等 #…」、不算可派。依賴行裡有一句（同樣以「。」「；」「;」切）標「（外部）」或「(外部)」，是 GitHub 外的事件，例如 #927 的「櫃買中心公告實施日（外部）」，也印「有依賴，等 外部（本文）：<那一句>」（超過 60 字截斷）、不算可派；待辦只剩這類單時不印「請派工」、不 exit 11（#987）。外部事件發生後由統籌改掉那一句的標記，例如改成「（已公告：<連結>）」，單就回到可派；沒有另外的解除語法。
