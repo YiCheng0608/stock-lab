@@ -1,7 +1,7 @@
 <!-- owns: 發佈流程、發佈 tag、部署、部署記錄、版本回退、V1 發佈隔離 -->
 # 發佈與部署
 
-排程在 compose 的 scheduler 容器裡跑 image 內的程式（[scheduler 容器的排程（serve）](ops/SCHEDULING.md#scheduler-容器的排程serve)），新版本只經 [`tools/ops/deploy.sh`](../tools/ops/deploy.sh) 進排程：build 該 tag 的 image、以 tag 名稱標記、`docker compose up -d`，每次部署都有 volume 裡的部署記錄與 #1 留言（#340，接手 #314 的固定 tag 流程）。部署屬使用者決策：由使用者或使用者明確授權的統籌執行（[無人值守運作](COORDINATOR.md#無人值守運作)的「需要使用者的事」）；腳本本身不檢查授權。
+排程在 compose 的 scheduler 容器裡跑 image 內的程式（[scheduler 容器的排程（serve）](ops/SCHEDULING.md#scheduler-容器的排程serve)），新版本只經 [`tools/ops/deploy.sh`](../tools/ops/deploy.sh) 進排程：build 該 tag 的 image、以 tag 名稱標記、`docker compose up -d`，每次部署都有 volume 裡的部署記錄與 #1 留言（#340，接手 #314 的固定 tag 流程）。部署由統籌執行，不逐次問使用者：合併、master CI 綠就部署（[AGENTS「角色」](../AGENTS.md#角色)）；唯一的例外是 daily 或 news 正在跑，等那一輪跑完。
 
 ## 流程
 

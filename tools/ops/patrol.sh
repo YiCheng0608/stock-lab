@@ -14,7 +14,9 @@
 # scheduler container and on this host, marked when they differ (cli_versions.py, #1740); one
 # that cannot be read is printed as 讀不到. No exit code depends on it.
 #
-# Then the commitments not kept yet (commit.sh, #534), past-due ones marked. When this
+# Then the commitments to handle now (commit.sh, #534): past due (marked), due within 24
+# hours, or with every --after holding, which the questions' answer tells; the others are
+# one line with their number, `commit.sh list` prints them all (#1759). When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
 # 10, so neither a grep of the event lines nor `| tail -1` misses it (#534: the header
@@ -391,8 +393,9 @@ else
   esac
 fi
 eq pending "$logs"
-# Commitments kept across sessions (#534): what the coordinators promised and did not do yet.
-"$python" -X utf8 "$script_dir/commitments.py" list "$logs" "$now" \
+# Commitments kept across sessions (#534): what the coordinators promised and did not do yet,
+# the ones to handle now in full (#1759; $out has the open Issues and PRs an --after names).
+printf '%s' "$out" | "$python" -X utf8 "$script_dir/commitments.py" patrol "$logs" "$now" \
   || echo "未兌現的承諾：讀不了承諾檔（$logs/commitments.jsonl）"
 # The overview page (#804), before the last lines so `| tail -1` still sees them.
 if [ "$overview" = 1 ]; then
@@ -404,7 +407,7 @@ if [ "$overview" = 1 ]; then
     "$logs" "$backfill_file" "$backfill_note" ${overview_numbers[@]+"${overview_numbers[@]}"} \
     || echo "現況頁：印不出來（overview.py 失敗，見上一行）"
 fi
-echo "其餘依手冊：處理上面的未處理事件（PR 的 CI 與合併、未回覆的提問、名額空缺就派工）與到期的承諾，處理完以 --done <seq>、commit.sh done <id> 標記；monitor 停擺時看 logs/monitor.log"
+echo "其餘依手冊：處理上面的未處理事件（PR 的 CI 與合併、未回覆的提問、名額空缺就派工）與上面列出的承諾，處理完以 --done <seq>、commit.sh done <id> 標記；monitor 停擺時看 logs/monitor.log"
 if [ "$misses" -ge 3 ]; then
   echo "context 已連續 $misses 次讀不到：換手只剩壓縮次數一個條件，請查紀錄檔位置（見上方 context 行）"
 fi

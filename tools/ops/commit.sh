@@ -9,23 +9,38 @@
 # File written: <data>/logs/commitments.jsonl (one line appended per add or done).
 #
 # Usage:
-#   commit.sh add --due DUE --url URL --text TEXT [--weekend-ok REASON]
+#   commit.sh add --due DUE --url URL --text TEXT [--after REFS] [--needs NEEDS]
+#                 [--wait-reason hardware|source|forward] [--replaces IDS] [--weekend-ok REASON]
 #       DUE   when it is to be kept: 2026-11-07T09:23+08:00, 2026-11-07T01:23:00Z, or
 #             none (no set time, such as "after the merge")
 #       URL   the 統籌承諾 comment (…/issues/<n>#issuecomment-<id>); the Issue comes from it
 #       TEXT  what is to be done, one line
+#       REFS  what it waits for, comma-separated: an Issue or PR number (1736: closed or
+#             merged) or a commitment (c712: kept); patrol.sh lists it once all of them hold
+#       NEEDS what it takes for itself while it runs, comma-separated: research-db (a write
+#             to the research DB), prod-copy (a copy of the production DB), quiet-docker (no
+#             container but the production ones), disk:<GB>
+#       IDS   the open commitments this one takes the place of (c712,c713), in one write
+#     refused (exit 64, nothing written, #1759) with every reason and one whole command
+#     that passes: the Issue has an open commitment not in IDS; REFS come back to this one
+#     or are due later; another commitment within 4 hours needs the same thing and neither
+#     waits for the other; DUE is in 08:15-08:50 or 21:15-23:30 Taipei; DUE is more than 24
+#     hours away, or none without REFS, and no --wait-reason (hardware, a source not out
+#     yet, a forward record; anything else is done now)
 #     refused (exit 64) when DUE is a Saturday or Sunday in Taipei and TEXT names a job
 #     that runs on weekdays only (daily, preopen, 盤中…; commitments.py TRADING_DAY_JOBS,
 #     #1568); REASON says why that day is meant anyway and is written with it
 #     prints the new id (c<N>)
 #   commit.sh done ID [--url URL]   kept; URL is the comment that says so (any order)
-#   commit.sh list                  what is not kept yet (as patrol.sh prints it)
+#   commit.sh list                  all that is not kept yet (patrol.sh prints only what is
+#                                   past due, due in 24 hours, or whose REFS hold)
 # Options for all: --data-dir DIR (default $STOCK_DATA_DIR, then $HOME/<data_dir_name>,
 #   docs/ops/WORKFLOW_CONFIG.md),
 #   --python EXE (default $STOCK_PYTHON, then this checkout's .venv, then python3),
 #   --session-id ID (default $CLAUDE_CODE_SESSION_ID or $CODEX_THREAD_ID; recorded, may be empty).
 # Exit: 0 done; 64 bad arguments (nothing written); 3 done of an id never added; 2 no
-#   logs/ directory, no Python, or the file locked by another add/done past 5 seconds.
+#   logs/ directory, no Python, the file locked by another add/done past 5 seconds, or a
+#   write that failed (the file is as it was).
 # Test hook: PATROL_NOW (epoch seconds).
 set -u
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

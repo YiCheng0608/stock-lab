@@ -12,7 +12,14 @@ File: LOGS/commitments.jsonl (LOGS is <data>/logs), appended, one JSON object pe
       when something happens, such as a merge). ``url`` is the 統籌承諾 comment on the
       Issue ``issue`` (taken from the url). ``id`` counts up from c1. ``weekend_ok`` (only
       when add would refuse it otherwise) is the reason a trading-day job is meant on a
-      weekend (#1568).
+      weekend (#1568). Written only when given (#1759; an older line has none of them):
+        "after": ["#1736", "c712"]   waits for the Issue or PR to be closed or merged, for
+                                     the commitment to be kept; all of them
+        "needs": ["research-db"]     what it takes for itself while it runs (NEEDS, disk:<GB>)
+        "wait_reason": "hardware"    why it cannot be done now (WAIT_REASONS)
+        "replaces": ["c707"]         the commitments this line takes the place of: they are
+                                     no longer open, and a wait for one is a wait for this
+                                     one. One line, so both or neither is written.
   {"type": "done", "id", "at", "session_id", "url"}
       kept; ``url`` (or null) is the comment that says so.
 A line that cannot be read is reported by ``list`` and skipped; it never hides the rest.
@@ -21,13 +28,16 @@ take the same id; should one id still have two adds (a hand edit), both are list
 ``list`` says so. Times are UTC ISO; NOW is epoch seconds.
 
 Subcommands:
-  add LOGS NOW SESSION --due DUE --url URL --text TEXT [--weekend-ok REASON]
+  add LOGS NOW SESSION --due DUE --url URL --text TEXT [--after REFS] [--needs NEEDS]
+      [--wait-reason R] [--replaces IDS] [--weekend-ok REASON]
       DUE is none or YYYY-MM-DDTHH:MM[:SS] followed by Z or +HH:MM/-HH:MM; URL is
       https://github.com/<owner>/<repo>/(issues|pull)/<n>#issuecomment-<id> (workflow.json's
       github_owner and github_repo, docs/ops/WORKFLOW_CONFIG.md).
       Prints the new id. Exit 64 on a bad argument (nothing written), and when DUE's
       Taipei date is a Saturday or Sunday and TEXT names a job that runs on weekdays only
-      (TRADING_DAY_JOBS, #1568) without --weekend-ok.
+      (TRADING_DAY_JOBS, #1568) without --weekend-ok. Exit 64 as well for what the
+      section "What add refuses" below lists (#1759); every reason is printed, then one
+      whole command that passes.
   done LOGS NOW SESSION ID [--url URL]
       ID and --url in any order. Exit 3 when ID was never added; an ID already kept is
       reported and exits 0.
@@ -35,6 +45,11 @@ Exit 2 for add and done when the lock stays held past 5 seconds (nothing written
   list LOGS NOW
       "未兌現的承諾：N 則（已到期 M 則）", then one line per commitment not kept, the
       ones due first, by due time; those without a time last.
+  patrol LOGS NOW
+      The same first line, then only what is to be handled now (#1759): past due, due
+      within 24 hours, or every --after of it holds; the others are one line with their
+      number. stdin is patrol.sh's GraphQL answer (the open Issues and PRs), empty when
+      GitHub was not read: a wait for a number is then not judged, and counted as such.
   ac LOGS ISSUE
       The AC rule of a closed Issue (#1275; uncovered_ac below), stdin the Issue as
       `gh issue view --json body` prints it: nothing and exit 0 when every AC line is
@@ -43,6 +58,10 @@ Exit 2 for add and done when the lock stays held past 5 seconds (nothing written
       AC not covered on one line ("AC-1、AC-3"). Exit 2 when the commitments file cannot be read
       (the reason on stderr; read only when an AC line is not ticked), 1 when stdin has no
       body. Nothing is written.
+  wait-ac
+      The AC that would keep an Issue open for days (#1759; waiting_ac below), stdin as for
+      ac: exit 5 and, on one line, each AC not ticked that waits for days to pass and gives
+      no 等待理由：; 0 when there is none; 1 when stdin has no body.
 """
 
 from __future__ import annotations
@@ -50,6 +69,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from contextlib import contextmanager
@@ -139,15 +159,23 @@ def _valid_iso(stamp: str) -> bool:
 
 def state(records: list[dict]) -> tuple[dict[str, list[dict]], set[str]]:
     """Every add by id (more than one when two adds raced past the lock, or the file was
-    edited by hand: all are kept and listed), and the ids marked done."""
+    edited by hand: all are kept and listed), and the ids no longer open: marked done, or
+    replaced by a later add (#1759)."""
     added: dict[str, list[dict]] = {}
     kept: set[str] = set()
     for record in records:
         if record["type"] == "add":
             added.setdefault(record["id"], []).append(record)
+            kept.update(strings(record, "replaces"))
         else:
             kept.add(record["id"])
     return added, kept
+
+
+def strings(record: dict, key: str) -> list[str]:
+    """A list field of an add (after, needs, replaces); [] on a line without it."""
+    value = record.get(key)
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
 
 LOCK = ".commitments.lock"
@@ -184,7 +212,9 @@ def locked(logs: str):
 
 
 def append(logs: str, record: dict) -> None:
-    """One write with O_APPEND; a partial last line left by a crash starts a new line."""
+    """One write with O_APPEND; a partial last line left by a crash starts a new line. A
+    write that fails or stops half way (a full disk) is taken back before OSError is
+    raised, so the file is as it was (#1759); the caller holds the lock."""
     path = os.path.join(logs, FILE)
     line = json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n"
     try:
@@ -200,7 +230,13 @@ def append(logs: str, record: dict) -> None:
         path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644
     )
     try:
-        os.write(fd, line)
+        size = os.fstat(fd).st_size
+        try:
+            if os.write(fd, line) != len(line):
+                raise OSError(f"只寫進一部分：{path}")
+        except OSError:
+            os.ftruncate(fd, size)
+            raise
     finally:
         os.close(fd)
 
@@ -218,37 +254,49 @@ def one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def listing(logs: str, now: int) -> list[str]:
-    records, bad = read(logs)
-    added, kept = state(records)
-    open_ = [c for cid, cs in added.items() if cid not in kept for c in cs]
+def _due_order(c: dict):
+    return (c.get("due") is None, c.get("due") or "", _number(c["id"]))
+
+
+def _line(c: dict, now: int, tag: str = "", wait: str = "") -> str:
+    if c.get("due") is None:
+        when = "無到期時間"
+    else:
+        when = f"{taipei(c['due'])}（台北）"
+        if _epoch(c["due"]) <= now:
+            when = f"[已到期] {when}"
+    issue = f"#{c['issue']}" if c.get("issue") else "#?"
+    return (
+        f"  [{c['id']}] {tag}{when} {issue} {wait}{one_line(c['text'])}"
+        f" {c.get('url') or ''}"
+    ).rstrip()
+
+
+def _header(open_: list[dict], now: int) -> str:
     due = [c for c in open_ if c.get("due") and _epoch(c["due"]) <= now]
+    return f"未兌現的承諾：{len(open_)} 則（已到期 {len(due)} 則）"
 
-    def key(c: dict):
-        return (c.get("due") is None, c.get("due") or "", _number(c["id"]))
 
-    lines = [f"未兌現的承諾：{len(open_)} 則（已到期 {len(due)} 則）"]
-    for c in sorted(open_, key=key):
-        if c.get("due") is None:
-            when = "無到期時間"
-        else:
-            when = f"{taipei(c['due'])}（台北）"
-            if _epoch(c["due"]) <= now:
-                when = f"[已到期] {when}"
-        issue = f"#{c['issue']}" if c.get("issue") else "#?"
-        lines.append(
-            f"  [{c['id']}] {when} {issue} {one_line(c['text'])} {c.get('url') or ''}".rstrip()
-        )
-    for number in bad:
-        lines.append(
-            f"  承諾檔第 {number} 列讀不懂，略過（{os.path.join(logs, FILE)}）"
-        )
+def _file_problems(logs: str, bad: list[int], added: dict[str, list[dict]]) -> list:
+    lines = [
+        f"  承諾檔第 {number} 列讀不懂，略過（{os.path.join(logs, FILE)}）"
+        for number in bad
+    ]
     for cid, cs in added.items():
         if len(cs) > 1:
             lines.append(
-                f"  承諾檔的 id {cid} 有 {len(cs)} 筆（都列在上面），done {cid} 會一起標記"
+                f"  承諾檔的 id {cid} 有 {len(cs)} 筆（commit.sh list 都列），done {cid} 會一起標記"
             )
     return lines
+
+
+def listing(logs: str, now: int) -> list[str]:
+    records, bad = read(logs)
+    book = Book(records)
+    lines = [_header(book.open, now)]
+    for c in sorted(book.open, key=_due_order):
+        lines.append(_line(c, now, wait=book.conditions(c)))
+    return lines + _file_problems(logs, bad, book.added)
 
 
 def _number(cid: str) -> int:
@@ -308,17 +356,22 @@ def trading_day_job(text: str) -> str | None:
     return text[m.start() : m.end()] if m else None
 
 
+def _next_weekday(due: str) -> str:
+    """DUE moved to the Monday after its weekend, out of the windows add refuses."""
+    local = _local(due)
+    return _utc(_out_of_window(local + timedelta(days=7 - local.weekday())))
+
+
 def weekend_refusal(due: str, text: str) -> str | None:
     """Why DUE (UTC ISO) cannot hold TEXT, or None: its Taipei date is a Saturday or
     Sunday and TEXT names a trading-day job (#1568)."""
-    when = datetime.strptime(due, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    local = when.astimezone(TAIPEI)
+    local = _local(due)
     if local.weekday() < 5:
         return None
     job = trading_day_job(text)
     if job is None:
         return None
-    nxt = local + timedelta(days=7 - local.weekday())
+    nxt = _local(_next_weekday(due))
     return (
         f"--due {local:%Y-%m-%d %H:%M}（台北）是星期{WEEKDAYS[local.weekday()]}，"
         f"--text 提到只在交易日跑的「{job}」（docs/ops/SCHEDULING.md 排程表，週一至週五）："
@@ -328,9 +381,408 @@ def weekend_refusal(due: str, text: str) -> str | None:
     )
 
 
+# --- What add refuses (#1759) -----------------------------------------------------------
+# Until 2026-12-23 add took anything, and what did not fit was found hours later: #1440's
+# c585 wanted a Docker with nothing else running on the morning three research DB writes
+# were due; #1748's decision put #1736 last while c708 and c712 put it first; four Issues
+# had two open commitments each. add now refuses, with nothing written:
+#   - a second open commitment of one Issue (--replaces takes the place of the first);
+#   - a wait (--after) that comes back to itself, or for something due later;
+#   - two commitments in the same SLOT that need the same thing (NEEDS), unless one waits
+#     for the other;
+#   - a due inside AVOID;
+#   - a due more than SOON away, or neither a due nor an --after, without --wait-reason.
+# Each fault is corrected in a copy of what was asked, checked again, and printed as one
+# whole command, so the second try passes. Only the given fields are judged, never the text.
+SOON = 24 * 3600
+# Two dues less than this apart are the same slot: the longest single run so far, #1748's
+# fetch, took 3.6 hours. A commitment past due and not kept counts as due now.
+SLOT = 4 * 3600
+# Taipei time, every day, the end not included: preopen and the AI lists; daily and night.
+AVOID = (("08:15", "08:50"), ("21:15", "23:30"))
+NEEDS = {
+    "research-db": "研究 DB 寫入",
+    "prod-copy": "正式 DB 副本",
+    "quiet-docker": "安靜的 Docker（沒有正式環境以外的容器）",
+}
+_DISK = re.compile(r"disk:[1-9]\d*")
+WAIT_REASONS = {
+    "hardware": "硬體：研究 DB 寫入者、記憶體、磁碟",
+    "source": "來源還沒公布",
+    "forward": "前瞻紀錄，要累積的成績本身就是要看的東西",
+}
+REASON_BLANK = "<hardware|source|forward>"
+# The new commitment in the wait graph, before it has an id.
+NEW = "本則"
+
+
+def _local(due: str) -> datetime:
+    when = datetime.strptime(due, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return when.astimezone(TAIPEI)
+
+
+def _utc(local: datetime) -> str:
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _window(local: datetime) -> tuple[str, str] | None:
+    return next((w for w in AVOID if w[0] <= f"{local:%H:%M}" < w[1]), None)
+
+
+def _out_of_window(local: datetime) -> datetime:
+    window = _window(local)
+    if window is None:
+        return local
+    hour, minute = window[1].split(":")
+    return local.replace(hour=int(hour), minute=int(minute), second=0)
+
+
+class Book:
+    """The commitments as add and the listings judge them: ``open`` (not kept, not
+    replaced), ``replaced`` (id: the id that took its place) and what waits for what."""
+
+    def __init__(self, records: list[dict]) -> None:
+        self.added, kept = state(records)
+        self.kept = kept
+        self.replaced = {
+            old: r["id"]
+            for r in records
+            if r["type"] == "add"
+            for old in strings(r, "replaces")
+        }
+        self.open = [c for cid, cs in self.added.items() if cid not in kept for c in cs]
+
+    def current(self, cid: str) -> str:
+        """The commitment CID stands for now: the last one that took its place."""
+        seen = {cid}
+        while (after := self.replaced.get(cid)) is not None and after not in seen:
+            seen.add(after)
+            cid = after
+        return cid
+
+    def holds(self, ref: str, numbers=None) -> bool | None:
+        """Whether what --after REF waits for has happened. NUMBERS is (the open Issue
+        and PR numbers, whether that is all of them), or None when GitHub was not read:
+        None then, for not known."""
+        if ref.startswith("c"):
+            return self.current(ref) in self.kept
+        if numbers is None:
+            return None
+        listed, whole = numbers
+        if int(ref[1:]) in listed:
+            return False
+        return True if whole else None
+
+    def conditions(self, c: dict, numbers=None) -> str:
+        """The fields of #1759 as the listings print them, "" on a line without any."""
+        parts = []
+        after = strings(c, "after")
+        if after:
+            words = {True: "（已成立）", False: "", None: ""}
+            parts.append(
+                "等 " + "、".join(r + words[self.holds(r, numbers)] for r in after)
+            )
+        if needs := strings(c, "needs"):
+            parts.append("要 " + "、".join(needs))
+        if reason := c.get("wait_reason"):
+            parts.append(f"等待理由 {reason}")
+        return f"〔{'；'.join(parts)}〕" if parts else ""
+
+
+class Plan:
+    """BOOK with one more commitment, DRAFT, in it (what it replaces taken out)."""
+
+    def __init__(self, book: Book, draft: dict) -> None:
+        self.book, self.draft = book, draft
+        self.rest = [c for c in book.open if c["id"] not in draft["replaces"]]
+        self.nodes: dict[str, list[dict]] = {NEW: [draft]}
+        for c in self.rest:
+            self.nodes.setdefault(c["id"], []).append(c)
+
+    def _next(self, node: str) -> list[str]:
+        """What NODE waits for. A commitment waits for its --after; an Issue is done once
+        its own open commitment is, except one that itself waits for the Issue to close
+        (#1608: the monthly runs after it is closed)."""
+        if node.startswith("#"):
+            return [
+                cid
+                for cid, cs in self.nodes.items()
+                if any(
+                    _of_issue(c, int(node[1:])) and node not in strings(c, "after")
+                    for c in cs
+                )
+            ]
+        out = []
+        for c in self.nodes.get(node, []):
+            for ref in strings(c, "after"):
+                if ref.startswith("c"):
+                    ref = self.book.current(ref)
+                    ref = NEW if ref in self.draft["replaces"] else ref
+                out.append(ref)
+        return out
+
+    def path(self, start: str, goal: str) -> list[str] | None:
+        """The waits from START to GOAL, both in it, or None."""
+        paths, seen = [[start]], {start}
+        while paths:
+            path = paths.pop(0)
+            if path[-1] == goal and len(path) > 1:
+                return path
+            for node in self._next(path[-1]):
+                if node == goal:
+                    return [*path, node]
+                if node not in seen:
+                    seen.add(node)
+                    paths.append([*path, node])
+        return None
+
+    def waits_for(self) -> list[dict]:
+        return [c for c in self.rest if self.path(NEW, c["id"])]
+
+    def waited_by(self) -> list[dict]:
+        return [c for c in self.rest if self.path(c["id"], NEW)]
+
+
+def _clash(a: list[str], b: list[str]) -> str | None:
+    """What A and B cannot both have, or None. A quiet Docker has no other container in
+    it, and a research DB write and a copy of the production DB each run one."""
+    kinds_a, kinds_b = ({n.split(":")[0] for n in needs} for needs in (a, b))
+    if both := sorted(kinds_a & kinds_b):
+        return "、".join(NEEDS.get(k, "磁碟空間") for k in both)
+    for quiet, other in ((kinds_a, kinds_b), (kinds_b, kinds_a)):
+        if "quiet-docker" in quiet and (runs := other & {"research-db", "prod-copy"}):
+            names = "、".join(NEEDS[k] for k in sorted(runs))
+            return f"{NEEDS['quiet-docker']}，和{names}"
+    return None
+
+
+def _short(c: dict) -> str:
+    when = "無到期時間" if c.get("due") is None else f"{taipei(c['due'])}（台北）"
+    return f"[{c['id']}] {when} #{c.get('issue')} {one_line(c['text'])}"
+
+
+def _wants_reason(draft: dict, now: int) -> bool:
+    if draft.get("wait_reason"):
+        return False
+    if draft["due"] is None:
+        return not draft["after"]
+    return _epoch(draft["due"]) - now > SOON
+
+
+def _command(draft: dict, now: int) -> str:
+    """The whole commit.sh line that asks for DRAFT."""
+    due = (
+        "none"
+        if draft["due"] is None
+        else f"{_local(draft['due']):%Y-%m-%dT%H:%M}+08:00"
+    )
+    words = ["--due", due, "--url", draft["url"], "--text", one_line(draft["text"])]
+    for flag, key in (
+        ("--after", "after"),
+        ("--needs", "needs"),
+        ("--replaces", "replaces"),
+    ):
+        if draft[key]:
+            words += [flag, ",".join(v.lstrip("#") for v in draft[key])]
+    reason = draft.get("wait_reason")
+    if reason or _wants_reason(draft, now):
+        words += ["--wait-reason", reason or REASON_BLANK]
+    if draft.get("weekend_ok"):
+        words += ["--weekend-ok", draft["weekend_ok"]]
+    return "bash tools/ops/commit.sh add " + " ".join(shlex.quote(w) for w in words)
+
+
+def _adjust(draft: dict, book: Book, now: int, why: list[str]) -> bool:
+    """Correct DRAFT's first fault, say it in WHY, and return True; False when none is
+    left that a change of DRAFT alone can correct."""
+    for cid in draft["replaces"]:
+        if cid not in book.added or cid in book.kept:
+            what = "已經不是未兌現的" if cid in book.added else "沒有這則承諾"
+            why.append(f"--replaces {cid}：{what}")
+            draft["replaces"].remove(cid)
+            return True
+    plan = Plan(book, draft)
+    same = [c for c in plan.rest if _of_issue(c, draft["issue"])]
+    if same:
+        why.append(
+            f"#{draft['issue']} 已有未兌現的承諾，一張單最多一則；用 --replaces 取代，"
+            "還要做的事一起寫進 --text：\n"
+            + "\n".join(f"    {_short(c)}{book.conditions(c)}" for c in same)
+        )
+        draft["replaces"] += dict.fromkeys(c["id"] for c in same)
+        return True
+    for ref in draft["after"]:
+        fault = None
+        if ref.startswith("c"):
+            if ref not in book.added:
+                fault = "沒有這則承諾"
+            elif book.current(ref) in draft["replaces"]:
+                fault = "就是本則要取代的，不能等它"
+            elif book.holds(ref):
+                fault = "已兌現，條件已成立，不必等"
+        if fault is None and (path := plan.path(ref, NEW)):
+            fault = "等待關係繞成一圈，或和現有的先後順序相反：" + " 等 ".join(
+                [NEW, *path]
+            )
+            waits = [
+                c for n in path if n in plan.nodes and n != NEW for c in plan.nodes[n]
+            ]
+            fault += "".join(f"\n    {_short(c)}{book.conditions(c)}" for c in waits)
+            fault += (
+                "\n    真的要改順序，先用 --replaces 改上面那幾則的 --after，再新增本則"
+            )
+        if fault:
+            why.append(f"--after {ref.lstrip('#')}：{fault}")
+            draft["after"].remove(ref)
+            return True
+    if draft["due"] is None:
+        return False
+    if not draft.get("weekend_ok") and (
+        refusal := weekend_refusal(draft["due"], draft["text"])
+    ):
+        why.append(refusal)
+        draft["due"] = _next_weekday(draft["due"])
+        return True
+    local = _local(draft["due"])
+    if window := _window(local):
+        draft["due"] = _utc(_out_of_window(local))
+        why.append(
+            f"--due {local:%Y-%m-%d %H:%M}（台北）落在要避開的時段 {window[0]}～{window[1]}"
+            f"（排程在跑）：改到 {window[1]}"
+        )
+        return True
+    later = [c for c in plan.waits_for() if c.get("due") and c["due"] > draft["due"]]
+    if later:
+        why.append(
+            f"--due {taipei(draft['due'])}（台北）比它要等的還早，先後順序相反：\n"
+            + "\n".join(f"    {_short(c)}" for c in later)
+        )
+        draft["due"] = max(c["due"] for c in later)
+        return True
+    at = max(_epoch(draft["due"]), now)
+    clashes = []
+    for c in plan.rest:
+        what = _clash(draft["needs"], strings(c, "needs"))
+        if what is None or c.get("due") is None:
+            continue
+        if abs(max(_epoch(c["due"]), now) - at) >= SLOT:
+            continue
+        if not plan.path(NEW, c["id"]) and not plan.path(c["id"], NEW):
+            clashes.append((c, what))
+    if clashes:
+        why.append(
+            f"--due {taipei(draft['due'])}（台北）同一時段（前後 {SLOT // 3600} 小時）"
+            "有別的承諾要獨占同一樣東西；用 --after 排在它後面，或改到別的時段：\n"
+            + "\n".join(f"    {what}：{_short(c)}" for c, what in clashes)
+        )
+        draft["after"] += dict.fromkeys(c["id"] for c, _ in clashes)
+        draft["due"] = max([draft["due"], *(c["due"] for c, _ in clashes)])
+        return True
+    return False
+
+
+def refusal(asked: dict, book: Book, now: int) -> str | None:
+    """Why ASKED cannot be added, every reason, and the command that can; None when it
+    can be added as it is."""
+    draft = {**asked, **{k: list(asked[k]) for k in ("after", "needs", "replaces")}}
+    why: list[str] = []
+    # Each turn takes a ref out, adds an open commitment's or moves the due later: it ends.
+    while _adjust(draft, book, now, why):
+        pass
+    if _wants_reason(draft, now):
+        what = (
+            "沒有到期時間也沒有 --after"
+            if draft["due"] is None
+            else f"--due {taipei(draft['due'])}（台北）在 24 小時以後"
+        )
+        kinds = "；".join(f"{k}（{v}）" for k, v in WAIT_REASONS.items())
+        why.append(
+            f"{what}：為什麼不能現在做？只有三種可以等，寫 --wait-reason：{kinds}。"
+            "都不是就現在做，或排在 24 小時內"
+        )
+    first = ""
+    if draft["due"] is not None:
+        # Those past due already are listed by every patrol; they stop nothing here.
+        early = [
+            c
+            for c in Plan(book, draft).waited_by()
+            if c.get("due") and now < _epoch(c["due"]) < _epoch(draft["due"])
+        ]
+        if early:
+            why.append(
+                f"--due {taipei(draft['due'])}（台北）比等它的承諾還晚，先後順序相反，"
+                "先把等它的往後移：\n" + "\n".join(f"    {_short(c)}" for c in early)
+            )
+            first = "".join(
+                "  "
+                + _command(
+                    {
+                        **c,
+                        "due": draft["due"],
+                        "after": strings(c, "after"),
+                        "needs": strings(c, "needs"),
+                        "replaces": [c["id"]],
+                    },
+                    now,
+                )
+                + "\n"
+                for c in early
+            )
+    if not why:
+        return None
+    return (
+        "未寫入：\n"
+        + "\n".join(f"- {w}" for w in why)
+        + f"\n改成（照抄；< > 要自己選一個填）：\n{first}  {_command(draft, now)}"
+    )
+
+
+def _refs(text: str, pattern: str, what: str) -> list[str]:
+    """TEXT's comma-separated values, each once; ValueError names one that is not WHAT."""
+    values = [v for v in re.split(r"[,，、\s]+", text) if v]
+    for value in values:
+        if not re.fullmatch(pattern, value):
+            raise ValueError(f"要是{what}，逗號分隔：{value}")
+    if not values:
+        raise ValueError(f"是空的，要是{what}")
+    return list(dict.fromkeys(values))
+
+
+def _fields(opts: dict[str, str]) -> dict:
+    """--after, --needs, --replaces and --wait-reason as the record holds them; raises
+    ValueError with the message."""
+    kinds = {
+        "--after": (r"#?[1-9]\d*|c[1-9]\d*", "Issue／PR 號（1736）或承諾 id（c712）"),
+        "--needs": (
+            "|".join([*map(re.escape, NEEDS), _DISK.pattern]),
+            f"{'、'.join(NEEDS)}、disk:<GB>",
+        ),
+        "--replaces": (r"c[1-9]\d*", "承諾 id（c712）"),
+    }
+    out: dict = {}
+    for flag, (pattern, what) in kinds.items():
+        try:
+            out[flag[2:]] = _refs(opts[flag], pattern, what) if flag in opts else []
+        except ValueError as error:
+            raise ValueError(f"{flag} {error}") from None
+    out["after"] = list(
+        dict.fromkeys(r if r[0] in "#c" else f"#{r}" for r in out["after"])
+    )
+    reason = opts.get("--wait-reason")
+    if reason is not None and reason not in WAIT_REASONS:
+        kinds_text = "、".join(f"{k}（{v}）" for k, v in WAIT_REASONS.items())
+        raise ValueError(f"--wait-reason 只收 {kinds_text}：{reason}")
+    if reason:
+        out["wait_reason"] = reason
+    return out
+
+
 def add(logs: str, now: int, session: str, args: list[str]) -> int:
+    flags = {"--due", "--url", "--text", "--weekend-ok"}
+    flags |= {"--after", "--needs", "--replaces", "--wait-reason"}
     try:
-        opts = _options(args, {"--due", "--url", "--text", "--weekend-ok"})
+        opts = _options(args, flags)
+        fields = _fields(opts)
     except ValueError as error:
         print(error, file=sys.stderr)
         return 64
@@ -366,17 +818,13 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
         if not weekend_ok:
             print("--weekend-ok 要寫理由", file=sys.stderr)
             return 64
-    refusal = weekend_refusal(due, text) if due is not None else None
-    if refusal and weekend_ok is None:
-        print(refusal, file=sys.stderr)
-        return 64
-    if weekend_ok is not None and not refusal:
-        # Only a promise the check would refuse keeps the reason (PR #1569 review).
-        print(
-            "--weekend-ok 用不到（不是週末到期又提到交易日 job），理由未寫入",
-            file=sys.stderr,
-        )
-        weekend_ok = None
+        if due is None or not weekend_refusal(due, text):
+            # Only a promise the check would refuse keeps the reason (PR #1569 review).
+            print(
+                "--weekend-ok 用不到（不是週末到期又提到交易日 job），理由未寫入",
+                file=sys.stderr,
+            )
+            weekend_ok = None
     record = {
         "type": "add",
         "id": "",
@@ -391,12 +839,62 @@ def add(logs: str, now: int, session: str, args: list[str]) -> int:
         record["weekend_ok"] = weekend_ok
     with locked(logs):
         records, _ = read(logs)
-        added, _ = state(records)
-        cid = f"c{max((_number(i) for i in added), default=0) + 1}"
+        book = Book(records)
+        why = refusal({**record, **fields}, book, now)
+        if why:
+            print(why, file=sys.stderr)
+            return 64
+        cid = f"c{max((_number(i) for i in book.added), default=0) + 1}"
         record["id"] = cid
+        # The fields of #1759 that were given, the replaced ids in this same line.
+        record.update({k: v for k, v in fields.items() if v})
         append(logs, record)
     print(cid)
     return 0
+
+
+# --- What patrol.sh lists (#1759) -------------------------------------------------------
+
+
+def open_numbers(answer: str) -> tuple[set[int], bool] | None:
+    """The open Issue and PR numbers in patrol.sh's GraphQL answer, and whether they are
+    all of them (each list's totalCount is what it holds); None when it has no list."""
+    try:
+        repository = json.loads(answer)["data"]["repository"]
+        threads = [repository["issues"], repository["pullRequests"]]
+        numbers = [{n["number"] for n in t["nodes"]} for t in threads]
+    except (ValueError, KeyError, TypeError):
+        return None
+    whole = all(t.get("totalCount") == len(n) for t, n in zip(threads, numbers))
+    return numbers[0] | numbers[1], whole
+
+
+def patrol(logs: str, now: int, answer: str) -> list[str]:
+    records, bad = read(logs)
+    book = Book(records)
+    numbers = open_numbers(answer)
+    lines = [_header(book.open, now)]
+    others, unread, bare = 0, 0, 0
+    for c in sorted(book.open, key=_due_order):
+        after = strings(c, "after")
+        states = [book.holds(r, numbers) for r in after]
+        ready = bool(after) and all(states)
+        soon = c.get("due") is not None and _epoch(c["due"]) - now <= SOON
+        if ready or soon:
+            tag = "[條件成立] " if ready else ""
+            lines.append(_line(c, now, tag, book.conditions(c, numbers)))
+            continue
+        others += 1
+        unread += None in states and False not in states
+        bare += c.get("due") is None and not after and not c.get("wait_reason")
+    if others:
+        line = f"  其餘 {others} 則沒到期、條件也還沒成立，不列（完整清單：bash tools/ops/commit.sh list）"
+        if unread:
+            line += f"；其中 {unread} 則的 --after 沒查到（GitHub 沒讀到或沒讀完）"
+        if bare:
+            line += f"；其中 {bare} 則沒寫到期、--after 或等待理由，巡檢不會再提醒，用 --replaces 補上"
+        lines.append(line)
+    return lines + _file_problems(logs, bad, book.added)
 
 
 def done(logs: str, now: int, session: str, args: list[str]) -> int:
@@ -429,7 +927,8 @@ def done(logs: str, now: int, session: str, args: list[str]) -> int:
             print(f"沒有這個承諾：{cid}", file=sys.stderr)
             return 3
         if cid in kept:
-            print(f"{cid} 已標記兌現")
+            by = Book(records).replaced.get(cid)
+            print(f"{cid} 已被 {by} 取代" if by else f"{cid} 已標記兌現")
             return 0
         append(
             logs,
@@ -549,12 +1048,64 @@ def ac_names(numbers: list[int]) -> str:
     return "、".join(f"AC-{n}" for n in numbers)
 
 
-def _ac_command(logs: str, issue: str) -> int:
+# --- AC that wait for days to pass (#1759) ----------------------------------------------
+# An AC such as "部署後一週的自然流量" or "部署後第一個交易日讀回" keeps the Issue, its worktree
+# and its image for days after the work is done (#1668, #1664, #1677, #1686). dispatch.sh
+# stops at one that does not say why nothing done on the day would do (a test, history, a
+# backtest, a copy of the production DB, a run by hand after the deploy; decision
+# 7958303384). 未滿 N 個交易日 describes a sample, not a wait.
+_COUNT = r"[0-9０-９一二兩三四五六七八九十百半幾NＮ]+"
+_DAYS = rf"{_COUNT} ?個?(?:交易日|週|周|天|日|月)"
+AC_WAITS = re.compile(
+    rf"部署後[^，。；;\n]{{0,8}}?(?:{_DAYS}|第[^，。；;\n]{{1,3}}個?交易日)"
+    rf"|第一個交易日|[下隔次]一?個?交易日|自然流量|(?<!未)滿 ?{_DAYS}"
+)
+AC_WAIT_REASON = re.compile(r"等待理由[：:][ \t]*\S")
+_AC_END = re.compile(r"[ \t]*$|- |\* |#|[ \t]*- \[[ xX]\] (?:~~)?AC-\d")
+
+
+def waiting_ac(body: str) -> list[tuple[int, str]]:
+    """The AC of BODY not ticked (nor struck) that name a wait for days (AC_WAITS) and
+    have no 等待理由： with a reason, on the AC's line or the lines that go on from it:
+    (number, the words)."""
+    out = []
+    lines = body.splitlines()
+    for i, line in enumerate(lines):
+        m = AC_OPEN.match(line)
+        if not m:
+            continue
+        end = i + 1
+        while end < len(lines) and not _AC_END.match(lines[end]):
+            end += 1
+        text = "\n".join(lines[i:end])
+        words = AC_WAITS.search(text)
+        if words and not AC_WAIT_REASON.search(text):
+            out.append((int(m.group(1)), words.group(0)))
+    return out
+
+
+def _stdin_body() -> str | None:
     try:
         body = json.loads(sys.stdin.read())["body"]
     except (ValueError, KeyError, TypeError):
-        body = None
-    if not isinstance(body, str) or not issue.isdigit():
+        return None
+    return body if isinstance(body, str) else None
+
+
+def _wait_ac_command() -> int:
+    body = _stdin_body()
+    if body is None:
+        print("stdin 要是 gh issue view --json body 的回答", file=sys.stderr)
+        return 1
+    waits = waiting_ac(body)
+    if waits:
+        print("、".join(f"AC-{number}（「{words}」）" for number, words in waits))
+    return 5 if waits else 0
+
+
+def _ac_command(logs: str, issue: str) -> int:
+    body = _stdin_body()
+    if body is None or not issue.isdigit():
         print("stdin 要是 gh issue view --json body 的回答", file=sys.stderr)
         return 1
     try:
@@ -572,6 +1123,8 @@ def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(newline="\n")
     if len(argv) == 3 and argv[0] == "ac":
         return _ac_command(argv[1], argv[2])
+    if argv == ["wait-ac"]:
+        return _wait_ac_command()
     if len(argv) < 3:
         print(__doc__, file=sys.stderr)
         return 64
@@ -581,8 +1134,12 @@ def main(argv: list[str]) -> int:
     except ValueError:
         print("NOW 要是 epoch 秒數", file=sys.stderr)
         return 64
-    if command == "list":
-        for line in listing(logs, now):
+    if command in ("list", "patrol"):
+        if command == "list":
+            lines = listing(logs, now)
+        else:
+            lines = patrol(logs, now, sys.stdin.read())
+        for line in lines:
             print(line)
         return 0
     if len(argv) < 4:
@@ -596,6 +1153,9 @@ def main(argv: list[str]) -> int:
         return (add if command == "add" else done)(logs, now, session, rest)
     except TimeoutError as error:
         print(f"承諾檔被鎖住超過 {LOCK_WAIT:.0f} 秒，未寫入：{error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"承諾檔寫不進去，內容不變：{error}", file=sys.stderr)
         return 2
 
 

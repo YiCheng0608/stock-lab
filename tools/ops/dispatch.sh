@@ -21,7 +21,10 @@
 # screen is read (orca terminal read --screen): a trust or permission menu on it
 # (menu_marks below) sends nothing, not even Enter, and is exit 5; so is a send Orca
 # refuses with agent_prompt_blocked (#720). Only the user answers such a menu.
-# Sets the board to 開發中. Before the worktree is made, the codebase-memory master index
+# Sets the board to 開發中. Before anything is made, the Issue's AC are read (#1759;
+# commitments.py waiting_ac): one not ticked that waits for days to pass (部署後一週,
+# 第一個交易日, 自然流量, 滿 N 個交易日) and gives no 等待理由： is exit 1, as is a body that
+# cannot be read. Before the worktree is made, the codebase-memory master index
 # (#704; cbm_ensure in coordinator_lib.sh): from origin/master this checkout is first
 # fast-forwarded to it (on master, no uncommitted change to a tracked file), then the files
 # the newest merges of its HEAD changed are verified with the same-engine CLI and a stale
@@ -150,6 +153,15 @@ report() { # report EXIT [ERROR]
 }
 
 git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" && report 1 "branch $branch 已存在，未建 worktree"
+# The AC that would keep the Issue open for days (#1759), before anything is created.
+ac_body="$(gh issue view "$issue" --repo "$GH_REPO" --json body)" || report 1 "讀不到 #$issue 的本文，AC 沒有核對，未建 worktree"
+ac_rc=0
+ac_waits="$(printf '%s' "$ac_body" | "$python" -X utf8 "$script_dir/commitments.py" wait-ac)" || ac_rc=$?
+case "$ac_rc" in
+  0) ;;
+  5) report 1 "#$issue 有 AC 要等很久才驗得了：${ac_waits%$'\r'}，未建 worktree。改成合併或部署當天做得完的驗法（測試、歷史資料或回測、正式 DB 副本、部署後手動跑一次）；真的只能等（硬體、來源還沒公布、前瞻紀錄）就在那條 AC 寫「等待理由：<哪一種與說明>」，再重跑" ;;
+  *) report 1 "#$issue 的 AC 核對失敗（commitments.py wait-ac exit $ac_rc），未建 worktree" ;;
+esac
 git -C "$repo_root" fetch --quiet origin "$base_branch" || report 1 "git fetch origin $base_branch 失敗"
 base="$(git -C "$repo_root" rev-parse "$base_ref")" || report 1 "讀不到 $base_ref"
 orca_repo_id
