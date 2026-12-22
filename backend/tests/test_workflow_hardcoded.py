@@ -91,6 +91,9 @@ SCANNED = (
             # #1760: the disk space line and the automatic cleanup
             "disk_guard.py",
             "disk_guard.sh",
+            # #1761: the end of the old coordinator's session, and the tabs Orca opens again
+            "end_session.py",
+            "retired_tabs.py",
         )
     ),
     # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
