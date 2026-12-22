@@ -53,6 +53,7 @@ from typing import Any, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.clock import utcnow
 from app.models import (
@@ -764,6 +765,13 @@ def _ai_step(
             "proposals": results,
         }
 
+    def record() -> None:
+        # ``skipped`` and ``results`` grow in place and, with
+        # expire_on_commit=False, the committed value holds the same lists: a
+        # new dict may equal it and would not be written (#1744).
+        run.metadata_json = metadata()
+        flag_modified(run, "metadata_json")
+
     for item in selected:
         if calls >= allowed:
             skipped.append(
@@ -784,7 +792,7 @@ def _ai_step(
                 "error": f"{type(exc).__name__}: {exc}"[:500],
             }
         results.append(outcome)
-        run.metadata_json = metadata()
+        record()
         db.commit()
     written = [item for item in results if item.get("status") == "written"]
     failures = [item for item in results if item.get("status") == "failed"]
@@ -801,7 +809,7 @@ def _ai_step(
     )
     run.data_as_of = utcnow().isoformat()
     run.finished_at = utcnow()
-    run.metadata_json = metadata()
+    record()
     db.commit()
     return {
         "status": run.status,

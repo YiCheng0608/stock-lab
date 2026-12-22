@@ -32,6 +32,7 @@ from typing import Any, Sequence
 
 from sqlalchemy import desc, inspect, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.candidate_view import COMPONENT_LABELS, NULL_EXPLANATIONS, _levels
 from app.clock import utcnow
@@ -598,6 +599,24 @@ def run_candidate_notes(
     skipped: list[dict[str, Any]] = []
     unbuilt: list[dict[str, Any]] = []
     stop_reason: str | None = None
+
+    def record() -> None:
+        # The lists grow in place and, with expire_on_commit=False, the committed
+        # value holds the same ones: batches skipped after the last call leave a
+        # new dict equal to it, which would not be written (#1744).
+        run.metadata_json = {
+            **_metadata(
+                template,
+                candidate_run.trading_date,
+                candidate_run.id,
+                results,
+                skipped,
+                calls,
+            ),
+            "input_errors": unbuilt,
+        }
+        flag_modified(run, "metadata_json")
+
     try:
         for number, batch in enumerate(batches, start=1):
             ids = [row.id for row in batch]
@@ -671,17 +690,7 @@ def run_candidate_notes(
                 stop_reason = f"stopped_after_{outcome['reason']}"
             # Count the call as soon as it is made, so a crash later in this run
             # still counts toward the daily limit.
-            run.metadata_json = {
-                **_metadata(
-                    template,
-                    candidate_run.trading_date,
-                    candidate_run.id,
-                    results,
-                    skipped,
-                    calls,
-                ),
-                "input_errors": unbuilt,
-            }
+            record()
             db.commit()
         finished = [item for item in results if item["status"] == "done"]
         failed = [item for item in results if item["status"] != "done"]
@@ -711,17 +720,7 @@ def run_candidate_notes(
         run.records = done_count
         run.error = "; ".join(errors) or None
         run.data_as_of = utcnow().isoformat()
-        run.metadata_json = {
-            **_metadata(
-                template,
-                candidate_run.trading_date,
-                candidate_run.id,
-                results,
-                skipped,
-                calls,
-            ),
-            "input_errors": unbuilt,
-        }
+        record()
         run.finished_at = utcnow()
         db.commit()
     except Exception as exc:
