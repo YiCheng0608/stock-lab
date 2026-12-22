@@ -1249,9 +1249,8 @@ class BackendTime(unittest.TestCase):
     By 2026-11-14 the whole suite took 803 to about 1220 seconds on one runner, and PR #741's
     run 43638579583 passed the 20 minutes (#746). Split in two shards, the rest one reached
     the 20 minutes in run 46267382819 (#1165); in four the slowest took 900 seconds (run
-    51057058823). It now runs as eight side by side (suite_split.py BACKEND_SHARDS, #1758),
-    estimated at some 360 seconds each and 600 on a runner 1.6 times slower than the
-    fastest: the 20 minutes stay, with each shard expected at no more than half of them.
+    51057058823). It now runs as ten side by side (suite_split.py BACKEND_SHARDS, #1758),
+    estimated at some 290 seconds each and under 500 on a runner 1.6 times slower: the 20 minutes stay, with each shard expected at no more than half of them.
     """
 
     PYTEST_MINIMUM = 20

@@ -38,29 +38,34 @@ PASSED, SKIPPED, FAILED = "passed", "skipped", "failed"
 # The backend job is a matrix of shards side by side (#746, #1165, #1758). The whole suite on
 # one runner took 13 to 20 minutes against its 20-minute step limit (#746), split in two the
 # rest shard alone took 1208 seconds in run 46267382819 (#1165), and split in four the slowest
-# took 900 (run 51057058823, 11466 seconds of tests). In eight each has about 1420 seconds of
-# tests by that run's junit reports, some 360 on 4 workers; two PRs at once then have 18 long
-# jobs (8 shards and docker each) against the 20 GitHub runs at a time. Each listed shard runs
-# the files of its list (SHARD_FILES):
-#   ops       dispatch.sh, patrol.sh, the master index, the memory check, the wake listener
-#   close     close_task.sh, deploy.sh, sweep.sh
-#   monitor   monitor.sh, take_over.sh, the verify tools
-#   runtime   the watchdog, worker.job and serve, the notify card, close_task.sh's cleanup
-#   research  the research and strategy-list tests, rounds 4 to 7
-#   rounds    the later research rounds
-#   data      identity guards, migrations, collection and backfill
+# took 900 (run 51057058823). In ten each has about 1150 seconds of tests, some 290 on 4
+# workers: a file's time is its median over seven runs up to 2026-12-22, because the runners
+# differ by 1.6 times (test_event_monitor.py took 795 to 1375 seconds) and one run says little.
+# Not more: GitHub runs 20 jobs at a time, and two PRs at once have 22 long ones (10 shards
+# and docker each). Each listed shard runs the files of its list (SHARD_FILES):
+#   ops       dispatch.sh, patrol.sh, the master index, the listener and monitor runner
+#   close     close_task.sh, sweep.sh, the memory check
+#   monitor   monitor.sh and its event queue
+#   takeover  take_over.sh, the event sources, deploy.sh, the verify tools
+#   runtime   worker.job and serve, the daily schedule, notifications, close_task.sh's cleanup
+#   watchdog  the watchdog, research rounds 4 to 17, membership and quarterly collection
+#   research  the research and strategy-list tests other than the numbered rounds
+#   rounds    research rounds from 18 on
+#   data      identity guards, migrations, collection
 # REST_SHARD runs every other file, so a new test file lands there without being listed. The
 # suite job checks that the reports together collect the whole suite, that no test is in two
-# shards, and the lists themselves (shard_problems). To rebalance, add up the times in the
-# junit-backend-<shard> artifacts of a run.
+# shards, and the lists themselves (shard_problems). To rebalance, take each file's median
+# from the junit-backend-<shard> artifacts of several runs.
 BACKEND_SHARDS = (
     "ops",
     "close",
     "monitor",
+    "takeover",
     "runtime",
     "research",
     "rounds",
     "data",
+    "watchdog",
     "rest",
 )
 REST_SHARD = "rest"
@@ -68,25 +73,30 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
     "ops": (
         "tests/test_coordinator_scripts.py",
         "tests/test_master_index.py",
-        "tests/test_memory_check.py",
+        "tests/test_monitor_runner.py",
+        "tests/test_patrol_research_vacancy.py",
         "tests/test_wake_listener.py",
     ),
     "close": (
         "tests/test_close_task.py",
-        "tests/test_deploy.py",
+        "tests/test_memory_check.py",
         "tests/test_sweep.py",
     ),
-    "monitor": (
-        # Every test starts monitor.sh or patrol.sh (#1514).
-        "tests/test_event_monitor.py",
+    "monitor": ("tests/test_event_monitor.py",),
+    "takeover": (
+        "tests/test_deploy.py",
         "tests/test_event_sources.py",
         "tests/test_take_over.py",
         "tests/test_verify_tools.py",
     ),
     "runtime": (
+        "tests/test_audit.py",
+        "tests/test_backfill.py",
         "tests/test_close_task_cleanup.py",
+        "tests/test_daily_schedule.py",
+        "tests/test_data_check.py",
+        "tests/test_notify.py",
         "tests/test_notify_card.py",
-        "tests/test_watchdog.py",
         "tests/test_worker_job.py",
         "tests/test_worker_serve.py",
     ),
@@ -136,22 +146,8 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_strategy_registry.py",
         "tests/test_trade_research.py",
         "tests/test_x4_list.py",
-        "tests/test_round4_research.py",
-        "tests/test_round5_research.py",
-        "tests/test_round6_research.py",
-        "tests/test_round7_research.py",
     ),
     "rounds": (
-        "tests/test_round8_research.py",
-        "tests/test_round9_research.py",
-        "tests/test_round10_research.py",
-        "tests/test_round11_research.py",
-        "tests/test_round12_research.py",
-        "tests/test_round13_research.py",
-        "tests/test_round14_research.py",
-        "tests/test_round15_research.py",
-        "tests/test_round16_research.py",
-        "tests/test_round17_research.py",
         "tests/test_round18_research.py",
         "tests/test_round19_research.py",
         "tests/test_round20_research.py",
@@ -187,28 +183,44 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
     ),
     "data": (
         "tests/test_alembic_env_identity_guard.py",
+        "tests/test_corporate_action_sync.py",
         "tests/test_database_readiness.py",
         "tests/test_init_db_special_path.py",
+        "tests/test_insider_backfill.py",
+        "tests/test_institutional_refetch.py",
+        "tests/test_institutional_revisions.py",
         "tests/test_instrument_identity_migration.py",
         "tests/test_maintenance_cli.py",
+        "tests/test_monthly_revenue.py",
+        "tests/test_monthly_revenue_company.py",
+        "tests/test_news_llm.py",
+        "tests/test_news_projection_batches.py",
         "tests/test_settlement_identity_migration.py",
         "tests/test_startup_instrument_identity.py",
         "tests/test_startup_settlement_identity.py",
+        "tests/test_valuation_backfill.py",
+        "tests/test_verify_fixture.py",
+    ),
+    "watchdog": (
+        "tests/test_watchdog.py",
+        "tests/test_round4_research.py",
+        "tests/test_round5_research.py",
+        "tests/test_round6_research.py",
+        "tests/test_round7_research.py",
+        "tests/test_round8_research.py",
+        "tests/test_round9_research.py",
+        "tests/test_round10_research.py",
+        "tests/test_round11_research.py",
+        "tests/test_round12_research.py",
+        "tests/test_round13_research.py",
+        "tests/test_round14_research.py",
+        "tests/test_round15_research.py",
+        "tests/test_round16_research.py",
+        "tests/test_round17_research.py",
         "tests/test_etf_listing_membership_collection.py",
         "tests/test_official_membership_collection.py",
         "tests/test_quarterly_statements.py",
         "tests/test_quarterly_statements_collect.py",
-        "tests/test_backfill.py",
-        "tests/test_daily_schedule.py",
-        "tests/test_audit.py",
-        "tests/test_data_check.py",
-        "tests/test_insider_backfill.py",
-        "tests/test_valuation_backfill.py",
-        "tests/test_monthly_revenue.py",
-        "tests/test_monthly_revenue_company.py",
-        "tests/test_corporate_action_sync.py",
-        "tests/test_institutional_revisions.py",
-        "tests/test_institutional_refetch.py",
     ),
 }
 
