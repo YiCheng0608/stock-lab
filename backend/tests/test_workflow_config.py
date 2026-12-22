@@ -217,6 +217,47 @@ def test_both_loaders_take_any_anonymous_volumes(tmp_path: Path, value) -> None:
         assert run.returncode == 0, run.stderr
 
 
+HEALTH = CONFIG["process_health"]
+LIMITS = HEALTH["limits"]
+
+
+@pytest.mark.parametrize(
+    ("value", "good"),
+    [
+        (HEALTH, True),
+        ({**HEALTH, "limits": {**LIMITS, "handoffs": None}}, True),
+        ({**HEALTH, "limits": {**LIMITS, "disk": 0}}, True),
+        (None, False),
+        ({k: v for k, v in HEALTH.items() if k != "daily_at"}, False),
+        ({**HEALTH, "extra": 1}, False),
+        ({**HEALTH, "daily_at": "9:00"}, False),
+        ({**HEALTH, "weekly_issues": 0}, False),
+        ({**HEALTH, "limits": []}, False),
+        ({**HEALTH, "limits": {k: LIMITS[k] for k in LIMITS if k != "disk"}}, False),
+        ({**HEALTH, "limits": {**LIMITS, "extra": 1}}, False),
+        ({**HEALTH, "limits": {**LIMITS, "waiting": -1}}, False),
+        ({**HEALTH, "limits": {**LIMITS, "waiting": "24"}}, False),
+        ({**HEALTH, "limits": {**LIMITS, "waiting": True}}, False),
+        ({**HEALTH, "limits": {**LIMITS, "waiting": 1.5}}, False),
+    ],
+)
+def test_both_loaders_judge_process_health_alike(tmp_path: Path, value, good) -> None:
+    """#1762: the limits of the daily check; null turns one off, a lost key is refused."""
+    ops = _ops(tmp_path)
+    data = {**CONFIG, "process_health": value}
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    if good:
+        assert _module(ops).load()["process_health"] == value
+    else:
+        wc = _module(ops)
+        with pytest.raises(wc.ConfigError, match="process_health 要是"):
+            wc.load()
+    if NODE is not None:
+        run = _node(ops, "wc.load();", _env(tmp_path))
+        assert (run.returncode == 0) is good, run.stderr
+        assert good or "process_health 要是" in run.stderr
+
+
 def test_python_loader_takes_a_whole_float_as_node_does(tmp_path: Path) -> None:
     # JSON 3.0 is 3 to JSON.parse; the Python loader takes it too, and gives 3.
     ops = _ops(tmp_path)

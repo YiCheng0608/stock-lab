@@ -91,8 +91,13 @@ SCANNED = (
             # #1760: the disk space line and the automatic cleanup
             "disk_guard.py",
             "disk_guard.sh",
+            # #1762: the daily and the weekly process check
+            "process_health.py",
+            "process_health.sh",
+            "process_health_weekly.py",
         )
     ),
+    ROOT / "tools" / "ops" / "prompts" / "process_health_v1.md",
     # #1514: the CI checks' core; stock-lab's rules are stock_lab_checks.py (ci_rules)
     ROOT / "tools" / "ci" / "checks.py",
     ROOT / "tools" / "ci" / "pr_live.py",

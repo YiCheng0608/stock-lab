@@ -58,6 +58,8 @@ docs/ops/MONITOR.md), each with a single writer:
                           one per Taipei hour while it says 11 or 13.
   disk-guard.json         read only; disk_guard.py's last cleanup (#1760): its alert, still
                           below a limit after it, is a disk_low event (disk_events).
+  process-health.jsonl    read only; process_health.py's daily checks (#1762): the last
+                          line's alert is the day's process_health event (health_events).
   sessions/<id>.json      read only; written on the host by the turn hook of engineer
                           sessions (tools/ops/turn_hook.cjs, #595): state working,
                           stopped (with commented, last_message), failed (an API
@@ -160,6 +162,9 @@ VERDICT_TTL = 86400
 # disk_guard.py's report (#1760); an alert older than a day is not news.
 DISK_REPORT = "disk-guard.json"
 DISK_TTL = 86400
+# process_health.py's daily checks (#1762), read the same way.
+HEALTH_HISTORY = "process-health.jsonl"
+HEALTH_TTL = 86400
 REMIND_EXITS = (11, 13)
 DAILY_START, DAILY_END = (
     int(t[:2]) * 60 + int(t[3:]) for t in WORKFLOW["daily_window"]
@@ -642,6 +647,23 @@ def disk_events(report, now: float) -> list[dict]:
     if now - at > DISK_TTL:
         return []
     return [make_event(id_, "disk_low", "磁碟", summary, "", alert["at"], tier=NOW)]
+
+
+def health_events(rows: list[dict], now: float) -> list[dict]:
+    """The process_health event (#1762) of process_health.py's last daily check: what is
+    over its limit or could not be read. One a day at most, with the next wake."""
+    last = rows[-1] if rows else {}
+    alert, at = last.get("alert"), epoch(last.get("at"))
+    if not isinstance(alert, dict) or at is None or now - at > HEALTH_TTL:
+        return []
+    id_, summary = alert.get("id"), alert.get("summary")
+    if not isinstance(id_, str) or not isinstance(summary, str):
+        return []
+    return [
+        make_event(
+            id_, "process_health", "流程健檢", summary, "", last["at"], tier=BATCH
+        )
+    ]
 
 
 def _taipei_hm(at: float) -> str:
@@ -1247,6 +1269,7 @@ def record(
     )
     found += reminders
     found += disk_events(_read_json(logs / DISK_REPORT), now)
+    found += health_events(_lines(logs / HEALTH_HISTORY), now)
     sessions, skipped = session_events(logs, now, task_branches(worktrees), gone_set)
     found += sessions
     menu_events, menus = engineer_menu_events(
