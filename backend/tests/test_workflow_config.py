@@ -203,6 +203,18 @@ def test_both_loaders_refuse_a_bad_disk_guard(tmp_path: Path, value) -> None:
         assert run.returncode != 0 and "disk_guard 要是" in run.stderr
 
 
+@pytest.mark.parametrize("value", ["list", "delete", "刪", None, 1])
+def test_both_loaders_take_any_anonymous_volumes(tmp_path: Path, value) -> None:
+    """#1760: only disk_guard.py reads it, and takes what it does not know as "list"."""
+    ops = _ops(tmp_path)
+    data = {**CONFIG, "disk_guard": {**DISK, "anonymous_volumes": value}}
+    (ops / "workflow.json").write_text(json.dumps(data), encoding="utf-8")
+    assert _module(ops).load()["disk_guard"]["anonymous_volumes"] == value
+    if NODE is not None:
+        run = _node(ops, "wc.load();", _env(tmp_path))
+        assert run.returncode == 0, run.stderr
+
+
 def test_python_loader_takes_a_whole_float_as_node_does(tmp_path: Path) -> None:
     # JSON 3.0 is 3 to JSON.parse; the Python loader takes it too, and gives 3.
     ops = _ops(tmp_path)

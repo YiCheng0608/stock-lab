@@ -69,10 +69,12 @@ _DISK_KEYS = {"host_min_gb", "docker_min_gb", "daily_at", "quiet"}
 
 
 def _disk_guard(value) -> bool:
-    """disk_guard.py's limits (GB), daily time and windows to stay out of (#1760)."""
+    """disk_guard.py's limits (GB), daily time and windows to stay out of (#1760).
+    anonymous_volumes is not checked: disk_guard.py deletes those only for "delete", and
+    takes anything else, or no key, as "list"; a slip there must not stop every tool."""
     return (
         isinstance(value, dict)
-        and set(value) == _DISK_KEYS
+        and set(value) - {"anonymous_volumes"} == _DISK_KEYS
         and _positive(value["host_min_gb"])
         and _positive(value["docker_min_gb"])
         and isinstance(value["daily_at"], str)
@@ -127,7 +129,7 @@ KEYS = {
     "disk_guard": (
         _disk_guard,
         '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", '
-        '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要，沒有別的鍵）',
+        '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
     ),
 }
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]*")

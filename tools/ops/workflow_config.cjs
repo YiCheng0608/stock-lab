@@ -24,9 +24,10 @@ const isWindow = (v) =>
   Array.isArray(v) && v.length === 2 && v.every((t) => typeof t === "string" && TIME.test(t)) && v[0] < v[1];
 
 const DISK_KEYS = ["daily_at", "docker_min_gb", "host_min_gb", "quiet"];
+// anonymous_volumes is not checked (workflow_config.py _disk_guard): not "delete" is "list".
 const isDiskGuard = (v) =>
   v !== null && typeof v === "object" && !Array.isArray(v) &&
-  Object.keys(v).sort().join() === DISK_KEYS.join() &&
+  Object.keys(v).filter((k) => k !== "anonymous_volumes").sort().join() === DISK_KEYS.join() &&
   isPositive(v.host_min_gb) && isPositive(v.docker_min_gb) &&
   typeof v.daily_at === "string" && TIME.test(v.daily_at) &&
   Array.isArray(v.quiet) && v.quiet.every(isWindow);
@@ -58,7 +59,7 @@ const KEYS = {
   disk_guard: [
     isDiskGuard,
     '{"host_min_gb": 正整數, "docker_min_gb": 正整數, "daily_at": "HH:MM", ' +
-      '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要，沒有別的鍵）',
+      '"quiet": [["HH:MM", "HH:MM"], …]}（四個鍵都要；另可有 anonymous_volumes，沒有別的鍵）',
   ],
 };
 // The Docker cleanup's keys (#1503), the same table as workflow_config.py DOCKER: a file without

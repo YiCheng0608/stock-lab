@@ -29,7 +29,8 @@ Deleted, whether or not the task is open; only what can be made again, never wit
   - containers named research-* that ended over 24 hours ago;
   - images with a repository or tag named for a task (--names), as repository:tag, that no
     container (stopped ones too) uses and that were neither built nor tagged for 24 hours;
-  - volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
+  - only with workflow.json disk_guard.anonymous_volumes "delete" (anything else, or no key,
+    lists them: the user decides, #1760): volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
     container refers to and that were created over 24 hours ago;
   - build cache, with no build running: all of it below a limit, else (the daily run) what
     was not used for 24 hours.
@@ -386,6 +387,9 @@ class Cleanup:
         self.everything = everything
         self.steps: list[str] = []
         self.unread = False
+        self.anonymous: list[str] = []  # listed, not deleted
+        setting = workflow_config.get("disk_guard").get("anonymous_volumes")
+        self.delete_anonymous = setting == "delete"
         self.started = time.monotonic()
 
     def skip(self, what: str, why) -> None:
@@ -472,6 +476,9 @@ class Cleanup:
             why = "in_use" if name in used else age_reason(self.at, epoch(created))
             if why:
                 self.steps.append(f"kept:volume:{name}:{why}")
+            elif not self.delete_anonymous:
+                self.anonymous.append(name)
+                self.steps.append(f"kept:volume:{name}:list_only")
             else:
                 self.delete(f"volume:{name}", "volume", "rm", name)
 
@@ -498,8 +505,9 @@ class Cleanup:
         )
 
 
-def to_list(rows: list[dict], at: float) -> list[dict]:
-    """What a person decides on: DB copies over COPY_AGE, and the rest over LISTED_SIZE."""
+def to_list(rows: list[dict], at: float, anonymous: list[str]) -> list[dict]:
+    """What a person decides on: the ANONYMOUS volumes not deleted, DB copies over
+    COPY_AGE, and the rest over LISTED_SIZE."""
     created = {
         name: epoch(t)
         for name, t in inspect("volume", ("volume", "ls", "-q"), ".Name", ".CreatedAt")
@@ -509,13 +517,29 @@ def to_list(rows: list[dict], at: float) -> list[dict]:
         born = created.get(x["name"]) if x["kind"] == "volume" else None
         hours = None if born is None else int((at - born) // HOUR)
         copy = x["kind"] == "volume" and x["issue"] and x["name"].endswith("_db")
-        if copy:
+        unused = x["kind"] == "volume" and x["name"] in anonymous
+        if unused:
+            x = {**x, "anonymous": True}
+            wanted = True
+        elif copy:
             wanted = born is None or at - born > COPY_AGE
         else:
             wanted = x["bytes"] > LISTED_SIZE
         if wanted:
             out.append({**x, "hours": hours})
     return out
+
+
+def listed_text(report: dict) -> str:
+    """The listed things of a task, one by one, and the anonymous volumes as one."""
+    listed = report.get("listed") or []
+    parts = [item_text(x) for x in listed if x.get("issue")]
+    unused = [x["bytes"] for x in listed if x.get("anonymous")]
+    if unused:
+        parts.append(
+            f"沒人用的匿名 volume {len(unused)} 個共 {sum(unused) / GB:.1f} GB"
+        )
+    return "、".join(parts)
 
 
 def largest_text(rows: list[dict]) -> str:
@@ -538,7 +562,7 @@ def clean(
     rows, listed = [], []
     try:
         rows = usage(names)
-        listed = to_list(rows, at)
+        listed = to_list(rows, at, job.anonymous)
     except Unread as e:
         job.steps.append(f"skipped:usage:{e}")
     report = {
@@ -574,9 +598,8 @@ def clean(
 def alert_text(report: dict) -> str:
     text = f"清理後磁碟仍不足：{free_text(report['after'])}"
     text += f"；{largest_text(report['largest'])}"
-    copies = [x for x in report["listed"] if x.get("issue")]
-    if copies:
-        text += f"；任務的、要人決定的：{'、'.join(item_text(x) for x in copies)}"
+    if listed := listed_text(report):
+        text += f"；要人決定的：{listed}"
     return text
 
 
@@ -600,9 +623,8 @@ def patrol(logs: Path) -> None:
         f"{line}；上次清理 台北 {when}，刪 {removed(last)} 項"
         + (f"，沒清：{'；'.join(skipped)}" if skipped else "")
     )
-    listed = [x for x in last.get("listed") or [] if x.get("issue")]
-    if listed:
-        print(f"  只列不刪（那時的大小）：{'、'.join(item_text(x) for x in listed)}")
+    if listed := listed_text(last):
+        print(f"  只列不刪（那時的大小）：{listed}")
 
 
 def tick(logs: Path, names: str, problem: str) -> None:
