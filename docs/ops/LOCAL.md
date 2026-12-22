@@ -27,6 +27,7 @@ CLI、主機登入與容器排程可選 Claude 或 Codex，見[代理切換](AGE
 # 換值：D＝副本目錄。驗收與驗證放「工具」表的 worktree 外暫存目錄底下（例如 ~/t<issue>/db）；備份放「正式位置」表的備份目錄
 D="$(cd ~ && { pwd -W 2>/dev/null || pwd; })/t<issue>/db"; mkdir -p "$D"   # Git Bash 的 pwd -W 給 C:/… 寫法，docker -v 才認得；macOS 用 pwd
 IMG="$(docker inspect -f '{{.Config.Image}}' stock-lab-api-1)"   # 正在跑的 image，例如 stock-lab-backend:v1.2.0；不寫死版本
+bash tools/ops/disk_guard.sh need --copy-of /data/stock.db --to host && \
 MSYS_NO_PATHCONV=1 docker run --rm --network none \
   -v stock-lab_stock-data:/data:ro -v "$D":/out \
   -v "$(git rev-parse --show-toplevel)/tools/ops/copy_db.py":/t/copy_db.py:ro \
@@ -36,7 +37,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --network none \
 - **為什麼這樣寫**：volume 以 `:ro` 掛、容器沒有網路，正式資料寫不到；`copy_db.py` 以 `mode=ro` 連線經 SQLite backup API 複製一份一致的快照，含 WAL（[CLI](CLI.md#測試與驗證)），所以 scheduler 與 api 照常執行，不必停。用跑著的 image（`docker inspect` 取 tag）是因為它的 SQLite 與寫入端同版本；`copy_db.py` 從 worktree 掛進去，不依賴 image 裡的版本。`MSYS_NO_PATHCONV=1` 只加在 `docker run` 這一行，不要 export：Git Bash 否則會把 `/data`、`/t` 改寫成 Windows 路徑，而 export 後容器外的 Windows Python 會把 `/c/Users` 讀成 `C:\c\Users`。
 - **沒有連線開著時**（[#486](https://github.com/YiCheng0608/stock-lab/issues/486)）：scheduler 停了、api 也沒有開著的連線時，volume 裡只有 `stock.db`，沒有 `-wal`／`-shm`。這時唯讀掛載建不出 `-shm`，`mode=ro` 開不了，`copy_db.py` 改用 `immutable=1` 開主檔（主檔就是完整的 DB），輸出的 `source_open` 是 `immutable`（平常是 `ro`）。判斷條件與部署前的 [`db_revision.py`](../../tools/ops/db_revision.py) 是同一段程式。有 `-wal` 卻沒有 `-shm`、或有 hot `-journal` 時不讀，exit 1，訊息寫出是哪個檔：先讓 api 開一次 DB（打任一個 API），再重跑。immutable 不加鎖，所以複製完時旁邊多了 `-wal`、`-shm` 或 `-journal`，或主檔的修改時間、大小變了（有程式在途中開過 DB），副本會被刪掉並 exit 1，重跑即可。不要為此把 `:ro` 拿掉。
 - **輸出**：一列 JSON，副本是 `$D/stock.db`（輸出裡的 `/out/stock.db` 是容器內路徑）。副本改名前要通過 `PRAGMA quick_check`，輸出的 `quick_check` 一定是 `ok`；不是 `ok`、備份失敗、來源中途不見都 exit 1，`$D` 不留 `stock.db.partial`。`source` 必須是 `/data/stock.db`；`alembic_version` 與 `source_latest_trading_date` 是驗收要貼的。`source_latest_trading_date` 要是最近一個交易日（當天的資料要等台北 18:30 之後的 daily 收完才有），落後就不是這個 volume 的現況，停下來查，不要拿去驗收。`$D/stock.db` 已存在時加 `--force`。
-- **大小與時間**：2026-11-05 副本約 3.0 GB；加上 quick_check 共 463 秒（不含 quick_check 約 200～230 秒，來源另有約 4 GB 的 WAL）；要留 DB 大小的磁碟。
+- **大小與時間**：2026-11-05 副本約 3.0 GB；加上 quick_check 共 463 秒（不含 quick_check 約 200～230 秒，來源另有約 4 GB 的 WAL）；磁碟要有來源（含 `-wal`）加 2 GB：命令第一行的 `disk_guard.sh need` 先量，不夠先清，仍不夠就不複製（[動工前先看空間](#磁碟不足自動清理)，#1760）。副本放 Docker volume 時拿掉 `--to host`，而且這一行要在建 volume 之前。
 - **取了以後**：副本是獨立的檔案，後續工具照各自文件對它跑（[CLI](CLI.md#測試與驗證)、[verify-stock-lab 真資料模式](../../.claude/skills/verify-stock-lab/SKILL.md#真資料模式)、[DB 深度審查](../WORKFLOW.md#任務流程)）；不要把 `-v stock-lab_stock-data` 的 `:ro` 拿掉。
 
 ### 讀 raw 的工具
@@ -98,6 +99,39 @@ mkdir -p /tmp/ev && zstd -dc ~/stock-lab-data/evidence/<n>.tar.zst | tar -xf - -
 
 Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算）或承諾檔讀不到時，該項一律留著。`compose_project` 或 `task_prefixes` 缺了或不對時不刪任何 Docker 資源、不 prune（`docker_skipped:config:<原因>`），沒有可用的前綴時目錄與 evidence 也全部留著（[Docker 清理](WORKFLOW_CONFIG.md#docker-清理)）。發佈 checkout（`release_dir_name`）看不到任務的 worktree，所以從那裡執行會拒絕。不碰的東西與完整規則見 [GUARDRAILS](../GUARDRAILS.md) 的「主機清理」列。
 
+### 磁碟不足自動清理
+
+[`tools/ops/disk_guard.py`](../../tools/ops/disk_guard.py)（#1760，入口 [`disk_guard.sh`](../../tools/ops/disk_guard.sh)）看兩個可用空間：主機的（資料目錄的 `df`）與 Docker VM 的（在正式的 scheduler 容器裡跑 `df`，它停著時改用 api，不另起容器）。兩者要分開看：OrbStack 在 VM 裡清出的空間不會馬上還給 Mac。單位是 GB（10^9 位元組）；門檻、每日時間與避開的時段在 `workflow.json` 的 `disk_guard`（[流程工具設定](WORKFLOW_CONFIG.md#鍵)）。
+
+**什麼時候清**：常駐的主機 monitor 每 10 分鐘看一次，任一個數字低於門檻就清；另外每天 04:30 後固定清一次。台北 08:15～08:50、20:20～20:50（Orca 的每日暫存檔排查）、21:15～23:30 與各段前 15 分鐘不清（單一步驟最久 15 分鐘，不會跨進去）。清過之後至少隔 3 小時才會再自動清。同時觸發只跑一次（`logs/disk-guard.lock`）。容器裡的備援 monitor（`--once`）不清。
+
+**清什麼**（任務還開著也清，都不強制刪；`builder prune` 的 `-f` 只是不跳詢問）：
+
+| 清什麼 | 條件 |
+| --- | --- |
+| `research-*` 容器 | 已停止超過 24 小時 |
+| 任務的 image（`t<n>`、`task-<n>`，規則同上表） | 沒有任何容器（含已停止的）在用，建立與打 tag 都超過 24 小時 |
+| 匿名 volume（**現在只列不刪**：`disk_guard` 的 `anonymous_volumes` 是 `"delete"` 才刪，其他值或沒有這個鍵都只列） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有容器引用、建立超過 24 小時 |
+| build cache | 沒有 build 在跑（`docker buildx history ls`）。平常只清 24 小時沒用到的；低於派工下限、或派工與副本的空間真的不夠時才全清（之後的 build 要從頭來） |
+
+有名字的 volume 一律不刪：研究 volume 沒有容器掛載時，看起來也像沒人用。清單或時間讀不到的，由它決定的東西都留著。`compose_project`、`task_prefixes` 不能用時什麼都不刪。
+
+**只列不刪**：上表的匿名 volume（設定不是 `"delete"` 時）、放超過 12 小時的 DB 副本 volume（`task-<n>_db`），與其他超過 1 GB 的 volume、image、容器、build cache，記在報告的 `listed`；有單號的與匿名 volume（合計一項）由 `patrol.sh` 印出來。
+
+**結果在哪**：最近一次的報告是 `<資料目錄>/logs/disk-guard.json`（清理前後的可用空間、每一項的結果、`listed`、前 5 大占用 `largest`），`monitor.log` 記一列 `disk_guard`。清完仍低於門檻時，monitor 發 `disk_low` 事件喚醒統籌，附前 5 大占用；一直不足時 12 小時才再發一則。`patrol.sh` 每次印一行「磁碟：…」，低於門檻或讀不到都寫明。
+
+手動跑（主機、任一 checkout）：
+
+```bash
+bash tools/ops/disk_guard.sh run --dry-run   # 只列出會刪什麼，不刪、不寫檔
+bash tools/ops/disk_guard.sh run             # 現在清；避開的時段或另一次正在跑時 exit 3
+```
+
+**動工前先看空間**：不夠就先清，清完仍不夠就以 1 結束，印出還差多少與最大的占用，由統籌排隊。
+
+- **派工**：`dispatch.sh` 在 fetch 與建 worktree 之前跑 `disk_guard.sh need`。低於開始清的門檻（15／12 GB）先清，3 小時內清過就不重複；清完仍低於派工下限（`dispatch_host_min_gb`、`dispatch_docker_min_gb`，各 8 GB）才不派。檢查本身失敗也照派並寫明。量不到的那個數字不擋派工，只在 stderr 寫「讀不到」：量不到不代表不夠，而且派工本身幾乎不占空間。
+- **DB 副本**：先跑 `disk_guard.sh need --copy-of /data/stock.db`，要的空間是來源加 `-wal` 再加 2 GB。副本放 Docker volume 用預設，放主機目錄加 `--to host`。大小或空間量不到就不做。要接在 `docker run` 前面（`&&`）：`docker run -v <名稱>:…` 會先建好 volume，之後才輪到 `copy_db.py`。`copy_db.py` 自己在寫任何檔之前也會再量一次目的地，不夠或量不到就 exit 1、什麼都不留；直接在主機跑時它會先清，單獨掛進容器時沒有 docker 可用，清理靠前面那一步。
+
 ### Claude Code 的 session 紀錄（`~/.claude/projects`）
 
 `sweep.sh` 不清這裡；要清時手動照下面做（[#1434](https://github.com/YiCheng0608/stock-lab/issues/1434) 決定 [7573806180](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573806180)）。每個專案目錄（`<專案>`，由 session 開啟的目錄推得）底下有 session 紀錄 `<session id>.jsonl`，與同名目錄裡的 `subagents/`、`tool-results/`。2026-12-10 全部約 1.0 GB，管理 checkout 那個專案（統籌的 session）占一半（[#1434 AC-4 第 7 項](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7573691691)）。
@@ -128,7 +162,7 @@ find . -mindepth 3 -maxdepth 3 -type d \( -name subagents -o -name tool-results 
 | --- | --- | --- |
 | OrbStack VM（btrfs，上限 64G） | VM 內已用 57G、可用 7.8G；主機上的磁碟檔 agent 量不到（macOS 權限），推算約 68 GB | 約 2.65 GB（正式 DB 約 2 GB、正式 raw 約 0.65 GB） |
 | 研究 volume | 45.7 GB：DB 27.4 GB（索引 9.7 GB）、raw 18.4 GB。2026-12-23 是 30.6 GB：DB 17.1 GB（其中可重用的空頁 0.35 GB）、raw 9.9 GB、`us_patents` 3.5 GB | 隨回補 |
-| 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB | 見上 |
+| 正式 volume | 9.4 GB：DB 5.45 GB、raw 3.6 GB、日誌 0.33 GB。2026-12-23 是 6.9 GB：DB 6.10 GB（其中可重用的空頁 0.49 GB）、raw 0.77 GB、日誌 0.06 GB | 見上 |
 | image＋build cache | 約 2.7 GB＋2.46 GB | |
 | 部署前備份 | 一份，已壓縮（0.64 GiB；原 5.0 GiB，2026-12-10 就地壓縮，[#1434 7574073933](https://github.com/YiCheng0608/stock-lab/issues/1434#issuecomment-7574073933)） | |
 | `stock-lab-data/evidence` | 1.8 GiB | 結案時累積 |
@@ -146,6 +180,7 @@ VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回�
 | `evidence/` 已關單打包 `tar.zst` | 主機約 1.5 GB | 使用者同意（#1 [7574022768](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7574022768)），[#1440](https://github.com/YiCheng0608/stock-lab/issues/1440) 已做（[主機清理](#主機清理)），待讀回 |
 | 研究 DB 瘦身：刪 53 個重複索引（migration `0071`，正式 DB 也刪）、`data_quality` 的 `instrument` 列只記狀態變化（正式 DB 月增也變小）、研究 DB 刪舊列與衍生表的列，再 `VACUUM INTO` 換檔 | VM 約 9 GB；正式 DB 索引約 0.2 GB | [#1442](https://github.com/YiCheng0608/stock-lab/issues/1442)（使用者同意，#1 7574022768）：步驟見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-瘦身1442)；研究 volume 實刪與換檔等 [#1439](https://github.com/YiCheng0608/stock-lab/issues/1439) 實轉完、VM 可用 >20 GB |
 | 研究 DB 的 JSON 欄壓縮 | DB 內約 0.35 GB 空頁給新資料用，檔案不變小（JSON 內容縮短 1.02 GB，大多留在原頁內） | [#1736](https://github.com/YiCheng0608/stock-lab/issues/1736)：2026-12-23 已轉換，見 [RESEARCH_DB](RESEARCH_DB.md#研究-db-的-json-壓縮1736) |
+| 正式 DB 的 JSON 欄壓縮第一階段（`ingestion_runs`、`group_daily_scores`、`group_daily_score_archive`） | DB 內約 0.49 GB 空頁（119,803 頁）給新資料用，檔案不變小（JSON 內容從 541 MB 縮成 46 MB） | [#1754](https://github.com/YiCheng0608/stock-lab/issues/1754)：2026-12-23 已轉換；第二階段要做再問使用者（#1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241)） |
 
 **評估過、決定不做的**：
 
@@ -153,7 +188,7 @@ VM 內刪掉的空間會還給 macOS，所以 VM 內省下的主機也拿得回�
 | --- | --- |
 | 刪上一版 backend image（例如 v1.2.108） | 和現行版共用 2.298 GB，獨有只有約 37 MB；留著是回退用 |
 | 刪研究 raw 裡和正式 raw 同雜湊的 sitca 檔（673 檔、約 0.5 GB） | 研究 DB 的 `raw_payloads` 指著研究 volume 的路徑，刪了要靠 `--fallback-raw-dir` 掛正式 raw 才讀得到；raw 壓縮後只剩約 50 MB |
-| 正式 DB `VACUUM` | freelist 是 0，沒有空頁可收 |
+| 正式 DB `VACUUM` | 2026-12-23 JSON 壓縮後有約 0.49 GB 空頁，新資料會先用掉；換檔要另外約 6 GB 空間，還要停排程 |
 | 刪研究 DB 的 `ingestion_runs` | 回補續跑、coverage 與研究報告都讀舊列；刪了會重抓、報缺 |
 | 刪研究 DB 的原始資料表（`market_bars`、`chip_snapshots`、`events` 等） | 研究工具與登記的輪在用，只能從 raw 重讀、沒有一鍵重來 |
 | 重設 OrbStack VM | 會清空所有 volume |

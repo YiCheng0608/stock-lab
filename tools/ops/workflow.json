@@ -17,5 +17,14 @@
   "event_sources": ["stock_lab_events"],
   "outbound_checks": ["quote_guard"],
   "guard_rules": "stock_lab_guard",
-  "ci_rules": "stock_lab_checks"
+  "ci_rules": "stock_lab_checks",
+  "disk_guard": {
+    "host_min_gb": 15,
+    "docker_min_gb": 12,
+    "dispatch_host_min_gb": 8,
+    "dispatch_docker_min_gb": 8,
+    "daily_at": "04:30",
+    "quiet": [["08:15", "08:50"], ["20:20", "20:50"], ["21:15", "23:30"]],
+    "anonymous_volumes": "list"
+  }
 }
