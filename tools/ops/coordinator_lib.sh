@@ -880,3 +880,30 @@ memory_check() {
     { sub(/^memory_check: /, ""); printf "%s%s", n++ ? "；" : "", $0 }')"
   return "$rc"
 }
+
+# close_tab HANDLE: closes the terminal's whole tab and reads back that Orca lists it no more
+# (#1761; take_over.sh, close_task.sh). One already gone, with a tab closed before it, is
+# closed. Returns 1 when a call fails or it is still listed after some seconds. --tab is not
+# what keeps Orca from opening the tab again: end_session.py is.
+tab_listed() { # 0 listed, 1 not, 2 not known
+  local listing
+  listing="$(orca terminal list --json 2>/dev/null)" && printf '%s' "$listing" | cj ok >/dev/null 2>&1 || return 2
+  printf '%s' "$listing" | grep -q -F "\"$1\"" && return 0
+  ! printf '%s' "$listing" | grep -q -E '"truncated": *true' || return 2
+  return 1
+}
+close_tab() {
+  local try rc
+  tab_listed "$1"
+  rc=$?
+  [ "$rc" = 1 ] && return 0
+  [ "$rc" = 0 ] || return 1
+  orca terminal close --terminal "$1" --tab --json 2>/dev/null | cj ok >/dev/null 2>&1 || return 1
+  for try in 1 2 3; do
+    tab_listed "$1"
+    rc=$?
+    [ "$rc" = 1 ] && return 0
+    sleep 1
+  done
+  return 1
+}

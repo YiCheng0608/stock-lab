@@ -66,7 +66,10 @@ def test_close_task_removes_everything_and_unlinks_junctions_first(
     assert line["board"] == "完成"
     orca = close.calls("orca")
     closed = [c for c in orca if c.startswith("terminal close")]
-    assert [c.split()[3] for c in closed] == ["term_agent", "term_shell"]
+    assert closed == [
+        f"terminal close --terminal {t} --tab --json"
+        for t in ("term_agent", "term_shell")
+    ]
     rm = next(i for i, c in enumerate(orca) if c.startswith("worktree rm"))
     assert all(orca.index(c) < rm for c in closed)
     assert f"--worktree {REPO_ID}::{close.wt.as_posix()} --force" in orca[rm]
@@ -1980,3 +1983,27 @@ def test_close_task_stops_when_the_branch_cannot_be_deleted(
     assert not [c for c in close.calls("gh") if "updateProjectV2" in c]
     assert "task/282-dryrun" in close.branches()
     assert (close.extra / "deps" / "a.txt").is_file()
+
+
+def test_close_task_stops_when_a_tab_is_still_there(close: Harness) -> None:
+    """#1761: the closed tab is read back; still listed, the worktree stays."""
+    close.write("close_ignored", "")
+    result = close.close_task(close.extra)
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert (
+        "terminal close 失敗，或關了以後還在：term_agent" in _json_line(result)["error"]
+    )
+    assert close.wt.exists() and close.extra.exists()
+
+
+def test_close_task_takes_a_terminal_closed_with_its_tab(close: Harness) -> None:
+    """Two terminals in one tab: the first close takes both, and that is no failure."""
+    path = close.fake / "orca_terminal_list.json"
+    doc = json.loads(path.read_text("utf-8"))
+    for row in doc["result"]["terminals"][:2]:
+        row["tabId"] = "tab-1"
+    path.write_text(json.dumps(doc), "utf-8")
+    result = close.close_task(close.extra)
+    assert result.returncode == 0, result.stdout + result.stderr
+    closed = [c for c in close.calls("orca") if c.startswith("terminal close")]
+    assert closed == ["terminal close --terminal term_agent --tab --json"]
