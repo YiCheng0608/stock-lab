@@ -176,8 +176,8 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 專利公告公報（核准案與申請人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `patent.xml`（`index.xml` 缺公告日、申請日、種類與引證，不用） | 2013-01（卷 40 第 1 期） | 2012 以前只有回溯文字檔，一案一檔 | **已選定**（使用者同意 #1 [7582403216](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7582403216)）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#專利公報1522)（[#1522](https://github.com/YiCheng0608/stock-lab/issues/1522)）；TWCA 根憑證 2036-10-31 到期（[專利公報](#專利公報)） |
 | 商標註冊案公報（核准註冊案與商標權人，含下市公司） | 智慧局 `ftps://ftp.tipo.gov.tw/` 每期 `RegContent.xml`（期別清單 `cloud.tipo.gov.tw` 的 `bulletin/detail`） | 2011-09（卷 38 第 17 期） | 期別清單沒有更早的；2011-09～2014-07 是 2014-08 事後一次上架 | **已選定**（使用者同意 #1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#商標公報1748)（[#1748](https://github.com/YiCheng0608/stock-lab/issues/1748)）（[商標公報](#商標公報)） |
 | 美國核准專利（權利人與國別、CPC、美國專利之間的引證，含台灣上市櫃與下市公司） | Zenodo record 15783125（PatentsView 最終版）`zenodo.org/api/records/15783125/files/<檔名>/content` | 1976-01（核准年），**凍結到 2024-12-31** | 2025 年以後的版本在 USPTO ODP，要 MyUSPTO 帳號，不用 | **已選定**（使用者同意 #1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點）；只回補研究 DB（[美國專利（PatentsView）](#美國專利patentsview)，#1747） |
-| 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | — | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同意後只回補研究 DB（研究候選清單 #1314 第 50 項，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
-| 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380、8383） | 2001-01（民國 90 年 1 月） | 1981～2000 是另一個資料集（8379，按國別） | **已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）；同 #1314 第 50 項（[財政部進出口貿易統計](#財政部進出口貿易統計)） |
+| 外銷訂單（總額、11 類貨品、地區、海外生產比）與工業生產指數（236 個行業，月） | 經濟部統計處 `service.moea.gov.tw/EE520/opendata/` 的 CSV | 外銷訂單 1984-01（民國 07301）；工業生產指數 1982-01（07101），各行業起點不同 | — | **已選定**（#1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857)）；只回補研究 DB（#1776，[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)） |
+| 進出口貿易值（主要貨品、HS 21 類，月） | 財政部統計處 `web02.mof.gov.tw/njswww/webMain.aspx`（data.gov.tw 8380 出口、8381 進口、8383） | 2001-01（民國 90 年 1 月） | 1981～2000 是另一個資料集（8379，按國別） | **已選定**（#1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857)）；只回補研究 DB（#1776，[財政部進出口貿易統計](#財政部進出口貿易統計)） |
 | 職類別薪資調查（中行業 × 職類的受僱員工人數與薪資，年） | 勞動部 `statdb.mol.gov.tw` 的一表一檔（99～108、110 年，xls／xlsx）與報告 PDF（109、111～114 年） | 99 年 7 月（2010），可得 2011-06 底（次年 6 月最後一個交易日收盤後） | 97、98、95、92 年 403（不存在）；92～95、97～98 年的動態查詢只有大行業 | **已選定**（#1 [7605412766](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7605412766)、[7606238098](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7606238098)）；只回補研究 DB，研究 DB 已補 99～114 年（2026-12-12，[職類別薪資調查](#職類別薪資調查)，#1487） |
 | 原油、天然氣現貨價（Brent、WTI、Henry Hub，日） | EIA `www.eia.gov/dnav/pet/hist_xls/RBRTEd.xls`、`RWTCd.xls`，`www.eia.gov/dnav/ng/hist_xls/RNGWHHDd.xls` | WTI 1986-01-02、Brent 1987-05-20、Henry Hub 1997-01-07 | 檔內沒有更早的；Henry Hub 2005～2007 年每年只有 58～194 日 | **已選定**（#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)）；只回補研究 DB，命令與規則見 [RESEARCH_DB](ops/RESEARCH_DB.md#原物料與能源價格1559)（[#1559](https://github.com/YiCheng0608/stock-lab/issues/1559)）；註明「Source: U.S. Energy Information Administration」（[原物料與能源價格](#原物料與能源價格)） |
 | 進口物價指數（HS 類、章，月，美元與新台幣計價） | 主計總處 `ws.dgbas.gov.tw` 的 `pr0301a1m.xml`、`pr0302a1m.xml`（data.gov.tw 8240、8241） | 總指數 1981-01；原油 1991-01；72 鋼鐵 1998-01；各項起點不同 | — | **已選定**（現有機構的新用途，#1 [7646562862](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7646562862)）；同上 |
@@ -1246,7 +1246,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
     - **投資地點不是營收地點**：沒有營收的地區別（見[評估過沒有免費來源的資料](#評估過沒有免費來源的資料)）。
     - **租稅天堂控股**：薩摩亞（219）、英屬維京群島（226）、開曼（32）等控股公司很多（2023Q4 三者合計 1,843 列），遮住真正的營運地；回補單給這些代碼加旗標。
     - **2013～2018 是 XML，2019 起是 inline XBRL**，兩種都要讀；損益是金額，換成占比要用母公司的損益當分母。
-  - **區域市場報酬**：用現有 FinMind `USStockPrice` 的美股國家 ETF（EWY 2003 起、FXI 與 EWJ 2010 起），這個新用途和新機構一起問使用者（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)）。
+  - **區域市場報酬**：用現有 FinMind `USStockPrice` 的美股國家 ETF，EWY（2000-05-12 起）、FXI（2004-10-08）、EWJ 與 EWH（1996-03-18）、SPY（1993-01-29），含還原價；使用者同意（#1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857)），只寫研究 DB 的 `country_etf_daily`（[#1776](https://github.com/YiCheng0608/stock-lab/issues/1776)）。
   - 可得日：#1096 的實際上傳時間（[季報的實際上傳時間](#季報的實際上傳時間)），沒有的用法定期限。
 - **`xbrl_investees`、`xbrl_mainland_investees`、`xbrl_text_blocks`**（[#1466](https://github.com/YiCheng0608/stock-lab/issues/1466)，0075，實作在 [`worker/xbrl_notes.py`](../backend/worker/xbrl_notes.py)，命令 `fundamentals xbrl-notes-apply`，見 [CLI](ops/CLI.md) 與 [RESEARCH_DB](ops/RESEARCH_DB.md)）：上一點的三類資料，只在研究 DB 寫，正式 DB 是空表、沒有 daily 步驟。
   - **寫給誰、讀哪一份**：同 `quarterly_statements`（#1083）：`t163sb04`（或快照）同季列的 EPS 和整包相同的標的，以及日線在窗口內的 `delisted`／`transferred` 標的（含之後下市、轉板）；一家一份，合併 `cr` 優先，其次個體 `ir`、`er`（`quarterly_xbrl.best_members`）。命令只讀第四季：範圍裡有 Q1～Q3 而沒加 `--only-q4` 時拒絕（`failed`），因為 Q1～Q3 還要外國發行人 Q2 的期限（#1101），這裡沒做。讀不了的成員（`parse_instance` 拒絕、同一列同一 element 兩個不同值、inline 用 `tupleRef` 把事實或 tuple 指進這裡讀的表、或指到不存在的 tuple）整家不寫、計 `unreadable`。金控（`fh`）與 1409、1718 的逾期放款表用 `tupleRef` 排 tuple，不在讀的表裡，照讀。
@@ -2125,28 +2125,30 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 ### 外銷訂單與工業生產指數
 
-經濟部統計處的外銷訂單與工業生產指數開放資料，[#1458](https://github.com/YiCheng0608/stock-lab/issues/1458) 評估後**已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)；研究候選清單 #1314 第 50 項，之後的假設：產業訂單或出口的意外變動慢慢反映到產業股價，機制同 Hong, Torous & Valkanov 2007，沒有找到外銷訂單預測產業報酬的實證文獻，和[產業關聯表](#產業關聯表)的 CS2 同屬「產業資訊擴散慢」）。同意後只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)第 1、2 項）。使用者回覆前不再對 `service.moea.gov.tw` 送請求。實測見 [#1458 回報 7591263387](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591263387)第 ④ 節。
+經濟部統計處的外銷訂單與工業生產指數開放資料，[#1458](https://github.com/YiCheng0608/stock-lab/issues/1458) 評估後**已選定**（使用者同意 #1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點），由 [#1776](https://github.com/YiCheng0608/stock-lab/issues/1776) 回補進研究 DB 的 `industry_macro_monthly`（命令、可得日與限制見 [RESEARCH_DB「產業月數列與國家 ETF」](ops/RESEARCH_DB.md#產業月數列與國家-etf1776)；研究候選清單 #1314 第 50 項，之後的假設：產業訂單或出口的意外變動慢慢反映到產業股價，機制同 Hong, Torous & Valkanov 2007，沒有找到外銷訂單預測產業報酬的實證文獻，和[產業關聯表](#產業關聯表)的 CS2 同屬「產業資訊擴散慢」）。只回補進研究 DB，migration 兩邊同 schema、正式 DB 只建空表，正式 daily 不抓（[決定 7591638840](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591638840)第 1、2 項）。實測見 [#1458 回報 7591263387](https://github.com/YiCheng0608/stock-lab/issues/1458#issuecomment-7591263387)第 ④ 節。
 
 - **來源**：經濟部統計處是**新機構**（經濟部的其他署另見[評估過暫不收的來源](#評估過暫不收的來源)）。CSV 都在 `https://service.moea.gov.tw/EE520/opendata/`，一個檔就是全部歷史，沒有日期參數：
   - 外銷訂單總額 `b.csv`（data.gov.tw [6845](https://data.gov.tw/dataset/6845)）：美元與新臺幣兩欄，1984-01～最新月。
-  - 11 類貨品各一個檔（`經濟部統計處_外銷訂單_<貨品>.csv`）：資訊通信（[16361](https://data.gov.tw/dataset/16361)）、電子（[16362](https://data.gov.tw/dataset/16362)）、光學器材（88817）、基本金屬（88815）、塑橡膠（62443）、化學品（62442）、機械（88816）、電機（162492）、紡織（124177）、運輸工具（173802）、礦產品（101461）。
-  - 按地區（[101580](https://data.gov.tw/dataset/101580)）：美國、日本、中國大陸及香港、東協、歐洲、其他；海外生產比（62445）。
-  - 工業生產指數 `d.csv`（[6607](https://data.gov.tw/dataset/6607)，8.5 MB）：236 個行業代碼，細到 4 碼（例 2611 積體電路、2630 印刷電路板），基期 110 年＝100，1982-01（07101）起，各行業起點不同。
+  - 11 類貨品各一個檔（`經濟部統計處_外銷訂單_<貨品>.csv`；檔名以 data.gov.tw 登記的為準，運輸工具是 `統計處外銷訂單_運輸工具.csv`）：資訊與通信產品（[16361](https://data.gov.tw/dataset/16361)）、電子（[16362](https://data.gov.tw/dataset/16362)）、光學器材（88817）、基本金屬（88815）、塑橡膠（62443）、化學品（62442）、機械（88816）、電機（162492）、紡織（124177）、運輸工具（173802）、礦產品（101461）。
+  - 按地區（[101580](https://data.gov.tw/dataset/101580)）：美國、日本、中國大陸及香港、東協、歐洲、其他；海外生產比（62445，按貨品 11 類加總計與其他，1999-01 起）。
+  - 工業生產指數 `d.csv`（[6607](https://data.gov.tw/dataset/6607)，8.5 MB）：236 個行業代碼，細到 4 碼（例 2611 積體電路、2630 印刷電路板），基期 110 年＝100，1982-01（07101）起，各行業起點不同；鍊鋁業（2421）來源沒有 1983～1985 年的列。
   - 欄位：統計項目、貨品別或行業代碼、資料期（民國年月 `YYYMM`）、統計值、計量單位。
-- **授權**：各資料集頁的「政府資料開放授權條款－第 1 版」（[條款](https://data.gov.tw/license)）：免費，可重製、改作、公開傳輸，要註明出處。`service.moea.gov.tw` 沒有 robots.txt（404）；`www.moea.gov.tw` 的 robots.txt 只擋 `/MNS_OLD/`。使用者同意的條件建議同[產業關聯表](#產業關聯表)。
+- **授權**：各資料集頁的「政府資料開放授權條款－第 1 版」（[條款](https://data.gov.tw/license)）：免費，可重製、改作、公開傳輸，要註明出處。`service.moea.gov.tw` 沒有 robots.txt（404）；`www.moea.gov.tw` 的 robots.txt 只擋 `/MNS_OLD/`。使用條件：只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo。統計處的查詢網頁（`EE520/investigate/`）擋自動請求（2026-12-23 回 Cloudflare 403），不抓。
 - **可得日**（決定第 4 項）：統計處的[外銷訂單調查說明](https://www.moea.gov.tw/Mns/dos/content/Content.aspx?menu_id=6805)寫「資料月次月 20～23 日」發布，2015 年的新聞稿是 16:00；發布日曆要 JS，沒有查到每月的日子。所以外銷訂單與工業生產指數一律用**資料月次月 23 日之後的第一個交易日**，23 日當天不算。
-- **只有最新版**：CSV 是修正後的值，沒有當時公布的版本。回補單在 [RESEARCH_DB](ops/RESEARCH_DB.md) 寫明；登記用到這些數列的研究輪要列為限制，並寫明對結果可能偏向哪一邊。每月重抓、存版本要等研究有結果再加。
-- **對到產業**：11 類貨品經 #1453 的 [`io_sector_map.json`](../tools/research/io_sector_map.json) 對到 TWSE 產業代碼：完全對到 13 個（03、05、06、10、11、12、21、24～28、31），部分對到 3 個（04、22、23）。完全對到的產業成分股 2013-12-31 936 檔（之後下市 95）、2016-12-30 985（77）、2023-12-29 1,061（17）；產業成分表從 2013-01 起。
+- **只有最新版**：CSV 是修正後的值，沒有當時公布的版本。方向見 RESEARCH_DB 的限制；登記用到這些數列的研究輪要列為限制，並寫明對結果可能偏向哪一邊。每月重抓、存版本要等研究有結果再加。
+- **對到產業**：11 類貨品經 [`export_order_sector_map.json`](../tools/research/export_order_sector_map.json) 與 #1453 的 [`io_sector_map.json`](../tools/research/io_sector_map.json) 對到 TWSE 產業代碼：完全對到 13 個（03、05、06、10、11、12、21、24～28、31），部分對到 3 個（04、22、23）。完全對到的產業成分股 2013-12-31 936 檔（之後下市 95）、2016-12-30 985（77）、2023-12-29 1,061（17）；產業成分表從 2013-01 起。
 - **成本**：外銷訂單約 14 個檔（< 3 MB）、工業生產 1 個（約 8.5 MB）；之後每月同樣的數量。
 
 ### 財政部進出口貿易統計
 
-財政部統計處的進出口貿易值，評估與狀態同[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)：**已評估、等使用者同意新來源**（#1 [7591627401](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7591627401)，#1314 第 50 項）。使用者回覆前不再對 `web02.mof.gov.tw` 送請求。
+財政部統計處的進出口貿易值，評估、狀態與使用條件同[外銷訂單與工業生產指數](#外銷訂單與工業生產指數)：**已選定**（#1 [7941424857](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7941424857) 第 3 點，#1314 第 50 項），同一張回補單。
 
 - **來源**：財政部統計處是**新機構**。統計資料庫查詢 `GET https://web02.mof.gov.tw/njswww/webMain.aspx?sys=220&ym=9000&kind=21&type=4&funid=<表>&cycle=41&outmode=12&compmode=00&outkind=1&fld0=1&codlst0=<欄位選擇字串>&utf=1`，`outmode=12` 回 CSV，`ym` 是起始年月（民國）：
-  - 出口值按主要貨品（`funid=i8121`，data.gov.tw [8380](https://data.gov.tw/dataset/8380)）：24 欄，含電子零組件、機械、資通與視聽產品、塑膠、基本金屬，2001-01～2026-11（12-10 已有 11 月）。
-  - 按 HS 21 類（`funid=i8141`，[8383](https://data.gov.tw/dataset/8383)）：這次的 `codlst0` 只問到總計，回補單要補對欄位選擇字串。
-  - 另有 HS × 主要國別（[28573](https://data.gov.tw/dataset/28573)）、按國別（[15392](https://data.gov.tw/dataset/15392)）、對各國出口按主要貨品（28536～28541），這次沒有抓。
+  - 出口值按主要貨品（`funid=i8121`，data.gov.tw [8380](https://data.gov.tw/dataset/8380)）：24 欄，含電子零組件、機械、資通與視聽產品、塑膠、基本金屬，2001-01～2026-11（12-10 已有 11 月）。這個資料集**只有出口**，登記的欄位沒有礦產品、化學品與運輸工具，要用 HS 類補。
+  - 進口值按主要貨品（`funid=i8122`，[8381](https://data.gov.tw/dataset/8381)）：20 欄，起訖相同。
+  - 按 HS 21 類（`funid=i8141`，[8383](https://data.gov.tw/dataset/8383)）：登記的字串（`codlst0=11&codspc1=0`）只回總計；改成 `codlst0=11&codlst1=<130 個 1>`，一次回出口與進口各 119 欄（總計、21 類、96 章與其他），單位千美元。研究 DB 只收總計與 21 類，章留在 raw。
+  - 另有 HS × 主要國別（[28573](https://data.gov.tw/dataset/28573)）、按國別（[15392](https://data.gov.tw/dataset/15392)）、對各國出口按主要貨品（28536～28541），不抓。
+  - 表裡另有年合計列（「90年」）與當年累計列（「115年 (1~11月)」），不是月份，不收；`－` 是沒有數值，存空值。
 - **授權**：同上，data.gov.tw 資料集頁的政府資料開放授權條款第 1 版。`web02.mof.gov.tw` 沒有 robots.txt（回錯誤頁）。
 - **可得日**（決定第 4 項）：確切發布時刻沒有查，用**資料月次月 15 日之後的第一個交易日**。只有最新版，限制同上一節。
 - **成本**：2～4 個請求，< 1 MB；之後每月同樣的數量。
