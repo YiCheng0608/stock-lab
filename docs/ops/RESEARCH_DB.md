@@ -2088,7 +2088,7 @@ docker run -d --name research-1121-foreign "${R[@]}" "$IMG" \
 
 **三步**（[CLI](CLI.md#現有-worker-cli)）：
 
-1. `finmind-insti plan --dir DIR`：讀研究 DB，把這段有日線的上櫃普通股寫進 `DIR/targets.json`。
+1. `finmind-insti plan --dir DIR`：讀研究 DB，把這段有日線的上櫃普通股寫進 `DIR/targets.json`（2026-12-23 是 789 檔）。研究的母體是 `stock` 加 `ipo`，這裡只收 `stock`；`ipo_with_bars` 是這段有日線的 `ipo` 檔數，2026-12-23 是 0，不是 0 就要把條件改成兩種都收。
 2. `finmind-insti fetch --dir DIR`：一檔一個請求，存成 `DIR/raw/<代號>.json`，請求記在 `DIR/requests.jsonl`。**不開 DB**，所以研究 volume 有別人在寫時也能跑，`DIR` 用主機目錄。間隔 14.5 秒（每小時約 248 個，匿名上限 300）；台北 07:00～08:50、21:15～23:30 與偶數整點前後 10 分鐘會自己等。不重試；401／402／403／429 立刻停，其他失敗連續 3 個就停。重跑只問缺的。
 3. `finmind-insti apply --dir DIR --dry-run` 看每年檔數、列數與缺口，再拿掉 `--dry-run` 寫入：0 個請求，raw 這時才存進研究 raw。一檔一個 commit，中斷可重跑，全部寫過就寫 0 列。
 

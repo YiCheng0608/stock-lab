@@ -334,11 +334,14 @@ def test_plan_lists_tpex_stocks_with_a_bar_in_the_range(db, tmp_path):
     stock(db, "9903", days=(OFFICIAL_DAY,))
     stock(db, "9904", instrument_type="etf")
     stock(db, "9905", exchange="TWSE")
+    stock(db, "9906", instrument_type="ipo")
+    stock(db, "9907", instrument_type="ipo", days=(OFFICIAL_DAY,))
     out = fi.plan(db, tmp_path)
     assert json.loads((tmp_path / "targets.json").read_text()) == {
         "symbols": ["9901", "9902"]
     }
     assert out["by_status"] == {"active": 1, "delisted": 1}
+    assert out["ipo_with_bars"] == 1
     assert "start_date=2007-04-23&end_date=2014-11-28" in out["example"]
 
 

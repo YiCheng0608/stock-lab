@@ -199,11 +199,11 @@ def _raw_path(directory: Path, symbol: str) -> Path:
 
 
 def plan(db: Session, directory: Path) -> dict[str, Any]:
-    rows = db.execute(
-        select(Instrument.symbol, Instrument.status)
+    found = db.execute(
+        select(Instrument.symbol, Instrument.status, Instrument.instrument_type)
         .where(
             Instrument.exchange == EXCHANGE,
-            Instrument.instrument_type == "stock",
+            Instrument.instrument_type.in_(("stock", "ipo")),
             select(MarketBar.id)
             .where(
                 MarketBar.instrument_id == Instrument.id,
@@ -214,6 +214,7 @@ def plan(db: Session, directory: Path) -> dict[str, Any]:
         )
         .order_by(Instrument.symbol)
     ).all()
+    rows = [(symbol, status) for symbol, status, kind in found if kind == "stock"]
     symbols = [symbol for symbol, _status in rows]
     _write_json(directory / "targets.json", {"symbols": symbols})
     return {
@@ -221,6 +222,8 @@ def plan(db: Session, directory: Path) -> dict[str, Any]:
         "requests": 0,
         "targets": len(symbols),
         "by_status": dict(sorted(Counter(status for _s, status in rows).items())),
+        # The studies take stock and ipo; not 0 means the targets miss some of them.
+        "ipo_with_bars": len(found) - len(rows),
         "answered": sum(_raw_path(directory, symbol).is_file() for symbol in symbols),
         "example": request_url(symbols[0]) if symbols else None,
     }
