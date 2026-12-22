@@ -80,6 +80,14 @@ def no_quant_review(monkeypatch):
     monkeypatch.setattr(quant_review, "ENABLED", False)
 
 
+@pytest.fixture(autouse=True)
+def only_v2(monkeypatch):
+    """The first challengers: the second (#1741) are test_ai_challenger_v3's."""
+
+    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSIONS", (HOLD_V2,))
+    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSIONS", (SHORT_V2,))
+
+
 @pytest.fixture
 def db(request):
     return request.getfixturevalue("premarket_db")
@@ -415,8 +423,6 @@ def test_the_challengers_are_their_champions_checks_on_new_prompts():
         text = ai_list_reading.prompt_text(v2)
         assert ai_list_reading._sha256(text) == ai_list_reading.PROMPTS[v2]
         assert "securities_lending" in text and "day_trade" in text
-    assert ai_list_reading.CHALLENGER_VERSION == HOLD_V2
-    assert ai_short_reading.CHALLENGER_VERSION == SHORT_V2
 
 
 # --- AC-2: the run ------------------------------------------------------------------
@@ -496,7 +502,7 @@ def test_the_challenger_follows_the_champion(hold_env):
         for prefix in (
             "--- champion status=done",
             "--- stored reading_id=",
-            "--- challenger input session_date=2026-11-24",
+            "--- challenger input prompt_version=ai_hold_v2 session_date=2026-11-24",
             "--- challenger status=done",
             "--- challenger stored reading_id=",
             "--- result status=done",
@@ -559,8 +565,8 @@ def test_an_error_in_the_challenger_is_caught(hold_env, monkeypatch):
     assert [row.role for row in _readings(hold_env.db)] == ["champion"]
     log = _log(hold_env)
     assert (
-        '--- challenger status=failed reason=error:RuntimeError detail="no table"'
-        in log
+        "--- challenger status=failed reason=error:RuntimeError"
+        ' prompt_version=ai_hold_v2 detail="no table"' in log
     )
     assert "--- result status=done" in log
 

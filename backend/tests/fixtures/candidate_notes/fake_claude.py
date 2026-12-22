@@ -97,6 +97,13 @@ def main() -> int:
             )
         )
         return 1
+    if mode == "rate_limited":
+        _out(
+            json.dumps(
+                _envelope(None, is_error=True, result="Claude AI usage limit reached")
+            )
+        )
+        return 1
     if mode == "token_expired":
         # An expired CLAUDE_CODE_OAUTH_TOKEN in -p (code.claude.com/docs/en/errors).
         envelope = _envelope(

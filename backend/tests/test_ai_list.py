@@ -90,8 +90,8 @@ def no_network(request):
 def no_challenger(monkeypatch):
     """The champion alone: the challengers (#1619) are test_ai_challenger's."""
 
-    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSION", None)
-    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSION", None)
+    monkeypatch.setattr(ai_list_reading, "CHALLENGER_VERSIONS", ())
+    monkeypatch.setattr(ai_short_reading, "CHALLENGER_VERSIONS", ())
     # Nor the quant plus AI review (#1686): test_quant_review's.
     monkeypatch.setattr(quant_review, "ENABLED", False)
 

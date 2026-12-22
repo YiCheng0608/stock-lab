@@ -15,10 +15,10 @@ The run is ``worker.ai_list``'s (#1145) with its own names: the window 08:21 to
 the skips ``non_trading_day``, ``maintenance`` (at the start and right before
 writing), ``low_memory`` and ``already_running``, and ``--dry-run``/``--dump``.
 A day without a short pool evening run is ``failed reason=no_short_pool`` with
-no call.  The challenger ``ai_short_reading.CHALLENGER_VERSION`` (``ai_short_v2``,
-#1619) follows the champion as in ``ai-list``: the champion's input with
-valuation, securities lending and day trading, ``--- challenger`` lines only;
-then the quant plus AI review (#1686, ``worker.quant_review``) on the short
+no call.  The challengers ``ai_short_reading.CHALLENGER_VERSIONS`` (``ai_short_v2``,
+#1619, then ``ai_short_v3``, #1741) follow the champion as in ``ai-list``: the
+champion's input with valuation, securities lending and day trading, v3's with the
+quarterly statements too, ``--- challenger`` lines only; then the quant plus AI review (#1686, ``worker.quant_review``) on the short
 pool's tier-5 names, ``--- quant_review`` lines only.
 
 The record is the day's log ``<logs>/ai-short-YYYYMMDD.log`` (the lines of
@@ -190,7 +190,7 @@ class _Run(ai_list._Run):
                 self._keep(db, base, outcome)
                 code = 0 if outcome.status == DONE else 1
             # After the champion's rows are committed (#1619 AC-2).
-            self._challenger(db, list_date, base, stored)
+            self._challengers(db, list_date, base, stored)
             self._quant_review(db, list_date, base)
         return code, line
 

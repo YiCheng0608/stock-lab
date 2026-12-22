@@ -42,6 +42,7 @@ from typing import Any, Callable
 import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.clock import utcnow
 from app.db import SessionLocal
@@ -853,6 +854,11 @@ def backfill_monthly_revenues(
             "warnings": warnings,
             "aborted": aborted,
         }
+        # manifest and warnings grow in place and, with expire_on_commit=False,
+        # the committed value holds the same ones: a last page that failed or was
+        # empty adds nothing to the totals, so the new dict would equal it and
+        # not be written (#1744).
+        flag_modified(run, "metadata_json")
 
     first = True
     started = clock()
