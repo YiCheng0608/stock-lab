@@ -326,6 +326,28 @@ def test_not_logged_in_stops_the_run(db, fake, monkeypatch):
     assert len(_notes(db)) == BATCH_SIZE
 
 
+def test_batches_skipped_after_a_rate_limit_are_on_the_ingestion_run(
+    db, fake, monkeypatch
+):
+    """#1744: skipped after the last call, so only the final write has them."""
+
+    monkeypatch.setenv("FAKE_CLAUDE_MODES", "rate_limited")
+    monkeypatch.setattr(candidate_notes, "BATCH_SIZE", 2)
+    _candidates(db, 5)
+    result = _run(db)
+    assert result["status"] == "failed" and len(fake()) == 1
+    assert result["batches"][0]["reason"] == "rate_limited"
+    assert [(s["batch"], s["reason"]) for s in result["skipped_batches"]] == [
+        (2, "stopped_after_rate_limited"),
+        (3, "stopped_after_rate_limited"),
+    ]
+    db.expire_all()  # read the row back, not the object the run left
+    stored = db.get(IngestionRun, result["run_id"]).metadata_json
+    assert stored["skipped_batches"] == result["skipped_batches"]
+    assert stored["batches"] == result["batches"]
+    assert stored["calls"] == 1
+
+
 def test_daily_call_limit_skips_extra_batches(db, fake, monkeypatch):
     monkeypatch.setattr(candidate_notes, "DAILY_CALL_LIMIT", 1)
     _candidates(db, 7)

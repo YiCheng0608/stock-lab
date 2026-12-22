@@ -1037,6 +1037,21 @@ def test_an_unknown_event_is_kept_and_listed(factory):
         assert db.scalar(select(FundEvent.event)) == "基金新事件"
 
 
+def test_the_end_of_a_class_is_known_as_the_source_writes_it(factory):
+    """#1744: IN2104 writes 基金級別消滅; the short form was never seen there."""
+
+    site = two_periods()
+    site.events[2026] = [
+        ("77777777A", "甲投信", "辛基金", "20260105", "基金級別消滅", "x"),
+        ("88888888A", "甲投信", "壬基金", "20260106", "級別消滅", "x"),
+    ]
+    with factory() as db:
+        result = run_backfill(db, site, "2026-01", "2026-10", feeds=["events"])
+        year = result["by_year"][0]
+        assert year["by_event"] == {"基金級別消滅": 1, "級別消滅": 1}
+        assert year["unknown_events"] == ["級別消滅"]
+
+
 # --- reread ---------------------------------------------------------------------------
 
 
