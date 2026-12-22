@@ -26,7 +26,7 @@
 
 - 不設常駐 QA、文件、索引／Git 角色。需要獨立驗證時由統籌在 PR 上跑 `/code-review` 或另開一個 review session，見[工作手冊](docs/WORKFLOW.md#review-與合併)。
 - 統籌可以自己當工程師做小任務；大任務或可並行的任務派給工程師 session。
-- 使用者只決定：來源與付費、刪除正式資料、外部帳戶、對外操作。部署不逐次問：合併、master CI 綠就部署（#1 [6637402243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)、[7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）。範圍取捨照統籌建議先做，每項先在 #1 留 `決定：`（#1 [6609823375](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6609823375)、[6746691032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6746691032)、[6925425095](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6925425095)）。其餘由統籌自行推進，不逐步請示。
+- 使用者只決定：來源與付費、刪除正式資料、外部帳戶、對外操作。部署不逐次問：合併、master CI 綠就部署（#1 [6637402243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)、[7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）；雲端部署不在授權內，仍要先問。範圍取捨照統籌建議先做，每項先在 #1 留 `決定：`（#1 [6609823375](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6609823375)、[6746691032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6746691032)、[6925425095](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6925425095)）。其餘由統籌自行推進，不逐步請示。
 
 ## 任務生命週期
 
@@ -45,7 +45,7 @@
 - **顯示**：有資料就顯示並標來源與日期；LLM 產出與來源事實分欄並標「推論」。AI 名單的價位標「AI 推論，未經驗證」並標名單日期。詳見 [ROADMAP 顯示原則](docs/ROADMAP.md#v1-範圍基線2026-10-17-核定)。
 - **LLM**：做新聞摘要、關聯、方向判讀與進出點說明、開盤前的早盤判讀（[#1002](https://github.com/YiCheng0608/stock-lab/issues/1002)），以及**今日名單**：開盤前挑短線、持有兩份名單（短線從短線池挑、看 1～5 個交易日，持有從候選池挑、看約 20 個交易日），每檔給進場區、停損、目標與判讀方式，價位由程式核對（[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)、[#1223](https://github.com/YiCheng0608/stock-lab/issues/1223)）；AI 名單、早盤判讀與背景的規則名單每天存檔、事後對答案；以本機 Claude Code 或 Codex CLI 無介面模式用使用者的訂閱帳號呼叫，不接 API 金鑰、不計費；每次呼叫記模型與提示版本。
 - **測試**：單元與計算用小 fixture 或記憶體 DB；需要磁碟時用隔離暫存檔並在測試後清理；真實資料驗收記日期與範圍。
-- **不做**：自動下單、盤中即時交易、付費來源、未驗證勝率。盤中只做今日名單（AI 價位）與我的追蹤（計畫保存的價位）的即時通知（不下單、不給下單指示，[#756](https://github.com/YiCheng0608/stock-lab/issues/756)、[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)）。刪正式資料、外部帳戶需使用者同意。
+- **不做**：自動下單、盤中即時交易、付費來源、未驗證勝率。盤中只做今日名單（AI 價位）與我的追蹤（計畫保存的價位）的即時通知（不下單、不給下單指示，[#756](https://github.com/YiCheng0608/stock-lab/issues/756)、[#1142](https://github.com/YiCheng0608/stock-lab/issues/1142)）。刪除正式資料、外部帳戶需使用者同意。
 - **AC 不自行降低**：做不到就在 Issue 說明並請統籌決定拆分或延後。
 
 ## 前端
