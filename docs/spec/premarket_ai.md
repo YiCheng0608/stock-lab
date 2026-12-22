@@ -211,7 +211,7 @@ JSON schema 釘在 `premarket_reading.OUTPUT_SCHEMA`（雜湊 `SCHEMA_SHA256`）
 
 1. 統籌 review `proposal.md`。
 2. 開 PR：加 `backend/worker/prompts/premarket_v<N>.md` 與它在 `premarket_reading.PROMPTS` 的雜湊，設 `SHADOW_PROMPT_VERSION`。
-3. 部署：上線 shadow 時只請使用者授權部署，範圍不另問（#1 決定 7200479974 第 2 點已定「先以 shadow 並行記錄」）。
+3. 部署：上線 shadow 由統籌部署，部署與範圍都不另問使用者（部署見 [AGENTS「角色」](../../AGENTS.md#角色)；範圍 #1 決定 7200479974 第 2 點已定「先以 shadow 並行記錄」）。
 4. shadow 每天用同一份輸入記錄，只記錄、不送 Telegram（[紀錄](#紀錄)）。
 5. 判定：shadow 上線後，第一個「同一批交易日 ≥ 20」（`SHADOW_MIN_DAYS`）的每月檢討判一次，看月報換版條件（`premarket_score_report.switch_section`）的兩項。兩項都過，統籌在 #1 提案換版，使用者決定；沒過就丟棄（`SHADOW_PROMPT_VERSION` 改回 `None`），不延長再看（研究規則第 3 條）。
 

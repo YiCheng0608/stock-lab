@@ -171,7 +171,7 @@ V1 的建置順序，三個里程碑都已完成（[V1 已完成](#v1-已完成)
 - 只用免費公開來源，選用與限制見[資料來源](DATA_SOURCES.md)。
 - 保留研究、模擬追蹤、持倉風險與來源追溯。
 - LLM 只做新聞摘要、關聯、方向判讀與進出點說明文字，結果標推論；經本機 Codex 或 Claude Code 無介面模式用使用者訂閱帳號呼叫，不用 API 計費。勝率顯示條件見[產品規格 §8](PRODUCT_SPEC.md#8-ai-的角色與完成條件)。
-- 第一版不含自動下單、盤中即時交易、無來源 AI 報價與未驗證勝率。盤中即時**通知**不在此限：今日名單的股票觸及頁面上的 AI 進場、停損或目標價，或我的追蹤的股票觸及計畫保存的價位時傳 Telegram，只陳述價位、不寫成下單指示（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)），來源為富果行情 API（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)），做法依該單的決定（使用者 2026-11-15 提出，[#1 6888509471](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6888509471)）。本機排程屬 V1 範圍；正式 DB、採購、帳戶、部署仍須個別授權。
+- 第一版不含自動下單、盤中即時交易、無來源 AI 報價與未驗證勝率。盤中即時**通知**不在此限：今日名單的股票觸及頁面上的 AI 進場、停損或目標價，或我的追蹤的股票觸及計畫保存的價位時傳 Telegram，只陳述價位、不寫成下單指示（[#1148](https://github.com/YiCheng0608/stock-lab/issues/1148)），來源為富果行情 API（[#756](https://github.com/YiCheng0608/stock-lab/issues/756)），做法依該單的決定（使用者 2026-11-15 提出，[#1 6888509471](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6888509471)）。本機排程屬 V1 範圍；刪正式 DB 的資料、採購、帳戶仍須個別授權；部署見 [AGENTS「角色」](../AGENTS.md#角色)。
 
 ## 附錄：V1-G7 發布驗收（已通過）
 
