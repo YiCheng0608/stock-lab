@@ -225,11 +225,9 @@ def _definitions_sha256(m: pytest.MonkeyPatch) -> str:
     only in ``m``, the context of that one value: the next one hashes every tool anew."""
 
     for module in list(sys.modules.values()):
-        file = getattr(module, "__file__", None)
         if (
-            file
-            and Path(file).parent == ROOT / "tools" / "research"
-            and "definitions_sha256" in vars(module)
+            "definitions_sha256" in getattr(module, "__dict__", {})
+            and Path(module.__file__).parent == ROOT / "tools" / "research"
         ):
             m.setattr(
                 module, "definitions_sha256", functools.cache(module.definitions_sha256)
