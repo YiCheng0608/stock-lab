@@ -1,7 +1,7 @@
 {
   "schema_version": "theme-table/v1",
   "table": "themes_v1",
-  "version": "2026.12.18",
+  "version": "2026.12.23",
   "themes": [
     {
       "id": "ai-server",
@@ -1289,7 +1289,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2327",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2327",
               "title": "公開資訊觀測站 公司基本資料：國巨（2327）主要經營業務",
               "quote": "被動元件、電阻原料半成品 天線、主動元件 機器設備、零件製造及銷售。"
             }
@@ -1302,7 +1302,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2492",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2492",
               "title": "公開資訊觀測站 公司基本資料：華新科（2492）主要經營業務",
               "quote": "電子零組件製造業 積層陶瓷及圓板電容、晶片電阻及保險絲、電感、射頻元件製造銷售 高壓、高頻與精密電容，車用與工業用特殊電阻及陶瓷粉末製造加工"
             }
@@ -1315,7 +1315,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3026",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3026",
               "title": "公開資訊觀測站 公司基本資料：禾伸堂（3026）主要經營業務",
               "quote": "被動元件 系統模組 主動元件"
             }
@@ -1328,7 +1328,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6173",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6173",
               "title": "公開資訊觀測站 公司基本資料：信昌電（6173）主要經營業務",
               "quote": "晶片電容、晶片電阻、介電瓷粉"
             }
@@ -1341,7 +1341,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2375",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2375",
               "title": "公開資訊觀測站 公司基本資料：凱美（2375）主要經營業務",
               "quote": "電子電機製品及其生產設備器材零件類；通信器材零件類； 光學之電子器材零件類；電容器生產設備類； 電容器及其零件材料類；電阻及其零件材料類。"
             }
@@ -1354,7 +1354,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6449",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6449",
               "title": "公開資訊觀測站 公司基本資料：鈺邦（6449）主要經營業務",
               "quote": "鋁捲繞固態電容之研究、開發、製造及銷售。 貼片式鋁捲繞固態電容之研究、開發、製造及銷售。 堆疊型鋁晶片固態電容之研究、開發、製造及銷售。"
             }
@@ -1367,7 +1367,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2428",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2428",
               "title": "公開資訊觀測站 公司基本資料：興勤（2428）主要經營業務",
               "quote": "機械陶瓷.熱敏電阻.變阻體.陶瓷電容器製造加工買賣 精密電子儀器.電子零件之製造加工買賣"
             }
@@ -1380,7 +1380,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6284",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6284",
               "title": "公開資訊觀測站 公司基本資料：佳邦（6284）主要經營業務",
               "quote": "各式微波高頻天線及模組、線圈電感、疊層電感、濾波器、壓敏電阻 及各式保護元件等被動元件之研究、開發、製造及銷售"
             }
@@ -1393,7 +1393,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2478",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2478",
               "title": "公開資訊觀測站 公司基本資料：大毅（2478）主要經營業務",
               "quote": "厚膜晶片電阻、電阻網路、積體電路等零阻件製造加工、買賣業務。 有關前產品及原料之進出口貿易業務。 代理國內外有關廠商產品之報價投標及經銷買賣等業務。"
             }
@@ -1406,7 +1406,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8042",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8042",
               "title": "公開資訊觀測站 公司基本資料：金山電（8042）主要經營業務",
               "quote": "各種電子器材電容器之製造加工買賣及進出口業務 承包設計各種無線電工程業務 除許可業務外得經營法令非禁止或限制之業務"
             }
@@ -1419,7 +1419,7 @@
           "relevance": "low",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3357",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3357",
               "title": "公開資訊觀測站 公司基本資料：臺慶科（3357）主要經營業務",
               "quote": "線圈 晶片 其他"
             }
@@ -1432,7 +1432,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6155",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6155",
               "title": "公開資訊觀測站 公司基本資料：鈞寶（6155）主要經營業務",
               "quote": "磁鐵心、氧化鐵心、偏向軛及偏向軛磁鐵心。 排感、收斂線圈、延遲線濾波器、電磁組件。 共模抗流線圈、天線棒、積層晶片、電感晶片、磁珠。"
             }
@@ -1458,7 +1458,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2351",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2351",
               "title": "公開資訊觀測站 公司基本資料：順德（2351）主要經營業務",
               "quote": "半導體導線架 五金文具用品 模具及其他"
             }
@@ -1471,7 +1471,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=5285",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=5285",
               "title": "公開資訊觀測站 公司基本資料：界霖（5285）主要經營業務",
               "quote": "導線架 模具及其它"
             }
@@ -1484,7 +1484,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2486",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2486",
               "title": "公開資訊觀測站 公司基本資料：一詮（2486）主要經營業務",
               "quote": "散熱元件 LED及SMD導線架、TV背光模組及陶瓷電路板 智能服務機器人及其他電子零組件"
             }
@@ -1512,7 +1512,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2449",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2449",
               "title": "公開資訊觀測站 公司基本資料：京元電子（2449）主要經營業務",
               "quote": "各種積體電路之設計.製造.測試.配件.加工.包裝.買賣業務 各種奔應機及其零配件之製造.加工.買賣業務 前各項產品之進出口貿易業務"
             }
@@ -1525,7 +1525,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6239",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6239",
               "title": "公開資訊觀測站 公司基本資料：力成（6239）主要經營業務",
               "quote": "積體電路與半導體元件之測試服務 積體電路與半導體元件自動測試電腦軟體之研發、設計與銷售 CC01080電子零組件製造業"
             }
@@ -1538,7 +1538,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6147",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6147",
               "title": "公開資訊觀測站 公司基本資料：頎邦（6147）主要經營業務",
               "quote": "金凸塊(GOLD BUMPING)，錫鉛凸塊(SOLD BUMPING)，晶圓測試(CP) 捲帶軟板封裝(TCP)，捲帶式薄膜覆晶(COF)，玻璃覆晶封裝(COG)"
             }
@@ -1551,7 +1551,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8150",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8150",
               "title": "公開資訊觀測站 公司基本資料：南茂（8150）主要經營業務",
               "quote": "研究開發生產製造銷售高集積度高精密度記憶體之封裝及測試服務 顯示器驅動IC封裝測試(含金凸塊)業務 混合訊號IC封裝測試業務"
             }
@@ -1564,7 +1564,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2441",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2441",
               "title": "公開資訊觀測站 公司基本資料：超豐（2441）主要經營業務",
               "quote": "各種積體電路之封裝、測試及相關業務"
             }
@@ -1577,7 +1577,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3264",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3264",
               "title": "公開資訊觀測站 公司基本資料：欣銓（3264）主要經營業務",
               "quote": "記憶體IC之晶圓測試 數位訊號IC及混合訊號IC之晶圓及成品測試 晶圓型式之Burn in 之測試"
             }
@@ -1590,7 +1590,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3374",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3374",
               "title": "公開資訊觀測站 公司基本資料：精材（3374）主要經營業務",
               "quote": "測試服務 晶圓級尺寸封裝業務 晶圓級後護層封裝業務"
             }
@@ -1603,7 +1603,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2369",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2369",
               "title": "公開資訊觀測站 公司基本資料：菱生（2369）主要經營業務",
               "quote": "積體電路封裝.積體電路測試 發光二極體顯示燈 一般進出口貿易(許可業務除外)"
             }
@@ -1616,7 +1616,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8131",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8131",
               "title": "公開資訊觀測站 公司基本資料：福懋科（8131）主要經營業務",
               "quote": "接受委託各型積體電路之封裝、測試與模組之加工及研究開發業務 CC01080電子零組件製造業"
             }
@@ -1629,7 +1629,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3265",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3265",
               "title": "公開資訊觀測站 公司基本資料：台星科（3265）主要經營業務",
               "quote": "積體電路,IC 及其測試機組之研發及測試 資訊軟體服務業 電子零組件製造業"
             }
@@ -1660,7 +1660,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2383",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2383",
               "title": "公開資訊觀測站 公司基本資料：台光電（2383）主要經營業務",
               "quote": "銅箔基板 黏合片 多層壓合板"
             }
@@ -1673,7 +1673,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6213",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6213",
               "title": "公開資訊觀測站 公司基本資料：聯茂（6213）主要經營業務",
               "quote": "多層印刷電路基材及銅箔基板及半成品及成品之製造、加工及買賣 電子零組件製造業 電子材料批發業"
             }
@@ -1686,7 +1686,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6274",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6274",
               "title": "公開資訊觀測站 公司基本資料：台燿（6274）主要經營業務",
               "quote": "銅箔基板、粘合片、多層壓合板之製造、加工及買賣"
             }
@@ -1699,7 +1699,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=4989",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=4989",
               "title": "公開資訊觀測站 公司基本資料：榮科（4989）主要經營業務",
               "quote": "電解銅箔之製造及銷售"
             }
@@ -1712,7 +1712,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=1815",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=1815",
               "title": "公開資訊觀測站 公司基本資料：富喬（1815）主要經營業務",
               "quote": "電子級玻璃纖維 電子級玻璃纖維 電子級玻璃纖維"
             }
@@ -1725,7 +1725,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=1802",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=1802",
               "title": "公開資訊觀測站 公司基本資料：台玻（1802）主要經營業務",
               "quote": "平板玻璃之製造與銷售 玻璃纖維布及玻璃纖維束之製造與銷售 玻璃器皿之製造與銷售"
             }
@@ -1738,7 +1738,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=5475",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=5475",
               "title": "公開資訊觀測站 公司基本資料：德宏（5475）主要經營業務",
               "quote": "印刷電路基層板,玻璃布之製造加工及買賣業務 前項之原材料,零配組件,製成品之製造加工買賣業務 前項產品之進出口及國內外廠商產品之經銷,投標,報價業務"
             }
@@ -1765,7 +1765,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2368",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2368",
               "title": "公開資訊觀測站 公司基本資料：金像電（2368）主要經營業務",
               "quote": "雙層、多層印刷電路板之製造加工及買賣業務。 各種電腦、電子、通訊、資訊產品及其週邊設備與電子零件、加工。"
             }
@@ -1778,7 +1778,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3044",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3044",
               "title": "公開資訊觀測站 公司基本資料：健鼎（3044）主要經營業務",
               "quote": "印刷電路板 工業自動化機械 電子收銀機系統"
             }
@@ -1791,7 +1791,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2313",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2313",
               "title": "公開資訊觀測站 公司基本資料：華通（2313）主要經營業務",
               "quote": "多層印刷電路板"
             }
@@ -1804,7 +1804,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=4958",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=4958",
               "title": "公開資訊觀測站 公司基本資料：臻鼎-KY（4958）主要經營業務",
               "quote": "PCB"
             }
@@ -1817,7 +1817,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6269",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6269",
               "title": "公開資訊觀測站 公司基本資料：台郡（6269）主要經營業務",
               "quote": "加成(Build-up)銅箔基層板之製造 多層加成(Build-up)印刷電路板,軟式印刷電路板製造 聚醯亞胺薄膜銅箔基層板半製品之零組配件之製造,研究,開發,買賣"
             }
@@ -1830,7 +1830,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3037",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3037",
               "title": "公開資訊觀測站 公司基本資料：欣興（3037）主要經營業務",
               "quote": "PCB製造"
             }
@@ -1860,7 +1860,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2359",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2359",
               "title": "公開資訊觀測站 公司基本資料：所羅門（2359）主要經營業務",
               "quote": "AI視覺軟體開發、機器人代理、工業控制產品代理 燃氣沼氣發電機代理、柴油發電機組代理 其他"
             }
@@ -1873,7 +1873,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=1590",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=1590",
               "title": "公開資訊觀測站 公司基本資料：亞德客-KY（1590）主要經營業務",
               "quote": "氣動控制元件,氣動執行元件, 氣源處理元件及氣動輔助元件之研發,生產及銷售"
             }
@@ -1886,7 +1886,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8374",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8374",
               "title": "公開資訊觀測站 公司基本資料：羅昇（8374）主要經營業務",
               "quote": "變頻器/自動化驅動控制系統 自動化傳動系列 控制器及監控系統"
             }
@@ -1899,7 +1899,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=4576",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=4576",
               "title": "公開資訊觀測站 公司基本資料：大銀微系統（4576）主要經營業務",
               "quote": "精密運動及控制元件之研究開發製造及銷售 微米與奈米級定位系統之研究開發製造及銷售"
             }
@@ -1928,7 +1928,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2308",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2308",
               "title": "公開資訊觀測站 公司基本資料：台達電（2308）主要經營業務",
               "quote": "電源供應系統、無刷直流風扇、散熱系統、微型化關鍵零組件、 電動車電源相關系統、工業自動化、視訊顯示、資訊、網路通訊 消費性電子、可再生能源應用、智慧樓宇管理與控制解決方案等"
             }
@@ -1941,7 +1941,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6409",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6409",
               "title": "公開資訊觀測站 公司基本資料：旭隼（6409）主要經營業務",
               "quote": "UPS(Uninterruptible power system) INVERTER/PV INVERTER / AVR / Electronic Components"
             }
@@ -1954,7 +1954,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3211",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3211",
               "title": "公開資訊觀測站 公司基本資料：順達（3211）主要經營業務",
               "quote": "電池製造業 電子零組件製造業 發電、輸電、配電機械製造業"
             }
@@ -1967,7 +1967,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6121",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6121",
               "title": "公開資訊觀測站 公司基本資料：新普（6121）主要經營業務",
               "quote": "電池製造業電池組裝配(筆記型電腦電池組、行動電話電池組)"
             }
@@ -1980,7 +1980,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6282",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6282",
               "title": "公開資訊觀測站 公司基本資料：康舒（6282）主要經營業務",
               "quote": "交換式電源供應器之研發設計、製造及銷售"
             }
@@ -2011,7 +2011,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2634",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2634",
               "title": "公開資訊觀測站 公司基本資料：漢翔（2634）主要經營業務",
               "quote": "國內外軍用、民用航空及相關工業產品之發展、製造、裝修及銷售。 協助國內航空工業建立中心衛星體系與制度。 提供對航空工業系統之規劃、製造、整合、發展及管理之技術服務。"
             }
@@ -2024,7 +2024,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2645",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2645",
               "title": "公開資訊觀測站 公司基本資料：長榮航太（2645）主要經營業務",
               "quote": "航空器機體、零組件及發動機維修 航空器零組件製造及組裝 除許可業務外，得經營非法令禁止或限制之業務"
             }
@@ -2037,7 +2037,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8033",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8033",
               "title": "公開資訊觀測站 公司基本資料：雷虎（8033）主要經營業務",
               "quote": "精密醫療器材製造與買賣 中大型無人載具及無線電遙控模型及其零配件等製造與買賣 無菌包材產品製造與買賣"
             }
@@ -2050,7 +2050,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=2208",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2208",
               "title": "公開資訊觀測站 公司基本資料：台船（2208）主要經營業務",
               "quote": "船艦建造及維修 大型鋼構及機械製造 海工及其他營業工程"
             }
@@ -2063,7 +2063,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=4572",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=4572",
               "title": "公開資訊觀測站 公司基本資料：駐龍（4572）主要經營業務",
               "quote": "大型飛機機身結構零組件 大型飛機引擎及起落架結構零組件 特殊模治具"
             }
@@ -2092,7 +2092,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3443",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3443",
               "title": "公開資訊觀測站 公司基本資料：創意（3443）主要經營業務",
               "quote": "一、研究、開發、生產、製造及銷售：各種應用積體電路1.嵌入式記 憶體及邏輯元件。2.設計用元件資料庫。3.設計用自動化工具 二、提供前述產品相關及客戶委託之技術服務。"
             }
@@ -2105,7 +2105,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3661",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3661",
               "title": "公開資訊觀測站 公司基本資料：世芯-KY（3661）主要經營業務",
               "quote": "專業特殊應用積體電路(Application Specific IC, ASIC) 系統單晶片(System-on-Chip; SoC)設計及製造生產"
             }
@@ -2118,7 +2118,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3035",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3035",
               "title": "公開資訊觀測站 公司基本資料：智原（3035）主要經營業務",
               "quote": "特殊應用積體電路設計(ASIC) 特殊應用積體電路設計用矽智財及系統平台(IP & System Platform) 特殊應用積體電路電子設計、自動化軟體工具(ASIC EDA Tools)"
             }
@@ -2131,7 +2131,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6643",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6643",
               "title": "公開資訊觀測站 公司基本資料：M31（6643）主要經營業務",
               "quote": "矽智財授權金及權利金"
             }
@@ -2144,7 +2144,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6533",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6533",
               "title": "公開資訊觀測站 公司基本資料：晶心科（6533）主要經營業務",
               "quote": "晶心嵌入式微處理器核心智財及其相關硬體、軟體發展平台與工具鏈"
             }
@@ -2157,7 +2157,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3529",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3529",
               "title": "公開資訊觀測站 公司基本資料：力旺（3529）主要經營業務",
               "quote": "嵌入式非揮發記憶體IP授權及技術服務"
             }
@@ -2184,7 +2184,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3532",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3532",
               "title": "公開資訊觀測站 公司基本資料：台勝科（3532）主要經營業務",
               "quote": "矽晶圓電子材料之製造及銷售進出口業務 前項原材料之買賣及進出口業務 除許可業務外，得經營非法令非禁止或限制之業務"
             }
@@ -2197,7 +2197,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6488",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6488",
               "title": "公開資訊觀測站 公司基本資料：環球晶（6488）主要經營業務",
               "quote": "半導體晶棒及晶圓之研發、設計與製造"
             }
@@ -2210,7 +2210,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=5483",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=5483",
               "title": "公開資訊觀測站 公司基本資料：中美晶（5483）主要經營業務",
               "quote": "太陽能晶錠 太陽能晶圓 太陽能電池 太陽能模組 太陽能發電系統"
             }
@@ -2237,7 +2237,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6690",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6690",
               "title": "公開資訊觀測站 公司基本資料：安碁資訊（6690）主要經營業務",
               "quote": "資訊安全管理服務"
             }
@@ -2250,7 +2250,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=7765",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=7765",
               "title": "公開資訊觀測站 公司基本資料：中華資安（7765）主要經營業務",
               "quote": "資安專業服務 上網資安 資安商品銷售"
             }
@@ -2263,7 +2263,7 @@
           "relevance": "medium",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8099",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8099",
               "title": "公開資訊觀測站 公司基本資料：大世科（8099）主要經營業務",
               "quote": "資訊 , 通訊 , 網路 , 資安 , 軟體產品 , 專業服務"
             }
@@ -2291,7 +2291,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=6166",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=6166",
               "title": "公開資訊觀測站 公司基本資料：凌華（6166）主要經營業務",
               "quote": "嵌入式電腦及電腦週邊產品量測及自動化產品邊緣運算解決方案"
             }
@@ -2304,7 +2304,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=8050",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=8050",
               "title": "公開資訊觀測站 公司基本資料：廣積（8050）主要經營業務",
               "quote": "工業用主機板嵌入式電腦系統工業觸控電腦"
             }
@@ -2317,7 +2317,7 @@
           "relevance": "high",
           "evidence": [
             {
-              "url": "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?encodeURIComponent=1&step=1&firstin=1&off=1&keyword4=&code1=&TYPEK2=&checkbtn=&queryName=co_id&inpuType=co_id&TYPEK=all&co_id=3022",
+              "url": "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=3022",
               "title": "公開資訊觀測站 公司基本資料：威強電（3022）主要經營業務",
               "quote": "本公司為全球工業電腦之供應廠商"
             }
