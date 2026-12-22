@@ -20,6 +20,13 @@ Before the rename the copy must pass ``PRAGMA quick_check``. Whatever fails
 (the check, the backup, the source vanishing midway, the rename), the
 ``.partial`` is removed and the run exits 1 with one line on stderr.
 
+Before anything is written, the destination's file system must have room for the source
+with its -wal and MARGIN more (#1760). Without it, disk_guard.sh beside this file cleans
+first where it can (on the host; mounted alone into a container, as docs/ops/LOCAL.md does,
+there is none: `disk_guard.sh need --copy-of` runs on the host before that container, and
+before Docker makes the volume). Still without it, or with room that cannot be read, the
+run exits 1 and leaves nothing.
+
 The destination must not be the source's directory or inside it, so the
 production data directory is never written. An existing ``<dest>/stock.db`` is
 replaced only with ``--force``, so a mistyped destination (another worktree's
@@ -34,7 +41,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 from contextlib import closing
@@ -43,6 +52,11 @@ from pathlib import Path
 COPY_NAME = "stock.db"
 # Left next to an older copy by an API process; stale ones must not meet a new copy.
 SIDE_FILES = ("-wal", "-shm", "-journal")
+
+
+# Left free beside the copy, as disk_guard.py COPY_MARGIN (this file runs alone).
+MARGIN = 2 * 10**9
+GUARD = Path(__file__).resolve().with_name("disk_guard.sh")
 
 
 class CopyError(Exception):
@@ -168,6 +182,50 @@ def _snapshot(src: Path, partial: Path) -> tuple[object, object, bool]:
     return trading_date, alembic, immutable
 
 
+def _free(dest: Path) -> int:
+    """The bytes free where DEST is, or would be made."""
+    there = next(p for p in (dest, *dest.parents) if p.exists())
+    try:
+        return shutil.disk_usage(there).free
+    except OSError as error:
+        raise CopyError(
+            f"cannot read the free space of {there} ({error}); nothing was copied"
+        ) from error
+
+
+def _clean() -> str:
+    """Run the host's cleanup; what takes most space, as far as it says."""
+    try:
+        done = subprocess.run(
+            ["bash", str(GUARD), "run"], capture_output=True, timeout=1800
+        )
+        rows = json.loads(done.stdout)["largest"]
+        return ", ".join(f"{x['name']} {x['bytes'] / 1e9:.1f} GB" for x in rows)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def _check_room(src: Path, dest: Path) -> None:
+    wal = Path(f"{src}-wal")
+    need = src.stat().st_size + (wal.stat().st_size if wal.exists() else 0) + MARGIN
+    free, largest = _free(dest), ""
+    if free < need and GUARD.is_file():
+        largest = _clean()
+        free = _free(dest)
+    if free < need:
+        raise CopyError(
+            f"not enough space for {dest}: {free / 1e9:.1f} GB free, "
+            f"{need / 1e9:.1f} GB needed, {(need - free) / 1e9:.1f} GB short; nothing "
+            "was copied. "
+            + (
+                f"Largest in Docker: {largest}"
+                if largest
+                else "On the host, tools/ops/disk_guard.sh need --copy-of cleans and "
+                "lists what takes most"
+            )
+        )
+
+
 def copy_db(src: Path, dest: Path, force: bool = False) -> dict[str, object]:
     src = src.resolve()
     dest = dest.resolve()
@@ -181,6 +239,7 @@ def copy_db(src: Path, dest: Path, force: bool = False) -> dict[str, object]:
     target = dest / COPY_NAME
     if target.exists() and not force:
         raise CopyError(f"{target} already exists; pass --force to replace it")
+    _check_room(src, dest)
     dest.mkdir(parents=True, exist_ok=True)
     partial = dest / (COPY_NAME + ".partial")
     _remove_partial(partial)

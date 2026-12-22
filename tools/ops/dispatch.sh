@@ -42,6 +42,10 @@
 #   --submit-wait S   seconds to watch for turn_started after sending, default 30
 #   --python EXE      default $STOCK_PYTHON, then this checkout's .venv, then python3
 #   --no-board        leave the board alone (a dry run on a throwaway branch)
+# Before anything is fetched or made, disk_guard.sh need (#1760): with the host or the Docker
+# VM below workflow.json disk_guard's limits it cleans what can be made again; still below the
+# lower dispatch_*_min_gb, nothing is dispatched (exit 1, what is missing and what takes most).
+# Space that cannot be read, or a check that fails, stops nothing: a line on stderr says so.
 # Prints one JSON line (worktree, branch, head, terminal, task_file, settings: the
 # --settings JSON claude got, to copy into a resume command as it is, index: the index
 # steps comma-separated or "failed", sent, turn_started, board, error).
@@ -150,6 +154,14 @@ report() { # report EXIT [ERROR]
 }
 
 git -C "$repo_root" show-ref --verify --quiet "refs/heads/$branch" && report 1 "branch $branch 已存在，未建 worktree"
+if [ -f "$script_dir/disk_guard.sh" ]; then
+  disk="$(bash "$script_dir/disk_guard.sh" need --python "$python" 2>&1)"
+  case $? in
+    0) printf 'dispatch.sh: %s\n' "$disk" >&2 ;;
+    1) report 1 "$disk；未派工，沒有建 worktree 或 branch" ;;
+    *) printf 'dispatch.sh: 磁碟空間沒有檢查（disk_guard.sh 失敗），照派：%s\n' "$disk" >&2 ;;
+  esac
+fi
 git -C "$repo_root" fetch --quiet origin "$base_branch" || report 1 "git fetch origin $base_branch 失敗"
 base="$(git -C "$repo_root" rev-parse "$base_ref")" || report 1 "讀不到 $base_ref"
 orca_repo_id
