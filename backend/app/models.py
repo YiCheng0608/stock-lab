@@ -2430,7 +2430,11 @@ class IngestionRun(Base):
         String(180), nullable=True, unique=True, index=True
     )
     data_as_of: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(1), default=dict)
+    # Jobs build this up while they run and assign it again; every assignment is
+    # written (#1752). A change in place without assigning it is still not seen.
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        PackedJSON(1, always_write=True), default=dict
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -2887,6 +2891,7 @@ class Event(Base):
     event_type: Mapped[str] = mapped_column(String(40))
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Not always_write (#1752): an event stored again unchanged must not move updated_at.
     details_json: Mapped[dict[str, Any]] = mapped_column(PackedJSON(2), default=dict)
     source: Mapped[str] = mapped_column(String(120), default="unknown")
     endpoint: Mapped[str | None] = mapped_column(String(500), nullable=True)
