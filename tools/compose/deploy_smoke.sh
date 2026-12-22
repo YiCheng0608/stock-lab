@@ -24,6 +24,11 @@
 # 3. Deploy t2: the locks are taken and let go, every service runs its t2 image, the record
 #    names t2 and the t1 image before it, and the new scheduler's watchdog check is ok.
 #
+# After each deploy the scheduler container's `claude --version` and `codex --version` and the
+# record's cli_versions are the ones asked for (#1740). A CI runner has neither CLI to read, so
+# the smoke names the defaults of backend/Dockerfile with deploy.sh's options; reading the
+# host's is tested with fakes (backend/tests/test_deploy.py).
+#
 # At the end it removes the project's containers, network, volume and images, and the
 # throwaway directory. So the project must be a test one (tools/compose/test_project.sh):
 # stock-lab or STOCK_COMPOSE_PROJECT, or a name without t<n>/task-<n>/smoke, exits 2 first.
@@ -99,13 +104,19 @@ exit 1
 EOF
 chmod +x "$work/bin/gh"
 
+# dockerfile_arg NAME: the default of ARG NAME in the Dockerfile the smoke deploys.
+dockerfile_arg() { sed -n "s/^ARG $1=//p" "$work/src/backend/Dockerfile" | tr -d '\r'; }
+claude_code="$(dockerfile_arg CLAUDE_CODE_VERSION)" codex="$(dockerfile_arg CODEX_VERSION)"
+[ -n "$claude_code" ] && [ -n "$codex" ] || fail "backend/Dockerfile names no default CLI versions"
+
 # PATH takes /c/... in Git Bash, never C:/... (mktemp's form when TMPDIR is one).
 bin="$work/bin"
 command -v cygpath > /dev/null && bin="$(cygpath -u "$bin")"
 deploy() {
     PATH="$bin:$PATH" STOCK_PYTHON="$python" DEPLOY_NOW="$quiet_now" bash "$repo/tools/ops/deploy.sh" "$1" \
         --checkout "$release" --project "$project" --operator deploy-smoke --no-comment \
-        --web-port "$WEB_PORT" --api-port "$API_PORT" --env-file "$STOCK_ENV_FILE"
+        --web-port "$WEB_PORT" --api-port "$API_PORT" --env-file "$STOCK_ENV_FILE" \
+        --claude-code-version "$claude_code" --codex-version "$codex"
 }
 
 # images: the project's image tags; state: what a refused deploy must leave as it was;
@@ -128,6 +139,20 @@ expect_images() {
     [ "$running" = "$(printf 'api %s running\nscheduler %s running\nweb %s running' \
         "$project-backend:$tag" "$project-backend:$tag" "$project-web:$tag")" ] \
         || fail "the services do not all run their $tag images"
+}
+
+# expect_clis TAG: the CLIs in the scheduler container and the record are the ones asked for.
+expect_clis() {
+    local got want
+    got="$(STOCK_RELEASE_TAG="$1" compose exec -T scheduler sh -c 'claude --version; codex --version' < /dev/null | tr -d '\r')"
+    want="$(printf '%s (Claude Code)\ncodex-cli %s' "$claude_code" "$codex")"
+    echo "$got"
+    [ "$got" = "$want" ] || fail "the scheduler's CLIs are not Claude Code $claude_code and Codex $codex"
+    STOCK_RELEASE_TAG="$1" compose exec -T scheduler cat /data/logs/deploy.json < /dev/null | "$python" -c '
+import json, sys
+want = {n: {"version": v, "source": "option"} for n, v in zip(("claude_code", "codex"), sys.argv[1:])}
+got = json.load(sys.stdin)["cli_versions"]
+assert got == want, got' "$claude_code" "$codex" || fail "the record does not name the CLI versions"
 }
 
 echo "== seed: the verify fixture database in the project's stock-data volume, the quiet day's daily done"
@@ -158,6 +183,7 @@ grep -q '"deployed": true' "$work/t1.json" || fail "t1 not deployed"
 grep -q '"locks": "none"' "$work/t1.json" || fail "t1 took locks without a scheduler"
 STOCK_RELEASE_TAG=t1 compose ps
 expect_images t1
+expect_clis t1
 
 echo "== 2. a job holds the daily lock: deploy t2 is refused and changes nothing"
 scheduler="$(STOCK_RELEASE_TAG=t1 compose ps -q scheduler)"
@@ -264,6 +290,7 @@ grep -q '"locks": "held"' "$work/t2.json" || fail "t2 took no locks with a sched
 grep -q "\"previous_image\": \"$project-backend:t1\"" "$work/t2.json" || fail "t2 does not name t1 before it"
 STOCK_RELEASE_TAG=t2 compose ps
 expect_images t2
+expect_clis t2
 record="$(STOCK_RELEASE_TAG=t2 compose exec -T scheduler cat /data/logs/deploy.json)"
 echo "$record"
 "$python" -c 'import json, sys; r = json.loads(sys.argv[1]); assert (r["tag"], r["HEAD"], r["image"], r["previous_image"]) == ("t2", sys.argv[2], sys.argv[3] + "-backend:t2", sys.argv[3] + "-backend:t1"), r' \
