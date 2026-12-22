@@ -10,6 +10,10 @@
 # GraphQL query, as whether a question is answered needs every open thread's comments as
 # they are now (closed Issues, which 決定 links which), which the queue's events do not hold.
 #
+# After the monitor and the wake listener, one line of the Claude Code and Codex versions in the
+# scheduler container and on this host, marked when they differ (cli_versions.py, #1740); one
+# that cannot be read is printed as 讀不到. No exit code depends on it.
+#
 # Then the commitments not kept yet (commit.sh, #534), past-due ones marked. When this
 # session reached the handoff condition (2 compactions, or the context of its last model
 # call above STOCK_CONTEXT_LIMIT, #710), the last line says so again and the exit code is
@@ -244,6 +248,11 @@ eq status "$logs" "$now"
 # The wake listener a monitor in a container wakes this session through (#338); the host
 # runner wakes it with orca itself (#1509).
 bash "$script_dir/wake_listener_start.sh" --status 2>&1
+# The CLI versions of the scheduler container and this host (#1740), where the project has
+# the script: printed only, whatever it finds or fails at.
+if [ -f "$script_dir/cli_versions.py" ]; then
+  "$python" -X utf8 "$script_dir/cli_versions.py" patrol || echo "CLI 版本：讀不到（cli_versions.py 失敗，見上一行）"
+fi
 # Questions nobody answered (#401): one GraphQL call reads the open Issues and PRs with
 # their comments; coordinator_json.py decides which 提問 has no 決定 linking to it.
 # The same call reads what the slots need (#727): open PRs' heads, commits and CI, the

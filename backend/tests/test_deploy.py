@@ -42,6 +42,8 @@ SCRIPTS = (
     "db_revision.py",
     # #1618: the morning window, on the host and piped into the lock holder
     "morning_window.py",
+    # #1740: the host's Claude Code and Codex versions
+    "cli_versions.py",
     "comment.sh",
     # #834, #1465: comment.sh runs the outbound checks (outbound.py) on the body first
     "outbound.py",
@@ -52,6 +54,11 @@ PROJECT = "stock-lab"
 # #1618: the harness's clock, a Wednesday (a trading day: the volume's DB lists no closure)
 # past the morning window; the window's tests set their own.
 OUTSIDE_WINDOW = "2026-12-16T10:00:00+08:00"
+# #1740: what the harness's host CLIs print, as deploy.sh records it.
+HOST_CLIS = {
+    "claude_code": {"version": "9.1.354", "source": "host"},
+    "codex": {"version": "9.179.0", "source": "host"},
+}
 # docker-compose.yml before and after #340: only the second tags the images.
 COMPOSE_BEFORE = "x-backend: &backend\n  image: ${COMPOSE_PROJECT_NAME}-backend\n"
 COMPOSE = (
@@ -104,6 +111,15 @@ open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(body[: -len(mark)] 
     echo '{"html_url": "https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-1"}' ;;
 esac
 exit 0
+"""
+
+# claude and codex (#1740): `--version` prints <fake>/<name>_version; <name>_fails makes it
+# exit 1. Any other call fails, so no test can start a real session.
+FAKE_CLI = r"""#!/usr/bin/env bash
+name="$(basename "$0")"
+printf '%s\n' "$*" >>"$FAKE_DIR/${name}_calls.log"
+[ "$*" = --version ] && [ ! -f "$FAKE_DIR/${name}_fails" ] || exit 1
+cat "$FAKE_DIR/${name}_version"
 """
 
 FAKE_GIT = r"""#!/usr/bin/env bash
@@ -285,10 +301,17 @@ class Harness:
         for name in SCRIPTS:
             shutil.copyfile(ROOT / "tools" / "ops" / name, ops / name)
         self.script = ops / "deploy.sh"
-        for name, body in (("gh", FAKE_GH), ("git", FAKE_GIT), ("docker", FAKE_DOCKER)):
+        for name, body in (
+            ("gh", FAKE_GH),
+            ("git", FAKE_GIT),
+            ("docker", FAKE_DOCKER),
+            ("claude", FAKE_CLI),
+            ("codex", FAKE_CLI),
+        ):
             path = self.bin / name
             path.write_text(body, encoding="utf-8", newline="\n")
             path.chmod(0o755)
+        self.host_cli(claude="9.1.354 (Claude Code)", codex="codex-cli 9.179.0")
 
         # origin: v0 predates #340 (its compose file tags no image), v1 is a lightweight tag
         # on the next commit, v2 an annotated tag on the one after.
@@ -318,6 +341,26 @@ class Harness:
         self.containers("c0ffee5c4ed01e7 scheduler False", "feedface0001 api False")
         # The volume's DB is at the head of the code the images are built from.
         self.db_revision(REVISIONS[-1])
+
+    def host_cli(self, **printed: str) -> None:
+        """What the host's claude and codex print for --version (#1740)."""
+        for name, text in printed.items():
+            (self.fake / f"{name}_version").write_text(f"{text}\n", encoding="utf-8")
+
+    def built_with(self) -> list[tuple[str, str]]:
+        """(Claude Code, Codex) of each `compose build`, from its build arguments."""
+        out = []
+        for call in self.calls("docker"):
+            words = call.split()
+            if words[0] != "compose" or "build" not in words:
+                continue
+            args = dict(
+                words[n + 1].split("=", 1)
+                for n, word in enumerate(words)
+                if word == "--build-arg"
+            )
+            out.append((args["CLAUDE_CODE_VERSION"], args["CODEX_VERSION"]))
+        return out
 
     def db_revision(self, *versions: str, table: bool = True) -> None:
         """The volume's stock.db with these alembic_version rows (none: no table)."""
@@ -548,6 +591,7 @@ def test_a_green_tag_is_built_tagged_started_and_recorded(harness):
         "operator": "測試者",
         "project": PROJECT,
         "checkout": record["checkout"],
+        "cli_versions": HOST_CLIS,
         # #468: no maintenance mode was on.
         "maintenance": "none",
     }
@@ -560,6 +604,7 @@ def test_a_green_tag_is_built_tagged_started_and_recorded(harness):
         "image": f"{PROJECT}-backend:v1",
         "web_image": f"{PROJECT}-web:v1",
         "previous_image": f"{PROJECT}-backend:v0",
+        "cli_versions": HOST_CLIS,
         "locks": "held",
         "maintenance": "none",
         "commented": True,
@@ -726,6 +771,8 @@ def test_the_comment_on_1_names_the_tag_head_images_and_record(harness):
         f"- HEAD：`{sha}`\n"
         "- image：`stock-lab-backend:v2`（api、scheduler）、`stock-lab-web:v2`（web）；"
         "前一版 `stock-lab-backend:v0`\n"
+        "- Claude Code：`9.1.354`（host）；Codex：`9.179.0`（host）"
+        "（host＝跟主機；option＝部署時指定）\n"
         f"- compose project：`stock-lab`；發佈 checkout：`{record['checkout']}`\n"
         f"- 操作者：測試者；時間：{record['deployed_at']}（UTC）\n"
         "- 維護模式：`none`（turned_off＝手動開的已在部署後關掉；none＝沒開；"
@@ -784,11 +831,115 @@ def test_a_failed_comment_exits_4_after_deploying(harness):
         "tag": "v1",
         "HEAD": harness.sha["v1"],
         "image": f"{PROJECT}-backend:v1",
+        "cli_versions": HOST_CLIS,
         "commented": False,
         # #941: the image cleanup ran before the comment; the sweep is off in the tests.
         "release_images": ["release_image_kept:v1", "release_image_kept:v0"],
         "sweep": None,
     }
+
+
+# The CLI versions of the image (#1740) --------------------------------------------------
+
+
+def test_the_hosts_cli_versions_are_built_in_and_recorded(harness):
+    # A caller's variables of the same names change nothing.
+    left = {"CLAUDE_CODE_VERSION": "1.0.0", "CODEX_VERSION": "0.1.0"}
+    result = harness.deploy("v1", "--no-comment", extra_env=left)
+    assert result.code == 0, result.out
+    assert harness.built_with() == [("9.1.354", "9.179.0")]
+    assert harness.record["cli_versions"] == HOST_CLIS
+    assert result.result["cli_versions"] == HOST_CLIS
+
+
+def test_the_same_tag_run_again_builds_with_the_hosts_new_versions(harness):
+    assert harness.deploy("v1", "--no-comment").code == 0
+    harness.host_cli(claude="9.1.400 (Claude Code)", codex="codex-cli 9.180.0-alpha.2")
+    result = harness.deploy("v1", "--no-comment")
+    assert result.code == 0, result.out
+    assert harness.built_with() == [
+        ("9.1.354", "9.179.0"),
+        ("9.1.400", "9.180.0-alpha.2"),
+    ]
+    assert harness.record["cli_versions"]["claude_code"]["version"] == "9.1.400"
+
+
+def test_a_version_option_wins_and_the_host_is_not_read(harness):
+    # The host's CLIs would refuse the deploy if they were read.
+    for name in ("claude", "codex"):
+        (harness.fake / f"{name}_fails").touch()
+    options = ("--claude-code-version", "2.1.312", "--codex-version", "0.177.4")
+    result = harness.deploy("v1", *options)
+    assert result.code == 0, result.out
+    assert harness.calls("claude") == harness.calls("codex") == []
+    assert harness.built_with() == [("2.1.312", "0.177.4")]
+    want = {
+        "claude_code": {"version": "2.1.312", "source": "option"},
+        "codex": {"version": "0.177.4", "source": "option"},
+    }
+    assert harness.record["cli_versions"] == result.result["cli_versions"] == want
+    comment = (harness.fake / "comment.md").read_text(encoding="utf-8")
+    assert "- Claude Code：`2.1.312`（option）；Codex：`0.177.4`（option）" in comment
+
+
+def test_one_option_leaves_the_other_cli_to_the_host(harness):
+    # Windows without codex: --codex-version alone is enough.
+    (harness.fake / "codex_fails").touch()
+    result = harness.deploy("v1", "--no-comment", "--codex-version", "0.177.4")
+    assert result.code == 0, result.out
+    assert harness.built_with() == [("9.1.354", "0.177.4")]
+    sources = {k: v["source"] for k, v in result.result["cli_versions"].items()}
+    assert sources == {"claude_code": "host", "codex": "option"}
+
+
+@pytest.mark.parametrize(
+    "cli,printed,option",
+    [
+        ("claude", None, "--claude-code-version"),
+        ("codex", None, "--codex-version"),
+        ("claude", "", "--claude-code-version"),
+        ("claude", "2.1 (Claude Code)", "--claude-code-version"),
+        ("claude", "2.1.354", "--claude-code-version"),
+        ("codex", "codex 0.179.0", "--codex-version"),
+        ("codex", "codex-cli latest", "--codex-version"),
+    ],
+)
+def test_an_unreadable_host_version_is_refused_and_changes_nothing(
+    harness, cli, printed, option
+):
+    if printed is None:
+        (harness.fake / f"{cli}_fails").touch()
+    else:
+        harness.host_cli(**{cli: printed})
+    before = harness.state()
+    result = harness.deploy("v1")
+    assert_refused_unchanged(harness, before, result, f"讀不到主機的 {cli} 版本")
+    assert option in result.result["reason"]
+
+
+def test_a_host_without_the_cli_is_refused_and_names_the_option(harness):
+    # Not on PATH at all (a Windows host without codex); the machine's own is hidden too.
+    (harness.bin / "codex").unlink()
+    path = os.pathsep.join(
+        d
+        for d in os.environ.get("PATH", "").split(os.pathsep)
+        if not shutil.which("codex", path=d)
+    )
+    before = harness.state()
+    result = harness.deploy(
+        "v1", extra_env={"PATH": str(harness.bin) + os.pathsep + path}
+    )
+    assert_refused_unchanged(harness, before, result, "PATH 上找不到 codex")
+    assert "--codex-version" in result.result["reason"]
+
+
+@pytest.mark.parametrize("version", ["latest", "2.1", "^2.1.0", "2.1.312 --x"])
+def test_an_option_that_is_no_exact_version_is_a_usage_error(harness, version):
+    before = harness.state()
+    result = harness.deploy("v1", "--claude-code-version", version)
+    assert result.code == 64, result.out
+    assert harness.state() == before
+    assert harness.mutations() == []
 
 
 # Refusing (AC-2): the checkout, images, containers and volume stay as they were ---------

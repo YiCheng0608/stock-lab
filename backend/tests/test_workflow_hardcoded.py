@@ -107,6 +107,7 @@ PROJECT_FILES = {
     "tools/ops/watchdog_helper.py": "看門狗的 Python 部分（每日資料檢查）",
     "tools/ops/data_check.py": "stock-lab 每日資料的檢查（看門狗呼叫）",
     "tools/ops/deploy.sh": "stock-lab 的部署（發佈 checkout、compose）",
+    "tools/ops/cli_versions.py": "主機與 stock-lab scheduler 容器的 CLI 版本（deploy.sh、patrol.sh 用，#1740）",
     "tools/ops/copy_db.py": "取 stock-lab 正式 DB 的唯讀副本",
     "tools/ops/db_revision.py": "stock-lab DB 的 Alembic 版本",
     "tools/ops/morning_window.py": "stock-lab 早上排程時段與休市表（deploy.sh 用，#1618）",

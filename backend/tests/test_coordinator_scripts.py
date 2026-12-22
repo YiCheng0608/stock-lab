@@ -54,6 +54,8 @@ SCRIPTS = (
     "event_queue.py",
     # #1460: stock-lab's event source, workflow.json event_sources
     "stock_lab_events.py",
+    # #1740: the CLI versions line of patrol.sh
+    "cli_versions.py",
     "monitor.sh",
     "orca_wake.sh",
     "http_wake.sh",
@@ -367,6 +369,11 @@ drop() {
     END { exit !found }' "$f" >"$f.tmp" 2>/dev/null || { rm -f "$f.tmp"; echo "Error: no such $1: $2" >&2; exit 1; }
   mv "$f.tmp" "$f"
 }
+case "$*" in
+  # #1740: the running scheduler's id, and what the exec in it prints
+  "ps "*"label=com.docker.compose.service=scheduler"*) cat "$d/docker_scheduler.txt" 2>/dev/null ;;
+  "exec "*) cat "$d/docker_exec.txt" 2>/dev/null || exit 1 ;;
+esac
 case "$1 ${2:-}" in
   "ps "*) list container containers ;;
   "images "*) list image images ;;
@@ -378,6 +385,13 @@ case "$1 ${2:-}" in
   "network rm") drop networks "$3" ;;
 esac
 exit 0
+"""
+
+
+# claude and codex on the host (#1740): --version prints <fake>/<name>_version.txt and fails
+# without it, so no test runs the machine's own; any other call fails.
+FAKE_CLI = r"""#!/usr/bin/env bash
+[ "$*" = --version ] && cat "$FAKE_DIR/$(basename "$0")_version.txt" 2>/dev/null
 """
 
 
@@ -547,6 +561,8 @@ class Harness:
             ("git", FAKE_GIT),
             ("docker", FAKE_DOCKER),
             ("cbm", FAKE_CBM),
+            ("claude", FAKE_CLI),
+            ("codex", FAKE_CLI),
         ):
             path = self.bin / name
             path.write_text(body, encoding="utf-8", newline="\n")
@@ -5221,6 +5237,78 @@ def test_patrol_ends_with_the_handoff_condition_and_exit_10(
     assert piped.returncode == (10 if due else 0), piped.stdout + piped.stderr
     assert ("已達換手條件" in piped.stdout) is due
     assert piped.stdout.count("\n") == 1
+
+
+# --- #1740: the CLI versions of the scheduler container and the host ------------------
+
+
+def _cli_line(result: subprocess.CompletedProcess) -> str:
+    (line,) = [x for x in result.stdout.splitlines() if x.startswith("CLI 版本：")]
+    return line
+
+
+def _clis(h: Harness, container: tuple[str, str], host: tuple[str, str]) -> None:
+    h.write("docker_scheduler.txt", "c0ffee5c4ed0\n")
+    h.write("docker_exec.txt", "\n".join(container) + "\n")
+    h.write("claude_version.txt", host[0] + "\n")
+    h.write("codex_version.txt", host[1] + "\n")
+
+
+NEW_CLIS = ("9.1.354 (Claude Code)", "codex-cli 9.179.0")
+OLD_CLIS = ("9.1.312 (Claude Code)", "codex-cli 9.179.0")
+
+
+def test_patrol_prints_the_same_cli_versions(patrol: Harness) -> None:
+    _clis(patrol, NEW_CLIS, NEW_CLIS)
+    result = _patrol(patrol)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _cli_line(result) == (
+        "CLI 版本：claude 容器 9.1.354／主機 9.1.354；codex 容器 9.179.0／主機 9.179.0"
+    )
+    (ps,) = [c for c in patrol.calls("docker") if c.startswith("ps ")]
+    assert "label=com.docker.compose.project=stock-lab" in ps
+    assert "label=com.docker.compose.oneoff=False" in ps
+
+
+def test_patrol_marks_cli_versions_that_differ(patrol: Harness) -> None:
+    _clis(patrol, OLD_CLIS, NEW_CLIS)
+    result = _patrol(patrol)
+    # Printed only: the exit code and the slots are what they were.
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _cli_line(result)
+    assert "claude 容器 9.1.312／主機 9.1.354；codex 容器 9.179.0／主機 9.179.0" in line
+    assert "不一致" in line and "deploy.sh" in line
+
+
+@pytest.mark.parametrize(
+    "why", ["no_scheduler", "docker_down", "docker_missing", "exec_fails", "no_codex"]
+)
+def test_patrol_prints_unreadable_cli_versions_and_goes_on(
+    patrol: Harness, why: str
+) -> None:
+    _clis(patrol, NEW_CLIS, NEW_CLIS)
+    if why == "no_scheduler":
+        patrol.write("docker_scheduler.txt", "")
+    elif why == "exec_fails":
+        (patrol.fake / "docker_exec.txt").unlink()
+    elif why == "no_codex":
+        patrol.write("docker_exec.txt", NEW_CLIS[0] + "\n")
+        (patrol.fake / "codex_version.txt").unlink()
+    else:
+        patrol.write(why, "")
+    result = _patrol(patrol)
+    assert result.returncode == 0, result.stdout + result.stderr
+    line = _cli_line(result)
+    if why == "no_codex":
+        assert "claude 容器 9.1.354／主機 9.1.354；codex 容器 讀不到／主機 讀不到" in line
+        assert "主機：codex --version 失敗" in line
+    else:
+        assert "claude 容器 讀不到／主機 9.1.354；codex 容器 讀不到／主機 9.179.0" in line
+        assert "（容器：" in line
+    # Nothing known to differ, and the rest of patrol is there.
+    assert "不一致" not in line
+    assert "未處理事件：3 個（seq 1～3）" in result.stdout
+    assert "其餘依手冊" in result.stdout
 
 
 # --- #710: the context limit -------------------------------------------------------
