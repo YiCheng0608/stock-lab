@@ -1,16 +1,25 @@
-"""One provider per process. Pin the confirmed catalog, never guess a fallback."""
+"""One provider per process. Roles name a model family; the CLI's newest version runs."""
 
 import argparse
 import json
 import os
+import re
 import sys
+from pathlib import Path
 
 CODEX_STORE = 'cli_auth_credentials_store="file"'
+# Role -> (Codex family, effort). The slug is chosen at run time (codex_model): the
+# family's first entry by priority in $CODEX_HOME/models_cache.json (#1738).
 CODEX = {
-    "opus": ("gpt-6.3-astra", "medium"),
-    "sonnet": ("gpt-6.3-astra", "low"),
-    "haiku": ("gpt-6.2-sol", "medium"),
+    "opus": ("astra", "medium"),
+    "sonnet": ("astra", "low"),
+    "haiku": ("sol", "medium"),
 }
+# llm_model when no --model went to Codex: exec --json names no model, so the version
+# that ran is unknown (#1738).
+CODEX_DEFAULT = "codex-default"
+# A slug goes into argv and into the command dispatch.sh types into a terminal.
+SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 PROVIDER = os.environ.get("STOCK_AGENT_PROVIDER", "claude")
 if PROVIDER not in ("claude", "codex"):
     raise ValueError("STOCK_AGENT_PROVIDER must be claude or codex")
@@ -35,19 +44,57 @@ def add_cli_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def codex_home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+_reported: set[str] = set()
+
+
+def codex_model(role: str) -> str | None:
+    """The role's family, newest first by the cached catalog's priority; None leaves the
+    choice to Codex (one stderr line per reason)."""
+    family = CODEX[role][0]
+    path = codex_home() / "models_cache.json"
+    try:
+        models = json.loads(path.read_text(encoding="utf-8"))["models"]
+        ranked = [
+            (entry["priority"], entry["slug"])
+            for entry in models
+            if isinstance(entry, dict)
+            and isinstance(entry.get("slug"), str)
+            and entry["slug"].endswith(f"-{family}")
+            and SLUG.fullmatch(entry["slug"])
+            and type(entry.get("priority")) is int
+        ]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        reason = f"{path} unreadable ({type(exc).__name__})"
+    else:
+        if ranked:
+            return min(ranked)[1]
+        reason = f"no {family} model in {path}"
+    if reason not in _reported:
+        _reported.add(reason)
+        print(f"codex: {reason}; running Codex's default model", file=sys.stderr)
+    return None
+
+
 def model_for(role: str) -> str:
-    return CODEX[role][0] if PROVIDER == "codex" else role
+    if PROVIDER == "claude":
+        return role
+    return codex_model(role) or CODEX_DEFAULT
 
 
 def endpoint(role: str) -> str:
     if PROVIDER == "claude":
         return f"claude -p --model {role}"
-    model, effort = CODEX[role]
-    return f"codex exec --model {model} -c model_reasoning_effort={effort}"
+    family, effort = CODEX[role]
+    return f"codex exec --model <{family} newest> -c model_reasoning_effort={effort}"
 
 
 def codex_args(role: str, schema: dict) -> list[str]:
-    model, effort = CODEX[role]
+    effort = CODEX[role][1]
+    model = codex_model(role)
     return [
         "exec",
         "--ephemeral",
@@ -77,8 +124,7 @@ def codex_args(role: str, schema: dict) -> list[str]:
         'web_search="disabled"',
         "-c",
         CODEX_STORE,
-        "--model",
-        model,
+        *(["--model", model] if model else []),
         "-c",
         f'model_reasoning_effort="{effort}"',
         "--output-schema",
@@ -109,15 +155,23 @@ def codex_error(stdout: str, stderr: str) -> str:
     return "\n".join(dict.fromkeys([*reversed(messages), stderr]))
 
 
-def codex_output(stdout: str, model: str) -> str:
-    """Adapt exec JSONL to the shared validator. Reject partial turns and tool calls."""
+def codex_output(stdout: str, model: str | None) -> str:
+    """Adapt exec JSONL to the shared validator. Reject partial turns and tool calls.
+
+    model is the --model sent, None when Codex chose: an event naming another model is
+    rejected; without --model the model an event names is recorded, else CODEX_DEFAULT."""
     answer = None
     usage = None
+    reported = None
     for line in stdout.splitlines():
         event = json.loads(line)
         kind = event["type"]
-        if event.get("model", model) != model:
-            raise ValueError("unexpected model")
+        if "model" in event:
+            if not isinstance(event["model"], str) or event["model"] != (
+                model or reported or event["model"]
+            ):
+                raise ValueError("unexpected model")
+            reported = event["model"]
         if kind == "item.completed":
             item = event["item"]
             if item["type"] == "agent_message":
@@ -135,7 +189,7 @@ def codex_output(stdout: str, model: str) -> str:
         {
             "structured_output": json.loads(answer),
             "modelUsage": {
-                model: {
+                model or reported or CODEX_DEFAULT: {
                     "inputTokens": usage["input_tokens"] - cached,
                     "cacheReadInputTokens": cached,
                     "outputTokens": usage["output_tokens"],
@@ -147,7 +201,8 @@ def codex_output(stdout: str, model: str) -> str:
 
 
 if __name__ == "__main__":
+    # The shell launchers read "<slug> <effort>"; "-" for the slug means no --model.
     role, effort = sys.argv[1:]
     if role not in CODEX or (effort and CODEX[role][1] != effort):
         sys.exit("unsupported Codex role or effort")
-    print(*CODEX[role])
+    print(codex_model(role) or "-", CODEX[role][1])

@@ -49,12 +49,15 @@ case "${STOCK_AGENT_PROVIDER-claude}" in
     mapped="$("$python" "$script_dir/../../backend/worker/agent_provider.py" opus medium)" || die "Codex model mapping unavailable" 64
     read -r model effort <<< "$mapped"
     if [ "$#" = 1 ]; then set -- resume "$1"; fi
-    exec codex --model "$model" -c "model_reasoning_effort=$effort" "$@"
+    # "-": no catalog entry for the family, Codex runs its default model (#1738).
+    set -- -c "model_reasoning_effort=$effort" "$@"
+    [ "$model" = - ] || set -- --model "$model" "$@"
+    exec codex "$@"
     ;;
   claude)
     unset CODEX_THREAD_ID
     if [ "$#" = 1 ]; then set -- --resume "$1"; fi
-    exec claude --model claude-opus-5-5 --effort xhigh --autocompact 400k "$@"
+    exec claude --model opus --effort xhigh --autocompact 400k "$@"
     ;;
   *) die "STOCK_AGENT_PROVIDER must be claude or codex" 64 ;;
 esac

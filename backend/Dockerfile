@@ -59,8 +59,8 @@ RUN pip install --no-cache-dir ruff==0.14.14 PyYAML==6.0.3
 
 # After apt, gh and pip: a build argument is part of the cache key of every RUN below its ARG,
 # and the host's CLIs change almost daily (#1740), so only the layers from here on run again.
-ARG CODEX_VERSION=0.177.4
-ARG CLAUDE_CODE_VERSION=2.1.312
+ARG CODEX_VERSION=0.179.0
+ARG CLAUDE_CODE_VERSION=2.1.354
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
