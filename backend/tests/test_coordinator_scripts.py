@@ -1214,7 +1214,10 @@ def test_dispatch_no_board_leaves_the_board_alone(dispatch: Harness) -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert _json_line(result)["board"] == "skipped"
-    assert not dispatch.calls("gh")
+    # The AC are read all the same (#1759); nothing of the board is.
+    assert dispatch.calls("gh") == [
+        "issue view 282 --repo YiCheng0608/stock-lab --json body"
+    ]
 
 
 def test_dispatch_adds_an_issue_missing_from_the_board(dispatch: Harness) -> None:
@@ -3169,6 +3172,13 @@ def _commit(h: Harness, *args: str, session: str = "sess-old"):
 
 
 PROMISE = "https://github.com/YiCheng0608/stock-lab/issues/461#issuecomment-6672885313"
+# One open commitment per Issue, and why a far or undated one waits (#1759; its own rules
+# are in test_commitment_rules.py).
+WAIT = ("--wait-reason", "forward")
+
+
+def _promise_on(issue: int) -> str:
+    return PROMISE.replace("/461#", f"/{issue}#")
 
 
 def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
@@ -3177,14 +3187,18 @@ def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
     # NOW is 2026-10-25 12:00 UTC (20:00 Taipei).
     added = [
         (
-            "2026-10-25T21:30+08:00",
-            "21:30 後查 emerging_issuers 有列、「興櫃」名稱",
+            "2026-10-25T21:10+08:00",
+            "查 emerging_issuers 有列、「興櫃」名稱",
         ),
         ("2026-10-25T09:00:00Z", "#461 AC-3：seed 20261107，30 筆"),
         ("none", "合併後才清 worktree"),
     ]
-    for due, text in added:
-        result = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", text)
+    urls = [_promise_on(n) for n in (461, 462, 463)]
+    for url, (due, text) in zip(urls, added):
+        wait = WAIT if due == "none" else ()
+        result = _commit(
+            patrol, "add", "--due", due, "--url", url, "--text", text, *wait
+        )
         assert result.returncode == 0, result.stdout + result.stderr
     assert [
         json.loads(line)["id"]
@@ -3199,22 +3213,29 @@ def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
         "type": "add",
         "id": "c1",
         "issue": 461,
-        "due": "2026-10-25T13:30:00Z",
+        "due": "2026-10-25T13:10:00Z",
         "text": added[0][1],
         "url": PROMISE,
         "at": "2026-10-25T12:00:00Z",
         "session_id": "sess-old",
     }
 
-    # Another session's patrol (sess-1) lists all three: past due first, no time last.
+    # Another session's patrol (sess-1) lists the two due, past due first, and counts the
+    # one without a time (#1759); commit.sh list prints all three.
     result = _patrol(patrol)
     assert result.returncode == 0, result.stdout + result.stderr
     lines = result.stdout.splitlines()
     head = lines.index("未兌現的承諾：3 則（已到期 1 則）")
-    assert lines[head + 1 : head + 4] == [
-        f"  [c2] [已到期] 2026-10-25 17:00（台北） #461 #461 AC-3：seed 20261107，30 筆 {PROMISE}",
-        f"  [c1] 2026-10-25 21:30（台北） #461 {added[0][1]} {PROMISE}",
-        f"  [c3] 無到期時間 #461 合併後才清 worktree {PROMISE}",
+    due = [
+        f"  [c2] [已到期] 2026-10-25 17:00（台北） #462 #461 AC-3：seed 20261107，30 筆 {urls[1]}",
+        f"  [c1] 2026-10-25 21:10（台北） #461 {added[0][1]} {urls[0]}",
+    ]
+    assert lines[head + 1 : head + 3] == due
+    assert lines[head + 3].startswith("  其餘 1 則")
+    assert _commit(patrol, "list").stdout.splitlines() == [
+        lines[head],
+        *due,
+        f"  [c3] 無到期時間 #463 〔等待理由 forward〕合併後才清 worktree {urls[2]}",
     ]
 
     done = _commit(patrol, "done", "c2", session="sess-1")
@@ -3226,10 +3247,10 @@ def test_commitments_outlive_the_session_until_done(patrol: Harness) -> None:
     result = _patrol(patrol)
     assert "未兌現的承諾：2 則（已到期 0 則）" in result.stdout
     assert "[c2]" not in result.stdout
-    assert "[c1]" in result.stdout and "[c3]" in result.stdout
-    # commit.sh list prints the same lines.
+    assert "[c1]" in result.stdout and "其餘 1 則" in result.stdout
     listed = _commit(patrol, "list")
     assert listed.returncode == 0, listed.stderr
+    assert "[c1]" in listed.stdout and "[c3]" in listed.stdout
     assert listed.stdout.splitlines()[0] == "未兌現的承諾：2 則（已到期 0 則）"
 
 
@@ -3269,12 +3290,13 @@ def test_commit_done_of_an_unknown_id_and_an_unreadable_line(patrol: Harness) ->
     path = patrol.data / "logs" / "commitments.jsonl"
     # A partial last line (a crash mid-write) is reported and does not hide the rest.
     path.write_text('{"type": "add", "id": "c1"', encoding="utf-8")
-    added = _commit(patrol, "add", "--due", "none", "--url", PROMISE, "--text", "y")
+    due = "2026-10-25T21:00+08:00"
+    added = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", "y")
     assert added.returncode == 0, added.stderr
     assert added.stdout.strip() == "c1"
     out = _patrol(patrol).stdout
     assert "未兌現的承諾：1 則（已到期 0 則）" in out
-    assert "  [c1] 無到期時間 #461 y" in out
+    assert "  [c1] 2026-10-25 21:00（台北） #461 y" in out
     assert "承諾檔第 1 列讀不懂，略過" in out
 
 
@@ -3283,8 +3305,9 @@ DONE_URL = "https://github.com/YiCheng0608/stock-lab/issues/461#issuecomment-7"
 
 def test_commit_done_takes_the_id_and_url_in_any_order(patrol: Harness) -> None:
     """PR #535 review: `done --url X c1` is c1, not an id "--url"."""
-    for _ in range(2):
-        _commit(patrol, "add", "--due", "none", "--url", PROMISE, "--text", "x")
+    for n in (461, 462):
+        args = ("--due", "none", "--url", _promise_on(n), "--text", "x", *WAIT)
+        assert _commit(patrol, "add", *args).returncode == 0
     result = _commit(patrol, "done", "--url", DONE_URL, "c2")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "c2 已兌現" in result.stdout
@@ -3320,12 +3343,8 @@ def test_commitments_list_both_adds_of_one_id(patrol: Harness) -> None:
     assert "未兌現的承諾：2 則（已到期 0 則）" in out
     assert "第一件" in out and "第二件" in out
     assert "承諾檔的 id c1 有 2 筆" in out
-    assert (
-        _commit(
-            patrol, "add", "--due", "none", "--url", PROMISE, "--text", "y"
-        ).stdout.strip()
-        == "c2"
-    )
+    args = ("--due", "none", "--url", _promise_on(462), "--text", "y", *WAIT)
+    assert _commit(patrol, "add", *args).stdout.strip() == "c2"
     assert _commit(patrol, "done", "c1").returncode == 0
     assert "未兌現的承諾：1 則" in _commit(patrol, "list").stdout
 
@@ -3336,7 +3355,8 @@ def test_commit_add_waits_for_the_lock_and_never_reuses_an_id(patrol: Harness) -
     nothing written), and one left behind long ago is taken over."""
     together = patrol.run_bash(
         "pids=(); for i in 1 2 3 4; do"
-        ' bash "$1" add --due none --url "$2" --text "同時 $i" & pids+=($!); done;'
+        ' bash "$1" add --due none --wait-reason forward --url "${2/461/$i}"'
+        ' --text "同時 $i" & pids+=($!); done;'
         ' rc=0; for p in "${pids[@]}"; do wait "$p" || rc=1; done; exit $rc',
         (patrol.ops / "commit.sh").as_posix(),
         PROMISE,
@@ -3348,14 +3368,15 @@ def test_commit_add_waits_for_the_lock_and_never_reuses_an_id(patrol: Harness) -
     # Held by a live writer: refused after the wait, nothing written.
     lock.mkdir()
     before = (patrol.data / "logs" / "commitments.jsonl").read_bytes()
-    held = _commit(patrol, "add", "--due", "none", "--url", PROMISE, "--text", "z")
+    last = ("add", "--due", "none", "--url", PROMISE, "--text", "z", *WAIT)
+    held = _commit(patrol, *last)
     assert held.returncode == 2, held.stdout + held.stderr
     assert "被鎖住" in held.stderr
     assert (patrol.data / "logs" / "commitments.jsonl").read_bytes() == before
     # Left by a writer that died two minutes ago: taken over.
     old = time.time() - 120
     os.utime(lock, (old, old))
-    taken = _commit(patrol, "add", "--due", "none", "--url", PROMISE, "--text", "z")
+    taken = _commit(patrol, *last)
     assert taken.returncode == 0, taken.stdout + taken.stderr
     assert taken.stdout.strip() == "c5"
     assert not lock.exists()
@@ -3377,15 +3398,16 @@ def _commitment_lines(h: Harness) -> list[dict]:
 @pytest.mark.parametrize(
     "due, text, weekday, job, next_due",
     [
+        # A next weekday inside a time add refuses (#1759) is moved to its end.
         # #1509 c479: "tonight's 21:30 daily end", 2026-12-12 is a Saturday.
-        ("2026-12-12T22:37+08:00", DAILY_END, "六", "daily", "2026-12-14T22:37+08:00"),
+        ("2026-12-12T22:37+08:00", DAILY_END, "六", "daily", "2026-12-14T23:30+08:00"),
         # #1229 c236: 08:40 after the 08:20 preopen on Saturday 2026-12-05.
         (
             "2026-12-05T08:40+08:00",
             "讀回 08:20 preopen 的結果",
             "六",
             "preopen",
-            "2026-12-07T08:40+08:00",
+            "2026-12-07T08:50+08:00",
         ),
         (
             "2026-12-13T09:30+08:00",
@@ -3441,7 +3463,8 @@ def test_commit_refuses_a_trading_day_job_due_on_a_weekend(
 ) -> None:
     """#1568 AC-2: refused with exit 64, nothing written; the message names the date, the
     day of the week, the job, the next weekday and how to mean it."""
-    result = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", text)
+    args = ("--due", due, "--url", PROMISE, "--text", text, *WAIT)
+    result = _commit(patrol, "add", *args)
     assert result.returncode == 64, result.stdout + result.stderr
     assert result.stdout == ""
     assert _commitment_lines(patrol) == []
@@ -3463,28 +3486,32 @@ def test_commit_trading_day_message_in_full(patrol: Harness) -> None:
         PROMISE,
         "--text",
         DAILY_END,
+        *WAIT,
     )
     assert result.returncode == 64
     assert result.stderr.strip() == (
-        "--due 2026-12-12 22:37（台北）是星期六，--text 提到只在交易日跑的「daily」"
+        "未寫入：\n- --due 2026-12-12 22:37（台北）是星期六，--text 提到只在交易日跑的「daily」"
         "（docs/ops/SCHEDULING.md 排程表，週一至週五）：那天沒有這一輪，未寫入。"
-        "改到下一個週間日 2026-12-14（一），例如 --due 2026-12-14T22:37+08:00；"
-        "確定要排在那天，加 --weekend-ok <理由>（寫進承諾檔）"
+        "改到下一個週間日 2026-12-14（一），例如 --due 2026-12-14T23:30+08:00；"
+        "確定要排在那天，加 --weekend-ok <理由>（寫進承諾檔）\n"
+        "改成（照抄；< > 要自己填）：\n"
+        "  bash tools/ops/commit.sh add --due 2026-12-14T23:30+08:00"
+        f" --url '{PROMISE}' --text '{DAILY_END}' --wait-reason forward"
     )
 
 
 @pytest.mark.parametrize(
     "due, text",
     [
-        # A weekday, Taipei: Friday 2026-12-11 21:30 and Monday 2026-12-14 08:40.
-        ("2026-12-11T22:37+08:00", DAILY_END),
-        ("2026-12-14T08:40+08:00", "讀回 08:20 preopen 的結果"),
+        # A weekday, Taipei: Friday 2026-12-11 23:37 and Monday 2026-12-14 08:50.
+        ("2026-12-11T23:37+08:00", DAILY_END),
+        ("2026-12-14T08:50+08:00", "讀回 08:20 preopen 的結果"),
         # Friday 23:30 Taipei written in UTC (Friday 15:30Z), and Monday 00:30 Taipei
         # that is Sunday 16:30Z in UTC.
         ("2026-12-11T15:30:00Z", DAILY_END),
         ("2026-12-13T16:30Z", DAILY_END),
         # A weekend without a trading-day job; words that only contain one do not count.
-        ("2026-12-12T22:37+08:00", "看 #1522 的 patent-gazette 回補有沒有跑完"),
+        ("2026-12-12T23:37+08:00", "看 #1522 的 patent-gazette 回補有沒有跑完"),
         ("2026-12-13T10:00+08:00", "tonight 的 dailyish 報表、notifyer 不算"),
         ("none", DAILY_END),
     ],
@@ -3501,7 +3528,8 @@ def test_commit_trading_day_message_in_full(patrol: Harness) -> None:
 def test_commit_takes_a_weekday_or_a_weekend_without_a_trading_day_job(
     patrol: Harness, due: str, text: str
 ) -> None:
-    result = _commit(patrol, "add", "--due", due, "--url", PROMISE, "--text", text)
+    args = ("--due", due, "--url", PROMISE, "--text", text, *WAIT)
+    result = _commit(patrol, "add", *args)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == "c1"
     [line] = _commitment_lines(patrol)
@@ -3531,8 +3559,9 @@ def test_commit_weekend_ok_writes_the_reason(patrol: Harness) -> None:
         "add",
         "--weekend-ok",
         "週六補跑 daily --force",
+        *WAIT,
         "--due",
-        "2026-12-12T22:37+08:00",
+        "2026-12-12T23:37+08:00",
         "--url",
         PROMISE,
         "--text",
@@ -3541,18 +3570,18 @@ def test_commit_weekend_ok_writes_the_reason(patrol: Harness) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
     [line] = _commitment_lines(patrol)
     assert line["id"] == "c1"
-    assert line["due"] == "2026-12-12T14:37:00Z"
+    assert line["due"] == "2026-12-12T15:37:00Z"
     assert line["weekend_ok"] == "週六補跑 daily --force"
     # The record is read back as any other: listed, and done marks it.
-    assert "[c1] 2026-12-12 22:37（台北）" in _commit(patrol, "list").stdout
+    assert "[c1] 2026-12-12 23:37（台北）" in _commit(patrol, "list").stdout
     assert _commit(patrol, "done", "c1").returncode == 0
 
 
 @pytest.mark.parametrize(
     "due, text",
     [
-        ("2026-12-14T22:37+08:00", DAILY_END),
-        ("2026-12-12T22:37+08:00", "看 #1522 的回補有沒有跑完"),
+        ("2026-12-14T23:37+08:00", DAILY_END),
+        ("2026-12-12T23:37+08:00", "看 #1522 的回補有沒有跑完"),
         ("none", DAILY_END),
     ],
     ids=["weekday", "weekend-no-job", "no-due"],
@@ -3573,6 +3602,7 @@ def test_commit_weekend_ok_is_kept_only_when_it_is_needed(
         text,
         "--weekend-ok",
         "r",
+        *WAIT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.strip() == "c1"

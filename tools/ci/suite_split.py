@@ -70,6 +70,7 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
     "ops": (
         "tests/test_audit.py",
         "tests/test_backfill.py",
+        "tests/test_commitment_rules.py",
         "tests/test_coordinator_scripts.py",
         "tests/test_daily_schedule.py",
         "tests/test_master_index.py",
