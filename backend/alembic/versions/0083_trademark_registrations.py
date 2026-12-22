@@ -3,11 +3,11 @@
 Revision ID: 0083_trademark_registrations
 Revises: 0082_workbench_flows
 
-``trademark_registrations`` keeps one owner of one registered trademark of
+``trademark_registrations`` keeps one company owner of one registered trademark of
 智慧局's 商標註冊案公報 (from 2011-09, 卷 38 期 17), only the registrations with an
 owner at a Taiwan address: the issue, 公告日, registration and application
-numbers, filing date, mark type, Nice classes, the owner's region, the owner's
-names when it is a company (a person's are never stored), the listed company
+numbers, filing date, mark type, Nice classes, the owner's region and names (an
+owner that is no company has no row, only a count), the listed company
 the name map gives (or the parent of a subsidiary, no foreign key), and the
 first day a study may use it (Issue #1748, #1549 decision 7645027679).  Each
 row names its source and raw payload.  Only the research database is written

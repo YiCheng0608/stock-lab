@@ -445,7 +445,7 @@ def test_a_file_that_does_not_hold_together_is_refused():
         (broken, "XML"),
         (issue_xml([one], total=2), "total-count 2 but 1"),
         (issue_xml([one]).replace(b"total-count", b"count"), "no total-count"),
-        (issue_xml([one, other]), "01600001 twice"),
+        (issue_xml([other, one]), "twice"),
         (b'<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x "y">]><a/>', "entity"),
         (
             issue_xml([one.replace("<RegisterNo>01600001", "<RegisterNo>")]),
@@ -591,17 +591,15 @@ def test_apply_writes_the_taiwan_registrations_by_hand(fetched, factory):
     with factory() as db:
         result = tg.apply(db, directory, name_map=names)
         assert result["status"] == "success", result
-        # 2 + 2 + 2 + 1 + 1 owners of the five registrations with one in Taiwan.
-        assert (result["inserted"], result["changed"], result["requests"]) == (8, 8, 0)
+        # 1 + 2 + 0 + 1 + 1 companies of the five registrations with an owner in
+        # Taiwan: none of the persons, so nothing of 01600004.
+        assert (result["inserted"], result["changed"], result["requests"]) == (5, 5, 0)
         ids = {i.symbol: i.id for i in db.scalars(select(Instrument))}
         rows = rows_in(db)
         assert sorted(rows) == [
             ("01600001", 1),
-            ("01600001", 2),
             ("01600003", 1),
             ("01600003", 2),
-            ("01600004", 1),
-            ("01600004", 2),
             ("01600005", 1),
             ("01600007", 1),
         ]
@@ -631,7 +629,7 @@ def test_apply_writes_the_taiwan_registrations_by_hand(fetched, factory):
         assert rows[("01600007", 1)].instrument_id is None
         run = db.scalar(select(IngestionRun))
         assert run.request_key == "trademark_gazette:041011"
-        assert (run.status, run.records) == ("success", 8)
+        assert (run.status, run.records) == ("success", 5)
         assert {k: run.metadata_json[k] for k in tg.OUTCOMES} == {
             "matched": 1,
             "subsidiary": 1,
@@ -646,7 +644,7 @@ def test_apply_writes_the_taiwan_registrations_by_hand(fetched, factory):
 
         again = tg.apply(db, directory, name_map=names)
         assert (again["changed"], again["done_before"]) == (0, 1)
-        assert len(rows_in(db)) == 8
+        assert len(rows_in(db)) == 5
 
 
 def test_no_persons_name_is_written_anywhere(
@@ -655,12 +653,6 @@ def test_no_persons_name_is_written_anywhere(
     directory, names = fetched
     with factory() as db:
         result = tg.apply(db, directory, name_map=names)
-        withheld = [r for r in rows_in(db).values() if r.owner_name_zh is None]
-        assert len(withheld) == 3
-        assert all(
-            (r.owner_name_en, r.instrument_id, r.match_method) == (None, None, None)
-            for r in withheld
-        )
         tables = inspect(db.get_bind()).get_table_names()
         dump = "".join(
             repr(db.execute(text(f'SELECT * FROM "{table}"')).all()) for table in tables
@@ -678,7 +670,53 @@ def test_no_persons_name_is_written_anywhere(
         ]
     )
     assert "甲乙科技股份有限公司" in everything
-    assert [secret for secret in SECRETS if secret in everything] == []
+    # Nor the numbers of the registrations persons alone own.
+    hidden = (*SECRETS, "01600002", "01600004")
+    assert [secret for secret in hidden if secret in everything] == []
+
+
+def test_a_persons_registration_is_counted_and_has_no_row(tmp_path, factory):
+    body = issue_xml(
+        [
+            case("01600001", owner(PERSON_ZH, "臺北市") + owner(PERSON_SHOP, "臺北市")),
+            # The person first: the company keeps its place in the file.
+            case(
+                "01600002",
+                owner(PERSON_ZH, "臺北市") + owner("大同有限公司", "臺北市"),
+            ),
+            case("01600003", owner("", "臺北市")),
+        ]
+    )
+    directory = tmp_path / "dir"
+    run_fetch(directory, FakeClient({OLD_PATH: body}))
+    with factory() as db:
+        names = write_map(tmp_path / "name_map.json")
+        assert tg.apply(db, directory, name_map=names)["inserted"] == 1
+        [row] = rows_in(db).values()
+        assert (row.register_number, row.owner_seq, row.owner_count) == (
+            "01600002",
+            2,
+            2,
+        )
+        counts = db.scalar(select(IngestionRun)).metadata_json
+        assert (counts["taiwan_cases"], counts["rows"]) == (3, 1)
+        assert (counts["withheld"], counts["no_name"]) == (3, 1)
+
+
+def test_a_persons_registration_number_is_not_in_problems_or_errors():
+    person = case("01600001", owner(PERSON_ZH, "臺北市"))
+    odd = case("01600002", owner(PERSON_ZH, "臺北市"), start="103.05.16")
+    parsed = tg.parse_issue(
+        issue_xml([person, person, odd, case("01600003", owner("", "臺北市"))]), 41, 11
+    )
+    assert parsed.problems == [
+        "a registration with no company owner again, alike",
+        "a registration with no company owner: SDate 2014-05-16",
+    ]
+    changed = person.replace("臺北市", "高雄市")
+    with pytest.raises(pg.GazetteError, match="twice") as raised:
+        tg.parse_issue(issue_xml([person, changed]), 41, 11)
+    assert "01600001" not in str(raised.value)
 
 
 def test_the_available_date_is_filled_later_with_no_request(fetched, factory):
@@ -690,7 +728,7 @@ def test_the_available_date_is_filled_later_with_no_request(fetched, factory):
         assert {r.available_date for r in rows_in(db).values()} == {None}
         add_bars(db)
         second = tg.apply(db, directory, name_map=names)
-        assert (second["updated"], second["pending_available"]) == (8, [])
+        assert (second["updated"], second["pending_available"]) == (5, [])
         assert {r.available_date for r in rows_in(db).values()} == {date(2014, 6, 4)}
 
 
@@ -730,7 +768,7 @@ def test_an_issue_that_fails_leaves_the_others_written(fetched, factory, tmp_pat
         }
         manifest["issues"][OLD]["payload_sha256"] = good
         pg.write_manifest(directory, manifest)
-        assert tg.apply(db, directory, name_map=names)["inserted"] == 8
+        assert tg.apply(db, directory, name_map=names)["inserted"] == 5
 
 
 def test_apply_needs_the_name_map(fetched, factory, tmp_path):

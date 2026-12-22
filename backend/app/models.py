@@ -1225,17 +1225,18 @@ class TrademarkRegistration(Base):
     """One owner of one registered trademark of one 商標公報 issue (Issue #1748).
 
     智慧局's 商標註冊案公報 ``RegContent.xml`` (卷 ``volume``, 期 ``issue``), only the
-    registrations with an owner at a Taiwan address; every owner of such a
-    registration is a row (``owner_seq`` its place in the file, ``owner_count``
-    how many).  ``announce_date`` the issue's 公告日 (``data_as_of``);
+    registrations with an owner at a Taiwan address; every company among the
+    owners of such a registration is a row (``owner_seq`` its place in the file,
+    ``owner_count`` how many owners the file has, so a gap is an owner with no
+    row).  ``announce_date`` the issue's 公告日 (``data_as_of``);
     ``mark_type`` 0 商標、1 團體商標、2 證明標章、3 團體標章; ``classes`` the Nice
     classes in the file's order (``009,035``), ``class_count`` how many;
     ``owner_region`` the county or city, or the country.  A value the file lacks
     is NULL, never 0.
 
-    ``owner_name_zh`` and ``owner_name_en`` are a company's only: an owner whose
-    name does not end as a company's (a person, a school, an association) has
-    both NULL, counted in the issue's ``ingestion_runs`` row.
+    An owner whose name does not end as a company's (a person, a school, an
+    association) has no row, only a count in the issue's ``ingestion_runs`` row:
+    the 註冊號 would lead to the person.
 
     ``instrument_id``, ``parent_instrument_id``, ``match_method`` and
     ``match_basis`` as in ``PatentGrant`` (the same name map);

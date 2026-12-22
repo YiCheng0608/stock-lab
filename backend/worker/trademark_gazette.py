@@ -15,8 +15,11 @@ are those of ``worker.patent_gazette``; what differs:
   (``announce_day``) must be the ``SDate`` of most of its registrations.
 - **A person's name is never kept.**  ``parse_case`` drops the names of an owner
   that does not end as a company's (``company_names``) before anything else
-  sees them, so no row, count, log line or error can hold one; problems name a
-  registration by its number.  The raw capture is the file as published.
+  sees them, so no row, count, log line or error can hold one.  Such an owner
+  has no row either, only a count: the 註冊號 leads to the person in the public
+  register (#1748 決定 7949401421), so a problem or an error gives the number
+  of a registration only when a company owns it (``Case.shown``).  The raw
+  capture is the file as published.
 
 ``fetch`` writes files only (raw captures, ``manifest.json``,
 ``requests.jsonl``); ``apply`` reads them (0 requests) into the table, one
@@ -241,6 +244,10 @@ class Owner:
     withheld_company_word: bool  # and 公司 is in it: a company's perhaps
     no_address: bool
 
+    @property
+    def company(self) -> bool:
+        return bool(self.name_zh or self.name_en)
+
 
 @dataclass(frozen=True)
 class Case:
@@ -256,6 +263,14 @@ class Case:
     @property
     def has_taiwan(self) -> bool:
         return any(o.taiwan for o in self.owners)
+
+    @property
+    def shown(self) -> str:
+        """The 註冊號 when a company is an owner; else it may lead to a person."""
+
+        if any(o.company for o in self.owners):
+            return self.register_number
+        return "a registration with no company owner"
 
 
 @dataclass
@@ -355,15 +370,15 @@ def parse_issue(data: bytes, volume: int, issue: int) -> ParsedIssue:
         first = seen.get(case.register_number)
         if first is not None:
             if first != case:
-                raise GazetteError(f"{case.register_number} twice")
+                raise GazetteError(f"{case.shown} twice")
             parsed.duplicates += 1
-            parsed.problems.append(f"{case.register_number} again, alike")
+            parsed.problems.append(f"{case.shown} again, alike")
             continue
         seen[case.register_number] = case
         parsed.cases.append(case)
         if case.start_date != expected:
             parsed.other_dates += 1
-            parsed.problems.append(f"{case.register_number}: SDate {case.start_date}")
+            parsed.problems.append(f"{case.shown}: SDate {case.start_date}")
     return parsed
 
 
@@ -378,9 +393,7 @@ def issue_counts(parsed: ParsedIssue) -> dict[str, Any]:
         "other_dates": parsed.other_dates,
         # Not taken as Taiwan's: a Taiwan company among them is lost.
         "no_address_owners": sum(1 for o in owners if o.no_address),
-        "no_address_companies": sum(
-            1 for o in owners if o.no_address and (o.name_zh or o.name_en)
-        ),
+        "no_address_companies": sum(1 for o in owners if o.no_address and o.company),
         "withheld_company_word": sum(1 for o in owners if o.withheld_company_word),
         # Places of no county this code knows: Taiwan's perhaps.
         "unread_places": dict(
@@ -667,7 +680,8 @@ OUTCOMES = (
 
 
 def rows_of(parsed: ParsedIssue) -> dict[tuple[str, int], tuple[Owner, dict[str, Any]]]:
-    """{(註冊號, owner seq): (owner, the file's values)} of the Taiwan registrations."""
+    """{(註冊號, owner seq): (owner, the file's values)} of the companies among the
+    owners of the Taiwan registrations; ``seq`` stays the place in the file."""
 
     return {
         (case.register_number, owner.seq): (
@@ -688,6 +702,7 @@ def rows_of(parsed: ParsedIssue) -> dict[tuple[str, int], tuple[Owner, dict[str,
         for case in parsed.cases
         if case.has_taiwan
         for owner in case.owners
+        if owner.company
     }
 
 
@@ -769,15 +784,17 @@ class _Writer:
             )
         }
         wanted = rows_of(parsed)
-        counts: Counter[str] = Counter()
+        counts = Counter(
+            "withheld" if owner.withheld else "no_name"
+            for case in parsed.cases
+            if case.has_taiwan
+            for owner in case.owners
+            if not owner.company
+        )
         for key, (owner, values) in wanted.items():
             matched, outcome = match_values(
                 self.names, self.instruments, owner.name_zh, announce
             )
-            if owner.withheld:
-                outcome = "withheld"
-            elif not (owner.name_zh or owner.name_en):
-                outcome = "no_name"
             counts[outcome] += 1
             values = {**values, **matched, **shared}
             row = existing.pop(key, None)

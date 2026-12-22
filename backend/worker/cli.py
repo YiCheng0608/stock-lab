@@ -1554,7 +1554,7 @@ def main() -> None:
     trademark_apply_parser = trademark_subparsers.add_parser(
         "apply",
         help="讀已存的 raw 寫 trademark_registrations（0 個請求）：已寫的期不重寫，"
-        "可得日未知的期重讀補上；個人權利人只計數、不存名稱；只在研究 DB 跑、"
+        "可得日未知的期重讀補上；個人權利人只計數、不寫列；只在研究 DB 跑、"
         "持有維護模式",
     )
     trademark_apply_parser.add_argument("--dir", help="同 fetch")
