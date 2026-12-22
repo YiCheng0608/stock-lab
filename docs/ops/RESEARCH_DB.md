@@ -2745,6 +2745,55 @@ from patent_grants where match_method is not null group by 1, 2 order by 1, 2;
 select count(*) from patent_grants where available_date is null;
 ```
 
+## 商標公報（#1748）
+
+研究 DB 的 `trademark_registrations`（一期、一件、一位權利人一列，只存權利人有台灣地址的案），來源是智慧局商標註冊案公報 2011-09（卷 38 第 17 期）起每期的 `RegContent.xml`，給 TM1（近 12 個月新註冊商標數，Hsu 等 2022）用。來源、端點與使用條件見 [DATA_SOURCES「商標公報」](../DATA_SOURCES.md#商標公報)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，Issue 與 PR 只寫期別、年度與計數；含權利人名稱的明細放 `<資料目錄>/evidence/1748/`。**正式 DB 只有 0083 建的空表**，不寫入、沒有 daily 步驟。
+
+**命令**（[`worker.trademark_gazette`](../../backend/worker/trademark_gazette.py)，[CLI](CLI.md#現有-worker-cli)）：抓取與寫入分開，都只在研究 DB 的環境跑。TLS、完整性（位元組數等於 `SIZE`）、間隔、避開的時段、失敗計數、磁碟下限、raw 的存法與名稱對照的規則都和[專利公報](#專利公報1522)相同，這裡只寫不同的地方。
+
+- `trademark-gazette fetch`：不寫 DB、不持有維護模式。
+  - 期別讀 `bulletin/detail`（每次跑 1 個 HTTP 請求，不帶使用者或專案的資訊），清單裡有一筆讀不懂就整次失敗，不會漏期；第一期到最新一期之間清單沒有的期列在 `missing_in_listing`。
+  - 檔內沒有卷期，用公告日核對：第 1 期是 1 月 1 日、第 2 期是 1 月 16 日，一年 24 期。多數案的 `SDate` 不是這一天，那期算失敗、不存；少數案不同時照存，註冊號列在 `problems`、件數在 `other_dates`。
+  - 件數不等於 `total-count`、同一註冊號兩筆內容不同，也算失敗；內容相同的重複只留一筆（`duplicates`）。
+  - 沒有 `--recheck`：檔案重產後的新版不比對，存的是第一次抓到的版本。
+- `trademark-gazette apply`：寫 `trademark_registrations`，每期一列 `ingestion_runs`（`request_key=trademark_gazette:<卷期>`）、一個 commit。對照表直接讀專利的 `patent_gazette/name_map.json`；商標才要的手動項目加進同一份手動檔，重產 `name-map` 後兩邊各跑一次 `apply --rematch`。
+
+**每列**：`volume`、`issue`、`announce_date`（該期公告日）、`register_number`、`application_number`、`filing_date`、`mark_type`（`0` 商標、`1` 團體商標、`2` 證明標章、`3` 團體標章）、`service_mark`、`classes`（尼斯類別，例 `009,035`）、`class_count`、`owner_count`、`owner_seq`（檔內順序）、`owner_name_zh`、`owner_name_en`、`owner_region`（縣市；外國是國別）、`instrument_id`、`parent_instrument_id`、`match_method`、`match_basis`、`available_date`、`available_rule`、`source=tipo_trademark_gazette`、`raw_payload_id`、`data_as_of`、`collected_at`。唯一鍵是（卷、期、註冊號、權利人序號）。缺值留空、不補零。有台灣權利人的案，每一位權利人都是一列，含外國的共同權利人；算件數時用 `count(distinct register_number)`。
+
+**可得日**：公告日之後第 2 個上市交易日，規則與補法同專利。2011-09～2014-07 的期是 2014-08 事後一次上架，可得日仍照公告日推，是假設。
+
+**個人權利人不存名稱**：解析時就把不是公司的名稱丟掉，之後的列、計數、log、錯誤訊息與 manifest 都拿不到；兩個名稱欄留空，計在 `withheld`。算公司的規則（中文名優先，沒有中文名才看英文名）：
+- 中文名去空白後以「公司」結尾（有限公司、股份有限公司、分公司等）；只有字尾沒有名字的不算。
+- 整串是英文時，以 `LTD`、`LIMITED`、`INC`、`INCORPORATED`、`INCORPORATION`、`CORP`、`CORPORATION`、`COMPANY`、`LLC`、`LLP`、`PLC`、`GMBH` 結尾（`Co., Ltd.` 屬 `LTD`）。單獨的 `CO` 不算，它也是姓氏。
+- 「某某即某某公司」（「即」前面有兩個字以上）與名稱裡有「、」「；」的一律不存，可能含個人姓名；2026-12-22 核對過，對照表的公司名稱沒有一個因此被擋。
+- 公司的英文名另外要自己以上列英文字尾結尾才存。
+- 學校、協會、基金會、機關也不存名稱。名稱裡有「公司」卻沒存的件數在 `withheld_company_word`。
+
+**台灣地址**：地址以台灣縣市（含 2010、2014 年改制前的名稱）或縣轄市開頭；只存縣市，後面的字不存。看不出是縣市也不像國名的地址，`owner_region` 留空。
+
+**每期的計數**（`ingestion_runs.metadata_json`）：`cases`（總件數）、`taiwan_cases`（台灣權利人件數）、`rows`；每位權利人恰好算一種：`matched`（上市櫃本身）、`subsidiary`、`ambiguous`（同名多家）、`unmatched`、`no_instrument`、`withheld`、`no_name`；另有 `no_address_owners`、`no_address_companies`（地址空白的權利人與其中的公司）、`unread_places`（像地名但不在縣市清單的地址）、`other_dates`、`duplicates`、`problems`。
+
+**限制**（TM1 登記時要處理）：
+- **對到的數是下限**，原因同專利；2012 年以前沒有 XBRL 整包，之後下市的公司對不到，研究從 2013 年起用。
+- **子公司只到最新一份 Q4 之後的 6-30**：2026-12-22 用現有對照表試，2026-12-01 期的子公司是 0 件，要等對照表更新後 `--rematch`。
+- **地址空白的權利人不算台灣**：三期抽樣裡有 4 位對得到上市櫃公司，因此沒有收。
+- **件數集中**：一期裡最多的一家可占對到件數的二到四成，用件數排序前要先定標準化。
+- **檔案會重產**：抓到的是伺服器當時的版本；`MDTM` 記在 manifest 與 run metadata。
+
+**研究 DB 的回補**（由統籌在 #1748 各留一則 `決定：` 起跑；`IMG` 是含 #1748 的 backend image，`R` 同「跑一批」）：
+
+```bash
+# 1. 抓取（要連網，不寫 DB）
+docker run -d --name research-1748-fetch "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette fetch > /data/logs/1748-fetch.json 2> /data/logs/1748-fetch.err'
+# 2. 寫入（研究 volume 同時只有一個寫入者；研究 DB 已在 head 時不跑 init-db）
+docker run --rm --network none "${R[@]}" "$IMG" python -B -m worker.cli init-db
+docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
+  sh -c 'python -B -m worker.cli trademark-gazette apply > /data/logs/1748-apply.json 2> /data/logs/1748-apply.err'
+```
+
+**試跑**（2026-12-22，暫存 DB，0 個請求：讀 #1549 存的三期原檔與研究 volume 的對照表）：2014-06-01、2018-06-01、2026-12-01 三期 9,345 件、台灣權利人 6,843 件，寫入 6,961 列（其中 2,998 列不存名稱），3.7 秒；對到本身 141／131／182 件（45／45／38 家）。每列連索引約 277 bytes。全歷史估 raw gzip 約 230 MB、約 84 萬列、DB 約 230 MB。
+
 ## 原物料與能源價格（#1559）
 
 研究 DB 的 `commodity_prices`（一個來源、一個序列、一個期間、一個版本一列），來源兩個、**不合併、不混來源**：EIA 的油氣現貨日價（`source=eia_spot`：WTI `RWTC`、Brent `RBRTE`、Henry Hub `RNGWHHD`）與主計總處的進口物價基本分類指數（按 HS，月；`source=dgbas_import_price`，新台幣與美元計價各 66 項）。給 RM1（各產業吃到的能源與原料成本變化，#1555 提問第 1.1 節的暫稱）用。來源、端點、授權與使用條件見 [DATA_SOURCES「原物料與能源價格」](../DATA_SOURCES.md#原物料與能源價格)：**只寫本機研究 DB、不散布、畫面不顯示、原檔不進 repo**，EIA 註明「Source: U.S. Energy Information Administration」；Issue 與 PR 只寫序列代碼、期間與計數（驗收要的個別值除外）。**正式 DB 只有 0079 建的空表**，不寫入、沒有 daily 步驟、scheduler 不動。
