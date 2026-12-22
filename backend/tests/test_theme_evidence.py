@@ -3,12 +3,17 @@
 ``fixtures/theme_evidence/mops_t05st03_2327.html`` is a trimmed copy of the
 MOPS 公司基本資料 page of 2327 國巨 fetched 2026-11-24 (rows other than 股票代號,
 主要經營業務, 公司成立日期 and 英文簡稱 removed; the script line is added to check that
-scripts are not page text).
+scripts are not page text); it stands for a page of any other site.
+
+``mops_api_t05st03_<symbol>.json`` are answers of the MOPS site's own API of
+2026-12-23, fields cut: 2492 (the quote is there as written), 2327 (the old
+page's line breaks are 「、」) and 2475 (``code`` 500, no longer public).
 """
 
 from __future__ import annotations
 
 import copy
+import inspect
 import json
 from datetime import date
 from pathlib import Path
@@ -33,7 +38,7 @@ from worker.theme_evidence import (
 )
 
 PAGES = Path(__file__).parent / "fixtures" / "theme_evidence"
-URL = "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?co_id=2327"
+URL = "https://mops.twse.com.tw/mops/#/web/t05st03?companyId=2327"
 # The same saved page under a non-MOPS URL: whole-page matching, no co_id check.
 OTHER_URL = "https://www.example.com/yageo-profile"
 TYPES = {("TWSE", "2327"): "stock", ("TWSE", "0050"): "etf"}
@@ -122,13 +127,13 @@ def test_mops_quote_from_another_field_fails(pages):
     assert check_member(table["themes"][0], _member(table), pages, TYPES) == []
 
 
-def test_mops_co_id_must_be_the_member_symbol(pages):
+def test_mops_company_id_must_be_the_member_symbol(pages):
     table = _table()
     _member(table)["instrument"] = "TWSE:2492"
     errors = check_member(
         table["themes"][0], _member(table), pages, {("TWSE", "2492"): "stock"}
     )
-    assert errors == ["evidence[0].url: co_id=2327 is not 2492"]
+    assert errors == ["evidence[0].url: companyId=2327 is not 2492"]
 
 
 def test_keywords_match_case_insensitively(pages):
@@ -228,15 +233,13 @@ def test_page_text_uses_declared_charset():
 
 
 def test_fetch_saves_pages_and_offline_reread_matches(tmp_path):
-    body = (PAGES / "mops_t05st03_2327.html").read_bytes()
     calls = []
 
     def handler(request):
-        calls.append(str(request.url))
-        if "2327" in str(request.url):
-            return httpx.Response(
-                200, content=body, headers={"content-type": "text/html; charset=UTF-8"}
-            )
+        symbol = json.loads(request.content)["companyId"]
+        calls.append((request.method, str(request.url), symbol))
+        if symbol == "2327":
+            return httpx.Response(200, content=_answer("2327"))
         return httpx.Response(403)
 
     sleeps = []
@@ -250,10 +253,114 @@ def test_fetch_saves_pages_and_offline_reread_matches(tmp_path):
     with pytest.raises(EvidenceFetchError, match="HTTP 403"):
         store.text(URL.replace("2327", "2492"))
     store.text(URL)  # cached: no third request
-    assert len(calls) == 2 and sleeps == [evidence_module.FETCH_DELAY_SECONDS]
+    api = "https://mops.twse.com.tw/mops/api/t05st03"
+    assert calls == [("POST", api, "2327"), ("POST", api, "2492")]
+    assert sleeps == [evidence_module.FETCH_DELAY_SECONDS]
     index = json.loads((tmp_path / PAGES_INDEX).read_text(encoding="utf-8"))
     assert list(index) == [URL]
     assert verify_table(table, PageStore(pages_dir=tmp_path), TYPES)["passed"] == 1
+
+
+# The MOPS site's answers (#1750)
+
+
+def _answer(symbol):
+    return (PAGES / f"mops_api_t05st03_{symbol}.json").read_bytes()
+
+
+def _errors(store, symbol, quote, url=None):
+    theme = {"keywords": ["電阻"]}
+    member = {
+        "instrument": f"TWSE:{symbol}",
+        "evidence": [
+            {"url": url or evidence_module.mops_profile_url(symbol), "quote": quote}
+        ],
+    }
+    return check_member(theme, member, store, {("TWSE", symbol): "stock"})
+
+
+def test_mops_quote_as_written_passes(pages):
+    assert _errors(pages, "2492", "晶片電阻及保險絲、電感") == []
+
+
+def test_mops_quote_ignores_the_list_mark_on_both_sides(pages):
+    # The site writes 半成品<BR>天線 as 半成品、天線; the stored quotes have a space.
+    assert _errors(pages, "2327", "電阻原料半成品 天線、主動元件") == []
+    assert _errors(pages, "2327", "電阻原料、半成品、天線") == []
+    # Other pages are still compared mark for mark.
+    assert _errors(pages, "2327", "電阻原料半成品 天線", OTHER_URL) == []
+    assert _errors(pages, "2327", "電阻原料半成品、天線", OTHER_URL) == [
+        "evidence[0].quote: not found on page"
+    ]
+
+
+def test_mops_code_500_is_a_fetch_error(pages):
+    error = "MOPS code 500: 該 2475 公開發行公司不繼續公開發行！"
+    assert _errors(pages, "2475", "電阻") == [f"evidence[0].url: {error}"]
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        (b"<html>maintenance</html>", "MOPS answer is not JSON"),
+        (b"\xff\xfe\x00", "MOPS answer is not JSON"),
+        (b"[]", "MOPS answer is not an object"),
+        (b'{"result": null}', "MOPS code None: None"),
+        (b'{"code": 200, "result": null}', "no 主要經營業務 in MOPS answer"),
+        (b'{"code": 200, "result": {}}', "no 主要經營業務 in MOPS answer"),
+        (
+            b'{"code": 200, "result": {"mainBusiness": {"value": " "}}}',
+            "no 主要經營業務 in MOPS answer",
+        ),
+    ],
+)
+def test_a_broken_mops_answer_is_a_fetch_error(body, error):
+    transport = httpx.MockTransport(lambda _request: httpx.Response(200, content=body))
+    store = PageStore(client=httpx.Client(transport=transport))
+    with pytest.raises(EvidenceFetchError, match=error):
+        store.text(URL)
+
+
+def test_two_companies_do_not_share_a_page(tmp_path):
+    # Every company is the same API URL with another body.
+    def handler(request):
+        return httpx.Response(
+            200, content=_answer(json.loads(request.content)["companyId"])
+        )
+
+    urls = [evidence_module.mops_profile_url(symbol) for symbol in ("2327", "2492")]
+    store = PageStore(
+        save_dir=tmp_path,
+        delay=0,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    live = [store.text(url) for url in urls]
+    assert live[0].startswith("被動元件") and live[1].startswith("電子零組件製造業")
+    saved = PageStore(pages_dir=tmp_path)
+    assert [saved.text(url) for url in urls] == live
+    index = json.loads((tmp_path / PAGES_INDEX).read_text(encoding="utf-8"))
+    assert sorted(index) == sorted(urls)
+    assert len({entry["file"] for entry in index.values()}) == 2
+
+
+def test_the_old_mops_site_is_never_asked():
+    from worker import theme_discovery
+
+    for module in (evidence_module, theme_discovery):
+        assert "mopsov" not in inspect.getsource(module)
+    table = evidence_module.THEME_TABLE_PATH.read_text(encoding="utf-8")
+    assert "mopsov" not in table
+
+    def handler(_request):
+        raise AssertionError("no request expected")
+
+    store = PageStore(client=httpx.Client(transport=httpx.MockTransport(handler)))
+    old = "https://mopsov.twse.com.tw/mops/web/ajax_t05st03?co_id=2327"
+    assert _errors(store, "2327", "電阻", old) == [
+        "evidence[0].url: companyId= is not 2327",
+        "evidence[0].url: not a https://mops.twse.com.tw/mops/#/web/t05st03"
+        "?companyId=<symbol> URL",
+    ]
 
 
 def test_cli_verify_exits_1_on_failure(tmp_path, monkeypatch, capsys):

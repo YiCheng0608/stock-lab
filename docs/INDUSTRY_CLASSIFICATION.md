@@ -150,17 +150,17 @@ Baseline（2026-09-14）之前匯入的 1984 筆一般產業 membership 用了�
 
 1. 代號在執行環境的 DB 存在而且是股票（`instrument_type` 為 `stock` 或 `ipo`）。在 worktree 的測試容器跑時 DB 是空的，代號全部回 `unknown instrument`；要對正式標的核對，在 scheduler 容器跑，或像 [#1015](https://github.com/YiCheng0608/stock-lab/issues/1015) 那樣以 `verify_table` 搭配本機 `/api/instruments` 的型別。
 2. 每筆證據的頁面抓得到（HTTP 200），`quote` 逐字出現在頁面文字裡。頁面去掉 HTML 標記與 `<script>`／`<style>`；頁面與 `quote` 兩邊都做 NFKC（全形英數轉半形）並刪掉所有空白，所以頁面的換行與 `<br>` 不影響比對，但字要一字不差（分大小寫）。
-3. MOPS 公司基本資料（網址含 `t05st03`）另有兩條：網址的 `co_id` 要等於成員代號，`quote` 只比「主要經營業務」那一格（公司名稱或其他欄位裡的詞不算）。
+3. MOPS 公司基本資料的網址寫成 `https://mops.twse.com.tw/mops/#/web/t05st03?companyId=<代號>`（給人看的頁，可以直接打開；其他寫法的 `t05st03` 網址，包括舊站的，一律判不過、不送請求）。這種頁由程式改向新站的 `POST https://mops.twse.com.tw/mops/api/t05st03` 讀（[來源](DATA_SOURCES.md#mops-舊站與電子書的搬移)），另有兩條：網址的 `companyId` 要等於成員代號；`quote` 只比「主要經營業務」（公司名稱或其他欄位裡的詞不算），而且頁面與 `quote` 兩邊都先去掉「、」，因為新站把這一欄的換行寫成「、」。其他頁不去「、」。回應的 `code` 不是 200、不是 JSON 或沒有這個欄位，都算頁面抓不到。
 4. 每筆 `quote` 至少含題材 `keywords` 裡的一個詞（不分大小寫）。沒有 `keywords` 的題材不能核對。
 
 範圍用 `--theme <id>`（可重複）與 `--since <YYYY-MM-DD>`（成員生效日在這天以後）選，兩個都給時取交集。一般只跑 `--since <當天>`：新題材與新換進來的成員生效日都是當天，已涵蓋。不指定範圍就核對全部，但初版成員有一部分的 `quote` 不含題材詞、證據多半是媒體頁，過不了全表核對，這是已知限制；所以全表核對不當成合併條件。
 
-頁面一次抓一頁、間隔 3 秒，同一網址一次執行只抓一次；`--save-dir` 把抓到的頁面與 `index.json`（網址、檔名、SHA-256、抓取日）存下來，`--pages-dir` 讀存下來的頁面重核、不連網。任何成員不過就 exit 1，結果列出每個不過的位置（寫法同上面「驗證」的錯誤訊息）與原因；不寫 DB。
+頁面一次抓一頁、間隔 3 秒，同一網址一次執行只抓一次（MOPS 各公司的 API 網址相同，快取與存檔以帶代號的頁面網址分開）；`--save-dir` 把抓到的頁面（MOPS 是 API 回的 JSON）與 `index.json`（網址、檔名、SHA-256、抓取日）存下來，`--pages-dir` 讀存下來的頁面重核、不連網。任何成員不過就 exit 1，結果列出每個不過的位置（寫法同上面「驗證」的錯誤訊息）與原因；不寫 DB。
 
 限制：
 
-- 工具只讀 HTML。年報、法說簡報的 PDF 一律判不過，現在只能用 MOPS 主要經營業務或公司官網的 HTML 頁當證據。
-- 連網核對直接連 `mopsov.twse.com.tw` 與公司官網，不經 collect 的官方來源節流（`sources._throttle_official_host`），所以避開台北 21:15～23:30（daily）。
+- 工具只讀 HTML 與 MOPS 新站的 JSON。年報、法說簡報的 PDF 一律判不過，現在只能用 MOPS 主要經營業務或公司官網的 HTML 頁當證據。
+- 連網核對直接連 `mops.twse.com.tw` 與公司官網，不經 collect 的官方來源節流（`sources._throttle_official_host`），所以避開台北 21:15～23:30（daily）。
 - 只讀公開頁面（MOPS、公司官網），低頻、不註冊帳戶、不改 User-Agent 繞過拒絕；TPEx 產業價值鏈平台的條款拒絕自動讀取，不用它。
 - 核對只證明引文真的在官方頁面上、而且提到題材；成員的 `relation`／`relevance` 合不合理由統籌 review 判斷。題材詞是提案的人自己定的標準（像「測試」「晶圓」都很寬），所以改 `keywords` 要在 PR 本文列出新增或刪除的詞與理由，不能只為了讓單一成員過關而加詞。
 
@@ -187,8 +187,8 @@ Baseline（2026-09-14）之前匯入的 1984 筆一般產業 membership 用了�
 **產生方式**
 
 1. 量價共振分群存進 `theme_cluster_runs`／`theme_cluster_members`。
-2. 至少 3 檔、而且沒有一個現有題材或候選題材佔超過一半的群，交本機 [LLM CLI](ops/AGENT_PROVIDERS.md) 判斷是不是同一個題材；是的話回 `id`、`name`、`description`、`keywords` 與成員（只能從群內挑），每個成員附 `relation`、`relevance`，以及從程式附上的 MOPS「主要經營業務」逐字摘錄的 `quote`。`keywords` 是 AI 自己給的（1～8 個，每個 2～10 字，一個字的詞擋掉），程式保證的是 `quote` 逐字出現在那一格而且含其中一個詞，`relation`／`relevance` 與詞選得合不合理留給統籌核對。模型與提示版本（`theme_discovery_v1`）記在 run 與每一列的 `source`。
-3. 每個成員以 [7.1 證據核對](#71-證據核對)的 `check_member` 核對：證據網址是該檔的 MOPS 公司基本資料，`quote` 要逐字出現在「主要經營業務」那一格、含 `keywords` 裡的詞，代號要是股票。沒過的成員不寫入；過的不到 3 檔、名稱或 id 和現有題材相同、或回應格式不對時，整個提案不寫入。
+2. 至少 3 檔、而且沒有一個現有題材或候選題材佔超過一半的群，交本機 [LLM CLI](ops/AGENT_PROVIDERS.md) 判斷是不是同一個題材；是的話回 `id`、`name`、`description`、`keywords` 與成員（只能從群內挑），每個成員附 `relation`、`relevance`，以及從程式附上的 MOPS「主要經營業務」逐字摘錄的 `quote`。`keywords` 是 AI 自己給的（1～8 個，每個 2～10 字，一個字的詞擋掉），程式保證的是 `quote` 出現在那一欄（只容許「、」的差異）而且含其中一個詞，`relation`／`relevance` 與詞選得合不合理留給統籌核對。模型與提示版本（`theme_discovery_v1`）記在 run 與每一列的 `source`。
+3. 每個成員以 [7.1 證據核對](#71-證據核對)的 `check_member` 核對：證據網址是該檔的 MOPS 公司基本資料，`quote` 要出現在「主要經營業務」（比對時不看「、」）、含 `keywords` 裡的詞，代號要是股票。沒過的成員不寫入；過的不到 3 檔、名稱或 id 和現有題材相同、或回應格式不對時，整個提案不寫入。
 4. 寫入 `theme_groups`：`id="candidate-<id>"`、`group_type="theme_candidate"`、`active=false`、`name_status="pending_verification"`、`display_category="候選題材"`、`definition_version` 與 `name_source` 記提示版本，`source` 是精簡 JSON（`kind="theme_discovery"`、`keywords`、`model`、`prompt_version`、分群 run 與群號）。成員 `role="candidate"`，`valid_from` 是那天（不回溯），`source` 記 `evidence="mops_t05st03"`（網址由代號重建，不存，`source` 才不會超過 500 字）、`quote`、`relation`、`relevance` 與同樣的模型、提示版本、分群日期與群號（`cluster_run_id` 在同一天重跑分群後會指到已換掉的 run，以日期與群號為準）。任何一個成員的 `source` 超過 500 字時整個提案不寫入，那次呼叫的 raw 照樣保存。同一個 id 之後再出現時，只補上還沒有開放期間的成員。
 
 **不計分**：候選題材不進題材榜與族群分數（`_group_board` 回 `None`），今日名單的族群分項、主流族群前 20、策略的族群確認與個股頁的「所屬族群」也都不讀它（AI 提的關聯不出現在事實欄）；候選池只以「量價共振群」來源使用分群結果（[#1020](https://github.com/YiCheng0608/stock-lab/issues/1020)），不把候選題材當題材來源。這幾點由 `backend/tests/test_theme_discovery.py` 鎖住。

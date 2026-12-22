@@ -1,0 +1,27 @@
+{
+ "code": 200,
+ "message": "查詢成功",
+ "result": {
+  "companyName": {
+   "isHidden": false,
+   "value": "國巨股份有限公司"
+  },
+  "companyEnglishAbbreviation": {
+   "isHidden": false,
+   "value": "YAGEO"
+  },
+  "mainBusiness": {
+   "isHidden": false,
+   "value": "被動元件、電阻原料半成品、天線、主動元件、機器設備、零件製造及銷售。"
+  },
+  "stockId": {
+   "isHidden": false,
+   "value": "2327"
+  },
+  "companyAbbreviation": {
+   "isHidden": false,
+   "value": "國巨*"
+  }
+ },
+ "datetime": "115/12/23 02:27:21"
+}

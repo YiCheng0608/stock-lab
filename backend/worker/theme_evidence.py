@@ -8,8 +8,14 @@ evidence says.  A member passes only when all of these hold:
    the page text (whitespace and HTML markup ignored, NFKC-normalised);
 3. every ``quote`` contains at least one of the theme's ``keywords``
    (case-insensitive);
-4. for a MOPS 公司基本資料 (t05st03) URL, its ``co_id`` is the member's symbol
-   and the ``quote`` is inside the 主要經營業務 cell.
+4. for a MOPS 公司基本資料 (t05st03) URL, its ``companyId`` is the member's
+   symbol and the ``quote`` is inside the 主要經營業務 field, 「、」 ignored on
+   both sides (the site writes the field's line breaks as 「、」).
+
+The MOPS page draws itself from the site's own JSON API, so its text is read
+with one ``POST`` to ``MOPS_PROFILE_API``; the page URL, which names the
+company, stays the key of the cache and of the saved pages.  An answer whose
+``code`` is not 200, is not JSON or has no 主要經營業務 is a fetch error.
 
 Pages are fetched one at a time with a delay and cached per URL within a run.
 ``pages_dir`` reads previously saved pages instead of the network (offline
@@ -44,7 +50,6 @@ from app.theme_table import (
     split_instrument,
 )
 
-from .sources import official_tls_verify
 from .themes import THEME_MEMBER_TYPES
 
 USER_AGENT = "taiwan-stock-research/0.1"
@@ -52,7 +57,11 @@ FETCH_DELAY_SECONDS = 3.0
 FETCH_TIMEOUT_SECONDS = 30.0
 PAGES_INDEX = "index.json"
 MOPS_MAIN_BUSINESS = "主要經營業務"
-MOPS_NEXT_FIELD = "公司成立日期"
+MOPS_HOST = "mops.twse.com.tw"
+MOPS_PROFILE_PATH = "/web/t05st03"
+MOPS_PROFILE_PAGE = f"https://{MOPS_HOST}/mops/#{MOPS_PROFILE_PATH}?companyId="
+MOPS_PROFILE_API = f"https://{MOPS_HOST}/mops/api/t05st03"
+MOPS_LIST_MARK = "、"
 
 _DROP_BLOCKS = re.compile(r"<(script|style)\b[^>]*>.*?</\1\s*>", re.S | re.I)
 _TAG = re.compile(r"<[^>]+>")
@@ -88,7 +97,8 @@ def page_text(body: bytes, content_type: str | None = None) -> str:
 
 
 def _page_file(url: str) -> str:
-    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:24] + ".html"
+    suffix = ".html" if _mops_profile_company_id(url) is None else ".json"
+    return hashlib.sha256(url.encode("utf-8")).hexdigest()[:24] + suffix
 
 
 class PageStore:
@@ -121,13 +131,19 @@ class PageStore:
                 ) from error
 
     def text(self, url: str) -> str:
+        """The page's normalised text; for a MOPS profile only 主要經營業務."""
+
         if url not in self._cache:
             body, content_type = (
                 self._read_saved(url)
                 if self.pages_dir is not None
                 else self._fetch(url)
             )
-            self._cache[url] = normalize_text(page_text(body, content_type))
+            self._cache[url] = normalize_text(
+                page_text(body, content_type)
+                if _mops_profile_company_id(url) is None
+                else _mops_main_business(body)
+            )
         return self._cache[url]
 
     def _read_saved(self, url: str) -> tuple[bytes, str | None]:
@@ -143,6 +159,9 @@ class PageStore:
         return body, entry.get("content_type")
 
     def _fetch(self, url: str) -> tuple[bytes, str | None]:
+        company_id = _mops_profile_company_id(url)
+        if company_id == "":
+            raise EvidenceFetchError(f"not a {MOPS_PROFILE_PAGE}<symbol> URL")
         if self._fetched:
             self.sleep(self.delay)
         self._fetched += 1
@@ -150,10 +169,13 @@ class PageStore:
             headers={"User-Agent": USER_AGENT},
             timeout=FETCH_TIMEOUT_SECONDS,
             follow_redirects=True,
-            verify=official_tls_verify(url),
         )
         try:
-            response = client.get(url)
+            response = (
+                client.get(url)
+                if company_id is None
+                else client.post(MOPS_PROFILE_API, json={"companyId": company_id})
+            )
         except httpx.HTTPError as error:
             raise EvidenceFetchError(
                 f"fetch failed ({type(error).__name__})"
@@ -211,46 +233,69 @@ def check_member(
         quote = normalize_text(item["quote"])
         if not any(word and word in quote.casefold() for word in keywords):
             errors.append(f"{location}.quote: no theme keyword")
-        mops_co_id = _mops_profile_co_id(item["url"])
-        if mops_co_id is not None and mops_co_id != symbol:
-            errors.append(f"{location}.url: co_id={mops_co_id} is not {symbol}")
+        company_id = _mops_profile_company_id(item["url"])
+        if company_id is not None and company_id != symbol:
+            errors.append(f"{location}.url: companyId={company_id} is not {symbol}")
         try:
             text = pages.text(item["url"])
         except EvidenceFetchError as error:
             errors.append(f"{location}.url: {error}")
             continue
-        if mops_co_id is not None:
-            # A MOPS company profile: only the 主要經營業務 cell counts, so a
-            # company name or another field cannot carry the theme word.
-            cell = _mops_main_business(text)
-            if cell is None:
-                errors.append(f"{location}.url: no {MOPS_MAIN_BUSINESS} on page")
-            elif quote not in cell:
+        if company_id is not None:
+            # A MOPS company profile: only 主要經營業務 counts, so a company
+            # name or another field cannot carry the theme word.
+            if _without_list_marks(quote) not in _without_list_marks(text):
                 errors.append(f"{location}.quote: not found in {MOPS_MAIN_BUSINESS}")
         elif quote not in text:
             errors.append(f"{location}.quote: not found on page")
     return errors
 
 
-def _mops_profile_co_id(url: str) -> str | None:
-    """``co_id`` of a MOPS 公司基本資料 (t05st03) URL; None for other pages."""
+def mops_profile_url(symbol: str) -> str:
+    """The MOPS 公司基本資料 page of a company, as a reader opens it."""
+
+    return f"{MOPS_PROFILE_PAGE}{symbol}"
+
+
+def _mops_profile_company_id(url: str) -> str | None:
+    """``companyId`` of a MOPS 公司基本資料 (t05st03) URL; None for other pages.
+
+    Empty for a t05st03 URL of any other form (such as the old site's), which
+    is never fetched.
+    """
 
     parts = urlsplit(url)
-    if not parts.hostname or not parts.hostname.endswith("twse.com.tw"):
+    if not (parts.hostname or "").endswith("twse.com.tw") or "t05st03" not in url:
         return None
-    if "t05st03" not in parts.path:
-        return None
-    return (parse_qs(parts.query).get("co_id") or [""])[0]
+    route = urlsplit(parts.fragment)
+    if parts.hostname != MOPS_HOST or route.path != MOPS_PROFILE_PATH:
+        return ""
+    return (parse_qs(route.query).get("companyId") or [""])[0]
 
 
-def _mops_main_business(text: str) -> str | None:
-    """The normalised 主要經營業務 cell of a normalised MOPS profile page."""
+def _mops_main_business(body: bytes) -> str:
+    """主要經營業務 of a ``MOPS_PROFILE_API`` answer."""
 
-    start = text.find(MOPS_MAIN_BUSINESS)
-    end = text.find(MOPS_NEXT_FIELD, start)
-    if start < 0 or end < 0:
-        return None
-    return text[start + len(MOPS_MAIN_BUSINESS) : end]
+    try:
+        answer = json.loads(body)
+    except ValueError as error:
+        raise EvidenceFetchError("MOPS answer is not JSON") from error
+    if not isinstance(answer, dict):
+        raise EvidenceFetchError("MOPS answer is not an object")
+    if answer.get("code") != 200:
+        raise EvidenceFetchError(
+            f"MOPS code {answer.get('code')}: {answer.get('message')}"
+        )
+    result = answer.get("result")
+    field = result.get("mainBusiness") if isinstance(result, dict) else None
+    value = field.get("value") if isinstance(field, dict) else None
+    if not isinstance(value, str) or not value.strip():
+        raise EvidenceFetchError(f"no {MOPS_MAIN_BUSINESS} in MOPS answer")
+    return value
+
+
+def _without_list_marks(text: str) -> str:
+    return text.replace(MOPS_LIST_MARK, "")
 
 
 def verify_table(

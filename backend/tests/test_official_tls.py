@@ -138,8 +138,8 @@ def test_the_modules_that_ask_mopsov_directly_send_the_context(monkeypatch, tmp_
     assert all(kwargs["verify"] is context for kwargs in seen)
 
 
-def test_theme_page_store_sends_the_mopsov_context_only_to_mopsov(monkeypatch):
-    # daily's theme_discovery and `themes verify` read ajax_t05st03 through it.
+def test_theme_page_store_never_sends_the_mopsov_context(monkeypatch):
+    # daily's theme_discovery and `themes verify` read the new MOPS site (#1750).
     seen: list[dict] = []
 
     class Client:
@@ -147,12 +147,13 @@ def test_theme_page_store_sends_the_mopsov_context_only_to_mopsov(monkeypatch):
             seen.append(kwargs)
 
         def get(self, url):
-            return httpx.Response(
-                200,
-                text="<html>x</html>",
-                headers={"content-type": "text/html"},
-                request=httpx.Request("GET", url),
-            )
+            return httpx.Response(200, text="<html>x</html>")
+
+        def post(self, url, json):
+            assert url == "https://mops.twse.com.tw/mops/api/t05st03"
+            assert json == {"companyId": "2330"}
+            answer = {"code": 200, "result": {"mainBusiness": {"value": "x"}}}
+            return httpx.Response(200, json=answer)
 
         def close(self):
             pass
@@ -161,8 +162,8 @@ def test_theme_page_store_sends_the_mopsov_context_only_to_mopsov(monkeypatch):
     store = theme_evidence.PageStore(delay=0)
     store.text(theme_discovery.mops_profile_url("2330"))
     store.text("https://www.cna.com.tw/news/x.aspx")
-    assert seen[0]["verify"] is sources.official_tls_verify(MOPSOV)
-    assert seen[1]["verify"] is True
+    assert len(seen) == 2
+    assert all(kwargs.get("verify", True) is True for kwargs in seen)
 
 
 @pytest.mark.parametrize("method", ["GET", "POST"])
