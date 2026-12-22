@@ -10,6 +10,9 @@
 # Refuses, leaving the checkout, the images, the containers and the volumes as they were, when:
 #   - the checkout has uncommitted changes (untracked files count, ignored ones do not) or a
 #     git operation in progress (index.lock, MERGE_HEAD);
+#   - the host's Claude Code or Codex version cannot be read (cli_versions.py: no such command,
+#     it fails, or prints another form) and no option names it (#1740). Never the
+#     Dockerfile's default instead: that one is for CI and development, and older;
 #   - origin has no such tag;
 #   - the latest CI run of the tag's own commit (`gh run list --commit`, highest run id)
 #     is not success; the commit need not be on master (a release/v1 commit has its own CI);
@@ -43,9 +46,11 @@
 #     what it was on; the images just built stay. Never migrates, never writes the DB.
 # Then: fetch the tag, `git checkout` it (detached HEAD), `docker compose build` with
 # STOCK_RELEASE_TAG=<tag> and STOCK_GIT_HEAD=<its commit> (images <project>-backend:<tag> and
-# <project>-web:<tag>), check the DB revision, write /data/logs/deploy.json in the volume
+# <project>-web:<tag>) and, as build arguments, the host's Claude Code and Codex versions or
+# the ones the options name (#1740: the same tag run again after the host updated builds
+# and starts an image with the new ones), check the DB revision, write /data/logs/deploy.json in the volume
 # (tag, HEAD, images, the image the scheduler ran before, time, operator; the watchdog
-# compares the scheduler's image with it), `docker compose up -d --no-build --wait`, read
+# compares the scheduler's image with it), `docker compose up -d --no-build --force-recreate --wait`, read
 # back that each service runs its
 # tagged image and that the new scheduler's own check (watchdog_helper.py deploy-image) is
 # ok, turn off a maintenance mode turned on by hand (#468; a backfill's own is left alone;
@@ -61,6 +66,12 @@
 #                       (COMPOSE_PROJECT_NAME is ignored: a task session sets it to task-<issue>)
 #   --operator NAME     who deploys, for the record and #1; default git config user.name
 #   --wait-timeout SEC  for `compose up --wait`; default 300
+#   --claude-code-version X.Y.Z, --codex-version X.Y.Z
+#                       install this version in the backend image and do not read the host's:
+#                       to go back when a new CLI breaks the jobs (an older tag does not: its
+#                       build takes the host's too), or where the host has no such CLI. Not
+#                       kept: the next deploy without it takes the host's. The caller's
+#                       CLAUDE_CODE_VERSION and CODEX_VERSION are ignored
 #   --codex-home PATH  opt in to the scheduler Codex overlay with this dedicated login directory
 #   --web-port N, --api-port N, --env-file PATH
 #                       WEB_PORT, API_PORT and STOCK_ENV_FILE for compose (docs/ops/SETUP.md
@@ -81,13 +92,15 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 tag="" checkout="${STOCK_RELEASE_DIR:-$HOME/stock-lab-release}" project="${STOCK_COMPOSE_PROJECT:-stock-lab}"
 operator="" wait_timeout=300 comment=1 web_port="" api_port="" env_file="" codex_home=""
+claude_code_version="" codex_version=""
 # Seconds to wait for the lock holder to answer (tests shorten it).
 lock_wait="${DEPLOY_LOCK_WAIT:-120}"
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --no-comment) comment=0 ;;
-    --checkout | --project | --operator | --wait-timeout | --python | --web-port | --api-port | --env-file | --codex-home)
+    --checkout | --project | --operator | --wait-timeout | --python | --web-port | --api-port | --env-file | --codex-home | \
+      --claude-code-version | --codex-version)
       [ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value" 64
       case "$1" in
         --checkout) checkout="$2" ;;
@@ -99,6 +112,8 @@ while [ $# -gt 0 ]; do
         --api-port) api_port="$2" ;;
         --env-file) env_file="$2" ;;
         --codex-home) codex_home="$2" ;;
+        --claude-code-version) claude_code_version="$2" ;;
+        --codex-version) codex_version="$2" ;;
       esac
       shift 2
       continue
@@ -116,6 +131,11 @@ git check-ref-format "refs/tags/$tag" || die "不是合法的 tag 名稱：$tag"
 [[ "$wait_timeout" =~ ^[1-9][0-9]*$ ]] || die "--wait-timeout 要是正整數秒：$wait_timeout" 64
 for port in "$web_port" "$api_port"; do
   [ -z "$port" ] || [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] || die "不是埠號：$port" 64
+done
+# An exact version, not latest or a range: the build cache would keep what it stood for once.
+for version in "$claude_code_version" "$codex_version"; do
+  [ -z "$version" ] || [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+    || die "不是 X.Y.Z 的版本號：$version" 64
 done
 [[ "$lock_wait" =~ ^[1-9][0-9]*$ ]] || die "DEPLOY_LOCK_WAIT 要是正整數秒：$lock_wait" 64
 find_python
@@ -180,6 +200,35 @@ clean() {
   status="$(git -C "$checkout" status --porcelain)" || refuse "讀不到發佈 checkout 的 git status"
   [ -z "$(printf '%s' "$status" | tr -d '\r')" ] || refuse "發佈 checkout 有未 commit 的改動：$checkout"
 }
+
+# --- the CLI versions of the backend image (#1740) -------------------------------------------
+# cli_version CLI OPTION: the host's version of CLI, or a refusal naming OPTION; in the main
+# shell, so the refusal ends the script. The answer is in $cli_version.
+cli_version() {
+  local err reason
+  err="$(mktemp)" || die "建不了暫存檔，無法讀主機的 $1 版本" 2
+  # stdout alone is the version (it ends up in a RUN of the Dockerfile): a warning of Python's
+  # on stderr is shown, not taken for a part of it.
+  if ! cli_version="$("$python" -X utf8 "$script_dir/cli_versions.py" host "$1" 2>"$err")"; then
+    reason="$(tr -d '\r' <"$err")"
+    rm -f "$err"
+    refuse "讀不到主機的 $1 版本（$reason）；以 $2 <X.Y.Z> 指定要裝進 image 的版本"
+  fi
+  cat "$err" >&2
+  rm -f "$err"
+  cli_version="${cli_version//$'\r'/}"
+}
+claude_code_source=option codex_source=option
+if [ -z "$claude_code_version" ]; then
+  cli_version claude --claude-code-version
+  claude_code_version="$cli_version" claude_code_source=host
+fi
+if [ -z "$codex_version" ]; then
+  cli_version codex --codex-version
+  codex_version="$cli_version" codex_source=host
+fi
+# What was built in, for the output and the record.
+cli_json="{\"claude_code\": {\"version\": $(json_str "$claude_code_version"), \"source\": \"$claude_code_source\"}, \"codex\": {\"version\": $(json_str "$codex_version"), \"source\": \"$codex_source\"}}"
 
 within "$script_dir" "$checkout" && refuse "這支腳本在發佈 checkout 裡；請從另一個 checkout（master 管理 checkout）執行"
 clean
@@ -341,7 +390,11 @@ git -C "$checkout" -c advice.detachedHead=false checkout --quiet "refs/tags/$tag
   || fail "git checkout $tag 失敗"
 [ "$(git -C "$checkout" rev-parse --verify HEAD)" = "$sha" ] || fail "checkout 後 HEAD 不是 ${sha:0:9}"
 backend="$project-backend:$tag" web="$project-web:$tag"
-compose build >&2 || fail "docker compose build 失敗；容器仍跑前一版，修好後以同一個 tag 再跑"
+# --build-arg, not the compose file's args: the compose file is the tag's, and one from before
+# #1740 would leave them out unseen. The web image declares neither and ignores them.
+compose build --build-arg "CLAUDE_CODE_VERSION=$claude_code_version" \
+  --build-arg "CODEX_VERSION=$codex_version" >&2 \
+  || fail "docker compose build 失敗（Claude Code $claude_code_version、Codex $codex_version；npm 沒有這一版時以 --claude-code-version、--codex-version 指定）；容器仍跑前一版，修好後以同一個 tag 再跑"
 dk image inspect "$backend" "$web" >/dev/null || fail "build 後找不到 $backend 或 $web"
 
 # --- the volume's DB revision against the tag's head (#456), before any container changes --
@@ -417,10 +470,10 @@ morning refuse_built
 [ -n "$operator" ] || operator="$(git -C "$repo_root" config user.name)" || operator="${USERNAME:-${USER:-unknown}}"
 deployed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 record="$("$python" -X utf8 - "$tag" "$sha" "$backend" "$web" "$previous" "$deployed_at" \
-  "$operator" "$project" "$checkout_native" <<'PY'
+  "$operator" "$project" "$checkout_native" "$cli_json" <<'PY'
 import json, sys
 
-tag, head, image, web, previous, deployed_at, operator, project, checkout = sys.argv[1:]
+tag, head, image, web, previous, deployed_at, operator, project, checkout, cli = sys.argv[1:]
 sys.stdout.reconfigure(newline="\n")
 record = {
     "tag": tag,
@@ -432,6 +485,7 @@ record = {
     "operator": operator,
     "project": project,
     "checkout": checkout,
+    "cli_versions": json.loads(cli),
 }
 print(json.dumps(record, ensure_ascii=False, indent=2))
 PY
@@ -442,7 +496,10 @@ printf '%s\n' "$record" | compose run --rm --no-deps -T --entrypoint sh schedule
   'mkdir -p /data/logs && cat >/data/logs/deploy.json.tmp && mv /data/logs/deploy.json.tmp /data/logs/deploy.json' >&2 \
   || fail "寫不了 volume 裡的 /data/logs/deploy.json；容器仍跑前一版"
 
-compose up -d --no-build --wait --wait-timeout "$wait_timeout" >&2 \
+# --force-recreate: the same tag built again (#1740) moves the tag to a new image even when all
+# layers came from the cache (its provenance differs); compose leaves the web container, whose
+# content is unchanged, on the old one, and the check below then finds no tag on it.
+compose up -d --no-build --force-recreate --wait --wait-timeout "$wait_timeout" >&2 \
   || fail "docker compose up 失敗；部署記錄已是 $tag，看門狗會回報 scheduler 的 image 不符；修好後以同一個 tag 再跑"
 running="$(compose ps --format '{{.Service}} {{.Image}}')" || fail "docker compose ps 失敗"
 running="${running//$'\r'/}"
@@ -552,6 +609,7 @@ if [ "$comment" = 1 ]; then
 
 - HEAD：\`$sha\`
 - image：\`$backend\`（api、scheduler）、\`$web\`（web）；前一版 $before
+- Claude Code：\`$claude_code_version\`（$claude_code_source）；Codex：\`$codex_version\`（$codex_source）（host＝跟主機；option＝部署時指定）
 - compose project：\`$project\`；發佈 checkout：\`$checkout_native\`
 - 操作者：$operator；時間：$deployed_at（UTC）
 - 維護模式：\`$maintenance\`（turned_off＝手動開的已在部署後關掉；none＝沒開；kept_command_held＝回補或回測持有，不動；failed＝關不掉，看門狗 12 小時後提醒）
@@ -561,13 +619,13 @@ EOF
   # comment.sh adds the coordinator mark: the event monitor queues it without waking the
   # coordinator, who ran this deploy (#711).
   if ! bash "$script_dir/comment.sh" 1 --body-file "$body" --python "$python" >/dev/null; then
-    printf '{"deployed": true, "tag": %s, "HEAD": "%s", "image": %s, "commented": false, %s}\n' \
-      "$(json_str "$tag")" "$sha" "$(json_str "$backend")" "$cleanup_json"
+    printf '{"deployed": true, "tag": %s, "HEAD": "%s", "image": %s, "cli_versions": %s, "commented": false, %s}\n' \
+      "$(json_str "$tag")" "$sha" "$(json_str "$backend")" "$cli_json" "$cleanup_json"
     die "已部署 $tag（$sha），但 #1 留言失敗；請手動補記" 4
   fi
   commented=true
 fi
-printf '{"deployed": true, "tag": %s, "HEAD": "%s", "image": %s, "web_image": %s, "previous_image": %s, "locks": "%s", "maintenance": "%s", "commented": %s, %s}\n' \
+printf '{"deployed": true, "tag": %s, "HEAD": "%s", "image": %s, "web_image": %s, "previous_image": %s, "cli_versions": %s, "locks": "%s", "maintenance": "%s", "commented": %s, %s}\n' \
   "$(json_str "$tag")" "$sha" "$(json_str "$backend")" "$(json_str "$web")" \
-  "$([ -n "$previous" ] && json_str "$previous" || echo null)" "$locks" "$maintenance" "$commented" "$cleanup_json"
+  "$([ -n "$previous" ] && json_str "$previous" || echo null)" "$cli_json" "$locks" "$maintenance" "$commented" "$cleanup_json"
 exit 0
