@@ -68,13 +68,14 @@ def combined_judge(
     absolute: float | None,
     hold: int,
     exploration: Mapping[str, Any] | None = None,
-    min_t: float = ex.MIN_T,
+    min_t: float | None = None,
 ) -> str:
     """The docs 判定 第 2 版 table, first matching row from the top.
 
-    The exploration is 第 1 版's.  The validation needs ``exploration``
+    The exploration is 第 1 版's, at t ≥ 2.  The validation needs ``exploration``
     (``exploration_side``) and ``min_t`` =
-    ``explore_research.validation_min_t(<all registered so far>)``; n is the
+    ``explore_research.validation_min_t(<all registered so far>)``: neither has a
+    default, since 2 would pass a combined t the exploration alone brings there; n is the
     days of the series each t is of."""
 
     if hold not in HOLDS:
@@ -83,6 +84,8 @@ def combined_judge(
         return ex.explore_judge(stage, days, has_delisted, dict(excess), absolute)
     if exploration is None:
         raise ValueError("the validation needs the exploration's days and t")
+    if min_t is None:
+        raise ValueError("the validation needs min_t (validation_min_t)")
     _check_side(exploration)
     if days < ex.MIN_SEGMENT_DAYS[stage] or not has_delisted:
         return ex.UNDECIDED

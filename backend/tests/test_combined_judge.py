@@ -105,6 +105,14 @@ def test_a_validation_without_a_passed_exploration_is_refused(side):
         validated(excess(5.0), side=side)
 
 
+def test_a_validation_without_a_threshold_is_refused():
+    numbers = excess(0.4)  # combined with SIDE's 2.5 it is above 2
+    assert cj.combined_t(1227, 2.5, 1153, 0.4) > ex.MIN_T
+    with pytest.raises(ValueError, match="min_t"):
+        cj.combined_judge(ex.VALIDATION, 1153, True, numbers, 0.001, 20, SIDE)
+    assert validated(numbers) == ex.FORWARD_WATCH
+
+
 def test_the_exploration_side_is_read_from_the_checked_report():
     row = {"verdict": ex.EXPLORATION_PASSED, "excess": excess(2.5, days=1227)}
     failed = {**row, "verdict": ex.EXPLORATION_FAILED}
@@ -284,7 +292,11 @@ VERDICT = {1: "explore_judge", 2: "combined_judge"}
 
 
 def version_problem(name: str, source: str) -> str | None:
-    """Why a round's tool does not say which 判定 it uses, or None."""
+    """Why a round's tool does not say which 判定 it uses, or None.
+
+    Only calls written in the tool's own file count: a tool that leaves the
+    verdict to another module (``trade_research.run_segment``, as round 4 did)
+    is refused too, and has to call the judge itself."""
 
     number = re.match(r"round(\d+)_", name)
     if number is None or int(number[1]) < FIRST_ROUND:
@@ -308,7 +320,10 @@ def version_problem(name: str, source: str) -> str | None:
         if isinstance(node, ast.Call)
     }
     if called & set(VERDICT.values()) != {VERDICT[version]}:
-        return f"{name}: JUDGE_VERSION {version} judges by {VERDICT[version]} only"
+        return (
+            f"{name}: JUDGE_VERSION {version} judges by {VERDICT[version]} only, "
+            "called in the tool's own file"
+        )
     hashed = {
         read.id
         for node in tree.body
