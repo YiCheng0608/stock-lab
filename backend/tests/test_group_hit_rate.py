@@ -26,6 +26,7 @@ from app.models import (
     Event,
     GroupDailyScore,
     GroupMembership,
+    GroupRankSnapshot,
     IngestionRun,
     Instrument,
     MarketBar,
@@ -301,7 +302,7 @@ def test_a_run_in_the_hole_is_counted(db):
 
     def add_run(kind, when):
         db.add(IngestionRun(run_type=kind, source="t", run_date=D, status="success",
-                            started_at=when))  # fmt: skip
+                            started_at=when, finished_at=when))  # fmt: skip
 
     add_run("industry_repair", at(NEXT, 3))
     add_run("news", at(NEXT, 3))  # not a recompute
@@ -311,6 +312,82 @@ def test_a_run_in_the_hole_is_counted(db):
     assert found[("industry", D)].status == tool.SAVED
     assert found[("industry", D)].gap_runs == ["industry_repair"]
     assert found[("industry", DAYS[0])].gap_runs == []
+
+
+# --- the evening's own copy (#1848) --------------------------------------------------
+
+
+def kept(board: str, names, members: dict | None, basis="daily") -> GroupRankSnapshot:
+    """``names`` in rank order, as app.rank_snapshot stores an evening."""
+
+    return GroupRankSnapshot(
+        trading_date=D, board=board, source_version="v", basis=basis,
+        freeze_at=at(NEXT, 1), captured_at=at(D, 14),
+        groups_json=[
+            {"group_id": name, "rank": k, "score": 1.0, "excess_20d": k / 100,
+             "member_count": 3, "eligible_members": 3,
+             "members": None if members is None else members.get(name, [])}
+            for k, name in enumerate(names, start=1)
+        ])  # fmt: skip
+
+
+@pytest.fixture
+def evening(db):
+    """The table's triggers take no row past its cutoff: the database's clock is D's."""
+
+    con = db.connection().connection.driver_connection
+    con.create_function("datetime", 1, lambda _now: str(at(D, 14)))
+
+
+def members_of(db: Session, item) -> dict[str, set[int]]:
+    return tool.day_members(item, tool.board_memberships(raw(db), item.board))
+
+
+@pytest.mark.parametrize(("board", "names"), [("industry", GROUPS), ("theme", THEMES)])
+def test_the_evenings_copy_is_read_first(db, evening, board, names):
+    recompute(db, D, through=6)
+    db.scalar(select(ThemeHeatRun).where(ThemeHeatRun.trading_date == D)
+              ).computed_at = at(NEXT, 5)  # fmt: skip
+    assert boards(db)[(board, D)].status == tool.RECOMPUTED
+    db.add(kept(board, names, {names[0]: [1, 2, 3]}))
+    found = boards(db)
+    item = found[(board, D)]
+    assert (item.status, item.source) == (tool.SAVED, "group_rank_snapshots/daily")
+    assert tool.top_groups(item.groups) == list(names[:5])
+    assert tool.simple_groups(item.groups) == list(reversed(names))[:5]
+    # the other days and the other board are read as before
+    assert len(found) == 2 * len(DAYS)
+    assert found[(board, NEXT)].members is None
+    other = "theme" if board == "industry" else "industry"
+    assert found[(other, D)].status == tool.RECOMPUTED
+    # nothing of D but the copy: still a list date, and --end leaves it out
+    con = raw(db)
+    con.execute("delete from group_daily_scores")
+    con.execute("drop table theme_heat_scores")
+    con.execute("drop table theme_heat_runs")
+    read = {"industry": tool.score_days, "theme": tool.theme_days}[board]
+    assert [d.day for d in read(con, DAYS)] == [D]
+    assert read(con, DAYS, DAYS[0]) == []
+
+
+def test_a_member_added_backwards_later_is_not_in_the_evenings_list(db, evening):
+    """#1833 回報 8006112687: ``valid_from`` in the past, no time of writing."""
+
+    db.add(kept("industry", GROUPS, {name: [3 * k + 1, 3 * k + 2, 3 * k + 3]
+                                     for k, name in enumerate(GROUPS)}))  # fmt: skip
+    db.add(kept("theme", THEMES, None, basis="theme_heat_runs"))
+    before = boards(db)
+    kept_then = members_of(db, before[("industry", D)])
+    assert kept_then["ind_a"] == {1, 2, 3}
+    for name in ("ind_a", "theme_a"):
+        db.add(GroupMembership(group_id=name, instrument_id=21,
+                               valid_from=date(2026, 1, 1)))  # fmt: skip
+    after = boards(db)
+    assert members_of(db, after[("industry", D)]) == kept_then
+    # a day without a list, and a backfilled row, go by the memberships
+    assert members_of(db, after[("industry", NEXT)])["ind_a"] == {1, 2, 3, 21}
+    assert after[("theme", D)].source == "group_rank_snapshots/theme_heat_runs"
+    assert members_of(db, after[("theme", D)])["theme_a"] == {1, 2, 3, 21}
 
 
 def test_theme_heat_computed_after_the_open_is_left_out(db):

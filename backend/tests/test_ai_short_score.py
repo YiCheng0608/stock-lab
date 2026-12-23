@@ -852,7 +852,7 @@ def test_the_real_daily_step_runs_after_the_open_check_and_never_fails_the_run(
         assert step.status == "failed" and "fixture short score crash" in step.error
         assert "warning: ai_short_score_v1 2026-09-04 failed: RuntimeError" in err
     else:
-        assert (step.status, step.records, step.sequence) == ("success", 0, 22)
+        assert (step.status, step.records, step.sequence) == ("success", 0, 23)
 
 
 def test_the_cli_scores_and_a_dry_run_writes_nothing(

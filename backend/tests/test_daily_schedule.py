@@ -37,6 +37,7 @@ REAL_CATCHUP_STEP = schedule_runs._catchup_step
 REAL_PLAN_TRACKING_STEP = schedule_runs._plan_tracking_step
 REAL_STRATEGY_LEVELS_STEP = schedule_runs._strategy_levels_step
 # getattr: on code without the step each test fails alone instead of the module.
+REAL_RANK_SNAPSHOT_STEP = schedule_runs._rank_snapshot_step
 REAL_ACTION_TIERS_STEP = getattr(schedule_runs, "_action_tiers_step", None)
 REAL_TRADING_CALENDAR_STEP = schedule_runs._trading_calendar_step
 
@@ -182,6 +183,12 @@ class Steps:
             "_workbench_flow_step",
             lambda target: {"status": "success", "records": 1},
         )
+        # Issue #1848, the same (test_rank_snapshot).
+        monkeypatch.setattr(
+            schedule_runs,
+            "_rank_snapshot_step",
+            lambda target: {"status": "success", "records": 2},
+        )
         monkeypatch.setattr(
             schedule_runs, "_period_backfill_step", make("period_backfill")
         )
@@ -262,6 +269,7 @@ def test_daily_logs_every_step_and_a_rerun_is_recorded_without_running_again(
         "mainstream": ("success", 4),
         "h2_list": ("success", 20),
         "theme_heat": ("success", 23),
+        "rank_snapshot": ("success", 2),
         "x4_list": ("success", 20),
         "plan_tracking": ("success", 0),
         "strategy_levels": ("success", 6),
@@ -349,6 +357,7 @@ def test_partial_collect_stops_later_steps_and_keeps_the_warning(database, monke
         "mainstream": "skipped",
         "h2_list": "skipped",
         "theme_heat": "skipped",
+        "rank_snapshot": "skipped",
         "x4_list": "skipped",
         "plan_tracking": "skipped",
         "strategy_levels": "skipped",
@@ -766,7 +775,7 @@ def test_failed_plan_tracking_fails_the_run_but_the_notes_still_run(
             "fund_holdings",
             "period_backfill",
         )
-    ] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 10]
+    ] == [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 11]
 
 
 @pytest.mark.parametrize(
@@ -839,6 +848,24 @@ def test_action_tier_failures_stay_on_the_step_and_the_run_succeeds(
     assert logged["action_tiers"].status == "failed"
     assert "fixture tiers" in logged["action_tiers"].error
     assert logged["candidate_notes"].status == "success"
+
+
+def test_a_failed_rank_snapshot_leaves_the_run_a_success(database, monkeypatch, capsys):
+    from app import rank_snapshot
+
+    def crash(*_args):
+        raise RuntimeError("fixture snapshot crash")
+
+    steps = Steps(monkeypatch)
+    monkeypatch.setattr(schedule_runs, "_rank_snapshot_step", REAL_RANK_SNAPSHOT_STEP)
+    monkeypatch.setattr(rank_snapshot, "store", crash)
+    assert pipeline.run_daily(DAY)["status"] == "success"
+    rows, by_run = runs(database)
+    step = by_run[rows[0].id]["rank_snapshot"]
+    assert step.status == "failed" and "fixture snapshot crash" in step.error
+    assert rows[0].summary_json["steps"]["rank_snapshot"] == "failed"
+    assert "warning: rank_snapshot" in capsys.readouterr().err
+    assert "period_backfill" in steps.calls and "fund_holdings" in steps.calls
 
 
 def test_the_real_action_tier_step_stores_the_day(database, monkeypatch):
@@ -1045,6 +1072,7 @@ def test_list_schedule_runs_reports_steps(database, monkeypatch):
         "mainstream",
         "h2_list",
         "theme_heat",
+        "rank_snapshot",
         "period_backfill",
         "x4_list",
         "plan_tracking",
@@ -2445,7 +2473,7 @@ def test_a_daily_run_and_its_steps_are_stamped_with_the_clock(
     rows, by_run = runs(database)
     assert (rows[0].started_at, rows[0].finished_at) == (first, first)
     logged = by_run[rows[0].id]
-    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 26
+    assert len(logged) == len(schedule_runs.DAILY_STEPS) == 27
     assert {(step.started_at, step.finished_at) for step in logged.values()} == {
         (first, first)
     }
