@@ -15,7 +15,7 @@ it (``tools/ops/daily_gate.py``, #1838), or when free physical memory is under
 run that reaches 21:30, or 22:50 in an evening that was opened, stops before the next
 item, marks the rest undetermined and exits 3 (rerun later, ``--only`` the items left).
 
-Items (docs/WORKFLOW.md 任務流程第 6 步 lists how they are read):
+Items (docs/ops/WORKFLOW_REFERENCE.md gate 收尾 lists how they are read):
 bars_integrity, bars_coverage, bars_raw_values, bars_raw_missing (A4),
 bars_raw_missing_inactive, chips_raw_institutional (A3), chips_raw_margin,
 actions_fields (A1), actions_missing (A2), provenance, indicators,
