@@ -80,7 +80,7 @@
 2. 跑 `--idle-command`（`run` 預設沒有；`regress` 固定用 [`tools/perf/idle.py`](../../tools/perf/idle.py)）。
 3. `parallel_page` 的請求各用一條連線同時送出，不帶 `If-None-Match`。
 
-結果和其他情境並列，`visit` 是 `parallel`（表上寫「整頁並行」）：每個請求一列、整頁一列，整頁的可讀時間一樣是最慢那個請求的總耗時。`--visits parallel` 只量這一種；`--only` 漏掉該頁任何一個請求就不量。
+結果和其他情境並列，`visit` 是 `parallel`（`summary.md` 的表寫「整頁並行」，系統頁「效能」寫「同時載入」）：每個請求一列、整頁一列，整頁的可讀時間一樣是最慢那個請求的總耗時。`--visits parallel` 只量這一種；`--only` 漏掉該頁任何一個請求就不量。
 
 `idle.py` 在任務 project 的 api 容器裡跑（`docker exec -i task-<n>-api-1 python - < tools/perf/idle.py`），用 `posix_fadvise` 請核心把 DB 檔與 `-wal` 踢出頁快取，讓下一次讀取回到磁碟，模擬閒置時記憶體被別的容器用掉。加 `--touch` 另外把 DB 檔的修改時間改成現在，回應快取與已核實交易日就和排程寫入後一樣失效，不必重啟 api，也不改資料；`--no-evict` 只做這一半。它不換出 api 程序自己的記憶體，也不模擬別的容器在搶 CPU 或磁碟。
 

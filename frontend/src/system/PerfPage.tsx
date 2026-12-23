@@ -16,8 +16,8 @@ export const HIDDEN_ROUTES: ReadonlySet<string> = new Set(['/api/health'])
 export const VERDICT_TEXT: Record<PerfVerdict, string> = { ok: '通過', regressed: '退化', insufficient: '樣本不足' }
 const VERDICT_TONE: Record<PerfVerdict, BadgeTone> = { ok: 'success', regressed: 'error', insufficient: 'default' }
 export const OVERLAP_TEXT: Record<string, string> = { normal: '一般', daily: 'daily 排程', news: '新聞排程' }
-const VISIT_TEXT: Record<string, string> = { first: '首次', revisit: '回訪' }
-export const PAGE_TEXT: Record<string, string> = { home: '首頁', stocks: '個股目錄' }
+const VISIT_TEXT: Record<string, string> = { first: '首次', revisit: '回訪', parallel: '同時載入' }
+export const PAGE_TEXT: Record<string, string> = { home: '首頁', market: '大盤', stocks: '個股目錄' }
 
 export function VerdictBadge({ verdict }: { verdict: PerfVerdict | null | undefined }) {
   if (!verdict) return null

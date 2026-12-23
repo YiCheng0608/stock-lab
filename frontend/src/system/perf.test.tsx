@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import * as AppModule from '../App'
 import { PerfPage, PerfView, regressNotes, regressRows, rollupRows } from './PerfPage'
-import type { PerfRollupRow, SystemPerf } from '../types'
+import type { PerfRegressRow, PerfRollupRow, SystemPerf } from '../types'
 
 // 效能 (/system/perf, Issue 1668; docs/ops/PERF_TIMING.md 效能趨勢, UI_COPY_SPEC 系統頁「效能」): the numbers only, the
 // healthcheck left out, the schedule's times in their own table, 樣本不足 instead of a P95, the version and check verdicts.
@@ -98,6 +98,20 @@ check(shown.includes('首頁') && shown.includes('個股目錄') && shown.includ
 check(shown.includes('資料 2026/12/19') && shown.includes('2026/12/19 v1.2.126'), '日期寫 YYYY/MM/DD（UI_COPY_SPEC §1）')
 check(shown.includes('daily 排程') && shown.includes('新聞排程'), '排程時段寫時段名')
 check(shown.includes('31/40'), '快取命中寫命中數／有快取欄的樣本數')
+// #1813: the three visits in Chinese; a file without parallel rows is unchanged; an unknown visit shows as it is
+const parallelRow = { overlap: 'no', visit: 'parallel' as const, page: 'home', baseline: { ok: 30, p95: 668.1, median: 540.3, errors: 0 }, candidate: { ok: 30, p95: 671.4, median: 538.9, errors: 0 }, verdict: 'ok' as const, reasons: [] }
+const withParallel = text(render(<PerfView perf={{ ...perf, regress: [{ ...perf.regress[0], pages: [...perf.regress[0].pages, parallelRow] }] }} />))
+check(withParallel.includes('首頁 首次 350.7') && withParallel.includes('個股目錄 回訪') && withParallel.includes('首頁 同時載入 540.3 538.9 668.1 671.4'), `造訪寫首次、回訪、同時載入: ${withParallel}`)
+check(!withParallel.includes('parallel'), `不顯示英文 parallel: ${withParallel}`)
+check(!/。/.test(withParallel), `有同時載入的列時頁面也不放說明文字: ${withParallel}`)
+check(!shown.includes('同時載入') && shown.includes('首頁 首次') && shown.includes('個股目錄 回訪'), `沒有 parallel 列的舊檔照常顯示: ${shown}`)
+const unknownVisit = { ...parallelRow, visit: 'prefetch' } as unknown as PerfRegressRow
+const withUnknown = text(render(<PerfView perf={{ ...perf, regress: [{ ...perf.regress[0], pages: [unknownVisit] }] }} />))
+check(withUnknown.includes('首頁 prefetch 540.3'), `沒見過的造訪顯示原文: ${withUnknown}`)
+// #1813: the market page has its navigation name; an unknown page shows as it is
+const withMarket = text(render(<PerfView perf={{ ...perf, regress: [{ ...perf.regress[0], pages: [{ ...parallelRow, visit: 'first', page: 'market' }, { ...parallelRow, page: 'themes' }] }] }} />))
+check(withMarket.includes('大盤 首次 540.3') && !withMarket.includes('market'), `market 頁寫大盤: ${withMarket}`)
+check(withMarket.includes('themes 同時載入 540.3'), `沒見過的頁面顯示原文: ${withMarket}`)
 // no explanation sentences on the page (PRODUCT_SPEC 頁面原則): every text is a title, a header, a value or a badge
 check(!/。/.test(shown), `頁面不放說明文字（沒有句號）: ${shown}`)
 
