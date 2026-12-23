@@ -37,7 +37,8 @@ securities lending; #1223 Q5 A, Q6 A).  Nothing is filled in for a missing value
 
 The challengers read a copy with more: ``with_activity`` (#1619: valuation,
 securities lending, day trading) and, for the second ones, ``with_statements`` on
-top of it (#1741: ``quarterly_statements``).
+top of it (#1741: ``quarterly_statements``) and, for the third, ``with_adr`` on top
+of both (#1792: the US-listed ADR's move since the list date's Taiwan close).
 
 The previous AI list is not given (#1142 2/4 Q2-1 A): each day is read on its own.
 """
@@ -69,6 +70,7 @@ from app.models import (
     StrategyListRun,
     ThemeHeatRun,
     ThemeHeatScore,
+    UsAdrDaily,
 )
 from app.h2_list import H2_VERSION
 from app.strategies import levels as lv
@@ -76,7 +78,9 @@ from app.x4_list import X4_VERSION, latest_quarter
 
 from . import premarket_input
 from .pipeline import _corporate_action_factor
-from .premarket_input import SHARES_PER_LOT, Snapshot
+from .premarket_input import PRICE_BASIS, SHARES_PER_LOT, Snapshot
+from .us_adr_bars import ADR_BY_STOCK, WINDOW_DAYS, Adr
+from .us_index_bars import expected_session
 
 FACT_VERSION = "ai_list_facts_v1"
 FACT_VERSION_V2 = "ai_list_facts_v2"
@@ -971,6 +975,139 @@ def with_statements(db: Session, snapshot: Snapshot, pool: str = "候選池") ->
         stocks=list(snapshot.stocks),
         news_ids=set(snapshot.news_ids),
     )
+
+
+# --- the third challengers' inputs (#1792) ----------------------------------------
+# The raw and the adjusted move differ by this many percentage points or more: a
+# dividend or a split in between, and both are given.  FinMind's adjusted closes have
+# two decimals, which alone moves them by up to about 0.15.
+ADR_ADJUSTED_DIFF = 0.5
+ADR_STATUS_TEXT = {
+    "missing": "名單日收盤後沒有任何美股交易日的資料：還沒到或美股休市",
+    "no_base": "缺名單日以前的收盤，算不出漲跌幅",
+    "not_by_cutoff": "截止點之後才改寫，截止點當時的值不在資料庫",
+}
+
+
+def _move_pct(now: float, then: float) -> float:
+    return round((now / then - 1) * 100, 2)
+
+
+def adr_object(
+    db: Session,
+    adr: Adr,
+    price: dict[str, Any],
+    list_date: date,
+    session_date: date,
+    cutoff_at: datetime,
+) -> dict[str, Any]:
+    """ADR's move since the Taiwan close of LIST_DATE, in percent (#1792 decision
+    7974102230): the US sessions dated LIST_DATE or later all trade after that close,
+    so the base is the last US close before LIST_DATE and the move runs to the latest
+    session seen by CUTOFF_AT, one session on a usual day, several after a closure.
+    PRICE is the stock's own ``price`` object of LIST_DATE."""
+
+    expected = expected_session(session_date)
+    head = {"symbol": adr.symbol, "expected_us_date": expected.isoformat()}
+    rows = db.scalars(
+        select(UsAdrDaily)
+        .where(
+            UsAdrDaily.symbol == adr.symbol,
+            UsAdrDaily.trading_date >= expected - timedelta(days=WINDOW_DAYS),
+            UsAdrDaily.trading_date <= expected,
+            UsAdrDaily.first_seen_at <= cutoff_at,
+        )
+        .order_by(UsAdrDaily.trading_date)
+    ).all()
+    after = [row for row in rows if row.trading_date >= list_date]
+    before = [row for row in rows if row.trading_date < list_date]
+    if not after:
+        return {**head, "status": "missing"}
+    if not before:
+        return {**head, "status": "no_base"}
+    latest, base = after[-1], before[-1]
+    if max(latest.collected_at, base.collected_at) > cutoff_at:
+        return {**head, "status": "not_by_cutoff"}
+    change = _move_pct(latest.close, base.close)
+    adjusted = _move_pct(latest.adj_close, base.adj_close)
+    own = price.get("change_pct_1d")
+    out = {
+        **head,
+        "us_date": latest.trading_date.isoformat(),
+        "close_usd": latest.close,
+        "base_us_date": base.trading_date.isoformat(),
+        "us_sessions": len(after),
+        "change_pct": change,
+        "change_basis": "raw_close",
+        "tw_date": list_date.isoformat(),
+        "tw_change_pct": None if own is None else round(own * 100, 2),
+        "tw_change_basis": PRICE_BASIS,
+        "source": latest.source,
+    }
+    if round(abs(adjusted - change), 2) >= ADR_ADJUSTED_DIFF:
+        out["adjusted_change_pct"] = adjusted
+    return out
+
+
+def with_adr(db: Session, snapshot: Snapshot) -> Snapshot:
+    """A copy of SNAPSHOT (a challenger's ``with_statements`` input, not changed) with
+    ``adr`` (``adr_object``) on the candidates that have one, and ``input_gaps`` naming
+    those without data or without the expected US session instead of the champion's
+    not-collected item."""
+
+    payload = copy.deepcopy(snapshot.payload)
+    lacking: dict[str, list[str]] = {}
+    for item in payload["candidates"]:
+        adr = ADR_BY_STOCK.get((item.get("exchange"), item["symbol"]))
+        if adr is None:
+            continue
+        facts = adr_object(
+            db,
+            adr,
+            item.get("price") or {},
+            snapshot.list_date,
+            snapshot.session_date,
+            snapshot.cutoff_at,
+        )
+        item["adr"] = facts
+        if "status" in facts:
+            lacking.setdefault(facts["status"], []).append(item["symbol"])
+        elif facts["us_date"] < facts["expected_us_date"]:
+            lacking.setdefault("expected_missing", []).append(item["symbol"])
+    expected = expected_session(snapshot.session_date).isoformat()
+    texts = {
+        **ADR_STATUS_TEXT,
+        "expected_missing": f"沒有美股 {expected} 的資料（還沒到或美股休市），"
+        "只給到 `us_date` 那天",
+    }
+    payload["input_gaps"] = [
+        gap for gap in payload.get("input_gaps", []) if gap.get("item") != "adr"
+    ] + [
+        {
+            "item": "adr",
+            "reason": reason,
+            "symbols": lacking[reason],
+            "text": f"個股 ADR：有 {len(lacking[reason])} 檔{text}",
+        }
+        for reason, text in texts.items()
+        if reason in lacking
+    ]
+    return replace(
+        snapshot,
+        payload=payload,
+        stocks=list(snapshot.stocks),
+        news_ids=set(snapshot.news_ids),
+    )
+
+
+def adr_no_call(snapshot: Snapshot) -> str | None:
+    """Why a ``with_adr`` SNAPSHOT is not worth a call, or None: without one usable
+    ADR the input is v3's, and the two would differ by chance only."""
+
+    adrs = [item["adr"] for item in snapshot.payload["candidates"] if "adr" in item]
+    if not adrs:
+        return "no_adr_candidate"
+    return "no_adr_data" if all("status" in facts for facts in adrs) else None
 
 
 def facts_value(

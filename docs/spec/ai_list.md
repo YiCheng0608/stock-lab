@@ -1,4 +1,4 @@
-<!-- owns: ai_hold_v1、ai_list_v1、挑戰者 ai_hold_v2／ai_short_v2、ai_hold_v3／ai_short_v3 與其輸入、list_kind、AI 名單的輸入價位事實、AI 名單的核對、AI 名單紀錄表、AI 名單的顯示、AI 名單的開盤後檢查、ai_list_score_v1 -->
+<!-- owns: ai_hold_v1、ai_list_v1、挑戰者 ai_hold_v2／ai_short_v2、ai_hold_v3／ai_short_v3、ai_hold_v4／ai_short_v4 與其輸入、list_kind、AI 名單的輸入價位事實、AI 名單的核對、AI 名單紀錄表、AI 名單的顯示、AI 名單的開盤後檢查、ai_list_score_v1 -->
 # AI 名單（持有版 ai_hold_v1）
 
 AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單（最多 10 檔、排名次），每檔給判讀方式、理由、進場區、停損、目標與有效期，程式核對後存檔，存了不改。
@@ -69,6 +69,21 @@ AI 名單：每個交易日 D 08:21（台北），從候選池挑出今日名單
   - `cash_flow`：`cfo_ytd_thousand_ntd`、`capex_ytd_thousand_ntd` 是年初至今、千元、DB 原值（流出為負），`ytd_months` 是累計幾個月；還沒有現金流量是 `{"status": "missing"}`。
   - **截止點之後寫的不讀**：列是原地更新的，`collected_at` 晚於截止點 D 08:15 就是 `{"status": "not_by_cutoff", "quarter": …}`，不退回更早的一季。現金流量由 statements job 另外補進同一列、不改 `collected_at`，所以看它自己那份 raw 的收集時間。完全沒有季報是 `{"status": "missing"}`。
 - 最上層加 `statement_quarters`（各季有幾檔）。`input_gaps` 拿掉現行版本的 `quarterly_statements`、`roe` 兩條，改列真的缺的：`{item, reason, symbols, text}`，`item` 是 `quarterly_statements`／`roe`／`cash_flow`，每個原因一條、`symbols` 是哪幾檔；整季沒資料的公司三項都列，都有就一條也不加。現行版本的 `fundamental` 照舊，它的 `roe` 沒有來源、是 null。
+
+### 第三個挑戰者（ai_hold_v4、ai_short_v4）
+
+[#1792](https://github.com/YiCheng0608/stock-lab/issues/1792)（決定 [7974102230](https://github.com/YiCheng0608/stock-lab/issues/1792#issuecomment-7974102230)）：v3 的輸入再加台股在美國掛牌的 ADR 漲跌（[台股 ADR 日線](../DATA_SOURCES.md#台股-adr-日線)：TSM→2330、UMC→2303、ASX→3711、CHT→2412、IMOS→8150），提示詞多寫 ADR 怎麼讀（`prompts/ai_hold_v4.md`、`ai_short_v4.md`），其餘同 v3（`PROFILES` 只多 `adr_inputs`）。v4 對 v3 看 ADR 的效果。
+
+- **順序**：現行版本 → v2 → v3 → 複核 → v4（`LATE_CHALLENGER_VERSIONS`），排最後，不占前面幾個比較的時間。其他規則同上面的「何時跑」「不影響現行版本」。
+- **不呼叫的情況**：候選裡沒有這 5 檔，記 `skipped reason=no_adr_candidate`；有、但沒有一檔有可用的 ADR 資料，記 `skipped reason=no_adr_data`。都不寫判讀列。至少一檔有就呼叫。所以比較 v4 與 v3 時只比 v4 有判讀的日子。
+- **輸入**（`ai_list_input.with_adr`，另做一份拷貝，其他版本與複核的 `input_hash` 不變）：這 5 檔各加 `adr`，沒有 ADR 的股票沒有這個欄位。
+  - **算哪一段**：從台股名單日 T 收盤之後算起。美股日期 ≥ T 的交易日都在 T 收盤之後才開盤，所以基準是 T 之前最後一個美股交易日的收盤（`base_us_date`），算到最新一天（`us_date`），`us_sessions` 是經過幾個交易日。平常是 1；台股長假後會是好幾個。
+  - `change_pct`：這段的漲跌幅（%，兩位小數），用**未還原**收盤。
+  - `adjusted_change_pct`：用還原收盤算的同一段，和 `change_pct` 差 0.5 個百分點以上才給，代表這段有除息或分割。
+  - `tw_date`、`tw_change_pct`：台股在 T 當天的漲跌幅（%），就是該檔 `price.change_pct_1d`。它**已還原**除權息與減資（`tw_change_basis=list_date_raw`），和 `change_pct` 的口徑（`change_basis=raw_close`）不同，提示詞也寫明。
+  - 另有 `symbol`、`close_usd`（美元）、`expected_us_date`（D 的前一個平日）、`source`。成交量是暫時值，不給。
+  - **沒有資料是 `status`，不是 0**：`missing`（T 以後沒有任何一天，還沒到或美股休市，不分）、`no_base`（沒有 T 以前的收盤）、`not_by_cutoff`（用到的列在截止點 D 08:15 之後被改寫）。`first_seen_at` 晚於截止點的列當作沒有。
+- `input_gaps`：拿掉「個股 ADR 未收集」那條，改列真的缺的 `{item: "adr", reason, symbols, text}`：上面三種 `status`，以及 `expected_missing`（有資料，但最新一天早於 `expected_us_date`）。都有就一條也不加。
 
 ## 量化加 AI 複核（quant_review）
 

@@ -1520,6 +1520,39 @@ class CountryEtfDaily(Base):
     collected_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class UsAdrDaily(Base):
+    """One US session of one Taiwan stock's ADR (FinMind ``USStockPrice``, #1792).
+
+    Apart from ``instruments`` and ``market_bars``: only the AI lists' last
+    challengers read it (``worker.ai_list_input.with_adr``), no page, strategy or
+    pre-market reading.  Prices are US dollars; ``adj_close`` carries the splits and
+    dividends as the latest answer gave them.  ``volume`` is provisional and not
+    given to the AI (NULL: the source gave 0).  ``first_seen_at`` is the capture that
+    first had the row and is never rewritten; ``collected_at`` is the one its values
+    are from.  Written by ``worker.us_adr_bars`` in the production database.
+    """
+
+    __tablename__ = "us_adr_daily"
+    __table_args__ = (
+        UniqueConstraint("symbol", "trading_date", name="uq_us_adr_daily"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(10))
+    trading_date: Mapped[date] = mapped_column(Date)
+    open: Mapped[float] = mapped_column(Float)
+    high: Mapped[float] = mapped_column(Float)
+    low: Mapped[float] = mapped_column(Float)
+    close: Mapped[float] = mapped_column(Float)
+    adj_close: Mapped[float] = mapped_column(Float)
+    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3))
+    source: Mapped[str] = mapped_column(String(40))
+    raw_payload_id: Mapped[int] = mapped_column(ForeignKey("raw_payloads.id"))
+    collected_at: Mapped[datetime] = mapped_column(DateTime)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class ForeignHoldingsDaily(Base):
     """One security's official foreign holding of one session (Issue #1121).
 

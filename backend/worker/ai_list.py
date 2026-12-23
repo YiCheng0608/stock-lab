@@ -32,6 +32,10 @@ and the message.
   champion's input with only the first ten tier-5 names of T's stored evening
   pool as its candidates and adds a ``role=quant_review`` row; never shown nor
   pushed, logged as ``--- quant_review`` lines only, as the challenger.
+- **Late challengers** (#1792, ``LATE_CHALLENGER_VERSIONS``): last, by the
+  challengers' rules, ``ai_hold_v4``: v3's input with the ADRs
+  (``ai_list_input.with_adr``).  No candidate with an ADR, or none with usable data:
+  ``skipped reason=no_adr_candidate``／``no_adr_data``, no call and no row.
 - **Skips**: a closed day ``non_trading_day``; maintenance mode ``maintenance``
   (read at the start and again right before writing); less free memory than
   ``--min-free-memory-gb`` ``low_memory``; the lock busy ``already_running``.
@@ -229,6 +233,12 @@ def challenger_input_line(snapshot, base, version: str) -> str:
             + " statement_gaps="
             + ",".join(f"{key}:{count}" for key, count in lacking.items())
         )
+    adrs = [item["adr"] for item in snapshot.payload["candidates"] if "adr" in item]
+    if adrs:  # each ADR's latest session, or why it has none (#1792)
+        statements += " adr=" + ",".join(
+            f"{facts['symbol']}:{facts.get('us_date') or facts['status']}"
+            for facts in adrs
+        )
     return (
         f"--- {CHALLENGER} input prompt_version={version}"
         f" session_date={snapshot.session_date.isoformat()}"
@@ -357,6 +367,7 @@ class _Run:
             # the exit or the result line (#1619 AC-2, #1686 AC-2).
             self._challengers(db, list_date, base, stored)
             self._quant_review(db, list_date, base)
+            self._late_challengers(db, list_date, base, stored)
         return code, line
 
     def _reading(self):
@@ -509,6 +520,12 @@ class _Run:
         for version in self._reading().CHALLENGER_VERSIONS:
             self._challenger(db, list_date, base, champion, version)
 
+    def _late_challengers(self, db, list_date, base, champion) -> None:
+        """The challengers after the review (#1792), by the same rules."""
+
+        for version in self._reading().LATE_CHALLENGER_VERSIONS:
+            self._challenger(db, list_date, base, champion, version)
+
     def _challenger(self, db, list_date, base, champion, version) -> None:
         """The challenger VERSION (#1619) on BASE, the champion's input of this run,
         with what its profile adds.  When the champion was done earlier (CHAMPION,
@@ -549,7 +566,17 @@ class _Run:
                 snapshot = ai_list_input.with_statements(
                     db, snapshot, "短線池" if short else "候選池"
                 )
+            if profile.adr_inputs:
+                snapshot = ai_list_input.with_adr(db, snapshot)
             self.log(challenger_input_line(snapshot, base, version))
+            skip = ai_list_input.adr_no_call(snapshot) if profile.adr_inputs else None
+            if skip:
+                db.rollback()
+                self.log(
+                    f"--- {CHALLENGER} status={SKIPPED} reason={skip}"
+                    f" prompt_version={version}"
+                )
+                return
             command, problem = preflight()
             db.rollback()
             outcome = self._read(
