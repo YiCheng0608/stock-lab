@@ -985,20 +985,22 @@ def test_dispatch_refuses_a_task_path_it_cannot_pass_on(
 
 
 def test_dispatch_help_shows_the_line_it_sends(dispatch: Harness) -> None:
-    """#315 AC-3: --help and WORKFLOW 任務流程第 2 步 quote the sent line. The doc is
-    in BACKEND_READ_FILES (tools/ci/stock_lab_checks.py), so a change to it alone runs this test."""
+    """#315 AC-3: --help and 派工 of docs/ops/WORKFLOW_REFERENCE.md quote the sent line; the
+    resume command is in docs/WORKFLOW.md 本機檢查. Both are in BACKEND_READ_FILES
+    (tools/ci/stock_lab_checks.py), so a change to one alone runs this test."""
     help_text = dispatch.run("dispatch.sh", "--help")
     assert help_text.returncode == 0, help_text.stderr
     assert _notice("<path>") in help_text.stdout
     assert "additionalDirectories" in help_text.stdout
     assert "30000" not in help_text.stdout
     workflow = (ROOT / "docs" / "WORKFLOW.md").read_text(encoding="utf-8")
-    assert _notice("<path>") in workflow
+    reference = (ROOT / "docs/ops/WORKFLOW_REFERENCE.md").read_text(encoding="utf-8")
+    assert _notice("<path>") in reference
     assert (
         '--effort <effort> --settings \'{\\"permissions\\":{\\"additionalDirectories\\":'
-        '[\\"<任務檔目錄>\\"]}}\'" --json' in workflow
+        '[\\"<任務檔目錄>\\"]}}\'" --json' in reference
     )
-    assert "orca terminal read --terminal <handle> --screen --json" in workflow
+    assert "orca terminal read --terminal <handle> --screen --json" in reference
     # The allowance lives only in that claude process (#835 decision 6934230800): the
     # resume command carries the same --settings.
     assert (

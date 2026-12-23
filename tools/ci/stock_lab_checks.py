@@ -33,20 +33,24 @@ from checks import ROOT, git, path_matches
 # Keep in step with backend/tests. test_database_readiness reads the Alembic head stated in
 # docs/ops/SETUP.md; test_condition_copy_source reads the frontend condition table (#279);
 # test_event_monitor reads 統籌 session and 無人值守運作 of docs/COORDINATOR.md (#316);
-# test_coordinator_scripts reads the dispatch notice in 任務流程第 2 步 of docs/WORKFLOW.md (#315);
+# test_coordinator_scripts reads the resume command in 本機檢查 of docs/WORKFLOW.md (#315);
 # test_turn_hook reads the hooks of .claude/settings.json (#595);
 # test_coordinator_doc reads 無人值守運作、記憶 of docs/COORDINATOR.md and 留言類型 of
 # docs/WORKFLOW.md (#828); it and test_take_over read the handover text (接手文) in 開啟命令 of
-# docs/ops/COORDINATOR_REFERENCE.md (#850).
+# docs/ops/COORDINATOR_REFERENCE.md (#850);
+# test_workflow_doc reads 任務流程 and Review 與合併 of docs/WORKFLOW.md, 部署 of docs/RELEASE.md
+# and docs/ops/WORKFLOW_REFERENCE.md, and test_coordinator_scripts reads 派工 of the last (#1857).
 BACKEND_READ_DIRS: tuple[str, ...] = ()
 BACKEND_READ_FILES: frozenset[str] = frozenset(
     {
         ".claude/settings.json",
         ".codex/hooks.json",
         "docs/COORDINATOR.md",
+        "docs/RELEASE.md",
         "docs/WORKFLOW.md",
         "docs/ops/COORDINATOR_REFERENCE.md",
         "docs/ops/SETUP.md",
+        "docs/ops/WORKFLOW_REFERENCE.md",
         # backend/tests/test_coordinator_scripts.py compares the weekday jobs of the schedule table (#1568).
         "docs/ops/SCHEDULING.md",
         # backend/tests/test_round8_research.py and test_round9_research.py compare the
