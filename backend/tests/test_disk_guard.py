@@ -252,7 +252,7 @@ DELETES = ("rm ", "rmi ", "volume rm", "builder prune", "image prune", "system p
 class Guard:
     def __init__(self, root: Path, logs: Path | None = None):
         # workflow.json's anonymous_volumes for main(); "file": as the repository has it
-        self.anonymous: object = "delete"
+        self.anonymous: object = "file"
         self.fake, self.bin = root / "fake", root / "bin"
         self.logs = logs or root / "logs"
         for d in (self.fake, self.bin, self.logs):
@@ -347,6 +347,7 @@ def guard(tmp_path) -> Guard:
 
 
 def test_below_the_limit_the_four_kinds_go_and_the_rest_stays(guard: Guard) -> None:
+    """With the repository's workflow.json: unused anonymous volumes go too (#1790)."""
     before = guard.state()
     assert "reason=low removed=6 alert=0" in guard.tick()
     steps = guard.report()["steps"]
@@ -421,9 +422,7 @@ def test_without_good_docker_settings_nothing_is_deleted(guard: Guard) -> None:
     assert guard.report()["steps"][0].startswith("skipped:docker:config:")
 
 
-@pytest.mark.parametrize(
-    "value", ["file", "no key", "list", "刪", "Delete", None, True]
-)
+@pytest.mark.parametrize("value", ["no key", "list", "刪", "Delete", None, True])
 def test_anonymous_volumes_are_only_listed_unless_told_to_delete(
     guard: Guard, value
 ) -> None:
@@ -617,8 +616,8 @@ def test_the_resident_monitor_cleans_and_goes_on_polling(mon: Harness) -> None: 
     finally:
         _stop(proc)
     lines = _log_lines(mon, "disk_guard")
-    assert len(lines) == 1 and "reason=low removed=5" in lines[0], lines
-    _five_and_no_volume(guard)
+    assert len(lines) == 1 and "reason=low removed=6" in lines[0], lines
+    _six_and_one_volume(guard)
 
 
 @pytest.mark.parametrize("args", [("--once",), ("--once", "--record-only")])
@@ -633,10 +632,12 @@ def test_one_poll_of_a_backup_monitor_cleans_nothing(
     assert guard.deletes() == []
 
 
-def _five_and_no_volume(guard: Guard) -> None:
-    """The shell entries read the repository's workflow.json: anonymous volumes stay."""
-    assert len(guard.deletes()) == 5
-    assert not [d for d in guard.deletes() if d.startswith("volume")]
+def _six_and_one_volume(guard: Guard) -> None:
+    """The shell entries read the repository's workflow.json: of the volumes, the unused
+    anonymous one alone goes."""
+    assert len(guard.deletes()) == 6
+    volumes = [d for d in guard.deletes() if d.startswith("volume")]
+    assert volumes == [f"volume rm {'a' * 64}"]
 
 
 def _disk_lines(h: Harness) -> list[str]:  # noqa: F811
@@ -657,7 +658,9 @@ def test_patrol_prints_the_free_space(patrol: Harness) -> None:  # noqa: F811
 
 def test_patrol_marks_a_number_below_its_limit(patrol: Harness) -> None:  # noqa: F811
     guard = _install(patrol)
-    guard.set(host_free=11.4 * GB, prune_frees=0)
+    usage = guard.state()["usage"]
+    usage["Volumes"].append({"Name": "a" * 64, "Size": "140MB"})  # deleted: not listed
+    guard.set(host_free=11.4 * GB, prune_frees=0, usage=usage)
     guard.tick()
     line, listed = _disk_lines(patrol)
     assert line == (
@@ -683,9 +686,8 @@ def test_the_shell_entry_passes_the_task_names(h: Harness) -> None:  # noqa: F81
     result = h.run("disk_guard.sh", "run", DISK_GUARD_NOW=str(NOON.timestamp()))
     assert result.returncode == 0, result.stderr
     steps = json.loads(result.stdout)["steps"]
-    kept = [s for s in REMOVED if not s.startswith("removed:volume:")]
-    assert [s for s in steps if s.startswith("removed:")] == kept
-    _five_and_no_volume(guard)
+    assert [s for s in steps if s.startswith("removed:")] == REMOVED
+    _six_and_one_volume(guard)
     assert h.run("disk_guard.sh", "tick", "--dry-run").returncode == 64
     # A bad Docker key: as close_task.sh and sweep.sh, no delete.
     config = json.loads((h.ops / "workflow.json").read_text("utf-8"))
@@ -798,7 +800,7 @@ def test_dispatch_without_space_cleans_and_makes_nothing(task: Harness) -> None:
     line = json.loads(result.stdout.strip().splitlines()[-1])
     assert "Docker 可用 7.0 GB，要 8.0 GB，還差 1.0 GB" in line["error"]
     assert "stock-lab-research 28.2 GB" in line["error"]
-    _five_and_no_volume(guard)
+    _six_and_one_volume(guard)
     assert made == [] and line["worktree"] == ""
     assert not {"fetch", "branch", "worktree"} & set(_git_subcommands(task))
 
@@ -807,7 +809,7 @@ def test_dispatch_goes_on_when_the_cleanup_made_room(task: Harness) -> None:
     guard = _install(task)
     result, made = _dispatched(task)
     assert result.returncode == 0, result.stdout + result.stderr
-    _five_and_no_volume(guard)
+    _six_and_one_volume(guard)
     assert made
 
 
@@ -825,7 +827,7 @@ def test_dispatch_between_the_limits_goes_on(task: Harness) -> None:
     guard.set(docker_free=10 * GB, prune_frees=0)
     result, made = _dispatched(task)
     assert result.returncode == 0, result.stdout + result.stderr
-    _five_and_no_volume(guard)
+    _six_and_one_volume(guard)
     assert made
 
 
