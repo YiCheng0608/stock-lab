@@ -93,6 +93,8 @@ AC_WIDTH = 60
 LINE_WIDTH = 140
 REPORT_WIDTH = 90
 SHORT_TITLE = 44
+# What a 等外部 declaration says before what it waits for and until when.
+_DECLARED = re.compile(r"^\ufeff?\s*回報[：:]等外部（head `[0-9a-f]+`）[：:]\s*")
 SHORT_LINE = 40
 # The commitments kept that the short index names: since the coordinator before this one
 # took over, and these many seconds at least (決定 8000866003).
@@ -652,7 +654,8 @@ class Page:
         if not self.listed:
             return [f"等外部宣告 {cid}（worktree 未查，有效與否判定不了）"]
         if isinstance(verdict, slots.Verdict):
-            return [f"等外部宣告仍有效 {cid}"]
+            what = _DECLARED.sub("", _first_line(comments[at].get("body") or ""))
+            return [f"等外部宣告仍有效 {cid}：{short_links(what, number)}"]
         if at == len(comments) - 1:
             return [f"等外部宣告已失效 {cid}：{short_links(str(verdict), number)}"]
         return []

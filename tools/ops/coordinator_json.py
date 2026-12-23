@@ -115,6 +115,7 @@ protected directory (#283 review B1, B2).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -1407,12 +1408,16 @@ _FINE = (
         r"CLI 版本一致",
     ),
     (
-        rf"磁碟：(主機)可用 ({_GB})；(Docker) 可用 ({_GB})；上次清理 台北 [^，；]*，刪 \d+ 項",
-        r"磁碟\1 \2、\3 \4",
+        rf"磁碟：(主機)可用 ({_GB})；(Docker) 可用 ({_GB})；(上次清理) 台北 ([^，；]*)，刪 \d+ 項",
+        r"磁碟\1 \2、\3 \4、\5 \6",
     ),
     (r"(gh 呼叫：\d+／上限 \d+)", r"\1"),
     (r"#1 漏同步：0 則（.*）", r"#1 漏同步 0 則"),
 )
+# The watchdog runs every half hour: a last line this much older than the monitor's reading
+# of it is not in order (event_queue.STALE_AFTER, which imports this file; a test keeps
+# the two the same).
+WATCHDOG_STALE = 3600
 _FINE = tuple((re.compile(pattern), short) for pattern, short in _FINE)
 _SLOT_DETAIL = re.compile(r"  #(\d+) (?:算|不算)：")
 _SLOT_PROBLEM = re.compile(r"判定不了|失效|過預計時點|確認框")
@@ -1432,7 +1437,8 @@ _KIND_WORD = re.compile(r"[^\s：:（(]{1,8}(?=[：:（(])")
 
 def _source_ok(line: str) -> str | None:
     """A schedule job's line that ended well, with when; None when it is not known to:
-    every exit in it is 0, or without one a word ending in _ok."""
+    every exit in it is 0, or without one (the watchdog's) a word ending in _ok and not
+    WATCHDOG_STALE older than the monitor's reading."""
     m = _SOURCE_LINE.fullmatch(line)
     if not m:
         return None
@@ -1448,6 +1454,13 @@ def _source_ok(line: str) -> str | None:
     if not stamp:
         return None
     at = datetime.fromisoformat(stamp.group(0)).astimezone(TAIPEI)
+    if not exits:
+        try:
+            read = datetime.fromisoformat(m["at"])
+            if (read - at).total_seconds() > WATCHDOG_STALE:
+                return None
+        except (TypeError, ValueError):
+            return None
     return f"{m['label']} {at:%m-%d %H:%M} {says}"
 
 
@@ -1519,12 +1532,13 @@ def _condense_events(lines: list[str], mode: str, seen: set[str]) -> list[str]:
 
 
 def _condense_commitments(lines: list[str], seen: set[str]) -> list[str]:
-    """A commitment past due always whole; one printed before by id, time and Issue."""
+    """A commitment past due or with what it waited for over always whole (決定
+    8003792063); another printed before by id, time and Issue."""
     out, same = [], []
     for line in lines:
         m = _COMMITMENT.fullmatch(line)
-        if m and not m["due"] and _digest(line) in seen:
-            when = "條件成立" if m["ready"] else m["when"] or "無到期時間"
+        if m and not m["due"] and not m["ready"] and _digest(line) in seen:
+            when = m["when"] or "無到期時間"
             same.append(f"[{m['id']}] {when} {m['issue']}")
         else:
             out.append(line)
@@ -1565,21 +1579,33 @@ def condense(parts: list[tuple[str, str]], mode: str, path: str, count: int):
     session runs several --overview <n> at once."""
     whole = [line for _, text in parts for line in text.splitlines()]
     kept = _read_seen(path, count)
+    before = {name: set(lines) for name, lines in (kept or {}).items()}
     seen = {
         name: [_digest(line) for line in text.splitlines()]
         for name, text in parts
         if name in ("slots", "events", "commitments")
     }
+    if mode == "index":  # it leaves the slots' details out: not printed yet
+        seen["slots"] = [
+            _digest(line)
+            for name, text in parts
+            if name == "slots"
+            for line in text.splitlines()
+            if not _SLOT_DETAIL.match(line)
+            or _SLOT_PROBLEM.search(line)
+            or _digest(line) in before.get("slots", ())
+        ]
     temporary = f"{path}.tmp.{os.getpid()}"
     try:
         with open(temporary, "w", encoding="utf-8") as handle:
             json.dump({"compactions": count, "seen": seen}, handle)
         os.replace(temporary, path)
     except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
         return whole
     if mode == "full" or (mode == "auto" and kept is None):
         return whole
-    before = {name: set(lines) for name, lines in (kept or {}).items()}
     out = _condense_head(
         [line for name, text in parts if name == "head" for line in text.splitlines()]
     )

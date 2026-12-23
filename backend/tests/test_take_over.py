@@ -553,6 +553,9 @@ def test_take_over_tries_the_start_again_while_the_port_is_in_time_wait(
         assert line["failed"] == "relisten"
         assert "起不來" in line["reason"] and "綁不到（fake）" in line["reason"]
         assert len(starts) == 1 + 4  # the first try and three more
+        # A failed step prints what its restart said (#1836).
+        assert "舊 wake listener：PID 4242" in result.stderr
+        assert "新 wake listener 還綁不到埠" in result.stderr
         assert not (to.fake / "listener_up").exists()
 
 

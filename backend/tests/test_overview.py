@@ -725,6 +725,15 @@ def test_the_short_index_has_the_open_question_and_the_unfiled_promise_whole(
     assert "  全文［不在承諾檔的統籌承諾］2：" in text and "      > 承諾內文" in text
 
 
+def test_the_short_index_says_what_a_declaration_waits_for(logs: Path) -> None:
+    """PR #1845 review 8003792063: also of an Issue without a worktree."""
+    comments = [_c(804, 7, _external(SHA[:8], "2026-11-17 01:00"))]
+    first = comments[0]["body"].splitlines()[0]
+    text = _text(_short(_answer([_issue(804, comments)]), logs))
+    waits = first.split("）：", 1)[1]
+    assert f"等外部宣告仍有效 7：{waits}" in text and "2026-11-17 01:00" in waits
+
+
 def test_what_is_to_do_of_a_day_ago_keeps_the_comments_id(logs: Path) -> None:
     """決定 8000866003 1-2: older than a day and not filed, the comment's id stays; filed,
     only counted; the recent one is printed."""

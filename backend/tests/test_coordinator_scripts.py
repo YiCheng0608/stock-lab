@@ -4819,6 +4819,9 @@ def frozen(slotted: Harness) -> Harness:
         ),
         _thread(11, _comment(44, "回報：另一張", 11)),
     ]
+    for kind in ("issues", "pullRequests"):
+        connection = answer["data"]["repository"].setdefault(kind, {"nodes": []})
+        connection["totalCount"] = len(connection["nodes"])
     slotted.answer("gh_questions", answer)
     root = slotted.root.as_posix()
     slotted.write(
@@ -4909,6 +4912,7 @@ def test_the_second_patrol_is_short_and_keeps_them_too(frozen: Harness) -> None:
     assert "  明細與待辦 " in second.stdout and "列沒有變動" in second.stdout
     # --full, with or without --overview, is the whole form again.
     assert _patrol(frozen, "--full").stdout == first.stdout
+    assert "；monitor 停擺，看 logs/monitor.log" in second.stdout
 
 
 def test_a_line_that_changed_is_printed_whole_again(frozen: Harness) -> None:
@@ -4946,6 +4950,7 @@ def test_a_seen_file_in_trouble_prints_everything(frozen: Harness, how: str) -> 
     again = _patrol(frozen)
     assert again.returncode == 11, again.stdout + again.stderr
     assert again.stdout == first
+    assert not list(path.parent.glob("*.tmp.*"))
 
 
 def test_cards_at_the_same_time_leave_a_seen_file_that_reads(frozen: Harness) -> None:
@@ -4965,6 +4970,118 @@ def test_cards_at_the_same_time_leave_a_seen_file_that_reads(frozen: Harness) ->
         "commitments",
     }
     assert not list(folder.glob("*.tmp.*"))
+
+
+def _ops_module(name: str):
+    sys.path.insert(0, str(OPS))
+    try:
+        return __import__(name)
+    finally:
+        sys.path.remove(str(OPS))
+
+
+def _disk(host: float, docker: float = 40) -> str:
+    """disk_guard.py's line for patrol, by its own words for the free space."""
+    guard = _ops_module("disk_guard")
+    free = {
+        key: {"free": gb * guard.GB, "min_gb": least, "low": gb < least, "why": ""}
+        for key, gb, least in (("host", host, 15), ("docker", docker, 12))
+    }
+    return f"磁碟：{guard.free_text(free)}；上次清理 台北 12-24 01:29，刪 2 項"
+
+
+_AT = "（monitor 2026-10-25T11:59:00Z）："
+_CLI = "CLI 版本：claude 容器 2.1.0／主機 {}；codex 容器 0.9.1／主機 0.9.1"
+
+
+@pytest.mark.parametrize(
+    "fine, wrong",
+    [
+        (_disk(16.9), _disk(14.7)),
+        (_disk(16.9), _disk(16.9, 11)),
+        (
+            "壓縮 1 次",
+            "壓縮 2 次：已達換手條件（手冊「統籌 session」自動換手機制）",
+        ),
+        (
+            "context：100000（門檻 320000，31%）（/x/s.jsonl）",
+            "context：320001（門檻 320000，100%）：已達換手條件（/x/s.jsonl）",
+        ),
+        (
+            "換手標記：無",
+            "換手標記存在：/x/handoff-s.json（換手中，不合併、不派工、不留言）",
+        ),
+        (_CLI.format("2.1.0"), _CLI.format("2.1.4") + "（不一致）"),
+        (_CLI.format("2.1.0"), _CLI.format("2.1.4")),
+        (
+            f"排程 daily{_AT}d.log ===== 2026-10-24T13:30:00Z end exit=0",
+            f"排程 daily{_AT}d.log ===== 2026-10-24T13:30:00Z end exit=1",
+        ),
+        (
+            f"排程 news{_AT}n.log ===== 2026-10-25T10:00:00Z end exit=0 news_llm_exit=0",
+            f"排程 news{_AT}n.log ===== 2026-10-25T10:00:00Z end exit=0 news_llm_exit=2",
+        ),
+        # 59 minutes before the monitor read it, and 61.
+        (
+            f"看門狗{_AT}2026-10-25T11:00:00Z schedules_ok | 排程無異常",
+            f"看門狗{_AT}2026-10-25T10:58:00Z schedules_ok | 排程無異常",
+        ),
+    ],
+    ids=[
+        "disk-host",
+        "disk-docker",
+        "compactions",
+        "context",
+        "handoff-marker",
+        "cli-marked",
+        "cli",
+        "daily",
+        "news-llm",
+        "watchdog-stopped",
+    ],
+)
+def test_a_header_line_not_in_order_is_never_condensed(fine: str, wrong: str) -> None:
+    """PR #1845 review 8003792063: a looser pattern in _FINE turns this red; the line in
+    order beside it shows that the pattern is the one that reads it."""
+    condense = _ops_module("coordinator_json")._condense_head
+    (line,) = condense([fine])
+    assert line.startswith("正常：")
+    assert condense([wrong]) == [wrong]
+
+
+def test_the_watchdogs_limit_is_the_monitors() -> None:
+    assert (
+        _ops_module("coordinator_json").WATCHDOG_STALE
+        == _ops_module("event_queue").STALE_AFTER
+    )
+
+
+def test_a_commitment_whose_condition_holds_is_printed_whole_each_time(
+    frozen: Harness,
+) -> None:
+    """PR #1845 review 8003792063: what it waited for (#99) is no longer open."""
+    path = frozen.data / "logs" / "commitments.jsonl"
+    first = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    ready = first | {"id": "c3", "due": None, "after": ["#99"], "text": "等到了的事"}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(ready, ensure_ascii=False) + "\n")
+    outs = [_patrol(frozen).stdout for _ in range(2)]
+    for out in outs:
+        assert re.search(r"^  \[c3\] \[條件成立\] .*等到了的事", out, re.M), out
+
+
+def test_the_slots_details_the_index_left_out_come_with_the_next_patrol(
+    frozen: Harness,
+) -> None:
+    detail = "  #99 不算：Issue 已關，等結案（task/99-x）"
+    outs = [_patrol(frozen, *args).stdout for args in (("--overview",), (), ())]
+    assert [detail in out.splitlines() for out in outs] == [False, True, False]
+
+
+def test_a_done_that_fails_still_prints_the_header(frozen: Harness) -> None:
+    result = _patrol(frozen, "--done", "no-such-event")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "壓縮 0 次" in result.stdout and "換手標記：無" in result.stdout
 
 
 # --- the host sweep (#941, sweep.sh) ----------------------------------------------------

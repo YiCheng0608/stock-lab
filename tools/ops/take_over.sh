@@ -304,6 +304,7 @@ fi
 keep() { [ -n "$log" ] && printf '%s\n' "$1" 2>/dev/null >>"$log"; }
 say() { printf '%s\n' "$1"; keep "$1" || true; }
 note() { keep "$1" || printf '%s\n' "$1"; }
+restart_note() { note "$1"; restart_said+="$1"$'\n'; }
 quiet() {
   local rc=0
   "$@" >"$work/quiet.out" 2>"$work/quiet.err" || rc=$?
@@ -333,8 +334,11 @@ report() {
     "$([ -n "$reason" ] && json_str "$reason" || echo null)" \
     "$([ -n "$comment_url" ] && json_str "$comment_url" || echo null)"
 }
+restart_said=""
 fail() {
   reason="$2"
+  # What the listener's restart said went to the log only: a failed step prints it (#1836).
+  [ -z "$log" ] || [ -z "$restart_said" ] || printf '%s' "$restart_said" >&2
   report false "$1"
   exit 1
 }
@@ -415,7 +419,7 @@ listener_restart() {
     restart_why="埠 $listener_port 上的 PID $pid（命令列：${cmdline:-讀不到}）不是本 checkout 的 wake listener $want"
     return 1
   fi
-  note "舊 wake listener：PID $pid（啟動於 ${started:-讀不到}；$cmdline），停止後重啟"
+  restart_note "舊 wake listener：PID $pid（啟動於 ${started:-讀不到}；$cmdline），停止後重啟"
   if ! "$kill_cmd" "$pid"; then
     restart_why="kill $pid 失敗（命令列：$cmdline）"
     return 1
@@ -453,7 +457,7 @@ listener_rebind() {
     # port) or any other exit 1 changes nothing on a second try.
     [ "$rc" = 1 ] && [ "$waited" -lt "$rebind_wait" ] || return 1
     case "$rebind_out" in *綁不到* | *'Address already in use'*) ;; *) return 1 ;; esac
-    [ "$waited" = 0 ] && note "新 wake listener 還綁不到埠 $listener_port（舊的連線還在 TIME_WAIT），每秒重試，最多 $rebind_wait 秒"
+    [ "$waited" = 0 ] && restart_note "新 wake listener 還綁不到埠 $listener_port（舊的連線還在 TIME_WAIT），每秒重試，最多 $rebind_wait 秒"
     sleep 1
     waited=$((waited + 1))
   done
@@ -602,6 +606,7 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null)" || screen=" 
         quiet bash "$script_dir/wake_listener_start.sh" || fail relisten "wake_listener_start.sh 失敗"
       fi
       listener_up || fail relisten "wake_listener_start.sh 之後 --status 仍說 listener 沒在跑"
+      restart_said=""
       ;;
     commitments)
       list="$("$python" -X utf8 "$script_dir/commitments.py" list "$logs" "$now")" \

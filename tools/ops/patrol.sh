@@ -240,14 +240,18 @@ mkdir -p "$logs/compactions" 2>/dev/null
 parts="" shortened=0
 emit() { [ -z "$2" ] || parts+="$1"$'\037'"$2"$'\036'; }
 head_line() { emit head "$1"; }
+print_whole() {
+  local part
+  while IFS= read -r -d $'\036' part; do printf '%s\n' "${part#*$'\037'}"; done <<<"$parts"
+}
 print_parts() {
-  local short part
+  local short
   if short="$(printf '%s' "$parts" | cj condense "$mode" "$seen_file" "$count")"; then
     printf '%s\n' "$short"
     # condense puts the header's lines in order on a first line of its own.
     [[ "$short" != 正常：* ]] || shortened=1
   else
-    while IFS= read -r -d $'\036' part; do printf '%s\n' "${part#*$'\037'}"; done <<<"$parts"
+    print_whole
   fi
 }
 head_line "$heartbeat_line"
@@ -284,7 +288,8 @@ if [ -f "$marker" ]; then head_line "換手標記存在：$marker（換手中，
 # 3. the event queue: mark what was handled, then the monitor and what is left
 eq() { "$python" -X utf8 "$script_dir/event_queue.py" "$@"; }
 if [ ${#done_args[@]} -gt 0 ]; then
-  eq done "$logs" "$now" "$session_id" "${done_args[@]}" || die "--done 失敗（見上一行）" 2
+  eq done "$logs" "$now" "$session_id" "${done_args[@]}" \
+    || { print_whole; die "--done 失敗（見上一行）" 2; }
 fi
 # Four readings that do not depend on each other, taken at the same time (#1836) and
 # printed in this order:
@@ -305,7 +310,8 @@ read_disk() {
 }
 exec 3< <(eq status "$logs" "$now") 4< <(bash "$script_dir/wake_listener_start.sh" --status 2>&1) \
   5< <(read_cli) 6< <(read_disk)
-head_line "$(cat <&3)"
+monitor_text="$(cat <&3)"
+head_line "$monitor_text"
 head_line "$(cat <&4)"
 head_line "$(cat <&5)"
 head_line "$(cat <&6)"
@@ -467,7 +473,9 @@ if [ "$overview" = 1 ]; then
     || echo "現況頁：印不出來（overview.py 失敗，見上一行）"
 fi
 if [ "$shortened" = 1 ]; then
-  echo "其餘依手冊：處理完以 --done <seq>、commit.sh done <id> 標記"
+  hint="其餘依手冊：處理完以 --done <seq>、commit.sh done <id> 標記"
+  case "$monitor_text" in *已停擺*) hint+="；monitor 停擺，看 logs/monitor.log" ;; esac
+  echo "$hint"
 else
   echo "其餘依手冊：處理上面的未處理事件（PR 的 CI 與合併、未回覆的提問、名額空缺就派工）與上面列出的承諾，處理完以 --done <seq>、commit.sh done <id> 標記；monitor 停擺時看 logs/monitor.log"
 fi
