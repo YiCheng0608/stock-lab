@@ -465,6 +465,8 @@ def test_coverage_only_has_no_return_and_the_explorations_counts(
         assert row[key] == tables[key], key
     text = (out / "coverage.md").read_text(encoding="utf-8")
     assert "探索段前先提問的情況" in text and "峰值記憶體" in text
+    share = checks["unclassed"] / checks["citations"]
+    assert f"被引專利沒有任何類別的比例 {tool._pct(share, 1)}" in text
 
 
 def test_the_validations_coverage_is_its_own_run_without_a_report(copied, tmp_path):

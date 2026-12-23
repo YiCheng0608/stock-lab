@@ -1847,6 +1847,8 @@ def coverage_markdown(body: dict[str, Any]) -> str:
         window, seconds = row["window"] or {}, row.get("seconds") or {}
         late = sum(e["late"] for e in row.get("events") or [])
         checks = {**part["checks"], "late": late}
+        cited = checks.get("citations", 0)
+        unclassed = checks.get("unclassed", 0) / cited if cited else None
         lines += [
             f"## {SEGMENT_NAMES[segment]}（讀到 {part['read_until']}；第一個 T "
             f"{window.get('first_signal', '—')}，有淨值的交易日 {window.get('days', 0):,} 日，"
@@ -1865,6 +1867,8 @@ def coverage_markdown(body: dict[str, Any]) -> str:
                 ["資料的檢查（2008 年到段末核准的專利）", "數"],
                 ([CHECK_NAMES[k], checks.get(k, 0)] for k in CHECK_NAMES),
             ),
+            "",
+            f"- 被引專利沒有任何類別的比例 {_pct(unclassed, 1)}（占引證列）",
             "",
             *listed_lines(row, labels),
         ]
