@@ -25,7 +25,7 @@
     "dispatch_docker_min_gb": 8,
     "daily_at": "04:30",
     "quiet": [["08:15", "08:50"], ["20:20", "20:50"], ["21:15", "23:30"]],
-    "anonymous_volumes": "list"
+    "anonymous_volumes": "delete"
   },
   "process_health": {
     "daily_at": "09:00",

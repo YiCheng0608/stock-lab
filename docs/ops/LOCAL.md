@@ -111,12 +111,12 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 | --- | --- |
 | `research-*` 容器 | 已停止超過 24 小時 |
 | 任務的 image（`t<n>`、`task-<n>`，規則同上表） | 沒有任何容器（含已停止的）在用，建立與打 tag 都超過 24 小時 |
-| 匿名 volume（**現在只列不刪**：`disk_guard` 的 `anonymous_volumes` 是 `"delete"` 才刪，其他值或沒有這個鍵都只列） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有容器引用、建立超過 24 小時 |
+| 匿名 volume（使用者同意自動刪，#1790，[決定](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7973033899)；`disk_guard` 的 `anonymous_volumes` 是 `"delete"`，改成其他值或拿掉這個鍵就只列不刪） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有任何容器（含已停止的）引用、建立超過 24 小時 |
 | build cache | 沒有 build 在跑（`docker buildx history ls`）。平常只清 24 小時沒用到的；低於派工下限、或派工與副本的空間真的不夠時才全清（之後的 build 要從頭來） |
 
 有名字的 volume 一律不刪：研究 volume 沒有容器掛載時，看起來也像沒人用。清單或時間讀不到的，由它決定的東西都留著。`compose_project`、`task_prefixes` 不能用時什麼都不刪。
 
-**只列不刪**：上表的匿名 volume（設定不是 `"delete"` 時）、放超過 12 小時的 DB 副本 volume（`task-<n>_db`），與其他超過 1 GB 的 volume、image、容器、build cache，記在報告的 `listed`；有單號的與匿名 volume（合計一項）由 `patrol.sh` 印出來。
+**只列不刪**：放超過 12 小時的 DB 副本 volume（`task-<n>_db`），與其他超過 1 GB 的 volume、image、容器、build cache，記在報告的 `listed`；有單號的由 `patrol.sh` 印出來。`anonymous_volumes` 不是 `"delete"` 時，上表的匿名 volume 也列在這裡（`patrol.sh` 合計成一項）。
 
 **結果在哪**：最近一次的報告是 `<資料目錄>/logs/disk-guard.json`（清理前後的可用空間、每一項的結果、`listed`、前 5 大占用 `largest`），`monitor.log` 記一列 `disk_guard`。清完仍低於門檻時，monitor 發 `disk_low` 事件喚醒統籌，附前 5 大占用；一直不足時 12 小時才再發一則。`patrol.sh` 每次印一行「磁碟：…」，低於門檻或讀不到都寫明。
 
