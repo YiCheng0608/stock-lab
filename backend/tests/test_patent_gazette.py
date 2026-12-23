@@ -1327,6 +1327,31 @@ def test_a_name_with_the_english_one_stuck_before_it(factory):
     }
 
 
+def test_a_new_name_with_the_former_one_in_brackets(factory):
+    former, name = "丙舊名股份有限公司", "丙新名股份有限公司"
+    both = "丙新名(原丙舊名)股份有限公司"
+    heads = _named_quarters(*[former] * 4, *[both] * 4, *[name] * 4)
+    days = ("2015-10-01", "2017-07-02")
+    assert _self_entries(factory, name, heads) == {
+        (former, None, "2016-07-01"),
+        (both, *days),
+        (name, *days),
+        (name, "2016-10-01", None),
+    }
+    # A place in brackets is part of the name.
+    place = "丙控股(開曼)股份有限公司"
+    assert pg._bare_names(place, {place}, place) == set()
+
+
+def test_an_english_name_the_notes_end_in_chinese(factory):
+    name = "AppliedCodeCorporation"
+    heads = _named_quarters(*[name + "股份有限公司"] * 8)
+    found = _self_entries(factory, name, heads)
+    assert (name, None, None) in found
+    # Not when today's list has another name.
+    assert pg._bare_names(name + "股份有限公司", set(), "OtherInc.") == set()
+
+
 def test_the_rest_of_a_latin_name_is_no_name_unless_it_is_the_companys(factory):
     heads = _named_quarters(*["ABC光電股份有限公司"] * 8)
     assert _self_entries(factory, "ABC光電股份有限公司", heads) == {

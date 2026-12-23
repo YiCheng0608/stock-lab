@@ -1784,6 +1784,20 @@ def _former_runs(
 
 # An English name stuck before the Chinese one.
 _LATIN = re.compile(r"^[A-Za-z0-9.,&'() -]+")
+# "新名(原舊名)股份有限公司": the former name inside the new one.
+_FORMER = re.compile(rf"\(原[^()]*\)(?={_SUFFIX}$)")
+
+
+def _bare_names(name: str, own: set[str], today: str | None) -> set[str]:
+    """The company's names NAME is with something added: the former name in
+    brackets, an English name before one of OWN, 股份有限公司 after today's."""
+
+    found = {_FORMER.sub("", name)}
+    if (chinese := _LATIN.sub("", name)) in own:
+        found.add(chinese)
+    if name == f"{today}股份有限公司":
+        found.add(name.removesuffix("股份有限公司"))
+    return found - {name}
 
 
 def build_name_map(
@@ -1802,7 +1816,7 @@ def build_name_map(
       run of quarters of one name dated as ``name_runs`` says: former names and
       delisted companies' names.
       Also the name before 股份有限公司 the notes still give (``filing_names``), and
-      the company's name without the English one stuck before it.
+      the company's name without what a filing adds to it (``_bare_names``).
     - ``exact`` ``investees`` and ``mainland_investees`` (relation
       ``subsidiary``): investees and mainland China investees over half owned
       in a company's Q4 filing, by year.
@@ -1867,8 +1881,9 @@ def build_name_map(
     entries += [
         replace(entry, name=name)
         for entry in entries
-        if (name := _LATIN.sub("", entry.name)) != entry.name
-        and name in names_of[entry.symbol]
+        for name in sorted(
+            _bare_names(entry.name, names_of[entry.symbol], listed.get(entry.symbol))
+        )
     ]
     entries += subsidiary_entries(db, symbols)
     manual_entries: list[NameEntry] = []
