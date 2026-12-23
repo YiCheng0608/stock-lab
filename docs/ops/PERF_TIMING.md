@@ -23,7 +23,7 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| `v` | 格式版本，目前 2（#1668 加 `ver`；1 的行沒有 `ver`，趨勢記成 `unknown`） |
+| `v` | 格式版本，目前 3（[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794) 加 `proc_cpu_ms`、`proc_majflt`，較舊的行沒有這兩欄；2 是 #1668 加 `ver`；1 的行沒有 `ver`，趨勢記成 `unknown`） |
 | `ts` | 回應結束的時間（UTC，毫秒） |
 | `rid` | 關聯 id：代理送來的 `X-Request-Id`（32 個小寫十六進位字，nginx 的隨機 `$request_id`），沒有或格式不符就由 api 隨機產生；api 也在回應標頭 `X-Request-Id` 帶回 |
 | `method` | HTTP 方法 |
@@ -34,8 +34,12 @@
 | `total_ms` | 到回應最後一個位元組送出（或中斷）的毫秒數 |
 | `sql_count` | 這個請求送出的 SQL 敘述數（`before_cursor_execute`，只算這個請求自己的 context，不含排程或其他請求） |
 | `sql_ms` | 上述敘述從送出到 cursor 執行回來（SQLite 只走到第一列）的總毫秒數。SQLite 其餘的列要等取回時才在 SQLite 裡執行，不含在內，所以這是 SQL 時間的**下限**：回傳多列、不必排序的查詢，大部分 SQL 時間會落在 `total_ms − sql_ms` 裡，不能把那段都當成 Python 組資料的時間 |
+| `proc_cpu_ms` | 請求開始到結束之間，**整個 api 程序**用掉的 CPU 毫秒數（結束減開始）。同時處理的請求、背景的[首頁預先算好](../spec/api_cache.md#首頁預先算好)與健康檢查都算在內，分不清是誰的；同時送的幾個請求會各自記到重疊的同一段，不能相加 |
+| `proc_majflt` | 同一段時間、同一個範圍的重大分頁錯誤次數（要從磁碟或 swap 讀回的記憶體頁）；系統沒有這個計數時是 null，不是 0 |
 | `ver` | 程式版本（[`program_version`](../../backend/app/perf_timing.py)）：image tag（`STOCK_IMAGE_TAG` 冒號後，不是 `latest`；正式站是部署的 tag，例如 `v1.2.126`），沒有時 `STOCK_GIT_HEAD` 前 12 碼，都沒有是 `dev`；趨勢依它分版本 |
 | `cache` | 快取命中：`true`（hit 或 304）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
+
+**開頁很慢時怎麼看**（#1794）：取同一次開頁裡 `total_ms` 最大的那一行。`proc_cpu_ms` 接近 `total_ms` 是在算；遠小於 `total_ms` 就是在等，這時 `proc_majflt` 很大表示在等記憶體頁讀回，不大則是等 CPU 分配或磁碟讀取。
 
 ### 代理：`"kind": "proxy_timing"`
 

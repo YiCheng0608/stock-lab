@@ -45,6 +45,8 @@ FIELDS = {
     "total_ms",
     "sql_count",
     "sql_ms",
+    "proc_cpu_ms",
+    "proc_majflt",
     "cache",
     "ver",
 }
@@ -109,14 +111,22 @@ def timed():
 
 # Random or measured fields: a 32-hex id, a timestamp and numbers, so a private value could only show up in them by chance
 # (a rid holding "4321", a total of 98.76x ms). They are checked for their shape; the rest of the line for private values.
-VARYING = ("rid", "ts", "ttfb_ms", "total_ms", "sql_ms")
+VARYING = (
+    "rid",
+    "ts",
+    "ttfb_ms",
+    "total_ms",
+    "sql_ms",
+    "proc_cpu_ms",
+    "proc_majflt",
+)
 
 
 def _assert_private_free(line):
     record = json.loads(line)
     assert re.fullmatch(r"[0-9a-f]{32}", record["rid"])
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:.]+\+00:00", record["ts"])
-    for key in ("ttfb_ms", "total_ms", "sql_ms"):
+    for key in ("ttfb_ms", "total_ms", "sql_ms", "proc_cpu_ms", "proc_majflt"):
         assert record[key] is None or isinstance(record[key], (int, float))
     fixed = json.dumps(
         {k: v for k, v in record.items() if k not in VARYING}, ensure_ascii=False
@@ -143,7 +153,7 @@ def test_stock_page_line_has_every_field_and_the_route_template(memory_db, timed
     seen = _count_statements(memory_db)
     response = client.get("/api/stocks/TWSE/PRIV7", params={"as_of": "2026-09-04"})
     record = _one(lines)
-    assert record["kind"] == "api_timing" and record["v"] == 2
+    assert record["kind"] == "api_timing" and record["v"] == 3
     assert record["ver"] == perf_timing.program_version()
     assert record["method"] == "GET"
     assert record["route"] == "/api/stocks/{exchange}/{symbol}"
@@ -156,6 +166,32 @@ def test_stock_page_line_has_every_field_and_the_route_template(memory_db, timed
     assert re.fullmatch(r"[0-9a-f]{32}", record["rid"])
     assert response.headers["x-request-id"] == record["rid"]
     _assert_private_free(lines[0])
+
+
+def test_a_line_says_the_process_cpu_time_and_major_faults_while_it_ran(monkeypatch):
+    """#1794: the process's own counters, after minus before."""
+    readings = iter([(10.0, 700), (10.25, 742)])
+    monkeypatch.setattr(perf_timing, "process_usage", lambda: next(readings))
+    lines: list[str] = []
+    try:
+        TestClient(PerfTiming(product_app, emit=lines.append)).get("/api/health")
+        record = _one(lines)
+        assert (record["proc_cpu_ms"], record["proc_majflt"]) == (250.0, 42)
+        # A system without the counter: null, never 0.
+        readings = iter([(10.0, None), (10.25, None)])
+        lines.clear()
+        TestClient(PerfTiming(product_app, emit=lines.append)).get("/api/health")
+        assert _one(lines)["proc_majflt"] is None
+    finally:
+        perf_timing.remove_sql_listeners()
+
+
+def test_process_usage_grows_with_work():
+    cpu, faults = perf_timing.process_usage()
+    sum(i * i for i in range(200_000))
+    cpu_after, faults_after = perf_timing.process_usage()
+    assert cpu_after > cpu
+    assert faults is None or faults_after >= faults >= 0
 
 
 def test_portfolio_line_holds_no_holding_or_query_value(memory_db, timed):
