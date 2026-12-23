@@ -581,7 +581,7 @@ def task_worktree_count(worktrees) -> int | None:
 
 
 def slot_events(
-    worktrees: dict, state: dict, now: float, held: bool
+    worktrees: dict, state: dict, now: float, held: bool = False
 ) -> tuple[list[dict], dict]:
     """The slots event and the state to keep (#1582). The key is the set of task
     worktrees and when this poll first saw it (monitor-state.json slot_set,
@@ -619,7 +619,7 @@ def slot_events(
 
 
 def slot_reminders(
-    verdict, state: dict, now: float, count: int | None, held: bool
+    verdict, state: dict, now: float, count: int | None, held: bool = False
 ) -> tuple[list[dict], str]:
     """The slots_reminder event (#1582) from patrol's last verdict
     (<logs>/slots-verdict.json, slots.verdict_doc) and the note monitor.sh logs.
