@@ -97,6 +97,12 @@ def test_a_holding_that_keeps_the_first_version_is_refused(hold):
         cj.calendar_series([], [], 0, 9, hold, None, None)
 
 
+def test_trades_held_60_sessions_keep_the_first_version():
+    assert validated(excess(5.0), hold=60) == ex.PASSED  # a daily portfolio
+    with pytest.raises(ValueError, match="第 1 版"):
+        cj.calendar_series([], [], 0, 9, 60, None, None)
+
+
 @pytest.mark.parametrize(
     "side", [None, {"days": 1227, "t": 1.9}, {"days": 1227, "t": None}, {"t": 3.0}]
 )

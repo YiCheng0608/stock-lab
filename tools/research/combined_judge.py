@@ -2,9 +2,9 @@
 
 For hypotheses registered after #1839 only.  ``explore_research.explore_judge``
 is 第 1 版: it is unchanged, and it stays the verdict of everything registered
-before and of the holdings not listed in ``HOLDS``.  A tool that uses this
-module puts ``JUDGE_VERSION``, ``HOLDS`` and the functions it calls in its own
-``definitions_sha256``.
+before and of the holdings not listed in ``HOLDS`` (trades: ``TRADE_HOLDS``).  A
+tool that uses this module puts ``JUDGE_VERSION``, the holds and the functions it
+calls in its own ``definitions_sha256``.
 
 ``calendar_series`` is 逐筆評估's series for 第 2 版: the trades held on each
 session as one portfolio, so its t needs no overlap correction.
@@ -25,7 +25,8 @@ import explore_research as ex  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
 JUDGE_VERSION = 2
-HOLDS = (10, 20, 60)  # the holdings #1827 measured and accepted
+HOLDS = (10, 20, 60)  # daily portfolios: what #1827 measured and accepted
+TRADE_HOLDS = (10, 20)  # 逐筆: #1839 measured 60 at 3.54% by chance in 100, over 3%
 
 
 # --- the verdict ------------------------------------------------------------------
@@ -178,8 +179,8 @@ def calendar_series(
     So each series' sum × ``hold`` is the sum of 第 1 版's signal-date means
     (``trade_research.series``): the signs are the same, only the t differs."""
 
-    if hold not in HOLDS:
-        raise ValueError(f"a holding of {hold!r} keeps 第 1 版 (HOLDS {HOLDS})")
+    if hold not in TRADE_HOLDS:
+        raise ValueError(f"trades held {hold!r} keep 第 1 版 ({TRADE_HOLDS})")
     index = {day: s for s, day in enumerate(sessions)}
     days: dict[date, list[Mapping[str, Any]]] = defaultdict(list)
     for trade in trades:
