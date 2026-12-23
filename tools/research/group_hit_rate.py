@@ -8,7 +8,9 @@ before any return was computed).  A report, read only (``mode=ro`` +
 
 Two boards, never mixed: the official industries of ``hot_group_v1`` and the
 themes of ``theme_heat_v1``.  Only a ranking shown to be the one known before
-the next session's 09:00 open counts (``score_days``, ``theme_days``): the
+the next session's 09:00 open counts.  The evening's own copy
+(``group_rank_snapshots``, #1848) is read where there is one, with the members
+it kept (``snapshot_days``).  Without one (``score_days``, ``theme_days``): the
 score rows are overwritten in place by a recompute, so a row proves its time
 by the largest event id it read (``events_through_id``), else the evening's
 ``workbench_flows`` snapshot is used, else the day is counted and left out.
@@ -33,7 +35,6 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from datetime import time as clock
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -45,8 +46,9 @@ import portfolio_research as pr  # noqa: E402
 import same_pool_compare as sp  # noqa: E402
 
 from app.indicators import is_synthetic_bar  # noqa: E402
+from app.rank_snapshot import RESCORE_RUN_TYPES, ranking_cutoff  # noqa: E402
 
-VERSION = 1
+VERSION = 2  # 2: reads group_rank_snapshots (#1848)
 DESIGN = "1833"
 TOOL = "group_hit_rate"
 DECISION = (
@@ -70,6 +72,7 @@ MIN_INDEPENDENT = 10
 MILESTONES = (60, 120)
 MISS_GROUP = "ai"  # 真實推送
 INSUFFICIENT = "樣本不足"
+SNAPSHOTS = "group_rank_snapshots"
 
 # Was the stored ranking the one known before the next session's open?
 SAVED, RECOMPUTED, UNKNOWN = "saved", "recomputed", "unknown"
@@ -78,19 +81,6 @@ STATUS_TEXT = {
     RECOMPUTED: "事後重算",
     UNKNOWN: "無法判定",
 }
-OPEN_UTC = clock(1, 0)  # 09:00 in Taipei; the database's times are UTC-naive
-
-# The runs that recompute group scores or come before a recompute.
-# ``corporate-actions rebuild`` writes no run of its own, only the sync,
-# reprice or reductions run it is given: circumstantial, never a proof.
-RESCORE_RUN_TYPES = (
-    "backtest",
-    "industry_repair",
-    "instrument_repair",
-    "corporate_action_sync",
-    "corporate_action_reprice",
-    "capital_reduction_factors",
-)
 
 DEFINITIONS = {
     "version": VERSION,
@@ -131,6 +121,8 @@ class BoardDay:
     gap_runs: list[str] = field(default_factory=list)
     # rank differs between the score rows and the evening's snapshot
     rank_mismatches: int | None = None
+    # the members of that evening, where its copy kept them (#1848)
+    members: dict[str, set[int]] | None = None
 
 
 def _day(value: Any) -> date:
@@ -139,17 +131,6 @@ def _day(value: Any) -> date:
 
 def _time(value: Any) -> datetime | None:
     return None if value is None else datetime.fromisoformat(str(value))
-
-
-def ranking_cutoff(day: date, next_session: date | None) -> datetime:
-    """The next session's 09:00 Taipei open, UTC-naive: a ranking of ``day``
-    computed before it is that evening's, at or after it is not.  Without a
-    known next session the next calendar day, never later than the real open.
-
-    Only the standard library: #1848 moves it (and ``OPEN_UTC``) to the product
-    and this tool imports it from there, so there is one rule."""
-
-    return datetime.combine(next_session or day + timedelta(days=1), OPEN_UTC)
 
 
 def cutoffs(days: Iterable[date], sessions: Sequence[date]) -> dict[date, datetime]:
@@ -193,6 +174,72 @@ def analyze_times(con, tables: set[str]) -> dict[date, list[datetime]]:
     return out
 
 
+def later_analyzes(con, tables: set[str], limits: Mapping[date, datetime]) -> set[date]:
+    """The dates with a daily analyze at work from their cutoff on, whatever came
+    of it: the scores are committed before the signals, so a failed or killed one
+    may have replaced them (``app.rank_snapshot``'s rule)."""
+
+    if not {"schedule_runs", "schedule_run_steps"} <= tables:
+        return set()
+    out = set()
+    for target, finished in con.execute(
+        "select r.target_date, s.finished_at from schedule_run_steps s "
+        "join schedule_runs r on r.id = s.schedule_run_id "
+        "where r.job = 'daily' and s.step = 'analyze' and s.status <> 'skipped'"
+    ):
+        day, at = _day(target), _time(finished)
+        if day in limits and (at is None or at >= limits[day]):
+            out.add(day)
+    return out
+
+
+def snapshot_days(con, board: str, end: date | None = None) -> dict[date, BoardDay]:
+    """The board's ``group_rank_snapshots``: nothing changes them after the cutoff,
+    so no evidence is asked.  ``source`` names the row's ``basis``; a backfilled row
+    has no members."""
+
+    if "group_rank_snapshots" not in bb._tables(con):
+        return {}
+    out = {}
+    for day, basis, text in con.execute(
+        "select trading_date, basis, groups_json from group_rank_snapshots "
+        "where board = ?",
+        (board,),
+    ):
+        day = _day(day)
+        if end is not None and day > end:
+            continue
+        rows = json.loads(text)
+        members = {
+            row["group_id"]: set(row["members"])
+            for row in rows
+            if row.get("members") is not None
+        }
+        out[day] = BoardDay(
+            board,
+            day,
+            SAVED,
+            f"{SNAPSHOTS}/{basis}",
+            {
+                row["group_id"]: Group(
+                    row["rank"], row["excess_20d"], row["member_count"]
+                )
+                for row in rows
+            },
+            members=members or None,
+        )
+    return out
+
+
+def with_snapshots(
+    days: Sequence[BoardDay], kept: Mapping[date, BoardDay]
+) -> list[BoardDay]:
+    """The evening's copy in place of what the tables say now."""
+
+    others = [item for item in days if item.day not in kept]
+    return sorted([*kept.values(), *others], key=lambda item: item.day)
+
+
 def flow_snapshots(
     con, tables: set[str], limits: Mapping[date, datetime]
 ) -> dict[date, dict[str, Group]]:
@@ -231,10 +278,10 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
     """The industry board of every date with ``group_daily_scores`` rows.
 
     1. The rows are D's own when the largest event id they read is below the
-       first event dated after D, a daily analyze of D finished before the
-       cutoff and none after it.  A collect keeps no event dated after its
-       target day, so those events came in after D's evening.  Their date and
-       not ``collected_at`` picks them: a re-read event (the TPEx suspension
+       first event dated after D, a daily analyze of D succeeded before the
+       cutoff and none was at work from it on (``later_analyzes``).  A collect
+       keeps no event dated after its target day, so those events came in after
+       D's evening.  Their date and not ``collected_at`` picks them: a re-read event (the TPEx suspension
        history, every day) keeps its id and gets a new ``collected_at``.
     2. Else the evening's snapshot (``flow_snapshots``).
     3. Else the day is out: ``RECOMPUTED`` when the ids or a later analyze
@@ -272,14 +319,17 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
         )
     ]
     runs = [
-        (_time(at), kind)
-        for kind, at in con.execute(
-            "select run_type, started_at from ingestion_runs where run_type in "
+        # still running: an old row run again keeps its old finished_at
+        (_time(at), None if status == "running" else _time(ended), kind)
+        for kind, status, at, ended in con.execute(
+            "select run_type, status, started_at, finished_at from ingestion_runs "
+            "where run_type in "
             f"({','.join('?' * len(RESCORE_RUN_TYPES))})",
             RESCORE_RUN_TYPES,
         )
     ]
     analyzed = analyze_times(con, tables)
+    later_ones = later_analyzes(con, tables, limits)
     flows = flow_snapshots(con, tables, limits)
     out = []
     for day in sorted(rows):
@@ -289,7 +339,7 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
         through = seen.get(day)
         by_events = None if through is None else first_id is None or through < first_id
         times = analyzed.get(day, [])
-        again = any(at >= limit for at in times)
+        again = day in later_ones
         item = BoardDay(INDUSTRY, day, UNKNOWN)
         if by_events and not again and any(at < limit for at in times):
             item.status, item.source = SAVED, "group_daily_scores"
@@ -298,7 +348,9 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
                 (at for _i, at in later if at is not None), default=datetime.max
             )
             item.gap_runs = sorted(
-                kind for at, kind in runs if at is not None and limit <= at < until
+                kind
+                for at, ended, kind in runs
+                if at is not None and at < until and (ended is None or ended >= limit)
             )
             if day in flows:
                 stored = flows[day]
@@ -314,7 +366,7 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
         elif by_events is False or again:
             item.status = RECOMPUTED
         out.append(item)
-    return out
+    return with_snapshots(out, snapshot_days(con, INDUSTRY, end))
 
 
 def theme_days(con, sessions: Sequence[date], end: date | None = None):
@@ -322,7 +374,7 @@ def theme_days(con, sessions: Sequence[date], end: date | None = None):
     before the cutoff."""
 
     if not {"theme_heat_runs", "theme_heat_scores"} <= bb._tables(con):
-        return []
+        return with_snapshots([], snapshot_days(con, THEME, end))
     runs = [
         (_day(day), row_id, _time(computed))
         for row_id, day, computed in con.execute(
@@ -348,7 +400,7 @@ def theme_days(con, sessions: Sequence[date], end: date | None = None):
             excess = (json.loads(parts or "{}") or {}).get("excess_20d") or {}
             groups[key] = Group(rank, excess.get("raw"), members)
         out.append(BoardDay(THEME, day, SAVED, "theme_heat_scores", groups))
-    return out
+    return with_snapshots(out, snapshot_days(con, THEME, end))
 
 
 def board_memberships(con, board: str) -> list[tuple[int, str, str, str | None]]:
@@ -374,6 +426,12 @@ def members_on(members, day: date) -> dict[str, set[int]]:
         for group in groups:
             out.setdefault(group, set()).add(iid)
     return out
+
+
+def day_members(item: BoardDay, members) -> dict[str, set[int]]:
+    """The members kept that evening, else today's memberships valid on the day."""
+
+    return item.members if item.members is not None else members_on(members, item.day)
 
 
 # --- one list date --------------------------------------------------------------------
@@ -711,7 +769,7 @@ def run(
         }
         mismatched = {}
         for item in usable:
-            found = members_on(members[board], item.day)
+            found = day_members(item, members[board])
             differ = sorted(
                 key
                 for key, g in item.groups.items()
@@ -733,7 +791,7 @@ def run(
                     index_return = panel.index_close[sell] / opens[buy] - 1.0
                 row = evaluate(
                     item,
-                    members_on(members[board], item.day),
+                    day_members(item, members[board]),
                     returns_of(item.day, hold),
                     index_return,
                 )

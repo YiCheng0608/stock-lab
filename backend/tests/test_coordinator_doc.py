@@ -12,6 +12,7 @@ or rewrite that takes one out turns its test red.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,23 @@ REQUIRED: dict[str, tuple[str, str, str]] = {
         "接手文",
         "現況頁是索引，不是依據：對某張單留言、決定、review、合併、派工、勾 AC 或兌現承諾之前，"
         "先跑 bash tools/ops/patrol.sh --overview <單號>",
+    ),
+    # #1836: what a take-over does not read, and the command for the part of #1 it does.
+    "issue-1-two-parts": (
+        "docs/ops/COORDINATOR_REFERENCE.md",
+        "接手文",
+        "gh issue view 1 --json body --jq .body | sed -n -e "
+        "/^##.待使用者/,/^##.已落地/p （少了任一段就讀全文）",
+    ),
+    "issue-1-landed-on-demand": (
+        "docs/ops/COORDINATOR_REFERENCE.md",
+        "接手文",
+        "「已落地的決策」接手時不讀，要改既有規則、下新決定，或手上的事碰到它列的主題而文件沒寫清楚時才查",
+    ),
+    "only-the-listed-steps": (
+        "docs/ops/COORDINATOR_REFERENCE.md",
+        "接手文",
+        "現況頁印出來之前只跑這裡列的步驟：不另外跑 commit.sh list，不讀 take_over.sh 開頭的說明",
     ),
     "correction-first-line": (
         "docs/WORKFLOW.md",
@@ -165,16 +183,52 @@ def test_the_handover_text_is_kept_once() -> None:
     assert _part(reference, "接手文").startswith("你是 stock-lab 的統籌。")
 
 
+def _two_parts(body: str) -> str:
+    """What the sed of the handover text's #1 command prints for body, run unquoted as the
+    new coordinator runs it."""
+    handover = _part(_texts()["docs/ops/COORDINATOR_REFERENCE.md"], "接手文")
+    command = handover.split("--jq .body | ", 1)[1].split(" （", 1)[0]
+    assert command.startswith("sed -n ")
+    return subprocess.run(
+        ["bash", "-c", command],
+        input=body.encode(),
+        capture_output=True,
+        check=True,
+    ).stdout.decode()
+
+
+def test_the_handover_command_prints_the_two_parts_of_issue_1() -> None:
+    """#1836: 待使用者 and 尚未完整落地的決策 in full, not the rows of 已落地. A renamed end
+    or a part in between prints more, never less."""
+    body = (
+        "# 治理\n\n## 現任統籌\n- t\n\n## 待使用者\n- ask\n\n"
+        "## 尚未完整落地的決策\n\n- open\n\n## 已落地的決策\n\n- landed\n"
+    )
+    out = _two_parts(body)
+    assert out == body[body.index("## 待使用者") : body.index("\n- landed")]
+    crlf = _two_parts(body.replace("\n", "\r\n"))
+    assert "- ask" in crlf and "- open" in crlf and "- landed" not in crlf
+    assert "- landed" in _two_parts(body.replace("## 已落地", "## 完成"))
+    assert "- new" in _two_parts(body.replace("## 尚未", "## 新段\n- new\n\n## 尚未"))
+    assert _two_parts(body.replace("## 待使用者", "## 等")) == ""
+
+
+def test_the_handover_text_has_no_shell_quote_or_expansion() -> None:
+    """The opener passes it inside one quoted --text argument, so the text itself has no
+    quote, $ or backslash that would end or change that argument."""
+    handover = _part(_texts()["docs/ops/COORDINATOR_REFERENCE.md"], "接手文")
+    assert not set("\"'$\\") & set(handover)
+
+
 # Every take-over reads the whole handbook, so each byte is paid on every new coordinator
-# (#850 AC-4, #857). The limit: after #857 moved the details of 記憶「檢查」 to the
-# reference, docs/COORDINATOR.md was 14,082 bytes; 14,200 is #857 AC-1's target and leaves
-# 118 bytes, less than one line of it. A new paragraph belongs in the reference behind a
-# "遇到 X 時讀 Y" line; raising the limit is a change to this file, reviewed like any other.
-HANDBOOK_MAX_BYTES = 14_200
+# (#850 AC-4, #857). The limit is the one of the 決定 on #1836 (8009767801), where the
+# handbook went from 14,194 to 9,726 bytes. A new paragraph belongs in the reference behind
+# a "遇到 X 時讀 Y" line; raising the limit is a change to this file, reviewed like any other.
+HANDBOOK_MAX_BYTES = 10_000
 
 
 def test_the_handbook_stays_within_its_byte_limit() -> None:
-    """#857 AC-2: docs/COORDINATOR.md, as UTF-8 bytes on disk, is at most the limit."""
+    """#857 AC-2, #1836: docs/COORDINATOR.md, as UTF-8 bytes on disk, is at most the limit."""
     size = (ROOT / "docs/COORDINATOR.md").stat().st_size
     assert size <= HANDBOOK_MAX_BYTES, (
         f"docs/COORDINATOR.md is {size:,} bytes, over {HANDBOOK_MAX_BYTES:,}: move what a "

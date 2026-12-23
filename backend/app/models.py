@@ -4483,6 +4483,76 @@ for _guard in NOTIFY_SEND_GUARDS:
     )
 
 
+class GroupRankSnapshot(Base):
+    """One board's ranking of one trading day as known before the next session's open
+    (Issue #1848, docs/ops/SCHEDULING.md 當晚名次的存檔).
+
+    ``group_daily_scores`` and ``theme_heat_scores`` are overwritten by a recompute;
+    this row may be replaced only before ``freeze_at`` and is never deleted
+    (``RANK_SNAPSHOT_GUARDS``, the table's triggers).  Written by the daily's
+    ``rank_snapshot`` step and ``worker.cli rank-snapshot`` (``app.rank_snapshot``).
+    No foreign key: the group ids are a snapshot of that evening.
+    """
+
+    __tablename__ = "group_rank_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "trading_date", "board", name="uq_group_rank_snapshot_day_board"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trading_date: Mapped[date] = mapped_column(Date)
+    # industry | theme (app.group_flow.BOARDS)
+    board: Mapped[str] = mapped_column(String(20))
+    # The version of what was read: hot_group, theme_heat or workbench_flow.
+    source_version: Mapped[str] = mapped_column(String(80))
+    # Every group, the unranked too: group_id, rank, score (heat on the theme board),
+    # excess_20d, member_count, eligible_members, members (instrument ids; null on a
+    # backfilled row); null where the source has none.
+    groups_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    # daily, or a backfill's evidence: workbench_flows | theme_heat_runs | event_ids
+    basis: Mapped[str] = mapped_column(String(20))
+    # UTC-naive, as the two below; the industry board's is the daily's latest
+    # successful analyze of the day (its rows have no time), null without one.
+    source_computed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The next session's 09:00 in Taipei (app.rank_snapshot.ranking_cutoff).
+    freeze_at: Mapped[datetime] = mapped_column(DateTime)
+    captured_at: Mapped[datetime] = mapped_column(DateTime)
+    code_head: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+# On create_all and in migration 0088 alike.  The clock is the database host's.  The
+# INSERT guard looks at the id too: an INSERT OR REPLACE fires no DELETE trigger.
+RANK_SNAPSHOT_GUARDS = (
+    "CREATE TRIGGER IF NOT EXISTS group_rank_snapshots_no_delete"
+    " BEFORE DELETE ON group_rank_snapshots"
+    " BEGIN SELECT RAISE(ABORT, 'group_rank_snapshots rows are never deleted'); END",
+    "CREATE TRIGGER IF NOT EXISTS group_rank_snapshots_frozen"
+    " BEFORE UPDATE ON group_rank_snapshots"
+    " WHEN datetime('now') >= substr(OLD.freeze_at, 1, 19)"
+    " OR NEW.freeze_at > OLD.freeze_at"
+    " OR NEW.id <> OLD.id"
+    " OR NEW.trading_date <> OLD.trading_date"
+    " OR NEW.board <> OLD.board"
+    " BEGIN SELECT RAISE(ABORT, 'group_rank_snapshots row is frozen'); END",
+    "CREATE TRIGGER IF NOT EXISTS group_rank_snapshots_no_replace"
+    " BEFORE INSERT ON group_rank_snapshots"
+    " WHEN EXISTS (SELECT 1 FROM group_rank_snapshots WHERE id = NEW.id"
+    " OR (trading_date = NEW.trading_date AND board = NEW.board))"
+    " OR (NEW.basis = 'daily'"
+    " AND datetime('now') >= substr(NEW.freeze_at, 1, 19))"
+    " BEGIN SELECT RAISE(ABORT,"
+    " 'group_rank_snapshots row exists or its cutoff has passed'); END",
+)
+for _guard in RANK_SNAPSHOT_GUARDS:
+    event.listen(
+        GroupRankSnapshot.__table__,
+        "after_create",
+        DDL(_guard).execute_if(dialect="sqlite"),
+    )
+
+
 class PerfRollup(Base):
     """One day's natural-traffic timing of one route under one program version and one
     schedule overlap (Issue #1668, docs/ops/PERF_TIMING.md 效能趨勢).
