@@ -363,8 +363,8 @@ def test_the_evenings_copy_is_read_first(db, evening, board, names):
     # nothing of D but the copy: still a list date, and --end leaves it out
     con = raw(db)
     con.execute("delete from group_daily_scores")
-    con.execute("delete from theme_heat_scores")
-    con.execute("delete from theme_heat_runs")
+    con.execute("drop table theme_heat_scores")
+    con.execute("drop table theme_heat_runs")
     read = {"industry": tool.score_days, "theme": tool.theme_days}[board]
     assert [d.day for d in read(con, DAYS)] == [D]
     assert read(con, DAYS, DAYS[0]) == []
