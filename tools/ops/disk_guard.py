@@ -34,9 +34,10 @@ Deleted, whether or not the task is open; only what can be made again, and never
   - containers named research-* that ended over 24 hours ago;
   - images with a repository or tag named for a task (--names), as repository:tag, that no
     container (stopped ones too) uses and that were neither built nor tagged for 24 hours;
-  - only with workflow.json disk_guard.anonymous_volumes "delete" (anything else, or no key,
-    lists them: the user decides, #1760): volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
-    container refers to and that were created over 24 hours ago;
+  - volumes with Docker's com.docker.volume.anonymous label and a 64-hex name, that no
+    container (stopped ones too) refers to and that were created over 24 hours ago. The user
+    agreed to this (#1790, issue 1 comment 7973033899): workflow.json
+    disk_guard.anonymous_volumes is "delete"; anything else, or no key, only lists them;
   - build cache, with no build running: what was not used for 24 hours; all of it only below
     a dispatch_*_min_gb or when `need` lacks room, as the next build then starts from nothing.
 Never: a volume with a name (a research volume no container mounts looks unused), any other
