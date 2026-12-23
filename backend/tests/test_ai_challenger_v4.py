@@ -12,9 +12,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import select
 from test_ai_challenger import (
     HOLD_HASH,
     SHORT_HASH,
+    _frozen,
     _item,
     _log,
     _raw,
@@ -38,10 +40,19 @@ from test_ai_challenger_v3 import HOLD_V2_HASH, SHORT_V2_HASH, two_quarters, wit
 from test_ai_list import job as hold_job
 from test_ai_list import ok
 from test_ai_short import job as short_job
-from test_premarket_ai import RATE_LIMITED, D, L, FakeCli, linux_only, tpe
+from test_premarket_ai import (
+    BROKEN,
+    RATE_LIMITED,
+    TIMEOUT,
+    D,
+    FakeCli,
+    L,
+    linux_only,
+    tpe,
+)
 
-from app.models import UsAdrDaily
-from worker import ai_list_input, ai_list_reading, ai_short_input, ai_short_reading
+from app.models import AiListPick, UsAdrDaily
+from worker import ai_list, ai_list_input, ai_list_reading, ai_short_input, ai_short_reading
 from worker import quant_review
 
 HOLD_V4 = "ai_hold_v4"
@@ -391,3 +402,81 @@ def test_a_failed_v4_leaves_the_run_and_a_rerun_reads_only_it(hold_env):
     hold_job(hold_env, cli, at="08:30")
     assert len(cli.prompts) == 1
     assert _versions(hold_env.db)[-1] == ("challenger", HOLD_V4, "done")
+
+
+class ByPrompt(FakeCli):
+    """OK to every prompt but v4's, which gets V4."""
+
+    def __init__(self, v4):
+        super().__init__()
+        self.v4 = v4
+        self.v4_calls = 0
+
+    def __call__(self, prompt, argv):
+        if "`tw_change_pct`" in prompt:
+            self.v4_calls += 1
+            self.answers = [self.v4]
+        else:
+            self.answers = [ok]
+        return super().__call__(prompt, argv)
+
+
+@linux_only
+@pytest.mark.parametrize("kind", ["hold", "short"])
+@pytest.mark.parametrize(
+    "answer, reason, calls",
+    [(TIMEOUT, "timeout", 2), (BROKEN, None, 2), (None, "no_time", 0)],
+    ids=["timeout", "broken", "no-time"],
+)
+def test_v4_failing_leaves_every_row_before_it(
+    request, monkeypatch, kind, answer, reason, calls
+):
+    """Decision 7975855573: the champion, v2, v3 and the review are committed before v4
+    starts, and their rows and picks are the same after it failed."""
+
+    monkeypatch.setattr(quant_review, "ENABLED", True)
+    env = request.getfixturevalue(f"{kind}_env")
+    run, prefix = (hold_job, "ai-list") if kind == "hold" else (short_job, "ai-short")
+    usual(env.db)
+
+    def rows(roles_before=None):
+        env.db.expire_all()
+        picks = env.db.scalars(select(AiListPick).order_by(AiListPick.id)).all()
+        readings = [row for row in _readings(env.db)]
+        if roles_before is not None:
+            readings = readings[:roles_before]
+            kept = {row.id for row in readings}
+            assert all(pick.reading_id in kept for pick in picks)
+        return [_frozen(row) for row in (*readings, *picks)], len(readings)
+
+    seen = {}
+    late = ai_list._Run._late_challengers
+
+    def watched(self, db, *args):
+        db.rollback()  # only what was committed is left
+        seen["before"], seen["count"] = rows()
+        seen["versions"] = _versions(db)
+        if reason == "no_time":
+            started = self.clock()
+            monkeypatch.setattr(self, "clock", lambda: started + 700)
+        return late(self, db, *args)
+
+    monkeypatch.setattr(ai_list._Run, "_late_challengers", watched)
+    cli = ByPrompt(answer)
+    code, out = run(env, cli)
+    assert code == 0 and f"{prefix} status=done" in out
+    assert [(role, version) for role, version, _ in seen["versions"]] == [
+        ("champion", f"ai_{kind}_v1"),
+        ("challenger", f"ai_{kind}_v2"),
+        ("challenger", f"ai_{kind}_v3"),
+        ("quant_review", f"ai_{kind}_v1"),
+    ]
+    assert {status for _, _, status in seen["versions"]} == {"done"}
+    assert cli.v4_calls == calls
+    failed = _readings(env.db)[-1]
+    assert (failed.prompt_version, failed.status) == (f"ai_{kind}_v4", "failed")
+    if reason:
+        assert failed.reason == reason
+    assert rows(seen["count"]) == (seen["before"], seen["count"])
+    log = _log(env, prefix)
+    assert "--- result status=done" in log and "end exit=0" in log
