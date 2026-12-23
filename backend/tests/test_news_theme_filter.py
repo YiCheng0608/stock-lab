@@ -315,3 +315,35 @@ def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
     assert len(rows) == 2 and db.get(Event, 999) is None
     by_rule = [r.title for r in rows if SEMI in api_module._news_theme_ids(db, r)]
     assert listed(client, theme_id=SEMI) == (by_rule, 1) == (["event gone"], 1)
+
+
+def test_the_memberships_are_found_by_stock_not_once_per_member(db, engine, client):
+    """``rowid=?`` in the plan is a lookup per member for every news item: 1.4 s instead of 0.33 s (#1824)."""
+
+    industry(db, "Semiconductor")
+    stocks = [stock(db, f"{2300 + n}") for n in range(30)]
+    for item in stocks:
+        member(db, SEMI, item)
+        news(db, f"of {item.symbol}", of=item)
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "json_each" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert client.get("/api/news", params={"theme_id": SEMI}).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        plan = [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+    [found] = [line for line in plan if "group_memberships" in line]
+    assert "instrument_id=?" in found and "rowid=?" not in found, plan

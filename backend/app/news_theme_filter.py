@@ -35,7 +35,9 @@ def theme_news_condition(db: Session, theme_id: str) -> ColumnElement[bool]:
         if _is_verified_theme_for_instrument(group, membership, instrument)
     ]
     member_on_the_day = exists().where(
-        GroupMembership.id.in_(verified),
+        # Keep the "+ 0": it hides the id from the planner. Without it SQLite looks up every news item's stock once
+        # per verified id (instrument_id=? AND rowid=?): 1.4 s for the largest theme, 0.33 s with it (#1824).
+        (GroupMembership.id + 0).in_(verified),
         GroupMembership.instrument_id == Event.instrument_id,
         GroupMembership.valid_from <= Event.event_date,
         or_(
