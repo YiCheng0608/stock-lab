@@ -33,7 +33,8 @@ width: {"url","finalUrl","width","ready","png","txt","scrollWidth","clientWidth"
 "candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","apiRequests","apiRequestCount","missingClicks","pendingRequests","fonts"}
 (fonts, Issue 1844: {"loaded","waitedMs","pending","failed"}: loaded false when the page was measured and captured
 without all its web fonts, after waiting at most 5 s a run; pending: the font requests given up on, failed: the ones that
-failed. Neither makes a width not ready. pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
+failed. Neither makes a width not ready. Another origin's font that answers 429 or 5xx is not in httpErrors; any other 4xx,
+e.g. a mistyped font URL, is in both. pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
 {"url","method","seconds"} with seconds since it was sent, the first 20; [] when ready. candidateRows: per
 shown today-list row, its rank, the number block's scroll and client width, and the number cells the
 AI button covers or the row's edge cuts; null when that probe throws. httpErrors lists the first 50
@@ -415,7 +416,10 @@ function fontReport(watch, faceFailed) {
   }
 }
 
-// A font file, or a style sheet from another origin: the app's own CSS is same-origin, the web fonts' is not.
+// A font file, or a style sheet from another origin: the app's own CSS is same-origin, the web fonts' is not. Every
+// external style sheet counts as a font because Google Fonts' is the only one: adding another external CSS means changing
+// this, or its failure passes for a missing font. The app serves no font itself either: a same-origin font that hangs
+// also ends as ready (exit 0), so look at this again before self-hosting the fonts.
 function fontRequest(params) {
   let external = false
   try {
@@ -603,14 +607,16 @@ async function run(options) {
     const watch = { consoleErrors: [], httpErrors: [], apiRequests: [], inflight: new Map(), pending: [], fonts: newFonts(), fontBudgetMs: FONT_WAIT_MS }
     cdp.listeners.push((message) => {
       const { method, params } = message
-      // Another origin's font that answers 4xx or 5xx is reported in fonts.failed: the page itself is not broken.
-      const externalFont = method === 'Network.responseReceived' && watch.inflight.get(params.requestId)?.externalFont
+      // Another origin's font host that is busy (429, 5xx) is reported in fonts.failed only: the page itself is not
+      // broken. Any other 4xx is: a mistyped font URL answers 400 every time.
+      const fontHostBusy = method === 'Network.responseReceived' && (params.response.status === 429 || params.response.status >= 500)
+        && watch.inflight.get(params.requestId)?.externalFont
       trackRequest(watch, method, params)
       if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
         watch.consoleErrors.push(params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ').slice(0, 300))
       } else if (method === 'Runtime.exceptionThrown') {
         watch.consoleErrors.push((params.exceptionDetails.exception?.description ?? params.exceptionDetails.text).slice(0, 300))
-      } else if (method === 'Network.responseReceived' && params.response.status >= 400 && !externalFont && !IGNORED_HTTP.test(params.response.url)) {
+      } else if (method === 'Network.responseReceived' && params.response.status >= 400 && !fontHostBusy && !IGNORED_HTTP.test(params.response.url)) {
         watch.httpErrors.push(`${params.response.status} ${params.response.url}`)
       }
     })

@@ -1226,7 +1226,12 @@ def _font_face(path: str) -> str:
 READY_PAGES = {
     "/font-slow": _font_page(_font_face("/slow.ttf")),
     "/font-hangs": _font_page(_font_face("/hang")),
-    "/font-broken": _font_page(_font_face("/broken.ttf")),
+    "/font-missing": _font_page(_font_face("/missing.ttf")),
+    "/font-busy": _font_page(_font_face("/busy.ttf")),
+    "/font-limited": _font_page(_font_face("/limited.ttf")),
+    "/font-css-missing": _font_page(
+        '<link rel="stylesheet" href="http://localhost:PORT/missing.css">'
+    ),
     "/font-css-hangs": _font_page(
         '<link rel="stylesheet" href="http://localhost:PORT/hang">'
     ),
@@ -1270,9 +1275,8 @@ def _ready_handler(release: threading.Event) -> type[BaseHTTPRequestHandler]:
                     body = TEST_FONT
             found = path in ("/hang", "/api/slow", "/slow.ttf") or path in READY_PAGES
             try:
-                self.send_response(
-                    502 if path == "/api/broken" else 200 if found else 404
-                )
+                failing = {"/api/broken": 502, "/busy.ttf": 503, "/limited.ttf": 429}
+                self.send_response(failing.get(path, 200 if found else 404))
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Access-Control-Allow-Origin", "*")
@@ -1422,14 +1426,27 @@ def test_screenshot_gives_up_on_a_web_font_that_never_loads(
 
 @needs_node
 @pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
-def test_screenshot_reports_a_web_font_that_fails(tmp_path: Path) -> None:
-    code, [line] = _shoot(tmp_path, "/font-broken", "390")
+@pytest.mark.parametrize(
+    ("path", "url", "http_errors"),
+    [
+        # A mistyped URL answers 4xx every time: the page is broken.
+        ("/font-missing", "/missing.ttf", ["404"]),
+        ("/font-css-missing", "/missing.css", ["404"]),
+        # The font host is busy: another origin's trouble, not the page's.
+        ("/font-busy", "/busy.ttf", []),
+        ("/font-limited", "/limited.ttf", []),
+    ],
+)
+def test_screenshot_reports_a_web_font_that_fails(
+    tmp_path: Path, path: str, url: str, http_errors: list[str]
+) -> None:
+    code, [line] = _shoot(tmp_path, path, "390")
     assert code == 0, line
     assert line["fonts"]["loaded"] is False and line["fonts"]["pending"] == []
     [failed] = line["fonts"]["failed"]
-    assert failed.endswith("/broken.ttf")
-    # Another origin's font is not the page's failure.
-    assert line["httpErrors"] == [] and line["httpErrorCount"] == 0
+    assert failed.endswith(url)
+    assert line["httpErrors"] == [f"{status} {failed}" for status in http_errors]
+    assert line["httpErrorCount"] == len(http_errors)
 
 
 @needs_node
