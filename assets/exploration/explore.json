@@ -1,0 +1,106 @@
+{
+  "tool": "round65_research",
+  "version": 1,
+  "design": "1810",
+  "registration_commit": "a1d32f22",
+  "segment": "exploration",
+  "round": 65,
+  "round_size": 1,
+  "cumulative": 115,
+  "validation_min_t": 3.518,
+  "definitions_sha256": "40012740192f903a4eb5f9d537bd8f50ee838c95427c23a0e5fa81f2dedf1cb5",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "d271ccf6215885d013928698607fa551c4b6f3da",
+  "command": "python tools/research/round65_research.py --db /research/stock.db --segment exploration --hypotheses CJ1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0086_finmind_institutional",
+    "mtime": "2026-12-23T04:15:33.057418+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "CJ1"
+  ],
+  "hypotheses": {
+    "CJ1": {
+      "engine": "events",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1600,
+      "taiex_excess": {
+        "days": 1600,
+        "mean": -4.8055626956079175e-05,
+        "annual": -0.012110017992931953,
+        "t": -0.28429878378008705
+      },
+      "excess": {
+        "days": 1600,
+        "mean": -6.589605816391397e-05,
+        "annual": -0.01660580665730632,
+        "t": -0.5850616132117734
+      },
+      "absolute_mean": 0.00023208609377549407,
+      "prerequisites": {
+        "days": 1600,
+        "min_days": 500,
+        "delisted": 84,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2013-06-28",
+        "first_session": "2013-07-01",
+        "last_session": "2019-12-31",
+        "days": 1600,
+        "event_days": 7,
+        "signal_days": 7,
+        "bought_days": 7
+      },
+      "subset_excess": {
+        "days": 1600,
+        "mean": -0.00018403997241176438,
+        "annual": -0.046378073047764624,
+        "t": -1.689637470968038
+      },
+      "invested": 0.9887542439676126,
+      "unsold_share": 0.16546762589928057,
+      "overlaps": {
+        "CE1": {
+          "days": 7,
+          "mean": 0.05714285714285715,
+          "apart": 0
+        },
+        "AQ2": {
+          "days": 6,
+          "mean": 0.03333333333333333,
+          "apart": 1
+        },
+        "AB1": {
+          "days": 6,
+          "mean": 0.008333333333333333,
+          "apart": 1
+        },
+        "BU1": {
+          "days": 4,
+          "mean": 0.0875,
+          "apart": 3
+        }
+      },
+      "spearman": {
+        "citations": {
+          "days": 7,
+          "mean": 0.38121703055794265
+        },
+        "patents": {
+          "days": 7,
+          "mean": 0.021689937362055264
+        }
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 405.4096182839712,
+  "peak_memory_gb": 1.5699119567871094
+}

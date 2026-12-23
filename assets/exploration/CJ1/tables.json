@@ -1,0 +1,887 @@
+{
+  "tool": "round65_research",
+  "version": 1,
+  "design": "1810",
+  "definitions_sha256": "40012740192f903a4eb5f9d537bd8f50ee838c95427c23a0e5fa81f2dedf1cb5",
+  "label": "每年 6 月最後一個交易日，`orig`（近 5 年美國發明專利，每件引用的美國專利涵蓋的不同技術類別數，對公司平均）大者先取 20 檔",
+  "direction": "基本面：專利的知識來源廣度（不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "june_end",
+    "keys": [
+      [
+        "orig",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2013-06-28"
+    ]
+  },
+  "hypothesis": "CJ1",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2013-06-28",
+    "first_session": "2013-07-01",
+    "last_session": "2019-12-31",
+    "days": 1600,
+    "event_days": 7,
+    "signal_days": 7,
+    "bought_days": 7
+  },
+  "prerequisites": {
+    "days": 1600,
+    "min_days": 500,
+    "delisted": 84,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2013-06-28",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 478,
+      "patented": 206,
+      "no_patent": 272,
+      "few": 76,
+      "valued": 130,
+      "values": 117,
+      "tie": 1,
+      "patents": [
+        5.0,
+        9.75,
+        19.5,
+        68.0,
+        877.0
+      ],
+      "under": 5,
+      "main_classes": 14,
+      "no_main_class": 0,
+      "repeat": null,
+      "differ": {
+        "with_y": 2,
+        "split_h10": 1,
+        "neither": 1
+      },
+      "gone": {
+        "delisted": 52,
+        "delisted_missing": 36,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 26,
+        "joined_missing": 19
+      },
+      "industries": {
+        "snapshot": "2013-06-28",
+        "top": [
+          [
+            "official-industry-657bfca32dacb091",
+            5
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "CE1": 0.05,
+        "AQ2": null,
+        "AB1": null,
+        "BU1": null
+      },
+      "bu1": null,
+      "spearman": {
+        "citations": 0.3593498200228677,
+        "patents": 0.06770756080676578
+      }
+    },
+    {
+      "signal_date": "2014-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 595,
+      "patented": 281,
+      "no_patent": 314,
+      "few": 114,
+      "valued": 167,
+      "values": 152,
+      "tie": 2,
+      "patents": [
+        5.0,
+        6.75,
+        10.0,
+        18.5,
+        283.0
+      ],
+      "under": 9,
+      "main_classes": 14,
+      "no_main_class": 0,
+      "repeat": 7,
+      "differ": {
+        "with_y": 4,
+        "split_h10": 4,
+        "neither": 6
+      },
+      "gone": {
+        "delisted": 63,
+        "delisted_missing": 44,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 30,
+        "joined_missing": 25
+      },
+      "industries": {
+        "snapshot": "2014-06-30",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "CE1": 0.0,
+        "AQ2": 0.05,
+        "AB1": 0.0,
+        "BU1": null
+      },
+      "bu1": null,
+      "spearman": {
+        "citations": 0.467137467301314,
+        "patents": -0.04581277457127963
+      }
+    },
+    {
+      "signal_date": "2015-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 427,
+      "patented": 202,
+      "no_patent": 225,
+      "few": 79,
+      "valued": 123,
+      "values": 111,
+      "tie": 1,
+      "patents": [
+        5.0,
+        11.5,
+        20.0,
+        86.75,
+        893.0
+      ],
+      "under": 4,
+      "main_classes": 13,
+      "no_main_class": 0,
+      "repeat": 7,
+      "differ": {
+        "with_y": 1,
+        "split_h10": 1,
+        "neither": 1
+      },
+      "gone": {
+        "delisted": 45,
+        "delisted_missing": 31,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 17,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2015-06-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "overlap": {
+        "CE1": 0.05,
+        "AQ2": 0.1,
+        "AB1": 0.05,
+        "BU1": null
+      },
+      "bu1": null,
+      "spearman": {
+        "citations": 0.4526359748956463,
+        "patents": 0.06121274201613405
+      }
+    },
+    {
+      "signal_date": "2016-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 341,
+      "patented": 184,
+      "no_patent": 157,
+      "few": 72,
+      "valued": 112,
+      "values": 103,
+      "tie": 1,
+      "patents": [
+        5.0,
+        13.75,
+        27.0,
+        103.25,
+        409.0
+      ],
+      "under": 3,
+      "main_classes": 13,
+      "no_main_class": 0,
+      "repeat": 12,
+      "differ": {
+        "with_y": 1,
+        "split_h10": 3,
+        "neither": 4
+      },
+      "gone": {
+        "delisted": 30,
+        "delisted_missing": 19,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 10,
+        "joined_missing": 6
+      },
+      "industries": {
+        "snapshot": "2016-06-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            3
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            3
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 10
+      },
+      "overlap": {
+        "CE1": 0.05,
+        "AQ2": 0.0,
+        "AB1": 0.0,
+        "BU1": 0.05
+      },
+      "bu1": 1,
+      "spearman": {
+        "citations": 0.4957117658083282,
+        "patents": 0.1459793570351976
+      }
+    },
+    {
+      "signal_date": "2017-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 427,
+      "patented": 214,
+      "no_patent": 213,
+      "few": 77,
+      "valued": 137,
+      "values": 129,
+      "tie": 1,
+      "patents": [
+        5.0,
+        8.0,
+        17.5,
+        65.25,
+        324.0
+      ],
+      "under": 6,
+      "main_classes": 14,
+      "no_main_class": 0,
+      "repeat": 12,
+      "differ": {
+        "with_y": 3,
+        "split_h10": 3,
+        "neither": 4
+      },
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 21,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 12
+      },
+      "industries": {
+        "snapshot": "2017-06-30",
+        "top": [
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-619f4b496b333d8f",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "CE1": 0.0,
+        "AQ2": 0.0,
+        "AB1": 0.0,
+        "BU1": 0.15
+      },
+      "bu1": 3,
+      "spearman": {
+        "citations": 0.2967652656075476,
+        "patents": 0.04887536759145686
+      }
+    },
+    {
+      "signal_date": "2018-06-29",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 519,
+      "patented": 243,
+      "no_patent": 276,
+      "few": 84,
+      "valued": 159,
+      "values": 143,
+      "tie": 1,
+      "patents": [
+        5.0,
+        7.75,
+        11.5,
+        20.75,
+        371.0
+      ],
+      "under": 9,
+      "main_classes": 14,
+      "no_main_class": 0,
+      "repeat": 11,
+      "differ": {
+        "with_y": 2,
+        "split_h10": 3,
+        "neither": 4
+      },
+      "gone": {
+        "delisted": 36,
+        "delisted_missing": 27,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 21
+      },
+      "industries": {
+        "snapshot": "2018-06-29",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            6
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "CE1": 0.05,
+        "AQ2": 0.0,
+        "AB1": 0.0,
+        "BU1": 0.05
+      },
+      "bu1": 1,
+      "spearman": {
+        "citations": 0.3033231776204145,
+        "patents": -0.06279777308236026
+      }
+    },
+    {
+      "signal_date": "2019-06-28",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 350,
+      "patented": 171,
+      "no_patent": 179,
+      "few": 51,
+      "valued": 120,
+      "values": 115,
+      "tie": 1,
+      "patents": [
+        5.0,
+        7.0,
+        15.0,
+        31.5,
+        397.0
+      ],
+      "under": 7,
+      "main_classes": 14,
+      "no_main_class": 0,
+      "repeat": 11,
+      "differ": {
+        "with_y": 5,
+        "split_h10": 2,
+        "neither": 6
+      },
+      "gone": {
+        "delisted": 13,
+        "delisted_missing": 10,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 13
+      },
+      "industries": {
+        "snapshot": "2019-06-28",
+        "top": [
+          [
+            "official-industry-427c8d2e58996415",
+            4
+          ],
+          [
+            "official-industry-657bfca32dacb091",
+            4
+          ],
+          [
+            "official-industry-b1831c6fca471e0d",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "overlap": {
+        "CE1": 0.2,
+        "AQ2": 0.05,
+        "AB1": 0.0,
+        "BU1": 0.1
+      },
+      "bu1": 2,
+      "spearman": {
+        "citations": 0.2935957426494802,
+        "patents": -0.06333491826152757
+      }
+    }
+  ],
+  "gone": {
+    "2013": {
+      "events": 1,
+      "members": 478,
+      "valued": 130,
+      "delisted": 52,
+      "delisted_missing": 36,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 26,
+      "joined_missing": 19
+    },
+    "2014": {
+      "events": 1,
+      "members": 595,
+      "valued": 167,
+      "delisted": 63,
+      "delisted_missing": 44,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 30,
+      "joined_missing": 25
+    },
+    "2015": {
+      "events": 1,
+      "members": 427,
+      "valued": 123,
+      "delisted": 45,
+      "delisted_missing": 31,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 17,
+      "joined_missing": 14
+    },
+    "2016": {
+      "events": 1,
+      "members": 341,
+      "valued": 112,
+      "delisted": 30,
+      "delisted_missing": 19,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 10,
+      "joined_missing": 6
+    },
+    "2017": {
+      "events": 1,
+      "members": 427,
+      "valued": 137,
+      "delisted": 31,
+      "delisted_missing": 21,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 19,
+      "joined_missing": 12
+    },
+    "2018": {
+      "events": 1,
+      "members": 519,
+      "valued": 159,
+      "delisted": 36,
+      "delisted_missing": 27,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 27,
+      "joined_missing": 21
+    },
+    "2019": {
+      "events": 1,
+      "members": 350,
+      "valued": 120,
+      "delisted": 13,
+      "delisted_missing": 10,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 19,
+      "joined_missing": 13
+    }
+  },
+  "overlap": {
+    "CE1": {
+      "days": 7,
+      "mean": 0.05714285714285715,
+      "years": {
+        "2013": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2014": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.2
+        }
+      },
+      "apart": 0
+    },
+    "AQ2": {
+      "days": 6,
+      "mean": 0.03333333333333333,
+      "years": {
+        "2014": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.05
+        }
+      },
+      "apart": 1
+    },
+    "AB1": {
+      "days": 6,
+      "mean": 0.008333333333333333,
+      "years": {
+        "2014": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 1
+    },
+    "BU1": {
+      "days": 4,
+      "mean": 0.0875,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.15
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.1
+        }
+      },
+      "apart": 3
+    }
+  },
+  "spearman": {
+    "citations": {
+      "days": 7,
+      "mean": 0.38121703055794265,
+      "years": {
+        "2013": {
+          "days": 1,
+          "mean": 0.3593498200228677
+        },
+        "2014": {
+          "days": 1,
+          "mean": 0.467137467301314
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.4526359748956463
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.4957117658083282
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.2967652656075476
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.3033231776204145
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.2935957426494802
+        }
+      }
+    },
+    "patents": {
+      "days": 7,
+      "mean": 0.021689937362055264,
+      "years": {
+        "2013": {
+          "days": 1,
+          "mean": 0.06770756080676578
+        },
+        "2014": {
+          "days": 1,
+          "mean": -0.04581277457127963
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.06121274201613405
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.1459793570351976
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.04887536759145686
+        },
+        "2018": {
+          "days": 1,
+          "mean": -0.06279777308236026
+        },
+        "2019": {
+          "days": 1,
+          "mean": -0.06333491826152757
+        }
+      }
+    }
+  },
+  "seconds": {
+    "plan": 4.456686196033843,
+    "orig": 0.35173555702203885,
+    "CE1": 0.2928208940429613,
+    "aq2_order": 0.12411760207032785,
+    "BU1": 0.19931189686758444,
+    "other_classes": 0.43987820198526606,
+    "industries": 0.0479560480453074
+  },
+  "excess": {
+    "population": {
+      "days": 1600,
+      "mean": -6.589605816391397e-05,
+      "annual": -0.01660580665730632,
+      "t": -0.5850616132117734
+    },
+    "valued_population": {
+      "days": 1600,
+      "mean": -0.00018403997241176438,
+      "annual": -0.046378073047764624,
+      "t": -1.689637470968038
+    },
+    "taiex": {
+      "days": 1600,
+      "mean": -4.8055626956079175e-05,
+      "annual": -0.012110017992931953,
+      "t": -0.28429878378008705
+    }
+  },
+  "absolute": {
+    "days": 1600,
+    "mean": 0.00023208609377549407
+  },
+  "curves": {
+    "CJ1": {
+      "days": 1600,
+      "total": 0.34314580680602247,
+      "annual": 0.04756118388218211,
+      "volatility": 0.1546041786630693,
+      "max_drawdown": -0.33762029458368625,
+      "invested": 0.9887542439676126,
+      "turnover": 0.9898403233179559
+    },
+    "population": {
+      "days": 1600,
+      "total": 0.5006385948176806,
+      "annual": 0.06601542190175747,
+      "volatility": 0.14870788775397623,
+      "max_drawdown": -0.34850000124673863,
+      "invested": 0.9941163331288102,
+      "turnover": 1.0770817736417926
+    },
+    "valued_population": {
+      "days": 1600,
+      "total": 0.7852962433592672,
+      "annual": 0.09558069454037965,
+      "volatility": 0.16408791100497513,
+      "max_drawdown": -0.3990553048488582,
+      "invested": 0.9918795064800429,
+      "turnover": 1.0563046874934312
+    },
+    "taiex": {
+      "days": 1600,
+      "total": 0.4880708887513494,
+      "annual": 0.06460431046248027,
+      "volatility": 0.12617412601111505,
+      "max_drawdown": -0.25696873195148506,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 139,
+    "won": 76,
+    "rate": 0.5467625899280576,
+    "unsold": 23
+  },
+  "counts": {
+    "CJ1": {
+      "bought": 139,
+      "sale_held": 3,
+      "limit_up": 1,
+      "unsold": 23
+    },
+    "population": {
+      "bought": 3131,
+      "limit_up": 6,
+      "sale_held": 37,
+      "unsold": 380
+    },
+    "valued_population": {
+      "bought": 944,
+      "limit_up": 4,
+      "sale_held": 16,
+      "unsold": 134
+    }
+  },
+  "unsold_share": 0.16546762589928057,
+  "invested": 0.9887542439676126,
+  "min_t": 2.0
+}
