@@ -189,6 +189,19 @@ def test_the_month_starts_at_the_month_end_before_not_20_sessions_back(monkeypat
     assert row["group_ret"] == pytest.approx(0.07)
 
 
+def test_a_table_announced_the_session_after_t_is_not_in_ts_list(monkeypatch):
+    """第 3 點: 1's table of April 30th (T) is known on T; 3's of May 1st, the
+    session the list is bought, only on the next T."""
+
+    ctx = plan_ctx({1: {2: 0.5}, 3: {4: 0.5}}, dict.fromkeys(range(1, 5), 0.01))
+    for parent, child, day in ((1, 2, T), (3, 4, SESSIONS[AT])):
+        ctx.filings[parent] = [tool.Filing(PERIOD, day, False, {child: 0.5})]
+    planned = plan(ctx, monkeypatch)
+    assert SESSIONS[AT] == date(2014, 5, 1)
+    assert sorted(planned.picks[AT]) == sorted(planned.subset[AT]) == [1, 2]
+    assert sorted(planned.picks[SESSIONS.index(NEXT) + 1]) == [1, 2, 3, 4]
+
+
 def test_a_list_without_a_next_month_end_is_held_past_the_end(monkeypatch):
     ctx = plan_ctx({1: {2: 0.5}}, {1: 0.0, 2: 0.0})
     planned = plan(ctx, monkeypatch)
@@ -251,6 +264,19 @@ def test_the_counts_of_the_related_and_the_groups(monkeypatch):
     assert event["names_one"] == 4 and event["top_groups"] == 1.0
     assert event["ages"] == {"0": 0, "1": 3, "2": 0}
     assert (event["values"], event["largest_tie"], event["largest_set"]) == (8, 1, 1)
+
+
+def test_the_groups_counted_are_the_lists_not_the_valueds(monkeypatch):
+    """Ten pairs with a return take the 20 places; the group of five without
+    one is valued and not in the list."""
+
+    tables = {i: {i + 1: 0.5} for i in range(1, 21, 2)}
+    tables[21] = dict.fromkeys(range(22, 26), 0.5)
+    returns = {i: 0.01 if i <= 20 else 0.0 for i in range(1, 26)}
+    planned = plan(plan_ctx(tables, returns), monkeypatch)
+    event = planned.events[0]
+    assert sorted(planned.picks[AT]) == list(range(1, 21))
+    assert (event["valued"], event["groups"], event["group_most"]) == (25, 10, 2)
 
 
 def test_the_share_of_the_largest_groups_is_of_the_valued(monkeypatch):
