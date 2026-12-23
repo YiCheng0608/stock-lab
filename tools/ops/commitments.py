@@ -330,6 +330,7 @@ def _options(args: list[str], allowed: set[str]) -> dict[str, str]:
 # production DB (trading_calendar_days), which the host running commit.sh cannot read.
 TRADING_DAY_JOBS = (
     "daily",
+    "adr",
     "night",
     "preopen",
     "premarket-ai",

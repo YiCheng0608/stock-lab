@@ -1,4 +1,4 @@
-"""Scheduled worker jobs: ``python -m worker.cli job daily|news|us|night|statements`` (#313).
+"""Scheduled worker jobs: ``python -m worker.cli job daily|news|us|adr|night|statements`` (#313).
 
 What tools/Invoke-WorkerJob.ps1 did, together with what the Task Scheduler task
 settings did (a run time limit, one instance at a time), so that any scheduler
@@ -87,7 +87,7 @@ from . import agent_provider as agent
 
 ROOT = Path(__file__).resolve().parents[2]
 TAIPEI = timezone(timedelta(hours=8))
-JOBS = ("daily", "news", "us", "night", "statements")
+JOBS = ("daily", "news", "us", "adr", "night", "statements")
 # The locks of the scheduled runs that write stock.db (``running_jobs``): the jobs here,
 # worker.preopen's (#755), worker.premarket_ai's (#1041), worker.ai_list's (#1145) and
 # worker.ai_short's (#1231), which are not worker.job jobs.
@@ -97,6 +97,8 @@ TRIGGERS = ("scheduler", "manual", "simulation")
 # serve passes its scheduled runs 80 minutes, which end before the 23:00 trigger
 # (#466). news: well inside its 2-hour interval. us: four FinMind requests and the
 # four indexes' indicators, well inside the hour between two us times (#568, #681).
+# adr: at most five FinMind requests, none from 08:14 on (#1792); with serve's
+# backstop it is gone by 08:19, before the 08:21 AI jobs.
 # night: one futDataDown request (#1040), inside the 08:15 to 08:21 window.
 # statements: a quarter's cash flows, about 1,950 requests 3.6 seconds apart (#1643);
 # the worker stops itself at 150 minutes and the next morning's run goes on.
@@ -104,6 +106,7 @@ TIME_LIMIT_MINUTES = {
     "daily": 150.0,
     "news": 90.0,
     "us": 20.0,
+    "adr": 3.0,
     "night": 5.0,
     "statements": 160.0,
 }
@@ -112,13 +115,14 @@ JOB_COMMANDS = {
     "daily": ["daily"],
     "news": ["news"],
     "us": ["index-bars", "us-collect"],
+    "adr": ["index-bars", "adr-collect"],
     "night": ["index-bars", "futures-night"],
     "statements": ["quarterly-statements", "season"],
 }
 # Jobs that record a skip (low_memory, git_busy, already_running) in the database:
 # daily in schedule_runs, us as a skipped us_index_collect run (#568 AC-3), night as a
-# skipped futures_night_collect run (#1040).
-RECORDS_SKIPS = ("daily", "us", "night")
+# skipped futures_night_collect run (#1040), adr as a skipped us_adr_collect run (#1792).
+RECORDS_SKIPS = ("daily", "us", "adr", "night")
 # The scheduled daily's threshold (serve passes 2, news 1): a manual run without the
 # option has to start on the Docker VM, whose total memory is about 8.1 GB (#574).
 DEFAULT_MIN_FREE_MEMORY_GB = 2.0
@@ -786,7 +790,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         help="YYYY-MM-DD；news-llm 不帶（它的 --date 是篩選）",
     )
     parser.add_argument("--trigger", choices=TRIGGERS, default="scheduler")
-    parser.add_argument("--force", action="store_true", help="只給 daily、us 與 night")
+    parser.add_argument(
+        "--force", action="store_true", help="只給 daily、us、adr 與 night"
+    )
     # Passed by tasks registered before #314; the checkout is no longer pulled.
     parser.add_argument("--git-pull", action="store_true", help=argparse.SUPPRESS)
     agent.add_cli_argument(parser)
@@ -809,7 +815,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         "--time-limit-minutes",
         type=float,
         help=(
-            "單次上限；預設 daily 150、news 90（news 與 news-llm 合計）、us 20、night 5、"
+            "單次上限；預設 daily 150、news 90（news 與 news-llm 合計）、us 20、adr 3、night 5、"
             "statements 160"
         ),
     )
@@ -819,7 +825,7 @@ def argument_problem(args: argparse.Namespace) -> str | None:
     if args.job != "news" and args.skip_news_llm:
         return "--skip-news-llm applies only to the news job"
     if args.job not in RECORDS_SKIPS and args.force:
-        return "--force applies only to the daily, us and night jobs"
+        return "--force applies only to the daily, us, adr and night jobs"
     if not 1 <= args.log_retention_days <= 3650:
         return "--log-retention-days must be between 1 and 3650"
     if not 0 <= args.min_free_memory_gb <= 1024:
@@ -965,16 +971,16 @@ class _Job:
         if skip_reason and (
             job not in RECORDS_SKIPS or skip_reason == MAINTENANCE_SKIP_REASON
         ):
-            # Only daily, us and night record a skipped run in the database, and not in
+            # Only daily, us, adr and night record a skipped run in the database, and not in
             # maintenance mode: then nothing is written there (#468).
             code = 0
         else:
             step_args = list(JOB_COMMANDS[job])
             if job in RECORDS_SKIPS:
-                # us-collect and futures-night take manual or scheduler; a simulation
+                # us-collect, adr-collect and futures-night take manual or scheduler; a simulation
                 # is a manual run.
                 trigger = args.trigger
-                if job in ("us", "night") and trigger not in ("scheduler", "manual"):
+                if job != "daily" and trigger not in ("scheduler", "manual"):
                     trigger = "manual"
                 step_args += ["--trigger", trigger]
                 if args.force:
