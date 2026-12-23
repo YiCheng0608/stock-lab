@@ -1,4 +1,4 @@
-<!-- owns: API 回應的快取分類、快取鍵、回應標頭、已核實交易日的程序內快取、前端資料快取與分頁載入的規則 -->
+<!-- owns: API 回應的快取分類、快取鍵、回應標頭、同一筆同時只算一次、首頁預先算好、已核實交易日的程序內快取、前端資料快取與分頁載入的規則 -->
 # API 快取與前端載入
 
 [#1666](https://github.com/YiCheng0608/stock-lab/issues/1666)（母單 [#1661](https://github.com/YiCheng0608/stock-lab/issues/1661) 第二批第 5 項）：資料沒變就不重算、不重抓；資料日期、程式版本或任何寫入一變就換新；個人資料不進共用快取。後端在 [`backend/app/response_cache.py`](../../backend/app/response_cache.py)，前端在 [`frontend/src/dataCache.ts`](../../frontend/src/dataCache.ts)、[`frontend/src/App.tsx`](../../frontend/src/App.tsx) 的 `MarketRoute`、`StockRoute`、`DeferredChart` 與 [`frontend/src/components/Deferred.tsx`](../../frontend/src/components/Deferred.tsx)。計時欄位與基準工具見 [PERF_TIMING](../ops/PERF_TIMING.md)。
@@ -35,6 +35,21 @@
 - 台北日曆日，與該 DB（engine）本身。
 
 另有存活上限 `STOCK_API_CACHE_TTL_SECONDS`（預設 300 秒），給少數讀時鐘的畫面；筆數上限 `STOCK_API_CACHE_MAX_ENTRIES`（預設 512）與回應本文總量上限 `STOCK_API_CACHE_MAX_BYTES`（預設 64 MiB，超過時先丟最久沒用的；單筆超過上限就不存）。只存 200；錯誤、304 與非 JSON 不存。
+
+### 同一筆同時只算一次
+
+[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：同一把鍵已經有請求在算時，後來的請求等它算完，直接用那份回應（`X-Cache: hit`）。那一次失敗、被取消或不是可存的回應時，等待的請求各自計算，不會卡住。
+
+### 首頁預先算好
+
+[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：DB 有寫入後，api 程序內的一個背景工作（`HomePrewarm`，由 [`main.py`](../../backend/app/main.py) 啟動）先把首頁的共用回應算好放進快取，開首頁時就命中。個人端點（`/api/home/holdings`、`/api/ai-list`）不存，仍在開頁時計算。
+
+- **算什麼**：`HOME_SHARED_REQUESTS`，也就是瀏覽器開首頁送的共用請求（`/api/data-date`、`/api/home/summary`、`/api/candidates`、`/api/themes?board=industry&limit=5`）；和 `tools/perf/requests.json` 的 `home` 不一致時測試會失敗。做法是依序對 app 自己送 GET，路由、計算、快取鍵與 DB session 都和一般請求相同，所以內容逐位元組相同。
+- **什麼時候算**：每 2 秒看一次寫入戳。寫入戳（或台北日）變了，而且停住 6 秒，才算一輪；兩輪開始的時間至少隔 30 秒，所以 daily 連續 commit 時不會追著重算。都沒有寫入時，在存活上限的 70%（預設 210 秒）再算一輪，趕在過期之前。剛由使用者的請求算過的（不到存活上限的 20%）不重算。
+- **壞了等於沒有**：一輪裡有失敗就記一列 warning（`stock_lab.cache`），下一次再試；背景工作停掉時，每個請求照舊自己算。
+- **只讀**：每個 GET 用自己的 session，算完就關，不占著讀取，不擋 WAL 清理。
+- **不進計時檔**：預先算的請求不寫 `api_timing`，只有它在同一時間用掉的 CPU 會算進別人的 `proc_cpu_ms`（[PERF_TIMING](../ops/PERF_TIMING.md#欄位)）。
+- **開關**：`STOCK_HOME_PREWARM`（`on`／`off`）。`docker-compose.yml` 的 api 預設 `on`；程式本身不設就是關，測試固定關。`STOCK_API_CACHE=0` 時也不啟動。
 
 ### 已核實交易日（程序內）
 
@@ -73,5 +88,6 @@
 ## 回復
 
 - 後端：api 的環境設 `STOCK_API_CACHE=0` 後重啟 api，每個請求重新計算，不送共用標頭（個人端點仍送 `no-store`）。
+- 首頁預先算好：`STOCK_HOME_PREWARM=off` 後重建 api，回到開頁時才算（[首頁預先算好](#首頁預先算好)）。
 - 已核實交易日：`STOCK_SESSION_CACHE=0`，每次呼叫重讀（[已核實交易日](#已核實交易日程序內)）。
 - 前端：分頁載入可退回單一打包（`App.tsx` 的 `MarketRoute`、`StockRoute` 與 `DeferredChart` 改回靜態 import、拿掉 `vite.config.ts` 的 `manualChunks`）；或 revert #1666 的 PR。

@@ -8,13 +8,17 @@ from .api import configure_cors, router
 from .browser_gate import BrowserGate
 from .config import allowed_origins, perf_timing_enabled, public_hosts
 from .database_readiness import check_database_readiness
+from .db import engine
 from .perf_timing import PerfTiming
+from .response_cache import home_prewarm
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
+async def lifespan(app_: FastAPI):
     check_database_readiness()
-    yield
+    # The home page's shared answers, computed ahead (#1794, docs/spec/api_cache.md); off unless STOCK_HOME_PREWARM is on.
+    async with home_prewarm(app_, engine):
+        yield
 
 
 app = FastAPI(
