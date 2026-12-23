@@ -399,11 +399,15 @@ NOT_JUDGED = {
     },
     "round10_research": {"overlap_share": "listed", "overlap_summary": "listed"},
     "round5_research": {"_window_facts": "the report's counts"},
-    "mainstream_research": {
-        "build_context": "the industries", "read_members": "the industries",
-        "group_members": "the industries", "members_path": "a path",
-        "snapshot_on": "the industries",
-    },
+    # ctx.groups: the industries and the other lists, not CE1's list
+    "mainstream_research": dict.fromkeys(
+        ("build_context", "read_members", "group_members", "members_path",
+         "snapshot_on", "Context.panel", "group_of", "instrument_on"), "the industries",
+    ),
+    "industry_members": dict.fromkeys(
+        ("definitions", "definitions_sha256", "group_id", "retroactive"),
+        "the industries",
+    ),
     "explore_research": {
         "_taiex": "listed", "_turnover": "listed", "win_rate": "listed",
         "start_index": "listed",
@@ -418,7 +422,13 @@ NOT_JUDGED = {
         "_load_quarters": "no EPS", "_joined_periods": "no EPS",
     },
     "research_report": {"connect_read_only": "the connection"},
-    "app/json_storage.py": {"json_reader": "the connection"},
+    "app/json_storage.py": dict.fromkeys(
+        ("json_reader", "read_stage", "stage_path"), "the connection"
+    ),
+    "app/packed_json.py": {"_register": "the connection"},
+    "app/response_cache.py": dict.fromkeys(
+        ("_after_cursor_execute", "_on_rollback"), "the API's hooks on any engine"
+    ),
 }  # fmt: skip
 
 
