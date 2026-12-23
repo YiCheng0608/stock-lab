@@ -113,7 +113,7 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
 
    `copy.json` 的 `source` 不是 `/data/stock.db`，或 `source_latest_trading_date` 不是最近一個已收完的交易日，就不是這個 volume 的現況，不繼續。
 
-   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume，再到[證據](#4-證據)。
+   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume（`$V/ports` 到第 2 節才建，還沒有這個檔就跳過開頭讀它的 `set -a; . "$V/ports"; set +a;`，從 `dc down` 開始），再到[證據](#4-證據)。
 5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339）。
 6. **私人資料**：`db_facts.py` 對那一份副本跑，輸出存 `$OUT/facts.json`。容器：
 
