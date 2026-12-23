@@ -4858,11 +4858,17 @@ def frozen(slotted: Harness) -> Harness:
 
 # kind: what its lines look like in the whole form
 KEPT_LINES = {
-    "questions": r"未回覆的提問：1 則|  #10 經過 .*issuecomment-41",
+    "questions": r"未回覆的提問：1 則",
+    "question": r"  #10 經過 .*issuecomment-41",
     "past-due": r"  \[c1\] \[已到期\].*過期的事.*",
-    "anomalies": r"monitor：.*已停擺.*",
-    "not-read": r"(?:CLI 版本|#1 漏同步|wake listener)：.*(?:讀不到|未查完|沒在跑).*",
-    "events": r"未處理事件：.*|  \[\d+\] (?:comment|ci) .*",
+    "monitor-stopped": r"monitor：.*已停擺.*",
+    "listener": r"wake listener：沒在跑.*",
+    "cli-not-read": r"CLI 版本：.*讀不到.*",
+    "governance-not-read": r"#1 漏同步：未查完.*",
+    "events": r"未處理事件：3 個.*",
+    "event-comment": r"  立即 \[[13]\] comment #282 .*",
+    "event-ci": r"  立即 \[2\] ci PR #290 .*",
+    "event-link": r"      https://.*issues/282#issuecomment-9",
     "slots": r"名額：已用 .*#10 .*#99.*",
     "last": r"名額空缺 .*patrol exit 11.*",
 }
