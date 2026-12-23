@@ -1664,6 +1664,19 @@
       "tool_commit": "d271ccf6215885d013928698607fa551c4b6f3da",
       "definitions_sha256": "40012740192f903a4eb5f9d537bd8f50ee838c95427c23a0e5fa81f2dedf1cb5",
       "verdict": "沒有通過（探索段）"
+    },
+    {
+      "hypothesis": "CK1",
+      "tool": "round66_research",
+      "round": 66,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-23T16:37:59+00:00",
+      "report_sha256": "6154c3694eda410a644a2de43c22cc4374a8d8241824ffc8d926ff10196b7663",
+      "tool_commit": "335883de0ea1b5159d9c7e7c8b8819090fbca345",
+      "definitions_sha256": "fdeb414dda1d2289d48856d234d31293bf04fa602549007883bb7d92f19ff515",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }
