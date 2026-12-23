@@ -13,11 +13,12 @@ from types import SimpleNamespace
 
 import pytest
 from test_round64_links import _tool
-from test_round64_plan import days_of, lib, ms, pr, r61, series
+from test_round64_plan import days_of, series
 
 tool = _tool("round65_research")
-r14, r32, r55, r64 = tool.r14, tool.r32, tool.r55, tool.r64
-assert tool.r61 is r61 and tool.lib is lib
+# the modules the tool imported: another test file may have loaded newer ones
+lib, ms, pr = tool.lib, tool.ms, tool.pr
+r32, r55, r61, r64 = tool.r32, tool.r55, tool.r61, tool.r64
 
 OURS = tool.REGISTERED_CLASSES
 SESSIONS = days_of(date(2013, 3, 1), date(2014, 7, 31))
