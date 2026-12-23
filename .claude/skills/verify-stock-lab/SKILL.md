@@ -20,7 +20,7 @@ CI `verify` job（`.github/workflows/ci.yml`）每次：
 
 1. 跑 [`tools/verify/verify_plan.py`](../../../tools/verify/verify_plan.py)，依 PR 改到的檔案決定要驗哪幾頁（規則在 [features 驗證範圍](features/README.md#驗證範圍)），plan 寫進 job summary。一頁都不用驗時其餘步驟全部跳過，job 仍以 success 結束。每晚排程（`schedule`）與手動觸發（`workflow_dispatch`）以 `--event` 選全部五頁。
 2. 裝截圖用的 CJK 字型（[`tools/verify/install_fonts.sh`](../../../tools/verify/install_fonts.sh)，見下方[診斷](#診斷)），用 `fixture_db.py` 建假資料庫，建置前端，在 runner 上起 API 與 vite preview（[`tools/verify/vite.preview.mjs`](../../../tools/verify/vite.preview.mjs)）。
-3. 跑 `page_checks.py --fixture --pages <plan 的頁>`：每頁的 `CI` 檢查，加上 `API` 檢查（頁面用到的 API 回應等於 `fixture_data.EXPECTED`）。結果是三態（[features 三態與上游](features/README.md#三態與上游)）；假資料庫每個值都在，所以 `--fixture` 下無法判定也讓 job 失敗。`KNOWN_FAILURES` 列出的已知產品缺陷只在失敗訊息含登記的片段時照報而不讓 job 失敗（[已知失敗](features/README.md#已知失敗)），修好後要從清單移除。
+3. 跑 `page_checks.py --fixture --pages <plan 的頁>`：每頁的 `CI` 檢查，加上 `API` 檢查（頁面用到的 API 回應等於 `fixture_data.EXPECTED`）與 `回應` 檢查（截圖期間沒有 5xx、沒有超過 10 秒的 `/api/` 請求，[三態與上游](features/README.md#三態與上游)）。結果是三態（[features 三態與上游](features/README.md#三態與上游)）；假資料庫每個值都在，所以 `--fixture` 下無法判定也讓 job 失敗。`KNOWN_FAILURES` 列出的已知產品缺陷只在失敗訊息含登記的片段時照報而不讓 job 失敗（[已知失敗](features/README.md#已知失敗)），修好後要從清單移除。
 4. 結果寫進 job summary；`out/`（API JSON、截圖、`summary.md`、`results.json`）與 `logs/` 上傳成 artifact `verify-<attempt>`，保留 14 天。
 
 ### 診斷
@@ -152,7 +152,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 約 3～5 分鐘。exit 0 沒有失敗（可能有無法判定）、1 有失敗、2 是 features 檔與程式不一致（加了 `--g7` 而前置不符也是 2；不跑檢查；features 不一致時五個導覽判無法判定並附 stderr）。輸出：`summary.md`（開頭是程式版本、個股 `E`／`S` 的來源、截圖並行數、三態計數、API 有 5xx 時的環境段落與人工檢查樣本，接著每頁每條檢查的三態結果與證據）、`results.json`、`environment.json`、`api/`、`shots/`、`manual/`（人工檢查樣本）。
 
-真資料模式不加 `--jobs` 時一次只開 1 個瀏覽器（`--fixture` 是 4）。**有其他長時間容器在跑時**（回測、另一個任務的 rebuild 等，先 `docker stats --no-stream` 看 CPU）不要加大 `--jobs`：#606 在另一個容器占滿一顆 CPU 時用 `--jobs 4`，API 連線池逾時 35 次、G1／S1／A1 失敗，同一份副本 `--jobs 1` 311 秒全過。API 仍回 5xx 時程式會重截並直接 GET 確認，記成「無法判定（環境）」而不是失敗（[三態與上游](features/README.md#三態與上游)）；summary 開頭的環境段落有 URL 與次數，原因類別選工具缺口，等主機空下來再跑一次。
+真資料模式不加 `--jobs` 時一次只開 1 個瀏覽器（`--fixture` 是 4）。**有其他長時間容器在跑時**（回測、另一個任務的 rebuild 等，先 `docker stats --no-stream` 看 CPU）不要加大 `--jobs`：#606 在另一個容器占滿一顆 CPU 時用 `--jobs 4`，API 連線池逾時 35 次、G1／S1／A1 失敗，同一份副本 `--jobs 1` 311 秒全過。API 仍回 5xx 時程式會重截並直接 GET 確認，讀頁面的檢查記成「無法判定（環境）」而不是失敗；該頁的 `回應` 檢查仍判失敗，重截成功也算（[三態與上游](features/README.md#三態與上游)）；summary 開頭的環境段落有 URL 與次數，原因類別選工具缺口，等主機空下來再跑一次。
 
 ### 3. 人工檢查與判讀
 
@@ -166,7 +166,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 - 比對 API 字串與頁面文字前，兩邊都把空白正規化：換行（`\r`、`\n`）、全形空白（U+3000）、不換行空白（U+00A0）等 Unicode 空白與連續半形空白換成一個半形空白、去頭尾空白（瀏覽器的頁面文字會改寫空白）。tab 不動：表格列以 tab 分欄，檢查裡的 `\t` 就是 tab。
 - 「下一行」指下一個非空白行（頁面文字有很多空行）。
-- 截圖 JSON 的 `ready` 為 false、`missingClicks` 非空，或該頁依賴的 API 非 200 → 依賴它的檢查判「無法判定」（不是失敗），原因寫哪個 URL；API 5xx 是否算環境見[三態與上游](features/README.md#三態與上游)。`ready` 為 false 時，截圖 JSON 的 `pendingRequests` 列出最後一次等到逾時時仍沒完成的請求（`url`、`method`、送出後的 `seconds`，最多 20 個；#1351），`page_checks.py` 每個「未 ready」訊息都把它接在後面（`仍在等 N 個請求：…`）。`pendingRequests` 空的時候：`missingClicks` 非空就是點擊的元素不在（沒有任何等待逾時）；否則是頁面還有 `.skeleton`／`[aria-busy="true"]`，或 `--wait-for` 的元素沒出現。
+- 截圖 JSON 的 `ready` 為 false、`missingClicks` 非空，或該頁依賴的 API 非 200 → 依賴它的檢查判「無法判定」（不是失敗），原因寫哪個 URL；API 5xx 是否算環境、以及 5xx 與超過 10 秒的請求另由 `回應` 檢查判失敗，見[三態與上游](features/README.md#三態與上游)。`apiRequests` 列出該寬度最慢的 20 個 `/api/` 請求（`url`、`status`、`seconds`），`apiRequestCount` 是總數。`ready` 為 false 時，截圖 JSON 的 `pendingRequests` 列出最後一次等到逾時時仍沒完成的請求（`url`、`method`、送出後的 `seconds`，最多 20 個；#1351），`page_checks.py` 每個「未 ready」訊息都把它接在後面（`仍在等 N 個請求：…`）。`pendingRequests` 空的時候：`missingClicks` 非空就是點擊的元素不在（沒有任何等待逾時）；否則是頁面還有 `.skeleton`／`[aria-busy="true"]`，或 `--wait-for` 的元素沒出現。
 - 頁面文字與 API／DB 不一致 → 失敗，證據寫兩邊的值。
 - 無資料時檢查的是空狀態文案，不是無法判定。
 - 日期寫法：`D` 為 `YYYY-MM-DD`，`D/` 為同一天的 `YYYY/MM/DD`。

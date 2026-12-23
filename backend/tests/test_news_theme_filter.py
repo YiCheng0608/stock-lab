@@ -1,0 +1,349 @@
+"""``/api/news`` keeps one theme's news without asking every item for its themes (#1824).
+
+The request used to run several statements per stored item (about 70,000 on the production copy, 49 to
+62 seconds, past nginx's 60 as 504).  One test pins the statement count to the page, whatever the list
+holds; the others compare the SQL condition with ``_news_theme_ids``, the per-item rule the news cards
+still use, so the two cannot drift apart.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import JSON, create_engine, event, select, text
+from sqlalchemy.orm import sessionmaker
+
+import app.api as api_module
+import app.main as main_module
+from app.db import enable_sqlite_foreign_keys
+from app.main import app
+from app.migrations import upgrade_database
+from app.models import Event, GroupMembership, Instrument, NewsItem, ThemeGroup
+from app.taxonomy import INDUSTRY_DISPLAY_ZH, canonical_group_id
+
+DAY = date(2026, 10, 1)
+SEMI = canonical_group_id("industry", "Semiconductor")
+SHIPPING = canonical_group_id("industry", "Shipping")
+SOURCE = "official|exchange=TWSE"
+
+
+@pytest.fixture
+def engine(tmp_path):
+    engine = create_engine(f"sqlite:///{(tmp_path / 'news.db').as_posix()}")
+    enable_sqlite_foreign_keys(engine)
+    upgrade_database(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db(engine):
+    with sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)() as db:
+        yield db
+
+
+@pytest.fixture
+def client(engine, monkeypatch):
+    make = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+    def override_get_db():
+        with make() as session:
+            yield session
+
+    monkeypatch.setattr(main_module, "check_database_readiness", lambda: None)
+    # The rows below are written as they are to be read; a projection would rewrite them.
+    monkeypatch.setattr(api_module, "ensure_news_projection", lambda db: False)
+    app.dependency_overrides[api_module.get_db] = override_get_db
+    with TestClient(app, base_url="http://127.0.0.1:8000") as test_client:
+        yield test_client
+    app.dependency_overrides.pop(api_module.get_db, None)
+
+
+@contextmanager
+def statements(engine):
+    sent: list[str] = []
+
+    def before(_conn, _cursor, statement, _params, _context, _many):
+        sent.append(statement)
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        yield sent
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+
+
+def industry(db, label, **overrides):
+    values = {
+        "id": canonical_group_id("industry", label),
+        "name": f"Industry · {label}",
+        "display_name_zh": INDUSTRY_DISPLAY_ZH[label],
+        "group_type": "official_industry",
+        "name_status": "official",
+        "active": True,
+        **overrides,
+    }
+    db.add(ThemeGroup(**values))
+    db.flush()
+
+
+def stock(db, symbol, label="Semiconductor", exchange="TWSE"):
+    row = Instrument(
+        exchange=exchange,
+        symbol=symbol,
+        name=symbol,
+        instrument_type="stock",
+        industry=label,
+        status="active",
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def member(db, group_id, item, start=date(2020, 1, 1), end=None, source=SOURCE):
+    db.add(
+        GroupMembership(
+            group_id=group_id,
+            instrument_id=item.id,
+            valid_from=start,
+            valid_to=end,
+            source=source,
+        )
+    )
+    db.flush()
+
+
+def news(db, key, *, of=None, day=DAY, **overrides):
+    """A news item: of a stock's event on ``day``, or a feed item without an event."""
+
+    event_id = None
+    if of is not None:
+        row = Event(
+            instrument_id=of.id,
+            event_date=day,
+            event_type="material",
+            title=key,
+            source="mops_material_information",
+        )
+        db.add(row)
+        db.flush()
+        event_id = row.id
+    values = {
+        "canonical_key": key,
+        "source_name": "fixture",
+        "title": key,
+        "event_id": event_id,
+        "display_time": datetime(2026, 10, 1, 9),
+        "time_basis": "published",
+        "time_precision": "datetime",
+        "collected_at": datetime(2026, 10, 1, 10),
+        **overrides,
+    }
+    db.add(NewsItem(**values))
+    db.flush()
+
+
+def listed(client, **params):
+    """The titles of every page, two items a page, and the total of the first."""
+
+    titles, total, cursor = [], None, None
+    while True:
+        query = {"limit": 2, **params, **({"cursor": cursor} if cursor else {})}
+        response = client.get("/api/news", params=query)
+        assert response.status_code == 200, response.text
+        body = response.json()
+        titles += [item["title"] for item in body["items"]]
+        total = body["meta"]["total"] if total is None else total
+        cursor = body["meta"]["next_cursor"]
+        if not cursor:
+            return titles, total
+
+
+@pytest.mark.parametrize(
+    "params",
+    [{"theme_id": SEMI}, {}, {"q": "item"}, {"symbol": "2330"}, {"theme_id": "none"}],
+    ids=["theme", "all", "q", "symbol", "unknown-theme"],
+)
+def test_the_statement_count_does_not_grow_with_the_news(db, engine, client, params):
+    industry(db, "Semiconductor")
+    tsmc = stock(db, "2330")
+    member(db, SEMI, tsmc)
+
+    def add(first, last):
+        for n in range(first, last):
+            at = datetime(2026, 10, 1) - timedelta(minutes=n)
+            symbols = {"symbols_json": ["2330"]}
+            if n % 2:
+                news(db, f"item {n:03d}", of=tsmc, display_time=at, **symbols)
+            else:
+                news(
+                    db,
+                    f"item {n:03d}",
+                    display_time=at,
+                    theme_ids_json=[SEMI],
+                    **symbols,
+                )
+            # A row from before the stored display time: its order comes from the event's date.
+            old = tsmc if n % 2 else None
+            news(
+                db, f"old {n:03d}", of=old, display_time=None, time_basis="x", **symbols
+            )
+        db.commit()
+
+    def count():
+        with statements(engine) as sent:
+            response = client.get("/api/news", params={"limit": 10, **params})
+        assert response.status_code == 200, response.text
+        return len(sent), response.json()["meta"]["total"]
+
+    add(0, 20)
+    few, few_total = count()
+    add(20, 200)
+    many, many_total = count()
+    assert many == few, (
+        f"{few} statements for {few_total} items, {many} for {many_total}"
+    )
+    if params.get("theme_id") != "none":
+        assert many_total == few_total * 10
+
+
+@pytest.fixture
+def mixed(db):
+    """Members inside and outside their period, and every kind of relation that must not count."""
+
+    industry(db, "Semiconductor")
+    industry(db, "Shipping", name_status="pending")
+    db.add(ThemeGroup(id="closed", name="closed", active=False))
+    db.flush()
+    now, left, unsourced, moved, twice = (
+        stock(db, symbol) for symbol in ("2330", "2303", "2454", "2603", "3711")
+    )
+    member(db, SEMI, now, start=DAY)
+    member(db, SEMI, left, end=DAY)
+    member(db, SEMI, unsourced, source="official")
+    moved.industry = "Shipping"
+    member(db, SEMI, moved)
+    member(db, SHIPPING, moved)
+    member(db, SEMI, twice, start=date(2020, 1, 1), end=date(2026, 9, 1))
+    member(db, SEMI, twice, start=date(2026, 8, 1))
+    outsider = stock(db, "1101")
+    before, after = DAY - timedelta(days=1), DAY + timedelta(days=1)
+    news(db, "first day", of=now)
+    news(db, "before the first day", of=now, day=before)
+    news(db, "last day", of=left)
+    news(db, "after the last day", of=left, day=after)
+    news(db, "membership without its exchange", of=unsourced)
+    news(db, "stock of another industry", of=moved)
+    news(db, "two periods", of=twice, day=date(2026, 8, 15))
+    # An item with an event is judged by the membership, never by what is stored on it.
+    news(db, "no member, stored theme", of=outsider, theme_ids_json=[SEMI])
+    news(db, "conflict", of=now, time_consistency="conflict")
+    news(db, "conflict feed", theme_ids_json=[SEMI], time_consistency="conflict")
+    news(db, "feed", theme_ids_json=[SHIPPING, SEMI])
+    news(db, "feed of a pending theme", theme_ids_json=[SHIPPING, "closed"])
+    news(db, "feed of a longer id", theme_ids_json=[f"{SEMI}0", f"x{SEMI}"])
+    news(db, "feed without themes", theme_ids_json=[])
+    news(db, "feed with null", theme_ids_json=JSON.NULL)
+    news(db, "hidden", theme_ids_json=[SEMI], status="hidden")
+    db.commit()
+
+
+def test_a_theme_keeps_the_news_the_item_rule_gives_it(db, client, mixed):
+    rows = db.scalars(select(NewsItem).where(NewsItem.status == "active")).all()
+    for theme_id in (SEMI, SHIPPING, "closed", "no-such-theme"):
+        by_rule = {
+            row.title for row in rows if theme_id in api_module._news_theme_ids(db, row)
+        }
+        titles, total = listed(client, theme_id=theme_id)
+        assert (set(titles), len(titles), total) == (
+            by_rule,
+            len(by_rule),
+            len(by_rule),
+        )
+        if theme_id == SEMI:
+            assert by_rule == {"first day", "last day", "two periods", "feed"}
+        else:
+            assert by_rule == set()
+
+
+def test_a_theme_never_lists_conflicting_times(client, mixed):
+    assert listed(client, time_consistency="conflict")[1] == 2
+    assert listed(client, time_consistency="conflict", theme_id=SEMI) == ([], 0)
+
+
+def test_a_duplicate_outside_the_theme_does_not_hide_the_themes_item(db, client):
+    """Only a kept item takes its cluster; the newer one here is not the theme's."""
+
+    industry(db, "Semiconductor")
+    newer = datetime(2026, 10, 1, 12)
+    news(db, "elsewhere", dedupe_cluster_id="c", display_time=newer)
+    news(db, "in the theme", dedupe_cluster_id="c", theme_ids_json=[SEMI])
+    news(db, "again", dedupe_cluster_id="c", theme_ids_json=[SEMI], display_time=None)
+    db.commit()
+    assert listed(client, theme_id=SEMI) == (["in the theme"], 1)
+    assert listed(client) == (["elsewhere"], 1)
+
+
+def test_an_item_without_a_stored_time_is_ordered_by_its_events_date(db, client):
+    tsmc = stock(db, "2330")
+    untimed = {"display_time": None, "time_basis": "x", "of": tsmc}
+    news(db, "event of the 2nd", day=date(2026, 10, 2), **untimed)
+    news(db, "event of the 1st", day=date(2026, 9, 30), **untimed)
+    news(db, "stored on the 1st")
+    db.commit()
+    assert listed(client)[0] == [
+        "event of the 2nd",
+        "stored on the 1st",
+        "event of the 1st",
+    ]
+
+
+def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
+    """``_news_theme_ids`` finds no event and falls back; the outer join must do the same."""
+
+    industry(db, "Semiconductor")
+    db.commit()
+    db.execute(text("PRAGMA foreign_keys=OFF"))  # else the row cannot be written
+    news(db, "event gone", event_id=999, theme_ids_json=[SEMI])
+    news(db, "event gone, no theme", event_id=998)
+    db.commit()
+    rows = db.scalars(select(NewsItem)).all()
+    assert len(rows) == 2 and db.get(Event, 999) is None
+    by_rule = [r.title for r in rows if SEMI in api_module._news_theme_ids(db, r)]
+    assert listed(client, theme_id=SEMI) == (by_rule, 1) == (["event gone"], 1)
+
+
+def test_the_memberships_are_found_by_stock_not_once_per_member(db, engine, client):
+    """``rowid=?`` in the plan is a lookup per member for every news item: 1.4 s instead of 0.33 s (#1824)."""
+
+    industry(db, "Semiconductor")
+    stocks = [stock(db, f"{2300 + n}") for n in range(30)]
+    for item in stocks:
+        member(db, SEMI, item)
+        news(db, f"of {item.symbol}", of=item)
+    db.commit()
+    sent = []
+
+    def before(_conn, _cursor, statement, parameters, _context, _many):
+        if "json_each" in statement:
+            sent.append((statement, parameters))
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        assert client.get("/api/news", params={"theme_id": SEMI}).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    [(statement, parameters)] = sent
+    with engine.connect() as connection:
+        plan = [
+            row[-1]
+            for row in connection.exec_driver_sql(
+                f"EXPLAIN QUERY PLAN {statement}", parameters
+            )
+        ]
+    [found] = [line for line in plan if "group_memberships" in line]
+    assert "instrument_id=?" in found and "rowid=?" not in found, plan
