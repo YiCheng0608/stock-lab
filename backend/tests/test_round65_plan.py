@@ -1,7 +1,7 @@
 """tools/research/round65_research.py: CJ1's list, account and listed parts (#1810).
 
-docs/spec/evidence.md 第六十五輪：CJ1, points 1, 2 and 6～9 and the listed parts,
-by hand on made-up bars and patents; the questions before the exploration.
+docs/spec/evidence.md 第六十五輪：CJ1, points 1, 2, 6～9 and 11 and the
+listed parts, by hand on made-up bars and patents; the questions before the exploration.
 ``orig`` itself is in test_round65_signal.py.
 """
 
@@ -143,6 +143,24 @@ def test_a_company_without_five_valued_patents_is_in_the_benchmark_only(monkeypa
     event = planned.events[0]
     assert (event["patented"], event["no_patent"], event["few"]) == (2, 1, 1)
     assert event["tie"] is None  # the list is not full
+
+
+def test_a_financial_company_is_not_left_out(monkeypatch):
+    """第 11 點: 3 is in T's financial group, with the largest orig."""
+
+    rows = [p for i, n in ((1, 2), (2, 1), (3, 9)) for p in patents_of(i, *[n] * 5)]
+    ctx = plan_ctx(rows, range(1, 5))
+    label = ms.im.GROUP_LABELS["TWSE"]["17"]
+    group, (exchange, symbol, _name) = ms.im.group_id(label), ctx.panel.symbols[3]
+    member = ms.Member(exchange, "17", label, group, symbol, False)
+    ctx.groups = ms.build_context(
+        SimpleNamespace(panel=ctx.panel), {date(2013, 6, 3): [member]}
+    )
+    assert ms.group_members(ctx.groups, T)[0] == {group: {3}}
+    planned = plan(ctx, monkeypatch)
+    assert planned.picks[AT] == planned.subset[AT] == [3, 1, 2]
+    assert 3 in planned.population[AT]
+    assert planned.events[0]["industries"]["top"] == [[group, 1]]
 
 
 def test_a_patent_available_the_session_after_t_is_not_in_ts_list(monkeypatch):

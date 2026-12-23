@@ -3065,9 +3065,9 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
   - 探索段前先提問的情況，出現任一種就在工具單提問、不跑探索段：段內交易日數、有淨值的日數或 T 和登記段不同、兩種日曆數的 T 不同；任一個 T 的有值檔數差超過 10% 或不足 20；資料的檢查有非預期的值；重疊用的模組版本不是第 1 版。名稱對照或四張美國專利表的列數不同時，讀日線之前就拒絕
 - **探索**：`--segment exploration --hypotheses CJ1 --out <目錄>`，每個版本只跑一次。**驗證**：`--segment validation --exploration-report <explore.json> --exploration-sha256 <公開留言裡的雜湊> --exploration-url <公開連結>`，只跑一次；判「通過」才釋放驗證段的 panel、另跑已用段。
 - **出錯時**：同 `round61_research`，終端只印錯誤的類型與時間，訊息寫在輸出目錄的 `error.log`（可能有股票代號，只留本機），exit 1。
-- **測試**：`backend/tests/test_round65_signal.py`（登記段第 2～6、10 點與名稱對照的手算 fixture）、`test_round65_plan.py`（第 1、2、6～9 點、另列與提問條件）、`test_round65_runs.py`（在 `test_round61_research.py` 的 fixture DB 上跑三段與 `--coverage-only`、名單重算、改掉某個 T 之後的資料那個 T 的各欄不變、判定的輸入、追蹤判定跑到的函式都在雜湊裡、只跑一次、各種拒絕、公開檔沒有代號與名稱）、`test_round65_definitions.py`（登記的數字、雜湊隨每個定義值變、命令列與 import 相同）。
+- **測試**：`backend/tests/test_round65_signal.py`（登記段第 2～6、10 點與名稱對照的手算 fixture）、`test_round65_plan.py`（第 1、2、6～9、11 點、另列與提問條件）、`test_round65_runs.py`（在 `test_round61_research.py` 的 fixture DB 上跑三段與 `--coverage-only`、名單重算、改掉某個 T 之後的資料那個 T 的各欄不變、判定的輸入、追蹤判定跑到的函式都在雜湊裡、只跑一次、各種拒絕、公開檔沒有代號與名稱）、`test_round65_definitions.py`（登記的數字、雜湊隨每個定義值變、命令列與 import 相同）。
 
-**`round65_research` 的版本**：`round65_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、6 月底 T 與分段的規則、專利種類、可得日條件、窗口、歸屬的規則、名稱對照的雜湊與四張表的列數、分類版本、不算的 `Y` 部、`H10*` 的併法、算不出值的專利、最少 5 件、四捨五入位數、缺值原因與順序、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round65_research.hashed_functions` 各函式原始碼的 sha256、`round61_research.PRODUCT_CODE` 列的產品函式原始碼與常數；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
+**`round65_research` 的版本**：`round65_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、6 月底 T 與分段的規則、專利種類、可得日條件、窗口、歸屬的規則、名稱對照的雜湊與四張表的列數、分類版本、不算的 `Y` 部、`H10*` 的併法、算不出值的專利、最少 5 件、四捨五入位數、缺值原因與順序、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round65_research.hashed_functions` 各函式原始碼的 sha256、`round64_research` 只收用到的 `ce1_names` 與 `month_returns` 的原始碼（CH1 改自己的定義不會讓 CJ1 的雜湊變）、`round61_research.PRODUCT_CODE` 列的產品函式原始碼與常數；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |

@@ -424,8 +424,8 @@ EVENT_NAMES = {
 }
 CHECK_NAMES = {
     "self_cited": "引用自己的專利（引證列）",
-    "both": "一列同時有 `instrument_id` 與 `parent_instrument_id`",
-    "rules": "`available_rule` 不是已知兩種的專利",
+    "both": "一列同時有 `instrument_id` 與 `parent_instrument_id`（整張表）",
+    "rules": "`available_rule` 不是已知兩種的專利（整張表）",
     "late": "窗口內的專利到 T 還不可得",
     "patents": "公司的發明專利（只列出）",
     "companies": "對到多家的專利（只列出）",
@@ -478,9 +478,10 @@ def _overlap_definitions() -> dict[str, Any]:
         AQ2: [r32.HYPOTHESES[AQ2], r32.VERSION, r32.definitions_sha256()],
         AB1: [r20.HYPOTHESES[AB1], r20.VERSION, r20.definitions_sha256()],
         BU1: [r55.HYPOTHESES[BU1], r55.VERSION, r55.definitions_sha256()],
-        "code": _sources([r64.ce1_names, r61.first_names, r61.bu1_names, r61.bu1_event,
-                          r55.aq2_order, r32.other_names, r14.quarter_events,
-                          joined_statements]),
+        # of round64_research only what is used: CH1's own changes are not CJ1's
+        "code": _sources([r64.ce1_names, r64.month_returns, r61.first_names,
+                          r61.bu1_names, r61.bu1_event, r55.aq2_order,
+                          r32.other_names, r14.quarter_events, joined_statements]),
         "share": [r10.VERSION, r10.definitions_sha256()],
     }  # fmt: skip
 
@@ -542,7 +543,7 @@ def definitions() -> dict[str, Any]:
                 "mainstream": [ms.MEMBERS_SHA256, ms.REMAP_2023, ms.REMAP_BEFORE],
                 "tools": {
                     module.__name__: [module.VERSION, module.definitions_sha256()]
-                    for module in (r5, r14, r15, r23, r37, r50, r64)
+                    for module in (r5, r14, r15, r23, r37, r50)
                 },
                 "registered": [
                     REGISTERED_DAYS,

@@ -284,14 +284,18 @@ CHANGES = [
     (pr, "FEE", 0.001),
     (pr, "TAX", 0.0015),
     (pr, "REDUCTION_RULE", "another"),
+    (pr, "REDUCTION_TABLE", "halts"),
+    (pr, "REDUCTION_REASONS", pr.REDUCTION_REASONS[:1]),
+    (pr, "REDUCTION_FIELDS", pr.REDUCTION_FIELDS[::-1]),
     (pr, "reduction_prices", _another),
     (pr, "Reduction", _another),
     (r61, "PRODUCT_CODE", {}),
     (er, "LIMIT", Fraction(1, 20)),
+    (er, "LIMIT_BEFORE_WIDENING", Fraction(1, 20)),
     (er, "LIMIT_WIDENED_ON", date(2015, 6, 2)),
     # the imported tools and the shared constants
     *((module, "VERSION", 9) for module in (ex, ms, r5, r10, r14, r15, r20, r23, r32, r37,
-                                            r42, r50, r55, r61, r64)),
+                                            r42, r50, r55, r61)),
     (lib, "LIQUIDITY_WINDOW", 19),
     (lib, "SHARES_PER_LOT", 100),
     (report, "PRODUCT_FACTOR_ACTIONS", ()),
@@ -330,6 +334,7 @@ CHANGES = [
     (tool, "PICK_FIELDS", tool.PICK_FIELDS[:-1]),
     (tool, "joined_statements", _another),
     (r64, "ce1_names", _another),
+    (r64, "month_returns", _another),
     (r55, "aq2_order", _another),
     (r32, "other_names", _another),
     (r61, "bu1_names", _another),
@@ -352,6 +357,16 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
             assert _definitions_sha256(m) != before, (module.__name__, name)
     with monkeypatch.context() as m:
         assert _definitions_sha256(m) == before
+
+
+def test_ch1s_own_changes_leave_the_hash(monkeypatch):
+    """PR #1811 review: CH1 is still open, and CJ1's exploration runs once."""
+
+    before = tool.definitions_sha256()
+    monkeypatch.setattr(r64, "VERSION", 9)
+    monkeypatch.setattr(r64, "HYPOTHESES", {})
+    monkeypatch.setattr(r64, "definitions_sha256", lambda: "0" * 64)
+    assert tool.definitions_sha256() == before
 
 
 def test_the_hash_holds_the_products_factors_and_ticks(monkeypatch):
