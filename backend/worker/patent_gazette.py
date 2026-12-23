@@ -1887,7 +1887,7 @@ def build_name_map(
     known = set(symbols.values())
     listed, listing_day = listing_names(db)
     if heads is None:
-        heads = archive_heads(db, known, log)
+        heads = whole_heads(db, archive_heads(db, known, log))
     filed, formers = filing_names(heads, known, listed)
     entries: list[NameEntry] = []
     # The latest filing name against today's list: how far the two sources agree.

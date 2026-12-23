@@ -1410,7 +1410,9 @@ def test_the_map_from_stored_heads_is_the_archives_map(factory, tmp_path):
         list(pg.read_heads([paths[0], paths[0]]))
 
 
-@pytest.mark.parametrize("lack", ["a part not given", "an archive not read"])
+@pytest.mark.parametrize(
+    "lack", ["a part not given", "an archive not read", "no heads, one not read"]
+)
 def test_heads_of_other_archives_than_the_stored_write_no_map(
     factory, tmp_path, monkeypatch, lack
 ):
@@ -1440,12 +1442,14 @@ def test_heads_of_other_archives_than_the_stored_write_no_map(
     whole = pg.run_name_map(str(target.parent), heads=paths)
     assert (whole["status"], whole["entries"]) == ("success", 2)
     before = target.read_bytes()
-    given = paths
+    given: list[str] | None = paths
     if lack == "a part not given":
         given = paths[:1]
     else:
         Path(stored[1].payload_path).unlink()
         assert write(2) == "partial"
+    if lack == "no heads, one not read":
+        given = None  # the archives themselves
     refused = pg.run_name_map(str(target.parent), heads=given)
     assert refused["status"] == "refused"
     assert f"no filing of raw payloads [{stored[1].id}]" in refused["error"]
