@@ -413,6 +413,67 @@ def test_the_listener_answers_the_engineer_terminals(h) -> None:
 
 
 @needs_exec_orca
+def test_a_worktree_on_another_branch_is_answered_by_its_folder(h) -> None:
+    """#1799: /worktrees and /terminals hold a task-<n>-* worktree whatever branch it is
+    on, detached too, with its folder's name and no other part of the path."""
+    h.answer(
+        "orca_worktree_list",
+        {
+            "ok": True,
+            "result": {
+                "worktrees": [
+                    {"path": "C:/u/stock-lab", "branch": "refs/heads/master"},
+                    {"path": "C:/u/docs-x", "branch": "refs/heads/docs/x"},
+                    {"path": "C:\\u\\task-10-x\\", "branch": "refs/heads/local/x"},
+                    {"path": "C:/u/task-11-y", "branch": ""},
+                ]
+            },
+        },
+    )
+    one = _fresh(h)
+    try:
+        assert one.post("/worktrees") == (
+            200,
+            {
+                "ok": True,
+                "result": {
+                    "worktrees": [
+                        {"branch": "", "path": "task-11-y"},
+                        {"branch": "refs/heads/local/x", "path": "task-10-x"},
+                    ]
+                },
+            },
+        )
+        assert "worktrees count=2" in one.log()
+    finally:
+        one.stop()
+    row = {"agentIdentity": "claude", "title": "t"}
+    rows = [
+        {**row, "handle": "term_a", "branch": "refs/heads/local/x"},
+        {**row, "handle": "term_b", "branch": None},
+        {**row, "handle": "term_c", "branch": "refs/heads/docs/x"},
+    ]
+    for one_row, folder in zip(rows, ("task-10-x", "task-11-y", "docs-x")):
+        one_row["worktreePath"] = f"C:/u/{folder}"
+    h.answer("orca_terminal_list", {"ok": True, "result": {"terminals": rows}})
+    h.answer("orca_terminal_show", {"ok": True, "result": {"terminal": {}}})
+    one = _fresh(h)
+    try:
+        _, answer = one.post("/terminals")
+    finally:
+        one.stop()
+    assert answer["result"]["terminals"] == [
+        {
+            "handle": "term_a",
+            "branch": "refs/heads/local/x",
+            "worktreePath": "task-10-x",
+            "title": "t",
+        },
+        {"handle": "term_b", "branch": "", "worktreePath": "task-11-y", "title": "t"},
+    ]
+
+
+@needs_exec_orca
 def test_the_worktrees_are_the_task_branches_and_no_list_is_no_slot_event(
     h, listener
 ) -> None:
@@ -424,7 +485,9 @@ def test_the_worktrees_are_the_task_branches_and_no_list_is_no_slot_event(
             200,
             {
                 "ok": True,
-                "result": {"worktrees": [{"branch": "refs/heads/task/338-a"}]},
+                "result": {
+                    "worktrees": [{"branch": "refs/heads/task/338-a", "path": "a"}]
+                },
             },
         ),
         "fail",

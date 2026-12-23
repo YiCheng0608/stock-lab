@@ -120,12 +120,15 @@ from coordinator_json import (
     WORKFLOW,
     cancelled_run,
     coordinator_comment,
+    folder_name,
     latest_checks,
     newest_ci_run,
+    on_task_branch,
     one_line,
     pr_line,
     run_gate,
     run_id,
+    task_issue,
     without_mark,
 )
 
@@ -541,10 +544,34 @@ def gh_refused_events(now: float, refused: str | None) -> list[dict]:
     ]
 
 
+def _task_rows(worktrees) -> list[tuple[str, str]]:
+    """(name, branch now) per task worktree (coordinator_json.task_issue, #1799) of an
+    Orca worktree listing. The name is its task/<n>-* branch; on another branch or
+    detached (branch ""), the one its folder task-<n>-<slug> was made for, so switching
+    a worktree's branch does not change the set. A row without a path (a listener
+    from before #1799) goes by its branch alone."""
+    rows = []
+    for w in (worktrees.get("result") or {}).get("worktrees") or []:
+        if not isinstance(w, dict):
+            continue
+        path = w.get("path") if isinstance(w.get("path"), str) else ""
+        ref = w.get("branch") if isinstance(w.get("branch"), str) else ""
+        issue = task_issue(path, ref)
+        if issue is None:
+            continue
+        branch = ref.removeprefix("refs/heads/")
+        name = branch
+        if not on_task_branch(issue, branch):
+            name = "task/" + folder_name(path)[len("task-") :]
+        rows.append((name, branch))
+    return sorted(rows)
+
+
 def task_worktree_count(worktrees) -> int | None:
-    """The task/ worktrees of an Orca listing, or None when it was not read."""
-    branches = task_branches(worktrees)
-    return None if branches is None else len(branches)
+    """The task worktrees of an Orca listing, or None when it was not read."""
+    if not isinstance(worktrees, dict) or worktrees.get("ok") is not True:
+        return None
+    return len(_task_rows(worktrees))
 
 
 def slot_events(worktrees: dict, state: dict, now: float) -> tuple[list[dict], dict]:
@@ -555,25 +582,28 @@ def slot_events(worktrees: dict, state: dict, now: float) -> tuple[list[dict], d
     was dropped as a duplicate: nobody was woken for a night (#1582). Fewer worktrees
     than SLOTS, outside the daily window; one found in the window is recorded on the
     first poll after it (the key holds the time it was seen)."""
-    branches = sorted(
-        (w.get("branch") or "")[len("refs/heads/") :]
-        for w in ((worktrees.get("result") or {}).get("worktrees") or [])
-        if isinstance(w, dict)
-        and (w.get("branch") or "").startswith("refs/heads/task/")
-    )
-    key = _short(" ".join(branches))
+    rows = _task_rows(worktrees)
+    key = _short(" ".join(name for name, _ in rows))
     since = state.get("slot_set_since")
     if state.get("slot_set") != key or not isinstance(since, str):
         since = iso(now)
     kept = {"slot_set": key, "slot_set_since": since}
-    if len(branches) >= SLOTS or in_daily(now):
+    if len(rows) >= SLOTS or in_daily(now):
         return [], kept
-    names = "、".join(branches) or "無"
+    names = (
+        "、".join(
+            name
+            if name == now_on
+            else f"{name}（在別的分支 {now_on or 'detached HEAD'}）"
+            for name, now_on in rows
+        )
+        or "無"
+    )
     event = make_event(
         f"slots:{key}:{since}",
         "slots",
         "並行名額",
-        f"task worktree {len(branches)} 個（上限 {SLOTS}）：{names}",
+        f"task worktree {len(rows)} 個（上限 {SLOTS}）：{names}",
         "",
         tier=NOW,
     )
@@ -720,15 +750,12 @@ def gone_branches(
 
 
 def task_branches(worktrees) -> set[str] | None:
-    """The task/* branches of an Orca worktree listing; None when it was not read."""
+    """The branches a session of a task worktree still there can have in its state file:
+    each one's task/* branch and, switched away, the branch it is on now (#1799); None
+    when the listing was not read."""
     if not isinstance(worktrees, dict) or worktrees.get("ok") is not True:
         return None
-    return {
-        (w.get("branch") or "")[len("refs/heads/") :]
-        for w in ((worktrees.get("result") or {}).get("worktrees") or [])
-        if isinstance(w, dict)
-        and (w.get("branch") or "").startswith("refs/heads/task/")
-    }
+    return {b for row in _task_rows(worktrees) for b in row if b}
 
 
 def _str(doc: dict, key: str) -> str:
@@ -876,7 +903,10 @@ def engineer_menu_events(
         handle, branch = row.get("handle"), row.get("branch")
         if not (isinstance(handle, str) and HANDLE.fullmatch(handle)):
             continue
-        if not isinstance(branch, str) or not branch.startswith("refs/heads/task/"):
+        branch = branch if isinstance(branch, str) else ""
+        path = row.get("worktreePath")
+        issue = task_issue(path if isinstance(path, str) else "", branch)
+        if issue is None:
             continue
         if handle == coordinator:
             continue
@@ -890,11 +920,10 @@ def engineer_menu_events(
             continue
         entry = dict(kept) if kept and epoch(kept.get("since")) is not None else {}
         if not entry:
-            found = re.match(r"refs/heads/task/(\d+)-", branch)
             entry = {
                 "since": iso(now),
                 "branch": branch,
-                "issue": int(found.group(1)) if found else None,
+                "issue": issue,
                 "command": "",
             }
         command = row.get("command")

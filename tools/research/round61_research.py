@@ -39,6 +39,7 @@ folder, a README beside them says so.
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
 import gc
 import hashlib
@@ -54,6 +55,7 @@ from calendar import monthrange
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Mapping
@@ -465,6 +467,62 @@ def _bytes_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+# The product's code under backend/ the panel and the fills run (#1801): the
+# corporate actions' factors and the rounding of the price limits, each with
+# the functions and the constants it uses.
+PRODUCT_CODE: dict[str, tuple[str, ...]] = {
+    "app/strategies/levels.py": (
+        "TICK_LADDERS", "STOCK_LADDER_2027_FROM", "STOCK_LADDER_2027_EXCHANGES",
+        "STOCK_LADDER_2027", "_ladder", "_price", "_band", "tick_ceil", "tick_floor",
+    ),
+    "worker/pipeline.py": (
+        "_safe_float", "ACTION_REFERENCE_TOLERANCE", "_OFFICIAL_ACTION_PRICES",
+        "EMPLOYEE_BONUS_COUNTED_BEFORE", "EMPLOYEE_BONUS_MAX_RATIO",
+        "EMPLOYEE_BONUS_BASIS", "TWSE_EMPLOYEE_BONUS_KEY", "_employee_bonus_ratio",
+        "action_factor_check", "_field_reference_check", "_field_action_factor",
+        "_OFFICIAL_EX_RIGHTS_PRICES", "official_ex_rights_prices",
+        "_explicit_price_factor", "official_reference_factor",
+        "_corporate_action_factor",
+    ),
+    "worker/sources.py": ("parse_number",),
+}  # fmt: skip
+
+
+@lru_cache(maxsize=8)
+def _top_level(text: str) -> dict[str, Any]:
+    """Each top-level name of a module: a function's or a class's source, a
+    constant's value (its source when it is not a literal)."""
+
+    lines, out = text.splitlines(), {}
+    for node in ast.parse(text).body:
+        source = "\n".join(lines[node.lineno - 1 : node.end_lineno])
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            out[node.name] = source
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            try:
+                value: Any = ast.literal_eval(node.value)
+            except ValueError:
+                value = source
+            out.update({t.id: value for t in targets if isinstance(t, ast.Name)})
+    return out
+
+
+def _product_text(path: str) -> str:
+    return (lib.ROOT / "backend" / path).read_text(encoding="utf-8")
+
+
+def product_sources(code: Mapping[str, Iterable[str]]) -> dict[str, Any]:
+    """``PRODUCT_CODE`` by the files' text, the functions and the constants
+    the same way.  A name no longer there raises."""
+
+    out = {}
+    for path, names in code.items():
+        found = _top_level(_product_text(path))
+        out.update({f"{path}:{name}": found[name] for name in names})
+    return out
+
+
 def hashed_functions() -> list[Callable]:
     """The code the list, the account and the verdicts run, by source: the
     shared modules' versions do not step with every edit (PR #1629 review
@@ -492,6 +550,9 @@ def hashed_functions() -> list[Callable]:
         report._bar_days, report.last_kept_bars, report._until,
         report._benchmark_bars, report.transfers, report.Bar.suspended.fget,
         _day, load, moved_ids, technology_on, _session_at, _prerequisites,
+        # #1801: the reductions' factors and this tool's own quote (by method: a
+        # class of ``__main__`` has no source under ``python -i``)
+        pr.reduction_prices, pr.Reduction, Context.quote, Technology.total,
     ]  # fmt: skip
 
 
@@ -615,6 +676,7 @@ def definitions() -> dict[str, Any]:
             "types": list(report.BENCHMARK_TYPES),
         },
         "sources": _sources(hashed_functions()),
+        "product": product_sources(PRODUCT_CODE),
     }
 
 
