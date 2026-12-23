@@ -35,14 +35,14 @@ V1 以 ROADMAP V1 基線的七個 gate（V1-G1～G7）承接，每個 gate 由�
 2. 改到 `backend/app/`、`backend/worker/`、`backend/alembic/`、`backend/data/`、`frontend/src/` 的非測試檔嗎？是：Issue、AC、worktree；小的統籌可自做。
 3. 其餘（文件、流程檔、`tools/ci/`、純測試改動）：可直接開 PR 不建 Issue，驗證欄寫 CI；規模大仍可建 Issue。
 
-另兩條與大小無關：要拆成多張就開 `[功能]` 母單；碰到共用檔案且有任務進行中，先在 Issue 協調（[任務流程](#任務流程)第 3 步）。第 1、2 類由 CI 的 `pr` 檢查（規則 a、d，見 [Review 與合併](#review-與合併)）擋下沒有 `Closes #<issue>` 或缺 label 的 PR。
+另兩條與大小無關：要拆成多張就開 `[功能]` 母單；碰到共用檔案且有任務進行中，先在 Issue 協調（[任務流程](#任務流程)第 3 步）。第 1、2 類由 CI 的 `pr` 檢查（規則 a、d，見[參考「PR 檢查規則的細節」](ops/WORKFLOW_REFERENCE.md#pr-檢查規則的細節)）擋下沒有 `Closes #<issue>` 或缺 label 的 PR。
 
 ## 任務流程
 
 只留步驟。腳本自己會做、會擋的不重複；內部怎麼做、為什麼與少見的例外在[流程與部署手冊參考](ops/WORKFLOW_REFERENCE.md)，遇到各步寫的情況才讀那一節。
 
 1. **建單**（統籌）：套[任務 Issue 模板](templates/issue-task.md)，填目標、範圍、AC、依賴、對應里程碑與依據；套 milestone；看板設待辦。
-   - AC 要在合併或部署當天做得完，驗法依序選：測試、歷史資料或回測、正式 DB 副本、部署後手動跑一次（#1 [7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）。可以等的只有三種：硬體（研究 DB 寫入者、記憶體、磁碟）、來源還沒公布、前瞻紀錄；真的要等就在那條 AC 寫「等待理由：<哪一種與說明>」，後兩種移到母單或每月檢討（[#699](https://github.com/YiCheng0608/stock-lab/issues/699)），不留住任務單。沒寫理由的由 `dispatch.sh` 擋；被擋時讀[參考「建單的檢查」](ops/WORKFLOW_REFERENCE.md#建單的檢查)。
+   - AC 要在合併或部署當天做得完，驗法依序選：測試、歷史資料或回測、正式 DB 副本、部署後手動跑一次（#1 [7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）。可以等的只有三種：硬體（研究 DB 寫入者、記憶體、磁碟）、來源還沒公布、前瞻紀錄；真的要等就在那條 AC 寫「等待理由：<哪一種與說明>」，後兩種移到母單或每月檢討（[#699](https://github.com/YiCheng0608/stock-lab/issues/699)），不留住任務單。有「部署後一週」「自然流量」「滿 N 個交易日」這類字樣而沒寫理由的，由 `dispatch.sh` 擋；被擋時讀[參考「建單的檢查」](ops/WORKFLOW_REFERENCE.md#建單的檢查)。
    - UI 任務（今日名單（含大盤）、我的追蹤、族群、個股、新聞）的 AC 固定加一條「更新對應的 [`features/*.md`](../.claude/skills/verify-stock-lab/features) 或寫明不需更新」。
 2. **開工**：統籌照[任務檔模板](templates/task-file.md)把任務全文寫成 UTF-8 檔，放 `$HOME/t<issue>/task/task.md`，再跑一行（只用它開 worktree，Claude、Codex 都一樣；Codex 的參數、resume 與獨立 review 依[代理切換](ops/AGENT_PROVIDERS.md)）：
 
@@ -51,11 +51,11 @@ V1 以 ROADMAP V1 基線的七個 gate（V1-G1～G7）承接，每個 gate 由�
    ```
 
    - 模型預設 `opus`／`medium`；PR 目標是[長期整合分支](#長期整合分支)時加 `--base origin/<該分支>`。建 worktree 與 branch、開 terminal、送任務、看板設開發中都由 `dispatch.sh` 做。
-   - exit 1：未送出，照訊息處理。exit 3：已送出但未見開始，先 `orca terminal read`，不要重送。exit 5：停在確認框、未送出；確認框只有使用者能選，統籌請使用者到那個 terminal 自己選，選完由統籌手動送那一句，不重跑 `dispatch.sh`。遇到 exit 3、5、terminal 停在確認框，或任務檔要放別處時讀[參考「派工」](ops/WORKFLOW_REFERENCE.md#派工)：`dispatch.sh` 依序下了哪些命令、送了哪一句、怎麼手動送。
+   - exit 1：未送出，照訊息處理。exit 3：已送出但未見開始，先 `orca terminal read`，不要重送。exit 5：停在確認框、未送出；確認框只有使用者能選，統籌請使用者到那個 terminal 自己選，選完由統籌手動送那一句，不重跑 `dispatch.sh`。遇到 exit 3、5、exit 1 但 worktree 已建、terminal 停在確認框，或任務檔要放別處時讀[參考「派工」](ops/WORKFLOW_REFERENCE.md#派工)：`dispatch.sh` 依序下了哪些命令、送了哪一句、怎麼手動送。
    - 工程師接手後在 Issue 留一則 `回報：開工`（session、branch、HEAD、任務檔路徑、任務檔裡的 Issue 連結與 AC 數）；統籌拿 Issue 連結與 AC 數對照任務檔，對不上就留言並通知工程師重讀。
    - 之後的提問與回報照[留言類型](#留言類型)寫在 Issue／PR 留言，由事件 monitor 喚醒統籌，不必輪詢。反方向：工程師 session 不會自己查 GitHub，統籌留 `review：`、`決定：` 後，必須對該工程師 terminal 送一句短通知並附留言連結，再讀回確認已開始處理；內容以留言為準。
 3. **實作**（工程師）：只改任務需要的檔案；共用檔案（如 `frontend/src/App.tsx`、`backend/app/api.py`）改動前先看是否有其他進行中的任務也在改，有就在 Issue 協調。
-   - `.env` 不讀、不搜、不複製、不改，要它的值時請使用者執行；key 與說明看 `.env.example`。也不印容器的環境變數。被 hook 擋下時讀[參考「金鑰檔與 Docker 資源」](ops/WORKFLOW_REFERENCE.md#金鑰檔與-docker-資源)。
+   - `.env` 不讀、不搜、不複製、不改，要它的值時請使用者執行；key 與說明看 `.env.example`。也不印容器的環境變數。被 hook 擋下，或主機空間不夠時讀[參考「金鑰檔與 Docker 資源」](ops/WORKFLOW_REFERENCE.md#金鑰檔與-docker-資源)。
    - image 用 `t<issue>` tag，compose project 用 `t<issue>` 或 `task-<issue>` 開頭，結案時才會被清掉。工程師與 review session 不跑 `docker image prune`、`docker builder prune`、`docker volume prune`、`docker system prune`。
    - worktree 外的暫存放 `$HOME/t<issue>/`，列進 PR 本文；pytest 的 `--basetemp` 用它底下另一個子目錄（例如 `$HOME/t<issue>/b1`），不放在 `task/` 裡，pytest 會清空它。
 4. **本機檢查**（工程師）：見[下節](#本機檢查)；全部通過才開 PR。五個頁面組的端到端驗證由 CI `verify` job 跑，不必另跑。
@@ -63,13 +63,13 @@ V1 以 ROADMAP V1 基線的七個 gate（V1-G1～G7）承接，每個 gate 由�
 6. **Review 與合併**：見[下節](#review-與合併)。結案由統籌做，依序：
    1. 合併後等 master CI 綠（Issue 由 `Closes` 自動關閉）；Issue 有 `統籌承諾：` 留言時依承諾的順序與時點清理。
    2. 照 PR 的證據勾 Issue 的 AC；留到合併後的 AC 要在該 Issue（不是 PR 頁）有一則寫出 `AC-<n>` 的[統籌承諾](COORDINATOR.md#無人值守運作)（`commit.sh add`）。
-   3. 照[本機檢查](#本機檢查)最後一點清掉 compose project，再於 `master` 管理 checkout 跑：
+   3. 要保留資源（worktree 外暫存、volume、image）時先讀[參考「結案」](ops/WORKFLOW_REFERENCE.md#結案)，再往下清。照[本機檢查](#本機檢查)最後一點清掉 compose project，再於 `master` 管理 checkout 跑：
 
       ```text
       bash tools/ops/close_task.sh <issue> [--slug <slug>] [--extra-dir <PR 本文寫的 worktree 外暫存目錄>]...
       ```
 
-      同一 Issue 有多個 worktree 時才加 `--slug`。前提不符（PR 沒合併、CI 不綠、worktree 有未 commit 的改動、AC 沒勾也沒承諾等）由它擋，什麼都不刪；關 terminal、刪 worktree、branch、暫存與 Docker 資源、更新[程式索引](#程式索引)、看板設完成都由它做。非 0 結束、要保留資源，或它說檔案被引用時讀[參考「結案」](ops/WORKFLOW_REFERENCE.md#結案)。
+      同一 Issue 有多個 worktree 時才加 `--slug`。前提不符（PR 沒合併、CI 不綠、worktree 有未 commit 的改動、AC 沒勾也沒承諾等）由它擋，什麼都不刪；關 terminal、刪 worktree、branch、暫存與 Docker 資源、更新[程式索引](#程式索引)、看板設完成都由它做。非 0 結束，或它說檔案被引用時讀[參考「結案」](ops/WORKFLOW_REFERENCE.md#結案)。
    4. 照 PR「會過期的記憶」改記憶並同步 `MEMORY.md`（[COORDINATOR「記憶」](COORDINATOR.md#記憶)）；`close_task.sh` 因記憶檢查以 3 結束時，改好後以 `--pr <n>` 續跑。
    5. 對照本次 review 留言、CI 失敗與使用者糾正，用一次 `gh search issues "<關鍵字>" --repo YiCheng0608/stock-lab --match comments` 查「第一次」留言；有重複就是第二次，另建一張 `[任務]` 照 [encode-lesson](../.claude/skills/encode-lesson/SKILL.md) 編成會失敗的檢查，並更新 [GUARDRAILS](GUARDRAILS.md) 對照表。
 
@@ -132,7 +132,8 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
 只留步驟；門檻的由來、CI 怎麼分工與少見的例外在[流程與部署手冊參考](ops/WORKFLOW_REFERENCE.md)。
 
 - **CI**：PR 必須 CI 全綠，必要檢查是 `required`（完整測試）與 `pr`（本文、label、commit 訊息）。改本文或 label 只重跑 `pr`；改 PR 的目標分支後要關掉再重開 PR（或推 commit）。`pr` 紅了讀[參考「PR 檢查規則的細節」](ops/WORKFLOW_REFERENCE.md#pr-檢查規則的細節)。工程師開 PR 前備好 `pr` 要查的：
-  - 改到[分流](#分流)第 1、2 類路徑：本文有 `Closes #<issue>`、「AC 逐條結果」每條有內容、`- 會過期的記憶：<內容>`（沒有就寫「無」）。
+  - 所有 PR：本文有「AC 逐條結果」這一區時，每一條 AC 都要有內容。
+  - 改到[分流](#分流)第 1、2 類路徑：本文要有 `Closes #<issue>`、「AC 逐條結果」這一區、`- 會過期的記憶：<內容>`（沒有就寫「無」）。
   - 改到 `frontend/src/` 的非測試檔：本文有圖片或 `pr-assets` 連結。改到 `HIGH_RISK_PATHS`：加 `independent-review` label。
   - commit 訊息不得有 closing keyword（`Fix #N`、`Closes #N`、`Resolves #N` 等）；本文的富果報價先用 `quote_guard.py mask` 遮好。
 - 新增只在 runner 上跳過、或 CI 哪裡都不跑的測試，或 `suite` job 紅了時，讀[參考「CI 後端測試分流」](ops/WORKFLOW_REFERENCE.md#ci-後端測試分流)。
@@ -148,9 +149,9 @@ export MSYS_NO_PATHCONV=1   # Windows：否則 Git Bash 會把 -v 的容器路�
      ```
 
   2. 派：填好 [review 任務文模板](templates/review-task.md)當 prompt，用 Agent 工具背景執行，參數照抄：`subagent_type: "general-purpose"`、`model: "opus"`、`effort: "xhigh"`、`description: "PR #<pr> review"`；不用 `fork`。Codex 依[代理切換](ops/AGENT_PROVIDERS.md)。
-  3. 核對：逐項讀程式後才寫 `review：` 留言。每個必修只讀它引用的那段（`git show <head>:<path>`），不成立的刪掉或降成建議並寫為什麼；沒看的檔與沒跑的測試自己看或以 `SendMessage` 續問，都不看的寫進留言。
+  3. 核對：逐項讀程式後才寫 `review：` 留言。每個必修只讀它引用的那段（`git show <head>:<path>`），不成立的刪掉或降成建議並寫為什麼；不擋合併的也讀過，挑值得的寫進建議；沒看的檔與沒跑的測試自己看或以 `SendMessage` 續問，都不看的寫進留言。
   4. 留言第一行（#727 決定 [6882324819](https://github.com/YiCheng0608/stock-lab/issues/727#issuecomment-6882324819) 第 2 點）：通過寫 ``review：可合併，必修 0 項（head `<sha>`，大 PR 交子代理 review：<行數> 行／約 <token> token，統籌逐項核對過）。CI 綠後由統籌合併，你不要自己合併。``；有必修寫 ``review：必修 <N> 項，建議 <M> 項（head `<sha>`，大 PR 交子代理 review：…，統籌逐項核對過）。``
-- **獨立 review**：改到 [`HIGH_RISK_PATHS`](../tools/ci/stock_lab_checks.py) 的 PR 加一次（`/code-review` 或另開 session）；過大 PR 門檻的由同一個子代理一併做，不另開；沒過的由統籌行內 review 再加獨立 review，兩份都核對，只寫一則 `review：`。要寫出「這個變更安全是因為哪一個事實」與證明它的方式。另開 session 前讀[參考「獨立 review」](ops/WORKFLOW_REFERENCE.md#獨立-review)：資源名稱用 `t<pr>-review` 開頭、結束前自己清掉、不跑任何 `prune`，任務文要寫進這兩點。
+- **獨立 review**：改到 [`HIGH_RISK_PATHS`](../tools/ci/stock_lab_checks.py) 的 PR 加一次（`/code-review` 或另開 session）；過大 PR 門檻的由同一個子代理一併做，不另開；沒過的由統籌行內 review 再加獨立 review，兩份都核對，只寫一則 `review：`。要寫出「這個變更安全是因為哪一個事實」與證明它的方式。另開 session 前讀[參考「獨立 review」](ops/WORKFLOW_REFERENCE.md#獨立-review)：資源名稱用 `t<pr>-review` 開頭、結束前自己清掉、不跑任何 `prune`，任務文要寫進這三點。
 - **合併**：統籌用 merge commit，不 squash／rebase；衝突由 PR 作者在自己 branch 解決。主線規則要求 PR 分支跟上 master：master 前進後統籌以 `gh api -X PUT repos/YiCheng0608/stock-lab/pulls/<n>/update-branch -f expected_head_sha=<head>` 把 master 併入（merge commit），CI 重跑綠再合併。
 - **master CI 紅**：先修 master（fix-forward PR），修好前不合併其他 PR。
 

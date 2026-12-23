@@ -33,7 +33,7 @@ from checks import ROOT, git, path_matches
 # Keep in step with backend/tests. test_database_readiness reads the Alembic head stated in
 # docs/ops/SETUP.md; test_condition_copy_source reads the frontend condition table (#279);
 # test_event_monitor reads 統籌 session and 無人值守運作 of docs/COORDINATOR.md (#316);
-# test_coordinator_scripts reads the dispatch notice in 任務流程第 2 步 of docs/WORKFLOW.md (#315);
+# test_coordinator_scripts reads the resume command in 本機檢查 of docs/WORKFLOW.md (#315);
 # test_turn_hook reads the hooks of .claude/settings.json (#595);
 # test_coordinator_doc reads 無人值守運作、記憶 of docs/COORDINATOR.md and 留言類型 of
 # docs/WORKFLOW.md (#828); it and test_take_over read the handover text (接手文) in 開啟命令 of
