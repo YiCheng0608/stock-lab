@@ -719,13 +719,22 @@ def _product_group_taxonomy_statuses(
             ThemeGroup.source.like("%official OpenAPI%"),
         )
     ).all()
+    groups = {group.id: group for group in official_groups}
     statuses = {group.id: bool(is_verified_theme(group)) for group in official_groups}
     if official_groups:
         group_ids = list(statuses)
+        # Only the columns the checks read: every current membership's whole
+        # row and instrument took half of the home page's CPU time (#1794).
         rows = db.execute(
-            select(GroupMembership, Instrument, ThemeGroup)
+            select(
+                GroupMembership.group_id,
+                GroupMembership.source,
+                Instrument.exchange,
+                Instrument.industry,
+                Instrument.etf_category,
+                Instrument.instrument_type,
+            )
             .join(Instrument, Instrument.id == GroupMembership.instrument_id)
-            .join(ThemeGroup, ThemeGroup.id == GroupMembership.group_id)
             .where(
                 GroupMembership.group_id.in_(group_ids),
                 GroupMembership.valid_from <= effective_date,
@@ -737,17 +746,14 @@ def _product_group_taxonomy_statuses(
             )
         ).all()
         seen_members: dict[str, int] = {group_id: 0 for group_id in group_ids}
-        for membership, instrument, group in rows:
-            if "official OpenAPI" not in str(membership.source or ""):
+        for row in rows:
+            if "official OpenAPI" not in str(row.source or ""):
                 continue
-            seen_members[group.id] += 1
-            statuses[group.id] = statuses[
-                group.id
-            ] and _is_verified_theme_for_instrument(
-                group,
-                membership,
-                instrument,
-            )
+            seen_members[row.group_id] += 1
+            # The row carries both the membership's and the instrument's columns.
+            statuses[row.group_id] = statuses[
+                row.group_id
+            ] and _is_verified_theme_for_instrument(groups[row.group_id], row, row)
         for group_id, count in seen_members.items():
             statuses[group_id] = statuses[group_id] and count > 0
     cache[key] = statuses
