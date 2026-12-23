@@ -1277,7 +1277,11 @@ def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
     assert names(*[usual[1:]] * 4, *[usual] * 13)[0] == usual[1:]
     # The home may be all that parts a -KY from its subsidiary: never dropped.
     home = "英屬開曼群島商" + usual
-    assert names(*[usual] * 7, home)[-1] == home
+    assert names(*[usual] * 4, home, *[usual] * 3)[4] == home
+    # Three times as often is not more than three times.
+    stuck = "和" + usual
+    assert names(usual, stuck, *[usual] * 2)[1] == stuck
+    assert names(usual, stuck, *[usual] * 3)[1] == usual
 
 
 def _self_entries(factory, listed: str, heads: list[dict]) -> set[tuple]:
@@ -1404,6 +1408,48 @@ def test_the_map_from_stored_heads_is_the_archives_map(factory, tmp_path):
     assert again["entries"] == built["entries"]
     with pytest.raises(pg.Refused, match="twice"):
         list(pg.read_heads([paths[0], paths[0]]))
+
+
+@pytest.mark.parametrize("lack", ["a part not given", "an archive not read"])
+def test_heads_of_other_archives_than_the_stored_write_no_map(
+    factory, tmp_path, monkeypatch, lack
+):
+    monkeypatch.setattr(pg, "research_refusal", lambda _p: None)
+    monkeypatch.setattr("app.db.SessionLocal", factory)
+    with factory() as db:
+        instrument(db, "1111")
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, [])
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        for quarter, name in (("2015Q4", "甲舊名"), ("2018Q4", "甲新名")):
+            member = f"tifrs-fr1-m1-ci-cr-1111-{quarter}.html"
+            _archive(db, tmp_path, {member: f"<p>{name}股份有限公司 公鑒：</p>"})
+        db.commit()
+        stored = db.execute(
+            select(RawPayload.id, RawPayload.payload_path)
+            .where(RawPayload.source == "mops_tifrs")
+            .order_by(RawPayload.id)
+        ).all()
+    paths = [str(tmp_path / f"heads-{k}.jsonl.gz") for k in (1, 2)]
+
+    def write(k: int) -> str:
+        done = pg.run_name_map(None, heads_out=paths[k - 1], part=f"{k}/2")
+        return done["status"]
+
+    assert [write(1), write(2)] == ["success", "success"]
+    target = tmp_path / "map" / pg.NAME_MAP
+    whole = pg.run_name_map(str(target.parent), heads=paths)
+    assert (whole["status"], whole["entries"]) == ("success", 2)
+    before = target.read_bytes()
+    given = paths
+    if lack == "a part not given":
+        given = paths[:1]
+    else:
+        Path(stored[1].payload_path).unlink()
+        assert write(2) == "partial"
+    refused = pg.run_name_map(str(target.parent), heads=given)
+    assert refused["status"] == "refused"
+    assert f"no filing of raw payloads [{stored[1].id}]" in refused["error"]
+    assert target.read_bytes() == before
 
 
 def test_heads_cut_short_are_refused(tmp_path):

@@ -2709,7 +2709,7 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
   - **存法**：完整的檔存成 raw capture（`raw_payloads.source=tipo`，`<RAW_DIR>/tipo/<抓取日>/<sha256>.json`，實際是 `.json.gz`；內容是檔案文字與它的位元組數、SHA-256 的 JSON 包裝，讀回時核對兩個 SHA-256）。`DIR`（預設 `<資料目錄>/patent_gazette`，研究 volume 是 `/data/patent_gazette`）寫 `manifest.json`（每期的 FTP 路徑、`SIZE`、`MDTM`、回應、檔案與 capture 的 SHA-256、capture 路徑、抓取時間、公告日、件數、台灣申請人件數）與 `requests.jsonl`（每個請求一行：時間、命令、路徑、成功與否、回應、位元組數、秒數）。`raw_payloads` 的列由 `apply` 建，指向同一個檔，所以 raw 只存一份。
   - **請求規則**：同 host 間隔至少 3.5 秒、不重試；台北 21:15～23:30 與偶數整點前後 10 分鐘不送，`RETR` 另要開始後 10 分鐘也在時段外（一個檔約 2 分鐘），碰到就等到時段結束，命令自己等、不中斷；間隔睡完會再看一次時段。等候超過 60 秒先關掉連線、等完再連（伺服器會斷掉閒置的連線，回 421）。請求失敗、大小不符、檔案驗證不過都算一次失敗（失敗的請求與傳輸到一半的錯誤都關掉連線），**存下一期（或列完一個目錄）才歸零**，中途 `CONNECT`、`SIZE` 成功不歸零；連續 5 次就停（`aborted`），所以伺服器每期都截短或每期都斷線時，抓 5 期就停，不會整批抓完。驗證不過的期不存 raw，每次重跑都會重抓（看 `failed`）；raw 所在處可用空間不到 5 GiB 就停。`--max-requests` 送出這麼多個請求後停。已存的期不重抓；中斷後重跑就是續跑。
   - `--recheck`：已存的期也問 `SIZE`、`MDTM`，和存過的版本都不同時抓新版，存成該期 manifest 的 `revisions`（不取代原本那份）。
-- `patent-gazette name-map [--dir DIR] [--manual FILE] [--out FILE] [--heads-out FILE [--part k/n]] [--heads FILE ...]`：產生名稱對照表 `DIR/name_map.json`（見下），0 個請求、不寫 DB。讀 55 個整包最花時間：`--heads-out` 只把每份申報的抬頭與附註候選存成 `.jsonl.gz`（`--part 1/4` 只做四份中的第一份，可以同時跑），`--heads`（每份一個）由存好的檔產生對照表，改規則時不必重讀整包。
+- `patent-gazette name-map [--dir DIR] [--manual FILE] [--out FILE] [--heads-out FILE [--part k/n]] [--heads FILE ...]`：產生名稱對照表 `DIR/name_map.json`（見下），0 個請求、不寫 DB。讀 55 個整包最花時間：`--heads-out` 只把每份申報的抬頭與附註候選存成 `.jsonl.gz`（`--part 1/4` 只做四份中的第一份，可以同時跑），`--heads`（每份一個）由存好的檔產生對照表，改規則時不必重讀整包；存好的檔和 DB 裡的整包對不上（少給一份、有整包讀不到、之後又存了新的整包）就 `refused`、列出 `raw_payloads` 的 id，不寫檔。
 - `patent-gazette apply [--dir DIR] [--name-map FILE] [--first-year Y] [--last-year Y] [--rematch]`：讀 manifest 的已存 raw（0 個請求）寫 `patent_grants`，持有研究 volume 的維護模式（另一個作業持有時 exit 75）。
   - 每期一列 `ingestion_runs`（`run_type=patent_gazette`、`request_key=patent_gazette:<卷期>`），記 `raw_payload_id`、兩個 SHA-256、`MDTM`、公告日、件數、台灣申請人件數、列數與對到、子公司、對不到、同名多家的計數；一期一個 commit。
   - 已寫且 capture 相同的期 `done_before`、寫入 0 列；可得日還不知道的期重讀已存的 raw 補上。
@@ -2732,8 +2732,8 @@ from ingestion_runs where run_type = 'occupation_survey' and request_key like '%
   3. 附註「○○公司（以下簡稱本公司）」的○○公司。
 
   **附註用其他簡稱介紹的公司一律不當本身**：那多半是子公司，#1522 版讀不到抬頭時會拿它當公司本身。三個地方都沒有中文名（多半是抬頭只有英文名的 -KY）就沒有整包名稱，用今天名單的名稱。讀到的字串照下面修：
-  - 前面黏著會計師姓名或標題時，標題之後、或前一個字不是中英文而且出現 2 次以上的最長寫法才是名稱。
-  - 只出現 3 季以下、和同一家更常見（3 倍以上）的名稱只差前面黏字或缺字的，併回常見的那個；最後一季的名稱不併，可能是剛更名。
+  - 前面黏著會計師姓名或標題時，標題之後、或前一個字不是中英文而且出現 2 次以上的最長寫法才是名稱；都只出現 1 次時取最長的。
+  - 只出現 3 季以下、和同一家更常見（季數超過 3 倍）的名稱只差前面黏字或缺字的，併回常見的那個；最後一季的名稱不併，可能是剛更名。
   - 第一個字是罕用字、申報檔寫成「?」的，用同一家剛好多一個字的完整名稱（申報或今天的名單），沒有就留空。
   - 同一期間多算一個名稱的：附註的「本公司」還寫「有限公司」、抬頭已是「股份有限公司」；中文名前面黏著英文名；「新名(原舊名)股份有限公司」的新名；只有英文名的公司在附註後面加了「股份有限公司」。
   - 國籍前綴（「英屬開曼群島商」等）不自動去掉：去掉後可能剛好是子公司。今天名單的名稱和申報只差這個前綴時，兩個都算、期間相同。
@@ -2902,7 +2902,7 @@ docker run -d --name research-1748-apply --network none "${R[@]}" "$IMG" \
 
 **名稱對照**（`us_name_map.json`，放研究 volume、不進 repo）：`patent_grants` 裡已對到公司的列，它的英文申請人名就是那家公司（或子公司）的英文名，期間是 `name_map.json` 給那個中文名的期間，相連的合併。比較時轉大寫、`&` 當 AND、去標點與空白、去尾端的 CO、LTD、CORP、INC 等與開頭的 THE，**整串相同**才算。同一天對到兩家的不對（`ambiguous`）。四個字母以內的名稱（例如縮寫）在國外常是別家公司，只對國別 `TW` 的權利人。**公司本身只對國別 `TW`、空白、`CN`、`HK`、`KY`、`VG`、`SG` 的權利人**（`SELF_COUNTRIES`）：其他國家的同名多半是別家公司，不對，筆數記在 `counts` 的 `foreign_names_left_out`；子公司不分國別，與公司本身同名的算本身（[決定 7961656987](https://github.com/YiCheng0608/stock-lab/issues/1747#issuecomment-7961656987)）。手動檔可寫成 `{"patent_grants": [...], "us_patents": [...]}`（只有清單的舊寫法等於只有 `patent_grants` 段）；`us_patents` 段的項目有 `name`（英文）、`symbol`、`valid_from`、`valid_to`、`relation`，`exclude: true` 刪掉橋上的同名項，`taiwan_only: true` 限定國別 `TW`。
 
-**換了對照表**（#1851）：zip 已刪，用 `us-patents apply --rematch` 依新的 `us_name_map.json` 重對已寫的權利人列（0 個請求、不讀 zip），先加 `--dry-run` 看會變動幾列。整批一個 transaction，commit 前核對四張表的列數與權利人表對照欄以外的內容都沒變，不符就 rollback；寫入紀錄的對照表雜湊與逐年計數一起更新。
+**換了對照表**（#1851）：`us-patents name-map` 以 `patent_grants` 已對到公司的列為橋，所以要依序跑 `patent-gazette apply --rematch`、`us-patents name-map`（要帶 `--manual`）、`us-patents apply --rematch`；漏了中間那步，最後一步會印 0 列，看起來像正常。zip 已刪，用 `us-patents apply --rematch` 依新的 `us_name_map.json` 重對已寫的權利人列（0 個請求、不讀 zip），先加 `--dry-run` 看會變動幾列。整批一個 transaction，commit 前核對四張表的列數與權利人表對照欄以外的內容都沒變，不符就 rollback；寫入紀錄的對照表雜湊（`inputs`）與逐年計數（`years`）一起更新、另記 `rematched`；`counts`（含 `foreign_names_left_out`）仍是第一次寫入時的值，重對不更新。
 
 **限制**：
 - **`--rematch` 只改表裡已有的列**（#1851）：表裡只收有台灣權利人、或寫入當時對得到公司的專利。新對照表才認得的公司，專利的權利人全在台灣以外的就不在表裡，補不到，件數要有 zip 才算得出來。反過來，因舊對照才收進來、現在對不到的專利會留在表裡：2026-12-24 重對後是 0 件。

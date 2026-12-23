@@ -1554,6 +1554,27 @@ def read_heads(paths: Iterable[Path]) -> Iterator[dict[str, Any]]:
         yield head
 
 
+def whole_heads(
+    db: Session, heads: Iterable[dict[str, Any]]
+) -> Iterator[dict[str, Any]]:
+    """HEADS, refused at their end unless they are of the very archives the
+    database has: a file of a part not given, an archive ``archive_heads`` could
+    not read, one stored since."""
+
+    seen = set()
+    for head in heads:
+        seen.add(head["raw_payload_id"])
+        yield head
+    stored = set(
+        db.scalars(select(RawPayload.id).where(RawPayload.source == "mops_tifrs"))
+    )
+    if seen != stored:
+        raise Refused(
+            "the heads are not of the stored archives: no filing of raw payloads"
+            f" {sorted(stored - seen)}, not stored {sorted(seen - stored)}"
+        )
+
+
 SLIP_QUARTERS = 3
 # The home of a foreign company, which its full name may or may not start with.
 # Never dropped alone: without it the name may be a subsidiary's.
@@ -2428,7 +2449,7 @@ def run_name_map(
 ) -> dict[str, Any]:
     """``worker.cli patent-gazette name-map``: with ``heads_out`` only the
     archives' ``filing_head`` lines (``part`` "k/n" of the archives), with
-    ``heads`` the map from those files, no archive read."""
+    ``heads`` the map from those files, no archive read (``whole_heads``)."""
 
     refused = research_refusal(db_path)
     if refused is not None:
@@ -2478,7 +2499,9 @@ def run_name_map(
             built = build_name_map(
                 db,
                 Path(manual) if manual else None,
-                heads=read_heads(Path(p) for p in heads) if heads else None,
+                heads=whole_heads(db, read_heads(Path(p) for p in heads))
+                if heads
+                else None,
             )
         except Refused as exc:
             return {"status": "refused", "error": str(exc)}
