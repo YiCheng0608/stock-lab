@@ -69,7 +69,9 @@ def test_the_hypothesis_is_the_registration():
     assert ch1["short"] == "cash, not filled"
     for path in RESEARCH.glob("*_research.py"):
         if path.stem != "round64_research":
-            assert '"CH1"' not in path.read_text(encoding="utf-8"), path.stem
+            # registered there: a later round may name CH1 in its overlaps
+            text = path.read_text(encoding="utf-8")
+            assert not re.search(r'"CH1"\s*:', text), path.stem
 
 
 def test_the_round_and_the_thresholds():

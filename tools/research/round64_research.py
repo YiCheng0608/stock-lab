@@ -232,10 +232,11 @@ SUBSET_RULE = (
 # the listed parts
 GONE_KEYS, GONE_NAMES = r61.GONE_KEYS, r61.GONE_NAMES
 TOP_INDUSTRIES = r50.TOP_INDUSTRIES
-CE1, BL1, L4, M1, BX3, OWN = "CE1", "BL1", "L4", "M1", "BX3", "OWN"
+(CE1,) = r61.HYPOTHESES  # the name is its own tool's
+BL1, L4, M1, BX3, OWN = "BL1", "L4", "M1", "BX3", "OWN"
 OVERLAPS = (CE1, BL1, L4, M1, BX3, OWN)
 OVERLAP_NAMES = {
-    CE1: "CE1", BL1: "BL1", L4: "L4", M1: "M1", BX3: "所屬產業 5 日報酬",
+    CE1: CE1, BL1: "BL1", L4: "L4", M1: "M1", BX3: "所屬產業 5 日報酬",
     OWN: "自己當月報酬",
 }  # fmt: skip
 OVERLAP_TOOLS = {
