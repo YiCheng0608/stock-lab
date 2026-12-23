@@ -773,6 +773,70 @@ def test_another_map_needs_replace(ready, factory):
     assert apply(factory, ready, replace=True)["rows"]["us_patents"] == 4
 
 
+def _companies(factory) -> dict[tuple[str, int], tuple]:
+    with factory() as db:
+        return {
+            (a.patent_id, a.assignee_sequence): (
+                a.instrument_id,
+                a.parent_instrument_id,
+                a.match_method,
+                a.match_basis,
+            )
+            for a in db.scalars(select(UsPatentAssignee))
+        }
+
+
+def test_rematch_gives_the_written_rows_another_map_without_the_zips(
+    ready, factory, bodies
+):
+    rows = apply(factory, ready)["rows"]
+    with factory() as db:
+        us.drop_zips(db, ready)
+    before = _companies(factory)
+    with factory() as db:  # the same map: nothing to change
+        assert us.rematch(db, ready)["rematched"] == 0
+    # A Tech is no company's name now, the institute is 2222's.
+    manual = [
+        {"name": "A Tech", "exclude": True},
+        {"name": "The Institute", "symbol": "2222"},
+    ]
+    write_map(ready, factory, {"us_patents": manual})
+    with pytest.raises(pg.Refused, match="--rematch"):
+        apply(factory, ready)
+    with factory() as db:
+        result = us.rematch(db, ready)
+        other = db.scalar(select(Instrument.id).where(Instrument.symbol == "2222"))
+    assert (result["requests"], result["rematched"], result["rows"]) == (0, 3, rows)
+    after = _companies(factory)
+    assert after == before | {
+        ("100", 0): (None, None, None, None),
+        ("200", 0): (other, None, "manual", "manual"),
+        ("300", 0): (None, None, None, None),
+    }
+    assert result["years"]["2015"]["tw_matched"] == 1
+    assert result["years"]["2016"] == {"patents": 1, "tw_patents": 0}
+    with factory() as db:
+        assert us.rematch(db, ready)["rematched"] == 0
+    again = apply(factory, ready)
+    assert (again["changed"], again["unchanged"]) == (0, True)
+    # The rows are what writing again from the files gives them; only 300, kept
+    # for the match that is gone, would not be written.
+    assert run_fetch(ready, FakeHost(bodies), again=True)["status"] == "success"
+    apply(factory, ready, replace=True)
+    assert _companies(factory) == {k: v for k, v in after.items() if k[0] != "300"}
+
+
+def test_rematch_needs_the_tables_as_written(ready, factory):
+    with factory() as db, pytest.raises(pg.Refused, match="has not written"):
+        us.rematch(db, ready)
+    apply(factory, ready)
+    with factory() as db:
+        db.delete(db.get(UsPatent, "100"))
+        db.commit()
+        with pytest.raises(pg.Refused, match="do not hold"):
+            us.rematch(db, ready)
+
+
 def test_other_countries_for_a_company_itself_want_a_replace(
     ready, factory, monkeypatch
 ):
@@ -955,6 +1019,8 @@ def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
         assert json.loads(capsys.readouterr().out)["status"] == "refused"
     for run in (us.run_fetch, us.run_name_map, us.run_apply, us.run_drop_zips):
         assert run(None, db_path=tmp_path / "stock.db")["status"] == "refused"
+    both = us.run_apply(None, replace=True, rematch_only=True)
+    assert (both["status"], "not both" in both["error"]) == ("refused", True)
 
 
 # --- the migration ------------------------------------------------------------------

@@ -1706,7 +1706,13 @@ def main() -> None:
         "中斷的重跑從頭寫；只在研究 DB 跑、持有維護模式",
     )
     us_apply_parser.add_argument(
-        "--replace", action="store_true", help="清掉四張表重寫（換了對照表時）"
+        "--replace", action="store_true", help="清掉四張表重寫（要有 zip）"
+    )
+    us_apply_parser.add_argument(
+        "--rematch",
+        action="store_true",
+        help="已寫的權利人列依 us_name_map.json 重對公司（換了對照表時；不讀 zip、"
+        "0 個請求，列數不變）",
     )
     us_drop_parser = us_patents_subparsers.add_parser(
         "drop-zips",
@@ -2983,7 +2989,12 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             args.dir, manual=args.manual, chinese=args.chinese_map, db_path=DB_PATH
         )
     elif args.command == "us-patents" and args.us_patents_command == "apply":
-        result = run_us_patents_apply(args.dir, replace=args.replace, db_path=DB_PATH)
+        result = run_us_patents_apply(
+            args.dir,
+            replace=args.replace,
+            rematch_only=args.rematch,
+            db_path=DB_PATH,
+        )
     elif args.command == "us-patents" and args.us_patents_command == "drop-zips":
         result = run_us_patents_drop_zips(args.dir, db_path=DB_PATH)
     elif args.command == "patent-gazette" and args.patent_gazette_command == "fetch":
