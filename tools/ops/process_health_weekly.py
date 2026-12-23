@@ -89,6 +89,7 @@ RULE_DOCS = (
     "AGENTS.md",
     "docs/COORDINATOR.md",
     "docs/WORKFLOW.md",
+    "docs/ops/WORKFLOW_REFERENCE.md",
     "docs/ops/COORDINATOR_REFERENCE.md",
     "docs/ROADMAP.md",
     "docs/RELEASE.md",

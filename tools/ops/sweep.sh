@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host sweep (Issue #941; docs/WORKFLOW.md 任務流程第 6 步, docs/RELEASE.md): what tasks,
+# Host sweep (Issue #941; docs/ops/WORKFLOW_REFERENCE.md 結案, docs/RELEASE.md): what tasks,
 # sessions and deploys leave on the development and production host and nothing else deletes.
 # close_task.sh runs it after its cleanup (with --no-prune: it pruned already) and deploy.sh
 # after a deploy that checks out; it can be run by hand too. Deletes only:
