@@ -1,0 +1,110 @@
+{
+  "tool": "round61_research",
+  "version": 1,
+  "design": "1783",
+  "registration_commit": "daa5d781",
+  "segment": "exploration",
+  "round": 61,
+  "round_size": 1,
+  "cumulative": 113,
+  "validation_min_t": 3.513,
+  "definitions_sha256": "61b71c868f255c0c0011d0889053fb29f2aed3a974065c97792410858a934643",
+  "engines": {
+    "explore_research": "simulate_events"
+  },
+  "tool_commit": "3e24d4971c29dbfd64cf7519c6e862c0ce09e399",
+  "command": "python tools/research/round61_research.py --db /research/stock.db --segment exploration --hypotheses CE1 --out /out/exploration",
+  "copy": {
+    "latest": "2026-11-13",
+    "alembic": "0086_finmind_institutional",
+    "mtime": "2026-12-23T04:15:33.057418+00:00"
+  },
+  "read_until": "2019-12-31",
+  "min_t": 2.0,
+  "selected": [
+    "CE1"
+  ],
+  "hypotheses": {
+    "CE1": {
+      "engine": "events",
+      "verdict": "沒有通過（探索段）",
+      "reason": null,
+      "days": 1600,
+      "taiex_excess": {
+        "days": 1600,
+        "mean": -0.0004364794627537174,
+        "annual": -0.10999282461393678,
+        "t": -1.761951297840159
+      },
+      "excess": {
+        "days": 1600,
+        "mean": -3.857589068316916e-05,
+        "annual": -0.00972112445215863,
+        "t": -0.24607150759063665
+      },
+      "absolute_mean": -0.00015633774202214416,
+      "prerequisites": {
+        "days": 1600,
+        "min_days": 500,
+        "delisted": 84,
+        "ok": true
+      },
+      "window": {
+        "first_signal": "2013-06-28",
+        "first_session": "2013-07-01",
+        "last_session": "2019-12-31",
+        "days": 1600,
+        "event_days": 79,
+        "signal_days": 79,
+        "bought_days": 78
+      },
+      "subset_excess": {
+        "days": 1600,
+        "mean": -0.00011070756024593578,
+        "annual": -0.027898305181975818,
+        "t": -0.7488009967858579
+      },
+      "invested": 0.9491870474598643,
+      "unsold_share": 0.0,
+      "overlaps": {
+        "M1": {
+          "days": 79,
+          "mean": 0.06962025316455696,
+          "apart": 0
+        },
+        "BL1": {
+          "days": 79,
+          "mean": 0.06392405063291139,
+          "apart": 0
+        },
+        "L4": {
+          "days": 79,
+          "mean": 0.06772151898734177,
+          "apart": 0
+        },
+        "BU1": {
+          "days": 46,
+          "mean": 0.075,
+          "apart": 33
+        },
+        "BX3": {
+          "days": 79,
+          "mean": 0.06202531645569621,
+          "apart": 0
+        },
+        "OWN": {
+          "days": 79,
+          "mean": 0.052531645569620256,
+          "apart": 0
+        }
+      },
+      "spearman": {
+        "days": 79,
+        "mean": 0.06192968861755655
+      },
+      "names": 20.0
+    }
+  },
+  "elapsed_seconds": 526.3230384899653,
+  "peak_memory_gb": 1.4758682250976562
+}
