@@ -2071,7 +2071,7 @@ export type PerfSide = { day?: string; n?: number; ok: number; p95: number | nul
 export type PerfVersionRoute = { method: string; route: string; previous: PerfSide | null; current: PerfSide | null; verdict: PerfVerdict; reasons: string[] }
 export type PerfRegressRow = {
   overlap: string
-  visit: 'first' | 'revisit'
+  visit: 'first' | 'revisit' | 'parallel'
   page?: string
   name?: string
   baseline: PerfSide | null
