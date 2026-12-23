@@ -3,9 +3,10 @@
 // known limits are written once, in docs/ops/COORDINATOR_REFERENCE.md 工程師 session 的狀態
 // (#828); the monitor's events from its files in docs/ops/MONITOR.md.
 // .claude/settings.json runs it on Stop, StopFailure, SessionEnd and UserPromptSubmit
-// with the hook's JSON on stdin. It acts only in a session whose project is on a
-// task/<issue>-* branch (an engineer's worktree): on master (the coordinator), any other
-// branch, a detached HEAD, outside git, or with STOCK_TURN_HOOK=off (a review session
+// with the hook's JSON on stdin. It acts only in a session whose project is an engineer's
+// worktree: its folder is task-<issue>-* (whatever branch it is on now, detached too,
+// #1799) or its branch task/<issue>-*. In any other checkout (the coordinator's on master,
+// the release one, a docs/* worktree), outside git, or with STOCK_TURN_HOOK=off (a review session
 // opened in a task worktree) it exits 0 at once, prints nothing and writes nothing.
 //
 // It keeps one state file per session, <data>/logs/sessions/<session id>.json:
@@ -49,6 +50,8 @@ const MESSAGE_LIMIT = 500;
 // The last comment of the turn counts only this close to its end (#595 review).
 const RECENT_MS = 10 * 60 * 1000;
 const SESSION_ID = /^[A-Za-z0-9_-]+$/;
+// coordinator_json.py task_issue is the same rule: the folder first, then the branch.
+const TASK_FOLDER = /^task-(\d+)-/i;
 const TASK_BRANCH = /^task\/(\d+)-/;
 
 // A shell command that posts on an Issue or PR: gh issue comment, gh pr comment,
@@ -101,10 +104,10 @@ function dataDir() {
   }
 }
 
-// The checked-out branch of DIR's git checkout, read from its HEAD (no git process:
+// {root, branch} of DIR's git checkout, the branch read from its HEAD (no git process:
 // SessionEnd has a 1.5-second budget). A worktree's .git is a file "gitdir: <path>".
-// "" for a detached HEAD or outside git.
-function branchOf(dir) {
+// branch is "" for a detached HEAD; null outside git.
+function checkoutOf(dir) {
   let current = path.resolve(dir);
   for (;;) {
     const dotGit = path.join(current, ".git");
@@ -118,17 +121,32 @@ function branchOf(dir) {
       let gitDir = dotGit;
       if (stat.isFile()) {
         const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotGit, "utf8"));
-        if (!m) return "";
+        if (!m) return null;
         gitDir = path.resolve(current, m[1]);
       }
       const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8");
       const ref = /^ref:\s*refs\/heads\/(.+?)\s*$/m.exec(head);
-      return ref ? ref[1] : "";
+      return { root: current, branch: ref ? ref[1] : "" };
     }
     const parent = path.dirname(current);
-    if (parent === current) return "";
+    if (parent === current) return null;
     current = parent;
   }
+}
+
+// {issue, branch} of the task whose worktree DIR is in, else null. Detached, the branch is
+// the one the folder was made for (task-<n>-<slug>: task/<n>-<slug>), the name
+// event_queue.py gives that worktree.
+function taskOf(dir) {
+  const checkout = checkoutOf(dir);
+  if (!checkout) return null;
+  const folder = path.basename(checkout.root);
+  const task = TASK_FOLDER.exec(folder) || TASK_BRANCH.exec(checkout.branch);
+  if (!task) return null;
+  return {
+    issue: Number(task[1]),
+    branch: checkout.branch || `task/${folder.slice("task-".length)}`,
+  };
 }
 
 function readJson(file) {
@@ -264,13 +282,12 @@ function main() {
   if (!input || typeof input !== "object") return 0;
   const project = process.env.CLAUDE_PROJECT_DIR || input.cwd;
   if (!project || typeof project !== "string") return 0;
-  let branch = "";
+  let task = null;
   try {
-    branch = branchOf(project);
+    task = taskOf(project);
   } catch {
     return 0;
   }
-  const task = TASK_BRANCH.exec(branch);
   if (!task) return 0;
 
   const now = nowMs();
@@ -306,8 +323,8 @@ function main() {
     const state = {
       ...previous,
       session_id: sessionId,
-      issue: Number(task[1]),
-      branch,
+      issue: task.issue,
+      branch: task.branch,
       cwd: typeof input.cwd === "string" ? input.cwd : previous.cwd || project,
     };
     // What only one state means: gone when the session moves to another.

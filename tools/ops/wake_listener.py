@@ -9,8 +9,8 @@ host.docker.internal there), and answers two requests, each with
 
 - ``POST /wake`` (tools/ops/http_wake.sh): wake the coordinator terminal with the local
   Orca CLI.
-- ``POST /worktrees`` (tools/ops/http_orca.sh): the task worktrees' branches from the
-  local ``orca worktree list``, in Orca's envelope, for the monitor's slot events. No
+- ``POST /worktrees`` (tools/ops/http_orca.sh): the task worktrees' branches and
+  folder names (never the whole path, #1799) from the local ``orca worktree list``, in Orca's envelope, for the monitor's slot events. No
   list (orca failed) is an error (502), never an empty list.
 - ``POST /terminals`` (tools/ops/http_orca.sh, #873): the engineer terminals of the task
   worktrees and whether each is at a permission or trust menu (``engineer_terminals``),
@@ -75,6 +75,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import workflow_config  # noqa: E402
+from coordinator_json import folder_name, task_issue  # noqa: E402
 from event_queue import Queue, _heartbeat  # noqa: E402
 
 WORKFLOW = workflow_config.require()
@@ -193,11 +194,24 @@ def menu_command(rows) -> str:
     return lines[question][:COMMAND_CHARS]
 
 
+def _place(row: dict, key: str) -> dict | None:
+    """{"branch", KEY: the folder's name} of a row of Orca in a task worktree (#1799),
+    else None; KEY, where Orca puts the path, is left out when there is none."""
+    path = row.get(key) if isinstance(row.get(key), str) else ""
+    branch = row.get("branch") if isinstance(row.get("branch"), str) else ""
+    if task_issue(path, branch) is None:
+        return None
+    folder = folder_name(path)
+    return {"branch": branch, **({key: folder} if folder else {})}
+
+
 def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | None:
     """The engineer terminals of the task worktrees (#873), each {"handle", "branch",
-    "title", "agentWait", "command"}: the terminals `orca terminal list` puts on a
-    refs/heads/task/* branch with an agentIdentity (Claude Code runs in it; the bare
-    shell Orca opens in the same worktree has none). agentWait is `orca terminal show`'s,
+    "worktreePath", "title", "agentWait", "command"}: the terminals `orca terminal list`
+    puts in a task worktree (coordinator_json.task_issue: its folder or its branch, #1799)
+    with an agentIdentity (Claude Code runs in it; the bare shell Orca opens in the same
+    worktree has none). branch is "" when detached, worktreePath the folder's name alone,
+    left out when Orca gives none. agentWait is `orca terminal show`'s,
     read as orca_wake.sh reads the coordinator's (#720): an object at a permission or
     trust menu, null at none, left out when Orca cannot tell or the show failed. At a
     menu, command is its first line (menu_command of `orca terminal read --screen`).
@@ -218,12 +232,13 @@ def engineer_terminals(orca: str, calls: list | None = None) -> list[dict] | Non
     for row in rows:
         if not isinstance(row, dict):
             continue
-        handle, branch = row.get("handle"), row.get("branch")
-        if not (isinstance(handle, str) and isinstance(branch, str)):
+        handle = row.get("handle")
+        if not isinstance(handle, str):
             continue
-        if not branch.startswith("refs/heads/task/") or not row.get("agentIdentity"):
+        place = _place(row, "worktreePath")
+        if place is None or not row.get("agentIdentity"):
             continue
-        entry = {"handle": handle, "branch": branch, "title": row.get("title") or ""}
+        entry = {"handle": handle, **place, "title": row.get("title") or ""}
         out.append(entry)
         if left() <= 0:
             continue  # out of time: Orca cannot tell, as with no agentWait
@@ -357,15 +372,10 @@ class Waker:
             rows = doc["result"]["worktrees"]
             if done.returncode != 0 or doc.get("ok") is not True:
                 raise ValueError(doc.get("error"))
-            branches = sorted(
-                w["branch"]
-                for w in rows
-                if isinstance(w.get("branch"), str)
-                and w["branch"].startswith("refs/heads/task/")
-            )
+            places = [p for p in (_place(w, "path") for w in rows) if p]
         except Exception:  # no orca, a timeout, an answer that is not a list
             return 502, "orca_failed"
-        worktrees = [{"branch": branch} for branch in branches]
+        worktrees = sorted(places, key=lambda p: (p["branch"], p.get("path", "")))
         return 200, json.dumps({"ok": True, "result": {"worktrees": worktrees}})
 
     def terminals(self) -> tuple[int, str]:
@@ -415,7 +425,7 @@ def handler(token: str, waker: Waker):
             self.rfile.read(length)  # nothing in it is used
             status, result = waker.answer(kind)
             if kind in ("worktrees", "terminals") and status == 200:
-                waker.log(f"{kind} count={result.count('refs/heads/')}")
+                waker.log(f"{kind} count={result.count('"branch": ')}")
                 return self._send(200, result.encode())
             waker.log(f"{kind} result={result}")
             self._answer(status, result.split()[0])

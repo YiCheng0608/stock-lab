@@ -367,17 +367,15 @@ else
   : >"$slot_dir/status"
   if git -C "$repo_root" worktree list --porcelain >"$slot_dir/worktrees" 2>/dev/null; then
     wt="$slot_dir/worktrees"
-    while IFS= read -r line; do
-      case "$line" in "worktree "*) path="${line#worktree }" ;; esac
-      case "$line" in "branch refs/heads/task/"*)
-        if st="$(git -C "$path" status --porcelain 2>/dev/null)"; then
-          [ -z "$st" ] && state=clean || state=dirty
-        else
-          state=unknown
-        fi
-        printf '%s\t%s\n' "$state" "$path" >>"$slot_dir/status" ;;
-      esac
-    done < <(tr -d '\r' <"$wt")
+    # Which worktree is a task's: coordinator_json.py task_issue, for slots.py too (#1799).
+    while IFS=$'\t' read -r _ _ _ path; do
+      if st="$(git -C "$path" status --porcelain 2>/dev/null)"; then
+        [ -z "$st" ] && state=clean || state=dirty
+      else
+        state=unknown
+      fi
+      printf '%s\t%s\n' "$state" "$path" >>"$slot_dir/status"
+    done < <("$python" -X utf8 "$script_dir/coordinator_json.py" task-worktrees <"$wt" | tr -d '\r')
   fi
   slot_lines="$(printf '%s' "$out" | "$python" -X utf8 "$script_dir/slots.py" report "$now" "$wt" "$slot_dir/status" "$logs/monitor-state.json" "$verdict_fields")"
   slot_rc=$?

@@ -1625,6 +1625,19 @@
       "definitions_sha256": "77b512942490bf3df4c1c1ce1fb0f9587d017e1761e1080ee611bdf3046d2a54",
       "finished_at": "2026-12-20T19:09:34+00:00",
       "verdict": "前瞻觀察"
+    },
+    {
+      "hypothesis": "CE1",
+      "tool": "round61_research",
+      "round": 61,
+      "segment": "exploration",
+      "version": 1,
+      "status": "finished",
+      "finished_at": "2026-12-23T05:00:46+00:00",
+      "report_sha256": "32d34ccc0c3039789da617c6db79a1125e8cfe806f66598157ec317eda55c758",
+      "tool_commit": "3e24d4971c29dbfd64cf7519c6e862c0ce09e399",
+      "definitions_sha256": "61b71c868f255c0c0011d0889053fb29f2aed3a974065c97792410858a934643",
+      "verdict": "沒有通過（探索段）"
     }
   ]
 }
