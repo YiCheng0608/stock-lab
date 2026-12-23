@@ -1754,6 +1754,32 @@ def subsidiary_entries(db: Session, symbols: dict[int, str]) -> list[NameEntry]:
     return entries
 
 
+def _own_investee(db: Session, instruments: list[int], entry: NameEntry) -> bool:
+    """Whether the company lists a company of ENTRY's name among its investees,
+    of any share, for a report whose days (``subsidiary_entries``) meet ENTRY's."""
+
+    present = inspect(db.get_bind())
+    for model, name in (
+        (XbrlInvestee, XbrlInvestee.investee_name),
+        (XbrlMainlandInvestee, XbrlMainlandInvestee.name),
+    ):
+        if not present.has_table(model.__tablename__):
+            continue
+        query = select(name, model.period_end).where(
+            model.instrument_id.in_(instruments), model.period_end.is_not(None)
+        )
+        for found, end in db.execute(query):
+            start = date(end.year, 1, 1)
+            until = date(end.year, 12, 31) + timedelta(days=183)
+            if (
+                normalize(found) == entry.name
+                and (entry.valid_from is None or entry.valid_from <= until)
+                and (entry.valid_to is None or start <= entry.valid_to)
+            ):
+                return True
+    return False
+
+
 def manual_items(path: Path, section: str = "patent_grants") -> list[dict[str, Any]]:
     """The hand entries of the manual file: a JSON list is all ``patent_grants``;
     an object has a list for each section (``patent_grants``, ``us_patents``)."""
@@ -1816,7 +1842,8 @@ def build_name_map(
       run of quarters of one name dated as ``name_runs`` says: former names and
       delisted companies' names.
       Also the name before 股份有限公司 the notes still give (``filing_names``), and
-      the company's name without what a filing adds to it (``_bare_names``).
+      the company's name without what a filing adds to it (``_bare_names``), unless
+      it is then an investee's of its own.
     - ``exact`` ``investees`` and ``mainland_investees`` (relation
       ``subsidiary``): investees and mainland China investees over half owned
       in a company's Q4 filing, by year.
@@ -1878,13 +1905,17 @@ def build_name_map(
     names_of: dict[str, set[str]] = defaultdict(set)
     for entry in entries:
         names_of[entry.symbol].add(entry.name)
-    entries += [
+    ids: dict[str, list[int]] = defaultdict(list)
+    for instrument_id, symbol in symbols.items():
+        ids[symbol].append(instrument_id)
+    bare = [
         replace(entry, name=name)
         for entry in entries
         for name in sorted(
             _bare_names(entry.name, names_of[entry.symbol], listed.get(entry.symbol))
         )
     ]
+    entries += [e for e in bare if not _own_investee(db, ids[e.symbol], e)]
     entries += subsidiary_entries(db, symbols)
     manual_entries: list[NameEntry] = []
     excluded: set[str] = set()

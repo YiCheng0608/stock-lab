@@ -1648,6 +1648,23 @@ def _note_rows(db, rows: list[tuple]) -> None:
     db.flush()
 
 
+@pytest.mark.parametrize("year, added", [(2015, False), (2020, True)])
+def test_a_bare_name_that_is_an_own_investee_then_is_left_out(factory, year, added):
+    name = "丙新名股份有限公司"
+    heads = _named_quarters(
+        *["丙新名(原丙舊名)股份有限公司"] * 4, *["丁母股份有限公司"] * 4
+    )
+    with factory() as db:
+        company = instrument(db, "1111")
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, [])
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        # A tenth of it: no subsidiary, a company of its own all the same.
+        _note_rows(db, [(XbrlInvestee, company, name, 0.1, year, None)])
+        db.commit()
+        entries = pg.build_name_map(db, heads=heads)["entries"]
+    assert (name in {e["name"] for e in entries}) is added
+
+
 def test_name_map_reads_the_mainland_investees(factory):
     # #1572: the mainland investees over half owned are subsidiaries by the rule
     # of xbrl_investees, with their own basis.
