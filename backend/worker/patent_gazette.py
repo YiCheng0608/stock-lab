@@ -1553,7 +1553,8 @@ def filing_names(
     that gives a name.  A name of at most ``SLIP_QUARTERS`` quarters that is
     another of the company's names with something stuck before it or its start
     lost, that other seen more than three times as often, is a slip of the
-    file: that other name."""
+    file: that other name.  Not the name of the latest quarter: it may be a new
+    one."""
 
     names: dict[str, dict[tuple[int, int], str]] = defaultdict(dict)
     for head in heads:
@@ -1566,7 +1567,7 @@ def filing_names(
     for quarters in names.values():
         seen = Counter(quarters.values())
         for name, count in seen.items():
-            if count > SLIP_QUARTERS:
+            if count > SLIP_QUARTERS or name == quarters[max(quarters)]:
                 continue
             others = [
                 other

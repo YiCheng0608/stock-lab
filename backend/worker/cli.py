@@ -1714,6 +1714,11 @@ def main() -> None:
         help="已寫的權利人列依 us_name_map.json 重對公司（換了對照表時；不讀 zip、"
         "0 個請求，列數不變）",
     )
+    us_apply_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="配 --rematch：只印會變動的列數，不寫",
+    )
     us_drop_parser = us_patents_subparsers.add_parser(
         "drop-zips",
         help="寫入成功、四張表的列數和寫入紀錄相同時刪掉 zip（manifest 留著）；只在研究 DB 跑",
@@ -2993,6 +2998,7 @@ def _run_command(args: argparse.Namespace, parser: argparse.ArgumentParser) -> N
             args.dir,
             replace=args.replace,
             rematch_only=args.rematch,
+            dry_run=args.dry_run,
             db_path=DB_PATH,
         )
     elif args.command == "us-patents" and args.us_patents_command == "drop-zips":

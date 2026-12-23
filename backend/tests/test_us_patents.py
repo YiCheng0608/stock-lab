@@ -804,9 +804,16 @@ def test_rematch_gives_the_written_rows_another_map_without_the_zips(
     with pytest.raises(pg.Refused, match="--rematch"):
         apply(factory, ready)
     with factory() as db:
+        tried = us.rematch(db, ready, dry_run=True)
+    assert (tried["dry_run"], tried["rematched"]) == (True, 3)
+    assert _companies(factory) == before
+    with pytest.raises(pg.Refused, match="--rematch"):  # the run as it was too
+        apply(factory, ready)
+    with factory() as db:
         result = us.rematch(db, ready)
         other = db.scalar(select(Instrument.id).where(Instrument.symbol == "2222"))
     assert (result["requests"], result["rematched"], result["rows"]) == (0, 3, rows)
+    assert result["patents_left_unmatched"] == 1  # 300
     after = _companies(factory)
     assert after == before | {
         ("100", 0): (None, None, None, None),
@@ -824,6 +831,36 @@ def test_rematch_gives_the_written_rows_another_map_without_the_zips(
     assert run_fetch(ready, FakeHost(bodies), again=True)["status"] == "success"
     apply(factory, ready, replace=True)
     assert _companies(factory) == {k: v for k, v in after.items() if k[0] != "300"}
+
+
+@pytest.mark.parametrize("what", ["a row gone", "another column"])
+def test_rematch_rolls_back_when_more_than_the_companies_changes(
+    ready, factory, monkeypatch, what
+):
+    apply(factory, ready)
+    before = _companies(factory)
+    excluded = [{"name": "A Tech", "exclude": True}]
+    write_map(ready, factory, {"us_patents": excluded})
+    checked = us.table_counts
+    calls = []
+
+    def meddle(db):
+        calls.append(1)
+        if len(calls) == 2:  # after the update, before the commit
+            if what == "a row gone":
+                db.execute(us.delete(UsPatentCitation))
+            else:
+                db.execute(us.update(UsPatentAssignee).values(country="XX"))
+        return checked(db)
+
+    monkeypatch.setattr(us, "table_counts", meddle)
+    with factory() as db, pytest.raises(us.UsPatentError, match="rolled back"):
+        us.rematch(db, ready)
+    monkeypatch.undo()
+    assert _companies(factory) == before
+    with factory() as db:
+        assert set(db.scalars(select(UsPatentAssignee.country))) == {"TW", "US", "CN"}
+        assert us.rematch(db, ready, dry_run=True)["rematched"] == 2
 
 
 def test_rematch_needs_the_tables_as_written(ready, factory):
@@ -1021,6 +1058,7 @@ def test_the_cli_holds_maintenance_for_apply_only_and_refuses_off_research(
         assert run(None, db_path=tmp_path / "stock.db")["status"] == "refused"
     both = us.run_apply(None, replace=True, rematch_only=True)
     assert (both["status"], "not both" in both["error"]) == ("refused", True)
+    assert us.run_apply(None, dry_run=True)["status"] == "refused"
 
 
 # --- the migration ------------------------------------------------------------------

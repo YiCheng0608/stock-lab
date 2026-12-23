@@ -1266,8 +1266,12 @@ def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
 
     usual = "和甲建設股份有限公司"
     # A character stuck before it, its first one lost: once in eight quarters.
-    assert names(*[usual] * 7, "和" + usual) == [usual] * 8
+    assert names(*[usual] * 6, "和" + usual, usual) == [usual] * 8
     assert names(usual[1:], *[usual] * 7) == [usual] * 8
+    # A name of the latest quarters may be a rename to a part of the old one.
+    for quarters in (1, 2, 3):
+        renamed = names(*[usual] * 13, *[usual[1:]] * quarters)
+        assert renamed == [usual] * 13 + [usual[1:]] * quarters
     # A rename stays, however short; so does an end seen more than a slip.
     assert names("乙丙建設股份有限公司", *[usual] * 7)[0] == "乙丙建設股份有限公司"
     assert names(*[usual[1:]] * 4, *[usual] * 13)[0] == usual[1:]

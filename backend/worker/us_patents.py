@@ -1298,14 +1298,37 @@ def apply(
     }
 
 
-def rematch(db: Session, directory: Path) -> dict[str, Any]:
+MATCH_FIELDS = (
+    "instrument_id",
+    "parent_instrument_id",
+    "match_method",
+    "match_basis",
+)
+
+
+def _source_digest(db: Session) -> str:
+    """The SHA-256 of the assignees but for ``MATCH_FIELDS``."""
+
+    table = UsPatentAssignee.__table__
+    columns = [c for c in table.columns if c.name not in MATCH_FIELDS]
+    digest = hashlib.sha256()
+    query = select(*columns).order_by(*table.primary_key.columns)
+    for row in db.execute(query):
+        digest.update(json.dumps(list(row), ensure_ascii=False).encode())
+    return digest.hexdigest()
+
+
+def rematch(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, Any]:
     """The companies of ``us_name_map.json`` again on the written assignees, by
     ``apply``'s own rule: 0 requests, no zip read, no row more or less.
 
     The tables hold the patents with an assignee in Taiwan or matched when they
     were written: a patent of a company only the new map knows, with no
     assignee in Taiwan, is not there to match; one kept for a match that is
-    gone stays, unmatched.  The run takes the new map's digest and the years'
+    gone stays, unmatched (``patents_left_unmatched``).  One transaction,
+    committed only when the four tables' row counts and every other column of
+    the assignees are as before; ``dry_run`` counts and writes nothing.  The
+    run takes the new map's digest and the years'
     counts, so the next ``apply`` is ``unchanged``."""
 
     require_tables(db)
@@ -1317,7 +1340,7 @@ def rematch(db: Session, directory: Path) -> dict[str, Any]:
     if table_counts(db) != metadata["rows"]:
         raise Refused("the tables do not hold what the run wrote")
     names, instruments = UsNameMap.of(data), Instruments(db)
-    fields = ("instrument_id", "parent_instrument_id", "match_method", "match_basis")
+    digest = _source_digest(db)
     rows = db.execute(
         select(
             UsPatentAssignee.patent_id,
@@ -1325,7 +1348,7 @@ def rematch(db: Session, directory: Path) -> dict[str, Any]:
             UsPatentAssignee.organization,
             UsPatentAssignee.country,
             UsPatent.patent_date,
-            *(getattr(UsPatentAssignee, f) for f in fields),
+            *(getattr(UsPatentAssignee, f) for f in MATCH_FIELDS),
         ).join(UsPatent, UsPatent.patent_id == UsPatentAssignee.patent_id)
     ).all()
     patents: dict[str, tuple[date, list[Assignee]]] = {}
@@ -1339,38 +1362,50 @@ def rematch(db: Session, directory: Path) -> dict[str, Any]:
                 {
                     "patent_id": patent,
                     "assignee_sequence": sequence,
-                    **dict(zip(fields, after)),
+                    **dict(zip(MATCH_FIELDS, after)),
                 }
             )
         found = Assignee(sequence, None, organization, country, None, match, outcome)
         patents.setdefault(patent, (day, []))[1].append(found)
-    if changed:
-        db.execute(update(UsPatentAssignee), changed)
+    result = {
+        "status": "success",
+        "requests": 0,
+        "dry_run": dry_run,
+        "changed": 0,
+        "rematched": len(changed),
+        "patents_left_unmatched": sum(
+            not any(a.country == TAIWAN or a.match.method for a in found)
+            for _day, found in patents.values()
+        ),
+        "rows": metadata["rows"],
+        "years": _years(patents.values()),
+    }
     inputs = {
         **metadata["inputs"],
         "name_map": map_digest(data),
         "self_countries": sorted(c or "" for c in SELF_COUNTRIES),
     }
-    if changed or inputs != metadata["inputs"]:
-        run.metadata_json = {
-            **metadata,
-            "inputs": inputs,
-            "years": _years(patents.values()),
-            "rematched": {
-                "at": utcnow().isoformat(),
-                "rows": len(changed),
-                "name_map_before": metadata["inputs"]["name_map"],
-            },
-        }
-    db.commit()
-    return {
-        "status": "success",
-        "requests": 0,
-        "changed": 0,
-        "rematched": len(changed),
-        "rows": metadata["rows"],
-        "years": _years(patents.values()),
+    if dry_run or (not changed and inputs == metadata["inputs"]):
+        db.rollback()
+        return result
+    if changed:
+        db.execute(update(UsPatentAssignee), changed)
+        if table_counts(db) != metadata["rows"] or _source_digest(db) != digest:
+            db.rollback()
+            raise UsPatentError("more than the companies would change: rolled back")
+    run.metadata_json = {
+        **metadata,
+        "inputs": inputs,
+        "years": result["years"],
+        "rematched": {
+            "at": utcnow().isoformat(),
+            "rows": len(changed),
+            "name_map_before": metadata["inputs"]["name_map"],
+            "patents_left_unmatched": result["patents_left_unmatched"],
+        },
     }
+    db.commit()
+    return result
 
 
 def drop_zips(db: Session, directory: Path) -> dict[str, Any]:
@@ -1501,12 +1536,17 @@ def run_apply(
     *,
     replace: bool = False,
     rematch_only: bool = False,
+    dry_run: bool = False,
     db_path: Path | None = None,
 ) -> dict[str, Any]:
     if replace and rematch_only:
         return {"status": "refused", "error": "--replace or --rematch, not both"}
+    if dry_run and not rematch_only:
+        return {"status": "refused", "error": "--dry-run goes with --rematch"}
     if rematch_only:
-        return _with_db(db_path, lambda db: rematch(db, _directory(directory)))
+        return _with_db(
+            db_path, lambda db: rematch(db, _directory(directory), dry_run=dry_run)
+        )
     return _with_db(
         db_path,
         lambda db: apply(db, _directory(directory), replace=replace, log=stderr_log()),
