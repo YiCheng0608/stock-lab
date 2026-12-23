@@ -2876,6 +2876,56 @@ def test_a_slow_poll_of_the_resident_monitor_keeps_its_lock(mon: Harness) -> Non
 
 
 @needs_posix
+def test_a_term_before_a_substitution_is_expanded_ends_the_monitor(
+    mon: Harness,
+) -> None:
+    """#1829: bash 5.2 runs a pending trap as it starts to parse a $(...) it expands, with
+    ")" already set as the end of the input, so the trap's text is a syntax error: the
+    monitor ended with 1, or went on with its lock. Here the first $(...) of a line sends
+    the TERM and the second is the one expanded next, in log_calls, where the TERM of a
+    test that waits for the poll line lands. bash 5.3 has no such fault, so that half fails
+    on 5.2 only (CI, the containers); the loop's text is checked everywhere."""
+    path = mon.ops / "monitor.sh"
+    text = path.read_text("utf-8")
+    loop = text[text.index("\ntrap on_term INT TERM\n") :]
+    loop = loop[loop.index("\nstop_file=") :]
+    assert "\nwhile :; do\n" in loop and "$(" not in loop and "`" not in loop
+    head = "log_calls() { # log_calls POLL_START_MS: the calls line of this poll\n"
+    assert text.count(head) == 1
+    line = '  : "$(kill -TERM $$)$(echo 1)"\n'
+    path.write_text(text.replace(head, head + line), "utf-8", newline="\n")
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        assert proc.wait(timeout=30) == 143
+    finally:
+        _stop(proc)
+    assert len(_log_lines(mon, "poll")) == 1
+    assert not (mon.data / "logs" / "monitor.lock").exists()
+
+
+@needs_posix
+def test_a_term_during_a_call_ends_the_poll_after_that_call(mon: Harness) -> None:
+    """#1829: a TERM while gh runs: the monitor keeps its lock until the call has ended,
+    makes no other call, writes nothing to the queue and ends with 143."""
+    logs = mon.data / "logs"
+    mon.write("gh_pr_list.sleep", "3")
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(lambda: len(mon.calls("gh")) == 1)
+        proc.terminate()
+        time.sleep(1)
+        assert proc.poll() is None and (logs / "monitor.lock").is_dir()
+        assert proc.wait(timeout=30) == 143
+    finally:
+        _stop(proc)
+    assert len(mon.calls("gh")) == 1
+    assert not (logs / "monitor.lock").exists()
+    assert not (logs / "events.jsonl").exists()
+    # The fixture's heartbeat is the coordinator's: the poll wrote none of its own.
+    assert not (logs / "monitor-heartbeat.json").exists()
+
+
+@needs_posix
 def test_the_resident_monitor_waits_for_a_held_lock(mon: Harness) -> None:
     """#1509 review: started while the container's --once holds the lock, the resident
     monitor does not end (launchd would restart it on the same minute as the next
