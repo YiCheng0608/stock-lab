@@ -38,6 +38,9 @@ os.environ.pop("STOCK_API_ALLOWED_ORIGINS", None)
 # The shared response cache (#1666) is off: tests that change the database or patch a view between two requests expect
 # a fresh answer; test_response_cache.py turns it on for its own requests.
 os.environ["STOCK_API_CACHE"] = "0"
+# The background task that computes the home page ahead (#1794): compose sets it for the api container, where the local
+# checks run; no test starts it unless it says so (test_home_prewarm.py).
+os.environ["STOCK_HOME_PREWARM"] = "off"
 # Set by worker.job for the worker it runs (Issue 336); never inherited by a test.
 os.environ.pop("STOCK_JOB_LOCK", None)
 # compose hands the env file's tokens to the api container (Issue 337), where the local checks

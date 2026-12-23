@@ -8,6 +8,9 @@ own uncommitted writes) answers as it does, also right after a write.
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -246,6 +249,98 @@ def test_unchanged_data_is_not_read_again(engine, make, history):
         assert statements.seen == []
     finally:
         statements.close()
+
+
+def _together(make, count=6):
+    """COUNT requests asking for the sessions at the same moment, each on its own session."""
+    start = threading.Barrier(count)
+
+    def ask(_index):
+        with opted_in(make) as db:
+            start.wait()
+            return verified_taiex_sessions(db)
+
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        return list(pool.map(ask, range(count)))
+
+
+def test_requests_that_come_together_read_once(make, history, monkeypatch):
+    """#1794: the home page's requests share one reading instead of each doing its own."""
+    with make() as plain:
+        expected = verified_taiex_sessions(plain)
+    reads = []
+    real = coverage._read_verified_sessions
+
+    def slow(*args):
+        reads.append(1)
+        time.sleep(0.2)
+        return real(*args)
+
+    monkeypatch.setattr(coverage, "_read_verified_sessions", slow)
+    assert _together(make) == [expected] * 6
+    assert len(reads) == 1
+
+
+def test_a_failed_reading_leaves_the_others_to_read_for_themselves(
+    make, history, monkeypatch
+):
+    with make() as plain:
+        expected = verified_taiex_sessions(plain)
+    real = coverage._read_verified_sessions
+    reads = []
+
+    def first_fails(*args):
+        reads.append(1)
+        if len(reads) == 1:
+            time.sleep(0.2)
+            raise RuntimeError("the first reading failed")
+        return real(*args)
+
+    monkeypatch.setattr(coverage, "_read_verified_sessions", first_fails)
+    start = threading.Barrier(3)
+
+    def ask(_index):
+        with opted_in(make) as db:
+            start.wait()
+            try:
+                return verified_taiex_sessions(db)
+            except RuntimeError:
+                return "failed"
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        answers = list(pool.map(ask, range(3)))
+    assert answers.count("failed") == 1 and answers.count(expected) == 2
+    assert len(reads) == 2
+
+
+def test_a_stuck_reading_does_not_hold_the_others_for_ever(make, history, monkeypatch):
+    with make() as plain:
+        expected = verified_taiex_sessions(plain)
+    real = coverage._read_verified_sessions
+    stuck, release = threading.Event(), threading.Event()
+
+    def first_sticks(*args):
+        if not stuck.is_set():
+            stuck.set()
+            release.wait(20)
+        return real(*args)
+
+    monkeypatch.setattr(coverage, "_read_verified_sessions", first_sticks)
+    monkeypatch.setattr(coverage, "SESSION_READER_WAIT_SECONDS", 0.2)
+
+    def ask():
+        with opted_in(make) as db:
+            return verified_taiex_sessions(db)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            first = pool.submit(ask)
+            assert stuck.wait(10)
+            assert pool.submit(ask).result(timeout=10) == expected
+            assert not first.done()
+        finally:
+            release.set()
+        assert first.result(timeout=10) == expected
 
 
 def test_returned_list_is_the_callers_own(make, history):

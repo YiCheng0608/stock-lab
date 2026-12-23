@@ -291,6 +291,11 @@ _session_cache: OrderedDict[tuple[int, bool], tuple[tuple, tuple[date, ...]]] = 
     OrderedDict()
 )
 _session_cache_lock = threading.Lock()
+# One reader per (engine, require_provenance) at a time (#1794): the home page's
+# requests come together, and each used to read the same list on its own.
+_session_readers: OrderedDict[tuple[int, bool], threading.Lock] = OrderedDict()
+# How long one waits for that reader before reading for itself: only a stuck read takes this long.
+SESSION_READER_WAIT_SECONDS = 20.0
 
 
 def session_cache_enabled() -> bool:
@@ -305,6 +310,16 @@ def session_cache_enabled() -> bool:
 def clear_session_cache() -> None:
     with _session_cache_lock:
         _session_cache.clear()
+
+
+def _session_reader(key: tuple[int, bool]) -> threading.Lock:
+    with _session_cache_lock:
+        lock = _session_readers.setdefault(key, threading.Lock())
+        _session_readers.move_to_end(key)
+        # Dropping a lock someone still holds only costs a second read.
+        while len(_session_readers) > SESSION_CACHE_MAX_ENGINES:
+            _session_readers.popitem(last=False)
+        return lock
 
 
 def _session_cache_usable(db: Session) -> bool:
@@ -329,6 +344,10 @@ def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
     mtime plus this process's committed writes, #1666), taken before reading:
     pysqlite reads each SELECT at its own snapshot when no write has begun a
     transaction, so a stored list is never older than its stamp.
+
+    Callers that find nothing wait for the one reading (#1794), then look again
+    under a stamp of their own; when that read failed or was not kept, the next
+    one reads for itself, as does one that waited SESSION_READER_WAIT_SECONDS.
     """
 
     from .response_cache import install_write_listeners, write_stamp
@@ -336,12 +355,35 @@ def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
     install_write_listeners()
     stamp = write_stamp(db.get_bind())
     key = (stamp[0], require_provenance)
+    hit = _stored_sessions(key, stamp)
+    if hit is not None:
+        return hit
+    reader = _session_reader(key)
+    alone = reader.acquire(timeout=SESSION_READER_WAIT_SECONDS)
+    try:
+        stamp = write_stamp(db.get_bind())
+        hit = _stored_sessions(key, stamp)
+        if hit is not None:
+            return hit
+        return _read_and_store_sessions(db, key, stamp)
+    finally:
+        if alone:
+            reader.release()
+
+
+def _stored_sessions(key: tuple[int, bool], stamp: tuple) -> tuple[date, ...] | None:
     with _session_cache_lock:
         hit = _session_cache.get(key)
-        if hit is not None and hit[0] == stamp:
-            _session_cache.move_to_end(key)
-            return hit[1]
-    read, complete = _read_verified_sessions(db, None, None, require_provenance)
+        if hit is None or hit[0] != stamp:
+            return None
+        _session_cache.move_to_end(key)
+        return hit[1]
+
+
+def _read_and_store_sessions(
+    db: Session, key: tuple[int, bool], stamp: tuple
+) -> tuple[date, ...]:
+    read, complete = _read_verified_sessions(db, None, None, key[1])
     sessions = tuple(read)
     if not complete:
         # A raw file that could not be read or parsed may be there next time
