@@ -92,21 +92,45 @@ export PYTHONPATH="$WT/backend<分隔字元><發佈 checkout 的 venv 套件目�
    OUT="$V/out/$(TZ=UTC-8 date +%Y%m%d-%H%M)"; mkdir -p "$OUT" "$V/logs" && printf '%s\n' "$OUT" > "$V/current"
    ```
 
-4. **副本**（唯讀複製，約 4 分鐘；已存在也重做，確保是最新快照）。正式 DB 在 Docker volume `stock-lab_stock-data` 裡，主機沒有檔案可複製（[本機路徑](../../../docs/ops/LOCAL.md#正式位置使用者決定)）。照 LOCAL 的[取正式 DB 的唯讀副本](../../../docs/ops/LOCAL.md#取正式-db-的唯讀副本)跑那一個命令，三處照這裡換：`D="$V"`、`python /t/copy_db.py` 後面加 `--force`、標準輸出存成 `$OUT/copy.json`。`source` 不是 `/data/stock.db`，或 `source_latest_trading_date` 不是最近一個已收完的交易日，就不是這個 volume 的現況，不繼續。
+4. **副本**（唯讀複製，6.1 GB 含 quick_check 約 8 分鐘，#1818；已存在也重做，確保是最新快照）。只留一份：容器跑法直接複製進 `$P` 的 volume，主機不放副本；本機跑法放 `$V/stock.db`。正式 DB 在 Docker volume `stock-lab_stock-data` 裡，主機沒有檔案可複製（[本機路徑](../../../docs/ops/LOCAL.md#正式位置使用者決定)）；掛載與參數的理由見 LOCAL 的[取正式 DB 的唯讀副本](../../../docs/ops/LOCAL.md#取正式-db-的唯讀副本)。
 
-   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，跳到[證據](#4-證據)。
-
-   容器：再把副本複製進 volume（2.4 GB 約 1 分鐘）：
+   容器（先 build，再量空間，最後才建 volume；中間任何一步失敗就不往下做）：
 
    ```bash
-   dc run --rm --no-deps -v "$V:/src:ro" scheduler cp /src/stock.db /data/stock.db
+   IMG="$(docker inspect -f '{{.Config.Image}}' stock-lab-api-1)"   # 正在跑的 image
+   STOCK_GIT_HEAD="$(git rev-parse HEAD)" dc build api web > "$V/logs/build.log" 2>&1 && \
+   bash tools/ops/disk_guard.sh need --copy-of /data/stock.db && \
+   dc run --rm --no-deps api true && \
+   MSYS_NO_PATHCONV=1 docker run --rm --network none \
+     -v stock-lab_stock-data:/data:ro -v "${P}_stock-data":/out \
+     -v "$WT/tools/ops/copy_db.py":/t/copy_db.py:ro \
+     "$IMG" python /t/copy_db.py --src /data/stock.db --dest /out --force > "$OUT/copy.json"
    ```
-5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339），`$V/stock.db` 不升級。
-6. **私人資料**：`"$PY" -B "$WT/.claude/skills/verify-stock-lab/db_facts.py" "$V/stock.db" > "$OUT/facts.json"`。`portfolio_positions` 大於 0（今日與行動頁會出現庫存）或 `per_trade_risk_set` 大於 0（今日頁會出現每筆風險額度與換算張數，#1508）時，本次是私人模式，見[私人資料](#私人資料)。
+
+   `dc run … true` 讓 compose 自己建 volume：帶 compose 的 label（收尾的 `down --volumes` 與讀回靠它），擁有者跟 image 的 `/data` 相同，所以 `copy_db.py` 寫得進去。直接用 `docker run -v` 建的 volume 兩樣都沒有。
+
+   本機：照 LOCAL 那一個命令跑，三處照這裡換：`D="$V"`、`python /t/copy_db.py` 後面加 `--force`、標準輸出存成 `$OUT/copy.json`。
+
+   `copy.json` 的 `source` 不是 `/data/stock.db`，或 `source_latest_trading_date` 不是最近一個已收完的交易日，就不是這個 volume 的現況，不繼續。
+
+   失敗（exit 非 0）→ 五個導覽全部無法判定，原因寫 stderr，先照[收尾](#收尾)刪掉已建的 image 與 volume，再到[證據](#4-證據)。
+5. **副本 revision**：`copy.json` 的 `alembic_version` 必須等於 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一項，不相等 API 會拒絕啟動。本分支新增了 migration 時可以只對副本跑 `init-db`（`STOCK_DATA_DIR="$V" STOCK_DB_PATH="$V/stock.db" STOCK_RAW_DIR="$V/raw" "$PY" -B -m worker.cli init-db`，2 GB 副本約 36 分鐘，三個 `STOCK_*` 必須都指向 `$V`），否則全部無法判定。容器：改對 volume 跑 `dc run --rm --no-deps scheduler python -B -m worker.cli init-db`（compose 把三個 `STOCK_*` 固定在 `/data`；用 scheduler 是因為它的記憶體上限 2 GB；0017→0020 在 2.4 GB 副本上約 3 分鐘，#339）。
+6. **私人資料**：`db_facts.py` 對那一份副本跑，輸出存 `$OUT/facts.json`。容器：
+
+   ```bash
+   IMG="$(docker inspect -f '{{.Config.Image}}' stock-lab-api-1)"
+   MSYS_NO_PATHCONV=1 docker run --rm --network none -v "${P}_stock-data":/db:ro \
+     -v "$WT/.claude/skills/verify-stock-lab/db_facts.py":/t/db_facts.py:ro \
+     "$IMG" python -B /t/db_facts.py /db/stock.db > "$OUT/facts.json"
+   ```
+
+   本機：`"$PY" -B "$WT/.claude/skills/verify-stock-lab/db_facts.py" "$V/stock.db" > "$OUT/facts.json"`。
+
+   `portfolio_positions` 大於 0（今日與行動頁會出現庫存）或 `per_trade_risk_set` 大於 0（今日頁會出現每筆風險額度與換算張數，#1508）時，本次是私人模式，見[私人資料](#私人資料)。
 
 ### 2. 起服務並跑 CI 檢查
 
-**容器**：埠向作業系統要空埠（`free` 見[起服務](#起服務)第 1 步），image 從工作樹 build（`STOCK_GIT_HEAD` 是 summary 與 run 記錄的程式版本），`--wait` 等 api 與 web 都 healthy；容器裡的 git 照[工作手冊「本機檢查」](../../../docs/WORKFLOW.md#本機檢查)的掛法讀這個 worktree。私人模式把 `--out /out` 換成 `--out /out/.private`：
+**容器**：埠向作業系統要空埠（`free` 見[起服務](#起服務)第 1 步），image 在取副本時已從工作樹 build，這裡的 `--build` 走快取（`STOCK_GIT_HEAD` 要和那次相同，它是 summary 與 run 記錄的程式版本），`--wait` 等 api 與 web 都 healthy；容器裡的 git 照[工作手冊「本機檢查」](../../../docs/WORKFLOW.md#本機檢查)的掛法讀這個 worktree。私人模式把 `--out /out` 換成 `--out /out/.private`：
 
 ```bash
 printf 'API_PORT=%s\nWEB_PORT=%s\n' "$(free)" "$(free)" > "$V/ports"; set -a; . "$V/ports"; set +a
@@ -231,7 +255,7 @@ dc run --rm --no-deps -v "$(git rev-parse --git-common-dir):/repo.git:ro" -v "$V
 
 只關本 skill 啟動的程序、只刪本 skill 的暫存。
 
-**容器**：`set -a; . "$V/ports"; set +a; dc down --volumes --rmi all > "$V/logs/down.log" 2>&1` 刪掉 `$P` 的容器、網路、volume（含副本）與 image，再 `docker ps -a -q --filter "label=com.docker.compose.project=$P"` 與 `docker volume ls -q --filter "label=com.docker.compose.project=$P"` 確認兩個都沒有輸出；接著刪 `$V/ports`、`$V/gitfile` 與 `$V/stock.db`（各用一行 `rm -f` 寫完整路徑），再照下面第 3、4 步。
+**容器**：`set -a; . "$V/ports"; set +a; dc down --volumes --rmi all > "$V/logs/down.log" 2>&1` 刪掉 `$P` 的容器、網路、volume（含副本）與 image，再 `docker ps -a -q --filter "label=com.docker.compose.project=$P"` 與 `docker volume ls -q --filter "label=com.docker.compose.project=$P"` 確認兩個都沒有輸出；接著刪 `$V/ports`、`$V/gitfile`（各用一行 `rm -f` 寫完整路徑；副本只在那個 volume 裡，主機沒有 `stock.db` 要刪），再照下面第 3、4 步。
 
 **本機**：
 
