@@ -130,6 +130,10 @@ PERSONAL_ROUTES = frozenset(
 PERSONAL_QUERY = frozenset({"watchlist_only", "held_only"})
 FALSE_VALUES = frozenset({"", "0", "false", "False", "no", "off"})
 
+# A request waits this long for the one computing the same answer, then computes its own: longer than the slowest opening
+# seen (11 s), so it only ends a wait for a computation that is stuck.
+FLIGHT_WAIT_SECONDS = 20.0
+
 # ---- the home page's answers computed ahead (#1794) ----
 PREWARM_ENV = "STOCK_HOME_PREWARM"
 PREWARM_ON = ("on", "1", "true", "yes")
@@ -149,6 +153,8 @@ PREWARM_MIN_INTERVAL_SECONDS = 30.0
 # With nothing written, a round again at this share of the TTL, before the entries expire; a round leaves alone an entry
 # younger than PREWARM_FRESH_SHARE, which then lasts past the next round (0.2 + 0.7 < 1).
 PREWARM_REFRESH_SHARE = 0.7
+# While rounds keep failing the pause doubles from the shortest interval up to this.
+PREWARM_MAX_BACKOFF_SECONDS = 600.0
 PREWARM_FRESH_SHARE = 0.2
 # Set in the ASGI scope of a prewarm request, never from a header.
 PREWARM_SCOPE_KEY = "stock_lab.home_prewarm"
@@ -376,13 +382,14 @@ def _loop_flights() -> dict[str, asyncio.Future]:
 
 
 async def _computed_by_another(key: str) -> Entry | None:
-    """The answer of the request already computing KEY, once it is done; None without one or when it gave none."""
+    """The answer of the request already computing KEY, once it is done; None without one, when it gave none, or when
+    it is not done within FLIGHT_WAIT_SECONDS."""
     running = _loop_flights().get(key)
     if running is None:
         return None
     # wait, not await: a waiter that is cancelled must not cancel the future the others wait for.
-    await asyncio.wait({running})
-    return running.result()
+    done, _ = await asyncio.wait({running}, timeout=FLIGHT_WAIT_SECONDS)
+    return running.result() if done else None
 
 
 @contextlib.contextmanager
@@ -573,7 +580,8 @@ class HomePrewarm:
     A round sends HOME_SHARED_REQUESTS one after another to APP itself, as GETs: the route, the handler, the key and the
     session (closed at the end of each) are a browser request's. A round starts when the write stamp (or the Taipei
     day) is new and has stood still for SETTLE_SECONDS, or when the entries near their TTL, and never sooner than
-    MIN_INTERVAL_SECONDS after the last one. A failed round is one warning; the next try is a later round.
+    MIN_INTERVAL_SECONDS after the last one. A failed round is one warning; the next try is a later round, and while
+    they keep failing the pause doubles and only the first warning carries the traceback.
     """
 
     def __init__(self, app, engine: Engine) -> None:
@@ -583,6 +591,8 @@ class HomePrewarm:
         self._seen_at = 0.0
         self._warmed: tuple | None = None
         self._last_round: float | None = None
+        self._failed_rounds = 0
+        self._turn_failing = False
 
     async def run(self) -> None:
         while True:
@@ -590,7 +600,12 @@ class HomePrewarm:
             try:
                 await self.tick()
             except Exception:  # noqa: BLE001 - without it the page is computed on request, as before
-                logger.warning("home prewarm skipped a turn", exc_info=True)
+                # A turn comes every two seconds: one warning until a turn works again.
+                if not self._turn_failing:
+                    logger.warning("home prewarm skipped a turn", exc_info=True)
+                self._turn_failing = True
+            else:
+                self._turn_failing = False
 
     async def tick(self) -> bool:
         """One look at the write stamp; True when it ran a round."""
@@ -604,7 +619,7 @@ class HomePrewarm:
             return False
         if self._last_round is not None:
             since = now - self._last_round
-            if since < PREWARM_MIN_INTERVAL_SECONDS:
+            if since < self._pause():
                 return False
             ttl = _number(TTL_ENV, DEFAULT_TTL_SECONDS)
             if state == self._warmed and since < ttl * PREWARM_REFRESH_SHARE:
@@ -612,6 +627,15 @@ class HomePrewarm:
         self._last_round = now
         self._warmed = state if await self.round() else None
         return True
+
+    def _pause(self) -> float:
+        """Seconds between two rounds: the shortest interval, doubled for each failure in a row after the first."""
+        doubled = PREWARM_MIN_INTERVAL_SECONDS * 2 ** min(
+            max(self._failed_rounds - 1, 0), 10
+        )
+        return max(
+            PREWARM_MIN_INTERVAL_SECONDS, min(doubled, PREWARM_MAX_BACKOFF_SECONDS)
+        )
 
     async def round(self) -> bool:
         """Every request once; False (one warning) when any of them gave no answer to keep."""
@@ -627,7 +651,14 @@ class HomePrewarm:
                 if status != 200:
                     failed.append(f"{target} ({status})")
         if failed:
-            logger.warning("home prewarm failed: %s", ", ".join(failed), exc_info=error)
+            logger.warning(
+                "home prewarm failed: %s",
+                ", ".join(failed),
+                exc_info=None if self._failed_rounds else error,
+            )
+            self._failed_rounds += 1
+        else:
+            self._failed_rounds = 0
         return not failed
 
     async def _get(self, target: str) -> int | None:

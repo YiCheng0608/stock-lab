@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.api import _product_group_taxonomy_statuses
 from app.models import GroupMembership, Instrument, ThemeGroup
@@ -138,8 +138,23 @@ def test_the_gate_answers_as_before_for_every_kind_of_group(db, groups):
     assert statuses == reference_statuses(db, AS_OF)
 
 
-def test_no_member_row_is_loaded_whole(db, groups):
+def _loaded_whole(db, read):
+    """The classes whose rows READ makes objects of; counted as they load, since the session keeps none alive."""
     db.expunge_all()
-    _product_group_taxonomy_statuses(db, AS_OF)
-    loaded = {type(row) for row in db.identity_map.values()}
-    assert loaded <= {ThemeGroup}
+    loaded = set()
+
+    event.listen(db, "loaded_as_persistent", lambda _s, row: loaded.add(type(row)))
+    read(db, AS_OF)
+    return loaded
+
+
+def test_no_member_row_is_loaded_whole(db, groups):
+    assert _loaded_whole(db, _product_group_taxonomy_statuses) == {ThemeGroup}
+
+
+def test_the_check_above_sees_the_rows_the_old_reading_loaded(db, groups):
+    assert _loaded_whole(db, reference_statuses) == {
+        ThemeGroup,
+        GroupMembership,
+        Instrument,
+    }

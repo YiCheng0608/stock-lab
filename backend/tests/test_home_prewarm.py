@@ -309,6 +309,38 @@ def test_a_cancelled_waiter_does_not_take_the_others_down(app, engine, monkeypat
     assert len(calls) == 1
 
 
+def test_a_stuck_computation_does_not_hold_the_others_for_ever(
+    app, engine, monkeypatch
+):
+    calls = []
+    release = threading.Event()
+    real = api._home_header
+
+    def header(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            release.wait(20)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(api, "_home_header", header)
+    monkeypatch.setattr(response_cache, "FLIGHT_WAIT_SECONDS", 0.2)
+    prewarm = HomePrewarm(app, engine)
+
+    async def go():
+        first = asyncio.create_task(prewarm._get(SUMMARY))
+        try:
+            while not calls:
+                await asyncio.sleep(0.01)
+            second = await asyncio.wait_for(prewarm._get(SUMMARY), timeout=10)
+            assert not first.done()
+        finally:
+            release.set()
+        return second, await asyncio.wait_for(first, timeout=10)
+
+    assert asyncio.run(go()) == (200, 200)
+    assert len(calls) == 2
+
+
 # ---- 4. a failure costs nothing ----
 
 
@@ -325,6 +357,21 @@ def test_a_failed_round_is_one_warning_and_a_later_round_tries_again(
     assert len(response_cache.CACHE.keys()) == len(HOME_SHARED_REQUESTS)
 
 
+def test_rounds_that_keep_failing_come_further_apart_with_one_traceback(
+    app, engine, clock, monkeypatch, caplog
+):
+    _counted(monkeypatch, fail=range(1, 7))
+    caplog.set_level(logging.WARNING, logger="stock_lab.cache")
+    prewarm = HomePrewarm(app, engine)
+    rounds = _drive(prewarm, clock, 1600)
+    gaps = [later - earlier for earlier, later in zip(rounds, rounds[1:])]
+    assert gaps[:6] == [30, 60, 120, 240, 480, 600]
+    records = [r for r in caplog.records if r.name == "stock_lab.cache"]
+    assert [r.exc_info is not None for r in records] == [True] + [False] * 5
+    # The seventh worked: back to the shortest interval.
+    assert prewarm._pause() == response_cache.PREWARM_MIN_INTERVAL_SECONDS
+
+
 def test_the_loop_outlives_a_turn_that_raises(app, engine, monkeypatch, caplog):
     monkeypatch.setattr(response_cache, "PREWARM_POLL_SECONDS", 0.01)
     caplog.set_level(logging.WARNING, logger="stock_lab.cache")
@@ -333,7 +380,7 @@ def test_the_loop_outlives_a_turn_that_raises(app, engine, monkeypatch, caplog):
 
     async def tick():
         turns.append(1)
-        if len(turns) == 1:
+        if len(turns) in (1, 2, 4):
             raise RuntimeError("no such luck")
         return False
 
@@ -341,12 +388,14 @@ def test_the_loop_outlives_a_turn_that_raises(app, engine, monkeypatch, caplog):
 
     async def go():
         task = asyncio.create_task(prewarm.run())
-        while len(turns) < 3:
+        while len(turns) < 5:
             await asyncio.sleep(0.01)
         task.cancel()
 
     asyncio.run(asyncio.wait_for(go(), timeout=10))
-    assert [r.getMessage() for r in caplog.records] == ["home prewarm skipped a turn"]
+    # Turns 1 and 2 are one failure, turn 4 a new one.
+    warnings = [r.getMessage() for r in caplog.records]
+    assert warnings == ["home prewarm skipped a turn"] * 2
 
 
 # ---- 5. switched off ----

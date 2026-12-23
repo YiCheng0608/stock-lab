@@ -1193,6 +1193,8 @@ class _Side:
             os.environ,
             STOCK_GIT_HEAD=self.sha,
             STOCK_PERF_TIMING="on",
+            # Else a round's last requests may find answers computed ahead, and a slower computation goes unseen (#1794).
+            STOCK_HOME_PREWARM="off",
             WEB_PORT=str(args.web_port),
             API_PORT=str(args.api_port),
             STOCK_RELEASE_TAG=REGRESS_TAGS[name],

@@ -294,6 +294,8 @@ _session_cache_lock = threading.Lock()
 # One reader per (engine, require_provenance) at a time (#1794): the home page's
 # requests come together, and each used to read the same list on its own.
 _session_readers: OrderedDict[tuple[int, bool], threading.Lock] = OrderedDict()
+# How long one waits for that reader before reading for itself: only a stuck read takes this long.
+SESSION_READER_WAIT_SECONDS = 20.0
 
 
 def session_cache_enabled() -> bool:
@@ -345,7 +347,7 @@ def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
 
     Callers that find nothing wait for the one reading (#1794), then look again
     under a stamp of their own; when that read failed or was not kept, the next
-    one reads for itself.
+    one reads for itself, as does one that waited SESSION_READER_WAIT_SECONDS.
     """
 
     from .response_cache import install_write_listeners, write_stamp
@@ -356,12 +358,17 @@ def _cached_sessions(db: Session, require_provenance: bool) -> tuple[date, ...]:
     hit = _stored_sessions(key, stamp)
     if hit is not None:
         return hit
-    with _session_reader(key):
+    reader = _session_reader(key)
+    alone = reader.acquire(timeout=SESSION_READER_WAIT_SECONDS)
+    try:
         stamp = write_stamp(db.get_bind())
         hit = _stored_sessions(key, stamp)
         if hit is not None:
             return hit
         return _read_and_store_sessions(db, key, stamp)
+    finally:
+        if alone:
+            reader.release()
 
 
 def _stored_sessions(key: tuple[int, bool], stamp: tuple) -> tuple[date, ...] | None:

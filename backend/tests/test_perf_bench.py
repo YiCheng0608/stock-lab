@@ -1297,8 +1297,13 @@ def test_regress_judges_the_parallel_page(
 ):
     """#1794 AC-2: a version slow only when the page's requests come together fails, the same version passes; the
     serial visits alone would have passed both."""
-    calls, runner = _fake_regress(monkeypatch, slow=None)
+    calls, record = _fake_regress(monkeypatch, slow=None)
     idle_commands = set()
+    prewarm = set()
+
+    def runner(project, source, env, *argv):
+        prewarm.add(env.get("STOCK_HOME_PREWARM"))
+        record(project, source, env, *argv)
 
     def measure_parallel(base_url, requests, round_no, overlap, opts):
         idle_commands.add(opts.idle_command)
@@ -1320,6 +1325,8 @@ def test_regress_judges_the_parallel_page(
     assert {r["verdict"] for r in body["requests"] if r["visit"] != "parallel"} == {
         "ok"
     }
+    # Answers computed ahead would hide a slower computation.
+    assert prewarm == {"off"}
     (idle,) = idle_commands
     assert idle.startswith("docker exec -i task-1668-api-1 python - < ")
     assert Path(shlex.split(idle)[-1]).is_file()

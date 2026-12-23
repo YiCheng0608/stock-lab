@@ -38,7 +38,7 @@
 
 ### 同一筆同時只算一次
 
-[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：同一把鍵已經有請求在算時，後來的請求等它算完，直接用那份回應（`X-Cache: hit`）。那一次失敗、被取消或不是可存的回應時，等待的請求各自計算，不會卡住。
+[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：同一把鍵已經有請求在算時，後來的請求等它算完，直接用那份回應（`X-Cache: hit`）。那一次失敗、被取消或不是可存的回應時，等待的請求各自計算；等了 20 秒（`FLIGHT_WAIT_SECONDS`）還沒算完也自己算，不會卡住。
 
 ### 首頁預先算好
 
@@ -46,10 +46,10 @@
 
 - **算什麼**：`HOME_SHARED_REQUESTS`，也就是瀏覽器開首頁送的共用請求（`/api/data-date`、`/api/home/summary`、`/api/candidates`、`/api/themes?board=industry&limit=5`）；和 `tools/perf/requests.json` 的 `home` 不一致時測試會失敗。做法是依序對 app 自己送 GET，路由、計算、快取鍵與 DB session 都和一般請求相同，所以內容逐位元組相同。
 - **什麼時候算**：每 2 秒看一次寫入戳。寫入戳（或台北日）變了，而且停住 6 秒，才算一輪；兩輪開始的時間至少隔 30 秒，所以 daily 連續 commit 時不會追著重算。都沒有寫入時，在存活上限的 70%（預設 210 秒）再算一輪，趕在過期之前。剛由使用者的請求算過的（不到存活上限的 20%）不重算。
-- **壞了等於沒有**：一輪裡有失敗就記一列 warning（`stock_lab.cache`），下一次再試；背景工作停掉時，每個請求照舊自己算。
+- **壞了等於沒有**：一輪裡有失敗就記一列 warning（`stock_lab.cache`），下一次再試；連續失敗時間隔從 30 秒起加倍、最長 10 分鐘，只有第一列附 traceback，成功一輪就恢復。背景工作停掉時，每個請求照舊自己算。
 - **只讀**：每個 GET 用自己的 session，算完就關，不占著讀取，不擋 WAL 清理。
 - **不進計時檔**：預先算的請求不寫 `api_timing`，只有它在同一時間用掉的 CPU 會算進別人的 `proc_cpu_ms`（[PERF_TIMING](../ops/PERF_TIMING.md#欄位)）。
-- **開關**：`STOCK_HOME_PREWARM`（`on`／`off`）。`docker-compose.yml` 的 api 預設 `on`；程式本身不設就是關，測試固定關。`STOCK_API_CACHE=0` 時也不啟動。
+- **開關**：`STOCK_HOME_PREWARM`（`on`／`off`）。`docker-compose.yml` 的 api 預設 `on`；程式本身不設就是關，測試固定關。`STOCK_API_CACHE=0` 時也不啟動。要關，在啟動 compose 的 shell 或 project 目錄的 env file 設 `STOCK_HOME_PREWARM=off` 再 `up -d api`（只重建 api 容器）；只寫進 `STOCK_ENV_FILE` 指到別處的檔沒有用，`environment:` 的預設 `on` 會蓋過它。
 
 ### 已核實交易日（程序內）
 
@@ -57,7 +57,7 @@
 
 - **放哪**：`coverage.py` 模組內的一張表（加鎖），每個 `(engine, require_provenance)` 一格，格內存一份不分範圍的完整清單與算它時的寫入戳；最多 `SESSION_CACHE_MAX_ENGINES`（8）格，滿了丟最久沒用的。呼叫時依起訖日與筆數切出新的 list 給呼叫端。每一天算不算交易日只看那天的日線與 raw，所以切出來和照範圍直接查相同。
 - **何時重讀**：格內的寫入戳和現在的**寫入戳**（DB 檔與 `-wal` 的大小、修改時間，加本程序已 commit 的寫入次數）不同就重讀並換掉；寫入戳在讀取前先取，任何程序 commit 後下一次呼叫就重讀。這要靠 pysqlite 對 SELECT 不發 `BEGIN`（每句讀自己的快照，讀到的不會比寫入戳舊）；以後 `db.py` 改成讀取也開交易，要改成讀完再比一次寫入戳，不同就不存。
-- **同時只讀一次**（[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)）：格內沒有可用的清單時，同一格同時只有一個請求在讀，其他請求等它讀完，再以自己當下的寫入戳看一次；那次讀取失敗或沒有存，下一個請求就自己讀。
+- **同時只讀一次**（[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)）：格內沒有可用的清單時，同一格同時只有一個請求在讀，其他請求等它讀完，再以自己當下的寫入戳看一次；那次讀取失敗或沒有存，下一個請求就自己讀；等了 20 秒（`SESSION_READER_WAIT_SECONDS`）也自己讀。
 - **誰用**：只有 api 的 `get_db` 開的 session（`info` 帶 `SESSION_CACHE_OPT_IN`）。worker（daily、backfill、`pipeline.py`）與其他自己開 session 的程式不帶，每次照舊重讀，同一程序寫入後讀到的一定是新的。
 - **何時略過**：session 自己有還沒 commit 的寫入（新增、修改、刪除，或已 flush 的寫入）時照舊重讀。只靠 raw 補回的那幾天有檔案讀不到或解析失敗時，這次照常回答（少那一天，與 #1724 前相同）但不存，下一次再讀。
 - **怎麼關**：api 的環境設 `STOCK_SESSION_CACHE=0`（每次呼叫時讀，不必重啟），每次都重讀；與 `STOCK_API_CACHE` 各自獨立。
@@ -88,6 +88,6 @@
 ## 回復
 
 - 後端：api 的環境設 `STOCK_API_CACHE=0` 後重啟 api，每個請求重新計算，不送共用標頭（個人端點仍送 `no-store`）。
-- 首頁預先算好：`STOCK_HOME_PREWARM=off` 後重建 api，回到開頁時才算（[首頁預先算好](#首頁預先算好)）。
+- 首頁預先算好：`STOCK_HOME_PREWARM=off` 後重建 api，回到開頁時才算（在哪裡設見[首頁預先算好](#首頁預先算好)）。
 - 已核實交易日：`STOCK_SESSION_CACHE=0`，每次呼叫重讀（[已核實交易日](#已核實交易日程序內)）。
 - 前端：分頁載入可退回單一打包（`App.tsx` 的 `MarketRoute`、`StockRoute` 與 `DeferredChart` 改回靜態 import、拿掉 `vite.config.ts` 的 `manualChunks`）；或 revert #1666 的 PR。

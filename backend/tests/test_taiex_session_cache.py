@@ -313,6 +313,36 @@ def test_a_failed_reading_leaves_the_others_to_read_for_themselves(
     assert len(reads) == 2
 
 
+def test_a_stuck_reading_does_not_hold_the_others_for_ever(make, history, monkeypatch):
+    with make() as plain:
+        expected = verified_taiex_sessions(plain)
+    real = coverage._read_verified_sessions
+    stuck, release = threading.Event(), threading.Event()
+
+    def first_sticks(*args):
+        if not stuck.is_set():
+            stuck.set()
+            release.wait(20)
+        return real(*args)
+
+    monkeypatch.setattr(coverage, "_read_verified_sessions", first_sticks)
+    monkeypatch.setattr(coverage, "SESSION_READER_WAIT_SECONDS", 0.2)
+
+    def ask():
+        with opted_in(make) as db:
+            return verified_taiex_sessions(db)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            first = pool.submit(ask)
+            assert stuck.wait(10)
+            assert pool.submit(ask).result(timeout=10) == expected
+            assert not first.done()
+        finally:
+            release.set()
+        assert first.result(timeout=10) == expected
+
+
 def test_returned_list_is_the_callers_own(make, history):
     with opted_in(make) as db:
         first = verified_taiex_sessions(db)

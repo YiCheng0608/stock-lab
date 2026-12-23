@@ -37,7 +37,7 @@
 | `proc_cpu_ms` | 請求開始到結束之間，**整個 api 程序**用掉的 CPU 毫秒數（結束減開始）。同時處理的請求、背景的[首頁預先算好](../spec/api_cache.md#首頁預先算好)與健康檢查都算在內，分不清是誰的；同時送的幾個請求會各自記到重疊的同一段，不能相加 |
 | `proc_majflt` | 同一段時間、同一個範圍的重大分頁錯誤次數（要從磁碟或 swap 讀回的記憶體頁）；系統沒有這個計數時是 null，不是 0 |
 | `ver` | 程式版本（[`program_version`](../../backend/app/perf_timing.py)）：image tag（`STOCK_IMAGE_TAG` 冒號後，不是 `latest`；正式站是部署的 tag，例如 `v1.2.126`），沒有時 `STOCK_GIT_HEAD` 前 12 碼，都沒有是 `dev`；趨勢依它分版本 |
-| `cache` | 快取命中：`true`（hit 或 304）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
+| `cache` | 快取命中：`true`（hit、304，或[等別的請求算完](../spec/api_cache.md#同一筆同時只算一次)同一筆；等的那種 `total_ms` 含等待時間，所以 `true` 也可能很慢）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
 
 **開頁很慢時怎麼看**（#1794）：取同一次開頁裡 `total_ms` 最大的那一行。`proc_cpu_ms` 接近 `total_ms` 是在算；遠小於 `total_ms` 就是在等，這時 `proc_majflt` 很大表示在等記憶體頁讀回，不大則是等 CPU 分配或磁碟讀取。
 
@@ -89,7 +89,7 @@
 
 2026-12-23 在 `v1.2.144` 上（資料日 2026-12-22，各 30 次），首頁同時送的整頁 P95：只讓快取失效 668 ms，加清頁快取 720 ms，再加換出 1,035 ms，再加 CPU 忙 1,544 ms；同一時段一次一個只有 262 ms（[#1794 拆解表](https://github.com/YiCheng0608/stock-lab/issues/1794#issuecomment-7978259086)）。
 
-`regress` 的整頁並行在 api 重啟後馬上送，這時[首頁預先算好](../spec/api_cache.md#首頁預先算好)還沒跑，量到的是沒有預先算好的時間。
+`regress` 的整頁並行在 api 重啟後馬上送，而且兩個版本都固定 `STOCK_HOME_PREWARM=off`，量到的是沒有[預先算好](../spec/api_cache.md#首頁預先算好)的時間；不關的話，一輪後段的首頁請求可能變成命中，算得變慢就看不出來。
 
 ### 用法
 
@@ -193,7 +193,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 
   讀 `--dir` 下 `baseline/`、`candidate/` 的 `samples.jsonl`（分組用各自 `summary.json` 的請求與頁面清單），以目前的規則重算，沿用原 `regress-*.json` 的版本、資料日、`order`、`load` 等欄位，另加 `rejudged_at`，寫 `regress-<新版>.json` 與 `.md`；沒給 `--out` 就原地覆寫，要留原檔就給 `--out`。`--dir` 下要正好一個 `regress-*.json`，否則 4。結束碼同 `compare`。
 - **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
-- **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
+- **時間與資源**：每版 30 輪，每輪約 13 個請求 × 2 種造訪，再加一次整頁並行（含 api 重啟約 6 秒，兩版共約 6 分鐘），加上兩次 build，估 45～70 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
   - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。
   - **事前空間**：主機可用空間至少 12 GiB 才跑：副本約 6 GB（2026-12-18 是 5.9 GB）、兩次 build 的新層與 build cache 約 3 GB（backend image 2.9 GB，多數層與正式 image 共用），另留 3 GB 給正式站當天的 daily。不夠就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」。
   - **跑完清掉**（兩個 tag 的 image 與副本 volume 都只給這次檢查用）：
