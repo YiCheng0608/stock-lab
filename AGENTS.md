@@ -26,7 +26,7 @@
 
 - 不設常駐 QA、文件、索引／Git 角色。需要獨立驗證時由統籌在 PR 上跑 `/code-review` 或另開一個 review session，見[工作手冊](docs/WORKFLOW.md#review-與合併)。
 - 統籌可以自己當工程師做小任務；大任務或可並行的任務派給工程師 session。
-- 使用者只決定：來源與付費、刪除正式資料、正式資料位置、外部帳戶、對外操作。部署不逐次問：合併、master CI 綠就部署（#1 [6637402243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)、[7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）；雲端部署不在授權內，仍要先問。範圍取捨照統籌建議先做，每項先在 #1 留 `決定：`（#1 [6609823375](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6609823375)、[6746691032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6746691032)、[6925425095](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6925425095)）。其餘由統籌自行推進，不逐步請示。
+- 使用者只決定：來源與付費、刪除正式資料、正式資料位置、外部帳戶、對外操作、策略進產品與下架（#1 [7200479974](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7200479974)）。部署不逐次問：合併、master CI 綠就部署（#1 [6637402243](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6637402243)、[7958303384](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7958303384)）；雲端部署不在授權內，仍要先問。範圍取捨照統籌建議先做，每項先在 #1 留 `決定：`（#1 [6609823375](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6609823375)、[6746691032](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6746691032)、[6925425095](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-6925425095)）。其餘由統籌自行推進，不逐步請示。
 
 ## 任務生命週期
 
