@@ -82,7 +82,14 @@
 
 結果和其他情境並列，`visit` 是 `parallel`（表上寫「整頁並行」）：每個請求一列、整頁一列，整頁的可讀時間一樣是最慢那個請求的總耗時。`--visits parallel` 只量這一種；`--only` 漏掉該頁任何一個請求就不量。
 
-`idle.py` 在任務 project 的 api 容器裡跑（`docker exec -i task-<n>-api-1 python - < tools/perf/idle.py`），用 `posix_fadvise` 請核心把 DB 檔與 `-wal` 踢出頁快取，讓下一次讀取回到磁碟，模擬閒置時記憶體被別的容器用掉。加 `--touch` 另外把 DB 檔的修改時間改成現在，回應快取與已核實交易日就和排程寫入後一樣失效，不必重啟 api，也不改資料；`--no-evict` 只做這一半。**模擬不到的**：api 程序自己的記憶體被換出，以及別的容器同時在搶 CPU 或磁碟。
+`idle.py` 在任務 project 的 api 容器裡跑（`docker exec -i task-<n>-api-1 python - < tools/perf/idle.py`），用 `posix_fadvise` 請核心把 DB 檔與 `-wal` 踢出頁快取，讓下一次讀取回到磁碟，模擬閒置時記憶體被別的容器用掉。加 `--touch` 另外把 DB 檔的修改時間改成現在，回應快取與已核實交易日就和排程寫入後一樣失效，不必重啟 api，也不改資料；`--no-evict` 只做這一半。它不換出 api 程序自己的記憶體，也不模擬別的容器在搶 CPU 或磁碟。
+
+- **換出記憶體**：在送請求之前把任務 project 的 api 容器上限暫時縮小再恢復，核心就把它的記憶體寫到 swap：`docker update --memory 24m --memory-swap 1g task-<n>-api-1`，等 1.5 秒，再 `docker update --memory 1g --memory-swap 2g task-<n>-api-1`。只對任務 project 的容器做。
+- **CPU 忙**：另起一個容器跑 6 個占滿 CPU 的程序，名稱放進 `--overlap-container`，負載檢查才不會把它當成別人的負載而一直等到它結束。
+
+2026-12-23 在 `v1.2.144` 上（資料日 2026-12-22，各 30 次），首頁同時送的整頁 P95：只讓快取失效 668 ms，加清頁快取 720 ms，再加換出 1,035 ms，再加 CPU 忙 1,544 ms；同一時段一次一個只有 262 ms（[#1794 拆解表](https://github.com/YiCheng0608/stock-lab/issues/1794#issuecomment-7978259086)）。
+
+`regress` 的整頁並行在 api 重啟後馬上送，這時[首頁預先算好](../spec/api_cache.md#首頁預先算好)還沒跑，量到的是沒有預先算好的時間。
 
 ### 用法
 
