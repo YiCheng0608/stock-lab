@@ -2972,7 +2972,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 - **出錯時**：終端只印錯誤的類型與時間，訊息與 traceback 寫在輸出目錄的 `error.log`（可能有股票代號，只留本機），exit 1。
 - **測試**：`backend/tests/test_round61_signal.py`（登記段第 1～13 點、另列與提問條件的手算 fixture）、`backend/tests/test_round61_research.py`（登記的數字、雜湊隨每個定義值變、在縮短日曆的 fixture DB 上跑三段與 `--coverage-only`、轉板日之前的族群、只跑一次、各種拒絕、公開檔沒有代號與名稱）。
 
-**`round61_research` 的版本**：`round61_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、月底 T 與分段的規則、專利的欄與可得日條件、公司與類別的歸法、窗口、相似度、月報酬、`tech_ret`、缺值原因與順序、不篩的規則、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round61_research.hashed_functions` 各函式原始碼的 sha256；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
+**`round61_research` 的版本**：`round61_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、月底 T 與分段的規則、專利的欄與可得日條件、公司與類別的歸法、窗口、相似度、月報酬、`tech_ret`、缺值原因與順序、不篩的規則、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round61_research.hashed_functions` 各函式原始碼的 sha256、`round61_research.PRODUCT_CODE` 列的產品函式原始碼與常數；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |
@@ -12931,6 +12931,7 @@ CE1 用[假設登記表](#假設登記表)與[判定](#判定)的組合引擎，
 - **同產業與主要類別**：產業取 `mainstream_research.group_members`，有任一個共同產業就算同產業；分母只加有月報酬、有產業的相近公司；沒有產業的相近公司占多少 TECH、名單裡沒有產業的有幾檔，兩個都列。先算每檔的比例，再取名單平均，再取各 T 平均。公司的主要類別是件數最多的一類，同件數取代碼小的。
 - **重疊**：M1、BL1、L4、BU1、BX3 各用第 1 版的模組，在同一個接了轉板、還原過的 panel 與第 10 點的母體上算，和各輪當時的名單會有小差異。BU1 取 ≤ T 的最近一個 3/31 事件日（兩份名單都在當天收盤後選，同一天的就是當時有效的），轉板的兩個 id 合併，第 4 季財報同期都有時留新標的的。BX3 的排序值一檔有幾個產業時取最大，同值照 sha256。各名單在自己的起日之前算沒有名單。
 - **相關與檔次**：Spearman 用 `evidence_lib.spearman`（不到 3 檔不算）；依年的檔次分「之後下市」「沒接上的轉板」「接上的轉板」三欄。
+- **雜湊涵蓋的產品程式**（[#1801](https://github.com/YiCheng0608/stock-lab/issues/1801)，探索段起跑前補）：`definitions_sha256` 也收除權息因子（`worker.pipeline._corporate_action_factor` 與它用到的函式、常數）、減資與面額變更因子（`portfolio_research.reduction_prices`、`Reduction`）、漲跌停價的取整（`app.strategies.levels` 的升降單位表與 `tick_ceil`、`tick_floor`）；清單是 `round61_research.PRODUCT_CODE` 與 `hashed_functions`。之後改到其中一個，驗證段會拒絕。CE1 的算法與定義沒有改。
 
 ### 第六十二輪：沒有登記
 

@@ -10,6 +10,7 @@ test_round61_signal.py.
 
 from __future__ import annotations
 
+import ast
 import functools
 import hashlib
 import importlib.util
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import weakref
 from collections import Counter
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
@@ -36,6 +37,7 @@ from app.models import (
     CorporateAction,
     Instrument,
     MarketBar,
+    TradingHalt,
     UsPatent,
     UsPatentAssignee,
     UsPatentClass,
@@ -277,6 +279,211 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
         assert _definitions_sha256(m) == before
 
 
+# --- the product's code in the hash (#1801) ---------------------------------------
+
+LEVELS, PIPELINE, SOURCES = (
+    "app/strategies/levels.py",
+    "worker/pipeline.py",
+    "worker/sources.py",
+)
+
+
+def _changed(text: str, name: str) -> str:
+    """``text`` with the top-level ``name`` changed: a function's first line
+    of code, a constant's value."""
+
+    lines = text.splitlines(keepends=True)
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            at = node.body[0].lineno - 1
+            return "".join([*lines[:at], "    another = 1\n", *lines[at:]])
+        target = (
+            getattr(node, "target", None)
+            or (getattr(node, "targets", None) or [None])[0]
+        )
+        if isinstance(target, ast.Name) and target.id == name:
+            head, tail = lines[: node.lineno - 1], lines[node.end_lineno :]
+            return "".join([*head, f"{name} = ('another',)\n", *tail])
+    raise AssertionError(name)
+
+
+def test_the_hash_holds_the_products_factors_and_ticks(monkeypatch):
+    """AC-1: each function and constant changed in the file's text; and the
+    capital reductions' in portfolio_research."""
+
+    code = {
+        LEVELS: {"tick_ceil", "tick_floor", "_ladder", "_band", "_price", "TICK_LADDERS"},
+        PIPELINE: {"_corporate_action_factor", "_explicit_price_factor",
+                   "official_reference_factor", "_field_action_factor"},
+        SOURCES: {"parse_number"},
+    }  # fmt: skip
+    for path, names in code.items():
+        assert names <= set(tool.PRODUCT_CODE[path])
+    _definitions_sha256(monkeypatch)  # the other tools' hashes once
+    before, real = tool.definitions_sha256.__wrapped__(), tool._product_text
+    for path, names in tool.PRODUCT_CODE.items():
+        for name in names:
+            with monkeypatch.context() as m:
+                m.setattr(
+                    tool, "_product_text",
+                    lambda p: _changed(real(p), name) if p == path else real(p),
+                )  # fmt: skip
+                assert tool.definitions_sha256.__wrapped__() != before, (path, name)
+    for owner, name in (
+        (pr, "reduction_prices"), (pr, "Reduction"), (tool.Context, "quote"),
+        (tool.Technology, "total"),
+    ):  # fmt: skip
+        with monkeypatch.context() as m:
+            m.setattr(owner, name, _another)
+            assert tool.definitions_sha256.__wrapped__() != before, name
+    # a comment elsewhere in the file changes nothing
+    with monkeypatch.context() as m:
+        m.setattr(tool, "_product_text", lambda p: real(p) + "\n# another\n")
+        assert tool.definitions_sha256.__wrapped__() == before
+
+
+def test_the_product_names_a_hashed_one_uses_are_hashed():
+    """The constants too, which a trace does not show: what a listed function
+    or constant reads of its own module is listed; an imported one is listed
+    under its own file or is named here."""
+
+    elsewhere = {
+        "ActionRecord", "CorporateAction",  # the ORM row and its collected form
+        "parse_number",  # worker/sources.py
+    }  # fmt: skip
+    for path, names in tool.PRODUCT_CODE.items():
+        tree = ast.parse(tool._product_text(path))
+        own, imported = {}, set()
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                own[node.name] = node
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = getattr(node, "targets", None) or [node.target]
+                own.update({t.id: node for t in targets if isinstance(t, ast.Name)})
+            elif isinstance(node, ast.ImportFrom) and (
+                node.level or (node.module or "").split(".")[0] in ("app", "worker")
+            ):
+                imported.update(a.asname or a.name for a in node.names)
+        for name in names:
+            node = own[name]
+            body = (
+                [*node.body, node.args]
+                if isinstance(node, ast.FunctionDef)
+                else [node.value]
+            )
+            read = {
+                n.id for part in body for n in ast.walk(part) if isinstance(n, ast.Name)
+            }
+            assert (read & set(own)) <= set(names), (path, name)
+            assert (read & imported) <= elsewhere, (path, name)
+
+
+# Ran on the way and is not in a verdict's numbers: name -> why.
+NOT_JUDGED = {
+    "round61_research": {
+        "Context.panel": "a name for the panel",
+        "gone_kind": "listed", "industry_shares": "listed", "june_counts": "listed",
+        "main_class": "listed", "first_names": "the other lists",
+        "gone_by_year": "listed", "_by_year": "listed", "_listed": "listed",
+        "_started": "the other lists", "bu1_event": "the other lists",
+        "joined_grants": "BU1's", "joined_q4": "BU1's", "off_share": "listed",
+    },
+    "round55_research": {"_summary": "listed", "load_grants": "BU1's", "load_q4": "BU1's"},
+    "round50_research": {
+        "industries_of": "listed", "_fillable": "listed", "_timed": "seconds",
+    },
+    "round49_research": {"read_map": "BL1's", "group_of_sector": "BL1's"},
+    "round23_research": {"_timed": "seconds"},
+    "round15_research": {
+        "load_statuses": "listed", "_pick_row": "picks.csv", "_year": "listed",
+    },
+    "round10_research": {"overlap_share": "listed", "overlap_summary": "listed"},
+    "round5_research": {"_window_facts": "the report's counts"},
+    "mainstream_research": {
+        "build_context": "the industries", "read_members": "the industries",
+        "group_members": "the industries", "members_path": "a path",
+        "snapshot_on": "the industries",
+    },
+    "explore_research": {
+        "_taiex": "listed", "_turnover": "listed", "win_rate": "listed",
+        "start_index": "listed",
+    },
+    "portfolio_research": {"curve_metrics": "listed", "max_drawdown": "listed"},
+    "evidence_lib": {
+        "_load": "an import", "research_report": "an import",
+        "connect_read_only": "the connection",
+        "Series.<lambda>": "an empty array",
+        "owner": "the chips' ids", "owners": "the chips' ids",
+        "_load_chips": "CE1 reads no chip", "_load_revenues": "no revenue",
+        "_load_quarters": "no EPS", "_joined_periods": "no EPS",
+    },
+    "research_report": {"connect_read_only": "the connection"},
+    "app/json_storage.py": {"json_reader": "the connection"},
+}  # fmt: skip
+
+
+def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkeypatch):
+    """AC-2: the fixture's exploration traced from the load to the verdict, the
+    other rounds' lists left out: a function of tools/research, backend/app or
+    backend/worker that ran is hashed (itself or the one it is in) or in
+    NOT_JUDGED.  A module's own body is its import."""
+
+    for name in ("m1_names", "bl1_names", "l4_names", "bu1_names", "bx3_names"):
+        monkeypatch.setattr(tool, name, lambda *a: set())
+    monkeypatch.setattr(r49, "read_io", lambda db: None)
+    backend, research = ROOT / "backend", ROOT / "tools" / "research"
+    roots = tuple(str(p) for p in (research, backend / "app", backend / "worker"))
+    # imported first: what a module runs as it is imported is not the run's
+    from app.strategies import levels  # noqa: F401
+    from worker import pipeline  # noqa: F401
+
+    ran: set[tuple[str, str]] = set()
+
+    def profile(frame, event, arg):
+        code = frame.f_code
+        if event == "call" and code.co_filename.startswith(roots):
+            ran.add((code.co_filename, code.co_qualname))
+
+    def traced():
+        ctx = tool.load(copied, ms.members_path(copied), tool.LOAD_FROM,
+                        SPANS["exploration"][1], tmp_path / "raw")  # fmt: skip
+        return tool.run_portfolio(ctx, copied, "CE1", "exploration")
+
+    sys.setprofile(profile)
+    try:
+        result = one_process(traced)
+    finally:
+        sys.setprofile(None)
+    assert result["verdict"] != ex.UNDECIDED
+    hashed = set(tool.definitions()["sources"])
+    product = {
+        f"{path}:{name}" for path, names in tool.PRODUCT_CODE.items() for name in names
+    }
+
+    def known(file: str, qualname: str) -> bool:
+        parts = qualname.split(".")
+        names = {".".join(parts[: k + 1]) for k in range(len(parts))}
+        path = Path(file)
+        if path.is_relative_to(research):
+            key, listed = path.stem, {f"{path.stem}.{n}" for n in names} & hashed
+        else:
+            key = path.relative_to(backend).as_posix()
+            listed = {f"{key}:{n}" for n in names} & product
+        return bool(listed or names & set(NOT_JUDGED.get(key, ())))
+
+    loose = sorted(
+        f"{Path(f).relative_to(ROOT)}:{q}"
+        for f, q in ran
+        if not q.startswith("<") and not known(f, q)
+    )
+    assert loose == [], "\n".join(loose)
+    # the reductions' and the ex-rights' factors and the ticks did run
+    names = {q for _f, q in ran}
+    assert {"reduction_prices", "Reduction.factor", "_corporate_action_factor",
+            "official_reference_factor", "_field_action_factor", "tick_ceil",
+            "tick_floor"} <= names  # fmt: skip
+
+
 def test_the_hash_is_the_same_from_the_command_line_and_an_import():
     """PR #1786 review 必修 1: the file run as ``__main__`` (--help ends it,
     -i keeps its names) and imported."""
@@ -411,6 +618,11 @@ DELISTED = {29: date(2013, 9, 16), 30: date(2014, 3, 14)}  # exploration, valida
 OLD, NEW = 28, 31  # one transfer, joined: TPEx to 2013-08-14, TWSE from the 15th
 MOVED = date(2013, 8, 15)
 DIVIDEND = (3, date(2013, 7, 15), 0.9)
+# a cash dividend with a subscription: the official reference decides (54 / 62)
+EX_RIGHTS = (12, date(2013, 10, 15), "62.00", "54.00")
+# (id, first stopped day, resumption, the close before, the reference): no bar
+# in the stop, the factor 1.2 on the bars before it
+REDUCTION = (11, date(2013, 9, 10), date(2013, 9, 17), "50.00", "60.00")
 INDEX_ID = 90
 MAKE_UP = date(2013, 11, 30)  # a Saturday session, November's last
 CODES = ("H01L", "G06F", "H04L", "H05K")
@@ -448,6 +660,8 @@ def exchange_of(i: int) -> str:
 def has_bar(i: int, day: date) -> bool:
     if i in DELISTED:
         return day <= DELISTED[i]
+    if i == REDUCTION[0] and REDUCTION[1] <= day < REDUCTION[2]:
+        return False
     return day < MOVED if i == OLD else i != NEW or day >= MOVED
 
 
@@ -545,6 +759,17 @@ def build(path: Path) -> Path:
         iid, day, factor = DIVIDEND
         db.add(CorporateAction(instrument_id=iid, action_date=day, action_type="ex_dividend",
                                details_json={"price_factor": factor}, source="test"))  # fmt: skip
+        iid, day, before, quote = EX_RIGHTS
+        db.add(CorporateAction(instrument_id=iid, action_date=day, action_type="ex_dividend",
+                               cash_dividend=2.0, source="test",
+                               details_json={"除權息前收盤價": before, "除權息參考價": quote}))  # fmt: skip
+        iid, start, resume, before, quote = REDUCTION
+        db.add(TradingHalt(instrument_id=iid, exchange="TWSE", halt_start=start,
+                           resume_date=resume, reason="capital_reduction", source="test",
+                           endpoint="test", data_as_of=start.isoformat(),
+                           collected_at=datetime(2026, 12, 12), raw_payload_id=1,
+                           details_json={"停止買賣前收盤價格": before,
+                                         "恢復買賣參考價": quote}))  # fmt: skip
         for model, rows in zip(
             (UsPatent, UsPatentAssignee, UsPatentClass), patent_rows()
         ):
@@ -808,6 +1033,15 @@ def test_the_joined_transfer_is_one_company_before_its_day(copied, tmp_path):
     assert tool.month_return(ctx.panel.series[iid], DAYS[a], DAYS[b]) == pytest.approx(
         prices[b] / (prices[a] * factor) - 1
     )
+    # and the official reference of an ex-right, and a capital reduction (#1801)
+    for iid, before, day, factor in (
+        (EX_RIGHTS[0], date(2013, 9, 30), date(2013, 10, 31), 54 / 62),
+        (REDUCTION[0], date(2013, 8, 30), date(2013, 9, 30), 60 / 50),
+    ):
+        prices = closes(iid)
+        a, b = DAYS.index(before), DAYS.index(day)
+        value = tool.month_return(ctx.panel.series[iid], before, day)
+        assert value == pytest.approx(prices[b] / (prices[a] * factor) - 1), iid
 
 
 def test_the_exploration_runs_once(explored, capsys):
