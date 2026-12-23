@@ -352,7 +352,8 @@ def test_v4_is_read_last_after_the_review(hold_env, monkeypatch):
     assert log.index("--- quant_review ") < log.index(
         f"--- challenger input prompt_version={HOLD_V4} "
     )
-    assert " adr=TSM:2026-11-23," in log
+    adrs = log.split(" adr=", 1)[1].split(" ", 1)[0].split(",")
+    assert "TSM:2026-11-23" in adrs
     assert log.count("--- result ") == 1
     reading = _readings(hold_env.db)[-1]
     facts = _item(_Shot(reading.input_json), "2330")["adr"]
