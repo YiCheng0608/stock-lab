@@ -113,7 +113,7 @@ python3.12 tools/perf/bench.py run --base-url http://127.0.0.1:18662 --project t
   - `summary.json` 多一項 `load`，欄位同 `regress-*.json` 的 `load`；`waits` 與 `loadavg` 的 `side` 是 `start`（開始前那次，`round` 是 0）、`no`（不重疊）或 `yes`（重疊）。`meta` 多 `project`。`summary.md` 的表頭多一行「負載：沒等過」或「負載：等過 N 分鐘（容器 …；丟掉重量 N 輪）」。
 - **頁面可讀時間**（#1668，定義沿用 [#1666 AC-4](https://github.com/YiCheng0608/stock-lab/issues/1666)）：`pages` 的每一頁，同一輪、同一種造訪裡該頁所有請求總耗時的最大值；這一輪該頁有請求錯誤就算錯誤、有取消就算取消，只有都成功的輪次進中位數與 P95；`--only` 漏掉該頁某個請求的輪次不算。`summary.json` 的 `pages`、`summary.md` 的第二張表。
 - 同一個命令可重跑；修改後的量測換 `--out`。`--only dashboard,stocks-30` 只跑部分請求，`--overlap no`、`--visits revisit` 只跑部分情境。
-- 2026-12-19 實測：7 個請求一輪約 25 秒（不重疊），四種情境各 30 輪約 30～40 分鐘。台北 21:30～23:30 是 daily 時段，不跑。
+- 2026-12-19 實測：7 個請求一輪約 25 秒（不重疊），四種情境各 30 輪約 30～40 分鐘。台北 21:30～23:30 是 daily 時段，[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前不跑。
 
 ### 分段彙總與自然流量：`summarize`
 
@@ -193,7 +193,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 
   讀 `--dir` 下 `baseline/`、`candidate/` 的 `samples.jsonl`（分組用各自 `summary.json` 的請求與頁面清單），以目前的規則重算，沿用原 `regress-*.json` 的版本、資料日、`order`、`load` 等欄位，另加 `rejudged_at`，寫 `regress-<新版>.json` 與 `.md`；沒給 `--out` 就原地覆寫，要留原檔就給 `--out`。`--dir` 下要正好一個 `regress-*.json`，否則 4。結束碼同 `compare`。
 - **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
-- **時間與資源**：每版 30 輪，每輪約 13 個請求 × 2 種造訪，再加一次整頁並行（含 api 重啟約 6 秒，兩版共約 6 分鐘），加上兩次 build，估 45～70 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
+- **時間與資源**：每版 30 輪，每輪約 13 個請求 × 2 種造訪，再加一次整頁並行（含 api 重啟約 6 秒，兩版共約 6 分鐘），加上兩次 build，估 45～70 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 [放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前不跑，放行後也要能在 22:50 前跑完；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
   - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。
   - **事前空間**：主機可用空間至少 12 GiB 才跑：副本約 6 GB（2026-12-18 是 5.9 GB）、兩次 build 的新層與 build cache 約 3 GB（backend image 2.9 GB，多數層與正式 image 共用），另留 3 GB 給正式站當天的 daily。不夠就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」。
   - **跑完清掉**（兩個 tag 的 image 與副本 volume 都只給這次檢查用）：

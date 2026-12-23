@@ -180,6 +180,38 @@ def test_a_start_is_refused_from_21_15_and_a_run_stops_from_21_30():
     assert gate.hold(at("21:30"), read=closed) == (True, None)
 
 
+def _overlapped(ended: bool) -> str:
+    """The 21:30 round succeeded; one started by hand at 22:45 runs past 23:00, whose round
+    finds the lock held. Both write the one log, so the first one's end line comes last."""
+    text = GOOD + (
+        f"===== {DAY}T22:45:00+08:00 start job=daily trigger=manual date=default "
+        "force=True db=/data/stock.db free_mb=5010\n--- version image=x head=y\n"
+        f"===== {DAY}T23:00:03+08:00 start job=daily trigger=scheduler date=default "
+        "force=False db=/data/stock.db free_mb=5010\n--- version image=x head=y\n"
+        "===== skipped reason=already_running (lock=/data/locks/daily.lock)\n"
+        '--- stdout\n{\n  "status": "skipped",\n}\n'
+        f"===== {DAY}T23:00:13+08:00 end exit=0 seconds=10\n"
+    )
+    if ended:
+        text += '--- stdout\n{\n  "status": "success"\n}\n'
+        text += f"===== {DAY}T23:12:00+08:00 end exit=0 seconds=1620\n"
+    return text
+
+
+@pytest.mark.parametrize(
+    ("clock", "ended"), [("22:46", False), ("23:01", False), ("23:15", True)]
+)
+def test_a_daily_still_running_behind_a_skipped_round_is_closed(clock, ended):
+    """PR #1843 review: at 23:01 the last round had its end line, the running one not."""
+    text = _overlapped(ended)
+    assert gate.stop_problem(at(clock), read=lambda now: text) is not None
+
+
+def test_a_killed_round_and_a_later_success_still_open():
+    text = a_round("21:30", None, status=None) + a_round("21:50", "22:10")
+    assert gate.stop_problem(at("22:15"), read=lambda now: text) is None
+
+
 # --- the estimate ------------------------------------------------------------------------
 
 
@@ -244,6 +276,17 @@ def test_a_log_that_cannot_be_read_is_closed(mounted):
     path.unlink()
     path.mkdir()
     assert "daily log not read" in gate.stop_problem(at("22:00"))
+
+
+def test_a_broken_workflow_json_is_closed_and_does_not_exit(monkeypatch):
+    class Broken:
+        @staticmethod
+        def get(key):
+            raise SystemExit(2)  # workflow_config.require
+
+    monkeypatch.setitem(sys.modules, "workflow_config", Broken)
+    assert gate.window() == (21 * 60 + 30, 23 * 60 + 30)
+    assert "SystemExit" in gate.stop_problem(at("22:00"))
 
 
 def _docker(monkeypatch, tmp_path, body: str) -> None:

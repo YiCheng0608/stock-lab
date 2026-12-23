@@ -11,7 +11,9 @@ The evening opens again before 23:30 when the log of the day's daily says so:
 - **after 23:00** once that round has ended with ``exit=0`` as well (its result is
   normally ``skipped``). At 23:30 everything is open, whatever the log says.
 
-A last round with a start line and no end line keeps it closed. So does anything that cannot
+A last round with a start line and no end line keeps it closed, and so does a round skipped
+as ``already_running``: another daily then holds the lock, and its own end line may still be
+to come behind the skipped round's (PR #1843 review). So does anything that cannot
 be read or understood (no log, no docker, a timeout, a line of another shape, another day's
 log): every error is "not open", never an exception for the caller.
 
@@ -29,9 +31,9 @@ with the production logs mounted read only, docs/ops/RESEARCH_DB.md); the day's 
 ``$STOCK_DATA_DIR/logs`` (the scheduler container); ``docker exec`` in the production
 scheduler container (the host), DOCKER_TIMEOUT seconds in all. Read only.
 
-    python tools/ops/daily_gate.py check --minutes N [--stops]   before a `docker run`:
+    python3.12 tools/ops/daily_gate.py check --minutes N [--stops]   before a `docker run`:
         exit 0 it may start, 1 it may not (the reason is printed), 64 bad arguments
-    python tools/ops/daily_gate.py replay LOG...                 one line per evening of the
+    python3.12 tools/ops/daily_gate.py replay LOG...                 one line per evening of the
         daily logs given (.log or .log.gz): when it opens, closes and opens again
 """
 
@@ -70,6 +72,7 @@ KEPT = r'^(===== |  "status": )'
 _KEPT = re.compile(KEPT)
 _START = re.compile(r"^===== (\S+) start job=daily trigger=(\S+) date=(\S+) ")
 _END = re.compile(r"^===== (\S+) end exit=(-?\d+) ")
+_SKIPPED = re.compile(r"^===== skipped reason=(\S+)")
 _STATUS = re.compile(r'^  "status": "([^"]*)",?$')
 
 Read = Callable[[datetime], str]
@@ -83,6 +86,7 @@ class Round:
     ended: datetime | None = None
     exit: int | None = None
     statuses: list[str] = field(default_factory=list)
+    skipped: str | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +157,8 @@ def rounds(lines: Iterable[str], now: datetime) -> list[Round]:
             if not found or found[-1].ended is not None:
                 raise ValueError("an end line without its start line")
             found[-1].ended, found[-1].exit = ended, int(match[2])
+        elif (match := _SKIPPED.match(line)) and found:
+            found[-1].skipped = match[1]
         elif (match := _STATUS.match(line)) and found:
             found[-1].statuses.append(match[1])
         elif line.startswith("===== ") and re.search(r" (start|end) ", line):
@@ -169,6 +175,8 @@ def judge(text: str, now: datetime) -> Verdict:
     today = rounds(text.splitlines(), now)
     if not today:
         return Verdict(False, reason="no daily of today in the log")
+    if any(r.skipped == "already_running" for r in today):
+        return Verdict(False, reason="a daily was running when another started")
     if today[-1].ended is None:
         return Verdict(False, reason="a daily is running (no end line)")
     scheduled = [
@@ -270,13 +278,13 @@ def verdict(now: datetime, read: Read | None = None) -> Verdict:
         ):
             try:
                 answer = read_log(now)
-            except Exception as error:
+            except (Exception, SystemExit) as error:
                 answer = error
             _last[:] = [now, day, answer]
-        if isinstance(_last[2], Exception):
+        if isinstance(_last[2], BaseException):
             raise _last[2]
         return judge(_last[2], now)
-    except Exception as error:
+    except (Exception, SystemExit) as error:  # SystemExit: workflow_config.require
         return Verdict(False, reason=f"daily log not read: {type(error).__name__}")
 
 

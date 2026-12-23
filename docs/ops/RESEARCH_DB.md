@@ -494,7 +494,7 @@ docker run -d --name research-1365-management --network none "${R[@]}" "$IMG" \
   --mount type=volume,src=stock-lab_stock-data,dst=/daily-logs,volume-subpath=logs,readonly -e STOCK_RUN_MINUTES=<估計分鐘>
   ```
 
-  沒加就照舊禁到 23:30。`STOCK_RUN_MINUTES` 只在 21:30 那輪成功到 22:50 之間才需要，現在加估計超過 22:50 就拒跑；會自己停的 `backtest_research.py`、`audit.py`、`raw_compress.py` 不用帶。不經這些工具的腳本，在 `docker run` 前先跑 `python tools/ops/daily_gate.py check --minutes <估計分鐘> &&`。對外抓資料的命令不受影響，照下一點的時段。
+  沒加就照舊禁到 23:30。`STOCK_RUN_MINUTES` 只在 21:30 那輪成功到 22:50 之間才需要，現在加估計超過 22:50 就拒跑；會自己停的 `backtest_research.py`、`audit.py`、`raw_compress.py` 不用帶。不經這些工具的腳本，在 `docker run` 前先跑 `python3.12 tools/ops/daily_gate.py check --minutes <估計分鐘> &&`。對外抓資料的命令不受影響，照下一點的時段。
 - **間隔**：`backfill`、`corporate-actions sync`、`trading-halts`、`revenue backfill`、`fundamentals backfill`、`events backfill`、`index-bars backfill`／`futures-history` 這些命令，對每個官方 host 至少間隔 3 秒（`worker.cli.BACKFILL_HOST_INTERVAL_SECONDS`）；daily 與它的 catchup 仍用各 host 自己的間隔。`revenue company-classify`／`company-backfill` 用自己的 5 秒（`monthly_revenue_company.INTERVAL_SECONDS`，#782）。
 - **時段**：台北 21:15～23:30 不送請求（正式 daily 在跑）。日行情用 [`tools/research/history_backfill.py`](../../tools/research/history_backfill.py) 逐月跑：由新到舊，一個月一次 `backfill`（約 10 分鐘）；每個月開始前，台北時間落在 21:00～23:30 時，先等到 23:30。進度與每個月的結束碼記在 `/data/logs/history-backfill.jsonl`，重跑時跳過已完成的月份。其他命令都是幾分鐘到一小時，在 21:00 之前開始。
 - **耗時**：副本實測每個交易日約 15～26 秒（2026-11-14，3 秒間隔；上市 3 個、上櫃 3 個請求，加上每批 1 個 MOPS 清單，2008 年以前每月多 1 個 `MI_5MINS_HIST`）：2012-04-25～05-08 九個交易日 152 秒、2004-02-11～02-20 八個交易日 153 秒、2014-11-24～12-05 十個交易日 258 秒。這些是短副本上的數字。[#715](https://github.com/YiCheng0608/stock-lab/issues/715) 之前，每個 collect 收尾都把 DB 裡全部的 Event 重新投影成新聞（每筆約 0.23 ms），所以每天會再多一段隨回補長度變長的時間：批 1 從 2024-09 的每天約 28 秒長到 2023-12 的 47 秒。修正後 collect 只投影自己寫入的 Event，收尾約 1 秒，不再隨歷史變長（同一天的重放，Event 2.3 萬／8.7 萬／17.5 萬筆時：改前 6.5／17.2／34.8 秒，改後 0.7／0.4／0.9 秒）。所以每個交易日約等於 collect 本身的 16～18 秒，加上約 1 秒的簿記。批 3～5 約 3,900 個平日，估計約 20 小時的請求時間，再加上每晚 21:00～23:30 的暫停。回補容器要用含 #715 修正的 image 才會變快。
@@ -779,7 +779,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name research-trade-count --network none \
 
 - **前提**：研究 volume 用的 image 要含 #1439 的讀取端（任何讀研究 raw 的容器都是），否則轉過的檔讀不到（[版本回退](../RELEASE.md#版本回退)）。
 - **單一寫入者**：轉換會刪改研究 volume 的 raw 檔。開跑前看 `docker ps`，沒有 `research-*` 容器在跑；跑的期間不開新的研究批次。兩個轉換不會同時跑：工具持有 `raw/.raw-compress.lock`，第二個會拒絕（exit 2）。
-- **時段**：工具自己在 daily 時段（[流程設定](WORKFLOW_CONFIG.md)的 `daily_window`，台北 21:30～23:30）與偶數整點前後 10 分鐘拒絕開跑，跑到時段在下一檔之前停；停了重跑即續跑。
+- **時段**：工具自己在台北 21:15～23:30 與偶數整點前後 10 分鐘拒絕開跑，跑到 21:30 在下一檔之前停（當晚 daily 成功後[提早放行](COORDINATOR_REFERENCE.md#daily-時段的放行)，容器要[掛日誌目錄](#回補怎麼跑)；它會自己停，不必帶 `STOCK_RUN_MINUTES`）；停了重跑即續跑。
 - **驗收**：轉換前後各跑一次 `tools/audit/raw_files.py --db /data/stock.db --fallback-raw-dir /prod/raw`（[LOCAL](LOCAL.md#讀-raw-的工具)），`damaged` 與各 `by_state` 數相同；`df` 記 VM 可用空間的變化；抽一個 reread 工具（例如 `events reread --dry-run` 或 `trade-count reread`）確認讀得到轉過的檔。
 
 ```bash
@@ -3307,7 +3307,7 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 - **都可以和回補同時跑**：起跑前在容器裡看 `grep MemAvailable /proc/meminfo` ≥ 5 GiB（看實際用量，不用各容器上限加總；macOS 主機的門檻見 [macos.md「記憶體門檻看容器，不看主機」](platform/macos.md#主機需求)）。合成上界最大是 3.85 GB（`round6_research` 驗證段＋已用段），真實規模最大約 2.9 GB（`model_research` 驗證段＋已用段的估計，見上；其次是 `round6_research` 的約 2.5 GB）。
 - **探索段與 `--coverage-only`**：`--memory 4g --memory-swap 4g --oom-score-adj 1000`。這兩種中途被殺不留紀錄檔，可以直接重跑，所以 VM 真的不夠時讓核心先殺它，不殺回補或正式容器。
 - **驗證段**：`--memory 4g --memory-swap 4g`，**不加** `--oom-score-adj 1000`。驗證段讀資料前就寫「開始」紀錄，開始後被殺也算跑過一次、不能重跑（[第 2 步的工具](../spec/evidence.md#第-2-步的工具)）。不加時，VM 不夠時核心先殺用量最大的程序：驗證段約 1.9 GB（合成上界），回補約 2.4 GiB，被殺的會是可以從 manifest 接續的回補。`round6_research` 與 `model_research` 的驗證段例外：真實規模約 2.5 GB（`model_research` 接著跑已用段時約 2.9 GB，估計），比回補大，同時跑時被殺的可能是它。跑的期間不 build image、不部署（build 後的 SBOM 掃描約 5 GB）。真的因為技術原因被殺時，照[第 2 步的工具](../spec/evidence.md#第-2-步的工具)驗證段的規則，在 Issue 留言，由統籌處理那一筆紀錄。
-- 單次大多不到 25 分鐘；`model_research` 例外（探索段約 25～30 分鐘、驗證段＋已用段約 85 分鐘，見上）。工具本身在 21:30～23:30 拒絕起跑，但不會中途停，所以要在 21:00 之前跑完：一般工具 21:00 以後不要開始，`model_research` 的驗證段 19:30 以後不要開始。
+- 單次大多不到 25 分鐘；`model_research` 例外（探索段約 25～30 分鐘、驗證段＋已用段約 85 分鐘，見上）。工具本身在台北 21:15～23:30 拒絕起跑，但不會中途停，所以 21:15 前起跑的要在 21:30 前跑完：一般工具 21:00 以後不要開始，`model_research` 的驗證段 19:30 以後不要開始。當晚 daily 成功後[提早放行](COORDINATOR_REFERENCE.md#daily-時段的放行)：容器[掛日誌目錄、帶 `STOCK_RUN_MINUTES`](#回補怎麼跑)，估計能在 22:50 前跑完就可以起跑。
 - **可用記憶體的檢查**：`backtest_research.free_memory_gb`（研究工具、`exit_research`、`audit.py` 共用）在 Linux 讀 `/proc/meminfo` 的 `MemAvailable`。#752 之前讀的是 `MemFree`，剛寫完大檔時 page cache 占滿，`MemFree` 只剩 0.6 GB（`MemAvailable` 6.9 GB），工具會誤拒。
 
 ## 已知的量
