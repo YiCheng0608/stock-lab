@@ -4508,7 +4508,8 @@ class GroupRankSnapshot(Base):
     # The version of what was read: hot_group, theme_heat or workbench_flow.
     source_version: Mapped[str] = mapped_column(String(80))
     # Every group, the unranked too: group_id, rank, score (heat on the theme board),
-    # excess_20d, member_count, eligible_members; null where the source has none.
+    # excess_20d, member_count, eligible_members, members (instrument ids; null on a
+    # backfilled row); null where the source has none.
     groups_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     # daily, or a backfill's evidence: workbench_flows | theme_heat_runs | event_ids
     basis: Mapped[str] = mapped_column(String(20))

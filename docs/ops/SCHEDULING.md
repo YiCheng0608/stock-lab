@@ -265,7 +265,7 @@ daily 在題材熱度之後，把產業榜與題材榜當晚的名次各存一�
 - **誰寫**：daily 的 rank_snapshot 步驟與 `python -m worker.cli rank-snapshot --date <日>`（同一個函式，`worker.rank_snapshot.run_rank_snapshot`）。
   - 截止前：沒有列就寫；名次有變就更新；沒變不動。存的是截止前**最後一次存的**，不是最後一次算的：截止前單獨重跑 `analyze`、`theme-heat` 或族群重算後，要再跑一次 `rank-snapshot --date`。
   - 截止後：不寫，記 `past_cutoff`。
-- **存放**：`group_rank_snapshots`，每個交易日每個榜一列。`groups_json` 是每個群組的名次、分數（題材榜是熱度）、20 日超額、成員數與有效成員數，沒有名次的群組也在內。`freeze_at` 是截止時間，`captured_at` 是寫入時間，`basis` 是依據（`daily`，或下面回填的三種）。
+- **存放**：`group_rank_snapshots`，每個交易日每個榜一列。`groups_json` 是每個群組的名次、分數（題材榜是熱度）、20 日超額、成員數、有效成員數與當天有效成員的 `instrument_id` 清單（`members`；回填的列是 null，因為證明不了當時是誰），沒有名次的群組也在內。`freeze_at` 是截止時間，`captured_at` 是寫入時間，`basis` 是依據（`daily`，或下面回填的三種）。
 - **兩榜分開**：一榜沒有名次或失敗，另一榜照寫。當天沒有列記 `no_rows`，有列但沒有名次記 `no_ranks`，原因合併在步驟結果的 `reason`。
 - **漏存**：步驟結果的 `missing` 列出每榜第一份存檔之後、缺存檔的交易日數（`count`）與最近一個缺的日期（`latest`）。回填證明不了的日子也算在內。catchup 補抓的日子只有 collect、沒有名次，所以不寫，會算進 `missing`。
 - **23:00 那一輪**：21:30 已 `success` 時不跑這一步；整份重跑時照上面的規則更新。
@@ -275,11 +275,12 @@ daily 在題材熱度之後，把產業榜與題材榜當晚的名次各存一�
 | 榜 | `basis` | 依據 |
 | --- | --- | --- |
 | 題材榜 | `theme_heat_runs` | `computed_at` 早於截止 |
-| 產業榜 | `workbench_flows` | 先看這個：`computed_at` 早於截止的最後一份。沒有分數與有效成員數 |
-| 產業榜 | `event_ids` | 分數列讀到的最大事件 id，小於日期在那天之後的第一筆事件；那天 daily 的 analyze 在截止前成功、之後沒有再成功；截止後到那筆事件收進來之前，沒有會重算族群的 run |
+| 產業榜 | `workbench_flows` | 先看這個：`computed_at` 早於截止的最後一份。沒有分數與有效成員數；20 日超額是它的 `rs_20d`，成員母體和分數列的不同，兩種依據的值不要混著比 |
+| 產業榜 | `event_ids` | 分數列讀到的最大事件 id，小於日期在那天之後的第一筆事件；那天 daily 的 analyze 在截止前成功，之後沒有再跑（失敗或中途被殺的也算再跑，因為名次先寫完才產生訊號）；截止後到那筆事件收進來之前，沒有會重算族群的 run 在跑（跨過截止的、沒有結束時間的、原地重跑的都算） |
 
   - 不填的日子各有原因：`recomputed`（事後重算）、`unknown`（沒有證據）、`gap_runs`（那段時間有可疑的 run）、`no_ranks`、`still_open`（還沒截止，由 daily 寫）、`exists`（已有）。
-  - 限制：`corporate-actions rebuild` 自己不留 run，所以 `event_ids` 看不出截止後、下一批事件收進來之前的那種重算。
+  - 產業榜的列另列出 `later_analyze`、`gap_runs`（看到的狀態或 run 種類）與 `rank_mismatches`（兩種依據都成立時，名次不同的群組數；不是 0 就先查原因再寫）。
+  - 限制：`corporate-actions rebuild` 與單獨跑的 `worker.cli analyze` 自己不留 run，所以 `event_ids` 看不出截止後、下一批事件收進來之前的那種重算。
 - **寫錯時怎麼救**：沒有命令列選項，由統籌人工做，並在 Issue 留紀錄。
   1. 開維護模式，照[發佈的備份步驟](../RELEASE.md)備份 DB。
   2. 在同一個 transaction 裡拿掉擋住的那個 trigger、修正那幾列，再用 `app.models.RANK_SNAPSHOT_GUARDS` 的原文把 trigger 裝回去。

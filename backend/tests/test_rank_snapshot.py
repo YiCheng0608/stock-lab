@@ -23,6 +23,7 @@ from app.models import (
     ChipSnapshot,
     Event,
     GroupDailyScore,
+    GroupMembership,
     GroupRankSnapshot,
     IngestionRun,
     Instrument,
@@ -140,11 +141,11 @@ def both(status: str) -> dict[str, str]:
     return {INDUSTRY: status, THEME: status}
 
 
-def add_analyze(db, day: date, when: datetime) -> None:
-    run = ScheduleRun(job="daily", target_date=day, status="success", started_at=when)
+def add_analyze(db, day: date, when: datetime | None, status="success") -> None:
+    run = ScheduleRun(job="daily", target_date=day, status=status, started_at=EVENING)
     db.add(run)
     db.flush()
-    db.add(ScheduleRunStep(schedule_run_id=run.id, step="analyze", status="success",
+    db.add(ScheduleRunStep(schedule_run_id=run.id, step="analyze", status=status,
                            finished_at=when))  # fmt: skip
 
 
@@ -186,6 +187,12 @@ def test_the_cutoff_is_the_next_sessions_open(engine):
 
 
 def test_the_evening_is_stored_with_both_boards(engine, clock):
+    def members(group_id):
+        with Session(engine) as db:
+            return sorted(db.scalars(select(GroupMembership.instrument_id).where(
+                GroupMembership.group_id == group_id
+            )))  # fmt: skip
+
     with Session(engine) as db:
         add_analyze(db, T, EVENING - timedelta(minutes=20))
         db.commit()
@@ -199,12 +206,13 @@ def test_the_evening_is_stored_with_both_boards(engine, clock):
     ]  # fmt: skip
     assert industry["groups_json"][0] == {
         "group_id": "ind_a", "rank": 1, "score": 89.0, "excess_20d": 0.01,
-        "member_count": 4, "eligible_members": 3,
+        "member_count": 4, "eligible_members": 3, "members": members("ind_a"),
     }  # fmt: skip
+    assert len(members("ind_a")) == 3
     assert theme["groups_json"] == [
         {
             "group_id": "th_x", "rank": 1, "score": 0.9, "excess_20d": 0.25,
-            "member_count": 3, "eligible_members": 3,
+            "member_count": 3, "eligible_members": 3, "members": members("th_x"),
         }
     ]  # fmt: skip
     assert industry["source_version"] == "hot_group_v1 1.3.0"
@@ -240,6 +248,10 @@ def test_a_recompute_changes_a_row_before_the_cutoff_and_never_after(
     assert rows(engine) == evening  # the recompute itself writes nothing here
     with Session(engine) as db:
         now = {b: rs.current_ranking(db, T, b).groups for b in rs.BOARDS}
+        for b in rs.BOARDS:
+            valid = rs.members_on(db, T, b)
+            for group in now[b]:
+                group["members"] = valid.get(group["group_id"], [])
     changed = {b for b in rs.BOARDS if now[b] != evening[(T, b)]["groups_json"]}
     assert changed == ({board} if board else set())
 
@@ -270,6 +282,38 @@ def test_the_same_ranking_leaves_the_row_alone(engine, clock):
     assert (again["status"], again["records"]) == ("success", 0)
     assert statuses(again) == both("unchanged")
     assert rows(engine) == evening
+
+
+def test_the_members_are_the_days_and_stay_after_the_cutoff(engine, clock):
+    """A member added later with an earlier ``valid_from`` cannot be told apart in
+    ``group_memberships`` (#1833 回報 8006112687)."""
+
+    def group():
+        return rows(engine)[(T, INDUSTRY)]["groups_json"][0]
+
+    with Session(engine) as db:
+        added = db.scalar(select(GroupMembership.instrument_id).where(
+            GroupMembership.group_id == "ind_b"
+        ))  # fmt: skip
+        gone = db.scalar(select(GroupMembership).where(
+            GroupMembership.group_id == "ind_a"
+        ))  # fmt: skip
+        gone.valid_to = SESSIONS[-2]  # not on T
+        db.commit()
+        left = gone.instrument_id
+    worker_rs.run_rank_snapshot(T)
+    before = group()["members"]
+    assert len(before) == 2 and left not in before and added not in before
+    with Session(engine) as db:
+        db.add(GroupMembership(group_id="ind_a", instrument_id=added,
+                               valid_from=date(2026, 1, 1)))  # fmt: skip
+        db.commit()
+    clock.now = CUTOFF
+    worker_rs.run_rank_snapshot(T)
+    assert group()["members"] == before
+    clock.now = CUTOFF - timedelta(minutes=1)
+    assert statuses(worker_rs.run_rank_snapshot(T))[INDUSTRY] == "updated"
+    assert group()["members"] == sorted([*before, added])
 
 
 @pytest.mark.parametrize("minutes, stored", [(-1, True), (0, False), (1, False)])
@@ -468,6 +512,8 @@ def test_the_backfill_lists_first_and_writes_once(past, clock):
     }
     assert stored[(T, INDUSTRY)]["freeze_at"] == CUTOFF
     assert stored[(T, INDUSTRY)]["captured_at"] == clock.now
+    for row in stored.values():  # who they were then is not known
+        assert {group["members"] for group in row["groups_json"]} == {None}
     rerank(past)
     again = worker_rs.run_rank_snapshot_backfill(apply=True)
     assert again["records"] == 0 and again["summary"][THEME] == {"exists": 1}
@@ -484,9 +530,12 @@ def _set_through(db, value):
         }
 
 
-def _run(db, kind, when):
-    db.add(IngestionRun(run_type=kind, source="t", run_date=T, status="success",
-                        started_at=when))  # fmt: skip
+def _run(db, kind, start, end=None, status="success"):
+    db.add(IngestionRun(run_type=kind, source="t", run_date=T, status=status,
+                        started_at=start, finished_at=end))  # fmt: skip
+
+
+MINUTE, HOUR = timedelta(minutes=1), timedelta(hours=1)
 
 
 @pytest.mark.parametrize(
@@ -495,15 +544,30 @@ def _run(db, kind, when):
         (lambda db: _set_through(db, 6), "recomputed"),
         (lambda db: _set_through(db, None), "unknown"),
         (lambda db: add_analyze(db, T, CUTOFF), "recomputed"),
-        (lambda db: _run(db, "industry_repair", CUTOFF), "gap_runs"),
-        (lambda db: _run(db, "backtest", CUTOFF - timedelta(minutes=1)), "fill"),
-        (lambda db: _run(db, "news", CUTOFF), "fill"),
-        (lambda db: _run(db, "backtest", CUTOFF + timedelta(hours=12)), "fill"),
+        (lambda db: add_analyze(db, T, CUTOFF, "failed"), "recomputed"),
+        (lambda db: add_analyze(db, T, None, "running"), "recomputed"),
+        (lambda db: add_analyze(db, T, CUTOFF, "skipped"), "fill"),
+        (lambda db: add_analyze(db, T, CUTOFF - MINUTE, "failed"), "fill"),
+        (lambda db: _run(db, "industry_repair", CUTOFF, CUTOFF + HOUR), "gap_runs"),
+        (lambda db: _run(db, "backtest", CUTOFF - HOUR, CUTOFF - MINUTE), "fill"),
+        (lambda db: _run(db, "backtest", CUTOFF - HOUR, CUTOFF + HOUR), "gap_runs"),
+        (lambda db: _run(db, "backtest", CUTOFF - HOUR, None, "failed"), "gap_runs"),
+        # the row of an earlier backtest, run again after the open
+        (lambda db: _run(db, "backtest", EVENING - 99 * HOUR, CUTOFF + HOUR),
+         "gap_runs"),
+        (lambda db: _run(db, "backtest", EVENING - 99 * HOUR, EVENING - 98 * HOUR,
+                         "running"), "gap_runs"),
+        (lambda db: _run(db, "news", CUTOFF, CUTOFF + HOUR), "fill"),
+        (lambda db: _run(db, "backtest", CUTOFF + 12 * HOUR, CUTOFF + 13 * HOUR),
+         "fill"),
     ],
     ids=[
         "read a later event", "no event id", "analyze after the open",
-        "repair in the gap", "backtest before the open", "not a recompute",
-        "backtest the id would show",
+        "analyze failed after the open", "analyze killed", "analyze skipped",
+        "analyze failed before the open", "repair in the gap",
+        "backtest before the open", "backtest across the open",
+        "backtest without an end", "backtest run again",
+        "backtest running again", "not a recompute", "backtest the id would show",
     ],
 )  # fmt: skip
 def test_the_industry_scores_need_evidence(past, clock, change, status):
@@ -534,7 +598,7 @@ def test_the_evenings_flow_comes_first(past, clock):
     worker_rs.run_rank_snapshot_backfill(apply=True)
     assert rows(past)[(T, INDUSTRY)]["groups_json"][0] == {
         "group_id": "ind_b", "rank": 1, "score": None, "excess_20d": 0.1,
-        "member_count": 3, "eligible_members": None,
+        "member_count": 3, "eligible_members": None, "members": None,
     }  # fmt: skip
 
 

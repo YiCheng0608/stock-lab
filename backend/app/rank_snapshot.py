@@ -2,8 +2,8 @@
 docs/ops/SCHEDULING.md 當晚名次的存檔）.
 
 ``group_rank_snapshots`` keeps one row per trading day and board: every group's rank,
-score (題材榜: heat), 20-session excess and member counts as they were before the next
-session opened.  The score tables are overwritten by a recompute; this row is not.
+score (題材榜: heat), 20-session excess, member counts and members as they were before
+the next session opened.  The score tables are overwritten by a recompute; this row is not.
 
 ``ranking_cutoff`` is the one rule for "that evening's": before it a row may be
 replaced by a later computation, from it on nothing changes it.  The writer (``store``)
@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app import trading_calendar
@@ -32,8 +32,10 @@ from app.group_flow import BOARDS, GROUP_TYPES, INDUSTRY, THEME
 from app.models import (
     Event,
     GroupDailyScore,
+    GroupMembership,
     GroupRankSnapshot,
     IngestionRun,
+    Instrument,
     ScheduleRun,
     ScheduleRunStep,
     ThemeGroup,
@@ -116,6 +118,8 @@ def _group(
         "excess_20d": excess_20d,
         "member_count": members,
         "eligible_members": eligible,
+        # Filled by ``store`` alone: a backfill cannot show who they were.
+        "members": None,
     }
 
 
@@ -125,6 +129,28 @@ def _ordered(groups: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(
         groups, key=lambda g: (g["rank"] is None, g["rank"] or 0, g["group_id"])
     )
+
+
+def members_on(db: Session, day: date, board: str) -> dict[str, list[int]]:
+    """{group: its members' instrument ids on ``day``} (role ``member``, stock / ipo),
+    as tools/research/group_hit_rate.py reads them."""
+
+    rows = db.execute(
+        select(GroupMembership.group_id, GroupMembership.instrument_id)
+        .join(ThemeGroup, ThemeGroup.id == GroupMembership.group_id)
+        .join(Instrument, Instrument.id == GroupMembership.instrument_id)
+        .where(
+            ThemeGroup.group_type == GROUP_TYPES[board],
+            GroupMembership.role == "member",
+            GroupMembership.valid_from <= day,
+            or_(GroupMembership.valid_to.is_(None), GroupMembership.valid_to >= day),
+            Instrument.instrument_type.in_(("stock", "ipo")),
+        )
+    )
+    out: dict[str, set[int]] = {}
+    for group_id, instrument_id in rows:
+        out.setdefault(group_id, set()).add(instrument_id)
+    return {group_id: sorted(ids) for group_id, ids in out.items()}
 
 
 def _analyze_times(db: Session, day: date) -> list[datetime]:
@@ -266,6 +292,9 @@ def store(db: Session, day: date, board: str, now: datetime) -> dict[str, Any]:
         return {"status": NO_ROWS, **out}
     if not ranking.ranked:
         return {"status": NO_RANKS, **out}
+    members = members_on(db, day, board)
+    for group in ranking.groups:
+        group["members"] = members.get(group["group_id"], [])
     out |= {"groups": len(ranking.groups), "ranked": ranking.ranked}
     if row is None:
         db.add(_new_row(day, board, ranking, DAILY, freeze, now))
@@ -337,37 +366,66 @@ def _flow_ranking(db: Session, day: date, limit: datetime) -> Ranking | None:
 
 def _score_evidence(
     db: Session, day: date, limit: datetime, through: int | None
-) -> tuple[str, list[str]]:
-    """(FILL, RECOMPUTED, UNKNOWN or GAP_RUNS, the runs in the gap): were the day's
-    score rows computed before ``limit``?
+) -> tuple[str, dict[str, list[str]]]:
+    """(FILL, RECOMPUTED, UNKNOWN or GAP_RUNS, what was seen): were the day's score
+    rows computed before ``limit``?
 
     The rule of tools/research/group_hit_rate.py's ``score_days``: the largest event
     id they read is below the first event dated after the day (a collect keeps no
     event dated after its target, and a re-read event keeps its id), a daily analyze
-    finished before the limit and none after it.  A recompute after the limit and
-    before those events came in is not seen; here a day with a run of
-    ``RESCORE_RUN_TYPES`` in that gap is left out too."""
+    succeeded before the limit and none was at work from it on.  One that failed or
+    was killed counts too: the scores are committed before the signals.
+
+    What that cannot see is a recompute after the limit and before those events came
+    in: a day is left out when a run of ``RESCORE_RUN_TYPES`` was at work then.  A
+    backtest run again keeps its row's ``started_at``, and its old ``finished_at``
+    while it runs."""
 
     later = db.execute(
         select(Event.id, Event.collected_at).where(Event.event_date > day)
     ).all()
     first_id = min((i for i, _at in later), default=None)
     by_events = None if through is None else first_id is None or through < first_id
-    times = _analyze_times(db, day)
-    again = any(at >= limit for at in times)
-    if not (by_events and not again and any(at < limit for at in times)):
-        return (RECOMPUTED if by_events is False or again else UNKNOWN), []
+    again = sorted(
+        db.scalars(
+            select(ScheduleRunStep.status)
+            .join(ScheduleRun, ScheduleRun.id == ScheduleRunStep.schedule_run_id)
+            .where(
+                ScheduleRun.job == "daily",
+                ScheduleRun.target_date == day,
+                ScheduleRunStep.step == "analyze",
+                ScheduleRunStep.status != "skipped",
+                or_(
+                    ScheduleRunStep.finished_at.is_(None),
+                    ScheduleRunStep.finished_at >= limit,
+                ),
+            )
+        )
+    )
     until = min((at for _i, at in later if at is not None), default=datetime.max)
     runs = sorted(
         db.scalars(
             select(IngestionRun.run_type).where(
                 IngestionRun.run_type.in_(RESCORE_RUN_TYPES),
-                IngestionRun.started_at >= limit,
                 IngestionRun.started_at < until,
+                or_(
+                    IngestionRun.finished_at.is_(None),
+                    IngestionRun.finished_at >= limit,
+                    IngestionRun.status == "running",
+                ),
             )
         )
     )
-    return (GAP_RUNS if runs else FILL), runs
+    seen = {}
+    if again:
+        seen["later_analyze"] = again
+    if runs:
+        seen["gap_runs"] = runs
+    if by_events is False or again:
+        return RECOMPUTED, seen
+    if not by_events or not any(at < limit for at in _analyze_times(db, day)):
+        return UNKNOWN, seen
+    return (GAP_RUNS if runs else FILL), seen
 
 
 def _industry_candidate(
@@ -375,10 +433,10 @@ def _industry_candidate(
 ) -> tuple[str, str | None, Ranking | None, dict[str, Any]]:
     rows, through = _industry_rows(db, day)
     flow = _flow_ranking(db, day, limit)
-    status, runs = (
-        (NO_ROWS, []) if rows is None else _score_evidence(db, day, limit, through)
+    status, seen = (
+        (NO_ROWS, {}) if rows is None else _score_evidence(db, day, limit, through)
     )
-    extra: dict[str, Any] = {"gap_runs": runs} if runs else {}
+    extra: dict[str, Any] = dict(seen)
     if flow is not None:
         if status == FILL and rows is not None:
             stored = {g["group_id"]: g["rank"] for g in rows.groups}

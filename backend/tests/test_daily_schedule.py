@@ -37,6 +37,7 @@ REAL_CATCHUP_STEP = schedule_runs._catchup_step
 REAL_PLAN_TRACKING_STEP = schedule_runs._plan_tracking_step
 REAL_STRATEGY_LEVELS_STEP = schedule_runs._strategy_levels_step
 # getattr: on code without the step each test fails alone instead of the module.
+REAL_RANK_SNAPSHOT_STEP = schedule_runs._rank_snapshot_step
 REAL_ACTION_TIERS_STEP = getattr(schedule_runs, "_action_tiers_step", None)
 REAL_TRADING_CALENDAR_STEP = schedule_runs._trading_calendar_step
 
@@ -847,6 +848,24 @@ def test_action_tier_failures_stay_on_the_step_and_the_run_succeeds(
     assert logged["action_tiers"].status == "failed"
     assert "fixture tiers" in logged["action_tiers"].error
     assert logged["candidate_notes"].status == "success"
+
+
+def test_a_failed_rank_snapshot_leaves_the_run_a_success(database, monkeypatch, capsys):
+    from app import rank_snapshot
+
+    def crash(*_args):
+        raise RuntimeError("fixture snapshot crash")
+
+    steps = Steps(monkeypatch)
+    monkeypatch.setattr(schedule_runs, "_rank_snapshot_step", REAL_RANK_SNAPSHOT_STEP)
+    monkeypatch.setattr(rank_snapshot, "store", crash)
+    assert pipeline.run_daily(DAY)["status"] == "success"
+    rows, by_run = runs(database)
+    step = by_run[rows[0].id]["rank_snapshot"]
+    assert step.status == "failed" and "fixture snapshot crash" in step.error
+    assert rows[0].summary_json["steps"]["rank_snapshot"] == "failed"
+    assert "warning: rank_snapshot" in capsys.readouterr().err
+    assert "period_backfill" in steps.calls and "fund_holdings" in steps.calls
 
 
 def test_the_real_action_tier_step_stores_the_day(database, monkeypatch):

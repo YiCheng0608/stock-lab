@@ -616,7 +616,7 @@ def test_the_daily_writes_the_day_after_h2(factory, monkeypatch, compared):
     rows, by_run = runs(factory)
     logged = by_run[rows[0].id]
     step = logged["x4_list"]
-    # theme_heat (#1017) is step 9, so x4_list is 11.
+    # theme_heat (#1017) is step 9 and rank_snapshot (#1848) 10, so x4_list is 12.
     assert (step.status, step.records, step.sequence) == ("success", 20, 12)
     assert logged["h2_list"].sequence < logged["period_backfill"].sequence
     assert logged["period_backfill"].sequence < step.sequence
