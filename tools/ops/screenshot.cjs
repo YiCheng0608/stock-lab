@@ -30,12 +30,14 @@ const USAGE = `usage: node tools/ops/screenshot.cjs --url <page> --out <dir> [op
 
 Writes <out>/<name>-<width>.png and <out>/<name>-<width>.txt and prints one JSON line per
 width: {"url","finalUrl","width","ready","png","txt","scrollWidth","clientWidth","overflow",
-"candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","missingClicks","pendingRequests"}
+"candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","apiRequests","apiRequestCount","missingClicks","pendingRequests"}
 (pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
 {"url","method","seconds"} with seconds since it was sent, the first 20; [] when ready. candidateRows: per
 shown today-list row, its rank, the number block's scroll and client width, and the number cells the
 AI button covers or the row's edge cuts; null when that probe throws. httpErrors lists the first 50
-failed responses, httpErrorCount counts all of them; graphics: every score bar and strength block with its
+failed responses, httpErrorCount counts all of them; apiRequests: the /api/ requests of the width, answered, failed,
+cancelled or still in flight at the end, as {"url","status","seconds"} (status null without a response), the 20
+slowest first; apiRequestCount counts all of them, Issue 1824; graphics: every score bar and strength block with its
 label, value, fill share and colour, Issue 654; touchTargets: at 640px and below, the shown controls under 44 x 44 px,
 {"width","checked","small","smallCount"}, null when that probe throws, Issue 1667). Exit 0 when every width became ready, 1 otherwise, 2 on usage.`
 
@@ -53,6 +55,8 @@ const LOADING_SELECTOR = '.skeleton, [aria-busy="true"]'
 const IGNORED_HTTP = /\/favicon\.ico(\?|$)/
 const HTTP_ERRORS_SHOWN = 50
 const PENDING_SHOWN = 20
+const API_REQUEST = /^https?:\/\/[^/]+\/api\//
+const API_REQUESTS_SHOWN = 20
 
 function parseArgs(argv) {
   const options = { widths: [1280, 390], timeoutMs: 60000, clicks: [], types: [] }
@@ -369,6 +373,46 @@ function pendingRequests(watch, now = Date.now()) {
   }))
 }
 
+// The width's requests from the browser's Network events (Issue 1824): what is in flight, and how long each /api/
+// request took until its body ended, it failed or it was cancelled. The event's own clock, not this process's.
+function trackRequest(watch, method, params) {
+  if (method === 'Network.requestWillBeSent') {
+    // A redirect reuses the request id; keep the first send time, show the latest URL.
+    const first = watch.inflight.get(params.requestId)
+    watch.inflight.set(params.requestId, {
+      url: params.request.url,
+      method: params.request.method,
+      sentAt: first?.sentAt ?? Date.now(),
+      startedAt: first?.startedAt ?? params.timestamp,
+      status: null,
+    })
+    return
+  }
+  // Every DevTools event comes through here, some without params: the method first.
+  const ended = method === 'Network.loadingFinished' || method === 'Network.loadingFailed'
+  if (!ended && method !== 'Network.responseReceived') return
+  const request = watch.inflight.get(params.requestId)
+  if (!request) return
+  if (!ended) {
+    request.status = params.response.status
+  } else {
+    watch.inflight.delete(params.requestId)
+    if (API_REQUEST.test(request.url)) watch.apiRequests.push(apiRequest(request, params.timestamp - request.startedAt))
+  }
+}
+
+function apiRequest(request, seconds) {
+  return { url: request.url, status: request.status, seconds: Math.round(seconds * 1000) / 1000 }
+}
+
+// Slowest first, so a cut list never hides the slowest; what is still in flight counts with its time so far.
+function apiRequests(watch, now = Date.now()) {
+  const waiting = Array.from(watch.inflight.values()).filter((request) => API_REQUEST.test(request.url))
+    .map((request) => apiRequest(request, (now - request.sentAt) / 1000))
+  const all = [...watch.apiRequests, ...waiting].sort((a, b) => b.seconds - a.seconds)
+  return { apiRequests: all.slice(0, API_REQUESTS_SHOWN), apiRequestCount: all.length }
+}
+
 async function captureWidth(cdp, options, width, watch) {
   // Leave the previous width's page before resizing (Issue 1351): resized, the old page starts requests for its
   // new layout (a phone chart's bars, another font slice), the navigation then cancels them and the browser sends
@@ -378,6 +422,7 @@ async function captureWidth(cdp, options, width, watch) {
   // Cleared after the old page is gone: what its unload logs belongs to no width.
   watch.consoleErrors.length = 0
   watch.httpErrors.length = 0
+  watch.apiRequests.length = 0
   watch.inflight.clear()
   watch.pending = []
   await cdp.send('Emulation.setDeviceMetricsOverride', viewport(width))
@@ -441,6 +486,7 @@ async function captureWidth(cdp, options, width, watch) {
     // The list is capped; the count tells page_checks.py whether it saw every failed response (Issue 609).
     httpErrors: watch.httpErrors.slice(0, HTTP_ERRORS_SHOWN),
     httpErrorCount: watch.httpErrors.length,
+    ...apiRequests(watch),
     missingClicks,
     pendingRequests: ready ? [] : watch.pending,
   }
@@ -482,16 +528,10 @@ async function run(options) {
     if (!page) throw new Error('browser has no page target')
     cdp = new Cdp(page.webSocketDebuggerUrl)
     await cdp.opened
-    const watch = { consoleErrors: [], httpErrors: [], inflight: new Map(), pending: [] }
+    const watch = { consoleErrors: [], httpErrors: [], apiRequests: [], inflight: new Map(), pending: [] }
     cdp.listeners.push((message) => {
       const { method, params } = message
-      if (method === 'Network.requestWillBeSent') {
-        // A redirect reuses the request id; keep the first send time, show the latest URL.
-        const sentAt = watch.inflight.get(params.requestId)?.sentAt ?? Date.now()
-        watch.inflight.set(params.requestId, { url: params.request.url, method: params.request.method, sentAt })
-      } else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
-        watch.inflight.delete(params.requestId)
-      }
+      trackRequest(watch, method, params)
       if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
         watch.consoleErrors.push(params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ').slice(0, 300))
       } else if (method === 'Runtime.exceptionThrown') {
@@ -546,4 +586,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code })
 }
 
-module.exports = { pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, TOUCH_TARGETS_PROBE, TOUCH_MIN_PX, USAGE }
+module.exports = { apiRequests, trackRequest, pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, TOUCH_TARGETS_PROBE, TOUCH_MIN_PX, USAGE }

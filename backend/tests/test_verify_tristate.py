@@ -867,3 +867,168 @@ def test_the_default_jobs_are_one_on_real_data_only():
     assert page_checks.default_jobs(None, fixture=False) == 1
     assert page_checks.default_jobs(3, fixture=False) == 3
     assert page_checks.default_jobs(2, fixture=True) == 2
+
+
+# ---- #1824: the 回應 check, every take's /api/ 5xx and answers over 10 s ----
+
+# #1818 (pr-assets/1818/20261223-1853): a theme's news took 49 to 62 s; five of six shots got it as a
+# 200, the sixth as a 504 that a retake replaced, and all 84 checks passed.
+NEWS = "/api/news?theme_id=t&limit=10"
+
+
+def _answer(seconds, status=200, path=NEWS):
+    return {"url": f"http://web:8080{path}", "status": status, "seconds": seconds}
+
+
+def _answers(*requests, **more):
+    return {
+        "*": {"apiRequests": list(requests), "apiRequestCount": len(requests), **more}
+    }
+
+
+def _answers_check(run, monkeypatch):
+    """The today page's usual T1 and its 回應 check; the page's other shots answered fast."""
+
+    for shot in page_checks.today_shots(run):
+        run.script.setdefault(shot.name, [_answers(_answer(0.1))])
+    t1 = _today(run, monkeypatch, "T1")["T1"]
+    return t1, page_checks.answers_check(run, "today")
+
+
+def test_a_slow_200_fails_although_the_page_shows(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(53.0))]})
+    t1, answers = _answers_check(run, monkeypatch)
+    assert t1.status == "通過"  # what the page's own checks saw
+    assert answers.failed and answers.code == "回應"
+    assert f"today-1280 第 1 次截圖：{NEWS} 200 53 秒" in answers.detail
+
+
+def test_a_slow_answer_of_a_replaced_take_still_fails(tmp_path, monkeypatch):
+    # The first take waited 53 s and was retaken for another URL's 504; the retake is clean.
+    first = _answers(_answer(53.0), ready=False, httpErrors=[BUSY])
+    clean = _answers(_answer(0.2))
+    run = ShotRun(tmp_path, {"today": [first, clean]})
+    t1, answers = _answers_check(run, monkeypatch)
+    assert t1.status == "通過"
+    assert answers.failed and "第 1 次截圖" in answers.detail
+    assert "第 2 次截圖" not in answers.detail
+
+
+def test_a_5xx_that_a_retake_recovered_still_fails(tmp_path, monkeypatch):
+    slow = f"504 http://web:8080{NEWS}"
+    first = _answers(_answer(60.1, 504), httpErrors=[slow])
+    run = ShotRun(tmp_path, {"today": [first, _answers(_answer(0.2))]})
+    t1, answers = _answers_check(run, monkeypatch)
+    assert t1.status == "通過" and run.retaken == {"today": True}
+    assert answers.failed and f"{NEWS} 504 60.1 秒" in answers.detail
+    # Named once, not again from httpErrors.
+    assert answers.detail.count(f"today-1280 第 1 次截圖：{NEWS} 504") == 1
+
+
+def test_a_5xx_the_direct_get_excuses_still_fails_here(tmp_path, monkeypatch):
+    # #609 stays: T1 is 無法判定（環境）. A 5xx past the 20 listed is read from httpErrors.
+    run = ShotRun(tmp_path, {"today": [_busy(apiRequests=[_answer(0.3)])]})
+    t1, answers = _answers_check(run, monkeypatch)
+    assert (t1.status, t1.environment) == ("無法判定", True)
+    assert answers.failed and not answers.environment
+    assert "/api/dashboard 504（耗時未列）" in answers.detail
+
+
+@pytest.mark.parametrize(
+    ("seconds", "failed"), [(10, False), (10.001, True), (9.9, False)]
+)
+@pytest.mark.parametrize("field", ["apiRequests", "pendingRequests"])
+def test_ten_seconds_itself_is_not_too_slow(
+    tmp_path, monkeypatch, field, seconds, failed
+):
+    more = {"pendingRequests": [_answer(seconds)]} if field == "pendingRequests" else {}
+    listed = [] if more else [_answer(seconds)]
+    run = ShotRun(tmp_path, {"today": [_answers(*listed, **more)]})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.status == ("失敗" if failed else "通過"), answers.detail
+
+
+def test_a_cancelled_request_over_ten_seconds_fails(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(12.5, None))]})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.failed and f"{NEWS} 沒有回應 12.5 秒" in answers.detail
+
+
+def test_an_unmeasured_shot_is_undetermined_not_passed(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [{}]})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.undetermined
+    assert answers.detail == (
+        "沒有 apiRequests 量測：today-1280 第 1 次截圖、today-390 第 1 次截圖"
+    )
+
+
+def _lose_390(run, monkeypatch, losing):
+    """screenshot.cjs gives no line for ``today`` at 390 on the calls numbered in ``losing``."""
+
+    real, calls = run.screenshot_cjs, []
+
+    def cut(command, **kwargs):
+        done = real(command, **kwargs)
+        if command[command.index("--name") + 1] == "today":
+            calls.append(1)
+            if len(calls) in losing:
+                done.stdout = done.stdout.splitlines()[0] + "\n"
+        return done
+
+    monkeypatch.setattr(run, "screenshot_cjs", cut)
+
+
+def test_a_width_the_last_take_lacks_is_undetermined(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(0.2))]})
+    _lose_390(run, monkeypatch, {1, 2})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.undetermined, answers.detail
+    # Numbered by the calls made: the second is the one that still lacks it.
+    assert "沒有 apiRequests 量測：today-390 第 2 次截圖" in answers.detail
+
+
+def test_a_width_a_later_take_brought_is_only_named(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(0.2))]})
+    _lose_390(run, monkeypatch, {1})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.status == "通過", answers.detail
+    assert answers.detail.endswith("；重試前沒有量到：today-390 第 1 次截圖")
+    # A slow answer is told by the real call number too.
+    run = ShotRun(tmp_path, {"today": [_answers(), _answers(_answer(53.0))]})
+    _lose_390(run, monkeypatch, {1})
+    assert (
+        f"today-390 第 2 次截圖：{NEWS} 200 53 秒"
+        in _answers_check(run, monkeypatch)[1].detail
+    )
+
+
+def test_quick_answers_pass_and_name_the_slowest(tmp_path, monkeypatch):
+    requests = [_answer(1.25), _answer(0.1, 404)]  # a 4xx is T1's, not this check's
+    run = ShotRun(tmp_path, {"today": [_answers(*requests)]})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.status == "通過" and "最慢 1.25 秒（上限 10 秒）" in answers.detail
+
+
+def test_a_bad_answer_is_reported_on_its_own_page(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(53.0))]})
+    monkeypatch.setattr(page_checks.subprocess, "run", run.screenshot_cjs)
+    page_checks.prefetch(run, ["today", "news"], [], jobs=1)
+    assert page_checks.answers_check(run, "today").failed
+    assert not page_checks.answers_check(run, "news").failed
+
+
+def test_a_shot_a_check_took_counts_on_that_page_only(tmp_path, monkeypatch):
+    # today-wide is in no page's list: it failed every page run after the today page.
+    wide = page_checks.Shot("today-wide", "/", (1920,))
+    run = ShotRun(tmp_path, {"today-wide": [_answers(_answer(12.0))]})
+    pages = ["today", "news", "themes"]
+    for page in pages:
+        for shot in page_checks.PAGE_SHOTS[page](run, []):
+            run.script.setdefault(shot.name, [_answers(_answer(0.1))])
+    monkeypatch.setattr(page_checks.subprocess, "run", run.screenshot_cjs)
+    page_checks.prefetch(run, pages, [], jobs=1)
+    run.shoot(wide)
+    results = [page_checks.answers_check(run, page) for page in pages]
+    assert [r.status for r in results] == ["失敗", "通過", "通過"]
+    assert "today-wide-1920 第 1 次截圖" in results[0].detail
