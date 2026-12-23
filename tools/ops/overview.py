@@ -8,9 +8,19 @@ state files. It is an index, not the source:
 before acting on a thread the coordinator reads that thread's body and the comments the
 action touches (the 接手文 says which).
 
-Two layers (#804 決定 6914347432):
+Three layers (#804 決定 6914347432, #1836):
 
-- **the index** (`--overview`, read at takeover), per open Issue and PR: title,
+- **the short index** (`--overview`, read at takeover): a line or two per open Issue and PR
+  (_short_thread): title, the count of open ACs, the slot verdict, what it waits for, the
+  engineer session, the last comment's type and id. In full only what needs the
+  coordinator now: the 提問 no 決定 links to, the 統籌承諾 not in the commitments file,
+  what could not be read, and the sentences that say the coordinator is to do something
+  when they are a day old at most and their comment is not in the commitments file (of the
+  older ones the comments' ids, of the filed ones the count). Of #1 the comments its body
+  names are counted, and a 待使用者 a later 決定 links to is a short line; the
+  commitments kept since the coordinator before took over, or without a comment, are
+  listed by id (決定 8000866003).
+- **the whole index** (`--overview --full`), per open Issue and PR: title,
   milestone, the count of open ACs, the 依賴的任務／資料 line with the open #n it waits
   for (slots.waited_refs), the slot verdict of slots.decide for an Issue with a task
   worktree (else 追蹤／待辦), the newest engineer session (<data>/logs/sessions/*.json,
@@ -44,13 +54,13 @@ commitments file lacks, among every #1 comment read, is printed in full.
                        stdin is the main answer; prints the query for the threads with
                        comments not read (only N when given), or nothing when there is
                        none. Exit 0.
-  page NOW WORKTREES STATUS LOGS BACKFILL NOTE [N...]
+  page NOW WORKTREES STATUS LOGS BACKFILL NOTE [--full] [N...]
                        stdin is the main answer, or nothing when GitHub was not read.
                        NOW is epoch seconds; WORKTREES and STATUS are the files slots.py
                        report reads ("" when git could not list); LOGS is <data>/logs;
                        BACKFILL the backfill answer's file ("" when no call was made);
                        NOTE why it was not made or failed ("" when it was not needed or
-                       read); N the Issue or PR numbers whose full sections to print
+                       read); --full the whole index; N the Issue or PR numbers whose full sections to print
                        instead of the index. Prints the page, its last line its size in
                        bytes. Exit 0; 64 bad arguments.
 """
@@ -82,6 +92,14 @@ REPO_URL = f"https://github.com/{WORKFLOW['github_owner']}/{WORKFLOW['github_rep
 AC_WIDTH = 60
 LINE_WIDTH = 140
 REPORT_WIDTH = 90
+SHORT_TITLE = 44
+# What a 等外部 declaration says before what it waits for and until when.
+_DECLARED = re.compile(r"^\ufeff?\s*回報[：:]等外部（head `[0-9a-f]+`）[：:]\s*")
+SHORT_LINE = 40
+# The commitments kept that the short index names: since the coordinator before this one
+# took over, and these many seconds at least (決定 8000866003).
+KEPT_RECENT = 6 * 3600
+RETIRED = "retired-coordinators.jsonl"
 GOVERNANCE_RECENT = 10
 DAY = 24 * 3600
 BOM = chr(0xFEFF)
@@ -407,7 +425,9 @@ class Page:
         note: str,
         numbers=None,
         listed: bool = True,
+        full: bool = False,
     ):
+        self.full = full
         self.doc, self.tasks, self.now, self.logs = doc, tasks, now, logs
         self.backfill, self.note, self.numbers = backfill, note, numbers
         # False when the task worktrees could not be listed: no Issue is said to have
@@ -427,21 +447,29 @@ class Page:
         self.lines: list[str] = []
         self.threads: dict[int, tuple[str, dict, list[dict], str]] = {}
         self.answered: set[str] = set()
+        # The 決定 comments that link to a comment: (when, its id), by that comment's id.
+        self.answers: dict[str, list[tuple[str, str]]] = {}
         if self.repo:
             for kind, thread in _threads(self.repo):
                 if thread.get("state") not in (None, "OPEN"):
                     continue
                 comments, unread = merged_comments(thread, backfill, note)
                 self.threads[thread.get("number")] = (kind, thread, comments, unread)
-                if thread.get("number") == GOVERNANCE_ISSUE:
-                    continue
                 for c in comments:
                     body = c.get("body") or ""
-                    if _ANSWER.match(body.lstrip(BOM)):
-                        self.answered.update(_COMMENT_ID.findall(body))
+                    if not _ANSWER.match(body.lstrip(BOM)):
+                        continue
+                    for cid in _COMMENT_ID.findall(body):
+                        if thread.get("number") != GOVERNANCE_ISSUE:
+                            self.answered.add(cid)
+                        self.answers.setdefault(cid, []).append(
+                            (c.get("createdAt") or "", _cid(c))
+                        )
 
     def build(self) -> list[str]:
         out = self.lines
+        if self.numbers is None and not self.full:
+            return self._short_index()
         stamp = datetime.fromtimestamp(self.now, TAIPEI).strftime("%Y-%m-%d %H:%M")
         if self.numbers is None:
             out.append(
@@ -468,16 +496,8 @@ class Page:
             "統＝帶統籌標記；工＝沒有標記（工程師、使用者或獨立 review）。"
             "「↩ id」是 決定 回覆的提問。"
         )
-        if not self.repo:
-            out.append("現況頁：未查完（GitHub 沒讀到），只印本機的部分")
-        else:
-            for kind, label in (("issues", "Issue"), ("pullRequests", "PR")):
-                conn = self.repo.get(kind) or {}
-                nodes = conn.get("nodes") or []
-                if (conn.get("totalCount") or 0) > len(nodes):
-                    out.append(
-                        f"未查完：open {label} {conn['totalCount']} 個，只讀了 {len(nodes)} 個"
-                    )
+        self._not_read()
+        if self.repo:
             if self.numbers is None:
                 self._threads_section()
                 self._governance()
@@ -493,6 +513,242 @@ class Page:
         if self.numbers is None:
             self._kept()
         return out
+
+    def _not_read(self) -> None:
+        if not self.repo:
+            self.lines.append("現況頁：未查完（GitHub 沒讀到），只印本機的部分")
+            return
+        for kind, label in (("issues", "Issue"), ("pullRequests", "PR")):
+            conn = self.repo.get(kind) or {}
+            nodes = conn.get("nodes") or []
+            if (conn.get("totalCount") or 0) > len(nodes):
+                self.lines.append(
+                    f"未查完：open {label} {conn['totalCount']} 個，只讀了 {len(nodes)} 個"
+                )
+
+    # --- the short index (#1836) ---
+
+    def _short_index(self) -> list[str]:
+        stamp = datetime.fromtimestamp(self.now, TAIPEI).strftime("%Y-%m-%d %H:%M")
+        self.lines += [
+            f"=== 現況頁：索引（{stamp} 台北；#804、#1836）===",
+            "只夠看狀態，不是依據：對某張單動作前先跑 patrol.sh --overview <單號>"
+            "（每則留言、未勾 AC、依賴、統籌要做的事），再照接手文讀原文；"
+            "全部展開：--overview --full。",
+            f"統／工＝有／沒有統籌標記；留言網址：{REPO_URL}/issues/<單號>#issuecomment-<id>。",
+        ]
+        self._not_read()
+        if self.repo:
+            self._threads_section()
+            self._short_governance()
+        self._short_kept()
+        return self.lines
+
+    def _unfiled_or_open(self, body: str, cid: str) -> str:
+        """Why a comment is printed whole in the index, or ""."""
+        if _QUESTION.match(body) and cid not in self.answered:
+            return "未回覆的提問"
+        if _PROMISE.match(body) and cid not in self.promised:
+            return "不在承諾檔的統籌承諾"
+        return ""
+
+    def _short_thread(self, number: int, open_numbers) -> None:
+        kind, thread, comments, unread = self.threads[number]
+        out = self.lines
+        body = thread.get("body") or ""
+        title = one_line(thread.get("title") or "（沒讀到標題）", SHORT_TITLE)
+        says = []
+        if kind == "pullRequests":
+            linked = _linked_issue(thread)
+            title += f"（PR；{f'Closes #{linked}' if linked else '沒連到 Issue'}）"
+        else:
+            acs, total = _acs(body)
+            if total:
+                title += f"（未勾 AC {len(acs)}／{total}）"
+            says.append(self._short_slot(number))
+            waits = {
+                n
+                for line in body.splitlines()
+                for m in [slots._DEPENDS.search(line)]
+                if m
+                for n in slots.waited_refs(m.group(1))
+                if n != number and (open_numbers is None or n in open_numbers)
+            }
+            if waits:
+                unsure = "" if open_numbers is not None else "（open 與否未查完）"
+                says.append(f"等 {'、'.join(f'#{n}' for n in sorted(waits))}{unsure}")
+            if number in self.sessions:
+                says.append(self._short_session(self.sessions[number]))
+        untyped = [
+            _cid(c)
+            for c in comments
+            if not _TYPE.match((c.get("body") or "").lstrip(BOM))
+        ]
+        if untyped:
+            says.append(f"沒有類型的留言 {len(untyped)} 則：{'、'.join(untyped)}")
+        says += self._short_external(number, comments)
+        todo, filed, older, older_ids, full = [], 0, 0, [], []
+        for c in comments:
+            text, cid = (c.get("body") or "").lstrip(BOM), _cid(c)
+            why = self._unfiled_or_open(text, cid)
+            if why:
+                full.append((why, cid, text))
+            elif coordinator_comment(text) and _TODO_TYPES.match(text):
+                found = _todo(text, number)
+                if cid in self.promised:
+                    filed += len(found)
+                elif self._recent(c):
+                    todo += [f"    {cid}：{sentence}" for sentence in found]
+                elif found:
+                    older += len(found)
+                    older_ids.append(cid)
+        if filed:
+            says.append(f"統籌要做的事另 {filed} 句")
+        if older:
+            says.append(f"不在承諾檔的舊事 {older} 句（{'、'.join(older_ids)}）")
+        if comments:
+            says.append("最後 " + self._short_comment(comments[-1], number))
+        out.append(f"## #{number} {title}")
+        if says:
+            out.append("  " + "；".join(says))
+        if unread:
+            out.append(f"  {unread}")
+        for why, cid, text in full:
+            out.append(f"  全文［{why}］{cid}：")
+            out.extend(_full(text, number))
+        if todo:
+            out.append("  統籌要做的事（24 小時內、那則不在承諾檔）：")
+            out.extend(todo)
+
+    def _recent(self, comment: dict) -> bool:
+        """At most a day old; a time that cannot be read counts as recent."""
+        try:
+            return self.now - commitments._epoch(comment.get("createdAt") or "") <= DAY
+        except ValueError:
+            return True
+
+    def _short_slot(self, number: int) -> str:
+        verdict = self.verdicts.get(number)
+        if not self.listed:
+            return "名額：判定不了（讀不到 task worktree）"
+        if verdict is None:
+            return "追蹤／待辦"
+        counted = "算" if verdict.counted else "不算"
+        return f"名額：{counted}：{short_links(verdict.reason, number)}"
+
+    def _short_session(self, state: dict) -> str:
+        what = state.get("state") or "?"
+        text = f"工程師 {what} {_when(state['_at'])}"
+        if what == "stopped" and not state.get("commented"):
+            text += "，這回合沒有留言"
+        elif what in ("failed", "ended"):
+            why = [state.get(k) for k in ("end_reason", "error", "error_details")]
+            text += "，" + one_line(" ".join(str(w) for w in why if w) or "?", 80)
+        return text
+
+    def _short_external(self, number: int, comments: list[dict]) -> list[str]:
+        at, verdict = self._external(number, comments)
+        if at is None:
+            return []
+        cid = _cid(comments[at])
+        if not self.listed:
+            return [f"等外部宣告 {cid}（worktree 未查，有效與否判定不了）"]
+        if isinstance(verdict, slots.Verdict):
+            what = _DECLARED.sub("", _first_line(comments[at].get("body") or ""))
+            return [f"等外部宣告仍有效 {cid}：{short_links(what, number)}"]
+        if at == len(comments) - 1:
+            return [f"等外部宣告已失效 {cid}：{short_links(str(verdict), number)}"]
+        return []
+
+    def _short_comment(self, comment: dict, number: int) -> str:
+        body = (comment.get("body") or "").lstrip(BOM)
+        first = one_line(short_links(_first_line(body), number), SHORT_LINE)
+        return f"{_when(comment.get('createdAt'))} {_who(body)} {_cid(comment)} {first}"
+
+    def _short_governance(self) -> None:
+        """#1's latest 10: whole as in the whole index, but a 待使用者 a later 決定 links
+        to (what answers a 提問) on a short line with that 決定; the ones its body names
+        (read at takeover), 部署 and the session changes counted; the others short."""
+        out = self.lines
+        entry = self.threads.get(GOVERNANCE_ISSUE)
+        if entry is None:
+            out.append("## #1 最近留言：未查完（沒讀到 #1）")
+            return
+        comments = entry[2]
+        recent = comments[-GOVERNANCE_RECENT:]
+        in_body = set(
+            _BARE_ID.findall((self.repo.get("governance") or {}).get("body") or "")
+        )
+        whole, short, counted = [], [], 0
+        for i, c in enumerate(comments):
+            body, cid = (c.get("body") or "").lstrip(BOM), _cid(c)
+            latest = i >= len(comments) - len(recent)
+            later = [
+                x
+                for x in self.answers.get(cid, ())
+                if x[0] > (c.get("createdAt") or "")
+            ]
+            unfiled = _PROMISE.match(body) and cid not in self.promised
+            if unfiled:
+                whole.append((c, "全文；不在承諾檔的統籌承諾"))
+            elif not latest:
+                continue
+            elif _GOV_COUNTED.match(body) or cid in in_body:
+                counted += 1
+            elif "待使用者" in _first_line(body) and later:
+                line = self._short_comment(c, GOVERNANCE_ISSUE)
+                short.append(f"  {line} ↩ 決定 {max(later)[1]}")
+            elif "待使用者" in _first_line(body) or not coordinator_comment(body):
+                whole.append((c, "全文"))
+            else:
+                short.append("  " + self._short_comment(c, GOVERNANCE_ISSUE))
+        out.append(
+            f"## #1 最近 {len(recent)} 則留言（{counted} 則是部署、session 更換或已在"
+            " #1 本文，只計數）"
+        )
+        out.extend(short)
+        for c, why in whole:
+            body = (c.get("body") or "").lstrip(BOM)
+            out.append(
+                f"  {_when(c.get('createdAt'))} {_who(body)} {_cid(c)}（{why}）："
+            )
+            out.extend(_full(body, GOVERNANCE_ISSUE))
+
+    def _kept_since(self) -> int:
+        """When the coordinator before this one took over: the last but one retired_at of
+        the retired list (take_over.sh wrote the last when it closed that coordinator), or
+        KEPT_RECENT ago when that is earlier; a day ago when the list does not say."""
+        try:
+            with open(os.path.join(self.logs, RETIRED), encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if line.strip()]
+            took_over = commitments._epoch(rows[-2]["retired_at"])
+        except (OSError, ValueError, LookupError, TypeError):
+            return self.now - DAY
+        return min(took_over, self.now - KEPT_RECENT)
+
+    def _short_kept(self) -> None:
+        """What the coordinator before this one said was done, and any older one without
+        a comment."""
+        since = self._kept_since()
+        day = self.now - DAY
+        done, added = self._done(min(since, day))
+        span = "最近 24 小時" if since >= day else "前任接手以來"
+        parts, older = [], 0
+        for at, r in done:
+            url = _COMMENT_ID.findall(r.get("url") or "")
+            if url and commitments._epoch(at) < since:
+                older += 1
+                continue
+            issue = (added.get(r["id"]) or {}).get("issue")
+            where = f"#{issue}" if issue else "#?"
+            parts.append(f"{r['id']} {where} {url[0] if url else '沒有留言'}")
+        self.lines.append(
+            f"## {span}兌現的承諾：{len(done)} 則（承諾 id、單號、兌現留言；"
+            + (f"前任接手前的 {older} 則與" if older else "")
+            + "內容：--overview --full）"
+        )
+        if parts:
+            self.lines.append("  " + "、".join(parts))
 
     def _open_numbers(self) -> set[int] | None:
         repo = self.repo or {}
@@ -528,6 +784,9 @@ class Page:
             self._thread(p, open_numbers)
 
     def _thread(self, number: int, open_numbers, detail: bool = False) -> None:
+        if not detail and not self.full:
+            self._short_thread(number, open_numbers)
+            return
         kind, thread, comments, unread = self.threads[number]
         out = self.lines
         is_pr = kind == "pullRequests"
@@ -735,8 +994,8 @@ class Page:
             )
             out.extend(_full(body, GOVERNANCE_ISSUE))
 
-    def _kept(self) -> None:
-        out = self.lines
+    def _done(self, since: int) -> tuple[list[tuple], dict[str, dict]]:
+        """((when, done record) from SINCE on, oldest first; the adds by id)."""
         added: dict[str, dict] = {}
         for r in self.records:
             if r["type"] == "add":
@@ -749,11 +1008,16 @@ class Page:
                 at = commitments._epoch(r.get("at") or "")
             except ValueError:
                 continue
-            if self.now - at <= DAY:
+            if at >= since:
                 done.append((r.get("at"), r))
+        return sorted(done, key=lambda x: x[0]), added
+
+    def _kept(self) -> None:
+        out = self.lines
+        done, added = self._done(self.now - DAY)
         out.append("")
         out.append(f"## 最近 24 小時兌現的承諾：{len(done)} 則")
-        for at, r in sorted(done, key=lambda x: x[0]):
+        for at, r in done:
             a = added.get(r["id"]) or {}
             promise = short_links(a.get("url") or "", None) or "?"
             kept = short_links(r.get("url") or "", None) or "沒有留言"
@@ -773,8 +1037,9 @@ def page(
     note: str,
     listed: bool = True,
     numbers=None,
+    full: bool = False,
 ) -> list[str]:
-    lines = Page(doc, tasks, now, logs, backfill, note, numbers, listed).build()
+    lines = Page(doc, tasks, now, logs, backfill, note, numbers, listed, full).build()
     if not listed:
         # patrol.sh passes no listing when git failed, its temporary directory could
         # not be made, or slots.py gave no query: the cause is in patrol's 名額 line.
@@ -807,7 +1072,8 @@ def main(argv: list[str]) -> int:
         if query:
             print(query)
         return 0
-    numbers = [a.lstrip("#") for a in argv[7:]]
+    full = argv[7:8] == ["--full"]
+    numbers = [a.lstrip("#") for a in argv[7 + full :]]
     if (
         len(argv) < 7
         or argv[0] != "page"
@@ -847,6 +1113,7 @@ def main(argv: list[str]) -> int:
         note,
         porcelain is not None,
         [int(n) for n in dict.fromkeys(numbers)] or None,
+        full,
     )
     for line in lines:
         print(line)
