@@ -293,6 +293,14 @@ def test_theme_heat_computed_after_the_open_is_left_out(db):
     assert boards(db)[("theme", D)].status == tool.SAVED
 
 
+def test_the_cutoff_is_the_next_sessions_open():
+    friday, monday = date(2026, 12, 18), date(2026, 12, 21)
+    assert tool.ranking_cutoff(friday, monday) == at(monday, 1)  # 09:00 Taipei
+    # no next session known: never later than the real open
+    assert tool.ranking_cutoff(friday, None) == at(date(2026, 12, 19), 1)
+    assert tool.cutoffs([friday], [friday, monday]) == {friday: at(monday, 1)}
+
+
 def test_the_end_leaves_later_list_dates_out(db):
     con = raw(db)
     assert [d.day for d in tool.score_days(con, DAYS, D)] == DAYS[:2]

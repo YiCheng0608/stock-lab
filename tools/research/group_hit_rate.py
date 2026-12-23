@@ -147,15 +147,22 @@ def _details(value: Any) -> dict[str, Any]:
     return found or {}
 
 
+def ranking_cutoff(day: date, next_session: date | None) -> datetime:
+    """The next session's 09:00 Taipei open, UTC-naive: a ranking of ``day``
+    computed before it is that evening's, at or after it is not.  Without a
+    known next session the next calendar day, never later than the real open.
+
+    Only the standard library: #1848 moves it (and ``OPEN_UTC``) to the product
+    and this tool imports it from there, so there is one rule."""
+
+    return datetime.combine(next_session or day + timedelta(days=1), OPEN_UTC)
+
+
 def cutoffs(days: Iterable[date], sessions: Sequence[date]) -> dict[date, datetime]:
-    """{D: the next session's 09:00 open, UTC}.  The copy's last session has
-    no next one: the next calendar day, never later than the real open."""
+    """{D: ``ranking_cutoff``} by the copy's sessions."""
 
     after = dict(zip(sessions, sessions[1:]))
-    return {
-        day: datetime.combine(after.get(day, day + timedelta(days=1)), OPEN_UTC)
-        for day in days
-    }
+    return {day: ranking_cutoff(day, after.get(day)) for day in days}
 
 
 def top_groups(groups: Mapping[str, Group]) -> list[str]:

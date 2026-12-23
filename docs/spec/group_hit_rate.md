@@ -65,6 +65,6 @@ python tools/research/group_hit_rate.py --db <copy_db.py 的副本> --out <目�
 ## 限制
 
 - **開盤後、下一批事件收進來之前的重算分不出來**。那段時間有 `backtest`、`industry_repair`、`instrument_repair`、`corporate_action_sync`、`corporate_action_reprice` 或 `capital_reduction_factors` 的 run 時，列出日期與種類，仍計入。這只是旁證：`corporate-actions rebuild` 自己不留 run，沒列出不代表沒重算。
-- **當晚的證據會被蓋掉**：`workbench_flows` 不受族群重算影響，但 `workbench-flow --since`（重算上游後的[標準步驟](../ops/SCHEDULING.md#選股工作台族群資金流)）會換掉同版本的列，`theme-heat --since` 也會換掉題材的列。換掉之後那天就不再算「當天存下的」，樣本會變少。
+- **當晚的證據會被蓋掉**：`workbench_flows` 不受族群重算影響，但 `workbench-flow --since`（重算上游後的[標準步驟](../ops/SCHEDULING.md#選股工作台族群資金流)）會換掉同版本的列，`theme-heat --since` 也會換掉題材的列。換掉之後那天就不再算「當天存下的」，樣本會變少。[#1848](https://github.com/YiCheng0608/stock-lab/issues/1848) 會把兩榜當晚的名次另存一份不再改的紀錄。
 - `group_memberships` 沒有寫入時間，事後補上、生效日填在過去的成員看不出來。成員數和存下的列不同的日子會列出。
 - 名單日之後才下市的股票沒有第 K 根收盤，不進族群平均。
