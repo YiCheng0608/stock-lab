@@ -9,6 +9,7 @@ bash. Nothing touches the real data directory or GitHub.
 from __future__ import annotations
 
 import ast
+import base64
 import hashlib
 import importlib.util
 import json
@@ -1189,7 +1190,46 @@ def test_screenshot_waits_for_data_and_reports_overflow(tmp_path: Path) -> None:
 # bars and another font slice); /pending posts to /hang on load and has nothing else loading; /busy keeps an
 # aria-busy element and /skeleton a skeleton with no request in flight.
 HEAD = '<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body>'
+# Issue 1844: the web fonts come from another origin (localhost, the page is on 127.0.0.1), as Google Fonts do. The
+# button is 60 px high in the test font (a TrueType with one glyph and a line three times its size) and under 44 px
+# in the fallback one, so touchTargets tells which one was measured.
+TEST_FONT = base64.b64decode(
+    "AAEAAAAKAIAAAwAgT1MvMkzxSa0AAAEoAAAAYGNtYXAADACUAAABkAAAADRnbHlmBskGxwAAAcwA"
+    "AAAsaGVhZC+t7ygAAACsAAAANmhoZWELugDKAAAA5AAAACRobXR4AlgAAAAAAYgAAAAGbG9jYQAW"
+    "AAsAAAHEAAAABm1heHAABAAFAAABCAAAACBuYW1lAJlcyAAAAfgAAAA8cG9zdAADAAAAAAI0AAAA"
+    "IAABAAAAAQAAgR9hUV8PPPUAAwPoAAAAAOdR1cYAAAAA51HVxgAAAAAB9AK8AAAAAwACAAAAAAAA"
+    "AAEAAAnE/gwAAAJYAAAAZAH0AAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAMAAQAAAAAAAgAAAAAA"
+    "AAAAAAAAAAAAAAAAAwJYAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB"
+    "AAAAAAAAAAAAAAAAPz8/PwAAAEEAQQnE/gwAAAnEAfQAAAAAAAAAAAAAAAAAAAAgAAACWAAAAAAA"
+    "AAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAQf//AAAAQf///8AAAQAAAAAAAAAL"
+    "ABYAAAABAAAAAAH0ArwAAgAAMREhAfQCvAAAAQAAAAAB9AK8AAIAADERIQH0ArwAAAAABAA2AAEA"
+    "AAAAAAEAAQAAAAEAAAAAAAIAAQABAAMAAQQJAAEAAgACAAMAAQQJAAIAAgAEVFIAVABSAAMAAAAA"
+    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+)
+
+
+def _font_page(source: str) -> str:
+    return HEAD.replace("</head>", f"{source}</head>") + (
+        "<style>button { font: 20px Web, sans-serif; width: 80px; padding: 0; border: 0 }</style>"
+        "<button>A</button><p id='out'></p>"
+        "<script type='module'>document.getElementById('out').textContent = 'started'</script>"
+    )
+
+
+def _font_face(path: str) -> str:
+    return (
+        "<style>@font-face { font-family: Web; font-display: swap;"
+        f" src: url(http://localhost:PORT{path}) }}</style>"
+    )
+
+
 READY_PAGES = {
+    "/font-slow": _font_page(_font_face("/slow.ttf")),
+    "/font-hangs": _font_page(_font_face("/hang")),
+    "/font-broken": _font_page(_font_face("/broken.ttf")),
+    "/font-css-hangs": _font_page(
+        '<link rel="stylesheet" href="http://localhost:PORT/hang">'
+    ),
     "/resize": HEAD
     + "<p>page</p><script>addEventListener('resize', () => fetch('/hang?w=' + innerWidth))</script>",
     "/pending": HEAD + "<p>page</p><script>fetch('/hang', { method: 'POST' })</script>",
@@ -1223,14 +1263,19 @@ def _ready_handler(release: threading.Event) -> type[BaseHTTPRequestHandler]:
             else:
                 if path == "/api/slow":
                     time.sleep(1.0)
-                body = READY_PAGES.get(path, "missing").encode()
-            found = path in ("/hang", "/api/slow") or path in READY_PAGES
+                port = str(self.server.server_address[1])
+                body = READY_PAGES.get(path, "missing").replace("PORT", port).encode()
+                if path == "/slow.ttf":
+                    time.sleep(1.5)
+                    body = TEST_FONT
+            found = path in ("/hang", "/api/slow", "/slow.ttf") or path in READY_PAGES
             try:
                 self.send_response(
                     502 if path == "/api/broken" else 200 if found else 404
                 )
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Access-Control-Allow-Origin", "*")
                 self.end_headers()
                 self.wfile.write(body)
             except OSError:
@@ -1337,6 +1382,54 @@ def test_screenshot_times_every_api_request(tmp_path: Path) -> None:
     assert code == 1
     [waiting] = line["apiRequests"]
     assert waiting["status"] is None and 1 < waiting["seconds"] < 30
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+def test_screenshot_measures_after_a_slow_web_font(tmp_path: Path) -> None:
+    # Issue 1844: a control measured in the fallback font can be a pixel under the limit.
+    code, [line] = _shoot(tmp_path, "/font-slow", "390")
+    assert code == 0, line
+    assert line["touchTargets"]["checked"] == 1
+    assert line["touchTargets"]["small"] == []
+    fonts = line["fonts"]
+    assert (fonts["loaded"], fonts["pending"], fonts["failed"]) == (True, [], [])
+    assert fonts["waitedMs"] > 0
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+@pytest.mark.parametrize("path", ["/font-hangs", "/font-css-hangs"])
+def test_screenshot_gives_up_on_a_web_font_that_never_loads(
+    tmp_path: Path, path: str
+) -> None:
+    # The page is captured in its fallback font and is not broken; the wait is one limit for the whole run, and is
+    # not taken from --timeout-ms (3 s here).
+    limit = _node_eval("console.log(m.FONT_WAIT_MS)")
+    code, lines = _shoot(tmp_path, path, "1280,390")
+    assert code == 0, lines
+    for line in lines:
+        assert line["ready"] is True and line["pendingRequests"] == []
+        assert line["fonts"]["loaded"] is False and line["fonts"]["failed"] == []
+        [pending] = line["fonts"]["pending"]
+        assert pending.startswith("http://localhost:") and pending.endswith("/hang")
+        # A style sheet that hangs blocks the page's scripts: they still ran.
+        assert "started" in Path(line["txt"]).read_text(encoding="utf-8")
+    assert lines[1]["touchTargets"]["smallCount"] == 1
+    waited = [line["fonts"]["waitedMs"] for line in lines]
+    assert limit <= sum(waited) < limit + 2000 and waited[1] == 0
+
+
+@needs_node
+@pytest.mark.skipif(_browser() is None, reason="Edge or Chrome is required")
+def test_screenshot_reports_a_web_font_that_fails(tmp_path: Path) -> None:
+    code, [line] = _shoot(tmp_path, "/font-broken", "390")
+    assert code == 0, line
+    assert line["fonts"]["loaded"] is False and line["fonts"]["pending"] == []
+    [failed] = line["fonts"]["failed"]
+    assert failed.endswith("/broken.ttf")
+    # Another origin's font is not the page's failure.
+    assert line["httpErrors"] == [] and line["httpErrorCount"] == 0
 
 
 @needs_node
