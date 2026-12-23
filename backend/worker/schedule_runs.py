@@ -3,7 +3,8 @@
 Every ``worker.cli daily`` invocation writes one ``schedule_runs`` row and one
 ``schedule_run_steps`` row per step (catchup -> collect -> trading_calendar ->
 analyze -> evaluate -> candidates -> indicators -> mainstream -> h2_list ->
-theme_heat -> period_backfill -> x4_list -> plan_tracking -> strategy_levels ->
+theme_heat -> rank_snapshot -> period_backfill -> x4_list -> plan_tracking ->
+strategy_levels ->
 action_tiers -> candidate_notes -> theme_discovery -> candidate_pool ->
 short_pool -> premarket_score -> ai_list_score -> ai_list_open_check ->
 ai_short_score -> fund_holdings -> market_counts -> workbench_flow).  catchup first collects recent official sessions that
@@ -92,6 +93,7 @@ DAILY_STEPS = (
     "mainstream",
     "h2_list",
     "theme_heat",
+    "rank_snapshot",
     "period_backfill",
     "x4_list",
     "plan_tracking",
@@ -119,6 +121,7 @@ STEP_REQUIRES = {
     "mainstream": (),
     "h2_list": (),
     "theme_heat": (),
+    "rank_snapshot": (),
     "x4_list": (),
     "plan_tracking": (),
     "strategy_levels": ("analyze",),
@@ -166,6 +169,8 @@ STEP_REQUIRES = {
 # it the page adds the bars since an older count, or counts them all.
 # The workbench's stored flow (#1717): without it GET /api/workbench/flow computes the
 # day (the same answer, slower); worker.cli workbench-flow --date writes a missing day.
+# The evening's rankings (#1848): nothing in the run reads them; worker.cli
+# rank-snapshot --date writes a missing evening until the next session's open.
 NON_BLOCKING_STEPS = frozenset(
     {
         "trading_calendar",
@@ -182,6 +187,7 @@ NON_BLOCKING_STEPS = frozenset(
         "mainstream",
         "h2_list",
         "theme_heat",
+        "rank_snapshot",
         "x4_list",
         "period_backfill",
         "fund_holdings",
@@ -245,6 +251,8 @@ FUND_HOLDINGS_MODULE = "worker.fund_holdings"
 FUND_HOLDINGS_FUNCTION = "run_fund_holdings_step"
 THEME_HEAT_MODULE = "worker.theme_heat"
 THEME_HEAT_FUNCTION = "run_theme_heat"
+RANK_SNAPSHOT_MODULE = "worker.rank_snapshot"
+RANK_SNAPSHOT_FUNCTION = "run_rank_snapshot"
 WORKBENCH_FLOW_MODULE = "worker.workbench_flow"
 WORKBENCH_FLOW_FUNCTION = "run_workbench_flow"
 X4_LIST_MODULE = "worker.x4_list"
@@ -400,6 +408,11 @@ def _ai_short_score_step(target: date) -> dict[str, Any]:
 def _theme_heat_step(target: date) -> dict[str, Any]:
     module = importlib.import_module(THEME_HEAT_MODULE)
     return getattr(module, THEME_HEAT_FUNCTION)(target)
+
+
+def _rank_snapshot_step(target: date) -> dict[str, Any]:
+    module = importlib.import_module(RANK_SNAPSHOT_MODULE)
+    return getattr(module, RANK_SNAPSHOT_FUNCTION)(target)
 
 
 def _x4_list_step(target: date) -> dict[str, Any]:
@@ -1001,46 +1014,49 @@ def run_daily_job(
         ("h2_list", 8, lambda: _h2_list_step(target)),
         # The theme heat (#1017): on the bars, chips and news alone.
         ("theme_heat", 9, lambda: _theme_heat_step(target)),
+        # The evening's rankings (#1848): both boards are written by now, and the
+        # LLM steps below can run into the time limit.
+        ("rank_snapshot", 10, lambda: _rank_snapshot_step(target)),
         # Before x4_list (#1016): a month or quarter it writes during its
         # window can be available on T (announcement_date = the fetch date
         # while the deadline is ahead), and the research tool reading the
         # same T later sees it; x4_list must see it too.  It waits on nothing.
-        ("period_backfill", 10, lambda: _period_backfill_step(target)),
+        ("period_backfill", 11, lambda: _period_backfill_step(target)),
         # The X4 list (#1016): bars, monthly revenues and quarterly EPS alone.
-        ("x4_list", 11, lambda: _x4_list_step(target)),
+        ("x4_list", 12, lambda: _x4_list_step(target)),
         # Before the LLM notes, which can take long; the sequence only orders
         # the step rows (rows are found by step name).
-        ("plan_tracking", 12, lambda: _plan_tracking_step(target)),
-        ("strategy_levels", 13, lambda: _strategy_levels_step(target)),
+        ("plan_tracking", 13, lambda: _plan_tracking_step(target)),
+        ("strategy_levels", 14, lambda: _strategy_levels_step(target)),
         # After strategy_levels, whose rows the tiers read (#476).
-        ("action_tiers", 14, lambda: _action_tiers_step(target)),
-        ("candidate_notes", 15, lambda: _candidate_note_step(target)),
+        ("action_tiers", 15, lambda: _action_tiers_step(target)),
+        ("candidate_notes", 16, lambda: _candidate_note_step(target)),
         # The clusters and theme candidates (#1018): on the bars alone; last,
         # so its LLM calls never delay the notes.
-        ("theme_discovery", 16, lambda: _theme_discovery_step(target)),
+        ("theme_discovery", 17, lambda: _theme_discovery_step(target)),
         # The candidate pool (#1020): after theme_discovery, as it reads the
         # day's clusters, heat, lists and today list; the morning run is preopen's.
-        ("candidate_pool", 17, lambda: _candidate_pool_step(target)),
+        ("candidate_pool", 18, lambda: _candidate_pool_step(target)),
         # The short pool (#1229): after the candidate pool, on the day's heat,
         # bars and chips; the morning run is preopen's.
-        ("short_pool", 18, lambda: _short_pool_step(target)),
+        ("short_pool", 19, lambda: _short_pool_step(target)),
         # The pre-market AI scores (#1043): after the pool, on the day's bars alone.
-        ("premarket_score", 19, lambda: _premarket_score_step(target)),
+        ("premarket_score", 20, lambda: _premarket_score_step(target)),
         # The AI list scores (#1147): after premarket_score, on the day's bars alone.
-        ("ai_list_score", 20, lambda: _ai_list_score_step(target)),
+        ("ai_list_score", 21, lambda: _ai_list_score_step(target)),
         # The AI list open checks (#1148): on the day's bars alone.
-        ("ai_list_open_check", 21, lambda: _ai_list_open_check_step(target)),
+        ("ai_list_open_check", 22, lambda: _ai_list_open_check_step(target)),
         # The AI short list scores (#1233): on the day's bars alone, last.
-        ("ai_short_score", 22, lambda: _ai_short_score_step(target)),
+        ("ai_short_score", 23, lambda: _ai_short_score_step(target)),
         # The SITCA fund holdings (#1312): one look at the site's dropdowns, the
         # requests only when a new period is listed; last, as nothing reads it.
-        ("fund_holdings", 23, lambda: _fund_holdings_step(target)),
+        ("fund_holdings", 24, lambda: _fund_holdings_step(target)),
         # The bar count of the home header (#1665): last, after every bar
         # this run writes; a bar added later is counted by the page.
-        ("market_counts", 24, lambda: _market_counts_step(target)),
+        ("market_counts", 25, lambda: _market_counts_step(target)),
         # The workbench's 族群資金流 (#1717): after hot_group (analyze) and theme_heat,
         # whose ranks it reads, and every bar; last, as nothing in the run reads it.
-        ("workbench_flow", 25, lambda: _workbench_flow_step(target)),
+        ("workbench_flow", 26, lambda: _workbench_flow_step(target)),
     ]
     if collect_status != "success":
         if collect_status == "skipped" and _no_session_confirmed(run_id, target):

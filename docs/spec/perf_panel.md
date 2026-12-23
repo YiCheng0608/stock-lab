@@ -11,7 +11,7 @@
 python tools/research/perf_panel.py --db <copy_db.py 的副本> --out <目錄> [--baseline <#1604 的 tables.json>] [--min-free-gb <GiB>]
 ```
 
-- 只讀（`mode=ro`＋`query_only`）；拒絕的情況照 [同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608) 的 `same_pool_compare.refusals`：正式 DB 與資料目錄底下的檔、WAL 模式的檔、台北 21:30～23:30、沒有 `ai_list_readings`／`ai_list_picks`／`candidate_pool_runs` 的 DB（例如研究 DB）、可用記憶體不足（預設同 `backtest_baseline`）。`--baseline` 給了卻不是檔案、不是 JSON 或沒有 `segments` 也在開算前拒絕。
+- 只讀（`mode=ro`＋`query_only`）；拒絕的情況照 [同池比較](evidence.md#同池比較原-ai純量化量化加-ai-複核1608) 的 `same_pool_compare.refusals`：正式 DB 與資料目錄底下的檔、WAL 模式的檔、台北 21:15～23:30、沒有 `ai_list_readings`／`ai_list_picks`／`candidate_pool_runs` 的 DB（例如研究 DB）、可用記憶體不足（預設同 `backtest_baseline`）。`--baseline` 給了卻不是檔案、不是 JSON 或沒有 `segments` 也在開算前拒絕。
 - 一次一個 `research-*` 容器，`--memory 4g`；命令列沒有起日、K 或門檻的旗標，口徑都在程式常數（`perf_panel.DEFINITIONS`）。
 - 輸出：
   - `summary.md`、`tables.json`：副本的最新交易日與 alembic、成本（`round_trip_bps`）、口徑、命令、耗時與峰值記憶體。

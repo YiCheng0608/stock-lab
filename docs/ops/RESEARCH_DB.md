@@ -3304,6 +3304,8 @@ MSYS_NO_PATHCONV=1 docker run -d --name t<issue>-gen --network none --memory 1g 
 
 **`entry_compare`（#1842）的實測**（2026-12-24，head `59bd4216`，研究 DB 日線到 2026-11-13，研究 volume `:ro`，容器 `--memory 4g --memory-swap 4g --oom-score-adj 1000`，探索段＋已用段、兩個池）：1,604 秒（載入 206 秒、重建名單 1,205 秒、四格合計 190 秒），峰值 1.36 GB。第 2 次 1,408 秒，峰值相同。
 
+**`group_hit_rate`（#1833）與 `perf_panel`（#1609）的實測**（2026-12-24，正式 DB 副本 6.1 GB、日線到 2026-12-23，不讀研究 DB，容器 `--memory 4g`，同一個容器依序跑，PR #1847）：`group_hit_rate` 40 秒、峰值 0.20 GB；`perf_panel` 28 秒、峰值 0.21 GB。名單日越多越久。
+
 **建議的跑法**：
 
 - **都可以和回補同時跑**：起跑前在容器裡看 `grep MemAvailable /proc/meminfo` ≥ 5 GiB（看實際用量，不用各容器上限加總；macOS 主機的門檻見 [macos.md「記憶體門檻看容器，不看主機」](platform/macos.md#主機需求)）。合成上界最大是 3.85 GB（`round6_research` 驗證段＋已用段），真實規模最大約 2.9 GB（`model_research` 驗證段＋已用段的估計，見上；其次是 `round6_research` 的約 2.5 GB）。

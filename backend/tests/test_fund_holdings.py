@@ -816,7 +816,7 @@ def test_the_real_step_out_of_time_leaves_the_daily_run_a_success(
     rows_, by_run = runs(factory)
     step = by_run[rows_[0].id]["fund_holdings"]
     assert rows_[0].status == "success"
-    assert step.status == "partial" and step.sequence == 23
+    assert step.status == "partial" and step.sequence == 24
     assert result["fund_holdings"]["out_of_time"] is True
     engine.dispose()
 

@@ -1609,6 +1609,14 @@ def _fallback_upgrade_on_connection(connection) -> None:
             "VALUES ('0087_us_adr_daily', CURRENT_TIMESTAMP)"
         )
     )
+    # 0088 only adds group_rank_snapshots (#1848), made by create_all with its unique
+    # key and its triggers (app.models.RANK_SNAPSHOT_GUARDS); it starts empty.
+    connection.execute(
+        text(
+            "INSERT OR REPLACE INTO schema_migrations(version, applied_at) "
+            "VALUES ('0088_group_rank_snapshots', CURRENT_TIMESTAMP)"
+        )
+    )
 
 
 def _fallback_upgrade(target_engine: Engine) -> None:

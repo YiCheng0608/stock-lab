@@ -262,7 +262,7 @@
 - 文字對比至少 4.5:1；muted 文字只用於 14px 以上。
 - 所有互動元件有 `:focus-visible` 外框（2px 主色、offset 2px）。
 - 鍵盤（#1667）：Tab 順序照畫面由上而下、由左而右；手機漢堡選單開著時 Esc 關閉選單並把焦點還給選單按鈕；導覽列搜尋建議開著時 Esc 只關建議（不關選單），Enter 開選取的那一檔、沒有選取時到個股清單搜尋。
-- 觸控區（#1667）：640px 以下（導覽選單在 860px 以下展開時也算）主要觸控區至少 `--touch-target`（44px）寬高：按鈕（含 `secondary-button`、`btn-ghost`、`delete-button`）、分頁籤、篩選膠囊、下拉選單與輸入框、勾選框連同它的整個 label、分頁按鈕、導覽列的品牌、選單按鈕與選單連結、搜尋建議項、頁尾連結、返回連結，以及列表列或卡片的代號名稱連結。做法是共用選擇器在 640px 以下給 `min-height`／`min-width: var(--touch-target)`；字級與色不變；連結與小的行內開關只擴大點擊範圍（padding 或 min-height 加上等量的負 margin），不推開版面，名次按鈕以透明邊框擴大、畫出的方塊不變。641px 以上不變。文字連結（`text-link`：句子中的連結，以及列尾、卡角的「看大盤 →」「完整條件 →」這類文字入口）、術語按鈕（`term-button`）與收合的 `<summary>`（含「▶ 說明」這類開關）不在此列。CI `verify` 以 `page_checks` 在 360／390／430px 量測（[GUARDRAILS](GUARDRAILS.md#規則與強制手段)）。
+- 觸控區（#1667）：640px 以下（導覽選單在 860px 以下展開時也算）主要觸控區至少 `--touch-target`（44px）寬高：按鈕（含 `secondary-button`、`btn-ghost`、`delete-button`）、分頁籤、篩選膠囊、下拉選單與輸入框、勾選框連同它的整個 label、分頁按鈕、導覽列的品牌、選單按鈕與選單連結、搜尋建議項、頁尾連結、返回連結，以及列表列或卡片的代號名稱連結。做法是共用選擇器在 640px 以下給 `min-height`／`min-width: var(--touch-target)`；字級與色不變；連結與小的行內開關只擴大點擊範圍（padding 或 min-height 加上等量的負 margin），不推開版面，名次按鈕以透明邊框擴大、畫出的方塊不變。按鈕的高度要有 `min-height`，不靠字型的行高撐到 44px：網頁字型沒載到時替代字型的行高不同（#1844）。641px 以上不變。文字連結（`text-link`：句子中的連結，以及列尾、卡角的「看大盤 →」「完整條件 →」這類文字入口）、術語按鈕（`term-button`）與收合的 `<summary>`（含「▶ 說明」這類開關）不在此列。CI `verify` 以 `page_checks` 在 360／390／430px 量測（[GUARDRAILS](GUARDRAILS.md#規則與強制手段)）。
 - 動效只用 transform 與 opacity，時長 200–300ms；`prefers-reduced-motion` 時全部關閉。
 - 圖示用 24px 線條 SVG（stroke 2，`currentColor`），不用彩色圖示或 emoji。
 
