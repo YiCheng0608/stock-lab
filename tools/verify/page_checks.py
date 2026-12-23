@@ -493,8 +493,8 @@ class Run:
         # A retaken shot that came back clean: the first take's other problems, for the summary.
         self.replaced: dict[str, list[str]] = {}
         # #1824: every width of every screenshot.cjs call, those a retry or a retake replaced
-        # included (shot -> [(which call, width's JSON line)]), and the shots of each page.
-        self.takes: dict[str, list[tuple[int, dict]]] = {}
+        # included (shot -> per call, each width's JSON line or None), and the shots of each page.
+        self.takes: dict[str, list[dict[int, dict | None]]] = {}
         self.page_shots: dict[str, list[str]] = {}
         # Off with --fixture: no other container competes there, so a 5xx is a signal
         # and fails as before (#609 review).
@@ -592,13 +592,13 @@ class Run:
             with open(shots_dir / f"{shot.name}.jsonl", "a", encoding="utf-8") as log:
                 log.write(stdout)
             results = {}
-            takes = self.takes.setdefault(shot.name, [])
-            take = takes[-1][0] + 1 if takes else 1
             for line in stdout.splitlines():
                 if line.startswith("{"):
                     meta = json.loads(line)
                     results[meta["width"]] = meta
-                    takes.append((take, meta))
+            self.takes.setdefault(shot.name, []).append(
+                {width: results.get(width) for width in shot.widths}
+            )
             for width in shot.widths:
                 results.setdefault(
                     width,
@@ -5929,38 +5929,48 @@ def answers_check(run: Run, page: str) -> Result:
     """The page's 回應 check (#1824): 失敗 for an ``/api/`` 5xx or an answer over SLOW_API_S in any take.
 
     Apart from #609 on purpose: a clean retake or a direct GET that answers 200 excuses the checks
-    that read the page, not the wait or the error a reader had.  A shot outside every page's list
-    (taken by a check) counts on each page run after it."""
+    that read the page, not the wait or the error a reader had.  A shot outside every page's list was
+    taken by a check of the page just run: it joins that page's shots, so no later page counts it.
+    A width the last take still lacks is 無法判定; one a later take brought is only named."""
 
     listed = {name for names in run.page_shots.values() for name in names}
-    names = [*run.page_shots.get(page, []), *sorted(set(run.takes) - listed)]
-    takes = [(name, *take) for name in names for take in run.takes.get(name, [])]
-    problems = [
-        f"{name}-{meta['width']} 第 {take} 次截圖：{'、'.join(found)}"
-        for name, take, meta in takes
-        if (found := bad_answers(meta))
-    ]
+    own = run.page_shots.setdefault(page, [])
+    own += sorted(set(run.takes) - listed)
+    names = list(dict.fromkeys(own))
+    problems: list[str] = []
+    unmeasured = [name for name in names if not run.takes.get(name)]
+    late: list[str] = []
+    metas: list[dict] = []
+    for name in names:
+        takes = run.takes.get(name, [])
+        for number, take in enumerate(takes, start=1):
+            for width, meta in take.items():
+                where = f"{name}-{width} 第 {number} 次截圖"
+                if meta is None and number < len(takes):
+                    late.append(where)
+                elif meta is None or meta.get("apiRequests") is None:
+                    unmeasured.append(where)
+                else:
+                    metas.append(meta)
+                if meta and (found := bad_answers(meta)):
+                    problems.append(f"{where}：{'、'.join(found)}")
+    note = f"；重試前沒有量到：{'、'.join(late)}" if late else ""
     if problems:
-        return Result(page, "回應", FAIL, "；".join(problems))
-    unmeasured = [
-        f"{name}-{meta['width']}"
-        for name, _, meta in takes
-        if meta.get("apiRequests") is None
-    ]
-    silent = [name for name in names if not run.takes.get(name)]
-    if unmeasured or silent or not takes:
-        missing = "、".join(dict.fromkeys(unmeasured + silent)) or "這一頁沒有截圖"
-        return Result(page, "回應", UNDETERMINED, f"沒有 apiRequests 量測：{missing}")
+        return Result(page, "回應", FAIL, "；".join(problems) + note)
+    if unmeasured or not names:
+        missing = "、".join(unmeasured) or "這一頁沒有截圖"
+        detail = f"沒有 apiRequests 量測：{missing}{note}"
+        return Result(page, "回應", UNDETERMINED, detail)
     slowest = max(
-        (request["seconds"] for *_, meta in takes for request in meta["apiRequests"]),
+        (request["seconds"] for meta in metas for request in meta["apiRequests"]),
         default=0,
     )
-    total = sum(meta.get("apiRequestCount", 0) for *_, meta in takes)
+    total = sum(meta.get("apiRequestCount", 0) for meta in metas)
     return Result(
         page,
         "回應",
         PASS,
-        f"{len(takes)} 張截圖的 {total} 個 /api/ 回應沒有 5xx，最慢 {slowest:g} 秒（上限 {SLOW_API_S} 秒）",
+        f"{len(metas)} 張截圖的 {total} 個 /api/ 回應沒有 5xx，最慢 {slowest:g} 秒（上限 {SLOW_API_S} 秒）{note}",
     )
 
 

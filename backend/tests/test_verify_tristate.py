@@ -958,7 +958,49 @@ def test_an_unmeasured_shot_is_undetermined_not_passed(tmp_path, monkeypatch):
     run = ShotRun(tmp_path, {"today": [{}]})
     answers = _answers_check(run, monkeypatch)[1]
     assert answers.undetermined
-    assert answers.detail == "沒有 apiRequests 量測：today-1280、today-390"
+    assert answers.detail == (
+        "沒有 apiRequests 量測：today-1280 第 1 次截圖、today-390 第 1 次截圖"
+    )
+
+
+def _lose_390(run, monkeypatch, losing):
+    """screenshot.cjs gives no line for ``today`` at 390 on the calls numbered in ``losing``."""
+
+    real, calls = run.screenshot_cjs, []
+
+    def cut(command, **kwargs):
+        done = real(command, **kwargs)
+        if command[command.index("--name") + 1] == "today":
+            calls.append(1)
+            if len(calls) in losing:
+                done.stdout = done.stdout.splitlines()[0] + "\n"
+        return done
+
+    monkeypatch.setattr(run, "screenshot_cjs", cut)
+
+
+def test_a_width_the_last_take_lacks_is_undetermined(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(0.2))]})
+    _lose_390(run, monkeypatch, {1, 2})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.undetermined, answers.detail
+    # Numbered by the calls made: the second is the one that still lacks it.
+    assert "沒有 apiRequests 量測：today-390 第 2 次截圖" in answers.detail
+
+
+def test_a_width_a_later_take_brought_is_only_named(tmp_path, monkeypatch):
+    run = ShotRun(tmp_path, {"today": [_answers(_answer(0.2))]})
+    _lose_390(run, monkeypatch, {1})
+    answers = _answers_check(run, monkeypatch)[1]
+    assert answers.status == "通過", answers.detail
+    assert answers.detail.endswith("；重試前沒有量到：today-390 第 1 次截圖")
+    # A slow answer is told by the real call number too.
+    run = ShotRun(tmp_path, {"today": [_answers(), _answers(_answer(53.0))]})
+    _lose_390(run, monkeypatch, {1})
+    assert (
+        f"today-390 第 2 次截圖：{NEWS} 200 53 秒"
+        in _answers_check(run, monkeypatch)[1].detail
+    )
 
 
 def test_quick_answers_pass_and_name_the_slowest(tmp_path, monkeypatch):
@@ -974,3 +1016,19 @@ def test_a_bad_answer_is_reported_on_its_own_page(tmp_path, monkeypatch):
     page_checks.prefetch(run, ["today", "news"], [], jobs=1)
     assert page_checks.answers_check(run, "today").failed
     assert not page_checks.answers_check(run, "news").failed
+
+
+def test_a_shot_a_check_took_counts_on_that_page_only(tmp_path, monkeypatch):
+    # today-wide is in no page's list: it failed every page run after the today page.
+    wide = page_checks.Shot("today-wide", "/", (1920,))
+    run = ShotRun(tmp_path, {"today-wide": [_answers(_answer(12.0))]})
+    pages = ["today", "news", "themes"]
+    for page in pages:
+        for shot in page_checks.PAGE_SHOTS[page](run, []):
+            run.script.setdefault(shot.name, [_answers(_answer(0.1))])
+    monkeypatch.setattr(page_checks.subprocess, "run", run.screenshot_cjs)
+    page_checks.prefetch(run, pages, [], jobs=1)
+    run.shoot(wide)
+    results = [page_checks.answers_check(run, page) for page in pages]
+    assert [r.status for r in results] == ["失敗", "通過", "通過"]
+    assert "today-wide-1920 第 1 次截圖" in results[0].detail

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import JSON, create_engine, event, select
+from sqlalchemy import JSON, create_engine, event, select, text
 from sqlalchemy.orm import sessionmaker
 
 import app.api as api_module
@@ -300,3 +300,18 @@ def test_an_item_without_a_stored_time_is_ordered_by_its_events_date(db, client)
         "stored on the 1st",
         "event of the 1st",
     ]
+
+
+def test_an_item_whose_event_is_gone_is_judged_by_its_stored_themes(db, client):
+    """``_news_theme_ids`` finds no event and falls back; the outer join must do the same."""
+
+    industry(db, "Semiconductor")
+    db.commit()
+    db.execute(text("PRAGMA foreign_keys=OFF"))  # else the row cannot be written
+    news(db, "event gone", event_id=999, theme_ids_json=[SEMI])
+    news(db, "event gone, no theme", event_id=998)
+    db.commit()
+    rows = db.scalars(select(NewsItem)).all()
+    assert len(rows) == 2 and db.get(Event, 999) is None
+    by_rule = [r.title for r in rows if SEMI in api_module._news_theme_ids(db, r)]
+    assert listed(client, theme_id=SEMI) == (by_rule, 1) == (["event gone"], 1)

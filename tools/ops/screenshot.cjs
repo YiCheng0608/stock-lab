@@ -388,11 +388,14 @@ function trackRequest(watch, method, params) {
     })
     return
   }
+  // Every DevTools event comes through here, some without params: the method first.
+  const ended = method === 'Network.loadingFinished' || method === 'Network.loadingFailed'
+  if (!ended && method !== 'Network.responseReceived') return
   const request = watch.inflight.get(params.requestId)
   if (!request) return
-  if (method === 'Network.responseReceived') {
+  if (!ended) {
     request.status = params.response.status
-  } else if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') {
+  } else {
     watch.inflight.delete(params.requestId)
     if (API_REQUEST.test(request.url)) watch.apiRequests.push(apiRequest(request, params.timestamp - request.startedAt))
   }

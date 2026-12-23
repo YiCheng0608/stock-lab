@@ -1344,6 +1344,7 @@ def test_screenshot_keeps_the_slowest_api_requests() -> None:
     out = _node_eval(
         """
 const watch = { inflight: new Map(), apiRequests: [] }
+m.trackRequest(watch, 'Inspector.detached', undefined) // an event without params
 const send = (id, url, timestamp) =>
   m.trackRequest(watch, 'Network.requestWillBeSent', { requestId: id, timestamp, request: { url, method: 'GET' } })
 for (let n = 1; n <= 25; n += 1) {
