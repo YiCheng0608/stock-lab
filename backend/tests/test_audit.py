@@ -53,6 +53,7 @@ import audit  # noqa: E402
 import audit_checks  # noqa: E402
 import audit_lib  # noqa: E402
 import audit_series  # noqa: E402
+from test_daily_gate import no_real_log  # noqa: E402, F401
 
 T86 = "https://www.twse.com.tw/rwd/zh/fund/T86"
 MI_INDEX = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX"
@@ -314,18 +315,18 @@ def audit_checks_production(db, environ, production):
 
 @pytest.mark.parametrize(
     ("utc", "refused"),
-    [((13, 29), False), ((13, 30), True), ((15, 29), True), ((15, 30), False)],
+    [((13, 14), False), ((13, 15), True), ((15, 29), True), ((15, 30), False)],
 )
 def test_the_daily_window_is_refused(tmp_path, utc, refused):
     db = tmp_path / "stock.db"
     db.write_bytes(b"")
     now = datetime(
         2026, 11, 3, *utc, tzinfo=timezone.utc
-    )  # 21:29, 21:30, 23:29, 23:30 Taipei
+    )  # 21:14, 21:15, 23:29, 23:30 Taipei
     problems = audit.refusals(db, {}, now, 20.0, 5.0)
     assert bool(problems) is refused
     if refused:
-        assert "21:30-23:30" in problems[0]
+        assert "21:15-23:30" in problems[0]
 
 
 def test_low_memory_is_refused(tmp_path):
@@ -1223,7 +1224,8 @@ def test_a_close_only_us_index_passes_the_whole_audit(fx, tmp_path, monkeypatch)
     assert stored[T.isoformat()]["vol_ma5"] is None
     monkeypatch.setattr(audit, "free_memory_gb", lambda: 20.0)
     monkeypatch.setattr(audit, "refusals", lambda *args: [])
-    monkeypatch.setattr(audit, "daily_window_problem", lambda now: None)
+    monkeypatch.setattr(audit, "daily_window_problem", lambda now, **_: None)
+    monkeypatch.setattr(audit, "window_stop_problem", lambda now: None)
     out = tmp_path / "out"
     assert audit.main(["--db", str(fx.path), "--out", str(out)]) in (0, 1)
     checks = {
@@ -1907,7 +1909,8 @@ def test_summary_lists_every_item_with_its_result(fx, tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "refusals", lambda *args: [])
     # The run also stops between items inside the 21:30-23:30 daily window;
     # without this the test fails (exit 3) whenever CI runs in that window.
-    monkeypatch.setattr(audit, "daily_window_problem", lambda now: None)
+    monkeypatch.setattr(audit, "daily_window_problem", lambda now, **_: None)
+    monkeypatch.setattr(audit, "window_stop_problem", lambda now: None)
     out = tmp_path / "out"
     code = audit.main(["--db", str(fx.path), "--out", str(out)])
     summary = (out / "summary.md").read_text(encoding="utf-8")
@@ -1995,7 +1998,8 @@ def test_main_refuses_an_out_directory_in_stock_lab_data(
     fx.bar(stock, DAYS[0], 10)
     fx.commit()
     monkeypatch.setattr(audit, "free_memory_gb", lambda: 20.0)
-    monkeypatch.setattr(audit, "daily_window_problem", lambda now: None)
+    monkeypatch.setattr(audit, "daily_window_problem", lambda now, **_: None)
+    monkeypatch.setattr(audit, "window_stop_problem", lambda now: None)
     out = tmp_path / "stock-lab-data" / "audit"
     assert audit.main(["--db", str(fx.path), "--out", str(out)]) == 2
     assert "--out" in capsys.readouterr().out
