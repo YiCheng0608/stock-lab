@@ -23,7 +23,7 @@
 | 指數日 K | 加權、櫃買兩個指數比照個股存真實開高低收與量值，2023-09-01 起回補（比個股的 2024-09-30 早約一年，個股第一天就有指數的季線、半年線與年線；2024-09-30 前的指數列不是交易日基準，不讓個股看起來缺資料）、daily 每日補，加權的收盤列原地升級、交易日基準不變 | [#563](https://github.com/YiCheng0608/stock-lab/issues/563)、[#552](https://github.com/YiCheng0608/stock-lab/issues/552) | [指數日 K](DATA_SOURCES.md#指數日-k) |
 | 台指期 | 每日用期交所開放資料，2023-09-01 起到開放資料第一天之前以期交所網站下載 `futDataDown` 回補（另一個來源名稱，限本機個人研究，#563），存合約月份、未平倉與結算價；前一晚的夜盤（`futDataDown` 的盤後近月列）另存 `futures_night_bars`，每個交易日 08:15 抓（#1040），不混進日 K | [#552](https://github.com/YiCheng0608/stock-lab/issues/552)、[#1040](https://github.com/YiCheng0608/stock-lab/issues/1040) | [台指期](DATA_SOURCES.md#台指期) |
 | 美股指數 | S&P 500、NASDAQ 綜合、道瓊工業與費城半導體指數的 FinMind 日線，收集後存在資料庫與 API，今日名單的隔夜美股一行顯示（#681；#633 起大盤頁不顯示）；獨立的 `index-bars us-collect`，scheduler 容器週二至週六 07:30、08:30、09:30 抓，2023-09-01 起；開高低收與量照存，費半來源沒有量；台股 daily 不再抓美股；API 的新鮮度仍帶資料日、「非最新」與「美股休市」判定；不進策略或回測 | [#568](https://github.com/YiCheng0608/stock-lab/issues/568)、[#547](https://github.com/YiCheng0608/stock-lab/issues/547) | [美股指數](DATA_SOURCES.md#美股指數) |
-| 台股 ADR 日線 | TSM、UMC、ASX、CHT、IMOS 的 FinMind 日線存進 `us_adr_daily`，每列有來源、資料日與第一次看到的時間；`us` job 抓完指數後與 08:11 的 `adr` job 抓，部署後才開始收、不回補歷史；只給 AI 名單的第三個挑戰者讀，不顯示、不進策略；價格沒有和另一個來源核對過 | [#1792](https://github.com/YiCheng0608/stock-lab/issues/1792) | [台股 ADR 日線](DATA_SOURCES.md#台股-adr-日線) |
+| 台股 ADR 日線 | TSM、UMC、ASX、CHT、IMOS 的 FinMind 日線存進 `us_adr_daily`，每列有來源、資料日與第一次看到的時間；`us` job 抓完指數後與 08:11 的 `adr` job 抓，部署後才開始收、不回補歷史；只給 AI 名單的第三個挑戰者讀，不顯示、不進策略；TSM 的收盤價用台積電年報核對過 2022、2024 兩年，其他四檔未核對 | [#1792](https://github.com/YiCheng0608/stock-lab/issues/1792) | [台股 ADR 日線](DATA_SOURCES.md#台股-adr-日線) |
 
 ## 分析與策略
 
