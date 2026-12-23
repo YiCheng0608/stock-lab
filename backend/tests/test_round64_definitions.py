@@ -18,7 +18,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from test_round64_links import ROOT, _tool
+from test_round64_links import ROOT, _tool, one_source  # noqa: F401
 
 from worker import patent_gazette as gz
 
@@ -42,6 +42,7 @@ r61 = _tool("round61_research")
 tool = _tool("round64_research")
 report = lib.research_report()
 RESEARCH = ROOT / "tools" / "research"
+pytestmark = pytest.mark.usefixtures("one_source")
 
 
 def evidence() -> str:
@@ -267,11 +268,15 @@ CHANGES = [
     (report, "INDEX_SYMBOL", "TWII"),
     # the functions
     *((tool, name, _another) for name in (
-        "read_name_map", "Names", "full_name", "symbol_owners", "owner_on", "load_filings",
-        "filing_of", "Filing", "filing_on", "links_on", "link", "Links", "group_ret", "load",
+        "read_name_map", "full_name", "symbol_owners", "owner_on", "load_filings", "filing_of",
+        "filing_on", "links_on", "link", "group_ret", "load",
         "month_returns", "segment_ends", "segment_window", "plan_ch1", "engines",
         "_prerequisites", "run_portfolio",
     )),
+    *((tool.Names, name, _another) for name in ("__init__", "on", "match")),
+    (tool.Inputs, "load", _another),
+    (r61.Context, "quote", _another),
+    *((tool.Links, name, _another) for name in ("direct", "related")),
     *((r61, name, _another) for name in (
         "month_ends", "previous_end", "month_return", "moved_ids", "_session_at",
     )),

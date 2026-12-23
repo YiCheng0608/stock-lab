@@ -9,13 +9,16 @@ test_round64_runs.py, the hash in test_round64_definitions.py.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import importlib.util
+import inspect
 import json
 import math
+import shutil
 import sys
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,6 +30,14 @@ from app.models import Base, Instrument, XbrlInvestee
 from worker import patent_gazette as gz
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def one_source(monkeypatch):
+    """``inspect.getsource`` once a function: a hash reads some 400 of them,
+    and a replaced one is another function."""
+
+    monkeypatch.setattr(inspect, "getsource", functools.cache(inspect.getsource))
 
 
 def _tool(name: str):
@@ -203,11 +214,26 @@ def test_a_symbol_of_two_companies_goes_to_the_one_of_the_period():
         assert found.holdings == {target: 0.5} and checks["shared_pairs"] == 1
 
 
-def investee_db(path: Path, rows, stocks=range(1, 10), symbols=None) -> Path:
+@pytest.fixture(scope="module")
+def schema(tmp_path_factory) -> Path:
+    """One empty DB, copied for each test: the whole schema takes seconds."""
+
+    path = tmp_path_factory.mktemp("schema") / "empty.db"
+    engine = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    return path
+
+
+@pytest.fixture
+def investee_db(schema, tmp_path):
+    return functools.partial(fill, Path(shutil.copy(schema, tmp_path / "a.db")))
+
+
+def fill(path: Path, rows, stocks=range(1, 10), symbols=None) -> Path:
     """``rows``: (instrument, period_end, announcement, name, ownership, **)."""
 
     engine = create_engine(f"sqlite:///{path}")
-    Base.metadata.create_all(engine)
     order: Counter = Counter()
     body = []
     for iid, period, announced, name, owned, *more in rows:
@@ -217,7 +243,8 @@ def investee_db(path: Path, rows, stocks=range(1, 10), symbols=None) -> Path:
             {"instrument_id": iid, "period_end": period, "fiscal_period": "Q4",
              "announcement_date": announced, "announcement_basis": "filing_upload",
              "report_kind": "cr", "industry_code": "ci", "source": "test",
-             "data_as_of": period, "table_kind": "general",
+             "data_as_of": period,
+             "collected_at": datetime(2026, 12, 12), "table_kind": "general",
              "row_order": order[(iid, period)], "investee_name": name,
              "ownership": owned, "raw_payload_id": 1, **extra}
         )  # fmt: skip
@@ -244,9 +271,8 @@ def on(filings, company, day):
     return None if found is None else (found.period, found.holdings)
 
 
-def test_the_latest_table_announced_by_t(tmp_path):
+def test_the_latest_table_announced_by_t(investee_db):
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q13, UP14, full(2), 0.5), (1, Q14, UP15, full(3), 0.6)],
     )
     filings, checks = read(db)
@@ -257,10 +283,9 @@ def test_the_latest_table_announced_by_t(tmp_path):
     assert checks["tables"] == 2 and not any(checks[k] for k in tool.ASKED_CHECKS)
 
 
-def test_two_announcements_of_one_period_take_the_later(tmp_path):
+def test_two_announcements_of_one_period_take_the_later(investee_db):
     late = date(2015, 6, 10)
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q13, UP14, full(2), 0.5), (1, Q14, UP15, full(3), 0.6),
          (1, Q14, late, full(4), 0.7)],
     )  # fmt: skip
@@ -273,8 +298,8 @@ def test_two_announcements_of_one_period_take_the_later(tmp_path):
     assert on(filings, 1, date(2015, 5, 29)) == (Q13, {2: 0.5})
 
 
-def test_a_table_is_used_for_two_calendar_years(tmp_path):
-    db = investee_db(tmp_path / "a.db", [(1, Q13, UP14, full(2), 0.5)])
+def test_a_table_is_used_for_two_calendar_years(investee_db):
+    db = investee_db([(1, Q13, UP14, full(2), 0.5)])
     filings, _checks = read(db)
     assert on(filings, 1, date(2015, 12, 31)) == (Q13, {2: 0.5})
     assert on(filings, 1, date(2016, 1, 4)) is None  # 2016 - 2013 = 3
@@ -284,11 +309,10 @@ def test_a_table_is_used_for_two_calendar_years(tmp_path):
     assert ages == {2: 1} and links.related(1) == (2,)
 
 
-def test_a_financial_format_does_not_fall_back_to_the_table_before(tmp_path):
+def test_a_financial_format_does_not_fall_back_to_the_table_before(investee_db):
     """Q3: the format of the period, not the company's of another year."""
 
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q13, UP14, full(2), 0.5), (1, Q14, UP15, full(2), 0.5, {"industry_code": "fh"}),
          (3, Q13, UP14, full(4), 0.5, {"industry_code": "bd"}), (3, Q14, UP15, full(4), 0.5),
          (5, Q14, UP15, full(1), 0.5)],
@@ -305,27 +329,24 @@ def test_a_financial_format_does_not_fall_back_to_the_table_before(tmp_path):
     assert links.related(2) == ()
 
 
-def test_a_table_of_two_formats_is_a_financials_when_one_row_is(tmp_path):
+def test_a_table_of_two_formats_is_a_financials_when_one_row_is(investee_db):
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q14, UP15, full(2), 0.5), (1, Q14, UP15, full(3), 0.5, {"industry_code": "ins"})],
     )  # fmt: skip
     filings, checks = read(db)
     assert on(filings, 1, T) == (Q14, {}) and checks["mixed"] == 1
 
 
-def test_only_the_fourth_quarters_tables_are_read(tmp_path):
+def test_only_the_fourth_quarters_tables_are_read(investee_db):
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q14, UP15, full(2), 0.1), (1, Q14, UP15, full(2), 0.1, {"fiscal_period": "Q2"})],
     )  # fmt: skip
     filings, checks = read(db)
     assert on(filings, 1, T) == (Q14, {2: 0.1}) and checks["not_q4"] == 1
 
 
-def test_nothing_announced_after_the_segments_end_is_read(tmp_path):
+def test_nothing_announced_after_the_segments_end_is_read(investee_db):
     db = investee_db(
-        tmp_path / "a.db",
         [(1, Q13, UP14, full(2), 0.5), (1, Q14, UP15, full(3), 2.0)],
     )
     filings, checks = read(db, end=date(2014, 12, 31))
@@ -338,37 +359,37 @@ OLD, NEW = 11, 2  # TPEx to TWSE, one symbol
 PAIR = {"stocks": (1, NEW, 3, OLD), "symbols": {OLD: f"ZX{NEW}"}}
 
 
-def test_both_ids_filing_10_percent_is_not_20(tmp_path):
+def test_both_ids_filing_10_percent_is_not_20(investee_db):
     rows = [(i, Q14, UP15, full(3), 0.1) for i in (OLD, NEW)]
-    filings, checks = read(investee_db(tmp_path / "a.db", rows, **PAIR), moved={OLD: NEW})
+    filings, checks = read(investee_db(rows, **PAIR), moved={OLD: NEW})
     assert list(filings) == [NEW]
     assert on(filings, NEW, T) == (Q14, {3: 0.1})
     assert (checks["twins"], checks["twins_differ"], checks["tables"]) == (1, 0, 1)
     assert tool.link({NEW: filings[NEW][0]}).related(NEW) == ()
 
 
-def test_a_period_only_the_old_id_filed_is_the_new_ids(tmp_path):
+def test_a_period_only_the_old_id_filed_is_the_new_ids(investee_db):
     rows = [(OLD, Q13, UP14, full(3), 0.3), (NEW, Q14, UP15, full(3), 0.4)]
-    filings, checks = read(investee_db(tmp_path / "a.db", rows, **PAIR), moved={OLD: NEW})
+    filings, checks = read(investee_db(rows, **PAIR), moved={OLD: NEW})
     assert on(filings, NEW, UP14) == (Q13, {3: 0.3})
     assert on(filings, NEW, T) == (Q14, {3: 0.4}) and checks["twins"] == 0
 
 
-def test_two_different_tables_keep_the_new_ids_and_the_later_day(tmp_path):
+def test_two_different_tables_keep_the_new_ids_and_the_later_day(investee_db):
     late = date(2015, 4, 10)
     rows = [(OLD, Q14, late, full(3), 0.3), (OLD, Q14, late, full(1), 0.3),
             (NEW, Q14, UP15, full(3), 0.4)]  # fmt: skip
-    filings, checks = read(investee_db(tmp_path / "a.db", rows, **PAIR), moved={OLD: NEW})
+    filings, checks = read(investee_db(rows, **PAIR), moved={OLD: NEW})
     assert on(filings, NEW, date(2015, 4, 9)) is None
     assert on(filings, NEW, late) == (Q14, {3: 0.4})  # not row by row
     assert (checks["twins_differ"], checks["dates"]) == (1, 1)
 
 
-def test_the_two_ids_of_a_transfer_are_not_related(tmp_path):
+def test_the_two_ids_of_a_transfer_are_not_related(investee_db):
     """Held by 1 under one name, and one that names itself."""
 
     rows = [(1, Q14, UP15, full(NEW), 0.5), (OLD, Q14, UP15, full(NEW), 0.9)]
-    db = investee_db(tmp_path / "a.db", rows, **PAIR)
+    db = investee_db(rows, **PAIR)
     filings, checks = read(db, moved={OLD: NEW})
     links, _ages = tool.links_on(SimpleNamespace(filings=filings, links=None), T)
     assert links.related(1) == (NEW,) and links.related(NEW) == (1,)

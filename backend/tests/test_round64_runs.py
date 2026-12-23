@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 import sys
 import weakref
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -24,7 +24,7 @@ import pytest
 import test_round61_research as base
 from sqlalchemy import create_engine, insert
 from sqlalchemy.orm import Session
-from test_round64_links import _tool
+from test_round64_links import _tool, one_source  # noqa: F401
 
 from app.models import XbrlInvestee
 
@@ -40,6 +40,7 @@ assert tool.r61 is r61 and tool.r49 is r49 and tool.ex is ex
 URL = "https://github.com/YiCheng0608/stock-lab/issues/1791#issuecomment-1"
 DAYS, OLD, NEW = base.DAYS, base.OLD, base.NEW
 MOVED = date(2014, 6, 16)  # after the first T
+pytestmark = pytest.mark.usefixtures("one_source")
 SETTINGS = {
     "DELISTED": {29: date(2014, 6, 16), 30: date(2014, 9, 16)},
     "MOVED": MOVED,
@@ -84,6 +85,7 @@ def investee_rows() -> list[dict]:
                  "fiscal_period": "Q4", "announcement_date": date(2014, 4, 1),
                  "announcement_basis": "filing_upload", "report_kind": "cr",
                  "industry_code": "ci", "source": "test", "data_as_of": date(2013, 12, 31),
+             "collected_at": datetime(2026, 12, 12),
                  "table_kind": "general", "row_order": n, "investee_name": name,
                  "ownership": owned, "raw_payload_id": 1}
             )  # fmt: skip
@@ -296,6 +298,12 @@ def test_the_joined_transfer_is_one_company_before_its_day(copied, tmp_path):
     at = ctx.panel.sessions.index(day)
     assert NEW in ms.signal_day(ctx.groups, at).universe
     assert NEW in r49.signal_day(ctx, at).comps
+    l4 = base.r11.industry_day(ctx, base.r11.HYPOTHESES["L4"], day, members)
+    assert l4.follow[NEW].groups == 1
+    ends = r61.month_ends(tool.taiex_days(ctx), ctx.end)
+    tech = r61.technology_on(ctx, ends, day)
+    assert OLD not in tech.counts and tech.counts[NEW]  # CE1's
+    assert tool.industries_of(ctx, day, [NEW])["unknown"] == 0
     # the return over the join and over the dividend (factor 0.9)
     before, day = date(2014, 5, 30), date(2014, 6, 30)
     prices = base.closes(NEW)
@@ -499,23 +507,31 @@ def test_data_after_the_exploration_do_not_change_it(
 # --- the code the verdict runs (PR #1786 review 必修 2) ---------------------------------
 
 # Called on the way and not in a verdict's numbers: the listed parts, the
-# report's metrics, times and labels.
+# report's metrics, times and labels; the connections and paths; the chips,
+# the revenues and the quarters of the shared loader, which CH1 does not read.
 LISTED_ONLY = {
     "round64_research": {
         "listed_event", "valued_facts", "industry_shares", "_listed", "gazette",
-        "name_map_problems",
+        "name_map_problems", "name_map_path",
     },
-    "round61_research": {"gone_kind", "gone_by_year", "_by_year", "first_names"},
+    "round61_research": {"Context.panel", "gone_kind", "gone_by_year", "_by_year", "first_names"},
     "round55_research": {"_summary"},
-    "round50_research": {"industries_of", "_fillable"},
-    "round49_research": {"read_map"},
+    "round50_research": {"industries_of", "_fillable", "_timed"},
+    "round49_research": {"read_map", "group_of_sector"},
     "round23_research": {"_timed"},
     "round15_research": {"load_statuses", "_pick_row", "_year"},
     "round10_research": {"overlap_share", "overlap_summary"},
     "round5_research": {"_window_facts"},
-    "mainstream_research": {"build_context", "read_members", "group_members"},
+    "mainstream_research": {
+        "build_context", "read_members", "group_members", "members_path", "snapshot_on",
+    },
     "explore_research": {"_taiex", "_turnover", "win_rate", "start_index"},
-    "portfolio_research": {"curve_metrics"},
+    "portfolio_research": {"curve_metrics", "max_drawdown"},
+    "evidence_lib": {
+        "_load", "research_report", "connect_read_only", "Series.<lambda>", "owner", "owners",
+        "_load_chips", "_load_revenues", "_load_quarters", "_joined_periods",
+    },
+    "research_report": {"connect_read_only"},
 }  # fmt: skip
 
 
@@ -562,7 +578,7 @@ def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkey
         )
 
     loose = sorted(f"{m}.{q}" for m, q in ran if not known(m, q))
-    assert loose == []
+    assert loose == [], "\n".join(loose)
 
 
 # --- the refusals --------------------------------------------------------------------

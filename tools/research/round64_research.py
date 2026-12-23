@@ -478,10 +478,12 @@ def hashed_functions() -> list[Callable]:
         *r61.hashed_functions(),
         r61.previous_end, r61.month_return, r61._session_at, r61.moved_ids,
         gz.normalize, gz.NameEntry, gz.entry_of, gz._day,
-        read_name_map, Names, full_name, symbol_owners, owner_on,
-        load_filings, filing_of, Filing, filing_on, links_on, link, Links,
+        read_name_map, full_name, symbol_owners, owner_on,
+        # by method: a class of ``__main__`` has no source under ``python -i``
+        Names.__init__, Names.on, Names.match, Links.direct, Links.related,
+        load_filings, filing_of, filing_on, links_on, link,
         group_ret, month_returns, load, segment_ends, segment_window, plan_ch1, engines,
-        _prerequisites, run_portfolio,
+        _prerequisites, run_portfolio, Inputs.load, r61.Context.quote,
     ]  # fmt: skip
 
 
