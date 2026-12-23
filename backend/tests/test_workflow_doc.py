@@ -40,7 +40,10 @@ REQUIRED: dict[str, tuple[str, str]] = {
     "dispatch-exit-3": ("任務流程", "先 `orca terminal read`，不要重送"),
     "dispatch-exit-5": ("任務流程", "確認框只有使用者能選"),
     "dispatch-no-rerun": ("任務流程", "不重跑 `dispatch.sh`"),
-    "dispatch-reference": ("任務流程", "遇到 exit 3、5、exit 1 但 worktree 已建、terminal 停在確認框"),
+    "dispatch-reference": (
+        "任務流程",
+        "遇到 exit 3、5、exit 1 但 worktree 已建、terminal 停在確認框",
+    ),
     "start-comment": (
         "任務流程",
         "`回報：開工`（session、branch、HEAD、任務檔路徑、任務檔裡的 Issue 連結與 AC 數）",
