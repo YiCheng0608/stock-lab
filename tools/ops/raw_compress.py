@@ -22,9 +22,10 @@ by a sha256 are left alone), one at a time:
 Nothing records progress: the files are the state, so a stopped run is simply run
 again.  ``--dry-run`` reads and compresses in memory but writes and removes nothing.
 ``--limit`` caps the files converted in one run; ``--source`` keeps to some sources'
-directories.  The run refuses to start, and stops before the next file, inside the daily
-window (``daily_window`` of tools/ops/workflow.json, Taipei time) and within 10 minutes
-of an even hour (news).  One conversion per raw directory: a run other than a dry run
+directories.  The run refuses to start (from 21:15 Taipei), and stops before the next file
+(from 21:30), inside the daily window unless the evening's daily has opened it
+(``daily_gate.py``, #1838), and within 10 minutes of an even hour (news).  One
+conversion per raw directory: a run other than a dry run
 holds ``flock`` on ``<RAW_DIR>/.raw-compress.lock`` and refuses (exit 2) when another
 run holds it.  Nothing else should write the volume meanwhile: run it in the maintenance
 mode, or with no other writer (docs/ops/RESEARCH_DB.md, docs/ops/CLI.md).  A directory
@@ -61,6 +62,11 @@ for _path in (BACKEND, HERE):
 import workflow_config  # noqa: E402
 from app.raw_paths import compress, compressed_file, decompress  # noqa: E402
 
+try:
+    import daily_gate
+except Exception:  # then the whole window is closed (window_problem)
+    daily_gate = None
+
 TAIPEI = timezone(timedelta(hours=8))
 NEWS_MARGIN_MINUTES = 10
 CAPTURE_NAME = re.compile(r"^[0-9a-f]{64}\.json$")
@@ -80,15 +86,27 @@ def daily_window() -> tuple[int, int]:
     return minutes[0], minutes[1]
 
 
-def window_problem(now: datetime) -> str | None:
-    """Why a conversion may not run at NOW (an aware datetime), or None."""
+def daily_problem(now: datetime, starting: bool) -> str | None:
+    """Why the daily keeps a conversion from starting, or going on, at NOW, or None."""
 
+    if daily_gate is not None:
+        if starting:
+            return daily_gate.start_problem(now, stops=True)
+        return daily_gate.stop_problem(now)
+    local = now.astimezone(TAIPEI)
+    start, end = daily_window()
+    if start - (15 if starting else 0) <= local.hour * 60 + local.minute < end:
+        return f"Taipei time {local:%H:%M} is inside the daily window (daily job)"
+    return None
+
+
+def window_problem(now: datetime, starting: bool = False) -> str | None:
+    """Why a conversion may not start (STARTING) or go on at NOW (aware), or None."""
+
+    if problem := daily_problem(now, starting):
+        return problem
     local = now.astimezone(TAIPEI)
     minutes = local.hour * 60 + local.minute
-    start, end = daily_window()
-    if start <= minutes < end:
-        window = f"{start // 60:02d}:{start % 60:02d}-{end // 60:02d}:{end % 60:02d}"
-        return f"Taipei time {local:%H:%M} is inside {window} (daily job)"
     offset = minutes % 120
     if offset < NEWS_MARGIN_MINUTES or offset >= 120 - NEWS_MARGIN_MINUTES:
         return (
@@ -303,7 +321,7 @@ def main(
 ) -> int:
     args = _parser().parse_args(sys.argv[1:] if argv is None else argv)
     refused = []
-    problem = window_problem(now())
+    problem = window_problem(now(), starting=True)
     if problem:
         refused.append(problem)
     raw_dir = Path(args.raw_dir)

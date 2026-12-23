@@ -404,7 +404,15 @@ SOON = 24 * 3600
 # fetch, took 3.6 hours. A commitment past due and not kept counts as due now.
 SLOT = 4 * 3600
 # Taipei time, every day, the end not included: preopen and the AI lists; daily and night.
-AVOID = (("08:15", "08:50"), ("21:15", "23:30"))
+# The second is daily_gate.py's (#1838), never opened early: a due is a time to come, and
+# whether that evening's daily succeeds is not known yet.
+try:
+    import daily_gate
+
+    _NIGHT = tuple(f"{m // 60:02d}:{m % 60:02d}" for m in daily_gate.start_window())
+except Exception:
+    _NIGHT = ("21:15", "23:30")
+AVOID = (("08:15", "08:50"), _NIGHT)
 NEEDS = {
     "research-db": "研究 DB 寫入",
     "prod-copy": "正式 DB 副本",

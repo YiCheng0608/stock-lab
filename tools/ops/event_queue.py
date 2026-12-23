@@ -48,7 +48,8 @@ docs/ops/MONITOR.md), each with a single writer:
   events-done.jsonl       patrol.sh --done: {"type": "done", "at", "session_id", "ids"}
   monitor-state.json      monitor.sh: comment cursor, last poll, open PR snapshot, the
                           event sources' status lines (jobs, patrol.sh prints them) and
-                          since #1460 why a source gave none (source_errors), and since
+                          since #1460 why a source gave none (source_errors), since
+                          #1838 daily_open_until (daily_hold), and since
                           #873 engineer_menus: the engineer terminals at a permission or
                           trust menu, since when (engineer_menu_events; slots.py puts
                           them on the slot lines). One that has been there
@@ -131,6 +132,11 @@ from coordinator_json import (
     task_issue,
     without_mark,
 )
+
+try:
+    import daily_gate
+except Exception:  # then the whole daily window is closed (daily_hold)
+    daily_gate = None
 
 EVENTS = "events.jsonl"
 DONE = "events-done.jsonl"
@@ -574,21 +580,23 @@ def task_worktree_count(worktrees) -> int | None:
     return len(_task_rows(worktrees))
 
 
-def slot_events(worktrees: dict, state: dict, now: float) -> tuple[list[dict], dict]:
+def slot_events(
+    worktrees: dict, state: dict, now: float, held: bool
+) -> tuple[list[dict], dict]:
     """The slots event and the state to keep (#1582). The key is the set of task
     worktrees and when this poll first saw it (monitor-state.json slot_set,
     slot_set_since): back to a set seen before is a new event. Before #1582 it was the
     set alone, and on 2026-12-13 a set seen 8 hours earlier came back after a close and
     was dropped as a duplicate: nobody was woken for a night (#1582). Fewer worktrees
-    than SLOTS, outside the daily window; one found in the window is recorded on the
-    first poll after it (the key holds the time it was seen)."""
+    than SLOTS, not HELD by the daily window (daily_hold); one found while held is
+    recorded on the first poll after it (the key holds the time it was seen)."""
     rows = _task_rows(worktrees)
     key = _short(" ".join(name for name, _ in rows))
     since = state.get("slot_set_since")
     if state.get("slot_set") != key or not isinstance(since, str):
         since = iso(now)
     kept = {"slot_set": key, "slot_set_since": since}
-    if len(rows) >= SLOTS or in_daily(now):
+    if len(rows) >= SLOTS or held:
         return [], kept
     names = (
         "、".join(
@@ -611,7 +619,7 @@ def slot_events(worktrees: dict, state: dict, now: float) -> tuple[list[dict], d
 
 
 def slot_reminders(
-    verdict, state: dict, now: float, count: int | None
+    verdict, state: dict, now: float, count: int | None, held: bool
 ) -> tuple[list[dict], str]:
     """The slots_reminder event (#1582) from patrol's last verdict
     (<logs>/slots-verdict.json, slots.verdict_doc) and the note monitor.sh logs.
@@ -621,8 +629,9 @@ def slot_reminders(
     patrol's exit 0 or 12 then), reminds once per Taipei hour (the key has the exit and
     the hour), while it is newer than the last change of the task worktree set, or
     that change left fewer than SLOTS. Not the handoff's exit 10, nor a run with this
-    session's handoff marker (marker). Not in the daily window (the first poll after
-    it is the 23 o'clock key). A patrol that could not judge the slots keeps the
+    session's handoff marker (marker). Not while HELD by the daily window (daily_hold;
+    the first poll after it has that hour's key).
+    A patrol that could not judge the slots keeps the
     judged fields (unread_at, slots.verdict_doc), so not read never stops it. A
     verdict judged more than VERDICT_TTL ago reminds of nothing: the note
     slots_verdict=stale. One that cannot be read (half written, not JSON, fields
@@ -643,7 +652,7 @@ def slot_reminders(
     since = epoch(state.get("slot_set_since"))
     if since is not None and at < since and (count is None or count >= SLOTS):
         return [], ""
-    if in_daily(now):
+    if held:
         return [], ""
     free, research = verdict.get("free"), verdict.get("research_open")
     summary = f"名額空 {free if isinstance(free, int) else '?'} 個、" + (
@@ -702,11 +711,28 @@ def _taipei_hm(at: float) -> str:
     return f"{datetime.fromtimestamp(int(at) + TAIPEI_OFFSET, tz=timezone.utc):%H:%M}"
 
 
-def in_daily(now: float) -> bool:
-    """Taipei daily_window of workflow.json (slots.in_daily, which imports this module)."""
+def daily_hold(now: float, open_until=None) -> tuple[bool, str | None]:
+    """(nothing is dispatched at NOW, up to when the evening is open). The daily window of
+    workflow.json, Taipei, unless the evening's daily has opened it (daily_gate.py, #1838);
+    without that module the whole window. OPEN_UNTIL is what the last poll was told
+    (monitor-state.json daily_open_until): up to then the log is not read again. Outside
+    the window nothing is read."""
     t = datetime.fromtimestamp(int(now) + TAIPEI_OFFSET, tz=timezone.utc)
-    minutes = t.hour * 60 + t.minute
-    return DAILY_START <= minutes < DAILY_END
+    if not DAILY_START <= t.hour * 60 + t.minute < DAILY_END:
+        return False, None
+    until = epoch(open_until)
+    if until is not None and now < until <= now + (DAILY_END - DAILY_START) * 60:
+        return False, open_until
+    try:
+        held, end = daily_gate.hold(datetime.fromtimestamp(now, tz=timezone.utc))
+    except Exception:
+        return True, None
+    return held, iso(end.timestamp()) if end else None
+
+
+def in_daily(now: float) -> bool:
+    """daily_hold's first value (slots.py)."""
+    return daily_hold(now)[0]
 
 
 def gone_branches(
@@ -1288,8 +1314,9 @@ def record(
     # (stock-lab's watchdog) is then the one dropped, as before #1460.
     found += gh_refused_events(now, gh_refused)
     found += source_found
+    held, state["daily_open_until"] = daily_hold(now, q.state.get("daily_open_until"))
     if isinstance(worktrees, dict) and worktrees.get("ok") is True:
-        slot_found, slot_state = slot_events(worktrees, q.state, now)
+        slot_found, slot_state = slot_events(worktrees, q.state, now, held)
         found += slot_found
         state.update(slot_state)
     reminders, slot_note = slot_reminders(
@@ -1297,6 +1324,7 @@ def record(
         {**q.state, **state},
         now,
         task_worktree_count(worktrees),
+        held,
     )
     found += reminders
     found += disk_events(_read_json(logs / DISK_REPORT), now)

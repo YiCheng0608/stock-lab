@@ -91,7 +91,8 @@ from coordinator_json import (
 from event_queue import SLOTS, in_daily, text_check_red
 
 TAIPEI = timezone(timedelta(hours=8))
-# The daily window in Taipei (workflow.json daily_window): no new work is dispatched in it.
+# The daily window in Taipei (workflow.json daily_window): no new work is dispatched in it,
+# until the evening's daily has opened it (in_daily, daily_gate.py, #1838).
 DAILY = "～".join(WORKFLOW["daily_window"])
 VACANCY_EXIT = 11
 # Open research-loop Issues at most (.claude/skills/research-loop/SKILL.md 1. 先看能不能開)

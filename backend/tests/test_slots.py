@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+from test_daily_gate import no_real_log  # noqa: E402, F401
+
 OPS = Path(__file__).resolve().parents[2] / "tools" / "ops"
 sys.path.insert(0, str(OPS))
 try:

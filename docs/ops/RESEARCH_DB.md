@@ -488,6 +488,13 @@ docker run -d --name research-1365-management --network none "${R[@]}" "$IMG" \
 
 長工作一律用 `docker run -d` 的獨立容器跑，日誌寫在研究 volume 的 `/data/logs/`，不靠 session 的背景 shell：統籌或工程師換手、背景 shell 被收掉，都不會中斷它。每一段都可以中斷後重跑：`backfill` 從各段的 manifest 接續，已完成的日期不再請求；其他命令重跑冪等。
 
+- **daily 時段**（#1838）：台北 21:15～23:30 不起跑；當晚的 daily 成功後[提早放行](COORDINATOR_REFERENCE.md#daily-時段的放行)。容器是 `--network none`，要自己看得到正式的 daily 日誌才會放行，所以在放行期間起跑的研究工具加這兩個參數（`logs` 子目錄、唯讀；不要改成掛整個正式 volume）：
+
+  ```text
+  --mount type=volume,src=stock-lab_stock-data,dst=/daily-logs,volume-subpath=logs,readonly -e STOCK_RUN_MINUTES=<估計分鐘>
+  ```
+
+  沒加就照舊禁到 23:30。`STOCK_RUN_MINUTES` 只在 21:30 那輪成功到 22:50 之間才需要，現在加估計超過 22:50 就拒跑；會自己停的 `backtest_research.py`、`audit.py`、`raw_compress.py` 不用帶。不經這些工具的腳本，在 `docker run` 前先跑 `python tools/ops/daily_gate.py check --minutes <估計分鐘> &&`。對外抓資料的命令不受影響，照下一點的時段。
 - **間隔**：`backfill`、`corporate-actions sync`、`trading-halts`、`revenue backfill`、`fundamentals backfill`、`events backfill`、`index-bars backfill`／`futures-history` 這些命令，對每個官方 host 至少間隔 3 秒（`worker.cli.BACKFILL_HOST_INTERVAL_SECONDS`）；daily 與它的 catchup 仍用各 host 自己的間隔。`revenue company-classify`／`company-backfill` 用自己的 5 秒（`monthly_revenue_company.INTERVAL_SECONDS`，#782）。
 - **時段**：台北 21:15～23:30 不送請求（正式 daily 在跑）。日行情用 [`tools/research/history_backfill.py`](../../tools/research/history_backfill.py) 逐月跑：由新到舊，一個月一次 `backfill`（約 10 分鐘）；每個月開始前，台北時間落在 21:00～23:30 時，先等到 23:30。進度與每個月的結束碼記在 `/data/logs/history-backfill.jsonl`，重跑時跳過已完成的月份。其他命令都是幾分鐘到一小時，在 21:00 之前開始。
 - **耗時**：副本實測每個交易日約 15～26 秒（2026-11-14，3 秒間隔；上市 3 個、上櫃 3 個請求，加上每批 1 個 MOPS 清單，2008 年以前每月多 1 個 `MI_5MINS_HIST`）：2012-04-25～05-08 九個交易日 152 秒、2004-02-11～02-20 八個交易日 153 秒、2014-11-24～12-05 十個交易日 258 秒。這些是短副本上的數字。[#715](https://github.com/YiCheng0608/stock-lab/issues/715) 之前，每個 collect 收尾都把 DB 裡全部的 Event 重新投影成新聞（每筆約 0.23 ms），所以每天會再多一段隨回補長度變長的時間：批 1 從 2024-09 的每天約 28 秒長到 2023-12 的 47 秒。修正後 collect 只投影自己寫入的 Event，收尾約 1 秒，不再隨歷史變長（同一天的重放，Event 2.3 萬／8.7 萬／17.5 萬筆時：改前 6.5／17.2／34.8 秒，改後 0.7／0.4／0.9 秒）。所以每個交易日約等於 collect 本身的 16～18 秒，加上約 1 秒的簿記。批 3～5 約 3,900 個平日，估計約 20 小時的請求時間，再加上每晚 21:00～23:30 的暫停。回補容器要用含 #715 修正的 image 才會變快。

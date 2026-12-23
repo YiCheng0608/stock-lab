@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import sys
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, timezone
 
 from . import job as scheduled_job, notify as daily_notify, serve as scheduler
 from . import intraday as intraday_alerts, preopen as preopen_check
@@ -407,11 +408,14 @@ def maintenance_guarded(args: argparse.Namespace) -> str | None:
     return None
 
 
-# Taipei hours of the scheduled daily (docs/ops/SCHEDULING.md), from 15 minutes
-# before 21:30: a command in DAILY_WINDOW_REFUSED does not start then, so the
-# maintenance mode it holds never makes a daily skip.  ``chips short-balance``
-# also stops between captures from 21:25 (chip_revisions).
-DAILY_WINDOW = (time(21, 15), time(23, 30))
+# A command in DAILY_WINDOW_REFUSED does not start around the scheduled daily, so the
+# maintenance mode it holds never makes a daily skip: from 21:15 to 23:30 Taipei, unless
+# the evening's daily has opened it (tools/ops/daily_gate.py, #1838) and the command's
+# estimate (STOCK_RUN_MINUTES) ends before 22:50.  Never opened for ``chips
+# short-balance``: it stops between captures from 21:25 to 23:30 (chip_revisions).
+# DAILY_WINDOW (minutes) is for that and for a daily_gate.py that cannot be loaded.
+DAILY_WINDOW = (21 * 60 + 15, 23 * 60 + 30)
+DAILY_WINDOW_FIXED = {"chips short-balance --apply"}
 DAILY_WINDOW_REFUSED = {
     "chips short-balance --apply",
     "strategy-lists backfill",
@@ -420,9 +424,35 @@ DAILY_WINDOW_REFUSED = {
 }
 
 
-def in_daily_window(moment: datetime | None = None) -> bool:
-    now = (moment or datetime.now(timezone.utc)).astimezone(scheduled_job.TAIPEI)
-    return DAILY_WINDOW[0] <= now.time() < DAILY_WINDOW[1]
+def _daily_gate():
+    """tools/ops/daily_gate.py, loaded once under its own name."""
+
+    if "daily_gate" not in sys.modules:
+        path = scheduled_job.ROOT / "tools" / "ops" / "daily_gate.py"
+        spec = importlib.util.spec_from_file_location("daily_gate", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["daily_gate"] = module  # its dataclasses look their module up
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules["daily_gate"]
+            raise
+    return sys.modules["daily_gate"]
+
+
+def daily_window_problem(command: str, moment: datetime | None = None) -> str | None:
+    """Why COMMAND may not start at MOMENT (now) because of the daily, or None."""
+
+    moment = moment or datetime.now(timezone.utc)
+    if command not in DAILY_WINDOW_FIXED:
+        try:
+            return _daily_gate().start_problem(moment)
+        except Exception:
+            pass  # the fixed hours
+    now = moment.astimezone(scheduled_job.TAIPEI)
+    if DAILY_WINDOW[0] <= now.hour * 60 + now.minute < DAILY_WINDOW[1]:
+        return f"Taipei time {now:%H:%M} is inside 21:15-23:30 (daily job)"
+    return None
 
 
 def _utc_naive_moment(value: str | None) -> datetime:
@@ -2373,9 +2403,10 @@ def main() -> None:
         )
         sys.exit(2)
     guarded = maintenance_guarded(args)
-    if guarded in DAILY_WINDOW_REFUSED and in_daily_window():
+    if guarded in DAILY_WINDOW_REFUSED and (problem := daily_window_problem(guarded)):
         print(
-            f"{guarded}: 台北 21:15～23:30 接近或在 daily 時段，不起跑；請在 23:30 後再跑。",
+            f"{guarded}: 台北 21:15～23:30 接近或在 daily 時段，不起跑；請在 23:30 後再跑"
+            f"（{problem}）。",
             file=sys.stderr,
         )
         sys.exit(scheduled_job.MAINTENANCE_REFUSED_EXIT)
