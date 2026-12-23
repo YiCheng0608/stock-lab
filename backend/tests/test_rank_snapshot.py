@@ -37,6 +37,7 @@ from app.models import (
     WorkbenchFlow,
 )
 from test_group_flow import SESSIONS, T, _engine, _seed
+from test_perf_panel import _tool
 from worker import cli, pipeline, schedule_runs
 from worker import rank_snapshot as worker_rs
 from worker.theme_heat import run_theme_heat_range
@@ -44,6 +45,7 @@ from worker.workbench_flow import run_workbench_flow_range
 
 INDUSTRY, THEME = rs.BOARDS
 NEXT = T + timedelta(days=1)  # T is a Monday
+hit_rate = _tool("group_hit_rate")
 CUTOFF = datetime(NEXT.year, NEXT.month, NEXT.day, 1)
 EVENING = datetime(T.year, T.month, T.day, 14)
 
@@ -301,7 +303,10 @@ def test_the_members_are_the_days_and_stay_after_the_cutoff(engine, clock):
         gone.valid_to = SESSIONS[-2]  # not on T
         db.commit()
         left = gone.instrument_id
-    worker_rs.run_rank_snapshot(T)
+    boards = worker_rs.run_rank_snapshot(T)["boards"]
+    # the ranking counted four (the fixture), the memberships of T are two
+    assert boards[INDUSTRY]["member_count_differs"]["ind_a"] == [4, 2]
+    assert "member_count_differs" not in boards[THEME]
     before = group()["members"]
     assert len(before) == 2 and left not in before and added not in before
     with Session(engine) as db:
@@ -574,7 +579,17 @@ def test_the_industry_scores_need_evidence(past, clock, change, status):
     with Session(past) as db:
         change(db)
         db.commit()
+        # group_hit_rate.py reads the days without a copy by the same rule
+        con = db.connection().connection.driver_connection
+        item = next(d for d in hit_rate.score_days(con, SESSIONS) if d.day == T)
+        members = hit_rate.members_on(hit_rate.board_memberships(con, INDUSTRY), T)
+        ours = {k: set(ids) for k, ids in rs.members_on(db, T, INDUSTRY).items()}
     assert plan_of(past, clock, INDUSTRY)["status"] == status
+    assert (item.status, bool(item.gap_runs)) == (
+        "saved" if status in ("fill", "gap_runs") else status,
+        status == "gap_runs",
+    )
+    assert members == ours and len(ours) > 1
 
 
 def test_the_evenings_flow_comes_first(past, clock):

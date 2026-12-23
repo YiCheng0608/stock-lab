@@ -265,7 +265,7 @@ daily 在題材熱度之後，把產業榜與題材榜當晚的名次各存一�
 - **誰寫**：daily 的 rank_snapshot 步驟與 `python -m worker.cli rank-snapshot --date <日>`（同一個函式，`worker.rank_snapshot.run_rank_snapshot`）。
   - 截止前：沒有列就寫；名次有變就更新；沒變不動。存的是截止前**最後一次存的**，不是最後一次算的：截止前單獨重跑 `analyze`、`theme-heat` 或族群重算後，要再跑一次 `rank-snapshot --date`。
   - 截止後：不寫，記 `past_cutoff`。
-- **存放**：`group_rank_snapshots`，每個交易日每個榜一列。`groups_json` 是每個群組的名次、分數（題材榜是熱度）、20 日超額、成員數、有效成員數與當天有效成員的 `instrument_id` 清單（`members`；回填的列是 null，因為證明不了當時是誰），沒有名次的群組也在內。`freeze_at` 是截止時間，`captured_at` 是寫入時間，`basis` 是依據（`daily`，或下面回填的三種）。
+- **存放**：`group_rank_snapshots`，每個交易日每個榜一列。`groups_json` 是每個群組的名次、分數（題材榜是熱度）、20 日超額、成員數、有效成員數與當天有效成員的 `instrument_id` 清單（`members`；回填的列是 null，因為證明不了當時是誰；長度和成員數不同的群組列在輸出的 `member_count_differs`），沒有名次的群組也在內。`freeze_at` 是截止時間，`captured_at` 是寫入時間，`basis` 是依據（`daily`，或下面回填的三種）。
 - **兩榜分開**：一榜沒有名次或失敗，另一榜照寫。當天沒有列記 `no_rows`，有列但沒有名次記 `no_ranks`，原因合併在步驟結果的 `reason`。
 - **漏存**：步驟結果的 `missing` 列出每榜第一份存檔之後、缺存檔的交易日數（`count`）與最近一個缺的日期（`latest`）。回填證明不了的日子也算在內。catchup 補抓的日子只有 collect、沒有名次，所以不寫，會算進 `missing`。
 - **23:00 那一輪**：21:30 已 `success` 時不跑這一步；整份重跑時照上面的規則更新。

@@ -296,6 +296,15 @@ def store(db: Session, day: date, board: str, now: datetime) -> dict[str, Any]:
     for group in ranking.groups:
         group["members"] = members.get(group["group_id"], [])
     out |= {"groups": len(ranking.groups), "ranked": ranking.ranked}
+    # [the ranking's count, the members kept]: the two are counted apart, and a
+    # membership may have changed since the ranking was computed.
+    differ = {
+        group["group_id"]: [group["member_count"], len(group["members"])]
+        for group in ranking.groups
+        if group["member_count"] != len(group["members"])
+    }
+    if differ:
+        out["member_count_differs"] = differ
     if row is None:
         db.add(_new_row(day, board, ranking, DAILY, freeze, now))
         db.flush()
