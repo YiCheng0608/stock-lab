@@ -87,10 +87,16 @@ def logs(tmp_path: Path) -> Path:
 def _page(
     doc, logs: Path, tasks=None, backfill=None, note="", numbers=None
 ) -> list[str]:
-    """The index, or with NUMBERS the full sections (patrol.sh --overview <n>)."""
+    """The whole index (patrol.sh --overview --full), or with NUMBERS the full sections
+    (--overview <n>); the short index has _short."""
     return overview.page(
-        doc, tasks or {}, NOW, str(logs), backfill, note, numbers=numbers
+        doc, tasks or {}, NOW, str(logs), backfill, note, numbers=numbers, full=True
     )
+
+
+def _short(doc, logs: Path, tasks=None, listed=True, note="") -> list[str]:
+    """The short index (patrol.sh --overview, #1836)."""
+    return overview.page(doc, tasks or {}, NOW, str(logs), None, note, listed)
 
 
 def _text(lines: list[str]) -> str:
@@ -313,7 +319,7 @@ def test_worktrees_not_listed_are_not_taken_for_none(logs: Path) -> None:
     comments = [_c(702, 41, _external(SHA[:8], "2026-11-17 01:00"))]
     doc = _answer([_issue(702, comments)])
     for numbers in (None, [702]):
-        lines = overview.page(doc, {}, NOW, str(logs), None, "", False, numbers)
+        lines = overview.page(doc, {}, NOW, str(logs), None, "", False, numbers, True)
         text = _text(lines)
         assert "沒有 task worktree" not in text, numbers
         assert "  名額：判定不了（讀不到 task worktree）" in lines, numbers
@@ -662,3 +668,145 @@ def test_a_correction_in_the_body_is_marked(logs: Path) -> None:
     )
     line = next(ln for ln in text.splitlines() if " 統 92 " in ln)
     assert line.endswith("［內文更正或取代：6893948126、?］")
+
+
+# --- the short index (#1836) --------------------------------------------------------------
+
+
+def _filed(logs: Path, *rows: dict) -> None:
+    (logs / "commitments.jsonl").write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+
+
+def _add(cid: str, number: int, url: str) -> dict:
+    return {
+        "type": "add",
+        "id": cid,
+        "issue": number,
+        "due": None,
+        "text": "內容",
+        "url": url,
+        "at": "2026-11-15T01:00:00Z",
+        "session_id": "s",
+    }
+
+
+def _done(cid: str, at: str, url: str | None) -> dict:
+    return {"type": "done", "id": cid, "at": at, "session_id": "s", "url": url}
+
+
+def test_a_thread_of_the_short_index_is_two_lines(logs: Path) -> None:
+    comments = [
+        _c(804, 1, "沒有類型"),
+        _c(804, 2, "回報：進度", at="2026-11-16T02:00:00Z"),
+    ]
+    doc = _answer([_issue(804, comments, body=BODY), _issue(803)])
+    lines = _short(doc, logs, _tasks(804))
+    at = lines.index("## #804 [任務] 一張單（未勾 AC 2／3）")
+    assert lines[at + 1] == (
+        "  名額：算：開發中（沒有 PR）；等 #803；沒有類型的留言 1 則：1；"
+        "最後 11-16 10:00 工 2 回報：進度"
+    )
+    assert lines[at + 2].startswith("## ")
+    assert "## #803 [任務] 一張單" in lines
+
+
+def test_the_short_index_has_the_open_question_and_the_unfiled_promise_whole(
+    logs: Path,
+) -> None:
+    comments = [
+        _c(804, 1, "提問：沒人回的\n\n細節"),
+        _c(804, 2, "統籌承諾：沒寫進\n\n承諾內文", True),
+    ]
+    text = _text(_short(_answer([_issue(804, comments)]), logs))
+    assert "  全文［未回覆的提問］1：" in text and "      > 細節" in text
+    assert "  全文［不在承諾檔的統籌承諾］2：" in text and "      > 承諾內文" in text
+
+
+def test_the_short_index_says_what_a_declaration_waits_for(logs: Path) -> None:
+    """PR #1845 review 8003792063: also of an Issue without a worktree."""
+    comments = [_c(804, 7, _external(SHA[:8], "2026-11-17 01:00"))]
+    first = comments[0]["body"].splitlines()[0]
+    text = _text(_short(_answer([_issue(804, comments)]), logs))
+    waits = first.split("）：", 1)[1]
+    assert f"等外部宣告仍有效 7：{waits}" in text and "2026-11-17 01:00" in waits
+
+
+def test_what_is_to_do_of_a_day_ago_keeps_the_comments_id(logs: Path) -> None:
+    """決定 8000866003 1-2: older than a day and not filed, the comment's id stays; filed,
+    only counted; the recent one is printed."""
+    say = "決定：X\n\n- 合併後統籌會另開單。"
+    comments = [
+        _c(804, 7503134475, say, True, at="2026-11-10T01:00:00Z"),
+        _c(804, 7503134476, say, True, at="2026-11-10T02:00:00Z"),
+        _c(804, 7503134477, say, True, at="2026-11-16T02:00:00Z"),
+    ]
+    _filed(logs, _add("c1", 804, _url(804, 7503134476)))
+    text = _text(_short(_answer([_issue(804, comments)]), logs))
+    assert "統籌要做的事另 1 句；不在承諾檔的舊事 1 句（7503134475）" in text
+    assert "    7503134477：" in text and "    7503134475：" not in text
+
+
+@pytest.mark.parametrize("where", ["later", "other-thread", "earlier", "none"])
+def test_a_question_to_the_user_that_was_answered_is_one_line(
+    logs: Path, where: str
+) -> None:
+    """決定 8000866003 1-3: a later 決定 that links to it, on #1 or another thread."""
+    ask = _c(1, 50, "待使用者：C\n\n要你做的事", True, at="2026-11-16T03:00:00Z")
+    hour = "02" if where == "earlier" else "04"
+    reply = _c(
+        1, 51, f"決定：照 A（{_url(1, 50)}）", True, at=f"2026-11-16T{hour}:00:00Z"
+    )
+    ones = {"later": [ask, reply], "earlier": [reply, ask]}.get(where, [ask])
+    issues = [_issue(1, ones, title="治理")]
+    if where == "other-thread":
+        issues.append(_issue(804, [reply]))
+    text = _text(_short(_answer(issues), logs))
+    if where in ("later", "other-thread"):
+        assert "統 50 待使用者：C ↩ 決定 51" in text and "要你做的事" not in text
+    else:
+        assert "      > 要你做的事" in text
+
+
+@pytest.mark.parametrize(
+    "retired, listed",
+    [
+        # The coordinator before took over 10 hours ago; 3 hours ago (then 6 count); 30.
+        (["2026-11-16T00:00:00Z", "2026-11-16T09:00:00Z"], "c3 c4"),
+        (["2026-11-16T07:00:00Z", "2026-11-16T09:00:00Z"], "c4"),
+        (["2026-11-15T04:00:00Z", "2026-11-16T09:00:00Z"], "c1 c2 c3 c4"),
+        # Fewer than two, or not read: the last 24 hours.
+        (["2026-11-16T09:00:00Z"], "c2 c3 c4"),
+        (None, "c2 c3 c4"),
+        ("{", "c2 c3 c4"),
+    ],
+)
+def test_the_kept_commitments_since_the_coordinator_before_took_over(
+    logs: Path, retired, listed: str
+) -> None:
+    """決定 8000866003 1-1."""
+    times = {
+        "c1": "2026-11-15T06:00:00Z",
+        "c2": "2026-11-15T20:00:00Z",
+        "c3": "2026-11-16T01:00:00Z",
+        "c4": "2026-11-16T08:00:00Z",
+    }
+    rows = [_add(c, 804, _url(804, 60)) for c in [*times, "c5"]]
+    rows += [_done(c, at, _url(804, 61)) for c, at in times.items()]
+    # Without a comment it is listed however old.
+    rows.append(_done("c5", "2026-11-15T19:00:00Z", None))
+    _filed(logs, *rows)
+    if retired is not None:
+        text = (
+            retired
+            if isinstance(retired, str)
+            else "".join(json.dumps({"retired_at": at}) + "\n" for at in retired)
+        )
+        (logs / "retired-coordinators.jsonl").write_text(text, encoding="utf-8")
+    lines = _short(_answer([]), logs)
+    at = next(i for i, x in enumerate(lines) if "兌現的承諾：" in x)
+    found = {x.split()[0] for x in lines[at + 1].split("、")}
+    assert found == {*listed.split(), "c5"}
+    assert "c5 #804 沒有留言" in lines[at + 1]

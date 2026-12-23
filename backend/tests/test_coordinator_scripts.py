@@ -1919,6 +1919,8 @@ def test_patrol_writes_only_the_heartbeat_and_reads_the_queue(patrol: Harness) -
     assert {k for k in after if after[k] != before.get(k)} == {
         "logs/coordinator-heartbeat.json",
         "logs/slots-verdict.json",
+        # What this session was shown, for the next patrol's short form (#1836).
+        "logs/compactions/sess-1.patrol-seen.json",
     }
     out = result.stdout
     assert "monitor：2026-10-25T11:59:00Z（60 秒前，mode=wake）" in out
@@ -4796,6 +4798,290 @@ def test_patrol_overview_without_github_prints_the_local_part(slotted: Harness) 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "現況頁：未查完（GitHub 沒讀到），只印本機的部分" in result.stdout
     assert slotted.calls("gh") == []
+
+
+# --- #1836: what a patrol prints, short and whole -----------------------------------------
+# One frozen input: the short forms (--overview, and a session's second patrol) keep every
+# line of the kinds below that the whole form (--overview --full, a first patrol) has.
+
+
+@pytest.fixture
+def frozen(slotted: Harness) -> Harness:
+    url = "https://github.com/YiCheng0608/stock-lab/issues"
+    mark = "<!-- stock-lab:coordinator -->"
+    answer = _slot_answer()
+    answer["data"]["repository"]["issues"]["nodes"] = [
+        _thread(
+            10,
+            _comment(41, "提問：沒人回的\n\n選項 A", 10),
+            _comment(42, f"統籌承諾：沒寫進承諾檔\n\n承諾內文\n\n{mark}", 10),
+            _comment(43, "回報：進度", 10),
+        ),
+        _thread(11, _comment(44, "回報：另一張", 11)),
+    ]
+    for kind in ("issues", "pullRequests"):
+        connection = answer["data"]["repository"].setdefault(kind, {"nodes": []})
+        connection["totalCount"] = len(connection["nodes"])
+    slotted.answer("gh_questions", answer)
+    root = slotted.root.as_posix()
+    slotted.write(
+        "git_worktrees.txt",
+        f"worktree {root}/repo\nHEAD {'0' * 40}\nbranch refs/heads/master\n\n"
+        f"worktree {root}/wt\nHEAD {'a' * 40}\nbranch refs/heads/task/10-x\n\n"
+        f"worktree {root}/wt2\nHEAD {'b' * 40}\nbranch refs/heads/task/99-x\n",
+    )
+    rows = [
+        ("c1", 10, "2026-10-25T10:00:00Z", "過期的事"),
+        ("c2", 11, "2026-10-25T20:00:00Z", "今天稍晚的事"),
+    ]
+    (slotted.data / "logs" / "commitments.jsonl").write_text(
+        "".join(
+            json.dumps(
+                {
+                    "type": "add",
+                    "id": cid,
+                    "issue": issue,
+                    "due": due,
+                    "text": text,
+                    "url": f"{url}/{issue}#issuecomment-5{cid[1:]}",
+                    "at": "2026-10-25T01:00:00Z",
+                    "session_id": "s",
+                },
+                ensure_ascii=False,
+            )
+            + "\n"
+            for cid, issue, due, text in rows
+        ),
+        encoding="utf-8",
+    )
+    # The monitor stopped an hour ago: a header line that is not in order.
+    beat = slotted.data / "logs" / "monitor-heartbeat.json"
+    text = beat.read_text(encoding="utf-8")
+    beat.write_text(text.replace("T11:59:00Z", "T11:00:00Z"), encoding="utf-8")
+    return slotted
+
+
+# kind: what its lines look like in the whole form
+KEPT_LINES = {
+    "questions": r"未回覆的提問：1 則",
+    "question": r"  #10 經過 .*issuecomment-41",
+    "past-due": r"  \[c1\] \[已到期\].*過期的事.*",
+    "monitor-stopped": r"monitor：.*已停擺.*",
+    "listener": r"wake listener：沒在跑.*",
+    "cli-not-read": r"CLI 版本：.*讀不到.*",
+    "governance-not-read": r"#1 漏同步：未查完.*",
+    "events": r"未處理事件：3 個.*",
+    "event-comment": r"  立即 \[[13]\] comment #282 .*",
+    "event-ci": r"  立即 \[2\] ci PR #290 .*",
+    "event-link": r"      https://.*issues/282#issuecomment-9",
+    "slots": r"名額：已用 .*#10 .*#99.*",
+    "last": r"名額空缺 .*patrol exit 11.*",
+}
+KEPT_PAGE = {
+    "question-text": r"      > (?:提問：沒人回的|選項 A)",
+    "promise-text": r"      > (?:統籌承諾：沒寫進承諾檔|承諾內文)",
+}
+
+
+def _kept(whole: str, short: str, pattern: str) -> None:
+    lines = [x for x in whole.splitlines() if re.fullmatch(pattern, x)]
+    assert lines, f"the frozen input has no line of {pattern}\n{whole}"
+    assert [x for x in lines if x not in short.splitlines()] == [], short
+
+
+def test_the_short_overview_keeps_what_needs_the_coordinator(frozen: Harness) -> None:
+    whole = _patrol(frozen, "--overview", "--full")
+    short = _patrol(frozen, "--overview")
+    assert whole.returncode == short.returncode == 11, short.stdout + short.stderr
+    for pattern in (KEPT_LINES | KEPT_PAGE).values():
+        _kept(whole.stdout, short.stdout, pattern)
+    for number in ("10", "11"):
+        assert f"## #{number} " in whole.stdout and f"## #{number} " in short.stdout
+    assert "[c2]" in whole.stdout and "[c2] 10-26 04:00 #11" in short.stdout
+    assert len(short.stdout.encode()) < len(whole.stdout.encode())
+
+
+def test_the_second_patrol_is_short_and_keeps_them_too(frozen: Harness) -> None:
+    first, second = _patrol(frozen), _patrol(frozen)
+    assert first.returncode == second.returncode == 11, second.stdout + second.stderr
+    for pattern in KEPT_LINES.values():
+        _kept(first.stdout, second.stdout, pattern)
+    assert "  [c2] " in first.stdout and "正常：" not in first.stdout
+    assert "正常：心跳 12:00:00Z；" in second.stdout
+    assert "  沒有變動 1 則：[c2] 10-26 04:00 #11（全文：--full）" in second.stdout
+    assert "  明細與待辦 " in second.stdout and "列沒有變動" in second.stdout
+    # --full, with or without --overview, is the whole form again.
+    assert _patrol(frozen, "--full").stdout == first.stdout
+    assert "；monitor 停擺，看 logs/monitor.log" in second.stdout
+
+
+def test_a_line_that_changed_is_printed_whole_again(frozen: Harness) -> None:
+    _patrol(frozen)
+    path = frozen.data / "logs" / "commitments.jsonl"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("今天稍晚的事", "改過的事"), encoding="utf-8")
+    assert "改過的事" in _patrol(frozen).stdout
+
+
+def test_the_first_patrol_after_a_compaction_is_whole(frozen: Harness) -> None:
+    _patrol(frozen)
+    _compacted(frozen, 1)
+    after = _patrol(frozen).stdout
+    assert "  [c2] " in after and "沒有變動" not in after
+
+
+@pytest.mark.parametrize("how", ["missing", "not-json", "wrong-form", "no-write"])
+def test_a_seen_file_in_trouble_prints_everything(frozen: Harness, how: str) -> None:
+    """決定 8000866003: not read, not understood or not written, it counts as nothing
+    printed before."""
+    first = _patrol(frozen).stdout
+    path = frozen.data / "logs" / "compactions" / "sess-1.patrol-seen.json"
+    assert path.is_file()
+    if how == "missing":
+        path.unlink()
+    elif how == "not-json":
+        path.write_text("{", encoding="utf-8")
+    elif how == "wrong-form":
+        path.write_text('{"compactions": 0, "seen": {"slots": 3}}', encoding="utf-8")
+    else:
+        # The rename cannot replace a directory (root in CI ignores a read-only mode).
+        path.unlink()
+        path.mkdir()
+    again = _patrol(frozen)
+    assert again.returncode == 11, again.stdout + again.stderr
+    assert again.stdout == first
+    assert not list(path.parent.glob("*.tmp.*"))
+
+
+def test_cards_at_the_same_time_leave_a_seen_file_that_reads(frozen: Harness) -> None:
+    """決定 8000866003: a session runs several --overview <n> at once."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(4) as pool:
+        runs = list(
+            pool.map(lambda n: _patrol(frozen, "--overview", n), ["10", "11"] * 2)
+        )
+    assert [r.returncode for r in runs] == [11] * 4, runs[0].stderr
+    folder = frozen.data / "logs" / "compactions"
+    doc = json.loads((folder / "sess-1.patrol-seen.json").read_text(encoding="utf-8"))
+    assert doc["compactions"] == 0 and set(doc["seen"]) == {
+        "slots",
+        "events",
+        "commitments",
+    }
+    assert not list(folder.glob("*.tmp.*"))
+
+
+def _ops_module(name: str):
+    sys.path.insert(0, str(OPS))
+    try:
+        return __import__(name)
+    finally:
+        sys.path.remove(str(OPS))
+
+
+def _disk(host: float, docker: float = 40) -> str:
+    """disk_guard.py's line for patrol, by its own words for the free space."""
+    guard = _ops_module("disk_guard")
+    free = {
+        key: {"free": gb * guard.GB, "min_gb": least, "low": gb < least, "why": ""}
+        for key, gb, least in (("host", host, 15), ("docker", docker, 12))
+    }
+    return f"磁碟：{guard.free_text(free)}；上次清理 台北 12-24 01:29，刪 2 項"
+
+
+_AT = "（monitor 2026-10-25T11:59:00Z）："
+_CLI = "CLI 版本：claude 容器 2.1.0／主機 {}；codex 容器 0.9.1／主機 0.9.1"
+
+
+@pytest.mark.parametrize(
+    "fine, wrong",
+    [
+        (_disk(16.9), _disk(14.7)),
+        (_disk(16.9), _disk(16.9, 11)),
+        (
+            "壓縮 1 次",
+            "壓縮 2 次：已達換手條件（手冊「統籌 session」自動換手機制）",
+        ),
+        (
+            "context：100000（門檻 320000，31%）（/x/s.jsonl）",
+            "context：320001（門檻 320000，100%）：已達換手條件（/x/s.jsonl）",
+        ),
+        (
+            "換手標記：無",
+            "換手標記存在：/x/handoff-s.json（換手中，不合併、不派工、不留言）",
+        ),
+        (_CLI.format("2.1.0"), _CLI.format("2.1.4") + "（不一致）"),
+        (_CLI.format("2.1.0"), _CLI.format("2.1.4")),
+        (
+            f"排程 daily{_AT}d.log ===== 2026-10-24T13:30:00Z end exit=0",
+            f"排程 daily{_AT}d.log ===== 2026-10-24T13:30:00Z end exit=1",
+        ),
+        (
+            f"排程 news{_AT}n.log ===== 2026-10-25T10:00:00Z end exit=0 news_llm_exit=0",
+            f"排程 news{_AT}n.log ===== 2026-10-25T10:00:00Z end exit=0 news_llm_exit=2",
+        ),
+        # 59 minutes before the monitor read it, and 61.
+        (
+            f"看門狗{_AT}2026-10-25T11:00:00Z schedules_ok | 排程無異常",
+            f"看門狗{_AT}2026-10-25T10:58:00Z schedules_ok | 排程無異常",
+        ),
+    ],
+    ids=[
+        "disk-host",
+        "disk-docker",
+        "compactions",
+        "context",
+        "handoff-marker",
+        "cli-marked",
+        "cli",
+        "daily",
+        "news-llm",
+        "watchdog-stopped",
+    ],
+)
+def test_a_header_line_not_in_order_is_never_condensed(fine: str, wrong: str) -> None:
+    """PR #1845 review 8003792063: a looser pattern in _FINE turns this red; the line in
+    order beside it shows that the pattern is the one that reads it."""
+    condense = _ops_module("coordinator_json")._condense_head
+    (line,) = condense([fine])
+    assert line.startswith("正常：")
+    assert condense([wrong]) == [wrong]
+
+
+def test_the_watchdogs_limit_is_the_monitors() -> None:
+    assert (
+        _ops_module("coordinator_json").WATCHDOG_STALE
+        == _ops_module("event_queue").STALE_AFTER
+    )
+
+
+def test_a_commitment_whose_condition_holds_is_printed_whole_each_time(
+    frozen: Harness,
+) -> None:
+    """PR #1845 review 8003792063: what it waited for (#99) is no longer open."""
+    path = frozen.data / "logs" / "commitments.jsonl"
+    first = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    ready = first | {"id": "c3", "due": None, "after": ["#99"], "text": "等到了的事"}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(ready, ensure_ascii=False) + "\n")
+    outs = [_patrol(frozen).stdout for _ in range(2)]
+    for out in outs:
+        assert re.search(r"^  \[c3\] \[條件成立\] .*等到了的事", out, re.M), out
+
+
+def test_the_slots_details_the_index_left_out_come_with_the_next_patrol(
+    frozen: Harness,
+) -> None:
+    detail = "  #99 不算：Issue 已關，等結案（task/99-x）"
+    outs = [_patrol(frozen, *args).stdout for args in (("--overview",), (), ())]
+    assert [detail in out.splitlines() for out in outs] == [False, True, False]
+
+
+def test_a_done_that_fails_still_prints_the_header(frozen: Harness) -> None:
+    result = _patrol(frozen, "--done", "no-such-event")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "壓縮 0 次" in result.stdout and "換手標記：無" in result.stdout
 
 
 # --- the host sweep (#941, sweep.sh) ----------------------------------------------------
