@@ -1562,7 +1562,7 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
 
 - **端點**：`GET https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=<代號>&start_date=2007-04-23&end_date=2014-11-28`，匿名，一檔一個請求。一列是一天的一類法人，`buy`、`sell` 是股數。
 - **口徑**：存買進減賣出的淨股數，單位和 `chip_snapshots` 相同。外資是 `Foreign_Investor`（有 `Foreign_Dealer_Self` 就加上）。這段的自營商只有合計（`Dealer`），沒有自行買賣和避險之分。
-- **沒有列就是不知道**：FinMind 沒有列的日子不建列，可能是沒有買賣，也可能是 FinMind 缺資料，兩者分不出來，不能當 0。2008-02-29、2008-07-17、2012-02-29 抽樣的 30 檔都沒有列；上櫃 1807 整段沒有列。
+- **沒有列就是不知道**：FinMind 沒有列的日子不建列，可能是沒有買賣，也可能是 FinMind 缺資料，兩者分不出來，不能當 0。2008-02-29、2012-02-29 上櫃股票全都沒有列，2008-07-17 只有 137／519 檔有列；789 檔裡有 21 檔整段沒有列（例如上櫃 1807），它們每一天都有成交量。
 - **投信、自營商未經官方核對**，只當探索用。
 - **使用條件**：限個人非商業用途、標示「FinMind」、不散布 raw（[FinMind 補缺口規則](#finmind-補缺口規則)）。
 - **可得日**：`available_date` 是交易日當天，收盤後才能用，同官方的上櫃三大法人。這是照現在的公布時間定的，早年當時幾點公布沒有查證。

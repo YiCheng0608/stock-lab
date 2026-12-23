@@ -269,7 +269,7 @@ def test_apply_skips_days_without_a_tpex_bar_and_above_the_volume(db, tmp_path):
     # Moved to TWSE after D1: the same answer goes on with the TWSE days.
     iid = stock(db, days=(D1,))
     twse = stock(db, exchange="TWSE", days=(D3,))
-    small = stock(db, "9902", volume=4_999, days=(D1,))
+    small = stock(db, "9902", volume=4_999, days=(D1, D3))
     store(
         tmp_path,
         _9901=FULL,
@@ -280,6 +280,8 @@ def test_apply_skips_days_without_a_tpex_bar_and_above_the_volume(db, tmp_path):
     assert not written(db, twse) and not written(db, small)
     assert out["total"]["no_bar_days"] == 1
     assert out["over_volume"] == [{"symbol": "9902", "date": D1.isoformat()}]
+    # Of D3 there is only the row of 9901, by then on TWSE.
+    assert out["sessions_without_any_row"] == [D3.isoformat()]
     # 9902 has only a day above the volume, nothing written: not a stock of 2014.
     assert out["years"][2014]["stocks"] == 1
 

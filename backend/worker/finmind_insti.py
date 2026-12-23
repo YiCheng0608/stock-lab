@@ -403,7 +403,8 @@ def apply(db: Session, directory: Path, *, dry_run: bool = False) -> dict[str, A
             else {}
         )
         sessions |= bars.keys()
-        answered_days |= flows.keys()
+        # A stock that moved to TWSE has rows on days that are no TPEx day of it.
+        answered_days |= flows.keys() & bars.keys()
         if not flows:
             empty.append(symbol)
         total["no_bar_days"] += len(flows.keys() - bars.keys())
