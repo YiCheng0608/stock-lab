@@ -20,6 +20,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
+from app.json_storage import pack
 from app.models import (
     Base,
     Event,
@@ -228,6 +229,18 @@ def test_an_old_event_read_again_later_is_no_later_event(db):
     # recomputed days later: still seen
     recompute(db, D, through=100)
     assert boards(db)[("industry", D)].status == tool.RECOMPUTED
+
+
+def test_the_compressed_rows_read_the_same(db):
+    """Stage 1 and 2 of app.json_storage: the column may hold a blob (#1615)."""
+
+    before = lists_of(db, D)
+    con = raw(db)
+    con.create_function("test_pack", 1, lambda value: pack(value + " " * 200))
+    con.execute("update group_daily_scores set details_json = test_pack(details_json)")
+    kinds = con.execute("select distinct typeof(details_json) from group_daily_scores")
+    assert kinds.fetchall() == [("blob",)]
+    assert lists_of(db, D) == before
 
 
 def test_a_recompute_before_the_open_is_still_known(db):

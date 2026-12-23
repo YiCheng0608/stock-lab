@@ -141,15 +141,6 @@ def _time(value: Any) -> datetime | None:
     return None if value is None else datetime.fromisoformat(str(value))
 
 
-def _details(value: Any) -> dict[str, Any]:
-    from app.packed_json import unpack
-
-    found = unpack(value)
-    if isinstance(found, (str, bytes)):
-        found = json.loads(found)
-    return found or {}
-
-
 def ranking_cutoff(day: date, next_session: date | None) -> datetime:
     """The next session's 09:00 Taipei open, UTC-naive: a ranking of ``day``
     computed before it is that evening's, at or after it is not.  Without a
@@ -258,7 +249,7 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
     seen: dict[date, int] = {}
     for day, group, rank, momentum, details in con.execute(
         "select s.trading_date, s.group_id, s.rank, s.relative_return_20d, "
-        "s.details_json from group_daily_scores s "
+        "sl_json(s.details_json) from group_daily_scores s "
         "join theme_groups g on g.id = s.group_id where g.group_type = ? "
         "order by s.trading_date, s.group_id",
         (BOARDS[INDUSTRY]["group_type"],),
@@ -266,7 +257,7 @@ def score_days(con, sessions: Sequence[date], end: date | None = None):
         day = _day(day)
         if end is not None and day > end:
             continue
-        info = _details(details)
+        info = json.loads(details or "{}") or {}
         rows.setdefault(day, {})[group] = Group(
             rank, momentum, info.get("member_count")
         )
