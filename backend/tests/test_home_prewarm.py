@@ -215,7 +215,7 @@ def test_writes_far_enough_apart_still_keep_the_shortest_interval(
         lambda s: _write(engine, s) if s % 10 == 0 else None,
     )
     gaps = [later - earlier for earlier, later in zip(rounds, rounds[1:])]
-    assert rounds and min(gaps) >= response_cache.PREWARM_MIN_INTERVAL_SECONDS
+    assert len(rounds) > 2 and min(gaps) >= 30
     assert len(calls) == len(rounds)
 
 
