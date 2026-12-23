@@ -1,0 +1,758 @@
+{
+  "tool": "round66_research",
+  "version": 1,
+  "design": "1822",
+  "definitions_sha256": "fdeb414dda1d2289d48856d234d31293bf04fa602549007883bb7d92f19ff515",
+  "label": "每年 6 月最後一個交易日，`trat`（前一個曆年新註冊的商標件數，子公司併入母公司，除以前一年底總資產）大者先取 20 檔",
+  "direction": "基本面：新產品上市（新註冊商標，不在原本的四個方向裡）",
+  "parameters": {
+    "engine": "events",
+    "rule": "june_end",
+    "keys": [
+      [
+        "trat",
+        "high"
+      ]
+    ],
+    "short": "cash, not filled",
+    "top": 20,
+    "hold": "next_event",
+    "start": [
+      "date",
+      "2014-06-30"
+    ]
+  },
+  "hypothesis": "CK1",
+  "engine": "events",
+  "segment": "exploration",
+  "verdict": "沒有通過（探索段）",
+  "reason": null,
+  "window": {
+    "first_signal": "2014-06-30",
+    "first_session": "2014-07-01",
+    "last_session": "2019-12-31",
+    "days": 1353,
+    "event_days": 6,
+    "signal_days": 6,
+    "bought_days": 6
+  },
+  "prerequisites": {
+    "days": 1353,
+    "min_days": 500,
+    "delisted": 79,
+    "ok": true
+  },
+  "events": [
+    {
+      "signal_date": "2014-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 595,
+      "valued": 192,
+      "zero": 401,
+      "unknown": 2,
+      "no_assets": 0,
+      "values": 192,
+      "tie": 1,
+      "marks": [
+        2.0,
+        5.0,
+        8.5,
+        18.25,
+        93.0
+      ],
+      "few": 2,
+      "share": 0.10358306188925082,
+      "place": 0.06239460370994941,
+      "same_small": 12,
+      "repeat": null,
+      "differ": {
+        "own": 3,
+        "three": 2
+      },
+      "gone": {
+        "delisted": 63,
+        "delisted_missing": 40,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 30,
+        "joined_missing": 22
+      },
+      "industries": {
+        "snapshot": "2014-06-30",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            12
+          ],
+          [
+            "official-industry-35423f5368e5eefd",
+            2
+          ],
+          [
+            "official-industry-17a9540aad5c19fa",
+            1
+          ]
+        ],
+        "unknown": 0,
+        "groups": 8
+      },
+      "biotech": 12,
+      "overlap": {
+        "BU1": null,
+        "AQ2": 0.1,
+        "CJ1": 0.0
+      },
+      "same": {
+        "BU1": null,
+        "AQ2": 2,
+        "CJ1": 0
+      },
+      "spearman": -0.8269826791091338
+    },
+    {
+      "signal_date": "2015-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 427,
+      "valued": 140,
+      "zero": 286,
+      "unknown": 1,
+      "no_assets": 0,
+      "values": 140,
+      "tie": 1,
+      "marks": [
+        1.0,
+        5.75,
+        6.0,
+        26.25,
+        449.0
+      ],
+      "few": 1,
+      "share": 0.2619603267211202,
+      "place": 0.19058823529411764,
+      "same_small": 11,
+      "repeat": 2,
+      "differ": {
+        "own": 2,
+        "three": 1
+      },
+      "gone": {
+        "delisted": 45,
+        "delisted_missing": 33,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 17,
+        "joined_missing": 7
+      },
+      "industries": {
+        "snapshot": "2015-06-30",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            4
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            3
+          ],
+          [
+            "official-industry-206d1b19286222a7",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "biotech": 4,
+      "overlap": {
+        "BU1": null,
+        "AQ2": 0.05,
+        "CJ1": 0.05
+      },
+      "same": {
+        "BU1": null,
+        "AQ2": 1,
+        "CJ1": 1
+      },
+      "spearman": -0.7855590299796636
+    },
+    {
+      "signal_date": "2016-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 341,
+      "valued": 109,
+      "zero": 230,
+      "unknown": 2,
+      "no_assets": 0,
+      "values": 109,
+      "tie": 1,
+      "marks": [
+        1.0,
+        6.75,
+        10.5,
+        19.0,
+        293.0
+      ],
+      "few": 1,
+      "share": 0.2397708674304419,
+      "place": 0.3397058823529412,
+      "same_small": 10,
+      "repeat": 2,
+      "differ": {
+        "own": 2,
+        "three": 1
+      },
+      "gone": {
+        "delisted": 30,
+        "delisted_missing": 23,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 10,
+        "joined_missing": 7
+      },
+      "industries": {
+        "snapshot": "2016-06-30",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            3
+          ],
+          [
+            "official-industry-35423f5368e5eefd",
+            2
+          ],
+          [
+            "official-industry-51ace185d35a03ab",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 13
+      },
+      "biotech": 3,
+      "overlap": {
+        "BU1": 0.0,
+        "AQ2": 0.1,
+        "CJ1": 0.05
+      },
+      "same": {
+        "BU1": 0,
+        "AQ2": 2,
+        "CJ1": 1
+      },
+      "spearman": -0.8061347419145585
+    },
+    {
+      "signal_date": "2017-06-30",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 427,
+      "valued": 115,
+      "zero": 311,
+      "unknown": 1,
+      "no_assets": 0,
+      "values": 115,
+      "tie": 1,
+      "marks": [
+        1.0,
+        2.0,
+        6.5,
+        24.75,
+        519.0
+      ],
+      "few": 6,
+      "share": 0.34462151394422313,
+      "place": 0.18470588235294116,
+      "same_small": 15,
+      "repeat": 3,
+      "differ": {
+        "own": 3,
+        "three": 6
+      },
+      "gone": {
+        "delisted": 31,
+        "delisted_missing": 26,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 16
+      },
+      "industries": {
+        "snapshot": "2017-06-30",
+        "top": [
+          [
+            "official-industry-35423f5368e5eefd",
+            3
+          ],
+          [
+            "official-industry-5cb7c92a21d967ab",
+            3
+          ],
+          [
+            "official-industry-17661791d0d765c5",
+            2
+          ]
+        ],
+        "unknown": 0,
+        "groups": 11
+      },
+      "biotech": 2,
+      "overlap": {
+        "BU1": 0.1,
+        "AQ2": 0.15,
+        "CJ1": 0.0
+      },
+      "same": {
+        "BU1": 2,
+        "AQ2": 3,
+        "CJ1": 0
+      },
+      "spearman": -0.8368736684289434
+    },
+    {
+      "signal_date": "2018-06-29",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 519,
+      "valued": 135,
+      "zero": 382,
+      "unknown": 2,
+      "no_assets": 0,
+      "values": 135,
+      "tie": 1,
+      "marks": [
+        1.0,
+        4.5,
+        10.0,
+        17.25,
+        637.0
+      ],
+      "few": 2,
+      "share": 0.40418781725888325,
+      "place": 0.312984496124031,
+      "same_small": 9,
+      "repeat": 4,
+      "differ": {
+        "own": 7,
+        "three": 2
+      },
+      "gone": {
+        "delisted": 36,
+        "delisted_missing": 30,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 27,
+        "joined_missing": 23
+      },
+      "industries": {
+        "snapshot": "2018-06-29",
+        "top": [
+          [
+            "official-industry-17661791d0d765c5",
+            4
+          ],
+          [
+            "official-industry-1858340d045a575f",
+            4
+          ],
+          [
+            "official-industry-206d1b19286222a7",
+            4
+          ]
+        ],
+        "unknown": 0,
+        "groups": 9
+      },
+      "biotech": 4,
+      "overlap": {
+        "BU1": 0.1,
+        "AQ2": 0.15,
+        "CJ1": 0.0
+      },
+      "same": {
+        "BU1": 2,
+        "AQ2": 3,
+        "CJ1": 0
+      },
+      "spearman": -0.8130279972685591
+    },
+    {
+      "signal_date": "2019-06-28",
+      "names": 20,
+      "bought": true,
+      "late": 0,
+      "members": 350,
+      "valued": 112,
+      "zero": 237,
+      "unknown": 1,
+      "no_assets": 0,
+      "values": 112,
+      "tie": 1,
+      "marks": [
+        2.0,
+        5.5,
+        12.0,
+        32.75,
+        559.0
+      ],
+      "few": 3,
+      "share": 0.36369551073519846,
+      "place": 0.26142857142857145,
+      "same_small": 9,
+      "repeat": 5,
+      "differ": {
+        "own": 1,
+        "three": 3
+      },
+      "gone": {
+        "delisted": 13,
+        "delisted_missing": 9,
+        "transferred": 0,
+        "transferred_missing": 0,
+        "joined": 19,
+        "joined_missing": 14
+      },
+      "industries": {
+        "snapshot": "2019-06-28",
+        "top": [
+          [
+            "official-industry-206d1b19286222a7",
+            4
+          ],
+          [
+            "official-industry-35423f5368e5eefd",
+            3
+          ],
+          [
+            "official-industry-3dc064dd4f87e891",
+            3
+          ]
+        ],
+        "unknown": 0,
+        "groups": 12
+      },
+      "biotech": 1,
+      "overlap": {
+        "BU1": 0.05,
+        "AQ2": 0.25,
+        "CJ1": 0.0
+      },
+      "same": {
+        "BU1": 1,
+        "AQ2": 5,
+        "CJ1": 0
+      },
+      "spearman": -0.8126815184337308
+    }
+  ],
+  "gone": {
+    "2014": {
+      "events": 1,
+      "members": 595,
+      "valued": 192,
+      "delisted": 63,
+      "delisted_missing": 40,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 30,
+      "joined_missing": 22
+    },
+    "2015": {
+      "events": 1,
+      "members": 427,
+      "valued": 140,
+      "delisted": 45,
+      "delisted_missing": 33,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 17,
+      "joined_missing": 7
+    },
+    "2016": {
+      "events": 1,
+      "members": 341,
+      "valued": 109,
+      "delisted": 30,
+      "delisted_missing": 23,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 10,
+      "joined_missing": 7
+    },
+    "2017": {
+      "events": 1,
+      "members": 427,
+      "valued": 115,
+      "delisted": 31,
+      "delisted_missing": 26,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 19,
+      "joined_missing": 16
+    },
+    "2018": {
+      "events": 1,
+      "members": 519,
+      "valued": 135,
+      "delisted": 36,
+      "delisted_missing": 30,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 27,
+      "joined_missing": 23
+    },
+    "2019": {
+      "events": 1,
+      "members": 350,
+      "valued": 112,
+      "delisted": 13,
+      "delisted_missing": 9,
+      "transferred": 0,
+      "transferred_missing": 0,
+      "joined": 19,
+      "joined_missing": 14
+    }
+  },
+  "overlap": {
+    "BU1": {
+      "days": 4,
+      "mean": 0.0625,
+      "years": {
+        "2016": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.05
+        }
+      },
+      "apart": 2
+    },
+    "AQ2": {
+      "days": 6,
+      "mean": 0.13333333333333333,
+      "years": {
+        "2014": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.1
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.15
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.15
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.25
+        }
+      },
+      "apart": 0
+    },
+    "CJ1": {
+      "days": 6,
+      "mean": 0.016666666666666666,
+      "years": {
+        "2014": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2015": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2016": {
+          "days": 1,
+          "mean": 0.05
+        },
+        "2017": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2018": {
+          "days": 1,
+          "mean": 0.0
+        },
+        "2019": {
+          "days": 1,
+          "mean": 0.0
+        }
+      },
+      "apart": 0
+    }
+  },
+  "spearman": {
+    "days": 6,
+    "mean": -0.8135432725224315,
+    "years": {
+      "2014": {
+        "days": 1,
+        "mean": -0.8269826791091338
+      },
+      "2015": {
+        "days": 1,
+        "mean": -0.7855590299796636
+      },
+      "2016": {
+        "days": 1,
+        "mean": -0.8061347419145585
+      },
+      "2017": {
+        "days": 1,
+        "mean": -0.8368736684289434
+      },
+      "2018": {
+        "days": 1,
+        "mean": -0.8130279972685591
+      },
+      "2019": {
+        "days": 1,
+        "mean": -0.8126815184337308
+      }
+    }
+  },
+  "seconds": {
+    "plan": 2.8992898300057277,
+    "trat": 0.07570692902663723,
+    "BU1": 0.2263622919563204,
+    "aq2_order": 0.10309063299791887,
+    "CJ1": 0.37473972799489275,
+    "industries": 0.04377955698873848
+  },
+  "excess": {
+    "population": {
+      "days": 1353,
+      "mean": -9.129867517328148e-05,
+      "annual": -0.023007266143666934,
+      "t": -0.546424188578845
+    },
+    "smallest_assets": {
+      "days": 1353,
+      "mean": 4.083801222412437e-06,
+      "annual": 0.0010291179080479341,
+      "t": 0.02967405797549348
+    },
+    "valued_population": {
+      "days": 1353,
+      "mean": -8.73242360660006e-05,
+      "annual": -0.02200570748863215,
+      "t": -0.5417356686246155
+    },
+    "taiex": {
+      "days": 1353,
+      "mean": -0.00012611739159816093,
+      "annual": -0.03178158268273656,
+      "t": -0.5092705774665228
+    }
+  },
+  "size_note": null,
+  "absolute": {
+    "days": 1353,
+    "mean": 8.843699203107237e-05
+  },
+  "curves": {
+    "CK1": {
+      "days": 1353,
+      "total": 0.03070970295507114,
+      "annual": 0.005649597893045977,
+      "volatility": 0.1818304274192856,
+      "max_drawdown": -0.4101223287311271,
+      "invested": 0.9962274891241776,
+      "turnover": 1.0986181200308125
+    },
+    "population": {
+      "days": 1353,
+      "total": 0.19414544710938908,
+      "annual": 0.03359909913996195,
+      "volatility": 0.1557547097975162,
+      "max_drawdown": -0.3506948802519423,
+      "invested": 0.994417080752635,
+      "turnover": 1.0953839577855975
+    },
+    "valued_population": {
+      "days": 1353,
+      "total": 0.20356445601988016,
+      "annual": 0.0351127073141253,
+      "volatility": 0.13925723076677562,
+      "max_drawdown": -0.3524053935533895,
+      "invested": 0.9963452973305581,
+      "turnover": 1.101988801088526
+    },
+    "smallest_assets": {
+      "days": 1353,
+      "total": -0.005892900613906016,
+      "annual": -0.001100210090779985,
+      "volatility": 0.21051049681147396,
+      "max_drawdown": -0.5195499501153442,
+      "invested": 0.9961823180594394,
+      "turnover": 1.1095407466775686
+    },
+    "taiex": {
+      "days": 1353,
+      "total": 0.2772331090899962,
+      "annual": 0.046629841869381794,
+      "volatility": 0.1300799663884559,
+      "max_drawdown": -0.25696873195148506,
+      "invested": 1.0,
+      "turnover": 0.0
+    }
+  },
+  "win": {
+    "bought": 120,
+    "won": 50,
+    "rate": 0.4166666666666667,
+    "unsold": 22
+  },
+  "counts": {
+    "CK1": {
+      "bought": 120,
+      "sale_held": 3,
+      "unsold": 22
+    },
+    "population": {
+      "bought": 2655,
+      "limit_up": 4,
+      "sale_held": 34,
+      "unsold": 377
+    },
+    "valued_population": {
+      "bought": 803,
+      "sale_held": 13,
+      "unsold": 122
+    },
+    "smallest_assets": {
+      "bought": 120,
+      "sale_held": 2,
+      "unsold": 21
+    }
+  },
+  "unsold_share": 0.18333333333333332,
+  "invested": 0.9962274891241776,
+  "min_t": 2.0
+}
