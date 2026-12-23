@@ -1,0 +1,219 @@
+{
+  "rule": "/news?category=domestic&limit=100（依 next_cursor 往後翻到 D 之前為止，最多 40 頁）中台北發布日 = D（2026-12-22）且有 AI 判讀的前 5 則，API 順序",
+  "items": [
+    {
+      "id": "52757",
+      "title": "抓到了！台股反彈「自己人」瘋狂放空　融券連4增暴衝逾4萬張",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E6%8A%93%E5%88%B0%E4%BA%86-%E5%8F%B0%E8%82%A1%E5%8F%8D%E5%BD%88-%E8%87%AA%E5%B7%B1%E4%BA%BA-%E7%98%8B%E7%8B%82%E6%94%BE%E7%A9%BA-%E8%9E%8D%E5%88%B8%E9%80%A34%E5%A2%9E%E6%9A%B4%E8%A1%9D%E9%80%BE4%E8%90%AC%E5%BC%B5-155500874.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-22T15:55:00+00:00",
+      "summary": "台股近期反彈震盪，財經專家葉育碩指出盤面空方力道活躍，融券餘額連四日激增突破21萬張，短短四天累計增加逾4.3萬張。分析顯示，這波放空主力並非外資，而是市場上的「自己人」散戶與特定人，趁反彈急欲開空單",
+      "description": "台股近期反彈震盪，財經專家葉育碩指出盤面空方力道活躍，融券餘額連四日激增突破21萬張，短短四天累計增加逾4.3萬張。分析顯示，這波放空主力並非外資，而是市場上的「自己人」散戶與特定人，趁反彈急欲開空單",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "財經專家葉育碩指出盤面空方力道活躍，融券餘額連四日激增突破21萬張，四天累計增加逾4.3萬張。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "market",
+        "impact_rationale": "融券餘額連四日增加，專家指空方力道活躍。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "1ff50f6597d123c0439d9e473bfce0e5ab545673a5aca8ae860db13bb3e63c22",
+        "generated_at": "2026-12-22T18:01:17.451240+00:00"
+      }
+    },
+    {
+      "id": "52743",
+      "title": "美國祭晶片新法！阮慕驊點名鴻海、廣達　示警台廠恐面臨1衝擊",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.news.yahoo.com/%E7%BE%8E%E5%9C%8B%E7%A5%AD%E6%99%B6%E7%89%87%E6%96%B0%E6%B3%95-%E9%98%AE%E6%85%95%E9%A9%8A%E9%BB%9E%E5%90%8D%E9%B4%BB%E6%B5%B7-%E5%BB%A3%E9%81%94-%E7%A4%BA%E8%AD%A6%E5%8F%B0%E5%BB%A0%E6%81%90%E9%9D%A2%E8%87%A81%E8%A1%9D%E6%93%8A-150000814.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-22T15:00:00+00:00",
+      "summary": "《2026年出口管制現代化法案》（Export Controls Modernization Act of 2026）以於美國國會通過，並送交美國總統川普（Donald Trump），等待簽署實施。該",
+      "description": "《2026年出口管制現代化法案》（Export Controls Modernization Act of 2026）以於美國國會通過，並送交美國總統川普（Donald Trump），等待簽署實施。該",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2382",
+          "name": "廣達"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "《2026年出口管制現代化法案》已通過美國國會、待川普簽署；阮慕驊點名鴻海、廣達，示警台廠恐面臨衝擊。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2317",
+            "name": "鴻海",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題稱阮慕驊點名鴻海。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          },
+          {
+            "exchange": "TWSE",
+            "symbol": "2382",
+            "name": "廣達",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題稱阮慕驊點名廣達。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "theme",
+        "impact_rationale": "標題指阮慕驊示警台廠恐面臨衝擊。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "526419ba1358823360982a0dc942f945374618fef709bc3ad2ace6cbc82c476f",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      }
+    },
+    {
+      "id": "52738",
+      "title": "晶片出口管制法案衝擊AI類股　美股開低",
+      "source": {
+        "name": "中央社",
+        "url": "https://www.cna.com.tw/news/afe/202612220316.aspx",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-22T14:49:05+00:00",
+      "summary": "（中央社紐約22日綜合外電報導）美國國會通過晶片出口管制法案，以限制中國取得先進科技，再度引發市場對人工智慧（AI）相關投資的疑慮，美股主要指數今天開低。",
+      "description": "（中央社紐約22日綜合外電報導）美國國會通過晶片出口管制法案，以限制中國取得先進科技，再度引發市場對人工智慧（AI）相關投資的疑慮，美股主要指數今天開低。",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "美國國會通過限制中國取得先進科技的晶片出口管制法案，引發市場對AI投資疑慮，美股主要指數開低。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "晶片出口管制與AI類股題材連想。",
+            "confidence": "low",
+            "verified": false,
+            "source_check": "not_mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "market",
+        "impact_rationale": "原文指法案引發AI投資疑慮，美股主要指數開低。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "517d0b2fd64315adc0e5d82c4b69726f3f737a9012839a6d0b803f8ae4d171c4",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      }
+    },
+    {
+      "id": "52744",
+      "title": "美股早盤／晶片管制法案引擔憂！美股3跌1漲「費半重挫5%」　ASML跌5%、台積電ADR也跌4%",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E7%BE%8E%E8%82%A1%E6%97%A9%E7%9B%A4-%E6%99%B6%E7%89%87%E7%AE%A1%E5%88%B6%E6%B3%95%E6%A1%88%E5%BC%95%E6%93%94%E6%86%82-%E7%BE%8E%E8%82%A13%E8%B7%8C1%E6%BC%B2-%E8%B2%BB%E5%8D%8A%E9%87%8D%E6%8C%AB5-asml%E8%B7%8C5-144900893.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-22T14:49:00+00:00",
+      "summary": "[FTNN新聞網]記者王凱暄／綜合報導美參眾兩院於美東時間21日無異議通過堪稱「史上最嚴格」的晶片出口管制法案，此法案以包裹形式整合了三部法案，分別為人工...",
+      "description": "[FTNN新聞網]記者王凱暄／綜合報導美參眾兩院於美東時間21日無異議通過堪稱「史上最嚴格」的晶片出口管制法案，此法案以包裹形式整合了三部法案，分別為人工...",
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2330",
+          "name": "台積電"
+        }
+      ],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "晶片出口管制法案引擔憂，美股早盤標題指「費半重挫5%」，ASML跌5%、台積電ADR跌4%。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2330",
+            "name": "台積電",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題點名台積電ADR下跌4%。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "theme",
+        "impact_rationale": "標題指法案引擔憂，費半、ASML與台積電ADR下跌。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "bc58414d73fe5faa7366583a780c6d93f7f1b671449839452fd7cae94f6e3d70",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      }
+    },
+    {
+      "id": "52745",
+      "title": "台股年底5萬遙不可及？網敲碗問「五萬雞排之約」怎麼領　哲哲親曝免排隊關鍵",
+      "source": {
+        "name": "Yahoo奇摩股市",
+        "url": "https://tw.stock.yahoo.com/news/%E5%8F%B0%E8%82%A1%E5%B9%B4%E5%BA%955%E8%90%AC%E9%81%99%E4%B8%8D%E5%8F%AF%E5%8F%8A-%E7%B6%B2%E6%95%B2%E7%A2%97%E5%95%8F-%E4%BA%94%E8%90%AC%E9%9B%9E%E6%8E%92%E4%B9%8B%E7%B4%84-%E6%80%8E%E9%BA%BC%E9%A0%98-%E5%93%B2%E5%93%B2%E8%A6%AA%E6%9B%9D%E5%85%8D%E6%8E%92%E9%9A%8A%E9%97%9C%E9%8D%B5-144500743.html",
+        "url_kind": "item"
+      },
+      "published_at": "2026-12-22T14:45:00+00:00",
+      "summary": "[FTNN新聞網]記者陳崴淩／綜合報導台股今（22）日開高走低，中午過後賣壓出籠，終場翻黑收在38667.49點，加權指數大跌853.20點、跌幅2.16%，再度失守3萬9關卡...",
+      "description": "[FTNN新聞網]記者陳崴淩／綜合報導台股今（22）日開高走低，中午過後賣壓出籠，終場翻黑收在38667.49點，加權指數大跌853.20點、跌幅2.16%，再度失守3萬9關卡...",
+      "instruments": [],
+      "themes": [],
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "台股22日開高走低，收在38667.49點，大跌853.20點、跌幅2.16%，失守3萬9關卡。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "negative",
+        "impact_scope": "market",
+        "impact_rationale": "原文指賣壓出籠，加權指數大跌並失守3萬9關卡。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "efbd305f40bf774f5bd3189be37d6c2af30fd28ef067f4093364b03c1fa11bc8",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      }
+    }
+  ]
+}

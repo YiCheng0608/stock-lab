@@ -1,0 +1,272 @@
+{
+  "id": "52743",
+  "canonical_key": "news:yahoo_tw:1f7d5974962ce6058bfd9d1a4f3531f1fc228156e2af1e19e331a13006eae3e9",
+  "dedupe_cluster_id": "news-title:d43653e1c690e1910a2547b57c127636",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.news.yahoo.com/%E7%BE%8E%E5%9C%8B%E7%A5%AD%E6%99%B6%E7%89%87%E6%96%B0%E6%B3%95-%E9%98%AE%E6%85%95%E9%A9%8A%E9%BB%9E%E5%90%8D%E9%B4%BB%E6%B5%B7-%E5%BB%A3%E9%81%94-%E7%A4%BA%E8%AD%A6%E5%8F%B0%E5%BB%A0%E6%81%90%E9%9D%A2%E8%87%A81%E8%A1%9D%E6%93%8A-150000814.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "美國祭晶片新法！阮慕驊點名鴻海、廣達　示警台廠恐面臨1衝擊",
+  "summary": "《2026年出口管制現代化法案》（Export Controls Modernization Act of 2026）以於美國國會通過，並送交美國總統川普（Donald Trump），等待簽署實施。該",
+  "description": "《2026年出口管制現代化法案》（Export Controls Modernization Act of 2026）以於美國國會通過，並送交美國總統川普（Donald Trump），等待簽署實施。該",
+  "summary_preview": "《2026年出口管制現代化法案》（Export Controls Modernization Act of 2026）以於美國國會通過，並送交美國總統川普（Donald Trump），等待簽署實施。該",
+  "language": "zh-Hant",
+  "published_at": "2026-12-22T15:00:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-22T15:00:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-22T15:00:00+00:00",
+        "utc": "2026-12-22T15:00:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-22T16:00:20.812011+00:00",
+        "utc": "2026-12-22T16:00:20.812011+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-23T11:16:33.187912+00:00",
+    "legacy": {
+      "published_at": "2026-12-22T15:00:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-22T15:00:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-22T16:00:20.812011+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-23T11:16:33.187912+00:00",
+  "collected_at": "2026-12-22T16:00:20.812011+00:00",
+  "symbols": [
+    "TWSE:2382"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2382",
+      "name": "廣達"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "08597e369ff307b5412788644423bdbb6ea165725a0e7de2488853da1f3409b6",
+  "detail_url": "/news/52743",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "《2026年出口管制現代化法案》已通過美國國會、待川普簽署；阮慕驊點名鴻海、廣達，示警台廠恐面臨衝擊。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2317",
+        "name": "鴻海",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題稱阮慕驊點名鴻海。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      },
+      {
+        "exchange": "TWSE",
+        "symbol": "2382",
+        "name": "廣達",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題稱阮慕驊點名廣達。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "negative",
+    "impact_scope": "theme",
+    "impact_rationale": "標題指阮慕驊示警台廠恐面臨衝擊。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "526419ba1358823360982a0dc942f945374618fef709bc3ad2ace6cbc82c476f",
+    "generated_at": "2026-12-22T16:01:10.148295+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 25324,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-22T16:00:20.812011"
+  }
+}

@@ -1,0 +1,5192 @@
+{
+  "items": [
+    {
+      "id": "52624",
+      "canonical_key": "official-event:ffc9a3ae3a373c793eec8e389a11905020b319de40e4c00d3171d31657a478b4",
+      "dedupe_cluster_id": "official-event:ffc9a3ae3a373c793eec8e389a11905020b319de40e4c00d3171d31657a478b4",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司取得有價證券（發言時間 18:53:22）",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.218528+00:00",
+            "utc": "2026-12-22T13:32:30.218528+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.431531+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.218528+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.431531+00:00",
+      "collected_at": "2026-12-22T13:32:30.218528+00:00",
+      "symbols": [
+        "2323"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2323",
+          "name": "中環"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-427c8d2e58996415",
+          "display_name": "光電"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-427c8d2e58996415"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "33ea792baefecf63682b6c8b73ced5fdfaf56ade1e7661d36775fc2e387f10c8",
+      "detail_url": "/news/52624",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告取得有價證券。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未寫公司名稱、標的與金額，無法判斷方向。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "d7975ac5690ac916500c50eb334c0d1cff5b9ae5acbc5e3163f85df55db3628d",
+        "generated_at": "2026-12-22T18:01:40.967749+00:00"
+      },
+      "provenance": {
+        "event_id": 25422,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52556",
+      "canonical_key": "official-event:ff53dec5eb4d53df1cf5f72e399187866b66c369ee9ac088f0feb188b83a5939",
+      "dedupe_cluster_id": "official-event:ff53dec5eb4d53df1cf5f72e399187866b66c369ee9ac088f0feb188b83a5939",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代子公司矽品精密工業(股)公司公告取得營業用機器設備達十億元（發言時間 16:45:45）",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.114665+00:00",
+            "utc": "2026-12-22T13:32:30.114665+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.434862+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.114665+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.434862+00:00",
+      "collected_at": "2026-12-22T13:32:30.114665+00:00",
+      "symbols": [
+        "3711"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "3711",
+          "name": "日月光投控"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-1858340d045a575f",
+          "display_name": "半導體"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-1858340d045a575f"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "979172045b457ad6eb54221a6d3ecb827f0607ea9c56c84b6468d84b4ff74b70",
+      "detail_url": "/news/52556",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司代子公司矽品精密公告取得營業用機器設備達十億元。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "3711",
+            "name": "日月光投控",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "公告涉及子公司矽品精密，推得母公司為日月光投控。",
+            "confidence": "medium",
+            "verified": false,
+            "source_check": "not_mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "positive",
+        "impact_scope": "instrument",
+        "impact_rationale": "子公司矽品取得營業用機器設備達十億元，推論為營運設備投資。",
+        "unsupported": false,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "2a57fc709021a724296cef682a125d62091afe2fb1f76b38764f1605e5c7f772",
+        "generated_at": "2026-12-22T16:01:35.718523+00:00"
+      },
+      "provenance": {
+        "event_id": 25354,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52568",
+      "canonical_key": "official-event:ff4b9a175d5227feccdf59b3ed04bb322e07d81430f5c71c042cd0aae688e4f8",
+      "dedupe_cluster_id": "official-event:ff4b9a175d5227feccdf59b3ed04bb322e07d81430f5c71c042cd0aae688e4f8",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "富邦金控代子公司富邦證券公告擬取得富邦金融控股股份有限公司\r\n無擔保普通公司債(補充114/10/23公告)",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.131683+00:00",
+            "utc": "2026-12-22T13:32:30.131683+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.438285+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.131683+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.438285+00:00",
+      "collected_at": "2026-12-22T13:32:30.131683+00:00",
+      "symbols": [
+        "2881"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2881",
+          "name": "富邦金"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-94d658309b8d4f69",
+          "display_name": "金融"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-94d658309b8d4f69"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "3a17886f724a3a08395a97e34287f5eeacd9cdfd1f27abe77d65425af3a4ae0a",
+      "detail_url": "/news/52568",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "富邦金控代子公司富邦證券公告擬取得富邦金控無擔保普通公司債（補充114/10/23公告）。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2881",
+            "name": "富邦金",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題直接點名富邦金控及其子公司富邦證券。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "屬子公司擬取得母公司公司債的補充公告，未載金額與條件，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "501911e1a4813bfaef8fa3a9c0d8d691f086f4b0e980c499c33103b64bfd3437",
+        "generated_at": "2026-12-22T16:02:03.012641+00:00"
+      },
+      "provenance": {
+        "event_id": 25366,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52527",
+      "canonical_key": "official-event:fae65be1839f8f2752682fa3de0de04f0770475ed4ef4a6529a97a61c23c3f5a",
+      "dedupe_cluster_id": "official-event:fae65be1839f8f2752682fa3de0de04f0770475ed4ef4a6529a97a61c23c3f5a",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代重要子公司Unitech America Inc.公告董事會決議股利分派情形",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.059819+00:00",
+            "utc": "2026-12-22T13:32:30.059819+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.441353+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.059819+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.441353+00:00",
+      "collected_at": "2026-12-22T13:32:30.059819+00:00",
+      "symbols": [
+        "3652"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "3652",
+          "name": "精聯"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-d60be8febbae1cd6",
+          "display_name": "電腦及週邊"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-d60be8febbae1cd6"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "bf3621e202e301a63d41021e9b3953bba4cf3ed604f2ab6a4b56e26296a53474",
+      "detail_url": "/news/52527",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公告代重要子公司Unitech America Inc.董事會決議股利分派情形。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅有標題，未說明股利分派內容。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "f37f2444e4454d3f2299d22966528e16bdb683a43978948ea50d48f2f9482485",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      },
+      "provenance": {
+        "event_id": 25325,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52502",
+      "canonical_key": "official-event:f98af3e0f0fb1b55ed66d339815ac95aa4daef5807ddeb15bf5b5aa0ab7a1afc",
+      "dedupe_cluster_id": "official-event:f98af3e0f0fb1b55ed66d339815ac95aa4daef5807ddeb15bf5b5aa0ab7a1afc",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "本公司受邀參加兆豐證券所舉辦之法人說明會",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.005435+00:00",
+            "utc": "2026-12-22T13:32:30.005435+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.444411+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.005435+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.444411+00:00",
+      "collected_at": "2026-12-22T13:32:30.005435+00:00",
+      "symbols": [
+        "2485"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2485",
+          "name": "兆赫"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-657bfca32dacb091",
+          "display_name": "通信網路"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-657bfca32dacb091"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "01e1cd1008356724d7111e6f5d96ae9550ac2a1a057182e3f16b426e824d1c07",
+      "detail_url": "/news/52502",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司受邀參加兆豐證券舉辦的法人說明會。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明受邀公司與說明會內容，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "f69d7f7476e74f2c81a74616f055ceb352f6c16ae40089eb9236ae4919244e4f",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25300,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52514",
+      "canonical_key": "official-event:f97232ecdfcb16cc78eac3b3cbd960347640ae999f920bd8b4e57b23b5274a23",
+      "dedupe_cluster_id": "official-event:f97232ecdfcb16cc78eac3b3cbd960347640ae999f920bd8b4e57b23b5274a23",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "本公司受邀參加元大證券所舉辦之線上法說會",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.022570+00:00",
+            "utc": "2026-12-22T13:32:30.022570+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.447426+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.022570+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.447426+00:00",
+      "collected_at": "2026-12-22T13:32:30.022570+00:00",
+      "symbols": [
+        "2101"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2101",
+          "name": "南港"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-cb36c72bfd3b425e",
+          "display_name": "橡膠"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-cb36c72bfd3b425e"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "d52adc8a7b9641212bc5576d7db91ed3a64a2b8c26a88e44e4572cad2b3d8b55",
+      "detail_url": "/news/52514",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司受邀參加元大證券舉辦的線上法說會。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明受邀公司與法說會內容，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "a0b0c73660873fecec1477c8d25a8df0260dc44fc011a46fbeef2c0acc9057d0",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25312,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52551",
+      "canonical_key": "official-event:f8dedf1bc4b4e79f852e9f9e7a6a6a7bf92805c3faa9f4eafa227bb8150c6351",
+      "dedupe_cluster_id": "official-event:f8dedf1bc4b4e79f852e9f9e7a6a6a7bf92805c3faa9f4eafa227bb8150c6351",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代子公司蘇州嘉吉/科德/嘉財/艾普來/百宏/嘉皇/嘉駿 \r\n公告一年內累積處分同一有價證券達實收資本額20%",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.106309+00:00",
+            "utc": "2026-12-22T13:32:30.106309+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.451044+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.106309+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.451044+00:00",
+      "collected_at": "2026-12-22T13:32:30.106309+00:00",
+      "symbols": [
+        "5215"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "5215",
+          "name": "科嘉-KY"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-d60be8febbae1cd6",
+          "display_name": "電腦及週邊"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-d60be8febbae1cd6"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "79e287db201b1bdb0733031d2ad853ba8b222ebac13bf75f6dea92d199b39f25",
+      "detail_url": "/news/52551",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司代子公司蘇州嘉吉等公告一年內累積處分同一有價證券達實收資本額20%。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "標題未寫處分標的、金額與損益，無法判斷方向。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "e052f8651c53e157d369972f22a51205b4c0944c8b7122f4c74a0081ebb57b0f",
+        "generated_at": "2026-12-22T16:01:35.718523+00:00"
+      },
+      "provenance": {
+        "event_id": 25349,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52646",
+      "canonical_key": "official-event:f73cc591468d791dbb4739b5ab4495d23f7e3e1800ea977bc324512419b42a0c",
+      "dedupe_cluster_id": "official-event:f73cc591468d791dbb4739b5ab4495d23f7e3e1800ea977bc324512419b42a0c",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "本公司依據公開發行公司資金貸與及背書保證處理準則第二十二條\r\n第一項第三款規定公告",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.263944+00:00",
+            "utc": "2026-12-22T13:32:30.263944+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.454307+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.263944+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.454307+00:00",
+      "collected_at": "2026-12-22T13:32:30.263944+00:00",
+      "symbols": [
+        "3162"
+      ],
+      "instruments": [
+        {
+          "exchange": "TPEx",
+          "symbol": "3162",
+          "name": "精確"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-b3e4fde64ad389a7",
+          "display_name": "電機機械"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-b3e4fde64ad389a7"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "3a3b79c663dc28a2fd825b44966be08f53797a62dde07a1a5880cd5852dcc14b",
+      "detail_url": "/news/52646",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司依資金貸與及背書保證處理準則第二十二條第一項第三款規定公告。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未指明公司、對象與金額。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "5f50708571b1554d93da41a1631a122c57012a46ea2b1f97aeca2f9b4d36d9bf",
+        "generated_at": "2026-12-22T18:02:02.479526+00:00"
+      },
+      "provenance": {
+        "event_id": 25444,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52528",
+      "canonical_key": "official-event:f5daefff12cf19cc5df31d093fc217ab3df368615045200ff983a9668304933c",
+      "dedupe_cluster_id": "official-event:f5daefff12cf19cc5df31d093fc217ab3df368615045200ff983a9668304933c",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代重要子公司Unitech America Inc.公告決議不發放股利",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.062445+00:00",
+            "utc": "2026-12-22T13:32:30.062445+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.458465+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.062445+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.458465+00:00",
+      "collected_at": "2026-12-22T13:32:30.062445+00:00",
+      "symbols": [
+        "3652"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "3652",
+          "name": "精聯"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-d60be8febbae1cd6",
+          "display_name": "電腦及週邊"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-d60be8febbae1cd6"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "ddfd546fec0d10b8f1f8d862c636861af40284a403e865e720d602af523059f3",
+      "detail_url": "/news/52528",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公告代重要子公司Unitech America Inc.決議不發放股利。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅有標題，無法判斷子公司不發股利對母公司的影響。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "c75b5eaebc1c445048cdbb84c9496645e0bb9cb8c00b246cd667b2febdc6da0d",
+        "generated_at": "2026-12-22T16:01:10.148295+00:00"
+      },
+      "provenance": {
+        "event_id": 25326,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52613",
+      "canonical_key": "official-event:f467ff13e6053ab35da7e3eb2ecd72138e6ccfaa1aca97f86743899179954d91",
+      "dedupe_cluster_id": "official-event:f467ff13e6053ab35da7e3eb2ecd72138e6ccfaa1aca97f86743899179954d91",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司向關係人取得不動產使用權資產",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.201117+00:00",
+            "utc": "2026-12-22T13:32:30.201117+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.461568+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.201117+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.461568+00:00",
+      "collected_at": "2026-12-22T13:32:30.201117+00:00",
+      "symbols": [
+        "3543"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "3543",
+          "name": "州巧"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-427c8d2e58996415",
+          "display_name": "光電"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-427c8d2e58996415"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "18177ea6fdca7743d64e45d1e2f9ce71c935e65b2bd6551dc829d746e962181b",
+      "detail_url": "/news/52613",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告向關係人取得不動產使用權資產。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "標題未寫公司、金額與條件，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "e4d2a0a8945c9c2ce1999ea9f92e4889837e8c8798c4d15cbd940ce68d810d61",
+        "generated_at": "2026-12-22T18:01:17.451240+00:00"
+      },
+      "provenance": {
+        "event_id": 25411,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52515",
+      "canonical_key": "official-event:f45a2129eac866b01e88931b52fbebdd587e5f813d8aba110335c0a9b1a4bf47",
+      "dedupe_cluster_id": "official-event:f45a2129eac866b01e88931b52fbebdd587e5f813d8aba110335c0a9b1a4bf47",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代子公司統一精工股份有限公司更正\r\n取得不動產使用權資產(租期調整)",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.024017+00:00",
+            "utc": "2026-12-22T13:32:30.024017+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.464548+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.024017+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.464548+00:00",
+      "collected_at": "2026-12-22T13:32:30.024017+00:00",
+      "symbols": [
+        "2912"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2912",
+          "name": "統一超"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-08bca509e5c168ba",
+          "display_name": "貿易百貨"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-08bca509e5c168ba"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "6a1f2b49bfce3e46a8976a54e9ee4ea00f6b34c9b6067a7f024b82ed6c6db099",
+      "detail_url": "/news/52515",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司代子公司統一精工更正取得不動產使用權資產公告(租期調整)。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "1216",
+            "name": "統一",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題點名子公司統一精工，依名稱推測與統一企業相關。",
+            "confidence": "low",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅知更正使用權資產公告，未揭露金額與影響。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "2d012ac7074cddf33795993e210f29ec6bce60af0d82b2cc70feee9e20de3d5b",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25313,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52537",
+      "canonical_key": "official-event:f4444cd3a956d8132ab44c660be5ee6c79abd80abdf526e694b4aa927e2cbfd7",
+      "dedupe_cluster_id": "official-event:f4444cd3a956d8132ab44c660be5ee6c79abd80abdf526e694b4aa927e2cbfd7",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司辦理庫藏股註銷減資變更登記完成",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.085698+00:00",
+            "utc": "2026-12-22T13:32:30.085698+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.467534+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.085698+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.467534+00:00",
+      "collected_at": "2026-12-22T13:32:30.085698+00:00",
+      "symbols": [
+        "6698"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "6698",
+          "name": "旭暉應材"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-5cb7c92a21d967ab",
+          "display_name": "其他電子"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-5cb7c92a21d967ab"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "c09bbea41625a562402aef80cf5f167e9ce144b3552b4465a597e9ef6169391d",
+      "detail_url": "/news/52537",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告辦理庫藏股註銷減資變更登記完成。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅公告減資變更登記完成，未寫公司名稱與股數。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "268fa134c2912bc9169205721edea4c8bcbed0cc5ab3b00a2f964c0d281b692d",
+        "generated_at": "2026-12-22T16:01:35.718523+00:00"
+      },
+      "provenance": {
+        "event_id": 25335,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52476",
+      "canonical_key": "official-event:f2e4112a81328a32ab8dd89cd43b7879cc26bdaaff474ce1a23288d15cb290b6",
+      "dedupe_cluster_id": "official-event:f2e4112a81328a32ab8dd89cd43b7879cc26bdaaff474ce1a23288d15cb290b6",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司受邀參加康和證券線上法人說明會",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:29.951436+00:00",
+            "utc": "2026-12-22T13:32:29.951436+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.470504+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:29.951436+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.470504+00:00",
+      "collected_at": "2026-12-22T13:32:29.951436+00:00",
+      "symbols": [
+        "1301"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "1301",
+          "name": "台塑"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-17a9540aad5c19fa",
+          "display_name": "塑膠"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-17a9540aad5c19fa"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "72e9f91e8842a80d721647cf5a783ed557e2471b508ec8d86cc7c57447a39f81",
+      "detail_url": "/news/52476",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告受邀參加康和證券線上法人說明會。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅公告參加法說會，未載明公司名稱與營運內容。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "75a62da9abaad4a25e9ede2f40ab8781099cadc8559bdb34a9486d2d71f22a67",
+        "generated_at": "2026-12-22T14:01:46.759828+00:00"
+      },
+      "provenance": {
+        "event_id": 25274,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52649",
+      "canonical_key": "official-event:f28c6961098d7bb1494aa8b5c7bbc2613b29ee2c3dad29b174d418cd6ba821d2",
+      "dedupe_cluster_id": "official-event:f28c6961098d7bb1494aa8b5c7bbc2613b29ee2c3dad29b174d418cd6ba821d2",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代子公司湖北精確新能源科技有限公司依公開發行公司\r\n資金貸與及背書保證處理準則第二十五條第一項第四款規定公告",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.268320+00:00",
+            "utc": "2026-12-22T13:32:30.268320+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.473461+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.268320+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.473461+00:00",
+      "collected_at": "2026-12-22T13:32:30.268320+00:00",
+      "symbols": [
+        "3162"
+      ],
+      "instruments": [
+        {
+          "exchange": "TPEx",
+          "symbol": "3162",
+          "name": "精確"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-b3e4fde64ad389a7",
+          "display_name": "電機機械"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-b3e4fde64ad389a7"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "1533a8fa53bbaa4e1801385ae1eb37bad86fd0165c6bf7d212d25b31213cbb11",
+      "detail_url": "/news/52649",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "代子公司湖北精確新能源科技依資金貸與及背書保證處理準則第二十五條第一項第四款規定公告。",
+        "symbol_candidates": [
+          {
+            "exchange": "TPEx",
+            "symbol": "3162",
+            "name": "精確",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "公告代子公司湖北精確新能源科技發布，名稱指向精確。",
+            "confidence": "medium",
+            "verified": false,
+            "source_check": "mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅有法規依據，未揭露對象與金額。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "1c857930137519029fda82e8e748b53f1583d46e92f892c07a4df47e89904013",
+        "generated_at": "2026-12-22T18:02:02.479526+00:00"
+      },
+      "provenance": {
+        "event_id": 25447,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52519",
+      "canonical_key": "official-event:f1ac450a8a732140496f88bafc80984829fafed130a24857187e1e3cbf3e2e36",
+      "dedupe_cluster_id": "official-event:f1ac450a8a732140496f88bafc80984829fafed130a24857187e1e3cbf3e2e36",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司董事會通過捐贈統一棒球隊(股)公司事宜",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.032922+00:00",
+            "utc": "2026-12-22T13:32:30.032922+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.476452+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.032922+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.476452+00:00",
+      "collected_at": "2026-12-22T13:32:30.032922+00:00",
+      "symbols": [
+        "1216"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "1216",
+          "name": "統一"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-206d1b19286222a7",
+          "display_name": "食品"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-206d1b19286222a7"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "e1ec7be5cdc1cbf1fa21f0fd5680dc7f3b7062554ddf6c463f489449d20eb0ac",
+      "detail_url": "/news/52519",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司董事會通過捐贈統一棒球隊公司事宜。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明公告公司與捐贈金額，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "7f9830d3882436ab01677c9adafd8b3767ce0c27ac178dfa4dc644d67988d0a9",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25317,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52488",
+      "canonical_key": "official-event:efcd3c5db344f5e6c839827dde76eaed9779c603e77cf939e424acad6b6d7501",
+      "dedupe_cluster_id": "official-event:efcd3c5db344f5e6c839827dde76eaed9779c603e77cf939e424acad6b6d7501",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "本公司取得供營業用機器設備公告",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:29.984092+00:00",
+            "utc": "2026-12-22T13:32:29.984092+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.479419+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:29.984092+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.479419+00:00",
+      "collected_at": "2026-12-22T13:32:29.984092+00:00",
+      "symbols": [
+        "3661"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "3661",
+          "name": "世芯-KY"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-1858340d045a575f",
+          "display_name": "半導體"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-1858340d045a575f"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "a2fcdbffb27697a86ceec9755ff9a8da0880e6334865b1be2e37af5385dbf8bc",
+      "detail_url": "/news/52488",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告取得供營業用機器設備。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明公司名稱、交易金額及對象，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "60d201eb1b7a56dd40e61dcd187331720ab55605b6f18a8e8bbd2054cd85e3d2",
+        "generated_at": "2026-12-22T14:01:46.759828+00:00"
+      },
+      "provenance": {
+        "event_id": 25286,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52634",
+      "canonical_key": "official-event:ef6fc9872e98a10501b4aa53a7b50c29e2897ff212b6fdf455d2cf817e18caf5",
+      "dedupe_cluster_id": "official-event:ef6fc9872e98a10501b4aa53a7b50c29e2897ff212b6fdf455d2cf817e18caf5",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "代子公司Foxconn EV Netherlands Axle System B.V.公告取得ZF Foxconn \r\nChassis Modules GmbH特別股",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.234189+00:00",
+            "utc": "2026-12-22T13:32:30.234189+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.482416+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.234189+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.482416+00:00",
+      "collected_at": "2026-12-22T13:32:30.234189+00:00",
+      "symbols": [
+        "2317"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2317",
+          "name": "鴻海"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-5cb7c92a21d967ab",
+          "display_name": "其他電子"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-5cb7c92a21d967ab"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "0ea3f26959d5ebe2ab1e356de0a6ed28a627a4a29d67c1f4ac7783df99907c6d",
+      "detail_url": "/news/52634",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "代子公司Foxconn EV Netherlands Axle System公告取得ZF Foxconn Chassis Modules特別股。",
+        "symbol_candidates": [
+          {
+            "exchange": "TWSE",
+            "symbol": "2317",
+            "name": "鴻海",
+            "listing": "listed",
+            "exchange_corrected": false,
+            "reason": "標題點名Foxconn旗下子公司取得特別股，對應鴻海。",
+            "confidence": "high",
+            "verified": false,
+            "source_check": "not_mentioned"
+          }
+        ],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "僅寫取得特別股，未寫金額與條件，無法判斷方向。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "521e29c9f80981ae0868f183cc287e9efccb6f45663b8fb05805bc3cced3bf55",
+        "generated_at": "2026-12-22T18:01:40.967749+00:00"
+      },
+      "provenance": {
+        "event_id": 25432,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52659",
+      "canonical_key": "official-event:ef2788a76dc5d646af56d404bf708c6d8ef9b8db951776e75b4d27263cf610ce",
+      "dedupe_cluster_id": "official-event:ef2788a76dc5d646af56d404bf708c6d8ef9b8db951776e75b4d27263cf610ce",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司董事會重大決議事項",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.282722+00:00",
+            "utc": "2026-12-22T13:32:30.282722+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.485502+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.282722+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.485502+00:00",
+      "collected_at": "2026-12-22T13:32:30.282722+00:00",
+      "symbols": [
+        "3687"
+      ],
+      "instruments": [
+        {
+          "exchange": "TPEx",
+          "symbol": "3687",
+          "name": "歐買尬"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-622a959665312ecd",
+          "display_name": "數位雲端"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-622a959665312ecd"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "ebc79c83289d1ac2a8c1101df406314d3cad5a3865ab43af0093121e2b67ccf1",
+      "detail_url": "/news/52659",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告董事會重大決議事項。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未說明決議內容。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "ac2dfd94ecda1109b86c550c7769afbf2f5e8a63a94d9f02fc55d310287c1dce",
+        "generated_at": "2026-12-22T18:02:02.479526+00:00"
+      },
+      "provenance": {
+        "event_id": 25457,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52501",
+      "canonical_key": "official-event:ec3bd96a69016c3609d20c1d79c5e169555abfff11b64bbc643d3a54dabcef2f",
+      "dedupe_cluster_id": "official-event:ec3bd96a69016c3609d20c1d79c5e169555abfff11b64bbc643d3a54dabcef2f",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "本公司受邀參加凱基證券舉辦之線上法人說明會",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.003611+00:00",
+            "utc": "2026-12-22T13:32:30.003611+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.488462+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.003611+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.488462+00:00",
+      "collected_at": "2026-12-22T13:32:30.003611+00:00",
+      "symbols": [
+        "2367"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "2367",
+          "name": "燿華"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-619f4b496b333d8f",
+          "display_name": "電子零組件"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-619f4b496b333d8f"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "826567e8e04f44b34ecc30187f038f1c424db7ac1c918ae1ab1d0d67b5cdf27f",
+      "detail_url": "/news/52501",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司受邀參加凱基證券舉辦的線上法人說明會。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明受邀公司與說明會內容，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "f35947074f96e6cc6d988c7ad851365f9449c66ee42abd03c8401d7ec2bd9df9",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25299,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    },
+    {
+      "id": "52509",
+      "canonical_key": "official-event:ec0aa3c10b0197eab39fcd437dcd070a9c19b35509b1b1ac7bba0bda0fd6aeca",
+      "dedupe_cluster_id": "official-event:ec0aa3c10b0197eab39fcd437dcd070a9c19b35509b1b1ac7bba0bda0fd6aeca",
+      "category": "company",
+      "source_kind": "official_disclosure",
+      "source_name": "MOPS",
+      "source": {
+        "name": "MOPS",
+        "url": "https://mops.twse.com.tw/mops/api/t05st02",
+        "url_kind": "feed"
+      },
+      "source_item_id": null,
+      "title": "公告本公司會計主管異動",
+      "summary": null,
+      "description": null,
+      "summary_preview": null,
+      "language": "zh-Hant",
+      "published_at": null,
+      "event_at": null,
+      "event_date": "2026-12-22",
+      "display_time": "2026-12-22T00:00:00",
+      "time_basis": "event_date",
+      "time_precision": "date",
+      "time_consistency": "verified",
+      "product_time": {
+        "version": "product-time/v1",
+        "scope": "news_item",
+        "availability_truth": "not_asserted",
+        "timezone_policy": {
+          "display_timezone": "Asia/Taipei",
+          "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+          "date_only": "calendar_date_without_timezone_conversion",
+          "naive_or_missing": "unknown_with_reason"
+        },
+        "roles": {
+          "market_date": {
+            "role": "market_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_market_date_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "event_date": {
+            "role": "event_date",
+            "status": "known",
+            "precision": "date",
+            "value": "2026-12-22",
+            "utc": null,
+            "date": "2026-12-22",
+            "source": "news_item.event_date",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "calendar_date_no_timezone_conversion"
+          },
+          "event_at": {
+            "role": "event_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.event_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_event_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "published_at": {
+            "role": "published_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item.published_at",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_published_at_not_display_basis",
+            "timezone_policy": "not_applicable"
+          },
+          "first_available_at": {
+            "role": "first_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_first_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "collected_at": {
+            "role": "collected_at",
+            "status": "known",
+            "precision": "instant",
+            "value": "2026-12-22T13:32:30.015679+00:00",
+            "utc": "2026-12-22T13:32:30.015679+00:00",
+            "date": null,
+            "source": "news_item.collected_at",
+            "evidence": null,
+            "ref": null,
+            "reason": null,
+            "timezone_policy": "source_offset_normalized_to_UTC"
+          },
+          "revision_available_at": {
+            "role": "revision_available_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_revision_available_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "decision_at": {
+            "role": "decision_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_decision_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "generated_at": {
+            "role": "generated_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_generated_at_not_persisted",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_at": {
+            "role": "earliest_execution_at",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_at_not_applicable",
+            "timezone_policy": "not_applicable"
+          },
+          "earliest_execution_date": {
+            "role": "earliest_execution_date",
+            "status": "unknown",
+            "precision": "none",
+            "value": null,
+            "utc": null,
+            "date": null,
+            "source": "news_item",
+            "evidence": null,
+            "ref": null,
+            "reason": "news_earliest_execution_date_not_applicable",
+            "timezone_policy": "not_applicable"
+          }
+        },
+        "response_generated_at": "2026-12-23T11:16:12.491576+00:00",
+        "legacy": {
+          "published_at": null,
+          "event_at": null,
+          "event_date": "2026-12-22",
+          "display_time": "2026-12-22T00:00:00",
+          "time_basis": "event_date",
+          "time_precision": "date",
+          "time_consistency": "verified",
+          "collected_at": "2026-12-22T13:32:30.015679+00:00"
+        },
+        "limitations": [
+          "This is a read-time product projection; it does not assert source availability truth.",
+          "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+          "A collection timestamp does not prove when the source first became available.",
+          "Historical decision and generation times are not persisted by the NewsItem projection."
+        ]
+      },
+      "response_generated_at": "2026-12-23T11:16:12.491576+00:00",
+      "collected_at": "2026-12-22T13:32:30.015679+00:00",
+      "symbols": [
+        "7827"
+      ],
+      "instruments": [
+        {
+          "exchange": "TWSE",
+          "symbol": "7827",
+          "name": "漢康-KY創"
+        }
+      ],
+      "themes": [
+        {
+          "theme_id": "official-industry-17661791d0d765c5",
+          "display_name": "生技醫療"
+        }
+      ],
+      "theme_ids": [
+        "official-industry-17661791d0d765c5"
+      ],
+      "impact": {
+        "scope": "instrument",
+        "direction": "unknown",
+        "rationale": null,
+        "method": "default_unknown",
+        "confidence": "high"
+      },
+      "impact_scope": "instrument",
+      "impact_direction": "unknown",
+      "confidence": "high",
+      "status": "active",
+      "content_hash": "5384969dbe0ea08a10834a546b2f76766c00237c4523dcc233779370273ebf80",
+      "detail_url": "/news/52509",
+      "ai": {
+        "inference": true,
+        "status": "done",
+        "summary": "公司公告會計主管異動。",
+        "symbol_candidates": [],
+        "hidden_symbol_candidates": [],
+        "candidate_check_version": "ai-candidate-source/v2",
+        "theme_candidates": [],
+        "impact_direction": "unknown",
+        "impact_scope": "instrument",
+        "impact_rationale": "未載明公司名稱與異動原因，無法判斷。",
+        "unsupported": true,
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "news_v4",
+        "input_hash": "88e67773ffed7f86b0edb316e051da3b741aee0c48fa1c671ee738e53035b271",
+        "generated_at": "2026-12-22T14:02:11.389486+00:00"
+      },
+      "provenance": {
+        "event_id": 25307,
+        "raw_payload_id": 25267,
+        "endpoint": "https://mops.twse.com.tw/mops/api/t05st02",
+        "data_as_of": "2026-12-22"
+      }
+    }
+  ],
+  "meta": {
+    "limit": 20,
+    "next_cursor": "eyJkaXNwbGF5X3RpbWUiOiIyMDI2LTEyLTIyVDAwOjAwOjAwIiwidGltZV9iYXNpcyI6ImV2ZW50X2RhdGUiLCJ0aW1lX3ByZWNpc2lvbiI6ImRhdGUiLCJjYW5vbmljYWxfa2V5Ijoib2ZmaWNpYWwtZXZlbnQ6ZWMwYWEzYzEwYjAxOTdlYWIzOWZjZDQzN2RjZDA3MGE5YzE5YjM1NTA5YjFiMWFjN2JiYTBiZGEwZmQ2YWVjYSIsImlkIjo1MjUwOX0",
+    "has_more": true,
+    "sort": "display_time_desc,time_basis_desc,time_precision_desc,canonical_key_desc,id_desc",
+    "data_as_of": "2026-12-22",
+    "total": 23159
+  }
+}

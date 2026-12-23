@@ -1,0 +1,337 @@
+{
+  "status": "done",
+  "kind": "short",
+  "title": "AI 短線名單",
+  "mark": "AI 推論，未經驗證",
+  "note": "短線：預期 1～5 個交易日，波動大。AI 推論，未經驗證，不是下單指示",
+  "today": "2026-12-23",
+  "session_date": "2026-12-23",
+  "list_date": "2026-12-22",
+  "is_today": true,
+  "briefing": {
+    "day": "2026-12-23",
+    "state": "empty",
+    "state_text": "今日無推薦",
+    "text": "今日無推薦",
+    "reason": null,
+    "reason_text": null,
+    "reading_id": 43,
+    "status": "done",
+    "trigger": "scheduler",
+    "pick_count": 0,
+    "generated_at": "2026-12-23T00:21:24.260105+00:00",
+    "generated_text": "08:21",
+    "list_date": "2026-12-22",
+    "stale": null
+  },
+  "reading_id": 43,
+  "input_hash": "d067a8b9300c7f26d7ac01e8dd1e961656855c63ae441f74c6d51bb8e7e2a3eb",
+  "prompt_version": "ai_short_v1",
+  "llm_model": "claude-sonnet-5-6",
+  "model_alias": "sonnet",
+  "pool_phase": "morning",
+  "cutoff_at": "2026-12-23T00:15:00+00:00",
+  "finished_at": "2026-12-23T00:21:24.260105+00:00",
+  "failure": null,
+  "missing_text": null,
+  "horizon_end": "2026-12-30",
+  "horizon_text": "短線到期 12/30",
+  "market": {
+    "stance": "bearish",
+    "stance_text": "偏空",
+    "confidence": "medium",
+    "confidence_text": "把握中",
+    "basis": [
+      "us",
+      "tx_night",
+      "news",
+      "taiex"
+    ],
+    "basis_text": "美股＞台指期夜盤＞隔夜消息＞加權指數",
+    "reasons": [
+      {
+        "text": "費半重挫4.57%、那斯達克跌1.08%、標普500跌0.42%，推論台股電子權值股開盤仍有壓力。",
+        "refs": [
+          {
+            "ref": "us:SOX",
+            "kind": "us",
+            "label": "美股 費半"
+          },
+          {
+            "ref": "us:IXIC",
+            "kind": "us",
+            "label": "美股 NASDAQ"
+          },
+          {
+            "ref": "us:SPX",
+            "kind": "us",
+            "label": "美股 S&P 500"
+          }
+        ]
+      },
+      {
+        "text": "台指期夜盤收38592、跌334點（-0.86%），盤中低點38053，推論市場尚未消化完利空，波動偏大。",
+        "refs": [
+          {
+            "ref": "tx:night",
+            "kind": "tx",
+            "label": "台指期夜盤"
+          }
+        ]
+      },
+      {
+        "text": "美國國會通過晶片出口管制法案、輝達遭降評、台積電ADR跌3.06%，據此推論半導體與AI鏈短線偏弱。",
+        "refs": [
+          {
+            "ref": "news:52793",
+            "kind": "news",
+            "news_id": 52793,
+            "label": "市場憂美中重啟晶片戰　美股收黑費半重挫逾4%"
+          },
+          {
+            "ref": "news:52758",
+            "kind": "news",
+            "news_id": 52758,
+            "label": "Nvidia credit rating cut by S&P Global due to ‘potential export-control violations’ and ‘executive o"
+          },
+          {
+            "ref": "news:52815",
+            "kind": "news",
+            "news_id": 52815,
+            "label": "台積電ADR22日下跌10.95美元跌幅3.06%折台股2299.12元"
+          },
+          {
+            "ref": "news:52823",
+            "kind": "news",
+            "news_id": 52823,
+            "label": "【盤前】輝達遭降評費半重挫4.57%！台指夜盤殺334點　台股恐續探底"
+          }
+        ]
+      },
+      {
+        "text": "加權指數22日跌2.16%、失守月線；中小型與網通股逆勢走強，推論資金轉向但尚不足以扭轉大盤偏空。",
+        "refs": [
+          {
+            "ref": "taiex",
+            "kind": "taiex",
+            "label": "加權指數"
+          },
+          {
+            "ref": "news:52802",
+            "kind": "news",
+            "news_id": 52802,
+            "label": "內外資點火 中小型股逆勢衝"
+          },
+          {
+            "ref": "news:52796",
+            "kind": "news",
+            "news_id": 52796,
+            "label": "台股資金退守中小型股！法人揭4大反攻條件 看好年底再戰4萬點"
+          }
+        ]
+      }
+    ]
+  },
+  "sectors": [
+    {
+      "group_id": "official-industry-1858340d045a575f",
+      "name": "半導體",
+      "direction": "negative",
+      "direction_text": "可能負向",
+      "reasons": [
+        {
+          "text": "出口管制法案通過、費半重挫、台積電ADR下跌，推論半導體族群短線承壓。",
+          "refs": [
+            {
+              "ref": "news:52817",
+              "kind": "news",
+              "news_id": 52817,
+              "label": "晶片出口管制添變數！美股收跌　台積電ADR摔逾3%"
+            },
+            {
+              "ref": "news:52793",
+              "kind": "news",
+              "news_id": 52793,
+              "label": "市場憂美中重啟晶片戰　美股收黑費半重挫逾4%"
+            },
+            {
+              "ref": "us:SOX",
+              "kind": "us",
+              "label": "美股 費半"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-ai-server",
+      "name": "AI 伺服器",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "出口管制與輝達降評偏空，OpenAI機器人代理模型消息點名鴻海、廣達、緯創偏多，推論多空交錯、偏壓仍在。",
+          "refs": [
+            {
+              "ref": "news:52743",
+              "kind": "news",
+              "news_id": 52743,
+              "label": "美國祭晶片新法！阮慕驊點名鴻海、廣達　示警台廠恐面臨1衝擊"
+            },
+            {
+              "ref": "news:52758",
+              "kind": "news",
+              "news_id": 52758,
+              "label": "Nvidia credit rating cut by S&P Global due to ‘potential export-control violations’ and ‘executive o"
+            },
+            {
+              "ref": "news:52822",
+              "kind": "news",
+              "news_id": 52822,
+              "label": "OpenAI最強機器人代理模型問世 鴻海、廣達、緯創可望受惠"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-robot",
+      "name": "機器人",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "OpenAI機器人代理模型與鴻海系籌組AI機器人公司消息，加上題材熱度第2，推論題材仍有支撐，但漲多後追價風險高。",
+          "refs": [
+            {
+              "ref": "news:52822",
+              "kind": "news",
+              "news_id": 52822,
+              "label": "OpenAI最強機器人代理模型問世 鴻海、廣達、緯創可望受惠"
+            },
+            {
+              "ref": "news:52755",
+              "kind": "news",
+              "news_id": 52755,
+              "label": "鴻海旗下廣宇攜日本川崎重工在台籌組AI機器人公司！首攻半人形機器人進軍工廠、醫院"
+            },
+            {
+              "ref": "stock:4576:theme_heat",
+              "kind": "stock",
+              "label": "4576"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "official-industry-657bfca32dacb091",
+      "name": "通信網路",
+      "direction": "mixed",
+      "direction_text": "正負互見",
+      "reasons": [
+        {
+          "text": "網通股22日逆勢走強並有AI-RAN題材，但多檔短線急漲，推論若大盤續弱，可能出現震盪。",
+          "refs": [
+            {
+              "ref": "news:52773",
+              "kind": "news",
+              "news_id": 52773,
+              "label": "台股崩853點網通卻噴紅！周代運揭黃仁勳「這布局」：新賽道來了"
+            },
+            {
+              "ref": "news:52802",
+              "kind": "news",
+              "news_id": 52802,
+              "label": "內外資點火 中小型股逆勢衝"
+            },
+            {
+              "ref": "stock:5388:ret_5d",
+              "kind": "stock",
+              "label": "5388"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-leo-satellite",
+      "name": "低軌衛星",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "SpaceX首次完整回收星艦上下兩節，題材熱度升至第5，推論對衛星題材情緒有利。",
+          "refs": [
+            {
+              "ref": "news:52782",
+              "kind": "news",
+              "news_id": 52782,
+              "label": "星艦上節太空船順利著陸　SpaceX首次完整回收火箭"
+            },
+            {
+              "ref": "news:52787",
+              "kind": "news",
+              "news_id": 52787,
+              "label": "SpaceX recovers Starship’s booster and spacecraft for the first time in test flight"
+            },
+            {
+              "ref": "stock:6285:theme_heat",
+              "kind": "stock",
+              "label": "6285"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": "theme-cybersecurity",
+      "name": "資安",
+      "direction": "positive",
+      "direction_text": "可能正向",
+      "reasons": [
+        {
+          "text": "外電指資安成為下一個AI交易題材，題材熱度第4但名次自第1下滑，推論利多仍在、動能需觀察。",
+          "refs": [
+            {
+              "ref": "news:52767",
+              "kind": "news",
+              "news_id": 52767,
+              "label": "Cybersecurity is turning into the next big AI trade after an ‘unprecedented’ wave of attacks"
+            },
+            {
+              "ref": "stock:7765:theme_heat",
+              "kind": "stock",
+              "label": "7765"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "group_overlap": {
+    "list_date": "2026-12-22",
+    "source": "官方產業分類（證交所、櫃買中心公司基本資料）、題材表",
+    "items": [],
+    "no_data_ranks": [],
+    "no_data_symbols": [],
+    "text": null,
+    "summary": null
+  },
+  "sizing": {
+    "per_trade_risk": null,
+    "text": "每筆風險額度：未設定（設定後依 AI 價位換算張數）",
+    "basis_text": "張數＝每筆風險額度 ÷（進場上緣 − 停損）÷ 1,000 股，無條件捨去到整張；以進場上緣計，進場區內成交、跌到停損時的虧損不超過額度。不含手續費、證交稅、滑價與跳空。張數只是 AI 價位的換算，不是交易指示"
+  },
+  "picks": [],
+  "empty_reason": "大盤判讀偏空（信心中等）：費半重挫4.57%、台指期夜盤下跌、晶片出口管制利空尚待消化，因此今天不列名單。池內逆勢強勢股（如網通、機器人、低軌衛星）多數短線漲幅大、波動高，若遇大盤續跌，回檔風險偏高；可觀察大盤止穩與這些族群能否守住均線後再評估。",
+  "empty_text": "今天 AI 沒有列股票：大盤判讀偏空（信心中等）：費半重挫4.57%、台指期夜盤下跌、晶片出口管制利空尚待消化，因此今天不列名單。池內逆勢強勢股（如網通、機器人、低軌衛星）多數短線漲幅大、波動高，若遇大盤續跌，回檔風險偏高；可觀察大盤止穩與這些族群能否守住均線後再評估。",
+  "data_gaps": [
+    "台指期一般時段資料停在12/21（stale），缺12/22日盤收盤，大盤判讀改以夜盤、美股與加權指數為主。",
+    "個股ADR、借券、當沖資料未提供（台積電ADR僅見於新聞），無法評估借券賣壓與短線籌碼熱度。",
+    "隔夜新聞288則中有1則截止時尚未完成AI判讀，可能遺漏部分訊息，影響預期有限。"
+  ],
+  "input_gaps": [
+    "隔夜新聞 1 則截止前尚未判讀"
+  ]
+}

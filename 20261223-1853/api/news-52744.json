@@ -1,0 +1,261 @@
+{
+  "id": "52744",
+  "canonical_key": "news:yahoo_tw:f783a1c33d8be35917694654f10d3db55b8fec07f09ac377745efca6dcbed6fb",
+  "dedupe_cluster_id": "news-title:9fe9124b65a32332f76c2293d5e2b33e",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "Yahoo奇摩股市",
+  "source": {
+    "name": "Yahoo奇摩股市",
+    "url": "https://tw.stock.yahoo.com/news/%E7%BE%8E%E8%82%A1%E6%97%A9%E7%9B%A4-%E6%99%B6%E7%89%87%E7%AE%A1%E5%88%B6%E6%B3%95%E6%A1%88%E5%BC%95%E6%93%94%E6%86%82-%E7%BE%8E%E8%82%A13%E8%B7%8C1%E6%BC%B2-%E8%B2%BB%E5%8D%8A%E9%87%8D%E6%8C%AB5-asml%E8%B7%8C5-144900893.html",
+    "url_kind": "item"
+  },
+  "source_item_id": null,
+  "title": "美股早盤／晶片管制法案引擔憂！美股3跌1漲「費半重挫5%」　ASML跌5%、台積電ADR也跌4%",
+  "summary": "[FTNN新聞網]記者王凱暄／綜合報導美參眾兩院於美東時間21日無異議通過堪稱「史上最嚴格」的晶片出口管制法案，此法案以包裹形式整合了三部法案，分別為人工...",
+  "description": "[FTNN新聞網]記者王凱暄／綜合報導美參眾兩院於美東時間21日無異議通過堪稱「史上最嚴格」的晶片出口管制法案，此法案以包裹形式整合了三部法案，分別為人工...",
+  "summary_preview": "[FTNN新聞網]記者王凱暄／綜合報導美參眾兩院於美東時間21日無異議通過堪稱「史上最嚴格」的晶片出口管制法案，此法案以包裹形式整合了三部法案，分別為人工...",
+  "language": "zh-Hant",
+  "published_at": "2026-12-22T14:49:00+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-22T14:49:00+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-22T14:49:00+00:00",
+        "utc": "2026-12-22T14:49:00+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-22T16:00:20.812011+00:00",
+        "utc": "2026-12-22T16:00:20.812011+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-23T11:16:33.466921+00:00",
+    "legacy": {
+      "published_at": "2026-12-22T14:49:00+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-22T14:49:00",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-22T16:00:20.812011+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-23T11:16:33.466921+00:00",
+  "collected_at": "2026-12-22T16:00:20.812011+00:00",
+  "symbols": [
+    "TWSE:2330"
+  ],
+  "instruments": [
+    {
+      "exchange": "TWSE",
+      "symbol": "2330",
+      "name": "台積電"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "a2f8f2b5f53e52997897c47ca872641b35912a6ca7d25462149104e7ae1298ae",
+  "detail_url": "/news/52744",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "晶片出口管制法案引擔憂，美股早盤標題指「費半重挫5%」，ASML跌5%、台積電ADR跌4%。",
+    "symbol_candidates": [
+      {
+        "exchange": "TWSE",
+        "symbol": "2330",
+        "name": "台積電",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "標題點名台積電ADR下跌4%。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "negative",
+    "impact_scope": "theme",
+    "impact_rationale": "標題指法案引擔憂，費半、ASML與台積電ADR下跌。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "bc58414d73fe5faa7366583a780c6d93f7f1b671449839452fd7cae94f6e3d70",
+    "generated_at": "2026-12-22T16:01:10.148295+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 25324,
+    "endpoint": "https://tw.stock.yahoo.com/rss?category=tw-market",
+    "data_as_of": "2026-12-22T16:00:20.812011"
+  }
+}

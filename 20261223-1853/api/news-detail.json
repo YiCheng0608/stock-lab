@@ -1,0 +1,278 @@
+{
+  "id": "53101",
+  "canonical_key": "news:cnyes:e4a033f04d10458aea233847ad3a50e3a7962abfb975856467c72baf1f9eea3f",
+  "dedupe_cluster_id": "news-title:89c6f3ae97fc7708024e3e9e1a87bb75",
+  "category": "domestic",
+  "source_kind": "media",
+  "source_name": "鉅亨網",
+  "source": {
+    "name": "鉅亨網",
+    "url": "https://news.cnyes.com/news/id/6702799",
+    "url_kind": "item"
+  },
+  "source_item_id": "https://news.cnyes.com/news/id/6702799",
+  "title": "軌道經濟爆發！一銀主辦59.8億元聯貸 亞昕國際強攻樹林捷運都更案",
+  "summary": "第一金旗下第一銀行統籌主辦亞昕、嘉潤建設暨家聖建設59.8億元聯貸案今簽約，6家金融機構參貸。 本案支應新北市樹林區大同段都更，基地逾1233坪，距萬大線二期LG15站約100公尺，鄰近台鐵樹林站。 案子以ESG永續建築為核心，目標取得綠建築、智慧建築銀級雙認證，帶動樹林老舊街廓翻轉再生。",
+  "description": "第一金旗下第一銀行統籌主辦亞昕、嘉潤建設暨家聖建設59.8億元聯貸案今簽約，6家金融機構參貸。 本案支應新北市樹林區大同段都更，基地逾1233坪，距萬大線二期LG15站約100公尺，鄰近台鐵樹林站。 案子以ESG永續建築為核心，目標取得綠建築、智慧建築銀級雙認證，帶動樹林老舊街廓翻轉再生。",
+  "summary_preview": "第一金旗下第一銀行統籌主辦亞昕、嘉潤建設暨家聖建設59.8億元聯貸案今簽約，6家金融機構參貸。 本案支應新北市樹林區大同段都更，基地逾1233坪，距萬大線二期LG15站約100公尺，鄰近台鐵樹林站。 案子以ESG永續建築為核心，目標取得綠…",
+  "language": "zh-Hant",
+  "published_at": "2026-12-23T09:57:16+00:00",
+  "event_at": null,
+  "event_date": null,
+  "display_time": "2026-12-23T09:57:16+00:00",
+  "time_basis": "published",
+  "time_precision": "datetime",
+  "time_consistency": "verified",
+  "product_time": {
+    "version": "product-time/v1",
+    "scope": "news_item",
+    "availability_truth": "not_asserted",
+    "timezone_policy": {
+      "display_timezone": "Asia/Taipei",
+      "known_instant": "UTC_normalized_then_displayed_in_Asia_Taipei",
+      "date_only": "calendar_date_without_timezone_conversion",
+      "naive_or_missing": "unknown_with_reason"
+    },
+    "roles": {
+      "market_date": {
+        "role": "market_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_market_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_date": {
+        "role": "event_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "event.event_date",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_date_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "event_at": {
+        "role": "event_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item.event_at",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_event_at_not_display_basis",
+        "timezone_policy": "not_applicable"
+      },
+      "published_at": {
+        "role": "published_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-23T09:57:16+00:00",
+        "utc": "2026-12-23T09:57:16+00:00",
+        "date": null,
+        "source": "news_item.published_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "first_available_at": {
+        "role": "first_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_first_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "collected_at": {
+        "role": "collected_at",
+        "status": "known",
+        "precision": "instant",
+        "value": "2026-12-23T10:00:13.628011+00:00",
+        "utc": "2026-12-23T10:00:13.628011+00:00",
+        "date": null,
+        "source": "news_item.collected_at",
+        "evidence": null,
+        "ref": null,
+        "reason": null,
+        "timezone_policy": "source_offset_normalized_to_UTC"
+      },
+      "revision_available_at": {
+        "role": "revision_available_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_revision_available_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "decision_at": {
+        "role": "decision_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_decision_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "generated_at": {
+        "role": "generated_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_generated_at_not_persisted",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_at": {
+        "role": "earliest_execution_at",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_at_not_applicable",
+        "timezone_policy": "not_applicable"
+      },
+      "earliest_execution_date": {
+        "role": "earliest_execution_date",
+        "status": "unknown",
+        "precision": "none",
+        "value": null,
+        "utc": null,
+        "date": null,
+        "source": "news_item",
+        "evidence": null,
+        "ref": null,
+        "reason": "news_earliest_execution_date_not_applicable",
+        "timezone_policy": "not_applicable"
+      }
+    },
+    "response_generated_at": "2026-12-23T11:16:12.712734+00:00",
+    "legacy": {
+      "published_at": "2026-12-23T09:57:16+00:00",
+      "event_at": null,
+      "event_date": null,
+      "display_time": "2026-12-23T09:57:16",
+      "time_basis": "published",
+      "time_precision": "datetime",
+      "time_consistency": "verified",
+      "collected_at": "2026-12-23T10:00:13.628011+00:00"
+    },
+    "limitations": [
+      "This is a read-time product projection; it does not assert source availability truth.",
+      "News display_time and date-only event_date remain legacy-compatible values and are not promoted to an instant.",
+      "A collection timestamp does not prove when the source first became available.",
+      "Historical decision and generation times are not persisted by the NewsItem projection."
+    ]
+  },
+  "response_generated_at": "2026-12-23T11:16:12.712734+00:00",
+  "collected_at": "2026-12-23T10:00:13.628011+00:00",
+  "symbols": [
+    "TPEx:5213",
+    "TWSE:2892"
+  ],
+  "instruments": [
+    {
+      "exchange": "TPEx",
+      "symbol": "5213",
+      "name": "亞昕"
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2892",
+      "name": "第一金"
+    }
+  ],
+  "themes": [],
+  "theme_ids": [],
+  "impact": {
+    "scope": "instrument",
+    "direction": "unknown",
+    "rationale": null,
+    "method": "rule:exact-name-code/v3",
+    "confidence": "unknown"
+  },
+  "impact_scope": "instrument",
+  "impact_direction": "unknown",
+  "confidence": "unknown",
+  "status": "active",
+  "content_hash": "c10498648baf0d76551c6db9a3a53442e7f321bed5e4f05029c2dbb4d841beea",
+  "detail_url": "/news/53101",
+  "ai": {
+    "inference": true,
+    "status": "done",
+    "summary": "第一銀行統籌主辦亞昕、嘉潤建設暨家聖建設59.8億元聯貸案，支應新北市樹林區大同段都更。",
+    "symbol_candidates": [
+      {
+        "exchange": "TPEx",
+        "symbol": "5213",
+        "name": "亞昕",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "亞昕為本件59.8億元聯貸案的借款建商之一。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      },
+      {
+        "exchange": "TWSE",
+        "symbol": "2892",
+        "name": "第一金",
+        "listing": "listed",
+        "exchange_corrected": false,
+        "reason": "第一金旗下第一銀行統籌主辦本件聯貸案。",
+        "confidence": "high",
+        "verified": false,
+        "source_check": "mentioned"
+      }
+    ],
+    "hidden_symbol_candidates": [],
+    "candidate_check_version": "ai-candidate-source/v2",
+    "theme_candidates": [],
+    "impact_direction": "positive",
+    "impact_scope": "instrument",
+    "impact_rationale": "聯貸案簽約，資金支應都更案開發，第一銀行統籌主辦。",
+    "unsupported": false,
+    "model": "claude-sonnet-5-6",
+    "prompt_version": "news_v4",
+    "input_hash": "7ad1aa10ee08629f9b70d3cc92f86211c643e46dd614d2a742b4afd6e03e932b",
+    "generated_at": "2026-12-23T10:01:16.288399+00:00"
+  },
+  "provenance": {
+    "event_id": null,
+    "raw_payload_id": 25465,
+    "endpoint": "https://news.cnyes.com/rss/v1/news/category/tw_stock",
+    "data_as_of": "2026-12-23T10:00:13.628011"
+  }
+}

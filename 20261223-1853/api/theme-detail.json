@@ -1,0 +1,1450 @@
+{
+  "theme": {
+    "theme_id": "official-industry-657bfca32dacb091",
+    "display_name": "通信網路",
+    "description": "依官方共同產業分類建立的市場族群。",
+    "category": "股票族群",
+    "name_status": "official",
+    "qualified": true,
+    "score": 83.93,
+    "rank": 1,
+    "trading_date": "2026-12-22",
+    "data_quality": "complete",
+    "eligible_members": 90,
+    "minimum_members": 3,
+    "metrics": {
+      "relative_return_1d": 0.04136565657580021,
+      "relative_return_5d": 0.046872712242333074,
+      "relative_return_20d": 0.166315180998223,
+      "breadth": 0.8055555555555556,
+      "volume_strength": 0.9696969696969697,
+      "institutional_flow": 0.7272727272727273
+    },
+    "why_hot": [
+      "20 日相對 TAIEX 16.63%",
+      "成員上漲廣度 81%",
+      "成交量強度 96.97%"
+    ],
+    "missing_reasons": [],
+    "candidate_symbols": [
+      "6245",
+      "6241",
+      "3704",
+      "3564"
+    ],
+    "public_candidate_identity_version": "instrument-id-string-v1",
+    "candidate_instruments": [
+      {
+        "instrument_id": "1951",
+        "exchange": "TPEx",
+        "symbol": "6245"
+      },
+      {
+        "instrument_id": "1948",
+        "exchange": "TPEx",
+        "symbol": "6241"
+      },
+      {
+        "instrument_id": "641",
+        "exchange": "TWSE",
+        "symbol": "3704"
+      },
+      {
+        "instrument_id": "1591",
+        "exchange": "TPEx",
+        "symbol": "3564"
+      }
+    ],
+    "benchmark": "TAIEX",
+    "benchmark_returns": {
+      "1": -0.021588691897838963,
+      "5": 0.07106048796107478,
+      "20": -0.0362605879266793
+    },
+    "leaderboard": "equity",
+    "methodology": {
+      "relative_return": {
+        "weight": 0.35,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile_of_weighted_sum",
+          "member_aggregation": "equal_weight_mean",
+          "terms": [
+            {
+              "weight": 0.2,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.5,
+              "metric": "group_return_minus_benchmark_return",
+              "window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "breadth": {
+        "weight": 0.25,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "weighted_mean",
+          "member_aggregation": "share_of_members_with_positive_excess_return",
+          "terms": [
+            {
+              "weight": 0.2,
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.5,
+              "window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "volume_strength": {
+        "weight": 0.15,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile_of_weighted_sum",
+          "member_aggregation": "median",
+          "terms": [
+            {
+              "weight": 0.5,
+              "metric": "volume_1d / mean(volume_prior_20d)",
+              "signal_window_trading_days": 1,
+              "baseline_window_trading_days": 20
+            },
+            {
+              "weight": 0.5,
+              "metric": "mean(volume_5d) / mean(volume_prior_20d)",
+              "signal_window_trading_days": 5,
+              "baseline_window_trading_days": 20
+            }
+          ]
+        }
+      },
+      "institutional_flow": {
+        "weight": 0.15,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "cross_sectional_percentile",
+          "metric": "sum(foreign_buy + trust_buy + dealer_buy, 5d) / sum(volume, 20d)",
+          "formula_version": "institutional-flow/v2-shares-per-share-volume",
+          "flow_window_trading_days": 5,
+          "flow_unit": "shares",
+          "denominator_window_trading_days": 20,
+          "denominator_window_basis": "inclusive_signal_day",
+          "denominator_unit": "shares"
+        },
+        "coverage": {
+          "member_base": "eligible_members",
+          "required_ratio": 1.0,
+          "member_aggregation": "sum_over_eligible_members",
+          "absent_from_official_file": "net_zero_with_evidence",
+          "official_file_evidence": "same_exchange_same_day_chip_row_from_official_institutional_source_linked_to_raw_payload_of_that_endpoint_and_date",
+          "official_sources": {
+            "TWSE": "twse_t86",
+            "TPEx": "tpex_3insti"
+          },
+          "official_file_missing": "member_flow_unavailable",
+          "official_row_with_null_component": "member_flow_unavailable",
+          "applies_to": "hot_group_only"
+        }
+      },
+      "catalyst": {
+        "weight": 0.1,
+        "value_range": [
+          0.0,
+          1.0
+        ],
+        "formula": {
+          "operation": "weighted_share_of_eligible_members_with_verified_events",
+          "terms": [
+            {
+              "weight": 0.5,
+              "window_trading_days": 1
+            },
+            {
+              "weight": 0.3,
+              "window_trading_days": 5
+            },
+            {
+              "weight": 0.2,
+              "window_trading_days": 20
+            }
+          ],
+          "normalization": {
+            "method": "same_board_percentile",
+            "no_events": 0.0,
+            "single_value_with_events": 0.5
+          },
+          "accepted_source_types": [
+            "mops_material_information",
+            "twse_tpex_official_announcement",
+            "issuer_filing"
+          ]
+        },
+        "coverage": {
+          "source": "worker.mops_events.event_coverage_states",
+          "window": "twenty_benchmark_sessions_ending_score_date",
+          "answered_states": [
+            "empty",
+            "verified"
+          ],
+          "complete_window_without_events": 0.0,
+          "any_unanswered_session": "component_null"
+        },
+        "missing_value": null,
+        "missing_policy": "component_null_and_data_quality_partial"
+      }
+    }
+  },
+  "members_total": 92,
+  "members_truncated": false,
+  "members_endpoint": "/api/themes/official-industry-657bfca32dacb091/members",
+  "board": "industry",
+  "methodology": {
+    "relative_return": {
+      "weight": 0.35,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile_of_weighted_sum",
+        "member_aggregation": "equal_weight_mean",
+        "terms": [
+          {
+            "weight": 0.2,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.5,
+            "metric": "group_return_minus_benchmark_return",
+            "window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "breadth": {
+      "weight": 0.25,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "weighted_mean",
+        "member_aggregation": "share_of_members_with_positive_excess_return",
+        "terms": [
+          {
+            "weight": 0.2,
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.5,
+            "window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "volume_strength": {
+      "weight": 0.15,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile_of_weighted_sum",
+        "member_aggregation": "median",
+        "terms": [
+          {
+            "weight": 0.5,
+            "metric": "volume_1d / mean(volume_prior_20d)",
+            "signal_window_trading_days": 1,
+            "baseline_window_trading_days": 20
+          },
+          {
+            "weight": 0.5,
+            "metric": "mean(volume_5d) / mean(volume_prior_20d)",
+            "signal_window_trading_days": 5,
+            "baseline_window_trading_days": 20
+          }
+        ]
+      }
+    },
+    "institutional_flow": {
+      "weight": 0.15,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "cross_sectional_percentile",
+        "metric": "sum(foreign_buy + trust_buy + dealer_buy, 5d) / sum(volume, 20d)",
+        "formula_version": "institutional-flow/v2-shares-per-share-volume",
+        "flow_window_trading_days": 5,
+        "flow_unit": "shares",
+        "denominator_window_trading_days": 20,
+        "denominator_window_basis": "inclusive_signal_day",
+        "denominator_unit": "shares"
+      },
+      "coverage": {
+        "member_base": "eligible_members",
+        "required_ratio": 1.0,
+        "member_aggregation": "sum_over_eligible_members",
+        "absent_from_official_file": "net_zero_with_evidence",
+        "official_file_evidence": "same_exchange_same_day_chip_row_from_official_institutional_source_linked_to_raw_payload_of_that_endpoint_and_date",
+        "official_sources": {
+          "TWSE": "twse_t86",
+          "TPEx": "tpex_3insti"
+        },
+        "official_file_missing": "member_flow_unavailable",
+        "official_row_with_null_component": "member_flow_unavailable",
+        "applies_to": "hot_group_only"
+      }
+    },
+    "catalyst": {
+      "weight": 0.1,
+      "value_range": [
+        0.0,
+        1.0
+      ],
+      "formula": {
+        "operation": "weighted_share_of_eligible_members_with_verified_events",
+        "terms": [
+          {
+            "weight": 0.5,
+            "window_trading_days": 1
+          },
+          {
+            "weight": 0.3,
+            "window_trading_days": 5
+          },
+          {
+            "weight": 0.2,
+            "window_trading_days": 20
+          }
+        ],
+        "normalization": {
+          "method": "same_board_percentile",
+          "no_events": 0.0,
+          "single_value_with_events": 0.5
+        },
+        "accepted_source_types": [
+          "mops_material_information",
+          "twse_tpex_official_announcement",
+          "issuer_filing"
+        ]
+      },
+      "coverage": {
+        "source": "worker.mops_events.event_coverage_states",
+        "window": "twenty_benchmark_sessions_ending_score_date",
+        "answered_states": [
+          "empty",
+          "verified"
+        ],
+        "complete_window_without_events": 0.0,
+        "any_unanswered_session": "component_null"
+      },
+      "missing_value": null,
+      "missing_policy": "component_null_and_data_quality_partial"
+    }
+  },
+  "data_as_of": "2026-12-22",
+  "trend": [
+    {
+      "trading_date": "2026-11-25",
+      "score": 33.18,
+      "rank": 29,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-11-26",
+      "score": 38.75,
+      "rank": 24,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-11-27",
+      "score": 43.88,
+      "rank": 19,
+      "quality": "complete",
+      "eligible_members": 90
+    },
+    {
+      "trading_date": "2026-11-30",
+      "score": 60.77,
+      "rank": 6,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-01",
+      "score": 78.95,
+      "rank": 1,
+      "quality": "complete",
+      "eligible_members": 90
+    },
+    {
+      "trading_date": "2026-12-02",
+      "score": 77.44,
+      "rank": 1,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-03",
+      "score": 74.46,
+      "rank": 3,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-04",
+      "score": 74.38,
+      "rank": 2,
+      "quality": "complete",
+      "eligible_members": 90
+    },
+    {
+      "trading_date": "2026-12-07",
+      "score": 63.38,
+      "rank": 10,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-08",
+      "score": 74.15,
+      "rank": 4,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-09",
+      "score": 66.95,
+      "rank": 8,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-10",
+      "score": 74.57,
+      "rank": 6,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-11",
+      "score": 47.3,
+      "rank": 24,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-14",
+      "score": 64.11,
+      "rank": 11,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-15",
+      "score": 76.2,
+      "rank": 5,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-16",
+      "score": 75.45,
+      "rank": 3,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-17",
+      "score": 72.4,
+      "rank": 4,
+      "quality": "complete",
+      "eligible_members": 92
+    },
+    {
+      "trading_date": "2026-12-18",
+      "score": 72.43,
+      "rank": 5,
+      "quality": "complete",
+      "eligible_members": 91
+    },
+    {
+      "trading_date": "2026-12-21",
+      "score": 81.74,
+      "rank": 1,
+      "quality": "complete",
+      "eligible_members": 90
+    },
+    {
+      "trading_date": "2026-12-22",
+      "score": 83.93,
+      "rank": 1,
+      "quality": "complete",
+      "eligible_members": 90
+    }
+  ],
+  "members_as_of": "2026-12-22",
+  "members": [
+    {
+      "exchange": "TPEx",
+      "symbol": "3081",
+      "name": "聯亞",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3095",
+      "name": "及成",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3152",
+      "name": "璟德",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3163",
+      "name": "波若威",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3221",
+      "name": "台嘉碩",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3234",
+      "name": "光環",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3306",
+      "name": "鼎天",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3363",
+      "name": "上詮",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3466",
+      "name": "德晉",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3491",
+      "name": "昇達科",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3499",
+      "name": "環天科",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3558",
+      "name": "神準",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3564",
+      "name": "其陽",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3632",
+      "name": "研勤",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3664",
+      "name": "安瑞-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3672",
+      "name": "康聯訊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "3684",
+      "name": "榮昌",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "4903",
+      "name": "聯光通",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "4908",
+      "name": "前鼎",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "4909",
+      "name": "新復興",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "4979",
+      "name": "華星光",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "5353",
+      "name": "台林",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6109",
+      "name": "亞元",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6143",
+      "name": "振曜",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6170",
+      "name": "統振",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6190",
+      "name": "萬泰科",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6218",
+      "name": "豪勉",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6241",
+      "name": "鑫永洋",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6245",
+      "name": "立端",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6263",
+      "name": "普萊德",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6417",
+      "name": "韋僑",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6465",
+      "name": "威潤",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6470",
+      "name": "宇智",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6486",
+      "name": "互動",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6530",
+      "name": "創威",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6546",
+      "name": "正基",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6561",
+      "name": "是方",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "6588",
+      "name": "東典光電",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "7717",
+      "name": "萊德光電-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8034",
+      "name": "榮群",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8048",
+      "name": "德勝",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8059",
+      "name": "凱碩",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8089",
+      "name": "康全電訊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8097",
+      "name": "常珵",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TPEx",
+      "symbol": "8176",
+      "name": "智捷",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2321",
+      "name": "東訊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2332",
+      "name": "友訊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2345",
+      "name": "智邦",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2412",
+      "name": "中華電",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2419",
+      "name": "仲琦",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2424",
+      "name": "隴華",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2439",
+      "name": "美律",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2444",
+      "name": "兆勁",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2450",
+      "name": "神腦",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2455",
+      "name": "全新",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2485",
+      "name": "兆赫",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "2498",
+      "name": "宏達電",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3025",
+      "name": "星通",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3027",
+      "name": "盛達",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3045",
+      "name": "台灣大",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3047",
+      "name": "訊舟",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3062",
+      "name": "建漢",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3138",
+      "name": "耀登",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3311",
+      "name": "閎暉",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3380",
+      "name": "明泰",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3419",
+      "name": "譁裕",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3447",
+      "name": "展達",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3596",
+      "name": "智易",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3669",
+      "name": "圓展",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3694",
+      "name": "海華",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "3704",
+      "name": "合勤控",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "4904",
+      "name": "遠傳",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "4906",
+      "name": "正文",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "4977",
+      "name": "眾達-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "5388",
+      "name": "中磊",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6136",
+      "name": "富爾特",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6142",
+      "name": "友勁",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6152",
+      "name": "百一",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6216",
+      "name": "居易",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6285",
+      "name": "啟碁",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6416",
+      "name": "瑞祺電通",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6426",
+      "name": "統新",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6442",
+      "name": "光聖",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6674",
+      "name": "鋐寶科技",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6792",
+      "name": "詠業",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "6863",
+      "name": "永道-KY",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "7689",
+      "name": "大鵬科CLMX",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "7812",
+      "name": "稜研科技*-創",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-10-17",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "7901",
+      "name": "大大寬頻",
+      "instrument_type": "ipo",
+      "role": "member",
+      "valid_from": "2026-12-21",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8011",
+      "name": "台通",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8045",
+      "name": "達運光電",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    },
+    {
+      "exchange": "TWSE",
+      "symbol": "8101",
+      "name": "華冠",
+      "instrument_type": "stock",
+      "role": "member",
+      "valid_from": "2026-09-08",
+      "valid_to": null,
+      "theme_evidence": null
+    }
+  ]
+}

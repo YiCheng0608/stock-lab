@@ -1,0 +1,114 @@
+{
+  "rule": "candidates.json 依名次前 3 檔",
+  "trading_date": "2026-12-22",
+  "items": [
+    {
+      "rank": 1,
+      "instrument": {
+        "id": 364,
+        "exchange": "TWSE",
+        "symbol": "2451",
+        "name": "創見",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 287.5,
+        "entry_zone": {
+          "low": 287.5,
+          "high": 287.5
+        },
+        "invalid_price": 275.5,
+        "target_1": 306.7,
+        "target_2": 323.5,
+        "risk_reward": 1.6,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-23"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 2.6，三大法人 5 日淨買超約 20 日均量 2.89 倍；籌碼 98、新聞情緒 95 分較高。",
+        "levels": "規則的進場區為單一價 287.5，條件失效的停損 275.5；第一目標 306.7 的 RR 為 1.6，即潛在報酬空間約為停損風險的 1.6 倍，第二目標 323.5。",
+        "risks": "偏多新聞方向屬 AI 推論；另有撤銷發行國內第二次無擔保轉換公司債的公告，尚無方向判讀，影響需自行查核。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-22T13:54:16.925256+00:00",
+        "input_hash": "4c9119249853ac067776400419d885de002c49bedf85e85aac4fd5c9d7cbc5fc"
+      }
+    },
+    {
+      "rank": 2,
+      "instrument": {
+        "id": 513,
+        "exchange": "TWSE",
+        "symbol": "3005",
+        "name": "神基",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 122.0,
+        "entry_zone": {
+          "low": 122.0,
+          "high": 122.0
+        },
+        "invalid_price": 118.12,
+        "target_1": 128.21,
+        "target_2": 133.64,
+        "risk_reward": 1.6005,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-23"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 3.3，三大法人 5 日淨買超約 20 日均量 2.99 倍；族群 97、籌碼 96 分較高。",
+        "levels": "規則的進場區為單一價 122.0，條件失效的停損 118.12；第一目標 128.21 的 RR 為 1.6005，第二目標 133.64，停損與進場區相距較第一目標近。",
+        "risks": "新聞情緒僅 46 分，且近 3 日沒有規則關聯到的新聞，缺少消息面內容可供對照。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-22T13:54:16.925256+00:00",
+        "input_hash": "747966abd01e3a6c5c14fcecf3886fbb57cba1274f7248ae59aa305a32280c46"
+      }
+    },
+    {
+      "rank": 3,
+      "instrument": {
+        "id": 643,
+        "exchange": "TWSE",
+        "symbol": "3706",
+        "name": "神達",
+        "instrument_type": "stock"
+      },
+      "strategy": "breakout_v3",
+      "levels": {
+        "entry_type": "breakout",
+        "entry": 72.3,
+        "entry_zone": {
+          "low": 72.3,
+          "high": 72.3
+        },
+        "invalid_price": 69.23,
+        "target_1": 77.21,
+        "target_2": 81.51,
+        "risk_reward": 1.5993,
+        "risk_reward_basis": "entry_price",
+        "earliest_execution_date": "2026-12-23"
+      },
+      "llm_note": {
+        "status": "done",
+        "inference": true,
+        "selection": "符合突破條件：突破 20 日高點、量比 2.8，三大法人 5 日淨買超約 20 日均量 2.10 倍；族群 97、籌碼 96、新聞情緒 95 分較高。",
+        "levels": "規則的進場區為單一價 72.3，條件失效的停損 69.23；第一目標 77.21 的 RR 為 1.5993，第二目標 81.51。",
+        "risks": "技術分項僅 45 分；唯一的偏多新聞是股票申購報導，方向為 AI 推論，未必反映營運面變化。",
+        "model": "claude-sonnet-5-6",
+        "prompt_version": "candidate_notes_v1",
+        "generated_at": "2026-12-22T13:54:16.925256+00:00",
+        "input_hash": "03b140700736bc44696e3e62f4cdb47116ba605e3512d40ae41bd9b45e7f6b8a"
+      }
+    }
+  ]
+}

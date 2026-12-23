@@ -1,0 +1,16 @@
+down exit 0
+containers:[] volumes:[]
+names with 1818: 0 0 0
+stock-lab-scheduler-1
+stock-lab-api-1
+stock-lab-web-1
+3ab1306094460f515490a853000d3973f42e9f9a8fb9e0d8bab9c3e6b175c763
+4aa89d07f1688fc46a322f2cb3d87f8dea5e083f4a2a60ab2fbb07e93330ad14
+9fc12c31f6df946c06dcfeae2585f2b7cc48bbb2088c409579935d59abac2394
+6095a4ddcc96e052bd28b405c89d5a8ab3325d4dd5d96d582567c81c9c0747fd
+8954decd07146fb496ca156ac25f76a8a4679873951430cde75f3c63c0240c96
+b4edd8750cc20c6535f45662a73685221cf3f9b026b5e494d35c4bbd3d456535
+d600129ffe0e4da5cfc8b3c9ee56dbd98fd00572fc61d0981b4eee1734efdb80
+stock-lab-research
+stock-lab_stock-data
+/dev/disk1s4s1   113Gi    10Gi   9.4Gi    53%    426k   99M    0%   /
