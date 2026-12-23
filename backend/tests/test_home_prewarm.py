@@ -42,6 +42,8 @@ def cache_on(monkeypatch):
     monkeypatch.setenv(response_cache.ENABLED_ENV, "1")
     monkeypatch.setenv("STOCK_GIT_HEAD", "a" * 40)
     monkeypatch.delenv(response_cache.TTL_ENV, raising=False)
+    # A test that migrated in this process before ran alembic/env.py's fileConfig, which disables every logger there is.
+    monkeypatch.setattr(response_cache.logger, "disabled", False)
     response_cache.CACHE.clear()
     yield
     response_cache.CACHE.clear()
