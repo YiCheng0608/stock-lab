@@ -55,7 +55,7 @@
 
 ## 基準工具 `tools/perf/bench.py`
 
-只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）、`taiex-bars`（大盤頁的加權指數日 K 250 根，#1723）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，大盤頁是 `data-date`、`home-summary`、`taiex-bars`（#1723），目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`market`、`stocks`，#1668、#1723），每個名稱都要在請求清單裡；舊的純陣列格式（沒有 `pages`）照讀。
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）、`taiex-bars`（大盤頁的加權指數日 K 250 根，#1723）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，大盤頁是 `data-date`、`home-summary`、`taiex-bars`（#1723），目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`market`、`stocks`，#1668、#1723），每個名稱都要在請求清單裡；`parallel_page` 是[整頁並行](#整頁並行)要量的頁（現在是 `home`，#1794），要是 `pages` 裡的一頁，沒有這個鍵就不量。舊的純陣列格式（沒有 `pages`）照讀。
 
 ### 四種情境
 
@@ -67,6 +67,18 @@
 - 每輪請求的順序輪替（第 k 輪從第 k 個開始），平均攤掉「前面的請求已把 SQLite 頁快取暖好」的影響；「首次」是 api 程序剛起來、這一輪第一次碰這個端點，不是主機剛開機。
 - 「排程重疊」用 [`tools/perf/read_load.py`](../../tools/perf/read_load.py) 模擬：以 `mode=ro` 開副本，反覆全表掃 `market_bars`、`news_items`、`chip_snapshots`、`signals`。它只讀不寫，所以模擬的是磁碟與 CPU 的競爭，不含 daily／news 寫入時的鎖等待；而且全表掃描會把副本留在頁快取裡，2026-12-19 的基準中「重疊」反而比先跑的「不重疊」快（[#1662 基準](https://github.com/YiCheng0608/stock-lab/issues/1662#issuecomment-7867355816)）。所以修改前後要用同一個命令、同樣的情境順序比，結果要連同這兩點一起寫；排程真正的影響看自然流量的 daily 時段。不碰正式 project 的排程。
 - 逾時（`--timeout`，預設 300 秒）算取消；api 的同步 handler 在用戶端斷線後仍會算完，若下一個請求緊接著送出就與它並行、不再是串行量測，所以預設放寬到 300 秒（2026-12-19 冷快取的 dashboard 單次超過 120 秒）；非 2xx／3xx 與連線失敗算錯誤。經過 nginx 時，api 超過 60 秒就由代理回 504（算錯誤），但 api 仍在算，所以 504 之後緊接的那個樣本也和它並行、不是串行量到的（2026-12-19 基準中 dashboard 兩次）。中位數與 P95 只用成功的樣本，P95 是 nearest-rank（30 筆取第 29 小）。
+
+### 整頁並行
+
+[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：上面的情境一次只送一個請求，瀏覽器開首頁是 6 個一起送，請求互相等的時間在串行的數字裡看不到。`run` 與 `regress` 每輪在串行的請求之後另外量一次：
+
+1. 再跑一次 `--cold-command`，等 `/api/health` 回 200。
+2. 跑 `--idle-command`（`run` 預設沒有；`regress` 固定用 [`tools/perf/idle.py`](../../tools/perf/idle.py)）。
+3. `parallel_page` 的請求各用一條連線同時送出，不帶 `If-None-Match`。
+
+結果和其他情境並列，`visit` 是 `parallel`（表上寫「整頁並行」）：每個請求一列、整頁一列，整頁的可讀時間一樣是最慢那個請求的總耗時。`--visits parallel` 只量這一種；`--only` 漏掉該頁任何一個請求就不量。
+
+`idle.py` 在任務 project 的 api 容器裡跑（`docker exec -i task-<n>-api-1 python - < tools/perf/idle.py`），用 `posix_fadvise` 請核心把 DB 檔與 `-wal` 踢出頁快取，讓下一次讀取回到磁碟，模擬閒置時記憶體被別的容器用掉。加 `--touch` 另外把 DB 檔的修改時間改成現在，回應快取與已核實交易日就和排程寫入後一樣失效，不必重啟 api，也不改資料；`--no-evict` 只做這一半。**模擬不到的**：api 程序自己的記憶體被換出，以及別的容器同時在搶 CPU 或磁碟。
 
 ### 用法
 
@@ -149,7 +161,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
     --out ~/t<n>/regress
   ```
 
-  兩個 ref 都以 `git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image），兩版共用同一個 volume，也就是同一份副本。每版跑不重疊的首次與回訪各 `--rounds` 輪（每輪前重啟 api），最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
+  兩個 ref 都以 `git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image），兩版共用同一個 volume，也就是同一份副本。每版跑不重疊的首次、回訪與[整頁並行](#整頁並行)各 `--rounds` 輪（串行與並行之前各重啟一次 api），最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
 - **量法**（#1699）：兩版先後量時，主機條件在兩段時間不同就會被判成退化（v1.2.134、v1.2.135 連兩版如此），所以能交錯就交錯。
   - **交錯（`interleaved`）**：兩版解出的 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一個相同時，先 build 兩版、跑 `--init-db` 指定的 `init-db`，再以 `docker compose up -d --no-build api web` 換版，每段 5 輪、順序舊 新 新 舊 舊 新 新 舊 …（ABBA）直到每版都量滿 `--rounds` 輪；30 輪是 12 段、換 6 次版。兩版平均落在同一段時間。
   - **先後量（`sequential`）**：head 不同（新版有 migration）時，舊版的 api 不收較新的 DB，只能先量完舊版、`stop api web`，再跑新版的 `init-db`（`--init-db candidate`，預設）、量新版。讀不到任一版的 `REVISIONS` 時也先後量（`reason` 是 `head_unknown`）。跑過之後副本已是新版的 head，重跑要換一份新副本。結果檔與 md 寫明先後量，結論要對照同時段的主機狀況看。
