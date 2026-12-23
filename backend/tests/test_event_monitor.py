@@ -3063,6 +3063,55 @@ def test_a_set_seen_before_is_a_new_slots_event(mon: Harness) -> None:
     assert len(_sends(mon)) == 2  # each woke the coordinator at once
 
 
+def _switched(branch: str | None) -> dict:
+    """An Orca listing of the management checkout and task-316-a on BRANCH."""
+    rows = [
+        {"path": "C:/repo", "branch": "refs/heads/master"},
+        {
+            "path": "C:/wt/task-316-a",
+            "branch": f"refs/heads/{branch}" if branch else "",
+        },
+    ]
+    return _ok({"worktrees": rows})
+
+
+@pytest.mark.parametrize("branch", ["local/316-with-0086", None])
+def test_a_worktree_switched_to_another_branch_stays_in_the_set(branch) -> None:
+    """#1799: the count holds it, the set's key does not change (no second slots event),
+    and the event names the branch it is on now."""
+    eq = _eq()
+    (_,), before = eq.slot_events(_switched("task/316-a"), {}, NOW)
+    assert eq.task_worktree_count(_switched(branch)) == 1
+    (event,), after = eq.slot_events(_switched(branch), before, NOW + 60)
+    assert after == before
+    now_on = branch or "detached HEAD"
+    assert event["summary"] == (
+        f"task worktree 1 個（上限 {eq.SLOTS}）：task/316-a（在別的分支 {now_on}）"
+    )
+
+
+@pytest.mark.parametrize("recorded", ["task/316-a", "local/316-with-0086"])
+def test_a_session_ended_on_another_branch_is_an_event(mon: Harness, recorded) -> None:
+    """#1799: the state file has the task's branch or the one switched to."""
+    _session_state(mon, 1, state="ended", end_reason="other", branch=recorded)
+    mon.answer("orca_worktree_list", _switched("local/316-with-0086"))
+    _monitor(mon)
+    (event,) = _engineer_events(mon)
+    assert event["kind"] == "engineer_ended" and event["ref"] == "#316"
+
+
+def test_an_engineer_menu_on_another_branch_is_the_tasks() -> None:
+    """#1799: the terminal's worktreePath names the Issue; one of no task is left out."""
+    row = {"handle": ENGINEER, "agentWait": {"source": "hook"}, "command": "ls"}
+    rows = [
+        {**row, "branch": "refs/heads/local/x", "worktreePath": "C:/wt/task-10-x"},
+        {**row, "handle": "term_docs", "branch": "refs/heads/docs/x"},
+    ]
+    answer = {"ok": True, "result": {"terminals": rows}}
+    _, menus = _eq().engineer_menu_events({}, answer, NOW, "term_coord")
+    assert {h: m["issue"] for h, m in menus.items()} == {ENGINEER: 10}
+
+
 def test_a_set_found_in_the_daily_window_is_recorded_after_it(mon: Harness) -> None:
     mon.answer("orca_worktree_list", _worktrees("task/316-a"))
     in_window = NOW + 2 * HOUR  # 22:00 台北
