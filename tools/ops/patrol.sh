@@ -33,7 +33,8 @@
 #
 # Files written: <data>/logs/coordinator-heartbeat.json (through a temporary file in the
 # same directory and mv), <data>/logs/compactions/<session>.context-misses (the patrols in
-# a row the context could not be read; removed once it is), with --done one line in
+# a row the context could not be read; removed once it is), <session>.patrol-seen.json
+# beside it (#1836, below), with --done one line in
 # <data>/logs/events-done.jsonl, and on every way out after the slots
 # <data>/logs/slots-verdict.json (slots.py verdict: a temporary file and rename; the
 # monitor's hourly slots_reminder reads it, #1582).
@@ -70,6 +71,13 @@
 #   10, 11 and 12, the research line printed before #1's when 12 ends it; no handoff
 #   marker; the count not read is never 0); 64 bad arguments.
 #
+# Shorter output (#1836): what this session was printed before and is the same now, and the
+# header's lines that say all is well, are put on one line (coordinator_json.py condense);
+# anything else, and every commitment past due, question and event not handled, is printed
+# whole. The first patrol of a session prints all of it, as does the first one after a
+# compaction and any with --full; with --overview the header is short from the first one.
+# The lines printed are remembered in <data>/logs/compactions/<session>.patrol-seen.json.
+#
 # Usage: patrol.sh [options]
 #   --session-id ID   default $CLAUDE_CODE_SESSION_ID or $CODEX_THREAD_ID
 #   --terminal H      default $ORCA_TERMINAL_HANDLE
@@ -85,6 +93,7 @@
 #                     plus one more call only when a thread has more comments than it
 #                     read (the oldest ones, decision 6913246451); what is still not
 #                     read is printed as 未查完
+#   --full            shorten nothing; with --overview print the whole index (#1836)
 #   --take-over       overwrite another session's heartbeat younger than an hour (a new
 #                     coordinator taking over without the old one's handoff marker)
 #   --heartbeat-only  write the heartbeat and stop (take_over.sh's first step)
@@ -102,11 +111,12 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$script_dir/coordinator_lib.sh"
 
 session_id="${CLAUDE_CODE_SESSION_ID:-${CODEX_THREAD_ID:-}}" handle="${ORCA_TERMINAL_HANDLE:-}" max_gh=default take_over=0 done_args=()
-heartbeat_only=0 transcript="${STOCK_TRANSCRIPT:-}" overview=0 overview_numbers=()
+full=0 heartbeat_only=0 transcript="${STOCK_TRANSCRIPT:-}" overview=0 overview_numbers=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && !/^#/ { exit } NR > 1' "${BASH_SOURCE[0]}"; exit 0 ;;
     --take-over) take_over=1; shift; continue ;;
+    --full) full=1; shift; continue ;;
     --overview)
       overview=1
       shift
@@ -174,8 +184,8 @@ if ! printf '{"session_id":"%s","terminal_handle":"%s","written_at":"%s"}' "$ses
   die "寫不進心跳檔：$heartbeat" 2
 fi
 [ "$(cj get written_at <"$heartbeat")" = "$written_at" ] || die "心跳檔讀回不符：$heartbeat" 2
-echo "心跳 $written_at session=$session_id terminal=$handle（$heartbeat）"
-[ "$heartbeat_only" = 0 ] || exit 0
+heartbeat_line="心跳 $written_at session=$session_id terminal=$handle（$heartbeat）"
+[ "$heartbeat_only" = 0 ] || { echo "$heartbeat_line"; exit 0; }
 
 # 2. compaction count and handoff marker
 # The count is the main conversation's compactions in this session's transcript (#811,
@@ -188,12 +198,21 @@ hook_count=0
 hook_count="${hook_count:-0}"
 # Strip leading zeros so 08 is not read as octal.
 hook_count="$((10#$hook_count))"
-if [ -n "$transcript" ]; then
-  compact_out="$("$python" -X utf8 "$script_dir/session_cost.py" compactions --transcript "$transcript" 2>&1)"
-else
-  compact_out="$("$python" -X utf8 "$script_dir/session_cost.py" compactions --session-id "$session_id" 2>&1)"
-fi
-compact_rc=$?
+# Both readings of the transcript at the same time (#1836), the exit code on a last line.
+read_transcript() {
+  if [ -n "$transcript" ]; then
+    "$python" -X utf8 "$script_dir/session_cost.py" "$1" --transcript "$transcript" 2>&1
+  else
+    "$python" -X utf8 "$script_dir/session_cost.py" "$1" --session-id "$session_id" 2>&1
+  fi
+  printf '\n%s' "$?"
+}
+exec 3< <(read_transcript compactions) 4< <(read_transcript context)
+compact_out="$(cat <&3)" context_out="$(cat <&4)"
+exec 3<&- 4<&-
+compact_rc="${compact_out##*$'\n'}" compact_out="${compact_out%$'\n'*}"
+context_rc="${context_out##*$'\n'}" context_out="${context_out%$'\n'*}"
+compact_out="${compact_out%$'\n'}" context_out="${context_out%$'\n'}"
 if [ "$compact_rc" = 0 ] && [[ "$compact_out" =~ ^([0-9]+)\ (.*)$ ]]; then
   count="$((10#${BASH_REMATCH[1]}))"
   count_note=""
@@ -206,62 +225,91 @@ else
   count="$hook_count"
   count_note="（hook 計數，可能含子代理；紀錄檔未讀到：${compact_out:-session_cost.py exit $compact_rc}）"
 fi
+# How much is printed (#1836): full with --full; auto, which is full for the first patrol
+# of a session and the first after a compaction, short after; index or card, the short
+# page or a thread's section, with --overview. emit NAME TEXT keeps a part; print_parts
+# prints them all, shortened by one call; whole when that call fails.
+seen_file="$logs/compactions/$session_id.patrol-seen.json"
+mode=auto
+if [ "$full" = 1 ]; then
+  mode=full
+elif [ "$overview" = 1 ]; then
+  [ ${#overview_numbers[@]} -gt 0 ] && mode=card || mode=index
+fi
+mkdir -p "$logs/compactions" 2>/dev/null
+parts="" shortened=0
+emit() { [ -z "$2" ] || parts+="$1"$'\037'"$2"$'\036'; }
+head_line() { emit head "$1"; }
+print_parts() {
+  local short part
+  if short="$(printf '%s' "$parts" | cj condense "$mode" "$seen_file" "$count")"; then
+    printf '%s\n' "$short"
+    # condense puts the header's lines in order on a first line of its own.
+    [[ "$short" != 正常：* ]] || shortened=1
+  else
+    while IFS= read -r -d $'\036' part; do printf '%s\n' "${part#*$'\037'}"; done <<<"$parts"
+  fi
+}
+head_line "$heartbeat_line"
 handoff_due=0
 if [ "$count" -ge 2 ]; then
   handoff_due=1
-  echo "壓縮 $count 次$count_note：已達換手條件（手冊「統籌 session」自動換手機制）"
+  head_line "壓縮 $count 次$count_note：已達換手條件（手冊「統籌 session」自動換手機制）"
 else
-  echo "壓縮 $count 次$count_note"
+  head_line "壓縮 $count 次$count_note"
 fi
 # The context of this session's last model call (#710).
 misses_file="$logs/compactions/$session_id.context-misses"
 context_due=0 context="" misses=0
-if [ -n "$transcript" ]; then
-  context_out="$("$python" -X utf8 "$script_dir/session_cost.py" context --transcript "$transcript" 2>&1)"
-else
-  context_out="$("$python" -X utf8 "$script_dir/session_cost.py" context --session-id "$session_id" 2>&1)"
-fi
-context_rc=$?
 if [ "$context_rc" = 0 ] && [[ "$context_out" =~ ^([0-9]+)\ (.*)$ ]]; then
   context="${BASH_REMATCH[1]}" context_path="${BASH_REMATCH[2]}"
   rm -f "$misses_file"
   pct="$(awk -v a="$context" -v b="$context_limit" 'BEGIN { printf "%.0f%%", 100 * a / b }')"
   if [ "$context" -gt "$context_limit" ]; then
     context_due=1
-    echo "context：$context（門檻 $context_limit，$pct）：已達換手條件（$context_path）"
+    head_line "context：$context（門檻 $context_limit，$pct）：已達換手條件（$context_path）"
   else
-    echo "context：$context（門檻 $context_limit，$pct）（$context_path）"
+    head_line "context：$context（門檻 $context_limit，$pct）（$context_path）"
   fi
 else
   [ -f "$misses_file" ] && misses="$(tr -dc '0-9' <"$misses_file")"
   misses="$((10#${misses:-0} + 1))"
   mkdir -p "$logs/compactions" 2>/dev/null
   printf '%s\n' "$misses" >"$misses_file" 2>/dev/null || true
-  echo "context：未讀到（${context_out:-session_cost.py exit $context_rc}；連續 $misses 次）"
+  head_line "context：未讀到（${context_out:-session_cost.py exit $context_rc}；連續 $misses 次）"
 fi
 marker="$logs/handoff-$session_id.json"
-if [ -f "$marker" ]; then echo "換手標記存在：$marker（換手中，不合併、不派工、不留言）"; else echo "換手標記：無"; fi
+if [ -f "$marker" ]; then head_line "換手標記存在：$marker（換手中，不合併、不派工、不留言）"; else head_line "換手標記：無"; fi
 
 # 3. the event queue: mark what was handled, then the monitor and what is left
 eq() { "$python" -X utf8 "$script_dir/event_queue.py" "$@"; }
 if [ ${#done_args[@]} -gt 0 ]; then
   eq done "$logs" "$now" "$session_id" "${done_args[@]}" || die "--done 失敗（見上一行）" 2
 fi
-# The monitor's heartbeat (who polled, #1509), open PRs and the event sources' lines from
-# its last poll: the job logs may be out of this shell's reach (a container's volume, #338).
-eq status "$logs" "$now"
-# The wake listener a monitor in a container wakes this session through (#338); the host
-# runner wakes it with orca itself (#1509).
-bash "$script_dir/wake_listener_start.sh" --status 2>&1
-# The CLI versions of the scheduler container and this host (#1740), where the project has
-# the script: printed only, whatever it finds or fails at.
-if [ -f "$script_dir/cli_versions.py" ]; then
+# Four readings that do not depend on each other, taken at the same time (#1836) and
+# printed in this order:
+# - The monitor's heartbeat (who polled, #1509), open PRs and the event sources' lines from
+#   its last poll: the job logs may be out of this shell's reach (a container's volume, #338).
+# - The wake listener a monitor in a container wakes this session through (#338); the host
+#   runner wakes it with orca itself (#1509).
+# - The CLI versions of the scheduler container and this host (#1740), where the project has
+#   the script: printed only, whatever it finds or fails at.
+# - The disk space (#1760), printed the same way.
+read_cli() {
+  [ -f "$script_dir/cli_versions.py" ] || return 0
   "$python" -X utf8 "$script_dir/cli_versions.py" patrol || echo "CLI 版本：讀不到（cli_versions.py 失敗，見上一行）"
-fi
-# The disk space (#1760), printed the same way.
-if [ -f "$script_dir/disk_guard.py" ]; then
+}
+read_disk() {
+  [ -f "$script_dir/disk_guard.py" ] || return 0
   "$python" -X utf8 "$script_dir/disk_guard.py" patrol "$logs" || echo "磁碟：讀不到（disk_guard.py 失敗，見上一行）"
-fi
+}
+exec 3< <(eq status "$logs" "$now") 4< <(bash "$script_dir/wake_listener_start.sh" --status 2>&1) \
+  5< <(read_cli) 6< <(read_disk)
+head_line "$(cat <&3)"
+head_line "$(cat <&4)"
+head_line "$(cat <&5)"
+head_line "$(cat <&6)"
+exec 3<&- 4<&- 5<&- 6<&-
 # Questions nobody answered (#401): one GraphQL call reads the open Issues and PRs with
 # their comments; coordinator_json.py decides which 提問 has no 決定 linking to it.
 # The same call reads what the slots need (#727): open PRs' heads, commits and CI, the
@@ -270,7 +318,7 @@ fi
 # query, the questions' own query is sent instead and the slots are not judged. gh exits 1
 # on a partial answer (data and errors, such as a project it may not read) with the data
 # on stdout: the questions are read from it and slots.py claims no dispatchable task.
-gh_calls=0 out="" slots_query=1
+gh_calls=0 out="" slots_query=1 questions=""
 if ! query="$("$python" -X utf8 "$script_dir/slots.py" query 2>/dev/null)" || [ -z "$query" ]; then
   slots_query=0
   query="$(cj questions-query)"
@@ -289,15 +337,16 @@ if [ "$gh_calls" -lt "$max_gh" ]; then
   fi
   if [ -n "$out" ] && lines="$(printf '%s' "$out" | cj questions "$now")"; then
     n="$(printf '%s\n' "$lines" | grep -c '^#')"
-    echo "未回覆的提問：$n 則$(printf '%s\n' "$lines" | grep -q '^未查完' && echo '（未查完）')$partial"
-    [ -n "$lines" ] && printf '%s\n' "$lines" | sed 's/^/  /'
+    questions="未回覆的提問：$n 則$(printf '%s\n' "$lines" | grep -q '^未查完' && echo '（未查完）')$partial"
+    [ -n "$lines" ] && questions+=$'\n'"$(printf '%s\n' "$lines" | sed 's/^/  /')"
   else
     out=""
-    echo "未回覆的提問：未查完（gh api graphql 失敗）"
+    questions="未回覆的提問：未查完（gh api graphql 失敗）"
   fi
 else
-  echo "未回覆的提問：未查完（gh 呼叫已達上限 $max_gh）"
+  questions="未回覆的提問：未查完（gh 呼叫已達上限 $max_gh）"
 fi
+emit questions "$questions"
 # The overview's backfill (#804 decision 6913246451): one more call, only when a thread has
 # more comments than the answer above holds; for the overview only (the questions and
 # the slots read the answer above). Not made or failed: the page says 未查完.
@@ -323,7 +372,7 @@ if [ "$overview" = 1 ]; then
     fi
   fi
 fi
-echo "gh 呼叫：$gh_calls／上限 $max_gh"
+head_line "gh 呼叫：$gh_calls／上限 $max_gh"
 # #1's body against its comments (#807), from the same answer: the header says the body's
 # size above the limit (a hint only) and how many comments are missing from it; those are
 # held for the end, with exit 12 after the handoff's 10 and the slots' 11.
@@ -333,12 +382,12 @@ if [ -n "$out" ]; then
   gov_rc=$?
   case "$gov_rc" in
     0 | 12)
-      printf '%s\n' "$gov_lines" | grep -v '^  '
+      head_line "$(printf '%s\n' "$gov_lines" | grep -v '^  ')"
       gov_missing="$(printf '%s\n' "$gov_lines" | grep '^  ')" ;;
-    *) echo "#1 漏同步：未查完（coordinator_json.py governance exit $gov_rc）" ;;
+    *) head_line "#1 漏同步：未查完（coordinator_json.py governance exit $gov_rc）" ;;
   esac
 else
-  echo "#1 漏同步：未查完（GitHub 沒讀到）"
+  head_line "#1 漏同步：未查完（GitHub 沒讀到）"
 fi
 # The slots (#727): the local task worktrees and whether each is clean, with the answer
 # above (none when gh was not called or failed: every task is 判定不了 and counted). The
@@ -358,10 +407,10 @@ finish() {
 }
 slot_dir="$(mktemp -d 2>/dev/null)" || slot_dir=""
 if [ "$slots_query" = 0 ]; then
-  echo "名額：判定不了（slots.py query 失敗，提問改用 questions-query 讀；名額沒判定）"
+  emit slots "名額：判定不了（slots.py query 失敗，提問改用 questions-query 讀；名額沒判定）"
   [ -n "$slot_dir" ] && rmdir "$slot_dir" 2>/dev/null
 elif [ -z "$slot_dir" ]; then
-  echo "名額：判定不了（建不了暫存目錄）"
+  emit slots "名額：判定不了（建不了暫存目錄）"
 else
   wt=""
   : >"$slot_dir/status"
@@ -391,17 +440,22 @@ else
       case "$last" in
         名額空缺*請派工* | 研究單*開研究單)
           vacancy="$last" vacancy_rc="$slot_rc"
-          printf '%s\n' "$slot_lines" | sed '$d' ;;
-        *) printf '%s\n' "$slot_lines" ;;
+          emit slots "$(printf '%s\n' "$slot_lines" | sed '$d')" ;;
+        *) emit slots "$slot_lines" ;;
       esac ;;
-    *) echo "名額：判定不了（slots.py exit $slot_rc）" ;;
+    *) emit slots "名額：判定不了（slots.py exit $slot_rc）" ;;
   esac
 fi
-eq pending "$logs"
 # Commitments kept across sessions (#534): what the coordinators promised and did not do yet,
 # the ones to handle now in full (#1759; $out has the open Issues and PRs an --after names).
-printf '%s' "$out" | "$python" -X utf8 "$script_dir/commitments.py" patrol "$logs" "$now" \
-  || echo "未兌現的承諾：讀不了承諾檔（$logs/commitments.jsonl）"
+# Read at the same time as the queue's events.
+exec 3< <(eq pending "$logs") \
+  4< <(printf '%s' "$out" | "$python" -X utf8 "$script_dir/commitments.py" patrol "$logs" "$now" \
+    || echo "未兌現的承諾：讀不了承諾檔（$logs/commitments.jsonl）")
+emit events "$(cat <&3)"
+emit commitments "$(cat <&4)"
+exec 3<&- 4<&-
+print_parts
 # The overview page (#804), before the last lines so `| tail -1` still sees them.
 if [ "$overview" = 1 ]; then
   ov_wt="" ov_status=""
@@ -409,10 +463,14 @@ if [ "$overview" = 1 ]; then
     ov_wt="$overview_dir/worktrees" ov_status="$overview_dir/status"
   fi
   printf '%s' "$out" | "$python" -X utf8 "$script_dir/overview.py" page "$now" "$ov_wt" "$ov_status" \
-    "$logs" "$backfill_file" "$backfill_note" ${overview_numbers[@]+"${overview_numbers[@]}"} \
+    "$logs" "$backfill_file" "$backfill_note" $([ "$full" = 1 ] && echo --full) ${overview_numbers[@]+"${overview_numbers[@]}"} \
     || echo "現況頁：印不出來（overview.py 失敗，見上一行）"
 fi
-echo "其餘依手冊：處理上面的未處理事件（PR 的 CI 與合併、未回覆的提問、名額空缺就派工）與上面列出的承諾，處理完以 --done <seq>、commit.sh done <id> 標記；monitor 停擺時看 logs/monitor.log"
+if [ "$shortened" = 1 ]; then
+  echo "其餘依手冊：處理完以 --done <seq>、commit.sh done <id> 標記"
+else
+  echo "其餘依手冊：處理上面的未處理事件（PR 的 CI 與合併、未回覆的提問、名額空缺就派工）與上面列出的承諾，處理完以 --done <seq>、commit.sh done <id> 標記；monitor 停擺時看 logs/monitor.log"
+fi
 if [ "$misses" -ge 3 ]; then
   echo "context 已連續 $misses 次讀不到：換手只剩壓縮次數一個條件，請查紀錄檔位置（見上方 context 行）"
 fi

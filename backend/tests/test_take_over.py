@@ -310,6 +310,12 @@ def _out(result: subprocess.CompletedProcess) -> list[str]:
     return result.stdout.replace("\r", "").splitlines()
 
 
+def _log(h: Harness) -> list[str]:
+    """The run's log (#1836): what a step that went well said."""
+    path = h.data / "logs" / "take-over-sess-new.log"
+    return path.read_text(encoding="utf-8").splitlines()
+
+
 def _listener(h: Harness) -> list[str]:
     path = h.fake / "listener_calls.log"
     return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
@@ -394,10 +400,46 @@ def test_take_over_runs_every_step_in_order_and_reads_each_back(to: Harness) -> 
     assert out[-5].startswith("關閉單核對（2026-10-23T12:00:00Z 之後關閉的")
     assert out[-4].startswith("  其餘正常：")
     assert out[-3].startswith("memory_check: 通過（1 則記憶")
+    log = to.data / "logs" / "take-over-sess-new.log"
     assert out[-2].startswith("take_over：全部完成：")
+    assert out[-2].endswith(f"；完整輸出：{log.as_posix()}")
+    # #1836: what went well is in the log only; the log has the printed lines too.
+    logged = _log(to)
+    for line in ("wake listener：已啟動（fake）", f"#1 留言：{COMMENT_URL}"):
+        assert line in logged and line not in out
+    row_line = f"#1 本文現任統籌：{row}"
+    assert row_line in logged and row_line not in out
+    for line in out[:-2]:
+        assert line in logged, line
     assert list(to.temp.iterdir()) == []
     # The run's record goes once every step is done.
     assert not (to.data / "logs" / "take-over-sess-new.json").exists()
+
+
+def test_take_over_prints_everything_when_its_log_cannot_be_written(
+    to: Harness,
+) -> None:
+    (to.data / "logs" / "take-over-sess-new.log").mkdir()
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    out = _out(result)
+    assert any(x.startswith("take_over：日誌檔寫不進去") for x in out)
+    assert "wake listener：已啟動（fake）" in out and f"#1 留言：{COMMENT_URL}" in out
+    assert not any("完整輸出" in x for x in out)
+
+
+def test_take_over_counts_the_commitments_not_due(to: Harness) -> None:
+    """#1836: the ones past due on the screen, all of them in the log."""
+    path = to.data / "logs" / "commitments.jsonl"
+    first = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+    later = first | {"id": "c2", "due": "2026-12-01T00:00:00Z", "text": "之後的事"}
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(later, ensure_ascii=False) + "\n")
+    result = _take_over(to, "term_old")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert any(x.startswith("  [c1] [已到期]") for x in _out(result))
+    assert "之後的事" not in result.stdout
+    assert any("之後的事" in x for x in _log(to))
 
 
 def test_take_over_waits_for_the_old_terminals_listener_to_end(to: Harness) -> None:
@@ -479,7 +521,7 @@ def test_take_over_restarts_this_checkouts_listener_that_outlived_the_terminal(
         "start",
         "--status",
     ]
-    out = _out(result)
+    out = _log(to)
     old = next(i for i, x in enumerate(out) if x.startswith("舊 wake listener："))
     assert out[old] == (
         f"舊 wake listener：PID 4242（啟動於 {LSTART}；{cmdline}），停止後重啟"
@@ -498,13 +540,13 @@ def test_take_over_tries_the_start_again_while_the_port_is_in_time_wait(
     _old_listener_outlives_the_terminal(to, _listener_cmdline(to))
     to.write("bind_fails", f"{fails}\n")
     result = _take_over(to, "term_old")
-    assert "新 wake listener 還綁不到埠" in result.stdout
+    assert any(x.startswith("新 wake listener 還綁不到埠") for x in _log(to))
     starts = [c for c in _listener(to) if c == "start"]
     if fails == 2:
         assert result.returncode == 0, result.stdout + result.stderr
         assert "relisten" in _last(result)["done"]
         assert len(starts) == 1 + 3  # the listener step's, then two failed and one
-        assert "wake listener：已啟動（fake）" in _out(result)
+        assert "wake listener：已啟動（fake）" in _log(to)
     else:
         assert result.returncode == 1, result.stdout + result.stderr
         line = _last(result)
@@ -528,7 +570,7 @@ def test_take_over_does_not_wait_for_a_start_that_fails_for_another_reason(
     line = _last(result)
     assert line["failed"] == "relisten"
     assert f"起不來（fake rc {rc}）" in line["reason"]
-    assert "每秒重試" not in result.stdout
+    assert "每秒重試" not in result.stdout + "\n".join(_log(to))
     assert to.calls("kill") == ["4242"]
     # The listener step's start, then one try after the kill.
     assert [c for c in _listener(to) if c == "start"] == ["start", "start"]

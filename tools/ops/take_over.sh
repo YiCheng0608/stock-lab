@@ -60,6 +60,13 @@
 # printed with the command that goes on from the failed one (--from). The last line is
 # JSON: {"ok", "done": [steps], "failed": step or null, "reason", "comment_url"}.
 #
+# What is printed (#1836): the old terminal's screen and draft, what ran under its claude,
+# the retired list's line, the commitments past due (the others counted), the closed and
+# memory steps' reports, stderr, and all a failed step wrote. What a step that went well
+# says besides (the heartbeat, the listener's start and restart, the comment, #1's row, the
+# commitments not due) goes with all of the above to <data>/logs/take-over-<session id>.log,
+# named on the line before the JSON; when that file cannot be written it is printed instead.
+#
 # OLD_HANDLE must be the terminal the heartbeat names (another session's), so no other
 # terminal is closed. The first step overwrites the heartbeat, so the run keeps what it
 # named, and whether a listener ran before it, in <data>/logs/take-over-<session id>.json;
@@ -268,34 +275,58 @@ retired="$logs/retired-coordinators.jsonl"
 retire() {
   local line lead=""
   if [ -z "$rec_old_session" ]; then
-    echo "退役清單：未寫（不知道前任的 session id：接手開始時心跳沒有記別的 session）"
+    say "退役清單：未寫（不知道前任的 session id：接手開始時心跳沒有記別的 session）"
     return 0
   fi
   if [ -f "$retired" ] && grep -q -E "(^|[{,])[[:space:]]*\"session_id\"[[:space:]]*:[[:space:]]*\"$rec_old_session\"" "$retired" 2>/dev/null; then
-    echo "退役清單：$rec_old_session 已在 $retired"
+    say "退役清單：$rec_old_session 已在 $retired"
     return 0
   fi
   line="$(printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","successor_terminal_handle":"%s","retired_at":"%s"}' \
     "$rec_old_session" "$rec_old" "$session_id" "$handle" "$(epoch_fmt "${PATROL_NOW:-$(date -u +%s)}")")"
   [ -s "$retired" ] && [ -n "$(tail -c 1 "$retired" 2>/dev/null)" ] && lead=$'\n'
   printf '%s%s\n' "$lead" "$line" >>"$retired" 2>/dev/null && grep -q -F -x -- "$line" "$retired" 2>/dev/null || return 1
-  echo "退役清單：$rec_old_session（${rec_old:-terminal 未記}）由 $handle 接手（$retired）"
+  say "退役清單：$rec_old_session（${rec_old:-terminal 未記}）由 $handle 接手（$retired）"
 }
 
 work="$(mktemp -d)" || die "建不了暫存目錄" 2
 trap 'rm -rf -- "$work"' EXIT
+
+# The run's log (#1836), appended to by a run going on with --from. say TEXT: printed and
+# logged; note TEXT: logged only, printed when it cannot be; quiet COMMAND...: its stdout
+# as note when it went well, as say when it failed, its stderr printed either way.
+log="$logs/take-over-$session_id.log"
+if ! printf '=== take_over.sh %s --from %s（%s）\n' "${old:---no-old-terminal}" "$from" "$(epoch_fmt "$now")" \
+  2>/dev/null >>"$log"; then
+  echo "take_over：日誌檔寫不進去（$log），全部印在這裡"
+  log=""
+fi
+keep() { [ -n "$log" ] && printf '%s\n' "$1" 2>/dev/null >>"$log"; }
+say() { printf '%s\n' "$1"; keep "$1" || true; }
+note() { keep "$1" || printf '%s\n' "$1"; }
+quiet() {
+  local rc=0
+  "$@" >"$work/quiet.out" 2>"$work/quiet.err" || rc=$?
+  if [ -s "$work/quiet.out" ]; then
+    if [ "$rc" = 0 ]; then note "$(cat "$work/quiet.out")"; else say "$(cat "$work/quiet.out")"; fi
+  fi
+  if [ -s "$work/quiet.err" ]; then cat "$work/quiet.err" >&2; keep "$(cat "$work/quiet.err")" || true; fi
+  return "$rc"
+}
 
 done_steps=() reason=""
 report() {
   local ok="$1" failed="$2" list="" s
   for s in "${done_steps[@]+"${done_steps[@]}"}"; do list+="${list:+,}$(json_str "$s")"; done
   if [ "$ok" = true ]; then
-    echo "take_over：全部完成：${done_steps[*]}"
+    echo "take_over：全部完成：${done_steps[*]}${log:+；完整輸出：$log}"
   else
     echo "take_over：已完成：${done_steps[*]:-（無）}；失敗：$failed（$reason）" >&2
     local again="bash tools/ops/take_over.sh ${old:---no-old-terminal} --from $failed"
     [ -n "$comment_url" ] && again+=" --comment-url $comment_url"
     echo "take_over：修好原因後續跑：$again" >&2
+    [ -z "$log" ] || echo "take_over：完整輸出：$log" >&2
+    keep "take_over：失敗：$failed（$reason）；續跑：$again" || true
   fi
   printf '{"ok":%s,"done":[%s],"failed":%s,"reason":%s,"comment_url":%s}\n' "$ok" "$list" \
     "$([ -n "$failed" ] && json_str "$failed" || echo null)" \
@@ -384,7 +415,7 @@ listener_restart() {
     restart_why="埠 $listener_port 上的 PID $pid（命令列：${cmdline:-讀不到}）不是本 checkout 的 wake listener $want"
     return 1
   fi
-  echo "舊 wake listener：PID $pid（啟動於 ${started:-讀不到}；$cmdline），停止後重啟"
+  note "舊 wake listener：PID $pid（啟動於 ${started:-讀不到}；$cmdline），停止後重啟"
   if ! "$kill_cmd" "$pid"; then
     restart_why="kill $pid 失敗（命令列：$cmdline）"
     return 1
@@ -417,12 +448,12 @@ listener_rebind() {
   while :; do
     rc=0
     rebind_out="$(bash "$script_dir/wake_listener_start.sh" 2>&1)" || rc=$?
-    [ "$rc" = 0 ] && { printf '%s\n' "$rebind_out"; return 0; }
+    [ "$rc" = 0 ] && { note "$rebind_out"; return 0; }
     # Only the port not free yet is waited for: exit 2 (another program answers on the
     # port) or any other exit 1 changes nothing on a second try.
     [ "$rc" = 1 ] && [ "$waited" -lt "$rebind_wait" ] || return 1
     case "$rebind_out" in *綁不到* | *'Address already in use'*) ;; *) return 1 ;; esac
-    [ "$waited" = 0 ] && echo "新 wake listener 還綁不到埠 $listener_port（舊的連線還在 TIME_WAIT），每秒重試，最多 $rebind_wait 秒"
+    [ "$waited" = 0 ] && note "新 wake listener 還綁不到埠 $listener_port（舊的連線還在 TIME_WAIT），每秒重試，最多 $rebind_wait 秒"
     sleep 1
     waited=$((waited + 1))
   done
@@ -432,7 +463,7 @@ for step in "${steps_all[@]:$start}"; do
   case "$step" in
     heartbeat)
       write_record || fail heartbeat "寫不了接手記錄 $record"
-      bash "$script_dir/patrol.sh" --heartbeat-only --take-over --session-id "$session_id" \
+      quiet bash "$script_dir/patrol.sh" --heartbeat-only --take-over --session-id "$session_id" \
         --terminal "$handle" --data-dir "$data_dir" --python "$python" \
         || fail heartbeat "patrol.sh --heartbeat-only 失敗"
       [ "$(cj get session_id <"$logs/coordinator-heartbeat.json" 2>/dev/null)" = "$session_id" ] \
@@ -444,7 +475,7 @@ for step in "${steps_all[@]:$start}"; do
       # run starts one in this session's terminal decides what relisten waits for.
       if listener_up; then rec_listener=running; else rec_listener=started; fi
       write_record || fail listener "寫不了接手記錄 $record"
-      bash "$script_dir/wake_listener_start.sh" || fail listener "wake_listener_start.sh 失敗"
+      quiet bash "$script_dir/wake_listener_start.sh" || fail listener "wake_listener_start.sh 失敗"
       listener_up || fail listener "wake_listener_start.sh 之後 --status 仍說 listener 沒在跑"
       ;;
     comment)
@@ -463,7 +494,7 @@ for step in "${steps_all[@]:$start}"; do
       posted="$(printf '%s' "$posted" | tr -d '\r' | tail -n 1)"
       [[ "$posted" =~ $url_re ]] || fail comment "comment.sh 沒有回 #1 的留言連結：$posted"
       comment_url="$posted"
-      echo "#1 留言：$comment_url"
+      note "#1 留言：$comment_url"
       ;;
     row)
       [[ "$comment_url" =~ $url_re ]] || fail row "沒有 #1 留言連結"
@@ -478,7 +509,7 @@ for step in "${steps_all[@]:$start}"; do
         || fail row "改 #1 本文失敗（可能已改，續跑前先到 GitHub 確認）"
       gh api "repos/$GH_REPO/issues/$wf_governance_issue" >"$work/readback.json" || fail row "讀回 #1 本文失敗"
       cj same-body "$work/body.json" <"$work/readback.json" || fail row "#1 本文讀回與送出的不同"
-      echo "#1 本文現任統籌：$row"
+      note "#1 本文現任統籌：$row"
       ;;
     close)
       if [ -z "$old" ]; then
@@ -494,18 +525,19 @@ for step in "${steps_all[@]:$start}"; do
       orca terminal read --terminal "$old" --screen --limit 20 --json >"$work/old.json" 2>/dev/null \
         && cj ok <"$work/old.json" >/dev/null 2>&1 \
         || fail close "讀不了舊 terminal $old（orca terminal read 失敗，可能已不存在），未送短訊、未關；orca terminal list --json 確認它已不存在時，改跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url"
-      echo "舊 terminal $old 的最後畫面："
-      cj get result.terminal.tail <"$work/old.json" 2>/dev/null | "$python" -X utf8 -c '
+      say "舊 terminal $old 的最後畫面："
+      screen="$(cj get result.terminal.tail <"$work/old.json" 2>/dev/null | "$python" -X utf8 -c '
 import json, sys
 sys.stdout.reconfigure(newline="\n")
-for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （讀不到畫面）"
+for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null)" || screen="  （讀不到畫面）"
+      say "$screen"
       draft="$(cj get result.terminal.draft <"$work/old.json" 2>/dev/null | tr -d '\r')" || draft=""
       if [ -z "$draft" ]; then
-        echo "舊 terminal $old 的 draft：（空）"
+        say "舊 terminal $old 的 draft：（空）"
       else
-        echo "舊 terminal $old 的 draft："
-        printf '%s\n' "$draft" | sed 's/^/  | /'
-        echo "提示：舊 terminal 的輸入框有還沒送出的字（上面的 draft），可能是使用者留給舊統籌的話；關掉後讀不到，照 docs/COORDINATOR.md「自動換手機制」第 4 點處理"
+        say "舊 terminal $old 的 draft："
+        say "$(printf '%s\n' "$draft" | sed 's/^/  | /')"
+        say "提示：舊 terminal 的輸入框有還沒送出的字（上面的 draft），可能是使用者留給舊統籌的話；關掉後讀不到，照 docs/COORDINATOR.md「自動換手機制」第 4 點處理"
       fi
       # A terminal already at its prompt before the take-over turns idle no more, and the
       # wait timed out (2026-11-14, 2026-11-16): one short turn ends in an idle (#806).
@@ -536,12 +568,13 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
           || fail close "送短訊後 $close_wait 秒內舊 terminal $old 未回到閒置（orca terminal wait 沒有 satisfied:true），未關"
       fi
       if [ "$runs" = claude ]; then
-        echo "舊統籌的 claude 底下的程序（跟著它結束）："
-        end_session end --seconds "$exit_wait" || fail close "$(end_why)，未關"
-        echo "舊統籌的 claude 已結束"
+        say "舊統籌的 claude 底下的程序（跟著它結束）："
+        end_session end --seconds "$exit_wait" | tee -a "${log:-/dev/null}"
+        [ "${PIPESTATUS[0]}" = 0 ] || fail close "$(end_why)，未關"
+        say "舊統籌的 claude 已結束"
       fi
       close_tab "$old" || fail close "orca terminal close $old 失敗，或關了以後 orca terminal list 還有它"
-      echo "已關舊 terminal：$old"
+      say "已關舊 terminal：$old"
       # The terminal is gone now: going on from here is --no-old-terminal (the read fails).
       retire || fail close "已關舊 terminal $old，但寫不進退役清單 $retired；修好後續跑 bash tools/ops/take_over.sh --no-old-terminal --from close --comment-url $comment_url（relisten 會記 skipped），之後再跑 bash tools/ops/wake_listener_start.sh：舊 terminal 的 listener 在 Windows 隨它結束"
       ;;
@@ -566,21 +599,29 @@ for line in json.load(sys.stdin): print("  |", line)' 2>/dev/null || echo "  （
       if [ "$restarted" = 1 ]; then
         listener_rebind || fail relisten "停掉舊 listener 後新的 wake listener 起不來（埠還綁不到時重試到 $rebind_wait 秒）：$rebind_out"
       else
-        bash "$script_dir/wake_listener_start.sh" || fail relisten "wake_listener_start.sh 失敗"
+        quiet bash "$script_dir/wake_listener_start.sh" || fail relisten "wake_listener_start.sh 失敗"
       fi
       listener_up || fail relisten "wake_listener_start.sh 之後 --status 仍說 listener 沒在跑"
       ;;
     commitments)
-      "$python" -X utf8 "$script_dir/commitments.py" list "$logs" "$now" \
+      list="$("$python" -X utf8 "$script_dir/commitments.py" list "$logs" "$now")" \
         || fail commitments "讀不了承諾檔"
+      # All of them in the log; here the ones past due (patrol.sh prints the ones due
+      # within a day), or all when they cannot be told apart or there is no log.
+      if keep "$list" && due="$(printf '%s\n' "$list" | cj due-commitments "bash tools/ops/commit.sh list")"; then
+        printf '%s\n' "$due"
+      else
+        printf '%s\n' "$list"
+      fi
       ;;
-    closed) closed_check ;;
+    closed) closed_check | tee -a "${log:-/dev/null}" ;;
     memory)
       if ! memory_check; then
         printf '%s\n' "$memory_out" >&2
+        keep "$memory_out" || true
         fail memory "記憶檢查失敗：${memory_failures:-$memory_out}；改好記憶再續跑"
       fi
-      printf '%s\n' "$memory_out"
+      say "$memory_out"
       ;;
   esac
   done_steps+=("$step")

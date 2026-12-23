@@ -80,6 +80,16 @@ value is missing or the condition is false, so a script can test the exit code.
                       list line or more than one
   same-body FILE      exit 0 when the Issue on stdin has the body of FILE ({"body": ...},
                       what coordinator-row printed): the read-back of the edit
+  condense MODE SEEN COUNT
+                      patrol.sh's parts on stdin (NAME, a unit separator, the text and a
+                      record separator each: head, questions, slots, events,
+                      commitments), shortened (condense, #1836); MODE full, auto, index
+                      or card; SEEN is this session's file of the lines printed before,
+                      COUNT its compactions
+  due-commitments MORE
+                      take_over.sh's commitments (commitments.py list on stdin) without
+                      the ones not due yet, which are counted; MORE says where the whole
+                      list is (#1836)
   within A B          "yes" when A is B or under B, else "no" (no stdin)
   plain PATH          "yes" when PATH as written is PATH as resolved: no junction, symlink
                       or 8.3 short name on the way (no stdin)
@@ -111,7 +121,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 
 
@@ -1370,6 +1380,236 @@ def cbm_verdict(parts: list[str], root: str, project: str) -> tuple[list[str], b
     return lines, stale
 
 
+# --- patrol.sh and take_over.sh, shortened (#1836) -----------------------------------
+# Only a line known to be fine, or one this session was shown before, is shortened; every
+# other line is printed as it is, so a new kind of line or a new problem is never hidden.
+
+TAIPEI = timezone(timedelta(hours=8))
+_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)")
+_SOURCE_LINE = re.compile(
+    r"(?P<label>[^（：]+)（monitor (?P<at>[^）]*)）：(?P<text>.*)"
+)
+_EXITS = re.compile(r"\b\w*exit=\S*")
+_ALL_OK = re.compile(r"\b[a-z]+_ok\b")
+_GB = r"[\d.]+ GB（門檻 [\d.]+）"
+# (what a fine line looks like from end to end, what is left of it).
+_FINE = (
+    (r"心跳 \S+T(\S+Z) session=.*", r"心跳 \1"),
+    (r"(壓縮 [01] 次)", r"\1"),
+    (r"(壓縮 [01] 次（hook 記 \d+ 次(?:，含子代理)?）)", r"\1"),
+    (r"context：(\d+)（(門檻 \d+，\d+%)）（[^）]*）", r"context：\1（\2）"),
+    (r"換手標記：無", r"換手標記無"),
+    (r"monitor：\S+（(\d+) 秒前，mode=wake(?:，[^）]*)?）", r"monitor \1 秒前"),
+    (r"open PR（monitor [^）]*）：0 個", r"open PR 0 個"),
+    (r"wake listener：執行中（[^）]*）", r"wake listener 執行中"),
+    (
+        r"CLI 版本：(?:\S+ 容器 ([\d.]+)／主機 \1)(?:；\S+ 容器 ([\d.]+)／主機 \2)?",
+        r"CLI 版本一致",
+    ),
+    (
+        rf"磁碟：(主機)可用 ({_GB})；(Docker) 可用 ({_GB})；上次清理 台北 [^，；]*，刪 \d+ 項",
+        r"磁碟\1 \2、\3 \4",
+    ),
+    (r"(gh 呼叫：\d+／上限 \d+)", r"\1"),
+    (r"#1 漏同步：0 則（.*）", r"#1 漏同步 0 則"),
+)
+_FINE = tuple((re.compile(pattern), short) for pattern, short in _FINE)
+_SLOT_DETAIL = re.compile(r"  #(\d+) (?:算|不算)：")
+_SLOT_PROBLEM = re.compile(r"判定不了|失效|過預計時點|確認框")
+_BOARD_DETAIL = re.compile(
+    r"待辦（看板順序，前 \d+ 張）：|  #\d+ (?:可派|有依賴，等 .*)［.*|  （沒有可派的 \[任務\]）"
+)
+_EVENT = re.compile(
+    r"  (?:(?P<tier>\S+) )?\[(?P<seq>[^\]]+)\] (?P<kind>\S+) (?P<ref>.*?)"
+    r" (?P<at>\d{4}-\S+Z) (?P<text>.*)"
+)
+_COMMITMENT = re.compile(
+    r"  \[(?P<id>c\d+)\] (?P<ready>\[條件成立\] )?(?P<due>\[已到期\] )?"
+    r"(?:無到期時間|\d{4}-(?P<when>\d\d-\d\d \d\d:\d\d)（台北）) (?P<issue>#\S+) .*"
+)
+_KIND_WORD = re.compile(r"[^\s：:（(]{1,8}(?=[：:（(])")
+
+
+def _source_ok(line: str) -> str | None:
+    """A schedule job's line that ended well, with when; None when it is not known to:
+    every exit in it is 0, or without one a word ending in _ok."""
+    m = _SOURCE_LINE.fullmatch(line)
+    if not m:
+        return None
+    exits = _EXITS.findall(m["text"])
+    good = _ALL_OK.search(m["text"])
+    if exits and all(x.endswith("exit=0") for x in exits):
+        says = " ".join(exits)
+    elif not exits and good:
+        says = good.group(0)
+    else:
+        return None
+    stamp = _STAMP.search(m["text"])
+    if not stamp:
+        return None
+    at = datetime.fromisoformat(stamp.group(0)).astimezone(TAIPEI)
+    return f"{m['label']} {at:%m-%d %H:%M} {says}"
+
+
+def _condense_head(lines: list[str]) -> list[str]:
+    fine, rest = [], []
+    for line in lines:
+        for pattern, short in _FINE:
+            m = pattern.fullmatch(line)
+            if m:
+                fine.append(m.expand(short))
+                break
+        else:
+            ok = _source_ok(line)
+            if ok:
+                fine.append(ok)
+            else:
+                rest.append(line)
+    return (["正常：" + "；".join(fine)] if fine else []) + rest
+
+
+def _condense_slots(lines: list[str], mode: str, seen: set[str]) -> list[str]:
+    """The first line has every task with its verdict; the lines under it add the reason
+    and the link, which the index has on each task's own lines (mode index)."""
+    out, same = [], 0
+    for line in lines:
+        detail = _SLOT_DETAIL.match(line)
+        if detail and _SLOT_PROBLEM.search(line):
+            out.append(line)
+        elif detail and (mode == "index" or _digest(line) in seen):
+            same += mode != "index"
+        elif _BOARD_DETAIL.fullmatch(line) and _digest(line) in seen:
+            same += 1
+        else:
+            out.append(line)
+    if same:
+        out.append(f"  明細與待辦 {same} 列沒有變動（全部：--full）")
+    return out
+
+
+def _condense_events(lines: list[str], mode: str, seen: set[str]) -> list[str]:
+    """The events not handled whole, but on a thread's page (mode card) the ones printed
+    before by seq, kind and ref; the quiet ones (nothing to do) by seq, kind, ref and word."""
+    out: list[str] = []
+    old: list[str] = []
+    quiet: list[str] | None = None
+    skip = False
+    for line in lines:
+        if line.startswith("不喚醒的事件："):
+            quiet, skip = [], False
+            out.append(re.sub(r"；統籌自己的留言.*?--done", "；不用處理，--done", line))
+            continue
+        m = _EVENT.fullmatch(line)
+        if m and quiet is not None:
+            word = _KIND_WORD.match(m["text"])
+            what = f" {word.group(0)}" if word and m["kind"] == "comment" else ""
+            quiet.append(f"  [{m['seq']}] {m['kind']} {m['ref']}{what}")
+            skip = True
+        elif m and mode == "card" and _digest(line) in seen:
+            old.append(f"{m['tier'] or ''}[{m['seq']}] {m['kind']} {m['ref']}")
+            skip = True
+        elif m or not line.startswith("      "):
+            skip = False
+            out.append(line)
+        elif not skip:
+            out.append(line)
+    if old:
+        out.insert(1, "  沒有變動：" + "、".join(old))
+    return out + (quiet or [])
+
+
+def _condense_commitments(lines: list[str], seen: set[str]) -> list[str]:
+    """A commitment past due always whole; one printed before by id, time and Issue."""
+    out, same = [], []
+    for line in lines:
+        m = _COMMITMENT.fullmatch(line)
+        if m and not m["due"] and _digest(line) in seen:
+            when = "條件成立" if m["ready"] else m["when"] or "無到期時間"
+            same.append(f"[{m['id']}] {when} {m['issue']}")
+        else:
+            out.append(line)
+    if same:
+        out.insert(1, f"  沒有變動 {len(same)} 則：{'、'.join(same)}（全文：--full）")
+    return out
+
+
+def _digest(line: str) -> str:
+    return hashlib.sha256(line.encode("utf-8")).hexdigest()[:16]
+
+
+def _read_seen(path: str, count: int) -> dict[str, list[str]] | None:
+    """The lines SEEN has by section; None when it cannot be read, is not what condense
+    writes, or is another compaction's: what was printed before a compaction may be gone
+    from the context."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            doc = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(doc, dict) or doc.get("compactions") != count:
+        return None
+    seen = doc.get("seen")
+    if not isinstance(seen, dict) or not all(
+        isinstance(lines, list) and all(isinstance(x, str) for x in lines)
+        for lines in seen.values()
+    ):
+        return None
+    return seen
+
+
+def condense(parts: list[tuple[str, str]], mode: str, path: str, count: int):
+    """The lines of patrol.sh's PARTS to print; what they hold now is kept in PATH for the
+    next patrol. MODE auto is full when PATH has nothing of this compaction, else short. A
+    file that cannot be read counts as nothing printed before; one that cannot be written,
+    too, and all is printed. Written through a file of this process and a rename: a
+    session runs several --overview <n> at once."""
+    whole = [line for _, text in parts for line in text.splitlines()]
+    kept = _read_seen(path, count)
+    seen = {
+        name: [_digest(line) for line in text.splitlines()]
+        for name, text in parts
+        if name in ("slots", "events", "commitments")
+    }
+    temporary = f"{path}.tmp.{os.getpid()}"
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump({"compactions": count, "seen": seen}, handle)
+        os.replace(temporary, path)
+    except OSError:
+        return whole
+    if mode == "full" or (mode == "auto" and kept is None):
+        return whole
+    before = {name: set(lines) for name, lines in (kept or {}).items()}
+    out = _condense_head(
+        [line for name, text in parts if name == "head" for line in text.splitlines()]
+    )
+    for name, text in parts:
+        lines, old = text.splitlines(), before.get(name, set())
+        if name == "slots":
+            out += _condense_slots(lines, mode, old)
+        elif name == "events":
+            out += _condense_events(lines, mode, old)
+        elif name == "commitments":
+            out += _condense_commitments(lines, old)
+        elif name != "head":
+            out += lines
+    return out
+
+
+def due_commitments(text: str, more: str) -> list[str]:
+    """commitments.py list without the commitments known not to be due (counted)."""
+    out, later = [], 0
+    for line in text.splitlines():
+        m = _COMMITMENT.fullmatch(line)
+        if m and not m["due"]:
+            later += 1
+        else:
+            out.append(line)
+    if later:
+        out.append(f"  其餘 {later} 則還沒到期，不列（完整清單：{more}）")
+    return out
+
+
 def main(argv: list[str]) -> int:
     # Bash reads the output with $(...): no CRLF from a Windows Python.
     sys.stdout.reconfigure(newline="\n")
@@ -1392,6 +1632,17 @@ def main(argv: list[str]) -> int:
             return 1
         # ASCII JSON: nothing on the way to gh depends on the console's code page.
         print(json.dumps({"body": marked_body(text)}))
+        return 0
+    if command == "condense":
+        mode, path, count = args
+        records = [p for p in sys.stdin.read().split("\x1e") if "\x1f" in p]
+        parts = [(p.partition("\x1f")[0], p.partition("\x1f")[2]) for p in records]
+        for line in condense(parts, mode, path, int(count)):
+            print(line)
+        return 0
+    if command == "due-commitments":
+        for line in due_commitments(sys.stdin.read(), args[0]):
+            print(line)
         return 0
     if command == "within":
         print(
