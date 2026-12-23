@@ -2875,6 +2875,34 @@ def test_a_slow_poll_of_the_resident_monitor_keeps_its_lock(mon: Harness) -> Non
     assert proc.returncode == 143
 
 
+def _shell_function(text: str, name: str) -> str:
+    """The body of a function of monitor.sh, without its background subshells."""
+    start = text.index(f"\n{name}() {{")
+    line = text[start + 1 : text.index("\n", start + 1)]
+    if line.endswith("}"):
+        return line
+    body = text[start : text.index("\n}", start)]
+    return re.sub(r"\n  \(\n.*?\n  \) &(?=\n)", "", body, flags=re.S)
+
+
+def test_the_main_shell_of_the_monitor_expands_no_substitution() -> None:
+    """#1829: bash 5.2 loses a TERM that is pending when it expands a $(...), so past its
+    traps the monitor's main shell has none: the loop, and the functions it runs itself."""
+    text = (OPS / "monitor.sh").read_text("utf-8")
+    loop = text[text.index("\ntrap on_term INT TERM\n") :]
+    loop = loop[loop.index("\nstop_file=") :]
+    assert "\n  step poll_step\n" in loop  # not poll, which expands many
+    parts = {"loop": loop}
+    for name in (
+        *("owns_lock", "end_by_term", "on_term", "step"),
+        *("disk_tick", "health_tick", "tabs_tick"),
+    ):
+        parts[name] = _shell_function(text, name)
+    for name, part in parts.items():
+        code = re.sub(r"(^|\s)#.*", "", part)
+        assert not re.search(r"\$\((?!\()|`|[<>]\(", code), name
+
+
 @needs_posix
 def test_a_term_before_a_substitution_is_expanded_ends_the_monitor(
     mon: Harness,
@@ -2883,13 +2911,10 @@ def test_a_term_before_a_substitution_is_expanded_ends_the_monitor(
     ")" already set as the end of the input, so the trap's text is a syntax error: the
     monitor ended with 1, or went on with its lock. Here the first $(...) of a line sends
     the TERM and the second is the one expanded next, in log_calls, where the TERM of a
-    test that waits for the poll line lands. bash 5.3 has no such fault, so that half fails
-    on 5.2 only (CI, the containers); the loop's text is checked everywhere."""
+    test that waits for the poll line lands. bash 5.3 has no such fault: this fails on 5.2
+    only (CI, the containers)."""
     path = mon.ops / "monitor.sh"
     text = path.read_text("utf-8")
-    loop = text[text.index("\ntrap on_term INT TERM\n") :]
-    loop = loop[loop.index("\nstop_file=") :]
-    assert "\nwhile :; do\n" in loop and "$(" not in loop and "`" not in loop
     head = "log_calls() { # log_calls POLL_START_MS: the calls line of this poll\n"
     assert text.count(head) == 1
     line = '  : "$(kill -TERM $$)$(echo 1)"\n'
@@ -2904,11 +2929,47 @@ def test_a_term_before_a_substitution_is_expanded_ends_the_monitor(
 
 
 @needs_posix
+def test_a_term_while_the_listings_hang_ends_the_monitor(mon: Harness) -> None:
+    """#1829 review: a TERM while the poll waits for a slow Orca listing ends the monitor
+    in seconds, before launchd's KILL at 20 would leave the lock; nothing is queued."""
+    logs = mon.data / "logs"
+    mon.write("orca_worktree_list.hook", "sleep 40\n")
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(lambda: len(mon.calls("gh")) == 2)
+        time.sleep(1)  # past gh, in the wait
+        assert proc.poll() is None
+        proc.terminate()
+        assert proc.wait(timeout=15) == 143
+    finally:
+        _stop(proc)
+    assert not (logs / "monitor.lock").exists()
+    assert not (logs / "events.jsonl").exists()
+
+
+@needs_posix
+def test_a_step_ends_when_its_monitor_was_killed(mon: Harness) -> None:
+    """#1829 review: KILL runs no trap, so the poll's subshell is left alone: it ends after
+    the call it is in, with no other gh call and nothing queued."""
+    logs = mon.data / "logs"
+    mon.write("gh_pr_list.sleep", "3")
+    proc = _resident(mon, MONITOR_SLEEP="600")
+    try:
+        _wait_for(lambda: len(mon.calls("gh")) == 1)
+    finally:
+        proc.kill()
+        proc.wait()
+    time.sleep(8)  # the call's end, and time for the calls that must not come
+    assert len(mon.calls("gh")) == 1
+    assert not (logs / "events.jsonl").exists()
+
+
+@needs_posix
 def test_a_term_during_a_call_ends_the_poll_after_that_call(mon: Harness) -> None:
     """#1829: a TERM while gh runs: the monitor keeps its lock until the call has ended,
     makes no other call, writes nothing to the queue and ends with 143."""
     logs = mon.data / "logs"
-    mon.write("gh_pr_list.sleep", "3")
+    mon.write("gh_pr_list.sleep", "10")
     proc = _resident(mon, MONITOR_SLEEP="600")
     try:
         _wait_for(lambda: len(mon.calls("gh")) == 1)

@@ -205,7 +205,11 @@ log() { # log EVENT TEXT
 host="${HOSTNAME:-$(uname -n)}"
 token="$$ $(date +%s%N)$RANDOM $host"
 alive_limit=$((2 * call_timeout + 30 + 60))
-owns_lock() { [ "$(cat "$lock_dir/pid" 2>/dev/null)" = "$token" ]; }
+owns_lock() { # no $(...): the EXIT trap runs it in the main shell (#1829)
+  local owner=""
+  { IFS= read -r owner <"$lock_dir/pid"; } 2>/dev/null
+  [ "$owner" = "$token" ]
+}
 alive() { owns_lock && date -u +%s >"$lock_dir/alive" 2>/dev/null; return 0; }
 keep_lock() { # in a step: ends it when the monitor is to stop or its lock is another's
   end_if_stopping
@@ -302,15 +306,19 @@ alive
 # `exit 143` never ran and the monitor ended with 1, or went on with its lock. So from here
 # on this shell expands no $(...): what needs one is a step, a subshell this shell only
 # waits for (a subshell has no trap). A TERM during a step lets it end its current call, as
-# the step looks for stop_mark before its next gh or waker call and before the queue
-# (end_if_stopping); a TERM between steps or in the sleep ends the monitor at once.
+# the step looks for stop_mark before its next gh or waker call, while it waits for the
+# listings and before the queue (end_if_stopping); once the queue is written, only the waker
+# is left out. A TERM between steps or in the sleep ends the monitor at once. A step whose
+# monitor was killed (KILL runs no trap) ends at the same places.
 in_step="" stopping="" stop_mark="$lock_dir/stop.$$" lock_lost=75
+# A second TERM must not end the EXIT trap before it has removed the lock.
+end_by_term() { trap '' INT TERM; exit 143; }
 on_term() {
-  [ -n "$in_step" ] || exit 143
+  [ -n "$in_step" ] || end_by_term
   stopping=1
   : >"$stop_mark"
 } 2>/dev/null
-end_if_stopping() { [ ! -e "$stop_mark" ] || exit 0; }
+end_if_stopping() { [ ! -e "$stop_mark" ] && kill -0 "$$" 2>/dev/null || exit 0; }
 step() { # step CMD...: CMD's exit code
   local pid rc
   in_step=1
@@ -321,7 +329,7 @@ step() { # step CMD...: CMD's exit code
   # The trap ended the wait, not the step: the lock is held until the step has ended.
   while [ -n "$stopping" ] && kill -0 "$pid" 2>/dev/null; do wait "$pid"; done
   in_step=""
-  [ -z "$stopping" ] || exit 143
+  [ -z "$stopping" ] || end_by_term
   return "$rc"
 }
 trap 'trap "" INT TERM; owns_lock && rm -rf "$lock_dir"' EXIT
@@ -455,6 +463,11 @@ poll() {
   if [ "$orca_exe" = none ]; then
     notes="$notes worktrees=skipped"
   else
+    # Not one long wait: this step has no trap to end it, and past 20 seconds launchd kills
+    # the monitor, which leaves its lock (#1829 review).
+    for name in "${lists[@]}"; do
+      while kill -0 "$name" 2>/dev/null; do end_if_stopping; sleep 0.5; done
+    done
     wait "${lists[@]}"
     for name in worktrees terminals; do
       if [ "$(cat "$work/$name.rc" 2>/dev/null)" = 0 ]; then
