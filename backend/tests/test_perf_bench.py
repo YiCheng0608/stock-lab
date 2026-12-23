@@ -4,16 +4,29 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shlex
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location(
-    "perf_bench", ROOT / "tools/perf/bench.py"
-)
-bench = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(bench)
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(
+        "perf_" + name, ROOT / "tools/perf" / (name + ".py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+bench = _load("bench")
+idle = _load("idle")
 
 
 def test_percentile_is_nearest_rank():
@@ -813,7 +826,7 @@ def _run_args(tmp_path, **extra):
         base_url="http://127.0.0.1:18730", project="task-1730", requests=str(bench.DEFAULT_REQUESTS),
         only="data-date", rounds=2, visits="first,revisit", overlap="no", cold_command=None,
         overlap_command=None, overlap_stop_command=None, overlap_warmup=0.0, overlap_container=None,
-        ready_path="/api/health", ready_timeout=1.0, timeout=1.0, note="", load_wait=30.0,
+        ready_path="/api/health", ready_timeout=1.0, timeout=1.0, idle_command=None, note="", load_wait=30.0,
         out=str(tmp_path / "out"),
     )  # fmt: skip
     values.update(extra)
@@ -1171,3 +1184,165 @@ def test_rejudge_of_a_broken_file_is_a_tool_failure_not_a_regression(
     assert exc.value.code == bench.EXIT_TOOL_FAILED == 4
     assert "no verdict" in capsys.readouterr().err
     assert not (tmp_path / "again").exists()
+
+
+# --- #1794: the page opened as a browser does, all its requests at once ------------------------------------------------
+
+HOME = bench.load_pages(bench.DEFAULT_REQUESTS)["home"]
+
+
+class _SlowHome(BaseHTTPRequestHandler):
+    """Answers /api/health at once and everything else after ``delay_s``; ``peak`` is the most requests in flight."""
+
+    delay_s = 0.05
+    lock = threading.Lock()
+    flying = 0
+    peak = 0
+
+    def do_GET(self):
+        cls = type(self)
+        if self.path != "/api/health":
+            with cls.lock:
+                cls.flying += 1
+                cls.peak = max(cls.peak, cls.flying)
+            time.sleep(cls.delay_s)
+            with cls.lock:
+                cls.flying -= 1
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture
+def slow_home():
+    handler = type("Handler", (_SlowHome,), {"lock": threading.Lock()})
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield "http://127.0.0.1:%d" % server.server_port, handler
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def _opts(**extra):
+    values = dict(cold_command=None, idle_command=None, ready_path="/api/health", ready_timeout=5.0, timeout=5.0)  # fmt: skip
+    values.update(extra)
+    return bench.argparse.Namespace(**values)
+
+
+def test_the_parallel_page_sends_every_request_at_once_after_the_idle_command(
+    slow_home, tmp_path
+):
+    base_url, handler = slow_home
+    log = tmp_path / "order"
+    requests = bench.load_requests(bench.DEFAULT_REQUESTS)
+    together = bench.parallel_requests(requests, {"home": HOME}, "home")
+    assert [item["name"] for item in together] == HOME
+    opts = _opts(
+        cold_command="echo cold >> '%s'" % log, idle_command="echo idle >> '%s'" % log
+    )
+    samples = bench.measure_parallel(base_url, together, 3, "no", opts)
+    assert log.read_text().split() == ["cold", "idle"]
+    assert handler.peak == len(HOME)
+    assert {(s["visit"], s["round"], s["overlap"], s["outcome"]) for s in samples} == {
+        ("parallel", 3, "no", "ok")
+    }
+    assert [s["name"] for s in samples] == HOME
+    (page,) = bench.summarize_pages(samples, {"home": HOME})
+    assert page["visit"] == "parallel" and page["requests"] == len(HOME)
+    assert page["total_ms"]["median"] == round(max(s["total_ms"] for s in samples), 1)
+
+
+def test_the_serial_visits_do_not_change_and_a_page_left_incomplete_is_not_sent(
+    slow_home,
+):
+    base_url, handler = slow_home
+    requests = [
+        item
+        for item in bench.load_requests(bench.DEFAULT_REQUESTS)
+        if item["name"] in ("data-date", "home-summary")
+    ]
+    together = bench.parallel_requests(requests, {"home": HOME}, "home")
+    assert together == []
+    samples = bench.measure_visits(
+        base_url, requests, together, 1, "no", bench.ALL_VISITS, _opts()
+    )
+    assert handler.peak == 1
+    assert [s["visit"] for s in samples] == ["first", "revisit"] * 2
+
+
+def test_parallel_page_must_be_a_page(tmp_path):
+    path = tmp_path / "requests.json"
+    body = {"requests": [{"name": "a", "path": "/api/a"}], "pages": {"p": ["a"]}}
+    path.write_text(json.dumps(body))
+    assert bench.load_parallel_page(path) is None
+    path.write_text(json.dumps({**body, "parallel_page": "other"}))
+    with pytest.raises(SystemExit):
+        bench.load_parallel_page(path)
+
+
+@pytest.mark.parametrize(
+    ("candidate_extra_ms", "exit_code", "verdict"),
+    [(0.0, 0, "ok"), (400.0, 1, "regressed")],
+)
+def test_regress_judges_the_parallel_page(
+    monkeypatch, tmp_path, capsys, candidate_extra_ms, exit_code, verdict
+):
+    """#1794 AC-2: a version slow only when the page's requests come together fails, the same version passes; the
+    serial visits alone would have passed both."""
+    calls, runner = _fake_regress(monkeypatch, slow=None)
+    idle_commands = set()
+
+    def measure_parallel(base_url, requests, round_no, overlap, opts):
+        idle_commands.add(opts.idle_command)
+        side = next(c[0] for c in reversed(calls) if c[1] == "round")
+        extra = candidate_extra_ms if side == "candidate" else 0.0
+        return [_sample(round_no, item["name"], 100.0 + extra + round_no, visit="parallel") for item in requests]  # fmt: skip
+
+    monkeypatch.setattr(bench, "measure_parallel", measure_parallel)
+    args = _regress_args(tmp_path, only=None)
+    gate, _ = _gate([PRODUCTION_PS])
+    assert (
+        bench.regress(args, ports={8080, 8000}, runner=runner, gate=gate) == exit_code
+    )
+    body = json.loads((Path(args.out) / "regress-v2.json").read_text())
+    assert body["verdict"] == verdict
+    (home,) = [r for r in body["pages"] if r["visit"] == "parallel"]
+    assert home["page"] == "home" and home["verdict"] == verdict
+    assert home["baseline"]["ok"] == home["candidate"]["ok"] == 30
+    assert {r["verdict"] for r in body["requests"] if r["visit"] != "parallel"} == {
+        "ok"
+    }
+    (idle,) = idle_commands
+    assert idle.startswith("docker exec -i task-1668-api-1 python - < ")
+    assert Path(shlex.split(idle)[-1]).is_file()
+    md = (Path(args.out) / "regress-v2.md").read_text()
+    assert "| 頁面 | 不重疊 | 整頁並行 | home |" in md
+    capsys.readouterr()
+
+
+def test_idle_touch_moves_the_write_stamp_and_leaves_the_data(tmp_path):
+    db = tmp_path / "stock.db"
+    db.write_bytes(b"data")
+    os.utime(db, (1, 1))
+    assert idle.main(["--db", str(db), "--no-evict"]) == 0
+    assert db.stat().st_mtime == 1
+    assert idle.main(["--db", str(db), "--no-evict", "--touch"]) == 0
+    assert db.stat().st_mtime > 1 and db.read_bytes() == b"data"
+
+
+@pytest.mark.skipif(not hasattr(os, "posix_fadvise"), reason="Linux only")
+def test_idle_evicts_and_names_a_missing_database(tmp_path, capsys):
+    db = tmp_path / "stock.db"
+    assert idle.main(["--db", str(db)]) == 1
+    assert "no database" in capsys.readouterr().err
+    db.write_bytes(b"data")
+    assert idle.main(["--db", str(db)]) == 0
+    assert db.read_bytes() == b"data"
