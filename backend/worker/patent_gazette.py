@@ -1249,8 +1249,10 @@ class Instruments:
 
 
 # A filing's own name (#1851): the addressee of its auditors' report ("XXX股份有限公司
-# 公鑒"), else the company its notes call 本公司 ("XXX股份有限公司(以下簡稱本公司)").
-# Never another company a note abbreviates: those are its subsidiaries too.
+# 公鑒"), else the company whose balance sheet the report opens with
+# ("XXX股份有限公司及子公司民國…合併資產負債表"), else the one its notes call 本公司
+# ("XXX股份有限公司(以下簡稱本公司)").  Never another company a note abbreviates:
+# those are its subsidiaries too.
 _CDATA = re.compile(r"<!\[CDATA\[|\]\]>")
 # A tag parts two texts: "|" is no name character.
 _TAGS = re.compile(r"<[^>]{0,2000}>")
@@ -1262,6 +1264,7 @@ _SUFFIX = "(?:股份)?有限公司"
 _ADDRESSED = re.compile(r"公鑒")
 _OWN = re.compile(r"以下(?:簡|統|合|均)?稱為?[「『\"“'‘]?本(?:公司|行)(?!及)")
 _NOTED = re.compile(r"\(以下簡?稱|及其?子公司")
+_OPENING = re.compile(r"及其?子公司(?:民國|西元)[^|。]{4,50}資產負債表")
 # The longest run of name characters ending in the suffix right before a place.
 _ANCHORED = re.compile(rf"([{_NAME_CHARS}()]{{2,80}}?{_SUFFIX})$")
 _ENDS = re.compile(rf"{_SUFFIX}$")
@@ -1279,14 +1282,16 @@ _OPEN = re.compile(r"(?<=有限公司)\([^()]*(?:\([^()]*\)[^()]*)*$")
 # What sticks before the name once the whitespace is gone; the auditors' own
 # names may follow their firm's, so 事務所 does not say where the name starts.
 _HEADINGS = re.compile(
-    r"^.*(?:報告(?:書|內容)?|查核意見|核閱結論|公司沿革|此致|名稱?為|更名為|"
-    r"改名為|變更為|改制為)|^號"
+    r"^.*(?:報告(?:書|內容)?|前言|公鑑|母公司(?:\(本公司\))?|查核意見|核閱結論|公司沿革|此致|名稱?為|更名為|"
+    r"改名為|變更為|改制為|有限公司(?:及其?子公司)?(?=.))|^號"
 )
 _MEMBER = re.compile(
     r"tifrs-fr\d-m\d-\w+-(?:cr|ir|er)-([0-9A-Z]{4,6})-(\d{4})Q([1-4])\."
 )
 FILING_READ_LIMIT = 2 * 1024 * 1024
 HEAD_VERSION = 1
+# A name with a character lost ("?" in the file) may leave no more than these.
+_GENERIC = re.compile(r"(?:科技|國際|控股|實業|工業|企業|電子|投資|建設)+")
 
 
 def _named(name: str) -> bool:
@@ -1296,6 +1301,7 @@ def _named(name: str) -> bool:
     stem = stem.removesuffix("股份")
     return (
         len(stem) >= 2
+        and not _GENERIC.fullmatch(stem)
         and "會計師" not in name
         and "事務所" not in name
         # Not from a note's number on: "(一)甲公司", "一)甲公司".
@@ -1351,8 +1357,9 @@ def filing_head(text: str) -> dict[str, Any]:
     """What a filing's text says of its company's name, enough to choose again
     without the text: the texts before each ``公鑒`` (``addressed``) and before
     each "以下簡稱本公司" (``own``), each company a note abbreviates with its count
-    and surroundings (``notes``: read for the counts, never a name), and how
-    often each possible name stands free in the text (``bounded``)."""
+    and surroundings where first seen (``notes``: a name only where the report
+    opens with it), and how often each possible name stands free in the text
+    (``bounded``)."""
 
     text = html.unescape(_TAGS.sub("|", _CDATA.sub("", text)))
     flat = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text))
@@ -1375,47 +1382,56 @@ def filing_head(text: str) -> dict[str, Any]:
             around = flat[max(0, match.start() - 60) : anchor.end() + 60]
             notes[match.group(1)] = [1, around]
     head = {"addressed": addressed, "own": own, "notes": notes, "bounded": {}}
-    for name in {n for n, _k in _head_runs(head)} | set(notes):
+    for name in {n for n, _k, _e in _head_runs(head)} | set(notes):
         head["bounded"] |= _bounded(flat, name)
     return head
 
 
-def _head_runs(head: dict[str, Any]) -> list[tuple[str, str]]:
-    """[(run of characters ending in a name, "addressed" or "own")]."""
+HEAD_KINDS = ("addressed", "opening", "own")
+
+
+def _head_runs(head: dict[str, Any]) -> list[tuple[str, str, bool]]:
+    """[(run of characters ending in a name, of ``HEAD_KINDS``, whether the
+    report's own text starts with it)]."""
 
     runs = []
     for kind, pattern in (("addressed", _ADDRESSED), ("own", _OWN)):
         for text in head[kind]:
-            place = [m.start() for m in pattern.finditer(text)][-1]
-            if run := _before(text[:place]):
-                runs.append((run, kind))
+            before = text[: [m.start() for m in pattern.finditer(text)][-1]]
+            if run := _before(before):
+                edge = before[: before.rindex(run)][-1:] == "|"
+                runs.append((run, kind, edge and kind == "addressed"))
+    for run, (_count, around) in head["notes"].items():
+        if match := re.search(re.escape(run) + _OPENING.pattern, around):
+            starts = around[: match.start()][-1:] == "|"
+            runs.append((run, "opening", starts))
     return runs
 
 
 def head_name(head: dict[str, Any]) -> tuple[str | None, str | None]:
-    """(the company's full name, ``addressed`` or ``own``) of a ``filing_head``;
-    (None, None) when neither place gives a Chinese name (an English one)."""
+    """(the company's full name, of ``HEAD_KINDS``) of a ``filing_head``; (None,
+    None) when no place gives a Chinese name (an English one)."""
 
-    names: dict[str, Counter[str]] = {"addressed": Counter(), "own": Counter()}
-    runs = _head_runs(head)
-    # The notes first: the name they call 本公司 is where the addressee's starts.
-    for run, kind in sorted(runs, key=lambda r: r[1] != "own"):
-        cut = _HEADINGS.sub("", run)
-        headed = cut != run and _named(cut)
-        run = cut if headed else run
-        own = [n for n in names["own"] if run.endswith(n)]
-        if kind == "addressed" and own:
-            names[kind][max(own, key=len)] += 1
+    names: dict[str, Counter[str]] = {kind: Counter() for kind in HEAD_KINDS}
+    for run, kind, starts in _head_runs(head):
+        cut = re.sub(r"^\([一二三四五六七八九十]+\)", "", _HEADINGS.sub("", run))
+        if cut != run and _named(cut):  # the heading says where it starts
+            names[kind][cut] += 1
             continue
-        # The longest that stands free somewhere: the most frequent may be a
-        # subsidiary's, the end of the company's ("開曼甲公司", "甲公司").
-        for start in range(len(run)):
-            if head["bounded"].get(run[start:]) and _named(run[start:]):
-                names[kind][run[start:]] += 1
-                break
-        else:
-            if headed:  # the heading says where the name starts
-                names[kind][run] += 1
+        if starts and _named(run):
+            names[kind][run] += 1
+            continue
+        # The longest that stands free twice: the most frequent may be a
+        # subsidiary's, the end of the company's ("開曼甲公司", "甲公司"), and one
+        # seen once has something stuck to it ("NO.123CA甲公司").
+        free = [
+            (head["bounded"][run[i:]], run[i:])
+            for i in range(len(run))
+            if head["bounded"].get(run[i:]) and _named(run[i:])
+        ]
+        if free:
+            twice = [name for count, name in free if count > 1]
+            names[kind][twice[0] if twice else free[0][1]] += 1
     for kind, found in names.items():
         if found:
             return normalize(found.most_common(1)[0][0]), kind
@@ -1518,11 +1534,26 @@ def read_heads(paths: Iterable[Path]) -> Iterator[dict[str, Any]]:
         yield head
 
 
+SLIP_QUARTERS = 3
+# The home of a foreign company, which its full name may or may not start with.
+# Never dropped alone: without it the name may be a subsidiary's.
+_HOME = re.compile(r"^(?:英屬)?(?:(?:開曼|蓋曼|維京|百慕達)群島商|開曼|蓋曼|薩摩亞商)")
+
+
+def _slip(name: str, other: str) -> bool:
+    longer, shorter = sorted((name, other), key=len, reverse=True)
+    extra = longer.removesuffix(shorter)
+    return extra not in (longer, "") and not _HOME.fullmatch(extra)
+
+
 def filing_names(
     heads: Iterable[dict[str, Any]], symbols: set[str]
 ) -> dict[str, dict[tuple[int, int], str]]:
     """{symbol: {(year, quarter): full name}}, of a quarter's filings the first
-    that gives a name."""
+    that gives a name.  A name of at most ``SLIP_QUARTERS`` quarters that is
+    another of the company's names with something stuck before it or its start
+    lost, that other seen more than three times as often, is a slip of the
+    file: that other name."""
 
     names: dict[str, dict[tuple[int, int], str]] = defaultdict(dict)
     for head in heads:
@@ -1532,6 +1563,20 @@ def filing_names(
         found, _kind = head_name(head)
         if found:
             names[symbol][quarter] = found
+    for quarters in names.values():
+        seen = Counter(quarters.values())
+        for name, count in seen.items():
+            if count > SLIP_QUARTERS:
+                continue
+            others = [
+                other
+                for other, times in seen.items()
+                if times > 3 * count and _slip(name, other)
+            ]
+            if others:
+                right = max(others, key=lambda n: seen[n])
+                for quarter in [q for q, n in quarters.items() if n == name]:
+                    quarters[quarter] = right
     return {s: q for s, q in names.items() if q}
 
 
@@ -1733,6 +1778,8 @@ def build_name_map(
                 )
                 ordered = sorted(filed[symbol])
                 start = quarter_bounds(*ordered[-1])[0]
+                if _HOME.sub("", last[0]) == _HOME.sub("", today):
+                    start = last[1]  # one name, with and without the home
             entries.append(
                 NameEntry(today, symbol, start, None, "exact", "self", "listing")
             )

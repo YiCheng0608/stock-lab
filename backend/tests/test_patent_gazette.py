@@ -1144,6 +1144,26 @@ SUBSIDIARY_NOTE = (
             "<p>一○八年經股東會決議更名為甲母股份有限公司(以下稱「本公司」)</p>",
             "甲母股份有限公司",
         ),
+        # Neither: the report opens with the company's balance sheet; its word
+        # goes before the notes', where a former name may still stand.
+        (
+            "<p>甲母股份有限公司及子公司民國一○三年六月三十日之合併資產負債表</p>"
+            "<p>甲舊股份有限公司(以下簡稱本公司)</p>",
+            "甲母股份有限公司",
+        ),
+        (
+            "<p>甲母股份有限公司 公鑑：甲母股份有限公司及其子公司"
+            "民國104年3月31日之合併資產負債表</p>",
+            "甲母股份有限公司",
+        ),
+        # The number of the report ends in letters.
+        (
+            "<p>核閱報告書NO.00111021CA甲母股份有限公司董事會公鑒：</p>"
+            "<p>甲母股份有限公司</p><p>甲母股份有限公司</p>",
+            "甲母股份有限公司",
+        ),
+        # A character of the name lost: what is left is no name.
+        ("<p>甲?科技股份有限公司 公鑒：</p>", None),
         # Only the subsidiaries are named.
         ("<p>本公司及子公司(以下簡稱本集團)</p>", None),
     ],
@@ -1223,6 +1243,52 @@ def test_build_name_map_keeps_subsidiaries_out_and_former_names_in(factory, tmp_
     assert found("丙舊名股份有限公司", before) == ("3333", "self")
     assert found("丙新名股份有限公司", after) == ("3333", "self")
     assert found("丁母股份有限公司", before) == ("4444", "self")
+
+
+def _named_quarters(*names: str) -> list[dict]:
+    """The heads of one company's quarters from 2015Q1, each naming NAMES in turn."""
+
+    return [
+        {
+            "symbol": "1111",
+            "year": 2015 + at // 4,
+            "quarter": at % 4 + 1,
+            **pg.filing_head(f"<p>{name} 公鑒：</p>"),
+        }
+        for at, name in enumerate(names)
+    ]
+
+
+def test_a_slip_of_a_few_quarters_is_the_companys_usual_name():
+    def names(*given: str) -> list[str]:
+        found = pg.filing_names(_named_quarters(*given), {"1111"})["1111"]
+        return [found[q] for q in sorted(found)]
+
+    usual = "和甲建設股份有限公司"
+    # A character stuck before it, its first one lost: once in eight quarters.
+    assert names(*[usual] * 7, "和" + usual) == [usual] * 8
+    assert names(usual[1:], *[usual] * 7) == [usual] * 8
+    # A rename stays, however short; so does an end seen more than a slip.
+    assert names("乙丙建設股份有限公司", *[usual] * 7)[0] == "乙丙建設股份有限公司"
+    assert names(*[usual[1:]] * 4, *[usual] * 13)[0] == usual[1:]
+    # The home may be all that parts a -KY from its subsidiary: never dropped.
+    home = "英屬開曼群島商" + usual
+    assert names(*[usual] * 7, home)[-1] == home
+
+
+def test_the_listing_without_the_home_dates_as_the_filings_name(factory, tmp_path):
+    with factory() as db:
+        instrument(db, "1111")
+        listing = [{"公司代號": "1111", "公司名稱": "甲母股份有限公司"}]
+        _capture(db, sources.TWSE_LISTED_ENDPOINT, listing)
+        _capture(db, sources.TPEX_LISTED_ENDPOINT, [])
+        db.commit()
+        heads = _named_quarters(*["英屬開曼群島商甲母股份有限公司"] * 8)
+        built = pg.build_name_map(db, heads=heads)
+    assert {(e["name"], e["valid_from"]) for e in built["entries"]} == {
+        ("英屬開曼群島商甲母股份有限公司", None),
+        ("甲母股份有限公司", None),
+    }
 
 
 def test_the_map_from_stored_heads_is_the_archives_map(factory, tmp_path):
