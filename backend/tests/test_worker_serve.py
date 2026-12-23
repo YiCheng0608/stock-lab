@@ -341,6 +341,7 @@ def test_every_allowed_news_interval_makes_a_job(tmp_path, hours):
         "daily",
         "news",
         "us",
+        "adr",
         "night",
         "preopen",
         "premarket-ai",
@@ -3039,3 +3040,72 @@ def test_perf_rollup_fires_every_day_at_0510_with_its_own_command(tmp_path):
         "perf-rollup", datetime(2026, 10, 21, 5, 10, tzinfo=TAIPEI)
     )
     assert argv[-2:] == ["--today", "2026-10-21"]
+
+
+# adr (#1792) ------------------------------------------------------------------------
+
+
+def test_adr_fires_monday_to_friday_at_0811_and_is_gone_before_the_ai_jobs():
+    triggers = serve.triggers(serve_args())
+    monday = datetime(2026, 12, 28, tzinfo=TAIPEI)
+    week = monday + timedelta(days=7)
+    times = fire_times(triggers["adr"], monday, week)
+    assert [moment.strftime("%a %H:%M") for moment in times] == [
+        f"{day} 08:11" for day in ("Mon", "Tue", "Wed", "Thu", "Fri")
+    ]
+    runner = serve.Serve(serve_args())
+    assert runner.backstop("adr") == (3 + 5) * 60
+    last = times[0] + timedelta(seconds=runner.backstop("adr"))
+    assert last < fire_times(triggers["ai-list"], monday, week)[0]
+    # The indexes' times are as they were: the running lists' input does not change.
+    assert [t.strftime("%H:%M") for t in fire_times(triggers["us"], times[1], week)][
+        :3
+    ] == ["08:30", "09:30", "07:30"]
+
+
+def test_the_adr_window_ends_where_the_worker_stops_asking():
+    from worker import us_adr_bars
+
+    last = us_adr_bars.LAST_REQUEST
+    assert serve.ADR_WINDOW[1] == (last.hour, last.minute)
+
+
+def test_the_adr_command_is_the_jobs_with_its_own_threshold(tmp_path):
+    data = tmp_path / "data"
+    runner = serve.Serve(serve_args("--data-dir", str(data)))
+    command, _ = runner.command("adr", runner.now())
+    assert command[command.index("job") :] == [
+        "job",
+        "adr",
+        "--trigger",
+        "scheduler",
+        "--data-dir",
+        str(data),
+        "--log-dir",
+        str(data / "logs"),
+        "--min-free-memory-gb",
+        "1",
+    ]
+
+
+@pytest.mark.parametrize("at", ["08:10", "08:14", "08:40"])
+def test_an_adr_trigger_fired_outside_its_window_is_skipped(
+    tmp_path, monkeypatch, capsys, at
+):
+    runner = serve.Serve(
+        serve_args("--data-dir", str(tmp_path / "data"), "--now", f"2026-12-28T{at}")
+    )
+    monkeypatch.setattr(
+        runner.tree, "start", lambda *a, **k: pytest.fail("the job was started")
+    )
+    assert runner.fire("adr") is None
+    assert f" serve skipped job=adr reason=too_late at={at}" in capsys.readouterr().out
+
+
+def test_no_adr_run_is_caught_up_at_start(tmp_path):
+    data = tmp_path / "data"
+    _runs_db(data)
+    runner = serve.Serve(
+        serve_args("--data-dir", str(data), "--now", "2026-12-28T08:12")
+    )
+    assert "adr-catchup" not in {job.id for job in runner.scheduler().get_jobs()}

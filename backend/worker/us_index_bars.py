@@ -886,11 +886,17 @@ def run_us_collect(
 
     from .index_bars import taipei_today
 
+    session = session or taipei_today()
     with SessionLocal() as db:
-        return collect_us_indexes(
+        result = collect_us_indexes(
             db,
-            session=session or taipei_today(),
+            session=session,
             force=force,
             trigger=trigger,
             skip_reason=skip_reason,
         )
+    # The ADRs still missing (#1792); the status and the exit stay the indexes'.
+    from .us_adr_bars import after_indexes
+
+    result["adr"] = after_indexes(result, session=session, trigger=trigger)
+    return result

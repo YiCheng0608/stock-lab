@@ -385,7 +385,11 @@ def test_news_llm_can_be_switched_off(tree):
     "job_name, option, message",
     [
         ("daily", "--skip-news-llm", "--skip-news-llm applies only to the news job"),
-        ("news", "--force", "--force applies only to the daily, us and night jobs"),
+        (
+            "news",
+            "--force",
+            "--force applies only to the daily, us, adr and night jobs",
+        ),
         ("us", "--skip-news-llm", "--skip-news-llm applies only to the news job"),
     ],
 )
@@ -1202,7 +1206,9 @@ def maintenance_marker(
     return path
 
 
-@pytest.mark.parametrize("job_name", ["daily", "news", "us", "night", "statements"])
+@pytest.mark.parametrize(
+    "job_name", ["daily", "news", "us", "adr", "night", "statements"]
+)
 def test_in_maintenance_a_job_only_logs_the_skip_and_starts_no_worker(tree, job_name):
     """AC-1: no worker, so not even the skipped row a daily records for other skips."""
 
@@ -1457,3 +1463,45 @@ def test_a_second_statements_job_only_logs_already_running(tree):
 def test_the_statements_job_limit_and_its_lock_hold_maintenance_back():
     assert job.TIME_LIMIT_MINUTES["statements"] == 160.0
     assert "statements" in job.WRITER_LOCKS
+
+
+# The adr job: index-bars adr-collect (#1792) -------------------------------------------
+
+
+def test_the_adr_job_runs_adr_collect_with_its_own_log_and_lock(tree):
+    result = tree.run("adr", "--date", "2026-12-28")
+    assert result.code == 0, result.stderr
+    call = tree.calls()[0]
+    assert call["argv"] == [
+        "index-bars",
+        "adr-collect",
+        "--trigger",
+        "scheduler",
+        "--date",
+        "2026-12-28",
+    ]
+    assert call["env"]["STOCK_JOB_LOCK"] == str(tree.data / "locks" / "adr.lock")
+    assert " start job=adr trigger=scheduler" in result.log
+    assert list(tree.logs.glob("adr-*.log"))
+
+
+def test_a_skipped_adr_job_records_its_reason(tree):
+    result = tree.run("adr", "--min-free-memory-gb", "1024")
+    assert result.code == 0, result.stderr
+    assert tree.calls()[0]["argv"][-2:] == ["--skip-reason", "low_memory"]
+
+
+def test_a_simulated_adr_job_is_a_manual_adr_collect(tree):
+    tree.run("adr", "--trigger", "simulation", "--force")
+    assert tree.calls()[0]["argv"] == [
+        "index-bars",
+        "adr-collect",
+        "--trigger",
+        "manual",
+        "--force",
+    ]
+
+
+def test_the_adr_job_is_short_and_its_lock_holds_maintenance_back():
+    assert job.TIME_LIMIT_MINUTES["adr"] == 3.0
+    assert "adr" in job.WRITER_LOCKS
