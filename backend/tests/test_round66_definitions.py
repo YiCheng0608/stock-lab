@@ -97,20 +97,28 @@ def test_the_registered_matching_is_the_name_maps_and_the_tables():
 
 
 def test_the_registered_tables_are_the_docs():
-    """Each number of REGISTERED_EVENTS is in its T's rows, in order."""
+    """Every cell of each T's row of 「每次換倉的檔數」, in order."""
+
+    def shown(value):
+        return "—" if value is None else f"{value:g}"
 
     lines = registration().replace(",", "").splitlines()
     for day, row in tool.REGISTERED_EVENTS.items():
-        mine = [x for x in lines if x.startswith(f"| {day} |")]
-        assert mine, day
-        text = " ".join(mine)
-        members, valued, median, few, place, same, groups, top, biotech, share = row[
-            :10
+        *numbers, groups, top, biotech, share, repeat, overlap = row
+        expected = [
+            *map(shown, numbers),
+            f"{groups}（{'、'.join(map(str, top))}）",
+            shown(biotech),
+            f"{share:g}%",
+            shown(repeat),
+            "／".join(map(shown, overlap)),
         ]
-        for n in (members, valued, median, few, place, same, biotech):
-            assert re.search(rf"(?<![\d.]){n:g}(?![\d.])", text), (day, n)
-        assert f"{groups}（{'、'.join(map(str, top))}）" in text, day
-        assert f"{share:g}%" in text.replace(" ", ""), day
+        rows = [
+            [cell.strip() for cell in line.strip("|").split("|")][1:]
+            for line in lines
+            if line.startswith(f"| {day} |")
+        ]
+        assert expected in rows, day
     for segment, words in (("exploration", "| 探索"), ("validation", "| 驗證")):
         line = " ".join(x for x in lines if x.startswith(words)).replace("*", "")
         for days in (tool.REGISTERED_DAYS, tool.REGISTERED_EQUITY_DAYS):
