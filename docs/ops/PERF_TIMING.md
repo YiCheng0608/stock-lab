@@ -23,7 +23,7 @@
 
 | 欄位 | 內容 |
 | --- | --- |
-| `v` | 格式版本，目前 2（#1668 加 `ver`；1 的行沒有 `ver`，趨勢記成 `unknown`） |
+| `v` | 格式版本，目前 3（[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794) 加 `proc_cpu_ms`、`proc_majflt`，較舊的行沒有這兩欄；2 是 #1668 加 `ver`；1 的行沒有 `ver`，趨勢記成 `unknown`） |
 | `ts` | 回應結束的時間（UTC，毫秒） |
 | `rid` | 關聯 id：代理送來的 `X-Request-Id`（32 個小寫十六進位字，nginx 的隨機 `$request_id`），沒有或格式不符就由 api 隨機產生；api 也在回應標頭 `X-Request-Id` 帶回 |
 | `method` | HTTP 方法 |
@@ -34,8 +34,12 @@
 | `total_ms` | 到回應最後一個位元組送出（或中斷）的毫秒數 |
 | `sql_count` | 這個請求送出的 SQL 敘述數（`before_cursor_execute`，只算這個請求自己的 context，不含排程或其他請求） |
 | `sql_ms` | 上述敘述從送出到 cursor 執行回來（SQLite 只走到第一列）的總毫秒數。SQLite 其餘的列要等取回時才在 SQLite 裡執行，不含在內，所以這是 SQL 時間的**下限**：回傳多列、不必排序的查詢，大部分 SQL 時間會落在 `total_ms − sql_ms` 裡，不能把那段都當成 Python 組資料的時間 |
+| `proc_cpu_ms` | 請求開始到結束之間，**整個 api 程序**用掉的 CPU 毫秒數（結束減開始）。同時處理的請求、背景的[首頁預先算好](../spec/api_cache.md#首頁預先算好)與健康檢查都算在內，分不清是誰的；同時送的幾個請求會各自記到重疊的同一段，不能相加 |
+| `proc_majflt` | 同一段時間、同一個範圍的重大分頁錯誤次數（要從磁碟或 swap 讀回的記憶體頁）；系統沒有這個計數時是 null，不是 0 |
 | `ver` | 程式版本（[`program_version`](../../backend/app/perf_timing.py)）：image tag（`STOCK_IMAGE_TAG` 冒號後，不是 `latest`；正式站是部署的 tag，例如 `v1.2.126`），沒有時 `STOCK_GIT_HEAD` 前 12 碼，都沒有是 `dev`；趨勢依它分版本 |
-| `cache` | 快取命中：`true`（hit 或 304）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
+| `cache` | 快取命中：`true`（hit、304，或[等別的請求算完](../spec/api_cache.md#同一筆同時只算一次)同一筆；等的那種 `total_ms` 含等待時間，所以 `true` 也可能很慢）／`false`（miss）；只有共用快取的端點填（`app.response_cache` 以 `app.perf_timing.mark_cache(hit)` 填，[API 快取](../spec/api_cache.md)），其他端點是 null |
+
+**開頁很慢時怎麼看**（#1794）：取同一次開頁裡 `total_ms` 最大的那一行。`proc_cpu_ms` 接近 `total_ms` 是在算；遠小於 `total_ms` 就是在等，這時 `proc_majflt` 很大表示在等記憶體頁讀回，不大則是等 CPU 分配或磁碟讀取。
 
 ### 代理：`"kind": "proxy_timing"`
 
@@ -55,7 +59,7 @@
 
 ## 基準工具 `tools/perf/bench.py`
 
-只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）、`taiex-bars`（大盤頁的加權指數日 K 250 根，#1723）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，大盤頁是 `data-date`、`home-summary`、`taiex-bars`（#1723），目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`market`、`stocks`，#1668、#1723），每個名稱都要在請求清單裡；舊的純陣列格式（沒有 `pages`）照讀。
+只用標準函式庫，在主機（macOS 用 `python3.12`）對**任務 project** 的 web 埠跑，不對正式站發請求：`run` 遇到正式 project 的埠（compose 預設的 8080、8000，加上 `docker port` 讀到的 `stock-lab-web-1`、`stock-lab-api-1` 發佈埠）就寫明原因並以 2 結束。請求清單在 [`tools/perf/requests.json`](../../tools/perf/requests.json)（`health`、`data-date`（導覽列資料日期）、`dashboard`、`home-summary` 與 `home-holdings`（首頁的頁首與持倉風險，#1665）、`actions`（行動頁，#1677）、`candidates-latest` 與 `themes-industry-5`（首頁的規則名單與熱門族群，#1666）、`stocks-30`（目錄 30 檔）、`ai-list-hold`、`ai-list-short`、`stock-page`（2330 個股頁）、`stock-bars`（個股 K 線 250 根）、`taiex-bars`（大盤頁的加權指數日 K 250 根，#1723）與 `compare-5`（5 檔比較，#1670））；首頁一開發的請求是 `data-date`、`home-summary`、`home-holdings`、`ai-list-short`、`candidates-latest`、`themes-industry-5`，大盤頁是 `data-date`、`home-summary`、`taiex-bars`（#1723），目錄是 `data-date`、`stocks-30`；要加端點就改這個檔，名稱不重複、路徑以 `/api/` 開頭。同一個檔的 `pages` 列每頁一開會發的請求（`home`、`market`、`stocks`，#1668、#1723），每個名稱都要在請求清單裡；`parallel_page` 是[整頁並行](#整頁並行)要量的頁（現在是 `home`，#1794），要是 `pages` 裡的一頁，沒有這個鍵就不量。舊的純陣列格式（沒有 `pages`）照讀。
 
 ### 四種情境
 
@@ -67,6 +71,25 @@
 - 每輪請求的順序輪替（第 k 輪從第 k 個開始），平均攤掉「前面的請求已把 SQLite 頁快取暖好」的影響；「首次」是 api 程序剛起來、這一輪第一次碰這個端點，不是主機剛開機。
 - 「排程重疊」用 [`tools/perf/read_load.py`](../../tools/perf/read_load.py) 模擬：以 `mode=ro` 開副本，反覆全表掃 `market_bars`、`news_items`、`chip_snapshots`、`signals`。它只讀不寫，所以模擬的是磁碟與 CPU 的競爭，不含 daily／news 寫入時的鎖等待；而且全表掃描會把副本留在頁快取裡，2026-12-19 的基準中「重疊」反而比先跑的「不重疊」快（[#1662 基準](https://github.com/YiCheng0608/stock-lab/issues/1662#issuecomment-7867355816)）。所以修改前後要用同一個命令、同樣的情境順序比，結果要連同這兩點一起寫；排程真正的影響看自然流量的 daily 時段。不碰正式 project 的排程。
 - 逾時（`--timeout`，預設 300 秒）算取消；api 的同步 handler 在用戶端斷線後仍會算完，若下一個請求緊接著送出就與它並行、不再是串行量測，所以預設放寬到 300 秒（2026-12-19 冷快取的 dashboard 單次超過 120 秒）；非 2xx／3xx 與連線失敗算錯誤。經過 nginx 時，api 超過 60 秒就由代理回 504（算錯誤），但 api 仍在算，所以 504 之後緊接的那個樣本也和它並行、不是串行量到的（2026-12-19 基準中 dashboard 兩次）。中位數與 P95 只用成功的樣本，P95 是 nearest-rank（30 筆取第 29 小）。
+
+### 整頁並行
+
+[#1794](https://github.com/YiCheng0608/stock-lab/issues/1794)：上面的情境一次只送一個請求，瀏覽器開首頁是 6 個一起送，請求互相等的時間在串行的數字裡看不到。`run` 與 `regress` 每輪在串行的請求之後另外量一次：
+
+1. 再跑一次 `--cold-command`，等 `/api/health` 回 200。
+2. 跑 `--idle-command`（`run` 預設沒有；`regress` 固定用 [`tools/perf/idle.py`](../../tools/perf/idle.py)）。
+3. `parallel_page` 的請求各用一條連線同時送出，不帶 `If-None-Match`。
+
+結果和其他情境並列，`visit` 是 `parallel`（表上寫「整頁並行」）：每個請求一列、整頁一列，整頁的可讀時間一樣是最慢那個請求的總耗時。`--visits parallel` 只量這一種；`--only` 漏掉該頁任何一個請求就不量。
+
+`idle.py` 在任務 project 的 api 容器裡跑（`docker exec -i task-<n>-api-1 python - < tools/perf/idle.py`），用 `posix_fadvise` 請核心把 DB 檔與 `-wal` 踢出頁快取，讓下一次讀取回到磁碟，模擬閒置時記憶體被別的容器用掉。加 `--touch` 另外把 DB 檔的修改時間改成現在，回應快取與已核實交易日就和排程寫入後一樣失效，不必重啟 api，也不改資料；`--no-evict` 只做這一半。它不換出 api 程序自己的記憶體，也不模擬別的容器在搶 CPU 或磁碟。
+
+- **換出記憶體**：在送請求之前把任務 project 的 api 容器上限暫時縮小再恢復，核心就把它的記憶體寫到 swap：`docker update --memory 24m --memory-swap 1g task-<n>-api-1`，等 1.5 秒，再 `docker update --memory 1g --memory-swap 2g task-<n>-api-1`。只對任務 project 的容器做。
+- **CPU 忙**：另起一個容器跑 6 個占滿 CPU 的程序，名稱放進 `--overlap-container`，負載檢查才不會把它當成別人的負載而一直等到它結束。
+
+2026-12-23 在 `v1.2.144` 上（資料日 2026-12-22，各 30 次），首頁同時送的整頁 P95：只讓快取失效 668 ms，加清頁快取 720 ms，再加換出 1,035 ms，再加 CPU 忙 1,544 ms；同一時段一次一個只有 262 ms（[#1794 拆解表](https://github.com/YiCheng0608/stock-lab/issues/1794#issuecomment-7978259086)）。
+
+`regress` 的整頁並行在 api 重啟後馬上送，而且兩個版本都固定 `STOCK_HOME_PREWARM=off`，量到的是沒有[預先算好](../spec/api_cache.md#首頁預先算好)的時間；不關的話，一輪後段的首頁請求可能變成命中，算得變慢就看不出來。
 
 ### 用法
 
@@ -149,7 +172,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
     --out ~/t<n>/regress
   ```
 
-  兩個 ref 都以 `git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image），兩版共用同一個 volume，也就是同一份副本。每版跑不重疊的首次與回訪各 `--rounds` 輪（每輪前重啟 api），最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
+  兩個 ref 都以 `git archive` 解到 `--out` 下的暫存目錄（不建 worktree、不切 branch），以 `STOCK_GIT_HEAD=<該 commit>` 在 `--project` 上 build（image tag 舊版 `regress-baseline`、新版 `regress-candidate`，兩版不互相覆蓋成沒 tag 的懸置 image），兩版共用同一個 volume，也就是同一份副本。每版跑不重疊的首次、回訪與[整頁並行](#整頁並行)各 `--rounds` 輪（串行與並行之前各重啟一次 api），最後比對，並刪掉解出的原始碼。`--project` 不是任務 project（`t<n>`、`task-<n>`）或 web、api 埠是正式埠就以 2 拒絕。
 - **量法**（#1699）：兩版先後量時，主機條件在兩段時間不同就會被判成退化（v1.2.134、v1.2.135 連兩版如此），所以能交錯就交錯。
   - **交錯（`interleaved`）**：兩版解出的 `backend/app/migration_revisions.py` 的 `REVISIONS` 最後一個相同時，先 build 兩版、跑 `--init-db` 指定的 `init-db`，再以 `docker compose up -d --no-build api web` 換版，每段 5 輪、順序舊 新 新 舊 舊 新 新 舊 …（ABBA）直到每版都量滿 `--rounds` 輪；30 輪是 12 段、換 6 次版。兩版平均落在同一段時間。
   - **先後量（`sequential`）**：head 不同（新版有 migration）時，舊版的 api 不收較新的 DB，只能先量完舊版、`stop api web`，再跑新版的 `init-db`（`--init-db candidate`，預設）、量新版。讀不到任一版的 `REVISIONS` 時也先後量（`reason` 是 `head_unknown`）。跑過之後副本已是新版的 head，重跑要換一份新副本。結果檔與 md 寫明先後量，結論要對照同時段的主機狀況看。
@@ -170,7 +193,7 @@ python3.12 tools/perf/bench.py summarize --api-log ~/t<n>/bench/api.log --proxy-
 
   讀 `--dir` 下 `baseline/`、`candidate/` 的 `samples.jsonl`（分組用各自 `summary.json` 的請求與頁面清單），以目前的規則重算，沿用原 `regress-*.json` 的版本、資料日、`order`、`load` 等欄位，另加 `rejudged_at`，寫 `regress-<新版>.json` 與 `.md`；沒給 `--out` 就原地覆寫，要留原檔就給 `--out`。`--dir` 下要正好一個 `regress-*.json`，否則 4。結束碼同 `compare`。
 - **給管理端看**：把 `regress-<新版>.json` 複製到正式 project 的 `/data/logs/perf/`（`docker cp <檔> stock-lab-api-1:/data/logs/perf/`），「效能」頁的「頁面可讀時間」就列出它。
-- **時間與資源**：每版約 13 個請求 × 2 種造訪 × 30 輪，加上兩次 build，估 40～60 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
+- **時間與資源**：每版 30 輪，每輪約 13 個請求 × 2 種造訪，再加一次整頁並行（含 api 重啟約 6 秒，兩版共約 6 分鐘），加上兩次 build，估 45～70 分鐘（交錯時另加 6 次換版，各約半分鐘；等負載的時間另計）；台北 21:30～23:30 不跑；有別的容器在跑時，工具在 build 前與每一輪前後都會等，超過上限以 5 結束、不 build。
   - **project**：用該版主 Issue 的任務 project `task-<n>`（`<n>`＝主 Issue 號），不和正在做的任務共用。
   - **事前空間**：主機可用空間至少 12 GiB 才跑：副本約 6 GB（2026-12-18 是 5.9 GB）、兩次 build 的新層與 build cache 約 3 GB（backend image 2.9 GB，多數層與正式 image 共用），另留 3 GB 給正式站當天的 daily。不夠就不跑，在該版的部署留言寫「版本退化檢查：沒跑，主機可用空間 <x> GiB」。
   - **跑完清掉**（兩個 tag 的 image 與副本 volume 都只給這次檢查用）：

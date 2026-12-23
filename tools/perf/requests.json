@@ -20,5 +20,6 @@
     "home": ["data-date", "home-summary", "home-holdings", "ai-list-short", "candidates-latest", "themes-industry-5"],
     "market": ["data-date", "home-summary", "taiex-bars"],
     "stocks": ["data-date", "stocks-30"]
-  }
+  },
+  "parallel_page": "home"
 }
