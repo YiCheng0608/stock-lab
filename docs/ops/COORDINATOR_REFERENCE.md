@@ -85,8 +85,8 @@ printf '{"session_id":"%s","terminal_handle":"%s","successor_session_id":"%s","s
 
 ## 工程師 session 的狀態
 
-- **工程師 session 的狀態**（#595；hook 行為只寫在這裡）：工程師 session（branch `task/<issue>-*`）由 repo 的 turn hook（`.claude/settings.json` 的 Stop、StopFailure、UserPromptSubmit、SessionEnd → [`turn_hook.cjs`](../../tools/ops/turn_hook.cjs)）把狀態寫進 `<資料目錄>/logs/sessions/<session id>.json`：`working`（新回合開始，task-notification 也算）、`stopped`（回合結束；這一回合有沒有留言、最後一則訊息前 500 字）、`failed`（回合因 API 錯誤中斷，帶錯誤類型與細節）、`ended`（session 結束與原因）。
-  - **擋一次**：回合結束時，hook 讀 transcript 裡這一回合（最後一則輸入之後；`isMeta` 的列如 Stop hook feedback 不算新回合）的工具呼叫。成功的 `gh issue comment`、`gh pr comment`、`gh pr create`、`gh pr review`、`comment.sh`，或 POST 到 `…/comments` 的 `gh api` 才算留言，而且最後一則留言要在回合結束前 10 分鐘內：開工留言之後做了兩小時、最後在 terminal 問統籌，不算有留言。沒有留言就擋一次，提醒工程師在等統籌就先以 `提問：` 留在 Issue。擋下後 session 繼續工作，狀態記 `working`；下一次停止（`stop_hook_active`）放行並記 `stopped`。hook 自己出錯（讀不到 transcript、資料目錄不在）時不擋，錯誤記到 `<資料目錄>/logs/turn-hook.log`。`master` 與其他 branch 的 session（統籌）不受影響；在 task worktree 另開的 review session 以 `STOCK_TURN_HOOK=off claude …` 啟動就不動作。
+- **工程師 session 的狀態**（#595；hook 行為只寫在這裡）：工程師 session（worktree 目錄名是 `task-<issue>-*`，切到別的 branch 時也算，或 branch 是 `task/<issue>-*`，#1799）由 repo 的 turn hook（`.claude/settings.json` 的 Stop、StopFailure、UserPromptSubmit、SessionEnd → [`turn_hook.cjs`](../../tools/ops/turn_hook.cjs)）把狀態寫進 `<資料目錄>/logs/sessions/<session id>.json`：`working`（新回合開始，task-notification 也算）、`stopped`（回合結束；這一回合有沒有留言、最後一則訊息前 500 字）、`failed`（回合因 API 錯誤中斷，帶錯誤類型與細節）、`ended`（session 結束與原因）。
+  - **擋一次**：回合結束時，hook 讀 transcript 裡這一回合（最後一則輸入之後；`isMeta` 的列如 Stop hook feedback 不算新回合）的工具呼叫。成功的 `gh issue comment`、`gh pr comment`、`gh pr create`、`gh pr review`、`comment.sh`，或 POST 到 `…/comments` 的 `gh api` 才算留言，而且最後一則留言要在回合結束前 10 分鐘內：開工留言之後做了兩小時、最後在 terminal 問統籌，不算有留言。沒有留言就擋一次，提醒工程師在等統籌就先以 `提問：` 留在 Issue。擋下後 session 繼續工作，狀態記 `working`；下一次停止（`stop_hook_active`）放行並記 `stopped`。hook 自己出錯（讀不到 transcript、資料目錄不在）時不擋，錯誤記到 `<資料目錄>/logs/turn-hook.log`。管理 checkout（統籌）、發佈 checkout 與 `docs/*` 等其他 worktree 的 session 不受影響；在 task worktree 另開的 review session 以 `STOCK_TURN_HOOK=off claude …` 啟動就不動作。
   - **事件**：monitor 讀這些檔（判定與去重見[統籌事件 monitor](MONITOR.md)），統籌這樣處理：
     - `engineer_waiting`：回合結束超過 30 分鐘、沒有留言（或 hook 判定不了）、之後沒有新回合。讀 patrol 印的最後一則訊息與該 Issue：在問統籌就照[留言類型](../WORKFLOW.md#留言類型)以 `決定：` 回覆並通知工程師 terminal，同時請工程師以後把提問留在 Issue；只是做完或在等外部時點，看過即可，以 `--done` 標記。
     - `engineer_failed`：回合因 API 錯誤中斷（限流、額度、認證等），立即記。額度用盡就等重置後對工程師 terminal 送一句「請繼續」；其他錯誤讀 terminal 判斷。
@@ -135,7 +135,8 @@ patrol 寫心跳檔、讀自己的計數檔與換手標記，不讀排程日誌�
 
 表頭印「名額：已用 N／3（算：…；不算：…）」，下面每張一行寫判定與依據的留言連結。
 
-- **任務**：本機 `git worktree list` 裡 branch 是 `task/<n>-*` 的 worktree；同一 Issue 有多個 worktree 算一張。
+- **任務**：本機 `git worktree list` 裡目錄名是 `task-<n>-*`（`dispatch.sh` 建的），或 branch 是 `task/<n>-*` 的 worktree；兩者的單號不同時以目錄名為準（#1799，規則只寫在 [`coordinator_json.py`](../../tools/ops/coordinator_json.py) 的 `task_issue`，現況頁與 monitor 的事件也用它）。同一 Issue 有多個 worktree 算一張。
+- **在別的分支（算）**：任務的 worktree 現在不在 `task/<n>-*` 上（切到別的 branch，或 detached HEAD），表示正在上面改東西，不論 PR 是不是只等合併、有沒有宣告等外部都算進名額，印「開發中，在別的分支 `<分支>`」；切回去後照下面各條判（#1799）。
 - **只等合併（不算）**：PR open，PR 上最新一則帶統籌標記的 `review：` 第一行有「可合併，必修 0 項」與 `` head `<sha>` ``，之後 PR 只有 update-branch 的 merge commit（2 個 parent、committer 是 GitHub），PR head 最新一個 `required` check 不是紅（不用 rollup 的總狀態：同 head 被新 run 取消的舊 run 會讓它變 FAILURE），最新一個本文檢查 `pr`（workflow `PR`）也不是紅（還在跑不算紅，#1758），本機 worktree 沒有未 commit 的改動、HEAD 在 PR 的 commit 裡。PR 已合併、還沒結案的也不算（已合併，等結案）。
 - **等外部（不算）**：宣告的寫法留在手冊。本機 HEAD 不是宣告的 sha、工作樹有改動、之後有 `提問：` 或沒有統籌標記的其他 `回報：`、或已過預計時點，就失效、算進名額。
 - **其餘都算**：開發中（沒有 PR）、review 中、有必修、CI 紅；讀不到的（git status 失敗、留言或 commit 超過一頁）算進名額並印「判定不了（原因）」。GitHub 沒讀到（gh 失敗、`--max-gh 0`）時每張都是判定不了，名額行標「未查完」，不判定空額。

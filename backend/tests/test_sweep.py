@@ -497,6 +497,28 @@ def test_sweep_keeps_the_evidence_next_to_an_archive(evidence: Harness) -> None:
 
 
 @pytest.mark.skipif(shutil.which("zstd") is None, reason="no zstd on PATH")
+@pytest.mark.parametrize("branch", ["local/x", "task/700-y", None])
+def test_sweep_keeps_a_task_its_worktree_names_either_way(
+    held: Harness, branch: str | None
+) -> None:
+    """#1799 決定 7979629589: worktree task-100-x on another branch keeps t100; on
+    task/700-y it keeps both t100 and t700."""
+    _promise_kept(held, "c1")
+    _promise_kept(held, "c2")
+    held.write(
+        "git_worktrees.txt",
+        f"worktree {held.repo.as_posix()}\nHEAD {SHA}\nbranch refs/heads/master\n\n"
+        f"worktree {(held.root / 'task-100-x').as_posix()}\nHEAD {SHA}\n"
+        + (f"branch refs/heads/{branch}\n\n" if branch else "detached\n\n"),
+    )
+    _, line = _sweep(held, "--no-prune")
+    steps = line["steps"]
+    kept = {n: (held.home / f"t{n}" / "b1").is_dir() for n in (100, 700)}
+    assert kept == {100: True, 700: branch == "task/700-y"}, steps
+    assert f"sweep_kept:dir:{(held.home / 't100').as_posix()}:worktree" in steps
+    assert "sweep_kept:docker:100:worktree" in steps
+
+
 def test_sweep_packs_with_the_real_zstd(evidence: Harness) -> None:
     """#1440: the real zstd; the archive unpacks with the command docs/ops/LOCAL.md gives."""
     (evidence.bin / "zstd").unlink()

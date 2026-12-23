@@ -185,6 +185,104 @@ def _review(number: int, cid: int, line: str) -> dict:
 OK_REVIEW = "review：PR #20 獨立 review（統籌 `abc`，非作者；head `aaaaaaa`）可合併，必修 0 項；CI 綠後由統籌合併"
 
 
+# --- which worktree is a task's (#1799) ------------------------------------------------
+
+
+def _listed(*entries) -> dict:
+    """entries: (path, branch or None when detached), each clean at SHA_A."""
+    porcelain = "\n".join(
+        f"worktree {path}\nHEAD {SHA_A}\n"
+        + (f"branch refs/heads/{branch}\n" if branch else "detached\n")
+        for path, branch in entries
+    )
+    return slots.task_worktrees(porcelain, {path: "clean" for path, _ in entries})
+
+
+WT = "/Users/me/orca/workspaces/stock-lab"
+
+
+@pytest.mark.parametrize(
+    ("branch", "where"),
+    [
+        ("local/1792-with-0086", "local/1792-with-0086"),
+        (None, "detached HEAD aaaaaaa"),
+    ],
+)
+def test_a_task_worktree_on_another_branch_is_in_development(branch, where) -> None:
+    """#1799 AC-1: 2026-12-23 09:23 the engineer of #1792 was on local/1792-with-0086 and
+    patrol printed 已用 2／3 with three tasks in work."""
+    tasks = _listed(
+        ("/Users/me/stock-lab", "master"),
+        (f"{WT}/task-1791-round64-tool", "task/1791-round64-tool"),
+        (f"{WT}/task-1792-adr-daily", branch),
+        (f"{WT}/task-1794-home-first-load", "task/1794-home-first-load"),
+    )
+    assert sorted(tasks) == [1791, 1792, 1794]
+    answer = _answer([_issue(n) for n in (1791, 1792, 1794)])
+    lines, code = slots.report(answer, tasks, NOW)
+    assert lines[0] == (
+        "名額：已用 3／3（算：#1791 開發中、"
+        f"#1792 開發中，在別的分支 {where}、#1794 開發中）"
+    )
+    assert f"  #1792 算：開發中，在別的分支 {where}（{where}）" in lines
+    assert code == 0
+
+
+def test_a_merge_only_pr_is_counted_while_its_worktree_is_on_another_branch() -> None:
+    """#1799 AC-2: counted while switched away; back on task/<n>-* not counted again."""
+    review = _review(20, 5, OK_REVIEW)
+    answer = _answer([_issue(10)], [_pr(20, "task/10-x", [_commit(SHA_A)], [review])])
+    away = _one(answer, _listed((f"{WT}/task-10-x", "docs/second-pr")))
+    assert (away.counted, away.reason) == (True, "開發中，在別的分支 docs/second-pr")
+    back = _one(answer, _listed((f"{WT}/task-10-x", "task/10-x")))
+    assert (back.counted, back.reason) == (False, "只等合併（PR #20）")
+    # A second worktree of the Issue switched away counts it as well.
+    both = _listed((f"{WT}/task-10-x", "task/10-x"), (f"{WT}/task-10-y", "local/y"))
+    assert _one(answer, both).reason == "開發中，在別的分支 local/y"
+
+
+def test_a_worktree_on_another_branch_ends_waiting_external_and_merged() -> None:
+    body = "回報：等外部（head `aaaaaaa`）：櫃買公告，預計 2026-11-16 10:00（台北）"
+    tasks = _listed((f"{WT}/task-10-x", "local/x"))
+    waiting = _answer([_issue(10, _comment(10, 7, body))])
+    assert _one(waiting, _listed((f"{WT}/task-10-x", "task/10-x"))).counted is False
+    assert _one(waiting, tasks).counted is True
+    # overview.py asks waits_external itself: the declaration does not hold there either.
+    thread = waiting["data"]["repository"]["issues"]["nodes"][0]
+    found = slots.waits_external(thread, tasks[10], NOW)
+    assert isinstance(found, str) and found.startswith("在別的分支 local/x")
+    merged = _answer([_issue(10)], merged=[{"number": 20, "headRefName": "task/10-x"}])
+    assert _one(merged, tasks).counted is True
+
+
+@pytest.mark.parametrize(
+    ("path", "branch", "issue"),
+    [
+        ("/Users/me/stock-lab", "master", None),
+        ("/Users/me/stock-lab-release", None, None),
+        (f"{WT}/docs-handbook", "docs/1799-handbook", None),
+        (f"{WT}/my-task-10-x", "local/x", None),
+        (f"{WT}/task-notes", "local/x", None),
+        (f"{WT}/task-10", "local/x", None),
+        ("/Users/me/task-10-x/repo", "local/x", None),
+        (f"{WT}/wt", "task/10-x", 10),
+        (f"{WT}/task-10-x/", None, 10),
+        ("C:\\wt\\task-10-x", "local/x", 10),
+        ("C:\\wt\\Task-10-X\\", "local/x", 10),
+        # Both name an Issue: the folder decides (dispatch.sh made it for that one).
+        (f"{WT}/task-10-x", "task/11-y", 10),
+    ],
+)
+def test_which_issue_a_worktree_belongs_to(path, branch, issue) -> None:
+    """#1799 AC-2: what is no task's worktree is never counted."""
+    assert list(_listed((path, branch))) == ([] if issue is None else [issue])
+
+
+def test_a_worktree_on_another_issues_branch_is_away() -> None:
+    v = _one(_answer([_issue(10)]), _listed((f"{WT}/task-10-x", "task/11-y")))
+    assert (v.issue, v.reason) == (10, "開發中，在別的分支 task/11-y")
+
+
 # --- each verdict (AC-2) --------------------------------------------------------------
 
 

@@ -4173,6 +4173,22 @@ def test_patrol_ends_with_the_vacancy_and_exit_11(slotted: Harness) -> None:
     assert len(calls) == 1 and "OpenQuestions" in calls[0] and "blockedBy" in calls[0]
 
 
+def test_patrol_counts_a_task_worktree_on_another_branch(slotted: Harness) -> None:
+    """#1799 AC-1, AC-3: the slots line and the overview page both have it."""
+    root = slotted.root.as_posix()
+    slotted.write(
+        "git_worktrees.txt",
+        f"worktree {root}/repo\nHEAD {'0' * 40}\nbranch refs/heads/master\n\n"
+        f"worktree {root}/task-10-x\nHEAD {'a' * 40}\nbranch refs/heads/local/x\n",
+    )
+    result = _patrol(slotted, "--overview")
+    out = result.stdout
+    assert result.returncode == 11, out + result.stderr
+    assert "名額：已用 1／3（算：#10 開發中，在別的分支 local/x）" in out
+    assert "  名額：算：開發中，在別的分支 local/x" in out
+    assert "沒有 task worktree" not in out
+
+
 def test_patrol_puts_the_handoff_after_the_vacancy(slotted: Harness) -> None:
     _compacted(slotted, 2)
     result = _patrol(slotted)

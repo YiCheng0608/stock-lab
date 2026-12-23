@@ -4,7 +4,7 @@
 # close_task.sh runs it after its cleanup (with --no-prune: it pruned already) and deploy.sh
 # after a deploy that checks out; it can be run by hand too. Deletes only:
 #   - $HOME/t<n> (the name exactly: t and digits) when Issue (or PR) n reads back closed, no
-#     task/<n>-* worktree is left and no commitment not kept yet holds n (below); through guard_dir and remove_tree, as close_task.sh's
+#     task/<n>-* or task-<n>-* worktree is left and no commitment not kept yet holds n (below); through guard_dir and remove_tree, as close_task.sh's
 #     --extra-dir, so a directory holding a .git, the data directory or a link on the way is
 #     refused;
 #   - the Docker resources named for task n (task_name_re and docker_cleanup in
@@ -97,7 +97,9 @@ recent() {
 }
 
 # --- the tasks: closed Issue and no worktree -------------------------------------------
-# wt_tasks: the n of every task/<n>-* worktree, space-separated.
+# wt_tasks: the n of every task worktree, space-separated: the one its folder task-<n>-*
+# names and the one its branch task/<n>-* names, both when they differ (#1799). Not worked
+# out is not read: nothing of a task goes.
 wt_tasks=""
 wt_ok=0
 # listed PATH: PATH is this checkout (both ways, as written and as resolved).
@@ -111,7 +113,11 @@ if out="$(git -C "$repo_root" worktree list --porcelain)"; then
   while IFS= read -r l; do
     case "$l" in "worktree "*) listed "${l#worktree }" && { wt_ok=1; break; } ;; esac
   done < <(printf '%s\n' "$out" | tr -d '\r')
-  wt_tasks=" $(printf '%s\n' "$out" | tr -d '\r' | sed -n 's|^branch refs/heads/task/\([0-9][0-9]*\)-.*|\1|p' | tr '\n' ' ')"
+  if rows="$(printf '%s\n' "$out" | cj task-worktrees --any)"; then
+    wt_tasks=" $(printf '%s\n' "$rows" | tr -d '\r' | cut -f1 | tr '\n' ' ')"
+  else
+    wt_ok=0
+  fi
 fi
 [ "$wt_ok" = 1 ] || steps+=("sweep_skipped:worktrees_unreadable")
 
@@ -156,7 +162,7 @@ else
   steps+=("sweep_skipped:commitments_unreadable")
 fi
 declare -A issue_state=() issue_closed=()
-# task_done N: Issue (or PR) N reads back closed, no task/N-* worktree is left and no
+# task_done N: Issue (or PR) N reads back closed, no task/N-* or task-N-* worktree is left and no
 # commitment holds N; else sets why to the reason it stays (worktrees_unreadable, worktree,
 # commitments_unreadable, commitment, open, issue_unreadable). Not run in $(…): the states
 # read (and closed_at, in issue_closed) are kept for the next call.

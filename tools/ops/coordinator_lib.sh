@@ -253,14 +253,15 @@ docker_listing() {
 }
 
 # docker_task_issues LISTING ISSUE: the Issues other than ISSUE with Docker work in progress,
-# comma-separated: a task/<n>-* worktree whose resources (owned_name) are in LISTING,
+# comma-separated: a task worktree (its folder or its branch names n, both when they differ, #1799) whose resources (owned_name) are in LISTING,
 # or whose HEAD holds a commit of a long-lived integration branch (integration_branches in
 # close_task.sh) that is not in origin/master: a Docker subtask (#331). Prints "?" when git
 # cannot answer.
 docker_task_issues() {
-  local listing="$1" issue="$2" wt_list line head="" n b first rc kind name tag
+  local listing="$1" issue="$2" wt_list head n b first rc kind name tag
   local firsts=() out=()
   wt_list="$(git -C "$repo_root" worktree list --porcelain)" || { echo "?"; return; }
+  wt_list="$(printf '%s\n' "$wt_list" | cj task-worktrees --any)" || { echo "?"; return; }
   for b in "${integration_branches[@]+"${integration_branches[@]}"}"; do
     git -C "$repo_root" rev-parse --verify --quiet "refs/remotes/origin/$b" >/dev/null || continue
     # The first commit of the branch's own line: every branch cut from it since holds it.
@@ -268,30 +269,23 @@ docker_task_issues() {
     first="$(printf '%s\n' "$first" | tr -d '\r' | head -n 1)"
     [ -z "$first" ] || firsts+=("$first")
   done
-  while IFS= read -r line; do
-    case "$line" in
-      "HEAD "*) head="${line#HEAD }" ;;
-      "branch refs/heads/task/"*)
-        n="${line#branch refs/heads/task/}"
-        n="${n%%-*}"
-        case "$n" in '' | *[!0-9]* | "$issue") continue ;; esac
-        # An image line is "image REPO TAG": its name is the repository, the tag comes next.
-        while IFS=$'\t' read -r kind name tag _; do
-          if owned_name "$n" "$name" || { [ "$kind" = image ] && owned_name "$n" "$tag"; }; then
-            out+=("$n")
-            continue 2
-          fi
-        done <<<"$listing"
-        for first in "${firsts[@]+"${firsts[@]}"}"; do
-          rc=0
-          git -C "$repo_root" merge-base --is-ancestor "$first" "$head" || rc=$?
-          [ "$rc" = 1 ] && continue
-          # 0: a Docker subtask; anything else: git could not tell, so it counts as one.
-          out+=("$n")
-          continue 2
-        done
-        ;;
-    esac
+  while IFS=$'\t' read -r n _ head _; do
+    case "$n" in '' | "$issue") continue ;; esac
+    # An image line is "image REPO TAG": its name is the repository, the tag comes next.
+    while IFS=$'\t' read -r kind name tag _; do
+      if owned_name "$n" "$name" || { [ "$kind" = image ] && owned_name "$n" "$tag"; }; then
+        out+=("$n")
+        continue 2
+      fi
+    done <<<"$listing"
+    for first in "${firsts[@]+"${firsts[@]}"}"; do
+      rc=0
+      git -C "$repo_root" merge-base --is-ancestor "$first" "$head" || rc=$?
+      [ "$rc" = 1 ] && continue
+      # 0: a Docker subtask; anything else: git could not tell, so it counts as one.
+      out+=("$n")
+      continue 2
+    done
   done < <(printf '%s\n' "$wt_list" | tr -d '\r')
   [ ${#out[@]} -eq 0 ] || printf '%s\n' "${out[@]}" | sort -un | paste -sd, -
 }

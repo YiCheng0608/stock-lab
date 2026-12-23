@@ -2,8 +2,12 @@
 
 The rules are the 決定 on #727 (6882324819); docs/ops/COORDINATOR_REFERENCE.md 並行名額的判定 names them:
 
-- A task is an Issue with a local `task/<n>-*` worktree (`git worktree list`); several
-  worktrees of one Issue are one task.
+- A task is an Issue with a local worktree (`git worktree list`) whose folder is
+  `task-<n>-*` or whose branch is `task/<n>-*` (coordinator_json.task_issue, #1799);
+  several worktrees of one Issue are one task.
+- 在別的分支: a worktree of the task that is not on a `task/<n>-*` branch now (another
+  branch, or a detached HEAD) is being worked in, so the task is counted whatever its PR
+  or its 等外部 says (#1799).
 - 只等合併 (not counted): an open PR from the task's branch whose latest `review：`
   comment (with the coordinator mark) says on its first line 可合併，必修 0 項 and names a
   head `<sha>`; after that commit the PR holds only update-branch merge commits (two
@@ -79,8 +83,10 @@ from coordinator_json import (
     get,
     latest_checks,
     newest_ci_run,
+    on_task_branch,
     one_line,
     run_id,
+    task_worktree_rows,
 )
 from event_queue import SLOTS, in_daily, text_check_red
 
@@ -135,7 +141,6 @@ QUERY = (
     "}"
 )
 
-_TASK_BRANCH = re.compile(r"task/(\d+)-")
 _REVIEW = re.compile(r"\s*review[：:]")
 _MERGEABLE = re.compile(r"可合併，必修 0 項")
 _MUST_FIX = re.compile(r"必修 ([1-9]\d*) 項")
@@ -160,9 +165,14 @@ _GITHUB = ("GitHub", "noreply@github.com")
 @dataclass
 class Worktree:
     path: str
-    branch: str
+    branch: str  # "" when detached
     head: str
     state: str = "unknown"  # clean, dirty or unknown (git status could not run)
+    away: str = ""  # why it is not on its task's branch now (#1799), or ""
+
+    @property
+    def where(self) -> str:
+        return self.branch or f"detached HEAD {self.head[:7]}"
 
 
 @dataclass
@@ -176,20 +186,11 @@ class Verdict:
 
 def task_worktrees(porcelain: str, status: dict[str, str]) -> dict[int, list[Worktree]]:
     tasks: dict[int, list[Worktree]] = {}
-    for block in porcelain.replace("\r", "").split("\n\n"):
-        path = head = branch = ""
-        for line in block.splitlines():
-            if line.startswith("worktree "):
-                path = line[len("worktree ") :]
-            elif line.startswith("HEAD "):
-                head = line[len("HEAD ") :]
-            elif line.startswith("branch refs/heads/"):
-                branch = line[len("branch refs/heads/") :]
-        match = _TASK_BRANCH.match(branch)
-        if path and match:
-            tasks.setdefault(int(match.group(1)), []).append(
-                Worktree(path, branch, head, status.get(path, "unknown"))
-            )
+    for issue, branch, head, path in task_worktree_rows(porcelain):
+        worktree = Worktree(path, branch, head, status.get(path, "unknown"))
+        if not on_task_branch(issue, branch):
+            worktree.away = f"在別的分支 {worktree.where}"
+        tasks.setdefault(issue, []).append(worktree)
     return tasks
 
 
@@ -201,6 +202,8 @@ def _local_problem(worktrees: list[Worktree], heads) -> str:
     """Why the task's worktrees are not as the verdict needs, or ""; heads(sha) says
     whether a worktree's HEAD is allowed."""
     for w in worktrees:
+        if w.away:
+            return w.away
         if w.state == "unknown":
             return f"判定不了（讀不了 {w.branch} 的 git status）"
         if w.state == "dirty":
@@ -391,6 +394,9 @@ def decide(doc, tasks: dict[int, list[Worktree]], now: int) -> list[Verdict]:
 def _decide_one(repo, issue: int, worktrees: list[Worktree], now: int) -> Verdict:
     if not repo:
         return Verdict(issue, True, "判定不了（GitHub 未查完）")
+    away = next((w.away for w in worktrees if w.away), "")
+    if away:
+        return Verdict(issue, True, f"開發中，{away}")
     branches = {w.branch for w in worktrees}
     prs = repo.get("pullRequests") or {}
     issues = repo.get("issues") or {}
@@ -562,7 +568,7 @@ def _report(doc, tasks, now, menus):
         head += "（未查完：GitHub 沒讀到，不判定空額）"
     lines = [head]
     for v in verdicts:
-        where = "、".join(w.branch for w in v.worktrees)
+        where = "、".join(w.where for w in v.worktrees)
         link = f" {v.link}" if v.link else ""
         menu = f"；{menus[v.issue]}" if v.issue in menus else ""
         lines.append(
