@@ -2868,7 +2868,8 @@ def test_a_slow_poll_of_the_resident_monitor_keeps_its_lock(mon: Harness) -> Non
         assert "monitor 已在 mac 執行" in result.stdout, result.stdout
         assert len(mon.calls("gh")) == 1
         assert _log_lines(mon, "lock_stale_removed") == []
-        _wait_for(lambda: len(_log_lines(mon, "poll")) == 1)
+        # The fake gh alone takes 20 s; a busy machine needs the rest (#1829).
+        _wait_for(lambda: len(_log_lines(mon, "poll")) == 1, seconds=90)
         assert _log_lines(mon, "lock_lost") == []
     finally:
         _stop(proc)
