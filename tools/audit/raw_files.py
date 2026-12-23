@@ -24,8 +24,10 @@ relative path is taken from an old Windows path, or from a path under
 anywhere else is never looked for there, so run it where ``STOCK_RAW_DIR`` is the raw
 directory the database's ``/data/raw/...`` paths name.
 
-Refuses (exit 2) between 21:30 and 23:30 Taipei time: hashing every file competes
-with the daily job for the disk.  Prints one JSON object; exit 0 when nothing is
+Refuses (exit 2) between 21:15 and 23:30 Taipei time: hashing every file competes
+with the daily job for the disk.  In an evening the daily has opened it needs its
+estimate in ``STOCK_RUN_MINUTES``, as it does not stop by itself
+(``tools/ops/daily_gate.py``, #1838).  Prints one JSON object; exit 0 when nothing is
 damaged, 1 otherwise.
 
     python tools/audit/raw_files.py --db /copy/stock.db [--raw-dir /data/raw] [--quick]

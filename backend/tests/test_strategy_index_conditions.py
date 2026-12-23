@@ -772,8 +772,8 @@ def test_the_research_cli_runs_index_conditions_on_the_fixture(fixture_db, tmp_p
         encoding="utf-8",
         timeout=300,
     )
-    if research.daily_window_problem(datetime.now(timezone.utc)):
-        assert result.returncode == 2 and "21:30-23:30" in result.stdout
+    if research.daily_window_problem(datetime.now(timezone.utc), stops=True):
+        assert result.returncode == 2 and "(daily job)" in result.stdout
         return
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)

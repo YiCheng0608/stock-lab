@@ -37,14 +37,14 @@
   - 判定在 [`event_queue.py`](../../tools/ops/event_queue.py) 的 `engineer_menu_events`，讀畫面在 [`wake_listener.py`](../../tools/ops/wake_listener.py) 的 `engineer_terminals`／`menu_command`。
 - **名額事件與名額提醒**（[#1582](https://github.com/YiCheng0608/stock-lab/issues/1582)，[決定 7683476286](https://github.com/YiCheng0608/stock-lab/issues/1582#issuecomment-7683476286)）：
   - **查明**：#1582 以前，`slots` 的去重鍵只有 task worktree 集合的 hash。2026-12-13 #1578 結案後剩下的集合，8 小時前（seq 6578）已經記過，這一輪就被當成重複丟掉；它又是搭下一次，之後也沒有東西提醒。名額因此空到隔天 08:07。
-  - **`slots`**：去重鍵改成 `slots:<集合 hash>:<第一次看到這個集合的時間>`。這個時間記在 `monitor-state.json` 的 `slot_set`／`slot_set_since`，所以回到看過的集合也會再記。分級改成立即。daily 時段（`workflow.json` 的 `daily_window`）不記，時段過後第一輪補記。
+  - **`slots`**：去重鍵改成 `slots:<集合 hash>:<第一次看到這個集合的時間>`。這個時間記在 `monitor-state.json` 的 `slot_set`／`slot_set_since`，所以回到看過的集合也會再記。分級改成立即。daily 時段（`workflow.json` 的 `daily_window`）[放行](COORDINATOR_REFERENCE.md#daily-時段的放行)前不記，放行或時段過後第一輪補記。時段內還沒放行時，每輪用 `docker exec` 讀一次當天的 daily 日誌（合計最多 5 秒，讀不到就當沒放行）；放行到幾點記在 `monitor-state.json` 的 `daily_open_until`，那之前不再讀（#1838）。
   - **`slots_reminder`**：每輪讀 `patrol.sh` 寫的 `logs/slots-verdict.json`。下面三個條件都成立時，每個台北小時記一則立即事件，去重鍵是 `slots_reminder:<slots_exit>:<台北 YYYY-MM-DDTHH>`。
     - `slots_exit` 是 11（有可派的待辦）或 13（研究單少於 2 張、沒有可派的單）；
     - 不是換手的 `exit` 10，也不是有換手標記（`marker`）的那次。daily 時段內只印出的 11／13（`held: "daily"`，patrol 的 `exit` 是 0 或 12）照樣算；
     - 判定比最近一次集合變動新，或變動後 worktree 仍少於 3 個。
   - **提醒的內文**：例如「名額空 2 個、研究單 0 張（patrol 08:30 判定 exit 13）」，11 另列可派的單。
   - **不提醒的情況**：
-    - daily 時段：時段過後第一輪是 23 點那一則。
+    - daily 時段放行前：放行或時段過後第一輪記那個小時的一則。
     - 判定的 `slots_exit` 變成 0。GitHub、看板或研究單張數沒讀到時，patrol 不蓋掉上一次的判定（只加 `unread_at`），所以「未查完」不會停掉提醒（PR #1590 review 7685559250）。
     - 判定檔讀不懂（寫到一半、不是 JSON），當作沒有判定。
     - 已判定的 `at` 超過 24 小時（`VERDICT_TTL`，之後只有未查完也一樣）：在 `monitor.log` 的 poll 列記 `slots_verdict=stale`。

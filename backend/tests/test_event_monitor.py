@@ -3391,6 +3391,50 @@ def test_a_verdict_held_in_the_daily_window_reminds_after_it(
     ]
 
 
+def _daily_log(mon: Harness, *ends: tuple[str, str, str]) -> None:
+    """What `docker exec … grep` prints of the evening's log: (start, end, status)."""
+    text = "".join(
+        f"===== 2026-10-25T{start}:03+08:00 start job=daily trigger=scheduler "
+        f'date=default force=False\n  "status": "{status}"\n'
+        f"===== 2026-10-25T{end}:20+08:00 end exit=0 seconds=9\n"
+        for start, end, status in ends
+    )
+    mon.write("docker_scheduler.txt", "abc123\n")
+    mon.write("docker_exec.txt", text)
+
+
+def _gate_reads(mon: Harness) -> int:
+    return sum("grep -E" in call for call in mon.calls("docker"))
+
+
+def test_the_evening_opened_by_the_daily_reminds_before_23_30(mon: Harness) -> None:
+    """#1838: 21:40 the daily runs: held. 21:58 it succeeded: the reminder, and the log is
+    not read again until 22:50. 22:51 held; 23:02, after the 23:00 round, open again."""
+    base = NOW + HOUR  # 21:00 Taipei
+    _monitor(mon)
+    _verdict(mon, NOW + 30, exit_code=0, held="daily")
+    _daily_log(mon)
+    _monitor(mon, at=base + 40 * 60)
+    assert _slot_events(mon) == [] and _gate_reads(mon) == 1
+    _daily_log(mon, ("21:30", "21:57", "success"))
+    _monitor(mon, at=base + 58 * 60)
+    _monitor(mon, at=base + 61 * 60)
+    assert _gate_reads(mon) == 2
+    _monitor(mon, at=base + 111 * 60)
+    assert _gate_reads(mon) == 3
+    _daily_log(mon, ("21:30", "21:57", "success"), ("23:00", "23:00", "skipped"))
+    _monitor(mon, at=base + 122 * 60)
+    assert [e["id"][-2:] for e in _slot_events(mon)] == ["21", "22", "23"]
+
+
+def test_a_docker_that_fails_keeps_the_monitor_polling_and_held(mon: Harness) -> None:
+    _monitor(mon)
+    _verdict(mon, NOW + 30)
+    mon.write("docker_down", "")
+    _monitor(mon, at=NOW + 2 * HOUR)
+    assert _slot_events(mon) == []
+
+
 def _unread(h: Harness, at: int, judged_at: int, **fields) -> None:
     """A patrol at AT that could not judge the slots kept the verdict judged at
     JUDGED_AT (slots.verdict_doc)."""

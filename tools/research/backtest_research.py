@@ -21,12 +21,14 @@ condition whose series has no rows in the database.
 
 Refuses before importing the app when ``--db`` is the production database
 (inside ``stock-lab-data`` or ``STOCK_DATA_DIR``, or the same file as its
-``stock.db``, a hard link included), when Taipei time is between 21:30 and
-23:30 (the daily job and its 23:00 retry, #466), or when available memory (Linux
+``stock.db``, a hard link included), when Taipei time is between 21:15 and
+23:30 (the daily job and its 23:00 retry, #466) and the evening's daily has not
+opened it (``tools/ops/daily_gate.py``, #1838), or when available memory (Linux
 ``MemAvailable``, which counts the reclaimable page cache, #752) is under
-``--min-free-gb``.  A replay that reaches 21:30 stops after the score date or
-tracking batch it was committing and exits 3 with ``rerun``, the command that
-completes it (a rerun ends with the rows of one uninterrupted run).
+``--min-free-gb``.  A replay that reaches 21:30, or 22:50 in an evening that was
+opened, stops after the score date or tracking batch it was committing and exits
+3 with ``rerun``, the command that completes it (a rerun ends with the rows of
+one uninterrupted run).
 Otherwise it prints one JSON object: the run, the registry, elapsed
 seconds of the migration check and the replay, peak working set, the largest
 WAL size, and per strategy the signal, conditional and settlement counts.
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import importlib.util
 import json
 import os
 import sys
@@ -47,8 +50,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TAIPEI = timezone(timedelta(hours=8))  # no daylight saving time
-# The scheduled daily (backend/worker/serve.py): 21:30, and 23:00 as its retry (#466).
-DAILY_WINDOW = ((21, 30), (23, 30))
+# Closed hours in minutes when tools/ops/daily_gate.py, which decides, cannot be loaded.
+DAILY_WINDOW = (21 * 60 + 15, 23 * 60 + 30)
 PRODUCTION_DIR_NAME = "stock-lab-data"
 
 
@@ -131,14 +134,47 @@ def production_problem(
     return None
 
 
-def daily_window_problem(now: datetime) -> str | None:
+def _gate():
+    """tools/ops/daily_gate.py (#1838), loaded once under its own name."""
+
+    if "daily_gate" not in sys.modules:
+        path = ROOT / "tools" / "ops" / "daily_gate.py"
+        spec = importlib.util.spec_from_file_location("daily_gate", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["daily_gate"] = module  # its dataclasses look their module up
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules["daily_gate"]
+            raise
+    return sys.modules["daily_gate"]
+
+
+def _fixed_window(now: datetime) -> str | None:
     local = now.astimezone(TAIPEI)
-    (start_h, start_m), (end_h, end_m) = DAILY_WINDOW
-    minutes = local.hour * 60 + local.minute
-    if start_h * 60 + start_m <= minutes < end_h * 60 + end_m:
-        window = f"{start_h:02d}:{start_m:02d}-{end_h:02d}:{end_m:02d}"
-        return f"Taipei time {local:%H:%M} is inside {window} (daily job)"
+    if DAILY_WINDOW[0] <= local.hour * 60 + local.minute < DAILY_WINDOW[1]:
+        return f"Taipei time {local:%H:%M} is inside 21:15-23:30 (daily job)"
     return None
+
+
+def daily_window_problem(now: datetime, *, stops: bool = False) -> str | None:
+    """Why a run may not start at NOW because of the daily, or None.  STOPS: the
+    run asks ``window_stop_problem`` as it goes; any other needs its estimate in
+    ``STOCK_RUN_MINUTES`` in an evening opened before 23:30 (daily_gate.py)."""
+
+    try:
+        return _gate().start_problem(now, stops=stops)
+    except Exception:
+        return _fixed_window(now)
+
+
+def window_stop_problem(now: datetime) -> str | None:
+    """Why a run that can stop must do so at NOW because of the daily, or None."""
+
+    try:
+        return _gate().stop_problem(now)
+    except Exception:
+        return _fixed_window(now)
 
 
 def free_memory_gb(meminfo: Path = Path("/proc/meminfo")) -> float | None:
@@ -530,7 +566,7 @@ def counts(run_id: int) -> dict[str, dict[str, int]]:
 def window_check(clock=lambda: datetime.now(timezone.utc)):
     """The replay's ``should_stop``: the daily-window reason at ``clock()``."""
 
-    return lambda: daily_window_problem(clock())
+    return lambda: window_stop_problem(clock())
 
 
 def paused(result: dict) -> bool:
@@ -555,7 +591,7 @@ def main(argv: list[str] | None = None) -> int:
     db = Path(args.db)
     problems = [
         production_problem(db, dict(os.environ)),
-        daily_window_problem(datetime.now(timezone.utc)),
+        daily_window_problem(datetime.now(timezone.utc), stops=True),
         None if db.is_file() else f"{db} does not exist",
     ]
     free = free_memory_gb()
