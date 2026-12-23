@@ -177,6 +177,7 @@ def test_every_entry_runs_in_order(copy_db, tmp_path):
         "premarket_errors",
         "premarket_score_report",
         "ai_list_score_report",
+        "group_hit_rate",
     ]
 
 
@@ -194,6 +195,7 @@ def test_the_review_runs_every_entry(review_run):
         "premarket_errors",
         "premarket_score_report",
         "ai_list_score_report",
+        "group_hit_rate",
     }
     for name in (
         "H1",
@@ -410,7 +412,66 @@ def test_the_rule_list_is_the_baseline_only():
     """#1142 4/4 第 21 列: the rule list is recorded, not proposed (VERSION 3)."""
 
     assert mr.SCORECARD_NOTE == "規則名單是對答案的基準：只記錄，不提案"
-    assert mr.VERSION == 3 and "#1147" in mr.VERSION_NOTES[3]
+    assert "#1147" in mr.VERSION_NOTES[3]
+
+
+def test_a_review_of_version_3_is_still_a_previous(copy_db, tmp_path):
+    """#1833: version 4 adds a section only; the layout and the lists stay."""
+
+    assert mr.VERSION == 4 and mr.REVIEW_FORMAT == 1
+
+    def runner(tool, argv):
+        return 1, json.dumps({"refused": ["off"]}), ""
+
+    def lists(folder, previous=None):
+        review = mr.run_review(
+            copy_db, MONTH, tmp_path / folder, CUTOFF, previous=previous,
+            previous_dir=tmp_path / "last" if previous else None, runner=runner,
+            premarket=lambda db, month: "", ai_list=lambda db, month: "",
+        )  # fmt: skip
+        return review["lists"]
+
+    lists("last")
+    old = read_json(tmp_path / "last" / "review.json")
+    old.update(version=3, month="2026-11")
+    del old["steps"]["group_hit_rate"]
+    old["failed"].remove("group_hit_rate")
+    (tmp_path / "last" / "review.json").write_text(json.dumps(old), encoding="utf-8")
+    previous, problem = mr.read_previous(tmp_path / "last")
+    assert problem is None and previous["version"] == 3
+    found = lists("now", previous)
+    assert found["worse"] == old["lists"]["worse"]
+    assert found["better"] == old["lists"]["better"]
+    # the new entry failed here too, and is in neither list
+    assert "group_hit_rate" not in json.dumps(found, ensure_ascii=False)
+
+
+def test_a_failing_group_hit_rate_is_its_section_only(copy_db, tmp_path, monkeypatch):
+    fwt.no_window(monkeypatch)
+
+    def runner(tool, argv):
+        if tool == "group_hit_rate":
+            raise RuntimeError("hit rate crash")
+        if tool == "candidate_scorecard":
+            return in_process(tool, argv)
+        return 1, json.dumps({"refused": ["off"]}), ""
+
+    review = mr.run_review(copy_db, MONTH, tmp_path / "out", CUTOFF, runner=runner)
+    assert review["steps"]["group_hit_rate"]["status"] == "failed"
+    for name in ("candidate_scorecard", "premarket_score_report"):
+        assert review["steps"][name]["status"] == "ok"
+    summary = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
+    section = summary[summary.index("## 熱門族群命中率與漏選") :]
+    assert "hit rate crash" in section
+
+
+def test_the_group_hit_rate_section_is_its_brief(review_run):
+    _code, out = review_run
+    brief = read_json(out / "group_hit_rate" / "tables.json")["brief"]
+    summary = (out / "summary.md").read_text(encoding="utf-8")
+    section = summary[summary.index("## 熱門族群命中率與漏選") :]
+    assert "\n".join(brief) in section
+    assert brief[0].startswith("**不能下結論")
 
 
 def test_a_row_added_to_watches_runs(copy_db, tmp_path, monkeypatch):

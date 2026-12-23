@@ -14,7 +14,8 @@ coordinator runs this on a copy and gets, for the month before,
   premarket-score-report``, on the copy) and the AI list scores' monthly
   report by method (``worker.ai_list_score_report.render``, the code of
   ``worker.cli ai-list-score-report``, on the copy; #1147), its short and hold
-  segments and their overlap (#1233) included as they are;
+  segments and their overlap (#1233) included as they are, and the hot groups'
+  hit rate with the missed winners (``group_hit_rate.py``, #1833);
 - two lists, 變差 and 變強, by the rules frozen here (``worse``, ``better``)
   before the first real run.  The lists only list: a product or delisting
   decision is the user's, a 變強 feature only a candidate for a next round.
@@ -55,7 +56,7 @@ import feature_evidence as fe  # noqa: E402
 import forward_watch as fw  # noqa: E402
 import portfolio_research as pr  # noqa: E402
 
-VERSION = 3
+VERSION = 4
 DESIGN = "1062"
 # What each VERSION changed in the lists (研究規則第 3 條)
 VERSION_NOTES = {
@@ -64,6 +65,8 @@ VERSION_NOTES = {
     "只當紀錄）；新增「候選池的對答案」「早盤 AI 判錯清單」兩段，判錯清單不進清單",
     3: "#1142、#1147：今日名單改由 AI 產出，候選的成績單讀的 daily_candidates 是背景的"
     "規則名單，「輸給基準」改成只記錄、不提案；新增「AI 名單對答案月報」一段，不進清單",
+    4: "#1833：新增「熱門族群命中率與漏選」一段（`group_hit_rate.py`），不進清單；"
+    "變差、變強的規則不變",
 }
 # review.json's layout; a --previous of another layout is refused, not read
 REVIEW_FORMAT = 1
@@ -75,6 +78,7 @@ PREMARKET = "premarket_score_report"
 AI_LIST = "ai_list_score_report"
 POOL_SCORE = "candidate_pool_score"
 ERRORS = "premarket_errors"
+GROUP_HITS = "group_hit_rate"
 LOGS = "logs"
 OK, FAILED = "ok", "failed"
 TAIEX, POPULATION = pr.TAIEX, pr.POPULATION
@@ -130,8 +134,9 @@ def month_cutoff(db: Path, month: str) -> date | None:
 def steps(db: Path, out: Path, cutoff: date, min_free_gb: float) -> list[dict]:
     """Every entry in the order run: H1, the ``WATCHES`` keys, the scorecard,
     the feature evidence, the pool's sources, the AI's misses, then the
-    pre-market report and the AI list report (no tool: in process).  ``tables`` is the file an entry
-    that succeeded has written (``tables.json`` unless said)."""
+    pre-market report and the AI list report (no tool: in process), and the
+    hot groups' hit rate.  ``tables`` is the file an entry that succeeded has
+    written (``tables.json`` unless said)."""
 
     end = cutoff.isoformat()
     month = end[:7]
@@ -194,6 +199,14 @@ def steps(db: Path, out: Path, cutoff: date, min_free_gb: float) -> list[dict]:
     )
     listed.append({"name": PREMARKET, "tool": None, "argv": []})
     listed.append({"name": AI_LIST, "tool": None, "argv": []})
+    listed.append(
+        {
+            "name": GROUP_HITS,
+            "tool": GROUP_HITS,
+            "argv": ["--db", str(db), "--out", str(out / GROUP_HITS), "--end", end]
+            + memory,
+        }
+    )
     return listed
 
 
@@ -1136,6 +1149,18 @@ def markdown(review: dict[str, Any], out: Path) -> str:
             for line in text.rstrip("\n").splitlines()
         ]
         lines += ["", f"- 原始輸出：`{AI_LIST}/report.md`", ""]
+    lines += ["## 熱門族群命中率與漏選", ""]
+    if status[GROUP_HITS]["status"] != OK:
+        lines += _failed_lines(status[GROUP_HITS])
+    else:
+        lines += _read(out / GROUP_HITS / "tables.json")["brief"]
+        lines += [
+            "",
+            "- 只列出，不進清單（口徑 `docs/spec/group_hit_rate.md`）",
+            f"- 原始輸出：`{GROUP_HITS}/summary.md`、`group_days.csv`、`misses.csv`、"
+            "`miss_days.csv`",
+            "",
+        ]
     return "\n".join(lines) + "\n"
 
 

@@ -284,7 +284,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 **每月流程**（統籌；#1062 起由[每月檢討](#每月檢討)的一個入口跑完）
 1. 每月第一個交易日之後的白天（不在台北 21:30～23:30），以 `copy_db.py` 複製唯讀副本到任務 volume（空閒記憶體 ≥ 5 GB）。
 2. 取回上個月的 `review.json`：`git show origin/pr-assets/699:run-<上次的 YYYYMMDD>/review.json > <上月目錄>/review.json`（第一次，也就是 2026-11 那一次沒有，不給 `--previous`）。
-3. 跑 `python tools/research/monthly_review.py --db <副本> --month <上個月 YYYY-MM> --out <目錄> --previous <上月目錄> --min-free-gb 0`。它依序跑 H1（`--window forward`）、`forward_watch.WATCHES` 的每個鍵、候選成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單與早盤 AI 判讀月報，cutoff 是副本裡該月的最後一個交易日。剛複製完時，容器看到的可用記憶體會被頁面快取吃掉（2026-11-14 試跑讀到 0.1 GB，被 `--min-free-gb 2` 擋下）：先在主機確認空閒 ≥ 5 GB，再加 `--min-free-gb 0`，與 #689 相同。耗時與峰值記憶體見[每月檢討](#每月檢討)。exit 1 是有子入口失敗，那段的失敗原因在 `summary.md`，其餘照常貼。
+3. 跑 `python tools/research/monthly_review.py --db <副本> --month <上個月 YYYY-MM> --out <目錄> --previous <上月目錄> --min-free-gb 0`。它依序跑 H1（`--window forward`）、`forward_watch.WATCHES` 的每個鍵、候選成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單、早盤 AI 判讀月報、AI 名單對答案月報與熱門族群命中率，cutoff 是副本裡該月的最後一個交易日。剛複製完時，容器看到的可用記憶體會被頁面快取吃掉（2026-11-14 試跑讀到 0.1 GB，被 `--min-free-gb 2` 擋下）：先在主機確認空閒 ≥ 5 GB，再加 `--min-free-gb 0`，與 #689 相同。耗時與峰值記憶體見[每月檢討](#每月檢討)。exit 1 是有子入口失敗，那段的失敗原因在 `summary.md`，其餘照常貼。
    - 同一份副本另跑 #1608 的同池比較：`python tools/research/same_pool_compare.py --db <副本> --out <目錄>/same_pool --min-free-gb 0`，不是 `monthly_review` 的子入口（[同池比較](#同池比較原-ai純量化量化加-ai-複核1608)的「每月累積」）。
 4. 提案（[#1069](https://github.com/YiCheng0608/stock-lab/issues/1069)，[判錯清單與改版提案](premarket_ai.md#判錯清單與改版提案)）：`<目錄>/premarket_errors/cases.json` 的 `proposal_gate.status` 是 `ok` 才跑，否則 `summary.md`「早盤 AI 判錯清單」段已寫原因（樣本不足、已有 shadow），這一步跳過。在 scheduler 容器跑（容器裡有 `claude` 的登入；agent 不讀、不建、不印認證檔，見 [SETUP](../ops/SETUP.md#容器內的-claude-與-gh-認證env)），避開台北 21:30～23:30、08:00～08:50 與偶數整點前後 10 分鐘（news 與 news_llm）：
    ```bash
@@ -303,10 +303,10 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 
 ## 每月檢討
 
-這一段回答：上個月每個監測對象怎麼了，哪些變差、哪些變強（[#1004](https://github.com/YiCheng0608/stock-lab/issues/1004) 的第一張 [#1062](https://github.com/YiCheng0608/stock-lab/issues/1062)；依據 #1 [決定 7200479974](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7200479974) 第 1 點、[7107588664](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107588664)）。規則在第一次真跑前由統籌決定，寫死在 `tools/research/monthly_review.py`（`worse`、`better` 與它們讀的常數）；要改就加 `monthly_review.VERSION`，在報告寫明改了什麼、為什麼（`VERSION_NOTES`；第 2 版是 #1069 加的候選池來源，第 3 版是 #1147：今日名單改由 AI 產出後，成績單讀的規則名單改成只記錄、不提案，並加 AI 名單對答案月報一段；[研究規則](#研究規則)第 3 條）。清單只列出：進產品、下架由使用者決定，統籌在 #1 提案；「變強」的特徵只是下一輪研究的候選，照[新策略探索](#新策略探索)的探索、驗證兩段做。
+這一段回答：上個月每個監測對象怎麼了，哪些變差、哪些變強（[#1004](https://github.com/YiCheng0608/stock-lab/issues/1004) 的第一張 [#1062](https://github.com/YiCheng0608/stock-lab/issues/1062)；依據 #1 [決定 7200479974](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7200479974) 第 1 點、[7107588664](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7107588664)）。規則在第一次真跑前由統籌決定，寫死在 `tools/research/monthly_review.py`（`worse`、`better` 與它們讀的常數）；要改就加 `monthly_review.VERSION`，在報告寫明改了什麼、為什麼（`VERSION_NOTES`；第 2 版是 #1069 加的候選池來源，第 3 版是 #1147：今日名單改由 AI 產出後，成績單讀的規則名單改成只記錄、不提案，並加 AI 名單對答案月報一段；第 4 版是 #1833：加熱門族群命中率與漏選一段，清單的規則不變；[研究規則](#研究規則)第 3 條）。清單只列出：進產品、下架由使用者決定，統籌在 #1 提案；「變強」的特徵只是下一輪研究的候選，照[新策略探索](#新策略探索)的探索、驗證兩段做。
 
 **命令**：`python tools/research/monthly_review.py --db <副本> --month <YYYY-MM> --out <目錄> [--previous <上個月的 --out 目錄>] [--min-free-gb 2]`
-- `review.json` 的格式（`REVIEW_FORMAT`）仍是 1：第 2 版只多了 `pool`、`errors` 兩個鍵，第 3 版多了一個步驟 `ai_list_score_report`，都不和上個月比，舊版的 `review.json` 照常當 `--previous` 讀。
+- `review.json` 的格式（`REVIEW_FORMAT`）仍是 1：第 2 版只多了 `pool`、`errors` 兩個鍵，第 3 版多了一個步驟 `ai_list_score_report`，第 4 版多了一個步驟 `group_hit_rate`，都不和上個月比，舊版的 `review.json` 照常當 `--previous` 讀。
 - 只讀。拒絕（exit 2，什麼都不跑）：正式 DB、台北 21:30～23:30、可用記憶體不足（同 `forward_watch`），以及副本在該月沒有交易日、`--previous` 的目錄沒有 `review.json` 或格式版本（`REVIEW_FORMAT`）不同、`--previous` 的月份不在 `--month` 之前、`--out` 不是空的（失敗的子入口不會留下上一次的輸出，一起被推上去）。
 - cutoff：副本裡該月的最後一個交易日，傳給每個子入口的 `--cutoff`（H1、前瞻監測）或 `--end`（成績單、特徵證據）。H1 與前瞻監測的淨值只算到 cutoff，所以月初的副本也只算到月底；成績單與特徵證據的 `--end` 只截訊號日（候選日、交易日），T+5、T+20 的報酬照常讀到副本的最後一天，所以月底前 20 個交易日內的訊號日，數字會隨複製日不同。副本的最新交易日早於月底時，`summary.md` 標「月份還沒結束」。
 - 依序跑下面的子入口（每月整個 `--out` 推 `pr-assets/699` 的 `run-<YYYYMMDD>/`，見[每月流程](#前瞻驗證-h1)），每個是它自己的命令（子程序），定義、版本與 `definitions_sha256` 不變，凍結的拒絕照常生效；輸出和單獨跑同一個命令相同（測試比對 `tables.json`）：
@@ -318,8 +318,9 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
   - `premarket_errors/cases.json`、`cases.md`：`premarket_errors.py --month <月份>`（[判錯清單與改版提案](premarket_ai.md#判錯清單與改版提案)，#1069；成功的判準是寫出 `cases.json`）。提案命令 `prompt_proposal.py` 不是子入口：它要 CLI 登入、每次的結果不同，由統籌在[每月流程](#前瞻驗證-h1)第 4 步另跑。
   - `premarket_score_report/report.md`：`worker.premarket_score_report.render`，也就是 `worker.cli premarket-score-report --month` 的同一段程式，在副本上以 `mode=ro`＋`query_only` 的 Session 跑，不讀正式 DB（[早盤 AI 月報](premarket_ai.md#月報與去留)）。
   - `ai_list_score_report/report.md`：`worker.ai_list_score_report.render`，也就是 `worker.cli ai-list-score-report --month` 的同一段程式，在副本上照上一項的方式跑（[AI 名單對答案的月報](ai_list.md#月報)，#1147；#1233 起分短線、持有兩段與兩份重疊，[短線的月報](ai_short.md#月報)，照原樣併入）。
+  - `group_hit_rate/`：`group_hit_rate.py --end <cutoff>`（[熱門族群命中率與漏選追蹤](group_hit_rate.md)，#1833）。`--end` 只截名單日，報酬讀到副本的最後一天。
 - 一個子入口失敗（拒絕、例外）時其他照跑；`summary.md` 那一段寫失敗原因（子入口的 `refused` 或最後一行錯誤），清單裡寫「`<名稱>` 失敗，未判」，命令 exit 1。每個子入口的 stdout／stderr 在 `logs/`。
-- 輸出：`summary.md`（開頭是變差、變強兩張清單，接著 H1、每個 `WATCHES` 的鍵、三區預覽（三個 `TZ*` 鍵合成一段，#1712）、成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單、早盤 AI 月報、AI 名單對答案月報各一段；開頭一行寫 `monthly_review.VERSION` 這一版改了什麼（`VERSION_NOTES`）；H1 與前瞻對象那段是[每月流程](#前瞻驗證-h1)第 6 步要貼的欄位）、`review.json`（機器可讀，下個月的 `--previous` 讀它），以及上面各子入口的目錄。
+- 輸出：`summary.md`（開頭是變差、變強兩張清單，接著 H1、每個 `WATCHES` 的鍵、三區預覽（三個 `TZ*` 鍵合成一段，#1712）、成績單、特徵證據、候選池的對答案、早盤 AI 判錯清單、早盤 AI 月報、AI 名單對答案月報、熱門族群命中率與漏選各一段；開頭一行寫 `monthly_review.VERSION` 這一版改了什麼（`VERSION_NOTES`）；H1 與前瞻對象那段是[每月流程](#前瞻驗證-h1)第 6 步要貼的欄位）、`review.json`（機器可讀，下個月的 `--previous` 讀它），以及上面各子入口的目錄。
 
 - 實測（[#1062](https://github.com/YiCheng0608/stock-lab/issues/1062) AC-4，2026-11-26 的副本、`--month 2026-11`、容器 `--memory 4g`）：全部 253 秒，峰值記憶體 0.62 GB（子程序與本程序的最大值）；最久的是 feature_evidence 約 87 秒，其餘各 4～40 秒。
 
@@ -341,6 +342,7 @@ IC 為負也可以是證據（例如某個值越低、之後越好），用的�
 | 早盤 AI 判錯清單 | 不進清單，只放一段（判錯筆數與提案步驟的原因）；提案與換版照 [premarket_ai](premarket_ai.md#判錯清單與改版提案) 自己的規則 | `error_facts` |
 | 早盤 AI 月報 | 不進清單，只放一段；換版照 [premarket_ai](premarket_ai.md#月報與去留) 自己的兩個條件 | — |
 | AI 名單對答案月報（第 3 版） | 不進清單，只放一段（依判讀方式分組，[ai_list](ai_list.md#月報)；#1233 起分短線、持有兩段，[ai_short](ai_short.md#月報)）；判錯清單與改版提案另開單 | — |
+| 熱門族群命中率與漏選（第 4 版） | 不進清單，只放一段，每次附累積的成熟名單日與獨立樣本；滿 60、120 個成熟名單日時標出來（[group_hit_rate](group_hit_rate.md)） | — |
 
 ## 新策略探索
 
