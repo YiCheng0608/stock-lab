@@ -3019,7 +3019,7 @@ MSYS_NO_PATHCONV=1 docker run "${R[@]}" "${RERUN[@]}" "$IMG" \
 - **出錯時**：同 `round61_research`，終端只印錯誤的類型與時間，訊息寫在輸出目錄的 `error.log`（可能有股票代號，只留本機），exit 1。
 - **測試**：`backend/tests/test_round64_links.py`（登記段第 2～6、8、11 點與實作釋義的手算 fixture）、`test_round64_plan.py`（第 1、7～10 點、另列與提問條件）、`test_round64_runs.py`（在 `test_round61_research.py` 的 fixture DB 上跑三段與 `--coverage-only`、名單重算、判定的輸入、追蹤判定跑到的函式都在雜湊裡、只跑一次、各種拒絕、公開檔沒有代號與名稱）、`test_round64_definitions.py`（登記的數字、雜湊隨每個定義值變、命令列與 import 相同）。
 
-**`round64_research` 的版本**：`round64_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、月底 T 與分段的規則、轉投資表的欄與取法、年份差、金融業格式、名稱比對的順序、對照表的 sha256 與 `generated_at`、`patent_gazette` 的異體字與前綴、代號對標的的規則、20% 與比較的位數、關係企業的規則（不推第二層、共同投資不算）、月報酬、`group_ret`、缺值原因與順序、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round64_research.hashed_functions` 各函式原始碼的 sha256；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
+**`round64_research` 的版本**：`round64_research.VERSION` 寫在報告與紀錄檔，也算進 `definitions_sha256`（假設、月底 T 與分段的規則、轉投資表的欄與取法、年份差、金融業格式、名稱比對的順序、對照表的 sha256 與 `generated_at`、`patent_gazette` 的異體字與前綴、代號對標的的規則、20% 與比較的位數、關係企業的規則（不推第二層、共同投資不算）、月報酬、`group_ret`、缺值原因與順序、帳戶與基準、還原與轉板的規則、`bar_exclusions.json` 與 `transfer_links.json` 的 sha256、漲跌幅、成本、段長下限、兩個 t 門檻、輪次與累計數、匯入工具的版本與雜湊、`round64_research.hashed_functions` 各函式原始碼的 sha256、`round61_research.PRODUCT_CODE` 列的產品函式原始碼與常數；只影響另列的也算進去，放在 `features.listed`，標 `judged: false`）。起跑的可用記憶體門檻不算進去。
 
 | 版本 | 任務 | 改了什麼 |
 | --- | --- | --- |

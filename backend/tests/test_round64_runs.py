@@ -45,7 +45,11 @@ SETTINGS = {
     "DELISTED": {29: date(2014, 6, 16), 30: date(2014, 9, 16)},
     "MOVED": MOVED,
     "DIVIDEND": (3, date(2014, 5, 15), 0.9),
+    # both in May, between two T: 54 / 62, and 1.2 on the bars before the stop
+    "EX_RIGHTS": (12, date(2014, 5, 20), "62.00", "54.00"),
+    "REDUCTION": (11, date(2014, 5, 12), date(2014, 5, 19), "50.00", "60.00"),
 }
+MAY_FACTORS = {3: 0.9, 11: 60 / 50, 12: 54 / 62}
 # parent -> {child: ownership}; 24 holds 25 under 20 %; 29, the parent of 26
 # and 27, is delisted in the exploration
 HOLDINGS = {
@@ -270,7 +274,7 @@ def test_the_list_is_the_months_returns_of_the_holdings_by_hand(explored):
 
         def ret(i):
             prices = base.closes(i)
-            factor = 0.9 if i == 3 and day == "2014-05-30" else 1.0
+            factor = MAY_FACTORS.get(i, 1.0) if day == "2014-05-30" else 1.0
             return prices[b] / (prices[a] * factor) - 1
 
         related: dict[int, set[int]] = {}
@@ -543,13 +547,18 @@ LISTED_ONLY = {
         "_load_chips", "_load_revenues", "_load_quarters", "_joined_periods",
     },
     "research_report": {"connect_read_only"},
+    # the connection; the API's hooks on any engine
+    "app/json_storage.py": {"json_reader", "read_stage", "stage_path"},
+    "app/packed_json.py": {"_register"},
+    "app/response_cache.py": {"_after_cursor_execute", "_on_rollback"},
 }  # fmt: skip
 
 
 def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkeypatch):
     """The fixture's exploration traced from ``load`` to the verdict, the other
-    rounds' lists left out: a tool's function that ran is hashed by its source
-    (itself or the function it is in) or named in LISTED_ONLY."""
+    rounds' lists left out: a function of tools/research, backend/app or
+    backend/worker that ran is hashed by its source (itself or the one it is
+    in) or named in LISTED_ONLY.  A module's own body is its import."""
 
     empty = lambda *a: set()  # noqa: E731
     monkeypatch.setattr(tool, "ce1_names", empty)
@@ -559,14 +568,18 @@ def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkey
     monkeypatch.setattr(r49, "read_io", lambda db: None)
     monkeypatch.setattr(ms, "group_members", lambda *a: ({}, set(), set()))
     monkeypatch.setattr(ms, "read_members", lambda *a: {})
-    research = str(base.ROOT / "tools" / "research")
+    backend, research = base.ROOT / "backend", base.ROOT / "tools" / "research"
+    roots = tuple(str(p) for p in (research, backend / "app", backend / "worker"))
+    # imported first: what a module runs as it is imported is not the run's
+    from app.strategies import levels  # noqa: F401
+    from worker import patent_gazette, pipeline  # noqa: F401
+
     ran: set[tuple[str, str]] = set()
 
     def profile(frame, event, arg):
-        if event == "call":
-            code = frame.f_code
-            if code.co_filename.startswith(research) and code.co_name != "<module>":
-                ran.add((Path(code.co_filename).stem, code.co_qualname))
+        code = frame.f_code
+        if event == "call" and code.co_filename.startswith(roots):
+            ran.add((code.co_filename, code.co_qualname))
 
     def traced():
         inputs = tool.Inputs(
@@ -581,17 +594,30 @@ def test_every_function_the_verdict_runs_is_in_the_hash(copied, tmp_path, monkey
     finally:
         sys.setprofile(None)
     assert result["verdict"] != ex.UNDECIDED
-    hashed = set(tool.definitions()["sources"])
+    definitions = tool.definitions()
+    hashed = set(definitions["sources"]) | set(definitions["product"])
 
-    def known(module: str, qualname: str) -> bool:
+    def known(file: str, qualname: str) -> bool:
         parts = qualname.split(".")
         names = {".".join(parts[: k + 1]) for k in range(len(parts))}
-        return any(f"{module}.{n}" in hashed for n in names) or bool(
-            names & LISTED_ONLY.get(module, set())
-        )
+        path = Path(file)
+        if path.is_relative_to(research):
+            key, listed = path.stem, {f"{path.stem}.{n}" for n in names}
+        else:
+            key = path.relative_to(backend).as_posix()
+            listed = {f"{key}:{n}" for n in names} | {f"{path.stem}.{n}" for n in names}
+        return bool(listed & hashed or names & LISTED_ONLY.get(key, set()))
 
-    loose = sorted(f"{m}.{q}" for m, q in ran if not known(m, q))
+    loose = sorted(
+        f"{Path(f).relative_to(base.ROOT)}:{q}"
+        for f, q in ran
+        if not q.startswith("<") and not known(f, q)
+    )
     assert loose == [], "\n".join(loose)
+    # the reductions' and the ex-rights' factors and the ticks did run
+    assert {"reduction_prices", "Reduction.factor", "_corporate_action_factor",
+            "official_reference_factor", "_field_action_factor", "tick_ceil",
+            "tick_floor"} <= {q for _f, q in ran}  # fmt: skip
 
 
 # --- the refusals --------------------------------------------------------------------

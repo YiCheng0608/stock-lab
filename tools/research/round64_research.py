@@ -612,6 +612,8 @@ def definitions() -> dict[str, Any]:
             "types": list(report.BENCHMARK_TYPES),
         },
         "sources": _sources(hashed_functions()),
+        # the factors and the ticks, by the files' text (#1801)
+        "product": r61.product_sources(r61.PRODUCT_CODE),
     }
 
 

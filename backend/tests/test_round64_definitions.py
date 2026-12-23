@@ -259,6 +259,9 @@ CHANGES = [
     (pr, "FEE", 0.001),
     (pr, "TAX", 0.0015),
     (pr, "REDUCTION_RULE", "another"),
+    (pr, "reduction_prices", _another),
+    (pr, "Reduction", _another),
+    (r61, "PRODUCT_CODE", {}),
     (er, "LIMIT", Fraction(1, 20)),
     (er, "LIMIT_WIDENED_ON", date(2015, 6, 2)),
     # the imported tools and the shared constants
@@ -325,6 +328,27 @@ def test_the_definitions_hash_holds_every_value_the_verdicts_depend_on(
             assert _definitions_sha256(m) != before, (module.__name__, name)
     with monkeypatch.context() as m:
         assert _definitions_sha256(m) == before
+
+
+def test_the_hash_holds_the_products_factors_and_ticks(monkeypatch):
+    """Each of round61_research.PRODUCT_CODE's by itself, CE1's own hash held
+    still; that a changed file text changes them is test_round61_research's."""
+
+    _definitions_sha256(monkeypatch)
+    before, real = tool.definitions_sha256.__wrapped__(), r61.product_sources
+    names = set(real(r61.PRODUCT_CODE))
+    assert {
+        "app/strategies/levels.py:TICK_LADDERS",
+        "app/strategies/levels.py:tick_ceil",
+        "app/strategies/levels.py:tick_floor",
+        "worker/pipeline.py:_corporate_action_factor",
+    } <= names
+    for name in names:
+        with monkeypatch.context() as m:
+            m.setattr(
+                r61, "product_sources", lambda code: {**real(code), name: "another"}
+            )
+            assert tool.definitions_sha256.__wrapped__() != before, name
 
 
 def test_what_is_only_listed_is_marked_not_judged():
