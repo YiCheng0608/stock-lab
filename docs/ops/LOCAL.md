@@ -114,7 +114,7 @@ Issue 狀態、worktree 清單（git 沒有輸出或沒列出本 checkout 也算
 | 匿名 volume（使用者同意自動刪，#1790，[決定](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7973033899)；`disk_guard` 的 `anonymous_volumes` 是 `"delete"`，改成其他值或拿掉這個鍵就只列不刪） | 有 `com.docker.volume.anonymous` 標籤、名稱是 64 位十六進位、沒有任何容器（含已停止的）引用、建立超過 24 小時 |
 | build cache | 沒有 build 在跑（`docker buildx history ls`）。平常只清 24 小時沒用到的；低於派工下限、或派工與副本的空間真的不夠時才全清（之後的 build 要從頭來） |
 
-有名字的 volume 一律不刪：研究 volume 沒有容器掛載時，看起來也像沒人用。清單或時間讀不到的，由它決定的東西都留著。`compose_project`、`task_prefixes` 不能用時什麼都不刪。
+有名字的 volume 一律不刪：研究 volume 沒有容器掛載時，看起來也像沒人用。同一次清理刪掉 `research-*` 容器後，只有它在用的匿名 volume 若也建立超過 24 小時就一起刪，所以研究輸出要放有名字的 volume 或掛主機目錄。清單或時間讀不到的，由它決定的東西都留著。`compose_project`、`task_prefixes` 不能用時什麼都不刪。
 
 **只列不刪**：放超過 12 小時的 DB 副本 volume（`task-<n>_db`），與其他超過 1 GB 的 volume、image、容器、build cache，記在報告的 `listed`；有單號的由 `patrol.sh` 印出來。`anonymous_volumes` 不是 `"delete"` 時，上表的匿名 volume 也列在這裡（`patrol.sh` 合計成一項）。
 
