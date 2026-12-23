@@ -50,6 +50,7 @@ from __future__ import annotations
 import ftplib
 import gzip
 import hashlib
+import heapq
 import html
 import io
 import json
@@ -1490,25 +1491,31 @@ def write_heads(path: Path, heads: Iterable[dict[str, Any]]) -> int:
     return count
 
 
-def read_heads(paths: Iterable[Path]) -> list[dict[str, Any]]:
-    """The heads of the files of ``write_heads`` in the archives' order."""
+def _heads_of(path: Path) -> Iterator[dict[str, Any]]:
+    count, last = 0, None
+    with gzip.open(path, "rt", encoding="utf-8") as lines:
+        for line in lines:
+            if last is not None:
+                yield last
+                count += 1
+            last = json.loads(line)
+    if last != {"version": HEAD_VERSION, "filings": count}:
+        raise Refused(f"{path} is cut short or of another version")
 
-    heads: list[dict[str, Any]] = []
-    for path in paths:
-        with gzip.open(path, "rt", encoding="utf-8") as lines:
-            found = [json.loads(line) for line in lines]
-        if not found or found[-1] != {
-            "version": HEAD_VERSION,
-            "filings": len(found) - 1,
-        }:
-            raise Refused(f"{path} is cut short or of another version")
-        heads += found[:-1]
-    keys = Counter((h["raw_payload_id"], h["member"]) for h in heads)
-    if any(n > 1 for n in keys.values()):
-        raise Refused("a filing is in the heads twice")
-    return sorted(
-        heads, key=lambda h: (h["data_as_of"], h["raw_payload_id"], h["member"])
-    )
+
+def read_heads(paths: Iterable[Path]) -> Iterator[dict[str, Any]]:
+    """The heads of the files of ``write_heads`` in the archives' order, read as
+    they are asked for."""
+
+    def key(head: dict[str, Any]) -> tuple[str, int, str]:
+        return head["data_as_of"], head["raw_payload_id"], head["member"]
+
+    before = None
+    for head in heapq.merge(*(_heads_of(p) for p in paths), key=key):
+        if key(head) == before:
+            raise Refused("a filing is in the heads twice")
+        before = key(head)
+        yield head
 
 
 def filing_names(

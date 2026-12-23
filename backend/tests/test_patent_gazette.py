@@ -1254,17 +1254,17 @@ def test_the_map_from_stored_heads_is_the_archives_map(factory, tmp_path):
     assert len(built["entries"]) == 4
     assert again["entries"] == built["entries"]
     with pytest.raises(pg.Refused, match="twice"):
-        pg.read_heads([paths[0], paths[0]])
+        list(pg.read_heads([paths[0], paths[0]]))
 
 
 def test_heads_cut_short_are_refused(tmp_path):
     path = tmp_path / "heads.jsonl.gz"
     pg.write_heads(path, [])
-    assert pg.read_heads([path]) == []
+    assert list(pg.read_heads([path])) == []
     with gzip.open(path, "wt", encoding="utf-8") as out:
         out.write('{"symbol": "1111"}\n')
     with pytest.raises(pg.Refused, match="cut short"):
-        pg.read_heads([path])
+        list(pg.read_heads([path]))
 
 
 def test_normalize_unifies_the_listings_short_forms():
