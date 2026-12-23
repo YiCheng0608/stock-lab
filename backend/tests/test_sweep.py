@@ -496,7 +496,6 @@ def test_sweep_keeps_the_evidence_next_to_an_archive(evidence: Harness) -> None:
     assert (root / "100.tar.zst").read_bytes() == b"older"
 
 
-@pytest.mark.skipif(shutil.which("zstd") is None, reason="no zstd on PATH")
 @pytest.mark.parametrize("branch", ["local/x", "task/700-y", None])
 def test_sweep_keeps_a_task_its_worktree_names_either_way(
     held: Harness, branch: str | None
@@ -519,6 +518,7 @@ def test_sweep_keeps_a_task_its_worktree_names_either_way(
     assert "sweep_kept:docker:100:worktree" in steps
 
 
+@pytest.mark.skipif(shutil.which("zstd") is None, reason="no zstd on PATH")
 def test_sweep_packs_with_the_real_zstd(evidence: Harness) -> None:
     """#1440: the real zstd; the archive unpacks with the command docs/ops/LOCAL.md gives."""
     (evidence.bin / "zstd").unlink()
@@ -535,18 +535,27 @@ def test_sweep_packs_with_the_real_zstd(evidence: Harness) -> None:
     assert _evidence_tree(out / "100") == before
 
 
-@pytest.mark.parametrize("how", ["fails", "empty", "other-checkout"])
+@pytest.mark.parametrize("how", ["fails", "empty", "other-checkout", "not-worked-out"])
 def test_sweep_deletes_nothing_of_a_task_without_a_worktree_list(
     held: Harness, how: str
 ) -> None:
     """PR #942 review M2: git worktree list failing, answering nothing, or not listing this
-    checkout (it was not read) keeps every task's directory and Docker resources."""
+    checkout (it was not read) keeps every task's directory and Docker resources; so does
+    cj task-worktrees failing on a list that was read (#1799)."""
     _promise_kept(held, "c1")
     _promise_kept(held, "c2")
     if how == "fails":
         held.write("git_worktree_fails", "")
     elif how == "empty":
         held.write("git_worktrees.txt", "")
+    elif how == "not-worked-out":
+        helper = held.ops / "coordinator_json.py"
+        text = helper.read_text(encoding="utf-8")
+        there = 'if command == "task-worktrees":\n'
+        assert text.count(there) == 1
+        helper.write_text(
+            text.replace(there, there + "        return 1\n"), encoding="utf-8"
+        )
     else:
         held.write(
             "git_worktrees.txt",

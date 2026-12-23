@@ -266,6 +266,7 @@ def test_a_worktree_on_another_branch_ends_waiting_external_and_merged() -> None
         (f"{WT}/task-10", "local/x", None),
         ("/Users/me/task-10-x/repo", "local/x", None),
         (f"{WT}/wt", "task/10-x", 10),
+        (f"{WT}/wt", "task/10", None),  # no slug: only the clean-up counts it
         (f"{WT}/task-10-x/", None, 10),
         ("C:\\wt\\task-10-x", "local/x", 10),
         ("C:\\wt\\Task-10-X\\", "local/x", 10),

@@ -73,6 +73,7 @@ from coordinator_json import (
     coordinator_comment,
     get,
     one_line,
+    task_issue,
     without_mark,
 )
 
@@ -389,8 +390,7 @@ def _linked_issue(pr: dict) -> int | None:
     m = _CLOSES.search(pr.get("body") or "")
     if m:
         return int(m.group(1))
-    m = slots._TASK_BRANCH.match(pr.get("headRefName") or "")
-    return int(m.group(1)) if m else None
+    return task_issue(None, pr.get("headRefName"))
 
 
 class Page:

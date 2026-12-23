@@ -21,7 +21,8 @@ value is missing or the condition is false, so a script can test the exit code.
                       "issue<TAB>branch<TAB>HEAD<TAB>path" per task worktree (task_issue)
                       of `git worktree list --porcelain` on stdin; branch "-" when
                       detached. --any (what deletes: sweep.sh, docker_task_issues) gives
-                      a worktree whose folder and branch name two Issues a line for each
+                      a worktree whose folder and branch name two Issues a line for each,
+                      and takes a branch task/<n> with no slug
   ci-state SHA        CI state of the target branch: "<state of SHA> <state of the newest run>"
   commit-ci SHA       state of SHA's latest CI run: the highest databaseId, since runs
                       created together (a cancelled duplicate) list in any order (#314)
@@ -790,6 +791,8 @@ def closed_pages(docs: list) -> dict:
 # Any case: Orca on Windows may list a path in another case than it was made in.
 _TASK_FOLDER = re.compile(r"task-(\d+)-", re.IGNORECASE)
 _TASK_BRANCH = re.compile(r"(?:refs/heads/)?task/(\d+)-")
+# A branch with no slug too: only for what deletes (task_issues), which may only keep more.
+_TASK_BRANCH_BARE = re.compile(r"(?:refs/heads/)?task/(\d+)(?:-|$)")
 
 
 def folder_name(path: str | None) -> str:
@@ -804,13 +807,17 @@ def task_issue(path: str | None, branch: str | None) -> int | None:
     (dispatch.sh's name, whatever branch it is on now, detached too; close_task.sh reads
     it as well, #1219), else its branch is task/<n>-*. When the two name different Issues
     the folder decides."""
-    return next(iter(task_issues(path, branch)), None)
+    match = _TASK_FOLDER.match(folder_name(path)) or _TASK_BRANCH.match(branch or "")
+    return int(match.group(1)) if match else None
 
 
 def task_issues(path: str | None, branch: str | None) -> list[int]:
-    """Every Issue the folder, then the branch, names: what deletes a task's things keeps
-    them while a worktree names it either way."""
-    found = (_TASK_FOLDER.match(folder_name(path)), _TASK_BRANCH.match(branch or ""))
+    """Every Issue the folder, then the branch (task/<n> with no slug too), names: what
+    deletes a task's things keeps them while a worktree names it either way."""
+    found = (
+        _TASK_FOLDER.match(folder_name(path)),
+        _TASK_BRANCH_BARE.match(branch or ""),
+    )
     return list(dict.fromkeys(int(m.group(1)) for m in found if m))
 
 
@@ -825,11 +832,11 @@ def task_worktree_rows(
 ) -> list[tuple[int, str, str, str]]:
     """(issue, branch or "" when detached, HEAD, path) per task worktree of
     `git worktree list --porcelain`; ANY_ISSUE: one per Issue it names (task_issues)."""
-    return [
-        (issue, branch or "", head, path)
-        for path, branch, _, head in _worktrees(porcelain)
-        for issue in task_issues(path, branch)[: None if any_issue else 1]
-    ]
+    rows = []
+    for path, branch, _, head in _worktrees(porcelain):
+        issues = task_issues(path, branch) if any_issue else [task_issue(path, branch)]
+        rows += [(n, branch or "", head, path) for n in issues if n is not None]
+    return rows
 
 
 def _worktrees(text: str) -> list[tuple[str, str | None, str, str]]:

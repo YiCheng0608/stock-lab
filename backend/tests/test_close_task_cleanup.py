@@ -154,6 +154,7 @@ def test_close_task_keeps_the_docker_resources_while_one_runs(
         "volume",
         "other-branch",
         "two-issues",
+        "no-slug",
         "image-tag",
         "subtask",
         "unknown",
@@ -169,7 +170,7 @@ def test_close_task_leaves_the_prune_to_the_last_docker_task(
     (a Docker subtask), or git cannot tell (exit 128); or while any container runs."""
     first = "e" * 40
     reason = "docker_prune_skipped:other_docker_tasks:253"
-    if why in ("volume", "other-branch", "two-issues"):
+    if why in ("volume", "other-branch", "two-issues", "no-slug"):
         _set_docker(
             docker, volumes=OURS["volumes"] + THEIRS["volumes"] + ["t253_stock-data"]
         )
@@ -187,6 +188,15 @@ def test_close_task_leaves_the_prune_to_the_last_docker_task(
             docker.write(
                 "git_worktrees.txt",
                 listing.replace("/task-253-other", "/task-900-other"),
+            )
+        elif why == "no-slug":  # PR #1805 review 7980234045: only the branch task/253
+            listing = (docker.fake / "git_worktrees.txt").read_text(encoding="utf-8")
+            assert "/task-253-other" in listing and "task/253-other\n" in listing
+            docker.write(
+                "git_worktrees.txt",
+                listing.replace("/task-253-other", "/other").replace(
+                    "task/253-other\n", "task/253\n"
+                ),
             )
     elif why == "image-tag":
         _set_docker(
