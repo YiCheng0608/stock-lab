@@ -790,7 +790,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         help="YYYY-MM-DD；news-llm 不帶（它的 --date 是篩選）",
     )
     parser.add_argument("--trigger", choices=TRIGGERS, default="scheduler")
-    parser.add_argument("--force", action="store_true", help="只給 daily、us、adr 與 night")
+    parser.add_argument(
+        "--force", action="store_true", help="只給 daily、us、adr 與 night"
+    )
     # Passed by tasks registered before #314; the checkout is no longer pulled.
     parser.add_argument("--git-pull", action="store_true", help=argparse.SUPPRESS)
     agent.add_cli_argument(parser)

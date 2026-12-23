@@ -345,9 +345,7 @@ def collect_us_adrs(
             return finish("skipped", skip_reason=skip_reason)
         latest = {adr: latest_stored(db, adr) for adr in ADRS}
         wanted = [
-            adr
-            for adr, day in latest.items()
-            if force or day is None or day < expected
+            adr for adr, day in latest.items() if force or day is None or day < expected
         ]
         if not wanted:
             return finish("already_complete")
