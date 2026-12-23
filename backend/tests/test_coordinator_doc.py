@@ -64,7 +64,7 @@ REQUIRED: dict[str, tuple[str, str, str]] = {
     "needs-the-user": (
         "docs/COORDINATOR.md",
         "無人值守運作",
-        "**需要使用者的事**（來源與付費、刪正式資料、外部帳戶、對外操作、正式資料位置）",
+        "**需要使用者的事**（來源與付費、刪正式資料、外部帳戶、對外操作、正式資料位置、策略進產品與下架）",
     ),
     "handoff-conditions": (
         "docs/COORDINATOR.md",

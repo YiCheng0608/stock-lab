@@ -198,6 +198,8 @@ SHARD_FILES: dict[str, tuple[str, ...]] = {
         "tests/test_round57_research.py",
         "tests/test_round58_research.py",
         "tests/test_round59_research.py",
+        "tests/test_round61_research.py",
+        "tests/test_round61_signal.py",
         "tests/test_strategy_ablation.py",
         "tests/test_ai_challenger_v3.py",
         "tests/test_ai_short.py",

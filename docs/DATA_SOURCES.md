@@ -111,6 +111,7 @@ collect 的狀態只看核心來源：日行情（`STOCK_DAY_ALL`、`MI_INDEX`�
 | 加權指數日 K | `MI_5MINS_HIST`＋`FMTQIK` | 不晚於 2004-02 | — | `index-bars backfill`，研究 DB 以 `STOCK_INDEX_HISTORY_START` 放寬下限 |
 | 上櫃日行情 | `dailyQuotes` | 2007-04-23 | `stat ok` 但「上櫃家數: 0家」的空表（2006-12-29、2007-01-02） | 不請求，也不記成休市（空表在這天以前不是 no-data 證據）；`feed_sources.TPEx.not_published.quotes`。2007-04-23～2011-11-11 的舊版面在沒有一般交易時，開、收、高、低四個價格欄填 `0.00`，不是 `---`；這種列算[官方無成交日](#官方無成交日)，不是收盤價 0 的日線（#819） |
 | 上櫃三大法人 | `insti/dailyTrade` | 2014-12-01 | 空表（2014-11-28、07-01，2010～2014 各年 1 月） | 不請求，籌碼列只有融資組；`feed_sources.TPEx.not_published.institutional`。起始時的版面是 16 欄（外資及陸資淨買、投信淨買、自營淨買、三大法人買賣超，沒有外資自營商欄），而且 2014～2015 的回應第一張表是空的、明細在第二張「三大法人買賣明細資訊」；parser 依欄名認這個版面（`TPEX_INSTITUTIONAL_LEGACY_FIELDS`），欄名不同就不讀 |
+| 上櫃三大法人，2014-12-01 以前（非官方） | FinMind `TaiwanStockInstitutionalInvestorsBuySell`（一次一檔） | 上櫃 2005-01-03（抽 4 檔）；只收 2007-04-23～2014-11-28 | 沒有列 | 只進研究 DB 的另一張表，不補官方欄位，見[上櫃三大法人早年](#上櫃三大法人早年finmind) |
 | 上櫃融資融券 | `margin/balance` | 不晚於 2007-01-02 | — | 照常請求 |
 | 上市調整成數（融資成數） | `BFIB9U` | 2011 年起有起訖日（頁面寫「自民國103年4月18日起開始提供」；2011 年 366 筆中 353 筆有日期，最早起日 2010-12-23） | 2009、2010 年 `stat OK`，列只有代號與原因、日期與成數全空白；2005 年整年回 HTTP 504 | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=twse_bfib9u`），一季 1 個請求；2026-12-08 回補 2011Q1～2026Q4 共 64 季、5,626 列（[讀回 7522447415](https://github.com/YiCheng0608/stock-lab/issues/1374#issuecomment-7522447415)，[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
 | 上櫃調整成數（融資表備註） | 已存的 `margin/balance` raw（研究 DB `margin_lists.members_json`） | 2007-06-01 起有調整註記（`$`，不知幾成）；2011-01-14 起有融資降幾成；2014-04-18 起融資、融券兩位數 | 2007-04-23～05-31 備註全是 `0` | 已回補研究 DB（[#1374](https://github.com/YiCheng0608/stock-lab/issues/1374)，`margin_ratio_adjustments`，`source=tpex_margin_note`），0 個請求；2026-12-08 回補清單 2007-06-04～2026-11-13、10,235 段（[讀回 7522447415](https://github.com/YiCheng0608/stock-lab/issues/1374#issuecomment-7522447415)）；OpenAPI 與網站 `margin/adjust` 忽略日期，不能回溯（[融資成數](#融資成數)、[RESEARCH_DB](ops/RESEARCH_DB.md#各股融資成數調整1374)） |
@@ -1587,6 +1588,31 @@ MOPS `t05st02`（[#464](https://github.com/YiCheng0608/stock-lab/issues/464)）�
   - 上市「陸資法令投資上限比率」2009-05～12 每列都是 `0.00`，2010 年起約 1 成的列是 `0.00`，官方沒寫意義。
   - 上櫃 2007-05-10 以前沒有資料；研究 DB 的上櫃日線 2007-04-23～05-09 的 12 個交易日沒有外資持股。
 
+### 上櫃三大法人早年（FinMind）
+
+官方的上櫃三大法人從 2014-12-01 開始。2007-04-23（研究 DB 第一根上櫃日線）～2014-11-28 改用 FinMind 的 `TaiwanStockInstitutionalInvestorsBuySell`，**只進研究 DB 的 `finmind_institutional_daily`**，不寫 `chip_snapshots`，現有的頁面、名單與已登記的研究都讀不到（[#1755](https://github.com/YiCheng0608/stock-lab/issues/1755)，[決定 7968712030](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968712030)）。使用者同意在 #1 [7949893241](https://github.com/YiCheng0608/stock-lab/issues/1#issuecomment-7949893241) 第 2 點。跑法見 [RESEARCH_DB](ops/RESEARCH_DB.md#上櫃三大法人早年1755)。
+
+- **端點**：`GET https://api.finmindtrade.com/api/v4/data?dataset=TaiwanStockInstitutionalInvestorsBuySell&data_id=<代號>&start_date=2007-04-23&end_date=2014-11-28`，匿名，一檔一個請求。一列是一天的一類法人，`buy`、`sell` 是股數。
+- **口徑**：存買進減賣出的淨股數，單位和 `chip_snapshots` 相同。外資是 `Foreign_Investor`（有 `Foreign_Dealer_Self` 就加上）。這段的自營商只有合計（`Dealer`），沒有自行買賣和避險之分。
+- **沒有列就是不知道**：FinMind 沒有列的日子不建列，可能是沒有買賣，也可能是 FinMind 缺資料，兩者分不出來，不能當 0。2008-02-29、2012-02-29 上櫃股票全都沒有列，2008-07-17 只有 137／519 檔有列；789 檔裡有 21 檔整段沒有列（例如上櫃 1807），它們每一天都有成交量。
+- **投信、自營商未經官方核對**，只當探索用。
+- **使用條件**：限個人非商業用途、標示「FinMind」、不散布 raw（[FinMind 補缺口規則](#finmind-補缺口規則)）。
+- **可得日**：`available_date` 是交易日當天，收盤後才能用，同官方的上櫃三大法人。這是照現在的公布時間定的，早年當時幾點公布沒有查證。
+
+**外資的核對**（2026-12-23，30 檔、固定亂數種子、依現存／之後下市／轉板與持股變動多寡分層）：逐日比 FinMind 外資淨買和官方外資持股的日變動，2007-05-10～2014-11-28，分母是任一邊不是 0 的天數，股本變動的日子另列。
+
+- **原門檻 95% 沒過**：13,911／14,757 天相同，94.27%。現存 94.62%、之後下市 94.55%、轉板 93.13%。逐年是 2007～2012 年 95.1～98.5%、2013 年 92.3%、2014 年 88.0%（[提問 7968047445](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968047445)）。
+- **為什麼還是收**：官方自己的外資淨買用同一套規則去比（2014-12-02～2016-12-31，230 檔），也只有 85.5% 相同，所以差異多半出在驗法。再依日子分類對照，規則先寫死，三類都沒有超過容許的差距（[決定 7968100302](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968100302)、[回報 7968134949](https://github.com/YiCheng0608/stock-lab/issues/1755#issuecomment-7968134949)）：
+
+  | 日子 | FinMind 2012-10-02～2014-11-28 | 官方對官方 | 差距（百分點） | 容許 |
+  | --- | ---: | ---: | ---: | ---: |
+  | 官方持股是 0 | 10／10 | 43.0% | +57.0 | ≥ -5 |
+  | 當天有借券賣出或還券 | 58.7% | 50.7% | +8.0 | ≥ -5 |
+  | 其餘 | 96.5% | 96.9% | -0.3 | ≥ -2 |
+
+- **剩下的疑點**：846 天不同裡，271 天查不出原因，69 天是 FinMind 沒有列而官方持股有變動。「官方持股是 0」那一類 FinMind 只有 10 天，證明力很弱；有借券的日子兩邊都只有五成多相同，看不出單一天的值對不對。
+- **其他檢查**：同 30 檔 2014-12 的三類淨買和官方 771／771 相同；買進或賣出超過官方成交量的 0／52,899。
+
 ### 借券賣出與當沖
 
 `chip_snapshots` 的 `borrowed_sell`、`day_trade_ratio` 從基線 schema 就有，但從沒接來源，正式 DB 與研究 DB 都是 0 列非空，`feature_evidence.py` 的 `borrowed_sell_surge`、`day_trade_ratio` 因此永遠缺值（[策略證據](spec/evidence.md)第九輪起的「研究 DB 沒有的」）。[#1085](https://github.com/YiCheng0608/stock-lab/issues/1085) 評估後選定下列端點，寫進另外兩張表（`securities_lending_daily`、`day_trade_daily`），`chip_snapshots` 的兩欄先不動（[#1085 決定](https://github.com/YiCheng0608/stock-lab/issues/1085#issuecomment-7208519530)）。研究 DB 由回補寫；正式 DB 從 [#1616](https://github.com/YiCheng0608/stock-lab/issues/1616) 起由 daily 每天寫（見[官方來源](#官方來源)的「估值、借券賣出、當沖」列）。[#1089](https://github.com/YiCheng0608/stock-lab/issues/1089) 已回補，跑法與覆蓋寫在 [RESEARCH_DB](ops/RESEARCH_DB.md#借券賣出與當沖1089)。最早可得見[各來源最早可得](#各來源最早可得)。
@@ -2598,7 +2624,7 @@ FinMind 台股資料當天傍晚的到達時間，2026-12-22 實測有沒有當�
 
 ## FinMind 補缺口規則
 
-- FinMind（`https://api.finmindtrade.com/api/v4/data`）只用免費方案：台股只補官方來源沒有的歷史與缺日（collector 未接）；美股四檔指數的日線是目前唯一接上的資料集（`USStockPrice`，[美股指數](#美股指數)，#568）。
+- FinMind（`https://api.finmindtrade.com/api/v4/data`）只用免費方案：台股只補官方來源沒有的歷史與缺日（collector 未接）；正式 DB 目前只接上美股四檔指數的日線（`USStockPrice`，[美股指數](#美股指數)，#568）；研究 DB 另有國家 ETF（#1776）與[上櫃三大法人早年](#上櫃三大法人早年finmind)（#1755），都在自己的表。
 - 用途限本機個人非商用盤後研究；署名，不鏡像、不再散布 raw。
 - FinMind 回 401／402／403 或要求付費、登入即停止，不在同一次取得內重試。
 - FinMind 是服務提供者，不是官方直接來源：每筆保存來源 `finmind`、資料集名稱與擷取時間；不覆寫已存在的官方值，同一欄位不混用兩個來源；單位與 scale 依資料集文件判讀並在該資料集規則中寫明。

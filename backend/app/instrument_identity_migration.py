@@ -65,6 +65,7 @@ _CHILDREN = {
     "trading_disposals",
     "financial_report_filings",
     "foreign_holdings_daily",
+    "finmind_institutional_daily",
     "insider_holdings_monthly",
     "insider_pledges_monthly",
     "insider_transfer_declarations",

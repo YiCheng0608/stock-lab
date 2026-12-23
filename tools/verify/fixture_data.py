@@ -3149,6 +3149,7 @@ OMITTED_TABLES: dict[str, str] = {
     "us_patent_assignees": "同 valuation_daily（#1747 美國專利的權利人）",
     "us_patent_classes": "同 valuation_daily（#1747 美國專利的 CPC 小類）",
     "us_patent_citations": "同 valuation_daily（#1747 美國專利之間的引證）",
+    "finmind_institutional_daily": "同 valuation_daily（#1755 FinMind 的上櫃三大法人早年）",
     "commodity_prices": "同 valuation_daily（#1559 EIA 油氣現貨日價與主計總處進口物價指數）",
     "industry_macro_monthly": "同 valuation_daily（#1776 外銷訂單、工業生產指數與進出口的月數列）",
     "country_etf_daily": "同 valuation_daily（#1776 國家 ETF 日線；五頁與指數名單都不讀）",
