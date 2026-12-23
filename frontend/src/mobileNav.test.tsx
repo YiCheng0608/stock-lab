@@ -235,6 +235,9 @@ function touchRules() {
   for (const selector of ['.btn', '.secondary-button', '.delete-button', '.tab', '.filter-chip', '.filter-select', '.search-input', '.check-label', 'a.symbol-link', 'a.back-link', '.secondary-nav a', '.candidate-rank.candidate-rank-button']) {
     check(phone.includes(selector) && /var\(--touch-target\)/.test(phone), `640px and below: ${selector} gets --touch-target`)
   }
+  // Issue 1844: border + padding + the font's own line height came to 43px in a fallback font; the floor is not the font's.
+  const rank = phone.match(/\n  \.candidate-rank\.candidate-rank-button \{([^}]*)\}/)?.[1] ?? ''
+  check(/(^|\s)min-height: var\(--touch-target\);/.test(rank), `640px and below: the rank button's height does not depend on the font: ${rank.trim()}`)
   for (const selector of ['.navbar-brand', '.navbar .navbar-toggle', '.navbar-search .input', '.nav-suggest-option']) {
     check(menu.includes(`${selector} {`) && menu.includes('min-height: var(--touch-target)'), `860px and below: ${selector} gets --touch-target`)
   }

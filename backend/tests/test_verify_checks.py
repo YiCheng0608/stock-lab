@@ -4613,6 +4613,25 @@ def test_touch_checks_list_each_small_control(tmp_path):
     )
 
 
+def test_touch_checks_say_when_the_web_fonts_did_not_load(tmp_path):
+    # Issue 1844: only the message changes; without the fonts a page whose controls are large enough still passes.
+    def run(small, fonts):
+        metas = _touch_metas("today", _touch(small=small))
+        metas["today"][390]["fonts"] = fonts
+        return FakeRun(tmp_path, {}, {}, metas=metas)
+
+    missing = {"loaded": False, "pending": [], "failed": ["https://fonts.test/css2"]}
+    with pytest.raises(page_checks.Fail) as error:
+        page_checks.t31(run([SMALL_BRAND], missing))
+    assert str(error.value).endswith(
+        "120×32（網頁字型沒載到，量的是替代字型：https://fonts.test/css2）"
+    )
+    with pytest.raises(page_checks.Fail) as error:
+        page_checks.t31(run([SMALL_BRAND], {**missing, "loaded": True, "failed": []}))
+    assert str(error.value).endswith("120×32")
+    assert page_checks.t31(run([], missing)).startswith("3 張手機截圖")
+
+
 def test_touch_checks_are_undetermined_without_a_measurement(tmp_path):
     # The probe threw (null) or the page never became ready: 無法判定, which --fixture counts as a failure.
     with pytest.raises(

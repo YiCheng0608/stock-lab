@@ -997,9 +997,20 @@ def touch_targets(run: Run, shots: list[Shot]) -> str:
                 )
                 problems.append(
                     f"{where} {touch['smallCount']} 個小於 {TOUCH_MIN_PX}×{TOUCH_MIN_PX}：{shown}{more}"
+                    + font_note(meta)
                 )
     expect(not problems, "；".join(problems))
     return f"{count} 張手機截圖（360／390／430）量 {measured} 個觸控區，全部 ≥ {TOUCH_MIN_PX}×{TOUCH_MIN_PX}"
+
+
+def font_note(meta: dict) -> str:
+    """Said when a width was measured in a fallback font (screenshot.cjs fonts, #1844)."""
+
+    fonts = meta.get("fonts") or {}
+    if fonts.get("loaded") is not False:
+        return ""
+    urls = "、".join([*(fonts.get("pending") or []), *(fonts.get("failed") or [])])
+    return "（網頁字型沒載到，量的是替代字型" + (f"：{urls}" if urls else "") + "）"
 
 
 def pending_note(meta: dict) -> str:

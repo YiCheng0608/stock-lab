@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless Edge (or Chrome) screenshots over the DevTools protocol (Issue #227).
 // For each width: go to about:blank, resize, load the page, wait until no skeleton / aria-busy element and no
-// request is left,
+// request is left, wait for the web fonts (up to FONT_WAIT_MS a run),
 // open every <details>, then save <name>-<width>.png (full page) and <name>-<width>.txt
 // (document.body.innerText). Prints one JSON line per width with scrollWidth, clientWidth,
 // console errors and failed /api/ responses. Exit 1 when a width never became ready.
@@ -30,8 +30,11 @@ const USAGE = `usage: node tools/ops/screenshot.cjs --url <page> --out <dir> [op
 
 Writes <out>/<name>-<width>.png and <out>/<name>-<width>.txt and prints one JSON line per
 width: {"url","finalUrl","width","ready","png","txt","scrollWidth","clientWidth","overflow",
-"candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","apiRequests","apiRequestCount","missingClicks","pendingRequests"}
-(pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
+"candidateRows","graphics","touchTargets","consoleErrors","httpErrors","httpErrorCount","apiRequests","apiRequestCount","missingClicks","pendingRequests","fonts"}
+(fonts, Issue 1844: {"loaded","waitedMs","pending","failed"}: loaded false when the page was measured and captured
+without all its web fonts, after waiting at most 5 s a run; pending: the font requests given up on, failed: the ones that
+failed. Neither makes a width not ready. Another origin's font that answers 429 or 5xx is not in httpErrors; any other 4xx,
+e.g. a mistyped font URL, is in both. pendingRequests: when a width never became ready, the requests still in flight when the wait gave up, each
 {"url","method","seconds"} with seconds since it was sent, the first 20; [] when ready. candidateRows: per
 shown today-list row, its rank, the number block's scroll and client width, and the number cells the
 AI button covers or the row's edge cuts; null when that probe throws. httpErrors lists the first 50
@@ -55,6 +58,9 @@ const LOADING_SELECTOR = '.skeleton, [aria-busy="true"]'
 const IGNORED_HTTP = /\/favicon\.ico(\?|$)/
 const HTTP_ERRORS_SHOWN = 50
 const PENDING_SHOWN = 20
+// Web fonts (Issue 1844): how long one run, all widths together, waits for them once nothing else is loading. A run and
+// not a width, so a font host that hangs costs CI verify this much per browser start and no more.
+const FONT_WAIT_MS = 5000
 const API_REQUEST = /^https?:\/\/[^/]+\/api\//
 const API_REQUESTS_SHOWN = 20
 
@@ -208,11 +214,23 @@ class Cdp {
   }
 }
 
-const READY_PROBE = (waitFor) => `(() => {
-  if (document.readyState !== 'complete') return false
+// A font (or font style sheet) in flight holds back the load event, so once the font wait is over the page counts as
+// loaded when its scripts have run (DOMContentLoaded ended) instead.
+const READY_PROBE = (waitFor, fontsGivenUp = false) => `(() => {
+  ${fontsGivenUp
+    ? "if (!(performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd > 0)) return false"
+    : "if (document.readyState !== 'complete') return false"}
   if (document.querySelector(${JSON.stringify(LOADING_SELECTOR)})) return false
   ${waitFor ? `if (!document.querySelector(${JSON.stringify(waitFor)})) return false` : ''}
   return true
+})()`
+
+const FONTS_LOADING_PROBE = "document.fonts.status === 'loading'"
+const FONT_FACE_FAILED_PROBE = "Array.from(document.fonts).some((face) => face.status === 'error')"
+// A pending style sheet blocks the page's scripts: removing its <link> lets the page start without it.
+const DROP_STYLE_SHEETS = (urls) => `(() => {
+  const urls = ${JSON.stringify(urls)}
+  document.querySelectorAll('link[rel~="stylesheet"]').forEach((link) => { if (urls.includes(link.href)) link.remove() })
 })()`
 
 // The today list's rows (Issue 608): a clipped or covered number leaves the page width alone (the list's
@@ -351,17 +369,67 @@ const CANDIDATE_DETAILS_PROBE = `(() => { try {
   })
 } catch (error) { return null } })()`
 
-// Ready: no loading marker, no request in flight (the navbar date badge has no skeleton).
+// Ready: no loading marker, no request in flight (the navbar date badge has no skeleton), and the web fonts loaded or
+// given up on. The font wait has its own limit (watch.fontBudgetMs), so it does not use up timeoutMs.
 async function waitReady(cdp, watch, waitFor, timeoutMs) {
-  const deadline = Date.now() + timeoutMs
+  let deadline = Date.now() + timeoutMs
   let stable = 0
   while (Date.now() < deadline) {
-    stable = watch.inflight.size === 0 && (await cdp.evaluate(READY_PROBE(waitFor))) ? stable + 1 : 0
+    const started = Date.now()
+    const idle = Array.from(watch.inflight.values()).every((request) => request.font)
+    const fontsPending = idle && (watch.inflight.size > 0 || (await cdp.evaluate(FONTS_LOADING_PROBE)))
+    if (fontsPending && watch.fontBudgetMs > 0) {
+      stable = 0
+      await sleep(POLL_MS)
+      const spent = Date.now() - started
+      watch.fontBudgetMs -= spent
+      watch.fonts.waitedMs += spent
+      deadline += spent
+      continue
+    }
+    if (fontsPending) await giveUpStyleSheets(cdp, watch)
+    stable = idle && (await cdp.evaluate(READY_PROBE(waitFor, fontsPending))) ? stable + 1 : 0
     if (stable >= STABLE_POLLS) return true
     await sleep(POLL_MS)
   }
   watch.pending = pendingRequests(watch)
   return false
+}
+
+async function giveUpStyleSheets(cdp, watch) {
+  const urls = Array.from(watch.inflight.values()).filter((request) => request.styleSheet).map((request) => request.url)
+  if (!urls.length) return
+  urls.forEach((url) => watch.fonts.dropped.add(url))
+  await cdp.evaluate(DROP_STYLE_SHEETS(urls))
+}
+
+// The width's web fonts at the moment of the measurement.
+function fontReport(watch, faceFailed) {
+  const waiting = Array.from(watch.inflight.values()).filter((request) => request.font).map((request) => request.url)
+  const pending = Array.from(new Set([...watch.fonts.dropped, ...waiting]))
+  const failed = Array.from(watch.fonts.failed)
+  return {
+    loaded: !pending.length && !failed.length && !faceFailed,
+    waitedMs: watch.fonts.waitedMs,
+    pending: pending.slice(0, PENDING_SHOWN),
+    failed: failed.slice(0, PENDING_SHOWN),
+  }
+}
+
+// A font file, or a style sheet from another origin: the app's own CSS is same-origin, the web fonts' is not. Every
+// external style sheet counts as a font because Google Fonts' is the only one: adding another external CSS means changing
+// this, or its failure passes for a missing font. The app serves no font itself either: a same-origin font that hangs
+// also ends as ready (exit 0), so look at this again before self-hosting the fonts.
+function fontRequest(params) {
+  let external = false
+  try {
+    external = new URL(params.request.url).origin !== new URL(params.documentURL).origin
+  } catch {
+    // no document URL: not another origin's
+  }
+  const styleSheet = external && params.type === 'Stylesheet'
+  const font = styleSheet || params.type === 'Font'
+  return { font, styleSheet, externalFont: font && external }
 }
 
 // What a wait that gave up was still waiting for (Issue 1351): url, method and seconds since sent.
@@ -385,6 +453,7 @@ function trackRequest(watch, method, params) {
       sentAt: first?.sentAt ?? Date.now(),
       startedAt: first?.startedAt ?? params.timestamp,
       status: null,
+      ...fontRequest(params),
     })
     return
   }
@@ -397,6 +466,7 @@ function trackRequest(watch, method, params) {
     request.status = params.response.status
   } else {
     watch.inflight.delete(params.requestId)
+    if (request.font && (request.status >= 400 || (method === 'Network.loadingFailed' && !params.canceled))) watch.fonts.failed.add(request.url)
     if (API_REQUEST.test(request.url)) watch.apiRequests.push(apiRequest(request, params.timestamp - request.startedAt))
   }
 }
@@ -413,6 +483,8 @@ function apiRequests(watch, now = Date.now()) {
   return { apiRequests: all.slice(0, API_REQUESTS_SHOWN), apiRequestCount: all.length }
 }
 
+const newFonts = () => ({ waitedMs: 0, dropped: new Set(), failed: new Set() })
+
 async function captureWidth(cdp, options, width, watch) {
   // Leave the previous width's page before resizing (Issue 1351): resized, the old page starts requests for its
   // new layout (a phone chart's bars, another font slice), the navigation then cancels them and the browser sends
@@ -425,6 +497,7 @@ async function captureWidth(cdp, options, width, watch) {
   watch.apiRequests.length = 0
   watch.inflight.clear()
   watch.pending = []
+  watch.fonts = newFonts()
   await cdp.send('Emulation.setDeviceMetricsOverride', viewport(width))
   await cdp.send('Page.navigate', { url: options.url })
   await sleep(POLL_MS)
@@ -457,7 +530,9 @@ async function captureWidth(cdp, options, width, watch) {
     graphics: ${GRAPHICS_PROBE},
     candidateDetails: ${CANDIDATE_DETAILS_PROBE},
     touchTargets: ${TOUCH_TARGETS_PROBE},
+    fontFaceFailed: ${FONT_FACE_FAILED_PROBE},
   })`)
+  const fonts = fontReport(watch, metrics.fontFaceFailed)
   const shot = await cdp.send('Page.captureScreenshot', {
     format: 'png',
     captureBeyondViewport: true,
@@ -489,6 +564,7 @@ async function captureWidth(cdp, options, width, watch) {
     ...apiRequests(watch),
     missingClicks,
     pendingRequests: ready ? [] : watch.pending,
+    fonts,
   }
 }
 
@@ -528,15 +604,19 @@ async function run(options) {
     if (!page) throw new Error('browser has no page target')
     cdp = new Cdp(page.webSocketDebuggerUrl)
     await cdp.opened
-    const watch = { consoleErrors: [], httpErrors: [], apiRequests: [], inflight: new Map(), pending: [] }
+    const watch = { consoleErrors: [], httpErrors: [], apiRequests: [], inflight: new Map(), pending: [], fonts: newFonts(), fontBudgetMs: FONT_WAIT_MS }
     cdp.listeners.push((message) => {
       const { method, params } = message
+      // Another origin's font host that is busy (429, 5xx) is reported in fonts.failed only: the page itself is not
+      // broken. Any other 4xx is: a mistyped font URL answers 400 every time.
+      const fontHostBusy = method === 'Network.responseReceived' && (params.response.status === 429 || params.response.status >= 500)
+        && watch.inflight.get(params.requestId)?.externalFont
       trackRequest(watch, method, params)
       if (method === 'Runtime.consoleAPICalled' && params.type === 'error') {
         watch.consoleErrors.push(params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ').slice(0, 300))
       } else if (method === 'Runtime.exceptionThrown') {
         watch.consoleErrors.push((params.exceptionDetails.exception?.description ?? params.exceptionDetails.text).slice(0, 300))
-      } else if (method === 'Network.responseReceived' && params.response.status >= 400 && !IGNORED_HTTP.test(params.response.url)) {
+      } else if (method === 'Network.responseReceived' && params.response.status >= 400 && !fontHostBusy && !IGNORED_HTTP.test(params.response.url)) {
         watch.httpErrors.push(`${params.response.status} ${params.response.url}`)
       }
     })
@@ -586,4 +666,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code })
 }
 
-module.exports = { apiRequests, trackRequest, pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, TOUCH_TARGETS_PROBE, TOUCH_MIN_PX, USAGE }
+module.exports = { FONT_WAIT_MS, apiRequests, trackRequest, pendingRequests, parseArgs, defaultName, findBrowser, browserArgs, viewport, CANDIDATE_ROWS_PROBE, CANDIDATE_DETAILS_PROBE, TOUCH_TARGETS_PROBE, TOUCH_MIN_PX, USAGE }
